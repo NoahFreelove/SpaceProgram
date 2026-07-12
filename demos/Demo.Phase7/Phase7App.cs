@@ -15,7 +15,7 @@ namespace Demo.Phase7;
 /// <summary>
 /// Phase 7 demo: full reentry-and-return around a rotating, atmosphere-
 /// bearing Terra. D executes a deorbit burn (retrograde until the periapsis
-/// dips to 60 km); the forced rails→physics switch fires at the exact
+/// reads zero — steep, so reentry fits the 4x physics-warp budget); the forced rails→physics switch fires at the exact
 /// atmosphere-entry tick; drag against the co-rotating air decelerates the
 /// vessel (watch q and the heat proxy spike); touchdown snaps it LANDED,
 /// where it rides the planet's spin at any warp. T takes off again —
@@ -25,7 +25,7 @@ public sealed class Phase7App : IEngineApp
 {
     private const double TakeoffThrust = 60_000.0;   // N
     private const double DeorbitThrust = 10_000.0;   // N
-    private const double DeorbitPeriapsisAltitude = 6.0e4;   // m
+    private const double DeorbitPeriapsisAltitude = 0.0;   // m — steep entry: the 4x physics cap makes shallow coasts real-time slow
 
     private enum Burn { None, Deorbit, Takeoff }
 
@@ -158,7 +158,7 @@ public sealed class Phase7App : IEngineApp
                     _controller.SwitchToPhysics(_vessel);
                     _vessel.ThrustNewtons = DeorbitThrust;
                     _activeBurn = Burn.Deorbit;
-                    _status = "Deorbit burn: retrograde until periapsis 60 km.";
+                    _status = "Deorbit burn: retrograde until periapsis ~0 km.";
                     break;
                 case Burn.Takeoff when _vessel.Mode == VesselMode.Landed:
                     _controller.SwitchToPhysics(_vessel);   // inherits omega x r
@@ -400,7 +400,7 @@ public sealed class Phase7App : IEngineApp
     {
         VesselMode.Rails when _activeBurn == Burn.None &&
                               _vessel.Orbit.PeriapsisRadius > _terra.AtmosphereTopRadius =>
-            "Press D to deorbit (retro burn until Pe reads 60 km, then back on rails).",
+            "Press D to deorbit (retro burn until Pe reads ~0 km, then back on rails).",
         VesselMode.Rails =>
             "Warp with '.' — the clock stops EXACTLY at the atmosphere-entry " +
             "tick (cyan ring) and warp re-clamps to 4x. Zoom to the ship: the " +
@@ -411,9 +411,9 @@ public sealed class Phase7App : IEngineApp
             "Climbing. Watch inertial speed start at ~465 m/s (free spin " +
             "velocity). F cuts thrust; get Pe above 140 km to circularize.",
         VesselMode.Physics =>
-            "Reentry: q and heat spike as air-relative speed bleeds toward 0 " +
-            "(inertial settles near the ~465 m/s ground co-rotation). " +
-            "Touchdown is automatic.",
+            "Reentry (~1-2 min real time: physics warp is capped at 4x by the " +
+            "ratified limit). Watch q/heat spike and air-rel speed bleed toward " +
+            "0; inertial settles near ~465 m/s. Touchdown is automatic.",
         _ => "Landed. Warp a day ('.') — the ground carries you (watch Terra " +
              "label swing around). Then T to take off.",
     };
