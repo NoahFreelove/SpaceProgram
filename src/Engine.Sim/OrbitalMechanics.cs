@@ -1,0 +1,207 @@
+using System;
+using Engine.Core;
+
+namespace Engine.Sim;
+
+/// <summary>
+/// Elements ↔ state-vector conversions, both regimes, both directions
+/// (Phase 2). All positions/velocities are PARENT-RELATIVE (Invariant 3) in
+/// the world frame (Y-up); the classical orbital formulas run in the
+/// conventional Z-up frame and are mapped at the boundary
+/// (PRECISION.md §11): orbital (x, y, z) → world (x, z, −y).
+/// </summary>
+public static class OrbitalMechanics
+{
+    private const double TwoPi = 2.0 * Math.PI;
+
+    /// <summary>|e| below which the orbit is treated as circular and ω is
+    /// pinned to 0 by convention (PRECISION.md §11).</summary>
+    public const double CircularThreshold = 1e-12;
+
+    /// <summary>|sin i| scale below which the orbit is treated as equatorial
+    /// and Ω is pinned to 0 by convention (PRECISION.md §11).</summary>
+    public const double EquatorialThreshold = 1e-12;
+
+    /// <summary>
+    /// Evaluates parent-relative position and velocity at absolute time
+    /// <paramref name="timeSeconds"/>. Pure function of (elements, t): this
+    /// IS rails propagation, so it cannot drift and is valid at any warp.
+    /// </summary>
+    public static OrbitalState ToStateVectors(in OrbitalElements elements, double timeSeconds)
+    {
+        elements.Validate();
+        double a = elements.SemiMajorAxis;
+        double e = elements.Eccentricity;
+        double mu = elements.GravitationalParameter;
+        double meanAnomaly = elements.MeanAnomalyAt(timeSeconds);
+
+        // Perifocal coordinates: x toward periapsis, y along motion at periapsis.
+        double xPeri, yPeri, vxPeri, vyPeri;
+        if (!elements.IsHyperbolic)
+        {
+            double ecc = KeplerSolver.SolveEccentricAnomaly(meanAnomaly, e);
+            double cosE = Math.Cos(ecc);
+            double sinE = Math.Sin(ecc);
+            double r = a * (1.0 - e * cosE);
+            double k = Math.Sqrt(mu * a) / r;
+            double rootOneMinusESq = Math.Sqrt(1.0 - e * e);
+            xPeri = a * (cosE - e);
+            yPeri = a * rootOneMinusESq * sinE;
+            vxPeri = -k * sinE;
+            vyPeri = k * rootOneMinusESq * cosE;
+        }
+        else
+        {
+            double hyp = KeplerSolver.SolveHyperbolicAnomaly(meanAnomaly, e);
+            double coshH = Math.Cosh(hyp);
+            double sinhH = Math.Sinh(hyp);
+            double r = a * (1.0 - e * coshH);              // a < 0 ⇒ r > 0
+            double k = Math.Sqrt(-mu * a) / r;
+            double rootESqMinusOne = Math.Sqrt(e * e - 1.0);
+            xPeri = a * (coshH - e);
+            yPeri = -a * rootESqMinusOne * sinhH;
+            vxPeri = -k * sinhH;
+            vyPeri = k * rootESqMinusOne * coshH;
+        }
+
+        // Perifocal → orbital Z-up frame (standard 3-1-3 rotation), spelled out.
+        double cosRaan = Math.Cos(elements.LongitudeOfAscendingNode);
+        double sinRaan = Math.Sin(elements.LongitudeOfAscendingNode);
+        double cosInc = Math.Cos(elements.Inclination);
+        double sinInc = Math.Sin(elements.Inclination);
+        double cosArg = Math.Cos(elements.ArgumentOfPeriapsis);
+        double sinArg = Math.Sin(elements.ArgumentOfPeriapsis);
+
+        double px = cosRaan * cosArg - sinRaan * sinArg * cosInc;
+        double py = sinRaan * cosArg + cosRaan * sinArg * cosInc;
+        double pz = sinArg * sinInc;
+        double qx = -cosRaan * sinArg - sinRaan * cosArg * cosInc;
+        double qy = -sinRaan * sinArg + cosRaan * cosArg * cosInc;
+        double qz = cosArg * sinInc;
+
+        Vec3d position = OrbitalToWorld(
+            xPeri * px + yPeri * qx,
+            xPeri * py + yPeri * qy,
+            xPeri * pz + yPeri * qz);
+        Vec3d velocity = OrbitalToWorld(
+            vxPeri * px + vyPeri * qx,
+            vxPeri * py + vyPeri * qy,
+            vxPeri * pz + vyPeri * qz);
+        return new OrbitalState(position, velocity);
+    }
+
+    /// <summary>
+    /// Recovers elements from a parent-relative state at absolute time
+    /// <paramref name="timeSeconds"/> (which becomes the epoch, with M₀ the
+    /// mean anomaly there). Degenerate-geometry conventions (circular →
+    /// ω = 0, equatorial → Ω = 0) and the unsupported parabolic band are
+    /// documented in PRECISION.md §11. Radial (h = 0) trajectories throw.
+    /// </summary>
+    public static OrbitalElements FromStateVectors(
+        in Vec3d position, in Vec3d velocity, double gravitationalParameter, double timeSeconds)
+    {
+        if (gravitationalParameter <= 0.0 || !double.IsFinite(gravitationalParameter))
+            throw new ArgumentOutOfRangeException(nameof(gravitationalParameter));
+
+        double mu = gravitationalParameter;
+        Vec3d r = WorldToOrbital(position);
+        Vec3d v = WorldToOrbital(velocity);
+        double rMag = r.Length;
+        if (rMag <= 0.0)
+            throw new ArgumentException("Position at the parent's center.", nameof(position));
+
+        Vec3d h = Vec3d.Cross(r, v);
+        double hMag = h.Length;
+        if (hMag <= 0.0)
+            throw new ArgumentException("Radial trajectory (h = 0) has no orbital plane.", nameof(velocity));
+
+        Vec3d eVec = Vec3d.Cross(v, h) / mu - r / rMag;
+        double e = eVec.Length;
+        double energy = v.LengthSquared / 2.0 - mu / rMag;
+        if (Math.Abs(e - 1.0) < 1e-9)
+            throw new InvalidOperationException(
+                $"State is in the unsupported parabolic band (e = {e}, PRECISION.md §11).");
+        double a = -mu / (2.0 * energy);
+
+        double inclination = Math.Acos(Math.Clamp(h.Z / hMag, -1.0, 1.0));
+        var node = new Vec3d(-h.Y, h.X, 0.0);              // ẑ × h
+        double nodeMag = node.Length;
+        bool equatorial = nodeMag <= EquatorialThreshold * hMag;
+        bool circular = e <= CircularThreshold;
+
+        double raan;
+        Vec3d nodeDir;
+        if (equatorial)
+        {
+            raan = 0.0;                                     // convention: node = +x̂
+            nodeDir = new Vec3d(1.0, 0.0, 0.0);
+        }
+        else
+        {
+            raan = Wrap2Pi(Math.Atan2(node.Y, node.X));
+            nodeDir = node / nodeMag;
+        }
+
+        double argPe;
+        double trueAnomaly;
+        if (circular)
+        {
+            argPe = 0.0;                                    // convention: ν measured from the node
+            double cosNu = Math.Clamp(Vec3d.Dot(nodeDir, r) / rMag, -1.0, 1.0);
+            trueAnomaly = Math.Acos(cosNu);
+            if (r.Z < 0.0 || (equatorial && r.Y < 0.0))
+                trueAnomaly = TwoPi - trueAnomaly;
+        }
+        else
+        {
+            Vec3d eDir = eVec / e;
+            if (equatorial)
+            {
+                argPe = Wrap2Pi(Math.Atan2(eVec.Y, eVec.X));
+            }
+            else
+            {
+                argPe = Math.Acos(Math.Clamp(Vec3d.Dot(nodeDir, eDir), -1.0, 1.0));
+                if (eVec.Z < 0.0)
+                    argPe = TwoPi - argPe;
+            }
+            trueAnomaly = Math.Acos(Math.Clamp(Vec3d.Dot(eDir, r) / rMag, -1.0, 1.0));
+            if (Vec3d.Dot(r, v) < 0.0)
+                trueAnomaly = TwoPi - trueAnomaly;
+        }
+
+        double meanAnomaly;
+        if (e < 1.0)
+        {
+            double half = trueAnomaly / 2.0;
+            double ecc = 2.0 * Math.Atan2(
+                Math.Sqrt(1.0 - e) * Math.Sin(half),
+                Math.Sqrt(1.0 + e) * Math.Cos(half));
+            meanAnomaly = ecc - e * Math.Sin(ecc);
+        }
+        else
+        {
+            // Hyperbolic ν lives inside the asymptote cone; fold to (−π, π].
+            double nu = trueAnomaly > Math.PI ? trueAnomaly - TwoPi : trueAnomaly;
+            double hyp = 2.0 * Math.Atanh(
+                Math.Sqrt((e - 1.0) / (e + 1.0)) * Math.Tan(nu / 2.0));
+            meanAnomaly = e * Math.Sinh(hyp) - hyp;
+        }
+
+        var elements = new OrbitalElements(
+            a, e, inclination, raan, argPe, meanAnomaly, timeSeconds, mu);
+        elements.Validate();
+        return elements;
+    }
+
+    /// <summary>Wraps an angle to [0, 2π).</summary>
+    public static double Wrap2Pi(double angleRadians)
+    {
+        double wrapped = Math.IEEERemainder(angleRadians, TwoPi);
+        return wrapped < 0.0 ? wrapped + TwoPi : wrapped;
+    }
+
+    private static Vec3d OrbitalToWorld(double x, double y, double z) => new(x, z, -y);
+
+    private static Vec3d WorldToOrbital(in Vec3d w) => new(w.X, -w.Z, w.Y);
+}
