@@ -1,5 +1,43 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 7 — Atmospheres, rotation, landing (implemented 2026-07-12 night)
+
+Scope approved by Noah with design delegated ("fold in body rotation…
+choose what you think is best"); design record in
+docs/PROPOSAL-ATMOSPHERES-LANDING.md, numerics in PRECISION.md §22–§25.
+All six acceptance criteria test-pinned; 220-test suite green.
+
+**UAT (Noah)**: `dotnet run --project demos/Demo.Phase7` — press D
+(deorbit), warp with `.` (watch it stop at the entry tick and re-clamp
+to 4×), watch q/heat spike and the air-relative speed bleed toward the
+~465 m/s ground co-rotation, touch down, warp a day while LANDED, T to
+take off, F to cut thrust. Also re-run Demo.Phase4/5 — their behavior
+should be unchanged (orbits clear the new atmospheres).
+
+Decisions to ratify or veto:
+1. **Advance semantics change** (the one existing-API behavior change):
+   Advance re-clamps warp after events fire mid-call (forced atmosphere
+   entry at 1e6× must not integrate the remainder at 1e6×) and now
+   returns TICKS ACTUALLY ADVANCED, not the applied warp factor. All
+   existing tests pass unchanged; Phase 4/5 demos use the return only
+   for display.
+2. **Uniform forced-entry rule**: even zero-DragArea vessels switch to
+   physics at the atmosphere top (a DragArea change can never make an
+   in-atmosphere rails state retroactively wrong).
+3. **Policy-free landing**: every touchdown becomes LANDED (snapped
+   radially, ≤ one substep of travel) with air-relative TouchdownSpeed
+   recorded + Touchdown event; no engine destruction/threshold.
+4. **Save schema v2** (rotation/atmosphere config, LANDED vessels,
+   DragArea); v1 saves are rejected — no migration (no shipped saves
+   exist).
+5. **Demo.Phase3 quirk accepted**: its e=0.95 acceptance orbit dips to
+   129 km inside Terra's new 140 km atmosphere, but that demo has no
+   mode controller (rails visualization only) — left as-is to preserve
+   the ratified acceptance shape.
+6. system.json data choices: Terra N2/O2 (ρ₀ 1.225, H 8500, top 140 km),
+   Ares thin CO2, Zeus deep H2/He (radius = 1-bar reference, no
+   surface); Luna and Io-like tidally locked via data.
+
 ## Re-UAT results (Noah, 2026-07-12 night)
 
 **UAT-1 PASS. UAT-2 PASS. UAT-3 PASS.** Object sits on its line at all

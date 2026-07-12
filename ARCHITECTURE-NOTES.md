@@ -139,3 +139,31 @@ for the ArgumentOutOfRange). If save files differ after load, diff them —
 the first differing byte names the non-determinism. The scheduler's
 PendingCount includes lazily-cancelled entries until they drain past the
 queue head; NextEventTime does not.
+
+## Phase 7 — Atmospheres, body rotation & landing (2026-07-12)
+
+Approved scope with design delegated (docs/PROPOSAL-ATMOSPHERES-LANDING.md
+is the design record). What exists: per-body exponential AtmosphereModel
+and analytic BodyRotation (both optional JSON config), drag in the RK4
+against co-rotating air (integration stays inertial — no fictitious
+forces), stateless q/heat-proxy readouts (AtmospherePhysics), and a third
+chokepoint mode LANDED (body-fixed point riding the spin, analytic at any
+warp, exact through save schema v2).
+
+The two decisions to understand:
+1. Rails is forbidden inside an atmosphere. The predictor solves the
+   analytic inbound crossing and the controller force-switches to PHYSICS
+   at that exact tick — which meant Advance had to re-clamp warp after
+   events fire mid-call and now returns ticks actually advanced. Callers
+   that assumed "return == applied warp" should read it as "ticks moved".
+2. The engine is policy-free about landing: every touchdown becomes
+   LANDED with the air-relative impact speed recorded and a Touchdown
+   event raised. Destruction, max-landing-speed, heat limits — all game
+   rules on top of the reported physics.
+
+Debug pointers: a vessel mysteriously in PHYSICS after warp = its orbit
+dipped below AtmosphereTopRadius (check the scheduler for "Atmosphere
+entry"). A landed vessel drifting = the parent's rotation config changed
+(body-fixed position is only meaningful under the rotation it was stored
+with). Reentry heating readouts are pure functions — call
+AtmospherePhysics with the vessel's own state, never cache.

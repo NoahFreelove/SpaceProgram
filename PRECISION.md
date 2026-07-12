@@ -342,3 +342,60 @@ headlessness) or a render-side resampler duplicating conic math; (a)
 stays sim-side, pure, and test-pinned. Elliptic-only by scope (Invariant
 10) — hyperbolic legs draw open arcs whose uniform-H sampling has the
 same defect in principle; noted in REVIEW-QUEUE for Phase 6 candidacy.
+
+## Phase 7 (2026-07-12)
+
+### §22 Atmosphere model and drag
+
+Exponential density ρ(h) = ρ₀·e^(−h/H), exactly zero at/above TopAltitude
+(hard boundary — it doubles as the rails legality line, §24). Below h=0
+the profile continues; the surface, not the model, stops vessels. Drag
+enters the RK4 derivative as a = −½·ρ(h)·|v_rel|·v_rel·CdA/m per stage
+with v_rel = v − ω×r (co-rotating air) — integration stays in the
+INERTIAL parent frame, so no Coriolis/centrifugal terms exist anywhere.
+Verified against SciPy solve_ivp DOP853 rtol=1e-13 on a 60 s rotating-
+body reentry to 1e-6 relative (test-embedded reference), and against the
+closed-form terminal velocity to 1e-6. The heat-flux readout is a
+Sutton–Graves-shaped proxy (√ρ·v³, arbitrary consistent units): the
+engine reports it; burning up is a game rule.
+
+### §23 Body rotation
+
+θ(t) = θ₀ + 2π(t−t₀)/T — one multiply-add, never accumulated (the
+Invariant 5 pattern applied to spin), unwrapped, consumers take trig.
+Negative T spins retrograde; tilt is a free unit axis; tidal locking is
+DATA (T_rot = T_orbit), not simulation. Surface velocity ω×r; equatorial
+speed pinned at 2πR/T to 1e-12. No precession, no J2 — out of scope by
+the approved design record.
+
+### §24 Forced rails→physics at atmosphere entry
+
+Rails cannot represent drag, so an orbit dipping below R+TopAltitude
+gets an exact-tick entry event: the analytic INBOUND crossing (the
+mirror of §18's outbound SOI-exit solve — E = −E* for elliptic, H = −H*
+for hyperbolic) seeds the same first-tick-strictly-inside bisection, and
+the controller schedules whichever of {SOI transition, atmosphere entry}
+comes first. The rule is uniform — a zero-DragArea vessel switches too,
+so a later DragArea change can never make an in-atmosphere rails state
+retroactively wrong. PHYSICS→RAILS throws inside the atmosphere.
+Consequence for Advance: an event can flip a vessel to physics MID-warp,
+so the warp clamp is re-evaluated after every event batch and Advance
+now returns ticks actually advanced (≤ requested). Note: Demo.Phase3's
+e=0.95 acceptance orbit dips to 129 km inside Terra's new 140 km
+atmosphere — that demo has no mode controller (pure rails
+visualization), so nothing forces it; controller-managed demos keep
+their orbits above the top.
+
+### §25 Touchdown and LANDED
+
+The surface is the analytic sphere at Radius. Touchdown detection is per
+RK4 substep (r ≤ Radius after the step); the crossing substep's state is
+snapped RADIALLY to the sphere (the snap is ≤ one substep of travel,
+~160 m at 8 km/s; documented, not hidden) and converted to body-fixed
+coordinates at the touchdown tick's time. LANDED state is analytic:
+position = R(θ(t))·p_fixed, velocity = ω×r — valid at any warp,
+bit-stable across 100×1e6-tick warps (test-pinned), byte-identical
+through save schema v2. The recorded TouchdownSpeed is the air-relative
+speed at the snap; the engine keeps every landing and raises Touchdown —
+crash rules are game-side. Takeoff re-enters physics with exactly the
+rotated surface point and ω×r (rotation assist for free).
