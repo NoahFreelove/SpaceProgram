@@ -1,103 +1,131 @@
-# PROPOSAL — Atmospheres & Landing (new engine scope, awaiting ruling)
+# Phase 7 — Atmospheres, Body Rotation & Landing (APPROVED 2026-07-12)
 
-Drafted 2026-07-12 from Noah's ask: atmospheric resistance ("burning up",
-hard to leave), huge gas-giant atmospheres, and landing on the starting
-planet. None of this is in the contracted Phase 0–6 plan, so nothing gets
-built until Noah rules on this proposal (Invariant 10 + interface-first
-workflow). Proposed slot: **Phase 7**, after an intentionally small
-Phase 6.
+v2. Noah approved the direction and delegated the design ("fold in body
+rotation, strike a balance between realism and performance, choose what
+you think is best"). This document is now the phase's design record; the
+contract's phase plan gains a Phase 7 entry pointing here. Phase 6 (QoL
+menu in REVIEW-QUEUE) stays parked until Noah scopes it.
 
-## A. Atmosphere model (Engine.Sim, headless)
+## Rulings on v1's open questions
+
+1. **Exponential density: yes** — ρ(h) = ρ₀·e^(−h/H), zero above
+   `TopAltitude`. Layered profiles are a future amendment if the game
+   ever needs them.
+2. **Body rotation: folded in** (Noah's call; design below).
+3. **Ordering: implemented now as Phase 7**; phases are labels, not
+   chronology — Phase 6 remains Noah-scoped.
+4. **Landing threshold: removed from the engine.** Touchdown always
+   produces LANDED plus a recorded `TouchdownSpeed` and a controller
+   event; whether that speed destroys the vessel is a game rule. The
+   engine stays policy-free (it "never destroys vessels", v1 §A).
+5. **Composition: opaque display string.** The engine does no chemistry.
+
+## Body rotation (realism/performance balance)
+
+IN — everything analytic, near-zero runtime cost:
+- `BodyRotation(SiderealPeriodSeconds, AngleAtEpochRadians, SpinAxis,
+  EpochSeconds)`: spin angle θ(t) = θ₀ + 2π·(t−t₀)/T — one multiply-add,
+  never accumulated (Invariant 5 discipline), warp-proof, deterministic.
+- Spin axis from JSON (unit vector, world frame; default +Y = ecliptic
+  normal). Obliquity is free at runtime. Negative period = retrograde
+  (Venus-like). Tidally locked moons: set T_rot = T_orbit in DATA, no
+  locking simulation.
+- **Co-rotating atmosphere**: wind velocity = ω × r (one cross product
+  per RK4 stage); drag uses air-relative velocity. Reentry decelerates
+  against the wind; launches inherit rotation help.
+- **LANDED vessels ride the spin**: body-fixed position stored; parent-
+  relative state = R(θ(t))·p_fixed with velocity ω × r — analytic at any
+  warp. Takeoff inherits surface velocity exactly.
+- Rendering: planet meshes may spin (model matrix) — visual only.
+
+OUT (complexity or perf without gameplay value at this stage):
+- No precession/nutation/wobble; no J2 or non-spherical gravity.
+- **No rotating-frame integration**: RK4 stays in the inertial parent
+  frame; rotation enters ONLY through the wind term and the LANDED /
+  takeoff conversions. No Coriolis/centrifugal terms exist to get wrong,
+  and per-tick cost is unchanged to first order.
+
+## Interfaces (implemented this phase)
 
 ```csharp
-/// <summary>Per-body atmosphere, loaded from the system JSON. Exponential
-/// density profile: rho(h) = SeaLevelDensity * exp(-h / ScaleHeight),
-/// treated as zero above TopAltitude.</summary>
-public readonly record struct AtmosphereModel(
-    double SeaLevelDensity,   // kg/m^3 at h = 0 (body radius)
-    double ScaleHeight,       // meters
-    double TopAltitude,       // meters; rails permitted only above this
-    string Composition);      // opaque tag for game-side display; the
-                              // engine does no chemistry
-
-public sealed partial class CelestialBody
+// Engine.Sim — new
+public readonly record struct BodyRotation(
+    double SiderealPeriodSeconds,   // != 0; negative = retrograde
+    double AngleAtEpochRadians,
+    Vec3d SpinAxis,                 // unit, world frame
+    double EpochSeconds)
 {
-    public AtmosphereModel? Atmosphere { get; }   // null = airless
-    public double AtmosphericDensityAt(double altitudeMeters);
+    public double AngleAt(double t);              // θ₀ + 2π(t−t₀)/T
+    public QuatD OrientationAt(double t);         // axis–angle
+    public Vec3d AngularVelocity { get; }         // (2π/T)·axis, rad/s
+    public Vec3d SurfaceVelocityAt(in Vec3d parentRelative); // ω × r
+    public Vec3d ToBodyFixed(in Vec3d parentRelative, double t);
+    public Vec3d ToParentRelative(in Vec3d bodyFixed, double t);
 }
+
+public readonly record struct AtmosphereModel(
+    double SeaLevelDensity, double ScaleHeight,
+    double TopAltitude, string Composition)
+{
+    public double DensityAt(double altitudeMeters);   // 0 above top
+}
+
+public static class AtmospherePhysics   // pure, stateless readouts
+{
+    public static Vec3d AirRelativeVelocity(in Vec3d position, in Vec3d velocity, in Vec3d angularVelocity);
+    public static double DynamicPressure(double density, double airSpeed);      // ½ρv²
+    public static double HeatFluxProxy(double density, double airSpeed);        // √ρ·v³ (Sutton–Graves-shaped)
+}
+
+// CelestialBody — new optional config (JSON: "rotation", "atmosphere")
+public BodyRotation? Rotation { get; }
+public AtmosphereModel? Atmosphere { get; }
+
+// Vessel — new
+public double DragArea { get; set; }        // Cd·A, m²; 0 = dragless
+public VesselMode Mode;                     // gains Landed
+public Vec3d LandedBodyFixedPosition { get; }
+public double TouchdownSpeed { get; }       // |v_air-rel| at last touchdown
+
+// PhysicsIntegrator — additive overload; Phase 4 signature untouched
+public readonly record struct DragEnvironment(
+    AtmosphereModel Atmosphere, double BodyRadius,
+    Vec3d AngularVelocity, double DragArea);
+public static PhysicsState Step(..., in DragEnvironment? drag, double dt);
+
+// SimulationModeController — new chokepoint behavior
+public event Action<Vessel>? Touchdown;     // inspect vessel.TouchdownSpeed
+// rails orbits crossing R+TopAltitude get an exact-tick atmosphere-entry
+// event (TrajectoryPredictor inbound-crossing solve, same machinery as
+// SOI exits) that force-switches to PHYSICS; PHYSICS→RAILS throws inside
+// an atmosphere; touchdown (r ≤ R) snaps to the surface and enters
+// LANDED; SwitchToPhysics from LANDED = takeoff with surface velocity.
 ```
 
-Gas giants: `radius` in JSON stays the renderable "surface" (1-bar
-reference); there is no landable surface — game-side rules decide what
-happens deep inside (the engine just reports density; it never destroys
-vessels).
+JSON schema additions per body (both optional):
+`"rotation": { "period":, "epochAngle":, "axis": [x,y,z] }`,
+`"atmosphere": { "seaLevelDensity":, "scaleHeight":, "topAltitude":, "composition": "..." }`.
 
-## B. Drag (PHYSICS mode only)
+Save schema v2: LANDED vessels round-trip body-fixed position and
+touchdown speed byte-identically.
 
-- `Vessel` gains `DragArea` (Cd·A product, m², game-supplied).
-- RK4 acceleration adds `−0.5 · rho · |v| · v · DragArea / mass` —
-  velocity-dependent, which RK4 already handles; mass depletion composes.
-- **v1 simplification: static atmosphere** (air does not co-rotate,
-  because bodies do not rotate in this engine yet). Honest consequence:
-  no rotation-assisted launches, no re-entry heating asymmetry. Body
-  rotation (spin axis, sidereal day, co-rotating drag, moving launch
-  sites) is a separate, larger amendment — flagged as open question 2.
-- Heating stays game-side; the engine exposes per-tick `DynamicPressure`
-  (½ρv²) and a Sutton-Graves-style heat-flux proxy (∝ √ρ·v³) on the
-  physics state so the game can implement burning up.
-
-## C. Rails interaction (the architectural core)
-
-Analytic Kepler propagation cannot represent drag, so:
-- A rails orbit dipping below `TopAltitude` gets an exact-tick
-  **atmosphere-entry event** from the Phase 5 predictor/scheduler (same
-  machinery as SOI events); the Invariant-7 chokepoint force-switches the
-  vessel to PHYSICS at that tick.
-- PHYSICS→RAILS is rejected while inside an atmosphere.
-- The physics warp clamp (4×) applies throughout — matches the "hard to
-  leave" feel Noah wants without new warp rules.
-
-## D. Landing (surface = the sphere, v1)
-
-- Terrain v1 is the analytic sphere at `CelestialBody.Radius` — no
-  terrain meshes (stays out of scope permanently unless re-contracted).
-- The chokepoint gains a third mode: **LANDED** — parent-relative
-  position frozen, zero body-relative velocity, valid at any warp
-  (analytic, like rails), byte-identical through save/load (Phase 5
-  schema gets a version bump).
-- Touchdown: in PHYSICS, `r ≤ Radius + ε` with impact speed below a
-  threshold → chokepoint switches to LANDED; above threshold the engine
-  emits an impact event and the game decides destruction.
-- Takeoff: LANDED + thrust command → PHYSICS via the chokepoint.
-- Terra (radius 6.371e6 m) is real-scale and landable under this model.
-
-## E. Acceptance sketch (contract-style, all headless-numeric)
+## Acceptance (headless-numeric)
 
 (a) terminal velocity matches √(2mg/(ρ·CdA)) to 1e-6 relative;
-(b) drag-decayed orbit matches an embedded SciPy reference integration
-    to 1e-6 relative after N orbits;
-(c) the forced rails→physics transition fires at the exact predicted
-    tick (reuses the Phase 5 exact-tick test pattern);
-(d) touchdown → LANDED → 100 years of max warp → takeoff reproduces the
-    landed position bit-identically;
-(e) save→load→save stays byte-identical with one LANDED vessel and one
-    mid-reentry vessel.
-Demo.Phase7: deorbit burn from LEO, glowing-numbers reentry readout
-(q, heat proxy), touchdown, long warp while landed, takeoff.
+(b) drag-decayed orbit matches an embedded offline reference integration
+    to 1e-6 relative (source noted in the test);
+(c) forced rails→physics fires at the exact predicted atmosphere-entry
+    tick under 1e6× warp;
+(d) touchdown → LANDED → long warp → takeoff reproduces the body-fixed
+    position bit-identically and inherits ω × r exactly;
+(e) save→load→save byte-identical with one LANDED and one mid-reentry
+    vessel;
+(f) equatorial surface speed = 2πR/T to 1e-12 relative; zero drag when
+    flying exactly with the wind (v_air-rel = 0), test-pinned.
 
-## Open questions for Noah
+Demo.Phase7: deorbit burn from LEO around rotating Terra, reentry
+readout (altitude, air-relative speed, q, heat proxy), touchdown →
+LANDED, warp a year, take off again.
 
-1. Exponential density acceptable for v1? (Layered profiles are a later
-   amendment if the game needs them.)
-2. Body rotation: defer (v1 above) or fold in now? Deferring keeps this
-   phase small; folding in makes launches/landings physical but touches
-   time, frames, and every demo.
-3. Phase ordering: Phase 7 after a small Phase 6, or does this jump the
-   queue?
-4. Landing-speed threshold: engine constant or per-vessel game input?
-5. `Composition` as an opaque display string — enough, or does the game
-   need per-gas data the engine should carry?
-
-Explicitly out of scope for this proposal: lift/torque from vessel
-shape, thermal simulation, terrain meshes, visual atmosphere rendering
-(haze could be a later Phase 6-style QoL item).
+Out of scope (unchanged from v1): lift/torque from vessel shape, thermal
+simulation, terrain meshes, visual atmosphere rendering.

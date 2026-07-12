@@ -227,3 +227,22 @@ complying silently.
 Scope decided by Noah at the time, based on what Phases 1–5 made
 annoying. Candidates: glTF mesh loading, per-planet textures, audio
 playback, input rebinding. Nothing enters this phase speculatively.
+
+### Phase 7 — Atmospheres, body rotation & landing
+*(Added 2026-07-12 with architect approval; design delegated to the
+contractor — full design record in docs/PROPOSAL-ATMOSPHERES-LANDING.md.
+May be implemented before Phase 6, which stays Noah-scoped.)*
+- Per-body exponential atmosphere (JSON), analytic body rotation
+  (spin axis, sidereal period; θ(t) never accumulated), co-rotating-air
+  drag in the PHYSICS-mode RK4, dynamic pressure + heat-flux proxy
+  exposed (burning up is game-side).
+- Rails orbits crossing the atmosphere top force-switch to PHYSICS at an
+  exact-tick event; PHYSICS→RAILS rejected inside an atmosphere.
+- LANDED third mode in the Invariant-7 chokepoint: body-fixed position,
+  analytic under any warp, exact through save/load; takeoff inherits
+  surface velocity. Surface = the analytic sphere (no terrain meshes).
+- **Acceptance:** (a) terminal velocity analytic to 1e-6; (b) drag decay
+  vs offline reference to 1e-6; (c) exact-tick forced entry under 1e6×
+  warp; (d) LANDED bit-exact through warp + takeoff inherits ω×r;
+  (e) byte-identical saves with LANDED and mid-reentry vessels;
+  (f) surface speed 2πR/T to 1e-12, zero drag flying with the wind.
