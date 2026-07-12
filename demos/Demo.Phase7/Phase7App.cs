@@ -26,6 +26,11 @@ public sealed class Phase7App : IEngineApp
     private const double TakeoffThrust = 60_000.0;   // N
     private const double DeorbitThrust = 10_000.0;   // N
     private const double DeorbitPeriapsisAltitude = 0.0;   // m — steep entry: the 4x physics cap makes shallow coasts real-time slow
+    // The integrator refuses (throws) rather than integrate a depleted
+    // vessel — fuel management is the game's job, so the demo cuts thrust
+    // at this floor (dry mass + margin).
+    private const double PropellantFloorKg = 500.0;
+    private const double PitchOverAltitude = 5.0e4;   // takeoff: radial below, prograde above
 
     private enum Burn { None, Deorbit, Takeoff }
 
@@ -98,7 +103,11 @@ public sealed class Phase7App : IEngineApp
             _renderer.Resize(size.X, size.Y);
         };
 
-        _sphereMesh = _renderer.CreateMesh(MeshGenerators.UvSphere(64, 32));
+        // 256x128: the 64x32 sphere's faces dip up to ~7.7 km below the
+        // true radius — a LANDED vessel (exactly on the analytic sphere)
+        // visibly floated above the mesh (Noah's UAT). 256x128 brings the
+        // sag under ~500 m; the ground ring below anchors the last meters.
+        _sphereMesh = _renderer.CreateMesh(MeshGenerators.UvSphere(256, 128));
         _cubeMesh = _renderer.CreateMesh(MeshGenerators.Cube());
         _renderer.SetStarfield(new StarfieldOptions(Seed: 20260711, StarCount: 6144));
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);
@@ -135,7 +144,19 @@ public sealed class Phase7App : IEngineApp
     {
         ConsumePendingCommands();
         SteerActiveBurn();
-        _advancedTicks = _controller.Advance(_warp.Factor);
+        try
+        {
+            _advancedTicks = _controller.Advance(_warp.Factor);
+        }
+        catch (InvalidOperationException exception)
+        {
+            // The engine fails loud and mutates nothing (Advance atomicity)
+            // — e.g. thrusting on a depleted tank. Cut thrust and tell the
+            // pilot instead of taking the whole app down.
+            _vessel.ThrustNewtons = 0.0;
+            _activeBurn = Burn.None;
+            _status = $"Thrust cut: {exception.Message}";
+        }
     }
 
     private void ConsumePendingCommands()
@@ -178,6 +199,15 @@ public sealed class Phase7App : IEngineApp
     {
         if (_vessel.Mode != VesselMode.Physics || _activeBurn == Burn.None)
             return;
+        // Fuel floor: the game manages propellant; the engine only refuses
+        // to integrate an empty tank (it threw mid-takeoff in Noah's UAT).
+        if (_vessel.MassKg <= PropellantFloorKg)
+        {
+            _vessel.ThrustNewtons = 0.0;
+            _activeBurn = Burn.None;
+            _status = "Propellant floor reached — thrust cut. Coasting.";
+            return;
+        }
         switch (_activeBurn)
         {
             case Burn.Deorbit:
@@ -202,7 +232,14 @@ public sealed class Phase7App : IEngineApp
                 }
                 break;
             case Burn.Takeoff:
-                _vessel.ThrustDirection = _vessel.PhysicsPosition.Normalized();
+                // Radial climb off the pad, prograde once clear of the
+                // thick air — a crude gravity turn for a suborbital hop.
+                double altitude = _vessel.PhysicsPosition.Length - _terra.Radius;
+                Vec3d up = _vessel.PhysicsPosition.Normalized();
+                _vessel.ThrustDirection =
+                    altitude < PitchOverAltitude || _vessel.PhysicsVelocity.LengthSquared <= 0.0
+                        ? up
+                        : _vessel.PhysicsVelocity.Normalized();
                 break;
         }
     }
@@ -233,6 +270,7 @@ public sealed class Phase7App : IEngineApp
 
         DrawRing(_atmosphereRing, _terra.AbsolutePosition(t), new Vector4(0.30f, 0.75f, 0.95f, 0.6f));
         DrawTrajectory(t);
+        DrawGroundRing(t);
 
         _renderer.EndFrame();
 
@@ -285,6 +323,34 @@ public sealed class Phase7App : IEngineApp
             shape = OrbitSampler.SamplePositionsWithLocalArc(elements, _orbitLine, anomaly, budget);
         }
         DrawRing(shape, _terra.AbsolutePosition(t), new Vector4(0.95f, 0.85f, 0.30f, 1f));
+    }
+
+    /// <summary>The TRUE surface under the ship: a circle on the tangent
+    /// plane at the sub-vessel point, on the exact analytic sphere. The
+    /// planet mesh is a tessellation whose faces sag below the real radius,
+    /// so near the ground this ring — not the polygons — is where "down"
+    /// ends (the LANDED vessel sits exactly on it).</summary>
+    private void DrawGroundRing(double t)
+    {
+        OrbitalState state = _vessel.ParentRelativeState(t);
+        double altitude = state.Position.Length - _terra.Radius;
+        if (altitude > 2.0e4)
+            return;
+
+        Vec3d up = state.Position.Normalized();
+        Vec3d reference = Math.Abs(up.Y) < 0.9 ? Vec3d.UnitY : Vec3d.UnitX;
+        Vec3d east = Vec3d.Cross(reference, up).Normalized();
+        Vec3d north = Vec3d.Cross(up, east);
+        Vec3d ground = up * _terra.Radius;
+        double ringRadius = Math.Max(60.0, altitude * 0.5);
+
+        var ring = new Vec3d[64];
+        for (int i = 0; i < ring.Length; i++)
+        {
+            double angle = 2.0 * Math.PI * i / ring.Length;
+            ring[i] = ground + (east * Math.Cos(angle) + north * Math.Sin(angle)) * ringRadius;
+        }
+        DrawRing(ring, _terra.AbsolutePosition(t), new Vector4(0.45f, 0.85f, 0.45f, 0.9f));
     }
 
     private Vec3d[] _ringScratch = new Vec3d[4096];
@@ -408,8 +474,10 @@ public sealed class Phase7App : IEngineApp
         VesselMode.Physics when _activeBurn == Burn.Deorbit =>
             "Burning retrograde... watch Pe fall toward 60 km.",
         VesselMode.Physics when _activeBurn == Burn.Takeoff =>
-            "Climbing. Watch inertial speed start at ~465 m/s (free spin " +
-            "velocity). F cuts thrust; get Pe above 140 km to circularize.",
+            "Suborbital hop: radial climb, pitching prograde above 50 km. " +
+            "Inertial speed starts at ~465 m/s (free spin velocity). Thrust " +
+            "auto-cuts at the fuel floor; F cuts it sooner. It will arc " +
+            "over and reenter — the whole loop repeats.",
         VesselMode.Physics =>
             "Reentry (~1-2 min real time: physics warp is capped at 4x by the " +
             "ratified limit). Watch q/heat spike and air-rel speed bleed toward " +
