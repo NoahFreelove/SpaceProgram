@@ -1,6 +1,3 @@
-// Phase 0 API proposal — signatures only, deliberately not compilable.
-// Implementation begins after architect approval (workflow contract: interface first).
-
 namespace Engine.Platform;
 
 /// <summary>

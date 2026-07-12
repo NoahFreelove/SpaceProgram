@@ -1,13 +1,14 @@
-// Phase 0 API proposal — signatures only, deliberately not compilable.
-// Implementation begins after architect approval (workflow contract: interface first).
-
 using System;
+using Silk.NET.Input;
+using Silk.NET.Maths;
+using Silk.NET.OpenGL;
+using Silk.NET.Windowing;
 
 namespace Engine.Platform;
 
 /// <summary>Startup options for <see cref="WindowLoop"/>. Everything else
-/// (GL version 4.6 core, debug context in DEBUG builds) is fixed by the
-/// tech-stack contract, not configurable.</summary>
+/// (GL version 4.6 core) is fixed by the tech-stack contract, not
+/// configurable.</summary>
 public sealed record WindowLoopOptions(
     string Title = "Space Simulation Engine",
     int Width = 1600,
@@ -30,7 +31,17 @@ public sealed record WindowLoopOptions(
 /// </remarks>
 public sealed class WindowLoop
 {
-    public WindowLoop(WindowLoopOptions options);
+    private readonly WindowLoopOptions _options;
+    private IWindow? _window;
+
+    public WindowLoop(WindowLoopOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (options.MaxTicksPerFrame < 1)
+            throw new ArgumentOutOfRangeException(nameof(options),
+                "MaxTicksPerFrame must be at least 1.");
+        _options = options;
+    }
 
     /// <summary>
     /// Creates the window and GL context, calls
@@ -39,9 +50,68 @@ public sealed class WindowLoop
     /// Always calls <see cref="IEngineApp.Shutdown"/> on the way out, even
     /// when exiting due to an exception.
     /// </summary>
-    public void Run(IEngineApp app);
+    public void Run(IEngineApp app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        var windowOptions = WindowOptions.Default with
+        {
+            Title = _options.Title,
+            Size = new Vector2D<int>(_options.Width, _options.Height),
+            VSync = _options.VSync,
+            API = new GraphicsAPI(
+                ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible,
+                new APIVersion(4, 6)),
+        };
+
+        _window = Window.Create(windowOptions);
+        WindowContext? context = null;
+        FixedStepDriver? driver = null;
+        bool shutdownDone = false;
+
+        void ShutdownOnce()
+        {
+            if (shutdownDone)
+                return;
+            shutdownDone = true;
+            app.Shutdown();
+        }
+
+        _window.Load += () =>
+        {
+            GL gl = _window.CreateOpenGL();
+            IInputContext input = _window.CreateInput();
+            context = new WindowContext(_window, gl, input);
+            driver = new FixedStepDriver(app.FixedDeltaTime, _options.MaxTicksPerFrame);
+            app.Initialize(context);
+        };
+
+        _window.Update += frameSeconds =>
+        {
+            int ticks = driver!.Advance(frameSeconds);
+            for (int i = 0; i < ticks; i++)
+                app.FixedTick();
+            app.FrameUpdate(frameSeconds);
+        };
+
+        _window.Render += _ => app.Render(driver!.Alpha);
+
+        _window.Closing += ShutdownOnce;
+
+        try
+        {
+            _window.Run();
+        }
+        finally
+        {
+            ShutdownOnce();
+            context?.DisposeResources();
+            _window.Dispose();
+            _window = null;
+        }
+    }
 
     /// <summary>Asks the loop to exit after the current frame. Safe to call
     /// from within any app callback.</summary>
-    public void RequestExit();
+    public void RequestExit() => _window?.Close();
 }

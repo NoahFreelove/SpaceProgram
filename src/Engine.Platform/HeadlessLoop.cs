@@ -1,6 +1,3 @@
-// Phase 0 API proposal — signatures only, deliberately not compilable.
-// Implementation begins after architect approval (workflow contract: interface first).
-
 using System;
 
 namespace Engine.Platform;
@@ -21,16 +18,39 @@ namespace Engine.Platform;
 /// </remarks>
 public sealed class HeadlessLoop : IDisposable
 {
+    private readonly IEngineApp _app;
+    private bool _disposed;
+
     /// <summary>Calls <see cref="IEngineApp.Initialize"/> immediately with a
     /// headless <see cref="IPlatformContext"/> (IsHeadless = true, null
     /// window/GL/input).</summary>
-    public HeadlessLoop(IEngineApp app);
+    public HeadlessLoop(IEngineApp app)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+        _app = app;
+        _app.Initialize(HeadlessContext.Instance);
+    }
 
     /// <summary>Runs exactly <paramref name="count"/> calls to
     /// <see cref="IEngineApp.FixedTick"/>. Non-negative; callable repeatedly
     /// so tests can interleave assertions between batches.</summary>
-    public void RunTicks(long count);
+    public void RunTicks(long count)
+    {
+        if (count < 0)
+            throw new ArgumentOutOfRangeException(nameof(count), count,
+                "Tick count must be non-negative.");
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        for (long i = 0; i < count; i++)
+            _app.FixedTick();
+    }
 
     /// <summary>Calls <see cref="IEngineApp.Shutdown"/> exactly once.</summary>
-    public void Dispose();
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _app.Shutdown();
+    }
 }

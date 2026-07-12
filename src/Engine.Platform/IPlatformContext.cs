@@ -1,6 +1,3 @@
-// Phase 0 API proposal — signatures only, deliberately not compilable.
-// Implementation begins after architect approval (workflow contract: interface first).
-
 using Silk.NET.Input;
 using Silk.NET.OpenGL;
 using Silk.NET.Windowing;
@@ -33,4 +30,45 @@ public interface IPlatformContext
 
     /// <summary>Keyboards and mice, or null when headless.</summary>
     IInputContext? Input { get; }
+}
+
+/// <summary>The context handed to apps by <see cref="HeadlessLoop"/>:
+/// no window, no GL, no input.</summary>
+internal sealed class HeadlessContext : IPlatformContext
+{
+    public static readonly HeadlessContext Instance = new();
+
+    private HeadlessContext() { }
+
+    public bool IsHeadless => true;
+    public IWindow? Window => null;
+    public GL? Gl => null;
+    public IInputContext? Input => null;
+}
+
+/// <summary>The context handed to apps by <see cref="WindowLoop"/> once the
+/// window and GL context exist.</summary>
+internal sealed class WindowContext : IPlatformContext
+{
+    private readonly IWindow _window;
+    private readonly GL _gl;
+    private readonly IInputContext _input;
+
+    internal WindowContext(IWindow window, GL gl, IInputContext input)
+    {
+        _window = window;
+        _gl = gl;
+        _input = input;
+    }
+
+    public bool IsHeadless => false;
+    public IWindow? Window => _window;
+    public GL? Gl => _gl;
+    public IInputContext? Input => _input;
+
+    internal void DisposeResources()
+    {
+        _input.Dispose();
+        _gl.Dispose();
+    }
 }
