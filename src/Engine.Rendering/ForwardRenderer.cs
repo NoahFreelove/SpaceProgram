@@ -81,6 +81,27 @@ public sealed class ForwardRenderer : IDisposable
         }
         """;
 
+    private const string LineVertexSource = """
+        #version 460 core
+        layout (location = 0) in vec3 aPos;   // already camera-relative
+        uniform mat4 uView;
+        uniform mat4 uProj;
+        void main()
+        {
+            gl_Position = uProj * uView * vec4(aPos, 1.0);
+        }
+        """;
+
+    private const string LineFragmentSource = """
+        #version 460 core
+        uniform vec4 uColor;
+        out vec4 fragColor;
+        void main()
+        {
+            fragColor = uColor;
+        }
+        """;
+
     private const string StarVertexSource = """
         #version 460 core
         layout (location = 0) in vec4 aStar;   // xyz unit direction, w brightness
@@ -116,6 +137,12 @@ public sealed class ForwardRenderer : IDisposable
     private readonly uint _starProgram;
     private readonly int _locModel, _locView, _locProj, _locColor, _locToSun, _locLit;
     private readonly int _locStarView, _locStarProj;
+    private readonly uint _lineProgram;
+    private readonly int _locLineView, _locLineProj, _locLineColor;
+    private uint _lineVao;
+    private uint _lineVbo;
+    private int _lineVboCapacity;
+    private float[] _lineScratch = new float[3 * 1024];
     private uint _starVao;
     private uint _starVbo;
     private int _starCount;
@@ -150,6 +177,11 @@ public sealed class ForwardRenderer : IDisposable
         _starProgram = CompileProgram(StarVertexSource, StarFragmentSource);
         _locStarView = _gl.GetUniformLocation(_starProgram, "uView");
         _locStarProj = _gl.GetUniformLocation(_starProgram, "uProj");
+
+        _lineProgram = CompileProgram(LineVertexSource, LineFragmentSource);
+        _locLineView = _gl.GetUniformLocation(_lineProgram, "uView");
+        _locLineProj = _gl.GetUniformLocation(_lineProgram, "uProj");
+        _locLineColor = _gl.GetUniformLocation(_lineProgram, "uColor");
 
         CreateFramebuffer(framebufferWidth, framebufferHeight);
 
@@ -296,6 +328,89 @@ public sealed class ForwardRenderer : IDisposable
         _triangles += mesh.IndexCount / 3;
     }
 
+    /// <summary>
+    /// Draws a polyline through world-space points (doubles in, converted to
+    /// camera-relative floats inside — Invariant 2). Depth-tested against
+    /// geometry but never written, so orbit lines hide behind planets without
+    /// z-fighting them. Elliptic orbits pass <paramref name="closeLoop"/> =
+    /// true; hyperbolic arcs leave it false (Phase 3).
+    /// </summary>
+    public unsafe void DrawPolyline(ReadOnlySpan<Vec3d> worldPoints, Vector4 color, bool closeLoop = false)
+    {
+        if (!_inFrame)
+            throw new InvalidOperationException("DrawPolyline outside BeginFrame/EndFrame.");
+        if (worldPoints.Length < 2)
+            return;
+
+        if (_lineVao == 0)
+        {
+            _lineVao = _gl.GenVertexArray();
+            _lineVbo = _gl.GenBuffer();
+            _gl.BindVertexArray(_lineVao);
+            _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _lineVbo);
+            _gl.EnableVertexAttribArray(0);
+            _gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), (void*)0);
+            _gl.BindVertexArray(0);
+        }
+
+        int floats = worldPoints.Length * 3;
+        if (_lineScratch.Length < floats)
+            _lineScratch = new float[Math.Max(floats, _lineScratch.Length * 2)];
+        for (int i = 0; i < worldPoints.Length; i++)
+        {
+            Vector3 p = CameraRelative.ToRenderPosition(worldPoints[i], _frame.Camera.WorldPosition);
+            _lineScratch[i * 3 + 0] = p.X;
+            _lineScratch[i * 3 + 1] = p.Y;
+            _lineScratch[i * 3 + 2] = p.Z;
+        }
+
+        _gl.BindVertexArray(_lineVao);
+        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _lineVbo);
+        if (_lineVboCapacity < floats)
+        {
+            _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(floats * sizeof(float)),
+                null, BufferUsageARB.DynamicDraw);
+            _lineVboCapacity = floats;
+        }
+        fixed (float* data = _lineScratch)
+        {
+            _gl.BufferSubData(BufferTargetARB.ArrayBuffer, 0, (nuint)(floats * sizeof(float)), data);
+        }
+
+        _gl.UseProgram(_lineProgram);
+        SetMatrix(_locLineView, _view);
+        SetMatrix(_locLineProj, _proj);
+        _gl.Uniform4(_locLineColor, color.X, color.Y, color.Z, color.W);
+        _gl.DepthMask(false);
+        _gl.DrawArrays(closeLoop ? PrimitiveType.LineLoop : PrimitiveType.LineStrip,
+            0, (uint)worldPoints.Length);
+        _gl.DepthMask(true);
+        _gl.BindVertexArray(0);
+        _gl.UseProgram(_meshProgram);
+        _drawCalls++;
+    }
+
+    /// <summary>
+    /// Projects a world-space point to screen pixels (origin top-left) using
+    /// the frame latched by <see cref="BeginFrame"/>. False when the point is
+    /// at or behind the camera plane. Valid from BeginFrame until the next
+    /// BeginFrame — including during the post-EndFrame ImGui pass, which is
+    /// exactly where labels and Ap/Pe markers are drawn (Phase 3).
+    /// </summary>
+    public bool TryProjectToScreen(in Vec3d worldPosition, out Vector2 screenPixels)
+    {
+        Vector3 renderPos = CameraRelative.ToRenderPosition(worldPosition, _frame.Camera.WorldPosition);
+        if (!RenderMath.TryProjectToNdc(renderPos, _view, _proj, out Vector2 ndc))
+        {
+            screenPixels = default;
+            return false;
+        }
+        screenPixels = new Vector2(
+            (ndc.X + 1f) * 0.5f * _width,
+            (1f - ndc.Y) * 0.5f * _height);
+        return true;
+    }
+
     /// <summary>Draws the skybox, resolves the offscreen framebuffer to the
     /// default framebuffer, and leaves GL state ready for the ImGui overlay
     /// pass.</summary>
@@ -343,10 +458,16 @@ public sealed class ForwardRenderer : IDisposable
         _disposed = true;
         _gl.DeleteProgram(_meshProgram);
         _gl.DeleteProgram(_starProgram);
+        _gl.DeleteProgram(_lineProgram);
         if (_starVao != 0)
         {
             _gl.DeleteVertexArray(_starVao);
             _gl.DeleteBuffer(_starVbo);
+        }
+        if (_lineVao != 0)
+        {
+            _gl.DeleteVertexArray(_lineVao);
+            _gl.DeleteBuffer(_lineVbo);
         }
         DestroyFramebuffer();
     }

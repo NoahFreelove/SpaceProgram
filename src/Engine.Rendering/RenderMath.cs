@@ -40,6 +40,27 @@ public static class RenderMath
             CameraRelative.ToRenderRotation(cameraWorldOrientation.Conjugate()));
 
     /// <summary>
+    /// Projects a camera-relative position to normalized device coordinates
+    /// ([−1, 1]², y up). Returns false for points at or behind the camera
+    /// plane (w ≤ 0) — the caller must not place labels for those. Pure and
+    /// GL-free so screen-space placement is unit-testable (Phase 3 labels
+    /// and Ap/Pe markers ride on this).
+    /// </summary>
+    public static bool TryProjectToNdc(
+        Vector3 renderPosition, in Matrix4x4 view, in Matrix4x4 projection, out Vector2 ndc)
+    {
+        Vector4 clip = Vector4.Transform(
+            Vector4.Transform(new Vector4(renderPosition, 1f), view), projection);
+        if (clip.W <= 1e-9f)
+        {
+            ndc = default;
+            return false;
+        }
+        ndc = new Vector2(clip.X / clip.W, clip.Y / clip.W);
+        return true;
+    }
+
+    /// <summary>
     /// Infinite-far-plane perspective projection for reversed-Z (Invariant 4):
     /// depth 1.0 exactly at the near plane, approaching 0.0 at infinity.
     /// Valid only with zero-to-one clip depth (glClipControl) and GREATER
