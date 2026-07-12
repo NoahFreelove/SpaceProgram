@@ -28,7 +28,10 @@ for" any of these:
 
 ## Tech stack (fixed — do not substitute)
 
-- **Language:** C# 13 on .NET 9. No C++ anywhere, including build tooling.
+- **Language:** C# 13 on .NET 9. *(Amended 2026-07-11 with architect
+  approval: target is net10.0 — .NET 9 left Microsoft support in May 2026
+  and only .NET 10 is installed; `LangVersion` stays pinned at C# 13.)*
+  No C++ anywhere, including build tooling.
   No native code authored by us; native code enters only via prebuilt
   NuGet-packaged bindings.
 - **Windowing / input / GL bindings:** Silk.NET (Silk.NET.Windowing,

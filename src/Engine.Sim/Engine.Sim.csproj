@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- HEADLESS (contract): may reference Engine.Core ONLY. Never Rendering,
+       Platform, Silk.NET, or wall-clock time. This project-reference list is
+       the enforcement mechanism — do not add to it. -->
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../Engine.Core/Engine.Core.csproj" />
+  </ItemGroup>
+
+</Project>
