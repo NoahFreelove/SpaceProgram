@@ -50,6 +50,8 @@ public sealed class Phase4App : IEngineApp
     private Vec3d[] _orbitLine = [];
     private OrbitalElements _orbitLineElements;
     private CelestialBody? _orbitLineParent;
+    private double _orbitLineMaxRadius;
+    private int _framebufferHeight = 1080;
 
     private Func<double, Vec3d>? _followTarget;
     private Vec3d _followOffset;
@@ -80,8 +82,13 @@ public sealed class Phase4App : IEngineApp
 
         GL gl = context.Gl!;
         var fb = context.Window!.FramebufferSize;
+        _framebufferHeight = fb.Y;
         _renderer = new ForwardRenderer(gl, fb.X, fb.Y);
-        context.Window!.FramebufferResize += size => _renderer.Resize(size.X, size.Y);
+        context.Window!.FramebufferResize += size =>
+        {
+            _framebufferHeight = size.Y;
+            _renderer.Resize(size.X, size.Y);
+        };
 
         _sphereMesh = _renderer.CreateMesh(MeshGenerators.UvSphere(64, 32));
         _cubeMesh = _renderer.CreateMesh(MeshGenerators.Cube());
@@ -236,18 +243,56 @@ public sealed class Phase4App : IEngineApp
         {
             _orbitLineElements = elements;
             _orbitLineParent = _vessel.Parent;
+            _orbitLineMaxRadius = _vessel.Parent.SoiRadius is double.PositiveInfinity
+                ? elements.PeriapsisRadius * 50.0 : _vessel.Parent.SoiRadius;
             _orbitLine = elements.IsHyperbolic
-                ? OrbitSampler.SamplePositions(elements, 512, _vessel.Parent.SoiRadius is double.PositiveInfinity
-                    ? elements.PeriapsisRadius * 50.0 : _vessel.Parent.SoiRadius)
+                ? OrbitSampler.SamplePositions(elements, 512, _orbitLineMaxRadius)
                 : OrbitSampler.SamplePositions(elements, 512);
         }
 
+        // Phase 6: quarter-pixel local-arc splice (UAT-1 class, BOTH
+        // regimes) — the line passes through the vessel at any zoom.
         Vec3d parentPos = _vessel.Parent.AbsolutePosition(t);
-        var points = new Vec3d[_orbitLine.Length];
-        for (int i = 0; i < _orbitLine.Length; i++)
-            points[i] = parentPos + _orbitLine[i];
+        Vec3d[] shape = _orbitLine;
+        double cameraDistance =
+            (_camera.Position - (parentPos + _vessel.ParentRelativeState(t).Position)).Length;
+        double budget = 0.25 * cameraDistance * (Math.PI / 3.0) / Math.Max(1, _framebufferHeight);
+        if (WorstChordSagitta(elements) > budget)
+        {
+            double meanAnomaly = elements.MeanAnomalyAt(t);
+            shape = elements.IsHyperbolic
+                ? OrbitSampler.SamplePositionsWithLocalArc(elements, _orbitLine,
+                    KeplerSolver.SolveHyperbolicAnomaly(meanAnomaly, elements.Eccentricity),
+                    budget, _orbitLineMaxRadius)
+                : OrbitSampler.SamplePositionsWithLocalArc(elements, _orbitLine,
+                    KeplerSolver.SolveEccentricAnomaly(meanAnomaly, elements.Eccentricity),
+                    budget);
+        }
+
+        var points = new Vec3d[shape.Length];
+        for (int i = 0; i < shape.Length; i++)
+            points[i] = parentPos + shape[i];
         _renderer!.DrawPolyline(points, new Vector4(0.95f, 0.35f, 0.30f, 1f),
             closeLoop: !_orbitLineElements.IsHyperbolic);
+    }
+
+    /// <summary>Worst chord sagitta of the cached 512-point line: a*dE^2/8
+    /// for the loop; the outermost-|H| curvature bound for the strip
+    /// (PRECISION.md sections 21 and 26).</summary>
+    private double WorstChordSagitta(in OrbitalElements elements)
+    {
+        if (!elements.IsHyperbolic)
+        {
+            double dE = 2.0 * Math.PI / _orbitLine.Length;
+            return elements.SemiMajorAxis * dE * dE / 8.0;
+        }
+        double coshMax = (1.0 - _orbitLineMaxRadius / elements.SemiMajorAxis) / elements.Eccentricity;
+        double hMax = Math.Acosh(Math.Max(1.0, coshMax));
+        double dH = 2.0 * hMax / (_orbitLine.Length - 1);
+        double e = elements.Eccentricity;
+        double curvatureBound = Math.Abs(elements.SemiMajorAxis) * Math.Sqrt(
+            Math.Cosh(hMax) * Math.Cosh(hMax) + (e * e - 1.0) * Math.Sinh(hMax) * Math.Sinh(hMax));
+        return curvatureBound * dH * dH / 8.0;
     }
 
     private void DrawBodies(CelestialBody body, double t)

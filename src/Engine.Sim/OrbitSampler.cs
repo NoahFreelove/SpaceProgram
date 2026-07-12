@@ -155,4 +155,92 @@ public static class OrbitSampler
         static int SegmentsFor(double span, double step) =>
             (int)Math.Clamp(Math.Ceiling(span / step), 1.0, 16384.0);
     }
+
+    /// <summary>
+    /// Hyperbolic counterpart of the elliptic splice (Phase 6, completing
+    /// the UAT-1 fix class): returns <paramref name="uniformArc"/> (an OPEN
+    /// strip from <see cref="SamplePositions"/> with the same
+    /// <paramref name="maxRadius"/>) with the vertices around
+    /// <paramref name="focusHyperbolicAnomaly"/> replaced by a denser
+    /// uniform-H arc passing exactly through the focus anomaly. The local
+    /// step comes from the sagitta bound s ≤ M·h²/8 with
+    /// M = |P″(H)| evaluated at the span's outermost |H| (the hyperbola's
+    /// curvature grows outward, unlike the ellipse's bounded a). A focus
+    /// outside the strip's anomaly range returns the input unchanged —
+    /// the vessel is beyond the drawn line's clip radius. No wraparound:
+    /// the splice clamps at the strip ends. Render with closeLoop=false,
+    /// exactly like the input.
+    /// </summary>
+    public static Vec3d[] SamplePositionsWithLocalArc(
+        in OrbitalElements elements, ReadOnlySpan<Vec3d> uniformArc,
+        double focusHyperbolicAnomaly, double maxSagittaMeters, double maxRadius)
+    {
+        elements.Validate();
+        if (!elements.IsHyperbolic)
+            throw new ArgumentException(
+                "This overload splices HYPERBOLIC open arcs; use the loop overload for e < 1.",
+                nameof(elements));
+        if (uniformArc.Length < 8)
+            throw new ArgumentOutOfRangeException(
+                nameof(uniformArc), uniformArc.Length, "Need an arc of >= 8 points.");
+        if (!(maxSagittaMeters > 0.0) || !double.IsFinite(maxSagittaMeters))
+            throw new ArgumentOutOfRangeException(
+                nameof(maxSagittaMeters), maxSagittaMeters, "Need a positive sagitta budget.");
+        if (!double.IsFinite(focusHyperbolicAnomaly))
+            throw new ArgumentOutOfRangeException(nameof(focusHyperbolicAnomaly));
+        if (!double.IsFinite(maxRadius) || maxRadius <= elements.PeriapsisRadius)
+            throw new ArgumentOutOfRangeException(nameof(maxRadius), maxRadius,
+                "Hyperbolic splicing needs the arc's finite maxRadius beyond periapsis.");
+        // Reject an arc this method's index math does not describe:
+        // SamplePositions strips are symmetric with periapsis-distance ends.
+        if (Math.Abs(uniformArc[0].Length - maxRadius) > 1e-6 * maxRadius ||
+            Math.Abs(uniformArc[^1].Length - maxRadius) > 1e-6 * maxRadius)
+            throw new ArgumentException(
+                "Arc must come from SamplePositions with the same maxRadius.",
+                nameof(uniformArc));
+
+        int n = uniformArc.Length;
+        double coshMax = (1.0 - maxRadius / elements.SemiMajorAxis) / elements.Eccentricity;
+        double hMax = Math.Acosh(Math.Max(1.0, coshMax));
+        double segment = 2.0 * hMax / (n - 1);
+        double focus = focusHyperbolicAnomaly;
+        if (focus <= -hMax || focus >= hMax)
+            return uniformArc.ToArray();   // beyond the drawn strip
+
+        // Segment containing the focus, ±1 segment margin, clamped to the
+        // strip: junction vertices land on existing sample anomalies.
+        int j = Math.Min((int)((focus + hMax) / segment), n - 2);
+        int startIndex = Math.Max(0, j - 1);
+        int endIndex = Math.Min(n - 1, j + 2);
+        double start = -hMax + startIndex * segment;
+        double end = -hMax + endIndex * segment;
+
+        // Local curvature bound: |P''(H)|² = a²cosh²H + a²(e²−1)sinh²H,
+        // maximized at the span's outermost |H|.
+        double hOuter = Math.Max(Math.Abs(start), Math.Abs(end));
+        double a = Math.Abs(elements.SemiMajorAxis);
+        double e = elements.Eccentricity;
+        double cosh = Math.Cosh(hOuter);
+        double sinh = Math.Sinh(hOuter);
+        double curvatureBound = a * Math.Sqrt(cosh * cosh + (e * e - 1.0) * sinh * sinh);
+        double step = Math.Min(
+            Math.Sqrt(8.0 * maxSagittaMeters / curvatureBound), segment);
+        int left = (int)Math.Clamp(Math.Ceiling((focus - start) / step), 1.0, 16384.0);
+        int right = (int)Math.Clamp(Math.Ceiling((end - focus) / step), 1.0, 16384.0);
+
+        var points = new Vec3d[startIndex + (left + right + 1) + (n - 1 - endIndex)];
+        int w = 0;
+        for (int i = 0; i < startIndex; i++)
+            points[w++] = uniformArc[i];
+        for (int i = 0; i < left; i++)
+            points[w++] = OrbitalMechanics.PositionAtHyperbolicAnomaly(
+                elements, start + (focus - start) * i / left);
+        points[w++] = OrbitalMechanics.PositionAtHyperbolicAnomaly(elements, focus);
+        for (int i = 1; i <= right; i++)
+            points[w++] = OrbitalMechanics.PositionAtHyperbolicAnomaly(
+                elements, i == right ? end : focus + (end - focus) * i / right);
+        for (int i = endIndex + 1; i < n; i++)
+            points[w++] = uniformArc[i];
+        return points;
+    }
 }
