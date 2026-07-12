@@ -7,13 +7,19 @@ choose what you think is best"); design record in
 docs/PROPOSAL-ATMOSPHERES-LANDING.md, numerics in PRECISION.md §22–§25.
 All six acceptance criteria test-pinned; 216-test suite green.
 
-**UAT (Noah)**: `dotnet run --project demos/Demo.Phase7` — press D
-(deorbit; the burn ends back ON RAILS for the coast), warp with `.`
-(watch it stop at the exact entry tick and re-clamp to 4×), watch q/heat
-spike as the AIR-relative speed bleeds toward 0 (the INERTIAL readout
-settles at the ~465 m/s ground co-rotation), touch down, warp a day
-while LANDED, T to take off, F to cut thrust. Also re-run Demo.Phase4/5
-— their behavior should be unchanged (orbits clear the new atmospheres).
+**UAT (Noah)**: `dotnet run --project demos/Demo.Phase7` and just follow
+the pane's **NEXT** line — it reads the sim state and tells you the one
+thing to do (D deorbit → warp to the exact-tick entry → ride the reentry
+readout → touchdown → warp while landed → T takeoff). On-screen gizmos:
+cyan ring + "Icarus" = the ship, green arrow = velocity direction and
+magnitude, Pe/Ap markers with altitudes on the yellow orbit line, cyan
+ring = atmosphere top. The orbit line gets the UAT-1 local-arc treatment
+(passes through the ship at any zoom) and is drawn live during reentry
+(the instantaneous drag-degrading conic). Also re-run Demo.Phase4/5 —
+their behavior should be unchanged (orbits clear the new atmospheres).
+First-UAT feedback (Noah, 2026-07-12): orbit line missed the cube at
+close zoom (UAT-1 class — Phase7's line lacked the arc), no labels/
+markers/velocity gizmo, instructions confusing → all addressed above.
 
 Adversarial review wf_c4f034e1-cf8 (3 opus finders + 2 refuters each):
 4 findings confirmed, 0 refuted, all fixed same session —

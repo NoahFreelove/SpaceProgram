@@ -45,6 +45,7 @@ public sealed class Phase7App : IEngineApp
     private Mesh? _cubeMesh;
     private double _lastFrameDelta;
     private long _advancedTicks = 1;
+    private int _framebufferHeight = 1080;
     private string _status = "On rails in LEO. Press D to deorbit.";
 
     // Input commands cross into the sim ONLY at tick boundaries (the
@@ -89,8 +90,13 @@ public sealed class Phase7App : IEngineApp
 
         GL gl = context.Gl!;
         var fb = context.Window!.FramebufferSize;
+        _framebufferHeight = fb.Y;
         _renderer = new ForwardRenderer(gl, fb.X, fb.Y);
-        context.Window!.FramebufferResize += size => _renderer.Resize(size.X, size.Y);
+        context.Window!.FramebufferResize += size =>
+        {
+            _framebufferHeight = size.Y;
+            _renderer.Resize(size.X, size.Y);
+        };
 
         _sphereMesh = _renderer.CreateMesh(MeshGenerators.UvSphere(64, 32));
         _cubeMesh = _renderer.CreateMesh(MeshGenerators.Cube());
@@ -226,31 +232,131 @@ public sealed class Phase7App : IEngineApp
             new WorldTransform(vesselPosition, QuatD.Identity, 2.0));
 
         DrawRing(_atmosphereRing, _terra.AbsolutePosition(t), new Vector4(0.30f, 0.75f, 0.95f, 0.6f));
-        if (_vessel.Mode == VesselMode.Rails)
-        {
-            if (_orbitLine.Length == 0 || _vessel.Orbit != _orbitLineElements)
-            {
-                _orbitLineElements = _vessel.Orbit;
-                _orbitLine = OrbitSampler.SamplePositions(_orbitLineElements, 512);
-            }
-            DrawRing(_orbitLine, _terra.AbsolutePosition(t), new Vector4(0.95f, 0.85f, 0.30f, 1f));
-        }
+        DrawTrajectory(t);
 
         _renderer.EndFrame();
 
         _imgui!.BeginFrame(_lastFrameDelta);
+        DrawGizmos(t, vesselPosition);
         DrawOverlay(t);
         _imgui.Render();
     }
 
-    private readonly Vec3d[] _ringScratch = new Vec3d[512];
+    /// <summary>Current conic elements for display: the rails orbit, or the
+    /// instantaneous (drag-degrading) conic recovered from the physics
+    /// state. Null when landed or when the state is conic-degenerate.</summary>
+    private OrbitalElements? DisplayElements(double t)
+    {
+        if (_vessel.Mode == VesselMode.Rails)
+            return _vessel.Orbit;
+        if (_vessel.Mode != VesselMode.Physics)
+            return null;
+        try
+        {
+            return OrbitalMechanics.FromStateVectors(
+                _vessel.PhysicsPosition, _vessel.PhysicsVelocity,
+                _terra.GravitationalParameter, _clock.CurrentSeconds);
+        }
+        catch (ArgumentException) { return null; }   // radial/parabolic corner
+    }
+
+    /// <summary>Orbit line with the UAT-1 treatment: once the cached loop's
+    /// worst chord sagitta would exceed a quarter pixel at the current
+    /// zoom, splice a dense local arc through the vessel's current anomaly
+    /// so the line passes THROUGH the cube at any zoom.</summary>
+    private void DrawTrajectory(double t)
+    {
+        if (DisplayElements(t) is not { IsHyperbolic: false } elements)
+            return;
+        if (_orbitLine.Length == 0 || elements != _orbitLineElements)
+        {
+            _orbitLineElements = elements;
+            _orbitLine = OrbitSampler.SamplePositions(elements, 512);
+        }
+
+        Vec3d[] shape = _orbitLine;
+        double segment = 2.0 * Math.PI / _orbitLine.Length;
+        double worstSagitta = elements.SemiMajorAxis * segment * segment / 8.0;
+        double budget = 0.25 * _camera.Distance * (Math.PI / 3.0) / Math.Max(1, _framebufferHeight);
+        if (worstSagitta > budget)
+        {
+            double anomaly = KeplerSolver.SolveEccentricAnomaly(
+                elements.MeanAnomalyAt(t), elements.Eccentricity);
+            shape = OrbitSampler.SamplePositionsWithLocalArc(elements, _orbitLine, anomaly, budget);
+        }
+        DrawRing(shape, _terra.AbsolutePosition(t), new Vector4(0.95f, 0.85f, 0.30f, 1f));
+    }
+
+    private Vec3d[] _ringScratch = new Vec3d[4096];
 
     private void DrawRing(Vec3d[] shape, Vec3d center, Vector4 color)
     {
+        if (_ringScratch.Length < shape.Length)
+            _ringScratch = new Vec3d[Math.Max(shape.Length, _ringScratch.Length * 2)];
         Span<Vec3d> points = _ringScratch.AsSpan(0, shape.Length);
         for (int i = 0; i < shape.Length; i++)
             points[i] = center + shape[i];
         _renderer!.DrawPolyline(points, color, closeLoop: true);
+    }
+
+    /// <summary>Screen-space gizmos (drawn in overlay/window units — the
+    /// UAT-2 convention): vessel ring + name, Terra label, Ap/Pe markers
+    /// with altitudes, and a velocity-direction arrow.</summary>
+    private void DrawGizmos(double t, in Vec3d vesselPosition)
+    {
+        ImDrawListPtr drawList = ImGui.GetForegroundDrawList();
+
+        // The 2 m cube is invisible at most zooms — ring it so "where am I"
+        // always has an answer.
+        if (TryProject(vesselPosition, out Vector2 vesselPx))
+        {
+            drawList.AddCircle(vesselPx, 9f, 0xFF30E0FF, 0, 2f);
+            drawList.AddText(new Vector2(vesselPx.X + 12f, vesselPx.Y - 6f), 0xFF30E0FF, "Icarus");
+
+            // Velocity direction (parent-relative), one gizmo-length ahead.
+            OrbitalState state = _vessel.ParentRelativeState(t);
+            if (state.Velocity.LengthSquared > 0.0 &&
+                TryProject(vesselPosition + state.Velocity.Normalized() * (_camera.Distance * 0.12),
+                    out Vector2 tipPx))
+            {
+                drawList.AddLine(vesselPx, tipPx, 0xFF50FF80, 2f);
+                drawList.AddCircleFilled(tipPx, 3f, 0xFF50FF80);
+                drawList.AddText(new Vector2(tipPx.X + 6f, tipPx.Y - 6f), 0xFF50FF80,
+                    $"{state.Velocity.Length:N0} m/s");
+            }
+        }
+
+        if (TryProject(_terra.AbsolutePosition(t), out Vector2 terraPx))
+            drawList.AddText(new Vector2(terraPx.X + 8f, terraPx.Y - 6f), 0xFFE0E0E0, "Terra");
+
+        if (DisplayElements(t) is { IsHyperbolic: false } elements)
+        {
+            Vec3d parent = _terra.AbsolutePosition(t);
+            Marker(drawList, parent + OrbitalMechanics.PositionAtEccentricAnomaly(elements, 0.0),
+                $"Pe {(elements.PeriapsisRadius - _terra.Radius) / 1000.0:N0} km", 0xFF40C0FF);
+            Marker(drawList, parent + OrbitalMechanics.PositionAtEccentricAnomaly(elements, Math.PI),
+                $"Ap {(elements.ApoapsisRadius - _terra.Radius) / 1000.0:N0} km", 0xFFFF9040);
+        }
+    }
+
+    private bool TryProject(in Vec3d worldPos, out Vector2 overlayPx)
+    {
+        if (_renderer!.TryProjectToScreen(worldPos, out Vector2 fbPx))
+        {
+            overlayPx = _imgui!.FramebufferToOverlay(fbPx);
+            return true;
+        }
+        overlayPx = default;
+        return false;
+    }
+
+    private void Marker(ImDrawListPtr drawList, in Vec3d worldPos, string text, uint abgr)
+    {
+        if (TryProject(worldPos, out Vector2 px))
+        {
+            drawList.AddCircleFilled(px, 4f, abgr);
+            drawList.AddText(new Vector2(px.X + 7f, px.Y + 3f), abgr, text);
+        }
     }
 
     private void DrawOverlay(double t)
@@ -272,22 +378,45 @@ public sealed class Phase7App : IEngineApp
         ImGui.Text($"q          = {q:N0} Pa");
         ImGui.Text($"heat proxy = {heat:0.###e0}");
         ImGui.Text($"mass       = {_vessel.MassKg:N0} kg   thrust = {_vessel.ThrustNewtons:N0} N");
+        if (DisplayElements(t) is { IsHyperbolic: false } elements)
+            ImGui.Text($"Pe {(elements.PeriapsisRadius - _terra.Radius) / 1000.0:N0} km   " +
+                       $"Ap {(elements.ApoapsisRadius - _terra.Radius) / 1000.0:N0} km   " +
+                       $"zoom {_camera.Distance:0.#e0} m");
         if (_vessel.Mode == VesselMode.Landed)
-            ImGui.Text($"landed; last touchdown {_vessel.TouchdownSpeed:0.0} m/s");
+            ImGui.Text($"LANDED; touchdown was {_vessel.TouchdownSpeed:0.0} m/s air-relative");
 
         ImGui.SeparatorText("Status");
         ImGui.TextWrapped(_status);
 
-        ImGui.SeparatorText("Acceptance walk");
-        ImGui.TextWrapped("1. D: deorbit (burn ends back ON RAILS). 2. Warp " +
-            "— it stops exactly at the entry tick and re-clamps to 4x. " +
-            "3. Watch q/heat spike; air-rel speed bleeds toward 0 while " +
-            "INERTIAL speed settles at the ~465 m/s ground co-rotation. " +
-            "4. Touchdown -> LANDED; warp a day and watch the ground carry " +
-            "you. 5. T: take off (surface velocity comes free); F cuts thrust.");
+        ImGui.SeparatorText("NEXT");
+        ImGui.TextWrapped(NextHint());
         ImGui.Text(", . / warp   RMB drag rotate   scroll zoom   Esc quit");
         ImGui.End();
     }
+
+    /// <summary>One instruction at a time, from the sim state — the UAT
+    /// walks itself.</summary>
+    private string NextHint() => _vessel.Mode switch
+    {
+        VesselMode.Rails when _activeBurn == Burn.None &&
+                              _vessel.Orbit.PeriapsisRadius > _terra.AtmosphereTopRadius =>
+            "Press D to deorbit (retro burn until Pe reads 60 km, then back on rails).",
+        VesselMode.Rails =>
+            "Warp with '.' — the clock stops EXACTLY at the atmosphere-entry " +
+            "tick (cyan ring) and warp re-clamps to 4x. Zoom to the ship: the " +
+            "yellow line passes through it at any zoom.",
+        VesselMode.Physics when _activeBurn == Burn.Deorbit =>
+            "Burning retrograde... watch Pe fall toward 60 km.",
+        VesselMode.Physics when _activeBurn == Burn.Takeoff =>
+            "Climbing. Watch inertial speed start at ~465 m/s (free spin " +
+            "velocity). F cuts thrust; get Pe above 140 km to circularize.",
+        VesselMode.Physics =>
+            "Reentry: q and heat spike as air-relative speed bleeds toward 0 " +
+            "(inertial settles near the ~465 m/s ground co-rotation). " +
+            "Touchdown is automatic.",
+        _ => "Landed. Warp a day ('.') — the ground carries you (watch Terra " +
+             "label swing around). Then T to take off.",
+    };
 
     public void Shutdown()
     {
