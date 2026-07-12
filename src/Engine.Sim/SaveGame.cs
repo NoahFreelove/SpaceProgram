@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using Engine.Core;
+
+namespace Engine.Sim;
+
+/// <summary>
+/// Full sim-state save/load via System.Text.Json (Phase 5): bodies,
+/// vessels, modes, time. Byte-identical round trip guaranteed
+/// (acceptance a): System.Text.Json writes doubles in shortest
+/// round-trippable form (the modern equivalent of "R" — the contract's
+/// converter strategy, satisfied by the serializer's default and pinned by
+/// tests; PRECISION.md §19), property order is DTO declaration order, the
+/// newline is pinned to '\n', and every collection is ordered.
+/// </summary>
+/// <remarks>
+/// Scope: engine sim state. USER-scheduled events hold arbitrary Actions
+/// and are not serializable — game-level persistent events are game-side,
+/// later. Engine-internal SOI transition events are NOT saved either:
+/// they are re-predicted from the loaded state, deterministically landing
+/// on the identical ticks (Invariant 6).
+/// </remarks>
+public static class SaveGame
+{
+    /// <summary>The rebuilt world from <see cref="Load"/>.</summary>
+    public sealed record LoadResult(
+        StarSystem System, SimClock Clock, SimulationModeController Controller);
+
+    /// <summary>Serializes the world to JSON text.</summary>
+    public static string Save(StarSystem system, SimClock clock, SimulationModeController controller)
+    {
+        ArgumentNullException.ThrowIfNull(system);
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(controller);
+
+        var vessels = new List<VesselDto>();
+        foreach (Vessel vessel in controller.Vessels)
+        {
+            vessels.Add(new VesselDto(
+                vessel.Name, vessel.Parent.Name, vessel.Mode.ToString(),
+                vessel.MassKg, vessel.ExhaustVelocity,
+                vessel.ThrustNewtons, ToVec(vessel.ThrustDirection),
+                OrbitDto.From(vessel.Orbit),
+                vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsPosition) : null,
+                vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsVelocity) : null));
+        }
+
+        var dto = new SaveDto(
+            Version: 1,
+            new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
+            BodyDto.From(system.Root),
+            vessels);
+        return JsonSerializer.Serialize(dto, Options);
+    }
+
+    /// <summary>Rebuilds the world from JSON text produced by
+    /// <see cref="Save"/>. Rails SOI-transition events are re-predicted on
+    /// registration — identical inputs, identical ticks.</summary>
+    public static LoadResult Load(string json)
+    {
+        SaveDto dto = JsonSerializer.Deserialize<SaveDto>(json, Options)
+            ?? throw new InvalidDataException("Empty save.");
+        if (dto.Version != 1)
+            throw new InvalidDataException($"Unsupported save version {dto.Version}.");
+
+        StarSystem system = StarSystem.LoadFromJson(
+            JsonSerializer.Serialize(dto.System, Options));
+        var clock = new SimClock(dto.Clock.FixedDeltaTime, dto.Clock.EpochSeconds);
+        clock.Advance(dto.Clock.TickCount);
+        var controller = new SimulationModeController(clock);
+
+        foreach (VesselDto v in dto.Vessels)
+        {
+            CelestialBody parent = system[v.Parent];
+            var vessel = new Vessel(v.Name, parent, v.Orbit.ToElements(parent.GravitationalParameter),
+                v.MassKg, v.ExhaustVelocity)
+            {
+                ThrustNewtons = v.ThrustNewtons,
+                ThrustDirection = FromVec(v.ThrustDirection),
+            };
+            if (v.Mode == nameof(VesselMode.Physics))
+            {
+                if (v.Position is null || v.Velocity is null)
+                    throw new InvalidDataException($"Physics vessel '{v.Name}' lacks state vectors.");
+                vessel.EnterPhysics(new OrbitalState(FromVec(v.Position), FromVec(v.Velocity)));
+            }
+            controller.Register(vessel);
+        }
+        return new LoadResult(system, clock, controller);
+    }
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        WriteIndented = true,
+        NewLine = "\n",                      // byte-identity across platforms
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+    };
+
+    private static VecDto ToVec(in Vec3d v) => new(v.X, v.Y, v.Z);
+    private static Vec3d FromVec(VecDto v) => new(v.X, v.Y, v.Z);
+
+    private sealed record SaveDto(int Version, ClockDto Clock, BodyDto System, List<VesselDto> Vessels);
+
+    private sealed record ClockDto(double FixedDeltaTime, double EpochSeconds, long TickCount);
+
+    private sealed record VecDto(double X, double Y, double Z);
+
+    private sealed record OrbitDto(
+        double A, double E, double I, double Raan, double ArgPe,
+        double MeanAnomalyAtEpoch, double Epoch)
+    {
+        public static OrbitDto From(in OrbitalElements el) => new(
+            el.SemiMajorAxis, el.Eccentricity, el.Inclination,
+            el.LongitudeOfAscendingNode, el.ArgumentOfPeriapsis,
+            el.MeanAnomalyAtEpoch, el.EpochSeconds);
+
+        public OrbitalElements ToElements(double mu) =>
+            new(A, E, I, Raan, ArgPe, MeanAnomalyAtEpoch, Epoch, mu);
+    }
+
+    private sealed record BodyDto(
+        string Name, double Mu, double Radius, OrbitDto? Orbit, List<BodyDto>? Children)
+    {
+        public static BodyDto From(CelestialBody body)
+        {
+            List<BodyDto>? children = null;
+            if (body.Children.Count > 0)
+            {
+                children = [];
+                foreach (CelestialBody child in body.Children)
+                    children.Add(From(child));
+            }
+            return new BodyDto(
+                body.Name, body.GravitationalParameter, body.Radius,
+                body.Orbit is { } o ? OrbitDto.From(o) : null, children);
+        }
+    }
+
+    private sealed record VesselDto(
+        string Name, string Parent, string Mode,
+        double MassKg, double ExhaustVelocity,
+        double ThrustNewtons, VecDto ThrustDirection,
+        OrbitDto Orbit, VecDto? Position, VecDto? Velocity);
+}

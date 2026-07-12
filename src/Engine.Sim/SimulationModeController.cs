@@ -32,12 +32,23 @@ public sealed class SimulationModeController
 {
     private readonly SimClock _clock;
     private readonly List<Vessel> _vessels = [];
+    private readonly Dictionary<Vessel, SimEventHandle> _transitionEvents = [];
 
     public SimulationModeController(SimClock clock)
     {
         ArgumentNullException.ThrowIfNull(clock);
         _clock = clock;
+        Scheduler = new SimEventScheduler(clock);
     }
+
+    /// <summary>
+    /// The sim-timeline event scheduler (Phase 5). <see cref="Advance"/>
+    /// splits its clock jumps at the next event tick, so warp can never skip
+    /// an event: every event fires with the clock at EXACTLY its tick
+    /// (acceptance c). Rails SOI transitions are scheduled here
+    /// automatically from trajectory prediction.
+    /// </summary>
+    public SimEventScheduler Scheduler { get; }
 
     /// <summary>Physics-mode warp ceiling (PRECISION.md §16).</summary>
     public const long MaxPhysicsWarpFactor = 4;
@@ -57,13 +68,15 @@ public sealed class SimulationModeController
         }
     }
 
-    /// <summary>Adds a vessel to the managed set.</summary>
+    /// <summary>Adds a vessel to the managed set and, for rails vessels,
+    /// predicts and schedules its next SOI transition.</summary>
     public void Register(Vessel vessel)
     {
         ArgumentNullException.ThrowIfNull(vessel);
         if (_vessels.Contains(vessel))
             throw new ArgumentException($"Vessel '{vessel.Name}' already registered.");
         _vessels.Add(vessel);
+        RescheduleTransition(vessel);
     }
 
     /// <summary>The warp factor <see cref="Advance"/> would actually apply.</summary>
@@ -73,10 +86,12 @@ public sealed class SimulationModeController
             : requestedWarpFactor;
 
     /// <summary>
-    /// One fixed step of the whole simulation: clamps warp, advances the
-    /// clock by that many ticks, integrates every physics vessel with one
-    /// RK4 substep of dt per tick, then runs SOI-transition checks for all
-    /// vessels. Returns the applied warp factor.
+    /// One fixed step of the whole simulation: clamps warp, then advances
+    /// the clock toward now+warp in chunks that LAND EXACTLY on every
+    /// scheduled event tick (step splitting — warp cannot skip events).
+    /// Each chunk integrates physics vessels (one RK4 substep of dt per
+    /// tick) and runs SOI safety checks; due events fire between chunks.
+    /// Returns the applied warp factor.
     /// </summary>
     public long Advance(long requestedWarpFactor)
     {
@@ -84,7 +99,33 @@ public sealed class SimulationModeController
             throw new ArgumentOutOfRangeException(nameof(requestedWarpFactor));
 
         long applied = ClampWarp(requestedWarpFactor);
-        _clock.Advance(applied);
+        Scheduler.FireDue(_clock.Now);   // events scheduled at the current tick
+
+        long remaining = applied;
+        while (remaining > 0)
+        {
+            long chunk = remaining;
+            if (Scheduler.NextEventTime is { } next)
+            {
+                long distance = next.Ticks - _clock.TickCount;
+                if (distance <= 0)
+                {
+                    Scheduler.FireDue(_clock.Now);
+                    continue;
+                }
+                chunk = Math.Min(chunk, distance);
+            }
+
+            StepBy(chunk);
+            remaining -= chunk;
+            Scheduler.FireDue(_clock.Now);
+        }
+        return applied;
+    }
+
+    private void StepBy(long ticks)
+    {
+        _clock.Advance(ticks);
         double dt = _clock.FixedDeltaTime;
 
         foreach (Vessel vessel in _vessels)
@@ -93,16 +134,76 @@ public sealed class SimulationModeController
                 continue;
             var state = new PhysicsIntegrator.PhysicsState(
                 vessel.PhysicsPosition, vessel.PhysicsVelocity, vessel.MassKg);
-            for (long i = 0; i < applied; i++)
+            for (long i = 0; i < ticks; i++)
                 state = PhysicsIntegrator.Step(
                     state, vessel.Parent.GravitationalParameter,
                     vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity, dt);
             vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
         }
 
+        // Safety net (physics vessels rely on it; rails vessels normally
+        // hand off via their scheduled transition events instead).
         foreach (Vessel vessel in _vessels)
             UpdateSoiParent(vessel);
-        return applied;
+    }
+
+    /// <summary>
+    /// Schedules an impulsive maneuver: at EXACTLY <paramref name="node"/>'s
+    /// tick (even across 1e6x warp — step splitting) the Δv is applied in
+    /// the prograde/normal/radial frame of the vessel's state at that
+    /// instant, and the vessel's rails elements are replaced through this
+    /// chokepoint. Rails-only; a vessel that has gone physics by then skips
+    /// the burn (the handle's Fired flag still sets — inspect the vessel).
+    /// Prediction of the post-burn trajectory: <see cref="ManeuverPlanner"/>.
+    /// </summary>
+    public SimEventHandle ScheduleManeuver(Vessel vessel, ManeuverNode node)
+    {
+        RequireRegistered(vessel);
+        if (vessel.Mode != VesselMode.Rails)
+            throw new InvalidOperationException("Maneuver nodes are rails-timeline constructs.");
+        return Scheduler.Schedule(node.Time, $"Maneuver: {vessel.Name}",
+            () => ExecuteManeuver(vessel, node));
+    }
+
+    private void ExecuteManeuver(Vessel vessel, ManeuverNode node)
+    {
+        if (vessel.Mode != VesselMode.Rails)
+            return;
+        double t = _clock.CurrentSeconds;   // == the node's tick, exactly
+        OrbitalState state = OrbitalMechanics.ToStateVectors(vessel.Orbit, t);
+        Vec3d newVelocity = state.Velocity + ManeuverFrame.ToInertial(node.DeltaVPnr, state);
+        OrbitalElements elements = OrbitalMechanics.FromStateVectors(
+            state.Position, newVelocity, vessel.Parent.GravitationalParameter, t);
+        vessel.EnterRails(elements);
+        RescheduleTransition(vessel);
+    }
+
+    private void RescheduleTransition(Vessel vessel)
+    {
+        if (_transitionEvents.Remove(vessel, out SimEventHandle? old))
+            Scheduler.Cancel(old);
+        if (vessel.Mode != VesselMode.Rails)
+            return;
+
+        SimTime? tick = TrajectoryPredictor.NextSoiTransition(
+            vessel.Parent, vessel.Orbit, _clock, _clock.Now, out CelestialBody? next);
+        if (tick is not { } t || next is null)
+            return;
+        if (t.Ticks < _clock.TickCount)
+            t = _clock.Now;
+        _transitionEvents[vessel] = Scheduler.Schedule(
+            t, $"SOI transition: {vessel.Name} -> {next.Name}", () => OnTransitionEvent(vessel));
+    }
+
+    private void OnTransitionEvent(Vessel vessel)
+    {
+        _transitionEvents.Remove(vessel);
+        if (!UpdateSoiParent(vessel))
+        {
+            // Prediction landed a tick shy (coarse-scan edge). Re-predict;
+            // the guard in RescheduleTransition keeps it in the future.
+            RescheduleTransition(vessel);
+        }
     }
 
     /// <summary>Rails → physics: evaluate the elements at the current tick,
@@ -114,6 +215,7 @@ public sealed class SimulationModeController
             throw new InvalidOperationException($"'{vessel.Name}' is already in physics mode.");
         OrbitalState state = OrbitalMechanics.ToStateVectors(vessel.Orbit, _clock.CurrentSeconds);
         vessel.EnterPhysics(state);
+        RescheduleTransition(vessel);   // cancels the rails transition event
     }
 
     /// <summary>Physics → rails: recover elements from the integrated state
@@ -128,6 +230,7 @@ public sealed class SimulationModeController
             vessel.PhysicsPosition, vessel.PhysicsVelocity,
             vessel.Parent.GravitationalParameter, _clock.CurrentSeconds);
         vessel.EnterRails(elements);
+        RescheduleTransition(vessel);
     }
 
     /// <summary>
@@ -148,6 +251,7 @@ public sealed class SimulationModeController
                 $"Orbit mu {orbit.GravitationalParameter} does not match SOI parent " +
                 $"'{vessel.Parent.Name}'.", nameof(orbit));
         vessel.EnterRails(orbit);
+        RescheduleTransition(vessel);
     }
 
     /// <summary>
@@ -190,7 +294,11 @@ public sealed class SimulationModeController
             }
 
             if (newParent is null)
+            {
+                if (changed)
+                    RescheduleTransition(vessel);   // new leg → new prediction
                 return changed;
+            }
 
             Reparent(vessel, newParent, t);
             changed = true;

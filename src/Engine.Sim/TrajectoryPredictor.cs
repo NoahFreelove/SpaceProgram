@@ -1,0 +1,263 @@
+using System;
+using System.Collections.Generic;
+using Engine.Core;
+
+namespace Engine.Sim;
+
+/// <summary>How a predicted trajectory leg ends.</summary>
+public enum TrajectoryTransition
+{
+    /// <summary>No transition inside the horizon — the leg is open-ended.</summary>
+    None,
+
+    /// <summary>Leaves the parent's sphere of influence (to the grandparent).</summary>
+    SoiExit,
+
+    /// <summary>Enters a child body's sphere of influence.</summary>
+    SoiEntry,
+}
+
+/// <summary>
+/// Patched-conics trajectory prediction (Phase 5): given elements around a
+/// body, find the SOI transitions ahead and the conic legs between them.
+/// Pure functions of (elements, timeline) — the prediction the engine
+/// serves to the game's (later, game-side) maneuver UI, and the same code
+/// the mode controller uses to schedule rails SOI transitions as
+/// exact-tick events.
+/// </summary>
+/// <remarks>
+/// Transition ticks are resolved to THE first tick strictly inside the new
+/// sphere (integer bisection over ticks after a coarse analytic/scan pass),
+/// so a prediction and the controller's scheduled handoff land on the
+/// identical tick by construction. Horizon and scan resolution notes in
+/// PRECISION.md §18.
+/// </remarks>
+public static class TrajectoryPredictor
+{
+    /// <summary>One conic leg of a predicted trajectory.</summary>
+    /// <param name="Body">The SOI parent for this leg.</param>
+    /// <param name="Elements">The conic around <paramref name="Body"/>.</param>
+    /// <param name="StartTick">First tick of the leg.</param>
+    /// <param name="TransitionTick">Tick the leg ends (first tick inside the
+    /// next sphere / outside this one), or null if open.</param>
+    /// <param name="Transition">How the leg ends.</param>
+    /// <param name="NextBody">The next leg's SOI parent, or null.</param>
+    public sealed record Leg(
+        CelestialBody Body,
+        OrbitalElements Elements,
+        SimTime StartTick,
+        SimTime? TransitionTick,
+        TrajectoryTransition Transition,
+        CelestialBody? NextBody);
+
+    /// <summary>
+    /// Predicts up to <paramref name="maxLegs"/> conic legs starting from
+    /// <paramref name="elements"/> around <paramref name="parent"/> at
+    /// <paramref name="startTick"/>.
+    /// </summary>
+    /// <param name="horizonSeconds">How far past each leg's start to search
+    /// for transitions. Default: two orbital periods (elliptic) — bounded
+    /// for hyperbolic legs by the analytic exit time.</param>
+    public static IReadOnlyList<Leg> Predict(
+        CelestialBody parent, in OrbitalElements elements, SimClock clock,
+        SimTime startTick, int maxLegs = 3, double horizonSeconds = 0.0)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(clock);
+        if (maxLegs < 1)
+            throw new ArgumentOutOfRangeException(nameof(maxLegs));
+
+        var legs = new List<Leg>();
+        CelestialBody body = parent;
+        OrbitalElements current = elements;
+        SimTime tick = startTick;
+
+        for (int i = 0; i < maxLegs; i++)
+        {
+            SimTime? transitionTick = NextSoiTransition(
+                body, current, clock, tick, out CelestialBody? next, horizonSeconds);
+            if (transitionTick is not { } tt || next is null)
+            {
+                legs.Add(new Leg(body, current, tick, null, TrajectoryTransition.None, null));
+                return legs;
+            }
+
+            TrajectoryTransition kind = next == body.Parent
+                ? TrajectoryTransition.SoiExit
+                : TrajectoryTransition.SoiEntry;
+            legs.Add(new Leg(body, current, tick, tt, kind, next));
+
+            // Hand off exactly the way the controller will: conserve the
+            // absolute state at the transition tick.
+            double t = clock.ToSeconds(tt);
+            OrbitalState vesselAbs = Compose(body, current, t);
+            OrbitalState nextAbs = next.AbsoluteState(t);
+            current = OrbitalMechanics.FromStateVectors(
+                vesselAbs.Position - nextAbs.Position,
+                vesselAbs.Velocity - nextAbs.Velocity,
+                next.GravitationalParameter, t);
+            body = next;
+            tick = tt;
+        }
+        return legs;
+    }
+
+    /// <summary>
+    /// Finds the first SOI transition after <paramref name="startTick"/>:
+    /// analytic solve for exiting the parent's sphere, coarse scan +
+    /// tick-bisection for entering a child's. Returns null when nothing
+    /// happens inside the horizon. <paramref name="newParent"/> is the body
+    /// taken over (grandparent on exit, child on entry).
+    /// </summary>
+    public static SimTime? NextSoiTransition(
+        CelestialBody parent, in OrbitalElements elements, SimClock clock,
+        SimTime startTick, out CelestialBody? newParent, double horizonSeconds = 0.0)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(clock);
+        elements.Validate();
+        newParent = null;
+
+        double startSeconds = clock.ToSeconds(startTick);
+        double exitSeconds = ExitTimeSeconds(parent, elements, startSeconds);
+        double horizon = horizonSeconds > 0.0
+            ? horizonSeconds
+            : elements.IsHyperbolic
+                ? double.PositiveInfinity
+                : 2.0 * elements.Period;
+        double scanEnd = Math.Min(startSeconds + horizon, exitSeconds);
+
+        // Earliest child-SOI entry inside [start, scanEnd].
+        double bestEntry = double.PositiveInfinity;
+        CelestialBody? bestChild = null;
+        foreach (CelestialBody child in parent.Children)
+        {
+            double entry = FindEntrySeconds(child, elements, startSeconds, scanEnd);
+            if (entry < bestEntry)
+            {
+                bestEntry = entry;
+                bestChild = child;
+            }
+        }
+
+        OrbitalElements captured = elements;   // locals are capturable; in-params are not
+        if (bestChild is not null && bestEntry <= exitSeconds)
+        {
+            newParent = bestChild;
+            return BisectFirstTickInside(
+                t => (OrbitalMechanics.ToStateVectors(captured, t).Position
+                      - bestChild.ParentRelativeState(t).Position).Length < bestChild.SoiRadius,
+                bestEntry, clock);
+        }
+        if (double.IsFinite(exitSeconds) && exitSeconds <= startSeconds + horizon && parent.Parent is not null)
+        {
+            newParent = parent.Parent;
+            CelestialBody p = parent;
+            return BisectFirstTickInside(
+                t => OrbitalMechanics.ToStateVectors(captured, t).Position.Length > p.SoiRadius,
+                exitSeconds, clock);
+        }
+        return null;
+    }
+
+    /// <summary>Analytic time the orbit's radius reaches the parent's SOI
+    /// radius outbound, or +∞ (bound orbit staying inside / root parent).</summary>
+    private static double ExitTimeSeconds(CelestialBody parent, in OrbitalElements elements, double after)
+    {
+        if (double.IsPositiveInfinity(parent.SoiRadius))
+            return double.PositiveInfinity;
+
+        double a = elements.SemiMajorAxis;
+        double e = elements.Eccentricity;
+        double soi = parent.SoiRadius;
+
+        if (!elements.IsHyperbolic)
+        {
+            if (elements.ApoapsisRadius <= soi)
+                return double.PositiveInfinity;
+            // r = a(1 − e·cosE) = soi, outbound branch E ∈ (0, π).
+            double cosE = (1.0 - soi / a) / e;
+            double eAtSoi = Math.Acos(Math.Clamp(cosE, -1.0, 1.0));
+            double meanAtSoi = eAtSoi - e * Math.Sin(eAtSoi);
+            // First outbound crossing at or after `after` (period-wrapped).
+            double n = elements.MeanMotion;
+            double mAfter = elements.MeanAnomalyAt(after);
+            double period = elements.Period;
+            double k = Math.Ceiling((mAfter - meanAtSoi) / (2.0 * Math.PI));
+            double tCross = elements.EpochSeconds + (meanAtSoi + k * 2.0 * Math.PI - elements.MeanAnomalyAtEpoch) / n;
+            if (tCross < after)
+                tCross += period;
+            return tCross;
+        }
+        else
+        {
+            // coshH = (1 − soi/a)/e — a < 0 makes this ≥ 1 for soi ≥ periapsis.
+            double coshH = (1.0 - soi / a) / e;
+            if (coshH < 1.0)
+                return after;   // already outside somehow: exit immediately
+            double hAtSoi = Math.Acosh(coshH);
+            double meanAtSoi = e * Math.Sinh(hAtSoi) - hAtSoi;   // outbound (positive) branch
+            double t = elements.EpochSeconds + (meanAtSoi - elements.MeanAnomalyAtEpoch) / elements.MeanMotion;
+            return Math.Max(t, after);
+        }
+    }
+
+    /// <summary>Coarse scan for the first time the vessel is inside the
+    /// child's SOI. Step: SOI radius over a conservative relative-speed
+    /// bound, so a sphere cannot be stepped over (PRECISION.md §18).</summary>
+    private static double FindEntrySeconds(
+        CelestialBody child, in OrbitalElements elements, double start, double end)
+    {
+        if (end <= start)
+            return double.PositiveInfinity;
+
+        double vVesselMax = MaxSpeed(elements);
+        double childOrbitSpeed = MaxSpeed(child.Orbit!.Value);
+        double step = child.SoiRadius / (2.0 * (vVesselMax + childOrbitSpeed));
+        step = Math.Max(step, 1.0);   // never busier than 1 Hz scanning
+
+        for (double t = start; t <= end; t += step)
+        {
+            double distance = (OrbitalMechanics.ToStateVectors(elements, t).Position
+                               - child.ParentRelativeState(t).Position).Length;
+            if (distance < child.SoiRadius)
+                return t;
+        }
+        return double.PositiveInfinity;
+
+        static double MaxSpeed(in OrbitalElements el) =>
+            Math.Sqrt(el.GravitationalParameter * (2.0 / el.PeriapsisRadius - 1.0 / el.SemiMajorAxis));
+    }
+
+    /// <summary>Integer bisection to THE first tick where
+    /// <paramref name="inside"/> is true, seeded by a coarse hit time.</summary>
+    private static SimTime BisectFirstTickInside(
+        Func<double, bool> inside, double coarseHitSeconds, SimClock clock)
+    {
+        long hi = (long)Math.Ceiling(coarseHitSeconds / clock.FixedDeltaTime);
+        while (!inside(clock.ToSeconds(new SimTime(hi))))
+            hi++;                                     // coarse pass can land a hair early
+        long lo = hi - 1;
+        while (lo > 0 && inside(clock.ToSeconds(new SimTime(lo))))
+        {
+            hi = lo;
+            lo = Math.Max(0, lo - 256);               // walk back to bracket
+        }
+        while (hi - lo > 1)
+        {
+            long mid = lo + (hi - lo) / 2;
+            if (inside(clock.ToSeconds(new SimTime(mid))))
+                hi = mid;
+            else
+                lo = mid;
+        }
+        return new SimTime(hi);
+    }
+
+    private static OrbitalState Compose(CelestialBody body, in OrbitalElements elements, double t)
+    {
+        OrbitalState bodyAbs = body.AbsoluteState(t);
+        OrbitalState local = OrbitalMechanics.ToStateVectors(elements, t);
+        return new OrbitalState(bodyAbs.Position + local.Position, bodyAbs.Velocity + local.Velocity);
+    }
+}
