@@ -1,7 +1,5 @@
-// Phase 0 API proposal — signatures only, deliberately not compilable.
-// Implementation begins after architect approval (workflow contract: interface first).
-
 using System;
+using System.Globalization;
 
 namespace Engine.Core;
 
@@ -15,8 +13,8 @@ namespace Engine.Core;
 /// <para>
 /// Deliberately carries no seconds conversion of its own: converting requires
 /// the fixed timestep, and that constant lives in exactly one place
-/// (<see cref="SimClock"/>). This prevents two subsystems from ever disagreeing
-/// about what a tick is worth.
+/// (<see cref="SimClock"/>). This prevents two subsystems from ever
+/// disagreeing about what a tick is worth.
 /// </para>
 /// <para>
 /// At dt = 0.02 s, <see cref="long"/> ticks cover ±5.8 billion years — range
@@ -28,24 +26,25 @@ namespace Engine.Core;
 public readonly record struct SimTime(long Ticks) : IComparable<SimTime>
 {
     /// <summary>Tick zero — the simulation epoch.</summary>
-    public static readonly SimTime Zero;
+    public static readonly SimTime Zero = new(0L);
 
     /// <summary>This timestamp offset by a signed number of ticks.</summary>
-    public SimTime AddTicks(long ticks);
+    public SimTime AddTicks(long ticks) => new(Ticks + ticks);
 
     /// <summary>Signed tick delta: <c>a - b</c> is positive when a is later.</summary>
-    public static long operator -(SimTime a, SimTime b);
+    public static long operator -(SimTime a, SimTime b) => a.Ticks - b.Ticks;
 
-    public static SimTime operator +(SimTime t, long ticks);
-    public static SimTime operator -(SimTime t, long ticks);
+    public static SimTime operator +(SimTime t, long ticks) => new(t.Ticks + ticks);
+    public static SimTime operator -(SimTime t, long ticks) => new(t.Ticks - ticks);
 
-    public static bool operator <(SimTime a, SimTime b);
-    public static bool operator <=(SimTime a, SimTime b);
-    public static bool operator >(SimTime a, SimTime b);
-    public static bool operator >=(SimTime a, SimTime b);
+    public static bool operator <(SimTime a, SimTime b) => a.Ticks < b.Ticks;
+    public static bool operator <=(SimTime a, SimTime b) => a.Ticks <= b.Ticks;
+    public static bool operator >(SimTime a, SimTime b) => a.Ticks > b.Ticks;
+    public static bool operator >=(SimTime a, SimTime b) => a.Ticks >= b.Ticks;
 
-    public int CompareTo(SimTime other);
+    public int CompareTo(SimTime other) => Ticks.CompareTo(other.Ticks);
 
     /// <summary>Invariant-culture tick count, e.g. "SimTime(157788000000)".</summary>
-    public override string ToString();
+    public override string ToString() =>
+        string.Create(CultureInfo.InvariantCulture, $"SimTime({Ticks})");
 }
