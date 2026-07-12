@@ -64,7 +64,54 @@ public static class OrbitalMechanics
             vyPeri = k * rootESqMinusOne * coshH;
         }
 
-        // Perifocal → orbital Z-up frame (standard 3-1-3 rotation), spelled out.
+        (Vec3d p, Vec3d q) = PerifocalBasis(elements);
+        return new OrbitalState(
+            OrbitalToWorld(xPeri * p.X + yPeri * q.X, xPeri * p.Y + yPeri * q.Y, xPeri * p.Z + yPeri * q.Z),
+            OrbitalToWorld(vxPeri * p.X + vyPeri * q.X, vxPeri * p.Y + vyPeri * q.Y, vxPeri * p.Z + vyPeri * q.Z));
+    }
+
+    /// <summary>
+    /// Parent-relative position at a given eccentric anomaly (elliptic
+    /// regime). Geometry only — no time involved; this is what orbit-line
+    /// sampling evaluates (Phase 3).
+    /// </summary>
+    public static Vec3d PositionAtEccentricAnomaly(in OrbitalElements elements, double eccentricAnomaly)
+    {
+        elements.Validate();
+        if (elements.IsHyperbolic)
+            throw new ArgumentException("Use PositionAtHyperbolicAnomaly for e > 1.", nameof(elements));
+        double a = elements.SemiMajorAxis;
+        double e = elements.Eccentricity;
+        double xPeri = a * (Math.Cos(eccentricAnomaly) - e);
+        double yPeri = a * Math.Sqrt(1.0 - e * e) * Math.Sin(eccentricAnomaly);
+        (Vec3d p, Vec3d q) = PerifocalBasis(elements);
+        return OrbitalToWorld(
+            xPeri * p.X + yPeri * q.X, xPeri * p.Y + yPeri * q.Y, xPeri * p.Z + yPeri * q.Z);
+    }
+
+    /// <summary>
+    /// Parent-relative position at a given hyperbolic anomaly (e &gt; 1).
+    /// Geometry only, for orbit-line sampling (Phase 3).
+    /// </summary>
+    public static Vec3d PositionAtHyperbolicAnomaly(in OrbitalElements elements, double hyperbolicAnomaly)
+    {
+        elements.Validate();
+        if (!elements.IsHyperbolic)
+            throw new ArgumentException("Use PositionAtEccentricAnomaly for e < 1.", nameof(elements));
+        double a = elements.SemiMajorAxis;
+        double e = elements.Eccentricity;
+        double xPeri = a * (Math.Cosh(hyperbolicAnomaly) - e);
+        double yPeri = -a * Math.Sqrt(e * e - 1.0) * Math.Sinh(hyperbolicAnomaly);
+        (Vec3d p, Vec3d q) = PerifocalBasis(elements);
+        return OrbitalToWorld(
+            xPeri * p.X + yPeri * q.X, xPeri * p.Y + yPeri * q.Y, xPeri * p.Z + yPeri * q.Z);
+    }
+
+    /// <summary>Unit vectors P̂ (toward periapsis) and Q̂ (90° ahead in the
+    /// direction of motion), in the orbital Z-up frame — the standard 3-1-3
+    /// rotation, spelled out.</summary>
+    private static (Vec3d P, Vec3d Q) PerifocalBasis(in OrbitalElements elements)
+    {
         double cosRaan = Math.Cos(elements.LongitudeOfAscendingNode);
         double sinRaan = Math.Sin(elements.LongitudeOfAscendingNode);
         double cosInc = Math.Cos(elements.Inclination);
@@ -72,22 +119,15 @@ public static class OrbitalMechanics
         double cosArg = Math.Cos(elements.ArgumentOfPeriapsis);
         double sinArg = Math.Sin(elements.ArgumentOfPeriapsis);
 
-        double px = cosRaan * cosArg - sinRaan * sinArg * cosInc;
-        double py = sinRaan * cosArg + cosRaan * sinArg * cosInc;
-        double pz = sinArg * sinInc;
-        double qx = -cosRaan * sinArg - sinRaan * cosArg * cosInc;
-        double qy = -sinRaan * sinArg + cosRaan * cosArg * cosInc;
-        double qz = cosArg * sinInc;
-
-        Vec3d position = OrbitalToWorld(
-            xPeri * px + yPeri * qx,
-            xPeri * py + yPeri * qy,
-            xPeri * pz + yPeri * qz);
-        Vec3d velocity = OrbitalToWorld(
-            vxPeri * px + vyPeri * qx,
-            vxPeri * py + vyPeri * qy,
-            vxPeri * pz + vyPeri * qz);
-        return new OrbitalState(position, velocity);
+        var p = new Vec3d(
+            cosRaan * cosArg - sinRaan * sinArg * cosInc,
+            sinRaan * cosArg + cosRaan * sinArg * cosInc,
+            sinArg * sinInc);
+        var q = new Vec3d(
+            -cosRaan * sinArg - sinRaan * cosArg * cosInc,
+            -sinRaan * sinArg + cosRaan * cosArg * cosInc,
+            cosArg * sinInc);
+        return (p, q);
     }
 
     /// <summary>
