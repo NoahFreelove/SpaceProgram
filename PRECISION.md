@@ -315,7 +315,13 @@ Arc step from the sagitta bound: h = √(8·s_max/a), s_max the caller's
 budget in meters. The arc spans the focus's loop segment plus one full
 segment each side, so splice junctions land on loop-vertex anomalies and
 sit ≥ one full chord (~250 km at the acceptance periapsis) from the
-object — off-screen at every zoom that needs the arc.
+object. Near the engage threshold the junctions CAN be on-screen
+(adversarial review wf_935f51ef-064 checked the arithmetic: at Eccentra's
+~2.5e6 m engage distance the junction is ~2.5e5 m out on a ~1.5e6 m
+half-screen) — but right there the cached loop's residual error is ≤ ¼ px
+by construction, so the drawn line is never worse than the pre-fix loop
+anywhere and strictly better inside the arc; zooming deeper pushes the
+junctions off-screen while the ¼-px budget keeps shrinking with distance.
 
 Demo policy: quarter-pixel budget, s_max = 0.25·d·fov_y/height (d = map
 camera distance). The arc engages only when the cached loop's own worst

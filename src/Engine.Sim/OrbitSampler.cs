@@ -98,15 +98,21 @@ public static class OrbitSampler
         if (!double.IsFinite(focusEccentricAnomaly))
             throw new ArgumentOutOfRangeException(nameof(focusEccentricAnomaly));
         // Reject a loop this method's index math does not describe:
-        // SamplePositions loops start at periapsis, uniform in E.
+        // SamplePositions loops start at periapsis, uniform in E. Radius
+        // catches wrong elements; radius alone false-accepts a ROLLED
+        // near-circular loop (roll changes radii by only ~e·a·ΔE²), so
+        // vertex 0 must also point along the periapsis direction to within
+        // a quarter of the loop's own anomaly step.
+        int n = uniformLoop.Length;
+        double segment = TwoPi / n;
+        Vec3d periapsis = OrbitalMechanics.PositionAtEccentricAnomaly(elements, 0.0);
         if (Math.Abs(uniformLoop[0].Length - elements.PeriapsisRadius) >
-            1e-6 * elements.PeriapsisRadius)
+                1e-6 * elements.PeriapsisRadius ||
+            Vec3d.Dot(uniformLoop[0].Normalized(), periapsis.Normalized()) <
+                Math.Cos(0.25 * segment))
             throw new ArgumentException(
                 "Loop must come from SamplePositions (periapsis-first, uniform E).",
                 nameof(uniformLoop));
-
-        int n = uniformLoop.Length;
-        double segment = TwoPi / n;
         double focus = focusEccentricAnomaly % TwoPi;
         if (focus < 0.0)
             focus += TwoPi;

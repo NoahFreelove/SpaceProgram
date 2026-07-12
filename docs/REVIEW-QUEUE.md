@@ -17,9 +17,15 @@ for the focused orbit only, once the cached loop's worst sagitta exceeds
 a quarter pixel at the current zoom (handoff error ≤ ¼ px ⇒ no pop-in).
 Full analysis in PRECISION.md §21. The pinning test is unskipped and
 green (now asserts the drawn geometry; the raw-loop defect is still
-asserted at >600 m to keep the repro honest); 12 new tests cover the
+asserted at >600 m to keep the repro honest); 13 new tests cover the
 sagitta budget, wraparound splices, vertex preservation, the point cap,
-and argument rejection.
+and argument rejection. Adversarial review wf_935f51ef-064 (3 opus
+finders, 2 refuters each): 0 findings confirmed; 2 refuted minors still
+produced hardening — the loop-origin guard now also checks vertex 0's
+DIRECTION against periapsis (radius alone false-accepted a rolled
+near-circular loop; test-pinned red-first), and a §21 claim about splice
+junctions was corrected (they can be on-screen near the engage threshold,
+at ≤ ¼ px error).
 **Re-UAT (Noah)**: `dotnet run --project demos/Demo.Phase3` → focus
 Eccentra, zoom all the way to the cube at periapsis — it must sit ON the
 red line at every zoom level (MapCamera floor is 10 m). Also Tab to

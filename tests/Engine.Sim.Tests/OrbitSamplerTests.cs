@@ -311,6 +311,25 @@ public class OrbitSamplerTests
             () => OrbitSampler.SamplePositionsWithLocalArc(elliptic, rolled, 0.0, 1.0));
     }
 
+    /// <summary>
+    /// Adversarial review wf_935f51ef-064: a radius-only origin guard
+    /// false-accepts a rolled NEAR-CIRCULAR high-point-count loop (the roll
+    /// changes vertex radii by only ~e·a·ΔE² ≈ 3e-7 relative at e=0.0167,
+    /// n=1024 — under a 1e-6 radius tolerance). The guard must catch the
+    /// roll by DIRECTION, not radius.
+    /// </summary>
+    [Fact]
+    public void LocalArc_RejectsRolledLoop_EvenNearCircular()
+    {
+        OrbitalElements elements = Elliptic(0.0167, 1.5e11);
+        Vec3d[] loop = OrbitSampler.SamplePositions(elements, 1024);
+        var rolled = new Vec3d[loop.Length];
+        for (int i = 0; i < loop.Length; i++)
+            rolled[i] = loop[(i + 1) % loop.Length];
+        Assert.Throws<ArgumentException>(
+            () => OrbitSampler.SamplePositionsWithLocalArc(elements, rolled, 0.0, 1.0));
+    }
+
     private static double DistanceToPolyline(in Vec3d p, Vec3d[] closedLoop)
     {
         double min = double.PositiveInfinity;
