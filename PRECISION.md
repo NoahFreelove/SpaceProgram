@@ -399,3 +399,31 @@ through save schema v2. The recorded TouchdownSpeed is the air-relative
 speed at the snap; the engine keeps every landing and raises Touchdown —
 crash rules are game-side. Takeoff re-enters physics with exactly the
 rotated surface point and ω×r (rotation assist for free).
+
+## Phase 6 (2026-07-13)
+
+### §26 MSAA and line anti-aliasing
+
+Orbit polylines aliased at close zoom (Noah's re-UAT observation). Fix:
+the offscreen FBO's color and depth renderbuffers are 4×-multisampled
+(clamped to GL_MAX_SAMPLES); the existing EndFrame blit to the default
+framebuffer is the resolve. Invariant 4 is untouched: depth stays
+per-sample D32F reversed-Z inside the FBO and is never resolved or read.
+GL_LINE_SMOOTH was rejected — legacy, driver-dependent, and its blending
+depends on draw order. Cost: 4× renderbuffer memory, one resolve blit;
+no shader or pipeline changes. Not headless-testable (pure GL
+rasterization behavior) — pinned by Noah's visual UAT instead; the §9
+jitter proxies are unaffected because RenderMath never changed.
+
+### §27 Hyperbolic local arcs
+
+The §21 splice, extended to open flyby strips: uniform-H arc through the
+exact focus anomaly, spanning the focus's strip segment ± one segment,
+CLAMPED at the strip ends (no wraparound exists on an open conic); a
+focus beyond ±H_max returns the strip unchanged (the vessel is past the
+drawn clip radius). Step from s ≤ M·h²/8 with M = |P″(H)| at the span's
+outermost |H|: |P″(H)|² = a²cosh²H + a²(e²−1)sinh²H GROWS with |H| —
+evaluating the bound at the outer edge keeps it honest everywhere on the
+span (the ellipse's |P″| ≤ a shortcut does not transfer). Same 16384
+per-half allocation backstop, same quarter-pixel engage policy
+(Demo.Phase4 wires both regimes).

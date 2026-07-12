@@ -167,3 +167,17 @@ entry"). A landed vessel drifting = the parent's rotation config changed
 (body-fixed position is only meaningful under the rotation it was stored
 with). Reentry heating readouts are pure functions — call
 AtmospherePhysics with the vessel's own state, never cache.
+
+## Phase 6 — Irritation-driven QoL, round 1 (2026-07-13)
+
+Scoped by delegation to the two logged irritations: 4× MSAA on the
+offscreen FBO (Noah's aliasing observation — EndFrame's blit doubles as
+the resolve, Invariant 4 untouched, PRECISION §26) and hyperbolic local
+arcs (PRECISION §27 — flyby legs now pass through the vessel at any
+zoom; Demo.Phase4 wires the quarter-pixel splice in both regimes).
+Deferred without Noah: input command queue, Span-reuse overload, glTF/
+textures/audio/rebinding, the 4× physics-warp-cap question, and
+terrain/LOD. Debug pointer: if lines look aliased again, check
+GL_MAX_SAMPLES on the machine (the clamp may have landed at 1); if a
+flyby leg misses the vessel at close zoom, the splice's maxRadius must
+be THE value the cached strip was sampled with.
