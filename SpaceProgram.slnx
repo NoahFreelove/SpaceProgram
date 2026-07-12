@@ -5,6 +5,7 @@
     <Project Path="demos/Demo.Phase2/Demo.Phase2.csproj" />
     <Project Path="demos/Demo.Phase3/Demo.Phase3.csproj" />
     <Project Path="demos/Demo.Phase4/Demo.Phase4.csproj" />
+    <Project Path="demos/Demo.Phase5/Demo.Phase5.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Engine.Core/Engine.Core.csproj" />
