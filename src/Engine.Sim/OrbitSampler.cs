@@ -23,6 +23,8 @@ namespace Engine.Sim;
 /// </remarks>
 public static class OrbitSampler
 {
+    private const double TwoPi = 2.0 * Math.PI;
+
     /// <summary>
     /// Samples an orbit as parent-relative positions.
     /// Elliptic: a closed loop of <paramref name="pointCount"/> vertices
@@ -60,5 +62,91 @@ public static class OrbitSampler
             points[i] = OrbitalMechanics.PositionAtHyperbolicAnomaly(elements, h);
         }
         return points;
+    }
+
+    /// <summary>
+    /// UAT-1 fix: at close zoom the cached loop's chord midpoint sits up to
+    /// a·(ΔE)²/8 off the true conic (611.778 m measured at the e = 0.95
+    /// acceptance periapsis, 1024 points) — visibly off the object riding
+    /// the conic. This returns <paramref name="uniformLoop"/> (a closed
+    /// elliptic loop from <see cref="SamplePositions"/>) with the vertices
+    /// around <paramref name="focusEccentricAnomaly"/> replaced by a denser
+    /// uniform-E arc that passes EXACTLY through the conic point at the
+    /// focus anomaly and keeps chord sagitta at or below
+    /// <paramref name="maxSagittaMeters"/> (step from the bound
+    /// s ≤ a·h²/8 — PRECISION.md §21). The arc spans the loop segment
+    /// containing the focus plus one full segment each side, so the splice
+    /// junctions land on loop-vertex anomalies. Result is a closed loop;
+    /// callers re-evaluate it per frame while zoomed close (the focus
+    /// anomaly moves), and points stay parent-relative doubles
+    /// (Invariants 2, 3).
+    /// </summary>
+    public static Vec3d[] SamplePositionsWithLocalArc(
+        in OrbitalElements elements, ReadOnlySpan<Vec3d> uniformLoop,
+        double focusEccentricAnomaly, double maxSagittaMeters)
+    {
+        elements.Validate();
+        if (elements.IsHyperbolic)
+            throw new ArgumentException(
+                "Local-arc splicing is elliptic-only (UAT-1 scope).", nameof(elements));
+        if (uniformLoop.Length < 8)
+            throw new ArgumentOutOfRangeException(
+                nameof(uniformLoop), uniformLoop.Length, "Need a loop of >= 8 points.");
+        if (!(maxSagittaMeters > 0.0) || !double.IsFinite(maxSagittaMeters))
+            throw new ArgumentOutOfRangeException(
+                nameof(maxSagittaMeters), maxSagittaMeters, "Need a positive sagitta budget.");
+        if (!double.IsFinite(focusEccentricAnomaly))
+            throw new ArgumentOutOfRangeException(nameof(focusEccentricAnomaly));
+        // Reject a loop this method's index math does not describe:
+        // SamplePositions loops start at periapsis, uniform in E.
+        if (Math.Abs(uniformLoop[0].Length - elements.PeriapsisRadius) >
+            1e-6 * elements.PeriapsisRadius)
+            throw new ArgumentException(
+                "Loop must come from SamplePositions (periapsis-first, uniform E).",
+                nameof(uniformLoop));
+
+        int n = uniformLoop.Length;
+        double segment = TwoPi / n;
+        double focus = focusEccentricAnomaly % TwoPi;
+        if (focus < 0.0)
+            focus += TwoPi;
+        if (focus >= TwoPi)
+            focus = 0.0;
+        int j = Math.Min((int)(focus / segment), n - 1);
+
+        // Arc anomaly range: the focus segment plus one full segment each
+        // side. Anomalies may leave [0, 2π) — trig wraps them.
+        double start = (j - 1) * segment;
+        double end = (j + 2) * segment;
+
+        // Uniform-E step from the sagitta bound, never coarser than the loop
+        // itself. The per-half vertex count cap is an allocation backstop —
+        // it binds only when the quarter-pixel budget implies a camera
+        // closer than ~1 km to the line of an AU-scale orbit; the focus
+        // vertex stays exact there, so the on-screen line still passes
+        // through the object (the capped-step sagitta sits mid-chord,
+        // ~half a megameter of arc away — off-screen at such zooms).
+        double step = Math.Min(
+            Math.Sqrt(8.0 * maxSagittaMeters / elements.SemiMajorAxis), segment);
+        int left = SegmentsFor(focus - start, step);
+        int right = SegmentsFor(end - focus, step);
+
+        var points = new Vec3d[left + right + 1 + n - 4];
+        int w = 0;
+        for (int i = 0; i < left; i++)
+            points[w++] = OrbitalMechanics.PositionAtEccentricAnomaly(
+                elements, start + (focus - start) * i / left);
+        points[w++] = OrbitalMechanics.PositionAtEccentricAnomaly(elements, focus);
+        for (int i = 1; i <= right; i++)
+            points[w++] = OrbitalMechanics.PositionAtEccentricAnomaly(
+                elements, i == right ? end : focus + (end - focus) * i / right);
+        // The rest of the loop, in order, skipping the four replaced
+        // vertices j−1 … j+2 (the arc endpoints re-evaluate the outer two).
+        for (int m = 0; m < n - 4; m++)
+            points[w++] = uniformLoop[(j + 3 + m) % n];
+        return points;
+
+        static int SegmentsFor(double span, double step) =>
+            (int)Math.Clamp(Math.Ceiling(span / step), 1.0, 16384.0);
     }
 }
