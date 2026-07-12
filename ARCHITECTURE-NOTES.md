@@ -85,3 +85,22 @@ hierarchy is (1) a stray world→single-precision conversion outside
 CameraRelative, (2) sagitta budget §14, in that order. If labels mirror to
 the opposite side of the screen, TryProjectToNdc's w-guard broke. The
 e=0.95 acceptance orbit is Demo.Phase3's "Eccentra"; Tab cycles focus.
+
+## Phase 4 — Physics mode & mode transitions (2026-07-11)
+
+SimulationModeController IS Invariant 7: mode switches, SOI handoffs, orbit
+replacement (SetRailsOrbit), physics integration, and the warp clamp all
+live in it; Vessel's mutators are internal so the compiler enforces the
+chokepoint against game code. Per fixed step the app calls
+controller.Advance(requestedWarp) — clock advance, RK4 substeps (one per
+warp multiple, ≤4x in physics), then SOI checks for every vessel.
+
+The decisions that matter:
+1. Physics state is parent-relative doubles; "floating-origin rebasing" IS
+   SOI reparenting in this architecture (PRECISION.md §16 makes the case —
+   queued for Noah's ratification since the contract names it explicitly).
+2. RK4 command inputs (thrust vector) are frozen per tick — determinism
+   over micro-accuracy; prograde-following burns update at tick boundaries.
+3. SOI detection is tick-granular; Phase 5 owns exact-tick events.
+Demo.Phase4: P toggles modes, F burns prograde, L sets a computed
+Luna-intercept transfer, warp through SOI entry flips the readout to Luna.

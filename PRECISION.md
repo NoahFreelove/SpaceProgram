@@ -210,3 +210,43 @@ RoundTrip_*EquatorialRetrograde tests. Independently, CelestialBody now
 requires finite μ and radius — System.Text.Json parses `1e400` to
 +Infinity without throwing, which previously flowed silently into
 MeanMotion = ∞ → NaN state vectors.
+
+## Phase 4 (2026-07-11)
+
+### §16 RK4 physics, warp limit, energy budget, floating origin
+
+Integrator: classical RK4 over the 7-dim state (r, v, m), parent-relative;
+gravity −μr/|r|³ + thrust (T/m)·t̂ with t̂ and T held constant per substep
+(commands change at tick boundaries only — determinism). Mass flow
+ṁ = −T/vₑ; a step that would deplete the whole vessel throws (fuel
+accounting is game-side, later).
+Measured accuracy (test-pinned): 4th-order convergence; Tsiolkovsky Δv to
+1e-9 over a 200 s gravity-free burn; rails→physics→rails element
+round-trip ≤ 1e-9 after 600 s of LEO integration at dt = 0.02; energy
+drift of an unpowered LEO orbit over 3600 s < 1e-10 relative — that is the
+documented acceptance (c) threshold.
+Warp limit: physics warp ≤ 4x, enforced by the chokepoint (each warp
+multiple is one full RK4 substep of dt per tick — 4 substeps/tick at
+50 Hz is the accepted budget; beyond that, rails). Rails warp is unlimited
+and unaffected.
+Floating origin (flagged for ratification, REVIEW-QUEUE): the contract
+lists floating-origin rebasing for physics mode; in this architecture the
+mechanism already exists structurally. Physics state is parent-relative
+DOUBLES — at Luna-SOI scale (6.6e7 m) double spacing is 7.5e-9 m, at the
+edge of any plausible SOI (1e9 m) it is 1.2e-7 m — and rendering is
+camera-relative (§1). The rebase event is SOI reparenting itself: state is
+re-expressed relative to the nearest dominant body exactly when the old
+origin grows distant. The rebase "threshold" is therefore the Laplace SOI
+radius a·(μ/μp)^(2/5). No additional origin-shift machinery is warranted
+by any Phase 4 acceptance number; adding one would be Invariant 10 bait.
+
+### §17 SOI handoff conservation
+
+Handoffs re-express the vessel's ABSOLUTE state (composed up the old chain)
+relative to the new parent: two chain compositions and one subtraction, all
+doubles. Measured conservation (test-pinned): ≤ 1e-9 relative in absolute
+position and velocity — acceptance (b). Rails handoffs additionally pass
+through FromStateVectors, whose round-trip fidelity is §11/§11a territory.
+Detection is tick-granular by design in Phase 4 (a 1e6x tick lands INSIDE
+the sphere and hands off there); exact-tick boundary events are Phase 5's
+step-splitting problem, per the contract.
