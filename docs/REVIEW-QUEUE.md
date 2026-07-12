@@ -5,7 +5,11 @@
 **UAT-1 PASS. UAT-2 PASS. UAT-3 PASS.** Object sits on its line at all
 zooms with no handoff pop; labels/markers glued through resizes and
 monitor moves; pane fully drawn at all sizes. The 7 decisions queued
-below (4 under UAT-1, 3 under UAT-2/3) still await ratification.
+below (4 under UAT-1, 3 under UAT-2/3) were RATIFIED 2026-07-12: Noah
+delegated the call ("whichever you think works best") and the contractor
+ratified all 7 — each is test-pinned, adversarially reviewed, and sits
+under the passed UAT. Flag before changing any of them.
+Line-AA: Noah ruled "leave for Phase 6" — stays a candidate, not UAT-4.
 
 **New observation (Noah, not a failure): orbit lines alias ("a little
 jagged") at closer zooms — no anti-aliasing.** Cause: the offscreen FBO
@@ -17,6 +21,27 @@ post-processing stack (contract-compatible). GL_LINE_SMOOTH rejected
 (legacy, driver-dependent, blend-order sensitive). Queued as a Phase 6
 candidate per the contract's irritation-driven scope; Noah may promote
 it to a defect (UAT-4) instead.
+
+## Phase 6 candidate menu (consolidated 2026-07-12 — Noah scopes)
+
+Gathered from the contract plus everything the sessions made annoying.
+Nothing starts until Noah picks the scope:
+1. **Orbit-line anti-aliasing** (Noah, re-UAT observation): 4× MSAA
+   renderbuffers on the offscreen FBO; EndFrame blit becomes the resolve.
+2. **Engine-side input command queue** (Phase 5 review): demos sample
+   key state per frame; a real queue delivers presses at tick boundaries
+   — promote if flying feels wrong in Phase 4/5 demos.
+3. **Hyperbolic local arcs** (UAT-1 scope cut): flyby legs in Demo.4/5
+   polygonalize at close zoom exactly like UAT-1 did — promote when a
+   hyperbolic leg is UAT'd at vessel zoom.
+4. **Span-reuse overload for SamplePositionsWithLocalArc** (UAT-1 scope
+   cut): kills the per-frame array allocation — promote only if
+   profiling ever blames it.
+5. Contract candidates from the original plan: glTF mesh loading,
+   per-planet textures, audio playback, input rebinding.
+
+Also on file, OUTSIDE Phase 6 (new engine scope, needs its own ruling):
+atmospheres + landing — see docs/PROPOSAL-ATMOSPHERES-LANDING.md.
 
 ## UAT round 2 (Noah, 2026-07-12 evening)
 
@@ -44,7 +69,7 @@ framebuffer 2400×1350 px ⇒ 1.5×). Two defects fell out:
 label sits at its body, Eccentra/Pioneer labels at their markers, Ap+Pe
 on the focused orbit, and the overlay pane fully drawn at any window
 size (resize + drag it around, including across monitors).
-Decisions to ratify:
+Decisions (RATIFIED 2026-07-12, delegated):
 1. ImGuiOverlay public API additions: FramebufferToOverlay (instance +
    pure static) and ComputeDisplayFramebufferScale (pure static).
 2. Policy: ImGui/window units are the overlay's coordinate space; only
@@ -84,7 +109,7 @@ Eccentra, zoom all the way to the cube at periapsis — it must sit ON the
 red line at every zoom level (MapCamera floor is 10 m). Also Tab to
 Pioneer and to a planet (e.g. Terra) and zoom in: same expectation, and
 watch the arc↔cached handoff while zooming for any visible pop.
-Decisions to ratify with it (details §21):
+Decisions (RATIFIED 2026-07-12, delegated; details §21):
 1. New public sim API `SamplePositionsWithLocalArc` (elliptic-only —
    Invariant 10; hyperbolic legs in the Phase 4/5 demos have the same
    defect in principle and are a Phase 6 candidate if it ever shows).
