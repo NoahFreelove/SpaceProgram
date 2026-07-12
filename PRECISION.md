@@ -1,0 +1,83 @@
+# PRECISION.md — numerical decisions log
+
+Running log of every numerical decision and why (contract Invariant 11).
+Newest entries appended per phase; sections are numbered for stable
+cross-references from code comments.
+
+## Phase 0 (2026-07-11)
+
+### §1 Camera-relative conversion error budget
+
+`CameraRelative.ToRenderPosition` subtracts in doubles, narrows to float last.
+Error budget for the Phase 0 acceptance case (camera and point at magnitude
+~1e9 m, ≤5 m apart):
+
+- Double spacing at 1e9 m is 2⁻⁵² · 2³⁰ ≈ 2.4e-7 m. When both operands are
+  within 2× of each other the subtraction itself is EXACT (Sterbenz lemma);
+  the only double-side error is the ≤half-ULP rounding already present in the
+  stored positions (≤1.2e-7 m).
+- Float spacing at a 1–5 m result is 1.2e-7 – 4.8e-7 m. Narrowing adds ≤half
+  a float ULP.
+- Total: ≤1 FP32 ULP vs the true offset — asserted by
+  `CameraRelativeTests.Acceptance_At1e9_NonAxisAligned_WithinOneUlp`; on the
+  integer grid the result is bit-exact (also asserted, at 1e9 and 1e11).
+
+Reference resolution table (double spacing at distance d):
+1e6 m → 1.2e-10 m · 1e9 m → 2.4e-7 m · 1e11 m → 1.5e-5 m · 1e12 m → 2.4e-4 m.
+All comfortably sub-millimeter at full system scale; float would give 64 m
+granularity at 1e9 m (demonstrated by `NarrowingBeforeSubtracting_DestroysTheOffset`).
+
+### §2 Tick-based simulation time
+
+`SimClock`: `t = epochSeconds + tickCount · fixedDt`, `long tickCount`,
+recomputed on demand — never accumulated (Invariant 5). Rationale: `t += dt`
+injects one rounding error per tick (drift grows with tick count and is
+warp-dependent); `tickCount · dt` has exactly one rounding regardless of how
+time was reached, so per-tick advancement and a single bulk warp land on
+bit-identical seconds. Demonstrated by
+`SimClockTests.NaiveAccumulation_Drifts_TickBasedTimeDoesNot`; the 100-year
+acceptance test mixes 1e6 single ticks with a bulk advance of the remaining
+~1.58e11 ticks. Range: long ticks at dt = 0.02 cover ±5.8 billion years.
+Products `tickCount · dt` stay well inside double's 2⁵³ exact-integer range
+for any plausible mission time.
+
+### §3 Fixed-step accumulator (render pacing only)
+
+`FixedStepDriver` keeps a wall-clock residual in [0, dt) via repeated
+subtraction. This residual is render pacing state (tick scheduling + alpha),
+NOT simulation time — rounding here can never contaminate the timeline (§2).
+Spiral-of-death cap: max 8 ticks/frame (160 ms of catch-up at dt = 0.02);
+backlog beyond the cap is dropped a whole dt at a time and surfaced via
+`DroppedSeconds`. Dropping (vs replaying) means a long stall slides the sim
+relative to wall clock instead of freezing the app; determinism is unaffected
+because sim time only ever advances in whole ticks.
+
+### §4 Quaternion conventions and Slerp fallback
+
+Hamilton convention: `(a*b)` applies `b` first; `v' = q·v·q*`. Matches the
+orbital-mechanics literature; the operator-order difference vs
+`System.Numerics.Quaternion` is absorbed at the `CameraRelative` chokepoint
+(components pass through unchanged — a single rotation's action is
+convention-independent). `Slerp` falls back to normalized lerp when
+|dot| > 1 − 1e-10 (angle < ~1.4e-5 rad), where sin(θ) loses precision; below
+the threshold nlerp and slerp agree to ~1e-15.
+
+### §5 Normalization by division
+
+`Vec3d.Normalized`/`QuatD.Normalized` divide each component by the length
+instead of multiplying by its reciprocal: one correctly rounded operation per
+component instead of two roundings. Concretely, `(3,4,0).Normalized()` yields
+exactly `(0.6, 0.8, 0)` by division but `(0.6000000000000001, 0.8, 0)` via
+reciprocal. Zero-length input produces NaNs deliberately (loud, deterministic,
+never silently "fixed").
+
+### §6 Matrix conventions
+
+`Mat4d` is row-major, row-vector (`v' = v·M`, translation in row 4), mirroring
+`System.Numerics.Matrix4x4` so no transposes hide at the double/float
+boundary. Inversion is the standard adjugate/cofactor algorithm (ported from
+System.Numerics to doubles); singularity test is `det == 0.0` exactly —
+near-singular matrices invert to large values rather than failing, which is
+the honest floating-point answer. `TransformPoint` assumes affine matrices
+(no w-divide); projection matrices are float-side (Phase 1) and never enter
+Mat4d.
