@@ -5,23 +5,28 @@
   "name": "Helios",
   "mu": 1.32712440018e20,
   "radius": 6.96e8,
+  "rotation": { "period": 2.16e6, "epochAngle": 0.0, "epoch": 0.0 },
   "children": [
     {
       "name": "Hermia",
       "mu": 2.2032e13,
       "radius": 2.4397e6,
+      "rotation": { "period": 5.067e6, "epochAngle": 0.0, "epoch": 0.0 },
       "orbit": { "a": 5.7909e10, "e": 0.2056, "i": 0.1223, "raan": 0.8435, "argPe": 0.5083, "meanAnomalyAtEpoch": 3.05, "epoch": 0.0 }
     },
     {
       "name": "Terra",
       "mu": 3.986004418e14,
       "radius": 6.371e6,
+      "rotation": { "period": 86164.0905, "epochAngle": 0.0, "epoch": 0.0 },
+      "atmosphere": { "seaLevelDensity": 1.225, "scaleHeight": 8500.0, "topAltitude": 1.4e5, "composition": "N2/O2" },
       "orbit": { "a": 1.49598e11, "e": 0.0167, "i": 0.0, "raan": 0.0, "argPe": 1.7966, "meanAnomalyAtEpoch": 6.24, "epoch": 0.0 },
       "children": [
         {
           "name": "Luna",
           "mu": 4.9048695e12,
           "radius": 1.7374e6,
+          "rotation": { "period": 2.37186e6, "epochAngle": 0.0, "epoch": 0.0 },
           "orbit": { "a": 3.844e8, "e": 0.0549, "i": 0.0898, "raan": 2.1831, "argPe": 5.5528, "meanAnomalyAtEpoch": 2.36, "epoch": 0.0 }
         }
       ]
@@ -30,18 +35,23 @@
       "name": "Ares",
       "mu": 4.282837e13,
       "radius": 3.3895e6,
+      "rotation": { "period": 88642.0, "epochAngle": 0.0, "epoch": 0.0 },
+      "atmosphere": { "seaLevelDensity": 0.020, "scaleHeight": 11100.0, "topAltitude": 1.25e5, "composition": "CO2" },
       "orbit": { "a": 2.2794e11, "e": 0.0934, "i": 0.0323, "raan": 0.8653, "argPe": 5.0004, "meanAnomalyAtEpoch": 0.34, "epoch": 0.0 }
     },
     {
       "name": "Zeus",
       "mu": 1.26686534e17,
       "radius": 6.9911e7,
+      "rotation": { "period": 35730.0, "epochAngle": 0.0, "epoch": 0.0 },
+      "atmosphere": { "seaLevelDensity": 0.16, "scaleHeight": 27000.0, "topAltitude": 3.2e5, "composition": "H2/He" },
       "orbit": { "a": 7.7857e11, "e": 0.0489, "i": 0.0228, "raan": 1.7550, "argPe": 4.7787, "meanAnomalyAtEpoch": 0.60, "epoch": 0.0 },
       "children": [
         {
           "name": "Io-like",
           "mu": 5.96e12,
           "radius": 1.8216e6,
+          "rotation": { "period": 152869, "epochAngle": 0.0, "epoch": 0.0 },
           "orbit": { "a": 4.217e8, "e": 0.0041, "i": 0.0009, "raan": 0.0, "argPe": 0.0, "meanAnomalyAtEpoch": 1.0, "epoch": 0.0 }
         }
       ]
