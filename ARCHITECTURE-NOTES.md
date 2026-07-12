@@ -94,6 +94,15 @@ orbit past a quarter-pixel sagitta budget (PRECISION.md §21). If a focused
 object ever floats off its line again, check the engage threshold in
 QuarterPixelSagittaBudget before suspecting the sampler.
 
+UAT-2/3 addendum (2026-07-12): two coordinate spaces exist on scaled
+displays — ImGui works in WINDOW units, the renderer in FRAMEBUFFER
+pixels (1.5× apart on the measured desktop). Anything placed on an ImGui
+draw list from a projection must go through
+ImGuiOverlay.FramebufferToOverlay; ImGuiOverlay.BeginFrame also overrides
+ImGui's DisplayFramebufferScale each frame because Silk's controller
+integer-divides it (scissor bug — content above a Y vanishes). If overlay
+text ever clips or labels drift again, check display scaling first.
+
 ## Phase 4 — Physics mode & mode transitions (2026-07-11)
 
 SimulationModeController IS Invariant 7: mode switches, SOI handoffs, orbit

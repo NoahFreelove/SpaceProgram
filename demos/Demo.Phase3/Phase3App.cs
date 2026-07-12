@@ -253,16 +253,23 @@ public sealed class Phase3App : IEngineApp
         }
     }
 
+    // TryProjectToScreen yields FRAMEBUFFER pixels; ImGui draw lists take
+    // WINDOW units — convert or labels drift off their objects on scaled
+    // displays (UAT-2).
     private void Label(ImDrawListPtr drawList, in Vec3d worldPos, string text, uint abgr)
     {
-        if (_renderer!.TryProjectToScreen(worldPos, out Vector2 px))
+        if (_renderer!.TryProjectToScreen(worldPos, out Vector2 fbPx))
+        {
+            Vector2 px = _imgui!.FramebufferToOverlay(fbPx);
             drawList.AddText(new Vector2(px.X + 8f, px.Y - 6f), abgr, text);
+        }
     }
 
     private void Marker(ImDrawListPtr drawList, in Vec3d worldPos, string text, uint abgr)
     {
-        if (_renderer!.TryProjectToScreen(worldPos, out Vector2 px))
+        if (_renderer!.TryProjectToScreen(worldPos, out Vector2 fbPx))
         {
+            Vector2 px = _imgui!.FramebufferToOverlay(fbPx);
             drawList.AddCircleFilled(px, 4f, abgr);
             drawList.AddText(new Vector2(px.X + 7f, px.Y + 3f), abgr, text);
         }

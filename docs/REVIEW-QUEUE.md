@@ -1,5 +1,37 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## UAT round 2 (Noah, 2026-07-12 evening)
+
+**UAT-2 (labels off/missing) + UAT-3 (pane text vanishing above a Y) —
+FIXED, awaiting re-UAT.** One root context, measured live on this machine:
+the desktop runs fractional display scaling (window 1600×900 units,
+framebuffer 2400×1350 px ⇒ 1.5×). Two defects fell out:
+1. UAT-3: Silk.NET's ImGuiController computes io.DisplayFramebufferScale
+   with INTEGER division (2400/1600 → 1) and derives its scissor rects
+   from DisplaySize×scale — every ImGui draw was clipped against a
+   1600×900 region of the 2400×1350 framebuffer, so nothing could render
+   in the top 450 physical rows ("text disappears above a Y").
+   ImGuiOverlay.BeginFrame now overrides the io scale with the true float
+   ratio each frame (engine-side workaround; no Silk fork).
+2. UAT-2: Demo.Phase3 fed FRAMEBUFFER pixels (TryProjectToScreen) into
+   ImGui draw lists, which take WINDOW units — labels/markers drifted by
+   the display scale (1.5–2×), pushing some (vessel label, Ap) off-window.
+   New ImGuiOverlay.FramebufferToOverlay does the mapping; Label/Marker
+   route through it. Test-pinned red-first (7 tests, incl. the exact
+   measured 1.5× configuration and degenerate-size fallbacks).
+**Re-UAT (Noah)**: run Demo.Phase3 on the scaled monitor — every body
+label sits at its body, Eccentra/Pioneer labels at their markers, Ap+Pe
+on the focused orbit, and the overlay pane fully drawn at any window
+size (resize + drag it around, including across monitors).
+Decisions to ratify:
+1. ImGuiOverlay public API additions: FramebufferToOverlay (instance +
+   pure static) and ComputeDisplayFramebufferScale (pure static).
+2. Policy: ImGui/window units are the overlay's coordinate space; only
+   the renderer speaks framebuffer pixels. Demos must convert via the
+   overlay (documented in ImGuiOverlay remarks + ARCHITECTURE-NOTES).
+3. The io.DisplayFramebufferScale per-frame override as a permanent
+   engine-side workaround for the upstream Silk int-division bug.
+
 ## UAT results (Noah, 2026-07-12)
 
 **PASS**: Phase 1 jitter test (both cubes), Phase 2, Phase 4, Phase 5 demos,
