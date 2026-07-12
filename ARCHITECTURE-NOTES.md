@@ -47,3 +47,25 @@ What to know when debugging:
    eventually need more than float vertices (documented, deferred).
 Demo.Phase1: O toggles the acceptance auto-orbit (5 m circle around either
 cube); 1/2 teleport between the 1e8 and 1e11 cubes.
+
+## Phase 2 — Kepler on rails (2026-07-11)
+
+Engine.Sim exists (references Engine.Core only — grep for 'float' in it must
+return nothing, verified). OrbitalElements (a,e,i,Ω,ω,M₀+epoch,μ) is the
+rails representation; OrbitalMechanics.ToStateVectors/FromStateVectors are
+the two conversion directions; KeplerSolver handles both regimes and throws
+on non-convergence. CelestialBody/StarSystem load the hierarchy from JSON
+(SI+radians, μ inherited from the parent — single source of truth); Vessel
+is a point on rails whose Orbit deliberately has no public setter (Phase 4's
+mode chokepoint becomes the only mutator).
+
+The two decisions that matter:
+1. Elements are IMMUTABLE and propagation is evaluation, not integration —
+   that's why warp is trivially safe and acceptance (a) is structural.
+2. The orbital math runs in textbook Z-up and crosses into our Y-up world at
+   exactly one mapping (PRECISION.md §11). If a plane/direction ever looks
+   mirrored, that mapping — not the physics — is the suspect.
+Warp semantics: FixedTick advances the clock by warp-many ticks (integer),
+queued in REVIEW-QUEUE.md since IEngineApp's Phase 0 doc said "exactly 1".
+Demo.Phase2: , . / warp controls, V/body buttons to focus-follow, live
+element readout is FromStateVectors dogfooding every frame.

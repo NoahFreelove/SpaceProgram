@@ -114,3 +114,54 @@ around the 1e11 cube matches all-double truth within 2 float ULPs per
 component (~2e-6 m). Visible jitter at 5 m viewing distance would need
 errors ~3 orders of magnitude larger, so any regression that could produce
 it fails these tests first.
+
+## Phase 2 (2026-07-11)
+
+### §10 Kepler solver convergence
+
+Elliptic: Newton on f(E) = E − e·sinE − M with Danby's initial guess
+E₀ = M + 0.85·e·sign(sin M), M pre-reduced to [−π, π] (IEEERemainder; only
+trig of E is consumed, so the branch is free). f′ = 1 − e·cosE ≥ 1 − e > 0.
+Hyperbolic: Newton on f(H) = e·sinhH − H − M with H₀ = asinh(M/e);
+f′ = e·coshH − 1 ≥ e − 1 > 0. Both stop when |ΔE| ≤ 1e-13·max(1, |E|),
+cap 64 iterations, and THROW on non-convergence instead of returning
+garbage (deterministic loudness). Residuals verified < 1e-12 across
+e ∈ {0, 1e-4, …, 0.99} and {1.0001, …, 10} over wide anomaly ranges.
+Supported domain excludes the parabolic band |e − 1| < 1e-9.
+
+### §11 Orbital frame mapping, singular conventions, conditioning
+
+The classical element formulas run in the textbook Z-up frame; the world is
+Y-up. Boundary mapping (both directions, orthonormal, right-handed):
+orbital (x, y, z) → world (x, z, −y). Consequences, pinned by test:
+ecliptic = world X–Z plane, node line measured from +X, prograde i=0 orbits
+have h along +Y and move toward −Z at a +X periapsis.
+Degenerate-geometry conventions in FromStateVectors: e ≤ 1e-12 → circular,
+ω := 0, ν measured from the node; |n| ≤ 1e-12·|h| → equatorial, Ω := 0,
+node := +x̂ (retrograde-equatorial i≈π shares this convention; revisit only
+if a mission design ever lives there). Radial trajectories (h = 0) throw.
+Conditioning note: as e→0 the periapsis direction physically fades, so ω
+and M₀ are individually amplified by ~1/e while ω+M stays well-conditioned;
+the acceptance round-trip therefore asserts ω and M₀ separately for
+e ≥ 0.1 and the sum at e = 1e-4 — plus full state reproduction at 1e-12
+for every case, which is the conditioning-free ground truth.
+
+### §12 Rails evaluation and warp
+
+Rails propagation is a pure function (elements, t) → state; elements are
+never rewritten, so 100 years at 1e6x is bit-identical by construction
+(acceptance a). Warp multiplies ticks per fixed step (integer, Invariant 5);
+render-time smoothness comes from evaluating the analytic solution at
+t = tickSeconds + alpha·warp·dt — interpolation IS evaluation, no lerp.
+M(t) = M₀ + n·(t − t₀) is one fused expression; at 100 years the wrap
+precision loss is ~|M|·2⁻⁵² ≈ 1e-13 rad for a 1-year orbit, inside the
+acceptance budget.
+
+### §13 Reference-value provenance
+
+Embedded constants in OrbitalMechanicsTests come from
+tools/make_reference_values.py: SciPy 1.18.0 solve_ivp DOP853,
+rtol=1e-13, atol=1e-6, μ=3.986004418e14, run 2026-07-11 (Python 3.14.4).
+Both a hyperbolic flyby (3 epochs to t=20,000 s) and a bound ellipse
+(3 epochs including t=86,400 s ≈ 15 revolutions, catching mean-motion and
+timing errors short arcs cannot).
