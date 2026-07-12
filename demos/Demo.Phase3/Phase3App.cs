@@ -24,7 +24,14 @@ namespace Demo.Phase3;
 /// </summary>
 public sealed class Phase3App : IEngineApp
 {
-    private sealed record Focusable(string Name, Func<double, Vec3d> Position, double ViewDistance);
+    /// <summary>A focus target; orbit fields are null for the root body
+    /// (no orbit line to draw).</summary>
+    private sealed record Focusable(
+        string Name, Func<double, Vec3d> Position, double ViewDistance,
+        OrbitalElements? Orbit = null, Func<double, Vec3d>? ParentPosition = null,
+        Vec3d[]? OrbitLoop = null, Vector4 OrbitColor = default);
+
+    private const double VerticalFovRadians = Math.PI / 3.0;
 
     private readonly WindowLoop _loop;
     private readonly SimClock _clock = new(fixedDeltaTime: 0.02);
@@ -35,10 +42,7 @@ public sealed class Phase3App : IEngineApp
     private readonly MapCamera _camera = new(initialDistance: 5e11);
 
     private readonly List<Focusable> _focusables = [];
-    private readonly Dictionary<CelestialBody, Vec3d[]> _bodyOrbitPoints = [];
-    private Vec3d[] _pioneerOrbitPoints = [];
-    private Vec3d[] _eccentraOrbitPoints = [];
-    private readonly Vec3d[] _scratch = new Vec3d[2048];
+    private Vec3d[] _scratch = new Vec3d[4096];
 
     private IPlatformContext? _context;
     private ForwardRenderer? _renderer;
@@ -48,6 +52,7 @@ public sealed class Phase3App : IEngineApp
     private double _lastFrameDelta;
     private double _renderTime;
     private int _focusIndex;
+    private int _framebufferHeight = 1080;
 
     public Phase3App(WindowLoop loop)
     {
@@ -74,8 +79,13 @@ public sealed class Phase3App : IEngineApp
 
         GL gl = context.Gl!;
         var fb = context.Window!.FramebufferSize;
+        _framebufferHeight = fb.Y;
         _renderer = new ForwardRenderer(gl, fb.X, fb.Y);
-        context.Window!.FramebufferResize += size => _renderer.Resize(size.X, size.Y);
+        context.Window!.FramebufferResize += size =>
+        {
+            _framebufferHeight = size.Y;
+            _renderer.Resize(size.X, size.Y);
+        };
 
         _sphereMesh = _renderer.CreateMesh(MeshGenerators.UvSphere(64, 32));
         _cubeMesh = _renderer.CreateMesh(MeshGenerators.Cube());
@@ -83,17 +93,20 @@ public sealed class Phase3App : IEngineApp
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);
         _camera.Attach(context.Input!);
 
-        // Orbit shapes are immutable on rails: sample once, cache forever.
+        // Orbit shapes are immutable on rails: sample once, cache in each
+        // Focusable. The focused orbit alone swaps in a per-frame local arc
+        // at close zoom (UAT-1) — see the orbit-line loop in Render.
+        _focusables.Add(new Focusable("Eccentra (e=0.95)", _eccentra.AbsolutePosition, 3e8,
+            _eccentra.Orbit, _eccentra.Parent.AbsolutePosition,
+            OrbitSampler.SamplePositions(_eccentra.Orbit, 1024), new Vector4(0.95f, 0.35f, 0.30f, 1f)));
+        _focusables.Add(new Focusable("Pioneer", _pioneer.AbsolutePosition, 3e7,
+            _pioneer.Orbit, _pioneer.Parent.AbsolutePosition,
+            OrbitSampler.SamplePositions(_pioneer.Orbit, 512), new Vector4(0.9f, 0.9f, 0.9f, 1f)));
         foreach (CelestialBody body in _system.Bodies)
-            if (body.Orbit is { } orbit)
-                _bodyOrbitPoints[body] = OrbitSampler.SamplePositions(orbit, 512);
-        _pioneerOrbitPoints = OrbitSampler.SamplePositions(_pioneer.Orbit, 512);
-        _eccentraOrbitPoints = OrbitSampler.SamplePositions(_eccentra.Orbit, 1024);
-
-        _focusables.Add(new Focusable("Eccentra (e=0.95)", _eccentra.AbsolutePosition, 3e8));
-        _focusables.Add(new Focusable("Pioneer", _pioneer.AbsolutePosition, 3e7));
-        foreach (CelestialBody body in _system.Bodies)
-            _focusables.Add(new Focusable(body.Name, body.AbsolutePosition, body.Radius * 8.0));
+            _focusables.Add(new Focusable(body.Name, body.AbsolutePosition, body.Radius * 8.0,
+                body.Orbit, body.Parent is { } parent ? parent.AbsolutePosition : null,
+                body.Orbit is { } orbit ? OrbitSampler.SamplePositions(orbit, 512) : null,
+                BodyLineColor(body.Name)));
         Focus(0);
 
         foreach (IKeyboard keyboard in context.Input!.Keyboards)
@@ -134,16 +147,34 @@ public sealed class Phase3App : IEngineApp
 
         var camera = new CameraState(
             _camera.Position, _camera.Orientation,
-            VerticalFovRadians: Math.PI / 3.0, NearPlaneMeters: 0.05);
+            VerticalFovRadians: VerticalFovRadians, NearPlaneMeters: 0.05);
         _renderer!.BeginFrame(new FrameContext(camera, _system.Root.AbsolutePosition(t)));
 
         DrawBodies(_system.Root, t);
 
         // Orbit lines: cached parent-relative shape + live parent position.
-        foreach ((CelestialBody body, Vec3d[] shape) in _bodyOrbitPoints)
-            DrawOrbit(shape, body.Parent!.AbsolutePosition(t), BodyLineColor(body.Name));
-        DrawOrbit(_pioneerOrbitPoints, _pioneer.Parent.AbsolutePosition(t), new Vector4(0.9f, 0.9f, 0.9f, 1f));
-        DrawOrbit(_eccentraOrbitPoints, _eccentra.Parent.AbsolutePosition(t), new Vector4(0.95f, 0.35f, 0.30f, 1f));
+        // UAT-1: once the FOCUSED orbit's cached-loop chord sagitta would
+        // exceed a quarter pixel at the current zoom, swap in a loop with a
+        // dense local arc spliced around the object's current anomaly — the
+        // object then sits exactly ON its drawn line at any zoom.
+        for (int i = 0; i < _focusables.Count; i++)
+        {
+            Focusable focusable = _focusables[i];
+            if (focusable.Orbit is not { } orbit || focusable.OrbitLoop is not { } loop)
+                continue;
+            Vec3d parentPosition = focusable.ParentPosition!(t);
+            if (i == _focusIndex && QuarterPixelSagittaBudget(orbit, loop.Length) is { } budget)
+            {
+                double anomaly = KeplerSolver.SolveEccentricAnomaly(
+                    orbit.MeanAnomalyAt(t), orbit.Eccentricity);
+                DrawOrbit(OrbitSampler.SamplePositionsWithLocalArc(orbit, loop, anomaly, budget),
+                    parentPosition, focusable.OrbitColor);
+            }
+            else
+            {
+                DrawOrbit(loop, parentPosition, focusable.OrbitColor);
+            }
+        }
 
         _renderer.Draw(_cubeMesh!, Material.Lambert(new Vector4(0.9f, 0.9f, 0.9f, 1f)),
             new WorldTransform(_pioneer.AbsolutePosition(t), QuatD.Identity, 1.0));
@@ -169,8 +200,22 @@ public sealed class Phase3App : IEngineApp
             DrawBodies(child, t);
     }
 
+    /// <summary>Quarter-pixel sagitta budget (meters) at the current zoom,
+    /// or null while the cached loop's own worst chord sagitta (a·ΔE²/8,
+    /// PRECISION.md §21) is already below it — the cheap always-cached
+    /// path.</summary>
+    private double? QuarterPixelSagittaBudget(in OrbitalElements orbit, int loopPointCount)
+    {
+        double segment = 2.0 * Math.PI / loopPointCount;
+        double worstSagitta = orbit.SemiMajorAxis * segment * segment / 8.0;
+        double budget = 0.25 * _camera.Distance * VerticalFovRadians / Math.Max(1, _framebufferHeight);
+        return worstSagitta > budget ? budget : null;
+    }
+
     private void DrawOrbit(Vec3d[] parentRelativeShape, Vec3d parentAbsolute, Vector4 color)
     {
+        if (_scratch.Length < parentRelativeShape.Length)
+            _scratch = new Vec3d[Math.Max(parentRelativeShape.Length, _scratch.Length * 2)];
         Span<Vec3d> points = _scratch.AsSpan(0, parentRelativeShape.Length);
         for (int i = 0; i < parentRelativeShape.Length; i++)
             points[i] = parentAbsolute + parentRelativeShape[i];
