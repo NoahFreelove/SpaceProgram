@@ -1,7 +1,3 @@
-// Phase 1 API proposal — signatures only, lives outside all csproj globs so
-// main stays green. Moves into src/Engine.Rendering with implementations
-// after architect approval (workflow contract: interface first).
-
 using Engine.Core;
 
 namespace Engine.Rendering;
@@ -13,12 +9,11 @@ namespace Engine.Rendering;
 /// <c>UniformScale = radiusMeters</c>).
 /// </summary>
 /// <remarks>
-/// DECISION POINT (flagged for architect review): scale is a single uniform
-/// double, not a Vec3d. Everything Phases 1–5 draw is uniformly scaled
-/// (spheres by radius, the cube vessel 1:1), uniform scale keeps normal
-/// transformation trivial (no inverse-transpose machinery), and widening to
-/// non-uniform later is an additive change. Speculative generality declined
-/// per Invariant 10.
+/// Scale is a single uniform double, not a Vec3d (architect-approved).
+/// Everything Phases 1–5 draw is uniformly scaled, uniform scale keeps
+/// normal transformation trivial (no inverse-transpose machinery), and
+/// widening to non-uniform later is an additive change. Speculative
+/// generality declined per Invariant 10.
 /// </remarks>
 /// <param name="Position">World position, meters.</param>
 /// <param name="Rotation">World orientation (unit QuatD).</param>
@@ -29,5 +24,5 @@ public readonly record struct WorldTransform(
     double UniformScale)
 {
     /// <summary>Identity pose at the origin, scale 1.</summary>
-    public static readonly WorldTransform Identity;
+    public static readonly WorldTransform Identity = new(Vec3d.Zero, QuatD.Identity, 1.0);
 }

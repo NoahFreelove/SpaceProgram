@@ -1,7 +1,3 @@
-// Phase 1 API proposal — signatures only, lives outside all csproj globs so
-// main stays green. Moves into src/Engine.Rendering with implementations
-// after architect approval (workflow contract: interface first).
-
 using Engine.Core;
 
 namespace Engine.Rendering;
@@ -33,14 +29,12 @@ public readonly record struct CameraState(
 /// <see cref="ForwardRenderer.BeginFrame"/>.
 /// </summary>
 /// <remarks>
-/// DECISION POINT (flagged for architect review): the sun enters as a world
-/// POSITION, not a direction. The contract's "single directional light (the
-/// sun)" is honored per object: the renderer computes each draw's light
-/// direction as normalize(objectPosition − sunPosition) in doubles, then
-/// narrows via the chokepoint. A single frame-global direction would light
-/// planets on opposite sides of the sun from the same side, which reads
-/// obviously wrong in a map-scale scene. Per-object direction costs one
-/// double subtraction + normalize per draw — noise at our draw counts.
+/// The sun enters as a world POSITION, not a direction (architect-approved).
+/// The contract's "single directional light (the sun)" is honored per
+/// object: the renderer computes each draw's light direction toward the sun
+/// in doubles, then narrows via the chokepoint. A single frame-global
+/// direction would light planets on opposite sides of the sun from the same
+/// side.
 /// </remarks>
 /// <param name="Camera">The active camera.</param>
 /// <param name="SunWorldPosition">World-space position of the sun,

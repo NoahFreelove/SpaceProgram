@@ -1,7 +1,4 @@
-// Phase 1 API proposal — signatures only, lives outside all csproj globs so
-// main stays green. Moves into src/Engine.Rendering with implementations
-// after architect approval (workflow contract: interface first).
-
+using System;
 using System.Numerics;
 
 namespace Engine.Rendering;
@@ -39,13 +36,28 @@ public sealed record MeshData(
     uint[] Indices)
 {
     /// <summary>Vertex count (length of each vertex array).</summary>
-    public int VertexCount { get; }
+    public int VertexCount => Positions.Length;
 
     /// <summary>Triangle count (Indices.Length / 3).</summary>
-    public int TriangleCount { get; }
+    public int TriangleCount => Indices.Length / 3;
 
     /// <summary>Throws if array lengths disagree, indices are out of range,
     /// or the index count is not a multiple of 3. Called by
     /// <see cref="ForwardRenderer.CreateMesh"/>; callable from tests.</summary>
-    public void Validate();
+    public void Validate()
+    {
+        if (Normals.Length != Positions.Length)
+            throw new InvalidOperationException(
+                $"Normal count ({Normals.Length}) != position count ({Positions.Length}).");
+        if (Uvs.Length != Positions.Length)
+            throw new InvalidOperationException(
+                $"UV count ({Uvs.Length}) != position count ({Positions.Length}).");
+        if (Indices.Length % 3 != 0)
+            throw new InvalidOperationException(
+                $"Index count ({Indices.Length}) is not a multiple of 3.");
+        for (int i = 0; i < Indices.Length; i++)
+            if (Indices[i] >= (uint)Positions.Length)
+                throw new InvalidOperationException(
+                    $"Index [{i}] = {Indices[i]} is out of range (vertex count {Positions.Length}).");
+    }
 }

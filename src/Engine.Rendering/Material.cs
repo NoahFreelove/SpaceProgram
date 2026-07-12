@@ -1,7 +1,3 @@
-// Phase 1 API proposal — signatures only, lives outside all csproj globs so
-// main stays green. Moves into src/Engine.Rendering with implementations
-// after architect approval (workflow contract: interface first).
-
 using System.Numerics;
 
 namespace Engine.Rendering;
@@ -27,8 +23,8 @@ public enum MaterialKind
 public readonly record struct Material(MaterialKind Kind, Vector4 BaseColor)
 {
     /// <summary>Unlit material with the given color.</summary>
-    public static Material Unlit(Vector4 color);
+    public static Material Unlit(Vector4 color) => new(MaterialKind.Unlit, color);
 
     /// <summary>Lambert-lit material with the given albedo.</summary>
-    public static Material Lambert(Vector4 color);
+    public static Material Lambert(Vector4 color) => new(MaterialKind.Lambert, color);
 }

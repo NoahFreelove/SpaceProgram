@@ -1,0 +1,424 @@
+using System;
+using System.Numerics;
+using Engine.Core;
+using Silk.NET.OpenGL;
+
+namespace Engine.Rendering;
+
+/// <summary>Procedural starfield skybox configuration. Same seed → same sky,
+/// every run, every machine (Invariant 6 discipline applied to art).</summary>
+/// <param name="Seed">Deterministic star placement seed.</param>
+/// <param name="StarCount">Number of stars, default 4096.</param>
+public readonly record struct StarfieldOptions(int Seed, int StarCount = 4096);
+
+/// <summary>Per-frame counters, reset at <see cref="ForwardRenderer.BeginFrame"/>;
+/// for the debug overlay.</summary>
+public readonly record struct RendererStats(int DrawCalls, int Triangles);
+
+/// <summary>
+/// The engine's one renderer: forward, two fixed shaders (unlit, Lambert),
+/// single sun light, reversed-Z FP32 depth with infinite far plane
+/// (Invariant 4). Deliberately a concrete class — this engine has exactly
+/// one renderer, so an IRenderer abstraction would be architecture for its
+/// own sake (contract: out of scope, permanently).
+/// </summary>
+/// <remarks>
+/// <para>
+/// Frame protocol: <see cref="BeginFrame"/> → <see cref="Draw"/> × N →
+/// <see cref="EndFrame"/> → (caller draws the ImGui overlay) → present.
+/// Draw order between opaque draws is irrelevant: depth testing resolves it.
+/// </para>
+/// <para>
+/// Rendering goes to an internal offscreen framebuffer with a
+/// GL_DEPTH_COMPONENT32F attachment, blitted to the window's default
+/// framebuffer in <see cref="EndFrame"/> (architect-approved): windowing
+/// systems only guarantee ~24-bit fixed-point default depth buffers, so an
+/// FBO is the only way to actually honor Invariant 4.
+/// </para>
+/// <para>
+/// All world→float conversion for draw positions and light directions
+/// happens inside this class via <see cref="CameraRelative"/> and
+/// <see cref="RenderMath"/> (Invariant 2). Callers hand over doubles and
+/// never perform their own narrowing.
+/// </para>
+/// </remarks>
+public sealed class ForwardRenderer : IDisposable
+{
+    private const string MeshVertexSource = """
+        #version 460 core
+        layout (location = 0) in vec3 aPos;
+        layout (location = 1) in vec3 aNormal;
+        layout (location = 2) in vec2 aUv;
+        uniform mat4 uModel;
+        uniform mat4 uView;
+        uniform mat4 uProj;
+        out vec3 vNormal;
+        void main()
+        {
+            vNormal = mat3(uModel) * aNormal;   // uniform scale: normalize in fragment
+            gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
+        }
+        """;
+
+    private const string MeshFragmentSource = """
+        #version 460 core
+        in vec3 vNormal;
+        uniform vec4 uColor;
+        uniform vec3 uToSun;
+        uniform int uLit;
+        out vec4 fragColor;
+        void main()
+        {
+            if (uLit == 1)
+            {
+                float ndl = max(dot(normalize(vNormal), uToSun), 0.0);
+                fragColor = vec4(uColor.rgb * (0.03 + 0.97 * ndl), uColor.a);
+            }
+            else
+            {
+                fragColor = uColor;
+            }
+        }
+        """;
+
+    private const string StarVertexSource = """
+        #version 460 core
+        layout (location = 0) in vec4 aStar;   // xyz unit direction, w brightness
+        uniform mat4 uView;
+        uniform mat4 uProj;
+        out float vBright;
+        void main()
+        {
+            vec4 p = uProj * uView * vec4(aStar.xyz, 0.0);
+            gl_Position = vec4(p.xy, 0.0, p.w);   // NDC depth 0 == cleared reversed-Z far
+            gl_PointSize = 1.0 + 2.0 * aStar.w;
+            vBright = aStar.w;
+        }
+        """;
+
+    private const string StarFragmentSource = """
+        #version 460 core
+        in float vBright;
+        out vec4 fragColor;
+        void main()
+        {
+            fragColor = vec4(vec3(0.35 + 0.65 * vBright), 1.0);
+        }
+        """;
+
+    private readonly GL _gl;
+    private int _width;
+    private int _height;
+    private uint _fbo;
+    private uint _colorRb;
+    private uint _depthRb;
+    private readonly uint _meshProgram;
+    private readonly uint _starProgram;
+    private readonly int _locModel, _locView, _locProj, _locColor, _locToSun, _locLit;
+    private readonly int _locStarView, _locStarProj;
+    private uint _starVao;
+    private uint _starVbo;
+    private int _starCount;
+    private FrameContext _frame;
+    private Matrix4x4 _view;
+    private Matrix4x4 _proj;
+    private int _drawCalls;
+    private int _triangles;
+    private bool _inFrame;
+    private bool _disposed;
+
+    /// <summary>Compiles shaders, creates the offscreen framebuffer at the
+    /// given size, configures GL global state (reversed-Z clip control,
+    /// GREATER depth func, CCW backface culling) once for the lifetime of
+    /// the renderer.</summary>
+    /// <param name="gl">The GL 4.6 core API object from the platform context.</param>
+    /// <param name="framebufferWidth">Initial framebuffer width, pixels.</param>
+    /// <param name="framebufferHeight">Initial framebuffer height, pixels.</param>
+    public ForwardRenderer(GL gl, int framebufferWidth, int framebufferHeight)
+    {
+        ArgumentNullException.ThrowIfNull(gl);
+        _gl = gl;
+
+        _meshProgram = CompileProgram(MeshVertexSource, MeshFragmentSource);
+        _locModel = _gl.GetUniformLocation(_meshProgram, "uModel");
+        _locView = _gl.GetUniformLocation(_meshProgram, "uView");
+        _locProj = _gl.GetUniformLocation(_meshProgram, "uProj");
+        _locColor = _gl.GetUniformLocation(_meshProgram, "uColor");
+        _locToSun = _gl.GetUniformLocation(_meshProgram, "uToSun");
+        _locLit = _gl.GetUniformLocation(_meshProgram, "uLit");
+
+        _starProgram = CompileProgram(StarVertexSource, StarFragmentSource);
+        _locStarView = _gl.GetUniformLocation(_starProgram, "uView");
+        _locStarProj = _gl.GetUniformLocation(_starProgram, "uProj");
+
+        CreateFramebuffer(framebufferWidth, framebufferHeight);
+
+        // Invariant 4 state, set once, never revisited:
+        _gl.ClipControl(GLEnum.LowerLeft, GLEnum.ZeroToOne);
+        _gl.ClearDepth(0.0f);                       // reversed-Z "far"
+        _gl.Enable(EnableCap.DepthTest);
+        _gl.DepthFunc(GLEnum.Greater);
+        _gl.Enable(EnableCap.CullFace);
+        _gl.CullFace(GLEnum.Back);
+        _gl.FrontFace(GLEnum.Ccw);
+        _gl.Enable(EnableCap.ProgramPointSize);
+    }
+
+    /// <summary>Recreates the offscreen framebuffer. Wire to the window's
+    /// FramebufferResize event.</summary>
+    public void Resize(int width, int height)
+    {
+        DestroyFramebuffer();
+        CreateFramebuffer(width, height);
+    }
+
+    /// <summary>Validates and uploads a mesh; the returned handle is owned by
+    /// the caller and disposed outside frames.</summary>
+    public Mesh CreateMesh(MeshData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return new Mesh(_gl, data);
+    }
+
+    /// <summary>Enables the procedural starfield skybox (drawn at the
+    /// reversed-Z far value, behind everything). Call once at startup; call
+    /// again to reseed.</summary>
+    public unsafe void SetStarfield(in StarfieldOptions options)
+    {
+        if (options.StarCount < 1)
+            throw new ArgumentOutOfRangeException(nameof(options), "StarCount must be >= 1.");
+
+        if (_starVao == 0)
+        {
+            _starVao = _gl.GenVertexArray();
+            _starVbo = _gl.GenBuffer();
+        }
+
+        // Deterministic xorshift64* — System.Random's algorithm is not
+        // guaranteed stable across runtime versions; this is (Invariant 6).
+        ulong state = (ulong)options.Seed * 0x9E3779B97F4A7C15UL + 0xBF58476D1CE4E5B9UL;
+        if (state == 0)
+            state = 0x9E3779B97F4A7C15UL;
+        double NextUnit()
+        {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            return (state >> 11) * (1.0 / 9007199254740992.0);   // [0, 1)
+        }
+
+        var stars = new float[options.StarCount * 4];
+        for (int i = 0; i < options.StarCount; i++)
+        {
+            double y = 2.0 * NextUnit() - 1.0;                   // uniform on the sphere
+            double phi = 2.0 * Math.PI * NextUnit();
+            double ringRadius = Math.Sqrt(Math.Max(0.0, 1.0 - y * y));
+            double brightness = NextUnit();
+            brightness *= brightness * brightness;               // few bright, many dim
+            int o = i * 4;
+            stars[o + 0] = (float)(ringRadius * Math.Cos(phi));
+            stars[o + 1] = (float)y;
+            stars[o + 2] = (float)(ringRadius * Math.Sin(phi));
+            stars[o + 3] = (float)brightness;
+        }
+
+        _gl.BindVertexArray(_starVao);
+        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _starVbo);
+        _gl.BufferData<float>(BufferTargetARB.ArrayBuffer, stars, BufferUsageARB.StaticDraw);
+        _gl.EnableVertexAttribArray(0);
+        _gl.VertexAttribPointer(0, 4, VertexAttribPointerType.Float, false, 4 * sizeof(float), (void*)0);
+        _gl.BindVertexArray(0);
+        _starCount = options.StarCount;
+    }
+
+    /// <summary>Starts a frame: clears color and reversed-Z depth (to 0),
+    /// latches the camera and sun for every subsequent draw, resets
+    /// <see cref="Stats"/>.</summary>
+    public void BeginFrame(in FrameContext frame)
+    {
+        if (_inFrame)
+            throw new InvalidOperationException("BeginFrame called twice without EndFrame.");
+        _frame = frame;
+        _inFrame = true;
+        _drawCalls = 0;
+        _triangles = 0;
+
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _fbo);
+        _gl.Viewport(0, 0, (uint)_width, (uint)_height);
+
+        // Re-assert state the ImGui pass may have touched last frame.
+        _gl.Enable(EnableCap.DepthTest);
+        _gl.DepthFunc(GLEnum.Greater);
+        _gl.DepthMask(true);
+        _gl.Enable(EnableCap.CullFace);
+        _gl.Disable(EnableCap.Blend);
+
+        _gl.ClearColor(0.004f, 0.004f, 0.008f, 1.0f);
+        _gl.Clear((uint)(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit));
+
+        double aspect = _height > 0 ? (double)_width / _height : 1.0;
+        _view = RenderMath.BuildViewMatrix(frame.Camera.WorldOrientation);
+        _proj = RenderMath.BuildInfiniteReversedZProjection(
+            frame.Camera.VerticalFovRadians, aspect, frame.Camera.NearPlaneMeters);
+
+        _gl.UseProgram(_meshProgram);
+        SetMatrix(_locView, _view);
+        SetMatrix(_locProj, _proj);
+    }
+
+    /// <summary>Submits one mesh with the given material at the given
+    /// world-space pose (doubles in, conversion inside — Invariant 2).</summary>
+    public unsafe void Draw(Mesh mesh, in Material material, in WorldTransform transform)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        if (!_inFrame)
+            throw new InvalidOperationException("Draw outside BeginFrame/EndFrame.");
+
+        Matrix4x4 model = RenderMath.BuildModelMatrix(transform, _frame.Camera.WorldPosition);
+        SetMatrix(_locModel, model);
+        _gl.Uniform4(_locColor, material.BaseColor.X, material.BaseColor.Y, material.BaseColor.Z, material.BaseColor.W);
+
+        bool lit = material.Kind == MaterialKind.Lambert;
+        _gl.Uniform1(_locLit, lit ? 1 : 0);
+        if (lit)
+        {
+            // Per-object sun direction, computed in doubles (see FrameContext).
+            Vec3d toSun = _frame.SunWorldPosition - transform.Position;
+            Vector3 l = toSun.LengthSquared > 0.0
+                ? CameraRelative.ToRenderDirection(toSun.Normalized())
+                : Vector3.UnitY;   // object exactly at the sun: direction undefined, pick any
+            _gl.Uniform3(_locToSun, l.X, l.Y, l.Z);
+        }
+
+        mesh.Bind();
+        _gl.DrawElements(PrimitiveType.Triangles, (uint)mesh.IndexCount, DrawElementsType.UnsignedInt, (void*)0);
+        _drawCalls++;
+        _triangles += mesh.IndexCount / 3;
+    }
+
+    /// <summary>Draws the skybox, resolves the offscreen framebuffer to the
+    /// default framebuffer, and leaves GL state ready for the ImGui overlay
+    /// pass.</summary>
+    public void EndFrame()
+    {
+        if (!_inFrame)
+            throw new InvalidOperationException("EndFrame without BeginFrame.");
+        _inFrame = false;
+
+        if (_starCount > 0)
+        {
+            // Stars sit exactly at the cleared depth (0): GEQUAL passes only
+            // where no geometry wrote depth (PRECISION.md §8).
+            _gl.UseProgram(_starProgram);
+            SetMatrix(_locStarView, _view);
+            SetMatrix(_locStarProj, _proj);
+            _gl.DepthMask(false);
+            _gl.DepthFunc(GLEnum.Gequal);
+            _gl.BindVertexArray(_starVao);
+            _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount);
+            _gl.BindVertexArray(0);
+            _gl.DepthFunc(GLEnum.Greater);
+            _gl.DepthMask(true);
+        }
+
+        _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, _fbo);
+        _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, 0);
+        _gl.BlitFramebuffer(
+            0, 0, _width, _height,
+            0, 0, _width, _height,
+            (uint)ClearBufferMask.ColorBufferBit, GLEnum.Nearest);
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+        _gl.Viewport(0, 0, (uint)_width, (uint)_height);
+    }
+
+    /// <summary>Counters for the frame most recently begun.</summary>
+    public RendererStats Stats => new(_drawCalls, _triangles);
+
+    /// <summary>Releases shaders, framebuffer, and skybox resources (not
+    /// meshes — those are caller-owned).</summary>
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        _gl.DeleteProgram(_meshProgram);
+        _gl.DeleteProgram(_starProgram);
+        if (_starVao != 0)
+        {
+            _gl.DeleteVertexArray(_starVao);
+            _gl.DeleteBuffer(_starVbo);
+        }
+        DestroyFramebuffer();
+    }
+
+    private unsafe void SetMatrix(int location, Matrix4x4 matrix) =>
+        // System.Numerics row-major memory + transpose=false = GLSL sees the
+        // transpose, so standard column-vector GLSL chains reproduce our
+        // row-vector math exactly.
+        _gl.UniformMatrix4(location, 1, false, (float*)&matrix);
+
+    private void CreateFramebuffer(int width, int height)
+    {
+        _width = Math.Max(1, width);
+        _height = Math.Max(1, height);
+
+        _fbo = _gl.GenFramebuffer();
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _fbo);
+
+        _colorRb = _gl.GenRenderbuffer();
+        _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _colorRb);
+        _gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, GLEnum.Rgba8, (uint)_width, (uint)_height);
+        _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
+            RenderbufferTarget.Renderbuffer, _colorRb);
+
+        _depthRb = _gl.GenRenderbuffer();
+        _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _depthRb);
+        _gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, GLEnum.DepthComponent32f, (uint)_width, (uint)_height);
+        _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
+            RenderbufferTarget.Renderbuffer, _depthRb);
+
+        GLEnum status = _gl.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
+        if (status != GLEnum.FramebufferComplete)
+            throw new InvalidOperationException($"Offscreen framebuffer incomplete: {status}.");
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+    }
+
+    private void DestroyFramebuffer()
+    {
+        if (_fbo == 0)
+            return;
+        _gl.DeleteFramebuffer(_fbo);
+        _gl.DeleteRenderbuffer(_colorRb);
+        _gl.DeleteRenderbuffer(_depthRb);
+        _fbo = _colorRb = _depthRb = 0;
+    }
+
+    private uint CompileProgram(string vertexSource, string fragmentSource)
+    {
+        uint vs = CompileShader(ShaderType.VertexShader, vertexSource);
+        uint fs = CompileShader(ShaderType.FragmentShader, fragmentSource);
+        uint program = _gl.CreateProgram();
+        _gl.AttachShader(program, vs);
+        _gl.AttachShader(program, fs);
+        _gl.LinkProgram(program);
+        _gl.GetProgram(program, ProgramPropertyARB.LinkStatus, out int linked);
+        if (linked == 0)
+            throw new InvalidOperationException($"Shader link failed: {_gl.GetProgramInfoLog(program)}");
+        _gl.DetachShader(program, vs);
+        _gl.DetachShader(program, fs);
+        _gl.DeleteShader(vs);
+        _gl.DeleteShader(fs);
+        return program;
+    }
+
+    private uint CompileShader(ShaderType type, string source)
+    {
+        uint shader = _gl.CreateShader(type);
+        _gl.ShaderSource(shader, source);
+        _gl.CompileShader(shader);
+        _gl.GetShader(shader, ShaderParameterName.CompileStatus, out int ok);
+        if (ok == 0)
+            throw new InvalidOperationException($"{type} compile failed: {_gl.GetShaderInfoLog(shader)}");
+        return shader;
+    }
+}
