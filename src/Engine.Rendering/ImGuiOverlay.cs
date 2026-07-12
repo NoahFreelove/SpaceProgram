@@ -54,6 +54,9 @@ public sealed class ImGuiOverlay : IDisposable
         _controller.Update((float)frameDeltaSeconds);
         // The controller just set io.DisplayFramebufferScale via integer
         // division; re-set it with the real ratio before anything renders.
+        // MakeCurrent first: Update restores whatever context was current
+        // on entry, so don't assume it left its own.
+        _controller.MakeCurrent();
         ImGui.GetIO().DisplayFramebufferScale =
             ComputeDisplayFramebufferScale(_view.FramebufferSize, _view.Size);
     }
