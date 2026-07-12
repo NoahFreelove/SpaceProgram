@@ -483,18 +483,28 @@ public sealed class ForwardRenderer : IDisposable
         _width = Math.Max(1, width);
         _height = Math.Max(1, height);
 
+        // Phase 6: 4× MSAA (clamped to the driver's max). Orbit polylines
+        // aliased visibly at close zoom (Noah's re-UAT observation); with
+        // multisampled renderbuffers the existing EndFrame blit doubles as
+        // the resolve. Reversed-Z FP32 depth (Invariant 4) is unaffected —
+        // depth is per-sample D32F and never leaves the FBO.
+        _gl.GetInteger(GLEnum.MaxSamples, out int maxSamples);
+        uint samples = (uint)Math.Clamp(maxSamples, 1, 4);
+
         _fbo = _gl.GenFramebuffer();
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _fbo);
 
         _colorRb = _gl.GenRenderbuffer();
         _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _colorRb);
-        _gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, GLEnum.Rgba8, (uint)_width, (uint)_height);
+        _gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, samples,
+            GLEnum.Rgba8, (uint)_width, (uint)_height);
         _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
             RenderbufferTarget.Renderbuffer, _colorRb);
 
         _depthRb = _gl.GenRenderbuffer();
         _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _depthRb);
-        _gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, GLEnum.DepthComponent32f, (uint)_width, (uint)_height);
+        _gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, samples,
+            GLEnum.DepthComponent32f, (uint)_width, (uint)_height);
         _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
             RenderbufferTarget.Renderbuffer, _depthRb);
 
