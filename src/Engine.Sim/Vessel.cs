@@ -3,20 +3,37 @@ using Engine.Core;
 
 namespace Engine.Sim;
 
+/// <summary>Which propagation regime a vessel is in (Invariant 7).</summary>
+public enum VesselMode
+{
+    /// <summary>Analytic Kepler propagation — valid at any warp.</summary>
+    Rails,
+
+    /// <summary>RK4-integrated — warp-limited, thrust-capable.</summary>
+    Physics,
+}
+
 /// <summary>
-/// A vessel-as-a-point on rails (Phase 2): orbital elements around a parent
-/// body, evaluated analytically at any time. Parent-relative storage only
-/// (Invariant 3). Mode switching (rails ↔ physics) arrives in Phase 4 and
-/// will route exclusively through the mode chokepoint (Invariant 7) — which
-/// is why <see cref="Orbit"/> has no public setter now.
+/// A vessel: rails elements OR integrated physics state, always relative to
+/// the current SOI parent (Invariant 3). ALL mode/parent mutation happens
+/// inside <see cref="SimulationModeController"/> (Invariant 7) — the
+/// mutators here are <c>internal</c> so no game code can bypass the
+/// chokepoint; from outside this assembly the vessel is read-only except
+/// for the thrust command.
 /// </summary>
 public sealed class Vessel
 {
-    public Vessel(string name, CelestialBody parent, OrbitalElements orbit)
+    public Vessel(
+        string name, CelestialBody parent, OrbitalElements orbit,
+        double massKg = 1000.0, double exhaustVelocity = 3000.0)
     {
         ArgumentNullException.ThrowIfNull(parent);
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Vessel needs a name.", nameof(name));
+        if (!double.IsFinite(massKg) || massKg <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(massKg));
+        if (!double.IsFinite(exhaustVelocity) || exhaustVelocity <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(exhaustVelocity));
         orbit.Validate();
         if (orbit.GravitationalParameter != parent.GravitationalParameter)
             throw new ArgumentException(
@@ -26,24 +43,120 @@ public sealed class Vessel
         Name = name;
         Parent = parent;
         Orbit = orbit;
+        MassKg = massKg;
+        ExhaustVelocity = exhaustVelocity;
+        ThrustDirection = Vec3d.UnitX;
     }
 
     /// <summary>Display name.</summary>
     public string Name { get; }
 
-    /// <summary>The body whose sphere of influence the vessel is in.</summary>
-    public CelestialBody Parent { get; }
+    /// <summary>The body whose sphere of influence the vessel is in.
+    /// Changes only via SOI handoff inside the mode controller.</summary>
+    public CelestialBody Parent { get; private set; }
 
-    /// <summary>Rails elements around <see cref="Parent"/>. Immutable on
-    /// rails; Phase 4's mode controller becomes the sole mutator.</summary>
-    public OrbitalElements Orbit { get; }
+    /// <summary>Current propagation mode. Changes only via the chokepoint.</summary>
+    public VesselMode Mode { get; private set; } = VesselMode.Rails;
 
-    /// <summary>Parent-relative state at absolute time t.</summary>
+    /// <summary>Rails elements around <see cref="Parent"/>. Meaningful only
+    /// in <see cref="VesselMode.Rails"/>.</summary>
+    public OrbitalElements Orbit { get; private set; }
+
+    /// <summary>Parent-relative position at the current tick, meters.
+    /// Meaningful only in <see cref="VesselMode.Physics"/>.</summary>
+    public Vec3d PhysicsPosition { get; private set; }
+
+    /// <summary>Parent-relative velocity at the current tick, m/s.
+    /// Meaningful only in <see cref="VesselMode.Physics"/>.</summary>
+    public Vec3d PhysicsVelocity { get; private set; }
+
+    /// <summary>Parent-relative position at the PREVIOUS tick — the other
+    /// endpoint for render interpolation in physics mode.</summary>
+    public Vec3d PreviousPhysicsPosition { get; private set; }
+
+    /// <summary>Current mass, kg. Depletes while thrusting (ṁ = −T/vₑ).</summary>
+    public double MassKg { get; private set; }
+
+    /// <summary>Effective exhaust velocity vₑ, m/s.</summary>
+    public double ExhaustVelocity { get; }
+
+    private double _thrustNewtons;
+
+    /// <summary>Thrust command: magnitude, N, ≥ 0. The game sets this (and
+    /// <see cref="ThrustDirection"/>) before ticks; it is the ONLY sim input
+    /// a vessel takes from outside.</summary>
+    public double ThrustNewtons
+    {
+        get => _thrustNewtons;
+        set
+        {
+            if (!double.IsFinite(value) || value < 0.0)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            _thrustNewtons = value;
+        }
+    }
+
+    /// <summary>Thrust command: unit direction in the parent's inertial
+    /// frame. Held constant within each tick.</summary>
+    public Vec3d ThrustDirection { get; set; }
+
+    /// <summary>
+    /// Parent-relative state. Rails: analytic evaluation at
+    /// <paramref name="timeSeconds"/> (any time, any warp). Physics: the
+    /// integrated state, which exists ONLY at the current tick —
+    /// <paramref name="timeSeconds"/> is ignored there by design; use
+    /// <see cref="InterpolatedPhysicsPosition"/> for rendering.
+    /// </summary>
     public OrbitalState ParentRelativeState(double timeSeconds) =>
-        OrbitalMechanics.ToStateVectors(Orbit, timeSeconds);
+        Mode == VesselMode.Rails
+            ? OrbitalMechanics.ToStateVectors(Orbit, timeSeconds)
+            : new OrbitalState(PhysicsPosition, PhysicsVelocity);
 
-    /// <summary>Absolute (root-centered) position at time t, composed on
-    /// demand (Invariant 3).</summary>
+    /// <summary>Render-side helper: parent-relative position blended between
+    /// the previous and current tick (physics mode).</summary>
+    public Vec3d InterpolatedPhysicsPosition(double alpha) =>
+        Vec3d.Lerp(PreviousPhysicsPosition, PhysicsPosition, alpha);
+
+    /// <summary>Absolute (root-centered) position, composed on demand
+    /// (Invariant 3).</summary>
     public Vec3d AbsolutePosition(double timeSeconds) =>
         Parent.AbsolutePosition(timeSeconds) + ParentRelativeState(timeSeconds).Position;
+
+    // ---- chokepoint-only mutators (Invariant 7) -------------------------
+
+    internal void EnterPhysics(in OrbitalState state)
+    {
+        PhysicsPosition = state.Position;
+        PhysicsVelocity = state.Velocity;
+        PreviousPhysicsPosition = state.Position;
+        Mode = VesselMode.Physics;
+    }
+
+    internal void EnterRails(in OrbitalElements elements)
+    {
+        Orbit = elements;
+        Mode = VesselMode.Rails;
+    }
+
+    internal void StepPhysics(in Vec3d position, in Vec3d velocity, double mass)
+    {
+        PreviousPhysicsPosition = PhysicsPosition;
+        PhysicsPosition = position;
+        PhysicsVelocity = velocity;
+        MassKg = mass;
+    }
+
+    internal void ReparentRails(CelestialBody newParent, in OrbitalElements newElements)
+    {
+        Parent = newParent;
+        Orbit = newElements;
+    }
+
+    internal void ReparentPhysics(CelestialBody newParent, in Vec3d position, in Vec3d velocity)
+    {
+        Parent = newParent;
+        PhysicsPosition = position;
+        PreviousPhysicsPosition = position;
+        PhysicsVelocity = velocity;
+    }
 }

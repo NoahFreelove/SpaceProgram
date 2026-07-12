@@ -43,8 +43,20 @@ public sealed class CelestialBody
         Radius = radius;
         Parent = parent;
         Orbit = orbit;
+        SoiRadius = parent is null
+            ? double.PositiveInfinity
+            : orbit!.Value.SemiMajorAxis *
+              Math.Pow(gravitationalParameter / parent.GravitationalParameter, 0.4);
         parent?._children.Add(this);
     }
+
+    /// <summary>
+    /// Sphere-of-influence radius, meters: a·(μ/μ_parent)^(2/5), the classic
+    /// Laplace SOI (∞ for the root). Patched conics treat this as a hard
+    /// boundary; crossing it reparents vessels via the Phase 4 mode
+    /// controller. Computed once — elements are immutable on rails.
+    /// </summary>
+    public double SoiRadius { get; }
 
     /// <summary>Unique name within the system.</summary>
     public string Name { get; }
