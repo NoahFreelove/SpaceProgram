@@ -17,6 +17,20 @@ public static class PhysicsIntegrator
     public readonly record struct PhysicsState(Vec3d Position, Vec3d Velocity, double Mass);
 
     /// <summary>
+    /// Everything the drag force needs about the current SOI parent and the
+    /// vessel (Phase 7): the atmosphere profile, the body radius (altitude
+    /// reference), the body's angular-velocity vector (zero when it does
+    /// not rotate — the air then sits still in the inertial frame), and the
+    /// vessel's Cd·A product. Drag per RK4 stage:
+    /// a = −½·ρ(h)·|v_rel|·v_rel·DragArea/m with v_rel = v − ω × r.
+    /// </summary>
+    public readonly record struct DragEnvironment(
+        AtmosphereModel Atmosphere,
+        double BodyRadius,
+        Vec3d BodyAngularVelocity,
+        double DragArea);
+
+    /// <summary>
     /// One RK4 step of length <paramref name="dtSeconds"/>.
     /// </summary>
     /// <param name="state">State at the start of the step. Mass must be &gt; 0.</param>
@@ -35,6 +49,22 @@ public static class PhysicsIntegrator
     public static PhysicsState Step(
         in PhysicsState state, double mu,
         in Vec3d thrustDirection, double thrustNewtons, double exhaustVelocity,
+        double dtSeconds) =>
+        Step(state, mu, thrustDirection, thrustNewtons, exhaustVelocity, null, dtSeconds);
+
+    /// <summary>
+    /// One RK4 step with optional atmospheric drag (Phase 7). The Phase 4
+    /// overload above forwards here with no atmosphere; its behavior is
+    /// bit-identical to before (the drag branch is never entered), so the
+    /// completed-phase API stays intact (Invariant 9 — addition, not
+    /// change).
+    /// </summary>
+    /// <param name="drag">Drag context, or null for vacuum. A zero
+    /// <see cref="DragEnvironment.DragArea"/> also disables drag.</param>
+    public static PhysicsState Step(
+        in PhysicsState state, double mu,
+        in Vec3d thrustDirection, double thrustNewtons, double exhaustVelocity,
+        in DragEnvironment? drag,
         double dtSeconds)
     {
         if (state.Mass <= 0.0 || !double.IsFinite(state.Mass))
@@ -47,6 +77,12 @@ public static class PhysicsIntegrator
             throw new ArgumentOutOfRangeException(nameof(dtSeconds));
 
         Vec3d thrustDir = thrustDirection;   // locals are capturable; in-params are not
+        DragEnvironment? dragEnv = drag;
+        bool hasDrag = dragEnv is { DragArea: > 0.0 };
+        if (hasDrag && (!double.IsFinite(dragEnv!.Value.DragArea) ||
+                        !double.IsFinite(dragEnv.Value.BodyRadius) ||
+                        dragEnv.Value.BodyRadius <= 0.0))
+            throw new ArgumentOutOfRangeException(nameof(drag), "Drag needs finite DragArea and BodyRadius > 0.");
         double massFlow = thrustNewtons > 0.0 ? thrustNewtons / exhaustVelocity : 0.0;
         if (state.Mass - massFlow * dtSeconds <= 0.0)
             throw new InvalidOperationException(
@@ -83,6 +119,18 @@ public static class PhysicsIntegrator
             Vec3d acceleration = position * (-mu / (r * r * r));
             if (thrustNewtons > 0.0)
                 acceleration += thrustDir * (thrustNewtons / mass);
+            if (hasDrag)
+            {
+                DragEnvironment env = dragEnv!.Value;
+                double density = env.Atmosphere.DensityAt(r - env.BodyRadius);
+                if (density > 0.0)
+                {
+                    Vec3d airRelative = AtmospherePhysics.AirRelativeVelocity(
+                        position, velocity, env.BodyAngularVelocity);
+                    acceleration -= airRelative *
+                        (0.5 * density * airRelative.Length * env.DragArea / mass);
+                }
+            }
             return (velocity, acceleration, -massFlow);
         }
     }

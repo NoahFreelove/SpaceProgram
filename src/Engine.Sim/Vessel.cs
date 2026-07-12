@@ -100,6 +100,21 @@ public sealed class Vessel
     /// frame. Held constant within each tick.</summary>
     public Vec3d ThrustDirection { get; set; }
 
+    private double _dragArea;
+
+    /// <summary>Cd·A product, m², ≥ 0 (Phase 7). Game-supplied like the
+    /// thrust command; 0 (the default) means the vessel feels no drag.</summary>
+    public double DragArea
+    {
+        get => _dragArea;
+        set
+        {
+            if (!double.IsFinite(value) || value < 0.0)
+                throw new ArgumentOutOfRangeException(nameof(value));
+            _dragArea = value;
+        }
+    }
+
     /// <summary>
     /// Parent-relative state. Rails: analytic evaluation at
     /// <paramref name="timeSeconds"/> (any time, any warp). Physics: the

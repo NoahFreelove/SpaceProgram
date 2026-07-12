@@ -135,12 +135,20 @@ public sealed class SimulationModeController
         {
             if (vessel.Mode != VesselMode.Physics)
                 continue;
+            PhysicsIntegrator.DragEnvironment? drag =
+                vessel.DragArea > 0.0 && vessel.Parent.Atmosphere is { } atmosphere
+                    ? new PhysicsIntegrator.DragEnvironment(
+                        atmosphere, vessel.Parent.Radius,
+                        vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero,
+                        vessel.DragArea)
+                    : null;
             var state = new PhysicsIntegrator.PhysicsState(
                 vessel.PhysicsPosition, vessel.PhysicsVelocity, vessel.MassKg);
             for (long i = 0; i < ticks; i++)
                 state = PhysicsIntegrator.Step(
                     state, vessel.Parent.GravitationalParameter,
-                    vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity, dt);
+                    vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity,
+                    drag, dt);
             (staged ??= []).Add((vessel, state));
         }
 
