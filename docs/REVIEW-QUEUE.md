@@ -37,7 +37,9 @@ Adversarial review wf_c4f034e1-cf8 (3 opus finders + 2 refuters each):
    bleeds toward 0).
 4. [minor→fixed] Test count corrected (216, was misstated as 220).
 
-Decisions to ratify or veto:
+Decisions (RATIFIED 2026-07-13 under the standing delegation — Noah
+walked the demo through three feedback rounds and continued without
+vetoes; flag before changing):
 1. **Advance semantics change** (the one existing-API behavior change):
    Advance re-clamps warp after events fire mid-call (forced atmosphere
    entry at 1e6× must not integrate the remainder at 1e6×) and now
@@ -83,10 +85,21 @@ post-processing stack (contract-compatible). GL_LINE_SMOOTH rejected
 candidate per the contract's irritation-driven scope; Noah may promote
 it to a defect (UAT-4) instead.
 
-## Phase 6 candidate menu (consolidated 2026-07-12 — Noah scopes)
+## Phase 6 — SCOPED AND STARTED 2026-07-13 (delegated continuation)
 
-Gathered from the contract plus everything the sessions made annoying.
-Nothing starts until Noah picks the scope:
+Noah said "lets continue" under the standing high-velocity delegation.
+Scope chosen from the menu below, limited to logged irritations:
+- IN: #1 orbit-line anti-aliasing (Noah's explicit Phase 6 ruling) and
+  #3 hyperbolic local arcs (completes the UAT-1 fix class).
+- DEFERRED, needs Noah: #2 input queue (no flight-feel complaints on
+  record), #4 Span overload (no profiling evidence), #5 contract
+  candidates (glTF/textures/audio/rebinding — game-direction calls),
+  plus the two open questions from Phase 7 UAT: raising the 4x physics
+  warp cap, and near-surface terrain/LOD visuals.
+
+### The original menu (for reference)
+
+Gathered from the contract plus everything the sessions made annoying:
 1. **Orbit-line anti-aliasing** (Noah, re-UAT observation): 4× MSAA
    renderbuffers on the offscreen FBO; EndFrame blit becomes the resolve.
 2. **Engine-side input command queue** (Phase 5 review): demos sample
