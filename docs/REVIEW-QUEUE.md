@@ -1,9 +1,27 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Re-UAT results (Noah, 2026-07-12 night)
+
+**UAT-1 PASS. UAT-2 PASS. UAT-3 PASS.** Object sits on its line at all
+zooms with no handoff pop; labels/markers glued through resizes and
+monitor moves; pane fully drawn at all sizes. The 7 decisions queued
+below (4 under UAT-1, 3 under UAT-2/3) still await ratification.
+
+**New observation (Noah, not a failure): orbit lines alias ("a little
+jagged") at closer zooms — no anti-aliasing.** Cause: the offscreen FBO
+(single-sample renderbuffers, required for FP32 reversed-Z depth) draws
+GL lines with hard edges. Clean fix when wanted: 4× multisampled
+renderbuffers (glRenderbufferStorageMultisample) + the existing
+EndFrame blit becomes the MSAA resolve — small, contained, no
+post-processing stack (contract-compatible). GL_LINE_SMOOTH rejected
+(legacy, driver-dependent, blend-order sensitive). Queued as a Phase 6
+candidate per the contract's irritation-driven scope; Noah may promote
+it to a defect (UAT-4) instead.
+
 ## UAT round 2 (Noah, 2026-07-12 evening)
 
 **UAT-2 (labels off/missing) + UAT-3 (pane text vanishing above a Y) —
-FIXED, awaiting re-UAT.** One root context, measured live on this machine:
+FIXED, re-UAT PASSED (see top).** One root context, measured live on this machine:
 the desktop runs fractional display scaling (window 1600×900 units,
 framebuffer 2400×1350 px ⇒ 1.5×). Two defects fell out:
 1. UAT-3: Silk.NET's ImGuiController computes io.DisplayFramebufferScale
@@ -41,7 +59,7 @@ Decisions to ratify:
 and the queued decisions below (no vetoes raised — treated as ratified;
 flag before changing any of them).
 
-**UAT-1 — FIXED 2026-07-12, awaiting Noah's re-UAT**: Phase 3,
+**UAT-1 — FIXED 2026-07-12, re-UAT PASSED (see top)**: Phase 3,
 vessel-scale zoom: the object sat visibly off its orbit line (true conic
 vs 1024-vertex chord, 611.778 m measured at the e=0.95 periapsis). Fixed
 via ratified direction (a): `OrbitSampler.SamplePositionsWithLocalArc`
