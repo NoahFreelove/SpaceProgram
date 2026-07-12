@@ -31,6 +31,13 @@ public sealed class Phase7App : IEngineApp
     // at this floor (dry mass + margin).
     private const double PropellantFloorKg = 500.0;
     private const double PitchOverAltitude = 5.0e4;   // takeoff: radial below, prograde above
+    // Orientation-dependent drag is game-side (design record); the demo
+    // emulates attitude with the DragArea knob it owns: blunt-side-forward
+    // for reentry, nose-first while thrusting uphill. Without this the
+    // 8 m^2 capsule's drag EXCEEDS thrust in sea-level air and the ascent
+    // stalls at ~120 m/s until the tank runs dry (Noah's UAT round 3).
+    private const double BluntDragArea = 8.0;    // m^2, reentry attitude
+    private const double AscentDragArea = 1.0;   // m^2, nose-first
 
     private enum Burn { None, Deorbit, Takeoff }
 
@@ -153,9 +160,7 @@ public sealed class Phase7App : IEngineApp
             // The engine fails loud and mutates nothing (Advance atomicity)
             // — e.g. thrusting on a depleted tank. Cut thrust and tell the
             // pilot instead of taking the whole app down.
-            _vessel.ThrustNewtons = 0.0;
-            _activeBurn = Burn.None;
-            _status = $"Thrust cut: {exception.Message}";
+            CutThrust($"Thrust cut: {exception.Message}");
         }
     }
 
@@ -164,8 +169,7 @@ public sealed class Phase7App : IEngineApp
         if (_cutThrustPending)
         {
             _cutThrustPending = false;
-            _vessel.ThrustNewtons = 0.0;
-            _activeBurn = Burn.None;
+            CutThrust("Thrust cut. Coasting blunt-side forward.");
         }
         if (_pendingBurn == Burn.None)
             return;
@@ -184,8 +188,9 @@ public sealed class Phase7App : IEngineApp
                 case Burn.Takeoff when _vessel.Mode == VesselMode.Landed:
                     _controller.SwitchToPhysics(_vessel);   // inherits omega x r
                     _vessel.ThrustNewtons = TakeoffThrust;
+                    _vessel.DragArea = AscentDragArea;      // nose-first
                     _activeBurn = Burn.Takeoff;
-                    _status = "Takeoff burn: thrusting up. F cuts thrust.";
+                    _status = "Takeoff burn: nose-first, thrusting up. F cuts thrust.";
                     break;
             }
         }
@@ -193,6 +198,14 @@ public sealed class Phase7App : IEngineApp
         {
             _status = exception.Message;
         }
+    }
+
+    private void CutThrust(string status)
+    {
+        _vessel.ThrustNewtons = 0.0;
+        _activeBurn = Burn.None;
+        _vessel.DragArea = BluntDragArea;   // coast/reenter blunt-side forward
+        _status = status;
     }
 
     private void SteerActiveBurn()
@@ -203,9 +216,8 @@ public sealed class Phase7App : IEngineApp
         // to integrate an empty tank (it threw mid-takeoff in Noah's UAT).
         if (_vessel.MassKg <= PropellantFloorKg)
         {
-            _vessel.ThrustNewtons = 0.0;
-            _activeBurn = Burn.None;
-            _status = "Propellant floor reached — thrust cut. Coasting.";
+            CutThrust("Propellant floor reached — thrust cut. Coasting " +
+                      "blunt-side forward.");
             return;
         }
         switch (_activeBurn)
@@ -221,6 +233,7 @@ public sealed class Phase7App : IEngineApp
                 {
                     _vessel.ThrustNewtons = 0.0;
                     _activeBurn = Burn.None;
+                    _vessel.DragArea = BluntDragArea;
                     // Back to RAILS for the coast — this is what arms the
                     // exact-tick forced-entry event and frees the warp
                     // (review wf_c4f034e1-cf8: staying in physics here
@@ -350,7 +363,9 @@ public sealed class Phase7App : IEngineApp
             double angle = 2.0 * Math.PI * i / ring.Length;
             ring[i] = ground + (east * Math.Cos(angle) + north * Math.Sin(angle)) * ringRadius;
         }
-        DrawRing(ring, _terra.AbsolutePosition(t), new Vector4(0.45f, 0.85f, 0.45f, 0.9f));
+        DrawRing(ring, _terra.AbsolutePosition(t), new Vector4(0.80f, 0.62f, 0.35f, 0.9f));
+        _groundLabelPoint = _terra.AbsolutePosition(t) + ground + east * ringRadius;
+        _groundLabelVisible = true;
     }
 
     private Vec3d[] _ringScratch = new Vec3d[4096];
@@ -368,9 +383,18 @@ public sealed class Phase7App : IEngineApp
     /// <summary>Screen-space gizmos (drawn in overlay/window units — the
     /// UAT-2 convention): vessel ring + name, Terra label, Ap/Pe markers
     /// with altitudes, and a velocity-direction arrow.</summary>
+    private Vec3d _groundLabelPoint;
+    private bool _groundLabelVisible;
+
     private void DrawGizmos(double t, in Vec3d vesselPosition)
     {
         ImDrawListPtr drawList = ImGui.GetForegroundDrawList();
+
+        // Tag the ground ring so nobody mistakes it for a nav gizmo: it IS
+        // the true surface (the planet mesh sags below the real radius).
+        if (_groundLabelVisible && TryProject(_groundLabelPoint, out Vector2 groundPx))
+            drawList.AddText(new Vector2(groundPx.X + 6f, groundPx.Y), 0xFF59A0CC, "surface");
+        _groundLabelVisible = false;
 
         // The 2 m cube is invisible at most zooms — ring it so "where am I"
         // always has an answer.
@@ -474,10 +498,10 @@ public sealed class Phase7App : IEngineApp
         VesselMode.Physics when _activeBurn == Burn.Deorbit =>
             "Burning retrograde... watch Pe fall toward 60 km.",
         VesselMode.Physics when _activeBurn == Burn.Takeoff =>
-            "Suborbital hop: radial climb, pitching prograde above 50 km. " +
-            "Inertial speed starts at ~465 m/s (free spin velocity). Thrust " +
-            "auto-cuts at the fuel floor; F cuts it sooner. It will arc " +
-            "over and reenter — the whole loop repeats.",
+            "Suborbital hop, nose-first (drag area 1 m^2): expect ~50 km — " +
+            "drag+gravity losses cap a single-stage capsule; reaching orbit " +
+            "needs staging (game-side, later). Auto-cuts at the fuel floor, " +
+            "flips blunt, arcs over, reenters, lands.",
         VesselMode.Physics =>
             "Reentry (~1-2 min real time: physics warp is capped at 4x by the " +
             "ratified limit). Watch q/heat spike and air-rel speed bleed toward " +

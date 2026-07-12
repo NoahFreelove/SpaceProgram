@@ -78,4 +78,67 @@ public class ReentryScenarioTests
         // Landed gently thanks to drag, whatever the entry steepness.
         Assert.InRange(vessel.TouchdownSpeed, 0.0, 400.0);
     }
+
+    /// <summary>
+    /// The Demo.Phase7 takeoff hop, headless (Noah's UAT round 3: with the
+    /// blunt 8 m² drag area, sea-level drag EXCEEDED thrust and the ascent
+    /// stalled at ~5 km until the tank ran dry). Nose-first (1 m²) at
+    /// 60 kN with a 500 kg fuel floor must punch well out of the dense
+    /// atmosphere, arc over, reenter blunt-side, and land again.
+    /// </summary>
+    [Fact]
+    public void TakeoffHop_NoseFirst_ClimbsArcsAndLandsAgain()
+    {
+        StarSystem system = StarSystem.LoadFromJson(SystemJson);
+        var clock = new SimClock(fixedDeltaTime: 0.02);
+        var controller = new SimulationModeController(clock);
+        CelestialBody home = system["Homeworld"];
+
+        // Start landed: gentle drop with the wind, like the demo's arrival.
+        Vec3d dropPoint = new(home.Radius + 200.0, 0.0, 0.0);
+        Vec3d wind = home.Rotation!.Value.SurfaceVelocityAt(dropPoint);
+        var vessel = new Vessel("Icarus", home,
+            OrbitalMechanics.FromStateVectors(dropPoint, wind, home.GravitationalParameter, 0.0),
+            massKg: 1900.0, exhaustVelocity: 3000.0) { DragArea = 8.0 };
+        controller.Register(vessel);
+        long safety = 0;
+        while (vessel.Mode != VesselMode.Landed && safety++ < 100_000)
+            controller.Advance(1);
+        Assert.Equal(VesselMode.Landed, vessel.Mode);
+
+        // Takeoff: nose-first, thrust radially up (tick-rate steering, the
+        // demo's convention), cut at the 500 kg floor -> blunt again.
+        controller.SwitchToPhysics(vessel);
+        vessel.DragArea = 1.0;
+        vessel.ThrustNewtons = 60_000.0;
+        double maxAltitude = 0.0;
+        safety = 0;
+        while (vessel.Mode == VesselMode.Physics && safety++ < 400_000)
+        {
+            if (vessel.ThrustNewtons > 0.0)
+            {
+                if (vessel.MassKg <= 500.0)
+                {
+                    vessel.ThrustNewtons = 0.0;
+                    vessel.DragArea = 8.0;
+                }
+                else
+                {
+                    vessel.ThrustDirection = vessel.PhysicsPosition.Normalized();
+                }
+            }
+            controller.Advance(1_000_000);   // physics-clamped
+            if (vessel.Mode == VesselMode.Physics)
+                maxAltitude = Math.Max(maxAltitude, vessel.PhysicsPosition.Length - home.Radius);
+        }
+
+        Assert.Equal(VesselMode.Landed, vessel.Mode);
+        // ~50 km is this capsule's honest ceiling (terminal-balance climb
+        // burns (T/m − g) against drag continuously — single-stage capsules
+        // do not reach orbit). The regression guarded here is the 5 km
+        // blunt-attitude stall.
+        Assert.True(maxAltitude > 3.0e4,
+            $"hop peaked at {maxAltitude / 1000.0:N1} km — ascent drag still wins");
+        Assert.InRange(vessel.TouchdownSpeed, 0.0, 200.0);
+    }
 }
