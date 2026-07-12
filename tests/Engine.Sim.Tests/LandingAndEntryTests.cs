@@ -86,6 +86,66 @@ public class LandingAndEntryTests
         Assert.True(oneBefore >= home.AtmosphereTopRadius);
     }
 
+    /// <summary>
+    /// Adversarial review wf_c4f034e1-cf8: a vessel sitting ~1 ULP OUTSIDE
+    /// the inbound atmosphere-top crossing made the analytic coarse time
+    /// round a hair below startSeconds; the elliptic fix-up then deferred
+    /// the forced entry by a WHOLE PERIOD and the hyperbolic one dropped it
+    /// entirely (rails through the atmosphere). A sub-tick undershoot means
+    /// "the crossing is now", so it must clamp to start instead.
+    /// </summary>
+    [Fact]
+    public void AtmosphereEntry_OnTheCrossingBoundary_IsImmediate_NotDeferred()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        _ = controller;
+        CelestialBody home = system["Homeworld"];
+        double rTop = home.AtmosphereTopRadius;
+
+        // Elliptic: periapsis 100 km, apoapsis 1e7; M0 = -M* + epsilon puts
+        // the vessel a hair OUTSIDE the inbound crossing at t = 0.
+        double rPe = home.Radius + 1.0e5;
+        double rAp = 1.0e7;
+        double a = (rPe + rAp) / 2.0;
+        double e = (rAp - rPe) / (rAp + rPe);
+        double eAtTop = Math.Acos(Math.Clamp((1.0 - rTop / a) / e, -1.0, 1.0));
+        double meanAtTop = eAtTop - e * Math.Sin(eAtTop);
+        // Whether this boundary state rounds inside or outside the top
+        // differs between the anomaly and position evaluation paths — the
+        // regression asserts the OUTCOME is "enter now" either way.
+        var elliptic = new OrbitalElements(a, e, 0.0, 0.0, 0.0,
+            -meanAtTop + 3e-16, 0.0, home.GravitationalParameter);
+
+        SimTime? entry = TrajectoryPredictor.NextAtmosphereEntry(home, elliptic, clock, clock.Now);
+        Assert.NotNull(entry);
+        double period = elliptic.Period;
+        Assert.True(clock.ToSeconds(entry!.Value) < period / 2.0,
+            $"entry deferred to t={clock.ToSeconds(entry.Value)} s (period {period} s) — " +
+            "boundary rounding pushed it a whole orbit out");
+
+        // Hyperbolic: same boundary construction; the entry must not vanish.
+        double rpHyp = home.Radius + 6.0e4;
+        double eHyp = 1.3;
+        double aHyp = rpHyp / (1.0 - eHyp);
+        double coshH = (1.0 - rTop / aHyp) / eHyp;
+        double hAtTop = Math.Acosh(coshH);
+        double meanAtTopHyp = eHyp * Math.Sinh(hAtTop) - hAtTop;
+        var hyperbolic = new OrbitalElements(aHyp, eHyp, 0.0, 0.0, 0.0,
+            -meanAtTopHyp + 3e-16, 0.0, home.GravitationalParameter);
+
+        SimTime? entryHyp = TrajectoryPredictor.NextAtmosphereEntry(home, hyperbolic, clock, clock.Now);
+        Assert.NotNull(entryHyp);
+        Assert.True(clock.ToSeconds(entryHyp!.Value) < 60.0,
+            $"hyperbolic boundary entry at t={clock.ToSeconds(entryHyp.Value)} s — expected ~now");
+
+        // A genuinely-past hyperbolic crossing (outbound, already beyond the
+        // top) must still return null.
+        double mOutbound = meanAtTopHyp * 2.0;   // well past the exit crossing
+        var outbound = new OrbitalElements(aHyp, eHyp, 0.0, 0.0, 0.0,
+            mOutbound, 0.0, home.GravitationalParameter);
+        Assert.Null(TrajectoryPredictor.NextAtmosphereEntry(home, outbound, clock, clock.Now));
+    }
+
     [Fact]
     public void SwitchToRails_IsRejectedInsideTheAtmosphere()
     {

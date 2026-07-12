@@ -5,14 +5,31 @@
 Scope approved by Noah with design delegated ("fold in body rotation…
 choose what you think is best"); design record in
 docs/PROPOSAL-ATMOSPHERES-LANDING.md, numerics in PRECISION.md §22–§25.
-All six acceptance criteria test-pinned; 220-test suite green.
+All six acceptance criteria test-pinned; 216-test suite green.
 
 **UAT (Noah)**: `dotnet run --project demos/Demo.Phase7` — press D
-(deorbit), warp with `.` (watch it stop at the entry tick and re-clamp
-to 4×), watch q/heat spike and the air-relative speed bleed toward the
-~465 m/s ground co-rotation, touch down, warp a day while LANDED, T to
-take off, F to cut thrust. Also re-run Demo.Phase4/5 — their behavior
-should be unchanged (orbits clear the new atmospheres).
+(deorbit; the burn ends back ON RAILS for the coast), warp with `.`
+(watch it stop at the exact entry tick and re-clamp to 4×), watch q/heat
+spike as the AIR-relative speed bleeds toward 0 (the INERTIAL readout
+settles at the ~465 m/s ground co-rotation), touch down, warp a day
+while LANDED, T to take off, F to cut thrust. Also re-run Demo.Phase4/5
+— their behavior should be unchanged (orbits clear the new atmospheres).
+
+Adversarial review wf_c4f034e1-cf8 (3 opus finders + 2 refuters each):
+4 findings confirmed, 0 refuted, all fixed same session —
+1. [minor→fixed] NextAtmosphereEntry boundary FP: a vessel ~1 ULP from
+   the inbound crossing deferred the forced entry a whole orbit
+   (elliptic k-ceiling overcount) or dropped it (hyperbolic) — rails
+   through the atmosphere. Regression-pinned red-first; crossings within
+   a tick of "now"/"now + a period" clamp to now.
+2. [major→fixed] Demo.Phase7 never exercised the forced-entry event (the
+   deorbit left it in physics all the way). The burn now ends with
+   SwitchToRails, so the coast warps freely and the event demonstrably
+   stops it at the entry tick.
+3. [minor→fixed] Demo/UAT prose put the ~465 m/s co-rotation figure on
+   the wrong frame (it is the INERTIAL touchdown speed; air-relative
+   bleeds toward 0).
+4. [minor→fixed] Test count corrected (216, was misstated as 220).
 
 Decisions to ratify or veto:
 1. **Advance semantics change** (the one existing-API behavior change):

@@ -205,8 +205,16 @@ public static class TrajectoryPredictor
             double k = Math.Ceiling((mAfter - (-meanAtTop)) / (2.0 * Math.PI));
             coarse = elements.EpochSeconds +
                 (-meanAtTop + k * 2.0 * Math.PI - elements.MeanAnomalyAtEpoch) / n;
-            if (coarse < startSeconds)
-                coarse += elements.Period;
+            // Boundary FP (adversarial review wf_c4f034e1-cf8): with the
+            // vessel ~1 ULP outside the crossing, mAfter rounds a hair past
+            // −M* and the ceiling overcounts k — deferring the forced entry
+            // by a WHOLE ORBIT. A legitimate future crossing is always at
+            // least the atmosphere-transit time short of a full period, so
+            // anything within a tick of one period away means the crossing
+            // is NOW; same for a sub-ULP undershoot below start.
+            if (coarse - startSeconds >= elements.Period - clock.FixedDeltaTime)
+                coarse = startSeconds;
+            coarse = Math.Max(coarse, startSeconds);
         }
         else
         {
@@ -218,8 +226,13 @@ public static class TrajectoryPredictor
             double meanAtTop = e * Math.Sinh(hAtTop) - hAtTop;
             coarse = elements.EpochSeconds +
                 (-meanAtTop - elements.MeanAnomalyAtEpoch) / elements.MeanMotion;
-            if (coarse < startSeconds)
+            // Genuinely-past crossings (outbound beyond the top) sit whole
+            // seconds in the past — those have no future entry. A sub-tick
+            // undershoot is the same FP-on-the-boundary case as above
+            // (review wf_c4f034e1-cf8): the crossing is NOW, not missed.
+            if (coarse < startSeconds - clock.FixedDeltaTime)
                 return null;   // the single periapsis pass is behind us
+            coarse = Math.Max(coarse, startSeconds);
         }
 
         OrbitalElements captured = elements;

@@ -185,8 +185,14 @@ public sealed class Phase7App : IEngineApp
                 {
                     _vessel.ThrustNewtons = 0.0;
                     _activeBurn = Burn.None;
-                    _status = "Coasting to entry interface. Warp if you like " +
-                              "(the entry event re-clamps it).";
+                    // Back to RAILS for the coast — this is what arms the
+                    // exact-tick forced-entry event and frees the warp
+                    // (review wf_c4f034e1-cf8: staying in physics here
+                    // meant the marquee entry event never fired in the
+                    // demo and warp sat clamped at 4x the whole coast).
+                    _controller.SwitchToRails(_vessel);
+                    _status = "On rails, coasting to entry. Warp freely — " +
+                              "it stops at the exact entry tick and re-clamps to 4x.";
                 }
                 break;
             case Burn.Takeoff:
@@ -273,11 +279,12 @@ public sealed class Phase7App : IEngineApp
         ImGui.TextWrapped(_status);
 
         ImGui.SeparatorText("Acceptance walk");
-        ImGui.TextWrapped("1. D: deorbit. 2. Warp — it stops exactly at the " +
-            "entry tick and re-clamps to 4x. 3. Watch q/heat spike, speed " +
-            "bleed toward the ~465 m/s ground co-rotation. 4. Touchdown -> " +
-            "LANDED; warp a day and watch the ground carry you. 5. T: take " +
-            "off (surface velocity comes free); F cuts thrust.");
+        ImGui.TextWrapped("1. D: deorbit (burn ends back ON RAILS). 2. Warp " +
+            "— it stops exactly at the entry tick and re-clamps to 4x. " +
+            "3. Watch q/heat spike; air-rel speed bleeds toward 0 while " +
+            "INERTIAL speed settles at the ~465 m/s ground co-rotation. " +
+            "4. Touchdown -> LANDED; warp a day and watch the ground carry " +
+            "you. 5. T: take off (surface velocity comes free); F cuts thrust.");
         ImGui.Text(", . / warp   RMB drag rotate   scroll zoom   Esc quit");
         ImGui.End();
     }
