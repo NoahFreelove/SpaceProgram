@@ -257,7 +257,7 @@ public sealed class Phase4App : IEngineApp
         double cameraDistance =
             (_camera.Position - (parentPos + _vessel.ParentRelativeState(t).Position)).Length;
         double budget = 0.25 * cameraDistance * (Math.PI / 3.0) / Math.Max(1, _framebufferHeight);
-        if (WorstChordSagitta(elements) > budget)
+        if (budget > 0.0 && WorstChordSagitta(elements) > budget)
         {
             double meanAnomaly = elements.MeanAnomalyAt(t);
             shape = elements.IsHyperbolic
@@ -278,7 +278,7 @@ public sealed class Phase4App : IEngineApp
 
     /// <summary>Worst chord sagitta of the cached 512-point line: a*dE^2/8
     /// for the loop; the outermost-|H| curvature bound for the strip
-    /// (PRECISION.md sections 21 and 26).</summary>
+    /// (PRECISION.md sections 21 and 27).</summary>
     private double WorstChordSagitta(in OrbitalElements elements)
     {
         if (!elements.IsHyperbolic)

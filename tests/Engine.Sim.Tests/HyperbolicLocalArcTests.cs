@@ -109,6 +109,24 @@ public class HyperbolicLocalArcTests
             Assert.Equal(strip[23 + m], drawn[drawn.Length - suffix + m]);
     }
 
+    /// <summary>Mirror of the elliptic cap test (review wf_be9744b4-de7
+    /// coverage note): an absurd budget hits the 16384-per-half backstop
+    /// gracefully — no throw, focus stays exact.</summary>
+    [Fact]
+    public void Splice_CapsPointCount_AndDegradesGracefully()
+    {
+        OrbitalElements elements = Flyby();
+        Vec3d[] strip = OrbitSampler.SamplePositions(elements, 65, MaxRadius);
+        double focus = 0.2 * HMax(elements, MaxRadius);
+
+        Vec3d[] drawn = OrbitSampler.SamplePositionsWithLocalArc(
+            elements, strip, focus, 1e-12, MaxRadius);
+
+        Assert.True(drawn.Length <= 2 * 16384 + 1 + strip.Length - 4);
+        Vec3d focusPoint = OrbitalMechanics.PositionAtHyperbolicAnomaly(elements, focus);
+        Assert.True(DistanceToPolyline(focusPoint, drawn) <= 1e-9);
+    }
+
     [Fact]
     public void Splice_RejectsBadArguments()
     {

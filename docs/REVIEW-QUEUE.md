@@ -85,6 +85,23 @@ post-processing stack (contract-compatible). GL_LINE_SMOOTH rejected
 candidate per the contract's irritation-driven scope; Noah may promote
 it to a defect (UAT-4) instead.
 
+## Phase 6 round 1 — IMPLEMENTED 2026-07-13, awaiting Noah's UAT
+
+Both scoped items shipped (PRECISION §26–§27): 4× MSAA on the offscreen
+FBO (EndFrame blit = resolve; Invariant 4 untouched) and hyperbolic
+local arcs (Demo.Phase4 wires the quarter-pixel splice in both regimes).
+Adversarial review wf_be9744b4-de7: 1 confirmed (doc citation §26→§27,
+fixed) + 3 refuted minors, two of which still earned free hardening
+(budget>0 guard on the splice engage in both demos; hyperbolic cap-
+degradation test added). 225 tests green.
+
+**UAT (Noah)**: (1) Demo.Phase3 or Phase7 — zoom close to any orbit
+line: previously-jagged lines should be smooth (MSAA). (2) Demo.Phase4 —
+press L for the Luna transfer, P for physics, zoom the fly camera close
+to the vessel on a hyperbolic leg near Luna: the line must pass through
+the vessel (hyperbolic arc splice). Decisions to ratify: the Phase 6
+round-1 scope itself and the two deferral lists (above).
+
 ## Phase 6 — SCOPED AND STARTED 2026-07-13 (delegated continuation)
 
 Noah said "lets continue" under the standing high-velocity delegation.

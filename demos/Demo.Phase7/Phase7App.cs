@@ -329,7 +329,7 @@ public sealed class Phase7App : IEngineApp
         double segment = 2.0 * Math.PI / _orbitLine.Length;
         double worstSagitta = elements.SemiMajorAxis * segment * segment / 8.0;
         double budget = 0.25 * _camera.Distance * (Math.PI / 3.0) / Math.Max(1, _framebufferHeight);
-        if (worstSagitta > budget)
+        if (budget > 0.0 && worstSagitta > budget)
         {
             double anomaly = KeplerSolver.SolveEccentricAnomaly(
                 elements.MeanAnomalyAt(t), elements.Eccentricity);
