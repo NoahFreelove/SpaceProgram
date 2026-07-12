@@ -1,5 +1,26 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## UAT results (Noah, 2026-07-12)
+
+**PASS**: Phase 1 jitter test (both cubes), Phase 2, Phase 4, Phase 5 demos,
+and the queued decisions below (no vetoes raised — treated as ratified;
+flag before changing any of them).
+
+**FAIL — UAT-1 (open)**: Phase 3, vessel-scale zoom: the object sits
+visibly off its orbit line. Root cause understood, not a precision bug: the
+vessel rides the true conic while the 1024-vertex polyline chord is ~sagitta
+away (measured 611.778 m near the e=0.95 periapsis — PRECISION.md §14
+predicted ~610). Pinned by the skipped test
+`OrbitSamplerTests.Uat1_OrbitLinePassesThroughTheVessel_AtVesselZoom`;
+unskip it to start the fix.
+Fix directions (next session decides): (a) re-sample a short high-density
+arc around the vessel's current anomaly each frame when the camera is
+close (camera-relative doubles make this cheap and exact — Invariant 2's
+whole point); (b) screen-space adaptive subdivision of segments whose
+chord error exceeds ~a pixel at current zoom. (a) is likely simpler and
+engine-idiomatic. Re-UAT by Noah after the fix: zoom to Eccentra at
+periapsis, object must sit ON the line.
+
 While Noah is AFK the contractor proceeds phase-by-phase without blocking on
 per-phase interface approval (authorized 2026-07-11). Every decision that
 would normally gate on review is logged here instead. Anything rejected gets

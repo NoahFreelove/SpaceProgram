@@ -126,6 +126,36 @@ public class OrbitSamplerTests
             () => OrbitSampler.SamplePositions(elements, 7));
     }
 
+    /// <summary>
+    /// UAT-1 (Noah, 2026-07-12): zoomed to the vessel, the object sits
+    /// visibly OFF its orbit line. The vessel is on the true conic; the
+    /// 1024-vertex polyline's chord midpoint is ~sagitta away (~hundreds of
+    /// meters near an e=0.95 periapsis). Requirement: the drawn line must
+    /// pass within ~1 m of the vessel at vessel-scale zoom.
+    /// </summary>
+    [Fact(Skip = "UAT-1 open defect — reproduced 2026-07-12 at 611.778 m deviation. " +
+                 "UNSKIP as the first step of the fix (contract: bug -> failing test -> fix).")]
+    public void Uat1_OrbitLinePassesThroughTheVessel_AtVesselZoom()
+    {
+        OrbitalElements elements = Elliptic(0.95, 1.3e8);
+        Vec3d[] points = OrbitSampler.SamplePositions(elements, 1024);
+
+        // Vessel halfway (in E) between the first two polyline vertices —
+        // the worst spot, right at periapsis.
+        double eMid = 2.0 * Math.PI * 0.5 / 1024.0;
+        Vec3d vessel = OrbitalMechanics.PositionAtEccentricAnomaly(elements, eMid);
+
+        double distance = DistanceToSegment(vessel, points[0], points[1]);
+        Assert.True(distance < 1.0, $"vessel sits {distance:0.###} m off the orbit polyline");
+    }
+
+    private static double DistanceToSegment(in Vec3d p, in Vec3d a, in Vec3d b)
+    {
+        Vec3d ab = b - a;
+        double t = Math.Clamp(Vec3d.Dot(p - a, ab) / ab.LengthSquared, 0.0, 1.0);
+        return (p - (a + ab * t)).Length;
+    }
+
     [Fact]
     public void PositionAtAnomaly_AgreesWithTimePropagation()
     {
