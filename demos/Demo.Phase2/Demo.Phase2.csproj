@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Demo.Phase2</RootNamespace>
+    <AssemblyName>Demo.Phase2</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Engine.Core/Engine.Core.csproj" />
+    <ProjectReference Include="../../src/Engine.Sim/Engine.Sim.csproj" />
+    <ProjectReference Include="../../src/Engine.Platform/Engine.Platform.csproj" />
+    <ProjectReference Include="../../src/Engine.Rendering/Engine.Rendering.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="system.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
