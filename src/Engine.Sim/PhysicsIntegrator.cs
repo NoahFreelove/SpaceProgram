@@ -76,6 +76,10 @@ public static class PhysicsIntegrator
         (Vec3d, Vec3d, double) Derivative(in Vec3d position, in Vec3d velocity, double mass)
         {
             double r = position.Length;
+            if (r <= 0.0)
+                throw new InvalidOperationException(
+                    "Radius reached zero — state at the parent's center has no defined " +
+                    "gravity (review wf_54df589b-40a: fail loudly, never NaN silently).");
             Vec3d acceleration = position * (-mu / (r * r * r));
             if (thrustNewtons > 0.0)
                 acceleration += thrustDir * (thrustNewtons / mass);

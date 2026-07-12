@@ -279,6 +279,35 @@ public class ModeControllerTests
         Assert.Throws<InvalidOperationException>(() => controller.SetRailsOrbit(vessel, transfer));
     }
 
+    // Review wf_54df589b-40a findings, tests written before the fixes:
+    [Fact]
+    public void Advance_IsAtomic_DepletionThrowLeavesClockAndVesselUntouched()
+    {
+        (_, SimClock clock, SimulationModeController controller, Vessel vessel) = Setup();
+        controller.SwitchToPhysics(vessel);
+        controller.Advance(1);
+        long tickBefore = clock.TickCount;
+        Vec3d posBefore = vessel.PhysicsPosition;
+        double massBefore = vessel.MassKg;
+
+        // massFlow·dt = 2e8/3000·0.02 ≈ 1333 kg > vessel mass: Step throws.
+        vessel.ThrustNewtons = 2e8;
+        vessel.ThrustDirection = Vec3d.UnitX;
+        Assert.Throws<InvalidOperationException>(() => controller.Advance(1));
+
+        Assert.Equal(tickBefore, clock.TickCount);       // clock NOT advanced
+        Assert.Equal(posBefore, vessel.PhysicsPosition); // vessel NOT half-stepped
+        Assert.Equal(massBefore, vessel.MassKg);
+    }
+
+    [Fact]
+    public void Integrator_RejectsStateAtParentCenter_InsteadOfSilentNaN()
+    {
+        var state = new PhysicsIntegrator.PhysicsState(Vec3d.Zero, new Vec3d(1.0, 0.0, 0.0), 1000.0);
+        Assert.Throws<InvalidOperationException>(() =>
+            PhysicsIntegrator.Step(state, 3.986e14, Vec3d.UnitX, 0.0, 3000.0, 0.02));
+    }
+
     [Fact]
     public void SoiRadius_MatchesLaplaceFormula()
     {

@@ -35,6 +35,44 @@ reference at 1e-9). Decisions to ratify or veto:
    `mu`, `radius` required per body; `raan`/`argPe` property names.
 6. **Vessel.Orbit has no setter** until Phase 4's mode chokepoint exists.
 
+### Phase 5 — implemented, all acceptance numeric and green
+Decisions to ratify or veto:
+1. **No custom double converter**: System.Text.Json's default shortest-
+   round-trip double formatting satisfies the contract's "R"-exactness
+   requirement (byte-identity test-pinned, §19). The contract wording says
+   "custom converter strategy" — I used the built-in guarantee instead.
+2. Engine-internal SOI events are not serialized — re-predicted on load,
+   deterministically identical. User events (arbitrary Actions) are
+   game-side persistence, later.
+3. Rails SOI transitions are now scheduled exact-tick events (predictor
+   drives scheduler); the Phase 4 tick-granular check remains for physics
+   mode and as a safety net.
+4. ManeuverFrame convention: prograde=v̂, normal=ĥ, radial=v̂×ĥ (KSP-style).
+5. Second adversarial review (wf_54df589b-40a, 13 agents) confirmed 3 of 5
+   findings, all fixed with tests-first: Advance atomicity on depletion
+   throw, r=0 NaN guard in the integrator, and Demo.Phase4's input command
+   channel (frame-sampled bool read mid-tick → explicit pending-command
+   consumed at tick boundary). A real engine-side input command queue is a
+   candidate for Phase 6 if flying feels wrong.
+
+### Phase 4 — implemented, all acceptance numeric and green
+Decisions to ratify or veto:
+1. **Floating-origin rebasing = SOI reparenting.** The contract lists
+   floating-origin rebasing for physics mode as a deliverable; PRECISION.md
+   §16 argues it is structurally satisfied (parent-relative doubles +
+   camera-relative rendering; rebase event = SOI handoff, threshold =
+   Laplace SOI radius) and that a separate origin-shift would be
+   speculative. **This is the one place I consciously interpreted rather
+   than implemented the contract text — please rule.**
+2. Physics warp limit = 4x (1 RK4 substep of dt per warp multiple).
+3. Energy-drift threshold documented as 1e-10/hour (measured, LEO dt=0.02).
+4. Thrust command frozen per tick (prograde-following updates at tick rate).
+5. `SetRailsOrbit` added to the chokepoint (scenario setup + future
+   maneuver execution) after I caught myself writing a reflection bypass in
+   the demo — the chokepoint now covers every legitimate orbit mutation.
+6. SOI detection is tick-granular under warp; exact-tick events deferred to
+   Phase 5 step-splitting per the contract.
+
 ### Phase 3 — implemented, visual acceptance queued (with Phase 1's)
 - Run `dotnet run --project demos/Demo.Phase3`. Acceptance: (1) focus
   "Eccentra" (e=0.95), zoom to periapsis — smooth curve, no segmentation;

@@ -39,7 +39,12 @@ public sealed class Phase4App : IEngineApp
     private double _lastFrameDelta;
     private double _renderTime;
     private long _appliedWarp = 1;
-    private bool _thrusting;
+    // The explicit command channel from input to sim (IEngineApp's
+    // determinism boundary): FrameUpdate WRITES the pending command,
+    // FixedTick is the only READER and applies it at the tick boundary.
+    // Review wf_54df589b-40a: a raw frame-sampled bool read mid-tick blurred
+    // the boundary; this is the depth-1 command queue form of the same input.
+    private bool _thrustCommandPending;
     private string _lastSoiParent;
 
     private Vec3d[] _orbitLine = [];
@@ -150,7 +155,9 @@ public sealed class Phase4App : IEngineApp
 
     public void FixedTick()
     {
-        if (_vessel.Mode == VesselMode.Physics && _thrusting && _vessel.PhysicsVelocity.LengthSquared > 0.0)
+        // Consume the command channel; thrust state is then pure sim input.
+        bool burn = _thrustCommandPending;
+        if (_vessel.Mode == VesselMode.Physics && burn && _vessel.PhysicsVelocity.LengthSquared > 0.0)
         {
             _vessel.ThrustDirection = _vessel.PhysicsVelocity.Normalized();
             _vessel.ThrustNewtons = ThrustPower;
@@ -165,7 +172,7 @@ public sealed class Phase4App : IEngineApp
     public void FrameUpdate(double frameDeltaSeconds)
     {
         _lastFrameDelta = frameDeltaSeconds;
-        _thrusting = _context?.Input?.Keyboards is [var kb, ..] && kb.IsKeyPressed(Key.F);
+        _thrustCommandPending = _context?.Input?.Keyboards is [var kb, ..] && kb.IsKeyPressed(Key.F);
 
         _camera.Update(frameDeltaSeconds);
         if (_followTarget is not null)

@@ -125,9 +125,12 @@ public sealed class SimulationModeController
 
     private void StepBy(long ticks)
     {
-        _clock.Advance(ticks);
         double dt = _clock.FixedDeltaTime;
 
+        // Integrate FIRST, mutate nothing until every vessel succeeds: a
+        // depletion throw must leave the clock and all vessels exactly as
+        // they were (atomicity — review wf_54df589b-40a).
+        List<(Vessel Vessel, PhysicsIntegrator.PhysicsState State)>? staged = null;
         foreach (Vessel vessel in _vessels)
         {
             if (vessel.Mode != VesselMode.Physics)
@@ -138,8 +141,13 @@ public sealed class SimulationModeController
                 state = PhysicsIntegrator.Step(
                     state, vessel.Parent.GravitationalParameter,
                     vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity, dt);
-            vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
+            (staged ??= []).Add((vessel, state));
         }
+
+        _clock.Advance(ticks);
+        if (staged is not null)
+            foreach ((Vessel vessel, PhysicsIntegrator.PhysicsState state) in staged)
+                vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
 
         // Safety net (physics vessels rely on it; rails vessels normally
         // hand off via their scheduled transition events instead).
