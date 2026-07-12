@@ -18,7 +18,10 @@ framebuffer 2400×1350 px ⇒ 1.5×). Two defects fell out:
    the display scale (1.5–2×), pushing some (vessel label, Ap) off-window.
    New ImGuiOverlay.FramebufferToOverlay does the mapping; Label/Marker
    route through it. Test-pinned red-first (7 tests, incl. the exact
-   measured 1.5× configuration and degenerate-size fallbacks).
+   measured 1.5× configuration and degenerate-size fallbacks; honesty
+   note — "red" was the missing API failing to compile: the Silk scissor
+   bug itself lives behind a live GL context and is not reachable from
+   headless tests, so the visual half of the proof is Noah's re-UAT).
 **Re-UAT (Noah)**: run Demo.Phase3 on the scaled monitor — every body
 label sits at its body, Eccentra/Pioneer labels at their markers, Ap+Pe
 on the focused orbit, and the overlay pane fully drawn at any window

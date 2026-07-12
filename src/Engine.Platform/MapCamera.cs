@@ -49,7 +49,9 @@ public sealed class MapCamera
     /// looks down from above the ecliptic — the default map perspective.</summary>
     public double PitchRadians { get; set; } = -1.1;
 
-    /// <summary>Look sensitivity, radians per screen pixel.</summary>
+    /// <summary>Look sensitivity, radians per window unit of mouse travel
+    /// (window units, not framebuffer pixels — they differ on scaled
+    /// displays; see ImGuiOverlay's coordinate-space remarks).</summary>
     public double LookSensitivity { get; set; } = 0.005;
 
     /// <summary>Camera orientation: looking at the focus point.</summary>
