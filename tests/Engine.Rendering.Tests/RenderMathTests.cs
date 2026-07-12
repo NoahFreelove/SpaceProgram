@@ -140,6 +140,28 @@ public class RenderMathTests
         Assert.True((v - new Vector3(10f, 2f, 0f)).Length() < 1e-5f, $"Got {v}");
     }
 
+    [Fact]
+    public void ProjectToNdc_CenterEdgesAndBehind()
+    {
+        Matrix4x4 view = Matrix4x4.Identity;
+        Matrix4x4 proj = RenderMath.BuildInfiniteReversedZProjection(Fov, 1.0, Near);
+
+        // Straight ahead → NDC origin.
+        Assert.True(RenderMath.TryProjectToNdc(new Vector3(0f, 0f, -10f), view, proj, out Vector2 center));
+        Assert.Equal(0f, center.X, 6);
+        Assert.Equal(0f, center.Y, 6);
+
+        // Top of the FOV → NDC y = +1.
+        float halfHeight = 10f * (float)Math.Tan(Fov / 2.0);
+        Assert.True(RenderMath.TryProjectToNdc(new Vector3(0f, halfHeight, -10f), view, proj, out Vector2 top));
+        Assert.Equal(1f, top.Y, 5);
+
+        // Behind the camera → rejected.
+        Assert.False(RenderMath.TryProjectToNdc(new Vector3(0f, 0f, 10f), view, proj, out _));
+        // On the camera plane → rejected (w = 0).
+        Assert.False(RenderMath.TryProjectToNdc(new Vector3(5f, 0f, 0f), view, proj, out _));
+    }
+
     [Theory]
     [InlineData(0.0, 1.0, 0.05)]
     [InlineData(Math.PI, 1.0, 0.05)]

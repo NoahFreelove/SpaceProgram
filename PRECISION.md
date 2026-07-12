@@ -165,3 +165,35 @@ rtol=1e-13, atol=1e-6, μ=3.986004418e14, run 2026-07-11 (Python 3.14.4).
 Both a hyperbolic flyby (3 epochs to t=20,000 s) and a bound ellipse
 (3 epochs including t=86,400 s ≈ 15 revolutions, catching mean-motion and
 timing errors short arcs cannot).
+
+## Phase 3 (2026-07-11)
+
+### §14 Orbit-line sampling
+
+Uniform-in-eccentric-anomaly sampling. Why not the alternatives: uniform
+TIME/mean anomaly starves the periapsis of vertices by a factor (1−e) —
+at e = 0.95 that is 20× fewer, visibly polygonal exactly where the player
+zooms in; uniform TRUE anomaly starves the apoapsis instead. Uniform E
+gives chord length ΔE·√(a²sin²E + b²cos²E) ∈ [ΔE·b, ΔE·a] — bounded within
+a factor √((1+e)/(1−e)) across the whole ellipse — and its periapsis-region
+sample share exceeds the period share by ~1/(1−e) (test-pinned at 5×
+minimum). Sagitta budget at e = 0.95, 1024 points: chord at periapsis
+L ≈ ΔE·b ≈ 2.5e5 m, local curvature radius ρ = p ≈ 1.27e7 m, sagitta
+L²/8ρ ≈ 6e2 m ≈ 1e-4 of a periapsis-scale viewport — subpixel at 1080p.
+A geometric truth worth remembering: an ellipse curves IDENTICALLY at
+periapsis and apoapsis (ρ = b²/a at both vertices) — "density at periapsis"
+only makes sense relative to time-uniform sampling, and the first version
+of the density test encoded that misconception until the numbers refused.
+Points are sampled ONCE per orbit (elements immutable on rails), cached
+parent-relative, and shifted by the parent's live absolute position each
+frame; camera-relative conversion happens per point per frame in doubles
+(Invariant 2 — this is where the contract said it "earns its keep").
+Hyperbolic arcs sample uniform H over ±acosh((1 − maxRadius/a)/e).
+
+### §15 Orbit-line depth and screen projection
+
+Orbit polylines depth-TEST but never depth-WRITE: they hide correctly
+behind planets without z-fighting them or occluding each other by draw
+order. Labels/markers project via the pure TryProjectToNdc (w ≤ 1e-9
+rejected — points behind the camera must not produce mirrored labels);
+pixel mapping y-flips NDC (screen origin top-left).

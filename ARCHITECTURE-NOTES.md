@@ -69,3 +69,19 @@ Warp semantics: FixedTick advances the clock by warp-many ticks (integer),
 queued in REVIEW-QUEUE.md since IEngineApp's Phase 0 doc said "exactly 1".
 Demo.Phase2: , . / warp controls, V/body buttons to focus-follow, live
 element readout is FromStateVectors dogfooding every frame.
+
+## Phase 3 — Orbit visualization & map view (2026-07-11)
+
+OrbitSampler (Engine.Sim) samples orbits uniform-in-E as parent-relative
+points, cached once per orbit since rails elements never change; only the
+parent's absolute position is added per frame. ForwardRenderer grew
+DrawPolyline (world doubles in, camera-relative conversion inside, depth
+test-not-write) and TryProjectToScreen (valid BeginFrame→next BeginFrame,
+including the ImGui pass where labels/Ap/Pe markers draw). MapCamera
+(Engine.Platform) orbits a per-frame FocusPoint, zoom 10 m ↔ 1e13 m.
+
+Debug pointers: if an orbit line wobbles at zoom extremes, the culprit
+hierarchy is (1) a stray world→single-precision conversion outside
+CameraRelative, (2) sagitta budget §14, in that order. If labels mirror to
+the opposite side of the screen, TryProjectToNdc's w-guard broke. The
+e=0.95 acceptance orbit is Demo.Phase3's "Eccentra"; Tab cycles focus.
