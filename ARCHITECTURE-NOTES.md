@@ -104,3 +104,21 @@ The decisions that matter:
 3. SOI detection is tick-granular; Phase 5 owns exact-tick events.
 Demo.Phase4: P toggles modes, F burns prograde, L sets a computed
 Luna-intercept transfer, warp through SOI entry flips the readout to Luna.
+
+## Phase 5 — Game-facing sim infrastructure (2026-07-11)
+
+SimEventScheduler (exact-tick, priority queue, lazy cancel) is owned by the
+mode controller; Advance now splits clock jumps at event ticks so warp can
+never skip one. Rails SOI transitions became scheduled events predicted by
+TrajectoryPredictor (analytic exits, scan+bisect entries) — the Phase 4
+per-chunk check remains as a physics-mode path and safety net. ManeuverNode
+(t, Δv in PNR) executes through the chokepoint at its exact tick;
+ManeuverPlanner predicts with the identical math. SaveGame round-trips the
+whole world byte-identically (§19).
+
+Debug pointers: if an event seems to fire late, check whether something
+scheduled it mid-Advance at a past tick (Schedule throws for past — look
+for the ArgumentOutOfRange). If save files differ after load, diff them —
+the first differing byte names the non-determinism. The scheduler's
+PendingCount includes lazily-cancelled entries until they drain past the
+queue head; NextEventTime does not.

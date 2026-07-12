@@ -250,3 +250,46 @@ through FromStateVectors, whose round-trip fidelity is §11/§11a territory.
 Detection is tick-granular by design in Phase 4 (a 1e6x tick lands INSIDE
 the sphere and hands off there); exact-tick boundary events are Phase 5's
 step-splitting problem, per the contract.
+
+## Phase 5 (2026-07-11)
+
+### §18 Event scheduling and step splitting
+
+Events are keyed by INTEGER tick (SimTime) — "fires at the exact tick" is
+a hard guarantee, not a tolerance, because tick arithmetic is exact (§2).
+Advance splits every clock jump at the next pending event tick: a 1e6x
+warp step lands ON each event tick, fires, and continues (acceptance c,
+test-pinned with a warp-misaligned tick and multiple events inside one
+jump). Same-tick events fire in scheduling order — deterministic.
+Rails SOI transitions are themselves scheduled events, computed by
+TrajectoryPredictor: exit times solved ANALYTICALLY from r(E) = r_SOI
+(elliptic outbound branch, period-wrapped; hyperbolic via acosh), child
+entries found by a coarse scan whose step is SOI/(2·(v_vessel,max +
+v_child,max)) — a sphere cannot be stepped over — then integer bisection
+to THE first tick strictly inside. Because the controller schedules the
+same predictor's tick, "predicted entry tick == actual handoff tick" holds
+exactly (test-pinned via the reparent epoch stamp).
+
+### §19 Save round-trip exactness
+
+System.Text.Json already writes doubles in shortest-round-trip form (the
+post-.NET-Core-3.0 equivalent of "R" — this satisfies the contract's
+converter-strategy requirement without a custom converter; queued for
+ratification). Byte identity of save→load→save comes from: shortest-
+round-trip doubles, fixed DTO property order, ordered collections
+(registration/child order), and NewLine pinned to '\n'. Pinned by tests
+with non-representable elements (a = 6.771e6 + 1/3), 17-digit masses, and
+a physics vessel mid-burn. Engine-internal SOI events are deliberately NOT
+serialized: they re-predict deterministically from loaded state onto
+identical ticks (Invariant 6). User events hold Actions and are game-side
+persistence, later.
+
+### §20 Maneuver frame and prediction fidelity
+
+PNR frame: prograde = v̂, normal = ĥ, radial = v̂×ĥ (right-handed,
+orthonormal; exactly radial only for circular orbits — the KSP-style
+convention). Prediction applies Δv with the SAME code path the scheduled
+execution runs at the SAME tick, so acceptance (b)'s 1e-6 bound is met
+with ~9 orders of margin; the honest error source is neither prediction
+nor execution but patched-conics itself vs real n-body — which is the
+game's chosen physics, not an error.
