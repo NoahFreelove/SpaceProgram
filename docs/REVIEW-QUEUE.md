@@ -6,20 +6,35 @@
 and the queued decisions below (no vetoes raised — treated as ratified;
 flag before changing any of them).
 
-**FAIL — UAT-1 (open)**: Phase 3, vessel-scale zoom: the object sits
-visibly off its orbit line. Root cause understood, not a precision bug: the
-vessel rides the true conic while the 1024-vertex polyline chord is ~sagitta
-away (measured 611.778 m near the e=0.95 periapsis — PRECISION.md §14
-predicted ~610). Pinned by the skipped test
-`OrbitSamplerTests.Uat1_OrbitLinePassesThroughTheVessel_AtVesselZoom`;
-unskip it to start the fix.
-Fix directions (next session decides): (a) re-sample a short high-density
-arc around the vessel's current anomaly each frame when the camera is
-close (camera-relative doubles make this cheap and exact — Invariant 2's
-whole point); (b) screen-space adaptive subdivision of segments whose
-chord error exceeds ~a pixel at current zoom. (a) is likely simpler and
-engine-idiomatic. Re-UAT by Noah after the fix: zoom to Eccentra at
-periapsis, object must sit ON the line.
+**UAT-1 — FIXED 2026-07-12, awaiting Noah's re-UAT**: Phase 3,
+vessel-scale zoom: the object sat visibly off its orbit line (true conic
+vs 1024-vertex chord, 611.778 m measured at the e=0.95 periapsis). Fixed
+via ratified direction (a): `OrbitSampler.SamplePositionsWithLocalArc`
+splices a dense uniform-E arc around the focused object's current anomaly
+into the cached loop; the object's anomaly is an exact arc vertex, so it
+sits ON the drawn line to FP64 ULPs at any zoom. Demo.Phase3 engages it
+for the focused orbit only, once the cached loop's worst sagitta exceeds
+a quarter pixel at the current zoom (handoff error ≤ ¼ px ⇒ no pop-in).
+Full analysis in PRECISION.md §21. The pinning test is unskipped and
+green (now asserts the drawn geometry; the raw-loop defect is still
+asserted at >600 m to keep the repro honest); 12 new tests cover the
+sagitta budget, wraparound splices, vertex preservation, the point cap,
+and argument rejection.
+**Re-UAT (Noah)**: `dotnet run --project demos/Demo.Phase3` → focus
+Eccentra, zoom all the way to the cube at periapsis — it must sit ON the
+red line at every zoom level (MapCamera floor is 10 m). Also Tab to
+Pioneer and to a planet (e.g. Terra) and zoom in: same expectation, and
+watch the arc↔cached handoff while zooming for any visible pop.
+Decisions to ratify with it (details §21):
+1. New public sim API `SamplePositionsWithLocalArc` (elliptic-only —
+   Invariant 10; hyperbolic legs in the Phase 4/5 demos have the same
+   defect in principle and are a Phase 6 candidate if it ever shows).
+2. Quarter-pixel budget policy and per-frame resample of the ONE focused
+   orbit (per-frame allocation ~tens of KB; a Span-reuse overload is a
+   Phase 6 candidate if profiling ever cares).
+3. 16384-per-arc-half backstop with documented graceful degradation.
+4. Demo.Phase3 refactor: per-orbit caches moved into the Focusable list
+   (one drawing loop instead of three special cases).
 
 While Noah is AFK the contractor proceeds phase-by-phase without blocking on
 per-phase interface approval (authorized 2026-07-11). Every decision that

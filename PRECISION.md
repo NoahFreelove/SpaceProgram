@@ -293,3 +293,46 @@ execution runs at the SAME tick, so acceptance (b)'s 1e-6 bound is met
 with ~9 orders of margin; the honest error source is neither prediction
 nor execution but patched-conics itself vs real n-body — which is the
 game's chosen physics, not an error.
+
+## UAT-1 fix (2026-07-12)
+
+### §21 Local-arc splice — the drawn orbit line at close zoom
+
+UAT-1: at vessel-scale zoom the object sat ~612 m off its orbit polyline.
+Not a precision bug — the object rides the true conic; a 1024-vertex
+uniform-E loop's chord midpoint is a·ΔE²/8 away (the §14 sagitta budget:
+611.8 m predicted, 611.778 m measured at the e = 0.95 periapsis — the
+bound |P''(E)| ≤ a is tight at the vertices, where cos E = ±1).
+
+Fix (ratified direction (a), REVIEW-QUEUE 2026-07-12): when the camera is
+close, `OrbitSampler.SamplePositionsWithLocalArc` returns the cached loop
+with the four vertices around the object's current eccentric anomaly
+replaced by a denser uniform-E arc that passes EXACTLY through the conic
+point at that anomaly (the focus anomaly is emitted verbatim, so the
+object — whose render position solves the same Kepler equation and
+evaluates the same perifocal formula — sits on a vertex to FP64 ULPs).
+Arc step from the sagitta bound: h = √(8·s_max/a), s_max the caller's
+budget in meters. The arc spans the focus's loop segment plus one full
+segment each side, so splice junctions land on loop-vertex anomalies and
+sit ≥ one full chord (~250 km at the acceptance periapsis) from the
+object — off-screen at every zoom that needs the arc.
+
+Demo policy: quarter-pixel budget, s_max = 0.25·d·fov_y/height (d = map
+camera distance). The arc engages only when the cached loop's own worst
+sagitta a·ΔE²/8 exceeds that budget, so the handoff error is ≤ ¼ px by
+construction (no pop-in) and the zoomed-out path keeps the immutable
+cached shape (§14 unchanged). While engaged, the focused orbit resamples
+per frame at render-time anomaly (interpolation included), everything in
+parent-relative doubles (Invariants 2, 3); cost at the deepest legit zoom
+is a few thousand conic evaluations for one orbit.
+
+Backstop: 16384 vertices per arc half. It binds only when the implied
+camera distance is under ~1 km against an AU-scale orbit's line; the
+focus vertex stays exact there and the capped-step sagitta lives
+mid-chord, ~half a megameter of arc away — off-screen. Rejected
+alternative (b), screen-space adaptive subdivision of visible segments:
+needs camera/projection state inside the sampler (breaks Engine.Sim
+headlessness) or a render-side resampler duplicating conic math; (a)
+stays sim-side, pure, and test-pinned. Elliptic-only by scope (Invariant
+10) — hyperbolic legs draw open arcs whose uniform-H sampling has the
+same defect in principle; noted in REVIEW-QUEUE for Phase 6 candidacy.

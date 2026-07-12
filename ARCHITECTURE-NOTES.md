@@ -86,6 +86,14 @@ CameraRelative, (2) sagitta budget §14, in that order. If labels mirror to
 the opposite side of the screen, TryProjectToNdc's w-guard broke. The
 e=0.95 acceptance orbit is Demo.Phase3's "Eccentra"; Tab cycles focus.
 
+UAT-1 addendum (2026-07-12): the cached loop alone leaves the focused
+object up to a·ΔE²/8 off its line at close zoom (612 m at the acceptance
+periapsis). SamplePositionsWithLocalArc splices a per-frame dense arc
+through the object's exact anomaly; Demo.Phase3 engages it for the focused
+orbit past a quarter-pixel sagitta budget (PRECISION.md §21). If a focused
+object ever floats off its line again, check the engage threshold in
+QuarterPixelSagittaBudget before suspecting the sampler.
+
 ## Phase 4 — Physics mode & mode transitions (2026-07-11)
 
 SimulationModeController IS Invariant 7: mode switches, SOI handoffs, orbit
