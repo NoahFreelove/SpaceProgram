@@ -160,6 +160,74 @@ public static class TrajectoryPredictor
         return null;
     }
 
+    /// <summary>
+    /// First tick strictly inside the parent's atmosphere (r &lt;
+    /// <see cref="CelestialBody.AtmosphereTopRadius"/>) at or after
+    /// <paramref name="startTick"/>, or null when the orbit never dips in
+    /// (Phase 7). Rails propagation cannot represent drag, so the mode
+    /// controller schedules this as an exact-tick forced rails→physics
+    /// event — the same machinery as SOI transitions. Analytic inbound
+    /// crossing (the mirror of the outbound SOI-exit solve) seeds an
+    /// integer tick bisection; a state already inside returns
+    /// <paramref name="startTick"/> immediately.
+    /// </summary>
+    public static SimTime? NextAtmosphereEntry(
+        CelestialBody parent, in OrbitalElements elements, SimClock clock, SimTime startTick)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(clock);
+        elements.Validate();
+
+        if (parent.Atmosphere is null)
+            return null;
+        double rTop = parent.AtmosphereTopRadius;
+        if (elements.PeriapsisRadius >= rTop)
+            return null;
+
+        double startSeconds = clock.ToSeconds(startTick);
+        if (OrbitalMechanics.ToStateVectors(elements, startSeconds).Position.Length < rTop)
+            return startTick;
+
+        double a = elements.SemiMajorAxis;
+        double e = elements.Eccentricity;
+        double coarse;
+        if (!elements.IsHyperbolic)
+        {
+            if (elements.ApoapsisRadius <= rTop)
+                return startTick;   // whole orbit inside — enter immediately
+            // r = a(1 − e·cosE) = rTop; the INBOUND crossing is E = −E*
+            // (approaching periapsis), i.e. mean anomaly −M*.
+            double cosE = (1.0 - rTop / a) / e;
+            double eAtTop = Math.Acos(Math.Clamp(cosE, -1.0, 1.0));
+            double meanAtTop = eAtTop - e * Math.Sin(eAtTop);
+            double n = elements.MeanMotion;
+            double mAfter = elements.MeanAnomalyAt(startSeconds);
+            double k = Math.Ceiling((mAfter - (-meanAtTop)) / (2.0 * Math.PI));
+            coarse = elements.EpochSeconds +
+                (-meanAtTop + k * 2.0 * Math.PI - elements.MeanAnomalyAtEpoch) / n;
+            if (coarse < startSeconds)
+                coarse += elements.Period;
+        }
+        else
+        {
+            // Inbound branch H = −H*: M = e·sinh(−H*) − (−H*) = −M*.
+            double coshH = (1.0 - rTop / a) / e;
+            if (coshH < 1.0)
+                return startTick;
+            double hAtTop = Math.Acosh(coshH);
+            double meanAtTop = e * Math.Sinh(hAtTop) - hAtTop;
+            coarse = elements.EpochSeconds +
+                (-meanAtTop - elements.MeanAnomalyAtEpoch) / elements.MeanMotion;
+            if (coarse < startSeconds)
+                return null;   // the single periapsis pass is behind us
+        }
+
+        OrbitalElements captured = elements;
+        return BisectFirstTickInside(
+            t => OrbitalMechanics.ToStateVectors(captured, t).Position.Length < rTop,
+            coarse, clock);
+    }
+
     /// <summary>Analytic time the orbit's radius reaches the parent's SOI
     /// radius outbound, or +∞ (bound orbit staying inside / root parent).</summary>
     private static double ExitTimeSeconds(CelestialBody parent, in OrbitalElements elements, double after)

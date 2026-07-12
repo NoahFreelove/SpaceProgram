@@ -91,17 +91,21 @@ public sealed class SimulationModeController
     /// scheduled event tick (step splitting — warp cannot skip events).
     /// Each chunk integrates physics vessels (one RK4 substep of dt per
     /// tick) and runs SOI safety checks; due events fire between chunks.
-    /// Returns the applied warp factor.
+    /// When an event flips a vessel into PHYSICS mid-call (a Phase 7 forced
+    /// atmosphere entry under high warp), the REMAINDER of the call
+    /// re-clamps to <see cref="MaxPhysicsWarpFactor"/> — the call may
+    /// therefore advance fewer ticks than requested. Returns the number of
+    /// ticks actually advanced.
     /// </summary>
     public long Advance(long requestedWarpFactor)
     {
         if (requestedWarpFactor < 1)
             throw new ArgumentOutOfRangeException(nameof(requestedWarpFactor));
 
-        long applied = ClampWarp(requestedWarpFactor);
         Scheduler.FireDue(_clock.Now);   // events scheduled at the current tick
 
-        long remaining = applied;
+        long remaining = ClampWarp(requestedWarpFactor);
+        long advanced = 0;
         while (remaining > 0)
         {
             long chunk = remaining;
@@ -118,9 +122,14 @@ public sealed class SimulationModeController
 
             StepBy(chunk);
             remaining -= chunk;
+            advanced += chunk;
             Scheduler.FireDue(_clock.Now);
+            // Mode changes above (events, touchdowns) can tighten the
+            // clamp; the remainder of this call honors the new one.
+            if (remaining > 0)
+                remaining = ClampWarp(remaining);
         }
-        return applied;
+        return advanced;
     }
 
     private void StepBy(long ticks)
@@ -130,7 +139,7 @@ public sealed class SimulationModeController
         // Integrate FIRST, mutate nothing until every vessel succeeds: a
         // depletion throw must leave the clock and all vessels exactly as
         // they were (atomicity — review wf_54df589b-40a).
-        List<(Vessel Vessel, PhysicsIntegrator.PhysicsState State)>? staged = null;
+        List<(Vessel Vessel, PhysicsIntegrator.PhysicsState State, long? LandedAtTick)>? staged = null;
         foreach (Vessel vessel in _vessels)
         {
             if (vessel.Mode != VesselMode.Physics)
@@ -144,24 +153,68 @@ public sealed class SimulationModeController
                     : null;
             var state = new PhysicsIntegrator.PhysicsState(
                 vessel.PhysicsPosition, vessel.PhysicsVelocity, vessel.MassKg);
+            long? landedAtTick = null;
             for (long i = 0; i < ticks; i++)
+            {
                 state = PhysicsIntegrator.Step(
                     state, vessel.Parent.GravitationalParameter,
                     vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity,
                     drag, dt);
-            (staged ??= []).Add((vessel, state));
+                // Touchdown (Phase 7): the surface is the analytic sphere.
+                // Stop integrating this vessel at the substep that crossed;
+                // it stays on the ground for the remainder of the chunk.
+                if (state.Position.Length <= vessel.Parent.Radius)
+                {
+                    landedAtTick = _clock.TickCount + i + 1;
+                    break;
+                }
+            }
+            (staged ??= []).Add((vessel, state, landedAtTick));
         }
 
         _clock.Advance(ticks);
+        List<Vessel>? touchedDown = null;
         if (staged is not null)
-            foreach ((Vessel vessel, PhysicsIntegrator.PhysicsState state) in staged)
-                vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
+        {
+            foreach ((Vessel vessel, PhysicsIntegrator.PhysicsState state, long? landedTick) in staged)
+            {
+                if (landedTick is not { } tick)
+                {
+                    vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
+                    continue;
+                }
+                // Snap radially to the surface and freeze into the rotating
+                // frame at the touchdown tick's time — the ground then
+                // carries the vessel for the rest of the chunk.
+                double tTouchdown = _clock.ToSeconds(new SimTime(tick));
+                Vec3d snapped = state.Position.Normalized() * vessel.Parent.Radius;
+                Vec3d angular = vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
+                double impactSpeed = AtmospherePhysics.AirRelativeVelocity(
+                    snapped, state.Velocity, angular).Length;
+                Vec3d bodyFixed = vessel.Parent.Rotation is { } rotation
+                    ? rotation.ToBodyFixed(snapped, tTouchdown)
+                    : snapped;
+                vessel.StepPhysics(snapped, state.Velocity, state.Mass);
+                vessel.EnterLanded(bodyFixed, impactSpeed);
+                RescheduleTransition(vessel);   // cancels any pending event
+                (touchedDown ??= []).Add(vessel);
+            }
+        }
 
         // Safety net (physics vessels rely on it; rails vessels normally
         // hand off via their scheduled transition events instead).
         foreach (Vessel vessel in _vessels)
             UpdateSoiParent(vessel);
+
+        if (touchedDown is not null)
+            foreach (Vessel vessel in touchedDown)
+                Touchdown?.Invoke(vessel);
     }
+
+    /// <summary>Raised after a vessel touches down (Phase 7). Inspect
+    /// <see cref="Vessel.TouchdownSpeed"/> — the engine records the impact
+    /// and keeps the vessel LANDED; destruction rules are game-side.</summary>
+    public event Action<Vessel>? Touchdown;
 
     /// <summary>
     /// Schedules an impulsive maneuver: at EXACTLY <paramref name="node"/>'s
@@ -201,14 +254,39 @@ public sealed class SimulationModeController
         if (vessel.Mode != VesselMode.Rails)
             return;
 
-        SimTime? tick = TrajectoryPredictor.NextSoiTransition(
+        SimTime? soiTick = TrajectoryPredictor.NextSoiTransition(
             vessel.Parent, vessel.Orbit, _clock, _clock.Now, out CelestialBody? next);
-        if (tick is not { } t || next is null)
+        // Rails cannot represent drag: an orbit dipping below the parent's
+        // atmosphere top forces PHYSICS at the exact entry tick (Phase 7).
+        // The rule is uniform — even a zero-DragArea vessel switches, so a
+        // later DragArea change can never make an in-atmosphere rails state
+        // retroactively wrong.
+        SimTime? entryTick = TrajectoryPredictor.NextAtmosphereEntry(
+            vessel.Parent, vessel.Orbit, _clock, _clock.Now);
+
+        if (entryTick is { } entry && (soiTick is not { } s || entry.Ticks <= s.Ticks))
+        {
+            if (entry.Ticks < _clock.TickCount)
+                entry = _clock.Now;
+            _transitionEvents[vessel] = Scheduler.Schedule(
+                entry, $"Atmosphere entry: {vessel.Name} @ {vessel.Parent.Name}",
+                () => OnAtmosphereEntryEvent(vessel));
+            return;
+        }
+
+        if (soiTick is not { } t || next is null)
             return;
         if (t.Ticks < _clock.TickCount)
             t = _clock.Now;
         _transitionEvents[vessel] = Scheduler.Schedule(
             t, $"SOI transition: {vessel.Name} -> {next.Name}", () => OnTransitionEvent(vessel));
+    }
+
+    private void OnAtmosphereEntryEvent(Vessel vessel)
+    {
+        _transitionEvents.Remove(vessel);
+        if (vessel.Mode == VesselMode.Rails)
+            SwitchToPhysics(vessel);
     }
 
     private void OnTransitionEvent(Vessel vessel)
@@ -223,25 +301,35 @@ public sealed class SimulationModeController
     }
 
     /// <summary>Rails → physics: evaluate the elements at the current tick,
-    /// activate integration (Invariant 7 transition A).</summary>
+    /// activate integration (Invariant 7 transition A). From LANDED this is
+    /// TAKEOFF (Phase 7): the initial state is the surface point moving at
+    /// the body's surface velocity ω × r — rotation help comes for free.</summary>
     public void SwitchToPhysics(Vessel vessel)
     {
         RequireRegistered(vessel);
         if (vessel.Mode == VesselMode.Physics)
             throw new InvalidOperationException($"'{vessel.Name}' is already in physics mode.");
-        OrbitalState state = OrbitalMechanics.ToStateVectors(vessel.Orbit, _clock.CurrentSeconds);
+        OrbitalState state = vessel.Mode == VesselMode.Landed
+            ? vessel.ParentRelativeState(_clock.CurrentSeconds)
+            : OrbitalMechanics.ToStateVectors(vessel.Orbit, _clock.CurrentSeconds);
         vessel.EnterPhysics(state);
         RescheduleTransition(vessel);   // cancels the rails transition event
     }
 
     /// <summary>Physics → rails: recover elements from the integrated state
     /// at the current tick (Invariant 7 transition B). Throws if the state
-    /// is in the unsupported parabolic band.</summary>
+    /// is in the unsupported parabolic band, or inside the parent's
+    /// atmosphere — rails cannot represent drag (Phase 7).</summary>
     public void SwitchToRails(Vessel vessel)
     {
         RequireRegistered(vessel);
-        if (vessel.Mode == VesselMode.Rails)
-            throw new InvalidOperationException($"'{vessel.Name}' is already on rails.");
+        if (vessel.Mode != VesselMode.Physics)
+            throw new InvalidOperationException(
+                $"'{vessel.Name}' is not in physics mode (landed vessels take off via SwitchToPhysics).");
+        if (vessel.PhysicsPosition.Length < vessel.Parent.AtmosphereTopRadius)
+            throw new InvalidOperationException(
+                $"'{vessel.Name}' is inside {vessel.Parent.Name}'s atmosphere — " +
+                "rails cannot represent drag (Phase 7).");
         OrbitalElements elements = OrbitalMechanics.FromStateVectors(
             vessel.PhysicsPosition, vessel.PhysicsVelocity,
             vessel.Parent.GravitationalParameter, _clock.CurrentSeconds);
@@ -281,6 +369,8 @@ public sealed class SimulationModeController
     public bool UpdateSoiParent(Vessel vessel)
     {
         RequireRegistered(vessel);
+        if (vessel.Mode == VesselMode.Landed)
+            return false;   // on the ground = in the parent's sphere, always
         double t = _clock.CurrentSeconds;
         bool changed = false;
 

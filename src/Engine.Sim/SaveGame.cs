@@ -42,13 +42,16 @@ public static class SaveGame
                 vessel.Name, vessel.Parent.Name, vessel.Mode.ToString(),
                 vessel.MassKg, vessel.ExhaustVelocity,
                 vessel.ThrustNewtons, ToVec(vessel.ThrustDirection),
+                vessel.DragArea,
                 OrbitDto.From(vessel.Orbit),
                 vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsPosition) : null,
-                vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsVelocity) : null));
+                vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsVelocity) : null,
+                vessel.Mode == VesselMode.Landed ? ToVec(vessel.LandedBodyFixedPosition) : null,
+                vessel.Mode == VesselMode.Landed ? vessel.TouchdownSpeed : null));
         }
 
         var dto = new SaveDto(
-            Version: 1,
+            Version: 2,   // v2 (Phase 7): rotation/atmosphere config, LANDED vessels, DragArea
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels);
@@ -62,7 +65,7 @@ public static class SaveGame
     {
         SaveDto dto = JsonSerializer.Deserialize<SaveDto>(json, Options)
             ?? throw new InvalidDataException("Empty save.");
-        if (dto.Version != 1)
+        if (dto.Version != 2)
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
         StarSystem system = StarSystem.LoadFromJson(
@@ -79,12 +82,19 @@ public static class SaveGame
             {
                 ThrustNewtons = v.ThrustNewtons,
                 ThrustDirection = FromVec(v.ThrustDirection),
+                DragArea = v.DragArea,
             };
             if (v.Mode == nameof(VesselMode.Physics))
             {
                 if (v.Position is null || v.Velocity is null)
                     throw new InvalidDataException($"Physics vessel '{v.Name}' lacks state vectors.");
                 vessel.EnterPhysics(new OrbitalState(FromVec(v.Position), FromVec(v.Velocity)));
+            }
+            else if (v.Mode == nameof(VesselMode.Landed))
+            {
+                if (v.LandedBodyFixed is null || v.TouchdownSpeed is null)
+                    throw new InvalidDataException($"Landed vessel '{v.Name}' lacks surface state.");
+                vessel.EnterLanded(FromVec(v.LandedBodyFixed), v.TouchdownSpeed.Value);
             }
             controller.Register(vessel);
         }
@@ -121,8 +131,26 @@ public static class SaveGame
             new(A, E, I, Raan, ArgPe, MeanAnomalyAtEpoch, Epoch, mu);
     }
 
+    // Axis as a 3-array: this DTO round-trips through StarSystem's JSON
+    // schema on load, so the shapes must match exactly.
+    private sealed record RotationDto(
+        double Period, double EpochAngle, double[] Axis, double Epoch)
+    {
+        public static RotationDto From(in BodyRotation r) => new(
+            r.SiderealPeriodSeconds, r.AngleAtEpochRadians,
+            [r.SpinAxis.X, r.SpinAxis.Y, r.SpinAxis.Z], r.EpochSeconds);
+    }
+
+    private sealed record AtmosphereDto(
+        double SeaLevelDensity, double ScaleHeight, double TopAltitude, string Composition)
+    {
+        public static AtmosphereDto From(in AtmosphereModel a) => new(
+            a.SeaLevelDensity, a.ScaleHeight, a.TopAltitude, a.Composition);
+    }
+
     private sealed record BodyDto(
-        string Name, double Mu, double Radius, OrbitDto? Orbit, List<BodyDto>? Children)
+        string Name, double Mu, double Radius, OrbitDto? Orbit,
+        RotationDto? Rotation, AtmosphereDto? Atmosphere, List<BodyDto>? Children)
     {
         public static BodyDto From(CelestialBody body)
         {
@@ -135,7 +163,10 @@ public static class SaveGame
             }
             return new BodyDto(
                 body.Name, body.GravitationalParameter, body.Radius,
-                body.Orbit is { } o ? OrbitDto.From(o) : null, children);
+                body.Orbit is { } o ? OrbitDto.From(o) : null,
+                body.Rotation is { } r ? RotationDto.From(r) : null,
+                body.Atmosphere is { } a ? AtmosphereDto.From(a) : null,
+                children);
         }
     }
 
@@ -143,5 +174,7 @@ public static class SaveGame
         string Name, string Parent, string Mode,
         double MassKg, double ExhaustVelocity,
         double ThrustNewtons, VecDto ThrustDirection,
-        OrbitDto Orbit, VecDto? Position, VecDto? Velocity);
+        double DragArea,
+        OrbitDto Orbit, VecDto? Position, VecDto? Velocity,
+        VecDto? LandedBodyFixed, double? TouchdownSpeed);
 }

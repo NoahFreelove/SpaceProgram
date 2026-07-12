@@ -11,6 +11,10 @@ public enum VesselMode
 
     /// <summary>RK4-integrated — warp-limited, thrust-capable.</summary>
     Physics,
+
+    /// <summary>On the surface, fixed in the parent's rotating frame —
+    /// analytic like rails, valid at any warp (Phase 7).</summary>
+    Landed,
 }
 
 /// <summary>
@@ -115,17 +119,41 @@ public sealed class Vessel
         }
     }
 
+    /// <summary>Body-fixed surface position while <see cref="Mode"/> is
+    /// <see cref="VesselMode.Landed"/> (Phase 7). Set only via the
+    /// chokepoint at touchdown.</summary>
+    public Vec3d LandedBodyFixedPosition { get; private set; }
+
+    /// <summary>Air-relative impact speed recorded at the most recent
+    /// touchdown, m/s. The engine never destroys vessels — whether this
+    /// speed was survivable is a game rule (Phase 7 design record).</summary>
+    public double TouchdownSpeed { get; private set; }
+
     /// <summary>
     /// Parent-relative state. Rails: analytic evaluation at
-    /// <paramref name="timeSeconds"/> (any time, any warp). Physics: the
-    /// integrated state, which exists ONLY at the current tick —
-    /// <paramref name="timeSeconds"/> is ignored there by design; use
-    /// <see cref="InterpolatedPhysicsPosition"/> for rendering.
+    /// <paramref name="timeSeconds"/> (any time, any warp). Landed:
+    /// analytic too — the body-fixed point rotated by the parent's spin,
+    /// moving at ω × r. Physics: the integrated state, which exists ONLY at
+    /// the current tick — <paramref name="timeSeconds"/> is ignored there
+    /// by design; use <see cref="InterpolatedPhysicsPosition"/> for
+    /// rendering.
     /// </summary>
     public OrbitalState ParentRelativeState(double timeSeconds) =>
-        Mode == VesselMode.Rails
-            ? OrbitalMechanics.ToStateVectors(Orbit, timeSeconds)
-            : new OrbitalState(PhysicsPosition, PhysicsVelocity);
+        Mode switch
+        {
+            VesselMode.Rails => OrbitalMechanics.ToStateVectors(Orbit, timeSeconds),
+            VesselMode.Landed when Parent.Rotation is { } rotation =>
+                LandedState(rotation, timeSeconds),
+            VesselMode.Landed =>
+                new OrbitalState(LandedBodyFixedPosition, Vec3d.Zero),
+            _ => new OrbitalState(PhysicsPosition, PhysicsVelocity),
+        };
+
+    private OrbitalState LandedState(in BodyRotation rotation, double timeSeconds)
+    {
+        Vec3d position = rotation.ToParentRelative(LandedBodyFixedPosition, timeSeconds);
+        return new OrbitalState(position, rotation.SurfaceVelocityAt(position));
+    }
 
     /// <summary>Render-side helper: parent-relative position blended between
     /// the previous and current tick (physics mode).</summary>
@@ -151,6 +179,13 @@ public sealed class Vessel
     {
         Orbit = elements;
         Mode = VesselMode.Rails;
+    }
+
+    internal void EnterLanded(in Vec3d bodyFixedPosition, double touchdownSpeed)
+    {
+        LandedBodyFixedPosition = bodyFixedPosition;
+        TouchdownSpeed = touchdownSpeed;
+        Mode = VesselMode.Landed;
     }
 
     internal void StepPhysics(in Vec3d position, in Vec3d velocity, double mass)
