@@ -24,3 +24,26 @@ diverging between them is by definition a determinism bug. Convention traps:
 QuatD composes Hamilton-style (right-to-left) while Mat4d composes
 left-to-right (row-vector) — use `CreateTRS` instead of hand-composing.
 Toolchain: net10.0 / C# 13 (amendment noted in CLAUDE.md).
+
+## Phase 1 — Renderer core (2026-07-11)
+
+ForwardRenderer (the only renderer, deliberately concrete): BeginFrame(frame)
+→ Draw(mesh, material, worldTransform) × N → EndFrame() → ImGui overlay.
+Callers submit world-space doubles; ALL narrowing happens inside via
+CameraRelative + RenderMath. Two shaders total (unlit, Lambert), one sun
+light whose direction is computed per object from the sun's world position.
+
+What to know when debugging:
+1. Rendering happens in an offscreen FBO (RGBA8 + D32F) blitted to the window
+   at EndFrame — Invariant 4's FP32 depth is impossible on default
+   framebuffers. Reversed-Z state (clip control, GREATER, clear-to-0) is set
+   once in the constructor and re-asserted each BeginFrame because ImGui
+   mutates GL state.
+2. The view matrix is rotation-only; the camera is always the render-space
+   origin. If something jitters, suspect a stray world→float conversion
+   outside CameraRelative — RenderMathTests §9 proxies should catch it first.
+3. Meshes are unit-scale local geometry (unit sphere/cube) sized by
+   WorldTransform.UniformScale at draw time; near-surface planet flight will
+   eventually need more than float vertices (documented, deferred).
+Demo.Phase1: O toggles the acceptance auto-orbit (5 m circle around either
+cube); 1/2 teleport between the 1e8 and 1e11 cubes.

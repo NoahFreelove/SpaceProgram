@@ -71,7 +71,7 @@ exactly `(0.6, 0.8, 0)` by division but `(0.6000000000000001, 0.8, 0)` via
 reciprocal. Zero-length input produces NaNs deliberately (loud, deterministic,
 never silently "fixed").
 
-### §6 Matrix conventions
+### §6 Matrix conventions (see also §7)
 
 `Mat4d` is row-major, row-vector (`v' = v·M`, translation in row 4), mirroring
 `System.Numerics.Matrix4x4` so no transposes hide at the double/float
@@ -81,3 +81,36 @@ near-singular matrices invert to large values rather than failing, which is
 the honest floating-point answer. `TransformPoint` assumes affine matrices
 (no w-divide); projection matrices are float-side (Phase 1) and never enter
 Mat4d.
+
+## Phase 1 (2026-07-11)
+
+### §7 Reversed-Z, FP32 depth, infinite far plane (Invariant 4)
+
+Projection (row-vector): M11 = 1/(tan(fov/2)·aspect), M22 = 1/tan(fov/2),
+M33 = 0, M34 = −1, M43 = near, M44 = 0. With [0,1] clip depth
+(glClipControl ZERO_TO_ONE), GREATER depth testing, and depth cleared to 0:
+depth = near/viewDistance — exactly 1.0 at the near plane, monotonically
+falling toward 0 at infinity (test-pinned in RenderMathTests). Why: FP32 has
+quasi-logarithmic density near 0, so reversed-Z spends float precision on
+FAR geometry where the raw hyperbolic depth curve has almost none; near
+geometry keeps abundant precision from the depth curve itself. This is what
+lets one projection span a 0.05 m near plane and planets at 1e12 m with no
+far plane at all. The offscreen framebuffer uses GL_DEPTH_COMPONENT32F
+because default framebuffers only guarantee ~24-bit fixed-point depth.
+
+### §8 Skybox depth
+
+Stars write NDC depth exactly 0.0 — bit-identical to the reversed-Z clear
+value — and draw last with GEQUAL + depth writes off: they pass only where
+no geometry wrote depth. No epsilon, no far-plane fudge; "infinitely far"
+is exact by construction.
+
+### §9 Automated jitter proxy (THE architecture test)
+
+Visual acceptance stays with the architect, but the failure mode is pinned
+numerically in RenderMathTests: model matrices for a 1 m cube are bit-exact
+on the integer grid at 1e8 and 1e11 m, and a 256-step camera orbit at 5 m
+around the 1e11 cube matches all-double truth within 2 float ULPs per
+component (~2e-6 m). Visible jitter at 5 m viewing distance would need
+errors ~3 orders of magnitude larger, so any regression that could produce
+it fails these tests first.
