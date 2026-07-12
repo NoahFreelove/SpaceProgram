@@ -252,6 +252,45 @@ public class OrbitalMechanicsTests
         AssertVecRelative(state.Velocity, reproduced.Velocity, 1e-12, "velocity");
     }
 
+    // ------------------------------------------------------------------
+    // Retrograde-equatorial regressions (found by the 2026-07-11 adversarial
+    // review workflow, wf_b247eb41-ec7): the equatorial branches assumed
+    // prograde motion and mirrored ν/ω for i ≈ π.
+    // ------------------------------------------------------------------
+    [Fact]
+    public void RoundTrip_CircularEquatorialRetrograde()
+    {
+        // World state: position (0,0,R), velocity (−V,0,0) — circular,
+        // equatorial, RETROGRADE (world angular momentum along −Y).
+        const double radius = 1.0e7;
+        double v = Math.Sqrt(MuEarth / radius);
+        var position = new Vec3d(0.0, 0.0, radius);
+        var velocity = new Vec3d(-v, 0.0, 0.0);
+
+        OrbitalElements recovered = OrbitalMechanics.FromStateVectors(position, velocity, MuEarth, 0.0);
+        AssertAngle(Math.PI, recovered.Inclination, 1e-9, "i (retrograde)");
+
+        OrbitalState reproduced = OrbitalMechanics.ToStateVectors(recovered, 0.0);
+        AssertVecRelative(position, reproduced.Position, 1e-12, "position");
+        AssertVecRelative(velocity, reproduced.Velocity, 1e-12, "velocity");
+    }
+
+    [Fact]
+    public void RoundTrip_EllipticEquatorialRetrograde()
+    {
+        var original = new OrbitalElements(
+            1.0e7, 0.5, Math.PI, 0.0, Math.PI / 2.0, 0.0, 0.0, MuEarth);
+        OrbitalState state = OrbitalMechanics.ToStateVectors(original, 0.0);
+        OrbitalElements recovered = OrbitalMechanics.FromStateVectors(
+            state.Position, state.Velocity, MuEarth, 0.0);
+
+        AssertAngle(original.ArgumentOfPeriapsis, recovered.ArgumentOfPeriapsis, 1e-9, "ω (retrograde)");
+
+        OrbitalState reproduced = OrbitalMechanics.ToStateVectors(recovered, 0.0);
+        AssertVecRelative(state.Position, reproduced.Position, 1e-12, "position");
+        AssertVecRelative(state.Velocity, reproduced.Velocity, 1e-12, "velocity");
+    }
+
     [Fact]
     public void FromStateVectors_RejectsParabolicBandAndRadialTrajectories()
     {

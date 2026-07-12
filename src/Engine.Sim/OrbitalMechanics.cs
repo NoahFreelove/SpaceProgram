@@ -189,7 +189,15 @@ public static class OrbitalMechanics
             argPe = 0.0;                                    // convention: ν measured from the node
             double cosNu = Math.Clamp(Vec3d.Dot(nodeDir, r) / rMag, -1.0, 1.0);
             trueAnomaly = Math.Acos(cosNu);
-            if (r.Z < 0.0 || (equatorial && r.Y < 0.0))
+            // ν advances ALONG THE MOTION: past the half-orbit the acos
+            // branch must flip. Inclined: below the plane ⇒ past the
+            // descending node. Equatorial: CCW for prograde (h.Z > 0), CW
+            // for retrograde — the prograde-only r.Y < 0 flip mirrored
+            // retrograde orbits (review wf_b247eb41-ec7).
+            bool pastHalfOrbit = equatorial
+                ? (h.Z >= 0.0 ? r.Y < 0.0 : r.Y > 0.0)
+                : r.Z < 0.0;
+            if (pastHalfOrbit)
                 trueAnomaly = TwoPi - trueAnomaly;
         }
         else
@@ -197,7 +205,11 @@ public static class OrbitalMechanics
             Vec3d eDir = eVec / e;
             if (equatorial)
             {
-                argPe = Wrap2Pi(Math.Atan2(eVec.Y, eVec.X));
+                // Periapsis longitude measured along the motion: CCW when
+                // prograde, CW when retrograde (same review finding).
+                argPe = Wrap2Pi(h.Z >= 0.0
+                    ? Math.Atan2(eVec.Y, eVec.X)
+                    : Math.Atan2(-eVec.Y, eVec.X));
             }
             else
             {

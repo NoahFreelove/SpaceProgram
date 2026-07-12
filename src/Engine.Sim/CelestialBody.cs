@@ -21,10 +21,12 @@ public sealed class CelestialBody
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Body needs a name.", nameof(name));
-        if (gravitationalParameter <= 0.0)
-            throw new ArgumentOutOfRangeException(nameof(gravitationalParameter));
-        if (radius <= 0.0)
-            throw new ArgumentOutOfRangeException(nameof(radius));
+        if (!double.IsFinite(gravitationalParameter) || gravitationalParameter <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(gravitationalParameter),
+                gravitationalParameter, "mu must be finite and > 0 (JSON '1e400' parses to Infinity).");
+        if (!double.IsFinite(radius) || radius <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(radius),
+                radius, "Radius must be finite and > 0.");
         if (parent is null != orbit is null)
             throw new ArgumentException("Root bodies have no orbit; children need one.");
         if (orbit is { } o)

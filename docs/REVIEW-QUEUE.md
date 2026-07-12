@@ -34,3 +34,14 @@ reference at 1e-9). Decisions to ratify or veto:
 5. **JSON schema**: orbit μ not in the file — inherited from parent body.
    `mu`, `radius` required per body; `raan`/`argPe` property names.
 6. **Vessel.Orbit has no setter** until Phase 4's mode chokepoint exists.
+
+### Phase 3 — implemented, visual acceptance queued (with Phase 1's)
+- Run `dotnet run --project demos/Demo.Phase3`. Acceptance: (1) focus
+  "Eccentra" (e=0.95), zoom to periapsis — smooth curve, no segmentation;
+  (2) zoom out to full system, drag the view — orbit lines pixel-stable.
+  Tab cycles focus; , . / control warp.
+- Decisions to ratify: uniform-E orbit sampling with cached parent-relative
+  shapes (PRECISION.md §14 — including an honest correction of my first
+  "density" claim); orbit lines depth-test but don't depth-write; MapCamera
+  lives in Engine.Platform; labels/Ap-Pe markers are ImGui screen-space
+  (per contract).

@@ -197,3 +197,16 @@ behind planets without z-fighting them or occluding each other by draw
 order. Labels/markers project via the pure TryProjectToNdc (w ≤ 1e-9
 rejected — points behind the camera must not produce mirrored labels);
 pixel mapping y-flips NDC (screen origin top-left).
+
+### §11a Amendment (2026-07-11, adversarial review wf_b247eb41-ec7)
+
+The original §11 equatorial conventions silently assumed PROGRADE motion:
+recovered ν (circular) and ω (elliptic) were measured CCW from +x̂
+regardless of orbit direction, mirroring retrograde-equatorial (i ≈ π)
+states across the reference axis — a 2×periapsis position error on
+round-trip. Fixed: equatorial angle recovery now measures along the motion
+(CCW when h_z > 0, CW when h_z < 0), regression-pinned by the two
+RoundTrip_*EquatorialRetrograde tests. Independently, CelestialBody now
+requires finite μ and radius — System.Text.Json parses `1e400` to
++Infinity without throwing, which previously flowed silently into
+MeanMotion = ∞ → NaN state vectors.

@@ -143,6 +143,22 @@ public class StarSystemTests
     }
 
     [Fact]
+    public void Load_RejectsNonFiniteMuAndRadius()
+    {
+        // 1e400 deserializes to +Infinity without throwing (review finding,
+        // wf_b247eb41-ec7); the loader must reject it loudly.
+        const string infiniteMu = """
+            { "name": "X", "mu": 1e400, "radius": 1e8 }
+            """;
+        Assert.ThrowsAny<Exception>(() => StarSystem.LoadFromJson(infiniteMu));
+
+        const string infiniteRadius = """
+            { "name": "X", "mu": 1e20, "radius": 1e400 }
+            """;
+        Assert.ThrowsAny<Exception>(() => StarSystem.LoadFromJson(infiniteRadius));
+    }
+
+    [Fact]
     public void TimeWarp_LadderClampsAtBothEnds()
     {
         var warp = new TimeWarp();
