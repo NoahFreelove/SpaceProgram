@@ -17,8 +17,11 @@ public sealed class CelestialBody
 
     internal CelestialBody(
         string name, double gravitationalParameter, double radius,
-        CelestialBody? parent, OrbitalElements? orbit)
+        CelestialBody? parent, OrbitalElements? orbit,
+        BodyRotation? rotation = null, AtmosphereModel? atmosphere = null)
     {
+        rotation?.Validate();
+        atmosphere?.Validate();
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Body needs a name.", nameof(name));
         if (!double.IsFinite(gravitationalParameter) || gravitationalParameter <= 0.0)
@@ -43,6 +46,8 @@ public sealed class CelestialBody
         Radius = radius;
         Parent = parent;
         Orbit = orbit;
+        Rotation = rotation;
+        Atmosphere = atmosphere;
         SoiRadius = parent is null
             ? double.PositiveInfinity
             : orbit!.Value.SemiMajorAxis *
@@ -72,6 +77,18 @@ public sealed class CelestialBody
 
     /// <summary>Rails elements around <see cref="Parent"/>; null for the root.</summary>
     public OrbitalElements? Orbit { get; }
+
+    /// <summary>Analytic spin (Phase 7); null = inertially fixed.</summary>
+    public BodyRotation? Rotation { get; }
+
+    /// <summary>Atmosphere (Phase 7); null = airless.</summary>
+    public AtmosphereModel? Atmosphere { get; }
+
+    /// <summary>Altitude of the atmosphere top above the body center,
+    /// meters: Radius + TopAltitude, or just Radius when airless — the
+    /// boundary below which rails propagation is forbidden (Phase 7).</summary>
+    public double AtmosphereTopRadius =>
+        Radius + (Atmosphere?.TopAltitude ?? 0.0);
 
     /// <summary>Direct satellites, in load order.</summary>
     public IReadOnlyList<CelestialBody> Children => _children;

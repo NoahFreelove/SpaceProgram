@@ -16,6 +16,9 @@ namespace Engine.Sim;
 /// Schema (all numbers double, case-insensitive property names):
 /// <code>
 /// { "name": "...", "mu": ..., "radius": ...,
+///   "rotation": { "period":, "epochAngle":, "axis": [x,y,z], "epoch": },
+///   "atmosphere": { "seaLevelDensity":, "scaleHeight":, "topAltitude":,
+///                   "composition": "..." },
 ///   "children": [ { "name": "...", "mu": ..., "radius": ...,
 ///                   "orbit": { "a":, "e":, "i":, "raan":, "argPe":,
 ///                              "meanAnomalyAtEpoch":, "epoch": },
@@ -23,6 +26,10 @@ namespace Engine.Sim;
 /// </code>
 /// The root has no orbit; every child needs one. `orbit.mu` is implied by
 /// the parent and not part of the schema (single source of truth).
+/// `rotation` and `atmosphere` are optional on any body (Phase 7):
+/// rotation.axis defaults to +Y (ecliptic normal), negative period spins
+/// retrograde, and a tidally locked moon simply sets period = its orbital
+/// period.
 /// </remarks>
 public sealed class StarSystem
 {
@@ -77,7 +84,23 @@ public sealed class StarSystem
                 parent.GravitationalParameter)
             : null;
 
-        var body = new CelestialBody(dto.Name, dto.Mu, dto.Radius, parent, orbit);
+        BodyRotation? rotation = dto.Rotation is { } r
+            ? new BodyRotation(
+                r.Period, r.EpochAngle,
+                r.Axis is { Length: 3 } axis
+                    ? new Engine.Core.Vec3d(axis[0], axis[1], axis[2])
+                    : Engine.Core.Vec3d.UnitY,
+                r.Epoch)
+            : null;
+
+        AtmosphereModel? atmosphere = dto.Atmosphere is { } atm
+            ? new AtmosphereModel(
+                atm.SeaLevelDensity, atm.ScaleHeight, atm.TopAltitude,
+                atm.Composition ?? "")
+            : null;
+
+        var body = new CelestialBody(
+            dto.Name, dto.Mu, dto.Radius, parent, orbit, rotation, atmosphere);
         if (!byName.TryAdd(dto.Name, body))
             throw new InvalidDataException($"Duplicate body name '{dto.Name}'.");
 
@@ -98,7 +121,21 @@ public sealed class StarSystem
         double Mu,
         double Radius,
         OrbitDto? Orbit,
+        RotationDto? Rotation,
+        AtmosphereDto? Atmosphere,
         BodyDto[]? Children);
+
+    private sealed record RotationDto(
+        double Period,
+        double EpochAngle,
+        double[]? Axis,
+        double Epoch);
+
+    private sealed record AtmosphereDto(
+        double SeaLevelDensity,
+        double ScaleHeight,
+        double TopAltitude,
+        string? Composition);
 
     private sealed record OrbitDto(
         double A,
