@@ -41,6 +41,16 @@ Then the round-1 steps still stand: smooth lines when zoomed (MSAA),
 L → warp to Luna SOI → zoom the hyperbolic leg (line through vessel).
 Adversarial review of this rework runs when the UAT round settles.
 
+**Round 2 verdict (Noah): "I think pass?"** — logged as provisional
+PASS. One finding: "not enough force to see a change on any of the
+normals". Not a defect — 5 kN × 30 s ≈ 75 m/s Δv tilts a 7.7 km/s LEO
+plane ~0.6° (plane changes cost ~10× a prograde burn for the same
+visual); the demo just had no way to push harder. Round 3: throttle
+added (- halves, = doubles; 1.25–80 kN, default 5 kN unchanged) and
+demo vessel vₑ raised 3000 → 9000 (NTR-ish) so an 80 kN plane change
+doesn't hit the propellant floor in under a minute. At 80 kN, 30 s
+buys ~9° of visible plane tilt. Demo-side data only; 225 tests green.
+
 ## PROPOSAL — vessel lifecycle & mass properties (staging / burning-up support) — AWAITING NOAH (2026-07-13)
 
 Noah said "continue"; the only unblocked queue item was the interface-first

@@ -25,7 +25,12 @@ namespace Demo.Phase4;
 /// </summary>
 public sealed class Phase4App : IEngineApp
 {
-    private const double ThrustPower = 5_000.0;   // N
+    // Throttleable (UAT round 3): 5 kN of default thrust reads clearly on
+    // prograde burns but a plane change needs ~10x more Δv for the same
+    // visual effect — Noah couldn't see the normals move. - and = halve/
+    // double the setting across this range.
+    private const double MinThrustPower = 1_250.0;    // N
+    private const double MaxThrustPower = 80_000.0;   // N
     // The integrator refuses (throws) rather than integrate a depleted
     // vessel — fuel is the game's job, so the demo cuts thrust at a floor
     // (same convention as Demo.Phase7).
@@ -71,6 +76,7 @@ public sealed class Phase4App : IEngineApp
     // the boundary; this is the depth-1 command queue form of the same input.
     private bool _thrustCommandPending;
     private int _burnDirectionIndex;
+    private double _thrustPower = 5_000.0;   // N, current throttle setting
     private string _lastSoiParent;
 
     private Vec3d[] _orbitLine = [];
@@ -88,7 +94,7 @@ public sealed class Phase4App : IEngineApp
         CelestialBody terra = _system["Terra"];
         _vessel = new Vessel("Pioneer", terra, new OrbitalElements(
             6.771e6, 0.01, 0.2, 0.3, 0.7, 0.0, 0.0, terra.GravitationalParameter),
-            massKg: 2000.0, exhaustVelocity: 3000.0);
+            massKg: 2000.0, exhaustVelocity: 9000.0);   // NTR-ish ve: 80 kN still gives ~168 s of burn above the floor
         _controller = new SimulationModeController(_clock);
         _controller.Register(_vessel);
         _lastSoiParent = _vessel.Parent.Name;
@@ -139,6 +145,10 @@ public sealed class Phase4App : IEngineApp
             case Key.Number4: _burnDirectionIndex = 3; break;
             case Key.Number5: _burnDirectionIndex = 4; break;
             case Key.Number6: _burnDirectionIndex = 5; break;
+            case Key.Minus:
+                _thrustPower = Math.Max(MinThrustPower, _thrustPower * 0.5); break;
+            case Key.Equal:
+                _thrustPower = Math.Min(MaxThrustPower, _thrustPower * 2.0); break;
         }
     }
 
@@ -203,7 +213,7 @@ public sealed class Phase4App : IEngineApp
             TryBurnDirection(out Vec3d direction))
         {
             _vessel.ThrustDirection = direction;
-            _vessel.ThrustNewtons = ThrustPower;
+            _vessel.ThrustNewtons = _thrustPower;
         }
         else
         {
@@ -490,6 +500,8 @@ public sealed class Phase4App : IEngineApp
 
         ImGui.SeparatorText("Burn");
         ImGui.Text($"direction = {BurnDirections[_burnDirectionIndex].Label}   (1-6 selects, hold F burns)");
+        ImGui.Text($"throttle  = {_thrustPower / 1000.0:0.##} kN   (- halves, = doubles; " +
+                   "plane changes want 40+ kN to show)");
         if (_vessel.Mode == VesselMode.Physics && _vessel.MassKg <= PropellantFloorKg)
             ImGui.Text("propellant floor reached — thrust locked out (fuel is game-side)");
 
@@ -501,7 +513,7 @@ public sealed class Phase4App : IEngineApp
         ImGui.SeparatorText("Controls");
         ImGui.Text("RMB drag: rotate   scroll: zoom   V: reset view");
         ImGui.Text("P: rails <-> physics    1-6: burn direction    hold F: burn (physics)");
-        ImGui.Text("L: Luna transfer (rails)    , . / : warp    Esc: quit");
+        ImGui.Text("- =: throttle    L: Luna transfer (rails)    , . / : warp    Esc: quit");
 
         ImGui.SeparatorText("Acceptance script");
         ImGui.TextWrapped("1. P to physics, hold F ~30 s: watch the Ap marker slide along the " +
