@@ -377,6 +377,111 @@ public class VesselLifecycleTests
             $"peak heat {vessel.PeakHeatFluxProxy} vs reference {referencePeakHeat}");
     }
 
+    // ---- review wf_d227e0a1-a6f: coverage pins (3 confirmed findings) ----
+
+    [Fact]
+    public void Peaks_TrackForZeroDragAreaVessel()
+    {
+        // Review wf_d227e0a1-a6f finding 1: the documented DragArea-
+        // independence of peak sampling (mirrors the uniform forced-entry
+        // rule) had no pinning test — gating the sampling on the drag
+        // environment survived the whole suite. A zero-drag vessel falling
+        // through the atmosphere must still record peaks, or a game-side
+        // burning-up rule keyed on the readout silently never fires.
+        (_, _, SimulationModeController controller, CelestialBody home) = NewWorld();
+        var vessel = new Vessel("BareHull", home,
+            OrbitalMechanics.FromStateVectors(
+                new Vec3d(home.Radius + 1.2e5, 0.0, 0.0),
+                new Vec3d(-1500.0, 300.0, -7500.0),
+                home.GravitationalParameter, 0.0),
+            massKg: 1000.0);   // DragArea stays the DEFAULT 0
+        controller.Register(vessel);
+        controller.SwitchToPhysics(vessel);
+        Assert.Equal(0.0, vessel.DragArea);
+
+        for (int tick = 0; tick < 500; tick++)
+            controller.Advance(1);
+
+        Assert.True(vessel.PeakDynamicPressure > 0.0,
+            "zero-DragArea vessel inside the atmosphere recorded no peak q");
+        Assert.True(vessel.PeakHeatFluxProxy > 0.0,
+            "zero-DragArea vessel inside the atmosphere recorded no peak heat");
+    }
+
+    [Fact]
+    public void Peaks_FrozenAcrossSwitchToRails()
+    {
+        // Review wf_d227e0a1-a6f finding 2: "frozen on mode exit" was only
+        // pinned for the PHYSICS→LANDED exit. Zeroing peaks in EnterRails
+        // (a plausible 'stale state' cleanup) survived the whole suite. An
+        // ascending vessel that recorded peaks climbing through the
+        // atmosphere must keep them after circularizing to rails.
+        (_, _, SimulationModeController controller, CelestialBody home) = NewWorld();
+        var vessel = new Vessel("Climber", home,
+            OrbitalMechanics.FromStateVectors(
+                new Vec3d(home.Radius + 1.0e5, 0.0, 0.0),
+                new Vec3d(2000.0, 300.0, 7700.0),   // climbing out, near-orbital
+                home.GravitationalParameter, 0.0),
+            massKg: 1000.0) { DragArea = 2.0 };
+        controller.Register(vessel);
+        controller.SwitchToPhysics(vessel);
+
+        long safety = 0;
+        while (vessel.PhysicsPosition.Length < home.AtmosphereTopRadius + 1.0e4
+               && safety++ < 100_000)
+            controller.Advance(1);
+        Assert.True(vessel.PeakDynamicPressure > 0.0, "climb-out recorded no q");
+        double peakQ = vessel.PeakDynamicPressure;
+        double peakHeat = vessel.PeakHeatFluxProxy;
+
+        controller.SwitchToRails(vessel);
+        Assert.Equal(peakQ, vessel.PeakDynamicPressure);
+        Assert.Equal(peakHeat, vessel.PeakHeatFluxProxy);
+
+        controller.Advance(500);   // rails coast (well short of any re-entry event)
+        Assert.Equal(VesselMode.Rails, vessel.Mode);
+        Assert.Equal(peakQ, vessel.PeakDynamicPressure);
+        Assert.Equal(peakHeat, vessel.PeakHeatFluxProxy);
+    }
+
+    [Fact]
+    public void Touchdown_HandlerMayRemoveSiblingLandedInSameChunk()
+    {
+        // Review wf_d227e0a1-a6f finding 3: the touchdown-invoke guard and
+        // Remove's "legal from Touchdown callbacks" promise were exercised
+        // by nothing. Two vessels land at the same tick; the first vessel's
+        // handler Removes the second — the second's Touchdown must NOT fire
+        // and nothing may throw out of Advance.
+        (_, _, SimulationModeController controller, CelestialBody home) = NewWorld();
+        Vec3d dropPoint = new(home.Radius + 2.0, 0.0, 0.0);
+        Vec3d wind = home.Rotation!.Value.SurfaceVelocityAt(dropPoint);
+        OrbitalElements dropOrbit = OrbitalMechanics.FromStateVectors(
+            dropPoint, wind, home.GravitationalParameter, 0.0);
+        var first = new Vessel("First", home, dropOrbit, massKg: 1000.0);
+        var second = new Vessel("Second", home, dropOrbit, massKg: 1000.0);
+        controller.Register(first);
+        controller.Register(second);
+        controller.SwitchToPhysics(first);
+        controller.SwitchToPhysics(second);
+
+        var touched = new System.Collections.Generic.List<string>();
+        controller.Touchdown += vessel =>
+        {
+            touched.Add(vessel.Name);
+            if (vessel == first)
+                controller.Remove(second);   // the documented burning-up-style use
+        };
+
+        long safety = 0;
+        while (first.Mode == VesselMode.Physics && safety++ < 10_000)
+            controller.Advance(1);
+
+        Assert.Equal(VesselMode.Landed, first.Mode);
+        Assert.Equal(VesselMode.Landed, second.Mode);   // it DID land...
+        Assert.Equal(["First"], touched);               // ...but its event was guarded
+        Assert.DoesNotContain(second, controller.Vessels);
+    }
+
     // ---- acceptance (g): debris propagates independently -----------------
 
     [Fact]

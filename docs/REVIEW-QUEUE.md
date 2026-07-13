@@ -33,14 +33,31 @@ Implementation decisions to ratify or veto (beyond the four rulings):
    insertion (prograde insertion buried Pe at −2,700 km), Pe target
    160 km, burn-up threshold 5e8 heat-proxy units.
 
+Adversarial review wf_d227e0a1-a6f (3 finders with distinct lenses +
+2 refuters per finding; the numerics/persistence finder returned zero
+findings): 4 findings, 1 refuted, 3 confirmed — all MINOR, all the same
+class: documented Phase 8 guarantees whose tests couldn't detect their
+removal. The refuters proved each empirically (applied the hypothesized
+mutation, full suite stayed green). All three fixed with pinning tests,
+each verified to KILL its mutant via a scripted apply→test→revert pass:
+1. Peak sampling's DragArea-independence (every peak assertion used
+   DragArea > 0) → Peaks_TrackForZeroDragAreaVessel.
+2. Peaks frozen across PHYSICS→RAILS exit (only the LANDED exit was
+   pinned) → Peaks_FrozenAcrossSwitchToRails.
+3. The touchdown-invoke guard / "Remove is legal from Touchdown
+   callbacks" contract (no test had a handler remove a same-chunk
+   sibling) → Touchdown_HandlerMayRemoveSiblingLandedInSameChunk.
+Refuted: "re-registering a removed vessel resurrects its maneuver
+events" — that is the ratified point-in-time registration semantics
+(the guard checks membership at fire time), not a defect. 239 tests.
+
 **UAT (Noah)**: `dotnet run --project demos/Demo.Phase8` — press L,
 then just follow NEXT. The full profile flies itself: watch the two
 orbit lines diverge at separation, Tab to follow the booster, warp
 with '.' (stops at the exact entry tick, re-clamps to 4x), watch its
 live q/heat + running PEAKS in the pane, and the burn-up log line when
 the rule Removes it — warp un-clamps that instant. Post-mortem peak
-readouts stay in the pane. Adversarial review runs this session; its
-findings land below as usual.
+readouts stay in the pane.
 
 ## Phase 6 UAT round 2 — Demo.Phase4 usability (Noah's feedback, 2026-07-13)
 
