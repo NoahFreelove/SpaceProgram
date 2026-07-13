@@ -1,5 +1,47 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 8 — IMPLEMENTED 2026-07-13 (rulings given by Noah directly)
+
+Noah answered the proposal's four open questions in-session, all as
+recommended: **approved as Phase 8**, **peak readouts IN** (save v3, v2
+rejected without migration), **SetMassProperties policy-free** (increases
+allowed — future refuel needs no API change), **momentum-conserving
+split**. Question 5 (names) drew no veto — `Separate` /
+`SetMassProperties` / `Remove` stand, veto still open.
+
+Shipped same session: the three chokepoint ops, per-substep peak q /
+heat-flux readouts (§28–§29), save schema v3, acceptance (a)–(g) all
+test-pinned (236 tests green), and Demo.Phase8 (two-stage ascent with a
+booster burn-up rule driven by the ENGINE's peak-heat readout). The
+wf_ada46826 ExecuteManeuver registration guard is in and red-checked —
+the guard was temporarily deleted to confirm acceptance (d) fails
+without it, then restored.
+
+Implementation decisions to ratify or veto (beyond the four rulings):
+1. Debris enters PHYSICS **before** Register, so registration never
+   predicts a transition event from the placeholder elements.
+2. The touchdown-crossing substep is excluded from peak sampling (its
+   state is below the analytic surface — §29); peaks freeze on mode
+   exit and survive on a Removed vessel's handle for post-mortem reads.
+3. Touchdown callbacks skip vessels a handler already Removed in the
+   same chunk (a handler may Remove a later entry of the same batch).
+4. Engine.Platform.Tests now references Engine.Sim (test-only; the
+   acceptance (b) determinism run drives a Sim scenario through
+   HeadlessLoop twice). Engine.Platform itself stays Sim-free.
+5. Demo flight profile (pinned in TwoStageAscentScenarioTests):
+   MECO→coast→stage above the atmosphere, horizontal-lock stage-2
+   insertion (prograde insertion buried Pe at −2,700 km), Pe target
+   160 km, burn-up threshold 5e8 heat-proxy units.
+
+**UAT (Noah)**: `dotnet run --project demos/Demo.Phase8` — press L,
+then just follow NEXT. The full profile flies itself: watch the two
+orbit lines diverge at separation, Tab to follow the booster, warp
+with '.' (stops at the exact entry tick, re-clamps to 4x), watch its
+live q/heat + running PEAKS in the pane, and the burn-up log line when
+the rule Removes it — warp un-clamps that instant. Post-mortem peak
+readouts stay in the pane. Adversarial review runs this session; its
+findings land below as usual.
+
 ## Phase 6 UAT round 2 — Demo.Phase4 usability (Noah's feedback, 2026-07-13)
 
 Noah's round-1 findings on Demo.Phase4: (1) "can't move the camera or

@@ -1,9 +1,11 @@
 # Vessel Lifecycle & Mass Properties — engine support for staging and burning up (PROPOSAL v1)
 
-Status: DRAFT, awaiting Noah's ruling. No code written. This is the
-interface-first deliverable for new engine scope, same pattern as
-PROPOSAL-ATMOSPHERES-LANDING.md → Phase 7. If approved, proposed as
-**Phase 8**.
+Status: **ACCEPTED as Phase 8 — implemented 2026-07-13.** Noah ruled on
+all four open questions directly, each as recommended (approve; peaks
+IN with save v3; SetMassProperties policy-free; momentum-conserving
+split); the names drew no veto. This document is now the design record;
+numerics in PRECISION.md §28–§29, decisions log in REVIEW-QUEUE.md.
+Original proposal text below, unchanged.
 
 ## Why now
 

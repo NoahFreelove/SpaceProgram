@@ -427,3 +427,43 @@ evaluating the bound at the outer edge keeps it honest everywhere on the
 span (the ellipse's |P″| ≤ a shortcut does not transfer). Same 16384
 per-half allocation backstop, same quarter-pixel engage policy
 (Demo.Phase4 wires both regimes).
+
+## Phase 8 (2026-07-13)
+
+### §28 Momentum-conserving separation
+
+Separate applies the caller's relative separation velocity Δv (debris
+minus remainder) as a mass-weighted split: v_d = v + Δv·(m_r/m),
+v_r = v − Δv·(m_d/m), so m_d·v_d + m_r·v_r = m·v exactly in real
+arithmetic and to FP64 rounding in practice (test-pinned at 1e-12
+relative; measured ~1e-16). m_r = m − m_d is bit-exact by construction;
+positions stay coincident at the split tick (a meters-scale offset would
+be arbitrary engine policy — the Δv separates the trajectories from the
+next tick). The debris's placeholder rails elements are deterministic
+(a = |r|, e = 0, angles 0, epoch = now, μ of parent), never read in
+PHYSICS mode, and round-trip through saves byte-identically; the debris
+enters PHYSICS BEFORE registration so no transition event is ever
+predicted from the placeholder.
+
+### §29 Peak readouts: discretization convention and save v3
+
+PeakDynamicPressure / PeakHeatFluxProxy are a DISCRETE maximum over
+post-substep states: sampled after every RK4 substep while inside an
+atmosphere (DragArea-independent, mirroring the uniform forced-entry
+rule), excluding a touchdown-crossing substep (its state is below the
+analytic surface, where the exponential profile would extrapolate
+non-physically). The discrete max undershoots the continuous maximum by
+O((dt_sub/τ)²) — ≈ 4e-7 relative for LEO-entry timescales at dt = 0.02
+— which is accepted and documented rather than hidden: the readout
+feeds game-side thresholds, and the same convention is what warp cannot
+skip (physics warp multiplies substeps, not substep length). Because
+the quantity is convention-bound, the acceptance (f) reference is a
+pure-python fixed-step RK4 with the SAME dt and sampling points
+(tools/make_maxq_reference.py) — an adaptive solve_ivp reference would
+pin the wrong (continuous) quantity. Argmax stability: the reference
+peak's discrete neighbors sit ~1e-6 relative below it while
+cross-implementation trajectory divergence is ~1e-12, so both
+implementations select the same substep. Peaks are zeroed on
+EnterPhysics, frozen on mode exit, and persist through saves: schema v3
+appends the two fields; v2 is rejected without migration (same
+rationale as v1→v2 — no shipped saves exist).

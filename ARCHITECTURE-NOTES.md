@@ -181,3 +181,28 @@ terrain/LOD. Debug pointer: if lines look aliased again, check
 GL_MAX_SAMPLES on the machine (the clamp may have landed at 1); if a
 flyby leg misses the vessel at close zoom, the splice's maxRadius must
 be THE value the cached strip was sampled with.
+
+## Phase 8 — Vessel lifecycle & mass properties (2026-07-13)
+
+Noah ratified all four proposal rulings directly (approve / peaks in /
+policy-free mass / momentum split). What exists: three new chokepoint
+operations on SimulationModeController — Separate (PHYSICS-only,
+momentum-conserving split that spawns a registered debris vessel),
+SetMassProperties (mass + optional vₑ, policy-free: increases allowed
+for future refuel), Remove (the inverse of Register; what a burning-up
+rule calls) — plus per-substep peak q / heat-flux readouts on Vessel
+and save schema v3 carrying them (v2 rejected, no migration).
+
+The two decisions to understand:
+1. Removal does NOT cancel the vessel's maneuver events — they fire as
+   no-ops via a NEW registration guard in ExecuteManeuver. The mode
+   check alone was proven insufficient (a rails-mode removed vessel
+   would burn and re-arm a zombie event); the guard is red-checked.
+2. Peaks are a discrete max over RK4 substeps (§29): engine-tracked so
+   4x warp cannot miss a between-frame maximum; frozen on mode exit
+   for post-mortem reads (Demo.Phase8 reads a Removed booster's peaks).
+
+Debug pointers: warp stuck at 4x = some debris vessel is still in
+PHYSICS (Remove it or let it land); a maneuver handle Fired but nothing
+happened = the vessel was removed (or on physics) at the burn tick —
+by design. Demo profile numbers live in TwoStageAscentScenarioTests.
