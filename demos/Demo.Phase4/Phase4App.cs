@@ -13,15 +13,41 @@ using Silk.NET.OpenGL;
 namespace Demo.Phase4;
 
 /// <summary>
-/// Phase 4 demo. P drops the vessel off rails into physics mode; hold F to
-/// burn prograde and watch the live orbit line change; P again recovers
-/// rails elements. L replaces the vessel's orbit with a computed
-/// Luna-intercept transfer — warp up (physics warp clamps at 4x; go rails
-/// for 1e6x) and watch the SOI handoff reparent it to Luna.
+/// Phase 4 demo. P drops the vessel off rails into physics mode; 1–6 select
+/// a burn direction on the KSP-style PNR gizmo (prograde/retrograde/
+/// normal±/radial±); hold F to burn along it and watch the live orbit line
+/// and Ap/Pe markers respond; P again recovers rails elements. L replaces
+/// the orbit with a computed Luna-intercept transfer — warp up (physics
+/// warp clamps at 4x; go rails for 1e6x) and watch the SOI handoff reparent
+/// it to Luna. Camera is the map camera (UAT round 2): RMB-drag rotates
+/// around the vessel, scroll zooms, V resets the view — same controls as
+/// the Phase 3/7 demos.
 /// </summary>
 public sealed class Phase4App : IEngineApp
 {
     private const double ThrustPower = 5_000.0;   // N
+    // The integrator refuses (throws) rather than integrate a depleted
+    // vessel — fuel is the game's job, so the demo cuts thrust at a floor
+    // (same convention as Demo.Phase7).
+    private const double PropellantFloorKg = 500.0;
+    private const double InitialCameraDistance = 2.5e7;
+
+    // The six PNR burn directions (ManeuverFrame: prograde = v-hat,
+    // normal = h-hat, radial completes the right-handed triad — the
+    // ratified Phase 5 convention, so the gizmo shows exactly the frame
+    // ScheduleManeuver burns in). Colors are ImGui ABGR.
+    private static readonly (string Label, Vec3d Pnr, uint Color)[] BurnDirections =
+    [
+        ("PRO",   new Vec3d(1.0, 0.0, 0.0),  0xFF64FF50),
+        ("RETRO", new Vec3d(-1.0, 0.0, 0.0), 0xFF3C5AFF),
+        ("NML+",  new Vec3d(0.0, 1.0, 0.0),  0xFFFF50E6),
+        ("NML-",  new Vec3d(0.0, -1.0, 0.0), 0xFFBE3C96),
+        ("RAD+",  new Vec3d(0.0, 0.0, 1.0),  0xFFFFBE46),
+        ("RAD-",  new Vec3d(0.0, 0.0, -1.0), 0xFFAA8232),
+    ];
+    private const uint VesselColor = 0xFFFFE030;
+    private const uint PeColor = 0xFF40C0FF;
+    private const uint ApColor = 0xFFFF9040;
 
     private readonly WindowLoop _loop;
     private readonly SimClock _clock = new(fixedDeltaTime: 0.02);
@@ -29,7 +55,7 @@ public sealed class Phase4App : IEngineApp
     private readonly StarSystem _system;
     private readonly SimulationModeController _controller;
     private readonly Vessel _vessel;
-    private readonly DebugFlyCamera _camera = new(Vec3d.Zero, initialMoveSpeed: 10.0);
+    private readonly MapCamera _camera = new(InitialCameraDistance);
 
     private IPlatformContext? _context;
     private ForwardRenderer? _renderer;
@@ -37,7 +63,6 @@ public sealed class Phase4App : IEngineApp
     private Mesh? _sphereMesh;
     private Mesh? _cubeMesh;
     private double _lastFrameDelta;
-    private double _renderTime;
     private long _appliedWarp = 1;
     // The explicit command channel from input to sim (IEngineApp's
     // determinism boundary): FrameUpdate WRITES the pending command,
@@ -45,6 +70,7 @@ public sealed class Phase4App : IEngineApp
     // Review wf_54df589b-40a: a raw frame-sampled bool read mid-tick blurred
     // the boundary; this is the depth-1 command queue form of the same input.
     private bool _thrustCommandPending;
+    private int _burnDirectionIndex;
     private string _lastSoiParent;
 
     private Vec3d[] _orbitLine = [];
@@ -52,10 +78,6 @@ public sealed class Phase4App : IEngineApp
     private CelestialBody? _orbitLineParent;
     private double _orbitLineMaxRadius;
     private int _framebufferHeight = 1080;
-
-    private Func<double, Vec3d>? _followTarget;
-    private Vec3d _followOffset;
-    private Vec3d _lastCameraSet;
 
     public Phase4App(WindowLoop loop)
     {
@@ -95,7 +117,6 @@ public sealed class Phase4App : IEngineApp
         _renderer.SetStarfield(new StarfieldOptions(Seed: 20260711, StarCount: 6144));
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);
         _camera.Attach(context.Input!);
-        FollowVessel();
 
         foreach (IKeyboard keyboard in context.Input!.Keyboards)
             keyboard.KeyDown += OnKeyDown;
@@ -109,10 +130,23 @@ public sealed class Phase4App : IEngineApp
             case Key.Period: _warp.Increase(); break;
             case Key.Comma: _warp.Decrease(); break;
             case Key.Slash: _warp.Reset(); break;
-            case Key.V: FollowVessel(); break;
+            case Key.V: ResetView(); break;
             case Key.P: ToggleMode(); break;
             case Key.L: SpawnLunaTransfer(); break;
+            case Key.Number1: _burnDirectionIndex = 0; break;
+            case Key.Number2: _burnDirectionIndex = 1; break;
+            case Key.Number3: _burnDirectionIndex = 2; break;
+            case Key.Number4: _burnDirectionIndex = 3; break;
+            case Key.Number5: _burnDirectionIndex = 4; break;
+            case Key.Number6: _burnDirectionIndex = 5; break;
         }
+    }
+
+    private void ResetView()
+    {
+        _camera.Distance = InitialCameraDistance;
+        _camera.YawRadians = 0.0;
+        _camera.PitchRadians = -1.1;
     }
 
     private void ToggleMode()
@@ -164,36 +198,60 @@ public sealed class Phase4App : IEngineApp
     {
         // Consume the command channel; thrust state is then pure sim input.
         bool burn = _thrustCommandPending;
-        if (_vessel.Mode == VesselMode.Physics && burn && _vessel.PhysicsVelocity.LengthSquared > 0.0)
+        if (_vessel.Mode == VesselMode.Physics && burn &&
+            _vessel.MassKg > PropellantFloorKg &&
+            TryBurnDirection(out Vec3d direction))
         {
-            _vessel.ThrustDirection = _vessel.PhysicsVelocity.Normalized();
+            _vessel.ThrustDirection = direction;
             _vessel.ThrustNewtons = ThrustPower;
         }
         else
         {
             _vessel.ThrustNewtons = 0.0;
         }
-        _appliedWarp = _controller.Advance(_warp.Factor);
+        try
+        {
+            _appliedWarp = _controller.Advance(_warp.Factor);
+        }
+        catch (InvalidOperationException)
+        {
+            // The engine fails loud and mutates nothing (Advance atomicity)
+            // — e.g. a race between the floor check and depletion. Cut
+            // thrust and keep flying.
+            _vessel.ThrustNewtons = 0.0;
+        }
+    }
+
+    /// <summary>The selected PNR direction in the parent's inertial frame at
+    /// the current physics state; false when the frame is degenerate (zero
+    /// velocity or radial trajectory).</summary>
+    private bool TryBurnDirection(out Vec3d direction)
+    {
+        try
+        {
+            var state = new OrbitalState(_vessel.PhysicsPosition, _vessel.PhysicsVelocity);
+            direction = ManeuverFrame.ToInertial(BurnDirections[_burnDirectionIndex].Pnr, state);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            direction = default;
+            return false;
+        }
     }
 
     public void FrameUpdate(double frameDeltaSeconds)
     {
         _lastFrameDelta = frameDeltaSeconds;
         _thrustCommandPending = _context?.Input?.Keyboards is [var kb, ..] && kb.IsKeyPressed(Key.F);
-
         _camera.Update(frameDeltaSeconds);
-        if (_followTarget is not null)
-        {
-            _followOffset += _camera.Position - _lastCameraSet;
-            _camera.Position = _followTarget(_renderTime) + _followOffset;
-            _lastCameraSet = _camera.Position;
-        }
     }
 
     public void Render(double alpha)
     {
-        _renderTime = _clock.CurrentSeconds + alpha * _appliedWarp * _clock.FixedDeltaTime;
-        double t = _renderTime;
+        double t = _clock.CurrentSeconds + alpha * _appliedWarp * _clock.FixedDeltaTime;
+        Vec3d vesselPosition = VesselRenderPosition(t, alpha);
+        _camera.FocusPoint = vesselPosition;
 
         var camera = new CameraState(
             _camera.Position, _camera.Orientation,
@@ -203,11 +261,12 @@ public sealed class Phase4App : IEngineApp
         DrawBodies(_system.Root, t);
         DrawVesselOrbit(t);
         _renderer.Draw(_cubeMesh!, Material.Lambert(new Vector4(0.85f, 0.15f, 0.12f, 1f)),
-            new WorldTransform(VesselRenderPosition(t, alpha), QuatD.Identity, 1.0));
+            new WorldTransform(vesselPosition, QuatD.Identity, 1.0));
 
         _renderer.EndFrame();
 
         _imgui!.BeginFrame(_lastFrameDelta);
+        DrawGizmos(t, vesselPosition);
         DrawOverlay(t);
         _imgui.Render();
     }
@@ -217,27 +276,27 @@ public sealed class Phase4App : IEngineApp
             ? _vessel.AbsolutePosition(t)
             : _vessel.Parent.AbsolutePosition(t) + _vessel.InterpolatedPhysicsPosition(alpha);
 
+    /// <summary>Current conic elements for display and markers: the rails
+    /// orbit, or the instantaneous conic recovered from the physics state.
+    /// Null in the parabolic/radial corners where recovery throws.</summary>
+    private OrbitalElements? DisplayElements(double t)
+    {
+        if (_vessel.Mode == VesselMode.Rails)
+            return _vessel.Orbit;
+        try
+        {
+            return OrbitalMechanics.FromStateVectors(
+                _vessel.PhysicsPosition, _vessel.PhysicsVelocity,
+                _vessel.Parent.GravitationalParameter, t);
+        }
+        catch (InvalidOperationException) { return null; }
+        catch (ArgumentException) { return null; }
+    }
+
     private void DrawVesselOrbit(double t)
     {
-        // Rails: cache by elements. Physics: live elements each frame.
-        OrbitalElements elements;
-        if (_vessel.Mode == VesselMode.Rails)
-        {
-            elements = _vessel.Orbit;
-        }
-        else
-        {
-            try
-            {
-                elements = OrbitalMechanics.FromStateVectors(
-                    _vessel.PhysicsPosition, _vessel.PhysicsVelocity,
-                    _vessel.Parent.GravitationalParameter, t);
-            }
-            catch (InvalidOperationException)
-            {
-                return;   // parabolic band mid-burn: skip the line this frame
-            }
-        }
+        if (DisplayElements(t) is not { } elements)
+            return;   // parabolic band mid-burn: skip the line this frame
 
         if (_orbitLineParent != _vessel.Parent || elements != _orbitLineElements)
         {
@@ -254,9 +313,7 @@ public sealed class Phase4App : IEngineApp
         // regimes) — the line passes through the vessel at any zoom.
         Vec3d parentPos = _vessel.Parent.AbsolutePosition(t);
         Vec3d[] shape = _orbitLine;
-        double cameraDistance =
-            (_camera.Position - (parentPos + _vessel.ParentRelativeState(t).Position)).Length;
-        double budget = 0.25 * cameraDistance * (Math.PI / 3.0) / Math.Max(1, _framebufferHeight);
+        double budget = 0.25 * _camera.Distance * (Math.PI / 3.0) / Math.Max(1, _framebufferHeight);
         if (budget > 0.0 && WorstChordSagitta(elements) > budget)
         {
             double meanAnomaly = elements.MeanAnomalyAt(t);
@@ -306,6 +363,107 @@ public sealed class Phase4App : IEngineApp
             DrawBodies(child, t);
     }
 
+    /// <summary>Screen-space gizmos (overlay/window units — the UAT-2
+    /// convention): vessel ring + name, body labels, Ap/Pe markers with
+    /// altitudes, and the PNR burn-direction gizmo (Noah's UAT round 2).
+    /// This is a demo-side direction display, NOT the game's draggable
+    /// maneuver-node editor (game-side per the Phase 5 contract).</summary>
+    private void DrawGizmos(double t, in Vec3d vesselPosition)
+    {
+        ImDrawListPtr drawList = ImGui.GetForegroundDrawList();
+
+        bool vesselVisible = TryProject(vesselPosition, out Vector2 vesselPx);
+        if (vesselVisible)
+        {
+            drawList.AddCircle(vesselPx, 9f, VesselColor, 0, 2f);
+            drawList.AddText(new Vector2(vesselPx.X + 12f, vesselPx.Y - 6f), VesselColor, "Pioneer");
+        }
+
+        // The six maneuver-frame directions as rays from the vessel; the
+        // selected burn direction is ringed at the tip.
+        OrbitalState state = _vessel.ParentRelativeState(t);
+        if (vesselVisible && TryManeuverFrame(state, out var frame))
+        {
+            double rayLength = _camera.Distance * 0.11;
+            for (int i = 0; i < BurnDirections.Length; i++)
+            {
+                Vec3d pnr = BurnDirections[i].Pnr;
+                Vec3d dir = frame.Prograde * pnr.X + frame.Normal * pnr.Y + frame.Radial * pnr.Z;
+                if (!TryProject(vesselPosition + dir * rayLength, out Vector2 tipPx))
+                    continue;
+                bool selected = i == _burnDirectionIndex;
+                uint color = BurnDirections[i].Color;
+                drawList.AddLine(vesselPx, tipPx, color, selected ? 3f : 1.5f);
+                drawList.AddCircleFilled(tipPx, selected ? 5f : 3f, color);
+                if (selected)
+                    drawList.AddCircle(tipPx, 9f, color, 0, 2f);
+                drawList.AddText(new Vector2(tipPx.X + 7f, tipPx.Y - 5f), color,
+                    BurnDirections[i].Label);
+            }
+        }
+
+        LabelBodies(_system.Root, t, drawList);
+
+        // Ap/Pe markers with altitudes on the live conic (hyperbolic legs
+        // have a periapsis but no apoapsis).
+        if (DisplayElements(t) is { } elements)
+        {
+            Vec3d parent = _vessel.Parent.AbsolutePosition(t);
+            double bodyRadius = _vessel.Parent.Radius;
+            Marker(drawList,
+                parent + (elements.IsHyperbolic
+                    ? OrbitalMechanics.PositionAtHyperbolicAnomaly(elements, 0.0)
+                    : OrbitalMechanics.PositionAtEccentricAnomaly(elements, 0.0)),
+                $"Pe {(elements.PeriapsisRadius - bodyRadius) / 1000.0:N0} km", PeColor);
+            if (!elements.IsHyperbolic)
+                Marker(drawList, parent + OrbitalMechanics.PositionAtEccentricAnomaly(elements, Math.PI),
+                    $"Ap {(elements.ApoapsisRadius - bodyRadius) / 1000.0:N0} km", ApColor);
+        }
+    }
+
+    private static bool TryManeuverFrame(
+        in OrbitalState state, out (Vec3d Prograde, Vec3d Normal, Vec3d Radial) frame)
+    {
+        try
+        {
+            frame = ManeuverFrame.FromState(state);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            frame = default;
+            return false;
+        }
+    }
+
+    private void LabelBodies(CelestialBody body, double t, ImDrawListPtr drawList)
+    {
+        if (TryProject(body.AbsolutePosition(t), out Vector2 px))
+            drawList.AddText(new Vector2(px.X + 8f, px.Y - 6f), 0xFFE0E0E0, body.Name);
+        foreach (CelestialBody child in body.Children)
+            LabelBodies(child, t, drawList);
+    }
+
+    private bool TryProject(in Vec3d worldPos, out Vector2 overlayPx)
+    {
+        if (_renderer!.TryProjectToScreen(worldPos, out Vector2 fbPx))
+        {
+            overlayPx = _imgui!.FramebufferToOverlay(fbPx);
+            return true;
+        }
+        overlayPx = default;
+        return false;
+    }
+
+    private void Marker(ImDrawListPtr drawList, in Vec3d worldPos, string text, uint abgr)
+    {
+        if (TryProject(worldPos, out Vector2 px))
+        {
+            drawList.AddCircleFilled(px, 4f, abgr);
+            drawList.AddText(new Vector2(px.X + 7f, px.Y + 3f), abgr, text);
+        }
+    }
+
     private void DrawOverlay(double t)
     {
         ImGui.Begin("Phase 4 — physics & mode transitions");
@@ -321,12 +479,19 @@ public sealed class Phase4App : IEngineApp
         ImGui.Text($"mass = {_vessel.MassKg:N1} kg   thrust = {_vessel.ThrustNewtons:N0} N");
         OrbitalState rel = _vessel.ParentRelativeState(t);
         ImGui.Text($"alt = {(rel.Position.Length - _vessel.Parent.Radius) / 1000.0:N1} km   |v| = {rel.Velocity.Length:N1} m/s");
-        if (_vessel.Mode == VesselMode.Rails)
+        if (DisplayElements(t) is { } elements)
         {
-            ImGui.Text($"a = {_vessel.Orbit.SemiMajorAxis:N0} m   e = {_vessel.Orbit.Eccentricity:0.00000}");
-            ImGui.Text($"Ap = {(_vessel.Orbit.ApoapsisRadius - _vessel.Parent.Radius) / 1000.0:N0} km   " +
-                        $"Pe = {(_vessel.Orbit.PeriapsisRadius - _vessel.Parent.Radius) / 1000.0:N0} km");
+            ImGui.Text($"a = {elements.SemiMajorAxis:N0} m   e = {elements.Eccentricity:0.00000}");
+            ImGui.Text(elements.IsHyperbolic
+                ? $"Pe = {(elements.PeriapsisRadius - _vessel.Parent.Radius) / 1000.0:N0} km   Ap = — (hyperbolic)"
+                : $"Pe = {(elements.PeriapsisRadius - _vessel.Parent.Radius) / 1000.0:N0} km   " +
+                  $"Ap = {(elements.ApoapsisRadius - _vessel.Parent.Radius) / 1000.0:N0} km");
         }
+
+        ImGui.SeparatorText("Burn");
+        ImGui.Text($"direction = {BurnDirections[_burnDirectionIndex].Label}   (1-6 selects, hold F burns)");
+        if (_vessel.Mode == VesselMode.Physics && _vessel.MassKg <= PropellantFloorKg)
+            ImGui.Text("propellant floor reached — thrust locked out (fuel is game-side)");
 
         ImGui.SeparatorText("Time");
         ImGui.Text($"warp = {_warp.Factor:N0}x requested, {_appliedWarp:N0}x applied" +
@@ -334,25 +499,18 @@ public sealed class Phase4App : IEngineApp
         ImGui.Text($"t = {t.ToString("R", CultureInfo.InvariantCulture)} s   tick = {_clock.TickCount:N0}");
 
         ImGui.SeparatorText("Controls");
-        ImGui.Text("P: rails <-> physics    hold F: burn prograde (physics)");
-        ImGui.Text("L: set Luna-intercept transfer (rails)   V: focus vessel");
-        ImGui.Text(", . / : warp    RMB/WASD: camera    Esc: quit");
+        ImGui.Text("RMB drag: rotate   scroll: zoom   V: reset view");
+        ImGui.Text("P: rails <-> physics    1-6: burn direction    hold F: burn (physics)");
+        ImGui.Text("L: Luna transfer (rails)    , . / : warp    Esc: quit");
 
         ImGui.SeparatorText("Acceptance script");
-        ImGui.TextWrapped("1. P to physics, hold F ~30 s: watch Ap climb on the live line. " +
-            "2. P back to rails: elements recovered. 3. L for the Luna transfer, " +
-            "then warp with . — at SOI entry the readout flips to SOI = Luna and " +
-            "the orbit line re-roots around Luna.");
+        ImGui.TextWrapped("1. P to physics, hold F ~30 s: watch the Ap marker slide along the " +
+            "live line and its km readout climb. Try 1-6 on the gizmo: RETRO lowers Pe, " +
+            "NML tilts the plane, RAD rotates the line. 2. P back to rails: elements " +
+            "recovered. 3. L for the Luna transfer, then warp with . — at SOI entry the " +
+            "readout flips to SOI = Luna and the orbit line re-roots around Luna " +
+            "(zoom in: the line passes through the vessel on the hyperbolic leg).");
         ImGui.End();
-    }
-
-    private void FollowVessel()
-    {
-        _followTarget = t => VesselRenderPosition(t, 1.0);
-        _followOffset = new Vec3d(0.0, 3.0, 12.0);
-        _camera.Position = _followTarget(_renderTime) + _followOffset;
-        _lastCameraSet = _camera.Position;
-        _camera.MoveSpeed = 10.0;
     }
 
     public void Shutdown()

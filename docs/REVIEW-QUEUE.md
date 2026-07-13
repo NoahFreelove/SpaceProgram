@@ -1,5 +1,46 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 6 UAT round 2 — Demo.Phase4 usability (Noah's feedback, 2026-07-13)
+
+Noah's round-1 findings on Demo.Phase4: (1) "can't move the camera or
+anything", (2) "can't tell where the Ap is going", (3) asked for a
+KSP-style gizmo (prograde/retrograde/normal/antinormal, etc.).
+
+Root causes: Phase 4 was the last demo on the Phase-0 FLY camera
+(hold-RMB mouselook + WASD at 10 m/s against a 6,771 km orbit) while
+every demo Noah has UAT'd recently (3 and 7) uses the MAP camera —
+same mouse gestures, opposite outcome: RMB-drag spun the view off the
+vessel and scroll changed fly speed invisibly. And the pane's Ap/Pe
+readout was rails-only, so it vanished during the very burn the
+acceptance script says to watch ("watch Ap climb").
+
+Round-2 rework (demo-side only, no engine changes; 225 tests green):
+1. MapCamera replaces DebugFlyCamera (RMB-drag orbits the vessel,
+   scroll zooms, V resets the view — Phase 3/7 muscle memory).
+2. Ap/Pe markers with live km readouts on the orbit line in BOTH
+   regimes (hyperbolic legs show Pe only), plus live a/e/Pe/Ap in the
+   pane during physics burns.
+3. PNR burn gizmo: the six ManeuverFrame directions (the ratified
+   Phase 5 PNR convention) drawn as labeled rays from the vessel;
+   keys 1–6 select, F burns along the selection (was prograde-only).
+4. Robustness while there: Demo.Phase4 had NO propellant floor and no
+   catch around Advance — a long enough burn would have crashed the
+   app on the integrator's depletion throw. Same floor + catch
+   convention as Demo.Phase7 now.
+
+BOUNDARY FLAG for Noah: the contract (Phase 5) puts the draggable
+maneuver-node editor game-side, explicitly not the contractor's. This
+gizmo is a demo-side direction display + burn selector, not a node
+editor. If you want the full draggable KSP gizmo as ENGINE scope,
+that's a contract amendment — say so and it becomes a proposal.
+
+**Re-UAT (Noah)**: Demo.Phase4 is relaunched. RMB-drag + scroll should
+feel like Phase 3/7. Press P, select directions with 1–6, hold F —
+the Ap marker slides along the live line with its altitude readout.
+Then the round-1 steps still stand: smooth lines when zoomed (MSAA),
+L → warp to Luna SOI → zoom the hyperbolic leg (line through vessel).
+Adversarial review of this rework runs when the UAT round settles.
+
 ## PROPOSAL — vessel lifecycle & mass properties (staging / burning-up support) — AWAITING NOAH (2026-07-13)
 
 Noah said "continue"; the only unblocked queue item was the interface-first
