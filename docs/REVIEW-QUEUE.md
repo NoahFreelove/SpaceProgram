@@ -1,5 +1,30 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## PROPOSAL — vessel lifecycle & mass properties (staging / burning-up support) — AWAITING NOAH (2026-07-13)
+
+Noah said "continue"; the only unblocked queue item was the interface-first
+proposal for the hinted game direction (staging, burning-up rules). NO CODE
+WRITTEN — docs/PROPOSAL-VESSEL-LIFECYCLE.md is the deliverable, proposed as
+**Phase 8**. The engine gap it fills: `Separate` (momentum-conserving
+physics-mode stage split), `SetMassProperties` (the mass/vₑ mutation
+primitive behind jettison, engine swaps, future refuel), `Remove` (the
+missing inverse of Register — what a game burning-up rule actually calls),
+and optional peak-q / peak-heat readouts (Touchdown precedent; costs save
+schema v3, v2 rejected without migration). Staging logic, destruction
+thresholds, and fuel tanks all stay game-side. Five open questions at the
+doc's foot need rulings before any implementation starts.
+
+Adversarial review wf_ada46826-c17 (3 opus finders with distinct lenses +
+2 opus refuters per finding): 12 findings, 10 refuted, 2 confirmed — both
+the SAME defect through two lenses: the draft passed off Remove's maneuver
+no-op as the "existing rails-only skip", but that skip is MODE-based; a
+vessel removed while on rails would have executed the burn and re-armed a
+zombie transition event. Doc corrected: ExecuteManeuver needs a NEW
+registration guard, now stated explicitly (acceptance (d) pins it).
+
+Phase 6 round-1 UAT below remains pending — Demo.Phase4 was relaunched for
+Noah this session (MSAA + hyperbolic-arc steps in the Phase 6 section).
+
 ## Phase 7 — Atmospheres, rotation, landing (implemented 2026-07-12 night)
 
 Scope approved by Noah with design delegated ("fold in body rotation…
