@@ -43,6 +43,7 @@ public static class SaveGame
                 vessel.MassKg, vessel.ExhaustVelocity,
                 vessel.ThrustNewtons, ToVec(vessel.ThrustDirection),
                 vessel.DragArea,
+                vessel.PeakDynamicPressure, vessel.PeakHeatFluxProxy,
                 OrbitDto.From(vessel.Orbit),
                 vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsPosition) : null,
                 vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsVelocity) : null,
@@ -51,7 +52,7 @@ public static class SaveGame
         }
 
         var dto = new SaveDto(
-            Version: 2,   // v2 (Phase 7): rotation/atmosphere config, LANDED vessels, DragArea
+            Version: 3,   // v3 (Phase 8): peak q / heat-flux readouts (v2: Phase 7)
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels);
@@ -65,7 +66,9 @@ public static class SaveGame
     {
         SaveDto dto = JsonSerializer.Deserialize<SaveDto>(json, Options)
             ?? throw new InvalidDataException("Empty save.");
-        if (dto.Version != 2)
+        // v2 (and v1) rejected without migration — same rule and rationale
+        // as v1→v2: no shipped saves exist (ratified 2026-07-13).
+        if (dto.Version != 3)
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
         StarSystem system = StarSystem.LoadFromJson(
@@ -96,6 +99,8 @@ public static class SaveGame
                     throw new InvalidDataException($"Landed vessel '{v.Name}' lacks surface state.");
                 vessel.EnterLanded(FromVec(v.LandedBodyFixed), v.TouchdownSpeed.Value);
             }
+            // After the mode is established: EnterPhysics zeroes peaks.
+            vessel.RestorePeaks(v.PeakDynamicPressure, v.PeakHeatFluxProxy);
             controller.Register(vessel);
         }
         return new LoadResult(system, clock, controller);
@@ -175,6 +180,7 @@ public static class SaveGame
         double MassKg, double ExhaustVelocity,
         double ThrustNewtons, VecDto ThrustDirection,
         double DragArea,
+        double PeakDynamicPressure, double PeakHeatFluxProxy,
         OrbitDto Orbit, VecDto? Position, VecDto? Velocity,
         VecDto? LandedBodyFixed, double? TouchdownSpeed);
 }

@@ -138,22 +138,26 @@ public sealed class SimulationModeController
 
         // Integrate FIRST, mutate nothing until every vessel succeeds: a
         // depletion throw must leave the clock and all vessels exactly as
-        // they were (atomicity — review wf_54df589b-40a).
-        List<(Vessel Vessel, PhysicsIntegrator.PhysicsState State, long? LandedAtTick)>? staged = null;
+        // they were (atomicity — review wf_54df589b-40a). Atmospheric peaks
+        // accumulate in locals for the same reason.
+        List<(Vessel Vessel, PhysicsIntegrator.PhysicsState State, long? LandedAtTick,
+              double PeakQ, double PeakHeat)>? staged = null;
         foreach (Vessel vessel in _vessels)
         {
             if (vessel.Mode != VesselMode.Physics)
                 continue;
+            Vec3d angularVelocity = vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
             PhysicsIntegrator.DragEnvironment? drag =
-                vessel.DragArea > 0.0 && vessel.Parent.Atmosphere is { } atmosphere
+                vessel.DragArea > 0.0 && vessel.Parent.Atmosphere is { } dragAtmosphere
                     ? new PhysicsIntegrator.DragEnvironment(
-                        atmosphere, vessel.Parent.Radius,
-                        vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero,
+                        dragAtmosphere, vessel.Parent.Radius, angularVelocity,
                         vessel.DragArea)
                     : null;
             var state = new PhysicsIntegrator.PhysicsState(
                 vessel.PhysicsPosition, vessel.PhysicsVelocity, vessel.MassKg);
             long? landedAtTick = null;
+            double peakQ = 0.0;
+            double peakHeat = 0.0;
             for (long i = 0; i < ticks; i++)
             {
                 state = PhysicsIntegrator.Step(
@@ -168,16 +172,38 @@ public sealed class SimulationModeController
                     landedAtTick = _clock.TickCount + i + 1;
                     break;
                 }
+                // Peak q / heat-flux tracking (Phase 8): sampled at every
+                // substep boundary while inside the atmosphere, independent
+                // of DragArea (mirrors the uniform forced-entry rule). The
+                // touchdown-crossing substep is excluded above — its state
+                // is below the analytic surface, where the density profile
+                // would extrapolate non-physically.
+                if (vessel.Parent.Atmosphere is { } atmosphere)
+                {
+                    double density = atmosphere.DensityAt(
+                        state.Position.Length - vessel.Parent.Radius);
+                    if (density > 0.0)
+                    {
+                        double airSpeed = AtmospherePhysics.AirRelativeVelocity(
+                            state.Position, state.Velocity, angularVelocity).Length;
+                        peakQ = Math.Max(peakQ,
+                            AtmospherePhysics.DynamicPressure(density, airSpeed));
+                        peakHeat = Math.Max(peakHeat,
+                            AtmospherePhysics.HeatFluxProxy(density, airSpeed));
+                    }
+                }
             }
-            (staged ??= []).Add((vessel, state, landedAtTick));
+            (staged ??= []).Add((vessel, state, landedAtTick, peakQ, peakHeat));
         }
 
         _clock.Advance(ticks);
         List<Vessel>? touchedDown = null;
         if (staged is not null)
         {
-            foreach ((Vessel vessel, PhysicsIntegrator.PhysicsState state, long? landedTick) in staged)
+            foreach ((Vessel vessel, PhysicsIntegrator.PhysicsState state, long? landedTick,
+                      double peakQ, double peakHeat) in staged)
             {
+                vessel.RecordAtmosphericPeaks(peakQ, peakHeat);
                 if (landedTick is not { } tick)
                 {
                     vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
@@ -208,7 +234,8 @@ public sealed class SimulationModeController
 
         if (touchedDown is not null)
             foreach (Vessel vessel in touchedDown)
-                Touchdown?.Invoke(vessel);
+                if (_vessels.Contains(vessel))   // a handler may Remove a later entry (Phase 8)
+                    Touchdown?.Invoke(vessel);
     }
 
     /// <summary>Raised after a vessel touches down (Phase 7). Inspect
@@ -236,6 +263,14 @@ public sealed class SimulationModeController
 
     private void ExecuteManeuver(Vessel vessel, ManeuverNode node)
     {
+        // Registration guard (Phase 8, review wf_ada46826-c17): the mode
+        // check below is not enough — a vessel Removed while still on rails
+        // would otherwise execute the burn and re-arm a zombie transition
+        // event through RescheduleTransition. Removed vessels no-op; the
+        // handle's Fired flag still sets (scheduler semantics, matching the
+        // rails-only skip).
+        if (!_vessels.Contains(vessel))
+            return;
         if (vessel.Mode != VesselMode.Rails)
             return;
         double t = _clock.CurrentSeconds;   // == the node's tick, exactly
@@ -356,6 +391,118 @@ public sealed class SimulationModeController
                 $"'{vessel.Parent.Name}'.", nameof(orbit));
         vessel.EnterRails(orbit);
         RescheduleTransition(vessel);
+    }
+
+    /// <summary>
+    /// Splits a PHYSICS-mode vessel (Phase 8): a new debris/stage vessel is
+    /// created at the source's exact position, registered, and left in
+    /// PHYSICS mode; the source keeps integrating with the remaining mass.
+    /// <paramref name="relativeSeparationVelocity"/> (debris minus
+    /// remainder, parent-inertial frame; <see cref="Vec3d.Zero"/> allowed)
+    /// is applied as a mass-weighted, momentum-conserving split:
+    /// v_d = v + Δv·(m_r/m), v_r = v − Δv·(m_d/m), so
+    /// m_d·v_d + m_r·v_r = m·v to FP64 rounding — a spring pushes both
+    /// ways. Positions stay coincident at the split tick; the Δv separates
+    /// the trajectories from the next tick on. Tick-boundary operation like
+    /// every chokepoint call. Design record:
+    /// docs/PROPOSAL-VESSEL-LIFECYCLE.md.
+    /// </summary>
+    /// <exception cref="ArgumentException">Source unregistered.</exception>
+    /// <exception cref="InvalidOperationException">Source not in PHYSICS
+    /// mode (staging happens under thrust; rails-mode separation is out of
+    /// scope).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Debris mass outside
+    /// (0, source.MassKg), non-finite separation velocity, or invalid
+    /// debris drag area / exhaust velocity.</exception>
+    public Vessel Separate(
+        Vessel source, string debrisName, double debrisMassKg,
+        in Vec3d relativeSeparationVelocity,
+        double debrisDragArea = 0.0, double debrisExhaustVelocity = 3000.0)
+    {
+        RequireRegistered(source);
+        if (source.Mode != VesselMode.Physics)
+            throw new InvalidOperationException(
+                $"'{source.Name}' is not in physics mode — separation is a PHYSICS-only " +
+                "operation (docs/PROPOSAL-VESSEL-LIFECYCLE.md).");
+        if (!double.IsFinite(debrisMassKg) ||
+            debrisMassKg <= 0.0 || debrisMassKg >= source.MassKg)
+            throw new ArgumentOutOfRangeException(nameof(debrisMassKg), debrisMassKg,
+                $"Debris mass must be finite and inside (0, {source.MassKg}).");
+        if (!double.IsFinite(relativeSeparationVelocity.X) ||
+            !double.IsFinite(relativeSeparationVelocity.Y) ||
+            !double.IsFinite(relativeSeparationVelocity.Z))
+            throw new ArgumentOutOfRangeException(nameof(relativeSeparationVelocity));
+
+        double mass = source.MassKg;
+        double remainderMass = mass - debrisMassKg;   // bit-exact by construction
+        Vec3d velocity = source.PhysicsVelocity;
+        Vec3d debrisVelocity =
+            velocity + relativeSeparationVelocity * (remainderMass / mass);
+        Vec3d remainderVelocity =
+            velocity - relativeSeparationVelocity * (debrisMassKg / mass);
+
+        // The Vessel ctor demands rails elements whose mu matches the parent,
+        // and a physics-mode source's stored Orbit can be stale across SOI
+        // reparenting. A deterministic circular placeholder keeps the ctor
+        // honest; it is never read in PHYSICS mode (same as every physics
+        // vessel's Orbit today) and round-trips through saves byte-identically.
+        var placeholder = new OrbitalElements(
+            source.PhysicsPosition.Length, 0.0, 0.0, 0.0, 0.0, 0.0,
+            _clock.CurrentSeconds, source.Parent.GravitationalParameter);
+        var debris = new Vessel(debrisName, source.Parent, placeholder,
+            debrisMassKg, debrisExhaustVelocity)
+        {
+            DragArea = debrisDragArea,
+        };
+        // PHYSICS before Register, so registration never predicts (and
+        // schedules) a transition event from the placeholder elements.
+        debris.EnterPhysics(new OrbitalState(source.PhysicsPosition, debrisVelocity));
+        Register(debris);
+        source.ApplySeparationImpulse(remainderVelocity, remainderMass);
+        return debris;
+    }
+
+    /// <summary>
+    /// Sets a vessel's mass (and optionally vₑ) outright (Phase 8) — the
+    /// primitive behind stage jettison without tracked debris, engine
+    /// swaps, and any future game-side refuel. Any mode, tick-boundary.
+    /// Policy-free by ratified ruling (2026-07-13): the engine does NOT
+    /// enforce monotonic decrease — propellant accounting is game-side.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Non-finite or
+    /// non-positive mass or exhaust velocity.</exception>
+    public void SetMassProperties(Vessel vessel, double massKg,
+        double? exhaustVelocity = null)
+    {
+        RequireRegistered(vessel);
+        if (!double.IsFinite(massKg) || massKg <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(massKg), massKg,
+                "Mass must be finite and > 0.");
+        if (exhaustVelocity is { } ve && (!double.IsFinite(ve) || ve <= 0.0))
+            throw new ArgumentOutOfRangeException(nameof(exhaustVelocity), ve,
+                "Exhaust velocity must be finite and > 0.");
+        vessel.SetMassPropertiesInternal(massKg, exhaustVelocity);
+    }
+
+    /// <summary>
+    /// Unregisters a vessel (Phase 8) — the inverse of
+    /// <see cref="Register"/>, and what a game-side burning-up rule calls
+    /// after deciding destruction. Cancels the vessel's engine-scheduled
+    /// transition event (atmosphere entry / SOI). Outstanding maneuver
+    /// events for it stay queued and fire as no-ops with the handle's
+    /// Fired flag set (matching the rails-only skip's observable
+    /// semantics). Legal from event and <see cref="Touchdown"/> callbacks —
+    /// those run between integration chunks. The engine NEVER calls this
+    /// itself: destruction is a game rule.
+    /// </summary>
+    /// <exception cref="ArgumentException">Vessel not registered (including
+    /// double-removal).</exception>
+    public void Remove(Vessel vessel)
+    {
+        RequireRegistered(vessel);
+        if (_transitionEvents.Remove(vessel, out SimEventHandle? pending))
+            Scheduler.Cancel(pending);
+        _vessels.Remove(vessel);
     }
 
     /// <summary>

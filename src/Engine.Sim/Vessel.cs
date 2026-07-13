@@ -78,11 +78,15 @@ public sealed class Vessel
     /// endpoint for render interpolation in physics mode.</summary>
     public Vec3d PreviousPhysicsPosition { get; private set; }
 
-    /// <summary>Current mass, kg. Depletes while thrusting (ṁ = −T/vₑ).</summary>
+    /// <summary>Current mass, kg. Depletes while thrusting (ṁ = −T/vₑ);
+    /// mutable outright only via the chokepoint's
+    /// <c>SetMassProperties</c> / <c>Separate</c> (Phase 8).</summary>
     public double MassKg { get; private set; }
 
-    /// <summary>Effective exhaust velocity vₑ, m/s.</summary>
-    public double ExhaustVelocity { get; }
+    /// <summary>Effective exhaust velocity vₑ, m/s. Changes only via the
+    /// chokepoint's <c>SetMassProperties</c> (Phase 8 — engine swaps are a
+    /// staging concern; the public surface stays get-only).</summary>
+    public double ExhaustVelocity { get; private set; }
 
     private double _thrustNewtons;
 
@@ -129,6 +133,20 @@ public sealed class Vessel
     /// speed was survivable is a game rule (Phase 7 design record).</summary>
     public double TouchdownSpeed { get; private set; }
 
+    /// <summary>Peak dynamic pressure q = ½·ρ·v², Pa, seen since this
+    /// vessel last entered PHYSICS mode (Phase 8). Updated per RK4 substep
+    /// while inside an atmosphere — independent of <see cref="DragArea"/>,
+    /// mirroring the uniform forced-entry rule — so 4× warp cannot skip a
+    /// between-frame peak. Zeroed on physics entry; frozen on mode exit
+    /// for post-mortem reads. Whether the peak was survivable is a game
+    /// rule, same stance as <see cref="TouchdownSpeed"/>.</summary>
+    public double PeakDynamicPressure { get; private set; }
+
+    /// <summary>Peak stagnation heat-flux proxy √ρ·v³ (PRECISION.md §24
+    /// units) seen since the last physics entry (Phase 8). Same update,
+    /// zeroing, and freezing rules as <see cref="PeakDynamicPressure"/>.</summary>
+    public double PeakHeatFluxProxy { get; private set; }
+
     /// <summary>
     /// Parent-relative state. Rails: analytic evaluation at
     /// <paramref name="timeSeconds"/> (any time, any warp). Landed:
@@ -172,6 +190,8 @@ public sealed class Vessel
         PhysicsPosition = state.Position;
         PhysicsVelocity = state.Velocity;
         PreviousPhysicsPosition = state.Position;
+        PeakDynamicPressure = 0.0;
+        PeakHeatFluxProxy = 0.0;
         Mode = VesselMode.Physics;
     }
 
@@ -208,5 +228,42 @@ public sealed class Vessel
         PhysicsPosition = position;
         PreviousPhysicsPosition = position;
         PhysicsVelocity = velocity;
+    }
+
+    // ---- Phase 8 chokepoint-only mutators -------------------------------
+
+    /// <summary>Separation recoil on the remaining stage: new velocity and
+    /// mass, position untouched (the halves are coincident at the split
+    /// tick). NOT EnterPhysics — the source stays in PHYSICS and its
+    /// atmospheric peaks survive the split.</summary>
+    internal void ApplySeparationImpulse(in Vec3d velocity, double massKg)
+    {
+        PhysicsVelocity = velocity;
+        MassKg = massKg;
+    }
+
+    internal void SetMassPropertiesInternal(double massKg, double? exhaustVelocity)
+    {
+        MassKg = massKg;
+        if (exhaustVelocity is { } ve)
+            ExhaustVelocity = ve;
+    }
+
+    /// <summary>Folds one substep's atmospheric readouts into the running
+    /// peaks (monotone max — order-independent within a chunk).</summary>
+    internal void RecordAtmosphericPeaks(double dynamicPressure, double heatFluxProxy)
+    {
+        if (dynamicPressure > PeakDynamicPressure)
+            PeakDynamicPressure = dynamicPressure;
+        if (heatFluxProxy > PeakHeatFluxProxy)
+            PeakHeatFluxProxy = heatFluxProxy;
+    }
+
+    /// <summary>Save-load restore of frozen peaks (schema v3). Called after
+    /// the mode is established — EnterPhysics zeroes them first.</summary>
+    internal void RestorePeaks(double dynamicPressure, double heatFluxProxy)
+    {
+        PeakDynamicPressure = dynamicPressure;
+        PeakHeatFluxProxy = heatFluxProxy;
     }
 }
