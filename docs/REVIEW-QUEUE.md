@@ -2,6 +2,12 @@
 
 ## Phase 8 — IMPLEMENTED 2026-07-13 (rulings given by Noah directly)
 
+**UAT verdict (Noah, 2026-07-13): "Things look good" — PASS.** The five
+implementation decisions below and the demo flight profile stand
+RATIFIED (no vetoes; flag before changing any of them). Phase 8 is
+complete: rulings → implementation → acceptance (a)–(g) → adversarial
+review (3 confirmed findings fixed with mutant-killing tests) → UAT.
+
 Noah answered the proposal's four open questions in-session, all as
 recommended: **approved as Phase 8**, **peak readouts IN** (save v3, v2
 rejected without migration), **SetMassProperties policy-free** (increases
