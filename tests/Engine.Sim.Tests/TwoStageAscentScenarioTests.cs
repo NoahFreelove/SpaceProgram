@@ -134,15 +134,16 @@ public class TwoStageAscentScenarioTests
         while (booster.Mode == VesselMode.Rails && safety++ < 10_000)
             controller.Advance(1_000_000);
         Assert.Equal(VesselMode.Physics, booster.Mode);   // exact-tick forced entry
-        Assert.Equal(4, controller.ClampWarp(1_000_000)); // reentry clamps the world
+        Assert.Equal(SimulationModeController.MaxPhysicsWarpFactor,
+            controller.ClampWarp(1_000_000));             // reentry clamps the world
 
         // ---- Burning-up rule (game-side): threshold on the ENGINE's peak
-        // heat readout — 4x warp cannot skip the between-frame maximum ----
+        // heat readout — physics warp cannot skip the between-frame maximum
         double removalAltitude = double.NaN;
         safety = 0;
         while (safety++ < 400_000)
         {
-            controller.Advance(1_000_000);   // clamped to 4 while the booster flies
+            controller.Advance(1_000_000);   // clamped while the booster flies
             if (booster.Mode != VesselMode.Physics)
                 break;                        // survived to touchdown: profile broken
             if (booster.PeakHeatFluxProxy >= BurnUpHeatProxy)

@@ -15,10 +15,16 @@ namespace Engine.Sim;
 /// <para>
 /// Per fixed step the app calls <see cref="Advance"/> with the requested
 /// warp factor. Physics mode is warp-limited to
-/// <see cref="MaxPhysicsWarpFactor"/> (4x — each warp multiple costs one
-/// full RK4 substep of dt per tick, and 4 substeps/tick at 50 ticks/s is
-/// the budget we accept; beyond that, put the vessel on rails). Rails
-/// vessels are untouched by Advance — they are pure functions of time.
+/// <see cref="MaxPhysicsWarpFactor"/> (each warp multiple costs one full
+/// RK4 substep of dt per tick — substep LENGTH never changes, so accuracy
+/// per sim-second is warp-independent and the cap is purely a per-frame
+/// CPU budget, PRECISION.md §30; beyond it, put the vessel on rails).
+/// While any vessel is integrating, Advance splits its clock jumps into
+/// chunks of at most <see cref="PhysicsChunkTicks"/> ticks so the
+/// per-chunk SOI safety net keeps its Phase-4 cadence at any warp —
+/// raising warp changes wall-clock speed only, bit-exactly (test-pinned).
+/// Rails vessels are untouched by Advance — they are pure functions of
+/// time.
 /// </para>
 /// <para>
 /// SOI transitions are checked every Advance for every vessel, rails or
@@ -50,8 +56,16 @@ public sealed class SimulationModeController
     /// </summary>
     public SimEventScheduler Scheduler { get; }
 
-    /// <summary>Physics-mode warp ceiling (PRECISION.md §16).</summary>
-    public const long MaxPhysicsWarpFactor = 4;
+    /// <summary>Physics-mode warp ceiling (PRECISION.md §16, raised 4→100
+    /// in §30). Sits exactly on a <see cref="TimeWarp"/> ladder rung so the
+    /// warp UI can request it directly.</summary>
+    public const long MaxPhysicsWarpFactor = 100;
+
+    /// <summary>Max ticks per integrating chunk (PRECISION.md §30). The SOI
+    /// safety net, touchdown handling, and event checks run per chunk;
+    /// holding chunks to the ORIGINAL 4-tick cap means raising
+    /// <see cref="MaxPhysicsWarpFactor"/> never coarsens them.</summary>
+    private const long PhysicsChunkTicks = 4;
 
     /// <summary>All registered vessels, in registration order.</summary>
     public IReadOnlyList<Vessel> Vessels => _vessels;
@@ -119,6 +133,11 @@ public sealed class SimulationModeController
                 }
                 chunk = Math.Min(chunk, distance);
             }
+            // Integrating chunks are capped at the Phase-4 cadence so the
+            // per-chunk SOI safety net is no coarser at 100x than it was at
+            // 4x (§30). Rails-only advances stay one analytic jump.
+            if (AnyPhysicsVessel)
+                chunk = Math.Min(chunk, PhysicsChunkTicks);
 
             StepBy(chunk);
             remaining -= chunk;

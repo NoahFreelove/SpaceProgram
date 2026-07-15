@@ -8,7 +8,7 @@ namespace Engine.Sim.Tests;
 /// <summary>Phase 7 end-to-end: the Demo.Phase7 walk, headless — deorbit
 /// ellipse on rails, exact-tick forced entry under max warp, capped-warp
 /// descent through drag, touchdown. Pins that the reentry PROGRESSES under
-/// the 4x physics warp clamp (Noah's UAT read the slow thin-air coast as
+/// the physics warp clamp (Noah's UAT read the slow thin-air coast as
 /// frozen) and measures how long it takes.</summary>
 public class ReentryScenarioTests
 {
@@ -62,7 +62,7 @@ public class ReentryScenarioTests
         safety = 0;
         while (vessel.Mode == VesselMode.Physics && safety++ < 400_000)
         {
-            controller.Advance(1_000_000);   // clamps to 4 ticks per call
+            controller.Advance(1_000_000);   // physics warp clamp applies
             if (vessel.Mode != VesselMode.Physics)
                 break;
             double altitude = vessel.PhysicsPosition.Length - home.Radius;

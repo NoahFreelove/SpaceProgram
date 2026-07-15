@@ -170,7 +170,7 @@ public class ModeControllerTests
     // Physics behavior and chokepoint discipline
     // ------------------------------------------------------------------
     [Fact]
-    public void PhysicsWarp_IsClampedToFour_RailsWarpIsNot()
+    public void PhysicsWarp_IsClampedToMax_RailsWarpIsNot()
     {
         (_, SimClock clock, SimulationModeController controller, Vessel vessel) = Setup();
 
@@ -178,8 +178,9 @@ public class ModeControllerTests
         Assert.Equal(1_000_000L, clock.TickCount);
 
         controller.SwitchToPhysics(vessel);
-        Assert.Equal(4L, controller.Advance(1_000_000));           // physics: clamped
-        Assert.Equal(1_000_004L, clock.TickCount);
+        const long max = SimulationModeController.MaxPhysicsWarpFactor;
+        Assert.Equal(max, controller.Advance(1_000_000));          // physics: clamped
+        Assert.Equal(1_000_000L + max, clock.TickCount);
 
         controller.SwitchToRails(vessel);
         Assert.Equal(100L, controller.Advance(100));

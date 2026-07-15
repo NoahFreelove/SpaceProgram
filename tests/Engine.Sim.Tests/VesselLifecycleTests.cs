@@ -187,8 +187,10 @@ public class VesselLifecycleTests
         controller.Register(vessel);
         controller.SwitchToPhysics(vessel);
 
-        Assert.Equal(4, controller.ClampWarp(1_000_000));
-        Assert.Equal(4, controller.Advance(1_000_000));
+        Assert.Equal(SimulationModeController.MaxPhysicsWarpFactor,
+            controller.ClampWarp(1_000_000));
+        Assert.Equal(SimulationModeController.MaxPhysicsWarpFactor,
+            controller.Advance(1_000_000));
 
         controller.Remove(vessel);
         Assert.Equal(1_000_000, controller.ClampWarp(1_000_000));
