@@ -20,7 +20,7 @@ namespace Demo.Phase8;
 /// halves recoil). <c>SetMassProperties</c> swaps the upper stage to its
 /// vacuum engine (vₑ 3000 → 4500), which burns horizontal-lock to a
 /// 160 km periapsis and goes rails. The booster coasts on rails to its
-/// EXACT-TICK forced atmosphere entry, reenters under the 4x physics
+/// EXACT-TICK forced atmosphere entry, reenters under the physics warp
 /// clamp with live q / heat readouts and engine-tracked running PEAKS,
 /// and a demo-side burning-up rule <c>Remove</c>s it when the peak heat
 /// proxy crosses the threshold — the moment it is gone, warp un-clamps.
@@ -247,7 +247,7 @@ public sealed class Phase8App : IEngineApp
 
     /// <summary>The game-side burning-up rule the whole phase exists to
     /// support: threshold on the ENGINE's peak heat readout (tracked per
-    /// RK4 substep — 4x warp cannot skip the between-frame maximum), then
+    /// RK4 substep — physics warp cannot skip the between-frame maximum), then
     /// <c>Remove</c>. The engine never destroys vessels itself.</summary>
     private void RunBurningUpRule()
     {
@@ -465,7 +465,9 @@ public sealed class Phase8App : IEngineApp
         ImGui.Begin("Phase 8 — staging, mass properties, burning up");
         ImGui.Text($"warp = {_warp.Factor:N0}x (applied {_advancedTicks:N0})   " +
                    $"t = {t.ToString("0.0", CultureInfo.InvariantCulture)} s   " +
-                   $"clamp = {(_controller.AnyPhysicsVessel ? "4x (physics)" : "free")}");
+                   $"clamp = {(_controller.AnyPhysicsVessel
+                       ? $"{SimulationModeController.MaxPhysicsWarpFactor}x (physics)"
+                       : "free")}");
 
         VesselBlock("Stack / upper stage", _stack, t);
         if (_booster is { } booster)
@@ -532,9 +534,11 @@ public sealed class Phase8App : IEngineApp
             "burns horizontal until Pe > 160 km.",
         _ when BoosterFlying && _booster!.Mode == VesselMode.Rails =>
             "Warp with '.' — the clock stops at the booster's EXACT atmosphere-" +
-            "entry tick and re-clamps to 4x while it reenters. Tab to watch it.",
+            "entry tick and re-clamps to " +
+            $"{SimulationModeController.MaxPhysicsWarpFactor}x while it reenters. " +
+            "Tab to watch it.",
         _ when BoosterFlying =>
-            "Booster reentering under the 4x clamp. Its PEAK heat readout is " +
+            "Booster reentering under the physics warp clamp. Its PEAK heat is " +
             "engine-tracked per substep — the burning-up rule Removes it at " +
             "5e8. (A shallow entry can survive to touchdown instead.)",
         _ =>

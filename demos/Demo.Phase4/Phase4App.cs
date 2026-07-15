@@ -18,7 +18,7 @@ namespace Demo.Phase4;
 /// normal±/radial±); hold F to burn along it and watch the live orbit line
 /// and Ap/Pe markers respond; P again recovers rails elements. L replaces
 /// the orbit with a computed Luna-intercept transfer — warp up (physics
-/// warp clamps at 4x; go rails for 1e6x) and watch the SOI handoff reparent
+/// warp clamps at 100x; go rails for 1e6x) and watch the SOI handoff reparent
 /// it to Luna. Camera is the map camera (UAT round 2): RMB-drag rotates
 /// around the vessel, scroll zooms, V resets the view — same controls as
 /// the Phase 3/7 demos.
@@ -507,7 +507,9 @@ public sealed class Phase4App : IEngineApp
 
         ImGui.SeparatorText("Time");
         ImGui.Text($"warp = {_warp.Factor:N0}x requested, {_appliedWarp:N0}x applied" +
-                   (_appliedWarp < _warp.Factor ? "  (physics clamp: 4x max)" : ""));
+                   (_appliedWarp < _warp.Factor
+                       ? $"  (physics clamp: {SimulationModeController.MaxPhysicsWarpFactor}x max)"
+                       : ""));
         ImGui.Text($"t = {t.ToString("R", CultureInfo.InvariantCulture)} s   tick = {_clock.TickCount:N0}");
 
         ImGui.SeparatorText("Controls");

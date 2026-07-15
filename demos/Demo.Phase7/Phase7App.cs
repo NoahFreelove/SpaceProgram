@@ -15,7 +15,8 @@ namespace Demo.Phase7;
 /// <summary>
 /// Phase 7 demo: full reentry-and-return around a rotating, atmosphere-
 /// bearing Terra. D executes a deorbit burn (retrograde until the periapsis
-/// reads zero — steep, so reentry fits the 4x physics-warp budget); the forced rails→physics switch fires at the exact
+/// reads zero — a steep profile, ratified back when the physics warp cap
+/// was 4x and kept as-is); the forced rails→physics switch fires at the exact
 /// atmosphere-entry tick; drag against the co-rotating air decelerates the
 /// vessel (watch q and the heat proxy spike); touchdown snaps it LANDED,
 /// where it rides the planet's spin at any warp. T takes off again —
@@ -25,7 +26,7 @@ public sealed class Phase7App : IEngineApp
 {
     private const double TakeoffThrust = 60_000.0;   // N
     private const double DeorbitThrust = 10_000.0;   // N
-    private const double DeorbitPeriapsisAltitude = 0.0;   // m — steep entry: the 4x physics cap makes shallow coasts real-time slow
+    private const double DeorbitPeriapsisAltitude = 0.0;   // m — steep entry (ratified profile; predates the §30 warp-cap raise)
     // The integrator refuses (throws) rather than integrate a depleted
     // vessel — fuel management is the game's job, so the demo cuts thrust
     // at this floor (dry mass + margin).
@@ -241,7 +242,8 @@ public sealed class Phase7App : IEngineApp
                     // demo and warp sat clamped at 4x the whole coast).
                     _controller.SwitchToRails(_vessel);
                     _status = "On rails, coasting to entry. Warp freely — " +
-                              "it stops at the exact entry tick and re-clamps to 4x.";
+                              "it stops at the exact entry tick and re-clamps to " +
+                              $"{SimulationModeController.MaxPhysicsWarpFactor}x.";
                 }
                 break;
             case Burn.Takeoff:
@@ -493,8 +495,9 @@ public sealed class Phase7App : IEngineApp
             "Press D to deorbit (retro burn until Pe reads ~0 km, then back on rails).",
         VesselMode.Rails =>
             "Warp with '.' — the clock stops EXACTLY at the atmosphere-entry " +
-            "tick (cyan ring) and warp re-clamps to 4x. Zoom to the ship: the " +
-            "yellow line passes through it at any zoom.",
+            $"tick (cyan ring) and warp re-clamps to " +
+            $"{SimulationModeController.MaxPhysicsWarpFactor}x. Zoom to the ship: " +
+            "the yellow line passes through it at any zoom.",
         VesselMode.Physics when _activeBurn == Burn.Deorbit =>
             "Burning retrograde... watch Pe fall toward 60 km.",
         VesselMode.Physics when _activeBurn == Burn.Takeoff =>
@@ -503,9 +506,10 @@ public sealed class Phase7App : IEngineApp
             "needs staging (game-side, later). Auto-cuts at the fuel floor, " +
             "flips blunt, arcs over, reenters, lands.",
         VesselMode.Physics =>
-            "Reentry (~1-2 min real time: physics warp is capped at 4x by the " +
-            "ratified limit). Watch q/heat spike and air-rel speed bleed toward " +
-            "0; inertial settles near ~465 m/s. Touchdown is automatic.",
+            "Reentry (seconds of real time at the " +
+            $"{SimulationModeController.MaxPhysicsWarpFactor}x physics cap, §30). " +
+            "Watch q/heat spike and air-rel speed bleed toward 0; inertial " +
+            "settles near ~465 m/s. Touchdown is automatic.",
         _ => "Landed. Warp a day ('.') — the ground carries you (watch Terra " +
              "label swing around). Then T to take off.",
     };
