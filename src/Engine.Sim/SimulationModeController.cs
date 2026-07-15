@@ -21,10 +21,13 @@ namespace Engine.Sim;
 /// CPU budget, PRECISION.md §30; beyond it, put the vessel on rails).
 /// While any vessel is integrating, Advance splits its clock jumps into
 /// chunks of at most <see cref="PhysicsChunkTicks"/> ticks so the
-/// per-chunk SOI safety net keeps its Phase-4 cadence at any warp —
-/// raising warp changes wall-clock speed only, bit-exactly (test-pinned).
-/// Rails vessels are untouched by Advance — they are pure functions of
-/// time.
+/// per-chunk SOI safety net keeps its Phase-4 cadence at any warp:
+/// warp factors on the same 4-tick grid are bit-identical (100x ≡ 25
+/// calls at the ratified 4x, test-pinned across a live SOI handoff),
+/// and ANY two warps are bit-identical over windows without an SOI
+/// crossing — detection timing is quantized to the chunk grid, which
+/// warp 1 samples more finely. Rails vessels are untouched by Advance —
+/// they are pure functions of time.
 /// </para>
 /// <para>
 /// SOI transitions are checked every Advance for every vessel, rails or
@@ -111,6 +114,17 @@ public sealed class SimulationModeController
     /// therefore advance fewer ticks than requested. Returns the number of
     /// ticks actually advanced.
     /// </summary>
+    /// <remarks>
+    /// Throw semantics (§30): each chunk COMMITS as it completes — it must,
+    /// exact-tick events fire on committed state mid-call. If integration
+    /// throws (propellant depletion), only the failing ≤4-tick chunk is
+    /// discarded; chunks already committed in this call stand, bit-identical
+    /// to a clean run of that many ticks (test-pinned). The return value is
+    /// lost to the exception — a caller that needs the committed tick count
+    /// diffs <see cref="SimClock.TickCount"/> around the call. "Throw ⇒
+    /// nothing happened" holds only for a single-chunk call (warp ≤ 4 with
+    /// no event splitting the window).
+    /// </remarks>
     public long Advance(long requestedWarpFactor)
     {
         if (requestedWarpFactor < 1)

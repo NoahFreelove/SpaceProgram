@@ -166,7 +166,8 @@ public sealed class Phase8App : IEngineApp
         }
         catch (InvalidOperationException exception)
         {
-            // Fail loud, mutate nothing (Advance atomicity): cut thrust and
+            // Fail loud — only the failing ≤4-tick chunk is discarded;
+            // committed ticks stand (§30 throw semantics). Cut thrust and
             // report instead of taking the app down.
             _stack.ThrustNewtons = 0.0;
             _status = $"Thrust cut: {exception.Message}";

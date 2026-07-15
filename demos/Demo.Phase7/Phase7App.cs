@@ -158,9 +158,11 @@ public sealed class Phase7App : IEngineApp
         }
         catch (InvalidOperationException exception)
         {
-            // The engine fails loud and mutates nothing (Advance atomicity)
-            // — e.g. thrusting on a depleted tank. Cut thrust and tell the
-            // pilot instead of taking the whole app down.
+            // The engine fails loud — e.g. thrusting on a depleted tank.
+            // Only the failing ≤4-tick chunk is discarded; ticks already
+            // committed this call stand and stay consistent (§30 throw
+            // semantics). Cut thrust and tell the pilot instead of taking
+            // the whole app down.
             CutThrust($"Thrust cut: {exception.Message}");
         }
     }

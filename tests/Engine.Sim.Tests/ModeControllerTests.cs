@@ -281,6 +281,9 @@ public class ModeControllerTests
     }
 
     // Review wf_54df589b-40a findings, tests written before the fixes:
+    // NOTE (§30): this pins the SINGLE-CHUNK case (warp 1). For multi-chunk
+    // calls the contract is discard-only-the-failing-chunk — pinned at the
+    // 100x cap in PhysicsWarpCapTests.
     [Fact]
     public void Advance_IsAtomic_DepletionThrowLeavesClockAndVesselUntouched()
     {

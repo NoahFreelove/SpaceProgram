@@ -9,9 +9,13 @@ namespace Engine.Sim.Tests;
 /// Phase 6 round 2 (PRECISION.md §30): the physics warp cap raised 4→100.
 /// The load-bearing claim is that physics warp multiplies SUBSTEPS, never
 /// substep length, and that Advance's internal 4-tick chunking keeps the
-/// SOI safety net at its Phase-4 cadence — so a higher cap changes
-/// wall-clock speed only. Both halves are pinned BIT-EXACTLY here: if
-/// either ever drifts, warp would silently change trajectories.
+/// SOI safety net at its Phase-4 cadence — so raising the CAP changes
+/// wall-clock speed only (bit-identity holds between warps on the same
+/// 4-tick chunk grid, and between ANY warps over crossing-free windows;
+/// warp 1 samples the safety net more finely than the grid). Pinned
+/// BIT-EXACTLY here: if either half drifts, warp silently changes
+/// trajectories. Also pinned: the §30 throw semantics — a depletion
+/// throw discards ONLY the failing chunk; committed ticks stand.
 /// </summary>
 public class PhysicsWarpCapTests
 {
@@ -127,6 +131,57 @@ public class PhysicsWarpCapTests
         Assert.Equal(slow.PhysicsPosition, fast.PhysicsPosition);
         Assert.Equal(slow.PhysicsVelocity, fast.PhysicsVelocity);
         Assert.Equal(slow.MassKg, fast.MassKg);
+    }
+
+    // ------------------------------------------------------------------
+    // §30 throw semantics (review wf_fb5afbc0-9f1): a depletion throw
+    // mid-call discards ONLY the failing ≤4-tick chunk. Chunks already
+    // committed in that call stand — "throw ⇒ nothing happened" is a
+    // single-chunk (warp ≤ 4, no event split) guarantee, pinned separately
+    // in ModeControllerTests at warp 1. The committed prefix must be
+    // bit-identical to a clean run of the same tick count.
+    // ------------------------------------------------------------------
+    [Fact]
+    public void DepletionThrowAtMaxWarp_DiscardsOnlyTheFailingChunk()
+    {
+        (Vessel vessel, SimulationModeController controller, SimClock clock) = LeoBurner();
+        long before = clock.TickCount;
+        // ṁ·dt = 20 kg/tick from 1000 kg: depletes on substep 49, inside
+        // the 13th 4-tick chunk of a full-cap call.
+        Assert.Throws<InvalidOperationException>(() => controller.Advance(100));
+
+        long committed = clock.TickCount - before;
+        Assert.InRange(committed, 1, 99);        // partial commit, loud failure
+        Assert.Equal(0, committed % 4);          // whole chunks only (§30)
+
+        (Vessel twin, SimulationModeController twinCtl, _) = LeoBurner();
+        for (long i = 0; i < committed; i++)
+            twinCtl.Advance(1);                  // clean run, never throws
+
+        Assert.Equal(twin.PhysicsPosition, vessel.PhysicsPosition);
+        Assert.Equal(twin.PhysicsVelocity, vessel.PhysicsVelocity);
+        Assert.Equal(twin.MassKg, vessel.MassKg);
+    }
+
+    private static (Vessel, SimulationModeController, SimClock) LeoBurner()
+    {
+        StarSystem system = StarSystem.LoadFromJson(SystemJson);
+        CelestialBody terra = system["Terra"];
+        var clock = new SimClock(0.02);
+        var controller = new SimulationModeController(clock);
+        // Circular 400 km orbit — above the 140 km atmosphere, no events.
+        double r = terra.Radius + 4.0e5;
+        double v = Math.Sqrt(terra.GravitationalParameter / r);
+        var vessel = new Vessel("Guzzler", terra,
+            OrbitalMechanics.FromStateVectors(
+                new Vec3d(r, 0.0, 0.0), new Vec3d(0.0, 0.0, v),
+                terra.GravitationalParameter, 0.0),
+            massKg: 1_000.0);
+        controller.Register(vessel);
+        controller.SwitchToPhysics(vessel);
+        vessel.ThrustNewtons = 3.0e6;            // ṁ = 1000 kg/s at vₑ 3000
+        vessel.ThrustDirection = Vec3d.UnitZ;
+        return (vessel, controller, clock);
     }
 
     private static (Vessel, SimulationModeController, CelestialBody) LunaApproacher()
