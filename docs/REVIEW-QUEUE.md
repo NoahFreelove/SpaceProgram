@@ -1,5 +1,85 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 6 round 2 — physics warp cap 4x → 100x (2026-07-15, delegated)
+
+Noah said "pick up the highest-value unblocked item under the standing
+delegation". That item: the warp-cap question parked at Phase 7 UAT,
+promoted to a logged irritation by Phase 8 (a reentering booster clamps
+GLOBAL warp to 4x for a multi-minute descent — flagged in the proposal
+and at UAT close-out). Full numerics record: PRECISION.md §30.
+
+**FLAG — this amends a ratified decision.** Phase 4 decision 2 ("physics
+warp limit = 4x") is superseded: `MaxPhysicsWarpFactor` is now **100**.
+The amendment is safe by construction — warp multiplies substeps, never
+substep length, so every documented accuracy number is warp-independent
+— and the old "4 substeps/tick" budget predated measurement (§30: full
+cap with 4 worst-case vessels ≈ 60 µs of the 20 ms frame, ~0.3%).
+
+Decisions to ratify or veto:
+1. **Cap = 100**, chosen because it sits exactly on the TimeWarp ladder
+   (UI can request it directly) and because the honest bound is command
+   latching for POLLING autopilots, not CPU: per-frame steering (the
+   style all demos/tests use) updates once per Advance — every 2 s of
+   sim time at the cap vs 0.08 s at the old 4x. Exact-tick control via
+   the public scheduler works at any warp regardless, so this is a
+   feel/QoL bound, not a hard one (review-corrected wording).
+2. **Internal ≤4-tick chunking** (`PhysicsChunkTicks`, private): while
+   any vessel integrates, Advance splits jumps to the ORIGINAL Phase-4
+   cadence, so the SOI safety net / touchdown / event checks are no
+   coarser at 100x than the ratified 4x behavior. Pinned bit-exactly:
+   Advance(100) ≡ 25×Advance(4) across a live Luna SOI handoff, and
+   ≡ 100×Advance(1) with drag+thrust+peaks live (PhysicsWarpCapTests);
+   the chunk cap is red-checked (mutant killed). Rails-only advances
+   remain one analytic jump — 1e6x rails warp never iterates.
+3. **A const, not a knob**: no configurable cap property (Invariant 10 —
+   nothing needs it; a game-side setting can be proposed if the game
+   ever wants machine-dependent caps).
+4. Demo warp-clamp strings now derive from the constant (Phase 4/7/8);
+   flight profiles and ratified demo behavior untouched.
+5. **Depletion-throw semantics changed at warp > 4** (the one behavior
+   regression, caught by the review — my first draft of this entry
+   claimed the opposite): Advance commits each ≤4-tick chunk as it
+   goes (exact-tick events require it), so a depletion throw discards
+   only the failing chunk; at 100x up to 96 ticks of the call stand
+   committed. Per-call "throw ⇒ nothing happened" was already
+   conditional pre-change (an event splitting the window partially
+   committed), but the no-event case WAS fully atomic and now is not.
+   Ruled: document honestly rather than restructure — the committed
+   prefix is bit-identical to a clean run (test-pinned at the cap),
+   both demos' catch blocks only cut thrust and never relied on
+   rollback, and callers can diff SimClock.TickCount. Full record §30.
+
+**UAT (Noah)**: Demo.Phase8 — press L, follow NEXT; after separation,
+warp with '.'. The booster reentry that previously crawled at 4x now
+runs at 100x (clamp readout in the pane header) and is over in seconds;
+the burn-up Remove still un-clamps to 1e6x that instant. Demo.Phase7's
+D-deorbit reentry likewise. 243 tests green (Sim 143 of them).
+
+Adversarial review wf_fb5afbc0-9f1 (3 finders — invariants / numerics-
+claims / test-honesty with live mutation probes — + 2 refuters per
+finding, 27 agents): 12 raw findings, 4 confirmed, 8 refuted. All four
+confirmed were DOCUMENTATION-HONESTY defects in my own first-draft §30 /
+comments, fixed same session before this entry was committed:
+1. [major, two lenses] "Depletion-throw atomicity IMPROVED" was FALSE —
+   see decision 5 above. Fixed: honest §30 item 3, Advance XML throw
+   remarks, both demos' "mutates nothing" comments corrected, and a new
+   pin (DepletionThrowAtMaxWarp_DiscardsOnlyTheFailingChunk: committed
+   prefix ≡ clean run bit-exactly, whole chunks only). The refuters also
+   proved per-call atomicity was already broken pre-change whenever an
+   event split the window — the warp-1 pin only ever covered one chunk.
+2. [major] "raising warp changes wall-clock speed only, bit-exactly at
+   any warp" overclaimed: true on the same 4-tick grid always, true
+   across grids only in crossing-free windows (warp 1 samples the SOI
+   net between grid points). All four doc sites reworded to the precise
+   scope.
+3. [minor] Command-latching rationale overstated — see decision 1.
+Notable refuted findings (correct behavior, kept): PhysicsChunkTicks=2
+mutant survives the suite BECAUSE any fixed chunk grid is internally
+consistent — the pinned claim is cap-independence of cadence, not the
+literal 4 (the 4 is the ratified-behavior anchor, documented not
+pinned); the rails-only fast path (1e6x never iterates) is stated as
+rationale, not a pinned guarantee.
+
 ## Phase 8 — IMPLEMENTED 2026-07-13 (rulings given by Noah directly)
 
 **UAT verdict (Noah, 2026-07-13): "Things look good" — PASS.** The five

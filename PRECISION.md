@@ -228,7 +228,7 @@ documented acceptance (c) threshold.
 Warp limit: physics warp ≤ 4x, enforced by the chokepoint (each warp
 multiple is one full RK4 substep of dt per tick — 4 substeps/tick at
 50 Hz is the accepted budget; beyond that, rails). Rails warp is unlimited
-and unaffected.
+and unaffected. *(Amended 2026-07-15: cap raised to 100x — §30.)*
 Floating origin (flagged for ratification, REVIEW-QUEUE): the contract
 lists floating-origin rebasing for physics mode; in this architecture the
 mechanism already exists structurally. Physics state is parent-relative
@@ -467,3 +467,72 @@ implementations select the same substep. Peaks are zeroed on
 EnterPhysics, frozen on mode exit, and persist through saves: schema v3
 appends the two fields; v2 is rejected without migration (same
 rationale as v1→v2 — no shipped saves exist).
+
+### §30 Physics warp cap raised 4x → 100x (Phase 6 round 2)
+
+Phase 8 turned the 4x cap into a logged irritation: ANY vessel in
+PHYSICS clamps GLOBAL warp, so a reentering booster held the whole sim
+at 4x for a multi-minute descent (flagged in the Phase 8 proposal's
+"gameplay consequence" section and at UAT). This section amends the
+Phase 4 decision "physics warp limit = 4x" (§16).
+
+Why raising the cap is accuracy-free BY CONSTRUCTION: physics warp
+multiplies SUBSTEPS, never substep length. dt stays 0.02 s at any warp,
+so every §16 accuracy number (4th-order convergence, 1e-10/h energy
+drift, 1e-9 round-trips) is per-sim-second and warp-independent. The cap
+was only ever a per-frame CPU budget — and the Phase 4 "4 substeps/tick"
+budget predates any measurement. Measured now (Release, this machine,
+worst case: in-atmosphere, drag + thrust + peak sampling live):
+Advance(100) with 4 physics vessels ≈ 60 µs of the 20 ms frame (~0.3%;
+~150 ns marginal per substep per vessel, the rest per-chunk overhead).
+CPU allows far more than 100x.
+
+What DOES degrade with warp, and how it's handled:
+1. SOI safety-net cadence. The per-chunk safety net ran once per
+   Advance — at warp W a physics vessel could integrate up to W·dt in
+   the wrong gravity field before reparenting. Fixed structurally:
+   while any vessel is integrating, Advance splits its clock jumps into
+   chunks of ≤ 4 ticks (PhysicsChunkTicks = the ORIGINAL cap), so the
+   cadence at 100x is bit-identical to the ratified 4x behavior.
+   Test-pinned: Advance(100) ≡ repeated Advance(4) bit-exactly ACROSS a
+   live Luna SOI handoff, and ≡ repeated Advance(1) with drag, thrust,
+   and peak sampling live (no crossing). Scope of the bit-identity
+   claim, precisely: warps on the SAME 4-tick chunk grid are
+   bit-identical always; warps on different grids (e.g. 1 vs 100) are
+   bit-identical only over windows without an SOI crossing, because
+   detection timing is quantized to the chunk grid and warp 1 samples
+   between grid points (review wf_fb5afbc0-9f1 wording correction).
+   The chunk cap is red-checked: removing it fails the handoff pin
+   (mutant killed 2026-07-15).
+   Rails-only advances are untouched — still one analytic jump, so
+   1e6x rails warp never iterates.
+2. Command latching — for POLLING control only. A per-frame autopilot
+   (the style every demo and test uses) updates between Advance calls,
+   so its effective interval is warp·dt: 0.08 s at 4x, 2 s at 100x.
+   This — not CPU — is the honest reason the cap stops at 100x. It is
+   not a hard engine limit: Scheduler.Schedule is public and Advance
+   splits chunks at event ticks, so a game can already command
+   exact-tick thrust changes at ANY warp via scheduled callbacks
+   (review wf_fb5afbc0-9f1 correction — the first draft of this entry
+   overstated the latch as unconditional).
+3. Depletion-throw semantics at warp > 4 (corrected by review
+   wf_fb5afbc0-9f1 — the first draft claimed atomicity "improved",
+   which was false). Advance commits each ≤4-tick chunk as it
+   completes; it must, because exact-tick events fire on committed
+   state mid-call. A throw therefore discards ONLY the failing chunk:
+   at 100x, up to 96 ticks of that call stand committed, and the
+   committed prefix is bit-identical to a clean run of the same tick
+   count (test-pinned, PhysicsWarpCapTests). Per-call "throw ⇒ nothing
+   happened" was NEVER unconditional — pre-change, a scheduled event
+   splitting the window already produced a partial commit — but the old
+   4x cap made the no-event case fully atomic per call, and at 100x it
+   is not. Callers needing the committed count diff SimClock.TickCount
+   around the call; the clock and every vessel remain mutually
+   consistent (per-chunk staging is unchanged). The warp-1 atomicity
+   pin (single chunk, review wf_54df589b-40a) still holds and stays.
+
+100 sits exactly on the TimeWarp ladder (1, 10, 100, …, 1e6), so the
+warp UI can request the cap directly instead of always displaying a
+clamped value (test-pinned). At 50 fps the cap runs sim time at 100x
+real time: the Demo.Phase7/8 steep reentries (~3-7 sim-minutes) now
+take a few wall-seconds instead of 1-2 minutes.

@@ -206,3 +206,30 @@ Debug pointers: warp stuck at 4x = some debris vessel is still in
 PHYSICS (Remove it or let it land); a maneuver handle Fired but nothing
 happened = the vessel was removed (or on physics) at the burn tick —
 by design. Demo profile numbers live in TwoStageAscentScenarioTests.
+
+## Phase 6 round 2 — physics warp cap 100x (2026-07-15)
+
+Amends the ratified Phase 4 decision "physics warp = 4x" (flagged in
+REVIEW-QUEUE; picked up under the standing delegation after Phase 8
+made it an irritation — a reentering booster clamps GLOBAL warp).
+MaxPhysicsWarpFactor is now 100, a TimeWarp ladder rung.
+
+The two decisions to understand:
+1. Raising the cap is accuracy-free by construction — warp multiplies
+   substeps, never substep length — so the cap was only ever a CPU
+   budget, now actually measured (§30: ~60 µs of the 20 ms frame,
+   worst case, at full cap). The honest bound keeping it at 100x is
+   command latching for POLLING autopilots: per-frame steering updates
+   every warp·dt = 2 s of sim time at the cap (exact-tick control via
+   the public scheduler works at any warp regardless).
+2. Advance now splits integrating jumps into ≤ 4-tick chunks
+   (PhysicsChunkTicks), so the per-chunk SOI safety net keeps the
+   EXACT Phase-4 cadence at any warp — pinned bit-exactly across a
+   live Luna handoff (Advance(100) ≡ 25×Advance(4)), red-checked.
+   Rails-only advances stay one analytic jump. Consequence, honestly
+   stated (§30): a depletion throw mid-call discards only the failing
+   chunk — committed ticks stand; "throw ⇒ nothing happened" is
+   single-chunk-only.
+
+Debug pointer: the Phase 8 note "warp stuck at 4x" now reads "stuck at
+100x" — same cause (a PHYSICS vessel somewhere), same remedies.
