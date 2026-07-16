@@ -69,6 +69,7 @@ public sealed class Phase8App : IEngineApp
     private int _framebufferHeight = 1080;
     private MissionPhase _phase = MissionPhase.Pad;
     private bool _launchPending;
+    private bool _showBoosterLine = true;   // B toggles (Noah's UAT note)
     private bool _focusBooster;
     private bool _focusTogglePending;
     private string _status = "Two-stage stack on the pad, riding the spin.";
@@ -151,6 +152,7 @@ public sealed class Phase8App : IEngineApp
             case Key.Comma: _warp.Decrease(); break;
             case Key.Slash: _warp.Reset(); break;
             case Key.L: _launchPending = true; break;
+            case Key.B: _showBoosterLine = !_showBoosterLine; break;
             case Key.Tab: _focusTogglePending = true; break;
         }
     }
@@ -332,7 +334,7 @@ public sealed class Phase8App : IEngineApp
 
         DrawRing(_atmosphereRing, terraPosition, new Vector4(0.30f, 0.75f, 0.95f, 0.6f));
         _stackLine.Draw(this, _stack, t, new Vector4(0.95f, 0.85f, 0.30f, 1f));
-        if (booster is not null)
+        if (booster is not null && _showBoosterLine)
             _boosterLine.Draw(this, booster, t, new Vector4(0.90f, 0.45f, 0.20f, 1f));
 
         _renderer.EndFrame();
@@ -490,7 +492,7 @@ public sealed class Phase8App : IEngineApp
         ImGui.TextWrapped(_status);
         ImGui.SeparatorText("NEXT");
         ImGui.TextWrapped(NextHint());
-        ImGui.Text("L launch   Tab focus stack/booster   , . / warp   " +
+        ImGui.Text("L launch   Tab focus stack/booster   B booster line   , . / warp   " +
                    "RMB drag rotate   scroll zoom   Esc quit");
         ImGui.End();
     }
