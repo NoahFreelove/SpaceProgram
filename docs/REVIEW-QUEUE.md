@@ -1,6 +1,14 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## PROPOSAL — near-surface visuals & terrain (Phase 9 / 9b) — AWAITING NOAH (2026-07-16)
+## PROPOSAL — near-surface visuals & terrain (Phase 9 / 9b) — RULED (Noah, 2026-07-16)
+
+**Rulings (via AskUserQuestion, all as recommended): (1) stage 1
+APPROVED as Phase 9 — implementation begins under the standing
+workflow; (2) 9b PARKED until stage-1 UAT ("Later — after stage 1
+UAT"); (3) 9b's data package pre-ratified (Terra ~6 km / Luna ~4 km,
+amplitude < atmosphere top, sea-level datum, save v4 with v3 rejected)
+so 9b needs no further ruling to start; (4) SurfaceRadiusAt will be
+PUBLIC when 9b builds it.**
 
 Noah said "continue"; the last Noah-originated open question on the
 queue was the Phase 7 UAT observation "near-surface terrain/LOD

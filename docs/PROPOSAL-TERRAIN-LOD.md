@@ -1,8 +1,9 @@
 # Near-Surface Visuals & Analytic Terrain — LOD sphere + optional heightfield (PROPOSAL v1)
 
-Status: **PROPOSED — awaiting Noah's rulings on the open questions at
-the foot.** No code has been written. Proposed as **Phase 9** (stage 1)
-with an optional, separately-gated **Phase 9b** (stage 2).
+Status: **STAGE 1 ACCEPTED as Phase 9 (Noah, 2026-07-16, all four
+rulings as recommended); stage 2 (9b) PARKED until stage-1 UAT with its
+data/datum/schema package pre-ratified and SurfaceRadiusAt ruled public
+when built.** Original proposal text below (review-corrected revision).
 Adversarially reviewed before reaching Noah (wf_38cbf671-bbe, 55
 agents): 26 raw findings, 9 distinct confirmed — all corrected in this
 revision and marked *(review-corrected)* where substantive; outcome
