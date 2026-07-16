@@ -564,6 +564,13 @@ press L for the Luna transfer, P for physics, zoom the fly camera close
 to the vessel on a hyperbolic leg near Luna: the line must pass through
 the vessel (hyperbolic arc splice). Decisions to ratify: the Phase 6
 round-1 scope itself and the two deferral lists (above).
+*Remote-UAT evidence (2026-07-16, two auto-driven Demo.Phase4 runs at
+identical camera poses — the before-run forces the FBO to 1 sample via
+a worktree-only env switch; 8× pixel pairs plus the Luna flight:
+SOI handoff → PHYSICS on the e=2.72 leg → line through the vessel at
+250 m):
+https://claude.ai/code/artifact/44200c4d-ec57-44cc-adee-39bf908fa99e —
+verdict pending.*
 
 ## Phase 6 — SCOPED AND STARTED 2026-07-13 (delegated continuation)
 
