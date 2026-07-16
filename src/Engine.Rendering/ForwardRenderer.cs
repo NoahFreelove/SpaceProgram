@@ -89,7 +89,9 @@ public sealed class ForwardRenderer : IDisposable
         {
             vec3 p = dir * uPatternScale;
             float fw = max(length(fwidth(p)), 1e-3);
-            float level = log2(fw * 12.0);          // cells ~12 px footprints
+            float level = log2(fw * 24.0);          // cells ~24 px footprints
+                                                     // (12 px showed moire at
+                                                     // grazing mid-distance)
             float l0 = floor(level);
             float a = checkerAt(p, exp2(l0));
             float b = checkerAt(p, exp2(l0 + 1.0));
