@@ -1,6 +1,33 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 9 — IMPLEMENTED 2026-07-16, awaiting Noah's UAT
+## Phase 9 — round 1 PASS; round 2 (pattern + camera up) awaiting verdict
+
+**Round 1 UAT verdict (Noah, 2026-07-16, via the evidence artifact):
+"Pass" — the five queued decisions stand RATIFIED.** Two feature notes
+came with it, built same-day as round 2 (d1cea52 + the 24 px tweak):
+1. "solid blue... hard to determine perspective" → body-fixed
+   procedural checker (fragment reads the raw normal = body-fixed
+   direction; cells auto-size to ~24 px via fwidth cascade; ±17.5%
+   albedo; no assets — the UAT-promoted procedural cousin of the
+   Phase 6 "per-planet textures" candidate). PRECISION §32. Known
+   item for the round-2 verdict: mild moiré at grazing mid-distance.
+2. Camera "should follow the planet's forward vector [in atmosphere]
+   ... universal down when orbiting" → MapCamera.UpVector (new
+   Engine.Platform API; default bit-preserves the ratified Phase 3
+   orientation, test-pinned) + QuatD.FromToRotation (new Engine.Core
+   API, test-pinned incl. antiparallel); demos blend radial→world up
+   by focus altitude + zoom distance. 276 tests green.
+Round-2 evidence at the same artifact URL (label round2-pattern-camera).
+
+**Future scope logged (Noah, same message): "sea level to some
+planets and of course topology."** Topology = Phase 9b, already
+parked-with-data-pre-ratified and cleared to start once round 2
+passes. Sea level: designed as a 9b addendum in
+docs/PROPOSAL-TERRAIN-LOD.md (water sphere at R + seaLevel, splashdown
+= touchdown at the water radius, atmosphere datum untouched, two
+decision points flagged for the 9b ruling round).
+
+## Phase 9 (round 1 detail) — IMPLEMENTED 2026-07-16
 
 Stage 1 of the approved proposal: LodSphereGeometry (pure cubed-sphere
 quadtree) + LodSphereRenderer (GL lifecycle), Demo.Phase9 (THE

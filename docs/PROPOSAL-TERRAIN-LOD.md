@@ -190,6 +190,32 @@ Decisions that keep every Phase 7 number intact:
   height callback (the body's SurfaceRadiusAt), same layering as
   every other Sim→Rendering handoff in the demos.
 
+## 9b addendum — sea level (Noah, 2026-07-16, "in future")
+
+Requested alongside re-affirming topology: "can we also add sea level
+to some planets". Slots into 9b's machinery with no new concepts:
+
+- Per-body `SeaLevelAltitude` (JSON, optional; joins TerrainModel in
+  the schema-v4 bump already costed). The ocean IS the datum sphere
+  rendered at R + seaLevel — a second LOD-sphere draw with a water
+  material, h ≡ 0 by definition (no wave geometry — game-side visual
+  candy later if ever).
+- Physics: touchdown crossing/snap uses
+  max(SurfaceRadiusAt(dir), R + seaLevel) — splashdown is just
+  touchdown at the water radius; LANDED-on-water rides the spin like
+  any LANDED state. Whether landing on water differs from land is a
+  game rule reading Terrain.HeightAt(dir) < seaLevel.
+- Atmosphere datum unchanged (sea level and the ρ₀ datum coincide
+  when seaLevel = 0; a nonzero seaLevel shifts only where splashdown
+  happens, never any §22–§25 number).
+- Forced-entry, SOI, rails: untouched (the water sphere is inside the
+  atmosphere top by the amplitude validation).
+
+Decision points for the 9b ruling round: whether LANDED records
+water-vs-land (proposed: no — game reads h vs seaLevel itself), and
+whether the water material gets transparency (proposed: opaque tinted
+Lambert; transparency is new render state — flag if wanted).
+
 ## What this deliberately does NOT do (both stages)
 
 - No terrain ASSETS: no heightmap import, no glTF terrain, no editor
