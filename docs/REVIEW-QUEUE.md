@@ -6,7 +6,21 @@ Stage 1 of the approved proposal: LodSphereGeometry (pure cubed-sphere
 quadtree) + LodSphereRenderer (GL lifecycle), Demo.Phase9 (THE
 architecture test grounded on a SPINNING body), Demo.Phase7/8 swapped
 off the 256×128 UV-sphere workaround (ground ring deleted). Numerics:
-PRECISION.md §31. 279 tests green (Rendering 73 of them).
+PRECISION.md §31. 271 tests green (Rendering 65 of them; an earlier
+count of 279 mistakenly included 8 refuter probe tests since deleted).
+
+One more finding class surfaced by the remote-UAT capture itself, all
+demo-side, all fixed before the evidence record (95ff44e, 9c4abb2):
+the acceptance auto-orbit inherited Phase 1's world-yaw circle and sank
+underground on a planet (altitude +5.3 → −2.4 m over half a turn); a
+manual 6 km zoom parked the camera at −77 m the same way (manual camera
+now radially clamped to a 1.5 m floor); and the scene opened at the
+terminator in near-darkness (spin now starts at local noon). Engine
+geometry needed no changes; also noted engine behavior: a below-surface
+camera collapses the horizon cull to ~2 patches — never legitimate,
+left as-is. *Remote-UAT evidence:
+https://claude.ai/code/artifact/602f1a24-8b06-4200-8460-c027e1bb0902 —
+verdict pending.*
 
 Decisions to ratify or veto:
 1. Grid 17×17 (N=16); split 1.0 px / merge 0.45 px hysteresis; depth
@@ -64,10 +78,12 @@ the docs commit (closed by this commit), Invariant-2 routing being
 grep-only. 1 agent-refuted (the acceptance-(b) double-precision pin
 mischaracterization).
 
-**Process change (standing, after the cost incident):** no more
-auto-launched multi-agent review workflows. Inline contractor review
-is the default; a workflow runs only when Noah pre-approves an
-explicit cost estimate.
+**Process change (standing; amended by Noah same day):** Noah's
+ruling — "You can use workflows if youd like just one at a time. Its
+more efficient to use sonnet and opus agents instead of fable." So:
+at most ONE workflow in flight, agents pinned to sonnet/opus via
+explicit model overrides (never the fable default), inline review
+remains the cheap default for small diffs.
 
 **UAT (Noah)**: `dotnet run --project demos/Demo.Phase9` — press O and
 watch the cube ride the spinning ground at 5 m (no jitter, gap, or
