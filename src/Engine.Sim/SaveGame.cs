@@ -52,7 +52,7 @@ public static class SaveGame
         }
 
         var dto = new SaveDto(
-            Version: 3,   // v3 (Phase 8): peak q / heat-flux readouts (v2: Phase 7)
+            Version: 4,   // v4 (Phase 9b): terrain + sea level (v3: Phase 8 peaks)
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels);
@@ -66,9 +66,10 @@ public static class SaveGame
     {
         SaveDto dto = JsonSerializer.Deserialize<SaveDto>(json, Options)
             ?? throw new InvalidDataException("Empty save.");
-        // v2 (and v1) rejected without migration — same rule and rationale
-        // as v1→v2: no shipped saves exist (ratified 2026-07-13).
-        if (dto.Version != 3)
+        // Older versions rejected without migration — same rule and
+        // rationale as v1→v2: no shipped saves exist (v4 pre-ratified with
+        // the Phase 9b data package, 2026-07-16).
+        if (dto.Version != 4)
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
         StarSystem system = StarSystem.LoadFromJson(
@@ -155,7 +156,8 @@ public static class SaveGame
 
     private sealed record BodyDto(
         string Name, double Mu, double Radius, OrbitDto? Orbit,
-        RotationDto? Rotation, AtmosphereDto? Atmosphere, List<BodyDto>? Children)
+        RotationDto? Rotation, AtmosphereDto? Atmosphere,
+        TerrainDto? Terrain, double? SeaLevel, List<BodyDto>? Children)
     {
         public static BodyDto From(CelestialBody body)
         {
@@ -171,8 +173,19 @@ public static class SaveGame
                 body.Orbit is { } o ? OrbitDto.From(o) : null,
                 body.Rotation is { } r ? RotationDto.From(r) : null,
                 body.Atmosphere is { } a ? AtmosphereDto.From(a) : null,
+                body.Terrain is { } t ? TerrainDto.From(t) : null,
+                body.SeaLevelAltitude,
                 children);
         }
+    }
+
+    // Field names mirror the StarSystem JSON schema: the save's system
+    // block round-trips through StarSystem.LoadFromJson on load.
+    private sealed record TerrainDto(
+        int Seed, double Amplitude, double FeatureScale, int Octaves)
+    {
+        public static TerrainDto From(in TerrainModel t) => new(
+            t.Seed, t.AmplitudeMeters, t.FeatureScale, t.Octaves);
     }
 
     private sealed record VesselDto(

@@ -197,10 +197,23 @@ public sealed class SimulationModeController
                     state, vessel.Parent.GravitationalParameter,
                     vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity,
                     drag, dt);
-                // Touchdown (Phase 7): the surface is the analytic sphere.
-                // Stop integrating this vessel at the substep that crossed;
-                // it stays on the ground for the remainder of the chunk.
-                if (state.Position.Length <= vessel.Parent.Radius)
+                // Touchdown (Phase 7; surface generalized by Phase 9b):
+                // the surface of record is SurfaceRadiusAt — the datum
+                // sphere unless the body has terrain or an ocean, in which
+                // case the crossing costs one HeightAt per substep (fast
+                // path keeps sphere-only bodies bit-identical to Phase 7).
+                // Stop integrating this vessel at the substep that crossed.
+                double surfaceRadius = vessel.Parent.Radius;
+                if (vessel.Parent.HasElevatedSurface)
+                {
+                    double tSubstep = _clock.ToSeconds(
+                        new SimTime(_clock.TickCount + i + 1));
+                    Vec3d substepBodyFixed = vessel.Parent.Rotation is { } spin
+                        ? spin.ToBodyFixed(state.Position, tSubstep)
+                        : state.Position;
+                    surfaceRadius = vessel.Parent.SurfaceRadiusAt(substepBodyFixed);
+                }
+                if (state.Position.Length <= surfaceRadius)
                 {
                     landedAtTick = _clock.TickCount + i + 1;
                     break;
@@ -246,7 +259,15 @@ public sealed class SimulationModeController
                 // frame at the touchdown tick's time — the ground then
                 // carries the vessel for the rest of the chunk.
                 double tTouchdown = _clock.ToSeconds(new SimTime(tick));
-                Vec3d snapped = state.Position.Normalized() * vessel.Parent.Radius;
+                double snapRadius = vessel.Parent.Radius;
+                if (vessel.Parent.HasElevatedSurface)
+                {
+                    Vec3d touchdownBodyFixed = vessel.Parent.Rotation is { } spin
+                        ? spin.ToBodyFixed(state.Position, tTouchdown)
+                        : state.Position;
+                    snapRadius = vessel.Parent.SurfaceRadiusAt(touchdownBodyFixed);
+                }
+                Vec3d snapped = state.Position.Normalized() * snapRadius;
                 Vec3d angular = vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
                 double impactSpeed = AtmospherePhysics.AirRelativeVelocity(
                     snapped, state.Velocity, angular).Length;

@@ -18,10 +18,30 @@ public sealed class CelestialBody
     internal CelestialBody(
         string name, double gravitationalParameter, double radius,
         CelestialBody? parent, OrbitalElements? orbit,
-        BodyRotation? rotation = null, AtmosphereModel? atmosphere = null)
+        BodyRotation? rotation = null, AtmosphereModel? atmosphere = null,
+        TerrainModel? terrain = null, double? seaLevelAltitude = null)
     {
         rotation?.Validate();
         atmosphere?.Validate();
+        terrain?.Validate();
+        // Phase 9b (pre-ratified): the surface may never poke out of the
+        // atmosphere — rails must always hit the forced-entry event before
+        // any surface exists to hit (the amplitude-vs-atmosphere property
+        // was flagged as unguarded JSON data by review wf_38cbf671).
+        if (atmosphere is { } a)
+        {
+            if (terrain is { } tr && tr.AmplitudeMeters >= a.TopAltitude)
+                throw new ArgumentException(
+                    $"Terrain amplitude {tr.AmplitudeMeters} m must stay below " +
+                    $"the atmosphere top {a.TopAltitude} m on '{name}'.");
+            if (seaLevelAltitude is { } sl && sl >= a.TopAltitude)
+                throw new ArgumentException(
+                    $"Sea level {sl} m must stay below the atmosphere top " +
+                    $"{a.TopAltitude} m on '{name}'.");
+        }
+        if (seaLevelAltitude is { } sea
+            && (!double.IsFinite(sea) || sea <= -radius))
+            throw new ArgumentOutOfRangeException(nameof(seaLevelAltitude));
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Body needs a name.", nameof(name));
         if (!double.IsFinite(gravitationalParameter) || gravitationalParameter <= 0.0)
@@ -48,6 +68,8 @@ public sealed class CelestialBody
         Orbit = orbit;
         Rotation = rotation;
         Atmosphere = atmosphere;
+        Terrain = terrain;
+        SeaLevelAltitude = seaLevelAltitude;
         SoiRadius = parent is null
             ? double.PositiveInfinity
             : orbit!.Value.SemiMajorAxis *
@@ -83,6 +105,31 @@ public sealed class CelestialBody
 
     /// <summary>Atmosphere (Phase 7); null = airless.</summary>
     public AtmosphereModel? Atmosphere { get; }
+
+    /// <summary>Analytic terrain (Phase 9b); null = the exact datum
+    /// sphere, bit-identical to Phase 7 behavior.</summary>
+    public TerrainModel? Terrain { get; }
+
+    /// <summary>Ocean surface altitude above the datum sphere, meters
+    /// (Phase 9b); null = no ocean. Splashdown is simply touchdown at the
+    /// water radius; whether water differs from land is a game rule
+    /// reading <see cref="TerrainModel.HeightAt"/> against this.</summary>
+    public double? SeaLevelAltitude { get; }
+
+    /// <summary>True when the touchdown surface deviates from the datum
+    /// sphere — the mode controller's fast path keys on this.</summary>
+    public bool HasElevatedSurface => Terrain is not null || SeaLevelAltitude is not null;
+
+    /// <summary>THE surface of record (Phase 9b, ruled public): the radius
+    /// a vessel touches down at along <paramref name="bodyFixedDirection"/>
+    /// — solid terrain or the ocean surface, whichever is higher. Pure and
+    /// deterministic; rendering and touchdown both consume this function,
+    /// so the drawn ground IS the physics ground.</summary>
+    public double SurfaceRadiusAt(in Vec3d bodyFixedDirection)
+    {
+        double solid = Radius + (Terrain?.HeightAt(bodyFixedDirection) ?? 0.0);
+        return SeaLevelAltitude is { } sea ? Math.Max(solid, Radius + sea) : solid;
+    }
 
     /// <summary>Altitude of the atmosphere top above the body center,
     /// meters: Radius + TopAltitude, or just Radius when airless — the

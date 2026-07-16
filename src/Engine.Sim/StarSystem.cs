@@ -99,8 +99,13 @@ public sealed class StarSystem
                 atm.Composition ?? "")
             : null;
 
+        TerrainModel? terrain = dto.Terrain is { } ter
+            ? new TerrainModel(ter.Seed, ter.Amplitude, ter.FeatureScale, ter.Octaves)
+            : null;
+
         var body = new CelestialBody(
-            dto.Name, dto.Mu, dto.Radius, parent, orbit, rotation, atmosphere);
+            dto.Name, dto.Mu, dto.Radius, parent, orbit, rotation, atmosphere,
+            terrain, dto.SeaLevel);
         if (!byName.TryAdd(dto.Name, body))
             throw new InvalidDataException($"Duplicate body name '{dto.Name}'.");
 
@@ -123,7 +128,15 @@ public sealed class StarSystem
         OrbitDto? Orbit,
         RotationDto? Rotation,
         AtmosphereDto? Atmosphere,
+        TerrainDto? Terrain,
+        double? SeaLevel,
         BodyDto[]? Children);
+
+    private sealed record TerrainDto(
+        int Seed,
+        double Amplitude,
+        double FeatureScale,
+        int Octaves);
 
     private sealed record RotationDto(
         double Period,
