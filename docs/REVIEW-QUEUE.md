@@ -460,8 +460,8 @@ vessel removed while on rails would have executed the burn and re-armed a
 zombie transition event. Doc corrected: ExecuteManeuver needs a NEW
 registration guard, now stated explicitly (acceptance (d) pins it).
 
-Phase 6 round-1 UAT below remains pending — Demo.Phase4 was relaunched for
-Noah this session (MSAA + hyperbolic-arc steps in the Phase 6 section).
+Phase 6 round-1 UAT passed 2026-07-16 via the remote evidence artifact
+(see its section below).
 
 ## Phase 7 — Atmospheres, rotation, landing (implemented 2026-07-12 night)
 
@@ -548,7 +548,19 @@ post-processing stack (contract-compatible). GL_LINE_SMOOTH rejected
 candidate per the contract's irritation-driven scope; Noah may promote
 it to a defect (UAT-4) instead.
 
-## Phase 6 round 1 — IMPLEMENTED 2026-07-13, awaiting Noah's UAT
+## Phase 6 round 1 — UAT PASS (Noah, 2026-07-16)
+
+**UAT verdict (Noah, 2026-07-16, via the evidence artifact): "msaa is
+better still not perfect but its better for sure. everything else
+looks good" — PASS.** The round-1 scope choice and both deferral lists
+stand RATIFIED. The residual observation is LOGGED as a future
+Noah-scoped candidate (nothing built — irritation-driven scope only):
+orbit-line AA beyond 4× MSAA. Options when/if scoped: bump the FBO
+sample clamp above min(driver max, 4) (one line, but re-verify §26 and
+driver support), or analytic anti-aliased lines (screen-space quads
+with alpha falloff — a real feature, needs a proposal). 4× MSAA cannot
+fully smooth 1 px GL lines; "better, not perfect" is its expected
+ceiling.
 
 Both scoped items shipped (PRECISION §26–§27): 4× MSAA on the offscreen
 FBO (EndFrame blit = resolve; Invariant 4 untouched) and hyperbolic
@@ -570,7 +582,7 @@ a worktree-only env switch; 8× pixel pairs plus the Luna flight:
 SOI handoff → PHYSICS on the e=2.72 leg → line through the vessel at
 250 m):
 https://claude.ai/code/artifact/44200c4d-ec57-44cc-adee-39bf908fa99e —
-verdict pending.*
+verdict: PASS (recorded at the top of this entry).*
 
 ## Phase 6 — SCOPED AND STARTED 2026-07-13 (delegated continuation)
 
