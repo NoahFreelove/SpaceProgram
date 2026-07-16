@@ -54,7 +54,7 @@ public sealed class Phase7App : IEngineApp
     private IPlatformContext? _context;
     private ForwardRenderer? _renderer;
     private ImGuiOverlay? _imgui;
-    private Mesh? _sphereMesh;
+    private LodSphereRenderer? _lodSphere;
     private Mesh? _cubeMesh;
     private double _lastFrameDelta;
     private long _advancedTicks = 1;
@@ -111,11 +111,11 @@ public sealed class Phase7App : IEngineApp
             _renderer.Resize(size.X, size.Y);
         };
 
-        // 256x128: the 64x32 sphere's faces dip up to ~7.7 km below the
-        // true radius — a LANDED vessel (exactly on the analytic sphere)
-        // visibly floated above the mesh (Noah's UAT). 256x128 brings the
-        // sag under ~500 m; the ground ring below anchors the last meters.
-        _sphereMesh = _renderer.CreateMesh(MeshGenerators.UvSphere(256, 128));
+        // Phase 9: the chunked LOD sphere replaces the 256x128 UV-sphere
+        // workaround AND the cosmetic ground ring — patches converge to the
+        // analytic surface wherever the camera looks, so the drawn ground
+        // IS the surface a LANDED vessel sits on (within the 1 px budget).
+        _lodSphere = new LodSphereRenderer(_renderer, new LodSphereGeometry(_terra.Radius));
         _cubeMesh = _renderer.CreateMesh(MeshGenerators.Cube());
         _renderer.SetStarfield(new StarfieldOptions(Seed: 20260711, StarCount: 6144));
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);
@@ -280,14 +280,15 @@ public sealed class Phase7App : IEngineApp
             VerticalFovRadians: Math.PI / 3.0, NearPlaneMeters: 0.05);
         _renderer!.BeginFrame(new FrameContext(camera, _system.Root.AbsolutePosition(t)));
 
-        _renderer.Draw(_sphereMesh!, Material.Lambert(new Vector4(0.25f, 0.50f, 0.95f, 1f)),
-            new WorldTransform(_terra.AbsolutePosition(t), QuatD.Identity, _terra.Radius));
+        _lodSphere!.Draw(_terra.AbsolutePosition(t),
+            _terra.Rotation is { } spin ? spin.OrientationAt(t) : QuatD.Identity,
+            _camera.Position, _framebufferHeight / (Math.PI / 3.0),
+            Material.Lambert(new Vector4(0.25f, 0.50f, 0.95f, 1f)));
         _renderer.Draw(_cubeMesh!, Material.Lambert(new Vector4(0.95f, 0.85f, 0.30f, 1f)),
             new WorldTransform(vesselPosition, QuatD.Identity, 2.0));
 
         DrawRing(_atmosphereRing, _terra.AbsolutePosition(t), new Vector4(0.30f, 0.75f, 0.95f, 0.6f));
         DrawTrajectory(t);
-        DrawGroundRing(t);
 
         _renderer.EndFrame();
 
@@ -342,36 +343,6 @@ public sealed class Phase7App : IEngineApp
         DrawRing(shape, _terra.AbsolutePosition(t), new Vector4(0.95f, 0.85f, 0.30f, 1f));
     }
 
-    /// <summary>The TRUE surface under the ship: a circle on the tangent
-    /// plane at the sub-vessel point, on the exact analytic sphere. The
-    /// planet mesh is a tessellation whose faces sag below the real radius,
-    /// so near the ground this ring — not the polygons — is where "down"
-    /// ends (the LANDED vessel sits exactly on it).</summary>
-    private void DrawGroundRing(double t)
-    {
-        OrbitalState state = _vessel.ParentRelativeState(t);
-        double altitude = state.Position.Length - _terra.Radius;
-        if (altitude > 2.0e4)
-            return;
-
-        Vec3d up = state.Position.Normalized();
-        Vec3d reference = Math.Abs(up.Y) < 0.9 ? Vec3d.UnitY : Vec3d.UnitX;
-        Vec3d east = Vec3d.Cross(reference, up).Normalized();
-        Vec3d north = Vec3d.Cross(up, east);
-        Vec3d ground = up * _terra.Radius;
-        double ringRadius = Math.Max(60.0, altitude * 0.5);
-
-        var ring = new Vec3d[64];
-        for (int i = 0; i < ring.Length; i++)
-        {
-            double angle = 2.0 * Math.PI * i / ring.Length;
-            ring[i] = ground + (east * Math.Cos(angle) + north * Math.Sin(angle)) * ringRadius;
-        }
-        DrawRing(ring, _terra.AbsolutePosition(t), new Vector4(0.80f, 0.62f, 0.35f, 0.9f));
-        _groundLabelPoint = _terra.AbsolutePosition(t) + ground + east * ringRadius;
-        _groundLabelVisible = true;
-    }
-
     private Vec3d[] _ringScratch = new Vec3d[4096];
 
     private void DrawRing(Vec3d[] shape, Vec3d center, Vector4 color)
@@ -387,18 +358,9 @@ public sealed class Phase7App : IEngineApp
     /// <summary>Screen-space gizmos (drawn in overlay/window units — the
     /// UAT-2 convention): vessel ring + name, Terra label, Ap/Pe markers
     /// with altitudes, and a velocity-direction arrow.</summary>
-    private Vec3d _groundLabelPoint;
-    private bool _groundLabelVisible;
-
     private void DrawGizmos(double t, in Vec3d vesselPosition)
     {
         ImDrawListPtr drawList = ImGui.GetForegroundDrawList();
-
-        // Tag the ground ring so nobody mistakes it for a nav gizmo: it IS
-        // the true surface (the planet mesh sags below the real radius).
-        if (_groundLabelVisible && TryProject(_groundLabelPoint, out Vector2 groundPx))
-            drawList.AddText(new Vector2(groundPx.X + 6f, groundPx.Y), 0xFF59A0CC, "surface");
-        _groundLabelVisible = false;
 
         // The 2 m cube is invisible at most zooms — ring it so "where am I"
         // always has an answer.
@@ -518,7 +480,7 @@ public sealed class Phase7App : IEngineApp
 
     public void Shutdown()
     {
-        _sphereMesh?.Dispose();
+        _lodSphere?.Dispose();
         _cubeMesh?.Dispose();
         _renderer?.Dispose();
         _imgui?.Dispose();

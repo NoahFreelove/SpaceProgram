@@ -62,7 +62,7 @@ public sealed class Phase8App : IEngineApp
     private IPlatformContext? _context;
     private ForwardRenderer? _renderer;
     private ImGuiOverlay? _imgui;
-    private Mesh? _sphereMesh;
+    private LodSphereRenderer? _lodSphere;
     private Mesh? _cubeMesh;
     private double _lastFrameDelta;
     private long _advancedTicks = 1;
@@ -125,7 +125,8 @@ public sealed class Phase8App : IEngineApp
             _renderer.Resize(size.X, size.Y);
         };
 
-        _sphereMesh = _renderer.CreateMesh(MeshGenerators.UvSphere(256, 128));
+        // Phase 9: LOD sphere replaces the inherited 256x128 workaround.
+        _lodSphere = new LodSphereRenderer(_renderer, new LodSphereGeometry(_terra.Radius));
         _cubeMesh = _renderer.CreateMesh(MeshGenerators.Cube());
         _renderer.SetStarfield(new StarfieldOptions(Seed: 20260713, StarCount: 6144));
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);
@@ -324,8 +325,10 @@ public sealed class Phase8App : IEngineApp
             VerticalFovRadians: Math.PI / 3.0, NearPlaneMeters: 0.05);
         _renderer!.BeginFrame(new FrameContext(camera, _system.Root.AbsolutePosition(t)));
 
-        _renderer.Draw(_sphereMesh!, Material.Lambert(new Vector4(0.25f, 0.50f, 0.95f, 1f)),
-            new WorldTransform(terraPosition, QuatD.Identity, _terra.Radius));
+        _lodSphere!.Draw(terraPosition,
+            _terra.Rotation is { } spin ? spin.OrientationAt(t) : QuatD.Identity,
+            _camera.Position, _framebufferHeight / (Math.PI / 3.0),
+            Material.Lambert(new Vector4(0.25f, 0.50f, 0.95f, 1f)));
         _renderer.Draw(_cubeMesh!, Material.Lambert(new Vector4(0.95f, 0.85f, 0.30f, 1f)),
             new WorldTransform(stackPosition, QuatD.Identity, 2.0));
         if (booster is not null)
@@ -551,7 +554,7 @@ public sealed class Phase8App : IEngineApp
 
     public void Shutdown()
     {
-        _sphereMesh?.Dispose();
+        _lodSphere?.Dispose();
         _cubeMesh?.Dispose();
         _renderer?.Dispose();
         _imgui?.Dispose();
