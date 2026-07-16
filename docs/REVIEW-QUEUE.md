@@ -48,7 +48,10 @@ stays visual.
 Phase 7 walk, but the ground is real: D deorbits, ride the entry, the
 pane shows AGL and whether the site below is highland or ocean;
 touchdown lands ON the topology (or splashes at sea level). T takes
-off again. A remote-UAT capture artifact follows.
+off again. *Remote-UAT evidence (auto-driven flight: night splashdown,
+warp to dawn while LANDED, daylight takeoff over the sunlit ocean):
+https://claude.ai/code/artifact/a23fca6e-0085-407c-9452-a4a01451f7bd —
+verdict pending.*
 
 ## Phase 9 — round 1 PASS; round 2 (pattern + camera up) awaiting verdict
 
