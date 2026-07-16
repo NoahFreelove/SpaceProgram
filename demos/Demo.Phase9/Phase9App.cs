@@ -46,8 +46,14 @@ public sealed class Phase9App : IEngineApp
     private int _framebufferHeight = 1080;
     private bool _farScene;
     private bool _autoOrbit;
+    private double _autoOrbitDistance = 5.0;
     private double _orbitAngle;
-    private double _spinAngle;                              // demo clock, render-side
+    // Start near local noon at the cube: the sun sits at the origin and
+    // the body at +X, so the body-fixed +Z ground point is subsolar at
+    // spin angle 3π/2 ≈ 4.71 (it began at 0 = the terminator, which made
+    // the whole acceptance scene near-black in the first capture). The
+    // 600 s spin then walks the cube through a visible day-night cycle.
+    private double _spinAngle = 4.55;                       // demo clock, render-side
 
     public Phase9App(WindowLoop loop) => _loop = loop;
 
@@ -85,7 +91,7 @@ public sealed class Phase9App : IEngineApp
         switch (key)
         {
             case Key.Escape: _loop.RequestExit(); break;
-            case Key.O: _autoOrbit = !_autoOrbit; break;
+            case Key.O: _autoOrbit = !_autoOrbit; _autoOrbitDistance = 5.0; break;
             case Key.Number1: _farScene = false; break;
             case Key.Number2: _farScene = true; break;
             case Key.V: _camera.Distance = 5.0; break;
@@ -127,8 +133,7 @@ public sealed class Phase9App : IEngineApp
         // altitude decayed +5.3 m → −2.4 m across half a turn).
         CameraState camera = _autoOrbit
             ? AutoOrbitCamera(cubePosition, bodyPosition)
-            : new CameraState(_camera.Position, _camera.Orientation,
-                VerticalFovRadians: Math.PI / 3.0, NearPlaneMeters: 0.05);
+            : ManualCamera(bodyPosition);
         _renderer!.BeginFrame(new FrameContext(camera, SunWorldPosition: Vec3d.Zero));
 
         double pixelsPerRadian = _framebufferHeight / (Math.PI / 3.0);
@@ -144,12 +149,28 @@ public sealed class Phase9App : IEngineApp
         _imgui.Render();
     }
 
-    /// <summary>The 5 m acceptance orbit, surface-aligned: a circle in the
+    /// <summary>MapCamera's pose, ground-clamped: its world-axis orbit
+    /// knows nothing about the surface, so RMB-drag or scroll near the
+    /// ground could park the camera below it (the second remote-UAT
+    /// capture measured −77 m at a 6 km zoom). Push radially out to a
+    /// 1.5 m altitude floor; orientation is left as-is.</summary>
+    private CameraState ManualCamera(in Vec3d bodyPosition)
+    {
+        Vec3d position = _camera.Position;
+        Vec3d radial = position - bodyPosition;
+        if (radial.Length < BodyRadius + 1.5)
+            position = bodyPosition + radial.Normalized() * (BodyRadius + 1.5);
+        return new CameraState(position, _camera.Orientation,
+            VerticalFovRadians: Math.PI / 3.0, NearPlaneMeters: 0.05);
+    }
+
+    /// <summary>The acceptance orbit, surface-aligned: a circle in the
     /// local tangent plane at 0.35 rad elevation, looking at the cube with
-    /// local-vertical up.</summary>
+    /// local-vertical up. Distance defaults to the 5 m acceptance circle.</summary>
     private CameraState AutoOrbitCamera(in Vec3d cubePosition, in Vec3d bodyPosition)
     {
-        const double distance = 5.0, elevation = 0.35;
+        double distance = _autoOrbitDistance;
+        const double elevation = 0.35;
         Vec3d up = (cubePosition - bodyPosition).Normalized();
         Vec3d reference = Math.Abs(up.Y) < 0.9 ? Vec3d.UnitY : Vec3d.UnitX;
         Vec3d east = Vec3d.Cross(reference, up).Normalized();
