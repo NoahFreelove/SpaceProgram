@@ -1,6 +1,16 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 9b — terrain & sea level — IMPLEMENTED 2026-07-16, awaiting Noah's UAT
+## Phase 9b — terrain & sea level — UAT PASS (Noah, 2026-07-16)
+
+**UAT verdict (Noah, 2026-07-16, via the evidence artifact): "PASS".**
+With it, everything this entry queued stands RATIFIED: PUBLIC
+SurfaceRadiusAt as THE surface of record, splashdown = plain touchdown
+at the water radius (no new mode), LANDED recording nothing about
+water-vs-land, opaque tinted-Lambert water, the noise design
+(deterministic fractal value noise, hard amplitude bound), and the two
+documented stances kept from the review record (sub-cell relief
+outside the §31 metric; valleys below datum get denser air). The veto
+window on the addendum decisions is closed.
 
 Started on Noah's Phase 9 round-2 PASS + "sea level and of course
 topology" (9b was pre-cleared "after stage 1 UAT" with its data package
@@ -14,9 +24,9 @@ mountains, pinned bit-level), ocean as a second LOD sphere, and
 Demo.Phase9b (the Phase 7 flight over a 6 km-amplitude Terra with an
 ocean). PRECISION §33. 285 tests green.
 
-Addendum decisions applied as proposed (veto still open): LANDED
-records nothing about water-vs-land (game reads h vs seaLevel); water
-is opaque tinted Lambert (no transparency).
+Addendum decisions applied as proposed (ratified by the PASS above):
+LANDED records nothing about water-vs-land (game reads h vs seaLevel);
+water is opaque tinted Lambert (no transparency).
 
 Adversarial review wf_5fa90467-6b7 — FIRST under the new policy (one
 workflow; 3 opus finders + 1 high-effort sonnet refuter per finding;
@@ -51,9 +61,15 @@ touchdown lands ON the topology (or splashes at sea level). T takes
 off again. *Remote-UAT evidence (auto-driven flight: night splashdown,
 warp to dawn while LANDED, daylight takeoff over the sunlit ocean):
 https://claude.ai/code/artifact/a23fca6e-0085-407c-9452-a4a01451f7bd —
-verdict pending.*
+verdict: PASS.*
 
-## Phase 9 — round 1 PASS; round 2 (pattern + camera up) awaiting verdict
+## Phase 9 — rounds 1 & 2 PASS (Noah, 2026-07-16)
+
+**Round 2 verdict: PASS** — "Things look good let's continue" (Noah,
+2026-07-16, on the round-2 evidence), reconfirmed by the Phase 9b UAT
+PASS, whose demo flies the same surface pattern and camera
+up-alignment end to end. The known moiré-at-grazing item drew no
+objection and stands accepted as documented (§32).
 
 **Round 1 UAT verdict (Noah, 2026-07-16, via the evidence artifact):
 "Pass" — the five queued decisions stand RATIFIED.** Two feature notes
@@ -100,7 +116,7 @@ geometry needed no changes; also noted engine behavior: a below-surface
 camera collapses the horizon cull to ~2 patches — never legitimate,
 left as-is. *Remote-UAT evidence:
 https://claude.ai/code/artifact/602f1a24-8b06-4200-8460-c027e1bb0902 —
-verdict pending.*
+the round-1 "Pass" above was given against this artifact.*
 
 Decisions to ratify or veto:
 1. Grid 17×17 (N=16); split 1.0 px / merge 0.45 px hysteresis; depth
