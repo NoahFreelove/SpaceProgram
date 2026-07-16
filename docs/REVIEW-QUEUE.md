@@ -1,5 +1,34 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## PROPOSAL — near-surface visuals & terrain (Phase 9 / 9b) — AWAITING NOAH (2026-07-16)
+
+Noah said "continue"; the last Noah-originated open question on the
+queue was the Phase 7 UAT observation "near-surface terrain/LOD
+visuals". Per the standing pattern for new engine scope, NO CODE was
+written — docs/PROPOSAL-TERRAIN-LOD.md is the deliverable, proposed as
+**Phase 9** (chunked LOD sphere, rendering-only, contract-safe) with a
+separately-gated **Phase 9b** (analytic heightfield — amends the
+ratified "surface = analytic sphere" decision, so it needs Noah's
+explicit yes even under the delegation). Five open questions at the
+doc's foot; question 3 now carries the save-schema cost (v4, v3
+rejected) that stage 2 would incur.
+
+Adversarial review wf_38cbf671-bbe (3 finders: contract / numerics /
+honesty, 2 refuters per finding, 55 agents): 26 raw findings, 9
+distinct confirmed (majors: missing body-rotation term in the patch
+composition — mountains would sit inertially frozen while LANDED
+vessels ride the spin; two acceptance criteria pinned to FP32-ULP /
+double-ULP bounds LOD geometry cannot deliver; depth-cap rule wrong by
+2¹⁰ and inverted; silent save-v4 cost; misleading touchdown-cost
+gating aside. Minors: ~10× tessellation overstatement, sag-metric
+imprecision, insufficient oscillation pin, unguarded amplitude-vs-
+atmosphere property). ALL corrected in the doc before it reached this
+queue, each marked *(review-corrected)* in place. 7 refuted (notable:
+"airless terrain touchdown broken" — misread of a cost aside, the
+normative design was already ungated; "1 px budget vs patch cap
+irreconcilable" — quantitatively false, screen-space-error selection
+is self-limiting).
+
 ## Phase 6 round 2 — physics warp cap 4x → 100x (2026-07-15, delegated)
 
 Noah said "pick up the highest-value unblocked item under the standing
@@ -54,6 +83,11 @@ warp with '.'. The booster reentry that previously crawled at 4x now
 runs at 100x (clamp readout in the pane header) and is over in seconds;
 the burn-up Remove still un-clamps to 1e6x that instant. Demo.Phase7's
 D-deorbit reentry likewise. 243 tests green (Sim 143 of them).
+*Remote-UAT evidence published 2026-07-16 (Noah away from keyboard):
+auto-piloted Demo.Phase8 flight record with framebuffer captures and
+pacing log — https://claude.ai/code/artifact/58238b47-25d5-4bbf-bbd3-923c068c0c5e
+(harness lived in a throwaway worktree, never committed). Verdict
+pending.*
 
 Adversarial review wf_fb5afbc0-9f1 (3 finders — invariants / numerics-
 claims / test-honesty with live mutation probes — + 2 refuters per
