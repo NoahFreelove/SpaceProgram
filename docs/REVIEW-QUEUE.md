@@ -31,6 +31,18 @@ is self-limiting).
 
 ## Phase 6 round 2 — physics warp cap 4x → 100x (2026-07-15, delegated)
 
+**UAT verdict (Noah, 2026-07-16, via the remote-evidence artifact):
+"PASS" — the six decisions below RATIFIED ("Regarding the decisions
+they seem good"; no vetoes).** One UAT note, not a defect: the
+staged-away booster's trajectory line is "just visually busy" after
+separation — wants a way to hide it. Addressed same session, demo-side
+only: **B** toggles the booster trajectory line in Demo.Phase8
+(default ON so the separation "watch the lines diverge" beat still
+reads; markers stay so the booster remains findable). Logged as a
+Phase 6-class irritation satisfied; an ENGINE-side per-vessel
+line-visibility setting stays out (orbit-line drawing is demo/game-side
+by the Phase 3 ratified split).
+
 Noah said "pick up the highest-value unblocked item under the standing
 delegation". That item: the warp-cap question parked at Phase 7 UAT,
 promoted to a logged irritation by Phase 8 (a reentering booster clamps
@@ -87,7 +99,7 @@ D-deorbit reentry likewise. 243 tests green (Sim 143 of them).
 auto-piloted Demo.Phase8 flight record with framebuffer captures and
 pacing log — https://claude.ai/code/artifact/58238b47-25d5-4bbf-bbd3-923c068c0c5e
 (harness lived in a throwaway worktree, never committed). Verdict
-pending.*
+above: PASS.*
 
 Adversarial review wf_fb5afbc0-9f1 (3 finders — invariants / numerics-
 claims / test-honesty with live mutation probes — + 2 refuters per
