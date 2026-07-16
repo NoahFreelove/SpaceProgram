@@ -37,11 +37,15 @@ public sealed record LodPatch(LodPatchId Id, Vec3d OriginBodyFixed, MeshData Mes
 /// analytic sphere in doubles, then stored as float offsets from the patch
 /// center — offsets are bounded by the patch size, so their quantization is
 /// patchScale·2⁻²³ and SHRINKS with depth; precision never limits depth.
-/// <see cref="MaxDepth"/> is a budget choice. Skirts: each patch edge drops
-/// a ring pushed radially inward by 16× its own worst cell sagitta (+1 mm
-/// floor), covering cracks against neighbors up to two LOD levels coarser;
-/// the split criterion keeps live neighbor gaps under the pixel budget, so
-/// skirts only need to catch what the metric already bounds.
+/// <see cref="MaxDepth"/> is a budget choice. Skirts: each patch edge
+/// drops a ring pushed radially inward by 16× the cell sagitta of a patch
+/// NINE levels coarser (+1 mm floor) — covering cracks against neighbors
+/// up to ten LOD levels coarser with 4× margin (selection was measured to
+/// produce deltas of 4 at defaults and 9 under extreme budget starvation,
+/// review wf_e321b7ba); the extra depth hides inside the sphere, so deep
+/// skirts cost triangles, not artifacts. The patch budget is a HARD cap:
+/// selection refines greedily, largest projected error first, and stops
+/// when the next split could exceed the budget.
 /// </remarks>
 public sealed class LodSphereGeometry
 {
@@ -60,6 +64,8 @@ public sealed class LodSphereGeometry
     private readonly double[] _boundRadius;     // patch bounding radius per depth
     private HashSet<LodPatchId> _splitNow = [];
     private HashSet<LodPatchId> _splitPrev = [];
+    private readonly HashSet<LodPatchId> _touched = [];
+    private readonly List<(LodPatchId Id, double ErrorPx, bool WantsSplit)> _frontier = [];
     private readonly List<LodPatchId> _selected = [];
 
     public LodSphereGeometry(
@@ -89,7 +95,11 @@ public sealed class LodSphereGeometry
             double cellDiagonalAngle = Math.Sqrt(2.0) * 2.0 * Math.Pow(0.5, d) / _grid;
             _cellSagitta[d] = _radius * (1.0 - Math.Cos(Math.Min(Math.PI, cellDiagonalAngle) / 2.0));
             double patchHalfDiagonal = Math.Min(Math.PI, Math.Sqrt(2.0) * Math.Atan(Math.Pow(0.5, d)));
-            _boundRadius[d] = _radius * Math.Sin(Math.Min(Math.PI / 2.0, patchHalfDiagonal));
+            // Chord form 2R·sin(a/2), NOT R·sin(a): the max distance from
+            // the patch-center POINT to a patch point at angular distance a
+            // is the chord (review wf_e321b7ba — R·sin(a) fell 149 km short
+            // at depth 0, making the metric locally non-conservative).
+            _boundRadius[d] = 2.0 * _radius * Math.Sin(Math.Min(Math.PI / 2.0, patchHalfDiagonal) / 2.0);
         }
     }
 
@@ -110,10 +120,11 @@ public sealed class LodSphereGeometry
     /// Reselects patches for a camera at <paramref name="cameraBodyFixed"/>
     /// (BODY-FIXED frame, meters from the body center) with
     /// <paramref name="pixelsPerRadian"/> = viewportHeightPx / verticalFovRad.
-    /// Patches wholly beyond the horizon are culled. Splitting stops at
-    /// <see cref="MaxDepth"/> or when the budget would be exceeded —
-    /// graceful degradation, never an exception (same stance as §21's
-    /// point cap).
+    /// Patches wholly beyond the horizon are culled. Refinement is greedy
+    /// (largest projected error first) and stops at <see cref="MaxDepth"/>
+    /// or when the next split could exceed the budget — the budget is a
+    /// HARD cap on <see cref="Selected"/>.Count, and degradation under it
+    /// is graceful, never an exception (same stance as §21's point cap).
     /// </summary>
     public void Update(in Vec3d cameraBodyFixed, double pixelsPerRadian)
     {
@@ -123,6 +134,8 @@ public sealed class LodSphereGeometry
         (_splitPrev, _splitNow) = (_splitNow, _splitPrev);
         _splitNow.Clear();
         _selected.Clear();
+        _touched.Clear();
+        _frontier.Clear();
 
         double cameraDistance = cameraBodyFixed.Length;
         // acos(R/|cam|) is the horizon angle from the body center; patches
@@ -134,15 +147,49 @@ public sealed class LodSphereGeometry
         Vec3d cameraDirection = cameraDistance > 0.0
             ? cameraBodyFixed / cameraDistance : Vec3d.UnitX;
 
-        int leafCount = 0;
+        // Greedy refinement, largest projected error first, HARD-capped at
+        // the budget (review wf_e321b7ba: the previous depth-first budget
+        // check ignored pending siblings and overshot by up to ~40%).
         for (int face = 0; face < 6; face++)
-            Visit(new LodPatchId(face, 0, 0, 0),
-                cameraBodyFixed, cameraDirection, horizonAngle, pixelsPerRadian, ref leafCount);
+            Consider(new LodPatchId(face, 0, 0, 0),
+                cameraBodyFixed, cameraDirection, horizonAngle, pixelsPerRadian);
+
+        while (_frontier.Count + 3 <= _budget)
+        {
+            int best = -1;
+            double bestError = 0.0;
+            for (int i = 0; i < _frontier.Count; i++)
+                if (_frontier[i].WantsSplit && _frontier[i].ErrorPx > bestError)
+                {
+                    bestError = _frontier[i].ErrorPx;   // strict > : first max
+                    best = i;                           // wins — deterministic
+                }
+            if (best < 0)
+                break;
+
+            LodPatchId id = _frontier[best].Id;
+            _frontier.RemoveAt(best);
+            _splitNow.Add(id);
+            for (int c = 0; c < 4; c++)
+                Consider(id.Child(c),
+                    cameraBodyFixed, cameraDirection, horizonAngle, pixelsPerRadian);
+        }
+
+        foreach ((LodPatchId id, _, _) in _frontier)
+            _selected.Add(id);
+
+        // Culled-while-split memory (review wf_e321b7ba): a patch whose
+        // subtree fell beyond the horizon this frame keeps its split state,
+        // so a camera skimming the cull boundary (or the body spinning
+        // under a fixed camera) cannot silently discard hysteresis.
+        foreach (LodPatchId id in _splitPrev)
+            if (!_touched.Contains(id))
+                _splitNow.Add(id);
     }
 
-    private void Visit(
+    private void Consider(
         in LodPatchId id, in Vec3d camera, in Vec3d cameraDirection,
-        double horizonAngle, double pixelsPerRadian, ref int leafCount)
+        double horizonAngle, double pixelsPerRadian)
     {
         Vec3d centerDirection = PatchCenterDirection(id);
         double patchAngularRadius = Math.Sqrt(2.0) * Math.Atan(Math.Pow(0.5, id.Depth));
@@ -151,22 +198,11 @@ public sealed class LodSphereGeometry
         if (angleToCamera - patchAngularRadius > horizonAngle + 1e-9)
             return;                                   // fully beyond the horizon
 
+        _touched.Add(id);
         double errorPx = ProjectedErrorPixels(id, camera, pixelsPerRadian);
-        double threshold = _splitPrev.Contains(id) ? MergePixels : SplitPixels;
-        bool split = id.Depth < _maxDepth
-                     && errorPx > threshold
-                     && leafCount + 4 <= _budget;     // graceful budget stop
-        if (split)
-        {
-            _splitNow.Add(id);
-            for (int i = 0; i < 4; i++)
-                Visit(id.Child(i), camera, cameraDirection,
-                    horizonAngle, pixelsPerRadian, ref leafCount);
-            return;
-        }
-
-        _selected.Add(id);
-        leafCount++;
+        bool wantsSplit = id.Depth < _maxDepth
+            && errorPx > (_splitPrev.Contains(id) ? MergePixels : SplitPixels);
+        _frontier.Add((id, errorPx, wantsSplit));
     }
 
     /// <summary>Conservative screen-space bound, px, on the worst geometric
@@ -249,8 +285,10 @@ public sealed class LodSphereGeometry
             }
 
         // Skirt ring: edge vertices duplicated and pushed radially inward
-        // far enough to cover a neighbor two LOD levels coarser (§31).
-        double skirtDepth = 16.0 * _cellSagitta[id.Depth] + 1e-3;
+        // far enough to cover a neighbor TEN LOD levels coarser with 4x
+        // margin (16x the cell sagitta nine levels up — §31, review
+        // wf_e321b7ba). The extra depth hides inside the sphere.
+        double skirtDepth = 16.0 * _cellSagitta[Math.Max(0, id.Depth - 9)] + 1e-3;
         double skirtScale = Math.Max(0.0, 1.0 - skirtDepth / _radius);
         Span<int> edgeStart = stackalloc int[4];
         int cursor = gridVerts;

@@ -27,8 +27,12 @@ public sealed class Phase9App : IEngineApp
     private const double SpinPeriodSeconds = 600.0;         // fast enough to see
     private static readonly Vec3d BodyNearPosition = new(1e8, 0.0, 0.0);
     private static readonly Vec3d BodyFarPosition = new(1e11, 0.0, 0.0);
-    private static readonly Vec3d CubeBodyFixedDirection =
-        new Vec3d(0.2, 0.05, 1.0).Normalized();             // equator-ish point
+    // +Z exactly: the demo cube is BODY-AXIS aligned, so its ground point
+    // must be axis-aligned too or the cube tilts off local vertical
+    // (review wf_e321b7ba: the draft's (0.2,0.05,1) point tilted it 11.65°
+    // — a 13 cm corner gap at the 5 m orbit that would read as an LOD
+    // failure). Sphere fall-off under the 1 m footprint is ~40 nm.
+    private static readonly Vec3d CubeBodyFixedDirection = Vec3d.UnitZ;
 
     private readonly WindowLoop _loop;
     private readonly MapCamera _camera = new(initialDistance: 5.0) { MinDistance = 2.0 };
