@@ -68,11 +68,33 @@ public sealed class LodSphereGeometry
     private readonly List<(LodPatchId Id, double ErrorPx, bool WantsSplit)> _frontier = [];
     private readonly List<LodPatchId> _selected = [];
 
+    private readonly Func<Vec3d, double>? _height;
+    private readonly double _heightAmplitude;
+
+    /// <param name="radiusMeters">Datum sphere radius.</param>
+    /// <param name="gridSize">Vertices per patch edge minus one.</param>
+    /// <param name="maxDepth">Budget-chosen subdivision cap (§31).</param>
+    /// <param name="patchBudget">Hard cap on selected patches (§31).</param>
+    /// <param name="heightFunction">Optional analytic height above the
+    /// datum sphere by BODY-FIXED unit direction, meters (Phase 9b). The
+    /// caller passes the Sim-side surface function (e.g. TerrainModel
+    /// .HeightAt) — this layer stays Sim-free. Must be pure and
+    /// deterministic; sampled at patch build only.</param>
+    /// <param name="heightAmplitude">Hard bound on |heightFunction|,
+    /// meters — deepens skirts so LOD seams swallow unsampled relief and
+    /// feeds the selection metric's conservative slack (§33).</param>
     public LodSphereGeometry(
-        double radiusMeters, int gridSize = 16, int maxDepth = 20, int patchBudget = 640)
+        double radiusMeters, int gridSize = 16, int maxDepth = 20, int patchBudget = 640,
+        Func<Vec3d, double>? heightFunction = null, double heightAmplitude = 0.0)
     {
         if (!double.IsFinite(radiusMeters) || radiusMeters <= 0.0)
             throw new ArgumentOutOfRangeException(nameof(radiusMeters));
+        if (heightFunction is not null
+            && (!double.IsFinite(heightAmplitude) || heightAmplitude <= 0.0))
+            throw new ArgumentOutOfRangeException(nameof(heightAmplitude),
+                "A height function needs its amplitude bound for skirts/metric.");
+        _height = heightFunction;
+        _heightAmplitude = heightFunction is null ? 0.0 : heightAmplitude;
         if (gridSize < 2 || (gridSize & 1) != 0)
             throw new ArgumentOutOfRangeException(nameof(gridSize),
                 "Grid size must be even and >= 2 (skirt ring assumes shared edge parity).");
@@ -205,6 +227,9 @@ public sealed class LodSphereGeometry
         _frontier.Add((id, errorPx, wantsSplit));
     }
 
+    private double SurfaceRadius(in Vec3d direction) =>
+        _radius + (_height?.Invoke(direction) ?? 0.0);
+
     /// <summary>Conservative screen-space bound, px, on the worst geometric
     /// deviation between this patch's triangles and the analytic sphere,
     /// seen from <paramref name="camera"/> (body-fixed, meters).</summary>
@@ -214,7 +239,8 @@ public sealed class LodSphereGeometry
         double sagitta = _cellSagitta[id.Depth];
         Vec3d center = PatchCenterDirection(id) * _radius;
         double distance = Math.Max(1.0,
-            (camera - center).Length - _boundRadius[id.Depth] - sagitta);
+            (camera - center).Length - _boundRadius[id.Depth] - sagitta
+            - _heightAmplitude);   // terrain can bring geometry closer (§33)
         return sagitta / distance * pixelsPerRadian;
     }
 
@@ -263,7 +289,8 @@ public sealed class LodSphereGeometry
         double u0 = -1.0 + id.X * 2.0 / cells;
         double v0 = -1.0 + id.Y * 2.0 / cells;
         double step = 2.0 / cells / n;
-        Vec3d origin = PatchCenterDirection(id) * _radius;
+        Vec3d originDirection = PatchCenterDirection(id);
+        Vec3d origin = originDirection * SurfaceRadius(originDirection);
 
         int gridVerts = (n + 1) * (n + 1);
         int skirtVerts = 4 * (n + 1);
@@ -272,23 +299,46 @@ public sealed class LodSphereGeometry
         var uvs = new Vector2[gridVerts + skirtVerts];
         var directions = new Vec3d[gridVerts];   // doubles kept for the skirt pass
 
+        var vertexWorld = new Vec3d[gridVerts];   // doubles for normal differencing
         for (int j = 0; j <= n; j++)
             for (int i = 0; i <= n; i++)
             {
                 Vec3d direction = FaceDirection(id.Face, u0 + i * step, v0 + j * step);
-                Vec3d offset = direction * _radius - origin;   // doubles first
+                Vec3d vertex = direction * SurfaceRadius(direction);
+                Vec3d offset = vertex - origin;                // doubles first
                 int k = j * (n + 1) + i;
                 directions[k] = direction;
+                vertexWorld[k] = vertex;
                 positions[k] = CameraRelative.ToRenderDirection(offset);
                 normals[k] = CameraRelative.ToRenderDirection(direction);
                 uvs[k] = new Vector2(i / (float)n, j / (float)n);
             }
 
+        // Terrain normals from the grid itself (central differences in
+        // doubles — zero extra height samples; §33). The datum sphere keeps
+        // exact radial normals via the loop above.
+        if (_height is not null)
+            for (int j = 0; j <= n; j++)
+                for (int i = 0; i <= n; i++)
+                {
+                    int k = j * (n + 1) + i;
+                    Vec3d du = vertexWorld[j * (n + 1) + Math.Min(i + 1, n)]
+                             - vertexWorld[j * (n + 1) + Math.Max(i - 1, 0)];
+                    Vec3d dv = vertexWorld[Math.Min(j + 1, n) * (n + 1) + i]
+                             - vertexWorld[Math.Max(j - 1, 0) * (n + 1) + i];
+                    Vec3d normal = Vec3d.Cross(du, dv);
+                    if (Vec3d.Dot(normal, directions[k]) < 0.0)
+                        normal = -normal;              // outward, face-agnostic
+                    if (normal.LengthSquared > 0.0)
+                        normals[k] = CameraRelative.ToRenderDirection(normal.Normalized());
+                }
+
         // Skirt ring: edge vertices duplicated and pushed radially inward
         // far enough to cover a neighbor TEN LOD levels coarser with 4x
         // margin (16x the cell sagitta nine levels up — §31, review
         // wf_e321b7ba). The extra depth hides inside the sphere.
-        double skirtDepth = 16.0 * _cellSagitta[Math.Max(0, id.Depth - 9)] + 1e-3;
+        double skirtDepth = 16.0 * _cellSagitta[Math.Max(0, id.Depth - 9)] + 1e-3
+                            + 2.0 * _heightAmplitude;   // swallow unsampled relief (§33)
         double skirtScale = Math.Max(0.0, 1.0 - skirtDepth / _radius);
         Span<int> edgeStart = stackalloc int[4];
         int cursor = gridVerts;
@@ -305,7 +355,7 @@ public sealed class LodSphereGeometry
                     _ => i * (n + 1) + n,         // u = u1 (right), bottom→top
                 };
                 Vec3d direction = directions[k];
-                Vec3d offset = direction * (_radius * skirtScale) - origin;
+                Vec3d offset = vertexWorld[k] * skirtScale - origin;
                 positions[cursor] = CameraRelative.ToRenderDirection(offset);
                 normals[cursor] = normals[k];
                 uvs[cursor] = uvs[k];

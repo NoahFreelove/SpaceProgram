@@ -441,6 +441,52 @@ public class LodSphereTests
             Assert.Equal(1.0f, normal.Length(), 3);
     }
 
+    // ------------------------------------------------------------------
+    // Phase 9b: terrain displacement — the drawn vertex IS the surface
+    // function (acceptance i, first half), skirts swallow the relief.
+    // ------------------------------------------------------------------
+    [Fact]
+    public void HeightFunction_DisplacesVertices_ToTheSurfaceExactly()
+    {
+        static double Height(Vec3d d) =>
+            3000.0 * Math.Sin(3.0 * d.X + 2.0 * d.Y) * Math.Cos(4.0 * d.Z);
+        var geometry = new LodSphereGeometry(
+            TerraRadius, heightFunction: Height, heightAmplitude: 3000.0);
+        var id = new LodPatchId(4, 6, 20, 33);
+        LodPatch patch = geometry.BuildPatch(id);
+        int n = geometry.GridSize;
+
+        int gridVerts = (n + 1) * (n + 1);
+        double maxOffset = 0.0;
+        for (int k = 0; k < gridVerts; k++)
+            maxOffset = Math.Max(maxOffset, patch.Mesh.Positions[k].Length());
+        double quantization = maxOffset * Math.Pow(2.0, -23) * 4.0 + 1e-9 * TerraRadius;
+
+        double cellsAcross = Math.Pow(2.0, id.Depth);
+        double u0 = -1.0 + id.X * 2.0 / cellsAcross;
+        double v0 = -1.0 + id.Y * 2.0 / cellsAcross;
+        double step = 2.0 / cellsAcross / n;
+        for (int j = 0; j <= n; j++)
+            for (int i = 0; i <= n; i++)
+            {
+                Vec3d direction = LodSphereGeometry.FaceDirection(
+                    id.Face, u0 + i * step, v0 + j * step);
+                double expected = TerraRadius + Height(direction);
+                double actual = Reconstruct(
+                    patch.OriginBodyFixed, patch.Mesh.Positions[j * (n + 1) + i]).Length;
+                Assert.True(Math.Abs(actual - expected) <= quantization,
+                    $"vertex ({i},{j}): {actual} vs surface {expected}");
+            }
+
+        // Skirts sit below the lowest possible surface at their column.
+        for (int k = gridVerts; k < patch.Mesh.VertexCount; k++)
+        {
+            double radius = Reconstruct(patch.OriginBodyFixed, patch.Mesh.Positions[k]).Length;
+            Assert.True(radius < TerraRadius - 3000.0 + 1.0,
+                $"skirt vertex {k} at {radius} above the amplitude floor");
+        }
+    }
+
     [Fact]
     public void Arguments_AreRejected()
     {
@@ -448,6 +494,8 @@ public class LodSphereTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new LodSphereGeometry(1.0, gridSize: 3));
         Assert.Throws<ArgumentOutOfRangeException>(() => new LodSphereGeometry(1.0, maxDepth: 40));
         Assert.Throws<ArgumentOutOfRangeException>(() => new LodSphereGeometry(1.0, patchBudget: 4));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => new LodSphereGeometry(1.0, heightFunction: _ => 0.0, heightAmplitude: 0.0));
 
         var geometry = new LodSphereGeometry(TerraRadius);
         Assert.Throws<ArgumentOutOfRangeException>(
