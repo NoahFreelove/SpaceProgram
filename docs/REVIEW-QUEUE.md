@@ -1,5 +1,81 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 9 — IMPLEMENTED 2026-07-16, awaiting Noah's UAT
+
+Stage 1 of the approved proposal: LodSphereGeometry (pure cubed-sphere
+quadtree) + LodSphereRenderer (GL lifecycle), Demo.Phase9 (THE
+architecture test grounded on a SPINNING body), Demo.Phase7/8 swapped
+off the 256×128 UV-sphere workaround (ground ring deleted). Numerics:
+PRECISION.md §31. 279 tests green (Rendering 73 of them).
+
+Decisions to ratify or veto:
+1. Grid 17×17 (N=16); split 1.0 px / merge 0.45 px hysteresis; depth
+   cap 20 (budget choice — precision shrinks with depth); patch budget
+   640 as a HARD cap; horizon culling.
+2. Selection is GREEDY, largest projected error first (replaces the
+   draft's depth-first walk whose budget check overshot — see review).
+   Under a binding budget, splits go to the worst errors first.
+3. Skirts cover neighbors up to 10 LOD levels coarser (4× margin),
+   emitted double-sided; split state survives horizon culling.
+4. Public API: LodPatchId / LodPatch / LodSphereGeometry /
+   LodSphereRenderer in Engine.Rendering; renderer stays Sim-free
+   (demos pass the spin quaternion from BodyRotation.OrientationAt).
+5. Demo.Phase9 shape: Terra-radius body spinning at 600 s period, 1 m
+   cube grounded at the body-fixed +Z equator point (axis-aligned so
+   an axis-aligned cube sits flush — review-corrected), scenes at 1e8
+   and 1e11 m, O = 5 m acceptance auto-orbit.
+
+**Adversarial review wf_e321b7ba-c62 — and a cost incident.** 3 finders
+ran; the refuter stage died on Noah's USAGE LIMITS (13 of 41 agents
+completed; the run contributed to an unplanned ~$20 spend). Outcome
+handled at near-zero further cost: 4 findings confirmed by surviving
+refuters, 14 left unverified were triaged INLINE by the contractor.
+Verdicts: 9 confirmed-and-FIXED (all red-first where testable) —
+  1. Patch budget was NOT a hard cap (DFS overshoot up to ~40%; the
+     old pin only looked at a face-center camera) → greedy selection,
+     repinned at cube-corner cameras across three budgets.
+  2. Demo.Phase9 cube tilted 11.65° off local vertical (13 cm corner
+     gap at the 5 m orbit — would have read as an LOD failure at UAT)
+     → grounded at the axis-aligned +Z point.
+  3. Hysteresis pin was VACUOUS (monotone zoom cannot detect
+     hysteresis removal — merges are geometrically impossible there)
+     → direct band-hold pin; both hysteresis-deleting mutants KILLED.
+  4. Winding/double-sidedness unpinned (an index swap hiding half the
+     planet survived) → outward-winding pin + combinatorial
+     reversed-twin pin (orientation-vs-radial is exactly degenerate
+     for skirts: cube-face grid lines are great circles).
+  5. Acceptance (a)'s vessel-to-ground-gap pin was never written →
+     GroundGap_UnderFiveMeterCamera_WithinSplitBudget.
+  6. Skirt 2-level coverage too shallow (measured deltas 4 default /
+     9 starved) → skirts now cover 10 levels with 4× margin, pinned.
+  7. Horizon-cull excursion silently discarded held splits (LOD pop
+     with a body spinning under a fixed camera) → split state
+     retained for untouched subtrees.
+  8. boundRadius used R·sin(a), 149 km short of the chord at depth 0
+     → chord form 2R·sin(a/2).
+  9. Same-depth seams rely on skirts, not vertex identity (float
+     divergence ~patchScale·2⁻²⁴) → §31 records it as load-bearing.
+5 accepted with documentation or no action: the 1 m metric floor
+(≤1 px holds for viewing ≥ 1 m; demo cameras floor at 2 m — §31),
+Demo spin accumulated per-frame (Phase 1 precedent, render-side only),
+child-traversal-order mutants surviving (any fixed order is valid;
+run-to-run determinism is the pinned property), §31 referenced before
+the docs commit (closed by this commit), Invariant-2 routing being
+grep-only. 1 agent-refuted (the acceptance-(b) double-precision pin
+mischaracterization).
+
+**Process change (standing, after the cost incident):** no more
+auto-launched multi-agent review workflows. Inline contractor review
+is the default; a workflow runs only when Noah pre-approves an
+explicit cost estimate.
+
+**UAT (Noah)**: `dotnet run --project demos/Demo.Phase9` — press O and
+watch the cube ride the spinning ground at 5 m (no jitter, gap, or
+slide), scroll out to the full planet and back (no cracks/pop), press
+2 and repeat at 1e11 m. Then Demo.Phase7: the reentry/landing looks
+the same but the ground at touchdown is now the real surface (no
+floating, no "surface" ring). A remote-UAT capture artifact follows.
+
 ## PROPOSAL — near-surface visuals & terrain (Phase 9 / 9b) — RULED (Noah, 2026-07-16)
 
 **Rulings (via AskUserQuestion, all as recommended): (1) stage 1

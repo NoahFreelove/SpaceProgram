@@ -536,3 +536,74 @@ warp UI can request the cap directly instead of always displaying a
 clamped value (test-pinned). At 50 fps the cap runs sim time at 100x
 real time: the Demo.Phase7/8 steep reentries (~3-7 sim-minutes) now
 take a few wall-seconds instead of 1-2 minutes.
+
+### §31 Chunked LOD sphere: precision layout, error metric, hysteresis (Phase 9)
+
+Bodies render as cubed-sphere quadtree patches (6 root faces, 17×17
+vertex grids, LodSphereGeometry). The precision layout is the point:
+
+**Per-patch double origin + patch-local float offsets, body-fixed.**
+Every vertex is computed on the analytic sphere in doubles; what is
+stored is its float OFFSET from the patch-center point (also exact
+doubles). Offsets are bounded by the patch size, so float quantization
+is ≈ patchScale·2⁻²³ and SHRINKS with subdivision — ~0.9 m at the root
+(Terra), sub-µm at depth 20. Precision therefore never limits depth;
+the depth cap (20) and patch budget (640) are BUDGET choices with
+graceful degradation (splitting just stops — §21 stance). Per frame the
+origin rotates by the body's analytic spin R(θ(t)) and composes with
+the body's world position in doubles, entering FP32 only through the
+Invariant-2 chokepoint; offsets rotate on the GPU via the model
+matrix's spin quaternion (~1 offset-ULP cost). Narrowing runs through
+CameraRelative.ToRenderDirection — no world-space float ever exists.
+Test-pinned: reconstructed vertices sit on the analytic sphere to the
+quantization bound at depths 0/4/12/20; quantization monotonically
+shrinks with depth.
+
+**Error metric (conservative, pinned as a bound).** Cell angular size
+along an axis is ≤ du = 2·2⁻ᵈ/N (d atan(u)/du ≤ 1), diagonal ≤ √2×;
+worst cell sagitta s(d) = R(1 − cos(β/2)). Projected error = s(d) /
+max(1 m, |cam − patchCenter| − boundRadius(d) − s(d)) · pixelsPerRadian
+with boundRadius in CHORD form 2R·sin(a/2) (the draft's R·sin(a) fell
+149 km short at depth 0 — review wf_e321b7ba). Scope, honestly: the
+1 m distance floor means the ≤ 1 px property holds for viewing
+distances ≥ ~1 m; below that the true error of the terminal cell grows
+as 1/h (≈ 2 px at 0.2 m). Demo cameras floor at 2 m; revisit only if a
+game camera ever hugs the ground closer. The test suite measures
+actual mid-edge deviation and asserts the metric bounds it. Split when
+the bound exceeds 1.0 px; a split patch merges only below 0.45 px —
+hysteresis pinned DIRECTLY (a patch split at ~1.3 px stays split when
+the error falls to ~0.7 px, while a fresh selection at the same camera
+leaves it a leaf; both hysteresis-deleting mutants killed), plus the
+monotone-zoom and bit-determinism sweeps. Split state survives horizon
+culling (a body spinning under a fixed camera cannot discard held
+splits). Selection refines greedily, largest error first, and the
+patch budget is a HARD cap (the draft's depth-first budget check
+overshot by pending siblings, up to ~40% — caught by the review,
+repinned at cube-corner cameras where the old test never looked).
+
+**Skirts.** Each patch edge drops a ring pushed radially inward by
+16× the cell sagitta of a patch NINE levels coarser (+1 mm floor) —
+covering neighbors up to TEN LOD levels coarser with 4× margin. The
+review measured real selection producing edge deltas of 4 at default
+config and 9 under extreme budget starvation, so the draft's 2-level
+skirt was too shallow (wf_e321b7ba); the deeper wall hides inside the
+sphere, costing triangles, never artifacts. Skirt walls are emitted
+double-sided: 2×4·N hidden quads per patch beat per-edge winding
+bookkeeping (pinned combinatorially — every skirt triangle's reversed
+twin exists; an orientation-vs-radial test is exactly degenerate here
+because cube-face grid lines are great circles, so skirt walls lie in
+planes through the origin). Equal-depth seams also NEED the skirts:
+edge vertices are bit-identical in doubles across every seam (face
+edges, same-face neighbors, parent/child T-junctions — the parameter
+arithmetic is dyadic-exact) but each side narrows against its own
+patch origin, leaving ~patchScale·2⁻²⁴ float divergence (~3 cm at
+depth 3). Skirts, not vertex identity, close every seam — do not
+"optimize them away at equal depth".
+
+**What "the cube sits ON the ground" now means** (review wf_38cbf671
+wording): patch vertices equal the analytic surface to the float
+quantization bound; between vertices the drawn ground deviates by at
+most the split budget (≤ 1 px projected); the patch-origin conversion
+is exact to 1 FP32 ULP exactly as in Phase 0. Demo.Phase7's 256×128
+UV-sphere workaround and cosmetic ground ring are deleted — the drawn
+ground IS the surface a LANDED vessel stands on, within those bounds.

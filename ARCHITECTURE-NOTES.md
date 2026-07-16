@@ -233,3 +233,30 @@ The two decisions to understand:
 
 Debug pointer: the Phase 8 note "warp stuck at 4x" now reads "stuck at
 100x" — same cause (a PHYSICS vessel somewhere), same remedies.
+
+## Phase 9 — chunked LOD sphere (2026-07-16)
+
+Approved from docs/PROPOSAL-TERRAIN-LOD.md (stage 1; terrain 9b parked).
+What exists: LodSphereGeometry (pure cubed-sphere quadtree — selection,
+patch build, error metric, hysteresis, budget/depth caps, horizon cull)
+and LodSphereRenderer (mesh lifecycle + draw through the existing
+ForwardRenderer). Demo.Phase9 is THE architecture test grounded: a 1 m
+cube riding a SPINNING Terra-radius sphere at 5 m camera distance, at
+1e8 and 1e11 m from origin. Phase 7/8 demos now draw Terra with it —
+the 256×128 UV-sphere workaround and the ground ring are gone.
+
+The two decisions to understand:
+1. Patches store float OFFSETS from a double body-fixed origin, so
+   float quantization shrinks with depth (§31) — the depth cap is a
+   budget knob, not a precision limit. The body's spin enters the
+   patch composition in doubles (the review of the proposal caught
+   that omission before implementation).
+2. Selection is engine-state but render-side: deterministic traversal
+   with split/merge hysteresis (1.0/0.45 px), pinned headlessly. The
+   renderer stays Sim-free — demos hand it the spin quaternion from
+   BodyRotation.OrientationAt.
+
+Debug pointers: patch seams visible = check skirt depth vs neighbor
+LOD delta; patch count pegged at budget = zoom demands more than 640
+patches (raise budget or accept coarser); cube floating again = the
+spin quaternion passed to Draw disagrees with the one moving the cube.
