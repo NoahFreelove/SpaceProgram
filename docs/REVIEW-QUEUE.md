@@ -1,5 +1,55 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 9b — terrain & sea level — IMPLEMENTED 2026-07-16, awaiting Noah's UAT
+
+Started on Noah's Phase 9 round-2 PASS + "sea level and of course
+topology" (9b was pre-cleared "after stage 1 UAT" with its data package
+ratified in advance). What shipped: TerrainModel (deterministic fractal
+value noise, hard amplitude bound), CelestialBody.Terrain /
+SeaLevelAltitude / PUBLIC SurfaceRadiusAt = max(solid, water),
+touchdown against the surface of record (sphere-only fast path
+bit-identical to Phase 7 — prior suite green unchanged), save v4,
+terrain-displaced LOD patches (drawn mountains ARE the physics
+mountains, pinned bit-level), ocean as a second LOD sphere, and
+Demo.Phase9b (the Phase 7 flight over a 6 km-amplitude Terra with an
+ocean). PRECISION §33. 285 tests green.
+
+Addendum decisions applied as proposed (veto still open): LANDED
+records nothing about water-vs-land (game reads h vs seaLevel); water
+is opaque tinted Lambert (no transparency).
+
+Adversarial review wf_5fa90467-6b7 — FIRST under the new policy (one
+workflow; 3 opus finders + 1 high-effort sonnet refuter per finding;
+13 agents, ~1.0M tokens ≈ a third of the old shape): 10 raw findings,
+6 confirmed (one a formal POSITIVE verification of the amplitude-bound
+and lattice-range math), 4 refuted. Fixed same session, red-first:
+1. [major] Acceptance (h) was entirely unpinned → bit-identity test
+   between a terrain world and its terrain-stripped twin (states,
+   peaks, forced-entry tick over a 40 s reentry segment).
+2. [major] The tunnel-then-snap mutant survived (crossing check
+   reverted to the datum sphere passed all 8 pins — the snap silently
+   re-elevated) → anti-tunneling assert in the descent loop; mutant
+   KILLED, sha-verified restore.
+3. [minor] FeatureScale had no lower bound: double→int SATURATES on
+   .NET, silently collapsing the finest octave → Validate rejects
+   finest-lattice coordinates ≥ 2²⁴ (test-pinned).
+4. [minor] Horizon cull ignored terrain amplitude — limb peaks could
+   pop out of existence → cull widens by √(2A/R), matching the split
+   metric's amplitude slack.
+5. [minor] Hash 3D-dependence unpinned (a z-independent field passed)
+   → mirrored-coordinate pin.
+Refuted, kept on the record: sub-cell terrain relief is outside the
+§31 metric's bound (documented visual stance); valleys below datum
+get denser air (ratified datum consequence); edge-normal C0 seams
+(documented lighting-only approximation); acceptance (i) second half
+stays visual.
+
+**UAT (Noah)**: `dotnet run --project demos/Demo.Phase9b` — the
+Phase 7 walk, but the ground is real: D deorbits, ride the entry, the
+pane shows AGL and whether the site below is highland or ocean;
+touchdown lands ON the topology (or splashes at sea level). T takes
+off again. A remote-UAT capture artifact follows.
+
 ## Phase 9 — round 1 PASS; round 2 (pattern + camera up) awaiting verdict
 
 **Round 1 UAT verdict (Noah, 2026-07-16, via the evidence artifact):

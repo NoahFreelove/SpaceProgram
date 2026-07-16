@@ -637,3 +637,65 @@ BIT-preserved (test-pinned). Demos blend UpVector from radial to +Y by
 7/8) or [100 km, 1 Mm] (Phase 9); the minimal-rotation alignment can
 accumulate twist across large excursions — accepted for demo QoL,
 noted for any future game camera.
+
+### §33 Analytic terrain, sea level, displaced LOD patches (Phase 9b)
+
+**Height function.** Fractal value noise over a 3D integer lattice,
+sampled AT the body-fixed unit direction — the field is seamless over
+the sphere (no cube-face or pole artifacts) and pure: SplitMix-style
+integer hashing, quintic C² fade, trilinear blending; no library
+transcendentals, bit-deterministic (Invariant 6). |h| ≤ amplitude is a
+hard bound, not a statistic: every octave interpolates lattice values
+in [−1, 1] with convex weights, and the octave sum is normalized by
+its own weight total. Math.Floor + int cast gives true floors for
+negative coordinates; (uint) wrapping keeps the hash bijective; and
+Validate rejects FeatureScale/Octaves combinations whose finest lattice
+coordinate reaches 2²⁴ — the double→int conversion SATURATES silently
+on .NET, which would collapse the finest octave to a smooth two-corner
+field (review wf_5fa90467; the shipped configs sit ~5 orders below the
+floor). The review also formally verified the amplitude bound (quintic
+monotone on [0,1], trilinear = convex combination, octave sum
+normalized exactly) and the lattice range being exactly [−1, 1−2⁻⁵²]
+with zero rounding.
+
+**Surface of record.** SurfaceRadiusAt(dir) = max(R + h(dir),
+R + seaLevel) — public API (ruled 2026-07-16). Touchdown's per-substep
+crossing and its snap both evaluate it at the substep's own tick time
+(body-fixed via the analytic spin); sphere-only bodies keep the
+Phase 7 code path via HasElevatedSurface and are BIT-identical (whole
+prior suite green unchanged). Splashdown is touchdown at the water
+radius; water-vs-land is a game read of h(dir) vs seaLevel (LANDED
+records nothing new — addendum decision as proposed). Amplitude and
+sea level are validated below the atmosphere top, so rails always
+meets the forced-entry event before any surface exists to hit; the
+atmosphere keeps its sea-level (datum-sphere) density profile — no
+§22–§25 number moves.
+
+**Rendering.** Patches displace to the SAME function (vertex = dir ·
+(R + h(dir)), pinned bit-level pre-narrowing), so the drawn mountains
+are the physics mountains. Normals come from grid central differences
+in doubles (zero extra height samples; patch-edge columns use
+one-sided differences — a lighting-only seam approximation). Skirts
+deepen by 2× amplitude to swallow relief unsampled by coarser
+neighbors; the selection metric subtracts amplitude from its distance
+term, and the horizon cull widens by √(2A/R) so limb peaks that peek
+over the datum horizon are never culled (review wf_5fa90467 — the
+split metric had the amplitude term, the cull did not). The §31
+error metric still bounds the DATUM-sphere deviation; terrain detail
+finer than the local cell resolves with depth and is judged visually
+(same stance as §26 MSAA).
+
+Acceptance (h) is pinned directly: identical reentry segments on a
+terrain body and its terrain-stripped twin are BIT-identical (states,
+peaks, forced-entry tick) — terrain cannot perturb an atmospheric
+number without failing it. Touchdown's crossing check (not just the
+snap) is pinned by an anti-tunneling assert (the tunnel-then-snap
+mutant is killed). Accepted consequences, on the record: valleys below
+the datum see denser-than-ρ₀ air (the ratified sea-level datum working
+as designed), and patch-edge terrain normals use one-sided differences
+(a lighting-only seam approximation).
+
+**Save v4.** Body config now carries terrain + seaLevel; the save's
+system block round-trips through the StarSystem JSON schema, so the
+DTO field names mirror it. v3 rejected without migration
+(pre-ratified with the 9b data package).

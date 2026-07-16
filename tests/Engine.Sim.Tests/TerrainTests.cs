@@ -207,6 +207,105 @@ public class TerrainTests
             reloadedBody.SurfaceRadiusAt(reloadedVessel.LandedBodyFixedPosition));
     }
 
+    private const string SphereOnlyJson = """
+    {
+      "name": "Star", "mu": 1.32712440018e20, "radius": 6.96e8,
+      "children": [
+        {
+          "name": "Highlands", "mu": 3.986004418e14, "radius": 6.371e6,
+          "orbit": { "a": 1.496e11, "e": 0.0167, "i": 0.0, "raan": 0.0,
+                     "argPe": 0.0, "meanAnomalyAtEpoch": 0.0, "epoch": 0.0 },
+          "rotation": { "period": 86164.0905, "epochAngle": 0.0, "epoch": 0.0 },
+          "atmosphere": { "seaLevelDensity": 1.225, "scaleHeight": 8500.0,
+                          "topAltitude": 1.4e5, "composition": "N2/O2" }
+        }
+      ]
+    }
+    """;
+
+    // ---- acceptance (h): terrain must not perturb ANY atmospheric number
+
+    [Fact]
+    public void Acceptance_H_AtmosphericNumbers_BitIdentical_WithAndWithoutTerrain()
+    {
+        // Two worlds differing ONLY in the terrain/sea keys; identical
+        // reentry segments high above the peaks must be BIT-identical —
+        // density, drag, q/heat, and integration never see the terrain.
+        (Vessel Vessel, SimulationModeController Controller) Start(string json)
+        {
+            StarSystem system = StarSystem.LoadFromJson(json);
+            CelestialBody body = system["Highlands"];
+            var controller = new SimulationModeController(new SimClock(0.02));
+            Vec3d start = new Vec3d(0.3, -0.2, 0.93).Normalized() * (body.Radius + 8.0e4);
+            var vessel = new Vessel("Probe", body,
+                OrbitalMechanics.FromStateVectors(
+                    start, new Vec3d(-1200.0, 400.0, -900.0),
+                    body.GravitationalParameter, 0.0),
+                massKg: 1200.0) { DragArea = 6.0 };
+            controller.Register(vessel);
+            controller.SwitchToPhysics(vessel);
+            return (vessel, controller);
+        }
+
+        (Vessel terrainVessel, SimulationModeController terrainCtl) = Start(SystemJson);
+        (Vessel sphereVessel, SimulationModeController sphereCtl) = Start(SphereOnlyJson);
+        for (int i = 0; i < 2_000; i++)   // 40 s, altitude stays >> amplitude
+        {
+            terrainCtl.Advance(1);
+            sphereCtl.Advance(1);
+            Assert.Equal(sphereVessel.PhysicsPosition, terrainVessel.PhysicsPosition);
+            Assert.Equal(sphereVessel.PhysicsVelocity, terrainVessel.PhysicsVelocity);
+        }
+        Assert.Equal(sphereVessel.PeakDynamicPressure, terrainVessel.PeakDynamicPressure);
+        Assert.Equal(sphereVessel.PeakHeatFluxProxy, terrainVessel.PeakHeatFluxProxy);
+
+        // Forced-entry prediction identical too (rails deorbit ellipse).
+        CelestialBody terrainBody = StarSystem.LoadFromJson(SystemJson)["Highlands"];
+        CelestialBody sphereBody = StarSystem.LoadFromJson(SphereOnlyJson)["Highlands"];
+        double rAp = terrainBody.Radius + 2.5e5, rPe = terrainBody.Radius + 5.0e4;
+        var ellipse = new OrbitalElements(
+            (rAp + rPe) / 2.0, (rAp - rPe) / (rAp + rPe), 0.3, 0.1, 0.2, Math.PI, 0.0,
+            terrainBody.GravitationalParameter);
+        var clockA = new SimClock(0.02);
+        var clockB = new SimClock(0.02);
+        Assert.Equal(
+            TrajectoryPredictor.NextAtmosphereEntry(sphereBody, ellipse, clockB, clockB.Now),
+            TrajectoryPredictor.NextAtmosphereEntry(terrainBody, ellipse, clockA, clockA.Now));
+    }
+
+    // ---- noise field integrity (review wf_5fa90467) ----------------------
+
+    [Fact]
+    public void HeightAt_DependsOnAllThreeCoordinates()
+    {
+        // A hash that drops a coordinate (z-independent banding) must fail.
+        var terrain = new TerrainModel(11, 5000.0, 0.4, 6);
+        int equalZ = 0, equalX = 0;
+        for (int i = 0; i < 64; i++)
+        {
+            double u = -0.9 + 1.8 * i / 63.0;
+            Vec3d dir = new Vec3d(u, 0.4, Math.Sqrt(Math.Max(0.01, 1.0 - u * u - 0.16)))
+                .Normalized();
+            if (terrain.HeightAt(dir) ==
+                terrain.HeightAt(new Vec3d(dir.X, dir.Y, -dir.Z).Normalized()))
+                equalZ++;
+            if (terrain.HeightAt(dir) ==
+                terrain.HeightAt(new Vec3d(-dir.X, dir.Y, dir.Z).Normalized()))
+                equalX++;
+        }
+        Assert.True(equalZ < 3, $"field looks z-independent ({equalZ}/64 mirrored matches)");
+        Assert.True(equalX < 3, $"field looks x-independent ({equalX}/64 mirrored matches)");
+    }
+
+    [Fact]
+    public void Validation_RejectsFeatureScaleTooSmallForOctaves()
+    {
+        // Lattice coordinates would saturate int32 (quality cliff, §33).
+        Assert.Throws<InvalidOperationException>(
+            () => new TerrainModel(1, 100.0, 1e-7, 12).Validate());
+        new TerrainModel(1, 100.0, 1e-3, 8).Validate();   // comfortably legal
+    }
+
     // ---- helpers ---------------------------------------------------------
 
     private StarSystem? _lastSystem;
@@ -233,7 +332,22 @@ public class TerrainTests
         Vessel vessel = DropVessel(body, controller, site);
         long safety = 0;
         while (vessel.Mode != VesselMode.Landed && safety++ < 200_000)
+        {
             controller.Advance(1);
+            // Anti-tunneling pin (review wf_5fa90467: a mutant that kept
+            // the datum-sphere CROSSING check but the elevated SNAP passed
+            // every test — the vessel fell through the mountain and the
+            // snap re-elevated it). Integration must never carry the
+            // vessel meaningfully below the surface of record.
+            if (vessel.Mode == VesselMode.Physics)
+            {
+                Vec3d bodyFixed = body.Rotation!.Value.ToBodyFixed(
+                    vessel.PhysicsPosition, clock.CurrentSeconds);
+                double surface = body.SurfaceRadiusAt(bodyFixed);
+                Assert.True(vessel.PhysicsPosition.Length >= surface - 5.0,
+                    $"tunneled {surface - vessel.PhysicsPosition.Length:F1} m below the surface");
+            }
+        }
         Assert.Equal(VesselMode.Landed, vessel.Mode);
         return (vessel, controller, clock, body);
     }

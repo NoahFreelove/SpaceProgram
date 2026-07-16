@@ -44,6 +44,15 @@ public readonly record struct TerrainModel(
         if (Octaves is < 1 or > 12)
             throw new InvalidOperationException(
                 $"Terrain octaves must be in [1, 12], got {Octaves}.");
+        // Lattice coordinates reach 2^(Octaves−1)/FeatureScale; keep them
+        // far below int32 saturation (review wf_5fa90467: the double→int
+        // conversion SATURATES silently on net10.0, collapsing the finest
+        // octave to a smooth two-corner field — a quality cliff, not a
+        // crash, so it must be rejected at the data boundary).
+        if (Math.Pow(2.0, Octaves - 1) / FeatureScale >= 16_777_216.0)
+            throw new InvalidOperationException(
+                $"FeatureScale {FeatureScale} is too small for {Octaves} octaves " +
+                "(finest lattice coordinate must stay below 2^24).");
     }
 
     /// <summary>Height above the datum sphere, meters, in

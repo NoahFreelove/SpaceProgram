@@ -166,6 +166,11 @@ public sealed class LodSphereGeometry
         double horizonAngle = cameraDistance > _radius
             ? Math.Acos(_radius / cameraDistance)
             : 0.0;
+        // Peaks at R+A peek past the datum limb by ≈ √(2A/R) (review
+        // wf_5fa90467: the split metric already carried an amplitude term,
+        // the cull did not — limb mountains popped out of existence).
+        if (_heightAmplitude > 0.0)
+            horizonAngle += Math.Sqrt(2.0 * _heightAmplitude / _radius);
         Vec3d cameraDirection = cameraDistance > 0.0
             ? cameraBodyFixed / cameraDistance : Vec3d.UnitX;
 

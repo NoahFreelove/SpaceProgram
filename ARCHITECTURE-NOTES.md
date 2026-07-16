@@ -260,3 +260,27 @@ Debug pointers: patch seams visible = check skirt depth vs neighbor
 LOD delta; patch count pegged at budget = zoom demands more than 640
 patches (raise budget or accept coarser); cube floating again = the
 spin quaternion passed to Draw disagrees with the one moving the cube.
+
+## Phase 9b — terrain, sea level (2026-07-16)
+
+The parked stage 2, started on Noah's round-2 PASS + "sea level and of
+course topology". What exists: TerrainModel (deterministic fractal
+noise, hard amplitude bound), CelestialBody.Terrain/SeaLevelAltitude +
+public SurfaceRadiusAt (max of solid and water), touchdown/snap
+against it (sphere-only bodies bit-identical via fast path), save v4,
+LOD patches displaced by the same function with grid-difference
+normals and amplitude-deepened skirts, and Demo.Phase9b — the Phase 7
+flight over a 6 km-amplitude Terra with an ocean.
+
+The two decisions to understand:
+1. ONE function is the surface everywhere: rendering, touchdown, and
+   the game's future pads/site logic all read SurfaceRadiusAt, so the
+   drawn ground can never disagree with the physics ground (§33).
+2. Splashdown is not a new mode — it is touchdown at the water radius.
+   Water-vs-land is a game rule reading h(dir) vs seaLevel; the engine
+   records nothing new on LANDED (addendum decision as proposed).
+
+Debug pointers: vessel floats above/below drawn ground = someone gave
+rendering a different height function than the body's (they must share
+TerrainModel); terrain on an atmospheric body throwing at load = the
+amplitude/sea-level-below-atmosphere-top validation doing its job.
