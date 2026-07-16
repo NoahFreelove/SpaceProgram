@@ -17,11 +17,13 @@ namespace Engine.Rendering;
 /// world-space state; local geometry is render-facing data.
 /// </para>
 /// <para>
-/// Known deferred limitation (NOT Phase 1 scope): a camera hovering meters
-/// above the surface of a planet-radius-scaled mesh will eventually see
-/// float vertex granularity (~0.5 m at 6.4e6 m radius). The Phase 1
-/// acceptance test (1 m cube at 1e8/1e11) is unaffected — cube geometry is
-/// unit-scale. Revisit only when a phase actually flies near a surface.
+/// Historical note: Phase 1 deferred the float-granularity problem of a
+/// camera hovering meters above a planet-radius-scaled mesh (~0.5 m
+/// vertex quantization at 6.4e6 m radius). Phase 9 resolved it — bodies
+/// render through <see cref="LodSphereGeometry"/> patches whose vertices
+/// are PATCH-LOCAL float offsets from a double origin, so quantization
+/// shrinks with subdivision (PRECISION.md §31). Planet-radius UNIFORM
+/// scaling of a UV-sphere remains fine for far-field/untextured uses.
 /// </para>
 /// <para>
 /// Conventions: counter-clockwise winding = front face (backface culling is
