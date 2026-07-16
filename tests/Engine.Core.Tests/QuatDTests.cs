@@ -118,4 +118,33 @@ public class QuatDTests
         var q = new QuatD(0.2, -0.4, 0.6, 1.7).Normalized();
         Assert.Equal(1.0, q.Length, 15);
     }
+
+    // ---- Phase 9 UAT round 2: FromToRotation (camera up-alignment) ----
+
+    [Fact]
+    public void FromToRotation_MapsFromOntoTo()
+    {
+        Vec3d[] cases =
+        [
+            new(0.0, 1.0, 0.0), new(1.0, 0.0, 0.0), new(0.3, -0.8, 0.52),
+            new(-0.6, 0.7, -0.4),
+        ];
+        foreach (Vec3d from in cases)
+            foreach (Vec3d to in cases)
+            {
+                QuatD q = QuatD.FromToRotation(from, to);
+                Vec3d mapped = q.Rotate(from.Normalized());
+                Assert.True((mapped - to.Normalized()).Length < 1e-12,
+                    $"{from} -> {to}: got {mapped}");
+                Assert.True(Math.Abs(q.Length - 1.0) < 1e-12);
+            }
+    }
+
+    [Fact]
+    public void FromToRotation_IdentityAndAntiparallel()
+    {
+        Assert.Equal(QuatD.Identity, QuatD.FromToRotation(Vec3d.UnitY, Vec3d.UnitY));
+        QuatD flip = QuatD.FromToRotation(Vec3d.UnitY, -Vec3d.UnitY);
+        Assert.True((flip.Rotate(Vec3d.UnitY) + Vec3d.UnitY).Length < 1e-12);
+    }
 }

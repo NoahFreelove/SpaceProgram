@@ -130,6 +130,28 @@ public readonly record struct QuatD(double X, double Y, double Z, double W)
         a.W * b.Z + a.X * b.Y - a.Y * b.X + a.Z * b.W,
         a.W * b.W - a.X * b.X - a.Y * b.Y - a.Z * b.Z);
 
+    /// <summary>The minimal rotation taking unit vector
+    /// <paramref name="from"/> onto unit vector <paramref name="to"/>
+    /// (half-vector construction; Phase 9 UAT round 2 — camera
+    /// up-alignment). Antiparallel inputs rotate π about an arbitrary
+    /// perpendicular axis. Identity when the vectors already coincide.</summary>
+    public static QuatD FromToRotation(in Vec3d from, in Vec3d to)
+    {
+        Vec3d f = from.Normalized(), t = to.Normalized();
+        double dot = Vec3d.Dot(f, t);
+        if (dot > 1.0 - 1e-12)
+            return Identity;
+        if (dot < -1.0 + 1e-12)
+        {
+            Vec3d axis = Vec3d.Cross(
+                Math.Abs(f.X) < 0.9 ? Vec3d.UnitX : Vec3d.UnitY, f).Normalized();
+            return FromAxisAngle(axis, Math.PI);
+        }
+        Vec3d half = (f + t).Normalized();
+        Vec3d cross = Vec3d.Cross(f, half);
+        return new QuatD(cross.X, cross.Y, cross.Z, Vec3d.Dot(f, half)).Normalized();
+    }
+
     /// <summary>Rotates a vector by this quaternion (assumed unit):
     /// v′ = q·v·q*.</summary>
     public Vec3d Rotate(in Vec3d v)

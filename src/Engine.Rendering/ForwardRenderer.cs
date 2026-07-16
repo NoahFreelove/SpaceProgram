@@ -53,9 +53,14 @@ public sealed class ForwardRenderer : IDisposable
         uniform mat4 uView;
         uniform mat4 uProj;
         out vec3 vNormal;
+        out vec3 vBodyDir;
         void main()
         {
             vNormal = mat3(uModel) * aNormal;   // uniform scale: normalize in fragment
+            vBodyDir = aNormal;                 // RAW: body-fixed direction — the
+                                                // surface pattern must spin WITH
+                                                // the body, so it reads the
+                                                // pre-rotation normal (§32)
             gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
         }
         """;
@@ -63,20 +68,49 @@ public sealed class ForwardRenderer : IDisposable
     private const string MeshFragmentSource = """
         #version 460 core
         in vec3 vNormal;
+        in vec3 vBodyDir;
         uniform vec4 uColor;
         uniform vec3 uToSun;
         uniform int uLit;
+        uniform float uPattern;        // 0 = off; else albedo modulation depth
+        uniform float uPatternScale;   // meters: body radius (body-fixed coords)
         out vec4 fragColor;
+
+        // Cascaded 3D checker on the body-fixed surface point: cell size
+        // auto-selects from the screen-space footprint (two adjacent
+        // power-of-two scales, blended), so the pattern gives perspective
+        // and spin cues at EVERY altitude without assets (PRECISION §32).
+        float checkerAt(vec3 p, float s)
+        {
+            vec3 c = floor(p / s);
+            return mod(c.x + c.y + c.z, 2.0);
+        }
+        float surfacePattern(vec3 dir)
+        {
+            vec3 p = dir * uPatternScale;
+            float fw = max(length(fwidth(p)), 1e-3);
+            float level = log2(fw * 12.0);          // cells ~12 px footprints
+            float l0 = floor(level);
+            float a = checkerAt(p, exp2(l0));
+            float b = checkerAt(p, exp2(l0 + 1.0));
+            return mix(a, b, level - l0);
+        }
         void main()
         {
+            vec4 color = uColor;
+            if (uPattern > 0.0)
+            {
+                float pat = surfacePattern(normalize(vBodyDir));
+                color.rgb *= 1.0 + uPattern * (pat - 0.5);
+            }
             if (uLit == 1)
             {
                 float ndl = max(dot(normalize(vNormal), uToSun), 0.0);
-                fragColor = vec4(uColor.rgb * (0.03 + 0.97 * ndl), uColor.a);
+                fragColor = vec4(color.rgb * (0.03 + 0.97 * ndl), color.a);
             }
             else
             {
-                fragColor = uColor;
+                fragColor = color;
             }
         }
         """;
@@ -136,6 +170,7 @@ public sealed class ForwardRenderer : IDisposable
     private readonly uint _meshProgram;
     private readonly uint _starProgram;
     private readonly int _locModel, _locView, _locProj, _locColor, _locToSun, _locLit;
+    private readonly int _locPattern, _locPatternScale;
     private readonly int _locStarView, _locStarProj;
     private readonly uint _lineProgram;
     private readonly int _locLineView, _locLineProj, _locLineColor;
@@ -173,6 +208,8 @@ public sealed class ForwardRenderer : IDisposable
         _locColor = _gl.GetUniformLocation(_meshProgram, "uColor");
         _locToSun = _gl.GetUniformLocation(_meshProgram, "uToSun");
         _locLit = _gl.GetUniformLocation(_meshProgram, "uLit");
+        _locPattern = _gl.GetUniformLocation(_meshProgram, "uPattern");
+        _locPatternScale = _gl.GetUniformLocation(_meshProgram, "uPatternScale");
 
         _starProgram = CompileProgram(StarVertexSource, StarFragmentSource);
         _locStarView = _gl.GetUniformLocation(_starProgram, "uView");
@@ -312,6 +349,8 @@ public sealed class ForwardRenderer : IDisposable
 
         bool lit = material.Kind == MaterialKind.Lambert;
         _gl.Uniform1(_locLit, lit ? 1 : 0);
+        _gl.Uniform1(_locPattern, material.SurfacePattern);
+        _gl.Uniform1(_locPatternScale, Math.Max(1f, material.SurfacePatternScale));
         if (lit)
         {
             // Per-object sun direction, computed in doubles (see FrameContext).

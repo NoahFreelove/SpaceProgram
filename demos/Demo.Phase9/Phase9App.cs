@@ -126,6 +126,17 @@ public sealed class Phase9App : IEngineApp
         Vec3d cubePosition = bodyPosition + spin.Rotate(cubeBodyFixed);
         _camera.FocusPoint = cubePosition;
 
+        // Camera up: local vertical near the ground, blending to universal
+        // +Y when zoomed out (Noah's Phase 9 UAT note — "bottom of screen
+        // towards the center" low, universal down when orbiting/beyond).
+        double focusAltitude = (cubePosition - bodyPosition).Length - BodyRadius;
+        double effectiveAltitude = focusAltitude + _camera.Distance;
+        double blend = Math.Clamp((effectiveAltitude - 1.0e5) / 9.0e5, 0.0, 1.0);
+        Vec3d radialUp = (cubePosition - bodyPosition).Normalized();
+        Vec3d blended = radialUp * (1.0 - blend) + Vec3d.UnitY * blend;
+        _camera.UpVector = blended.LengthSquared > 1e-12
+            ? blended.Normalized() : Vec3d.UnitY;
+
         // Auto-orbit circles in the LOCAL TANGENT frame at constant
         // altitude — a world-yaw orbit (the Phase 1 pattern) sinks below
         // the ground as it sweeps, because the orbit plane tilts against
@@ -138,7 +149,7 @@ public sealed class Phase9App : IEngineApp
 
         double pixelsPerRadian = _framebufferHeight / (Math.PI / 3.0);
         _lodSphere!.Draw(bodyPosition, spin, camera.WorldPosition, pixelsPerRadian,
-            Material.Lambert(new Vector4(0.30f, 0.55f, 0.90f, 1f)));
+            Material.LambertSurface(new Vector4(0.30f, 0.55f, 0.90f, 1f), BodyRadius));
         _renderer.Draw(_cubeMesh!, Material.Lambert(new Vector4(0.95f, 0.85f, 0.30f, 1f)),
             new WorldTransform(cubePosition, spin, 1.0));
 

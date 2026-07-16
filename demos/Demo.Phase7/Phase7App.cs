@@ -275,6 +275,10 @@ public sealed class Phase7App : IEngineApp
             : _vessel.AbsolutePosition(t);
         _camera.FocusPoint = vesselPosition;
 
+        // Camera up: local vertical inside the atmosphere, universal +Y
+        // once well above it (Phase 9 UAT round 2, Noah's request).
+        UpdateCameraUp(vesselPosition, _terra.AbsolutePosition(t),
+            _terra.Atmosphere!.Value.TopAltitude);
         var camera = new CameraState(
             _camera.Position, _camera.Orientation,
             VerticalFovRadians: Math.PI / 3.0, NearPlaneMeters: 0.05);
@@ -283,7 +287,7 @@ public sealed class Phase7App : IEngineApp
         _lodSphere!.Draw(_terra.AbsolutePosition(t),
             _terra.Rotation is { } spin ? spin.OrientationAt(t) : QuatD.Identity,
             _camera.Position, _framebufferHeight / (Math.PI / 3.0),
-            Material.Lambert(new Vector4(0.25f, 0.50f, 0.95f, 1f)));
+            Material.LambertSurface(new Vector4(0.25f, 0.50f, 0.95f, 1f), _terra.Radius));
         _renderer.Draw(_cubeMesh!, Material.Lambert(new Vector4(0.95f, 0.85f, 0.30f, 1f)),
             new WorldTransform(vesselPosition, QuatD.Identity, 2.0));
 
@@ -477,6 +481,20 @@ public sealed class Phase7App : IEngineApp
         _ => "Landed. Warp a day ('.') — the ground carries you (watch Terra " +
              "label swing around). Then T to take off.",
     };
+
+    /// <summary>Blend the map camera's up: local vertical below the
+    /// atmosphere top, universal +Y from 4× the top upward (by focus
+    /// altitude + zoom distance, so zooming out also levels the frame).</summary>
+    private void UpdateCameraUp(
+        in Vec3d focusWorld, in Vec3d bodyWorld, double atmosphereTop)
+    {
+        Vec3d radial = focusWorld - bodyWorld;
+        double altitude = radial.Length - _terra.Radius + _camera.Distance;
+        double blend = Math.Clamp(
+            (altitude - atmosphereTop) / (3.0 * atmosphereTop), 0.0, 1.0);
+        Vec3d up = radial.Normalized() * (1.0 - blend) + Vec3d.UnitY * blend;
+        _camera.UpVector = up.LengthSquared > 1e-12 ? up.Normalized() : Vec3d.UnitY;
+    }
 
     public void Shutdown()
     {

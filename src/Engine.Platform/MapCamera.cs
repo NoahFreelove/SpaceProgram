@@ -54,8 +54,18 @@ public sealed class MapCamera
     /// displays; see ImGuiOverlay's coordinate-space remarks).</summary>
     public double LookSensitivity { get; set; } = 0.005;
 
-    /// <summary>Camera orientation: looking at the focus point.</summary>
-    public QuatD Orientation => QuatD.FromYawPitchRoll(YawRadians, PitchRadians, 0.0);
+    /// <summary>The frame's up direction the orbit is expressed in.
+    /// Default world +Y (the Phase 3 behavior, bit-preserved — composing
+    /// with the identity alignment is exact). Demos set this per frame to
+    /// blend from LOCAL VERTICAL near a body's surface to universal up
+    /// when orbiting (Phase 9 UAT round 2, Noah's request).</summary>
+    public Vec3d UpVector { get; set; } = Vec3d.UnitY;
+
+    /// <summary>Camera orientation: looking at the focus point, yaw/pitch
+    /// expressed in the <see cref="UpVector"/>-aligned frame.</summary>
+    public QuatD Orientation =>
+        QuatD.FromToRotation(Vec3d.UnitY, UpVector)
+        * QuatD.FromYawPitchRoll(YawRadians, PitchRadians, 0.0);
 
     /// <summary>Camera world position: focus + back-off along the view axis.</summary>
     public Vec3d Position => FocusPoint + Orientation.Rotate(Vec3d.UnitZ) * Distance;

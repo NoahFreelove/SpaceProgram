@@ -607,3 +607,33 @@ most the split budget (≤ 1 px projected); the patch-origin conversion
 is exact to 1 FP32 ULP exactly as in Phase 0. Demo.Phase7's 256×128
 UV-sphere workaround and cosmetic ground ring are deleted — the drawn
 ground IS the surface a LANDED vessel stands on, within those bounds.
+
+### §32 Procedural surface pattern & camera up-alignment (Phase 9 UAT round 2)
+
+Noah's Phase 9 UAT feedback: the flat-Lambert planet gives no
+perspective cues, and the camera should hold LOCAL vertical near the
+surface but universal +Y when orbiting.
+
+**Surface pattern** (the UAT-promoted procedural cousin of the
+contract's "per-planet textures" candidate — no assets, no pipeline):
+the fragment shader reads the RAW vertex normal — which for both the
+LOD sphere and the UV-sphere is exactly the body-fixed unit direction,
+so the pattern spins WITH the body — scales it by the body radius
+(Material.SurfacePatternScale), and applies a cascaded 3D checker:
+cell size auto-selects from the screen-space footprint (fwidth), two
+adjacent power-of-two scales blended, targeting ~12 px cells at every
+altitude. Modulation ±(strength/2)·albedo, default strength 0.35.
+Chosen over lat/long graticules (pole pinching) and image textures
+(assets). Shader-side only; not headless-testable (same stance as
+MSAA §26) — the visual half is Noah's UAT.
+
+**Camera up** — MapCamera gains UpVector (default world +Y): the
+orbit frame is pre-rotated by QuatD.FromToRotation(+Y, UpVector),
+minimal-rotation construction (new Engine.Core API, test-pinned incl.
+antiparallel). The default composes with the identity alignment, which
+is arithmetically exact — the ratified Phase 3 orientation is
+BIT-preserved (test-pinned). Demos blend UpVector from radial to +Y by
+(focus altitude + zoom distance) over [atmosphere top, 4×top] (Phase
+7/8) or [100 km, 1 Mm] (Phase 9); the minimal-rotation alignment can
+accumulate twist across large excursions — accepted for demo QoL,
+noted for any future game camera.
