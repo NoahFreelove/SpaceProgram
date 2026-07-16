@@ -105,12 +105,7 @@ public sealed class Phase9App : IEngineApp
         _spinAngle = (_spinAngle
             + 2.0 * Math.PI * frameDeltaSeconds / SpinPeriodSeconds) % (2.0 * Math.PI);
         if (_autoOrbit)
-        {
             _orbitAngle += frameDeltaSeconds * 0.4;
-            _camera.YawRadians = _orbitAngle;
-            _camera.PitchRadians = -0.25;
-            _camera.Distance = 5.0;
-        }
         _camera.Update(frameDeltaSeconds);
     }
 
@@ -125,13 +120,19 @@ public sealed class Phase9App : IEngineApp
         Vec3d cubePosition = bodyPosition + spin.Rotate(cubeBodyFixed);
         _camera.FocusPoint = cubePosition;
 
-        var camera = new CameraState(
-            _camera.Position, _camera.Orientation,
-            VerticalFovRadians: Math.PI / 3.0, NearPlaneMeters: 0.05);
+        // Auto-orbit circles in the LOCAL TANGENT frame at constant
+        // altitude — a world-yaw orbit (the Phase 1 pattern) sinks below
+        // the ground as it sweeps, because the orbit plane tilts against
+        // the local horizontal (found by the Phase 9 remote-UAT capture:
+        // altitude decayed +5.3 m → −2.4 m across half a turn).
+        CameraState camera = _autoOrbit
+            ? AutoOrbitCamera(cubePosition, bodyPosition)
+            : new CameraState(_camera.Position, _camera.Orientation,
+                VerticalFovRadians: Math.PI / 3.0, NearPlaneMeters: 0.05);
         _renderer!.BeginFrame(new FrameContext(camera, SunWorldPosition: Vec3d.Zero));
 
         double pixelsPerRadian = _framebufferHeight / (Math.PI / 3.0);
-        _lodSphere!.Draw(bodyPosition, spin, _camera.Position, pixelsPerRadian,
+        _lodSphere!.Draw(bodyPosition, spin, camera.WorldPosition, pixelsPerRadian,
             Material.Lambert(new Vector4(0.30f, 0.55f, 0.90f, 1f)));
         _renderer.Draw(_cubeMesh!, Material.Lambert(new Vector4(0.95f, 0.85f, 0.30f, 1f)),
             new WorldTransform(cubePosition, spin, 1.0));
@@ -139,14 +140,68 @@ public sealed class Phase9App : IEngineApp
         _renderer.EndFrame();
 
         _imgui!.BeginFrame(_lastFrameDelta);
-        DrawOverlay(bodyPosition);
+        DrawOverlay(bodyPosition, camera.WorldPosition);
         _imgui.Render();
     }
 
-    private void DrawOverlay(in Vec3d bodyPosition)
+    /// <summary>The 5 m acceptance orbit, surface-aligned: a circle in the
+    /// local tangent plane at 0.35 rad elevation, looking at the cube with
+    /// local-vertical up.</summary>
+    private CameraState AutoOrbitCamera(in Vec3d cubePosition, in Vec3d bodyPosition)
+    {
+        const double distance = 5.0, elevation = 0.35;
+        Vec3d up = (cubePosition - bodyPosition).Normalized();
+        Vec3d reference = Math.Abs(up.Y) < 0.9 ? Vec3d.UnitY : Vec3d.UnitX;
+        Vec3d east = Vec3d.Cross(reference, up).Normalized();
+        Vec3d north = Vec3d.Cross(up, east);
+        Vec3d offset =
+            (east * Math.Cos(_orbitAngle) + north * Math.Sin(_orbitAngle))
+                * (distance * Math.Cos(elevation))
+            + up * (distance * Math.Sin(elevation));
+        Vec3d position = cubePosition + offset;
+        Vec3d forward = (cubePosition - position).Normalized();
+        Vec3d right = Vec3d.Cross(forward, up).Normalized();
+        Vec3d cameraUp = Vec3d.Cross(right, forward);
+        return new CameraState(position, LookRotation(right, cameraUp, forward),
+            VerticalFovRadians: Math.PI / 3.0, NearPlaneMeters: 0.05);
+    }
+
+    /// <summary>Camera→world basis (camera looks down −Z) to a unit QuatD —
+    /// standard trace-branch matrix-to-quaternion conversion, doubles.</summary>
+    private static QuatD LookRotation(in Vec3d right, in Vec3d up, in Vec3d forward)
+    {
+        double m00 = right.X, m01 = up.X, m02 = -forward.X;
+        double m10 = right.Y, m11 = up.Y, m12 = -forward.Y;
+        double m20 = right.Z, m21 = up.Z, m22 = -forward.Z;
+        double trace = m00 + m11 + m22;
+        double x, y, z, w;
+        if (trace > 0.0)
+        {
+            double s = Math.Sqrt(trace + 1.0) * 2.0;
+            w = 0.25 * s; x = (m21 - m12) / s; y = (m02 - m20) / s; z = (m10 - m01) / s;
+        }
+        else if (m00 > m11 && m00 > m22)
+        {
+            double s = Math.Sqrt(1.0 + m00 - m11 - m22) * 2.0;
+            w = (m21 - m12) / s; x = 0.25 * s; y = (m01 + m10) / s; z = (m02 + m20) / s;
+        }
+        else if (m11 > m22)
+        {
+            double s = Math.Sqrt(1.0 + m11 - m00 - m22) * 2.0;
+            w = (m02 - m20) / s; x = (m01 + m10) / s; y = 0.25 * s; z = (m12 + m21) / s;
+        }
+        else
+        {
+            double s = Math.Sqrt(1.0 + m22 - m00 - m11) * 2.0;
+            w = (m10 - m01) / s; x = (m02 + m20) / s; y = (m12 + m21) / s; z = 0.25 * s;
+        }
+        return new QuatD(x, y, z, w).Normalized();
+    }
+
+    private void DrawOverlay(in Vec3d bodyPosition, in Vec3d cameraPosition)
     {
         ImGui.Begin("Phase 9 — chunked LOD sphere");
-        double altitude = (_camera.Position - bodyPosition).Length - BodyRadius;
+        double altitude = (cameraPosition - bodyPosition).Length - BodyRadius;
         ImGui.Text($"scene = body at {(_farScene ? "1e11" : "1e8")} m from origin   " +
                    $"camera altitude = {FormatMeters(altitude)}");
         ImGui.Text($"camera distance to cube = {FormatMeters(_camera.Distance)}   " +
