@@ -1,5 +1,41 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 6 round 3 — analytic AA orbit lines — IMPLEMENTED 2026-07-16, awaiting Noah's UAT
+
+Scoped by Noah directly off the round-1 PASS: "would it not be cheap
+to just do high quality AA on the orbit lines? Like the things the
+user will care about most are the lines, the gizmos, and the stats" —
+promoting the residual the round-1 verdict logged. Assessment given
+first: gizmos and stats are ImGui primitives and were already
+anti-aliased; the GL orbit polyline was the only aliased element, and
+analytic AA is the standard cheap fix with no sample-count ceiling.
+
+What shipped: DrawPolyline renders instanced screen-space quads with a
+smoothstep alpha edge (core 0.75 px + 1.0 px falloff — PRECISION §34);
+LineSegmentPacker packs camera-relative endpoint pairs (Invariant-2
+chokepoint, zero-length segments skipped, 6 pins); homogeneous-space
+near-plane clip in the vertex shader (at close zoom half the loop is
+behind the camera); square caps cover joins under the ¼-px chord
+budget. Public API unchanged (Invariant 9 untouched) — all demos'
+lines upgrade for free. 4× MSAA retained for mesh silhouettes.
+
+294 tests green across all 4 projects (288 before this round — the
+"285" stated at the Phase 9b close was a miscount of the same suite,
+corrected here per the running count-honesty convention; +6 packer
+pins this round).
+
+Decisions to ratify or veto:
+1. Line weight constants (0.75 px core + 1.0 px falloff, internal
+   constants, not public API).
+2. Lines alpha-blend against whatever was drawn before them in the
+   frame; demos already draw bodies first, and lines still hide
+   behind planets (depth read-not-written, unchanged).
+
+**UAT (Noah)**: any demo with an orbit line, zoom close — the line
+should be smooth at every angle, including with your eye right next
+to it, noticeably beyond the round-1 MSAA result. Remote evidence at
+the round-1 artifact URL (round 3 section at top).
+
 ## Phase 9b — terrain & sea level — UAT PASS (Noah, 2026-07-16)
 
 **UAT verdict (Noah, 2026-07-16, via the evidence artifact): "PASS".**

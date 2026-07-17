@@ -117,24 +117,74 @@ public sealed class ForwardRenderer : IDisposable
         }
         """;
 
+    // Phase 6 round 3: analytic anti-aliased lines. Each polyline segment is
+    // one instance of a screen-facing quad; the fragment shader fades alpha
+    // across the quad's width, so smoothness does not depend on the MSAA
+    // sample count (which caps 1 px GL lines at "better, not perfect" —
+    // Noah's round-1 verdict). PRECISION.md §34.
     private const string LineVertexSource = """
         #version 460 core
-        layout (location = 0) in vec3 aPos;   // already camera-relative
+        layout (location = 0) in vec3 aA;   // segment start, camera-relative (per instance)
+        layout (location = 1) in vec3 aB;   // segment end, camera-relative (per instance)
         uniform mat4 uView;
         uniform mat4 uProj;
+        uniform vec2 uViewportPx;
+        uniform float uHalfWidthPx;         // core + falloff
+        noperspective out float vAcrossPx;  // signed px distance from the centerline
         void main()
         {
-            gl_Position = uProj * uView * vec4(aPos, 1.0);
+            vec4 clipA = uProj * uView * vec4(aA, 1.0);
+            vec4 clipB = uProj * uView * vec4(aB, 1.0);
+
+            // Clip to w = eps in HOMOGENEOUS space before the NDC divide:
+            // hardware clipping runs after this shader, so an endpoint
+            // behind the camera would flip the projected direction and
+            // smear the quad across the screen.
+            const float wEps = 1e-4;
+            if (clipA.w < wEps && clipB.w < wEps)
+            {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // zero-area, culled
+                vAcrossPx = 0.0;
+                return;
+            }
+            if (clipA.w < wEps)
+                clipA = mix(clipA, clipB, (wEps - clipA.w) / (clipB.w - clipA.w));
+            if (clipB.w < wEps)
+                clipB = mix(clipB, clipA, (wEps - clipB.w) / (clipA.w - clipB.w));
+
+            vec2 screenA = clipA.xy / clipA.w * 0.5 * uViewportPx;
+            vec2 screenB = clipB.xy / clipB.w * 0.5 * uViewportPx;
+            vec2 dir = screenB - screenA;
+            float len = length(dir);
+            dir = len > 1e-6 ? dir / len : vec2(1.0, 0.0);
+            vec2 normal = vec2(-dir.y, dir.x);
+
+            bool endB = (gl_VertexID & 2) != 0;
+            float side = (gl_VertexID & 1) != 0 ? 1.0 : -1.0;
+
+            // Square caps (extend half a width along the segment) make
+            // adjacent quads overlap at joins; the ¼-pixel sampling budget
+            // keeps turn angles far too small for the overlap to read.
+            vec4 clip = endB ? clipB : clipA;
+            vec2 offsetPx = normal * (side * uHalfWidthPx)
+                          + dir * ((endB ? 1.0 : -1.0) * uHalfWidthPx);
+            clip.xy += offsetPx / (0.5 * uViewportPx) * clip.w;
+            gl_Position = clip;
+            vAcrossPx = side * uHalfWidthPx;
         }
         """;
 
     private const string LineFragmentSource = """
         #version 460 core
+        noperspective in float vAcrossPx;
         uniform vec4 uColor;
+        uniform float uCorePx;
+        uniform float uFalloffPx;
         out vec4 fragColor;
         void main()
         {
-            fragColor = uColor;
+            float alpha = 1.0 - smoothstep(uCorePx, uCorePx + uFalloffPx, abs(vAcrossPx));
+            fragColor = vec4(uColor.rgb, uColor.a * alpha);
         }
         """;
 
@@ -176,10 +226,17 @@ public sealed class ForwardRenderer : IDisposable
     private readonly int _locStarView, _locStarProj;
     private readonly uint _lineProgram;
     private readonly int _locLineView, _locLineProj, _locLineColor;
+    private readonly int _locLineViewport, _locLineHalfWidth, _locLineCore, _locLineFalloff;
     private uint _lineVao;
     private uint _lineVbo;
     private int _lineVboCapacity;
     private float[] _lineScratch = new float[3 * 1024];
+
+    // Line weight (PRECISION.md §34): a fully-covered core plus a 1 px
+    // smoothstep skirt — reads at the old 1 px weight but resolves cleanly
+    // at every angle. Screen-space, so zoom-independent.
+    private const float LineCorePx = 0.75f;
+    private const float LineFalloffPx = 1.0f;
     private uint _starVao;
     private uint _starVbo;
     private int _starCount;
@@ -221,6 +278,10 @@ public sealed class ForwardRenderer : IDisposable
         _locLineView = _gl.GetUniformLocation(_lineProgram, "uView");
         _locLineProj = _gl.GetUniformLocation(_lineProgram, "uProj");
         _locLineColor = _gl.GetUniformLocation(_lineProgram, "uColor");
+        _locLineViewport = _gl.GetUniformLocation(_lineProgram, "uViewportPx");
+        _locLineHalfWidth = _gl.GetUniformLocation(_lineProgram, "uHalfWidthPx");
+        _locLineCore = _gl.GetUniformLocation(_lineProgram, "uCorePx");
+        _locLineFalloff = _gl.GetUniformLocation(_lineProgram, "uFalloffPx");
 
         CreateFramebuffer(framebufferWidth, framebufferHeight);
 
@@ -374,7 +435,9 @@ public sealed class ForwardRenderer : IDisposable
     /// camera-relative floats inside — Invariant 2). Depth-tested against
     /// geometry but never written, so orbit lines hide behind planets without
     /// z-fighting them. Elliptic orbits pass <paramref name="closeLoop"/> =
-    /// true; hyperbolic arcs leave it false (Phase 3).
+    /// true; hyperbolic arcs leave it false (Phase 3). Segments render as
+    /// analytically anti-aliased screen-space quads (Phase 6 round 3,
+    /// PRECISION.md §34) — smoothness is independent of the MSAA sample count.
     /// </summary>
     public unsafe void DrawPolyline(ReadOnlySpan<Vec3d> worldPoints, Vector4 color, bool closeLoop = false)
     {
@@ -389,21 +452,21 @@ public sealed class ForwardRenderer : IDisposable
             _lineVbo = _gl.GenBuffer();
             _gl.BindVertexArray(_lineVao);
             _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _lineVbo);
+            int stride = LineSegmentPacker.FloatsPerSegment * sizeof(float);
             _gl.EnableVertexAttribArray(0);
-            _gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 3 * sizeof(float), (void*)0);
+            _gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, (uint)stride, (void*)0);
+            _gl.VertexAttribDivisor(0, 1);
+            _gl.EnableVertexAttribArray(1);
+            _gl.VertexAttribPointer(1, 3, VertexAttribPointerType.Float, false, (uint)stride, (void*)(3 * sizeof(float)));
+            _gl.VertexAttribDivisor(1, 1);
             _gl.BindVertexArray(0);
         }
 
-        int floats = worldPoints.Length * 3;
-        if (_lineScratch.Length < floats)
-            _lineScratch = new float[Math.Max(floats, _lineScratch.Length * 2)];
-        for (int i = 0; i < worldPoints.Length; i++)
-        {
-            Vector3 p = CameraRelative.ToRenderPosition(worldPoints[i], _frame.Camera.WorldPosition);
-            _lineScratch[i * 3 + 0] = p.X;
-            _lineScratch[i * 3 + 1] = p.Y;
-            _lineScratch[i * 3 + 2] = p.Z;
-        }
+        int segments = LineSegmentPacker.Pack(
+            worldPoints, _frame.Camera.WorldPosition, closeLoop, ref _lineScratch);
+        if (segments == 0)
+            return;
+        int floats = segments * LineSegmentPacker.FloatsPerSegment;
 
         _gl.BindVertexArray(_lineVao);
         _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _lineVbo);
@@ -422,9 +485,21 @@ public sealed class ForwardRenderer : IDisposable
         SetMatrix(_locLineView, _view);
         SetMatrix(_locLineProj, _proj);
         _gl.Uniform4(_locLineColor, color.X, color.Y, color.Z, color.W);
+        _gl.Uniform2(_locLineViewport, (float)_width, (float)_height);
+        _gl.Uniform1(_locLineHalfWidth, LineCorePx + LineFalloffPx);
+        _gl.Uniform1(_locLineCore, LineCorePx);
+        _gl.Uniform1(_locLineFalloff, LineFalloffPx);
+
+        // Alpha-blended edge skirt; depth is read (lines still hide behind
+        // planets) but never written. Winding depends on the projected
+        // screen direction, so culling is off for the quads.
         _gl.DepthMask(false);
-        _gl.DrawArrays(closeLoop ? PrimitiveType.LineLoop : PrimitiveType.LineStrip,
-            0, (uint)worldPoints.Length);
+        _gl.Disable(EnableCap.CullFace);
+        _gl.Enable(EnableCap.Blend);
+        _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        _gl.DrawArraysInstanced(PrimitiveType.TriangleStrip, 0, 4, (uint)segments);
+        _gl.Disable(EnableCap.Blend);
+        _gl.Enable(EnableCap.CullFace);
         _gl.DepthMask(true);
         _gl.BindVertexArray(0);
         _gl.UseProgram(_meshProgram);

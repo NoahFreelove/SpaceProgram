@@ -699,3 +699,45 @@ as designed), and patch-edge terrain normals use one-sided differences
 system block round-trips through the StarSystem JSON schema, so the
 DTO field names mirror it. v3 rejected without migration
 (pre-ratified with the 9b data package).
+
+### §34 Analytic anti-aliased orbit lines (Phase 6 round 3)
+
+**Decision.** DrawPolyline no longer rasterizes 1 px GL line strips.
+Each segment is one instance of a screen-facing quad: the vertex
+shader projects both endpoints, offsets the four corners ±(core +
+falloff) pixels along the screen-space normal, and the fragment shader
+fades alpha with smoothstep over |across-distance| ∈ [core, core +
+falloff]. Weight: core 0.75 px, falloff 1.0 px — reads at the old 1 px
+weight but resolves cleanly at every angle. Motivation: Noah's round-1
+verdict ("msaa is better still not perfect"); 4× MSAA gives a 1 px
+line exactly four coverage levels per pixel, a hard ceiling this
+technique does not have. MSAA stays at 4× for mesh silhouettes.
+
+**Precision path unchanged.** Endpoints are packed camera-relative by
+LineSegmentPacker (every point through the Invariant-2 chokepoint;
+zero-length segments skipped — the shader cannot orient a quad for
+them). The expansion happens in clip/screen space from those floats,
+so line vertices inherit exactly the Phase 0 error bounds.
+
+**Near-plane handling.** Screen-space expansion divides by w BEFORE
+hardware clipping, so a behind-the-camera endpoint would flip the
+projected direction and smear the quad. The segment is clipped to
+w = 1e-4 in homogeneous clip space first (linear interpolation of the
+clip-space endpoints); both-behind segments emit a zero-area quad.
+This matters: at close zoom the camera sits inside the orbit ellipse
+and half the loop is behind it.
+
+**Joins and caps.** Quads get square caps (extended half a width along
+the segment) so adjacent segments overlap at joins instead of gapping.
+No miters: the ¼-pixel chord budget (§21/§27) bounds the screen-space
+turn angle between adjacent segments wherever the line is locally
+magnified, so the overlap never reads as a lump; at wide zoom a 512-
+point conic's turn angle is ≤ ~0.7° and equally invisible. vAcross is
+interpolated noperspective (it is a screen-space quantity; perspective
+correction would bow the falloff on foreshortened segments).
+
+**Blending.** Alpha blend (SrcAlpha/OneMinusSrcAlpha) only during the
+line draw; depth still read-not-written (lines hide behind planets),
+culling off for the quads (winding follows the projected direction).
+Lines draw in demo call order after opaque bodies, which is the
+correct order for blending against them.

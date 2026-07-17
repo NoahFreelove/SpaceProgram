@@ -284,3 +284,25 @@ Debug pointers: vessel floats above/below drawn ground = someone gave
 rendering a different height function than the body's (they must share
 TerrainModel); terrain on an atmospheric body throwing at load = the
 amplitude/sea-level-below-atmosphere-top validation doing its job.
+
+## Phase 6 round 3 — analytic anti-aliased orbit lines (2026-07-16)
+
+Scoped by Noah off the round-1 verdict ("msaa is better still not
+perfect... the things the user will care about most are the lines").
+What exists: DrawPolyline now renders each segment as an instanced
+screen-facing quad with a smoothstep alpha edge (PRECISION §34);
+LineSegmentPacker (new, pure, tested) packs camera-relative endpoint
+pairs. Public API unchanged — every demo's orbit lines upgrade for
+free. Gizmos and stats readouts were already smooth: they are ImGui
+drawlist primitives, which anti-alias themselves; the GL polyline was
+the last aliased element on screen.
+
+The two decisions to understand:
+1. Line smoothness no longer depends on MSAA. The quad's alpha ramp is
+   computed analytically per fragment, so there is no sample-count
+   ceiling; 4× MSAA stays only for mesh silhouettes (planet limbs).
+2. Segments are clipped to w = ε in homogeneous space inside the
+   vertex shader — screen-space expansion happens before hardware
+   clipping, and at close zoom half the orbit loop is behind the
+   camera. Delete that clamp and lines smear across the screen the
+   moment the camera enters the ellipse.
