@@ -33,8 +33,13 @@ Decisions to ratify or veto:
 
 **UAT (Noah)**: any demo with an orbit line, zoom close — the line
 should be smooth at every angle, including with your eye right next
-to it, noticeably beyond the round-1 MSAA result. Remote evidence at
-the round-1 artifact URL (round 3 section at top).
+to it, noticeably beyond the round-1 MSAA result. *Remote-UAT
+evidence (round 3 section on top of the round-1 page; three fresh
+runs at matched resolution — old renderer, new renderer, new with
+MSAA forced off; measured line intensity levels 4 → 207, and 197
+with MSAA off, proving smoothness is analytic):
+https://claude.ai/code/artifact/44200c4d-ec57-44cc-adee-39bf908fa99e —
+verdict pending.*
 
 ## Phase 9b — terrain & sea level — UAT PASS (Noah, 2026-07-16)
 
