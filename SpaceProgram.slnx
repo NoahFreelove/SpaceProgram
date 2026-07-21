@@ -6,6 +6,7 @@
     <Project Path="demos/Demo.Phase3/Demo.Phase3.csproj" />
     <Project Path="demos/Demo.Phase4/Demo.Phase4.csproj" />
     <Project Path="demos/Demo.Phase5/Demo.Phase5.csproj" />
+    <Project Path="demos/Demo.Phase6/Demo.Phase6.csproj" />
     <Project Path="demos/Demo.Phase7/Demo.Phase7.csproj" />
     <Project Path="demos/Demo.Phase8/Demo.Phase8.csproj" />
     <Project Path="demos/Demo.Phase9/Demo.Phase9.csproj" />
