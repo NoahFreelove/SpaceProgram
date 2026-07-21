@@ -741,3 +741,48 @@ line draw; depth still read-not-written (lines hide behind planets),
 culling off for the quads (winding follows the projected direction).
 Lines draw in demo call order after opaque bodies, which is the
 correct order for blending against them.
+
+### §35 glTF loading: convention identity and the double bake (Phase 6 round 4)
+
+**Decision: no basis change, no unit change.** glTF 2.0 is right-handed,
++Y up, meters, CCW front faces — all four are ALREADY the engine's
+render conventions (§11 maps orbital→world once, on the sim side; render
+space was Y-up from Phase 1). The loader therefore performs zero axis or
+unit conversion, which means zero conversion rounding: authored vertex
+data reaches `MeshData` bit-exact when the node transform is identity
+(test-pinned float-exact round-trip).
+
+**Node transforms bake in double, round once.** glTF stores node
+matrices/TRS as float32. Each node's `LocalMatrix` is widened
+elementwise to `Mat4d`, composed child-first down the hierarchy in
+double, and applied to positions in double; the single float32 rounding
+happens at the output vertex array. Rationale: at typical vessel scale
+(meters) any one float compose is harmless, but hierarchy depth
+multiplies intermediate roundings — doing it in double makes the bake
+error exactly one rounding regardless of depth. The irreducible input
+error (source data is float32) is untouched.
+
+**Normals: inverse-transpose, renormalized, in double.** Under
+non-uniform scale the normal matrix is (M⁻¹)ᵀ; inversion, transform,
+and normalization all run in double before the float rounding.
+Zero-length results (authored degenerate normals against a collapsing
+scale) fall back to +Y rather than NaN.
+
+**Mirrors: determinant decides winding.** det(M) is computed in double;
+det < 0 flips each triangle's index order so CCW-front survives
+mirroring (backface culling is ON engine-wide). det == 0 (zero scale)
+skips the part with a `Skipped` note — the geometry is authored
+invisible and an inverse-transpose does not exist.
+
+**Generated flat normals come from TRANSFORMED geometry.** When NORMAL
+is absent, vertices are duplicated per triangle and given the geometric
+face normal computed in double from the post-bake, post-winding-flip
+positions — so mirrored and non-uniformly-scaled parts are
+automatically consistent with their drawn winding. Zero-area triangles
+get +Y (they cannot be lit; they rasterize to nothing).
+
+**Strip/fan decode is delegated.** SharpGLTF's `GetTriangleIndices()`
+decodes TRIANGLE_STRIP/FAN (including the strip's per-triangle winding
+alternation) and synthesizes sequential indices for unindexed lists;
+both behaviors are pinned by tests so a dependency regression would
+surface as a red suite, not a visual mystery.

@@ -306,3 +306,29 @@ The two decisions to understand:
    clipping, and at close zoom half the orbit loop is behind the
    camera. Delete that clamp and lines smear across the screen the
    moment the camera enters the ellipse.
+
+## Phase 6 round 4 — glTF mesh loading (2026-07-20)
+
+Scoped by Noah from the contract's Phase 6 candidate list. What exists:
+GltfMeshLoader (Engine.Rendering, pure CPU, SharpGLTF.Toolkit 1.0.6) —
+`Load(path)` → `LoadedModel` = parts (`MeshData` + flat `Material`) +
+honest `Skipped` notes; Demo.Phase6 (sample rocket authored to .glb at
+first run, or `-- <path>` loads any user model). No textures, no PBR:
+baseColorFactor → Lambert, KHR_materials_unlit → Unlit, everything
+else is dropped WITH a note. Numerics: PRECISION.md §35.
+
+The two decisions to understand:
+1. Loading is upload-free and headless: the loader only produces the
+   Phase-1 `MeshData` CPU type, so every acceptance property is pinned
+   in ordinary unit tests (fixtures authored in-test through SharpGLTF's
+   writer — the repo carries no binary assets); GL enters only when a
+   demo calls the existing CreateMesh.
+2. Node transforms BAKE into vertices (composed in double, §35). A
+   loaded model is static geometry in model-local space, placed per
+   frame by one WorldTransform — same contract as every procedural
+   mesh; glTF animation/skinning is explicitly out of engine scope.
+
+Debug pointers: a part missing on screen but present in the pane's part
+list = winding (check the pane's skipped notes and §35's mirror rule);
+a model loading tiny/huge = the authoring tool exported non-meter units
+(glTF says meters; the engine does no unit guessing).
