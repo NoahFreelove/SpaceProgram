@@ -328,7 +328,10 @@ The two decisions to understand:
    frame by one WorldTransform — same contract as every procedural
    mesh; glTF animation/skinning is explicitly out of engine scope.
 
-Debug pointers: a part missing on screen but present in the pane's part
-list = winding (check the pane's skipped notes and §35's mirror rule);
+Debug pointers: a part missing or oddly shaded on screen but present in
+the pane's part list = winding (classic for single-sided user models;
+check the pane's skipped notes and §35's mirror rule — note a thin
+CLOSED part renders its far surface when inside-out, so the symptom
+there is wrong shading, not a hole);
 a model loading tiny/huge = the authoring tool exported non-meter units
 (glTF says meters; the engine does no unit guessing).

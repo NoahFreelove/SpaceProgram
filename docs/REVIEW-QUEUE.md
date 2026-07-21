@@ -1,6 +1,6 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 6 round 4 — glTF mesh loading — SCOPED BY NOAH 2026-07-20, in progress
+## Phase 6 round 4 — glTF mesh loading — IMPLEMENTED 2026-07-20, awaiting Noah's UAT
 
 Noah ruled (2026-07-20, via AskUserQuestion): next scope is **glTF mesh
 loading**, chosen from the four remaining contract candidates (over
@@ -9,8 +9,85 @@ pre-approved dependency ("Mesh loading (Phase 6 only): SharpGLTF").
 Standing execution rules reconfirmed by Noah in the same message: use
 workflows to speed progress, but agents pinned to **opus/sonnet only —
 never fable/default**; Noah handles UAT and wants each UAT step made
-clear. Proposal + implementation follow under the standing delegation;
-decisions queue here for ratify-or-veto.
+clear.
+
+What shipped (same session, design record in
+docs/PROPOSAL-GLTF-MESH-LOADING.md, numerics PRECISION.md §35):
+`GltfMeshLoader.Load(path)` in Engine.Rendering (SharpGLTF.Toolkit
+1.0.6) → `LoadedModel` = per-primitive parts (`MeshData` + flat
+`Material`) + honest `Skipped` notes. Pure CPU, fully headless-tested;
+no textures/PBR — baseColorFactor → Lambert, KHR_materials_unlit →
+Unlit, everything else dropped WITH a note. Node transforms bake
+child-first in double (§35); mirrored (negative-determinant) nodes flip
+winding; missing normals→flat, missing UVs→zero, both reported.
+Demo.Phase6 (new, in the solution): authors a sample rocket .glb at
+first run — one fin is a MIRRORED node — or loads any user model via
+`-- <path>`. **313 tests green** across all 4 projects (294 at round-3
+close; +19 glTF pins — 13 acceptance + 6 from the review below).
+Additive only — no existing public type touched.
+
+Adversarial review wf_74e407e9-9ce (the ratified shape: 3 opus finders
+— contract / numerics / test-honesty — + 1 high-effort sonnet refuter
+per deduped finding, worktree-isolated; 11 agents, ~0.67M tokens):
+8 raw findings, **8 confirmed, 0 refuted**, all fixed same session,
+red-first where testable:
+1. [major] The demo's mirrored-fin "winding rule, live" check COULD NOT
+   FAIL — the fin was a double-sided plate (both windings authored), so
+   a broken flip renders it correctly from every angle. Fixed: fin is
+   now a CLOSED thin prism; the flip mutant measurably alters exactly
+   that fin (localization figure in the evidence artifact). Measured
+   honesty: the visual change is subtle (≤13/255 across a yaw sweep),
+   so demo/notes text now states the ENFORCEABLE guarantee is the unit
+   suite's mirror pins (mutant killed, sha-verified restore), and the
+   eyeball check is "all four fins identical".
+2. [major] The inverse-transpose normal pin was VACUOUS (axis-aligned
+   fixture — the plain world matrix passes it) → tilted-plane +
+   non-uniform-scale fixture that asserts its own discriminating power;
+   plain-matrix mutant KILLED.
+3. [major] Hierarchy composition order was unpinned → nested
+   non-commuting fixture (child-first, row-vector); the double-vs-float
+   compose is honestly rescoped in §35 as documented-not-pinned (not
+   output-observable at these scales).
+4. [minor] §35 claimed TRIANGLE_FAN decode was test-pinned — it was not
+   → fan pin added; §35 wording corrected to record the near-miss.
+5. [minor] §35 "bit-exact at identity" was FALSE for normals
+   (renormalization shifts unit-in-float normals ~1 ULP) → verbatim
+   identity fast path in the loader; pinned bitwise RED-FIRST with a
+   searched-for normal renormalization provably moves.
+6. [minor] The flat-normal bake's winding flip had no mirror coverage →
+   mirrored no-normals pin.
+7. [minor] The texture-channel `Skipped` note (the no-textures honesty
+   mechanism) was never exercised → embedded 1×1 PNG fixture pin.
+
+Decisions to ratify or veto:
+1. `Load(string path)` only — no Stream overload until something needs
+   it (Invariant 10).
+2. `Skipped` notes as the honesty mechanism for dropped content
+   (vs throwing on unsupported features — rejected as hostile to
+   real-world files).
+3. Sample vessel generated at first run beside the executable — the
+   repo carries no binary assets; tests author all fixtures in-test
+   through SharpGLTF's writer.
+4. Loader lives in Engine.Rendering beside MeshData (a new
+   Engine.Assets project rejected as structure for its own sake).
+5. Review stances now in §35: identity bake is a VERBATIM copy
+   (fast path); double-precision compose documented-not-pinned;
+   winding-rule enforcement is suite-side, demo shows the path live.
+
+**UAT (Noah)**: (1) `dotnet run --project demos/Demo.Phase6` — press
+**O**: the sample rocket at 8 m should read clean (colors, four
+IDENTICAL fins, green beacon glowing unlit, smooth shading, nothing
+missing or inside-out). (2) Press **2** — the same scene at 1e11 m,
+zero jitter (R freezes the tumble for a close look). (3) The real
+test, optional: any .glb/.gltf you have —
+`dotnet run --project demos/Demo.Phase6 -- path/to/model.glb` — parts
+and any skipped notes appear in the pane. *Remote-UAT evidence
+(auto-driven deterministic flight, 29 captures at both scales;
+10 frozen consecutive frames BIT-IDENTICAL at 1e8 AND 1e11 — max
+channel delta 0; mirrored-fin mutant comparison at matched pose with
+amplified-difference localization):
+https://claude.ai/code/artifact/fa42f14d-532b-4410-9673-4e99c2183b01 —
+verdict pending.*
 
 ## Phase 6 round 3 — analytic AA orbit lines — UAT PASS (Noah, 2026-07-20)
 
