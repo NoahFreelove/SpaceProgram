@@ -1,6 +1,25 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 6 round 3 — analytic AA orbit lines — IMPLEMENTED 2026-07-16, awaiting Noah's UAT
+## Phase 6 round 4 — glTF mesh loading — SCOPED BY NOAH 2026-07-20, in progress
+
+Noah ruled (2026-07-20, via AskUserQuestion): next scope is **glTF mesh
+loading**, chosen from the four remaining contract candidates (over
+per-planet image textures, audio, input rebinding). SharpGLTF is the
+pre-approved dependency ("Mesh loading (Phase 6 only): SharpGLTF").
+Standing execution rules reconfirmed by Noah in the same message: use
+workflows to speed progress, but agents pinned to **opus/sonnet only —
+never fable/default**; Noah handles UAT and wants each UAT step made
+clear. Proposal + implementation follow under the standing delegation;
+decisions queue here for ratify-or-veto.
+
+## Phase 6 round 3 — analytic AA orbit lines — UAT PASS (Noah, 2026-07-20)
+
+**UAT verdict (Noah, 2026-07-20, via AskUserQuestion against the
+round-3 evidence artifact): "PASS".** Both queued decisions stand
+RATIFIED: (1) the line weight constants (0.75 px core + 1.0 px
+falloff, internal); (2) lines alpha-blend against prior frame content
+(depth read-not-written, unchanged). Round 3 is closed; the line-AA
+residual logged at round 1 is fully discharged.
 
 Scoped by Noah directly off the round-1 PASS: "would it not be cheap
 to just do high quality AA on the orbit lines? Like the things the
