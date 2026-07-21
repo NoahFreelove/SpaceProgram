@@ -129,20 +129,48 @@ internal static class SampleVessel
         return mesh;
     }
 
-    /// <summary>A flat two-faced fin plate extending +X, spanning the lower
-    /// hull. The mirrored node instance turns this into the -X fin.</summary>
+    /// <summary>A fin extending +X, spanning the lower hull — a CLOSED thin
+    /// triangular prism, deliberately not a double-sided plate: every face
+    /// is single-sided outward, so the mirrored node instance genuinely
+    /// exercises the loader's winding rule (review wf_74e407e9: a
+    /// double-sided plate renders correctly from every angle even with the
+    /// winding flip broken, making the demo's "live" check unfailable —
+    /// with a closed prism, a broken flip shows the -X fin inside-out).</summary>
     private static MeshBuilder<VertexPositionNormal, VertexTexture1> BuildFin(
         MaterialBuilder material)
     {
         var mesh = new MeshBuilder<VertexPositionNormal, VertexTexture1>("fin");
         var primitive = mesh.UsePrimitive(material);
-        var root = new Vector3(BodyRadius - 0.05f, BodyBottom, 0f);
-        var tipOut = new Vector3(1.25f, BodyBottom, 0f);
-        var tipUp = new Vector3(BodyRadius - 0.05f, -0.2f, 0f);
-        primitive.AddTriangle(Vx(root, Vector3.UnitZ, Vector2.Zero),
-            Vx(tipOut, Vector3.UnitZ, Vector2.UnitX), Vx(tipUp, Vector3.UnitZ, Vector2.UnitY));
-        primitive.AddTriangle(Vx(root, -Vector3.UnitZ, Vector2.Zero),
-            Vx(tipUp, -Vector3.UnitZ, Vector2.UnitY), Vx(tipOut, -Vector3.UnitZ, Vector2.UnitX));
+        const float half = 0.03f;
+        // CCW profile in the XY plane (right triangle: root, out, up).
+        Vector2[] profile =
+        [
+            new(BodyRadius - 0.05f, BodyBottom),
+            new(1.25f, BodyBottom),
+            new(BodyRadius - 0.05f, -0.2f),
+        ];
+        Vector3 At(int i, float z) => new(profile[i].X, profile[i].Y, z);
+
+        // Caps: +Z keeps the CCW profile order, -Z reverses it.
+        primitive.AddTriangle(Vx(At(0, half), Vector3.UnitZ, Vector2.Zero),
+            Vx(At(1, half), Vector3.UnitZ, Vector2.UnitX),
+            Vx(At(2, half), Vector3.UnitZ, Vector2.UnitY));
+        primitive.AddTriangle(Vx(At(0, -half), -Vector3.UnitZ, Vector2.Zero),
+            Vx(At(2, -half), -Vector3.UnitZ, Vector2.UnitY),
+            Vx(At(1, -half), -Vector3.UnitZ, Vector2.UnitX));
+
+        // Walls: for a CCW profile edge a->b the outward normal is
+        // (dy, -dx); winding (a+, b-, b+) / (a+, a-, b-) faces it.
+        for (int i = 0; i < 3; i++)
+        {
+            int j = (i + 1) % 3;
+            Vector2 d = profile[j] - profile[i];
+            var n = Vector3.Normalize(new Vector3(d.Y, -d.X, 0f));
+            primitive.AddTriangle(Vx(At(i, half), n, Vector2.Zero),
+                Vx(At(j, -half), n, Vector2.One), Vx(At(j, half), n, Vector2.UnitX));
+            primitive.AddTriangle(Vx(At(i, half), n, Vector2.Zero),
+                Vx(At(i, -half), n, Vector2.UnitY), Vx(At(j, -half), n, Vector2.One));
+        }
         return mesh;
     }
 

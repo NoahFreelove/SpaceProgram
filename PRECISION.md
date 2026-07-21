@@ -748,9 +748,13 @@ correct order for blending against them.
 +Y up, meters, CCW front faces — all four are ALREADY the engine's
 render conventions (§11 maps orbital→world once, on the sim side; render
 space was Y-up from Phase 1). The loader therefore performs zero axis or
-unit conversion, which means zero conversion rounding: authored vertex
-data reaches `MeshData` bit-exact when the node transform is identity
-(test-pinned float-exact round-trip).
+unit conversion, which means zero conversion rounding: at an identity
+node transform the bake is a VERBATIM copy — positions, normals, UVs,
+and indices reach `MeshData` bit-exact. Normals earn this via an
+explicit identity fast path that skips renormalization (review
+wf_74e407e9: renormalizing a unit-in-float normal shifts it ~1 ULP);
+pinned bitwise with a searched-for normal that renormalization
+provably moves.
 
 **Node transforms bake in double, round once.** glTF stores node
 matrices/TRS as float32. Each node's `LocalMatrix` is widened
@@ -760,13 +764,21 @@ happens at the output vertex array. Rationale: at typical vessel scale
 (meters) any one float compose is harmless, but hierarchy depth
 multiplies intermediate roundings — doing it in double makes the bake
 error exactly one rounding regardless of depth. The irreducible input
-error (source data is float32) is untouched.
+error (source data is float32) is untouched. Honesty scope: the
+child-first composition ORDER is test-pinned (nested non-commuting
+fixture); the double-vs-float compose itself is implementation
+rationale, not output-observable at these scales — documented, not
+pinned.
 
 **Normals: inverse-transpose, renormalized, in double.** Under
 non-uniform scale the normal matrix is (M⁻¹)ᵀ; inversion, transform,
 and normalization all run in double before the float rounding.
 Zero-length results (authored degenerate normals against a collapsing
-scale) fall back to +Y rather than NaN.
+scale) fall back to +Y rather than NaN. Pinned with a tilted-plane +
+non-uniform-scale fixture the plain world matrix demonstrably fails
+(the fixture asserts its own discriminating power — review
+wf_74e407e9 found the first fixture was vacuous here: axis-aligned
+normals transform identically either way).
 
 **Mirrors: determinant decides winding.** det(M) is computed in double;
 det < 0 flips each triangle's index order so CCW-front survives
@@ -784,5 +796,7 @@ get +Y (they cannot be lit; they rasterize to nothing).
 **Strip/fan decode is delegated.** SharpGLTF's `GetTriangleIndices()`
 decodes TRIANGLE_STRIP/FAN (including the strip's per-triangle winding
 alternation) and synthesizes sequential indices for unindexed lists;
-both behaviors are pinned by tests so a dependency regression would
-surface as a red suite, not a visual mystery.
+all three behaviors — strip, fan, and unindexed — are pinned by tests
+so a dependency regression would surface as a red suite, not a visual
+mystery (the fan pin was added by review wf_74e407e9; the first draft
+claimed coverage it did not have).

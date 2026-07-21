@@ -193,7 +193,10 @@ public static class GltfMeshLoader
 
     /// <summary>Bake keeping the authored (shared) vertices: positions by
     /// the world matrix, normals by its inverse-transpose, renormalized.
-    /// A mirrored (negative-determinant) bake flips triangle winding.</summary>
+    /// A mirrored (negative-determinant) bake flips triangle winding. At
+    /// identity, attributes pass through VERBATIM — no renormalization —
+    /// so the §35 bit-exactness claim holds for normals too (a
+    /// renormalizing pass shifts unit-in-float normals by ~1 ULP).</summary>
     private static MeshData BakeWithSourceNormals(
         IReadOnlyList<Vector3> sourcePositions,
         IReadOnlyList<Vector3> sourceNormals,
@@ -201,6 +204,30 @@ public static class GltfMeshLoader
         List<(int A, int B, int C)> triangles,
         in Mat4d world, double determinant)
     {
+        if (world == Mat4d.Identity)
+        {
+            int count = sourcePositions.Count;
+            var rawPositions = new Vector3[count];
+            var rawNormals = new Vector3[count];
+            var rawUvs = new Vector2[count];
+            for (int i = 0; i < count; i++)
+            {
+                rawPositions[i] = sourcePositions[i];
+                rawNormals[i] = sourceNormals[i];
+                if (sourceUvs is not null)
+                    rawUvs[i] = sourceUvs[i];
+            }
+            var rawIndices = new uint[triangles.Count * 3];
+            for (int t = 0; t < triangles.Count; t++)
+            {
+                (int a, int b, int c) = triangles[t];
+                rawIndices[t * 3 + 0] = (uint)a;
+                rawIndices[t * 3 + 1] = (uint)b;
+                rawIndices[t * 3 + 2] = (uint)c;
+            }
+            return new MeshData(rawPositions, rawNormals, rawUvs, rawIndices);
+        }
+
         if (!Mat4d.TryInvert(world, out Mat4d inverse))
             throw new InvalidDataException(
                 "Non-singular determinant but inversion failed — degenerate node matrix.");

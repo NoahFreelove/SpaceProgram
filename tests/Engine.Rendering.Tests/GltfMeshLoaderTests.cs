@@ -355,6 +355,167 @@ public class GltfMeshLoaderTests : IDisposable
             part.Mesh.Validate();
     }
 
+    // ---- review wf_74e407e9 pins -------------------------------------------
+
+    [Fact]
+    public void IdentityTransform_PreservesNormalsBitExact()
+    {
+        // A unit-in-float normal whose double renormalization provably
+        // rounds to a DIFFERENT float (X shifts 1 ULP; found by exhaustive
+        // search with Python stdlib struct/math, bits embedded exactly) —
+        // the §35 "bit-exact under identity" claim requires attributes to
+        // pass through VERBATIM at identity, not renormalized.
+        var normal = new Vector3(
+            BitConverter.Int32BitsToSingle(0x3DFE852B),
+            BitConverter.Int32BitsToSingle(0x3F025A9A),
+            BitConverter.Int32BitsToSingle(unchecked((int)0xBF5A047F)));
+        var normals = new[] { normal, normal, normal };
+        string path = SaveSchema2Primitive("identity-normals.glb", TrianglePositions,
+            normals, [0, 1, 2], PrimitiveType.TRIANGLES, Matrix4x4.Identity);
+
+        MeshData mesh = Assert.Single(GltfMeshLoader.Load(path).Parts).Mesh;
+
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(TrianglePositions[i], mesh.Positions[i]);
+            Assert.Equal(normal, mesh.Normals[i]);
+        }
+    }
+
+    [Fact]
+    public void InverseTranspose_DistinguishedFromPlainMatrix_OnTiltedPlane()
+    {
+        // Plane ⊥ (1,1,1) under non-uniform scale diag(1,2,4): the correct
+        // normal is ∝ (4,2,1) (inverse-transpose); the plain world matrix
+        // gives ∝ (1,2,4), which is NOT perpendicular to the transformed
+        // plane — this fixture makes the two observably different (the
+        // review found the earlier axis-aligned fixture was vacuous here).
+        Vector3[] positions = [new(0f, 0f, 0f), new(1f, -1f, 0f), new(1f, 1f, -2f)];
+        Vector3 authored = Vector3.Normalize(new Vector3(1f, 1f, 1f));
+        var normals = new[] { authored, authored, authored };
+        Matrix4x4 m = Matrix4x4.CreateScale(1f, 2f, 4f);
+        string path = SaveSchema2Primitive("tilted.glb", positions, normals,
+            [0, 1, 2], PrimitiveType.TRIANGLES, m);
+
+        MeshData mesh = Assert.Single(GltfMeshLoader.Load(path).Parts).Mesh;
+
+        Vector3[] p = Triangle(mesh, 0);
+        Vector3 e1 = Vector3.Normalize(p[1] - p[0]);
+        Vector3 e2 = Vector3.Normalize(p[2] - p[0]);
+        foreach (Vector3 n in mesh.Normals)
+        {
+            Assert.Equal(1f, n.Length(), 1e-4f);
+            Assert.Equal(0f, Vector3.Dot(n, e1), 1e-4f);
+            Assert.Equal(0f, Vector3.Dot(n, e2), 1e-4f);
+        }
+        // Fixture-power guard: the WRONG (plain-matrix) transform must fail
+        // the perpendicularity assertion above, or this test pins nothing.
+        Vector3 plain = Vector3.Normalize(Vector3.TransformNormal(authored, m));
+        Assert.True(MathF.Abs(Vector3.Dot(plain, e1)) > 0.1f,
+            "fixture no longer distinguishes inverse-transpose from the world matrix");
+    }
+
+    [Fact]
+    public void NestedNodes_ComposeChildFirst()
+    {
+        // Rotation and translation do not commute, so this fixture pins the
+        // child-first (row-vector local * parentWorld) composition order.
+        Matrix4x4 parentLocal = Matrix4x4.CreateRotationY(0.5f)
+            * Matrix4x4.CreateTranslation(2f, 1f, 0f);
+        Matrix4x4 childLocal = Matrix4x4.CreateScale(1f, 2f, 1f)
+            * Matrix4x4.CreateTranslation(0f, 0f, 3f);
+
+        var model = ModelRoot.CreateModel();
+        var scene = model.UseScene(0);
+        var mesh = model.CreateMesh("m");
+        mesh.CreatePrimitive()
+            .WithVertexAccessor("POSITION", TrianglePositions)
+            .WithIndicesAccessor(PrimitiveType.TRIANGLES, [0, 1, 2]);
+        Node parent = scene.CreateNode("parent");
+        parent.LocalMatrix = parentLocal;
+        Node child = parent.CreateNode("child");
+        child.LocalMatrix = childLocal;
+        child.Mesh = mesh;
+        string path = PathFor("nested.glb");
+        model.SaveGLB(path);
+
+        MeshData loaded = Assert.Single(GltfMeshLoader.Load(path).Parts).Mesh;
+
+        Matrix4x4 world = childLocal * parentLocal;
+        Matrix4x4 wrongOrder = parentLocal * childLocal;
+        for (int i = 0; i < 3; i++)
+        {
+            Vector3 expected = Vector3.Transform(TrianglePositions[i], world);
+            Vector3 wrong = Vector3.Transform(TrianglePositions[i], wrongOrder);
+            Assert.True((loaded.Positions[i] - expected).Length() <= 1e-6f * (1f + expected.Length()),
+                $"vertex {i}: {loaded.Positions[i]} vs {expected}");
+            // Fixture-power guard: the two orders must actually differ here.
+            Assert.True((expected - wrong).Length() > 1e-3f,
+                "fixture transforms commute — order is not being pinned");
+        }
+    }
+
+    [Fact]
+    public void TriangleFan_DecodesToTriangles()
+    {
+        Vector3[] quad =
+        [
+            new(0f, 0f, 0f), new(1f, 0f, 0f), new(1f, 1f, 0f), new(0f, 1f, 0f),
+        ];
+        string path = SaveSchema2Primitive("fan.glb", quad, normals: null,
+            [0, 1, 2, 3], PrimitiveType.TRIANGLE_FAN, Matrix4x4.Identity);
+
+        MeshData mesh = Assert.Single(GltfMeshLoader.Load(path).Parts).Mesh;
+
+        Assert.Equal(2, mesh.TriangleCount);
+        Assert.Equal(Vector3.UnitZ, WindingNormal(mesh, 0));
+        Assert.Equal(Vector3.UnitZ, WindingNormal(mesh, 1));
+    }
+
+    [Fact]
+    public void MirroredNode_WithoutNormals_FlatNormalsMatchFlippedWinding()
+    {
+        // The flat-normal bake path has its own winding-flip application;
+        // a mirror must yield front faces whose generated normals agree
+        // with the (flipped) indexed winding.
+        string path = SaveSchema2Primitive("mirror-flat.glb", TrianglePositions,
+            normals: null, [0, 1, 2], PrimitiveType.TRIANGLES,
+            Matrix4x4.CreateScale(-1f, 1f, 1f));
+
+        MeshData mesh = Assert.Single(GltfMeshLoader.Load(path).Parts).Mesh;
+
+        Assert.Equal(Vector3.UnitZ, WindingNormal(mesh, 0));
+        foreach (Vector3 n in mesh.Normals)
+            Assert.Equal(Vector3.UnitZ, n);
+    }
+
+    [Fact]
+    public void TexturedMaterial_DropsTextureWithSkippedNote()
+    {
+        // 1×1 PNG, generated offline (zlib/struct, Python stdlib) — the
+        // smallest valid image SharpGLTF will embed.
+        byte[] png =
+        [
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+            0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00,
+            0x0C, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
+            0x00, 0x03, 0x01, 0x01, 0x00, 0xC9, 0xFE, 0x92, 0xEF, 0x00, 0x00, 0x00,
+            0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+        ];
+        var factor = new Vector4(0.7f, 0.6f, 0.5f, 1f);
+        var material = new MaterialBuilder("textured")
+            .WithBaseColor(new SharpGLTF.Memory.MemoryImage(png), factor);
+        string path = SaveBuilderTriangle("textured.glb", material);
+
+        LoadedModel loaded = GltfMeshLoader.Load(path);
+
+        LoadedMeshPart part = Assert.Single(loaded.Parts);
+        Assert.Equal(MaterialKind.Lambert, part.Material.Kind);
+        Assert.Equal(factor, part.Material.BaseColor);
+        Assert.Contains(loaded.Skipped, s => s.Contains("texture channel"));
+    }
+
     private static void AddUnitTriangle(
         PrimitiveBuilder<MaterialBuilder, VertexPositionNormal, VertexTexture1, VertexEmpty> primitive,
         float offsetX = 0f)

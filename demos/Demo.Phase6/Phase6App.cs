@@ -16,8 +16,10 @@ namespace Demo.Phase6;
 /// flat materials, riding the architecture test — the vessel sits at 1e8 m
 /// (key 1) or 1e11 m (key 2) from the origin with the camera orbiting at
 /// meters. Zero jitter expected, exactly like every prior phase. R toggles
-/// a slow tumble so lighting sweeps every face (inside-out faces would show
-/// as holes — the mirrored-fin winding rule, live).
+/// a slow tumble so lighting sweeps every face. The -X fin is a MIRRORED
+/// node instance of a closed prism: if the loader's negative-determinant
+/// winding rule broke, that one fin would render inside-out (back walls
+/// showing through, mis-lit) while its three rotated twins stay correct.
 /// </summary>
 public sealed class Phase6App : IEngineApp
 {
@@ -195,10 +197,11 @@ public sealed class Phase6App : IEngineApp
         ImGui.TextWrapped(
             "Press O: the camera circles the vessel at 8 m — the authored " +
             "rocket should read clean (colors, four fins, green beacon " +
-            "glowing unlit, no holes: a missing fin means the mirrored-node " +
-            "winding rule failed). R stops the tumble for a close look. " +
-            "Press 2 and repeat at 1e11 m — zero jitter. To load your own " +
-            "model: dotnet run --project demos/Demo.Phase6 -- <path>.glb");
+            "glowing unlit). All four fins must look IDENTICAL: the -X fin " +
+            "is a mirrored node instance, and a broken winding rule would " +
+            "render that one inside-out. R stops the tumble for a close " +
+            "look. Press 2 and repeat at 1e11 m — zero jitter. To load your " +
+            "own model: dotnet run --project demos/Demo.Phase6 -- <path>.glb");
         ImGui.Text("O auto-orbit   1/2 near/far   R tumble   V reset zoom   " +
                    "RMB drag rotate   scroll zoom   Esc quit");
         ImGui.End();
