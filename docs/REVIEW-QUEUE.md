@@ -1,6 +1,13 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 6 round 4 — glTF mesh loading — IMPLEMENTED 2026-07-20, awaiting Noah's UAT
+## Phase 6 round 4 — glTF mesh loading — UAT PASS (Noah, 2026-07-22)
+
+**UAT verdict (Noah, 2026-07-22): "All things look good from the uat"
+— PASS.** The five queued decisions below stand RATIFIED (no vetoes;
+flag before changing any of them). Round 4 is closed: scope ruling →
+proposal → implementation → 13 acceptance pins → adversarial review
+(8/8 confirmed findings fixed red-first) → remote-UAT evidence →
+Noah's UAT.
 
 Noah ruled (2026-07-20, via AskUserQuestion): next scope is **glTF mesh
 loading**, chosen from the four remaining contract candidates (over
@@ -59,7 +66,7 @@ red-first where testable:
 7. [minor] The texture-channel `Skipped` note (the no-textures honesty
    mechanism) was never exercised → embedded 1×1 PNG fixture pin.
 
-Decisions to ratify or veto:
+Decisions (RATIFIED by the PASS above):
 1. `Load(string path)` only — no Stream overload until something needs
    it (Invariant 10).
 2. `Skipped` notes as the honesty mechanism for dropped content
@@ -87,7 +94,7 @@ and any skipped notes appear in the pane. *Remote-UAT evidence
 channel delta 0; mirrored-fin mutant comparison at matched pose with
 amplified-difference localization):
 https://claude.ai/code/artifact/fa42f14d-532b-4410-9673-4e99c2183b01 —
-verdict pending.*
+verdict: PASS (recorded at the top of this entry).*
 
 ## Phase 6 round 3 — analytic AA orbit lines — UAT PASS (Noah, 2026-07-20)
 
