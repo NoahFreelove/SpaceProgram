@@ -1,5 +1,96 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 6 round 5 — image textures — IMPLEMENTED 2026-07-22, awaiting Noah's UAT
+
+Noah ruled (2026-07-22, via AskUserQuestion): round 5 is **image
+textures** — per-planet textures from system.json plus glTF
+baseColorTexture — chosen over audio and input rebinding. Design record
+in docs/PROPOSAL-IMAGE-TEXTURES.md; numerics PRECISION.md §36.
+
+What shipped: `TextureData`/`TextureLoader` (StbImageSharp — the
+contract-listed image dependency, FIRST use), `Texture2D` +
+`ForwardRenderer.CreateTexture` (fixed sampling state: trilinear mips,
+REPEAT, anisotropy ≤ 8), `Material.Albedo` (one diffuse map, texel ×
+BaseColor × existing lighting; null = bit-identical to before),
+`GltfMeshLoader` decodes baseColorTexture into
+`LoadedMeshPart.BaseColorTexture` (every other texture channel still
+drops with a note — no PBR), equirect UVs on UvSphere and LOD patches.
+Demos: Phase2 planets skinned from system.json `texture` fields
+(generated noise art at first run, user-replaceable) and now spinning
+analytically; Phase9 wears a generated graticule composed WITH the §32
+checker (T toggles); Phase6's sample rocket hull is textured (sample
+regenerates every run, self-healing round-4 files). **341 tests green**
+(313 at round-4 close; +22 round-5 pins incl. review, +6 review pins).
+
+Adversarial review wf_6e7139d4 (ratified shape: 3 opus finders —
+contract / numerics / test-honesty — + 1 high-effort sonnet refuter
+per deduped finding, worktree-isolated; 8 agents, ~0.53M tokens):
+5 raw findings, **5 confirmed, 0 refuted**, all fixed same session:
+1. [major + minor twin] Acceptance (d) claimed the glTF texture
+   honesty-note branches were pinned; none were — the finder proved it
+   empirically (TEXCOORD-check mutant survived the whole suite; its
+   probe leaked into the main tree and was restored sha-verified).
+   Fixed: TEXCOORD≠0 / non-REPEAT wrap / texture-transform /
+   undecodable-image pins, all four mutation-verified. The image-less
+   texture branch stays documented-DEFENSIVE (SharpGLTF cannot author
+   that fixture) — recorded here as the honest residue.
+2. [minor] PngWriter shipped as public Engine.Rendering API vs the
+   proposal's ratified "demo-side" — moved to demos/Demo.Common as
+   linked source (demos + rendering tests compile it; engine assembly
+   clean).
+3. [minor] §36 over-claimed per-patch u continuity "anywhere" — a
+   pole-surrounding patch necessarily contains one ~1.0 u wrap jump
+   (distinct from the pinch). §36 rescoped; wrap-seam existence PINNED
+   on pole patches; the no-jump pin scoped to non-pole patches.
+4. [minor] PngWriter's Adler-32/CRCs were unverifiable by the suite
+   (stb checks neither) — the suite now recomputes chunk CRCs and
+   inflates IDAT through .NET ZLibStream (Adler-enforcing);
+   mutation-verified.
+
+Decisions to ratify or veto:
+1. **Engine UV convention = the glTF/image convention** (v = 0 = image
+   top; u east-positive, +X meridian at 0), fixed engine-wide at the
+   last cheap moment: NO shader had ever sampled UVs, so nothing
+   rendered changed. Includes amending UvSphere's never-sampled
+   Phase 1 UV mapping (geometry untouched) — a documented change to a
+   completed-phase API, flagged per Invariant 9.
+2. LOD patch UVs switch meaning grid→equirect (previously unused and
+   unpinned) with the per-patch dateline unwrap; pole pinch + pole
+   wrap seam accepted-and-pinned (§36).
+3. Sampling state as fixed constants, not knobs (Invariant 10); glTF
+   sampler wraps other than REPEAT are noted and sampled REPEAT.
+4. The no-gamma color-space stance extends to texels (§36): authored
+   values pass through, same as flat colors since Phase 1.
+5. system.json carries OPTIONAL per-body `texture` paths read
+   DEMO-side; the headless sim loader ignores them (test-pinned) — no
+   schema version, no save impact, no Sim↔Rendering coupling. Sample
+   art generated at first run beside the file; user PNGs win.
+6. `LoadedMeshPart` gained an optional `BaseColorTexture` parameter —
+   additive, but it touches the round-4 API ratified two days ago, so
+   flagged; the round-4 "texture channel dropped" pin is SUPERSEDED
+   for the baseColor channel only (now loads; everything else still
+   notes).
+7. Demo-visible changes to ratified demos: Phase2 bodies spin; Phase6
+   pane width capped (a long model path grew the pane across the
+   screen — found by the capture harness); Phase6 sample .glb
+   regenerates every run.
+
+**UAT (Noah)**: (1) `dotnet run --project demos/Demo.Phase2` — Focus
+buttons + zoom: six distinct textured planets, spinning under warp
+(watch Terra turn with '.'); replace any PNG under the output
+`textures/` dir to re-skin a body. (2) `dotnet run --project
+demos/Demo.Phase9` — press **O** (textured acceptance orbit), zoom out
+to the graticule planet: grid lines continuous across all patch seams,
+no dateline smear; **2** repeats at 1e11 m, **T** toggles the old
+checker. (3) `dotnet run --project demos/Demo.Phase6` — the sample
+rocket's hull is textured; optionally `-- path/to/model.glb` with any
+textured model. *Remote-UAT evidence (deterministic auto-driven
+captures at 2400×1350: 10 frozen frames BIT-IDENTICAL at 1e8 AND 1e11
+with the textured LOD sphere; dateline/pole/spin-direction convention
+shots; all planets; textured vessel):
+https://claude.ai/code/artifact/7e638c3c-b68f-4795-9c7c-01574792b383 —
+verdict pending.*
+
 ## Phase 6 round 4 — glTF mesh loading — UAT PASS (Noah, 2026-07-22)
 
 **UAT verdict (Noah, 2026-07-22): "All things look good from the uat"
