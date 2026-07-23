@@ -14,14 +14,23 @@ public enum MaterialKind
 
 /// <summary>
 /// The complete material state of a draw — deliberately this small
-/// (contract: rendering stays simple; no PBR, no textures until a later
-/// phase makes them non-speculative).
+/// (contract: rendering stays simple; no PBR). Phase 6 round 5 made
+/// textures non-speculative: one optional diffuse map, nothing else.
 /// </summary>
 /// <param name="Kind">Shader selection.</param>
-/// <param name="BaseColor">Linear-space RGBA. Float is correct here: color
-/// is render-facing data, not world-space state.</param>
+/// <param name="BaseColor">RGBA in the authored space — the pipeline has
+/// no gamma step anywhere, so colors (and texels) pass through as
+/// authored (§36). Float is correct here: color is render-facing data,
+/// not world-space state.</param>
 public readonly record struct Material(MaterialKind Kind, Vector4 BaseColor)
 {
+    /// <summary>Optional diffuse texture, sampled with the mesh UVs and
+    /// multiplied into <see cref="BaseColor"/> before lighting
+    /// (texel × BaseColor × Lambert/unlit). Null (default) = untextured —
+    /// bit-identical to pre-round-5 output. Composes independently of
+    /// <see cref="SurfacePattern"/>.</summary>
+    public Texture2D? Albedo { get; init; }
+
     /// <summary>Strength of the procedural body-fixed surface checker,
     /// 0 (default) = off. Gives ground-relative parallax cues on otherwise
     /// flat-shaded bodies (Phase 9 UAT round 2 — the UAT-promoted cousin of

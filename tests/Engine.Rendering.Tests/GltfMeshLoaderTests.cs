@@ -489,23 +489,30 @@ public class GltfMeshLoaderTests : IDisposable
             Assert.Equal(Vector3.UnitZ, n);
     }
 
+    // 1×1 RGB PNG whose pixel is (255, 0, 0), generated offline
+    // (zlib/struct, Python stdlib) — the smallest valid image SharpGLTF
+    // will embed.
+    private static readonly byte[] OnePixelRedPng =
+    [
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00,
+        0x0C, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
+        0x00, 0x03, 0x01, 0x01, 0x00, 0xC9, 0xFE, 0x92, 0xEF, 0x00, 0x00, 0x00,
+        0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
     [Fact]
-    public void TexturedMaterial_DropsTextureWithSkippedNote()
+    public void BaseColorTexture_Decodes_FactorKept_NoNote()
     {
-        // 1×1 PNG, generated offline (zlib/struct, Python stdlib) — the
-        // smallest valid image SharpGLTF will embed.
-        byte[] png =
-        [
-            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
-            0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
-            0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xDE, 0x00, 0x00, 0x00,
-            0x0C, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0xF8, 0xCF, 0xC0, 0x00,
-            0x00, 0x03, 0x01, 0x01, 0x00, 0xC9, 0xFE, 0x92, 0xEF, 0x00, 0x00, 0x00,
-            0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
-        ];
+        // Round 5 supersedes the round-4 drop-with-note pin for THIS channel:
+        // baseColorTexture now decodes into LoadedMeshPart.BaseColorTexture
+        // (RGB source → alpha 255), the factor stays on the Material, and
+        // nothing is noted because nothing was dropped. Queue: round-5
+        // decision log records the pin evolution.
         var factor = new Vector4(0.7f, 0.6f, 0.5f, 1f);
         var material = new MaterialBuilder("textured")
-            .WithBaseColor(new SharpGLTF.Memory.MemoryImage(png), factor);
+            .WithBaseColor(new SharpGLTF.Memory.MemoryImage(OnePixelRedPng), factor);
         string path = SaveBuilderTriangle("textured.glb", material);
 
         LoadedModel loaded = GltfMeshLoader.Load(path);
@@ -513,7 +520,52 @@ public class GltfMeshLoaderTests : IDisposable
         LoadedMeshPart part = Assert.Single(loaded.Parts);
         Assert.Equal(MaterialKind.Lambert, part.Material.Kind);
         Assert.Equal(factor, part.Material.BaseColor);
-        Assert.Contains(loaded.Skipped, s => s.Contains("texture channel"));
+        Assert.Null(part.Material.Albedo);   // loader is CPU-only (headless)
+        Assert.NotNull(part.BaseColorTexture);
+        Assert.Equal(1, part.BaseColorTexture.Width);
+        Assert.Equal(1, part.BaseColorTexture.Height);
+        Assert.Equal(new byte[] { 255, 0, 0, 255 }, part.BaseColorTexture.Pixels);
+        Assert.Empty(loaded.Skipped);
+    }
+
+    [Fact]
+    public void BaseColorTexture_PngWriterAuthored_RoundTripsBitwise()
+    {
+        // The demo authoring path end to end: PngWriter → SharpGLTF embed
+        // → .glb → GltfMeshLoader → stb decode. Distinct channel values
+        // pin pixel order and prove the writer's output is a PNG other
+        // codecs accept.
+        var pixels = new byte[2 * 2 * 4];
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i] = (byte)(13 + i * 11);
+        byte[] png = PngWriter.Encode(new TextureData(2, 2, pixels));
+        var material = new MaterialBuilder("writer-textured")
+            .WithBaseColor(new SharpGLTF.Memory.MemoryImage(png), Vector4.One);
+        string path = SaveBuilderTriangle("writer-textured.glb", material);
+
+        LoadedMeshPart part = Assert.Single(GltfMeshLoader.Load(path).Parts);
+        Assert.NotNull(part.BaseColorTexture);
+        Assert.Equal(2, part.BaseColorTexture.Width);
+        Assert.Equal(pixels, part.BaseColorTexture.Pixels);
+    }
+
+    [Fact]
+    public void NonBaseColorTextureChannel_StillDroppedWithNote()
+    {
+        // The round-4 honesty mechanism survives for every OTHER channel
+        // (no PBR): an emissive texture is counted and dropped.
+        var material = new MaterialBuilder("emissive-textured")
+            .WithBaseColor(new Vector4(0.7f, 0.6f, 0.5f, 1f));
+        material.WithChannelImage(
+            KnownChannel.Emissive, new SharpGLTF.Memory.MemoryImage(OnePixelRedPng));
+        string path = SaveBuilderTriangle("emissive-textured.glb", material);
+
+        LoadedModel loaded = GltfMeshLoader.Load(path);
+
+        LoadedMeshPart part = Assert.Single(loaded.Parts);
+        Assert.Null(part.BaseColorTexture);
+        Assert.Contains(loaded.Skipped,
+            s => s.Contains("non-baseColor texture channel"));
     }
 
     private static void AddUnitTriangle(

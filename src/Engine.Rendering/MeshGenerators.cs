@@ -13,10 +13,14 @@ namespace Engine.Rendering;
 public static class MeshGenerators
 {
     /// <summary>
-    /// UV sphere of radius 1, poles on local ±Y. UVs: longitude → U [0,1],
-    /// latitude → V [0,1] (V=0 at −Y pole). Normals equal normalized
-    /// positions exactly. Pole rows contain the usual zero-area triangles of
-    /// a UV sphere; they rasterize to nothing.
+    /// UV sphere of radius 1, poles on local ±Y. UVs: equirectangular in
+    /// the engine convention (§36) — V=0 at the +Y pole (image TOP maps to
+    /// the north pole), U east-positive (increasing along a prograde
+    /// body's spin direction) with the +X meridian at U=0. <i>(Amended
+    /// Phase 6 round 5 from the never-sampled Phase 1 mapping — no shader
+    /// read UVs before textures existed, so no rendered output changed.)</i>
+    /// Normals equal normalized positions exactly. Pole rows contain the
+    /// usual zero-area triangles of a UV sphere; they rasterize to nothing.
     /// </summary>
     /// <param name="longitudeSegments">Segments around the equator, ≥ 3.</param>
     /// <param name="latitudeSegments">Segments pole to pole, ≥ 2.</param>
@@ -48,7 +52,12 @@ public static class MeshGenerators
                 int index = i * cols + j;
                 positions[index] = p;
                 normals[index] = p;   // unit sphere: normal == position
-                uvs[index] = new Vector2((float)j / longitudeSegments, (float)i / latitudeSegments);
+                // Equirect (§36): φ increases toward +Z = WEST for a
+                // prograde +Y spin (ω×r at +X points to −Z), so U runs
+                // opposite j; i runs south→north, so V runs opposite i.
+                uvs[index] = new Vector2(
+                    1f - (float)j / longitudeSegments,
+                    1f - (float)i / latitudeSegments);
             }
         }
 

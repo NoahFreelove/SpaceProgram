@@ -30,18 +30,28 @@ public sealed record LoadedModel(
 /// <see cref="ForwardRenderer.CreateMesh"/>.</param>
 /// <param name="Material">baseColorFactor → <see cref="Material.Lambert"/>,
 /// or <see cref="Material.Unlit"/> when the glTF material declares
-/// KHR_materials_unlit.</param>
+/// KHR_materials_unlit. Its <see cref="Material.Albedo"/> is always null
+/// here — the loader is CPU-only; upload <paramref name="BaseColorTexture"/>
+/// via <see cref="ForwardRenderer.CreateTexture"/> and attach it yourself.</param>
+/// <param name="BaseColorTexture">The decoded baseColorTexture (TEXCOORD_0,
+/// Phase 6 round 5), or null when the material has none / it was dropped
+/// with a <see cref="LoadedModel.Skipped"/> note. Shading is
+/// texel × baseColorFactor, the glTF composition rule.</param>
 public sealed record LoadedMeshPart(
     string Name,
     MeshData Mesh,
-    Material Material);
+    Material Material,
+    TextureData? BaseColorTexture = null);
 
 /// <summary>
 /// Loads glTF 2.0 models (.glb / .gltf) into the engine's mesh abstraction.
-/// Pure CPU: produces <see cref="MeshData"/> + <see cref="Material"/>;
-/// upload happens through the existing <see cref="ForwardRenderer.CreateMesh"/>.
-/// No textures, no PBR — baseColorFactor and KHR_materials_unlit are the
-/// only material inputs read (contract: rendering stays simple).
+/// Pure CPU: produces <see cref="MeshData"/> + <see cref="Material"/> +
+/// optional <see cref="TextureData"/>; upload happens through the existing
+/// <see cref="ForwardRenderer.CreateMesh"/> /
+/// <see cref="ForwardRenderer.CreateTexture"/>. No PBR — baseColorFactor,
+/// baseColorTexture (round 5) and KHR_materials_unlit are the only
+/// material inputs read (contract: rendering stays simple); every other
+/// texture channel is dropped with a note.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -187,8 +197,9 @@ public static class GltfMeshLoader
             skipped.Add($"part '{partName}': normals missing — flat normals generated");
 
         mesh.Validate();
-        parts.Add(new LoadedMeshPart(partName, mesh, MapMaterial(primitive.Material,
-            partName, skipped)));
+        Material material = MapMaterial(primitive.Material, partName, skipped,
+            out TextureData? baseColorTexture);
+        parts.Add(new LoadedMeshPart(partName, mesh, material, baseColorTexture));
     }
 
     /// <summary>Bake keeping the authored (shared) vertices: positions by
@@ -310,27 +321,79 @@ public static class GltfMeshLoader
     }
 
     /// <summary>baseColorFactor → Lambert (or Unlit under
-    /// KHR_materials_unlit); any texture channel is noted and dropped.</summary>
+    /// KHR_materials_unlit). The baseColor TEXTURE is decoded (round 5);
+    /// every other texture channel is noted and dropped (no PBR).</summary>
     private static Material MapMaterial(
-        SharpGLTF.Schema2.Material? material, string partName, List<string> skipped)
+        SharpGLTF.Schema2.Material? material, string partName, List<string> skipped,
+        out TextureData? baseColorTexture)
     {
+        baseColorTexture = null;
         if (material is null)
             return Material.Lambert(Vector4.One);
 
         Vector4 color = Vector4.One;
-        int texturedChannels = 0;
+        int droppedTextureChannels = 0;
         foreach (MaterialChannel channel in material.Channels)
         {
             if (channel.Key == "BaseColor")
+            {
                 color = channel.Color;
-            if (channel.Texture is not null)
-                texturedChannels++;
+                if (channel.Texture is not null)
+                    baseColorTexture = ExtractBaseColorTexture(channel, partName, skipped);
+            }
+            else if (channel.Texture is not null)
+            {
+                droppedTextureChannels++;
+            }
         }
-        if (texturedChannels > 0)
-            skipped.Add($"part '{partName}': {texturedChannels} texture channel(s) " +
-                        "ignored (untextured contract renderer)");
+        if (droppedTextureChannels > 0)
+            skipped.Add($"part '{partName}': {droppedTextureChannels} non-baseColor " +
+                        "texture channel(s) ignored (no PBR — flat contract renderer)");
 
         return material.Unlit ? Material.Unlit(color) : Material.Lambert(color);
+    }
+
+    /// <summary>Decodes the baseColorTexture, or returns null with an honest
+    /// note (the ratified Skipped mechanism): non-zero TEXCOORD set,
+    /// image-less texture, or undecodable bytes drop the texture and keep
+    /// the factor. Unsupported sampler wrap modes and KHR_texture_transform
+    /// are noted but the texture still loads (sampled REPEAT,
+    /// untransformed).</summary>
+    private static TextureData? ExtractBaseColorTexture(
+        in MaterialChannel channel, string partName, List<string> skipped)
+    {
+        if (channel.TextureCoordinate != 0)
+        {
+            skipped.Add($"part '{partName}': baseColorTexture uses " +
+                        $"TEXCOORD_{channel.TextureCoordinate} (only set 0 is " +
+                        "loaded) — texture dropped, factor kept");
+            return null;
+        }
+        if (channel.TextureTransform is not null)
+            skipped.Add($"part '{partName}': KHR_texture_transform ignored " +
+                        "(texture sampled untransformed)");
+        TextureSampler? sampler = channel.Texture!.Sampler;
+        if (sampler is not null &&
+            (sampler.WrapS != TextureWrapMode.REPEAT || sampler.WrapT != TextureWrapMode.REPEAT))
+            skipped.Add($"part '{partName}': sampler wrap {sampler.WrapS}/{sampler.WrapT} " +
+                        "unsupported — sampled as REPEAT");
+
+        Image? image = channel.Texture.PrimaryImage;
+        if (image is null)
+        {
+            skipped.Add($"part '{partName}': baseColorTexture has no image — dropped");
+            return null;
+        }
+        try
+        {
+            return TextureLoader.Decode(image.Content.Content.Span);
+        }
+        catch (InvalidDataException e)
+        {
+            skipped.Add($"part '{partName}': baseColorTexture decode failed " +
+                        $"({e.Message}) — dropped, factor kept");
+            return null;
+        }
     }
 
     /// <summary>Elementwise float→double widening; both types are the same

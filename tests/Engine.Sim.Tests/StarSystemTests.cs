@@ -84,6 +84,26 @@ public class StarSystemTests
     }
 
     [Fact]
+    public void Load_IgnoresUnknownProperties_DemoSideVisualFields()
+    {
+        // Phase 6 round 5 acceptance (e): system.json may carry
+        // renderer/demo-side fields (per-body "texture" paths) that the
+        // HEADLESS sim loader must ignore — Engine.Sim stays free of
+        // rendering concerns, and the schema needs no version bump.
+        const string withVisuals = """
+            { "name": "X", "mu": 1e20, "radius": 1e8,
+              "texture": "sun.png",
+              "children": [
+                { "name": "Y", "mu": 1e14, "radius": 1e6,
+                  "texture": "planets/y.png", "tint": [1.0, 0.5, 0.5],
+                  "orbit": { "a": 1e11, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """;
+        StarSystem system = StarSystem.LoadFromJson(withVisuals);
+        Assert.Equal(2, system.Bodies.Count);
+    }
+
+    [Fact]
     public void Load_RejectsRootWithOrbit()
     {
         const string bad = """

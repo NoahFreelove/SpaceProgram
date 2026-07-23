@@ -51,17 +51,35 @@ public class MeshGeneratorsTests
     }
 
     [Fact]
-    public void UvSphere_UvsInUnitSquare_PolesAtVZeroAndOne()
+    public void UvSphere_UvsEquirect_NorthPoleAtVZero_UEastPositive()
     {
-        MeshData sphere = MeshGenerators.UvSphere(16, 8);
+        // §36 (round-5 amendment of the never-sampled Phase 1 mapping):
+        // engine UV convention is the glTF/image convention — v = 0 = image
+        // TOP = +Y (north) pole; u is east-positive (a prograde body spins
+        // +about +Y, so east at the +X meridian is −Z, per ω×r).
+        const int lon = 16, lat = 8;
+        MeshData sphere = MeshGenerators.UvSphere(lon, lat);
         foreach (Vector2 uv in sphere.Uvs)
         {
             Assert.InRange(uv.X, 0f, 1f);
             Assert.InRange(uv.Y, 0f, 1f);
         }
-        // Row 0 is the −Y pole (V = 0).
-        Assert.Equal(0f, sphere.Uvs[0].Y);
+        // Row 0 is still the −Y pole geometrically — its V is now 1.
+        Assert.Equal(1f, sphere.Uvs[0].Y);
         Assert.Equal(-1f, sphere.Positions[0].Y);
+        int northRow = lat * (lon + 1);
+        Assert.Equal(0f, sphere.Uvs[northRow].Y);
+        Assert.Equal(1f, sphere.Positions[northRow].Y);
+
+        int equator = (lat / 2) * (lon + 1);
+        Assert.InRange(sphere.Positions[equator].Y, -1e-6f, 1e-6f);
+        // +X meridian at u = 1 ≡ 0 under REPEAT; one longitude step toward
+        // +Z (west) must DECREASE u; the −Z (east) quarter sits at 0.25.
+        Assert.Equal(1f, sphere.Uvs[equator].X);
+        Assert.True(sphere.Positions[equator + 1].Z > 0f);
+        Assert.True(sphere.Uvs[equator + 1].X < sphere.Uvs[equator].X);
+        Assert.Equal(0.25f, sphere.Uvs[equator + 12].X);
+        Assert.True(sphere.Positions[equator + 12].Z < -0.99f);
     }
 
     [Theory]

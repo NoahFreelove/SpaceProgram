@@ -276,6 +276,17 @@ public sealed class LodSphereGeometry
         return raw.Normalized();
     }
 
+    /// <summary>East-positive equirect longitude in [0, 1): a prograde
+    /// body spins +about +Y, so ω×r at the +X meridian points toward −Z —
+    /// east is −Z there, hence atan2(−z, x). u = 0 at the +X meridian.
+    /// At the poles (x = z = 0) atan2 returns 0: finite, pinned; the
+    /// classic equirect pole pinch is documented-accepted (§36).</summary>
+    private static double EquirectU(in Vec3d direction)
+    {
+        double u = Math.Atan2(-direction.Z, direction.X) / (2.0 * Math.PI);
+        return u - Math.Floor(u);
+    }
+
     /// <summary>
     /// Builds one patch: origin = the patch-center point on the analytic
     /// sphere (doubles, body-fixed), vertices = float offsets from it,
@@ -296,6 +307,10 @@ public sealed class LodSphereGeometry
         double step = 2.0 / cells / n;
         Vec3d originDirection = PatchCenterDirection(id);
         Vec3d origin = originDirection * SurfaceRadius(originDirection);
+        // Equirect anchor for the per-patch dateline unwrap (§36): every
+        // vertex u lands within ±0.5 of the patch center's u, so no patch
+        // contains a wrap jump and GL_REPEAT resolves the excursion.
+        double uCenter = EquirectU(originDirection);
 
         int gridVerts = (n + 1) * (n + 1);
         int skirtVerts = 4 * (n + 1);
@@ -316,7 +331,15 @@ public sealed class LodSphereGeometry
                 vertexWorld[k] = vertex;
                 positions[k] = CameraRelative.ToRenderDirection(offset);
                 normals[k] = CameraRelative.ToRenderDirection(direction);
-                uvs[k] = new Vector2(i / (float)n, j / (float)n);
+
+                // Equirect UVs from the body-fixed SPHERE direction (§36):
+                // pre-displacement, so terrain never moves texture
+                // coordinates — the texture is anchored to the sphere.
+                // Doubles until the final float cast (Invariant 1 pattern).
+                double u = EquirectU(direction);
+                u -= Math.Floor(u - uCenter + 0.5);   // unwrap around the patch center
+                double v = Math.Acos(Math.Clamp(direction.Y, -1.0, 1.0)) / Math.PI;
+                uvs[k] = new Vector2((float)u, (float)v);
             }
 
         // Terrain normals from the grid itself (central differences in

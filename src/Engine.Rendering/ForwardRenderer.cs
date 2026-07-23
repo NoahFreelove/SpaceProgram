@@ -54,6 +54,7 @@ public sealed class ForwardRenderer : IDisposable
         uniform mat4 uProj;
         out vec3 vNormal;
         out vec3 vBodyDir;
+        out vec2 vUv;
         void main()
         {
             vNormal = mat3(uModel) * aNormal;   // uniform scale: normalize in fragment
@@ -61,6 +62,7 @@ public sealed class ForwardRenderer : IDisposable
                                                 // surface pattern must spin WITH
                                                 // the body, so it reads the
                                                 // pre-rotation normal (§32)
+            vUv = aUv;                          // v=0 = image top (§36)
             gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
         }
         """;
@@ -69,11 +71,14 @@ public sealed class ForwardRenderer : IDisposable
         #version 460 core
         in vec3 vNormal;
         in vec3 vBodyDir;
+        in vec2 vUv;
         uniform vec4 uColor;
         uniform vec3 uToSun;
         uniform int uLit;
         uniform float uPattern;        // 0 = off; else albedo modulation depth
         uniform float uPatternScale;   // meters: body radius (body-fixed coords)
+        uniform sampler2D uAlbedo;     // unit 0; sampled only when uHasTexture
+        uniform int uHasTexture;
         out vec4 fragColor;
 
         // Cascaded 3D checker on the body-fixed surface point: cell size
@@ -100,6 +105,8 @@ public sealed class ForwardRenderer : IDisposable
         void main()
         {
             vec4 color = uColor;
+            if (uHasTexture == 1)
+                color *= texture(uAlbedo, vUv);   // texel × BaseColor (§36)
             if (uPattern > 0.0)
             {
                 float pat = surfacePattern(normalize(vBodyDir));
@@ -222,7 +229,7 @@ public sealed class ForwardRenderer : IDisposable
     private readonly uint _meshProgram;
     private readonly uint _starProgram;
     private readonly int _locModel, _locView, _locProj, _locColor, _locToSun, _locLit;
-    private readonly int _locPattern, _locPatternScale;
+    private readonly int _locPattern, _locPatternScale, _locHasTexture;
     private readonly int _locStarView, _locStarProj;
     private readonly uint _lineProgram;
     private readonly int _locLineView, _locLineProj, _locLineColor;
@@ -269,6 +276,10 @@ public sealed class ForwardRenderer : IDisposable
         _locLit = _gl.GetUniformLocation(_meshProgram, "uLit");
         _locPattern = _gl.GetUniformLocation(_meshProgram, "uPattern");
         _locPatternScale = _gl.GetUniformLocation(_meshProgram, "uPatternScale");
+        _locHasTexture = _gl.GetUniformLocation(_meshProgram, "uHasTexture");
+        // The one sampler lives on unit 0, set once for the program's life.
+        _gl.UseProgram(_meshProgram);
+        _gl.Uniform1(_gl.GetUniformLocation(_meshProgram, "uAlbedo"), 0);
 
         _starProgram = CompileProgram(StarVertexSource, StarFragmentSource);
         _locStarView = _gl.GetUniformLocation(_starProgram, "uView");
@@ -310,6 +321,16 @@ public sealed class ForwardRenderer : IDisposable
     {
         ArgumentNullException.ThrowIfNull(data);
         return new Mesh(_gl, data);
+    }
+
+    /// <summary>Validates and uploads a texture (mips generated; fixed
+    /// sampling state — trilinear, REPEAT, anisotropy ≤ 8, §36); the
+    /// returned handle is owned by the caller and disposed outside
+    /// frames. Assign to <see cref="Material.Albedo"/> to use.</summary>
+    public Texture2D CreateTexture(TextureData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        return new Texture2D(_gl, data);
     }
 
     /// <summary>Enables the procedural starfield skybox (drawn at the
@@ -414,6 +435,8 @@ public sealed class ForwardRenderer : IDisposable
         _gl.Uniform1(_locLit, lit ? 1 : 0);
         _gl.Uniform1(_locPattern, material.SurfacePattern);
         _gl.Uniform1(_locPatternScale, Math.Max(1f, material.SurfacePatternScale));
+        _gl.Uniform1(_locHasTexture, material.Albedo is not null ? 1 : 0);
+        material.Albedo?.Bind(TextureUnit.Texture0);
         if (lit)
         {
             // Per-object sun direction, computed in doubles (see FrameContext).

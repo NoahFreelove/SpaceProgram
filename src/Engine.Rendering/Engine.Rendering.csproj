@@ -13,6 +13,9 @@
   <ItemGroup>
     <PackageReference Include="SharpGLTF.Toolkit" Version="1.0.6" />
     <PackageReference Include="Silk.NET.OpenGL.Extensions.ImGui" Version="2.23.0" />
+    <!-- Contract-listed image dependency ("Image loading: StbImageSharp"),
+         first used Phase 6 round 5 (per-planet + glTF baseColor textures). -->
+    <PackageReference Include="StbImageSharp" Version="2.30.15" />
   </ItemGroup>
 
 </Project>
