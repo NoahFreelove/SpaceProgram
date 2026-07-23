@@ -335,3 +335,34 @@ CLOSED part renders its far surface when inside-out, so the symptom
 there is wrong shading, not a hole);
 a model loading tiny/huge = the authoring tool exported non-meter units
 (glTF says meters; the engine does no unit guessing).
+
+## Phase 6 round 5 — image textures (2026-07-22)
+
+What exists: `TextureData` (CPU RGBA8) + `TextureLoader`
+(StbImageSharp decode: PNG/JPEG → RGBA8) + `Texture2D` (GL handle via
+`ForwardRenderer.CreateTexture`, fixed sampling state) +
+`Material.Albedo` (one optional diffuse map: texel × BaseColor ×
+existing lighting; null = bit-identical to before) + `PngWriter` (the
+tiny write inverse demos/tests author art with). `GltfMeshLoader` now
+decodes baseColorTexture into `LoadedMeshPart.BaseColorTexture`
+(TEXCOORD_0; every other texture channel still drops with a note — no
+PBR). LOD patches and UvSphere carry equirect UVs. Numerics: §36.
+
+The two decisions to understand:
+1. The engine UV convention is the glTF/image convention (v = 0 =
+   image top), fixed this round because NO shader had ever sampled UVs
+   — the loader stays a zero-conversion boundary and nothing rendered
+   changed. UvSphere's never-sampled Phase 1 UV mapping was amended to
+   match (flagged in the queue).
+2. Per-planet textures ride system.json as demo-side "texture" fields
+   the HEADLESS sim loader provably ignores (test-pinned): one source
+   of truth, no schema version, no Sim↔Rendering coupling. Sample art
+   generates at first run (repo stays asset-free); drop your own
+   equirect PNG on any body's path to re-skin it.
+
+Debug pointers: a texture upside down or mirrored = the source did not
+follow §36 (v = 0 = top, u east-positive) — Demo.Phase9's graticule
+(red = prime meridian, green = 90°E, cyan = equator) diagnoses this at
+a glance; a texture that renders as one flat color = the mesh has no
+UVs (the loader zero-fills and notes "UVs missing"); dark-looking art =
+the no-gamma stance (§36), same as flat colors always were.

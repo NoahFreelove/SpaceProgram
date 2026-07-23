@@ -800,3 +800,67 @@ all three behaviors — strip, fan, and unindexed — are pinned by tests
 so a dependency regression would surface as a red suite, not a visual
 mystery (the fan pin was added by review wf_74e407e9; the first draft
 claimed coverage it did not have).
+
+## §36 — Image textures: UV convention, equirect patch mapping, color space (Phase 6 round 5)
+
+**One UV convention, chosen at the last cheap moment.** No shader had
+ever read `aUv` — the channel existed since Phase 1 but was semantically
+virgin, so round 5 fixed its meaning engine-wide with zero rendered
+output changing anywhere. The convention is the glTF/image convention:
+**v = 0 samples row 0 of the decoded image = the image TOP**; decoded
+pixels upload verbatim (no vertical flip anywhere in the pipeline).
+Chosen so `GltfMeshLoader` keeps its ratified zero-conversion property —
+authored glTF UVs stay bitwise verbatim through the identity fast path.
+The alternative (GL-folklore bottom-left origin) would have forced a
+v-flip at the glTF boundary and broken the §35 verbatim pins.
+
+**East-positive longitude.** A prograde body spins +about +Y, so
+ω × r at the +X meridian points toward −Z: east is −Z there, and
+equirect u = atan2(−z, x)/2π with the +X meridian at u = 0, increasing
+eastward. v = colatitude/π (0 at the +Y pole — image top = north, the
+way maps are drawn). `MeshGenerators.UvSphere` was amended to this
+mapping (its documented Phase 1 mapping was never sampled; geometry
+untouched, so winding/normal pins held). Demo.Phase9's graticule makes
+the convention visually falsifiable: the 90°-EAST green meridian must
+lead the red prime meridian across the sky under prograde spin.
+
+**LOD patches: per-patch dateline unwrap.** Patch vertices get equirect
+UVs computed in double from the body-fixed PRE-displacement sphere
+direction (terrain never moves texture coordinates — pinned bitwise
+with terrain on/off). Each patch unwraps u around its own center
+(u −= floor(u − u_center + 0.5)), so u is continuous WITHIN every patch
+— it may leave [0,1] and GL_REPEAT resolves the excursion. Consequence:
+there is no seam column and no derivative discontinuity anywhere, so
+hardware mip selection never produces the classic equirect dateline
+artifact. Poles keep the classic equirect pinch inside pole-containing
+patches (u degenerates as sin(colat) → 0); accepted and documented —
+the sample art paints uniform polar caps over it. Float u at depth is a
+non-issue: a 4k texture texel spans ~9.8 km on Terra while a depth-20
+patch spans ~6 m — the whole patch samples one texel long before float
+quantization (~6e-8 in u) could matter.
+
+**Color space: none, deliberately.** The pipeline has no gamma step
+(ratified: Lambert 0.03 + 0.97·n·l, no post-processing) and flat colors
+were always authored-space; texels follow the same rule —
+`color = BaseColor × texel` with both as authored, `Rgba8` internal
+format, no sRGB conversion on sample or output. Authored-sRGB art
+renders exactly as consistently as every flat color has since Phase 1.
+If the engine ever gains an sRGB-correct path it is a one-line internal
+format change plus an output encode — flagged as out of scope.
+
+**Sampling state is a constant, not a knob** (Invariant 10): mipmapped
+trilinear (GenerateMipmap), REPEAT both axes, anisotropy
+min(driver max, 8) — anisotropy is core in GL 4.6, and grazing planet
+surfaces are the engine's common case. glTF sampler wrap modes other
+than REPEAT are noted via `Skipped` and sampled REPEAT anyway;
+KHR_texture_transform likewise noted and ignored; baseColorTexture on
+TEXCOORD ≠ 0 drops the texture (factor kept) with a note.
+
+**Decode boundary.** StbImageSharp (the contract's image dependency,
+first used this round) normalizes every source to RGBA8; alpha-less
+sources get A = 255. Orientation is pinned against EXTERNALLY authored
+fixtures (Python stdlib PNGs, a PIL JPEG) — not against our own writer,
+which would have been blind to a mutual flip. `PngWriter` (the write
+inverse, used by demos/tests to author textures; stored-deflate blocks,
+zero dependencies) round-trips bitwise through the stb decode and is
+additionally accepted by PIL — two independent decoders.
