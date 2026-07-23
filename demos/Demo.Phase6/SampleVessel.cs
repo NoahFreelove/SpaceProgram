@@ -30,7 +30,12 @@ internal static class SampleVessel
     {
         var scene = new SceneBuilder("sample-vessel");
 
-        var white = new MaterialBuilder("hull").WithBaseColor(new Vector4(0.85f, 0.86f, 0.88f, 1f));
+        // Round 5: the hull carries a generated baseColor texture (panel
+        // grid, roll-pattern checker, flag block), embedded in the .glb via
+        // PngWriter — so the sample exercises the loader's texture path.
+        var white = new MaterialBuilder("hull").WithBaseColor(
+            new SharpGLTF.Memory.MemoryImage(BuildHullTexturePng()),
+            new Vector4(1f, 1f, 1f, 1f));
         var red = new MaterialBuilder("nose").WithBaseColor(new Vector4(0.80f, 0.15f, 0.12f, 1f));
         var dark = new MaterialBuilder("bell").WithBaseColor(new Vector4(0.20f, 0.20f, 0.22f, 1f));
         var orange = new MaterialBuilder("fin").WithBaseColor(new Vector4(0.95f, 0.55f, 0.10f, 1f));
@@ -76,8 +81,10 @@ internal static class SampleVessel
             Vector3 t0 = n0 * BodyRadius + Vector3.UnitY * BodyTop;
             Vector3 t1 = n1 * BodyRadius + Vector3.UnitY * BodyTop;
             float u0 = (float)i / Segments, u1 = (float)(i + 1) / Segments;
-            AddQuad(primitive, (b0, n0, new Vector2(u0, 0f)), (b1, n1, new Vector2(u1, 0f)),
-                (t1, n1, new Vector2(u1, 1f)), (t0, n0, new Vector2(u0, 1f)));
+            // v = 0 = image TOP (engine/glTF convention, §36) = rocket TOP,
+            // so the texture reads upright on the hull.
+            AddQuad(primitive, (b0, n0, new Vector2(u0, 1f)), (b1, n1, new Vector2(u1, 1f)),
+                (t1, n1, new Vector2(u1, 0f)), (t0, n0, new Vector2(u0, 0f)));
         }
         return mesh;
     }
@@ -199,6 +206,50 @@ internal static class SampleVessel
                 Vx(b, nDown, Vector2.UnitY));
         }
         return mesh;
+    }
+
+    /// <summary>256×256 hull art: near-white panels with grid seams, a
+    /// black/white roll-pattern checker, a small three-stripe flag block,
+    /// and a dark band at the engine end. Encoded through the engine's
+    /// PngWriter so the .glb embeds a real PNG.</summary>
+    private static byte[] BuildHullTexturePng()
+    {
+        const int size = 256;
+        var pixels = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+        {
+            float v = (y + 0.5f) / size;   // 0 = image top = rocket top
+            for (int x = 0; x < size; x++)
+            {
+                float u = (x + 0.5f) / size;
+                (byte r, byte g, byte b) = HullPixel(u, v, x, y);
+                int o = (y * size + x) * 4;
+                pixels[o + 0] = r; pixels[o + 1] = g; pixels[o + 2] = b;
+                pixels[o + 3] = 255;
+            }
+        }
+        return Engine.Rendering.PngWriter.Encode(
+            new Engine.Rendering.TextureData(size, size, pixels));
+    }
+
+    private static (byte, byte, byte) HullPixel(float u, float v, int x, int y)
+    {
+        if (v > 0.88f)
+            return (58, 60, 66);                       // dark engine-end band
+        if (v is > 0.42f and < 0.58f && u < 0.25f)     // roll-pattern checker
+        {
+            bool black = ((x / 16) + (y / 16)) % 2 == 0;
+            return black ? ((byte)30, (byte)32, (byte)36) : ((byte)235, (byte)236, (byte)240);
+        }
+        if (u is > 0.55f and < 0.74f && v is > 0.12f and < 0.30f)   // flag block
+        {
+            float band = (u - 0.55f) / 0.19f;
+            if (band < 1f / 3f) return (0, 140, 150);
+            if (band < 2f / 3f) return (240, 240, 244);
+            return (220, 120, 30);
+        }
+        bool seam = x % 32 < 2 || y % 32 < 2;          // panel grid
+        return seam ? ((byte)178, (byte)181, (byte)189) : ((byte)218, (byte)221, (byte)227);
     }
 
     private static (Vector3, Vector3) RimNormals(int segment)

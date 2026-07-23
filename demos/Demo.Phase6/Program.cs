@@ -19,9 +19,11 @@ internal static class Program
         }
         else
         {
+            // Always regenerated: authoring is cheap and deterministic, and
+            // overwriting self-heals samples from older rounds (round 5
+            // added the textured hull).
             path = Path.Combine(AppContext.BaseDirectory, "sample-vessel.glb");
-            if (!File.Exists(path))
-                SampleVessel.WriteTo(path);
+            SampleVessel.WriteTo(path);
         }
 
         LoadedModel model;

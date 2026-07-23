@@ -42,6 +42,8 @@ public sealed class Phase9App : IEngineApp
     private LodSphereRenderer? _lodSphere;
     private ImGuiOverlay? _imgui;
     private Mesh? _cubeMesh;
+    private Texture2D? _planetTexture;
+    private bool _textured = true;
     private double _lastFrameDelta;
     private int _framebufferHeight = 1080;
     private bool _farScene;
@@ -78,6 +80,10 @@ public sealed class Phase9App : IEngineApp
         _lodSphere = new LodSphereRenderer(_renderer,
             new LodSphereGeometry(BodyRadius));
         _cubeMesh = _renderer.CreateMesh(MeshGenerators.Cube());
+        // Phase 6 round 5: equirect graticule on the LOD sphere — textures
+        // riding THE architecture test. T falls back to the Phase 9 checker.
+        _planetTexture = _renderer.CreateTexture(
+            TextureLoader.Load(GraticuleTexture.EnsureGenerated()));
         _renderer.SetStarfield(new StarfieldOptions(Seed: 20260716, StarCount: 6144));
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);
         _camera.Attach(context.Input!);
@@ -94,6 +100,7 @@ public sealed class Phase9App : IEngineApp
             case Key.O: _autoOrbit = !_autoOrbit; _autoOrbitDistance = 5.0; break;
             case Key.Number1: _farScene = false; break;
             case Key.Number2: _farScene = true; break;
+            case Key.T: _textured = !_textured; break;
             case Key.V: _camera.Distance = 5.0; break;
         }
     }
@@ -148,8 +155,10 @@ public sealed class Phase9App : IEngineApp
         _renderer!.BeginFrame(new FrameContext(camera, SunWorldPosition: Vec3d.Zero));
 
         double pixelsPerRadian = _framebufferHeight / (Math.PI / 3.0);
-        _lodSphere!.Draw(bodyPosition, spin, camera.WorldPosition, pixelsPerRadian,
-            Material.LambertSurface(new Vector4(0.30f, 0.55f, 0.90f, 1f), BodyRadius));
+        Material ground = _textured
+            ? Material.Lambert(Vector4.One) with { Albedo = _planetTexture }
+            : Material.LambertSurface(new Vector4(0.30f, 0.55f, 0.90f, 1f), BodyRadius);
+        _lodSphere!.Draw(bodyPosition, spin, camera.WorldPosition, pixelsPerRadian, ground);
         _renderer.Draw(_cubeMesh!, Material.Lambert(new Vector4(0.95f, 0.85f, 0.30f, 1f)),
             new WorldTransform(cubePosition, spin, 1.0));
 
@@ -252,8 +261,14 @@ public sealed class Phase9App : IEngineApp
             "under it — the cube must sit ON the ground, no jitter, no gap, no " +
             "sliding. Then scroll out to the whole planet and back in: smooth " +
             "silhouette at every zoom, no cracks or popping at patch seams. " +
-            "Press 2 and repeat everything at 1e11 m from the origin.");
-        ImGui.Text("O auto-orbit   1/2 near/far scene   V snap to 5 m   " +
+            "Press 2 and repeat everything at 1e11 m from the origin. " +
+            "Round 5: the surface is a generated equirect graticule (10°/30° " +
+            "grid) — lines must stay continuous across patch seams at every " +
+            "zoom, with no smearing at the dateline. Convention check: equator " +
+            "cyan, prime meridian red, 90°-EAST green — green leads red " +
+            "across the sky as the planet spins prograde.");
+        ImGui.Text($"texture = {(_textured ? "graticule (T for checker)" : "checker (T for graticule)")}");
+        ImGui.Text("O auto-orbit   1/2 near/far scene   T texture   V snap to 5 m   " +
                    "RMB drag rotate   scroll zoom   Esc quit");
         ImGui.End();
     }
@@ -265,6 +280,7 @@ public sealed class Phase9App : IEngineApp
 
     public void Shutdown()
     {
+        _planetTexture?.Dispose();
         _lodSphere?.Dispose();
         _cubeMesh?.Dispose();
         _imgui?.Dispose();

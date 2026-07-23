@@ -40,6 +40,7 @@ public sealed class Phase2App : IEngineApp
     private ImGuiOverlay? _imgui;
     private Mesh? _sphereMesh;
     private Mesh? _cubeMesh;
+    private readonly System.Collections.Generic.Dictionary<string, Texture2D> _bodyTextures = [];
     private double _lastFrameDelta;
     private double _renderTime;
 
@@ -79,6 +80,18 @@ public sealed class Phase2App : IEngineApp
         _sphereMesh = _renderer.CreateMesh(MeshGenerators.UvSphere(64, 32));
         _cubeMesh = _renderer.CreateMesh(MeshGenerators.Cube());
         _renderer.SetStarfield(new StarfieldOptions(Seed: 20260711, StarCount: 6144));
+
+        // Phase 6 round 5: per-planet textures from system.json's "texture"
+        // fields (demo-side; the sim loader ignores them). Sample art is
+        // generated at first run; drop your own equirect PNG on any path in
+        // textures/ to re-skin that body.
+        SampleTextures.EnsureGenerated(Path.Combine(AppContext.BaseDirectory, "textures"));
+        foreach ((string name, string texturePath) in SystemVisuals.LoadTexturePaths(
+            Path.Combine(AppContext.BaseDirectory, "system.json")))
+        {
+            if (File.Exists(texturePath))
+                _bodyTextures[name] = _renderer.CreateTexture(TextureLoader.Load(texturePath));
+        }
 
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);
         _camera.Attach(context.Input!);
@@ -154,8 +167,20 @@ public sealed class Phase2App : IEngineApp
         Material material = body.Parent is null
             ? Material.Unlit(new Vector4(1.0f, 0.93f, 0.75f, 1f))
             : Material.Lambert(BodyColor(body.Name));
+        if (_bodyTextures.TryGetValue(body.Name, out Texture2D? texture))
+        {
+            // Textured bodies: white base so the art shows as authored
+            // (texel × BaseColor); the sun keeps its warm unlit tint under
+            // its subtle granulation texture.
+            if (body.Parent is not null)
+                material = Material.Lambert(Vector4.One);
+            material = material with { Albedo = texture };
+        }
+        // Analytic spin (Phase 7 rotation data was always in this file;
+        // textures finally make it visible — watch Terra turn under warp).
+        QuatD spin = body.Rotation?.OrientationAt(t) ?? QuatD.Identity;
         _renderer!.Draw(_sphereMesh!, material,
-            new WorldTransform(body.AbsolutePosition(t), QuatD.Identity, body.Radius));
+            new WorldTransform(body.AbsolutePosition(t), spin, body.Radius));
         foreach (CelestialBody child in body.Children)
             DrawBodyRecursive(child, t);
     }
@@ -244,6 +269,8 @@ public sealed class Phase2App : IEngineApp
 
     public void Shutdown()
     {
+        foreach (Texture2D texture in _bodyTextures.Values)
+            texture.Dispose();
         _sphereMesh?.Dispose();
         _cubeMesh?.Dispose();
         _renderer?.Dispose();

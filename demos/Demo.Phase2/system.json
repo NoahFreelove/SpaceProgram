@@ -3,12 +3,14 @@
   // Real-ish scales; epochs all 0. The engine takes this file as truth —
   // no unit conversion happens at load.
   "name": "Helios",
+  "texture": "textures/helios.png",
   "mu": 1.32712440018e20,
   "radius": 6.96e8,
   "rotation": { "period": 2.16e6, "epochAngle": 0.0, "epoch": 0.0 },
   "children": [
     {
       "name": "Hermia",
+      "texture": "textures/hermia.png",
       "mu": 2.2032e13,
       "radius": 2.4397e6,
       "rotation": { "period": 5.067e6, "epochAngle": 0.0, "epoch": 0.0 },
@@ -16,6 +18,7 @@
     },
     {
       "name": "Terra",
+      "texture": "textures/terra.png",
       "mu": 3.986004418e14,
       "radius": 6.371e6,
       "rotation": { "period": 86164.0905, "epochAngle": 0.0, "epoch": 0.0 },
@@ -24,6 +27,7 @@
       "children": [
         {
           "name": "Luna",
+          "texture": "textures/luna.png",
           "mu": 4.9048695e12,
           "radius": 1.7374e6,
           "rotation": { "period": 2.37186e6, "epochAngle": 0.0, "epoch": 0.0 },
@@ -33,6 +37,7 @@
     },
     {
       "name": "Ares",
+      "texture": "textures/ares.png",
       "mu": 4.282837e13,
       "radius": 3.3895e6,
       "rotation": { "period": 88642.0, "epochAngle": 0.0, "epoch": 0.0 },
@@ -41,6 +46,7 @@
     },
     {
       "name": "Zeus",
+      "texture": "textures/zeus.png",
       "mu": 1.26686534e17,
       "radius": 6.9911e7,
       "rotation": { "period": 35730.0, "epochAngle": 0.0, "epoch": 0.0 },

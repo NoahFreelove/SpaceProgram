@@ -36,6 +36,7 @@ public sealed class Phase6App : IEngineApp
     private readonly string _sourcePath;
     private readonly MapCamera _camera = new(initialDistance: 10.0) { MinDistance = 2.0 };
     private readonly List<(Mesh Gpu, Material Material)> _gpuParts = [];
+    private readonly List<Texture2D> _textures = [];
 
     private IPlatformContext? _context;
     private ForwardRenderer? _renderer;
@@ -70,7 +71,18 @@ public sealed class Phase6App : IEngineApp
         context.Window!.FramebufferResize += size => _renderer.Resize(size.X, size.Y);
 
         foreach (LoadedMeshPart part in _model.Parts)
-            _gpuParts.Add((_renderer.CreateMesh(part.Mesh), part.Material));
+        {
+            // Round 5: decoded baseColor textures upload here (the loader
+            // is CPU-only) and attach as the material's Albedo.
+            Material material = part.Material;
+            if (part.BaseColorTexture is not null)
+            {
+                Texture2D texture = _renderer.CreateTexture(part.BaseColorTexture);
+                _textures.Add(texture);
+                material = material with { Albedo = texture };
+            }
+            _gpuParts.Add((_renderer.CreateMesh(part.Mesh), material));
+        }
         _renderer.SetStarfield(new StarfieldOptions(Seed: 20260720, StarCount: 6144));
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);
         _camera.Attach(context.Input!);
@@ -190,7 +202,10 @@ public sealed class Phase6App : IEngineApp
         ImGui.SeparatorText($"parts ({_model.Parts.Count})");
         foreach (LoadedMeshPart part in _model.Parts)
             ImGui.Text($"{part.Name}: {part.Mesh.TriangleCount} tris, " +
-                       $"{part.Material.Kind}");
+                       $"{part.Material.Kind}" +
+                       (part.BaseColorTexture is null
+                           ? ""
+                           : $", textured {part.BaseColorTexture.Width}×{part.BaseColorTexture.Height}"));
         if (_model.Skipped.Count > 0)
         {
             ImGui.SeparatorText($"skipped ({_model.Skipped.Count})");
@@ -201,7 +216,10 @@ public sealed class Phase6App : IEngineApp
         ImGui.TextWrapped(
             "Press O: the camera circles the vessel at 8 m — the authored " +
             "rocket should read clean (colors, four fins, green beacon " +
-            "glowing unlit). All four fins must look IDENTICAL: the -X fin " +
+            "glowing unlit). Round 5: the hull is TEXTURED (panel grid, " +
+            "roll-pattern checker, flag block, upright — the .glb embeds " +
+            "the PNG and the loader decodes it). " +
+            "All four fins must look IDENTICAL: the -X fin " +
             "is a mirrored node instance riding the loader's winding-flip " +
             "path (the rule itself is pinned by the test suite). R stops " +
             "the tumble for a close look. Press 2 and repeat at 1e11 m — " +
@@ -221,6 +239,8 @@ public sealed class Phase6App : IEngineApp
     {
         foreach ((Mesh gpu, _) in _gpuParts)
             gpu.Dispose();
+        foreach (Texture2D texture in _textures)
+            texture.Dispose();
         _imgui?.Dispose();
         _renderer?.Dispose();
     }
