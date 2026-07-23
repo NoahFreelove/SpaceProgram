@@ -155,8 +155,11 @@ public sealed class Phase9App : IEngineApp
         _renderer!.BeginFrame(new FrameContext(camera, SunWorldPosition: Vec3d.Zero));
 
         double pixelsPerRadian = _framebufferHeight / (Math.PI / 3.0);
+        // Texture AND checker compose (round 5): the graticule gives global
+        // orientation, the §32 screen-footprint checker keeps near-surface
+        // parallax cues alive — at 5 m any global texture is one flat texel.
         Material ground = _textured
-            ? Material.Lambert(Vector4.One) with { Albedo = _planetTexture }
+            ? Material.LambertSurface(Vector4.One, BodyRadius) with { Albedo = _planetTexture }
             : Material.LambertSurface(new Vector4(0.30f, 0.55f, 0.90f, 1f), BodyRadius);
         _lodSphere!.Draw(bodyPosition, spin, camera.WorldPosition, pixelsPerRadian, ground);
         _renderer.Draw(_cubeMesh!, Material.Lambert(new Vector4(0.95f, 0.85f, 0.30f, 1f)),

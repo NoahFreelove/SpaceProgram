@@ -17,4 +17,8 @@
     <Content Include="system.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../Demo.Common/PngWriter.cs" Link="PngWriter.cs" />
+  </ItemGroup>
+
 </Project>

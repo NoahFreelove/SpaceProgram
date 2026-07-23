@@ -228,7 +228,7 @@ internal static class SampleVessel
                 pixels[o + 3] = 255;
             }
         }
-        return Engine.Rendering.PngWriter.Encode(
+        return Demo.Common.PngWriter.Encode(
             new Engine.Rendering.TextureData(size, size, pixels));
     }
 

@@ -830,11 +830,19 @@ direction (terrain never moves texture coordinates — pinned bitwise
 with terrain on/off). Each patch unwraps u around its own center
 (u −= floor(u − u_center + 0.5)), so u is continuous WITHIN every patch
 — it may leave [0,1] and GL_REPEAT resolves the excursion. Consequence:
-there is no seam column and no derivative discontinuity anywhere, so
-hardware mip selection never produces the classic equirect dateline
-artifact. Poles keep the classic equirect pinch inside pole-containing
-patches (u degenerates as sin(colat) → 0); accepted and documented —
-the sample art paints uniform polar caps over it. Float u at depth is a
+for every patch that does NOT surround a pole, there is no seam column
+and no derivative discontinuity, so hardware mip selection never
+produces the classic equirect dateline artifact; the "no u jump"
+property is pinned for a dateline-crossing patch and its scope is
+honest by construction *(review wf_6e7139d4: the first draft claimed
+continuity "anywhere")*. A patch that SURROUNDS a pole spans all 360°
+of longitude, so after unwrapping around its center it still contains
+exactly one adjacent-vertex u jump of ~1.0 along the meridian opposite
+the center — a separate phenomenon from the pinch (the u-derivative
+blow-up as sin(colat) → 0), and both are confined to pole-containing
+patches. Pinned as reality (the wrap seam is asserted to EXIST there);
+accepted and documented — the sample art paints uniform polar caps
+over both effects. Float u at depth is a
 non-issue: a 4k texture texel spans ~9.8 km on Terra while a depth-20
 patch spans ~6 m — the whole patch samples one texel long before float
 quantization (~6e-8 in u) could matter.
@@ -861,6 +869,13 @@ first used this round) normalizes every source to RGBA8; alpha-less
 sources get A = 255. Orientation is pinned against EXTERNALLY authored
 fixtures (Python stdlib PNGs, a PIL JPEG) — not against our own writer,
 which would have been blind to a mutual flip. `PngWriter` (the write
-inverse, used by demos/tests to author textures; stored-deflate blocks,
-zero dependencies) round-trips bitwise through the stb decode and is
-additionally accepted by PIL — two independent decoders.
+inverse; stored-deflate blocks, zero dependencies) is DEMO-SIDE per the
+ratified proposal — a linked source file under demos/Demo.Common,
+compiled into the demos and the rendering tests, never into the engine
+assembly *(review wf_6e7139d4 moved it out of Engine.Rendering, where
+the first draft had left it)*. Its output round-trips bitwise through
+the stb decode, and — because stb validates neither chunk CRCs nor the
+zlib Adler-32 — the SUITE verifies both computationally (CRCs
+recomputed per chunk; IDAT inflated through .NET ZLibStream, which
+enforces the Adler trailer; both checks mutation-verified). PIL
+acceptance was additionally confirmed offline during development.

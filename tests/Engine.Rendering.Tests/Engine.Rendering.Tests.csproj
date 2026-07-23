@@ -18,4 +18,8 @@
     </PackageReference>
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../../demos/Demo.Common/PngWriter.cs" Link="PngWriter.cs" />
+  </ItemGroup>
+
 </Project>

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Demo.Common;
 using Xunit;
 
 namespace Engine.Rendering.Tests;
@@ -153,6 +154,59 @@ public class TextureTests
         TextureData decoded = TextureLoader.Decode(PngWriter.Encode(source));
 
         Assert.Equal(source.Pixels, decoded.Pixels);
+    }
+
+    [Fact]
+    public void PngWriter_ChunkCrcsAndZlibAdler_VerifiedInSuite()
+    {
+        // Review wf_6e7139d4 finding: stb checks neither chunk CRCs nor the
+        // zlib Adler-32, so the round-trip tests alone leave both checksums
+        // unexercised ("valid PNG" claimed on a single lenient decoder).
+        // This test verifies them computationally: every chunk CRC is
+        // recomputed in-test, and the IDAT stream is inflated through
+        // .NET's ZLibStream, which validates the Adler-32 trailer.
+        var pixels = new byte[2 * 2 * 4];
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i] = (byte)(200 - i * 9);
+        byte[] png = PngWriter.Encode(new TextureData(2, 2, pixels));
+
+        int offset = 8;   // signature
+        var idat = new MemoryStream();
+        while (offset < png.Length)
+        {
+            int length = (png[offset] << 24) | (png[offset + 1] << 16)
+                       | (png[offset + 2] << 8) | png[offset + 3];
+            uint crc = 0xFFFFFFFF;
+            for (int i = offset + 4; i < offset + 8 + length; i++)
+            {
+                crc ^= png[i];
+                for (int k = 0; k < 8; k++)
+                    crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+            }
+            crc ^= 0xFFFFFFFF;
+            uint stored = (uint)((png[offset + 8 + length] << 24)
+                | (png[offset + 9 + length] << 16)
+                | (png[offset + 10 + length] << 8)
+                | png[offset + 11 + length]);
+            Assert.Equal(stored, crc);
+
+            string type = System.Text.Encoding.ASCII.GetString(png, offset + 4, 4);
+            if (type == "IDAT")
+                idat.Write(png, offset + 8, length);
+            offset += 12 + length;
+        }
+
+        idat.Position = 0;
+        using var inflate = new System.IO.Compression.ZLibStream(
+            idat, System.IO.Compression.CompressionMode.Decompress);
+        var scanlines = new MemoryStream();
+        inflate.CopyTo(scanlines);   // throws if the Adler-32 trailer is wrong
+        byte[] raw = scanlines.ToArray();
+        Assert.Equal((2 * 4 + 1) * 2, raw.Length);
+        Assert.Equal(0, raw[0]);                             // filter byte, row 0
+        Assert.Equal(pixels[..8], raw[1..9]);
+        Assert.Equal(0, raw[9]);                             // filter byte, row 1
+        Assert.Equal(pixels[8..], raw[10..]);
     }
 
     [Fact]

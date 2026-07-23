@@ -343,7 +343,8 @@ What exists: `TextureData` (CPU RGBA8) + `TextureLoader`
 `ForwardRenderer.CreateTexture`, fixed sampling state) +
 `Material.Albedo` (one optional diffuse map: texel × BaseColor ×
 existing lighting; null = bit-identical to before) + `PngWriter` (the
-tiny write inverse demos/tests author art with). `GltfMeshLoader` now
+tiny write inverse demos/tests author art with — DEMO-SIDE, a linked
+source under demos/Demo.Common, not engine API). `GltfMeshLoader` now
 decodes baseColorTexture into `LoadedMeshPart.BaseColorTexture`
 (TEXCOORD_0; every other texture channel still drops with a note — no
 PBR). LOD patches and UvSphere carry equirect UVs. Numerics: §36.

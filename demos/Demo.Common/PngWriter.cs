@@ -1,14 +1,18 @@
 using System;
 using System.IO;
 
-namespace Engine.Rendering;
+namespace Demo.Common;
+
+using Engine.Rendering;
 
 /// <summary>
-/// Minimal PNG encoder — the write-side inverse of
-/// <see cref="TextureLoader"/>, used by demos to author their generated
-/// sample textures (the repo carries no binary assets, ratified round 4)
-/// and by tests to author image fixtures. Emits RGBA8, non-interlaced,
-/// filter 0, with STORED (uncompressed) deflate blocks — bytewise-valid
+/// Minimal PNG encoder — DEMO-SIDE by ratified design (the engine loads
+/// images, it does not author them; review wf_6e7139d4 moved it here from
+/// Engine.Rendering to match the proposal's "demo-side PNG writer").
+/// Compiled into each demo and into Engine.Rendering.Tests as a LINKED
+/// source file, where it authors generated sample textures (the repo
+/// carries no binary assets, ratified round 4) and test fixtures. Emits
+/// RGBA8, non-interlaced, filter 0, STORED deflate blocks — bytewise-valid
 /// PNG per RFC 2083 with zero compression dependencies (StbImageSharp is
 /// read-only, and a write package would be an unjustified dependency).
 /// Larger than a compressed PNG; irrelevant at sample-texture sizes.

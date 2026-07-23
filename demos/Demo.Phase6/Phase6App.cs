@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Numerics;
 using Engine.Core;
 using Engine.Platform;
 using Engine.Rendering;
@@ -193,8 +194,15 @@ public sealed class Phase6App : IEngineApp
 
     private void DrawOverlay(in Vec3d cameraPosition, in Vec3d vesselPosition)
     {
-        ImGui.Begin("Phase 6 round 4 — glTF mesh loading");
-        ImGui.Text($"model = '{_model.Name}'   source = {_sourcePath}");
+        // Cap the pane's auto-fit width: a long model path in the unwrapped
+        // source line otherwise grows the window across most of the screen
+        // (found by the round-5 capture harness — the pane dimmed the
+        // vessel it was documenting).
+        ImGui.SetNextWindowSizeConstraints(
+            new Vector2(420, 0), new Vector2(720, float.MaxValue));
+        ImGui.Begin("Phase 6 — glTF mesh loading");
+        ImGui.Text($"model = '{_model.Name}'");
+        ImGui.TextWrapped($"source = {_sourcePath}");
         ImGui.Text($"scene = vessel at {(_farScene ? "1e11" : "1e8")} m from origin   " +
                    $"camera at {FormatMeters((_camera.Position - vesselPosition).Length)}   " +
                    $"auto-orbit = {(_autoOrbit ? "ON (8 m)" : "off")}   " +

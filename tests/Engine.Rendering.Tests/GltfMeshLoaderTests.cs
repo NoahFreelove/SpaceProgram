@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using Demo.Common;
 using Engine.Rendering;
 using SharpGLTF.Geometry;
 using SharpGLTF.Geometry.VertexTypes;
@@ -547,6 +548,88 @@ public class GltfMeshLoaderTests : IDisposable
         Assert.NotNull(part.BaseColorTexture);
         Assert.Equal(2, part.BaseColorTexture.Width);
         Assert.Equal(pixels, part.BaseColorTexture.Pixels);
+    }
+
+    // Review wf_6e7139d4 findings 1+4: the three round-5 honesty-note
+    // branches in ExtractBaseColorTexture shipped untested — the exact
+    // defect class round-4's finding #7 already flagged once. Each branch
+    // now has a pin; the TEXCOORD one is mutation-verified (the finder's
+    // own `!= 0` → `== 999` probe survived the old suite and dies here).
+
+    [Fact]
+    public void BaseColorTexture_NonZeroTexCoordSet_DroppedWithNote_FactorKept()
+    {
+        var factor = new Vector4(0.7f, 0.6f, 0.5f, 1f);
+        var material = new MaterialBuilder("texcoord1");
+        material.WithBaseColor(factor);
+        material.UseChannel(KnownChannel.BaseColor).UseTexture()
+            .WithPrimaryImage(new SharpGLTF.Memory.MemoryImage(OnePixelRedPng))
+            .WithCoordinateSet(1);
+        string path = SaveBuilderTriangle("texcoord1.glb", material);
+
+        LoadedModel loaded = GltfMeshLoader.Load(path);
+
+        LoadedMeshPart part = Assert.Single(loaded.Parts);
+        Assert.Null(part.BaseColorTexture);
+        Assert.Equal(factor, part.Material.BaseColor);
+        Assert.Contains(loaded.Skipped, s => s.Contains("TEXCOORD_1"));
+    }
+
+    [Fact]
+    public void BaseColorTexture_NonRepeatWrap_NotedButStillLoaded()
+    {
+        var material = new MaterialBuilder("clamped");
+        material.WithBaseColor(Vector4.One);
+        material.UseChannel(KnownChannel.BaseColor).UseTexture()
+            .WithPrimaryImage(new SharpGLTF.Memory.MemoryImage(OnePixelRedPng))
+            .WithSampler(TextureWrapMode.CLAMP_TO_EDGE, TextureWrapMode.REPEAT);
+        string path = SaveBuilderTriangle("clamped.glb", material);
+
+        LoadedModel loaded = GltfMeshLoader.Load(path);
+
+        LoadedMeshPart part = Assert.Single(loaded.Parts);
+        Assert.NotNull(part.BaseColorTexture);   // loads anyway, sampled REPEAT
+        Assert.Contains(loaded.Skipped, s => s.Contains("sampler wrap"));
+    }
+
+    [Fact]
+    public void BaseColorTexture_TextureTransform_NotedButStillLoaded()
+    {
+        var material = new MaterialBuilder("transformed");
+        material.WithBaseColor(Vector4.One);
+        material.UseChannel(KnownChannel.BaseColor).UseTexture()
+            .WithPrimaryImage(new SharpGLTF.Memory.MemoryImage(OnePixelRedPng))
+            .WithTransform(new Vector2(0.25f, 0f), Vector2.One);
+        string path = SaveBuilderTriangle("transformed.glb", material);
+
+        LoadedModel loaded = GltfMeshLoader.Load(path);
+
+        LoadedMeshPart part = Assert.Single(loaded.Parts);
+        Assert.NotNull(part.BaseColorTexture);   // loads, sampled untransformed
+        Assert.Contains(loaded.Skipped, s => s.Contains("KHR_texture_transform"));
+    }
+
+    [Fact]
+    public void BaseColorTexture_UndecodableImage_DroppedWithNote_FactorKept()
+    {
+        // Valid PNG signature (so SharpGLTF's MIME sniff embeds it) but an
+        // absurd IHDR width stb hard-rejects (a flipped deflate byte proved
+        // insufficient — stb ignores checksums and decoded it anyway).
+        // Decode fails inside the loader, which must degrade to
+        // note + factor, never throw.
+        byte[] corrupt = (byte[])OnePixelRedPng.Clone();
+        corrupt[16] = 0x7F;   // IHDR width high byte → ~2.1 gigapixel row
+        var factor = new Vector4(0.7f, 0.6f, 0.5f, 1f);
+        var material = new MaterialBuilder("corrupt")
+            .WithBaseColor(new SharpGLTF.Memory.MemoryImage(corrupt), factor);
+        string path = SaveBuilderTriangle("corrupt.glb", material);
+
+        LoadedModel loaded = GltfMeshLoader.Load(path);
+
+        LoadedMeshPart part = Assert.Single(loaded.Parts);
+        Assert.Null(part.BaseColorTexture);
+        Assert.Equal(factor, part.Material.BaseColor);
+        Assert.Contains(loaded.Skipped, s => s.Contains("decode failed"));
     }
 
     [Fact]

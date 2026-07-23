@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Numerics;
+using Demo.Common;
 using Engine.Rendering;
 
 namespace Demo.Phase2;

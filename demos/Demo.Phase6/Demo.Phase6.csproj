@@ -12,4 +12,8 @@
     <ProjectReference Include="../../src/Engine.Rendering/Engine.Rendering.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="../Demo.Common/PngWriter.cs" Link="PngWriter.cs" />
+  </ItemGroup>
+
 </Project>

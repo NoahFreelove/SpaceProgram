@@ -80,6 +80,31 @@ public class LodSphereUvTests
     }
 
     [Fact]
+    public void PolePatch_ContainsTheUnavoidableWrapSeam()
+    {
+        // Review wf_6e7139d4 finding: a patch that SURROUNDS a pole spans
+        // all 360° of longitude, so even after the per-patch unwrap it must
+        // contain ONE adjacent-vertex u jump of ~1 (the wrap seam crossing
+        // the meridian opposite the patch center) — a separate phenomenon
+        // from the pinch, and the reason §36 scopes "no u jump" to
+        // NON-pole-containing patches. Pin reality so the scoped claim
+        // stays honest.
+        LodPatch patch = Sphere().BuildPatch(new LodPatchId(2, 0, 0, 0));
+        Vector2[] uvs = patch.Mesh.Uvs;
+        float maxJump = 0f;
+        for (int j = 0; j <= Grid; j++)
+            for (int i = 0; i <= Grid; i++)
+            {
+                float u = uvs[j * (Grid + 1) + i].X;
+                if (i > 0)
+                    maxJump = MathF.Max(maxJump, MathF.Abs(u - uvs[j * (Grid + 1) + i - 1].X));
+                if (j > 0)
+                    maxJump = MathF.Max(maxJump, MathF.Abs(u - uvs[(j - 1) * (Grid + 1) + i].X));
+            }
+        Assert.InRange(maxJump, 0.8f, 1.05f);
+    }
+
+    [Fact]
     public void SkirtVertices_CopyTheirEdgeUvs()
     {
         LodPatch patch = Sphere().BuildPatch(new LodPatchId(4, 2, 1, 2));
