@@ -1,6 +1,15 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 6 round 5 — image textures — IMPLEMENTED 2026-07-22, awaiting Noah's UAT
+## Phase 6 round 5 — image textures — UAT PASS (Noah, 2026-07-24)
+
+**UAT verdict (Noah, 2026-07-24): "I approve of the phase 6 round 5
+uat" — PASS.** All seven queued decisions below stand RATIFIED (no
+vetoes) — including the engine-wide UV convention with its Invariant-9
+amendment to UvSphere, and the additive `LoadedMeshPart.BaseColorTexture`
+touch to the round-4 API. Flag before changing any of them. Round 5 is
+closed: scope ruling → proposal → implementation → 22 acceptance pins →
+adversarial review (5/5 confirmed findings fixed red-first, 5 mutants
+killed) → remote-UAT evidence → Noah's UAT.
 
 Noah ruled (2026-07-22, via AskUserQuestion): round 5 is **image
 textures** — per-planet textures from system.json plus glTF
@@ -89,7 +98,7 @@ captures at 2400×1350: 10 frozen frames BIT-IDENTICAL at 1e8 AND 1e11
 with the textured LOD sphere; dateline/pole/spin-direction convention
 shots; all planets; textured vessel):
 https://claude.ai/code/artifact/7e638c3c-b68f-4795-9c7c-01574792b383 —
-verdict pending.*
+PASSED 2026-07-24.*
 
 ## Phase 6 round 4 — glTF mesh loading — UAT PASS (Noah, 2026-07-22)
 
