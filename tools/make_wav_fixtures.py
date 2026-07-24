@@ -67,7 +67,7 @@ def riff(fmt_chunk: bytes, data: bytes, extra: bytes = b"", declared_data_size=N
 
 def fmt(tag: int, channels: int, rate: int, bits: int, extension: bytes = b"") -> bytes:
     block_align = channels * bits // 8
-    byte_rate = rate * block_align
+    byte_rate = (rate * block_align) & 0xFFFFFFFF   # absurd rates are fixtures too
     payload = struct.pack("<HHIIHH", tag, channels, rate, byte_rate, block_align, bits) + extension
     return b"fmt " + struct.pack("<I", len(payload)) + payload
 
@@ -130,6 +130,57 @@ show("truncated16 (hand-built)",
      "-> InvalidDataException, truncated file")
 
 
+# --- refusal paths (review wf_185bdc54: seven guards were deletable) -----
+
+# 9. three channels: mono and stereo only
+show("threeChannel (hand-built)", riff(fmt(1, 3, 8000, 16), struct.pack("<6h", *range(6))),
+     "-> InvalidDataException naming 3 channels")
+
+# 10. 'data' before 'fmt '
+_fmt = fmt(1, 1, 8000, 16)
+_data = b"data" + struct.pack("<I", 4) + struct.pack("<2h", 1, 2)
+show("dataBeforeFmt (hand-built)",
+     b"RIFF" + struct.pack("<I", len(b"WAVE" + _data + _fmt)) + b"WAVE" + _data + _fmt,
+     "-> InvalidDataException, data before fmt")
+
+# 11. EXTENSIBLE with a short (18-byte) fmt chunk: no SubFormat GUID to read
+show("extensibleShortFmt (hand-built)",
+     riff(fmt(0xFFFE, 1, 8000, 16, struct.pack("<H", 0)), struct.pack("<2h", 1, 2)),
+     "-> InvalidDataException, EXTENSIBLE needs 40 bytes")
+
+# 12. 16-bit data chunk with an odd byte count
+show("odd16DataBytes (hand-built)", riff(fmt(1, 1, 8000, 16), b"\x01\x02\x03"),
+     "-> InvalidDataException, odd byte count")
+
+# 13. stereo data with an odd number of samples (not whole frames)
+show("stereoOddSamples (hand-built)", riff(fmt(1, 2, 8000, 16), struct.pack("<3h", 1, 2, 3)),
+     "-> InvalidDataException, not whole frames")
+
+# 14. RIFF size field lying (0), buffer intact: the loader must ignore it (§37)
+_body = riff(fmt(1, 1, 8000, 16), struct.pack("<2h", 9, -9))
+show("lyingRiffSize (hand-built)", b"RIFF" + struct.pack("<I", 0) + _body[8:],
+     "-> decodes anyway to 9, -9")
+
+# 15. a chunk whose declared size runs past the buffer (the hang case)
+show("chunkPastEnd (hand-built)",
+     riff(fmt(1, 1, 8000, 16), struct.pack("<2h", 1, 2),
+          extra=b"JUNK" + struct.pack("<I", 0xFFFFFFF0)),
+     "-> InvalidDataException, chunk declares more than remains (used to hang)")
+
+# 16. sample rate 0xFFFFFFFF: must be refused, not an OverflowException
+show("hugeSampleRate (hand-built)", riff(fmt(1, 1, 0xFFFFFFFF, 16), struct.pack("<2h", 1, 2)),
+     "-> InvalidDataException naming the rate")
+
+# 17. round-to-nearest vs truncation. NOTE: away-from-zero and to-even cannot
+#     be told apart by any fixture — a float32 is m*2^e, so 32767*value is an
+#     exact midpoint only when value = +/-0.5, and 16383.5 goes to 16384 under
+#     BOTH modes. What IS observable is nearest-vs-truncate, which this pins.
+_disc = [0.75/32767.0, -0.75/32767.0, 1.75/32767.0, -1.75/32767.0]
+show("roundToNearest (hand-built)", riff(fmt(3, 1, 8000, 32), struct.pack("<4f", *_disc)),
+     "-> 1, -1, 2, -2 rounding to nearest; truncation would give 0, 0, 1, -1")
+print("   exact products:", [struct.unpack('<f', struct.pack('<f', v))[0]*32767.0 for v in _disc])
+
+
 # ---------------------------------------------------------------- part 2
 
 def extract_alsoft_fixture(path: str, frames_wanted: int = 24) -> None:
@@ -179,7 +230,28 @@ def extract_alsoft_fixture(path: str, frames_wanted: int = 24) -> None:
     print(", ".join(str(to_short(v)) for v in window))
 
 
-if len(sys.argv) > 1:
+# ---------------------------------------------------------------- part 3
+
+def verify_writer_output(path: str) -> None:
+    """Cross-implementation check for acceptance (c): read a file produced by
+    the demo-side WavWriter with Python's stdlib `wave` and report what a
+    foreign decoder sees. The suite verifies the header field-by-field; this
+    proves a second implementation agrees (the PngWriter/PIL pattern of §36)."""
+    with wave.open(path, "rb") as w:
+        channels, width, rate, frames = (
+            w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes())
+        raw = w.readframes(frames)
+    samples = struct.unpack(f"<{len(raw)//2}h", raw)
+    print(f"--- stdlib `wave` read {path}: channels={channels} sampwidth={width} "
+          f"rate={rate} frames={frames} comptype=NONE")
+    print(f"    first samples: {samples[:8]}")
+    print(f"    peak={max(abs(s) for s in samples) if samples else 0}")
+
+
+if len(sys.argv) > 2 and sys.argv[1] == "--verify":
+    verify_writer_output(sys.argv[2])
+elif len(sys.argv) > 1 and sys.argv[1] != "--verify":
     extract_alsoft_fixture(sys.argv[1])
 else:
-    print("(pass an OpenAL Soft capture path to also emit the EXTENSIBLE-float fixture)")
+    print("(pass an OpenAL Soft capture path to also emit the EXTENSIBLE-float fixture,")
+    print(" or '--verify <wav>' to read a WavWriter-produced file with stdlib `wave`)")

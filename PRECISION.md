@@ -961,3 +961,65 @@ wave-writer output** — a file Python's `wave` module refuses to read.
 `WavWriter` (the write inverse) is DEMO-SIDE beside `PngWriter` per
 round 5's ruling, and its header is verified field-by-field rather than
 only round-tripped through our own reader.
+
+### §37 addendum — what review wf_185bdc54 changed (2026-07-24)
+
+Three defects existed only on real hardware, which is exactly why the
+"the suite never opens the device" decision above was too convenient:
+
+- **Retriggering a one-shot threw.** OpenAL rejects `AL_BUFFER` on a
+  source that is PLAYING or PAUSED, so `Play()` on a still-sounding
+  source raised `AL_INVALID_OPERATION` — the demo's second transition
+  beep would have taken the app down. `Play` now stops the voice first
+  (`alSourceStop` is legal from every state).
+- **Post-dispose calls SEGFAULTED the process.** A source outliving its
+  system called into a destroyed context. Every AL call in the assembly
+  now goes through `AudioSystem.ActiveAl`, which is null once disposed —
+  a crash no `try`/`catch` could see, in a class whose contract is that
+  audio failures never take the application down.
+- **AL's error slot is sticky**, so an error left by the deliberately
+  unchecked per-frame property pushes was reported against whichever
+  checked call came next. `ClearAlError()` drains before any operation
+  whose failure we intend to attribute.
+
+`AudioDeviceTests` therefore opens the machine's device (muted) and pins
+all three; on a machine without one they pass trivially, which the file
+says out loud. All three fixes are mutation-verified — including the
+post-dispose one, whose mutant crashes the test host.
+
+**The placement path is now observable without hardware.**
+`AudioSource.LastPlacement` / `LastVelocity` record what was handed to
+the device, and `Update()` computes them with or without a device, so
+acceptance (a) runs through the production route. Before this, replacing
+`PushPlacement`'s body with the narrow-then-subtract catastrophe — or
+with nothing — left the whole suite green.
+
+**WAV chunk walking is bounded.** A chunk declaring 0xFFFFFFF0 bytes
+made the advance (computed in `int`) go negative and the loop ran
+forever. Every chunk is now bounds-checked against what remains, the
+advance is computed in `long` and must move strictly forward, and an
+out-of-range sample rate raises `InvalidDataException` rather than
+escaping as `OverflowException`. Seven refusal paths that could be
+deleted with the suite still green are pinned.
+
+**Two claims withdrawn, not quietly fixed.** (1) NaN → silence is
+explicit in the code but NOT observable: .NET's float→short conversion
+already saturates NaN to 0. (2) `AwayFromZero` cannot be distinguished
+from `ToEven` for this conversion — a float32 is m·2^e, so 32767·value
+is an exact midpoint only at ±0.5, and ±16383.5 rounds to ±16384 either
+way. What is pinned is nearest-vs-truncation. Both are documentary
+choices, and the tests say so.
+
+**`AudioScene.ListenerOrientation`** normalizes `up` before the
+Gram–Schmidt step (the degeneracy test is now scale-free, where an
+absolute 1e-12 floor discarded valid sub-picometre vectors) and routes
+non-finite input into the same deterministic substitution, instead of
+handing the device a NaN basis.
+
+**Demo lesson worth keeping.** Parking the listener at a fixed
+HELIOCENTRIC point while feeding AL PARENT-RELATIVE velocities made
+distance and doppler disagree by Terra's 30 km/s orbital motion — the
+capture harness measured the mismatch before the review reported it. The
+park point is now stored parent-relative and recomposed each frame
+(Invariant 3's discipline, applied game-side): measured doppler then
+matched AL's own formula to within 0.7% across the fly-away.

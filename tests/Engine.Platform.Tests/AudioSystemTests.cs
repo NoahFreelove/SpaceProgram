@@ -1,4 +1,5 @@
 using System;
+using System.Numerics;
 using Engine.Core;
 using Engine.Platform;
 using Xunit;
@@ -17,6 +18,87 @@ public sealed class AudioSystemTests
     private static SoundData Mono() => new(8000, 1, new short[] { 0, 100, -100, 0 });
 
     private static SoundData Stereo() => new(8000, 2, new short[] { 0, 0, 100, -100 });
+
+    /// <summary>
+    /// Acceptance (a), through the PRODUCTION path this time. The earlier
+    /// version of this claim only exercised <see cref="AudioScene"/> directly:
+    /// review wf_185bdc54 replaced AudioSource.PushPlacement's body with the
+    /// narrow-then-subtract catastrophe Invariant 2 exists to prevent — and
+    /// with nothing at all — and the whole suite stayed green.
+    /// </summary>
+    [Fact]
+    public void Update_PlacesSourcesRelativeToTheListener_BitwiseExactAtRealScale()
+    {
+        using var audio = AudioSystem.CreateSilent("headless test");
+        using AudioSource source = audio.CreateSource();
+
+        var listener = new Vec3d(1e9, -1e9, 1e9);
+        source.WorldPosition = listener + new Vec3d(5.0, 0.0, 0.0);
+        audio.SetListener(listener, -Vec3d.UnitZ, Vec3d.UnitY, Vec3d.Zero);
+        audio.Update();
+
+        Assert.Equal(BitConverter.SingleToInt32Bits(5f),
+                     BitConverter.SingleToInt32Bits(source.LastPlacement.X));
+        Assert.Equal(0f, source.LastPlacement.Y);
+        Assert.Equal(0f, source.LastPlacement.Z);
+
+        // The conversion the engine must never make.
+        Assert.NotEqual(0f, source.LastPlacement.X);
+        Assert.Equal(0f, (float)source.WorldPosition.X - (float)listener.X);
+    }
+
+    /// <summary>
+    /// Placement cannot live in the property setters: a source that never moves
+    /// still moves relative to a listener that does. This pins the reason
+    /// <see cref="AudioSystem.Update"/> exists.
+    /// </summary>
+    [Fact]
+    public void Update_MovingOnlyTheListener_RepositionsEverySource()
+    {
+        using var audio = AudioSystem.CreateSilent("headless test");
+        using AudioSource source = audio.CreateSource();
+
+        source.WorldPosition = new Vec3d(1e11 + 30.0, 0.0, 0.0);
+        audio.SetListener(new Vec3d(1e11, 0.0, 0.0), -Vec3d.UnitZ, Vec3d.UnitY, Vec3d.Zero);
+        audio.Update();
+        float before = source.LastPlacement.X;
+
+        audio.SetListener(new Vec3d(1e11 + 20.0, 0.0, 0.0), -Vec3d.UnitZ, Vec3d.UnitY, Vec3d.Zero);
+        audio.Update();
+
+        Assert.Equal(30f, before);
+        Assert.Equal(10f, source.LastPlacement.X);
+    }
+
+    /// <summary>Doppler input is the source velocity RELATIVE to the listener
+    /// — all of the relative motion rides on the source (§37).</summary>
+    [Fact]
+    public void Update_PushesVelocityRelativeToTheListener()
+    {
+        using var audio = AudioSystem.CreateSilent("headless test");
+        using AudioSource source = audio.CreateSource();
+
+        source.WorldVelocity = new Vec3d(29_784.7 + 12.0, 0.0, 0.0);
+        audio.SetListener(Vec3d.Zero, -Vec3d.UnitZ, Vec3d.UnitY, new Vec3d(29_784.7, 0.0, 0.0));
+        audio.Update();
+
+        Assert.Equal(12f, source.LastVelocity.X);
+    }
+
+    /// <summary>A head-relative source has no world placement to compute.</summary>
+    [Fact]
+    public void Update_LeavesNonPositionalSourcesAtTheEar()
+    {
+        using var audio = AudioSystem.CreateSilent("headless test");
+        using AudioSource source = audio.CreateSource();
+
+        source.Positional = false;
+        source.WorldPosition = new Vec3d(1e11, 0.0, 0.0);
+        audio.SetListener(Vec3d.Zero, -Vec3d.UnitZ, Vec3d.UnitY, Vec3d.Zero);
+        audio.Update();
+
+        Assert.Equal(Vector3.Zero, source.LastPlacement);
+    }
 
     [Fact]
     public void SilentSystem_ReportsWhyAndStaysUnavailable()
@@ -180,6 +262,31 @@ public sealed class AudioSystemTests
 
     /// <summary>Disposing the system releases the sources and sounds it
     /// handed out — their device handles die with the context.</summary>
+    /// <summary>
+    /// After the system is disposed its device handles are gone, so nothing
+    /// may reach OpenAL. On a real device the first version of this code
+    /// SEGFAULTED the process here (review wf_185bdc54); the silent path
+    /// pins the shape of the fix, and the device suite pins the crash itself.
+    /// </summary>
+    [Fact]
+    public void DisposedSystem_LeavesItsSourcesInertRatherThanTouchingTheDevice()
+    {
+        var audio = AudioSystem.CreateSilent("headless test");
+        AudioSource source = audio.CreateSource();
+        audio.Dispose();
+
+        source.Gain = 0.5f;
+        source.Pitch = 2f;
+        source.Looping = true;
+        source.Positional = false;
+        source.Stop();
+        source.Pause();
+        source.Resume();
+
+        Assert.Equal(AudioPlayback.Stopped, source.State);
+        source.Dispose();
+    }
+
     [Fact]
     public void DisposingTheSystem_DisposesItsSourcesAndSounds()
     {

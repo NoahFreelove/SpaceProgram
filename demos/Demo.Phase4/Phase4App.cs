@@ -55,11 +55,12 @@ public sealed class Phase4App : IEngineApp
     private const uint ApColor = 0xFFFF9040;
 
     // Audio (round 6). The rumble is a game fiction — vacuum carries no sound
-    // — so the "audible range" is a chosen number, not physics: at the map
-    // camera's default 25,000 km standoff the engine is faint, and zooming in
-    // (scroll) brings it up, because the gain comes from the REAL distance
-    // between the camera and the vessel.
-    private const double EngineReferenceDistance = 2.0e5;   // m
+    // — so the "audible range" is a chosen number, not physics. 2500 km puts
+    // the engine at ~0.1 gain at the map camera's default 25,000 km standoff
+    // and at full gain once the camera is closer than that, so scrolling in
+    // audibly raises it: the level comes from the REAL camera-to-vessel
+    // distance, measured in doubles.
+    private const double EngineReferenceDistance = 2.5e6;   // m
     // Doppler with c = 343 m/s is degenerate at 7.8 km/s (PRECISION.md §37):
     // the demo raises the speed of sound instead of shipping a broken effect.
     private const double DemoSpeedOfSound = 8_000.0;        // m/s
@@ -96,7 +97,8 @@ public sealed class Phase4App : IEngineApp
     private AudioSource? _engineSource;
     private AudioSource? _beepSource;
     private bool _listenerParked;
-    private Vec3d _parkedListenerPosition;
+    private CelestialBody? _parkedListenerParent;
+    private Vec3d _parkedListenerOffset;
     private bool _dopplerEnabled;
     private bool _muted;
     private float _engineGain;
@@ -181,8 +183,11 @@ public sealed class Phase4App : IEngineApp
         _engineSource.Gain = 0f;
         _engineSource.Play(_engineSound);
 
+        // Transition beeps are UI feedback, not events at a place: head-
+        // relative, so they are audible at any zoom (and they exercise the
+        // non-positional path, which stereo sounds would also need).
         _beepSource = _audio.CreateSource();
-        _beepSource.ReferenceDistance = EngineReferenceDistance;
+        _beepSource.Positional = false;
     }
 
     private void OnKeyDown(IKeyboard keyboard, Key key, int scancode)
@@ -213,15 +218,26 @@ public sealed class Phase4App : IEngineApp
     }
 
     /// <summary>
-    /// Parks the ear at the camera's current world point and leaves it there.
-    /// The camera keeps following the vessel, so sight and hearing separate:
-    /// the vessel flies away at kilometres per second while the listener
-    /// stays put, which is what makes distance falloff and doppler audible.
+    /// Parks the ear where the camera is and leaves it there. The camera keeps
+    /// following the vessel, so sight and hearing separate: the vessel flies
+    /// away at kilometres per second while the listener stays put, which is
+    /// what makes distance falloff and doppler audible.
     /// </summary>
+    /// <remarks>
+    /// The park point is stored PARENT-RELATIVE and recomposed each frame
+    /// (Invariant 3's discipline, applied by the game side). Storing a fixed
+    /// heliocentric point instead would have parked the ear in a frame the
+    /// velocities are not expressed in — Terra sails past at ~30 km/s, so the
+    /// distance would change far faster than the velocity fed to doppler,
+    /// and the two would silently disagree.
+    /// </remarks>
     private void ToggleParkedListener()
     {
         _listenerParked = !_listenerParked;
-        if (_listenerParked) _parkedListenerPosition = _camera.Position;
+        if (!_listenerParked) return;
+
+        _parkedListenerParent = _vessel.Parent;
+        _parkedListenerOffset = _camera.Position - _vessel.Parent.AbsolutePosition(_clock.CurrentSeconds);
     }
 
     private void ToggleDoppler()
@@ -405,7 +421,12 @@ public sealed class Phase4App : IEngineApp
         _engineSource.WorldPosition = vesselPosition;
         _engineSource.WorldVelocity = vesselVelocity;
 
-        Vec3d listenerPosition = _listenerParked ? _parkedListenerPosition : _camera.Position;
+        // Parked: at rest in the PARENT frame, which is the frame both
+        // velocities are expressed in. Unparked: riding the camera, which
+        // tracks the vessel, so the relative velocity is zero.
+        Vec3d listenerPosition = _listenerParked && _parkedListenerParent is { } parkedParent
+            ? parkedParent.AbsolutePosition(t) + _parkedListenerOffset
+            : _camera.Position;
         Vec3d listenerVelocity = _listenerParked ? Vec3d.Zero : vesselVelocity;
         _listenerDistance = (vesselPosition - listenerPosition).Length;
         QuatD orientation = _camera.Orientation;

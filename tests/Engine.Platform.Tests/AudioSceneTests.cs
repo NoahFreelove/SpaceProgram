@@ -75,6 +75,59 @@ public sealed class AudioSceneTests
         Assert.Equal(BitConverter.SingleToInt32Bits(-0.25f), BitConverter.SingleToInt32Bits(relative.Z));
     }
 
+    /// <summary>
+    /// The previous version of this test used a 5 m/s delta, which survives
+    /// narrow-then-subtract intact — it could not fail (review wf_185bdc54).
+    /// This one uses a delta BELOW the float ULP at 29784.7 m/s (1.95e-3), so
+    /// only a double subtraction can produce it.
+    /// </summary>
+    [Fact]
+    public void RelativeVelocity_ResolvesDeltasBelowTheFloatUlp()
+    {
+        var listenerVelocity = new Vec3d(29_784.7, 0.0, 0.0);
+        var sourceVelocity = new Vec3d(29_784.7 + 1e-3, 0.0, 0.0);
+
+        Vector3 relative = AudioScene.RelativeVelocity(sourceVelocity, listenerVelocity);
+
+        Assert.Equal(BitConverter.SingleToInt32Bits(1e-3f), BitConverter.SingleToInt32Bits(relative.X));
+
+        // Narrow first, subtract second: the delta is smaller than one float
+        // ULP at this speed, so it vanishes or snaps to the ULP.
+        float naive = (float)sourceVelocity.X - (float)listenerVelocity.X;
+        Assert.NotEqual(BitConverter.SingleToInt32Bits(1e-3f), BitConverter.SingleToInt32Bits(naive));
+    }
+
+    /// <summary>A NaN up vector must not reach the device as a NaN basis: the
+    /// same deterministic perpendicular the parallel case uses stands in.</summary>
+    [Fact]
+    public void ListenerOrientation_NonFiniteUp_SubstitutesRatherThanEmittingNaN()
+    {
+        Span<float> atUp = stackalloc float[6];
+
+        AudioScene.ListenerOrientation(-Vec3d.UnitZ, new Vec3d(double.NaN, 1.0, 0.0), atUp);
+
+        for (int i = 0; i < 6; i++) Assert.True(float.IsFinite(atUp[i]), $"component {i} is not finite");
+        float dot = atUp[0] * atUp[3] + atUp[1] * atUp[4] + atUp[2] * atUp[5];
+        Assert.InRange(Math.Abs(dot), 0f, 1e-6f);
+    }
+
+    /// <summary>
+    /// A tiny but perfectly valid up vector is not a degenerate one. The
+    /// original absolute 1e-12 floor discarded anything shorter than a
+    /// picometre and substituted an unrelated axis (review wf_185bdc54).
+    /// </summary>
+    [Fact]
+    public void ListenerOrientation_TinyButValidUp_IsUsedNotDiscarded()
+    {
+        Span<float> tiny = stackalloc float[6];
+        Span<float> unit = stackalloc float[6];
+
+        AudioScene.ListenerOrientation(-Vec3d.UnitZ, new Vec3d(0.0, 1e-13, 0.0), tiny);
+        AudioScene.ListenerOrientation(-Vec3d.UnitZ, Vec3d.UnitY, unit);
+
+        for (int i = 0; i < 6; i++) Assert.Equal(unit[i], tiny[i]);
+    }
+
     [Fact]
     public void ListenerOrientation_NormalizesAndOrthogonalizes()
     {

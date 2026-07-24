@@ -72,6 +72,33 @@ public sealed class WavLoaderTests
     private const string Truncated16Base64 =
         "UklGRiwAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YWQAAAABAAIAAwAEAA==";
 
+    // Refusal-path fixtures added after review wf_185bdc54 proved seven guards
+    // could be deleted with the suite still green.
+    private const string ThreeChannelBase64 =
+        "UklGRjAAAABXQVZFZm10IBAAAAABAAMAQB8AAIC7AAAGABAAZGF0YQwAAAAAAAEAAgADAAQABQA=";
+    private const string DataBeforeFmtBase64 =
+        "UklGRigAAABXQVZFZGF0YQQAAAABAAIAZm10IBAAAAABAAEAQB8AAIA+AAACABAA";
+    private const string ExtensibleShortFmtBase64 =
+        "UklGRioAAABXQVZFZm10IBIAAAD+/wEAQB8AAIA+AAACABAAAABkYXRhBAAAAAEAAgA=";
+    private const string Odd16DataBytesBase64 =
+        "UklGRicAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQMAAAABAgM=";
+    private const string StereoOddSamplesBase64 =
+        "UklGRioAAABXQVZFZm10IBAAAAABAAIAQB8AAAB9AAAEABAAZGF0YQYAAAABAAIAAwA=";
+    // RIFF size field says 0; the buffer is intact and must decode anyway (§37).
+    private const string LyingRiffSizeBase64 =
+        "UklGRgAAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQQAAAAJAPf/";
+    // A 'JUNK' chunk declaring 0xFFFFFFF0 bytes — this HUNG the first
+    // implementation (the advance was computed in int and went backwards).
+    private const string ChunkPastEndBase64 =
+        "UklGRjAAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAASlVOS/D///9kYXRhBAAAAAEAAgA=";
+    private const string HugeSampleRateBase64 =
+        "UklGRigAAABXQVZFZm10IBAAAAABAAEA//////7///8CABAAZGF0YQQAAAABAAIA";
+    // float32 0.75/32767 and 1.75/32767 (both signs): nearest gives 1 and 2,
+    // truncation would give 0 and 1.
+    private const string RoundToNearestBase64 =
+        "UklGRjQAAABXQVZFZm10IBAAAAADAAEAQB8AAAB9AAAEACAAZGF0YRAAAACAAcA3gAHAt8ABYDjA" +
+        "AWC4";
+
     [Fact]
     public void Mono16_DecodesSamplesRateAndDuration()
     {
@@ -180,6 +207,65 @@ public sealed class WavLoaderTests
             () => WavLoader.Decode(Convert.FromBase64String(Truncated16Base64)));
 
         Assert.Contains("truncated", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// The one that used to HANG: a chunk declaring 0xFFFFFFF0 bytes. The first
+    /// implementation advanced the walk in <c>int</c>, so the cast went
+    /// negative, the offset moved backwards, and the loop never terminated
+    /// (review wf_185bdc54). A timeout would be a hung test run, so the guard
+    /// is the assertion.
+    /// </summary>
+    [Fact]
+    public void ChunkDeclaringMoreThanRemains_IsRejected_AndTerminates()
+    {
+        var error = Assert.Throws<InvalidDataException>(
+            () => WavLoader.Decode(Convert.FromBase64String(ChunkPastEndBase64)));
+
+        Assert.Contains("JUNK", error.Message);
+    }
+
+    /// <summary>Every refusal is an <see cref="InvalidDataException"/> naming
+    /// what was found — not an OverflowException from an unchecked cast, and
+    /// not a mis-decode.</summary>
+    [Theory]
+    [InlineData(ThreeChannelBase64, "3 channels")]
+    [InlineData(DataBeforeFmtBase64, "before")]
+    [InlineData(ExtensibleShortFmtBase64, "EXTENSIBLE")]
+    [InlineData(Odd16DataBytesBase64, "odd")]
+    [InlineData(StereoOddSamplesBase64, "frames")]
+    [InlineData(HugeSampleRateBase64, "4294967295")]
+    public void MalformedFiles_AreRefusedByName(string base64, string expectedInMessage)
+    {
+        var error = Assert.Throws<InvalidDataException>(
+            () => WavLoader.Decode(Convert.FromBase64String(base64)));
+
+        Assert.Contains(expectedInMessage, error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>§37: the RIFF size field is ignored in favour of the actual
+    /// buffer length, because streamed writers leave it wrong.</summary>
+    [Fact]
+    public void LyingRiffSizeField_IsIgnored()
+    {
+        SoundData sound = WavLoader.Decode(Convert.FromBase64String(LyingRiffSizeBase64));
+
+        Assert.Equal(new short[] { 9, -9 }, sound.Samples);
+    }
+
+    /// <summary>
+    /// Float conversion rounds to NEAREST rather than truncating. Note what is
+    /// deliberately NOT claimed: away-from-zero and to-even cannot be told
+    /// apart here, because a float32 is m·2^e, so 32767·value is an exact
+    /// midpoint only at ±0.5 — and ±16383.5 goes to ±16384 under both modes
+    /// (PRECISION.md §37).
+    /// </summary>
+    [Fact]
+    public void Float32_RoundsToNearest_RatherThanTruncating()
+    {
+        SoundData sound = WavLoader.Decode(Convert.FromBase64String(RoundToNearestBase64));
+
+        Assert.Equal(new short[] { 1, -1, 2, -2 }, sound.Samples);
     }
 
     [Fact]

@@ -210,21 +210,35 @@ control, and the Invariant-7 mode chokepoint.
 ## Acceptance
 
 - (a) **Architecture test, audio edition**: a source 5 m from the
-  listener with both at 1e11 m from the origin lands at the exact float
-  offset (bitwise), same property as Phase 0/1 but through the audio
-  path.
+  listener lands at the exact float offset — bitwise at 1e9 m, and
+  within ~15 µm at 1e11 m, where one double ULP (1.5e-5 m) is already
+  coarser than a float ULP at 5 m. *(Amended after review wf_185bdc54:
+  the first draft claimed bitwise at 1e11 too, which is not achievable
+  and not what the test asserts. The same review found the test only
+  exercised `AudioScene` directly — it now runs through
+  `AudioSystem.Update` → `AudioSource.PushPlacement`, i.e. "through the
+  audio path" as promised.)*
 - (b) WAV decode pinned against externally-authored fixtures (Python
-  stdlib `wave`, plus hand-built float32 / extensible / non-PCM
-  headers).
-- (c) `WavWriter` → `WavLoader` round-trips bitwise, and our output is
-  accepted by Python's stdlib `wave` reader (cross-implementation, the
-  PngWriter/PIL pattern).
+  stdlib `wave`, OpenAL Soft's own capture output for the
+  EXTENSIBLE+float32 case, plus hand-built malformed headers for every
+  refusal path).
+- (c) `WavWriter` → `WavLoader` round-trips bitwise, its header is
+  verified field-by-field in-suite (a round trip through a matched pair
+  of bugs would still pass), and `tools/make_wav_fixtures.py --verify`
+  reads a writer-produced file with Python's stdlib `wave` as a
+  cross-implementation check. *(Amended: the first draft implied the
+  Python check lived in the suite; it is a tool step, run and recorded
+  like §36's PIL check.)*
 - (d) Downmix, listener orthonormalization, and relative velocity pinned.
 - (e) Silent mode: every operation is a no-op that does not throw.
 - (f) Stereo-into-positional rejection pinned.
-- (g) Device-side behaviour is not unit-testable — it is Noah's UAT plus
-  a scripted playback smoke run in the evidence harness. Said plainly
-  rather than faked.
+- (g) Device-side behaviour. *(Amended after review wf_185bdc54, which
+  found three bugs that only exist on real hardware — a retrigger that
+  threw, post-dispose calls that SEGFAULTED the process, and stale AL
+  errors blamed on the next call. "Not unit-testable" was too
+  convenient: `AudioDeviceTests` now opens the machine's device, muted,
+  and pins all three. On a machine without a device they pass trivially,
+  which is stated in the file rather than hidden.)*
 
 ## Open decisions for Noah
 

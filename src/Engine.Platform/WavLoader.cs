@@ -66,16 +66,31 @@ public static class WavLoader
             int body = offset + 8;
             long remaining = bytes.Length - body;
 
+            // EVERY chunk is bounds-checked, not just the two we care about: a
+            // declared size past the buffer used to send the walk backwards
+            // (the advance was computed in int, so 0xFFFFFFF0 cast negative)
+            // and loop forever — review wf_185bdc54.
+            if (declared > remaining)
+                throw new InvalidDataException(
+                    $"chunk '{id}' declares {declared} bytes; only {remaining} remain (truncated file)");
+
             if (id == "fmt ")
             {
-                if (declared < 16 || declared > remaining)
-                    throw new InvalidDataException($"'fmt ' chunk declares {declared} bytes; {remaining} remain");
+                if (declared < 16)
+                    throw new InvalidDataException($"'fmt ' chunk declares {declared} bytes; 16 is the minimum");
 
                 ReadOnlySpan<byte> fmt = bytes.Slice(body, (int)declared);
                 formatTag = BinaryPrimitives.ReadUInt16LittleEndian(fmt[..2]);
                 channels = BinaryPrimitives.ReadUInt16LittleEndian(fmt.Slice(2, 2));
-                sampleRate = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(fmt.Slice(4, 4)));
                 bitsPerSample = BinaryPrimitives.ReadUInt16LittleEndian(fmt.Slice(14, 2));
+
+                // Range-checked rather than `checked((int))`: an absurd rate is
+                // malformed input, and malformed input raises
+                // InvalidDataException, never OverflowException (§37).
+                uint rate = BinaryPrimitives.ReadUInt32LittleEndian(fmt.Slice(4, 4));
+                if (rate == 0 || rate > int.MaxValue)
+                    throw new InvalidDataException($"sample rate {rate} is out of range");
+                sampleRate = (int)rate;
 
                 if (formatTag == FormatExtensible)
                 {
@@ -93,15 +108,18 @@ public static class WavLoader
             {
                 if (!haveFormat)
                     throw new InvalidDataException("'data' chunk appears before 'fmt ' chunk");
-                if (declared > remaining)
-                    throw new InvalidDataException(
-                        $"'data' chunk declares {declared} bytes; only {remaining} remain (truncated file)");
 
                 return DecodeSamples(bytes.Slice(body, (int)declared), formatTag, channels, sampleRate, bitsPerSample);
             }
 
             // Chunks are word-aligned: an odd size is followed by a pad byte.
-            offset = body + (int)declared + ((declared & 1) == 1 ? 1 : 0);
+            // Computed in long and checked for forward progress, so no chunk
+            // header can send the walk backwards or off the end.
+            long next = (long)body + declared + (declared & 1);
+            if (next <= offset || next > bytes.Length)
+                throw new InvalidDataException(
+                    $"chunk '{id}' of {declared} bytes leaves the file at offset {next}");
+            offset = (int)next;
         }
 
         throw new InvalidDataException(haveFormat
@@ -160,9 +178,19 @@ public static class WavLoader
         return samples;
     }
 
-    /// <summary>32-bit float samples are nominally in [−1, 1]: clamp (so a
-    /// hot mix cannot wrap), scale by 32767, round half away from zero. NaN
-    /// becomes silence rather than an arbitrary sample.</summary>
+    /// <summary>
+    /// 32-bit float samples are nominally in [−1, 1]: clamp (so a hot mix
+    /// cannot wrap), scale by 32767, round to nearest.
+    /// </summary>
+    /// <remarks>
+    /// Two honesty notes (review wf_185bdc54). The NaN branch is explicit but
+    /// NOT observable: .NET's float→short conversion already saturates NaN to
+    /// 0, so the guard documents intent rather than changing behaviour.
+    /// Likewise <see cref="MidpointRounding.AwayFromZero"/> cannot be
+    /// distinguished from <c>ToEven</c> here — a float32 is m·2^e, so
+    /// 32767·value is an exact midpoint only at ±0.5, and ±16383.5 rounds to
+    /// ±16384 either way. What IS pinned is nearest-vs-truncation.
+    /// </remarks>
     private static short[] FromFloat32(ReadOnlySpan<byte> data)
     {
         if (data.Length % 4 != 0)

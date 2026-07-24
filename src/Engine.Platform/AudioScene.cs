@@ -63,12 +63,20 @@ public static class AudioScene
             throw new ArgumentException("listener forward vector must be finite and non-zero", nameof(forward));
 
         Vec3d f = forward / forwardLength;
-        Vec3d u = up - f * Vec3d.Dot(up, f);
 
-        // Parallel (or zero) up: pick the world axis least aligned with f and
-        // build a perpendicular from it. Deterministic, so a camera passing
-        // through the degenerate pose does not produce a random flip.
-        if (u.Length <= 1e-12 * Math.Max(1.0, up.Length))
+        // Normalize up BEFORE the Gram-Schmidt step so the degeneracy test
+        // below is scale-free: an absolute floor rejected valid sub-picometre
+        // up vectors, and a non-finite up produced a NaN basis that reached
+        // the device (review wf_185bdc54).
+        double upLength = up.Length;
+        Vec3d u = double.IsFinite(upLength) && upLength > 0.0 ? up / upLength : Vec3d.Zero;
+        u -= f * Vec3d.Dot(u, f);
+
+        // Parallel (or zero, or non-finite) up: pick the world axis least
+        // aligned with f and build a perpendicular from it. Deterministic, so a
+        // camera passing through the degenerate pose does not produce a random
+        // flip. Written as !(x > tol) so NaN takes this branch too.
+        if (!(u.Length > 1e-12))
         {
             double ax = Math.Abs(f.X), ay = Math.Abs(f.Y), az = Math.Abs(f.Z);
             Vec3d axis = ax <= ay && ax <= az ? Vec3d.UnitX : ay <= az ? Vec3d.UnitY : Vec3d.UnitZ;

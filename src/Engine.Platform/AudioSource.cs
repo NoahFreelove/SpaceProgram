@@ -48,9 +48,8 @@ public sealed class AudioSource : IDisposable
         _system = system;
         _handle = handle;
 
-        if (_handle != 0)
+        if (system.ActiveAl is { } al && _handle != 0)
         {
-            AL al = system.Al!;
             al.SetSourceProperty(_handle, SourceBoolean.SourceRelative, false);
             al.SetSourceProperty(_handle, SourceFloat.ReferenceDistance, (float)_referenceDistance);
             al.SetSourceProperty(_handle, SourceFloat.MaxDistance, (float)_maxDistance);
@@ -83,11 +82,10 @@ public sealed class AudioSource : IDisposable
                     nameof(value));
 
             _positional = value;
-            if (_handle != 0)
+            if (_system.ActiveAl is { } al && _handle != 0)
             {
-                _system.Al!.SetSourceProperty(_handle, SourceBoolean.SourceRelative, !value);
-                if (!value)
-                    _system.Al!.SetSourceProperty(_handle, SourceVector3.Position, 0f, 0f, 0f);
+                al.SetSourceProperty(_handle, SourceBoolean.SourceRelative, !value);
+                if (!value) al.SetSourceProperty(_handle, SourceVector3.Position, 0f, 0f, 0f);
             }
         }
     }
@@ -100,7 +98,7 @@ public sealed class AudioSource : IDisposable
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             _gain = value;
-            if (_handle != 0) _system.Al!.SetSourceProperty(_handle, SourceFloat.Gain, value);
+            if (_system.ActiveAl is { } al && _handle != 0) al.SetSourceProperty(_handle, SourceFloat.Gain, value);
         }
     }
 
@@ -113,7 +111,7 @@ public sealed class AudioSource : IDisposable
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             _pitch = value;
-            if (_handle != 0) _system.Al!.SetSourceProperty(_handle, SourceFloat.Pitch, value);
+            if (_system.ActiveAl is { } al && _handle != 0) al.SetSourceProperty(_handle, SourceFloat.Pitch, value);
         }
     }
 
@@ -124,7 +122,7 @@ public sealed class AudioSource : IDisposable
         set
         {
             _looping = value;
-            if (_handle != 0) _system.Al!.SetSourceProperty(_handle, SourceBoolean.Looping, value);
+            if (_system.ActiveAl is { } al && _handle != 0) al.SetSourceProperty(_handle, SourceBoolean.Looping, value);
         }
     }
 
@@ -138,7 +136,7 @@ public sealed class AudioSource : IDisposable
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             _referenceDistance = value;
-            if (_handle != 0) _system.Al!.SetSourceProperty(_handle, SourceFloat.ReferenceDistance, (float)value);
+            if (_system.ActiveAl is { } al && _handle != 0) al.SetSourceProperty(_handle, SourceFloat.ReferenceDistance, (float)value);
         }
     }
 
@@ -151,7 +149,7 @@ public sealed class AudioSource : IDisposable
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             _maxDistance = value;
-            if (_handle != 0) _system.Al!.SetSourceProperty(_handle, SourceFloat.MaxDistance, (float)value);
+            if (_system.ActiveAl is { } al && _handle != 0) al.SetSourceProperty(_handle, SourceFloat.MaxDistance, (float)value);
         }
     }
 
@@ -164,7 +162,7 @@ public sealed class AudioSource : IDisposable
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             _rolloffFactor = value;
-            if (_handle != 0) _system.Al!.SetSourceProperty(_handle, SourceFloat.RolloffFactor, (float)value);
+            if (_system.ActiveAl is { } al && _handle != 0) al.SetSourceProperty(_handle, SourceFloat.RolloffFactor, (float)value);
         }
     }
 
@@ -190,9 +188,14 @@ public sealed class AudioSource : IDisposable
                 nameof(sound));
 
         _sound = sound;
-        if (_handle == 0) return;
+        if (_system.ActiveAl is not { } al || _handle == 0) return;
 
-        AL al = _system.Al!;
+        // Stop first: OpenAL rejects AL_BUFFER on a source that is PLAYING or
+        // PAUSED, so retriggering a one-shot (the demo's transition beep) used
+        // to raise AL_INVALID_OPERATION and take the app down with it
+        // (review wf_185bdc54). alSourceStop is legal from every state.
+        _system.ClearAlError();
+        al.SourceStop(_handle);
         al.SetSourceProperty(_handle, SourceInteger.Buffer, (int)sound.Handle);
         al.SourcePlay(_handle);
         _system.ThrowOnAlError("starting playback");
@@ -201,20 +204,20 @@ public sealed class AudioSource : IDisposable
     /// <summary>Pauses at the current offset.</summary>
     public void Pause()
     {
-        if (_handle != 0) _system.Al!.SourcePause(_handle);
+        if (_system.ActiveAl is { } al && _handle != 0) al.SourcePause(_handle);
     }
 
     /// <summary>Continues a paused source. A stopped source restarts from the
     /// beginning (OpenAL's own semantics).</summary>
     public void Resume()
     {
-        if (_handle != 0) _system.Al!.SourcePlay(_handle);
+        if (_system.ActiveAl is { } al && _handle != 0) al.SourcePlay(_handle);
     }
 
     /// <summary>Stops and rewinds to the beginning.</summary>
     public void Stop()
     {
-        if (_handle != 0) _system.Al!.SourceStop(_handle);
+        if (_system.ActiveAl is { } al && _handle != 0) al.SourceStop(_handle);
     }
 
     /// <summary>
@@ -226,8 +229,8 @@ public sealed class AudioSource : IDisposable
     {
         get
         {
-            if (_handle == 0) return AudioPlayback.Stopped;
-            _system.Al!.GetSourceProperty(_handle, GetSourceInteger.SourceState, out int state);
+            if (_system.ActiveAl is not { } al || _handle == 0) return AudioPlayback.Stopped;
+            al.GetSourceProperty(_handle, GetSourceInteger.SourceState, out int state);
             return (SourceState)state switch
             {
                 SourceState.Playing => AudioPlayback.Playing,
@@ -238,20 +241,46 @@ public sealed class AudioSource : IDisposable
     }
 
     /// <summary>
+    /// The listener-relative position last handed to the device, in metres —
+    /// the output of the one double→float conversion (Invariant 2). Exposed so
+    /// that conversion is observable without opening a device, and so a debug
+    /// overlay can show where a sound actually ended up. Zero for a
+    /// non-positional source, which plays at the ear by definition.
+    /// </summary>
+    public Vector3 LastPlacement { get; private set; }
+
+    /// <summary>The listener-relative velocity last handed to the device, in
+    /// m/s — doppler's actual input (§37).</summary>
+    public Vector3 LastVelocity { get; private set; }
+
+    /// <summary>
     /// Converts world position and velocity into the listener-relative floats
     /// the device wants. Called by <see cref="AudioSystem.Update"/> once per
     /// frame — never by the property setters, because every source's placement
     /// changes when the listener moves.
     /// </summary>
+    /// <remarks>
+    /// The conversion runs even on a silent system (it is cheap, and it keeps
+    /// the placement path identical with and without hardware — which is what
+    /// makes it testable at all).
+    /// </remarks>
     internal void PushPlacement(in Vec3d listenerPosition, in Vec3d listenerVelocity)
     {
-        if (_handle == 0 || !_positional) return;
+        if (!_positional)
+        {
+            LastPlacement = Vector3.Zero;
+            LastVelocity = Vector3.Zero;
+            return;
+        }
 
-        AL al = _system.Al!;
-        Vector3 position = AudioScene.ListenerRelativePosition(WorldPosition, listenerPosition);
-        Vector3 velocity = AudioScene.RelativeVelocity(WorldVelocity, listenerVelocity);
-        al.SetSourceProperty(_handle, SourceVector3.Position, position.X, position.Y, position.Z);
-        al.SetSourceProperty(_handle, SourceVector3.Velocity, velocity.X, velocity.Y, velocity.Z);
+        LastPlacement = AudioScene.ListenerRelativePosition(WorldPosition, listenerPosition);
+        LastVelocity = AudioScene.RelativeVelocity(WorldVelocity, listenerVelocity);
+
+        AL? al = _system.ActiveAl;
+        if (al is null || _handle == 0) return;
+
+        al.SetSourceProperty(_handle, SourceVector3.Position, LastPlacement.X, LastPlacement.Y, LastPlacement.Z);
+        al.SetSourceProperty(_handle, SourceVector3.Velocity, LastVelocity.X, LastVelocity.Y, LastVelocity.Z);
     }
 
     /// <summary>Stops the voice and releases it.</summary>
@@ -260,9 +289,8 @@ public sealed class AudioSource : IDisposable
         if (_disposed) return;
         _disposed = true;
 
-        if (_handle != 0)
+        if (_system.ActiveAl is { } al && _handle != 0)
         {
-            AL al = _system.Al!;
             al.SourceStop(_handle);
             al.SetSourceProperty(_handle, SourceInteger.Buffer, 0);
             al.DeleteSource(_handle);

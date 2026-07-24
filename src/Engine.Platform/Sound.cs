@@ -42,7 +42,9 @@ public sealed class Sound : IDisposable
         if (_disposed) return;
         _disposed = true;
 
-        if (Handle != 0) _system.Al?.DeleteBuffer(Handle);
+        // ActiveAl is null once the system is disposed, so a Sound outliving
+        // its device cannot call into a destroyed context.
+        if (Handle != 0) _system.ActiveAl?.DeleteBuffer(Handle);
         _system.Forget(this);
     }
 }

@@ -43,12 +43,20 @@ public sealed unsafe class AudioSystem : IDisposable
     private double _speedOfSound = 343.0;
     private bool _disposed;
 
-    internal AL? Al { get; }
+    private readonly AL? _al;
+
+    /// <summary>
+    /// The device API, or null when there is no device OR the system has been
+    /// disposed. Every AL call in this assembly goes through this property:
+    /// calling into a destroyed context is a process-level crash, not an
+    /// exception (review wf_185bdc54 segfaulted a real run this way).
+    /// </summary>
+    internal AL? ActiveAl => _disposed ? null : _al;
 
     private AudioSystem(ALContext alc, AL al, Device* device, Context* context, string deviceName)
     {
         _alc = alc;
-        Al = al;
+        _al = al;
         _device = device;
         _context = context;
         DeviceName = deviceName;
@@ -126,7 +134,7 @@ public sealed unsafe class AudioSystem : IDisposable
 
     /// <summary>False when no device could be opened; every call is then a
     /// no-op and <see cref="UnavailableReason"/> says why.</summary>
-    public bool IsAvailable => Al is not null && !_disposed;
+    public bool IsAvailable => ActiveAl is not null;
 
     /// <summary>Why audio is silent, or null when a device is open.</summary>
     public string? UnavailableReason { get; }
@@ -143,7 +151,7 @@ public sealed unsafe class AudioSystem : IDisposable
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             _masterGain = value;
-            Al?.SetListenerProperty(ListenerFloat.Gain, value);
+            ActiveAl?.SetListenerProperty(ListenerFloat.Gain, value);
         }
     }
 
@@ -161,7 +169,7 @@ public sealed unsafe class AudioSystem : IDisposable
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
             _dopplerFactor = value;
-            Al?.DopplerFactor(value);
+            ActiveAl?.DopplerFactor(value);
         }
     }
 
@@ -174,7 +182,7 @@ public sealed unsafe class AudioSystem : IDisposable
         {
             ArgumentOutOfRangeException.ThrowIfNegativeOrZero(value);
             _speedOfSound = value;
-            Al?.SpeedOfSound((float)value);
+            ActiveAl?.SpeedOfSound((float)value);
         }
     }
 
@@ -187,12 +195,13 @@ public sealed unsafe class AudioSystem : IDisposable
         data.Validate();
 
         uint handle = 0;
-        if (Al is not null)
+        if (ActiveAl is { } al)
         {
-            handle = Al.GenBuffer();
+            ClearAlError();
+            handle = al.GenBuffer();
             BufferFormat format = data.ChannelCount == 1 ? BufferFormat.Mono16 : BufferFormat.Stereo16;
             fixed (short* samples = data.Samples)
-                Al.BufferData(handle, format, samples, data.Samples.Length * sizeof(short), data.SampleRate);
+                al.BufferData(handle, format, samples, data.Samples.Length * sizeof(short), data.SampleRate);
             ThrowOnAlError("uploading sound data");
         }
 
@@ -209,9 +218,10 @@ public sealed unsafe class AudioSystem : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
 
         uint handle = 0;
-        if (Al is not null)
+        if (ActiveAl is { } al)
         {
-            handle = Al.GenSource();
+            ClearAlError();
+            handle = al.GenSource();
             ThrowOnAlError("creating an audio source");
         }
 
@@ -244,8 +254,11 @@ public sealed unsafe class AudioSystem : IDisposable
     /// </summary>
     public void Update()
     {
-        if (Al is null || _disposed) return;
+        if (_disposed) return;
 
+        // Runs with or without a device: the placement conversion is the same
+        // code either way, which is what makes it testable (§37). Only the AL
+        // calls inside are skipped when silent.
         PushListener();
         foreach (AudioSource source in _sources)
             source.PushPlacement(_listenerPosition, _listenerVelocity);
@@ -253,20 +266,32 @@ public sealed unsafe class AudioSystem : IDisposable
 
     private void PushListener()
     {
-        if (Al is null) return;
+        if (ActiveAl is not { } al) return;
 
         // The listener is pinned at the origin, at rest: all relative motion
         // is carried on the sources (Invariant 2, PRECISION.md §37).
-        Al.SetListenerProperty(ListenerVector3.Position, 0f, 0f, 0f);
-        Al.SetListenerProperty(ListenerVector3.Velocity, 0f, 0f, 0f);
+        al.SetListenerProperty(ListenerVector3.Position, 0f, 0f, 0f);
+        al.SetListenerProperty(ListenerVector3.Velocity, 0f, 0f, 0f);
         fixed (float* orientation = _orientation)
-            Al.SetListenerProperty(ListenerFloatArray.Orientation, orientation);
+            al.SetListenerProperty(ListenerFloatArray.Orientation, orientation);
+    }
+
+    /// <summary>
+    /// Empties AL's sticky error slot before an operation whose failure we
+    /// intend to attribute. Without this, the per-frame property pushes (which
+    /// are deliberately unchecked, being a hot path) leave an error behind and
+    /// the NEXT checked call takes the blame (review wf_185bdc54).
+    /// </summary>
+    internal void ClearAlError()
+    {
+        if (ActiveAl is not { } al) return;
+        for (int guard = 0; guard < 16 && al.GetError() != AudioError.NoError; guard++) { }
     }
 
     internal void ThrowOnAlError(string what)
     {
-        if (Al is null) return;
-        AudioError error = Al.GetError();
+        if (ActiveAl is not { } al) return;
+        AudioError error = al.GetError();
         if (error != AudioError.NoError)
             throw new InvalidOperationException($"OpenAL error {error} while {what}");
     }
@@ -289,12 +314,14 @@ public sealed unsafe class AudioSystem : IDisposable
 
         if (_alc is not null)
         {
+            // _disposed is already true, so ActiveAl is null and nothing can
+            // reach the context we are about to destroy.
             _alc.MakeContextCurrent(null);
             if (_context != null) _alc.DestroyContext(_context);
             if (_device != null) _alc.CloseDevice(_device);
             _alc.Dispose();
         }
 
-        Al?.Dispose();
+        _al?.Dispose();
     }
 }
