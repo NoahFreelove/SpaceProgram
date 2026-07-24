@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- OpenAL interop (device/context handles, sample and orientation
+         uploads) needs raw pointers, same as the GL interop in Rendering. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
@@ -10,6 +13,13 @@
 
   <ItemGroup>
     <PackageReference Include="Silk.NET.Input" Version="2.23.0" />
+    <!-- Audio (Phase 6 round 6): OpenAL bindings from the Silk.NET family we
+         are already pinned to, so no version skew and no new vendor. -->
+    <PackageReference Include="Silk.NET.OpenAL" Version="2.23.0" />
+    <!-- Prebuilt OpenAL Soft binaries so a demo runs on a machine with no
+         system-installed OpenAL (Windows has none by default); the contract
+         permits native code only via prebuilt NuGet packages. -->
+    <PackageReference Include="Silk.NET.OpenAL.Soft.Native" Version="1.23.1" />
     <PackageReference Include="Silk.NET.OpenGL" Version="2.23.0" />
     <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
   </ItemGroup>
