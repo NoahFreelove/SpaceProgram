@@ -14,6 +14,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Round 6: the demo synthesizes its own placeholder sounds. -->
+    <Compile Include="../Demo.Common/WavWriter.cs" Link="WavWriter.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Content Include="../Demo.Phase2/system.json" Link="system.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

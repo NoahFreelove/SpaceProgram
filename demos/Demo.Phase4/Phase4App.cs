@@ -54,7 +54,18 @@ public sealed class Phase4App : IEngineApp
     private const uint PeColor = 0xFF40C0FF;
     private const uint ApColor = 0xFFFF9040;
 
+    // Audio (round 6). The rumble is a game fiction — vacuum carries no sound
+    // — so the "audible range" is a chosen number, not physics: at the map
+    // camera's default 25,000 km standoff the engine is faint, and zooming in
+    // (scroll) brings it up, because the gain comes from the REAL distance
+    // between the camera and the vessel.
+    private const double EngineReferenceDistance = 2.0e5;   // m
+    // Doppler with c = 343 m/s is degenerate at 7.8 km/s (PRECISION.md §37):
+    // the demo raises the speed of sound instead of shipping a broken effect.
+    private const double DemoSpeedOfSound = 8_000.0;        // m/s
+
     private readonly WindowLoop _loop;
+    private readonly bool _audioRequested;
     private readonly SimClock _clock = new(fixedDeltaTime: 0.02);
     private readonly TimeWarp _warp = new();
     private readonly StarSystem _system;
@@ -79,15 +90,29 @@ public sealed class Phase4App : IEngineApp
     private double _thrustPower = 5_000.0;   // N, current throttle setting
     private string _lastSoiParent;
 
+    private AudioSystem? _audio;
+    private Sound? _engineSound;
+    private Sound? _beepSound;
+    private AudioSource? _engineSource;
+    private AudioSource? _beepSource;
+    private bool _listenerParked;
+    private Vec3d _parkedListenerPosition;
+    private bool _dopplerEnabled;
+    private bool _muted;
+    private float _engineGain;
+    private double _listenerDistance;
+    private VesselMode _lastMode;
+
     private Vec3d[] _orbitLine = [];
     private OrbitalElements _orbitLineElements;
     private CelestialBody? _orbitLineParent;
     private double _orbitLineMaxRadius;
     private int _framebufferHeight = 1080;
 
-    public Phase4App(WindowLoop loop)
+    public Phase4App(WindowLoop loop, bool audioEnabled = true)
     {
         _loop = loop;
+        _audioRequested = audioEnabled;
         _system = StarSystem.LoadFromJsonFile(
             Path.Combine(AppContext.BaseDirectory, "system.json"));
 
@@ -98,6 +123,7 @@ public sealed class Phase4App : IEngineApp
         _controller = new SimulationModeController(_clock);
         _controller.Register(_vessel);
         _lastSoiParent = _vessel.Parent.Name;
+        _lastMode = _vessel.Mode;
     }
 
     public double FixedDeltaTime => _clock.FixedDeltaTime;
@@ -126,6 +152,37 @@ public sealed class Phase4App : IEngineApp
 
         foreach (IKeyboard keyboard in context.Input!.Keyboards)
             keyboard.KeyDown += OnKeyDown;
+
+        InitializeAudio();
+    }
+
+    /// <summary>
+    /// Opens the audio device and loads the two generated placeholder sounds.
+    /// A machine with no device needs no special handling here — the engine
+    /// hands back a silent system whose every call is a no-op (§37).
+    /// </summary>
+    private void InitializeAudio()
+    {
+        _audio = _audioRequested
+            ? AudioSystem.Create()
+            : AudioSystem.CreateSilent("--no-audio on the command line");
+
+        string directory = Path.Combine(AppContext.BaseDirectory, "sounds");
+        SampleSounds.Generate(directory);
+
+        _engineSound = _audio.CreateSound(WavLoader.Load(Path.Combine(directory, "engine.wav")));
+        _beepSound = _audio.CreateSound(WavLoader.Load(Path.Combine(directory, "beep.wav")));
+
+        // The rumble loops forever at gain 0 and is mixed in by throttle:
+        // starting and stopping a source per burn would click at the splice.
+        _engineSource = _audio.CreateSource();
+        _engineSource.Looping = true;
+        _engineSource.ReferenceDistance = EngineReferenceDistance;
+        _engineSource.Gain = 0f;
+        _engineSource.Play(_engineSound);
+
+        _beepSource = _audio.CreateSource();
+        _beepSource.ReferenceDistance = EngineReferenceDistance;
     }
 
     private void OnKeyDown(IKeyboard keyboard, Key key, int scancode)
@@ -149,7 +206,30 @@ public sealed class Phase4App : IEngineApp
                 _thrustPower = Math.Max(MinThrustPower, _thrustPower * 0.5); break;
             case Key.Equal:
                 _thrustPower = Math.Min(MaxThrustPower, _thrustPower * 2.0); break;
+            case Key.K: ToggleParkedListener(); break;
+            case Key.J: ToggleDoppler(); break;
+            case Key.M: _muted = !_muted; break;
         }
+    }
+
+    /// <summary>
+    /// Parks the ear at the camera's current world point and leaves it there.
+    /// The camera keeps following the vessel, so sight and hearing separate:
+    /// the vessel flies away at kilometres per second while the listener
+    /// stays put, which is what makes distance falloff and doppler audible.
+    /// </summary>
+    private void ToggleParkedListener()
+    {
+        _listenerParked = !_listenerParked;
+        if (_listenerParked) _parkedListenerPosition = _camera.Position;
+    }
+
+    private void ToggleDoppler()
+    {
+        if (_audio is null) return;
+        _dopplerEnabled = !_dopplerEnabled;
+        _audio.DopplerFactor = _dopplerEnabled ? 1f : 0f;
+        _audio.SpeedOfSound = _dopplerEnabled ? DemoSpeedOfSound : 343.0;
     }
 
     private void ResetView()
@@ -262,6 +342,7 @@ public sealed class Phase4App : IEngineApp
         double t = _clock.CurrentSeconds + alpha * _appliedWarp * _clock.FixedDeltaTime;
         Vec3d vesselPosition = VesselRenderPosition(t, alpha);
         _camera.FocusPoint = vesselPosition;
+        UpdateAudio(t, vesselPosition);
 
         var camera = new CameraState(
             _camera.Position, _camera.Orientation,
@@ -279,6 +360,69 @@ public sealed class Phase4App : IEngineApp
         DrawGizmos(t, vesselPosition);
         DrawOverlay(t);
         _imgui.Render();
+    }
+
+    /// <summary>
+    /// Places the ear and the vessel's voice once per frame. Audio is
+    /// wall-clock presentation: nothing here touches sim state, and the
+    /// engine never rescales playback for time warp — the demo simply mutes
+    /// above 1x, because real-time audio at 1e6x means nothing (§37).
+    /// </summary>
+    private void UpdateAudio(double t, in Vec3d vesselPosition)
+    {
+        if (_audio is null) return;
+
+        // Both velocities are PARENT-RELATIVE. Doppler needs only their
+        // difference, and a shared frame differences exactly; a parked
+        // listener is treated as at rest in that same frame.
+        Vec3d vesselVelocity = _vessel.Mode == VesselMode.Physics
+            ? _vessel.PhysicsVelocity
+            : _vessel.ParentRelativeState(t).Velocity;
+
+        // The two transitions worth hearing: the Invariant-7 mode chokepoint,
+        // and an SOI handoff (a fifth lower, so they are distinguishable).
+        if (_vessel.Mode != _lastMode)
+        {
+            _lastMode = _vessel.Mode;
+            PlayBeep(vesselPosition, vesselVelocity, 1f);
+        }
+        if (_vessel.Parent.Name != _lastSoiParent)
+        {
+            _lastSoiParent = _vessel.Parent.Name;
+            PlayBeep(vesselPosition, vesselVelocity, 0.66f);
+        }
+
+        double throttleFraction =
+            Math.Log(_thrustPower / MinThrustPower) / Math.Log(MaxThrustPower / MinThrustPower);
+        bool burning = _vessel.Mode == VesselMode.Physics && _vessel.ThrustNewtons > 0.0;
+        float target = burning ? (float)(0.35 + 0.65 * throttleFraction) : 0f;
+
+        // Ramp rather than jump: an instant gain step clicks.
+        _engineGain += (target - _engineGain) * (float)Math.Clamp(_lastFrameDelta * 8.0, 0.0, 1.0);
+
+        _engineSource!.Gain = Math.Clamp(_engineGain, 0f, 1f);
+        _engineSource.Pitch = (float)(0.75 + 0.5 * throttleFraction);
+        _engineSource.WorldPosition = vesselPosition;
+        _engineSource.WorldVelocity = vesselVelocity;
+
+        Vec3d listenerPosition = _listenerParked ? _parkedListenerPosition : _camera.Position;
+        Vec3d listenerVelocity = _listenerParked ? Vec3d.Zero : vesselVelocity;
+        _listenerDistance = (vesselPosition - listenerPosition).Length;
+        QuatD orientation = _camera.Orientation;
+        _audio.SetListener(listenerPosition,
+            orientation.Rotate(-Vec3d.UnitZ), orientation.Rotate(Vec3d.UnitY), listenerVelocity);
+        _audio.MasterGain = _muted || _appliedWarp > 1 ? 0f : 1f;
+        _audio.Update();
+    }
+
+    private void PlayBeep(in Vec3d position, in Vec3d velocity, float pitch)
+    {
+        if (_beepSource is null || _beepSound is null) return;
+
+        _beepSource.WorldPosition = position;
+        _beepSource.WorldVelocity = velocity;
+        _beepSource.Pitch = pitch;
+        _beepSource.Play(_beepSound);
     }
 
     private Vec3d VesselRenderPosition(double t, double alpha) =>
@@ -478,12 +622,6 @@ public sealed class Phase4App : IEngineApp
     {
         ImGui.Begin("Phase 4 — physics & mode transitions");
 
-        if (_vessel.Parent.Name != _lastSoiParent)
-        {
-            _lastSoiParent = _vessel.Parent.Name;
-            // The SOI handoff just happened; the readout below reflects it.
-        }
-
         ImGui.SeparatorText("Vessel");
         ImGui.Text($"mode = {_vessel.Mode}   SOI = {_vessel.Parent.Name}");
         ImGui.Text($"mass = {_vessel.MassKg:N1} kg   thrust = {_vessel.ThrustNewtons:N0} N");
@@ -505,6 +643,23 @@ public sealed class Phase4App : IEngineApp
         if (_vessel.Mode == VesselMode.Physics && _vessel.MassKg <= PropellantFloorKg)
             ImGui.Text("propellant floor reached — thrust locked out (fuel is game-side)");
 
+        ImGui.SeparatorText("Audio");
+        if (_audio is { IsAvailable: true })
+        {
+            ImGui.Text($"device = {_audio.DeviceName}");
+            ImGui.Text(_listenerParked
+                ? $"listener = PARKED, {_listenerDistance / 1000.0:N1} km from the vessel (K releases)"
+                : $"listener = camera, {_listenerDistance / 1000.0:N1} km from the vessel (K parks it)");
+            ImGui.Text($"engine gain = {_engineGain:0.000}   " +
+                       $"doppler = {(_dopplerEnabled ? $"on, c = {DemoSpeedOfSound / 1000.0:N0} km/s" : "off")} (J)");
+            if (_muted || _appliedWarp > 1)
+                ImGui.Text(_muted ? "MUTED (M)" : "muted while warping — real-time audio has no meaning at warp");
+        }
+        else
+        {
+            ImGui.TextWrapped($"silent: {_audio?.UnavailableReason ?? "audio not initialized"}");
+        }
+
         ImGui.SeparatorText("Time");
         ImGui.Text($"warp = {_warp.Factor:N0}x requested, {_appliedWarp:N0}x applied" +
                    (_appliedWarp < _warp.Factor
@@ -516,6 +671,7 @@ public sealed class Phase4App : IEngineApp
         ImGui.Text("RMB drag: rotate   scroll: zoom   V: reset view");
         ImGui.Text("P: rails <-> physics    1-6: burn direction    hold F: burn (physics)");
         ImGui.Text("- =: throttle    L: Luna transfer (rails)    , . / : warp    Esc: quit");
+        ImGui.Text("K: park the listener    J: doppler    M: mute    (--no-audio starts silent)");
 
         ImGui.SeparatorText("Acceptance script");
         ImGui.TextWrapped("1. P to physics, hold F ~30 s: watch the Ap marker slide along the " +
@@ -524,11 +680,23 @@ public sealed class Phase4App : IEngineApp
             "recovered. 3. L for the Luna transfer, then warp with . — at SOI entry the " +
             "readout flips to SOI = Luna and the orbit line re-roots around Luna " +
             "(zoom in: the line passes through the vessel on the hyperbolic leg).");
+        ImGui.TextWrapped("Audio (round 6): P beeps at the mode chokepoint, the SOI handoff " +
+            "beeps a fifth lower. In physics mode hold F — the rumble comes up with throttle " +
+            "(- and = change its pitch too) and scrolling the camera in makes it louder, " +
+            "because gain follows the REAL camera-to-vessel distance. Press K to park the ear " +
+            "where it is: the vessel now flies away from a fixed point, so the rumble fades " +
+            "with distance and, with J, drops in pitch as it recedes. Warping mutes it.");
         ImGui.End();
     }
 
     public void Shutdown()
     {
+        // Sources and sounds first: their device handles die with the context.
+        _engineSource?.Dispose();
+        _beepSource?.Dispose();
+        _engineSound?.Dispose();
+        _beepSound?.Dispose();
+        _audio?.Dispose();
         _sphereMesh?.Dispose();
         _cubeMesh?.Dispose();
         _renderer?.Dispose();
