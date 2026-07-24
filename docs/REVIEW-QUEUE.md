@@ -1,5 +1,132 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 6 round 6 — audio playback — IMPLEMENTED 2026-07-24, awaiting Noah's UAT
+
+Noah ruled (2026-07-24, via AskUserQuestion): round 6 is **audio
+playback**, chosen over input rebinding and closing Phase 6. Design
+record in docs/PROPOSAL-AUDIO-PLAYBACK.md; numerics PRECISION.md §37.
+
+What shipped, all in Engine.Platform: `SoundData` (16-bit PCM +
+`ToMono`), `WavLoader` (hand-rolled RIFF — PCM u8/s16, IEEE float32,
+WAVE_FORMAT_EXTENSIBLE; everything else refused BY NAME), `AudioSystem`
+(device lifetime, master gain, doppler/speed-of-sound knobs),
+`Sound`, `AudioSource` (world-double position/velocity, gain, pitch,
+looping, per-source distance parameters in metres), `AudioScene` (the
+device-free placement math). `WavWriter` joins `PngWriter` demo-side.
+Demo.Phase4 gains a throttle-driven rumble, beeps at the mode chokepoint
+and SOI handoff, a warp mute, a parkable listener, and `--no-audio`.
+**399 tests green** (378 after the feature commits; +21 from the review).
+
+The structural point: OpenAL is float-only, so at 1e11 m a listener and
+a source 5 m apart land in the same float bucket. Audio therefore gets
+the same treatment as rendering, through the same function — the AL
+listener is pinned at the origin forever and every source is placed via
+`CameraRelative.ToRenderPosition`. Invariant 2 earns its keep in a
+subsystem that never touches the GPU.
+
+Adversarial review wf_185bdc54 (ratified shape: 3 opus finders —
+contract / numerics / test-honesty — + 1 high-effort sonnet refuter per
+finding, worktree-isolated; 28 agents, ~1.8M tokens): 25 raw findings,
+**23 confirmed, 2 refuted**, all fixed same session, red-first, with
+8 mutants killed and every restore verified:
+1. [major] Three bugs that exist only on REAL hardware — which is
+   exactly what this round's "the suite never opens the audio device"
+   decision was hiding. (a) `Play()` on a still-sounding source THREW
+   (OpenAL rejects a buffer change while PLAYING/PAUSED), so the demo's
+   second transition beep would have taken it down; (b) post-dispose
+   calls SEGFAULTED the process — a crash no try/catch can see, in a
+   class whose contract is that audio never takes the app down; (c) AL's
+   sticky error slot let an unchecked per-frame push get blamed on the
+   next checked call.
+2. [major] `WavLoader` could HANG FOREVER: a chunk declaring 0xFFFFFFF0
+   bytes made the advance (computed in int) go negative. Chunks are now
+   bounds-checked, the advance is long and must move strictly forward,
+   and an absurd sample rate raises `InvalidDataException` instead of
+   escaping as `OverflowException`. Seven refusal paths that were
+   deletable-while-green are pinned.
+3. [major] Acceptance (a) never ran through the audio path: replacing
+   `PushPlacement`'s body with the narrow-then-subtract catastrophe —
+   or with nothing at all — left the whole suite green. The placement is
+   now observable without hardware (`LastPlacement`/`LastVelocity`) and
+   both mutants die.
+4. [minor] `ListenerOrientation` emitted a NaN basis for non-finite up
+   and discarded valid sub-picometre up vectors (absolute threshold);
+   the `RelativeVelocity` test used a delta that survives the
+   implementation it claims to forbid, so it could not fail.
+5. [minor] The demo parked its listener in the HELIOCENTRIC frame while
+   feeding AL PARENT-RELATIVE velocities — distance and doppler
+   disagreed by Terra's 30 km/s. The capture harness measured this
+   before the review reported it; three finders then found it too.
+6. Two claims WITHDRAWN rather than quietly patched: NaN → silence is
+   unobservable (.NET's conversion already saturates), and
+   away-from-zero rounding is provably indistinguishable from to-even
+   for this conversion (a float32 is m·2^e, so the only exact midpoint
+   is ±0.5 → ±16383.5 → ±16384 either way).
+Refuted (2): that MaxDistance/RolloffFactor violate Invariant 10, and
+that §37's doppler framing is wrong.
+
+Decisions to ratify or veto:
+1. **Audio lives in Engine.Platform** — the OS-facing layer that already
+   owns the window and input. The alternative, a new `Engine.Audio`
+   project, edits the solution layout in CLAUDE.md; flagged rather than
+   done. Engine.Sim cannot reference Platform, so the headless sim is
+   untouched.
+2. **Two new packages**: Silk.NET.OpenAL 2.23.0 (bindings from the
+   Silk.NET family we already pin at 2.23.0) and
+   Silk.NET.OpenAL.Soft.Native 1.23.1 (prebuilt OpenAL Soft, so demos
+   run where no system OpenAL exists — Windows has none). Both
+   contract-permitted; EFX/float extensions deliberately NOT taken.
+3. **Listener pinned at the origin**; sources camera-relative in
+   position AND velocity through the one conversion function. All
+   relative motion rides on the source (§37).
+4. **Doppler ships OFF** (factor 0) with `SpeedOfSound` exposed: at
+   7.8 km/s with c = 343 m/s AL's ratio is degenerate. One global
+   distance model (inverse-distance-clamped), per-source
+   reference/max/rolloff in METRES, defaults 10 m / 1e9 m / 1.
+5. **Audio is wall-clock presentation** — never scaled by sim time or
+   warp. Ducking at warp is game policy; the demo does it.
+6. **A missing device is not an error**: `Create()` returns a silent
+   no-op system with a reason string, so no caller needs a try/catch.
+7. **WAV support matrix** (PCM u8/s16, float32, EXTENSIBLE) with every
+   other format refused by name, and **stereo refused on a positional
+   source** (OpenAL spatializes mono only) rather than silently ignoring
+   the source's position.
+8. **REVERSAL, please read**: the round originally promised the test
+   suite never opens the audio device. The review found three bugs that
+   only exist there, so `AudioDeviceTests` now opens it — muted — and
+   pins all three. On a machine without a device those four tests pass
+   trivially, which the file states out loud. `dotnet test` therefore
+   touches audio hardware now.
+9. **`AudioSource.LastPlacement`/`LastVelocity` are public** — the seam
+   that makes the double→float conversion observable without hardware,
+   and a usable debug readout. Public API added for testability, which
+   is worth your eye.
+10. **Demo-visible changes to Demo.Phase4** (a ratified demo): audio
+    added with K (park listener) / J (doppler) / M (mute) and
+    `--no-audio`; transition beeps are head-relative rather than
+    positional; the engine's audible range is 2500 km so the default
+    map view is not silent; the parked listener is stored
+    parent-relative. Sounds are synthesized at first run beside the
+    executable (repo stays asset-free) — replace either WAV to hear your
+    own material.
+
+**UAT (Noah)**, headphones on, `dotnet run --project demos/Demo.Phase4`:
+(1) **P** — beep at the mode chokepoint, **P** again to return.
+(2) physics mode, hold **F** — the rumble comes up with throttle;
+**-**/**=** move both level and pitch. (3) **scroll in** while burning:
+louder, because gain comes from the real camera-to-vessel distance
+computed in doubles 1.5e11 m from the origin. (4) **K** parks the ear
+and lets the vessel fly away; **J** adds doppler — pitch falls as it
+recedes. (5) **.** to warp (silence), **/** back; **M** mutes.
+(6) optional: **L**, warp to the SOI handoff, listen for the lower beep.
+*Remote-UAT evidence — the demo's REAL mixed output captured through
+OpenAL Soft's wave backend, listenable in the page, with every claim
+measured against theory (distance model within 0.7% across four orders
+of magnitude; doppler within 0.8% of AL's formula predicted from the
+demo's own telemetry; exact digital silence under warp):
+https://claude.ai/code/artifact/6e68c000-c640-483a-9532-bf48a01b772b —
+verdict pending.*
+
 ## Phase 6 round 5 — image textures — UAT PASS (Noah, 2026-07-24)
 
 **UAT verdict (Noah, 2026-07-24): "I approve of the phase 6 round 5

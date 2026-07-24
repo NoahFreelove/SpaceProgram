@@ -397,6 +397,14 @@ The two decisions to understand:
    silent path, meaning `dotnet test` never opens the machine's audio
    hardware.
 
+Post-review (wf_185bdc54): `AudioSource.LastPlacement`/`LastVelocity`
+expose what actually reached the device, `AudioSystem.ActiveAl` makes
+every AL call disposal-safe (post-dispose calls used to segfault), and
+`AudioDeviceTests` opens the machine's device — muted — to pin the three
+bugs that cannot exist without one. That last part reverses this round's
+own "the suite never opens hardware" decision; it is flagged in the
+queue.
+
 Debug pointers: silence with a device present = check `MasterGain`
 (the demo mutes above 1x warp) and that `Update()` is being called each
 frame — a source that never moves is a listener that never moved;
