@@ -367,3 +367,41 @@ follow §36 (v = 0 = top, u east-positive) — Demo.Phase9's graticule
 a glance; a texture that renders as one flat color = the mesh has no
 UVs (the loader zero-fills and notes "UVs missing"); dark-looking art =
 the no-gamma stance (§36), same as flat colors always were.
+
+## Phase 6 round 6 — audio playback (2026-07-24)
+
+What exists, all in Engine.Platform (it owns OS resources; Engine.Sim
+cannot reference it, so the headless sim is untouched): `SoundData`
+(16-bit PCM + `ToMono`) and `WavLoader` (hand-rolled RIFF: PCM u8/s16,
+IEEE float32, WAVE_FORMAT_EXTENSIBLE; anything else refused by name);
+`AudioSystem` (device lifetime, master gain, doppler/speed-of-sound
+knobs, `CreateSound`/`CreateSource`/`SetListener`/`Update`); `Sound`;
+`AudioSource` (world-double position/velocity, gain, pitch, looping,
+per-source distance parameters in metres); `AudioScene` (the device-free
+placement math). `WavWriter` joins `PngWriter` demo-side. Demo.Phase4
+plays a throttle-driven rumble, beeps at the mode chokepoint and SOI
+handoff, mutes at warp, and can park the listener for an audible
+fly-away. Numerics: §37.
+
+The two decisions to understand:
+1. **The AL listener is pinned at the origin forever.** OpenAL is
+   float-only, so audio hits Invariant 2's problem without touching the
+   GPU (at 1e11 m the float ULP is ~8 km). Sources are placed through
+   the same `CameraRelative.ToRenderPosition` the renderer uses, and
+   velocities are relative for the same reason. Because placement
+   depends on the listener, it happens once per frame in `Update()`,
+   never in the setters.
+2. **A missing audio device is not an error.** `AudioSystem.Create()`
+   hands back a silent no-op system with a reason string, so game code
+   needs no availability checks — and every unit test runs on that same
+   silent path, meaning `dotnet test` never opens the machine's audio
+   hardware.
+
+Debug pointers: silence with a device present = check `MasterGain`
+(the demo mutes above 1x warp) and that `Update()` is being called each
+frame — a source that never moves is a listener that never moved;
+"a positional source needs a mono sound" = OpenAL spatializes mono only,
+call `SoundData.ToMono()` before uploading; doppler doing nothing is the
+DEFAULT (factor 0 — 343 m/s is degenerate at orbital speed, §37); a WAV
+that loads elsewhere but not here = the refusal message names the
+format tag or bit depth we do not accept.

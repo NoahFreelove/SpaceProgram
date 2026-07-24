@@ -879,3 +879,85 @@ zlib Adler-32 — the SUITE verifies both computationally (CRCs
 recomputed per chunk; IDAT inflated through .NET ZLibStream, which
 enforces the Adler trailer; both checks mutation-verified). PIL
 acceptance was additionally confirmed offline during development.
+
+## §37 — Audio: listener-relative placement, doppler, WAV decode (Phase 6 round 6)
+
+**The listener sits at the origin. Permanently.** OpenAL takes `float[3]`
+positions, so this subsystem hits the exact problem Invariant 2 exists
+for, without ever touching the GPU: at 1e11 m the float ULP is ~8 km, so
+a listener and a source 5 m apart would land on the same coordinate and
+the sound would collapse onto the ear. The fix is the same fix and, more
+importantly, the same *function*: `AudioSystem.Update()` places every
+source at `CameraRelative.ToRenderPosition(sourceWorld, listenerWorld)`
+and leaves AL's listener at (0,0,0). No new double→float crossing was
+introduced for audio.
+
+Because a source's AL position depends on the *listener's* world
+position, moving the listener invalidates every source; that is why
+placement lives in a once-per-frame `Update()` and not in the property
+setters. Measured: at 1e9 m a 5 m offset is bitwise exact; at 1e11 m it
+is accurate to ~15 µm (one double ULP at 1e11 = 1.5e-5 m, coarser than a
+float ULP at 5 m, so exactness is lost there and the honest bound is
+quoted instead). Both are pinned, alongside the contrast case — narrow
+first, subtract second, and the offset reads exactly 0.
+
+**Velocities are relative too, and all of the relative motion is carried
+on the source.** AL's doppler ratio is `(c − f·v_listener) / (c +
+f·v_source)`; feeding it absolute heliocentric velocities (~3e4 m/s)
+drives both terms past their clamps. `AudioScene.RelativeVelocity`
+differences in double and hands AL a listener at rest. This is exact
+when the listener is the frame's rest observer — which is the frame we
+choose — and it is the only quantity that is physical anyway.
+
+**Doppler ships OFF (factor 0).** At an orbital 7.8 km/s with c = 343
+m/s a receding source lands at pitch 0.042 and an approaching one makes
+the denominator negative (AL clamps). Sound in vacuum is a game fiction;
+the engine ships the two knobs (`DopplerFactor`, `SpeedOfSound`) and a
+neutral default rather than a wrong one. Demo.Phase4 demonstrates the
+knobs by raising c to 8 km/s.
+
+**Distance model** is one global choice (Invariant 10): inverse-distance-
+clamped, per-source reference/max/rolloff in METRES (Invariant 8),
+defaults 10 m / 1e9 m / 1. Gain and pitch are dimensionless and float
+throughout — they never enter world space, so Invariant 1 does not reach
+them; everything measured in metres or m/s is double up to the AL call.
+
+**Audio is wall-clock presentation.** It is never scaled by sim time or
+by warp, and the engine never rescales pitch when warp changes. Ducking
+at warp is game policy applied through `MasterGain` (Demo.Phase4 mutes
+above 1x). Nothing in Engine.Sim knows audio exists — the project cannot
+reference Engine.Platform.
+
+**A missing device is not an error.** `AudioSystem.Create()` returns a
+silent no-op system with an `UnavailableReason` rather than throwing, so
+no caller needs a try/catch or an availability check around playback;
+`CreateSilent` is the same state on purpose (`--no-audio`, tests). Every
+unit test runs on a silent system: the suite never opens the machine's
+audio device, and device-side behaviour is stated as UAT rather than
+faked.
+
+**Stereo cannot be spatialized** — an OpenAL fact, not our choice. A
+positional source given a stereo sound throws, naming `ToMono()`, rather
+than silently ignoring its own position. `SoundData.ToMono` averages as
+`(L + R) / 2` summed in int and truncated toward zero; the sum of two
+shorts cannot overflow an int and the halving cannot leave short range,
+so it needs no clamp (the asymmetric extreme 32767 + −32768 → 0 is
+pinned).
+
+**WAV decode boundary.** Hand-rolled RIFF walking (no dependency; the
+accepted subset is a few dozen lines): PCM 8-bit unsigned — rebased
+`(s − 128) << 8`, the one place a naive cast leaves a DC offset on every
+sample — PCM 16-bit signed, IEEE float32, and `WAVE_FORMAT_EXTENSIBLE`
+unwrapped via its SubFormat GUID. Float converts as clamp to [−1, 1],
+×32767, **round half away from zero** (0.5 → 16384), NaN → silence.
+Anything else (ADPCM, µ-law, 24-bit, >2 channels) raises
+`InvalidDataException` naming what was found; a silent wrong-sounding
+conversion would be worse than a refusal. Unknown chunks are skipped
+with the RIFF odd-size pad rule; the RIFF size field is ignored in
+favour of the actual buffer length, because streamed writers leave it
+wrong. Fixtures are externally authored (Python stdlib `wave`) and, for
+the EXTENSIBLE+float32+stereo case, taken from **OpenAL Soft's own
+wave-writer output** — a file Python's `wave` module refuses to read.
+`WavWriter` (the write inverse) is DEMO-SIDE beside `PngWriter` per
+round 5's ruling, and its header is verified field-by-field rather than
+only round-tripped through our own reader.
