@@ -1,5 +1,39 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 10 — attitude dynamics — INTERFACE PROPOSAL, AWAITING APPROVAL (2026-07-25)
+
+**Nothing is implemented.** The contract's interface-first rule applies to
+phases, and Noah picked this phase from the option that spelled that out. The
+deliverable is `docs/PROPOSAL-PHASE-10-ATTITUDE.md`: public interfaces as C#
+definitions with XML doc comments, 11 decisions, 11 acceptance criteria, a
+demo sketch, and an explicit out-of-scope list. Implementation begins only on
+approval.
+
+What it proposes, in one line each: `InertiaTensor` + `MassProperties` in
+Engine.Core (symmetry structural, parallel-axis composition helper);
+`AttitudeState` + `Thruster` in Engine.Sim; attitude state on `Vessel` with
+`internal` mutators only; `SetAttitude` / `SetThrusters` /
+`SetCenterOfPressure` / a widened `SetMassProperties` on the chokepoint;
+Euler's equations and quaternion kinematics inside the EXISTING RK4 via a new
+`Step` overload (the Phase-4 `PhysicsState` record is untouched); save v6.
+
+The three decisions I most want a ruling on:
+
+1. **Mass depletion does NOT scale the inertia tensor** — the engine cannot
+   know the shape, so the game recomputes. Consequence: a rocket that burns
+   90% of its mass stays 10× too hard to rotate until it does.
+2. **Legacy `ThrustNewtons`/`ThrustDirection` and mounted thrusters are
+   mutually exclusive, enforced by throwing** — rather than thrusters silently
+   winning. Every existing demo and test is untouched either way.
+3. **Centre of pressure IN, attitude-dependent drag AREA OUT** — buys capsules
+   that fly retrograde; does not buy drag magnitude varying with attitude, and
+   the resulting oscillation is undamped by construction.
+
+Also flagged, both consequences of round 7: the automatic-switching triggers
+must read a new `Vessel.CommandedThrustNewtons` (thrusters count as thrust),
+and attitude has to be well defined on both sides of engine-initiated
+transitions — the proposal has a table for every mode edge.
+
 ## Phase 6 round 7 — automatic mode switching — UAT PASS (Noah, 2026-07-25)
 
 **UAT verdict (Noah, 2026-07-25): "Pass".** All eight queued decisions
