@@ -220,7 +220,9 @@ public sealed class SimulationModeController
 
         List<Vessel>? thrusting = null;
         foreach (Vessel vessel in _vessels)
-            if (vessel.Mode == VesselMode.Rails && vessel.ThrustNewtons != 0.0)
+            // CommandedThrustNewtons, not ThrustNewtons: a vessel burning on
+            // mounted thrusters is just as unrepresentable on rails (Phase 10).
+            if (vessel.Mode == VesselMode.Rails && vessel.CommandedThrustNewtons != 0.0)
                 (thrusting ??= []).Add(vessel);
         if (thrusting is null)
             return;
@@ -240,7 +242,7 @@ public sealed class SimulationModeController
         // accumulate in locals for the same reason.
         List<(Vessel Vessel, PhysicsIntegrator.PhysicsState State, long? LandedAtTick,
               long? ExitAtTick, OrbitalElements ExitElements,
-              double PeakQ, double PeakHeat)>? staged = null;
+              double PeakQ, double PeakHeat, AttitudeState? Attitude)>? staged = null;
         foreach (Vessel vessel in _vessels)
         {
             if (vessel.Mode != VesselMode.Physics)
@@ -254,6 +256,16 @@ public sealed class SimulationModeController
                     : null;
             var state = new PhysicsIntegrator.PhysicsState(
                 vessel.PhysicsPosition, vessel.PhysicsVelocity, vessel.MassKg);
+            // Attitude rides the SAME RK4 (Phase 10): one integrator advances
+            // the whole state, so translation and rotation can never land on
+            // different ticks. A vessel with no tensor never enters this path
+            // and its arithmetic is untouched (decision 8).
+            bool hasAttitude = vessel.Inertia is not null;
+            var rigid = new PhysicsIntegrator.RigidState(
+                state, vessel.Orientation, vessel.AngularVelocityBody);
+            var rigidProperties = new PhysicsIntegrator.RigidProperties(
+                vessel.Inertia ?? default, vessel.CenterOfMass, vessel.ThrusterSpan,
+                vessel.ControlTorque, vessel.CenterOfPressure);
             long? landedAtTick = null;
             long? exitAtTick = null;
             OrbitalElements exitElements = default;
@@ -261,10 +273,21 @@ public sealed class SimulationModeController
             double peakHeat = 0.0;
             for (long i = 0; i < ticks; i++)
             {
-                state = PhysicsIntegrator.Step(
-                    state, vessel.Parent.GravitationalParameter,
-                    vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity,
-                    drag, dt);
+                if (hasAttitude)
+                {
+                    rigid = PhysicsIntegrator.Step(
+                        rigid, vessel.Parent.GravitationalParameter, rigidProperties,
+                        vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity,
+                        drag, dt);
+                    state = rigid.Linear;
+                }
+                else
+                {
+                    state = PhysicsIntegrator.Step(
+                        state, vessel.Parent.GravitationalParameter,
+                        vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity,
+                        drag, dt);
+                }
                 // Touchdown (Phase 7; surface generalized by Phase 9b):
                 // the surface of record is SurfaceRadiusAt — the datum
                 // sphere unless the body has terrain or an ocean, in which
@@ -318,7 +341,8 @@ public sealed class SimulationModeController
                     }
                 }
             }
-            (staged ??= []).Add((vessel, state, landedAtTick, exitAtTick, exitElements, peakQ, peakHeat));
+            (staged ??= []).Add((vessel, state, landedAtTick, exitAtTick, exitElements,
+                peakQ, peakHeat, hasAttitude ? rigid.Attitude : null));
         }
 
         _clock.Advance(ticks);
@@ -327,12 +351,15 @@ public sealed class SimulationModeController
         {
             foreach ((Vessel vessel, PhysicsIntegrator.PhysicsState state, long? landedTick,
                       long? exitTick, OrbitalElements exitElements,
-                      double peakQ, double peakHeat) in staged)
+                      double peakQ, double peakHeat, AttitudeState? attitude) in staged)
             {
                 vessel.RecordAtmosphericPeaks(peakQ, peakHeat);
                 if (landedTick is not { } tick)
                 {
-                    vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
+                    if (attitude is { } stepped)
+                        vessel.StepPhysics(state.Position, state.Velocity, state.Mass, stepped);
+                    else
+                        vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
                     if (exitTick is not null)
                     {
                         vessel.EnterRails(exitElements);
@@ -360,8 +387,18 @@ public sealed class SimulationModeController
                 Vec3d bodyFixed = vessel.Parent.Rotation is { } rotation
                     ? rotation.ToBodyFixed(snapped, tTouchdown)
                     : snapped;
-                vessel.StepPhysics(snapped, state.Velocity, state.Mass);
-                vessel.EnterLanded(bodyFixed, impactSpeed);
+                if (attitude is { } touchdownAttitude)
+                    vessel.StepPhysics(snapped, state.Velocity, state.Mass, touchdownAttitude);
+                else
+                    vessel.StepPhysics(snapped, state.Velocity, state.Mass);
+                // Freeze the POSE into the rotating frame exactly as the
+                // position is frozen: from here the ground carries both, and
+                // the vessel turns with the planet at any warp (decision 7).
+                // The engine does not stand it upright — that is a game rule.
+                QuatD bodyFixedOrientation = vessel.Parent.Rotation is { } spinAtTouchdown
+                    ? spinAtTouchdown.OrientationAt(tTouchdown).Conjugate() * vessel.Orientation
+                    : vessel.Orientation;
+                vessel.EnterLanded(bodyFixed, impactSpeed, bodyFixedOrientation);
                 RescheduleTransition(vessel);   // cancels any pending event
                 (touchedDown ??= []).Add(vessel);
             }
@@ -471,7 +508,8 @@ public sealed class SimulationModeController
     /// </summary>
     private bool CanAutoExit(Vessel vessel, in Vec3d position)
     {
-        if (!AutoModeSwitching || !vessel.ModeIsEngineManaged || vessel.ThrustNewtons != 0.0)
+        if (!AutoModeSwitching || !vessel.ModeIsEngineManaged ||
+            vessel.CommandedThrustNewtons != 0.0)
             return false;
         double radius = position.Length;
         return radius >= vessel.Parent.PhysicsExitRadius
@@ -550,7 +588,11 @@ public sealed class SimulationModeController
         OrbitalState state = vessel.Mode == VesselMode.Landed
             ? vessel.ParentRelativeState(_clock.CurrentSeconds)
             : OrbitalMechanics.ToStateVectors(vessel.Orbit, _clock.CurrentSeconds);
-        vessel.EnterPhysics(state);
+        // Takeoff inherits the body's rotation the same way it inherits ω × r:
+        // ParentRelativeAttitude returns the co-rotating pose and the parent's
+        // angular velocity while LANDED, and the frozen pose on rails.
+        AttitudeState attitude = vessel.ParentRelativeAttitude(_clock.CurrentSeconds);
+        vessel.EnterPhysics(state, attitude);
         vessel.SetModeAuthority(engineManaged);
         RescheduleTransition(vessel);   // cancels the rails transition event
     }
@@ -629,10 +671,19 @@ public sealed class SimulationModeController
     /// <exception cref="ArgumentOutOfRangeException">Debris mass outside
     /// (0, source.MassKg), non-finite separation velocity, or invalid
     /// debris drag area / exhaust velocity.</exception>
+    /// <param name="debrisProperties">Phase 10: the debris's own centre of mass
+    /// and inertia tensor. Null (the default) makes it a point mass with no
+    /// attitude, exactly as before. Either way the debris inherits the source's
+    /// ORIENTATION and ANGULAR VELOCITY — both halves of a rigid body do. The
+    /// ω × r velocity difference between the two new centres of mass is
+    /// deliberately NOT modelled: the ratified Phase 8 stance is that the
+    /// halves are coincident at the split tick, and a rotational velocity split
+    /// would contradict a coincident position.</param>
     public Vessel Separate(
         Vessel source, string debrisName, double debrisMassKg,
         in Vec3d relativeSeparationVelocity,
-        double debrisDragArea = 0.0, double debrisExhaustVelocity = 3000.0)
+        double debrisDragArea = 0.0, double debrisExhaustVelocity = 3000.0,
+        MassProperties? debrisProperties = null)
     {
         RequireRegistered(source);
         if (source.Mode != VesselMode.Physics)
@@ -669,9 +720,25 @@ public sealed class SimulationModeController
         {
             DragArea = debrisDragArea,
         };
+        if (debrisProperties is { } rigid)
+        {
+            if (rigid.MassKg != debrisMassKg)
+                throw new ArgumentException(
+                    $"Debris mass properties say {rigid.MassKg} kg but debrisMassKg is " +
+                    $"{debrisMassKg} kg; one vessel cannot have two masses.",
+                    nameof(debrisProperties));
+            if (rigid.InertiaAboutCom is { IsInvertible: false } singular)
+                throw new ArgumentException(
+                    $"Debris inertia tensor {singular} is singular.", nameof(debrisProperties));
+            debris.SetRigidPropertiesInternal(rigid.CenterOfMass, rigid.InertiaAboutCom);
+        }
         // PHYSICS before Register, so registration never predicts (and
-        // schedules) a transition event from the placeholder elements.
-        debris.EnterPhysics(new OrbitalState(source.PhysicsPosition, debrisVelocity));
+        // schedules) a transition event from the placeholder elements. The
+        // debris inherits the source's pose and spin — one rigid body split in
+        // two keeps rotating as one until something acts on a half.
+        debris.EnterPhysics(
+            new OrbitalState(source.PhysicsPosition, debrisVelocity),
+            new AttitudeState(source.Orientation, source.AngularVelocityBody));
         Register(debris);
         source.ApplySeparationImpulse(remainderVelocity, remainderMass);
         return debris;
@@ -697,6 +764,129 @@ public sealed class SimulationModeController
             throw new ArgumentOutOfRangeException(nameof(exhaustVelocity), ve,
                 "Exhaust velocity must be finite and > 0.");
         vessel.SetMassPropertiesInternal(massKg, exhaustVelocity);
+    }
+
+    /// <summary>
+    /// Sets mass, centre of mass and inertia tensor together (Phase 10) — the
+    /// Phase 8 primitive widened to the full rigid body. Any mode,
+    /// tick-boundary, policy-free in the same ratified sense: increases are
+    /// allowed and propellant accounting stays game-side.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// THIS is where semi-definite becomes definite. A non-null tensor must be
+    /// invertible; a degenerate one — a rod of point masses, which has no
+    /// inertia about the rod — is refused by name here rather than producing
+    /// infinite angular acceleration inside the integrator. A null tensor is
+    /// accepted and means the vessel does not rotate (decision 8).
+    /// </para>
+    /// <para>
+    /// The engine NEVER scales the tensor as mass depletes (decision 1): it
+    /// cannot know how the game's tanks drain, and a uniform scale would keep
+    /// the centre of mass stationary, which is precisely the effect a builder
+    /// wants to feel. A game that burns off most of its mass should call this
+    /// again.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Invalid mass properties or
+    /// exhaust velocity.</exception>
+    /// <exception cref="InvalidOperationException">A singular tensor, or
+    /// clearing the tensor on a vessel that has thrusters mounted (they would
+    /// produce torque with nothing to resist it).</exception>
+    public void SetMassProperties(Vessel vessel, in MassProperties properties,
+        double? exhaustVelocity = null)
+    {
+        RequireRegistered(vessel);
+        properties.Validate();
+        if (exhaustVelocity is { } ve && (!double.IsFinite(ve) || ve <= 0.0))
+            throw new ArgumentOutOfRangeException(nameof(exhaustVelocity), ve,
+                "Exhaust velocity must be finite and > 0.");
+        if (properties.InertiaAboutCom is { } inertia)
+        {
+            if (!inertia.IsInvertible)
+                throw new InvalidOperationException(
+                    $"'{vessel.Name}' was given a singular inertia tensor {inertia}: it has " +
+                    "no inertia about at least one axis (a point mass, or a rod of point " +
+                    "masses about the rod), so its angular acceleration is undefined. Give " +
+                    "at least one part real extent.");
+        }
+        else if (vessel.Thrusters.Count > 0)
+        {
+            throw new InvalidOperationException(
+                $"'{vessel.Name}' has {vessel.Thrusters.Count} mounted thruster(s); clearing " +
+                "its inertia tensor would leave torque with nothing to resist it. Unmount " +
+                "them first with SetThrusters([]).");
+        }
+
+        vessel.SetMassPropertiesInternal(properties.MassKg, exhaustVelocity);
+        vessel.SetRigidPropertiesInternal(properties.CenterOfMass, properties.InertiaAboutCom);
+    }
+
+    /// <summary>
+    /// Sets orientation and body-frame angular velocity outright (Phase 10) —
+    /// scenario setup, and the only way to point a craft somewhere without
+    /// torquing it there. Tick-boundary, like every chokepoint call.
+    /// </summary>
+    /// <remarks>The orientation is normalized on entry: a non-unit input is a
+    /// composition artefact, not a mistake, so it is fixed rather than
+    /// refused.</remarks>
+    /// <exception cref="InvalidOperationException">The vessel has no inertia
+    /// tensor — attitude is not simulated for it (decision 8).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Non-finite input, or an
+    /// orientation of zero length.</exception>
+    public void SetAttitude(Vessel vessel, in QuatD orientation, in Vec3d angularVelocityBody)
+    {
+        RequireRegistered(vessel);
+        if (vessel.Inertia is null)
+            throw new InvalidOperationException(
+                $"'{vessel.Name}' has no inertia tensor, so it has no attitude to set. " +
+                "Give it mass properties first (SetMassProperties).");
+        if (!double.IsFinite(orientation.X) || !double.IsFinite(orientation.Y) ||
+            !double.IsFinite(orientation.Z) || !double.IsFinite(orientation.W))
+            throw new ArgumentOutOfRangeException(nameof(orientation), orientation.ToString(),
+                "Orientation must be finite.");
+        if (orientation.LengthSquared <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(orientation), orientation.ToString(),
+                "Orientation must have non-zero length.");
+        if (!double.IsFinite(angularVelocityBody.X) || !double.IsFinite(angularVelocityBody.Y) ||
+            !double.IsFinite(angularVelocityBody.Z))
+            throw new ArgumentOutOfRangeException(nameof(angularVelocityBody),
+                angularVelocityBody.ToString(), "Angular velocity must be finite.");
+
+        vessel.SetAttitudeInternal(orientation.Normalized(), angularVelocityBody);
+    }
+
+    /// <summary>
+    /// Mounts (or replaces) a vessel's thrusters (Phase 10). A build-time act,
+    /// like mass properties — per-tick throttling is
+    /// <see cref="Vessel.SetThrottle"/>, and gimballing is a re-mount. Passing
+    /// an empty list unmounts everything and restores the legacy single-vector
+    /// thrust path.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The vessel's legacy
+    /// <see cref="Vessel.ThrustNewtons"/> is non-zero (the two paths are
+    /// mutually exclusive, decision 2), or it has no inertia tensor to torque.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A thruster fails
+    /// <see cref="Thruster.Validate"/>.</exception>
+    public void SetThrusters(Vessel vessel, IReadOnlyList<Thruster> thrusters)
+    {
+        RequireRegistered(vessel);
+        ArgumentNullException.ThrowIfNull(thrusters);
+        if (thrusters.Count > 0)
+        {
+            if (vessel.ThrustNewtons != 0.0)
+                throw new InvalidOperationException(
+                    $"'{vessel.Name}' is commanding {vessel.ThrustNewtons} N through the legacy " +
+                    "thrust path; it and mounted thrusters are mutually exclusive. Zero " +
+                    "ThrustNewtons first.");
+            if (vessel.Inertia is null)
+                throw new InvalidOperationException(
+                    $"'{vessel.Name}' has no inertia tensor, so an off-centre thruster would " +
+                    "have nothing to torque. Give it mass properties first.");
+            foreach (Thruster thruster in thrusters)
+                thruster.Validate();
+        }
+        vessel.SetThrustersInternal(thrusters);
     }
 
     /// <summary>

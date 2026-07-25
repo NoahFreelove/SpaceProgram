@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Engine.Core;
 
 namespace Engine.Sim;
@@ -93,6 +94,13 @@ public sealed class Vessel
     /// <summary>Thrust command: magnitude, N, ≥ 0. The game sets this (and
     /// <see cref="ThrustDirection"/>) before ticks; it is the ONLY sim input
     /// a vessel takes from outside.</summary>
+    /// <remarks>The legacy single-vector path. It and mounted
+    /// <see cref="Thrusters"/> are MUTUALLY EXCLUSIVE (Phase 10 decision 2):
+    /// setting a non-zero value on a vessel with thrusters throws rather than
+    /// being silently ignored. Migration is one thruster at the centre of
+    /// mass.</remarks>
+    /// <exception cref="InvalidOperationException">Non-zero while thrusters
+    /// are mounted.</exception>
     public double ThrustNewtons
     {
         get => _thrustNewtons;
@@ -100,6 +108,11 @@ public sealed class Vessel
         {
             if (!double.IsFinite(value) || value < 0.0)
                 throw new ArgumentOutOfRangeException(nameof(value));
+            if (value != 0.0 && _thrusters.Count > 0)
+                throw new InvalidOperationException(
+                    $"'{Name}' has {_thrusters.Count} mounted thruster(s); the legacy " +
+                    "thrust command and thrusters are mutually exclusive. Throttle the " +
+                    "thrusters instead, or unmount them with SetThrusters([]).");
             _thrustNewtons = value;
         }
     }
@@ -121,6 +134,156 @@ public sealed class Vessel
                 throw new ArgumentOutOfRangeException(nameof(value));
             _dragArea = value;
         }
+    }
+
+    private Vec3d? _centerOfPressure;
+
+    /// <summary>
+    /// Body-fixed centre of pressure, meters from the body-frame origin, or
+    /// null (the default) to apply drag at the centre of mass exactly as
+    /// Phase 7 does. When set, drag acts here and its offset from the centre of
+    /// mass produces aerodynamic torque — what makes a capsule fly retrograde
+    /// and a nose-heavy rocket flip (Phase 10 decision 3).
+    /// </summary>
+    /// <remarks>
+    /// Game-supplied and publicly settable, like <see cref="DragArea"/>, which
+    /// is the same kind of aerodynamic property. Only the TORQUE varies with
+    /// attitude: <see cref="DragArea"/> stays the scalar Cd·A, so a capsule
+    /// feels the same drag broadside as nose-on (stated simplification).
+    /// Ignored on a vessel with no <see cref="Inertia"/> — nothing to torque.
+    /// </remarks>
+    public Vec3d? CenterOfPressure
+    {
+        get => _centerOfPressure;
+        set
+        {
+            if (value is { } cop &&
+                (!double.IsFinite(cop.X) || !double.IsFinite(cop.Y) || !double.IsFinite(cop.Z)))
+                throw new ArgumentOutOfRangeException(nameof(value), cop.ToString(),
+                    "Centre of pressure must be finite.");
+            _centerOfPressure = value;
+        }
+    }
+
+    private Vec3d _controlTorque;
+
+    /// <summary>
+    /// Commanded body-frame control torque, N·m — what RCS thrusters and
+    /// reaction wheels produce. Applied as given: the engine does NOT cap it,
+    /// because authority limits are game policy, the same ratified stance as
+    /// propellant accounting (Phase 10 decision 4). A game builds SAS on top of
+    /// this; the engine ships no controller.
+    /// </summary>
+    /// <remarks>Ignored on a vessel with no <see cref="Inertia"/>.</remarks>
+    public Vec3d ControlTorque
+    {
+        get => _controlTorque;
+        set
+        {
+            if (!double.IsFinite(value.X) || !double.IsFinite(value.Y) || !double.IsFinite(value.Z))
+                throw new ArgumentOutOfRangeException(nameof(value), value.ToString(),
+                    "Control torque must be finite.");
+            _controlTorque = value;
+        }
+    }
+
+    // ---- Phase 10: rigid-body state -------------------------------------
+
+    /// <summary>Body-fixed offset from the body-frame origin to the centre of
+    /// mass, meters. Default <see cref="Vec3d.Zero"/> — a point mass whose
+    /// origin IS its centre. Set only through the chokepoint.</summary>
+    /// <remarks><see cref="PhysicsPosition"/> is the position of the CENTRE OF
+    /// MASS, so the body-frame origin sits at
+    /// <c>PhysicsPosition − Orientation·CenterOfMass</c>. Placing the mesh
+    /// there is the game's job; changing this offset moves the model relative
+    /// to the trajectory, never the trajectory relative to the world.</remarks>
+    public Vec3d CenterOfMass { get; private set; }
+
+    /// <summary>
+    /// Inertia tensor about <see cref="CenterOfMass"/>, body frame, or NULL
+    /// when the game has not given this vessel rotational inertia.
+    /// </summary>
+    /// <remarks>
+    /// Null is the default and means ATTITUDE IS NOT SIMULATED: orientation
+    /// stays constant, angular velocity stays zero, and the integrator's
+    /// rotational branch is never entered — which is why every pre-Phase-10
+    /// vessel keeps bit-identical behaviour by construction rather than merely
+    /// by test (Phase 10 decision 8).
+    /// </remarks>
+    public InertiaTensor? Inertia { get; private set; }
+
+    private readonly List<Thruster> _thrusters = [];
+
+    /// <summary>Mounted thrusters, in mount order. Empty by default. Mounting
+    /// is a build-time act through the chokepoint; per-tick throttling is
+    /// <see cref="SetThrottle"/>.</summary>
+    public IReadOnlyList<Thruster> Thrusters => _thrusters;
+
+    /// <summary>Allocation-free view for the integrator. Valid only between
+    /// mounts — the chokepoint is the only thing that re-mounts, and it never
+    /// does so mid-integration.</summary>
+    internal ReadOnlySpan<Thruster> ThrusterSpan =>
+        System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_thrusters);
+
+    /// <summary>Orientation of the body frame in the parent's inertial frame.
+    /// Advances only in PHYSICS; frozen on rails; analytic (co-rotating) while
+    /// LANDED — read it through <see cref="ParentRelativeAttitude"/>, which
+    /// applies those rules.</summary>
+    public QuatD Orientation { get; private set; } = QuatD.Identity;
+
+    /// <summary>ω in the BODY frame, rad/s — the frame Euler's equations work
+    /// in. Meaningful as stored only in PHYSICS; see
+    /// <see cref="ParentRelativeAttitude"/>.</summary>
+    public Vec3d AngularVelocityBody { get; private set; }
+
+    /// <summary>Orientation at the PREVIOUS tick — the other endpoint for
+    /// render interpolation, mirroring
+    /// <see cref="PreviousPhysicsPosition"/>.</summary>
+    public QuatD PreviousOrientation { get; private set; } = QuatD.Identity;
+
+    /// <summary>Body-fixed orientation while <see cref="Mode"/> is
+    /// <see cref="VesselMode.Landed"/>: the pose frozen into the parent's
+    /// rotating frame at touchdown, exactly as
+    /// <see cref="LandedBodyFixedPosition"/> freezes the position.</summary>
+    public QuatD LandedBodyFixedOrientation { get; private set; } = QuatD.Identity;
+
+    /// <summary>
+    /// Total commanded thrust, N, across BOTH paths: the legacy scalar, or the
+    /// sum over throttled thrusters when any are mounted. Round 7's automatic
+    /// switching reads THIS, not <see cref="ThrustNewtons"/>, so a vessel
+    /// burning on thrusters still implies PHYSICS and still blocks the
+    /// automatic return to rails.
+    /// </summary>
+    public double CommandedThrustNewtons
+    {
+        get
+        {
+            if (_thrusters.Count == 0)
+                return _thrustNewtons;
+            double total = 0.0;
+            foreach (Thruster thruster in _thrusters)
+                total += thruster.ThrustNewtons;
+            return total;
+        }
+    }
+
+    /// <summary>
+    /// Per-tick throttle command for mounted thruster <paramref name="index"/>.
+    /// Public like <see cref="ThrustNewtons"/>: it is a command, not a state
+    /// mutation.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Index out of range, or
+    /// throttle non-finite or outside [0, 1] — validated, never silently
+    /// clamped.</exception>
+    public void SetThrottle(int index, double throttle)
+    {
+        if (index < 0 || index >= _thrusters.Count)
+            throw new ArgumentOutOfRangeException(nameof(index), index,
+                $"'{Name}' has {_thrusters.Count} mounted thruster(s).");
+        if (!double.IsFinite(throttle) || throttle < 0.0 || throttle > 1.0)
+            throw new ArgumentOutOfRangeException(nameof(throttle), throttle,
+                "Throttle must be within [0, 1].");
+        _thrusters[index] = _thrusters[index] with { Throttle = throttle };
     }
 
     /// <summary>Body-fixed surface position while <see cref="Mode"/> is
@@ -173,10 +336,68 @@ public sealed class Vessel
         return new OrbitalState(position, rotation.SurfaceVelocityAt(position));
     }
 
+    /// <summary>
+    /// Attitude at a given time, with the same mode semantics as
+    /// <see cref="ParentRelativeState"/> (Phase 10).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// RAILS: frozen. Rails is an analytic conic and torque-free rotation of an
+    /// asymmetric body has no closed form, so orientation is held constant and
+    /// angular velocity is preserved as a VALUE — a vessel that goes on rails
+    /// spinning comes back spinning (decision 6). Said out loud rather than
+    /// pretending the engine tumbles a rails vessel correctly.
+    /// </para>
+    /// <para>
+    /// LANDED: analytic. The body-fixed pose carried by the parent's spin, at
+    /// the parent's angular velocity — a rocket on the pad turns with the
+    /// planet. Exact at any warp, the attitude analogue of the ratified ω × r
+    /// surface-velocity rule (decision 7).
+    /// </para>
+    /// <para>
+    /// PHYSICS: the integrated state at the current tick;
+    /// <paramref name="timeSeconds"/> is ignored by design, exactly as in
+    /// <see cref="ParentRelativeState"/>. Use
+    /// <see cref="InterpolatedAttitude"/> for rendering.
+    /// </para>
+    /// </remarks>
+    public AttitudeState ParentRelativeAttitude(double timeSeconds) =>
+        Inertia is null
+            // No rotational inertia means attitude is not simulated at all
+            // (decision 8) — not "simulated and happening to be identity". A
+            // point-mass vessel reports the identity pose in every mode,
+            // including LANDED, so nothing about it can silently start
+            // rotating.
+            ? AttitudeState.Identity
+            : Mode switch
+            {
+                VesselMode.Landed when Parent.Rotation is { } rotation =>
+                    LandedAttitude(rotation, timeSeconds),
+                VesselMode.Landed => new AttitudeState(LandedBodyFixedOrientation, Vec3d.Zero),
+                _ => new AttitudeState(Orientation, AngularVelocityBody),
+            };
+
+    private AttitudeState LandedAttitude(in BodyRotation rotation, double timeSeconds)
+    {
+        QuatD orientation = rotation.OrientationAt(timeSeconds) * LandedBodyFixedOrientation;
+        // The parent's ω is an inertial-frame vector; Euler's equations and
+        // every stored angular velocity here are body-frame, so express it in
+        // the vessel's frame.
+        Vec3d angularVelocityBody = orientation.Conjugate().Rotate(rotation.AngularVelocity);
+        return new AttitudeState(orientation, angularVelocityBody);
+    }
+
     /// <summary>Render-side helper: parent-relative position blended between
     /// the previous and current tick (physics mode).</summary>
     public Vec3d InterpolatedPhysicsPosition(double alpha) =>
         Vec3d.Lerp(PreviousPhysicsPosition, PhysicsPosition, alpha);
+
+    /// <summary>Render-side helper: orientation slerped between the previous
+    /// and current tick, angular velocity taken at the current tick (it is not
+    /// what gets drawn). Pairs with
+    /// <see cref="InterpolatedPhysicsPosition"/>.</summary>
+    public AttitudeState InterpolatedAttitude(double alpha) =>
+        new(QuatD.Slerp(PreviousOrientation, Orientation, alpha), AngularVelocityBody);
 
     /// <summary>Absolute (root-centered) position, composed on demand
     /// (Invariant 3).</summary>
@@ -197,11 +418,20 @@ public sealed class Vessel
 
     internal void SetModeAuthority(bool engineManaged) => ModeIsEngineManaged = engineManaged;
 
-    internal void EnterPhysics(in OrbitalState state)
+    internal void EnterPhysics(in OrbitalState state) =>
+        EnterPhysics(state, new AttitudeState(Orientation, AngularVelocityBody));
+
+    /// <summary>Physics entry carrying an explicit attitude — takeoff hands in
+    /// the co-rotating pose, save/load hands in the stored one, and rails entry
+    /// hands in the frozen one (which is what the overload above passes).</summary>
+    internal void EnterPhysics(in OrbitalState state, in AttitudeState attitude)
     {
         PhysicsPosition = state.Position;
         PhysicsVelocity = state.Velocity;
         PreviousPhysicsPosition = state.Position;
+        Orientation = attitude.Orientation;
+        PreviousOrientation = attitude.Orientation;
+        AngularVelocityBody = attitude.AngularVelocityBody;
         PeakDynamicPressure = 0.0;
         PeakHeatFluxProxy = 0.0;
         Mode = VesselMode.Physics;
@@ -214,8 +444,13 @@ public sealed class Vessel
     }
 
     internal void EnterLanded(in Vec3d bodyFixedPosition, double touchdownSpeed)
+        => EnterLanded(bodyFixedPosition, touchdownSpeed, QuatD.Identity);
+
+    internal void EnterLanded(
+        in Vec3d bodyFixedPosition, double touchdownSpeed, in QuatD bodyFixedOrientation)
     {
         LandedBodyFixedPosition = bodyFixedPosition;
+        LandedBodyFixedOrientation = bodyFixedOrientation;
         TouchdownSpeed = touchdownSpeed;
         Mode = VesselMode.Landed;
     }
@@ -226,6 +461,17 @@ public sealed class Vessel
         PhysicsPosition = position;
         PhysicsVelocity = velocity;
         MassKg = mass;
+    }
+
+    /// <summary>The rigid step: linear state plus attitude, committed together
+    /// so the two can never land on different ticks.</summary>
+    internal void StepPhysics(
+        in Vec3d position, in Vec3d velocity, double mass, in AttitudeState attitude)
+    {
+        StepPhysics(position, velocity, mass);
+        PreviousOrientation = Orientation;
+        Orientation = attitude.Orientation;
+        AngularVelocityBody = attitude.AngularVelocityBody;
     }
 
     internal void ReparentRails(CelestialBody newParent, in OrbitalElements newElements)
@@ -260,6 +506,42 @@ public sealed class Vessel
         if (exhaustVelocity is { } ve)
             ExhaustVelocity = ve;
     }
+
+    // ---- Phase 10 chokepoint-only mutators ------------------------------
+
+    /// <summary>The rigid half of a mass-properties update: centre of mass and
+    /// inertia tensor. Mass and vₑ still go through
+    /// <see cref="SetMassPropertiesInternal"/> — the engine never scales the
+    /// tensor as mass depletes (decision 1), so these are genuinely separate
+    /// acts.</summary>
+    internal void SetRigidPropertiesInternal(in Vec3d centerOfMass, in InertiaTensor? inertia)
+    {
+        CenterOfMass = centerOfMass;
+        Inertia = inertia;
+        if (inertia is null)
+        {
+            // A body with no rotational inertia cannot be spinning.
+            AngularVelocityBody = Vec3d.Zero;
+        }
+    }
+
+    internal void SetThrustersInternal(IReadOnlyList<Thruster> thrusters)
+    {
+        _thrusters.Clear();
+        _thrusters.AddRange(thrusters);
+    }
+
+    internal void SetAttitudeInternal(in QuatD orientation, in Vec3d angularVelocityBody)
+    {
+        Orientation = orientation;
+        PreviousOrientation = orientation;
+        AngularVelocityBody = angularVelocityBody;
+    }
+
+    /// <summary>Save-load restore of the LANDED body-fixed pose (schema v6),
+    /// alongside <see cref="EnterLanded"/>.</summary>
+    internal void RestoreLandedOrientation(in QuatD bodyFixedOrientation) =>
+        LandedBodyFixedOrientation = bodyFixedOrientation;
 
     /// <summary>Folds one substep's atmospheric readouts into the running
     /// peaks (monotone max — order-independent within a chunk).</summary>

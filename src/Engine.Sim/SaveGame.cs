@@ -49,11 +49,23 @@ public static class SaveGame
                 vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsVelocity) : null,
                 vessel.Mode == VesselMode.Landed ? ToVec(vessel.LandedBodyFixedPosition) : null,
                 vessel.Mode == VesselMode.Landed ? vessel.TouchdownSpeed : null,
-                vessel.ModeIsEngineManaged));
+                vessel.ModeIsEngineManaged,
+                // Phase 10: every field below changes how the vessel
+                // propagates, so a reload that dropped one would break
+                // Invariant 6. Attitude is written for every vessel; the rigid
+                // properties and thrusters only when the game gave them.
+                ToQuat(vessel.Orientation),
+                ToVec(vessel.AngularVelocityBody),
+                vessel.Mode == VesselMode.Landed ? ToQuat(vessel.LandedBodyFixedOrientation) : null,
+                ToVec(vessel.CenterOfMass),
+                vessel.Inertia is { } inertia ? InertiaDto.From(inertia) : null,
+                vessel.CenterOfPressure is { } cop ? ToVec(cop) : null,
+                ToVec(vessel.ControlTorque),
+                ThrusterDto.From(vessel.Thrusters)));
         }
 
         var dto = new SaveDto(
-            Version: 5,   // v5 (round 7): mode authority (v4: terrain + sea level)
+            Version: 6,   // v6 (Phase 10): attitude + rigid properties (v5: mode authority)
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels,
@@ -70,8 +82,9 @@ public static class SaveGame
             ?? throw new InvalidDataException("Empty save.");
         // Older versions rejected without migration — same rule and
         // rationale as v1→v2: no shipped saves exist (v4 pre-ratified with
-        // the Phase 9b data package, 2026-07-16).
-        if (dto.Version != 5)
+        // the Phase 9b data package, 2026-07-16; v6 with Phase 10's
+        // attitude package, 2026-07-25).
+        if (dto.Version != 6)
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
         StarSystem system = StarSystem.LoadFromJson(
@@ -93,17 +106,38 @@ public static class SaveGame
                 ThrustDirection = FromVec(v.ThrustDirection),
                 DragArea = v.DragArea,
             };
+            // Rigid properties BEFORE the mode is established: EnterPhysics
+            // carries the attitude in, and SetRigidPropertiesInternal zeroes
+            // angular velocity when the tensor is null.
+            vessel.SetRigidPropertiesInternal(
+                FromVec(v.CenterOfMass), v.Inertia?.ToTensor());
+            if (v.Thrusters.Count > 0)
+                vessel.SetThrustersInternal(ThrusterDto.ToThrusters(v.Thrusters));
+            vessel.CenterOfPressure = v.CenterOfPressure is null ? null : FromVec(v.CenterOfPressure);
+            vessel.ControlTorque = FromVec(v.ControlTorque);
+
+            var attitude = new AttitudeState(FromQuat(v.Orientation), FromVec(v.AngularVelocity));
             if (v.Mode == nameof(VesselMode.Physics))
             {
                 if (v.Position is null || v.Velocity is null)
                     throw new InvalidDataException($"Physics vessel '{v.Name}' lacks state vectors.");
-                vessel.EnterPhysics(new OrbitalState(FromVec(v.Position), FromVec(v.Velocity)));
+                vessel.EnterPhysics(
+                    new OrbitalState(FromVec(v.Position), FromVec(v.Velocity)), attitude);
             }
             else if (v.Mode == nameof(VesselMode.Landed))
             {
                 if (v.LandedBodyFixed is null || v.TouchdownSpeed is null)
                     throw new InvalidDataException($"Landed vessel '{v.Name}' lacks surface state.");
-                vessel.EnterLanded(FromVec(v.LandedBodyFixed), v.TouchdownSpeed.Value);
+                if (v.LandedOrientation is null)
+                    throw new InvalidDataException($"Landed vessel '{v.Name}' lacks a body-fixed pose.");
+                vessel.EnterLanded(FromVec(v.LandedBodyFixed), v.TouchdownSpeed.Value,
+                    FromQuat(v.LandedOrientation));
+                vessel.SetAttitudeInternal(attitude.Orientation, attitude.AngularVelocityBody);
+            }
+            else
+            {
+                // RAILS: attitude is frozen, and the frozen value is state.
+                vessel.SetAttitudeInternal(attitude.Orientation, attitude.AngularVelocityBody);
             }
             // After the mode is established: EnterPhysics zeroes peaks.
             vessel.RestorePeaks(v.PeakDynamicPressure, v.PeakHeatFluxProxy);
@@ -123,6 +157,8 @@ public static class SaveGame
 
     private static VecDto ToVec(in Vec3d v) => new(v.X, v.Y, v.Z);
     private static Vec3d FromVec(VecDto v) => new(v.X, v.Y, v.Z);
+    private static QuatDto ToQuat(in QuatD q) => new(q.X, q.Y, q.Z, q.W);
+    private static QuatD FromQuat(QuatDto q) => new(q.X, q.Y, q.Z, q.W);
 
     private sealed record SaveDto(
         int Version, ClockDto Clock, BodyDto System, List<VesselDto> Vessels,
@@ -133,6 +169,41 @@ public static class SaveGame
     private sealed record ClockDto(double FixedDeltaTime, double EpochSeconds, long TickCount);
 
     private sealed record VecDto(double X, double Y, double Z);
+
+    private sealed record QuatDto(double X, double Y, double Z, double W);
+
+    private sealed record InertiaDto(
+        double Ixx, double Iyy, double Izz, double Ixy, double Ixz, double Iyz)
+    {
+        public static InertiaDto From(in InertiaTensor t) =>
+            new(t.Ixx, t.Iyy, t.Izz, t.Ixy, t.Ixz, t.Iyz);
+
+        public InertiaTensor ToTensor() =>
+            InertiaTensor.FromComponents(Ixx, Iyy, Izz, Ixy, Ixz, Iyz);
+    }
+
+    private sealed record ThrusterDto(
+        VecDto Position, VecDto Direction, double MaxThrustNewtons,
+        double ExhaustVelocity, double Throttle)
+    {
+        public static List<ThrusterDto> From(IReadOnlyList<Thruster> thrusters)
+        {
+            var list = new List<ThrusterDto>(thrusters.Count);
+            foreach (Thruster t in thrusters)
+                list.Add(new ThrusterDto(ToVec(t.Position), ToVec(t.Direction),
+                    t.MaxThrustNewtons, t.ExhaustVelocity, t.Throttle));
+            return list;
+        }
+
+        public static List<Thruster> ToThrusters(List<ThrusterDto> dtos)
+        {
+            var list = new List<Thruster>(dtos.Count);
+            foreach (ThrusterDto d in dtos)
+                list.Add(new Thruster(FromVec(d.Position), FromVec(d.Direction),
+                    d.MaxThrustNewtons, d.ExhaustVelocity, d.Throttle));
+            return list;
+        }
+    }
 
     private sealed record OrbitDto(
         double A, double E, double I, double Raan, double ArgPe,
@@ -215,5 +286,11 @@ public static class SaveGame
         VecDto? LandedBodyFixed, double? TouchdownSpeed,
         // Round 7: who owns the mode. Saved because otherwise a reload would
         // hand a deliberately-flown vessel back to automatic switching (§38).
-        bool ModeIsEngineManaged);
+        bool ModeIsEngineManaged,
+        // Phase 10 (schema v6): attitude and the rigid properties that drive
+        // it. Orientation and angular velocity are written in every mode —
+        // rails freezes them, and a frozen value is still state.
+        QuatDto Orientation, VecDto AngularVelocity, QuatDto? LandedOrientation,
+        VecDto CenterOfMass, InertiaDto? Inertia, VecDto? CenterOfPressure,
+        VecDto ControlTorque, List<ThrusterDto> Thrusters);
 }

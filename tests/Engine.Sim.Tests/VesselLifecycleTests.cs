@@ -290,11 +290,11 @@ public class VesselLifecycleTests
 
         // Older saves are rejected without migration (v2 ratified
         // 2026-07-13; v3→v4 with the Phase 9b terrain data package; v4→v5
-        // with round 7's mode authority).
-        string asV4 = first.Replace("\"version\": 5", "\"version\": 4")
-                           .Replace("\"Version\": 5", "\"Version\": 4");
-        Assert.NotEqual(first, asV4);
-        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV4));
+        // with round 7's mode authority; v5→v6 with Phase 10's attitude).
+        string asV5 = first.Replace("\"version\": 6", "\"version\": 5")
+                           .Replace("\"Version\": 6", "\"Version\": 5");
+        Assert.NotEqual(first, asV5);
+        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV5));
 
         // (f) tail: frozen while LANDED — bit-unchanged across further sim —
         // then zeroed by the next physics entry (takeoff).
