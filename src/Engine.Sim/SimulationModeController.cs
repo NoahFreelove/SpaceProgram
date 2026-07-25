@@ -792,7 +792,9 @@ public sealed class SimulationModeController
     /// exhaust velocity.</exception>
     /// <exception cref="InvalidOperationException">A singular tensor, or
     /// clearing the tensor on a vessel that has thrusters mounted (they would
-    /// produce torque with nothing to resist it).</exception>
+    /// produce torque with nothing to resist it). Clearing it on a SPINNING
+    /// vessel is allowed and zeroes the spin — a body with no rotational
+    /// inertia cannot be rotating.</exception>
     public void SetMassProperties(Vessel vessel, in MassProperties properties,
         double? exhaustVelocity = null)
     {

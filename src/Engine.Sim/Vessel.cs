@@ -429,9 +429,14 @@ public sealed class Vessel
         PhysicsPosition = state.Position;
         PhysicsVelocity = state.Velocity;
         PreviousPhysicsPosition = state.Position;
-        Orientation = attitude.Orientation;
-        PreviousOrientation = attitude.Orientation;
-        AngularVelocityBody = attitude.AngularVelocityBody;
+        // A vessel with no rotational inertia cannot be spinning, whatever the
+        // caller hands in — separation inheriting a spinning source's ω, or a
+        // save file carrying one. The invariant is enforced HERE so no entry
+        // path can bypass it (decision 8).
+        AttitudeState entering = Inertia is null ? AttitudeState.Identity : attitude;
+        Orientation = entering.Orientation;
+        PreviousOrientation = entering.Orientation;
+        AngularVelocityBody = entering.AngularVelocityBody;
         PeakDynamicPressure = 0.0;
         PeakHeatFluxProxy = 0.0;
         Mode = VesselMode.Physics;

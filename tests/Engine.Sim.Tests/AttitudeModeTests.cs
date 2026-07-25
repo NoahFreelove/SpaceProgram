@@ -560,8 +560,29 @@ public class AttitudeModeTests
         Assert.Equal(InertiaTensor.FromPrincipalMoments(3000.0, 3000.0, 500.0), debris.Inertia);
 
         // Default: a point mass with no attitude, exactly as before Phase 10.
+        // It must NOT inherit the spinning source's ω — a body with no
+        // rotational inertia cannot be rotating, and the invariant is enforced
+        // at the entry point so no path can bypass it.
         Vessel plain = controller.Separate(vessel, "Panel", 10.0, Vec3d.Zero);
         Assert.Null(plain.Inertia);
+        Assert.Equal(Vec3d.Zero, plain.AngularVelocityBody);
+        Assert.Equal(QuatD.Identity, plain.Orientation);
+        Assert.Equal(AttitudeState.Identity, plain.ParentRelativeAttitude(0.0));
+    }
+
+    [Fact]
+    public void ClearingTheTensorZeroesTheSpin()
+    {
+        (StarSystem system, _, SimulationModeController controller) = Setup();
+        Vessel vessel = Orbiting(system, controller);
+        controller.SetMassProperties(vessel, Stack());
+        controller.SwitchToPhysics(vessel);
+        controller.SetAttitude(vessel, QuatD.Identity, new Vec3d(0.0, 0.5, 0.0));
+
+        controller.SetMassProperties(vessel, MassProperties.PointMass(2000.0, Vec3d.Zero));
+
+        Assert.Null(vessel.Inertia);
+        Assert.Equal(Vec3d.Zero, vessel.AngularVelocityBody);
     }
 
     // ---- helpers ---------------------------------------------------------

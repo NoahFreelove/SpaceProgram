@@ -345,7 +345,11 @@ public static class PhysicsIntegrator
         }
 
         if (!ctx.HasAttitude)
-            return new Derivatives(velocity, acceleration, -ctx.MassFlow, QuatD.Identity, Vec3d.Zero);
+            // default, NOT QuatD.Identity: this is a DERIVATIVE, and the
+            // derivative of "nothing is rotating" is the zero quaternion.
+            // Identity's W = 1 would perturb every stage's orientation —
+            // harmless today only because the no-attitude path never reads it.
+            return new Derivatives(velocity, acceleration, -ctx.MassFlow, default, Vec3d.Zero);
 
         Vec3d com = ctx.Body.CenterOfMass;
         Vec3d torque = ctx.Body.ControlTorque;

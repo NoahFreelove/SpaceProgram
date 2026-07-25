@@ -144,6 +144,7 @@ public class AttitudeDynamicsTests
         PhysicsIntegrator.RigidState state = Start(QuatD.Identity, omega0);
         double? firstFlip = null;
         double? secondFlip = null;
+        Vec3d omegaAtFirstFlip = default;
         for (int i = 0; i < 40_000; i++)
         {
             double previous = state.AngularVelocityBody.Y;
@@ -151,7 +152,10 @@ public class AttitudeDynamicsTests
             if (Math.Sign(previous) == Math.Sign(state.AngularVelocityBody.Y))
                 continue;
             if (firstFlip is null)
+            {
                 firstFlip = (i + 1) * dt;
+                omegaAtFirstFlip = state.AngularVelocityBody;
+            }
             else
             {
                 secondFlip = (i + 1) * dt;
@@ -164,6 +168,14 @@ public class AttitudeDynamicsTests
         // tools/make_attitude_reference.py: 2.076 s and 6.227 s.
         Assert.Equal(2.076, firstFlip!.Value, 0.002);
         Assert.Equal(6.227, secondFlip!.Value, 0.002);
+
+        // The TIMING alone does not pin the sign of ω × (I·ω): the flip is
+        // time-symmetric, so a flipped sign still flips, on the same schedule.
+        // Mutation testing caught that. What does discriminate is WHERE the
+        // spin goes — the handedness of the tumble. Reference at the first
+        // flip: (5.000243940404453, −0.007780517249195184, −2.88674785087253).
+        Assert.Equal(5.000243940404453, omegaAtFirstFlip.X, 1e-6);
+        Assert.Equal(-2.88674785087253, omegaAtFirstFlip.Z, 1e-6);
     }
 
     [Fact]
