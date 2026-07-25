@@ -1,6 +1,16 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 6 round 6 — audio playback — IMPLEMENTED 2026-07-24, awaiting Noah's UAT
+## Phase 6 round 6 — audio playback — UAT PASS (Noah, 2026-07-25)
+
+**UAT verdict (Noah, 2026-07-25): "I just tested it things look good"
+— PASS.** All ten queued decisions below stand RATIFIED, including the
+two flagged for particular attention: (8) `dotnet test` now opens the
+audio device, muted, reversing this round's own promise that it never
+would; and (9) `AudioSource.LastPlacement`/`LastVelocity` as public API
+added for testability. Flag before changing any of them. Round 6 is
+closed: scope ruling → proposal → implementation → 37 acceptance pins →
+adversarial review (23/25 confirmed, fixed red-first, 8 mutants killed)
+→ measured remote-UAT evidence → Noah's UAT.
 
 Noah ruled (2026-07-24, via AskUserQuestion): round 6 is **audio
 playback**, chosen over input rebinding and closing Phase 6. Design
@@ -125,7 +135,7 @@ measured against theory (distance model within 0.7% across four orders
 of magnitude; doppler within 0.8% of AL's formula predicted from the
 demo's own telemetry; exact digital silence under warp):
 https://claude.ai/code/artifact/6e68c000-c640-483a-9532-bf48a01b772b —
-verdict pending.*
+PASSED 2026-07-25.*
 
 ## Phase 6 round 5 — image textures — UAT PASS (Noah, 2026-07-24)
 
