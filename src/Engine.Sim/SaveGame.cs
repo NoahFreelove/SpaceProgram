@@ -56,7 +56,8 @@ public static class SaveGame
             Version: 5,   // v5 (round 7): mode authority (v4: terrain + sea level)
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
-            vessels);
+            vessels,
+            controller.AutoModeSwitching);
         return JsonSerializer.Serialize(dto, Options);
     }
 
@@ -77,7 +78,10 @@ public static class SaveGame
             JsonSerializer.Serialize(dto.System, Options));
         var clock = new SimClock(dto.Clock.FixedDeltaTime, dto.Clock.EpochSeconds);
         clock.Advance(dto.Clock.TickCount);
-        var controller = new SimulationModeController(clock);
+        var controller = new SimulationModeController(clock)
+        {
+            AutoModeSwitching = dto.AutoModeSwitching,
+        };
 
         foreach (VesselDto v in dto.Vessels)
         {
@@ -120,7 +124,11 @@ public static class SaveGame
     private static VecDto ToVec(in Vec3d v) => new(v.X, v.Y, v.Z);
     private static Vec3d FromVec(VecDto v) => new(v.X, v.Y, v.Z);
 
-    private sealed record SaveDto(int Version, ClockDto Clock, BodyDto System, List<VesselDto> Vessels);
+    private sealed record SaveDto(
+        int Version, ClockDto Clock, BodyDto System, List<VesselDto> Vessels,
+        // Round 7: the automatic-switching policy is world state. Reloading
+        // with it off must not silently switch it back on.
+        bool AutoModeSwitching);
 
     private sealed record ClockDto(double FixedDeltaTime, double EpochSeconds, long TickCount);
 
@@ -159,7 +167,8 @@ public static class SaveGame
     private sealed record BodyDto(
         string Name, double Mu, double Radius, OrbitDto? Orbit,
         RotationDto? Rotation, AtmosphereDto? Atmosphere,
-        TerrainDto? Terrain, double? SeaLevel, List<BodyDto>? Children)
+        TerrainDto? Terrain, double? SeaLevel, double? PhysicsAltitude,
+        List<BodyDto>? Children)
     {
         public static BodyDto From(CelestialBody body)
         {
@@ -177,6 +186,12 @@ public static class SaveGame
                 body.Atmosphere is { } a ? AtmosphereDto.From(a) : null,
                 body.Terrain is { } t ? TerrainDto.From(t) : null,
                 body.SeaLevelAltitude,
+                // The RESOLVED threshold, always written: a save is
+                // self-describing, so a later change to the default rule
+                // cannot silently move an old save's mode boundaries
+                // (review wf_a03022bb — the first draft wrote nothing here
+                // and an explicit physicsAltitude vanished on reload).
+                body.PhysicsAltitude,
                 children);
         }
     }

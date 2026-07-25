@@ -31,6 +31,14 @@ public class AutoModeSwitchingTests
                              "raan": 2.18, "argPe": 5.55, "meanAnomalyAtEpoch": 2.36, "epoch": 0.0 }
                 },
                 {
+                  "name": "Aeris", "mu": 3.5e13, "radius": 3.0e6,
+                  "physicsAltitude": 300000.0,
+                  "atmosphere": { "seaLevelDensity": 0.5, "scaleHeight": 9000.0,
+                                  "topAltitude": 1.0e5, "composition": "CO2" },
+                  "orbit": { "a": 1.2e9, "e": 0.01, "i": 0.0,
+                             "raan": 0.0, "argPe": 0.0, "meanAnomalyAtEpoch": 0.0, "epoch": 0.0 }
+                },
+                {
                   "name": "Ceres", "mu": 6.26325e10, "radius": 4.73e5,
                   "physicsAltitude": 250000.0,
                   "orbit": { "a": 2.0e8, "e": 0.01, "i": 0.0,
@@ -150,45 +158,143 @@ public class AutoModeSwitchingTests
         Assert.Equal(velOne, velMillion);
     }
 
-    /// <summary>The crossing tick itself: at 1× the vessel is still on rails
-    /// the tick before, and in physics on it.</summary>
+    /// <summary>
+    /// The crossing tick, pinned WITHOUT asking the predictor where it is —
+    /// the first version compared the controller against the very function it
+    /// calls, which agrees with itself by construction (review wf_a03022bb).
+    /// Here the property is physical: on the entry tick the vessel is at or
+    /// below the threshold, and one tick earlier it was not.
+    /// </summary>
     [Fact]
-    public void ForcedEntry_FiresOnThePredictedTick()
+    public void ForcedEntry_FiresOnTheFirstTickAtOrBelowTheThreshold()
     {
         (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
         CelestialBody terra = system["Terra"];
         OrbitalElements orbit = GrazingOrbit(terra, terra.Radius + 1.0e5, 2.0 * Math.PI - 0.6);
-        SimTime entry = TrajectoryPredictor.NextRadiusCrossing(
-            terra, orbit, clock, clock.Now, terra.PhysicsEntryRadius)!.Value;
         var vessel = new Vessel("Probe", terra, orbit, massKg: 1000.0, exhaustVelocity: 3000.0);
         controller.Register(vessel);
 
-        AdvanceTo(controller, clock, entry.Ticks - 1, 1000);
-        Assert.Equal(VesselMode.Rails, vessel.Mode);
+        long entryTick = -1;
+        for (int i = 0; i < 80_000 && entryTick < 0; i++)
+        {
+            controller.Advance(1);
+            if (vessel.Mode == VesselMode.Physics) entryTick = clock.TickCount;
+        }
+        Assert.True(entryTick > 0);
 
-        AdvanceTo(controller, clock, entry.Ticks, 1);
-        Assert.Equal(VesselMode.Physics, vessel.Mode);
+        // Evaluate the ORIGINAL conic either side of the tick the controller
+        // chose. This never consults TrajectoryPredictor.
+        double rAtEntry = OrbitalMechanics.ToStateVectors(
+            orbit, clock.ToSeconds(new SimTime(entryTick))).Position.Length;
+        double rBefore = OrbitalMechanics.ToStateVectors(
+            orbit, clock.ToSeconds(new SimTime(entryTick - 1))).Position.Length;
+
+        Assert.True(rAtEntry <= terra.PhysicsEntryRadius,
+            $"fired at r = {rAtEntry:N0} m, above the threshold {terra.PhysicsEntryRadius:N0} m");
+        Assert.True(rBefore > terra.PhysicsEntryRadius,
+            $"one tick earlier r was already {rBefore:N0} m — the entry fired late");
     }
 
+    /// <summary>
+    /// The feature must work more than once. Deleting the re-arm after an exit
+    /// was invisible to the first version of this suite, because every test
+    /// watched a single pass (review wf_a03022bb).
+    /// </summary>
     [Fact]
-    public void ForcedEntry_LeavesTheVesselAtOrInsideTheThreshold()
+    public void AfterAnAutoExit_TheNextPassEntersAgain()
     {
-        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        (StarSystem system, _, SimulationModeController controller) = Setup();
         CelestialBody terra = system["Terra"];
-        OrbitalElements orbit = GrazingOrbit(terra, terra.Radius + 1.0e5, 2.0 * Math.PI - 0.6);
-        SimTime entry = TrajectoryPredictor.NextRadiusCrossing(
-            terra, orbit, clock, clock.Now, terra.PhysicsEntryRadius)!.Value;
-        var vessel = new Vessel("Probe", terra, orbit, massKg: 1000.0, exhaustVelocity: 3000.0);
+        var vessel = new Vessel("Cycler", terra,
+            GrazingOrbit(terra, terra.PhysicsEntryRadius - 5000.0),
+            massKg: 1000.0, exhaustVelocity: 3000.0);
         controller.Register(vessel);
 
-        AdvanceTo(controller, clock, entry.Ticks, 1_000_000);
+        VesselMode previous = vessel.Mode;
+        int entries = 0;
+        for (int i = 0; i < 800_000 && entries < 2; i++)
+        {
+            controller.Advance(vessel.Mode == VesselMode.Physics ? 100 : 10_000);
+            if (vessel.Mode != previous)
+            {
+                if (vessel.Mode == VesselMode.Physics) entries++;
+                previous = vessel.Mode;
+            }
+        }
 
-        Assert.Equal(VesselMode.Physics, vessel.Mode);
-        Assert.True(vessel.PhysicsPosition.Length <= terra.PhysicsEntryRadius,
-            $"entered at r={vessel.PhysicsPosition.Length:N0}, threshold {terra.PhysicsEntryRadius:N0}");
+        Assert.Equal(2, entries);   // two passes, two forced entries
     }
 
-    // ---- (b) hysteresis: one entry per pass ---------------------------------
+    /// <summary>
+    /// Phase 7's atmosphere forcing is NOT part of round 7's policy and must
+    /// survive the policy being switched off — rails cannot represent drag
+    /// whatever the game prefers. With the policy off, deleting that rule
+    /// left the suite green (review wf_a03022bb).
+    /// </summary>
+    [Fact]
+    public void WithThePolicyOff_TheAtmosphereStillForcesPhysics()
+    {
+        (StarSystem system, _, SimulationModeController controller) = Setup();
+        controller.AutoModeSwitching = false;
+        CelestialBody terra = system["Terra"];
+        // Periapsis 40 km INSIDE the air, so only Phase 7's rule can fire.
+        var vessel = new Vessel("Reentry", terra,
+            GrazingOrbit(terra, terra.Radius + 1.0e5, 2.0 * Math.PI - 0.6),
+            massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(vessel);
+
+        for (int i = 0; i < 80_000 && vessel.Mode == VesselMode.Rails; i++)
+            controller.Advance(100);
+
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+        Assert.True(vessel.PhysicsPosition.Length <= terra.AtmosphereTopRadius);
+    }
+
+    /// <summary>
+    /// A body with air AND a higher explicit threshold: the outer of the two
+    /// is what fires. Every body in the first test system had them equal, so
+    /// the branch that picks between them was dead code (review wf_a03022bb).
+    /// </summary>
+    [Fact]
+    public void WhenTheThresholdIsAboveTheAir_TheThresholdIsWhatFires()
+    {
+        (StarSystem system, _, SimulationModeController controller) = Setup();
+        CelestialBody aeris = system["Aeris"];
+        Assert.Equal(300_000.0, aeris.PhysicsAltitude);
+        Assert.Equal(100_000.0, aeris.Atmosphere!.Value.TopAltitude);
+
+        double apoapsis = aeris.Radius + 2.0e6;
+        double periapsis = aeris.Radius + 2.0e5;      // inside the threshold, ABOVE the air
+        var vessel = new Vessel("Probe", aeris, new OrbitalElements(
+            (apoapsis + periapsis) / 2.0, (apoapsis - periapsis) / (apoapsis + periapsis),
+            0.0, 0.0, 0.0, Math.PI, 0.0, aeris.GravitationalParameter),
+            massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(vessel);
+
+        for (int i = 0; i < 200_000 && vessel.Mode == VesselMode.Rails; i++)
+            controller.Advance(100);
+
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+        double entryRadius = vessel.PhysicsPosition.Length;
+        Assert.True(entryRadius <= aeris.PhysicsEntryRadius);
+        Assert.True(entryRadius > aeris.AtmosphereTopRadius,
+            $"entered at {(entryRadius - aeris.Radius) / 1000.0:N0} km — that is the AIR " +
+            "boundary, not the physics altitude");
+    }
+
+    /// <summary>An explicit threshold that could never fire, or never
+    /// release, is refused at load rather than silently ignored.</summary>
+    [Fact]
+    public void MeaninglessThresholds_AreRefusedAtLoad()
+    {
+        string belowTheAir = SystemJson.Replace("\"physicsAltitude\": 300000.0", "\"physicsAltitude\": 50000.0");
+        var tooLow = Assert.Throws<ArgumentOutOfRangeException>(() => StarSystem.LoadFromJson(belowTheAir));
+        Assert.Contains("could never take effect", tooLow.Message);
+
+        string beyondTheSoi = SystemJson.Replace("\"physicsAltitude\": 250000.0", "\"physicsAltitude\": 5.0e8");
+        var tooHigh = Assert.Throws<ArgumentOutOfRangeException>(() => StarSystem.LoadFromJson(beyondTheSoi));
+        Assert.Contains("sphere of influence", tooHigh.Message);
+    }
 
     /// <summary>
     /// Acceptance (b): a grazing orbit must not flip modes repeatedly at the
@@ -211,12 +317,16 @@ public class AutoModeSwitchingTests
 
         VesselMode previous = vessel.Mode;
         int transitions = 0;
+        double entryRadius = 0.0, exitRadius = 0.0;
         for (int i = 0; i < 400_000; i++)
         {
             controller.Advance(vessel.Mode == VesselMode.Physics ? 100 : 10_000);
             if (vessel.Mode != previous)
             {
                 transitions++;
+                if (vessel.Mode == VesselMode.Physics) entryRadius = vessel.PhysicsPosition.Length;
+                else exitRadius = OrbitalMechanics.ToStateVectors(
+                    vessel.Orbit, vessel.Orbit.EpochSeconds).Position.Length;
                 previous = vessel.Mode;
             }
             if (transitions >= 2 && vessel.Mode == VesselMode.Rails)
@@ -226,6 +336,16 @@ public class AutoModeSwitchingTests
         Assert.Equal(2, transitions);          // in, then out — no chatter
         Assert.Equal(VesselMode.Rails, vessel.Mode);
         Assert.True(vessel.Orbit.PeriapsisRadius < terra.PhysicsEntryRadius);
+
+        // The count alone is satisfied by a hairline band (a 0.14 m margin
+        // passed the first version of this test — review wf_a03022bb). The
+        // band must be wide enough to matter: the vessel left physics at
+        // least a documented 10% of the threshold above where it entered.
+        double entryAltitude = entryRadius - terra.Radius;
+        double exitAltitude = exitRadius - terra.Radius;
+        Assert.True(exitAltitude >= entryAltitude * 1.05,
+            $"entered at {entryAltitude / 1000.0:N1} km and left at " +
+            $"{exitAltitude / 1000.0:N1} km — the hysteresis band is not doing anything");
     }
 
     // ---- (c) the round trip is lossless ------------------------------------
@@ -285,10 +405,19 @@ public class AutoModeSwitchingTests
         vessel.ThrustDirection = Vec3d.UnitX;
         vessel.ThrustNewtons = 5000.0;
         long tickBefore = clock.TickCount;
+        double massBefore = vessel.MassKg;
         controller.Advance(1);
 
         Assert.Equal(VesselMode.Physics, vessel.Mode);
         Assert.Equal(tickBefore + 1, clock.TickCount);
+
+        // The mode alone proves nothing: a trigger that fires at the END of
+        // the step also ends in PHYSICS, having silently dropped a tick of
+        // the burn (review wf_a03022bb). Exactly one tick of propellant must
+        // be gone: ṁ·dt = F/vₑ·dt.
+        double expectedBurn = 5000.0 / 9000.0 * clock.FixedDeltaTime;
+        Assert.Equal(massBefore - expectedBurn, vessel.MassKg, 1e-9);
+        Assert.True(vessel.PhysicsVelocity.Length > 0.0);
     }
 
     /// <summary>...and when the burn ends the engine takes it back, which is
@@ -518,11 +647,234 @@ public class AutoModeSwitchingTests
             controller.Advance(4);
         Assert.Equal(VesselMode.Landed, vessel.Mode);
 
-        // Thrust while landed does NOT auto-take-off.
+        // Thrust while landed does NOT auto-take-off. Mode is NOT the
+        // observable: with LANDED wrongly included in the trigger, the vessel
+        // takes off and re-lands within every tick and still reads Landed at
+        // every sample (review wf_a03022bb). Mass, the touchdown record and
+        // the Touchdown event are what actually move.
+        double massBefore = vessel.MassKg;
+        double touchdownBefore = vessel.TouchdownSpeed;
+        int touchdowns = 0;
+        controller.Touchdown += _ => touchdowns++;
+
         vessel.ThrustDirection = Vec3d.UnitY;
         vessel.ThrustNewtons = 50_000.0;
         for (int i = 0; i < 100; i++) controller.Advance(1);
 
         Assert.Equal(VesselMode.Landed, vessel.Mode);
+        Assert.Equal(massBefore, vessel.MassKg);
+        Assert.Equal(touchdownBefore, vessel.TouchdownSpeed);
+        Assert.Equal(0, touchdowns);
+    }
+
+    // ---- review wf_a03022bb findings ---------------------------------------
+
+    /// <summary>
+    /// The thrust trigger must not smuggle a vessel past the physics warp cap.
+    /// Advance clamps BEFORE stepping, so a trigger that fires inside StepBy
+    /// left the clamp looking at a rails-only world: one Advance(1e6) call
+    /// integrated a million RK4 substeps and burned the vessel from 2000 kg to
+    /// 0.09 kg before throwing on depletion (review wf_a03022bb).
+    /// </summary>
+    [Fact]
+    public void ThrustTriggeredEntry_StillObeysThePhysicsWarpCap()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        CelestialBody terra = system["Terra"];
+        var vessel = new Vessel("Burner", terra, new OrbitalElements(
+            terra.Radius + 4.0e5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            terra.GravitationalParameter), massKg: 2000.0, exhaustVelocity: 9000.0);
+        controller.Register(vessel);
+        controller.Advance(1);
+
+        vessel.ThrustDirection = Vec3d.UnitX;
+        vessel.ThrustNewtons = 40_000.0;
+        long advanced = controller.Advance(1_000_000);
+
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+        Assert.True(advanced <= SimulationModeController.MaxPhysicsWarpFactor,
+            $"advanced {advanced} ticks in one call; the cap is " +
+            $"{SimulationModeController.MaxPhysicsWarpFactor}");
+        // 100 ticks at 40 kN and vₑ = 9 km/s is ~8.9 kg of propellant.
+        Assert.True(vessel.MassKg > 1900.0, $"burned down to {vessel.MassKg:N1} kg in one call");
+    }
+
+    /// <summary>
+    /// The exit must be taken only when the conic is already in hand. The
+    /// first draft broke out of the substep loop first and recovered
+    /// afterwards, swallowing any failure — which left the vessel holding a
+    /// state from an earlier tick while the clock ran on (review
+    /// wf_a03022bb). This pins the guarantee that replaces that: whenever a
+    /// vessel exits, the rails conic evaluated AT THE EXIT TICK reproduces
+    /// the physics state it held at that tick.
+    /// </summary>
+    /// <remarks>
+    /// The failing branch itself (element recovery throwing) is now
+    /// unreachable rather than swallowed: it needs |e − 1| &lt; 1e-9, which no
+    /// public API can produce. Recorded as documented-defensive rather than
+    /// pretending a test covers it.
+    /// </remarks>
+    [Fact]
+    public void AutoExit_HandsBackAConicThatMatchesTheIntegratedStateAtThatTick()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        CelestialBody terra = system["Terra"];
+        var vessel = new Vessel("Coaster", terra,
+            GrazingOrbit(terra, terra.PhysicsEntryRadius - 5000.0),
+            massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(vessel);
+
+        Vec3d lastPhysicsPosition = Vec3d.Zero;
+        long lastPhysicsTick = 0;
+        bool sawPhysics = false;
+        for (int i = 0; i < 400_000; i++)
+        {
+            if (vessel.Mode == VesselMode.Physics)
+            {
+                sawPhysics = true;
+                lastPhysicsPosition = vessel.PhysicsPosition;
+                lastPhysicsTick = clock.TickCount;
+            }
+            // Four-tick chunks in physics: if the exit used the CHUNK END's
+            // time instead of the exit tick's, the epoch below would land
+            // exactly on the clock rather than before it.
+            controller.Advance(vessel.Mode == VesselMode.Physics ? 4 : 10_000);
+            if (sawPhysics && vessel.Mode == VesselMode.Rails) break;
+        }
+
+        Assert.True(sawPhysics);
+        Assert.Equal(VesselMode.Rails, vessel.Mode);
+
+        // The real observable is the TIME SHIFT. Evaluating the conic at its
+        // own epoch always returns the state it was built from, whatever epoch
+        // was stamped on it — so instead, evaluate it at a tick the vessel was
+        // still integrating on. A conic epoch'd at the wrong tick lands a
+        // whole tick of travel (~150 m) away; the right one matches the
+        // integrator to metres.
+        OrbitalState back = OrbitalMechanics.ToStateVectors(
+            vessel.Orbit, clock.ToSeconds(new SimTime(lastPhysicsTick)));
+        double gap = (back.Position - lastPhysicsPosition).Length;
+        double travelPerTick = back.Velocity.Length * clock.FixedDeltaTime;
+
+        Assert.True(gap < 0.1 * travelPerTick,
+            $"the handed-back conic is {gap:N1} m from where the integrator actually was at " +
+            $"tick {lastPhysicsTick} ({travelPerTick:N1} m of travel per tick) — wrong epoch");
+        Assert.True(vessel.Orbit.EpochSeconds <= clock.CurrentSeconds);
+        Assert.True(OrbitalMechanics.ToStateVectors(vessel.Orbit, vessel.Orbit.EpochSeconds)
+            .Position.Length >= terra.PhysicsExitRadius,
+            "the exit fired below the exit radius");
+    }
+
+    /// <summary>
+    /// A save must be self-describing. The first draft wrote the body tree
+    /// without the physics altitude, so an explicit threshold vanished on
+    /// reload and every mode boundary in the saved world moved (review
+    /// wf_a03022bb) — Phase 5's "trajectories identical after reload" broken
+    /// by a missing field.
+    /// </summary>
+    [Fact]
+    public void ExplicitPhysicsAltitude_SurvivesSaveAndLoad()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        CelestialBody ceres = system["Ceres"];
+        var vessel = new Vessel("Probe", ceres, new OrbitalElements(
+            ceres.Radius + 1.0e6, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            ceres.GravitationalParameter), massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(vessel);
+
+        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller));
+
+        Assert.Equal(250_000.0, loaded.System["Ceres"].PhysicsAltitude);
+        Assert.Equal(system["Terra"].PhysicsAltitude, loaded.System["Terra"].PhysicsAltitude);
+        Assert.Equal(system["Luna"].PhysicsAltitude, loaded.System["Luna"].PhysicsAltitude);
+    }
+
+    /// <summary>The policy itself is world state: reloading with it off must
+    /// not silently switch it back on (review wf_a03022bb).</summary>
+    [Fact]
+    public void ThePolicySetting_SurvivesSaveAndLoad()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        controller.AutoModeSwitching = false;
+        CelestialBody luna = system["Luna"];
+        var vessel = new Vessel("Skimmer", luna, new OrbitalElements(
+            luna.Radius + 10_000.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            luna.GravitationalParameter), massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(vessel);
+
+        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller));
+
+        Assert.False(loaded.Controller.AutoModeSwitching);
+        loaded.Controller.Advance(1);
+        Assert.Equal(VesselMode.Rails, loaded.Controller.Vessels[0].Mode);   // still off
+    }
+
+    /// <summary>
+    /// Turning the policy off must disarm the entries it armed. The first
+    /// draft only consulted the flag when a transition was (re)scheduled, so
+    /// a forced entry stayed armed and fired long after the policy was off
+    /// (review wf_a03022bb).
+    /// </summary>
+    [Fact]
+    public void TurningThePolicyOff_DisarmsAlreadyScheduledEntries()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        CelestialBody luna = system["Luna"];
+        // Airless, so the ONLY thing that could force this vessel into physics
+        // is round 7's threshold — Phase 7's atmosphere rule cannot apply.
+        double apoapsis = luna.Radius + 3.0e5;
+        double periapsis = luna.Radius + 5_000.0;
+        var vessel = new Vessel("Diver", luna, new OrbitalElements(
+            (apoapsis + periapsis) / 2.0, (apoapsis - periapsis) / (apoapsis + periapsis),
+            0.0, 0.0, 0.0, Math.PI, 0.0, luna.GravitationalParameter),
+            massKg: 1000.0, exhaustVelocity: 3000.0);
+        controller.Register(vessel);
+        controller.Advance(1);       // arms the forced entry
+
+        controller.AutoModeSwitching = false;
+
+        for (int i = 0; i < 20_000; i++) controller.Advance(1_000);
+        Assert.Equal(VesselMode.Rails, vessel.Mode);
+    }
+
+    /// <summary>
+    /// A dip shallower than one tick has NO tick at which the vessel is
+    /// inside. The seed-correction walk (`while (!inside) hi++`) is unbounded,
+    /// so it spun forever looking for one — a hang that round 7 made reachable
+    /// on every body, where before only atmospheres (hundreds of km thick, many
+    /// seconds of transit) had a boundary at all (review wf_a03022bb).
+    /// </summary>
+    [Fact]
+    public void ASubTickDipBelowTheThreshold_TerminatesInsteadOfSpinning()
+    {
+        (StarSystem system, SimClock clock, _) = Setup();
+        CelestialBody luna = system["Luna"];
+
+        // 100 nanometres below the threshold. A millimetre is NOT enough to
+        // trigger this: r(t) is quadratic at periapsis, so a 1 mm dip still
+        // lasts ~70 ms and a tick lands inside it. At 100 nm the dip is
+        // ~0.7 ms and the unbounded walk scanned 3.36 million ticks.
+        double periapsis = luna.PhysicsEntryRadius - 1e-7;
+        double apoapsis = luna.Radius + 3.0e5;
+        var orbit = new OrbitalElements(
+            (apoapsis + periapsis) / 2.0, (apoapsis - periapsis) / (apoapsis + periapsis),
+            0.0, 0.0, 0.0, Math.PI, 0.0, luna.GravitationalParameter);
+
+        SimTime? crossing = null;
+        var work = System.Threading.Tasks.Task.Run(() =>
+            crossing = TrajectoryPredictor.NextRadiusCrossing(
+                luna, orbit, clock, clock.Now, luna.PhysicsEntryRadius));
+
+        Assert.True(work.Wait(TimeSpan.FromMilliseconds(250)),
+            "NextRadiusCrossing took longer than a quarter second — the seed-correction " +
+            "walk is scanning tick by tick");
+
+        // Either answer is defensible; what is not defensible is not returning.
+        if (crossing is { } tick)
+        {
+            double r = OrbitalMechanics.ToStateVectors(orbit, clock.ToSeconds(tick)).Position.Length;
+            Assert.True(r <= luna.PhysicsEntryRadius,
+                $"reported a crossing at r = {r:N3} m, outside the threshold");
+        }
     }
 }

@@ -77,7 +77,26 @@ public sealed class SimulationModeController
     /// exactly: manual switches only, plus Phase 7's atmosphere-entry forcing
     /// (which is not optional — rails cannot represent drag).
     /// </remarks>
-    public bool AutoModeSwitching { get; set; } = true;
+    public bool AutoModeSwitching
+    {
+        get => _autoModeSwitching;
+        set
+        {
+            if (_autoModeSwitching == value)
+                return;
+            _autoModeSwitching = value;
+            // Live, not load-time: the flag decides which radius a forced
+            // entry is armed against, so every rails vessel's pending
+            // transition is re-predicted here. Without this, turning the
+            // policy off left already-armed entries to fire anyway (review
+            // wf_a03022bb).
+            foreach (Vessel vessel in _vessels)
+                if (vessel.Mode == VesselMode.Rails)
+                    RescheduleTransition(vessel);
+        }
+    }
+
+    private bool _autoModeSwitching = true;
 
     /// <summary>Max ticks per integrating chunk (PRECISION.md §30). The SOI
     /// safety net, touchdown handling, and event checks run per chunk;
@@ -147,6 +166,11 @@ public sealed class SimulationModeController
 
         Scheduler.FireDue(_clock.Now);   // events scheduled at the current tick
 
+        // Thrust implies physics (§38) — and it must be applied BEFORE the
+        // clamp, or the clamp sees a rails-only world and hands the burn a
+        // million-tick chunk (review wf_a03022bb: one Advance(1e6) call burned
+        // a 2000 kg vessel down to 0.09 kg before throwing).
+        ApplyThrustEntries();
         long remaining = ClampWarp(requestedWarpFactor);
         long advanced = 0;
         while (remaining > 0)
@@ -175,36 +199,48 @@ public sealed class SimulationModeController
             // Mode changes above (events, touchdowns) can tighten the
             // clamp; the remainder of this call honors the new one.
             if (remaining > 0)
+            {
+                ApplyThrustEntries();
                 remaining = ClampWarp(remaining);
+            }
         }
         return advanced;
+    }
+
+    /// <summary>
+    /// Switches every RAILS vessel that is being commanded to thrust. Rails is
+    /// an analytic conic and cannot represent a burn, so asking for thrust is
+    /// asking for physics. LANDED is deliberately excluded — takeoff stays an
+    /// explicit act.
+    /// </summary>
+    private void ApplyThrustEntries()
+    {
+        if (!AutoModeSwitching)
+            return;
+
+        List<Vessel>? thrusting = null;
+        foreach (Vessel vessel in _vessels)
+            if (vessel.Mode == VesselMode.Rails && vessel.ThrustNewtons != 0.0)
+                (thrusting ??= []).Add(vessel);
+        if (thrusting is null)
+            return;
+
+        foreach (Vessel vessel in thrusting)
+            SwitchToPhysics(vessel, engineManaged: true);
     }
 
     private void StepBy(long ticks)
     {
         double dt = _clock.FixedDeltaTime;
 
-        // Thrust implies physics (§38): rails is an analytic conic and cannot
-        // represent a burn, so a RAILS vessel commanded to thrust switches at
-        // THIS tick, before any of it is integrated. LANDED is deliberately
-        // excluded — takeoff stays an explicit act.
-        if (AutoModeSwitching)
-        {
-            List<Vessel>? thrusting = null;
-            foreach (Vessel vessel in _vessels)
-                if (vessel.Mode == VesselMode.Rails && vessel.ThrustNewtons != 0.0)
-                    (thrusting ??= []).Add(vessel);
-            if (thrusting is not null)
-                foreach (Vessel vessel in thrusting)
-                    SwitchToPhysics(vessel, engineManaged: true);
-        }
 
         // Integrate FIRST, mutate nothing until every vessel succeeds: a
         // depletion throw must leave the clock and all vessels exactly as
         // they were (atomicity — review wf_54df589b-40a). Atmospheric peaks
         // accumulate in locals for the same reason.
         List<(Vessel Vessel, PhysicsIntegrator.PhysicsState State, long? LandedAtTick,
-              long? ExitAtTick, double PeakQ, double PeakHeat)>? staged = null;
+              long? ExitAtTick, OrbitalElements ExitElements,
+              double PeakQ, double PeakHeat)>? staged = null;
         foreach (Vessel vessel in _vessels)
         {
             if (vessel.Mode != VesselMode.Physics)
@@ -220,6 +256,7 @@ public sealed class SimulationModeController
                 vessel.PhysicsPosition, vessel.PhysicsVelocity, vessel.MassKg);
             long? landedAtTick = null;
             long? exitAtTick = null;
+            OrbitalElements exitElements = default;
             double peakQ = 0.0;
             double peakHeat = 0.0;
             for (long i = 0; i < ticks; i++)
@@ -253,9 +290,11 @@ public sealed class SimulationModeController
                 // crossed so the tick is warp-independent — the same shape as
                 // touchdown above. Integration stops here; the conic is
                 // recovered from THIS state, epoch'd at THIS tick.
-                if (CanAutoExit(vessel, state.Position))
+                if (CanAutoExit(vessel, state.Position)
+                    && TryRecoverConic(vessel, state, _clock.TickCount + i + 1, out OrbitalElements recovered))
                 {
                     exitAtTick = _clock.TickCount + i + 1;
+                    exitElements = recovered;
                     break;
                 }
                 // Peak q / heat-flux tracking (Phase 8): sampled at every
@@ -279,7 +318,7 @@ public sealed class SimulationModeController
                     }
                 }
             }
-            (staged ??= []).Add((vessel, state, landedAtTick, exitAtTick, peakQ, peakHeat));
+            (staged ??= []).Add((vessel, state, landedAtTick, exitAtTick, exitElements, peakQ, peakHeat));
         }
 
         _clock.Advance(ticks);
@@ -287,14 +326,19 @@ public sealed class SimulationModeController
         if (staged is not null)
         {
             foreach ((Vessel vessel, PhysicsIntegrator.PhysicsState state, long? landedTick,
-                      long? exitTick, double peakQ, double peakHeat) in staged)
+                      long? exitTick, OrbitalElements exitElements,
+                      double peakQ, double peakHeat) in staged)
             {
                 vessel.RecordAtmosphericPeaks(peakQ, peakHeat);
                 if (landedTick is not { } tick)
                 {
                     vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
-                    if (exitTick is { } exit)
-                        AutoExitToRails(vessel, state, exit);
+                    if (exitTick is not null)
+                    {
+                        vessel.EnterRails(exitElements);
+                        vessel.SetModeAuthority(true);
+                        RescheduleTransition(vessel);
+                    }
                     continue;
                 }
                 // Snap radially to the surface and freeze into the rotating
@@ -335,29 +379,29 @@ public sealed class SimulationModeController
     }
 
     /// <summary>
-    /// Physics → rails at the substep that met the exit condition. The conic
-    /// is recovered from the state AT THAT TICK and carries that epoch, so
-    /// the result does not depend on how many ticks the surrounding chunk
-    /// happened to cover — that is what keeps the exit warp-independent.
+    /// The conic for an auto-exit, recovered from the state AT THE EXIT TICK
+    /// and carrying that epoch — which is what makes the exit independent of
+    /// how many ticks the surrounding chunk happened to cover.
     /// </summary>
     /// <remarks>
-    /// The parabolic band and other degenerate states make element recovery
-    /// throw; the vessel simply stays in PHYSICS and is retried next chunk.
-    /// Auto-switching must never be able to crash a running simulation.
+    /// Recovery is attempted BEFORE the exit is committed to: the parabolic
+    /// band makes it throw, and a vessel that has already stopped integrating
+    /// would then be left holding a state older than the clock (review
+    /// wf_a03022bb). Failing here simply means no exit this substep.
     /// </remarks>
-    private void AutoExitToRails(
-        Vessel vessel, in PhysicsIntegrator.PhysicsState state, long exitTick)
+    private bool TryRecoverConic(
+        Vessel vessel, in PhysicsIntegrator.PhysicsState state, long exitTick,
+        out OrbitalElements elements)
     {
         try
         {
-            OrbitalElements elements = OrbitalMechanics.FromStateVectors(
+            elements = OrbitalMechanics.FromStateVectors(
                 state.Position, state.Velocity, vessel.Parent.GravitationalParameter,
                 _clock.ToSeconds(new SimTime(exitTick)));
-            vessel.EnterRails(elements);
-            RescheduleTransition(vessel);
+            return true;
         }
-        catch (InvalidOperationException) { }
-        catch (ArgumentException) { }
+        catch (InvalidOperationException) { elements = default; return false; }
+        catch (ArgumentException) { elements = default; return false; }
     }
 
     /// <summary>Raised after a vessel touches down (Phase 7). Inspect

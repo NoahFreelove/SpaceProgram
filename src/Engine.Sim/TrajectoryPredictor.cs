@@ -175,6 +175,8 @@ public static class TrajectoryPredictor
         CelestialBody parent, in OrbitalElements elements, SimClock clock, SimTime startTick)
     {
         ArgumentNullException.ThrowIfNull(parent);
+        ArgumentNullException.ThrowIfNull(clock);
+        elements.Validate();   // argument checks do not depend on having air
         return parent.Atmosphere is null
             ? null
             : NextRadiusCrossing(parent, elements, clock, startTick, parent.AtmosphereTopRadius);
@@ -338,12 +340,28 @@ public static class TrajectoryPredictor
 
     /// <summary>Integer bisection to THE first tick where
     /// <paramref name="inside"/> is true, seeded by a coarse hit time.</summary>
-    private static SimTime BisectFirstTickInside(
+    /// <summary>
+    /// Ticks the seed-correction walk may advance before giving up. The
+    /// analytic seed lands within a hair of the crossing, so a few ticks is
+    /// generous — but the walk was UNBOUNDED, and a dip shallower than the
+    /// sampling interval has no tick inside it at all: measured, a 100 nm dip
+    /// below a threshold scanned 3.36 million ticks (1 s of wall clock) before
+    /// a tick happened to land inside, 19 orbits later (review wf_a03022bb).
+    /// Round 7 made that reachable on every body, not just those with air.
+    /// </summary>
+    private const long SeedCorrectionTickBudget = 4096;
+
+    private static SimTime? BisectFirstTickInside(
         Func<double, bool> inside, double coarseHitSeconds, SimClock clock)
     {
         long hi = (long)Math.Ceiling(coarseHitSeconds / clock.FixedDeltaTime);
+        long budget = SeedCorrectionTickBudget;
         while (!inside(clock.ToSeconds(new SimTime(hi))))
+        {
+            if (--budget < 0)
+                return null;   // the dip is shorter than a tick: no tick is inside it
             hi++;                                     // coarse pass can land a hair early
+        }
         long lo = hi - 1;
         while (lo > 0 && inside(clock.ToSeconds(new SimTime(lo))))
         {

@@ -63,6 +63,24 @@ Auto-exit fires only when ALL hold:
    next tick rather than crash),
 5. the vessel is in PHYSICS, not LANDED — takeoff stays deliberate.
 
+## Amended after implementation (2026-07-25)
+
+Two things in this document were written before the code existed and did
+not survive contact with it. Both are corrected here rather than quietly:
+
+1. **Mode authority — the round's largest design decision — is missing
+   below.** The design as proposed returned every coasting physics vessel
+   to rails, which broke six existing tests and would have made
+   `SwitchToPhysics` useless. `Vessel.ModeIsEngineManaged` records who owns
+   the mode: an explicit `SwitchToPhysics` means the caller does and the
+   engine will not take it back.
+2. **"Nothing new to save" was wrong.** Authority must survive a reload
+   (otherwise a deliberately-flown vessel comes back engine-managed), and
+   review wf_a03022bb found the save also had to carry the resolved
+   `physicsAltitude` and the policy flag itself. The schema went v4 → v5.
+   Acceptance (f) below is amended accordingly: save→load→save stays
+   byte-identical, but there IS a schema change.
+
 ## The manual override problem, solved without state
 
 With auto on, a manual `SwitchToRails` below the threshold would be undone on
@@ -121,7 +139,8 @@ until it leaves. The escape hatch is the existing `Remove()`.
 - (e) Per-body thresholds: a JSON override and the default rule are both
   pinned, on an atmospheric and an airless body.
 - (f) Determinism: a scripted scenario run twice is bit-identical, and
-  save→load→save stays byte-identical (no schema change).
+  save→load→save stays byte-identical. *(Amended: there IS a schema
+  change, v4 → v5 — see above.)*
 - (g) LANDED is untouched; manual rails inside the band is refused by name;
   disabling the policy restores the old behaviour exactly.
 

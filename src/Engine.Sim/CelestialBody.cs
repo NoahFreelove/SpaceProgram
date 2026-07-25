@@ -86,6 +86,26 @@ public sealed class CelestialBody
             ? double.PositiveInfinity
             : orbit!.Value.SemiMajorAxis *
               Math.Pow(gravitationalParameter / parent.GravitationalParameter, 0.4);
+
+        // Two ways an explicit physics altitude can be quietly meaningless
+        // (review wf_a03022bb) — both are refused rather than accepted and
+        // ignored. Below the atmosphere top it can never fire, because
+        // Phase 7 forces physics at the air boundary first. Above the SOI it
+        // never releases, and the vessel is stuck at the 100x warp cap
+        // forever.
+        if (physicsAltitude is not null)
+        {
+            if (atmosphere is { } air && PhysicsAltitude < air.TopAltitude)
+                throw new ArgumentOutOfRangeException(nameof(physicsAltitude), PhysicsAltitude,
+                    $"'{name}' has air to {air.TopAltitude} m, which already forces physics; a " +
+                    "lower physics altitude could never take effect.");
+            if (PhysicsExitRadius >= SoiRadius)
+                throw new ArgumentOutOfRangeException(nameof(physicsAltitude), PhysicsAltitude,
+                    $"'{name}' would keep vessels in physics out to {PhysicsExitRadius:N0} m, " +
+                    $"beyond its sphere of influence ({SoiRadius:N0} m) — nothing could ever " +
+                    "return to rails.");
+        }
+
         parent?._children.Add(this);
     }
 

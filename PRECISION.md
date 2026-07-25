@@ -1066,8 +1066,11 @@ you would call it and get yanked back a tick later. The fix is to record
 switching will not take it away; `SwitchToRails` hands ownership back.
 Engine-initiated entries (threshold crossing, thrust) stay engine-managed
 and return on their own. With that rule in place all 155 pre-existing sim
-tests passed unchanged, which is the strongest evidence the semantics are
-right.
+tests passed — 154 of them literally unchanged, which is the strongest
+evidence the semantics are right. *(The 155th was edited: the save-schema
+test hard-codes the version string and had to move v4→v5. Review
+wf_a03022bb caught the original wording here claiming "unchanged" of all
+155.)*
 
 Authority is **saved** (schema v5; older versions rejected without
 migration, the standing rule). Without it, a reload would hand a
@@ -1099,3 +1102,57 @@ not a focused one (Phase 7's existing uniform rule), so a background
 vessel whose periapsis dips into the band puts the whole simulation under
 the 100× physics warp cap until it leaves. The escape hatch is the
 existing `Remove()`.
+
+### §38 addendum — what review wf_a03022bb changed (2026-07-25)
+
+12 findings verified, 12 confirmed, 0 refuted (15 more were logged below
+the verification cap and worked through by hand). Five were real defects
+in the shipped round:
+
+- **The thrust trigger smuggled vessels past the warp cap.** `Advance`
+  clamps and chunks BEFORE stepping, so a trigger living inside `StepBy`
+  was invisible to both: one `Advance(1_000_000)` integrated a million RK4
+  substeps in a single call and burned a 2000 kg vessel down to 0.09 kg
+  before throwing. The scan now runs at the top of `Advance`, before the
+  clamp.
+- **A failed exit stranded the vessel in the past.** The conic was
+  recovered AFTER the substep loop had already broken, so a throw (the
+  parabolic band, or a radial state with h = 0) left the vessel holding a
+  state from an earlier tick while the clock ran on. Recovery is now
+  attempted before the exit is committed to; failure simply means no exit
+  this substep.
+- **The policy was load-time, not live.** Toggling `AutoModeSwitching`
+  left already-armed forced entries to fire anyway. The setter now
+  re-predicts every rails vessel's transition.
+- **The save dropped two things**: an explicit `physicsAltitude` (so every
+  mode boundary in a reloaded world moved) and the policy itself. Both are
+  saved now — the body block carries the RESOLVED threshold, so a later
+  change to the default rule cannot silently move an old save's
+  boundaries.
+- **`BisectFirstTickInside`'s seed-correction walk was unbounded.** A dip
+  shallower than the sampling interval has no tick inside it; measured, a
+  100 nm dip scanned 3.36 million ticks (1 s) before a tick landed inside
+  19 orbits later. Round 7 made that reachable on every body. The walk is
+  now bounded and returns null instead.
+
+Two thresholds that could never mean anything are now refused at load
+rather than silently ignored: below the atmosphere top (Phase 7 forces
+physics first, so a lower value can never fire) and beyond the SOI
+(nothing could ever return to rails).
+
+Five acceptance pins were too weak to fail and were rewritten: LANDED
+(mode reads "Landed" even while a vessel takes off and re-lands every
+tick — mass, touchdown speed and the Touchdown event are the real
+observables); the thrust tick (mode alone is satisfied by a trigger that
+drops a tick of burn — one tick of propellant, ṁ·dt, is the observable);
+the hysteresis band (a 14 cm margin passed the count-based test); the
+entry tick (it asked the predictor where the crossing was and then checked
+the controller agreed — now the property is physical and never consults
+the predictor); and the re-arm after an exit (every test watched a single
+pass, so "the feature works exactly once" was invisible). Ten mutants
+killed, every restore verified.
+
+**Known and accepted:** `Separate()` debris is engine-managed, so it
+returns to rails on its own once clear — which is what keeps warp
+available after a staging event, but it does differ from Phase 8's
+"spawns a PHYSICS vessel" reading. Flagged in the queue.
