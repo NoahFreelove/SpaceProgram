@@ -1,5 +1,105 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 6 round 7 — automatic mode switching — IMPLEMENTED 2026-07-25, awaiting Noah's UAT
+
+Noah ruled (2026-07-25): round 7 is **automatic rails↔physics switching**
+("so the user doesn't have to press P, like KSP based on altitude from
+sea level, varies by planet"), chosen over the system-authoring slice and
+over the Phase 10 attitude proposal. Design record in
+docs/PROPOSAL-AUTO-MODE-SWITCHING.md; numerics PRECISION.md §38.
+
+Reported alongside the ruling: **the system was never hardcoded** —
+`StarSystem.LoadFromJson` already builds arbitrary hierarchies (any
+number of planets, moons, moons-of-moons) with per-body μ, radius, spin,
+atmosphere, terrain and sea level, and Phase 3's map view already draws
+every body's orbit. The remaining work there is smaller than it looked
+and is still on the table.
+
+What shipped: `CelestialBody.PhysicsAltitude` (JSON `physicsAltitude`,
+else the atmosphere top, else 2% of the radius) with entry/exit radii;
+`TrajectoryPredictor.NextRadiusCrossing` (the generalized
+`NextAtmosphereEntry`, which delegates to it);
+`SimulationModeController.AutoModeSwitching` driving an exact-tick forced
+entry at the threshold and an immediate entry on commanded thrust, plus
+the return trip when a managed vessel is clear and coasting;
+`Vessel.ModeIsEngineManaged`; save schema v5. Demo.Phase4 commands thrust
+on rails, prints the threshold and the mode's owner, and A toggles the
+policy. **421 tests green** (416 at the feature commits, +5 from review).
+
+Adversarial review wf_a03022bb (3 opus finders + high-effort sonnet
+refuters, worktree-isolated; 15 agents, ~1.3M tokens): 27 raw findings,
+12 verified against a severity cap, **12 confirmed, 0 refuted**; the 15
+below the cap were logged and worked through by hand. Five were real
+defects, all fixed red-first with 10 mutants killed:
+1. The thrust trigger smuggled vessels past the warp cap — `Advance`
+   clamps and chunks BEFORE stepping, so one `Advance(1e6)` integrated a
+   million RK4 substeps in a single call and burned a 2000 kg vessel to
+   0.09 kg before throwing.
+2. A failed exit stranded the vessel in the past (conic recovered after
+   the loop had stopped; a throw left an older tick's state behind).
+3. `AutoModeSwitching` was load-time: toggling it left armed entries to
+   fire anyway.
+4. The save dropped an explicit `physicsAltitude` AND the policy, so a
+   reload moved every mode boundary in the world.
+5. `BisectFirstTickInside`'s seed walk was unbounded: a 100 nm dip
+   scanned 3.36 MILLION ticks (1 s) before a tick landed inside, 19
+   orbits later — this round made that reachable on every body.
+Five acceptance pins were too weak to fail and were rewritten (the LANDED
+test passed while the vessel took off and re-landed every tick burning
+33 kg; the thrust-tick test passed while a tick of burn was dropped; a
+14 cm hysteresis band passed the chatter test; the entry-tick test asked
+the predictor where the crossing was and checked the controller agreed;
+"works exactly once" was invisible). §38 also corrected: it claimed all
+155 pre-existing sim tests passed UNCHANGED — 154 did, the save-version
+test was edited.
+
+Decisions to ratify or veto:
+1. **Automatic switching defaults ON**, which changes ratified demos: a
+   vessel dipping below a body's physics altitude now enters PHYSICS by
+   itself, and thrust commanded on rails switches instead of being
+   ignored. `A` in Demo.Phase4 (and `AutoModeSwitching = false`) restores
+   the old behaviour exactly.
+2. **Mode authority** (`Vessel.ModeIsEngineManaged`, new public member):
+   an explicit `SwitchToPhysics` means the CALLER owns the mode and the
+   engine will not take it back; `SwitchToRails` hands ownership back;
+   engine-initiated entries return on their own. This is the round's
+   largest design decision and it is NOT in the original proposal — it
+   came from the first draft breaking six existing tests.
+3. **Thrust implies physics** as a second trigger, and its inverse: when
+   the burn ends the engine returns the vessel to rails and warp is
+   available again.
+4. **The threshold rule**: JSON override, else the atmosphere top, else
+   2% of the radius; 10% hysteresis band. Both constants, not knobs.
+   Thresholds that could never fire (below the air) or never release
+   (beyond the SOI) are now REFUSED at load.
+5. **Save schema v4 → v5** (older rejected without migration, the
+   standing rule), carrying mode authority, the policy, and the RESOLVED
+   physics altitude per body — so a later change to the default rule
+   cannot silently move an old save's boundaries.
+6. **Manual rails below the threshold is refused by name** while the
+   policy is on, rather than being silently undone next tick.
+7. `Separate()` debris is engine-managed, so it returns to rails on its
+   own once clear — which keeps warp available after staging, but differs
+   from Phase 8's "spawns a PHYSICS vessel" reading. Flagged.
+8. Demo.Phase4 commands thrust in RAILS mode (the burn-direction frame
+   comes from the analytic state there) — the change that makes the
+   feature reachable from the demo at all.
+
+**UAT (Noah)**: `dotnet run --project demos/Demo.Phase4`. (1) **hold F**
+from rails — it enters physics on the tick it sees thrust, mode reads
+"Physics (engine)"; (2) **release** — back to rails by itself, press
+**.** immediately to confirm warp is available; (3) **P first, then
+burn** — mode reads "Physics (manual)" and STAYS after release until you
+press P again; (4) lower periapsis below the altitude shown in the
+overlay, return to rails and warp — entry happens at the exact crossing
+tick at any warp; (5) **A** turns the policy off.
+*Remote-UAT evidence (headless harness driving the real controller: one
+traced pass with the hysteresis band measured, five warp factors
+digit-identical, a whole burn with no mode command, authority through
+save/load, per-body thresholds):
+https://claude.ai/code/artifact/ee3878a8-f49d-4a78-b318-d31b7ce1dbab —
+verdict pending.*
+
 ## Phase 6 round 6 — audio playback — UAT PASS (Noah, 2026-07-25)
 
 **UAT verdict (Noah, 2026-07-25): "I just tested it things look good"
