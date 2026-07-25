@@ -147,4 +147,61 @@ public class QuatDTests
         QuatD flip = QuatD.FromToRotation(Vec3d.UnitY, -Vec3d.UnitY);
         Assert.True((flip.Rotate(Vec3d.UnitY) + Vec3d.UnitY).Length < 1e-12);
     }
+
+    // ---- Phase 10: integrator-facing operators and kinematics -------------
+
+    [Fact]
+    public void AdditionAndScale_AreComponentwise_NotRotations()
+    {
+        var a = new QuatD(1.0, 2.0, 3.0, 4.0);
+        var b = new QuatD(0.5, -1.0, 2.0, -4.0);
+
+        Assert.Equal(new QuatD(1.5, 1.0, 5.0, 0.0), a + b);
+        Assert.Equal(new QuatD(2.0, 4.0, 6.0, 8.0), a * 2.0);
+        Assert.Equal(a * 2.0, 2.0 * a);
+    }
+
+    [Fact]
+    public void Derivative_OfIdentity_IsHalfOmega()
+    {
+        // q_dot = 1/2 * q (x) (omega, 0); at identity that is just half omega
+        // in the vector part.
+        var omega = new Vec3d(0.2, -0.5, 1.5);
+        QuatD d = QuatD.Identity.Derivative(omega);
+
+        AssertMore.Equal(new QuatD(0.1, -0.25, 0.75, 0.0), d, 0.0);
+    }
+
+    [Fact]
+    public void Derivative_UsesBodyFrameOmega_RightMultiplication()
+    {
+        // The discriminator between body-frame and world-frame conventions:
+        // with a body-frame omega the pure quaternion multiplies on the RIGHT.
+        var q = QuatD.FromAxisAngle(Vec3d.UnitZ, 1.1);
+        var omega = new Vec3d(0.3, 0.0, 0.0);
+        var omegaQuat = new QuatD(omega.X, omega.Y, omega.Z, 0.0);
+
+        AssertMore.Equal((q * omegaQuat) * 0.5, q.Derivative(omega), 0.0);
+        Assert.NotEqual((omegaQuat * q) * 0.5, q.Derivative(omega));
+    }
+
+    [Fact]
+    public void Derivative_IntegratesToRotationAtOmega()
+    {
+        // Euler-step the kinematic equation and compare against the closed-form
+        // axis-angle rotation: the first-order error must shrink like dt^2.
+        var axis = new Vec3d(0.0, 1.0, 0.0);
+        double rate = 0.75;
+        double Error(double dt)
+        {
+            QuatD q = QuatD.Identity;
+            q = (q + q.Derivative(axis * rate) * dt).Normalized();
+            QuatD exact = QuatD.FromAxisAngle(axis, rate * dt);
+            return Math.Abs(q.W - exact.W) + Math.Abs(q.Y - exact.Y);
+        }
+
+        double coarse = Error(1e-2);
+        double fine = Error(1e-3);
+        Assert.True(fine < coarse / 50.0, $"expected ~100x drop, got {coarse} -> {fine}");
+    }
 }

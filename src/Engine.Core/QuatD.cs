@@ -123,6 +123,24 @@ public readonly record struct QuatD(double X, double Y, double Z, double W)
         return dot > SlerpNlerpDotThreshold ? blended.Normalized() : blended;
     }
 
+    /// <summary>
+    /// Componentwise sum. NOT a rotation composition — this exists for
+    /// integrators, which take linear combinations of quaternion DERIVATIVES
+    /// (Phase 10: q̇ = ½·q⊗(ω,0) inside RK4). The result of adding two unit
+    /// quaternions is not a unit quaternion, by design.
+    /// </summary>
+    public static QuatD operator +(in QuatD a, in QuatD b) =>
+        new(a.X + b.X, a.Y + b.Y, a.Z + b.Z, a.W + b.W);
+
+    /// <summary>Componentwise scale — same integrator rationale as
+    /// <see cref="op_Addition"/>.</summary>
+    public static QuatD operator *(in QuatD q, double scale) =>
+        new(q.X * scale, q.Y * scale, q.Z * scale, q.W * scale);
+
+    /// <summary>Componentwise scale — same integrator rationale as
+    /// <see cref="op_Addition"/>.</summary>
+    public static QuatD operator *(double scale, in QuatD q) => q * scale;
+
     /// <summary>Hamilton-convention composition — see the type remarks.</summary>
     public static QuatD operator *(in QuatD a, in QuatD b) => new(
         a.W * b.X + a.X * b.W + a.Y * b.Z - a.Z * b.Y,
@@ -150,6 +168,22 @@ public readonly record struct QuatD(double X, double Y, double Z, double W)
         Vec3d half = (f + t).Normalized();
         Vec3d cross = Vec3d.Cross(f, half);
         return new QuatD(cross.X, cross.Y, cross.Z, Vec3d.Dot(f, half)).Normalized();
+    }
+
+    /// <summary>
+    /// The time derivative of an orientation quaternion whose body is spinning
+    /// at <paramref name="angularVelocityBody"/>: q̇ = ½·q⊗(ω, 0), radians/s.
+    /// </summary>
+    /// <remarks>
+    /// ω is in the BODY frame — the frame Euler's equations work in and the
+    /// frame an inertia tensor is constant in — which is why the pure
+    /// quaternion multiplies on the RIGHT. With a world-frame ω it would
+    /// multiply on the left, and the two are not interchangeable.
+    /// </remarks>
+    public QuatD Derivative(in Vec3d angularVelocityBody)
+    {
+        var omega = new QuatD(angularVelocityBody.X, angularVelocityBody.Y, angularVelocityBody.Z, 0.0);
+        return (this * omega) * 0.5;
     }
 
     /// <summary>Rotates a vector by this quaternion (assumed unit):
