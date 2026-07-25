@@ -1,6 +1,16 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 6 round 7 — automatic mode switching — IMPLEMENTED 2026-07-25, awaiting Noah's UAT
+## Phase 6 round 7 — automatic mode switching — UAT PASS (Noah, 2026-07-25)
+
+**UAT verdict (Noah, 2026-07-25): "Pass".** All eight queued decisions
+below stand RATIFIED, including the two flagged for particular attention:
+(1) automatic switching defaults ON, changing ratified demos, and (2)
+mode authority (`Vessel.ModeIsEngineManaged`) as new public API and the
+round's largest design decision. Flag before changing any of them.
+Round 7 is closed: scope ruling → proposal → implementation → 25
+acceptance pins → adversarial review (12/12 confirmed, 5 real defects
+fixed red-first, 10 mutants killed) → measured remote-UAT evidence →
+Noah's UAT.
 
 Noah ruled (2026-07-25): round 7 is **automatic rails↔physics switching**
 ("so the user doesn't have to press P, like KSP based on altitude from
@@ -98,7 +108,7 @@ traced pass with the hysteresis band measured, five warp factors
 digit-identical, a whole burn with no mode command, authority through
 save/load, per-body thresholds):
 https://claude.ai/code/artifact/ee3878a8-f49d-4a78-b318-d31b7ce1dbab —
-verdict pending.*
+PASSED 2026-07-25.*
 
 ## Phase 6 round 6 — audio playback — UAT PASS (Noah, 2026-07-25)
 
