@@ -175,12 +175,38 @@ public static class TrajectoryPredictor
         CelestialBody parent, in OrbitalElements elements, SimClock clock, SimTime startTick)
     {
         ArgumentNullException.ThrowIfNull(parent);
+        return parent.Atmosphere is null
+            ? null
+            : NextRadiusCrossing(parent, elements, clock, startTick, parent.AtmosphereTopRadius);
+    }
+
+    /// <summary>
+    /// First tick strictly inside <paramref name="radius"/> at or after
+    /// <paramref name="startTick"/>, or null when the orbit never dips that
+    /// low. The generalization of <see cref="NextAtmosphereEntry"/> (round 7):
+    /// the mode controller schedules the same exact-tick forced rails→physics
+    /// event against a body's PHYSICS altitude, which for an airless body is
+    /// the only such boundary there is.
+    /// </summary>
+    /// <remarks>
+    /// Analytic inbound crossing seeding an integer-tick bisection, so the
+    /// answer is a tick index and not a float time — that is what makes it
+    /// survive 1e6× warp. The FP-boundary guards below were bought with a
+    /// prior review (wf_c4f034e1-cf8) and are unchanged; only the radius they
+    /// solve against is now a parameter.
+    /// </remarks>
+    public static SimTime? NextRadiusCrossing(
+        CelestialBody parent, in OrbitalElements elements, SimClock clock, SimTime startTick,
+        double radius)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
         ArgumentNullException.ThrowIfNull(clock);
         elements.Validate();
+        if (!double.IsFinite(radius) || radius <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(radius), radius,
+                "Crossing radius must be finite and > 0.");
 
-        if (parent.Atmosphere is null)
-            return null;
-        double rTop = parent.AtmosphereTopRadius;
+        double rTop = radius;
         if (elements.PeriapsisRadius >= rTop)
             return null;
 

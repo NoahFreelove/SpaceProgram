@@ -48,11 +48,12 @@ public static class SaveGame
                 vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsPosition) : null,
                 vessel.Mode == VesselMode.Physics ? ToVec(vessel.PhysicsVelocity) : null,
                 vessel.Mode == VesselMode.Landed ? ToVec(vessel.LandedBodyFixedPosition) : null,
-                vessel.Mode == VesselMode.Landed ? vessel.TouchdownSpeed : null));
+                vessel.Mode == VesselMode.Landed ? vessel.TouchdownSpeed : null,
+                vessel.ModeIsEngineManaged));
         }
 
         var dto = new SaveDto(
-            Version: 4,   // v4 (Phase 9b): terrain + sea level (v3: Phase 8 peaks)
+            Version: 5,   // v5 (round 7): mode authority (v4: terrain + sea level)
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels);
@@ -69,7 +70,7 @@ public static class SaveGame
         // Older versions rejected without migration — same rule and
         // rationale as v1→v2: no shipped saves exist (v4 pre-ratified with
         // the Phase 9b data package, 2026-07-16).
-        if (dto.Version != 4)
+        if (dto.Version != 5)
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
         StarSystem system = StarSystem.LoadFromJson(
@@ -102,6 +103,7 @@ public static class SaveGame
             }
             // After the mode is established: EnterPhysics zeroes peaks.
             vessel.RestorePeaks(v.PeakDynamicPressure, v.PeakHeatFluxProxy);
+            vessel.SetModeAuthority(v.ModeIsEngineManaged);
             controller.Register(vessel);
         }
         return new LoadResult(system, clock, controller);
@@ -195,5 +197,8 @@ public static class SaveGame
         double DragArea,
         double PeakDynamicPressure, double PeakHeatFluxProxy,
         OrbitDto Orbit, VecDto? Position, VecDto? Velocity,
-        VecDto? LandedBodyFixed, double? TouchdownSpeed);
+        VecDto? LandedBodyFixed, double? TouchdownSpeed,
+        // Round 7: who owns the mode. Saved because otherwise a reload would
+        // hand a deliberately-flown vessel back to automatic switching (§38).
+        bool ModeIsEngineManaged);
 }

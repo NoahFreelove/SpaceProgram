@@ -15,7 +15,7 @@ namespace Engine.Sim;
 /// <remarks>
 /// Schema (all numbers double, case-insensitive property names):
 /// <code>
-/// { "name": "...", "mu": ..., "radius": ...,
+/// { "name": "...", "mu": ..., "radius": ..., "physicsAltitude": ...,
 ///   "rotation": { "period":, "epochAngle":, "axis": [x,y,z], "epoch": },
 ///   "atmosphere": { "seaLevelDensity":, "scaleHeight":, "topAltitude":,
 ///                   "composition": "..." },
@@ -29,7 +29,10 @@ namespace Engine.Sim;
 /// `rotation` and `atmosphere` are optional on any body (Phase 7):
 /// rotation.axis defaults to +Y (ecliptic normal), negative period spins
 /// retrograde, and a tidally locked moon simply sets period = its orbital
-/// period.
+/// period. `physicsAltitude` (round 7) is optional too: it defaults to the
+/// atmosphere top, or to 2% of the radius on an airless body, and is the
+/// height below which vessels are integrated rather than propagated
+/// analytically (PRECISION.md §38).
 /// </remarks>
 public sealed class StarSystem
 {
@@ -105,7 +108,7 @@ public sealed class StarSystem
 
         var body = new CelestialBody(
             dto.Name, dto.Mu, dto.Radius, parent, orbit, rotation, atmosphere,
-            terrain, dto.SeaLevel);
+            terrain, dto.SeaLevel, dto.PhysicsAltitude);
         if (!byName.TryAdd(dto.Name, body))
             throw new InvalidDataException($"Duplicate body name '{dto.Name}'.");
 
@@ -130,6 +133,7 @@ public sealed class StarSystem
         AtmosphereDto? Atmosphere,
         TerrainDto? Terrain,
         double? SeaLevel,
+        double? PhysicsAltitude,
         BodyDto[]? Children);
 
     private sealed record TerrainDto(

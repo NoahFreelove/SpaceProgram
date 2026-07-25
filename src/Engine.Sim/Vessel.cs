@@ -185,6 +185,18 @@ public sealed class Vessel
 
     // ---- chokepoint-only mutators (Invariant 7) -------------------------
 
+    /// <summary>
+    /// Whether the ENGINE owns this vessel's mode (round 7, §38). True by
+    /// default and for every engine-initiated transition; an explicit
+    /// <see cref="SimulationModeController.SwitchToPhysics"/> clears it — the
+    /// caller asked for physics, so the engine will not take it away again.
+    /// <see cref="SimulationModeController.SwitchToRails"/> hands ownership
+    /// back. Saved, so a reload cannot change who owns what.
+    /// </summary>
+    public bool ModeIsEngineManaged { get; private set; } = true;
+
+    internal void SetModeAuthority(bool engineManaged) => ModeIsEngineManaged = engineManaged;
+
     internal void EnterPhysics(in OrbitalState state)
     {
         PhysicsPosition = state.Position;

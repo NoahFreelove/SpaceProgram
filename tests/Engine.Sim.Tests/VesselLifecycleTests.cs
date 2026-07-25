@@ -289,11 +289,12 @@ public class VesselLifecycleTests
         Assert.Equal(debris.PhysicsVelocity, loadedDebris.PhysicsVelocity);
 
         // Older saves are rejected without migration (v2 ratified
-        // 2026-07-13; v3→v4 with the Phase 9b terrain data package).
-        string asV3 = first.Replace("\"version\": 4", "\"version\": 3")
-                           .Replace("\"Version\": 4", "\"Version\": 3");
-        Assert.NotEqual(first, asV3);
-        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV3));
+        // 2026-07-13; v3→v4 with the Phase 9b terrain data package; v4→v5
+        // with round 7's mode authority).
+        string asV4 = first.Replace("\"version\": 5", "\"version\": 4")
+                           .Replace("\"Version\": 5", "\"Version\": 4");
+        Assert.NotEqual(first, asV4);
+        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV4));
 
         // (f) tail: frozen while LANDED — bit-unchanged across further sim —
         // then zeroed by the next physics entry (takeoff).

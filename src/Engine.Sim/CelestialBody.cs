@@ -19,7 +19,8 @@ public sealed class CelestialBody
         string name, double gravitationalParameter, double radius,
         CelestialBody? parent, OrbitalElements? orbit,
         BodyRotation? rotation = null, AtmosphereModel? atmosphere = null,
-        TerrainModel? terrain = null, double? seaLevelAltitude = null)
+        TerrainModel? terrain = null, double? seaLevelAltitude = null,
+        double? physicsAltitude = null)
     {
         rotation?.Validate();
         atmosphere?.Validate();
@@ -42,6 +43,9 @@ public sealed class CelestialBody
         if (seaLevelAltitude is { } sea
             && (!double.IsFinite(sea) || sea <= -radius))
             throw new ArgumentOutOfRangeException(nameof(seaLevelAltitude));
+        if (physicsAltitude is { } pa && (!double.IsFinite(pa) || pa <= 0.0))
+            throw new ArgumentOutOfRangeException(nameof(physicsAltitude), pa,
+                "Physics altitude must be finite and > 0.");
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Body needs a name.", nameof(name));
         if (!double.IsFinite(gravitationalParameter) || gravitationalParameter <= 0.0)
@@ -70,6 +74,14 @@ public sealed class CelestialBody
         Atmosphere = atmosphere;
         Terrain = terrain;
         SeaLevelAltitude = seaLevelAltitude;
+        // Round 7: below this altitude a vessel must be integrated. Where the
+        // body has air the answer already exists — the atmosphere top, which
+        // rails cannot represent anyway (Phase 7). Airless bodies fall back to
+        // a scale-free fraction of the radius, which is a game-feel choice,
+        // not physics, and is overridable per body.
+        PhysicsAltitude = physicsAltitude
+            ?? atmosphere?.TopAltitude
+            ?? DefaultPhysicsAltitudeFraction * radius;
         SoiRadius = parent is null
             ? double.PositiveInfinity
             : orbit!.Value.SemiMajorAxis *
@@ -136,6 +148,40 @@ public sealed class CelestialBody
     /// boundary below which rails propagation is forbidden (Phase 7).</summary>
     public double AtmosphereTopRadius =>
         Radius + (Atmosphere?.TopAltitude ?? 0.0);
+
+    /// <summary>
+    /// Fraction of the radius used as the physics altitude when a body has
+    /// neither air nor an explicit value: 2%, scale-free so it means the same
+    /// thing for a 10 km asteroid and a 70 000 km gas giant. Terra's 2% is
+    /// 127 km against a real 140 km atmosphere top — close enough that the
+    /// default reads as "the height where a landing approach begins".
+    /// </summary>
+    public const double DefaultPhysicsAltitudeFraction = 0.02;
+
+    /// <summary>How far above <see cref="PhysicsEntryRadius"/> a vessel must
+    /// climb before it may return to rails. 10% of the entry altitude — a
+    /// constant, not a knob (Invariant 10): without it a grazing orbit would
+    /// flip modes every few ticks.</summary>
+    public const double PhysicsExitMargin = 1.1;
+
+    /// <summary>
+    /// Altitude above the datum sphere below which a vessel must run in
+    /// PHYSICS mode (PRECISION.md §38). From JSON, else the atmosphere top,
+    /// else <see cref="DefaultPhysicsAltitudeFraction"/> × radius.
+    /// </summary>
+    /// <remarks>Measured from <see cref="Radius"/>, the same reference the
+    /// atmosphere uses. <see cref="SeaLevelAltitude"/> is Phase 9b's OCEAN
+    /// surface, which is a different thing and deliberately not the
+    /// datum here.</remarks>
+    public double PhysicsAltitude { get; }
+
+    /// <summary>Radius at or below which a rails vessel is forced into
+    /// PHYSICS.</summary>
+    public double PhysicsEntryRadius => Radius + PhysicsAltitude;
+
+    /// <summary>Radius at or above which a coasting PHYSICS vessel may return
+    /// to rails — the hysteresis band's upper edge.</summary>
+    public double PhysicsExitRadius => Radius + PhysicsAltitude * PhysicsExitMargin;
 
     /// <summary>Direct satellites, in load order.</summary>
     public IReadOnlyList<CelestialBody> Children => _children;
