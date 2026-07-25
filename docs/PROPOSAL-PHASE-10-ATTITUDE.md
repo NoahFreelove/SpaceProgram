@@ -1,11 +1,22 @@
 # PROPOSAL — Phase 10: attitude dynamics & multi-part mass properties
 
-**Status: INTERFACE PROPOSAL, awaiting Noah's approval. Nothing is
-implemented.** The contract's "interface first" rule applies to phases, and
-Noah chose this phase from the option that spelled it out. This document is
-the standalone deliverable: public interfaces as C# definitions with XML doc
-comments, the decisions behind them, and the acceptance criteria. Review,
-edit, veto — implementation begins only after approval.
+**Status: ACCEPTED as Phase 10 — interfaces approved by Noah 2026-07-25
+("Go"), all eleven decisions ratified as ruled in §13, plus the five
+sub-decisions in §14. Implementation follows under the standing delegation.**
+
+The contract's "interface first" rule applies to phases, and Noah chose this
+phase from the option that spelled it out; he then asked for the decisions to
+be made rather than posed ("make all the decisions you think are reasonable
+and echo them to me"), approved the set unchanged, and this document is now
+the design record. Numerics land in PRECISION.md §39; the round's decisions
+and evidence in docs/REVIEW-QUEUE.md.
+
+One thing changed between the proposal and the ruling, and is corrected in
+place below rather than quietly: `CenterOfPressure` is a public settable
+property on `Vessel`, not a `SetCenterOfPressure` chokepoint method — it is a
+game-supplied aerodynamic property, which is exactly what `DragArea` already
+is, and inventing a chokepoint call for it would break that precedent for no
+gain.
 
 Written against commit `3a55595`, 421 tests green.
 
@@ -307,8 +318,10 @@ public sealed class Vessel
     /// drag at the centre of mass exactly as Phase 7 does today. When set,
     /// drag acts at this point and its offset from the centre of mass produces
     /// aerodynamic torque — this is what makes a capsule fly retrograde and a
-    /// nose-heavy rocket flip (decision 3).</summary>
-    public Vec3d? CenterOfPressure { get; }
+    /// nose-heavy rocket flip (decision 3). Public and settable like
+    /// <see cref="DragArea"/>, which is the same kind of game-supplied
+    /// aerodynamic property; validated finite.</summary>
+    public Vec3d? CenterOfPressure { get; set; }
 
     /// <summary>Total commanded thrust, N, across BOTH paths — the legacy
     /// scalar or the sum over throttled thrusters. Round 7's automatic
@@ -401,10 +414,6 @@ public sealed class SimulationModeController
     /// <see cref="Vessel.ThrustNewtons"/> is non-zero (decision 2), or a
     /// non-empty list is mounted on a vessel with no inertia tensor.</exception>
     public void SetThrusters(Vessel vessel, IReadOnlyList<Thruster> thrusters);
-
-    /// <summary>Body-fixed centre of pressure, or null to apply drag at the
-    /// centre of mass (Phase 7 behaviour, the default).</summary>
-    public void SetCenterOfPressure(Vessel vessel, in Vec3d? centerOfPressure);
 
     /// <summary>Phase 8 separation, plus the debris's rigid properties. When
     /// <paramref name="debrisProperties"/> is null the debris is a point mass
@@ -606,12 +615,14 @@ constraint solver; SAS/autopilot controllers (a game builds those on
 decision 3); per-part drag or heating; aerodynamic damping derivatives;
 gravity-gradient and magnetic torques; flexible bodies; rails-mode rotation.
 
-## 13. Decisions for Noah — ratify or veto
+## 13. Decisions — ALL RATIFIED (Noah, 2026-07-25)
 
-Each is stated with my recommendation and what changes if you rule the other
-way. Numbers 1, 2 and 3 are the ones I would most like you to look at.
+Noah asked for these to be ruled rather than posed, then approved the set
+unchanged. Each keeps the reasoning and the cost of the ruling below, because
+the cost is what a future session needs to know before changing one. **Flag
+before changing any of them.**
 
-1. **Depletion does NOT scale the tensor.** *(Recommend.)* Burning from 2000 kg
+1. **Depletion does NOT scale the tensor.** *(RATIFIED.)* Burning from 2000 kg
    to 200 kg leaves `Inertia` exactly as the game last set it, so a rocket that
    sheds 90% of its mass stays 10× too hard to rotate until the game calls
    `SetMassProperties` again. The alternative is to scale I linearly with mass,
@@ -621,60 +632,78 @@ way. Numbers 1, 2 and 3 are the ones I would most like you to look at.
    centre at all). The engine cannot know the shape, so it should not pretend.
    Recomputing per tick is a `MassProperties.Combine` call over a few dozen
    parts — cheap, and it is the same call the builder already makes.
-   **Ruling the other way:** the engine stores a reference mass alongside the
-   tensor and scales; acceptance (e) inverts.
 2. **Legacy thrust and thrusters are mutually exclusive, enforced loudly.**
-   *(Recommend.)* `SetThrusters` throws if legacy thrust is live; setting
+   *(RATIFIED.)* `SetThrusters` throws if legacy thrust is live; setting
    legacy thrust throws if thrusters are mounted. The alternative — thrusters
    silently win — is one less exception but hides a real bug, and this repo
    fails loudly by precedent. Migration for a game is one thruster at the
    centre of mass. Every existing demo and test is untouched either way.
-3. **Centre of pressure IN, attitude-dependent drag area OUT.** *(Recommend
-   in.)* One nullable body-fixed vector and one cross-product term buys the
-   single most game-visible consequence of this phase: capsules that fly
+3. **Centre of pressure IN, attitude-dependent drag area OUT.** *(RATIFIED.)* One nullable
+   body-fixed vector and one cross-product term buys the single most game-visible consequence of this phase: capsules that fly
    retrograde, rockets that flip when they get nose-heavy. What it does NOT
    buy is drag *magnitude* varying with attitude — `DragArea` stays the scalar
    Cd·A it has been since Phase 7, so a capsule feels the same drag broadside
    as nose-on. That is a stated simplification, not an oversight, and widening
    it later is additive. Also honest: with no damping term, a statically
    stable body oscillates about retrograde forever instead of settling. Real
-   air damps it; we do not model that. **Striking this** removes one field and
-   one term; nothing else in the proposal changes.
-4. **No engine-side control-torque cap.** *(Recommend.)* Reaction-wheel and RCS
+   air damps it; we do not model that — a game that wants settling adds its own
+   rate-damping term through `ControlTorque`.
+4. **No engine-side control-torque cap.** *(RATIFIED.)* Reaction-wheel and RCS
    authority is game policy, exactly like the ratified propellant stance; the
-   game clamps before setting. **Ruling the other way** adds a per-vessel
-   `MaxControlTorque` with a componentwise clamp and one more saved field.
-5. **Per-thruster exhaust velocity.** *(Recommend.)* RCS and a main engine
+   game clamps before setting.
+5. **Per-thruster exhaust velocity.** *(RATIFIED.)* RCS and a main engine
    differ ~3× in Isp; one vessel-wide vₑ would mis-bill propellant whenever
    both fire. Costs one double per thruster.
-6. **Rails freezes orientation, preserves ω.** *(Recommend.)* Honest and cheap;
+6. **Rails freezes orientation, preserves ω.** *(RATIFIED.)* Honest and cheap;
    the alternative is analytic torque-free rotation, which exists in closed
    form only for the axisymmetric case and would be inconsistent for everything
    else.
 7. **LANDED co-rotates analytically; takeoff inherits the parent's ω.**
-   *(Recommend.)* The attitude analogue of the ratified ω × r rule.
-8. **A null inertia tensor means attitude is not simulated.** *(Recommend.)*
+   *(RATIFIED.)* The attitude analogue of the ratified ω × r rule.
+8. **A null inertia tensor means attitude is not simulated.** *(RATIFIED.)*
    This is what makes "no behaviour change for existing vessels" structural
    rather than a test result, and it keeps point-mass vessels first-class.
 9. **Names:** `InertiaTensor`, `MassProperties`, `AttitudeState`, `Thruster`,
    `RigidState`, `RigidProperties`, `SetAttitude`, `SetThrusters`,
-   `SetCenterOfPressure`, `SetThrottle`, `CommandedThrustNewtons`. Veto freely.
+   `SetThrottle`, `CommandedThrustNewtons` — all stand. Flagged at ruling time
+   as the two most likely to draw a later veto: `RigidProperties` (plumbing;
+   `VesselRigidBody` was the alternative) and `CommandedThrustNewtons`
+   (precise but long).
 10. **Semi-definite at construction, definite at the chokepoint; the triangle
-    inequality is not enforced.** *(Recommend.)* Composition intermediates are
+    inequality is not enforced.** *(RATIFIED.)* Composition intermediates are
     legitimately singular (a point mass, a rod), so `InertiaTensor` admits
     them and `SetMassProperties` is where invertibility is demanded. A physical
     tensor also satisfies Ixx + Iyy ≥ Izz and its permutations; enforcing that
     would reject deliberately unphysical game tensors and is not needed for the
     solver to be total, so it is documented rather than checked.
-11. **`InertiaTensor` and `MassProperties` live in Engine.Core.** *(Recommend.)*
+11. **`InertiaTensor` and `MassProperties` live in Engine.Core.** *(RATIFIED.)*
     Pure math, no sim concepts. The alternative is Engine.Sim beside `Vessel`.
 
-## 14. What ships when this is approved
+## 14. Sub-decisions ruled alongside — also RATIFIED
+
+Smaller than §13 and ruled without being posed separately, but recorded
+because each is load-bearing somewhere:
+
+- **Body frame: −Z is the nose.** Documentation only — the engine never reads
+  it, since thrusters carry their own body-fixed directions. Mirrors the world
+  convention in PRECISION §1 so the two never disagree on paper.
+- **The quaternion is renormalized once per COMPLETED step**, not per RK4
+  stage. Per-stage normalization would distort the derivative estimates it is
+  meant to protect.
+- **`RigidProperties` is a `readonly ref struct`** holding a
+  `ReadOnlySpan<Thruster>` — no allocation on the per-substep path, and no
+  hidden mutable state for determinism to trip over.
+- **`Separate` does not model the ω × r velocity split** between the two new
+  centres of mass. The ratified Phase 8 stance is that the halves are
+  coincident at the split tick; a rotational velocity difference would
+  contradict a coincident position. Debris inherits orientation and ω.
+- **Save v6 rejects v5** without migration — the standing rule since v1→v2.
+
+## 15. What ships
 
 Per the standing rhythm: implementation → acceptance pins → ONE adversarial
 review (3 opus finders + high-effort sonnet refuters, worktree-isolated) →
 fixes red-first with mutation verification → measured evidence artifact →
-REVIEW-QUEUE entry listing every decision above for ratify-or-veto → Noah's
-UAT. Plus PRECISION.md §39 (tensor inverse method, normalization cadence,
+REVIEW-QUEUE entry recording every decision → Noah's UAT. Plus PRECISION.md §39 (tensor inverse method, normalization cadence,
 measured conservation and norm-drift thresholds, Dzhanibekov reference
 provenance) and an ARCHITECTURE-NOTES entry.

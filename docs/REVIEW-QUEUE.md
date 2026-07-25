@@ -1,13 +1,15 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 10 — attitude dynamics — INTERFACE PROPOSAL, AWAITING APPROVAL (2026-07-25)
+## Phase 10 — attitude dynamics — INTERFACES APPROVED, IMPLEMENTING (2026-07-25)
 
-**Nothing is implemented.** The contract's interface-first rule applies to
-phases, and Noah picked this phase from the option that spelled that out. The
-deliverable is `docs/PROPOSAL-PHASE-10-ATTITUDE.md`: public interfaces as C#
-definitions with XML doc comments, 11 decisions, 11 acceptance criteria, a
-demo sketch, and an explicit out-of-scope list. Implementation begins only on
-approval.
+**Noah approved the interfaces and ratified all eleven decisions unchanged
+("Go", 2026-07-25),** having asked for them to be ruled rather than posed.
+Design record: `docs/PROPOSAL-PHASE-10-ATTITUDE.md` — public interfaces as C#
+definitions with XML doc comments, the eleven rulings in §13, five
+sub-decisions in §14, eleven acceptance criteria in §10, a demo sketch, and an
+explicit out-of-scope list. One correction folded in at ruling time:
+`CenterOfPressure` is a public settable property on `Vessel` like `DragArea`,
+not a chokepoint method.
 
 What it proposes, in one line each: `InertiaTensor` + `MassProperties` in
 Engine.Core (symmetry structural, parallel-axis composition helper);
