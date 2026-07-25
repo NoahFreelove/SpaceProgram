@@ -1023,3 +1023,79 @@ capture harness measured the mismatch before the review reported it. The
 park point is now stored parent-relative and recomposed each frame
 (Invariant 3's discipline, applied game-side): measured doppler then
 matched AL's own formula to within 0.7% across the fly-away.
+
+## §38 — Automatic mode switching: thresholds, hysteresis, authority (Phase 6 round 7)
+
+**The boundary already existed.** Phase 7 forces RAILS → PHYSICS at the
+exact tick a rails orbit crosses a body's atmosphere top, because rails
+cannot represent drag. Round 7 keeps that rule (it is not optional) and
+generalizes the *radius* it solves against, so an airless body has a
+boundary too. `TrajectoryPredictor.NextRadiusCrossing` is the old
+`NextAtmosphereEntry` with the radius lifted into a parameter; the FP
+guards bought by review wf_c4f034e1-cf8 are unchanged, and the old entry
+point delegates.
+
+**Where the threshold comes from**, in order: an explicit
+`physicsAltitude` in the system JSON; else the atmosphere top; else
+`0.02 × radius`. The fraction is a game-feel choice, not physics, and it
+is scale-free so it means the same thing for a 10 km asteroid and a
+70 000 km gas giant. In the demo system it gives Terra 140 km (its air),
+Luna 34.7 km and Hermia 48.8 km — landing-approach heights. Altitudes
+are measured from `Radius`, the datum the atmosphere already uses;
+`SeaLevelAltitude` is Phase 9b's *ocean* surface and deliberately not the
+reference here.
+
+**Hysteresis.** Enter at `Radius + physicsAltitude`, return to rails at
+`Radius + physicsAltitude × 1.1`. A single threshold makes a grazing
+orbit flip modes every few ticks. The 10% margin is a constant, not a
+knob (Invariant 10).
+
+**Thrust implies physics.** A RAILS vessel commanded to thrust switches
+on that tick. Rails is an analytic conic; a burn cannot be expressed in
+it. This is the trigger that actually removes the keypress — the altitude
+rule alone still leaves you pressing P to burn from a 400 km orbit. The
+inverse holds: when thrust returns to zero and the vessel is clear of the
+band, the engine hands it back to rails, and warp is available again.
+
+**Mode authority — the design correction.** The first draft returned
+EVERY coasting physics vessel to rails as soon as it was clear. That
+broke six existing tests and would have made `SwitchToPhysics` useless:
+you would call it and get yanked back a tick later. The fix is to record
+*who owns the mode*. An explicit `SwitchToPhysics` clears
+`Vessel.ModeIsEngineManaged` — the caller asked for physics, so automatic
+switching will not take it away; `SwitchToRails` hands ownership back.
+Engine-initiated entries (threshold crossing, thrust) stay engine-managed
+and return on their own. With that rule in place all 155 pre-existing sim
+tests passed unchanged, which is the strongest evidence the semantics are
+right.
+
+Authority is **saved** (schema v5; older versions rejected without
+migration, the standing rule). Without it, a reload would hand a
+deliberately-flown vessel back to automatic switching and the trajectory
+would diverge from the pre-save run — exactly what Phase 5 exists to
+prevent.
+
+**Manual rails inside the band is refused, not remembered.** With the
+policy on, a manual `SwitchToRails` below the threshold would be undone
+at the next tick. Remembering that the caller asked would mean more
+saved state; refusing by name costs nothing, cannot diverge across a
+reload, and reads the same way as Phase 7's existing refusal inside an
+atmosphere. `AutoModeSwitching = false` is the documented override.
+
+**Exactness.** Entry is an exact-tick scheduled event, so 1e6× warp
+cannot step over it — pinned not by comparing entry ticks (the tick a
+call *ends* on depends on `Advance`'s remainder re-clamp) but by the
+stronger property: the trajectory 500 ticks after the crossing is
+**bit-identical** at 1× and at 1e6×. Exit is detected at the integration
+substep that satisfies the condition and the conic is recovered from
+THAT state with THAT epoch, so the exit is independent of how many ticks
+the surrounding chunk happened to cover. Element recovery can throw in
+the parabolic band; the vessel simply stays in PHYSICS and is retried
+next chunk — automatic switching must never be able to crash a running
+simulation.
+
+**Consequence to know.** Forced entry applies to every registered vessel,
+not a focused one (Phase 7's existing uniform rule), so a background
+vessel whose periapsis dips into the band puts the whole simulation under
+the 100× physics warp cap until it leaves. The escape hatch is the
+existing `Remove()`.

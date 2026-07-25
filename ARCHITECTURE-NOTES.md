@@ -413,3 +413,35 @@ call `SoundData.ToMono()` before uploading; doppler doing nothing is the
 DEFAULT (factor 0 — 343 m/s is degenerate at orbital speed, §37); a WAV
 that loads elsewhere but not here = the refusal message names the
 format tag or bit depth we do not accept.
+
+## Phase 6 round 7 — automatic mode switching (2026-07-25)
+
+What exists: `CelestialBody.PhysicsAltitude` (JSON `physicsAltitude`, else
+the atmosphere top, else 2% of the radius) with `PhysicsEntryRadius` /
+`PhysicsExitRadius` straddling it; `TrajectoryPredictor.NextRadiusCrossing`
+(the generalized `NextAtmosphereEntry`, which now delegates);
+`SimulationModeController.AutoModeSwitching` (default true) driving two
+triggers — an exact-tick forced entry when a rails orbit crosses the
+threshold, and an immediate entry when a rails vessel is commanded to
+thrust — plus the return trip when a managed vessel is clear and coasting;
+`Vessel.ModeIsEngineManaged`, saved (schema v5). Demo.Phase4: hold F from
+rails and it flies; release and warp is available again. Numerics: §38.
+
+The two decisions to understand:
+1. **Mode authority.** An explicit `SwitchToPhysics` means the CALLER owns
+   the mode and the engine will not take it back; engine-initiated entries
+   stay engine-managed and return on their own. Without this the first
+   draft yanked every coasting vessel onto rails and broke six existing
+   tests — with it, all 155 passed unchanged.
+2. **Thrust implies physics.** The altitude rule alone would still leave
+   you pressing P to burn from a high orbit. Commanding thrust on rails is
+   asking for something rails cannot do, so the controller switches at that
+   tick — and hands the vessel back when the burn ends.
+
+Debug pointers: warp stuck at 100× = some vessel is inside its parent's
+physics altitude (the overlay in Demo.Phase4 prints the threshold and the
+current altitude); "below X's physics altitude" on `SwitchToRails` = the
+policy would undo it, set `AutoModeSwitching = false` to override; a
+vessel that will not return to rails by itself = it reads "manual" in the
+demo overlay, i.e. someone called `SwitchToPhysics` (press P again); a
+save from before this round = v4, rejected without migration.

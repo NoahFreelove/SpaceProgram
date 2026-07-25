@@ -214,6 +214,7 @@ public sealed class Phase4App : IEngineApp
             case Key.K: ToggleParkedListener(); break;
             case Key.J: ToggleDoppler(); break;
             case Key.M: _muted = !_muted; break;
+            case Key.A: _controller.AutoModeSwitching = !_controller.AutoModeSwitching; break;
         }
     }
 
@@ -303,8 +304,11 @@ public sealed class Phase4App : IEngineApp
     public void FixedTick()
     {
         // Consume the command channel; thrust state is then pure sim input.
+        // Round 7: thrust is commanded in RAILS too — the controller switches
+        // the vessel to physics on the tick it sees thrust, so the demo no
+        // longer has to press P first.
         bool burn = _thrustCommandPending;
-        if (_vessel.Mode == VesselMode.Physics && burn &&
+        if (_vessel.Mode != VesselMode.Landed && burn &&
             _vessel.MassKg > PropellantFloorKg &&
             TryBurnDirection(out Vec3d direction))
         {
@@ -335,7 +339,9 @@ public sealed class Phase4App : IEngineApp
     {
         try
         {
-            var state = new OrbitalState(_vessel.PhysicsPosition, _vessel.PhysicsVelocity);
+            OrbitalState state = _vessel.Mode == VesselMode.Physics
+                ? new OrbitalState(_vessel.PhysicsPosition, _vessel.PhysicsVelocity)
+                : _vessel.ParentRelativeState(_clock.CurrentSeconds);
             direction = ManeuverFrame.ToInertial(BurnDirections[_burnDirectionIndex].Pnr, state);
             return true;
         }
@@ -644,9 +650,14 @@ public sealed class Phase4App : IEngineApp
         ImGui.Begin("Phase 4 — physics & mode transitions");
 
         ImGui.SeparatorText("Vessel");
-        ImGui.Text($"mode = {_vessel.Mode}   SOI = {_vessel.Parent.Name}");
+        OrbitalState rel0 = _vessel.ParentRelativeState(t);
+        ImGui.Text($"mode = {_vessel.Mode} ({(_vessel.ModeIsEngineManaged ? "engine" : "manual")})" +
+                   $"   SOI = {_vessel.Parent.Name}");
+        double altitudeKm = (rel0.Position.Length - _vessel.Parent.Radius) / 1000.0;
+        ImGui.Text($"physics below {_vessel.Parent.PhysicsAltitude / 1000.0:N0} km" +
+                   $"   (now {altitudeKm:N0} km)   auto = {(_controller.AutoModeSwitching ? "on" : "off")} (A)");
         ImGui.Text($"mass = {_vessel.MassKg:N1} kg   thrust = {_vessel.ThrustNewtons:N0} N");
-        OrbitalState rel = _vessel.ParentRelativeState(t);
+        OrbitalState rel = rel0;
         ImGui.Text($"alt = {(rel.Position.Length - _vessel.Parent.Radius) / 1000.0:N1} km   |v| = {rel.Velocity.Length:N1} m/s");
         if (DisplayElements(t) is { } elements)
         {
@@ -693,8 +704,15 @@ public sealed class Phase4App : IEngineApp
         ImGui.Text("P: rails <-> physics    1-6: burn direction    hold F: burn (physics)");
         ImGui.Text("- =: throttle    L: Luna transfer (rails)    , . / : warp    Esc: quit");
         ImGui.Text("K: park the listener    J: doppler    M: mute    (--no-audio starts silent)");
+        ImGui.Text("A: automatic mode switching (P still forces it either way)");
 
         ImGui.SeparatorText("Acceptance script");
+        ImGui.TextWrapped("0. Round 7: just hold F from rails — the engine switches to physics " +
+            "on the tick it sees thrust and hands the vessel back to rails when you release, so " +
+            "warp is available again immediately. Lower Pe below the physics altitude shown " +
+            "above and it enters by itself at the exact crossing tick, at any warp. P still " +
+            "forces the mode manually, and a vessel you put in physics yourself STAYS there " +
+            "(mode reads 'manual') until you press P again.");
         ImGui.TextWrapped("1. P to physics, hold F ~30 s: watch the Ap marker slide along the " +
             "live line and its km readout climb. Try 1-6 on the gizmo: RETRO lowers Pe, " +
             "NML tilts the plane, RAD rotates the line. 2. P back to rails: elements " +
