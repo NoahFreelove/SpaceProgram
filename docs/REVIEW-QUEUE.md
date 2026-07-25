@@ -1,6 +1,113 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 10 — attitude dynamics — INTERFACES APPROVED, IMPLEMENTING (2026-07-25)
+## Phase 10 — attitude dynamics — IMPLEMENTED, AWAITING UAT (2026-07-25)
+
+**Status: shipped and green, with ONE step of the standing rhythm deliberately
+NOT taken — see "Adversarial review" below. Noah's UAT is the next gate.**
+
+Evidence (measured, published):
+<https://claude.ai/code/artifact/ac237625-44d3-4898-bd8f-e258db79f362>
+
+**494 tests green** (Core 75, Rendering 118, Platform 80, Sim 221 + 1 skipped
+generator), up from 421. Main is clean.
+
+### What shipped
+
+`InertiaTensor` and `MassProperties` in Engine.Core — six stored components so
+asymmetry is unrepresentable, positive-SEMI-definite at construction so
+point-mass composition intermediates are legal, parallel-axis composition that
+never sorts. `QuatD` gains componentwise `+`, scalar `*`, and
+`Derivative(ω)`. `AttitudeState` and `Thruster` in Engine.Sim. `Vessel` gains
+`CenterOfMass`, a nullable `Inertia`, mounted `Thrusters` with `SetThrottle`,
+public `ControlTorque` and `CenterOfPressure`, `Orientation` /
+`AngularVelocityBody` with a Previous pair for interpolation,
+`CommandedThrustNewtons`, and `ParentRelativeAttitude`. The chokepoint gains
+`SetMassProperties(MassProperties)`, `SetAttitude`, `SetThrusters`, and debris
+rigid properties on `Separate`. Euler's equations and quaternion kinematics ride
+the EXISTING RK4. Save schema v6. Demo.Phase10.
+
+### The three headline numbers
+
+- Same engine, same propellant, two mounts: **0° turned** (on the centre of
+  mass, ω bit-exactly zero) versus **22.82°** (1.2 m off-axis).
+- Torque-free asymmetric body over a simulated hour: ‖L‖ drifts **2.561e-10**
+  and E_rot **4.840e-10** — matching the independent stdlib-Python RK4 to four
+  significant digits.
+- LANDED pose bit-identical after 20 × `Advance(1e6)`; the quarter-day pose
+  matches the analytic quarter turn to `|dot| − 1 = −1.11e-16`.
+
+### Decisions to ratify or veto
+
+All eleven from §13 of the design record plus the five sub-decisions in §14 were
+ruled at Noah's instruction and approved before implementation. Two are worth
+re-reading now that they have a cost attached in code:
+
+1. **Depletion never scales the tensor.** Measured: a vessel burning 2000 → 1360
+   kg keeps exactly the tensor it was given, so it stays harder to rotate than it
+   should be until the game recomposes.
+2. **Legacy thrust and mounted thrusters throw at each other.** Nothing existing
+   is affected — but any game code that sets both now fails loudly.
+
+Two more decided during implementation, flagged here because they were NOT in
+the approved interface:
+
+3. **Attitude operations require an inertia tensor.** `SetAttitude` and
+   `SetThrusters` throw without one, and a vessel with a null tensor reports the
+   identity pose in EVERY mode — including LANDED, where it would otherwise
+   co-rotate. This is the strict reading of decision 8, chosen so a point-mass
+   vessel can never silently start rotating.
+4. **`SetMassProperties` clearing a tensor zeroes the spin** rather than
+   throwing, and refuses outright if thrusters are mounted.
+
+### Adversarial review — NOT RUN, and why
+
+The standing rhythm calls for ONE adversarial review here (3 opus finders plus
+high-effort sonnet refuters, worktree-isolated) before UAT. **This session's
+operating instructions forbid launching workflows or subagents unless Noah asks
+for them,** so that step was skipped rather than taken silently. In its place:
+
+- a self-review pass that found and closed two real latent defects (a
+  non-zero quaternion "zero derivative", and a spinning attitude storable on a
+  vessel with no inertia tensor), both now test-pinned;
+- three mutants applied to the shipped source and killed, each restored by the
+  exact inverse edit and verified byte-identical;
+- one genuine weakness found in my OWN test suite by that mutation pass — the
+  Dzhanibekov flip does not discriminate the sign of `ω × (I·ω)`, because the
+  instability is time-symmetric. The test now pins the handedness as well.
+
+**Say the word and I will run the full adversarial review before you spend time
+on UAT.** It is the one piece of the ratified rhythm this round is missing.
+
+### UAT steps
+
+```
+dotnet test                                    # expect 494 green
+dotnet run --project demos/Demo.Phase10
+```
+
+In the demo:
+
+1. **Hold SPACE.** The craft torques over — the engine is mounted 1.2 m
+   off-axis. Watch `omega body` and the torque line in the pane.
+2. **Press M, then hold SPACE again.** Same engine, same thrust, now on the
+   centre of mass: it pushes dead straight and the torque line reads zero. That
+   one comparison is the whole phase.
+3. **Press X** to kill rotation, then **I/K, J/L, U/O** to fly it on RCS alone.
+4. **Press C** repeatedly. The centre of mass walks aft as a draining tank would;
+   the mount does not move, but its arm and torque do.
+5. **Press D.** An asymmetric body spun about its intermediate axis. It flips
+   about every 4 s and keeps flipping, while ‖L‖ and E_rot hold — the drift
+   figures in the pane stay at 1e-10.
+6. **Press R.** A capsule released 120° off retrograde with its centre of
+   pressure aft swings around to meet the airflow, then keeps swinging: there is
+   no damping term, by ratified decision.
+7. **Press N** to return to the orbit scenario.
+
+Then confirm the two things that should NOT have changed: `Demo.Phase4` and
+`Demo.Phase8` fly exactly as before (every pre-Phase-10 vessel is a point mass
+and never enters the rotational path).
+
+## Phase 10 — attitude dynamics — interfaces approved (2026-07-25)
 
 **Noah approved the interfaces and ratified all eleven decisions unchanged
 ("Go", 2026-07-25),** having asked for them to be ruled rather than posed.

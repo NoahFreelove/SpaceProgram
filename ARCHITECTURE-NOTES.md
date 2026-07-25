@@ -445,3 +445,36 @@ policy would undo it, set `AutoModeSwitching = false` to override; a
 vessel that will not return to rails by itself = it reads "manual" in the
 demo overlay, i.e. someone called `SwitchToPhysics` (press P again); a
 save from before this round = v4, rejected without migration.
+
+## Phase 10 — attitude dynamics & multi-part mass properties (2026-07-25)
+
+Vessels rotate. `InertiaTensor` and `MassProperties` (Engine.Core) let the
+game compose a part tree into ONE aggregate — mass, body-fixed centre of mass,
+tensor about that centre — and hand it over; the engine never learns what a
+part is. `Thruster` is a body-fixed (point, direction, newtons, vₑ, throttle),
+so where you mount an engine now decides how the craft flies. Euler's equations
+and quaternion kinematics ride the EXISTING RK4, so one integrator advances the
+whole state and determinism is unchanged.
+
+Two things to understand:
+
+**A null inertia tensor means attitude is not simulated.** That is what makes
+"no behaviour change for pre-Phase-10 vessels" structural rather than a test
+result — a point-mass vessel never enters the rotational branch, reports the
+identity pose in every mode, and cannot be given a spin by any path (the
+invariant is enforced in `EnterPhysics`, so separation from a spinning source
+and save files both obey it). The Phase 4/7 integrator overloads forward into
+the shared core and are pinned to the BIT by `LegacyIntegratorGoldenTests`,
+whose constants were captured before the file was touched — a self-comparison
+would have proved nothing.
+
+**`PhysicsPosition` is the CENTRE OF MASS.** Always was; for a point mass they
+coincide, which is why nothing moved. But with a centre-of-mass offset the
+body-frame origin — and the mesh — sits at `PhysicsPosition − q·CenterOfMass`,
+and placing it is the game's job. Changing the offset moves the model relative
+to the trajectory, never the trajectory relative to the world.
+
+Per-mode attitude, all through the Invariant-7 chokepoint: PHYSICS integrates
+it, RAILS freezes the pose and preserves ω as a value, LANDED co-rotates
+analytically with the parent (bit-exact at 1e6× warp) and takeoff inherits the
+parent's ω, the way position already inherits ω × r. Save schema v6.

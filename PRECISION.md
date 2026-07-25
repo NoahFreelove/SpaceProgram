@@ -1156,3 +1156,127 @@ killed, every restore verified.
 returns to rails on its own once clear — which is what keeps warp
 available after a staging event, but it does differ from Phase 8's
 "spawns a PHYSICS vessel" reading. Flagged in the queue.
+
+## §39 — Attitude dynamics: Euler integration, tensor inversion, normalization (Phase 10)
+
+Design record: `docs/PROPOSAL-PHASE-10-ATTITUDE.md` (all eleven decisions
+ratified 2026-07-25). Every number below was measured on this machine by
+`AttitudeEvidence` (a skipped generator in the Sim tests, flipped to `[Fact]`
+to regenerate), not estimated.
+
+**One integrator, not two.** Orientation and body-frame angular velocity ride
+the SAME RK4 as position/velocity/mass. There is no second timestep, no
+sub-stepping for rotation, and no way for the two halves to land on different
+ticks. The Phase 4/7 overloads forward into that shared core with no rigid
+body attached; `LegacyIntegratorGoldenTests` pins their output to the BIT
+using constants captured from the build at commit `832e4a8`, before
+`PhysicsIntegrator.cs` was touched. Comparing the old path against the new one
+would have been circular, which is why the pin is a golden value instead.
+
+**Euler's equations in the body frame,** `ω̇ = I⁻¹(τ − ω × Iω)`, with the
+tensor constant because the body frame is where it is constant. Quaternion
+kinematics `q̇ = ½·q⊗(ω, 0)` — the pure quaternion multiplies on the RIGHT
+because ω is body-frame; with a world-frame ω it would multiply on the left,
+and the two are not interchangeable. Pinned by
+`QuatDTests.Derivative_UsesBodyFrameOmega_RightMultiplication`, which asserts
+the left-multiplied form is NOT equal.
+
+**Measured conservation, torque-free asymmetric body** (I = diag(1000, 2000,
+3000) kg·m², ω₀ = (0.3, 0.7, 0.1) rad/s, dt = 0.02, one simulated hour,
+driven through the real controller):
+
+| quantity | value at 1 h | relative drift |
+|---|---|---|
+| ‖L‖ | 1462.8738834580993 | 2.561e-10 |
+| E_rot | 549.9999997337951 | 4.840e-10 |
+
+The offline stdlib-Python RK4 in `tools/make_attitude_reference.py` drifts
+**2.561e-10 and 4.840e-10** over the same hour — the same figures to four
+significant digits, which is the honest statement of the bound: this
+integrator conserves as well as RK4 at this step size can, and no better.
+The acceptance threshold is therefore **1e-9 relative over one hour at
+dt = 0.02**, a factor of ~2 above the floor rather than an arbitrary round
+number. Both quantities drift secularly, as RK4 must; there is no symplectic
+structure here and none is claimed.
+
+**Dzhanibekov as a discriminator, and its limit.** Spin about the intermediate
+axis flips at t = 2.076 s and again at 6.227 s (dt = 0.001), matching the
+offline reference to 2 ms. Mutation testing found that the TIMING alone does
+not pin the sign of `ω × (I·ω)`: the flip is time-symmetric, so a flipped sign
+still flips, on the same schedule. What discriminates is the handedness — ω at
+the first flip is (5.000243940404453, −0.007780517249195184,
+−2.88674785087253), and that is now pinned too. Stated because a test that
+looks decisive and is not is worse than no test.
+
+**Tensor inversion by closed-form cofactors.** `InertiaTensor.Solve` forms the
+adjugate and divides once by the determinant: branch-free and pivot-free once
+entered, so it is bit-reproducible (Invariant 6). An LDLᵀ with pivoting would
+branch on data and is rejected for that reason alone. `Determinant` is computed
+by the SAME cofactor expansion, so `IsInvertible` can never accept a tensor
+that `Solve` then throws on. Cost is ~30 flops per RK4 stage per vessel —
+negligible against the gravity and drag terms, and it buys not having to cache
+an inverse that would then have to be invalidated.
+
+**Semi-definite at construction, definite at the chokepoint.** A point mass has
+zero inertia about the axis through it, and a rod of point masses has zero
+about the rod; both are legitimate composition intermediates, so
+`InertiaTensor` admits them with a scale-relative tolerance of **1e-12** on the
+principal minors (composition sums round, and an exactly-singular tensor can
+land a few ULP negative — rejecting that would make the parallel-axis theorem
+unusable). Strict invertibility is demanded exactly once, in
+`SimulationModeController.SetMassProperties`, where the game hands over a
+vessel's aggregate. The triangle inequality on the principal moments is
+documented but NOT enforced (ratified decision 10).
+
+**Quaternion normalization once per COMPLETED step,** never per stage:
+per-stage normalization would distort the derivative estimates it is meant to
+protect. Measured worst `|‖q‖ − 1|` over a simulated hour of asymmetric
+tumbling: **2.220446049250313e-16** — one ULP, not a drift budget. The
+acceptance threshold is 1e-12, which is slack by four orders of magnitude and
+would catch a normalization that was removed or moved.
+
+**Torque geometry is exact where it can be.** A thruster mounted AT the centre
+of mass has a bit-exactly zero arm, so its torque is bit-exactly `Vec3d.Zero` —
+measured: ω = (0, 0, 0) and 0° turned after a 10 s burn. The same engine
+mounted 1.2 m off-axis gives ω = (0, 14.999999999999872, 0) rad/s and 22.82°
+turned, on identical mass and identical propellant spend (1899.9999999999773 kg
+both times). That pair of lines is the phase in one measurement.
+
+**LANDED attitude is analytic, like LANDED position.** The pose is frozen into
+the body-fixed frame at touchdown and composed with the parent's spin on read,
+so it costs one quaternion multiply and is exact at any warp. Measured: the
+frozen pose is bit-identical after 20 × `Advance(1_000_000)` at 1e6× warp, and
+the quarter-sidereal-day pose matches the analytic quarter turn with
+`|dot| − 1 = −1.11e-16`. Takeoff inherits ω_world =
+(−3.39e-21, 7.292115857915991e-05, 3.39e-21) against a parent spin of
+(0, 7.292115857915991e-05, 0) — exact in the spin component, with the two
+zeros carrying the rounding of the body-frame round trip.
+
+**Aerodynamic torque, and what it is not.** Drag acts at
+`Vessel.CenterOfPressure` when set, giving `(cop − com) × F_drag`; the
+acceleration expression is untouched from Phase 7 to the bit, and the force is
+recomputed separately for the torque so it cannot perturb it. `DragArea` stays
+the scalar Cd·A, so drag MAGNITUDE does not vary with attitude — a capsule
+feels the same drag broadside as nose-on. Measured, released 119.84° off
+retrograde: a centre of pressure 4 m downwind swings to **0.53°** and back to
+120.27°; 4 m upwind stays in **[119.68°, 179.95°]**, running away to the
+opposite equilibrium. There is no damping term, so the stable case oscillates
+forever rather than settling — a ratified consequence of decision 3, not an
+oversight. A game that wants settling adds rate damping through
+`ControlTorque`.
+
+**Depletion never scales the tensor** (ratified decision 1). Measured cost,
+stated plainly: a vessel burning 2000 → 1360 kg keeps the tensor it was given,
+so it stays harder to rotate than it should be until the game recomposes. The
+engine cannot know how the tanks drain, and a uniform scale would hold the
+centre of mass still, which is precisely the effect a builder wants to feel.
+
+**Determinism and saves.** Two identical scripted runs (throttle steps,
+periodic control torque, 800 ticks) agree exactly, and save → load → save is
+byte-identical at 3074 bytes on schema v6. Attitude is written in every mode:
+rails freezes it, and a frozen value is still state. v5 is rejected without
+migration — the standing rule.
+
+**Warp.** Attitude advances only in PHYSICS, already capped at 100× (§30).
+Substep length is unchanged, so accuracy per sim-second stays
+warp-independent. Nothing new.
