@@ -832,8 +832,13 @@ public sealed class SimulationModeController
     /// <remarks>The orientation is normalized on entry: a non-unit input is a
     /// composition artefact, not a mistake, so it is fixed rather than
     /// refused.</remarks>
+    /// <remarks>LANDED: the pose is stored BODY-FIXED, so a craft repointed on
+    /// the pad keeps turning with the ground and stays exact under any warp.
+    /// The angular velocity of a landed vessel is the parent's, analytically,
+    /// so a non-zero spin is refused rather than silently overwritten.</remarks>
     /// <exception cref="InvalidOperationException">The vessel has no inertia
-    /// tensor — attitude is not simulated for it (decision 8).</exception>
+    /// tensor — attitude is not simulated for it (decision 8) — or a non-zero
+    /// spin was asked of a LANDED vessel.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Non-finite input, or an
     /// orientation of zero length.</exception>
     public void SetAttitude(Vessel vessel, in QuatD orientation, in Vec3d angularVelocityBody)
@@ -855,7 +860,27 @@ public sealed class SimulationModeController
             throw new ArgumentOutOfRangeException(nameof(angularVelocityBody),
                 angularVelocityBody.ToString(), "Angular velocity must be finite.");
 
-        vessel.SetAttitudeInternal(orientation.Normalized(), angularVelocityBody);
+        QuatD normalized = orientation.Normalized();
+        if (vessel.Mode == VesselMode.Landed)
+        {
+            // Adversarial review, finding 2: this used to write only the
+            // PHYSICS-side fields, which the LANDED read path never consults —
+            // so pointing a rocket on the pad silently did nothing, and
+            // takeoff carried the touchdown pose instead. LANDED keeps its
+            // pose in the rotating frame, so convert into it exactly as
+            // touchdown does.
+            if (angularVelocityBody != Vec3d.Zero)
+                throw new InvalidOperationException(
+                    $"'{vessel.Name}' is landed, so its angular velocity is the parent's " +
+                    $"(ω × r comes for free); {angularVelocityBody} cannot be imposed on it. " +
+                    "Pass Vec3d.Zero, or take off first with SwitchToPhysics.");
+            vessel.SetLandedOrientationInternal(
+                vessel.Parent.Rotation is { } rotation
+                    ? rotation.OrientationAt(_clock.CurrentSeconds).Conjugate() * normalized
+                    : normalized);
+        }
+
+        vessel.SetAttitudeInternal(normalized, angularVelocityBody);
     }
 
     /// <summary>

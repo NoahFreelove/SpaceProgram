@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text.RegularExpressions;
 using Engine.Core;
 using Engine.Sim;
 using Xunit;
@@ -583,6 +585,222 @@ public class AttitudeModeTests
 
         Assert.Null(vessel.Inertia);
         Assert.Equal(Vec3d.Zero, vessel.AngularVelocityBody);
+    }
+
+    // ---- adversarial review regressions ---------------------------------
+    // Every test below reproduces a defect the Phase 10 review confirmed.
+    // Each names its finding; the queue entry records the mutation each kills.
+
+    [Fact]
+    public void SaveLoadSave_IsByteIdentical_AfterTheTensorIsClearedOnAPhysicsVessel()
+    {
+        // Finding 1. SaveGame.Save wrote vessel.Orientation unconditionally,
+        // but EnterPhysics forced AttitudeState.Identity whenever the tensor
+        // was null — so a PHYSICS vessel whose tensor had been cleared lost
+        // its stored pose on load and the re-save differed, breaking Phase 5
+        // acceptance (a) and Phase 10 acceptance (f). Three code paths
+        // disagreed about what a null tensor means; the rule is now one rule,
+        // enforced in one place: no tensor means no attitude at all.
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        Vessel vessel = Orbiting(system, controller);
+        controller.SetMassProperties(vessel, Stack());
+        controller.SwitchToPhysics(vessel);
+        controller.SetAttitude(vessel, QuatD.FromYawPitchRoll(0.4, 0.9, -1.2), Vec3d.Zero);
+
+        // Allowed by the chokepoint, and documented to zero the spin.
+        controller.SetMassProperties(vessel, MassProperties.PointMass(2000.0, Vec3d.Zero));
+
+        Assert.Null(vessel.Inertia);
+        Assert.Equal(QuatD.Identity, vessel.Orientation);
+        Assert.Equal(Vec3d.Zero, vessel.AngularVelocityBody);
+        Assert.Equal(AttitudeState.Identity, vessel.ParentRelativeAttitude(clock.CurrentSeconds));
+
+        string first = SaveGame.Save(system, clock, controller);
+        SaveGame.LoadResult loaded = SaveGame.Load(first);
+        string second = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller);
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void SetAttitude_OnALandedVessel_ActuallyRepointsIt()
+    {
+        // Finding 2. SetAttitude succeeded on a LANDED vessel and did
+        // nothing observable: it wrote fields that the LANDED read path never
+        // consults, so a rocket on the pad could not be pointed — and takeoff
+        // carried the old pose into PHYSICS. The design record calls this API
+        // "the only way a game can point a craft somewhere without torquing
+        // it there", so the fix is to honour it, not to refuse it.
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        Vessel vessel = Landed(system, controller);
+        var requested = QuatD.FromAxisAngle(new Vec3d(1.0, 2.0, 3.0).Normalized(), 1.0);
+
+        controller.SetAttitude(vessel, requested, Vec3d.Zero);
+
+        // Observable through the documented read path, at the tick it was set.
+        AttitudeState pose = vessel.ParentRelativeAttitude(clock.CurrentSeconds);
+        AssertVec(requested.Rotate(Vec3d.UnitX), pose.Orientation.Rotate(Vec3d.UnitX), 1e-12);
+        AssertVec(requested.Rotate(Vec3d.UnitZ), pose.Orientation.Rotate(Vec3d.UnitZ), 1e-12);
+
+        // It keeps co-rotating from the NEW pose, not the touchdown one.
+        controller.Advance(50_000);   // 1000 s: Terra turns 0.0729 rad
+        AttitudeState later = vessel.ParentRelativeAttitude(clock.CurrentSeconds);
+        Assert.True(Vec3d.Dot(later.Orientation.Rotate(Vec3d.UnitX),
+                              requested.Rotate(Vec3d.UnitX)) < 0.9999,
+            "the pose must turn with the ground, not stay put");
+
+        // And takeoff inherits it.
+        controller.SwitchToPhysics(vessel);
+        AssertVec(later.Orientation.Rotate(Vec3d.UnitX),
+                  vessel.Orientation.Rotate(Vec3d.UnitX), 1e-9);
+    }
+
+    [Fact]
+    public void SetAttitude_OnALandedVessel_RefusesASpin()
+    {
+        // Finding 2, other half: a landed vessel's angular velocity is the
+        // parent's, analytically. Accepting a spin would be accepting a value
+        // that ParentRelativeAttitude overwrites on the next read.
+        (StarSystem system, _, SimulationModeController controller) = Setup();
+        Vessel vessel = Landed(system, controller);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            controller.SetAttitude(vessel, QuatD.Identity, new Vec3d(0.0, 0.3, 0.0)));
+    }
+
+    [Fact]
+    public void AcceptanceJ_TheFrozenPoseIsContinuousWithTheTouchdownPose()
+    {
+        // Finding 5. None of the (j) tests compared the LANDED pose against
+        // the pose the vessel actually had at touchdown, so dropping the
+        // .Conjugate() in the freeze (storing R·q instead of R⁻¹·q) left all
+        // 494 tests green while the reported pose jumped discontinuously by
+        // twice the planet's rotation since epoch — unbounded in touchdown
+        // time.
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        CelestialBody terra = system["Terra"];
+        double apoapsis = terra.Radius + 1.0e5;
+        const double periapsis = 5.0e6;
+        var orbit = new OrbitalElements(
+            0.5 * (apoapsis + periapsis),
+            (apoapsis - periapsis) / (apoapsis + periapsis),
+            0.0, 0.0, 0.0, Math.PI, 0.0, terra.GravitationalParameter);
+        var vessel = new Vessel("Lander", terra, orbit);
+        controller.Register(vessel);
+        controller.SetMassProperties(vessel, Stack());
+        controller.SwitchToPhysics(vessel);
+
+        // Nothing torques this vessel on the way down (no thrusters, no
+        // control torque, no centre of pressure), so the pose it carries into
+        // touchdown is exactly the one released here.
+        var released = QuatD.FromAxisAngle(Vec3d.UnitZ, 0.4);
+        controller.SetAttitude(vessel, released, Vec3d.Zero);
+
+        int safety = 0;
+        while (vessel.Mode != VesselMode.Landed && safety++ < 400_000)
+            controller.Advance(1);
+        Assert.Equal(VesselMode.Landed, vessel.Mode);
+        Assert.True(clock.CurrentSeconds > 300.0,
+            $"touchdown must be late enough for the planet to have turned; t = {clock.CurrentSeconds}");
+
+        // The freeze is a change of FRAME, not of pose: at the touchdown tick
+        // the vessel points exactly where it pointed one tick earlier.
+        AttitudeState pose = vessel.ParentRelativeAttitude(clock.CurrentSeconds);
+        AssertVec(released.Rotate(Vec3d.UnitX), pose.Orientation.Rotate(Vec3d.UnitX), 1e-5);
+        AssertVec(released.Rotate(Vec3d.UnitZ), pose.Orientation.Rotate(Vec3d.UnitZ), 1e-5);
+    }
+
+    [Fact]
+    public void Load_RejectsAThrusterMountedOnAVesselWithNoInertiaTensor()
+    {
+        // Finding 6. SaveGame.Load called SetThrustersInternal unconditionally,
+        // skipping the refusal SimulationModeController.SetThrusters enforces.
+        // A hand-edited save could therefore produce a vessel whose thrusters
+        // are commanded (so it is pinned in PHYSICS forever, both auto-switch
+        // triggers reading CommandedThrustNewtons) but produce no force and
+        // burn no propellant, because the integrator's thruster branch needs
+        // the tensor.
+        string save = SaveWithThruster();
+        string corrupted = Regex.Replace(
+            save, "\"Inertia\":\\s*\\{[^}]*\\}", "\"Inertia\": null");
+        Assert.Contains("\"Inertia\": null", corrupted);
+
+        InvalidDataException error =
+            Assert.Throws<InvalidDataException>(() => SaveGame.Load(corrupted));
+        Assert.Contains("inertia tensor", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void Load_RejectsAVesselCommandingBothLegacyThrustAndThrusters()
+    {
+        // Finding 6, same hole: decision 2 makes the two thrust paths mutually
+        // exclusive and the chokepoint refuses the combination from both
+        // directions, but Load enforced neither.
+        string save = SaveWithThruster();
+        // "MaxThrustNewtons" (the thruster's own field) cannot match: the
+        // pattern requires a quote immediately before the name.
+        string corrupted = new Regex("\"ThrustNewtons\":\\s*0(\\.0)?")
+            .Replace(save, "\"ThrustNewtons\": 9000", 1);
+        Assert.Contains("\"ThrustNewtons\": 9000", corrupted);
+
+        InvalidDataException error =
+            Assert.Throws<InvalidDataException>(() => SaveGame.Load(corrupted));
+        Assert.Contains("mutually exclusive", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void DragTorqueArm_IsMeasuredFromTheCentreOfMass_NotTheBodyOrigin()
+    {
+        // Finding 8. Every centre-of-pressure test set the centre of mass to
+        // exactly Vec3d.Zero, so the arm `cop - com` could be replaced by
+        // `cop` with all 223 Sim tests still green. Two vessels with the SAME
+        // arm but different absolute geometry must fly identically.
+        QuatD offCentre = ReentryPose(com: new Vec3d(0.0, 0.0, 0.5),
+                                      cop: new Vec3d(0.0, 0.0, -2.0));
+        QuatD atOrigin = ReentryPose(com: Vec3d.Zero,
+                                     cop: new Vec3d(0.0, 0.0, -2.5));
+        Assert.Equal(offCentre, atOrigin);   // same arm ⇒ bit-identical flight
+
+        // And a different arm really does fly differently, so the equality
+        // above is a measurement rather than a tautology.
+        QuatD shorterArm = ReentryPose(com: Vec3d.Zero, cop: new Vec3d(0.0, 0.0, -2.0));
+        Assert.NotEqual(offCentre, shorterArm);
+    }
+
+    /// <summary>A save containing one PHYSICS vessel with a tensor and one
+    /// mounted, throttled thruster — the legal starting point the corruption
+    /// tests edit by hand.</summary>
+    private static string SaveWithThruster()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
+        Vessel vessel = Orbiting(system, controller);
+        controller.SetMassProperties(vessel, Stack());
+        controller.SwitchToPhysics(vessel);
+        controller.SetThrusters(vessel, [
+            new Thruster(new Vec3d(0.7, 0.0, -6.0), -Vec3d.UnitZ, 20_000.0, 3000.0, 1.0),
+        ]);
+        return SaveGame.Save(system, clock, controller);
+    }
+
+    /// <summary>Orientation after a fixed spell of atmospheric flight with the
+    /// given centre of mass and centre of pressure.</summary>
+    private static QuatD ReentryPose(Vec3d com, Vec3d cop)
+    {
+        (StarSystem system, _, SimulationModeController controller) = Setup();
+        CelestialBody terra = system["Terra"];
+        var orbit = new OrbitalElements(
+            terra.Radius + 1.0e5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            terra.GravitationalParameter);
+        var vessel = new Vessel("Capsule", terra, orbit) { DragArea = 12.0 };
+        controller.Register(vessel);
+        controller.SetMassProperties(vessel, new MassProperties(
+            2000.0, com, InertiaTensor.FromPrincipalMoments(3000.0, 3000.0, 1500.0)));
+        controller.SwitchToPhysics(vessel);
+        vessel.CenterOfPressure = cop;
+        controller.SetAttitude(vessel, QuatD.FromAxisAngle(Vec3d.UnitX, 1.05), Vec3d.Zero);
+
+        controller.Advance(200);
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+        return vessel.Orientation;
     }
 
     // ---- helpers ---------------------------------------------------------

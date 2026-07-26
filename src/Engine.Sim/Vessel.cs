@@ -429,11 +429,7 @@ public sealed class Vessel
         PhysicsPosition = state.Position;
         PhysicsVelocity = state.Velocity;
         PreviousPhysicsPosition = state.Position;
-        // A vessel with no rotational inertia cannot be spinning, whatever the
-        // caller hands in — separation inheriting a spinning source's ω, or a
-        // save file carrying one. The invariant is enforced HERE so no entry
-        // path can bypass it (decision 8).
-        AttitudeState entering = Inertia is null ? AttitudeState.Identity : attitude;
+        AttitudeState entering = Admissible(attitude);
         Orientation = entering.Orientation;
         PreviousOrientation = entering.Orientation;
         AngularVelocityBody = entering.AngularVelocityBody;
@@ -525,10 +521,27 @@ public sealed class Vessel
         Inertia = inertia;
         if (inertia is null)
         {
-            // A body with no rotational inertia cannot be spinning.
-            AngularVelocityBody = Vec3d.Zero;
+            // Clearing the tensor clears the whole attitude, pose included —
+            // not just the spin. ParentRelativeAttitude already reports
+            // AttitudeState.Identity for a tensor-less vessel in every mode,
+            // so leaving a pose in the field made it unobservable state that
+            // SaveGame nonetheless wrote out, and save→load→save stopped being
+            // byte-identical (adversarial review, finding 1).
+            AttitudeState entering = Admissible(default);
+            Orientation = entering.Orientation;
+            PreviousOrientation = entering.Orientation;
+            AngularVelocityBody = entering.AngularVelocityBody;
         }
     }
+
+    /// <summary>Decision 8 in ONE place: a vessel with no rotational inertia
+    /// has no attitude — identity pose, zero spin — whatever a caller hands
+    /// in. Every write path routes through here, so no entry (separation from
+    /// a spinning source, a save file, a mass-property change) can leave a
+    /// tensor-less vessel holding an attitude that
+    /// <see cref="ParentRelativeAttitude"/> would refuse to report.</summary>
+    private AttitudeState Admissible(in AttitudeState attitude) =>
+        Inertia is null ? AttitudeState.Identity : attitude;
 
     internal void SetThrustersInternal(IReadOnlyList<Thruster> thrusters)
     {
@@ -538,14 +551,17 @@ public sealed class Vessel
 
     internal void SetAttitudeInternal(in QuatD orientation, in Vec3d angularVelocityBody)
     {
-        Orientation = orientation;
-        PreviousOrientation = orientation;
-        AngularVelocityBody = angularVelocityBody;
+        AttitudeState entering = Admissible(new AttitudeState(orientation, angularVelocityBody));
+        Orientation = entering.Orientation;
+        PreviousOrientation = entering.Orientation;
+        AngularVelocityBody = entering.AngularVelocityBody;
     }
 
-    /// <summary>Save-load restore of the LANDED body-fixed pose (schema v6),
+    /// <summary>Writes the LANDED body-fixed pose: what
+    /// <see cref="SimulationModeController.SetAttitude"/> repoints a craft on
+    /// the ground with, and the save-load restore path for schema v6,
     /// alongside <see cref="EnterLanded"/>.</summary>
-    internal void RestoreLandedOrientation(in QuatD bodyFixedOrientation) =>
+    internal void SetLandedOrientationInternal(in QuatD bodyFixedOrientation) =>
         LandedBodyFixedOrientation = bodyFixedOrientation;
 
     /// <summary>Folds one substep's atmospheric readouts into the running

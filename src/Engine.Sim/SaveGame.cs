@@ -112,7 +112,36 @@ public static class SaveGame
             vessel.SetRigidPropertiesInternal(
                 FromVec(v.CenterOfMass), v.Inertia?.ToTensor());
             if (v.Thrusters.Count > 0)
-                vessel.SetThrustersInternal(ThrusterDto.ToThrusters(v.Thrusters));
+            {
+                // Deserialization is an entry path like any other, so it owes
+                // the same refusals SimulationModeController.SetThrusters
+                // makes — otherwise a hand-edited save produces a vessel that
+                // is pinned in PHYSICS by CommandedThrustNewtons while the
+                // integrator applies no force and burns no propellant
+                // (adversarial review, finding 6).
+                if (v.Inertia is null)
+                    throw new InvalidDataException(
+                        $"Vessel '{v.Name}' mounts {v.Thrusters.Count} thruster(s) but has no " +
+                        "inertia tensor, so there is nothing for them to torque.");
+                if (v.ThrustNewtons != 0.0)
+                    throw new InvalidDataException(
+                        $"Vessel '{v.Name}' commands {v.ThrustNewtons} N of legacy thrust AND " +
+                        "mounts thrusters; the two paths are mutually exclusive (decision 2).");
+                List<Thruster> thrusters = ThrusterDto.ToThrusters(v.Thrusters);
+                foreach (Thruster thruster in thrusters)
+                {
+                    try
+                    {
+                        thruster.Validate();
+                    }
+                    catch (ArgumentOutOfRangeException ex)
+                    {
+                        throw new InvalidDataException(
+                            $"Vessel '{v.Name}' has an invalid thruster: {ex.Message}", ex);
+                    }
+                }
+                vessel.SetThrustersInternal(thrusters);
+            }
             vessel.CenterOfPressure = v.CenterOfPressure is null ? null : FromVec(v.CenterOfPressure);
             vessel.ControlTorque = FromVec(v.ControlTorque);
 

@@ -53,6 +53,52 @@ def tensor_add(a, b):
     return {k: a[k] + b[k] for k in a}
 
 
+def matrix_of(t):
+    """The six stored components as the 3x3 matrix. Off-diagonals are NEGATED
+    on the way in: the stored Ixy is +int xy dm, the matrix entry is -Ixy."""
+    return [[t["ixx"], -t["ixy"], -t["ixz"]],
+            [-t["ixy"], t["iyy"], -t["iyz"]],
+            [-t["ixz"], -t["iyz"], t["izz"]]]
+
+
+def components_of(m):
+    """Inverse of matrix_of."""
+    return dict(ixx=m[0][0], iyy=m[1][1], izz=m[2][2],
+                ixy=-m[0][1], ixz=-m[0][2], iyz=-m[1][2])
+
+
+def rotation_matrix(axis, angle):
+    """Rodrigues: the ACTIVE rotation of a vector by `angle` about the unit
+    `axis`, right-handed — the same convention as QuatD.Rotate (Hamilton)."""
+    n = math.sqrt(dot(axis, axis))
+    k = [axis[i] / n for i in range(3)]
+    c, s, t = math.cos(angle), math.sin(angle), 1.0 - math.cos(angle)
+    return [
+        [c + t * k[0] * k[0], t * k[0] * k[1] - s * k[2], t * k[0] * k[2] + s * k[1]],
+        [t * k[1] * k[0] + s * k[2], c + t * k[1] * k[1], t * k[1] * k[2] - s * k[0]],
+        [t * k[2] * k[0] - s * k[1], t * k[2] * k[1] + s * k[0], c + t * k[2] * k[2]],
+    ]
+
+
+def mat_mul(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)]
+            for i in range(3)]
+
+
+def transpose(m):
+    return [[m[j][i] for j in range(3)] for i in range(3)]
+
+
+def rotated(t, axis, angle):
+    """R.I.R^T — the tensor of a part whose own frame is rotated by R relative
+    to the vessel frame, re-expressed in the vessel frame. The TRANSPOSED form
+    R^T.I.R is what a one-token slip produces; it differs only in the SIGN of
+    the products of inertia for a rotation about a principal axis, which is
+    why the pin uses a general axis."""
+    r = rotation_matrix(axis, angle)
+    return components_of(mat_mul(mat_mul(r, matrix_of(t)), transpose(r)))
+
+
 # --------------------------------------------------------------------------
 # 1. composition references
 # --------------------------------------------------------------------------
@@ -152,6 +198,31 @@ def main():
     print(f"#   com  = ({com[0]!r}, {com[1]!r}, {com[2]!r})")
     for k in ("ixx", "iyy", "izz", "ixy", "ixz", "iyz"):
         print(f"#   {k} = {stack[k]!r}")
+
+    # The rotated-part case. A GENERAL axis, so all three products of inertia
+    # are non-zero and the transposed conjugation R^T.I.R is detectable in
+    # every component rather than only in a sign.
+    own = dict(ixx=100.0, iyy=200.0, izz=300.0, ixy=0.0, ixz=0.0, iyz=0.0)
+    axis, angle = [1.0, 2.0, 3.0], 0.7
+    rot = rotated(own, axis, angle)
+    print("# rotated part: diag(100, 200, 300) turned 0.7 rad about (1,2,3)")
+    for k in ("ixx", "iyy", "izz", "ixy", "ixz", "iyz"):
+        print(f"#   {k} = {rot[k]!r}")
+    wrong = components_of(mat_mul(mat_mul(transpose(rotation_matrix(axis, angle)),
+                                          matrix_of(own)),
+                                  rotation_matrix(axis, angle)))
+    print("#   (the TRANSPOSED conjugation R^T.I.R would give, for contrast:)")
+    for k in ("ixx", "iyy", "izz", "ixy", "ixz", "iyz"):
+        print(f"#   {k} = {wrong[k]!r}")
+
+    # And the same part mounted off-axis: rotation THEN parallel-axis shift,
+    # which is what MassProperties.Part composes.
+    offset = [0.4, -1.1, 2.0]
+    mounted = tensor_add(rot, point_mass_tensor(50.0, offset))
+    print("# mounted part: the same, 50 kg, centred at (0.4, -1.1, 2.0),")
+    print("#               expressed about the ORIGIN of the vessel frame")
+    for k in ("ixx", "iyy", "izz", "ixy", "ixz", "iyz"):
+        print(f"#   {k} = {mounted[k]!r}")
 
     print()
     print("# ---- 2. torque-free asymmetric body (acceptance b) " + "-" * 24)

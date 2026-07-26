@@ -135,6 +135,36 @@ public class MassPropertiesTests
     }
 
     [Fact]
+    public void Part_MountedAtAGeneralAngle_MatchesTheOfflineReference()
+    {
+        // Adversarial review, finding 3/4: the only rotated-part test used a
+        // 90° turn about Z, a case that is bit-identical under transposing the
+        // conjugation inside InertiaTensor.Rotated — so the game-facing
+        // mounting API's frame direction was unpinned. This is the composed
+        // act a builder actually performs: rotate the part's own tensor into
+        // the vessel frame, THEN shift it by the parallel-axis theorem.
+        //
+        // Reference: tools/make_attitude_reference.py, "mounted part"
+        // (stdlib Python — no SciPy on this machine).
+        var own = InertiaTensor.FromPrincipalMoments(100.0, 200.0, 300.0);
+        var offset = new Vec3d(0.4, -1.1, 2.0);
+        var rotation = QuatD.FromAxisAngle(new Vec3d(1.0, 2.0, 3.0).Normalized(), 0.7);
+
+        MassProperties part = MassProperties.Part(50.0, offset, rotation, own);
+
+        // Part reports the tensor about the PART's centre; the reference is
+        // about the vessel-frame origin, so shift it there to compare.
+        InertiaTensor aboutOrigin = part.InertiaAboutCom!.Value.Shifted(50.0, -offset);
+
+        Assert.Equal(414.98597100762356, aboutOrigin.Ixx, 1e-11);
+        Assert.Equal(378.2467921455299, aboutOrigin.Iyy, 1e-11);
+        Assert.Equal(343.76723684684646, aboutOrigin.Izz, 1e-11);
+        Assert.Equal(23.817463857111036, aboutOrigin.Ixy, 1e-11);
+        Assert.Equal(-19.13565958934531, aboutOrigin.Ixz, 1e-11);
+        Assert.Equal(-119.63146889008422, aboutOrigin.Iyz, 1e-11);
+    }
+
+    [Fact]
     public void Part_PointMassStaysNull()
     {
         MassProperties part = MassProperties.Part(

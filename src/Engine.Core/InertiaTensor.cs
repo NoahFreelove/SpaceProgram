@@ -104,7 +104,15 @@ public readonly record struct InertiaTensor
         get
         {
             double minor2 = Ixx * Iyy - Ixy * Ixy;
-            return Ixx > 0.0 && minor2 > 0.0 && Determinant > 0.0;
+            double det = Determinant;
+            // Finiteness is checked as well as positivity: a tensor with
+            // components near double.MaxValue overflows the cofactor
+            // determinant to +∞, which passes `> 0.0`. Solve refuses a
+            // non-finite determinant, so without this the chokepoint would
+            // accept a tensor the integrator then throws on mid-Advance.
+            return Ixx > 0.0 && double.IsFinite(Ixx)
+                && minor2 > 0.0 && double.IsFinite(minor2)
+                && det > 0.0 && double.IsFinite(det);
         }
     }
 

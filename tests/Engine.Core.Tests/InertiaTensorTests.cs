@@ -174,6 +174,73 @@ public class InertiaTensorTests
     }
 
     [Fact]
+    public void Rotated_ConjugatesInTheRIRtDirection_NotItsTranspose()
+    {
+        // Adversarial review, finding 3/4: acceptance (c) claimed the
+        // rotated-part case was pinned, but every test of Rotated used a
+        // rotation about a principal axis, where R·I·Rᵀ and Rᵀ·I·R differ only
+        // in the sign of the products of inertia — and no test asserted a
+        // product's sign. Swapping the two rotations in Rotated left all 494
+        // tests green. A general axis makes the transposition visible in all
+        // six components at once.
+        //
+        // Reference: tools/make_attitude_reference.py, "rotated part"
+        // (stdlib Python — no SciPy on this machine), which builds R by
+        // Rodrigues and multiplies the matrices out independently of the C#.
+        var own = InertiaTensor.FromPrincipalMoments(100.0, 200.0, 300.0);
+        var q = QuatD.FromAxisAngle(new Vec3d(1.0, 2.0, 3.0).Normalized(), 0.7);
+
+        InertiaTensor r = own.Rotated(q);
+
+        Assert.Equal(154.4859710076236, r.Ixx, 1e-12);
+        Assert.Equal(170.24679214552992, r.Iyy, 1e-12);
+        Assert.Equal(275.26723684684646, r.Izz, 1e-12);
+        Assert.Equal(45.817463857111036, r.Ixy, 1e-12);
+        Assert.Equal(-59.13565958934531, r.Ixz, 1e-12);
+        Assert.Equal(-9.6314688900842, r.Iyz, 1e-12);
+
+        // And the transposed conjugation is a DIFFERENT tensor, named here so
+        // the pin cannot be satisfied by the mirror image.
+        InertiaTensor transposed = own.Rotated(q.Conjugate());
+        Assert.Equal(147.5451436110055, transposed.Ixx, 1e-12);
+        Assert.Equal(-29.723878048273654, transposed.Ixy, 1e-12);
+        Assert.NotEqual(r.Ixy, transposed.Ixy, 1e-6);
+    }
+
+    [Fact]
+    public void IsInvertible_RefusesATensorWhoseDeterminantOverflows()
+    {
+        // Adversarial review, finding 7: IsInvertible tested only
+        // `Determinant > 0`, which +∞ passes, while Solve additionally
+        // requires the determinant to be finite. The chokepoint therefore
+        // accepted a tensor that the integrator then threw on mid-Advance —
+        // contradicting PRECISION.md §39's claim that "IsInvertible can never
+        // accept a tensor that Solve then throws on".
+        var huge = InertiaTensor.FromComponents(1e200, 1e200, 1e200, 0.0, 0.0, 0.0);
+
+        Assert.False(double.IsFinite(huge.Determinant));
+        Assert.False(huge.IsInvertible);
+        Assert.Throws<InvalidOperationException>(() => huge.Solve(Vec3d.UnitX));
+    }
+
+    [Theory]
+    [InlineData(1e200, 1e200, 1e200)]   // determinant overflows to +∞
+    [InlineData(1e-200, 1e-200, 1e-200)]  // determinant underflows to 0
+    [InlineData(1000.0, 2000.0, 3000.0)]  // ordinary
+    [InlineData(0.0, 4500.0, 4500.0)]     // rod: singular by construction
+    public void IsInvertible_ImpliesSolveDoesNotThrow(double ixx, double iyy, double izz)
+    {
+        // The pairing PRECISION §39 promises, asserted as an implication
+        // rather than case by case.
+        var t = InertiaTensor.FromComponents(ixx, iyy, izz, 0.0, 0.0, 0.0);
+        if (!t.IsInvertible)
+            return;
+        Vec3d solved = t.Solve(Vec3d.UnitX);
+        Assert.True(double.IsFinite(solved.X) && double.IsFinite(solved.Y) &&
+                    double.IsFinite(solved.Z), $"Solve returned {solved}");
+    }
+
+    [Fact]
     public void Rotated_StaysSymmetricUnderRounding()
     {
         // Structural symmetry is the type's whole promise; the off-diagonals of

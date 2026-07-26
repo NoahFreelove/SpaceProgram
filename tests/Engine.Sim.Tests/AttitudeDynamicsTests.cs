@@ -203,7 +203,15 @@ public class AttitudeDynamicsTests
         var com = new Vec3d(0.0, 0.0, 1.5);
         // Mounted exactly AT the centre of mass: the arm is bit-exactly zero,
         // so the cross product is bit-exactly zero — no tolerance needed.
-        Thruster[] thrusters = [new Thruster(com, -Vec3d.UnitZ, 5000.0, 3000.0, 1.0)];
+        //
+        // The thrust points along −X, NOT along the mount vector. Adversarial
+        // review, finding 9: with a −Z thrust the torque was zero even when
+        // the centre of mass was ignored entirely (the arm from the ORIGIN,
+        // (0,0,1.5), is parallel to a −Z force), so this test proved "arm
+        // parallel to force" rather than "arm exactly zero". Off-axis thrust
+        // makes the origin arm produce −7500 ŷ, so only a genuinely zero arm
+        // passes.
+        Thruster[] thrusters = [new Thruster(com, -Vec3d.UnitX, 5000.0, 3000.0, 1.0)];
 
         PhysicsIntegrator.RigidState end =
             Run(Start(QuatD.Identity, Vec3d.Zero), Body(inertia, com, thrusters), 500);
