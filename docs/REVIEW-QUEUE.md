@@ -1,15 +1,16 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 10 — attitude dynamics — IMPLEMENTED, AWAITING UAT (2026-07-25)
+## Phase 10 — attitude dynamics — IMPLEMENTED + REVIEWED, AWAITING UAT (2026-07-26)
 
-**Status: shipped and green, with ONE step of the standing rhythm deliberately
-NOT taken — see "Adversarial review" below. Noah's UAT is the next gate.**
+**Status: shipped, reviewed, and green. Every step of the standing rhythm is now
+taken. Noah's UAT is the next and only remaining gate.**
 
 Evidence (measured, published):
 <https://claude.ai/code/artifact/ac237625-44d3-4898-bd8f-e258db79f362>
 
-**494 tests green** (Core 75, Rendering 118, Platform 80, Sim 221 + 1 skipped
-generator), up from 421. Main is clean.
+**508 tests green** (Core 82, Rendering 118, Platform 80, Sim 228 + 2 skipped
+generators), up from 421 at the start of the phase and 494 before the review.
+Main is clean.
 
 ### What shipped
 
@@ -59,29 +60,73 @@ the approved interface:
 4. **`SetMassProperties` clearing a tensor zeroes the spin** rather than
    throwing, and refuses outright if thrusters are mounted.
 
-### Adversarial review — NOT RUN, and why
+### Adversarial review — RUN 2026-07-26
 
-The standing rhythm calls for ONE adversarial review here (3 opus finders plus
-high-effort sonnet refuters, worktree-isolated) before UAT. **This session's
-operating instructions forbid launching workflows or subagents unless Noah asks
-for them,** so that step was skipped rather than taken silently. In its place:
+Run `wf_2e4109bf-3c2`, in the ratified shape: **3 opus finders** (contract /
+numerics / test-honesty, high effort) over `832e4a8~1..4f52fa4`, then **one
+high-effort sonnet refuter per deduped finding**, each in its own git worktree,
+each instructed to *refute* and to default to refuted when uncertain. 14 agents,
+0 deaths, ~22 min.
 
-- a self-review pass that found and closed two real latent defects (a
-  non-zero quaternion "zero derivative", and a spinning attitude storable on a
-  vessel with no inertia tensor), both now test-pinned;
-- three mutants applied to the shipped source and killed, each restored by the
-  exact inverse edit and verified byte-identical;
-- one genuine weakness found in my OWN test suite by that mutation pass — the
-  Dzhanibekov flip does not discriminate the sign of `ω × (I·ω)`, because the
-  instability is time-symmetric. The test now pins the handedness as well.
+| | count |
+|---|---|
+| raw findings | 11 (contract 4, numerics 3, test-honesty 4) |
+| after dedup | 11 |
+| verified | 11 |
+| **confirmed** | **9** |
+| refuted | 2 |
+| **dropped by the fan-out cap** | **0** (11 ≤ cap of 12 — nothing to work by hand) |
 
-**Say the word and I will run the full adversarial review before you spend time
-on UAT.** It is the one piece of the ratified rhythm this round is missing.
+The nine collapse to **seven distinct defects**: findings 3 and 4 are one root
+cause reported from the source side and the test side.
+
+**Four of the seven were missing pins, not wrong numbers.** The implementation
+was already correct and is byte-for-byte unchanged; what was wrong was §39 and
+§10 claiming coverage the tests did not deliver. That is the review's most
+useful result and the one worth your attention.
+
+| # | Severity | Defect | Fix |
+|---|---|---|---|
+| 1 | major | `save→load→save` not byte-identical: three paths disagreed on what a null tensor means, and the save file could see the difference | one rule in one place (`Vessel.Admissible`) — see amendment 16.1 |
+| 2 | major | `SetAttitude` succeeded on a LANDED vessel and did **nothing** — a rocket on the pad could not be pointed | honoured, stored body-fixed — see amendment 16.2 |
+| 3+4 | major | `InertiaTensor.Rotated`'s R·I·Rᵀ direction was untestable: every test used a principal-axis rotation, where the transpose differs only in a product's sign, and no test asserted a sign | pinned on a general axis against a new offline reference |
+| 5 | major | the LANDED pose freeze was unpinned — dropping `.Conjugate()` left all 494 tests green, with error unbounded in touchdown time | continuity across the touchdown tick pinned to 1e-5 rad |
+| 6 | minor | `SaveGame.Load` mounted thrusters on a tensor-less vessel — a state the chokepoint refuses from every other direction | Load makes the chokepoint's refusals — see amendment 16.3 |
+| 7 | minor | `IsInvertible` accepted a tensor `Solve` throws on (determinant overflows to `+∞`, which passes `> 0`) | finiteness required on all three minors |
+| 8 | minor | the drag torque arm's centre-of-mass relativity was untested — every COP test used `com = 0` | pinned by an invariance: same arm ⇒ bit-identical flight |
+| 9 | minor | the (d) zero-torque test proved "arm parallel to force", not "arm exactly zero" | thrust moved off the mount vector |
+
+**Every fix mutation-verified: 8/8 mutants killed**, each file restored by the
+exact inverse edit and confirmed byte-identical by SHA-256 (never
+`git checkout`). Numbers, provenance and the R·I·Rᵀ vs Rᵀ·I·R reference table
+are in **PRECISION.md §40**.
+
+**The two refuted findings** — recorded because a refutation is a result:
+(1) "acceptance (b) is blind to the orientation half" — true of the Sim project,
+but `QuatDTests.Derivative_UsesBodyFrameOmega_RightMultiplication` is a
+purpose-built pin that fails immediately under that mutation; the finder had
+only run one project. (2) "`PreviousOrientation` / `InterpolatedAttitude` are
+unpinned" — factually true and reproduced, but structurally identical to the
+`PreviousPhysicsPosition` pair that has shipped unpinned since an earlier phase.
+Precedent, not a Phase 10 regression. **If you disagree with either
+refutation, say so and I will reopen it** — they were killed on my judgement of
+the refuters' reasoning, not yours.
+
+### Two more decisions to ratify or veto — from the review
+
+5. **Decision 8 widened: no inertia tensor now means no ATTITUDE, not just no
+   spin.** Clearing a tensor snaps the stored pose to identity as well as the
+   spin. Nothing could observe the old pose through `ParentRelativeAttitude`
+   anyway — this removes hidden state — but it *is* a wider rule than the one
+   you ratified. Design record §16.1.
+6. **`SetAttitude` now refuses a non-zero ω on a LANDED vessel** rather than
+   accepting and ignoring it. A landed vessel's ω is the parent's, analytically.
+   Design record §16.2.
 
 ### UAT steps
 
 ```
-dotnet test                                    # expect 494 green
+dotnet test                                    # expect 508 green, 2 skipped
 dotnet run --project demos/Demo.Phase10
 ```
 
@@ -106,6 +151,11 @@ In the demo:
 Then confirm the two things that should NOT have changed: `Demo.Phase4` and
 `Demo.Phase8` fly exactly as before (every pre-Phase-10 vessel is a point mass
 and never enters the rotational path).
+
+**The review changed nothing you can see in the demo** — its seven fixes are a
+save-file asymmetry, a landed-pose API, a deserialization refusal, an overflow
+guard, and four missing test pins. The demo steps above are unchanged from
+before the review, so if you already ran them, they still stand.
 
 ## Phase 10 — attitude dynamics — interfaces approved (2026-07-25)
 

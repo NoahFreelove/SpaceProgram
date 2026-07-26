@@ -707,3 +707,55 @@ fixes red-first with mutation verification → measured evidence artifact →
 REVIEW-QUEUE entry recording every decision → Noah's UAT. Plus PRECISION.md §39 (tensor inverse method, normalization cadence,
 measured conservation and norm-drift thresholds, Dzhanibekov reference
 provenance) and an ARCHITECTURE-NOTES entry.
+
+---
+
+## 16. Amendments from the adversarial review (2026-07-26) — AWAITING RATIFY-OR-VETO
+
+The review confirmed nine findings (seven distinct defects). Five were closed
+without touching a ratified decision. Two changed what a ratified decision
+*says*, so they are recorded here rather than applied silently. Both are listed
+in the REVIEW-QUEUE entry for ratify-or-veto.
+
+**16.1 — Decision 8 widened: no rotational inertia now means no ATTITUDE, not
+just no spin.** As ratified, decision 8 read "a body with no rotational inertia
+cannot be spinning." Three code paths then disagreed about the *pose*:
+`SetRigidPropertiesInternal` kept it, `EnterPhysics` discarded it, and
+`ParentRelativeAttitude` refused to report it in any mode. The disagreement was
+observable through the save file — which wrote the raw field — so a PHYSICS
+vessel whose tensor had been cleared re-saved differently after a reload,
+breaking Phase 5 acceptance (a). Decision 8 now reads: *a vessel with no
+inertia tensor has no attitude at all — identity pose, zero spin* — enforced by
+a single private `Vessel.Admissible` that every write path routes through.
+
+*The cost, stated plainly:* clearing a tensor now snaps the stored pose to
+identity as well as the spin. Nothing can observe the difference through
+`ParentRelativeAttitude`, which already reported identity, so this removes
+hidden state rather than visible behaviour. The alternative — preserving the
+pose and teaching `ParentRelativeAttitude` to report it — would mean a
+point-mass vessel has an orientation, which is what decision 8 exists to deny.
+
+**16.2 — `SetAttitude` is honoured on a LANDED vessel.** As shipped it
+succeeded and did nothing: it wrote the PHYSICS-side fields, which the LANDED
+read path never consults, so a rocket on the pad could not be pointed and
+takeoff carried the touchdown pose regardless. Since §7 calls this API "the only
+way a game can point a craft somewhere without torquing it there", the fix is to
+honour it, not to refuse it. On a LANDED vessel it now converts the requested
+parent-relative pose into the body-fixed frame at the current tick — exactly the
+conversion touchdown performs — so the repointed craft keeps turning with the
+ground and stays exact under any warp.
+
+*The cost, stated plainly:* a non-zero angular velocity is now REFUSED on a
+landed vessel (`InvalidOperationException`) rather than accepted and ignored. A
+landed vessel's ω is the parent's, analytically; accepting a value that the next
+read overwrites is the silent-no-op bug in miniature. A game that wants a
+spinning craft takes off first.
+
+**16.3 — `SaveGame.Load` makes the refusals the chokepoint makes.** Not a
+decision change: deserialization is an entry path, and Invariant 7 already says
+entry paths do not get to bypass the chokepoint's rules. Load now rejects a
+vessel that mounts thrusters with no inertia tensor, one that commands both
+legacy thrust and mounted thrusters (decision 2), and a thruster that fails
+`Thruster.Validate`. Illegal *attitude* on a tensor-less vessel is normalised
+instead of refused, matching what the live chokepoint does when it clears a
+tensor (16.1).

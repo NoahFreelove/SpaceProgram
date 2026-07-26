@@ -461,9 +461,14 @@ Two things to understand:
 **A null inertia tensor means attitude is not simulated.** That is what makes
 "no behaviour change for pre-Phase-10 vessels" structural rather than a test
 result — a point-mass vessel never enters the rotational branch, reports the
-identity pose in every mode, and cannot be given a spin by any path (the
-invariant is enforced in `EnterPhysics`, so separation from a spinning source
-and save files both obey it). The Phase 4/7 integrator overloads forward into
+identity pose in every mode, and cannot be given an attitude by any path. The
+rule lives in one private method, `Vessel.Admissible`, that every write path
+routes through — separation from a spinning source, save files, and mass-property
+changes all obey it. *(Amended after the adversarial review: it used to be
+enforced in `EnterPhysics` alone, and `SetRigidPropertiesInternal` kept the pose
+while zeroing only the spin. The save file could see that disagreement, so
+`save→load→save` was not byte-identical for a vessel whose tensor had been
+cleared. PRECISION §40.)* The Phase 4/7 integrator overloads forward into
 the shared core and are pinned to the BIT by `LegacyIntegratorGoldenTests`,
 whose constants were captured before the file was touched — a self-comparison
 would have proved nothing.
@@ -478,3 +483,30 @@ Per-mode attitude, all through the Invariant-7 chokepoint: PHYSICS integrates
 it, RAILS freezes the pose and preserves ω as a value, LANDED co-rotates
 analytically with the parent (bit-exact at 1e6× warp) and takeoff inherits the
 parent's ω, the way position already inherits ω × r. Save schema v6.
+
+### Phase 10 addendum — after the adversarial review (2026-07-26)
+
+Nine confirmed findings, seven distinct defects, all closed. Two are worth
+carrying forward as understanding rather than as changelog:
+
+**A green suite can be asserting nothing.** Four of the seven defects were
+*missing pins* — the implementation was already right and did not change. The
+failure mode was always the same shape: a test whose scenario is symmetric under
+the very mutation it is supposed to catch. `Rotated` was only ever tested with
+principal-axis rotations, where R·I·Rᵀ and Rᵀ·I·R differ solely in a sign no
+assertion looked at. The zero-torque test mounted the thruster on the centre of
+mass but thrusted *along the mount vector*, so the torque was zero about the body
+origin too. Every centre-of-pressure test used `com = 0`, making `cop − com` a
+no-op. The lesson is mechanical, not moral: when a test's setup contains a
+coincidence (an axis-aligned rotation, a zero offset, a parallel vector), the
+coincidence is usually load-bearing, and the mutation that hides behind it is the
+one worth writing.
+
+**`SetAttitude` on a landed vessel is the interesting API case.** It wrote the
+PHYSICS-side fields, which the LANDED read path never consults — so it succeeded,
+returned, and changed nothing observable. A refusal would have been honest; a
+silent no-op was not. It now converts the requested pose into the body-fixed
+frame at the current tick, exactly as touchdown does, so a craft repointed on the
+pad keeps turning with the ground and stays exact under warp. The general rule
+this instances: when a type has per-mode storage, every writer owes the same
+per-mode conversion the reader performs, or it is writing to a field nobody reads.

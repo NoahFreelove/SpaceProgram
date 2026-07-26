@@ -1280,3 +1280,113 @@ migration — the standing rule.
 **Warp.** Attitude advances only in PHYSICS, already capped at 100× (§30).
 Substep length is unchanged, so accuracy per sim-second stays
 warp-independent. Nothing new.
+
+---
+
+## §40 — Adversarial review of Phase 10: what the numbers actually pinned
+
+The Phase 10 review (3 opus finders — contract / numerics / test-honesty — plus
+one high-effort sonnet refuter per finding, each worktree-isolated, the refuter
+instructed to *refute* and to default to refuted when uncertain) returned 11 raw
+findings, 11 after dedup, of which **9 survived refutation and 2 were killed**.
+Nothing was dropped by the fan-out cap (11 ≤ 12). The nine collapse to seven
+distinct defects: findings 3 and 4 are one root cause reported from the source
+side and the test side.
+
+Four of the seven were **missing pins, not wrong numbers** — the implementation
+was already correct and stayed byte-for-byte unchanged. That distinction is the
+point of this entry: §39 claimed coverage that the tests did not actually
+deliver, and a claim of coverage is a numerical decision like any other.
+
+**Tensor invertibility now requires FINITE minors, not merely positive ones.**
+`IsInvertible` tested `Ixx > 0 ∧ minor2 > 0 ∧ det > 0`. For a tensor with
+components near `double.MaxValue` the cofactor determinant overflows to `+∞`,
+which passes `> 0`; `Solve` separately refuses a non-finite determinant. So the
+chokepoint accepted a tensor the integrator then threw on, mid-`Advance`, from
+an exception whose XML doc says "unreachable from the integrator" — flatly
+contradicting §39's claim that "`IsInvertible` can never accept a tensor that
+`Solve` then throws on". The predicate now checks `double.IsFinite` on all
+three minors. Threshold unchanged otherwise; `DefinitenessTolerance` is
+untouched. The §39 claim is now true, and asserted as an implication over a
+theory of four tensors (overflowing, underflowing, ordinary, singular) rather
+than case by case.
+
+**`InertiaTensor.Rotated` computes R·I·Rᵀ, and now nothing else passes.** Every
+test of `Rotated` used a rotation about a principal axis. For those, R·I·Rᵀ and
+Rᵀ·I·R differ *only* in the sign of the products of inertia — and no test
+asserted a product's sign. Swapping the two rotations (a one-token slip) left
+all 494 tests green while a part mounted at any angle that is not a multiple of
+90° acquired a mirror-image tensor: `diag(100,200,300)` turned 45° about Z gives
+`Ixy = +50` correctly and `−50` transposed, so a builder's off-angle booster
+would have cross-coupled the wrong way. This is exactly the handedness class
+the Dzhanibekov pin exists to catch (§39) — but that pin only ever covered the
+*vessel* tensor, never the part-level rotation that produces it.
+
+Pinned now on a **general axis** — 0.7 rad about (1,2,3) — so the transposition
+is visible in all six components rather than in a sign:
+
+| component | R·I·Rᵀ (correct) | Rᵀ·I·R (the slip) |
+|---|---|---|
+| Ixx | 154.4859710076236 | 147.5451436110055 |
+| Iyy | 170.24679214552992 | 184.1284469387661 |
+| Izz | 275.26723684684646 | 268.32640945022837 |
+| Ixy | 45.817463857111036 | −29.723878048273654 |
+| Ixz | −59.13565958934531 | 57.78139354327649 |
+| Iyz | −9.6314688900842 | −44.06635272070321 |
+
+Both columns are printed by `tools/make_attitude_reference.py` (stdlib Python —
+this machine has no SciPy), which builds R by Rodrigues and multiplies the
+matrices out independently of the C#. The generator gained a *mounted*-part case
+too — rotate, then parallel-axis shift — which is the composed act
+`MassProperties.Part` performs and the one a builder actually calls. Tolerance
+1e-12 on the rotation, 1e-11 on the mounted case (the parallel-axis shift adds
+one more rounding).
+
+**The LANDED pose freeze is a change of frame, and that is now measured.** The
+freeze stores `R(t_td)⁻¹ · q_td`. Dropping the `.Conjugate()` left all 494 tests
+green because none of the three (j) tests compared the landed pose against the
+pose the vessel actually *had* at touchdown — and the headline "bit-exact under
+1e6× warp" assertion was on a field nothing in the warp path can write, so it
+could not fail. The error is unbounded in touchdown time: at t = 407.44 s Terra
+has turned 0.0297 rad, so the reported pose jumped 2× that (3.4°) at the
+touchdown tick; a landing a quarter sidereal day in would jump 180°. Pinned by
+continuity across the touchdown tick to 1e-5 rad, which is four orders of
+magnitude below the 0.0594 rad the mutation produces and three above the
+≤1.5e-6 rad the pose legitimately co-rotates between the sub-tick touchdown
+instant and the end of that tick.
+
+**Torque arms are measured from the centre of mass, and both arms now say so.**
+Every centre-of-pressure test set `com` to exactly `Vec3d.Zero`, so `cop − com`
+could be replaced by `cop` with all 223 Sim tests green — a 20% low restoring
+moment on the phase's own reference stack (arm 2.0 m instead of 2.5 m), which
+changes the weathervaning period and the trim attitude of every off-centre
+reentry. Pinned by an invariance rather than a magnitude: two vessels with the
+same arm `(cop − com)` but different absolute geometry fly **bit-identically**,
+and a different arm does not — so the equality is a measurement, not a
+tautology. The thruster arm had the mirror-image gap: the (d) zero-torque case
+mounted the thruster at the centre of mass but thrusted *along the mount
+vector*, so the torque was zero even about the body origin. It now thrusts
+along −X from a mount at (0,0,1.5), where ignoring the centre of mass yields
+−7500 ŷ.
+
+**One rule for a tensor-less vessel, in one place.** Three paths disagreed:
+`SetRigidPropertiesInternal` zeroed the spin but kept the pose, `EnterPhysics`
+forced identity, and `ParentRelativeAttitude` reported identity regardless. The
+gap was observable through the save file, which wrote the raw field: a PHYSICS
+vessel whose tensor had been cleared re-saved 4 bytes different at the
+`Orientation` block, breaking Phase 5 acceptance (a). Decision 8 now reads *no
+rotational inertia ⇒ no attitude at all* — identity pose, zero spin — enforced
+by a single private `Vessel.Admissible` that every write path routes through.
+An illegal hand-edited save is normalised rather than refused, matching what
+the live chokepoint does when it clears a tensor.
+
+**What the two refuted findings were, and why they died.** (1) "Acceptance (b)
+is blind to the orientation half" — true that the Euler-equation tests cannot
+see a quaternion convention inversion, but `QuatDTests.Derivative_UsesBodyFrame`
+`Omega_RightMultiplication` is a purpose-built pin that fails immediately under
+that exact mutation; the finder had only run the Sim project. (2)
+"`PreviousOrientation` / `InterpolatedAttitude` are entirely unpinned" —
+factually true and reproduced, but structurally identical to the
+`PreviousPhysicsPosition` / `InterpolatedPhysicsPosition` pair that has shipped
+unpinned since an earlier phase. Established precedent for render-only
+interpolation over already-tested primitives, not a Phase 10 regression.
