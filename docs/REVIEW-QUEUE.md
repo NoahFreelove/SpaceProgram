@@ -1,11 +1,23 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 10 — attitude dynamics — IMPLEMENTED + REVIEWED, AWAITING UAT (2026-07-26)
+## Phase 10 — attitude dynamics — UAT PASS (Noah, 2026-07-28)
 
-**Status: shipped, reviewed, and green. Every step of the standing rhythm is now
-taken. Noah's UAT is the next and only remaining gate.**
+**UAT verdict (Noah, 2026-07-28): "Things look good from the UAT" — PASS.**
+With it, every decision this entry queued stands RATIFIED and the veto window is
+closed: the eleven §13 rulings and five §14 sub-decisions approved before
+implementation, the four flagged below for a second look now that they have a
+cost in code, and — read these two — the **two amendments the adversarial review
+forced** (decision 8 widened so a tensor-less vessel has no attitude at all, and
+`SetAttitude` refusing a non-zero ω on a LANDED vessel). Flag before changing any
+of them. Both refutations recorded below also stand, undisputed.
 
-Evidence (measured, published):
+Phase 10 is closed: scope handoff → interface proposal → ratified rulings →
+implementation → eleven acceptance pins → ONE adversarial review (9/11 confirmed,
+seven distinct defects fixed red-first, 8/8 mutants killed) → measured evidence →
+Noah's UAT.
+
+Evidence (measured, published) — the PASS above was given against this page and
+the demo steps at the foot of this entry:
 <https://claude.ai/code/artifact/ac237625-44d3-4898-bd8f-e258db79f362>
 
 **508 tests green** (Core 82, Rendering 118, Platform 80, Sim 228 + 2 skipped
@@ -37,7 +49,7 @@ the EXISTING RK4. Save schema v6. Demo.Phase10.
 - LANDED pose bit-identical after 20 × `Advance(1e6)`; the quarter-day pose
   matches the analytic quarter turn to `|dot| − 1 = −1.11e-16`.
 
-### Decisions to ratify or veto
+### Decisions — RATIFIED by the PASS above
 
 All eleven from §13 of the design record plus the five sub-decisions in §14 were
 ruled at Noah's instruction and approved before implementation. Two are worth
@@ -112,7 +124,7 @@ Precedent, not a Phase 10 regression. **If you disagree with either
 refutation, say so and I will reopen it** — they were killed on my judgement of
 the refuters' reasoning, not yours.
 
-### Two more decisions to ratify or veto — from the review
+### Two more decisions — from the review, RATIFIED by the PASS above
 
 5. **Decision 8 widened: no inertia tensor now means no ATTITUDE, not just no
    spin.** Clearing a tensor snaps the stored pose to identity as well as the
@@ -123,7 +135,7 @@ the refuters' reasoning, not yours.
    accepting and ignoring it. A landed vessel's ω is the parent's, analytically.
    Design record §16.2.
 
-### UAT steps
+### UAT steps — PASSED 2026-07-28
 
 ```
 dotnet test                                    # expect 508 green, 2 skipped

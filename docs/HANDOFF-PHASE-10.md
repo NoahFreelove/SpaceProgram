@@ -6,6 +6,16 @@ everything here. This document covers what a new session cannot infer
 from the repo: where things stand, how we have been working, and what I
 already learned while scoping this phase.
 
+> **STATUS 2026-07-28: Phase 10 is SHIPPED and UAT-PASSED.** §3–§4 below
+> are the *scoping* notes that preceded it and are kept only as the
+> record of how the phase was framed; the phase as built is described in
+> `docs/PROPOSAL-PHASE-10-ATTITUDE.md` (design record, §16 amendments),
+> `PRECISION.md` §39–§40, and the Phase 10 entry in
+> `docs/REVIEW-QUEUE.md`. **§2 (how we work) and §5 (what is still open)
+> remain live** — §2 in particular is the part not written down anywhere
+> else. `dotnet test` is now **508 green** (Core 82, Platform 80,
+> Rendering 118, Sim 228 + 2 skipped generators).
+
 ---
 
 ## 1. Where the project stands
@@ -24,9 +34,13 @@ has closed seven rounds:
 | 6 | audio playback | passed |
 | 7 | automatic rails↔physics switching | passed 2026-07-25 |
 
+*(Phase 10 — attitude dynamics & mass properties — followed, and passed
+2026-07-28. Phase 6 remains open for further Noah-scoped rounds.)*
+
 `dotnet test` at the repo root: **421 green** (Core 46, Platform 80,
-Rendering 118, Sim 181). Main is clean; every round ends with a
-REVIEW-QUEUE entry, an evidence artifact, and Noah's verdict.
+Rendering 118, Sim 181) *as of this writing — 508 after Phase 10*. Main
+is clean; every round ends with a REVIEW-QUEUE entry, an evidence
+artifact, and Noah's verdict.
 
 The last untouched Phase 6 contract candidate is **input rebinding**.
 Also still open, and smaller than it looks (see §5): orbit visibility
@@ -209,6 +223,10 @@ pin the drift.
 
 ## 5. Also still open (not this phase)
 
+*(Updated 2026-07-28, after the Phase 10 PASS. The first two items are
+unchanged and still the standing candidates; the third is what Phase 10
+itself put on the table.)*
+
 - **System authoring slice** (Noah's #1, partially done already):
   `StarSystem.LoadFromJson` already builds arbitrary hierarchies, and
   Phase 3's map view already draws every body's orbit. The remainder is
@@ -218,6 +236,16 @@ pin the drift.
   display fields. Caveat: patched conics assume a single root, so a true
   binary star is a different conversation.
 - **Input rebinding** — the last untouched Phase 6 candidate.
+- **What Phase 10 deliberately left out**, from §12 of its design record,
+  ordered by how likely a builder-driven game is to ask for it:
+  attitude-dependent drag AREA (decision 3 bought the centre of pressure
+  and the retrograde-seeking capsule, but drag magnitude still ignores
+  which way the craft is pointing); aerodynamic damping derivatives (the
+  capsule's swing is undamped by construction — it oscillates forever);
+  rails-mode rotation (orientation is frozen on rails, honestly and by
+  ruling); gimbal actuation models. Permanently out either way: part
+  trees, docking/joints, any multi-body constraint solver, SAS/autopilot
+  (a game builds those on `ControlTorque`), per-part drag or heating.
 
 ---
 
