@@ -84,8 +84,8 @@ public sealed class CelestialBody
             ?? DefaultPhysicsAltitudeFraction * radius;
         SoiRadius = parent is null
             ? double.PositiveInfinity
-            : orbit!.Value.SemiMajorAxis *
-              Math.Pow(gravitationalParameter / parent.GravitationalParameter, 0.4);
+            : LaplaceSoiRadius(orbit!.Value.SemiMajorAxis,
+                               gravitationalParameter, parent.GravitationalParameter);
 
         // Two ways an explicit physics altitude can be quietly meaningless
         // (review wf_a03022bb) — both are refused rather than accepted and
@@ -108,6 +108,13 @@ public sealed class CelestialBody
 
         parent?._children.Add(this);
     }
+
+    /// <summary>Laplace sphere-of-influence radius a·(μ/μ_parent)^(2/5),
+    /// meters. The single implementation (design record §3); the
+    /// constructor and StarSystemValidator both call it, so the numbers
+    /// are bit-identical by construction.</summary>
+    internal static double LaplaceSoiRadius(double semiMajorAxis, double mu, double parentMu) =>
+        semiMajorAxis * Math.Pow(mu / parentMu, 0.4);
 
     /// <summary>
     /// Sphere-of-influence radius, meters: a·(μ/μ_parent)^(2/5), the classic
