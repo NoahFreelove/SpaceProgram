@@ -10,7 +10,9 @@ decisions 1–4, already RULED); everything else in this document awaits
 ratify-or-veto. Per the contract's interface-first rule, **nothing below
 is implemented yet.**
 
-Status of the veto window: **OPEN — awaiting Noah's review.**
+Status of the veto window: **CLOSED — ratified in full (Noah,
+2026-08-02, "Looks good"). This proposal is now the design record;
+implementation may begin.**
 
 ---
 
@@ -370,11 +372,12 @@ sibling-overlap predicate.
    mutation verification, then the measured evidence artifact and
    Noah's UAT.
 
-## 13. Decisions — ratify or veto
+## 13. Decisions — ALL RATIFIED (Noah, 2026-08-02)
 
-Decisions 1–4 were **RULED by Noah during scoping (2026-08-02)** and are
-restated for the record; 5–12 are the contractor's leanings and await
-his ratify-or-veto.
+Decisions 1–4 were RULED by Noah during scoping (2026-08-02) and are
+restated for the record; 5–12 were the contractor's leanings, **ratified
+in full with the proposal the same day.** Flag before changing any of
+them.
 
 1. **(RULED)** Validation is always-on inside `LoadFromJson` — a
    behavior change to a completed-phase API, explicitly approved — and
