@@ -11,6 +11,12 @@ namespace Engine.Sim;
 /// Rule ids are API and stable.</summary>
 internal static class StarSystemValidator
 {
+    /// Everything a child's graph rules need from its parent. A null field
+    /// means "not computable — its own rule already fired", and every rule
+    /// consuming it is suppressed (cascade suppression, design record §5).
+    private readonly record struct ParentContext(
+        double? Mu, double? Radius, double? SoiRadius, double? AtmosphereTop);
+
     public static SystemValidationReport Validate(string json)
     {
         var issues = new List<ValidationIssue>();
@@ -33,7 +39,11 @@ internal static class StarSystemValidator
                 "the root body must not have an orbit; it is the fixed origin of the hierarchy"));
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        WalkBody(root, parentPath: null, isRoot: true, seen, issues);
+        // The root has no parent, so nothing about "the parent" is
+        // computable for it — every field starts null (cascade suppression
+        // applies to the root's own, structurally-invalid orbit too, if it
+        // has one; root-has-orbit above already flags that).
+        WalkBody(root, parentPath: null, isRoot: true, seen, issues, default);
         return new SystemValidationReport(issues);
     }
 
@@ -41,7 +51,7 @@ internal static class StarSystemValidator
         string.IsNullOrWhiteSpace(dto.Name) ? "(unnamed)" : dto.Name;
 
     private static void WalkBody(StarSystem.BodyDto dto, string? parentPath,
-        bool isRoot, HashSet<string> seen, List<ValidationIssue> issues)
+        bool isRoot, HashSet<string> seen, List<ValidationIssue> issues, ParentContext ctx)
     {
         string path = parentPath is null ? DisplayName(dto) : $"{parentPath}/{DisplayName(dto)}";
 
@@ -70,7 +80,66 @@ internal static class StarSystemValidator
             issues.Add(new(ValidationSeverity.Error, path, "radius-invalid",
                 $"radius {dto.Radius} m must be finite and > 0"));
 
-        // Task 5: orbit validity + SOI containment land here.
+        // Orbit domain + graph containment. Mirrors OrbitalElements.Validate
+        // (OrbitalElements.cs:76-100) — same bounds, same parabolic band; μ
+        // here is the PARENT's, already checked by the parent's own
+        // mu-invalid rule, so it is not re-validated here.
+        bool orbitDomainValid = false, orbitClosed = false;
+        double? periapsis = null, apoapsis = null;
+        if (dto.Orbit is { } o)
+        {
+            if (!double.IsFinite(o.A) || !double.IsFinite(o.E) || !double.IsFinite(o.I) ||
+                !double.IsFinite(o.Raan) || !double.IsFinite(o.ArgPe) ||
+                !double.IsFinite(o.MeanAnomalyAtEpoch) || !double.IsFinite(o.Epoch))
+                issues.Add(new(ValidationSeverity.Error, path, "orbit-domain",
+                    "orbit contains non-finite values"));
+            else if (o.E < 0.0)
+                issues.Add(new(ValidationSeverity.Error, path, "orbit-domain",
+                    $"eccentricity {o.E} must be ≥ 0"));
+            else if (Math.Abs(o.E - 1.0) < 1e-9)
+                issues.Add(new(ValidationSeverity.Error, path, "orbit-domain",
+                    $"eccentricity {o.E} is in the unsupported parabolic band |e − 1| < 1e-9 (PRECISION.md §11)"));
+            else if (o.E < 1.0 && o.A <= 0.0)
+                issues.Add(new(ValidationSeverity.Error, path, "orbit-domain",
+                    $"elliptic orbit (e = {o.E}) requires a > 0, got {o.A} m"));
+            else if (o.E > 1.0 && o.A >= 0.0)
+                issues.Add(new(ValidationSeverity.Error, path, "orbit-domain",
+                    $"hyperbolic orbit (e = {o.E}) requires a < 0, got {o.A} m"));
+            else
+            {
+                orbitDomainValid = true;
+                orbitClosed = o.E < 1.0;
+                periapsis = o.A * (1.0 - o.E);
+                if (orbitClosed) apoapsis = o.A * (1.0 + o.E);
+                if (!orbitClosed)
+                    issues.Add(new(ValidationSeverity.Error, path, "body-orbit-open",
+                        $"eccentricity {o.E} is an open (hyperbolic) orbit; bodies are permanent " +
+                        "members of the hierarchy and must be on closed orbits (e < 1)"));
+                if (orbitClosed && ctx.Radius is { } pr && periapsis <= pr)
+                    issues.Add(new(ValidationSeverity.Error, path, "periapsis-below-surface",
+                        $"periapsis {periapsis} m is at or below {parentPath}'s surface (radius {pr} m)"));
+                if (orbitClosed && ctx.SoiRadius is { } psoi && apoapsis > psoi)
+                    issues.Add(new(ValidationSeverity.Error, path, "child-outside-soi",
+                        $"apoapsis {apoapsis} m exceeds the parent's SOI {psoi} m; a moon must " +
+                        "orbit inside its parent's sphere of influence"));
+            }
+        }
+
+        // Own SOI, used both for the physics-altitude SOI clause below and
+        // for the context handed down to this body's own children.
+        double? ownSoi = isRoot
+            ? double.PositiveInfinity
+            : muValid && ctx.Mu is { } parentMu && orbitDomainValid && orbitClosed
+                ? CelestialBody.LaplaceSoiRadius(dto.Orbit!.A, dto.Mu, parentMu)
+                : null;
+
+        if (dto.PhysicsAltitude is { } physAlt && double.IsFinite(physAlt) && physAlt > 0.0 &&
+            radiusValid && ownSoi is { } soi &&
+            dto.Radius + physAlt * CelestialBody.PhysicsExitMargin >= soi)
+            issues.Add(new(ValidationSeverity.Error, path, "physics-altitude-invalid",
+                $"physics altitude {physAlt} m keeps vessels integrated out to " +
+                $"{dto.Radius + physAlt * CelestialBody.PhysicsExitMargin} m, at or beyond the body's " +
+                $"sphere of influence ({soi} m) — nothing could ever return to rails"));
 
         double? atmosphereTop = null;
         if (dto.Atmosphere is { } atm)
@@ -153,7 +222,9 @@ internal static class StarSystemValidator
                     "forces physics; a lower physics altitude could never take effect"));
         }
 
+        var childCtx = new ParentContext(
+            muValid ? dto.Mu : null, radiusValid ? dto.Radius : null, ownSoi, atmosphereTop);
         foreach (StarSystem.BodyDto child in dto.Children ?? [])
-            WalkBody(child, path, isRoot: false, seen, issues);
+            WalkBody(child, path, isRoot: false, seen, issues, childCtx);
     }
 }

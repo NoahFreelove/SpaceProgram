@@ -254,4 +254,96 @@ public sealed class SystemValidationTests
         Assert.Contains("140000", i.Message);
         Assert.Contains("could never take effect", i.Message);
     }
+
+    [Fact]
+    public void Validate_EllipticWithNegativeA_IsOrbitDomain()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": -1.0e10, "e": 0.5, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """)), "orbit-domain");
+        Assert.Contains("-1", i.Message);
+    }
+
+    [Fact]
+    public void Validate_ParabolicBand_IsOrbitDomain()   // |e-1| < 1e-9, reused band
+    {
+        SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 1.0000000001, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """)), "orbit-domain");
+    }
+
+    [Fact]
+    public void Validate_HyperbolicBody_IsBodyOrbitOpen_AndNoDerivedSoiVerdict()
+    {
+        SystemValidationReport r = V(Sys("""
+            { "name": "Comet", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": -1.0e10, "e": 1.5, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """));
+        SingleError(r, "body-orbit-open");
+        Assert.DoesNotContain(r.Issues, i => i.Rule == "child-outside-soi");  // suppressed: apo is meaningless
+    }
+
+    [Fact]
+    public void Validate_PeriapsisAtParentRadius_IsError_Inclusive()
+    {
+        // Root radius 5e8; a 5.5e8, e 0.1 → periapsis 4.95e8 < 5e8.
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "Grazer", "mu": 1.0e12, "radius": 1.0e5,
+              "orbit": { "a": 5.5e8, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """)), "periapsis-below-surface");
+        Assert.Contains("Root", i.Message);
+    }
+
+    [Fact]
+    public void Validate_MoonApoapsisBeyondParentSoi_IsChildOutsideSoi()
+    {
+        // P: a 1e10, mu 1e12 under Root mu 1e20 → SOI = 1e10·(1e-8)^0.4 ≈ 6.31e6 m.
+        // Moon apo 8.8e6 > SOI → error (plus the soi-exceeds-parent warning, by design).
+        SystemValidationReport r = V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "Runaway", "mu": 1.0e6, "radius": 1.0e3,
+                  "orbit": { "a": 8.0e6, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """));
+        ValidationIssue i = SingleError(r, "child-outside-soi");
+        Assert.Equal("Root/P/Runaway", i.BodyPath);
+        Assert.Contains("sphere of influence", i.Message);
+    }
+
+    [Fact]
+    public void Validate_BadParentMu_SuppressesSoiRulesInSubtree()
+    {
+        SystemValidationReport r = V(Sys("""
+            { "name": "P", "mu": -1.0, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "M", "mu": 1.0e6, "radius": 1.0e3,
+                  "orbit": { "a": 8.0e6, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """));
+        SingleError(r, "mu-invalid");
+        Assert.DoesNotContain(r.Issues, i => i.Rule is "child-outside-soi" or "soi-exceeds-parent");
+    }
+
+    [Fact]
+    public void Validate_PhysicsAltitudeReachingSoi_IsError()
+    {
+        // P SOI ≈ 6.31e6 m; exit radius 1e6 + 1e7·1.1 = 1.2e7 ≥ SOI → stuck in physics forever.
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6, "physicsAltitude": 1.0e7,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """)), "physics-altitude-invalid");
+        Assert.Contains("sphere of influence", i.Message);
+    }
 }
