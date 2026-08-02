@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Compile Include="../../demos/Demo.Common/SystemDisplay.cs" Link="DemoCommon/SystemDisplay.cs" />
+    <Compile Include="../../demos/Demo.Common/FlightOrbitContext.cs" Link="DemoCommon/FlightOrbitContext.cs" />
   </ItemGroup>
 
   <ItemGroup>
