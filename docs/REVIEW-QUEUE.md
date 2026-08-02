@@ -1,13 +1,18 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 11 — system authoring — AWAITING NOAH'S UAT (queued 2026-08-02)
+## Phase 11 — system authoring — UAT PASS (Noah, 2026-08-02)
 
-Phase 11 is implemented, reviewed, and measured: scope ruling → ratified
-interface proposal (twelve decisions, `docs/PROPOSAL-PHASE-11-SYSTEM-AUTHORING.md`)
-→ implementation in 11 plan tasks, each gated by its own review → one
-whole-branch review → ONE adversarial review in the ratified shape → all
-fixes red-first and mutation-verified → the measured evidence below.
-**The veto window for the post-ratification decisions listed here is OPEN.**
+**UAT verdict (Noah, 2026-08-02): "Looks good" — PASS.** With it, the
+post-ratification decisions below (2–7, plus the mid-round ruling 1) stand
+RATIFIED and the veto window is closed. Flag before changing any of them.
+The one open question (LoadFromJsonFile naming the file) remains open — no
+code shipped either way; it waits for an explicit ruling.
+
+Phase 11 was: scope ruling → ratified interface proposal (twelve decisions,
+`docs/PROPOSAL-PHASE-11-SYSTEM-AUTHORING.md`) → implementation in 11 plan
+tasks, each gated by its own review → one whole-branch review → ONE
+adversarial review in the ratified shape → all fixes red-first and
+mutation-verified → measured evidence → Noah's UAT.
 
 Evidence (measured, published) — every number from a real program driving
 the real engine:
