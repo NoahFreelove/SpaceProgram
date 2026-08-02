@@ -8,7 +8,9 @@ law. Two rulings were made during scoping (recorded in §11 as decisions
 1–2); everything else awaits ratify-or-veto. Per the contract's
 interface-first rule, **nothing below is implemented yet.**
 
-Status of the veto window: **OPEN — awaiting Noah's review.**
+Status of the veto window: **CLOSED — ratified in full (Noah, 2026-08-02,
+"Looks good lets proceed"). This proposal is now the design record;
+implementation may begin.**
 
 ---
 
@@ -209,8 +211,9 @@ No new demo. The authoring sandbox grows three things:
 
 ## 11. Decisions — ratify or veto
 
-Decisions 1–2 were **RULED by Noah during scoping (2026-08-02)**;
-3–12 are the contractor's leanings and await ratify-or-veto.
+Decisions 1–2 were RULED by Noah during scoping (2026-08-02); 3–12 were
+the contractor's leanings, **ratified in full with the proposal the same
+day.** Flag before changing any of them.
 
 1. **(RULED)** Composition is physically load-bearing: authors write
    `surfacePressure`, `temperature`, `species`; the loader derives ρ₀
