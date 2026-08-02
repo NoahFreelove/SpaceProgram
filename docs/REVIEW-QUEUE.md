@@ -1,5 +1,150 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 11 — system authoring — AWAITING NOAH'S UAT (queued 2026-08-02)
+
+Phase 11 is implemented, reviewed, and measured: scope ruling → ratified
+interface proposal (twelve decisions, `docs/PROPOSAL-PHASE-11-SYSTEM-AUTHORING.md`)
+→ implementation in 11 plan tasks, each gated by its own review → one
+whole-branch review → ONE adversarial review in the ratified shape → all
+fixes red-first and mutation-verified → the measured evidence below.
+**The veto window for the post-ratification decisions listed here is OPEN.**
+
+Evidence (measured, published) — every number from a real program driving
+the real engine:
+<https://claude.ai/code/artifact/a8d84d68-e76e-4b9c-924e-915b3d98cd55>
+
+**588 tests green** (Core 82, Sim 308 + 2 skipped generators, Rendering 118,
+Platform 80), up from 508 at the start of the phase. Main is clean at
+`597ae85`.
+
+### What shipped
+
+`StarSystem.Validate(json)` — an aggregating validator that walks the DTO
+tree before any construction and never throws on content; 16 error rules +
+3 warning rules with stable kebab-case ids, actionable messages (body path,
+offending values, the constraint, the rule id), and cascade suppression
+(one mistake, one line). `LoadFromJson` now refuses error-laden files with
+ALL errors in one `InvalidDataException` (ratified decision 1); warnings
+never block. The Laplace SOI formula is one internal static shared by the
+constructor and the validator — bit-identical thresholds, pinned to 1 ULP.
+Demo-side: `SystemDisplay` (shared `tint`/`texture` parser; Phase 2's
+private copy deleted) and `FlightOrbitContext` (the local-context orbit
+rule) in Demo.Common; **Demo.Phase11**, an authoring sandbox with an
+editable source-tree `system.json`, a `system-broken.json` tripping every
+content rule, R-to-reload / B-to-toggle, and a live red/yellow/green report
+panel. Save schema stays v6. No public API beyond the four ratified types.
+
+### The three headline numbers
+
+- The SOI error threshold is **exactly one bit wide**: apoapsis at the
+  parent's SOI draws the warning; `Math.BitIncrement` above it draws the
+  error (measured bits 4708532863874081411 → …412).
+- Validator-vs-engine SOI **bit-parity 6/6** across the Helios system.
+- A vessel warping out of Luna's SOI at 10⁶× hands off at the exact
+  scheduled tick **9360163** (confirmed by a tick-by-tick warp-1 replay),
+  and the orbit context re-derives [Luna] → [Terra, Luna, Selene] with no
+  keypress.
+
+### Review record
+
+Adversarial review `wf_84063d2e-b31`, ratified shape: 3 opus finders
+(contract / numerics / test-honesty, high effort) over `b9305e1..166e378`,
+one high-effort sonnet refuter per deduped finding, each in its own git
+worktree, refute-by-default. 14 agents. **18 findings → 11 refereed (10
+confirmed, 1 refuted) → 7 dropped at the cap and worked by hand — none
+vanished.** One genuine product defect: `Validate` crashed with a
+`NullReferenceException` on a JSON `null` inside a `children` array
+(breaking ratified decision 5's never-throws guarantee and the demo).
+Fixed red-first as the new `body-null` rule. The rest were coverage gaps:
+every rule branch is now mutation-killed — **35/35 mutants**, every restore
+by exact inverse edit, byte-identical. One equivalent mutant documented
+(the `IsPositiveInfinity` guard in soi-exceeds-parent cannot be killed:
+`x + s > +∞` is false either way). The refuted finding (missing queue
+entry) was refuted for timing — this entry is it. Earlier, the SDD task
+reviews forced two more fixes worth naming: a tolerant-parser crash on
+non-numeric `tint` arrays, and the source-tree-vs-bin-copy reload trap in
+the demo (your natural "edit the repo file, press R" now works and the
+panel prints which file is live).
+
+### Decisions — RULED during the round (recorded, veto window open)
+
+1. **Engine.Sim stays compile-time sealed from its test assembly** (Noah,
+   2026-08-02, during Task 2): no `InternalsVisibleTo`; tests reach the one
+   internal constructor by reflection. Vessel's chokepoint discipline keeps
+   its compiler teeth.
+
+### Decisions — made post-ratification, AWAITING RATIFY-OR-VETO
+
+2. **`body-null` rule (review-forced amendment to §5).** A JSON `null`
+   inside `children` is a report line (`ERROR <parent>/(null) — children[]
+   contains a JSON null instead of a body object`), not an exception. New
+   error rule id appended to the ratified table, marked as an amendment in
+   the design record and PRECISION §41.
+3. **`physics-altitude-invalid` emits one line per field** — its three
+   clauses are now mutually exclusive (else-if, atmosphere-top clause wins
+   over the SOI clause, mirroring the constructor's own order) and emitted
+   in §5 table position. Previously a value could draw two lines.
+4. **A rotation `axis` with the wrong component count is an ERROR**, though
+   the loader's build path silently defaults malformed axes to +Y. Stricter
+   on purpose — decision 9's no-silent-normalization principle. Documented
+   in §41, mutation-pinned.
+5. **Demo.Phase11 edits the SOURCE-TREE `system.json`** when run from the
+   repo (falls back to the build-output copy elsewhere), and the panel
+   prints the resolved path. This is what makes "edit JSON, press R" work.
+6. **The "Orbit context" toggle gates the vessel's own conic too** — the
+   compliant reading of §6 ("one checkbox masters the whole overlay").
+   Flag if you want the vessel conic always-on.
+7. **`StarSystem.Build`'s belt-and-braces path keeps its null-deref**
+   (unreachable: `body-null` is an ERROR, so validation refuses the file
+   first). Left as-is deliberately rather than double-guarding.
+
+### Open question for Noah (no code shipped either way)
+
+- **Should `LoadFromJsonFile` name the file in its error text?** Today the
+  aggregated errors carry body paths but not which file. Touching the
+  message is cheap but it is completed-phase behavior (Invariant 9), so it
+  waits for your ruling. The demo already mitigates by printing the
+  resolved path in the panel.
+
+### Known deviation (declared in the plan, restated here)
+
+`system-broken.json` trips every **content** error rule; `json-syntax`
+cannot co-exist in a parseable file. It is pinned by test and is one
+keystroke away in UAT (delete a brace, press R). Live evidence the rules
+bite: the validator caught two genuinely invalid PRE-EXISTING test
+fixtures (a moon inside its star; a moon outside its parent's SOI) the
+moment it was wired in.
+
+### UAT steps (Noah runs these)
+
+1. `dotnet test` at the repo root — expect **588 green** (82 / 308+2
+   skipped / 118 / 80), zero failures.
+2. `dotnet run --project demos/Demo.Phase11` — Helios renders with tinted
+   bodies and labels; vessel **Wayfarer** orbits Luna with its conic plus
+   the local orbit context drawn; the report panel is green
+   ("system definition valid (8 bodies).") and prints the resolved
+   source-tree path of `system.json`.
+3. Press **B** — the broken file loads: the previous scene KEEPS rendering,
+   the panel shows **16 red error lines + 2 yellow warnings**. Press **B**
+   again to come back.
+4. Edit `demos/Demo.Phase11/system.json` in your editor (change Luna's
+   `tint`, say), press **R** — the change appears live. That file, not the
+   bin copy, is the live one; the panel says so.
+5. Delete a brace in that file, press **R** — one red `json-syntax` line
+   with line/position, scene keeps rendering. Undo, press **R**.
+6. Add `null` into any `children` array, press **R** — one red `body-null`
+   line (this exact input crashed the process before the adversarial
+   review). Undo, press **R**.
+7. Warp up (same keys as Phase 4: `.` faster, `,` slower, `/` ×1, `V` max)
+   — when Wayfarer leaves Luna's SOI the orbit context re-derives to
+   Terra + Luna + Selene with no keypress. The `C` key / checkbox toggles
+   the whole overlay.
+
+Verdict options, as always: PASS (ratifies decisions 2–7 and closes the
+window), or veto any decision by number and it becomes the next fix.
+
+---
+
 ## Phase 10 — attitude dynamics — UAT PASS (Noah, 2026-07-28)
 
 **UAT verdict (Noah, 2026-07-28): "Things look good from the UAT" — PASS.**
