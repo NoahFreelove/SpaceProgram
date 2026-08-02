@@ -1390,3 +1390,89 @@ factually true and reproduced, but structurally identical to the
 `PreviousPhysicsPosition` / `InterpolatedPhysicsPosition` pair that has shipped
 unpinned since an earlier phase. Established precedent for render-only
 interpolation over already-tested primitives, not a Phase 10 regression.
+
+---
+
+## §41 — Phase 11: validation strictness
+
+**No epsilon slop, anywhere.** Every predicate in `StarSystemValidator` is an
+exact double comparison against the same bound the corresponding constructor
+already enforces — `mu > 0.0`, `radius > 0.0`, the same eccentricity-vs-`a`
+sign rule. Design record §5 rules this out as a choice, not a default: a
+tolerance window would let a file validate clean and still throw inside
+`CelestialBody`'s constructor, which breaks the validator's whole reason for
+existing — aggregate every issue, once, before construction. The property
+that actually matters is validate-clean ⟹ construct-clean, and it only holds
+if both paths compare the identical number the identical way; a fuzzy match
+on one side and an exact one on the other would reopen exactly the gap
+Phase 11 exists to close.
+
+**`periapsis-below-surface` is `≤`; `child-outside-soi` is `>`.** Both are
+boundary comparisons and they are opposite on purpose (ratified decision 6).
+A periapsis exactly on the parent's surface (`a(1−e) == radius`) is already
+physically wrong — the orbit grazes the ground — so the comparison is
+inclusive and the file is rejected. An apoapsis exactly on the parent's
+Laplace SOI (`a(1+e) == soi`) is not: the SOI boundary is itself an
+idealization of a three-body problem, not a physical wall, so an exact touch
+is left alone by the strict `>` and instead falls to `soi-exceeds-parent` —
+a warning that fires on a wider, softer condition (the child's own SOI, not
+just its apoapsis, reaching the parent's boundary). Making the ERROR
+inclusive here instead would turn one ULP of floating-point noise into the
+difference between "loads" and "refused" — an error/legal coin-flip at
+exactly the value a well-formed system is likeliest to produce (a moon's SOI
+sized to just fit). `Validator_SoiThreshold_IsBitIdenticalToCelestialBody`
+pins the knife edge directly: apoapsis at the real `SoiRadius` — no error,
+only the warning; one `BitIncrement` above it — the error fires.
+
+**The parabolic band is the existing one, not a new tolerance.**
+`orbit-domain` rejects `|e − 1| < 1e-9`, the same excluded band
+`OrbitalElements.Validate` already enforces (§11). Phase 11 does not invent
+a second "basically parabolic" threshold; it reuses the one the Kepler
+solver already cannot converge near, so a file that validates as elliptic or
+hyperbolic is one the solver can actually resolve.
+
+**`sibling-soi-overlap` is deliberately over-eager.** The check reduces each
+child to a radial annulus, `[periapsis − ownSoi, apoapsis + ownSoi]`, and
+warns on any pair of siblings whose annuli intersect — ignoring phase (where
+each body actually sits at a given time) and mutual inclination entirely.
+Two moons on inclined, out-of-phase orbits whose spheres of influence never
+actually come near each other in three dimensions can still trip this
+warning if their radial bands overlap on paper. That is accepted, not a
+defect: patched conics has no representation for two truly overlapping
+spheres of influence, so a lint should over-warn on geometry that is
+probably fine rather than stay silent on geometry that will misbehave later.
+It is a WARNING, never an ERROR, so the conservative bias costs the author a
+glance, not a rejected file — the right trade for an authoring lint (design
+record §5).
+
+**The SOI number is one number, pinned to the bit.** `LaplaceSoiRadius`
+moved out of the `CelestialBody` constructor into one `internal static`
+(`CelestialBody.cs`) that the constructor and `StarSystemValidator` both
+call — one implementation called twice, not two implementations kept in
+sync by convention. Acceptance pin (f) — design record §10 — proves this
+rather than assuming it: `Validator_SoiThreshold_IsBitIdenticalToCelestialBody`
+loads a real system, reads its `CelestialBody.SoiRadius`, then validates a
+synthetic moon whose apoapsis sits at exactly that value (clean — the
+knife-edge case above) and at `Math.BitIncrement(soi)`, one ULP above it
+(the error fires). A tolerance-based comparison could only ever show "close
+enough"; the bit-increment step can only pass if the two call sites compute
+the literal same double from the same formula.
+
+**Implementation-time ruling: a malformed rotation axis is an ERROR, not a
+silent default.** The design record's `rotation-invalid` row covers a
+non-unit axis but is silent on what happens when `axis` is present with the
+wrong number of components. The constructor path already has an answer:
+`StarSystem.Build` reads `r.Axis is { Length: 3 } axis ? … : Vec3d.UnitY` —
+anything that isn't exactly three components, 2 or 4 or empty, silently
+becomes +Y with no complaint. The validator does not mirror that leniency.
+`rot.Axis is not null` with a length other than 3 is `rotation-invalid`,
+naming the actual component count and pointing at the fix — the message
+reads "…it needs exactly 3 (or omit for +Y)". This is a deliberate
+divergence from "mirror the constructor bound exactly": there is no
+constructor *bound* to mirror here, only constructor *behavior*, and that
+behavior is precisely the kind of silent normalization ratified decision 9
+already forbids for a non-unit axis. The same principle extends to a
+malformed one — the validator reports, the author decides, full stop. Recorded
+here as an honest implementation-time ruling: the design record's rule table
+does not carry this case, and the choice was made while writing the code,
+not while writing the proposal.

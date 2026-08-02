@@ -510,3 +510,27 @@ frame at the current tick, exactly as touchdown does, so a craft repointed on th
 pad keeps turning with the ground and stays exact under warp. The general rule
 this instances: when a type has per-mode storage, every writer owes the same
 per-mode conversion the reader performs, or it is writing to a field nobody reads.
+
+## Phase 11 — System authoring (2026-08-02)
+
+Hand-authored systems get real feedback before they load. `StarSystemValidator`
+(internal, Engine.Sim) walks the deserialized DTO tree BEFORE any `CelestialBody`
+is constructed, aggregating every issue in one pass over the whole file; the
+constructor checks are untouched and stay belt-and-braces for direct
+construction. Sixteen error rules plus three warnings, each a stable
+kebab-case `Rule` id — tests and tooling may match on them, so the id is API
+even though the validator type is not. `LoadFromJson` now refuses an
+error-laden file, throwing `InvalidDataException` with the aggregated report
+text (ratified behavior change to a completed-phase API); `StarSystem.Validate`
+exposes the full report, warnings included, for callers that want to inspect
+rather than throw. Display fields (`tint`, `texture`) and the flight-side
+`FlightOrbitContext` local-visibility rule are Demo.Common, file-linked
+sources deliberately outside the engine.
+
+Two things to understand: **cascade suppression** — a graph rule whose inputs
+are already reported invalid is skipped for that body, so one mistake produces
+one report line, not an avalanche of derived nonsense; and the
+**single-SOI-implementation guarantee** — `LaplaceSoiRadius` left the
+`CelestialBody` constructor for one `internal static` that the constructor and
+the validator both call, so the two can never drift because there is only one
+formula. PRECISION §41.
