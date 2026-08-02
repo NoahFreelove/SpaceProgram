@@ -112,6 +112,56 @@ public sealed class SystemValidationTests
     }
 
     [Fact]
+    public void Validate_NullChildElement_IsBodyNull_NeverThrows()
+    {
+        // Adversarial review wf_84063d2e (C1/C2): System.Text.Json happily
+        // materialises a JSON `null` array element as a null BodyDto. The
+        // walk must report it, not dereference it — Validate never throws.
+        SystemValidationReport r = V(Sys("null"));
+        ValidationIssue i = SingleError(r, "body-null");
+        Assert.Equal("Root/(null)", i.BodyPath);
+        Assert.Contains("children[]", i.Message);
+        Assert.Single(r.Issues);
+    }
+
+    [Fact]
+    public void Validate_NullChildBesideValidSibling_ReportsOnlyTheNull()
+    {
+        SystemValidationReport r = V(Sys($"{ValidChild}, null"));
+        ValidationIssue i = SingleError(r, "body-null");
+        Assert.Equal("Root/(null)", i.BodyPath);
+        // The valid sibling is walked normally and contributes nothing.
+        Assert.Single(r.Issues);
+        Assert.DoesNotContain(r.Issues, x => x.BodyPath == "Root/P");
+    }
+
+    [Fact]
+    public void Validate_NestedNullChild_IsBodyNullAtTheParentsPath()
+    {
+        SystemValidationReport r = V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [ null ] }
+            """));
+        ValidationIssue i = SingleError(r, "body-null");
+        Assert.Equal("Root/P/(null)", i.BodyPath);
+        Assert.Single(r.Issues);
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData(ValidChild + ", null")]
+    public void LoadFromJson_NullChildElement_IsInvalidDataException(string children)
+    {
+        // Acceptance (e): LoadFromJson throws iff Validate reports ≥ 1 error —
+        // and the type it throws is the documented one, never an NRE.
+        var ex = Assert.Throws<InvalidDataException>(
+            () => StarSystem.LoadFromJson(Sys(children)));
+        Assert.Contains("body-null", ex.Message);
+    }
+
+    [Fact]
     public void Validate_RootWithOrbit_ChildWithoutOrbit_MissingAndDuplicateNames()
     {
         SystemValidationReport r = V("""

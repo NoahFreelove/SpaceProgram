@@ -1476,3 +1476,12 @@ malformed one — the validator reports, the author decides, full stop. Recorded
 here as an honest implementation-time ruling: the design record's rule table
 does not carry this case, and the choice was made while writing the code,
 not while writing the proposal.
+
+**Amendment (adversarial review wf_84063d2e, 2026-08-02): `body-null`.** A
+JSON `null` inside a `children[]` array deserializes to a null DTO — System
+.Text.Json ignores the non-nullable element annotation — so the walk used to
+dereference it and `Validate` threw `NullReferenceException`, violating the
+never-throws guarantee; it is now the ERROR rule `body-null` at the parent's
+path + `/(null)`, reported without recursing into the null, so `Validate`
+returns normally and `LoadFromJson` refuses the file with the documented
+`InvalidDataException` like every other content error.

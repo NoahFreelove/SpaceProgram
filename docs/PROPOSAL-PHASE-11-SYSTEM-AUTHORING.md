@@ -194,6 +194,7 @@ PRECISION.md.
 | `terrain-invalid` | `amplitude` non-finite or ≤ 0; `featureScale` non-finite, ≤ 0, or > π; `octaves` outside [1, 12]; the 2^(octaves−1)/featureScale ≥ 2^24 frequency guard; `amplitude` ≥ atmosphere `topAltitude`. |
 | `sea-level-invalid` | `seaLevel` non-finite, ≤ −radius, or ≥ atmosphere `topAltitude`. Its own rule id — a sea-level mistake must not read as a terrain problem. |
 | `physics-altitude-invalid` | Explicit `physicsAltitude` non-finite or ≤ 0; below the atmosphere top (could never fire); or exit radius ≥ the body's SOI (nothing could return to rails) — the last two mirror the round-7 review fixes. |
+| `body-null` **— Amendment (adversarial review wf_84063d2e, 2026-08-02)** | A `children[]` element is a JSON `null` instead of a body object. Path is the parent's path + `/(null)`; the walk reports and does **not** recurse into it. Added because System.Text.Json materialises a null array element as a null DTO regardless of the non-nullable element annotation, so without this row the walk dereferenced it and `Validate` threw `NullReferenceException` — breaking ratified decision 5 ("Validate never throws") and acceptance (e). |
 
 ### Warnings (load proceeds)
 

@@ -263,8 +263,19 @@ internal static class StarSystemValidator
         // right after that sibling's own subtree walk completes, so it lands
         // grouped with that body's other issues.
         var priorSiblings = new List<SiblingSummary>();
-        foreach (StarSystem.BodyDto child in dto.Children ?? [])
+        foreach (StarSystem.BodyDto? child in dto.Children ?? [])
         {
+            // A JSON `null` array element deserializes to a null DTO —
+            // System.Text.Json does not enforce the non-nullable element
+            // annotation. It is a report line, never a dereference: Validate
+            // never throws (adversarial review wf_84063d2e; §5 amendment).
+            if (child is null)
+            {
+                issues.Add(new(ValidationSeverity.Error, $"{path}/(null)", "body-null",
+                    "children[] contains a JSON null instead of a body object"));
+                continue;
+            }
+
             SiblingSummary? summary = WalkBody(
                 child, path, DisplayName(dto), isRoot: false, seen, issues, childCtx);
             if (summary is { } cur)
