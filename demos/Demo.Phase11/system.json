@@ -1,0 +1,90 @@
+{
+  // Phase 11 authoring sandbox. THIS FILE IS YOURS TO EDIT — it is copied
+  // to the output directory next to the executable, and R reloads it from
+  // disk without restarting the demo. Break something and the report panel
+  // turns red while the last good scene keeps rendering.
+  //
+  // SI units, radians (Invariant 8). "tint" and "texture" are DISPLAY-ONLY
+  // fields (design record §7): the sim loader ignores them by design; the
+  // demo reads them itself via Demo.Common.SystemDisplay.
+  "name": "Helios",
+  "texture": "textures/helios.png",
+  "tint": [1.00, 0.93, 0.75],
+  "mu": 1.32712440018e20,
+  "radius": 6.96e8,
+  "rotation": { "period": 2.16e6, "epochAngle": 0.0, "epoch": 0.0 },
+  "children": [
+    {
+      "name": "Hermia",
+      "texture": "textures/hermia.png",
+      "tint": [0.55, 0.52, 0.48],
+      "mu": 2.2032e13,
+      "radius": 2.4397e6,
+      "rotation": { "period": 5.067e6, "epochAngle": 0.0, "epoch": 0.0 },
+      "orbit": { "a": 5.7909e10, "e": 0.2056, "i": 0.1223, "raan": 0.8435, "argPe": 0.5083, "meanAnomalyAtEpoch": 3.05, "epoch": 0.0 }
+    },
+    {
+      "name": "Terra",
+      "texture": "textures/terra.png",
+      "tint": [0.25, 0.50, 0.95],
+      "mu": 3.986004418e14,
+      "radius": 6.371e6,
+      "rotation": { "period": 86164.0905, "epochAngle": 0.0, "epoch": 0.0 },
+      "atmosphere": { "seaLevelDensity": 1.225, "scaleHeight": 8500.0, "topAltitude": 1.4e5, "composition": "N2/O2" },
+      "orbit": { "a": 1.49598e11, "e": 0.0167, "i": 0.0, "raan": 0.0, "argPe": 1.7966, "meanAnomalyAtEpoch": 6.24, "epoch": 0.0 },
+      "children": [
+        {
+          // Luna is the demo's home body (first body whose parent is not
+          // the root, document order) — Wayfarer starts here. Terra keeps a
+          // SECOND moon below so that when Wayfarer warps out of Luna's SOI
+          // the re-derived orbit context is visibly more than one line.
+          "name": "Luna",
+          "texture": "textures/luna.png",
+          "tint": [0.62, 0.62, 0.60],
+          "mu": 4.9048695e12,
+          "radius": 1.7374e6,
+          "rotation": { "period": 2.37186e6, "epochAngle": 0.0, "epoch": 0.0 },
+          "orbit": { "a": 3.844e8, "e": 0.0549, "i": 0.0898, "raan": 2.1831, "argPe": 5.5528, "meanAnomalyAtEpoch": 2.36, "epoch": 0.0 }
+        },
+        {
+          "name": "Selene",
+          "tint": [0.75, 0.68, 0.58],
+          "mu": 1.0e11,
+          "radius": 5.0e5,
+          "rotation": { "period": 4.2e5, "epochAngle": 0.0, "epoch": 0.0 },
+          "orbit": { "a": 1.2e8, "e": 0.01, "i": 0.31, "raan": 1.05, "argPe": 2.2, "meanAnomalyAtEpoch": 0.8, "epoch": 0.0 }
+        }
+      ]
+    },
+    {
+      "name": "Ares",
+      "texture": "textures/ares.png",
+      "tint": [0.80, 0.45, 0.28],
+      "mu": 4.282837e13,
+      "radius": 3.3895e6,
+      "rotation": { "period": 88642.0, "epochAngle": 0.0, "epoch": 0.0 },
+      "atmosphere": { "seaLevelDensity": 0.020, "scaleHeight": 11100.0, "topAltitude": 1.25e5, "composition": "CO2" },
+      "orbit": { "a": 2.2794e11, "e": 0.0934, "i": 0.0323, "raan": 0.8653, "argPe": 5.0004, "meanAnomalyAtEpoch": 0.34, "epoch": 0.0 }
+    },
+    {
+      "name": "Zeus",
+      "texture": "textures/zeus.png",
+      "tint": [0.80, 0.70, 0.50],
+      "mu": 1.26686534e17,
+      "radius": 6.9911e7,
+      "rotation": { "period": 35730.0, "epochAngle": 0.0, "epoch": 0.0 },
+      "atmosphere": { "seaLevelDensity": 0.16, "scaleHeight": 27000.0, "topAltitude": 3.2e5, "composition": "H2/He" },
+      "orbit": { "a": 7.7857e11, "e": 0.0489, "i": 0.0228, "raan": 1.7550, "argPe": 4.7787, "meanAnomalyAtEpoch": 0.60, "epoch": 0.0 },
+      "children": [
+        {
+          "name": "Io-like",
+          "tint": [0.85, 0.80, 0.45],
+          "mu": 5.96e12,
+          "radius": 1.8216e6,
+          "rotation": { "period": 152869, "epochAngle": 0.0, "epoch": 0.0 },
+          "orbit": { "a": 4.217e8, "e": 0.0041, "i": 0.0009, "raan": 0.0, "argPe": 0.0, "meanAnomalyAtEpoch": 1.0, "epoch": 0.0 }
+        }
+      ]
+    }
+  ]
+}

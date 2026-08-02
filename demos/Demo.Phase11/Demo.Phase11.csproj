@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Demo.Phase11</RootNamespace>
+    <AssemblyName>Demo.Phase11</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Engine.Core/Engine.Core.csproj" />
+    <ProjectReference Include="../../src/Engine.Sim/Engine.Sim.csproj" />
+    <ProjectReference Include="../../src/Engine.Platform/Engine.Platform.csproj" />
+    <ProjectReference Include="../../src/Engine.Rendering/Engine.Rendering.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Demo.Common/SystemDisplay.cs" Link="SystemDisplay.cs" />
+    <Compile Include="../Demo.Common/FlightOrbitContext.cs" Link="FlightOrbitContext.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Ratified decision 12: this demo OWNS its system.json (it is not a
+         link to Demo.Phase2's) — editing it in the output directory and
+         pressing R is the whole point of the sandbox. -->
+    <Content Include="system.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="system-broken.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
