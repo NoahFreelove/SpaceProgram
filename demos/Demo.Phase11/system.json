@@ -1,7 +1,10 @@
 {
-  // Phase 11 authoring sandbox. THIS FILE IS YOURS TO EDIT — it is copied
-  // to the output directory next to the executable, and R reloads it from
-  // disk without restarting the demo. Break something and the report panel
+  // Phase 11 authoring sandbox. THIS FILE — this one, in the source tree —
+  // IS YOURS TO EDIT: the demo walks up from its build output to find it,
+  // and R reloads THIS copy from disk without restarting. (A copy is also
+  // dropped next to the executable, but that one is only the fallback for a
+  // build with no source tree beside it; the panel always prints the
+  // absolute path it actually read.) Break something and the report panel
   // turns red while the last good scene keeps rendering.
   //
   // SI units, radians (Invariant 8). "tint" and "texture" are DISPLAY-ONLY

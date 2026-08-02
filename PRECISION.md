@@ -1477,6 +1477,18 @@ here as an honest implementation-time ruling: the design record's rule table
 does not carry this case, and the choice was made while writing the code,
 not while writing the proposal.
 
+**Amendment (adversarial review wf_84063d2e, 2026-08-02): one field, one
+`physics-altitude-invalid` line.** The rule's three clauses (non-finite/≤ 0,
+below the atmosphere top, exit radius ≥ SOI) now sit together at the end of
+the per-body walk — §5 table order — and are mutually exclusive. Before, the
+SOI clause was emitted early (above atmosphere/rotation/terrain/sea-level, so
+the report could list it out of document order) and independently, so a
+single `physicsAltitude` that was both under the air top and past the SOI
+produced two lines where `CelestialBody`'s constructor throws exactly one.
+The surviving clause is the one the constructor picks: it tests the
+atmosphere top first, and the validator now mirrors that order too, not just
+the bounds.
+
 **Amendment (adversarial review wf_84063d2e, 2026-08-02): `body-null`.** A
 JSON `null` inside a `children[]` array deserializes to a null DTO — System
 .Text.Json ignores the non-nullable element annotation — so the walk used to

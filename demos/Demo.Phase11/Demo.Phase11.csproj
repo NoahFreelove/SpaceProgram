@@ -19,9 +19,12 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Ratified decision 12: this demo OWNS its system.json (it is not a
-         link to Demo.Phase2's) — editing it in the output directory and
-         pressing R is the whole point of the sandbox. -->
+    <!-- Ratified decision 12: this demo OWNS these files (they are not links
+         to Demo.Phase2's) — editing the SOURCE-tree copy right here and
+         pressing R is the whole point of the sandbox. Phase11App.ResolvePath
+         walks up from the build output to demos/Demo.Phase11/ and reloads
+         the file below; the copy next to the executable exists only as the
+         fallback for a published or relocated build with no source tree. -->
     <Content Include="system.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="system-broken.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

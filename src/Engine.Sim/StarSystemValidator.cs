@@ -164,14 +164,6 @@ internal static class StarSystemValidator
                 $"{apoapsis + s} m, beyond the parent's sphere of influence {psoiForOwn} m; vessels " +
                 "near the boundary could get an ambiguous handoff"));
 
-        if (dto.PhysicsAltitude is { } physAlt && double.IsFinite(physAlt) && physAlt > 0.0 &&
-            radiusValid && ownSoi is { } soi &&
-            dto.Radius + physAlt * CelestialBody.PhysicsExitMargin >= soi)
-            issues.Add(new(ValidationSeverity.Error, path, "physics-altitude-invalid",
-                $"physics altitude {physAlt} m keeps vessels integrated out to " +
-                $"{dto.Radius + physAlt * CelestialBody.PhysicsExitMargin} m, at or beyond the body's " +
-                $"sphere of influence ({soi} m) — nothing could ever return to rails"));
-
         double? atmosphereTop = null;
         if (dto.Atmosphere is { } atm)
         {
@@ -241,16 +233,25 @@ internal static class StarSystemValidator
                     (atmosphereTop is { } seaTop ? $", and below the atmosphere top ({seaTop} m)" : "")));
         }
 
+        // All three physics-altitude clauses live here, in §5 table order
+        // (last) and mutually exclusive: one bad field yields one report line,
+        // and the clause that fires is the one CelestialBody's constructor
+        // would throw for — it checks the atmosphere top before the SOI too.
         if (dto.PhysicsAltitude is { } pa)
         {
-            bool physicsAltitudeValid = double.IsFinite(pa) && pa > 0.0;
-            if (!physicsAltitudeValid)
+            if (!double.IsFinite(pa) || pa <= 0.0)
                 issues.Add(new(ValidationSeverity.Error, path, "physics-altitude-invalid",
                     $"physics altitude {pa} m must be finite and > 0"));
             else if (atmosphereTop is { } paTop && pa < paTop)
                 issues.Add(new(ValidationSeverity.Error, path, "physics-altitude-invalid",
                     $"physics altitude {pa} m is below the atmosphere top {paTop} m, which already " +
                     "forces physics; a lower physics altitude could never take effect"));
+            else if (radiusValid && ownSoi is { } soi &&
+                     dto.Radius + pa * CelestialBody.PhysicsExitMargin >= soi)
+                issues.Add(new(ValidationSeverity.Error, path, "physics-altitude-invalid",
+                    $"physics altitude {pa} m keeps vessels integrated out to " +
+                    $"{dto.Radius + pa * CelestialBody.PhysicsExitMargin} m, at or beyond the body's " +
+                    $"sphere of influence ({soi} m) — nothing could ever return to rails"));
         }
 
         var childCtx = new ParentContext(
