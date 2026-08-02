@@ -83,10 +83,14 @@ internal static class StarSystemValidator
         // Orbit domain + graph containment. Mirrors OrbitalElements.Validate
         // (OrbitalElements.cs:76-100) — same bounds, same parabolic band; μ
         // here is the PARENT's, already checked by the parent's own
-        // mu-invalid rule, so it is not re-validated here.
+        // mu-invalid rule, so it is not re-validated here. Gated on !isRoot:
+        // the root's orbit (if any) is already reported once, in full, by
+        // root-has-orbit above — running these rules on it too would derive
+        // extra noise from that single mistake (cascade suppression, design
+        // record §5: one mistake produces one report line).
         bool orbitDomainValid = false, orbitClosed = false;
         double? periapsis = null, apoapsis = null;
-        if (dto.Orbit is { } o)
+        if (!isRoot && dto.Orbit is { } o)
         {
             if (!double.IsFinite(o.A) || !double.IsFinite(o.E) || !double.IsFinite(o.I) ||
                 !double.IsFinite(o.Raan) || !double.IsFinite(o.ArgPe) ||

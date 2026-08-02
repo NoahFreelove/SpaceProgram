@@ -289,6 +289,21 @@ public sealed class SystemValidationTests
     }
 
     [Fact]
+    public void Validate_RootWithHyperbolicOrbit_IsOnlyRootHasOrbit()
+    {
+        // The root already gets one report line (root-has-orbit) for having
+        // an orbit at all; the orbit-domain/body-orbit-open rules must not
+        // ALSO fire for it — one mistake, one report line.
+        SystemValidationReport r = V("""
+            { "name": "Root", "mu": 1.0e20, "radius": 5.0e8,
+              "orbit": { "a": -1.0e10, "e": 1.5, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """);
+        ValidationIssue i = Assert.Single(r.Issues);
+        Assert.Equal("root-has-orbit", i.Rule);
+    }
+
+    [Fact]
     public void Validate_PeriapsisAtParentRadius_IsError_Inclusive()
     {
         // Root radius 5e8; a 5.5e8, e 0.1 → periapsis 4.95e8 < 5e8.
