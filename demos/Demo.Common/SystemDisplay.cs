@@ -43,7 +43,10 @@ internal static class SystemDisplay
             string? texture = body.TryGetProperty("texture", out JsonElement t) &&
                 t.ValueKind == JsonValueKind.String ? t.GetString() : null;
             Vector3? tint = body.TryGetProperty("tint", out JsonElement c) &&
-                c.ValueKind == JsonValueKind.Array && c.GetArrayLength() == 3
+                c.ValueKind == JsonValueKind.Array && c.GetArrayLength() == 3 &&
+                c[0].ValueKind == JsonValueKind.Number &&
+                c[1].ValueKind == JsonValueKind.Number &&
+                c[2].ValueKind == JsonValueKind.Number
                 ? new Vector3((float)c[0].GetDouble(), (float)c[1].GetDouble(),
                               (float)c[2].GetDouble())
                 : null;

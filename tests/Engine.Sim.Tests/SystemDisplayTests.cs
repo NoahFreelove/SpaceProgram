@@ -45,4 +45,22 @@ public sealed class SystemDisplayTests
         Assert.Empty(Load("{ \"name\": "));
         Assert.Empty(SystemDisplay.Load(Path.Combine(Path.GetTempPath(), "no-such-file.json")));
     }
+
+    [Fact]
+    public void Load_NonNumericTintElements_YieldsNullTintWithoutThrowing_TexturePreserved()
+    {
+        // Review fix round 1: a tint array whose elements aren't all numbers
+        // must not crash Load (TOLERANT contract) — it should degrade to a
+        // null Tint, and any sibling texture field must still be read
+        // (partial tolerance on the malformed field, not a dropped entry).
+        var d = Load("""
+            { "name": "Root", "texture": "textures/root.png", "tint": ["a", "b", "c"],
+              "children": [ { "name": "P", "texture": "textures/p.png",
+                               "tint": [0.1, "x", 0.3] } ] }
+            """);
+        Assert.Null(d["Root"].Tint);
+        Assert.Equal("textures/root.png", d["Root"].TexturePath);
+        Assert.Null(d["P"].Tint);
+        Assert.Equal("textures/p.png", d["P"].TexturePath);
+    }
 }
