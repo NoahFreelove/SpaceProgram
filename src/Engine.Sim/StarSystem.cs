@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -56,9 +57,28 @@ public sealed class StarSystem
             ? body
             : throw new KeyNotFoundException($"No body named '{name}'.");
 
-    /// <summary>Parses a system definition from JSON text.</summary>
+    /// <summary>Parses a system definition from JSON text. Validates first
+    /// (<see cref="StarSystemValidator"/>) and refuses the file with a single
+    /// <see cref="InvalidDataException"/> listing every error when
+    /// <see cref="SystemValidationReport.HasErrors"/> — Phase 11, ratified
+    /// decision 1. Warnings never block loading; if any are present, the
+    /// exception's message (error case only) gets a one-line trailer
+    /// pointing at <see cref="Validate"/> for the full report.</summary>
     public static StarSystem LoadFromJson(string json)
     {
+        SystemValidationReport report = StarSystemValidator.Validate(json);
+        if (report.HasErrors)
+        {
+            int warnings = report.Warnings.Count();
+            string message = string.Join("\n", report.Errors.Select(SystemValidationReport.Format));
+            if (warnings > 0)
+                message += $"\n…and {warnings} warning(s); call StarSystem.Validate for the full report.";
+            throw new InvalidDataException(message);
+        }
+
+        // Belt-and-braces: the validator above mirrors every constructor
+        // check, so this should never throw on a validator-clean file. Kept
+        // as a second line of defense rather than trusted blindly.
         BodyDto root = JsonSerializer.Deserialize<BodyDto>(json, JsonOptions)
             ?? throw new InvalidDataException("Empty system definition.");
         if (root.Orbit is not null)

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using Engine.Core;
 using Engine.Sim;
 using Xunit;
@@ -75,7 +76,12 @@ public class AtmosphereModelTests
             },
             {
               "name": "Airless", "mu": 4.9048695e12, "radius": 1.7374e6,
-              "orbit": { "a": 3.844e8, "e": 0.05, "i": 0.0, "raan": 0.0,
+              // "a" 2e11 (was a copy-pasted Luna-around-Earth distance of
+              // 3.844e8, which put this body's periapsis inside the star —
+              // the Phase 11 validator now catches it). Only mu/radius
+              // matter to this test (rotation/atmosphere defaults); the
+              // orbit just needs to be physically sane.
+              "orbit": { "a": 2.0e11, "e": 0.05, "i": 0.0, "raan": 0.0,
                          "argPe": 0.0, "meanAnomalyAtEpoch": 0.0, "epoch": 0.0 }
             }
           ]
@@ -101,17 +107,21 @@ public class AtmosphereModelTests
     [Fact]
     public void SystemJson_RejectsInvalidRotationOrAtmosphere()
     {
+        // Phase 11, ratified decision 1: LoadFromJson validates first and
+        // throws one aggregated InvalidDataException — the constructor's
+        // ArgumentException no longer surfaces (StarSystemValidator's
+        // rotation-invalid/atmosphere-invalid rules catch these first).
         const string badRotation = """
         { "name": "Star", "mu": 1e20, "radius": 6.96e8,
           "rotation": { "period": 0.0, "epochAngle": 0.0, "epoch": 0.0 } }
         """;
-        Assert.Throws<ArgumentException>(() => StarSystem.LoadFromJson(badRotation));
+        Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(badRotation));
 
         const string badAtmosphere = """
         { "name": "Star", "mu": 1e20, "radius": 6.96e8,
           "atmosphere": { "seaLevelDensity": -1.0, "scaleHeight": 8500.0,
                           "topAltitude": 1e5 } }
         """;
-        Assert.Throws<ArgumentException>(() => StarSystem.LoadFromJson(badAtmosphere));
+        Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(badAtmosphere));
     }
 }

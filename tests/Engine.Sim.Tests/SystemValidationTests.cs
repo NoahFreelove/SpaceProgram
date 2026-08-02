@@ -1,3 +1,6 @@
+using System;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using Engine.Sim;
@@ -20,6 +23,13 @@ public sealed class SystemValidationTests
             .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
             .Single()
             .Invoke([issues.AsEnumerable()]);
+
+    // Format is internal static too (no InternalsVisibleTo — same reasoning
+    // as Report() above). Reach it the same way.
+    private static string Format(ValidationIssue issue) =>
+        (string)typeof(SystemValidationReport)
+            .GetMethod("Format", BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [issue])!;
 
     [Fact]
     public void Report_SplitsSeveritiesAndPreservesDocumentOrder()
@@ -418,5 +428,104 @@ public sealed class SystemValidationTests
         ValidationIssue w = SingleWarning(r, "sibling-soi-overlap");
         Assert.Equal("Root/P/Outer", w.BodyPath);
         Assert.Contains("Inner", w.Message);
+    }
+
+    [Theory]
+    [InlineData("helios-phase2.json")]
+    [InlineData("helios-phase9b.json")]
+    public void Validate_ExistingRepoSystems_AreCleanWithZeroWarnings(string file)   // pin (c)
+    {
+        string json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", file));
+        SystemValidationReport r = StarSystem.Validate(json);
+        Assert.Empty(r.Issues);   // decision 11: if this fails, STOP and surface to Noah.
+    }
+
+    [Fact]
+    public void LoadFromJson_AggregatesAllErrors_InOneException()   // pins (b), (e)
+    {
+        string json = Sys("""
+            { "name": "A", "mu": -1.0, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } },
+            { "name": "B", "mu": 1.0e12, "radius": 0.0,
+              "orbit": { "a": 2.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } },
+            { "name": "C", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": -3.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } },
+            { "name": "D", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 4.0e10, "e": 1.5, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } },
+            { "name": "D", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 5.5e8, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(json));
+        SystemValidationReport r = StarSystem.Validate(json);
+        Assert.True(r.Errors.Count() >= 5);
+        foreach (ValidationIssue e in r.Errors)                       // pin (e): every line verbatim
+            Assert.Contains(Format(e), ex.Message);
+    }
+
+    [Fact]
+    public void LoadFromJson_WarningsOnly_LoadsAndHierarchyIsIntact()   // pin (d)
+    {
+        string json = Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "Edge", "mu": 1.0e10, "radius": 1.0e4,
+                  "orbit": { "a": 5.5e6, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """);
+        StarSystem sys = StarSystem.LoadFromJson(json);
+        Assert.Equal(3, sys.Bodies.Count);
+        Assert.Same(sys["P"], sys["Edge"].Parent);
+    }
+
+    [Fact]
+    public void Validator_SoiThreshold_IsBitIdenticalToCelestialBody()   // pin (f)
+    {
+        StarSystem sys = StarSystem.LoadFromJson(Sys(ValidChild));
+        double soi = sys["P"].SoiRadius;
+        string MoonAt(double a) => Sys($$"""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "M", "mu": 1.0e6, "radius": 1.0e3,
+                  "orbit": { "a": {{a.ToString("R", CultureInfo.InvariantCulture)}}, "e": 0, "i": 0,
+                             "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """);
+        // apo == SoiRadius exactly: strict comparison → no error (the warning fires instead).
+        Assert.DoesNotContain(StarSystem.Validate(MoonAt(soi)).Issues,
+            i => i.Rule == "child-outside-soi");
+        // One ULP above: the error fires. The validator's threshold IS CelestialBody's number.
+        SingleError(StarSystem.Validate(MoonAt(Math.BitIncrement(soi))), "child-outside-soi");
+    }
+
+    [Fact]
+    public void LoadFromJson_ErrorMessage_PointsAtValidateForWarnings()   // decision 7
+    {
+        // With P's mu invalid, SOI-dependent warnings are suppressed (they need
+        // the parent's mu to compute a child's SOI), so the warning here comes
+        // from atmosphere instead: P gets a valid atmosphere alongside its bad
+        // mu, and moon "M" sits at a periapsis inside that atmosphere — a check
+        // that depends only on the parent's radius + atmosphere top, not its mu.
+        string json = Sys("""
+            { "name": "P", "mu": -1.0, "radius": 1.0e6,
+              "atmosphere": { "seaLevelDensity": 1.2, "scaleHeight": 8000, "topAltitude": 100000 },
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "M", "mu": 1.0e6, "radius": 1.0e3,
+                  "orbit": { "a": 1.08e6, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(json));
+        Assert.Contains("1 warning", ex.Message);
+        Assert.Contains("StarSystem.Validate", ex.Message);
+        Assert.DoesNotContain("WARNING", ex.Message);
     }
 }

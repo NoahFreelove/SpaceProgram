@@ -166,16 +166,22 @@ public class StarSystemTests
     public void Load_RejectsNonFiniteMuAndRadius()
     {
         // 1e400 deserializes to +Infinity without throwing (review finding,
-        // wf_b247eb41-ec7); the loader must reject it loudly.
+        // wf_b247eb41-ec7); the loader must reject it loudly. Phase 11,
+        // ratified decision 1: the validator's mu-invalid/radius-invalid
+        // rules catch this before the constructor ever runs, so this is now
+        // always InvalidDataException (was the constructor's
+        // ArgumentOutOfRangeException) with the aggregated message format.
         const string infiniteMu = """
             { "name": "X", "mu": 1e400, "radius": 1e8 }
             """;
-        Assert.ThrowsAny<Exception>(() => StarSystem.LoadFromJson(infiniteMu));
+        var muEx = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(infiniteMu));
+        Assert.Contains("mu-invalid", muEx.Message);
 
         const string infiniteRadius = """
             { "name": "X", "mu": 1e20, "radius": 1e400 }
             """;
-        Assert.ThrowsAny<Exception>(() => StarSystem.LoadFromJson(infiniteRadius));
+        var radiusEx = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(infiniteRadius));
+        Assert.Contains("radius-invalid", radiusEx.Message);
     }
 
     [Fact]

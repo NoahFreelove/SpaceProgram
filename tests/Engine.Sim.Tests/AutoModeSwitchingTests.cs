@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Engine.Core;
 using Engine.Sim;
 using Xunit;
@@ -35,7 +36,12 @@ public class AutoModeSwitchingTests
                   "physicsAltitude": 300000.0,
                   "atmosphere": { "seaLevelDensity": 0.5, "scaleHeight": 9000.0,
                                   "topAltitude": 1.0e5, "composition": "CO2" },
-                  "orbit": { "a": 1.2e9, "e": 0.01, "i": 0.0,
+                  // "a" 1.2e8 (was 1.2e9, putting apoapsis past Terra's SOI —
+                  // the Phase 11 validator now catches it). Only Aeris's own
+                  // radius/mu/physicsAltitude/atmosphere matter to these
+                  // tests; its distance from Terra just needs to be inside
+                  // Terra's SOI and clear of Luna's and Ceres's.
+                  "orbit": { "a": 1.2e8, "e": 0.01, "i": 0.0,
                              "raan": 0.0, "argPe": 0.0, "meanAnomalyAtEpoch": 0.0, "epoch": 0.0 }
                 },
                 {
@@ -287,12 +293,16 @@ public class AutoModeSwitchingTests
     [Fact]
     public void MeaninglessThresholds_AreRefusedAtLoad()
     {
+        // Phase 11, ratified decision 1: the validator's physics-altitude-invalid
+        // rule catches this before the constructor ever runs, so LoadFromJson
+        // throws InvalidDataException (was the constructor's
+        // ArgumentOutOfRangeException) — same wording either way.
         string belowTheAir = SystemJson.Replace("\"physicsAltitude\": 300000.0", "\"physicsAltitude\": 50000.0");
-        var tooLow = Assert.Throws<ArgumentOutOfRangeException>(() => StarSystem.LoadFromJson(belowTheAir));
+        var tooLow = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(belowTheAir));
         Assert.Contains("could never take effect", tooLow.Message);
 
         string beyondTheSoi = SystemJson.Replace("\"physicsAltitude\": 250000.0", "\"physicsAltitude\": 5.0e8");
-        var tooHigh = Assert.Throws<ArgumentOutOfRangeException>(() => StarSystem.LoadFromJson(beyondTheSoi));
+        var tooHigh = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(beyondTheSoi));
         Assert.Contains("sphere of influence", tooHigh.Message);
     }
 
