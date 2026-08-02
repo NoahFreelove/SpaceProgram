@@ -86,11 +86,15 @@ public sealed class Phase2App : IEngineApp
         // generated at first run; drop your own equirect PNG on any path in
         // textures/ to re-skin that body.
         SampleTextures.EnsureGenerated(Path.Combine(AppContext.BaseDirectory, "textures"));
-        foreach ((string name, string texturePath) in SystemVisuals.LoadTexturePaths(
-            Path.Combine(AppContext.BaseDirectory, "system.json")))
+        foreach ((string name, Demo.Common.BodyDisplay display) in Demo.Common.SystemDisplay.Load(
+                     Path.Combine(AppContext.BaseDirectory, "system.json")))
         {
-            if (File.Exists(texturePath))
-                _bodyTextures[name] = _renderer.CreateTexture(TextureLoader.Load(texturePath));
+            if (display.TexturePath is { } texturePath)
+            {
+                string fullPath = Path.Combine(AppContext.BaseDirectory, texturePath);
+                if (File.Exists(fullPath))
+                    _bodyTextures[name] = _renderer.CreateTexture(TextureLoader.Load(fullPath));
+            }
         }
 
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);

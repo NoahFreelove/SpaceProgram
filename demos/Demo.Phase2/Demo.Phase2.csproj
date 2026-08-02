@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="../Demo.Common/PngWriter.cs" Link="PngWriter.cs" />
+    <Compile Include="../Demo.Common/SystemDisplay.cs" Link="SystemDisplay.cs" />
   </ItemGroup>
 
 </Project>
