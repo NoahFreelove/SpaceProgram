@@ -15,9 +15,11 @@ using Silk.NET.OpenGL;
 namespace Demo.Phase11;
 
 /// <summary>
-/// Phase 11 demo — the system-authoring sandbox. The demo OWNS the two JSON
-/// files next to the executable: edit <c>system.json</c> in any text editor,
-/// press <c>R</c>, and the scene rebuilds from disk without a restart. Press
+/// Phase 11 demo — the system-authoring sandbox. The demo OWNS its two JSON
+/// files and, in a repo run, reads the SOURCE copies under
+/// <c>demos/Demo.Phase11/</c> (see <c>ResolvePath</c>): edit
+/// <c>system.json</c> in any text editor, press <c>R</c>, and the scene
+/// rebuilds from disk without a restart or a rebuild. Press
 /// <c>B</c> to swap in <c>system-broken.json</c>, which trips every content
 /// error rule the validator has plus a warning: the report panel turns red,
 /// the offending body path and rule id are named on each line, and the
@@ -40,6 +42,12 @@ public sealed class Phase11App : IEngineApp
     private const string BrokenFile = "system-broken.json";
     private const double VerticalFovRadians = Math.PI / 3.0;
     private const int OrbitLinePoints = 512;
+
+    /// <summary>Where the SOURCE copies of the two JSON files live, relative
+    /// to a repo root. <see cref="ResolvePath"/> prefers them over the build
+    /// output so the file Noah edits in his editor is the file R reloads.</summary>
+    private static readonly string SourceRelativeDirectory =
+        Path.Combine("demos", "Demo.Phase11");
 
     private static readonly Vector4 ErrorColor = new(1.00f, 0.38f, 0.32f, 1f);
     private static readonly Vector4 WarningColor = new(1.00f, 0.82f, 0.30f, 1f);
@@ -83,8 +91,11 @@ public sealed class Phase11App : IEngineApp
     private long _appliedWarp = 1;
 
     private string _fileName = GoodFile;
+    private string _resolvedPath = "";
+    private bool _resolvedFromSource;
     private SystemValidationReport? _report;
     private string? _fileError;
+    private string? _simError;
     private bool _keptPreviousScene;
     private int _reloadCount;
     private Scene? _scene;
@@ -156,10 +167,30 @@ public sealed class Phase11App : IEngineApp
     /// clean report the scene is rebuilt; on ANY error the scene is left
     /// exactly as it was and the report alone changes (ratified decision 1:
     /// errors refuse the file, warnings never do).</summary>
+    /// <summary>Which copy of <paramref name="fileName"/> this run edits.
+    /// Walks up from the build output looking for <c>demos/Demo.Phase11/</c>
+    /// — in a repo run that finds the SOURCE file, so editing the one under
+    /// version control and pressing R actually does something. A published
+    /// or relocated build finds nothing and falls back to the copy beside
+    /// the executable, which is the only file it has.</summary>
+    private static (string Path, bool FromSource) ResolvePath(string fileName)
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory);
+             directory is not null; directory = directory.Parent)
+        {
+            string candidate = Path.Combine(
+                directory.FullName, SourceRelativeDirectory, fileName);
+            if (File.Exists(candidate))
+                return (Path.GetFullPath(candidate), true);
+        }
+        return (Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, fileName)), false);
+    }
+
     private void Reload()
     {
         _reloadCount++;
-        string path = Path.Combine(AppContext.BaseDirectory, _fileName);
+        (string path, _resolvedFromSource) = ResolvePath(_fileName);
+        _resolvedPath = path;
 
         string text;
         try
@@ -279,12 +310,17 @@ public sealed class Phase11App : IEngineApp
         try
         {
             _appliedWarp = _scene.Controller.Advance(_warp.Factor);
+            _simError = null;
         }
-        catch (InvalidOperationException)
+        catch (InvalidOperationException e)
         {
-            // The controller fails loud and mutates nothing; the sandbox
-            // keeps flying rather than taking the window down.
+            // The controller fails loud; chunks it already committed in this
+            // call STAND (§30 — only the failing ≤4-tick chunk is discarded).
+            // The sandbox keeps flying rather than taking the window down,
+            // but it says so: a recurring throw would otherwise be
+            // indistinguishable from a frozen clock.
             _appliedWarp = 1;
+            _simError = e.Message;
         }
     }
 
@@ -538,6 +574,13 @@ public sealed class Phase11App : IEngineApp
     {
         ImGui.Begin($"System — {_fileName}");
 
+        // Which file is live is never a guess: the resolved absolute path is
+        // on screen, and it says whether it came from the source tree or the
+        // build output.
+        ImGui.Text(_resolvedPath);
+        ImGui.Text(_resolvedFromSource
+            ? "(source tree — edit this file and press R)"
+            : "(build output — no source copy found beside it)");
         ImGui.Text("R: reload · B: toggle broken file");
         ImGui.Separator();
 
@@ -549,23 +592,33 @@ public sealed class Phase11App : IEngineApp
         }
         else if (_report is { } report)
         {
-            if (report.Issues.Count == 0)
+            // Gate the green line on !HasErrors, not on "no issues at all":
+            // a warnings-only file LOADS, and saying nothing positive about
+            // it would misreport a successful rebuild as a failed one. The
+            // warnings then print underneath it.
+            if (!report.HasErrors)
             {
+                int warnings = report.Issues.Count;
                 ImGui.PushStyleColor(ImGuiCol.Text, OkColor);
                 ImGui.TextWrapped(
-                    $"system definition valid ({scene?.System.Bodies.Count ?? 0} bodies).");
+                    $"system definition valid ({scene?.System.Bodies.Count ?? 0} bodies)" +
+                    (warnings == 0 ? "." : $" — {warnings} warning(s) below."));
                 ImGui.PopStyleColor();
             }
-            else
+            foreach (ValidationIssue issue in report.Issues)
             {
-                foreach (ValidationIssue issue in report.Issues)
-                {
-                    ImGui.PushStyleColor(ImGuiCol.Text,
-                        issue.Severity == ValidationSeverity.Error ? ErrorColor : WarningColor);
-                    ImGui.TextWrapped(FormatIssue(issue));
-                    ImGui.PopStyleColor();
-                }
+                ImGui.PushStyleColor(ImGuiCol.Text,
+                    issue.Severity == ValidationSeverity.Error ? ErrorColor : WarningColor);
+                ImGui.TextWrapped(FormatIssue(issue));
+                ImGui.PopStyleColor();
             }
+        }
+
+        if (_simError is { } simError)
+        {
+            ImGui.PushStyleColor(ImGuiCol.Text, ErrorColor);
+            ImGui.TextWrapped($"sim: {simError}");
+            ImGui.PopStyleColor();
         }
 
         if (_keptPreviousScene)
@@ -616,8 +669,9 @@ public sealed class Phase11App : IEngineApp
         ImGui.Text(", . / : warp   Esc: quit");
 
         ImGui.SeparatorText("Acceptance script");
-        ImGui.TextWrapped("1. The demo owns the two JSON files sitting next to the executable " +
-            "(bin/.../system.json). Open system.json in an editor, change a tint or a semi-major " +
+        ImGui.TextWrapped("1. The demo owns its two JSON files, and in a repo run it reads the " +
+            "SOURCE copies — the exact path is printed at the top of this panel. Open that " +
+            "system.json in an editor, change a tint or a semi-major " +
             "axis, save, press R — the scene rebuilds from disk. 2. Break it: delete a brace and " +
             "press R for the json-syntax line, or set a negative radius for radius-invalid. The " +
             "panel turns red, names the body path and the rule id, and the scene you were just " +
