@@ -56,6 +56,103 @@ internal static class StarSystemValidator
             issues.Add(new(ValidationSeverity.Error, path, "child-missing-orbit",
                 "non-root body has no orbit; every child orbits its parent"));
 
+        // Rule order below = §5 table order: mu, radius, (orbit — Task 5),
+        // atmosphere, rotation, terrain, sea-level, physics-altitude. Each
+        // predicate mirrors its constructor check exactly (same bounds,
+        // same strictness) so a body that fails validation would also fail
+        // to construct, and vice versa.
+        bool muValid = double.IsFinite(dto.Mu) && dto.Mu > 0.0;
+        if (!muValid)
+            issues.Add(new(ValidationSeverity.Error, path, "mu-invalid",
+                $"mu {dto.Mu} must be finite and > 0 (JSON '1e400' parses to Infinity)"));
+        bool radiusValid = double.IsFinite(dto.Radius) && dto.Radius > 0.0;
+        if (!radiusValid)
+            issues.Add(new(ValidationSeverity.Error, path, "radius-invalid",
+                $"radius {dto.Radius} m must be finite and > 0"));
+
+        // Task 5: orbit validity + SOI containment land here.
+
+        double? atmosphereTop = null;
+        if (dto.Atmosphere is { } atm)
+        {
+            if (!double.IsFinite(atm.SeaLevelDensity) || atm.SeaLevelDensity <= 0.0 ||
+                !double.IsFinite(atm.ScaleHeight) || atm.ScaleHeight <= 0.0 ||
+                !double.IsFinite(atm.TopAltitude) || atm.TopAltitude <= 0.0)
+                issues.Add(new(ValidationSeverity.Error, path, "atmosphere-invalid",
+                    $"atmosphere (seaLevelDensity {atm.SeaLevelDensity} kg/m³, scaleHeight " +
+                    $"{atm.ScaleHeight} m, topAltitude {atm.TopAltitude} m) — every field must be finite and > 0"));
+            else atmosphereTop = atm.TopAltitude;
+        }
+
+        if (dto.Rotation is { } rot)
+        {
+            if (rot.Period == 0.0 || !double.IsFinite(rot.Period) ||
+                !double.IsFinite(rot.EpochAngle) || !double.IsFinite(rot.Epoch))
+                issues.Add(new(ValidationSeverity.Error, path, "rotation-invalid",
+                    $"rotation period {rot.Period} s must be finite and nonzero, angle/epoch finite"));
+            if (rot.Axis is { Length: 3 } ax)
+            {
+                double len = Math.Sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
+                if (!double.IsFinite(len) || Math.Abs(len - 1.0) > 1e-9)
+                    issues.Add(new(ValidationSeverity.Error, path, "rotation-invalid",
+                        $"rotation axis [{ax[0]}, {ax[1]}, {ax[2]}] has length {len}; normalize it " +
+                        "to unit length, or omit it for the +Y default"));
+            }
+            else if (rot.Axis is not null)
+                issues.Add(new(ValidationSeverity.Error, path, "rotation-invalid",
+                    $"rotation axis has {rot.Axis.Length} components; it needs exactly 3 (or omit for +Y)"));
+        }
+
+        if (dto.Terrain is { } ter)
+        {
+            bool amplitudeValid = double.IsFinite(ter.Amplitude) && ter.Amplitude > 0.0;
+            bool featureScaleValid = double.IsFinite(ter.FeatureScale) && ter.FeatureScale > 0.0
+                && ter.FeatureScale <= Math.PI;
+            bool octavesValid = ter.Octaves is >= 1 and <= 12;
+            if (!amplitudeValid)
+                issues.Add(new(ValidationSeverity.Error, path, "terrain-invalid",
+                    $"terrain amplitude {ter.Amplitude} m must be finite and > 0"));
+            else if (!featureScaleValid)
+                issues.Add(new(ValidationSeverity.Error, path, "terrain-invalid",
+                    $"terrain feature scale {ter.FeatureScale} rad must be finite and in (0, π]"));
+            else if (!octavesValid)
+                issues.Add(new(ValidationSeverity.Error, path, "terrain-invalid",
+                    $"terrain octaves {ter.Octaves} must be in [1, 12]"));
+            // Lattice coordinates reach 2^(Octaves-1)/FeatureScale; must stay
+            // below int32 saturation (mirrors TerrainModel.cs:52).
+            else if (Math.Pow(2.0, ter.Octaves - 1) / ter.FeatureScale >= 16_777_216.0)
+                issues.Add(new(ValidationSeverity.Error, path, "terrain-invalid",
+                    $"terrain feature scale {ter.FeatureScale} is too small for {ter.Octaves} octaves " +
+                    "(finest lattice coordinate must stay below 2^24)"));
+            else if (atmosphereTop is { } terrainTop && ter.Amplitude >= terrainTop)
+                issues.Add(new(ValidationSeverity.Error, path, "terrain-invalid",
+                    $"terrain amplitude {ter.Amplitude} m must stay below the atmosphere top {terrainTop} m"));
+        }
+
+        if (dto.SeaLevel is { } sea)
+        {
+            bool seaLevelValid = double.IsFinite(sea)
+                && (!radiusValid || sea > -dto.Radius)
+                && (atmosphereTop is not { } seaAtmTop || sea < seaAtmTop);
+            if (!seaLevelValid)
+                issues.Add(new(ValidationSeverity.Error, path, "sea-level-invalid",
+                    $"sea level {sea} m must be finite" +
+                    (radiusValid ? $", greater than -radius ({-dto.Radius} m)" : "") +
+                    (atmosphereTop is { } seaTop ? $", and below the atmosphere top ({seaTop} m)" : "")));
+        }
+
+        if (dto.PhysicsAltitude is { } pa)
+        {
+            bool physicsAltitudeValid = double.IsFinite(pa) && pa > 0.0;
+            if (!physicsAltitudeValid)
+                issues.Add(new(ValidationSeverity.Error, path, "physics-altitude-invalid",
+                    $"physics altitude {pa} m must be finite and > 0"));
+            else if (atmosphereTop is { } paTop && pa < paTop)
+                issues.Add(new(ValidationSeverity.Error, path, "physics-altitude-invalid",
+                    $"physics altitude {pa} m is below the atmosphere top {paTop} m, which already " +
+                    "forces physics; a lower physics altitude could never take effect"));
+        }
+
         foreach (StarSystem.BodyDto child in dto.Children ?? [])
             WalkBody(child, path, isRoot: false, seen, issues);
     }

@@ -123,4 +123,135 @@ public sealed class SystemValidationTests
         Assert.Contains("NoOrbit", SingleError(r, "name-duplicate").Message);
         Assert.Equal(4, r.Issues.Count);   // aggregation: all four, one pass
     }
+
+    [Fact]
+    public void Validate_NegativeMu_IsMuInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": -5.0, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """)), "mu-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("-5", i.Message);
+    }
+
+    [Fact]
+    public void Validate_NonFiniteMu_IsMuInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1e400, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """)), "mu-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("Infinity", i.Message);
+    }
+
+    [Fact]
+    public void Validate_ZeroRadius_IsRadiusInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 0.0,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """)), "radius-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("0", i.Message);
+    }
+
+    [Fact]
+    public void Validate_NegativeAtmosphereSeaLevelDensity_IsAtmosphereInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "atmosphere": { "seaLevelDensity": -1.2, "scaleHeight": 8500, "topAltitude": 140000 } }
+            """)), "atmosphere-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("-1.2", i.Message);
+    }
+
+    [Fact]
+    public void Validate_ZeroRotationPeriod_IsRotationInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "rotation": { "period": 0, "epochAngle": 0, "epoch": 0 } }
+            """)), "rotation-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("0", i.Message);
+    }
+
+    [Fact]
+    public void Validate_NonUnitRotationAxis_IsRotationInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "rotation": { "period": 86400, "epochAngle": 0, "axis": [0, 0, 2], "epoch": 0 } }
+            """)), "rotation-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("normalize", i.Message);
+        Assert.Contains("omit", i.Message);
+    }
+
+    [Fact]
+    public void Validate_NegativeTerrainAmplitude_IsTerrainInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "terrain": { "seed": 7, "amplitude": -2000, "featureScale": 0.05, "octaves": 6 } }
+            """)), "terrain-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("-2000", i.Message);
+    }
+
+    [Fact]
+    public void Validate_SeaLevelAtOrBelowNegativeRadius_IsSeaLevelInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "seaLevel": -2.0e6 }
+            """)), "sea-level-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("-2000000", i.Message);
+    }
+
+    [Fact]
+    public void Validate_NegativePhysicsAltitude_IsPhysicsAltitudeInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "physicsAltitude": -100 }
+            """)), "physics-altitude-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("-100", i.Message);
+    }
+
+    [Fact]
+    public void Validate_PhysicsAltitudeBelowAtmosphereTop_IsPhysicsAltitudeInvalid()
+    {
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "atmosphere": { "seaLevelDensity": 1.2, "scaleHeight": 8500, "topAltitude": 140000 },
+              "physicsAltitude": 100000 }
+            """)), "physics-altitude-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("100000", i.Message);
+        Assert.Contains("140000", i.Message);
+        Assert.Contains("could never take effect", i.Message);
+    }
 }
