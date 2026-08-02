@@ -64,6 +64,15 @@ public class AutoModeSwitchingTests
         return (system, clock, new SimulationModeController(clock));
     }
 
+    /// <summary>Guards <see cref="SystemJson"/>, which backs every test in
+    /// this class via <see cref="Setup"/>: a future edit that reintroduces
+    /// an invalid orbit (or even a warning-level one, e.g. a sibling SOI
+    /// overlap) fails loudly here instead of silently (Phase 11 review,
+    /// finding 2).</summary>
+    [Fact]
+    public void SystemJson_FixtureIsValidatorClean() =>
+        Assert.Empty(StarSystem.Validate(SystemJson).Issues);
+
     /// <summary>An orbit whose periapsis sits below Terra's physics altitude
     /// and whose apoapsis is far above it — one crossing per pass.</summary>
     private static OrbitalElements GrazingOrbit(
@@ -303,7 +312,11 @@ public class AutoModeSwitchingTests
 
         string beyondTheSoi = SystemJson.Replace("\"physicsAltitude\": 250000.0", "\"physicsAltitude\": 5.0e8");
         var tooHigh = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(beyondTheSoi));
-        Assert.Contains("sphere of influence", tooHigh.Message);
+        // Rule id, not the "sphere of influence" substring: that phrase also
+        // appears in child-outside-soi messages, so under the pre-fix Aeris
+        // fixture this assertion would have passed for the wrong reason
+        // (Phase 11 review, finding 3).
+        Assert.Contains("physics-altitude-invalid", tooHigh.Message);
     }
 
     /// <summary>

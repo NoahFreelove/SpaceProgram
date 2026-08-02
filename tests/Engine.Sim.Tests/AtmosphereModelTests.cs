@@ -59,10 +59,17 @@ public class AtmosphereModelTests
             new AtmosphereModel(1.2, 8500.0, double.NaN, "").Validate());
     }
 
-    [Fact]
-    public void SystemJson_LoadsRotationAndAtmosphere_WithDefaults()
-    {
-        const string json = """
+    /// "a" 2e11 on "Airless" (was a copy-pasted Luna-around-Earth distance of
+    /// 3.844e8, which put this body's periapsis inside the star — the
+    /// Phase 11 validator now catches it). Only mu/radius matter to
+    /// <see cref="SystemJson_LoadsRotationAndAtmosphere_WithDefaults"/>
+    /// (rotation/atmosphere defaults); the orbit just needs to be
+    /// physically sane. Guarded clean by
+    /// <see cref="SystemJson_LoadsRotationAndAtmosphere_WithDefaults_FixtureIsValidatorClean"/>
+    /// so a future edit reintroducing an invalid (or merely warned-about)
+    /// orbit fails loudly there instead of silently (Phase 11 review,
+    /// finding 2).
+    private const string RotationAtmosphereSystemJson = """
         {
           "name": "Star", "mu": 1.32712440018e20, "radius": 6.96e8,
           "children": [
@@ -76,18 +83,17 @@ public class AtmosphereModelTests
             },
             {
               "name": "Airless", "mu": 4.9048695e12, "radius": 1.7374e6,
-              // "a" 2e11 (was a copy-pasted Luna-around-Earth distance of
-              // 3.844e8, which put this body's periapsis inside the star —
-              // the Phase 11 validator now catches it). Only mu/radius
-              // matter to this test (rotation/atmosphere defaults); the
-              // orbit just needs to be physically sane.
               "orbit": { "a": 2.0e11, "e": 0.05, "i": 0.0, "raan": 0.0,
                          "argPe": 0.0, "meanAnomalyAtEpoch": 0.0, "epoch": 0.0 }
             }
           ]
         }
         """;
-        StarSystem system = StarSystem.LoadFromJson(json);
+
+    [Fact]
+    public void SystemJson_LoadsRotationAndAtmosphere_WithDefaults()
+    {
+        StarSystem system = StarSystem.LoadFromJson(RotationAtmosphereSystemJson);
 
         CelestialBody home = system["Homeworld"];
         Assert.NotNull(home.Rotation);
@@ -115,13 +121,25 @@ public class AtmosphereModelTests
         { "name": "Star", "mu": 1e20, "radius": 6.96e8,
           "rotation": { "period": 0.0, "epochAngle": 0.0, "epoch": 0.0 } }
         """;
-        Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(badRotation));
+        var rotationEx = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(badRotation));
+        Assert.Contains("rotation-invalid", rotationEx.Message);
 
         const string badAtmosphere = """
         { "name": "Star", "mu": 1e20, "radius": 6.96e8,
           "atmosphere": { "seaLevelDensity": -1.0, "scaleHeight": 8500.0,
                           "topAltitude": 1e5 } }
         """;
-        Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(badAtmosphere));
+        var atmosphereEx = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(badAtmosphere));
+        Assert.Contains("atmosphere-invalid", atmosphereEx.Message);
     }
+
+    /// <summary>Guards <see cref="RotationAtmosphereSystemJson"/>: a future
+    /// edit that reintroduces an invalid orbit (or even a warning-level
+    /// one) on "Homeworld" or "Airless" fails loudly here instead of
+    /// silently changing what
+    /// <see cref="SystemJson_LoadsRotationAndAtmosphere_WithDefaults"/>
+    /// actually exercises (Phase 11 review, finding 2).</summary>
+    [Fact]
+    public void SystemJson_LoadsRotationAndAtmosphere_WithDefaults_FixtureIsValidatorClean() =>
+        Assert.Empty(StarSystem.Validate(RotationAtmosphereSystemJson).Issues);
 }
