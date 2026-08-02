@@ -167,7 +167,7 @@ public sealed class SystemValidationTests
                          "meanAnomalyAtEpoch": 0, "epoch": 0 } }
             """)), "radius-invalid");
         Assert.Equal("Root/P", i.BodyPath);
-        Assert.Contains("0", i.Message);
+        Assert.Contains("radius 0 m must be finite and > 0", i.Message);
     }
 
     [Fact]
@@ -193,7 +193,7 @@ public sealed class SystemValidationTests
               "rotation": { "period": 0, "epochAngle": 0, "epoch": 0 } }
             """)), "rotation-invalid");
         Assert.Equal("Root/P", i.BodyPath);
-        Assert.Contains("0", i.Message);
+        Assert.Contains("rotation period 0 s must be finite and nonzero", i.Message);
     }
 
     [Fact]
@@ -208,6 +208,23 @@ public sealed class SystemValidationTests
         Assert.Equal("Root/P", i.BodyPath);
         Assert.Contains("normalize", i.Message);
         Assert.Contains("omit", i.Message);
+    }
+
+    [Fact]
+    public void Validate_RotationAxisWrongComponentCount_IsRotationInvalid()
+    {
+        // PRECISION.md §41: a deliberate divergence from the constructor,
+        // which silently normalizes any non-3-component axis to +Y. The
+        // validator does not mirror that leniency — it reports and names
+        // the actual count, pointing at the fix ("needs exactly 3").
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "rotation": { "period": 86400, "epochAngle": 0, "axis": [0, 1], "epoch": 0 } }
+            """)), "rotation-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("3", i.Message);
     }
 
     [Fact]
@@ -326,6 +343,22 @@ public sealed class SystemValidationTests
     }
 
     [Fact]
+    public void Validate_PeriapsisExactlyAtParentRadius_IsError_ExercisesTheBoundary()
+    {
+        // The `<=` boundary itself (PRECISION.md §41), not just a value under
+        // it: root radius 5e8; a 5.0e8, e 0 → periapsis exactly 5.0e8 m, a
+        // perfect double (no rounding slop). Root's ctx.SoiRadius is +∞, so
+        // nothing else fires alongside it — mutating <= to < in the
+        // validator's periapsis check turns this fact red on its own.
+        ValidationIssue i = SingleError(V(Sys("""
+            { "name": "Grazer", "mu": 1.0e12, "radius": 1.0e5,
+              "orbit": { "a": 5.0e8, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+            """)), "periapsis-below-surface");
+        Assert.Contains("Root", i.Message);
+    }
+
+    [Fact]
     public void Validate_MoonApoapsisBeyondParentSoi_IsChildOutsideSoi()
     {
         // P: a 1e10, mu 1e12 under Root mu 1e20 → SOI = 1e10·(1e-8)^0.4 ≈ 6.31e6 m.
@@ -433,11 +466,42 @@ public sealed class SystemValidationTests
     [Theory]
     [InlineData("helios-phase2.json")]
     [InlineData("helios-phase9b.json")]
+    [InlineData("phase11-system.json")]
     public void Validate_ExistingRepoSystems_AreCleanWithZeroWarnings(string file)   // pin (c)
     {
         string json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "testdata", file));
         SystemValidationReport r = StarSystem.Validate(json);
         Assert.Empty(r.Issues);   // decision 11: if this fails, STOP and surface to Noah.
+    }
+
+    [Fact]
+    public void Validate_Phase11BrokenSystem_HitsEveryContentErrorRuleAndBothWarnings()
+    {
+        // demos/Demo.Phase11/system-broken.json (design record §8): the
+        // demo's own acceptance-script UAT corpus, trips every content
+        // error rule at least once plus both warnings. rotation-invalid
+        // fires twice on the same body (bad period AND a non-unit axis),
+        // which is why 16 error LINES map to 15 DISTINCT error RULES.
+        string json = File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "testdata", "phase11-broken.json"));
+        SystemValidationReport r = StarSystem.Validate(json);
+
+        Assert.Equal(16, r.Errors.Count());
+        string[] expectedRules =
+        [
+            "name-missing", "name-duplicate", "root-has-orbit", "child-missing-orbit",
+            "mu-invalid", "radius-invalid", "orbit-domain", "body-orbit-open",
+            "periapsis-below-surface", "child-outside-soi", "atmosphere-invalid",
+            "rotation-invalid", "terrain-invalid", "sea-level-invalid", "physics-altitude-invalid",
+        ];
+        Assert.Equal(expectedRules.Length,
+            r.Errors.Select(i => i.Rule).Distinct().Count());
+        Assert.Equal([.. expectedRules.Order()],
+            r.Errors.Select(i => i.Rule).Distinct().Order());
+
+        Assert.Equal(2, r.Warnings.Count());
+        Assert.Equal(["periapsis-in-atmosphere", "soi-exceeds-parent"],
+            r.Warnings.Select(i => i.Rule).Distinct().Order());
     }
 
     [Fact]
@@ -499,8 +563,9 @@ public sealed class SystemValidationTests
                              "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
             """);
         // apo == SoiRadius exactly: strict comparison → no error (the warning fires instead).
-        Assert.DoesNotContain(StarSystem.Validate(MoonAt(soi)).Issues,
-            i => i.Rule == "child-outside-soi");
+        SystemValidationReport atThreshold = StarSystem.Validate(MoonAt(soi));
+        Assert.DoesNotContain(atThreshold.Issues, i => i.Rule == "child-outside-soi");
+        SingleWarning(atThreshold, "soi-exceeds-parent");
         // One ULP above: the error fires. The validator's threshold IS CelestialBody's number.
         SingleError(StarSystem.Validate(MoonAt(Math.BitIncrement(soi))), "child-outside-soi");
     }

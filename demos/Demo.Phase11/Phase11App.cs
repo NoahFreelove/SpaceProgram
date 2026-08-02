@@ -21,10 +21,11 @@ namespace Demo.Phase11;
 /// <c>system.json</c> in any text editor, press <c>R</c>, and the scene
 /// rebuilds from disk without a restart or a rebuild. Press
 /// <c>B</c> to swap in <c>system-broken.json</c>, which trips every content
-/// error rule the validator has plus a warning: the report panel turns red,
-/// the offending body path and rule id are named on each line, and the
-/// PREVIOUS scene keeps rendering — a refused file never leaves the author
-/// staring at an empty window.
+/// error rule the validator has (16 error lines across 15 distinct rules)
+/// plus both its warnings: the report panel turns red, the offending body
+/// path and rule id are named on each line, and the PREVIOUS scene keeps
+/// rendering — a refused file never leaves the author staring at an empty
+/// window.
 /// </summary>
 /// <remarks>
 /// The vessel "Wayfarer" is placed by a deterministic rule (first body whose
@@ -163,10 +164,6 @@ public sealed class Phase11App : IEngineApp
 
     // ---------------------------------------------------------------- reload
 
-    /// <summary>Re-reads the current file from disk and validates it. On a
-    /// clean report the scene is rebuilt; on ANY error the scene is left
-    /// exactly as it was and the report alone changes (ratified decision 1:
-    /// errors refuse the file, warnings never do).</summary>
     /// <summary>Which copy of <paramref name="fileName"/> this run edits.
     /// Walks up from the build output looking for <c>demos/Demo.Phase11/</c>
     /// — in a repo run that finds the SOURCE file, so editing the one under
@@ -186,6 +183,10 @@ public sealed class Phase11App : IEngineApp
         return (Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, fileName)), false);
     }
 
+    /// <summary>Re-reads the current file from disk and validates it. On a
+    /// clean report the scene is rebuilt; on ANY error the scene is left
+    /// exactly as it was and the report alone changes (ratified decision 1:
+    /// errors refuse the file, warnings never do).</summary>
     private void Reload()
     {
         _reloadCount++;
@@ -565,7 +566,11 @@ public sealed class Phase11App : IEngineApp
 
     /// <summary>The validation report, one line per issue. The demo formats
     /// the issues itself (Severity/BodyPath/Rule/Message are the public
-    /// surface); the report's own ToString is the same text unstyled.</summary>
+    /// surface) so each line can be colored by severity; the report's own
+    /// ToString formats the same fields unstyled, by hand-kept convention,
+    /// not a guaranteed byte-identical match — a multi-line json-syntax
+    /// Message (JsonException text can itself contain newlines) makes any
+    /// Split-based equivalence check between the two unsafe.</summary>
     private static string FormatIssue(in ValidationIssue issue) =>
         $"{(issue.Severity == ValidationSeverity.Error ? "ERROR" : "WARNING")} " +
         $"{(issue.BodyPath.Length == 0 ? "(file)" : issue.BodyPath)} — {issue.Message} [{issue.Rule}]";
@@ -676,7 +681,8 @@ public sealed class Phase11App : IEngineApp
             "press R for the json-syntax line, or set a negative radius for radius-invalid. The " +
             "panel turns red, names the body path and the rule id, and the scene you were just " +
             "looking at is STILL on screen. 3. Press B for the prepared system-broken.json: every " +
-            "content error rule at once, plus a periapsis-in-atmosphere warning in yellow. " +
+            "content error rule fires at least once (16 error lines across 15 distinct rules), plus " +
+            "2 warnings in yellow (soi-exceeds-parent, periapsis-in-atmosphere). " +
             "4. Press B again, then R — clean, green, and the vessel is back. 5. Warp up with " +
             "'.': Wayfarer's apoapsis is 1.2x its home body's SOI, so it leaves — watch the SOI " +
             "readout flip and the drawn orbit context change with it.");

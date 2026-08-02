@@ -6,7 +6,9 @@
   //
   // SI units, radians (Invariant 8). "tint" and "texture" are DISPLAY-ONLY
   // fields (design record §7): the sim loader ignores them by design; the
-  // demo reads them itself via Demo.Common.SystemDisplay.
+  // demo reads them itself via Demo.Common.SystemDisplay. Phase 11 renders
+  // tint only — "texture" is display-data kept here for other demos
+  // (e.g. Demo.Phase6/Phase9) to read; this demo's renderer never loads it.
   "name": "Helios",
   "texture": "textures/helios.png",
   "tint": [1.00, 0.93, 0.75],

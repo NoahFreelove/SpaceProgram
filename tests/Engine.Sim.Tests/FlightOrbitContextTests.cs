@@ -2,6 +2,8 @@ using Demo.Common;
 using Engine.Sim;
 using Xunit;
 
+namespace Engine.Sim.Tests;
+
 public sealed class FlightOrbitContextTests
 {
     private static readonly StarSystem Sys = StarSystem.LoadFromJson("""

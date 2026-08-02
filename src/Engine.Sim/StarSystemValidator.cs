@@ -48,7 +48,7 @@ internal static class StarSystemValidator
         // computable for it — every field starts null (cascade suppression
         // applies to the root's own, structurally-invalid orbit too, if it
         // has one; root-has-orbit above already flags that).
-        WalkBody(root, parentPath: null, isRoot: true, seen, issues, default);
+        WalkBody(root, parentPath: null, parentName: null, isRoot: true, seen, issues, default);
         return new SystemValidationReport(issues);
     }
 
@@ -60,7 +60,8 @@ internal static class StarSystemValidator
     /// sibling-overlap check — null when not computable (root, or an orbit
     /// that isn't closed and domain-valid).
     private static SiblingSummary? WalkBody(StarSystem.BodyDto dto, string? parentPath,
-        bool isRoot, HashSet<string> seen, List<ValidationIssue> issues, ParentContext ctx)
+        string? parentName, bool isRoot, HashSet<string> seen, List<ValidationIssue> issues,
+        ParentContext ctx)
     {
         string path = parentPath is null ? DisplayName(dto) : $"{parentPath}/{DisplayName(dto)}";
 
@@ -130,7 +131,7 @@ internal static class StarSystemValidator
                         "members of the hierarchy and must be on closed orbits (e < 1)"));
                 if (orbitClosed && ctx.Radius is { } pr && periapsis <= pr)
                     issues.Add(new(ValidationSeverity.Error, path, "periapsis-below-surface",
-                        $"periapsis {periapsis} m is at or below {parentPath}'s surface (radius {pr} m)"));
+                        $"periapsis {periapsis} m is at or below {parentName}'s surface (radius {pr} m)"));
                 if (orbitClosed && ctx.SoiRadius is { } psoi && apoapsis > psoi)
                     issues.Add(new(ValidationSeverity.Error, path, "child-outside-soi",
                         $"apoapsis {apoapsis} m exceeds the parent's SOI {psoi} m; a moon must " +
@@ -264,7 +265,8 @@ internal static class StarSystemValidator
         var priorSiblings = new List<SiblingSummary>();
         foreach (StarSystem.BodyDto child in dto.Children ?? [])
         {
-            SiblingSummary? summary = WalkBody(child, path, isRoot: false, seen, issues, childCtx);
+            SiblingSummary? summary = WalkBody(
+                child, path, DisplayName(dto), isRoot: false, seen, issues, childCtx);
             if (summary is { } cur)
             {
                 double curStart = cur.Periapsis - cur.OwnSoi;

@@ -4,6 +4,8 @@ using System.Numerics;
 using Demo.Common;
 using Xunit;
 
+namespace Engine.Sim.Tests;
+
 public sealed class SystemDisplayTests
 {
     private static IReadOnlyDictionary<string, BodyDisplay> Load(string json)

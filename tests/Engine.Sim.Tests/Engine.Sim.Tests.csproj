@@ -12,6 +12,8 @@
   <ItemGroup>
     <Content Include="../../demos/Demo.Phase2/system.json" Link="testdata/helios-phase2.json" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../demos/Demo.Phase9b/system.json" Link="testdata/helios-phase9b.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../demos/Demo.Phase11/system.json" Link="testdata/phase11-system.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../demos/Demo.Phase11/system-broken.json" Link="testdata/phase11-broken.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
