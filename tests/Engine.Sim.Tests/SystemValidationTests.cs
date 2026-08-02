@@ -361,4 +361,62 @@ public sealed class SystemValidationTests
             """)), "physics-altitude-invalid");
         Assert.Contains("sphere of influence", i.Message);
     }
+
+    [Fact]
+    public void Validate_PeriapsisInsideParentAtmosphere_IsWarningOnly()
+    {
+        // P radius 1e6 + top 1e5 = 1.1e6; moon circular at 1.08e6 — above the surface, in the air.
+        SystemValidationReport r = V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "atmosphere": { "seaLevelDensity": 1.2, "scaleHeight": 8000, "topAltitude": 100000 },
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "Skimmer", "mu": 1.0e6, "radius": 1.0e3,
+                  "orbit": { "a": 1.08e6, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """));
+        Assert.False(r.HasErrors);
+        Assert.Equal("Root/P/Skimmer", SingleWarning(r, "periapsis-in-atmosphere").BodyPath);
+    }
+
+    [Fact]
+    public void Validate_ChildSoiPokingPastParents_IsWarningOnly()
+    {
+        // Moon mu 1e10 under P mu 1e12: ratio^0.4 ≈ 0.158. a 5.5e6 → apo 5.5e6 < P SOI 6.31e6,
+        // but apo + moon SOI ≈ 5.5e6 + 8.7e5 = 6.37e6 > 6.31e6.
+        SystemValidationReport r = V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "Edge", "mu": 1.0e10, "radius": 1.0e4,
+                  "orbit": { "a": 5.5e6, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """));
+        Assert.False(r.HasErrors);
+        SingleWarning(r, "soi-exceeds-parent");
+    }
+
+    [Fact]
+    public void Validate_SiblingSoiAnnuliOverlap_WarnsOnLaterSibling()
+    {
+        // Two moons of P at a 3.0e6 / 3.1e6, mu 1e8 → SOI ≈ 7.5e4 each; annuli intersect.
+        SystemValidationReport r = V(Sys("""
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "Inner", "mu": 1.0e8, "radius": 1.0e4,
+                  "orbit": { "a": 3.0e6, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } },
+                { "name": "Outer", "mu": 1.0e8, "radius": 1.0e4,
+                  "orbit": { "a": 3.1e6, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """));
+        Assert.False(r.HasErrors);
+        ValidationIssue w = SingleWarning(r, "sibling-soi-overlap");
+        Assert.Equal("Root/P/Outer", w.BodyPath);
+        Assert.Contains("Inner", w.Message);
+    }
 }

@@ -17,6 +17,11 @@ internal static class StarSystemValidator
     private readonly record struct ParentContext(
         double? Mu, double? Radius, double? SoiRadius, double? AtmosphereTop);
 
+    /// A body's summary for its parent's sibling-overlap check: null when
+    /// not computable (own SOI unknown, or orbit not closed/domain-valid).
+    private readonly record struct SiblingSummary(
+        string Name, double Periapsis, double Apoapsis, double OwnSoi);
+
     public static SystemValidationReport Validate(string json)
     {
         var issues = new List<ValidationIssue>();
@@ -50,7 +55,11 @@ internal static class StarSystemValidator
     private static string DisplayName(StarSystem.BodyDto dto) =>
         string.IsNullOrWhiteSpace(dto.Name) ? "(unnamed)" : dto.Name;
 
-    private static void WalkBody(StarSystem.BodyDto dto, string? parentPath,
+    /// Walks one body and its subtree, appending every issue found. Returns
+    /// this body's (periapsis, apoapsis, ownSoi) summary for its PARENT's
+    /// sibling-overlap check — null when not computable (root, or an orbit
+    /// that isn't closed and domain-valid).
+    private static SiblingSummary? WalkBody(StarSystem.BodyDto dto, string? parentPath,
         bool isRoot, HashSet<string> seen, List<ValidationIssue> issues, ParentContext ctx)
     {
         string path = parentPath is null ? DisplayName(dto) : $"{parentPath}/{DisplayName(dto)}";
@@ -126,6 +135,14 @@ internal static class StarSystemValidator
                     issues.Add(new(ValidationSeverity.Error, path, "child-outside-soi",
                         $"apoapsis {apoapsis} m exceeds the parent's SOI {psoi} m; a moon must " +
                         "orbit inside its parent's sphere of influence"));
+                // ">" (not ">=") keeps this from stacking on periapsis-below-surface
+                // above, which already reported the worse fact for a periapsis at or
+                // under the surface.
+                if (orbitClosed && ctx.Radius is { } atmPr && ctx.AtmosphereTop is { } atmTop &&
+                    periapsis > atmPr && periapsis <= atmPr + atmTop)
+                    issues.Add(new(ValidationSeverity.Warning, path, "periapsis-in-atmosphere",
+                        $"periapsis {periapsis} m dips into the parent's atmosphere (surface {atmPr} m + " +
+                        $"top {atmTop} m); bodies on rails ignore drag, but this is rarely intended"));
             }
         }
 
@@ -136,6 +153,15 @@ internal static class StarSystemValidator
             : muValid && ctx.Mu is { } parentMu && orbitDomainValid && orbitClosed
                 ? CelestialBody.LaplaceSoiRadius(dto.Orbit!.A, dto.Mu, parentMu)
                 : null;
+
+        // !IsPositiveInfinity keeps this from ever firing against the root's
+        // own children, whose ctx.SoiRadius is the root's +∞ "SOI".
+        if (ownSoi is { } s && ctx.SoiRadius is { } psoiForOwn &&
+            !double.IsPositiveInfinity(psoiForOwn) && apoapsis + s > psoiForOwn)
+            issues.Add(new(ValidationSeverity.Warning, path, "soi-exceeds-parent",
+                $"apoapsis {apoapsis} m plus this body's own sphere of influence {s} m reaches " +
+                $"{apoapsis + s} m, beyond the parent's sphere of influence {psoiForOwn} m; vessels " +
+                "near the boundary could get an ambiguous handoff"));
 
         if (dto.PhysicsAltitude is { } physAlt && double.IsFinite(physAlt) && physAlt > 0.0 &&
             radiusValid && ownSoi is { } soi &&
@@ -228,7 +254,37 @@ internal static class StarSystemValidator
 
         var childCtx = new ParentContext(
             muValid ? dto.Mu : null, radiusValid ? dto.Radius : null, ownSoi, atmosphereTop);
+
+        // sibling-soi-overlap: pairwise over this body's children, in document
+        // order, among those with a computable summary. Deliberately radial-only
+        // (ignores phasing/inclination — conservative, the right bias for a lint).
+        // The warning is attached to the LATER sibling of each intersecting pair,
+        // right after that sibling's own subtree walk completes, so it lands
+        // grouped with that body's other issues.
+        var priorSiblings = new List<SiblingSummary>();
         foreach (StarSystem.BodyDto child in dto.Children ?? [])
-            WalkBody(child, path, isRoot: false, seen, issues, childCtx);
+        {
+            SiblingSummary? summary = WalkBody(child, path, isRoot: false, seen, issues, childCtx);
+            if (summary is { } cur)
+            {
+                double curStart = cur.Periapsis - cur.OwnSoi;
+                double curEnd = cur.Apoapsis + cur.OwnSoi;
+                foreach (SiblingSummary prev in priorSiblings)
+                {
+                    double prevStart = prev.Periapsis - prev.OwnSoi;
+                    double prevEnd = prev.Apoapsis + prev.OwnSoi;
+                    if (Math.Max(prevStart, curStart) <= Math.Min(prevEnd, curEnd))
+                        issues.Add(new(ValidationSeverity.Warning, $"{path}/{cur.Name}", "sibling-soi-overlap",
+                            $"{cur.Name}'s influence annulus [{curStart} m, {curEnd} m] overlaps " +
+                            $"{prev.Name}'s [{prevStart} m, {prevEnd} m]; patched conics cannot represent " +
+                            "two overlapping spheres of influence"));
+                }
+                priorSiblings.Add(cur);
+            }
+        }
+
+        return periapsis is { } peri && apoapsis is { } apo && ownSoi is { } ownSoiForSummary
+            ? new SiblingSummary(DisplayName(dto), peri, apo, ownSoiForSummary)
+            : null;
     }
 }
