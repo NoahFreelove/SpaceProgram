@@ -50,4 +50,77 @@ public sealed class SystemValidationTests
         Assert.Equal("ERROR (file) — bad token [json-syntax]",
             Report(issue).ToString());
     }
+
+    private static SystemValidationReport V(string json) => StarSystem.Validate(json);
+
+    /// Asserts exactly one ERROR with this rule id exists (warnings may coexist),
+    /// and returns it.
+    private static ValidationIssue SingleError(SystemValidationReport r, string rule)
+    {
+        ValidationIssue[] hits = r.Errors.Where(i => i.Rule == rule).ToArray();
+        Assert.Single(hits);
+        return hits[0];
+    }
+
+    private static ValidationIssue SingleWarning(SystemValidationReport r, string rule)
+    {
+        ValidationIssue[] hits = r.Warnings.Where(i => i.Rule == rule).ToArray();
+        Assert.Single(hits);
+        return hits[0];
+    }
+
+    /// Minimal valid root wrapping the given children JSON (root: mu 1e20, radius 5e8).
+    private static string Sys(string childrenJson) => $$"""
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [ {{childrenJson}} ] }
+        """;
+
+    /// A fully valid child ("P": mu 1e12, radius 1e6, a 1e10, e 0.1 → SOI ≈ 6.31e6 m).
+    private const string ValidChild = """
+        { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+          "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                     "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+        """;
+
+    [Fact]
+    public void Validate_JsonSyntaxError_IsOneFileLevelIssue_NeverThrows()
+    {
+        SystemValidationReport r = V("{ \"name\": \"Root\", ");
+        ValidationIssue i = Assert.Single(r.Issues);
+        Assert.Equal(("json-syntax", "", ValidationSeverity.Error), (i.Rule, i.BodyPath, i.Severity));
+    }
+
+    [Fact]
+    public void Validate_EmptyDocument_IsJsonSyntax()
+    {
+        Assert.Equal("json-syntax", Assert.Single(V("null").Issues).Rule);
+    }
+
+    [Fact]
+    public void Validate_CleanMinimalSystem_HasNoIssues()
+    {
+        Assert.Empty(V(Sys(ValidChild)).Issues);
+    }
+
+    [Fact]
+    public void Validate_RootWithOrbit_ChildWithoutOrbit_MissingAndDuplicateNames()
+    {
+        SystemValidationReport r = V("""
+            { "name": "Root", "mu": 1.0e20, "radius": 5.0e8,
+              "orbit": { "a": 1, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "NoOrbit", "mu": 1.0e12, "radius": 1.0e6 },
+                { "mu": 1.0e12, "radius": 1.0e6,
+                  "orbit": { "a": 2.0e10, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } },
+                { "name": "NoOrbit", "mu": 1.0e12, "radius": 1.0e6,
+                  "orbit": { "a": 3.0e10, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """);
+        Assert.Equal("root-has-orbit", SingleError(r, "root-has-orbit").Rule);
+        Assert.Equal("Root/NoOrbit", SingleError(r, "child-missing-orbit").BodyPath);
+        Assert.Equal("Root/(unnamed)", SingleError(r, "name-missing").BodyPath);
+        Assert.Contains("NoOrbit", SingleError(r, "name-duplicate").Message);
+        Assert.Equal(4, r.Issues.Count);   // aggregation: all four, one pass
+    }
 }

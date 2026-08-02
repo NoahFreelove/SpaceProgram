@@ -73,6 +73,14 @@ public sealed class StarSystem
     public static StarSystem LoadFromJsonFile(string path) =>
         LoadFromJson(File.ReadAllText(path));
 
+    /// <summary>Validates a system definition without building it. Never
+    /// throws on content: even malformed JSON becomes a single
+    /// "json-syntax" error carrying the parser's line and byte position.
+    /// <see cref="LoadFromJson"/> runs exactly this pass first and refuses
+    /// the file when <see cref="SystemValidationReport.HasErrors"/>.</summary>
+    public static SystemValidationReport Validate(string json) =>
+        StarSystemValidator.Validate(json);
+
     private static CelestialBody Build(
         BodyDto dto, CelestialBody? parent, Dictionary<string, CelestialBody> byName)
     {
@@ -117,14 +125,14 @@ public sealed class StarSystem
         return body;
     }
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
+    internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true,
     };
 
-    private sealed record BodyDto(
+    internal sealed record BodyDto(
         string? Name,
         double Mu,
         double Radius,
@@ -136,25 +144,25 @@ public sealed class StarSystem
         double? PhysicsAltitude,
         BodyDto[]? Children);
 
-    private sealed record TerrainDto(
+    internal sealed record TerrainDto(
         int Seed,
         double Amplitude,
         double FeatureScale,
         int Octaves);
 
-    private sealed record RotationDto(
+    internal sealed record RotationDto(
         double Period,
         double EpochAngle,
         double[]? Axis,
         double Epoch);
 
-    private sealed record AtmosphereDto(
+    internal sealed record AtmosphereDto(
         double SeaLevelDensity,
         double ScaleHeight,
         double TopAltitude,
         string? Composition);
 
-    private sealed record OrbitDto(
+    internal sealed record OrbitDto(
         double A,
         double E,
         double I,
