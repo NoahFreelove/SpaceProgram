@@ -971,4 +971,156 @@ public class MuCascadeTests
         AssertBitEqual(newMu, vessel.Orbit.GravitationalParameter, "Railer orbit mu");
         Assert.Equal(1, world.Bodies.Generation);
     }
+
+    // ---- debris fields: mu cascades to RAILS particle orbits (Phase 13b
+    // Task 4 fix round 1, task review finding 1) -------------------------
+    //
+    // A debris particle's rails Orbit is its ONLY authoritative state (Tasks
+    // 9-10 read it as collision/broadphase truth) — unlike a vessel's
+    // PHYSICS/LANDED display Orbit (B6), there is no "cosmetic, never
+    // refuses" fallback. P has NO children of its own in this fixture
+    // (unlike CascadeSystemJson's MoonA/MoonB) so the refusal test below is
+    // isolated to exactly the debris particle it targets — nothing else in
+    // the cascade can throw first or steal the exception's message.
+
+    private const string DebrisCascadeSystemJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8,
+          "children": [
+            { "name": "P", "mu": 1.0e16, "radius": 1.0e4,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0.2, "raan": 0.3, "argPe": 0.4,
+                         "meanAnomalyAtEpoch": 0.5, "epoch": 0 } }
+          ] }
+        """;
+
+    private static DebrisField SpawnField(BodyStateController controller, in DebrisFieldSpec spec)
+    {
+        MethodInfo method = typeof(BodyStateController).GetMethod(
+            "SpawnFieldInternal", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("SpawnFieldInternal not found.");
+        object?[] args = [spec];
+        return (DebrisField)method.Invoke(controller, args)!;
+    }
+
+    private static void PromoteToPhysics(DebrisParticle particle, in OrbitalState state)
+    {
+        MethodInfo method = typeof(DebrisParticle).GetMethod(
+            "PromoteToPhysicsInternal", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("PromoteToPhysicsInternal not found.");
+        method.Invoke(particle, [state]);
+    }
+
+    [Fact]
+    public void SetMass_RederivesDebrisParticleOrbit_ContinuousAndMuUpdated()
+    {
+        World world = NewWorld(DebrisCascadeSystemJson);
+        CelestialBody p = world["P"];
+        world.Clock.Advance(12_345);
+        double t = world.Clock.CurrentSeconds;
+
+        var spec = new DebrisFieldSpec(
+            p, Seed: 55UL, ParticleCount: 6, TotalMassKg: 60.0,
+            MinPeriapsis: 1.0e6, MaxApoapsis: 2.0e6, MaxInclination: 0.2,
+            MeanParticleRadius: 1.0, DragArea: 1.0);
+        DebrisField field = SpawnField(world.Bodies, spec);
+        // SpawnFieldInternal bumps Generation itself (the documented Task 4
+        // seam, pending Task 6's transaction restructuring) -- captured
+        // AFTER spawn so this test measures SetMass's OWN bump, not spawn's.
+        long generationBeforeSetMass = world.Bodies.Generation;
+
+        var before = new OrbitalState[field.Particles.Count];
+        for (int i = 0; i < field.Particles.Count; i++)
+            before[i] = OrbitalMechanics.ToStateVectors(field.Particles[i].Orbit, t);
+
+        const double newMu = 1.05e16;
+        world.Bodies.SetMass(p, newMu);
+
+        for (int i = 0; i < field.Particles.Count; i++)
+        {
+            DebrisParticle particle = field.Particles[i];
+            Assert.Equal(DebrisMode.Rails, particle.Mode);
+            AssertBitEqual(newMu, particle.Orbit.GravitationalParameter, $"particle {particle.Id} mu");
+            OrbitalState after = OrbitalMechanics.ToStateVectors(particle.Orbit, t);
+            // Moderate eccentricity by construction (MaxApoapsis/MinPeriapsis
+            // <= 2, so e <= 1/3): the 1e-12 pin the task review asked for is
+            // comfortably inside SetMass_ContinuityEnvelope_HoldsWithMargin_
+            // UpToModerateEccentricity's measured 1e-14/3e-14 margins for the
+            // SAME re-derivation machinery.
+            AssertContinuous(before[i], after, $"particle {particle.Id}");
+        }
+        Assert.Equal(generationBeforeSetMass + 1, world.Bodies.Generation);
+    }
+
+    [Fact]
+    public void SetMass_PhysicsDebrisParticle_UntouchedByMuCascade()
+    {
+        // "PHYSICS-mode particles need nothing" (finding 1): their state
+        // vectors are already authoritative, so the cascade must skip them
+        // entirely rather than trying (and failing, since PHYSICS particles
+        // have no meaningful rails Orbit to re-derive FROM) to touch them.
+        World world = NewWorld(DebrisCascadeSystemJson);
+        CelestialBody p = world["P"];
+        world.Clock.Advance(500);
+
+        var spec = new DebrisFieldSpec(
+            p, Seed: 61UL, ParticleCount: 2, TotalMassKg: 20.0,
+            MinPeriapsis: 1.0e6, MaxApoapsis: 2.0e6, MaxInclination: 0.2,
+            MeanParticleRadius: 1.0, DragArea: 1.0);
+        DebrisField field = SpawnField(world.Bodies, spec);
+        DebrisParticle physicsParticle = field.Particles[0];
+        OrbitalElements railsOrbitBeforePromotion = physicsParticle.Orbit;
+        var physicsState = new OrbitalState(new Vec3d(1.5e6, 0.0, 0.0), new Vec3d(0.0, 2000.0, 0.0));
+        PromoteToPhysics(physicsParticle, physicsState);
+        Assert.Equal(DebrisMode.Physics, physicsParticle.Mode);
+
+        world.Bodies.SetMass(p, 1.05e16);
+
+        Assert.Equal(DebrisMode.Physics, physicsParticle.Mode);
+        AssertBitEqual(physicsState.Position, physicsParticle.PhysicsPosition, "physics position");
+        AssertBitEqual(physicsState.Velocity, physicsParticle.PhysicsVelocity, "physics velocity");
+        // The stale rails Orbit from before promotion is left exactly as it
+        // was -- nothing re-derives it, since it is no longer authoritative.
+        AssertBitEqual(railsOrbitBeforePromotion, physicsParticle.Orbit, "stale rails orbit untouched");
+    }
+
+    [Fact]
+    public void SetMass_RefusesDebrisParticleWithNoRepresentableConic_Atomically()
+    {
+        World world = NewWorld(DebrisCascadeSystemJson);
+        CelestialBody p = world["P"];
+        world.Clock.Advance(9_973);
+        double t = world.Clock.CurrentSeconds;
+
+        var spec = new DebrisFieldSpec(
+            p, Seed: 77UL, ParticleCount: 4, TotalMassKg: 40.0,
+            MinPeriapsis: 1.0e6, MaxApoapsis: 2.0e6, MaxInclination: 0.2,
+            MeanParticleRadius: 1.0, DragArea: 1.0);
+        DebrisField field = SpawnField(world.Bodies, spec);
+        DebrisParticle particle = field.Particles[0];
+        OrbitalState state = OrbitalMechanics.ToStateVectors(particle.Orbit, t);
+
+        // Same technique as SetMass_CheckEightCapsHowFarTheEnvelopeCanBePushed
+        // et al.: solve for the mu that re-derives THIS state onto
+        // e = 1 - 5e-10, comfortably inside the unsupported parabolic band
+        // (OrbitalMechanics.cs's own |e-1| < 1e-9 guard) while staying away
+        // from the solver's own degenerate c=0 case at e EXACTLY 1.0 (the
+        // quadratic's c = 1-e^2 term would vanish and the citardauq-form
+        // division would see a zero denominator).
+        double parabolicMu = MuForRederivedEccentricity(state, 1.0 - 5.0e-10);
+        // SpawnFieldInternal already bumped Generation once (the documented
+        // Task 4 seam) -- the atomicity pin is about SetMass's OWN attempt
+        // leaving THAT starting point untouched, not about Generation being
+        // literally zero.
+        var snapshot = Snapshot(world);
+        long generationBeforeAttempt = world.Bodies.Generation;
+        OrbitalElements particleOrbitBefore = particle.Orbit;
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => world.Bodies.SetMass(p, parabolicMu));
+        Assert.Contains("debris particle", ex.Message);
+        Assert.Contains("no conic", ex.Message);
+
+        AssertUnchanged(world, snapshot, generation: generationBeforeAttempt);
+        AssertBitEqual(particleOrbitBefore, particle.Orbit, "particle orbit unchanged after refusal");
+        Assert.Equal(DebrisMode.Rails, particle.Mode);
+    }
 }

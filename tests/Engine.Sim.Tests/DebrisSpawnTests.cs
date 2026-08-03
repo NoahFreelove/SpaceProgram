@@ -83,6 +83,30 @@ public class DebrisSpawnTests
         method.Invoke(target, args);
     }
 
+    /// <summary>Invokes DebrisParticle's internal constructor by reflection,
+    /// unwrapping <see cref="TargetInvocationException"/> so callers can
+    /// <c>Assert.Throws&lt;ArgumentException&gt;</c> etc. directly against
+    /// the constructor's own validation, the same shape those exceptions
+    /// have when the constructor is called normally (from
+    /// <c>BodyStateController.SpawnFieldInternal</c>).</summary>
+    private static DebrisParticle NewParticleViaCtor(
+        int id, CelestialBody? parent, in OrbitalElements orbit,
+        double massKg = 1.0, double radiusMeters = 1.0, double dragArea = 1.0)
+    {
+        ConstructorInfo ctor = typeof(DebrisParticle)
+            .GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance)
+            .Single();
+        object?[] args = [id, parent, orbit, massKg, radiusMeters, dragArea];
+        try
+        {
+            return (DebrisParticle)ctor.Invoke(args);
+        }
+        catch (TargetInvocationException ex) when (ex.InnerException is not null)
+        {
+            throw ex.InnerException;
+        }
+    }
+
     private static void AssertRefusedAtomically(BodyStateController controller, DebrisFieldSpec spec)
     {
         long generationBefore = controller.Generation;
@@ -546,6 +570,50 @@ public class DebrisSpawnTests
 
         Assert.Equal([0, 2, 4], field.Particles.Select(p => p.Id));
         Assert.All(field.Particles, p => Assert.False(p.Consumed));
+    }
+
+    // ---- DebrisParticle constructor guard (task review fix round 1,
+    // finding 1b): mirrors Vessel.cs's own ctor guard -- the house
+    // invariant (a particle's orbit mu equals its parent's) is enforced at
+    // construction, not just relied upon by SpawnFieldInternal's own
+    // internal consistency. SpawnFieldInternal itself can never trip this
+    // (it always builds elements from spec.Parent.GravitationalParameter),
+    // so these tests reach the constructor directly by reflection --
+    // exactly the defense-in-depth the guard exists to provide.
+
+    [Fact]
+    public void Ctor_ThrowsArgumentException_WhenOrbitMuDoesNotMatchParentMu()
+    {
+        (StarSystem system, _, _, _) = NewWorld();
+        CelestialBody parent = system["P"];
+        var mismatchedOrbit = new OrbitalElements(
+            2.5e6, 0.1, 0.1, 0.0, 0.0, 0.0, 0.0, parent.GravitationalParameter * 2.0);
+
+        ArgumentException ex = Assert.Throws<ArgumentException>(
+            () => NewParticleViaCtor(0, parent, mismatchedOrbit));
+        Assert.Contains("mu", ex.Message);
+    }
+
+    [Fact]
+    public void Ctor_ThrowsArgumentNull_WhenParentIsNull()
+    {
+        var orbit = new OrbitalElements(2.5e6, 0.1, 0.1, 0.0, 0.0, 0.0, 0.0, 1.0e12);
+        Assert.Throws<ArgumentNullException>(() => NewParticleViaCtor(0, null, orbit));
+    }
+
+    [Fact]
+    public void Ctor_Accepts_WhenOrbitMuMatchesParentMuExactly()
+    {
+        (StarSystem system, _, _, _) = NewWorld();
+        CelestialBody parent = system["P"];
+        var matchedOrbit = new OrbitalElements(
+            2.5e6, 0.1, 0.1, 0.0, 0.0, 0.0, 0.0, parent.GravitationalParameter);
+
+        DebrisParticle particle = NewParticleViaCtor(3, parent, matchedOrbit);
+
+        Assert.Equal(3, particle.Id);
+        Assert.Same(parent, particle.Parent);
+        Assert.Equal(matchedOrbit, particle.Orbit);
     }
 
     // ---- visibility pins ----------------------------------------------------

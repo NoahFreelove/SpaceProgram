@@ -38,10 +38,28 @@ public enum DebrisMode
 /// </summary>
 public sealed class DebrisParticle
 {
+    /// <summary>
+    /// Constructs a fresh RAILS particle. Mirrors <see cref="Vessel"/>'s
+    /// own constructor guard (task review fix round 1, finding 1b): a
+    /// particle's <paramref name="orbit"/> must carry the SAME μ as
+    /// <paramref name="parent"/> — the house invariant that lets a debris
+    /// orbit be treated as authoritative RAILS state (Tasks 9–10 read it as
+    /// collision truth) rather than something that could silently disagree
+    /// with its own parent. This is the only place the invariant is
+    /// enforced by the type itself; <see cref="DemoteToRailsInternal"/>
+    /// bypasses the constructor and is a caller-trusted dumb setter — see
+    /// its own doc comment.
+    /// </summary>
     internal DebrisParticle(
         int id, CelestialBody parent, in OrbitalElements orbit,
         double massKg, double radiusMeters, double dragArea)
     {
+        ArgumentNullException.ThrowIfNull(parent);
+        if (orbit.GravitationalParameter != parent.GravitationalParameter)
+            throw new ArgumentException(
+                $"Orbit mu {orbit.GravitationalParameter} does not match parent " +
+                $"'{parent.Name}' mu {parent.GravitationalParameter}.", nameof(orbit));
+
         Id = id;
         Parent = parent;
         Mode = DebrisMode.Rails;
@@ -157,9 +175,35 @@ public sealed class DebrisParticle
         PreviousPhysicsPosition = state.Position;
     }
 
-    /// <summary>Leaving the bubble (design record §9.4): returns to RAILS
-    /// under freshly re-derived elements. Mirrors
-    /// <see cref="Vessel.EnterRails"/>.</summary>
+    /// <summary>
+    /// Leaving the bubble (design record §9.4): returns to RAILS under
+    /// freshly re-derived elements. Mirrors <see cref="Vessel.EnterRails"/>.
+    /// </summary>
+    /// <remarks>
+    /// ALSO reused by <see cref="BodyStateController.SetMass"/>'s μ cascade
+    /// (task review fix round 1, finding 1) to rewrite an ALREADY-rails
+    /// particle's <see cref="Orbit"/> in place — <see cref="Mode"/> is
+    /// already <see cref="DebrisMode.Rails"/> and setting it again is a
+    /// no-op, so this is a legitimate same-mode reuse, not a mode
+    /// transition. That is exactly the reuse
+    /// <see cref="SimulationModeController.SetRailsOrbit"/> makes of
+    /// <see cref="Vessel.EnterRails"/> for the identical situation (a
+    /// vessel already in <c>Rails</c> mode getting its elements rewritten
+    /// under a new parent μ).
+    /// <para>
+    /// <b>μ contract — CALLER'S responsibility, not enforced here</b> (task
+    /// review fix round 1, finding 2): <paramref name="elements"/>.<see cref="OrbitalElements.GravitationalParameter"/>
+    /// MUST equal <see cref="Parent"/>'s current
+    /// <see cref="CelestialBody.GravitationalParameter"/> before this is
+    /// called. Unlike the constructor (finding 1b's new guard), this dumb
+    /// setter does not check it — every caller (Tasks 9–11's bubble
+    /// promotion/demotion, and <see cref="BodyStateController.SetMass"/>'s
+    /// cascade above) is trusted to have derived <paramref name="elements"/>
+    /// under the CURRENT μ already, the same trust
+    /// <see cref="SimulationModeController.SetRailsOrbit"/> places in ITS
+    /// caller.
+    /// </para>
+    /// </remarks>
     internal void DemoteToRailsInternal(in OrbitalElements elements)
     {
         Mode = DebrisMode.Rails;
@@ -188,17 +232,43 @@ public sealed class DebrisParticle
 /// entire field in one comparison" (design record §9.4).
 /// </summary>
 /// <remarks>
+/// <para>
 /// <see cref="MinRadius"/>/<see cref="MaxRadius"/>/<see cref="MaxInclination"/>
 /// are computed ONCE, at construction, from the population this field was
 /// spawned with ("computed FROM the drawn population", addendum §5.2) — and
-/// deliberately never recomputed as particles are later removed by cap
-/// culling or consumption. That is not staleness: a coarse reject-filter
-/// band only needs to be a safe OVER-approximation of where surviving
-/// particles can be, and shrinking the population can only ever make the
-/// true band narrower or equal, never wider — so the band fixed at spawn
-/// time remains a sound (if occasionally slightly loose) bound forever.
-/// Recomputing it on every removal would cost more than it buys and isn't
-/// what the ruled shape (plain <c>{ get; }</c>, no setter at all) asks for.
+/// deliberately never recomputed merely because particles are later
+/// REMOVED by cap culling or consumption. Removal-only staleness is safe:
+/// a coarse reject-filter band only needs to be an over-approximation of
+/// where surviving particles can be, and removing particles can only ever
+/// shrink the true band, never grow it, so a band fixed at spawn time
+/// stays a sound (if occasionally slightly loose) bound under REMOVAL
+/// alone. Recomputing on every removal would cost more than it buys and
+/// isn't what the ruled shape (plain <c>{ get; }</c>, no setter at all)
+/// asks for.
+/// </para>
+/// <para>
+/// <b>This soundness argument does NOT extend to orbit MUTATION</b> (task
+/// review fix round 1, finding 3). Once a particle's
+/// <see cref="DebrisParticle.Orbit"/> itself changes in place — bubble
+/// demotion re-deriving elements (Tasks 9–11), or
+/// <see cref="BodyStateController.SetMass"/>'s μ cascade rewriting a rails
+/// particle's elements under μ′ — its periapsis/apoapsis/inclination can
+/// move in EITHER direction relative to the band computed here, including
+/// NARROWER than reality: a particle's new apoapsis could exceed the
+/// cached <see cref="MaxRadius"/>, or its new inclination exceed the
+/// cached <see cref="MaxInclination"/>. A band that is too narrow is
+/// unsafe, not merely loose — it would let the broadphase silently reject
+/// a field a vessel is actually inside (a dropped collision candidate, and
+/// a warp clamp that fails to engage through a live field). Design record
+/// §9.4's own discipline for the analogous per-particle radial interval —
+/// "precomputed... invalidated on orbit change" — applies here too: the
+/// task that first mutates a live particle's <see cref="DebrisParticle.Orbit"/>
+/// (Task 9's bubble promotion/demotion, or a future μ-cascade path) owns
+/// recomputing or otherwise invalidating this field's band at that point.
+/// Nothing does so yet — Task 4 only ever spawns particles once and never
+/// mutates an existing one's <see cref="DebrisParticle.Orbit"/> outside
+/// spawn's own constructor call.
+/// </para>
 /// </remarks>
 public sealed class DebrisField
 {

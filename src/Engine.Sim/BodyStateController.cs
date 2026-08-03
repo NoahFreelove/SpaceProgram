@@ -360,6 +360,32 @@ public sealed class BodyStateController
     /// never an error. It becomes a real decision only when 13b introduces
     /// body reparenting (§8.3), which is where the rule for it belongs.
     /// </para>
+    /// <para>
+    /// <b>Debris fields (Phase 13b Task 4, fix round 1: task review finding
+    /// 1).</b> Every RAILS <see cref="DebrisParticle"/> in a
+    /// <see cref="DebrisField"/> parented DIRECTLY to <paramref name="body"/>
+    /// carries an <see cref="OrbitalElements.GravitationalParameter"/> equal
+    /// to <paramref name="body"/>'s (the house invariant, enforced by
+    /// <see cref="DebrisParticle"/>'s own constructor) — exactly
+    /// <paramref name="body"/>'s <c>railsAroundBody</c> vessels' situation
+    /// above, and unlike a vessel's PHYSICS/LANDED display
+    /// <see cref="Vessel.Orbit"/> (B6), a debris particle's RAILS
+    /// <see cref="DebrisParticle.Orbit"/> is its ONLY and AUTHORITATIVE
+    /// state (Tasks 9–10 read it as collision/broadphase truth). So this is
+    /// captured and re-derived exactly like a rails vessel, not treated as
+    /// cosmetic: a particle whose re-derived state has no representable
+    /// conic refuses the WHOLE call, same as a child body or rails vessel
+    /// would (see <see cref="Rederive"/>). PHYSICS-mode particles need
+    /// nothing — their state vectors are already authoritative and
+    /// untouched by a parent μ change. Fields parented to a CHILD of
+    /// <paramref name="body"/> or to <paramref name="body"/>'s own parent
+    /// are untouched here (their μ did not change) — mirroring the scope
+    /// limit already stated above for grandchildren/<c>aroundChild</c>/
+    /// <c>aroundParent</c> vessels: an SOI-membership check for THOSE
+    /// fields (analogous to <c>aroundChild</c>/<c>aroundParent</c>) is not
+    /// implemented by this fix round and is ledgered for whichever later
+    /// task first needs it.
+    /// </para>
     /// </remarks>
     /// <param name="body">The body whose μ changes.</param>
     /// <param name="gravitationalParameter">μ′, m³/s². Finite and &gt; 0.</param>
@@ -383,14 +409,17 @@ public sealed class BodyStateController
     /// below <paramref name="body"/>'s surface (check 8), which is
     /// <c>StarSystemValidator</c>'s <c>periapsis-below-surface</c> ERROR and
     /// therefore a save that can be written but never loaded. Separately —
-    /// not one of the eight — also thrown when a child's or a RAILS vessel's
+    /// not one of the eight — also thrown when a child's, a RAILS vessel's,
+    /// or a RAILS <see cref="DebrisParticle"/>'s (Task 4 fix round 1)
     /// re-derived state has no conic the engine can represent under the new
-    /// μ (see <see cref="Rederive"/>; both are membership-critical, so a
-    /// conversion failure there is a genuine refusal, not a display-only
-    /// concern). A PHYSICS or LANDED vessel's DISPLAY orbit (B6) never
-    /// throws this way — <see cref="RederiveDisplayOrbit"/> falls back to
-    /// patching the stale μ rather than refusing the whole call over a
-    /// vessel's momentarily-degenerate state. Nothing is mutated and
+    /// μ (see <see cref="Rederive"/>; all three are membership-/state-
+    /// critical, so a conversion failure there is a genuine refusal, not a
+    /// display-only concern). A PHYSICS or LANDED vessel's DISPLAY orbit
+    /// (B6) never throws this way — <see cref="RederiveDisplayOrbit"/>
+    /// falls back to patching the stale μ rather than refusing the whole
+    /// call over a vessel's momentarily-degenerate state; a PHYSICS debris
+    /// particle likewise never throws this way, since it has no rails
+    /// Orbit to re-derive at all. Nothing is mutated and
     /// <see cref="Generation"/> does not move.</exception>
     public void SetMass(CelestialBody body, double gravitationalParameter)
     {
@@ -526,6 +555,33 @@ public sealed class BodyStateController
             {
                 aroundParent.Add((vessel,
                     (vessel.ParentRelativeState(t).Position - bodyPosition).Length));
+            }
+        }
+
+        // Phase 13b Task 4 fix round 1 (task review finding 1): debris
+        // fields parented DIRECTLY to `body` have RAILS particles whose
+        // Orbit carries `body`'s mu too (the house invariant) — the exact
+        // situation railsAroundBody captures for vessels above, except a
+        // debris particle's rails Orbit is its ONLY authoritative state
+        // (no PHYSICS/LANDED display-orbit fallback the way B6 gives
+        // vessels), so a Rederive failure here refuses the WHOLE SetMass
+        // call, same as a child body or rails vessel. PHYSICS-mode
+        // particles are skipped entirely: their state vectors are already
+        // authoritative and untouched by a parent mu change. Fields around
+        // a CHILD of `body` or around `body`'s own parent are out of scope
+        // here — see this method's own remarks for why.
+        List<(DebrisField Field, DebrisParticle Particle, OrbitalElements Elements)>
+            railsParticlesAroundBody = [];
+        foreach (DebrisField field in _debrisFields)
+        {
+            if (!ReferenceEquals(field.Parent, body)) continue;
+            foreach (DebrisParticle particle in field.Particles)
+            {
+                if (particle.Mode != DebrisMode.Rails) continue;
+                OrbitalState state = OrbitalMechanics.ToStateVectors(particle.Orbit, t);
+                OrbitalElements elements = Rederive(
+                    state, newMu, t, body, $"debris particle {particle.Id} in field {field.Id}");
+                railsParticlesAroundBody.Add((field, particle, elements));
             }
         }
 
@@ -682,6 +738,16 @@ public sealed class BodyStateController
             _vessels.RefreshDisplayOrbitInternal(vessel, elements);
         foreach ((Vessel vessel, OrbitalElements elements) in landedDisplayOrbit)
             _vessels.RefreshDisplayOrbitInternal(vessel, elements);
+        // ---- step 4.75 (Phase 13b Task 4 fix round 1, task review finding
+        // 1): debris particles' AUTHORITATIVE rails Orbit, re-derived under
+        // mu' during capture above. Reuses DemoteToRailsInternal as a
+        // same-mode dumb setter (mode was already Rails and stays Rails) —
+        // see that method's own doc comment for why this reuse is the right
+        // call, mirroring SimulationModeController.SetRailsOrbit's identical
+        // reuse of Vessel.EnterRails for a vessel already in rails mode.
+        foreach ((DebrisField _, DebrisParticle particle, OrbitalElements elements)
+                 in railsParticlesAroundBody)
+            particle.DemoteToRailsInternal(elements);
         // ---- step 5.
         Generation++;
         _vessels.RepredictForBodyChange(body);
@@ -777,7 +843,8 @@ public sealed class BodyStateController
     private static InvalidOperationException Refused(
         CelestialBody body, double newMu, string violation, Exception? inner = null) =>
         new($"SetMass('{body.Name}', mu = {newMu:R}) refused: {violation}. Nothing was " +
-            "changed — no mu, elements, SOI radius, vessel orbit, or Generation moved.", inner);
+            "changed — no mu, elements, SOI radius, vessel orbit, debris particle orbit, or " +
+            "Generation moved.", inner);
 
     // ---- debris: spawn + caps (Phase 13b Task 4, design record §9.2-§9.3/
     // §9.7, addendum §5.2/B12) ------------------------------------------
