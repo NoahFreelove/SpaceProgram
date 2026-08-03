@@ -14,6 +14,7 @@ namespace Engine.Sim;
 public sealed class CelestialBody
 {
     private readonly List<CelestialBody> _children = [];
+    private readonly List<Crater> _craters = [];
 
     internal CelestialBody(
         string name, double gravitationalParameter, double radius,
@@ -122,15 +123,19 @@ public sealed class CelestialBody
     /// Sphere-of-influence radius, meters: a·(μ/μ_parent)^(2/5), the classic
     /// Laplace SOI (∞ for the root). Patched conics treat this as a hard
     /// boundary; crossing it reparents vessels via the Phase 4 mode
-    /// controller. Computed once — elements are immutable on rails.
+    /// controller. Computed once at construction time; mutable only through
+    /// <see cref="SetSoiRadiusInternal"/> (Phase 13a — a mass change moves
+    /// it, see design record §3.1).
     /// </summary>
-    public double SoiRadius { get; }
+    public double SoiRadius { get; private set; }
 
     /// <summary>Unique name within the system.</summary>
     public string Name { get; }
 
-    /// <summary>μ of THIS body, m³/s² — the μ its children and vessels orbit under.</summary>
-    public double GravitationalParameter { get; }
+    /// <summary>μ of THIS body, m³/s² — the μ its children and vessels orbit under.
+    /// Mutable only through <see cref="SetGravitationalParameterInternal"/>
+    /// (Phase 13a — see the mutator group's doc comment below).</summary>
+    public double GravitationalParameter { get; private set; }
 
     /// <summary>Mean physical radius, meters (display/collision scale, not orbital data).</summary>
     public double Radius { get; }
@@ -138,20 +143,25 @@ public sealed class CelestialBody
     /// <summary>Parent in the hierarchy; null for the root star.</summary>
     public CelestialBody? Parent { get; }
 
-    /// <summary>Rails elements around <see cref="Parent"/>; null for the root.</summary>
-    public OrbitalElements? Orbit { get; }
+    /// <summary>Rails elements around <see cref="Parent"/>; null for the root.
+    /// Mutable only through <see cref="SetOrbitInternal"/> (Phase 13a).</summary>
+    public OrbitalElements? Orbit { get; private set; }
 
     /// <summary>Analytic spin (Phase 7); null = inertially fixed.</summary>
     public BodyRotation? Rotation { get; }
 
-    /// <summary>Atmosphere (Phase 7); null = airless.</summary>
-    public AtmosphereModel? Atmosphere { get; }
+    /// <summary>Atmosphere (Phase 7); null = airless. Mutable only through
+    /// <see cref="SetAtmosphereInternal"/> (Phase 13a).</summary>
+    public AtmosphereModel? Atmosphere { get; private set; }
 
     /// <summary>As authored in the physical form (Phase 12); null for
     /// legacy-form and airless bodies, and null after save/load — species
     /// are system-definition data, not sim state (design record
-    /// decision 11).</summary>
-    public IReadOnlyList<AtmosphereSpecies>? AtmosphereSpecies { get; }
+    /// decision 11). Mutable only through <see cref="SetAtmosphereInternal"/>,
+    /// which nulls this alongside <see cref="Atmosphere"/> (Phase 13a, A8) —
+    /// a changed atmosphere invalidates the authored species list, since it
+    /// no longer describes what produced the new profile.</summary>
+    public IReadOnlyList<AtmosphereSpecies>? AtmosphereSpecies { get; private set; }
 
     /// <summary>Analytic terrain (Phase 9b); null = the exact datum
     /// sphere, bit-identical to Phase 7 behavior.</summary>
@@ -163,18 +173,34 @@ public sealed class CelestialBody
     /// reading <see cref="TerrainModel.HeightAt"/> against this.</summary>
     public double? SeaLevelAltitude { get; }
 
+    /// <summary>Impact craters composed onto the datum sphere (Phase 13a),
+    /// in insertion order — the same order <see cref="SurfaceRadiusAt"/>
+    /// sums them in. Mutable only through <see cref="AddCraterInternal"/>,
+    /// which also enforces <see cref="MaxCratersPerBody"/>.</summary>
+    public IReadOnlyList<Crater> Craters => _craters;
+
+    /// <summary>Hard cap on craters retained per body (Phase 13a, addendum
+    /// A4) — a structural rule enforced by <see cref="AddCraterInternal"/>
+    /// itself, not chokepoint validation (there is nothing to validate:
+    /// exceeding it just means the smallest crater is dropped).</summary>
+    public const int MaxCratersPerBody = 64;
+
     /// <summary>True when the touchdown surface deviates from the datum
     /// sphere — the mode controller's fast path keys on this.</summary>
-    public bool HasElevatedSurface => Terrain is not null || SeaLevelAltitude is not null;
+    public bool HasElevatedSurface =>
+        Terrain is not null || SeaLevelAltitude is not null || _craters.Count > 0;
 
     /// <summary>THE surface of record (Phase 9b, ruled public): the radius
     /// a vessel touches down at along <paramref name="bodyFixedDirection"/>
-    /// — solid terrain or the ocean surface, whichever is higher. Pure and
-    /// deterministic; rendering and touchdown both consume this function,
-    /// so the drawn ground IS the physics ground.</summary>
+    /// — solid terrain plus every crater's contribution (Phase 13a), or the
+    /// ocean surface, whichever is higher. Pure and deterministic; rendering
+    /// and touchdown both consume this function, so the drawn ground IS the
+    /// physics ground.</summary>
     public double SurfaceRadiusAt(in Vec3d bodyFixedDirection)
     {
         double solid = Radius + (Terrain?.HeightAt(bodyFixedDirection) ?? 0.0);
+        for (int i = 0; i < _craters.Count; i++)
+            solid += CraterProfile.Evaluate(_craters[i], bodyFixedDirection, Radius);
         return SeaLevelAltitude is { } sea ? Math.Max(solid, Radius + sea) : solid;
     }
 
@@ -242,5 +268,49 @@ public sealed class CelestialBody
         OrbitalState parent = Parent.AbsoluteState(timeSeconds);
         OrbitalState local = ParentRelativeState(timeSeconds);
         return new OrbitalState(parent.Position + local.Position, parent.Velocity + local.Velocity);
+    }
+
+    // ---- chokepoint-only mutators (Phase 13a) ---------------------------
+    //
+    // A body used to be immutable after construction; Phase 13a needs mass
+    // change (SetMass μ cascade), atmosphere edits, and impact craters, all
+    // mirroring how Vessel did it in Phase 4 (Vessel.cs:21-28): ALL mutation
+    // happens inside BodyStateController (Task 5) — the mutators here are
+    // internal so no game code can bypass the chokepoint; from outside this
+    // assembly the body is read-only. These five are DUMB setters with no
+    // validation of their own (the chokepoint validates); the one exception
+    // is AddCraterInternal's cap enforcement, which is a structural rule
+    // about how many craters are retained, not a validation of input.
+
+    internal void SetGravitationalParameterInternal(double mu) => GravitationalParameter = mu;
+
+    internal void SetOrbitInternal(in OrbitalElements elements) => Orbit = elements;
+
+    /// <summary>Dumb setter. Also nulls <see cref="AtmosphereSpecies"/> (A8):
+    /// the authored species list describes the atmosphere it was derived
+    /// from, and once that atmosphere is replaced the species no longer
+    /// describe anything real.</summary>
+    internal void SetAtmosphereInternal(AtmosphereModel? atmosphere)
+    {
+        Atmosphere = atmosphere;
+        AtmosphereSpecies = null;
+    }
+
+    internal void SetSoiRadiusInternal(double soiRadius) => SoiRadius = soiRadius;
+
+    /// <summary>Appends a crater, then enforces <see cref="MaxCratersPerBody"/>
+    /// (addendum A4): a strict left-to-right scan for the smallest
+    /// <see cref="Crater.RadiusMeters"/> (ties keep the EARLIEST occurrence
+    /// as the drop target, since only a strictly smaller radius moves the
+    /// candidate), and that one crater is removed. Removal preserves the
+    /// relative order of everything else.</summary>
+    internal void AddCraterInternal(in Crater crater)
+    {
+        _craters.Add(crater);
+        if (_craters.Count <= MaxCratersPerBody) return;
+        int drop = 0;
+        for (int i = 1; i < _craters.Count; i++)
+            if (_craters[i].RadiusMeters < _craters[drop].RadiusMeters) drop = i;
+        _craters.RemoveAt(drop);
     }
 }
