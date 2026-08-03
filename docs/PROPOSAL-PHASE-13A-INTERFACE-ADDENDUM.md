@@ -6,8 +6,9 @@ ratified architect specification `docs/PROPOSAL-PHASE-13-PLANETARY-EVENTS.md`
 unpinned for sub-phase 13a, plus two staleness corrections. It does not
 touch any §0/§1/§22 ruling.
 
-**Status of the veto window: OPEN.** Decisions A1–A13 (§8) await
-ratify-or-veto. Implementation starts only after Noah's ruling.
+**Status of the veto window: CLOSED — RATIFIED 2026-08-02.** Noah
+ratified A1–A13 in-session ("The spec looks fine"), no vetoes.
+Post-ratification decisions accumulate in the REVIEW-QUEUE entry.
 
 ---
 
