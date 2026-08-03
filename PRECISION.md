@@ -1714,3 +1714,450 @@ Documented as a known property of the Phase 7 atmosphere model's domain,
 deliberately not changed here: tightening it changes the LEGACY bound, which
 is Phase 7 API and needs a ruling (adversarial review wf_42fa8434, dropped
 finding D3).
+
+---
+
+## §43 — Impact craters: profile, cap, and scaling (Phase 13a)
+
+Design record: `docs/PROPOSAL-PHASE-13-PLANETARY-EVENTS.md` §6, pinned by
+`docs/PROPOSAL-PHASE-13A-INTERFACE-ADDENDUM.md` decisions A3–A6 and A11,
+ratified 2026-08-02. `CraterProfile.Evaluate` (public, `Engine.Sim`) is the
+one place crater height is computed; `CelestialBody.SurfaceRadiusAt` sums
+it in for the physics surface, and `Engine.Rendering` never references
+`Engine.Sim` (that boundary stays intact, Task 9) — instead the game-side
+caller passes `d => body.SurfaceRadiusAt(d) - body.Radius` as
+`LodSphereGeometry`'s generic `heightFunction` delegate, so the drawn
+terrain samples the SAME composed surface indirectly, through the one
+function that reads `Evaluate`, rather than through a second
+implementation that could drift out of sync with it.
+
+**Profile: piecewise smoothstep, C¹, exactly zero at and beyond the rim
+(decision A3).** With `θ = Atan2(‖u×v‖, u·v)` between the sample direction
+and the crater center — the cross/dot form, not `Acos(u·v)`, because `Acos`
+loses precision fast as its argument approaches ±1 while cross-product
+magnitude stays well-conditioned at small angles, and craters are evaluated
+almost everywhere near their own center — arc distance `s = θ·R_body`,
+normalized `x = s / RadiusMeters`, smoothstep `S(t) = t²(3−2t)`, and rim-crest
+constant `c = RimCrestFraction = 0.6`:
+
+```
+x ∈ [0, c):  f(x) = −Depth + (Depth + Rim)·S(x/c)      // bowl → crest
+x ∈ [c, 1):  f(x) = Rim·(1 − S((x−c)/(1−c)))           // crest → datum
+x ≥ 1:       f(x) = 0                                   // exactly zero
+```
+
+`S(0) = 0`, `S(1) = 1`, `S′(0) = S′(1) = 0` for both branches, so the
+composite is zero-slope at the center, at the crest, and at the rim edge —
+C¹ everywhere including the two piece boundaries and the outer edge, which
+is what makes composing several craters (below) and displacing an LOD
+patch's vertices from the same function (Task 9) both well-behaved rather
+than visibly kinked. `RimCrestFraction` is a named constant, not a magic
+`0.6` repeated at each call site, because it is read on both sides of the
+piecewise split.
+
+**Reference generator and the bit-parity trap.** `tools/gen_crater_reference.py`
+(stdlib `math` only — no NumPy/SciPy, per the project's standing stdlib-only
+rule) reproduces `Evaluate` operation-for-operation against a reference
+crater (R=40 000 m, D=8 000 m, H=2 000 m, on a 6.371e6 m body) and is pinned
+by `CraterProfileTests.Profile_MatchesReference` (10 rows spanning bowl,
+crest, rim, and beyond) plus `Center_IsMinusDepth`, `Crest_IsRimHeight`,
+`AtAndBeyondRim_IsExactlyZero`, and `Antipode_IsZero`. The trap the
+generator's header comment names explicitly: `Evaluate` computes `θ` from
+the input DIRECTION VECTOR, not from an angle handed in, and `cos`/`sin`/
+`atan2` do not perfectly round-trip an angle bit-for-bit — so the script
+never feeds its "nominal" x-fraction into the profile directly. Instead it
+builds a direction from that nominal angle, then RE-DERIVES θ (and hence x)
+from that direction's own components via the identical cross/dot/atan2
+arithmetic .NET will run, and evaluates from the re-derived x. Skipping this
+step would paste in expected values that are correct for the nominal angle
+but up to 1 ULP off from what `Evaluate` actually returns when handed the
+constructed direction — a plausible-looking test that fails by exactly one
+bit. CPython's `math.{cos,sin,atan2,sqrt}` and .NET's `Math.{Cos,Sin,Atan2,
+Sqrt}` were verified empirically to resolve to the same system libm on this
+machine (Linux), so the full pipeline reproduces bit-for-bit across the two
+languages once that care is taken.
+
+**Composition: additive, in insertion order; order matters only where it
+provably changes the rounding.** `SurfaceRadiusAt` sums every crater's
+`Evaluate` contribution onto `Radius + Terrain` in `Craters` list order
+(insertion order — the same order `AddCraterInternal` appends in and the
+save format preserves, §45). Two-crater overlap cannot by itself discriminate
+summation order (IEEE-754 addition of exactly two operands is commutative:
+`(R+a)+b` bit-equals `(R+b)+a`), which is why
+`TwoOverlappingCraters_BothContribute` only proves both craters contribute,
+not that order is honored. `CraterOrder_IsPinnedByInsertionOrder_NotJustSum`
+is the order-sensitive pin: three fully-overlapping craters with
+magnitude-disparate depths are chosen so that three-term left-to-right
+addition — NOT associative in general, unlike the two-term case — produces
+a DIFFERENT final bit pattern for the insertion order (`((R+e0)+e1)+e2`)
+than for the reverse (`((R+e2)+e1)+e0`): bits `4690794733599741974` forward
+vs. `4690794733599741973` reversed, one ULP apart, confirmed independently
+in CPython and in a throwaway .NET 10 console program on the same left-to-
+right double additions. The test re-proves this discrimination live on
+every run, so a future edit to the fixture constants that accidentally lost
+the discriminating property would fail loudly at that assertion rather than
+have the real pin silently pass for the wrong reason. The sea-level clamp
+(where present) applies AFTER crater composition, not before (decision A5):
+`Math.Max(solid, Radius + sea)` where `solid` already includes every
+crater's term, so a bowl dug below sea level floods to the sea-level radius
+exactly, and a rim raised above it is unaffected by the clamp
+(`SurfaceRadiusAt_SeaLevelClampsAfterCraters`).
+
+**Cap: 64 per body, drop the smallest, ties oldest-first (decision A4).**
+`CelestialBody.MaxCratersPerBody = 64`. `AddCraterInternal` always appends
+first, then — only if the count now exceeds the cap — does a single
+strict left-to-right scan for the smallest `RadiusMeters` and removes
+exactly that one, preserving the relative order of everything else. "Ties
+oldest-first" falls out of using strict `<` (not `<=`) as the scan's update
+rule: the first-seen crater at a given minimum radius stays the drop
+candidate unless a LATER one is STRICTLY smaller, so among equal-smallest
+craters the earliest-inserted is always the one removed.
+`CraterCap_DropsSmallestRadius_TiesOldestFirst` pins the cap boundary
+(exactly 64 survive a 65th add), the general case (a large add evicts the
+current smallest, survivor order intact), and the tie case directly (two
+equal-radius craters at the cap; the earlier-inserted one is gone, the
+later-inserted survives).
+
+**Chokepoint validation bands (`BodyStateController.AddCrater`).** Direction
+unit-length is checked as `|‖d‖² − 1| ≤ 1e-12` — the same spirit as the
+Phase 12 species-sum band (§42) — computed on `BodyFixedDirection.
+LengthSquared` rather than `Length` to avoid a needless `Sqrt`. The check
+must lead with `!IsFinite`: `Math.Abs(NaN − 1.0)` is `NaN`, and `NaN >
+1e-12` is `false` (every NaN comparison is `false`), so a bare
+`Math.Abs(lenSq - 1.0) > 1e-12` band check fails OPEN on a NaN component —
+a defect an adversarial review caught (task review finding 1) before it
+shipped, closed by making the guard `!double.IsFinite(lenSq) ||
+Math.Abs(lenSq - 1.0) > 1e-12`, mirroring the shape the sibling radius/
+depth/rim checks already used. `AddCrater_Validates_Refuses_Atomically`
+pins both non-finite shapes (`NaN` and `+Infinity`) alongside the ordinary
+out-of-band case; `AddCrater_UnitDirectionBand_AcceptsWithinBandRefusesOutside`
+pins the numeric edge (exactly unit length accepted; `|‖d‖²−1| = 1e-6`,
+six orders outside the band, refused). Radius must additionally stay
+strictly below `π·body.Radius` — the hemisphere arc — because a crater
+whose arc-radius reaches or exceeds that distance would place every
+direction on the body inside it: there is no "outside the crater" left for
+the antipode to be, and the profile's own `x ≥ 1 ⟹ 0` branch would never
+fire for any input.
+
+**`CraterScaling.FromImpact`: gravity-regime physics, and the K correction
+(decision A11).** `R = K·(E/g)^(1/4)` with `E = ½mv²`; `DepthMeters = R ×
+DepthToRadiusRatio` (0.2, i.e. `R/5`); `RimHeightMeters = Depth ×
+RimToDepthRatio` (0.25, i.e. `depth/4`). Order-of-magnitude legibility
+physics, not a research code — the exponent and the depth/rim ratios are
+the spec's own shape (§14); the coefficient `K` is the one free constant,
+and it was gotten wrong once and corrected in-repo, worth recording exactly
+because a stale value (`1.0e-2`) still appears verbatim in `task-4-brief.md`
+(historical; not amended) and would mislead a reader who greps the plan
+instead of the ratified addendum:
+
+- **`K = 1.0e-2`** (the task-4 plan's literal, now superseded): for the
+  spec §14 reference impactor (`m = 2.5e15 kg`, `v = 18 000 m/s`,
+  `g = 9.81 m/s²`), `E = 4.05e23 J` and `R = 4507.6 m` — call it 4.5 km.
+  Ratified addendum A11 requires this exact reference impactor to land in
+  the **"tens-of-km class"**; 4.5 km is a full order of magnitude short.
+  This was an authoring error in the plan against the ratified addendum
+  text, not a correct-but-surprising physical result — flagged by the
+  implementer rather than silently "fixed" into either direction.
+- **`K = 1.0e-1`** (ratified, shipped): same reference impactor,
+  `R = 45 076.1 m` ≈ 45 km — satisfies A11's "tens-of-km class" with
+  margin. Controller adjudication 2026-08-03: the ratified addendum
+  outranks a contractor plan artifact, so `K = 1.0e-1` ships as
+  `CraterScaling.RadiusCoefficient`, and the plan's `1.0e-2` line is left
+  as-is (historical record of the error, not silently corrected after the
+  fact).
+
+`tools/gen_crater_reference.py`'s scaling section derives all three shipped
+test rows (the reference impactor plus two more regimes, one for a smaller/
+faster impactor and one at Mars-like surface gravity) from `K = 1.0e-1` in
+exact stdlib arithmetic; `CraterScalingTests.FromImpact_MatchesReference`
+pins `RadiusMeters`/`DepthMeters`/`RimHeightMeters` bit-exact against the
+generator's captured output, and `Direction_IsPassedThrough` confirms the
+direction argument is opaque to the scaling arithmetic. CPython's `**` and
+.NET's `Math.Pow` were verified to resolve to the same libm `pow` on this
+machine, the same empirical basis §43's profile section already relies on,
+so the rows reproduce bit-for-bit rather than merely "close."
+
+---
+
+## §44 — The μ cascade: `BodyStateController.SetMass` (Phase 13a)
+
+Design record: spec §5.2/§8.2, pinned by addendum §3.6 (decision A10).
+`SetMass` is the one path that changes a body's `GravitationalParameter`
+after construction, and mass is never a local edit: `OrbitalElements`
+carries the PARENT's μ, so a body's own mass change invalidates every
+direct child's elements by construction, and every registered vessel
+orbiting the body or a moved sphere by consequence.
+
+**State vectors are the invariant; elements are derived.** The whole
+recipe reads one clock tick ONCE (`_clock.CurrentSeconds`, captured before
+anything is inspected), then in order: (1) capture the parent-relative
+state vector of every direct child and every registered vessel whose SOI
+parent is the body being changed, all at that one instant — nothing
+mutates yet; (2) evaluate the full refusal predicate (below) against those
+captured states and the recomputed spheres — still nothing mutates; (3)
+apply μ′, then re-derive each child's elements from ITS OWN captured state
+vector under the new μ (`OrbitalMechanics.FromStateVectors`), then every
+affected `SoiRadius` through `CelestialBody.LaplaceSoiRadius` — the single
+implementation the constructor and `StarSystemValidator` already shared
+(§41), now called from a third site so acceptance (d) is bit-exact by
+construction rather than by convention; (4) hand rails vessels' re-derived
+elements to `SimulationModeController.SetRailsOrbit` — the vessel
+chokepoint, never touched directly (Invariant 7 extended, no cycles
+between the two chokepoints) — while PHYSICS vessels are left alone (their
+state vectors already ARE the authoritative state) and LANDED vessels are
+body-fixed and μ-blind by construction; (5) bump `Generation` and call
+`SimulationModeController.RepredictForBodyChange` (direction BSC → SMC, the
+one permitted call direction). Because every re-derivation reads from a
+state vector captured in step 1, not from the OLD elements, the recipe
+never composes rounding error through an intermediate elements
+representation — it goes state → new elements once, not state → old
+elements → new elements.
+
+**The refusal predicate: SEVEN checks, all evaluated before the first
+mutator call.** `SetMass` throws `InvalidOperationException` (never
+`ArgumentException` — the μ value itself was already valid; what is
+refused is its CONSEQUENCE) if any of the following would change an SOI
+MEMBERSHIP — 13a re-derives orbits, it does not restructure the hierarchy,
+and body reparenting is spec §8.3 / Phase 13b:
+
+1. **Child stranding.** Each direct child's re-derived apoapsis must stay
+   strictly inside the body's recomputed sphere (`apoapsis < newSoiRadius`).
+   A hyperbolic child's apoapsis is `+∞` by definition, so this refuses
+   unconditionally — correct, since bodies are permanent hierarchy members
+   and an unbounded child orbit can never be "inside" anything.
+2. **Grandchild stranding.** Each grandchild's (untouched) apoapsis must
+   stay strictly inside its own parent's RECOMPUTED sphere — the child's
+   mu did not change, only the sphere it sits in, and a grandchild left
+   outside it is stranded permanently (nothing ever reparents a body).
+3. **Vessel-around-body stranding.** Every rails/physics vessel whose SOI
+   parent is the body must have its bound (re-derived apoapsis for rails,
+   current radius for physics/hyperbolic) stay strictly inside the body's
+   recomputed sphere.
+4. **Vessel-around-body captured by a child's grown sphere.** Lowering μ
+   raises the `μ_child / μ_body` ratio, which GROWS the child's Laplace
+   sphere; a vessel that safely orbited the body outside a child's OLD
+   sphere can end up inside its NEW one. Checked as `‖vesselPos −
+   childPos‖ ≥ childSoi` for every (vessel, child) pair, both positions
+   captured at the same tick in the same body-relative frame — the exact
+   snapshot `SimulationModeController.UpdateSoiParent` would test at the
+   very next `Advance` before silently reparenting the vessel.
+5. **Vessel-around-a-child stranding.** A vessel orbiting a direct child
+   must stay strictly inside THAT child's recomputed sphere (the child's
+   sphere can shrink even though its own μ didn't change, because the
+   ratio it is computed from did).
+6. **Vessel-around-parent captured by the body's grown sphere.** The
+   mirror of (4) in the other direction: a vessel orbiting the body's
+   PARENT must stay at or beyond the body's own recomputed sphere.
+7. **Constructor semantics, re-run.** `RequireConstructorSemantics` re-runs,
+   against the recomputed sphere, the SAME checks the constructor would
+   have applied had the body been built this way from the start: the two
+   atmosphere-shape checks (`ValidateAtmosphereCandidateInternal` — provably
+   μ-invariant, since none of terrain amplitude, sea level, `PhysicsAltitude`,
+   or atmosphere top reads μ/elements/SoiRadius, but re-run anyway so "the
+   constructor's verdict still holds" is a checked fact, not an argument),
+   and `PhysicsExitRadius < soiRadius` — which IS μ-sensitive, since a
+   shrinking sphere can swallow the physics-exit radius and strand a
+   vessel in PHYSICS at the warp cap forever with no way back to rails.
+
+   **Ruling: check 7's SOI clause is applied UNCONDITIONALLY, stricter than
+   the constructor's own explicit-`physicsAltitude`-only gate.** The
+   constructor only raises this error when `physicsAltitude` was
+   EXPLICITLY authored (a derived default is assumed never large enough
+   to trigger it). `SetMass` cannot make that distinction: by the time a
+   body exists, it no longer remembers whether its `PhysicsAltitude` came
+   from JSON or from `DefaultPhysicsAltitudeFraction × radius`, and a
+   derived value is exactly as unreachable behind a collapsed sphere as an
+   authored one. Controller ruling: apply the check unconditionally. Loud,
+   deterministic over-refusal (a body-mutation that theoretically could
+   not strand anyone gets refused anyway, in the vanishingly rare case a
+   derived default sits close enough to a shrunk sphere) beats a silent,
+   permanent stranding the constructor would have caught if only the body
+   had been born this way.
+
+Evidence: `SetMass_RefusesMembershipChange_Atomically`,
+`SetMass_RefusesVesselMembershipChange`,
+`SetMass_RefusesSilentCapture_OfVesselAroundParent`,
+`SetMass_RefusesPhysicsVesselMembershipChange`,
+`SetMass_RefusesStrandingVesselAroundAChild`,
+`SetMass_RefusesCaptureByAChildsGrownSphere`,
+`SetMass_RefusesStrandingGrandchildBody`, and
+`SetMass_RefusesPhysicsAltitudeBeyondSoi_LikeTheConstructor` — one test per
+check, each asserting the system is left bit-identical (μ, every
+child's elements and SOI, every vessel's orbit, `Generation`) on refusal,
+which is the 13b transaction pin (g) applied early to the one 13a mutator
+that can refuse.
+
+**Continuity: 1e-12 relative, at the mutation tick.** Because every
+re-derivation starts from a captured state vector rather than from the OLD
+elements evaluated at a new μ, the ABSOLUTE position and velocity of every
+affected child and vessel is unchanged to `1e-12 × ‖before‖` — the orbit's
+analytic description moves, the physical trajectory at that instant does
+not. `SetMass_RederivesChildElements_AbsoluteStateContinuous` pins this
+across two moons and a rails vessel simultaneously (and confirms a body's
+OWN absolute state — governed by its PARENT's unchanged μ — is bit-identical,
+not merely continuous, since nothing about its own orbit was touched);
+`SetMass_CapturesEveryStateAtOneTick` confirms every re-derived element
+set shares the identical epoch — one clock read for the whole cascade, not
+one per subject, which is what makes the continuity pin meaningful (a
+per-subject clock read would let the cascade drift across however many
+ticks the loop took to run).
+
+**SoiRadius recomputation is bit-exact by construction, not by convention
+(acceptance d).** Every recomputed sphere — the body's own and each direct
+child's — is produced by the SAME `CelestialBody.LaplaceSoiRadius` the
+constructor and the Phase 11 validator already call (§41); `SetMass` is a
+third call site, not a second implementation.
+`SetMass_SoiRadius_BitEqualsLaplace` proves it the same way
+`Validator_SoiThreshold_IsBitIdenticalToCelestialBody` proved the Phase 11
+case: read the actual `CelestialBody.SoiRadius` after `SetMass`, compute
+`LaplaceSoiRadius` independently via reflection from the same inputs, and
+assert bit equality — a tolerance-based comparison could only show "close
+enough," bit equality can only pass if both call sites compute the literal
+same double.
+
+**Scope, one level deep — stated so it is auditable (Invariant 10).**
+Re-derivation touches exactly two sets of spheres: the mutated body's own,
+and its direct children's — because those are the only two whose radius
+formula reads the changed μ (`LaplaceSoiRadius(a, μ_this, μ_parent)`: the
+body's sphere reads its OWN new μ; each direct child's sphere reads the
+body's new μ as `μ_parent`). A grandchild's sphere reads its own μ and its
+parent's (the direct child's) μ — neither of which changed — so it is
+untouched; only its parent's sphere moving around it puts it at risk of
+stranding, which is exactly check 2 above.
+`SetMass_RootBody_KeepsInfiniteSoi_AndCascadesOneLevel` pins both halves at
+once: the root's own `SoiRadius` stays `+∞` (no Laplace radius exists for a
+parentless body) while its child re-derives normally, and the GRANDchild
+one level further down is bit-identical — proving the cascade stops at
+depth one rather than merely "usually stopping there."
+
+**The one deliberate exclusion: sibling-into-B is overlap, not membership
+(carried to 13b §8.3).** A SIBLING body ending up geometrically inside the
+mutated body's grown sphere is just as snapshot-decidable as the vessel
+capture checks above, but it is not refused, because it is not a
+MEMBERSHIP change under the addendum's own definition: bodies are never
+reparented by anything in 13a, so a sibling keeps orbiting the same parent
+under the same elements regardless of whose sphere geometrically overlaps
+whose. What that state actually is, is sphere OVERLAP — the same
+warning-class condition Phase 11's validator already reports as
+`soi-exceeds-parent` (§41), never an error. It becomes a real decision only
+once 13b introduces body reparenting (§8.3), which is where the rule for it
+belongs; ruling this a refusal now would invent an enforcement the engine
+has no mechanism to act on.
+
+---
+
+## §45 — Save v7: craters, generation, master seed (Phase 13a)
+
+Design record: addendum §3.8 (decision A1). Additions over v6, bodies-only
+per spec §18: top-level `Generation` (long) and `MasterSeed` (ulong); a
+per-body ordered `Craters[]`. `AtmosphereModel`'s resolved fields and
+`CelestialBody.AtmosphereSpecies`'s save behavior are unchanged from Phase
+12 (below).
+
+**`MasterSeed` is a bare JSON integer, and that is what makes it round-trip
+exactly.** `BodyStateController.MasterSeed` is `ulong` — up to
+`18,446,744,073,709,551,615`, more than `long.MaxValue` — and
+`System.Text.Json` serializes an unsigned 64-bit integer as a JSON integer
+literal, not through a `double` and not in scientific notation, so no value
+in its full range loses precision on either side of the round trip (unlike
+an author-typed decimal fraction hitting the species-sum band, §42, this is
+an exact-integer path with no rounding step to reason about at all).
+`SaveV7_RoundTrip_ByteIdentical` and `SaveV7_RestoresCraterOrder_
+GenerationAndSeed` both seed the world with `0xDEADBEEFCAFEF00DUL` —
+`16,045,690,984,503,111,693`, whose top bit is set, i.e. strictly greater
+than `long.MaxValue` — specifically so a regression that routed the value
+through a signed type or a floating intermediate would be caught: either
+would silently corrupt this exact fixture instead of merely failing to
+cover the boundary.
+
+**Craters are saved in order and reapplied through the SAME structural
+path that enforces the cap, never through the chokepoint that would
+double-count `Generation`.** `BodyDto.Craters` is a `List<CraterDto>?`
+(null when a body has none, matching the existing `null`-for-absent
+convention every other optional `BodyDto` field already uses) written in
+`CelestialBody.Craters`' own order — insertion order, the same order
+composition reads (§43) — via the existing `VecDto` for the direction, so
+no parallel vector shape was invented. On load, `SaveGame.ApplyCraters`
+walks the same DTO tree `StarSystem.LoadFromJson` just built the body
+hierarchy from and calls `CelestialBody.AddCraterInternal` directly, in
+sequence — NEVER `BodyStateController.AddCrater`, whose `Generation` bump
+would double-count against the value `RestoreGenerationInternal` restores
+separately from the save's own top-level field. `Generation` is therefore
+persisted, not recomputed: it exists precisely so a caller can detect
+"did anything change" across a load, and recomputing it from the loaded
+crater/atmosphere/mass state would defeat that purpose even where it
+happened to agree.
+
+**Craters are still validated on load — the thruster precedent, applied a
+second time.** Even though `AddCraterInternal` skips the chokepoint's own
+validation (by design, to avoid the `Generation` double-count above),
+`SaveGame.ValidateCrater` re-runs the identical five checks
+`BodyStateController.AddCrater` would have made — unit-direction band
+(`|‖d‖²−1| ≤ 1e-12`), radius finite/positive/below `π·radius`, depth and
+rim height finite and non-negative — against every crater BEFORE
+`AddCraterInternal` ever sees it. This mirrors the existing thruster
+re-validation `Load` already performs (adversarial review finding 6, Phase
+10): `Load` is an entry path like any other and must not assume its input
+is `Save`'s own well-formed output, because it consumes arbitrary JSON,
+including hand-edited saves. Left unchecked here, a zero-direction/
+zero-radius crater divides `0/0` in `CraterProfile.Evaluate` and poisons
+`SurfaceRadiusAt` with `NaN` for every direction on the body, silently —
+found and closed in fix round 1 (finding 2) before it shipped.
+`Load_RejectsAnInvalidCrater_LikeAddCraterWould` pins the refusal;
+`ValidateCrater`'s five checks currently duplicate `AddCrater`'s verbatim
+across the two files, which is a known, deferred duplication risk (worth
+extracting to one shared helper before either drifts) rather than a
+correctness gap today.
+
+**Version rejection: no migration, ever — the precedent chain now spans
+seven versions.** `SaveDto.Version` is a bare literal checked for exact
+equality; any other value throws `InvalidDataException` immediately, before
+any body or vessel is touched. This is not a new policy for v7 — it is the
+same rule, restated at every bump since the format's first revision,
+because no shipped saves have ever existed to migrate:
+
+| Version | Introduced | What it added |
+|---|---|---|
+| v1 | Phase 5 | first save format (bodies, vessels, modes, clock) |
+| v2 | Phase 7 | rotation/atmosphere config, LANDED vessels, `DragArea` |
+| v3 | Phase 8 | peak dynamic pressure / heat-flux readouts |
+| v4 | Phase 9b | analytic terrain, sea level |
+| v5 | round 7 | mode authority (`ModeIsEngineManaged`) |
+| v6 | Phase 10 | attitude state, rigid properties, thrusters |
+| v7 | Phase 13a | craters, `Generation`, `MasterSeed` |
+
+Every row rejects the one immediately before it with no migration path —
+`SaveV6_Rejected` pins v7's instance of the rule directly (a v7 save with
+its `"Version": 7` literal text-replaced to `6` throws
+`"Unsupported save version 6."`), the same shape `Phase5Tests` already
+pinned for v2 and v3's own predecessors. The addendum's staleness
+correction (A1) is worth restating here because it is easy to get wrong
+from stale docs alone: the original spec was written against v4-as-current
+and proposed v5 for this phase's additions, but the repo had already
+reached v6 (Phase 10's attitude package) by the time 13a started, so this
+phase's bump is v6 → v7, not v4 → v5 — the same SUBSTANCE the spec asked
+for (reject the prior version, no migration), landing on the correct
+CURRENT number instead of the stale one.
+
+**`AtmosphereSpecies` stays null after load — unchanged from Phase 12,
+restated because craters make the "system-definition data vs. sim state"
+line load-bearing again.** Craters and runtime-mutated μ/atmosphere are
+SIM state — they round-trip because something happened to them at
+runtime — while `AtmosphereSpecies` remains system-DEFINITION data
+describing how a body was AUTHORED (Phase 12 decision 11, §42): the save
+format was never extended to carry species triples, and a reload
+reconstructs a `StarSystem` from the save's resolved fields alone, with no
+`system.json` in hand to re-derive species from. Phase 13a does not revisit
+this: `SetAtmosphereInternal` already nulls `AtmosphereSpecies` the moment
+an atmosphere is runtime-replaced (addendum A8), so by the time a save
+happens the field is either already null (runtime-changed atmosphere) or
+about to become null on the next load regardless (author-derived
+atmosphere, same as every Phase 12 save).
+
+**Byte-identical round trip extends to craters and a bumped generation.**
+`SaveV7_RoundTrip_ByteIdentical` performs three crater adds, one atmosphere
+replacement, and one mass change (`Generation` reaches 5), then asserts
+`Save → Load → Save` produces byte-identical UTF-8 output — the same
+acceptance bar Phase 5 set (§19) and every subsequent schema bump has
+preserved, now proven against a save exercising every Phase 13a addition
+at once rather than a craters-only or generation-only fixture.

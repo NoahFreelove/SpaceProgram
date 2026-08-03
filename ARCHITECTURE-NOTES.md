@@ -563,3 +563,34 @@ form-blind. `AtmosphereDerivation` is the only code that ever sees
 `surfacePressure`/`temperature`/`species`; once it returns
 `(SeaLevelDensity, ScaleHeight)`, that body is indistinguishable from one
 authored the legacy way, to the bit. PRECISION §42.
+
+## Phase 13a — Mutable bodies, craters, impacts (2026-08-03)
+
+Bodies stop being immutable after construction. `BodyStateController` is
+Invariant 7's SECOND chokepoint, mirroring `SimulationModeController`'s
+role for vessels: `CelestialBody.SetGravitationalParameterInternal` /
+`SetOrbitInternal` / `SetAtmosphereInternal` / `AddCraterInternal` are all
+`internal`, reachable only through this one class. The call direction
+between the two chokepoints is one-way and enforced by convention, not the
+compiler — `BodyStateController` may call `SimulationModeController`
+(`SetMass`'s μ cascade re-derives rails vessels and re-predicts through
+it), the reverse must never happen — the same no-cycles discipline
+Invariant 7 already asked of everything else. `Generation` is a monotonic
+counter bumped by every successful mutation and nothing else; it exists so
+a cache (an orbit-line renderer, a demo readout, an LOD patch buffer) can
+answer "did anything change" by comparing one integer instead of diffing
+full body state, and it is saved and restored verbatim rather than
+recomputed, because recomputing it from loaded state would defeat the
+"did anything change ACROSS A LOAD" question it is asked to answer.
+
+Craters are height terms, not a second surface: `CraterProfile.Evaluate`
+composes onto the same `SurfaceRadiusAt` the physics ground and the drawn
+LOD terrain both already read, so there is exactly one surface function to
+keep in sync, the same discipline Phase 9b's terrain established. Deferred
+to 13b, restated so the boundary stays auditable: transactions
+(`BeginTransaction`/`Commit`), orphaning, debris, body reparenting (a
+sibling sitting inside a grown sphere is overlap, not membership, until
+13b makes reparenting real), and every `BodyStateController` event
+including `BodyImpact` — 13a's impact reporting rides the vessel
+chokepoint's existing `Touchdown` event instead, since in 13a an impactor
+is just a heavy `Vessel`. PRECISION §43–§45.

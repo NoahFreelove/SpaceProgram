@@ -192,8 +192,8 @@ public static class TrajectoryPredictor
     /// </summary>
     /// <remarks>
     /// Analytic inbound crossing seeding an integer-tick bisection, so the
-    /// answer is a tick index and not a float time — that is what makes it
-    /// survive 1e6× warp. The FP-boundary guards below were bought with a
+    /// answer is a tick index and not a continuous-valued time — that is
+    /// what makes it survive 1e6× warp. The FP-boundary guards below were bought with a
     /// prior review (wf_c4f034e1-cf8) and are unchanged; only the radius they
     /// solve against is now a parameter.
     /// </remarks>
