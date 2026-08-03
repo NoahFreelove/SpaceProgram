@@ -242,8 +242,9 @@ public class AttitudeEvidence
                 vessel.ControlTorque = new Vec3d(0.0, tick % 11 == 0 ? 250.0 : 0.0, 0.0);
                 controller.Advance(4);
             }
+            var bodyController = new BodyStateController(system, clock, controller, 0UL);
             return $"{vessel.Orientation} {vessel.AngularVelocityBody} {R(vessel.MassKg)}\n" +
-                   SaveGame.Save(system, clock, controller);
+                   SaveGame.Save(system, clock, controller, bodyController);
         }
 
         string a = Run(), b = Run();
@@ -253,8 +254,9 @@ public class AttitudeEvidence
         sb.AppendLine($"  final state: {a.Split('\n')[0]}");
         string saved = a[(a.IndexOf('\n') + 1)..];
         string reSaved = SaveGame.Save(
-            SaveGame.Load(saved).System, SaveGame.Load(saved).Clock, SaveGame.Load(saved).Controller);
+            SaveGame.Load(saved).System, SaveGame.Load(saved).Clock, SaveGame.Load(saved).Controller,
+            SaveGame.Load(saved).BodyController);
         sb.AppendLine($"  save -> load -> save byte-identical: {saved == reSaved} " +
-                      $"({saved.Length} bytes, schema v6)");
+                      $"({saved.Length} bytes, schema v7)");
     }
 }

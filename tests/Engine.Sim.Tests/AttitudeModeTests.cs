@@ -188,9 +188,10 @@ public class AttitudeModeTests
 
         controller.Advance(4);
 
-        string first = SaveGame.Save(system, clock, controller);
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        string first = SaveGame.Save(system, clock, controller, bodyController);
         SaveGame.LoadResult loaded = SaveGame.Load(first);
-        string second = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller);
+        string second = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
         Assert.Equal(first, second);
 
         Vessel loadedSpinning = loaded.Controller.Vessels[0];
@@ -220,7 +221,8 @@ public class AttitudeModeTests
             new Thruster(new Vec3d(0.5, 0.0, -6.0), -Vec3d.UnitZ, 12_000.0, 3000.0, 0.6),
         ]);
 
-        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller));
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller, bodyController));
         for (int i = 0; i < 50; i++)
         {
             controller.Advance(4);
@@ -240,11 +242,12 @@ public class AttitudeModeTests
         (StarSystem system, SimClock clock, SimulationModeController controller) = Setup();
         Vessel vessel = Orbiting(system, controller);
         controller.SetMassProperties(vessel, Stack());
-        string json = SaveGame.Save(system, clock, controller);
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        string json = SaveGame.Save(system, clock, controller, bodyController);
 
-        Assert.Contains("\"Version\": 6", json);
-        string asV5 = json.Replace("\"Version\": 6", "\"Version\": 5");
-        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV5));
+        Assert.Contains("\"Version\": 7", json);
+        string asV6 = json.Replace("\"Version\": 7", "\"Version\": 6");
+        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV6));
     }
 
     // ---- (i) round-7 interaction ----------------------------------------
@@ -357,9 +360,11 @@ public class AttitudeModeTests
             controller.Advance(1_000_000);
         Assert.Equal(bodyFixed, vessel.LandedBodyFixedOrientation);   // bit-exact under 1e6x
 
-        string first = SaveGame.Save(system, clock, controller);
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        string first = SaveGame.Save(system, clock, controller, bodyController);
         SaveGame.LoadResult loaded = SaveGame.Load(first);
-        Assert.Equal(first, SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller));
+        Assert.Equal(first, SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController));
 
         Vessel other = loaded.Controller.Vessels[0];
         Assert.Equal(VesselMode.Landed, other.Mode);
@@ -615,9 +620,10 @@ public class AttitudeModeTests
         Assert.Equal(Vec3d.Zero, vessel.AngularVelocityBody);
         Assert.Equal(AttitudeState.Identity, vessel.ParentRelativeAttitude(clock.CurrentSeconds));
 
-        string first = SaveGame.Save(system, clock, controller);
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        string first = SaveGame.Save(system, clock, controller, bodyController);
         SaveGame.LoadResult loaded = SaveGame.Load(first);
-        string second = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller);
+        string second = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
         Assert.Equal(first, second);
     }
 
@@ -778,7 +784,8 @@ public class AttitudeModeTests
         controller.SetThrusters(vessel, [
             new Thruster(new Vec3d(0.7, 0.0, -6.0), -Vec3d.UnitZ, 20_000.0, 3000.0, 1.0),
         ]);
-        return SaveGame.Save(system, clock, controller);
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        return SaveGame.Save(system, clock, controller, bodyController);
     }
 
     /// <summary>Orientation after a fixed spell of atmospheric flight with the

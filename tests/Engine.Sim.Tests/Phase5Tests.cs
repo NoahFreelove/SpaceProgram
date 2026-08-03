@@ -116,10 +116,11 @@ public class Phase5Tests
         physics.ThrustNewtons = 321.0987654321;
         physics.ThrustDirection = new Vec3d(1.0, 2.0, 3.0).Normalized();
         controller.Advance(12_345);                  // integrate a bit; odd tick count
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
 
-        string save1 = SaveGame.Save(system, clock, controller);
+        string save1 = SaveGame.Save(system, clock, controller, bodyController);
         SaveGame.LoadResult loaded = SaveGame.Load(save1);
-        string save2 = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller);
+        string save2 = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
 
         Assert.Equal(save1, save2);                  // byte-identical (acceptance a)
 
@@ -148,7 +149,8 @@ public class Phase5Tests
         controller.SwitchToPhysics(vessel);
         controller.Advance(999);
 
-        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller));
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller, bodyController));
         Vessel restored = loaded.Controller.Vessels[0];
         Assert.Equal(VesselMode.Physics, restored.Mode);
         Assert.Equal(vessel.PhysicsPosition, restored.PhysicsPosition);
@@ -284,5 +286,106 @@ public class Phase5Tests
         Assert.Equal(bgOrbit, background.Orbit);     // bit-identical: pure rails
         Assert.Equal(VesselMode.Physics, active.Mode);
         Assert.True(active.MassKg < 1000.0);
+    }
+
+    // ------------------------------------------------------------------
+    // Task 8 (Phase 13a, addendum A1/§3.8): save v7 — craters, Generation,
+    // MasterSeed. BodyStateController is Invariant 7's second chokepoint
+    // (Task 5), so every mutation below goes through it, never CelestialBody
+    // directly.
+    // ------------------------------------------------------------------
+
+    private static (Crater A, Crater B, Crater C) SampleCraters() => (
+        new Crater(Vec3d.UnitX, 2.0e5, 3000.0, 500.0),
+        // Deliberately near craterA's direction (both close to +X, radii
+        // 2.0e5 / 1.5e5 m against Terra's 6.371e6 m radius): an overlapping
+        // pair, so the pin below is genuinely order-sensitive rather than
+        // incidentally so.
+        new Crater(new Vec3d(0.98, 0.2, 0.0).Normalized(), 1.5e5, 2000.0, 400.0),
+        new Crater(Vec3d.UnitZ, 1.0e5, 1000.0, 200.0));
+
+    /// <summary>Builds the exact mutation sequence Generation=5 requires:
+    /// three AddCrater calls (one overlapping pair on Terra, one on Luna),
+    /// one SetAtmosphere (replacing Terra's — it starts airless), one SetMass
+    /// (a small change on leaf-body Luna, which has nothing registered around
+    /// it and so trivially clears SetMass's refusal predicate).</summary>
+    private static BodyStateController ApplyTask8Mutations(
+        StarSystem system, SimClock clock, SimulationModeController controller, ulong masterSeed)
+    {
+        CelestialBody terra = system["Terra"];
+        CelestialBody luna = system["Luna"];
+        var bodies = new BodyStateController(system, clock, controller, masterSeed);
+        (Crater a, Crater b, Crater c) = SampleCraters();
+
+        bodies.AddCrater(terra, a);
+        bodies.AddCrater(terra, b);
+        bodies.AddCrater(luna, c);
+        // Terra's PhysicsAltitude is frozen at the 2% default (127 420 m, no
+        // atmosphere/terrain/sea level authored above) — comfortably above
+        // this candidate's 50 000 m top.
+        bodies.SetAtmosphere(terra, new AtmosphereModel(1.2, 8000.0, 50_000.0, "N2"));
+        bodies.SetMass(luna, luna.GravitationalParameter * 1.0001);
+        return bodies;
+    }
+
+    [Fact]
+    public void SaveV7_RoundTrip_ByteIdentical()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        BodyStateController bodies = ApplyTask8Mutations(
+            system, clock, controller, 0xDEADBEEFCAFEF00DUL);
+        Assert.Equal(5, bodies.Generation);   // 3 craters + 1 atmosphere + 1 mass change
+
+        string save1 = SaveGame.Save(system, clock, controller, bodies);
+        SaveGame.LoadResult loaded = SaveGame.Load(save1);
+        string save2 = SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
+
+        Assert.Equal(save1, save2);
+        // Raw bytes, not just string equality: the acceptance bar is
+        // byte-identical, and UTF-8 is what File.WriteAllText(path, json)
+        // (Demo.Phase5's actual save path) would put on disk.
+        Assert.Equal(
+            System.Text.Encoding.UTF8.GetBytes(save1),
+            System.Text.Encoding.UTF8.GetBytes(save2));
+    }
+
+    [Fact]
+    public void SaveV7_RestoresCraterOrder_GenerationAndSeed()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        (Crater a, Crater b, Crater c) = SampleCraters();
+        BodyStateController bodies = ApplyTask8Mutations(
+            system, clock, controller, 0xDEADBEEFCAFEF00DUL);
+
+        SaveGame.LoadResult loaded = SaveGame.Load(
+            SaveGame.Save(system, clock, controller, bodies));
+
+        CelestialBody loadedTerra = loaded.System["Terra"];
+        CelestialBody loadedLuna = loaded.System["Luna"];
+        Assert.Equal(2, loadedTerra.Craters.Count);
+        Assert.Equal(a, loadedTerra.Craters[0]);      // exact order, bit-exact fields
+        Assert.Equal(b, loadedTerra.Craters[1]);
+        Assert.Single(loadedLuna.Craters);
+        Assert.Equal(c, loadedLuna.Craters[0]);
+
+        Assert.Equal(5, loaded.BodyController.Generation);
+        Assert.Equal(0xDEADBEEFCAFEF00DUL, loaded.BodyController.MasterSeed);
+    }
+
+    [Fact]
+    public void SaveV6_Rejected()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        string json = SaveGame.Save(system, clock, controller, bodies);
+
+        Assert.Contains("\"Version\": 7", json);
+        string asV6 = json.Replace("\"Version\": 7", "\"Version\": 6");
+        Assert.NotEqual(json, asV6);
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(asV6));
+        Assert.Equal("Unsupported save version 6.", ex.Message);
     }
 }

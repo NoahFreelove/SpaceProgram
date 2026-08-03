@@ -634,7 +634,8 @@ public class AutoModeSwitchingTests
         controller.Register(managed);
         controller.SwitchToPhysics(flown);
 
-        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller));
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller, bodyController));
 
         Vessel loadedFlown = loaded.Controller.Vessels[0];
         Vessel loadedManaged = loaded.Controller.Vessels[1];
@@ -805,7 +806,8 @@ public class AutoModeSwitchingTests
             ceres.GravitationalParameter), massKg: 1000.0, exhaustVelocity: 3000.0);
         controller.Register(vessel);
 
-        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller));
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller, bodyController));
 
         Assert.Equal(250_000.0, loaded.System["Ceres"].PhysicsAltitude);
         Assert.Equal(system["Terra"].PhysicsAltitude, loaded.System["Terra"].PhysicsAltitude);
@@ -825,7 +827,8 @@ public class AutoModeSwitchingTests
             luna.GravitationalParameter), massKg: 1000.0, exhaustVelocity: 3000.0);
         controller.Register(vessel);
 
-        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller));
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        SaveGame.LoadResult loaded = SaveGame.Load(SaveGame.Save(system, clock, controller, bodyController));
 
         Assert.False(loaded.Controller.AutoModeSwitching);
         loaded.Controller.Advance(1);

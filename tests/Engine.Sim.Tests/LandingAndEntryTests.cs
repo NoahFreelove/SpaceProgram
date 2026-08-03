@@ -233,9 +233,10 @@ public class LandingAndEntryTests
         controller.Advance(2);   // forced entry fires, then a couple of drag steps
         Assert.Equal(VesselMode.Physics, reentry.Mode);
 
-        string save1 = SaveGame.Save(system, clock, controller);
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        string save1 = SaveGame.Save(system, clock, controller, bodyController);
         SaveGame.LoadResult loaded = SaveGame.Load(save1);
-        string save2 = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller);
+        string save2 = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
         Assert.Equal(save1, save2);
 
         // Landed state evaluates identically after the round trip, and the

@@ -295,10 +295,11 @@ public sealed class AtmosphereDerivationTests
         StarSystem system = StarSystem.LoadFromJson(PhysicalTerra);
         var clock = new SimClock(0.02);
         var controller = new SimulationModeController(clock);
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
 
-        string save1 = SaveGame.Save(system, clock, controller);
+        string save1 = SaveGame.Save(system, clock, controller, bodyController);
         SaveGame.LoadResult loaded = SaveGame.Load(save1);
-        string save2 = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller);
+        string save2 = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
 
         Assert.Equal(save1, save2);   // byte-identical save -> load -> save
 

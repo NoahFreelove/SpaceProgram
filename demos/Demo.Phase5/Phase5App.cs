@@ -27,6 +27,7 @@ public sealed class Phase5App : IEngineApp
     private StarSystem _system;
     private SimClock _clock;
     private SimulationModeController _controller;
+    private BodyStateController _bodyController;
     private Vessel _active;
     private Vessel _background;
 
@@ -53,10 +54,11 @@ public sealed class Phase5App : IEngineApp
     public Phase5App(WindowLoop loop)
     {
         _loop = loop;
-        (_system, _clock, _controller, _active, _background) = BuildWorld();
+        (_system, _clock, _controller, _bodyController, _active, _background) = BuildWorld();
     }
 
-    private static (StarSystem, SimClock, SimulationModeController, Vessel, Vessel) BuildWorld()
+    private static (StarSystem, SimClock, SimulationModeController, BodyStateController, Vessel, Vessel)
+        BuildWorld()
     {
         StarSystem system = StarSystem.LoadFromJsonFile(
             Path.Combine(AppContext.BaseDirectory, "system.json"));
@@ -69,7 +71,10 @@ public sealed class Phase5App : IEngineApp
             4.2164e7, 0.0002, 0.001, 0.0, 0.0, 1.0, 0.0, terra.GravitationalParameter));
         controller.Register(active);
         controller.Register(background);
-        return (system, clock, controller, active, background);
+        // Phase 13a: no randomness is drawn from a seed in this demo yet
+        // (BodyStateController's own doc comment) — 0 is as good as any.
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        return (system, clock, controller, bodyController, active, background);
     }
 
     public double FixedDeltaTime => _clock.FixedDeltaTime;
@@ -155,7 +160,7 @@ public sealed class Phase5App : IEngineApp
 
     private void SaveWorld()
     {
-        File.WriteAllText(SavePath, SaveGame.Save(_system, _clock, _controller));
+        File.WriteAllText(SavePath, SaveGame.Save(_system, _clock, _controller, _bodyController));
         _statusLine = $"saved -> {SavePath} (tick {_clock.TickCount:N0})";
     }
 
@@ -170,6 +175,7 @@ public sealed class Phase5App : IEngineApp
         _system = loaded.System;
         _clock = loaded.Clock;
         _controller = loaded.Controller;
+        _bodyController = loaded.BodyController;
         _active = _controller.Vessels[0];
         _background = _controller.Vessels[1];
         _prediction = null;

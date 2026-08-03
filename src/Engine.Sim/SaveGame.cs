@@ -26,14 +26,28 @@ public static class SaveGame
 {
     /// <summary>The rebuilt world from <see cref="Load"/>.</summary>
     public sealed record LoadResult(
-        StarSystem System, SimClock Clock, SimulationModeController Controller);
+        StarSystem System, SimClock Clock, SimulationModeController Controller,
+        // v7 (Phase 13a, Task 8): the second Invariant-7 chokepoint, rebuilt
+        // over the loaded system with Generation and MasterSeed restored.
+        BodyStateController BodyController);
 
     /// <summary>Serializes the world to JSON text.</summary>
-    public static string Save(StarSystem system, SimClock clock, SimulationModeController controller)
+    /// <param name="bodyController">The body-state chokepoint (Phase 13a)
+    /// whose <see cref="BodyStateController.Generation"/> and
+    /// <see cref="BodyStateController.MasterSeed"/> are saved alongside the
+    /// world (v7). A required parameter, not an overload: every other
+    /// parameter here is required too, and a save silently omitting body
+    /// state would be exactly the kind of missing-field regression Round 7's
+    /// AutoModeSwitching and PhysicsAltitude fixes (both cited above) exist
+    /// to prevent.</param>
+    public static string Save(
+        StarSystem system, SimClock clock, SimulationModeController controller,
+        BodyStateController bodyController)
     {
         ArgumentNullException.ThrowIfNull(system);
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(controller);
+        ArgumentNullException.ThrowIfNull(bodyController);
 
         var vessels = new List<VesselDto>();
         foreach (Vessel vessel in controller.Vessels)
@@ -65,11 +79,13 @@ public static class SaveGame
         }
 
         var dto = new SaveDto(
-            Version: 6,   // v6 (Phase 10): attitude + rigid properties (v5: mode authority)
+            Version: 7,   // v7 (Phase 13a): craters + generation + masterSeed (v6: attitude)
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels,
-            controller.AutoModeSwitching);
+            controller.AutoModeSwitching,
+            bodyController.Generation,
+            bodyController.MasterSeed);
         return JsonSerializer.Serialize(dto, Options);
     }
 
@@ -83,18 +99,26 @@ public static class SaveGame
         // Older versions rejected without migration — same rule and
         // rationale as v1→v2: no shipped saves exist (v4 pre-ratified with
         // the Phase 9b data package, 2026-07-16; v6 with Phase 10's
-        // attitude package, 2026-07-25).
-        if (dto.Version != 6)
+        // attitude package, 2026-07-25; v7 with Phase 13a's craters,
+        // generation, and master seed).
+        if (dto.Version != 7)
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
+        // StarSystem's own BodyDto schema (StarSystem.cs) has no Craters
+        // property, so it silently ignores the extra JSON key on this pass —
+        // craters are reapplied explicitly below, in order, once the tree
+        // (and therefore every body's identity) exists.
         StarSystem system = StarSystem.LoadFromJson(
             JsonSerializer.Serialize(dto.System, Options));
+        ApplyCraters(dto.System, system);
         var clock = new SimClock(dto.Clock.FixedDeltaTime, dto.Clock.EpochSeconds);
         clock.Advance(dto.Clock.TickCount);
         var controller = new SimulationModeController(clock)
         {
             AutoModeSwitching = dto.AutoModeSwitching,
         };
+        var bodyController = new BodyStateController(system, clock, controller, dto.MasterSeed);
+        bodyController.RestoreGenerationInternal(dto.Generation);
 
         foreach (VesselDto v in dto.Vessels)
         {
@@ -173,7 +197,29 @@ public static class SaveGame
             vessel.SetModeAuthority(v.ModeIsEngineManaged);
             controller.Register(vessel);
         }
-        return new LoadResult(system, clock, controller);
+        return new LoadResult(system, clock, controller, bodyController);
+    }
+
+    /// <summary>Reapplies every body's craters, IN ORDER, straight through
+    /// <see cref="CelestialBody.AddCraterInternal"/> — never through
+    /// <see cref="BodyStateController.AddCrater"/>, whose validation the
+    /// save already passed once (re-validating could only ever refuse data
+    /// this same method just wrote) and whose <see cref="BodyStateController.Generation"/>
+    /// bump would double-count against the value <see cref="Load"/> restores
+    /// via <see cref="BodyStateController.RestoreGenerationInternal"/>
+    /// separately. Recurses the same DTO tree <see cref="StarSystem.LoadFromJson"/>
+    /// just built <paramref name="system"/> from, so every name resolves.</summary>
+    private static void ApplyCraters(BodyDto dto, StarSystem system)
+    {
+        if (dto.Craters is { } craters)
+        {
+            CelestialBody body = system[dto.Name];
+            foreach (CraterDto c in craters)
+                body.AddCraterInternal(new Crater(FromVec(c.Direction), c.Radius, c.Depth, c.RimHeight));
+        }
+        if (dto.Children is { } children)
+            foreach (BodyDto child in children)
+                ApplyCraters(child, system);
     }
 
     private static readonly JsonSerializerOptions Options = new()
@@ -193,7 +239,13 @@ public static class SaveGame
         int Version, ClockDto Clock, BodyDto System, List<VesselDto> Vessels,
         // Round 7: the automatic-switching policy is world state. Reloading
         // with it off must not silently switch it back on.
-        bool AutoModeSwitching);
+        bool AutoModeSwitching,
+        // v7 (Phase 13a): BodyStateController's mutation counter and its
+        // seeded randomness source (design record §0.4) — both engine/world
+        // state rather than system-definition data, so they sit at the
+        // save's top level next to AutoModeSwitching rather than inside the
+        // body tree.
+        long Generation, ulong MasterSeed);
 
     private sealed record ClockDto(double FixedDeltaTime, double EpochSeconds, long TickCount);
 
@@ -268,6 +320,11 @@ public static class SaveGame
         string Name, double Mu, double Radius, OrbitDto? Orbit,
         RotationDto? Rotation, AtmosphereDto? Atmosphere,
         TerrainDto? Terrain, double? SeaLevel, double? PhysicsAltitude,
+        // v7 (Phase 13a): impact craters, ORDERED — composition is
+        // order-sensitive wherever two craters overlap (Crater.cs), so a
+        // load must reapply them via AddCraterInternal in this exact
+        // sequence, never re-sorted or re-batched.
+        List<CraterDto>? Craters,
         List<BodyDto>? Children)
     {
         public static BodyDto From(CelestialBody body)
@@ -278,6 +335,13 @@ public static class SaveGame
                 children = [];
                 foreach (CelestialBody child in body.Children)
                     children.Add(From(child));
+            }
+            List<CraterDto>? craters = null;
+            if (body.Craters.Count > 0)
+            {
+                craters = [];
+                foreach (Crater crater in body.Craters)
+                    craters.Add(CraterDto.From(crater));
             }
             return new BodyDto(
                 body.Name, body.GravitationalParameter, body.Radius,
@@ -292,8 +356,19 @@ public static class SaveGame
                 // (review wf_a03022bb — the first draft wrote nothing here
                 // and an explicit physicsAltitude vanished on reload).
                 body.PhysicsAltitude,
+                craters,
                 children);
         }
+    }
+
+    /// <summary>One saved crater (v7). Reuses the existing <see cref="VecDto"/>
+    /// rather than inventing a parallel shape, and the same round-trippable
+    /// double serialization every other numeric field on this DTO gets.</summary>
+    private sealed record CraterDto(VecDto Direction, double Radius, double Depth, double RimHeight)
+    {
+        public static CraterDto From(in Crater crater) => new(
+            ToVec(crater.BodyFixedDirection), crater.RadiusMeters,
+            crater.DepthMeters, crater.RimHeightMeters);
     }
 
     // Field names mirror the StarSystem JSON schema: the save's system

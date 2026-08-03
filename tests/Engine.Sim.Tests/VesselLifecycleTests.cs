@@ -273,9 +273,10 @@ public class VesselLifecycleTests
 
         // (e): byte-identical round trip with a LANDED vessel carrying
         // frozen peaks and live PHYSICS debris (schema v3).
-        string first = SaveGame.Save(system, clock, controller);
+        var bodyController = new BodyStateController(system, clock, controller, 0UL);
+        string first = SaveGame.Save(system, clock, controller, bodyController);
         SaveGame.LoadResult loaded = SaveGame.Load(first);
-        string second = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller);
+        string second = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
         Assert.Equal(first, second);
 
         Vessel loadedVessel = loaded.Controller.Vessels[0];
@@ -290,11 +291,12 @@ public class VesselLifecycleTests
 
         // Older saves are rejected without migration (v2 ratified
         // 2026-07-13; v3→v4 with the Phase 9b terrain data package; v4→v5
-        // with round 7's mode authority; v5→v6 with Phase 10's attitude).
-        string asV5 = first.Replace("\"version\": 6", "\"version\": 5")
-                           .Replace("\"Version\": 6", "\"Version\": 5");
-        Assert.NotEqual(first, asV5);
-        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV5));
+        // with round 7's mode authority; v5→v6 with Phase 10's attitude;
+        // v6→v7 with Phase 13a's craters/generation/masterSeed).
+        string asV6 = first.Replace("\"version\": 7", "\"version\": 6")
+                           .Replace("\"Version\": 7", "\"Version\": 6");
+        Assert.NotEqual(first, asV6);
+        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV6));
 
         // (f) tail: frozen while LANDED — bit-unchanged across further sim —
         // then zeroed by the next physics entry (takeoff).

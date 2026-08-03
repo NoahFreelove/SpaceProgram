@@ -191,9 +191,10 @@ public class TerrainTests
             CelestialBody body) = DropOntoTerrain();
         StarSystem system = StarSystem.LoadFromJson(SystemJson);  // unused; see below
 
-        string first = SaveGame.Save(_lastSystem!, clock, controller);
+        var bodyController = new BodyStateController(_lastSystem!, clock, controller, 0UL);
+        string first = SaveGame.Save(_lastSystem!, clock, controller, bodyController);
         SaveGame.LoadResult loaded = SaveGame.Load(first);
-        string second = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller);
+        string second = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
         Assert.Equal(first, second);
 
         // The reloaded body carries the same terrain: surface of record
