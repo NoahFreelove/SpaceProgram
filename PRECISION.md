@@ -1540,8 +1540,33 @@ on the first attempt. **Stated plainly: same op order, correctly-rounded
 IEEE-754 ops on both sides, means bit-exact was the expected outcome, and
 the contingency was never invoked.** `Loader_PhysicalForm_DerivesBitEqualToDerivationCall`
 extends the same guarantee to the loader path via `BitConverter
-.DoubleToInt64Bits` equality, so "one implementation, bit-identical wherever
-consumed" is a proven property, not an aspiration.
+.DoubleToInt64Bits` equality.
+
+**Exactly what "bit-identical wherever consumed" is pinned by, and where**
+*(tightened 2026-08-02, adversarial review wf_42fa8434 finding C1: the
+earlier wording — "a proven property, not an aspiration" — claimed for both
+consumers what only one of them had. There are two consumers, and their
+pins are not equally strong.)*
+
+- **Loader path: bit-pinned.** `Loader_PhysicalForm_DerivesBitEqualToDerivation
+  Call` compares `StarSystem.LoadFromJson`'s stored ρ₀/H against a direct
+  `AtmosphereDerivation` call under `BitConverter.DoubleToInt64Bits`.
+- **Validator path: message-pinned.** `StarSystemValidator` duplicates the
+  same step-4 orchestration, and its derived ρ₀/H are locals — they never
+  leave the method except inside the `atmosphere-invalid` message, and that
+  rule only asks "finite and > 0". So any arithmetic error there that left
+  both values finite and positive was invisible: swapping `dto.Mu` and
+  `dto.Radius` in its derivation call (g = μ/R² ≈ 9.82 → R/μ² ≈ 4e-23) kept
+  the whole solution green. `Validator_PhysicalForm_DerivedMessageIsBitEqual
+  ToTheDerivationCall` now pins the message against the decimal strings of
+  the very numbers this same function returns — argument order included —
+  and `Validator_ExplicitMolarMass_BeatsPreset_InTheDerivedMessage` pins its
+  molar-mass resolution order (author-supplied value first, preset second)
+  the same way. This is a decimal-string pin, not a bit pin, because the
+  round-trip `"R"`-shortest rendering in the message is the entire
+  observable surface the validator offers. The orchestration duplication
+  itself stays parked: it is now pinned on both sides, so it is safe, but
+  it is still duplicated.
 
 **The 1e-9 fraction-sum band: why a band, and why reject instead of
 renormalize.** Author-typed fractions like 0.78/0.21/0.01 are decimal
@@ -1573,9 +1598,26 @@ and `>=` decide identically for every reachable input:
   down, by the same argument mirrored below 1.0).
 - `1e-9 / 2^-52 ≈ 4,503,599.627…` is not an integer: the literal double
   `1e-9` is not a multiple of that grid spacing, so it sits strictly
-  between two representable values on it (`9.99999860695766e-10` below,
-  `1.000000082740371e-09` above) and is never itself a reachable
-  `|sum - 1.0|`.
+  between two representable values **on the above-1.0 grid**
+  (`9.99999860695766e-10` below, `1.000000082740371e-09` above) and is
+  never itself a reachable `|sum - 1.0|`. The largest legal sum above 1.0
+  is therefore `1.0000000009999999`, and the first illegal one is
+  `1.000000001`.
+- **The below-1.0 side has its own, different numbers** *(corrected
+  2026-08-02, adversarial review wf_42fa8434, dropped finding D2: the pair
+  printed above is the above-1.0 pair, and an auditor checking the lower
+  edge against it was being handed a value that is not reachable there at
+  all.)* `1e-9 / 2^-53 ≈ 9,007,199.25…` is likewise not an integer, so the
+  argument holds on that grid too, but the achievable edges are
+  `9.999999717180685e-10` (sum `0.999999999`, legal) and
+  `1.000000082740371e-09` (sum `0.9999999989999999`, illegal). Both sides
+  are now pinned, by `Validate_SpeciesSumBoundary_ExactlyAtBand_IsLegal_
+  OneUlpOver_IsSpeciesSum` above 1.0 and `Validate_SpeciesSumBoundary_
+  BelowOne_ExactlyAtBand_IsLegal_OneUlpUnder_IsSpeciesSum` below it — the
+  latter added in the same review, because with every fixture at 1.0 or
+  1.1 the `Math.Abs` could be dropped from the rule entirely with the
+  whole solution green, which would have accepted a mixture summing to 0.9
+  and derived a silently thin atmosphere from it.
 - Therefore `> 1e-9` and `>= 1e-9` are extensionally identical over every
   double `sum` that can actually arise from summing fractions — the
   textbook definition of an equivalent mutant, here proven rather than
@@ -1651,4 +1693,24 @@ explicitly, with the word "derived" attached to each one
 (`"atmosphere (derived: seaLevelDensity … kg/m³, derived: scaleHeight … m,
 topAltitude … m) — every field must be finite and > 0"`), so a physical-form
 author sees the physics-space number their inputs produced, not a
-legacy-form field name they never wrote.
+legacy-form field name they never wrote. All three sub-predicates of that
+bounds check (ρ₀, H, topAltitude) are individually pinned as of the
+wf_42fa8434 review — before it, only ρ₀ was, and a physical-form atmosphere
+with **no `topAltitude` at all** was silently accepted by the mutant that
+dropped its clause.
+
+**Parked, known, and shared with the legacy form: a degenerate-but-positive
+scale height.** That bounds check rejects non-finite and non-positive H; it
+does not reject an H so small that `AtmosphereModel.DensityAt` returns
+`+Infinity` below the datum — `exp(−alt/H)` overflows once `H < 1/709.78 ≈
+1.4e-3 m` and the altitude is negative, which PHYSICS mode can reach because
+`PhysicsIntegrator` passes `r − BodyRadius` straight through (Phase 9b
+terrain puts vessels under the datum sphere). This is **not** new in Phase 12
+and **not** specific to the derived path: an author could always write
+`"scaleHeight": 5e-324` directly in the legacy form, and the derived path
+reuses that same bound by rule. Reaching it from physical inputs requires
+T < 4.6e-8 K, g > 6.1e7 m/s², or M > 1.7e5 kg/mol — no plausible planet.
+Documented as a known property of the Phase 7 atmosphere model's domain,
+deliberately not changed here: tightening it changes the LEGACY bound, which
+is Phase 7 API and needs a ruling (adversarial review wf_42fa8434, dropped
+finding D3).

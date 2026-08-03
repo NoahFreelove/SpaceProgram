@@ -579,12 +579,25 @@ public sealed class Phase11App : IEngineApp
 
     /// <summary>"CO2 96.5% / N2 3.5%" — composed straight from the AUTHORED
     /// <see cref="AtmosphereSpecies"/> fractions, document order, one
-    /// decimal place trimmed of trailing zeros.</summary>
+    /// decimal place trimmed of trailing zeros. Trace species get more
+    /// precision instead of collapsing to a lie: "0.#" alone rendered
+    /// anything under 0.05 mol% as "0%", indistinguishable from a species
+    /// that is not there — and trace constituents (real Venus carries SO2
+    /// at ~150 ppm) are exactly what the eleven-gas preset table exists to
+    /// support (adversarial review wf_42fa8434, dropped finding D4). Below
+    /// 1%, three decimals (150 ppm reads "0.015%"); below 10 ppm — where
+    /// even that would round to "0" — the honest "&lt;0.001%".</summary>
     private static string SpeciesTag(IReadOnlyList<AtmosphereSpecies> species)
     {
         var parts = new List<string>(species.Count);
         foreach (AtmosphereSpecies s in species)
-            parts.Add($"{s.Name} {s.MolarFraction * 100.0:0.#}%");
+        {
+            double percent = s.MolarFraction * 100.0;
+            string shown = percent >= 1.0 ? percent.ToString("0.#")
+                : percent >= 0.001 ? percent.ToString("0.###")
+                : "<0.001";
+            parts.Add($"{s.Name} {shown}%");
+        }
         return string.Join(" / ", parts);
     }
 

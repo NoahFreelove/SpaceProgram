@@ -171,6 +171,90 @@ public sealed class AtmosphereDerivationTests
         Assert.Equal(1.4e5, atm.TopAltitude);
     }
 
+    // ------------------------------------------------------------------
+    // Adversarial review wf_42fa8434 (C1): the VALIDATOR duplicates the
+    // loader's step-4 orchestration, and its derived (ρ₀, H) are locals —
+    // observable only through the atmosphere-invalid message. Nothing
+    // pinned them, so mu and radius could be swapped in its
+    // DeriveExponentialProfile call with the whole solution green (g =
+    // μ/R² ≈ 9.82 vs R/μ² ≈ 4e-23: still finite, still > 0, still
+    // "valid"). The message is the only observation point, so the pin
+    // lives there — same fixture as the underflow fact in
+    // SystemValidationTests, asserted against THIS file's reflection
+    // helper (the same function the loader pin uses).
+    // ------------------------------------------------------------------
+
+    /// Root + one body (mu 1e12, radius 1e6 → g = 1.0 m/s²) carrying the
+    /// given atmosphere block. Mirrors SystemValidationTests.BodyWith.
+    private static string ValidatorBody(string atmosphereJson) => $$"""
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+          { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+            "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                       "meanAnomalyAtEpoch": 0, "epoch": 0 },
+            "atmosphere": { {{atmosphereJson}} } } ] }
+        """;
+
+    private static string SoleAtmosphereInvalidMessage(string atmosphereJson)
+    {
+        SystemValidationReport r = StarSystem.Validate(ValidatorBody(atmosphereJson));
+        return r.Errors.Single(i => i.Rule == "atmosphere-invalid").Message;
+    }
+
+    [Fact]
+    public void Validator_PhysicalForm_DerivedMessageIsBitEqualToTheDerivationCall()
+    {
+        // P₀ = 1e-320 underflows ρ₀ to exactly 0, which is what puts the
+        // derived numbers into a message at all; H is unaffected by P₀ and
+        // is the number that pins the argument ORDER (it is the only
+        // derived value that consumes mu and radius).
+        string message = SoleAtmosphereInvalidMessage("""
+            "surfacePressure": 1e-320, "temperature": 288.0, "topAltitude": 140000,
+            "species": [ { "name": "N2", "molarFraction": 0.78, "molarMass": 0.028014 },
+                         { "name": "O2", "molarFraction": 0.21, "molarMass": 0.031998 },
+                         { "name": "Ar", "molarFraction": 0.01, "molarMass": 0.039948 } ]
+            """);
+        double meanM = MeanMolarMass(
+            S("N2", 0.78, 0.028014), S("O2", 0.21, 0.031998), S("Ar", 0.01, 0.039948));
+        (double rho0, double h) = Derive(1e-320, 288.0, meanM, 1.0e12, 1.0e6);
+        Assert.Contains($"derived: seaLevelDensity {rho0} kg/m³", message);
+        Assert.Contains($"derived: scaleHeight {h} m", message);
+    }
+
+    [Fact]
+    public void Validator_ExplicitMolarMass_BeatsPreset_InTheDerivedMessage()
+    {
+        // The validator resolves masses itself (sp.MolarMass ?? preset). The
+        // resolution ORDER was unpinned: flipping it to preset-first left the
+        // suite green. "N2" is a preset name AND carries an explicit mass, so
+        // the two orders derive visibly different scale heights.
+        string message = SoleAtmosphereInvalidMessage("""
+            "surfacePressure": 1e-320, "temperature": 288.0, "topAltitude": 140000,
+            "species": [ { "name": "N2", "molarFraction": 1.0, "molarMass": 0.05 } ]
+            """);
+        (double overridden, double presetBased) =
+            (Derive(1e-320, 288.0, 0.05, 1.0e12, 1.0e6).H,
+             Derive(1e-320, 288.0, 0.028014, 1.0e12, 1.0e6).H);
+        Assert.NotEqual(overridden, presetBased);
+        Assert.Contains($"derived: scaleHeight {overridden} m", message);
+        Assert.DoesNotContain($"derived: scaleHeight {presetBased} m", message);
+    }
+
+    [Fact]
+    public void MeanMolarMass_DividesByTheFractionSum_NotByOne()
+    {
+        // Adversarial review wf_42fa8434 (C4): every mixture in the suite
+        // summed to bit-exactly 1.0, so `fm / fs` and `fm / 1.0` were
+        // indistinguishable — while the whole point of the divisor (design
+        // record decision 4, PRECISION §42) is the in-band non-unit sum,
+        // which is LEGAL authoring input: 0.5 + 0.5000000001 sits
+        // 1.0000000827e-10 from 1.0, inside the validator's 1e-9 band.
+        // Expected values computed offline (stdlib Python 3, same op order:
+        // fm = Σ sequential, fs = Σ sequential, then fm/fs).
+        double mean = MeanMolarMass(S("N2", 0.5, 0.028014), S("O2", 0.5000000001, 0.031998));
+        Assert.Equal(0.0300060000001992, mean);          // fm / fs — as shipped
+        Assert.NotEqual(0.0300060000031998, mean);       // fm / 1.0 — the mutant
+    }
+
     [Fact]
     public void Loader_PhysicalForm_ExposesSpeciesWithResolvedPresetMasses()
     {
