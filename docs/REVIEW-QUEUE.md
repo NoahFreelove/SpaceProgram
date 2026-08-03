@@ -1,9 +1,24 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 13a — mutable bodies, craters & impacts — AWAITING UAT
+## Phase 13a — mutable bodies, craters & impacts — UAT PASS (Noah, 2026-08-03)
 
-**Status: awaiting Noah's ratify-or-veto on decisions 1–18 below and his
-UAT verdict.** Phase 13a is sub-phase one of the architect-authored
+**UAT verdict (Noah, 2026-08-03): PASS, with three notes.** With it,
+post-ratification decisions 1–18 below stand RATIFIED and the veto
+window is closed. Flag before changing any of them. The two open
+questions (pin (c) continuity wording; crater-vs-body bounds) remain
+open — no code shipped either way.
+
+Noah's UAT notes, triaged:
+1. *"At one point we need to implement debris and particles"* — 13b's
+   ruled scope (spec §9/§18); next by the ruled build order.
+2. *"FPS drops heavily when zoomed near the planet"* — investigated
+   post-PASS; see the FPS addendum at the end of this entry.
+3. *"Shouldn't the body that crashes into the planet break apart"* —
+   deliberately out of 13a (addendum §1: no debris, no transactions);
+   impactor fragmentation is 13b `disrupt`/`SpawnDebris` machinery and
+   is carried into the 13b interface addendum as a demo requirement.
+
+Phase 13a is sub-phase one of the architect-authored
 Phase 13 spec (`docs/PROPOSAL-PHASE-13-PLANETARY-EVENTS.md`, RULED;
 13a interfaces in `docs/PROPOSAL-PHASE-13A-INTERFACE-ADDENDUM.md`,
 A1–A13 RATIFIED 2026-08-02).
