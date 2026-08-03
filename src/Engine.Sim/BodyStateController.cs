@@ -100,7 +100,13 @@ public sealed class BodyStateController
         RequireMember(body);
 
         double directionLengthSquared = crater.BodyFixedDirection.LengthSquared;
-        if (Math.Abs(directionLengthSquared - 1.0) > 1e-12)
+        // !IsFinite must lead: Math.Abs(NaN - 1.0) is NaN, and NaN > 1e-12 is
+        // false, so a bare band check fails OPEN on a NaN component (task
+        // review finding 1) — matching the sibling radius/depth/rim checks'
+        // "!IsFinite || ..." shape closes that hole. Infinity does not need
+        // this (Math.Abs(Infinity - 1.0) > 1e-12 is true), but is folded into
+        // the same guard for one consistent message.
+        if (!double.IsFinite(directionLengthSquared) || Math.Abs(directionLengthSquared - 1.0) > 1e-12)
             throw new ArgumentException(
                 $"Crater direction on '{body.Name}' has ‖d‖² = {directionLengthSquared:R}, " +
                 "not unit length (band |‖d‖²−1| ≤ 1e-12) — normalize the direction before " +

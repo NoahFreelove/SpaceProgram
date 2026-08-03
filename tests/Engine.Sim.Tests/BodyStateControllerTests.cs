@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Reflection;
 using Engine.Core;
 using Xunit;
@@ -128,6 +129,15 @@ public class BodyStateControllerTests
 
         // Non-unit direction: |‖(2,0,0)‖² − 1| = 3, far outside the 1e-12 band.
         AssertRefused(new Crater(new Vec3d(2.0, 0.0, 0.0), 1000.0, 500.0, 100.0));
+        // Non-finite direction components (task review finding 1, fix round 1):
+        // a bare band check fails OPEN on NaN, since Math.Abs(NaN - 1.0) > 1e-12
+        // is false (NaN comparisons are always false) — the guard must lead
+        // with !IsFinite. Infinity does not need that lead (Math.Abs(Infinity
+        // - 1.0) > 1e-12 is true) but is pinned here too so both non-finite
+        // shapes are covered, not just the one that happened to already work.
+        AssertRefused(new Crater(new Vec3d(double.NaN, 0.0, 0.0), 1000.0, 500.0, 100.0));
+        AssertRefused(new Crater(
+            new Vec3d(double.PositiveInfinity, 0.0, 0.0), 1000.0, 500.0, 100.0));
         // Non-finite radius.
         AssertRefused(new Crater(Vec3d.UnitX, double.NaN, 500.0, 100.0));
         // Non-positive radius.
@@ -317,5 +327,55 @@ public class BodyStateControllerTests
         Assert.Contains("Sea level 2000", ex.Message);
         Assert.Null(body.Atmosphere);
         Assert.Equal(0, controller.Generation);
+    }
+
+    // ---- multi-fault constructor ordering (task review finding 2, fix round 1) --
+
+    [Fact]
+    public void Ctor_TerrainAmplitudeCheckRunsBeforeNameCheck_OriginalOrderPreserved()
+    {
+        // Regression for the Phase 13a validation-extraction bug: the
+        // terrain-amplitude/sea-level checks used to run at the very TOP of
+        // the constructor — before the name/mu/radius/etc. checks below them.
+        // A naive extraction moved the call to AFTER those checks, so a
+        // multi-fault input (blank name AND bad terrain) would throw "Body
+        // needs a name." instead of the terrain violation, silently changing
+        // which exception (and exception TYPE) surfaces first. This pins the
+        // ORIGINAL order exactly.
+        //
+        // Constructed via reflection on CelestialBody's internal ctor
+        // directly (house pattern, no InternalsVisibleTo): LoadFromJson would
+        // otherwise never reach the ctor with these inputs at all —
+        // StarSystemValidator intercepts both a blank name and a bad
+        // terrain/atmosphere combination first and reports them as
+        // ValidationIssues, never letting the raw ctor exception surface.
+        var atmosphere = new AtmosphereModel(1.2, 8000.0, 1000.0, "N2");           // top 1000
+        var terrain = new TerrainModel(1, 5000.0, 0.1, 4);                        // amplitude 5000 >= 1000
+
+        ConstructorInfo ctor = typeof(CelestialBody)
+            .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
+            .Single();
+
+        object?[] args =
+        [
+            "",           // name: BLANK — would fail the name check if that ran first
+            1.0e12,       // gravitationalParameter
+            1.0e6,        // radius
+            null,         // parent
+            null,         // orbit
+            null,         // rotation
+            atmosphere,   // atmosphere
+            terrain,      // terrain
+            null,         // seaLevelAltitude
+            null,         // physicsAltitude
+            null,         // atmosphereSpecies
+        ];
+
+        TargetInvocationException wrapped = Assert.Throws<TargetInvocationException>(
+            () => ctor.Invoke(args));
+
+        Assert.IsType<ArgumentException>(wrapped.InnerException);
+        Assert.Contains("Terrain amplitude 5000", wrapped.InnerException!.Message);
+        Assert.DoesNotContain("needs a name", wrapped.InnerException.Message);
     }
 }

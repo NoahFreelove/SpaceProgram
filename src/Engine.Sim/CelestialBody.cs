@@ -27,6 +27,17 @@ public sealed class CelestialBody
         rotation?.Validate();
         atmosphere?.Validate();
         terrain?.Validate();
+        // Phase 9b (pre-ratified): the surface may never poke out of the
+        // atmosphere — rails must always hit the forced-entry event before
+        // any surface exists to hit (the amplitude-vs-atmosphere property
+        // was flagged as unguarded JSON data by review wf_38cbf671). Kept at
+        // this ORIGINAL top-of-constructor position (task review finding 2,
+        // 13a fix round 1): moving it after the checks below would change
+        // which exception a multi-fault input throws, breaking "bit-identical
+        // constructor behavior." Extracted into ValidateAtmosphereSurfaceAgainst
+        // (Phase 13a) so BodyStateController.SetAtmosphere can re-run the
+        // identical check against a candidate replacement atmosphere.
+        ValidateAtmosphereSurfaceAgainst(name, atmosphere, terrain, seaLevelAltitude);
         if (seaLevelAltitude is { } sea
             && (!double.IsFinite(sea) || sea <= -radius))
             throw new ArgumentOutOfRangeException(nameof(seaLevelAltitude));
@@ -70,18 +81,16 @@ public sealed class CelestialBody
         PhysicsAltitude = physicsAltitude
             ?? atmosphere?.TopAltitude
             ?? DefaultPhysicsAltitudeFraction * radius;
-        // Phase 9b/round 7 (pre-ratified), extracted into
-        // ValidateAtmosphereAgainst for Phase 13a (design record addendum
-        // A8): the surface may never poke out of the atmosphere, nor may
-        // this body's frozen PhysicsAltitude ever sit below the atmosphere
-        // top — rails must always hit the forced-entry event before any
-        // surface/physics-forcing altitude exists to hit (amplitude-vs-
-        // atmosphere flagged as unguarded JSON data by review wf_38cbf671;
-        // the physics-altitude clause by review wf_a03022bb). Shared
-        // verbatim (same exception types, same message text) with
+        // Round 7 (pre-ratified), kept at this ORIGINAL later position (after
+        // PhysicsAltitude is resolved; task review finding 2, 13a fix round 1):
+        // this body's frozen PhysicsAltitude may never sit below the
+        // atmosphere top, or a lower physics altitude could never take effect
+        // (review wf_a03022bb). Extracted into
+        // ValidateAtmospherePhysicsAltitudeAgainst (Phase 13a, addendum A8) —
+        // shared verbatim (same exception type, same message text) with
         // BodyStateController.SetAtmosphere's re-validation of a candidate
         // replacement atmosphere, via ValidateAtmosphereCandidateInternal.
-        ValidateAtmosphereAgainst(name, atmosphere, terrain, seaLevelAltitude, PhysicsAltitude);
+        ValidateAtmospherePhysicsAltitudeAgainst(name, atmosphere, PhysicsAltitude);
         SoiRadius = parent is null
             ? double.PositiveInfinity
             : LaplaceSoiRadius(orbit!.Value.SemiMajorAxis,
@@ -102,22 +111,25 @@ public sealed class CelestialBody
     }
 
     /// <summary>
-    /// The three atmosphere-shape checks the constructor enforces at build
-    /// time (Phase 9b / round 7): terrain amplitude, sea level, and this
-    /// body's frozen <see cref="PhysicsAltitude"/> must all stay strictly
-    /// below the atmosphere top, or rails could never hit the forced-entry
-    /// event before a surface/physics-forcing altitude exists to hit.
-    /// Shared verbatim — same exception types, same message text, at both
-    /// call sites — between the constructor and
-    /// <see cref="ValidateAtmosphereCandidateInternal"/>: Phase 13a's
-    /// <c>BodyStateController.SetAtmosphere</c> re-runs exactly this check
-    /// against a candidate replacement atmosphere before mutating anything
-    /// (design record addendum A8) — a body that could never have been
-    /// constructed this way can never be mutated into that shape either.
+    /// Terrain-amplitude and sea-level-vs-atmosphere-top: two of the three
+    /// atmosphere-shape checks the constructor enforces, at its ORIGINAL
+    /// top-of-constructor position (task review finding 2, 13a fix round 1 —
+    /// moving these after the name/mu/radius/etc. checks would change which
+    /// exception a multi-fault input throws). Shared verbatim — same
+    /// exception type, same message text, at both call sites — between the
+    /// constructor and <see cref="ValidateAtmosphereCandidateInternal"/>:
+    /// Phase 13a's <c>BodyStateController.SetAtmosphere</c> re-runs exactly
+    /// this check against a candidate replacement atmosphere before mutating
+    /// anything (design record addendum A8) — a body that could never have
+    /// been constructed this way can never be mutated into that shape
+    /// either. The third check (physics altitude) is
+    /// <see cref="ValidateAtmospherePhysicsAltitudeAgainst"/>, kept separate
+    /// because ITS original position is later in the constructor, after
+    /// <see cref="PhysicsAltitude"/> is resolved.
     /// </summary>
-    private static void ValidateAtmosphereAgainst(
+    private static void ValidateAtmosphereSurfaceAgainst(
         string name, AtmosphereModel? atmosphere, TerrainModel? terrain,
-        double? seaLevelAltitude, double physicsAltitude)
+        double? seaLevelAltitude)
     {
         if (atmosphere is not { } a)
             return;
@@ -129,6 +141,26 @@ public sealed class CelestialBody
             throw new ArgumentException(
                 $"Sea level {sl} m must stay below the atmosphere top " +
                 $"{a.TopAltitude} m on '{name}'.");
+    }
+
+    /// <summary>
+    /// The third atmosphere-shape check: this body's frozen
+    /// <see cref="PhysicsAltitude"/> must stay at or above the atmosphere
+    /// top, or rails could never hit the forced-entry event before a
+    /// physics-forcing altitude exists to hit. Kept separate from
+    /// <see cref="ValidateAtmosphereSurfaceAgainst"/> (task review finding 2,
+    /// 13a fix round 1) because its ORIGINAL constructor position is LATER —
+    /// after <see cref="PhysicsAltitude"/> is resolved — and restoring
+    /// bit-identical constructor behavior means preserving that exact
+    /// position, not just the check's logic. Shared verbatim with
+    /// <see cref="ValidateAtmosphereCandidateInternal"/>, same reasoning as
+    /// the surface check above.
+    /// </summary>
+    private static void ValidateAtmospherePhysicsAltitudeAgainst(
+        string name, AtmosphereModel? atmosphere, double physicsAltitude)
+    {
+        if (atmosphere is not { } a)
+            return;
         if (physicsAltitude < a.TopAltitude)
             throw new ArgumentOutOfRangeException(nameof(physicsAltitude), physicsAltitude,
                 $"'{name}' has air to {a.TopAltitude} m, which already forces physics; a " +
@@ -310,12 +342,16 @@ public sealed class CelestialBody
     internal void SetOrbitInternal(in OrbitalElements elements) => Orbit = elements;
 
     /// <summary>
-    /// Re-runs <see cref="ValidateAtmosphereAgainst"/> against THIS body's
-    /// current <see cref="Terrain"/>/<see cref="SeaLevelAltitude"/>/
+    /// Re-runs <see cref="ValidateAtmosphereSurfaceAgainst"/> then
+    /// <see cref="ValidateAtmospherePhysicsAltitudeAgainst"/> against THIS
+    /// body's current <see cref="Terrain"/>/<see cref="SeaLevelAltitude"/>/
     /// <see cref="PhysicsAltitude"/> for a candidate replacement atmosphere,
     /// throwing exactly what the constructor would have thrown had the body
     /// been built with <paramref name="candidate"/> from the start (design
-    /// record addendum A8). Called by
+    /// record addendum A8) — same order as the constructor runs them (surface
+    /// checks, then physics altitude), even though the two now live at
+    /// different positions inside the constructor itself (task review
+    /// finding 2, 13a fix round 1). Called by
     /// <c>BodyStateController.SetAtmosphere</c> BEFORE
     /// <see cref="SetAtmosphereInternal"/> — nothing on this body changes
     /// until <paramref name="candidate"/> passes every check. Unlike the
@@ -323,8 +359,11 @@ public sealed class CelestialBody
     /// but it is internal for the same reason: only the chokepoint may call
     /// it, immediately before the matching internal setter.
     /// </summary>
-    internal void ValidateAtmosphereCandidateInternal(AtmosphereModel? candidate) =>
-        ValidateAtmosphereAgainst(Name, candidate, Terrain, SeaLevelAltitude, PhysicsAltitude);
+    internal void ValidateAtmosphereCandidateInternal(AtmosphereModel? candidate)
+    {
+        ValidateAtmosphereSurfaceAgainst(Name, candidate, Terrain, SeaLevelAltitude);
+        ValidateAtmospherePhysicsAltitudeAgainst(Name, candidate, PhysicsAltitude);
+    }
 
     /// <summary>Dumb setter. Also nulls <see cref="AtmosphereSpecies"/> (A8):
     /// the authored species list describes the atmosphere it was derived
