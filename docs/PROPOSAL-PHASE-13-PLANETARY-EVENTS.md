@@ -98,6 +98,13 @@ debris state. The two are separate types with a defined call direction:
 `BodyStateController` may call into `SimulationModeController` (a body
 event can reparent a vessel); the reverse is forbidden. No cycles.
 
+*Amendment 2026-08-03 (architect-approved, 13b addendum B7): "sole
+mutator of debris state" reads "sole PUBLIC mutator" — per-substep
+debris integration and hit consumption delegate to
+`SimulationModeController` through internal mutators, mirroring how
+`Vessel`'s internal mutators are SMC-only. Required to honor §9.4–§9.5's
+per-RK4-substep cadence without SMC ever calling BSC; no cycle exists.*
+
 **Invariant 9 — amended.** `CelestialBody`'s get-only properties may
 become `private set` with internal mutators. This is a completed-phase
 API change, explicitly approved, and the *only* one authorized. Every

@@ -258,6 +258,10 @@ May be implemented before Phase 6, which stays Noah-scoped.)*
 - Invariant 7 gains a second chokepoint, BodyStateController, for
   celestial-body and debris state. Call direction is one-way:
   BodyStateController -> SimulationModeController.
+  *(Amended 2026-08-03, 13b decision B7, architect-approved: BSC is the
+  sole PUBLIC debris mutator; per-substep debris integration and hit
+  consumption delegate to SimulationModeController via internal
+  mutators, mirroring Vessel. Design record: PROPOSAL-PHASE-13B §4.)*
 - Invariant 9 is amended once, for CelestialBody's immutability only.
 - Invariant 1 is REAFFIRMED: no float in Engine.Sim, no fp32/fp16
   physics anywhere in the sim, at any distance. See §0.3.

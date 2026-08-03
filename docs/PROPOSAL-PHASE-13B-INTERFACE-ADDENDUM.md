@@ -8,8 +8,12 @@ questions; the 13b-considerations ledger), and flags one genuine conflict
 inside the ruled text (B7). It does not change any §0/§1/§22 ruling except
 where a decision below explicitly asks.
 
-**Status of the veto window: OPEN.** Decisions B1–B19 (§9) await
-ratify-or-veto. Implementation starts only after Noah's ruling.
+**Status of the veto window: CLOSED — RATIFIED 2026-08-03.** Noah
+ratified B1–B19 in-session, explicitly countersigning the conflict
+resolutions ("I approve of your conflict resolutions"): B7's
+debris-authority split, B3's pin (c) scoping + prototype-then-rule, and
+B4's crater bounds. Post-ratification decisions accumulate in the
+REVIEW-QUEUE entry.
 
 ---
 
