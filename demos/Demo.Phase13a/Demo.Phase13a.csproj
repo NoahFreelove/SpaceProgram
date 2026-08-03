@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Demo.Phase13a</RootNamespace>
+    <AssemblyName>Demo.Phase13a</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Engine.Core/Engine.Core.csproj" />
+    <ProjectReference Include="../../src/Engine.Sim/Engine.Sim.csproj" />
+    <ProjectReference Include="../../src/Engine.Platform/Engine.Platform.csproj" />
+    <ProjectReference Include="../../src/Engine.Rendering/Engine.Rendering.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="../Demo.Common/SystemDisplay.cs" Link="SystemDisplay.cs" />
+    <Compile Include="../Demo.Common/FlightOrbitContext.cs" Link="FlightOrbitContext.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- This demo does NOT own a system.json — it reads Demo.Phase11's
+         SOURCE-tree copy at runtime (Phase13aApp.ResolvePath walks up from
+         the build output looking for demos/Demo.Phase11/system.json, the
+         same walk Phase11App itself does), so editing that one file is
+         visible to both demos. The linked copy below exists only as the
+         fallback for a published or relocated build with no source tree
+         beside it; the panel always prints the absolute path actually read. -->
+    <Content Include="../Demo.Phase11/system.json" Link="system.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
