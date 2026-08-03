@@ -132,6 +132,16 @@ public sealed class BodyStateController
                 "finite and >= 0.", nameof(crater));
 
         body.AddCraterInternal(crater);
+        // A crater rewrites CelestialBody.SurfaceRadiusAt — THE surface, read
+        // by both the renderer and touchdown — so any vessel already standing
+        // on this body is now standing at the wrong radius (the reference
+        // bolide digs ~6 km, which is exactly how far above its own crater
+        // floor the demo's lander was left hovering). Re-seating happens
+        // BEFORE Generation++ so that anything keyed on the generation counter
+        // (LOD-patch caches, demo display state) reads a body and its landed
+        // vessels that already agree (adversarial find wf_0b509b36-4f3).
+        // Direction BSC → SMC, the one permitted direction.
+        _vessels.ReseatLandedVessels(body);
         Generation++;
     }
 

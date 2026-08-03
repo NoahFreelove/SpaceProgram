@@ -1877,6 +1877,58 @@ direction argument is opaque to the scaling arithmetic. CPython's `**` and
 machine, the same empirical basis §43's profile section already relies on,
 so the rows reproduce bit-for-bit rather than merely "close."
 
+**`AddCrater` re-seats LANDED vessels (adversarial find
+`wf_0b509b36-4f3`).** `SurfaceRadiusAt` is THE surface — the renderer's
+`heightFunction` and the touchdown snap both read it — so appending a
+crater moves the ground out from under anything already standing on that
+body. The demo made the omission visible: its Bolide lands, its own impact
+excavates a ≈6 km-deep crater, and the vessel is left hovering ≈6 km above
+its own crater floor, which is a straight violation of ratified acceptance
+(b) ("landed vessel on the drawn surface within 1 mm"). Fixed with a new
+`SimulationModeController.ReseatLandedVessels(CelestialBody)` —
+**Invariant 9 additive**, the second such addition on that class after
+`RepredictForBodyChange`, and recorded as a queue-entry decision.
+`BodyStateController.AddCrater` calls it after the crater mutation and
+BEFORE `Generation++`, so anything keyed on the generation counter (LOD
+caches, demo display state) reads a body and its landed vessels that
+already agree. Direction is BSC → SMC, the one permitted direction.
+
+The re-seat preserves the body-fixed DIRECTION fed into it, plus
+`TouchdownSpeed` and `LandedBodyFixedOrientation` (touchdown history is not
+re-litigated by a later terrain edit), and rewrites only the radius, via
+the EXISTING `Vessel.EnterLanded` writer — no new `Vessel` mutator, and no
+partial write.
+
+**Ruling: unconditional, not "only where the surface moved".** A skip
+predicate ("leave a vessel alone if it is already seated") was implemented
+first and rejected on measurement: a seat stored as `direction × radius`
+does not renormalize back to the same `direction` bit-for-bit — measured
+1-ulp drift on the small components — so `ReseatLandedVessels` called twice
+over an unchanged surface would return 1 rather than 0, and "skip if
+already seated" would fire or not fire on last-ulp luck. Doing the same
+deterministic thing on every call is the better property. The cost is that
+a vessel far from a new crater is re-seated onto the unchanged surface
+under it: measured **2.3e-10 m** of movement, against the ≈6 km the vessel
+at the impact point drops, and its direction rotates by <1e-15 rad. Pinned
+by `AddCrater_ReseatsTheLandedVesselOntoTheNewSurface` (exact-seat
+construction, `TouchdownSpeed`/orientation preserved),
+`AddCrater_DoesNotDisturbLandedVesselsOutsideTheCrater` (a second lander
+90° away, with the surface radius under it asserted bit-unchanged),
+`ReseatLandedVessels_IgnoresOtherBodiesAndNonLandedVessels` (parent
+filtering, rails vessels skipped, null guard), and an extension to
+`Touchdown_HandlerMayAddCraterInline_WithoutThrowing_GenerationBumps` —
+the re-seat works from INSIDE a touchdown handler, on the very vessel whose
+landing triggered the crater.
+
+**Why the seat is pinned as a construction, not as a length.** The exact
+pin is `LandedBodyFixedPosition == direction × SurfaceRadiusAt(direction)`,
+bit-for-bit. It is deliberately NOT `LandedBodyFixedPosition.Length ==
+SurfaceRadiusAt(direction)`: `‖Normalized()‖` is `1 − 1ulp` for almost
+every direction, so the product's length is one ulp under the radius by
+construction and a length-equality pin would be asserting a property FP64
+cannot deliver. The physical pin (`Length` equals the surface radius to
+1e-6 m) sits alongside it.
+
 **`SetAtmosphere` re-predicts, exactly like `SetMass` (adversarial find
 `wf_0b509b36-4f3`).** A rails vessel's armed forced-entry tick is a pure
 function of its parent's `AtmosphereTopRadius` (`ForcedEntryRadius` →

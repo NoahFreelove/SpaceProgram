@@ -77,13 +77,44 @@ public class TouchdownEventTests
     /// rotation for the co-rotating "wind" velocity that keeps the seed
     /// state off the degenerate purely-radial orbit.</summary>
     private static Vessel DropLanderOnMoon(CelestialBody moon, SimulationModeController controller)
+        => DropLanderOnMoon(moon, controller, "MoonLander", Vec3d.UnitX);
+
+    /// <summary>The same drop, aimed along an arbitrary unit direction, so a
+    /// test can put two landers on ONE body far enough apart that a crater
+    /// centred on the first cannot reach the second.</summary>
+    private static Vessel DropLanderOnMoon(
+        CelestialBody moon, SimulationModeController controller, string name,
+        in Vec3d direction)
     {
-        Vec3d position = new(moon.Radius + 500.0, 0.0, 0.0);
+        Vec3d position = direction * (moon.Radius + 500.0);
         Vec3d wind = moon.Rotation!.Value.SurfaceVelocityAt(position);
-        var vessel = new Vessel("MoonLander", moon,
+        var vessel = new Vessel(name, moon,
             ElementsAt(moon, position, wind, 0.0), massKg: 500.0);
         controller.Register(vessel);
         return vessel;
+    }
+
+    private static void AssertBitEqual(double expected, double actual, string what) =>
+        Assert.True(
+            BitConverter.DoubleToInt64Bits(expected) == BitConverter.DoubleToInt64Bits(actual),
+            $"{what}: expected {expected:R} (bits {BitConverter.DoubleToInt64Bits(expected)}), " +
+            $"got {actual:R} (bits {BitConverter.DoubleToInt64Bits(actual)})");
+
+    private static void AssertBitEqual(in Vec3d expected, in Vec3d actual, string what)
+    {
+        AssertBitEqual(expected.X, actual.X, $"{what}.X");
+        AssertBitEqual(expected.Y, actual.Y, $"{what}.Y");
+        AssertBitEqual(expected.Z, actual.Z, $"{what}.Z");
+    }
+
+    private static void RunUntilLanded(
+        SimulationModeController controller, params Vessel[] vessels)
+    {
+        long safety = 0;
+        while (safety++ < 200_000 && Array.Exists(vessels, v => v.Mode != VesselMode.Landed))
+            controller.Advance(1);
+        foreach (Vessel vessel in vessels)
+            Assert.Equal(VesselMode.Landed, vessel.Mode);
     }
 
     /// <summary>The mode controller's pending transition-event handle for one
@@ -159,6 +190,18 @@ public class TouchdownEventTests
         Assert.Equal(VesselMode.Landed, vessel.Mode);
         Assert.Equal(1, bodies.Generation);
         Assert.Single(home.Craters);
+
+        // The vessel that TRIGGERED the crater is re-seated by the same
+        // AddCrater call, from inside the handler, while the mode controller
+        // is still draining its touchdown queue (adversarial find
+        // wf_0b509b36-4f3). Without it the lander would stand 500 m — the
+        // crater's full depth — above the ground it just excavated.
+        Vec3d direction = vessel.LandedBodyFixedPosition.Normalized();
+        Assert.Equal(
+            home.SurfaceRadiusAt(direction), vessel.LandedBodyFixedPosition.Length, 1e-6);
+        Assert.True(home.Radius - vessel.LandedBodyFixedPosition.Length > 400.0,
+            $"the lander should have dropped into its own 500 m crater, but sits at " +
+            $"{vessel.LandedBodyFixedPosition.Length:R} m against a datum of {home.Radius:R} m");
     }
 
     [Fact]
@@ -239,6 +282,124 @@ public class TouchdownEventTests
         // anything advanced here).
         controller.Advance(1000);
         Assert.Equal(VesselMode.Rails, watcher.Mode);
+    }
+
+    // ---- AddCrater re-seats LANDED vessels (adversarial find wf_0b509b36-4f3)
+
+    /// <summary>Addendum A11's reference-class bolide, at the finding's exact
+    /// numbers: 2.5e15 kg at 7900 m/s against g = 9.81 m/s² gives a crater of
+    /// radius ≈29.8 km and depth ≈6.0 km — so a vessel standing at the impact
+    /// point ends up SIX KILOMETRES above its own crater floor unless the
+    /// engine re-seats it.</summary>
+    private static Crater Bolide(in Vec3d direction) =>
+        CraterScaling.FromImpact(direction, 2.5e15, 7900.0, 9.81);
+
+    [Fact]
+    public void AddCrater_ReseatsTheLandedVesselOntoTheNewSurface()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody moon = system["Moon"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        Vessel lander = DropLanderOnMoon(moon, controller);
+        RunUntilLanded(controller, lander);
+
+        Vec3d direction = lander.LandedBodyFixedPosition.Normalized();
+        double touchdownSpeed = lander.TouchdownSpeed;
+        QuatD orientation = lander.LandedBodyFixedOrientation;
+        double surfaceBefore = moon.SurfaceRadiusAt(direction);
+
+        bodies.AddCrater(moon, Bolide(direction));
+
+        double surfaceAfter = moon.SurfaceRadiusAt(direction);
+        Assert.True(surfaceBefore - surfaceAfter > 5.0e3,
+            $"the crater floor should be kilometres down: {surfaceBefore:R} -> {surfaceAfter:R} m");
+        // The seat is EXACTLY the construction the engine performs — direction
+        // preserved bit-for-bit, radius read from the surface of record. (The
+        // Length of that product is the radius to within one ulp, not bit-for-
+        // bit: ‖Normalized()‖ is 1 − 1ulp for almost every direction, so a
+        // length-equality pin would be asserting a property FP64 cannot
+        // deliver. The physical pin is below.)
+        AssertBitEqual(direction * surfaceAfter, lander.LandedBodyFixedPosition, "reseated");
+        Assert.Equal(surfaceAfter, lander.LandedBodyFixedPosition.Length, 1e-6);
+        // Everything else about the landing is history and must survive.
+        AssertBitEqual(touchdownSpeed, lander.TouchdownSpeed, "TouchdownSpeed");
+        Assert.Equal(orientation, lander.LandedBodyFixedOrientation);
+        Assert.Equal(VesselMode.Landed, lander.Mode);
+        Assert.Same(moon, lander.Parent);
+    }
+
+    [Fact]
+    public void AddCrater_DoesNotDisturbLandedVesselsOutsideTheCrater()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody moon = system["Moon"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        Vessel near = DropLanderOnMoon(moon, controller);
+        // 90° away: the bolide's ≈29.8 km radius subtends ≈0.98° on a
+        // 1737.4 km moon, so this one is far outside its extent.
+        Vessel far = DropLanderOnMoon(moon, controller, "FarLander", Vec3d.UnitZ);
+        RunUntilLanded(controller, near, far);
+        Assert.Equal(2, controller.ReseatLandedVessels(moon));   // both are in scope
+
+        Vec3d farDirectionBefore = far.LandedBodyFixedPosition.Normalized();
+        Vec3d farBefore = far.LandedBodyFixedPosition;
+        double farSpeedBefore = far.TouchdownSpeed;
+
+        bodies.AddCrater(moon, Bolide(near.LandedBodyFixedPosition.Normalized()));
+
+        // The re-seat is unconditional, so the far lander IS rewritten — but
+        // onto the surface under IT, which the crater did not move. The
+        // surface radius there is bit-identical (asserted below), so the whole
+        // rewrite is the normalize-then-scale round trip: an angular change of
+        // order 1e-16 and a positional one under a nanometre, against the
+        // ≈6 km the near lander drops. A crater raises and lowers ground; it
+        // never slides anything sideways.
+        Vec3d farDirectionAfter = far.LandedBodyFixedPosition.Normalized();
+        Assert.True((farDirectionAfter - farDirectionBefore).Length < 1.0e-15,
+            $"the far lander's body-fixed direction rotated by " +
+            $"{(farDirectionAfter - farDirectionBefore).Length:R} rad");
+        Assert.True((far.LandedBodyFixedPosition - farBefore).Length < 1.0e-9,
+            $"the far lander moved {(far.LandedBodyFixedPosition - farBefore).Length:R} m for a " +
+            "crater 90° away");
+        AssertBitEqual(moon.Radius, moon.SurfaceRadiusAt(farDirectionBefore),
+            "surface under the far lander");
+        AssertBitEqual(farSpeedBefore, far.TouchdownSpeed, "FarLander TouchdownSpeed");
+        // ...and the near one did move, so the fixture is actually exercising
+        // the crater rather than a body nothing happened to.
+        Assert.True((near.LandedBodyFixedPosition.Length - moon.Radius) < -5.0e3,
+            "the near lander should have dropped into the crater");
+    }
+
+    [Fact]
+    public void ReseatLandedVessels_IgnoresOtherBodiesAndNonLandedVessels()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody moon = system["Moon"], home = system["Homeworld"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        Vessel moonLander = DropLanderOnMoon(moon, controller);
+        Vessel homeLander = DropLander(system, home, controller);
+        RunUntilLanded(controller, moonLander, homeLander);
+        Assert.Equal(2, controller.ReseatLandedVessels(moon) + controller.ReseatLandedVessels(home));
+
+        Vec3d homeBefore = homeLander.LandedBodyFixedPosition;
+        bodies.AddCrater(moon, Bolide(moonLander.LandedBodyFixedPosition.Normalized()));
+
+        // A vessel landed on a DIFFERENT body is out of scope by parent —
+        // bit-identical, not merely undisturbed.
+        AssertBitEqual(homeBefore, homeLander.LandedBodyFixedPosition, "Homeworld lander");
+
+        // A rails vessel around the cratered body has no landed seat to move,
+        // so it is skipped rather than counted.
+        var orbiter = new Vessel("Orbiter", moon, ElementsAt(
+            moon, new Vec3d(moon.Radius + 1.0e6, 0.0, 0.0),
+            new Vec3d(0.0, Math.Sqrt(moon.GravitationalParameter / (moon.Radius + 1.0e6)), 0.0),
+            clock.CurrentSeconds), massKg: 1000.0);
+        controller.Register(orbiter);
+        OrbitalElements orbitBefore = orbiter.Orbit;
+        Assert.Equal(1, controller.ReseatLandedVessels(moon));   // the lander, not the orbiter
+        Assert.Equal(orbitBefore, orbiter.Orbit);
+        Assert.Equal(VesselMode.Rails, orbiter.Mode);
+        Assert.Throws<ArgumentNullException>(() => controller.ReseatLandedVessels(null!));
     }
 
     [Fact]

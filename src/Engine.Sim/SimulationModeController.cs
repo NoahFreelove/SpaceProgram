@@ -700,6 +700,75 @@ public sealed class SimulationModeController
             RescheduleTransition(vessel);
     }
 
+    /// <summary>
+    /// Puts every registered LANDED vessel parented to <paramref name="body"/>
+    /// back ON that body's surface of record, and returns how many actually
+    /// moved (Phase 13a, adversarial find <c>wf_0b509b36-4f3</c>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Invariant 9, additive.</b> A second public entry point on this
+    /// completed-phase interface, added for the same reason
+    /// <see cref="RepredictForBodyChange"/> was: <c>BodyStateController</c>
+    /// can now change a body underneath vessels that are already sitting on
+    /// it. <see cref="CelestialBody.SurfaceRadiusAt"/> is THE surface — the
+    /// drawn ground and the touchdown ground both read it — so a crater
+    /// appearing under a landed vessel leaves that vessel hovering at the
+    /// pre-crater radius (the reference bolide digs ≈6 km, which is exactly
+    /// how far above its own crater floor the demo's lander was left standing)
+    /// until this runs. Nothing else on this class may write a landed seat;
+    /// this is the one path, and <c>BodyStateController.AddCrater</c> is its
+    /// one caller (direction BSC → SMC, never the reverse).
+    /// </para>
+    /// <para>
+    /// The body-fixed DIRECTION is preserved bit-for-bit — a crater moves the
+    /// ground up or down, it does not slide anything sideways — and so are
+    /// <see cref="Vessel.TouchdownSpeed"/> and
+    /// <see cref="Vessel.LandedBodyFixedOrientation"/>: those record what
+    /// happened at touchdown and are not re-litigated by a later terrain
+    /// edit. Only the radius changes.
+    /// </para>
+    /// <para>
+    /// <b>Unconditional, not "only where the surface moved".</b> Every landed
+    /// vessel on <paramref name="body"/> is re-seated on every call, and the
+    /// return value is how many that was. A conditional version was tried and
+    /// rejected: no skip predicate over this representation is exactly stable,
+    /// because a seat stored as <c>direction * radius</c> does not renormalize
+    /// back to the same <c>direction</c> bit-for-bit, so "skip if already
+    /// seated" would fire or not fire on last-ulp luck — a worse property than
+    /// simply doing the same deterministic thing every time. The practical
+    /// cost is that a vessel far from a new crater is re-seated onto the
+    /// unchanged surface under it, moving it by a fraction of a nanometre
+    /// (measured ≈2.3e-10 m); it never moves by more than the surface did.
+    /// </para>
+    /// </remarks>
+    /// <param name="body">The body whose surface changed. Vessels landed on
+    /// any OTHER body are out of scope, and RAILS/PHYSICS vessels have no
+    /// landed seat to move.</param>
+    /// <returns>The number of LANDED vessels on <paramref name="body"/> that
+    /// were re-seated.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="body"/> is null.</exception>
+    public int ReseatLandedVessels(CelestialBody body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        int reseated = 0;
+        foreach (Vessel vessel in _vessels)
+        {
+            if (vessel.Mode != VesselMode.Landed || !ReferenceEquals(vessel.Parent, body))
+                continue;
+            Vec3d direction = vessel.LandedBodyFixedPosition.Normalized();
+            // EnterLanded is the existing landed-state writer and it takes all
+            // three fields at once, so feeding the vessel's OWN touchdown speed
+            // and body-fixed pose straight back through it preserves them
+            // bit-for-bit — no new Vessel mutator, no partial write.
+            vessel.EnterLanded(
+                direction * body.SurfaceRadiusAt(direction),
+                vessel.TouchdownSpeed, vessel.LandedBodyFixedOrientation);
+            reseated++;
+        }
+        return reseated;
+    }
+
     private void OnAtmosphereEntryEvent(Vessel vessel)
     {
         _transitionEvents.Remove(vessel);
