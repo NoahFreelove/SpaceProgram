@@ -586,7 +586,20 @@ recomputed, because recomputing it from loaded state would defeat the
 Craters are height terms, not a second surface: `CraterProfile.Evaluate`
 composes onto the same `SurfaceRadiusAt` the physics ground and the drawn
 LOD terrain both already read, so there is exactly one surface function to
-keep in sync, the same discipline Phase 9b's terrain established. Deferred
+keep in sync, the same discipline Phase 9b's terrain established. Two
+consequences the adversarial review had to add. First, a crater moves the
+ground out from under anything ALREADY standing on it, so
+`AddCrater` calls the new
+`SimulationModeController.ReseatLandedVessels` (Invariant 9 additive, the
+second such addition on that class after `RepredictForBodyChange`) before
+bumping `Generation`. Second, "the drawn ground IS the physics ground" is
+a claim across the Sim/Rendering boundary and cannot be tested from either
+side alone: `Engine.Sim.Tests` therefore carries a TEST-ONLY
+`ProjectReference` to `Engine.Rendering` so
+`CraterRenderPhysicsAgreementTests` can drive the real `BuildPatch` from
+the real `SurfaceRadiusAt`. `src/Engine.Sim` still references only
+`Engine.Core` — the headless invariant constrains the production assembly,
+not its test project. Deferred
 to 13b, restated so the boundary stays auditable: transactions
 (`BeginTransaction`/`Commit`), orphaning, debris, body reparenting (a
 sibling sitting inside a grown sphere is overlap, not membership, until

@@ -7,6 +7,23 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Engine.Core/Engine.Core.csproj" />
     <ProjectReference Include="../../src/Engine.Sim/Engine.Sim.csproj" />
+    <!--
+      TEST-ONLY (Phase 13a, adversarial find wf_0b509b36-4f3). Ratified
+      acceptance (b) — "the drawn ground IS the physics ground" — is a claim
+      ACROSS the Sim/Rendering boundary, and no test project could see both
+      sides of it, so the only automated pin was an identity by construction
+      (a test-local height delegate compared against itself). This reference
+      lets CraterRenderPhysicsAgreementTests drive the REAL
+      LodSphereGeometry.BuildPatch against the REAL
+      CelestialBody.SurfaceRadiusAt.
+
+      Controller ruling: this does NOT weaken the headless invariant.
+      Invariant "Engine.Sim is HEADLESS" constrains src/Engine.Sim — which
+      still references only Engine.Core, so the production assembly is
+      unchanged and unchanged-able by this line. A test assembly referencing
+      both halves is the only way to test a boundary AT the boundary.
+    -->
+    <ProjectReference Include="../../src/Engine.Rendering/Engine.Rendering.csproj" />
   </ItemGroup>
 
   <ItemGroup>

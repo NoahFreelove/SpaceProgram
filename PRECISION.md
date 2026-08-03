@@ -1877,6 +1877,68 @@ direction argument is opaque to the scaling arithmetic. CPython's `**` and
 machine, the same empirical basis §43's profile section already relies on,
 so the rows reproduce bit-for-bit rather than merely "close."
 
+**Acceptance (b) is now automated ACROSS the boundary, not asserted
+against itself (adversarial find `wf_0b509b36-4f3`).** The claim "the
+drawn ground IS the physics ground" spans `Engine.Sim` and
+`Engine.Rendering`, and until this fix no test project could see both
+sides of it. The only automated pin,
+`LodCraterInvalidationTests.PatchWithCraterHeightFunctionVerticesSitOnThe
+ComposedSurface`, fed a TEST-LOCAL crater delegate into
+`LodSphereGeometry` and then compared the resulting vertices against that
+same delegate — an identity by construction, with nothing from
+`Engine.Sim` on either side. It was demonstrated unable to fail: with
+`CraterProfile.Evaluate` mutated to `return 0.0`, it still passed.
+
+Fixed by adding a **TEST-ONLY** `ProjectReference` from
+`Engine.Sim.Tests` to `Engine.Rendering` and writing
+`CraterRenderPhysicsAgreementTests` there.
+
+**Controller ruling: this does not weaken the headless invariant.** The
+invariant constrains `src/Engine.Sim`, which still references only
+`Engine.Core` — the production assembly is unchanged and cannot be
+changed by a line in a test project's `.csproj`. A test assembly
+referencing both halves is the only way to test a boundary AT the
+boundary. (Recorded as a queue-entry decision.)
+
+The new tests drive the real `LodSphereGeometry.BuildPatch` from a
+`heightFunction` closing over the real `CelestialBody.SurfaceRadiusAt` of
+a body whose crater arrived through the real
+`BodyStateController.AddCrater`:
+
+- `PatchVertices_MatchSurfaceRadiusAt_AcrossDepths` at depths 4, 8, 12 and
+  20 (patches ≈170 km, ≈10.7 km, ≈666 m and ≈2.6 m across, all containing
+  the crater center): every grid vertex's reconstructed radius equals
+  `SurfaceRadiusAt(vertexDirection)` within the float-offset quantization
+  bound — the same double-stage reconstruction and the same
+  `maxOffset·2⁻²³·4 + 1e-9·R` constant as
+  `LodSphereTests.HeightFunction_DisplacesVertices_ToTheSurfaceExactly`
+  (§31). Plus a NON-TRIVIALITY assertion — the drawn floor reaches at
+  least 90% of the crater depth (50% at depth 4, whose 10.7 km cells
+  straddle rather than land on the minimum) and, at depth 4, some vertex
+  rises above the datum for the rim. Without it the mutant would pass:
+  both sides would agree on a perfect sphere.
+- `LandedVessel_SitsOnTheDrawnSurface_WithinOneMillimetre`: land through
+  the real touchdown path, excavate under the vessel through the real
+  chokepoint (which re-seats it, see the entry below), then intersect a
+  ray from the body centre along the vessel's own body-fixed direction
+  against the REAL triangles of the depth-20 patch, and require agreement
+  to the ratified **1 mm**. The tessellation sag at that depth measures
+  ≈2.5e-7 m, so the pin measures agreement rather than triangle count.
+
+Mutation evidence: with `CraterProfile.Evaluate` returning `0.0`, all
+five new tests fail and the old identity test still passes — which is the
+finding, stated as a measurement.
+
+**A note on the ray solve.** Textbook Möller–Trumbore carries the ray
+origin (1.7e6 m away) into the barycentric arithmetic and, against
+triangle edges of ≈0.21 m, the cancellation destroys the answer — the
+first version reported "no triangle along that direction" for a direction
+that provably passes through one. The shipped helper solves for a
+DISPLACEMENT from the near vertex instead (`w = ‖a‖·direction − a`, two
+large nearly-parallel terms cancelling to ≈0.02 m), so every quantity in
+the solve is patch-scale. Same reason Invariant 2 subtracts the camera
+position before anything reaches float, one scale down.
+
 **`AddCrater` re-seats LANDED vessels (adversarial find
 `wf_0b509b36-4f3`).** `SurfaceRadiusAt` is THE surface — the renderer's
 `heightFunction` and the touchdown snap both read it — so appending a
