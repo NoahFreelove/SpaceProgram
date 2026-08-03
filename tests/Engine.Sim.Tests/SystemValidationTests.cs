@@ -941,32 +941,42 @@ public sealed class SystemValidationTests
     }
 
     [Fact]
-    public void Validate_Phase11BrokenSystem_HitsEveryContentErrorRuleAndBothWarnings()
+    public void Validate_Phase11BrokenSystem_HitsEveryContentErrorRuleAndAllWarnings()
     {
         // demos/Demo.Phase11/system-broken.json (design record §8): the
         // demo's own acceptance-script UAT corpus, trips every content
-        // error rule at least once plus both warnings. rotation-invalid
+        // error rule at least once plus every warning rule. rotation-invalid
         // fires twice on the same body (bad period AND a non-unit axis),
-        // which is why 16 error LINES map to 15 DISTINCT error RULES.
+        // which is why 21 error LINES map to 20 DISTINCT error RULES —
+        // json-syntax is the one rule left out (a parseable file cannot
+        // carry it). Phase 12 §7 added five Kaos children (a JSON `null`
+        // plus Mixture/Mystery/Lopsided/Frigid) isolating body-null,
+        // atmosphere-form-conflict, species-invalid, species-sum, and
+        // atmosphere-physical-invalid; the three physical-form bodies'
+        // eccentric orbits also happen to overlap each other, so
+        // sibling-soi-overlap (previously silent in this file) fires four
+        // times — MEASURED via StarSystem.Validate, not guessed.
         string json = File.ReadAllText(
             Path.Combine(AppContext.BaseDirectory, "testdata", "phase11-broken.json"));
         SystemValidationReport r = StarSystem.Validate(json);
 
-        Assert.Equal(16, r.Errors.Count());
+        Assert.Equal(21, r.Errors.Count());
         string[] expectedRules =
         [
             "name-missing", "name-duplicate", "root-has-orbit", "child-missing-orbit",
             "mu-invalid", "radius-invalid", "orbit-domain", "body-orbit-open",
             "periapsis-below-surface", "child-outside-soi", "atmosphere-invalid",
             "rotation-invalid", "terrain-invalid", "sea-level-invalid", "physics-altitude-invalid",
+            "body-null", "atmosphere-form-conflict", "species-invalid", "species-sum",
+            "atmosphere-physical-invalid",
         ];
         Assert.Equal(expectedRules.Length,
             r.Errors.Select(i => i.Rule).Distinct().Count());
         Assert.Equal([.. expectedRules.Order()],
             r.Errors.Select(i => i.Rule).Distinct().Order());
 
-        Assert.Equal(2, r.Warnings.Count());
-        Assert.Equal(["periapsis-in-atmosphere", "soi-exceeds-parent"],
+        Assert.Equal(6, r.Warnings.Count());
+        Assert.Equal(["periapsis-in-atmosphere", "sibling-soi-overlap", "soi-exceeds-parent"],
             r.Warnings.Select(i => i.Rule).Distinct().Order());
     }
 

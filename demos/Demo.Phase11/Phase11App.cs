@@ -21,11 +21,12 @@ namespace Demo.Phase11;
 /// <c>system.json</c> in any text editor, press <c>R</c>, and the scene
 /// rebuilds from disk without a restart or a rebuild. Press
 /// <c>B</c> to swap in <c>system-broken.json</c>, which trips every content
-/// error rule the validator has (16 error lines across 15 distinct rules)
-/// plus both its warnings: the report panel turns red, the offending body
-/// path and rule id are named on each line, and the PREVIOUS scene keeps
-/// rendering — a refused file never leaves the author staring at an empty
-/// window.
+/// error rule the validator has (21 error lines across 20 distinct rules —
+/// json-syntax is the one rule a parseable file cannot carry) plus every
+/// warning rule (6 warning lines across 3 distinct rules): the report panel
+/// turns red, the offending body path and rule id are named on each line,
+/// and the PREVIOUS scene keeps rendering — a refused file never leaves the
+/// author staring at an empty window.
 /// </summary>
 /// <remarks>
 /// The vessel "Wayfarer" is placed by a deterministic rule (first body whose
@@ -53,6 +54,7 @@ public sealed class Phase11App : IEngineApp
     private static readonly Vector4 ErrorColor = new(1.00f, 0.38f, 0.32f, 1f);
     private static readonly Vector4 WarningColor = new(1.00f, 0.82f, 0.30f, 1f);
     private static readonly Vector4 OkColor = new(0.45f, 0.90f, 0.50f, 1f);
+    private static readonly Vector4 MutedColor = new(0.62f, 0.62f, 0.68f, 1f);
     private static readonly Vector4 SunTint = new(1.00f, 0.93f, 0.75f, 1f);
     private static readonly Vector4 DefaultBodyTint = new(0.50f, 0.55f, 0.60f, 1f);
     private static readonly Vector4 VesselOrbitColor = new(0.95f, 0.35f, 0.30f, 1f);
@@ -575,6 +577,17 @@ public sealed class Phase11App : IEngineApp
         $"{(issue.Severity == ValidationSeverity.Error ? "ERROR" : "WARNING")} " +
         $"{(issue.BodyPath.Length == 0 ? "(file)" : issue.BodyPath)} — {issue.Message} [{issue.Rule}]";
 
+    /// <summary>"CO2 96.5% / N2 3.5%" — composed straight from the AUTHORED
+    /// <see cref="AtmosphereSpecies"/> fractions, document order, one
+    /// decimal place trimmed of trailing zeros.</summary>
+    private static string SpeciesTag(IReadOnlyList<AtmosphereSpecies> species)
+    {
+        var parts = new List<string>(species.Count);
+        foreach (AtmosphereSpecies s in species)
+            parts.Add($"{s.Name} {s.MolarFraction * 100.0:0.#}%");
+        return string.Join(" / ", parts);
+    }
+
     private void DrawReportPanel(Scene? scene, double t)
     {
         ImGui.Begin($"System — {_fileName}");
@@ -615,6 +628,26 @@ public sealed class Phase11App : IEngineApp
                 ImGui.PushStyleColor(ImGuiCol.Text,
                     issue.Severity == ValidationSeverity.Error ? ErrorColor : WarningColor);
                 ImGui.TextWrapped(FormatIssue(issue));
+                ImGui.PopStyleColor();
+            }
+
+            // Phase 12 §7: one line per loaded body with a physical-form
+            // atmosphere. Prints ONLY stored/authored values — the derived
+            // (ρ0, H) already sit on AtmosphereModel from the loader, and
+            // the species percents come straight from AtmosphereSpecies —
+            // nothing here is recomputed, so the readout can never drift
+            // from what BuildAtmosphere actually derived.
+            if (!report.HasErrors && scene is not null)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, MutedColor);
+                foreach (CelestialBody body in scene.System.Bodies)
+                {
+                    if (body.AtmosphereSpecies is not { } species || body.Atmosphere is not { } model)
+                        continue;
+                    ImGui.TextWrapped(
+                        $"{body.Name} derived: ρ0 = {model.SeaLevelDensity:G6} kg/m³ · " +
+                        $"H = {model.ScaleHeight:G6} m — species: {SpeciesTag(species)}");
+                }
                 ImGui.PopStyleColor();
             }
         }
@@ -681,8 +714,9 @@ public sealed class Phase11App : IEngineApp
             "press R for the json-syntax line, or set a negative radius for radius-invalid. The " +
             "panel turns red, names the body path and the rule id, and the scene you were just " +
             "looking at is STILL on screen. 3. Press B for the prepared system-broken.json: every " +
-            "content error rule fires at least once (16 error lines across 15 distinct rules), plus " +
-            "2 warnings in yellow (soi-exceeds-parent, periapsis-in-atmosphere). " +
+            "content error rule fires at least once (21 error lines across 20 distinct rules), plus " +
+            "6 warnings in yellow across 3 distinct rules (soi-exceeds-parent, periapsis-in-atmosphere, " +
+            "sibling-soi-overlap x4 among the physical-form bodies' overlapping orbits). " +
             "4. Press B again, then R — clean, green, and the vessel is back. 5. Warp up with " +
             "'.': Wayfarer's apoapsis is 1.2x its home body's SOI, so it leaves — watch the SOI " +
             "readout flip and the drawn orbit context change with it.");

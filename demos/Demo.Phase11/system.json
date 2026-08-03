@@ -29,6 +29,23 @@
       "orbit": { "a": 5.7909e10, "e": 0.2056, "i": 0.1223, "raan": 0.8435, "argPe": 0.5083, "meanAnomalyAtEpoch": 3.05, "epoch": 0.0 }
     },
     {
+      // Venera (Phase 12 Task 5): a DIRECT CHILD of Helios — parent IS the
+      // root, so the HomeBody rule (first body in document order whose
+      // parent is NOT the root) still selects Luna; Wayfarer's placement
+      // is unaffected by this addition. Physical-form atmosphere (design
+      // record §3): surfacePressure/temperature/species, derived via
+      // AtmosphereDerivation into the same (ρ0, H) model the legacy form
+      // authors directly.
+      "name": "Venera", "mu": 3.24859e14, "radius": 6.0518e6,
+      "tint": [0.86, 0.72, 0.44],
+      "orbit": { "a": 7.5e10, "e": 0.008, "i": 0.06, "raan": 1.2, "argPe": 0.4,
+                 "meanAnomalyAtEpoch": 2.1, "epoch": 0 },
+      "atmosphere": { "surfacePressure": 9.2e6, "temperature": 737.0,
+        "topAltitude": 2.5e5,
+        "species": [ { "name": "CO2", "molarFraction": 0.965 },
+                     { "name": "N2", "molarFraction": 0.035 } ] }
+    },
+    {
       "name": "Terra",
       "texture": "textures/terra.png",
       "tint": [0.25, 0.50, 0.95],

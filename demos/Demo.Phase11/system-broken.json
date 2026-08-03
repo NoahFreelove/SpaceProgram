@@ -1,6 +1,12 @@
-// Deliberately broken (Phase 11 UAT): every content error rule fires at
-// least once, plus one warning. json-syntax is the one rule a parseable
-// file cannot carry — delete any brace and press R to see it.
+// Deliberately broken (Phase 11 UAT, extended Phase 12 §7): every content
+// error rule fires at least once (21 error lines across 20 distinct rules)
+// plus every warning rule (6 warning lines across 3 distinct rules:
+// soi-exceeds-parent, periapsis-in-atmosphere, and sibling-soi-overlap x4
+// among the physical-form bodies below, whose eccentric orbits overlap
+// each other). json-syntax is the one rule a parseable file cannot carry
+// — delete any brace and press R to see it. Counts are MEASURED (run
+// StarSystem.Validate on this file), not guessed — see
+// SystemValidationTests.Validate_Phase11BrokenSystem_HitsEveryContentErrorRuleAndAllWarnings.
 { "name": "Kaos", "mu": 1.0e20, "radius": 5.0e8,
   "orbit": { "a": 1.0, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
              "meanAnomalyAtEpoch": 0, "epoch": 0 },
@@ -49,4 +55,27 @@
       "children": [
         { "name": "Skimmer", "mu": 1.0e8, "radius": 5.0e4,
           "orbit": { "a": 6.08e6, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
-                     "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] } ] }
+                     "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] },
+    null,
+    { "name": "Mixture", "mu": 1.0e12, "radius": 1.0e6,
+      "orbit": { "a": 8.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                 "meanAnomalyAtEpoch": 0, "epoch": 0 },
+      "atmosphere": { "seaLevelDensity": 1.0, "surfacePressure": 1.0e5,
+                      "temperature": 300, "scaleHeight": 8000, "topAltitude": 1.0e5,
+                      "species": [ { "name": "N2", "molarFraction": 1.0 } ] } },
+    { "name": "Mystery", "mu": 1.0e12, "radius": 1.0e6,
+      "orbit": { "a": 9.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                 "meanAnomalyAtEpoch": 0, "epoch": 0 },
+      "atmosphere": { "surfacePressure": 1.0e5, "temperature": 300, "topAltitude": 1.0e5,
+        "species": [ { "name": "Unobtainium", "molarFraction": 1.0 } ] } },
+    { "name": "Lopsided", "mu": 1.0e12, "radius": 1.0e6,
+      "orbit": { "a": 1.0e11, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                 "meanAnomalyAtEpoch": 0, "epoch": 0 },
+      "atmosphere": { "surfacePressure": 1.0e5, "temperature": 300, "topAltitude": 1.0e5,
+        "species": [ { "name": "N2", "molarFraction": 0.5 },
+                     { "name": "O2", "molarFraction": 0.6 } ] } },
+    { "name": "Frigid", "mu": 1.0e12, "radius": 1.0e6,
+      "orbit": { "a": 1.1e11, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                 "meanAnomalyAtEpoch": 0, "epoch": 0 },
+      "atmosphere": { "surfacePressure": 1.0e5, "temperature": -10.0, "topAltitude": 1.0e5,
+        "species": [ { "name": "N2", "molarFraction": 1.0 } ] } } ] }
