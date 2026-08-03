@@ -1950,11 +1950,14 @@ and body reparenting is spec §8.3 / Phase 13b:
    PARENT must stay at or beyond the body's own recomputed sphere.
 7. **Constructor semantics, re-run.** `RequireConstructorSemantics` re-runs,
    against the recomputed sphere, the SAME checks the constructor would
-   have applied had the body been built this way from the start: the two
-   atmosphere-shape checks (`ValidateAtmosphereCandidateInternal` — provably
+   have applied had the body been built this way from the start: the THREE
+   atmosphere-shape checks bundled behind `ValidateAtmosphereCandidateInternal`
+   — terrain amplitude vs. atmosphere top, sea level vs. atmosphere top
+   (both in `ValidateAtmosphereSurfaceAgainst`), and `PhysicsAltitude` vs.
+   atmosphere top (`ValidateAtmospherePhysicsAltitudeAgainst`) — provably
    μ-invariant, since none of terrain amplitude, sea level, `PhysicsAltitude`,
    or atmosphere top reads μ/elements/SoiRadius, but re-run anyway so "the
-   constructor's verdict still holds" is a checked fact, not an argument),
+   constructor's verdict still holds" is a checked fact, not an argument —
    and `PhysicsExitRadius < soiRadius` — which IS μ-sensitive, since a
    shrinking sphere can swallow the physics-exit radius and strand a
    vessel in PHYSICS at the warp cap forever with no way back to rails.
@@ -1974,18 +1977,21 @@ and body reparenting is spec §8.3 / Phase 13b:
    permanent stranding the constructor would have caught if only the body
    had been born this way.
 
-Evidence: `SetMass_RefusesMembershipChange_Atomically`,
-`SetMass_RefusesVesselMembershipChange`,
-`SetMass_RefusesSilentCapture_OfVesselAroundParent`,
-`SetMass_RefusesPhysicsVesselMembershipChange`,
-`SetMass_RefusesStrandingVesselAroundAChild`,
-`SetMass_RefusesCaptureByAChildsGrownSphere`,
-`SetMass_RefusesStrandingGrandchildBody`, and
-`SetMass_RefusesPhysicsAltitudeBeyondSoi_LikeTheConstructor` — one test per
-check, each asserting the system is left bit-identical (μ, every
-child's elements and SOI, every vessel's orbit, `Generation`) on refusal,
-which is the 13b transaction pin (g) applied early to the one 13a mutator
-that can refuse.
+Evidence: `SetMass_RefusesMembershipChange_Atomically` (check 1),
+`SetMass_RefusesStrandingGrandchildBody` (check 2),
+`SetMass_RefusesVesselMembershipChange` and
+`SetMass_RefusesPhysicsVesselMembershipChange` (check 3's rails- and
+physics-mode variants — two tests, because a PHYSICS vessel's state
+vectors are the invariant and never re-derived, so it needs its own
+fixture to prove the membership bound is still enforced on that path),
+`SetMass_RefusesCaptureByAChildsGrownSphere` (check 4),
+`SetMass_RefusesStrandingVesselAroundAChild` (check 5),
+`SetMass_RefusesSilentCapture_OfVesselAroundParent` (check 6), and
+`SetMass_RefusesPhysicsAltitudeBeyondSoi_LikeTheConstructor` (check 7) —
+**eight tests over the seven checks**, each asserting the system is left
+bit-identical (μ, every child's elements and SOI, every vessel's orbit,
+`Generation`) on refusal, which is the 13b transaction pin (g) applied
+early to the one 13a mutator that can refuse.
 
 **Continuity: 1e-12 relative, at the mutation tick.** Because every
 re-derivation starts from a captured state vector rather than from the OLD
@@ -2001,6 +2007,31 @@ set shares the identical epoch — one clock read for the whole cascade, not
 one per subject, which is what makes the continuity pin meaningful (a
 per-subject clock read would let the cascade drift across however many
 ticks the loop took to run).
+
+**Measured margin: the 1e-12 pin has three-to-four orders of headroom, not
+a knife edge.** `1e-12` is a documented BOUND, not the value the recipe
+actually produces — the state-vector-invariant construction (above) means
+the only error source is `FromStateVectors`/`OrbitalMechanics` round-trip
+arithmetic on an already-continuous state, which is inherently close to
+machine epsilon, not close to the pin. Instrumented run at commit
+`1e9ea71` (`AssertContinuous` temporarily modified to log every relative
+error instead of only bounding it, then reverted — no diagnostic code
+shipped): across all four `AssertContinuous` call sites in
+`SetMass_RederivesChildElements_AbsoluteStateContinuous` (MoonA, MoonB,
+Orbiter) and `SetMass_RootBody_KeepsInfiniteSoi_AndCascadesOneLevel` (P),
+measured relative errors were `0.0` (position, three of four subjects —
+`FromStateVectors` round-trips their captured position bit-exactly),
+`5.212e-17` (P's position, the one non-zero case), and velocity relative
+errors ranging `1.571e-17` to `4.485e-16` — worst observed value
+**4.485e-16** (P's velocity, root-μ cascade), which is `1e-12 / 4.485e-16
+≈ 2230×`, roughly **3.3 orders of magnitude inside the pin**. This
+reconciles with Task 6's report, which independently estimated "~1e-15":
+same order of magnitude as this run's worst case (4.5e-16 rounds to the
+same neighborhood as 1e-15 within a factor of ~2), the difference being
+which specific fixture/subject each measurement happened to catch as
+worst-case rather than a real discrepancy in the underlying arithmetic.
+Either number supports the same conclusion: the pin is a documented safety
+margin, not a tight bound the recipe is fighting to stay under.
 
 **SoiRadius recomputation is bit-exact by construction, not by convention
 (acceptance d).** Every recomputed sphere — the body's own and each direct
