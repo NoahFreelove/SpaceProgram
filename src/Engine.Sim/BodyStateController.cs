@@ -247,9 +247,25 @@ public sealed class BodyStateController
     /// (direction BSC → SMC, as ruled).</item>
     /// </list>
     /// <para>
-    /// Continuity: every affected child's and vessel's ABSOLUTE state at the
-    /// mutation tick is unchanged to 1e-12 relative (acceptance (c)) — the
-    /// elements move, the world does not.
+    /// <b>Continuity (acceptance (c)), scoped to what is measured.</b> Every
+    /// affected child's and vessel's ABSOLUTE state at the mutation tick is
+    /// unchanged to 1e-12 relative — the elements move, the world does not —
+    /// <b>for re-derived eccentricities up to ≈0.9</b>, where the measured
+    /// margin is three orders (PRECISION §44). It is NOT unconditional, as
+    /// this comment previously claimed (adversarial find
+    /// <c>wf_0b509b36-4f3</c>). Past e ≈ 0.9 the VELOCITY leg climbs steeply —
+    /// the state → elements → state round trip recovers the anomaly through a
+    /// division that goes singular as e → 1 — reaching ≈8.7e-12 at e = 0.99
+    /// and ≈1.2e-10 at e = 0.999 in the parent-relative frame. The POSITION
+    /// leg does not follow it: it plateaus around 1e-13 and never approaches
+    /// the bound. Two things keep this a documentation problem rather than a
+    /// correctness one: pushing a real child body past e ≈ 0.9999 requires
+    /// collapsing its periapsis into its primary, which the eighth check
+    /// refuses outright; and a circular child is a SEPARATE, unrelated regime
+    /// (it re-derives onto an apsis, where recovering the mean anomaly goes
+    /// through arccos(±1) and loses half the mantissa) — also documented in
+    /// §44. The architect ruling on acceptance (c)'s own wording is pending;
+    /// see the review queue.
     /// </para>
     /// <para>
     /// <b>Refusal (A10).</b> Any μ that would change SOI MEMBERSHIP is

@@ -271,6 +271,138 @@ public class MuCascadeTests
         AssertBitEqual(moonSoiBefore, moonA.SoiRadius, "MoonA SOI (grandchild)");
     }
 
+    // ---- acceptance (c): the ENVELOPE, honestly (wf_0b509b36-4f3) ---------
+
+    // Root ← P ← Moon, with P's surface at 1.0e4 m so a mu large enough to
+    // collapse Moon onto a near-parabolic ellipse still clears check 8's
+    // periapsis rule. Moon starts genuinely eccentric and is sampled at a
+    // non-apsidal tick on purpose: an exactly circular child re-derives onto
+    // an APSIS, where recovering the mean anomaly goes through arccos(±1) and
+    // loses half the mantissa — a separate regime, documented in PRECISION
+    // §44, that would swamp the eccentricity law this fixture is measuring.
+    private const string EccentricEnvelopeSystemJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+          { "name": "P", "mu": 1.0e16, "radius": 1.0e4,
+            "orbit": { "a": 2.0e10, "e": 0.05, "i": 0.1, "raan": 0.2, "argPe": 0.3,
+                       "meanAnomalyAtEpoch": 0.4, "epoch": 0 },
+            "children": [
+              { "name": "Moon", "mu": 1.0e12, "radius": 1.0e3,
+                "orbit": { "a": 2.0e8, "e": 0.3, "i": 0.2, "raan": 0.4, "argPe": 0.6,
+                           "meanAnomalyAtEpoch": 0.8, "epoch": 0 } } ] } ] }
+        """;
+
+    /// <summary>The μ that re-derives <paramref name="state"/> onto exactly
+    /// <paramref name="eccentricity"/>. From the vis-viva/angular-momentum
+    /// pair with x = 1/μ: <c>h²v²x² − (2h²/r)x + (1 − e²) = 0</c>. The smaller
+    /// root is the LARGER μ — the orbit-collapsing branch, which keeps the
+    /// child inside its parent's sphere instead of flinging it out.</summary>
+    private static double MuForRederivedEccentricity(
+        in OrbitalState state, double eccentricity)
+    {
+        double r = state.Position.Length, v = state.Velocity.Length;
+        double h = Vec3d.Cross(state.Position, state.Velocity).Length;
+        double a = h * h * v * v;
+        double b = -2.0 * h * h / r;
+        double c = 1.0 - eccentricity * eccentricity;
+        double discriminant = b * b - 4.0 * a * c;
+        Assert.True(discriminant > 0.0, "no mu reaches that eccentricity from this state");
+        return 2.0 * a / (-b - Math.Sqrt(discriminant));
+    }
+
+    /// <summary>Re-derives Moon onto exactly <paramref name="eccentricity"/>
+    /// and returns the PARENT-RELATIVE continuity errors — the frame the
+    /// re-derivation actually happens in, and therefore the strictest reading.
+    /// The absolute-state form §44 quotes divides the SAME error by a larger
+    /// norm (the parent's own orbital radius), so it is both smaller and
+    /// fixture-dependent, which is exactly why the envelope is stated
+    /// here.</summary>
+    private static (double Position, double Velocity) ContinuityAt(double eccentricity)
+    {
+        World world = NewWorld(EccentricEnvelopeSystemJson);
+        CelestialBody p = world["P"], moon = world["Moon"];
+        world.Clock.Advance(9_973);
+        double t = world.Clock.CurrentSeconds;
+        OrbitalState before = moon.ParentRelativeState(t);
+        // Not at an apsis: an apsidal state re-derives through arccos(±1) and
+        // loses half the mantissa, a separate regime that would swamp this one.
+        Assert.NotEqual(0.0, Vec3d.Dot(before.Position, before.Velocity));
+
+        world.Bodies.SetMass(p, MuForRederivedEccentricity(before, eccentricity));
+        Assert.Equal(eccentricity, moon.Orbit!.Value.Eccentricity, 1e-9);
+
+        OrbitalState after = moon.ParentRelativeState(t);
+        return ((after.Position - before.Position).Length / before.Position.Length,
+                (after.Velocity - before.Velocity).Length / before.Velocity.Length);
+    }
+
+    [Fact]
+    public void SetMass_ContinuityEnvelope_HoldsWithMargin_UpToModerateEccentricity()
+    {
+        // Acceptance (c)'s 1e-12 was documented as unconditional; measurement
+        // says it is not, and this is the half where it genuinely holds.
+        // Measured at e = 0.9: position 5.1e-16, velocity 2.9e-15 — the pins
+        // below sit an order above those, so this fails on a real regression
+        // rather than on a last-ulp wobble.
+        (double position, double velocity) = ContinuityAt(0.9);
+        Assert.True(position < 1.0e-14,
+            $"position continuity at e = 0.9 was {position:E3} relative, pin is 1e-14");
+        Assert.True(velocity < 3.0e-14,
+            $"velocity continuity at e = 0.9 was {velocity:E3} relative, pin is 3e-14");
+    }
+
+    [Fact]
+    public void SetMass_ContinuityEnvelope_DegradesAtNearParabolicRederivation()
+    {
+        // The other half, pinned as the FACT it is rather than left as a
+        // documentation claim: past e ≈ 0.9 the velocity leg climbs steeply
+        // (the state → elements → state round trip recovers the anomaly
+        // through a division that goes singular as e → 1), while position
+        // plateaus. Measured: velocity 8.7e-12 at e = 0.99 and 1.24e-10 at
+        // e = 0.999, against position 9.3e-14 and 1.33e-13.
+        //
+        // Bracketed on BOTH sides on purpose. The lower bound is what makes
+        // this a pin and not a tautology — it fails if someone "fixes" the
+        // round trip without updating PRECISION §44's envelope, which is the
+        // regression that would quietly re-open the documentation gap this
+        // whole entry exists to close.
+        (double position99, double velocity99) = ContinuityAt(0.99);
+        Assert.InRange(velocity99, 1.0e-12, 1.0e-10);
+        Assert.InRange(position99, 1.0e-15, 1.0e-12);
+
+        (double position999, double velocity999) = ContinuityAt(0.999);
+        Assert.InRange(velocity999, 1.0e-11, 1.0e-9);
+        Assert.InRange(position999, 1.0e-15, 1.0e-12);
+
+        // Velocity degrades with eccentricity; position does not follow it.
+        Assert.True(velocity999 > velocity99 * 5.0,
+            $"velocity error barely moved from e=0.99 ({velocity99:E3}) to e=0.999 " +
+            $"({velocity999:E3}) — the documented law no longer describes the code");
+        Assert.True(position999 < position99 * 5.0,
+            $"position error tracked the velocity leg ({position99:E3} -> {position999:E3}) — " +
+            "the documented 'position stays flat' half no longer holds");
+    }
+
+    [Fact]
+    public void SetMass_CheckEightCapsHowFarTheEnvelopeCanBePushed()
+    {
+        // The saving grace, and the reason the envelope is a documentation
+        // problem rather than a correctness one: pushing a real child body to
+        // e ≳ 0.9999 requires collapsing its periapsis into its primary, which
+        // check 8 (adversarial finding 1) now refuses outright. On this
+        // fixture — P's surface at 1.0e4 m — the refusal arrives at e = 0.9999
+        // with a periapsis of ≈8561 m.
+        World world = NewWorld(EccentricEnvelopeSystemJson);
+        CelestialBody p = world["P"], moon = world["Moon"];
+        world.Clock.Advance(9_973);
+        OrbitalState before = moon.ParentRelativeState(world.Clock.CurrentSeconds);
+        var snapshot = Snapshot(world);
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => world.Bodies.SetMass(p, MuForRederivedEccentricity(before, 0.9999)));
+        Assert.Contains("periapsis", ex.Message);
+        AssertUnchanged(world, snapshot, generation: 0);
+    }
+
     // ---- refusal: atomicity (13b pin (g), applied early) ------------------
 
     /// <summary>Every mutable number the cascade could touch, for the

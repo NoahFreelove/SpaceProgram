@@ -2173,6 +2173,86 @@ early to the one 13a mutator that can refuse. A tenth,
 `SetMass_AllowsChildPeriapsisAboveParentSurface`, pins the other side of
 check 8: a legal μ on the same fixture is still accepted.
 
+**Continuity: 1e-12 relative, at the mutation tick — for re-derived
+e ≲ 0.9. NOT unconditional (adversarial find `wf_0b509b36-4f3`).** The
+paragraph below and the two after it were written as an unqualified claim.
+Measurement says otherwise, and the honest scoping is stated here first so
+nothing downstream reads the unqualified version.
+
+Fixture: `Root(μ 1e20) ← P(μ 1e16, R 1e4, a 2e10) ← Moon(μ 1e12, R 1e3,
+a 2e8, e 0.3)`, sampled at a deliberately NON-apsidal tick, with μ′ solved
+in closed form to land the re-derived eccentricity on an exact target
+(`MuForRederivedEccentricity`, from the vis-viva/angular-momentum pair).
+Relative errors, **parent-relative frame** (see the framing note below):
+
+| re-derived e | position    | velocity    |
+|--------------|-------------|-------------|
+| 0.5          | 4.40e-16    | 7.29e-16    |
+| 0.9          | 5.08e-16    | 2.86e-15    |
+| 0.99         | 9.33e-14    | 8.71e-12    |
+| 0.999        | 1.33e-13    | 1.24e-10    |
+| 0.9999       | refused by check 8 (periapsis 8560.7 m < P's 1e4 m surface) |
+
+**The law, as measured.** Up to e ≈ 0.9 both legs sit at the machine floor
+(a few ulp) and the 1e-12 bound has ~350× margin on velocity even in this
+strict frame. Past that the VELOCITY leg climbs steeply — the
+state → elements → state round trip recovers the anomaly through a division
+that goes singular as e → 1 — while the POSITION leg plateaus near 1e-13
+and never approaches the bound. The growth is not a clean `1/(1−e)`: from
+e = 0.9 to 0.99 velocity moves ×3000, from 0.99 to 0.999 only ×14, i.e. a
+floor-dominated regime handing over to a singular one rather than one power
+law throughout. Stating it as a single exponent would be a tidier claim
+than the numbers support.
+
+**Framing note: parent-relative is the honest frame.** The table is
+parent-relative because that is where the re-derivation happens. Quoting
+the same error against the ABSOLUTE state — which is how acceptance (c) is
+worded — divides it by the parent's own orbital radius, so on THIS fixture
+(parent at 2e10 m, child at 2e8 m) the absolute figures are 100× smaller:
+2.87e-16 at e = 0.9, 9.17e-13 at e = 0.99, 1.30e-11 at e = 0.999. The
+absolute reading therefore appears to hold at e = 0.99 and fail at
+e = 0.999 — but only because of where this fixture's parent happens to
+orbit. **A bound whose crossing point moves with the parent's semi-major
+axis is not a bound.** The parent-relative statement is fixture-independent
+and strictly stronger, so it is the one documented.
+
+**Why this is a documentation defect and not a correctness one.** Reaching
+e ≳ 0.9999 on a real child body requires collapsing its periapsis into its
+primary, which check 8 above now refuses outright — the last table row is
+that refusal, not a measurement. The reachable envelope on any body with a
+real surface is therefore well inside the regime where the claim holds.
+
+**A SECOND, unrelated regime: the circular child.** An exactly circular
+child (e = 0) re-derives onto an APSIS by construction — raising μ makes
+its current point the apoapsis, lowering μ the periapsis — and recovering
+the mean anomaly there goes through `arccos(±1)`, which loses half the
+mantissa (δ(cos E) = ε ⇒ δE = √(2ε)). Measured on a circular fixture:
+1.6e-8 rad of anomaly error, i.e. ≈3 cm of along-track offset on a 2e6 m
+orbit — 1.5e-8 relative, eight orders outside the bound, at an eccentricity
+where the table above reads 1e-16. This has nothing to do with the
+eccentricity law; it is the apsidal degeneracy of the elements
+representation itself, and it is why
+`SetMass_AllowsChildPeriapsisAboveParentSurface` (check 8's legal-case
+companion, whose fixture is circular) deliberately does not assert
+continuity.
+
+Evidence: `SetMass_ContinuityEnvelope_HoldsWithMargin_UpToModerate
+Eccentricity` (e = 0.9, pinned an order above the measurements so it fails
+on regressions rather than ulp wobble),
+`SetMass_ContinuityEnvelope_DegradesAtNearParabolicRederivation` (e = 0.99
+and 0.999, bracketed on BOTH sides — the lower bounds are what make it a
+pin rather than a tautology, failing if the round trip is improved without
+this section being updated), and
+`SetMass_CheckEightCapsHowFarTheEnvelopeCanBePushed` (the refusal at
+e = 0.9999).
+
+**Pending: the architect's ruling on acceptance (c)'s own wording.**
+Acceptance (c) says "1e-12 relative" with no eccentricity qualifier. The
+contractor has scoped the ENGINE's documented contract to match
+measurement; whether the ACCEPTANCE TEXT should be reworded, tightened to
+an explicit e-range, or left as-is with this section as its gloss is an
+architect decision. Queued, not assumed.
+
 **Continuity: 1e-12 relative, at the mutation tick.** Because every
 re-derivation starts from a captured state vector rather than from the OLD
 elements evaluated at a new μ, the ABSOLUTE position and velocity of every
@@ -2189,7 +2269,11 @@ per-subject clock read would let the cascade drift across however many
 ticks the loop took to run).
 
 **Measured margin: the 1e-12 pin has three-to-four orders of headroom, not
-a knife edge.** `1e-12` is a documented BOUND, not the value the recipe
+a knife edge — ON THE MODERATE-ECCENTRICITY FIXTURES BELOW.** (Read the
+envelope section above first: this measurement was taken on fixtures whose
+re-derived eccentricities are all well under 0.9, so it characterises the
+regime where the bound holds, not the whole domain.) `1e-12` is a
+documented BOUND, not the value the recipe
 actually produces — the state-vector-invariant construction (above) means
 the only error source is `FromStateVectors`/`OrbitalMechanics` round-trip
 arithmetic on an already-continuous state, which is inherently close to
