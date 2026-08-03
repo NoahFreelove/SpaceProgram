@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using Engine.Core;
 using Engine.Sim;
 using Xunit;
 
@@ -103,5 +105,97 @@ public sealed class AtmosphereDerivationTests
         Assert.Equal(0.002016, presets["H2"]);
         Assert.Equal(0.064066, presets["SO2"]);
         Assert.False(presets.ContainsKey("n2"));  // exact-name, case-sensitive
+    }
+
+    // ------------------------------------------------------------------
+    // Task 3: loader physical form — parsed, derived, exposed.
+    // ------------------------------------------------------------------
+    private const string PhysicalTerra = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+          { "name": "Terra2", "mu": 3.986004418e14, "radius": 6.371e6,
+            "orbit": { "a": 1.5e11, "e": 0.01, "i": 0, "raan": 0, "argPe": 0,
+                       "meanAnomalyAtEpoch": 0, "epoch": 0 },
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0,
+              "topAltitude": 1.4e5,
+              "species": [ { "name": "N2", "molarFraction": 0.78 },
+                           { "name": "O2", "molarFraction": 0.21 },
+                           { "name": "Ar", "molarFraction": 0.01 } ] } } ] }
+        """;
+
+    [Fact]
+    public void Loader_PhysicalForm_DerivesBitEqualToDerivationCall()
+    {
+        StarSystem sys = StarSystem.LoadFromJson(PhysicalTerra);
+        AtmosphereModel atm = sys["Terra2"].Atmosphere!.Value;
+        double meanM = MeanMolarMass(
+            S("N2", 0.78, 0.028014), S("O2", 0.21, 0.031998), S("Ar", 0.01, 0.039948));
+        (double rho0, double h) = Derive(101325.0, 288.0, meanM, 3.986004418e14, 6.371e6);
+        Assert.Equal(BitConverter.DoubleToInt64Bits(rho0),
+                     BitConverter.DoubleToInt64Bits(atm.SeaLevelDensity));
+        Assert.Equal(BitConverter.DoubleToInt64Bits(h),
+                     BitConverter.DoubleToInt64Bits(atm.ScaleHeight));
+        Assert.Equal("N2/O2/Ar", atm.Composition);           // fraction-descending
+        Assert.Equal(1.4e5, atm.TopAltitude);
+    }
+
+    [Fact]
+    public void Loader_PhysicalForm_ExposesSpeciesWithResolvedPresetMasses()
+    {
+        StarSystem sys = StarSystem.LoadFromJson(PhysicalTerra);
+        IReadOnlyList<AtmosphereSpecies> sp = sys["Terra2"].AtmosphereSpecies!;
+        Assert.Equal(3, sp.Count);
+        Assert.Equal(new AtmosphereSpecies("N2", 0.78, 0.028014), sp[0]);  // preset resolved
+        Assert.Null(sys["Root"].AtmosphereSpecies);                        // airless: null
+    }
+
+    [Fact]
+    public void Loader_ExplicitMolarMass_BeatsPreset()
+    {
+        string json = PhysicalTerra.Replace(
+            "{ \"name\": \"N2\", \"molarFraction\": 0.78 }",
+            "{ \"name\": \"N2\", \"molarFraction\": 0.78, \"molarMass\": 0.05 }");
+        Assert.Equal(0.05, StarSystem.LoadFromJson(json)["Terra2"].AtmosphereSpecies![0].MolarMassKgPerMol);
+    }
+
+    [Fact]
+    public void Loader_LegacyForm_IsBitIdenticalToBefore_AndSpeciesNull()
+    {
+        string json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory,
+            "testdata", "helios-phase2.json"));
+        StarSystem sys = StarSystem.LoadFromJson(json);
+        Assert.Equal(1.225, sys["Terra"].Atmosphere!.Value.SeaLevelDensity);  // untouched
+        Assert.Null(sys["Terra"].AtmosphereSpecies);
+    }
+
+    [Fact]
+    public void SaveLoad_PhysicalFormBody_ResolvedFieldsRoundTrip_SpeciesNullByDesign()
+    {
+        // SaveGameTests.cs does not exist as a standalone file; the
+        // save/load helper pattern lives inline in Phase5Tests.cs
+        // (World() building StarSystem+SimClock+SimulationModeController,
+        // then SaveGame.Save/Load/Save for byte-identity). Reused verbatim
+        // here rather than in a new file, per the brief's fallback.
+        StarSystem system = StarSystem.LoadFromJson(PhysicalTerra);
+        var clock = new SimClock(0.02);
+        var controller = new SimulationModeController(clock);
+
+        string save1 = SaveGame.Save(system, clock, controller);
+        SaveGame.LoadResult loaded = SaveGame.Load(save1);
+        string save2 = SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller);
+
+        Assert.Equal(save1, save2);   // byte-identical save -> load -> save
+
+        AtmosphereModel original = system["Terra2"].Atmosphere!.Value;
+        AtmosphereModel reloaded = loaded.System["Terra2"].Atmosphere!.Value;
+        Assert.Equal(BitConverter.DoubleToInt64Bits(original.SeaLevelDensity),
+                     BitConverter.DoubleToInt64Bits(reloaded.SeaLevelDensity));
+        Assert.Equal(BitConverter.DoubleToInt64Bits(original.ScaleHeight),
+                     BitConverter.DoubleToInt64Bits(reloaded.ScaleHeight));
+        Assert.Equal(original.TopAltitude, reloaded.TopAltitude);
+        Assert.Equal(original.Composition, reloaded.Composition);
+
+        // Ratified decision 11: species are system-definition data, not sim
+        // state — this null is BY DESIGN, pinned here, never "fixed".
+        Assert.Null(loaded.System["Terra2"].AtmosphereSpecies);
     }
 }

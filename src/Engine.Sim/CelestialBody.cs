@@ -20,7 +20,8 @@ public sealed class CelestialBody
         CelestialBody? parent, OrbitalElements? orbit,
         BodyRotation? rotation = null, AtmosphereModel? atmosphere = null,
         TerrainModel? terrain = null, double? seaLevelAltitude = null,
-        double? physicsAltitude = null)
+        double? physicsAltitude = null,
+        IReadOnlyList<AtmosphereSpecies>? atmosphereSpecies = null)
     {
         rotation?.Validate();
         atmosphere?.Validate();
@@ -72,6 +73,7 @@ public sealed class CelestialBody
         Orbit = orbit;
         Rotation = rotation;
         Atmosphere = atmosphere;
+        AtmosphereSpecies = atmosphereSpecies;
         Terrain = terrain;
         SeaLevelAltitude = seaLevelAltitude;
         // Round 7: below this altitude a vessel must be integrated. Where the
@@ -144,6 +146,12 @@ public sealed class CelestialBody
 
     /// <summary>Atmosphere (Phase 7); null = airless.</summary>
     public AtmosphereModel? Atmosphere { get; }
+
+    /// <summary>As authored in the physical form (Phase 12); null for
+    /// legacy-form and airless bodies, and null after save/load — species
+    /// are system-definition data, not sim state (design record
+    /// decision 11).</summary>
+    public IReadOnlyList<AtmosphereSpecies>? AtmosphereSpecies { get; }
 
     /// <summary>Analytic terrain (Phase 9b); null = the exact datum
     /// sphere, bit-identical to Phase 7 behavior.</summary>

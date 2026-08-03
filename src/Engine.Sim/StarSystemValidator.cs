@@ -164,16 +164,40 @@ internal static class StarSystemValidator
                 $"{apoapsis + s} m, beyond the parent's sphere of influence {psoiForOwn} m; vessels " +
                 "near the boundary could get an ambiguous handoff"));
 
+        // Phase 12 (design record §3/§5): two authoring forms behind one
+        // model. Task 4 replaces this with the full four-rule structure
+        // (atmosphere-form-conflict, species-invalid, species-sum,
+        // atmosphere-physical-invalid, plus derived values flowing through
+        // this same bounds check). For now: the legacy branch is byte-for-
+        // byte the pre-Phase-12 check (nullable fields default to the JSON-
+        // missing value of 0.0, exactly like the old non-nullable double
+        // fields did), and the physical form is accepted structurally —
+        // full physical-field/species validation is Task 4's job — but
+        // still enforces topAltitude, required in BOTH forms, so Build
+        // never dereferences a missing value.
         double? atmosphereTop = null;
         if (dto.Atmosphere is { } atm)
         {
-            if (!double.IsFinite(atm.SeaLevelDensity) || atm.SeaLevelDensity <= 0.0 ||
-                !double.IsFinite(atm.ScaleHeight) || atm.ScaleHeight <= 0.0 ||
-                !double.IsFinite(atm.TopAltitude) || atm.TopAltitude <= 0.0)
-                issues.Add(new(ValidationSeverity.Error, path, "atmosphere-invalid",
-                    $"atmosphere (seaLevelDensity {atm.SeaLevelDensity} kg/m³, scaleHeight " +
-                    $"{atm.ScaleHeight} m, topAltitude {atm.TopAltitude} m) — every field must be finite and > 0"));
-            else atmosphereTop = atm.TopAltitude;
+            double topAltitude = atm.TopAltitude ?? 0.0;
+            if (atm.HasPhysicalFields)
+            {
+                if (!double.IsFinite(topAltitude) || topAltitude <= 0.0)
+                    issues.Add(new(ValidationSeverity.Error, path, "atmosphere-invalid",
+                        $"atmosphere topAltitude {topAltitude} m must be finite and > 0"));
+                else atmosphereTop = topAltitude;
+            }
+            else
+            {
+                double seaLevelDensity = atm.SeaLevelDensity ?? 0.0;
+                double scaleHeight = atm.ScaleHeight ?? 0.0;
+                if (!double.IsFinite(seaLevelDensity) || seaLevelDensity <= 0.0 ||
+                    !double.IsFinite(scaleHeight) || scaleHeight <= 0.0 ||
+                    !double.IsFinite(topAltitude) || topAltitude <= 0.0)
+                    issues.Add(new(ValidationSeverity.Error, path, "atmosphere-invalid",
+                        $"atmosphere (seaLevelDensity {seaLevelDensity} kg/m³, scaleHeight " +
+                        $"{scaleHeight} m, topAltitude {topAltitude} m) — every field must be finite and > 0"));
+                else atmosphereTop = topAltitude;
+            }
         }
 
         if (dto.Rotation is { } rot)

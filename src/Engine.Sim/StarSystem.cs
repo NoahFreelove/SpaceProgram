@@ -124,11 +124,8 @@ public sealed class StarSystem
                 r.Epoch)
             : null;
 
-        AtmosphereModel? atmosphere = dto.Atmosphere is { } atm
-            ? new AtmosphereModel(
-                atm.SeaLevelDensity, atm.ScaleHeight, atm.TopAltitude,
-                atm.Composition ?? "")
-            : null;
+        (AtmosphereModel? atmosphere, IReadOnlyList<AtmosphereSpecies>? atmosphereSpecies) =
+            BuildAtmosphere(dto);
 
         TerrainModel? terrain = dto.Terrain is { } ter
             ? new TerrainModel(ter.Seed, ter.Amplitude, ter.FeatureScale, ter.Octaves)
@@ -136,7 +133,7 @@ public sealed class StarSystem
 
         var body = new CelestialBody(
             dto.Name, dto.Mu, dto.Radius, parent, orbit, rotation, atmosphere,
-            terrain, dto.SeaLevel, dto.PhysicsAltitude);
+            terrain, dto.SeaLevel, dto.PhysicsAltitude, atmosphereSpecies);
         if (!byName.TryAdd(dto.Name, body))
             throw new InvalidDataException($"Duplicate body name '{dto.Name}'.");
 
@@ -144,6 +141,70 @@ public sealed class StarSystem
             Build(child, body, byName);
         return body;
     }
+
+    /// <summary>Builds the resolved <see cref="AtmosphereModel"/> (and, for
+    /// the physical form, the authored <see cref="AtmosphereSpecies"/> list)
+    /// from a body's DTO (Phase 12, design record §3/§4). Two authoring
+    /// forms behind one unchanged model: legacy scalars are trusted
+    /// verbatim; the physical form (surfacePressure/temperature/species) is
+    /// derived via <see cref="AtmosphereDerivation"/> — the same
+    /// implementation the validator uses, so results are bit-identical
+    /// wherever consumed. Assumes a validated tree (<see cref="LoadFromJson"/>
+    /// always validates first); the both-forms check below is belt-and-braces
+    /// only — the validator's "atmosphere-form-conflict" rule is the real
+    /// front line.</summary>
+    private static (AtmosphereModel?, IReadOnlyList<AtmosphereSpecies>?) BuildAtmosphere(BodyDto dto)
+    {
+        if (dto.Atmosphere is not { } atm)
+            return (null, null);
+
+        if (atm.HasPhysicalFields && atm.HasLegacyFields)
+            throw new InvalidDataException(
+                $"Body '{dto.Name}' mixes the legacy atmosphere form (seaLevelDensity/" +
+                "scaleHeight/composition) with the physical form (surfacePressure/" +
+                "temperature/species); pick one.");
+
+        double topAltitude = atm.TopAltitude ?? 0.0;
+
+        if (!atm.HasPhysicalFields)
+        {
+            var legacy = new AtmosphereModel(
+                atm.SeaLevelDensity!.Value, atm.ScaleHeight!.Value, topAltitude,
+                atm.Composition ?? "");
+            return (legacy, null);
+        }
+
+        var resolved = new List<AtmosphereSpecies>();
+        foreach (SpeciesDto s in atm.Species ?? [])
+        {
+            double molarMass = s.MolarMass ?? ResolvePresetMolarMass(dto.Name, s.Name);
+            resolved.Add(new AtmosphereSpecies(s.Name!, s.MolarFraction, molarMass));
+        }
+        double meanMolarMass = AtmosphereDerivation.MeanMolarMass(resolved);
+        (double rho0, double h) = AtmosphereDerivation.DeriveExponentialProfile(
+            atm.SurfacePressure!.Value, atm.Temperature!.Value, meanMolarMass, dto.Mu, dto.Radius);
+        // Composition tag = species names joined "/" ordered fraction-
+        // descending, ties by document order (OrderByDescending is a
+        // documented-stable LINQ sort). The AUTHORED list handed to the body
+        // keeps document order — only the display tag is reordered.
+        string composition = string.Join("/",
+            resolved.OrderByDescending(s => s.MolarFraction).Select(s => s.Name));
+        var physical = new AtmosphereModel(rho0, h, topAltitude, composition);
+        return (physical, resolved);
+    }
+
+    /// <summary>Resolves one species' molar mass: an explicit value always
+    /// wins (checked by the caller before this is reached); otherwise the
+    /// preset table by exact name. Task 4's validator front-runs this with a
+    /// proper "species-invalid" report; this throw is the belt-and-braces
+    /// fallback for a tree that reaches Build unvalidated.</summary>
+    private static double ResolvePresetMolarMass(string? bodyName, string? speciesName) =>
+        speciesName is not null &&
+        AtmosphereDerivation.PresetMolarMasses.TryGetValue(speciesName, out double preset)
+            ? preset
+            : throw new InvalidDataException(
+                $"Body '{bodyName}' has a species '{speciesName ?? "(unnamed)"}' with no " +
+                "molarMass, and it is not a recognized preset.");
 
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -176,11 +237,41 @@ public sealed class StarSystem
         double[]? Axis,
         double Epoch);
 
+    /// <summary>Atmosphere DTO supporting two authoring forms (Phase 12,
+    /// design record §3): the legacy scalar profile (seaLevelDensity/
+    /// scaleHeight/composition) and the physical form (surfacePressure/
+    /// temperature/species), from which the profile is derived via
+    /// <see cref="AtmosphereDerivation"/>. All scalar fields are nullable so
+    /// either form (or neither) can be present; <see cref="TopAltitude"/> is
+    /// required in BOTH forms — a missing value reads as the JSON default
+    /// 0.0, which fails the atmosphere-invalid "> 0" check exactly as
+    /// before nullability was introduced (behavior unchanged for the legacy
+    /// path).</summary>
     internal sealed record AtmosphereDto(
-        double SeaLevelDensity,
-        double ScaleHeight,
-        double TopAltitude,
-        string? Composition);
+        double? SeaLevelDensity,
+        double? ScaleHeight,
+        double? TopAltitude,
+        string? Composition,
+        double? SurfacePressure,
+        double? Temperature,
+        SpeciesDto[]? Species)
+    {
+        /// <summary>True when any physical-form field is present. Reused
+        /// verbatim by <see cref="StarSystemValidator"/> (Task 4).</summary>
+        internal bool HasPhysicalFields =>
+            SurfacePressure is not null || Temperature is not null || Species is not null;
+
+        /// <summary>True when any legacy-form field is present. Reused
+        /// verbatim by <see cref="StarSystemValidator"/> (Task 4).</summary>
+        internal bool HasLegacyFields =>
+            SeaLevelDensity is not null || ScaleHeight is not null || Composition is not null;
+    }
+
+    /// <summary>One authored atmospheric constituent (Phase 12, design
+    /// record §4/§6). <see cref="MolarMass"/> is optional: an explicit value
+    /// always wins over the preset table; omitted, the name must match a
+    /// preset exactly (case-sensitive).</summary>
+    internal sealed record SpeciesDto(string? Name, double MolarFraction, double? MolarMass);
 
     internal sealed record OrbitDto(
         double A,
