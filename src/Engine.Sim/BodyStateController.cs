@@ -86,6 +86,23 @@ public sealed class BodyStateController
     /// <see cref="CelestialBody.AddCraterInternal"/>'s own structural rule,
     /// not a validation failure — nothing here refuses for being "full".
     /// </summary>
+    /// <remarks>
+    /// On success, every LANDED vessel parented to <paramref name="body"/>
+    /// is re-seated onto the newly composed surface via
+    /// <see cref="SimulationModeController.ReseatLandedVessels"/> (direction
+    /// BSC → SMC, the one permitted direction): a crater rewrites
+    /// <see cref="CelestialBody.SurfaceRadiusAt"/> — THE surface, read by
+    /// both the renderer and touchdown — so a vessel already standing on
+    /// this body would otherwise be left hovering at the pre-crater radius.
+    /// The re-seat runs BEFORE <see cref="Generation"/>++ and preserves each
+    /// vessel's body-fixed DIRECTION and <see cref="Vessel.TouchdownSpeed"/>
+    /// bit-exactly; only the radius changes, becoming
+    /// <see cref="CelestialBody.SurfaceRadiusAt"/> evaluated at that same
+    /// direction. See PRECISION §43's re-seat ruling for why this is
+    /// unconditional (every landed vessel on the body, not only those under
+    /// the new crater) rather than conditioned on whether the surface moved
+    /// under it.
+    /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="body"/> belongs
     /// to a different <see cref="StarSystem"/> than the one this controller
     /// was built over; <paramref name="crater"/>'s
@@ -131,6 +148,19 @@ public sealed class BodyStateController
                 $"Crater rim height {crater.RimHeightMeters} m on '{body.Name}' must be " +
                 "finite and >= 0.", nameof(crater));
 
+        // Every check above ran before this line, so from here on nothing
+        // is validation — it is application. The one residual throw past
+        // this point is theoretical: ReseatLandedVessels carries its own
+        // defensive ArgumentNullException.ThrowIfNull(body), but body was
+        // already proven non-null by RequireMember at the top of this
+        // method, so that guard cannot fire. Everything else in the two
+        // calls below is pure arithmetic or a dumb setter — CraterProfile.
+        // Evaluate is Atan2/Cross/Dot/comparisons with no throwing path for
+        // any double input (NaN and Infinity included), Vec3d.Normalized
+        // divides rather than throws on a degenerate length, and
+        // Vessel.EnterLanded just assigns its three fields — so "nothing
+        // can throw here" is true in practice, even though it would be a
+        // stronger claim than the code's shape alone guarantees.
         body.AddCraterInternal(crater);
         // A crater rewrites CelestialBody.SurfaceRadiusAt — THE surface, read
         // by both the renderer and touchdown — so any vessel already standing

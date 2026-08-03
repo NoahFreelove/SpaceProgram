@@ -712,7 +712,7 @@ public class MuCascadeTests
         // section, not a property of check 8; continuity is pinned on
         // well-conditioned fixtures by
         // SetMass_RederivesChildElements_AbsoluteStateContinuous and
-        // SetMass_ContinuityEnvelope_AtHighRederivedEccentricity.
+        // SetMass_ContinuityEnvelope_DegradesAtNearParabolicRederivation.
         World world = NewWorld(ShallowMoonSystemJson);
         CelestialBody p = world["P"], moon = world["Moon"];
         world.Clock.Advance(100);
