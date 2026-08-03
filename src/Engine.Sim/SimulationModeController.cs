@@ -867,6 +867,23 @@ public sealed class SimulationModeController
     }
 
     /// <summary>
+    /// Pass-through to <see cref="Vessel.RefreshDisplayOrbitInternal"/> (13b
+    /// hygiene, addendum B6): <c>BodyStateController.SetMass</c>'s one-way
+    /// call direction (BSC → SMC, Invariant 7 extended) means it may never
+    /// touch a <see cref="Vessel"/>'s internals directly, even for a
+    /// same-mode display-only field write — this hop is the discipline, not
+    /// <see cref="Vessel.RefreshDisplayOrbitInternal"/>'s own accessibility
+    /// (which stays <c>internal</c>; nothing about its signature changed).
+    /// No membership/mode checks: <see cref="BodyStateController"/> has
+    /// already done everything relevant before calling this, the same
+    /// stance <see cref="SetRailsOrbit"/> takes for its own vessel. Not
+    /// public — unlike <see cref="SetRailsOrbit"/>, this is never a
+    /// legitimate game operation on its own.
+    /// </summary>
+    internal void RefreshDisplayOrbitInternal(Vessel vessel, in OrbitalElements elements) =>
+        vessel.RefreshDisplayOrbitInternal(elements);
+
+    /// <summary>
     /// Splits a PHYSICS-mode vessel (Phase 8): a new debris/stage vessel is
     /// created at the source's exact position, registered, and left in
     /// PHYSICS mode; the source keeps integrating with the remaining mass.

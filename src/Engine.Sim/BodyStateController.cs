@@ -357,12 +357,15 @@ public sealed class BodyStateController
     /// below <paramref name="body"/>'s surface (check 8), which is
     /// <c>StarSystemValidator</c>'s <c>periapsis-below-surface</c> ERROR and
     /// therefore a save that can be written but never loaded. Separately —
-    /// not one of the eight — also thrown when a child's, or a PHYSICS/LANDED
-    /// vessel's DISPLAY-orbit, re-derived state has no conic the engine can
-    /// represent under the new μ (theoretical for a vessel's own current
-    /// state, but not a stronger claim than the code supports — see
-    /// <see cref="Rederive"/>). Nothing is mutated and <see cref="Generation"/>
-    /// does not move.</exception>
+    /// not one of the eight — also thrown when a child's or a RAILS vessel's
+    /// re-derived state has no conic the engine can represent under the new
+    /// μ (see <see cref="Rederive"/>; both are membership-critical, so a
+    /// conversion failure there is a genuine refusal, not a display-only
+    /// concern). A PHYSICS or LANDED vessel's DISPLAY orbit (B6) never
+    /// throws this way — <see cref="RederiveDisplayOrbit"/> falls back to
+    /// patching the stale μ rather than refusing the whole call over a
+    /// vessel's momentarily-degenerate state. Nothing is mutated and
+    /// <see cref="Generation"/> does not move.</exception>
     public void SetMass(CelestialBody body, double gravitationalParameter)
     {
         RequireMember(body);
@@ -634,8 +637,11 @@ public sealed class BodyStateController
             child.SetSoiRadiusInternal(childSoiRadius);
         }
         body.SetSoiRadiusInternal(newSoiRadius);
-        // ---- step 4: rails vessels, through the VESSEL chokepoint — this
-        // class never touches Vessel's internals (Invariant 7).
+        // ---- step 4: rails vessels, and step 4.5's PHYSICS/LANDED display
+        // orbit right below it, BOTH through the VESSEL chokepoint — this
+        // class never touches Vessel's internals directly (Invariant 7);
+        // every hop below goes through a SimulationModeController member
+        // (SetRailsOrbit, then the RefreshDisplayOrbitInternal pass-through).
         foreach ((Vessel vessel, OrbitalElements elements) in railsAroundBody)
             _vessels.SetRailsOrbit(vessel, elements);
         // ---- step 4.5: PHYSICS/LANDED vessels' DISPLAY orbit only (B6,
@@ -647,9 +653,9 @@ public sealed class BodyStateController
         // load, while the live Orbit kept whatever mu was frozen at mode
         // entry until now).
         foreach ((Vessel vessel, OrbitalElements elements) in physicsDisplayOrbit)
-            vessel.RefreshDisplayOrbitInternal(elements);
+            _vessels.RefreshDisplayOrbitInternal(vessel, elements);
         foreach ((Vessel vessel, OrbitalElements elements) in landedDisplayOrbit)
-            vessel.RefreshDisplayOrbitInternal(elements);
+            _vessels.RefreshDisplayOrbitInternal(vessel, elements);
         // ---- step 5.
         Generation++;
         _vessels.RepredictForBodyChange(body);

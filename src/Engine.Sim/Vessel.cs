@@ -489,9 +489,13 @@ public sealed class Vessel
     /// are all untouched (13b hygiene, addendum B6, post-ratification —
     /// flagged in the task report). <see cref="Orbit"/> is authoritative
     /// only in RAILS; in PHYSICS and LANDED it is display/save state that
-    /// nonetheless carries a μ, and <see cref="BodyStateController.SetMass"/>
-    /// is the one caller, using this to keep that μ in step with the
-    /// parent's current one. Before this mutator existed, a PHYSICS or
+    /// nonetheless carries a μ, kept in step with the parent's current one
+    /// by <see cref="BodyStateController.SetMass"/> — reached only through
+    /// <see cref="SimulationModeController.RefreshDisplayOrbitInternal(Vessel, in OrbitalElements)"/>,
+    /// never directly: <c>BodyStateController</c>'s call direction is
+    /// one-way into the vessel chokepoint (Invariant 7), the same rule
+    /// <see cref="SimulationModeController.SetRailsOrbit"/> already keeps
+    /// for a RAILS vessel's elements. Before this mutator existed, a PHYSICS or
     /// LANDED vessel's <see cref="Orbit"/> kept whatever μ was frozen at
     /// mode entry until the NEXT save/load — <c>OrbitDto.ToElements</c>
     /// always applies the parent's CURRENT μ, so a reload silently rewrote
