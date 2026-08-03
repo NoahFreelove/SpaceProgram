@@ -534,3 +534,30 @@ one report line, not an avalanche of derived nonsense; and the
 `CelestialBody` constructor for one `internal static` that the constructor and
 the validator both call, so the two can never drift because there is only one
 formula. PRECISION §41.
+
+## Phase 12 — Physical atmospheres (2026-08-02)
+
+Composition becomes physically load-bearing. Authors may write either the
+Phase 7 legacy form (`seaLevelDensity`/`scaleHeight`, unchanged, valid
+forever) or a new physical form (`surfacePressure`, `temperature`,
+`species`) in the same `atmosphere` block — never both. `AtmosphereModel`
+itself did not change at all (Invariant 9): the loader derives the same
+four stored fields from either form through one internal static,
+`AtmosphereDerivation.DeriveExponentialProfile` (ideal gas law, isothermal),
+the `LaplaceSoiRadius` pattern applied a second time so drag, heating, the
+mode controller, and saves never learn which form authored a body. The
+phase's one public addition is `AtmosphereSpecies` plus a nullable
+`CelestialBody.AtmosphereSpecies` list, exposed for the game to read
+(display, future resource use) but not consumed by the engine past load
+time — and not serialized into saves, since species are system-definition
+data, not sim state (ratified decision 11). `StarSystemValidator` gains
+four rules on top of Phase 11's machinery: `atmosphere-form-conflict`,
+`species-invalid`, `species-sum`, `atmosphere-physical-invalid`, plus a
+derived-values flow-through that reuses the existing `atmosphere-invalid`
+bounds check rather than adding a fifth rule.
+
+The thing to understand: everything downstream of the loader is
+form-blind. `AtmosphereDerivation` is the only code that ever sees
+`surfacePressure`/`temperature`/`species`; once it returns
+`(SeaLevelDensity, ScaleHeight)`, that body is indistinguishable from one
+authored the legacy way, to the bit. PRECISION §42.

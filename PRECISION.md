@@ -1497,3 +1497,146 @@ never-throws guarantee; it is now the ERROR rule `body-null` at the parent's
 path + `/(null)`, reported without recursing into the null, so `Validate`
 returns normally and `LoadFromJson` refuses the file with the documented
 `InvalidDataException` like every other content error.
+
+---
+
+## §42 — Physical-atmosphere derivation (Phase 12)
+
+Design record: `docs/PROPOSAL-PHASE-12-PHYSICAL-ATMOSPHERES.md`, ratified in
+full 2026-08-02. `AtmosphereDerivation` (internal static, Engine.Sim) is the
+one implementation the loader and the validator both call — the
+`LaplaceSoiRadius` pattern applied to a second quantity.
+
+**R_gas = 8.314462618 J/(mol·K) is exact, not measured.** It is the CODATA
+2018 value, and it stopped being an empirical constant with the 2019 SI
+redefinition: the kilogram, ampere, kelvin, and mole are now fixed via exact
+defining constants (including the Boltzmann constant and the Avogadro
+constant), and R = N_A·k_B follows as a product of two exact numbers. No
+other physical constant enters the derivation.
+
+**The derivation and its stated assumptions.** Mean molar mass
+M = Σ(fᵢ·Mᵢ)/Σfᵢ; surface gravity g = μ/R² (Newtonian, evaluated at the
+body's own radius — no altitude dependence, matching Phase 7's constant-g
+exponential model); scale height H = R_gas·T/(M·g); sea-level density
+ρ₀ = P₀·M/(R_gas·T). The temperature T is a single isothermal value — this
+is not a simplification made for convenience, it is the exact regime in
+which a single scale height is self-consistent at all. A lapsed or layered
+atmosphere has no single H, and Phase 7 ratified the single-exponential
+model; Phase 12 derives that model's two parameters, it does not extend it
+(design record §9).
+
+**Op order is fixed to match the committed generator, and turned out not to
+need the ≤2-ULP contingency the design record allowed for.** The C# op
+order — `g = mu/(radius*radius)`, `H = GasConstant*temperature/
+(meanMolarMass*g)`, `rho0 = surfacePressure*meanMolarMass/
+(GasConstant*temperature)`, and `MeanMolarMass`'s sequential document-order
+sums `Σ(fᵢ·Mᵢ)` and `Σfᵢ` — was written to mirror
+`tools/gen_atmosphere_reference.py` term-for-term, not just formula-for-
+formula. `AtmosphereDerivationTests` asserts all four reference cases
+(earth-like, Venus-like, gas-giant H₂/He, single-species trace-N₂) with a
+plain `Assert.Equal(double, double)` — bit-exact, no tolerance — against the
+generator's own `repr()` doubles for meanM, ρ₀, and H, and every one passed
+on the first attempt. **Stated plainly: same op order, correctly-rounded
+IEEE-754 ops on both sides, means bit-exact was the expected outcome, and
+the contingency was never invoked.** `Loader_PhysicalForm_DerivesBitEqualToDerivationCall`
+extends the same guarantee to the loader path via `BitConverter
+.DoubleToInt64Bits` equality, so "one implementation, bit-identical wherever
+consumed" is a proven property, not an aspiration.
+
+**The 1e-9 fraction-sum band: why a band, and why reject instead of
+renormalize.** Author-typed fractions like 0.78/0.21/0.01 are decimal
+literals; their binary doubles do not sum to exactly 1.0, so an exact
+`sum == 1.0` comparison would reject well-formed files on FP noise the
+author never introduced. But silently rescaling the fractions to force the
+sum to 1.0 would violate the no-silent-normalization principle Phase 11
+ratified as decision 9 (a malformed rotation axis is reported, not
+defaulted; the same stance applies here) — an author who mistyped a
+fraction deserves an error naming the actual sum, not a quietly "corrected"
+atmosphere. `species-sum` is therefore `Math.Abs(sum - 1.0) > 1e-9`: outside
+the band, ERROR, naming the sum; inside it, fractions are used exactly
+as-given (never rescaled), which is why `AtmosphereDerivation.MeanMolarMass`
+divides by Σfᵢ rather than assuming it is 1 — a sum of 0.999999999 or
+1.000000001 still needs the honest weighted mean.
+
+**Implementation-time finding: the exact literal `1e-9` boundary is a
+proven equivalent mutant, and the reason is a Sterbenz argument, not
+non-coverage.** Mutating `> 1e-9` to `>= 1e-9` in `StarSystemValidator`
+left every targeted test green — not because no test exercises the
+boundary, but because no achievable `sum` can make `Math.Abs(sum - 1.0)`
+bit-exactly equal to the literal double `1e-9` in the first place, so `>`
+and `>=` decide identically for every reachable input:
+
+- For any double `sum` in `[1.0, 2.0)`, Sterbenz's lemma guarantees
+  `sum - 1.0` is computed exactly (no rounding) — the result lands on the
+  grid spaced `2^-52 ≈ 2.2204460492503131e-16` apart (the ULP-at-1 grid;
+  `sum` values just below 1.0 land on the finer `2^-53` grid one tick
+  down, by the same argument mirrored below 1.0).
+- `1e-9 / 2^-52 ≈ 4,503,599.627…` is not an integer: the literal double
+  `1e-9` is not a multiple of that grid spacing, so it sits strictly
+  between two representable values on it (`9.99999860695766e-10` below,
+  `1.000000082740371e-09` above) and is never itself a reachable
+  `|sum - 1.0|`.
+- Therefore `> 1e-9` and `>= 1e-9` are extensionally identical over every
+  double `sum` that can actually arise from summing fractions — the
+  textbook definition of an equivalent mutant, here proven rather than
+  merely observed to survive.
+
+This is documented, not waived: the mutation-kill evidence for that line
+substitutes the threshold itself (`1e-9` → `2e-9`), which the existing
+boundary fact kills cleanly, confirming the comparison is live even though
+the `>`/`>=` mutant on the unreachable literal is not killable by
+construction. The correct test construction for the real boundary is a
+`Math.BitDecrement`/`Math.BitIncrement` grid search — starting from
+`1.0 + 1e-9` and walking down to the largest achievable sum still inside
+the band, then one bit-increment past it — the same knife-edge idiom
+`Validator_SoiThreshold_IsBitIdenticalToCelestialBody` used for the SOI
+boundary in Phase 11 (§41). See `Validate_SpeciesSumBoundary_ExactlyAtBand_
+IsLegal_OneUlpOver_IsSpeciesSum` in
+`tests/Engine.Sim.Tests/SystemValidationTests.cs`. Naive decimal
+arithmetic does NOT construct this boundary correctly: `0.5 + (0.5 +
+1e-9)` looks, in decimal, like it should sit exactly at the band edge, but
+the double sum is `1.000000082740371e-09` away from 1.0 — already past
+the band, on the illegal side — because `0.5 + 1e-9` itself rounds before
+the second addition. A fact built from that expression would silently pin
+the wrong side of the line.
+
+**Preset table provenance and the author-wins rule.** The eleven molar
+masses in `AtmosphereDerivation.PresetMolarMasses` are the IUPAC 2021
+standard atomic weights, computed offline and committed with the reference
+generator (`tools/gen_atmosphere_reference.py`, provenance comment in both
+the script and the C# table). Lookup is exact-name, case-sensitive
+(`StringComparer.Ordinal`) — `"n2"` is not `"N2"`. An author-supplied
+`molarMass` always wins, preset name or not: the table is a fallback for
+"nothing heavy," never an override.
+
+**Decision-11 consequence, stated plainly: species are absent after
+save/load, by design.** Save schema stays v6. `AtmosphereModel`'s four
+resolved fields (`seaLevelDensity`, `scaleHeight`, `topAltitude`,
+`composition`) are sim/system state and round-trip bit-identically, exactly
+like every other body field. `CelestialBody.AtmosphereSpecies` is not:
+species triples are system-definition data, the same category as μ and
+radius, not sim state, and the save format was never extended to carry
+them. `SaveLoad_PhysicalFormBody_ResolvedFieldsRoundTrip_SpeciesNullByDesign`
+pins this directly — a physical-form body's `AtmosphereSpecies` is
+non-null before a save/load cycle and `null` after, on the same object
+whose derived atmosphere fields are bit-identical. This is not a gap to
+close; a reload reconstructs a `StarSystem` from the save's resolved
+fields alone, with no system-definition JSON in hand to re-derive species
+from, so `null` is the only honest value it could produce.
+
+**The derived-values flow-through reuses the existing bound, by rule.**
+Physical-form inputs that individually pass `species-invalid`,
+`species-sum`, and `atmosphere-physical-invalid` are not automatically
+safe: an author can still write a `surfacePressure`/`temperature`/species
+combination whose derived ρ₀ or H is non-finite or non-positive (e.g. a
+temperature so high, or a mean molar mass so small, that the derived
+numbers leave the physically sane range). Rather than adding a fifth rule,
+this case falls through to the **existing** `atmosphere-invalid` bounds
+check the legacy form has always used — one bounds rule for both authoring
+forms, per cascade suppression (a body with a species or sum error never
+reaches this check at all). The message names the derived numbers
+explicitly, with the word "derived" attached to each one
+(`"atmosphere (derived: seaLevelDensity … kg/m³, derived: scaleHeight … m,
+topAltitude … m) — every field must be finite and > 0"`), so a physical-form
+author sees the physics-space number their inputs produced, not a
+legacy-form field name they never wrote.
