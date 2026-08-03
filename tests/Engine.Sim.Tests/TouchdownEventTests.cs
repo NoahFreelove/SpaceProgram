@@ -207,7 +207,7 @@ public class TouchdownEventTests
         Assert.NotNull(oldWatcherHandle);
         Assert.False(oldWatcherHandle!.Cancelled);
 
-        // Small, legal mu delta on the MOON's PARENT — clears all seven
+        // Small, legal mu delta on the MOON's PARENT — clears all eight
         // pre-mutation checks trivially: Homeworld's recomputed SOI only
         // grows, Moon's apoapsis and Watcher's apoapsis both stay
         // comfortably inside their (slightly shrunk, for Moon's) recomputed

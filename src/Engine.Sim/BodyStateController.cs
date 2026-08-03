@@ -268,21 +268,25 @@ public sealed class BodyStateController
     /// a different <see cref="StarSystem"/> than this controller was built
     /// over, or <paramref name="gravitationalParameter"/> is not finite
     /// and &gt; 0.</exception>
-    /// <exception cref="InvalidOperationException">The new μ would change an
-    /// SOI membership, in any of the ways enumerated by the seven
-    /// pre-mutation checks (PRECISION §44): a child body (check 1) or a
-    /// registered RAILS/PHYSICS vessel (check 3) leaving
-    /// <paramref name="body"/>'s sphere; a vessel around the parent captured
-    /// by it (check 6); a grandchild body (check 2) or a vessel around a
-    /// direct child (check 5) left outside that child's recomputed sphere;
-    /// a vessel around <paramref name="body"/> captured by a direct child's
-    /// grown sphere (check 4); or the new μ leaving a body's physics-exit
-    /// radius at or beyond its own sphere (check 7 — the constructor's
-    /// verdict, re-run against the recomputed spheres). Separately — not one
-    /// of the seven, since no SOI membership is implicated — also thrown
-    /// when a child's re-derived state has no conic the engine can
-    /// represent under the new μ. Nothing is mutated and
-    /// <see cref="Generation"/> does not move.</exception>
+    /// <exception cref="InvalidOperationException">The new μ would produce a
+    /// state the engine refuses, in any of the ways enumerated by the eight
+    /// pre-mutation checks (PRECISION §44). Seven are SOI-MEMBERSHIP changes:
+    /// a child body (check 1) or a registered RAILS/PHYSICS vessel (check 3)
+    /// leaving <paramref name="body"/>'s sphere; a vessel around the parent
+    /// captured by it (check 6); a grandchild body (check 2) or a vessel
+    /// around a direct child (check 5) left outside that child's recomputed
+    /// sphere; a vessel around <paramref name="body"/> captured by a direct
+    /// child's grown sphere (check 4); or the new μ leaving a body's
+    /// physics-exit radius at or beyond its own sphere (check 7 — the
+    /// constructor's verdict, re-run against the recomputed spheres). The
+    /// eighth is not a membership change but the same class of permanent
+    /// damage: a direct child whose re-derived PERIAPSIS reaches or drops
+    /// below <paramref name="body"/>'s surface (check 8), which is
+    /// <c>StarSystemValidator</c>'s <c>periapsis-below-surface</c> ERROR and
+    /// therefore a save that can be written but never loaded. Separately —
+    /// not one of the eight — also thrown when a child's re-derived state has
+    /// no conic the engine can represent under the new μ. Nothing is mutated
+    /// and <see cref="Generation"/> does not move.</exception>
     public void SetMass(CelestialBody body, double gravitationalParameter)
     {
         RequireMember(body);
@@ -413,6 +417,26 @@ public sealed class BodyStateController
                     $"'{body.Name}' (apoapsis under the new mu), at or beyond its recomputed " +
                     $"sphere of influence ({newSoiRadius:R} m). That is an SOI membership " +
                     "change; body reparenting ships with Phase 13b (design record §8.3)");
+        }
+
+        foreach ((CelestialBody child, OrbitalElements elements, _, _) in children)
+        {
+            // Check 8 (adversarial find wf_0b509b36-4f3). The other end of the
+            // same re-derived conic: raising mu tightens a child's orbit, and a
+            // periapsis that dips to or under THIS body's surface is exactly
+            // StarSystemValidator's periapsis-below-surface ERROR — which
+            // SaveGame.Load enforces, so accepting it writes a save that can
+            // never be read back. Inclusive like the validator (refuse at
+            // periapsis == radius, not only below it), and written as !(ok) so
+            // a NaN periapsis refuses. CHILDREN ONLY: vessels legitimately fly
+            // sub-surface trajectories — that is what automatic mode switching
+            // and touchdown are for — and no validator rule forbids it.
+            if (!(elements.PeriapsisRadius > body.Radius))
+                throw Refused(body, newMu,
+                    $"child body '{child.Name}' would drop to a periapsis of " +
+                    $"{elements.PeriapsisRadius:R} m under the new mu, at or below '{body.Name}'s " +
+                    $"surface ({body.Radius:R} m) — the validator's periapsis-below-surface " +
+                    "ERROR, so the resulting system could be saved but never loaded again");
         }
 
         foreach ((CelestialBody grandchild, CelestialBody child, double childSoi) in grandchildren)

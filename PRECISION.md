@@ -1913,12 +1913,14 @@ never composes rounding error through an intermediate elements
 representation — it goes state → new elements once, not state → old
 elements → new elements.
 
-**The refusal predicate: SEVEN checks, all evaluated before the first
+**The refusal predicate: EIGHT checks, all evaluated before the first
 mutator call.** `SetMass` throws `InvalidOperationException` (never
 `ArgumentException` — the μ value itself was already valid; what is
-refused is its CONSEQUENCE) if any of the following would change an SOI
-MEMBERSHIP — 13a re-derives orbits, it does not restructure the hierarchy,
-and body reparenting is spec §8.3 / Phase 13b:
+refused is its CONSEQUENCE). Checks 1–7 refuse anything that would change
+an SOI MEMBERSHIP — 13a re-derives orbits, it does not restructure the
+hierarchy, and body reparenting is spec §8.3 / Phase 13b. Check 8 is not a
+membership change at all; it refuses the OTHER way the cascade can inflict
+permanent damage, and is documented under its own heading below:
 
 1. **Child stranding.** Each direct child's re-derived apoapsis must stay
    strictly inside the body's recomputed sphere (`apoapsis < newSoiRadius`).
@@ -1977,6 +1979,45 @@ and body reparenting is spec §8.3 / Phase 13b:
    permanent stranding the constructor would have caught if only the body
    had been born this way.
 
+8. **Child periapsis at or below the parent's surface.** Each direct
+   child's re-derived PERIAPSIS must stay strictly ABOVE the mutated body's
+   own `Radius` (`periapsis > body.Radius`, written `!(periapsis >
+   body.Radius)` so a NaN refuses). Checks 1–7 all watch the OUTER end of
+   the re-derived conic; this one watches the inner end, and it exists
+   because raising μ tightens every direct child's orbit at the same time
+   as it grows the sphere they live in — so a μ that comfortably passes
+   check 1 can still bury a moon's periapsis inside its primary.
+
+   **Why it is an ERROR and not a warning:** the resulting state is
+   precisely `StarSystemValidator`'s `periapsis-below-surface` ERROR
+   (§41), inclusive at equality (`periapsis <= parentRadius`) — and this
+   check mirrors that inclusivity exactly, refusing at `periapsis ==
+   body.Radius` rather than only below it. Because `SaveGame.Load` runs
+   the validator and throws on any ERROR, accepting such a μ produces a
+   save file that WRITES happily and can never be read back: the mission
+   is destroyed at the next load, with nothing in the live session to
+   warn anyone. That is worse than the membership changes above (which
+   at least stay loadable), which is why the refusal is unconditional.
+
+   **CHILDREN ONLY — vessels are deliberately excluded.** A vessel's
+   periapsis dipping under the surface is normal and supported: it is
+   what automatic mode switching (§38) and Phase 7 touchdown exist to
+   handle, and no validator rule forbids it. Only BODIES are permanent,
+   never-reparented hierarchy members whose sub-surface periapsis the
+   validator calls an error.
+
+   **Adversarial find `wf_0b509b36-4f3`.** The original seven checks
+   shipped without it; the reviewer's repro was Root(μ 1e20, R 5e8) ←
+   P(μ 1e16, R 1e6, a 1e10, e 0) ← Moon(μ 1e12, R 1e4, a 2e6, e 0), where
+   `SetMass(P, 1.6e16)` was ACCEPTED and re-derived the moon onto
+   a′ = 1.454545…e6 m, e′ = 0.375 — periapsis 909090.909… m, 91 km inside
+   P's 1000 km surface. Save succeeded; load threw. Pinned red-first by
+   `SetMass_RefusesChildPeriapsisBelowParentSurface_Atomically` (that exact
+   repro, plus full Snapshot/AssertUnchanged atomicity) and
+   `SetMass_AllowsChildPeriapsisAboveParentSurface` (the same fixture at
+   1.05·μ, periapsis 1.818181…e6 m — accepted, so the check refuses a
+   hazard rather than every μ that reshapes a child's orbit).
+
 Evidence: `SetMass_RefusesMembershipChange_Atomically` (check 1),
 `SetMass_RefusesStrandingGrandchildBody` (check 2),
 `SetMass_RefusesVesselMembershipChange` and
@@ -1987,11 +2028,14 @@ fixture to prove the membership bound is still enforced on that path),
 `SetMass_RefusesCaptureByAChildsGrownSphere` (check 4),
 `SetMass_RefusesStrandingVesselAroundAChild` (check 5),
 `SetMass_RefusesSilentCapture_OfVesselAroundParent` (check 6), and
-`SetMass_RefusesPhysicsAltitudeBeyondSoi_LikeTheConstructor` (check 7) —
-**eight tests over the seven checks**, each asserting the system is left
-bit-identical (μ, every child's elements and SOI, every vessel's orbit,
+`SetMass_RefusesPhysicsAltitudeBeyondSoi_LikeTheConstructor` (check 7), and
+`SetMass_RefusesChildPeriapsisBelowParentSurface_Atomically` (check 8) —
+**nine refusal tests over the eight checks**, each asserting the system is
+left bit-identical (μ, every child's elements and SOI, every vessel's orbit,
 `Generation`) on refusal, which is the 13b transaction pin (g) applied
-early to the one 13a mutator that can refuse.
+early to the one 13a mutator that can refuse. A tenth,
+`SetMass_AllowsChildPeriapsisAboveParentSurface`, pins the other side of
+check 8: a legal μ on the same fixture is still accepted.
 
 **Continuity: 1e-12 relative, at the mutation tick.** Because every
 re-derivation starts from a captured state vector rather than from the OLD

@@ -522,6 +522,78 @@ public class MuCascadeTests
         AssertUnchanged(world, before, generation: 0);
     }
 
+    // Root ← P ← Moon, with P's surface (1.0e6 m) close enough under Moon's
+    // 2.0e6 m circular orbit that a modest mu RAISE re-derives the moon onto
+    // an ellipse whose periapsis dips under it. Adversarial find
+    // wf_0b509b36-4f3, check 8's fixture:
+    //   at 1.6·mu: a' = 1.454545…e6 m, e' = 0.375, periapsis 909090.909… m
+    //   — below P's 1.0e6 m surface, which is the validator's
+    //   periapsis-below-surface ERROR, i.e. an unloadable save.
+    private const string ShallowMoonSystemJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+          { "name": "P", "mu": 1.0e16, "radius": 1.0e6,
+            "orbit": { "a": 1.0e10, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                       "meanAnomalyAtEpoch": 0, "epoch": 0 },
+            "children": [
+              { "name": "Moon", "mu": 1.0e12, "radius": 1.0e4,
+                "orbit": { "a": 2.0e6, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                           "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] } ] }
+        """;
+
+    [Fact]
+    public void SetMass_RefusesChildPeriapsisBelowParentSurface_Atomically()
+    {
+        // Check 8 (adversarial find wf_0b509b36-4f3). Without it the cascade
+        // ACCEPTS this mu and leaves Moon on an orbit that grazes 909 km
+        // inside P's 1000 km surface — a state StarSystemValidator reports as
+        // the periapsis-below-surface ERROR, so SaveGame.Load refuses the
+        // resulting file FOREVER: the save is written happily and can never be
+        // read back.
+        World world = NewWorld(ShallowMoonSystemJson);
+        CelestialBody p = world["P"], moon = world["Moon"];
+        world.Clock.Advance(100);
+        Assert.True(moon.Orbit!.Value.PeriapsisRadius > p.Radius, "the moon starts legal");
+        var before = Snapshot(world);
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => world.Bodies.SetMass(p, 1.6e16));
+        Assert.Contains("Moon", ex.Message);
+        Assert.Contains("periapsis", ex.Message);
+        Assert.Contains("909090.909", ex.Message);               // the offending periapsis
+        Assert.Contains($"{1.0e6:R}", ex.Message);               // P's surface radius
+        Assert.Contains("periapsis-below-surface", ex.Message);  // the validator rule it mirrors
+
+        AssertUnchanged(world, before, generation: 0);
+    }
+
+    [Fact]
+    public void SetMass_AllowsChildPeriapsisAboveParentSurface()
+    {
+        // The same fixture with a mu change small enough to keep the re-derived
+        // periapsis (1.818181…e6 m) clear of P's 1.0e6 m surface: check 8
+        // refuses a real hazard, not every mu that reshapes a child's orbit.
+        // NOTE, deliberately not asserted here: this fixture's moon is EXACTLY
+        // circular, so the re-derived conic puts it exactly at an apsis, where
+        // recovering the mean anomaly goes through arccos(±1) and loses half
+        // the mantissa (≈1.5e-8 rad → ≈3 cm of along-track offset). That is
+        // the circular-child regime documented in PRECISION §44's continuity
+        // section, not a property of check 8; continuity is pinned on
+        // well-conditioned fixtures by
+        // SetMass_RederivesChildElements_AbsoluteStateContinuous and
+        // SetMass_ContinuityEnvelope_AtHighRederivedEccentricity.
+        World world = NewWorld(ShallowMoonSystemJson);
+        CelestialBody p = world["P"], moon = world["Moon"];
+        world.Clock.Advance(100);
+
+        world.Bodies.SetMass(p, 1.05e16);
+
+        Assert.True(moon.Orbit!.Value.PeriapsisRadius > p.Radius,
+            $"re-derived periapsis {moon.Orbit.Value.PeriapsisRadius:R} m must clear " +
+            $"P's surface {p.Radius:R} m");
+        AssertBitEqual(1.05e16, moon.Orbit.Value.GravitationalParameter, "Moon orbit mu");
+        Assert.Equal(1, world.Bodies.Generation);
+    }
+
     [Fact]
     public void SetMass_RejectsNonFiniteOrNonPositiveMu()
     {
