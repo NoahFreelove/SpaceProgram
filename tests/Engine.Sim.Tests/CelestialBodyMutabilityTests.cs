@@ -170,8 +170,16 @@ public class CelestialBodyMutabilityTests
     // ---- composition order ------------------------------------------------
 
     [Fact]
-    public void CraterOrder_IsCompositionOrder_InOverlap()
+    public void TwoOverlappingCraters_BothContribute()
     {
+        // With exactly two craters, IEEE-754 addition of two operands is
+        // commutative — (R+a)+b is bit-identical to (R+b)+a — so this alone
+        // cannot pin summation ORDER (a reversed loop would stay green
+        // here). It still guards a real, distinct property: that BOTH
+        // overlapping craters contribute to the sum, rather than e.g. only
+        // the first/deepest one winning. See
+        // CraterOrder_IsPinnedByInsertionOrder_NotJustSum below for the
+        // order-sensitive pin.
         CelestialBody body = Body();
         var first = new Crater(Vec3d.UnitX, 5000.0, 300.0, 50.0);
         var second = new Crater(Vec3d.UnitX, 4000.0, 700.0, 120.0);   // overlaps `first` fully
@@ -184,6 +192,53 @@ public class CelestialBodyMutabilityTests
             + CraterProfile.Evaluate(second, direction, body.Radius);
 
         Assert.Equal(expected, body.SurfaceRadiusAt(direction));
+    }
+
+    [Fact]
+    public void CraterOrder_IsPinnedByInsertionOrder_NotJustSum()
+    {
+        // Three fully-overlapping craters (same BodyFixedDirection, so each
+        // Evaluate() collapses to exactly -DepthMeters at that direction,
+        // independent of Radius/Rim — see CraterProfile.Evaluate's x==0
+        // branch). DepthMeters are chosen so the three Evaluate() outputs
+        // are magnitude-disparate enough that summation ORDER changes the
+        // final bit pattern — three-plus-term floating-point addition is
+        // NOT associative in general, unlike the two-term case above.
+        //
+        // Discriminating check (evidence for the fix report, reproduced
+        // here so the fixture is self-documenting): with R = body.Radius =
+        // 1.0e6 and e0/e1/e2 the three Evaluate() outputs below,
+        //   fwd = ((R + e0) + e1) + e2   (this test's insertion order)
+        //   rev = ((R + e2) + e1) + e0   (a reversed-loop bug's order)
+        // differ by exactly 1 ULP (confirmed both in CPython and in a
+        // throwaway .NET 10 console program using the identical
+        // left-to-right double additions): fwd's bits
+        // 4690794733599741974, rev's bits 4690794733599741973. The
+        // Assert.NotEqual below re-proves this discrimination live, in the
+        // exact language runtime under test, on every run — so if a future
+        // edit to these constants ever loses the discriminating property,
+        // THIS assertion fails first and loudly, rather than the real
+        // assertion below silently passing for the wrong reason.
+        CelestialBody body = Body();
+        Assert.Equal(1.0e6, body.Radius);
+
+        var craterA = new Crater(Vec3d.UnitX, 1000.0, -228313.87661417096, 0.0);
+        var craterB = new Crater(Vec3d.UnitX, 1000.0, 6.808971411708929, 0.0);
+        var craterC = new Crater(Vec3d.UnitX, 1000.0, 817877.7995902993, 0.0);
+        AddCrater(body, craterA);
+        AddCrater(body, craterB);
+        AddCrater(body, craterC);
+
+        Vec3d direction = Vec3d.UnitX;
+        double e0 = CraterProfile.Evaluate(craterA, direction, body.Radius);
+        double e1 = CraterProfile.Evaluate(craterB, direction, body.Radius);
+        double e2 = CraterProfile.Evaluate(craterC, direction, body.Radius);
+
+        double forwardOrder = ((body.Radius + e0) + e1) + e2;    // insertion order: A, B, C
+        double reverseOrder = ((body.Radius + e2) + e1) + e0;    // reversed order: C, B, A
+
+        Assert.NotEqual(forwardOrder, reverseOrder);   // the fixture actually discriminates
+        Assert.Equal(forwardOrder, body.SurfaceRadiusAt(direction));   // pins insertion order
     }
 
     // ---- mutator visibility -------------------------------------------
