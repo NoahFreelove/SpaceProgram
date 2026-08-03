@@ -1,15 +1,20 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
-## Phase 12 — physical atmospheres — AWAITING NOAH'S UAT (queued 2026-08-02)
+## Phase 12 — physical atmospheres — UAT PASS (Noah, 2026-08-02)
 
-Phase 12 is implemented, reviewed, and measured: scope ruling ("can we
-implement atmospheres and some elements … their density and such") →
-ratified interface proposal (twelve decisions,
-`docs/PROPOSAL-PHASE-12-PHYSICAL-ATMOSPHERES.md`) → six plan tasks, each
-gated by its own review → whole-branch review + one fix wave → ONE
-adversarial review in the ratified shape → all fixes red-first and
-mutation-verified → the measured evidence below. **The veto window for
-the post-ratification decisions listed here is OPEN.**
+**UAT verdict (Noah, 2026-08-02): PASS.** With it, post-ratification
+decisions 1–6 below stand RATIFIED — including the SO2 countersign
+(decision 1) — and the veto window is closed. Flag before changing any
+of them. The two open questions (aggregation asymmetry;
+`LoadFromJsonFile` naming the file) remain open — no code shipped either
+way.
+
+Phase 12 was: scope ruling ("can we implement atmospheres and some
+elements … their density and such") → ratified interface proposal
+(twelve decisions, `docs/PROPOSAL-PHASE-12-PHYSICAL-ATMOSPHERES.md`) →
+six plan tasks, each gated by its own review → whole-branch review + one
+fix wave → ONE adversarial review in the ratified shape → all fixes
+red-first and mutation-verified → measured evidence → Noah's UAT.
 
 Evidence (measured, published):
 <https://claude.ai/code/artifact/3460dcc0-1a34-487a-9549-9ed5cebcbffa>
