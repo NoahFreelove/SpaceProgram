@@ -395,7 +395,9 @@ public static class CraterScaling
 - [ ] **Step 2: Run → FAIL.**  **Step 3: Implement** (queue `List<TouchdownEventArgs>` field, drain at end of `StepBy`).  **Step 4: Full `dotnet test` → PASS.**
 - [ ] **Step 5: Commit** — `feat(sim): Touchdown event, raised post-step with physics numbers attached (13a A9)`
 
----### Task 8: Save v7 (A1; acceptance a save-half, byte-identical round trip)
+---
+
+### Task 8: Save v7 (A1; acceptance a save-half, byte-identical round trip)
 
 **Files:**
 - Modify: `src/Engine.Sim/SaveGame.cs`
