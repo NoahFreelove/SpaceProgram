@@ -176,7 +176,7 @@ public class LandingAndEntryTests
         controller.Register(vessel);
 
         bool touchdownRaised = false;
-        controller.Touchdown += v => touchdownRaised = v == vessel;
+        controller.Touchdown += args => touchdownRaised = args.Vessel == vessel;
 
         long safety = 0;
         while (vessel.Mode != VesselMode.Landed && safety++ < 100_000)

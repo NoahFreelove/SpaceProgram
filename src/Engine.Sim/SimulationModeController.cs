@@ -5,6 +5,36 @@ using Engine.Core;
 namespace Engine.Sim;
 
 /// <summary>
+/// Snapshot of one vessel's touchdown, captured at the settled physics state
+/// (Phase 13a addendum §3.4, decision A9). 13a's impactor is always a
+/// <see cref="Vessel"/>, so "impact" and "touchdown" are the same event —
+/// the engine reports these numbers and decides nothing about consequences
+/// (destruction, cratering, or otherwise); that judgment is entirely
+/// game-side.
+/// </summary>
+/// <param name="Vessel">The vessel that touched down.</param>
+/// <param name="Body">The parent body it landed on
+/// (<c>Vessel.Parent</c> at the touchdown tick).</param>
+/// <param name="BodyFixedDirection">Unit-length body-fixed direction of the
+/// touchdown point: <see cref="Vessel.LandedBodyFixedPosition"/>.Normalized()
+/// — the SAME <c>Normalized()</c> call the engine performs on that exact
+/// value, not an independently recomputed direction, so it is bit-identical
+/// to a caller normalizing <see cref="Vessel.LandedBodyFixedPosition"/>
+/// itself.</param>
+/// <param name="TouchdownSpeed">Air-relative impact speed, m/s — equal to
+/// <see cref="Vessel.TouchdownSpeed"/> as recorded by this same touchdown.</param>
+/// <param name="VesselMassKg">The vessel's mass at the settled touchdown
+/// state, kg (<c>Vessel.MassKg</c> after this touchdown's <c>StepPhysics</c>,
+/// before anything else can change it).</param>
+/// <param name="Tick">The exact sim tick the touchdown was detected at —
+/// the substep that crossed the surface, which may be earlier than the tick
+/// the enclosing <see cref="SimulationModeController.Advance"/> call ends
+/// at.</param>
+public readonly record struct TouchdownEventArgs(
+    Vessel Vessel, CelestialBody Body, Vec3d BodyFixedDirection,
+    double TouchdownSpeed, double VesselMassKg, SimTime Tick);
+
+/// <summary>
 /// THE mode chokepoint (Invariant 7): every rails↔physics transition, every
 /// SOI reparenting, and every physics integration step for every registered
 /// vessel goes through this class. No other code may switch a vessel's mode
@@ -42,6 +72,14 @@ public sealed class SimulationModeController
     private readonly SimClock _clock;
     private readonly List<Vessel> _vessels = [];
     private readonly Dictionary<Vessel, SimEventHandle> _transitionEvents = [];
+    // Touchdown queue (Phase 13a addendum §3.4, decision A9): populated while
+    // vessels are stepped, drained only after every vessel's state AND the
+    // SOI safety net for this chunk are settled — see the drain site at the
+    // end of StepBy for why, and the Touchdown event doc for the ordering
+    // guarantee this gives handlers. Cleared defensively in a `finally`
+    // around the drain so a handler exception (propagated, never caught)
+    // cannot leave stale entries to double-fire on a later step.
+    private readonly List<TouchdownEventArgs> _touchdownQueue = [];
 
     public SimulationModeController(SimClock clock)
     {
@@ -346,73 +384,103 @@ public sealed class SimulationModeController
         }
 
         _clock.Advance(ticks);
-        List<Vessel>? touchedDown = null;
-        if (staged is not null)
+        // Everything below that can touch _touchdownQueue is wrapped in one
+        // try/finally: whatever throws — a landing snap, UpdateSoiParent, or
+        // a Touchdown handler itself (NOT caught; deterministic propagation
+        // is the contract) — the finally still runs and clears the field.
+        // Without this, an exception between "queue a landing" and "drain
+        // the queue" would leave stale entries that a LATER, unrelated
+        // StepBy call would append onto and then fire alongside its own
+        // fresh ones — a cross-call double-fire (self-review, Task 7).
+        try
         {
-            foreach ((Vessel vessel, PhysicsIntegrator.PhysicsState state, long? landedTick,
-                      long? exitTick, OrbitalElements exitElements,
-                      double peakQ, double peakHeat, AttitudeState? attitude) in staged)
+            if (staged is not null)
             {
-                vessel.RecordAtmosphericPeaks(peakQ, peakHeat);
-                if (landedTick is not { } tick)
+                foreach ((Vessel vessel, PhysicsIntegrator.PhysicsState state, long? landedTick,
+                          long? exitTick, OrbitalElements exitElements,
+                          double peakQ, double peakHeat, AttitudeState? attitude) in staged)
                 {
-                    if (attitude is { } stepped)
-                        vessel.StepPhysics(state.Position, state.Velocity, state.Mass, stepped);
-                    else
-                        vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
-                    if (exitTick is not null)
+                    vessel.RecordAtmosphericPeaks(peakQ, peakHeat);
+                    if (landedTick is not { } tick)
                     {
-                        vessel.EnterRails(exitElements);
-                        vessel.SetModeAuthority(true);
-                        RescheduleTransition(vessel);
+                        if (attitude is { } stepped)
+                            vessel.StepPhysics(state.Position, state.Velocity, state.Mass, stepped);
+                        else
+                            vessel.StepPhysics(state.Position, state.Velocity, state.Mass);
+                        if (exitTick is not null)
+                        {
+                            vessel.EnterRails(exitElements);
+                            vessel.SetModeAuthority(true);
+                            RescheduleTransition(vessel);
+                        }
+                        continue;
                     }
-                    continue;
+                    // Snap radially to the surface and freeze into the rotating
+                    // frame at the touchdown tick's time — the ground then
+                    // carries the vessel for the rest of the chunk.
+                    double tTouchdown = _clock.ToSeconds(new SimTime(tick));
+                    double snapRadius = vessel.Parent.Radius;
+                    if (vessel.Parent.HasElevatedSurface)
+                    {
+                        Vec3d touchdownBodyFixed = vessel.Parent.Rotation is { } spin
+                            ? spin.ToBodyFixed(state.Position, tTouchdown)
+                            : state.Position;
+                        snapRadius = vessel.Parent.SurfaceRadiusAt(touchdownBodyFixed);
+                    }
+                    Vec3d snapped = state.Position.Normalized() * snapRadius;
+                    Vec3d angular = vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
+                    double impactSpeed = AtmospherePhysics.AirRelativeVelocity(
+                        snapped, state.Velocity, angular).Length;
+                    Vec3d bodyFixed = vessel.Parent.Rotation is { } rotation
+                        ? rotation.ToBodyFixed(snapped, tTouchdown)
+                        : snapped;
+                    if (attitude is { } touchdownAttitude)
+                        vessel.StepPhysics(snapped, state.Velocity, state.Mass, touchdownAttitude);
+                    else
+                        vessel.StepPhysics(snapped, state.Velocity, state.Mass);
+                    // Freeze the POSE into the rotating frame exactly as the
+                    // position is frozen: from here the ground carries both, and
+                    // the vessel turns with the planet at any warp (decision 7).
+                    // The engine does not stand it upright — that is a game rule.
+                    QuatD bodyFixedOrientation = vessel.Parent.Rotation is { } spinAtTouchdown
+                        ? spinAtTouchdown.OrientationAt(tTouchdown).Conjugate() * vessel.Orientation
+                        : vessel.Orientation;
+                    vessel.EnterLanded(bodyFixed, impactSpeed, bodyFixedOrientation);
+                    RescheduleTransition(vessel);   // cancels any pending event
+                    // Queued now (this vessel's own physics numbers, right where
+                    // they are all in scope); RAISED only after every vessel below
+                    // is settled — see the drain below and the Touchdown doc.
+                    _touchdownQueue.Add(new TouchdownEventArgs(
+                        vessel, vessel.Parent, bodyFixed.Normalized(), impactSpeed,
+                        vessel.MassKg, new SimTime(tick)));
                 }
-                // Snap radially to the surface and freeze into the rotating
-                // frame at the touchdown tick's time — the ground then
-                // carries the vessel for the rest of the chunk.
-                double tTouchdown = _clock.ToSeconds(new SimTime(tick));
-                double snapRadius = vessel.Parent.Radius;
-                if (vessel.Parent.HasElevatedSurface)
-                {
-                    Vec3d touchdownBodyFixed = vessel.Parent.Rotation is { } spin
-                        ? spin.ToBodyFixed(state.Position, tTouchdown)
-                        : state.Position;
-                    snapRadius = vessel.Parent.SurfaceRadiusAt(touchdownBodyFixed);
-                }
-                Vec3d snapped = state.Position.Normalized() * snapRadius;
-                Vec3d angular = vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
-                double impactSpeed = AtmospherePhysics.AirRelativeVelocity(
-                    snapped, state.Velocity, angular).Length;
-                Vec3d bodyFixed = vessel.Parent.Rotation is { } rotation
-                    ? rotation.ToBodyFixed(snapped, tTouchdown)
-                    : snapped;
-                if (attitude is { } touchdownAttitude)
-                    vessel.StepPhysics(snapped, state.Velocity, state.Mass, touchdownAttitude);
-                else
-                    vessel.StepPhysics(snapped, state.Velocity, state.Mass);
-                // Freeze the POSE into the rotating frame exactly as the
-                // position is frozen: from here the ground carries both, and
-                // the vessel turns with the planet at any warp (decision 7).
-                // The engine does not stand it upright — that is a game rule.
-                QuatD bodyFixedOrientation = vessel.Parent.Rotation is { } spinAtTouchdown
-                    ? spinAtTouchdown.OrientationAt(tTouchdown).Conjugate() * vessel.Orientation
-                    : vessel.Orientation;
-                vessel.EnterLanded(bodyFixed, impactSpeed, bodyFixedOrientation);
-                RescheduleTransition(vessel);   // cancels any pending event
-                (touchedDown ??= []).Add(vessel);
+            }
+
+            // Safety net (physics vessels rely on it; rails vessels normally
+            // hand off via their scheduled transition events instead).
+            foreach (Vessel vessel in _vessels)
+                UpdateSoiParent(vessel);
+
+            // Drain AFTER the SOI safety net above: every vessel's state for
+            // this step — position, mode, SOI parent — is fully settled
+            // before any handler runs (addendum §3.4).
+            if (_touchdownQueue.Count > 0)
+            {
+                // Snapshot-then-clear BEFORE invoking anything: if a handler
+                // throws (NOT caught — deterministic propagation is the
+                // contract), the field is already empty, not merely "about
+                // to be cleared".
+                TouchdownEventArgs[] due = [.. _touchdownQueue];
+                _touchdownQueue.Clear();
+                foreach (TouchdownEventArgs args in due)
+                    if (_vessels.Contains(args.Vessel))   // a handler may Remove a later entry (Phase 8)
+                        Touchdown?.Invoke(args);
             }
         }
-
-        // Safety net (physics vessels rely on it; rails vessels normally
-        // hand off via their scheduled transition events instead).
-        foreach (Vessel vessel in _vessels)
-            UpdateSoiParent(vessel);
-
-        if (touchedDown is not null)
-            foreach (Vessel vessel in touchedDown)
-                if (_vessels.Contains(vessel))   // a handler may Remove a later entry (Phase 8)
-                    Touchdown?.Invoke(vessel);
+        finally
+        {
+            _touchdownQueue.Clear();
+        }
     }
 
     /// <summary>
@@ -441,10 +509,50 @@ public sealed class SimulationModeController
         catch (ArgumentException) { elements = default; return false; }
     }
 
-    /// <summary>Raised after a vessel touches down (Phase 7). Inspect
-    /// <see cref="Vessel.TouchdownSpeed"/> — the engine records the impact
-    /// and keeps the vessel LANDED; destruction rules are game-side.</summary>
-    public event Action<Vessel>? Touchdown;
+    /// <summary>
+    /// Raised once per vessel that enters LANDED during a <see cref="StepBy"/>
+    /// call inside <see cref="Advance"/> (Phase 7; args upgraded to
+    /// <see cref="TouchdownEventArgs"/> in Phase 13a, addendum §3.4, decision
+    /// A9). Audited for this task: <c>StepBy</c> has exactly ONE call to
+    /// <see cref="Vessel.EnterLanded"/> (the touchdown-snap path below), and
+    /// it is unconditional — atmospheric and airless bodies alike land
+    /// through it (the atmosphere-only difference is which surface radius is
+    /// computed upstream, not a separate landing branch) — so this event
+    /// fires for every LANDED transition reachable from stepping, with no
+    /// silent gap. <see cref="Vessel.EnterLanded"/>'s only other call site
+    /// is <c>SaveGame.Load</c>'s state restore, entirely outside this
+    /// class and outside <c>StepBy</c>: that call replays an
+    /// already-recorded touchdown from a save file rather than detecting a
+    /// new one, and does NOT raise this event.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Queued while vessels are stepped; invoked only AFTER every vessel's
+    /// state for the step — including the SOI safety net — is fully settled,
+    /// in registration order. That ordering is what makes it safe for a
+    /// handler to call <see cref="BodyStateController"/> mutators (e.g.
+    /// <see cref="BodyStateController.AddCrater"/>): the handler runs
+    /// entirely outside <c>StepBy</c>'s own mid-step state, so it cannot
+    /// re-enter a chokepoint that is still mutating.
+    /// </para>
+    /// <para>
+    /// Call direction is the mirror of <see cref="BodyStateController"/>'s
+    /// one-way rule: that class may call into this one, never the reverse.
+    /// This event is the one exception in spirit, not in code — it does not
+    /// call <c>BodyStateController</c> itself, it merely notifies whatever
+    /// game-side code chooses to. <see cref="SimulationModeController"/>
+    /// still never references <see cref="BodyStateController"/> directly.
+    /// </para>
+    /// <para>
+    /// Handler exceptions are NOT caught here — they propagate out of the
+    /// triggering <see cref="Advance"/> call, deterministically (subscriber
+    /// order = registration order = the order handlers were added). The
+    /// internal queue is still cleared defensively before and after
+    /// invocation, so a throwing handler cannot leave stale entries behind
+    /// to double-fire on a later step.
+    /// </para>
+    /// </remarks>
+    public event Action<TouchdownEventArgs>? Touchdown;
 
     /// <summary>
     /// Schedules an impulsive maneuver: at EXACTLY <paramref name="node"/>'s

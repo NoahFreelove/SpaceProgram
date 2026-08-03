@@ -469,10 +469,10 @@ public class VesselLifecycleTests
         controller.SwitchToPhysics(second);
 
         var touched = new System.Collections.Generic.List<string>();
-        controller.Touchdown += vessel =>
+        controller.Touchdown += args =>
         {
-            touched.Add(vessel.Name);
-            if (vessel == first)
+            touched.Add(args.Vessel.Name);
+            if (args.Vessel == first)
                 controller.Remove(second);   // the documented burning-up-style use
         };
 

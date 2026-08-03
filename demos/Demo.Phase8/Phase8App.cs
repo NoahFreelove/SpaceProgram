@@ -99,11 +99,11 @@ public sealed class Phase8App : IEngineApp
         while (_stack.Mode != VesselMode.Landed)
             _controller.Advance(1);
 
-        _controller.Touchdown += vessel =>
+        _controller.Touchdown += args =>
         {
-            if (vessel == _booster)
+            if (args.Vessel == _booster)
                 _status = $"Booster SURVIVED to touchdown at " +
-                          $"{vessel.TouchdownSpeed:0.0} m/s (shallow entry).";
+                          $"{args.TouchdownSpeed:0.0} m/s (shallow entry).";
         };
     }
 

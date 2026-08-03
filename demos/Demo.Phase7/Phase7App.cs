@@ -88,8 +88,8 @@ public sealed class Phase7App : IEngineApp
 
         _controller = new SimulationModeController(_clock);
         _controller.Register(_vessel);
-        _controller.Touchdown += vessel => _status =
-            $"TOUCHDOWN at {vessel.TouchdownSpeed:0.0} m/s air-relative. " +
+        _controller.Touchdown += args => _status =
+            $"TOUCHDOWN at {args.TouchdownSpeed:0.0} m/s air-relative. " +
             "Warp freely — the ground carries you. T to take off.";
     }
 
