@@ -156,6 +156,24 @@ public sealed class BodyStateController
     /// the authored species list describes the atmosphere it was derived
     /// from, and once replaced it no longer describes anything real.
     /// </summary>
+    /// <remarks>
+    /// On success this also re-predicts every registered vessel through
+    /// <see cref="SimulationModeController.RepredictForBodyChange"/>, in the
+    /// same position <see cref="SetMass"/> does it (after the mutation, after
+    /// <see cref="Generation"/>++, direction BSC → SMC). Air is as much a
+    /// re-prediction trigger as mass: a rails vessel's armed forced-entry tick
+    /// is computed from its parent's
+    /// <see cref="CelestialBody.AtmosphereTopRadius"/>, so adding air to an
+    /// airless body would otherwise leave every already-registered vessel with
+    /// no armed entry (it would fly through the new atmosphere on rails
+    /// forever whenever
+    /// <see cref="SimulationModeController.AutoModeSwitching"/> is off), and
+    /// removing air would leave a stale event armed at a radius that no longer
+    /// means anything. <c>SaveGame.Load</c> re-predicts on registration and so
+    /// repairs both silently — which made the omission a live-vs-reload
+    /// divergence, i.e. an Invariant 6 break (adversarial find
+    /// <c>wf_0b509b36-4f3</c>).
+    /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="body"/> belongs
     /// to a different <see cref="StarSystem"/>; <paramref name="atmosphere"/>
     /// fails its own <see cref="AtmosphereModel.Validate"/> (non-finite or
@@ -174,6 +192,16 @@ public sealed class BodyStateController
         body.ValidateAtmosphereCandidateInternal(atmosphere);
         body.SetAtmosphereInternal(atmosphere);
         Generation++;
+        // Same ordering as SetMass's step 5, and for the same reason
+        // (adversarial find wf_0b509b36-4f3): a rails vessel's pending
+        // forced-entry event is a pure function of its parent's
+        // AtmosphereTopRadius, which this call just rewrote. Without this,
+        // adding air leaves every already-registered vessel with NO armed
+        // entry, removing air leaves a STALE one armed at a radius with
+        // nothing at it, and SaveGame.Load — which re-predicts on
+        // registration — silently repairs both, so a live session and a
+        // reloaded one fly differently from the same file (Invariant 6).
+        _vessels.RepredictForBodyChange(body);
     }
 
     /// <summary>

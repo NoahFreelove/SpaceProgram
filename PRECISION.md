@@ -1877,6 +1877,28 @@ direction argument is opaque to the scaling arithmetic. CPython's `**` and
 machine, the same empirical basis §43's profile section already relies on,
 so the rows reproduce bit-for-bit rather than merely "close."
 
+**`SetAtmosphere` re-predicts, exactly like `SetMass` (adversarial find
+`wf_0b509b36-4f3`).** A rails vessel's armed forced-entry tick is a pure
+function of its parent's `AtmosphereTopRadius` (`ForcedEntryRadius` →
+`TrajectoryPredictor.NextRadiusCrossing`), so replacing a body's
+atmosphere invalidates every registered vessel's prediction just as surely
+as a μ change does. `BodyStateController.SetAtmosphere` originally omitted
+the `SimulationModeController.RepredictForBodyChange(body)` call `SetMass`
+makes, with three consequences: adding air to an airless body left already
+registered vessels with NO armed entry (with `AutoModeSwitching` off,
+nothing else can arm one — they fly through the new atmosphere on rails
+indefinitely); removing air left a STALE event armed at a radius that no
+longer means anything; and `SaveGame.Load`, which re-predicts on
+registration, repaired both silently — so the same save file flew one way
+live and another way reloaded, which is an **Invariant 6 break**, not a
+cosmetic gap. Fixed by making the call in `SetMass`'s exact position
+(after the mutation, after `Generation++`, direction BSC → SMC). Pinned by
+`SetAtmosphere_AddingAir_ArmsForcedEntry_AndTheVesselEnters`,
+`SetAtmosphere_RemovingAir_CancelsTheStaleForcedEntry`, and
+`SetAtmosphere_LiveAndReloaded_AgreeOnPendingEventsAndMode` — the third
+comparing pending-event count AND post-`Advance` mode across the live and
+reloaded worlds, which is the divergence stated as an assertion.
+
 ---
 
 ## §44 — The μ cascade: `BodyStateController.SetMass` (Phase 13a)

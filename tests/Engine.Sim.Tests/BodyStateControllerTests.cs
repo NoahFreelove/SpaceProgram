@@ -216,6 +216,105 @@ public class BodyStateControllerTests
         Assert.Equal(2, controller.Generation);
     }
 
+    // ---- SetAtmosphere: re-prediction (adversarial find wf_0b509b36-4f3) ---
+    //
+    // Air is exactly as much a re-prediction trigger as mass is: an armed
+    // forced-entry event is a pure function of the parent's AtmosphereTopRadius,
+    // so adding or removing air invalidates every rails vessel's prediction. The
+    // three tests below pin the three halves the missing
+    // RepredictForBodyChange call broke — arming, cancelling, and live/reload
+    // agreement (Invariant 6).
+
+    // The airless system above, plus the vessel geometry these tests share:
+    // periapsis 1.005e6 m and apoapsis 1.2e6 m around P (radius 1.0e6 m), so
+    // the orbit dips 5 km above the surface — under a 15 km atmosphere top,
+    // over the bare sphere. With AutoModeSwitching OFF the ONLY thing that can
+    // arm a forced entry is the atmosphere itself (ForcedEntryRadius returns
+    // the atmosphere or null), which is what makes the assertion unambiguous.
+    private static readonly AtmosphereModel ThinAir = new(1.2, 8000.0, 1.5e4, "test");
+
+    private static Vessel Grazer(SimulationModeController vessels, CelestialBody parent, double t)
+    {
+        const double periapsis = 1.005e6, apoapsis = 1.2e6;
+        var elements = new OrbitalElements(
+            (periapsis + apoapsis) / 2.0, (apoapsis - periapsis) / (apoapsis + periapsis),
+            0.0, 0.0, 0.0, Math.PI, t, parent.GravitationalParameter);
+        var vessel = new Vessel("Grazer", parent, elements);
+        vessels.Register(vessel);
+        return vessel;
+    }
+
+    [Fact]
+    public void SetAtmosphere_AddingAir_ArmsForcedEntry_AndTheVesselEnters()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        vessels.AutoModeSwitching = false;
+        CelestialBody p = system["P"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+        Vessel vessel = Grazer(vessels, p, clock.CurrentSeconds);
+        // Airless + AutoModeSwitching off: nothing to force an entry, so the
+        // vessel is registered with no pending transition at all.
+        Assert.Equal(0, vessels.Scheduler.PendingCount);
+
+        controller.SetAtmosphere(p, ThinAir);
+
+        Assert.Equal(1, vessels.Scheduler.PendingCount);
+        // One orbital period is ~2.3e3 s at a = 1.1025e6 m and mu = 1.0e12;
+        // 5000 s is comfortably more than the half-orbit down to the air.
+        vessels.Advance(250_000);   // 5000 s at dt = 0.02
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+        Assert.True(vessel.PhysicsPosition.Length <= p.AtmosphereTopRadius,
+            $"entered at {vessel.PhysicsPosition.Length:R} m, above the atmosphere top " +
+            $"{p.AtmosphereTopRadius:R} m");
+    }
+
+    [Fact]
+    public void SetAtmosphere_RemovingAir_CancelsTheStaleForcedEntry()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        vessels.AutoModeSwitching = false;
+        CelestialBody p = system["P"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+        controller.SetAtmosphere(p, ThinAir);
+        Vessel vessel = Grazer(vessels, p, clock.CurrentSeconds);
+        Assert.Equal(1, vessels.Scheduler.PendingCount);   // armed on registration
+
+        controller.SetAtmosphere(p, null);
+
+        // The armed event was computed from an atmosphere top that no longer
+        // exists; left behind, it would force a vessel into PHYSICS at a radius
+        // with nothing at it.
+        Assert.Equal(0, vessels.Scheduler.PendingCount);
+        vessels.Advance(250_000);   // 5000 s at dt = 0.02
+        Assert.Equal(VesselMode.Rails, vessel.Mode);
+    }
+
+    [Fact]
+    public void SetAtmosphere_LiveAndReloaded_AgreeOnPendingEventsAndMode()
+    {
+        // Invariant 6, the sharp end: SaveGame.Load re-predicts every vessel on
+        // registration, so a load REPAIRS whatever SetAtmosphere failed to arm.
+        // A live session and a reloaded one therefore diverge — same save file,
+        // different flight — unless the mutation re-predicts too.
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        vessels.AutoModeSwitching = false;
+        CelestialBody p = system["P"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+        Vessel live = Grazer(vessels, p, clock.CurrentSeconds);
+        controller.SetAtmosphere(p, ThinAir);
+
+        SaveGame.LoadResult reloaded = SaveGame.Load(
+            SaveGame.Save(system, clock, vessels, controller));
+        Assert.Equal(vessels.Scheduler.PendingCount, reloaded.Controller.Scheduler.PendingCount);
+
+        vessels.Advance(250_000);   // 5000 s at dt = 0.02
+        reloaded.Controller.Advance(250_000);
+
+        Vessel loaded = reloaded.Controller.Vessels[0];
+        Assert.Equal(live.Mode, loaded.Mode);
+        Assert.Equal(VesselMode.Physics, live.Mode);
+    }
+
     [Fact]
     public void SetAtmosphere_ForeignBody_Throws()
     {
