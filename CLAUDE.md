@@ -246,3 +246,20 @@ May be implemented before Phase 6, which stays Noah-scoped.)*
   warp; (d) LANDED bit-exact through warp + takeoff inherits ω×r;
   (e) byte-identical saves with LANDED and mid-reentry vessels;
   (f) surface speed 2πR/T to 1e-12, zero drag flying with the wind.
+
+## Amendment 2026-08-02 — Phase 13 (planetary events)
+
+- Out-of-scope "Scripting language or plugin system" is narrowed:
+  declarative JSON event definitions over a fixed engine-defined
+  vocabulary are IN scope. Embedded interpreters, plugin assemblies,
+  and author-written expressions remain permanently OUT.
+- Invariant 3 carves out root-frame storage for objects inside an
+  n-body window (design record: docs/PROPOSAL-PHASE-13-PLANETARY-EVENTS.md §0.2).
+- Invariant 7 gains a second chokepoint, BodyStateController, for
+  celestial-body and debris state. Call direction is one-way:
+  BodyStateController -> SimulationModeController.
+- Invariant 9 is amended once, for CelestialBody's immutability only.
+- Invariant 1 is REAFFIRMED: no float in Engine.Sim, no fp32/fp16
+  physics anywhere in the sim, at any distance. See §0.3.
+- Invariant 6 is REAFFIRMED and strengthened: all randomness from a
+  saved seed stream. See §0.4.
