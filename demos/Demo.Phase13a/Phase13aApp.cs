@@ -64,13 +64,18 @@ public sealed class Phase13aApp : IEngineApp
     private const double ImpactorPeriapsisDepth = 2.0e5;     // 200 km BELOW the datum surface
     private const double PlayerAltitude = 3.0e5;             // 300 km LEO — above the 140 km atmosphere top
 
-    // CraterScaling.FromImpact's radius scales with (m*v^2)^0.25; even a
-    // generous v (well above what this scenario's periapsis depth produces)
-    // keeps depth+rim under this bound (PRECISION §43's worked example: the
-    // ratified K gives ~45 km radius / ~9 km depth+rim for the reference
-    // impactor at 18 km/s — this demo's shallower periapsis gives a slower,
-    // smaller impact).
-    private const double CraterHeightAmplitude = 3.0e4;   // 30 km — LOD skirt/horizon bound
+    // CraterScaling.FromImpact's radius scales with (m*v^2)^0.25; the
+    // reference impactor at 18 km/s tops out at ~9 km of depth+rim relief
+    // (PRECISION §43's worked example), and this demo's shallower periapsis
+    // gives a slower, smaller impact (~7.5 km composed relief). The LOD
+    // error metric subtracts this amplitude from EVERY patch's camera
+    // distance (LodSphere.cs — "terrain can bring geometry closer"), so an
+    // over-conservative bound forces near-maximum tessellation for any
+    // camera altitude below it: the original 3.0e4 here pinned the
+    // tessellator at ~depth 13 across the whole 0–30 km band and was the
+    // heavy near-planet FPS drop in Noah's 13a UAT note 2. 9 km bounds the
+    // real relief with margin and shrinks the pathological band ~3.3x.
+    private const double CraterHeightAmplitude = 9.0e3;   // 9 km — bounds actual crater relief
 
     // The teleport ("G"): a point just above the crater floor, falling in
     // on a steep, mostly-radial trajectory — the same "periapsis deep below

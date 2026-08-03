@@ -11,8 +11,19 @@ open — no code shipped either way.
 Noah's UAT notes, triaged:
 1. *"At one point we need to implement debris and particles"* — 13b's
    ruled scope (spec §9/§18); next by the ruled build order.
-2. *"FPS drops heavily when zoomed near the planet"* — investigated
-   post-PASS; see the FPS addendum at the end of this entry.
+2. *"FPS drops heavily when zoomed near the planet"* — investigated and
+   patched post-PASS. Root cause: the demo passed a static 30 km
+   `heightAmplitude` to the LOD error metric, which subtracts that bound
+   from EVERY patch's camera distance — pinning tessellation at ~depth 13
+   (budget-saturated) for any camera altitude under 30 km, while the
+   actual crater relief is ~7.5 km. Demo constant corrected to 9 km
+   (bounds the real relief; shrinks the pathological band ~3.3×,
+   matching Phase 9b's behavior envelope). Engine mechanism is
+   pre-existing (Phase 9b had the same metric with a 6 km band).
+   Deferred to 13b as engine QoL, where debris/rings will need it
+   anyway: spatially-localized amplitude (per-patch bound from actual
+   composed relief instead of one global scalar) and a per-frame
+   patch-build budget to cap camera-sweep churn.
 3. *"Shouldn't the body that crashes into the planet break apart"* —
    deliberately out of 13a (addendum §1: no debris, no transactions);
    impactor fragmentation is 13b `disrupt`/`SpawnDebris` machinery and
