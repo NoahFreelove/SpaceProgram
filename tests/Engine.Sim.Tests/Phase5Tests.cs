@@ -297,11 +297,15 @@ public class Phase5Tests
 
     private static (Crater A, Crater B, Crater C) SampleCraters() => (
         new Crater(Vec3d.UnitX, 2.0e5, 3000.0, 500.0),
-        // Deliberately near craterA's direction (both close to +X, radii
-        // 2.0e5 / 1.5e5 m against Terra's 6.371e6 m radius): an overlapping
-        // pair, so the pin below is genuinely order-sensitive rather than
-        // incidentally so.
-        new Crater(new Vec3d(0.98, 0.2, 0.0).Normalized(), 1.5e5, 2000.0, 400.0),
+        // 0.05 rad off +X: arc separation on Terra (radius 6.371e6 m) is
+        // 0.05 * 6.371e6 ≈ 3.19e5 m, LESS than the combined radii
+        // (2.0e5 + 1.5e5 = 3.5e5 m) — a genuinely overlapping pair, so the
+        // order-sensitivity claim below is real. (Fix round 1, finding 1:
+        // the previous direction, normalize(0.98, 0.2, 0), was 0.2013 rad
+        // off — 1.283e6 m of arc, 3.7x too far apart to overlap at all;
+        // CraterProfile.Evaluate was exactly 0.0 at each other's centers.)
+        new Crater(new Vec3d(Math.Cos(0.05), Math.Sin(0.05), 0.0).Normalized(),
+            1.5e5, 2000.0, 400.0),
         new Crater(Vec3d.UnitZ, 1.0e5, 1000.0, 200.0));
 
     /// <summary>Builds the exact mutation sequence Generation=5 requires:
@@ -387,5 +391,31 @@ public class Phase5Tests
         System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
             () => SaveGame.Load(asV6));
         Assert.Equal("Unsupported save version 6.", ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsAnInvalidCrater_LikeAddCraterWould()
+    {
+        // Fix round 1, finding 2: Load consumes arbitrary JSON, not
+        // necessarily Save's own output (same precedent as the thruster
+        // re-validation Load already performs, adversarial review finding
+        // 6) — a zero-direction/zero-radius crater must be refused on load,
+        // not applied silently. Left unchecked, CraterProfile.Evaluate
+        // divides by a zero RadiusMeters (0/0 = NaN) and SurfaceRadiusAt
+        // returns NaN for every direction on the body — a hand-edited save
+        // poisoning terrain/touchdown with no exception anywhere.
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        string json = SaveGame.Save(system, clock, controller, bodies);
+        Assert.Contains("\"Craters\": null", json);
+
+        string corrupted = json.Replace("\"Craters\": null",
+            "\"Craters\": [ { \"Direction\": { \"X\": 0.0, \"Y\": 0.0, \"Z\": 0.0 }, " +
+            "\"Radius\": 0.0, \"Depth\": 0.0, \"RimHeight\": 0.0 } ]");
+        Assert.Contains("\"Radius\": 0.0", corrupted);
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("crater[0]", ex.Message);
     }
 }
