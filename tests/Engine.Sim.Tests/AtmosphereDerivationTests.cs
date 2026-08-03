@@ -103,8 +103,41 @@ public sealed class AtmosphereDerivationTests
         Assert.Equal(11, presets.Count);
         Assert.Equal(0.028014, presets["N2"]);
         Assert.Equal(0.002016, presets["H2"]);
-        Assert.Equal(0.064066, presets["SO2"]);
+        Assert.Equal(0.064058, presets["SO2"]);
         Assert.False(presets.ContainsKey("n2"));  // exact-name, case-sensitive
+    }
+
+    [Fact]
+    public void PresetTable_EveryValueMatchesTheOfflineGenerator()
+    {
+        // Adversarial review wf_42fa8434 (C7 + dropped D1/D5): six of the
+        // eleven presets were pinned by nothing at all (a one-digit typo in
+        // CO2 changed the demo's Venera atmosphere with the whole suite
+        // green), and the one value that WAS pinned — SO2 — contradicted the
+        // table's own IUPAC 2021 provenance. Expected values are the footer
+        // of tools/gen_atmosphere_reference.py, which now DERIVES each one
+        // from the IUPAC 2021 atomic weights (conventional value where the
+        // element has an interval) rather than restating the finished
+        // numbers — so this pin and the C# table have a common, checkable
+        // source instead of quoting each other.
+        var presets = (IReadOnlyDictionary<string, double>)
+            Derivation.GetField("PresetMolarMasses")!.GetValue(null)!;
+        Assert.Equal(
+            new Dictionary<string, double>
+            {
+                ["H2"] = 0.002016,     // 2 × H 1.008
+                ["He"] = 0.004003,     // He 4.002602
+                ["CH4"] = 0.016043,    // C 12.011 + 4 × H 1.008
+                ["NH3"] = 0.017031,    // N 14.007 + 3 × H 1.008
+                ["H2O"] = 0.018015,    // 2 × H 1.008 + O 15.999
+                ["Ne"] = 0.020180,     // Ne 20.1797
+                ["N2"] = 0.028014,     // 2 × N 14.007
+                ["O2"] = 0.031998,     // 2 × O 15.999
+                ["Ar"] = 0.039948,     // Ar 39.948 (conventional)
+                ["CO2"] = 0.044009,    // C 12.011 + 2 × O 15.999
+                ["SO2"] = 0.064058,    // S 32.06 + 2 × O 15.999
+            },
+            presets);
     }
 
     // ------------------------------------------------------------------

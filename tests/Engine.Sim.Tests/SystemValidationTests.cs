@@ -1172,6 +1172,48 @@ public sealed class SystemValidationTests
         Assert.Contains("no name", i.Message);
     }
 
+    [Theory]
+    [InlineData("   ")]      // three spaces
+    [InlineData("\\t")]      // the JSON escape \t — a raw tab is illegal in JSON
+    public void Validate_SpeciesNameWhitespaceOnly_IsSpeciesInvalid(string name)
+    {
+        // Adversarial review wf_42fa8434 (C8): the species-name check used
+        // IsNullOrEmpty while every other name in the same walk uses
+        // IsNullOrWhiteSpace (name-missing at :69, DisplayName at :57,
+        // CelestialBody's constructor). A name that renders as nothing is
+        // not a name — it reached AtmosphereSpecies.Name and the derived
+        // Composition tag, and from there the save file, clean.
+        // (molarMass explicit so the preset-lookup rule is not a second,
+        // unrelated species-invalid line on the same fixture.)
+        ValidationIssue i = SingleError(V(BodyWith($$"""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "{{name}}", "molarFraction": 1.0, "molarMass": 0.028014 } ] }
+            """)), "species-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("no name", i.Message);
+    }
+
+    [Fact]
+    public void Validate_SpeciesNameEmptyString_IsSpeciesInvalid_NeverThrows()
+    {
+        // The other half of the same check (dropped finding D7): no fixture
+        // authored `"name": ""`, so the check could be weakened to
+        // `sp.Name is null` with the suite green — and the weakened form does
+        // not merely mis-report, it lets an empty-named, molarMass-less
+        // species reach PresetMolarMasses[""] in step 4 and throw
+        // KeyNotFoundException out of Validate, breaking the never-throws
+        // contract (Validate_JsonSyntaxError_IsOneFileLevelIssue_NeverThrows).
+        // molarMass is deliberately ABSENT here so that throw is reachable:
+        // this fact is the pin on both the report AND the no-throw property.
+        SystemValidationReport r = V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "", "molarFraction": 1.0 } ] }
+            """));
+        ValidationIssue i = SingleError(r, "species-invalid");
+        Assert.Contains("no name", i.Message);
+        Assert.Single(r.Issues);
+    }
+
     [Fact]
     public void Validate_DuplicateSpeciesName_IsSpeciesInvalid_NamesIt()
     {

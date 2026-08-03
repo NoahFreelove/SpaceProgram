@@ -1602,9 +1602,21 @@ the wrong side of the line.
 
 **Preset table provenance and the author-wins rule.** The eleven molar
 masses in `AtmosphereDerivation.PresetMolarMasses` are the IUPAC 2021
-standard atomic weights, computed offline and committed with the reference
-generator (`tools/gen_atmosphere_reference.py`, provenance comment in both
-the script and the C# table). Lookup is exact-name, case-sensitive
+standard atomic weights, **derived** (not restated) by the committed
+reference generator: `tools/gen_atmosphere_reference.py` carries the
+element table — conventional atomic weights for the six elements whose
+standard weight is an interval (H 1.008, C 12.011, N 14.007, O 15.999,
+S 32.06, Ar 39.948), published values for He and Ne — sums each formula in
+exact decimal, and rounds to 3 decimals in g/mol; its footer prints all
+eleven and `PresetTable_EveryValueMatchesTheOfflineGenerator` pins them.
+*Amended 2026-08-02 (adversarial review wf_42fa8434, finding C7): SO2 was
+0.064066, which is unreachable from that table — S 32.06 + 2 × O 15.999 =
+64.058 g/mol — and was corrected to 0.064058; it was the only one of the
+eleven that failed to reproduce, and the provenance was circular (the
+script hard-coded the same finished numbers the C# table held, so nothing
+in the repo could check anything, which is exactly how that one value
+drifted). No shipped system definition uses SO2.* Lookup is exact-name,
+case-sensitive
 (`StringComparer.Ordinal`) — `"n2"` is not `"N2"`. An author-supplied
 `molarMass` always wins, preset name or not: the table is a fallback for
 "nothing heavy," never an override.

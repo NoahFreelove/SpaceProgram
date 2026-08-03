@@ -220,7 +220,14 @@ internal static class StarSystemValidator
                             continue;
                         }
 
-                        if (string.IsNullOrEmpty(sp.Name))
+                        // IsNullOrWhiteSpace, not IsNullOrEmpty: the house
+                        // rule for every other name in this walk (name-missing
+                        // at :69, DisplayName at :57, CelestialBody's own
+                        // constructor). A name that renders as nothing is not
+                        // a name — before this it reached AtmosphereSpecies
+                        // .Name and the derived Composition tag clean
+                        // (adversarial review wf_42fa8434, C8).
+                        if (string.IsNullOrWhiteSpace(sp.Name))
                         {
                             issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
                                 "a species has no name; every species in the list needs one"));

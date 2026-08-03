@@ -142,7 +142,17 @@ committed in `tools/` with the provenance comment):
 | H2 | 0.002016 | He | 0.004003 | CH4 | 0.016043 |
 | NH3 | 0.017031 | H2O | 0.018015 | Ne | 0.020180 |
 | N2 | 0.028014 | O2 | 0.031998 | Ar | 0.039948 |
-| CO2 | 0.044009 | SO2 | 0.064066 | | |
+| CO2 | 0.044009 | SO2 | 0.064058 | | |
+
+*Amended 2026-08-02 (adversarial review wf_42fa8434, finding C7): SO2 was
+ratified as 0.064066, which cannot be produced from this table's own stated
+source — IUPAC 2021 gives S 32.06 + 2 × O 15.999 = 64.058 g/mol. 0.064066
+is the figure from superseded atomic weights, a 1.25e-4 relative error
+against the cited authority, and it was the only one of the eleven that
+failed to reproduce. Corrected to 0.064058 in the table, in
+`AtmosphereDerivation`, and in the generator, which now DERIVES all eleven
+from an explicit atomic-weight table instead of restating the finished
+numbers. No shipped system definition uses SO2, so nothing else moved.*
 
 An author-supplied `molarMass` **always wins**, including for preset
 names (your Argon can be heavy). Unknown name + no mass = `species-invalid`.
