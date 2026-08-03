@@ -6,24 +6,25 @@ namespace Engine.Sim.Tests;
 /// Phase 13a (addendum A11, PRECISION §43): pins Engine.Sim.CraterScaling.
 /// FromImpact against tools/gen_crater_reference.py's captured stdlib-Python
 /// output (CPython 3.14, math module only), scaling section, 2026-08-03.
-/// Formula: E = 0.5*m*v*v; R = K*(E/g)^0.25 (K=1.0e-2); depth = R*0.2;
+/// Formula: E = 0.5*m*v*v; R = K*(E/g)^0.25 (K=1.0e-1); depth = R*0.2;
 /// rim = depth*0.25.
 ///
-/// NOTE: the task-4 brief's worked example ("K=1.0e-2 ... gives R ~ 46.6 km"
-/// for the reference impactor) does not match the arithmetic as specified —
-/// the actual result is R = 4507.611767261893 m (~4.5 km), not tens-of-km.
-/// K=1.0e-2 is implemented verbatim per the brief's Step 3 code block; the
-/// mismatch between that constant and its own illustrative magnitude claim
-/// is flagged here and in the generator, not silently corrected.
+/// K=1.0e-1 ruled 2026-08-03: addendum A11 (docs/PROPOSAL-PHASE-13A-
+/// INTERFACE-ADDENDUM.md §3.5, ratified) requires the spec §14 reference
+/// impactor to land in the "tens-of-km class". The task-4 plan's original
+/// literal (K=1.0e-2) gave R=4507.6 m (~4.5 km) instead -- an authoring
+/// error against the ratified addendum text, flagged rather than silently
+/// corrected in the initial implementation, then adjudicated to K=1.0e-1
+/// (R=45076.1 m, ~45 km -- satisfies A11).
 public class CraterScalingTests
 {
     // Reference: tools/gen_crater_reference.py (CPython 3.14, stdlib only,
-    // math module), scaling section, 2026-08-03. (massKg, speed, gravity,
-    // expectedRadius, expectedDepth, expectedRim).
+    // math module), scaling section, K=1.0e-1, 2026-08-03. (massKg, speed,
+    // gravity, expectedRadius, expectedDepth, expectedRim).
     [Theory]
-    [InlineData(2.5e15, 18000.0, 9.81, 4507.611767261893, 901.5223534523786, 225.38058836309466)]  // spec §14 reference impactor
-    [InlineData(1e12, 11000.0, 9.81, 498.335231086617, 99.6670462173234, 24.91676155433085)]
-    [InlineData(5e14, 30000.0, 3.7, 4965.868312370315, 993.173662474063, 248.29341561851575)]
+    [InlineData(2.5e15, 18000.0, 9.81, 45076.11767261894, 9015.223534523788, 2253.805883630947)]  // spec §14 reference impactor
+    [InlineData(1e12, 11000.0, 9.81, 4983.35231086617, 996.6704621732341, 249.16761554330853)]
+    [InlineData(5e14, 30000.0, 3.7, 49658.683123703144, 9931.73662474063, 2482.9341561851575)]
     public void FromImpact_MatchesReference(double massKg, double speed, double gravity,
         double expectedRadius, double expectedDepth, double expectedRim)
     {

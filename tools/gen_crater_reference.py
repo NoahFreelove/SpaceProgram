@@ -124,15 +124,24 @@ print(f"antipode result={antipode_result!r}")
 # Scaling section (addendum A11, PRECISION §43): CraterScaling.FromImpact.
 # Operation order MUST match Engine.Sim.CraterScaling.FromImpact exactly:
 #     energy = 0.5 * impactorMassKg * impactSpeed * impactSpeed
-#     radius = K * (energy / surfaceGravity) ** 0.25      # K = RadiusCoefficient = 1.0e-2
+#     radius = K * (energy / surfaceGravity) ** 0.25      # K = RadiusCoefficient = 1.0e-1
 #     depth  = radius * 0.2                                # DepthToRadiusRatio
 #     rim    = depth * 0.25                                # RimToDepthRatio
 # CPython's `**` and .NET's Math.Pow both resolve to libm pow on this
 # machine (verified empirically for the profile pipeline above; same
 # machine, same libm), so this reproduces bit-for-bit between the two
 # languages for every row below.
+#
+# K = 1.0e-1, ruled 2026-08-03 (adjudication of a discrepancy this generator
+# originally flagged): addendum A11 (docs/PROPOSAL-PHASE-13A-INTERFACE-
+# ADDENDUM.md §3.5, ratified) requires the spec §14 reference impactor
+# (m=2.5e15 kg, v=18000 m/s, g=9.81) to land in the "tens-of-km class".
+# K=1.0e-2 (the task-4 plan's literal) gave R=4507.6 m (~4.5 km) instead --
+# an authoring error in the plan against the ratified addendum text, not a
+# correct-but-surprising result. K=1.0e-1 gives R=45076.1 m (~45 km),
+# satisfying A11.
 # ---------------------------------------------------------------------------
-K = 1.0e-2              # CraterScaling.RadiusCoefficient
+K = 1.0e-1               # CraterScaling.RadiusCoefficient
 DEPTH_TO_RADIUS = 0.2    # CraterScaling.DepthToRadiusRatio
 RIM_TO_DEPTH = 0.25      # CraterScaling.RimToDepthRatio
 
@@ -166,18 +175,16 @@ for m, v, g in SCALING_CASES:
 # (paste-in step; regenerate this block if SCALING_CASES above changes)
 # ---------------------------------------------------------------------------
 # Scaling rows: (m, v, g, energy, radius, depth, rim) -- paste into CraterScalingTests
-# (2500000000000000.0, 18000.0, 9.81, 4.05e+23, 4507.611767261893, 901.5223534523786, 225.38058836309466),
-# (1000000000000.0, 11000.0, 9.81, 6.05e+19, 498.335231086617, 99.6670462173234, 24.91676155433085),
-# (500000000000000.0, 30000.0, 3.7, 2.25e+23, 4965.868312370315, 993.173662474063, 248.29341561851575),
+# (2500000000000000.0, 18000.0, 9.81, 4.05e+23, 45076.11767261894, 9015.223534523788, 2253.805883630947),
+# (1000000000000.0, 11000.0, 9.81, 6.05e+19, 4983.35231086617, 996.6704621732341, 249.16761554330853),
+# (500000000000000.0, 30000.0, 3.7, 2.25e+23, 49658.683123703144, 9931.73662474063, 2482.9341561851575),
 #
-# NOTE on the brief's worked example: task-4-brief.md / the interface
-# addendum (docs/PROPOSAL-PHASE-13A-INTERFACE-ADDENDUM.md §3.5) state that
-# K=1.0e-2 on the reference impactor (m=2.5e15 kg, v=18000 m/s, g=9.81)
-# "gives R ~ 46.6 km" landing in the "tens-of-km class" required by spec
-# §14. The arithmetic as specified (K * (E/g)**0.25, exactly as coded above
-# and in CraterScaling.FromImpact) instead gives R = 4507.6 m (~4.5 km) --
-# not tens-of-km. This is flagged, not silently corrected: K=1.0e-2 is
-# implemented verbatim per the task-4 brief's Step 3 code block (the
-# authoritative artifact), and this discrepancy between that value and its
-# own illustrative magnitude claim is reported to the architect rather than
-# adjusted unilaterally.
+# RESOLVED (2026-08-03): task-4-brief.md's Step 1 literal (K=1.0e-2) was an
+# authoring error against the ratified addendum A11 text (docs/PROPOSAL-
+# PHASE-13A-INTERFACE-ADDENDUM.md §3.5), which requires the spec §14
+# reference impactor to land in the "tens-of-km class". K=1.0e-2 gave
+# R=4507.6 m (~4.5 km), not tens-of-km; flagged rather than silently
+# corrected in the initial implementation. Adjudicated ruling: K=1.0e-1,
+# giving R=45076.1 m (~45 km) for the reference impactor -- satisfies A11.
+# All rows above regenerated at K=1.0e-1 and re-verified bit-identical
+# against .NET Math.Pow.
