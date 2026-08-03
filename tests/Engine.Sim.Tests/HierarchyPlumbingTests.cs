@@ -91,6 +91,24 @@ public class HierarchyPlumbingTests
         Assert.Equal(["B1", "A2"], b.Children.Select(c => c.Name));   // order-preserving append
     }
 
+    // Fix round 1 (task review, Important finding): a same-parent call must
+    // be a GUARANTEED no-op, not "remove + re-append" (which would silently
+    // move the MIDDLE child to the end). Task 6's transaction is expected to
+    // call SetParentInternal unconditionally for every recomputed body,
+    // including the common case where the parent didn't change.
+    [Fact]
+    public void SetParentInternal_SameParent_IsATrueNoOp_MiddleChildOrderUnchanged()
+    {
+        StarSystem sys = System();
+        CelestialBody a = sys["A"];
+        CelestialBody a2 = sys["A2"];   // the MIDDLE of [A1, A2, A3]
+
+        SetParent(a2, a);
+
+        Assert.Same(a, a2.Parent);
+        Assert.Equal(["A1", "A2", "A3"], a.Children.Select(c => c.Name));   // bit-unchanged, NOT [A1, A3, A2]
+    }
+
     [Fact]
     public void SetParentInternal_NullToParent_AttachesARootlessBody()
     {

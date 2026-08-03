@@ -421,14 +421,23 @@ public sealed class CelestialBody
     /// A null <paramref name="newParent"/> or a null current <see cref="Parent"/>
     /// simply skips that side's list operation — null-to-parent (a rootless
     /// body gaining one) and parent-to-null (a body becoming rootless) both
-    /// fall out of the same logic, no special-casing needed. Does NOT touch
-    /// <see cref="SoiRadius"/> or <see cref="Orbit"/> — the transaction
-    /// recomputes both separately (design record §8.2 steps 3–5) before or
-    /// after this call as it sees fit; this method is pointer/list surgery
-    /// only.
+    /// fall out of the same logic, no special-casing needed.
+    /// <see cref="ReferenceEquals"/>-same <paramref name="newParent"/> as the
+    /// CURRENT <see cref="Parent"/> is a GUARANTEED no-op (checked first,
+    /// before any list mutation): child order is load-bearing elsewhere in
+    /// this codebase (e.g. a Phase 11 "home body" convention walking
+    /// <see cref="Children"/> in document order), and Task 6's transaction
+    /// is expected to call this unconditionally for every body it
+    /// recomputes a parent for, including the common case where the parent
+    /// didn't actually change — that call must never silently reorder an
+    /// unrelated sibling list. Does NOT touch <see cref="SoiRadius"/> or
+    /// <see cref="Orbit"/> — the transaction recomputes both separately
+    /// (design record §8.2 steps 3–5) before or after this call as it sees
+    /// fit; this method is pointer/list surgery only.
     /// </summary>
     internal void SetParentInternal(CelestialBody? newParent)
     {
+        if (ReferenceEquals(newParent, Parent)) return;
         Parent?._children.Remove(this);
         newParent?._children.Add(this);
         Parent = newParent;
