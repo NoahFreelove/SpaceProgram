@@ -191,6 +191,147 @@ public class BodyStateControllerTests
         Assert.Equal(0, controller.Generation);
     }
 
+    // ---- AddCrater: B4's two new bounds (ratified 2026-08-03) ----------
+    //
+    // Shared with SaveGame.ValidateCrater via CraterValidation.FirstViolation
+    // (13b hygiene) — the same fixture ("P", radius 1.0e6 m, no atmosphere/
+    // terrain, so PhysicsAltitude freezes at the 2% default: 20 000 m) the
+    // five original checks above already use.
+
+    [Fact]
+    public void AddCrater_RefusesDepthAtOrBeyondBodyRadius_Atomically()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        CelestialBody body = system["P"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+
+        // Depth exactly at the body's radius (1.0e6 m): the ">=" boundary
+        // itself is refused, not just values beyond it (same inclusive
+        // convention as the existing hemisphere-arc check).
+        var overDeep = new Crater(Vec3d.UnitX, 1000.0, body.Radius, 100.0);
+        ArgumentException ex = Assert.Throws<ArgumentException>(
+            () => controller.AddCrater(body, overDeep));
+        Assert.Contains("depth", ex.Message);
+        Assert.Contains($"{body.Radius:R}", ex.Message);   // the offending bound, named
+        Assert.Empty(body.Craters);
+        Assert.Equal(0, controller.Generation);
+
+        // Comfortably over, too.
+        Assert.Throws<ArgumentException>(() => controller.AddCrater(
+            body, new Crater(Vec3d.UnitX, 1000.0, body.Radius * 2.0, 100.0)));
+        Assert.Empty(body.Craters);
+        Assert.Equal(0, controller.Generation);
+    }
+
+    [Fact]
+    public void AddCrater_RefusesRimPlusTerrainAtOrBeyondPhysicsAltitude_Atomically()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        CelestialBody body = system["P"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+        Assert.Equal(20_000.0, body.PhysicsAltitude);
+        Assert.Null(body.Terrain);   // terrainAmplitude contributes 0.0 here
+
+        // Rim height exactly at PhysicsAltitude (terrain amplitude 0): the
+        // ">=" boundary itself is refused.
+        var overTall = new Crater(Vec3d.UnitX, 1000.0, 500.0, body.PhysicsAltitude);
+        ArgumentException ex = Assert.Throws<ArgumentException>(
+            () => controller.AddCrater(body, overTall));
+        Assert.Contains("rim height", ex.Message);
+        Assert.Contains("physics altitude", ex.Message);
+        Assert.Contains($"{body.PhysicsAltitude:R}", ex.Message);   // the offending bound, named
+        Assert.Empty(body.Craters);
+        Assert.Equal(0, controller.Generation);
+
+        // Comfortably over, too.
+        Assert.Throws<ArgumentException>(() => controller.AddCrater(
+            body, new Crater(Vec3d.UnitX, 1000.0, 500.0, body.PhysicsAltitude * 2.0)));
+        Assert.Empty(body.Craters);
+        Assert.Equal(0, controller.Generation);
+    }
+
+    [Fact]
+    public void AddCrater_RimPlusTerrainAmplitude_BothContributeToTheBound()
+    {
+        // A body WITH terrain: the bound is rim + terrainAmplitude, not rim
+        // alone — a rim that is individually legal can still be refused once
+        // the body's own terrain relief is added in.
+        const string json = """
+            { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+              { "name": "T", "mu": 1.0e12, "radius": 1.0e6,
+                "terrain": { "seed": 1, "amplitude": 15000.0, "featureScale": 0.1, "octaves": 4 },
+                "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                           "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """;
+        StarSystem system = StarSystem.LoadFromJson(json);
+        var clock = new SimClock(0.02);
+        var vessels = new SimulationModeController(clock);
+        CelestialBody body = system["T"];
+        Assert.Equal(20_000.0, body.PhysicsAltitude);   // 2% default, no atmosphere
+        Assert.Equal(15_000.0, body.Terrain!.Value.AmplitudeMeters);
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+
+        // Rim 6000 m alone is well under 20 000 m, but 6000 + 15000 = 21000 m
+        // reaches beyond it.
+        Assert.Throws<ArgumentException>(() => controller.AddCrater(
+            body, new Crater(Vec3d.UnitX, 1000.0, 500.0, 6000.0)));
+        Assert.Empty(body.Craters);
+        Assert.Equal(0, controller.Generation);
+
+        // Rim 4000 m: 4000 + 15000 = 19000 m clears the same bound.
+        controller.AddCrater(body, new Crater(Vec3d.UnitX, 1000.0, 500.0, 4000.0));
+        Assert.Single(body.Craters);
+        Assert.Equal(1, controller.Generation);
+    }
+
+    [Fact]
+    public void AddCrater_AcceptsDemoScaleCrater_TwoOrdersOfMargin()
+    {
+        // The addendum's own claim ("existing demo craters pass with two
+        // orders of margin"), pinned directly against the demo's actual
+        // scenario numbers: Terra-scale body (radius 6.371e6 m, atmosphere
+        // top 140 000 m => PhysicsAltitude 140 000 m), crater in the
+        // ~29 km / 5.8 km / 1.45 km (radius/depth/rim) class
+        // (CraterScaling.FromImpact's shape: depth = 0.2*radius,
+        // rim = 0.05*radius).
+        const string json = """
+            { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+              { "name": "Terra", "mu": 3.986004418e14, "radius": 6.371e6,
+                "atmosphere": { "seaLevelDensity": 1.225, "scaleHeight": 8500.0,
+                  "topAltitude": 1.4e5, "composition": "N2/O2" },
+                "orbit": { "a": 1.496e11, "e": 0.0167, "i": 0, "raan": 0, "argPe": 0,
+                           "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """;
+        StarSystem system = StarSystem.LoadFromJson(json);
+        var clock = new SimClock(0.02);
+        var vessels = new SimulationModeController(clock);
+        CelestialBody terra = system["Terra"];
+        Assert.Equal(1.4e5, terra.PhysicsAltitude);
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+
+        controller.AddCrater(terra, new Crater(Vec3d.UnitX, 29_000.0, 5_800.0, 1_450.0));
+
+        Assert.Single(terra.Craters);
+        Assert.Equal(1, controller.Generation);
+    }
+
+    // ---- Owns (13b hygiene, addendum B6) --------------------------------
+
+    [Fact]
+    public void Owns_TrueForOwnSystem_FalseForForeign()
+    {
+        (StarSystem systemA, SimClock clock, SimulationModeController vessels) = NewWorld();
+        (StarSystem systemB, _, _) = NewWorld();
+        var controller = new BodyStateController(systemA, clock, vessels, 0UL);
+
+        MethodInfo owns = typeof(BodyStateController)
+            .GetMethod("Owns", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("Owns not found.");
+
+        Assert.True((bool)owns.Invoke(controller, [systemA])!);
+        Assert.False((bool)owns.Invoke(controller, [systemB])!);
+    }
+
     // ---- SetAtmosphere: A8 (species nulling) ---------------------------
 
     [Fact]

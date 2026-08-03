@@ -855,12 +855,120 @@ public class MuCascadeTests
 
         Vec3d bodyFixed = lander.LandedBodyFixedPosition;
         double touchdownSpeed = lander.TouchdownSpeed;
+        // P has no authored rotation here, so LandedState's velocity is
+        // ALWAYS exactly zero (Vessel.cs's zero-velocity branch) — a radial
+        // state with no orbital plane. RederiveDisplayOrbit's fallback is
+        // what fires below: the SHAPE (a, e, i, ...) stays exactly what it
+        // was on rails, only mu is patched (B6).
+        OrbitalElements orbitBeforeMutation = lander.Orbit;
 
         world.Bodies.SetMass(p, 1.05e16);
 
         Assert.Equal(VesselMode.Landed, lander.Mode);
         AssertBitEqual(bodyFixed, lander.LandedBodyFixedPosition, "Lander body-fixed position");
         AssertBitEqual(touchdownSpeed, lander.TouchdownSpeed, "Lander touchdown speed");
+        AssertBitEqual(1.05e16, lander.Orbit.GravitationalParameter,
+            "Lander display orbit mu (fallback path: P has no BodyRotation)");
+        AssertBitEqual(orbitBeforeMutation.SemiMajorAxis, lander.Orbit.SemiMajorAxis,
+            "Lander display orbit a (fallback keeps the shape verbatim)");
+        AssertBitEqual(orbitBeforeMutation.Eccentricity, lander.Orbit.Eccentricity,
+            "Lander display orbit e (fallback keeps the shape verbatim)");
+        Assert.Equal(1, world.Bodies.Generation);
+    }
+
+    // Same shape as CascadeSystemJson's P but WITH an authored rotation
+    // (default axis +Y, per StarSystem's Build) and no children — a LANDED
+    // vessel here has a genuine ω×r surface velocity, so its display Orbit
+    // gets the PRIMARY re-derivation path (real FromStateVectors), not the
+    // degenerate-state fallback the test above exercises.
+    private const string RotatingLandingSystemJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+          { "name": "P", "mu": 1.0e16, "radius": 1.0e6,
+            "rotation": { "period": 86400.0, "epochAngle": 0.0, "epoch": 0.0 },
+            "orbit": { "a": 1.0e10, "e": 0.1, "i": 0.2, "raan": 0.3, "argPe": 0.4,
+                       "meanAnomalyAtEpoch": 0.5, "epoch": 0 } } ] }
+        """;
+
+    [Fact]
+    public void SetMass_LandedVessel_DisplayOrbitFullyRederives_WhenBodyRotates()
+    {
+        World world = NewWorld(RotatingLandingSystemJson);
+        CelestialBody p = world["P"];
+        // Same descent fixture as SetMass_LandedVessel_Unaffected: periapsis
+        // 5.0e5 m inside P (radius 1.0e6 m), inclination 0 so the touchdown
+        // direction sits in the orbital (X-Z) plane, well away from the
+        // +Y spin axis — ω×r there is comfortably nonzero.
+        var elements = new OrbitalElements(
+            1.0e6, 0.5, 0.0, 0.0, 0.0, Math.PI, 0.0, 1.0e16);
+        var lander = new Vessel("Lander", p, elements);
+        world.Vessels.Register(lander);
+        int safety = 0;
+        while (lander.Mode != VesselMode.Landed && safety++ < 10_000)
+            world.Vessels.Advance(100);
+        Assert.Equal(VesselMode.Landed, lander.Mode);
+        Vec3d bodyFixed = lander.LandedBodyFixedPosition;
+        double touchdownSpeed = lander.TouchdownSpeed;
+
+        const double newMu = 1.05e16;
+        world.Bodies.SetMass(p, newMu);
+
+        // Mode/landed-state pins, same as the fallback-path test.
+        Assert.Equal(VesselMode.Landed, lander.Mode);
+        AssertBitEqual(bodyFixed, lander.LandedBodyFixedPosition, "Lander body-fixed position");
+        AssertBitEqual(touchdownSpeed, lander.TouchdownSpeed, "Lander touchdown speed");
+        AssertBitEqual(newMu, lander.Orbit.GravitationalParameter, "Lander display orbit mu");
+        // The REAL re-derivation, not the fallback: FromStateVectors at a
+        // rotating body's nonzero surface velocity produces elements whose
+        // shape has no reason to coincide with the original rails values.
+        Assert.NotEqual(1.0e6, lander.Orbit.SemiMajorAxis);
+        Assert.Equal(1, world.Bodies.Generation);
+    }
+
+    // ---- PHYSICS vessels: display orbit tracks mu' immediately (B6) -------
+
+    [Fact]
+    public void SetMass_PhysicsVessel_DisplayOrbitRefreshes_ToNewMu()
+    {
+        // The ledgered 13a finding (9% Period jump), pinned directly: the
+        // refresh must be IMMEDIATE — no save/load needed — and must not
+        // touch anything but the display Orbit. The save/load-specific half
+        // (no jump across a round trip) is pinned in Phase5Tests.
+        World world = NewWorld();
+        CelestialBody p = world["P"];
+        world.Clock.Advance(100);
+        Vessel vessel = Orbiter(world, p, "Cruiser", 2.0e8);
+        world.Vessels.SwitchToPhysics(vessel);
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+        Vec3d positionBefore = vessel.PhysicsPosition;
+        Vec3d velocityBefore = vessel.PhysicsVelocity;
+
+        const double newMu = 1.05e16;
+        world.Bodies.SetMass(p, newMu);
+
+        AssertBitEqual(newMu, vessel.Orbit.GravitationalParameter, "Cruiser display orbit mu");
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+        AssertBitEqual(positionBefore, vessel.PhysicsPosition, "Cruiser physics position (untouched)");
+        AssertBitEqual(velocityBefore, vessel.PhysicsVelocity, "Cruiser physics velocity (untouched)");
+        Assert.Equal(1, world.Bodies.Generation);
+    }
+
+    [Fact]
+    public void SetMass_RailsVessel_DisplayOrbitPath_Unaffected_AlreadyRederived()
+    {
+        // B6 adds two NEW capture buckets (physics/landed display orbit)
+        // alongside the EXISTING rails path; this pins that the rails path
+        // itself is untouched — same elements, same mode, same everything
+        // MuCascadeTests already asserts throughout this file.
+        World world = NewWorld();
+        CelestialBody p = world["P"];
+        world.Clock.Advance(100);
+        Vessel vessel = Orbiter(world, p, "Railer", 2.0e8);
+
+        const double newMu = 1.05e16;
+        world.Bodies.SetMass(p, newMu);
+
+        Assert.Equal(VesselMode.Rails, vessel.Mode);
+        AssertBitEqual(newMu, vessel.Orbit.GravitationalParameter, "Railer orbit mu");
         Assert.Equal(1, world.Bodies.Generation);
     }
 }

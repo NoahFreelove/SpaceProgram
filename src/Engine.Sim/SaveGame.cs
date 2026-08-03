@@ -48,6 +48,15 @@ public static class SaveGame
         ArgumentNullException.ThrowIfNull(clock);
         ArgumentNullException.ThrowIfNull(controller);
         ArgumentNullException.ThrowIfNull(bodyController);
+        // 13b hygiene (addendum B6): without this, Save would silently
+        // serialize 'system' alongside a DIFFERENT system's Generation and
+        // MasterSeed — two save files' body state and mutation counters
+        // stitched together with no error anywhere.
+        if (!bodyController.Owns(system))
+            throw new ArgumentException(
+                $"'bodyController' was built over a different StarSystem than 'system' " +
+                $"(root '{system.Root.Name}') — Save would silently serialize a body tree " +
+                "this controller was never given authority over.", nameof(bodyController));
 
         var vessels = new List<VesselDto>();
         foreach (Vessel vessel in controller.Vessels)
@@ -223,7 +232,8 @@ public static class SaveGame
             {
                 CraterDto c = craters[i];
                 var crater = new Crater(FromVec(c.Direction), c.Radius, c.Depth, c.RimHeight);
-                ValidateCrater(dto.Name, i, crater, body.Radius);
+                ValidateCrater(dto.Name, i, crater, body.Radius, body.PhysicsAltitude,
+                    body.Terrain?.AmplitudeMeters ?? 0.0);
                 body.AddCraterInternal(crater);
             }
         }
@@ -233,39 +243,24 @@ public static class SaveGame
     }
 
     /// <summary>Re-runs <see cref="BodyStateController.AddCrater"/>'s own
-    /// validation (unit direction within the 1e-12 band, radius finite,
-    /// &gt; 0 and &lt; the body's hemisphere arc π·radius, depth/rim
-    /// finite and &gt;= 0) against a crater loaded from JSON, before it ever
-    /// reaches <see cref="CelestialBody.AddCraterInternal"/>. Left
-    /// unchecked, a zero-direction/zero-radius crater divides by zero in
+    /// validation — <see cref="CraterValidation.FirstViolation"/>, the SAME
+    /// shared predicate (13b hygiene, addendum B4/B6), so load can never
+    /// accept a crater AddCrater would refuse or vice versa — against a
+    /// crater loaded from JSON, before it ever reaches
+    /// <see cref="CelestialBody.AddCraterInternal"/>. Left unchecked, a
+    /// zero-direction/zero-radius crater divides by zero in
     /// <see cref="CraterProfile.Evaluate"/> (0/0 = NaN) and poisons
     /// <see cref="CelestialBody.SurfaceRadiusAt"/> with NaN for every
     /// direction on the body, with no exception anywhere (fix round 1,
     /// finding 2).</summary>
-    private static void ValidateCrater(string bodyName, int index, in Crater crater, double bodyRadius)
+    private static void ValidateCrater(
+        string bodyName, int index, in Crater crater, double bodyRadius,
+        double physicsAltitude, double terrainAmplitude)
     {
-        double directionLengthSquared = crater.BodyFixedDirection.LengthSquared;
-        if (!double.IsFinite(directionLengthSquared) || Math.Abs(directionLengthSquared - 1.0) > 1e-12)
-            throw new InvalidDataException(
-                $"Body '{bodyName}' crater[{index}] direction has ‖d‖² = {directionLengthSquared:R}, " +
-                "not unit length (band |‖d‖²−1| ≤ 1e-12).");
-        if (!double.IsFinite(crater.RadiusMeters) || crater.RadiusMeters <= 0.0)
-            throw new InvalidDataException(
-                $"Body '{bodyName}' crater[{index}] radius {crater.RadiusMeters} m must be finite " +
-                "and > 0.");
-        double maxRadius = Math.PI * bodyRadius;
-        if (crater.RadiusMeters >= maxRadius)
-            throw new InvalidDataException(
-                $"Body '{bodyName}' crater[{index}] radius {crater.RadiusMeters} m reaches or " +
-                $"exceeds the body's hemisphere arc (π·radius = {maxRadius:R} m).");
-        if (!double.IsFinite(crater.DepthMeters) || crater.DepthMeters < 0.0)
-            throw new InvalidDataException(
-                $"Body '{bodyName}' crater[{index}] depth {crater.DepthMeters} m must be finite " +
-                "and >= 0.");
-        if (!double.IsFinite(crater.RimHeightMeters) || crater.RimHeightMeters < 0.0)
-            throw new InvalidDataException(
-                $"Body '{bodyName}' crater[{index}] rim height {crater.RimHeightMeters} m must be " +
-                "finite and >= 0.");
+        string? violation = CraterValidation.FirstViolation(
+            crater, bodyRadius, physicsAltitude, terrainAmplitude);
+        if (violation is not null)
+            throw new InvalidDataException($"Body '{bodyName}' crater[{index}]: {violation}.");
     }
 
     private static readonly JsonSerializerOptions Options = new()

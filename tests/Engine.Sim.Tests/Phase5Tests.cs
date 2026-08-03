@@ -494,4 +494,108 @@ public class Phase5Tests
             () => SaveGame.Load(corrupted));
         Assert.Contains("crater[0]", ex.Message);
     }
+
+    [Fact]
+    public void Load_RejectsAnOverDeepCrater_LikeAddCraterWould_B4()
+    {
+        // The SAME shared predicate (CraterValidation.FirstViolation) that
+        // guards AddCrater guards load too (13b hygiene, addendum B4) — a
+        // depth at or beyond the body's own radius must be refused on load,
+        // not applied silently.
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        string json = SaveGame.Save(system, clock, controller, bodies);
+        Assert.Contains("\"Craters\": null", json);
+
+        // Same blind global replace as Load_RejectsAnInvalidCrater_LikeAdd
+        // CraterWould above: EVERY body's null Craters becomes this one
+        // crater. Root ("Helios", radius 6.96e8 m) is legal against it (a
+        // depth of Terra's radius clears Helios' own much larger one), so
+        // ApplyCraters accepts Root's copy harmlessly and recurses into
+        // Terra next — where depth == Terra.Radius trips the new B4 bound.
+        string corrupted = json.Replace("\"Craters\": null",
+            "\"Craters\": [ { \"Direction\": { \"X\": 1.0, \"Y\": 0.0, \"Z\": 0.0 }, " +
+            $"\"Radius\": 1000.0, \"Depth\": {terra.Radius:R}, \"RimHeight\": 100.0 }} ]");
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("Terra", ex.Message);
+        Assert.Contains("crater[0]", ex.Message);
+        Assert.Contains("depth", ex.Message);
+    }
+
+    // ------------------------------------------------------------------
+    // 13b hygiene (addendum B6): SaveGame.Save refuses a BodyStateController
+    // built over a DIFFERENT StarSystem than the one being saved.
+    // ------------------------------------------------------------------
+    [Fact]
+    public void Save_RefusesSystemControllerMismatch_ButMatchedPairSavesFine()
+    {
+        (StarSystem systemA, SimClock clockA, SimulationModeController controllerA) = World();
+        var bodiesA = new BodyStateController(systemA, clockA, controllerA, 0UL);
+        (StarSystem systemB, SimClock clockB, SimulationModeController controllerB) = World();
+
+        ArgumentException ex = Assert.Throws<ArgumentException>(
+            () => SaveGame.Save(systemB, clockB, controllerB, bodiesA));
+        Assert.Contains("bodyController", ex.Message);
+        Assert.Equal("bodyController", ex.ParamName);
+
+        // The matched pair still saves fine — the guard refuses a genuine
+        // mismatch, not every call.
+        string json = SaveGame.Save(systemA, clockA, controllerA, bodiesA);
+        Assert.NotNull(SaveGame.Load(json));
+    }
+
+    // ------------------------------------------------------------------
+    // 13b hygiene (addendum B6): the ledgered 13a finding, extended into a
+    // pin. A PHYSICS vessel's display Orbit used to keep whatever mu was
+    // frozen at mode entry until the NEXT save/load silently rewrote it —
+    // OrbitDto.ToElements always applies the parent's CURRENT mu, so a
+    // reload moved the displayed Period by ~9% with no real state change.
+    // This pins BOTH halves: the live refresh is immediate (no reload
+    // needed — MuCascadeTests.SetMass_PhysicsVessel_DisplayOrbitRefreshes_
+    // ToNewMu pins that half directly), and a save/load round trip no
+    // longer moves the Period AGAIN on top of it.
+    // ------------------------------------------------------------------
+    [Fact]
+    public void SetMass_PhysicsVessel_DisplayOrbitPeriod_DoesNotJumpAcrossSaveLoad()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        var elements = new OrbitalElements(
+            1.0e7, 0.1, 0.2, 0.3, 0.4, 0.0, clock.CurrentSeconds, terra.GravitationalParameter);
+        var vessel = new Vessel("Orbiter", terra, elements);
+        controller.Register(vessel);
+        controller.SwitchToPhysics(vessel);
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+
+        // Small, legal delta — same fixture as
+        // SaveV7_RoundTrip_ByteIdentical_ParentMuMutationWithChildren.
+        double newTerraMu = terra.GravitationalParameter * 1.0001;
+        bodies.SetMass(terra, newTerraMu);
+        AssertBitEqual(newTerraMu, vessel.Orbit.GravitationalParameter, "live Orbiter orbit mu");
+        double periodAfterMutation = vessel.Orbit.Period;
+
+        string save1 = SaveGame.Save(system, clock, controller, bodies);
+        SaveGame.LoadResult loaded = SaveGame.Load(save1);
+        Vessel loadedVessel = loaded.Controller.Vessels[0];
+
+        Assert.Equal(VesselMode.Physics, loadedVessel.Mode);
+        AssertBitEqual(newTerraMu, loadedVessel.Orbit.GravitationalParameter, "loaded Orbiter orbit mu");
+        // The pin: reload must not move the Period AGAIN. Before this fix,
+        // the live Orbit kept the OLD mu until Load's OrbitDto.ToElements
+        // forced the CURRENT one onto the SAME (a, e, i, ...) — a jump with
+        // no real state change. Now the live value already carries mu', so
+        // there is nothing left for reload to silently rewrite.
+        AssertBitEqual(periodAfterMutation, loadedVessel.Orbit.Period, "Orbiter orbit Period");
+
+        // Byte-identical round trip still holds (Task 8's own pin) with a
+        // PHYSICS vessel's display orbit in the mix.
+        string save2 = SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
+        Assert.Equal(save1, save2);
+    }
 }

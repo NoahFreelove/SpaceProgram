@@ -481,6 +481,29 @@ public sealed class Vessel
         Orbit = newElements;
     }
 
+    /// <summary>
+    /// Rewrites ONLY <see cref="Orbit"/> — <see cref="Mode"/>, the physics
+    /// state (<see cref="PhysicsPosition"/>/<see cref="PhysicsVelocity"/>),
+    /// and the landed state (<see cref="LandedBodyFixedPosition"/>/
+    /// <see cref="TouchdownSpeed"/>/<see cref="LandedBodyFixedOrientation"/>)
+    /// are all untouched (13b hygiene, addendum B6, post-ratification —
+    /// flagged in the task report). <see cref="Orbit"/> is authoritative
+    /// only in RAILS; in PHYSICS and LANDED it is display/save state that
+    /// nonetheless carries a μ, and <see cref="BodyStateController.SetMass"/>
+    /// is the one caller, using this to keep that μ in step with the
+    /// parent's current one. Before this mutator existed, a PHYSICS or
+    /// LANDED vessel's <see cref="Orbit"/> kept whatever μ was frozen at
+    /// mode entry until the NEXT save/load — <c>OrbitDto.ToElements</c>
+    /// always applies the parent's CURRENT μ, so a reload silently rewrote
+    /// the displayed elements out from under a live session (the 13a-ledgered
+    /// 9% <c>Period</c> jump). Not <see cref="EnterPhysics"/> or
+    /// <see cref="EnterLanded"/> — those are mode transitions; this is a
+    /// same-mode field update, the same shape as
+    /// <see cref="SetAttitudeInternal"/> or <see cref="SetLandedOrientationInternal"/>
+    /// below.
+    /// </summary>
+    internal void RefreshDisplayOrbitInternal(in OrbitalElements elements) => Orbit = elements;
+
     internal void ReparentPhysics(CelestialBody newParent, in Vec3d position, in Vec3d velocity)
     {
         Parent = newParent;

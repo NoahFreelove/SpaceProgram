@@ -105,48 +105,32 @@ public sealed class BodyStateController
     /// </remarks>
     /// <exception cref="ArgumentException"><paramref name="body"/> belongs
     /// to a different <see cref="StarSystem"/> than the one this controller
-    /// was built over; <paramref name="crater"/>'s
-    /// <see cref="Crater.BodyFixedDirection"/> is not unit length (band
-    /// |‖d‖²−1| ≤ 1e-12, the same spirit as the Phase 12 species-sum band,
-    /// PRECISION §43); its <see cref="Crater.RadiusMeters"/> is non-finite,
-    /// non-positive, or reaches/exceeds the body's hemisphere arc
+    /// was built over; or <paramref name="crater"/> violates
+    /// <see cref="CraterValidation.FirstViolation"/> — <see cref="Crater.BodyFixedDirection"/>
+    /// not unit length (band |‖d‖²−1| ≤ 1e-12, the same spirit as the Phase
+    /// 12 species-sum band, PRECISION §43); <see cref="Crater.RadiusMeters"/>
+    /// non-finite, non-positive, or reaches/exceeds the body's hemisphere arc
     /// (π·radius — no direction on the body could stay outside a crater
-    /// that large); or its <see cref="Crater.DepthMeters"/> /
-    /// <see cref="Crater.RimHeightMeters"/> is non-finite or negative.</exception>
+    /// that large); <see cref="Crater.DepthMeters"/> / <see cref="Crater.RimHeightMeters"/>
+    /// non-finite or negative; <see cref="Crater.DepthMeters"/> at or beyond
+    /// the body's <see cref="CelestialBody.Radius"/>; or
+    /// <see cref="Crater.RimHeightMeters"/> plus the body's terrain amplitude
+    /// at or beyond its <see cref="CelestialBody.PhysicsAltitude"/> (addendum
+    /// B4, ratified 2026-08-03 — a rim reaching the physics-forcing band
+    /// would leave rails unable to represent touchdown there).</exception>
     public void AddCrater(CelestialBody body, in Crater crater)
     {
         RequireMember(body);
 
-        double directionLengthSquared = crater.BodyFixedDirection.LengthSquared;
-        // !IsFinite must lead: Math.Abs(NaN - 1.0) is NaN, and NaN > 1e-12 is
-        // false, so a bare band check fails OPEN on a NaN component (task
-        // review finding 1) — matching the sibling radius/depth/rim checks'
-        // "!IsFinite || ..." shape closes that hole. Infinity does not need
-        // this (Math.Abs(Infinity - 1.0) > 1e-12 is true), but is folded into
-        // the same guard for one consistent message.
-        if (!double.IsFinite(directionLengthSquared) || Math.Abs(directionLengthSquared - 1.0) > 1e-12)
-            throw new ArgumentException(
-                $"Crater direction on '{body.Name}' has ‖d‖² = {directionLengthSquared:R}, " +
-                "not unit length (band |‖d‖²−1| ≤ 1e-12) — normalize the direction before " +
-                "calling AddCrater.", nameof(crater));
-        if (!double.IsFinite(crater.RadiusMeters) || crater.RadiusMeters <= 0.0)
-            throw new ArgumentException(
-                $"Crater radius {crater.RadiusMeters} m on '{body.Name}' must be finite and > 0.",
-                nameof(crater));
-        double maxRadius = Math.PI * body.Radius;
-        if (crater.RadiusMeters >= maxRadius)
-            throw new ArgumentException(
-                $"Crater radius {crater.RadiusMeters} m on '{body.Name}' reaches or exceeds " +
-                $"the body's hemisphere arc (π·radius = {maxRadius:R} m) — no direction on " +
-                "the body could stay outside it.", nameof(crater));
-        if (!double.IsFinite(crater.DepthMeters) || crater.DepthMeters < 0.0)
-            throw new ArgumentException(
-                $"Crater depth {crater.DepthMeters} m on '{body.Name}' must be finite and >= 0.",
-                nameof(crater));
-        if (!double.IsFinite(crater.RimHeightMeters) || crater.RimHeightMeters < 0.0)
-            throw new ArgumentException(
-                $"Crater rim height {crater.RimHeightMeters} m on '{body.Name}' must be " +
-                "finite and >= 0.", nameof(crater));
+        // The single shared predicate (13b hygiene, addendum B4/B6):
+        // SaveGame.ValidateCrater calls the exact same helper against the
+        // exact same seven checks, so the two can never drift out of
+        // lockstep again (they used to duplicate all five original checks
+        // verbatim — a ledgered dedup debt).
+        string? violation = CraterValidation.FirstViolation(
+            crater, body.Radius, body.PhysicsAltitude, body.Terrain?.AmplitudeMeters ?? 0.0);
+        if (violation is not null)
+            throw new ArgumentException($"Crater on '{body.Name}': {violation}.", nameof(crater));
 
         // Every check above ran before this line, so from here on nothing
         // is validation — it is application. The one residual throw past
@@ -269,9 +253,14 @@ public sealed class BodyStateController
     /// bit-exact by construction);</item>
     /// <item>hand the rails vessels' re-derived elements to the vessel
     /// chokepoint (<see cref="SimulationModeController.SetRailsOrbit"/>);
-    /// PHYSICS vessels are untouched — their state vectors already ARE the
+    /// PHYSICS vessels' state vectors are untouched — they already ARE the
     /// authoritative state — and LANDED vessels are body-fixed and
-    /// μ-blind;</item>
+    /// μ-blind in the same sense; both, however, get their
+    /// non-authoritative DISPLAY <see cref="Vessel.Orbit"/> re-derived from
+    /// that same state under μ′ and written through
+    /// <see cref="Vessel.RefreshDisplayOrbitInternal"/> (addendum B6 — kills
+    /// the 13a-ledgered 9% <c>Period</c> jump a save/load round trip used to
+    /// introduce silently);</item>
     /// <item>bump <see cref="Generation"/>, then re-predict through
     /// <see cref="SimulationModeController.RepredictForBodyChange"/>
     /// (direction BSC → SMC, as ruled).</item>
@@ -368,9 +357,12 @@ public sealed class BodyStateController
     /// below <paramref name="body"/>'s surface (check 8), which is
     /// <c>StarSystemValidator</c>'s <c>periapsis-below-surface</c> ERROR and
     /// therefore a save that can be written but never loaded. Separately —
-    /// not one of the eight — also thrown when a child's re-derived state has
-    /// no conic the engine can represent under the new μ. Nothing is mutated
-    /// and <see cref="Generation"/> does not move.</exception>
+    /// not one of the eight — also thrown when a child's, or a PHYSICS/LANDED
+    /// vessel's DISPLAY-orbit, re-derived state has no conic the engine can
+    /// represent under the new μ (theoretical for a vessel's own current
+    /// state, but not a stronger claim than the code supports — see
+    /// <see cref="Rederive"/>). Nothing is mutated and <see cref="Generation"/>
+    /// does not move.</exception>
     public void SetMass(CelestialBody body, double gravitationalParameter)
     {
         RequireMember(body);
@@ -436,6 +428,13 @@ public sealed class BodyStateController
         // guard throws, which mid-application would break atomicity).
         List<(Vessel Vessel, OrbitalElements Elements)> railsAroundBody = [];
         List<(Vessel Vessel, double Radius, bool Hyperbolic, Vec3d Position)> radiusChecks = [];
+        // B6 (addendum §3.4): PHYSICS/LANDED vessels parented directly to
+        // `body` have a non-authoritative display Orbit whose mu is about to
+        // go stale — captured here, alongside everything else, so a throw
+        // from Rederive still happens during capture (nothing has mutated
+        // yet), same as railsAroundBody's elements above.
+        List<(Vessel Vessel, OrbitalElements Elements)> physicsDisplayOrbit = [];
+        List<(Vessel Vessel, OrbitalElements Elements)> landedDisplayOrbit = [];
         List<(Vessel Vessel, CelestialBody Child, double Radius, double ChildSoiRadius, bool Hyperbolic)>
             aroundChild = [];
         List<(Vessel Vessel, double Distance)> aroundParent = [];
@@ -443,9 +442,21 @@ public sealed class BodyStateController
         foreach (Vessel vessel in _vessels.Vessels)
         {
             // LANDED is body-fixed: analytic in the rotating frame, with no
-            // conic and no dependence on mu at all (§3.6 step 4).
+            // conic and no dependence on mu at all for its ACTUAL state
+            // (§3.6 step 4) — untouched by membership checks, which is why
+            // this still `continue`s. Its DISPLAY Orbit is a different
+            // question (B6): the mu it carries just changed too, if it is
+            // parented directly to `body`.
             if (vessel.Mode == VesselMode.Landed)
+            {
+                if (ReferenceEquals(vessel.Parent, body))
+                {
+                    OrbitalState landedState = vessel.ParentRelativeState(t);
+                    landedDisplayOrbit.Add(
+                        (vessel, RederiveDisplayOrbit(landedState, newMu, t, vessel.Orbit)));
+                }
                 continue;
+            }
             if (ReferenceEquals(vessel.Parent, body))
             {
                 OrbitalState state = vessel.ParentRelativeState(t);
@@ -460,9 +471,14 @@ public sealed class BodyStateController
                 }
                 else
                 {
-                    // PHYSICS: the state vectors ARE the state, so there is
-                    // nothing to re-derive — only the membership to confirm.
+                    // PHYSICS: the state vectors ARE the authoritative
+                    // state, so there is nothing to re-derive for
+                    // MEMBERSHIP — only the radius to confirm. The DISPLAY
+                    // Orbit (B6) is a separate question, re-derived from
+                    // this same state under mu' below.
                     radiusChecks.Add((vessel, state.Position.Length, false, state.Position));
+                    physicsDisplayOrbit.Add(
+                        (vessel, RederiveDisplayOrbit(state, newMu, t, vessel.Orbit)));
                 }
             }
             else if (childSpheres.TryGetValue(vessel.Parent, out double occupiedSoiRadius))
@@ -622,6 +638,18 @@ public sealed class BodyStateController
         // class never touches Vessel's internals (Invariant 7).
         foreach ((Vessel vessel, OrbitalElements elements) in railsAroundBody)
             _vessels.SetRailsOrbit(vessel, elements);
+        // ---- step 4.5: PHYSICS/LANDED vessels' DISPLAY orbit only (B6,
+        // addendum §3.4). Mode, physics state, and landed state are all
+        // untouched — RefreshDisplayOrbitInternal writes ONLY Orbit — so
+        // this stops carrying the OLD mu that only a save/load round trip
+        // used to silently rewrite (the 13a-ledgered 9% Period jump:
+        // OrbitDto.ToElements always applies the parent's CURRENT mu on
+        // load, while the live Orbit kept whatever mu was frozen at mode
+        // entry until now).
+        foreach ((Vessel vessel, OrbitalElements elements) in physicsDisplayOrbit)
+            vessel.RefreshDisplayOrbitInternal(elements);
+        foreach ((Vessel vessel, OrbitalElements elements) in landedDisplayOrbit)
+            vessel.RefreshDisplayOrbitInternal(elements);
         // ---- step 5.
         Generation++;
         _vessels.RepredictForBodyChange(body);
@@ -643,6 +671,43 @@ public sealed class BodyStateController
             throw Refused(body, newMu,
                 $"the {what}'s state at t = {t:R} s has no conic the engine can represent " +
                 $"under the new mu ({ex.Message})", ex);
+        }
+    }
+
+    /// <summary>
+    /// A PHYSICS or LANDED vessel's non-authoritative DISPLAY <see cref="Vessel.Orbit"/>
+    /// under μ′ (B6, addendum §3.4) — osculating elements from
+    /// <paramref name="state"/> when that state actually determines an
+    /// orbital plane, falling back to patching just the stale μ on
+    /// <paramref name="currentOrbit"/> when it does not.
+    /// </summary>
+    /// <remarks>
+    /// Unlike <see cref="Rederive"/> (membership-critical: a failure there
+    /// means SetMass cannot even DECIDE whether the mutation is legal, so it
+    /// refuses the whole call), this is purely cosmetic — nothing here can
+    /// change what the eight checks decide. A radial state (h = 0) is not a
+    /// data error for a vessel: a LANDED vessel on a body with no authored
+    /// <see cref="BodyRotation"/> (<see cref="Vessel.ParentRelativeState"/>'s
+    /// zero-velocity branch, Vessel.cs:328-329) has this EVERY time by
+    /// construction, and one sitting exactly on a rotating body's pole has
+    /// it too (ω×r = 0 there) — refusing an unrelated μ change because some
+    /// vessel's CURRENT position has no orbital plane would be a usability
+    /// regression the addendum never asked for. The fallback is exactly the
+    /// minimal fix the 9% <c>Period</c>-jump bug actually needed: that bug
+    /// was always about the μ field going stale, never about the shape
+    /// (A, e, i, Ω, ω, M₀) of a display value nothing has ever claimed was
+    /// physically authoritative in PHYSICS or LANDED.
+    /// </remarks>
+    private static OrbitalElements RederiveDisplayOrbit(
+        in OrbitalState state, double newMu, double t, in OrbitalElements currentOrbit)
+    {
+        try
+        {
+            return OrbitalMechanics.FromStateVectors(state.Position, state.Velocity, newMu, t);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            return currentOrbit with { GravitationalParameter = newMu };
         }
     }
 
@@ -689,6 +754,17 @@ public sealed class BodyStateController
     /// save/load path, reached from within this assembly (no
     /// InternalsVisibleTo; house style).</summary>
     internal void RestoreGenerationInternal(long generation) => Generation = generation;
+
+    /// <summary>Whether <paramref name="system"/> IS (by reference) the
+    /// exact <see cref="StarSystem"/> this controller was built over — the
+    /// same identity check <see cref="RequireMember"/> applies to a body,
+    /// surfaced so <see cref="SaveGame.Save"/> can refuse a
+    /// controller/system mismatch BEFORE serializing a body tree this
+    /// controller was never given authority over (13b hygiene, addendum
+    /// B6). Internal — no InternalsVisibleTo (house style); the only
+    /// legitimate caller is <see cref="SaveGame"/>, reached from within this
+    /// assembly.</summary>
+    internal bool Owns(StarSystem system) => ReferenceEquals(_system, system);
 
     /// <summary>Refuses a null body, or one that is not a member of the
     /// <see cref="StarSystem"/> this controller was built over — the
