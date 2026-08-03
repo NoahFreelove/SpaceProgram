@@ -27,21 +27,6 @@ public sealed class CelestialBody
         rotation?.Validate();
         atmosphere?.Validate();
         terrain?.Validate();
-        // Phase 9b (pre-ratified): the surface may never poke out of the
-        // atmosphere — rails must always hit the forced-entry event before
-        // any surface exists to hit (the amplitude-vs-atmosphere property
-        // was flagged as unguarded JSON data by review wf_38cbf671).
-        if (atmosphere is { } a)
-        {
-            if (terrain is { } tr && tr.AmplitudeMeters >= a.TopAltitude)
-                throw new ArgumentException(
-                    $"Terrain amplitude {tr.AmplitudeMeters} m must stay below " +
-                    $"the atmosphere top {a.TopAltitude} m on '{name}'.");
-            if (seaLevelAltitude is { } sl && sl >= a.TopAltitude)
-                throw new ArgumentException(
-                    $"Sea level {sl} m must stay below the atmosphere top " +
-                    $"{a.TopAltitude} m on '{name}'.");
-        }
         if (seaLevelAltitude is { } sea
             && (!double.IsFinite(sea) || sea <= -radius))
             throw new ArgumentOutOfRangeException(nameof(seaLevelAltitude));
@@ -85,31 +70,69 @@ public sealed class CelestialBody
         PhysicsAltitude = physicsAltitude
             ?? atmosphere?.TopAltitude
             ?? DefaultPhysicsAltitudeFraction * radius;
+        // Phase 9b/round 7 (pre-ratified), extracted into
+        // ValidateAtmosphereAgainst for Phase 13a (design record addendum
+        // A8): the surface may never poke out of the atmosphere, nor may
+        // this body's frozen PhysicsAltitude ever sit below the atmosphere
+        // top — rails must always hit the forced-entry event before any
+        // surface/physics-forcing altitude exists to hit (amplitude-vs-
+        // atmosphere flagged as unguarded JSON data by review wf_38cbf671;
+        // the physics-altitude clause by review wf_a03022bb). Shared
+        // verbatim (same exception types, same message text) with
+        // BodyStateController.SetAtmosphere's re-validation of a candidate
+        // replacement atmosphere, via ValidateAtmosphereCandidateInternal.
+        ValidateAtmosphereAgainst(name, atmosphere, terrain, seaLevelAltitude, PhysicsAltitude);
         SoiRadius = parent is null
             ? double.PositiveInfinity
             : LaplaceSoiRadius(orbit!.Value.SemiMajorAxis,
                                gravitationalParameter, parent.GravitationalParameter);
 
-        // Two ways an explicit physics altitude can be quietly meaningless
-        // (review wf_a03022bb) — both are refused rather than accepted and
-        // ignored. Below the atmosphere top it can never fire, because
-        // Phase 7 forces physics at the air boundary first. Above the SOI it
-        // never releases, and the vessel is stuck at the 100x warp cap
-        // forever.
-        if (physicsAltitude is not null)
-        {
-            if (atmosphere is { } air && PhysicsAltitude < air.TopAltitude)
-                throw new ArgumentOutOfRangeException(nameof(physicsAltitude), PhysicsAltitude,
-                    $"'{name}' has air to {air.TopAltitude} m, which already forces physics; a " +
-                    "lower physics altitude could never take effect.");
-            if (PhysicsExitRadius >= SoiRadius)
-                throw new ArgumentOutOfRangeException(nameof(physicsAltitude), PhysicsAltitude,
-                    $"'{name}' would keep vessels in physics out to {PhysicsExitRadius:N0} m, " +
-                    $"beyond its sphere of influence ({SoiRadius:N0} m) — nothing could ever " +
-                    "return to rails.");
-        }
+        // An explicit physics altitude at or beyond the SOI is quietly
+        // meaningless (review wf_a03022bb): the vessel would be stuck at the
+        // 100x warp cap forever, never releasing back to rails. Only
+        // meaningful to check when explicit — a derived default never picks
+        // a value this large.
+        if (physicsAltitude is not null && PhysicsExitRadius >= SoiRadius)
+            throw new ArgumentOutOfRangeException(nameof(physicsAltitude), PhysicsAltitude,
+                $"'{name}' would keep vessels in physics out to {PhysicsExitRadius:N0} m, " +
+                $"beyond its sphere of influence ({SoiRadius:N0} m) — nothing could ever " +
+                "return to rails.");
 
         parent?._children.Add(this);
+    }
+
+    /// <summary>
+    /// The three atmosphere-shape checks the constructor enforces at build
+    /// time (Phase 9b / round 7): terrain amplitude, sea level, and this
+    /// body's frozen <see cref="PhysicsAltitude"/> must all stay strictly
+    /// below the atmosphere top, or rails could never hit the forced-entry
+    /// event before a surface/physics-forcing altitude exists to hit.
+    /// Shared verbatim — same exception types, same message text, at both
+    /// call sites — between the constructor and
+    /// <see cref="ValidateAtmosphereCandidateInternal"/>: Phase 13a's
+    /// <c>BodyStateController.SetAtmosphere</c> re-runs exactly this check
+    /// against a candidate replacement atmosphere before mutating anything
+    /// (design record addendum A8) — a body that could never have been
+    /// constructed this way can never be mutated into that shape either.
+    /// </summary>
+    private static void ValidateAtmosphereAgainst(
+        string name, AtmosphereModel? atmosphere, TerrainModel? terrain,
+        double? seaLevelAltitude, double physicsAltitude)
+    {
+        if (atmosphere is not { } a)
+            return;
+        if (terrain is { } tr && tr.AmplitudeMeters >= a.TopAltitude)
+            throw new ArgumentException(
+                $"Terrain amplitude {tr.AmplitudeMeters} m must stay below " +
+                $"the atmosphere top {a.TopAltitude} m on '{name}'.");
+        if (seaLevelAltitude is { } sl && sl >= a.TopAltitude)
+            throw new ArgumentException(
+                $"Sea level {sl} m must stay below the atmosphere top " +
+                $"{a.TopAltitude} m on '{name}'.");
+        if (physicsAltitude < a.TopAltitude)
+            throw new ArgumentOutOfRangeException(nameof(physicsAltitude), physicsAltitude,
+                $"'{name}' has air to {a.TopAltitude} m, which already forces physics; a " +
+                "lower physics altitude could never take effect.");
     }
 
     /// <summary>Laplace sphere-of-influence radius a·(μ/μ_parent)^(2/5),
@@ -285,6 +308,23 @@ public sealed class CelestialBody
     internal void SetGravitationalParameterInternal(double mu) => GravitationalParameter = mu;
 
     internal void SetOrbitInternal(in OrbitalElements elements) => Orbit = elements;
+
+    /// <summary>
+    /// Re-runs <see cref="ValidateAtmosphereAgainst"/> against THIS body's
+    /// current <see cref="Terrain"/>/<see cref="SeaLevelAltitude"/>/
+    /// <see cref="PhysicsAltitude"/> for a candidate replacement atmosphere,
+    /// throwing exactly what the constructor would have thrown had the body
+    /// been built with <paramref name="candidate"/> from the start (design
+    /// record addendum A8). Called by
+    /// <c>BodyStateController.SetAtmosphere</c> BEFORE
+    /// <see cref="SetAtmosphereInternal"/> — nothing on this body changes
+    /// until <paramref name="candidate"/> passes every check. Unlike the
+    /// other four mutators this is not itself a mutator (no state changes),
+    /// but it is internal for the same reason: only the chokepoint may call
+    /// it, immediately before the matching internal setter.
+    /// </summary>
+    internal void ValidateAtmosphereCandidateInternal(AtmosphereModel? candidate) =>
+        ValidateAtmosphereAgainst(Name, candidate, Terrain, SeaLevelAltitude, PhysicsAltitude);
 
     /// <summary>Dumb setter. Also nulls <see cref="AtmosphereSpecies"/> (A8):
     /// the authored species list describes the atmosphere it was derived

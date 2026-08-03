@@ -1,0 +1,321 @@
+using System;
+using System.Reflection;
+using Engine.Core;
+using Xunit;
+
+namespace Engine.Sim.Tests;
+
+/// <summary>Phase 13a Task 5 (design record §0.2/§5, addendum §3.3):
+/// <see cref="BodyStateController"/>, Invariant 7's second chokepoint —
+/// the Generation counter, AddCrater, and SetAtmosphere subset (SetMass
+/// ships in Task 6). Bodies are built via <see cref="StarSystem.LoadFromJson"/>
+/// with minimal inline JSON, same pattern as
+/// <see cref="CelestialBodyMutabilityTests"/>; <see cref="BodyStateController"/>'s
+/// public surface needs no reflection, only its Task-8-only
+/// RestoreGenerationInternal does (no InternalsVisibleTo, house style).</summary>
+public class BodyStateControllerTests
+{
+    // Minimal airless system: root star + one child body "P", radius 1.0e6 m,
+    // no atmosphere/terrain/sea level/explicit physicsAltitude — so
+    // PhysicsAltitude freezes at the 2% default (20 000 m), matching the
+    // A8 controller-ruling scenario exactly (CelestialBodyMutabilityTests'
+    // AirlessSystemJson pattern).
+    private const string AirlessSystemJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8,
+          "children": [
+            { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+          ] }
+        """;
+
+    private static (StarSystem System, SimClock Clock, SimulationModeController Vessels) NewWorld(
+        string json = AirlessSystemJson)
+    {
+        StarSystem system = StarSystem.LoadFromJson(json);
+        var clock = new SimClock(0.02);
+        var vessels = new SimulationModeController(clock);
+        return (system, clock, vessels);
+    }
+
+    // Physical-form atmosphere authoring (AtmosphereDerivationTests.PhysicalTerra /
+    // CelestialBodyMutabilityTests.PhysicalAtmosphereJson pattern): the only way
+    // to get a body whose AtmosphereSpecies starts genuinely non-null, so A8's
+    // clearing rule through the chokepoint is actually exercised.
+    private const string PhysicalAtmosphereJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+          { "name": "Terra2", "mu": 3.986004418e14, "radius": 6.371e6,
+            "orbit": { "a": 1.5e11, "e": 0.01, "i": 0, "raan": 0, "argPe": 0,
+                       "meanAnomalyAtEpoch": 0, "epoch": 0 },
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0,
+              "topAltitude": 1.4e5,
+              "species": [ { "name": "N2", "molarFraction": 0.78 },
+                           { "name": "O2", "molarFraction": 0.22 } ] } } ] }
+        """;
+
+    // ---- ctor -------------------------------------------------------------
+
+    [Fact]
+    public void Ctor_ThrowsOnNullArguments()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+
+        Assert.Throws<ArgumentNullException>(
+            () => new BodyStateController(null!, clock, vessels, 0UL));
+        Assert.Throws<ArgumentNullException>(
+            () => new BodyStateController(system, null!, vessels, 0UL));
+        Assert.Throws<ArgumentNullException>(
+            () => new BodyStateController(system, clock, null!, 0UL));
+    }
+
+    [Fact]
+    public void MasterSeed_IsStoredAndExposed_NotDrawnFrom()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        var controller = new BodyStateController(system, clock, vessels, 123456789UL);
+        Assert.Equal(123456789UL, controller.MasterSeed);
+    }
+
+    // ---- Generation ---------------------------------------------------
+
+    [Fact]
+    public void Generation_StartsAtZero_BumpsPerMutation()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        CelestialBody body = system["P"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+        Assert.Equal(0, controller.Generation);
+
+        controller.AddCrater(body, new Crater(Vec3d.UnitX, 1000.0, 500.0, 100.0));
+        Assert.Equal(1, controller.Generation);
+
+        // TopAltitude 5000 m stays below the body's frozen 20 000 m physics
+        // altitude, so this SetAtmosphere succeeds.
+        controller.SetAtmosphere(body, new AtmosphereModel(1.2, 8000.0, 5000.0, "N2"));
+        Assert.Equal(2, controller.Generation);
+    }
+
+    [Fact]
+    public void RestoreGenerationInternal_SetsGeneration_ForSaveLoad()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+        Assert.Equal(0, controller.Generation);
+
+        MethodInfo method = typeof(BodyStateController)
+            .GetMethod("RestoreGenerationInternal", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("RestoreGenerationInternal not found.");
+        method.Invoke(controller, [42L]);
+
+        Assert.Equal(42, controller.Generation);
+    }
+
+    // ---- AddCrater ------------------------------------------------------
+
+    [Fact]
+    public void AddCrater_Validates_Refuses_Atomically()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        CelestialBody body = system["P"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+
+        void AssertRefused(Crater bad)
+        {
+            Assert.Throws<ArgumentException>(() => controller.AddCrater(body, bad));
+            Assert.Empty(body.Craters);
+            Assert.Equal(0, controller.Generation);
+        }
+
+        // Non-unit direction: |‖(2,0,0)‖² − 1| = 3, far outside the 1e-12 band.
+        AssertRefused(new Crater(new Vec3d(2.0, 0.0, 0.0), 1000.0, 500.0, 100.0));
+        // Non-finite radius.
+        AssertRefused(new Crater(Vec3d.UnitX, double.NaN, 500.0, 100.0));
+        // Non-positive radius.
+        AssertRefused(new Crater(Vec3d.UnitX, 0.0, 500.0, 100.0));
+        AssertRefused(new Crater(Vec3d.UnitX, -1.0, 500.0, 100.0));
+        // Radius at/over the hemisphere arc (π·R, R = 1.0e6): the ">=" boundary
+        // itself is refused, not just values beyond it.
+        AssertRefused(new Crater(Vec3d.UnitX, Math.PI * body.Radius, 500.0, 100.0));
+        // Non-finite / negative depth.
+        AssertRefused(new Crater(Vec3d.UnitX, 1000.0, double.PositiveInfinity, 100.0));
+        AssertRefused(new Crater(Vec3d.UnitX, 1000.0, -1.0, 100.0));
+        // Non-finite / negative rim height.
+        AssertRefused(new Crater(Vec3d.UnitX, 1000.0, 500.0, double.NaN));
+        AssertRefused(new Crater(Vec3d.UnitX, 1000.0, 500.0, -1.0));
+
+        Assert.Empty(body.Craters);
+        Assert.Equal(0, controller.Generation);
+    }
+
+    [Fact]
+    public void AddCrater_UnitDirectionBand_AcceptsWithinBandRefusesOutside()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        CelestialBody body = system["P"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+
+        // Exactly unit length: accepted.
+        controller.AddCrater(body, new Crater(Vec3d.UnitX, 1000.0, 500.0, 100.0));
+        Assert.Single(body.Craters);
+        Assert.Equal(1, controller.Generation);
+
+        // |‖d‖² − 1| = 1e-6, outside the documented 1e-12 band: refused.
+        var justOutside = new Vec3d(Math.Sqrt(1.0 + 1.0e-6), 0.0, 0.0);
+        Assert.Throws<ArgumentException>(
+            () => controller.AddCrater(body, new Crater(justOutside, 1000.0, 500.0, 100.0)));
+        Assert.Single(body.Craters);   // unchanged
+        Assert.Equal(1, controller.Generation);   // unchanged
+    }
+
+    [Fact]
+    public void AddCrater_ForeignBody_Throws()
+    {
+        (StarSystem systemA, SimClock clock, SimulationModeController vessels) = NewWorld();
+        (StarSystem systemB, _, _) = NewWorld();
+        var controller = new BodyStateController(systemA, clock, vessels, 0UL);
+        CelestialBody foreignBody = systemB["P"];
+
+        Assert.Throws<ArgumentException>(() => controller.AddCrater(
+            foreignBody, new Crater(Vec3d.UnitX, 1000.0, 500.0, 100.0)));
+        Assert.Empty(foreignBody.Craters);
+        Assert.Equal(0, controller.Generation);
+    }
+
+    // ---- SetAtmosphere: A8 (species nulling) ---------------------------
+
+    [Fact]
+    public void SetAtmosphere_NullsSpecies_AndBumps()
+    {
+        StarSystem system = StarSystem.LoadFromJson(PhysicalAtmosphereJson);
+        var clock = new SimClock(0.02);
+        var vessels = new SimulationModeController(clock);
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+        CelestialBody body = system["Terra2"];
+        Assert.NotNull(body.AtmosphereSpecies);   // starts populated (A8 precondition)
+
+        var replacement = new AtmosphereModel(1.2, 8000.0, 1.0e5, "N2/O2");
+        controller.SetAtmosphere(body, replacement);
+
+        Assert.Equal(replacement, body.Atmosphere);
+        Assert.Null(body.AtmosphereSpecies);   // A8: replacing the atmosphere clears it
+        Assert.Equal(1, controller.Generation);
+
+        controller.SetAtmosphere(body, null);
+        Assert.Null(body.Atmosphere);
+        Assert.Null(body.AtmosphereSpecies);
+        Assert.Equal(2, controller.Generation);
+    }
+
+    [Fact]
+    public void SetAtmosphere_ForeignBody_Throws()
+    {
+        (StarSystem systemA, SimClock clock, SimulationModeController vessels) = NewWorld();
+        (StarSystem systemB, _, _) = NewWorld();
+        var controller = new BodyStateController(systemA, clock, vessels, 0UL);
+        CelestialBody foreignBody = systemB["P"];
+
+        Assert.Throws<ArgumentException>(() => controller.SetAtmosphere(
+            foreignBody, new AtmosphereModel(1.2, 8000.0, 5000.0, "N2")));
+        Assert.Null(foreignBody.Atmosphere);
+        Assert.Equal(0, controller.Generation);
+    }
+
+    [Fact]
+    public void SetAtmosphere_RejectsOwnInvalidShape_LikeAtmosphereModelValidate()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        CelestialBody body = system["P"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+
+        // SeaLevelDensity <= 0: AtmosphereModel.Validate()'s own check, re-run
+        // before the body-shape checks — the chokepoint validates the
+        // candidate on its own terms too, not just against the body.
+        Assert.Throws<ArgumentException>(() => controller.SetAtmosphere(
+            body, new AtmosphereModel(0.0, 8000.0, 5000.0, "N2")));
+        Assert.Null(body.Atmosphere);
+        Assert.Equal(0, controller.Generation);
+    }
+
+    // ---- SetAtmosphere: A8 controller ruling — ctor re-validation ------
+
+    [Fact]
+    public void SetAtmosphere_RerunsCtorValidation_RefusesAtomically()
+    {
+        // Airless body, PhysicsAltitude frozen at the 2% default:
+        // 0.02 * 1.0e6 = 20 000 m (no explicit physicsAltitude, no atmosphere
+        // at construction).
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld();
+        CelestialBody body = system["P"];
+        Assert.Equal(20_000.0, body.PhysicsAltitude);
+        Assert.Null(body.Atmosphere);
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+
+        // TopAltitude 30 000 m > the frozen 20 000 m physics altitude: the
+        // ctor's own verdict would have been "has air to 30000 m, which
+        // already forces physics" had the body been built this way from the
+        // start (CelestialBody.cs' extracted ValidateAtmosphereAgainst).
+        var badAtmosphere = new AtmosphereModel(1.2, 8000.0, 30_000.0, "N2");
+
+        ArgumentOutOfRangeException ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => controller.SetAtmosphere(body, badAtmosphere));
+        Assert.Contains("already forces physics", ex.Message);
+
+        // Body-unchanged, no bump (atomic refusal).
+        Assert.Null(body.Atmosphere);
+        Assert.Null(body.AtmosphereSpecies);
+        Assert.Equal(0, controller.Generation);
+    }
+
+    [Fact]
+    public void SetAtmosphere_RerunsCtorValidation_TerrainAmplitudeViolation_Throws()
+    {
+        // Terrain-only body (no atmosphere at construction — the ctor's own
+        // terrain-vs-atmosphere check never fires there, since it is gated on
+        // atmosphere being non-null at build time). Adding an atmosphere here
+        // is the FIRST time this combination is ever checked.
+        const string json = """
+            { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+              { "name": "T", "mu": 1.0e12, "radius": 1.0e6,
+                "terrain": { "seed": 1, "amplitude": 5000.0, "featureScale": 0.1, "octaves": 4 },
+                "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                           "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """;
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld(json);
+        CelestialBody body = system["T"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+
+        // TopAltitude 3000 m <= terrain amplitude 5000 m.
+        var badAtmosphere = new AtmosphereModel(1.2, 8000.0, 3000.0, "N2");
+
+        ArgumentException ex = Assert.Throws<ArgumentException>(
+            () => controller.SetAtmosphere(body, badAtmosphere));
+        Assert.Contains("Terrain amplitude 5000", ex.Message);
+        Assert.Null(body.Atmosphere);
+        Assert.Equal(0, controller.Generation);
+    }
+
+    [Fact]
+    public void SetAtmosphere_RerunsCtorValidation_SeaLevelViolation_Throws()
+    {
+        // Sea-level-only body (no atmosphere at construction — same
+        // never-checked-before-now reasoning as the terrain case above).
+        const string json = """
+            { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+              { "name": "S", "mu": 1.0e12, "radius": 1.0e6, "seaLevel": 2000.0,
+                "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                           "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] }
+            """;
+        (StarSystem system, SimClock clock, SimulationModeController vessels) = NewWorld(json);
+        CelestialBody body = system["S"];
+        var controller = new BodyStateController(system, clock, vessels, 0UL);
+
+        // TopAltitude 1000 m <= sea level 2000 m.
+        var badAtmosphere = new AtmosphereModel(1.2, 8000.0, 1000.0, "N2");
+
+        ArgumentException ex = Assert.Throws<ArgumentException>(
+            () => controller.SetAtmosphere(body, badAtmosphere));
+        Assert.Contains("Sea level 2000", ex.Message);
+        Assert.Null(body.Atmosphere);
+        Assert.Equal(0, controller.Generation);
+    }
+}
