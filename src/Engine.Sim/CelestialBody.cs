@@ -195,8 +195,9 @@ public sealed class CelestialBody
     /// <summary>Mean physical radius, meters (display/collision scale, not orbital data).</summary>
     public double Radius { get; }
 
-    /// <summary>Parent in the hierarchy; null for the root star.</summary>
-    public CelestialBody? Parent { get; }
+    /// <summary>Parent in the hierarchy; null for the root star. Mutable
+    /// only through <see cref="SetParentInternal"/> (Phase 13b, B10).</summary>
+    public CelestialBody? Parent { get; private set; }
 
     /// <summary>Rails elements around <see cref="Parent"/>; null for the root.
     /// Mutable only through <see cref="SetOrbitInternal"/> (Phase 13a).</summary>
@@ -392,4 +393,58 @@ public sealed class CelestialBody
             if (_craters[i].RadiusMeters < _craters[drop].RadiusMeters) drop = i;
         _craters.RemoveAt(drop);
     }
+
+    // ---- chokepoint-only mutators (Phase 13b, B10) -----------------------
+    //
+    // A body's place in the hierarchy used to be fixed at construction time
+    // (Parent assigned once in the ctor, _children append-only). Phase 13b's
+    // disruption/reparent transaction (BodyTransaction.Commit, Task 6) needs
+    // to move a body under a different parent after construction — e.g. an
+    // SOI-membership recompute, or a disrupted body's survivors reparented
+    // elsewhere — and to add/remove bodies from the system entirely
+    // (StarSystem.AddBodyInternal / RemoveBodyInternal, below). These mirror
+    // the group above: DUMB, chokepoint-trusting, no validation of their own
+    // (no cycle check, no SOI/orbit recompute — the transaction recomputes
+    // those separately, under the new parent's μ, and validates the RESULT
+    // hierarchy before ever calling these). Internal so no game code can
+    // bypass the chokepoint; from outside this assembly the hierarchy is
+    // read-only. NOTHING calls these yet — Task 6 is the first caller.
+
+    /// <summary>
+    /// Moves this body to <paramref name="newParent"/> (or to/from
+    /// rootless), fixing <see cref="Children"/> on BOTH sides: removes this
+    /// body from its CURRENT <see cref="Parent"/>'s list first (order of the
+    /// remaining siblings is preserved — an ordinary list removal shifts
+    /// later entries down, it never reorders them), then appends this body
+    /// to <paramref name="newParent"/>'s list (order-preserving: always at
+    /// the end, never re-sorted), then updates <see cref="Parent"/> itself.
+    /// A null <paramref name="newParent"/> or a null current <see cref="Parent"/>
+    /// simply skips that side's list operation — null-to-parent (a rootless
+    /// body gaining one) and parent-to-null (a body becoming rootless) both
+    /// fall out of the same logic, no special-casing needed. Does NOT touch
+    /// <see cref="SoiRadius"/> or <see cref="Orbit"/> — the transaction
+    /// recomputes both separately (design record §8.2 steps 3–5) before or
+    /// after this call as it sees fit; this method is pointer/list surgery
+    /// only.
+    /// </summary>
+    internal void SetParentInternal(CelestialBody? newParent)
+    {
+        Parent?._children.Remove(this);
+        newParent?._children.Add(this);
+        Parent = newParent;
+    }
+
+    /// <summary>
+    /// Removes <paramref name="child"/> from THIS body's <see cref="Children"/>
+    /// list only (order of the remaining children is preserved, same
+    /// shift-down as <see cref="SetParentInternal"/>). Does NOT touch
+    /// <paramref name="child"/>'s own <see cref="Parent"/> — this is the
+    /// list-side half of removing a body from the system entirely (see
+    /// <see cref="StarSystem.RemoveBodyInternal"/>, which requires the
+    /// caller to have already detached every child), where the removed
+    /// object is discarded rather than reparented. A genuine reparent
+    /// (the body survives and moves elsewhere) is <see cref="SetParentInternal"/>,
+    /// which updates both sides in one call.
+    /// </summary>
+    internal void DetachChildInternal(CelestialBody child) => _children.Remove(child);
 }

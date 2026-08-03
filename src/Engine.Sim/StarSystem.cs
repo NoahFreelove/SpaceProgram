@@ -49,6 +49,13 @@ public sealed class StarSystem
     public CelestialBody Root { get; }
 
     /// <summary>All bodies, including the root.</summary>
+    /// <remarks>A LIVE view over <c>_byName.Values</c> — its enumeration
+    /// order is Dictionary insertion/bucket order, NOT any tree or otherwise
+    /// deterministic order, and it can change across .NET versions or after
+    /// <see cref="AddBodyInternal"/>/<see cref="RemoveBodyInternal"/> churn.
+    /// This must never feed sim state: the Phase 13b transaction snapshots
+    /// the hierarchy by a deterministic pre-order tree walk, never by
+    /// iterating <see cref="Bodies"/> or <c>_byName</c> directly.</remarks>
     public IReadOnlyCollection<CelestialBody> Bodies => _byName.Values;
 
     /// <summary>Lookup by unique name; throws on unknown names.</summary>
@@ -56,6 +63,59 @@ public sealed class StarSystem
         _byName.TryGetValue(name, out CelestialBody? body)
             ? body
             : throw new KeyNotFoundException($"No body named '{name}'.");
+
+    // ---- chokepoint-only mutators (Phase 13b, B10) -----------------------
+    //
+    // Mirrors CelestialBody's mutator group (CelestialBody.cs, "chokepoint-
+    // only mutators (Phase 13b, B10)"): DUMB registry surgery only, no
+    // hierarchy wiring of its own — the transaction (BodyTransaction.Commit,
+    // Task 6) is responsible for CelestialBody.SetParentInternal /
+    // DetachChildInternal around these calls. Internal so no game code can
+    // bypass the chokepoint; from outside this assembly the registry is
+    // read-only (via Bodies / the indexer). NOTHING calls these yet.
+
+    /// <summary>
+    /// Registers <paramref name="body"/> under its <see cref="CelestialBody.Name"/>.
+    /// Throws if that name is already taken — a silent overwrite would leave
+    /// the previous body reachable by reference (e.g. a vessel's
+    /// <c>Parent</c>) while unreachable by name through this indexer, a
+    /// strictly worse failure than a loud, actionable throw.
+    /// </summary>
+    /// <remarks>See the <see cref="Bodies"/> ordering warning: this changes
+    /// dictionary enumeration order, which must never be relied upon.</remarks>
+    /// <exception cref="ArgumentException">A body named <c>body.Name</c> is
+    /// already registered.</exception>
+    internal void AddBodyInternal(CelestialBody body)
+    {
+        if (!_byName.TryAdd(body.Name, body))
+            throw new ArgumentException(
+                $"A body named '{body.Name}' is already registered in this system.",
+                nameof(body));
+    }
+
+    /// <summary>
+    /// Unregisters <paramref name="body"/> by name. The caller guarantees
+    /// <paramref name="body"/> has no children left (via
+    /// <see cref="CelestialBody.DetachChildInternal"/> on the affected
+    /// parent, or by having reparented them elsewhere first) — a body
+    /// removed from the registry while still linked from a parent's
+    /// <see cref="CelestialBody.Children"/> would be reachable from the tree
+    /// but not by name, an inconsistent hierarchy. This check is a
+    /// chokepoint-discipline BACKSTOP, not validation this method performs
+    /// on the caller's behalf.
+    /// </summary>
+    /// <remarks>See the <see cref="Bodies"/> ordering warning: this changes
+    /// dictionary enumeration order, which must never be relied upon.</remarks>
+    /// <exception cref="InvalidOperationException"><paramref name="body"/>
+    /// still has children attached.</exception>
+    internal void RemoveBodyInternal(CelestialBody body)
+    {
+        if (body.Children.Count > 0)
+            throw new InvalidOperationException(
+                $"Cannot remove '{body.Name}': it still has {body.Children.Count} " +
+                "child bodies attached — detach or reparent them first.");
+        _byName.Remove(body.Name);
+    }
 
     /// <summary>Parses a system definition from JSON text. Validates first
     /// (<see cref="StarSystemValidator"/>) and refuses the file with a single
