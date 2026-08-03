@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Engine.Core;
 using Xunit;
 
@@ -29,7 +30,15 @@ public class TouchdownEventTests
                      "argPe": 0.0, "meanAnomalyAtEpoch": 0.0, "epoch": 0.0 },
           "rotation": { "period": 86164.0, "epochAngle": 0.0, "epoch": 0.0 },
           "atmosphere": { "seaLevelDensity": 1.225, "scaleHeight": 8500.0,
-                          "topAltitude": 1.4e5, "composition": "N2/O2" }
+                          "topAltitude": 1.4e5, "composition": "N2/O2" },
+          "children": [
+            {
+              "name": "Moon", "mu": 4.9048695e12, "radius": 1.7374e6,
+              "orbit": { "a": 3.844e8, "e": 0.0, "i": 0.0, "raan": 0.0,
+                         "argPe": 0.0, "meanAnomalyAtEpoch": 0.0, "epoch": 0.0 },
+              "rotation": { "period": 2360591.5, "epochAngle": 0.0, "epoch": 0.0 }
+            }
+          ]
         }
       ]
     }
@@ -59,6 +68,36 @@ public class TouchdownEventTests
             ElementsAt(home, position, wind, 0.0), massKg: 500.0) { DragArea = 4.0 };
         controller.Register(vessel);
         return vessel;
+    }
+
+    /// <summary>Same gentle-drop shape as <see cref="DropLander"/>, on a
+    /// child body instead of the root: no atmosphere is needed for the
+    /// forced-physics entry (Phase 7 round 7's <c>PhysicsEntryRadius</c>
+    /// applies uniformly, atmosphere or not), only <see cref="moon"/>'s own
+    /// rotation for the co-rotating "wind" velocity that keeps the seed
+    /// state off the degenerate purely-radial orbit.</summary>
+    private static Vessel DropLanderOnMoon(CelestialBody moon, SimulationModeController controller)
+    {
+        Vec3d position = new(moon.Radius + 500.0, 0.0, 0.0);
+        Vec3d wind = moon.Rotation!.Value.SurfaceVelocityAt(position);
+        var vessel = new Vessel("MoonLander", moon,
+            ElementsAt(moon, position, wind, 0.0), massKg: 500.0);
+        controller.Register(vessel);
+        return vessel;
+    }
+
+    /// <summary>The mode controller's pending transition-event handle for one
+    /// vessel — reflection over the private <c>_transitionEvents</c> map,
+    /// house pattern (no <c>InternalsVisibleTo</c>), copied from
+    /// <c>MuCascadeTests.TransitionHandle</c>: the only way to observe
+    /// cancel-then-reschedule by HANDLE identity rather than by a pending
+    /// count a coincidental re-schedule would keep equal.</summary>
+    private static SimEventHandle? TransitionHandle(SimulationModeController controller, Vessel vessel)
+    {
+        var map = (Dictionary<Vessel, SimEventHandle>)typeof(SimulationModeController)
+            .GetField("_transitionEvents", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(controller)!;
+        return map.TryGetValue(vessel, out SimEventHandle? handle) ? handle : null;
     }
 
     [Fact]
@@ -120,6 +159,86 @@ public class TouchdownEventTests
         Assert.Equal(VesselMode.Landed, vessel.Mode);
         Assert.Equal(1, bodies.Generation);
         Assert.Single(home.Craters);
+    }
+
+    [Fact]
+    public void Touchdown_HandlerCallsSetMassOnLandedBodysParent_CompletesAndRepredictsOtherVessel()
+    {
+        // Whole-branch review item 3: the RISKIEST point on the
+        // cross-chokepoint reentrancy path the design explicitly permits
+        // (PRECISION §44 step 4/5 — BSC -> SMC is the one permitted call
+        // direction, never the reverse) is a Touchdown handler calling
+        // BodyStateController.SetMass WHILE SimulationModeController is
+        // still mid-notification for the very StepBy call that just landed
+        // this vessel. Landing happens on a MOON so the mutated body (its
+        // parent, Homeworld) has a child (Moon) whose elements the cascade
+        // must re-derive from a captured state vector, and a second,
+        // unrelated rails vessel orbiting that SAME child — "Watcher",
+        // around Moon, whose own elements are untouched by the cascade
+        // (Moon's own mu didn't change) — whose scheduled transition can
+        // ONLY be cancelled and rescheduled by the final
+        // RepredictForBodyChange sweep, not by the direct per-vessel
+        // rederivation loop. This is exactly the MoonProber role in
+        // MuCascadeTests.SetMass_Bumps_And_Repredicts (same handle-identity
+        // observation, copied here), chosen deliberately over a vessel
+        // around Homeworld itself so the pin cannot pass "by accident"
+        // through the OTHER (direct SetRailsOrbit) rescheduling path.
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody home = system["Homeworld"];
+        CelestialBody moon = system["Moon"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        Vessel lander = DropLanderOnMoon(moon, controller);
+
+        // A second, unrelated rails vessel around Moon: starts at apoapsis
+        // on a ~25 h period so it never transitions during this test's
+        // short drop, but its periapsis sits well under Moon's forced-entry
+        // radius (and its apoapsis comfortably inside Moon's SOI, both
+        // before and after the cascade shrinks it slightly), so Register
+        // schedules a REAL transition handle to observe cancel-then
+        // -reschedule on.
+        var watcherElements = new OrbitalElements(
+            1.0e7, 0.9, 0.2, 0.3, 0.4, Math.PI, clock.CurrentSeconds,
+            moon.GravitationalParameter);
+        var watcher = new Vessel("Watcher", moon, watcherElements, massKg: 1000.0);
+        controller.Register(watcher);
+
+        SimEventHandle? oldWatcherHandle = TransitionHandle(controller, watcher);
+        Assert.NotNull(oldWatcherHandle);
+        Assert.False(oldWatcherHandle!.Cancelled);
+
+        // Small, legal mu delta on the MOON's PARENT — clears all seven
+        // pre-mutation checks trivially: Homeworld's recomputed SOI only
+        // grows, Moon's apoapsis and Watcher's apoapsis both stay
+        // comfortably inside their (slightly shrunk, for Moon's) recomputed
+        // spheres, and the just-landed vessel is already VesselMode.Landed
+        // (mu-blind, excluded from every check) by the time this handler
+        // runs.
+        double newHomeMu = home.GravitationalParameter * 1.0001;
+        controller.Touchdown += args => bodies.SetMass(args.Body.Parent!, newHomeMu);
+
+        long safety = 0;
+        while (lander.Mode != VesselMode.Landed && safety++ < 200_000)
+            controller.Advance(1);
+
+        Assert.Equal(VesselMode.Landed, lander.Mode);
+        Assert.Equal(1, bodies.Generation);
+
+        Assert.Equal(newHomeMu, home.GravitationalParameter);
+        Assert.Equal(newHomeMu, moon.Orbit!.Value.GravitationalParameter);
+
+        Assert.True(oldWatcherHandle.Cancelled,
+            "the reentrant SetMass cascade did not cancel the other vessel's pending transition");
+        SimEventHandle? freshWatcherHandle = TransitionHandle(controller, watcher);
+        Assert.NotNull(freshWatcherHandle);
+        Assert.NotSame(oldWatcherHandle, freshWatcherHandle);
+        Assert.False(freshWatcherHandle!.Cancelled);
+
+        // No corruption left behind: a subsequent Advance still propagates
+        // normally (watcher stays on rails — its period is far longer than
+        // anything advanced here).
+        controller.Advance(1000);
+        Assert.Equal(VesselMode.Rails, watcher.Mode);
     }
 
     [Fact]

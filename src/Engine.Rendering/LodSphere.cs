@@ -348,7 +348,7 @@ public sealed class LodSphereGeometry
     public static bool PatchIntersectsCap(
         in LodPatchId id, in Vec3d capCenterBodyFixed, double capAngularRadius)
     {
-        if (capCenterBodyFixed.LengthSquared <= 0.0)
+        if (!double.IsFinite(capCenterBodyFixed.LengthSquared) || capCenterBodyFixed.LengthSquared <= 0.0)
             throw new ArgumentOutOfRangeException(nameof(capCenterBodyFixed));
         if (!double.IsFinite(capAngularRadius) || capAngularRadius < 0.0)
             throw new ArgumentOutOfRangeException(nameof(capAngularRadius));

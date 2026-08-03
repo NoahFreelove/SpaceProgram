@@ -211,4 +211,29 @@ public class LodCraterInvalidationTests
             }
         Assert.True(sawNonZeroHeight, "test patch must actually sample inside the crater");
     }
+
+    // ------------------------------------------------------------------
+    // Test 4 — whole-branch review finding (item 1): the cap-center guard
+    // must fail CLOSED, not open, on a NaN component. `NaN <= 0.0` is
+    // `false` in IEEE 754, so the ORIGINAL guard (`capCenterBodyFixed
+    // .LengthSquared <= 0.0`) let a NaN-bearing cap center flow into
+    // `Normalized()`/`Acos`, where it resolves to `angleBetweenCenters =
+    // NaN` and the final `<=` comparison silently evaluates to `false` —
+    // the predicate reports "no intersection" instead of throwing, so a
+    // crater-invalidation caller would silently skip patches instead of
+    // learning its cap center was garbage. The fix leads the guard with
+    // `!double.IsFinite(capCenterBodyFixed.LengthSquared) ||`, mirroring
+    // the very next line's pattern for `capAngularRadius` and the
+    // AddCrater precedent (PRECISION §43) that a non-finite crater
+    // direction must be refused, not silently propagated.
+    // ------------------------------------------------------------------
+    [Fact]
+    public void Predicate_Throws_WhenCapCenterHasANaNComponent()
+    {
+        var id = new LodPatchId(0, 3, 0, 0);
+        var capCenterWithNaN = new Vec3d(double.NaN, 0.0, 0.0);
+
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => LodSphereGeometry.PatchIntersectsCap(id, capCenterWithNaN, 0.1));
+    }
 }

@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- `Engine.Sim` must not contain the token `float` (Invariant 1; a guard test exists — keep it green).
+- `Engine.Sim` must not contain the token `float` (Invariant 1; enforced by a manual grep audit — keep it clean). *(Amended 2026-08-03 — whole-branch review Task 11's sweep found no automated float-token guard test anywhere in the suite; the enforcement has always been a manual grep, not a test. Correcting the claim above; a source-scan guard test is proposed for Phase 13b.)*
 - Engine.Sim is compile-time sealed from tests: NO `InternalsVisibleTo`; tests reach internals only via reflection (pattern: `tests/Engine.Sim.Tests/SystemValidationTests.cs`).
 - Exact-double comparisons in tests (`Assert.Equal(expected, actual)` with no tolerance) unless a pin explicitly states a relative bound.
 - Reference constants come ONLY from committed stdlib-Python generators (`tools/`), pasted from their `repr()` output with a provenance comment (e.g. `// tools/gen_crater_reference.py, CPython 3.12 stdlib only`). Never hand-typed decimal arithmetic.

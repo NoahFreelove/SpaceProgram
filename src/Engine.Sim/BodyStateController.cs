@@ -269,17 +269,20 @@ public sealed class BodyStateController
     /// over, or <paramref name="gravitationalParameter"/> is not finite
     /// and &gt; 0.</exception>
     /// <exception cref="InvalidOperationException">The new μ would change an
-    /// SOI membership, in any of the five ways a recomputed sphere can do it:
-    /// a child body or a registered RAILS/PHYSICS vessel leaving
+    /// SOI membership, in any of the ways enumerated by the seven
+    /// pre-mutation checks (PRECISION §44): a child body (check 1) or a
+    /// registered RAILS/PHYSICS vessel (check 3) leaving
     /// <paramref name="body"/>'s sphere; a vessel around the parent captured
-    /// by it; a grandchild body or a vessel around a direct child left
-    /// outside that child's recomputed sphere; a vessel around
-    /// <paramref name="body"/> captured by a direct child's grown sphere. Also
-    /// thrown when the new μ would leave a body's physics-exit radius at or
-    /// beyond its own sphere (the constructor's verdict, re-run against the
-    /// recomputed spheres), or a child on a conic the engine cannot
-    /// represent. Nothing is mutated and <see cref="Generation"/> does not
-    /// move.</exception>
+    /// by it (check 6); a grandchild body (check 2) or a vessel around a
+    /// direct child (check 5) left outside that child's recomputed sphere;
+    /// a vessel around <paramref name="body"/> captured by a direct child's
+    /// grown sphere (check 4); or the new μ leaving a body's physics-exit
+    /// radius at or beyond its own sphere (check 7 — the constructor's
+    /// verdict, re-run against the recomputed spheres). Separately — not one
+    /// of the seven, since no SOI membership is implicated — also thrown
+    /// when a child's re-derived state has no conic the engine can
+    /// represent under the new μ. Nothing is mutated and
+    /// <see cref="Generation"/> does not move.</exception>
     public void SetMass(CelestialBody body, double gravitationalParameter)
     {
         RequireMember(body);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using Engine.Core;
 using Engine.Sim;
 using Xunit;
@@ -8,6 +9,20 @@ namespace Engine.Sim.Tests;
 
 public class Phase5Tests
 {
+    // ---- reflection helper (house pattern; no InternalsVisibleTo — same
+    // as MuCascadeTests) ----------------------------------------------------
+
+    private static double LaplaceSoiRadius(double a, double mu, double parentMu) =>
+        (double)typeof(CelestialBody)
+            .GetMethod("LaplaceSoiRadius", BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [a, mu, parentMu])!;
+
+    private static void AssertBitEqual(double expected, double actual, string what) =>
+        Assert.True(
+            BitConverter.DoubleToInt64Bits(expected) == BitConverter.DoubleToInt64Bits(actual),
+            $"{what}: expected {expected:R} (bits {BitConverter.DoubleToInt64Bits(expected)}), " +
+            $"got {actual:R} (bits {BitConverter.DoubleToInt64Bits(actual)})");
+
     private const string SystemJson = """
         {
           "name": "Helios", "mu": 1.32712440018e20, "radius": 6.96e8,
@@ -352,6 +367,67 @@ public class Phase5Tests
         Assert.Equal(
             System.Text.Encoding.UTF8.GetBytes(save1),
             System.Text.Encoding.UTF8.GetBytes(save2));
+    }
+
+    // ------------------------------------------------------------------
+    // Whole-branch review item 4: the existing v7 round-trip mutates a LEAF
+    // body only (Luna, via ApplyTask8Mutations) — an empty cascade, since
+    // Luna has no children of its own to re-derive. This extends coverage
+    // to a SetMass on a body WITH children (Terra <- Luna), where the
+    // cascade actually re-derives a child's elements and recomputes SOI
+    // radii one level deep (PRECISION §44), exercising the save/load path
+    // for the non-trivial branch of the cascade Task 8's test never
+    // reached.
+    // ------------------------------------------------------------------
+    [Fact]
+    public void SaveV7_RoundTrip_ByteIdentical_ParentMuMutationWithChildren()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        CelestialBody luna = system["Luna"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        // Small, legal delta: Terra's recomputed SOI only grows (mu up),
+        // and Luna's apoapsis stays comfortably inside it either way — the
+        // real-world margin is roughly 9.2e8 m of SOI against a 4.05e8 m
+        // apoapsis (Task 8's comment makes the same observation for the
+        // symmetric Luna-mu-up case).
+        double newTerraMu = terra.GravitationalParameter * 1.0001;
+        double heliosMu = terra.Parent!.GravitationalParameter;
+
+        bodies.SetMass(terra, newTerraMu);
+        Assert.Equal(1, bodies.Generation);
+
+        // Computed AFTER the cascade: Terra's own semi-major axis (around
+        // Helios) is untouched by its own mu change, but Luna's is
+        // RE-DERIVED from its captured state vector under the new mu
+        // (PRECISION §44 step 3) — using the pre-mutation value here would
+        // compare against the wrong 'a' and fail for a reason that has
+        // nothing to do with the save/load path this test targets.
+        double expectedTerraSoi = LaplaceSoiRadius(
+            terra.Orbit!.Value.SemiMajorAxis, newTerraMu, heliosMu);
+        double expectedLunaSoi = LaplaceSoiRadius(
+            luna.Orbit!.Value.SemiMajorAxis, luna.GravitationalParameter, newTerraMu);
+
+        string save1 = SaveGame.Save(system, clock, controller, bodies);
+        SaveGame.LoadResult loaded = SaveGame.Load(save1);
+        string save2 = SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
+
+        Assert.Equal(save1, save2);
+        Assert.Equal(
+            System.Text.Encoding.UTF8.GetBytes(save1),
+            System.Text.Encoding.UTF8.GetBytes(save2));
+
+        CelestialBody loadedTerra = loaded.System["Terra"];
+        CelestialBody loadedLuna = loaded.System["Luna"];
+
+        AssertBitEqual(newTerraMu, loadedTerra.GravitationalParameter, "loaded Terra mu");
+        AssertBitEqual(
+            newTerraMu, loadedLuna.Orbit!.Value.GravitationalParameter, "loaded Luna orbit mu");
+
+        AssertBitEqual(expectedTerraSoi, loadedTerra.SoiRadius, "loaded Terra SOI vs Laplace");
+        AssertBitEqual(expectedLunaSoi, loadedLuna.SoiRadius, "loaded Luna SOI vs Laplace");
     }
 
     [Fact]
