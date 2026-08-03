@@ -119,3 +119,65 @@ print(f"antipode result={antipode_result!r}")
 #
 # Antipode (direction = -center): theta = atan2(0, -1) = pi, x >> 1 -> 0.0
 # antipode result=0.0
+
+# ---------------------------------------------------------------------------
+# Scaling section (addendum A11, PRECISION §43): CraterScaling.FromImpact.
+# Operation order MUST match Engine.Sim.CraterScaling.FromImpact exactly:
+#     energy = 0.5 * impactorMassKg * impactSpeed * impactSpeed
+#     radius = K * (energy / surfaceGravity) ** 0.25      # K = RadiusCoefficient = 1.0e-2
+#     depth  = radius * 0.2                                # DepthToRadiusRatio
+#     rim    = depth * 0.25                                # RimToDepthRatio
+# CPython's `**` and .NET's Math.Pow both resolve to libm pow on this
+# machine (verified empirically for the profile pipeline above; same
+# machine, same libm), so this reproduces bit-for-bit between the two
+# languages for every row below.
+# ---------------------------------------------------------------------------
+K = 1.0e-2              # CraterScaling.RadiusCoefficient
+DEPTH_TO_RADIUS = 0.2    # CraterScaling.DepthToRadiusRatio
+RIM_TO_DEPTH = 0.25      # CraterScaling.RimToDepthRatio
+
+
+def scale(impactor_mass_kg, impact_speed, surface_gravity):
+    """CraterScaling.FromImpact, operation-for-operation (direction omitted;
+    it is passed straight through, not part of the arithmetic)."""
+    energy = 0.5 * impactor_mass_kg * impact_speed * impact_speed
+    radius = K * (energy / surface_gravity) ** 0.25
+    depth = radius * DEPTH_TO_RADIUS
+    rim = depth * RIM_TO_DEPTH
+    return energy, radius, depth, rim
+
+
+# (impactorMassKg, impactSpeed, surfaceGravity) -- reference impactor first
+# (spec §14 example), then two more regimes.
+SCALING_CASES = [
+    (2.5e15, 18000.0, 9.81),
+    (1e12, 11000.0, 9.81),
+    (5e14, 30000.0, 3.7),
+]
+
+print()
+print("# Scaling rows: (m, v, g, energy, radius, depth, rim) -- paste into CraterScalingTests")
+for m, v, g in SCALING_CASES:
+    energy, radius, depth, rim = scale(m, v, g)
+    print(f"({m!r}, {v!r}, {g!r}, {energy!r}, {radius!r}, {depth!r}, {rim!r}),")
+
+# ---------------------------------------------------------------------------
+# Captured output -- python3 tools/gen_crater_reference.py (scaling section)
+# (paste-in step; regenerate this block if SCALING_CASES above changes)
+# ---------------------------------------------------------------------------
+# Scaling rows: (m, v, g, energy, radius, depth, rim) -- paste into CraterScalingTests
+# (2500000000000000.0, 18000.0, 9.81, 4.05e+23, 4507.611767261893, 901.5223534523786, 225.38058836309466),
+# (1000000000000.0, 11000.0, 9.81, 6.05e+19, 498.335231086617, 99.6670462173234, 24.91676155433085),
+# (500000000000000.0, 30000.0, 3.7, 2.25e+23, 4965.868312370315, 993.173662474063, 248.29341561851575),
+#
+# NOTE on the brief's worked example: task-4-brief.md / the interface
+# addendum (docs/PROPOSAL-PHASE-13A-INTERFACE-ADDENDUM.md §3.5) state that
+# K=1.0e-2 on the reference impactor (m=2.5e15 kg, v=18000 m/s, g=9.81)
+# "gives R ~ 46.6 km" landing in the "tens-of-km class" required by spec
+# §14. The arithmetic as specified (K * (E/g)**0.25, exactly as coded above
+# and in CraterScaling.FromImpact) instead gives R = 4507.6 m (~4.5 km) --
+# not tens-of-km. This is flagged, not silently corrected: K=1.0e-2 is
+# implemented verbatim per the task-4 brief's Step 3 code block (the
+# authoritative artifact), and this discrepancy between that value and its
+# own illustrative magnitude claim is reported to the architect rather than
+# adjusted unilaterally.
