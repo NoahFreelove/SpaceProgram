@@ -553,6 +553,45 @@ public sealed class SimulationModeController
             t, $"SOI transition: {vessel.Name} -> {next.Name}", () => OnTransitionEvent(vessel));
     }
 
+    /// <summary>
+    /// Cancels and re-computes the pending transition prediction of EVERY
+    /// registered vessel, because <paramref name="body"/> changed underneath
+    /// them (Phase 13a, design record addendum §3.7 — the one additive
+    /// Invariant-9 change this task makes to a completed-phase interface).
+    /// Predictions are pure functions of the bodies' μ, elements and SOI
+    /// radii, all of which a μ cascade rewrites; without this, a vessel would
+    /// keep an SOI handoff or forced-entry event armed at a tick computed
+    /// from numbers that no longer exist.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// THIS is the SMC-side entry point <c>BodyStateController</c> calls at
+    /// the end of its cascade — direction BSC → SMC, the one permitted
+    /// direction between the two chokepoints (ruled; see the remarks on
+    /// <see cref="BodyStateController"/>). Nothing here may call back into
+    /// body mutation.
+    /// </para>
+    /// <para>
+    /// 13a re-predicts the DETERMINISTIC SUPERSET: every registered vessel in
+    /// registration order, not just those whose prediction referenced
+    /// <paramref name="body"/>. Per-vessel filtering is an optimization the
+    /// phase does not need, and the superset cannot be wrong — rescheduling a
+    /// vessel nothing touched recomputes the identical tick from identical
+    /// inputs. <paramref name="body"/> is therefore only the reason, not a
+    /// filter; it is validated so the call site is still checkable.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="body"/> is null.</exception>
+    public void RepredictForBodyChange(CelestialBody body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        // RescheduleTransition never adds to or removes from _vessels, so
+        // iterating it directly is safe and keeps registration order — the
+        // scheduling order of the new events is deterministic (Invariant 6).
+        foreach (Vessel vessel in _vessels)
+            RescheduleTransition(vessel);
+    }
+
     private void OnAtmosphereEntryEvent(Vessel vessel)
     {
         _transitionEvents.Remove(vessel);

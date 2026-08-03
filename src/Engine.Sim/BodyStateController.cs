@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Engine.Core;
 
@@ -174,6 +175,280 @@ public sealed class BodyStateController
         body.SetAtmosphereInternal(atmosphere);
         Generation++;
     }
+
+    /// <summary>
+    /// Changes a body's μ and cascades the consequences (design record §5.2
+    /// and §8.2, addendum §3.6, decision A10) — bumps
+    /// <see cref="Generation"/> on success only.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>State vectors are the invariant; elements are derived</b> (§5.2).
+    /// <see cref="OrbitalElements"/> carries the PARENT's μ, so changing a
+    /// body's mass invalidates every child's elements by construction — mass
+    /// change is never a local edit. The recipe, in §3.6's order:
+    /// </para>
+    /// <list type="number">
+    /// <item>capture the parent-relative state of every direct child and of
+    /// every registered vessel whose SOI parent is <paramref name="body"/>,
+    /// all at ONE tick (the clock is read exactly once);</item>
+    /// <item>run the whole refusal predicate — nothing has mutated yet;</item>
+    /// <item>apply μ′, then each child's re-derived elements and
+    /// <see cref="CelestialBody.SoiRadius"/>, then
+    /// <paramref name="body"/>'s own <see cref="CelestialBody.SoiRadius"/>
+    /// (every SOI radius goes through
+    /// <c>CelestialBody.LaplaceSoiRadius</c>, so acceptance (d) is
+    /// bit-exact by construction);</item>
+    /// <item>hand the rails vessels' re-derived elements to the vessel
+    /// chokepoint (<see cref="SimulationModeController.SetRailsOrbit"/>);
+    /// PHYSICS vessels are untouched — their state vectors already ARE the
+    /// authoritative state — and LANDED vessels are body-fixed and
+    /// μ-blind;</item>
+    /// <item>bump <see cref="Generation"/>, then re-predict through
+    /// <see cref="SimulationModeController.RepredictForBodyChange"/>
+    /// (direction BSC → SMC, as ruled).</item>
+    /// </list>
+    /// <para>
+    /// Continuity: every affected child's and vessel's ABSOLUTE state at the
+    /// mutation tick is unchanged to 1e-12 relative (acceptance (c)) — the
+    /// elements move, the world does not.
+    /// </para>
+    /// <para>
+    /// <b>Refusal (A10).</b> Any μ that would change SOI MEMBERSHIP is
+    /// refused: 13a re-derives orbits, it does not restructure the
+    /// hierarchy, and body reparenting is §8.3 / Phase 13b. The predicate is
+    /// evaluated in full BEFORE the first mutator call, so a refusal leaves
+    /// the system bit-identical — μ, every child's elements and SOI radius,
+    /// every vessel's orbit, and <see cref="Generation"/> (the 13b
+    /// transaction pin (g), applied early to the one 13a mutator that can
+    /// refuse).
+    /// </para>
+    /// <para>
+    /// <b>Scope, stated so it is auditable (Invariant 10).</b> The cascade is
+    /// exactly ONE level deep — §3.6's "every direct child of B". Only two
+    /// sets of SOI radii move: <paramref name="body"/>'s and its direct
+    /// children's. What is therefore NOT re-checked: a SIBLING body drifting
+    /// into <paramref name="body"/>'s grown sphere (no snapshot predicate
+    /// exists for two orbiting bodies, and the engine never reparents bodies
+    /// on its own — §8.3 ships in 13b), and grandchildren / vessels around a
+    /// direct child whose own sphere moved. Vessels get the strict treatment
+    /// precisely because the engine DOES act on them unasked:
+    /// <see cref="SimulationModeController.UpdateSoiParent"/> reparents a
+    /// vessel the moment a sphere crosses it.
+    /// </para>
+    /// </remarks>
+    /// <param name="body">The body whose μ changes.</param>
+    /// <param name="gravitationalParameter">μ′, m³/s². Finite and &gt; 0.</param>
+    /// <exception cref="ArgumentException"><paramref name="body"/> belongs to
+    /// a different <see cref="StarSystem"/> than this controller was built
+    /// over, or <paramref name="gravitationalParameter"/> is not finite
+    /// and &gt; 0.</exception>
+    /// <exception cref="InvalidOperationException">The new μ would change the
+    /// SOI membership of a child body or of a registered RAILS/PHYSICS
+    /// vessel, would leave a body's physics-exit radius at or beyond its own
+    /// sphere (the constructor's verdict, re-run against the recomputed
+    /// spheres), or would leave a child on a conic the engine cannot
+    /// represent. Nothing is mutated and <see cref="Generation"/> does not
+    /// move.</exception>
+    public void SetMass(CelestialBody body, double gravitationalParameter)
+    {
+        RequireMember(body);
+        if (!double.IsFinite(gravitationalParameter) || gravitationalParameter <= 0.0)
+            throw new ArgumentException(
+                $"New mu {gravitationalParameter} for '{body.Name}' must be finite and > 0.",
+                nameof(gravitationalParameter));
+
+        double newMu = gravitationalParameter;
+        // ONE clock read for the whole cascade (§3.6 step 1: "at the current
+        // tick"). Every state vector below is the same instant BY
+        // CONSTRUCTION, not by convention — which is what makes the captured
+        // epoch shared and the continuity pin meaningful.
+        double t = _clock.CurrentSeconds;
+
+        // ---- step 1: capture + derive. NOTHING mutates in this block. The
+        // FromStateVectors calls are the only other place this method can
+        // throw, and they happen here, before anything has moved.
+
+        // The body's own orbit is governed by its PARENT's mu, which did not
+        // change — only the Laplace radius, which reads this body's mu. The
+        // root has no parent and therefore no Laplace radius: +infinity, the
+        // value the constructor gave it.
+        double newSoiRadius = body.Parent is { } bodyParent
+            ? CelestialBody.LaplaceSoiRadius(
+                body.Orbit!.Value.SemiMajorAxis, newMu, bodyParent.GravitationalParameter)
+            : double.PositiveInfinity;
+
+        var children = new (CelestialBody Body, OrbitalElements Elements, double SoiRadius)[
+            body.Children.Count];
+        for (int i = 0; i < children.Length; i++)
+        {
+            CelestialBody child = body.Children[i];
+            OrbitalState state = child.ParentRelativeState(t);
+            OrbitalElements elements =
+                Rederive(state, newMu, t, body, $"child body '{child.Name}'");
+            children[i] = (child, elements, CelestialBody.LaplaceSoiRadius(
+                elements.SemiMajorAxis, child.GravitationalParameter, newMu));
+        }
+
+        // Vessels are read from the mode controller's registered list, so
+        // SetRailsOrbit below can never be handed an unregistered vessel (its
+        // guard throws, which mid-application would break atomicity).
+        List<(Vessel Vessel, OrbitalElements Elements)> railsAroundBody = [];
+        List<(Vessel Vessel, double Radius, bool Hyperbolic)> radiusChecks = [];
+        List<(Vessel Vessel, double Distance)> aroundParent = [];
+        Vec3d bodyPosition = body.Parent is null ? Vec3d.Zero : body.ParentRelativeState(t).Position;
+        foreach (Vessel vessel in _vessels.Vessels)
+        {
+            // LANDED is body-fixed: analytic in the rotating frame, with no
+            // conic and no dependence on mu at all (§3.6 step 4).
+            if (vessel.Mode == VesselMode.Landed)
+                continue;
+            if (ReferenceEquals(vessel.Parent, body))
+            {
+                OrbitalState state = vessel.ParentRelativeState(t);
+                if (vessel.Mode == VesselMode.Rails)
+                {
+                    OrbitalElements elements =
+                        Rederive(state, newMu, t, body, $"vessel '{vessel.Name}'");
+                    railsAroundBody.Add((vessel, elements));
+                    radiusChecks.Add((vessel,
+                        elements.IsHyperbolic ? state.Position.Length : elements.ApoapsisRadius,
+                        elements.IsHyperbolic));
+                }
+                else
+                {
+                    // PHYSICS: the state vectors ARE the state, so there is
+                    // nothing to re-derive — only the membership to confirm.
+                    radiusChecks.Add((vessel, state.Position.Length, false));
+                }
+            }
+            else if (body.Parent is not null && ReferenceEquals(vessel.Parent, body.Parent))
+            {
+                aroundParent.Add((vessel,
+                    (vessel.ParentRelativeState(t).Position - bodyPosition).Length));
+            }
+        }
+
+        // ---- step 2: the refusal predicate, in full, before the first
+        // mutator call. Every comparison is written as !(ok) so a NaN — which
+        // compares false against everything — refuses rather than passing.
+
+        foreach ((CelestialBody child, OrbitalElements elements, _) in children)
+        {
+            // Elliptic: the whole interval [r_peri, r_apo] must stay strictly
+            // inside the recomputed sphere; r_apo is the binding end.
+            // Hyperbolic falls out of the same comparison (ApoapsisRadius is
+            // +infinity) and refusing is right: bodies are permanent members
+            // of the hierarchy (the validator's body-orbit-open rule).
+            if (!(elements.ApoapsisRadius < newSoiRadius))
+                throw Refused(body, newMu,
+                    $"child body '{child.Name}' would reach {elements.ApoapsisRadius:R} m from " +
+                    $"'{body.Name}' (apoapsis under the new mu), at or beyond its recomputed " +
+                    $"sphere of influence ({newSoiRadius:R} m). That is an SOI membership " +
+                    "change; body reparenting ships with Phase 13b (design record §8.3)");
+        }
+
+        foreach ((Vessel vessel, double radius, bool hyperbolic) in radiusChecks)
+        {
+            if (!(radius < newSoiRadius))
+                throw Refused(body, newMu,
+                    $"vessel '{vessel.Name}' would reach {radius:R} m from '{body.Name}' " +
+                    (hyperbolic
+                        ? "(its current radius, the only bound an open orbit has)"
+                        : "(apoapsis under the new mu, or its current radius in PHYSICS mode)") +
+                    $", at or beyond the recomputed sphere of influence ({newSoiRadius:R} m) — " +
+                    "it would be handed off to another body by the change itself");
+        }
+
+        foreach ((Vessel vessel, double distance) in aroundParent)
+        {
+            // The other direction: a vessel orbiting the PARENT that the
+            // grown sphere would swallow. UpdateSoiParent reparents on the
+            // spot at the next Advance, so this is silent capture.
+            if (!(distance >= newSoiRadius))
+                throw Refused(body, newMu,
+                    $"vessel '{vessel.Name}' orbits '{body.Parent!.Name}' only {distance:R} m " +
+                    $"from '{body.Name}', inside its recomputed sphere of influence " +
+                    $"({newSoiRadius:R} m) — the change would capture it");
+        }
+
+        RequireConstructorSemantics(body, newMu, body, newSoiRadius);
+        foreach ((CelestialBody child, _, double childSoiRadius) in children)
+            RequireConstructorSemantics(body, newMu, child, childSoiRadius);
+
+        // ---- step 3: apply. From here nothing can throw (every derivation
+        // is already done and validated, every vessel is registered, and the
+        // mutators are dumb setters).
+        body.SetGravitationalParameterInternal(newMu);
+        foreach ((CelestialBody child, OrbitalElements elements, double childSoiRadius) in children)
+        {
+            child.SetOrbitInternal(elements);
+            child.SetSoiRadiusInternal(childSoiRadius);
+        }
+        body.SetSoiRadiusInternal(newSoiRadius);
+        // ---- step 4: rails vessels, through the VESSEL chokepoint — this
+        // class never touches Vessel's internals (Invariant 7).
+        foreach ((Vessel vessel, OrbitalElements elements) in railsAroundBody)
+            _vessels.SetRailsOrbit(vessel, elements);
+        // ---- step 5.
+        Generation++;
+        _vessels.RepredictForBodyChange(body);
+    }
+
+    /// <summary>Elements from a captured state under the new μ, with any
+    /// conversion failure (the unsupported parabolic band, a radial state)
+    /// re-thrown as the refusal it is: it happens during capture, so nothing
+    /// has mutated.</summary>
+    private static OrbitalElements Rederive(
+        in OrbitalState state, double newMu, double t, CelestialBody body, string what)
+    {
+        try
+        {
+            return OrbitalMechanics.FromStateVectors(state.Position, state.Velocity, newMu, t);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        {
+            throw Refused(body, newMu,
+                $"the {what}'s state at t = {t:R} s has no conic the engine can represent " +
+                $"under the new mu ({ex.Message})", ex);
+        }
+    }
+
+    /// <summary>
+    /// The constructor's own semantic checks, re-run against the RECOMPUTED
+    /// sphere (design record addendum §3.6 step 2): a body that could never
+    /// have been built this way may not be mutated into that shape either.
+    /// </summary>
+    private static void RequireConstructorSemantics(
+        CelestialBody body, double newMu, CelestialBody subject, double soiRadius)
+    {
+        // The two atmosphere-shape checks (CelestialBody.cs:40 and :93),
+        // re-run through the same shared helper SetAtmosphere uses. Provably
+        // invariant under a mass change — none of terrain amplitude, sea
+        // level, PhysicsAltitude or the atmosphere top reads mu, elements, or
+        // SoiRadius — but re-running them costs nothing and makes "the
+        // constructor's verdict still holds" a fact rather than an argument.
+        subject.ValidateAtmosphereCandidateInternal(subject.Atmosphere);
+        // The ctor's SOI clause (CelestialBody.cs:104-108) IS mu-sensitive: a
+        // shrinking sphere can swallow the physics-exit radius, and then
+        // nothing inside could ever return to rails — stuck at the physics
+        // warp cap forever. Applied unconditionally, unlike the ctor's
+        // explicit-physicsAltitude gate: a body does not remember whether its
+        // PhysicsAltitude was authored or derived, and a derived one is just
+        // as unreachable behind a collapsed sphere.
+        if (!(subject.PhysicsExitRadius < soiRadius))
+            throw Refused(body, newMu,
+                $"'{subject.Name}' would keep vessels in physics out to " +
+                $"{subject.PhysicsExitRadius:R} m, at or beyond its recomputed sphere of " +
+                $"influence ({soiRadius:R} m) — nothing could ever return to rails");
+    }
+
+    /// <summary>The one refusal shape: names the body, the μ that was asked
+    /// for, the specific condition, and the atomicity guarantee.</summary>
+    private static InvalidOperationException Refused(
+        CelestialBody body, double newMu, string violation, Exception? inner = null) =>
+        new($"SetMass('{body.Name}', mu = {newMu:R}) refused: {violation}. Nothing was " +
+            "changed — no mu, elements, SOI radius, vessel orbit, or Generation moved.", inner);
 
     /// <summary>Restores <see cref="Generation"/> to a saved value (Save
     /// v7, Task 8): the counter is persisted, not recomputed, since it
