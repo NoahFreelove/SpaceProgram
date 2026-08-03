@@ -1,5 +1,159 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 13a — mutable bodies, craters & impacts — AWAITING UAT
+
+**Status: awaiting Noah's ratify-or-veto on decisions 1–18 below and his
+UAT verdict.** Phase 13a is sub-phase one of the architect-authored
+Phase 13 spec (`docs/PROPOSAL-PHASE-13-PLANETARY-EVENTS.md`, RULED;
+13a interfaces in `docs/PROPOSAL-PHASE-13A-INTERFACE-ADDENDUM.md`,
+A1–A13 RATIFIED 2026-08-02).
+
+The round was: architect scope ruling (Phase 13 spec confirmed,
+CLAUDE.md amendment ratified verbatim, §0.1 decision box struck) → 13a
+interface addendum, ratified → 11-task plan, each task gated by its own
+review (7 fix rounds total, every fix mutation-verified) → whole-branch
+review (opus) + ONE fix wave → ONE adversarial workflow in the ratified
+shape (`wf_0b509b36-4f3`: 3 opus finders, sonnet refuter per finding,
+refute-by-default, worktree-isolated, cap 10 with the one drop
+hand-worked) → 6 distinct confirmed findings, ALL fixed red-first and
+mutation-verified → measured evidence.
+
+Evidence (measured, published):
+<https://claude.ai/code/artifact/8fab94d0-d1d7-4fc0-9377-8c20918d92d9>
+
+**742 tests green, 0 failed** (Core 82, Sim 458 + 3 skipped generators,
+Rendering 122, Platform 80), up from 653 after Phase 12. Main is clean
+at `f436e70`.
+
+### What shipped
+
+`BodyStateController` — Invariant 7's second chokepoint (spec §0.2, the
+one-way BSC→SMC call rule): `Generation` counter, `MasterSeed` (stored,
+never drawn in 13a), `AddCrater`, `SetAtmosphere`, and `SetMass` with an
+**eight-check atomic refusal predicate** and the state-vectors-invariant
+μ cascade (spec §5.2). `Crater` + C¹ piecewise-smoothstep profile
+composed into `SurfaceRadiusAt` (THE surface — physics and rendering read
+the same function), 64-crater cap with deterministic smallest-drop.
+`CraterScaling` (gravity-regime `(E/g)^¼`). `Touchdown` event with full
+physics args, raised post-step (handlers may safely mutate bodies).
+LANDED vessels re-seat when a crater forms under them. Save v7 (craters,
+Generation, MasterSeed; v6 rejected, no migration; craters validated on
+load per the thruster precedent). Conservative LOD cap predicate +
+counted patch invalidation. **Demo.Phase13a**: fly Bolide (2.5e15 kg)
+into Terra, watch the crater appear, land in it (G teleports the player
+near the bowl). PRECISION §43–§45.
+
+### The headline numbers
+
+- **Continuity measured, not asserted**: μ-cascade absolute-state error
+  5.2e-17…4.5e-16 on moderate-e fixtures (pin 1e-12); the full envelope
+  is measured and documented in §44 — holds to re-derived e≈0.9, degrades
+  toward parabolic, position plateaus ~1e-13 (see open question 1).
+- **The adversarial review's critical**: `SetMass` could produce a save
+  that loads NEVER (child periapsis 909 090.909 m under a 1 000 000 m
+  surface — accepted, saved, then `Load` throws). All three finders found
+  it independently; the eighth refusal check now mirrors the validator's
+  `periapsis-below-surface` ERROR rule exactly.
+- **A test that could not fail, replaced**: acceptance (b)'s original
+  automated check was an identity by construction (sabotaging
+  `CraterProfile.Evaluate` left it green). The new cross-boundary pin
+  (real `SurfaceRadiusAt` → LOD vertices, 3+ depths, landed vessel
+  ≤ 1 mm) fails 5 tests under the same sabotage.
+- **Bolide floated 5 970.9 m** above its own crater before the re-seat
+  fix; its landed radius now bit-equals `SurfaceRadiusAt(direction)`.
+
+### Post-ratification decisions — ratify or veto
+
+1. **`Touchdown` delegate MODIFIED, not added.** A9 assumed no such
+   event existed; Phase 7 already had `Action<Vessel>? Touchdown`. What
+   shipped is the exact ratified surface (`Action<TouchdownEventArgs>`)
+   on the existing member name — a source-breaking modification of a
+   completed-phase interface. Timing unchanged (the old event already
+   deferred post-step). Veto path: restore the old event and add a
+   separately named rich one.
+2. **`SaveGame.Save`/`Load` gained a required `BodyStateController`
+   parameter; `LoadResult` gained `BodyController`** (A1-implied but
+   never proposed as a signature; breaking for Phase 5 callers — all
+   in-repo call sites migrated mechanically, no assertion weakened).
+3. **CraterScaling K = 1.0e-1** — the plan's 1.0e-2 violated ratified
+   A11 ("tens-of-km class": it gave 4.5 km); implementer caught it,
+   corrected under the addendum's authority, both values in §43.
+4. **A12 reshape**: `PatchesIntersecting → list` became the pure
+   predicate `PatchIntersectsCap` + counted `InvalidatePatchesWithin`
+   (same ask, testable count for pin (e)).
+5. **SetAtmosphere can never raise a body's atmosphere top above its
+   frozen `PhysicsAltitude`** (A8's ctor-revalidation consequence — a
+   capability limit: atmospheres can thin or vanish, never thicken past
+   the frozen boundary; needs your eyes as a stated limit, not a bug).
+6. **Unconditional `PhysicsExitRadius < SoiRadius` at SetMass** —
+   stricter than the ctor's explicit-only clause (a body cannot remember
+   whether its altitude was authored; loud over-refusal chosen over
+   silent corruption).
+7. **Sibling-into-B excluded from the refusal predicate** — it is
+   snapshot-decidable but is NOT a membership change (bodies never
+   reparent until 13b §8.3); it is the overlap condition Phase 11 rates
+   a warning. Documented in the XML and §44.
+8. **`SetSoiRadiusInternal` is a fifth internal mutator** where A7 said
+   "exactly four" (the cascade needs it; dumb setter, chokepoint-only).
+9. **Public members not literally named in the addendum**:
+   `CraterProfile` (+ `RimCrestFraction`), `CraterScaling`'s three
+   consts, `MaxCratersPerBody`, `TouchdownEventArgs`.
+10. **Eighth refusal check** (adversarial): re-derived child periapsis
+    must clear the parent's surface — mirrors the validator ERROR rule;
+    prevents unloadable saves.
+11. **SetAtmosphere now calls `RepredictForBodyChange`** (adversarial):
+    without it a rails vessel flew through newly added air forever and
+    live/reload worlds diverged (Invariant 6).
+12. **NEW public `SimulationModeController.ReseatLandedVessels(body)`**
+    (Invariant-9 additive ask), called by `AddCrater`; re-seat is
+    UNCONDITIONAL (a skip predicate was measured 1-ULP-luck-dependent;
+    far landed vessels move 2.3e-10 m, only ever on an `AddCrater`).
+13. **`Engine.Sim.Tests` now references `Engine.Rendering` (test
+    project only)** to automate acceptance (b); the headless invariant
+    constrains `src/Engine.Sim` itself, which is untouched.
+14. **Craters are validated on load** (adversarial-precedent parity with
+    thrusters); a hand-edited save with a NaN/zero crater is rejected,
+    not NaN-poisoned.
+15. **Save v7 does not persist `SoiRadius`** (recomputed through
+    `LaplaceSoiRadius` on load — pin (d) holds through the round trip).
+16. **Crater-vs-body bounds are unpinned** (whole-branch review): a
+    crater rim above the atmosphere top / a depth beyond the body radius
+    are constructible via `AddCrater` today. Proposed rule: rim must
+    keep the composed surface below `PhysicsAltitude`; depth < Radius.
+    **Your ruling requested; nothing in the shipped demo reaches it.**
+17. **PHYSICS/LANDED vessels' `Orbit` keeps the old μ after SetMass**;
+    save/load silently re-derives it (9% `Period` jump on reload, no
+    state change). Hand-worked from the adversarial cap-drop: `Orbit` is
+    non-authoritative in PHYSICS — 13b should either refresh it or
+    document it; no 13a code shipped.
+18. **No Invariant-1 guard test exists** (Task 11 sweep discovery — the
+    audit was always a manual grep; the plan's contrary claim was
+    corrected in place). Source-scan guard test proposed for 13b.
+
+### Open questions for Noah (no code shipped either way)
+
+1. **Acceptance pin (c) wording**: the 1e-12 continuity bound is real
+   and huge-margined for e ≤ 0.9 but measurement shows it cannot be
+   unconditional — velocity error grows toward parabolic re-derivations,
+   and an exactly-circular child re-deriving onto an apsis costs ~1.5e-8
+   (the common case, currently uncapped by any check). Rule the pin's
+   scope, or direct an engine-side fix in 13b.
+2. Crater-vs-body bounds (decision 16) — ratify the proposed refusals or
+   rule otherwise.
+
+### UAT steps
+
+1. `dotnet test` → **742 passed, 0 failed, 3 skipped**.
+2. `dotnet run --project demos/Demo.Phase13a` → source-tree system path
+   prints; warp (`,` `.`); Bolide impacts Terra; **the crater appears in
+   the drawn terrain** (GL half of pin (e)); panel shows Generation,
+   crater dimensions, touchdown numbers; **Bolide sits IN the bowl**
+   (hovering above it = FAIL).
+3. `G` teleports the player near the crater; land in the bowl; **the
+   vessel rests on the drawn floor** (visual half of pin (b); the 1 mm
+   bound is automated).
+4. `dotnet run --project demos/Demo.Phase11` still runs (no drift).
+
 ## Phase 12 — physical atmospheres — UAT PASS (Noah, 2026-08-02)
 
 **UAT verdict (Noah, 2026-08-02): PASS.** With it, post-ratification
