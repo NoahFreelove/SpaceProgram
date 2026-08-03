@@ -34,6 +34,18 @@ public sealed class BodyStateController
     // permitted call direction).
     private readonly SimulationModeController _vessels;
 
+    // Phase 13b Task 4 (design record §9.2-§9.3/§9.7, addendum §5.2/B12):
+    // this controller's own debris registry. _debrisFields is insertion-
+    // ordered (append-only, list-backed) — deliberately NOT a Dictionary,
+    // so nothing here can accidentally feed non-deterministic enumeration
+    // order into sim state (the same discipline StarSystem.Bodies's own
+    // "never feed sim state" warning calls out for a Dictionary view).
+    // _nextDebrisFieldId is system-wide and never reused, even once the
+    // field it named is fully culled and removed — see DebrisField.Id's
+    // doc comment for why that matters to cap-cull's tie-break.
+    private readonly List<DebrisField> _debrisFields = [];
+    private int _nextDebrisFieldId;
+
     /// <summary>
     /// Creates the chokepoint over an existing system.
     /// </summary>
@@ -74,6 +86,20 @@ public sealed class BodyStateController
     /// exposed from 13a; nothing in 13a draws from it yet — the first
     /// substream consumer arrives in 13b.</summary>
     public ulong MasterSeed { get; }
+
+    /// <summary>Every debris field this controller currently holds, in
+    /// spawn order (design record §9.3, addendum §5.2). Mutated only by
+    /// <see cref="SpawnFieldInternal"/>; a field emptied by cap culling is
+    /// removed from this list entirely, never left as an empty husk.</summary>
+    public IReadOnlyList<DebrisField> DebrisFields => _debrisFields;
+
+    /// <summary>Hard cap on the TOTAL particle count across every
+    /// <see cref="DebrisField"/> this controller holds — system-wide, not
+    /// per field (design record §9.7, addendum B12). A spawn that would
+    /// exceed it culls the lowest-mass particles first, ties broken
+    /// deterministically; see <see cref="SpawnFieldInternal"/>'s own
+    /// remarks for the exact tie-break.</summary>
+    public const int MaxDebrisParticles = 2048;
 
     /// <summary>
     /// Validates, then appends one crater to <paramref name="body"/> (Tier
@@ -752,6 +778,201 @@ public sealed class BodyStateController
         CelestialBody body, double newMu, string violation, Exception? inner = null) =>
         new($"SetMass('{body.Name}', mu = {newMu:R}) refused: {violation}. Nothing was " +
             "changed — no mu, elements, SOI radius, vessel orbit, or Generation moved.", inner);
+
+    // ---- debris: spawn + caps (Phase 13b Task 4, design record §9.2-§9.3/
+    // §9.7, addendum §5.2/B12) ------------------------------------------
+
+    /// <summary>
+    /// Validates, then spawns one <see cref="DebrisField"/> from
+    /// <paramref name="spec"/> — the seeded, deterministic draw pinned by
+    /// design record addendum §5.2 and PRECISION §46
+    /// (<c>tools/gen_debris_spawn_reference.py</c> is the third-party
+    /// reference <see cref="DebrisSpawnTests"/> pins against). INTERNAL:
+    /// public spawn arrives only via Task 6's
+    /// <c>BodyTransaction.SpawnDebris</c> (design record B8) — this is the
+    /// entry that transaction will call at Commit time.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Draw order is normative</b> — six <see cref="SplitMix64"/> draws
+    /// per particle, from ONE stream seeded by <paramref name="spec"/>'s
+    /// <see cref="DebrisFieldSpec.Seed"/>, in this exact order: periapsis,
+    /// apoapsis (swapped if periapsis drew larger than apoapsis — guarantees
+    /// 0 ≤ e &lt; 1 since both draws land in the strictly-positive
+    /// [MinPeriapsis, MaxApoapsis) band), then inclination, Ω, ω, M₀, each
+    /// in [0, its own upper bound). <c>tools/gen_debris_spawn_reference.py</c>
+    /// mirrors this loop operation-for-operation; every particle's six
+    /// elements are asserted bit-exact against its captured output.
+    /// </para>
+    /// <para>
+    /// <b>Caps (design record §9.7, addendum B12).</b> After this field's
+    /// particles are drawn and it is appended to <see cref="DebrisFields"/>,
+    /// if the SYSTEM-WIDE particle count exceeds <see cref="MaxDebrisParticles"/>,
+    /// the lowest-mass particles are culled first across EVERY field this
+    /// controller holds — not just the new one — ties broken by (the owning
+    /// field's <see cref="DebrisField.Id"/>, then the particle's own
+    /// field-scoped <see cref="DebrisParticle.Id"/>): a strict total order,
+    /// since a field's Id is itself a system-wide monotonic counter never
+    /// reused. <see cref="DebrisParticle.Id"/> alone cannot serve as the
+    /// sole tie-break because it is unique only WITHIN a field (a
+    /// field-scoped counter), so two particles in two different fields can
+    /// legitimately carry the same Id. A field emptied down to zero
+    /// particles by culling is removed from <see cref="DebrisFields"/>
+    /// entirely.
+    /// </para>
+    /// <para>
+    /// <b>Generation seam (flagged for Task 6).</b> This method bumps
+    /// <see cref="Generation"/> itself, on success, exactly like every other
+    /// public mutator on this class today — even though the design record
+    /// describes debris spawn as arriving only through
+    /// <c>BodyTransaction.Commit</c>, which will bump <see cref="Generation"/>
+    /// once for the WHOLE transaction (every staged mutation, spawn
+    /// included). Task 6 restructures this — either this method stops
+    /// bumping and <c>Commit</c> does it once at the end, or <c>Commit</c>
+    /// is written expecting the bump already happened and does not double
+    /// it. Today, with no transaction and no caller but tests, bumping here
+    /// is the only way <see cref="Generation"/> reflects a spawn at all.
+    /// </para>
+    /// </remarks>
+    /// <param name="spec">The spawn request. See the type's own parameter
+    /// docs for every validated bound.</param>
+    /// <returns>The newly spawned field, reflecting its FINAL population
+    /// after cap culling (the same object <see cref="DebrisFields"/> now
+    /// contains, unless culling emptied it entirely).</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="spec"/>'s
+    /// <see cref="DebrisFieldSpec.Parent"/> is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="spec"/>'s Parent
+    /// is not a member of this controller's <see cref="StarSystem"/>, or any
+    /// other validated field is out of range — refused atomically: every
+    /// check runs before any particle is drawn or any state mutated, so a
+    /// throw leaves <see cref="DebrisFields"/> and <see cref="Generation"/>
+    /// completely unchanged.</exception>
+    internal DebrisField SpawnFieldInternal(in DebrisFieldSpec spec)
+    {
+        RequireMember(spec.Parent);
+        ValidateDebrisSpec(spec);
+
+        // ONE clock read for the whole spawn (SetMass's same discipline):
+        // every particle's epoch is this exact instant.
+        double epoch = _clock.CurrentSeconds;
+        double parentMu = spec.Parent.GravitationalParameter;
+        double massPerParticle = spec.TotalMassKg / spec.ParticleCount;
+
+        var rng = new SplitMix64(spec.Seed);
+        var particles = new List<DebrisParticle>(spec.ParticleCount);
+        for (int i = 0; i < spec.ParticleCount; i++)
+        {
+            double periapsis = rng.NextInRange(spec.MinPeriapsis, spec.MaxApoapsis);
+            double apoapsis = rng.NextInRange(spec.MinPeriapsis, spec.MaxApoapsis);
+            if (periapsis > apoapsis)
+                (periapsis, apoapsis) = (apoapsis, periapsis);
+            double semiMajorAxis = (periapsis + apoapsis) / 2.0;
+            // apo + peri > 0 always: both draws land in the strictly
+            // positive [MinPeriapsis, MaxApoapsis) band (MinPeriapsis > 0
+            // is enforced by ValidateDebrisSpec), so this division never
+            // sees a zero denominator (the brief's own guard note).
+            double eccentricity = (apoapsis - periapsis) / (apoapsis + periapsis);
+            double inclination = rng.NextInRange(0.0, spec.MaxInclination);
+            double raan = rng.NextInRange(0.0, 2.0 * Math.PI);
+            double argPe = rng.NextInRange(0.0, 2.0 * Math.PI);
+            double meanAnomaly = rng.NextInRange(0.0, 2.0 * Math.PI);
+
+            var elements = new OrbitalElements(
+                semiMajorAxis, eccentricity, inclination, raan, argPe, meanAnomaly,
+                epoch, parentMu);
+            particles.Add(new DebrisParticle(
+                i, spec.Parent, elements, massPerParticle, spec.MeanParticleRadius, spec.DragArea));
+        }
+
+        var field = new DebrisField(_nextDebrisFieldId, spec.Parent, spec.Seed, particles);
+        _nextDebrisFieldId++;
+        _debrisFields.Add(field);
+
+        CullDebrisToCapInternal();
+
+        Generation++;
+        return field;
+    }
+
+    /// <summary>Every check <see cref="SpawnFieldInternal"/> runs BEFORE
+    /// drawing a single particle (atomic refusal). Membership
+    /// (<paramref name="spec"/>'s Parent must belong to this controller's
+    /// <see cref="StarSystem"/>) is <see cref="RequireMember"/>'s job, run
+    /// by the caller first — not repeated here.</summary>
+    private static void ValidateDebrisSpec(in DebrisFieldSpec spec)
+    {
+        if (spec.ParticleCount <= 0)
+            throw new ArgumentException(
+                $"ParticleCount must be > 0, was {spec.ParticleCount}.", nameof(spec));
+        if (!double.IsFinite(spec.TotalMassKg) || spec.TotalMassKg <= 0.0)
+            throw new ArgumentException(
+                $"TotalMassKg must be finite and > 0, was {spec.TotalMassKg}.", nameof(spec));
+        if (!double.IsFinite(spec.MinPeriapsis) || !double.IsFinite(spec.MaxApoapsis)
+            || !(spec.MinPeriapsis > 0.0) || !(spec.MinPeriapsis < spec.MaxApoapsis))
+            throw new ArgumentException(
+                $"Need 0 < MinPeriapsis ({spec.MinPeriapsis}) < MaxApoapsis " +
+                $"({spec.MaxApoapsis}), both finite.", nameof(spec));
+        if (!(spec.MaxApoapsis < spec.Parent.SoiRadius))
+            throw new ArgumentException(
+                $"MaxApoapsis {spec.MaxApoapsis:R} m must stay under '{spec.Parent.Name}'s " +
+                $"sphere of influence ({spec.Parent.SoiRadius:R} m) — a field beyond the SOI " +
+                "is authoring nonsense.", nameof(spec));
+        if (!double.IsFinite(spec.MaxInclination) || spec.MaxInclination < 0.0
+            || spec.MaxInclination > Math.PI)
+            throw new ArgumentException(
+                $"MaxInclination must be in [0, pi], was {spec.MaxInclination}.", nameof(spec));
+        if (!double.IsFinite(spec.MeanParticleRadius) || spec.MeanParticleRadius <= 0.0)
+            throw new ArgumentException(
+                $"MeanParticleRadius must be finite and > 0, was {spec.MeanParticleRadius}.",
+                nameof(spec));
+        if (!double.IsFinite(spec.DragArea) || spec.DragArea < 0.0)
+            throw new ArgumentException(
+                $"DragArea must be finite and >= 0, was {spec.DragArea}.", nameof(spec));
+    }
+
+    /// <summary>
+    /// Enforces <see cref="MaxDebrisParticles"/> system-wide (design record
+    /// §9.7, addendum B12). While the total exceeds the cap, removes the
+    /// single lowest-mass particle across every field this controller
+    /// holds, one at a time, in the strict total order documented on
+    /// <see cref="SpawnFieldInternal"/> (mass, then owning field's Id, then
+    /// the particle's own Id) — never by iterating a hash container (this
+    /// method's only enumerable inputs are <see cref="_debrisFields"/>,
+    /// this controller's own append-only <see cref="List{T}"/>, and each
+    /// field's own <see cref="DebrisField.Particles"/>, itself list-backed
+    /// in spawn order). Fields emptied by culling are removed entirely.
+    /// </summary>
+    private void CullDebrisToCapInternal()
+    {
+        int totalCount = 0;
+        foreach (DebrisField field in _debrisFields) totalCount += field.Particles.Count;
+        int excess = totalCount - MaxDebrisParticles;
+        if (excess <= 0) return;
+
+        var candidates = new List<(DebrisField Field, DebrisParticle Particle)>(totalCount);
+        foreach (DebrisField field in _debrisFields)
+            foreach (DebrisParticle particle in field.Particles)
+                candidates.Add((field, particle));
+
+        // A strict total order over DISTINCT (field, particle) pairs: two
+        // different candidates can never compare equal, because the last
+        // two keys alone (field Id, then the particle's field-scoped Id)
+        // already uniquely identify one particle. List<T>.Sort is not
+        // guaranteed stable, but stability is irrelevant when no two
+        // elements ever tie.
+        candidates.Sort((a, b) =>
+        {
+            int byMass = a.Particle.MassKg.CompareTo(b.Particle.MassKg);
+            if (byMass != 0) return byMass;
+            int byFieldId = a.Field.Id.CompareTo(b.Field.Id);
+            return byFieldId != 0 ? byFieldId : a.Particle.Id.CompareTo(b.Particle.Id);
+        });
+
+        for (int i = 0; i < excess; i++)
+            candidates[i].Field.RemoveParticleByIdInternal(candidates[i].Particle.Id);
+
+        _debrisFields.RemoveAll(field => field.Particles.Count == 0);
+    }
 
     /// <summary>Restores <see cref="Generation"/> to a saved value (Save
     /// v7, Task 8): the counter is persisted, not recomputed, since it
