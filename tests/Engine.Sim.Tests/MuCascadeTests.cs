@@ -427,6 +427,40 @@ public class MuCascadeTests
     }
 
     [Fact]
+    public void SetMass_RefusesCaptureByAChildsGrownSphere()
+    {
+        // The inward capture case: lowering P's mu loosens MoonA's orbit AND
+        // raises the (mu_moon / mu_P) ratio, so MoonA's sphere GROWS —
+        // 1.255943e6 m → 1.491586e6 m at 0.9·mu. A vessel orbiting P that sits
+        // 1.35e6 m from MoonA is outside the sphere today and inside the
+        // recomputed one, so UpdateSoiParent would hand it to MoonA at the
+        // next Advance without anyone asking.
+        World world = NewWorld();
+        CelestialBody p = world["P"], moon = world["MoonA"];
+        world.Clock.Advance(100);
+        double t = world.Clock.CurrentSeconds;
+
+        OrbitalState moonState = moon.ParentRelativeState(t);
+        Vec3d offset = Vec3d.Cross(moonState.Position, moonState.Velocity).Normalized() * 1.35e6;
+        var elements = OrbitalMechanics.FromStateVectors(
+            moonState.Position + offset, moonState.Velocity, p.GravitationalParameter, t);
+        var vessel = new Vessel("Tagalong", p, elements);
+        world.Vessels.Register(vessel);
+        Assert.True(offset.Length > moon.SoiRadius, "the vessel starts outside the moon's sphere");
+        var before = Snapshot(world);
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => world.Bodies.SetMass(p, 0.9e16));
+        Assert.Contains("Tagalong", ex.Message);
+        Assert.Contains("'MoonA'", ex.Message);
+        Assert.Contains("RECOMPUTED sphere of influence", ex.Message);
+
+        AssertUnchanged(world, before, generation: 0);
+        AssertBitEqual(elements, vessel.Orbit, "Tagalong elements");
+        Assert.Same(p, vessel.Parent);
+    }
+
+    [Fact]
     public void SetMass_RefusesStrandingGrandchildBody()
     {
         // Worse than the vessel case: nothing EVER reparents a body, so a
