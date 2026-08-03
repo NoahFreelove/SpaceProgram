@@ -1,10 +1,14 @@
 // Deliberately broken (Phase 11 UAT, extended Phase 12 §7): every content
 // error rule fires at least once (21 error lines across 20 distinct rules)
 // plus every warning rule (6 warning lines across 3 distinct rules:
-// soi-exceeds-parent, periapsis-in-atmosphere, and sibling-soi-overlap x4
-// among the physical-form bodies below, whose eccentric orbits overlap
-// each other). json-syntax is the one rule a parseable file cannot carry
-// — delete any brace and press R to see it. Counts are MEASURED (run
+// soi-exceeds-parent, periapsis-in-atmosphere, and sibling-soi-overlap x4).
+// The four physical-form bodies below — Mixture (also the
+// atmosphere-form-conflict fixture), Mystery, Lopsided, Frigid — have
+// eccentric orbits whose influence annuli overlap PAIRWISE, not all six
+// possible pairs: Mixture↔Mystery, Mystery↔Lopsided, Mystery↔Frigid, and
+// Lopsided↔Frigid (four pairs; Mixture doesn't reach Lopsided or Frigid).
+// json-syntax is the one rule a parseable file cannot carry — delete any
+// brace and press R to see it. Counts are MEASURED (run
 // StarSystem.Validate on this file), not guessed — see
 // SystemValidationTests.Validate_Phase11BrokenSystem_HitsEveryContentErrorRuleAndAllWarnings.
 { "name": "Kaos", "mu": 1.0e20, "radius": 5.0e8,

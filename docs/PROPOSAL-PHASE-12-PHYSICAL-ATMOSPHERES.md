@@ -158,9 +158,12 @@ No new demo. The authoring sandbox grows three things:
    NEW body with a physical-form atmosphere; every existing body's
    numbers stay untouched.
 2. The report panel prints the derived values for physical-form bodies:
-   `derived: ρ₀ = 1.2255 kg/m³ · H = 8503 m · M = 0.028964 kg/mol` —
+   `Venera derived: ρ0 = 65.2331 kg/m³ · H = 15899.9 m — species: CO2 96.5% / N2 3.5%` —
    edit a fraction, press R, watch the numbers move. That readout IS the
    UAT.
+
+   *(Amended at final review: M omitted — not stored, never recomputed
+   demo-side.)*
 3. `system-broken.json` gains one trip each for the four new rules.
 
 ## 8. Acceptance criteria

@@ -952,10 +952,13 @@ public sealed class SystemValidationTests
         // carry it). Phase 12 §7 added five Kaos children (a JSON `null`
         // plus Mixture/Mystery/Lopsided/Frigid) isolating body-null,
         // atmosphere-form-conflict, species-invalid, species-sum, and
-        // atmosphere-physical-invalid; the three physical-form bodies'
-        // eccentric orbits also happen to overlap each other, so
-        // sibling-soi-overlap (previously silent in this file) fires four
-        // times — MEASURED via StarSystem.Validate, not guessed.
+        // atmosphere-physical-invalid; the FOUR physical-form bodies'
+        // (Mixture — also the atmosphere-form-conflict fixture — plus
+        // Mystery, Lopsided, Frigid) eccentric orbits happen to overlap
+        // pairwise (Mixture↔Mystery, Mystery↔Lopsided, Mystery↔Frigid,
+        // Lopsided↔Frigid — four of the six possible pairs, not all of
+        // them), so sibling-soi-overlap (previously silent in this file)
+        // fires four times — MEASURED via StarSystem.Validate, not guessed.
         string json = File.ReadAllText(
             Path.Combine(AppContext.BaseDirectory, "testdata", "phase11-broken.json"));
         SystemValidationReport r = StarSystem.Validate(json);
@@ -1405,5 +1408,104 @@ public sealed class SystemValidationTests
             """));
         SingleError(r, "mu-invalid");
         Assert.Single(r.Issues);
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 12 final-review fix wave, finding 1: a JSON `null` element in
+    // species[] is the same defect class as body-null (Phase 11) one level
+    // down — System.Text.Json happily materializes it as a null SpeciesDto,
+    // and the species loop dereferenced it unconditionally. Controller
+    // ruling: report it under the EXISTING "species-invalid" rule id (no
+    // new rule), message "species[] contains a JSON null instead of a
+    // species object" — Validate must never throw, and derivation must be
+    // suppressed exactly like any other species-invalid.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void Validate_SpeciesListWithOnlyNullElement_IsSpeciesInvalid_NeverThrows_SuppressesDerivation()
+    {
+        SystemValidationReport r = V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ null ] }
+            """));
+        ValidationIssue i = SingleError(r, "species-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("null", i.Message);
+        Assert.DoesNotContain(r.Issues, x => x.Rule is "species-sum" or "atmosphere-invalid");
+        Assert.Single(r.Issues);
+    }
+
+    [Fact]
+    public void Validate_SpeciesListWithNullBesideValidSpecies_ReportsOnlyTheNull()
+    {
+        SystemValidationReport r = V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 1.0 }, null ] }
+            """));
+        ValidationIssue i = SingleError(r, "species-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("null", i.Message);
+        Assert.DoesNotContain(r.Issues, x => x.Rule is "species-sum" or "atmosphere-invalid");
+        Assert.Single(r.Issues);
+    }
+
+    [Theory]
+    [InlineData(""" "species": [ null ] """)]
+    [InlineData(""" "species": [ { "name": "N2", "molarFraction": 1.0 }, null ] """)]
+    public void LoadFromJson_NullSpeciesElement_IsInvalidDataException_MentionsSpeciesInvalid(
+        string speciesField)
+    {
+        string json = BodyWith($$"""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              {{speciesField}} }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(json));
+        Assert.Contains("species-invalid", ex.Message);
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 12 final-review fix wave, finding 2: a missing molarFraction
+    // used to silently read as the JSON default 0.0 and report the VALUE
+    // error ("molar fraction 0 must be finite, > 0, and <= 1") — the same
+    // inconsistency the atmosphere-physical-invalid rule already fixed for
+    // surfacePressure/temperature. SpeciesDto.MolarFraction is now
+    // double?; a missing field gets its own "is missing" message, and an
+    // EXPLICIT 0.0 keeps reporting the value error (both facts pinned).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void Validate_SpeciesFractionMissing_IsSpeciesInvalid_MissingMessage()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarMass": 0.028014 } ] }
+            """)), "species-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("molarFraction is missing", i.Message);
+    }
+
+    [Fact]
+    public void Validate_SpeciesFractionExplicitZero_StillReportsTheValueError_NotMissing()
+    {
+        // The other half of the pin: an EXPLICIT 0.0 is a different mistake
+        // from an absent field, and must keep the value-error message
+        // (pre-existing behavior, unchanged) rather than "is missing".
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 0.0, "molarMass": 0.028014 } ] }
+            """)), "species-invalid");
+        Assert.Contains("molar fraction 0 ", i.Message);
+        Assert.DoesNotContain("is missing", i.Message);
+    }
+
+    [Fact]
+    public void LoadFromJson_SpeciesFractionMissing_IsInvalidDataException_MentionsSpeciesInvalid()
+    {
+        string json = BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarMass": 0.028014 } ] }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(json));
+        Assert.Contains("species-invalid", ex.Message);
     }
 }

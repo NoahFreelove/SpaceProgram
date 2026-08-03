@@ -175,10 +175,19 @@ public sealed class StarSystem
         }
 
         var resolved = new List<AtmosphereSpecies>();
-        foreach (SpeciesDto s in atm.Species ?? [])
+        foreach (SpeciesDto? s in atm.Species ?? [])
         {
+            // Belt-and-braces (house style, matches ResolvePresetMolarMass
+            // below): the validator's species-invalid rule is the real
+            // front line against a JSON `null` array element — this throw
+            // is unreachable behind a validated tree (Phase 12 final-review
+            // finding 1c).
+            if (s is null)
+                throw new InvalidDataException(
+                    $"Body '{dto.Name}' has a species[] entry that is a JSON null instead of " +
+                    "a species object.");
             double molarMass = s.MolarMass ?? ResolvePresetMolarMass(dto.Name, s.Name);
-            resolved.Add(new AtmosphereSpecies(s.Name!, s.MolarFraction, molarMass));
+            resolved.Add(new AtmosphereSpecies(s.Name!, s.MolarFraction!.Value, molarMass));
         }
         double meanMolarMass = AtmosphereDerivation.MeanMolarMass(resolved);
         (double rho0, double h) = AtmosphereDerivation.DeriveExponentialProfile(
@@ -270,8 +279,10 @@ public sealed class StarSystem
     /// <summary>One authored atmospheric constituent (Phase 12, design
     /// record §4/§6). <see cref="MolarMass"/> is optional: an explicit value
     /// always wins over the preset table; omitted, the name must match a
-    /// preset exactly (case-sensitive).</summary>
-    internal sealed record SpeciesDto(string? Name, double MolarFraction, double? MolarMass);
+    /// preset exactly (case-sensitive). <see cref="MolarFraction"/> is also
+    /// optional — a missing value reads as "missing" (species-invalid), not
+    /// as the JSON default 0.0 (Phase 12 final-review finding 2).</summary>
+    internal sealed record SpeciesDto(string? Name, double? MolarFraction, double? MolarMass);
 
     internal sealed record OrbitDto(
         double A,

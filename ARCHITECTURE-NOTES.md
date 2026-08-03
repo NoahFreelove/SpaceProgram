@@ -541,12 +541,14 @@ Composition becomes physically load-bearing. Authors may write either the
 Phase 7 legacy form (`seaLevelDensity`/`scaleHeight`, unchanged, valid
 forever) or a new physical form (`surfacePressure`, `temperature`,
 `species`) in the same `atmosphere` block — never both. `AtmosphereModel`
-itself did not change at all (Invariant 9): the loader derives the same
-four stored fields from either form through one internal static,
-`AtmosphereDerivation.DeriveExponentialProfile` (ideal gas law, isothermal),
-the `LaplaceSoiRadius` pattern applied a second time so drag, heating, the
-mode controller, and saves never learn which form authored a body. The
-phase's one public addition is `AtmosphereSpecies` plus a nullable
+itself did not change at all (Invariant 9): the loader resolves the same
+four stored fields from either form, but not the same way — the legacy
+form copies them verbatim; only the physical form derives them, through
+one internal static, `AtmosphereDerivation.DeriveExponentialProfile`
+(ideal gas law, isothermal), the `LaplaceSoiRadius` pattern applied a
+second time so drag, heating, the mode controller, and saves never learn
+which form authored a body. The phase's one public addition is
+`AtmosphereSpecies` plus a nullable
 `CelestialBody.AtmosphereSpecies` list, exposed for the game to read
 (display, future resource use) but not consumed by the engine past load
 time — and not serialized into saves, since species are system-definition

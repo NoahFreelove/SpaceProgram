@@ -204,8 +204,22 @@ internal static class StarSystemValidator
                 else
                 {
                     var names = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (StarSystem.SpeciesDto sp in atm.Species)
+                    foreach (StarSystem.SpeciesDto? sp in atm.Species)
                     {
+                        // A JSON `null` array element deserializes to a null
+                        // SpeciesDto — the same defect class as body-null
+                        // (Phase 11) one level down: System.Text.Json does not
+                        // enforce the non-nullable element annotation. It is a
+                        // report line under the EXISTING species-invalid rule,
+                        // never a dereference (Phase 12 final-review finding 1).
+                        if (sp is null)
+                        {
+                            issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
+                                "species[] contains a JSON null instead of a species object"));
+                            anySpeciesError = true;
+                            continue;
+                        }
+
                         if (string.IsNullOrEmpty(sp.Name))
                         {
                             issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
@@ -220,11 +234,22 @@ internal static class StarSystemValidator
                             anySpeciesError = true;
                         }
 
-                        if (!double.IsFinite(sp.MolarFraction) || sp.MolarFraction <= 0.0 ||
-                            sp.MolarFraction > 1.0)
+                        // Missing (null) reads as "the field is missing", not
+                        // as the JSON-default 0.0 — the same missing-vs-invalid
+                        // distinction atmosphere-physical-invalid already makes
+                        // for surfacePressure/temperature (finding 2). An
+                        // EXPLICIT 0.0 still reports the value error below.
+                        if (sp.MolarFraction is not { } molarFraction)
                         {
                             issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
-                                $"species '{sp.Name ?? "(unnamed)"}' molar fraction {sp.MolarFraction} " +
+                                $"species '{sp.Name ?? "(unnamed)"}' molarFraction is missing"));
+                            anySpeciesError = true;
+                        }
+                        else if (!double.IsFinite(molarFraction) || molarFraction <= 0.0 ||
+                                 molarFraction > 1.0)
+                        {
+                            issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
+                                $"species '{sp.Name ?? "(unnamed)"}' molar fraction {molarFraction} " +
                                 "must be finite, > 0, and <= 1"));
                             anySpeciesError = true;
                         }
@@ -258,7 +283,9 @@ internal static class StarSystemValidator
                 if (speciesOk)
                 {
                     double sum = 0.0;
-                    foreach (StarSystem.SpeciesDto sp in atm.Species!) sum += sp.MolarFraction;
+                    // speciesOk guarantees no null elements and no missing
+                    // fractions reached this point (both set anySpeciesError).
+                    foreach (StarSystem.SpeciesDto sp in atm.Species!) sum += sp.MolarFraction!.Value;
                     if (Math.Abs(sum - 1.0) > 1e-9)
                     {
                         issues.Add(new(ValidationSeverity.Error, path, "species-sum",
@@ -301,7 +328,7 @@ internal static class StarSystemValidator
                     {
                         double molarMass = sp.MolarMass ??
                             AtmosphereDerivation.PresetMolarMasses[sp.Name!];
-                        resolved.Add(new AtmosphereSpecies(sp.Name!, sp.MolarFraction, molarMass));
+                        resolved.Add(new AtmosphereSpecies(sp.Name!, sp.MolarFraction!.Value, molarMass));
                     }
                     double meanMolarMass = AtmosphereDerivation.MeanMolarMass(resolved);
                     (double rho0, double h) = AtmosphereDerivation.DeriveExponentialProfile(
