@@ -198,4 +198,47 @@ public sealed class AtmosphereDerivationTests
         // state — this null is BY DESIGN, pinned here, never "fixed".
         Assert.Null(loaded.System["Terra2"].AtmosphereSpecies);
     }
+
+    // ------------------------------------------------------------------
+    // Task 4 (Task 3 review, addition 3): the composition tag orders
+    // fraction-descending regardless of authored order, ties broken by
+    // document order (LINQ OrderByDescending is a documented stable sort).
+    // ------------------------------------------------------------------
+
+    private static string SystemWith(string bodyName, string speciesJson) => $$"""
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+          { "name": "{{bodyName}}", "mu": 3.986004418e14, "radius": 6.371e6,
+            "orbit": { "a": 1.5e11, "e": 0.01, "i": 0, "raan": 0, "argPe": 0,
+                       "meanAnomalyAtEpoch": 0, "epoch": 0 },
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0,
+              "topAltitude": 1.4e5, "species": [ {{speciesJson}} ] } } ] }
+        """;
+
+    [Fact]
+    public void Loader_CompositionTag_AuthoredAscending_OrdersFractionDescending()
+    {
+        // Ar 0.01, O2 0.21, N2 0.78 — authored in ASCENDING fraction order,
+        // the reverse of PhysicalTerra's fixture above. The tag must still
+        // read fraction-descending: "N2/O2/Ar", not the authored order.
+        string json = SystemWith("Terra3", """
+            { "name": "Ar", "molarFraction": 0.01 },
+            { "name": "O2", "molarFraction": 0.21 },
+            { "name": "N2", "molarFraction": 0.78 }
+            """);
+        StarSystem sys = StarSystem.LoadFromJson(json);
+        Assert.Equal("N2/O2/Ar", sys["Terra3"].Atmosphere!.Value.Composition);
+    }
+
+    [Fact]
+    public void Loader_CompositionTag_ExactFractionTie_KeepsDocumentOrder()
+    {
+        // Two species at the exact same fraction (0.5/0.5): OrderByDescending
+        // must not reorder them — the tag keeps the authored, document order.
+        string json = SystemWith("Terra4", """
+            { "name": "O2", "molarFraction": 0.5 },
+            { "name": "N2", "molarFraction": 0.5 }
+            """);
+        StarSystem sys = StarSystem.LoadFromJson(json);
+        Assert.Equal("O2/N2", sys["Terra4"].Atmosphere!.Value.Composition);
+    }
 }

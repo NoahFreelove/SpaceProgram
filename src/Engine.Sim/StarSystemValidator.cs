@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 
 namespace Engine.Sim;
@@ -165,29 +166,161 @@ internal static class StarSystemValidator
                 "near the boundary could get an ambiguous handoff"));
 
         // Phase 12 (design record §3/§5): two authoring forms behind one
-        // model. Task 4 replaces this with the full four-rule structure
-        // (atmosphere-form-conflict, species-invalid, species-sum,
-        // atmosphere-physical-invalid, plus derived values flowing through
-        // this same bounds check). For now: the legacy branch is byte-for-
-        // byte the pre-Phase-12 check (nullable fields default to the JSON-
-        // missing value of 0.0, exactly like the old non-nullable double
-        // fields did), and the physical form is accepted structurally —
-        // full physical-field/species validation is Task 4's job — but
-        // still enforces topAltitude, required in BOTH forms, so Build
-        // never dereferences a missing value.
+        // model. Task 4's four-rule structure: atmosphere-form-conflict
+        // (both forms present) short-circuits everything else for this
+        // body — mixing forms is a single, unambiguous mistake, not a
+        // license to also run physical-form checks against half-legacy
+        // data. The physical form runs species-invalid, species-sum, and
+        // atmosphere-physical-invalid in that order (document-order
+        // discipline, §5); only when all three are clean AND mu/radius are
+        // themselves valid does it resolve masses and derive (ρ₀, H),
+        // flowing them through the SAME bounds check the legacy form uses
+        // (cascade suppression: a bad mu, a bad species list, or an out-of-
+        // band sum all suppress the derived flow-through, exactly like an
+        // invalid radius already suppresses sea-level-invalid above). The
+        // legacy branch is untouched: byte-for-byte the pre-Phase-12 check.
         double? atmosphereTop = null;
         if (dto.Atmosphere is { } atm)
         {
-            double topAltitude = atm.TopAltitude ?? 0.0;
-            if (atm.HasPhysicalFields)
+            if (atm.HasPhysicalFields && atm.HasLegacyFields)
             {
-                if (!double.IsFinite(topAltitude) || topAltitude <= 0.0)
-                    issues.Add(new(ValidationSeverity.Error, path, "atmosphere-invalid",
-                        $"atmosphere topAltitude {topAltitude} m must be finite and > 0"));
-                else atmosphereTop = topAltitude;
+                issues.Add(new(ValidationSeverity.Error, path, "atmosphere-form-conflict",
+                    "atmosphere mixes the legacy form (seaLevelDensity/scaleHeight/composition) " +
+                    "with the physical form (surfacePressure/temperature/species); pick one"));
+            }
+            else if (atm.HasPhysicalFields)
+            {
+                // 1. species-invalid: one issue PER DISTINCT PROBLEM (not one
+                // aggregated message for the whole body) — a fixture with two
+                // independently-broken species reports two issues, mirroring
+                // how the body-level rules above report one line per mistake.
+                bool anySpeciesError = false;
+                if (atm.Species is not { Length: > 0 })
+                {
+                    issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
+                        "physical-form atmosphere needs a species list"));
+                    anySpeciesError = true;
+                }
+                else
+                {
+                    var names = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (StarSystem.SpeciesDto sp in atm.Species)
+                    {
+                        if (string.IsNullOrEmpty(sp.Name))
+                        {
+                            issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
+                                "a species has no name; every species in the list needs one"));
+                            anySpeciesError = true;
+                        }
+                        else if (!names.Add(sp.Name))
+                        {
+                            issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
+                                $"species name '{sp.Name}' is already used by another species " +
+                                "in this atmosphere; names must be unique"));
+                            anySpeciesError = true;
+                        }
+
+                        if (!double.IsFinite(sp.MolarFraction) || sp.MolarFraction <= 0.0 ||
+                            sp.MolarFraction > 1.0)
+                        {
+                            issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
+                                $"species '{sp.Name ?? "(unnamed)"}' molar fraction {sp.MolarFraction} " +
+                                "must be finite, > 0, and <= 1"));
+                            anySpeciesError = true;
+                        }
+
+                        if (sp.MolarMass is { } mm)
+                        {
+                            if (!double.IsFinite(mm) || mm <= 0.0)
+                            {
+                                issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
+                                    $"species '{sp.Name ?? "(unnamed)"}' molarMass {mm} kg/mol " +
+                                    "must be finite and > 0"));
+                                anySpeciesError = true;
+                            }
+                        }
+                        else if (!string.IsNullOrEmpty(sp.Name) &&
+                                 !AtmosphereDerivation.PresetMolarMasses.ContainsKey(sp.Name))
+                        {
+                            issues.Add(new(ValidationSeverity.Error, path, "species-invalid",
+                                $"no molarMass and '{sp.Name}' is not a preset; presets: " +
+                                string.Join(", ", AtmosphereDerivation.PresetMolarMasses.Keys
+                                    .Order(StringComparer.Ordinal))));
+                            anySpeciesError = true;
+                        }
+                    }
+                }
+
+                // 2. species-sum: only meaningful once every fraction was
+                // individually valid — summed sequentially in document order
+                // (matches AtmosphereDerivation.MeanMolarMass's op order).
+                bool speciesOk = !anySpeciesError;
+                if (speciesOk)
+                {
+                    double sum = 0.0;
+                    foreach (StarSystem.SpeciesDto sp in atm.Species!) sum += sp.MolarFraction;
+                    if (Math.Abs(sum - 1.0) > 1e-9)
+                    {
+                        issues.Add(new(ValidationSeverity.Error, path, "species-sum",
+                            $"molar fractions sum to {sum}, off by more than the 1e-9 band; " +
+                            "fractions are used as-given, never renormalized (PRECISION §42)"));
+                        speciesOk = false;
+                    }
+                }
+
+                // 3. atmosphere-physical-invalid: missing (null) reads as
+                // "the field is missing", not as the JSON-default 0.0 the
+                // legacy form's nullable scalars fall back to — a physical
+                // atmosphere with only topAltitude + species must not reach
+                // Build and dereference a null Value (adversarial finding,
+                // Task 3 review).
+                var physIssues = new List<string>();
+                if (atm.SurfacePressure is not { } surfacePressure)
+                    physIssues.Add("surfacePressure is missing");
+                else if (!double.IsFinite(surfacePressure) || surfacePressure <= 0.0)
+                    physIssues.Add($"surfacePressure {surfacePressure} Pa must be finite and > 0");
+                if (atm.Temperature is not { } temperature)
+                    physIssues.Add("temperature is missing");
+                else if (!double.IsFinite(temperature) || temperature <= 0.0)
+                    physIssues.Add($"temperature {temperature} K must be finite and > 0");
+                if (physIssues.Count > 0)
+                    issues.Add(new(ValidationSeverity.Error, path, "atmosphere-physical-invalid",
+                        string.Join("; ", physIssues)));
+
+                // 4. Derived flow-through: only when 1–3 produced nothing AND
+                // mu/radius are themselves valid (surface gravity needs both).
+                // Resolves masses (preset fallback already proven to exist by
+                // species-invalid above), derives (ρ₀, H) via the SAME
+                // AtmosphereDerivation the loader calls, then runs them
+                // through the existing atmosphere-invalid bounds check —
+                // one bounds rule for both authoring forms.
+                if (speciesOk && physIssues.Count == 0 && muValid && radiusValid)
+                {
+                    var resolved = new List<AtmosphereSpecies>();
+                    foreach (StarSystem.SpeciesDto sp in atm.Species!)
+                    {
+                        double molarMass = sp.MolarMass ??
+                            AtmosphereDerivation.PresetMolarMasses[sp.Name!];
+                        resolved.Add(new AtmosphereSpecies(sp.Name!, sp.MolarFraction, molarMass));
+                    }
+                    double meanMolarMass = AtmosphereDerivation.MeanMolarMass(resolved);
+                    (double rho0, double h) = AtmosphereDerivation.DeriveExponentialProfile(
+                        atm.SurfacePressure!.Value, atm.Temperature!.Value, meanMolarMass,
+                        dto.Mu, dto.Radius);
+                    double topAltitude = atm.TopAltitude ?? 0.0;
+                    if (!double.IsFinite(rho0) || rho0 <= 0.0 ||
+                        !double.IsFinite(h) || h <= 0.0 ||
+                        !double.IsFinite(topAltitude) || topAltitude <= 0.0)
+                        issues.Add(new(ValidationSeverity.Error, path, "atmosphere-invalid",
+                            $"atmosphere (derived: seaLevelDensity {rho0} kg/m³, derived: " +
+                            $"scaleHeight {h} m, topAltitude {topAltitude} m) — every field must " +
+                            "be finite and > 0"));
+                    else atmosphereTop = topAltitude;
+                }
             }
             else
             {
+                double topAltitude = atm.TopAltitude ?? 0.0;
                 double seaLevelDensity = atm.SeaLevelDensity ?? 0.0;
                 double scaleHeight = atm.ScaleHeight ?? 0.0;
                 if (!double.IsFinite(seaLevelDensity) || seaLevelDensity <= 0.0 ||

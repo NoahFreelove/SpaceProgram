@@ -1088,4 +1088,312 @@ public sealed class SystemValidationTests
         Assert.Contains("StarSystem.Validate", ex.Message);
         Assert.DoesNotContain("WARNING", ex.Message);
     }
+
+    // ------------------------------------------------------------------
+    // Phase 12 §4/§5 (Task 4): the physical-form atmosphere's four rules —
+    // atmosphere-form-conflict, species-invalid, species-sum,
+    // atmosphere-physical-invalid — plus the derived (ρ₀, H) flow-through
+    // the existing atmosphere-invalid bounds check. All fixtures build on
+    // BodyWith (P: mu 1e12, radius 1e6, valid orbit around Root).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void Validate_AtmosphereMixesLegacyAndPhysicalFields_IsFormConflict()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "seaLevelDensity": 1.2, "scaleHeight": 8500, "topAltitude": 140000,
+              "surfacePressure": 101325.0, "temperature": 288.0,
+              "species": [ { "name": "N2", "molarFraction": 1.0 } ] }
+            """)), "atmosphere-form-conflict");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("seaLevelDensity", i.Message);
+        Assert.Contains("surfacePressure", i.Message);
+    }
+
+    [Fact]
+    public void LoadFromJson_AtmosphereFormConflict_ThrowsInvalidDataException()
+    {
+        // Task 3 review, addition 1: before this rule existed, a mixed-form
+        // atmosphere reached StarSystem.BuildAtmosphere's belt-and-braces
+        // throw directly and escaped as a raw, un-aggregated single exception.
+        // atmosphere-form-conflict now front-runs it: LoadFromJson refuses via
+        // the same validator path — and the same exception type — as every
+        // other content error.
+        string json = BodyWith("""
+            "atmosphere": { "seaLevelDensity": 1.2, "scaleHeight": 8500, "topAltitude": 140000,
+              "surfacePressure": 101325.0, "temperature": 288.0,
+              "species": [ { "name": "N2", "molarFraction": 1.0 } ] }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(json));
+        Assert.Contains("atmosphere-form-conflict", ex.Message);
+    }
+
+    [Fact]
+    public void Validate_PhysicalAtmosphereWithoutSpeciesArray_IsSpeciesInvalid()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000 }
+            """)), "species-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("needs a species list", i.Message);
+    }
+
+    [Fact]
+    public void Validate_PhysicalAtmosphereWithEmptySpeciesArray_IsSpeciesInvalid()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [] }
+            """)), "species-invalid");
+        Assert.Contains("needs a species list", i.Message);
+    }
+
+    [Fact]
+    public void Validate_SpeciesNameMissing_IsSpeciesInvalid()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "molarFraction": 1.0, "molarMass": 0.028014 } ] }
+            """)), "species-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("no name", i.Message);
+    }
+
+    [Fact]
+    public void Validate_DuplicateSpeciesName_IsSpeciesInvalid_NamesIt()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 0.5, "molarMass": 0.028014 },
+                           { "name": "N2", "molarFraction": 0.5, "molarMass": 0.028014 } ] }
+            """)), "species-invalid");
+        Assert.Contains("N2", i.Message);
+        Assert.Contains("unique", i.Message);
+    }
+
+    [Fact]
+    public void Validate_SpeciesFractionZero_IsSpeciesInvalid()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 0.0, "molarMass": 0.028014 } ] }
+            """)), "species-invalid");
+        Assert.Contains("molar fraction 0 ", i.Message);
+    }
+
+    [Fact]
+    public void Validate_SpeciesFractionAboveOne_IsSpeciesInvalid()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 1.5, "molarMass": 0.028014 } ] }
+            """)), "species-invalid");
+        Assert.Contains("1.5", i.Message);
+    }
+
+    [Fact]
+    public void Validate_SpeciesExplicitMolarMassNegative_IsSpeciesInvalid()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 1.0, "molarMass": -1.0 } ] }
+            """)), "species-invalid");
+        Assert.Contains("-1", i.Message);
+    }
+
+    [Fact]
+    public void Validate_UnknownSpeciesWithoutMolarMass_IsSpeciesInvalid_NamesItAndThePresets()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "Xe", "molarFraction": 1.0 } ] }
+            """)), "species-invalid");
+        Assert.Contains("Xe", i.Message);
+        Assert.Contains("Ar, CH4, CO2, H2, H2O, He, N2, NH3, Ne, O2, SO2", i.Message);
+    }
+
+    [Fact]
+    public void Validate_SpeciesFractionsSumOffBand_IsSpeciesSum_SuppressesDerivedFlow()
+    {
+        SystemValidationReport r = V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 0.5, "molarMass": 0.028014 },
+                           { "name": "O2", "molarFraction": 0.6, "molarMass": 0.031998 } ] }
+            """));
+        ValidationIssue i = SingleError(r, "species-sum");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("1.1", i.Message);
+        // Suppression (§5): the sum being out of band means step 4 never runs
+        // at all — no derived atmosphere-invalid line piled on top.
+        Assert.DoesNotContain(r.Issues, x => x.Rule == "atmosphere-invalid");
+    }
+
+    [Fact]
+    public void Validate_SpeciesSumBoundary_ExactlyAtBand_IsLegal_OneUlpOver_IsSpeciesSum()
+    {
+        // Phase 11 knife-edge idiom (Validator_SoiThreshold_IsBitIdenticalToCelestialBody):
+        // compute the actual double values rather than hand-typing literals. The
+        // literal double 1e-9 cannot be reconstructed bit-exactly as (sum − 1.0)
+        // for any two summed fractions — the achievable sum−1.0 values near 1.0
+        // live on the coarser ULP-at-1 grid (~2.22e-16 spacing), not on 1e-9's own,
+        // much finer grid — so "legal" here means the largest achievable sum whose
+        // distance from 1.0 is still within the band, and "illegal" is the very
+        // next representable sum above it.
+        double legalSum = 1.0 + 1e-9;
+        while (Math.Abs(legalSum - 1.0) > 1e-9) legalSum = Math.BitDecrement(legalSum);
+        double illegalSum = Math.BitIncrement(legalSum);
+        Assert.True(Math.Abs(legalSum - 1.0) <= 1e-9);
+        Assert.True(Math.Abs(illegalSum - 1.0) > 1e-9);
+
+        const double f1 = 0.5;
+        double f2Legal = legalSum - f1;
+        double f2Illegal = illegalSum - f1;
+        // The split must round-trip bit-exactly through the validator's own
+        // sequential sum (0.0 += f1 += f2) — otherwise this pins nothing.
+        Assert.Equal(legalSum, f1 + f2Legal);
+        Assert.Equal(illegalSum, f1 + f2Illegal);
+
+        string Body(double f2) => BodyWith($$"""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": {{R(f1)}}, "molarMass": 0.028014 },
+                           { "name": "O2", "molarFraction": {{R(f2)}}, "molarMass": 0.031998 } ] }
+            """);
+
+        Assert.False(V(Body(f2Legal)).HasErrors);
+        SingleError(V(Body(f2Illegal)), "species-sum");
+    }
+
+    [Fact]
+    public void Validate_NegativeTemperature_IsAtmospherePhysicalInvalid()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": -10.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 1.0, "molarMass": 0.028014 } ] }
+            """)), "atmosphere-physical-invalid");
+        Assert.Contains("-10", i.Message);
+    }
+
+    [Fact]
+    public void Validate_ZeroSurfacePressure_IsAtmospherePhysicalInvalid()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 0.0, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 1.0, "molarMass": 0.028014 } ] }
+            """)), "atmosphere-physical-invalid");
+        Assert.Contains("surfacePressure 0 ", i.Message);
+    }
+
+    [Fact]
+    public void Validate_ZeroTemperature_IsAtmospherePhysicalInvalid()
+    {
+        // The `<= 0.0` boundary itself, not just a negative value under it:
+        // -10 alone cannot tell `<= 0.0` from `< 0.0` apart (both reject it),
+        // so this pins the inclusive edge specifically.
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "temperature": 0.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 1.0, "molarMass": 0.028014 } ] }
+            """)), "atmosphere-physical-invalid");
+        Assert.Contains("temperature 0 ", i.Message);
+    }
+
+    [Fact]
+    public void Validate_MissingSurfacePressure_IsAtmospherePhysicalInvalid()
+    {
+        // Task 3 review, addition 2: a missing (JSON-absent) scalar is not the
+        // same mistake as an out-of-range one — the message says so.
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 1.0, "molarMass": 0.028014 } ] }
+            """)), "atmosphere-physical-invalid");
+        Assert.Contains("surfacePressure is missing", i.Message);
+    }
+
+    [Fact]
+    public void Validate_MissingTemperature_IsAtmospherePhysicalInvalid()
+    {
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 101325.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 1.0, "molarMass": 0.028014 } ] }
+            """)), "atmosphere-physical-invalid");
+        Assert.Contains("temperature is missing", i.Message);
+    }
+
+    [Theory]
+    [InlineData(""" "temperature": 288.0, "topAltitude": 140000, """)]        // missing surfacePressure
+    [InlineData(""" "surfacePressure": 101325.0, "topAltitude": 140000, """)] // missing temperature
+    public void LoadFromJson_PhysicalAtmosphereMissingScalar_ThrowsInvalidDataException(string scalars)
+    {
+        // Task 3 review, addition 2: before this rule existed, a physical block
+        // with only topAltitude + species reached StarSystem.BuildAtmosphere's
+        // `atm.SurfacePressure!.Value` / `atm.Temperature!.Value` and crashed
+        // Build with InvalidOperationException — an internal CLR "nullable had
+        // no value" exception, not the documented InvalidDataException every
+        // other content error produces. Assert.Throws<InvalidDataException> is
+        // itself the pin: it fails if InvalidOperationException (or anything
+        // else) comes out instead.
+        string json = BodyWith($$"""
+            "atmosphere": { {{scalars}}
+              "species": [ { "name": "N2", "molarFraction": 1.0, "molarMass": 0.028014 } ] }
+            """);
+        var ex = Assert.Throws<InvalidDataException>(() => StarSystem.LoadFromJson(json));
+        Assert.Contains("atmosphere-physical-invalid", ex.Message);
+    }
+
+    [Fact]
+    public void Validate_PhysicalAtmosphere_DerivedRho0Underflows_IsAtmosphereInvalid_NamesDerived()
+    {
+        // P0 so tiny the DERIVED sea-level density underflows to exactly 0
+        // (ρ₀ = P0·M/(R·T), independent of mu/radius); P0 itself is finite and
+        // > 0, so it passes atmosphere-physical-invalid on its own — only the
+        // derived value is out of bounds. The point pinned: derived values flow
+        // through the SAME atmosphere-invalid bounds check the legacy form uses,
+        // and the message says so ("derived: ").
+        ValidationIssue i = SingleError(V(BodyWith("""
+            "atmosphere": { "surfacePressure": 1e-320, "temperature": 288.0, "topAltitude": 140000,
+              "species": [ { "name": "N2", "molarFraction": 0.78, "molarMass": 0.028014 },
+                           { "name": "O2", "molarFraction": 0.21, "molarMass": 0.031998 },
+                           { "name": "Ar", "molarFraction": 0.01, "molarMass": 0.039948 } ] }
+            """)), "atmosphere-invalid");
+        Assert.Equal("Root/P", i.BodyPath);
+        Assert.Contains("derived: seaLevelDensity 0 ", i.Message);
+        Assert.Contains("derived: scaleHeight", i.Message);
+    }
+
+    [Fact]
+    public void Validate_BadMuWithPhysicalAtmosphere_SuppressesDerivedFlow_ButSpeciesChecksStillRun()
+    {
+        // Cascade suppression (§5): derivation needs the body's own mu (surface
+        // gravity), so a bad mu must suppress step 4 — but species-invalid does
+        // not depend on mu at all, so it must NOT be silently skipped just
+        // because this body's mu also happens to be broken.
+        SystemValidationReport r = V(Sys("""
+            { "name": "P", "mu": -1.0, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+                "species": [ { "name": "N2", "molarFraction": 1.5, "molarMass": 0.028014 } ] } }
+            """));
+        SingleError(r, "mu-invalid");
+        SingleError(r, "species-invalid");
+        Assert.DoesNotContain(r.Issues, x => x.Rule == "atmosphere-invalid");
+    }
+
+    [Fact]
+    public void Validate_BadMuWithValidPhysicalAtmosphere_IsOnlyMuInvalid()
+    {
+        // Same cascade, with species entirely valid this time: one mistake
+        // (the bad mu) produces exactly one report line, not a derived
+        // atmosphere-invalid line piled on top of it.
+        SystemValidationReport r = V(Sys("""
+            { "name": "P", "mu": -1.0, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "atmosphere": { "surfacePressure": 101325.0, "temperature": 288.0, "topAltitude": 140000,
+                "species": [ { "name": "N2", "molarFraction": 0.78, "molarMass": 0.028014 },
+                             { "name": "O2", "molarFraction": 0.21, "molarMass": 0.031998 },
+                             { "name": "Ar", "molarFraction": 0.01, "molarMass": 0.039948 } ] } }
+            """));
+        SingleError(r, "mu-invalid");
+        Assert.Single(r.Issues);
+    }
 }
