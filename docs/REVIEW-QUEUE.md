@@ -1,5 +1,145 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Phase 12 — physical atmospheres — AWAITING NOAH'S UAT (queued 2026-08-02)
+
+Phase 12 is implemented, reviewed, and measured: scope ruling ("can we
+implement atmospheres and some elements … their density and such") →
+ratified interface proposal (twelve decisions,
+`docs/PROPOSAL-PHASE-12-PHYSICAL-ATMOSPHERES.md`) → six plan tasks, each
+gated by its own review → whole-branch review + one fix wave → ONE
+adversarial review in the ratified shape → all fixes red-first and
+mutation-verified → the measured evidence below. **The veto window for
+the post-ratification decisions listed here is OPEN.**
+
+Evidence (measured, published):
+<https://claude.ai/code/artifact/3460dcc0-1a34-487a-9549-9ed5cebcbffa>
+
+**653 tests green** (Core 82, Sim 373 + 2 skipped generators, Rendering
+118, Platform 80), up from 588 after Phase 11. Main is clean at `23ac85b`.
+
+### What shipped
+
+The `atmosphere` block now accepts a **physical form** — `surfacePressure`
+(Pa), `temperature` (K), and a `species` list — derived at load to the
+Phase 7 exponential profile through the ideal gas law (one internal
+static, `AtmosphereDerivation`; R_gas = 8.314462618 exactly). The legacy
+density form stays valid forever and loads bit-identically; mixing forms
+is an error. Molar masses are author-supplied with an eleven-gas IUPAC
+2021 preset fallback (author value always wins). Public API grew exactly
+two things: `AtmosphereSpecies` and `CelestialBody.AtmosphereSpecies`.
+Four new validation rules (`atmosphere-form-conflict`, `species-invalid`,
+`species-sum` with the documented 1e-9 band, `atmosphere-physical-invalid`)
+join the Phase 11 table; derived values flow through the existing
+`atmosphere-invalid` bounds. Demo.Phase11 gains **Venera** (a Venus-like
+physical-form planet whose authored inputs are literally the reference
+case) and a derived-readout panel line. Save schema stays v6.
+
+### The three headline numbers
+
+- **12/12 bit-equal**: every derived value (meanM, H, ρ₀ across four
+  reference cases) is bit-identical between the stdlib-Python generator
+  and the C# engine — no tolerance, no ULP slack.
+- The **sum band is measured on both sides of 1.0**: legal at the band
+  edge, `species-sum` exactly one ULP outside — including the below-1.0
+  side, a hole the review closed (`Math.Abs` was deletable; a mixture
+  summing to 0.9 would have validated clean).
+- **SO2 = 0.064058**: the ratified table's 0.064066 contradicted its own
+  IUPAC 2021 provenance; the adversarial review caught it and all eleven
+  presets are now re-derived from element weights inside the committed
+  generator, bit-equal to the engine table (Ar was separately verified
+  CORRECT — conventional weight, not abridged).
+
+### Review record
+
+Plan execution: 6 tasks, 6 clean task reviews, whole-branch review (opus)
+ordered one fix wave — its Critical was `species:[null]` crashing
+`Validate` (the Phase 11 `body-null` class one level down), fixed
+red-first as a `species-invalid` case with a mirrored belt-and-braces.
+Adversarial review `wf_42fa8434-a96`, ratified shape (3 opus finders,
+one high-effort sonnet refuter per finding, worktrees, refute-by-default,
+14 agents): **21 findings → 11 refereed (10 confirmed, 1 refuted) → 10
+dropped at the cap and hand-worked — none vanished.** No live product
+defect among the confirmed: they were unpinned predicates (the validator's
+derivation call could have its mu/radius swapped with the suite green —
+now message-pinned and mutation-killed) plus the SO2 provenance bug and a
+whitespace-name gap. Fixes: **23/23 mutants killed** (58 total across the
+phase), every restore by exact inverse edit, byte-identical. One
+equivalent mutant documented (the sum-band `>` vs `>=` — §42's Sterbenz
+argument, independently re-verified by two reviewers).
+
+### Decisions — made post-ratification, AWAITING RATIFY-OR-VETO
+
+1. **SO2 preset corrected to 0.064058** (from the ratified table's
+   0.064066): the data now follows the ratified provenance (IUPAC 2021);
+   the generator derives all eleven values from element weights rather
+   than restating them. No shipped system.json uses SO2. This is a
+   correction to a ratified value — countersign or veto.
+2. **`species:[null]` reports as `species-invalid`** ("contains a JSON
+   null instead of a species object") — no new rule id, unlike Phase 11's
+   `body-null`, because the species list already had a rule of exactly
+   this scope.
+3. **Species names are whitespace-checked** (`IsNullOrWhiteSpace`,
+   matching body names); a whitespace-only name is an error, never a key.
+4. **Missing `molarFraction` is its own message** ("molarFraction is
+   missing"), consistent with missing `surfacePressure`/`temperature` —
+   not a value-range error.
+5. **The demo readout omits M** (mean molar mass): not stored, never
+   recomputed demo-side; the design record's §7 example was amended at
+   final review to match.
+6. **Trace species display as more than "0%"** in the readout (below-1%
+   fractions get honest precision).
+
+### Open questions for Noah (no code shipped either way)
+
+- **Aggregation asymmetry**: `species-invalid` emits one line per
+  problem; `atmosphere-physical-invalid` aggregates P₀+T into one line.
+  Both are message-complete; a ruling either way is a one-line change.
+- **`LoadFromJsonFile` naming the file in error text** — still open from
+  Phase 11.
+
+### Known properties, documented and parked (not defects to fix)
+
+- A degenerate-but-positive scale height (subnormal H) passes the bounds
+  and makes `DensityAt` return +∞ below sea level — a PRE-EXISTING
+  property shared with the legacy form (author-set `scaleHeight 5e-324`
+  was always legal); documented in PRECISION §42's notes.
+- The validator's derivation pin is a decimal-string pin (via the
+  `atmosphere-invalid` message), not a bit pin — all the observable
+  surface allows while the loader/validator orchestration stays
+  deliberately duplicated. The loader path IS bit-pinned.
+- A whitespace-named species with no molarMass draws two `species-invalid`
+  lines (name + preset-lookup); same-rule repeats have the Phase 11 Wreck
+  precedent.
+
+### UAT steps (Noah runs these)
+
+1. `dotnet test` at the repo root — expect **653 green** (82 / 373+2
+   skipped / 118 / 80).
+2. `dotnet run --project demos/Demo.Phase11` — Helios now has **Venera**
+   between Hermia and Terra (sand-colored, physical-form CO2/N2). The
+   report panel shows green "system definition valid (9 bodies)." plus
+   the derived line: `Venera derived: ρ0 = 65.2331 kg/m³ · H = 15899.9 m
+   — species: CO2 96.5% / N2 3.5%`. Wayfarer still orbits Luna.
+3. Edit Venera in `demos/Demo.Phase11/system.json` (the panel prints the
+   live path): change `temperature` 737 → 300, press **R** — watch ρ₀
+   and H move (colder ⇒ denser, shallower). Change a `molarFraction` so
+   the sum breaks (0.965 → 0.9), **R** — red `species-sum` line naming
+   the sum and the 1e-9 band. Undo, **R**.
+4. Add a made-up gas without a mass (`{ "name": "Unobtainium",
+   "molarFraction": 0.1 }`), **R** — red `species-invalid` listing the
+   eleven presets. Give it `"molarMass": 0.05`, rebalance fractions,
+   **R** — loads, readout updates. Undo, **R**.
+5. Mix the forms (add `"seaLevelDensity": 1.0` into Venera's block),
+   **R** — red `atmosphere-form-conflict`. Undo. Put `null` into the
+   species array, **R** — red `species-invalid`, no crash. Undo, **R**.
+6. Press **B** — the broken file now shows **21 red error lines (20
+   distinct rules) + 6 yellow warnings**, previous scene kept. **B** back.
+
+Verdict options: PASS ratifies decisions 1–6 and closes the window; veto
+any decision by number and it becomes the next fix.
+
+---
+
 ## Phase 11 — system authoring — UAT PASS (Noah, 2026-08-02)
 
 **UAT verdict (Noah, 2026-08-02): "Looks good" — PASS.** With it, the
