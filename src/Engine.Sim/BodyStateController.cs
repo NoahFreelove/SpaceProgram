@@ -224,17 +224,28 @@ public sealed class BodyStateController
     /// refuse).
     /// </para>
     /// <para>
-    /// <b>Scope, stated so it is auditable (Invariant 10).</b> The cascade is
-    /// exactly ONE level deep — §3.6's "every direct child of B". Only two
-    /// sets of SOI radii move: <paramref name="body"/>'s and its direct
-    /// children's. What is therefore NOT re-checked: a SIBLING body drifting
-    /// into <paramref name="body"/>'s grown sphere (no snapshot predicate
-    /// exists for two orbiting bodies, and the engine never reparents bodies
-    /// on its own — §8.3 ships in 13b), and grandchildren / vessels around a
-    /// direct child whose own sphere moved. Vessels get the strict treatment
-    /// precisely because the engine DOES act on them unasked:
+    /// <b>Scope, stated so it is auditable (Invariant 10).</b> Re-derivation
+    /// is one level deep — §3.6's "every direct child of B" — because exactly
+    /// two sets of SOI radii move: <paramref name="body"/>'s and its direct
+    /// children's (a grandchild's own sphere does not, since neither its
+    /// parent's μ nor its own <c>a</c> changes). The membership predicate
+    /// covers the occupants of BOTH moved sets: children and vessels around
+    /// <paramref name="body"/>, and grandchildren and vessels around each
+    /// direct child. Vessels get the strict treatment because the engine acts
+    /// on them unasked —
     /// <see cref="SimulationModeController.UpdateSoiParent"/> reparents a
-    /// vessel the moment a sphere crosses it.
+    /// vessel the moment a sphere crosses it; bodies get it because nothing
+    /// EVER reparents them, so a body left outside its parent's sphere is
+    /// stranded permanently in a state the validator calls an error.
+    /// </para>
+    /// <para>
+    /// What is deliberately NOT checked, both being capture (something moving
+    /// INTO a sphere) between two bodies that are themselves both moving, for
+    /// which no snapshot predicate exists: a SIBLING body drifting into
+    /// <paramref name="body"/>'s grown sphere, and a vessel orbiting
+    /// <paramref name="body"/> drifting into a direct child's grown sphere.
+    /// The one capture case that IS checked — a vessel around the parent —
+    /// is the one §3.6's recipe names. Body reparenting is §8.3 / Phase 13b.
     /// </para>
     /// </remarks>
     /// <param name="body">The body whose μ changes.</param>
@@ -290,11 +301,29 @@ public sealed class BodyStateController
                 elements.SemiMajorAxis, child.GravitationalParameter, newMu));
         }
 
+        // The cascade rewrites exactly TWO sets of spheres: this body's, and
+        // every direct child's. Both sets' occupants are in scope for the
+        // membership predicate (§3.6: "any body's or any rails/physics
+        // vessel's SOI membership") — a child's sphere shrinking by a few
+        // percent strands whatever was living in the shell it vacated, and
+        // nothing ever reparents a BODY back (§8.3, Phase 13b). Reference
+        // identity is the key: CelestialBody does not override Equals.
+        var childSpheres = new Dictionary<CelestialBody, double>(children.Length);
+        List<(CelestialBody Grandchild, CelestialBody Child, double ChildSoiRadius)> grandchildren = [];
+        foreach ((CelestialBody child, _, double childSoi) in children)
+        {
+            childSpheres[child] = childSoi;
+            foreach (CelestialBody grandchild in child.Children)
+                grandchildren.Add((grandchild, child, childSoi));
+        }
+
         // Vessels are read from the mode controller's registered list, so
         // SetRailsOrbit below can never be handed an unregistered vessel (its
         // guard throws, which mid-application would break atomicity).
         List<(Vessel Vessel, OrbitalElements Elements)> railsAroundBody = [];
         List<(Vessel Vessel, double Radius, bool Hyperbolic)> radiusChecks = [];
+        List<(Vessel Vessel, CelestialBody Child, double Radius, double ChildSoiRadius, bool Hyperbolic)>
+            aroundChild = [];
         List<(Vessel Vessel, double Distance)> aroundParent = [];
         Vec3d bodyPosition = body.Parent is null ? Vec3d.Zero : body.ParentRelativeState(t).Position;
         foreach (Vessel vessel in _vessels.Vessels)
@@ -322,6 +351,18 @@ public sealed class BodyStateController
                     radiusChecks.Add((vessel, state.Position.Length, false));
                 }
             }
+            else if (childSpheres.TryGetValue(vessel.Parent, out double occupiedSoiRadius))
+            {
+                // A child's mu did NOT change, so this vessel's elements are
+                // untouched — only the sphere around it moved. Nothing is
+                // re-derived here; the bound is read straight off the orbit
+                // it already has.
+                bool open = vessel.Mode == VesselMode.Rails && vessel.Orbit.IsHyperbolic;
+                double bound = vessel.Mode == VesselMode.Rails && !open
+                    ? vessel.Orbit.ApoapsisRadius
+                    : vessel.ParentRelativeState(t).Position.Length;
+                aroundChild.Add((vessel, vessel.Parent, bound, occupiedSoiRadius, open));
+            }
             else if (body.Parent is not null && ReferenceEquals(vessel.Parent, body.Parent))
             {
                 aroundParent.Add((vessel,
@@ -348,6 +389,22 @@ public sealed class BodyStateController
                     "change; body reparenting ships with Phase 13b (design record §8.3)");
         }
 
+        foreach ((CelestialBody grandchild, CelestialBody child, double childSoi) in grandchildren)
+        {
+            // A grandchild's own elements are untouched (its parent's mu did
+            // not change), but the sphere it lives in just moved. Left
+            // outside, it is stranded PERMANENTLY — nothing reparents bodies —
+            // in the state StarSystemValidator reports as the child-outside-soi
+            // ERROR, so a load of the resulting system would be refused.
+            double apoapsis = grandchild.Orbit!.Value.ApoapsisRadius;
+            if (!(apoapsis < childSoi))
+                throw Refused(body, newMu,
+                    $"body '{grandchild.Name}' orbits '{child.Name}' out to {apoapsis:R} m, at " +
+                    $"or beyond '{child.Name}'s RECOMPUTED sphere of influence ({childSoi:R} m) " +
+                    "— the cascade moves the child's sphere, and a body left outside one can " +
+                    "never be reparented (design record §8.3, Phase 13b)");
+        }
+
         foreach ((Vessel vessel, double radius, bool hyperbolic) in radiusChecks)
         {
             if (!(radius < newSoiRadius))
@@ -358,6 +415,21 @@ public sealed class BodyStateController
                         : "(apoapsis under the new mu, or its current radius in PHYSICS mode)") +
                     $", at or beyond the recomputed sphere of influence ({newSoiRadius:R} m) — " +
                     "it would be handed off to another body by the change itself");
+        }
+
+        foreach ((Vessel vessel, CelestialBody child, double radius, double childSoi, bool open)
+                 in aroundChild)
+        {
+            // Same shell, vessel edition: UpdateSoiParent hands it to the
+            // grandparent at the very next Advance, silently.
+            if (!(radius < childSoi))
+                throw Refused(body, newMu,
+                    $"vessel '{vessel.Name}' orbits '{child.Name}' out to {radius:R} m " +
+                    (open
+                        ? "(its current radius, the only bound an open orbit has)"
+                        : "(its apoapsis, or its current radius in PHYSICS mode)") +
+                    $", at or beyond '{child.Name}'s RECOMPUTED sphere of influence " +
+                    $"({childSoi:R} m) — the cascade shrinks the sphere out from under it");
         }
 
         foreach ((Vessel vessel, double distance) in aroundParent)
@@ -376,9 +448,14 @@ public sealed class BodyStateController
         foreach ((CelestialBody child, _, double childSoiRadius) in children)
             RequireConstructorSemantics(body, newMu, child, childSoiRadius);
 
-        // ---- step 3: apply. From here nothing can throw (every derivation
-        // is already done and validated, every vessel is registered, and the
-        // mutators are dumb setters).
+        // ---- step 3: apply. Every derivation is already done and validated,
+        // every vessel is registered, and the mutators are dumb setters, so
+        // no guard below can fire. The one residual throw in this block is
+        // theoretical: the re-prediction at the end walks EVERY registered
+        // vessel, and KeplerSolver throws on non-convergence (64 Newton
+        // iterations). No conic the engine accepts has ever failed to
+        // converge — the same call runs on every Advance — but "nothing can
+        // throw here" would be a stronger claim than the code supports.
         body.SetGravitationalParameterInternal(newMu);
         foreach ((CelestialBody child, OrbitalElements elements, double childSoiRadius) in children)
         {

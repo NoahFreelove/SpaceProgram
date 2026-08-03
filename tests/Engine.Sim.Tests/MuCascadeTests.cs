@@ -40,6 +40,25 @@ public class MuCascadeTests
               ] } ] }
         """;
 
+    // Root ← P ← Moon ← Submoon: three levels below the root, so a SetMass on
+    // P moves Moon's sphere while Submoon's elements stay exactly as they are.
+    //   Moon.SOI    = 1.0e8·(1e14/1e16)^0.4 = 1.5849e7 m
+    //   Submoon apo = 1.4e7 m, own SOI 3.517e5 m  (1.435e7 m total, inside)
+    private const string DeepSystemJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8, "children": [
+          { "name": "P", "mu": 1.0e16, "radius": 1.0e6,
+            "orbit": { "a": 1.0e10, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                       "meanAnomalyAtEpoch": 0, "epoch": 0 },
+            "children": [
+              { "name": "Moon", "mu": 1.0e14, "radius": 3.0e5,
+                "orbit": { "a": 1.0e8, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                           "meanAnomalyAtEpoch": 0, "epoch": 0 },
+                "children": [
+                  { "name": "Submoon", "mu": 1.0e10, "radius": 5.0e4,
+                    "orbit": { "a": 1.4e7, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                               "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] } ] } ] }
+        """;
+
     private sealed record World(
         StarSystem System, SimClock Clock, SimulationModeController Vessels,
         BodyStateController Bodies)
@@ -375,6 +394,63 @@ public class MuCascadeTests
         AssertUnchanged(world, before, generation: 0);
         AssertBitEqual(positionBefore, vessel.PhysicsPosition, "Integrated position");
         Assert.Equal(VesselMode.Physics, vessel.Mode);
+    }
+
+    [Fact]
+    public void SetMass_RefusesStrandingVesselAroundAChild()
+    {
+        // The cascade rewrites the DIRECT CHILDREN's spheres too, and their
+        // occupants are in scope for the same membership rule (§3.6: "any
+        // body's or any rails/physics vessel's SOI membership").
+        World world = NewWorld();
+        CelestialBody p = world["P"], moon = world["MoonA"];
+        world.Clock.Advance(100);
+        // Circular at 1.2e6 m, inside MoonA's 1.255943e6 m sphere today. At
+        // 1.2·mu MoonA's own orbit tightens to a' = 4.2280e7 m AND the
+        // (mu_moon / mu_P) ratio drops, so its sphere contracts to 9.8732e5 m
+        // — the vessel is left in the shell MoonA vacated, and
+        // UpdateSoiParent would hand it to P at the next Advance.
+        Vessel vessel = Orbiter(world, moon, "Selenaut", 1.2e6);
+        Assert.True(vessel.Orbit.ApoapsisRadius < moon.SoiRadius, "the vessel starts inside");
+        OrbitalElements vesselBefore = vessel.Orbit;
+        var before = Snapshot(world);
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => world.Bodies.SetMass(p, 1.2e16));
+        Assert.Contains("Selenaut", ex.Message);
+        Assert.Contains("orbits 'MoonA'", ex.Message);
+        Assert.Contains("RECOMPUTED sphere of influence", ex.Message);
+
+        AssertUnchanged(world, before, generation: 0);
+        AssertBitEqual(vesselBefore, vessel.Orbit, "Selenaut elements");
+        Assert.Equal(VesselMode.Rails, vessel.Mode);
+    }
+
+    [Fact]
+    public void SetMass_RefusesStrandingGrandchildBody()
+    {
+        // Worse than the vessel case: nothing EVER reparents a body, so a
+        // grandchild left outside its parent's shrunken sphere is stranded
+        // permanently — in exactly the state StarSystemValidator reports as
+        // the child-outside-soi ERROR, which would refuse to load the save.
+        World world = NewWorld(DeepSystemJson);
+        CelestialBody p = world["P"], moon = world["Moon"], submoon = world["Submoon"];
+        world.Clock.Advance(100);
+        Assert.True(submoon.Orbit!.Value.ApoapsisRadius < moon.SoiRadius,
+            "the grandchild starts inside");
+        var before = Snapshot(world);
+
+        // 1.5·mu: Moon's orbit tightens to a' = 7.5e7 m, e' = 1/3, and its
+        // sphere contracts to 1.010706e7 m — inside Submoon's 1.4e7 m orbit.
+        // Moon itself stays well inside P's grown 2.9542e8 m sphere, so the
+        // direct-child check passes and this one is what fires.
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => world.Bodies.SetMass(p, 1.5e16));
+        Assert.Contains("Submoon", ex.Message);
+        Assert.Contains("orbits 'Moon'", ex.Message);
+        Assert.Contains("never be reparented", ex.Message);
+
+        AssertUnchanged(world, before, generation: 0);
     }
 
     [Fact]
