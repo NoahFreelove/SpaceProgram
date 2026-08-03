@@ -60,11 +60,7 @@ public sealed class LodSphereRenderer : IDisposable
         foreach (LodPatchId id in _patches.Keys)
             if (!_selectedScratch.Contains(id))
                 _evictScratch.Add(id);
-        foreach (LodPatchId id in _evictScratch)
-        {
-            _patches[id].Mesh.Dispose();
-            _patches.Remove(id);
-        }
+        DisposeScratchedPatches();
 
         foreach (LodPatchId id in _geometry.Selected)
         {
@@ -77,6 +73,49 @@ public sealed class LodSphereRenderer : IDisposable
             Vec3d originWorld = bodyWorldPosition + bodyOrientation.Rotate(entry.Origin);
             _renderer.Draw(entry.Mesh, material,
                 new WorldTransform(originWorld, bodyOrientation, 1.0));
+        }
+    }
+
+    /// <summary>
+    /// Drops cached patch buffers whose id's angular bounds intersect the
+    /// spherical cap of angular radius <paramref name="capAngularRadius"/>
+    /// centered on <paramref name="capCenterBodyFixed"/> (BODY-FIXED
+    /// frame) — addendum §3.7/A12: the demo calls this right after adding
+    /// a crater, so patches under it are rebuilt against the new composed
+    /// height field the next time <see cref="Draw"/> selects them.
+    /// </summary>
+    /// <remarks>
+    /// Uses <see cref="LodSphereGeometry.PatchIntersectsCap"/>, which is
+    /// CONSERVATIVE (may flag a near-miss neighbor — its unnecessary
+    /// rebuild is cheap; a real hit silently kept stale is not, so it is
+    /// never missed). Disposal reuses the same GL-buffer eviction path
+    /// <see cref="Draw"/> already uses for patches the LOD selection
+    /// dropped, so no cache entry can leak here that would not already
+    /// leak there.
+    /// </remarks>
+    /// <returns>The number of patches dropped — pins acceptance (e); a
+    /// dropped, still-selected patch rebuilds on the next
+    /// <see cref="Draw"/> via <see cref="LodSphereGeometry.BuildPatch"/>.</returns>
+    public int InvalidatePatchesWithin(in Vec3d capCenterBodyFixed, double capAngularRadius)
+    {
+        _evictScratch.Clear();
+        foreach (LodPatchId id in _patches.Keys)
+            if (LodSphereGeometry.PatchIntersectsCap(id, capCenterBodyFixed, capAngularRadius))
+                _evictScratch.Add(id);
+        int dropped = _evictScratch.Count;
+        DisposeScratchedPatches();
+        return dropped;
+    }
+
+    /// <summary>Disposes and removes every patch in <see cref="_evictScratch"/> —
+    /// the one GL-buffer eviction path shared by <see cref="Draw"/>'s
+    /// per-frame selection drop and <see cref="InvalidatePatchesWithin"/>.</summary>
+    private void DisposeScratchedPatches()
+    {
+        foreach (LodPatchId id in _evictScratch)
+        {
+            _patches[id].Mesh.Dispose();
+            _patches.Remove(id);
         }
     }
 

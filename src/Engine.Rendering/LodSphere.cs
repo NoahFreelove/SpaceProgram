@@ -276,6 +276,93 @@ public sealed class LodSphereGeometry
         return raw.Normalized();
     }
 
+    /// <summary>Cube-face (u, v) origin (lower-left corner) of a patch,
+    /// alongside the cell count per axis at its depth. Shared by
+    /// <see cref="BuildPatch"/> (grid/skirt vertices) and
+    /// <see cref="PatchIntersectsCap"/> (corner directions) — one formula,
+    /// no duplicated index arithmetic.</summary>
+    private static (double Cells, double U0, double V0) PatchOrigin(in LodPatchId id)
+    {
+        double cells = Math.Pow(2.0, id.Depth);
+        double u0 = -1.0 + id.X * 2.0 / cells;
+        double v0 = -1.0 + id.Y * 2.0 / cells;
+        return (cells, u0, v0);
+    }
+
+    /// <summary>Exact angular radius of patch <paramref name="id"/>: the
+    /// largest angle from its center direction to any of its four
+    /// cube-face corners. Numerically verified (dense interior/boundary
+    /// sampling, see LodCraterInvalidationTests) to equal the true max
+    /// angle from center to ANY point in the patch's face rectangle — the
+    /// corners are the extremal points of a central (gnomonic) projection
+    /// of an axis-aligned rectangle, so this is exact, not an
+    /// approximation (contrast the coarser depth-only estimate
+    /// <see cref="Consider"/> uses for per-frame horizon culling, where
+    /// speed matters more than tightness).</summary>
+    private static double PatchCornerAngularRadius(in LodPatchId id)
+    {
+        (double cells, double u0, double v0) = PatchOrigin(id);
+        double u1 = u0 + 2.0 / cells;
+        double v1 = v0 + 2.0 / cells;
+        Vec3d center = PatchCenterDirection(id);
+
+        double maxAngle = 0.0;
+        Span<(double U, double V)> corners = [(u0, v0), (u0, v1), (u1, v0), (u1, v1)];
+        foreach ((double u, double v) in corners)
+        {
+            double angle = Math.Acos(Math.Clamp(
+                Vec3d.Dot(center, FaceDirection(id.Face, u, v)), -1.0, 1.0));
+            if (angle > maxAngle)
+                maxAngle = angle;
+        }
+        return maxAngle;
+    }
+
+    /// <summary>
+    /// Conservative test (addendum §3.7/A12): could patch
+    /// <paramref name="id"/>'s face area intersect the spherical cap of
+    /// angular radius <paramref name="capAngularRadius"/> centered on
+    /// <paramref name="capCenterBodyFixed"/> (BODY-FIXED frame; any
+    /// nonzero length — only its direction is used)? The demo calls this
+    /// (via the renderer's <c>InvalidatePatchesWithin</c>) after a crater
+    /// is added, to find which cached LOD patches must rebuild against
+    /// the new composed height field.
+    /// </summary>
+    /// <remarks>
+    /// CONSERVATIVE, NEVER OPTIMISTIC: bounds the patch by
+    /// <see cref="PatchCornerAngularRadius"/> — the exact angle from the
+    /// patch's center direction to its farthest corner, which bounds the
+    /// angle to EVERY point in the patch (proof: the corner-to-center
+    /// angle is the extremal value of a central projection over an
+    /// axis-aligned rectangle) — and returns true whenever the
+    /// center-to-center angle is within the sum of the two angular radii.
+    /// By the spherical triangle inequality, any point actually inside
+    /// both the patch and the cap forces this sum bound to hold, so a
+    /// real intersection is NEVER missed (no false negatives). The
+    /// predicate MAY return true for a patch that only near-misses the
+    /// cap (e.g. only a corner direction is close enough while the
+    /// interior is not) — that conservatism is deliberate: a handful of
+    /// untouched neighbor patches rebuilding unchanged is cheap, a
+    /// dropped crater-affected patch silently kept stale is not.
+    /// </remarks>
+    public static bool PatchIntersectsCap(
+        in LodPatchId id, in Vec3d capCenterBodyFixed, double capAngularRadius)
+    {
+        if (capCenterBodyFixed.LengthSquared <= 0.0)
+            throw new ArgumentOutOfRangeException(nameof(capCenterBodyFixed));
+        if (!double.IsFinite(capAngularRadius) || capAngularRadius < 0.0)
+            throw new ArgumentOutOfRangeException(nameof(capAngularRadius));
+
+        Vec3d capDirection = capCenterBodyFixed.Normalized();
+        Vec3d patchCenter = PatchCenterDirection(id);
+        double angleBetweenCenters = Math.Acos(Math.Clamp(
+            Vec3d.Dot(patchCenter, capDirection), -1.0, 1.0));
+        double patchAngularRadius = PatchCornerAngularRadius(id);
+        // Epsilon slack (matches Consider()'s horizon-cull tolerance):
+        // conservatism must survive FP rounding right at the boundary.
+        return angleBetweenCenters <= patchAngularRadius + capAngularRadius + 1e-9;
+    }
+
     /// <summary>East-positive equirect longitude in [0, 1): a prograde
     /// body spins +about +Y, so ω×r at the +X meridian points toward −Z —
     /// east is −Z there, hence atan2(−z, x). u = 0 at the +X meridian.
@@ -301,9 +388,7 @@ public sealed class LodSphereGeometry
             throw new ArgumentOutOfRangeException(nameof(id));
 
         int n = _grid;
-        double cells = Math.Pow(2.0, id.Depth);
-        double u0 = -1.0 + id.X * 2.0 / cells;
-        double v0 = -1.0 + id.Y * 2.0 / cells;
+        (double cells, double u0, double v0) = PatchOrigin(id);
         double step = 2.0 / cells / n;
         Vec3d originDirection = PatchCenterDirection(id);
         Vec3d origin = originDirection * SurfaceRadius(originDirection);
