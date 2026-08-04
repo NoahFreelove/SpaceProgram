@@ -254,12 +254,28 @@ public sealed class SimulationModeController
     /// <see cref="ClampWarp"/> (see <see cref="AnyPhysicsVessel"/>). Under
     /// normal operation this is redundant — a promoted particle implies a
     /// physics vessel within <see cref="BubbleRadius"/>, which already caps
-    /// the chunk — and it exists for the one case where that implication
-    /// breaks: a particle whose demotion was REFUSED because its exit state
-    /// has no representable conic keeps integrating after the last physics
-    /// vessel is gone. Without this, the next chunk would be however many
-    /// ticks the warp asked for, and a single degenerate particle could turn a
-    /// 1e6x warp step into a million RK4 substeps.
+    /// the chunk.
+    /// <para>
+    /// <b>What it actually buys: a bounded RETRY CADENCE</b> (task review fix
+    /// round 1, finding 2 — the original note here had the rationale
+    /// backwards). Chunking does not change how much integration happens: the
+    /// substep is a fixed dt, so an N-tick advance costs N substeps whether it
+    /// runs as one chunk or as N/4 chunks. Capping the chunk makes this
+    /// situation slightly MORE expensive, not less, by adding chunk overheads.
+    /// </para>
+    /// <para>
+    /// The case it exists for is a particle whose conic recovery was REFUSED
+    /// (the unsupported parabolic band, a radial state), which leaves it
+    /// integrating after the last physics vessel is gone. That refusal is
+    /// transient — it depends on the particle's state, which the integration
+    /// keeps changing — and the demotion is retried at every CHUNK boundary.
+    /// So the cap bounds how long a particle can stay stuck in PHYSICS after
+    /// it should have come home: four ticks, rather than however many ticks
+    /// the warp step asked for (up to a million at 1e6x, during which pass A
+    /// would not run once). The recoverable case never reaches here at all —
+    /// pass A demotes it before the integration pass, so it does not integrate
+    /// even one substep.
+    /// </para>
     /// </remarks>
     private bool AnyPhysicsDebris
     {
@@ -429,9 +445,10 @@ public sealed class SimulationModeController
             // Integrating chunks are capped at the Phase-4 cadence so the
             // per-chunk SOI safety net is no coarser at 100x than it was at
             // 4x (§30). Rails-only advances stay one analytic jump. Debris
-            // that is itself integrating caps the chunk for the same reason a
-            // vessel does — it costs one RK4 substep per tick — but does NOT
-            // clamp warp; see AnyPhysicsDebris for why the two are separate.
+            // that is itself integrating caps the chunk too, but for its own
+            // reason — bounding how long a particle whose conic recovery was
+            // refused can stay stuck in PHYSICS, since the retry happens at
+            // chunk boundaries. It does NOT clamp warp; see AnyPhysicsDebris.
             if (AnyPhysicsVessel || AnyPhysicsDebris)
                 chunk = Math.Min(chunk, PhysicsChunkTicks);
 
@@ -814,16 +831,24 @@ public sealed class SimulationModeController
         // Every physics vessel's chunk reach, computed once. Almost always
         // empty or one entry; null when empty so the common "no vessel is
         // integrating" case allocates nothing.
-        List<(Vessel Vessel, double Low, double High)>? reach = null;
+        //
+        // Stored as (radius, half-width) rather than a finished interval,
+        // because the last term of the half-width is PER FIELD: a particle
+        // satisfying the bubble test (centre distance < BubbleRadius +
+        // particle.RadiusMeters) can be that far away in RADIUS too, so the
+        // window has to carry the field's largest particle radius or filters 1
+        // and 2 stop being a superset of filter 3 (task review fix round 1,
+        // finding 1 — see DebrisField.MaxParticleRadiusInternal).
+        List<(Vessel Vessel, double Radius, double HalfWidth)>? reach = null;
         foreach (Vessel vessel in _vessels)
         {
             if (vessel.Mode != VesselMode.Physics)
                 continue;
-            double radius = vessel.PhysicsPosition.Length;
-            double travelBound =
+            (reach ??= []).Add((
+                vessel,
+                vessel.PhysicsPosition.Length,
                 vessel.PhysicsVelocity.Length * chunkSeconds * DebrisChunkTravelSafety
-                + BubbleRadius;
-            (reach ??= []).Add((vessel, Math.Max(0.0, radius - travelBound), radius + travelBound));
+                    + BubbleRadius));
         }
 
         double t = _clock.CurrentSeconds;
@@ -894,14 +919,20 @@ public sealed class SimulationModeController
             if (field.Particles.Count == 0)
                 continue;
 
+            // The field-dependent half of the radial window (finding 1). Read
+            // once per field and applied to BOTH filters below, which have to
+            // use the identical window or the cheaper one can reject something
+            // the other would have admitted.
+            double particleReach = field.MaxParticleRadiusInternal;
+
             // (1) Band test — the cheap one, per physics vessel around this
             //     field's parent. Almost always rejects the entire field.
             bool bandOverlaps = false;
-            foreach ((Vessel vessel, double low, double high) in reach)
+            foreach ((Vessel vessel, double radius, double halfWidth) in reach)
             {
                 if (!ReferenceEquals(vessel.Parent, parent))
                     continue;
-                if (low <= field.MaxRadius && field.MinRadius <= high)
+                if (Overlaps(radius, halfWidth + particleReach, field))
                 {
                     bandOverlaps = true;
                     break;
@@ -917,16 +948,26 @@ public sealed class SimulationModeController
             //     open) and then sorted, which both dedupes and fixes the
             //     iteration order at ascending particle id.
             (candidates ??= []).Clear();
-            foreach ((Vessel vessel, double low, double high) in reach)
+            foreach ((Vessel vessel, double radius, double halfWidth) in reach)
             {
                 if (!ReferenceEquals(vessel.Parent, parent))
                     continue;
-                if (!(low <= field.MaxRadius && field.MinRadius <= high))
+                double reachWidth = halfWidth + particleReach;
+                if (!Overlaps(radius, reachWidth, field))
                     continue;
-                field.CollectRadialCandidatesInternal(low, high, candidates);
+                field.CollectRadialCandidatesInternal(
+                    Math.Max(0.0, radius - reachWidth), radius + reachWidth, candidates);
             }
             if (candidates.Count == 0)
                 continue;
+            // Sorting is what makes the dedupe below correct, not merely tidy:
+            // it is an ADJACENCY dedupe (skip == previousIndex), so duplicates
+            // must be adjacent. Two vessels sharing a radius admit the same
+            // particles twice, and promoting one twice double-counts
+            // PhysicsParticleCountInternal — a counter that never returns to
+            // zero, stranding the field in the "has physics particles" branch
+            // and the chunk cap forever. Anything appended to `candidates`
+            // after this line re-opens that bug.
             candidates.Sort();
 
             // (3) Bubble test. THIS is the only place a rails particle's
@@ -963,6 +1004,18 @@ public sealed class SimulationModeController
             }
         }
     }
+
+    /// <summary>
+    /// Whether the radial window <c>[radius − halfWidth, radius + halfWidth]</c>
+    /// overlaps <paramref name="field"/>'s band. ONE definition, called by both
+    /// the band test and the candidate scan, so the two filters cannot drift
+    /// apart — the scan's window being wider than the band test's would make
+    /// the band test reject candidates the scan would have found (task review
+    /// fix round 1, finding 1).
+    /// </summary>
+    private static bool Overlaps(double radius, double halfWidth, DebrisField field) =>
+        Math.Max(0.0, radius - halfWidth) <= field.MaxRadius
+        && field.MinRadius <= radius + halfWidth;
 
     /// <summary>
     /// A demoting particle's rails conic, recovered from its physics state at

@@ -142,6 +142,23 @@ public class DebrisBroadphaseTests
         method.Invoke(field, [particle, elements]);
     }
 
+    private static void RemoveParticleById(DebrisField field, int id) =>
+        Invoke(typeof(DebrisField), field, "RemoveParticleByIdInternal", id);
+
+    private static void MarkConsumed(DebrisParticle particle) =>
+        Invoke(typeof(DebrisParticle), particle, "MarkConsumedInternal");
+
+    private static void RemoveConsumed(DebrisField field) =>
+        Invoke(typeof(DebrisField), field, "RemoveConsumedInternal");
+
+    private static void Invoke(Type type, object target, string methodName, params object?[] args)
+    {
+        MethodInfo method = type.GetMethod(
+            methodName, BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException($"{methodName} not found.");
+        method.Invoke(target, args);
+    }
+
     private static void StepPhysics(
         DebrisParticle particle, in Vec3d position, in Vec3d velocity, in Vec3d previous)
     {
@@ -524,6 +541,113 @@ public class DebrisBroadphaseTests
     }
 
     // ======================================================================
+    // (8) A particle far larger than the travel slack is still found: the
+    //     radial window must carry the field's largest particle radius, or
+    //     filters 1-2 stop being a superset of filter 3 (review finding 1).
+    // ======================================================================
+
+    [Fact]
+    public void HugeParticleOutsideTheTravelSlack_IsStillPromoted()
+    {
+        // The reviewer's concrete case, and the first test here with a
+        // non-unit RadiusMeters. Particle interval [2.2e6, 2.3e6]; vessel at
+        // r = 2.0e6 doing ~7 km/s. Without the particle-radius term the window
+        // is [1.94888e6, 2.05112e6] and the particle's periapsis (2.2e6) sits
+        // outside it, so it is never even a candidate — yet at a centre
+        // distance of 3.0e5 m the bubble test would promote it, because
+        // 3.0e5 < 5.0e4 + 3.9e5. The most massive object in the field passes
+        // straight through the vessel with no promotion.
+        //
+        // 3.9e5 m is what the shipped disruption planner emits for a
+        // lunar-mass body split 100 ways, so this is reachable, not contrived.
+        const double ParticleRadius = 3.9e5;
+        (StarSystem system, _, SimulationModeController vessels,
+            BodyStateController bsc) = NewWorld();
+        CelestialBody p = system["P"];
+
+        var vessel = new Vessel("V", p, Circular(p, 2.0e6));
+        vessels.Register(vessel);
+        vessels.SwitchToPhysics(vessel);
+        // ~7.07 km/s at this radius, so the travel term is ~1.1 km against the
+        // 390 km the particle radius contributes: the slack cannot cover it.
+        Assert.InRange(vessel.PhysicsVelocity.Length, 6.9e3, 7.2e3);
+
+        // Seat the particle 3.0e5 m RADIALLY outward of the vessel: inside the
+        // bubble (5.0e4 + 3.9e5 = 4.4e5) but 3.0e5 m further out in radius,
+        // which is what puts it past the travel-only window. The offset has to
+        // be radial — a perpendicular one of the same size moves the radius by
+        // only ~22 km and the travel slack would cover it.
+        Vec3d outward = vessel.PhysicsPosition.Normalized();
+        Vec3d seat = vessel.PhysicsPosition + outward * 3.0e5;
+        Assert.InRange((seat - vessel.PhysicsPosition).Length, 2.99e5, 3.01e5);
+
+        // An orbit through that seat with interval [2.2e6, 2.3e6] — the seat is
+        // its APOAPSIS, so the whole interval sits above the un-widened window.
+        double apoapsis = seat.Length;               // 2.3e6
+        double semiMajorAxis = (2.2e6 + apoapsis) / 2.0;
+        double speed = Math.Sqrt(p.GravitationalParameter
+            * (2.0 / apoapsis - 1.0 / semiMajorAxis));
+        Vec3d tangential = Vec3d.Cross(seat, new Vec3d(0.0, 0.0, 1.0)).Normalized();
+        OrbitalElements orbit = OrbitalMechanics.FromStateVectors(
+            seat, tangential * speed, p.GravitationalParameter, 0.0);
+        DebrisParticle particle = NewParticle(
+            0, p, orbit, radiusMeters: ParticleRadius);
+        DebrisField field = InjectField(bsc, 0, p, [particle]);
+
+        double travelOnlyHalfWidth =
+            vessel.PhysicsVelocity.Length * (4 * 0.02) * 2.0 + BubbleRadius;
+        double vesselRadius = vessel.PhysicsPosition.Length;
+        Assert.True(
+            field.MinRadius > vesselRadius + travelOnlyHalfWidth,
+            $"fixture is not exercising the bug: the particle's periapsis " +
+            $"({field.MinRadius:R}) must sit outside the travel-only window top " +
+            $"({vesselRadius + travelOnlyHalfWidth:R})");
+
+        vessels.Advance(1);
+
+        Assert.Equal(DebrisMode.Physics, particle.Mode);
+    }
+
+    // ======================================================================
+    // (9) The band never narrows when particles are removed.
+    // ======================================================================
+
+    [Fact]
+    public void RemovingTheBandEdgeParticle_LeavesTheBandUnchanged()
+    {
+        (StarSystem system, _, _, BodyStateController bsc) = NewWorld();
+        CelestialBody p = system["P"];
+
+        DebrisField field = InjectField(bsc, 0, p, [
+            NewParticle(0, p, Elliptic(p, 1.0e6, 2.0e6)),
+            NewParticle(1, p, Elliptic(p, 3.0e6, 9.0e6)),   // owns BOTH band edges
+            NewParticle(2, p, Elliptic(p, 2.0e6, 4.0e6)),
+        ]);
+        // Particle 1 owns the top; particle 0 owns the bottom. Captured rather
+        // than written as literals: periapsis/apoapsis come back through
+        // a*(1±e), which lands an ulp off a round 1.0e6.
+        double minBefore = field.MinRadius;
+        double maxBefore = field.MaxRadius;
+        Assert.Equal(1.0e6, minBefore, 3);
+        Assert.Equal(9.0e6, maxBefore, 3);
+
+        // Removing the particle that defines an edge deliberately does NOT
+        // recompute the band: a stale-wide band is still a superset, which is
+        // the only property the broadphase and the warp rule need, and
+        // recomputing on every cull would cost more than it buys.
+        RemoveParticleById(field, 1);
+        Assert.Equal(2, field.Particles.Count);
+        Assert.Equal(minBefore, field.MinRadius);
+        Assert.Equal(maxBefore, field.MaxRadius);
+
+        MarkConsumed(field.Particles[0]);
+        RemoveConsumed(field);
+        Assert.Single(field.Particles);
+        Assert.Equal(minBefore, field.MinRadius);
+        Assert.Equal(maxBefore, field.MaxRadius);
+    }
+
+    // ======================================================================
     // (6) SetMass's mu cascade refreshes the cached intervals AND the band.
     // ======================================================================
 
@@ -598,6 +722,61 @@ public class DebrisBroadphaseTests
         Assert.True(promoted,
             "the particle never promoted — the cascade's cached interval/band refresh " +
             "is what the broadphase needs to find it");
+    }
+
+    // ======================================================================
+    // (10) A particle promoted BEFORE a mu cascade demotes under the NEW mu.
+    // ======================================================================
+
+    [Fact]
+    public void ParticlePromotedBeforeAMuCascade_DemotesUnderTheNewMu()
+    {
+        // SetMass skips PHYSICS particles entirely (their state vectors are
+        // already authoritative and a parent mu change does not move them), so
+        // a particle promoted before the cascade carries a pre-cascade Orbit
+        // through it. What matters is that its eventual demotion derives
+        // elements under the parent's CURRENT mu, not the one frozen at
+        // promotion — otherwise it comes home onto a conic that disagrees with
+        // its own parent, which is exactly the mu-match invariant the
+        // DebrisParticle constructor exists to enforce.
+        (StarSystem system, SimClock clock, SimulationModeController vessels,
+            BodyStateController bsc) = NewWorld();
+        CelestialBody p = system["P"];
+        double originalMu = p.GravitationalParameter;
+
+        var vessel = new Vessel("V", p, Circular(p, 2.0e6));
+        vessels.Register(vessel);
+        vessels.SwitchToPhysics(vessel);
+
+        DebrisParticle particle = NewParticle(0, p, Circular(p, 2.0e6));
+        DebrisField field = InjectField(bsc, 0, p, [particle]);
+        PromoteParticle(field, particle,
+            new OrbitalState(vessel.PhysicsPosition, vessel.PhysicsVelocity));
+        vessels.Advance(1);
+        Assert.Equal(DebrisMode.Physics, particle.Mode);
+
+        double newMu = originalMu * 0.9;
+        bsc.SetMass(p, newMu);
+        Assert.Equal(newMu, p.GravitationalParameter);
+        // Untouched by the cascade — still carrying the pre-cascade mu.
+        Assert.Equal(DebrisMode.Physics, particle.Mode);
+        Assert.Equal(originalMu, particle.Orbit.GravitationalParameter);
+
+        // Strand it so the next chunk demotes it.
+        Vec3d exitPosition = particle.PhysicsPosition;
+        Vec3d exitVelocity = particle.PhysicsVelocity;
+        double exitSeconds = clock.CurrentSeconds;
+        vessels.SwitchToRails(vessel);
+        vessels.Remove(vessel);
+
+        vessels.Advance(1);
+
+        Assert.Equal(DebrisMode.Rails, particle.Mode);
+        Assert.Equal(newMu, particle.Orbit.GravitationalParameter);
+        Assert.Equal(
+            OrbitalMechanics.FromStateVectors(
+                exitPosition, exitVelocity, newMu, exitSeconds),
+            particle.Orbit);
     }
 
     // ======================================================================

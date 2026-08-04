@@ -363,6 +363,7 @@ public sealed class DebrisField
         double minRadius = double.PositiveInfinity;
         double maxRadius = 0.0;
         double maxInclination = 0.0;
+        double maxParticleRadius = 0.0;
         int physicsParticles = 0;
         foreach (DebrisParticle particle in _particles)
         {
@@ -370,6 +371,8 @@ public sealed class DebrisField
             if (orbit.PeriapsisRadius < minRadius) minRadius = orbit.PeriapsisRadius;
             if (orbit.ApoapsisRadius > maxRadius) maxRadius = orbit.ApoapsisRadius;
             if (orbit.Inclination > maxInclination) maxInclination = orbit.Inclination;
+            if (particle.RadiusMeters > maxParticleRadius)
+                maxParticleRadius = particle.RadiusMeters;
             // Zero for every path that exists today (spawn produces RAILS
             // particles only), counted anyway so a future restore-from-save
             // that hands us PHYSICS particles cannot silently desynchronize
@@ -379,6 +382,7 @@ public sealed class DebrisField
         MinRadius = minRadius;
         MaxRadius = maxRadius;
         MaxInclination = maxInclination;
+        MaxParticleRadiusInternal = maxParticleRadius;
         PhysicsParticleCountInternal = physicsParticles;
     }
 
@@ -454,6 +458,40 @@ public sealed class DebrisField
     /// is near at genuinely zero per-particle cost per chunk, demotion pass
     /// included.</summary>
     internal int PhysicsParticleCountInternal { get; private set; }
+
+    /// <summary>
+    /// Monotone hull over <see cref="DebrisParticle.RadiusMeters"/> across this
+    /// field's population, meters — the term that makes the broadphase's cheap
+    /// filters an actual SUPERSET of the bubble test they gate (task review
+    /// fix round 1, finding 1).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Filter 3 promotes on <c>centre distance &lt; BubbleRadius +
+    /// particle.RadiusMeters</c>, so filters 1 and 2 must admit anything that
+    /// could satisfy that. Their radial window is built around the vessel's
+    /// radius, and a particle satisfying the bubble test can sit up to
+    /// <c>BubbleRadius + RadiusMeters</c> away in radius — so the window's
+    /// half-width has to carry a <c>RadiusMeters</c> term too. Without it the
+    /// filters silently drop candidates, and they drop the BIGGEST ones: 13b's
+    /// spawn spec makes the radius authored and unbounded, and the shipped
+    /// disruption planner emits ~390 km particles for a lunar-mass body split
+    /// 100 ways, against roughly a kilometre of slack in the travel term. The
+    /// most massive object in the field would pass straight through a vessel
+    /// with no promotion.
+    /// </para>
+    /// <para>
+    /// <b>Widening only, exactly like the band.</b> Uniform per field today
+    /// (both spawn paths give every particle the spec's
+    /// <see cref="DebrisFieldSpec.MeanParticleRadius"/>), so this is that one
+    /// value; it is a hull rather than a constant so that Task 11's ablation —
+    /// which may shrink radii as particles burn up — can only ever make it
+    /// loose, never unsound. It is absorbed on every particle addition and on
+    /// every <see cref="AbsorbIntoBand"/>, and is never recomputed downward on
+    /// removal, for the identical reason <see cref="MaxRadius"/> is not.
+    /// </para>
+    /// </remarks>
+    internal double MaxParticleRadiusInternal { get; private set; }
 
     /// <summary>Particles, in ascending <see cref="DebrisParticle.Id"/>
     /// order (spawn order) with survivors' relative order preserved across
@@ -564,6 +602,12 @@ public sealed class DebrisField
         if (apoapsis > MaxRadius) MaxRadius = apoapsis;
         double inclination = particle.Orbit.Inclination;
         if (inclination > MaxInclination) MaxInclination = inclination;
+        // A no-op today (nothing mutates RadiusMeters), absorbed here anyway so
+        // the hull stays sound the moment Task 11 gives the radius a setter —
+        // this is the one place every live-particle mutation already funnels
+        // through. See MaxParticleRadiusInternal's remarks.
+        if (particle.RadiusMeters > MaxParticleRadiusInternal)
+            MaxParticleRadiusInternal = particle.RadiusMeters;
         InvalidateRadialIndex();
     }
 
