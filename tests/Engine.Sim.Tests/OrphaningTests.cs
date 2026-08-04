@@ -293,6 +293,76 @@ public class OrphaningTests
         Assert.Equal(0.0, vessel.PeakHeatFluxProxy);
     }
 
+    // ---- (6) fix round 1: attitude genuinely captured BEFORE mutation -----
+
+    /// <summary>
+    /// Fix-round finding: the doc comment on <see cref="SimulationModeController.OrphanVessel"/>
+    /// claims attitude is captured via <see cref="Vessel.ParentRelativeAttitude"/>
+    /// BEFORE <see cref="Vessel.EnterPhysics(in OrbitalState, in AttitudeState)"/>/
+    /// <see cref="Vessel.ReparentPhysics"/> mutate <see cref="Vessel.Mode"/> and
+    /// <see cref="Vessel.Parent"/> — correct, but every other fixture in this
+    /// file has <see cref="Vessel.Inertia"/> == null, which makes
+    /// <see cref="Vessel.ParentRelativeAttitude"/> short-circuit to
+    /// <see cref="AttitudeState.Identity"/> regardless of Mode/Parent
+    /// (Vessel.cs:364-371) — so reordering the capture to AFTER the mutation
+    /// would have passed every test above unnoticed. This test gives the
+    /// vessel a real (non-null, non-degenerate) inertia tensor and a
+    /// non-identity body-fixed pose on the rotating Moon, so the co-rotating
+    /// attitude captured pre-orphan is genuinely non-identity with a genuinely
+    /// nonzero angular velocity — a reordered capture (reading the vessel's
+    /// never-touched default <see cref="Vessel.Orientation"/>/
+    /// <see cref="Vessel.AngularVelocityBody"/> fields once Mode has already
+    /// flipped away from Landed) would diverge from it and this test would
+    /// catch that divergence where the other six cannot.
+    /// </summary>
+    [Fact]
+    public void OrphanVessel_LandedWithInertiaOnRotatingMoon_CapturesAttitudeBeforeModeAndParentChange()
+    {
+        World world = NewWorld();
+        CelestialBody moon = world["Moon"];
+        CelestialBody planet = world["Planet"];
+        Vessel vessel = RegisterLandedVessel(
+            world, moon, "Lander", new Vec3d(moon.Radius, 0.0, 0.0), touchdownSpeed: 12.3);
+
+        // Real rotational inertia — the public chokepoint (mirrors
+        // AttitudeEvidence's pattern), not the raw internal mutator: this is
+        // exactly the path any real caller uses to give a vessel attitude.
+        world.Vessels.SetMassProperties(vessel, new MassProperties(
+            1000.0, Vec3d.Zero, InertiaTensor.FromPrincipalMoments(1000.0, 2000.0, 3000.0)));
+        // A non-identity body-fixed pose, via the public LANDED-aware
+        // SetAttitude path (SimulationModeController.cs ~1200), so the
+        // co-rotating orientation isn't ALSO accidentally identity at this
+        // particular tick even before Moon's own spin is folded in.
+        world.Vessels.SetAttitude(vessel, QuatD.FromAxisAngle(Vec3d.UnitZ, 0.9), Vec3d.Zero);
+
+        double t = world.Clock.CurrentSeconds;
+        AttitudeState expected = vessel.ParentRelativeAttitude(t);
+        // Sanity: genuinely non-identity/non-zero, so this test cannot pass
+        // by accident on a broken (or reordered) capture.
+        Assert.NotEqual(QuatD.Identity, expected.Orientation);
+        Assert.True(expected.AngularVelocityBody.Length > 0.0,
+            $"expected a nonzero co-rotating angular velocity, got {expected.AngularVelocityBody}");
+
+        OrphanVessel(world.Vessels, vessel, planet, "moon-destroyed");
+
+        Assert.Equal(VesselMode.Physics, vessel.Mode);
+        Assert.Same(planet, vessel.Parent);
+        // Straight field writes inside EnterPhysics (Vessel.cs:427-439) — the
+        // tightest assert that holds is bit-equality against the pre-orphan
+        // capture. Angular velocity first: it is the robust, non-coincidental
+        // half of this pin (a reordered/AttitudeState-Identity-defaulting
+        // capture leaves AngularVelocityBody at its never-touched Vec3d.Zero,
+        // unambiguously wrong, whereas Orientation alone can coincidentally
+        // land close to correct here — LANDED's SetAttitude stores the raw
+        // pose as `rotation.OrientationAt(t).Conjugate() * pose`, so composing
+        // back through `rotation.OrientationAt(t) *` that value very nearly
+        // cancels to the original pose even along a wrong path — so ordering
+        // this assert first keeps the failure signal on the genuinely robust
+        // half of the pin).
+        Assert.Equal(expected.AngularVelocityBody, vessel.AngularVelocityBody);
+        Assert.Equal(expected.Orientation, vessel.Orientation);
+    }
+
     // ---- (7) self-review: old parent detached from the tree mid-commit ----
 
     /// <summary>

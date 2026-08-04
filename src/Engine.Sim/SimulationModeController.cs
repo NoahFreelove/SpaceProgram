@@ -942,6 +942,14 @@ public sealed class SimulationModeController
             vesselAbsolute.Position - newParentAbsolute.Position,
             vesselAbsolute.Velocity - newParentAbsolute.Velocity);
 
+        // Order between these two mutators only matters for which existing
+        // mutator gets reused for which field (EnterPhysics owns mode +
+        // attitude + peak resets; ReparentPhysics owns Parent + position/
+        // velocity) — swapping them would leave a single-tick window where
+        // Parent and Mode briefly disagree, but that window is internal to
+        // this call and invisible to any external observer, so it is not a
+        // correctness constraint the way the attitude-capture ordering above
+        // is.
         vessel.EnterPhysics(relative, attitude);
         vessel.ReparentPhysics(newParent, relative.Position, relative.Velocity);
         vessel.SetModeAuthority(true);
