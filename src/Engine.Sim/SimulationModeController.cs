@@ -853,9 +853,20 @@ public sealed class SimulationModeController
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="InvalidOperationException">A source is already
+    /// attached (review fix round 1) — this method's own doc claims
+    /// "EXACTLY ONCE"; a second call is a wiring bug (e.g. two
+    /// <see cref="BodyStateController"/> instances built over the same
+    /// controller), not a legitimate re-wiring, and stays loud about it —
+    /// the same house style <see cref="Register"/> uses for a duplicate
+    /// vessel.</exception>
     internal void AttachDebrisSource(Func<IReadOnlyList<DebrisField>> source)
     {
         ArgumentNullException.ThrowIfNull(source);
+        if (_debrisSource is not null)
+            throw new InvalidOperationException(
+                "A debris source is already attached; AttachDebrisSource may be called exactly " +
+                "once (by BodyStateController's own constructor).");
         _debrisSource = source;
     }
 
@@ -1592,6 +1603,16 @@ public sealed class SimulationModeController
         RequireRegistered(vessel);
         if (_transitionEvents.Remove(vessel, out SimEventHandle? pending))
             Scheduler.Cancel(pending);
+        // Mirrors the line above exactly (review fix round 1): a debris
+        // crossing event left armed on a removed vessel is a live
+        // Scheduler entry closing over an object nothing else references —
+        // a GC leak, AND a phantom chunk boundary that throttles every
+        // OTHER vessel's warp (Advance's step-splitting has no way to know
+        // the event is meaningless) until it fires, which for a vessel on
+        // an elliptic orbit that was still only "approaching" may never
+        // happen at all.
+        if (_debrisCrossingEvents.Remove(vessel, out SimEventHandle? pendingDebris))
+            Scheduler.Cancel(pendingDebris);
         _vessels.Remove(vessel);
     }
 

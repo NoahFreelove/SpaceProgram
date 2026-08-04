@@ -108,6 +108,17 @@ public class DebrisWarpRuleTests
         method.Invoke(target, args);
     }
 
+    /// <summary>Advances to EXACTLY <paramref name="targetTick"/>, never
+    /// overshooting: each request is capped to the remaining distance,
+    /// mirroring <c>AutoModeSwitchingTests.AdvanceTo</c>'s own shape. Used
+    /// where a test needs the clock to land on a specific tick either side
+    /// of a predicted crossing, not merely "somewhere past it".</summary>
+    private static void AdvanceTo(SimulationModeController controller, SimClock clock, long targetTick)
+    {
+        while (clock.TickCount < targetTick)
+            controller.Advance(Math.Min(1_000_000, targetTick - clock.TickCount));
+    }
+
     /// <summary>Empties <paramref name="field"/> entirely via the SAME two
     /// internal steps a real hit-consumption pass would use (mark, then
     /// compact) -- deliberately NOT going through
@@ -377,5 +388,158 @@ public class DebrisWarpRuleTests
             $"expected O(vessels)=3 pending events at most, got {controller.Scheduler.PendingCount}");
         Assert.True(controller.Scheduler.PendingCount >= 1,
             "the approaching hyperbolic vessel must have scheduled its debris crossing");
+    }
+
+    // ---- review fix round 1 ------------------------------------------------
+
+    /// <summary>
+    /// FINDING (Important): <c>Remove(Vessel)</c> cancelled
+    /// <c>_transitionEvents</c> but not <c>_debrisCrossingEvents</c> —
+    /// contradicting the class's own doc claiming the two mirror exactly.
+    /// A removed vessel's still-armed debris-crossing event is a live
+    /// <see cref="SimEventScheduler"/> entry closing over an object nothing
+    /// else references (a GC leak) AND a phantom chunk boundary that
+    /// throttles every OTHER vessel's warp until it fires — permanently, if
+    /// the tick is never reached (an elliptic vessel that was still only
+    /// "approaching" a not-yet-overlapping band never fires at all).
+    /// </summary>
+    [Fact]
+    public void Remove_CancelsAPendingDebrisCrossingEvent_NoPhantomChunkBoundaryRemains()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller, BodyStateController bsc) =
+            NewWorld();
+        CelestialBody p = system["P"];
+        DebrisField field = SpawnField(bsc, ValidSpec(p, seed: 10UL, count: 1));
+        double periapsis = (field.MinRadius + field.MaxRadius) / 2.0;
+
+        OrbitalElements orbit = Hyperbolic(p, periapsis, eccentricity: 1.2, meanAnomalyAtEpoch: -0.3);
+        var vessel = new Vessel("Flyby", p, orbit, massKg: 500.0);
+        controller.Register(vessel);
+
+        Assert.True(controller.Scheduler.PendingCount > 0,
+            "registration must have armed the debris-crossing event (and possibly an " +
+            "unrelated SOI-exit one)");
+
+        controller.Remove(vessel);
+
+        Assert.Equal(0, controller.Scheduler.PendingCount);
+
+        // The strongest form of the regression: without the fix, the
+        // orphaned debris-crossing event still lives in the scheduler and
+        // forces Advance to chunk-split its clock jump AT the phantom
+        // tick, so a single 1e6x request returns fewer ticks than
+        // requested even though no vessel is registered anymore.
+        long advanced = controller.Advance(1_000_000);
+        Assert.Equal(1_000_000, advanced);
+    }
+
+    /// <summary>
+    /// FOLD-IN (1): <c>AttachDebrisSource</c>'s own doc claims "EXACTLY
+    /// ONCE" — a second attach (e.g. two <see cref="BodyStateController"/>
+    /// instances wired to the same <see cref="SimulationModeController"/>,
+    /// a wiring bug rather than a legitimate re-wiring) now fails loudly,
+    /// matching <see cref="SimulationModeController.Register"/>'s own
+    /// duplicate-vessel house style.
+    /// </summary>
+    [Fact]
+    public void AttachDebrisSource_SecondBodyStateControllerOverSameVessels_ThrowsInvalidOperation()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels, _) = NewWorld();
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(
+            () => new BodyStateController(system, clock, vessels, 0UL));
+        Assert.Contains("AttachDebrisSource", ex.Message);
+    }
+
+    /// <summary>
+    /// FOLD-IN (2a): the mirror of the false-positive this task's TDD cycle
+    /// caught (there: an elliptic orbit sitting entirely BELOW a band's
+    /// inner edge). Here the orbit sits entirely ABOVE the band's outer
+    /// edge (periapsis beyond the hard upper bound of every
+    /// <see cref="ValidSpec"/> draw) — the orbit never dips low enough to
+    /// reach it, so nothing should ever be scheduled and the clamp should
+    /// never engage. Both guards (the elliptic branch of
+    /// <c>VesselOverlapsField</c>, and <c>NextRadiusCrossing</c>'s own
+    /// <c>PeriapsisRadius &gt;= rTop</c> short-circuit) already make this
+    /// correct; this test pins it so a future change cannot silently break
+    /// either one.
+    /// </summary>
+    [Fact]
+    public void ClampWarp_RailsVesselOrbitEntirelyAboveBand_NeverClamps_AndSchedulesNoEvent()
+    {
+        (StarSystem system, _, SimulationModeController controller, BodyStateController bsc) = NewWorld();
+        CelestialBody p = system["P"];
+        DebrisField field = SpawnField(bsc, ValidSpec(p, seed: 11UL));
+        Assert.NotEmpty(field.Particles);
+
+        // periapsis > 3.0e6 (ValidSpec's hard MaxApoapsis bound): the
+        // vessel's minimum-ever radius is already beyond every possible
+        // field.MaxRadius, regardless of the seed's exact draw.
+        var vessel = new Vessel("High", p, Elliptic(p, periapsis: 3.5e6, apoapsis: 5.0e6));
+        controller.Register(vessel);
+
+        Assert.Equal(0, controller.Scheduler.PendingCount);
+        Assert.Equal(1_000_000, controller.ClampWarp(1_000_000));
+    }
+
+    /// <summary>
+    /// FOLD-IN (2b): a SPANNING orbit — [periapsis, apoapsis] fully
+    /// CONTAINS [MinRadius, MaxRadius], the opposite extreme from
+    /// <see cref="EnclosingOrbit"/>'s own "encloses the band" case only in
+    /// name (they are the identical relationship — periapsis below
+    /// MinRadius, apoapsis above MaxRadius) — pinned as its own named
+    /// regression per the reviewer's request: already overlapping at
+    /// registration, so the clamp engages immediately AND nothing is ever
+    /// scheduled (there is nothing to wait for).
+    /// </summary>
+    [Fact]
+    public void ClampWarp_SpanningOrbitFullyContainingTheBand_ClampsImmediately_AndSchedulesNoEvent()
+    {
+        (StarSystem system, _, SimulationModeController controller, BodyStateController bsc) = NewWorld();
+        CelestialBody p = system["P"];
+        DebrisField field = SpawnField(bsc, ValidSpec(p, seed: 12UL));
+        Assert.NotEmpty(field.Particles);
+
+        var vessel = new Vessel("Spanning", p, EnclosingOrbit(p));
+        controller.Register(vessel);
+
+        Assert.Equal(SimulationModeController.MaxDebrisWarpFactor, controller.ClampWarp(1_000_000));
+        Assert.Equal(0, controller.Scheduler.PendingCount);
+    }
+
+    /// <summary>
+    /// FOLD-IN (3): strengthens pin (l) to the Phase 7 boundary standard —
+    /// state either side of the EXACT tick, via targeted chunks that land
+    /// precisely on <c>predicted - 1</c> and <c>predicted</c>, rather than
+    /// only the wiring-equality check (<c>Scheduler.NextEventTime ==
+    /// predicted</c>) the original pin (l) test relied on.
+    /// </summary>
+    [Fact]
+    public void ClampWarp_HyperbolicVesselEnteringABand_UnclampedOneTickBefore_ClampedExactlyAtTheCrossingTick()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller, BodyStateController bsc) =
+            NewWorld();
+        CelestialBody p = system["P"];
+        DebrisField field = SpawnField(bsc, ValidSpec(p, seed: 13UL, count: 1));
+        double periapsis = (field.MinRadius + field.MaxRadius) / 2.0;
+
+        OrbitalElements orbit = Hyperbolic(p, periapsis, eccentricity: 1.2, meanAnomalyAtEpoch: -0.3);
+        var vessel = new Vessel("Flyby", p, orbit, massKg: 500.0);
+
+        SimTime? predicted = TrajectoryPredictor.NextRadiusCrossing(
+            p, orbit, clock, clock.Now, field.MaxRadius);
+        Assert.NotNull(predicted);
+        Assert.True(predicted!.Value.Ticks > 1,
+            "test setup needs at least one tick of headroom before the crossing");
+
+        controller.Register(vessel);
+
+        AdvanceTo(controller, clock, predicted.Value.Ticks - 1);
+        Assert.Equal(predicted.Value.Ticks - 1, clock.TickCount);
+        Assert.Equal(1_000_000, controller.ClampWarp(1_000_000));
+
+        AdvanceTo(controller, clock, predicted.Value.Ticks);
+        Assert.Equal(predicted.Value.Ticks, clock.TickCount);
+        Assert.Equal(SimulationModeController.MaxDebrisWarpFactor, controller.ClampWarp(1_000_000));
     }
 }
