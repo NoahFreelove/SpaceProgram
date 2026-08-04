@@ -35,6 +35,38 @@ public readonly record struct TouchdownEventArgs(
     double TouchdownSpeed, double VesselMassKg, SimTime Tick);
 
 /// <summary>
+/// One debris particle striking one vessel (Phase 13b, design record §9.5
+/// step 4, addendum B14/B15). Reported, never acted on: the engine applies
+/// the impulse and removes the particle, and whether the vessel survives is
+/// a game rule reading these numbers — the same policy-free stance
+/// <see cref="TouchdownEventArgs"/> takes (spec §2/§22.11, "the engine does
+/// not destroy the vessel").
+/// </summary>
+/// <param name="Vessel">The vessel that was hit.</param>
+/// <param name="ParticleId">The particle's <see cref="DebrisParticle.Id"/>,
+/// which is scoped to its field — pair it with <paramref name="FieldId"/> for
+/// a system-wide identity. The particle itself is deliberately NOT handed
+/// out: it is consumed and removed from its field in the same step, so a
+/// reference would be to an object that no longer exists anywhere.</param>
+/// <param name="FieldId">The owning <see cref="DebrisField.Id"/>, which IS
+/// globally unique and never reused.</param>
+/// <param name="ImpactSpeed">|<paramref name="RelativeVelocity"/>|, m/s.</param>
+/// <param name="RelativeVelocity">Particle velocity MINUS vessel velocity in
+/// the parent's inertial frame, m/s, at the substep the hit was detected in —
+/// the vector whose sign convention makes
+/// <c>Δv = ParticleMassKg·RelativeVelocity/vessel.MassKg</c> the impulse the
+/// vessel actually received.</param>
+/// <param name="ParticleMassKg">The particle's mass, kg. NOT added to the
+/// vessel: B14 is an impulse, not an accretion model.</param>
+/// <param name="ImpactPointBody">The closest-approach point in the vessel's
+/// BODY frame, meters from the body-frame origin — where to put the scorch
+/// mark. The torque arm the engine used is this minus
+/// <see cref="Vessel.CenterOfMass"/>.</param>
+public readonly record struct DebrisImpactEventArgs(
+    Vessel Vessel, int ParticleId, int FieldId, double ImpactSpeed,
+    Vec3d RelativeVelocity, double ParticleMassKg, Vec3d ImpactPointBody);
+
+/// <summary>
 /// THE mode chokepoint (Invariant 7): every rails↔physics transition, every
 /// SOI reparenting, and every physics integration step for every registered
 /// vessel goes through this class. No other code may switch a vessel's mode
@@ -91,6 +123,12 @@ public sealed class SimulationModeController
     // around the drain so a handler exception (propagated, never caught)
     // cannot leave stale entries to double-fire on a later step.
     private readonly List<TouchdownEventArgs> _touchdownQueue = [];
+    // Debris-impact queue (13b Task 10, design record §9.5 step 4, addendum
+    // B15) — the same shape, the same drain site and the same defensive
+    // clearing as _touchdownQueue above, because it is the same pattern:
+    // populated while the chunk is committed, raised only once every vessel's
+    // state for the step is settled.
+    private readonly List<DebrisImpactEventArgs> _debrisImpactQueue = [];
 
     public SimulationModeController(SimClock clock)
     {
@@ -506,6 +544,77 @@ public sealed class SimulationModeController
             out List<(DebrisField Field, DebrisParticle Particle, OrbitalElements Elements)>? demotions,
             out List<(DebrisField Field, DebrisParticle Particle, Vec3d Position, Vec3d Velocity)>? active);
 
+        // PHYSICS-mode debris, same substep cadence and the same stage-then-
+        // commit discipline as the vessels below (design record §9.4 step 4).
+        // Debris are TEST PARTICLES (§9.1): gravity from the SOI parent only —
+        // they feel no vessel and no other particle — plus atmospheric drag,
+        // which is the one force that can act on them at bubble range. There is
+        // no thrust and no attitude, so this is the point-mass overload.
+        //
+        // BEFORE the vessels, and recording every substep boundary rather than
+        // just the last (Task 10). The swept narrowphase (§9.5) tests the
+        // vessel's substep segment against the particle's segment over THE SAME
+        // window [t, t+h], so one of the two has to be fully known before the
+        // other is stepped. Debris is the one that can go first, and not by
+        // accident: the coupling between them is strictly one-way — a particle
+        // is a test particle and feels nothing from the vessel, while the
+        // vessel feels the particle only through the hit impulse. So a
+        // particle's trajectory is identical whether or not it is struck, and
+        // computing it first is exact rather than an approximation. (The
+        // vessel's own segment is tracked locally in its loop below;
+        // Vessel.PreviousPhysicsPosition is chunk-grained and would be the
+        // wrong window at any chunk longer than one tick.)
+        List<(DebrisParticle Particle, Vec3d Position, Vec3d Velocity, Vec3d Previous)>?
+            stagedDebris = null;
+        // Flat, stride debrisSamples: particle a's boundary i is at
+        // a*debrisSamples + i, i ∈ [0, ticks]. `active` is non-empty only when
+        // a particle is already integrating or a physics vessel is promoting
+        // one, and BOTH of those cap the chunk at PhysicsChunkTicks in Advance
+        // — so this is at most 5 samples per particle. `checked` says so out
+        // loud rather than trusting that argument to survive future edits.
+        List<(Vec3d Position, Vec3d Velocity)>? debrisPath = null;
+        int debrisSamples = active is null ? 0 : checked((int)ticks + 1);
+        if (active is not null)
+        {
+            debrisPath = new List<(Vec3d, Vec3d)>(active.Count * debrisSamples);
+            foreach ((DebrisField field, DebrisParticle particle,
+                      Vec3d startPosition, Vec3d startVelocity) in active)
+            {
+                CelestialBody parent = field.Parent;
+                Vec3d parentSpin = parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
+                PhysicsIntegrator.DragEnvironment? drag =
+                    particle.DragArea > 0.0 && parent.Atmosphere is { } atmosphere
+                        ? new PhysicsIntegrator.DragEnvironment(
+                            atmosphere, parent.Radius, parentSpin, particle.DragArea)
+                        : null;
+                var debrisState = new PhysicsIntegrator.PhysicsState(
+                    startPosition, startVelocity, particle.MassKg);
+                debrisPath.Add((debrisState.Position, debrisState.Velocity));
+                for (long i = 0; i < ticks; i++)
+                {
+                    debrisState = PhysicsIntegrator.Step(
+                        debrisState, parent.GravitationalParameter,
+                        Vec3d.UnitX, 0.0, DebrisExhaustVelocity, drag, dt);
+                    debrisPath.Add((debrisState.Position, debrisState.Velocity));
+                }
+                // Chunk-grained on commit, exactly like
+                // Vessel.PreviousPhysicsPosition: the second-to-last sample is
+                // where the last substep started, which is what the render
+                // interpolation wants.
+                (stagedDebris ??= []).Add((particle, debrisState.Position,
+                    debrisState.Velocity, debrisPath[^2].Position));
+            }
+        }
+        // Hits staged, never applied in place (atomicity, same rule as the
+        // vessel staging): a depletion throw later in this chunk must leave
+        // every particle exactly as it was. `debrisConsumed` is the in-flight
+        // half of that — a particle already claimed this chunk must not be
+        // claimed again by a later substep or a second vessel — parallel to
+        // `active` so no set or dictionary is consulted (Invariant 6).
+        List<(DebrisField Field, DebrisParticle Particle, DebrisImpactEventArgs Args)>?
+            hits = null;
+        bool[]? debrisConsumed = active is null ? null : new bool[active.Count];
+
         // Integrate FIRST, mutate nothing until every vessel succeeds: a
         // depletion throw must leave the clock and all vessels exactly as
         // they were (atomicity — review wf_54df589b-40a). Atmospheric peaks
@@ -543,6 +652,12 @@ public sealed class SimulationModeController
             double peakHeat = 0.0;
             for (long i = 0; i < ticks; i++)
             {
+                // The vessel's own end of the swept test's segment. Tracked
+                // here, per substep, and NOT read from
+                // Vessel.PreviousPhysicsPosition, which is chunk-grained: at
+                // four ticks per chunk that endpoint is up to four substeps
+                // stale, which is exactly the tunnelling §9.5 exists to stop.
+                Vec3d segmentStart = state.Position;
                 if (hasAttitude)
                 {
                     rigid = PhysicsIntegrator.Step(
@@ -610,49 +725,98 @@ public sealed class SimulationModeController
                             AtmospherePhysics.HeatFluxProxy(density, airSpeed));
                     }
                 }
+                // Swept debris narrowphase (design record §9.5, addendum
+                // B14/B17/B18) — the peak-q cadence and the peak-q position in
+                // the loop, for the same reason: per SUBSTEP, because per tick
+                // is too coarse for kilometre-per-second closing speeds. It
+                // runs after the peak-q sample so an impulse cannot contaminate
+                // this substep's q, and after the touchdown/auto-exit branches
+                // so a vessel that has already stopped integrating is not
+                // handed a segment it never travelled.
+                //
+                // ORDER, when more than one hit lands in one chunk. Particles
+                // are taken in `active` order, which PlanDebrisChunk fixes at
+                // field id then particle id; several hitting in the SAME
+                // substep are all tested against this substep's single vessel
+                // segment (an impulse changes where the vessel goes NEXT, not
+                // where it has already been) and their impulses accumulate in
+                // the order they were tested. Across vessels the loop is
+                // vessel-major, so a particle that would strike two vessels in
+                // one chunk is claimed by the earlier-REGISTERED one even if
+                // the other's hit is at an earlier substep — deterministic,
+                // and a stated simplification rather than an oversight: the
+                // exact case needs two physics vessels inside one 50 km bubble
+                // and one particle threading both in four ticks.
+                if (debrisPath is not null)
+                {
+                    double contactRadius = vessel.CollisionRadius;
+                    // Substep index as int: `active` non-empty caps the chunk
+                    // at PhysicsChunkTicks, so i is in [0, 4). See debrisPath.
+                    int sample = (int)i;
+                    for (int a = 0; a < active!.Count; a++)
+                    {
+                        if (debrisConsumed![a])
+                            continue;
+                        (DebrisField field, DebrisParticle particle, _, _) = active[a];
+                        // Positions on both sides are PARENT-RELATIVE, so they
+                        // are only comparable under a shared parent (Invariant
+                        // 3). A particle around another body is not near this
+                        // vessel in any sense the subtraction would report.
+                        if (!ReferenceEquals(field.Parent, vessel.Parent))
+                            continue;
+                        int start = a * debrisSamples + sample;
+                        if (!TrySweptContact(
+                                segmentStart, state.Position,
+                                debrisPath[start].Position, debrisPath[start + 1].Position,
+                                contactRadius + particle.RadiusMeters,
+                                out _, out Vec3d separation))
+                            continue;
+
+                        // Velocities at the substep's END — the instant the
+                        // impulse is applied at, so the momentum transfer and
+                        // the state it is applied to are the same instant.
+                        Vec3d relativeVelocity =
+                            debrisPath[start + 1].Velocity - state.Velocity;
+                        // The arm runs from the vessel's centre of mass (which
+                        // is what PhysicsPosition tracks) to the closest-
+                        // approach point; `separation` is vessel MINUS
+                        // particle, so the arm is its negation.
+                        Vec3d armInertial = -separation;
+                        Vec3d armBody = armInertial;
+                        state = state with
+                        {
+                            Velocity = state.Velocity + ImpulseDeltaV(
+                                relativeVelocity, particle.MassKg, state.Mass),
+                        };
+                        // Angular only for a vessel that HAS rotational
+                        // inertia (B14). A tensor-less vessel has no attitude
+                        // at all (Phase 10 decision 8) — its orientation is
+                        // pinned to identity, which is also why armBody needs
+                        // no rotation in that branch. This is the same
+                        // predicate as `hasAttitude` above (nothing can change
+                        // the tensor mid-chunk), which is what makes writing
+                        // `rigid` here safe: it is only live on this branch.
+                        if (vessel.Inertia is { } inertia)
+                        {
+                            QuatD toBody = rigid.Orientation.Conjugate();
+                            armBody = toBody.Rotate(armInertial);
+                            Vec3d deltaOmega = ImpulseDeltaOmegaBody(
+                                inertia, armBody,
+                                toBody.Rotate(relativeVelocity * particle.MassKg));
+                            rigid = new PhysicsIntegrator.RigidState(
+                                state, rigid.Orientation,
+                                rigid.AngularVelocityBody + deltaOmega);
+                        }
+                        debrisConsumed[a] = true;
+                        (hits ??= []).Add((field, particle, new DebrisImpactEventArgs(
+                            vessel, particle.Id, field.Id, relativeVelocity.Length,
+                            relativeVelocity, particle.MassKg,
+                            vessel.CenterOfMass + armBody)));
+                    }
+                }
             }
             (staged ??= []).Add((vessel, state, landedAtTick, exitAtTick, exitElements,
                 peakQ, peakHeat, hasAttitude ? rigid.Attitude : null));
-        }
-
-        // PHYSICS-mode debris, same substep cadence and the same stage-then-
-        // commit discipline as the vessels above (design record §9.4 step 4).
-        // Debris are TEST PARTICLES (§9.1): gravity from the SOI parent only —
-        // they feel no vessel and no other particle — plus atmospheric drag,
-        // which is the one force that can act on them at bubble range. There is
-        // no thrust and no attitude, so this is the point-mass overload.
-        List<(DebrisParticle Particle, Vec3d Position, Vec3d Velocity, Vec3d Previous)>?
-            stagedDebris = null;
-        if (active is not null)
-        {
-            foreach ((DebrisField field, DebrisParticle particle,
-                      Vec3d startPosition, Vec3d startVelocity) in active)
-            {
-                CelestialBody parent = field.Parent;
-                Vec3d parentSpin = parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
-                PhysicsIntegrator.DragEnvironment? drag =
-                    particle.DragArea > 0.0 && parent.Atmosphere is { } atmosphere
-                        ? new PhysicsIntegrator.DragEnvironment(
-                            atmosphere, parent.Radius, parentSpin, particle.DragArea)
-                        : null;
-                var debrisState = new PhysicsIntegrator.PhysicsState(
-                    startPosition, startVelocity, particle.MassKg);
-                // Chunk-grained, exactly like Vessel.PreviousPhysicsPosition:
-                // the previous position tracked here is the one the LAST
-                // substep started from, held in a local because the swept
-                // narrowphase (§9.5, Task 10) is the first thing that needs
-                // finer resolution than the commit.
-                Vec3d previousPosition = startPosition;
-                for (long i = 0; i < ticks; i++)
-                {
-                    previousPosition = debrisState.Position;
-                    debrisState = PhysicsIntegrator.Step(
-                        debrisState, parent.GravitationalParameter,
-                        Vec3d.UnitX, 0.0, DebrisExhaustVelocity, drag, dt);
-                }
-                (stagedDebris ??= []).Add((particle, debrisState.Position,
-                    debrisState.Velocity, previousPosition));
-            }
         }
 
         _clock.Advance(ticks);
@@ -751,6 +915,35 @@ public sealed class SimulationModeController
                           Vec3d previous) in stagedDebris)
                     particle.StepPhysicsInternal(position, velocity, previous);
 
+            // Hit consumption (design record §9.5 step 3), LAST of the debris
+            // commits so a struck particle is stepped and then removed rather
+            // than removed and then stepped. Marking and removing stay two
+            // passes: the args above already captured everything the event
+            // needs, but the flag is what RemoveConsumedInternal reads, and it
+            // must be set on every hit particle in the field before that field
+            // is compacted once.
+            if (hits is not null)
+            {
+                foreach ((DebrisField _, DebrisParticle particle, DebrisImpactEventArgs args)
+                         in hits)
+                {
+                    particle.MarkConsumedInternal();
+                    _debrisImpactQueue.Add(args);
+                }
+                // One compaction per distinct field, in first-hit order — a
+                // list scanned by reference, never a hash set, so the removal
+                // order is a function of the hit order alone (Invariant 6).
+                List<DebrisField>? compacted = null;
+                foreach ((DebrisField field, DebrisParticle _, DebrisImpactEventArgs _) in hits)
+                {
+                    compacted ??= [];
+                    if (compacted.Contains(field))
+                        continue;
+                    compacted.Add(field);
+                    field.RemoveConsumedInternal();
+                }
+            }
+
             // Safety net (physics vessels rely on it; rails vessels normally
             // hand off via their scheduled transition events instead).
             foreach (Vessel vessel in _vessels)
@@ -771,10 +964,23 @@ public sealed class SimulationModeController
                     if (_vessels.Contains(args.Vessel))   // a handler may Remove a later entry (Phase 8)
                         Touchdown?.Invoke(args);
             }
+
+            // Debris impacts, drained the same way and for the same reasons
+            // (design record §9.5 step 4, addendum B15), after touchdowns so a
+            // handler watching both for one vessel sees the mode change first.
+            if (_debrisImpactQueue.Count > 0)
+            {
+                DebrisImpactEventArgs[] due = [.. _debrisImpactQueue];
+                _debrisImpactQueue.Clear();
+                foreach (DebrisImpactEventArgs args in due)
+                    if (_vessels.Contains(args.Vessel))
+                        DebrisImpact?.Invoke(args);
+            }
         }
         finally
         {
             _touchdownQueue.Clear();
+            _debrisImpactQueue.Clear();
         }
     }
 
@@ -1107,6 +1313,100 @@ public sealed class SimulationModeController
     /// </para>
     /// </remarks>
     public event Action<TouchdownEventArgs>? Touchdown;
+
+    /// <summary>
+    /// Raised once per debris particle that struck a vessel during a
+    /// <see cref="StepBy"/> call inside <see cref="Advance"/> (Phase 13b,
+    /// design record §9.5 step 4, addendum B15). Queued while vessels are
+    /// stepped and drained only after every vessel's state for the step is
+    /// settled — the <see cref="Touchdown"/> pattern exactly, including the
+    /// registration-order invocation, the uncaught (deterministically
+    /// propagating) handler exceptions, and the defensive queue clear that
+    /// stops a throwing handler leaving entries to double-fire later.
+    /// </summary>
+    /// <remarks>
+    /// Drained AFTER <see cref="Touchdown"/>, so a handler watching both for
+    /// the same vessel sees the mode change first. The particle is already
+    /// consumed and removed from its field by the time this fires, which is
+    /// why <see cref="DebrisImpactEventArgs"/> carries ids and numbers rather
+    /// than the object.
+    /// </remarks>
+    public event Action<DebrisImpactEventArgs>? DebrisImpact;
+
+    /// <summary>
+    /// Closest approach between two straight segments over ONE substep window
+    /// (design record §9.5): with Δp(t) = Δp₀ + t·Δd, minimising |Δp(t)|² over
+    /// t ∈ [0, 1] gives t* = clamp(−Δp₀·Δd / Δd·Δd, 0, 1). Closed form, no
+    /// iteration, no tolerance.
+    /// </summary>
+    /// <remarks>
+    /// <b>Δd·Δd == 0 is the documented degenerate case</b> (PRECISION §46):
+    /// the two objects move identically across the substep — parallel motion,
+    /// or no relative motion at all — so the separation is constant and every
+    /// t is equally close. 0 is returned, which is the exact answer rather
+    /// than an arbitrary one, and it keeps the division out of a path where it
+    /// would produce NaN and silently turn every subsequent comparison false
+    /// (a MISSED hit, the failure mode this whole test exists to prevent).
+    /// The test is <c>== 0.0</c>, not a tolerance: any non-zero Δd·Δd, however
+    /// small, is real relative motion, and the clamp already handles the
+    /// enormous t* a tiny denominator produces.
+    /// </remarks>
+    private static double SweptClosestApproachFraction(
+        in Vec3d relativeStart, in Vec3d relativeMotion)
+    {
+        double motionSquared = Vec3d.Dot(relativeMotion, relativeMotion);
+        if (motionSquared == 0.0)
+            return 0.0;
+        double fraction = -Vec3d.Dot(relativeStart, relativeMotion) / motionSquared;
+        return fraction < 0.0 ? 0.0 : (fraction > 1.0 ? 1.0 : fraction);
+    }
+
+    /// <summary>
+    /// The swept narrowphase test itself (design record §9.5): whether the
+    /// vessel's substep segment and the particle's CONTEMPORANEOUS substep
+    /// segment pass within <paramref name="contactRadius"/> of each other.
+    /// </summary>
+    /// <remarks>
+    /// Why swept and not discrete: relative velocities here are kilometres per
+    /// second, so at dt = 0.02 s the pair moves tens to hundreds of metres per
+    /// substep while a vessel is metres across. A discrete overlap test
+    /// sampled at substep boundaries misses almost every real hit — the
+    /// tunnelling this replaces, pinned by <c>DebrisCollisionTests</c>'
+    /// acceptance (i).
+    /// </remarks>
+    /// <param name="separation">Vessel MINUS particle at t*, so its negation
+    /// is the impact arm from the vessel's centre of mass.</param>
+    private static bool TrySweptContact(
+        in Vec3d vesselStart, in Vec3d vesselEnd,
+        in Vec3d particleStart, in Vec3d particleEnd, double contactRadius,
+        out double fraction, out Vec3d separation)
+    {
+        Vec3d relativeStart = vesselStart - particleStart;
+        Vec3d relativeMotion = (vesselEnd - vesselStart) - (particleEnd - particleStart);
+        fraction = SweptClosestApproachFraction(relativeStart, relativeMotion);
+        separation = relativeStart + relativeMotion * fraction;
+        // Squared on both sides: same predicate as |Δp(t*)| < R, one fewer
+        // square root on the reject path, which is the path taken for every
+        // bubble particle on every substep that does NOT hit.
+        return separation.LengthSquared < contactRadius * contactRadius;
+    }
+
+    /// <summary>Linear impulse, design record §9.5 step 1:
+    /// Δv = m_d·v_rel/m_v, with v_rel the PARTICLE's velocity relative to the
+    /// vessel — a perfectly inelastic momentum transfer that does not add the
+    /// particle's mass to the vessel (B14 is an impulse, not accretion).</summary>
+    private static Vec3d ImpulseDeltaV(
+        in Vec3d relativeVelocity, double particleMassKg, double vesselMassKg) =>
+        relativeVelocity * (particleMassKg / vesselMassKg);
+
+    /// <summary>Angular impulse, design record §9.5 step 2:
+    /// Δω = I⁻¹(r × p), everything in the BODY frame — the frame the tensor is
+    /// expressed in and the frame <see cref="Vessel.AngularVelocityBody"/>
+    /// lives in. A glancing hit sets the vessel tumbling, which is the
+    /// point.</summary>
+    private static Vec3d ImpulseDeltaOmegaBody(
+        in InertiaTensor inertia, in Vec3d armBody, in Vec3d linearImpulseBody) =>
+        inertia.Solve(Vec3d.Cross(armBody, linearImpulseBody));
 
     /// <summary>
     /// Schedules an impulsive maneuver: at EXACTLY <paramref name="node"/>'s

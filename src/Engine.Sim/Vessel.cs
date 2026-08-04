@@ -136,6 +136,36 @@ public sealed class Vessel
         }
     }
 
+    /// <summary>
+    /// Collision radius, meters (Phase 13b, addendum B18) — the vessel's half
+    /// of the swept debris narrowphase's contact test, which hits when the
+    /// closest approach over an RK4 substep is under
+    /// <c>CollisionRadius + particle.RadiusMeters</c> (design record §9.5).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// DERIVED, not authored: the radius of a disc whose area is
+    /// <see cref="DragArea"/>, i.e. sqrt(A/π). A vessel that has never been
+    /// given a drag area therefore has NO extent for collision purposes and
+    /// cannot be hit by a point particle — deliberately, because the engine
+    /// has no other source of truth about a vessel's size and inventing one
+    /// would be worse than admitting the gap. Authored values are a
+    /// post-13b decision (flagged for the architect's queue); until then this
+    /// is the one number the game already supplies that means "how big is
+    /// this thing".
+    /// </para>
+    /// <para>
+    /// <b>Computed, not snapshotted.</b> <see cref="DragArea"/> is a public
+    /// per-tick command with no constructor parameter, so a value captured at
+    /// construction would be zero for every vessel this codebase builds. It
+    /// tracks <see cref="DragArea"/> live, which also means it round-trips
+    /// through save/load for free — there is no separate field to persist.
+    /// Get-only either way: nothing can set a collision radius that disagrees
+    /// with the drag area it is derived from.
+    /// </para>
+    /// </remarks>
+    public double CollisionRadius => Math.Sqrt(DragArea / Math.PI);
+
     private Vec3d? _centerOfPressure;
 
     /// <summary>

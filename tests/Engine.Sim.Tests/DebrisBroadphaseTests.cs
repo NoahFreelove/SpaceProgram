@@ -80,6 +80,14 @@ public class DebrisBroadphaseTests
         new(radius, 0.0, 0.0, 0.0, 0.0, meanAnomalyAtEpoch, 0.0,
             parent.GravitationalParameter);
 
+    /// <summary>A seat a tenth of the way out to the promotion radius,
+    /// perpendicular to the vessel's track: deep inside the bubble (so
+    /// promotion and the hysteresis keep-alive both hold) and thousands of
+    /// times outside any contact radius (so Task 10's swept narrowphase does
+    /// not consume the particle these tests need alive).</summary>
+    private static Vec3d BubbleOffset(DebrisParticle particle) =>
+        new Vec3d(0.0, 0.0, 1.0) * (0.1 * (BubbleRadius + particle.RadiusMeters));
+
     // ---- reflection helpers (house pattern; no InternalsVisibleTo) --------
 
     private static DebrisParticle NewParticle(
@@ -750,8 +758,12 @@ public class DebrisBroadphaseTests
 
         DebrisParticle particle = NewParticle(0, p, Circular(p, 2.0e6));
         DebrisField field = InjectField(bsc, 0, p, [particle]);
-        PromoteParticle(field, particle,
-            new OrbitalState(vessel.PhysicsPosition, vessel.PhysicsVelocity));
+        // Inside the bubble but not ON the vessel (Task 10): a particle placed
+        // at the vessel's exact position is an IMPACT once the swept
+        // narrowphase exists, and would be consumed here rather than living to
+        // demote. Same perpendicular-offset idiom as the promotion test above.
+        PromoteParticle(field, particle, new OrbitalState(
+            vessel.PhysicsPosition + BubbleOffset(particle), vessel.PhysicsVelocity));
         vessels.Advance(1);
         Assert.Equal(DebrisMode.Physics, particle.Mode);
 
@@ -804,11 +816,11 @@ public class DebrisBroadphaseTests
         DebrisField field = InjectField(bsc, 0, p, [particle]);
         double originalBandTop = field.MaxRadius;
 
-        // Put it in the bubble so the real broadphase promotes it.
-        StepPhysics(particle, chaser.PhysicsPosition, chaser.PhysicsVelocity,
-            chaser.PhysicsPosition);
-        PromoteParticle(field, particle,
-            new OrbitalState(chaser.PhysicsPosition, chaser.PhysicsVelocity));
+        // Put it in the bubble — but not ON the chaser, which Task 10's swept
+        // narrowphase would read as an impact and consume.
+        Vec3d seat = chaser.PhysicsPosition + BubbleOffset(particle);
+        StepPhysics(particle, seat, chaser.PhysicsVelocity, seat);
+        PromoteParticle(field, particle, new OrbitalState(seat, chaser.PhysicsVelocity));
         vessels.Advance(1);
         Assert.Equal(DebrisMode.Physics, particle.Mode);
 
