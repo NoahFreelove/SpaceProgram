@@ -858,9 +858,15 @@ public sealed class BodyStateController
         // see that method's own doc comment for why this reuse is the right
         // call, mirroring SimulationModeController.SetRailsOrbit's identical
         // reuse of Vessel.EnterRails for a vessel already in rails mode.
-        foreach ((DebrisField _, DebrisParticle particle, OrbitalElements elements)
+        // Routed through the FIELD (Task 9), not straight at the particle: an
+        // orbit rewritten under mu' moves that particle's periapsis/apoapsis in
+        // either direction, which invalidates BOTH the field's cached band and
+        // its periapsis-sorted broadphase index. RewriteRailsOrbitInternal is
+        // the same-mode wrapper that keeps all three in lockstep — see
+        // DebrisField's remarks for the superset invariant this preserves.
+        foreach ((DebrisField field, DebrisParticle particle, OrbitalElements elements)
                  in capture.RailsParticles)
-            particle.DemoteToRailsInternal(elements);
+            field.RewriteRailsOrbitInternal(particle, elements);
     }
 
     /// <summary>Elements from a captured state under the new μ, with any

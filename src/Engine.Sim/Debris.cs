@@ -67,6 +67,7 @@ public sealed class DebrisParticle
         MassKg = massKg;
         RadiusMeters = radiusMeters;
         DragArea = dragArea;
+        RefreshRadialInterval();
     }
 
     /// <summary>
@@ -126,10 +127,46 @@ public sealed class DebrisParticle
     /// Task 11's policy to define, not this type's.</summary>
     public double RadiusMeters { get; private set; }
 
-    /// <summary>Square meters — drag reference area for Task 11's
-    /// atmospheric ablation model. Uniform per field (the spawn spec's
-    /// <see cref="DebrisFieldSpec.DragArea"/>, verbatim).</summary>
+    /// <summary>Square meters — drag reference area. Uniform per field (the
+    /// spawn spec's <see cref="DebrisFieldSpec.DragArea"/>, verbatim). Read by
+    /// <see cref="SimulationModeController"/>'s PHYSICS-mode debris
+    /// integration (Task 9) as the Cd·A product handed to
+    /// <see cref="PhysicsIntegrator.DragEnvironment"/> — exactly the role
+    /// <see cref="Vessel.DragArea"/> plays on the vessel path, and, like it, a
+    /// zero here means "no drag" — and by Task 11's ablation model.</summary>
     public double DragArea { get; private set; }
+
+    /// <summary>
+    /// Cached periapsis radius of <see cref="Orbit"/>, meters — the sort key
+    /// of the owning field's broadphase index and the lower end of the
+    /// per-particle radial interval (design record §9.4: "precomputed per
+    /// particle, stored, invalidated on orbit change").
+    /// </summary>
+    /// <remarks>
+    /// Kept honest by construction rather than by discipline: this and
+    /// <see cref="CachedApoapsisRadius"/> are refreshed in the constructor and
+    /// in <see cref="DemoteToRailsInternal"/>, and those two are the ONLY
+    /// places <see cref="Orbit"/> is ever written. No caller can leave the
+    /// cache stale, because no caller can change the orbit without going
+    /// through one of them.
+    /// </remarks>
+    internal double CachedPeriapsisRadius { get; private set; }
+
+    /// <summary>
+    /// Cached apoapsis radius of <see cref="Orbit"/>, meters — +∞ in the open
+    /// regime (<see cref="OrbitalElements.ApoapsisRadius"/>'s own convention),
+    /// which is the right over-approximation here: a hyperbolic particle can
+    /// reach any radius above its periapsis, so an interval that always
+    /// overlaps on the upper side is sound. See
+    /// <see cref="CachedPeriapsisRadius"/> for the invalidation argument.
+    /// </summary>
+    internal double CachedApoapsisRadius { get; private set; }
+
+    private void RefreshRadialInterval()
+    {
+        CachedPeriapsisRadius = Orbit.PeriapsisRadius;
+        CachedApoapsisRadius = Orbit.ApoapsisRadius;
+    }
 
     /// <summary>
     /// True once a hit consumes this particle (design record §9.5 step 3) —
@@ -204,10 +241,24 @@ public sealed class DebrisParticle
     /// caller.
     /// </para>
     /// </remarks>
+    /// <remarks>
+    /// <para>
+    /// <b>Call it through the FIELD, not directly</b> (Task 9). Rewriting an
+    /// orbit invalidates two pieces of derived state the broadphase depends
+    /// on: this particle's cached radial interval (handled right here) and
+    /// the owning field's band + sorted index (which this type cannot see).
+    /// <see cref="DebrisField.DemoteParticleInternal"/> and
+    /// <see cref="DebrisField.RewriteRailsOrbitInternal"/> are the two
+    /// wrappers that keep BOTH consistent; they are what every caller uses.
+    /// This method stays internal-but-unwrapped only so those wrappers, and
+    /// nobody else, can reach it.
+    /// </para>
+    /// </remarks>
     internal void DemoteToRailsInternal(in OrbitalElements elements)
     {
         Mode = DebrisMode.Rails;
         Orbit = elements;
+        RefreshRadialInterval();
     }
 
     /// <summary>Atmospheric mass loss (design record §9.6, Task 11). SETS
@@ -265,14 +316,36 @@ public sealed class DebrisParticle
 /// task that first mutates a live particle's <see cref="DebrisParticle.Orbit"/>
 /// (Task 9's bubble promotion/demotion, or a future μ-cascade path) owns
 /// recomputing or otherwise invalidating this field's band at that point.
-/// Nothing does so yet — Task 4 only ever spawns particles once and never
-/// mutates an existing one's <see cref="DebrisParticle.Orbit"/> outside
-/// spawn's own constructor call.
+/// </para>
+/// <para>
+/// <b>Task 9 closes that hole, by WIDENING only.</b> Every in-place orbit
+/// rewrite now goes through <see cref="DemoteParticleInternal"/> or
+/// <see cref="RewriteRailsOrbitInternal"/>, and both absorb the particle's
+/// new interval into this band (<see cref="AbsorbIntoBand"/>). The ruled
+/// property the broadphase and the warp rule both rely on is therefore an
+/// invariant with a one-line proof: <b>the band is a superset of every live
+/// particle's radial interval at all times</b> — true at construction (the
+/// band is computed as the exact hull of the drawn population), preserved by
+/// removal (a hull can only shrink, and a stale-wide hull is still a
+/// superset), and preserved by mutation (the only mutators widen the band to
+/// cover the new interval before returning). Widening is always sound
+/// (over-approximation costs candidate tests, never correctness); shrinking
+/// is never required, and is deliberately never done — see
+/// <see cref="MaxRadius"/> for the single, proven cap.
 /// </para>
 /// </remarks>
 public sealed class DebrisField
 {
     private readonly List<DebrisParticle> _particles;
+
+    // Broadphase index (design record §9.4 filter 2): _periapsisOrder holds
+    // indices into _particles ordered by CachedPeriapsisRadius ascending, and
+    // _periapsisKeys is the parallel array of those keys so the range scan can
+    // binary-search without chasing references. Built LAZILY on the first scan
+    // and dropped to null by anything that can change either the population or
+    // a cached interval — a field nobody is near never builds one at all.
+    private int[]? _periapsisOrder;
+    private double[]? _periapsisKeys;
 
     internal DebrisField(
         int id, CelestialBody parent, ulong seed, IReadOnlyList<DebrisParticle> particles)
@@ -290,16 +363,23 @@ public sealed class DebrisField
         double minRadius = double.PositiveInfinity;
         double maxRadius = 0.0;
         double maxInclination = 0.0;
+        int physicsParticles = 0;
         foreach (DebrisParticle particle in _particles)
         {
             OrbitalElements orbit = particle.Orbit;
             if (orbit.PeriapsisRadius < minRadius) minRadius = orbit.PeriapsisRadius;
             if (orbit.ApoapsisRadius > maxRadius) maxRadius = orbit.ApoapsisRadius;
             if (orbit.Inclination > maxInclination) maxInclination = orbit.Inclination;
+            // Zero for every path that exists today (spawn produces RAILS
+            // particles only), counted anyway so a future restore-from-save
+            // that hands us PHYSICS particles cannot silently desynchronize
+            // PhysicsParticleCountInternal from the population.
+            if (particle.Mode == DebrisMode.Physics) physicsParticles++;
         }
         MinRadius = minRadius;
         MaxRadius = maxRadius;
         MaxInclination = maxInclination;
+        PhysicsParticleCountInternal = physicsParticles;
     }
 
     /// <summary>
@@ -323,19 +403,57 @@ public sealed class DebrisField
     /// single particle has been perturbed or destroyed).</summary>
     public ulong Seed { get; }
 
-    /// <summary>Minimum periapsis over the population this field was
-    /// SPAWNED with, meters — the broadphase band's inner edge. See the
-    /// type's remarks for why this is fixed at construction, not
-    /// recomputed.</summary>
-    public double MinRadius { get; }
+    /// <summary>The broadphase band's inner edge, meters: the minimum
+    /// periapsis over the population this field was SPAWNED with, lowered
+    /// since only if an orbit rewrite took a particle below it. Never raised
+    /// — see the type's remarks for the superset invariant and why removal
+    /// deliberately does not recompute it.</summary>
+    /// <remarks>The setter is private and reached only through
+    /// <see cref="AbsorbIntoBand"/>; the property was <c>{ get; }</c> in
+    /// Task 4 and is publicly read-only either way, so this is a shape
+    /// change, not an API change.</remarks>
+    public double MinRadius { get; private set; }
 
-    /// <summary>Maximum apoapsis over the population this field was spawned
-    /// with, meters — the broadphase band's outer edge.</summary>
-    public double MaxRadius { get; }
+    /// <summary>
+    /// The broadphase band's outer edge, meters: the maximum apoapsis over the
+    /// spawned population, raised since only if an orbit rewrite took a
+    /// particle above it. Never lowered.
+    /// </summary>
+    /// <remarks>
+    /// <b>Capped at <see cref="Parent"/>'s <see cref="CelestialBody.SoiRadius"/>
+    /// when widening</b>, which keeps the band finite even when a rewrite
+    /// leaves a particle on an open (apoapsis +∞) conic. That cap cannot cause
+    /// a false reject, and the proof is short: the band test asks
+    /// <c>low ≤ MaxRadius</c>, where <c>low</c> is a vessel's current radius
+    /// minus a positive travel bound; a vessel parented to
+    /// <see cref="Parent"/> is inside its sphere of influence, so its radius —
+    /// and therefore <c>low</c> — is at most <see cref="CelestialBody.SoiRadius"/>,
+    /// which is exactly the capped <see cref="MaxRadius"/>. The one bounded
+    /// exception is a vessel that has drifted past the SOI edge but has not
+    /// yet been handed off; the per-chunk SOI safety net closes that within a
+    /// single chunk, and it describes a vessel LEAVING the field's parent.
+    /// Without the cap, one hyperbolic particle would pin the band at +∞
+    /// forever — sound, but it would also clamp warp for every vessel around
+    /// that body for the rest of the game (design record §9.3's rule reads
+    /// this same band).
+    /// </remarks>
+    public double MaxRadius { get; private set; }
 
-    /// <summary>Maximum inclination over the population this field was
-    /// spawned with, radians.</summary>
-    public double MaxInclination { get; }
+    /// <summary>Maximum inclination over the population, radians — spawned
+    /// value, raised on an orbit rewrite that exceeds it. Widened for the same
+    /// soundness reason as the radii even though 13b's broadphase does not
+    /// read it: a band that is a superset in two of three components is not a
+    /// superset.</summary>
+    public double MaxInclination { get; private set; }
+
+    /// <summary>How many of <see cref="Particles"/> are currently in
+    /// <see cref="DebrisMode.Physics"/>. Maintained by the two mode-changing
+    /// mutators below and by both removal paths, so
+    /// <see cref="SimulationModeController"/> can skip a field's entire
+    /// particle list in one integer test — this is what keeps a field nobody
+    /// is near at genuinely zero per-particle cost per chunk, demotion pass
+    /// included.</summary>
+    internal int PhysicsParticleCountInternal { get; private set; }
 
     /// <summary>Particles, in ascending <see cref="DebrisParticle.Id"/>
     /// order (spawn order) with survivors' relative order preserved across
@@ -355,7 +473,20 @@ public sealed class DebrisField
     /// (<see cref="BodyStateController.MaxDebrisParticles"/>); the caller is
     /// responsible for removing this field entirely once it empties.
     /// </summary>
-    internal void RemoveParticleByIdInternal(int id) => _particles.RemoveAll(p => p.Id == id);
+    internal void RemoveParticleByIdInternal(int id)
+    {
+        int removed = 0;
+        // Back to front so each RemoveAt only shifts elements this loop has
+        // already passed — survivors keep their relative order either way.
+        for (int i = _particles.Count - 1; i >= 0; i--)
+        {
+            if (_particles[i].Id != id) continue;
+            if (_particles[i].Mode == DebrisMode.Physics) PhysicsParticleCountInternal--;
+            _particles.RemoveAt(i);
+            removed++;
+        }
+        if (removed > 0) InvalidateRadialIndex();
+    }
 
     /// <summary>List compaction removing every particle with
     /// <see cref="DebrisParticle.Consumed"/> set (design record §9.5 step
@@ -363,7 +494,182 @@ public sealed class DebrisField
     /// calls it yet; the stepping tasks (9–10) wire the actual hit path
     /// that sets the flag mid-substep and decide exactly when in the chunk
     /// this runs.</summary>
-    internal void RemoveConsumedInternal() => _particles.RemoveAll(p => p.Consumed);
+    internal void RemoveConsumedInternal()
+    {
+        int write = 0;
+        for (int read = 0; read < _particles.Count; read++)
+        {
+            DebrisParticle particle = _particles[read];
+            if (particle.Consumed)
+            {
+                if (particle.Mode == DebrisMode.Physics) PhysicsParticleCountInternal--;
+                continue;
+            }
+            _particles[write++] = particle;
+        }
+        if (write == _particles.Count) return;
+        _particles.RemoveRange(write, _particles.Count - write);
+        InvalidateRadialIndex();
+    }
+
+    // ---- broadphase mutators (Phase 13b Task 9, design record §9.4) -------
+    //
+    // The two orbit-writing paths and the one promotion path, wrapped here so
+    // the band, the sorted index and the PHYSICS count are updated in lockstep
+    // with the particle itself. SimulationModeController calls all three;
+    // BodyStateController's mu cascade calls RewriteRailsOrbitInternal.
+
+    /// <summary>Bubble promotion: hands <paramref name="state"/> — the rails
+    /// evaluation the broadphase just performed — to the particle and counts
+    /// it. The particle's <see cref="DebrisParticle.Orbit"/> is left alone (it
+    /// is the state it will come home to if nothing perturbs it), so neither
+    /// the band nor the index moves.</summary>
+    internal void PromoteParticleInternal(DebrisParticle particle, in OrbitalState state)
+    {
+        particle.PromoteToPhysicsInternal(state);
+        PhysicsParticleCountInternal++;
+    }
+
+    /// <summary>Bubble demotion: rails elements freshly derived from the
+    /// particle's exit state, plus the bookkeeping that rewrite implies. The
+    /// elements can be anything the integration produced — that is exactly why
+    /// the band has to absorb them.</summary>
+    internal void DemoteParticleInternal(DebrisParticle particle, in OrbitalElements elements)
+    {
+        particle.DemoteToRailsInternal(elements);
+        PhysicsParticleCountInternal--;
+        AbsorbIntoBand(particle);
+    }
+
+    /// <summary>Same-mode orbit rewrite for a particle that is ALREADY on
+    /// rails — <see cref="BodyStateController.SetMass"/>'s μ cascade. Identical
+    /// derived-state consequences as a demotion (the orbit changed), minus the
+    /// mode change and the count, because nothing about the mode moved.</summary>
+    internal void RewriteRailsOrbitInternal(
+        DebrisParticle particle, in OrbitalElements elements)
+    {
+        particle.DemoteToRailsInternal(elements);
+        AbsorbIntoBand(particle);
+    }
+
+    /// <summary>Widens this field's band to cover <paramref name="particle"/>'s
+    /// freshly recomputed interval and drops the sorted index, which was keyed
+    /// on the old one. See <see cref="MaxRadius"/> for the SOI cap's
+    /// justification.</summary>
+    private void AbsorbIntoBand(DebrisParticle particle)
+    {
+        double periapsis = particle.CachedPeriapsisRadius;
+        if (periapsis < MinRadius) MinRadius = periapsis;
+        double apoapsis = Math.Min(particle.CachedApoapsisRadius, Parent.SoiRadius);
+        if (apoapsis > MaxRadius) MaxRadius = apoapsis;
+        double inclination = particle.Orbit.Inclination;
+        if (inclination > MaxInclination) MaxInclination = inclination;
+        InvalidateRadialIndex();
+    }
+
+    /// <summary>
+    /// Appends the INDEX (into <see cref="Particles"/>) of every particle
+    /// whose cached radial interval overlaps
+    /// [<paramref name="lowRadius"/>, <paramref name="highRadius"/>] to
+    /// <paramref name="destination"/> — design record §9.4's filter 2, as a
+    /// range scan over the periapsis-sorted index rather than a linear pass.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Overlap is <c>periapsis ≤ high &amp;&amp; low ≤ apoapsis</c>. Sorting by
+    /// periapsis bounds that from both sides. Let <c>first</c> be the first
+    /// sorted position with <c>periapsis ≥ low</c> and <c>last</c> the first
+    /// with <c>periapsis &gt; high</c> (two binary searches). Then:
+    /// </para>
+    /// <list type="bullet">
+    /// <item>positions in <c>[first, last)</c> have their periapsis INSIDE the
+    /// window, so they overlap unconditionally — emitted with no per-particle
+    /// test at all;</item>
+    /// <item>positions in <c>[0, first)</c> have <c>periapsis &lt; low ≤ high</c>,
+    /// so they overlap iff their apoapsis reaches <c>low</c> — one comparison
+    /// each, and the only part of the population that is ever touched
+    /// individually;</item>
+    /// <item>positions at or past <c>last</c> have <c>periapsis &gt; high</c>
+    /// and cannot overlap — never touched.</item>
+    /// </list>
+    /// <para>
+    /// Results come out in sorted-index order, NOT particle order; the caller
+    /// sorts, because it merges the scans of several vessels anyway.
+    /// </para>
+    /// </remarks>
+    internal void CollectRadialCandidatesInternal(
+        double lowRadius, double highRadius, List<int> destination)
+    {
+        // Written as !(low <= high) so a NaN bound scans nothing rather than
+        // reaching the binary searches with an unordered comparison.
+        if (_particles.Count == 0 || !(lowRadius <= highRadius)) return;
+        EnsureRadialIndex();
+        double[] keys = _periapsisKeys!;
+        int[] order = _periapsisOrder!;
+        int first = LowerBound(keys, lowRadius);
+        int last = UpperBound(keys, highRadius);
+        for (int i = first; i < last; i++)
+            destination.Add(order[i]);
+        for (int i = 0; i < first; i++)
+            if (_particles[order[i]].CachedApoapsisRadius >= lowRadius)
+                destination.Add(order[i]);
+    }
+
+    private void InvalidateRadialIndex()
+    {
+        _periapsisOrder = null;
+        _periapsisKeys = null;
+    }
+
+    private void EnsureRadialIndex()
+    {
+        if (_periapsisOrder is not null) return;
+        int count = _particles.Count;
+        var order = new int[count];
+        for (int i = 0; i < count; i++) order[i] = i;
+        // Ties broken by list position (== ascending DebrisParticle.Id) so the
+        // order is a STRICT total order: Array.Sort is introsort and is not
+        // stable, and a ring of near-identical particles ties constantly.
+        // Without the tiebreak the index — and therefore promotion order —
+        // would depend on the sort's internal pivot choices (Invariant 6).
+        Array.Sort(order, (a, b) =>
+        {
+            int byPeriapsis = _particles[a].CachedPeriapsisRadius.CompareTo(
+                _particles[b].CachedPeriapsisRadius);
+            return byPeriapsis != 0 ? byPeriapsis : a.CompareTo(b);
+        });
+        var keys = new double[count];
+        for (int i = 0; i < count; i++)
+            keys[i] = _particles[order[i]].CachedPeriapsisRadius;
+        _periapsisOrder = order;
+        _periapsisKeys = keys;
+    }
+
+    /// <summary>First position holding a key ≥ <paramref name="value"/>.</summary>
+    private static int LowerBound(double[] keys, double value)
+    {
+        int low = 0, high = keys.Length;
+        while (low < high)
+        {
+            int mid = low + ((high - low) >> 1);
+            if (keys[mid] < value) low = mid + 1;
+            else high = mid;
+        }
+        return low;
+    }
+
+    /// <summary>First position holding a key &gt; <paramref name="value"/>.</summary>
+    private static int UpperBound(double[] keys, double value)
+    {
+        int low = 0, high = keys.Length;
+        while (low < high)
+        {
+            int mid = low + ((high - low) >> 1);
+            if (keys[mid] <= value) low = mid + 1;
+            else high = mid;
+        }
+        return low;
+    }
 }
 
 /// <summary>

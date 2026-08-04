@@ -125,6 +125,60 @@ public sealed class SimulationModeController
     public const long MaxDebrisWarpFactor = MaxPhysicsWarpFactor;
 
     /// <summary>
+    /// Collision-bubble radius around a PHYSICS vessel, meters (design record
+    /// §9.4, addendum §5.5/B17, pinned at 5.0e4). A rails debris particle
+    /// whose position at a chunk boundary lands inside this radius is promoted
+    /// to PHYSICS and integrated alongside the vessel; everything else stays
+    /// on rails, untouched.
+    /// </summary>
+    /// <remarks>
+    /// The membership test is CENTRE distance against
+    /// <c>BubbleRadius + particle.RadiusMeters</c>, not against this constant
+    /// alone. 13b's spawn spec makes <see cref="DebrisParticle.RadiusMeters"/>
+    /// an authored per-field value with no upper bound, and a small-N
+    /// disruption of a lunar-mass body legitimately produces particles
+    /// hundreds of kilometres across — whose SURFACE can be well inside the
+    /// bubble while their centre is far outside it. Adding the particle radius
+    /// keeps the promotion test consistent with the narrowphase's own
+    /// <c>R_vessel + R_particle</c> criterion (§9.5), which would otherwise be
+    /// unreachable for exactly the biggest, most consequential debris.
+    /// </remarks>
+    public const double BubbleRadius = 5.0e4;
+
+    /// <summary>
+    /// A PHYSICS particle returns to rails once it is beyond this multiple of
+    /// its own promotion radius from EVERY physics vessel (design record §9.4:
+    /// "particles leaving the bubble... demote"). Strictly greater than 1, so
+    /// promotion and demotion can never both fire on the same geometry: a
+    /// particle drifting across the boundary promotes once, and does not
+    /// demote until it is twice as far away, which costs one extra bubble's
+    /// worth of integration and buys immunity to per-chunk flip-flop churn on
+    /// a particle sitting exactly at the edge.
+    /// </summary>
+    private const double DebrisDemotionHysteresis = 2.0;
+
+    /// <summary>
+    /// Safety multiplier on the straight-line distance a physics vessel could
+    /// cover during one chunk, used to widen the radial window the candidate
+    /// scan runs over: <c>|v|·chunkSeconds·2 + BubbleRadius</c>. The chunk is
+    /// at most <see cref="PhysicsChunkTicks"/> ticks, so at dt = 0.02 s and
+    /// orbital speeds this term is metres against a 50 km bubble — the factor
+    /// costs effectively nothing and covers the two ways the straight-line
+    /// estimate can understate the truth: the vessel accelerates during the
+    /// chunk, and a particle is a candidate if it can reach the vessel, not
+    /// only if the vessel can reach it. The window is a filter, never a
+    /// decision — everything it admits still faces the exact bubble test.
+    /// </summary>
+    private const double DebrisChunkTravelSafety = 2.0;
+
+    /// <summary>Placeholder vₑ for the debris integration path. Debris never
+    /// thrusts, so the value is unused (mass flow is ṁ = −T/vₑ with T = 0);
+    /// <see cref="PhysicsIntegrator"/> validates it as finite and &gt; 0
+    /// regardless, so the call site needs SOMETHING, and a documented 1.0
+    /// beats a magic number at the call site.</summary>
+    private const double DebrisExhaustVelocity = 1.0;
+
+    /// <summary>
     /// Whether the engine moves vessels between RAILS and PHYSICS on its own
     /// (round 7, PRECISION.md §38). Two triggers: a vessel below its parent's
     /// <see cref="CelestialBody.PhysicsAltitude"/> is forced into PHYSICS at
@@ -168,12 +222,54 @@ public sealed class SimulationModeController
     public IReadOnlyList<Vessel> Vessels => _vessels;
 
     /// <summary>True when any registered vessel is integrating.</summary>
+    /// <remarks>
+    /// VESSELS only. A bubble-promoted debris particle in
+    /// <see cref="DebrisMode.Physics"/> (Task 9) is not a vessel and
+    /// deliberately does not show up here, so it does not tighten
+    /// <see cref="ClampWarp"/>: warp near debris is governed by the band rule
+    /// (design record §9.3, <see cref="MaxDebrisWarpFactor"/>) plus any
+    /// genuinely integrating vessel, and both of those are already engaged in
+    /// every situation that can produce a promoted particle in the first place
+    /// — promotion requires a physics vessel within
+    /// <see cref="BubbleRadius"/>. <see cref="AnyPhysicsDebris"/> exists for
+    /// the separate question of CHUNK LENGTH, which is not a warp clamp.
+    /// </remarks>
     public bool AnyPhysicsVessel
     {
         get
         {
             foreach (Vessel vessel in _vessels)
                 if (vessel.Mode == VesselMode.Physics)
+                    return true;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether any debris particle anywhere is currently integrating — one
+    /// integer test per field, never a particle scan.
+    /// </summary>
+    /// <remarks>
+    /// Used by <see cref="Advance"/> for the chunk cap only, NOT by
+    /// <see cref="ClampWarp"/> (see <see cref="AnyPhysicsVessel"/>). Under
+    /// normal operation this is redundant — a promoted particle implies a
+    /// physics vessel within <see cref="BubbleRadius"/>, which already caps
+    /// the chunk — and it exists for the one case where that implication
+    /// breaks: a particle whose demotion was REFUSED because its exit state
+    /// has no representable conic keeps integrating after the last physics
+    /// vessel is gone. Without this, the next chunk would be however many
+    /// ticks the warp asked for, and a single degenerate particle could turn a
+    /// 1e6x warp step into a million RK4 substeps.
+    /// </remarks>
+    private bool AnyPhysicsDebris
+    {
+        get
+        {
+            if (_debrisSource is not { } source)
+                return false;
+            IReadOnlyList<DebrisField> fields = source();
+            for (int i = 0; i < fields.Count; i++)
+                if (fields[i].PhysicsParticleCountInternal > 0)
                     return true;
             return false;
         }
@@ -332,8 +428,11 @@ public sealed class SimulationModeController
             }
             // Integrating chunks are capped at the Phase-4 cadence so the
             // per-chunk SOI safety net is no coarser at 100x than it was at
-            // 4x (§30). Rails-only advances stay one analytic jump.
-            if (AnyPhysicsVessel)
+            // 4x (§30). Rails-only advances stay one analytic jump. Debris
+            // that is itself integrating caps the chunk for the same reason a
+            // vessel does — it costs one RK4 substep per tick — but does NOT
+            // clamp warp; see AnyPhysicsDebris for why the two are separate.
+            if (AnyPhysicsVessel || AnyPhysicsDebris)
                 chunk = Math.Min(chunk, PhysicsChunkTicks);
 
             StepBy(chunk);
@@ -379,6 +478,16 @@ public sealed class SimulationModeController
     {
         double dt = _clock.FixedDeltaTime;
 
+        // Debris broadphase (design record §9.4, addendum §4/B7), run at the
+        // CHUNK boundary, before anything integrates: it reads every physics
+        // vessel's chunk-start state, so it has to come first, and its output
+        // is pure DECISIONS — no particle is touched until the commit phase
+        // below, for exactly the atomicity reason the vessel staging has.
+        PlanDebrisChunk(
+            ticks * dt,
+            out List<(DebrisField Field, DebrisParticle Particle, OrbitalState State)>? promotions,
+            out List<(DebrisField Field, DebrisParticle Particle, OrbitalElements Elements)>? demotions,
+            out List<(DebrisField Field, DebrisParticle Particle, Vec3d Position, Vec3d Velocity)>? active);
 
         // Integrate FIRST, mutate nothing until every vessel succeeds: a
         // depletion throw must leave the clock and all vessels exactly as
@@ -489,6 +598,46 @@ public sealed class SimulationModeController
                 peakQ, peakHeat, hasAttitude ? rigid.Attitude : null));
         }
 
+        // PHYSICS-mode debris, same substep cadence and the same stage-then-
+        // commit discipline as the vessels above (design record §9.4 step 4).
+        // Debris are TEST PARTICLES (§9.1): gravity from the SOI parent only —
+        // they feel no vessel and no other particle — plus atmospheric drag,
+        // which is the one force that can act on them at bubble range. There is
+        // no thrust and no attitude, so this is the point-mass overload.
+        List<(DebrisParticle Particle, Vec3d Position, Vec3d Velocity, Vec3d Previous)>?
+            stagedDebris = null;
+        if (active is not null)
+        {
+            foreach ((DebrisField field, DebrisParticle particle,
+                      Vec3d startPosition, Vec3d startVelocity) in active)
+            {
+                CelestialBody parent = field.Parent;
+                Vec3d parentSpin = parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
+                PhysicsIntegrator.DragEnvironment? drag =
+                    particle.DragArea > 0.0 && parent.Atmosphere is { } atmosphere
+                        ? new PhysicsIntegrator.DragEnvironment(
+                            atmosphere, parent.Radius, parentSpin, particle.DragArea)
+                        : null;
+                var debrisState = new PhysicsIntegrator.PhysicsState(
+                    startPosition, startVelocity, particle.MassKg);
+                // Chunk-grained, exactly like Vessel.PreviousPhysicsPosition:
+                // the previous position tracked here is the one the LAST
+                // substep started from, held in a local because the swept
+                // narrowphase (§9.5, Task 10) is the first thing that needs
+                // finer resolution than the commit.
+                Vec3d previousPosition = startPosition;
+                for (long i = 0; i < ticks; i++)
+                {
+                    previousPosition = debrisState.Position;
+                    debrisState = PhysicsIntegrator.Step(
+                        debrisState, parent.GravitationalParameter,
+                        Vec3d.UnitX, 0.0, DebrisExhaustVelocity, drag, dt);
+                }
+                (stagedDebris ??= []).Add((particle, debrisState.Position,
+                    debrisState.Velocity, previousPosition));
+            }
+        }
+
         _clock.Advance(ticks);
         // Everything below that can touch _touchdownQueue is wrapped in one
         // try/finally: whatever throws — a landing snap, UpdateSoiParent, or
@@ -562,6 +711,29 @@ public sealed class SimulationModeController
                 }
             }
 
+            // Debris commit (design record §9.4, addendum §4/B7): nothing
+            // above this line touched a particle, so a vessel depletion throw
+            // discards the chunk's debris exactly as it discards the chunk's
+            // vessels. Demotions before promotions, each list already ordered
+            // by field id then particle id — the two sets are disjoint by
+            // construction (a demotion candidate was PHYSICS at decision time
+            // and a promotion candidate was RAILS), so the order between them
+            // is presentational, not semantic.
+            if (demotions is not null)
+                foreach ((DebrisField field, DebrisParticle particle,
+                          OrbitalElements elements) in demotions)
+                    field.DemoteParticleInternal(particle, elements);
+            if (promotions is not null)
+                foreach ((DebrisField field, DebrisParticle particle,
+                          OrbitalState state) in promotions)
+                    field.PromoteParticleInternal(particle, state);
+            // Last, so a particle promoted THIS chunk keeps the integrated
+            // state rather than the rails evaluation it entered with.
+            if (stagedDebris is not null)
+                foreach ((DebrisParticle particle, Vec3d position, Vec3d velocity,
+                          Vec3d previous) in stagedDebris)
+                    particle.StepPhysicsInternal(position, velocity, previous);
+
             // Safety net (physics vessels rely on it; rails vessels normally
             // hand off via their scheduled transition events instead).
             foreach (Vessel vessel in _vessels)
@@ -587,6 +759,229 @@ public sealed class SimulationModeController
         {
             _touchdownQueue.Clear();
         }
+    }
+
+    /// <summary>
+    /// One chunk's debris broadphase (design record §9.4): decides which rails
+    /// particles enter PHYSICS, which physics particles come home, and which
+    /// physics particles integrate this chunk. Decides ONLY — every mutation
+    /// happens in <see cref="StepBy"/>'s commit phase.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Cost.</b> A field no physics vessel is near costs one integer test
+    /// (its PHYSICS count, for the demotion pass) plus, per physics vessel
+    /// around its parent, one interval comparison against
+    /// [<see cref="DebrisField.MinRadius"/>, <see cref="DebrisField.MaxRadius"/>]
+    /// — and nothing else, at any warp. No particle is read, no orbit is
+    /// evaluated, no list is allocated. That is design record §9.2's "a
+    /// 2048-particle ring that nobody is near costs approximately zero",
+    /// verbatim, and it holds per CHUNK, not per tick.
+    /// </para>
+    /// <para>
+    /// <b>The vessel's radial reach.</b> <c>[r − bound, r + bound]</c> with
+    /// <c>bound = |v|·chunkSeconds·<see cref="DebrisChunkTravelSafety"/> +
+    /// <see cref="BubbleRadius"/></c>, taken at the chunk-start state. This is
+    /// the window the candidate scan runs over: a particle outside it cannot
+    /// share a radius with the vessel at any point in the chunk, and radius is
+    /// the only thing a cached Kepler interval knows.
+    /// </para>
+    /// <para>
+    /// <b>Determinism.</b> Fields come from a <see cref="List{T}"/> in spawn
+    /// order, particles from a <see cref="List{T}"/> in id order, and the
+    /// merged candidate set is sorted before use — so promotion and demotion
+    /// order is field id then particle id regardless of how many physics
+    /// vessels there are, which one is registered first, or which one's scan
+    /// happened to admit a given particle. No hash container is iterated
+    /// anywhere on this path.
+    /// </para>
+    /// </remarks>
+    private void PlanDebrisChunk(
+        double chunkSeconds,
+        out List<(DebrisField Field, DebrisParticle Particle, OrbitalState State)>? promotions,
+        out List<(DebrisField Field, DebrisParticle Particle, OrbitalElements Elements)>? demotions,
+        out List<(DebrisField Field, DebrisParticle Particle, Vec3d Position, Vec3d Velocity)>? active)
+    {
+        promotions = null;
+        demotions = null;
+        active = null;
+        if (_debrisSource is not { } source)
+            return;
+        IReadOnlyList<DebrisField> fields = source();
+        if (fields.Count == 0)
+            return;
+
+        // Every physics vessel's chunk reach, computed once. Almost always
+        // empty or one entry; null when empty so the common "no vessel is
+        // integrating" case allocates nothing.
+        List<(Vessel Vessel, double Low, double High)>? reach = null;
+        foreach (Vessel vessel in _vessels)
+        {
+            if (vessel.Mode != VesselMode.Physics)
+                continue;
+            double radius = vessel.PhysicsPosition.Length;
+            double travelBound =
+                vessel.PhysicsVelocity.Length * chunkSeconds * DebrisChunkTravelSafety
+                + BubbleRadius;
+            (reach ??= []).Add((vessel, Math.Max(0.0, radius - travelBound), radius + travelBound));
+        }
+
+        double t = _clock.CurrentSeconds;
+
+        // ---- pass A: demotion, and the surviving PHYSICS set.
+        //
+        // Deliberately NOT gated on the band test. A particle that is already
+        // integrating must be able to come home even if its field's band no
+        // longer overlaps anything (its own orbit may have carried it right
+        // out of the band, which is precisely what widened the band), and it
+        // must come home when the last physics vessel disappears, when a
+        // vessel switches to rails, or when it is simply left behind.
+        foreach (DebrisField field in fields)
+        {
+            if (field.PhysicsParticleCountInternal == 0)
+                continue;
+            CelestialBody parent = field.Parent;
+            IReadOnlyList<DebrisParticle> particles = field.Particles;
+            for (int i = 0; i < particles.Count; i++)
+            {
+                DebrisParticle particle = particles[i];
+                if (particle.Mode != DebrisMode.Physics)
+                    continue;
+                // Hysteresis against the particle's OWN promotion radius, so
+                // the keep-alive band is strictly wider than the promotion
+                // bubble for any particle size (see the constant's docs).
+                double keepRadius =
+                    DebrisDemotionHysteresis * (BubbleRadius + particle.RadiusMeters);
+                bool nearAVessel = false;
+                if (reach is not null)
+                {
+                    foreach ((Vessel vessel, double _, double _) in reach)
+                    {
+                        if (!ReferenceEquals(vessel.Parent, parent))
+                            continue;
+                        if (Vec3d.DistanceSquared(vessel.PhysicsPosition, particle.PhysicsPosition)
+                            < keepRadius * keepRadius)
+                        {
+                            nearAVessel = true;
+                            break;
+                        }
+                    }
+                }
+                // A conic that cannot be recovered from the exit state (the
+                // unsupported parabolic band, a purely radial state) is not an
+                // error and never throws out of a step: the particle simply
+                // stays in PHYSICS, keeps integrating, and is retried at the
+                // next chunk boundary — by which point its state has moved.
+                if (!nearAVessel &&
+                    TryRecoverDebrisConic(particle, parent, t, out OrbitalElements exitElements))
+                {
+                    (demotions ??= []).Add((field, particle, exitElements));
+                    continue;
+                }
+                (active ??= []).Add(
+                    (field, particle, particle.PhysicsPosition, particle.PhysicsVelocity));
+            }
+        }
+
+        // ---- pass B: promotion. Nothing to promote toward without a vessel.
+        if (reach is null)
+            return;
+
+        List<int>? candidates = null;
+        foreach (DebrisField field in fields)
+        {
+            CelestialBody parent = field.Parent;
+            if (field.Particles.Count == 0)
+                continue;
+
+            // (1) Band test — the cheap one, per physics vessel around this
+            //     field's parent. Almost always rejects the entire field.
+            bool bandOverlaps = false;
+            foreach ((Vessel vessel, double low, double high) in reach)
+            {
+                if (!ReferenceEquals(vessel.Parent, parent))
+                    continue;
+                if (low <= field.MaxRadius && field.MinRadius <= high)
+                {
+                    bandOverlaps = true;
+                    break;
+                }
+            }
+            if (!bandOverlaps)
+                continue;
+
+            // (2) Per-particle radial interval overlap, as a range scan over
+            //     the field's periapsis-sorted index. Scans are merged across
+            //     vessels (a union, not a hull, so a second vessel far away
+            //     around the same parent does not drag the first one's window
+            //     open) and then sorted, which both dedupes and fixes the
+            //     iteration order at ascending particle id.
+            (candidates ??= []).Clear();
+            foreach ((Vessel vessel, double low, double high) in reach)
+            {
+                if (!ReferenceEquals(vessel.Parent, parent))
+                    continue;
+                if (!(low <= field.MaxRadius && field.MinRadius <= high))
+                    continue;
+                field.CollectRadialCandidatesInternal(low, high, candidates);
+            }
+            if (candidates.Count == 0)
+                continue;
+            candidates.Sort();
+
+            // (3) Bubble test. THIS is the only place a rails particle's
+            //     position is ever computed — lazily, once per candidate per
+            //     chunk, for the handful that survived both filters.
+            int previousIndex = -1;
+            for (int c = 0; c < candidates.Count; c++)
+            {
+                int index = candidates[c];
+                if (index == previousIndex)
+                    continue;               // admitted by more than one vessel's scan
+                previousIndex = index;
+                DebrisParticle particle = field.Particles[index];
+                if (particle.Mode != DebrisMode.Rails)
+                    continue;
+                OrbitalState state = OrbitalMechanics.ToStateVectors(particle.Orbit, t);
+                double bubble = BubbleRadius + particle.RadiusMeters;
+                bool insideABubble = false;
+                foreach ((Vessel vessel, double _, double _) in reach)
+                {
+                    if (!ReferenceEquals(vessel.Parent, parent))
+                        continue;
+                    if (Vec3d.DistanceSquared(vessel.PhysicsPosition, state.Position)
+                        < bubble * bubble)
+                    {
+                        insideABubble = true;
+                        break;
+                    }
+                }
+                if (!insideABubble)
+                    continue;
+                (promotions ??= []).Add((field, particle, state));
+                (active ??= []).Add((field, particle, state.Position, state.Velocity));
+            }
+        }
+    }
+
+    /// <summary>
+    /// A demoting particle's rails conic, recovered from its physics state at
+    /// the chunk boundary. Mirrors <see cref="TryRecoverConic"/>'s shape and
+    /// its reason for existing: failure means "not this chunk", never an
+    /// exception out of a step.
+    /// </summary>
+    private static bool TryRecoverDebrisConic(
+        DebrisParticle particle, CelestialBody parent, double t, out OrbitalElements elements)
+    {
+        try
+        {
+            elements = OrbitalMechanics.FromStateVectors(
+                particle.PhysicsPosition, particle.PhysicsVelocity,
+                parent.GravitationalParameter, t);
+            return true;
+        }
+        catch (InvalidOperationException) { elements = default; return false; }
+        catch (ArgumentException) { elements = default; return false; }
     }
 
     /// <summary>

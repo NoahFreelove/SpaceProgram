@@ -655,9 +655,11 @@ public class DebrisSpawnTests
     }
 
     [Fact]
-    public void DebrisField_RadiusAndInclinationProperties_HaveNoSetterAtAll()
+    public void DebrisField_IdentityProperties_HaveNoSetterAtAll()
     {
-        string[] propertyNames = ["Id", "Parent", "Seed", "MinRadius", "MaxRadius", "MaxInclination"];
+        // Id, Parent and Seed are the field's identity: fixed at construction
+        // and never rewritten by anything, so they keep the strictest shape.
+        string[] propertyNames = ["Id", "Parent", "Seed"];
         foreach (string name in propertyNames)
         {
             PropertyInfo property = typeof(DebrisField).GetProperty(name)
@@ -668,9 +670,38 @@ public class DebrisSpawnTests
     }
 
     [Fact]
+    public void DebrisField_BandProperties_HaveAPrivateSetter_NeverAPublicOrInternalOne()
+    {
+        // Shape change ruled in Task 9 (design record §9.4): the band must be
+        // WIDENED whenever a live particle's orbit is rewritten, or it stops
+        // being a superset of the population's radial intervals and the
+        // broadphase silently drops candidates. Task 4 pinned "no setter at
+        // all" because nothing mutated an orbit yet; the encapsulation
+        // property that actually matters — no caller outside DebrisField may
+        // move the band — is what this pins now, exactly as
+        // DebrisParticle_Properties_ArePrivateSet does for the particle.
+        string[] propertyNames = ["MinRadius", "MaxRadius", "MaxInclination"];
+        foreach (string name in propertyNames)
+        {
+            PropertyInfo property = typeof(DebrisField).GetProperty(name)
+                ?? throw new InvalidOperationException($"{name} not found.");
+            Assert.Null(property.GetSetMethod(nonPublic: false));
+            MethodInfo? setter = property.GetSetMethod(nonPublic: true);
+            Assert.True(setter is not null, $"{name} has no setter at all.");
+            Assert.True(setter!.IsPrivate,
+                $"{name}'s setter must be private, was {setter.Attributes}.");
+        }
+    }
+
+    [Fact]
     public void DebrisField_Mutators_AreInternal_NotPublic()
     {
-        string[] mutatorNames = ["RemoveParticleByIdInternal", "RemoveConsumedInternal"];
+        string[] mutatorNames =
+        [
+            "RemoveParticleByIdInternal", "RemoveConsumedInternal",
+            "PromoteParticleInternal", "DemoteParticleInternal",
+            "RewriteRailsOrbitInternal", "CollectRadialCandidatesInternal",
+        ];
         foreach (string name in mutatorNames)
         {
             MethodInfo? method = typeof(DebrisField).GetMethod(
