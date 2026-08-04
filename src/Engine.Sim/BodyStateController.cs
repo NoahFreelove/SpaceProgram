@@ -6,6 +6,27 @@ using Engine.Core;
 namespace Engine.Sim;
 
 /// <summary>
+/// Reported when a Phase 13b transaction commit forces a vessel out of its
+/// current SOI parent — the vessel's world was removed, or its parent chain
+/// otherwise changed out from under it (design record §12, spec pin k). The
+/// engine reports; it never decides whether this is a death or a very bad
+/// day (§2, §22.14) — that judgment is entirely game-side.
+/// </summary>
+/// <param name="Vessel">The vessel that was orphaned.</param>
+/// <param name="FormerParentName">The name of the body <see cref="Vessel"/>
+/// was parented to immediately before the commit — captured by name because
+/// the body object itself may already be gone from the system by the time a
+/// handler runs.</param>
+/// <param name="Cause">Free-text describing why (the same string
+/// <see cref="SimulationModeController.OrphanVessel"/> was called with) —
+/// e.g. the triggering event's id.</param>
+/// <param name="NewParentRelativeState">The vessel's PHYSICS state relative
+/// to its new SOI parent, immediately after the reparent — the same values
+/// now readable from <see cref="Engine.Sim.Vessel.ParentRelativeState"/>.</param>
+public readonly record struct VesselOrphanedEventArgs(
+    Vessel Vessel, string FormerParentName, string Cause, OrbitalState NewParentRelativeState);
+
+/// <summary>
 /// Invariant 7's SECOND chokepoint (design record
 /// docs/PROPOSAL-PHASE-13-PLANETARY-EVENTS.md §0.2/§5, addendum §3.3): the
 /// ONLY public mutator of celestial-body state, mirroring
@@ -25,6 +46,11 @@ namespace Engine.Sim;
 /// </remarks>
 public sealed class BodyStateController
 {
+    // ---- Phase 13b Task 7 (design record §12, spec pin k): the orphaning
+    // event surface. VesselOrphanedEventArgs and the event itself ship now so
+    // Task 6's BodyTransaction.Commit has something to raise; the raise
+    // itself (RaiseVesselOrphanedInternal's call site, in deterministic
+    // order post-commit per §8.2 step 9) is Task 6's wiring, not this one's.
     private readonly StarSystem _system;
     private readonly SimClock _clock;
     // Unused by the Task 5 subset (AddCrater/SetAtmosphere touch no
@@ -78,6 +104,26 @@ public sealed class BodyStateController
     /// full body state (design record §13). Saved and restored across
     /// save/load (Task 8) — see <see cref="RestoreGenerationInternal"/>.</summary>
     public long Generation { get; private set; }
+
+    /// <summary>
+    /// Raised once per vessel a commit orphans (design record §12, spec pin
+    /// k) — after the transaction's structural changes are fully applied, in
+    /// the deterministic order <c>BodyTransaction.Commit</c> (Task 6) raises
+    /// them in. The engine reports these numbers and decides nothing about
+    /// consequences (§2, §22.14): whether an orphaned LANDED vessel's crew
+    /// survives, or a stranded PHYSICS vessel is recoverable, is entirely
+    /// game-side.
+    /// </summary>
+    public event Action<VesselOrphanedEventArgs>? VesselOrphaned;
+
+    /// <summary>
+    /// Fires <see cref="VesselOrphaned"/>. INTERNAL — <c>BodyTransaction.Commit</c>
+    /// (Task 6) is the only caller, raising one of these per orphaned vessel
+    /// in commit order, post-application (§8.2 step 9). Not called by
+    /// anything in this task; the surface ships now so Task 6 has it ready.
+    /// </summary>
+    internal void RaiseVesselOrphanedInternal(in VesselOrphanedEventArgs args) =>
+        VesselOrphaned?.Invoke(args);
 
     /// <summary>The save's single seeded randomness source (design record
     /// §0.4): every event's substream derives as

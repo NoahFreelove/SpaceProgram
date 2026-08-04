@@ -846,6 +846,109 @@ public sealed class SimulationModeController
     }
 
     /// <summary>
+    /// Forces <paramref name="vessel"/> out from under its current parent
+    /// into PHYSICS around <paramref name="newParent"/> — the orphaning
+    /// operation a Phase 13b transaction commit runs when it removes a
+    /// vessel's world, or otherwise changes its parent chain out from under
+    /// it (design record §12, spec pin k). INTERNAL: there is no game-side
+    /// caller — <c>BodyTransaction.Commit</c> (Task 6) is the only one, the
+    /// same one-way BSC → SMC direction every other body-triggered vessel
+    /// mutation already uses (<see cref="ReseatLandedVessels"/>,
+    /// <see cref="RepredictForBodyChange"/>).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Deliberately NOT a call to <see cref="SwitchToPhysics(Vessel)"/>: that
+    /// method asserts registration and a not-already-physics precondition
+    /// meant for a live, ordinary caller, and reasons about
+    /// <see cref="Vessel.Parent"/> as today's still-legal SOI owner. During a
+    /// commit, <paramref name="vessel"/>'s CURRENT <see cref="Vessel.Parent"/>
+    /// may be a body the SAME transaction just removed — still reachable as
+    /// an OBJECT (see below), but not something a live-caller-shaped guard
+    /// should be reasoning about.
+    /// </para>
+    /// <para>
+    /// <b>Continuity (pin k).</b> The vessel's absolute position and
+    /// velocity — including LANDED's ω×r surface-velocity term — are
+    /// conserved to 1e-9 relative across the call. The OLD absolute state is
+    /// composed via <paramref name="vessel"/>'s OLD parent OBJECT chain: the
+    /// same private <see cref="AbsoluteState(Vessel, double)"/> helper
+    /// <see cref="Reparent"/> already trusts for an ordinary live SOI
+    /// handoff, which walks <see cref="CelestialBody.Parent"/> pointers
+    /// directly rather than looking the old parent up BY NAME in a
+    /// <see cref="StarSystem"/>'s registry (which may no longer contain it).
+    /// This is why a removed body still composes correctly here: removing a
+    /// body from the system unlinks it from its OWN parent's
+    /// <see cref="CelestialBody.Children"/> via
+    /// <see cref="CelestialBody.DetachChildInternal"/>, which by design does
+    /// NOT touch the removed body's own <see cref="CelestialBody.Parent"/> —
+    /// see that method's doc comment. <paramref name="newParent"/>'s absolute
+    /// state is read the ordinary public way
+    /// (<see cref="CelestialBody.AbsoluteState"/>): it is the SURVIVING new
+    /// SOI owner, untouched by whatever removed <paramref name="vessel"/>'s
+    /// old one.
+    /// </para>
+    /// <para>
+    /// Attitude is captured via <see cref="Vessel.ParentRelativeAttitude"/>
+    /// BEFORE anything mutates — LANDED's co-rotating pose is only
+    /// meaningful relative to the OLD parent and mode, both about to change.
+    /// </para>
+    /// <para>
+    /// Entry is <see cref="Vessel.EnterPhysics(in OrbitalState, in AttitudeState)"/>
+    /// (mode + attitude, and — per that method's own semantics — zeroes the
+    /// atmospheric peaks the same way an ordinary physics entry does, while
+    /// leaving <see cref="Vessel.TouchdownSpeed"/> untouched) followed by
+    /// <see cref="Vessel.ReparentPhysics"/> (the exact mutator
+    /// <see cref="Reparent"/> already uses for an ordinary PHYSICS-mode SOI
+    /// handoff) to fix <see cref="Vessel.Parent"/> and restate the
+    /// new-parent-relative position/velocity. Mode authority is forced to
+    /// engine-managed (<see cref="Vessel.SetModeAuthority"/> true): the
+    /// vessel did not ask for this move, so automatic switching may act on it
+    /// again exactly as it would any other engine-initiated transition
+    /// (round 7, §38). <see cref="RescheduleTransition"/> cancels whatever
+    /// rails transition was pending — <paramref name="vessel"/> is now
+    /// PHYSICS, so nothing new is scheduled, mirroring
+    /// <see cref="SwitchToPhysics(Vessel, bool)"/>'s own last line.
+    /// </para>
+    /// </remarks>
+    /// <param name="vessel">The vessel to orphan. Assumed already registered
+    /// (an ordinary live vessel) — not re-validated the way a public,
+    /// live-caller-facing method would.</param>
+    /// <param name="newParent">The new SOI owner, already resolved by the
+    /// caller (the commit walks the post-transaction hierarchy with the same
+    /// predicate <see cref="UpdateSoiParent"/> uses internally).</param>
+    /// <param name="cause">Free-text, forwarded by the caller to
+    /// <see cref="BodyStateController.VesselOrphaned"/> — this method itself
+    /// raises nothing; it only accepts the value so Task 6 has one fewer
+    /// thing to plumb around this call.</param>
+    internal void OrphanVessel(Vessel vessel, CelestialBody newParent, string cause)
+    {
+        ArgumentNullException.ThrowIfNull(vessel);
+        ArgumentNullException.ThrowIfNull(newParent);
+        ArgumentNullException.ThrowIfNull(cause);
+
+        double t = _clock.CurrentSeconds;
+
+        // Attitude first: LANDED's co-rotating pose reads Parent.Rotation
+        // and Mode, both about to change under this vessel.
+        AttitudeState attitude = vessel.ParentRelativeAttitude(t);
+
+        // Absolute state via the OLD parent OBJECT chain (see remarks above)
+        // — reusing the exact composition Reparent() already trusts for a
+        // live SOI handoff, never the StarSystem registry.
+        OrbitalState vesselAbsolute = AbsoluteState(vessel, t);
+        OrbitalState newParentAbsolute = newParent.AbsoluteState(t);
+        var relative = new OrbitalState(
+            vesselAbsolute.Position - newParentAbsolute.Position,
+            vesselAbsolute.Velocity - newParentAbsolute.Velocity);
+
+        vessel.EnterPhysics(relative, attitude);
+        vessel.ReparentPhysics(newParent, relative.Position, relative.Velocity);
+        vessel.SetModeAuthority(true);
+        RescheduleTransition(vessel);
+    }
+
+    /// <summary>
     /// Replaces a RAILS vessel's elements outright — scenario setup and
     /// (Phase 5) impulsive maneuver execution. This is a chokepoint
     /// operation like the mode switches: it exists precisely so no caller
