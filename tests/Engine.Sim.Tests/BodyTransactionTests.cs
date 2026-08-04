@@ -83,6 +83,34 @@ public class BodyTransactionTests
           ] }
         """;
 
+    // Sun → {Terra → Luna → Selenite, Ares}. Enough shape for the event
+    // ordering pin (fix round 1, review finding 2): a two-deep removable
+    // subtree (Luna, Selenite), two DIFFERENT parents to add under (Terra,
+    // Ares), and two bodies to strand vessels on.
+    //   Luna.SOI     = 6.617e7 m, Selenite (a 1.0e7) own SOI ≈ 8.4e5 m
+    //   Ares.SOI     = 2.279e11·(4.28e13/1.327e20)^0.4 ≈ 5.77e8 m
+    private const string BranchedSystemJson = """
+        { "name": "Sun", "mu": 1.327e20, "radius": 6.96e8,
+          "children": [
+            { "name": "Terra", "mu": 3.986e14, "radius": 6.371e6,
+              "orbit": { "a": 1.496e11, "e": 0.0167, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "Luna", "mu": 4.9e12, "radius": 1.737e6,
+                  "orbit": { "a": 3.844e8, "e": 0.0549, "i": 0.0895, "raan": 0.4,
+                             "argPe": 5.5, "meanAnomalyAtEpoch": 2.1, "epoch": 0 },
+                  "children": [
+                    { "name": "Selenite", "mu": 1.0e10, "radius": 1.0e5,
+                      "orbit": { "a": 1.0e7, "e": 0.01, "i": 0.05, "raan": 0.2, "argPe": 1.0,
+                                 "meanAnomalyAtEpoch": 0.5, "epoch": 0 } }
+                  ] }
+              ] },
+            { "name": "Ares", "mu": 4.28e13, "radius": 3.39e6,
+              "orbit": { "a": 2.279e11, "e": 0.0934, "i": 0.032, "raan": 0.86, "argPe": 5.0,
+                         "meanAnomalyAtEpoch": 0.3, "epoch": 0 } }
+          ] }
+        """;
+
     private const double PlanTimeSeconds = 86400.0;
     private const ulong HappyPathSeed = 1142UL;
     private const int RingParticleCount = 8;
@@ -384,6 +412,70 @@ public class BodyTransactionTests
         Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
     }
 
+    // ---- (1b) the full event ordering, N > 1 in every bucket --------------
+
+    [Fact]
+    public void Commit_ManyRemovalsAdditionsAndOrphans_FiresEventsInThePinnedOrder()
+    {
+        World world = NewWorld(BranchedSystemJson);
+        CelestialBody terra = world["Terra"], ares = world["Ares"];
+        CelestialBody luna = world["Luna"], selenite = world["Selenite"];
+
+        // Registration order is deliberately NOT alphabetical and NOT the
+        // tree order, so "registration order" is distinguishable from both.
+        Vessel beta = RegisterLandedVessel(world, luna, "Beta");
+        Vessel alpha = RegisterRailsVessel(world, selenite, "Alpha", 3.0e5);
+
+        double terraSpeed = Math.Sqrt(terra.GravitationalParameter / 1.0e8);
+        double aresSpeed = Math.Sqrt(ares.GravitationalParameter / 5.0e7);
+        var underTerra = new BodySpec(
+            "FragmentT", terra, 1.0e10, 5.0e4,
+            new OrbitalState(new Vec3d(1.0e8, 0.0, 0.0), new Vec3d(0.0, 0.0, terraSpeed)));
+        var underAres = new BodySpec(
+            "FragmentA", ares, 1.0e10, 5.0e4,
+            new OrbitalState(new Vec3d(5.0e7, 0.0, 0.0), new Vec3d(0.0, 0.0, aresSpeed)));
+
+        var log = new List<string>();
+        world.Bodies.BodyDestroyed += a => log.Add($"destroyed:{a.Body.Name}:{a.FormerParentName}");
+        world.Bodies.BodyCreated += a => log.Add($"created:{a.Body.Name}:{a.ParentName}");
+        world.Bodies.VesselOrphaned += a => log.Add($"orphaned:{a.Vessel.Name}:{a.FormerParentName}");
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        // Staged in REVERSE of every pinned order: the deepest removal first,
+        // and the addition under the LATER parent first. If any bucket fired
+        // in staging order, this test would see it.
+        txn.RemoveBody(selenite);
+        txn.RemoveBody(luna);
+        CelestialBody fragmentA = txn.AddBody(underAres);
+        CelestialBody fragmentT = txn.AddBody(underTerra);
+        world.Bodies.Commit(txn);
+
+        Assert.Equal(
+        [
+            // removals: pre-order of the PRE-transaction tree (parent first)
+            "destroyed:Luna:Terra",
+            "destroyed:Selenite:Luna",
+            // additions: pre-order of the RESULT tree (Terra's subtree before
+            // Ares's), NOT the staging order they were added in
+            "created:FragmentT:Terra",
+            "created:FragmentA:Ares",
+            // orphanings: vessel REGISTRATION order
+            "orphaned:Beta:Luna",
+            "orphaned:Alpha:Selenite",
+        ], log);
+
+        Assert.Same(terra, beta.Parent);
+        Assert.Same(terra, alpha.Parent);
+        Assert.Equal(VesselMode.Physics, beta.Mode);
+        Assert.Equal(VesselMode.Physics, alpha.Mode);
+        Assert.Contains(fragmentT, terra.Children);
+        Assert.Contains(fragmentA, ares.Children);
+        Assert.Throws<KeyNotFoundException>(() => world.System["Luna"]);
+        Assert.Throws<KeyNotFoundException>(() => world.System["Selenite"]);
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
     // ---- (2b) §8.3 body reparenting by SOI membership ---------------------
 
     [Fact]
@@ -576,6 +668,83 @@ public class BodyTransactionTests
         Assert.Contains("Luna", ex.Message);
         AssertUnchanged(world, before, generation: 1, debrisFields: 1, debrisParticles: 4);
         Assert.Contains(luna, terra.Children);
+    }
+
+    // ---- (3b) the RESULT-tree vessel-membership predicate (fix round 1,
+    // review finding 1) — two repros the per-capture eight checks miss ------
+
+    [Fact]
+    public void Commit_StagedStateShrinksASphereOutFromUnderARailsVessel_RefusesAtomically()
+    {
+        World world = NewWorld();
+        CelestialBody luna = world["Luna"];
+        double t = world.Clock.CurrentSeconds;
+        // Apoapsis 5.8e7 m: comfortably inside Luna's live 6.617e7 m sphere,
+        // outside the 5.18e7 m one a slower Luna would have.
+        Vessel vessel = RegisterRailsVessel(world, luna, "Ranger", 5.8e7 / 1.05);
+        Assert.True(vessel.Orbit.ApoapsisRadius < luna.SoiRadius);
+        OrbitalState lunaState = luna.ParentRelativeState(t);
+        BodySnapshot[] before = Snapshot(world);
+
+        // SetState stages NO mass change, so not one of SetMass's eight
+        // checks runs anywhere — and the Phase 11 validator has no vessel
+        // rules. Only the result-tree predicate can see this.
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetState(luna, new OrbitalState(lunaState.Position, lunaState.Velocity * 0.85));
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("Ranger", ex.Message);
+        Assert.Contains("RESULTING hierarchy", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+        Assert.Same(luna, vessel.Parent);
+    }
+
+    [Fact]
+    public void Commit_TwoStagedMassChangesEachOverestimateTheResultSphere_RefusesAtomically()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"], luna = world["Luna"];
+        // Terra ×4 and Luna ×0.5 together collapse Luna's sphere to ≈1.65e7 m,
+        // but EACH capture is taken against the other's LIVE μ, so both
+        // overestimate it (≈5.0e7 m and ≈2.2e7 m). A vessel between the
+        // estimates and the truth passes both eight-check passes.
+        Vessel vessel = RegisterRailsVessel(world, luna, "Surveyor", 1.9e7 / 1.05);
+        BodySnapshot[] before = Snapshot(world);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetMass(terra, 4.0 * terra.GravitationalParameter);
+        txn.SetMass(luna, 0.5 * luna.GravitationalParameter);
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("Surveyor", ex.Message);
+        // The RESULT-tree predicate's own wording, not the eight checks'
+        // ("recomputed sphere of influence") — this pins WHICH layer caught it.
+        Assert.Contains("RESULTING hierarchy", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+        Assert.Same(luna, vessel.Parent);
+    }
+
+    [Fact]
+    public void Commit_SphereShrinksButNoVesselIsAffected_StillCommits()
+    {
+        World world = NewWorld();
+        CelestialBody luna = world["Luna"];
+        double t = world.Clock.CurrentSeconds;
+        // Same shrink as the first repro, but this vessel's apoapsis
+        // (1.05e7 m) stays far inside the resulting 5.18e7 m sphere.
+        Vessel vessel = RegisterRailsVessel(world, luna, "Ranger", 1.0e7);
+        OrbitalState lunaState = luna.ParentRelativeState(t);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetState(luna, new OrbitalState(lunaState.Position, lunaState.Velocity * 0.85));
+        world.Bodies.Commit(txn);
+
+        Assert.Same(luna, vessel.Parent);
+        Assert.Equal(VesselMode.Rails, vessel.Mode);
+        Assert.True(luna.SoiRadius < 5.5e7, $"Luna's sphere should have shrunk, is {luna.SoiRadius}");
+        Assert.True(vessel.Orbit.ApoapsisRadius < luna.SoiRadius);
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
     }
 
     [Fact]

@@ -1298,20 +1298,33 @@ public sealed class BodyStateController
     /// (step 9): removals, additions, orphanings.
     /// </para>
     /// <para>
-    /// <b>Scope, stated so it is auditable (Invariant 10).</b> A staged mass
-    /// change's eight checks are evaluated against the PRE-transaction
-    /// hierarchy — the same snapshot everything else is captured from — so a
-    /// removal that would have "rescued" an otherwise-refused mass change is
-    /// not credited. That is conservative in the safe direction (it refuses,
-    /// it never accepts something it should not), and the RESULT validator is
-    /// the backstop for whatever the combination actually produces. Vessel
-    /// handling in step 6 is likewise scoped to what a transaction UNIQUELY
-    /// causes: a vessel whose parent LEAVES THE SYSTEM is orphaned here,
-    /// because nothing else could ever repair it; a vessel whose parent
-    /// merely moved keeps its parent-relative state and needs nothing; and
-    /// ordinary sphere-crossing drift stays
+    /// <b>Two membership predicates, layered (Invariant 10 — auditable).</b>
+    /// A staged mass change's eight checks run per capture, against the
+    /// PRE-transaction hierarchy: for a single mass change they refuse
+    /// earliest and name the exact cascade relationship. They are NOT
+    /// sufficient on their own, and the earlier claim that "conservative in
+    /// the safe direction" covered the gap was WRONG in the unsafe direction
+    /// (fix round 1, review finding 1): they never fire for a staged
+    /// <see cref="BodyTransaction.SetState"/>, which moves a sphere just as
+    /// surely, and two staged mass changes on a parent/child pair each
+    /// capture against the other's LIVE μ and so both overestimate the
+    /// resulting sphere. The Phase 11 validator cannot backstop either —
+    /// it has zero vessel rules. So
+    /// <see cref="ValidateVesselMembershipAgainstResult"/> runs ONCE against
+    /// the finished result tree and refuses any vessel whose membership
+    /// would CHANGE. What is still deliberately NOT refused: a body-level
+    /// arrangement the result validator accepts, and a membership change
+    /// that was already true before the commit (that handoff was coming
+    /// anyway — ordinary sphere-crossing drift stays
     /// <see cref="SimulationModeController.UpdateSoiParent"/>'s job at the
-    /// next tick, exactly as it is today.
+    /// next tick, exactly as today).
+    /// </para>
+    /// <para>
+    /// <b>Vessel handling in step 6</b> is scoped to what a transaction
+    /// UNIQUELY causes: a vessel whose parent LEAVES THE SYSTEM is orphaned
+    /// here, because nothing else could ever repair it; a vessel whose parent
+    /// merely moved keeps its parent-relative state and needs nothing
+    /// (Invariant 3).
     /// </para>
     /// <para>
     /// <b>The residual throws past the first mutation</b> (the same honesty
@@ -1387,6 +1400,11 @@ public sealed class BodyStateController
         // Steps 2–5: the staged result hierarchy (removals, additions,
         // spheres, elements, §8.3 reparenting and its tree constraint).
         StagedHierarchy staged = StagedHierarchy.Build(_system, transaction, t);
+
+        // The vessel-membership predicate, run ONCE against the RESULT tree
+        // (fix round 1, review finding 1). See the method's own docs for why
+        // the per-capture eight checks cannot cover this.
+        ValidateVesselMembershipAgainstResult(staged, t);
 
         // Crater bounds — the SHARED predicate (addendum B4/B6), so a
         // transaction can never accept a crater AddCrater would refuse.
@@ -1557,6 +1575,131 @@ public sealed class BodyStateController
             RaiseVesselOrphanedInternal(new VesselOrphanedEventArgs(
                 vessel, formerParentName, cause, vessel.ParentRelativeState(t)));
     }
+
+    /// <summary>
+    /// The vessel half of §8.2's membership protection, evaluated ONCE
+    /// against the RESULT hierarchy — every registered vessel, every staged
+    /// change, one predicate (Task 6 fix round 1, review finding 1).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why this exists, stated precisely.</b> The eight checks
+    /// <see cref="CaptureMassChange"/> runs fire ONLY for a staged mass
+    /// change, and each capture is taken against the PRE-transaction
+    /// hierarchy. Two demonstrated holes followed, and the Phase 11 validator
+    /// cannot backstop either of them because it has no vessel rules at all:
+    /// (a) a staged <see cref="BodyTransaction.SetState"/> moves a body's
+    /// semi-major axis and therefore its Laplace sphere with NO membership
+    /// predicate running anywhere, so a rails vessel could be left outside a
+    /// sphere that shrank under it and get silently handed off at the next
+    /// <see cref="SimulationModeController.UpdateSoiParent"/>; (b) two staged
+    /// mass changes on a parent and its child each capture against the
+    /// other's LIVE μ, so both OVERESTIMATE the child's resulting sphere and
+    /// a vessel between the two estimates and the true result passes both
+    /// checks. This pass closes both by asking the only question that
+    /// actually matters — "does this vessel's SOI membership CHANGE because
+    /// of the transaction?" — of the finished result tree.
+    /// </para>
+    /// <para>
+    /// <b>Layering (both kept, deliberately).</b> The per-capture eight
+    /// checks stay: for a single mass change they refuse EARLIER and with a
+    /// message that names the specific cascade relationship (child body,
+    /// grandchild, vessel around a child, capture by a grown sphere). This
+    /// pass is the catch-all for everything the per-capture view cannot see —
+    /// cross-effects between staged changes, and change kinds that have no
+    /// capture of their own. A single-change transaction therefore usually
+    /// reports the older, more specific message; nothing here weakens that.
+    /// </para>
+    /// <para>
+    /// <b>Only CHANGES are refused.</b> Each test is "legal before AND
+    /// illegal after", never "illegal after" alone: a vessel already outside
+    /// its parent's sphere (a handoff the next tick was going to make anyway)
+    /// is not this transaction's doing, and refusing unrelated commits over
+    /// it would be wrong. LANDED vessels are skipped — body-fixed state is
+    /// μ-blind and sphere-blind — and so are vessels whose parent is being
+    /// REMOVED, which step 6 orphans deliberately.
+    /// </para>
+    /// </remarks>
+    private void ValidateVesselMembershipAgainstResult(StagedHierarchy staged, double t)
+    {
+        foreach (Vessel vessel in _vessels.Vessels)
+        {
+            if (vessel.Mode == VesselMode.Landed) continue;
+            CelestialBody parent = vessel.Parent;
+            if (staged.IsRemoved(parent)) continue;
+            StagedHierarchy.Node parentNode = staged.Find(parent)
+                ?? throw BodyTransaction.Refused(
+                    $"vessel '{vessel.Name}' orbits '{parent.Name}', which is not part of the " +
+                    "resulting hierarchy");
+
+            // Parent-relative state is unchanged by ANY commit (Invariant 3:
+            // a vessel moves with its parent for free), so the same state
+            // answers both the before and the after question; only the μ the
+            // elements are expressed under, and the sphere they are compared
+            // against, move.
+            OrbitalState state = vessel.ParentRelativeState(t);
+            double liveBound = MembershipBound(vessel.Mode, vessel.Orbit, state);
+            double resultBound = liveBound;
+            if (vessel.Mode == VesselMode.Rails
+                && parentNode.Mu != parent.GravitationalParameter)
+            {
+                OrbitalElements resultOrbit;
+                try
+                {
+                    resultOrbit = OrbitalMechanics.FromStateVectors(
+                        state.Position, state.Velocity, parentNode.Mu, t);
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+                {
+                    throw BodyTransaction.Refused(
+                        $"vessel '{vessel.Name}'s state at t = {t:R} s has no conic the engine " +
+                        $"can represent under '{parent.Name}'s resulting mu ({ex.Message})", ex);
+                }
+                resultBound = MembershipBound(VesselMode.Rails, resultOrbit, state);
+            }
+
+            // Leaving: the sphere shrank (or the orbit loosened) out from
+            // under a vessel that was comfortably inside it.
+            if (liveBound < parent.SoiRadius && !(resultBound < parentNode.SoiRadius))
+                throw BodyTransaction.Refused(
+                    $"vessel '{vessel.Name}' would reach {resultBound:R} m from '{parent.Name}', " +
+                    $"at or beyond that body's sphere of influence in the RESULTING hierarchy " +
+                    $"({parentNode.SoiRadius:R} m, was {parent.SoiRadius:R} m) — the change " +
+                    "itself would hand the vessel off to another body at the next tick");
+
+            // Capture: a sibling body's sphere grew (or a body arrived) over
+            // a vessel that was orbiting the parent outside it. Positions are
+            // the staged ones, which differ from the live ones exactly when a
+            // staged state moved a body.
+            Vec3d liveVesselPosition = parent.AbsolutePosition(t) + state.Position;
+            Vec3d resultVesselPosition = parentNode.AbsolutePosition + state.Position;
+            foreach (StagedHierarchy.Node child in parentNode.Children)
+            {
+                double resultDistance = (resultVesselPosition - child.AbsolutePosition).Length;
+                if (!(resultDistance < child.SoiRadius)) continue;
+                bool insideBefore =
+                    !child.IsNew
+                    && ReferenceEquals(child.Body.Parent, parent)
+                    && (liveVesselPosition - child.Body.AbsolutePosition(t)).Length
+                        < child.Body.SoiRadius;
+                if (insideBefore) continue;
+                throw BodyTransaction.Refused(
+                    $"vessel '{vessel.Name}' orbits '{parent.Name}' only {resultDistance:R} m " +
+                    $"from '{child.Body.Name}', inside that body's sphere of influence in the " +
+                    $"RESULTING hierarchy ({child.SoiRadius:R} m) — the change would capture it");
+            }
+        }
+    }
+
+    /// <summary>The radial bound a vessel's SOI membership is decided on: an
+    /// elliptic rails orbit is bounded by its apoapsis, an open one and a
+    /// PHYSICS vessel only by where they actually are (the same three-way
+    /// choice <see cref="SetMass"/>'s own checks make).</summary>
+    private static double MembershipBound(
+        VesselMode mode, in OrbitalElements orbit, in OrbitalState state) =>
+        mode == VesselMode.Rails && !orbit.IsHyperbolic
+            ? orbit.ApoapsisRadius
+            : state.Position.Length;
 
     /// <summary>Every staged spawn's refusals, computed before any mutation:
     /// the same <see cref="ValidateDebrisSpec"/> the single-mutation path
