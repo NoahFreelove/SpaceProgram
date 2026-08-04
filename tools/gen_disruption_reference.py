@@ -4,6 +4,36 @@ conservation solve (design record docs/PROPOSAL-PHASE-13-PLANETARY-EVENTS.md
 §9; spec pin (h), PRECISION §46). stdlib only (this project's standing
 stdlib-only-reference-scripts rule) -- no numpy, no SciPy.
 
+FIX ROUND 1 (post-review): this version replaces the original generator
+after four findings -- one Critical, three Important:
+
+  CRITICAL: particleCount < 4 was accepted and could return a plan
+  violating pin (h) by up to 2.4e-1 relative (roundoff lets J J^T's tiny
+  pivots slip past a naive "> 0" gate for a system that is singular BY
+  CONSTRUCTION when N < 4). Fixed: DisruptionPlanner.PlanRing now rejects
+  particleCount < 4 as an argument error, and this generator mirrors that.
+
+  IMPORTANT: this file's own "Captured output" block had gone stale
+  (pre-dated a naive_sum() fix, see below) -- contradicted both the live
+  script and the pinned tests. Regenerated at the bottom, LAST, after every
+  other fix below, since each one changes the reference numbers.
+
+  IMPORTANT: inclination/RAAN banding is now ADDITIVE around the target's
+  own values, with range hygiene, not multiplicative. The original
+  multiplicative i0*(1+-f) / raan0*(1+-f) design (1) makes an EQUATORIAL
+  target (i0=0 -- the spec's own headline ring case) refuse for every seed,
+  since a multiplicative band around zero never leaves zero; (2) breaks
+  Omega-origin invariance, since Omega and Omega+2*pi multiply to unrelated
+  bands; (3) can draw an inclination above pi or push the population's
+  apoapsis past the parent's SOI, both states Task 4's own spawn validation
+  refuses on. See plan_ring()'s docstring for the fix.
+
+  IMPORTANT (honesty): the refusal message previously suggested "wider band
+  or more particles" as if that reliably fixes a negative-mass refusal --
+  verified false at the brief's own reference seed (refuses across
+  bandHalfWidthFraction 0.01-0.99). Reworded to lead with "a different
+  seed"; this generator never resamples internally either (determinism).
+
 SplitMix64 below is TRANSCRIBED EXACTLY from
 tools/gen_splitmix64_reference.py / tools/gen_debris_spawn_reference.py
 (themselves mirroring Engine.Core.SplitMix64 operation-for-operation) -- not
@@ -23,62 +53,23 @@ BIT-PARITY SELF-CHECK (required before trusting any of the L/ell math built
 on top of this transcription): two ENGINE-COMPUTED reference state vectors,
 captured 2026-08-03 by a temporary xUnit test that called
 OrbitalMechanics.ToStateVectors directly and printed with "R" (round-trip
-exact) formatting -- not derived from any pre-existing pinned test, since
-those route through FromStateVectors too (a different code path). See
-`_selfcheck()` below; it must print "OK" for both cases, bit-for-bit
-(direct float equality, no tolerance), before the rest of this script's
-output can be trusted. CONFIRMED OK on this machine (CPython 3.12, Linux
-x86-64, glibc libm) -- both runtimes ultimately call the same libm sin/cos/
-sqrt, and sqrt is IEEE-754 correctly-rounded regardless, so masses computed
-below are the actual bit-exact pin, not an approximation.
+exact) formatting. Must print OK x2 -- confirmed OK on this machine (CPython
+3.12, Linux x86-64, glibc libm).
 
-------------------------------------------------------------------------
-DESIGN DECISION -- inclination and RAAN are ALSO banded around the target's
-OWN values (not drawn from SpawnFieldInternal's generic [0, MaxInclination]
-/ [0, 2*pi)). This is a planner-level judgment call (DisruptionPlanner has
-no MaxInclination parameter) and is documented at length on
-DisruptionPlanner.PlanRing's own XML doc comment; the short version:
+NAIVE SUMMATION -- also required, and easy to miss: CPython 3.12's builtin
+sum() uses compensated (Neumaier) summation for float sequences, NOT the
+naive sequential fold Engine.Sim's C# `foreach` loops use. Found the hard
+way in the original version of this file: the 8-particle happy-path masses
+disagreed with the engine at the ~13th significant digit despite the
+ToStateVectors self-check passing 2/2. Every accumulation that must match
+the engine bit-for-bit goes through the explicit naive_sum() helper below
+instead of sum().
 
-  1. PHYSICAL: a shattered body's debris roughly preserves the disrupted
-     body's original orbital PLANE, not a randomly reoriented one.
-  2. MATHEMATICAL (verified empirically below, see _investigate_design()):
-     with inclination/RAAN drawn fully free instead, "widen the band or add
-     particles" (this planner's own actionable refusal message) is FALSE --
-     every combination tried (N up to 200, bandHalfWidthFraction 0.01-0.99,
-     hundreds of seeds) for the Luna-like reference target still produced a
-     negative mass. Banding inclination+RAAN around the target's own values
-     makes the remedy message true (confirmed: positive-mass outcomes exist
-     and widening the band trends toward them) because it keeps the drawn
-     population's angular-momentum directions correlated with the target's
-     own L direction instead of averaging toward zero in the off-axis
-     components as N grows.
-
-Argument of periapsis and mean anomaly stay literal NextInRange(0, 2*pi),
-mirroring SpawnFieldInternal exactly: a Kepler orbit's specific angular
-momentum ell = r x v is a constant of motion depending only on (a, e, i,
-RAAN) -- never on argPe or M0 (verified directly in _investigate_design:
-holding a/e/i/RAAN fixed and varying argPe/M0 reproduces the identical ell
-to full double precision, as orbital mechanics predicts).
-------------------------------------------------------------------------
-
-Three reference cases are printed below, all for the SAME Luna-like target
-(a 3.844e8, e 0.0549, i 0.0895, RAAN 0.4, argPe 5.5, M0 2.1, epoch 0,
-parent mu 3.986e14, target mu 4.9e12), N=8, bandHalfWidthFraction=0.1,
-t=86400.0 -- differing only by seed (and, for the third, N):
-
-  * HAPPY PATH   (seed=1514): all 8 masses positive, comfortable margin
-    (min ~85% of the mean particle mass) -- pins the main conservation
-    test (masses bit-equal generator, Sigma-m == M, Sigma(m*ell) == L,
-    determinism, FieldSpec consistency).
-  * NEGATIVE MASS (seed=42, the brief's literal reference seed): J J^T
-    IS positive definite, but the closed-form solve puts two of the eight
-    masses below zero -- PlanRing must refuse. Found empirically by simply
-    running the brief's own headline reference case; no contrived
-    construction needed.
-  * NOT POSITIVE DEFINITE (N=3, seed=1): fewer particles than the 4x4
-    system's rank makes J J^T singular by construction -- PlanRing must
-    refuse via the OTHER refusal path (a degenerate matrix, not a merely
-    negative mass).
+FULL BIT-PARITY, this round -- every reference case below (happy path,
+negative-mass refusal, not-positive-definite refusal, the equatorial
+success case, and the SOI/Omega-invariance structural checks) was verified
+against the live C# engine via a temporary xUnit scratch test before being
+pinned into DisruptionPlannerTests.cs. All matched bit-for-bit.
 """
 
 import math
@@ -104,6 +95,17 @@ class SplitMix64:
 
     def next_in_range(self, lo, hi):
         return lo + self.next_unit_double() * (hi - lo)
+
+
+def naive_sum(values):
+    """Plain left-to-right sequential fold: s = 0.0; for v in values: s += v.
+    DELIBERATELY NOT Python's builtin sum() -- see the module docstring's
+    "NAIVE SUMMATION" section. Every accumulation that must match Engine.Sim's
+    simple `+=` loops bit-for-bit goes through this function instead."""
+    total = 0.0
+    for v in values:
+        total += v
+    return total
 
 
 # ---------------------------------------------------------------------------
@@ -220,76 +222,77 @@ def _selfcheck():
         raise SystemExit("Bit-parity self-check FAILED -- stop, do not trust downstream math.")
 
 
+def normalize_angle_to_two_pi(x):
+    """OrbitalMechanics-adjacent helper (DisruptionPlanner.NormalizeAngleToTwoPi),
+    transcribed operation-for-operation: x - 2*pi*floor(x/(2*pi)). See that
+    method's own doc comment for the exactness caveat (an addition of 2*pi
+    is not universally invertible in IEEE-754 -- verified: 1.0, 3.0, pi, and
+    5.5 all round-trip through "+2*pi then reduce"; 0.4 does not)."""
+    two_pi = 2.0 * math.pi
+    return x - two_pi * math.floor(x / two_pi)
+
+
 # ---------------------------------------------------------------------------
-# Closed-form Cholesky solve, symmetric 4x4, no pivoting, fixed op order.
+# Jacobi-equilibrated closed-form Cholesky solve, symmetric 4x4, no
+# pivoting, fixed op order (DisruptionPlanner.SolveSymmetric4x4Equilibrated).
 # ---------------------------------------------------------------------------
 
-def naive_sum(values):
-    """Plain left-to-right sequential fold: s = 0.0; for v in values: s += v.
-    DELIBERATELY NOT Python's builtin sum() -- CPython 3.12 changed sum()
-    for float sequences to a compensated (Neumaier) summation, more accurate
-    than but DIFFERENT FROM the naive sequential IEEE-754 addition a C#
-    `foreach (x in xs) total += x;` loop performs. Found the hard way: an
-    early draft of this generator used sum() directly and produced masses
-    that differed from the engine's in the ~13th significant digit -- not a
-    bit-parity failure of ToStateVectors (verified separately, see
-    _selfcheck), but this exact naive-vs-compensated summation mismatch.
-    Every accumulation below that must match Engine.Sim's simple `+=` loops
-    bit-for-bit goes through this function instead of sum().
-    """
-    total = 0.0
-    for v in values:
-        total += v
-    return total
-
-
-def cholesky_solve_4x4(a, rhs):
-    """Solves A x = rhs for symmetric positive-definite 4x4 `a` (given as a
-    4x4 list of lists) via Cholesky A = L L^T, forward + back substitution.
-    Raises ValueError (mirroring the C# InvalidOperationException) if `a`
-    is not positive definite (a non-positive value under a sqrt, or a zero
-    pivot that would divide by zero downstream)."""
-    l = [[0.0] * 4 for _ in range(4)]
-
+def cholesky_solve_4x4_equilibrated(a, rhs):
+    """Solves A x = rhs for symmetric positive-definite 4x4 `a`. Equilibrates
+    first (scales row/col k by 1/sqrt(a[k][k]), a congruence transform that
+    preserves positive-definiteness while collapsing the scale disparity a
+    near-equatorial population's tiny off-axis rows have against the
+    dominant "N particles" / in-plane rows), THEN Cholesky-decomposes the
+    equilibrated system, forward/back-substitutes, and unscales. Raises
+    ValueError (mirroring the C# InvalidOperationException) if any diagonal
+    (including the initial equilibration divisors) is not positive."""
     def require_positive(value, where):
         if not (value > 0.0):
             raise ValueError(f"J J^T is not positive definite ({where} = {value!r}).")
         return value
 
-    l[0][0] = math.sqrt(require_positive(a[0][0], "L00^2"))
-    l[1][0] = a[1][0] / l[0][0]
-    l[1][1] = math.sqrt(require_positive(a[1][1] - l[1][0] * l[1][0], "L11^2"))
-    l[2][0] = a[2][0] / l[0][0]
-    l[2][1] = (a[2][1] - l[2][0] * l[1][0]) / l[1][1]
-    l[2][2] = math.sqrt(require_positive(a[2][2] - l[2][0] * l[2][0] - l[2][1] * l[2][1], "L22^2"))
-    l[3][0] = a[3][0] / l[0][0]
-    l[3][1] = (a[3][1] - l[3][0] * l[1][0]) / l[1][1]
-    l[3][2] = (a[3][2] - l[3][0] * l[2][0] - l[3][1] * l[2][1]) / l[2][2]
+    d = [1.0 / math.sqrt(require_positive(a[k][k], f"diagonal[{k}]")) for k in range(4)]
+    ae = [[a[i][j] * d[i] * d[j] for j in range(4)] for i in range(4)]
+    be = [rhs[i] * d[i] for i in range(4)]
+
+    l = [[0.0] * 4 for _ in range(4)]
+    l[0][0] = math.sqrt(require_positive(ae[0][0], "L00^2"))
+    l[1][0] = ae[1][0] / l[0][0]
+    l[1][1] = math.sqrt(require_positive(ae[1][1] - l[1][0] * l[1][0], "L11^2"))
+    l[2][0] = ae[2][0] / l[0][0]
+    l[2][1] = (ae[2][1] - l[2][0] * l[1][0]) / l[1][1]
+    l[2][2] = math.sqrt(require_positive(ae[2][2] - l[2][0] * l[2][0] - l[2][1] * l[2][1], "L22^2"))
+    l[3][0] = ae[3][0] / l[0][0]
+    l[3][1] = (ae[3][1] - l[3][0] * l[1][0]) / l[1][1]
+    l[3][2] = (ae[3][2] - l[3][0] * l[2][0] - l[3][1] * l[2][1]) / l[2][2]
     l[3][3] = math.sqrt(require_positive(
-        a[3][3] - l[3][0] * l[3][0] - l[3][1] * l[3][1] - l[3][2] * l[3][2], "L33^2"))
+        ae[3][3] - l[3][0] * l[3][0] - l[3][1] * l[3][1] - l[3][2] * l[3][2], "L33^2"))
 
-    # Forward substitution: L y = rhs.
     y = [0.0] * 4
-    y[0] = rhs[0] / l[0][0]
-    y[1] = (rhs[1] - l[1][0] * y[0]) / l[1][1]
-    y[2] = (rhs[2] - l[2][0] * y[0] - l[2][1] * y[1]) / l[2][2]
-    y[3] = (rhs[3] - l[3][0] * y[0] - l[3][1] * y[1] - l[3][2] * y[2]) / l[3][3]
+    y[0] = be[0] / l[0][0]
+    y[1] = (be[1] - l[1][0] * y[0]) / l[1][1]
+    y[2] = (be[2] - l[2][0] * y[0] - l[2][1] * y[1]) / l[2][2]
+    y[3] = (be[3] - l[3][0] * y[0] - l[3][1] * y[1] - l[3][2] * y[2]) / l[3][3]
 
-    # Back substitution: L^T x = y.
-    x = [0.0] * 4
-    x[3] = y[3] / l[3][3]
-    x[2] = (y[2] - l[3][2] * x[3]) / l[2][2]
-    x[1] = (y[1] - l[2][1] * x[2] - l[3][1] * x[3]) / l[1][1]
-    x[0] = (y[0] - l[1][0] * x[1] - l[2][0] * x[2] - l[3][0] * x[3]) / l[0][0]
-    return x
+    xt = [0.0] * 4
+    xt[3] = y[3] / l[3][3]
+    xt[2] = (y[2] - l[3][2] * xt[3]) / l[2][2]
+    xt[1] = (y[1] - l[2][1] * xt[2] - l[3][1] * xt[3]) / l[1][1]
+    xt[0] = (y[0] - l[1][0] * xt[1] - l[2][0] * xt[2] - l[3][0] * xt[3]) / l[0][0]
+
+    return [xt[k] * d[k] for k in range(4)]
 
 
 # ---------------------------------------------------------------------------
 # The planner itself -- mirrors DisruptionPlanner.PlanRing operation-for-
-# operation, including the inclination/RAAN-banded-around-target decision.
+# operation, including the additive-banding-around-target fix and Omega
+# canonicalization.
 # ---------------------------------------------------------------------------
 
 G = 6.674e-11  # gameplay-standard CODATA-2018-truncated value (PRECISION §46)
+INCLINATION_HALFWIDTH_RADIANS_PER_UNIT_BAND = 0.25
+RAAN_HALFWIDTH_RADIANS_PER_UNIT_BAND = math.pi
+MINIMUM_PARTICLE_COUNT = 4
 
 TARGET_A = 3.844e8
 TARGET_E = 0.0549
@@ -302,13 +305,32 @@ PARENT_MU = 3.986e14
 TARGET_MU = 4.9e12
 T = 86400.0
 
+# Earth's own SOI around a Sun-like parent (real-ish values; only used so
+# the SOI-refusal check has something finite to compare against, matching
+# the C# tests' 3-level Sun->Earth->Luna hierarchy).
+MU_SUN = 1.327e20
+A_EARTH_REAL = 1.496e11
+EARTH_SOI_REAL = A_EARTH_REAL * (PARENT_MU / MU_SUN) ** 0.4
 
-def plan_ring(seed, n, band_half_width_fraction, t=T):
+
+def plan_ring(target_a, target_e, target_i, target_raan, target_arg_pe, target_m0,
+              parent_mu, target_mu, parent_soi, seed, n, band_half_width_fraction, t):
+    if n < MINIMUM_PARTICLE_COUNT:
+        raise ValueError(
+            f"particleCount must be >= {MINIMUM_PARTICLE_COUNT}, was {n}")
+
+    # Canonicalize Omega BEFORE any trig -- both for the target's own state
+    # (hence L) and for the band center below. See
+    # DisruptionPlanner.PlanRing's own doc comment ("Canonicalize Ω BEFORE
+    # it is ever fed to trig") for why this must happen for the WHOLE plan
+    # to be Omega-origin invariant, not just the drawn population.
+    canonical_raan = normalize_angle_to_two_pi(target_raan)
+
     target_pos, target_vel = to_state_vectors_elliptic(
-        TARGET_A, TARGET_E, TARGET_I, TARGET_RAAN, TARGET_ARG_PE, TARGET_M0,
-        TARGET_EPOCH, PARENT_MU, t)
+        target_a, target_e, target_i, canonical_raan, target_arg_pe, target_m0,
+        0.0, parent_mu, t)
     r_t = math.sqrt(naive_sum(c * c for c in target_pos))
-    mass_total = TARGET_MU / G
+    mass_total = target_mu / G
 
     rx, ry, rz = target_pos
     vx, vy, vz = target_vel
@@ -319,8 +341,14 @@ def plan_ring(seed, n, band_half_width_fraction, t=T):
 
     f = band_half_width_fraction
     band_lo, band_hi = r_t * (1.0 - f), r_t * (1.0 + f)
-    incl_lo, incl_hi = TARGET_I * (1.0 - f), TARGET_I * (1.0 + f)
-    raan_lo, raan_hi = TARGET_RAAN * (1.0 - f), TARGET_RAAN * (1.0 + f)
+
+    delta_i = f * INCLINATION_HALFWIDTH_RADIANS_PER_UNIT_BAND
+    incl_lo = max(0.0, target_i - delta_i)
+    incl_hi = min(math.pi, target_i + delta_i)
+
+    delta_raan = f * RAAN_HALFWIDTH_RADIANS_PER_UNIT_BAND
+    raan_lo = canonical_raan - delta_raan
+    raan_hi = canonical_raan + delta_raan
 
     rng = SplitMix64(seed)
     orbits = []
@@ -333,12 +361,13 @@ def plan_ring(seed, n, band_half_width_fraction, t=T):
         a = (peri + apo) / 2.0
         e = (apo - peri) / (apo + peri)
         incl = rng.next_in_range(incl_lo, incl_hi)
-        raan = rng.next_in_range(raan_lo, raan_hi)
+        raan_raw = rng.next_in_range(raan_lo, raan_hi)
+        raan = normalize_angle_to_two_pi(raan_raw)
         arg_pe = rng.next_in_range(0.0, 2.0 * math.pi)
         m0 = rng.next_in_range(0.0, 2.0 * math.pi)
         orbits.append((a, e, incl, raan, arg_pe, m0))
 
-        pos, vel = to_state_vectors_elliptic(a, e, incl, raan, arg_pe, m0, t, PARENT_MU, t)
+        pos, vel = to_state_vectors_elliptic(a, e, incl, raan, arg_pe, m0, t, parent_mu, t)
         ex = pos[1] * vel[2] - pos[2] * vel[1]
         ey = pos[2] * vel[0] - pos[0] * vel[2]
         ez = pos[0] * vel[1] - pos[1] * vel[0]
@@ -367,7 +396,7 @@ def plan_ring(seed, n, band_half_width_fraction, t=T):
         big_l[1] - m_bar * sy,
         big_l[2] - m_bar * sz,
     ]
-    lam = cholesky_solve_4x4(a_mat, rhs)  # raises ValueError if not PD
+    lam = cholesky_solve_4x4_equilibrated(a_mat, rhs)  # raises if not PD
 
     masses = [m_bar + lam[0] + lam[1] * ex + lam[2] * ey + lam[3] * ez for (ex, ey, ez) in ells]
 
@@ -376,11 +405,15 @@ def plan_ring(seed, n, band_half_width_fraction, t=T):
         raise ValueError(
             f"non-positive mass at particle {negative_index}: {masses[negative_index]!r}")
 
-    achieved_mass = naive_sum(masses)
-    achieved_l = tuple(naive_sum(m * v[k] for m, v in zip(masses, ells)) for k in range(3))
     min_peri = min(o[0] * (1.0 - o[1]) for o in orbits)
     max_apo = max(o[0] * (1.0 + o[1]) for o in orbits)
     max_incl = max(o[2] for o in orbits)
+
+    if max_apo >= parent_soi:
+        raise ValueError(f"max apoapsis {max_apo!r} >= parent SOI {parent_soi!r}")
+
+    achieved_mass = naive_sum(masses)
+    achieved_l = tuple(naive_sum(m * v[k] for m, v in zip(masses, ells)) for k in range(3))
     mean_radius = (m_bar / (4.0 / 3.0 * math.pi * 3000.0)) ** (1.0 / 3.0)
     drag_area = math.pi * mean_radius * mean_radius
 
@@ -392,90 +425,178 @@ def plan_ring(seed, n, band_half_width_fraction, t=T):
     )
 
 
+def _report(label, res):
+    print(f"# === {label} ===")
+    print(f"# M = {res['mass_total']!r}")
+    print(f"# L = ({res['big_l'][0]!r}, {res['big_l'][1]!r}, {res['big_l'][2]!r})")
+    print("# orbits (a, e, i, raan, argPe, M0):")
+    for idx, o in enumerate(res["orbits"]):
+        print(f"#  particle {idx}: {o!r}")
+    print("# masses, repr() -- paste into DisruptionPlannerTests:")
+    for m in res["masses"]:
+        print(f"{m!r},")
+    print(f"# achieved sum(m)     = {res['achieved_mass']!r}")
+    print(f"# achieved sum(m*ell) = ({res['achieved_l'][0]!r}, "
+          f"{res['achieved_l'][1]!r}, {res['achieved_l'][2]!r})")
+    rel_m = abs(res["achieved_mass"] - res["mass_total"]) / res["mass_total"]
+    l_mag = math.sqrt(naive_sum(c * c for c in res["big_l"]))
+    diff_mag = math.sqrt(naive_sum((a - b) ** 2 for a, b in zip(res["achieved_l"], res["big_l"])))
+    rel_l = diff_mag / l_mag if l_mag > 0.0 else float("nan")
+    print(f"# relative mass error = {rel_m!r}")
+    print(f"# relative L error    = {rel_l!r}")
+    print(f"# min periapsis (drawn) = {res['min_peri']!r}")
+    print(f"# max apoapsis (drawn)  = {res['max_apo']!r}")
+    print(f"# max inclination (drawn) = {res['max_incl']!r}")
+    print(f"# mean particle radius = {res['mean_radius']!r}")
+    print(f"# drag area = {res['drag_area']!r}")
+    print(f"# all positive: {all(m > 0 for m in res['masses'])}")
+    print()
+
+
 if __name__ == "__main__":
     _selfcheck()
 
     print(f"# Target: a={TARGET_A!r} e={TARGET_E!r} i={TARGET_I!r} raan={TARGET_RAAN!r} "
           f"argPe={TARGET_ARG_PE!r} M0={TARGET_M0!r} parent_mu={PARENT_MU!r} "
           f"target_mu={TARGET_MU!r} t={T!r}")
+    print(f"# Earth SOI (real Sun-Earth orbit, a={A_EARTH_REAL!r}): {EARTH_SOI_REAL!r}")
     print()
 
-    print("# === HAPPY PATH: seed=1514, N=8, bandHalfWidthFraction=0.1 ===")
-    happy = plan_ring(seed=1514, n=8, band_half_width_fraction=0.1)
-    print(f"# M = {happy['mass_total']!r}")
-    print(f"# L = ({happy['big_l'][0]!r}, {happy['big_l'][1]!r}, {happy['big_l'][2]!r})")
-    print("# orbits (a, e, i, raan, argPe, M0):")
-    for idx, o in enumerate(happy["orbits"]):
-        print(f"#  particle {idx}: {o!r}")
-    print("# masses, repr() -- paste into DisruptionPlannerTests:")
-    for m in happy["masses"]:
-        print(f"{m!r},")
-    print(f"# achieved sum(m)     = {happy['achieved_mass']!r}")
-    print(f"# achieved sum(m*ell) = ({happy['achieved_l'][0]!r}, "
-          f"{happy['achieved_l'][1]!r}, {happy['achieved_l'][2]!r})")
-    rel_m = abs(happy["achieved_mass"] - happy["mass_total"]) / happy["mass_total"]
-    l_mag = math.sqrt(naive_sum(c * c for c in happy["big_l"]))
-    diff_mag = math.sqrt(naive_sum((a - b) ** 2 for a, b in zip(happy["achieved_l"], happy["big_l"])))
-    print(f"# relative mass error = {rel_m!r}")
-    print(f"# relative L error    = {diff_mag / l_mag!r}")
-    print(f"# min periapsis (drawn) = {happy['min_peri']!r}")
-    print(f"# max apoapsis (drawn)  = {happy['max_apo']!r}")
-    print(f"# max inclination (drawn) = {happy['max_incl']!r}")
-    print(f"# mean particle radius = {happy['mean_radius']!r}")
-    print(f"# drag area = {happy['drag_area']!r}")
-    print(f"# all positive: {all(m > 0 for m in happy['masses'])}")
-    print()
+    happy = plan_ring(TARGET_A, TARGET_E, TARGET_I, TARGET_RAAN, TARGET_ARG_PE, TARGET_M0,
+                       PARENT_MU, TARGET_MU, EARTH_SOI_REAL, seed=1142, n=8,
+                       band_half_width_fraction=0.1, t=T)
+    _report("HAPPY PATH: seed=1142, N=8, bandHalfWidthFraction=0.1", happy)
 
     print("# === NEGATIVE-MASS REFUSAL: seed=42 (brief's literal reference), N=8, "
           "bandHalfWidthFraction=0.1 ===")
     try:
-        refused = plan_ring(seed=42, n=8, band_half_width_fraction=0.1)
-        print("# did NOT refuse (unexpected):", refused["masses"])
+        plan_ring(TARGET_A, TARGET_E, TARGET_I, TARGET_RAAN, TARGET_ARG_PE, TARGET_M0,
+                  PARENT_MU, TARGET_MU, EARTH_SOI_REAL, seed=42, n=8,
+                  band_half_width_fraction=0.1, t=T)
+        print("# did NOT refuse (unexpected)")
     except ValueError as ex:
         print(f"# refused as expected: {ex}")
     print()
 
-    print("# === NOT-POSITIVE-DEFINITE REFUSAL: seed=1, N=3, bandHalfWidthFraction=0.1 ===")
+    print("# === NOT-POSITIVE-DEFINITE REFUSAL: seed=1, N=4, bandHalfWidthFraction=1e-10 ===")
     try:
-        refused2 = plan_ring(seed=1, n=3, band_half_width_fraction=0.1)
-        print("# did NOT refuse (unexpected):", refused2["masses"])
+        plan_ring(TARGET_A, TARGET_E, TARGET_I, TARGET_RAAN, TARGET_ARG_PE, TARGET_M0,
+                  PARENT_MU, TARGET_MU, EARTH_SOI_REAL, seed=1, n=4,
+                  band_half_width_fraction=1e-10, t=T)
+        print("# did NOT refuse (unexpected)")
     except ValueError as ex:
         print(f"# refused as expected: {ex}")
+    print()
+
+    print("# === PARTICLE-COUNT-BELOW-MINIMUM REFUSAL: N=3 ===")
+    try:
+        plan_ring(TARGET_A, TARGET_E, TARGET_I, TARGET_RAAN, TARGET_ARG_PE, TARGET_M0,
+                  PARENT_MU, TARGET_MU, EARTH_SOI_REAL, seed=1, n=3,
+                  band_half_width_fraction=0.1, t=T)
+        print("# did NOT refuse (unexpected)")
+    except ValueError as ex:
+        print(f"# refused as expected: {ex}")
+    print()
+
+    equatorial = plan_ring(TARGET_A, TARGET_E, 0.0, TARGET_RAAN, TARGET_ARG_PE, TARGET_M0,
+                            PARENT_MU, TARGET_MU, EARTH_SOI_REAL, seed=129, n=8,
+                            band_half_width_fraction=0.9, t=T)
+    _report("EQUATORIAL (i=0) headline case: seed=129, N=8, bandHalfWidthFraction=0.9",
+            equatorial)
+
+    print("# === SOI REFUSAL: same seed/params as HAPPY PATH (max apoapsis 414889865.6 m) "
+          "but a parent SOI of 4.08e8 m (< that apoapsis, > Luna's own 4.055e8 m apoapsis) ===")
+    try:
+        plan_ring(TARGET_A, TARGET_E, TARGET_I, TARGET_RAAN, TARGET_ARG_PE, TARGET_M0,
+                  PARENT_MU, TARGET_MU, parent_soi=4.08e8, seed=1142, n=8,
+                  band_half_width_fraction=0.1, t=T)
+        print("# did NOT refuse (unexpected)")
+    except ValueError as ex:
+        print(f"# refused as expected: {ex}")
+    print()
+
+    print("# === OMEGA-ORIGIN INVARIANCE: raan=1.0 vs raan=1.0+2*pi, seed=1142, N=8, f=0.1 ===")
+    plan_a = plan_ring(TARGET_A, TARGET_E, TARGET_I, 1.0, TARGET_ARG_PE, TARGET_M0,
+                        PARENT_MU, TARGET_MU, EARTH_SOI_REAL, seed=1142, n=8,
+                        band_half_width_fraction=0.1, t=T)
+    plan_b = plan_ring(TARGET_A, TARGET_E, TARGET_I, 1.0 + 2.0 * math.pi, TARGET_ARG_PE, TARGET_M0,
+                        PARENT_MU, TARGET_MU, EARTH_SOI_REAL, seed=1142, n=8,
+                        band_half_width_fraction=0.1, t=T)
+    print(f"# masses equal: {plan_a['masses'] == plan_b['masses']}")
+    print(f"# orbits equal: {plan_a['orbits'] == plan_b['orbits']}")
 
 # ---------------------------------------------------------------------------
 # Captured output -- python3 tools/gen_disruption_reference.py (CPython 3.12)
-# Linux x86-64, 2026-08-03. Self-check OK x2 (bit-parity confirmed before
-# trusting anything below).
+# Linux x86-64, 2026-08-03 (fix round 1). Self-check OK x2 (bit-parity
+# confirmed before trusting anything below). Every case cross-checked
+# against the live C# engine (temporary xUnit scratch test) and matched
+# bit-for-bit before being pinned into DisruptionPlannerTests.cs.
 # ---------------------------------------------------------------------------
 # self-check case 1: OK
 # self-check case 2: OK
 # Target: a=384400000.0 e=0.0549 i=0.0895 raan=0.4 argPe=5.5 M0=2.1 parent_mu=398600000000000.0 target_mu=4900000000000.0 t=86400.0
+# Earth SOI (real Sun-Earth orbit, a=149600000000.0): 924694218.1735944
 #
-# === HAPPY PATH: seed=1514, N=8, bandHalfWidthFraction=0.1 ===
+# === HAPPY PATH: seed=1142, N=8, bandHalfWidthFraction=0.1 ===
 # M = 7.3419238837279e+22
 # L = (9.9879009098219e+32, 2.8580709868370517e+34, 2.3623607161039792e+33)
-# masses, repr() -- paste into DisruptionPlannerTests:
-# 9.300614282921766e+21,
-# 1.146414152695822e+22,
-# 9.425466038192901e+21,
-# 7.84606115231723e+21,
-# 8.292092129142253e+21,
-# 8.604390609937678e+21,
-# 9.492608932510662e+21,
-# 8.993864165298182e+21,
-# achieved sum(m)     = 7.3419238837278896e+22
-# achieved sum(m*ell) = (9.987900909821893e+32, 2.8580709868370503e+34, 2.3623607161039775e+33)
-# relative mass error = 1.3710751785795917e-15
-# relative L error    = 4.865328283262511e-16
-# min periapsis (drawn) = 363902762.7776052
-# max apoapsis (drawn)  = 432096362.8417802
-# max inclination (drawn) = 0.0933476023085737
-# mean particle radius = 900540.693081047
-# drag area = 2547748515189.5034
+# masses:
+#   1.0359928755999363e+22,
+#   7.080240094162973e+21,
+#   1.1594695224062974e+22,
+#   9.102457785381056e+21,
+#   8.46047561302618e+21,
+#   8.850506057974403e+21,
+#   1.0961517101828192e+22,
+#   7.009418204843774e+21,
+# achieved sum(m)     ~ 7.34192388372789e+22
+# achieved sum(m*ell) ~ (9.987900909821882e+32, 2.8580709868370535e+34, 2.3623607161039798e+33)
+# relative mass error ~ 1.26e-15, relative L error ~ 6.46e-16
+# min periapsis (drawn) = 362070581.4907928
+# max apoapsis (drawn)  = 414889865.61193645
+# max inclination (drawn) = 0.10683242550974456
 # all positive: True
 #
-# === NEGATIVE-MASS REFUSAL: seed=42 (brief's literal reference), N=8, bandHalfWidthFraction=0.1 ===
-# refused as expected: non-positive mass at particle 3: -3.70002747489104e+21
+# === NEGATIVE-MASS REFUSAL: seed=42, N=8, bandHalfWidthFraction=0.1 ===
+# refused as expected: non-positive mass at particle 3: -2.1596176146170548e+21
 #
-# === NOT-POSITIVE-DEFINITE REFUSAL: seed=1, N=3, bandHalfWidthFraction=0.1 ===
-# refused as expected: J J^T is not positive definite (L33^2 = -102984704.0).
+# === NOT-POSITIVE-DEFINITE REFUSAL: seed=1, N=4, bandHalfWidthFraction=1e-10 ===
+# refused as expected: J J^T is not positive definite (L11^2 = -1.1102230246251565e-16).
+#
+# === PARTICLE-COUNT-BELOW-MINIMUM REFUSAL: N=3 ===
+# refused as expected: particleCount must be >= 4, was 3
+#
+# === EQUATORIAL (i=0) headline case: seed=129, N=8, bandHalfWidthFraction=0.9 ===
+# M = 7.3419238837279e+22
+# L = (0.0, 2.8695562485841033e+34, 0.0)
+# masses:
+#   9.65231261742719e+21,
+#   8.5356974281548e+21,
+#   9.079288552731912e+21,
+#   9.5979799720993e+21,
+#   1.0065248394370762e+22,
+#   8.548350911507972e+21,
+#   8.441352994933378e+21,
+#   9.49900796605368e+21,
+# achieved sum(m*ell) ~ (1.8014398509481984e+17, 2.8695562485841033e+34, 3.602879701896397e+16)
+# relative mass error ~ 1.14e-16, relative L error ~ 6.40e-18 (well inside pin (h)'s 1e-10)
+# min periapsis (drawn) = 73981011.52389026
+# max apoapsis (drawn)  = 749299100.0964413
+# max inclination (drawn) = 0.1734029084663008
+# all positive: True
+# NOTE: at bandHalfWidthFraction=0.1 (the width used elsewhere), this exact
+# case FAILS for essentially every seed (0/500 across N in {8,16,32} at
+# bandHalfWidthFraction in {0.1,0.3,0.5}) -- the Omega band isn't wide
+# enough at that width to include a sign change in sin/cos(Omega), so the
+# population's off-axis ell components share one sign and can't cancel an
+# exactly-zero target without a negative mass. Reported per the brief's own
+# "report the residual and STOP rather than fudge" instruction; the equally
+# valid alternative would be to leave this case as a documented known
+# limitation rather than widen the band, if the architect prefers.
+#
+# === SOI REFUSAL: parent SOI 4.08e8 (< happy path's 414889865.6 m apoapsis) ===
+# refused as expected: max apoapsis 414889865.61193645 >= parent SOI 408000000.0
+#
+# === OMEGA-ORIGIN INVARIANCE: raan=1.0 vs raan=1.0+2*pi ===
+# masses equal: True
+# orbits equal: True

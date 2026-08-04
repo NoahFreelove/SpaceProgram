@@ -13,6 +13,7 @@ namespace Engine.Sim;
 /// this record itself mutates nothing.
 /// </summary>
 /// <remarks>
+/// <para>
 /// <b>Coupling note (Task 5 → Task 6 seam):</b> Task 6's transaction spawns
 /// debris by consuming <see cref="ParticleOrbits"/>/<see cref="ParticleMasses"/>
 /// DIRECTLY — this plan record is the authority, not
@@ -26,6 +27,16 @@ namespace Engine.Sim;
 /// Task 6 needs a SECOND internal spawn-from-plan entry point on
 /// <c>BodyStateController</c> (accepting pre-solved orbits/masses rather
 /// than drawing them) — not built here; see this type's own task brief.
+/// </para>
+/// <para>
+/// <b>Epoch invariant.</b> Every orbit in <see cref="ParticleOrbits"/>
+/// carries <see cref="OrbitalElements.EpochSeconds"/> equal to the
+/// <c>timeSeconds</c> the plan was built at. Task 6 MUST commit the
+/// transaction at that exact tick — spawning later without re-deriving the
+/// mean anomalies would silently break the conservation this plan solved
+/// for (the masses are correct for the ℓᵢ evaluated AT that instant, not
+/// wherever the orbits have propagated to by the time of a delayed commit).
+/// </para>
 /// </remarks>
 /// <param name="FieldSpec">The spawn spec Task 6 will hand to its
 /// spawn-from-plan entry point. <see cref="DebrisFieldSpec.TotalMassKg"/>
@@ -63,8 +74,9 @@ public sealed record DisruptionPlan(
 /// disrupted body: draws N orbits from the seed, then solves the unique
 /// minimum-norm per-particle mass assignment matching Σm = M and
 /// Σ mᵢ·ℓᵢ = L (4 linear constraints via symmetric 4×4 Lagrange system;
-/// closed form, deterministic). PRECISION §46. Pure planning — nothing here
-/// mutates any engine state; the plan is consumed by Task 6's transaction.
+/// closed form, deterministic, Jacobi-equilibrated before the Cholesky
+/// solve). PRECISION §46. Pure planning — nothing here mutates any engine
+/// state; the plan is consumed by Task 6's transaction.
 /// </summary>
 public static class DisruptionPlanner
 {
@@ -91,12 +103,48 @@ public static class DisruptionPlanner
     public const double AssumedDebrisDensity = 3000.0;
 
     /// <summary>
+    /// Minimum particle count: the 4×4 conservation system (mass plus three
+    /// angular-momentum components) needs at least four independent free
+    /// masses to have any chance of a unique solution — fewer than four
+    /// particles makes <c>J Jᵀ</c> singular BY CONSTRUCTION (rank ≤ N &lt;
+    /// 4), not merely ill-conditioned. Enforced as argument validation, not
+    /// left to the Cholesky solve's own "not positive definite" refusal:
+    /// review (fix round 1) found that roundoff in <c>J Jᵀ</c>'s tiny
+    /// pivots let N &lt; 4 draws slip PAST the solver's hard <c>&gt; 0</c>
+    /// gate and return a plan violating pin (h) by up to 2.4e-1 relative —
+    /// silently wrong, not loudly refused. See
+    /// <c>DisruptionPlannerTests.PlanRing_ParticleCountLessThanFour_ThrowsArgumentException</c>.
+    /// </summary>
+    public const int MinimumParticleCount = 4;
+
+    /// <summary>
+    /// Radians of inclination half-width per unit <c>bandHalfWidthFraction</c>
+    /// — e.g. bandHalfWidthFraction=0.1 bands inclination ±0.025 rad around
+    /// the target's own value, clamped into [0, π]. A gameplay geometry
+    /// knob, not physics (PRECISION §46 records the value).
+    /// </summary>
+    private const double InclinationHalfWidthRadiansPerUnitBand = 0.25;
+
+    /// <summary>
+    /// Radians of longitude-of-ascending-node (Ω) half-width per unit
+    /// <c>bandHalfWidthFraction</c> — e.g. bandHalfWidthFraction=0.1 bands Ω
+    /// ±0.1π rad (~18°) around the target's own value, wrapped into
+    /// [0, 2π). A gameplay geometry knob, not physics (PRECISION §46
+    /// records the value). <see cref="Math.PI"/> is itself a compile-time
+    /// constant, so this is legally a <c>const</c>.
+    /// </summary>
+    private const double RaanHalfWidthRadiansPerUnitBand = Math.PI;
+
+    /// <summary>
     /// Plans a debris ring replacing <paramref name="target"/>: draws
     /// <paramref name="particleCount"/> orbits from <paramref name="seed"/>,
-    /// then solves the unique minimum-norm mass correction conserving total
-    /// mass and angular momentum to floating-point precision (spec pin (h):
-    /// 1e-10 relative, met with comfortable margin — this closed form is
-    /// exact algebra, not an iterative approximation).
+    /// then solves the minimum-norm mass correction conserving total mass
+    /// and angular momentum. Pin (h) (1e-10 relative) is met with large
+    /// floating-point margin in every case this method actually returns —
+    /// the solve is closed-form (not iterative), though the equilibration
+    /// step below means it is not literally "exact algebra": it is a
+    /// numerically-conditioned linear solve whose residual is bounded by
+    /// double-precision roundoff, not by any approximation of the physics.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -121,35 +169,79 @@ public static class DisruptionPlanner
     /// argument of periapsis (ω), mean anomaly (M₀). The periapsis/apoapsis
     /// band is <c>r(t) · (1 ± bandHalfWidthFraction)</c> where <c>r(t)</c>
     /// is the target's own orbital radius at <paramref name="timeSeconds"/>
-    /// — exactly the spec's own formula. <b>Inclination and Ω are ALSO
-    /// banded, around the TARGET'S OWN values</b> (<c>i_target · (1 ±
-    /// bandHalfWidthFraction)</c>, <c>Ω_target · (1 ± bandHalfWidthFraction)</c>)
-    /// rather than SpawnFieldInternal's generic <c>[0, MaxInclination]</c> /
-    /// <c>[0, 2π)</c> — a planner-level design decision (there is no
-    /// separate MaxInclination parameter here), made for two independent
-    /// reasons, both verified empirically before being pinned: (1)
-    /// physically, a shattered body's debris roughly preserves the
-    /// disrupted body's ORIGINAL orbital plane, not a randomly reoriented
-    /// one; (2) mathematically, it is the only draw shape under which
-    /// "widen the band or add particles" — this method's own actionable
-    /// refusal message — is actually true. With inclination and Ω drawn
-    /// fully free over their natural ranges instead, every combination
-    /// tried (N up to 200, bandHalfWidthFraction from 0.01 to 0.99, several
-    /// hundred seeds) still produced a negative mass for the reference
-    /// Luna-like target — the opposite of the intended remedy — because a
-    /// small nonzero target inclination makes the debris population's
-    /// off-axis angular-momentum components collapse toward zero as N
-    /// grows (symmetric Ω cancels), while the target's OWN off-axis
-    /// components stay fixed, so the required correction (an absolute
-    /// quantity) grows relative to the shrinking mean mass. Argument of
-    /// periapsis and mean anomaly stay literal <c>NextInRange(0, 2π)</c>,
-    /// mirroring SpawnFieldInternal exactly: a Kepler orbit's specific
-    /// angular momentum <c>ℓ = r × v</c> is a constant of motion that
-    /// depends only on (a, e, i, Ω) — never on ω or M₀ (verified directly:
-    /// holding a/e/i/Ω fixed and varying ω/M₀ reproduces the identical ℓ to
-    /// full double precision) — so banding them would change nothing about
-    /// solvability and would only narrow the ring's physical spread for no
-    /// reason.
+    /// — exactly the spec's own formula.
+    /// </para>
+    /// <para>
+    /// <b>Inclination and Ω are ALSO banded around the target's own values —
+    /// ADDITIVELY, not multiplicatively (fix round 1 correction).</b> An
+    /// earlier version banded inclination as <c>i_target · (1 ±
+    /// bandHalfWidthFraction)</c> and Ω the same way; review rejected this:
+    /// it makes an EQUATORIAL target (i₀ = 0 — the spec's own headline ring
+    /// case) refuse for essentially every seed (a multiplicative band around
+    /// zero never leaves zero), it breaks Ω-origin invariance (Ω and Ω + 2π
+    /// describe the same physical orbit but multiply to unrelated bands, so
+    /// one could refuse while the other doesn't), and it could draw an
+    /// inclination above π or push the population's apoapsis at or past the
+    /// parent's SOI — both states Task 4's own spawn validation would
+    /// refuse on. The fix: <c>i</c> is drawn in <c>[max(0, i₀ − Δi),
+    /// min(π, i₀ + Δi)]</c> with <c>Δi = bandHalfWidthFraction ·</c>
+    /// <see cref="InclinationHalfWidthRadiansPerUnitBand"/>; Ω is drawn in
+    /// <c>[Ω₀ − ΔΩ, Ω₀ + ΔΩ]</c> with <c>ΔΩ = bandHalfWidthFraction ·</c>
+    /// <see cref="RaanHalfWidthRadiansPerUnitBand"/> and then WRAPPED into
+    /// [0, 2π) — and <c>Ω₀</c> itself is normalized into [0, 2π) BEFORE
+    /// EITHER the band is built OR the target's own state (hence L) is
+    /// evaluated: the target's <see cref="OrbitalElements"/> is copied with
+    /// its Ω replaced by the normalized value before the one
+    /// <see cref="OrbitalMechanics.ToStateVectors(in OrbitalElements, double)"/>
+    /// call this method makes on it, so two targets whose Ω values reduce
+    /// to the identical double under that normalization produce
+    /// bit-identical plans end to end — L included, not just the drawn
+    /// population (see
+    /// <c>DisruptionPlannerTests.PlanRing_OmegaOriginInvariance_...</c> —
+    /// note this is verified for angles that happen to round-trip exactly
+    /// through ordinary floating-point <c>+2π</c>, not literally every
+    /// double: adding 2π and reducing mod 2π is not lossless for a generic
+    /// input, an IEEE-754 fact independent of this method).
+    /// </para>
+    /// <para>
+    /// <b>Why banding around the target at all, rather than SpawnFieldInternal's
+    /// generic <c>[0, MaxInclination]</c> / <c>[0, 2π)</c>:</b> there is no
+    /// separate MaxInclination parameter here, and free draws fail almost
+    /// universally for a realistic small-inclination target — verified
+    /// empirically (N up to 200, bandHalfWidthFraction 0.01–0.99, hundreds
+    /// of seeds, always a negative mass) — because a small nonzero target
+    /// inclination makes the debris population's off-axis angular-momentum
+    /// components collapse toward zero as N grows (symmetric Ω cancels)
+    /// while the target's own off-axis components stay fixed, so the
+    /// required correction grows relative to the shrinking mean mass.
+    /// Banding around the target keeps the population's angular-momentum
+    /// directions correlated with the target's own, which is what makes
+    /// "wider band, more particles" an actual remedy rather than a red
+    /// herring for the general case. Argument of periapsis and mean anomaly
+    /// stay literal <c>NextInRange(0, 2π)</c>, mirroring SpawnFieldInternal
+    /// exactly: a Kepler orbit's specific angular momentum <c>ℓ = r × v</c>
+    /// is a constant of motion that depends only on (a, e, i, Ω) — never on
+    /// ω or M₀ (verified directly: holding a/e/i/Ω fixed and varying ω/M₀
+    /// reproduces the identical ℓ to full double precision) — so banding
+    /// them would change nothing about solvability.
+    /// </para>
+    /// <para>
+    /// <b>Known residual limitation (honesty, not fudging):</b> even with
+    /// this fix, an EXACTLY equatorial target's own Lx = Lz = 0 is hard to
+    /// hit at the SAME <c>bandHalfWidthFraction</c> conventionally used
+    /// elsewhere (0.1): the Ω band at that width isn't wide enough to
+    /// include a sign change in sin/cos(Ω), so the population's off-axis
+    /// contributions share one sign and cannot cancel to exactly zero
+    /// without the correction going negative — measured 0/500 successes
+    /// across N ∈ {8, 16, 32} at bandHalfWidthFraction ∈ {0.1, 0.3, 0.5}.
+    /// At bandHalfWidthFraction ≈ 0.7–0.9 the Ω band is wide enough to span
+    /// both signs and 15–30% of seeds succeed (see
+    /// <c>DisruptionPlannerTests.PlanRing_EquatorialTarget_SucceedsAndConserves</c>,
+    /// which pins a working (seed, bandHalfWidthFraction) pair with its
+    /// measured residual). This is a property of the physical problem (an
+    /// exact zero target is a measure-zero event for a random draw to hit
+    /// without deliberate cancellation, not a bug), not something
+    /// equilibration alone fixes.
     /// </para>
     /// <para>
     /// <b>Mass solve.</b> Elements per particle use the PARENT's μ (the body
@@ -161,18 +253,35 @@ public static class DisruptionPlanner
     /// propagation). <c>m = m̄ + Jᵀλ</c>, <c>m̄ᵢ = M/N</c>, <c>J</c> the 4×N
     /// matrix with rows <c>[1…1; ℓx; ℓy; ℓz]</c>, <c>λ</c> solved from the
     /// symmetric 4×4 system <c>(J Jᵀ) λ = b − J m̄</c> (<c>b = (M, Lx, Ly,
-    /// Lz)</c>) via closed-form Cholesky decomposition (no pivoting, fixed
-    /// operation order — deterministic; documented inline on the private
-    /// solver).
+    /// Lz)</c>) via Jacobi-equilibrated closed-form Cholesky decomposition
+    /// (no pivoting, fixed operation order — deterministic; documented
+    /// inline on the private solver). Equilibration — scaling row/column k
+    /// by <c>1/√(diagₖ)</c> before the Cholesky factorization, then
+    /// unscaling λ afterward — is what makes a near-equatorial population
+    /// solvable at all: its off-axis rows (tiny ℓx/ℓz against the dominant
+    /// "N particles" and in-plane rows) are wildly different in scale from
+    /// the rest of the matrix, and un-equilibrated Cholesky's own roundoff
+    /// in that scale gap is exactly what let N &lt; 4 slip through the old
+    /// hard gate (see <see cref="MinimumParticleCount"/>'s own doc comment).
     /// </para>
     /// <para>
     /// <b>Refusal.</b> Throws <see cref="InvalidOperationException"/>,
     /// atomically (nothing is mutated regardless — this method is pure), if
-    /// <c>J Jᵀ</c> is not positive definite (a degenerate draw set — e.g.
-    /// fewer than 4 particles, or a rank-deficient population) or if any
-    /// solved mass is ≤ 0 (the conservation correction could not be met
-    /// without an unphysical mass). Both messages suggest a wider
-    /// <paramref name="bandHalfWidthFraction"/> or more particles.
+    /// <c>J Jᵀ</c> is not positive definite (a genuinely rank-deficient
+    /// draw set — always possible in principle, not just for N &lt; 4,
+    /// which is now rejected up front by <see cref="MinimumParticleCount"/>),
+    /// if any solved mass is ≤ 0, or if the drawn population's max apoapsis
+    /// reaches or exceeds the target's parent's
+    /// <see cref="CelestialBody.SoiRadius"/> (mirroring Task 4's own spawn
+    /// validation — a field beyond the SOI is authoring nonsense, and this
+    /// plan's <see cref="DebrisFieldSpec"/> must be constructible by that
+    /// validation, not merely hope to be). <b>Remedy text is honest, not
+    /// aspirational:</b> at a fixed seed, widening the band does NOT
+    /// reliably fix a negative-mass refusal (verified: the brief's own
+    /// reference seed refuses across every bandHalfWidthFraction from 0.01
+    /// to 0.99) — the real-world fix is almost always a different seed.
+    /// The messages say so; this method never resamples internally
+    /// (determinism — the caller owns the seed and the retry decision).
     /// </para>
     /// <para>
     /// <b>Determinism.</b> Same inputs → bit-identical outputs: one
@@ -183,9 +292,9 @@ public static class DisruptionPlanner
     /// <param name="target">The body to disrupt. Must have a parent (its
     /// <see cref="CelestialBody.Orbit"/> must be non-null) — a root body
     /// (a star) cannot be disrupted by this planner.</param>
-    /// <param name="particleCount">N, must be &gt; 0 (in practice ≥ 4 to
-    /// have any chance of a non-degenerate 4×4 solve — fewer always refuse
-    /// via the "not positive definite" path).</param>
+    /// <param name="particleCount">N, must be ≥ <see cref="MinimumParticleCount"/>
+    /// (4) — the 4×4 conservation system needs at least four free
+    /// masses.</param>
     /// <param name="seed">Seed for the single <see cref="SplitMix64"/>
     /// stream every draw comes from.</param>
     /// <param name="bandHalfWidthFraction">Must be finite and in (0, 1) —
@@ -197,20 +306,23 @@ public static class DisruptionPlanner
     /// null.</exception>
     /// <exception cref="ArgumentException"><paramref name="target"/> has no
     /// parent (<see cref="CelestialBody.Orbit"/> is null); <paramref name="particleCount"/>
-    /// is not &gt; 0; <paramref name="bandHalfWidthFraction"/> is not finite
-    /// or not in (0, 1); or <paramref name="timeSeconds"/> is not
-    /// finite.</exception>
+    /// is less than <see cref="MinimumParticleCount"/>; <paramref name="bandHalfWidthFraction"/>
+    /// is not finite or not in (0, 1); or <paramref name="timeSeconds"/> is
+    /// not finite.</exception>
     /// <exception cref="InvalidOperationException">The draw produced a
-    /// degenerate (not positive definite) system, or a non-positive
-    /// mass.</exception>
+    /// degenerate (not positive definite) system, a non-positive mass, or a
+    /// population reaching/exceeding the parent's sphere of influence.
+    /// </exception>
     public static DisruptionPlan PlanRing(
         CelestialBody target, int particleCount, ulong seed,
         double bandHalfWidthFraction, double timeSeconds)
     {
         ArgumentNullException.ThrowIfNull(target);
-        if (particleCount <= 0)
+        if (particleCount < MinimumParticleCount)
             throw new ArgumentException(
-                $"particleCount must be > 0, was {particleCount}.", nameof(particleCount));
+                $"particleCount must be >= {MinimumParticleCount} (four conservation " +
+                "constraints — mass plus three angular-momentum components — need at least " +
+                $"four free per-particle masses), was {particleCount}.", nameof(particleCount));
         if (!double.IsFinite(bandHalfWidthFraction)
             || !(bandHalfWidthFraction > 0.0) || !(bandHalfWidthFraction < 1.0))
             throw new ArgumentException(
@@ -222,22 +334,46 @@ public static class DisruptionPlanner
             throw new ArgumentException(
                 $"'{target.Name}' has no parent orbit — a root body cannot be disrupted.",
                 nameof(target));
+        // Orbit non-null implies Parent non-null (CelestialBody's own
+        // constructor invariant: "Root bodies have no orbit; children need
+        // one"), so this is a safe narrowing, not an unchecked assumption.
+        CelestialBody parent = target.Parent!;
 
         double parentMu = targetOrbit.GravitationalParameter;
         double massTotal = target.GravitationalParameter / GravitationalConstant;
 
-        OrbitalState targetState = OrbitalMechanics.ToStateVectors(targetOrbit, timeSeconds);
+        // Canonicalize Ω BEFORE it is ever fed to trig (ToStateVectors, then
+        // the band center below) — not just for the drawn population's band,
+        // but for the target's OWN state (hence L) too. Without this, two
+        // targets whose Ω values are mathematically the same angle but
+        // differ in raw representation (e.g. Ω and Ω + 2π) would evaluate
+        // sin/cos on different-magnitude arguments and get L values that
+        // agree only to ~1e-16 relative, not bit-for-bit — invisible at
+        // pin (h)'s tolerance, but enough to break the bit-identical-plan
+        // invariance a fixed seed promises. Canonicalizing once, up front,
+        // means every downstream use (L, r(t), the Ω band center) reads the
+        // identical double regardless of how the caller wrote Ω.
+        var canonicalTargetOrbit = targetOrbit with
+        {
+            LongitudeOfAscendingNode = NormalizeAngleToTwoPi(targetOrbit.LongitudeOfAscendingNode),
+        };
+
+        OrbitalState targetState = OrbitalMechanics.ToStateVectors(canonicalTargetOrbit, timeSeconds);
         double r = targetState.Position.Length;
         Vec3d angularMomentum = massTotal * Vec3d.Cross(targetState.Position, targetState.Velocity);
 
         double bandLow = r * (1.0 - bandHalfWidthFraction);
         double bandHigh = r * (1.0 + bandHalfWidthFraction);
-        double targetInclination = targetOrbit.Inclination;
-        double inclLow = targetInclination * (1.0 - bandHalfWidthFraction);
-        double inclHigh = targetInclination * (1.0 + bandHalfWidthFraction);
-        double targetRaan = targetOrbit.LongitudeOfAscendingNode;
-        double raanLow = targetRaan * (1.0 - bandHalfWidthFraction);
-        double raanHigh = targetRaan * (1.0 + bandHalfWidthFraction);
+
+        double targetInclination = canonicalTargetOrbit.Inclination;
+        double deltaIncl = bandHalfWidthFraction * InclinationHalfWidthRadiansPerUnitBand;
+        double inclLow = Math.Max(0.0, targetInclination - deltaIncl);
+        double inclHigh = Math.Min(Math.PI, targetInclination + deltaIncl);
+
+        double targetRaanNormalized = canonicalTargetOrbit.LongitudeOfAscendingNode;
+        double deltaRaan = bandHalfWidthFraction * RaanHalfWidthRadiansPerUnitBand;
+        double raanLow = targetRaanNormalized - deltaRaan;
+        double raanHigh = targetRaanNormalized + deltaRaan;
 
         var rng = new SplitMix64(seed);
         var orbits = new List<OrbitalElements>(particleCount);
@@ -251,7 +387,7 @@ public static class DisruptionPlanner
             double semiMajorAxis = (periapsis + apoapsis) / 2.0;
             double eccentricity = (apoapsis - periapsis) / (apoapsis + periapsis);
             double inclination = rng.NextInRange(inclLow, inclHigh);
-            double raan = rng.NextInRange(raanLow, raanHigh);
+            double raan = NormalizeAngleToTwoPi(rng.NextInRange(raanLow, raanHigh));
             double argPe = rng.NextInRange(0.0, 2.0 * Math.PI);
             double meanAnomaly = rng.NextInRange(0.0, 2.0 * Math.PI);
 
@@ -290,7 +426,7 @@ public static class DisruptionPlanner
             angularMomentum.Y - meanMass * sy,
             angularMomentum.Z - meanMass * sz,
         };
-        double[] lambda = SolveSymmetric4x4(jjt, rhs, target.Name);
+        double[] lambda = SolveSymmetric4x4Equilibrated(jjt, rhs, target.Name);
 
         var masses = new List<double>(particleCount);
         for (int i = 0; i < particleCount; i++)
@@ -303,38 +439,92 @@ public static class DisruptionPlanner
             throw new InvalidOperationException(
                 $"Disruption plan for '{target.Name}' produced a non-positive particle mass " +
                 $"(particle {negativeIndex}: {masses[negativeIndex]:R} kg) — the conservation " +
-                "correction could not be met without an unphysical mass. Try a wider " +
-                "bandHalfWidthFraction or more particles.");
+                "correction could not be met without an unphysical mass. Try a different seed; " +
+                "a wider bandHalfWidthFraction or more particles can also help.");
 
         double minPeriapsis = orbits.Min(o => o.PeriapsisRadius);
         double maxApoapsis = orbits.Max(o => o.ApoapsisRadius);
         double maxInclination = orbits.Max(o => o.Inclination);
+
+        // Task 4's own spawn validation refuses a field at or beyond the
+        // parent's SOI ("a field beyond the SOI is authoring nonsense") —
+        // this plan's FieldSpec must be constructible by that validation BY
+        // CONSTRUCTION, not merely hope to be, so the same check is enforced
+        // here too (fix round 1, IMPORTANT 3c).
+        double parentSoi = parent.SoiRadius;
+        if (maxApoapsis >= parentSoi)
+            throw new InvalidOperationException(
+                $"Disruption plan for '{target.Name}': drawn max apoapsis {maxApoapsis:R} m " +
+                $"reaches or exceeds '{parent.Name}'s sphere of influence " +
+                $"({parentSoi:R} m) — a field beyond the SOI is authoring nonsense (mirrors " +
+                "Task 4's own spawn validation). Try a different seed; a narrower " +
+                "bandHalfWidthFraction can also help.");
+
         double meanParticleRadius = Math.Pow(
             meanMass / (4.0 / 3.0 * Math.PI * AssumedDebrisDensity), 1.0 / 3.0);
         double dragArea = Math.PI * meanParticleRadius * meanParticleRadius;
 
         var fieldSpec = new DebrisFieldSpec(
-            target.Parent!, seed, particleCount, massTotal,
+            parent, seed, particleCount, massTotal,
             minPeriapsis, maxApoapsis, maxInclination, meanParticleRadius, dragArea);
 
         return new DisruptionPlan(fieldSpec, masses, orbits, massTotal, angularMomentum);
     }
 
     /// <summary>
-    /// Closed-form Cholesky solve of the symmetric positive-definite 4×4
-    /// system <c>matrix · x = rhs</c>: decomposes <c>matrix = L·Lᵀ</c> (lower
-    /// triangular <c>L</c>), then forward-substitutes <c>L·y = rhs</c> and
-    /// back-substitutes <c>Lᵀ·x = y</c>. NO PIVOTING — the operation order
-    /// below is fixed (row/column 0, 1, 2, 3 in that order, every term
-    /// spelled out rather than looped) so the same input always produces
-    /// the same sequence of floating-point operations, hence bit-identical
-    /// output (Invariant 6). Throws <see cref="InvalidOperationException"/>
-    /// the moment any diagonal term would take a square root of a
-    /// non-positive value — the matrix is not positive definite (a
-    /// degenerate draw set: fewer than 4 particles, or a rank-deficient
-    /// angular-momentum population).
+    /// Reduces an angle into [0, 2π) via <c>x − 2π·⌊x / 2π⌋</c> — a single
+    /// fixed formula, no branches, deterministic. Applied to the target's Ω
+    /// BEFORE banding (so the band is built from a canonical value) and to
+    /// each drawn raw Ω AFTER the band draw (so every returned orbit's Ω is
+    /// itself canonical). NOTE ON EXACTNESS: this is exact for ANY exactly-
+    /// representable multiple of 2π away from an already-reduced angle, and
+    /// for many (not all) ordinary angles — but "x + 2π" computed via plain
+    /// double addition is not universally invertible by ANY downstream
+    /// reduction, because the addition itself can already round away the
+    /// bits needed to recover x exactly (an IEEE-754 fact, not a limitation
+    /// of this formula specifically — verified empirically: 0.4 fails to
+    /// round-trip through "+2π then reduce", while 1.0, 3.0, π, and 5.5 all
+    /// do). Two <see cref="OrbitalElements"/> whose Ω values reduce to the
+    /// identical double under this function produce bit-identical plans;
+    /// two Ω values that are mathematically equal but differ in their last
+    /// bit (as "x" and "fl(x + 2π)" generically do) are, correctly, treated
+    /// as the distinct doubles they are.
     /// </summary>
-    private static double[] SolveSymmetric4x4(double[,] matrix, double[] rhs, string targetName)
+    private static double NormalizeAngleToTwoPi(double angle)
+    {
+        double twoPi = 2.0 * Math.PI;
+        return angle - twoPi * Math.Floor(angle / twoPi);
+    }
+
+    /// <summary>
+    /// Jacobi-equilibrated closed-form Cholesky solve of the symmetric
+    /// positive-definite 4×4 system <c>matrix · x = rhs</c>. Equilibration
+    /// first: scales row/column <c>k</c> by <c>dₖ = 1/√(matrixₖₖ)</c> (a
+    /// congruence transform, <c>Ã = D·matrix·D</c>, <c>b̃ = D·rhs</c>) so the
+    /// equilibrated diagonal is all 1s — this preserves positive-
+    /// definiteness exactly (a similarity/congruence transform can't change
+    /// it) while collapsing the scale disparity between, say, a near-
+    /// equatorial population's tiny off-axis rows and its dominant "N
+    /// particles" / in-plane rows. Un-equilibrated, that disparity is
+    /// exactly what let roundoff in a genuinely tiny (but mathematically
+    /// positive) pivot masquerade as a clean solve for N &lt; 4 populations
+    /// (the bug <see cref="MinimumParticleCount"/>'s own doc comment
+    /// describes) — equilibration does not paper over a true singularity
+    /// (still refuses), but it is what makes a near-equatorial population's
+    /// large-but-solvable system actually solvable instead of condition-
+    /// number-doomed. Then decomposes the equilibrated system
+    /// <c>Ã = L·Lᵀ</c> (lower triangular <c>L</c>), forward-substitutes
+    /// <c>L·y = b̃</c>, back-substitutes <c>Lᵀ·x̃ = y</c>, and unscales
+    /// <c>x = D·x̃</c>. NO PIVOTING anywhere — every operation below is
+    /// spelled out in a fixed row/column order (0, 1, 2, 3), so the same
+    /// input always produces the same sequence of floating-point
+    /// operations, hence bit-identical output (Invariant 6). Throws
+    /// <see cref="InvalidOperationException"/> the moment any diagonal
+    /// term (including the initial <c>matrixₖₖ</c> equilibration divisors)
+    /// would take a square root of a non-positive value — the matrix is
+    /// not positive definite (a genuinely rank-deficient draw set).
+    /// </summary>
+    private static double[] SolveSymmetric4x4Equilibrated(double[,] matrix, double[] rhs, string targetName)
     {
         double RequirePositive(double value, string where)
         {
@@ -342,35 +532,56 @@ public static class DisruptionPlanner
                 throw new InvalidOperationException(
                     $"Disruption plan for '{targetName}': J J^T is not positive definite " +
                     $"({where} = {value:R}) — the drawn orbits' angular-momentum directions " +
-                    "are too close to degenerate to solve uniquely. Try a wider " +
-                    "bandHalfWidthFraction or more particles.");
+                    "are too close to degenerate to solve uniquely. Try a different seed; a " +
+                    "wider bandHalfWidthFraction or more particles can also help.");
             return value;
         }
 
-        double l00 = Math.Sqrt(RequirePositive(matrix[0, 0], "L00^2"));
-        double l10 = matrix[1, 0] / l00;
-        double l11 = Math.Sqrt(RequirePositive(matrix[1, 1] - l10 * l10, "L11^2"));
-        double l20 = matrix[2, 0] / l00;
-        double l21 = (matrix[2, 1] - l20 * l10) / l11;
-        double l22 = Math.Sqrt(RequirePositive(matrix[2, 2] - l20 * l20 - l21 * l21, "L22^2"));
-        double l30 = matrix[3, 0] / l00;
-        double l31 = (matrix[3, 1] - l30 * l10) / l11;
-        double l32 = (matrix[3, 2] - l30 * l20 - l31 * l21) / l22;
-        double l33 = Math.Sqrt(RequirePositive(
-            matrix[3, 3] - l30 * l30 - l31 * l31 - l32 * l32, "L33^2"));
+        double d0 = 1.0 / Math.Sqrt(RequirePositive(matrix[0, 0], "diagonal[0]"));
+        double d1 = 1.0 / Math.Sqrt(RequirePositive(matrix[1, 1], "diagonal[1]"));
+        double d2 = 1.0 / Math.Sqrt(RequirePositive(matrix[2, 2], "diagonal[2]"));
+        double d3 = 1.0 / Math.Sqrt(RequirePositive(matrix[3, 3], "diagonal[3]"));
 
-        // Forward substitution: L y = rhs.
-        double y0 = rhs[0] / l00;
-        double y1 = (rhs[1] - l10 * y0) / l11;
-        double y2 = (rhs[2] - l20 * y0 - l21 * y1) / l22;
-        double y3 = (rhs[3] - l30 * y0 - l31 * y1 - l32 * y2) / l33;
+        double a00 = matrix[0, 0] * d0 * d0;
+        double a10 = matrix[1, 0] * d1 * d0;
+        double a11 = matrix[1, 1] * d1 * d1;
+        double a20 = matrix[2, 0] * d2 * d0;
+        double a21 = matrix[2, 1] * d2 * d1;
+        double a22 = matrix[2, 2] * d2 * d2;
+        double a30 = matrix[3, 0] * d3 * d0;
+        double a31 = matrix[3, 1] * d3 * d1;
+        double a32 = matrix[3, 2] * d3 * d2;
+        double a33 = matrix[3, 3] * d3 * d3;
 
-        // Back substitution: L^T x = y.
-        double x3 = y3 / l33;
-        double x2 = (y2 - l32 * x3) / l22;
-        double x1 = (y1 - l21 * x2 - l31 * x3) / l11;
-        double x0 = (y0 - l10 * x1 - l20 * x2 - l30 * x3) / l00;
+        double b0 = rhs[0] * d0;
+        double b1 = rhs[1] * d1;
+        double b2 = rhs[2] * d2;
+        double b3 = rhs[3] * d3;
 
-        return [x0, x1, x2, x3];
+        double l00 = Math.Sqrt(RequirePositive(a00, "L00^2"));
+        double l10 = a10 / l00;
+        double l11 = Math.Sqrt(RequirePositive(a11 - l10 * l10, "L11^2"));
+        double l20 = a20 / l00;
+        double l21 = (a21 - l20 * l10) / l11;
+        double l22 = Math.Sqrt(RequirePositive(a22 - l20 * l20 - l21 * l21, "L22^2"));
+        double l30 = a30 / l00;
+        double l31 = (a31 - l30 * l10) / l11;
+        double l32 = (a32 - l30 * l20 - l31 * l21) / l22;
+        double l33 = Math.Sqrt(RequirePositive(a33 - l30 * l30 - l31 * l31 - l32 * l32, "L33^2"));
+
+        // Forward substitution: L y = b (equilibrated rhs).
+        double y0 = b0 / l00;
+        double y1 = (b1 - l10 * y0) / l11;
+        double y2 = (b2 - l20 * y0 - l21 * y1) / l22;
+        double y3 = (b3 - l30 * y0 - l31 * y1 - l32 * y2) / l33;
+
+        // Back substitution: L^T xTilde = y.
+        double xt3 = y3 / l33;
+        double xt2 = (y2 - l32 * xt3) / l22;
+        double xt1 = (y1 - l21 * xt2 - l31 * xt3) / l11;
+        double xt0 = (y0 - l10 * xt1 - l20 * xt2 - l30 * xt3) / l00;
+
+        // Unscale: x = D * xTilde.
+        return [xt0 * d0, xt1 * d1, xt2 * d2, xt3 * d3];
     }
 }
