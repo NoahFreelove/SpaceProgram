@@ -226,22 +226,66 @@ public static class DisruptionPlanner
     /// them would change nothing about solvability.
     /// </para>
     /// <para>
-    /// <b>Known residual limitation (honesty, not fudging):</b> even with
-    /// this fix, an EXACTLY equatorial target's own Lx = Lz = 0 is hard to
-    /// hit at the SAME <c>bandHalfWidthFraction</c> conventionally used
-    /// elsewhere (0.1): the Ω band at that width isn't wide enough to
-    /// include a sign change in sin/cos(Ω), so the population's off-axis
-    /// contributions share one sign and cannot cancel to exactly zero
-    /// without the correction going negative — measured 0/500 successes
-    /// across N ∈ {8, 16, 32} at bandHalfWidthFraction ∈ {0.1, 0.3, 0.5}.
-    /// At bandHalfWidthFraction ≈ 0.7–0.9 the Ω band is wide enough to span
-    /// both signs and 15–30% of seeds succeed (see
-    /// <c>DisruptionPlannerTests.PlanRing_EquatorialTarget_SucceedsAndConserves</c>,
-    /// which pins a working (seed, bandHalfWidthFraction) pair with its
-    /// measured residual). This is a property of the physical problem (an
-    /// exact zero target is a measure-zero event for a random draw to hit
-    /// without deliberate cancellation, not a bug), not something
-    /// equilibration alone fixes.
+    /// <b>The degenerate-pole rule (fix round 2 — corrects an earlier,
+    /// mistaken "wide band" workaround).</b> An EXACTLY equatorial target
+    /// (i₀ = 0 — the spec's own headline "shatter a body into a ring" case)
+    /// has no ascending node: Ω is not merely small there, it is physically
+    /// MEANINGLESS. Banding a meaningless coordinate around a value that
+    /// doesn't mean anything manufactures an artificial one-sided tilt fan
+    /// — every particle's off-axis angular-momentum contribution pushed the
+    /// same direction — which is what made the exactly-equatorial case
+    /// nearly unsolvable at the conventional bandHalfWidthFraction (0.1)
+    /// in an earlier version of this method. An earlier fix round shipped a
+    /// "use a much wider band instead" workaround (bandHalfWidthFraction ≈
+    /// 0.9); review correctly rejected this as treating the symptom, not
+    /// the cause, and the reviewer's own sweep proved the real fix: draw Ω
+    /// freely over the FULL [0, 2π) — not the banded range — whenever the
+    /// inclination band's lower edge touches the pole, i.e. <c>i₀ ≤ Δi</c>
+    /// (a plain double comparison, no epsilon — this is an exact boundary
+    /// test on the band construction itself, not a "nearly zero" heuristic
+    /// on the physical inclination). With that one change, the
+    /// CONVENTIONAL bandHalfWidthFraction = 0.1 works for an i = 0 target —
+    /// no solver change, no wide-band workaround (see
+    /// <c>DisruptionPlannerTests.PlanRing_EquatorialTarget_SucceedsAndConserves_HeadlineRingCase</c>,
+    /// which pins the first seed (swept from 0 upward, deterministically)
+    /// that succeeds at N = 8, bandHalfWidthFraction = 0.1).
+    /// </para>
+    /// <para>
+    /// <b>Two distinct failure mechanisms for a fixed seed (fix round 2
+    /// correction — the earlier "no sign change in sin/cos(Ω)" explanation
+    /// was itself wrong).</b> Re-swept the negative-mass reference case
+    /// (seed 42, i₀ = 0.0895) across bandHalfWidthFraction 0.01–0.99 in
+    /// steps of 0.01 against the FINAL code (including the degenerate-pole
+    /// rule above — note that rule fires here too once Δi = f · 0.25
+    /// exceeds i₀, i.e. roughly f &gt; 0.358, so this target is pole-
+    /// degenerate at the wider end of the swept range, not "never" as an
+    /// earlier draft of this comment claimed), and independently classified
+    /// every failure via a linear-feasibility check (does ANY positive-mass
+    /// point exist satisfying the same 4 linear constraints, not just the
+    /// closed-form minimum-norm one — equivalent to asking whether the
+    /// target's specific angular momentum lies in the convex hull of the
+    /// drawn population's own). Result: 21 of 99 values succeed, forming
+    /// the contiguous band [0.15, 0.35]. Of the 78 failures, two DIFFERENT
+    /// things are happening, and neither is "the Ω band lacks a sign
+    /// change" (false: at, e.g., f = 0.5, ΔΩ = 0.5π ≈ 90°, comfortably
+    /// spanning both signs of sin/cos already — and past f ≈ 0.358, Ω is
+    /// drawn fully free regardless): 9 values (f ∈ [0.01, 0.09], a clean
+    /// contiguous band) are genuinely INFEASIBLE — no positive-mass
+    /// assignment exists at all, because the target's specific angular
+    /// momentum falls outside the convex hull the drawn population's own
+    /// angular-momentum directions can reach; 69 values (everything else —
+    /// f ∈ [0.10, 0.14] ∪ [0.36, 0.99]) ARE feasible — a positive-mass
+    /// solution exists — but the specific closed-form minimum-norm point
+    /// this method returns isn't it. There is no clean "narrow band →
+    /// infeasible, wide band → min-norm-only" split; the infeasible values
+    /// are a narrow band immediately below the success band, not "small f
+    /// in general." (The feasibility check itself needed its own fix mid-
+    /// investigation: mixing M ~ 10²² and L ~ 10³³ directly with ℓ
+    /// components ~ 10¹⁰–10¹¹ in one linear-program tableau gave numerically
+    /// meaningless results — normalizing to a per-unit-mass target first,
+    /// same spirit as this method's own Jacobi equilibration, fixed it.)
+    /// The refusal message therefore leads with "try a different seed" —
+    /// see below.
     /// </para>
     /// <para>
     /// <b>Mass solve.</b> Elements per particle use the PARENT's μ (the body
@@ -277,11 +321,19 @@ public static class DisruptionPlanner
     /// plan's <see cref="DebrisFieldSpec"/> must be constructible by that
     /// validation, not merely hope to be). <b>Remedy text is honest, not
     /// aspirational:</b> at a fixed seed, widening the band does NOT
-    /// reliably fix a negative-mass refusal (verified: the brief's own
-    /// reference seed refuses across every bandHalfWidthFraction from 0.01
-    /// to 0.99) — the real-world fix is almost always a different seed.
-    /// The messages say so; this method never resamples internally
-    /// (determinism — the caller owns the seed and the retry decision).
+    /// reliably fix a negative-mass refusal — verified (fix round 2
+    /// correction: an earlier claim that the brief's own reference seed
+    /// "refuses across every bandHalfWidthFraction from 0.01 to 0.99" was
+    /// simply wrong; re-swept and it actually succeeds for 21 of 99 values
+    /// forming the contiguous band bandHalfWidthFraction ∈ [0.15, 0.35] —
+    /// see the "two distinct failure mechanisms" remark above). The honest
+    /// claim is narrower: widening the band is not a RELIABLE fix (78 of 99
+    /// swept values still fail, including nearly all of the wider half of
+    /// the range, and the successful band's exact location is not
+    /// predictable without sweeping) — the real-world remedy that always
+    /// works eventually is trying a different seed, so the message leads
+    /// with that. This method never resamples internally (determinism —
+    /// the caller owns the seed and the retry decision).
     /// </para>
     /// <para>
     /// <b>Determinism.</b> Same inputs → bit-identical outputs: one
@@ -367,13 +419,39 @@ public static class DisruptionPlanner
 
         double targetInclination = canonicalTargetOrbit.Inclination;
         double deltaIncl = bandHalfWidthFraction * InclinationHalfWidthRadiansPerUnitBand;
-        double inclLow = Math.Max(0.0, targetInclination - deltaIncl);
-        double inclHigh = Math.Min(Math.PI, targetInclination + deltaIncl);
+        // Math.Clamp (not separate Max/Min on each end) so an authoring
+        // error putting targetInclination outside [0, π] cannot invert
+        // these bounds — Clamp is monotonic, so inclLow <= inclHigh is
+        // preserved regardless (fix round 2 fold-in; out-of-scope hygiene
+        // note from review, not a scenario this method's own contract
+        // otherwise produces).
+        double inclLow = Math.Clamp(targetInclination - deltaIncl, 0.0, Math.PI);
+        double inclHigh = Math.Clamp(targetInclination + deltaIncl, 0.0, Math.PI);
+
+        // Degenerate-pole rule (fix round 2 adjudication): when the
+        // inclination band's lower edge would touch (or has already
+        // touched) zero, Ω is physically meaningless there — there is no
+        // ascending node for an equatorial orbit, so a plane that close to
+        // equatorial has no well-defined "longitude of ascending node" to
+        // band around. Banding Ω anyway manufactures an artificial
+        // one-sided tilt fan (every particle's off-axis contribution
+        // pushed the same direction), which is what made an exactly
+        // equatorial target nearly unsolvable — not a property of the
+        // physics, an artifact of banding a meaningless coordinate. Fix:
+        // when i₀ ≤ Δi (plain double compare, no epsilon — this is an exact
+        // boundary test, not a "nearly zero" heuristic), draw Ω uniformly
+        // over the full [0, 2π) instead of the banded range. Verified
+        // empirically (see DisruptionPlannerTests' equatorial headline
+        // test and its own doc comment): this alone restores the
+        // conventional bandHalfWidthFraction=0.1 as workable for an i=0
+        // target, no solver change required.
+        bool inclinationTouchesDegeneratePole = targetInclination <= deltaIncl;
 
         double targetRaanNormalized = canonicalTargetOrbit.LongitudeOfAscendingNode;
         double deltaRaan = bandHalfWidthFraction * RaanHalfWidthRadiansPerUnitBand;
         double raanLow = targetRaanNormalized - deltaRaan;
         double raanHigh = targetRaanNormalized + deltaRaan;
+        double twoPi = 2.0 * Math.PI;
 
         var rng = new SplitMix64(seed);
         var orbits = new List<OrbitalElements>(particleCount);
@@ -387,7 +465,9 @@ public static class DisruptionPlanner
             double semiMajorAxis = (periapsis + apoapsis) / 2.0;
             double eccentricity = (apoapsis - periapsis) / (apoapsis + periapsis);
             double inclination = rng.NextInRange(inclLow, inclHigh);
-            double raan = NormalizeAngleToTwoPi(rng.NextInRange(raanLow, raanHigh));
+            double raan = inclinationTouchesDegeneratePole
+                ? rng.NextInRange(0.0, twoPi)
+                : NormalizeAngleToTwoPi(rng.NextInRange(raanLow, raanHigh));
             double argPe = rng.NextInRange(0.0, 2.0 * Math.PI);
             double meanAnomaly = rng.NextInRange(0.0, 2.0 * Math.PI);
 

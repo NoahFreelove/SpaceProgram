@@ -15,7 +15,7 @@ namespace Engine.Sim.Tests;
 /// <remarks>
 /// <para>
 /// Reference: tools/gen_disruption_reference.py (CPython 3.12), captured
-/// 2026-08-03, FIX ROUND 1 (post-review). Every case below uses a 3-level
+/// 2026-08-03, FIX ROUND 2 (post-review). Every case below uses a 3-level
 /// Sun → Earth → Luna hierarchy (real-ish orbital parameters) so that
 /// Earth — the disrupted body's parent, and thus the debris ring's own
 /// parent — has a FINITE <see cref="CelestialBody.SoiRadius"/> to validate
@@ -38,11 +38,14 @@ namespace Engine.Sim.Tests;
 /// making J Jᵀ genuinely rank-deficient (not merely N &lt; 4, which is now
 /// rejected up front as an argument error) — refuses via the "not positive
 /// definite" path.</item>
-/// <item>i=0 (exactly equatorial target), seed=129, N=8,
-/// bandHalfWidthFraction=0.9: the spec's own headline "shatter a body into
-/// a ring" case. Requires a much wider band than the conventional 0.1 —
-/// see the generator's own note on why (Ω band width, not equilibration,
-/// is the limiting factor for an exactly-zero off-axis target).</item>
+/// <item>i=0 (exactly equatorial target), N=8, bandHalfWidthFraction=0.1
+/// (the CONVENTIONAL band, fix round 2 — an earlier round shipped
+/// bandHalfWidthFraction=0.9 as a "wide band" workaround; review correctly
+/// rejected it and identified the real fix, the degenerate-pole rule on
+/// <see cref="DisruptionPlanner.PlanRing"/>): the spec's own headline
+/// "shatter a body into a ring" case. Seed swept from 0 upward
+/// deterministically; first success is seed=35 (40 of the first 500 seeds
+/// succeed).</item>
 /// </list>
 /// </para>
 /// </remarks>
@@ -133,18 +136,23 @@ public class DisruptionPlannerTests
     private const double ReferenceMaxApoapsis = 414889865.61193645;
     private const double ReferenceMaxInclination = 0.10683242550974456;
 
-    // Reference masses for the equatorial headline case (i=0, seed=129,
-    // N=8, bandHalfWidthFraction=0.9).
+    // Reference masses for the equatorial headline case (i=0, N=8,
+    // bandHalfWidthFraction=0.1 — the CONVENTIONAL band, fix round 2).
+    // Seed=35 is the FIRST success sweeping from seed=0 upward (40 of the
+    // first 500 seeds succeed) — see
+    // PlanRing_EquatorialTarget_SucceedsAndConserves_HeadlineRingCase.
+    private const ulong EquatorialFirstSuccessSeed = 35UL;
+
     private static readonly double[] ReferenceEquatorialMasses =
     [
-        9.65231261742719e+21,
-        8.5356974281548e+21,
-        9.079288552731912e+21,
-        9.5979799720993e+21,
-        1.0065248394370762e+22,
-        8.548350911507972e+21,
-        8.441352994933378e+21,
-        9.49900796605368e+21,
+        2.42976664942637e+21,
+        5.202238992171e+21,
+        5.812292373459488e+21,
+        8.11023708980182e+21,
+        1.9512344357789615e+22,
+        1.5185838161365268e+22,
+        3.1572625955313743e+21,
+        1.4009258617733814e+22,
     ];
 
     // ---- happy path: bit-exact vs. the Python reference --------------------
@@ -285,18 +293,27 @@ public class DisruptionPlannerTests
     {
         // The spec's own headline "shatter a body into a ring" scenario: an
         // exactly-equatorial target, so L's off-axis components are EXACTLY
-        // zero (not just small). Requires bandHalfWidthFraction=0.9, not
-        // the conventional 0.1 used elsewhere — see the generator's own
-        // note (and DisruptionPlanner.PlanRing's XML docs) for why: at 0.1,
-        // 0.3, or 0.5 this exact case refuses for essentially every seed
-        // tried (0/500 across N in {8,16,32}), because the Ω band isn't
-        // wide enough to include a sign change in sin/cos(Ω), so the
-        // population's off-axis ell components share one sign and cannot
-        // cancel a zero target without a negative mass. At 0.9 the band is
-        // wide enough and this seed succeeds with a comfortable margin.
+        // zero (not just small).
+        //
+        // Fix round 2 (adjudicated): an earlier round shipped
+        // bandHalfWidthFraction=0.9 here as a "wide band" workaround; review
+        // rejected it and identified the actual cause — at i0=0 there is no
+        // ascending node, so Ω is not merely small, it is PHYSICALLY
+        // MEANINGLESS, and banding a meaningless coordinate manufactures an
+        // artificial one-sided tilt fan. DisruptionPlanner.PlanRing now
+        // draws Ω freely over [0, 2π) whenever the inclination band touches
+        // the degenerate pole (i0 <= deltaI), which restores the
+        // CONVENTIONAL bandHalfWidthFraction=0.1 used everywhere else in
+        // this file. No solver change was needed.
+        //
+        // Seed swept deterministically from 0 upward (not cherry-picked for
+        // margin): seed=35 is the FIRST success, and 40 of the first 500
+        // seeds succeed at N=8, bandHalfWidthFraction=0.1 — see the fix
+        // round 2 report for the full sweep.
         (_, CelestialBody luna) = NewWorld(EquatorialSystemJson);
 
-        DisruptionPlan plan = DisruptionPlanner.PlanRing(luna, 8, 129UL, 0.9, TimeSeconds);
+        DisruptionPlan plan = DisruptionPlanner.PlanRing(
+            luna, 8, EquatorialFirstSuccessSeed, BandHalfWidthFraction, TimeSeconds);
 
         Assert.Equal(8, plan.ParticleMasses.Count);
         for (int i = 0; i < ReferenceEquatorialMasses.Length; i++)
@@ -315,13 +332,44 @@ public class DisruptionPlannerTests
             achieved += plan.ParticleMasses[i] * ell;
         }
         double relativeError = (achieved - plan.PlannedAngularMomentum).Length / plan.PlannedAngularMomentum.Length;
-        // Measured residual ~6.4e-18 — about 1.5e7x margin inside pin (h)'s
+        // Measured residual ~5.3e-15 — about 1.9e4x margin inside pin (h)'s
         // 1e-10 bound.
         Assert.True(relativeError < 1e-10, $"relative L error = {relativeError}");
 
         double achievedMass = plan.ParticleMasses.Sum();
         double relativeMassError = Math.Abs(achievedMass - plan.PlannedTotalMass) / plan.PlannedTotalMass;
         Assert.True(relativeMassError < 1e-12, $"relative mass error = {relativeMassError}");
+    }
+
+    [Fact]
+    public void PlanRing_EquatorialTarget_SeedSweepFromZero_MatchesRecordedCount()
+    {
+        // Pins the sweep evidence itself, not just its result: the same
+        // deterministic sweep (seed 0..499) that found seed=35 as the first
+        // success and 40 total successes — re-run here so a future change
+        // to the degenerate-pole rule or the solver shows up as a test
+        // failure, not just a stale comment.
+        (_, CelestialBody luna) = NewWorld(EquatorialSystemJson);
+
+        int firstSuccess = -1;
+        int successCount = 0;
+        for (ulong seed = 0; seed < 500; seed++)
+        {
+            try
+            {
+                DisruptionPlanner.PlanRing(luna, 8, seed, BandHalfWidthFraction, TimeSeconds);
+                successCount++;
+                if (firstSuccess < 0) firstSuccess = (int)seed;
+            }
+            catch (InvalidOperationException)
+            {
+                // Expected for most seeds — a random draw hitting an exact
+                // zero angular-momentum target is not the common case.
+            }
+        }
+
+        Assert.Equal((int)EquatorialFirstSuccessSeed, firstSuccess);
+        Assert.Equal(40, successCount);
     }
 
     // ---- Omega-origin invariance (fix round 1, IMPORTANT 3a) ----------------
@@ -379,9 +427,18 @@ public class DisruptionPlannerTests
                 luna, ReferenceParticleCount, NegativeMassSeed, BandHalfWidthFraction, TimeSeconds));
 
         Assert.Contains("non-positive", ex.Message, StringComparison.OrdinalIgnoreCase);
-        // Honesty fix (round 1, IMPORTANT 4): the PRIMARY remedy is a
-        // different seed, not a wider band (widening the band at THIS seed
-        // never succeeds — verified across bandHalfWidthFraction 0.01-0.99).
+        // Honesty fix (round 1, IMPORTANT 4; corrected round 2, NEW FINDING
+        // 1): the PRIMARY remedy is a different seed. An earlier claim that
+        // this seed "refuses across every bandHalfWidthFraction from 0.01
+        // to 0.99" was simply WRONG — re-swept against the FINAL code
+        // (bandHalfWidthFraction 0.01-0.99, step 0.01) and it actually
+        // succeeds for 21 of 99 values, forming the contiguous band
+        // [0.15, 0.35]. The honest claim is narrower: widening the band is
+        // not a RELIABLE fix (78 of 99 values still fail — 9 genuinely
+        // infeasible just below the success band, 69 feasible but the
+        // minimum-norm point isn't positive, via two distinct mechanisms —
+        // see PlanRing's own XML docs) — trying a different seed is the
+        // remedy that always works eventually.
         Assert.Contains("different seed", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("wider", ex.Message, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("particles", ex.Message, StringComparison.OrdinalIgnoreCase);
