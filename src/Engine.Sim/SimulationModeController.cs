@@ -72,6 +72,17 @@ public sealed class SimulationModeController
     private readonly SimClock _clock;
     private readonly List<Vessel> _vessels = [];
     private readonly Dictionary<Vessel, SimEventHandle> _transitionEvents = [];
+    // Debris band warp rule (13b Task 8, addendum §5.4/B16). Pending
+    // exact-tick crossing predictions, mirroring _transitionEvents' shape
+    // exactly — see RescheduleDebrisCrossing.
+    private readonly Dictionary<Vessel, SimEventHandle> _debrisCrossingEvents = [];
+    // Null until BodyStateController's constructor attaches it (once,
+    // BSC → SMC — see AttachDebrisSource's remarks). ClampWarp and the
+    // debris-crossing predictor are both null-safe: no source attached
+    // means the debris rule simply never engages, exactly as if no
+    // fields existed — every pre-13b caller and every test that builds
+    // an SMC standalone.
+    private Func<IReadOnlyList<DebrisField>>? _debrisSource;
     // Touchdown queue (Phase 13a addendum §3.4, decision A9): populated while
     // vessels are stepped, drained only after every vessel's state AND the
     // SOI safety net for this chunk are settled — see the drain site at the
@@ -101,6 +112,17 @@ public sealed class SimulationModeController
     /// in §30). Sits exactly on a <see cref="TimeWarp"/> ladder rung so the
     /// warp UI can request it directly.</summary>
     public const long MaxPhysicsWarpFactor = 100;
+
+    /// <summary>Debris-band warp ceiling (design record §9.3, addendum
+    /// §5.4/B16) — a SEPARATE named constant from
+    /// <see cref="MaxPhysicsWarpFactor"/> but pinned to the identical
+    /// value "as ruled": the two clamps are independent conditions (a
+    /// RAILS vessel whose orbit intersects an active debris band, vs any
+    /// vessel actually integrating) that happen to share a cap. Deriving
+    /// it FROM <see cref="MaxPhysicsWarpFactor"/> rather than repeating
+    /// the literal makes that equality a compile-time fact instead of a
+    /// comment that can drift.</summary>
+    public const long MaxDebrisWarpFactor = MaxPhysicsWarpFactor;
 
     /// <summary>
     /// Whether the engine moves vessels between RAILS and PHYSICS on its own
@@ -168,11 +190,95 @@ public sealed class SimulationModeController
         RescheduleTransition(vessel);
     }
 
-    /// <summary>The warp factor <see cref="Advance"/> would actually apply.</summary>
-    public long ClampWarp(long requestedWarpFactor) =>
-        AnyPhysicsVessel
-            ? Math.Min(requestedWarpFactor, MaxPhysicsWarpFactor)
-            : requestedWarpFactor;
+    /// <summary>
+    /// The warp factor <see cref="Advance"/> would actually apply. Two
+    /// independent conditions can each tighten it (design record §9.3,
+    /// addendum §5.4/B16): any vessel actually integrating
+    /// (<see cref="AnyPhysicsVessel"/>), or any RAILS vessel whose orbit
+    /// intersects an active debris band around its own parent
+    /// (<see cref="AnyRailsVesselInDebrisBand"/>) — both cap at the same
+    /// value, but for unrelated reasons, so they are checked and
+    /// documented separately rather than folded into one condition.
+    /// </summary>
+    public long ClampWarp(long requestedWarpFactor)
+    {
+        long limit = requestedWarpFactor;
+        if (AnyPhysicsVessel)
+            limit = Math.Min(limit, MaxPhysicsWarpFactor);
+        if (AnyRailsVesselInDebrisBand())
+            limit = Math.Min(limit, MaxDebrisWarpFactor);
+        return limit;
+    }
+
+    /// <summary>
+    /// Whether any registered RAILS vessel's orbit intersects any ACTIVE
+    /// (non-empty — an emptied field is inert, design record §9.3) debris
+    /// field around the SAME parent body. Deterministic: iterates
+    /// <see cref="_vessels"/> (a <see cref="List{T}"/>) against whatever
+    /// <see cref="_debrisSource"/> returns (itself a <see cref="List{T}"/>
+    /// under <see cref="BodyStateController._debrisFields"/>) — never a
+    /// hash-ordered container. Null-safe: no attached source means the
+    /// rule never engages.
+    /// </summary>
+    private bool AnyRailsVesselInDebrisBand()
+    {
+        if (_debrisSource is not { } source)
+            return false;
+        IReadOnlyList<DebrisField> fields = source();
+        if (fields.Count == 0)
+            return false;
+
+        foreach (Vessel vessel in _vessels)
+        {
+            if (vessel.Mode != VesselMode.Rails)
+                continue;
+            foreach (DebrisField field in fields)
+                if (VesselOverlapsField(vessel, field))
+                    return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="vessel"/>'s radial interval overlaps
+    /// <paramref name="field"/>'s <see cref="DebrisField.MinRadius"/>/
+    /// <see cref="DebrisField.MaxRadius"/> band around the SAME parent
+    /// (design record §9.3, addendum §5.4/B16): rails elliptic uses the
+    /// STATIC, orbit-wide interval [periapsis, apoapsis] — conservative
+    /// for the vessel's entire orbit, mirroring the always-on style of
+    /// <see cref="AnyPhysicsVessel"/>'s own clamp, and correct precisely
+    /// because periapsis/apoapsis never change without an orbit-changing
+    /// event (a maneuver, a mode switch, an SOI handoff), every one of
+    /// which already re-predicts this vessel via
+    /// <see cref="RescheduleTransition"/>'s hook points. Rails hyperbolic
+    /// has no finite apoapsis, so it degenerates to the single point
+    /// "current radius at the clamp evaluation's tick" — genuinely
+    /// time-varying over a flyby, but "conservative-enough": hyperbolic
+    /// passes are brief, so a live check does not flicker the way it
+    /// would matter for a returning elliptic orbit. An emptied field
+    /// (<see cref="DebrisField.Particles"/>.Count == 0) never matches —
+    /// checked here, once, rather than at every call site.
+    /// </summary>
+    private bool VesselOverlapsField(Vessel vessel, DebrisField field)
+    {
+        if (field.Particles.Count == 0 || !ReferenceEquals(field.Parent, vessel.Parent))
+            return false;
+
+        OrbitalElements orbit = vessel.Orbit;
+        double rMin, rMax;
+        if (orbit.IsHyperbolic)
+        {
+            double r = vessel.ParentRelativeState(_clock.CurrentSeconds).Position.Length;
+            rMin = r;
+            rMax = r;
+        }
+        else
+        {
+            rMin = orbit.PeriapsisRadius;
+            rMax = orbit.ApoapsisRadius;
+        }
+        return rMin <= field.MaxRadius && field.MinRadius <= rMax;
+    }
 
     /// <summary>
     /// One fixed step of the whole simulation: clamps warp, then advances
@@ -628,6 +734,17 @@ public sealed class SimulationModeController
     {
         if (_transitionEvents.Remove(vessel, out SimEventHandle? old))
             Scheduler.Cancel(old);
+        // Debris band crossing (13b Task 8, addendum §5.4/B16), co-located
+        // HERE rather than duplicated at every call site: every hook point
+        // that already re-predicts this vessel's rails transition
+        // (Register, a maneuver executing, an SOI handoff, entering or
+        // leaving rails, AutoModeSwitching toggling, a μ cascade's
+        // RepredictForBodyChange) is exactly the set of events that can
+        // invalidate a debris-crossing prediction too — an orbit change is
+        // an orbit change, whichever prediction is reading it. This is
+        // "the existing hook points" pin (l) asks the debris rearm to
+        // reuse.
+        RescheduleDebrisCrossing(vessel);
         if (vessel.Mode != VesselMode.Rails)
             return;
 
@@ -698,6 +815,83 @@ public sealed class SimulationModeController
         // scheduling order of the new events is deterministic (Invariant 6).
         foreach (Vessel vessel in _vessels)
             RescheduleTransition(vessel);
+    }
+
+    /// <summary>
+    /// Wires this controller's read-only view of the LIVE debris field set
+    /// (design record §9.3, addendum §5.4/B16) — called EXACTLY ONCE, by
+    /// <see cref="BodyStateController"/>'s own constructor.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Post-ratification wiring decision (13b Task 8), flagged for the
+    /// record.</b> The debris warp rule needs THIS controller to read
+    /// <see cref="BodyStateController.DebrisFields"/> without ever holding
+    /// a reference to <see cref="BodyStateController"/> itself — the
+    /// one-way rule forbids it (Invariant 7, extended: SMC may never call
+    /// into BSC). Neither constructor ordering solves this directly: SMC
+    /// cannot be built holding a BSC (BSC does not exist yet when SMC is
+    /// constructed — every demo and test builds SMC first), and BSC cannot
+    /// be built without an SMC (its own constructor REQUIRES one, as the
+    /// vessel chokepoint it is allowed to call into). A closure resolves
+    /// the ordering problem the pointer would not: BSC's constructor,
+    /// which already receives this very instance as its <c>vessels</c>
+    /// parameter, hands back a delegate that reads its OWN
+    /// <see cref="BodyStateController.DebrisFields"/> property — SMC ends
+    /// up able to READ the field list on demand while never holding a
+    /// reference to the object that owns it. The call direction is still
+    /// BSC → SMC, exactly like every other wiring on this class
+    /// (<see cref="RepredictForBodyChange"/>, <see cref="ReseatLandedVessels"/>).
+    /// </para>
+    /// <para>
+    /// Null-safe throughout <see cref="ClampWarp"/> and
+    /// <see cref="RescheduleDebrisCrossing"/>: a controller built without
+    /// ever attaching a source — every pre-13b demo and test, and any 13b
+    /// test that constructs an <see cref="SimulationModeController"/>
+    /// standalone — sees the debris rule simply never engage, exactly as
+    /// if no fields existed.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    internal void AttachDebrisSource(Func<IReadOnlyList<DebrisField>> source)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        _debrisSource = source;
+    }
+
+    /// <summary>
+    /// Re-predicts every registered RAILS vessel's debris band crossing
+    /// (pin l) — the debris analogue of <see cref="RepredictForBodyChange"/>,
+    /// called by <see cref="BodyStateController"/> whenever the FIELD SET
+    /// itself changes shape: a spawn, a cap-cull that empties a field, or a
+    /// transaction commit's debris step.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Post-ratification wiring decision (13b Task 8), flagged for the
+    /// record.</b> A vessel's armed (or no-longer-needed) debris crossing
+    /// event is a pure function of the CURRENT field list, exactly the way
+    /// its rails transition is a pure function of a body's μ or atmosphere
+    /// — and this is the one signal that the field list changed, mirroring
+    /// <see cref="RepredictForBodyChange"/>'s role for a body mutation.
+    /// Re-predicts the deterministic SUPERSET (every registered vessel, not
+    /// only ones touching the changed field) for the identical reason
+    /// <see cref="RepredictForBodyChange"/> does: the superset can never be
+    /// wrong, only occasionally redundant, and per-vessel filtering is an
+    /// optimization this call does not need.
+    /// </para>
+    /// <para>
+    /// Calling this when nothing actually changed (or when no source is
+    /// attached) is a harmless, cheap no-op — every vessel simply
+    /// recomputes the identical prediction from identical inputs.
+    /// </para>
+    /// </remarks>
+    internal void RepredictDebrisBands()
+    {
+        // Mirrors RepredictForBodyChange's own ordering guarantee:
+        // RescheduleDebrisCrossing never adds to or removes from _vessels.
+        foreach (Vessel vessel in _vessels)
+            RescheduleDebrisCrossing(vessel);
     }
 
     /// <summary>
@@ -785,6 +979,126 @@ public sealed class SimulationModeController
             // the guard in RescheduleTransition keeps it in the future.
             RescheduleTransition(vessel);
         }
+    }
+
+    /// <summary>
+    /// Predicts and (re)schedules <paramref name="vessel"/>'s next debris
+    /// band ENTRY as an exact-tick event (design record §9.3, addendum
+    /// §5.4/B16, acceptance pin (l)) — the debris analogue of
+    /// <see cref="RescheduleTransition"/>'s atmosphere-entry scheduling,
+    /// called from that exact method so it shares every hook point.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why elliptic vessels almost never schedule anything, and that is
+    /// correct.</b> <see cref="VesselOverlapsField"/>'s elliptic branch is
+    /// the STATIC interval [periapsis, apoapsis] — a property of the fixed
+    /// conic that cannot become newly true by the vessel simply continuing
+    /// to orbit. If it is already true, <see cref="ClampWarp"/> is already
+    /// clamped and there is nothing to wait for (this method returns
+    /// immediately below). If it is false, one of exactly two things holds
+    /// — periapsis is beyond the field's <see cref="DebrisField.MaxRadius"/>
+    /// (the orbit never dips that low), or apoapsis is short of the
+    /// field's <see cref="DebrisField.MinRadius"/> (the orbit never climbs
+    /// that high) — and BOTH are permanent facts about an unperturbed
+    /// Kepler conic: no future tick makes either one cross. So for an
+    /// elliptic vessel not already overlapping, EVERY field's
+    /// <see cref="TrajectoryPredictor.NextRadiusCrossing"/> call below
+    /// correctly returns null, and nothing is ever scheduled — proven, not
+    /// merely observed, and exercised by the "no overlap ever" test.
+    /// </para>
+    /// <para>
+    /// <b>Where a real crossing exists: hyperbolic flybys.</b> A hyperbolic
+    /// orbit's radius decreases monotonically to periapsis and back out to
+    /// infinity — a SINGLE inbound crossing of any threshold radius on the
+    /// way in. A vessel currently outside a field it is about to fly
+    /// through has a genuine future tick where
+    /// <see cref="TrajectoryPredictor.NextRadiusCrossing"/> against the
+    /// field's <see cref="DebrisField.MaxRadius"/> (the outer edge — the
+    /// first one an inbound flyby reaches) returns a real answer, and that
+    /// is the tick this method schedules a no-op event at, mirroring
+    /// Phase 7's forced-entry shape exactly: <see cref="Advance"/>'s
+    /// EXISTING step-splitting lands the clock precisely there, and the
+    /// loop's OWN re-clamp-after-events step re-evaluates
+    /// <see cref="ClampWarp"/> immediately afterward with fresh state —
+    /// this event's entire job is forcing that landing, nothing more.
+    /// </para>
+    /// <para>
+    /// Applied uniformly to both regimes (no elliptic/hyperbolic branch in
+    /// this method itself) precisely because the elliptic case is proven
+    /// to be a harmless no-op above — one code path, not two.
+    /// </para>
+    /// </remarks>
+    private void RescheduleDebrisCrossing(Vessel vessel)
+    {
+        if (_debrisCrossingEvents.Remove(vessel, out SimEventHandle? old))
+            Scheduler.Cancel(old);
+        if (vessel.Mode != VesselMode.Rails || _debrisSource is not { } source)
+            return;
+
+        IReadOnlyList<DebrisField> fields = source();
+        if (fields.Count == 0)
+            return;
+
+        foreach (DebrisField field in fields)
+            if (VesselOverlapsField(vessel, field))
+                return;   // already clamped by ClampWarp; nothing to wait for
+
+        CelestialBody parent = vessel.Parent;
+        OrbitalElements orbit = vessel.Orbit;
+        // Current radius, computed once: the guard below needs it for BOTH
+        // regimes (a hyperbolic vessel's "radial interval" already IS this
+        // single value; an elliptic vessel's current radius is bounded
+        // above by its apoapsis).
+        double currentRadius = vessel.ParentRelativeState(_clock.CurrentSeconds).Position.Length;
+        SimTime? earliest = null;
+        foreach (DebrisField field in fields)
+        {
+            if (field.Particles.Count == 0 || !ReferenceEquals(field.Parent, parent))
+                continue;
+            // Guards a false positive in TrajectoryPredictor.NextRadiusCrossing
+            // itself: given "not currently overlapping" (checked above), an
+            // orbit whose CURRENT radius is already below the field's outer
+            // edge is NOT approaching it from outside — it is either
+            // entirely below the band's inner edge (an elliptic orbit whose
+            // apoapsis never reaches MinRadius, proven un-crossable — see
+            // this method's own remarks) or already past the band on the
+            // inner side (hyperbolic). Either way NextRadiusCrossing would
+            // report "already inside" (it only tests the ONE MaxRadius
+            // threshold, blind to MinRadius) and hand back a bogus
+            // immediate tick. Only a vessel currently AT OR BEYOND the
+            // outer edge — genuinely approaching from outside — has a real
+            // entry ahead of it.
+            if (currentRadius < field.MaxRadius)
+                continue;
+            SimTime? crossing = TrajectoryPredictor.NextRadiusCrossing(
+                parent, orbit, _clock, _clock.Now, field.MaxRadius);
+            if (crossing is { } c && (earliest is not { } e || c.Ticks < e.Ticks))
+                earliest = c;
+        }
+        if (earliest is not { } tick)
+            return;
+        if (tick.Ticks < _clock.TickCount)
+            tick = _clock.Now;
+        _debrisCrossingEvents[vessel] = Scheduler.Schedule(
+            tick, $"Debris band entry: {vessel.Name}", () => OnDebrisCrossingEvent(vessel));
+    }
+
+    /// <summary>
+    /// Fires at the exact tick <see cref="RescheduleDebrisCrossing"/>
+    /// predicted. Registration-guarded no-op (Phase 8 precedent,
+    /// <see cref="ExecuteManeuver"/>'s identical guard) — there is nothing
+    /// left to DO once it passes: this event's only purpose is forcing
+    /// <see cref="Advance"/>'s chunk boundary onto this exact tick, and the
+    /// loop's own re-clamp-after-events step reads live orbit/field state
+    /// fresh immediately afterward, so <see cref="ClampWarp"/> already
+    /// reflects the crossing with no help from this handler.
+    /// </summary>
+    private void OnDebrisCrossingEvent(Vessel vessel)
+    {
+        _debrisCrossingEvents.Remove(vessel);
+        if (!_vessels.Contains(vessel))
+            return;
     }
 
     /// <summary>Rails → physics: evaluate the elements at the current tick,

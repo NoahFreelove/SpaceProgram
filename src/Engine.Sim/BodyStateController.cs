@@ -96,6 +96,18 @@ public sealed class BodyStateController
         _clock = clock;
         _vessels = vessels;
         MasterSeed = masterSeed;
+
+        // Debris band warp rule (13b Task 8, design record §9.3, addendum
+        // §5.4/B16), wired ONCE, here: SMC needs read access to the LIVE
+        // field list without ever holding a reference to THIS class (the
+        // one-way rule forbids SMC → BSC). This constructor already
+        // receives the SMC instance as `vessels`, which is what makes
+        // handing it a closure over our own DebrisFields property possible
+        // without inverting that direction — see
+        // SimulationModeController.AttachDebrisSource's own remarks for
+        // the full reasoning (flagged there as a post-ratification wiring
+        // decision).
+        vessels.AttachDebrisSource(() => DebrisFields);
     }
 
     /// <summary>Monotonic; bumped by every successful mutation (starts at
@@ -1015,6 +1027,14 @@ public sealed class BodyStateController
         ValidateDebrisSpec(spec);
         DebrisField field = SpawnFieldNoBumpInternal(spec);
         Generation++;
+        // Debris band warp rule (13b Task 8, addendum §5.4/B16): a spawn
+        // changes the field SET this controller exposes through
+        // AttachDebrisSource's closure, which can newly put a
+        // already-registered rails vessel's orbit inside a band (or arm a
+        // future crossing for one flying toward it). BSC → SMC, the one
+        // permitted direction — same position SetMass's own
+        // RepredictForBodyChange call sits in.
+        _vessels.RepredictDebrisBands();
         return field;
     }
 
@@ -1563,6 +1583,15 @@ public sealed class BodyStateController
         // distinct affected bodies.
         foreach (CelestialBody body in AffectedBodies(transaction, staged))
             _vessels.RepredictForBodyChange(body);
+        // Debris band warp rule (13b Task 8, addendum §5.4/B16): a commit
+        // that spawned any field changed the set AttachDebrisSource's
+        // closure exposes, exactly like SpawnFieldInternal's single-
+        // mutation call above — but a commit bumps Generation and
+        // re-predicts ONCE for the whole transaction (step 7/8's own
+        // discipline), so this runs unconditionally here rather than once
+        // per staged spawn. A commit with no spawns pays a harmless,
+        // cheap no-op (every vessel recomputes the identical prediction).
+        _vessels.RepredictDebrisBands();
 
         // §8.2 step 9: events, in the pinned deterministic order.
         foreach (StagedHierarchy.RemovedBody removed in staged.Removed)
