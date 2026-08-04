@@ -1,0 +1,694 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Engine.Core;
+using Xunit;
+
+namespace Engine.Sim.Tests;
+
+/// <summary>
+/// Phase 13b Task 6 (design record §8.1–§8.3, addendum §5.1/B8/B9):
+/// <c>BodyTransaction</c> and the atomic nine-step <c>Commit</c>. The pins
+/// here are (g) atomicity — one test per refusal class, each asserting the
+/// FULL system is bit-identical afterwards (the <c>Snapshot</c>/
+/// <c>AssertUnchanged</c> house pattern from <see cref="MuCascadeTests"/>,
+/// extended with parentage, the debris registry, and
+/// <see cref="BodyStateController.Generation"/>) — plus the headline
+/// remove-Luna-and-spawn-a-ring commit end to end, pin (h) conservation
+/// through the LIVE spawn path, pin (k) orphaning continuity through the
+/// commit, and one-shot transaction semantics. Internals are reached by
+/// reflection — no InternalsVisibleTo, house style.
+/// </summary>
+public class BodyTransactionTests
+{
+    // Sun → Terra → Luna, real-ish numbers (the same hierarchy and orbital
+    // elements DisruptionPlannerTests pins its happy path against, so
+    // seed 1142 / N = 8 / band 0.1 at t = 86400 s is a known-good plan
+    // here too — the planner is a pure function of these numbers and never
+    // reads a body's NAME). Luna spins, so a LANDED vessel on it carries a
+    // genuinely nonzero ω×r surface velocity and pin (k) has something to
+    // conserve.
+    //   Terra.SOI = 1.496e11·(3.986e14/1.327e20)^0.4 ≈ 9.25e8 m
+    //   Luna.SOI  = 3.844e8·(4.9e12/3.986e14)^0.4     ≈ 6.62e7 m
+    private const string SystemJson = """
+        { "name": "Sun", "mu": 1.327e20, "radius": 6.96e8,
+          "children": [
+            { "name": "Terra", "mu": 3.986e14, "radius": 6.371e6,
+              "orbit": { "a": 1.496e11, "e": 0.0167, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "Luna", "mu": 4.9e12, "radius": 1.737e6,
+                  "orbit": { "a": 3.844e8, "e": 0.0549, "i": 0.0895, "raan": 0.4,
+                             "argPe": 5.5, "meanAnomalyAtEpoch": 2.1, "epoch": 0 },
+                  "rotation": { "period": 2360591.0, "epochAngle": 0.3, "epoch": 0.0 } }
+              ] } ] }
+        """;
+
+    // Two siblings whose spheres of influence each contain the OTHER body's
+    // centre: at t = 0 both sit on the +X axis (raan = argPe = M₀ = 0,
+    // e = 0), 1.0e9 m apart, each with an SOI of 1.0e11·(1e-4)^0.4 ≈
+    // 2.51e9 m. The §8.3 membership recompute proposes A under B and B
+    // under A simultaneously — a cycle, which no commit may apply. The file
+    // itself LOADS (sibling-soi-overlap is a WARNING, never an error), so
+    // the refusal is the transaction's, not the loader's.
+    private const string TwinSystemJson = """
+        { "name": "Sun", "mu": 1.327e20, "radius": 6.96e8,
+          "children": [
+            { "name": "A", "mu": 1.327e16, "radius": 1.0e6,
+              "orbit": { "a": 1.0e11, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } },
+            { "name": "B", "mu": 1.327e16, "radius": 1.0e6,
+              "orbit": { "a": 1.01e11, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+          ] }
+        """;
+
+    // Sun → {Terra, Wanderer}. At t = 0 both sit on the +X axis (Terra at
+    // its periapsis, 1.4710e11 m; Wanderer circular at 1.4750e11 m), so the
+    // Wanderer is 4.0e8 m from Terra — INSIDE Terra's 9.25e8 m sphere, while
+    // Terra is far outside the Wanderer's own 8.3e7 m one. §8.3's membership
+    // recompute must therefore adopt the Wanderer as a child of Terra, and
+    // the result is still a tree (no cycle). No Luna here: the point of this
+    // fixture is one unambiguous candidate parent.
+    private const string WandererSystemJson = """
+        { "name": "Sun", "mu": 1.327e20, "radius": 6.96e8,
+          "children": [
+            { "name": "Terra", "mu": 3.986e14, "radius": 6.371e6,
+              "orbit": { "a": 1.496e11, "e": 0.0167, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } },
+            { "name": "Wanderer", "mu": 1.0e12, "radius": 3.0e5,
+              "orbit": { "a": 1.475e11, "e": 0, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+          ] }
+        """;
+
+    private const double PlanTimeSeconds = 86400.0;
+    private const ulong HappyPathSeed = 1142UL;
+    private const int RingParticleCount = 8;
+    private const double BandHalfWidthFraction = 0.1;
+
+    private sealed record World(
+        StarSystem System, SimClock Clock, SimulationModeController Vessels,
+        BodyStateController Bodies)
+    {
+        public CelestialBody this[string name] => System[name];
+    }
+
+    /// <summary>dt = 1 s so <c>CurrentSeconds</c> is an exact integer number
+    /// of seconds (Invariant 5's <c>epoch + ticks·dt</c> with an exactly
+    /// representable dt): the plan-epoch invariant is an EQUALITY, so the
+    /// test must not depend on 0.02·4320000 happening to round to
+    /// 86400.</summary>
+    private static World NewWorld(string json = SystemJson, long ticks = 86400)
+    {
+        StarSystem system = StarSystem.LoadFromJson(json);
+        var clock = new SimClock(1.0);
+        clock.Advance(ticks);
+        var vessels = new SimulationModeController(clock);
+        return new World(system, clock, vessels,
+            new BodyStateController(system, clock, vessels, 0UL));
+    }
+
+    private static DisruptionPlan PlanRing(World world, ulong seed = HappyPathSeed) =>
+        DisruptionPlanner.PlanRing(
+            world["Luna"], RingParticleCount, seed, BandHalfWidthFraction,
+            world.Clock.CurrentSeconds);
+
+    // ---- reflection helpers (house pattern; no InternalsVisibleTo) --------
+
+    private static double LaplaceSoiRadius(double a, double mu, double parentMu) =>
+        (double)typeof(CelestialBody)
+            .GetMethod("LaplaceSoiRadius", BindingFlags.NonPublic | BindingFlags.Static)!
+            .Invoke(null, [a, mu, parentMu])!;
+
+    private static void EnterLanded(Vessel vessel, in Vec3d bodyFixedPosition, double touchdownSpeed)
+    {
+        MethodInfo method = typeof(Vessel).GetMethod(
+            "EnterLanded", BindingFlags.NonPublic | BindingFlags.Instance,
+            null, [typeof(Vec3d).MakeByRefType(), typeof(double)], null)
+            ?? throw new InvalidOperationException("EnterLanded(Vec3d, double) not found.");
+        method.Invoke(vessel, [bodyFixedPosition, touchdownSpeed]);
+    }
+
+    /// <summary>The live hierarchy re-serialized in the system-definition
+    /// schema — the SAME builder <c>Commit</c> runs the Phase 11 validator
+    /// over on its staged result, so "the committed hierarchy is
+    /// validator-clean" can be asserted directly instead of inferred from
+    /// the commit not having thrown.</summary>
+    private static string HierarchyJson(BodyStateController bodies) =>
+        (string)typeof(BodyStateController)
+            .GetMethod("HierarchyJsonInternal", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(bodies, [])!;
+
+    // ---- vessel builders --------------------------------------------------
+
+    private static Vessel RegisterRailsVessel(
+        World world, CelestialBody parent, string name, double semiMajorAxis)
+    {
+        var elements = new OrbitalElements(
+            semiMajorAxis, 0.05, 0.1, 0.2, 0.3, 0.4,
+            world.Clock.CurrentSeconds, parent.GravitationalParameter);
+        var vessel = new Vessel(name, parent, elements);
+        world.Vessels.Register(vessel);
+        return vessel;
+    }
+
+    private static Vessel RegisterLandedVessel(
+        World world, CelestialBody parent, string name, double touchdownSpeed = 3.2)
+    {
+        Vessel vessel = RegisterRailsVessel(world, parent, name, parent.Radius * 2.0);
+        EnterLanded(vessel, new Vec3d(parent.Radius, 0.0, 0.0), touchdownSpeed);
+        return vessel;
+    }
+
+    private static OrbitalState Absolute(Vessel vessel, double t)
+    {
+        OrbitalState parent = vessel.Parent.AbsoluteState(t);
+        OrbitalState local = vessel.ParentRelativeState(t);
+        return new OrbitalState(
+            parent.Position + local.Position, parent.Velocity + local.Velocity);
+    }
+
+    // ---- snapshot / bit-identity (pin (g)) --------------------------------
+
+    private sealed record BodySnapshot(
+        string Name, double Mu, double Radius, double Soi, OrbitalElements? Orbit,
+        string? ParentName, string[] ChildNames, int CraterCount, bool HasAtmosphere);
+
+    /// <summary>Every mutable number a commit could touch, walked in TREE
+    /// pre-order (never <see cref="StarSystem.Bodies"/>, whose enumeration
+    /// order is a Dictionary's).</summary>
+    private static BodySnapshot[] Snapshot(World world)
+    {
+        var list = new List<BodySnapshot>();
+        void Walk(CelestialBody body)
+        {
+            list.Add(new BodySnapshot(
+                body.Name, body.GravitationalParameter, body.Radius, body.SoiRadius, body.Orbit,
+                body.Parent?.Name, [.. body.Children.Select(c => c.Name)],
+                body.Craters.Count, body.Atmosphere is not null));
+            foreach (CelestialBody child in body.Children) Walk(child);
+        }
+        Walk(world.System.Root);
+        return [.. list];
+    }
+
+    private static void AssertBitEqual(double expected, double actual, string what) =>
+        Assert.True(
+            BitConverter.DoubleToInt64Bits(expected) == BitConverter.DoubleToInt64Bits(actual),
+            $"{what}: expected {expected:R}, got {actual:R}");
+
+    private static void AssertBitEqual(
+        in OrbitalElements expected, in OrbitalElements actual, string what)
+    {
+        AssertBitEqual(expected.SemiMajorAxis, actual.SemiMajorAxis, $"{what}.a");
+        AssertBitEqual(expected.Eccentricity, actual.Eccentricity, $"{what}.e");
+        AssertBitEqual(expected.Inclination, actual.Inclination, $"{what}.i");
+        AssertBitEqual(expected.LongitudeOfAscendingNode, actual.LongitudeOfAscendingNode,
+            $"{what}.raan");
+        AssertBitEqual(expected.ArgumentOfPeriapsis, actual.ArgumentOfPeriapsis, $"{what}.argPe");
+        AssertBitEqual(expected.MeanAnomalyAtEpoch, actual.MeanAnomalyAtEpoch, $"{what}.M0");
+        AssertBitEqual(expected.EpochSeconds, actual.EpochSeconds, $"{what}.epoch");
+        AssertBitEqual(expected.GravitationalParameter, actual.GravitationalParameter, $"{what}.mu");
+    }
+
+    private static void AssertUnchanged(
+        World world, BodySnapshot[] before, long generation,
+        int debrisFields = 0, int debrisParticles = 0)
+    {
+        BodySnapshot[] after = Snapshot(world);
+        Assert.Equal(before.Length, after.Length);
+        Assert.Equal(before.Length, world.System.Bodies.Count);
+        for (int i = 0; i < before.Length; i++)
+        {
+            Assert.Equal(before[i].Name, after[i].Name);
+            AssertBitEqual(before[i].Mu, after[i].Mu, $"{before[i].Name} mu");
+            AssertBitEqual(before[i].Radius, after[i].Radius, $"{before[i].Name} radius");
+            AssertBitEqual(before[i].Soi, after[i].Soi, $"{before[i].Name} SOI");
+            Assert.Equal(before[i].Orbit is null, after[i].Orbit is null);
+            if (before[i].Orbit is { } expected)
+                AssertBitEqual(expected, after[i].Orbit!.Value, $"{before[i].Name} elements");
+            Assert.Equal(before[i].ParentName, after[i].ParentName);
+            Assert.Equal(before[i].ChildNames, after[i].ChildNames);
+            Assert.Equal(before[i].CraterCount, after[i].CraterCount);
+            Assert.Equal(before[i].HasAtmosphere, after[i].HasAtmosphere);
+        }
+        Assert.Equal(generation, world.Bodies.Generation);
+        Assert.Equal(debrisFields, world.Bodies.DebrisFields.Count);
+        Assert.Equal(debrisParticles, world.Bodies.DebrisFields.Sum(f => f.Particles.Count));
+    }
+
+    private static Crater ValidCrater(CelestialBody body) =>
+        new(new Vec3d(1.0, 0.0, 0.0), body.Radius * 0.01, body.Radius * 0.001, body.Radius * 1e-4);
+
+    // ---- (1) the headline commit: remove Luna, spawn its ring -------------
+
+    [Fact]
+    public void Commit_RemoveLunaAndSpawnRing_AppliesEveryStructuralChangeOnce()
+    {
+        World world = NewWorld();
+        CelestialBody luna = world["Luna"], terra = world["Terra"];
+        Vessel lander = RegisterLandedVessel(world, luna, "Lander");
+        double t = world.Clock.CurrentSeconds;
+        OrbitalState landerBefore = Absolute(lander, t);
+        // Sanity: Luna's spin gives the lander a real surface velocity, so
+        // pin (k)'s ω×r term cannot pass by accident.
+        Assert.True(landerBefore.Velocity.Length > 0.0);
+        DisruptionPlan plan = PlanRing(world);
+
+        var log = new List<string>();
+        world.Bodies.BodyDestroyed += a => log.Add($"destroyed:{a.Body.Name}:{a.FormerParentName}");
+        world.Bodies.BodyCreated += a => log.Add($"created:{a.Body.Name}");
+        world.Bodies.VesselOrphaned += a => log.Add($"orphaned:{a.Vessel.Name}:{a.FormerParentName}");
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(luna);
+        txn.SpawnDebrisFromPlan(plan);
+        world.Bodies.Commit(txn);
+
+        // Luna is gone from every reachable index.
+        Assert.DoesNotContain(luna, world.System.Bodies);
+        Assert.Throws<KeyNotFoundException>(() => world.System["Luna"]);
+        Assert.DoesNotContain(luna, terra.Children);
+        // …but its own Parent pointer survives, which is what let the
+        // orphaning compose the old chain (Task 7's coupling note).
+        Assert.Same(terra, luna.Parent);
+
+        // The ring is live, with the plan's own masses (not a uniform draw).
+        DebrisField field = Assert.Single(world.Bodies.DebrisFields);
+        Assert.Same(terra, field.Parent);
+        Assert.Equal(plan.FieldSpec.Seed, field.Seed);
+        Assert.Equal(RingParticleCount, field.Particles.Count);
+        for (int i = 0; i < RingParticleCount; i++)
+        {
+            AssertBitEqual(plan.ParticleMasses[i], field.Particles[i].MassKg, $"particle {i} mass");
+            AssertBitEqual(plan.ParticleOrbits[i], field.Particles[i].Orbit, $"particle {i} orbit");
+        }
+
+        // The lander is orphaned onto Terra, continuous through the commit.
+        Assert.Equal(VesselMode.Physics, lander.Mode);
+        Assert.Same(terra, lander.Parent);
+        OrbitalState landerAfter = Absolute(lander, t);
+        double positionError = (landerAfter.Position - landerBefore.Position).Length
+            / Math.Max(landerBefore.Position.Length, 1.0);
+        double velocityError = (landerAfter.Velocity - landerBefore.Velocity).Length
+            / Math.Max(landerBefore.Velocity.Length, 1.0);
+        Assert.True(positionError < 1e-9, $"orphaned position moved {positionError:E3} relative");
+        Assert.True(velocityError < 1e-9, $"orphaned velocity moved {velocityError:E3} relative");
+
+        // ONE generation bump for the whole transaction (the Task 4 seam).
+        Assert.Equal(1L, world.Bodies.Generation);
+
+        // Events: removals, then additions, then orphanings.
+        Assert.Equal(["destroyed:Luna:Terra", "orphaned:Lander:Luna"], log);
+
+        // The surviving hierarchy is validator-clean.
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
+    [Fact]
+    public void Commit_RemoveLunaAndSpawnRing_ConservesMassAndAngularMomentum()
+    {
+        World world = NewWorld();
+        double t = world.Clock.CurrentSeconds;
+        DisruptionPlan plan = PlanRing(world);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(world["Luna"]);
+        txn.SpawnDebrisFromPlan(plan);
+        world.Bodies.Commit(txn);
+
+        DebrisField field = Assert.Single(world.Bodies.DebrisFields);
+        double totalMass = 0.0;
+        var angularMomentum = Vec3d.Zero;
+        foreach (DebrisParticle particle in field.Particles)
+        {
+            totalMass += particle.MassKg;
+            OrbitalState state = OrbitalMechanics.ToStateVectors(particle.Orbit, t);
+            angularMomentum += particle.MassKg * Vec3d.Cross(state.Position, state.Velocity);
+        }
+
+        double massError = Math.Abs(totalMass - plan.PlannedTotalMass) / plan.PlannedTotalMass;
+        Assert.True(massError < 1e-12, $"total mass off by {massError:E3} relative (pin is 1e-12)");
+        double momentumError = (angularMomentum - plan.PlannedAngularMomentum).Length
+            / plan.PlannedAngularMomentum.Length;
+        Assert.True(momentumError < 1e-10,
+            $"angular momentum off by {momentumError:E3} relative (pin (h) is 1e-10)");
+    }
+
+    // ---- (2) AddBody ------------------------------------------------------
+
+    [Fact]
+    public void Commit_AddBody_FragmentBecomesARealValidatorCleanChild()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"];
+        // Circular in the ecliptic at 1.0e8 m: inside Terra's sphere
+        // (9.25e8 m), far outside Luna's (6.62e7 m around a Luna that is
+        // 3.8e8 m away), and well above Terra's surface.
+        double radius = 1.0e8;
+        double speed = Math.Sqrt(terra.GravitationalParameter / radius);
+        var spec = new BodySpec(
+            "Fragment", terra, GravitationalParameter: 1.0e10, Radius: 5.0e4,
+            new OrbitalState(new Vec3d(radius, 0.0, 0.0), new Vec3d(0.0, 0.0, speed)));
+
+        var created = new List<string>();
+        world.Bodies.BodyCreated += a => created.Add($"{a.Body.Name}:{a.ParentName}");
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        CelestialBody fragment = txn.AddBody(spec);
+        // Staged only: nothing is reachable until Commit.
+        Assert.Throws<KeyNotFoundException>(() => world.System["Fragment"]);
+        Assert.DoesNotContain(fragment, terra.Children);
+        world.Bodies.Commit(txn);
+
+        Assert.Same(fragment, world.System["Fragment"]);
+        Assert.Contains(fragment, terra.Children);
+        Assert.Same(terra, fragment.Parent);
+        Assert.Equal(["Fragment:Terra"], created);
+        OrbitalElements orbit = Assert.NotNull(fragment.Orbit);
+        AssertBitEqual(terra.GravitationalParameter, orbit.GravitationalParameter, "fragment mu");
+        AssertBitEqual(world.Clock.CurrentSeconds, orbit.EpochSeconds, "fragment epoch");
+        AssertBitEqual(
+            LaplaceSoiRadius(orbit.SemiMajorAxis, fragment.GravitationalParameter,
+                terra.GravitationalParameter),
+            fragment.SoiRadius, "fragment SOI");
+        // The state it was specified with is the state it has.
+        OrbitalState state = fragment.ParentRelativeState(world.Clock.CurrentSeconds);
+        Assert.True((state.Position - spec.ParentRelativeState.Position).Length
+            < 1e-9 * radius, "fragment position round trip");
+        Assert.True((state.Velocity - spec.ParentRelativeState.Velocity).Length
+            < 1e-9 * speed, "fragment velocity round trip");
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
+    // ---- (2b) §8.3 body reparenting by SOI membership ---------------------
+
+    [Fact]
+    public void Commit_BodyInsideASiblingsSphere_IsReparentedWithContinuousAbsoluteState()
+    {
+        World world = NewWorld(WandererSystemJson, ticks: 0);
+        CelestialBody terra = world["Terra"], wanderer = world["Wanderer"], sun = world["Sun"];
+        double t = world.Clock.CurrentSeconds;
+        OrbitalState before = wanderer.AbsoluteState(t);
+        Assert.Same(sun, wanderer.Parent);
+
+        // The transaction itself asks for none of this: §8.3 recomputes SOI
+        // membership over the RESULT hierarchy on every commit, and this
+        // arrangement was already inside Terra's sphere.
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.AddCrater(terra, ValidCrater(terra));
+        world.Bodies.Commit(txn);
+
+        Assert.Same(terra, wanderer.Parent);
+        Assert.Contains(wanderer, terra.Children);
+        Assert.DoesNotContain(wanderer, sun.Children);
+        // Elements re-derived under the NEW parent's μ, sphere recomputed
+        // from them, and the world did not move (Invariant 3's payoff: the
+        // bookkeeping parent changed, the physics did not).
+        OrbitalElements orbit = Assert.NotNull(wanderer.Orbit);
+        AssertBitEqual(terra.GravitationalParameter, orbit.GravitationalParameter, "wanderer mu");
+        AssertBitEqual(
+            LaplaceSoiRadius(orbit.SemiMajorAxis, wanderer.GravitationalParameter,
+                terra.GravitationalParameter),
+            wanderer.SoiRadius, "wanderer SOI");
+        OrbitalState after = wanderer.AbsoluteState(t);
+        Assert.True((after.Position - before.Position).Length < 1e-9 * before.Position.Length,
+            $"reparent moved the body {(after.Position - before.Position).Length} m");
+        Assert.True((after.Velocity - before.Velocity).Length < 1e-9 * before.Velocity.Length,
+            $"reparent changed velocity by {(after.Velocity - before.Velocity).Length} m/s");
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+        Assert.Equal(1L, world.Bodies.Generation);
+    }
+
+    // ---- (2c) SetState ----------------------------------------------------
+
+    [Fact]
+    public void Commit_SetState_ReDerivesElementsFromTheStagedStateVectors()
+    {
+        World world = NewWorld();
+        CelestialBody luna = world["Luna"];
+        double t = world.Clock.CurrentSeconds;
+        OrbitalState before = luna.ParentRelativeState(t);
+        var staged = new OrbitalState(before.Position, before.Velocity * 1.01);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetState(luna, staged);
+        world.Bodies.Commit(txn);
+
+        OrbitalState after = luna.ParentRelativeState(t);
+        Assert.True((after.Position - staged.Position).Length < 1e-9 * staged.Position.Length,
+            "the staged position is the state Luna now has");
+        Assert.True((after.Velocity - staged.Velocity).Length < 1e-9 * staged.Velocity.Length,
+            "the staged velocity is the state Luna now has");
+        OrbitalElements orbit = Assert.NotNull(luna.Orbit);
+        AssertBitEqual(t, orbit.EpochSeconds, "re-derived epoch");
+        AssertBitEqual(
+            LaplaceSoiRadius(orbit.SemiMajorAxis, luna.GravitationalParameter,
+                world["Terra"].GravitationalParameter),
+            luna.SoiRadius, "Luna's recomputed SOI");
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
+    // ---- (3) pin (g): one test per refusal class --------------------------
+
+    [Fact]
+    public void Commit_ResultFailsThePhase11Validator_RefusesAtomically()
+    {
+        World world = NewWorld();
+        CelestialBody luna = world["Luna"];
+        double t = world.Clock.CurrentSeconds;
+        OrbitalState state = luna.ParentRelativeState(t);
+        BodySnapshot[] before = Snapshot(world);
+
+        // 1.35× the orbital velocity keeps Luna bound (escape needs √2×) but
+        // throws its apoapsis far outside Terra's sphere of influence — the
+        // validator's child-outside-soi ERROR on the RESULT hierarchy.
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetState(luna, new OrbitalState(state.Position, state.Velocity * 1.35));
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("child-outside-soi", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+    }
+
+    [Fact]
+    public void Commit_ResultHierarchyContainsACycle_RefusesWithTheRuledErrorId()
+    {
+        World world = NewWorld(TwinSystemJson, ticks: 0);
+        BodySnapshot[] before = Snapshot(world);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.AddCrater(world["A"], ValidCrater(world["A"]));
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("nbody-hierarchy-cycle", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+    }
+
+    [Fact]
+    public void Commit_PlanEpochDoesNotMatchTheCommitTick_RefusesAtomically()
+    {
+        World world = NewWorld();
+        DisruptionPlan plan = PlanRing(world);
+        BodySnapshot[] before = Snapshot(world);
+        // One tick later the plan's masses no longer conserve what they
+        // solved for: the commit must refuse rather than silently spawn.
+        world.Clock.Advance();
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(world["Luna"]);
+        txn.SpawnDebrisFromPlan(plan);
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("epoch", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+    }
+
+    [Fact]
+    public void Commit_StagedMassChangeTripsTheEightChecks_RefusesAtomically()
+    {
+        World world = NewWorld();
+        BodySnapshot[] before = Snapshot(world);
+
+        // Halving Terra's μ both shrinks its sphere and unbinds Luna — the
+        // SAME refusal SetMass makes on its own, reached through staging.
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetMass(world["Terra"], 3.986e14 / 2.0);
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("Luna", ex.Message);
+        Assert.Contains("sphere of influence", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+    }
+
+    [Fact]
+    public void Commit_RemoveBodyWhoseChildrenSurvive_RefusesAtomically()
+    {
+        World world = NewWorld();
+        BodySnapshot[] before = Snapshot(world);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(world["Terra"]);
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("Luna", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+    }
+
+    [Fact]
+    public void Commit_RemoveBodyWithEveryChildAlsoRemoved_Succeeds()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"], luna = world["Luna"], sun = world["Sun"];
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(terra);
+        txn.RemoveBody(luna);
+        world.Bodies.Commit(txn);
+
+        Assert.Empty(sun.Children);
+        Assert.Single(world.System.Bodies);
+        Assert.Equal(1L, world.Bodies.Generation);
+    }
+
+    [Fact]
+    public void Commit_RemovingABodyThatAnExistingDebrisFieldOrbits_RefusesAtomically()
+    {
+        World world = NewWorld();
+        CelestialBody luna = world["Luna"], terra = world["Terra"];
+        // A ring around Luna, spawned by an earlier commit.
+        BodyTransaction first = world.Bodies.BeginTransaction();
+        first.SpawnDebris(new DebrisFieldSpec(
+            luna, Seed: 3UL, ParticleCount: 4, TotalMassKg: 1.0e9,
+            MinPeriapsis: 3.0e6, MaxApoapsis: 5.0e6, MaxInclination: 0.1,
+            MeanParticleRadius: 1.0, DragArea: 3.0));
+        world.Bodies.Commit(first);
+        BodySnapshot[] before = Snapshot(world);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(luna);
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("Luna", ex.Message);
+        AssertUnchanged(world, before, generation: 1, debrisFields: 1, debrisParticles: 4);
+        Assert.Contains(luna, terra.Children);
+    }
+
+    [Fact]
+    public void Commit_EmptyTransaction_IsRefused()
+    {
+        World world = NewWorld();
+        BodySnapshot[] before = Snapshot(world);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("empty", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+    }
+
+    [Fact]
+    public void Commit_TransactionFromAnotherController_IsRefused()
+    {
+        World world = NewWorld(), other = NewWorld();
+        BodySnapshot[] before = Snapshot(world);
+
+        BodyTransaction txn = other.Bodies.BeginTransaction();
+        txn.AddCrater(other["Luna"], ValidCrater(other["Luna"]));
+        Assert.Throws<ArgumentException>(() => world.Bodies.Commit(txn));
+        AssertUnchanged(world, before, generation: 0);
+        AssertUnchanged(other, Snapshot(other), generation: 0);
+
+        // Handing a transaction to the wrong controller is a caller mistake,
+        // not a decision about the transaction: it is NOT consumed, and the
+        // controller that opened it can still commit it.
+        other.Bodies.Commit(txn);
+        Assert.Single(other["Luna"].Craters);
+        Assert.Equal(1L, other.Bodies.Generation);
+    }
+
+    // ---- (4) one-shot semantics -------------------------------------------
+
+    [Fact]
+    public void Commit_TransactionReusedAfterASuccessfulCommit_IsRefused()
+    {
+        World world = NewWorld();
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.AddCrater(world["Luna"], ValidCrater(world["Luna"]));
+        world.Bodies.Commit(txn);
+
+        Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Throws<InvalidOperationException>(() => txn.RemoveBody(world["Luna"]));
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.Single(world["Luna"].Craters);
+    }
+
+    [Fact]
+    public void Commit_TransactionReusedAfterARefusal_IsRefused()
+    {
+        World world = NewWorld();
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(world["Terra"]);
+        Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+
+        // Consumed by the refusal too: retrying (or amending and retrying)
+        // a transaction that has already been decided is not a thing.
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("already", ex.Message);
+        Assert.Throws<InvalidOperationException>(() => txn.RemoveBody(world["Luna"]));
+    }
+
+    // ---- (5) the Generation seam ------------------------------------------
+
+    [Fact]
+    public void Commit_ManyStagedMutations_BumpsGenerationExactlyOnce()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"], luna = world["Luna"];
+        var spec = new DebrisFieldSpec(
+            terra, Seed: 7UL, ParticleCount: 16, TotalMassKg: 1.0e12,
+            MinPeriapsis: 1.0e8, MaxApoapsis: 2.0e8, MaxInclination: 0.2,
+            MeanParticleRadius: 2.0, DragArea: 12.0);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.AddCrater(luna, ValidCrater(luna));
+        txn.AddCrater(luna, ValidCrater(luna));
+        // Top altitude stays under Terra's DERIVED physics altitude
+        // (2% of 6.371e6 m = 127 420 m) — the constructor rule
+        // SetAtmosphere re-runs, and the transaction re-runs identically.
+        txn.SetAtmosphere(terra, new AtmosphereModel(1.225, 8500.0, 1.0e5, "N2/O2"));
+        txn.SpawnDebris(spec);
+        world.Bodies.Commit(txn);
+
+        Assert.Equal(2, luna.Craters.Count);
+        Assert.NotNull(terra.Atmosphere);
+        Assert.Equal(16, Assert.Single(world.Bodies.DebrisFields).Particles.Count);
+        Assert.Equal(1L, world.Bodies.Generation);
+    }
+
+    // ---- (6) staging refuses the obviously wrong, eagerly -----------------
+
+    [Fact]
+    public void AddBody_DuplicateName_IsRefusedAtStagingTime()
+    {
+        World world = NewWorld();
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        Assert.Throws<ArgumentException>(() => txn.AddBody(new BodySpec(
+            "Luna", world["Terra"], 1.0e10, 5.0e4,
+            new OrbitalState(new Vec3d(1.0e8, 0.0, 0.0), new Vec3d(0.0, 0.0, 2.0e3)))));
+    }
+
+    [Fact]
+    public void RemoveBody_ForeignOrRootBody_IsRefusedAtStagingTime()
+    {
+        World world = NewWorld(), other = NewWorld();
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        Assert.Throws<ArgumentException>(() => txn.RemoveBody(other["Luna"]));
+        Assert.Throws<ArgumentException>(() => txn.RemoveBody(world["Sun"]));
+    }
+}

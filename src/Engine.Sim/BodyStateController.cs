@@ -470,17 +470,61 @@ public sealed class BodyStateController
     public void SetMass(CelestialBody body, double gravitationalParameter)
     {
         RequireMember(body);
+        RequireValidMu(body, gravitationalParameter);
+        // Capture + the eight checks, then apply — split into two internals
+        // (Phase 13b Task 6) so BodyTransaction.Commit can run the SAME
+        // predicate against a staged mass change during its validate phase
+        // and apply it later, without either path duplicating a check or a
+        // message. The single-mutation path below is byte-identical to what
+        // it was when the two halves were one method.
+        MassChangeCapture capture =
+            CaptureMassChange(body, gravitationalParameter, _clock.CurrentSeconds);
+        ApplyMassChange(capture);
+        // ---- step 5.
+        Generation++;
+        _vessels.RepredictForBodyChange(body);
+    }
+
+    /// <summary>The μ argument check, shared by <see cref="SetMass"/> and the
+    /// transaction path so both refuse the same values with the same
+    /// message.</summary>
+    private static void RequireValidMu(CelestialBody body, double gravitationalParameter)
+    {
         if (!double.IsFinite(gravitationalParameter) || gravitationalParameter <= 0.0)
             throw new ArgumentException(
                 $"New mu {gravitationalParameter} for '{body.Name}' must be finite and > 0.",
                 nameof(gravitationalParameter));
+    }
 
+    /// <summary>Everything <see cref="SetMass"/>'s capture pass derived, held
+    /// until the apply pass. Building one of these runs the full eight-check
+    /// refusal predicate; holding one is a promise that the change is legal
+    /// against the hierarchy AS CAPTURED.</summary>
+    private readonly record struct MassChangeCapture(
+        CelestialBody Body,
+        double NewMu,
+        double NewSoiRadius,
+        (CelestialBody Body, OrbitalElements Elements, double SoiRadius, Vec3d Position)[] Children,
+        List<(Vessel Vessel, OrbitalElements Elements)> RailsAroundBody,
+        List<(Vessel Vessel, OrbitalElements Elements)> PhysicsDisplayOrbit,
+        List<(Vessel Vessel, OrbitalElements Elements)> LandedDisplayOrbit,
+        List<(DebrisField Field, DebrisParticle Particle, OrbitalElements Elements)> RailsParticles);
+
+    /// <summary>
+    /// <see cref="SetMass"/>'s steps 1 and 2 — capture every affected state at
+    /// ONE tick, then run the whole refusal predicate. NOTHING mutates here;
+    /// every throw below happens before the caller's first mutator call,
+    /// which is what makes both the single-mutation path and
+    /// <c>BodyTransaction.Commit</c> atomic (13b pin (g)).
+    /// </summary>
+    private MassChangeCapture CaptureMassChange(
+        CelestialBody body, double gravitationalParameter, double t)
+    {
         double newMu = gravitationalParameter;
         // ONE clock read for the whole cascade (§3.6 step 1: "at the current
-        // tick"). Every state vector below is the same instant BY
-        // CONSTRUCTION, not by convention — which is what makes the captured
-        // epoch shared and the continuity pin meaningful.
-        double t = _clock.CurrentSeconds;
+        // tick") — the caller reads the clock once and passes t in, so every
+        // state vector below is the same instant BY CONSTRUCTION, and a
+        // commit's several cascades all share the transaction's single tick.
 
         // ---- step 1: capture + derive. NOTHING mutates in this block. The
         // FromStateVectors calls are the only other place this method can
@@ -750,27 +794,38 @@ public sealed class BodyStateController
         foreach ((CelestialBody child, _, double childSoiRadius, _) in children)
             RequireConstructorSemantics(body, newMu, child, childSoiRadius);
 
-        // ---- step 3: apply. Every derivation is already done and validated,
-        // every vessel is registered, and the mutators are dumb setters, so
-        // no guard below can fire. The one residual throw in this block is
-        // theoretical: the re-prediction at the end walks EVERY registered
-        // vessel, and KeplerSolver throws on non-convergence (64 Newton
-        // iterations). No conic the engine accepts has ever failed to
-        // converge — the same call runs on every Advance — but "nothing can
-        // throw here" would be a stronger claim than the code supports.
+        return new MassChangeCapture(
+            body, newMu, newSoiRadius, children, railsAroundBody,
+            physicsDisplayOrbit, landedDisplayOrbit, railsParticlesAroundBody);
+    }
+
+    /// <summary>
+    /// <see cref="SetMass"/>'s steps 3, 4, 4.5 and 4.75 — the application of a
+    /// capture that already passed every check. Every derivation is done and
+    /// validated, every vessel is registered, and the mutators are dumb
+    /// setters, so no guard below can fire; the caller owns the
+    /// <see cref="Generation"/> bump and the re-prediction (once per
+    /// single-mutation call, once per COMMIT for a transaction).
+    /// </summary>
+    private void ApplyMassChange(in MassChangeCapture capture)
+    {
+        CelestialBody body = capture.Body;
+        double newMu = capture.NewMu;
+        var children = capture.Children;
+        // ---- step 3: apply.
         body.SetGravitationalParameterInternal(newMu);
         foreach ((CelestialBody child, OrbitalElements elements, double childSoiRadius, _) in children)
         {
             child.SetOrbitInternal(elements);
             child.SetSoiRadiusInternal(childSoiRadius);
         }
-        body.SetSoiRadiusInternal(newSoiRadius);
+        body.SetSoiRadiusInternal(capture.NewSoiRadius);
         // ---- step 4: rails vessels, and step 4.5's PHYSICS/LANDED display
         // orbit right below it, BOTH through the VESSEL chokepoint — this
         // class never touches Vessel's internals directly (Invariant 7);
         // every hop below goes through a SimulationModeController member
         // (SetRailsOrbit, then the RefreshDisplayOrbitInternal pass-through).
-        foreach ((Vessel vessel, OrbitalElements elements) in railsAroundBody)
+        foreach ((Vessel vessel, OrbitalElements elements) in capture.RailsAroundBody)
             _vessels.SetRailsOrbit(vessel, elements);
         // ---- step 4.5: PHYSICS/LANDED vessels' DISPLAY orbit only (B6,
         // addendum §3.4). Mode, physics state, and landed state are all
@@ -780,9 +835,9 @@ public sealed class BodyStateController
         // OrbitDto.ToElements always applies the parent's CURRENT mu on
         // load, while the live Orbit kept whatever mu was frozen at mode
         // entry until now).
-        foreach ((Vessel vessel, OrbitalElements elements) in physicsDisplayOrbit)
+        foreach ((Vessel vessel, OrbitalElements elements) in capture.PhysicsDisplayOrbit)
             _vessels.RefreshDisplayOrbitInternal(vessel, elements);
-        foreach ((Vessel vessel, OrbitalElements elements) in landedDisplayOrbit)
+        foreach ((Vessel vessel, OrbitalElements elements) in capture.LandedDisplayOrbit)
             _vessels.RefreshDisplayOrbitInternal(vessel, elements);
         // ---- step 4.75 (Phase 13b Task 4 fix round 1, task review finding
         // 1): debris particles' AUTHORITATIVE rails Orbit, re-derived under
@@ -792,11 +847,8 @@ public sealed class BodyStateController
         // call, mirroring SimulationModeController.SetRailsOrbit's identical
         // reuse of Vessel.EnterRails for a vessel already in rails mode.
         foreach ((DebrisField _, DebrisParticle particle, OrbitalElements elements)
-                 in railsParticlesAroundBody)
+                 in capture.RailsParticles)
             particle.DemoteToRailsInternal(elements);
-        // ---- step 5.
-        Generation++;
-        _vessels.RepredictForBodyChange(body);
     }
 
     /// <summary>Elements from a captured state under the new μ, with any
@@ -934,17 +986,14 @@ public sealed class BodyStateController
     /// entirely.
     /// </para>
     /// <para>
-    /// <b>Generation seam (flagged for Task 6).</b> This method bumps
-    /// <see cref="Generation"/> itself, on success, exactly like every other
-    /// public mutator on this class today — even though the design record
-    /// describes debris spawn as arriving only through
-    /// <c>BodyTransaction.Commit</c>, which will bump <see cref="Generation"/>
-    /// once for the WHOLE transaction (every staged mutation, spawn
-    /// included). Task 6 restructures this — either this method stops
-    /// bumping and <c>Commit</c> does it once at the end, or <c>Commit</c>
-    /// is written expecting the bump already happened and does not double
-    /// it. Today, with no transaction and no caller but tests, bumping here
-    /// is the only way <see cref="Generation"/> reflects a spawn at all.
+    /// <b>Generation seam (RESOLVED, Task 6).</b> This method still bumps
+    /// <see cref="Generation"/> itself — it is a single-mutation entry point
+    /// like every other public mutator here, and its behavior is unchanged
+    /// bit for bit. The draw/append/cull core was extracted into
+    /// <see cref="SpawnFieldNoBumpInternal"/>, which is what
+    /// <see cref="Commit"/> calls: a transaction bumps
+    /// <see cref="Generation"/> exactly ONCE for the whole commit, spawns
+    /// included, so nothing double-counts.
     /// </para>
     /// </remarks>
     /// <param name="spec">The spawn request. See the type's own parameter
@@ -964,7 +1013,22 @@ public sealed class BodyStateController
     {
         RequireMember(spec.Parent);
         ValidateDebrisSpec(spec);
+        DebrisField field = SpawnFieldNoBumpInternal(spec);
+        Generation++;
+        return field;
+    }
 
+    /// <summary>
+    /// <see cref="SpawnFieldInternal"/>'s draw/append/cull core, WITHOUT
+    /// validation and WITHOUT the <see cref="Generation"/> bump — the shared
+    /// half, so a commit can spawn several fields and still bump the counter
+    /// exactly once (§8.2 step 7). Validation is the caller's: the
+    /// single-mutation path runs it immediately above, and
+    /// <see cref="Commit"/> runs it during its validate phase, before any
+    /// mutation at all.
+    /// </summary>
+    private DebrisField SpawnFieldNoBumpInternal(in DebrisFieldSpec spec)
+    {
         // ONE clock read for the whole spawn (SetMass's same discipline):
         // every particle's epoch is this exact instant.
         double epoch = _clock.CurrentSeconds;
@@ -1003,7 +1067,36 @@ public sealed class BodyStateController
 
         CullDebrisToCapInternal();
 
-        Generation++;
+        return field;
+    }
+
+    /// <summary>
+    /// Spawns one <see cref="DebrisField"/> from a <see cref="DisruptionPlan"/>
+    /// — the conservation-corrected path (spec pin (h), design record §10).
+    /// The orbits and per-particle masses are the PLAN's, used verbatim:
+    /// re-drawing them from <see cref="DebrisFieldSpec.Seed"/> would produce
+    /// the uniform mass distribution the planner exists to correct away (see
+    /// <see cref="DisruptionPlan"/>'s own coupling note). The seed is carried
+    /// onto the field for provenance only. Same cap/cull machinery, same
+    /// no-bump contract as <see cref="SpawnFieldNoBumpInternal"/>; validation
+    /// (including the plan-epoch equality) belongs to <see cref="Commit"/>'s
+    /// validate phase.
+    /// </summary>
+    private DebrisField SpawnFieldFromPlanNoBumpInternal(DisruptionPlan plan)
+    {
+        DebrisFieldSpec spec = plan.FieldSpec;
+        var particles = new List<DebrisParticle>(plan.ParticleOrbits.Count);
+        for (int i = 0; i < plan.ParticleOrbits.Count; i++)
+            particles.Add(new DebrisParticle(
+                i, spec.Parent, plan.ParticleOrbits[i], plan.ParticleMasses[i],
+                spec.MeanParticleRadius, spec.DragArea));
+
+        var field = new DebrisField(_nextDebrisFieldId, spec.Parent, spec.Seed, particles);
+        _nextDebrisFieldId++;
+        _debrisFields.Add(field);
+
+        CullDebrisToCapInternal();
+
         return field;
     }
 
@@ -1110,13 +1203,447 @@ public sealed class BodyStateController
     /// <see cref="StarSystem"/> this controller was built over — the
     /// "foreign body" guard every mutator runs first, so a caller can never
     /// mutate a body belonging to a different loaded system through this
-    /// instance.</summary>
-    private void RequireMember(CelestialBody body)
+    /// instance. Internal rather than private since Phase 13b Task 6:
+    /// <see cref="BodyTransaction"/>'s staging methods run the identical
+    /// guard EAGERLY, so a foreign body is refused when it is staged rather
+    /// than at commit time.</summary>
+    internal void RequireMember(CelestialBody body)
     {
         ArgumentNullException.ThrowIfNull(body);
         if (!_system.Bodies.Contains(body))
             throw new ArgumentException(
                 $"'{body.Name}' does not belong to the StarSystem this controller was built over.",
                 nameof(body));
+    }
+
+    /// <summary>Whether a body of this name is already registered — the
+    /// duplicate-name guard <see cref="BodyTransaction.AddBody"/> runs
+    /// eagerly, phrased as a question so the transaction never touches the
+    /// registry itself.</summary>
+    internal bool HasBodyNamed(string name)
+    {
+        foreach (CelestialBody body in _system.Bodies)
+            if (string.Equals(body.Name, name, StringComparison.Ordinal))
+                return true;
+        return false;
+    }
+
+    /// <summary>The LIVE hierarchy serialized in the system-definition
+    /// schema — the same builder <see cref="Commit"/> runs
+    /// <see cref="StarSystem.Validate"/> over on its STAGED result, exposed
+    /// so the acceptance tests can assert "the committed hierarchy is
+    /// validator-clean" directly instead of inferring it from the commit not
+    /// having thrown. Internal; no game-side caller exists.</summary>
+    internal string HierarchyJsonInternal() => StagedHierarchy.LiveSystemJson(_system.Root);
+
+    // ---- transactions (Phase 13b Task 6, design record §8, addendum
+    // §5.1/B8/B9) ---------------------------------------------------------
+
+    /// <summary>
+    /// Raised once per body a commit removes, after everything is applied, in
+    /// PRE-ORDER of the pre-transaction hierarchy (design record §8.2 step 9).
+    /// </summary>
+    public event Action<BodyDestroyedEventArgs>? BodyDestroyed;
+
+    /// <summary>
+    /// Raised once per body a commit adds, after every
+    /// <see cref="BodyDestroyed"/>, in PRE-ORDER of the resulting hierarchy
+    /// (design record §8.2 step 9).
+    /// </summary>
+    public event Action<BodyCreatedEventArgs>? BodyCreated;
+
+    /// <summary>
+    /// Opens a new, empty transaction over this controller's system (design
+    /// record §8.1). Nothing is reserved or locked: several open transactions
+    /// may exist at once, and the first one committed simply wins — a later
+    /// one whose assumptions no longer hold is refused by the same validation
+    /// every commit runs, atomically.
+    /// </summary>
+    public BodyTransaction BeginTransaction() => new(this);
+
+    /// <summary>
+    /// Applies a transaction, or refuses it with nothing changed — spec
+    /// §8.2's nine steps, in normative order (design record §8, addendum
+    /// B8/B9).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Validate-then-apply, never apply-then-roll-back.</b> Steps 1–6 are
+    /// computed against a STAGED description of the result
+    /// (<see cref="StagedHierarchy"/>) — parent-relative states captured at
+    /// the single commit tick, mass changes run through
+    /// <see cref="SetMass"/>'s own eight-check predicate, removals and
+    /// additions applied to the staged tree, spheres recomputed, elements
+    /// re-derived, §8.3's SOI-membership reparenting resolved (a cycle is the
+    /// spec's <c>nbody-hierarchy-cycle</c> refusal), the crater/atmosphere/
+    /// debris-spec predicates re-run, the plan-epoch equality checked, and
+    /// finally the whole staged hierarchy serialized and handed to the Phase
+    /// 11 validator. ONLY then does the first internal mutator run. That is
+    /// what makes acceptance (g) true by construction rather than by careful
+    /// undo code.
+    /// </para>
+    /// <para>
+    /// <b>Order of the apply.</b> Mass cascades, craters (each followed by the
+    /// same landed re-seat <see cref="AddCrater"/> performs), atmospheres,
+    /// removals (deepest first, via
+    /// <see cref="CelestialBody.DetachChildInternal"/> — NEVER
+    /// <c>SetParentInternal(null)</c>, because an orphaned vessel composes
+    /// its absolute state through the removed body's own surviving
+    /// <see cref="CelestialBody.Parent"/> pointer, spec pin (k)), additions,
+    /// the surviving tree's reparent/element/sphere writes, debris spawns,
+    /// then vessel orphaning (§8.2 step 6). Afterwards
+    /// <see cref="Generation"/> is bumped ONCE (step 7),
+    /// <see cref="SimulationModeController.RepredictForBodyChange"/> runs for
+    /// every affected body (step 8), and the events fire in the pinned order
+    /// (step 9): removals, additions, orphanings.
+    /// </para>
+    /// <para>
+    /// <b>Scope, stated so it is auditable (Invariant 10).</b> A staged mass
+    /// change's eight checks are evaluated against the PRE-transaction
+    /// hierarchy — the same snapshot everything else is captured from — so a
+    /// removal that would have "rescued" an otherwise-refused mass change is
+    /// not credited. That is conservative in the safe direction (it refuses,
+    /// it never accepts something it should not), and the RESULT validator is
+    /// the backstop for whatever the combination actually produces. Vessel
+    /// handling in step 6 is likewise scoped to what a transaction UNIQUELY
+    /// causes: a vessel whose parent LEAVES THE SYSTEM is orphaned here,
+    /// because nothing else could ever repair it; a vessel whose parent
+    /// merely moved keeps its parent-relative state and needs nothing; and
+    /// ordinary sphere-crossing drift stays
+    /// <see cref="SimulationModeController.UpdateSoiParent"/>'s job at the
+    /// next tick, exactly as it is today.
+    /// </para>
+    /// <para>
+    /// <b>The residual throws past the first mutation</b> (the same honesty
+    /// <see cref="AddCrater"/> and <see cref="SetMass"/> owe): every mutator
+    /// the apply calls is a dumb setter or a list operation whose guard was
+    /// already proven satisfied — <see cref="StarSystem.RemoveBodyInternal"/>
+    /// only throws with children still attached (removals run deepest first),
+    /// <see cref="StarSystem.AddBodyInternal"/> only on a duplicate name
+    /// (refused eagerly at <see cref="BodyTransaction.AddBody"/> and again by
+    /// the validator's <c>name-duplicate</c> rule),
+    /// <see cref="DebrisParticle"/>'s constructor only on a μ mismatch
+    /// (checked against the RESULT μ). What remains is theoretical:
+    /// <c>KeplerSolver</c> throws on non-convergence, and the re-prediction
+    /// pass walks every registered vessel. And the step-9 event handlers are
+    /// GAME code — a handler that throws propagates out of a commit that has
+    /// already fully applied, the same contract every other event on this
+    /// class and on <see cref="SimulationModeController"/> has.
+    /// </para>
+    /// </remarks>
+    /// <exception cref="ArgumentNullException"><paramref name="transaction"/>
+    /// is null.</exception>
+    /// <exception cref="ArgumentException"><paramref name="transaction"/> came
+    /// from a different controller.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="transaction"/>
+    /// has already been committed or refused; is empty; or any refusal above
+    /// fires. Nothing is applied and <see cref="Generation"/> does not
+    /// move.</exception>
+    public void Commit(BodyTransaction transaction)
+    {
+        ArgumentNullException.ThrowIfNull(transaction);
+        // Deliberately BEFORE the one-shot consumption below: a transaction
+        // handed to the wrong controller is a caller mistake, not a decision
+        // about the transaction, and it must stay committable through the
+        // controller that actually opened it.
+        if (!transaction.IsOwnedBy(this))
+            throw new ArgumentException(
+                "This BodyTransaction was opened by a different BodyStateController; commit it " +
+                "through the controller that began it.", nameof(transaction));
+        if (transaction.IsConsumed)
+            throw new InvalidOperationException(
+                "This BodyTransaction has already been committed or refused; a transaction is " +
+                "one-shot. Call BeginTransaction() for a new one.");
+        // Consumed by the ATTEMPT, so a refused transaction cannot be
+        // amended and retried (see BodyTransaction's own remarks).
+        transaction.MarkConsumedInternal();
+        if (transaction.IsEmpty)
+            throw BodyTransaction.Refused(
+                "the transaction is empty — stage at least one operation before committing " +
+                "(an empty commit would still have to decide what Generation and the events " +
+                "mean, so it is refused rather than quietly defined as a no-op)");
+
+        // ONE clock read for the whole commit (§8.2 step 1).
+        double t = _clock.CurrentSeconds;
+
+        // ================= VALIDATE (nothing mutates below this line) ======
+
+        // Step 2's mass half, through SetMass's own capture + eight checks.
+        var massCaptures = new List<MassChangeCapture>(transaction.Masses.Count);
+        foreach ((CelestialBody body, double mu) in transaction.Masses)
+        {
+            try
+            {
+                RequireValidMu(body, mu);
+                massCaptures.Add(CaptureMassChange(body, mu, t));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+            {
+                throw BodyTransaction.Refused(
+                    $"the staged mass change on '{body.Name}' was refused ({ex.Message})", ex);
+            }
+        }
+
+        // Steps 2–5: the staged result hierarchy (removals, additions,
+        // spheres, elements, §8.3 reparenting and its tree constraint).
+        StagedHierarchy staged = StagedHierarchy.Build(_system, transaction, t);
+
+        // Crater bounds — the SHARED predicate (addendum B4/B6), so a
+        // transaction can never accept a crater AddCrater would refuse.
+        foreach ((CelestialBody body, Crater crater) in transaction.Craters)
+        {
+            string? violation = CraterValidation.FirstViolation(
+                crater, body.Radius, body.PhysicsAltitude, body.Terrain?.AmplitudeMeters ?? 0.0);
+            if (violation is not null)
+                throw BodyTransaction.Refused($"crater on '{body.Name}': {violation}");
+        }
+
+        // Atmospheres — SetAtmosphere's own two passes, verbatim.
+        foreach ((CelestialBody body, AtmosphereModel? atmosphere) in transaction.Atmospheres)
+        {
+            try
+            {
+                atmosphere?.Validate();
+                body.ValidateAtmosphereCandidateInternal(atmosphere);
+            }
+            catch (Exception ex) when (ex is ArgumentException or ArgumentOutOfRangeException)
+            {
+                throw BodyTransaction.Refused(
+                    $"the staged atmosphere for '{body.Name}' was refused ({ex.Message})", ex);
+            }
+        }
+
+        foreach (BodyTransaction.StagedSpawn spawn in transaction.Spawns)
+            ValidateStagedSpawn(spawn, staged, t);
+
+        // An existing field whose parent leaves the system would be stranded
+        // around a body that no longer exists.
+        foreach (DebrisField field in _debrisFields)
+            if (staged.IsRemoved(field.Parent))
+                throw BodyTransaction.Refused(
+                    $"debris field {field.Id} orbits '{field.Parent.Name}', which this " +
+                    "transaction removes — a field cannot outlive its parent body");
+
+        // Step 7 of the brief's ordering: the Phase 11 validator on the
+        // RESULT hierarchy. Warnings never block (they never have);
+        // any Error refuses.
+        string resultJson;
+        try
+        {
+            resultJson = staged.ToSystemJson();
+        }
+        catch (Exception ex) when (
+            ex is System.Text.Json.JsonException or ArgumentException or NotSupportedException)
+        {
+            throw BodyTransaction.Refused(
+                $"the resulting hierarchy could not even be serialized for validation " +
+                $"({ex.Message})", ex);
+        }
+        SystemValidationReport report = StarSystem.Validate(resultJson);
+        if (report.HasErrors)
+            throw BodyTransaction.Refused(
+                "the resulting hierarchy fails the system validator:\n" +
+                string.Join("\n", report.Errors.Select(SystemValidationReport.Format)));
+
+        // Step 6, decided (not yet applied): which vessels are orphaned. A
+        // vessel whose parent SURVIVES but was reparented needs nothing —
+        // parent-relative storage means it moves with its parent for free
+        // (Invariant 3), and its elements carry its parent's own μ, which a
+        // reparent does not change.
+        var orphans = new List<(Vessel Vessel, CelestialBody NewParent, string FormerParentName,
+                                string Cause)>();
+        foreach (Vessel vessel in _vessels.Vessels)
+        {
+            CelestialBody formerParent = vessel.Parent;
+            if (!staged.IsRemoved(formerParent)) continue;
+            CelestialBody? survivor = formerParent.Parent;
+            while (survivor is not null && staged.IsRemoved(survivor))
+                survivor = survivor.Parent;
+            if (survivor is null)
+                throw BodyTransaction.Refused(
+                    $"vessel '{vessel.Name}' orbits '{formerParent.Name}', which this " +
+                    "transaction removes, and no surviving ancestor is left to hand it to");
+            orphans.Add((vessel, survivor, formerParent.Name,
+                $"body '{formerParent.Name}' was removed by a transaction commit"));
+        }
+
+        // ================= APPLY ===========================================
+
+        foreach (MassChangeCapture capture in massCaptures)
+            ApplyMassChange(capture);
+
+        foreach ((CelestialBody body, Crater crater) in transaction.Craters)
+            body.AddCraterInternal(crater);
+        // The same re-seat AddCrater performs, once per body that got at
+        // least one crater, in staging order (BSC → SMC, the one permitted
+        // direction): a crater rewrites THE surface, and a vessel already
+        // standing there would otherwise hover at the pre-crater radius.
+        var reseated = new HashSet<CelestialBody>();
+        foreach ((CelestialBody body, Crater _) in transaction.Craters)
+            if (reseated.Add(body))
+                _vessels.ReseatLandedVessels(body);
+
+        foreach ((CelestialBody body, AtmosphereModel? atmosphere) in transaction.Atmospheres)
+            body.SetAtmosphereInternal(atmosphere);
+
+        // Removals, DEEPEST FIRST (the pre-order list walked backward), so a
+        // body's children are already detached when it is unregistered —
+        // StarSystem.RemoveBodyInternal's backstop then never fires.
+        for (int i = staged.Removed.Count - 1; i >= 0; i--)
+        {
+            CelestialBody body = staged.Removed[i].Body;
+            body.Parent!.DetachChildInternal(body);
+            _system.RemoveBodyInternal(body);
+        }
+
+        // Additions: parent first, then orbit, then sphere, then the
+        // registry. Nothing runs between these four calls, so the transient
+        // "parented but orbit-less" instant is unobservable.
+        foreach (StagedHierarchy.Node node in staged.Added)
+        {
+            node.Body.SetParentInternal(node.Parent!.Body);
+            node.Body.SetOrbitInternal(node.Orbit!.Value);
+            node.Body.SetSoiRadiusInternal(node.SoiRadius);
+            _system.AddBodyInternal(node.Body);
+        }
+
+        // The surviving tree's structural result: §8.3 reparenting, then the
+        // elements and spheres the staged pass derived. Bodies nothing
+        // touched get their OWN values written back, bit for bit. This pass
+        // is the FINAL authority on every body's parent, elements and sphere:
+        // a mass cascade above may have written intermediate values for a
+        // child that this transaction also changes (two staged mass changes
+        // on a parent and its child, say, each captured against the
+        // pre-transaction μ of the other), and the staged values — derived
+        // from the staged μ of the staged parent — are the coherent ones.
+        foreach (StagedHierarchy.Node node in staged.PreOrder)
+        {
+            if (node.IsNew || node.Parent is null) continue;
+            if (node.ParentChanged)
+                node.Body.SetParentInternal(node.Parent.Body);
+            node.Body.SetOrbitInternal(node.Orbit!.Value);
+            node.Body.SetSoiRadiusInternal(node.SoiRadius);
+        }
+
+        foreach (BodyTransaction.StagedSpawn spawn in transaction.Spawns)
+        {
+            if (spawn.Plan is { } plan) SpawnFieldFromPlanNoBumpInternal(plan);
+            else SpawnFieldNoBumpInternal(spawn.Spec);
+        }
+
+        // §8.2 step 6, applied: vessel orphaning, in registration order.
+        foreach ((Vessel vessel, CelestialBody newParent, string _, string cause) in orphans)
+            _vessels.OrphanVessel(vessel, newParent, cause);
+
+        // §8.2 step 7: ONE bump for the whole transaction.
+        Generation++;
+
+        // §8.2 step 8: cancel and re-predict. RepredictForBodyChange
+        // re-predicts the deterministic SUPERSET (every registered vessel),
+        // so calling it once per affected body is idempotent; the body is the
+        // reason, not a filter. Deduplicated so the cost stays linear in
+        // distinct affected bodies.
+        foreach (CelestialBody body in AffectedBodies(transaction, staged))
+            _vessels.RepredictForBodyChange(body);
+
+        // §8.2 step 9: events, in the pinned deterministic order.
+        foreach (StagedHierarchy.RemovedBody removed in staged.Removed)
+            BodyDestroyed?.Invoke(new BodyDestroyedEventArgs(
+                removed.Body, removed.FormerParentName, removed.FinalParentRelativeState));
+        foreach (StagedHierarchy.Node node in staged.Added)
+            BodyCreated?.Invoke(new BodyCreatedEventArgs(
+                node.Body, node.Parent!.Body.Name, node.Orbit!.Value));
+        foreach ((Vessel vessel, CelestialBody _, string formerParentName, string cause) in orphans)
+            RaiseVesselOrphanedInternal(new VesselOrphanedEventArgs(
+                vessel, formerParentName, cause, vessel.ParentRelativeState(t)));
+    }
+
+    /// <summary>Every staged spawn's refusals, computed before any mutation:
+    /// the same <see cref="ValidateDebrisSpec"/> the single-mutation path
+    /// runs, the RESULT hierarchy's sphere of influence (not the
+    /// pre-transaction one), and — for the plan path — the shape, positivity,
+    /// μ agreement and EPOCH EQUALITY that make
+    /// <see cref="DisruptionPlan"/>'s conservation meaningful.</summary>
+    private void ValidateStagedSpawn(
+        in BodyTransaction.StagedSpawn spawn, StagedHierarchy staged, double t)
+    {
+        DebrisFieldSpec spec = spawn.Spec;
+        try
+        {
+            RequireMember(spec.Parent);
+            ValidateDebrisSpec(spec);
+        }
+        catch (ArgumentException ex)
+        {
+            throw BodyTransaction.Refused($"the staged debris field was refused ({ex.Message})", ex);
+        }
+
+        StagedHierarchy.Node parent = staged.Find(spec.Parent)
+            ?? throw BodyTransaction.Refused(
+                $"the debris field's parent '{spec.Parent.Name}' is not part of the resulting " +
+                "hierarchy");
+        if (!(spec.MaxApoapsis < parent.SoiRadius))
+            throw BodyTransaction.Refused(
+                $"the staged debris field around '{spec.Parent.Name}' reaches " +
+                $"{spec.MaxApoapsis:R} m, at or beyond that body's sphere of influence in the " +
+                $"RESULTING hierarchy ({parent.SoiRadius:R} m)");
+
+        if (spawn.Plan is not { } plan) return;
+
+        if (plan.ParticleOrbits.Count != spec.ParticleCount
+            || plan.ParticleMasses.Count != spec.ParticleCount)
+            throw BodyTransaction.Refused(
+                $"the disruption plan carries {plan.ParticleOrbits.Count} orbit(s) and " +
+                $"{plan.ParticleMasses.Count} mass(es) but its spec says " +
+                $"{spec.ParticleCount} particle(s)");
+        for (int i = 0; i < plan.ParticleOrbits.Count; i++)
+        {
+            OrbitalElements orbit = plan.ParticleOrbits[i];
+            // THE plan-epoch invariant (DisruptionPlan's own doc comment):
+            // the masses conserve the target's angular momentum AT the
+            // instant the plan was solved for. Committing at any other tick
+            // spawns a ring that silently violates pin (h).
+            if (orbit.EpochSeconds != t)
+                throw BodyTransaction.Refused(
+                    $"the disruption plan was solved at epoch {orbit.EpochSeconds:R} s but this " +
+                    $"commit is at t = {t:R} s — the plan's masses conserve mass and angular " +
+                    "momentum only at their own epoch, so it must be committed at that exact " +
+                    "tick (re-plan at the current tick instead)");
+            if (orbit.GravitationalParameter != parent.Mu)
+                throw BodyTransaction.Refused(
+                    $"the disruption plan's orbits carry mu {orbit.GravitationalParameter:R} but " +
+                    $"'{spec.Parent.Name}' has mu {parent.Mu:R} in the resulting hierarchy");
+            if (!(plan.ParticleMasses[i] > 0.0))
+                throw BodyTransaction.Refused(
+                    $"the disruption plan's particle {i} has a non-positive mass " +
+                    $"({plan.ParticleMasses[i]:R} kg)");
+        }
+    }
+
+    /// <summary>Every body a commit touched, deduplicated, in a fixed order
+    /// (removals, additions, then each staging list in order, then bodies
+    /// §8.3 reparented) — the argument list for step 8's re-predictions.
+    /// Built as an ordered <see cref="List{T}"/> with a
+    /// <see cref="HashSet{T}"/> used ONLY for the "seen" test, never
+    /// enumerated (Invariant 6).</summary>
+    private static List<CelestialBody> AffectedBodies(
+        BodyTransaction transaction, StagedHierarchy staged)
+    {
+        var affected = new List<CelestialBody>();
+        var seen = new HashSet<CelestialBody>();
+        void Add(CelestialBody body)
+        {
+            if (seen.Add(body)) affected.Add(body);
+        }
+        foreach (StagedHierarchy.RemovedBody removed in staged.Removed) Add(removed.Body);
+        foreach (StagedHierarchy.Node node in staged.Added) Add(node.Body);
+        foreach ((CelestialBody body, double _) in transaction.Masses) Add(body);
+        foreach ((CelestialBody body, OrbitalState _) in transaction.States) Add(body);
+        foreach ((CelestialBody body, Crater _) in transaction.Craters) Add(body);
+        foreach ((CelestialBody body, AtmosphereModel? _) in transaction.Atmospheres) Add(body);
+        foreach (BodyTransaction.StagedSpawn spawn in transaction.Spawns) Add(spawn.Spec.Parent);
+        foreach (StagedHierarchy.Node node in staged.PreOrder)
+            if (node.ParentChanged) Add(node.Body);
+        return affected;
     }
 }
