@@ -56,8 +56,11 @@ public readonly record struct TouchdownEventArgs(
 /// the vector whose sign convention makes
 /// <c>Δv = ParticleMassKg·RelativeVelocity/vessel.MassKg</c> the impulse the
 /// vessel actually received.</param>
-/// <param name="ParticleMassKg">The particle's mass, kg. NOT added to the
-/// vessel: B14 is an impulse, not an accretion model.</param>
+/// <param name="ParticleMassKg">The particle's mass AT THE HIT, kg — which
+/// for a particle ablating its way down an atmosphere (Task 11) is less than
+/// the mass it started the chunk with, and is the mass the impulse above was
+/// actually computed from. NOT added to the vessel: B14 is an impulse, not an
+/// accretion model.</param>
 /// <param name="ImpactPointBody">The closest-approach point in the vessel's
 /// BODY frame, meters from the body-frame origin — where to put the scorch
 /// mark. The torque arm the engine used is this minus
@@ -108,6 +111,14 @@ public sealed class SimulationModeController
     // exact-tick crossing predictions, mirroring _transitionEvents' shape
     // exactly — see RescheduleDebrisCrossing.
     private readonly Dictionary<Vessel, SimEventHandle> _debrisCrossingEvents = [];
+    // Per-PARTICLE forced atmosphere/surface entry (13b Task 11, design record
+    // §9.6) — the meteor-shower path. Same shape and same discipline as the
+    // two dictionaries above: looked up, added to and removed from BY KEY
+    // only, never enumerated, so no hash order can reach sim state
+    // (Invariant 6). Armed lazily at spawn and at bubble demotion, and only
+    // for a particle whose periapsis is actually below the boundary — see
+    // ScheduleDebrisEntriesInternal.
+    private readonly Dictionary<DebrisParticle, SimEventHandle> _debrisEntryEvents = [];
     // Null until BodyStateController's constructor attaches it (once,
     // BSC → SMC — see AttachDebrisSource's remarks). ClampWarp and the
     // debris-crossing predictor are both null-safe: no source attached
@@ -115,6 +126,12 @@ public sealed class SimulationModeController
     // fields existed — every pre-13b caller and every test that builds
     // an SMC standalone.
     private Func<IReadOnlyList<DebrisField>>? _debrisSource;
+    // The other half of the same attach seam (Task 11): applies ONE crater
+    // from a debris surface impact, targeting BodyStateController's own
+    // internal clamping path. A delegate, not a reference — SMC still never
+    // names BSC (Invariant 7 extended, B7). Null-safe exactly like
+    // _debrisSource: a standalone controller simply leaves no craters.
+    private Action<CelestialBody, Crater>? _debrisCraterSink;
     // Touchdown queue (Phase 13a addendum §3.4, decision A9): populated while
     // vessels are stepped, drained only after every vessel's state AND the
     // SOI safety net for this chunk are settled — see the drain site at the
@@ -209,6 +226,64 @@ public sealed class SimulationModeController
     /// </summary>
     private const double DebrisChunkTravelSafety = 2.0;
 
+    /// <summary>
+    /// Ablation rate coefficient (design record §9.6, addendum B19, pinned at
+    /// 1.0e-9): per substep a PHYSICS particle inside an atmosphere loses
+    /// <c>dm = −AblationCoefficient · (π·R²) · HeatFluxProxy(ρ, v_air) · dt</c>
+    /// kilograms.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// A GAMEPLAY constant, not a physical one — <see cref="AtmospherePhysics.HeatFluxProxy"/>
+    /// is the Sutton–Graves SHAPE without its nose-radius constant, so its
+    /// units are arbitrary-but-consistent and this coefficient is what turns
+    /// them into kilograms. It is tuned so that a metre-scale rock entering
+    /// Terra's atmosphere at 7.8 km/s sheds roughly half its mass on the way
+    /// down and a five-kilogram one burns up in eleven seconds; the exact
+    /// decay curve both produce is generator-pinned
+    /// (<c>tools/gen_ablation_reference.py</c>, <c>DebrisAblationTests</c>).
+    /// </para>
+    /// <para>
+    /// The area term is the particle's own geometric cross-section π·R², NOT
+    /// its <see cref="DebrisParticle.DragArea"/>: ablation is a heating
+    /// phenomenon on the physical surface, and making it uniform (a
+    /// zero-DragArea particle still burns) mirrors the Phase 7 rule that
+    /// forced entry and peak-q sampling are DragArea-independent — so a later
+    /// DragArea change can never make an in-atmosphere history retroactively
+    /// wrong.
+    /// </para>
+    /// </remarks>
+    public const double AblationCoefficient = 1.0e-9;
+
+    /// <summary>
+    /// Kilograms below which an ablating particle has burned up and is removed
+    /// from its field (design record §9.6, addendum B19, pinned at 0.1).
+    /// STRICT: a particle sitting exactly on this mass survives.
+    /// </summary>
+    /// <remarks>
+    /// A floor, not a physical threshold: ablation is exponential-ish in the
+    /// tail, so without one a particle would asymptote toward zero mass while
+    /// still costing an RK4 substep per tick. It also keeps
+    /// <see cref="PhysicsIntegrator"/>'s "mass must be finite and &gt; 0"
+    /// precondition comfortably away from the boundary.
+    /// </remarks>
+    public const double MinParticleMassKg = 0.1;
+
+    /// <summary>
+    /// Kilograms ABOVE which a particle striking a body's surface leaves a
+    /// crater (design record §9.6, addendum B19, pinned at 1e9). At or below
+    /// it the particle is simply removed — the engine reports nothing and
+    /// decides nothing, exactly as it does for a vessel touchdown.
+    /// </summary>
+    /// <remarks>
+    /// Strictly greater, so a particle exactly on the threshold leaves no
+    /// mark. The crater itself comes from <see cref="CraterScaling.FromImpact"/>
+    /// and is applied through <see cref="BodyStateController"/>'s internal,
+    /// B4-CLAMPING path — see that method's remarks for why mid-step bounds
+    /// clamp rather than refuse.
+    /// </remarks>
+    public const double CraterMassThresholdKg = 1.0e9;
+
     /// <summary>Placeholder vₑ for the debris integration path. Debris never
     /// thrusts, so the value is unused (mass flow is ṁ = −T/vₑ with T = 0);
     /// <see cref="PhysicsIntegrator"/> validates it as finite and &gt; 0
@@ -266,11 +341,24 @@ public sealed class SimulationModeController
     /// deliberately does not show up here, so it does not tighten
     /// <see cref="ClampWarp"/>: warp near debris is governed by the band rule
     /// (design record §9.3, <see cref="MaxDebrisWarpFactor"/>) plus any
-    /// genuinely integrating vessel, and both of those are already engaged in
-    /// every situation that can produce a promoted particle in the first place
-    /// — promotion requires a physics vessel within
-    /// <see cref="BubbleRadius"/>. <see cref="AnyPhysicsDebris"/> exists for
+    /// genuinely integrating vessel. <see cref="AnyPhysicsDebris"/> exists for
     /// the separate question of CHUNK LENGTH, which is not a warp clamp.
+    /// <para>
+    /// <b>Task 11 narrowed the old rationale here, ledgered.</b> Until the
+    /// per-particle forced entry landed, this note argued the omission was
+    /// harmless because a promoted particle IMPLIED a physics vessel within
+    /// <see cref="BubbleRadius"/>, which clamps warp anyway. That is no longer
+    /// true: a meteor promotes off rails with no vessel anywhere near it. The
+    /// consequence is bounded rather than unbounded — an entering particle
+    /// leaves PHYSICS within one atmospheric pass (it craters, burns up, or
+    /// climbs back out), and while it is integrating
+    /// <see cref="AnyPhysicsDebris"/> holds the chunk to
+    /// <see cref="PhysicsChunkTicks"/>, so a 1e6× advance costs that pass's
+    /// tick count divided by four, not a million. Whether a lone meteor should
+    /// ALSO clamp the player's warp is a policy question about
+    /// <see cref="MaxDebrisWarpFactor"/>'s meaning, not a correctness one —
+    /// architect's call, deliberately not taken here.
+    /// </para>
     /// </remarks>
     public bool AnyPhysicsVessel
     {
@@ -289,10 +377,16 @@ public sealed class SimulationModeController
     /// </summary>
     /// <remarks>
     /// Used by <see cref="Advance"/> for the chunk cap only, NOT by
-    /// <see cref="ClampWarp"/> (see <see cref="AnyPhysicsVessel"/>). Under
-    /// normal operation this is redundant — a promoted particle implies a
-    /// physics vessel within <see cref="BubbleRadius"/>, which already caps
-    /// the chunk.
+    /// <see cref="ClampWarp"/> (see <see cref="AnyPhysicsVessel"/>).
+    /// <para>
+    /// <b>Load-bearing since Task 11.</b> It used to be redundant under normal
+    /// operation — a promoted particle implied a physics vessel within
+    /// <see cref="BubbleRadius"/>, which already capped the chunk. The
+    /// per-particle forced entry (design record §9.6) promotes a meteor with
+    /// no vessel involved at all, and THIS is then the only thing holding that
+    /// particle's integration to a 4-tick cadence instead of handing it a
+    /// million-tick chunk.
+    /// </para>
     /// <para>
     /// <b>What it actually buys: a bounded RETRY CADENCE</b> (task review fix
     /// round 1, finding 2 — the original note here had the rationale
@@ -529,9 +623,43 @@ public sealed class SimulationModeController
             SwitchToPhysics(vessel, engineManaged: true);
     }
 
+    /// <summary>How one PHYSICS particle's chunk ended (Task 11, design record
+    /// §9.6). <see cref="None"/> is the overwhelming case: it is still flying
+    /// at the chunk boundary.</summary>
+    private enum DebrisEnding
+    {
+        None,
+
+        /// <summary>Ablated below <see cref="MinParticleMassKg"/>.</summary>
+        BurnedUp,
+
+        /// <summary>Crossed <see cref="CelestialBody.SurfaceRadiusAt"/>.</summary>
+        Impacted,
+    }
+
+    /// <summary>
+    /// One PHYSICS particle's staged chunk — everything the commit phase needs
+    /// and nothing it does not, so no particle is touched until every vessel
+    /// has also survived its integration (the atomicity rule the vessel
+    /// staging follows).
+    /// </summary>
+    /// <param name="Previous">The position the LAST travelled substep started
+    /// at — chunk-grained on commit, exactly like
+    /// <see cref="Vessel.PreviousPhysicsPosition"/>.</param>
+    /// <param name="Segments">How many of this chunk's substep segments the
+    /// particle actually travelled: <c>ticks</c> unless it ended early. The
+    /// swept narrowphase may only use segments below this — past it the
+    /// particle no longer exists, and its padded path samples are frozen
+    /// copies rather than a trajectory.</param>
+    private readonly record struct StagedParticle(
+        DebrisField Field, DebrisParticle Particle,
+        Vec3d Position, Vec3d Velocity, Vec3d Previous,
+        double MassKg, double RadiusMeters, int Segments, DebrisEnding Ending);
+
     private void StepBy(long ticks)
     {
         double dt = _clock.FixedDeltaTime;
+        long startTick = _clock.TickCount;
 
         // Debris broadphase (design record §9.4, addendum §4/B7), run at the
         // CHUNK boundary, before anything integrates: it reads every physics
@@ -564,19 +692,22 @@ public sealed class SimulationModeController
         // vessel's own segment is tracked locally in its loop below;
         // Vessel.PreviousPhysicsPosition is chunk-grained and would be the
         // wrong window at any chunk longer than one tick.)
-        List<(DebrisParticle Particle, Vec3d Position, Vec3d Velocity, Vec3d Previous)>?
-            stagedDebris = null;
+        // Index-aligned with `active`, one entry per active particle.
+        List<StagedParticle>? stagedDebris = null;
         // Flat, stride debrisSamples: particle a's boundary i is at
         // a*debrisSamples + i, i ∈ [0, ticks]. `active` is non-empty only when
         // a particle is already integrating or a physics vessel is promoting
         // one, and BOTH of those cap the chunk at PhysicsChunkTicks in Advance
         // — so this is at most 5 samples per particle. `checked` says so out
         // loud rather than trusting that argument to survive future edits.
-        List<(Vec3d Position, Vec3d Velocity)>? debrisPath = null;
+        // The MASS rides along (Task 11): a particle ablating through the
+        // chunk is lighter at the end of it than at the start, and the impulse
+        // it delivers to a vessel is the mass it had at the instant it hit.
+        List<(Vec3d Position, Vec3d Velocity, double Mass)>? debrisPath = null;
         int debrisSamples = active is null ? 0 : checked((int)ticks + 1);
         if (active is not null)
         {
-            debrisPath = new List<(Vec3d, Vec3d)>(active.Count * debrisSamples);
+            debrisPath = new List<(Vec3d, Vec3d, double)>(active.Count * debrisSamples);
             foreach ((DebrisField field, DebrisParticle particle,
                       Vec3d startPosition, Vec3d startVelocity) in active)
             {
@@ -589,20 +720,96 @@ public sealed class SimulationModeController
                         : null;
                 var debrisState = new PhysicsIntegrator.PhysicsState(
                     startPosition, startVelocity, particle.MassKg);
-                debrisPath.Add((debrisState.Position, debrisState.Velocity));
+                double particleRadius = particle.RadiusMeters;
+                var ending = DebrisEnding.None;
+                Vec3d previous = startPosition;
+                int segments = 0;
+                debrisPath.Add(
+                    (debrisState.Position, debrisState.Velocity, debrisState.Mass));
                 for (long i = 0; i < ticks; i++)
                 {
+                    Vec3d segmentStart = debrisState.Position;
                     debrisState = PhysicsIntegrator.Step(
                         debrisState, parent.GravitationalParameter,
                         Vec3d.UnitX, 0.0, DebrisExhaustVelocity, drag, dt);
-                    debrisPath.Add((debrisState.Position, debrisState.Velocity));
+
+                    // Surface crossing (design record §9.6) — the VESSEL
+                    // touchdown test, verbatim, against the same surface of
+                    // record (SurfaceRadiusAt, with the sphere-only fast path).
+                    // A particle has no LANDED mode: it either craters the body
+                    // or vanishes, both at the commit below.
+                    double surfaceRadius = parent.Radius;
+                    if (parent.HasElevatedSurface)
+                    {
+                        double tSubstep = _clock.ToSeconds(new SimTime(startTick + i + 1));
+                        Vec3d substepBodyFixed = parent.Rotation is { } spin
+                            ? spin.ToBodyFixed(debrisState.Position, tSubstep)
+                            : debrisState.Position;
+                        surfaceRadius = parent.SurfaceRadiusAt(substepBodyFixed);
+                    }
+                    if (debrisState.Position.Length <= surfaceRadius)
+                    {
+                        ending = DebrisEnding.Impacted;
+                    }
+                    else
+                    {
+                        // Ablation (§9.6), sampled at the substep BOUNDARY —
+                        // the peak-q cadence, and excluded on the crossing
+                        // substep for the same reason peak q is: that state is
+                        // below the analytic surface, where the density profile
+                        // extrapolates non-physically.
+                        //
+                        // The (mass, radius) pair is the whole recurrence: the
+                        // area is π·R² of the CURRENT radius, and the radius
+                        // follows the mass at constant density. Both are
+                        // carried across chunk boundaries by AblateInternal, so
+                        // the curve does not depend on the chunking.
+                        if (parent.Atmosphere is { } air)
+                        {
+                            double density = air.DensityAt(
+                                debrisState.Position.Length - parent.Radius);
+                            if (density > 0.0)
+                            {
+                                double airSpeed = AtmospherePhysics.AirRelativeVelocity(
+                                    debrisState.Position, debrisState.Velocity,
+                                    parentSpin).Length;
+                                double area = Math.PI * particleRadius * particleRadius;
+                                double loss = AblationCoefficient * area
+                                    * AtmospherePhysics.HeatFluxProxy(density, airSpeed) * dt;
+                                // Clamped at zero: a particle that ablated past
+                                // nothing in a single substep has no mass and
+                                // no radius left, and must never hand a
+                                // NEGATIVE mass to the swept narrowphase,
+                                // which may read this very boundary for its
+                                // impulse. BurnedUp fires either way below.
+                                double ablated = Math.Max(debrisState.Mass - loss, 0.0);
+                                particleRadius = DebrisParticle.AblatedRadius(
+                                    particleRadius, ablated, debrisState.Mass);
+                                debrisState = debrisState with { Mass = ablated };
+                                if (ablated < MinParticleMassKg)
+                                    ending = DebrisEnding.BurnedUp;
+                            }
+                        }
+                    }
+
+                    debrisPath.Add(
+                        (debrisState.Position, debrisState.Velocity, debrisState.Mass));
+                    previous = segmentStart;
+                    segments = (int)i + 1;
+                    if (ending != DebrisEnding.None)
+                        break;
                 }
-                // Chunk-grained on commit, exactly like
-                // Vessel.PreviousPhysicsPosition: the second-to-last sample is
-                // where the last substep started, which is what the render
-                // interpolation wants.
-                (stagedDebris ??= []).Add((particle, debrisState.Position,
-                    debrisState.Velocity, debrisPath[^2].Position));
+                // Pad the stride so the flat indexing above stays valid for a
+                // particle that ended early. The padding is a frozen copy of
+                // the terminal boundary, never a trajectory — the narrowphase
+                // is barred from those segments by `Segments`, not by the
+                // values.
+                for (int i = segments; i < (int)ticks; i++)
+                    debrisPath.Add(debrisPath[^1]);
+
+                (stagedDebris ??= []).Add(new StagedParticle(
+                    field, particle, debrisState.Position, debrisState.Velocity, previous,
+                    debrisState.Mass, particleRadius, segments, ending));
             }
         }
         // Hits staged, never applied in place (atomicity, same rule as the
@@ -757,6 +964,19 @@ public sealed class SimulationModeController
                     {
                         if (debrisConsumed![a])
                             continue;
+                        // PRECEDENCE, pinned (Task 11). A particle that burned
+                        // up or hit the ground during segment `k` travelled
+                        // segments 0..k and no further, so it is still a legal
+                        // target on every one of them — including k itself,
+                        // where both endings are live at once — and is simply
+                        // absent afterwards. A vessel claiming it on any of
+                        // those segments WINS: the staged ending is discarded
+                        // at the commit below (see the terminal stage), so the
+                        // particle is consumed exactly once, by exactly one
+                        // mechanism, and a rock caught mid-air never also
+                        // craters the planet.
+                        if (sample >= stagedDebris![a].Segments)
+                            continue;
                         (DebrisField field, DebrisParticle particle, _, _) = active[a];
                         // Positions on both sides are PARENT-RELATIVE, so they
                         // are only comparable under a shared parent (Invariant
@@ -774,9 +994,14 @@ public sealed class SimulationModeController
 
                         // Velocities at the substep's END — the instant the
                         // impulse is applied at, so the momentum transfer and
-                        // the state it is applied to are the same instant.
+                        // the state it is applied to are the same instant. The
+                        // MASS is read at the same boundary for the same
+                        // reason (Task 11): a particle half burned away carries
+                        // half the momentum, and particle.MassKg is still the
+                        // chunk-START mass until the commit below runs.
                         Vec3d relativeVelocity =
                             debrisPath[start + 1].Velocity - state.Velocity;
+                        double particleMass = debrisPath[start + 1].Mass;
                         // The arm runs from the vessel's centre of mass (which
                         // is what PhysicsPosition tracks) to the closest-
                         // approach point; `separation` is vessel MINUS
@@ -786,7 +1011,7 @@ public sealed class SimulationModeController
                         state = state with
                         {
                             Velocity = state.Velocity + ImpulseDeltaV(
-                                relativeVelocity, particle.MassKg, state.Mass),
+                                relativeVelocity, particleMass, state.Mass),
                         };
                         // Angular only for a vessel that HAS rotational
                         // inertia (B14). A tensor-less vessel has no attitude
@@ -802,7 +1027,7 @@ public sealed class SimulationModeController
                             armBody = toBody.Rotate(armInertial);
                             Vec3d deltaOmega = ImpulseDeltaOmegaBody(
                                 inertia, armBody,
-                                toBody.Rotate(relativeVelocity * particle.MassKg));
+                                toBody.Rotate(relativeVelocity * particleMass));
                             rigid = new PhysicsIntegrator.RigidState(
                                 state, rigid.Orientation,
                                 rigid.AngularVelocityBody + deltaOmega);
@@ -810,7 +1035,7 @@ public sealed class SimulationModeController
                         debrisConsumed[a] = true;
                         (hits ??= []).Add((field, particle, new DebrisImpactEventArgs(
                             vessel, particle.Id, field.Id, relativeVelocity.Length,
-                            relativeVelocity, particle.MassKg,
+                            relativeVelocity, particleMass,
                             vessel.CenterOfMass + armBody)));
                     }
                 }
@@ -903,51 +1128,98 @@ public sealed class SimulationModeController
             if (demotions is not null)
                 foreach ((DebrisField field, DebrisParticle particle,
                           OrbitalElements elements) in demotions)
+                {
                     field.DemoteParticleInternal(particle, elements);
+                    // The second of the two moments a particle's rails conic
+                    // comes into existence (spawn is the other): re-arm its
+                    // forced entry against the elements it just came home on
+                    // (Task 11). A particle that left the bubble on a
+                    // ground-intersecting conic is a meteor from here.
+                    RescheduleDebrisEntry(field, particle);
+                }
             if (promotions is not null)
                 foreach ((DebrisField field, DebrisParticle particle,
                           OrbitalState state) in promotions)
+                {
                     field.PromoteParticleInternal(particle, state);
+                    // Already in PHYSICS: its armed entry has nothing left to
+                    // do. The handler would no-op on it anyway (it guards on
+                    // mode), but leaving it queued would split a chunk at a
+                    // tick with no work at it.
+                    CancelDebrisEntryInternal(particle);
+                }
             // Last, so a particle promoted THIS chunk keeps the integrated
-            // state rather than the rails evaluation it entered with.
+            // state rather than the rails evaluation it entered with. The
+            // ablated (mass, radius) pair commits alongside the state, in the
+            // same pass and for the same reason: the next chunk's recurrence
+            // starts from exactly what this one produced.
             if (stagedDebris is not null)
-                foreach ((DebrisParticle particle, Vec3d position, Vec3d velocity,
-                          Vec3d previous) in stagedDebris)
-                    particle.StepPhysicsInternal(position, velocity, previous);
+                foreach (StagedParticle stepped in stagedDebris)
+                {
+                    stepped.Particle.StepPhysicsInternal(
+                        stepped.Position, stepped.Velocity, stepped.Previous);
+                    stepped.Particle.AblateInternal(
+                        stepped.MassKg, stepped.RadiusMeters);
+                }
 
-            // Hit consumption (design record §9.5 step 3), LAST of the debris
-            // commits so a struck particle is stepped and then removed rather
-            // than removed and then stepped. Marking and removing stay two
-            // passes: the args above already captured everything the event
-            // needs, but the flag is what RemoveConsumedInternal reads, and it
-            // must be set on every hit particle in the field before that field
-            // is compacted once.
-            if (hits is not null)
-            {
-                foreach ((DebrisField _, DebrisParticle particle, DebrisImpactEventArgs args)
-                         in hits)
+            // Consumption (design record §9.5 step 3 and §9.6), LAST of the
+            // debris commits so a claimed particle is stepped and then removed
+            // rather than removed and then stepped. Marking and removing stay
+            // two passes: the args/craters above already captured everything
+            // the events need, but the flag is what RemoveConsumedInternal
+            // reads, and it must be set on every claimed particle in a field
+            // before that field is compacted once.
+            //
+            // One compaction per distinct field, in first-loss order — a list
+            // scanned by reference, never a hash set, so the removal order is
+            // a function of the claim order alone (Invariant 6).
+            List<DebrisField>? compacted = null;
+            List<(CelestialBody Body, Crater Crater)>? craters = null;
+            // Atmospheric and surface endings (Task 11) FIRST, in `active`
+            // order (field id, then particle id). A particle a vessel already
+            // claimed is skipped outright — the pinned precedence: its ending
+            // was staged before any vessel had been stepped, and the vessel
+            // got there first.
+            if (stagedDebris is not null)
+                for (int a = 0; a < stagedDebris.Count; a++)
                 {
-                    particle.MarkConsumedInternal();
-                    _debrisImpactQueue.Add(args);
-                }
-                // One compaction per distinct field, in first-hit order — a
-                // list scanned by reference, never a hash set, so the removal
-                // order is a function of the hit order alone (Invariant 6).
-                List<DebrisField>? compacted = null;
-                foreach ((DebrisField field, DebrisParticle _, DebrisImpactEventArgs _) in hits)
-                {
-                    compacted ??= [];
-                    if (compacted.Contains(field))
+                    StagedParticle ended = stagedDebris[a];
+                    if (ended.Ending == DebrisEnding.None || debrisConsumed![a])
                         continue;
-                    compacted.Add(field);
-                    field.RemoveConsumedInternal();
+                    if (ended.Ending == DebrisEnding.Impacted
+                        && ended.MassKg > CraterMassThresholdKg)
+                        (craters ??= []).Add(
+                            (ended.Field.Parent, ImpactCrater(ended, startTick)));
+                    ClaimParticle(ended.Field, ended.Particle, ref compacted);
                 }
-            }
+            if (hits is not null)
+                foreach ((DebrisField field, DebrisParticle particle,
+                          DebrisImpactEventArgs args) in hits)
+                {
+                    _debrisImpactQueue.Add(args);
+                    ClaimParticle(field, particle, ref compacted);
+                }
+            if (compacted is not null)
+                foreach (DebrisField field in compacted)
+                    field.RemoveConsumedInternal();
 
             // Safety net (physics vessels rely on it; rails vessels normally
             // hand off via their scheduled transition events instead).
             foreach (Vessel vessel in _vessels)
                 UpdateSoiParent(vessel);
+
+            // Debris craters (design record §9.6, Task 11), applied at END of
+            // step: every vessel's state AND the SOI safety net are settled,
+            // so the re-seat BodyStateController performs for each crater
+            // cannot re-enter a chokepoint that is still mid-mutation. Ordered
+            // by the staging above, which is `active` order, so which crater
+            // lands first — and therefore which one the 64-per-body cap evicts
+            // — is a function of field id and particle id alone (Invariant 6).
+            // Null sink (a controller nobody attached a BodyStateController
+            // to) simply leaves no marks, exactly like a null debris source.
+            if (craters is not null && _debrisCraterSink is { } craterSink)
+                foreach ((CelestialBody body, Crater crater) in craters)
+                    craterSink(body, crater);
 
             // Drain AFTER the SOI safety net above: every vessel's state for
             // this step — position, mode, SOI parent — is fully settled
@@ -982,6 +1254,60 @@ public sealed class SimulationModeController
             _touchdownQueue.Clear();
             _debrisImpactQueue.Clear();
         }
+    }
+
+    /// <summary>
+    /// Marks one particle claimed and queues its owning field for the single
+    /// end-of-commit compaction — the shared tail of all three ways a particle
+    /// can leave a chunk (a vessel hit, burning up, striking the surface).
+    /// </summary>
+    /// <remarks>
+    /// Also cancels whatever forced entry the particle had armed: a removed
+    /// thing takes its crossing event with it, the same invariant Task 8
+    /// pinned for a vessel's debris-band crossing. Without it the scheduler
+    /// keeps a handle to an object nothing else holds, and every meteor that
+    /// ever fell leaves a chunk split behind at a tick with no work at it.
+    /// </remarks>
+    private void ClaimParticle(
+        DebrisField field, DebrisParticle particle, ref List<DebrisField>? compacted)
+    {
+        particle.MarkConsumedInternal();
+        CancelDebrisEntryInternal(particle);
+        compacted ??= [];
+        if (!compacted.Contains(field))
+            compacted.Add(field);
+    }
+
+    /// <summary>
+    /// The crater one above-threshold surface impact leaves (design record
+    /// §9.6): <see cref="CraterScaling.FromImpact"/> at the impact point, with
+    /// the AIR-RELATIVE impact speed and the parent's own surface gravity —
+    /// exactly the three numbers <see cref="TouchdownEventArgs"/> reports for a
+    /// vessel, so a debris crater and a game-side crater built from a
+    /// touchdown are the same computation on the same inputs.
+    /// </summary>
+    /// <remarks>
+    /// The direction is the impact point's body-fixed direction at the impact
+    /// TICK, not the chunk's end — a fast-spinning body turns measurably in
+    /// four ticks, and the crater belongs where the rock actually hit.
+    /// Whether the result is legal is <see cref="CraterValidation.ClampToBounds"/>'s
+    /// business, downstream: this method reports the physics and clamps
+    /// nothing.
+    /// </remarks>
+    private Crater ImpactCrater(in StagedParticle staged, long startTick)
+    {
+        CelestialBody parent = staged.Field.Parent;
+        double tImpact = _clock.ToSeconds(new SimTime(startTick + staged.Segments));
+        Vec3d angular = parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
+        double impactSpeed = AtmospherePhysics.AirRelativeVelocity(
+            staged.Position, staged.Velocity, angular).Length;
+        Vec3d bodyFixed = parent.Rotation is { } rotation
+            ? rotation.ToBodyFixed(staged.Position, tImpact)
+            : staged.Position;
+        double surfaceGravity =
+            parent.GravitationalParameter / (parent.Radius * parent.Radius);
+        return CraterScaling.FromImpact(
+            bodyFixed.Normalized(), staged.MassKg, impactSpeed, surfaceGravity);
     }
 
     /// <summary>
@@ -1098,12 +1424,22 @@ public sealed class SimulationModeController
                         }
                     }
                 }
+                // A particle inside its parent's atmosphere — or below its
+                // physics altitude — may NOT go back on rails, whatever the
+                // vessels are doing (Task 11, design record §9.6): rails
+                // represents neither the drag that is ablating it nor the
+                // impact that will end it. This is the debris half of Phase
+                // 7's rule, hysteresis and all, and it is what keeps a
+                // meteor-shower particle integrating all the way to the
+                // ground with no vessel anywhere near it.
+                bool mayLeave = DebrisMayLeavePhysics(
+                    parent, particle.PhysicsPosition.Length);
                 // A conic that cannot be recovered from the exit state (the
                 // unsupported parabolic band, a purely radial state) is not an
                 // error and never throws out of a step: the particle simply
                 // stays in PHYSICS, keeps integrating, and is retried at the
                 // next chunk boundary — by which point its state has moved.
-                if (!nearAVessel &&
+                if (mayLeave && !nearAVessel &&
                     TryRecoverDebrisConic(particle, parent, t, out OrbitalElements exitElements))
                 {
                     (demotions ??= []).Add((field, particle, exitElements));
@@ -1600,7 +1936,8 @@ public sealed class SimulationModeController
     /// if no fields existed.
     /// </para>
     /// </remarks>
-    /// <exception cref="ArgumentNullException"><paramref name="source"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> or
+    /// <paramref name="craterSink"/> is null.</exception>
     /// <exception cref="InvalidOperationException">A source is already
     /// attached (review fix round 1) — this method's own doc claims
     /// "EXACTLY ONCE"; a second call is a wiring bug (e.g. two
@@ -1608,14 +1945,185 @@ public sealed class SimulationModeController
     /// controller), not a legitimate re-wiring, and stays loud about it —
     /// the same house style <see cref="Register"/> uses for a duplicate
     /// vessel.</exception>
-    internal void AttachDebrisSource(Func<IReadOnlyList<DebrisField>> source)
+    /// <param name="source">Reads the live field list on demand.</param>
+    /// <param name="craterSink">Applies ONE crater from a debris surface
+    /// impact (Task 11, design record §9.6), targeting
+    /// <c>BodyStateController.AddCraterFromDebrisInternal</c>. Handed over as
+    /// a delegate for exactly the reason <paramref name="source"/> is: this
+    /// class may never name <c>BodyStateController</c>, and invoking a
+    /// delegate someone else closed over keeps the reference direction clean.
+    /// Invoked only from <see cref="StepBy"/>'s end-of-step crater stage,
+    /// never mid-commit.</param>
+    internal void AttachDebrisSource(
+        Func<IReadOnlyList<DebrisField>> source, Action<CelestialBody, Crater> craterSink)
     {
         ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(craterSink);
         if (_debrisSource is not null)
             throw new InvalidOperationException(
                 "A debris source is already attached; AttachDebrisSource may be called exactly " +
                 "once (by BodyStateController's own constructor).");
         _debrisSource = source;
+        _debrisCraterSink = craterSink;
+    }
+
+    /// <summary>
+    /// The radius whose inbound crossing forces a RAILS debris particle into
+    /// PHYSICS (design record §9.6) — the debris analogue of
+    /// <see cref="ForcedEntryRadius"/>.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <c>max(atmosphere top, physics-entry radius)</c>, which for every body
+    /// the loader can build IS the physics-entry radius (a body with air must
+    /// have its physics altitude at or above the atmosphere top —
+    /// <c>CelestialBody</c>'s own constructor validation), and for an airless
+    /// one is <c>Radius + PhysicsAltitude</c>. Written as the explicit max
+    /// anyway, so this does not silently depend on that constructor invariant
+    /// continuing to hold.
+    /// </para>
+    /// <para>
+    /// <b>Unconditional — deliberately NOT gated on
+    /// <see cref="AutoModeSwitching"/>,</b> unlike the vessel rule. That flag
+    /// is a policy about who owns a VESSEL's mode ("let the player fly on
+    /// rails at low altitude if they insist"). A particle has no player and no
+    /// mode authority: rails can represent neither the drag that ablates it
+    /// nor the impact that ends it, so a rails particle below this radius is
+    /// simply wrong, at any setting.
+    /// </para>
+    /// <para>
+    /// Using the physics-entry radius rather than the bare surface for an
+    /// airless body is also what makes the crossing test SOUND against terrain
+    /// and craters: B4 bounds combined relief below the physics altitude, so
+    /// <see cref="CelestialBody.SurfaceRadiusAt"/> is always strictly inside
+    /// this boundary and a particle can never reach the ground while still on
+    /// rails.
+    /// </para>
+    /// </remarks>
+    private static double DebrisEntryRadius(CelestialBody parent) =>
+        Math.Max(parent.AtmosphereTopRadius, parent.PhysicsEntryRadius);
+
+    /// <summary>
+    /// Whether a PHYSICS particle at <paramref name="radius"/> is high enough
+    /// to be allowed back onto rails — the debris half of
+    /// <see cref="CanAutoExit"/>'s altitude test, hysteresis included
+    /// (<see cref="CelestialBody.PhysicsExitRadius"/> sits 10% of the entry
+    /// altitude above <see cref="DebrisEntryRadius"/>, so a particle skipping
+    /// off the top of an atmosphere cannot flip modes every few ticks).
+    /// </summary>
+    private static bool DebrisMayLeavePhysics(CelestialBody parent, double radius) =>
+        radius >= parent.PhysicsExitRadius && radius >= parent.AtmosphereTopRadius;
+
+    /// <summary>
+    /// Arms one forced-entry event per RAILS particle in
+    /// <paramref name="field"/> that can actually reach its parent's
+    /// <see cref="DebrisEntryRadius"/> — the meteor-shower path (design record
+    /// §9.6, Task 11). Called by <see cref="BodyStateController"/> after every
+    /// spawn (BSC → SMC, the one permitted direction).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Scheduling is CAPPED, and the cap is the physics, not a budget.</b>
+    /// Only a particle whose PERIAPSIS is below the boundary gets an event: a
+    /// Kepler conic's periapsis is a permanent fact about it, so a particle
+    /// that never dips that low has no future tick to wait for, and
+    /// <see cref="TrajectoryPredictor.NextRadiusCrossing"/> would return null
+    /// for it anyway. Testing the cached periapsis first turns that null into
+    /// a comparison instead of an orbit solve, which is what keeps a
+    /// 2048-particle ring nobody is near at approximately zero cost (design
+    /// record §9.2) even at spawn time. The surviving count is test-pinned.
+    /// </para>
+    /// <para>
+    /// Lazily, exactly like the rest of the debris machinery: the two moments
+    /// a particle's rails conic comes into existence are spawn and bubble
+    /// DEMOTION, and both arm here (demotion through
+    /// <see cref="RescheduleDebrisEntry"/>, which this delegates to). Nothing
+    /// re-predicts on a schedule.
+    /// </para>
+    /// </remarks>
+    internal void ScheduleDebrisEntriesInternal(DebrisField field)
+    {
+        ArgumentNullException.ThrowIfNull(field);
+        IReadOnlyList<DebrisParticle> particles = field.Particles;
+        // Ascending particle id (the list's own order) — the scheduling order,
+        // and therefore the same-tick firing order, is a function of that
+        // alone (Invariant 6).
+        for (int i = 0; i < particles.Count; i++)
+            RescheduleDebrisEntry(field, particles[i]);
+    }
+
+    /// <summary>Cancels <paramref name="particle"/>'s armed forced entry, if
+    /// any. Called by <see cref="BodyStateController"/>'s cap cull and by
+    /// <see cref="StepBy"/>'s own removal paths — the same "a removed thing
+    /// takes its crossing event with it" invariant Task 8 pinned for
+    /// vessels.</summary>
+    internal void CancelDebrisEntryInternal(DebrisParticle particle)
+    {
+        if (_debrisEntryEvents.Remove(particle, out SimEventHandle? old))
+            Scheduler.Cancel(old);
+    }
+
+    /// <summary>
+    /// (Re)arms one particle's forced entry: cancel whatever was pending, then
+    /// schedule the next inbound crossing of
+    /// <see cref="DebrisEntryRadius"/> if the conic has one.
+    /// </summary>
+    private void RescheduleDebrisEntry(DebrisField field, DebrisParticle particle)
+    {
+        CancelDebrisEntryInternal(particle);
+        if (particle.Mode != DebrisMode.Rails || particle.Consumed)
+            return;
+        CelestialBody parent = field.Parent;
+        double boundary = DebrisEntryRadius(parent);
+        // The cap, as a COST short-circuit: a conic whose periapsis never
+        // reaches the boundary can never cross it. This is deliberately the
+        // same predicate NextRadiusCrossing opens with, so removing it would
+        // change nothing observable — what it buys is one comparison against
+        // a radius the broadphase already caches, instead of an
+        // OrbitalElements.Validate() plus a state-vector evaluation, per
+        // particle, on every spawn. At the 2048-particle cap that is the
+        // difference between a spawn that is free and one that is not (design
+        // record §9.2). The ARMED COUNT is the contract, and it is what the
+        // tests pin.
+        if (particle.CachedPeriapsisRadius >= boundary)
+            return;
+        if (TrajectoryPredictor.NextRadiusCrossing(
+                parent, particle.Orbit, _clock, _clock.Now, boundary) is not { } tick)
+            return;
+        if (tick.Ticks < _clock.TickCount)
+            tick = _clock.Now;
+        _debrisEntryEvents[particle] = Scheduler.Schedule(
+            tick, $"Debris entry: field {field.Id} particle {particle.Id} @ {parent.Name}",
+            () => OnDebrisEntryEvent(field, particle));
+    }
+
+    /// <summary>
+    /// Fires at exactly the tick <see cref="RescheduleDebrisEntry"/> predicted
+    /// and promotes the particle into PHYSICS at its rails state for that
+    /// instant — the debris mirror of <see cref="OnAtmosphereEntryEvent"/>,
+    /// including its membership/mode guard.
+    /// </summary>
+    /// <remarks>
+    /// The guard is a scan of the field's particle LIST, not a hash lookup: a
+    /// particle removed since the event was armed (culled, burned up, struck a
+    /// vessel) is no longer in it, and a field emptied entirely was dropped
+    /// from the controller's registry — so one containment test covers every
+    /// way this can arrive stale. It is O(n) on a per-particle, once-in-a-
+    /// lifetime path.
+    /// </remarks>
+    private void OnDebrisEntryEvent(DebrisField field, DebrisParticle particle)
+    {
+        _debrisEntryEvents.Remove(particle);
+        if (particle.Mode != DebrisMode.Rails || particle.Consumed)
+            return;
+        IReadOnlyList<DebrisParticle> particles = field.Particles;
+        bool present = false;
+        for (int i = 0; i < particles.Count && !present; i++)
+            present = ReferenceEquals(particles[i], particle);
+        if (!present)
+            return;
+        field.PromoteParticleInternal(
+            particle, OrbitalMechanics.ToStateVectors(particle.Orbit, _clock.CurrentSeconds));
     }
 
     /// <summary>

@@ -95,6 +95,79 @@ internal static class CraterValidation
                 "physics-forcing band would leave rails unable to represent touchdown there";
         return null;
     }
+
+    /// <summary>
+    /// The same B4 bounds as <see cref="FirstViolation"/>, applied by CLAMPING
+    /// instead of refusing — the mid-step crater path (Phase 13b Task 11,
+    /// design record §9.6: a debris particle striking a body). Null when no
+    /// legal crater exists at all, in which case the caller adds nothing.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Post-ratification decision (Task 11), flagged for the record.</b>
+    /// B4 ruled these bounds a "loud over-refusal": a surface rails cannot be
+    /// forced down onto must not exist, so
+    /// <see cref="BodyStateController.AddCrater"/> throws. That is exactly
+    /// right for a game-side caller, which can hear the throw, fix its
+    /// numbers and retry. It is exactly wrong mid-step: the "caller" is a
+    /// rock, the throw would come out of an unrelated
+    /// <see cref="SimulationModeController.Advance"/> call, and the only
+    /// alternatives to clamping are dropping the crater silently (a
+    /// planet-scale impact that leaves no mark) or aborting the step (one
+    /// oversized impactor kills the session). Clamping keeps the ruled
+    /// INVARIANT — no crater on the body ever violates B4, which is what the
+    /// bounds exist to guarantee — while letting the impact still register.
+    /// The clamped result is fed straight back through
+    /// <see cref="FirstViolation"/> by the Task 11 tests, so "the clamp always
+    /// produces something the validator accepts" is pinned, not asserted.
+    /// </para>
+    /// <para>
+    /// <b>Strictness is preserved with <see cref="Math.BitDecrement"/></b>,
+    /// not with a fudge fraction: every B4 bound is a STRICT inequality, and
+    /// the largest double strictly below a limit is exactly what
+    /// <c>BitDecrement</c> returns. A percentage-of-limit clamp would be an
+    /// invented constant (Invariant 10) and would still need a proof that the
+    /// product lands strictly below.
+    /// </para>
+    /// <para>
+    /// The DIRECTION is never clamped — a non-unit or non-finite direction is
+    /// not an oversized crater, it is a nonsensical one, and there is no
+    /// defensible value to snap it to. Those return null.
+    /// </para>
+    /// </remarks>
+    internal static Crater? ClampToBounds(
+        in Crater c, double bodyRadius, double physicsAltitude, double terrainAmplitude)
+    {
+        double directionLengthSquared = c.BodyFixedDirection.LengthSquared;
+        if (!double.IsFinite(directionLengthSquared) ||
+            Math.Abs(directionLengthSquared - 1.0) > 1e-12)
+            return null;
+        if (!double.IsFinite(c.RadiusMeters) || c.RadiusMeters <= 0.0 ||
+            !double.IsFinite(c.DepthMeters) || c.DepthMeters < 0.0 ||
+            !double.IsFinite(c.RimHeightMeters) || c.RimHeightMeters < 0.0)
+            return null;
+
+        // radius < π·bodyRadius, depth < bodyRadius, rim + amplitude < physAlt.
+        double radius = Math.Min(c.RadiusMeters, Math.BitDecrement(Math.PI * bodyRadius));
+        double depth = Math.Min(c.DepthMeters, Math.BitDecrement(bodyRadius));
+        double rim = Math.Min(
+            c.RimHeightMeters, Math.BitDecrement(physicsAltitude - terrainAmplitude));
+        // A body whose terrain already fills its physics altitude leaves no
+        // room for ANY rim, not even zero — no legal crater exists there, so
+        // the impact leaves no mark rather than an illegal one.
+        if (rim < 0.0)
+            return null;
+
+        var clamped = new Crater(c.BodyFixedDirection, radius, depth, rim);
+        // Verified against THE predicate rather than trusted: the rim ceiling
+        // is a subtraction, and re-adding terrainAmplitude to it can round
+        // back onto the bound when the two are wildly different magnitudes.
+        // Asking FirstViolation is both exact and drift-proof — the clamp can
+        // never disagree with the validator about what "legal" means.
+        return FirstViolation(clamped, bodyRadius, physicsAltitude, terrainAmplitude) is null
+            ? clamped
+            : null;
+    }
 }
 
 /// <summary>Addendum A3: piecewise-smoothstep radial profile, C1 everywhere,

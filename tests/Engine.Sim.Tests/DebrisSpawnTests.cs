@@ -67,8 +67,19 @@ public class DebrisSpawnTests
     private static void DemoteToRails(DebrisParticle particle, in OrbitalElements elements) =>
         Invoke(typeof(DebrisParticle), particle, "DemoteToRailsInternal", elements);
 
-    private static void Ablate(DebrisParticle particle, double newMassKg) =>
-        Invoke(typeof(DebrisParticle), particle, "AblateInternal", newMassKg);
+    private static void Ablate(
+        DebrisParticle particle, double newMassKg, double newRadiusMeters) =>
+        Invoke(typeof(DebrisParticle), particle, "AblateInternal",
+            newMassKg, newRadiusMeters);
+
+    private static double AblatedRadius(
+        double radiusMeters, double newMassKg, double massKg)
+    {
+        MethodInfo method = typeof(DebrisParticle).GetMethod(
+            "AblatedRadius", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("AblatedRadius not found.");
+        return (double)method.Invoke(null, [radiusMeters, newMassKg, massKg])!;
+    }
 
     private static void MarkConsumed(DebrisParticle particle) =>
         Invoke(typeof(DebrisParticle), particle, "MarkConsumedInternal");
@@ -527,8 +538,17 @@ public class DebrisSpawnTests
         Assert.Equal(newElements, particle.Orbit);
     }
 
+    /// <summary>
+    /// Task 11 RESOLVED the radius policy this test used to park (design
+    /// record §9.6, addendum B19): ablation is CONSTANT DENSITY, so the
+    /// radius follows the cube root of the mass, and
+    /// <c>AblateInternal</c> commits both halves of that pair together. The
+    /// formula itself lives in exactly one place — <c>AblatedRadius</c> —
+    /// which is what the stepping loop calls per substep and what this
+    /// asserts against, so the two can never disagree.
+    /// </summary>
     [Fact]
-    public void AblateInternal_SetsMassOnly_RadiusUntouched()
+    public void AblateInternal_CommitsMassAndTheConstantDensityRadiusTogether()
     {
         (StarSystem system, _, _, BodyStateController controller) = NewWorld();
         DebrisParticle particle = SpawnField(
@@ -538,10 +558,17 @@ public class DebrisSpawnTests
         Assert.Equal(100.0, particle.MassKg);
         Assert.Equal(3.0, particle.RadiusMeters);
 
-        Ablate(particle, 42.0);
+        double shrunk = AblatedRadius(3.0, 42.0, 100.0);
+        Ablate(particle, 42.0, shrunk);
 
         Assert.Equal(42.0, particle.MassKg);
-        Assert.Equal(3.0, particle.RadiusMeters);   // untouched -- Task 11's policy, not this method's
+        Assert.Equal(shrunk, particle.RadiusMeters);
+        // Constant density: (R'/R)^3 == m'/m, to FP64 round-tripping.
+        double ratio = shrunk / 3.0;
+        Assert.Equal(0.42, ratio * ratio * ratio, 12);
+        // A particle ablated to nothing has no radius left either — the
+        // clamp that keeps the formula a total function.
+        Assert.Equal(0.0, AblatedRadius(3.0, 0.0, 100.0));
     }
 
     [Fact]

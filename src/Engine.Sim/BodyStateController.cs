@@ -107,7 +107,15 @@ public sealed class BodyStateController
         // SimulationModeController.AttachDebrisSource's own remarks for
         // the full reasoning (flagged there as a post-ratification wiring
         // decision).
-        vessels.AttachDebrisSource(() => DebrisFields);
+        //
+        // Task 11 (design record §9.6) adds the second half of the same seam,
+        // for the same reason and in the same direction: a debris particle
+        // striking a body has to reach OUR crater path from inside SMC's
+        // step, and SMC may not name this class. A delegate closed over this
+        // instance's own internal crater method is the identical trick — SMC
+        // ends up able to APPLY a crater on demand while still never holding a
+        // reference to the object that owns the body state.
+        vessels.AttachDebrisSource(() => DebrisFields, AddCraterFromDebrisInternal);
     }
 
     /// <summary>Monotonic; bumped by every successful mutation (starts at
@@ -239,6 +247,77 @@ public sealed class BodyStateController
         // (LOD-patch caches, demo display state) reads a body and its landed
         // vessels that already agree (adversarial find wf_0b509b36-4f3).
         // Direction BSC → SMC, the one permitted direction.
+        _vessels.ReseatLandedVessels(body);
+        Generation++;
+    }
+
+    /// <summary>
+    /// The MID-STEP crater path (Phase 13b Task 11, design record §9.6): one
+    /// debris particle that struck <paramref name="body"/>'s surface, applied
+    /// from inside <see cref="SimulationModeController"/>'s own step through
+    /// the delegate this class handed it at construction.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why this is not <see cref="AddCrater"/>.</b> Public mutators are for
+    /// callers who exist outside a step and can hear a refusal. This one's
+    /// caller is a rock. Two things therefore differ, both ruled for Task 11:
+    /// </para>
+    /// <list type="number">
+    /// <item><b>B4's bounds CLAMP instead of refusing</b>
+    /// (<see cref="CraterValidation.ClampToBounds"/>, which carries the full
+    /// rationale). The ruled invariant — no crater on any body ever violates
+    /// B4 — is preserved exactly; only the response to an oversized candidate
+    /// changes, because throwing out of an unrelated
+    /// <see cref="SimulationModeController.Advance"/> call is not a refusal
+    /// anyone can act on. A candidate with no legal form at all (a degenerate
+    /// direction, or a body whose terrain already fills its physics altitude)
+    /// leaves no mark.</item>
+    /// <item><b>No <see cref="RequireMember"/>.</b> The body is a debris
+    /// particle's <see cref="DebrisParticle.Parent"/>, which
+    /// <see cref="SpawnFieldInternal"/> already proved is a member of this
+    /// controller's system, and a commit refuses to remove a body that still
+    /// has a field around it. Re-checking would be re-litigating a fact the
+    /// step already depends on.</item>
+    /// </list>
+    /// <para>
+    /// <b>Everything else is <see cref="AddCrater"/>, verbatim.</b>
+    /// <see cref="CelestialBody.AddCraterInternal"/> (cap eviction included),
+    /// then the landed re-seat, then <see cref="Generation"/>++ — in that
+    /// order, so anything keyed on the counter reads a body and its landed
+    /// vessels that already agree (PRECISION §43's re-seat ruling).
+    /// </para>
+    /// <para>
+    /// <b>Generation and re-prediction, ruled (Task 11).</b> The counter IS
+    /// bumped, once per applied crater: it exists so derived caches — LOD
+    /// patches, the drawn ground, demo display state — can detect that
+    /// <see cref="CelestialBody.SurfaceRadiusAt"/> changed, and a debris
+    /// crater changes it exactly as much as a game-side one does. Skipping the
+    /// bump to save a step's worth of work would trade one integer increment
+    /// for a stale-surface bug. <see cref="SimulationModeController.RepredictForBodyChange"/>
+    /// is deliberately NOT called, and that is not an omission: a crater moves
+    /// the SURFACE, and every input to a rails prediction — μ, elements, SOI
+    /// radius, <see cref="CelestialBody.AtmosphereTopRadius"/>,
+    /// <see cref="CelestialBody.PhysicsEntryRadius"/> — is computed from
+    /// <see cref="CelestialBody.Radius"/> and the atmosphere, none of which a
+    /// crater touches. <see cref="AddCrater"/> makes the same call for the
+    /// same reason; the two paths agree.
+    /// </para>
+    /// <para>
+    /// <b>When it runs.</b> <see cref="SimulationModeController"/> stages these
+    /// during the chunk and invokes them at END of step, after every vessel's
+    /// state and the SOI safety net are settled — so the re-seat below cannot
+    /// re-enter a chokepoint that is still mid-mutation, and the ordering is a
+    /// function of the particle iteration order alone (Invariant 6).
+    /// </para>
+    /// </remarks>
+    internal void AddCraterFromDebrisInternal(CelestialBody body, Crater crater)
+    {
+        if (CraterValidation.ClampToBounds(
+                crater, body.Radius, body.PhysicsAltitude,
+                body.Terrain?.AmplitudeMeters ?? 0.0) is not { } legal)
+            return;
+        body.AddCraterInternal(legal);
         _vessels.ReseatLandedVessels(body);
         Generation++;
     }
@@ -1092,6 +1171,9 @@ public sealed class BodyStateController
         _debrisFields.Add(field);
 
         CullDebrisToCapInternal();
+        // AFTER the cull, so a particle that never survived the spawn never
+        // arms an event (Task 11; BSC → SMC, the one permitted direction).
+        _vessels.ScheduleDebrisEntriesInternal(field);
 
         return field;
     }
@@ -1122,6 +1204,7 @@ public sealed class BodyStateController
         _debrisFields.Add(field);
 
         CullDebrisToCapInternal();
+        _vessels.ScheduleDebrisEntriesInternal(field);   // see the sibling above
 
         return field;
     }
@@ -1201,7 +1284,16 @@ public sealed class BodyStateController
         });
 
         for (int i = 0; i < excess; i++)
+        {
+            // A culled particle takes its armed forced-entry event with it
+            // (Task 11) — the same "Remove() cancels crossing events"
+            // discipline Task 8 pinned for a vessel's band crossing. Without
+            // this, the scheduler would keep a handle to a particle nothing
+            // holds any more, splitting a chunk at a tick with nothing to do
+            // and leaking one entry per culled particle for the session.
+            _vessels.CancelDebrisEntryInternal(candidates[i].Particle);
             candidates[i].Field.RemoveParticleByIdInternal(candidates[i].Particle.Id);
+        }
 
         _debrisFields.RemoveAll(field => field.Particles.Count == 0);
     }

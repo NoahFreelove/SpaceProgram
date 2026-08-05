@@ -122,9 +122,11 @@ public sealed class DebrisParticle
 
     /// <summary>Meters — collision radius, and (Task 11) the basis for the
     /// ablation surface area. Uniform per field at spawn (13b; per-particle
-    /// size distributions are speculative, Invariant 10) and untouched by
-    /// <see cref="AblateInternal"/>: shrinking it proportionally to mass is
-    /// Task 11's policy to define, not this type's.</summary>
+    /// size distributions are speculative, Invariant 10), and shrunk by
+    /// <see cref="AblateInternal"/> as the particle burns: Task 11's ratified
+    /// policy is CONSTANT DENSITY, so the radius tracks the cube root of the
+    /// mass — see <see cref="AblatedRadius"/>, which is the single place that
+    /// formula lives.</summary>
     public double RadiusMeters { get; private set; }
 
     /// <summary>Square meters — drag reference area. Uniform per field (the
@@ -169,15 +171,22 @@ public sealed class DebrisParticle
     }
 
     /// <summary>
-    /// True once a hit consumes this particle (design record §9.5 step 3) —
-    /// the flag half of "consumed particles are removed from their field's
-    /// list at a deterministic point" (Task 4 brief). Removal itself is
+    /// True once this particle is CLAIMED and due for removal — the flag half
+    /// of "consumed particles are removed from their field's list at a
+    /// deterministic point" (Task 4 brief). Removal itself is
     /// <see cref="DebrisField.RemoveConsumedInternal"/>, a separate step: a
     /// stepping task may need to read a just-consumed particle (impact
     /// point, mass) before it disappears from the list, so marking and
-    /// removing are deliberately not the same call. Nothing sets this flag
-    /// in Task 4 — the stepping tasks (9–10) are the first callers of
-    /// <see cref="MarkConsumedInternal"/>.
+    /// removing are deliberately not the same call.
+    /// <para>
+    /// THREE mechanisms set it, all inside one <c>StepBy</c> commit and all
+    /// mutually exclusive by construction (a particle is claimed once):
+    /// a vessel hit (design record §9.5 step 3, Task 10), burning up in an
+    /// atmosphere, and striking the parent's surface (§9.6, Task 11). Vessel
+    /// hits take precedence over the other two when both would land in the
+    /// same substep — see <see cref="SimulationModeController"/>'s debris
+    /// commit for the pinned ordering.
+    /// </para>
     /// </summary>
     public bool Consumed { get; private set; }
 
@@ -261,17 +270,56 @@ public sealed class DebrisParticle
         RefreshRadialInterval();
     }
 
-    /// <summary>Atmospheric mass loss (design record §9.6, Task 11). SETS
-    /// MASS ONLY — <see cref="RadiusMeters"/> does not shrink here. Whether
-    /// and how the radius tracks mass^(1/3) is Task 11's policy to decide
-    /// and document; this stays a dumb setter so that decision has exactly
-    /// one place to live.</summary>
-    internal void AblateInternal(double newMassKg) => MassKg = newMassKg;
+    /// <summary>
+    /// Atmospheric mass loss (design record §9.6, Task 11): commits ONE
+    /// chunk's worth of ablation, mass and radius together.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Both, never one.</b> The (mass, radius) pair is the whole state of
+    /// the per-substep ablation recurrence
+    /// <see cref="SimulationModeController"/> runs — the substep's ablated
+    /// area is π·R² of the CURRENT radius, and the current radius is a
+    /// function of the current mass. Committing only the mass would leave the
+    /// next chunk re-deriving the radius from a different starting pair, which
+    /// is exactly what would make the decay curve depend on how the advance
+    /// happened to be split into chunks. Carrying both makes the curve
+    /// chunk-length-independent to the bit (test-pinned).
+    /// </para>
+    /// <para>
+    /// The caller passes the radius it computed with
+    /// <see cref="AblatedRadius"/> rather than this method recomputing it,
+    /// because the stepping loop needs that same value per substep anyway;
+    /// the formula still lives in exactly one place.
+    /// </para>
+    /// </remarks>
+    internal void AblateInternal(double newMassKg, double newRadiusMeters)
+    {
+        MassKg = newMassKg;
+        RadiusMeters = newRadiusMeters;
+    }
 
-    /// <summary>Marks a hit consumed (design record §9.5 step 3). Does NOT
-    /// remove the particle from its field — see <see cref="Consumed"/>'s
-    /// doc comment for why removal is a deliberately separate, later
-    /// step.</summary>
+    /// <summary>
+    /// THE constant-density ablation policy (Task 11, ruled): a particle that
+    /// loses mass keeps its bulk density, so R′ = R·∛(m′/m). One multiply and
+    /// one <see cref="Math.Cbrt(double)"/> against the PREVIOUS pair rather
+    /// than a spawn-relative closed form, so the recurrence carries its own
+    /// state and no extra per-particle constant has to be stored (or saved).
+    /// </summary>
+    /// <remarks>
+    /// A particle ablated to zero (or below) has no radius left either; both
+    /// collapse to 0 rather than producing a negative cube root. That state is
+    /// unreachable in practice — <see cref="SimulationModeController.MinParticleMassKg"/>
+    /// removes the particle long before — but the clamp keeps this a total
+    /// function.
+    /// </remarks>
+    internal static double AblatedRadius(
+        double radiusMeters, double newMassKg, double massKg) =>
+        newMassKg <= 0.0 ? 0.0 : radiusMeters * Math.Cbrt(newMassKg / massKg);
+
+    /// <summary>Marks a particle claimed and due for removal. Does NOT remove
+    /// it from its field — see <see cref="Consumed"/>'s doc comment for why
+    /// removal is a deliberately separate, later step.</summary>
     internal void MarkConsumedInternal() => Consumed = true;
 }
 
