@@ -607,3 +607,53 @@ sibling sitting inside a grown sphere is overlap, not membership, until
 including `BodyImpact` — 13a's impact reporting rides the vessel
 chokepoint's existing `Touchdown` event instead, since in 13a an impactor
 is just a heavy `Vessel`. PRECISION §43–§45.
+
+## Phase 13b — Transactions, disruption, debris (2026-08-05)
+
+What exists: `BodyTransaction`/`BodyStateController.Commit` (Invariant 7's
+second chokepoint extended to structural change — add/remove/reparent/
+debris-spawn exist only inside a transaction, validated against a staged
+result tree before the first mutator runs, so a refused commit leaves the
+system bit-identical); `DisruptionPlanner` (mass- and angular-momentum-
+conserving ring/ejecta planning); the debris data model (`DebrisField`/
+`DebrisParticle`, rails↔physics bubble promotion, a swept narrowphase, and
+linear+angular impulse on hit); vessel orphaning; the debris band warp
+rule; and save v8. PRECISION §46–§48.
+
+Two decisions worth understanding:
+
+1. **The B7 authority split, as built.** Spec §0.2 named
+   `BodyStateController` the sole mutator of debris state, but §9.4–9.5
+   need per-substep integration and hit consumption inside
+   `SimulationModeController.StepBy`'s own substep loop — a cadence only
+   SMC has. The `Vessel` precedent resolved it: BSC stays the sole
+   PUBLIC and structural authority (spawn, culling, field lifecycle,
+   save/restore); SMC gets `internal`-only mutators on
+   `DebrisParticle`/`DebrisField` for per-step integration, promotion/
+   demotion, ablation, and hit consumption — the same split `Vessel`'s
+   own internal mutators have had since Phase 4. SMC never calls BSC's
+   public surface; the one-way rule (BSC → SMC) holds exactly as before,
+   with `AttachDebrisSource` and the crater-sink delegate as the two new
+   seams crossing it in the permitted direction.
+2. **Widen-only bands are a permanent, demonstrated gameplay cost, not a
+   bug.** Every debris band (`DebrisField.MinRadius`/`MaxRadius`/
+   `MaxInclination`/`MaxParticleRadiusInternal`) only ever grows once a
+   particle's orbit is rewritten in place — narrowing would risk
+   silently dropping a real collision candidate or letting a warp clamp
+   fail to engage. The consequence is real: Demo.Phase13b showed a
+   meteor shower's ejecta widening a field's band to cover Terra's whole
+   SOI, permanently clamping warp to 100x for every Terra-orbiting rails
+   vessel afterward. Correct behavior of a sound safety filter — but a
+   standing cost worth weighing before any future "shrink the band"
+   request.
+
+Debug pointers: a vessel silently stranded or captured after a commit
+that changed no mass = check `ValidateVesselMembershipAgainstResult` is
+still wired into `Commit` (a `SetState`-only or a two-body mass-change
+commit can move a sphere without tripping the per-capture eight checks);
+a debris field's warp clamp that never releases = the band widened
+permanently at some past demotion or μ-cascade and is doing its job, not
+stuck; a reloaded save that flies its debris differently from the live
+session = a `RepredictDebrisEntries`/`RepredictDebrisBands` call site is
+missing on whichever mutation moved the boundary (μ, atmosphere, crater,
+or the load path itself).

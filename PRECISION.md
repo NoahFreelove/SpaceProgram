@@ -2456,3 +2456,496 @@ replacement, and one mass change (`Generation` reaches 5), then asserts
 acceptance bar Phase 5 set (§19) and every subsequent schema bump has
 preserved, now proven against a save exercising every Phase 13a addition
 at once rather than a craters-only or generation-only fixture.
+
+---
+
+## §46 — Debris: SplitMix64, seeded spawn, broadphase, swept collision, ablation, conservation (Phase 13b)
+
+Design record: spec §9, addendum §5.2/§5.5/§5.6, decisions B11/B12/B17/B18/B19.
+`Engine.Core.SplitMix64` (Task 1) is the engine's ONLY source of randomness
+(Invariant 6, spec §0.4): no `System.Random`, no `Guid`, no wall clock
+anywhere in `Engine.Sim`.
+
+**SplitMix64: canonical constants, bit-pinned.** `src/Engine.Core/SplitMix64.cs:72-76`
+runs Steele/Lea/Flood's public splitmix64 constants verbatim —
+`state += 0x9E3779B97F4A7C15`; `z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9`;
+`z = (z ^ (z >> 27)) * 0x94D049BB133111EB`; `return z ^ (z >> 31)` — with
+all-`unchecked` wraparound arithmetic (required, not incidentally
+tolerated). Seed 0 is not degenerate: the first addition moves state off
+zero before any mixing runs (`SplitMix64Tests.Seed0_ProducesNonDegenerateStream`);
+the seed-0 stream's first draw, `16294208416658607535`, matches the public
+splitmix64 reference vector (Vigna's `splitmix64.c`), corroborating the
+transcription independently of this repo. `NextUnitDouble` =
+`(NextUInt64() >> 11) · 2⁻⁵³` is EXACT floating-point arithmetic — an
+exact 53-bit integer times an exact power of two, not an approximation —
+bit-identical across CPython and .NET (`tools/gen_splitmix64_reference.py`,
+a stdlib masked-arithmetic transcription; `SplitMix64Tests` pins 8 raw
+draws for 4 seeds including `0xDEADBEEFCAFEF00D`, 8 `NextUnitDouble` draws,
+and 4 `NextInRange` draws, all bit-exact). `NextInRange` is ordinary
+rounded arithmetic on top of the exact unit draw — not itself claimed
+exact at arbitrary bounds.
+
+**Seeded spawn streams: six draws per particle, one fixed order.**
+`BodyStateController.SpawnFieldInternal` (Task 4) and
+`DisruptionPlanner.PlanRing` (Task 5) both draw, per particle, from ONE
+`SplitMix64(spec.Seed)` stream, in this exact order: periapsis, apoapsis
+(swapped if drawn out of order), inclination, Ω, ω, M₀. Reference
+generators `tools/gen_debris_spawn_reference.py` and
+`tools/gen_disruption_reference.py` transcribe the identical draw order
+and are pinned bit-exact (`DebrisSpawnTests`' seed=42/N=8 reference row;
+`DisruptionPlannerTests.PlanRing_HappyPathReference_MassesMatchGeneratorBitExact`).
+The one deviation for `PlanRing`: inclination and Ω are banded around the
+disrupted body's OWN values rather than drawn from `[0, MaxInclination]`/
+`[0, 2π)` — see the conservation-solve entry below.
+
+**Broadphase: two nested filters, both widen-only (design record §9.4).**
+Filter 1 (field-level): a vessel's orbital radial interval overlaps the
+field's `[MinRadius, MaxRadius]` band. Filter 2 (particle-level): a
+per-particle cached `[CachedPeriapsisRadius, CachedApoapsisRadius]`
+interval (open apoapsis = `+∞` for hyperbolic particles — the correct
+over-approximation), refreshed only by the two writers of a particle's
+`Orbit` (the constructor and `DemoteToRailsInternal`, reachable only
+through `DebrisField.RewriteRailsOrbitInternal`/`PromoteParticleInternal`,
+so staleness is prevented by construction rather than by caller
+discipline). Both bands WIDEN, never narrow: `DebrisField.MinRadius`/
+`MaxRadius`/`MaxInclination` (private setter since Task 9, `Debris.cs:453-673`)
+and `MaxParticleRadiusInternal` (Task 9 fix round 1 — a monotone hull over
+every live particle's `RadiusMeters`, `Debris.cs:642-673`). The hull
+closes a real gap: `HugeParticleOutsideTheTravelSlack_IsStillPromoted`
+(Task 9 fix round 1) pins a 3.9e5 m particle whose SURFACE reaches a
+vessel while its CENTRE sits outside both the travel-slack window and the
+unwidened band — reachable through the shipped planner, since
+`MeanParticleRadius` is authored and unbounded (a lunar-mass N=8 ring
+plans ~900 km particles, per Task 5's own heads-up). The superset proof:
+if the bubble test (`centre distance < BubbleRadius + R_p`) would promote,
+then `||x_v|−|x_p|| ≤ |x_v−x_p| < BubbleRadius + R_p ≤` the widened
+window's half-width, so the particle's cached interval lies inside the
+window and the field's band lies inside its own outer test.
+`BubbleRadius = 5.0e4` m (`SimulationModeController.cs:201`); demotion
+hysteresis only fires beyond `2.0 × (BubbleRadius + R_p)` — scaling the
+SAME quantity, not `2·BubbleRadius + R`, so demote-radius exceeds
+promote-radius for any particle size (mutation-killed both directions,
+`DebrisBroadphaseTests`).
+
+Widening is a one-way ratchet with a real, demonstrated gameplay cost,
+recorded honestly rather than hidden: a demoted particle's re-derived
+orbit can only WIDEN a field's live band, never narrow it back, so a
+single meteor shower whose ejecta scatters wide can permanently clamp warp
+to `MaxDebrisWarpFactor` for every rails vessel sharing that band —
+observed directly in Demo.Phase13b (Task 14: one ejecta field widened to
+cover Terra's entire SOI after a shower, clamping warp to 100x for every
+Terra-orbiting vessel from then on). This is the correct behavior of a
+sound safety filter, not a defect; see the ARCHITECTURE-NOTES Phase 13b
+entry.
+
+**Swept segment–segment quadratic (design record §9.5, pin i).**
+`SimulationModeController.SweptClosestApproachFraction`
+(`SimulationModeController.cs:1719-1727`): with `Δp(t) = Δp₀ + t·Δd` over
+one substep, minimizing `|Δp(t)|²` gives the closed form
+
+```
+t* = clamp(−Δp₀·Δd / Δd·Δd, 0, 1)
+```
+
+`Δd·Δd == 0` is the documented degenerate case — parallel motion, or zero
+relative motion — and `t*` returns exactly `0.0` rather than dividing:
+every `t` is equally close when the separation is constant, so `0.0` is
+the honest answer, and returning it (instead of a `NaN`) keeps the hit
+predicate sound — a `NaN` comparison is always `false`, which would
+silently read as "no hit," the exact failure mode this test exists to
+prevent. The test is `== 0.0`, not a tolerance: any nonzero denominator,
+however small, is real relative motion, and the clamp already absorbs the
+huge (but finite) `t*` a tiny denominator produces. `TrySweptContact`
+compares `|separation(t*)|² < (R_v+R_p)²` — squared on both sides, one
+fewer `sqrt` on the reject path, which is every non-hit bubble particle on
+every substep.
+
+Reference generator `tools/gen_swept_collision_reference.py` (stdlib
+CPython) builds a CONSTRUCTED geometry (`Δp₀ = −0.5·Δd + n`, `n ⊥ Δd`, so
+`t* = 0.5` and the miss distance is exactly `|n|` by construction — a sign
+or transposition error cannot land on the same numbers by luck). Measured
+headline case (pin i): relative velocity `(−12000, −1200, 600)` m/s
+(closing speed ≈12074.8 m/s — the "12 km/s" the acceptance mapping
+names), contact radius 2.4544 m, `t* = 0.5`, swept distance 0.894 m ⟹
+HIT; the SAME geometry's discrete endpoint-only test reports ≈120.75 m at
+both `t=0` and `t=1` — 49.2× the contact radius — ⟹ MISS.
+`DebrisCollisionTests.SweptIntercept_IsAHit_WhereTheDiscreteEndpointTestMisses`
+and `InterceptUnderAdvance_FiresAtTheInterceptTick_WhereNoTickBoundarySampleCouldSee`
+(the end-to-end pin: closest approach constructed to land mid-substep, at
+tick 7 exactly, every tick-boundary control-world distance over 40× the
+contact radius). Why swept at all: relative speeds here are km/s against
+a metres-scale vessel over a 0.02 s substep, so a discrete boundary-sample
+test misses almost every real hit — the tunnelling this replaces.
+
+**Linear + angular impulse, substep in-flight mass (design record §9.5
+steps 1–2, pin j).** `ImpulseDeltaV(v_rel, m_d, m_v) = v_rel · (m_d/m_v)`
+(`SimulationModeController.cs:1763-1765`) and
+`ImpulseDeltaOmegaBody(I, r, p) = I⁻¹(r × p)` (`:1772-1774`), applied to
+the vessel's IN-FLIGHT substep state, not a chunk-boundary snapshot:
+`v_rel` is the particle's velocity minus the vessel's at the substep's
+END (the same instant the impulse lands on), `m_v` is the vessel's own
+substep-END mass (post mass-flow, not the chunk-start `Vessel.MassKg`),
+and `m_d` is the particle's substep-END ABLATED mass
+(`debrisPath[start+1].Mass`, not the chunk-start `particle.MassKg` a
+stale read would give — a particle half burned away carries half the
+momentum). The angular arm is the closest-approach point minus the
+vessel's centre of mass (`PhysicsPosition` IS the COM), rotated into the
+BODY frame the tensor and `AngularVelocityBody` live in; a vessel with
+`Inertia == null` takes the linear term only (Phase 10 decision 8: no
+tensor means no attitude at all, so there is no arm to rotate). Reference:
+`tools/gen_swept_collision_reference.py`'s `dv`/`domega` rows, matched to
+1e-12 relative by `LinearImpulse_MatchesTheReferenceClosedForm`/
+`AngularImpulse_MatchesTheReferenceClosedForm`/
+`DebrisImpact_AppliesLinearAndAngularImpulseMatchingTheClosedForm` (pin
+j). A first draft of the angular pin derived its own expectation from the
+event's OWN reported impact point, which made a body-frame rotation bug
+SELF-CONSISTENT (sabotage-verified: skipping the rotation into the body
+frame still passed 12/12 tests); the test now derives its expectation
+independently from the control world's own trajectory, and the identical
+sabotage then fails at 0.55 relative error.
+
+**Ablation (design record §9.6, addendum B19).** Constants,
+`SimulationModeController.cs:268-297`: `AblationCoefficient = 1.0e-9`,
+`MinParticleMassKg = 0.1` (strict `<`; exactly-at survives),
+`CraterMassThresholdKg = 1.0e9` (strict `>`; exactly-at leaves no mark).
+Per substep, sampled at the boundary (the peak-q cadence):
+`dm = AblationCoefficient · (π·R²) · HeatFluxProxy(ρ, v_air) · dt`;
+`m′ = max(m − dm, 0)`; `R′ = R · ∛(m′/m)` (constant density). Area is the
+particle's geometric cross-section, deliberately NOT `DragArea` — the
+same DragArea-independent rule Phase 7 established for forced entry and
+peak-q sampling (`Ablation_IsIndependentOfDragArea`). The (mass, radius)
+pair commits TOGETHER through `DebrisParticle.AblatedRadius`/
+`AblateInternal(mass, radius)` — the reason the decay curve is bit-identical
+across chunk lengths (`AblationDecayCurve_IsBitIdentical_AcrossChunkLengths`,
+warp 1 vs warp 4 over 2000 substeps): committing mass and re-deriving
+radius separately at the next chunk boundary would put a second `cbrt`
+wherever `Advance` happened to split, and the curve would depend on warp.
+
+Reference: `tools/gen_ablation_reference.py` (CPython 3.14.4, stdlib,
+explicit `naive_sum`, captured 2026-08-04). **Tolerance is 1e-12
+relative, not bit-exact, and deliberately so**
+(`DebrisAblationTests.cs:16-35`): every pinned number is the end of a
+200–2000-substep integration whose every RK4 stage calls `exp`/`sqrt`
+plus one `cbrt` per substep, and CPython/the CLR are not contractually
+obliged to round those identically — a sub-ULP disagreement compounds
+through the recurrence. Task 10's single-substep collision pins are
+bit-exact precisely because nothing accumulates there; a decay curve
+cannot be. `AblationDecayCurve_MatchesTheOfflineReference_AtTenFixedTicks`
+matched the reference to 1e-12 on the FIRST run — evidence the
+transcription is faithful, not fitted to pass.
+
+**Conservation solve: 4×4 Cholesky, Jacobi equilibration, the degenerate
+pole, minimum norm (design record §9, pin h).**
+`DisruptionPlanner.PlanRing` (`DisruptionPlanner.cs`) solves the
+minimum-norm mass correction `m = m̄ + Jᵀλ` (`m̄ᵢ = M/N`, `J` the 4×N
+matrix of rows `[1…1; ℓx; ℓy; ℓz]`) via the symmetric 4×4 system
+`(JJᵀ)λ = b − Jm̄`, closed-form, no pivoting, fixed operation order
+(deterministic, Invariant 6). Solved UNEQUILIBRATED, the system's
+condition number measured κ ≈ 6.7e26 for a near-equatorial population;
+Jacobi equilibration (scale row/column k by `1/√diagₖ` — a congruence
+transform, preserves positive-definiteness exactly) brings it to
+κ ≈ 5.4e4 — the scale gap between the dominant "N particles"/in-plane
+rows and a near-equatorial population's tiny off-axis rows is what let
+roundoff in a genuinely tiny (but mathematically positive) pivot
+masquerade as solvable for N<4 draws, before `MinimumParticleCount = 4`
+was enforced as up-front argument validation
+(`DisruptionPlanner.cs:105-118`, `PlanRing_ParticleCountLessThanFour_ThrowsArgumentException`).
+
+Minimum-norm rationale: `m = m̄ + Jᵀλ` is the SMALLEST perturbation, in
+the least-squares sense, of the uniform mass assignment that satisfies
+the four conservation constraints exactly — the linear system leaves an
+(N−4)-dimensional family of solutions free, and there is no principled
+reason to prefer any member of it over the Lagrange-multiplier
+construction's own minimum-norm point.
+
+The degenerate-pole Ω rule (fix round 2 adjudication, replacing an
+earlier "widen the band" workaround): inclination and Ω are banded
+ADDITIVELY around the disrupted body's own values (`Δi = f · 0.25` rad,
+`ΔΩ = f · π` rad, `f = bandHalfWidthFraction`) rather than
+`SpawnFieldInternal`'s generic `[0, MaxInclination]`/`[0, 2π)` draw — a
+MULTIPLICATIVE band around an equatorial target's zero inclination never
+leaves zero, and free draws fail almost universally for any
+small-inclination target (verified: N up to 200, f = 0.01–0.99, hundreds
+of seeds, always a negative mass). But banding Ω around a value that is
+PHYSICALLY MEANINGLESS at the pole (no ascending node exists for an
+equatorial orbit) manufactures an artificial one-sided tilt fan. Fix:
+when the inclination band's lower edge touches the pole (`i₀ ≤ Δi`, an
+exact double comparison, no epsilon), Ω is drawn over the FULL `[0, 2π)`
+instead of the banded range — no solver change, and it restores the
+conventional `bandHalfWidthFraction = 0.1` for the spec's own headline
+i=0 ring case. Measured: first success from a deterministic seed-0-upward
+sweep at seed=35 (40 of the first 500 seeds succeed), relative L residual
+5.30e-15 and relative mass residual 3.31e-15 — roughly 1.9×10⁴× margin
+inside pin (h)'s 1e-10 bound
+(`DisruptionPlannerTests.PlanRing_EquatorialTarget_SucceedsAndConserves_HeadlineRingCase`).
+
+What would invalidate any of this: a change to SplitMix64's constants or
+draw order breaks every downstream bit-pin at once, by design — it is the
+one seam every deterministic population depends on; a change to the
+widen-only band discipline reopens the dropped-collision-candidate hole
+Task 9's fix closed; a change to the ablation area rule (π·R² vs
+`DragArea`) would need `Ablation_IsIndependentOfDragArea` repinned.
+
+---
+
+## §47 — Transactions: the nine-step commit, staged atomicity, reparenting, orphaning (Phase 13b)
+
+Design record: spec §8, addendum §5.1/§5.3, decisions B8–B10/B13.
+`BodyStateController.BeginTransaction()`/`Commit(BodyTransaction)`
+(`BodyStateController.cs:1504` onward) is Invariant 7's second chokepoint
+extended to structural change: add/remove/reparent/debris-spawn exist
+ONLY inside a transaction; single-mutation methods (`SetMass`,
+`AddCrater`, `SetAtmosphere`) remain valid for non-structural edits and
+are REUSED, not duplicated, inside `Commit` itself.
+
+**The commit recipe: spec §8.2's nine steps, in normative order**
+(`Commit`'s own XML doc, `BodyStateController.cs:1506-1509`).
+Validate-then-apply, never apply-then-roll-back — every check below runs
+against a STAGED description of the result (`StagedHierarchy`) before the
+first internal mutator is ever called, which is what makes acceptance (g)
+true BY CONSTRUCTION rather than by careful undo code: (1) one clock read
+for the whole commit; (2) staged mass changes through `SetMass`'s own
+eight-check predicate, captured against the pre-transaction hierarchy;
+(3–5) `StagedHierarchy.Build` — removals, additions, spheres recomputed,
+elements re-derived, §8.3's SOI-membership reparenting resolved (a cycle
+is the spec's `nbody-hierarchy-cycle` refusal); crater/atmosphere/
+debris-spec predicates re-run against the staged result; the plan-epoch
+equality checked; the whole staged hierarchy serialized and handed to the
+Phase 11 validator (any Error refuses; warnings never have); (6) vessel
+orphaning DECIDED, not yet applied — a vessel whose parent LEAVES THE
+SYSTEM only, since a merely-reparented parent needs nothing (Invariant
+3); (7) `Generation` bumped ONCE; (8)
+`SimulationModeController.RepredictForBodyChange` runs for every affected
+body; (9) events fire — `BodyDestroyed` (pre-transaction pre-order), then
+`BodyCreated` (RESULT-tree pre-order, not staging order — two additions
+under different parents can differ), then `VesselOrphaned` (vessel
+registration order). The apply order inside steps 3–6: mass cascades →
+craters (each followed by the same `ReseatLandedVessels` `AddCrater`
+performs) → atmospheres → removals (DEEPEST FIRST, via
+`CelestialBody.DetachChildInternal` — never `SetParentInternal(null)`,
+pin (k), below) → additions → the surviving tree's reparent/element/
+sphere writes → debris spawns → vessel orphaning.
+
+Pin (g) — atomicity — is exercised by one test per refusal class in
+`BodyTransactionTests.cs`, each asserting the FULL tree (μ, radius, SOI,
+elements, parentage, child order, crater count, atmosphere presence,
+`DebrisFields`/particle counts, `Generation`) unchanged:
+`Commit_ResultFailsThePhase11Validator_RefusesAtomically`,
+`Commit_ResultHierarchyContainsACycle_RefusesWithTheRuledErrorId`,
+`Commit_PlanEpochDoesNotMatchTheCommitTick_RefusesAtomically`,
+`Commit_StagedMassChangeTripsTheEightChecks_RefusesAtomically`,
+`Commit_RemoveBodyWhoseChildrenSurvive_RefusesAtomically`,
+`Commit_RemovingABodyThatAnExistingDebrisFieldOrbits_RefusesAtomically`,
+`Commit_StagedStateShrinksASphereOutFromUnderARailsVessel_RefusesAtomically`,
+`Commit_TwoStagedMassChangesEachOverestimateTheResultSphere_RefusesAtomically`,
+plus the one-shot/empty/foreign-controller refusals.
+
+**Staging atomicity: TWO membership predicates, layered — a review-caught
+unsafe gap, fixed structurally.** The per-capture eight checks (§44)
+alone are NOT sufficient, and were unsafe rather than merely
+conservative (Task 6 review finding 1): they fire only for a staged MASS
+change, so a staged `SetState` that shrinks a sphere trips nothing
+(repro: `SetState(luna, vel×0.85)` shrinks Luna's sphere
+6.617e7→5.18e7 m past a rails vessel at 5.8e7 m apoapsis, committed
+cleanly, pre-fix); and two staged mass changes on a parent/child pair
+each capture against the OTHER'S LIVE μ, so both OVERESTIMATE the
+resulting sphere (repro: Terra×4/Luna×0.5, true result sphere ≈1.65e7 m,
+both eight-check passes computed ≈5.0e7/2.2e7 m and passed, stranding a
+vessel at 1.9e7 m). Fixed by `ValidateVesselMembershipAgainstResult`, run
+ONCE against the finished RESULT tree (still entirely inside the
+validate phase — atomicity unchanged): for every registered vessel, the
+post-commit parent's staged `SoiRadius` and the vessel's bound under the
+RESULT μ, checked both ways ("leaving" and "capture by a result child"),
+LANDED vessels skipped (body-fixed, μ- and sphere-blind), vessels whose
+parent is being removed skipped (step 6 orphans them deliberately). The
+two layers are kept deliberately distinct — their refusal texts name
+different things ("RESULTING hierarchy" vs "recomputed sphere of
+influence"), so a test can pin which layer caught it — and
+mutation-killed: disabling the new predicate lets both repros commit
+cleanly (`Assert.Throws` reports "no exception was thrown").
+
+**Reparenting (§8.3): one pass, against a frozen snapshot, in RESULT
+pre-order.** `StagedHierarchy.RecomputeSoiMembership`
+(`BodyTransaction.cs:690-786`) composes every staged body's absolute
+position/velocity up the staged chain ONCE, then applies the SAME
+predicate `SimulationModeController.UpdateSoiParent` applies to vessels —
+leave a sphere you are outside of, descend into a sibling sphere you are
+inside of, repeat until stable (capped at `MaxSoiHops = 16`) — with a
+body's OWN descendants excluded from the descend scan ("your moon
+swallowed you" is the cycle §8.3 forbids, not a reparent one). A body
+whose own sphere subsequently moves is NOT re-litigated against its
+descendants in the same pass (Invariant 10, one pass only); this cannot
+silently produce a broken hierarchy, because any descendant left outside
+its parent's recomputed sphere is the Phase 11 validator's
+`child-outside-soi` ERROR on the result, refusing the whole commit a few
+lines later. A genuine cycle in the proposed reparenting is refused
+BEFORE anything rewires (`RefuseCycles`, walking each proposal's forward
+chain for a return to itself) with the spec's own `nbody-hierarchy-cycle`
+id (`Commit_ResultHierarchyContainsACycle_RefusesWithTheRuledErrorId`). A
+reparented body's absolute state is unchanged by construction — only
+re-expressed against the new parent, elements re-derived via `Rederive`,
+sphere recomputed via `LaplaceSoiRadius` — the same "physically nothing
+moved" discipline `SimulationModeController.Reparent` already applies to
+vessels.
+
+**Removal must go through `DetachChildInternal`, never
+`SetParentInternal(null)` — pin (k)'s coupling.** `DetachChildInternal`
+removes a body from its parent's child LIST only, leaving the removed
+body's OWN `Parent` pointer intact; `SetParentInternal(null)` severs both
+directions (also nulls the removed body's own `Parent` — "a body
+becoming rootless"). `OrphanVessel`'s absolute-state composition walks
+the OLD parent's live object chain — including a body already detached
+from ITS OWN parent's child list, which composes correctly
+(`OrphanVessel_OldParentDetachedFromParentsChildrenList_StillComposesCorrectly`,
+continuity to 1e-9) — but breaks if the old parent was severed via
+`SetParentInternal(null)` instead
+(`OrphanVessel_OldParentFullySeveredViaSetParentInternal_BreaksCompositionAsDocumented`,
+pinned as an explicit, ASSERTED mismatch, not omitted):
+`CelestialBody.AbsoluteState` treats a null `Parent` as the root and
+returns zero, so the removed body's pre-severance contribution is
+unrecoverable. `Commit`'s removal step is therefore adversarially pinned
+to use `DetachChildInternal` — mutating it to `SetParentInternal(null)`
+fails the headline orphaning test.
+
+**Orphaning: ω×r inheritance through the EXISTING vessel mutators, no new
+one added to `Vessel`.** `SimulationModeController.OrphanVessel(vessel,
+newParent, cause)` (internal, called only from `Commit` step 6): (1)
+captures `vessel.ParentRelativeAttitude(t)` BEFORE any mutation — the
+LANDED co-rotating pose needs the OLD `Parent`/`Mode`, and this ordering
+is load-bearing, not cosmetic (Task 7 fix round 1: every original fixture
+had `Inertia == null`, which short-circuits `ParentRelativeAttitude` to
+`Identity` regardless of ordering, so the bug was UNPINNED until a
+fixture with a real inertia tensor and a rotating parent was added —
+reordering the capture to after the mutation then fails with
+`Expected: (0.00137, 0.00108, 0), Actual: (0, 0, 0)`, the co-rotating
+ω×r term silently dropped); (2) composes the vessel's absolute state via
+the OLD parent OBJECT chain (the same private `AbsoluteState` helper an
+ordinary live SOI handoff already trusts — never a registry lookup); (3)
+subtracts the new parent's absolute state; (4) `vessel.EnterPhysics(state,
+attitude)` then `vessel.ReparentPhysics(newParent, ...)` — two EXISTING
+mutators, nothing new added to `Vessel`; (5) `SetModeAuthority(true)`
+(engine-managed — it was force-moved) and `RescheduleTransition`.
+Continuity pinned to 1e-9 across all three pre-orphan modes
+(`OrphanVessel_LandedOnRotatingMoon_AbsoluteStateContinuousIncludingOmegaCrossR`,
+`OrphanVessel_RailsVesselAroundMoon_AbsoluteStateContinuous`,
+`OrphanVessel_PhysicsVesselAroundMoon_AbsoluteStateContinuous`) — pin
+(k). `TouchdownSpeed` survives the transition (`EnterPhysics`'s own
+documented semantics: peaks zeroed, `TouchdownSpeed` is not a peak).
+
+---
+
+## §48 — Save v8: explicit debris persistence, the counter that must not be `max+1`, the options split, forced-entry re-arm (Phase 13b)
+
+Design record: addendum §5.7/B1, spec §9.7, pins (m)/(n). v8 adds
+`List<DebrisFieldDto>? DebrisFields` (sibling of `Vessels`, null — not
+empty — when the controller holds no fields) and `int NextDebrisFieldId`
+at the top level (`SaveGame.cs`). v7 is rejected with no migration, the
+same rule restated at every bump since the format's first revision (§45's
+version table gains one row: v8 | Phase 13b | debris fields, explicit id
+counter).
+
+**Persistence is explicit, never re-derived.** Every authoritative
+particle is saved — id, parent, mode, `Orbit` (RAILS) XOR `Position`/
+`Velocity`/`PreviousPosition` (PHYSICS), mass, radius, drag area —
+through DTOs matching the addendum's shapes verbatim. Load rebuilds every
+field strictly through `DebrisField`'s/`DebrisParticle`'s own
+RESTORE-ONLY internal constructors (B7: BSC is the sole PUBLIC mutator,
+but the restore path is internal plumbing, not a spawn) — never through
+`BodyStateController`'s public spawn API, which would re-draw from a seed
+rather than restore what was saved. Validation mirrors the crater/
+thruster precedent (`Load` is an entry path like any other, must not
+assume its input is `Save`'s own well-formed output): finite/positive
+mass, finite/non-negative radius and drag area, a finite band, exactly
+one of `Orbit`/the three PHYSICS vectors present per `Mode`, a particle's
+parent must equal its field's parent, and the resolved parent must exist
+in the loaded tree.
+
+**Why the field-id counter is persisted explicitly rather than derived as
+`max(saved ids)+1` — the cap-cull hole.** `_nextDebrisFieldId` is a
+top-level saved integer (`NextDebrisFieldId`), not recomputed on load.
+Proof it must be:
+`SaveV8_NextDebrisFieldId_SurvivesAFieldFullyCulledBeforeSave` spawns
+field 0 (2048 heavy particles, fills the system-wide cap) then field 1
+(50 light particles) — cap culling removes every one of field 1's
+particles (all lighter), so field 1 is FULLY CULLED AND REMOVED FROM THE
+REGISTRY before the save ever runs, leaving only field 0 (id 0) in the
+saved data. `max(saved ids)+1` would derive `1` — colliding with the id
+field 1's own spawn already consumed and retired, corrupting the next
+spawn's identity. The explicit counter lands on `2`, the correct next
+id, and the test asserts exactly that rather than the derived (wrong)
+value. `SaveV8_RestoresNextDebrisFieldId_PostLoadSpawnNeverCollidesWithSavedIds`
+is the literal, simpler companion (two surviving fields; a post-load
+spawn's id is asserted greater than every saved id). Load-time validation
+additionally rejects `NextDebrisFieldId <= max(saved field ids)` (fix
+round 1 fold-in) — closing the case where a hand-edited save simply
+OMITS the property (`System.Text.Json` defaults a missing constructor
+`int` to `0` rather than throwing, which would otherwise silently
+re-issue a live id a saved field already holds) — plus duplicate field/
+particle ids.
+
+**The read/write JSON options split — restoring NaN rejection on
+write.** `Options` (strict, default `NumberHandling`) serves both
+`Serialize` call sites; a separate `ReadOptions` (identical, plus
+`NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals`)
+serves `Load`'s one `Deserialize` call only. This split is itself a
+review-caught fix (Task 12 fix round 1, Important):
+`AllowNamedFloatingPointLiterals` was added so `Load` could reach the
+finite-value check on a hand-corrupted quoted `"NaN"` mass, rather than
+fail earlier with an opaque `JsonException` — but sharing one options
+instance between read and write silently RELAXED THE WRITE SIDE too, so
+a world holding a NaN double (previously a hard `ArgumentException` at
+`Save` time — Invariant 6/save-exactness territory since Phase 5) would
+instead write `"NaN"` and succeed. `Save_StillThrows_WhenAWorldHoldsANaNDouble`
+pins the restored write-side refusal (a vessel's unvalidated
+`ThrustDirection` set to `NaN` in one component); sabotage-verified by
+temporarily pointing `Save`'s serialize call at `ReadOptions` — the pin
+then fails with "no exception was thrown", confirming it catches the
+exact regression.
+
+**Forced-entry re-arm on load — Invariant 6, live ≡ reloaded.**
+Per-particle rails forced-entry events (§46/Task 11) are pure functions
+of a particle's conic and its parent's `DebrisPhysicsFloor`/
+`DebrisEntryRadius` — nothing about them is itself saved; they must be
+RE-ARMED from restored state, exactly like every other re-predicted
+event since Phase 5 (§18's "engine-internal events are deliberately NOT
+serialized" rule, extended to debris).
+`BodyStateController.RestoreDebrisInternal` calls
+`SimulationModeController.RepredictDebrisEntries()` AND
+`RepredictDebrisBands()` immediately after wiring the restored field list
+in, and — critically — BEFORE `Load`'s vessel-registration loop runs,
+because `Register → RescheduleTransition → RescheduleDebrisCrossing`
+reads the live field set through the `AttachDebrisSource` closure AT
+REGISTRATION TIME: registering a rails vessel against an empty registry
+silently drops its debris-band-crossing prediction. This ordering
+dependency was originally unpinned (Task 12 fix round 1, Important — the
+shipped carry-3 test used zero vessels, and the existing consumption
+tests used a PHYSICS vessel, for which `RescheduleDebrisCrossing`
+early-returns) and only the `RepredictDebrisBands()` call inside
+`RestoreDebrisInternal` makes the ordering INDEPENDENT (rather than
+resting solely on `Load`'s statement order):
+`SaveV8_ForcedEntry_RearmsAtIdenticalTick_AndPromotesAtSameTickInBothWorlds`
+(per-particle entries: live vs. reloaded `Scheduler.NextEventTime`
+bit-identical tick, both worlds warped across it and promoting at the
+same tick) and
+`SaveV8_RailsVesselDebrisBandCrossing_RearmsAtIdenticalTick_LiveVsReloaded`
+(the vessel-side half, a hyperbolic flyby — the only regime where a band
+crossing is a genuine future event rather than a static fact —
+sabotage-verified by moving the restore call after vessel-loading and,
+separately, by removing the `RepredictDebrisBands()` call: both
+independently fail with a scheduled tick that does not match).
+
+**v7 rejected, no migration — the eighth row in the precedent chain.**
+`SaveDto.Version` is checked for exact equality against `8`; any other
+value throws `InvalidDataException` before any body or vessel is
+touched, the same rule restated at every bump since v1 (no shipped saves
+have ever existed to migrate). `SaveV7_Rejected` pins v8's instance
+directly.
+
+**Byte-identical round trip extends to a 2048-particle field, craters,
+and a committed transaction (pins m, n).**
+`Acceptance_M_ByteIdentical_2048ParticleFieldPlusCratersPlusCommittedTransactionRemovingLuna`
+exercises the cap boundary, crater persistence, and a structural `Commit`
+(Luna removed) in one save;
+`Acceptance_N_SameSeedSpawn_SaveLoad_BitIdenticalParticlePopulations` pins
+same-seed determinism surviving a save/load round trip, not merely a
+live re-run.
