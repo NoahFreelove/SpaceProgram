@@ -118,7 +118,7 @@ public static class SaveGame
     /// registration — identical inputs, identical ticks.</summary>
     public static LoadResult Load(string json)
     {
-        SaveDto dto = JsonSerializer.Deserialize<SaveDto>(json, Options)
+        SaveDto dto = JsonSerializer.Deserialize<SaveDto>(json, ReadOptions)
             ?? throw new InvalidDataException("Empty save.");
         // Older versions rejected without migration — same rule and
         // rationale as v1→v2: no shipped saves exist (v4 pre-ratified with
@@ -149,8 +149,12 @@ public static class SaveGame
         // whatever field set BodyStateController.DebrisFields returns AT
         // THAT MOMENT (RestoreDebrisInternal's own doc comment), so the
         // fields have to already be wired in before the first vessel
-        // registers.
-        List<DebrisField> debrisFields = BuildDebrisFields(system, dto.DebrisFields);
+        // registers. RestoreDebrisInternal ALSO calls RepredictDebrisBands
+        // itself (review fix round 1, finding 2a), making this ordering a
+        // belt-and-suspenders convention rather than the only thing holding
+        // carry 3's vessel-side half up — see that method's own remarks.
+        List<DebrisField> debrisFields =
+            BuildDebrisFields(system, dto.DebrisFields, dto.NextDebrisFieldId);
         bodyController.RestoreDebrisInternal(debrisFields, dto.NextDebrisFieldId);
 
         foreach (VesselDto v in dto.Vessels)
@@ -299,26 +303,61 @@ public static class SaveGame
     /// debris fields (<paramref name="dtoFields"/> null — v8's "null means
     /// none" convention, matching <see cref="BodyDto.Craters"/>).
     /// </summary>
+    /// <remarks>
+    /// Also validates the id invariants the cull comparator's strict total
+    /// order (<see cref="BodyStateController"/>'s own remarks on that
+    /// tie-break) depends on (review fix round 1, fold-in 1): every field id
+    /// is unique, every particle id is unique WITHIN its own field, and
+    /// <paramref name="nextDebrisFieldId"/> is strictly greater than every
+    /// saved field id — catching, among other things, a hand-edited save
+    /// that simply OMITS the <c>NextDebrisFieldId</c> property (System.Text.Json
+    /// silently defaults a missing int to 0 rather than throwing, which
+    /// would otherwise re-issue a live id already held by a saved field).
+    /// </remarks>
     private static List<DebrisField> BuildDebrisFields(
-        StarSystem system, List<DebrisFieldDto>? dtoFields)
+        StarSystem system, List<DebrisFieldDto>? dtoFields, int nextDebrisFieldId)
     {
         var fields = new List<DebrisField>();
         if (dtoFields is null)
             return fields;
+
+        var seenFieldIds = new HashSet<int>();
+        int maxFieldId = -1;
         foreach (DebrisFieldDto fieldDto in dtoFields)
         {
+            if (!seenFieldIds.Add(fieldDto.Id))
+                throw new InvalidDataException(
+                    $"Debris field[{fieldDto.Id}]: duplicate field id — every saved field's Id " +
+                    "must be unique (the cap-cull tie-break depends on it).");
+            if (fieldDto.Id > maxFieldId) maxFieldId = fieldDto.Id;
+
             CelestialBody parent = ResolveDebrisBody(
                 system, fieldDto.Parent, $"field[{fieldDto.Id}]");
             ValidateDebrisBand(fieldDto);
 
+            var seenParticleIds = new HashSet<int>();
             var particles = new List<DebrisParticle>(fieldDto.Particles.Count);
             foreach (DebrisParticleDto particleDto in fieldDto.Particles)
+            {
+                if (!seenParticleIds.Add(particleDto.Id))
+                    throw new InvalidDataException(
+                        $"Debris field[{fieldDto.Id}] particle[{particleDto.Id}]: duplicate " +
+                        "particle id — every particle's Id must be unique WITHIN its own field " +
+                        "(the cap-cull tie-break depends on it).");
                 particles.Add(ToDebrisParticle(system, fieldDto, particleDto));
+            }
 
             fields.Add(new DebrisField(
                 fieldDto.Id, parent, fieldDto.Seed, particles,
                 fieldDto.MinRadius, fieldDto.MaxRadius, fieldDto.MaxInclination));
         }
+
+        if (nextDebrisFieldId <= maxFieldId)
+            throw new InvalidDataException(
+                $"Debris NextDebrisFieldId ({nextDebrisFieldId}) must be greater than every " +
+                $"saved field id (max {maxFieldId}) — a post-load spawn would otherwise reuse " +
+                "an id a saved field already holds.");
+
         return fields;
     }
 
@@ -415,6 +454,15 @@ public static class SaveGame
                 throw new InvalidDataException(
                     $"Debris {where}: PHYSICS particle lacks a full state (Position, Velocity " +
                     "and PreviousPosition are all required).");
+            // Finite check (fold-in 2): with ReadOptions now accepting a
+            // quoted "NaN"/"Infinity" in ANY numeric slot (Important 1's
+            // fix), a presence-only check here would let a hand-corrupted
+            // NaN reach the integrator through PHYSICS state vectors —
+            // debris-specific; the vessel-side analogue is a separate,
+            // architect-owned queue line, not touched here.
+            RequireFiniteVec(particleDto.Position, $"{where}: Position");
+            RequireFiniteVec(particleDto.Velocity, $"{where}: Velocity");
+            RequireFiniteVec(particleDto.PreviousPosition, $"{where}: PreviousPosition");
             return new DebrisParticle(
                 particleDto.Id, parent, particleDto.MassKg, particleDto.RadiusMeters,
                 particleDto.DragArea, FromVec(particleDto.Position), FromVec(particleDto.Velocity),
@@ -446,17 +494,65 @@ public static class SaveGame
         }
     }
 
+    /// <summary>Finite check on a debris PHYSICS state vector (fold-in 2):
+    /// with <see cref="ReadOptions"/> now accepting a quoted "NaN"/"Infinity"
+    /// in any numeric slot (Important 1's fix), the earlier presence-only
+    /// check on <see cref="DebrisParticleDto.Position"/>/<see cref="DebrisParticleDto.Velocity"/>/
+    /// <see cref="DebrisParticleDto.PreviousPosition"/> would otherwise let a
+    /// hand-corrupted NaN/Infinity reach the integrator.</summary>
+    private static void RequireFiniteVec(VecDto v, string where)
+    {
+        if (!double.IsFinite(v.X) || !double.IsFinite(v.Y) || !double.IsFinite(v.Z))
+            throw new InvalidDataException(
+                $"Debris {where} must be finite, was ({v.X}, {v.Y}, {v.Z}).");
+    }
+
+    /// <summary>
+    /// Serialize-side options — STRICT (default <see cref="JsonSerializerOptions.NumberHandling"/>):
+    /// a NaN or Infinity double throws at <see cref="JsonSerializer.Serialize"/>
+    /// time, exactly as before Task 12.
+    /// </summary>
+    /// <remarks>
+    /// <b>Deliberately NOT shared with <see cref="ReadOptions"/></b> (13b Task
+    /// 12 review fix round 1, finding 1): a single options instance handed to
+    /// both <c>Serialize</c> and <c>Deserialize</c> would legalize NaN on the
+    /// WRITE side too the moment <see cref="ReadOptions"/>'s
+    /// <see cref="JsonNumberHandling.AllowNamedFloatingPointLiterals"/>
+    /// relaxation was added — a world holding a NaN double (a bug, always;
+    /// never legitimate sim state) would silently write <c>"NaN"</c> and
+    /// succeed instead of throwing, and byte-identity does not depend on the
+    /// write side being lenient at all. <see cref="Save"/> uses ONLY this
+    /// instance; <see cref="Load"/>'s one <c>Deserialize</c> call is the only
+    /// caller of <see cref="ReadOptions"/>.
+    /// </remarks>
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
         NewLine = "\n",                      // byte-identity across platforms
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
-        // Inert for every legitimate save (a finite double never round-trips
-        // through this path) — added so Load can be handed a hand-corrupted
-        // NaN in a numeric slot (quoted "NaN", the only valid JSON spelling)
-        // and REACH the finite/positive validation below rather than fail
-        // earlier with an opaque JsonException (Task 12 RED test).
+    };
+
+    /// <summary>
+    /// Deserialize-side options — identical to <see cref="Options"/> except
+    /// for <see cref="JsonNumberHandling.AllowNamedFloatingPointLiterals"/>.
+    /// </summary>
+    /// <remarks>
+    /// Inert for every legitimate save (a finite double never touches this
+    /// path) — added so <see cref="Load"/> can be handed a hand-corrupted
+    /// quoted <c>"NaN"</c> in a numeric slot (the only valid JSON spelling)
+    /// and REACH the finite/positive validation below, rather than fail
+    /// earlier with an opaque <see cref="JsonException"/> (Task 12 RED test).
+    /// NEVER used for <see cref="JsonSerializer.Serialize"/> — see
+    /// <see cref="Options"/>'s own doc comment for why the two must not share
+    /// an instance (review fix round 1, finding 1).
+    /// </remarks>
+    private static readonly JsonSerializerOptions ReadOptions = new()
+    {
+        WriteIndented = true,
+        NewLine = "\n",
+        PropertyNameCaseInsensitive = true,
+        ReadCommentHandling = JsonCommentHandling.Skip,
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
@@ -649,6 +745,33 @@ public static class SaveGame
     /// validates that EXACTLY one representation is present, per
     /// <see cref="Mode"/>, and rejects anything else loudly.
     /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b><see cref="PreviousPosition"/> is write-only today</b> (fold-in 4):
+    /// nothing in the sim or renderer reads a restored
+    /// <see cref="DebrisParticle.PreviousPhysicsPosition"/> back — unlike
+    /// <c>Vessel</c>'s own analogue, which render-side interpolation
+    /// consumes. It is carried here purely for shape parity with
+    /// <c>VesselDto</c> and because <see cref="DebrisParticle"/>'s restore
+    /// constructor takes it as a required parameter; a future reader is free
+    /// to start using it without another schema bump.
+    /// </para>
+    /// <para>
+    /// <b><see cref="DebrisParticle.Consumed"/> is deliberately NOT part of
+    /// this DTO</b> (fold-in 6). Correct at the chunk boundaries
+    /// <see cref="Save"/> is meant to run at:
+    /// <see cref="DebrisField.RemoveConsumedInternal"/> already drops a
+    /// consumed particle from its field's list at end of chunk (Task 10),
+    /// so by the time an ordinary <see cref="Save"/> call reads
+    /// <see cref="DebrisField.Particles"/>, a truly-consumed particle is
+    /// simply absent — there is nothing left to flag. This assumption would
+    /// NOT hold for a <see cref="Save"/> issued from inside a
+    /// <c>DebrisImpact</c> handler mid-chunk (a still-present particle with
+    /// <see cref="DebrisParticle.Consumed"/> already <c>true</c> but not yet
+    /// compacted out would serialize and resurrect on load) — not a
+    /// supported entry point today, and not one any shipped call site uses.
+    /// </para>
+    /// </remarks>
     private sealed record DebrisParticleDto(
         int Id, string Parent, string Mode, OrbitDto? Orbit,
         VecDto? Position, VecDto? Velocity, VecDto? PreviousPosition,

@@ -1393,8 +1393,9 @@ public sealed class BodyStateController
     /// question entirely: it is simply the live value, restored.
     /// </para>
     /// <para>
-    /// <b>Ordering (caller's responsibility).</b> Must run BEFORE any vessel
-    /// in the same load is registered: <see cref="SimulationModeController.Register"/>'s
+    /// <b>Ordering (caller's convention, not this method's only guarantee).</b>
+    /// <see cref="SaveGame.Load"/> calls this BEFORE any vessel in the same
+    /// load is registered: <see cref="SimulationModeController.Register"/>'s
     /// own <c>RescheduleTransition</c> reads the CURRENT field set through the
     /// <see cref="AttachDebrisSource"/> closure at registration time (design
     /// record §9.3/B16, "the existing hook points"), so a vessel registered
@@ -1404,6 +1405,21 @@ public sealed class BodyStateController
     /// function of each particle's elements and its parent, so nothing else
     /// needs to exist yet for that half to be correct.
     /// </para>
+    /// <para>
+    /// <b>The vessel-side half is ALSO made ordering-independent</b> (review
+    /// fix round 1, finding 2): a rails vessel's own debris-band-crossing
+    /// prediction (<see cref="SimulationModeController.RepredictDebrisBands"/>)
+    /// is called here too, not left to depend solely on
+    /// <see cref="SaveGame.Load"/> registering vessels in the right order
+    /// relative to this call. That call's own doc comment already frames a
+    /// redundant invocation as a harmless, cheap no-op — every vessel simply
+    /// recomputes the identical prediction from identical inputs — so calling
+    /// it unconditionally here costs nothing when the caller's ordering is
+    /// already correct (today's <see cref="SaveGame.Load"/>) and repairs the
+    /// exact same class of defect finding 1's own remark warns about
+    /// (§9.6's "the dangerous half is a particle that had NO event and now
+    /// needs one") if a future refactor ever reorders the two calls.
+    /// </para>
     /// </remarks>
     internal void RestoreDebrisInternal(List<DebrisField> fields, int nextFieldId)
     {
@@ -1411,6 +1427,7 @@ public sealed class BodyStateController
         _debrisFields.AddRange(fields);
         _nextDebrisFieldId = nextFieldId;
         _vessels.RepredictDebrisEntries();
+        _vessels.RepredictDebrisBands();
     }
 
     /// <summary>Whether <paramref name="system"/> IS (by reference) the

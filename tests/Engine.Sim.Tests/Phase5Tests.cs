@@ -843,6 +843,70 @@ public class Phase5Tests
         Assert.Equal(DebrisMode.Physics, loadedParticle.Mode);
     }
 
+    /// <summary>
+    /// Review fix round 1, Important finding 2: carry 3's VESSEL-side half —
+    /// a RAILS vessel's own debris-band-crossing prediction
+    /// (<c>RescheduleDebrisCrossing</c>, armed through
+    /// <see cref="SimulationModeController.Register"/>) — had no test with
+    /// BOTH a rails vessel and a debris field in the same save; the forced-
+    /// entry test above has zero vessels, and the consumption tests use a
+    /// PHYSICS vessel (<c>RescheduleDebrisCrossing</c> early-returns for
+    /// anything not <see cref="VesselMode.Rails"/>). A rails vessel's band
+    /// crossing is a STATIC fact about a fixed conic (see that method's own
+    /// remarks) unless the conic is hyperbolic, so this uses a hyperbolic
+    /// flyby — the one shape that genuinely arms a future crossing — mirroring
+    /// <c>DebrisWarpRuleTests</c>' own fixture.
+    /// </summary>
+    [Fact]
+    public void SaveV8_RailsVesselDebrisBandCrossing_RearmsAtIdenticalTick_LiveVsReloaded()
+    {
+        const string json = """
+            { "name": "Root", "mu": 1.0e20, "radius": 5.0e8,
+              "children": [
+                { "name": "P", "mu": 1.0e12, "radius": 1.0e6,
+                  "orbit": { "a": 1.0e11, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+              ] }
+            """;
+        StarSystem system = StarSystem.LoadFromJson(json);
+        var clock = new SimClock(0.02);
+        var controller = new SimulationModeController(clock);
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        CelestialBody p = system["P"];
+
+        // Every draw lands in [2.0e6, 3.0e6) regardless of seed (the hard
+        // MinPeriapsis/MaxApoapsis bounds), so the band midpoint is a safe,
+        // seed-independent periapsis to aim the flyby at.
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(p, 6UL, 1, 100.0, 2.0e6, 3.0e6, 0.3, 1.0, 1.0));
+        bodies.Commit(tx);
+        DebrisField field = bodies.DebrisFields[0];
+        double periapsis = (field.MinRadius + field.MaxRadius) / 2.0;   // inside the band
+
+        // Hyperbolic, approaching from far away (negative mean anomaly =
+        // before periapsis) — the one conic shape whose band crossing is a
+        // real future event rather than a permanent fact about a fixed orbit.
+        const double eccentricity = 1.2;
+        var orbit = new OrbitalElements(
+            periapsis / (1.0 - eccentricity), eccentricity, 0.0, 0.0, 0.0, -0.3, 0.0,
+            p.GravitationalParameter);
+        var vessel = new Vessel("Flyby", p, orbit, massKg: 500.0);
+        controller.Register(vessel);
+
+        Assert.NotNull(controller.Scheduler.NextEventTime);
+        SimTime livePredicted = controller.Scheduler.NextEventTime!.Value;
+
+        string save = SaveGame.Save(system, clock, controller, bodies);
+        SaveGame.LoadResult loaded = SaveGame.Load(save);
+
+        // The pin: a rails vessel's OWN band-crossing prediction survives
+        // save/load at the IDENTICAL tick — not merely the per-particle
+        // forced-entry prediction the test above already covers.
+        Assert.NotNull(loaded.Controller.Scheduler.NextEventTime);
+        Assert.Equal(
+            livePredicted.Ticks, loaded.Controller.Scheduler.NextEventTime!.Value.Ticks);
+    }
+
     // ---- carry 2 (Task 10 carry): consumed particle absent from save -------
 
     private const string InterceptSystemJson = """
@@ -1135,6 +1199,99 @@ public class Phase5Tests
         Assert.Contains("exactly one representation", ex.Message);
     }
 
+    /// <summary>A one-particle, PHYSICS-mode save — the fixture the three
+    /// PHYSICS-side rejection tests below all corrupt.</summary>
+    private static string PhysicsParticleSaveJson()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(terra, 9UL, 1, 500.0, 1.0e7, 2.0e7, 0.1, 1.0, 1.0));
+        bodies.Commit(tx);
+        PromoteDebrisParticle(bodies.DebrisFields[0], bodies.DebrisFields[0].Particles[0],
+            new OrbitalState(new Vec3d(1.5e7, 0.0, 0.0), new Vec3d(0.0, 3000.0, 0.0)));
+        return SaveGame.Save(system, clock, controller, bodies);
+    }
+
+    [Fact]
+    public void Load_RejectsAPhysicsParticleThatAlsoCarriesOrbitElements()
+    {
+        JsonNode root = JsonNode.Parse(PhysicsParticleSaveJson())
+            ?? throw new InvalidOperationException("bad json");
+        JsonObject particle = root["DebrisFields"]![0]!["Particles"]![0]!.AsObject();
+        Assert.Null(particle["Orbit"]);   // PHYSICS: genuinely null before corruption
+        particle["Orbit"] = new JsonObject
+        {
+            ["A"] = 1.5e7, ["E"] = 0.0, ["I"] = 0.0, ["Raan"] = 0.0,
+            ["ArgPe"] = 0.0, ["MeanAnomalyAtEpoch"] = 0.0, ["Epoch"] = 0.0,
+        };
+        string corrupted = root.ToJsonString();
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("exactly one representation", ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsAPhysicsParticleMissingAStateVector()
+    {
+        JsonNode root = JsonNode.Parse(PhysicsParticleSaveJson())
+            ?? throw new InvalidOperationException("bad json");
+        JsonObject particle = root["DebrisFields"]![0]!["Particles"]![0]!.AsObject();
+        Assert.NotNull(particle["Velocity"]);   // PHYSICS: genuinely present before corruption
+        particle["Velocity"] = null;
+        string corrupted = root.ToJsonString();
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("lacks a full state", ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsAnUnrecognizedDebrisMode()
+    {
+        JsonNode root = JsonNode.Parse(PhysicsParticleSaveJson())
+            ?? throw new InvalidOperationException("bad json");
+        JsonObject particle = root["DebrisFields"]![0]!["Particles"]![0]!.AsObject();
+        particle["Mode"] = "Landed";   // not a DebrisMode value at all
+        string corrupted = root.ToJsonString();
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("unrecognized Mode", ex.Message);
+        Assert.Contains("Landed", ex.Message);
+    }
+
+    /// <summary>
+    /// Review fix round 1, Important finding 1: sharing one
+    /// <c>JsonSerializerOptions</c> instance between Serialize and
+    /// Deserialize would have silently legalized NaN on the WRITE side too
+    /// the moment the read side gained
+    /// <c>JsonNumberHandling.AllowNamedFloatingPointLiterals</c> — a world
+    /// holding a NaN double (always a bug, never legitimate sim state) would
+    /// write <c>"NaN"</c> and succeed instead of throwing. Pinned here via
+    /// the cheapest injectable path: a registered vessel's own
+    /// <see cref="Vessel.ThrustDirection"/>, a plain unvalidated
+    /// <c>{ get; set; }</c> (unlike <see cref="Vessel.ThrustNewtons"/> /
+    /// <see cref="Vessel.DragArea"/>, which both already guard
+    /// <c>double.IsFinite</c> at the setter and so cannot carry a NaN this
+    /// far in the first place).
+    /// </summary>
+    [Fact]
+    public void Save_StillThrows_WhenAWorldHoldsANaNDouble()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        var vessel = new Vessel("N", system["Terra"], new OrbitalElements(
+            7.0e6, 0.01, 0.0, 0.0, 0.0, 0.0, 0.0, system["Terra"].GravitationalParameter));
+        controller.Register(vessel);
+        vessel.ThrustDirection = new Vec3d(double.NaN, 0.0, 0.0);
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        Assert.Throws<ArgumentException>(
+            () => SaveGame.Save(system, clock, controller, bodies));
+    }
+
     // ---- reflection helpers (house pattern; no InternalsVisibleTo) --------
 
     private static DebrisParticle NewDebrisParticle(
@@ -1163,6 +1320,17 @@ public class Phase5Tests
             "_debrisFields", BindingFlags.NonPublic | BindingFlags.Instance)
             ?? throw new InvalidOperationException("_debrisFields not found.");
         ((List<DebrisField>)registry.GetValue(controller)!).Add(field);
+
+        // A real spawn bumps _nextDebrisFieldId past the id it just used
+        // (SpawnFieldNoBumpInternal); this reflection-injected field bypasses
+        // that, so mirror it here — otherwise a save taken after injection
+        // fails Load's own id-invariant check (review fix round 1, fold-in 1:
+        // NextDebrisFieldId must exceed every saved field id).
+        FieldInfo counter = typeof(BodyStateController).GetField(
+            "_nextDebrisFieldId", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("_nextDebrisFieldId not found.");
+        int current = (int)counter.GetValue(controller)!;
+        if (id >= current) counter.SetValue(controller, id + 1);
         return field;
     }
 

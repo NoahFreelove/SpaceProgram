@@ -104,6 +104,15 @@ public sealed class DebrisParticle
     /// is fully replaced the moment a genuine demotion runs
     /// <see cref="DemoteToRailsInternal"/>, which overwrites both.
     /// </para>
+    /// <para>
+    /// <b><paramref name="previousPosition"/> is write-only today</b>
+    /// (fold-in 4): nothing in the sim or renderer reads
+    /// <see cref="PreviousPhysicsPosition"/> back for a restored particle,
+    /// unlike <c>Vessel</c>'s own analogue (consumed by render-side
+    /// interpolation). It is a required parameter here purely for shape
+    /// parity with the saved DTO and the live <see cref="StepPhysicsInternal"/>
+    /// shape.
+    /// </para>
     /// </remarks>
     internal DebrisParticle(
         int id, CelestialBody parent, double massKg, double radiusMeters, double dragArea,
@@ -503,13 +512,34 @@ public sealed class DebrisField
     /// orbit to hull (see that constructor's own restore-only overload).
     /// </summary>
     /// <remarks>
-    /// <see cref="MaxParticleRadiusInternal"/> and
-    /// <see cref="PhysicsParticleCountInternal"/> are still recomputed here,
-    /// exactly as the normal constructor recomputes them: both are safe to
-    /// derive from the restored population in EITHER mode —
-    /// <see cref="DebrisParticle.RadiusMeters"/> and
-    /// <see cref="DebrisParticle.Mode"/> are always present, so unlike the
-    /// band there is nothing here that needs saving separately.
+    /// <para>
+    /// <see cref="PhysicsParticleCountInternal"/> is recomputed here exactly
+    /// as the normal constructor recomputes it: safe to derive from the
+    /// restored population in either mode, since <see cref="DebrisParticle.Mode"/>
+    /// is always present — unlike the band, nothing here needs saving
+    /// separately.
+    /// </para>
+    /// <para>
+    /// <b><see cref="MaxParticleRadiusInternal"/> is NOT the same claim</b>
+    /// (review fix round 1, fold-in 3) — despite reusing the identical
+    /// "scan the population" shape. The LIVE value is a MONOTONE HULL (see
+    /// <see cref="AbsorbIntoBand"/> and this property's own remarks): it
+    /// only ever grows, even after the single largest particle it ever
+    /// reflected is later culled, consumed, or ablated down by Task 11's
+    /// shrinking. This constructor instead computes the EXACT max over
+    /// whatever population it is HANDED — which can come out SMALLER than
+    /// the live hull held immediately before the save that produced
+    /// <paramref name="particles"/>, if the biggest particle is no longer
+    /// among the survivors. That is SAFE, not merely harmless: the
+    /// invariant this term exists to satisfy is "particleReach is at least
+    /// the <see cref="DebrisParticle.RadiusMeters"/> of every LIVE
+    /// particle" (see the broadphase remarks this property itself
+    /// documents), and an exact max over the CURRENT population satisfies
+    /// that with equality — tighter than the hull, never looser. The
+    /// hull's looseness on the live object is a cost-saving choice
+    /// ("recomputing on every removal would cost more than it buys"), not
+    /// a correctness requirement this restore path needs to reproduce.
+    /// </para>
     /// </remarks>
     internal DebrisField(
         int id, CelestialBody parent, ulong seed, IReadOnlyList<DebrisParticle> particles,
