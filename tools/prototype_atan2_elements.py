@@ -11,11 +11,15 @@ requiring its own ratification + pin regeneration -- or document-and-accept).
 No silent adoption; this file changes nothing under src/.
 
 stdlib ONLY (this project's standing stdlib-only-reference-scripts rule) --
-no numpy, no SciPy. `naive_sum` used instead of builtin `sum()` for the same
-reason as tools/gen_disruption_reference.py (CPython's sum() over floats uses
-compensated/Neumaier summation, not the plain left-to-right fold Engine.Sim's
-C# loops use) -- see that file's module docstring for the discovery story.
-Constants below are printed with repr() so they paste back in exactly.
+no numpy, no SciPy. This project's naive_sum()-instead-of-builtin-sum()
+convention (see tools/gen_disruption_reference.py for the discovery story --
+CPython's sum() over floats uses compensated/Neumaier summation, not the
+plain left-to-right fold Engine.Sim's C# loops use) does not apply to this
+file: every accumulation here is a fixed 2- or 3-term expression written
+directly, not a variable-length reduction over a list, so plain Python `+`
+already matches the engine bit-for-bit (see the NOTE just above the Vec3
+helpers, below, for the full argument). Constants below are printed with
+repr() so they paste back in exactly.
 
 --------------------------------------------------------------------------
 PART 1 -- transcription (arccos form), operation-for-operation from
@@ -30,24 +34,30 @@ remainder, matching C#'s Math.IEEERemainder (Wrap2Pi's own primitive).
 
 PART 2 -- the atan2 form. NOT a transcription of anything in the engine --
 a standard well-conditioned reformulation of the SAME two computations the
-brief calls out:
-  - true anomaly nu: universal r/v/h/mu form (Vallado's rv2coe family),
+brief calls out, which resolves to THREE call sites that actually change
+arithmetic (see below):
+  - true anomaly nu, general (non-circular) case: universal r/v/h/mu form
+    (Vallado's rv2coe family),
     nu = atan2(dot(r,v)*h/(mu*r), h^2/(mu*r) - 1). Valid for ANY e > 0
     (elliptic or hyperbolic, equatorial or inclined) with NO dependence on
     the eccentricity-vector DIRECTION at all -- only its magnitude enters,
     via `a`/`energy` upstream, and the sign of dot(r,v) falls out of the
-    formula instead of needing a separate flip check.
+    formula instead of needing a separate flip check. THIS site runs on
+    every non-circular fixture, so it is the one responsible for the M0
+    bit-changes the migration survey finds on the moderate-ellipse,
+    hyperbolic-flyby, §B3, and near-circular fixtures below -- even away
+    from the apsidal degeneracy it was designed to fix.
   - argument of periapsis omega: node-vector atan2,
     omega = atan2(dot(cross(nodeDir, eDir), hHat), dot(nodeDir, eDir)).
     This is the general form; substituting the engine's own equatorial
     convention (nodeDir = (1,0,0) always) reduces it EXACTLY to the
     engine's existing equatorial branch (already atan2 in the arccos code:
-    atan2(+-eVec.y, eVec.x) keyed on h.z sign) -- so the atan2 prototype
-    only actually touches the INCLINED omega branch and the CIRCULAR
-    branch's own true-anomaly-from-node computation (both acos-based
-    today). Inclination and RAAN are UNCHANGED in both forms (RAAN is
-    already atan2 in the engine; inclination's acos was not in the brief's
-    scope and is not touched here).
+    atan2(+-eVec.y, eVec.x) keyed on h.z sign) -- so THIS site only
+    actually changes arithmetic on the INCLINED omega branch (acos-based
+    today); the equatorial branch is unchanged in substance. Inclination
+    and RAAN are UNCHANGED in both forms (RAAN is already atan2 in the
+    engine; inclination's acos was not in the brief's scope and is not
+    touched here).
   - circular branch's true anomaly (measured from the node, since there is
     no periapsis to measure from): same node-vector atan2 trick,
     nu = atan2(dot(cross(nodeDir, r), hHat), dot(nodeDir, r)), replacing
@@ -55,10 +65,10 @@ brief calls out:
 
 Both forms share the SAME argument validation, SAME circular/equatorial
 threshold conventions, SAME downstream mean-anomaly recovery (elliptic
-atan2-half-angle / hyperbolic atanh) -- only the two acos call sites (three,
-counting the circular branch's own) differ. That keeps the comparison
-apples-to-apples: the measured deltas below are attributable to THIS
-conditioning choice alone, not to some other structural difference.
+atan2-half-angle / hyperbolic atanh) -- only the three call sites above
+differ. That keeps the comparison apples-to-apples: the measured deltas
+below are attributable to THIS conditioning choice alone, not to some other
+structural difference.
 
 PART 3 -- fidelity gate: the arccos port must bit-reproduce 3 engine-pinned
 element sets before anything downstream is trusted (house pattern:
@@ -98,12 +108,16 @@ MAX_ITERATIONS = 64
 STEP_TOLERANCE = 1e-13
 
 
-def naive_sum(values):
-    """Plain left-to-right sequential fold -- see module docstring."""
-    total = 0.0
-    for v in values:
-        total += v
-    return total
+# NOTE on this project's naive_sum() convention (see tools/gen_disruption_
+# reference.py): it exists because CPython's builtin sum() uses compensated
+# (Neumaier) summation over floats, not the plain left-to-right fold
+# Engine.Sim's C# `foreach`/`for` loops use, so a variable-length reduction
+# over a LIST must go through an explicit naive_sum() to match the engine
+# bit-for-bit. It does not apply here: every accumulation in this file is a
+# fixed 2- or 3-term expression written directly (e.g. `x*x + y*y + z*z`,
+# `a - b*c`), which Python evaluates left-to-right with no compensation --
+# identical to C#'s own fixed-arity `+`/`-` -- so there is no list-reduction
+# call site that would need the helper.
 
 
 def bits_equal(a, b):

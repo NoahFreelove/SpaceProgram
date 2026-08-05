@@ -90,11 +90,25 @@ The arccos figure matches the documented ~1.5e-8 / ~1.6e-8 almost exactly.
 atan2 sits at the machine floor — **~8 orders of magnitude better on the
 exact case this prototype exists to quantify.**
 
-### Eccentricity grid: e ∈ {0, 1e-12, 1e-6, 0.1, 0.9, 0.999}, apsidal / non-apsidal
+### Eccentricity grid: e ∈ {0, 1e-12, 1e-6, 0.1, 0.9, 0.999}, apsidal / non-apsidal (synthetic sweep, not an engine pin)
 
-Fixture: `a=1.0e7 m`, `i=0.3`, `Ω=0.4`, `ω=0.6`, `μ: 1.0e12 → 1.05e12` (same
-5% bump as the real §B3 fixture). "Apsidal" = `M₀=0` (exact periapsis,
-`r·v=0` by construction); "non-apsidal" = `M₀=1.0`.
+**Provenance, stated up front as it is for the §B3 row above:** unlike
+every other fixture in this document, this grid is a **constructed sweep**,
+not sourced from an existing engine-pinned test. `a=1.0e7 m`, `i=0.3`,
+`Ω=0.4`, `ω=0.6`, `μ: 1.0e12 → 1.05e12` (same 5% bump as the real §B3
+fixture) are hand-chosen so eccentricity is the only thing varying across
+the grid; no repo test constructs this exact fixture. "Apsidal" = `M₀=0`
+(exact periapsis, `r·v=0` by construction); "non-apsidal" = `M₀=1.0`. This
+is sufficient for a CONDITIONING comparison specifically (as opposed to a
+fidelity claim) because both forms run through the transcriptions the
+fidelity gate above already verified bit-for-bit against the real engine —
+`to_state_vectors` and the shared upstream half of `FromStateVectors` (r,
+v, h, e, a, energy) are the same, gate-checked code for every row here, so
+the ONLY thing that can differ between arccos and atan2 on a synthetic
+input is the same ν/ω arithmetic already isolated and verified on real
+engine pins elsewhere in this document. The synthetic sweep exists only to
+reach eccentricity values (1e-12, 1e-6, 0.999) and an apsidal/non-apsidal
+split that no single existing test happens to provide together.
 
 **Measured caveat, stated rather than hidden:** for `e=0`, radial velocity
 is exactly zero everywhere on the orbit (not only at a distinguished
