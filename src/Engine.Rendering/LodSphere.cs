@@ -101,21 +101,62 @@ public sealed class LodSphereGeometry
     /// meters — deepens skirts so LOD seams swallow unsampled relief and
     /// feeds the selection metric's conservative slack (§33). Used at the
     /// three amplitude read sites (projected error, horizon cull, skirt
-    /// depth) ONLY when <paramref name="amplitudeProvider"/> is null.</param>
+    /// depth) ONLY when <paramref name="amplitudeProvider"/> is null.
+    /// Forced to 0 when <paramref name="heightFunction"/> is null (no
+    /// relief exists to bound) — <paramref name="amplitudeProvider"/> is
+    /// forced null in that same case, for the same reason: see below.</param>
     /// <param name="amplitudeProvider">Optional PER-PATCH amplitude bound,
     /// meters, keyed by <see cref="LodPatchId"/> (13b B5). Overrides
     /// <paramref name="heightAmplitude"/> at all three read sites when
     /// non-null: <c>amplitudeProvider?.Invoke(id) ?? heightAmplitude</c>.
-    /// Lets patches far from any local relief (e.g. a crater) use a small
-    /// or zero bound instead of inheriting the tallest feature on the
-    /// whole body — the 13a UAT FPS-drop root cause. Called during
-    /// selection/build (potentially every frame, per candidate patch); must
-    /// be pure, deterministic, and cheap — it is NOT cached (a per-patch
-    /// cache would need the same invalidation <see cref="LodSphereRenderer
-    /// .InvalidatePatchesWithin"/> already provides for built meshes, and
-    /// re-deriving that here would duplicate it). A result LARGER than
-    /// <paramref name="heightAmplitude"/> is legal (crater rims exceed base
-    /// terrain).</param>
+    /// FORCED NULL (never invoked) when <paramref name="heightFunction"/>
+    /// is null, mirroring <paramref name="heightAmplitude"/>'s own zeroing
+    /// — a provider has nothing valid to bound when there is no height
+    /// field to describe (13b Task 13 review round 1: the two tests that
+    /// exercised this class previously paired a fat provider with a bare,
+    /// heightFunction-less sphere, an acceptance shape that cannot occur in
+    /// production under this rule; they now pass a real
+    /// <paramref name="heightFunction"/>).
+    ///
+    /// CONTRACT (13b Task 13 review round 1 — this replaces earlier,
+    /// unsafe wording that invited exactly the bug described next):
+    /// <c>amplitudeProvider(id)</c> MUST bound |heightFunction| not only
+    /// over patch <c>id</c>'s own footprint, but over its EDGE-ADJACENT
+    /// NEIGHBORHOOD too — roughly one patch-width past each of its four
+    /// edges — and it MUST include the body's base-terrain contribution,
+    /// not only a local feature's. Reasoning: the bound this provider
+    /// returns sizes THIS patch's skirt (BuildPatch) and THIS patch's
+    /// horizon/error slack, but the skirt's job is to hide the seam
+    /// against a NEIGHBORING patch, which may be coarser and may itself
+    /// report a smaller bound — the relief that can actually appear in
+    /// that shared-edge gap is whatever either side's true height field
+    /// does there, not what one patch alone considers "its" terrain. A
+    /// SAFE example: "base terrain amplitude, plus crater relief from any
+    /// crater within one patch-width of this patch." An UNSAFE example
+    /// (do not do this): "0 because no crater center falls inside this
+    /// patch" — a neighbor one patch away with a 30 km crater still needs
+    /// THIS patch's skirt to reach down far enough to meet it; pairing
+    /// that neighbor's 30 km bound against this patch's 0 m bound halves
+    /// the covered gap and produces a visible crack. An under-bounding
+    /// provider produces exactly that crack, and NO HEADLESS TEST IN THIS
+    /// SUITE CATCHES IT: the tests here only confirm the provider's return
+    /// value is USED at each read site, never that the value itself is a
+    /// valid bound — that property is a fact about the caller's
+    /// terrain/provider pairing, not something this class can check. A
+    /// result LARGER than <paramref name="heightAmplitude"/> is legal and
+    /// expected near tall local features (crater rims exceed base terrain).
+    ///
+    /// CALL VOLUME: invoked once per candidate PRE-horizon-cull inside
+    /// <c>Consider</c>, and again inside <c>ProjectedErrorPixels</c> for
+    /// every surviving candidate (not cached — see below) — expect on the
+    /// order of 10³ invocations per frame per body at the default 640
+    /// patch budget. Must be O(1) per call (e.g. an interval/spatial
+    /// lookup against a short crater list) — never a linear scan over
+    /// every crater on the body. Must be pure and deterministic. NOT
+    /// CACHED: a per-patch cache would need the same invalidation
+    /// <see cref="LodSphereRenderer.InvalidatePatchesWithin"/> already
+    /// provides for built meshes, and re-deriving that here would
+    /// duplicate it.</param>
     public LodSphereGeometry(
         double radiusMeters, int gridSize = 16, int maxDepth = 20, int patchBudget = 640,
         Func<Vec3d, double>? heightFunction = null, double heightAmplitude = 0.0,
@@ -129,7 +170,10 @@ public sealed class LodSphereGeometry
                 "A height function needs its amplitude bound for skirts/metric.");
         _height = heightFunction;
         _heightAmplitude = heightFunction is null ? 0.0 : heightAmplitude;
-        _amplitudeProvider = amplitudeProvider;
+        // Same zeroing rule as _heightAmplitude, same reason (13b Task 13
+        // review round 1): a provider has nothing valid to bound when
+        // there is no height field for it to describe.
+        _amplitudeProvider = heightFunction is null ? null : amplitudeProvider;
         if (gridSize < 2 || (gridSize & 1) != 0)
             throw new ArgumentOutOfRangeException(nameof(gridSize),
                 "Grid size must be even and >= 2 (skirt ring assumes shared edge parity).");

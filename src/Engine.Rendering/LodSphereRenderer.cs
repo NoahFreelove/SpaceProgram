@@ -19,19 +19,33 @@ public sealed class LodSphereRenderer : IDisposable
     private readonly LodSphereGeometry _geometry;
     private readonly int _patchBuildBudgetPerFrame;
     private readonly Dictionary<LodPatchId, (Mesh Mesh, Vec3d Origin)> _patches = [];
+    private readonly Func<LodPatchId, bool> _isPatchCached;
     private readonly List<LodPatchId> _evictScratch = [];
     private readonly HashSet<LodPatchId> _drawnThisFrame = [];
+
+    // Reused across calls (13b Task 13 review round 1, fold-in 2): this is
+    // the anti-hitch task, so PlanPatchBuilds must not allocate a List, a
+    // Dictionary, and a HashSet every single Draw() call — that is exactly
+    // the kind of per-frame garbage this task exists to remove. Mirrors the
+    // file's own existing idiom (_evictScratch, _drawnThisFrame above).
+    private readonly List<LodPatchId> _planToBuild = [];
+    private readonly Dictionary<LodPatchId, LodPatchId> _planRenderAs = [];
+    private readonly HashSet<LodPatchId> _planResident = [];
 
     /// <param name="renderer">The GL-side draw target.</param>
     /// <param name="geometry">The selection/build math.</param>
     /// <param name="patchBuildBudgetPerFrame">Hard cap on how many NEW,
-    /// not-yet-cached patches <see cref="Draw"/> builds (uploads to the
-    /// GPU) in a single call (13b B5) — 0 is legal (build nothing new this
-    /// frame, draw only what is already cached). Amortizes the hitch a
-    /// sudden burst of newly-needed patches would otherwise cause (the 13a
-    /// UAT FPS-drop root cause); patches the budget could not reach this
-    /// frame render as the nearest cached ANCESTOR instead of going
-    /// missing — see <see cref="PlanPatchBuilds"/>.</param>
+    /// not-yet-cached, NON-ROOT patches <see cref="Draw"/> builds (uploads
+    /// to the GPU) in a single call (13b B5) — 0 is legal (build nothing
+    /// new this frame beyond any newly-visible face's root, draw only what
+    /// is already cached). Amortizes the hitch a sudden burst of
+    /// newly-needed patches would otherwise cause (the 13a UAT FPS-drop
+    /// root cause); patches the budget could not reach this frame render
+    /// as the nearest cached ANCESTOR instead of going missing — see
+    /// <see cref="PlanPatchBuilds"/>. NOT the true per-frame build ceiling:
+    /// cube-face roots are budget-EXEMPT (at most 6, each tiny), so the
+    /// actual worst case in one call is <c>patchBuildBudgetPerFrame + 6</c>
+    /// — see <see cref="PlanPatchBuilds"/>'s remarks for why.</param>
     public LodSphereRenderer(
         ForwardRenderer renderer, LodSphereGeometry geometry, int patchBuildBudgetPerFrame = 8)
     {
@@ -42,6 +56,12 @@ public sealed class LodSphereRenderer : IDisposable
         _renderer = renderer;
         _geometry = geometry;
         _patchBuildBudgetPerFrame = patchBuildBudgetPerFrame;
+        // Cached once (review round 1, fold-in 2): a method-group
+        // conversion off a field receiver (`_patches.ContainsKey`) is NOT
+        // cached by the compiler and allocates a fresh delegate every time
+        // it is written — `_patches` itself never gets reassigned, so
+        // caching this once for the renderer's lifetime is sound.
+        _isPatchCached = _patches.ContainsKey;
     }
 
     /// <summary>The selection/build math (exposed for readouts).</summary>
@@ -60,6 +80,7 @@ public sealed class LodSphereRenderer : IDisposable
     /// stays Sim-free by taking the quaternion, not the body.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// Per-frame patch churn is throttled by <see cref="PlanPatchBuilds"/>
     /// (13b B5): at most <c>patchBuildBudgetPerFrame</c> new NON-ROOT
     /// patches are built (GL-uploaded) this call; ids the budget could not
@@ -68,6 +89,22 @@ public sealed class LodSphereRenderer : IDisposable
     /// driven by the SAME plan's <c>Resident</c> set, so a patch serving as
     /// this frame's fallback for a pending descendant is never dropped out
     /// from under it.
+    /// </para>
+    /// <para>
+    /// TRANSIENT OVERLAP (13b Task 13 review round 1, fold-in 1): a cached
+    /// ancestor drawn as a fallback and its own already-built descendants
+    /// can be drawn in the SAME frame, overlapping in screen space.
+    /// Reversed-Z depth testing resolves this correctly almost
+    /// everywhere — a finer descendant's geometry sits radially outside
+    /// the coarser ancestor's chord, so it wins the depth test — but the
+    /// cold-start case (a newly-visible face's single root patch: one
+    /// coarse <c>(GridSize+1)²</c> shell spanning the WHOLE face, built up
+    /// to the body's full relief amplitude) can visibly flicker as a
+    /// coarse shell for the first few frames until its descendants finish
+    /// building under budget. This is accepted: the alternative — a hole
+    /// where the sphere should be — is worse, and the flicker is strictly
+    /// transient (it self-resolves as soon as the budget catches up).
+    /// </para>
     /// </remarks>
     public void Draw(
         in Vec3d bodyWorldPosition, in QuatD bodyOrientation,
@@ -79,16 +116,17 @@ public sealed class LodSphereRenderer : IDisposable
         _geometry.Update(cameraBodyFixed, pixelsPerRadian);
         IReadOnlyList<LodPatchId> selected = _geometry.Selected;
 
-        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
-            PlanPatchBuilds(selected, _patches.ContainsKey, _patchBuildBudgetPerFrame);
+        PlanPatchBuilds(
+            selected, _isPatchCached, _patchBuildBudgetPerFrame,
+            _planToBuild, _planRenderAs, _planResident);
 
         _evictScratch.Clear();
         foreach (LodPatchId id in _patches.Keys)
-            if (!resident.Contains(id))
+            if (!_planResident.Contains(id))
                 _evictScratch.Add(id);
         DisposeScratchedPatches();
 
-        foreach (LodPatchId id in toBuild)
+        foreach (LodPatchId id in _planToBuild)
             if (!_patches.ContainsKey(id))
             {
                 LodPatch patch = _geometry.BuildPatch(id);
@@ -102,7 +140,7 @@ public sealed class LodSphereRenderer : IDisposable
         _drawnThisFrame.Clear();
         foreach (LodPatchId id in selected)
         {
-            if (!renderAs.TryGetValue(id, out LodPatchId drawId) || !_drawnThisFrame.Add(drawId))
+            if (!_planRenderAs.TryGetValue(id, out LodPatchId drawId) || !_drawnThisFrame.Add(drawId))
                 continue;
             (Mesh mesh, Vec3d origin) = _patches[drawId];
             Vec3d originWorld = bodyWorldPosition + bodyOrientation.Rotate(origin);
@@ -118,22 +156,33 @@ public sealed class LodSphereRenderer : IDisposable
     /// the actual mesh upload and draw call close at demo/UAT).
     /// </summary>
     /// <param name="selected">This frame's <see cref="LodSphereGeometry
-    /// .Selected"/>, in its deterministic traversal order — also this
-    /// method's build-priority order for non-root ids.</param>
+    /// .Selected"/>. Its order is DETERMINISTIC (same every run for the
+    /// same inputs) but is NOT a geometric-error priority order — it is
+    /// whatever survives <c>LodSphereGeometry.Update</c>'s greedy split
+    /// loop's <c>List.RemoveAt</c> churn (13b Task 13 review round 1,
+    /// fold-in 5: an earlier revision of this doc called it "build-priority
+    /// order," which overclaimed — the worst-offending patch on screen is
+    /// NOT guaranteed to be considered, by this method's budget
+    /// consumption, before a less urgent one earlier in the list).</param>
     /// <param name="isCached">Whether an id already has a resident mesh
-    /// BEFORE this frame (the real caller passes <c>_patches.ContainsKey</c>).</param>
+    /// BEFORE this frame (the real caller passes a cached
+    /// <c>_patches.ContainsKey</c> delegate — see <see cref="_isPatchCached"/>).</param>
     /// <param name="patchBuildBudgetPerFrame">Hard cap on NEW non-root
     /// builds this call; 0 is legal.</param>
-    /// <returns>
-    /// <c>ToBuild</c> — ids to build this frame, face roots first (root
-    /// pre-pass, unconditional) then budgeted interior ids in
-    /// <paramref name="selected"/> order. <c>RenderAs</c> — for every id in
-    /// <paramref name="selected"/>, the id whose cached mesh actually gets
-    /// drawn this frame: itself once built/already cached, else the
-    /// nearest cached ancestor. <c>Resident</c> — every id that must stay
-    /// cached after this frame; anything cached but absent from this set is
-    /// safe to evict.
-    /// </returns>
+    /// <param name="toBuild">CALLER-OWNED output: cleared, then filled with
+    /// ids to build this frame — face roots first (root pre-pass,
+    /// unconditional), then budgeted interior ids in <paramref
+    /// name="selected"/> order (13b Task 13 review round 1, fold-in 2: a
+    /// caller-owned, reusable list — this is the anti-hitch task, so this
+    /// method must not allocate one every call; the real caller reuses a
+    /// field, tests pass their own).</param>
+    /// <param name="renderAs">CALLER-OWNED output: cleared, then filled
+    /// with, for every id in <paramref name="selected"/>, the id whose
+    /// cached mesh actually gets drawn this frame — itself once
+    /// built/already cached, else the nearest cached ancestor.</param>
+    /// <param name="resident">CALLER-OWNED output: cleared, then filled
+    /// with every id that must stay cached after this frame; anything
+    /// cached but absent from this set is safe to evict.</param>
     /// <remarks>
     /// PINNED (root-exempt budget floor): a patch's cube-face root
     /// (Depth 0) has no ancestor to fall back to, so — the first time its
@@ -149,20 +198,25 @@ public sealed class LodSphereRenderer : IDisposable
     /// include the right ancestors). At most 6 root patches ever exist and
     /// each is tiny (<see cref="LodSphereGeometry.GridSize"/>² quads at the
     /// coarsest level), so the permanent overhead is negligible next to the
-    /// hitches this task exists to remove.
+    /// hitches this task exists to remove. See <see cref="Draw"/>'s remarks
+    /// for the transient visual cost of this exemption (cold-start overlap
+    /// flicker) and why it is accepted.
     /// </remarks>
-    public static (List<LodPatchId> ToBuild, Dictionary<LodPatchId, LodPatchId> RenderAs, HashSet<LodPatchId> Resident)
-        PlanPatchBuilds(
-            IReadOnlyList<LodPatchId> selected, Func<LodPatchId, bool> isCached, int patchBuildBudgetPerFrame)
+    public static void PlanPatchBuilds(
+        IReadOnlyList<LodPatchId> selected, Func<LodPatchId, bool> isCached, int patchBuildBudgetPerFrame,
+        List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident)
     {
         ArgumentNullException.ThrowIfNull(selected);
         ArgumentNullException.ThrowIfNull(isCached);
+        ArgumentNullException.ThrowIfNull(toBuild);
+        ArgumentNullException.ThrowIfNull(renderAs);
+        ArgumentNullException.ThrowIfNull(resident);
         if (patchBuildBudgetPerFrame < 0)
             throw new ArgumentOutOfRangeException(nameof(patchBuildBudgetPerFrame));
 
-        var toBuild = new List<LodPatchId>();
-        var renderAs = new Dictionary<LodPatchId, LodPatchId>();
-        var resident = new HashSet<LodPatchId>();
+        toBuild.Clear();
+        renderAs.Clear();
+        resident.Clear();
 
         // A patch counts as cached, for the REST of this planning pass, the
         // moment it is queued in `toBuild` — Draw() builds that list before
@@ -171,16 +225,18 @@ public sealed class LodSphereRenderer : IDisposable
         bool IsCachedNow(in LodPatchId id) => resident.Contains(id) || isCached(id);
 
         // Root-exempt pre-pass (see remarks): one root per distinct face
-        // present in `selected`, built unconditionally if missing.
-        var facesSeen = new HashSet<int>();
+        // present in `selected`, built unconditionally if missing. No
+        // separate "faces seen" set is needed (review round 1, fold-in 2:
+        // one fewer allocation) — `IsCachedNow(root)` itself already
+        // short-circuits a face's second (and later) occurrence, since the
+        // first occurrence's `resident.Add(root)` makes it look cached.
         foreach (LodPatchId id in selected)
-            if (facesSeen.Add(id.Face))
-            {
-                var root = new LodPatchId(id.Face, 0, 0, 0);
-                if (!IsCachedNow(root))
-                    toBuild.Add(root);
-                resident.Add(root);
-            }
+        {
+            var root = new LodPatchId(id.Face, 0, 0, 0);
+            if (!IsCachedNow(root))
+                toBuild.Add(root);
+            resident.Add(root);
+        }
 
         int remaining = patchBuildBudgetPerFrame;
         foreach (LodPatchId id in selected)
@@ -221,8 +277,6 @@ public sealed class LodSphereRenderer : IDisposable
                 }
             }
         }
-
-        return (toBuild, renderAs, resident);
     }
 
     /// <summary>

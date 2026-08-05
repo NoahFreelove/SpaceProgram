@@ -297,7 +297,13 @@ public class LodCraterInvalidationTests
         Vec3d camera = center.Normalized() * (TerraRadius + 2.0e5);
         const double amplitude = 50_000.0;
 
+        // A real (if trivial) heightFunction, per 13b Task 13 review round
+        // 1: the provider is now FORCED NULL when heightFunction is null
+        // (mirroring the scalar's own zeroing), so exercising it requires
+        // production's actual shape — a height field paired with the
+        // per-patch bound describing it — not a bare sphere.
         var geometry = new LodSphereGeometry(TerraRadius,
+            heightFunction: _ => 0.0, heightAmplitude: 100.0,
             amplitudeProvider: candidate => candidate.Equals(id) ? amplitude : 0.0);
 
         double actual = geometry.ProjectedErrorPixels(id, camera, PixelsPerRadian);
@@ -372,8 +378,13 @@ public class LodCraterInvalidationTests
         double AmplitudeAt(LodPatchId candidate) =>
             IsSelfOrDescendant(candidate, craterRoot) ? craterAmplitude : 0.0;
 
+        // Real heightFunction (13b Task 13 review round 1 — see Test 5's
+        // comment): the provider is forced null without one, so a bare
+        // sphere here would silently defeat the whole test.
         var geometry = new LodSphereGeometry(
-            TerraRadius, patchBudget: 8192, amplitudeProvider: AmplitudeAt);
+            TerraRadius, patchBudget: 8192,
+            heightFunction: _ => 0.0, heightAmplitude: 100.0,
+            amplitudeProvider: AmplitudeAt);
 
         Vec3d boresight = LodSphereGeometry.FaceDirection(4, 0.0, 0.0);   // camera axis
         Vec3d camera = boresight * (TerraRadius + 50_000.0);
@@ -412,6 +423,29 @@ public class LodCraterInvalidationTests
     }
 
     // ------------------------------------------------------------------
+    // 13b Task 13 review round 1, fold-in 7 — regression pin for the
+    // Parent-as-method hazard: LodPatchId.ToString() genuinely
+    // StackOverflowExceptions if Parent (or any self-typed member) is ever
+    // written as a PROPERTY instead of a method, because the record's
+    // compiler-synthesized PrintMembers prints EVERY public property, not
+    // just the positional ones, and this "parent" never bottoms out at a
+    // sentinel (depth just keeps decreasing past 0). A future refactorer
+    // "cleaning up" Parent() into a property — arguably the more idiomatic
+    // C# shape for a no-argument getter — would silently reintroduce this;
+    // this test is the tripwire (it hangs/crashes instead of failing
+    // quietly, which is still strictly better than the prior state of no
+    // test noticing at all).
+    // ------------------------------------------------------------------
+    [Fact]
+    public void ToString_OnADeepPatchId_TerminatesAndNamesItsDepth()
+    {
+        var id = new LodPatchId(4, 15, 12345, 6789);
+        string text = id.ToString();
+        Assert.False(string.IsNullOrEmpty(text));
+        Assert.Contains("15", text);
+    }
+
+    // ------------------------------------------------------------------
     // Task 13 (13b B5): patch-build budget + ancestor fallback. Pure,
     // GL-free (LodSphereRenderer.PlanPatchBuilds) — the same headless/GL
     // split as InvalidatePatchesWithin/Draw above: LodSphereRenderer.Draw
@@ -432,13 +466,22 @@ public class LodCraterInvalidationTests
     private static List<LodPatchId> TenSiblingsAtDepth5(int face = 4) =>
         Enumerable.Range(0, 10).Select(x => new LodPatchId(face, 5, x, 0)).ToList();
 
+    /// <summary>Fresh caller-owned output collections (13b Task 13 review
+    /// round 1, fold-in 2: <c>PlanPatchBuilds</c> no longer allocates these
+    /// itself — tests supply their own, exactly like the real caller reuses
+    /// its own fields).</summary>
+    private static (List<LodPatchId> ToBuild, Dictionary<LodPatchId, LodPatchId> RenderAs, HashSet<LodPatchId> Resident)
+        FreshPlanBuffers() => ([], [], []);
+
     [Fact]
     public void PlanPatchBuilds_CapsNewNonRootBuildsAtTheBudget_AndForceBuildsTheFaceRoot()
     {
         List<LodPatchId> selected = TenSiblingsAtDepth5();
-
         (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
-            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 8);
+            FreshPlanBuffers();
+
+        LodSphereRenderer.PlanPatchBuilds(
+            selected, isCached: _ => false, patchBuildBudgetPerFrame: 8, toBuild, renderAs, resident);
 
         // Sabotage check: a budget-ignoring implementation builds all 10.
         Assert.Equal(8, toBuild.Count(t => t.Depth == 5));
@@ -463,14 +506,18 @@ public class LodCraterInvalidationTests
     public void PlanPatchBuilds_SecondCallWithTheUpdatedCache_CompletesTheSet()
     {
         List<LodPatchId> selected = TenSiblingsAtDepth5();
+        (List<LodPatchId> firstBuild, Dictionary<LodPatchId, LodPatchId> firstRenderAs, HashSet<LodPatchId> firstResident) =
+            FreshPlanBuffers();
 
-        (List<LodPatchId> firstBuild, _, _) =
-            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 8);
+        LodSphereRenderer.PlanPatchBuilds(
+            selected, isCached: _ => false, patchBuildBudgetPerFrame: 8, firstBuild, firstRenderAs, firstResident);
         var cacheAfterFrame1 = new HashSet<LodPatchId>(firstBuild);   // simulates Draw() uploading them
 
-        (List<LodPatchId> secondBuild, Dictionary<LodPatchId, LodPatchId> renderAs, _) =
-            LodSphereRenderer.PlanPatchBuilds(
-                selected, isCached: cacheAfterFrame1.Contains, patchBuildBudgetPerFrame: 8);
+        (List<LodPatchId> secondBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> secondResident) =
+            FreshPlanBuffers();
+        LodSphereRenderer.PlanPatchBuilds(
+            selected, isCached: cacheAfterFrame1.Contains, patchBuildBudgetPerFrame: 8,
+            secondBuild, renderAs, secondResident);
 
         // Only the two stragglers remain; the root is already cached.
         Assert.Equal(2, secondBuild.Count);
@@ -492,9 +539,11 @@ public class LodCraterInvalidationTests
             new LodPatchId(4, 5, 3, 0),
             new LodPatchId(2, 6, 7, 1),
         ];
+        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
+            FreshPlanBuffers();
 
-        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, _) =
-            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 0);
+        LodSphereRenderer.PlanPatchBuilds(
+            selected, isCached: _ => false, patchBuildBudgetPerFrame: 0, toBuild, renderAs, resident);
 
         Assert.Equal(2, toBuild.Count);   // exactly the two faces' roots
         Assert.Contains(new LodPatchId(4, 0, 0, 0), toBuild);
@@ -507,9 +556,11 @@ public class LodCraterInvalidationTests
     public void PlanPatchBuilds_RootDirectlySelected_IsBuilt_EvenAtZeroBudget()
     {
         List<LodPatchId> selected = [new LodPatchId(1, 0, 0, 0)];
+        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
+            FreshPlanBuffers();
 
-        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, _) =
-            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 0);
+        LodSphereRenderer.PlanPatchBuilds(
+            selected, isCached: _ => false, patchBuildBudgetPerFrame: 0, toBuild, renderAs, resident);
 
         Assert.Single(toBuild);
         Assert.Equal(new LodPatchId(1, 0, 0, 0), renderAs[new LodPatchId(1, 0, 0, 0)]);
@@ -519,9 +570,11 @@ public class LodCraterInvalidationTests
     public void PlanPatchBuilds_KeepsRootsPerFaceIndependent_AcrossTwoFaces()
     {
         List<LodPatchId> selected = [new LodPatchId(4, 5, 0, 0), new LodPatchId(2, 5, 0, 0)];
+        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
+            FreshPlanBuffers();
 
-        (_, Dictionary<LodPatchId, LodPatchId> renderAs, _) =
-            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 0);
+        LodSphereRenderer.PlanPatchBuilds(
+            selected, isCached: _ => false, patchBuildBudgetPerFrame: 0, toBuild, renderAs, resident);
 
         Assert.Equal(new LodPatchId(4, 0, 0, 0), renderAs[new LodPatchId(4, 5, 0, 0)]);
         Assert.Equal(new LodPatchId(2, 0, 0, 0), renderAs[new LodPatchId(2, 5, 0, 0)]);
@@ -530,18 +583,49 @@ public class LodCraterInvalidationTests
     [Fact]
     public void PlanPatchBuilds_RejectsANegativeBudget()
     {
+        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
+            FreshPlanBuffers();
         Assert.Throws<ArgumentOutOfRangeException>(() =>
-            LodSphereRenderer.PlanPatchBuilds([new LodPatchId(0, 0, 0, 0)], _ => false, -1));
+            LodSphereRenderer.PlanPatchBuilds(
+                [new LodPatchId(0, 0, 0, 0)], _ => false, -1, toBuild, renderAs, resident));
     }
 
     [Fact]
     public void PlanPatchBuilds_EmptySelection_ProducesAnEmptyPlan()
     {
         (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
-            LodSphereRenderer.PlanPatchBuilds([], _ => false, 8);
+            FreshPlanBuffers();
+
+        LodSphereRenderer.PlanPatchBuilds([], _ => false, 8, toBuild, renderAs, resident);
 
         Assert.Empty(toBuild);
         Assert.Empty(renderAs);
         Assert.Empty(resident);
+    }
+
+    [Fact]
+    public void PlanPatchBuilds_ReusesCallerOwnedCollections_ClearingStalePriorContent()
+    {
+        // 13b Task 13 review round 1, fold-in 2: the whole point of
+        // caller-owned buffers is that Draw() reuses them frame over
+        // frame — this pins that PlanPatchBuilds clears them itself rather
+        // than assuming an empty collection, so stale content from a PRIOR
+        // frame (or a prior differently-shaped selection) cannot leak
+        // through into this frame's plan.
+        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
+            FreshPlanBuffers();
+        toBuild.Add(new LodPatchId(5, 9, 1, 1));
+        renderAs[new LodPatchId(5, 9, 1, 1)] = new LodPatchId(5, 0, 0, 0);
+        resident.Add(new LodPatchId(5, 0, 0, 0));
+
+        List<LodPatchId> selected = [new LodPatchId(1, 0, 0, 0)];
+        LodSphereRenderer.PlanPatchBuilds(
+            selected, isCached: _ => false, patchBuildBudgetPerFrame: 0, toBuild, renderAs, resident);
+
+        Assert.DoesNotContain(new LodPatchId(5, 9, 1, 1), toBuild);
+        Assert.DoesNotContain(new LodPatchId(5, 9, 1, 1), renderAs.Keys);
+        Assert.DoesNotContain(new LodPatchId(5, 0, 0, 0), resident);
+        Assert.Single(toBuild);
+        Assert.Equal(new LodPatchId(1, 0, 0, 0), toBuild[0]);
     }
 }
