@@ -216,6 +216,9 @@ public sealed class Phase13bApp : IEngineApp
     private readonly OrbitLineCache _playerOrbitLine = new();
     private readonly OrbitLineCache _impactorOrbitLine = new();
     private readonly CraterAmplitudeGrid _amplitudes = new(AmplitudeGridDepth);
+    /// <summary>Terra's crater list as of the last LOD-patch sync — see
+    /// <see cref="SyncCraterPatches"/>.</summary>
+    private readonly List<Crater> _knownCraters = [];
 
     // Mutable because F9 rebuilds the whole world from a save file (the
     // Demo.Phase5 pattern) — every one of these is replaced wholesale there.
@@ -371,6 +374,12 @@ public sealed class Phase13bApp : IEngineApp
         _playerOrbitLine.Parent = null;
         _impactorOrbitLine.Parent = null;
         _amplitudes.Invalidate();
+        // The LOD renderer below is built fresh with an empty patch cache, so
+        // there is nothing stale to invalidate: seed the crater watcher with
+        // whatever this world already has rather than making it diff against
+        // the previous world's list.
+        _knownCraters.Clear();
+        _knownCraters.AddRange(_terra.Craters);
         RebuildLodSphere();
     }
 
@@ -414,6 +423,7 @@ public sealed class Phase13bApp : IEngineApp
             return;
         }
 
+        int fieldsBefore = _bodies.DebrisFields.Count;
         BodyTransaction transaction = _bodies.BeginTransaction();
         transaction.RemoveBody(luna);
         transaction.SpawnDebrisFromPlan(plan);
@@ -432,16 +442,32 @@ public sealed class Phase13bApp : IEngineApp
         _plannedMass = plan.PlannedTotalMass;
         _plannedAngularMomentum = plan.PlannedAngularMomentum;
         _ringEpochSeconds = t;
-        // Fields appear in DebrisFields in staging order, so the ring is the
-        // last one this commit appended (BodyTransaction's own remarks: a
-        // spawn returns nothing, game code reads DebrisFields afterwards).
-        DebrisField ring = _bodies.DebrisFields[^1];
+        if (NewestSpawnedField(fieldsBefore) is not { } ring)
+        {
+            // A spawn CAN be culled away entirely and the commit still succeeds
+            // (BodyTransaction's own remarks); Luna is gone either way.
+            _status = "Luna is gone, but the ring was fully culled by the " +
+                      $"{BodyStateController.MaxDebrisParticles:N0}-particle cap — no field exists.";
+            return;
+        }
         _ringFieldId = ring.Id;
         _ringSpawnedCount = ring.Particles.Count;
         (_achievedMass, _achievedAngularMomentum) = SumMassAndAngularMomentum(ring, t);
         _status = $"Luna is gone. Ring field {ring.Id}: {ring.Particles.Count} particles, " +
                   $"r = [{ring.MinRadius:0.###e0}, {ring.MaxRadius:0.###e0}] m.";
     }
+
+    /// <summary>
+    /// The field a just-committed spawn appended, or null if it was culled away
+    /// entirely. Fields appear in <see cref="BodyStateController.DebrisFields"/>
+    /// in staging order (a spawn returns nothing — game code reads the list
+    /// afterwards), but a spawn whose every particle loses the
+    /// <see cref="BodyStateController.MaxDebrisParticles"/> cull leaves NO field
+    /// behind and the commit still succeeds, so "last element" is only valid
+    /// once the list is known to have grown.
+    /// </summary>
+    private DebrisField? NewestSpawnedField(int countBeforeCommit) =>
+        _bodies.DebrisFields.Count > countBeforeCommit ? _bodies.DebrisFields[^1] : null;
 
     /// <summary>Registers the impactor on the steep-entry rails orbit and lets
     /// the engine fly it in — no per-tick help from this demo. Forced
@@ -483,6 +509,7 @@ public sealed class Phase13bApp : IEngineApp
         Crater crater = CraterScaling.FromImpact(
             args.BodyFixedDirection, args.VesselMassKg, args.TouchdownSpeed, g);
 
+        int fieldsBefore = _bodies.DebrisFields.Count;
         BodyTransaction transaction = _bodies.BeginTransaction();
         transaction.AddCrater(_terra, crater);
         transaction.SpawnDebris(EjectaSpec(args.BodyFixedDirection));
@@ -504,22 +531,20 @@ public sealed class Phase13bApp : IEngineApp
         _ejectaFieldsSpawned++;
         _lastRefusal = null;
 
-        // Invalidate WIDER than the crater itself: the per-patch amplitude
-        // provider fattens a neighbourhood around a new crater (that is its
-        // contract), and a patch whose bound grew needs a deeper skirt — but
-        // its cached mesh was built against the old, smaller bound. The cap
-        // below covers every grid cell the provider could have changed.
-        _amplitudes.Invalidate();
-        _lodSphere?.InvalidatePatchesWithin(
-            crater.BodyFixedDirection,
-            crater.RadiusMeters / _terra.Radius + 4.0 * _amplitudes.MaxCellAngularRadius);
+        // The crater's own patch invalidation is handled by the shared
+        // Generation watcher in Render (SyncCraterPatches) — which also covers
+        // the craters the ENGINE cuts when a meteor hits the ground, and which
+        // this handler has no other hook for.
 
         _impactRecorded = true;
         _impactSpeed = args.TouchdownSpeed;
         _impactEnergyJoules = 0.5 * args.VesselMassKg * args.TouchdownSpeed * args.TouchdownSpeed;
         _focus = FocusTarget.Terra;
-        _status = $"IMPACT — crater R={crater.RadiusMeters:N0} m, ejecta field " +
-                  $"{_bodies.DebrisFields[^1].Id} spawned. Meteors start coming down on their own.";
+        DebrisField? ejecta = NewestSpawnedField(fieldsBefore);
+        _status = $"IMPACT — crater R={crater.RadiusMeters:N0} m, " +
+                  (ejecta is { } field
+                      ? $"ejecta field {field.Id} spawned. Meteors start coming down on their own."
+                      : "ejecta fully culled by the particle cap — no field exists.");
     }
 
     /// <summary>
@@ -689,16 +714,62 @@ public sealed class Phase13bApp : IEngineApp
         _terra = _system["Terra"];
         _player = FindVessel("Ranger") ?? _controller.Vessels[0];
         _impactor = FindVessel("Bolide");
-        // The conservation readout belongs to the in-memory DisruptionPlan
-        // record, which is NOT part of the save (the save carries the spawned
-        // particles, not the plan that solved them), so a load drops it rather
-        // than inventing planned values it cannot know. The panel says so.
-        _ringFieldId = -1;
         _simError = null;
         _warp.Reset();
+        ResetScenarioCountersForLoad();
         AttachWorld();
         _status = $"loaded <- {SavePath} (tick {_clock.TickCount:N0}, " +
-                  $"{_bodies.DebrisFields.Count} debris field(s), {TotalParticles():N0} particles)";
+                  $"{_bodies.DebrisFields.Count} debris field(s), {TotalParticles():N0} particles). " +
+                  "Session counters (meteors, hits) restart from zero — the save carries world " +
+                  "state, not this demo's tallies.";
+    }
+
+    /// <summary>
+    /// Re-bases the panel's session counters onto a loaded world (13b Task 14
+    /// review round 1, fold-in 4). Two kinds of counter, handled differently:
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Derivable from loaded state</b> — <c>_ejectaFieldsSpawned</c> and
+    /// <c>_impactRecorded</c> come from the loaded debris fields and Terra's
+    /// crater list, so the panel can never again show "not launched — press B"
+    /// beside a crater that proves otherwise. Deriving the ejecta counter from
+    /// the field count also keeps the ejecta SEED a function of world state
+    /// rather than of how the session got here: loading the same save in a
+    /// fresh process and in a session that already dropped an impactor now
+    /// produce the same next seed. (It is still only "same world → same seed",
+    /// not "same file → same field ids"; a field culled to nothing would shift
+    /// it. Determinism is preserved in the sense Invariant 6 asks for — the
+    /// seed is a literal plus a state-derived integer, never a clock.)
+    /// </para>
+    /// <para>
+    /// <b>Not derivable</b> — the meteor and hit tallies, the last hit's args,
+    /// the impact speed/energy, and the disruption's planned Σm/|L| are
+    /// history, and the save carries world state rather than this demo's
+    /// bookkeeping (the <see cref="DisruptionPlan"/> record in particular is
+    /// not serialized at all). They reset, and both the status line and the
+    /// disruption panel section say so rather than showing stale numbers.
+    /// </para>
+    /// </remarks>
+    private void ResetScenarioCountersForLoad()
+    {
+        _ejectaFieldsSpawned = _bodies.DebrisFields.Count;
+        _impactRecorded = _terra.Craters.Count > 0;
+        _impactSpeed = 0.0;
+        _impactEnergyJoules = 0.0;
+        _meteorCount = 0;
+        _hitCount = 0;
+        _hitsThisTick = 0;
+        _lastHit = null;
+        _lastRefusal = null;
+        _lastOrphaning = null;
+        _ringFieldId = -1;
+        _ringSpawnedCount = 0;
+        _plannedMass = 0.0;
+        _plannedAngularMomentum = Vec3d.Zero;
+        _achievedMass = 0.0;
+        _achievedAngularMomentum = Vec3d.Zero;
+        _ringEpochSeconds = 0.0;
     }
 
     /// <summary>Whether the disruption target is still in the system — the
@@ -884,6 +955,7 @@ public sealed class Phase13bApp : IEngineApp
         DrawBodies(_system.Root, t);
 
         _amplitudes.RefreshIfStale(_terra, _bodies.Generation);
+        SyncCraterPatches();
         QuatD terraSpin = _terra.Rotation is { } spin ? spin.OrientationAt(t) : QuatD.Identity;
         _lodSphere!.Draw(_terra.AbsolutePosition(t), terraSpin, _camera.Position,
             _framebufferHeight / VerticalFovRadians,
@@ -910,6 +982,68 @@ public sealed class Phase13bApp : IEngineApp
         DrawPanel(t);
         _imgui.Render();
     }
+
+    /// <summary>
+    /// Rebuilds the LOD patches under every crater that appeared (or
+    /// disappeared) since the last frame — for ANY crater on Terra, not only
+    /// the ones this demo cuts itself.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 13b Task 14 review round 1, fold-in 3. A debris particle striking the
+    /// ground cuts a crater through the engine's own sink
+    /// (<c>SimulationModeController</c> → <c>BodyStateController</c>) with no
+    /// callback the demo can hook, so a meteor-strike crater used to change the
+    /// height field and the amplitude bound while every cached patch mesh over
+    /// it stayed stale. Diffing Terra's own public crater list covers both
+    /// sources with one mechanism.
+    /// </para>
+    /// <para>
+    /// A DIFF rather than a count: at
+    /// <see cref="CelestialBody.MaxCratersPerBody"/> the smallest crater is
+    /// evicted to make room, so a new crater can arrive with the count
+    /// unchanged — and an evicted crater's relief vanishing needs a rebuild
+    /// just as much as a new one's appearing. The invalidation cap is widened
+    /// past the crater itself because the amplitude provider fattens a
+    /// neighbourhood around it (that is its contract), and a patch whose bound
+    /// grew needs a deeper skirt than its cached mesh was built with.
+    /// </para>
+    /// </remarks>
+    private void SyncCraterPatches()
+    {
+        IReadOnlyList<Crater> current = _terra.Craters;
+        if (_knownCraters.Count == current.Count)
+        {
+            bool unchanged = true;
+            for (int i = 0; i < current.Count && unchanged; i++)
+                unchanged = _knownCraters[i].Equals(current[i]);
+            if (unchanged)
+                return;
+        }
+
+        foreach (Crater crater in current)
+            if (!_knownCraters.Contains(crater))
+                InvalidateAround(crater);
+        foreach (Crater crater in _knownCraters)
+            if (!Contains(current, crater))
+                InvalidateAround(crater);
+
+        _knownCraters.Clear();
+        _knownCraters.AddRange(current);
+
+        static bool Contains(IReadOnlyList<Crater> list, in Crater crater)
+        {
+            for (int i = 0; i < list.Count; i++)
+                if (list[i].Equals(crater))
+                    return true;
+            return false;
+        }
+    }
+
+    private void InvalidateAround(in Crater crater) =>
+        _lodSphere?.InvalidatePatchesWithin(
+            crater.BodyFixedDirection,
+            crater.RadiusMeters / _terra.Radius + 4.0 * _amplitudes.MaxCellAngularRadius);
 
     private static Vec3d VesselRenderPosition(Vessel vessel, double t, double alpha) =>
         vessel.Mode == VesselMode.Physics
@@ -1011,14 +1145,28 @@ public sealed class Phase13bApp : IEngineApp
         return (mass, angularMomentum);
     }
 
-    /// <summary>PHYSICS particles, split into the two ways a particle gets
-    /// there: inside some physics vessel's collision bubble (design record
-    /// §9.4) versus a forced atmosphere entry with no vessel involved (§9.6).
-    /// The engine does not report the distinction, so it is re-derived here
-    /// from public state using the same
-    /// <c>BubbleRadius + particle.RadiusMeters</c> membership test.</summary>
+    /// <summary>
+    /// PHYSICS particles, split by WHY they are integrating: held by some
+    /// physics vessel's collision bubble (design record §9.4) versus a forced
+    /// atmosphere entry with no vessel involved (§9.6). The engine reports
+    /// neither, so both are re-derived from public state.
+    /// </summary>
+    /// <remarks>
+    /// The keep-alive test mirrors the engine's DEMOTION rule, not its
+    /// promotion rule (13b Task 14 review round 1, fold-in 2): a particle
+    /// promotes at <c>BubbleRadius + particle.RadiusMeters</c> but stays in
+    /// PHYSICS until it is <c>DebrisDemotionHysteresis</c> = 2× that far from
+    /// EVERY physics vessel (<c>SimulationModeController</c>'s own constant
+    /// docs). Testing against the promotion radius alone would file a particle
+    /// drifting out through the hysteresis band — still bubble-held, still
+    /// integrating for the vessel's sake — under "forced entry", which is the
+    /// wrong story about the wrong particle. The 2.0 here is a demo-side mirror
+    /// of a private engine constant; it can only mislabel a count, never change
+    /// the sim.
+    /// </remarks>
     private (int Physics, int InBubble) CountPhysicsParticles(double t)
     {
+        const double DemotionHysteresis = 2.0;
         int physics = 0;
         int inBubble = 0;
         foreach (DebrisField field in _bodies.DebrisFields)
@@ -1027,13 +1175,14 @@ public sealed class Phase13bApp : IEngineApp
                 if (particle.Mode != DebrisMode.Physics)
                     continue;
                 physics++;
-                double reach = SimulationModeController.BubbleRadius + particle.RadiusMeters;
+                double keepRadius = DemotionHysteresis
+                    * (SimulationModeController.BubbleRadius + particle.RadiusMeters);
                 foreach (Vessel vessel in _controller.Vessels)
                 {
                     if (vessel.Mode != VesselMode.Physics
                         || !ReferenceEquals(vessel.Parent, field.Parent))
                         continue;
-                    if ((vessel.PhysicsPosition - particle.PhysicsPosition).Length <= reach)
+                    if ((vessel.PhysicsPosition - particle.PhysicsPosition).Length <= keepRadius)
                     {
                         inBubble++;
                         break;
@@ -1316,10 +1465,18 @@ public sealed class Phase13bApp : IEngineApp
                        $"altitude = {(state.Position.Length - _terra.Radius) / 1000.0:N1} km   " +
                        $"speed = {state.Velocity.Length:N0} m/s");
         }
-        else if (_impactRecorded)
+        else if (_impactRecorded && _impactSpeed > 0.0)
         {
             ImGui.Text($"IMPACT — speed {_impactSpeed:N0} m/s, energy {_impactEnergyJoules:0.###e0} J " +
                        $"(~{_impactEnergyJoules / 4.184e15:N2} Mt TNT)");
+        }
+        else if (_impactRecorded)
+        {
+            // Loaded world: Terra already carries craters, but the speed and
+            // energy of whatever cut them are this demo's bookkeeping and are
+            // not in the save.
+            ImGui.Text("already impacted (loaded world — impact speed/energy are not saved). " +
+                       "Press B for another.");
         }
         else
         {
@@ -1427,17 +1584,18 @@ public sealed class Phase13bApp : IEngineApp
     /// <para>
     /// <b>How the contract is met.</b> Craters are binned into a fixed
     /// cube-face grid at depth <see cref="AmplitudeGridDepth"/>. Cell <c>c</c>
-    /// stores the base terrain amplitude plus the largest relief
-    /// (max(depth, rim)) of any crater whose centre lies within
+    /// stores the base terrain amplitude plus the SUM of the reliefs
+    /// (max(depth, rim)) of every crater whose centre lies within
     /// <c>3·ρ(c) + ρ(crater)</c> of the cell's centre direction, where
     /// <c>ρ(c)</c> is the cell's exact corner angular radius: one <c>ρ</c>
     /// covers the cell itself and two more cover a full cell-width of
-    /// neighbourhood in every direction. A patch DEEPER than the grid is
-    /// wholly contained in one cell and is narrower than it, so the cell's
-    /// bound covers that patch plus a full patch-width neighbourhood a
-    /// fortiori. A patch at or above the grid depth spans many cells, so it
-    /// gets the whole body's bound (base + tallest relief anywhere), which is
-    /// trivially valid.
+    /// neighbourhood in every direction. Summing, not maxing, is what makes it
+    /// a bound at all — see <see cref="Rebuild"/>'s remarks. A patch DEEPER
+    /// than the grid is wholly contained in one cell and is narrower than it,
+    /// so the cell's bound covers that patch plus a full patch-width
+    /// neighbourhood a fortiori. A patch at or above the grid depth spans many
+    /// cells, so it gets the whole body's bound (base + every relief on the
+    /// body), which is trivially valid.
     /// </para>
     /// <para>
     /// <b>O(1) per call</b>, as the contract requires: an index shift and one
@@ -1525,6 +1683,25 @@ public sealed class Phase13bApp : IEngineApp
         private int Index(int face, int x, int y) =>
             (face * _cellsPerAxis + y) * _cellsPerAxis + x;
 
+        /// <remarks>
+        /// <b>Craters ACCUMULATE, they do not compete</b> (13b Task 14 review
+        /// round 1, finding 1). <see cref="CelestialBody.SurfaceRadiusAt"/>
+        /// composes craters by SUMMING every profile at the point, so where two
+        /// overlap the true |height| reaches
+        /// <c>base + relief₁ + relief₂</c> — a per-cell <c>Math.Max</c> over the
+        /// near craters would return <c>base + max(relief₁, relief₂)</c> and
+        /// under-bound exactly the case the provider contract names as its
+        /// uncatchable failure. Reachable here: debris surface strikes add
+        /// engine-side craters up to <see cref="CelestialBody.MaxCratersPerBody"/>,
+        /// and nothing keeps them apart. So each cell is seeded with the base
+        /// terrain amplitude once and every near crater's relief is ADDED —
+        /// the same conservative "sum the rims" stance
+        /// <c>SimulationModeController.MaxSurfaceRadius</c> takes. Per crater
+        /// the contribution is bounded by <c>max(depth, rim)</c> (the profile
+        /// ranges over [−depth, +rim]), and |Σ contributions| ≤ Σ bounds, so
+        /// the result is a sound upper bound whether the craters overlap or
+        /// not.
+        /// </remarks>
         private void Rebuild(CelestialBody body)
         {
             double baseAmplitude = body.Terrain?.AmplitudeMeters ?? 0.0;
@@ -1543,7 +1720,9 @@ public sealed class Phase13bApp : IEngineApp
                 double cosCrater = Math.Cos(craterAngle);
                 double sinCrater = Math.Sin(craterAngle);
                 double relief = Math.Max(crater.DepthMeters, crater.RimHeightMeters);
-                _globalAmplitude = Math.Max(_globalAmplitude, baseAmplitude + relief);
+                // The global bound sums EVERY crater: a coarse patch can span
+                // all of them at once.
+                _globalAmplitude += relief;
 
                 for (int i = 0; i < _cellAmplitude.Length; i++)
                 {
@@ -1556,7 +1735,7 @@ public sealed class Phase13bApp : IEngineApp
                         if (Vec3d.Dot(_cellCenters[i], crater.BodyFixedDirection) < cosSum)
                             continue;
                     }
-                    _cellAmplitude[i] = Math.Max(_cellAmplitude[i], baseAmplitude + relief);
+                    _cellAmplitude[i] += relief;
                 }
             }
         }
