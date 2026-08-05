@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Engine.Core;
 
 namespace Engine.Sim;
@@ -87,14 +88,28 @@ public static class SaveGame
                 ThrusterDto.From(vessel.Thrusters)));
         }
 
+        List<DebrisFieldDto>? debrisFields = null;
+        if (bodyController.DebrisFields.Count > 0)
+        {
+            // bodyController.DebrisFields is a List<DebrisField> in spawn/id
+            // order (never a Dictionary) — serialized in that same order,
+            // never re-sorted, matching the "saved order is authoritative
+            // rebuild order" invariant.
+            debrisFields = [];
+            foreach (DebrisField field in bodyController.DebrisFields)
+                debrisFields.Add(DebrisFieldDto.From(field));
+        }
+
         var dto = new SaveDto(
-            Version: 7,   // v7 (Phase 13a): craters + generation + masterSeed (v6: attitude)
+            Version: 8,   // v8 (Phase 13b): debris fields (v7: craters+generation+seed)
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels,
+            debrisFields,
             controller.AutoModeSwitching,
             bodyController.Generation,
-            bodyController.MasterSeed);
+            bodyController.MasterSeed,
+            bodyController.NextDebrisFieldIdInternal);
         return JsonSerializer.Serialize(dto, Options);
     }
 
@@ -109,8 +124,9 @@ public static class SaveGame
         // rationale as v1→v2: no shipped saves exist (v4 pre-ratified with
         // the Phase 9b data package, 2026-07-16; v6 with Phase 10's
         // attitude package, 2026-07-25; v7 with Phase 13a's craters,
-        // generation, and master seed).
-        if (dto.Version != 7)
+        // generation, and master seed; v8 with Phase 13b's explicit debris
+        // persistence).
+        if (dto.Version != 8)
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
         // StarSystem's own BodyDto schema (StarSystem.cs) has no Craters
@@ -128,6 +144,14 @@ public static class SaveGame
         };
         var bodyController = new BodyStateController(system, clock, controller, dto.MasterSeed);
         bodyController.RestoreGenerationInternal(dto.Generation);
+        // BEFORE the vessel loop below (Task 12 carry 3): a vessel's own
+        // Register call re-predicts its debris band crossing against
+        // whatever field set BodyStateController.DebrisFields returns AT
+        // THAT MOMENT (RestoreDebrisInternal's own doc comment), so the
+        // fields have to already be wired in before the first vessel
+        // registers.
+        List<DebrisField> debrisFields = BuildDebrisFields(system, dto.DebrisFields);
+        bodyController.RestoreDebrisInternal(debrisFields, dto.NextDebrisFieldId);
 
         foreach (VesselDto v in dto.Vessels)
         {
@@ -263,12 +287,177 @@ public static class SaveGame
             throw new InvalidDataException($"Body '{bodyName}' crater[{index}]: {violation}.");
     }
 
+    /// <summary>
+    /// Rebuilds every saved <see cref="DebrisField"/>, IN SAVED ORDER, straight
+    /// through <see cref="DebrisField"/>'s and <see cref="DebrisParticle"/>'s
+    /// own restore-only constructors — never through
+    /// <see cref="BodyStateController.SpawnFieldInternal"/> (which draws a
+    /// FRESH population from a seed rather than restoring a saved one) or any
+    /// other public/internal spawn path (B7: the public
+    /// <see cref="BodyStateController"/> API is not the load path here, same
+    /// as vessels and craters). Returns an empty list for a save with no
+    /// debris fields (<paramref name="dtoFields"/> null — v8's "null means
+    /// none" convention, matching <see cref="BodyDto.Craters"/>).
+    /// </summary>
+    private static List<DebrisField> BuildDebrisFields(
+        StarSystem system, List<DebrisFieldDto>? dtoFields)
+    {
+        var fields = new List<DebrisField>();
+        if (dtoFields is null)
+            return fields;
+        foreach (DebrisFieldDto fieldDto in dtoFields)
+        {
+            CelestialBody parent = ResolveDebrisBody(
+                system, fieldDto.Parent, $"field[{fieldDto.Id}]");
+            ValidateDebrisBand(fieldDto);
+
+            var particles = new List<DebrisParticle>(fieldDto.Particles.Count);
+            foreach (DebrisParticleDto particleDto in fieldDto.Particles)
+                particles.Add(ToDebrisParticle(system, fieldDto, particleDto));
+
+            fields.Add(new DebrisField(
+                fieldDto.Id, parent, fieldDto.Seed, particles,
+                fieldDto.MinRadius, fieldDto.MaxRadius, fieldDto.MaxInclination));
+        }
+        return fields;
+    }
+
+    /// <summary>The band's own finite/ordering checks — deliberately separate
+    /// from <see cref="ToDebrisParticle"/>'s per-particle checks so a bad
+    /// band and a bad particle name distinct violations.</summary>
+    private static void ValidateDebrisBand(DebrisFieldDto fieldDto)
+    {
+        if (!double.IsFinite(fieldDto.MinRadius) || fieldDto.MinRadius <= 0.0)
+            throw new InvalidDataException(
+                $"Debris field[{fieldDto.Id}]: MinRadius must be finite and > 0, was " +
+                $"{fieldDto.MinRadius}.");
+        if (!double.IsFinite(fieldDto.MaxRadius) || fieldDto.MaxRadius < fieldDto.MinRadius)
+            throw new InvalidDataException(
+                $"Debris field[{fieldDto.Id}]: MaxRadius must be finite and >= MinRadius " +
+                $"({fieldDto.MinRadius}), was {fieldDto.MaxRadius}.");
+        if (!double.IsFinite(fieldDto.MaxInclination)
+            || fieldDto.MaxInclination < 0.0 || fieldDto.MaxInclination > Math.PI)
+            throw new InvalidDataException(
+                $"Debris field[{fieldDto.Id}]: MaxInclination must be finite and in [0, pi], " +
+                $"was {fieldDto.MaxInclination}.");
+    }
+
+    /// <summary>
+    /// Validates, then rebuilds, one saved particle — the crater/thruster
+    /// precedent applied to debris (finite/positive mass and radius,
+    /// named-field messages), plus the mode-specific checks Task 12 adds:
+    /// exactly one of (Orbit) / (Position, Velocity, PreviousPosition) may be
+    /// present, matching <paramref name="particleDto"/>'s own Mode.
+    /// </summary>
+    private static DebrisParticle ToDebrisParticle(
+        StarSystem system, DebrisFieldDto fieldDto, DebrisParticleDto particleDto)
+    {
+        string where = $"field[{fieldDto.Id}] particle[{particleDto.Id}]";
+
+        // A particle cannot belong to a different body than the field that
+        // holds it — no per-particle reparenting exists yet (Debris.cs's own
+        // "not reachable yet" note on DebrisParticle.Parent), so a mismatch
+        // can only be hand-edited data, refused loudly rather than silently
+        // resolved against one name or the other.
+        if (particleDto.Parent != fieldDto.Parent)
+            throw new InvalidDataException(
+                $"Debris {where}: parent '{particleDto.Parent}' does not match its field's " +
+                $"parent '{fieldDto.Parent}'.");
+        CelestialBody parent = ResolveDebrisBody(system, particleDto.Parent, where);
+
+        if (!double.IsFinite(particleDto.MassKg) || particleDto.MassKg <= 0.0)
+            throw new InvalidDataException(
+                $"Debris {where}: MassKg must be finite and > 0, was {particleDto.MassKg}.");
+        if (!double.IsFinite(particleDto.RadiusMeters) || particleDto.RadiusMeters < 0.0)
+            throw new InvalidDataException(
+                $"Debris {where}: RadiusMeters must be finite and >= 0, was " +
+                $"{particleDto.RadiusMeters}.");
+        if (!double.IsFinite(particleDto.DragArea) || particleDto.DragArea < 0.0)
+            throw new InvalidDataException(
+                $"Debris {where}: DragArea must be finite and >= 0, was {particleDto.DragArea}.");
+
+        if (particleDto.Mode == nameof(DebrisMode.Rails))
+        {
+            if (particleDto.Orbit is null)
+                throw new InvalidDataException(
+                    $"Debris {where}: RAILS particle has no Orbit.");
+            if (particleDto.Position is not null || particleDto.Velocity is not null
+                || particleDto.PreviousPosition is not null)
+                throw new InvalidDataException(
+                    $"Debris {where}: RAILS particle carries PHYSICS state vectors as well as " +
+                    "Orbit elements — exactly one representation may be present per mode.");
+            OrbitalElements elements = particleDto.Orbit.ToElements(parent.GravitationalParameter);
+            try
+            {
+                return new DebrisParticle(
+                    particleDto.Id, parent, elements, particleDto.MassKg,
+                    particleDto.RadiusMeters, particleDto.DragArea);
+            }
+            catch (ArgumentException ex)
+            {
+                // Unreachable through THIS path today — elements are always
+                // derived under parent.GravitationalParameter above, so the
+                // constructor's own mu-match guard can never fire from a
+                // legitimately saved state (Task 12 brief) — kept as the same
+                // defensive wrap the crater/thruster precedent uses, in case
+                // that composition ever changes.
+                throw new InvalidDataException($"Debris {where}: {ex.Message}", ex);
+            }
+        }
+        if (particleDto.Mode == nameof(DebrisMode.Physics))
+        {
+            if (particleDto.Orbit is not null)
+                throw new InvalidDataException(
+                    $"Debris {where}: PHYSICS particle carries Orbit elements as well as " +
+                    "PHYSICS state vectors — exactly one representation may be present per mode.");
+            if (particleDto.Position is null || particleDto.Velocity is null
+                || particleDto.PreviousPosition is null)
+                throw new InvalidDataException(
+                    $"Debris {where}: PHYSICS particle lacks a full state (Position, Velocity " +
+                    "and PreviousPosition are all required).");
+            return new DebrisParticle(
+                particleDto.Id, parent, particleDto.MassKg, particleDto.RadiusMeters,
+                particleDto.DragArea, FromVec(particleDto.Position), FromVec(particleDto.Velocity),
+                FromVec(particleDto.PreviousPosition));
+        }
+        throw new InvalidDataException($"Debris {where}: unrecognized Mode '{particleDto.Mode}'.");
+    }
+
+    /// <summary>Resolves a debris field/particle's saved parent NAME against
+    /// the ALREADY-LOADED tree (post-transaction hierarchies round-trip
+    /// through <see cref="BodyDto"/> — recon: <see cref="BodyDto.From"/> walks
+    /// the LIVE, post-commit tree, so a body a transaction removed is
+    /// legitimately absent here) — loudly, with field/particle context,
+    /// rather than letting <see cref="StarSystem"/>'s indexer's bare
+    /// <see cref="KeyNotFoundException"/> propagate unexplained. Can only fire
+    /// on hand-edited data: a field can never legitimately outlive the body it
+    /// is parented to (removing a body with live debris is not a scenario any
+    /// spawn or transaction path produces today).</summary>
+    private static CelestialBody ResolveDebrisBody(StarSystem system, string name, string where)
+    {
+        try
+        {
+            return system[name];
+        }
+        catch (KeyNotFoundException ex)
+        {
+            throw new InvalidDataException(
+                $"Debris {where}: parent '{name}' does not exist in this save.", ex);
+        }
+    }
+
     private static readonly JsonSerializerOptions Options = new()
     {
         WriteIndented = true,
         NewLine = "\n",                      // byte-identity across platforms
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
+        // Inert for every legitimate save (a finite double never round-trips
+        // through this path) — added so Load can be handed a hand-corrupted
+        // NaN in a numeric slot (quoted "NaN", the only valid JSON spelling)
+        // and REACH the finite/positive validation below rather than fail
+        // earlier with an opaque JsonException (Task 12 RED test).
+        NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
     private static VecDto ToVec(in Vec3d v) => new(v.X, v.Y, v.Z);
@@ -278,6 +467,12 @@ public static class SaveGame
 
     private sealed record SaveDto(
         int Version, ClockDto Clock, BodyDto System, List<VesselDto> Vessels,
+        // v8 (Phase 13b, Task 12): explicit debris persistence — a sibling of
+        // Vessels, not nested in the body tree (a field's Parent is just a
+        // name, resolved against System like a vessel's Parent already is).
+        // Null (not an empty list) when this save holds no debris fields at
+        // all — the same "null means none" convention BodyDto.Craters uses.
+        List<DebrisFieldDto>? DebrisFields,
         // Round 7: the automatic-switching policy is world state. Reloading
         // with it off must not silently switch it back on.
         bool AutoModeSwitching,
@@ -286,7 +481,11 @@ public static class SaveGame
         // state rather than system-definition data, so they sit at the
         // save's top level next to AutoModeSwitching rather than inside the
         // body tree.
-        long Generation, ulong MasterSeed);
+        long Generation, ulong MasterSeed,
+        // v8 (Phase 13b, Task 12 carry 1): the debris field id counter,
+        // saved EXPLICITLY — see BodyStateController.RestoreDebrisInternal's
+        // doc comment for why max(saved field ids) + 1 would be unsound.
+        int NextDebrisFieldId);
 
     private sealed record ClockDto(double FixedDeltaTime, double EpochSeconds, long TickCount);
 
@@ -410,6 +609,62 @@ public static class SaveGame
         public static CraterDto From(in Crater crater) => new(
             ToVec(crater.BodyFixedDirection), crater.RadiusMeters,
             crater.DepthMeters, crater.RimHeightMeters);
+    }
+
+    /// <summary>One saved <see cref="DebrisField"/> (v8, Task 12, §9.7 "save
+    /// explicitly"). <see cref="MinRadius"/>/<see cref="MaxRadius"/>/
+    /// <see cref="MaxInclination"/> are the field's own broadphase band,
+    /// saved VERBATIM rather than recomputed on load: recomputing would mean
+    /// hulling every particle's <see cref="DebrisParticle.Orbit"/>, and a
+    /// PHYSICS particle has none (see <see cref="DebrisParticleDto"/>'s own
+    /// mode-split doc comment) — the band would either be wrong or need its
+    /// own special-cased derivation, when the value already sitting in
+    /// memory is simpler and exact.</summary>
+    private sealed record DebrisFieldDto(
+        int Id, string Parent, ulong Seed, double MinRadius, double MaxRadius,
+        double MaxInclination, List<DebrisParticleDto> Particles)
+    {
+        public static DebrisFieldDto From(DebrisField field)
+        {
+            var particles = new List<DebrisParticleDto>(field.Particles.Count);
+            foreach (DebrisParticle particle in field.Particles)
+                particles.Add(DebrisParticleDto.From(particle));
+            return new DebrisFieldDto(
+                field.Id, field.Parent.Name, field.Seed,
+                field.MinRadius, field.MaxRadius, field.MaxInclination, particles);
+        }
+    }
+
+    /// <summary>
+    /// One saved <see cref="DebrisParticle"/> (v8, Task 12). The nullable
+    /// slots encode the RAILS/PHYSICS mode split (§9.7 "save explicitly", as
+    /// ruled): a RAILS particle carries <see cref="Orbit"/> and leaves
+    /// <see cref="Position"/>/<see cref="Velocity"/>/<see cref="PreviousPosition"/>
+    /// null; a PHYSICS particle carries the three root-frame vectors
+    /// (Invariant 3's n-body carve-out) and leaves <see cref="Orbit"/> null —
+    /// a promoted particle's <see cref="DebrisParticle.Orbit"/> is stale the
+    /// instant it is promoted (kept only as "the state it would come home
+    /// to"), and saving a value that is not authoritative would invite a
+    /// future reader to treat it as if it were. <see cref="SaveGame.Load"/>
+    /// validates that EXACTLY one representation is present, per
+    /// <see cref="Mode"/>, and rejects anything else loudly.
+    /// </summary>
+    private sealed record DebrisParticleDto(
+        int Id, string Parent, string Mode, OrbitDto? Orbit,
+        VecDto? Position, VecDto? Velocity, VecDto? PreviousPosition,
+        double MassKg, double RadiusMeters, double DragArea)
+    {
+        public static DebrisParticleDto From(DebrisParticle particle)
+        {
+            bool physics = particle.Mode == DebrisMode.Physics;
+            return new DebrisParticleDto(
+                particle.Id, particle.Parent.Name, particle.Mode.ToString(),
+                physics ? null : OrbitDto.From(particle.Orbit),
+                physics ? ToVec(particle.PhysicsPosition) : null,
+                physics ? ToVec(particle.PhysicsVelocity) : null,
+                physics ? ToVec(particle.PreviousPhysicsPosition) : null,
+                particle.MassKg, particle.RadiusMeters, particle.DragArea);
+        }
     }
 
     // Field names mirror the StarSystem JSON schema: the save's system

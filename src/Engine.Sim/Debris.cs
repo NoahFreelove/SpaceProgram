@@ -71,6 +71,57 @@ public sealed class DebrisParticle
     }
 
     /// <summary>
+    /// Restore-only constructor (Save v8, Task 12 carry 2/3): rebuilds a
+    /// PHYSICS-mode particle directly from saved integrator state, with no
+    /// orbit at all — <see cref="Orbit"/> is left at its default value and
+    /// <see cref="CachedPeriapsisRadius"/>/<see cref="CachedApoapsisRadius"/>
+    /// at zero (never refreshed, since there is nothing to refresh them
+    /// from).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why no orbit.</b> A promoted particle's <see cref="Orbit"/> is
+    /// left stale by <see cref="PromoteToPhysicsInternal"/> — "the state it
+    /// will come home to if nothing perturbs it" — but that stale value is
+    /// NOT authoritative and is deliberately not part of the save's PHYSICS
+    /// representation (<c>SaveGame</c>'s nullable-slot mode split, Task 12):
+    /// saving it would invite a future reader to treat it as meaningful when
+    /// it is merely leftover. This constructor mirrors that choice by never
+    /// deriving one.
+    /// </para>
+    /// <para>
+    /// <b>Why this is safe.</b> Every call site that reads a particle's
+    /// <see cref="Orbit"/> (or the cached radii) guards on
+    /// <see cref="Mode"/> first: <see cref="SimulationModeController"/>'s
+    /// forced-entry (re)scheduling and its entry-event handler both bail
+    /// immediately when <c>Mode != DebrisMode.Rails</c>, and its promotion
+    /// filter 3 (the only place a rails particle's <c>Orbit</c> is ever
+    /// evaluated during the broadphase) drops any candidate whose mode is
+    /// not <see cref="DebrisMode.Rails"/> before ever touching <c>Orbit</c>.
+    /// A restored PHYSICS particle's zeroed cached interval can therefore
+    /// only ever appear as a harmless, over-inclusive broadphase candidate —
+    /// filtered out by the same Mode check before <c>Orbit</c> is read — and
+    /// is fully replaced the moment a genuine demotion runs
+    /// <see cref="DemoteToRailsInternal"/>, which overwrites both.
+    /// </para>
+    /// </remarks>
+    internal DebrisParticle(
+        int id, CelestialBody parent, double massKg, double radiusMeters, double dragArea,
+        in Vec3d position, in Vec3d velocity, in Vec3d previousPosition)
+    {
+        ArgumentNullException.ThrowIfNull(parent);
+        Id = id;
+        Parent = parent;
+        Mode = DebrisMode.Physics;
+        MassKg = massKg;
+        RadiusMeters = radiusMeters;
+        DragArea = dragArea;
+        PhysicsPosition = position;
+        PhysicsVelocity = velocity;
+        PreviousPhysicsPosition = previousPosition;
+    }
+
+    /// <summary>
     /// Ascending, assigned from a counter SCOPED TO THE FIELD that spawned
     /// this particle (Task 4 brief, addendum §5.2): unique within the
     /// owning <see cref="DebrisField.Particles"/> list, but NOT globally —
@@ -438,6 +489,48 @@ public sealed class DebrisField
         MinRadius = minRadius;
         MaxRadius = maxRadius;
         MaxInclination = maxInclination;
+        MaxParticleRadiusInternal = maxParticleRadius;
+        PhysicsParticleCountInternal = physicsParticles;
+    }
+
+    /// <summary>
+    /// Restore-only constructor (Save v8, Task 12): rebuilds a field from
+    /// its SAVED band (<paramref name="minRadius"/>/<paramref name="maxRadius"/>/
+    /// <paramref name="maxInclination"/>) rather than recomputing it by
+    /// hulling <paramref name="particles"/>' own <see cref="DebrisParticle.Orbit"/> —
+    /// exactly what the normal constructor above does, and exactly what
+    /// this one must NOT do, because a restored PHYSICS particle carries no
+    /// orbit to hull (see that constructor's own restore-only overload).
+    /// </summary>
+    /// <remarks>
+    /// <see cref="MaxParticleRadiusInternal"/> and
+    /// <see cref="PhysicsParticleCountInternal"/> are still recomputed here,
+    /// exactly as the normal constructor recomputes them: both are safe to
+    /// derive from the restored population in EITHER mode —
+    /// <see cref="DebrisParticle.RadiusMeters"/> and
+    /// <see cref="DebrisParticle.Mode"/> are always present, so unlike the
+    /// band there is nothing here that needs saving separately.
+    /// </remarks>
+    internal DebrisField(
+        int id, CelestialBody parent, ulong seed, IReadOnlyList<DebrisParticle> particles,
+        double minRadius, double maxRadius, double maxInclination)
+    {
+        Id = id;
+        Parent = parent;
+        Seed = seed;
+        _particles = new List<DebrisParticle>(particles);
+        MinRadius = minRadius;
+        MaxRadius = maxRadius;
+        MaxInclination = maxInclination;
+
+        double maxParticleRadius = 0.0;
+        int physicsParticles = 0;
+        foreach (DebrisParticle particle in _particles)
+        {
+            if (particle.RadiusMeters > maxParticleRadius)
+                maxParticleRadius = particle.RadiusMeters;
+            if (particle.Mode == DebrisMode.Physics) physicsParticles++;
+        }
         MaxParticleRadiusInternal = maxParticleRadius;
         PhysicsParticleCountInternal = physicsParticles;
     }

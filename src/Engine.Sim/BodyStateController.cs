@@ -1353,6 +1353,66 @@ public sealed class BodyStateController
     /// InternalsVisibleTo; house style).</summary>
     internal void RestoreGenerationInternal(long generation) => Generation = generation;
 
+    /// <summary>The next id <see cref="SpawnFieldInternal"/> (and the plan
+    /// spawn path) will assign — read by <see cref="SaveGame.Save"/> (Save
+    /// v8, Task 12 carry 1) so the counter can be persisted EXPLICITLY
+    /// rather than derived at load time from the saved fields' own ids. See
+    /// <see cref="RestoreDebrisInternal"/> for why that derivation would be
+    /// unsound. Internal — no InternalsVisibleTo (house style); the only
+    /// legitimate reader is <see cref="SaveGame"/>.</summary>
+    internal int NextDebrisFieldIdInternal => _nextDebrisFieldId;
+
+    /// <summary>
+    /// Restores this controller's entire debris registry from a save (v8,
+    /// Task 12): the field list, in SAVED order, and the next-field-id
+    /// counter — the debris analogue of <see cref="RestoreGenerationInternal"/>.
+    /// Internal — the only legitimate caller is <see cref="SaveGame.Load"/>,
+    /// reached from within this assembly (no InternalsVisibleTo; house
+    /// style). <paramref name="fields"/> must already be fully built (through
+    /// <see cref="DebrisField"/>'s and <see cref="DebrisParticle"/>'s own
+    /// restore-only constructors) — this method is dumb registry surgery
+    /// only, mirroring every other internal mutator on this class.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why <paramref name="nextFieldId"/> is a saved counter, not
+    /// <c>max(fields[i].Id) + 1</c>.</b> A field that was spawned, then
+    /// fully culled to zero particles and removed from
+    /// <see cref="DebrisFields"/> BEFORE the save ran, leaves no trace in
+    /// <paramref name="fields"/> at all — yet its id was still, genuinely,
+    /// assigned and used. <see cref="DebrisField.Id"/>'s own doc comment
+    /// promises ids are "never reused, even once the field it named is
+    /// fully culled and removed"; deriving the restored counter from the
+    /// SURVIVING population's maximum id would hand out that retired id
+    /// again the moment a lower-numbered field outlives a higher-numbered
+    /// one that was later emptied — a real ordering, since cap culling
+    /// removes the lowest-MASS particles first, which has nothing to do
+    /// with field id order. An explicit saved counter (the same choice
+    /// <see cref="RestoreGenerationInternal"/> already made for
+    /// <see cref="Generation"/>, for the identical reason) sidesteps the
+    /// question entirely: it is simply the live value, restored.
+    /// </para>
+    /// <para>
+    /// <b>Ordering (caller's responsibility).</b> Must run BEFORE any vessel
+    /// in the same load is registered: <see cref="SimulationModeController.Register"/>'s
+    /// own <c>RescheduleTransition</c> reads the CURRENT field set through the
+    /// <see cref="AttachDebrisSource"/> closure at registration time (design
+    /// record §9.3/B16, "the existing hook points"), so a vessel registered
+    /// against an empty registry would never see fields that are wired in a
+    /// moment later. Re-arms every restored RAILS particle's forced-entry
+    /// event before returning (Task 12 carry 3, Invariant 6) — a pure
+    /// function of each particle's elements and its parent, so nothing else
+    /// needs to exist yet for that half to be correct.
+    /// </para>
+    /// </remarks>
+    internal void RestoreDebrisInternal(List<DebrisField> fields, int nextFieldId)
+    {
+        _debrisFields.Clear();
+        _debrisFields.AddRange(fields);
+        _nextDebrisFieldId = nextFieldId;
+        _vessels.RepredictDebrisEntries();
+    }
+
     /// <summary>Whether <paramref name="system"/> IS (by reference) the
     /// exact <see cref="StarSystem"/> this controller was built over — the
     /// same identity check <see cref="RequireMember"/> applies to a body,

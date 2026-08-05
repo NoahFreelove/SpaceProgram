@@ -292,11 +292,12 @@ public class VesselLifecycleTests
         // Older saves are rejected without migration (v2 ratified
         // 2026-07-13; v3→v4 with the Phase 9b terrain data package; v4→v5
         // with round 7's mode authority; v5→v6 with Phase 10's attitude;
-        // v6→v7 with Phase 13a's craters/generation/masterSeed).
-        string asV6 = first.Replace("\"version\": 7", "\"version\": 6")
-                           .Replace("\"Version\": 7", "\"Version\": 6");
-        Assert.NotEqual(first, asV6);
-        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV6));
+        // v6→v7 with Phase 13a's craters/generation/masterSeed; v7→v8 with
+        // 13b's explicit debris persistence, Task 12).
+        string asV7 = first.Replace("\"version\": 8", "\"version\": 7")
+                           .Replace("\"Version\": 8", "\"Version\": 7");
+        Assert.NotEqual(first, asV7);
+        Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV7));
 
         // (f) tail: frozen while LANDED — bit-unchanged across further sim —
         // then zeroed by the next physics entry (takeoff).

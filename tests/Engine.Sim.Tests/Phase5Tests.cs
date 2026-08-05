@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text.Json.Nodes;
 using Engine.Core;
 using Engine.Sim;
 using Xunit;
@@ -454,19 +455,19 @@ public class Phase5Tests
     }
 
     [Fact]
-    public void SaveV6_Rejected()
+    public void SaveV7_Rejected()
     {
         (StarSystem system, SimClock clock, SimulationModeController controller) = World();
         var bodies = new BodyStateController(system, clock, controller, 0UL);
         string json = SaveGame.Save(system, clock, controller, bodies);
 
-        Assert.Contains("\"Version\": 7", json);
-        string asV6 = json.Replace("\"Version\": 7", "\"Version\": 6");
-        Assert.NotEqual(json, asV6);
+        Assert.Contains("\"Version\": 8", json);
+        string asV7 = json.Replace("\"Version\": 8", "\"Version\": 7");
+        Assert.NotEqual(json, asV7);
 
         System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
-            () => SaveGame.Load(asV6));
-        Assert.Equal("Unsupported save version 6.", ex.Message);
+            () => SaveGame.Load(asV7));
+        Assert.Equal("Unsupported save version 7.", ex.Message);
     }
 
     [Fact]
@@ -597,5 +598,622 @@ public class Phase5Tests
         string save2 = SaveGame.Save(
             loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
         Assert.Equal(save1, save2);
+    }
+
+    // ------------------------------------------------------------------
+    // Task 12 (Phase 13b, B1, pins m/n): save v8 — explicit debris
+    // persistence. Debris fields are rebuilt strictly through
+    // DebrisField's/DebrisParticle's own restore-only constructors (B7),
+    // never through BodyStateController's public spawn API — reached here
+    // by reflection (house pattern, no InternalsVisibleTo) exactly like
+    // DebrisCollisionTests/DebrisAblationTests.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void SaveV8_NoDebrisFields_SerializesNull_AndRoundTrips()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        string json = SaveGame.Save(system, clock, controller, bodies);
+        Assert.Contains("\"DebrisFields\": null", json);
+
+        SaveGame.LoadResult loaded = SaveGame.Load(json);
+        Assert.Empty(loaded.BodyController.DebrisFields);
+        string save2 = SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
+        Assert.Equal(json, save2);
+    }
+
+    [Fact]
+    public void SaveV8_DebrisField_RoundTrip_ByteIdentical_MixedRailsAndPhysicsParticles()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(
+            terra, 0xABCD1234UL, 3, 300.0, 1.0e7, 2.0e7, 0.2, 1.0, 1.0));
+        bodies.Commit(tx);
+        DebrisField field = bodies.DebrisFields[0];
+
+        // Promote the middle particle to PHYSICS so this save carries BOTH
+        // representations at once — every double here is deliberately
+        // non-representable/odd, mirroring Acceptance_SaveLoadSave's own
+        // "nasty doubles on purpose" discipline.
+        PromoteDebrisParticle(field, field.Particles[1], new OrbitalState(
+            new Vec3d(1.23456789e7 + 1.0 / 3.0, -2.3e6, 4.5e5),
+            new Vec3d(1234.56789, -678.90123, 12.345)));
+
+        string save1 = SaveGame.Save(system, clock, controller, bodies);
+        SaveGame.LoadResult loaded = SaveGame.Load(save1);
+        string save2 = SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
+        Assert.Equal(save1, save2);
+
+        Assert.Single(loaded.BodyController.DebrisFields);
+        DebrisField loadedField = loaded.BodyController.DebrisFields[0];
+        Assert.Equal(field.Particles.Count, loadedField.Particles.Count);
+        for (int i = 0; i < field.Particles.Count; i++)
+            AssertParticlesBitIdentical(field.Particles[i], loadedField.Particles[i]);
+
+        AssertBitEqual(field.MinRadius, loadedField.MinRadius, "MinRadius");
+        AssertBitEqual(field.MaxRadius, loadedField.MaxRadius, "MaxRadius");
+        AssertBitEqual(field.MaxInclination, loadedField.MaxInclination, "MaxInclination");
+    }
+
+    /// <summary>Every particle in the field is PHYSICS (none RAILS) — the
+    /// opposite extreme from the all-RAILS case every other round-trip test
+    /// here exercises, and the one where <see cref="OrbitDto"/> never
+    /// appears in the serialized field at all.</summary>
+    [Fact]
+    public void SaveV8_DebrisField_RoundTrip_ByteIdentical_EveryParticlePhysics()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(
+            terra, 0x77EE99UL, 2, 200.0, 1.0e7, 2.0e7, 0.2, 1.0, 1.0));
+        bodies.Commit(tx);
+        DebrisField field = bodies.DebrisFields[0];
+
+        PromoteDebrisParticle(field, field.Particles[0], new OrbitalState(
+            new Vec3d(1.1e7, 2.2e6, -3.3e5), new Vec3d(-1000.0, 2000.5, 300.25)));
+        PromoteDebrisParticle(field, field.Particles[1], new OrbitalState(
+            new Vec3d(-4.4e6, 5.5e6, 6.6e5), new Vec3d(500.5, -750.75, 100.0)));
+        Assert.All(field.Particles, p => Assert.Equal(DebrisMode.Physics, p.Mode));
+
+        string save1 = SaveGame.Save(system, clock, controller, bodies);
+        Assert.DoesNotContain("\"Mode\": \"Rails\"", save1);
+        SaveGame.LoadResult loaded = SaveGame.Load(save1);
+        string save2 = SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
+        Assert.Equal(save1, save2);
+
+        DebrisField loadedField = loaded.BodyController.DebrisFields[0];
+        Assert.Equal(2, loadedField.Particles.Count);
+        for (int i = 0; i < field.Particles.Count; i++)
+            AssertParticlesBitIdentical(field.Particles[i], loadedField.Particles[i]);
+    }
+
+    // ---- carry 1 (Task 4 carry): _nextDebrisFieldId restore seam ----------
+
+    [Fact]
+    public void SaveV8_RestoresNextDebrisFieldId_PostLoadSpawnNeverCollidesWithSavedIds()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        BodyTransaction tx0 = bodies.BeginTransaction();
+        tx0.SpawnDebris(new DebrisFieldSpec(terra, 1UL, 4, 400.0, 1.0e7, 2.0e7, 0.1, 1.0, 1.0));
+        bodies.Commit(tx0);
+        BodyTransaction tx1 = bodies.BeginTransaction();
+        tx1.SpawnDebris(new DebrisFieldSpec(terra, 2UL, 4, 400.0, 2.5e7, 3.0e7, 0.1, 1.0, 1.0));
+        bodies.Commit(tx1);
+        Assert.Equal(2, bodies.DebrisFields.Count);
+        int maxSavedId = Math.Max(bodies.DebrisFields[0].Id, bodies.DebrisFields[1].Id);
+
+        SaveGame.LoadResult loaded = SaveGame.Load(
+            SaveGame.Save(system, clock, controller, bodies));
+
+        BodyTransaction tx2 = loaded.BodyController.BeginTransaction();
+        tx2.SpawnDebris(new DebrisFieldSpec(
+            loaded.System["Terra"], 3UL, 1, 10.0, 4.0e7, 5.0e7, 0.1, 1.0, 1.0));
+        loaded.BodyController.Commit(tx2);
+
+        DebrisField newField = loaded.BodyController.DebrisFields[^1];
+        Assert.True(newField.Id > maxSavedId,
+            $"new field id {newField.Id} collided with or reused a saved id " +
+            $"(max saved {maxSavedId}).");
+    }
+
+    /// <summary>
+    /// The scenario that PROVES an explicit saved counter is necessary, not
+    /// merely convenient: field 1 (higher id) is spawned AFTER field 0
+    /// (lower id) but is fully culled to zero and removed BEFORE the save —
+    /// so <c>max(saved field ids) + 1</c> would derive 1 (from the surviving
+    /// field 0's id 0), colliding with the id field 1's own spawn already
+    /// used and retired. An explicit saved counter lands on 2 instead.
+    /// </summary>
+    [Fact]
+    public void SaveV8_NextDebrisFieldId_SurvivesAFieldFullyCulledBeforeSave()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        // Field 0 (id 0): 2048 "heavy" particles (mass 1000 each) — fills
+        // MaxDebrisParticles exactly.
+        BodyTransaction tx0 = bodies.BeginTransaction();
+        tx0.SpawnDebris(new DebrisFieldSpec(
+            terra, 1UL, 2048, 1000.0 * 2048, 1.0e7, 2.0e7, 0.1, 1.0, 1.0));
+        bodies.Commit(tx0);
+        Assert.Single(bodies.DebrisFields);
+        Assert.Equal(0, bodies.DebrisFields[0].Id);
+        Assert.Equal(2048, bodies.DebrisFields[0].Particles.Count);
+
+        // Field 1 (id 1): 50 "light" particles (mass 1.0 each) — pushes the
+        // system-wide total 50 over the cap. Cull removes the 50
+        // LOWEST-MASS particles, which are exactly field 1's (every one
+        // lighter than field 0's), so field 1 is culled to zero and removed
+        // entirely — but its id was still genuinely assigned and used.
+        BodyTransaction tx1 = bodies.BeginTransaction();
+        tx1.SpawnDebris(new DebrisFieldSpec(terra, 2UL, 50, 50.0, 3.0e7, 4.0e7, 0.1, 1.0, 1.0));
+        bodies.Commit(tx1);
+        Assert.Single(bodies.DebrisFields);              // field 1 fully culled away
+        Assert.Equal(0, bodies.DebrisFields[0].Id);       // only field 0 remains
+        Assert.Equal(2048, bodies.DebrisFields[0].Particles.Count);
+
+        SaveGame.LoadResult loaded = SaveGame.Load(
+            SaveGame.Save(system, clock, controller, bodies));
+        Assert.Single(loaded.BodyController.DebrisFields);
+        Assert.Equal(0, loaded.BodyController.DebrisFields[0].Id);
+
+        // Mass 5000 (> field 0's 1000/particle): the system is already AT
+        // the cap (2048), so this spawn pushes it to 2049 and triggers one
+        // more cull — a HEAVIER new particle survives it (one of field 0's
+        // is removed instead), so the new field is not itself emptied back
+        // out before this test ever gets to read its id.
+        BodyTransaction tx2 = loaded.BodyController.BeginTransaction();
+        tx2.SpawnDebris(new DebrisFieldSpec(
+            loaded.System["Terra"], 3UL, 1, 5000.0, 5.0e7, 6.0e7, 0.1, 1.0, 1.0));
+        loaded.BodyController.Commit(tx2);
+
+        DebrisField newField = loaded.BodyController.DebrisFields[^1];
+        Assert.Equal(2, newField.Id);   // NOT 1 — the hole max(saved)+1 would fall into
+        Assert.Single(newField.Particles);
+    }
+
+    // ---- carry 3 (Task 11 carry): forced-entry re-arm on load --------------
+
+    [Fact]
+    public void SaveV8_ForcedEntry_RearmsAtIdenticalTick_AndPromotesAtSameTickInBothWorlds()
+    {
+        const string airlessJson = """
+            { "name": "Root", "mu": 1.0e20, "radius": 5.0e8,
+              "children": [
+                { "name": "P", "mu": 1.0e14, "radius": 5.0e5,
+                  "orbit": { "a": 1.0e11, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+              ] }
+            """;
+        StarSystem system = StarSystem.LoadFromJson(airlessJson);
+        var clock = new SimClock(0.02);
+        var controller = new SimulationModeController(clock);
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        CelestialBody p = system["P"];
+
+        // Band entirely BELOW P's DebrisPhysicsFloor (== P.Radius, airless):
+        // both draws (periapsis and apoapsis) land under 5.0e5 m, so the
+        // one particle is armed regardless of the seed's draw.
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(p, 99UL, 1, 500.0, 4.0e5, 4.9e5, 0.2, 1.0, 1.0));
+        bodies.Commit(tx);
+
+        Assert.Equal(1, controller.Scheduler.PendingCount);
+        SimTime livePredictedTick = controller.Scheduler.NextEventTime!.Value;
+
+        string save = SaveGame.Save(system, clock, controller, bodies);
+        SaveGame.LoadResult loaded = SaveGame.Load(save);
+
+        // Pin: the re-derivation is a pure function of elements + body, so
+        // it lands on the IDENTICAL tick — no drift permitted.
+        Assert.Equal(1, loaded.Controller.Scheduler.PendingCount);
+        Assert.Equal(
+            livePredictedTick.Ticks, loaded.Controller.Scheduler.NextEventTime!.Value.Ticks);
+
+        DebrisParticle liveParticle = bodies.DebrisFields[0].Particles[0];
+        DebrisParticle loadedParticle = loaded.BodyController.DebrisFields[0].Particles[0];
+        Assert.Equal(DebrisMode.Rails, liveParticle.Mode);
+        Assert.Equal(DebrisMode.Rails, loadedParticle.Mode);
+
+        // Warp both worlds across the armed tick and confirm both promote at
+        // the SAME tick — not merely "eventually".
+        long targetTick = livePredictedTick.Ticks + 1000;
+        while (clock.TickCount < targetTick)
+            controller.Advance(1_000_000);
+        while (loaded.Clock.TickCount < targetTick)
+            loaded.Controller.Advance(1_000_000);
+
+        Assert.Equal(DebrisMode.Physics, liveParticle.Mode);
+        Assert.Equal(DebrisMode.Physics, loadedParticle.Mode);
+    }
+
+    // ---- carry 2 (Task 10 carry): consumed particle absent from save -------
+
+    private const string InterceptSystemJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8,
+          "children": [
+            { "name": "P", "mu": 1.0e14, "radius": 5.0e5,
+              "orbit": { "a": 1.0e11, "e": 0.1, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+          ] }
+        """;
+
+    // The same 12 km/s intercept shape as DebrisCollisionTests (that file's
+    // own world setup): closest approach at 6.5 substeps in, a hit at tick 7.
+    private const double InterceptDt = 0.02;
+    private static readonly Vec3d InterceptRelativeVelocity = new(-12000.0, -1200.0, 600.0);
+
+    [Fact]
+    public void SaveV8_ConsumedParticle_AbsentFromField_LoadReproducesReducedPopulationBitIdentically()
+    {
+        StarSystem system = StarSystem.LoadFromJson(InterceptSystemJson);
+        var clock = new SimClock(InterceptDt);
+        var vessels = new SimulationModeController(clock);
+        var bodies = new BodyStateController(system, clock, vessels, 0UL);
+        CelestialBody parent = system["P"];
+
+        var vessel = new Vessel("V", parent, Circular(parent, 1.0e6), massKg: 2500.0);
+        vessels.Register(vessel);
+        vessels.SwitchToPhysics(vessel);
+        vessel.DragArea = 12.0;
+
+        DebrisParticle hitParticle = NewDebrisParticle(
+            0, parent, Circular(parent, 1.0e6), massKg: 12.0, radiusMeters: 0.5, dragArea: 0.0);
+        DebrisParticle safeParticle = NewDebrisParticle(
+            1, parent,
+            new OrbitalElements(5.0e7, 0.2, 0.3, 0.5, 0.7, 1.0, 0.0, parent.GravitationalParameter),
+            massKg: 30.0, radiusMeters: 2.0, dragArea: 1.5);
+        DebrisField field = InjectDebrisField(bodies, 0, parent, [hitParticle, safeParticle]);
+
+        Vec3d relativeDisplacement = -InterceptRelativeVelocity * InterceptDt;
+        Vec3d perpendicular = new(0.0, 0.4, 0.8);
+        Vec3d startSeparation = relativeDisplacement * -6.5 + perpendicular;
+        PromoteDebrisParticle(field, hitParticle, new OrbitalState(
+            vessel.PhysicsPosition - startSeparation,
+            vessel.PhysicsVelocity + InterceptRelativeVelocity));
+
+        var impacts = new List<DebrisImpactEventArgs>();
+        vessels.DebrisImpact += impacts.Add;
+        for (int tick = 1; tick <= 7; tick++)
+            vessels.Advance(1);
+
+        Assert.Single(impacts);
+        Assert.True(hitParticle.Consumed);
+        Assert.Single(field.Particles);
+        Assert.Same(safeParticle, field.Particles[0]);
+
+        string save = SaveGame.Save(system, clock, vessels, bodies);
+
+        // The particle id is absent from the SERIALIZED field, not merely
+        // from the live object graph.
+        JsonNode root = JsonNode.Parse(save) ?? throw new InvalidOperationException("bad json");
+        JsonArray particlesJson = root["DebrisFields"]![0]!["Particles"]!.AsArray();
+        Assert.Single(particlesJson);
+        Assert.Equal(1, particlesJson[0]!["Id"]!.GetValue<int>());
+
+        SaveGame.LoadResult loaded = SaveGame.Load(save);
+        Assert.Single(loaded.BodyController.DebrisFields);
+        DebrisField loadedField = loaded.BodyController.DebrisFields[0];
+        Assert.Single(loadedField.Particles);
+        AssertParticlesBitIdentical(safeParticle, loadedField.Particles[0]);
+    }
+
+    /// <summary>
+    /// A field emptied by CONSUMPTION, not cap culling, is a different edge
+    /// case: <see cref="BodyStateController.CullDebrisToCapInternal"/> drops
+    /// an emptied field from its own registry, but
+    /// <see cref="SimulationModeController"/> can never do the same —
+    /// it only ever sees the field object through
+    /// <see cref="DebrisField.RemoveConsumedInternal"/>, never
+    /// <see cref="BodyStateController"/>'s own list — so a field whose SOLE
+    /// particle is consumed by a vessel hit survives, as a zero-particle
+    /// husk, in <see cref="BodyStateController.DebrisFields"/>. The save
+    /// format has to round-trip that shape too: an empty
+    /// <c>Particles</c> array, not a dropped field.
+    /// </summary>
+    [Fact]
+    public void SaveV8_FieldEmptiedByConsumption_RoundTripsAsAZeroParticleField()
+    {
+        StarSystem system = StarSystem.LoadFromJson(InterceptSystemJson);
+        var clock = new SimClock(InterceptDt);
+        var vessels = new SimulationModeController(clock);
+        var bodies = new BodyStateController(system, clock, vessels, 0UL);
+        CelestialBody parent = system["P"];
+
+        var vessel = new Vessel("V", parent, Circular(parent, 1.0e6), massKg: 2500.0);
+        vessels.Register(vessel);
+        vessels.SwitchToPhysics(vessel);
+        vessel.DragArea = 12.0;
+
+        DebrisParticle hitParticle = NewDebrisParticle(
+            0, parent, Circular(parent, 1.0e6), massKg: 12.0, radiusMeters: 0.5, dragArea: 0.0);
+        DebrisField field = InjectDebrisField(bodies, 0, parent, [hitParticle]);
+
+        Vec3d relativeDisplacement = -InterceptRelativeVelocity * InterceptDt;
+        Vec3d perpendicular = new(0.0, 0.4, 0.8);
+        Vec3d startSeparation = relativeDisplacement * -6.5 + perpendicular;
+        PromoteDebrisParticle(field, hitParticle, new OrbitalState(
+            vessel.PhysicsPosition - startSeparation,
+            vessel.PhysicsVelocity + InterceptRelativeVelocity));
+
+        var impacts = new List<DebrisImpactEventArgs>();
+        vessels.DebrisImpact += impacts.Add;
+        for (int tick = 1; tick <= 7; tick++)
+            vessels.Advance(1);
+
+        Assert.Single(impacts);
+        // The husk: the field survives, empty, in the registry — NOT culled
+        // away (that path is CullDebrisToCapInternal's alone).
+        Assert.Single(bodies.DebrisFields);
+        Assert.Empty(bodies.DebrisFields[0].Particles);
+
+        string save1 = SaveGame.Save(system, clock, vessels, bodies);
+        SaveGame.LoadResult loaded = SaveGame.Load(save1);
+        string save2 = SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
+        Assert.Equal(save1, save2);
+
+        Assert.Single(loaded.BodyController.DebrisFields);
+        Assert.Empty(loaded.BodyController.DebrisFields[0].Particles);
+        Assert.Equal(0, loaded.BodyController.DebrisFields[0].Id);
+    }
+
+    // ---- pins (m) and (n) ---------------------------------------------------
+
+    [Fact]
+    public void Acceptance_M_ByteIdentical_2048ParticleFieldPlusCratersPlusCommittedTransactionRemovingLuna()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        CelestialBody luna = system["Luna"];
+        var bodies = new BodyStateController(system, clock, controller, 0xC0FFEEUL);
+
+        (Crater a, Crater b, _) = SampleCraters();
+        bodies.AddCrater(terra, a);
+        bodies.AddCrater(terra, b);
+
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(
+            terra, 0x1234ABCDUL, 2048, 2048.0 * 750.0, 1.0e7, 3.0e7, 0.4, 1.0, 1.0));
+        tx.RemoveBody(luna);
+        bodies.Commit(tx);
+
+        Assert.Single(bodies.DebrisFields);
+        Assert.Equal(2048, bodies.DebrisFields[0].Particles.Count);   // cap hit exactly
+
+        string save1 = SaveGame.Save(system, clock, controller, bodies);
+        SaveGame.LoadResult loaded = SaveGame.Load(save1);
+        string save2 = SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
+
+        Assert.Equal(save1, save2);
+        Assert.Equal(
+            System.Text.Encoding.UTF8.GetBytes(save1),
+            System.Text.Encoding.UTF8.GetBytes(save2));
+
+        Assert.Throws<KeyNotFoundException>(() => loaded.System["Luna"]);
+        Assert.Equal(2, loaded.System["Terra"].Craters.Count);
+        Assert.Single(loaded.BodyController.DebrisFields);
+        Assert.Equal(2048, loaded.BodyController.DebrisFields[0].Particles.Count);
+    }
+
+    [Fact]
+    public void Acceptance_N_SameSeedSpawn_SaveLoad_BitIdenticalParticlePopulations()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(
+            terra, 0x9E3779B97F4A7C15UL, 500, 500.0 * 137.0, 8.0e6, 4.0e7, 0.6, 1.0, 1.0));
+        bodies.Commit(tx);
+
+        SaveGame.LoadResult loaded = SaveGame.Load(
+            SaveGame.Save(system, clock, controller, bodies));
+
+        Assert.Equal(bodies.DebrisFields.Count, loaded.BodyController.DebrisFields.Count);
+        for (int fi = 0; fi < bodies.DebrisFields.Count; fi++)
+        {
+            DebrisField live = bodies.DebrisFields[fi];
+            DebrisField reloaded = loaded.BodyController.DebrisFields[fi];
+            Assert.Equal(live.Id, reloaded.Id);
+            Assert.Equal(live.Particles.Count, reloaded.Particles.Count);
+            for (int pi = 0; pi < live.Particles.Count; pi++)
+                AssertParticlesBitIdentical(live.Particles[pi], reloaded.Particles[pi]);
+            AssertBitEqual(live.MinRadius, reloaded.MinRadius, $"field[{fi}].MinRadius");
+            AssertBitEqual(live.MaxRadius, reloaded.MaxRadius, $"field[{fi}].MaxRadius");
+            AssertBitEqual(live.MaxInclination, reloaded.MaxInclination, $"field[{fi}].MaxInclination");
+        }
+    }
+
+    // ---- hand-corrupted saves: load must reject as loudly as AddCrater ----
+
+    [Fact]
+    public void Load_RejectsAHandCorruptedNaNMassParticle()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(terra, 5UL, 1, 500.0, 1.0e7, 2.0e7, 0.1, 1.0, 1.0));
+        bodies.Commit(tx);
+
+        string json = SaveGame.Save(system, clock, controller, bodies);
+        JsonNode root = JsonNode.Parse(json) ?? throw new InvalidOperationException("bad json");
+        root["DebrisFields"]![0]!["Particles"]![0]!["MassKg"] = "NaN";
+        string corrupted = root.ToJsonString();
+        Assert.NotEqual(json, corrupted);
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("MassKg", ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsADebrisFieldParentedToABodyThatDoesNotExist()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(terra, 6UL, 1, 500.0, 1.0e7, 2.0e7, 0.1, 1.0, 1.0));
+        bodies.Commit(tx);
+
+        string json = SaveGame.Save(system, clock, controller, bodies);
+        JsonNode root = JsonNode.Parse(json) ?? throw new InvalidOperationException("bad json");
+        root["DebrisFields"]![0]!["Parent"] = "Ceres";
+        root["DebrisFields"]![0]!["Particles"]![0]!["Parent"] = "Ceres";
+        string corrupted = root.ToJsonString();
+        Assert.NotEqual(json, corrupted);
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("Ceres", ex.Message);
+        Assert.Contains("does not exist", ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsAParticleWhoseParentDiffersFromItsField()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(terra, 7UL, 1, 500.0, 1.0e7, 2.0e7, 0.1, 1.0, 1.0));
+        bodies.Commit(tx);
+
+        string json = SaveGame.Save(system, clock, controller, bodies);
+        JsonNode root = JsonNode.Parse(json) ?? throw new InvalidOperationException("bad json");
+        // The field's own Parent is left "Terra"; only the particle's is
+        // corrupted, to a body that genuinely exists (Luna) — isolating the
+        // mismatch check from the separate "does not exist" one above.
+        root["DebrisFields"]![0]!["Particles"]![0]!["Parent"] = "Luna";
+        string corrupted = root.ToJsonString();
+        Assert.NotEqual(json, corrupted);
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("does not match", ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsARailsParticleThatAlsoCarriesPhysicsStateVectors()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(terra, 8UL, 1, 500.0, 1.0e7, 2.0e7, 0.1, 1.0, 1.0));
+        bodies.Commit(tx);
+
+        string json = SaveGame.Save(system, clock, controller, bodies);
+        JsonNode root = JsonNode.Parse(json) ?? throw new InvalidOperationException("bad json");
+        JsonObject particle = root["DebrisFields"]![0]!["Particles"]![0]!.AsObject();
+        Assert.Null(particle["Position"]);   // RAILS: genuinely null before corruption
+        particle["Position"] = new JsonObject { ["X"] = 1.0, ["Y"] = 2.0, ["Z"] = 3.0 };
+        string corrupted = root.ToJsonString();
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("exactly one representation", ex.Message);
+    }
+
+    // ---- reflection helpers (house pattern; no InternalsVisibleTo) --------
+
+    private static DebrisParticle NewDebrisParticle(
+        int id, CelestialBody parent, in OrbitalElements orbit,
+        double massKg, double radiusMeters, double dragArea)
+    {
+        ConstructorInfo ctor = typeof(DebrisParticle).GetConstructor(
+            BindingFlags.NonPublic | BindingFlags.Instance, null,
+            [typeof(int), typeof(CelestialBody), typeof(OrbitalElements).MakeByRefType(),
+             typeof(double), typeof(double), typeof(double)], null)
+            ?? throw new InvalidOperationException("DebrisParticle ctor not found.");
+        return (DebrisParticle)ctor.Invoke([id, parent, orbit, massKg, radiusMeters, dragArea]);
+    }
+
+    private static DebrisField InjectDebrisField(
+        BodyStateController controller, int id, CelestialBody parent,
+        IReadOnlyList<DebrisParticle> particles)
+    {
+        ConstructorInfo ctor = typeof(DebrisField).GetConstructor(
+            BindingFlags.NonPublic | BindingFlags.Instance, null,
+            [typeof(int), typeof(CelestialBody), typeof(ulong),
+             typeof(IReadOnlyList<DebrisParticle>)], null)
+            ?? throw new InvalidOperationException("DebrisField ctor not found.");
+        var field = (DebrisField)ctor.Invoke([id, parent, 0UL, particles]);
+        FieldInfo registry = typeof(BodyStateController).GetField(
+            "_debrisFields", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("_debrisFields not found.");
+        ((List<DebrisField>)registry.GetValue(controller)!).Add(field);
+        return field;
+    }
+
+    private static void PromoteDebrisParticle(
+        DebrisField field, DebrisParticle particle, in OrbitalState state)
+    {
+        MethodInfo method = typeof(DebrisField).GetMethod(
+            "PromoteParticleInternal", BindingFlags.NonPublic | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("PromoteParticleInternal not found.");
+        method.Invoke(field, [particle, state]);
+    }
+
+    private static OrbitalElements Circular(CelestialBody parent, double radius) =>
+        new(radius, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, parent.GravitationalParameter);
+
+    private static void AssertBitEqual(in Vec3d expected, in Vec3d actual, string what)
+    {
+        AssertBitEqual(expected.X, actual.X, $"{what}.X");
+        AssertBitEqual(expected.Y, actual.Y, $"{what}.Y");
+        AssertBitEqual(expected.Z, actual.Z, $"{what}.Z");
+    }
+
+    private static void AssertParticlesBitIdentical(DebrisParticle expected, DebrisParticle actual)
+    {
+        Assert.Equal(expected.Id, actual.Id);
+        Assert.Equal(expected.Mode, actual.Mode);
+        Assert.Equal(expected.Parent.Name, actual.Parent.Name);
+        AssertBitEqual(expected.MassKg, actual.MassKg, "MassKg");
+        AssertBitEqual(expected.RadiusMeters, actual.RadiusMeters, "RadiusMeters");
+        AssertBitEqual(expected.DragArea, actual.DragArea, "DragArea");
+        if (expected.Mode == DebrisMode.Rails)
+        {
+            AssertBitEqual(expected.Orbit.SemiMajorAxis, actual.Orbit.SemiMajorAxis, "Orbit.a");
+            AssertBitEqual(expected.Orbit.Eccentricity, actual.Orbit.Eccentricity, "Orbit.e");
+            AssertBitEqual(expected.Orbit.Inclination, actual.Orbit.Inclination, "Orbit.i");
+            AssertBitEqual(
+                expected.Orbit.LongitudeOfAscendingNode, actual.Orbit.LongitudeOfAscendingNode,
+                "Orbit.raan");
+            AssertBitEqual(
+                expected.Orbit.ArgumentOfPeriapsis, actual.Orbit.ArgumentOfPeriapsis, "Orbit.argPe");
+            AssertBitEqual(
+                expected.Orbit.MeanAnomalyAtEpoch, actual.Orbit.MeanAnomalyAtEpoch, "Orbit.M0");
+            AssertBitEqual(expected.Orbit.EpochSeconds, actual.Orbit.EpochSeconds, "Orbit.epoch");
+        }
+        else
+        {
+            AssertBitEqual(expected.PhysicsPosition, actual.PhysicsPosition, "PhysicsPosition");
+            AssertBitEqual(expected.PhysicsVelocity, actual.PhysicsVelocity, "PhysicsVelocity");
+            AssertBitEqual(
+                expected.PreviousPhysicsPosition, actual.PreviousPhysicsPosition,
+                "PreviousPhysicsPosition");
+        }
     }
 }

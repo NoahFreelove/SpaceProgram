@@ -104,9 +104,18 @@ public class DebrisSpawnTests
         int id, CelestialBody? parent, in OrbitalElements orbit,
         double massKg = 1.0, double radiusMeters = 1.0, double dragArea = 1.0)
     {
-        ConstructorInfo ctor = typeof(DebrisParticle)
-            .GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single();
+        // Exact-signature lookup (not .Single()): Save v8 (Task 12) added a
+        // SECOND internal constructor — the PHYSICS-mode restore path, which
+        // takes no orbit at all — so DebrisParticle now has two internal
+        // ctors and .Single() would throw. This test is specifically about
+        // the RAILS ctor's own guards (mu-match, null-parent), so it asks
+        // for that exact overload by parameter type, the same pattern
+        // DebrisCollisionTests/DebrisAblationTests already use.
+        ConstructorInfo ctor = typeof(DebrisParticle).GetConstructor(
+            BindingFlags.NonPublic | BindingFlags.Instance, null,
+            [typeof(int), typeof(CelestialBody), typeof(OrbitalElements).MakeByRefType(),
+             typeof(double), typeof(double), typeof(double)], null)
+            ?? throw new InvalidOperationException("DebrisParticle RAILS ctor not found.");
         object?[] args = [id, parent, orbit, massKg, radiusMeters, dragArea];
         try
         {
