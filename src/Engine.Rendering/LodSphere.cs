@@ -13,6 +13,22 @@ public readonly record struct LodPatchId(int Face, int Depth, int X, int Y)
     /// traversal order is part of the determinism contract.</summary>
     public LodPatchId Child(int i) =>
         new(Face, Depth + 1, X * 2 + (i & 1), Y * 2 + (i >> 1));
+
+    /// <summary>The parent one depth up — the exact inverse of
+    /// <see cref="Child"/> (13b B5: the ancestor walk the LOD renderer's
+    /// build-budget fallback needs). A METHOD, not a property, DELIBERATELY
+    /// mirroring <see cref="Child"/>: a self-typed PROPERTY here would be
+    /// picked up by the record's compiler-synthesized <c>PrintMembers</c>
+    /// (which prints every public property, not just the positional ones),
+    /// and since this "parent" never bottoms out at a sentinel — depth just
+    /// keeps decreasing past 0 — printing one would recurse forever the
+    /// first time anything formats a <see cref="LodPatchId"/> (verified:
+    /// this is exactly what happens if it is written as a property).
+    /// UNDEFINED at Depth 0 (a root patch has no parent — <see
+    /// cref="Depth"/> would go negative); callers walking ancestors must
+    /// stop at Depth 0, exactly as
+    /// <see cref="LodSphereRenderer.PlanPatchBuilds"/> does.</summary>
+    public LodPatchId Parent() => new(Face, Depth - 1, X >> 1, Y >> 1);
 }
 
 /// <summary>One buildable patch: a double-precision origin on the analytic
@@ -70,6 +86,7 @@ public sealed class LodSphereGeometry
 
     private readonly Func<Vec3d, double>? _height;
     private readonly double _heightAmplitude;
+    private readonly Func<LodPatchId, double>? _amplitudeProvider;
 
     /// <param name="radiusMeters">Datum sphere radius.</param>
     /// <param name="gridSize">Vertices per patch edge minus one.</param>
@@ -82,10 +99,27 @@ public sealed class LodSphereGeometry
     /// deterministic; sampled at patch build only.</param>
     /// <param name="heightAmplitude">Hard bound on |heightFunction|,
     /// meters — deepens skirts so LOD seams swallow unsampled relief and
-    /// feeds the selection metric's conservative slack (§33).</param>
+    /// feeds the selection metric's conservative slack (§33). Used at the
+    /// three amplitude read sites (projected error, horizon cull, skirt
+    /// depth) ONLY when <paramref name="amplitudeProvider"/> is null.</param>
+    /// <param name="amplitudeProvider">Optional PER-PATCH amplitude bound,
+    /// meters, keyed by <see cref="LodPatchId"/> (13b B5). Overrides
+    /// <paramref name="heightAmplitude"/> at all three read sites when
+    /// non-null: <c>amplitudeProvider?.Invoke(id) ?? heightAmplitude</c>.
+    /// Lets patches far from any local relief (e.g. a crater) use a small
+    /// or zero bound instead of inheriting the tallest feature on the
+    /// whole body — the 13a UAT FPS-drop root cause. Called during
+    /// selection/build (potentially every frame, per candidate patch); must
+    /// be pure, deterministic, and cheap — it is NOT cached (a per-patch
+    /// cache would need the same invalidation <see cref="LodSphereRenderer
+    /// .InvalidatePatchesWithin"/> already provides for built meshes, and
+    /// re-deriving that here would duplicate it). A result LARGER than
+    /// <paramref name="heightAmplitude"/> is legal (crater rims exceed base
+    /// terrain).</param>
     public LodSphereGeometry(
         double radiusMeters, int gridSize = 16, int maxDepth = 20, int patchBudget = 640,
-        Func<Vec3d, double>? heightFunction = null, double heightAmplitude = 0.0)
+        Func<Vec3d, double>? heightFunction = null, double heightAmplitude = 0.0,
+        Func<LodPatchId, double>? amplitudeProvider = null)
     {
         if (!double.IsFinite(radiusMeters) || radiusMeters <= 0.0)
             throw new ArgumentOutOfRangeException(nameof(radiusMeters));
@@ -95,6 +129,7 @@ public sealed class LodSphereGeometry
                 "A height function needs its amplitude bound for skirts/metric.");
         _height = heightFunction;
         _heightAmplitude = heightFunction is null ? 0.0 : heightAmplitude;
+        _amplitudeProvider = amplitudeProvider;
         if (gridSize < 2 || (gridSize & 1) != 0)
             throw new ArgumentOutOfRangeException(nameof(gridSize),
                 "Grid size must be even and >= 2 (skirt ring assumes shared edge parity).");
@@ -162,15 +197,13 @@ public sealed class LodSphereGeometry
         double cameraDistance = cameraBodyFixed.Length;
         // acos(R/|cam|) is the horizon angle from the body center; patches
         // whose center direction sits further than horizon + their angular
-        // radius from the camera direction cannot show any pixel.
-        double horizonAngle = cameraDistance > _radius
+        // radius from the camera direction cannot show any pixel. The
+        // amplitude correction below (peaks at R+A peek past the datum limb
+        // by ≈ √(2A/R) — review wf_5fa90467) is now PER-PATCH (13b B5), so
+        // it is applied inside Consider(), not once here.
+        double baseHorizonAngle = cameraDistance > _radius
             ? Math.Acos(_radius / cameraDistance)
             : 0.0;
-        // Peaks at R+A peek past the datum limb by ≈ √(2A/R) (review
-        // wf_5fa90467: the split metric already carried an amplitude term,
-        // the cull did not — limb mountains popped out of existence).
-        if (_heightAmplitude > 0.0)
-            horizonAngle += Math.Sqrt(2.0 * _heightAmplitude / _radius);
         Vec3d cameraDirection = cameraDistance > 0.0
             ? cameraBodyFixed / cameraDistance : Vec3d.UnitX;
 
@@ -179,7 +212,7 @@ public sealed class LodSphereGeometry
         // check ignored pending siblings and overshot by up to ~40%).
         for (int face = 0; face < 6; face++)
             Consider(new LodPatchId(face, 0, 0, 0),
-                cameraBodyFixed, cameraDirection, horizonAngle, pixelsPerRadian);
+                cameraBodyFixed, cameraDirection, baseHorizonAngle, pixelsPerRadian);
 
         while (_frontier.Count + 3 <= _budget)
         {
@@ -199,7 +232,7 @@ public sealed class LodSphereGeometry
             _splitNow.Add(id);
             for (int c = 0; c < 4; c++)
                 Consider(id.Child(c),
-                    cameraBodyFixed, cameraDirection, horizonAngle, pixelsPerRadian);
+                    cameraBodyFixed, cameraDirection, baseHorizonAngle, pixelsPerRadian);
         }
 
         foreach ((LodPatchId id, _, _) in _frontier)
@@ -216,12 +249,19 @@ public sealed class LodSphereGeometry
 
     private void Consider(
         in LodPatchId id, in Vec3d camera, in Vec3d cameraDirection,
-        double horizonAngle, double pixelsPerRadian)
+        double baseHorizonAngle, double pixelsPerRadian)
     {
         Vec3d centerDirection = PatchCenterDirection(id);
         double patchAngularRadius = Math.Sqrt(2.0) * Math.Atan(Math.Pow(0.5, id.Depth));
         double angleToCamera = Math.Acos(Math.Clamp(
             Vec3d.Dot(centerDirection, cameraDirection), -1.0, 1.0));
+        // Amplitude term is PER-PATCH (13b B5): a patch far from any local
+        // relief (e.g. a crater) must not inherit the whole body's tallest
+        // feature just to decide whether it is over the horizon.
+        double amplitude = _amplitudeProvider?.Invoke(id) ?? _heightAmplitude;
+        double horizonAngle = amplitude > 0.0
+            ? baseHorizonAngle + Math.Sqrt(2.0 * amplitude / _radius)
+            : baseHorizonAngle;
         if (angleToCamera - patchAngularRadius > horizonAngle + 1e-9)
             return;                                   // fully beyond the horizon
 
@@ -237,15 +277,18 @@ public sealed class LodSphereGeometry
 
     /// <summary>Conservative screen-space bound, px, on the worst geometric
     /// deviation between this patch's triangles and the analytic sphere,
-    /// seen from <paramref name="camera"/> (body-fixed, meters).</summary>
+    /// seen from <paramref name="camera"/> (body-fixed, meters). Uses the
+    /// PER-PATCH amplitude provider when one was given (13b B5), else the
+    /// scalar <c>heightAmplitude</c> — see the constructor doc.</summary>
     public double ProjectedErrorPixels(
         in LodPatchId id, in Vec3d camera, double pixelsPerRadian)
     {
         double sagitta = _cellSagitta[id.Depth];
         Vec3d center = PatchCenterDirection(id) * _radius;
+        double amplitude = _amplitudeProvider?.Invoke(id) ?? _heightAmplitude;
         double distance = Math.Max(1.0,
             (camera - center).Length - _boundRadius[id.Depth] - sagitta
-            - _heightAmplitude);   // terrain can bring geometry closer (§33)
+            - amplitude);   // terrain can bring geometry closer (§33)
         return sagitta / distance * pixelsPerRadian;
     }
 
@@ -449,9 +492,12 @@ public sealed class LodSphereGeometry
         // Skirt ring: edge vertices duplicated and pushed radially inward
         // far enough to cover a neighbor TEN LOD levels coarser with 4x
         // margin (16x the cell sagitta nine levels up — §31, review
-        // wf_e321b7ba). The extra depth hides inside the sphere.
+        // wf_e321b7ba). The extra depth hides inside the sphere. Amplitude
+        // is PER-PATCH (13b B5): this patch's own bound, not the whole
+        // body's tallest feature.
+        double amplitude = _amplitudeProvider?.Invoke(id) ?? _heightAmplitude;
         double skirtDepth = 16.0 * _cellSagitta[Math.Max(0, id.Depth - 9)] + 1e-3
-                            + 2.0 * _heightAmplitude;   // swallow unsampled relief (§33)
+                            + 2.0 * amplitude;   // swallow unsampled relief (§33)
         double skirtScale = Math.Max(0.0, 1.0 - skirtDepth / _radius);
         Span<int> edgeStart = stackalloc int[4];
         int cursor = gridVerts;

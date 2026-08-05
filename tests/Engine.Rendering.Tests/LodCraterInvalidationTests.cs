@@ -236,4 +236,312 @@ public class LodCraterInvalidationTests
         Assert.Throws<ArgumentOutOfRangeException>(
             () => LodSphereGeometry.PatchIntersectsCap(id, capCenterWithNaN, 0.1));
     }
+
+    // ------------------------------------------------------------------
+    // Task 13 (13b B5): per-patch LOD amplitude. Root-cause of the 13a UAT
+    // FPS drop: a single scalar heightAmplitude inflated EVERY patch's
+    // projected-error bound (and its horizon/skirt terms) to the tallest
+    // crater on the whole body, so patches nowhere near a crater still got
+    // pinned at max subdivision below low altitude. amplitudeProvider lets
+    // the caller (Task 14's demo) return a small/zero bound far from any
+    // crater and a large bound only near one.
+    // ------------------------------------------------------------------
+    private const double PixelsPerRadian = 1350.0 / (Math.PI / 3.0);
+
+    /// <summary>Exact replica of the private per-depth sagitta formula
+    /// (LodSphere.cs ctor) — used to compute an INDEPENDENT expected value
+    /// for <see cref="LodSphereGeometry.ProjectedErrorPixels"/>, so the
+    /// provider-exactness test below does not just re-derive its own
+    /// expectation from the method it is checking.</summary>
+    private static double ReferenceCellSagitta(double radius, int grid, int depth)
+    {
+        double cellDiagonalAngle = Math.Sqrt(2.0) * 2.0 * Math.Pow(0.5, depth) / grid;
+        return radius * (1.0 - Math.Cos(Math.Min(Math.PI, cellDiagonalAngle) / 2.0));
+    }
+
+    /// <summary>Exact replica of the private per-depth patch bound-radius
+    /// formula (LodSphere.cs ctor) — see <see cref="ReferenceCellSagitta"/>.</summary>
+    private static double ReferenceBoundRadius(double radius, int depth)
+    {
+        double patchHalfDiagonal = Math.Min(Math.PI, Math.Sqrt(2.0) * Math.Atan(Math.Pow(0.5, depth)));
+        return 2.0 * radius * Math.Sin(Math.Min(Math.PI / 2.0, patchHalfDiagonal) / 2.0);
+    }
+
+    private static double ReferenceProjectedErrorPixels(
+        in LodPatchId id, in Vec3d camera, double pixelsPerRadian,
+        double radius, int grid, double amplitude)
+    {
+        double sagitta = ReferenceCellSagitta(radius, grid, id.Depth);
+        Vec3d center = LodSphereGeometry.PatchCenterDirection(id) * radius;
+        double distance = Math.Max(1.0,
+            (camera - center).Length - ReferenceBoundRadius(radius, id.Depth) - sagitta - amplitude);
+        return sagitta / distance * pixelsPerRadian;
+    }
+
+    // Test 5 — the ProjectedErrorPixels read site: a provider result is
+    // used VERBATIM in the formula, not just added to or blended with the
+    // scalar. An implementation that ignores the provider (keeps using the
+    // 0.0 scalar default) computes a strictly smaller value here, so this
+    // fails loudly under that sabotage.
+    [Fact]
+    public void AmplitudeProvider_IsUsedExactly_AtTheProjectedErrorPixelsSite()
+    {
+        // Depth 12 (not the shallower depths other tests use): boundRadius
+        // at shallow depth is large enough (~100+ km) that a close camera
+        // floors BOTH the baseline and amplified distance to the same 1 m
+        // clamp, hiding the amplitude term entirely — this depth/altitude
+        // combination keeps the pre-floor distance far from that clamp for
+        // both, so the two are actually numerically distinguishable.
+        var id = new LodPatchId(4, 12, 2000, 2000);
+        Vec3d center = LodSphereGeometry.PatchCenterDirection(id) * TerraRadius;
+        Vec3d camera = center.Normalized() * (TerraRadius + 2.0e5);
+        const double amplitude = 50_000.0;
+
+        var geometry = new LodSphereGeometry(TerraRadius,
+            amplitudeProvider: candidate => candidate.Equals(id) ? amplitude : 0.0);
+
+        double actual = geometry.ProjectedErrorPixels(id, camera, PixelsPerRadian);
+        double expected = ReferenceProjectedErrorPixels(
+            id, camera, PixelsPerRadian, TerraRadius, geometry.GridSize, amplitude);
+
+        Assert.Equal(expected, actual, 6);
+        // And it must differ from the null-provider (scalar-0) baseline —
+        // guards against a provider that is invoked but silently discarded.
+        var baseline = new LodSphereGeometry(TerraRadius);
+        Assert.True(actual > baseline.ProjectedErrorPixels(id, camera, PixelsPerRadian));
+    }
+
+    // Test 6 — null provider must reproduce the EXACT pre-existing scalar
+    // behavior (the whole prior test suite depends on this).
+    [Fact]
+    public void NullAmplitudeProvider_ReproducesTheScalarHeightAmplitude_Exactly()
+    {
+        var id = new LodPatchId(2, 5, 10, 3);
+        Vec3d center = LodSphereGeometry.PatchCenterDirection(id) * TerraRadius;
+        Vec3d camera = center.Normalized() * (TerraRadius + 2.0e5);
+        const double amplitude = 3000.0;
+
+        var scalarOnly = new LodSphereGeometry(
+            TerraRadius, heightFunction: _ => 0.0, heightAmplitude: amplitude);
+        var withNullProvider = new LodSphereGeometry(
+            TerraRadius, heightFunction: _ => 0.0, heightAmplitude: amplitude,
+            amplitudeProvider: null);
+
+        Assert.Equal(
+            scalarOnly.ProjectedErrorPixels(id, camera, PixelsPerRadian),
+            withNullProvider.ProjectedErrorPixels(id, camera, PixelsPerRadian));
+    }
+
+    /// <summary>True when <paramref name="id"/> IS <paramref name="ancestor"/>
+    /// or a descendant of it (walks <see cref="LodPatchId.Parent"/>).</summary>
+    private static bool IsSelfOrDescendant(in LodPatchId id, in LodPatchId ancestor)
+    {
+        if (id.Face != ancestor.Face || id.Depth < ancestor.Depth)
+            return false;
+        LodPatchId walk = id;
+        while (walk.Depth > ancestor.Depth)
+            walk = walk.Parent();
+        return walk.Equals(ancestor);
+    }
+
+    // Test 7 — acceptance: a per-patch provider that bounds ONE region
+    // (a "crater") and returns 0 everywhere else lets patches far from it
+    // subdivide SHALLOWER than the crater region at an EQUAL camera
+    // distance. The two regions are mirrored across the camera boresight
+    // (u -> -u on the same cube face, same v), so |camera - center| is
+    // identical for both by construction — any depth difference in
+    // Selected is caused ONLY by the amplitude provider, nothing else.
+    // This is exactly the 13a bug shape: before this task, one scalar
+    // amplitude pinned BOTH regions to the same (deep) subdivision; the
+    // fix is that only the crater region pays that cost now.
+    [Fact]
+    public void AmplitudeProvider_LetsTerrainOnlyPatches_SubdivideShallowerThanACraterAtEqualDistance()
+    {
+        const double craterAmplitude = 30_000.0;   // matches the 13a-reported bug magnitude
+        // Depth 3, 8x8 cells: cell x=3 spans u in [-0.25, 0), x=4 spans
+        // [0, 0.25) — the two cells straddling the boresight (u=0) itself,
+        // and a mirror pair (x' = cells-1-x = 7-3 = 4). Anything farther
+        // from the boresight (e.g. x=2) sits far enough off-axis, at this
+        // altitude, that its whole depth-3 area stays an UNSPLIT leaf —
+        // neither it nor any descendant of it is ever selected, which is
+        // why the first cut of this test (x=2/x=5) failed with an empty
+        // collection instead of the intended depth comparison.
+        var craterRoot = new LodPatchId(4, 3, 3, 4);
+        var terrainRoot = new LodPatchId(4, 3, 4, 4);
+
+        double AmplitudeAt(LodPatchId candidate) =>
+            IsSelfOrDescendant(candidate, craterRoot) ? craterAmplitude : 0.0;
+
+        var geometry = new LodSphereGeometry(
+            TerraRadius, patchBudget: 8192, amplitudeProvider: AmplitudeAt);
+
+        Vec3d boresight = LodSphereGeometry.FaceDirection(4, 0.0, 0.0);   // camera axis
+        Vec3d camera = boresight * (TerraRadius + 50_000.0);
+        geometry.Update(camera, PixelsPerRadian);
+
+        var craterPatches = geometry.Selected.Where(p => IsSelfOrDescendant(p, craterRoot)).ToList();
+        var terrainPatches = geometry.Selected.Where(p => IsSelfOrDescendant(p, terrainRoot)).ToList();
+        Assert.NotEmpty(craterPatches);
+        Assert.NotEmpty(terrainPatches);
+
+        int craterMaxDepth = craterPatches.Max(p => p.Depth);
+        int terrainMaxDepth = terrainPatches.Max(p => p.Depth);
+        Assert.True(craterMaxDepth > terrainMaxDepth,
+            $"crater region depth {craterMaxDepth} should exceed mirrored terrain-only region depth {terrainMaxDepth}");
+    }
+
+    // ------------------------------------------------------------------
+    // Task 13 (13b B5): LodPatchId.Parent — the ancestor-walk primitive the
+    // build-budget fallback needs. Exact inverse of Child (also pins the
+    // shift direction: a bit shift the wrong way would silently pass
+    // Child/Parent round-trips for even indices only).
+    // ------------------------------------------------------------------
+    [Fact]
+    public void Parent_IsTheExactInverseOfChild_ForAllFourChildIndices()
+    {
+        var id = new LodPatchId(3, 4, 5, 9);
+        for (int c = 0; c < 4; c++)
+            Assert.Equal(id, id.Child(c).Parent());
+    }
+
+    [Fact]
+    public void Parent_ComputesFaceStableDepthMinusOneHalvedCoordinates()
+    {
+        var id = new LodPatchId(4, 3, 5, 2);
+        Assert.Equal(new LodPatchId(4, 2, 2, 1), id.Parent());
+    }
+
+    // ------------------------------------------------------------------
+    // Task 13 (13b B5): patch-build budget + ancestor fallback. Pure,
+    // GL-free (LodSphereRenderer.PlanPatchBuilds) — the same headless/GL
+    // split as InvalidatePatchesWithin/Draw above: LodSphereRenderer.Draw
+    // itself needs a live GL context (ForwardRenderer.CreateMesh) that does
+    // not exist in this suite, so the budget/fallback DECISION is
+    // extracted into this pure static method Draw() calls, and that
+    // decision is what is pinned here; the actual GL upload/draw closes at
+    // demo/UAT (13a precedent).
+    //
+    // PINNED DESIGN DECISION (root-exempt budget floor): a patch's
+    // cube-face root (Depth 0) has no ancestor to fall back to, so it is
+    // built unconditionally, outside the budget, the first time its face
+    // has any selected descendant — see LodSphereRenderer.PlanPatchBuilds
+    // remarks. This guarantees the ancestor walk below always terminates
+    // at a real cached mesh, even on the very first frame ever (empty
+    // cache, camera already close, deepest patches selected immediately).
+    // ------------------------------------------------------------------
+    private static List<LodPatchId> TenSiblingsAtDepth5(int face = 4) =>
+        Enumerable.Range(0, 10).Select(x => new LodPatchId(face, 5, x, 0)).ToList();
+
+    [Fact]
+    public void PlanPatchBuilds_CapsNewNonRootBuildsAtTheBudget_AndForceBuildsTheFaceRoot()
+    {
+        List<LodPatchId> selected = TenSiblingsAtDepth5();
+
+        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
+            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 8);
+
+        // Sabotage check: a budget-ignoring implementation builds all 10.
+        Assert.Equal(8, toBuild.Count(t => t.Depth == 5));
+        Assert.Contains(new LodPatchId(4, 0, 0, 0), toBuild);   // root: budget-exempt
+
+        for (int x = 0; x < 8; x++)
+            Assert.Equal(new LodPatchId(4, 5, x, 0), renderAs[new LodPatchId(4, 5, x, 0)]);
+
+        // The last two could not be built this frame: they must render as
+        // the nearest CACHED ancestor (only the root qualifies — none of
+        // the built siblings are ancestors of these two), never nothing
+        // and never a sibling/descendant standing in for them.
+        for (int x = 8; x < 10; x++)
+            Assert.Equal(new LodPatchId(4, 0, 0, 0), renderAs[new LodPatchId(4, 5, x, 0)]);
+
+        Assert.Equal(9, resident.Count);   // root + 8 built siblings
+        Assert.DoesNotContain(new LodPatchId(4, 5, 8, 0), resident);
+        Assert.DoesNotContain(new LodPatchId(4, 5, 9, 0), resident);
+    }
+
+    [Fact]
+    public void PlanPatchBuilds_SecondCallWithTheUpdatedCache_CompletesTheSet()
+    {
+        List<LodPatchId> selected = TenSiblingsAtDepth5();
+
+        (List<LodPatchId> firstBuild, _, _) =
+            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 8);
+        var cacheAfterFrame1 = new HashSet<LodPatchId>(firstBuild);   // simulates Draw() uploading them
+
+        (List<LodPatchId> secondBuild, Dictionary<LodPatchId, LodPatchId> renderAs, _) =
+            LodSphereRenderer.PlanPatchBuilds(
+                selected, isCached: cacheAfterFrame1.Contains, patchBuildBudgetPerFrame: 8);
+
+        // Only the two stragglers remain; the root is already cached.
+        Assert.Equal(2, secondBuild.Count);
+        Assert.DoesNotContain(new LodPatchId(4, 0, 0, 0), secondBuild);
+        Assert.Equal([new LodPatchId(4, 5, 8, 0), new LodPatchId(4, 5, 9, 0)],
+            secondBuild.OrderBy(i => i.X));
+
+        // Every selected id now resolves to itself: the set is complete,
+        // nothing renders as a fallback ancestor any more.
+        foreach (LodPatchId id in selected)
+            Assert.Equal(id, renderAs[id]);
+    }
+
+    [Fact]
+    public void PlanPatchBuilds_BudgetZero_IsLegal_BuildsOnlyTheRoots()
+    {
+        List<LodPatchId> selected =
+        [
+            new LodPatchId(4, 5, 3, 0),
+            new LodPatchId(2, 6, 7, 1),
+        ];
+
+        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, _) =
+            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 0);
+
+        Assert.Equal(2, toBuild.Count);   // exactly the two faces' roots
+        Assert.Contains(new LodPatchId(4, 0, 0, 0), toBuild);
+        Assert.Contains(new LodPatchId(2, 0, 0, 0), toBuild);
+        Assert.Equal(new LodPatchId(4, 0, 0, 0), renderAs[selected[0]]);
+        Assert.Equal(new LodPatchId(2, 0, 0, 0), renderAs[selected[1]]);
+    }
+
+    [Fact]
+    public void PlanPatchBuilds_RootDirectlySelected_IsBuilt_EvenAtZeroBudget()
+    {
+        List<LodPatchId> selected = [new LodPatchId(1, 0, 0, 0)];
+
+        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, _) =
+            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 0);
+
+        Assert.Single(toBuild);
+        Assert.Equal(new LodPatchId(1, 0, 0, 0), renderAs[new LodPatchId(1, 0, 0, 0)]);
+    }
+
+    [Fact]
+    public void PlanPatchBuilds_KeepsRootsPerFaceIndependent_AcrossTwoFaces()
+    {
+        List<LodPatchId> selected = [new LodPatchId(4, 5, 0, 0), new LodPatchId(2, 5, 0, 0)];
+
+        (_, Dictionary<LodPatchId, LodPatchId> renderAs, _) =
+            LodSphereRenderer.PlanPatchBuilds(selected, isCached: _ => false, patchBuildBudgetPerFrame: 0);
+
+        Assert.Equal(new LodPatchId(4, 0, 0, 0), renderAs[new LodPatchId(4, 5, 0, 0)]);
+        Assert.Equal(new LodPatchId(2, 0, 0, 0), renderAs[new LodPatchId(2, 5, 0, 0)]);
+    }
+
+    [Fact]
+    public void PlanPatchBuilds_RejectsANegativeBudget()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            LodSphereRenderer.PlanPatchBuilds([new LodPatchId(0, 0, 0, 0)], _ => false, -1));
+    }
+
+    [Fact]
+    public void PlanPatchBuilds_EmptySelection_ProducesAnEmptyPlan()
+    {
+        (List<LodPatchId> toBuild, Dictionary<LodPatchId, LodPatchId> renderAs, HashSet<LodPatchId> resident) =
+            LodSphereRenderer.PlanPatchBuilds([], _ => false, 8);
+
+        Assert.Empty(toBuild);
+        Assert.Empty(renderAs);
+        Assert.Empty(resident);
+    }
 }

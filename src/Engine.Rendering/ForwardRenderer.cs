@@ -195,6 +195,45 @@ public sealed class ForwardRenderer : IDisposable
         }
         """;
 
+    // 13b B5: debris fields as instanced screen-space quads — one instance
+    // per particle center (already camera-relative, Invariant 2 — the
+    // caller converts; this shader never sees a world-space double), one
+    // uniform size/color for the whole draw (screen-space "sizePixels" is
+    // deliberately not physical scale — YAGNI, the demo picks sizes). Same
+    // corner-from-gl_VertexID trick as the line shader, expanding evenly in
+    // both screen axes instead of along a segment direction.
+    private const string ParticleVertexSource = """
+        #version 460 core
+        layout (location = 0) in vec3 aCenter;   // camera-relative (per instance)
+        uniform mat4 uView;
+        uniform mat4 uProj;
+        uniform vec2 uViewportPx;
+        uniform float uHalfSizePx;
+        void main()
+        {
+            vec4 clip = uProj * uView * vec4(aCenter, 1.0);
+            if (clip.w < 1e-4)
+            {
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // behind the camera plane: cull
+                return;
+            }
+            vec2 corner = vec2((gl_VertexID & 1) != 0 ? 1.0 : -1.0,
+                                (gl_VertexID & 2) != 0 ? 1.0 : -1.0);
+            clip.xy += corner * uHalfSizePx / (0.5 * uViewportPx) * clip.w;
+            gl_Position = clip;
+        }
+        """;
+
+    private const string ParticleFragmentSource = """
+        #version 460 core
+        uniform vec4 uColor;
+        out vec4 fragColor;
+        void main()
+        {
+            fragColor = uColor;
+        }
+        """;
+
     private const string StarVertexSource = """
         #version 460 core
         layout (location = 0) in vec4 aStar;   // xyz unit direction, w brightness
@@ -238,6 +277,14 @@ public sealed class ForwardRenderer : IDisposable
     private uint _lineVbo;
     private int _lineVboCapacity;
     private float[] _lineScratch = new float[3 * 1024];
+
+    private readonly uint _particleProgram;
+    private readonly int _locParticleView, _locParticleProj, _locParticleColor;
+    private readonly int _locParticleViewport, _locParticleHalfSize;
+    private uint _particleVao;
+    private uint _particleVbo;
+    private int _particleVboCapacity;
+    private float[] _particleScratch = new float[3 * 1024];
 
     // Line weight (PRECISION.md §34): a fully-covered core plus a 1 px
     // smoothstep skirt — reads at the old 1 px weight but resolves cleanly
@@ -293,6 +340,13 @@ public sealed class ForwardRenderer : IDisposable
         _locLineHalfWidth = _gl.GetUniformLocation(_lineProgram, "uHalfWidthPx");
         _locLineCore = _gl.GetUniformLocation(_lineProgram, "uCorePx");
         _locLineFalloff = _gl.GetUniformLocation(_lineProgram, "uFalloffPx");
+
+        _particleProgram = CompileProgram(ParticleVertexSource, ParticleFragmentSource);
+        _locParticleView = _gl.GetUniformLocation(_particleProgram, "uView");
+        _locParticleProj = _gl.GetUniformLocation(_particleProgram, "uProj");
+        _locParticleColor = _gl.GetUniformLocation(_particleProgram, "uColor");
+        _locParticleViewport = _gl.GetUniformLocation(_particleProgram, "uViewportPx");
+        _locParticleHalfSize = _gl.GetUniformLocation(_particleProgram, "uHalfSizePx");
 
         CreateFramebuffer(framebufferWidth, framebufferHeight);
 
@@ -530,6 +584,83 @@ public sealed class ForwardRenderer : IDisposable
     }
 
     /// <summary>
+    /// Draws one screen-space quad per debris particle, instanced (13b B5,
+    /// mirroring <see cref="DrawPolyline"/>'s pattern). <paramref
+    /// name="cameraRelativePositions"/> are ALREADY camera-relative floats —
+    /// the caller (a demo) is the one that routes world-space positions
+    /// through the one Invariant-2 chokepoint; this method never performs
+    /// that conversion and never accepts a world-space double. One uniform
+    /// <paramref name="sizePixels"/> and <paramref name="color"/> apply to
+    /// every particle in the call — screen-space size, not physical scale
+    /// (out of scope by design: debris radii vary far more than a legible
+    /// on-screen size ever should). Same depth-tested/not-written,
+    /// alpha-blended, cull-off GL state as <see cref="DrawPolyline"/>, for
+    /// the same reason: particles must hide behind planets/vessels via the
+    /// depth TEST without fighting each other or writing spurious depth.
+    /// </summary>
+    public unsafe void DrawParticles(
+        ReadOnlySpan<Vector3> cameraRelativePositions, float sizePixels, Vector4 color)
+    {
+        if (!_inFrame)
+            throw new InvalidOperationException("DrawParticles outside BeginFrame/EndFrame.");
+        if (!float.IsFinite(sizePixels) || sizePixels <= 0f)
+            throw new ArgumentOutOfRangeException(nameof(sizePixels));
+        if (cameraRelativePositions.Length == 0)
+            return;
+
+        if (_particleVao == 0)
+        {
+            _particleVao = _gl.GenVertexArray();
+            _particleVbo = _gl.GenBuffer();
+            _gl.BindVertexArray(_particleVao);
+            _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _particleVbo);
+            int stride = ParticlePacker.FloatsPerParticle * sizeof(float);
+            _gl.EnableVertexAttribArray(0);
+            _gl.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, (uint)stride, (void*)0);
+            _gl.VertexAttribDivisor(0, 1);
+            _gl.BindVertexArray(0);
+        }
+
+        int count = ParticlePacker.Pack(cameraRelativePositions, ref _particleScratch);
+        int floats = count * ParticlePacker.FloatsPerParticle;
+
+        _gl.BindVertexArray(_particleVao);
+        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _particleVbo);
+        if (_particleVboCapacity < floats)
+        {
+            _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(floats * sizeof(float)),
+                null, BufferUsageARB.DynamicDraw);
+            _particleVboCapacity = floats;
+        }
+        fixed (float* data = _particleScratch)
+        {
+            _gl.BufferSubData(BufferTargetARB.ArrayBuffer, 0, (nuint)(floats * sizeof(float)), data);
+        }
+
+        _gl.UseProgram(_particleProgram);
+        SetMatrix(_locParticleView, _view);
+        SetMatrix(_locParticleProj, _proj);
+        _gl.Uniform4(_locParticleColor, color.X, color.Y, color.Z, color.W);
+        _gl.Uniform2(_locParticleViewport, (float)_width, (float)_height);
+        _gl.Uniform1(_locParticleHalfSize, sizePixels * 0.5f);
+
+        // Same state discipline as DrawPolyline: depth-tested but not
+        // written, alpha-blended, culling off (screen-facing quads have no
+        // stable winding), all restored before returning.
+        _gl.DepthMask(false);
+        _gl.Disable(EnableCap.CullFace);
+        _gl.Enable(EnableCap.Blend);
+        _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        _gl.DrawArraysInstanced(PrimitiveType.TriangleStrip, 0, 4, (uint)count);
+        _gl.Disable(EnableCap.Blend);
+        _gl.Enable(EnableCap.CullFace);
+        _gl.DepthMask(true);
+        _gl.BindVertexArray(0);
+        _gl.UseProgram(_meshProgram);
+        _drawCalls++;
+    }
+
+    /// <summary>
     /// Projects a world-space point to screen pixels (origin top-left) using
     /// the frame latched by <see cref="BeginFrame"/>. False when the point is
     /// at or behind the camera plane. Valid from BeginFrame until the next
@@ -598,6 +729,7 @@ public sealed class ForwardRenderer : IDisposable
         _gl.DeleteProgram(_meshProgram);
         _gl.DeleteProgram(_starProgram);
         _gl.DeleteProgram(_lineProgram);
+        _gl.DeleteProgram(_particleProgram);
         if (_starVao != 0)
         {
             _gl.DeleteVertexArray(_starVao);
@@ -607,6 +739,11 @@ public sealed class ForwardRenderer : IDisposable
         {
             _gl.DeleteVertexArray(_lineVao);
             _gl.DeleteBuffer(_lineVbo);
+        }
+        if (_particleVao != 0)
+        {
+            _gl.DeleteVertexArray(_particleVao);
+            _gl.DeleteBuffer(_particleVbo);
         }
         DestroyFramebuffer();
     }
