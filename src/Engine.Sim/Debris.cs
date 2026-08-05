@@ -135,7 +135,15 @@ public sealed class DebrisParticle
     /// integration (Task 9) as the Cd·A product handed to
     /// <see cref="PhysicsIntegrator.DragEnvironment"/> — exactly the role
     /// <see cref="Vessel.DragArea"/> plays on the vessel path, and, like it, a
-    /// zero here means "no drag" — and by Task 11's ablation model.</summary>
+    /// zero here means "no drag".
+    /// <para>
+    /// Task 11's ablation model deliberately does NOT read this: it burns the
+    /// particle's geometric cross-section π·<see cref="RadiusMeters"/>², so a
+    /// zero-drag particle still ablates. See
+    /// <see cref="SimulationModeController.AblationCoefficient"/> for why that
+    /// rule is uniform.
+    /// </para>
+    /// </summary>
     public double DragArea { get; private set; }
 
     /// <summary>

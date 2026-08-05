@@ -248,6 +248,15 @@ public sealed class BodyStateController
         // vessels that already agree (adversarial find wf_0b509b36-4f3).
         // Direction BSC → SMC, the one permitted direction.
         _vessels.ReseatLandedVessels(body);
+        // A crater raises the body's MAXIMUM surface radius by its own rim
+        // height, which is one of the two terms in the floor a debris
+        // particle's forced entry is armed against (13b Task 11 review fix
+        // round 1, finding 1). Tiny compared with an atmosphere top — for a
+        // body with air the floor does not move at all — but the airless case
+        // is real, and this path is outside any step, so consistency costs
+        // nothing here. The MID-STEP sibling below deliberately does NOT do
+        // this; see its own remarks.
+        _vessels.RepredictDebrisEntries();
         Generation++;
     }
 
@@ -309,6 +318,24 @@ public sealed class BodyStateController
     /// state and the SOI safety net are settled — so the re-seat below cannot
     /// re-enter a chokepoint that is still mid-mutation, and the ordering is a
     /// function of the particle iteration order alone (Invariant 6).
+    /// </para>
+    /// <para>
+    /// <b>No <c>RepredictDebrisEntries</c> here, unlike <see cref="AddCrater"/>
+    /// — deliberate, and bounded</b> (13b Task 11 review fix round 1). A crater
+    /// raises the body's maximum surface radius by its own rim height, which is
+    /// one term of the floor a particle's forced entry is armed against, so in
+    /// principle a re-arm belongs everywhere a crater lands. The public path
+    /// pays it because it is outside any step. This one does not, for two
+    /// reasons that hold together: the sweep is O(live particles) and this is
+    /// the one crater path that can fire several times inside a single
+    /// <c>Advance</c>; and the window it leaves open is a particle whose
+    /// periapsis sits within ONE RIM HEIGHT of the maximum surface — which for
+    /// a body with air is no window at all (the atmosphere top dominates the
+    /// floor), and for an airless one means a rock already grazing the highest
+    /// ground on the planet stays on rails for one more pass. Crucially it
+    /// cannot open a TRAP: the demotion escape valve reads the same floor, so
+    /// nothing gets stuck in PHYSICS either way. The next mutation of any kind
+    /// re-arms it.
     /// </para>
     /// </remarks>
     internal void AddCraterFromDebrisInternal(CelestialBody body, Crater crater)
@@ -389,6 +416,13 @@ public sealed class BodyStateController
         // registration — silently repairs both, so a live session and a
         // reloaded one fly differently from the same file (Invariant 6).
         _vessels.RepredictForBodyChange(body);
+        // The particle half of that identical argument (13b Task 11 review fix
+        // round 1, finding 1): a debris particle's forced entry is predicted
+        // against its parent's AtmosphereTopRadius too, which this call just
+        // rewrote. Adding air to an airless body newly puts particles in the
+        // path of drag they must be integrated for; removing it leaves events
+        // armed at a radius with nothing at it.
+        _vessels.RepredictDebrisEntries();
     }
 
     /// <summary>
@@ -574,6 +608,19 @@ public sealed class BodyStateController
         // ---- step 5.
         Generation++;
         _vessels.RepredictForBodyChange(body);
+        // ...and the DEBRIS half of the same re-prediction (13b Task 11 review
+        // fix round 1, finding 1). Step 4.75 above just rewrote every rails
+        // particle's authoritative Orbit under mu', which moves its periapsis
+        // — the exact input its armed forced-entry event was predicted from,
+        // and the exact input that decides whether it should have one at all.
+        // Raising a body's mu lowers its particles' periapses, so a particle
+        // that legitimately had no event can silently acquire the need for one
+        // and, unarmed, fly through the entry band and into the ground ON
+        // RAILS. RepredictForBodyChange covers vessels only and
+        // RepredictDebrisBands covers vessel band crossings, so neither
+        // reaches this. Same position, same direction (BSC -> SMC), same
+        // deterministic-superset stance as the call above.
+        _vessels.RepredictDebrisEntries();
     }
 
     /// <summary>The μ argument check, shared by <see cref="SetMass"/> and the
@@ -1690,6 +1737,14 @@ public sealed class BodyStateController
         // per staged spawn. A commit with no spawns pays a harmless,
         // cheap no-op (every vessel recomputes the identical prediction).
         _vessels.RepredictDebrisBands();
+        // And the per-particle forced entries (13b Task 11 review fix round 1,
+        // finding 1). A commit can apply a mass change — ApplyMassChange
+        // re-derives every rails particle's Orbit under mu' — and can replace
+        // an atmosphere or add a crater, all three of which move a particle's
+        // armed tick or its need for one. Unconditional and once, exactly like
+        // the band re-prediction above: a commit that touched none of them pays
+        // one comparison per particle.
+        _vessels.RepredictDebrisEntries();
 
         // §8.2 step 9: events, in the pinned deterministic order.
         foreach (StagedHierarchy.RemovedBody removed in staged.Removed)

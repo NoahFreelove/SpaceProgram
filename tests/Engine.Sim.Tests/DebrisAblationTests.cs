@@ -233,25 +233,192 @@ public class DebrisAblationTests
     }
 
     /// <summary>
-    /// The threshold is <c>mass &lt; MinParticleMassKg</c>, strictly: a
-    /// particle sitting EXACTLY on it survives. Pinned around an airless body
-    /// so nothing ablates and the mass stays exactly on the boundary.
+    /// Removal is driven by ABLATION crossing the threshold, never by the mass
+    /// value on its own: there is no sweep that culls light particles. Two
+    /// particles in vacuum — one exactly ON
+    /// <see cref="SimulationModeController.MinParticleMassKg"/>, one well below
+    /// it — both survive indefinitely.
     /// </summary>
+    /// <remarks>
+    /// Honest about what it does and does not pin (review fix round 1,
+    /// fold-in 1). The 0.01 kg particle is what makes this discriminating: a
+    /// commit-time <c>MassKg &lt; MinParticleMassKg</c> sweep, or a burn-up
+    /// check hoisted out of the ablation branch, kills it here. The strictness
+    /// of the <c>&lt;</c> at the ablation site itself is NOT reachable from a
+    /// scenario — <c>ablated = mass − loss</c> with <c>loss</c> the product of
+    /// four transcendentals, so no authored start state lands the difference
+    /// exactly on 0.1 — and this test never claimed to reach it.
+    /// </remarks>
     [Fact]
-    public void MassExactlyAtTheBurnUpThreshold_Survives()
+    public void LowMassParticlesInVacuum_AreNeverSwept_OnlyAblationRemoves()
     {
         (StarSystem system, SimClock clock, SimulationModeController vessels,
             BodyStateController bodies) = NewWorld(AirlessJson);
         CelestialBody p = system["P"];
-        (DebrisField field, DebrisParticle particle) = EnteringParticle(
-            bodies, p, new Vec3d(6.0e5, 0.0, 0.0), new Vec3d(0.0, 0.0, 1.0e4),
+        // Both conditions matter for this to stay a PHYSICS test: below
+        // PhysicsExitRadius (5.11e5) so the altitude test does not release
+        // them, and on a ground-intersecting conic (periapsis ~2.9e5, inside
+        // the 5.0e5 surface) so the escape valve does not either. Purely
+        // tangential at 5.05e5 with 12 km/s puts them at apoapsis, so 50 ticks
+        // of falling covers ~200 m and nothing reaches the ground.
+        var position = new Vec3d(5.05e5, 0.0, 0.0);
+        var velocity = new Vec3d(0.0, 0.0, 1.2e4);
+        DebrisParticle onThreshold = NewParticle(
+            0, p, Circular(p, position.Length),
             SimulationModeController.MinParticleMassKg, 1.0, 2.0);
+        DebrisParticle wellBelow = NewParticle(1, p, Circular(p, position.Length), 0.01, 1.0, 2.0);
+        DebrisField field = InjectField(bodies, 0, p, [onThreshold, wellBelow]);
+        PromoteParticle(field, onThreshold, new OrbitalState(position, velocity));
+        PromoteParticle(field, wellBelow, new OrbitalState(position, velocity));
 
         for (int i = 0; i < 50; i++)
             vessels.Advance(1);
 
+        Assert.Equal(2, field.Particles.Count);
+        Assert.Equal(SimulationModeController.MinParticleMassKg, onThreshold.MassKg);
+        Assert.Equal(0.01, wellBelow.MassKg);
+        // Still INTEGRATING — otherwise this would pass without the removal
+        // path ever having been reached, which is exactly how the first
+        // version of this test was vacuous.
+        Assert.Equal(DebrisMode.Physics, onThreshold.Mode);
+        Assert.Equal(DebrisMode.Physics, wellBelow.Mode);
+        _ = clock;
+    }
+
+    // ---- (2b) the airless low-orbit trap (review fix round 1, finding 2) ---
+
+    /// <summary>
+    /// A rails ring INSIDE an airless body's physics-entry radius but clear of
+    /// its ground needs no integration at all, so nothing may arm it — and if
+    /// something promotes it anyway (a passing vessel's bubble), it must be
+    /// allowed home. Otherwise it integrates forever: the demotion altitude
+    /// test wants <c>PhysicsExitRadius</c> = 1.022·R, which such an orbit never
+    /// reaches, so every chunk in the session would be pinned to
+    /// <c>PhysicsChunkTicks</c>.
+    /// </summary>
+    [Fact]
+    public void AirlessRingBelowTheEntryRadius_IsNeverArmed_AndAlwaysMayComeHome()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels,
+            BodyStateController bodies) = NewWorld(AirlessJson);
+        CelestialBody p = system["P"];
+        // 5.05e5: above the surface (5.0e5), below BOTH the entry radius
+        // (5.1e5) and the exit radius (5.11e5) — the trap's exact geometry.
+        Assert.InRange(5.05e5, p.Radius, p.PhysicsEntryRadius);
+        Assert.True(5.05e5 < p.PhysicsExitRadius);
+
+        DebrisParticle particle = NewParticle(0, p, Circular(p, 5.05e5), 100.0, 1.0, 2.0);
+        DebrisField field = InjectField(bodies, 0, p, [particle]);
+
+        // (a) never armed — it can reach neither air nor ground.
+        ScheduleDebrisEntries(vessels, field);
+        Assert.Equal(0, vessels.Scheduler.PendingCount);
+
+        // (b) promoted anyway (what a passing bubble does), it comes straight
+        //     home at the next chunk boundary rather than integrating forever.
+        OrbitalState state = OrbitalMechanics.ToStateVectors(particle.Orbit, clock.CurrentSeconds);
+        PromoteParticle(field, particle, state);
+        Assert.Equal(DebrisMode.Physics, particle.Mode);
+
+        vessels.Advance(1);
+
+        Assert.Equal(DebrisMode.Rails, particle.Mode);
         Assert.Single(field.Particles);
-        Assert.Equal(SimulationModeController.MinParticleMassKg, particle.MassKg);
+        // ...and coming home did not re-arm it into an immediate re-promotion
+        // loop, which is the churn the two-radius split exists to prevent.
+        Assert.Equal(0, vessels.Scheduler.PendingCount);
+        vessels.Advance(1);
+        Assert.Equal(DebrisMode.Rails, particle.Mode);
+    }
+
+    /// <summary>The control: a genuinely ground-intersecting airless conic is
+    /// still armed, still promotes, and still ends at the surface.</summary>
+    [Fact]
+    public void AirlessGroundIntersectingConic_StillPromotesAndCraters()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels,
+            BodyStateController bodies) = NewWorld(AirlessJson);
+        CelestialBody p = system["P"];
+        // Periapsis 4.9e5 is INSIDE the 5.0e5 m surface: this one really does
+        // hit the ground, so it must be armed and must stay in PHYSICS once it
+        // is promoted (its radius never reaches PhysicsExitRadius on the way
+        // down).
+        DebrisParticle particle = NewParticle(
+            0, p, Elliptic(p, periapsis: 4.9e5, apoapsis: 8.0e5, meanAnomalyAtEpoch: Math.PI),
+            2.5e12, 1.0, 0.0);
+        DebrisField field = InjectField(bodies, 0, p, [particle]);
+        ScheduleDebrisEntries(vessels, field);
+        Assert.Equal(1, vessels.Scheduler.PendingCount);
+
+        long safety = 0;
+        while (field.Particles.Count > 0 && safety++ < 200_000)
+            vessels.Advance(100);
+
+        Assert.Empty(field.Particles);
+        Assert.Single(p.Craters);
+        Assert.Equal(0, vessels.Scheduler.PendingCount);
+        _ = clock;
+    }
+
+    // ---- (1b) the mu cascade re-arm (review fix round 1, finding 1) --------
+
+    /// <summary>
+    /// <c>SetMass</c> re-derives every rails particle's authoritative orbit
+    /// under μ′, which moves its periapsis — so a particle that legitimately
+    /// had NO forced entry can acquire the need for one. Unarmed, it flies
+    /// through the entry band and into the ground on rails, forever.
+    /// </summary>
+    [Fact]
+    public void MuRaise_ArmsAForcedEntry_ForAParticleThatPreviouslyNeededNone()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels,
+            BodyStateController bodies) = NewWorld(TerraJson);
+        CelestialBody terra = system["Terra"];
+
+        // Periapsis 20 km ABOVE the atmosphere top at the authored μ: safe,
+        // and correctly unarmed.
+        double boundary = terra.AtmosphereTopRadius;
+        DebrisParticle particle = NewParticle(
+            0, terra, Elliptic(terra, boundary + 2.0e4, 4.0e7, Math.PI), 1000.0, 1.0, 2.0);
+        DebrisField field = InjectField(bodies, 0, terra, [particle]);
+        ScheduleDebrisEntries(vessels, field);
+        Assert.Equal(0, vessels.Scheduler.PendingCount);
+
+        // Raise μ: the state vectors are the invariant, so a stronger parent
+        // pulls the same state onto a tighter, lower-periapsis conic.
+        bodies.SetMass(terra, terra.GravitationalParameter * 1.6);
+
+        Assert.True(particle.Orbit.PeriapsisRadius < boundary,
+            $"periapsis {particle.Orbit.PeriapsisRadius:R} did not drop below the " +
+            $"atmosphere top {boundary:R} — the scenario no longer tests anything");
+        Assert.Equal(1, vessels.Scheduler.PendingCount);
+        SimTime predicted = TrajectoryPredictor.NextRadiusCrossing(
+            terra, particle.Orbit, clock, clock.Now, terra.AtmosphereTopRadius)
+            ?? throw new InvalidOperationException("no crossing predicted");
+        Assert.Equal(predicted.Ticks, vessels.Scheduler.NextEventTime!.Value.Ticks);
+    }
+
+    /// <summary>The same repair through the transaction path, which applies its
+    /// mass changes via the shared <c>ApplyMassChange</c>.</summary>
+    [Fact]
+    public void CommitWithAMassChange_ArmsForcedEntries_ForItsDebris()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels,
+            BodyStateController bodies) = NewWorld(TerraJson);
+        CelestialBody terra = system["Terra"];
+        double boundary = terra.AtmosphereTopRadius;
+        DebrisParticle particle = NewParticle(
+            0, terra, Elliptic(terra, boundary + 2.0e4, 4.0e7, Math.PI), 1000.0, 1.0, 2.0);
+        DebrisField field = InjectField(bodies, 0, terra, [particle]);
+        ScheduleDebrisEntries(vessels, field);
+        Assert.Equal(0, vessels.Scheduler.PendingCount);
+
+        BodyTransaction transaction = bodies.BeginTransaction();
+        transaction.SetMass(terra, terra.GravitationalParameter * 1.6);
+        bodies.Commit(transaction);
+
+        Assert.True(particle.Orbit.PeriapsisRadius < boundary);
+        Assert.Equal(1, vessels.Scheduler.PendingCount);
         _ = clock;
     }
 
@@ -549,6 +716,59 @@ public class DebrisAblationTests
         Assert.Empty(field.Particles);
         Assert.Single(impacts);
         Assert.Empty(p.Craters);           // the staged crater was cancelled
+        _ = clock;
+    }
+
+    /// <summary>
+    /// The other half of the terminal-segment guard: once a particle has ended,
+    /// the PADDED path samples that fill out the chunk's stride are frozen
+    /// copies, not a trajectory, and a vessel must not be able to collide with
+    /// them. Off-by-one here (<c>sample &gt; Segments</c> instead of
+    /// <c>&gt;=</c>) turns a burned-up rock into a stationary target that can
+    /// still be hit — which also steals the ending, since a vessel claim wins.
+    /// </summary>
+    /// <remarks>
+    /// Geometry (review fix round 1, fold-in 4): the particle burns up during
+    /// substep 0 of a 4-tick chunk and freezes at x ≈ 6 470 940 m, z ≈ 0. The
+    /// vessel sweeps +Z at 15 km/s = 300 m per substep, starting 600 m short —
+    /// so its closest approach is 300 m during substep 0 (no hit at the only
+    /// segment the particle really travelled, against a ~52 m contact radius)
+    /// and exactly 0 m during substep 1 (a hit, if and only if the guard lets
+    /// the frozen sample through). The particle's 50 m radius makes the contact
+    /// radius large enough that the metre-scale error in the predicted freeze
+    /// point cannot matter, and its zero DragArea keeps that point a pure
+    /// two-body arc.
+    /// </remarks>
+    [Fact]
+    public void FrozenPathSamples_AfterAParticleEnds_AreNotCollidable()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController vessels,
+            BodyStateController bodies) = NewWorld(TerraJson);
+        CelestialBody terra = system["Terra"];
+        double entryX = terra.Radius + 1.0e5;   // 100 km: real air, ~9.7e-6 kg/m^3
+
+        // 50 m radius against 1 kg: one substep's ablation is ~14 kg, so the
+        // mass clamps to zero and the particle burns up during substep 0.
+        (DebrisField field, _) = EnteringParticle(
+            bodies, terra, new Vec3d(entryX, 0.0, 0.0), new Vec3d(-3000.0, 0.0, 0.0),
+            massKg: 1.0, radiusMeters: 50.0, dragArea: 0.0);
+
+        var vessel = new Vessel("Sweeper", terra, Circular(terra, entryX - 60.0), 2500.0, 3000.0)
+        {
+            DragArea = 12.0,
+        };
+        vessels.Register(vessel);
+        vessels.SwitchToPhysics(vessel);
+        SetPhysicsState(vessel,
+            new Vec3d(entryX - 60.0, 0.0, -600.0), new Vec3d(0.0, 0.0, 15000.0));
+
+        var impacts = new List<DebrisImpactEventArgs>();
+        vessels.DebrisImpact += impacts.Add;
+
+        vessels.Advance(4);   // one full PhysicsChunkTicks chunk
+
+        Assert.Empty(field.Particles);            // burned up during substep 0
+        Assert.Empty(impacts);                    // nothing hit the frozen copies
         _ = clock;
     }
 

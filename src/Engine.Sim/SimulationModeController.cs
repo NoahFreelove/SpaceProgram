@@ -252,6 +252,18 @@ public sealed class SimulationModeController
     /// DragArea change can never make an in-atmosphere history retroactively
     /// wrong.
     /// </para>
+    /// <para>
+    /// <b>The converse is a ratified simplification:</b> ablation shrinks
+    /// <see cref="DebrisParticle.RadiusMeters"/>, and therefore this area, but
+    /// leaves <see cref="DebrisParticle.DragArea"/> at its spawn value. A rock
+    /// that has burned down to a tenth of its mass keeps decelerating like the
+    /// rock it used to be. That is deliberate: <c>DragArea</c> is an authored
+    /// per-FIELD Cd·A product (13b gives every particle in a field the spec's
+    /// single value), not a derived geometric quantity, and deriving one half
+    /// of it from a mass history while the other half stays authored would be
+    /// a per-particle drag model the phase has no requirement for
+    /// (Invariant 10). Ablation is a mass-and-size model; drag stays authored.
+    /// </para>
     /// </remarks>
     public const double AblationCoefficient = 1.0e-9;
 
@@ -1398,6 +1410,8 @@ public sealed class SimulationModeController
             if (field.PhysicsParticleCountInternal == 0)
                 continue;
             CelestialBody parent = field.Parent;
+            // Hoisted per field: MaxSurfaceRadius walks the crater list.
+            double physicsFloor = DebrisPhysicsFloor(parent);
             IReadOnlyList<DebrisParticle> particles = field.Particles;
             for (int i = 0; i < particles.Count; i++)
             {
@@ -1439,8 +1453,23 @@ public sealed class SimulationModeController
                 // error and never throws out of a step: the particle simply
                 // stays in PHYSICS, keeps integrating, and is retried at the
                 // next chunk boundary — by which point its state has moved.
-                if (mayLeave && !nearAVessel &&
-                    TryRecoverDebrisConic(particle, parent, t, out OrbitalElements exitElements))
+                //
+                // TWO independent grounds for coming home, and the second is
+                // the ESCAPE VALVE that stops the altitude test from being a
+                // trap (review fix round 1, finding 2): a conic clear of both
+                // the air and the ground needs no integration AT ALL, so it may
+                // leave regardless of how low it is. Without it, a rails ring
+                // around an airless body sitting between the surface and
+                // PhysicsExitRadius — promoted by a passing vessel's bubble, or
+                // by anything else — would integrate forever, holding every
+                // chunk to PhysicsChunkTicks for the rest of the session while
+                // never ablating, never dragging and never impacting. The
+                // recovered conic is the honest thing to test: a PHYSICS
+                // particle has no authoritative Orbit, and this is the same
+                // conic it would come home ON.
+                if (!nearAVessel &&
+                    TryRecoverDebrisConic(particle, parent, t, out OrbitalElements exitElements) &&
+                    (mayLeave || !DebrisNeedsPhysics(physicsFloor, exitElements.PeriapsisRadius)))
                 {
                     (demotions ??= []).Add((field, particle, exitElements));
                     continue;
@@ -1992,25 +2021,98 @@ public sealed class SimulationModeController
     /// simply wrong, at any setting.
     /// </para>
     /// <para>
-    /// Using the physics-entry radius rather than the bare surface for an
-    /// airless body is also what makes the crossing test SOUND against terrain
-    /// and craters: B4 bounds combined relief below the physics altitude, so
-    /// <see cref="CelestialBody.SurfaceRadiusAt"/> is always strictly inside
-    /// this boundary and a particle can never reach the ground while still on
-    /// rails.
+    /// <b>This is WHERE to promote, not WHETHER to</b> (review fix round 1,
+    /// finding 2). The margin above the surface is deliberate — a particle
+    /// enters PHYSICS well before it can touch anything, which is what keeps
+    /// the impact detection sound against terrain and crater rims — but it is
+    /// far too generous to double as "does this conic need integrating at
+    /// all?". That question is <see cref="DebrisPhysicsFloor"/>'s, and the two
+    /// must be separate or a low ring around an airless body is promoted for
+    /// nothing and then cannot come home. See <see cref="DebrisNeedsPhysics"/>.
     /// </para>
     /// </remarks>
     private static double DebrisEntryRadius(CelestialBody parent) =>
         Math.Max(parent.AtmosphereTopRadius, parent.PhysicsEntryRadius);
 
     /// <summary>
+    /// The radius below which a debris conic genuinely REQUIRES integration —
+    /// <c>max(atmosphere top, the body's maximum surface radius)</c>, i.e. the
+    /// two and only two things rails cannot represent for a particle: the drag
+    /// that ablates it, and the ground it hits.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Distinct from <see cref="DebrisEntryRadius"/>, and the distinction is
+    /// load-bearing (review fix round 1, finding 2). For an airless body the
+    /// entry radius is <c>1.02·R</c> while this is <c>R</c> plus whatever
+    /// relief the body actually has — usually exactly <c>R</c>. A rails
+    /// particle orbiting inside the entry radius but clear of the ground needs
+    /// no integration at all, and arming it would promote it into a state it
+    /// could never leave: the demotion altitude test wants
+    /// <c>PhysicsExitRadius</c> = <c>1.022·R</c>, which such an orbit never
+    /// reaches. It would then integrate forever, holding every chunk to
+    /// <see cref="PhysicsChunkTicks"/> for the rest of the session.
+    /// </para>
+    /// <para>
+    /// Used by BOTH sides, which is what keeps them consistent: nothing is
+    /// armed unless it needs physics, and anything that does not need physics
+    /// may always come home. An orbit can therefore never be promoted and
+    /// stuck, nor demoted and instantly re-armed.
+    /// </para>
+    /// </remarks>
+    private static double DebrisPhysicsFloor(CelestialBody parent) =>
+        Math.Max(parent.AtmosphereTopRadius, MaxSurfaceRadius(parent));
+
+    /// <summary>
+    /// A sound UPPER bound on <see cref="CelestialBody.SurfaceRadiusAt"/> over
+    /// the whole body — the highest ground anything could hit.
+    /// </summary>
+    /// <remarks>
+    /// Term by term against that method's own composition: solid ground is
+    /// <c>Radius + Terrain.HeightAt</c>, and <see cref="TerrainModel"/>'s
+    /// amplitude is a documented HARD bound on <c>|height|</c>; each crater
+    /// adds <see cref="CraterProfile.Evaluate"/>, whose maximum over any
+    /// direction is that crater's own <see cref="Crater.RimHeightMeters"/>
+    /// (the bowl branch peaks at the rim, the outer branch decays from it); an
+    /// ocean is a <c>Math.Max</c> against <c>Radius + SeaLevelAltitude</c>, so
+    /// it is taken the same way here. Summing the rims is conservative for
+    /// overlapping craters and exact for the overwhelmingly common case of
+    /// none at all, where this is simply <see cref="CelestialBody.Radius"/>.
+    /// </remarks>
+    private static double MaxSurfaceRadius(CelestialBody parent)
+    {
+        if (!parent.HasElevatedSurface)
+            return parent.Radius;
+        double solid = parent.Radius + (parent.Terrain?.AmplitudeMeters ?? 0.0);
+        IReadOnlyList<Crater> craters = parent.Craters;
+        for (int i = 0; i < craters.Count; i++)
+            solid += craters[i].RimHeightMeters;
+        return parent.SeaLevelAltitude is { } sea
+            ? Math.Max(solid, parent.Radius + sea)
+            : solid;
+    }
+
+    /// <summary>Whether a rails conic dips below
+    /// <see cref="DebrisPhysicsFloor"/> at all — the single predicate that
+    /// decides both "arm a forced entry for this particle" and "this particle
+    /// may not come home yet".</summary>
+    private static bool DebrisNeedsPhysics(double physicsFloor, double periapsisRadius) =>
+        periapsisRadius < physicsFloor;
+
+    /// <summary>
     /// Whether a PHYSICS particle at <paramref name="radius"/> is high enough
-    /// to be allowed back onto rails — the debris half of
+    /// to be allowed back onto rails on ALTITUDE alone — the debris half of
     /// <see cref="CanAutoExit"/>'s altitude test, hysteresis included
     /// (<see cref="CelestialBody.PhysicsExitRadius"/> sits 10% of the entry
     /// altitude above <see cref="DebrisEntryRadius"/>, so a particle skipping
     /// off the top of an atmosphere cannot flip modes every few ticks).
     /// </summary>
+    /// <remarks>
+    /// One of TWO independent grounds for demotion; see the call site in
+    /// <see cref="PlanDebrisChunk"/>'s pass A. This one covers "it climbed out
+    /// of the band"; <see cref="DebrisNeedsPhysics"/> covers "it was never
+    /// going to reach anything down there in the first place".
+    /// </remarks>
     private static bool DebrisMayLeavePhysics(CelestialBody parent, double radius) =>
         radius >= parent.PhysicsExitRadius && radius >= parent.AtmosphereTopRadius;
 
@@ -2024,32 +2126,81 @@ public sealed class SimulationModeController
     /// <remarks>
     /// <para>
     /// <b>Scheduling is CAPPED, and the cap is the physics, not a budget.</b>
-    /// Only a particle whose PERIAPSIS is below the boundary gets an event: a
-    /// Kepler conic's periapsis is a permanent fact about it, so a particle
-    /// that never dips that low has no future tick to wait for, and
-    /// <see cref="TrajectoryPredictor.NextRadiusCrossing"/> would return null
-    /// for it anyway. Testing the cached periapsis first turns that null into
-    /// a comparison instead of an orbit solve, which is what keeps a
-    /// 2048-particle ring nobody is near at approximately zero cost (design
-    /// record §9.2) even at spawn time. The surviving count is test-pinned.
+    /// Only a particle whose PERIAPSIS reaches <see cref="DebrisPhysicsFloor"/>
+    /// gets an event — a Kepler conic's periapsis is a permanent fact about
+    /// it, so a particle that never dips into the air and never reaches the
+    /// ground has nothing to wait for. The surviving count is test-pinned.
+    /// It is emphatically NOT the (much higher)
+    /// <see cref="DebrisEntryRadius"/>: arming against that would promote low
+    /// rings that need no integration and could never demote (review fix round
+    /// 1, finding 2).
     /// </para>
     /// <para>
-    /// Lazily, exactly like the rest of the debris machinery: the two moments
-    /// a particle's rails conic comes into existence are spawn and bubble
-    /// DEMOTION, and both arm here (demotion through
-    /// <see cref="RescheduleDebrisEntry"/>, which this delegates to). Nothing
-    /// re-predicts on a schedule.
+    /// Lazily, exactly like the rest of the debris machinery: the moments a
+    /// particle's rails conic comes into existence or changes are spawn,
+    /// bubble DEMOTION, and a body mutation that re-derives it (a μ cascade,
+    /// an atmosphere replacement, a crater) — all of them arm here, through
+    /// <see cref="RescheduleDebrisEntry"/>. Nothing re-predicts on a schedule.
     /// </para>
     /// </remarks>
     internal void ScheduleDebrisEntriesInternal(DebrisField field)
     {
         ArgumentNullException.ThrowIfNull(field);
+        CelestialBody parent = field.Parent;
+        // Hoisted: both are pure functions of the parent, and MaxSurfaceRadius
+        // walks the crater list. Per field, not per particle.
+        double physicsFloor = DebrisPhysicsFloor(parent);
+        double entryRadius = DebrisEntryRadius(parent);
         IReadOnlyList<DebrisParticle> particles = field.Particles;
         // Ascending particle id (the list's own order) — the scheduling order,
         // and therefore the same-tick firing order, is a function of that
         // alone (Invariant 6).
         for (int i = 0; i < particles.Count; i++)
-            RescheduleDebrisEntry(field, particles[i]);
+            RescheduleDebrisEntry(field, particles[i], physicsFloor, entryRadius);
+    }
+
+    /// <summary>
+    /// Re-arms EVERY particle's forced entry across every field — the particle
+    /// analogue of <see cref="RepredictForBodyChange"/> and
+    /// <see cref="RepredictDebrisBands"/>, called by
+    /// <see cref="BodyStateController"/> whenever a body mutation can have
+    /// moved either side of the prediction (review fix round 1, finding 1).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Two things feed a particle's armed tick and a body mutation can move
+    /// BOTH: its own rails conic (a μ cascade re-derives every rails particle's
+    /// authoritative elements under μ′) and the boundary that conic is measured
+    /// against (an atmosphere replacement moves
+    /// <see cref="CelestialBody.AtmosphereTopRadius"/>; a crater moves
+    /// <see cref="MaxSurfaceRadius"/>). The dangerous half is a particle that
+    /// had NO event and now needs one — raising a body's μ lowers its
+    /// particles' periapses, and an unarmed particle simply flies through the
+    /// entry band and into the ground on rails, forever. The converse (an armed
+    /// event at a stale tick) self-heals through a spurious promote/demote, but
+    /// the unarmed case has nothing to heal it. This is the same defect class
+    /// 13a's <c>SetAtmosphere</c> find (<c>wf_0b509b36-4f3</c>) ruled for
+    /// vessels, and it is a live-vs-reload divergence too the moment save/load
+    /// re-arms from restored elements.
+    /// </para>
+    /// <para>
+    /// Re-predicts the deterministic SUPERSET — every field, every particle —
+    /// for the identical reason <see cref="RepredictForBodyChange"/> does: the
+    /// superset can never be wrong, only occasionally redundant, and the
+    /// per-particle work is one comparison against a cached periapsis unless
+    /// the particle genuinely needs an event. Null-safe (no attached source is
+    /// a no-op).
+    /// </para>
+    /// </remarks>
+    internal void RepredictDebrisEntries()
+    {
+        if (_debrisSource is not { } source)
+            return;
+        IReadOnlyList<DebrisField> fields = source();
+        // Spawn order (a List<T> on BodyStateController), never a hash
+        // container — the re-arm order is a function of field id alone.
+        for (int i = 0; i < fields.Count; i++)
+            ScheduleDebrisEntriesInternal(fields[i]);
     }
 
     /// <summary>Cancels <paramref name="particle"/>'s armed forced entry, if
@@ -2068,32 +2219,38 @@ public sealed class SimulationModeController
     /// schedule the next inbound crossing of
     /// <see cref="DebrisEntryRadius"/> if the conic has one.
     /// </summary>
-    private void RescheduleDebrisEntry(DebrisField field, DebrisParticle particle)
+    private void RescheduleDebrisEntry(DebrisField field, DebrisParticle particle) =>
+        RescheduleDebrisEntry(field, particle,
+            DebrisPhysicsFloor(field.Parent), DebrisEntryRadius(field.Parent));
+
+    /// <param name="physicsFloor">Hoisted <see cref="DebrisPhysicsFloor"/> —
+    /// per field, since it walks the parent's crater list.</param>
+    /// <param name="entryRadius">Hoisted <see cref="DebrisEntryRadius"/>.</param>
+    private void RescheduleDebrisEntry(
+        DebrisField field, DebrisParticle particle, double physicsFloor, double entryRadius)
     {
         CancelDebrisEntryInternal(particle);
         if (particle.Mode != DebrisMode.Rails || particle.Consumed)
             return;
-        CelestialBody parent = field.Parent;
-        double boundary = DebrisEntryRadius(parent);
-        // The cap, as a COST short-circuit: a conic whose periapsis never
-        // reaches the boundary can never cross it. This is deliberately the
-        // same predicate NextRadiusCrossing opens with, so removing it would
-        // change nothing observable — what it buys is one comparison against
-        // a radius the broadphase already caches, instead of an
-        // OrbitalElements.Validate() plus a state-vector evaluation, per
-        // particle, on every spawn. At the 2048-particle cap that is the
-        // difference between a spawn that is free and one that is not (design
-        // record §9.2). The ARMED COUNT is the contract, and it is what the
-        // tests pin.
-        if (particle.CachedPeriapsisRadius >= boundary)
+        // THE cap (review fix round 1, finding 2): does this conic need
+        // integrating at all? Measured against the FLOOR — the air and the
+        // ground — not against the (much higher) radius we would promote it
+        // AT. Arming against the entry radius instead would put a low airless
+        // ring into PHYSICS with nothing to do and no way back, and the
+        // demotion escape valve in pass A would then hand it straight back
+        // here to be re-armed at the current tick, once per chunk, forever.
+        // Reads the periapsis the broadphase already caches, so a particle
+        // that needs nothing costs one comparison (design record §9.2).
+        if (!DebrisNeedsPhysics(physicsFloor, particle.CachedPeriapsisRadius))
             return;
         if (TrajectoryPredictor.NextRadiusCrossing(
-                parent, particle.Orbit, _clock, _clock.Now, boundary) is not { } tick)
+                field.Parent, particle.Orbit, _clock, _clock.Now, entryRadius) is not { } tick)
             return;
         if (tick.Ticks < _clock.TickCount)
             tick = _clock.Now;
         _debrisEntryEvents[particle] = Scheduler.Schedule(
-            tick, $"Debris entry: field {field.Id} particle {particle.Id} @ {parent.Name}",
+            tick,
+            $"Debris entry: field {field.Id} particle {particle.Id} @ {field.Parent.Name}",
             () => OnDebrisEntryEvent(field, particle));
     }
 
