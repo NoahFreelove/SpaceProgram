@@ -1263,6 +1263,137 @@ public class Phase5Tests
         Assert.Contains("Landed", ex.Message);
     }
 
+    // ------------------------------------------------------------------
+    // Whole-branch review, finding B: two invariants EVERY other debris
+    // entry path enforces were missing on load.
+    //
+    // (1) Band coverage. DebrisField's own remarks call a band that is too
+    //     narrow "unsafe, not merely loose" — the broadphase would silently
+    //     reject a field a vessel is actually inside, and the warp clamp
+    //     would never engage. Live, the band is a proven superset of every
+    //     particle's radial interval (computed as the exact hull at spawn,
+    //     widened by AbsorbIntoBand on every orbit rewrite); a hand-narrowed
+    //     save walked straight past that.
+    // (2) The system-wide MaxDebrisParticles cap, enforced on every spawn by
+    //     CullDebrisToCapInternal and by nothing at all on load.
+    //
+    // Both are REFUSED, not silently repaired: loud refusal is this file's
+    // precedent (craters and thrusters are re-validated on load for exactly
+    // this reason), and culling or widening on load would make a reload
+    // change the world it claims to restore.
+    // ------------------------------------------------------------------
+
+    /// <summary>A seeded 64-particle spawn — the honest fixture the band
+    /// rejections below narrow by hand. Returns the save text and the LIVE
+    /// field, so a test can shave the saved band relative to the real
+    /// edges.</summary>
+    private static (string Json, DebrisField Field) SpawnedDebrisFieldSaveJson()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(
+            terra, 0xBADBA11DUL, 64, 64.0 * 250.0, 1.0e7, 3.0e7, 0.5, 1.0, 1.0));
+        bodies.Commit(tx);
+        return (SaveGame.Save(system, clock, controller, bodies), bodies.DebrisFields[0]);
+    }
+
+    [Fact]
+    public void Load_RejectsADebrisBandNarrowerThanItsParticlesApoapses()
+    {
+        (string json, DebrisField field) = SpawnedDebrisFieldSaveJson();
+        Assert.NotNull(SaveGame.Load(json));         // the honest band loads fine
+
+        JsonNode root = JsonNode.Parse(json) ?? throw new InvalidOperationException("bad json");
+        // Halfway between the two edges: still finite and >= MinRadius, so
+        // the pre-existing ordering check passes and the NEW coverage check
+        // is what fires — but below the apoapsis of the particle that set
+        // the outer edge in the first place.
+        root["DebrisFields"]![0]!["MaxRadius"] =
+            field.MinRadius + ((field.MaxRadius - field.MinRadius) * 0.5);
+        string corrupted = root.ToJsonString();
+        Assert.NotEqual(json, corrupted);
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("MaxRadius", ex.Message);
+        Assert.Contains("apoapsis", ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsADebrisBandNarrowerThanItsParticlesPeriapses()
+    {
+        (string json, DebrisField field) = SpawnedDebrisFieldSaveJson();
+
+        JsonNode root = JsonNode.Parse(json) ?? throw new InvalidOperationException("bad json");
+        root["DebrisFields"]![0]!["MinRadius"] =
+            field.MinRadius + ((field.MaxRadius - field.MinRadius) * 0.5);
+        string corrupted = root.ToJsonString();
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("MinRadius", ex.Message);
+        Assert.Contains("periapsis", ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsADebrisBandInclinationNarrowerThanItsParticles()
+    {
+        // The live band widens on inclination too (AbsorbIntoBand), "even
+        // though 13b's broadphase does not read it: a band that is a superset
+        // in two of three components is not a superset" — so load checks the
+        // same three.
+        (string json, DebrisField field) = SpawnedDebrisFieldSaveJson();
+        Assert.True(field.MaxInclination > 0.0);
+
+        JsonNode root = JsonNode.Parse(json) ?? throw new InvalidOperationException("bad json");
+        root["DebrisFields"]![0]!["MaxInclination"] = 0.0;   // still inside [0, pi]
+        string corrupted = root.ToJsonString();
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("MaxInclination", ex.Message);
+        Assert.Contains("inclination", ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsASaveOverTheSystemWideDebrisCap()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        BodyTransaction tx = bodies.BeginTransaction();
+        tx.SpawnDebris(new DebrisFieldSpec(
+            terra, 0x5EEDUL, BodyStateController.MaxDebrisParticles,
+            BodyStateController.MaxDebrisParticles * 750.0, 1.0e7, 3.0e7, 0.4, 1.0, 1.0));
+        bodies.Commit(tx);
+        Assert.Equal(BodyStateController.MaxDebrisParticles,
+            bodies.DebrisFields[0].Particles.Count);
+
+        string json = SaveGame.Save(system, clock, controller, bodies);
+        Assert.NotNull(SaveGame.Load(json));         // exactly at the cap: accepted
+
+        // One particle over, built by cloning the legitimate field: same
+        // band (still a superset of the one particle kept), a fresh field
+        // id, and the counter moved past it so the id invariants stay clean
+        // — the cap is the ONLY thing wrong with this save.
+        JsonNode root = JsonNode.Parse(json) ?? throw new InvalidOperationException("bad json");
+        JsonArray fields = root["DebrisFields"]!.AsArray();
+        JsonNode clone = fields[0]!.DeepClone();
+        clone["Id"] = 1;
+        JsonArray cloneParticles = clone["Particles"]!.AsArray();
+        while (cloneParticles.Count > 1) cloneParticles.RemoveAt(cloneParticles.Count - 1);
+        fields.Add(clone);
+        root["NextDebrisFieldId"] = 2;
+        string corrupted = root.ToJsonString();
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains($"{BodyStateController.MaxDebrisParticles + 1}", ex.Message);
+        Assert.Contains($"{BodyStateController.MaxDebrisParticles}", ex.Message);
+    }
+
     /// <summary>
     /// Review fix round 1, Important finding 1: sharing one
     /// <c>JsonSerializerOptions</c> instance between Serialize and
@@ -1290,6 +1421,139 @@ public class Phase5Tests
 
         Assert.Throws<ArgumentException>(
             () => SaveGame.Save(system, clock, controller, bodies));
+    }
+
+    // ------------------------------------------------------------------
+    // Whole-branch review, finding A: the READ side's other half. ReadOptions
+    // legalizes a quoted "NaN"/"Infinity" in EVERY numeric slot — it exists
+    // so a corrupted number REACHES validation instead of dying in the
+    // parser with an opaque JsonException — but the compensating finite
+    // checks were added for debris state vectors only. A v8 save hand-edited
+    // so a PHYSICS vessel's Position.X reads "NaN" loaded successfully: the
+    // vessel loop checked PRESENCE only, EnterPhysics stored the NaN
+    // unchecked, and it reached RK4 on the first Advance. Every vessel-side
+    // slot the load path writes without a guard of its own is pinned here.
+    // ------------------------------------------------------------------
+
+    /// <summary>A save holding one vessel in each mode with every numeric
+    /// slot carrying real state: PHYSICS ("Phys" — integrated state, rigid
+    /// properties, attitude, thrust command, peaks), LANDED ("Lander" —
+    /// body-fixed seat, touchdown speed, frozen pose, reached by actually
+    /// falling onto the surface, no test seam), RAILS ("Railed" — a frozen
+    /// attitude is still state, per VesselDto's own comment).</summary>
+    private static string ThreeModeVesselSaveJson()
+    {
+        (StarSystem system, SimClock clock, SimulationModeController controller) = World();
+        CelestialBody terra = system["Terra"];
+        // A genuinely asymmetric, invertible tensor — without one, attitude
+        // is not simulated at all (Phase 10 decision 8) and every pose would
+        // collapse to identity before it could be saved.
+        var rigid = new MassProperties(
+            2000.0, new Vec3d(0.0, 0.0, 0.5),
+            InertiaTensor.FromPrincipalMoments(24_000.0, 24_000.0, 2_250.0));
+
+        var phys = new Vessel("Phys", terra, new OrbitalElements(
+            terra.Radius + 4.0e5, 0.001, 0.3, 0.4, 0.5, 0.6, 0.0,
+            terra.GravitationalParameter));
+        controller.Register(phys);
+        controller.SetMassProperties(phys, rigid);
+        controller.SwitchToPhysics(phys);
+        controller.SetAttitude(phys, new QuatD(0.1, 0.2, 0.3, 0.9).Normalized(),
+            new Vec3d(0.01, -0.02, 0.03));
+        phys.ThrustNewtons = 500.0;
+        phys.ThrustDirection = new Vec3d(1.0, 2.0, 3.0).Normalized();
+
+        var railed = new Vessel("Railed", terra, new OrbitalElements(
+            terra.Radius + 9.0e5, 0.01, 0.2, 0.1, 0.9, 1.1, 0.0,
+            terra.GravitationalParameter));
+        controller.Register(railed);
+        controller.SetMassProperties(railed, rigid);
+        controller.SetAttitude(railed, new QuatD(0.0, 0.4, 0.0, 0.9).Normalized(),
+            new Vec3d(0.0, 0.05, 0.0));
+
+        var lander = new Vessel("Lander", terra, OrbitalMechanics.FromStateVectors(
+            new Vec3d(terra.Radius + 300.0, 0.0, 0.0), new Vec3d(0.0, 100.0, 0.0),
+            terra.GravitationalParameter, 0.0));
+        controller.Register(lander);
+        controller.SetMassProperties(lander, rigid);
+        controller.SwitchToPhysics(lander);
+        controller.SetAttitude(lander, new QuatD(0.3, 0.0, 0.0, 0.9).Normalized(), Vec3d.Zero);
+        long safety = 0;
+        while (lander.Mode != VesselMode.Landed && safety++ < 100_000)
+            controller.Advance(1);
+        Assert.Equal(VesselMode.Landed, lander.Mode);
+        Assert.True(lander.TouchdownSpeed > 0.0);
+
+        var bodies = new BodyStateController(system, clock, controller, 0UL);
+        return SaveGame.Save(system, clock, controller, bodies);
+    }
+
+    /// <summary>Replaces one vessel slot — <c>"Peak..."</c> or a component of
+    /// a vector/quaternion, addressed as <c>"Position/X"</c> — with a quoted
+    /// floating-point literal, the only valid JSON spelling of a NaN and the
+    /// exact shape ReadOptions accepts.</summary>
+    private static string CorruptVesselSlot(
+        string json, string vesselName, string slot, string literal)
+    {
+        JsonNode root = JsonNode.Parse(json) ?? throw new InvalidOperationException("bad json");
+        JsonNode? vessel = null;
+        foreach (JsonNode? candidate in root["Vessels"]!.AsArray())
+            if ((string?)candidate!["Name"] == vesselName)
+                vessel = candidate;
+        Assert.NotNull(vessel);
+
+        string[] parts = slot.Split('/');
+        JsonNode node = vessel!;
+        for (int i = 0; i < parts.Length - 1; i++)
+            node = node[parts[i]] ?? throw new InvalidOperationException($"'{slot}' absent");
+        Assert.NotNull(node[parts[^1]]);   // genuinely present before corruption
+        node[parts[^1]] = literal;
+        return root.ToJsonString();
+    }
+
+    [Theory]
+    // PHYSICS: straight into the integrator on the first Advance.
+    [InlineData("Phys", "Position/X")]
+    [InlineData("Phys", "Velocity/Y")]
+    [InlineData("Phys", "AngularVelocity/Z")]
+    [InlineData("Phys", "Orientation/W")]
+    [InlineData("Phys", "CenterOfMass/X")]
+    [InlineData("Phys", "ThrustDirection/Z")]
+    [InlineData("Phys", "PeakDynamicPressure")]
+    [InlineData("Phys", "PeakHeatFluxProxy")]
+    // LANDED: the analytic surface state, evaluated at any warp.
+    [InlineData("Lander", "LandedBodyFixed/X")]
+    [InlineData("Lander", "LandedOrientation/Y")]
+    [InlineData("Lander", "TouchdownSpeed")]
+    // RAILS: frozen attitude, and a frozen value is still state.
+    [InlineData("Railed", "Orientation/X")]
+    [InlineData("Railed", "AngularVelocity/Y")]
+    public void Load_RejectsAHandCorruptedNaN_InAnyVesselSlot(string vesselName, string slot)
+    {
+        string json = ThreeModeVesselSaveJson();
+        Assert.NotNull(SaveGame.Load(json));         // the honest save loads fine
+
+        string corrupted = CorruptVesselSlot(json, vesselName, slot, "NaN");
+        Assert.NotEqual(json, corrupted);
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains(vesselName, ex.Message);
+        Assert.Contains(slot.Split('/')[0], ex.Message);
+    }
+
+    [Fact]
+    public void Load_RejectsAHandCorruptedInfinity_InAVesselStateVector()
+    {
+        // AllowNamedFloatingPointLiterals legalizes "Infinity" alongside
+        // "NaN"; both are refused, and neither reaches the integrator.
+        string corrupted = CorruptVesselSlot(
+            ThreeModeVesselSaveJson(), "Phys", "Velocity/X", "Infinity");
+
+        System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(
+            () => SaveGame.Load(corrupted));
+        Assert.Contains("Phys", ex.Message);
+        Assert.Contains("Velocity", ex.Message);
     }
 
     // ---- reflection helpers (house pattern; no InternalsVisibleTo) --------

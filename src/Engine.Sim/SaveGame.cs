@@ -159,6 +159,7 @@ public static class SaveGame
 
         foreach (VesselDto v in dto.Vessels)
         {
+            ValidateVessel(v);
             CelestialBody parent = system[v.Parent];
             var vessel = new Vessel(v.Name, parent, v.Orbit.ToElements(parent.GravitationalParameter),
                 v.MassKg, v.ExhaustVelocity)
@@ -235,6 +236,73 @@ public static class SaveGame
             controller.Register(vessel);
         }
         return new LoadResult(system, clock, controller, bodyController);
+    }
+
+    /// <summary>
+    /// Finite checks on every vessel-side numeric slot <see cref="Load"/>
+    /// would otherwise write UNCHECKED — the debris validation's own pattern
+    /// (<see cref="RequireFiniteVec"/>), applied to the vessel half of the
+    /// save (whole-branch review, finding A).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <see cref="ReadOptions"/> deliberately accepts a quoted
+    /// <c>"NaN"</c>/<c>"Infinity"</c> in ANY numeric slot, so that a corrupted
+    /// number REACHES validation instead of dying in the parser with an opaque
+    /// <see cref="JsonException"/>. Without this method the vessel half of that
+    /// bargain was never held up: a v8 save hand-edited so a PHYSICS vessel's
+    /// <c>Position.X</c> reads <c>"NaN"</c> loaded successfully — the mode
+    /// branches in <see cref="Load"/> check PRESENCE only,
+    /// <see cref="Vessel.EnterPhysics(in OrbitalState, in AttitudeState)"/>
+    /// stores exactly what it is handed, and the NaN reached RK4 on the first
+    /// <see cref="SimulationModeController.Advance"/>, poisoning the vessel's
+    /// trajectory with no exception anywhere.
+    /// </para>
+    /// <para>
+    /// Runs BEFORE the vessel is constructed or registered, so a corrupt
+    /// vessel is refused with nothing half-built behind it — the same atomic
+    /// shape <see cref="BuildDebrisFields"/> and
+    /// <c>BodyStateController.ValidateDebrisSpec</c> already use.
+    /// </para>
+    /// <para>
+    /// <b>What is deliberately NOT repeated here.</b> These slots already pass
+    /// through a finiteness guard of their own on the way in, and a duplicate
+    /// check could only drift out of step with it:
+    /// <see cref="VesselDto.MassKg"/>, <see cref="VesselDto.ExhaustVelocity"/>
+    /// and <see cref="VesselDto.Orbit"/> (<see cref="Vessel"/>'s constructor,
+    /// which also runs <see cref="OrbitalElements.Validate"/>);
+    /// <see cref="VesselDto.ThrustNewtons"/>, <see cref="VesselDto.DragArea"/>,
+    /// <see cref="VesselDto.CenterOfPressure"/> and
+    /// <see cref="VesselDto.ControlTorque"/> (their own property setters);
+    /// <see cref="VesselDto.Inertia"/> (<see cref="InertiaTensor.FromComponents"/>);
+    /// and <see cref="VesselDto.Thrusters"/> (<see cref="Thruster.Validate"/>,
+    /// already re-run and re-wrapped in <see cref="Load"/>). Those throw
+    /// <see cref="ArgumentOutOfRangeException"/>/<see cref="InvalidOperationException"/>
+    /// rather than <see cref="InvalidDataException"/> — a difference in
+    /// exception TYPE, not in whether the save is refused.
+    /// </para>
+    /// </remarks>
+    private static void ValidateVessel(VesselDto v)
+    {
+        string where = $"Vessel '{v.Name}'";
+        RequireFiniteVec(v.ThrustDirection, $"{where} ThrustDirection");
+        RequireFinite(v.PeakDynamicPressure, $"{where} PeakDynamicPressure");
+        RequireFinite(v.PeakHeatFluxProxy, $"{where} PeakHeatFluxProxy");
+        // Written in every mode (VesselDto's own comment: rails freezes the
+        // attitude, and a frozen value is still state), so checked in every
+        // mode — not just where the integrator reads it.
+        RequireFiniteQuat(v.Orientation, $"{where} Orientation");
+        RequireFiniteVec(v.AngularVelocity, $"{where} AngularVelocity");
+        RequireFiniteVec(v.CenterOfMass, $"{where} CenterOfMass");
+        // Mode-specific slots: PRESENCE is the mode branches' business (they
+        // reject a PHYSICS vessel with no state vectors, and a LANDED one
+        // with no seat); finiteness is this method's, wherever a value is
+        // actually there to check.
+        if (v.Position is { } position) RequireFiniteVec(position, $"{where} Position");
+        if (v.Velocity is { } velocity) RequireFiniteVec(velocity, $"{where} Velocity");
+        if (v.LandedBodyFixed is { } seat) RequireFiniteVec(seat, $"{where} LandedBodyFixed");
+        if (v.TouchdownSpeed is { } speed) RequireFinite(speed, $"{where} TouchdownSpeed");
+        if (v.LandedOrientation is { } pose) RequireFiniteQuat(pose, $"{where} LandedOrientation");
     }
 
     /// <summary>Reapplies every body's craters, IN ORDER, straight through
@@ -321,6 +389,23 @@ public static class SaveGame
         if (dtoFields is null)
             return fields;
 
+        // The system-wide cap, BEFORE a single particle is rebuilt (atomic
+        // refusal, and a 10,000-particle save is refused without allocating
+        // 10,000 particles to do it). Every live entry path enforces this —
+        // BodyStateController.CullDebrisToCapInternal runs at the end of both
+        // spawn paths — and load enforced nothing at all, so a hand-edited
+        // save simply held as many particles as it liked, permanently, since
+        // nothing re-culls a field that is merely restored.
+        int totalParticles = 0;
+        foreach (DebrisFieldDto fieldDto in dtoFields)
+            totalParticles += fieldDto.Particles.Count;
+        if (totalParticles > BodyStateController.MaxDebrisParticles)
+            throw new InvalidDataException(
+                $"Debris save holds {totalParticles} particles, over the system-wide cap of " +
+                $"{BodyStateController.MaxDebrisParticles} — refused rather than culled down: " +
+                "a load may not silently change the world it claims to restore (the cull " +
+                "order is a spawn-time decision, not a load-time one).");
+
         var seenFieldIds = new HashSet<int>();
         int maxFieldId = -1;
         foreach (DebrisFieldDto fieldDto in dtoFields)
@@ -344,7 +429,9 @@ public static class SaveGame
                         $"Debris field[{fieldDto.Id}] particle[{particleDto.Id}]: duplicate " +
                         "particle id — every particle's Id must be unique WITHIN its own field " +
                         "(the cap-cull tie-break depends on it).");
-                particles.Add(ToDebrisParticle(system, fieldDto, particleDto));
+                DebrisParticle particle = ToDebrisParticle(system, fieldDto, particleDto);
+                ValidateBandCovers(fieldDto, parent, particle);
+                particles.Add(particle);
             }
 
             fields.Add(new DebrisField(
@@ -379,6 +466,83 @@ public static class SaveGame
             throw new InvalidDataException(
                 $"Debris field[{fieldDto.Id}]: MaxInclination must be finite and in [0, pi], " +
                 $"was {fieldDto.MaxInclination}.");
+    }
+
+    /// <summary>
+    /// The saved band must COVER the particle it is saved with — the
+    /// invariant every LIVE path already holds and load held nothing to
+    /// (whole-branch review, finding B).
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>Why it matters.</b> <see cref="DebrisField"/>'s own remarks state
+    /// the property outright: "the band is a superset of every live particle's
+    /// radial interval at all times" — exact at spawn (the band IS the hull of
+    /// the drawn population), preserved by removal, and preserved by mutation
+    /// because <c>DebrisField.AbsorbIntoBand</c> widens before returning. That
+    /// band feeds the broadphase's first, cheapest reject filter AND the
+    /// debris warp clamp, so a band narrower than reality is, in that type's
+    /// own words, "unsafe, not merely loose": a hand-narrowed save makes a
+    /// particle permanently collision-invisible and leaves warp unclamped
+    /// through a live field, with nothing anywhere ever widening the band back
+    /// (a restored field is never re-hulled — <see cref="DebrisField"/>'s
+    /// restore-only constructor takes the saved band verbatim, deliberately,
+    /// because a restored PHYSICS particle has no orbit to hull).
+    /// </para>
+    /// <para>
+    /// <b>The predicate MIRRORS <c>AbsorbIntoBand</c></b>, term for term, so
+    /// live and load can never disagree about what "covered" means: the
+    /// periapsis and the SOI-capped apoapsis of the particle's own cached
+    /// radial interval, plus its inclination (checked "even though 13b's
+    /// broadphase does not read it: a band that is a superset in two of three
+    /// components is not a superset"). <c>MaxParticleRadiusInternal</c> is NOT
+    /// checked here because it is not saved at all — the restore constructor
+    /// recomputes it exactly from the restored population.
+    /// </para>
+    /// <para>
+    /// A restored PHYSICS particle is skipped: it carries no orbit (its cached
+    /// interval is zeroed by construction), which is exactly why the band is
+    /// saved rather than recomputed in the first place. Refused, never
+    /// silently widened — the same loud-refusal stance as the crater and
+    /// thruster re-validation: widening on load would hand back a world
+    /// different from the one saved, and would paper over whatever wrote the
+    /// bad band.
+    /// </para>
+    /// </remarks>
+    private static void ValidateBandCovers(
+        DebrisFieldDto fieldDto, CelestialBody parent, DebrisParticle particle)
+    {
+        if (particle.Mode != DebrisMode.Rails)
+            return;
+
+        string where = $"Debris field[{fieldDto.Id}] particle[{particle.Id}]";
+        // Negated comparisons throughout, so a NaN on either side FAILS
+        // rather than comparing quietly false — the same phrasing, for the
+        // same reason, as DebrisField.CollectRadialCandidatesInternal's own
+        // NaN guard.
+        double periapsis = particle.CachedPeriapsisRadius;
+        if (!(periapsis >= fieldDto.MinRadius))
+            throw new InvalidDataException(
+                $"{where}: periapsis {periapsis} lies inside the saved band's MinRadius " +
+                $"{fieldDto.MinRadius} — the band must cover every RAILS particle's radial " +
+                "interval, or the broadphase silently rejects a field a vessel is inside.");
+        // Capped at the parent's SOI exactly as AbsorbIntoBand caps it when
+        // widening (see DebrisField.MaxRadius for that cap's proof), so the
+        // two agree bit for bit — including on an open conic, whose apoapsis
+        // is +infinity.
+        double apoapsis = Math.Min(particle.CachedApoapsisRadius, parent.SoiRadius);
+        if (!(apoapsis <= fieldDto.MaxRadius))
+            throw new InvalidDataException(
+                $"{where}: apoapsis {apoapsis} (capped at parent '{parent.Name}'s SOI " +
+                $"{parent.SoiRadius}) lies outside the saved band's MaxRadius " +
+                $"{fieldDto.MaxRadius} — the band must cover every RAILS particle's radial " +
+                "interval, or the broadphase silently rejects a field a vessel is inside.");
+        double inclination = particle.Orbit.Inclination;
+        if (!(inclination <= fieldDto.MaxInclination))
+            throw new InvalidDataException(
+                $"{where}: inclination {inclination} exceeds the saved band's MaxInclination " +
+                $"{fieldDto.MaxInclination} — a band that is a superset in two of three " +
+                "components is not a superset.");
     }
 
     /// <summary>
@@ -457,12 +621,15 @@ public static class SaveGame
             // Finite check (fold-in 2): with ReadOptions now accepting a
             // quoted "NaN"/"Infinity" in ANY numeric slot (Important 1's
             // fix), a presence-only check here would let a hand-corrupted
-            // NaN reach the integrator through PHYSICS state vectors —
-            // debris-specific; the vessel-side analogue is a separate,
-            // architect-owned queue line, not touched here.
-            RequireFiniteVec(particleDto.Position, $"{where}: Position");
-            RequireFiniteVec(particleDto.Velocity, $"{where}: Velocity");
-            RequireFiniteVec(particleDto.PreviousPosition, $"{where}: PreviousPosition");
+            // NaN reach the integrator through PHYSICS state vectors. The
+            // vessel-side analogue is ValidateVessel, run at the top of
+            // Load's vessel loop — the same predicate over every vessel slot
+            // this path would otherwise write unchecked (whole-branch review,
+            // finding A; an earlier draft of this comment deferred that half
+            // to a REVIEW-QUEUE.md line that was never written).
+            RequireFiniteVec(particleDto.Position, $"Debris {where}: Position");
+            RequireFiniteVec(particleDto.Velocity, $"Debris {where}: Velocity");
+            RequireFiniteVec(particleDto.PreviousPosition, $"Debris {where}: PreviousPosition");
             return new DebrisParticle(
                 particleDto.Id, parent, particleDto.MassKg, particleDto.RadiusMeters,
                 particleDto.DragArea, FromVec(particleDto.Position), FromVec(particleDto.Velocity),
@@ -494,17 +661,40 @@ public static class SaveGame
         }
     }
 
-    /// <summary>Finite check on a debris PHYSICS state vector (fold-in 2):
-    /// with <see cref="ReadOptions"/> now accepting a quoted "NaN"/"Infinity"
-    /// in any numeric slot (Important 1's fix), the earlier presence-only
-    /// check on <see cref="DebrisParticleDto.Position"/>/<see cref="DebrisParticleDto.Velocity"/>/
-    /// <see cref="DebrisParticleDto.PreviousPosition"/> would otherwise let a
-    /// hand-corrupted NaN/Infinity reach the integrator.</summary>
+    /// <summary>Finite check on one loaded vector — a debris PHYSICS state
+    /// vector (fold-in 2) or any of the vessel-side vectors
+    /// <see cref="ValidateVessel"/> guards (whole-branch review, finding A).
+    /// With <see cref="ReadOptions"/> accepting a quoted "NaN"/"Infinity" in
+    /// any numeric slot (Important 1's fix), a presence-only check would
+    /// otherwise let a hand-corrupted NaN/Infinity reach the integrator.
+    /// <paramref name="where"/> carries the full context ("Debris field[0]
+    /// particle[3]: Position", "Vessel 'Ares' CenterOfMass") so one message
+    /// shape serves both halves of the save.</summary>
     private static void RequireFiniteVec(VecDto v, string where)
     {
         if (!double.IsFinite(v.X) || !double.IsFinite(v.Y) || !double.IsFinite(v.Z))
             throw new InvalidDataException(
-                $"Debris {where} must be finite, was ({v.X}, {v.Y}, {v.Z}).");
+                $"{where} must be finite, was ({v.X}, {v.Y}, {v.Z}).");
+    }
+
+    /// <summary>The <see cref="RequireFiniteVec"/> rule for a loaded
+    /// quaternion — a vessel's <see cref="Vessel.Orientation"/> or its
+    /// <see cref="Vessel.LandedBodyFixedOrientation"/>, neither of which is
+    /// validated by the mutator that stores it.</summary>
+    private static void RequireFiniteQuat(QuatDto q, string where)
+    {
+        if (!double.IsFinite(q.X) || !double.IsFinite(q.Y)
+            || !double.IsFinite(q.Z) || !double.IsFinite(q.W))
+            throw new InvalidDataException(
+                $"{where} must be finite, was ({q.X}, {q.Y}, {q.Z}, {q.W}).");
+    }
+
+    /// <summary>The <see cref="RequireFiniteVec"/> rule for a loaded
+    /// scalar.</summary>
+    private static void RequireFinite(double value, string where)
+    {
+        if (!double.IsFinite(value))
+            throw new InvalidDataException($"{where} must be finite, was {value}.");
     }
 
     /// <summary>
@@ -736,8 +926,13 @@ public static class SaveGame
     /// slots encode the RAILS/PHYSICS mode split (§9.7 "save explicitly", as
     /// ruled): a RAILS particle carries <see cref="Orbit"/> and leaves
     /// <see cref="Position"/>/<see cref="Velocity"/>/<see cref="PreviousPosition"/>
-    /// null; a PHYSICS particle carries the three root-frame vectors
-    /// (Invariant 3's n-body carve-out) and leaves <see cref="Orbit"/> null —
+    /// null; a PHYSICS particle carries the three PARENT-RELATIVE vectors
+    /// (Invariant 3 as written — <see cref="DebrisParticle.PhysicsPosition"/>
+    /// is parent-relative, integrated against the parent's own
+    /// <see cref="CelestialBody.GravitationalParameter"/>, and serialized
+    /// verbatim; Invariant 3's root-frame n-body carve-out belongs to 13c's
+    /// n-body window, which is not shipped and which nothing on this path
+    /// touches) and leaves <see cref="Orbit"/> null —
     /// a promoted particle's <see cref="DebrisParticle.Orbit"/> is stale the
     /// instant it is promoted (kept only as "the state it would come home
     /// to"), and saving a value that is not authoritative would invite a
