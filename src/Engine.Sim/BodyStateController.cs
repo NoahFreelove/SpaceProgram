@@ -655,10 +655,59 @@ public sealed class BodyStateController
     /// which is what makes both the single-mutation path and
     /// <c>BodyTransaction.Commit</c> atomic (13b pin (g)).
     /// </summary>
+    /// <param name="body">The body whose μ changes.</param>
+    /// <param name="gravitationalParameter">μ′.</param>
+    /// <param name="t">The one tick the whole cascade is captured at.</param>
+    /// <param name="staged">The MEMBERSHIP VIEW every check below is evaluated
+    /// against: null on the single-mutation path (the live tree is the only
+    /// tree there), and a commit's STAGED RESULT during
+    /// <see cref="Commit"/>'s validate phase.</param>
+    /// <remarks>
+    /// <para>
+    /// <b>Membership comes from <paramref name="staged"/>, values do not
+    /// (13b whole-branch review, finding D).</b> WHO is in scope — which
+    /// bodies are <paramref name="body"/>'s children, whose grandchildren
+    /// those are, and therefore which vessels count as orbiting a direct
+    /// child — is answered by <see cref="StagedHierarchy"/>'s own tree when a
+    /// commit supplies one, and by the live tree otherwise. ONE view per
+    /// capture, never a mix: reading the live <see cref="CelestialBody.Children"/>
+    /// mid-commit re-derived a child the same transaction REMOVES and refused
+    /// the transaction naming a body absent from the (validator-clean)
+    /// result, which is what made "the disruption destroys the moon and most
+    /// of the parent's mass" inexpressible as one atomic transaction. The
+    /// same misfire reached vessels around a removed child through check 5,
+    /// even though <see cref="ValidateVesselMembershipAgainstResult"/> skips
+    /// exactly those vessels (§8.2 step 6 orphans them). A body §8.3
+    /// reparents is likewise considered under its RESULT parent — dropped
+    /// from a parent it leaves, picked up by one it arrives at — with the
+    /// node's own result-parent-relative state, the only frame that body can
+    /// be measured in.
+    /// </para>
+    /// <para>
+    /// <b>What is deliberately NOT taken from the staged view.</b> The
+    /// NUMBERS stay pre-transaction, exactly as
+    /// <see cref="ValidateVesselMembershipAgainstResult"/>'s remarks describe
+    /// the layering: <paramref name="body"/>'s own recomputed sphere is built
+    /// from its LIVE semi-major axis and its LIVE parent's μ, and a child's
+    /// recomputed sphere from that child's LIVE μ. Two staged mass changes on
+    /// a parent/child pair therefore still each overestimate the other's
+    /// resulting sphere, and the result-tree pass is still the layer that
+    /// catches it — which is what keeps this layer's messages the earlier,
+    /// more specific ones. Membership consistency is the whole of the change.
+    /// </para>
+    /// </remarks>
     private MassChangeCapture CaptureMassChange(
-        CelestialBody body, double gravitationalParameter, double t)
+        CelestialBody body, double gravitationalParameter, double t,
+        StagedHierarchy? staged = null)
     {
         double newMu = gravitationalParameter;
+        // A staged mass change on a REMOVED body is refused by
+        // StagedHierarchy.Build (CheckOperationConflicts) before this runs, so
+        // the node exists; the throw is a backstop, not a reachable path.
+        StagedHierarchy.Node? resultNode = staged is null
+            ? null
+            : staged.Find(body) ?? throw Refused(body, newMu,
+                $"'{body.Name}' is not part of the resulting hierarchy");
         // ONE clock read for the whole cascade (§3.6 step 1: "at the current
         // tick") — the caller reads the clock once and passes t in, so every
         // state vector below is the same instant BY CONSTRUCTION, and a
@@ -681,12 +730,21 @@ public sealed class BodyStateController
         // this child's recomputed sphere, in the SAME body-relative frame as
         // the vessel positions below, which is what makes the capture check
         // one subtraction.
+        IReadOnlyList<StagedHierarchy.Node>? resultChildren = resultNode?.Children;
         var children = new (CelestialBody Body, OrbitalElements Elements, double SoiRadius,
-                            Vec3d Position)[body.Children.Count];
+                            Vec3d Position)[resultChildren?.Count ?? body.Children.Count];
         for (int i = 0; i < children.Length; i++)
         {
-            CelestialBody child = body.Children[i];
-            OrbitalState state = child.ParentRelativeState(t);
+            CelestialBody child = resultChildren is null ? body.Children[i]
+                                                        : resultChildren[i].Body;
+            // The state is read from the same view the child came from: a
+            // staged node already carries its RESULT-parent-relative state
+            // (§8.3 recomposes it on a reparent, and a staged SetState
+            // replaces it), and for an untouched child it is the identical
+            // ParentRelativeState(t) call at the identical tick.
+            OrbitalState state = resultChildren is null
+                ? child.ParentRelativeState(t)
+                : resultChildren[i].State;
             OrbitalElements elements =
                 Rederive(state, newMu, t, body, $"child body '{child.Name}'");
             children[i] = (child, elements, CelestialBody.LaplaceSoiRadius(
@@ -697,16 +755,31 @@ public sealed class BodyStateController
         // every direct child's. Both sets' occupants are in scope for the
         // membership predicate (§3.6: "any body's or any rails/physics
         // vessel's SOI membership") — a child's sphere shrinking by a few
-        // percent strands whatever was living in the shell it vacated, and
-        // nothing ever reparents a BODY back (§8.3, Phase 13b). Reference
-        // identity is the key: CelestialBody does not override Equals.
+        // percent strands whatever was living in the shell it vacated, and on
+        // the single-mutation path nothing ever reparents a BODY back. (Inside
+        // a commit §8.3 DOES, which is exactly why the membership view above
+        // is the staged result's: a body §8.3 rehomes is judged where it
+        // lands, not where it started.) Reference identity is the key:
+        // CelestialBody does not override Equals.
         var childSpheres = new Dictionary<CelestialBody, double>(children.Length);
-        List<(CelestialBody Grandchild, CelestialBody Child, double ChildSoiRadius)> grandchildren = [];
-        foreach ((CelestialBody child, _, double childSoi, _) in children)
+        List<(CelestialBody Grandchild, double Apoapsis, CelestialBody Child, double ChildSoiRadius)>
+            grandchildren = [];
+        for (int i = 0; i < children.Length; i++)
         {
+            (CelestialBody child, _, double childSoi, _) = children[i];
             childSpheres[child] = childSoi;
-            foreach (CelestialBody grandchild in child.Children)
-                grandchildren.Add((grandchild, child, childSoi));
+            // Same view, one level deeper — and the apoapsis is read from the
+            // same view too: a staged node's Orbit is bit-identical to the
+            // live one for a body nothing touched (StagedHierarchy's own
+            // re-derivation gate), and the coherent value for one that moved.
+            if (resultChildren is null)
+                foreach (CelestialBody grandchild in child.Children)
+                    grandchildren.Add(
+                        (grandchild, grandchild.Orbit!.Value.ApoapsisRadius, child, childSoi));
+            else
+                foreach (StagedHierarchy.Node grandchild in resultChildren[i].Children)
+                    grandchildren.Add(
+                        (grandchild.Body, grandchild.Orbit!.Value.ApoapsisRadius, child, childSoi));
         }
 
         // Vessels are read from the mode controller's registered list, so
@@ -798,6 +871,13 @@ public sealed class BodyStateController
         // authoritative and untouched by a parent mu change. Fields around
         // a CHILD of `body` or around `body`'s own parent are out of scope
         // here — see this method's own remarks for why.
+        //
+        // No staged-membership branch here, deliberately (finding D's audit of
+        // the sibling loops): the only fields this loop looks at are the ones
+        // parented to `body` itself, and `body` cannot be a body the same
+        // transaction removes — StagedHierarchy.CheckOperationConflicts
+        // refuses "removed AND mass-changed" outright. A field whose parent
+        // leaves the system is Commit's own separate refusal.
         List<(DebrisField Field, DebrisParticle Particle, OrbitalElements Elements)>
             railsParticlesAroundBody = [];
         foreach (DebrisField field in _debrisFields)
@@ -852,14 +932,14 @@ public sealed class BodyStateController
                     "ERROR, so the resulting system could be saved but never loaded again");
         }
 
-        foreach ((CelestialBody grandchild, CelestialBody child, double childSoi) in grandchildren)
+        foreach ((CelestialBody grandchild, double apoapsis, CelestialBody child, double childSoi)
+                 in grandchildren)
         {
             // A grandchild's own elements are untouched (its parent's mu did
             // not change), but the sphere it lives in just moved. Left
             // outside, it is stranded PERMANENTLY — nothing reparents bodies —
             // in the state StarSystemValidator reports as the child-outside-soi
             // ERROR, so a load of the resulting system would be refused.
-            double apoapsis = grandchild.Orbit!.Value.ApoapsisRadius;
             if (!(apoapsis < childSoi))
                 throw Refused(body, newMu,
                     $"body '{grandchild.Name}' orbits '{child.Name}' out to {apoapsis:R} m, at " +
@@ -1156,7 +1236,7 @@ public sealed class BodyStateController
     internal DebrisField SpawnFieldInternal(in DebrisFieldSpec spec)
     {
         RequireMember(spec.Parent);
-        ValidateDebrisSpec(spec);
+        ValidateDebrisSpec(spec, spec.Parent.SoiRadius, "sphere of influence");
         DebrisField field = SpawnFieldNoBumpInternal(spec);
         Generation++;
         // Debris band warp rule (13b Task 8, addendum §5.4/B16): a spawn
@@ -1261,7 +1341,23 @@ public sealed class BodyStateController
     /// (<paramref name="spec"/>'s Parent must belong to this controller's
     /// <see cref="StarSystem"/>) is <see cref="RequireMember"/>'s job, run
     /// by the caller first — not repeated here.</summary>
-    private static void ValidateDebrisSpec(in DebrisFieldSpec spec)
+    /// <param name="spec">The spawn request.</param>
+    /// <param name="parentSoiRadius">The sphere
+    /// <see cref="DebrisFieldSpec.MaxApoapsis"/> must stay under. The CALLER
+    /// owns which sphere that is: the parent's LIVE radius on the
+    /// single-mutation path, and the RESULT hierarchy's on the transactional
+    /// one (13b whole-branch review, finding E — reading
+    /// <c>spec.Parent.SoiRadius</c> here made the transactional bound
+    /// min(live, result) and refused a spawn the same transaction's mass
+    /// change legitimately made room for, contradicting
+    /// <see cref="ValidateStagedSpawn"/>'s own contract). Every other check
+    /// below reads only the spec, so this parameter is the whole of the
+    /// difference between the two callers — one predicate, one copy.</param>
+    /// <param name="soiDescription">How <paramref name="parentSoiRadius"/> is
+    /// named in the refusal, so the one message can still say WHICH sphere it
+    /// measured against.</param>
+    private static void ValidateDebrisSpec(
+        in DebrisFieldSpec spec, double parentSoiRadius, string soiDescription)
     {
         if (spec.ParticleCount <= 0)
             throw new ArgumentException(
@@ -1274,10 +1370,10 @@ public sealed class BodyStateController
             throw new ArgumentException(
                 $"Need 0 < MinPeriapsis ({spec.MinPeriapsis}) < MaxApoapsis " +
                 $"({spec.MaxApoapsis}), both finite.", nameof(spec));
-        if (!(spec.MaxApoapsis < spec.Parent.SoiRadius))
+        if (!(spec.MaxApoapsis < parentSoiRadius))
             throw new ArgumentException(
                 $"MaxApoapsis {spec.MaxApoapsis:R} m must stay under '{spec.Parent.Name}'s " +
-                $"sphere of influence ({spec.Parent.SoiRadius:R} m) — a field beyond the SOI " +
+                $"{soiDescription} ({parentSoiRadius:R} m) — a field beyond the SOI " +
                 "is authoring nonsense.", nameof(spec));
         if (!double.IsFinite(spec.MaxInclination) || spec.MaxInclination < 0.0
             || spec.MaxInclination > Math.PI)
@@ -1541,9 +1637,11 @@ public sealed class BodyStateController
     /// </para>
     /// <para>
     /// <b>Two membership predicates, layered (Invariant 10 — auditable).</b>
-    /// A staged mass change's eight checks run per capture, against the
-    /// PRE-transaction hierarchy: for a single mass change they refuse
-    /// earliest and name the exact cascade relationship. They are NOT
+    /// A staged mass change's eight checks run per capture, over the STAGED
+    /// RESULT's membership but with PRE-transaction numbers (finding D; see
+    /// <see cref="CaptureMassChange"/>'s own remarks for that split): for a
+    /// single mass change they refuse earliest and name the exact cascade
+    /// relationship. They are NOT
     /// sufficient on their own, and the earlier claim that "conservative in
     /// the safe direction" covered the gap was WRONG in the unsafe direction
     /// (fix round 1, review finding 1): they never fire for a staged
@@ -1623,14 +1721,24 @@ public sealed class BodyStateController
 
         // ================= VALIDATE (nothing mutates below this line) ======
 
-        // Step 2's mass half, through SetMass's own capture + eight checks.
+        // Steps 2–5: the staged result hierarchy (removals, additions,
+        // spheres, elements, §8.3 reparenting and its tree constraint).
+        // FIRST, because the mass captures below are evaluated against its
+        // membership (13b whole-branch review, finding D) — nothing here
+        // mutates, so this is a reordering of two pure computations only.
+        StagedHierarchy staged = StagedHierarchy.Build(_system, transaction, t);
+
+        // Step 2's mass half, through SetMass's own capture + eight checks,
+        // with the STAGED RESULT as the membership view (see
+        // CaptureMassChange's remarks for exactly what that does and does not
+        // take from it).
         var massCaptures = new List<MassChangeCapture>(transaction.Masses.Count);
         foreach ((CelestialBody body, double mu) in transaction.Masses)
         {
             try
             {
                 RequireValidMu(body, mu);
-                massCaptures.Add(CaptureMassChange(body, mu, t));
+                massCaptures.Add(CaptureMassChange(body, mu, t, staged));
             }
             catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
             {
@@ -1638,10 +1746,6 @@ public sealed class BodyStateController
                     $"the staged mass change on '{body.Name}' was refused ({ex.Message})", ex);
             }
         }
-
-        // Steps 2–5: the staged result hierarchy (removals, additions,
-        // spheres, elements, §8.3 reparenting and its tree constraint).
-        StagedHierarchy staged = StagedHierarchy.Build(_system, transaction, t);
 
         // The vessel-membership predicate, run ONCE against the RESULT tree
         // (fix round 1, review finding 1). See the method's own docs for why
@@ -1844,8 +1948,10 @@ public sealed class BodyStateController
     /// <para>
     /// <b>Why this exists, stated precisely.</b> The eight checks
     /// <see cref="CaptureMassChange"/> runs fire ONLY for a staged mass
-    /// change, and each capture is taken against the PRE-transaction
-    /// hierarchy. Two demonstrated holes followed, and the Phase 11 validator
+    /// change, and each capture's NUMBERS are taken against the
+    /// PRE-transaction hierarchy (its membership is the staged result's —
+    /// finding D — but its spheres and μ are still the live ones).
+    /// Two demonstrated holes followed, and the Phase 11 validator
     /// cannot backstop either of them because it has no vessel rules at all:
     /// (a) a staged <see cref="BodyTransaction.SetState"/> moves a body's
     /// semi-major axis and therefore its Laplace sphere with NO membership
@@ -1962,33 +2068,43 @@ public sealed class BodyStateController
 
     /// <summary>Every staged spawn's refusals, computed before any mutation:
     /// the same <see cref="ValidateDebrisSpec"/> the single-mutation path
-    /// runs, the RESULT hierarchy's sphere of influence (not the
-    /// pre-transaction one), and — for the plan path — the shape, positivity,
-    /// μ agreement and EPOCH EQUALITY that make
+    /// runs, measured against the RESULT hierarchy's sphere of influence (not
+    /// the pre-transaction one), and — for the plan path — the shape,
+    /// positivity, μ agreement and EPOCH EQUALITY that make
     /// <see cref="DisruptionPlan"/>'s conservation meaningful.</summary>
+    /// <remarks>
+    /// The result sphere is the ONLY sphere the band is measured against
+    /// (13b whole-branch review, finding E). It used to be measured against
+    /// both — <see cref="ValidateDebrisSpec"/> read the live
+    /// <see cref="CelestialBody.SoiRadius"/> and a second, separately-worded
+    /// clause here read the staged one — which made the effective bound
+    /// min(live, result) and refused a band that a staged mass change grows
+    /// the sphere to accommodate. The shrink direction is unaffected: the
+    /// result radius is the smaller one there, and it is the one checked.
+    /// </remarks>
     private void ValidateStagedSpawn(
         in BodyTransaction.StagedSpawn spawn, StagedHierarchy staged, double t)
     {
         DebrisFieldSpec spec = spawn.Spec;
+        StagedHierarchy.Node parent;
         try
         {
             RequireMember(spec.Parent);
-            ValidateDebrisSpec(spec);
+            // The result node is resolved FIRST because the spec check needs
+            // its sphere. Its own refusal is an InvalidOperationException,
+            // which this ArgumentException catch deliberately lets past
+            // unwrapped — it is already a commit refusal, not a spec fault.
+            parent = staged.Find(spec.Parent)
+                ?? throw BodyTransaction.Refused(
+                    $"the debris field's parent '{spec.Parent.Name}' is not part of the " +
+                    "resulting hierarchy");
+            ValidateDebrisSpec(
+                spec, parent.SoiRadius, "sphere of influence in the RESULTING hierarchy");
         }
         catch (ArgumentException ex)
         {
             throw BodyTransaction.Refused($"the staged debris field was refused ({ex.Message})", ex);
         }
-
-        StagedHierarchy.Node parent = staged.Find(spec.Parent)
-            ?? throw BodyTransaction.Refused(
-                $"the debris field's parent '{spec.Parent.Name}' is not part of the resulting " +
-                "hierarchy");
-        if (!(spec.MaxApoapsis < parent.SoiRadius))
-            throw BodyTransaction.Refused(
-                $"the staged debris field around '{spec.Parent.Name}' reaches " +
-                $"{spec.MaxApoapsis:R} m, at or beyond that body's sphere of influence in the " +
-                $"RESULTING hierarchy ({parent.SoiRadius:R} m)");
 
         if (spawn.Plan is not { } plan) return;
 

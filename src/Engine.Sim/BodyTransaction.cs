@@ -278,8 +278,11 @@ public sealed class BodyTransaction
     /// <summary>
     /// Stages a μ change for <paramref name="body"/>. At commit time this
     /// runs <see cref="BodyStateController.SetMass"/>'s OWN eight-check
-    /// refusal predicate, byte-identical messages included, evaluated against
-    /// the pre-transaction hierarchy at the commit tick.
+    /// refusal predicate, byte-identical messages included, over the RESULT
+    /// hierarchy's membership — a child, grandchild or vessel the same
+    /// transaction removes or reparents away is not judged against a sphere
+    /// recomputed for a relationship the commit dissolves — with the
+    /// pre-transaction spheres and μ as its numbers.
     /// </summary>
     /// <exception cref="ArgumentException"><paramref name="body"/> is not a
     /// member of the committing controller's system, or already has a staged

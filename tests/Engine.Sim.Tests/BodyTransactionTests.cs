@@ -747,6 +747,256 @@ public class BodyTransactionTests
         Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
     }
 
+    // ---- (3c) the capture pass's membership view is the STAGED RESULT
+    // (13b whole-branch review, finding D) ----------------------------------
+
+    [Fact]
+    public void Commit_RemoveLunaAndHalveTerrasMass_CommitsInsteadOfRefusingOverTheRemovedChild()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"], luna = world["Luna"], sun = world["Sun"];
+        double halved = terra.GravitationalParameter / 2.0;
+        // The headline disruption: the moon is destroyed AND most of the
+        // parent's mass leaves with it, in ONE atomic transaction. Halving
+        // Terra's μ would strand a SURVIVING Luna (that is the refusal the
+        // test above pins), but Luna is not in the result hierarchy at all.
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(luna);
+        txn.SetMass(terra, halved);
+        world.Bodies.Commit(txn);
+
+        Assert.Throws<KeyNotFoundException>(() => world.System["Luna"]);
+        Assert.Empty(terra.Children);
+        AssertBitEqual(halved, terra.GravitationalParameter, "Terra mu");
+        AssertBitEqual(
+            LaplaceSoiRadius(terra.Orbit!.Value.SemiMajorAxis, halved,
+                sun.GravitationalParameter),
+            terra.SoiRadius, "Terra's recomputed SOI");
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
+    [Fact]
+    public void Commit_RemoveTheChildAVesselOrbits_DoesNotJudgeItAgainstThatChildsRecomputedSphere()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"], luna = world["Luna"];
+        // Apoapsis 5.0e7 m: inside Luna's live 6.62e7 m sphere, but OUTSIDE
+        // the ≈3.43e7 m sphere the capture pass recomputes for a Luna orbiting
+        // a twice-as-heavy Terra — check 5's exact trigger, aimed at a body
+        // the same transaction removes. §8.2 step 6 orphans the vessel, and
+        // ValidateVesselMembershipAgainstResult skips it for that very reason.
+        Vessel vessel = RegisterRailsVessel(world, luna, "Ranger", 5.0e7 / 1.05);
+        Assert.True(vessel.Orbit.ApoapsisRadius < luna.SoiRadius,
+            "the vessel must start comfortably inside Luna's LIVE sphere");
+
+        var log = new List<string>();
+        world.Bodies.VesselOrphaned += a => log.Add($"orphaned:{a.Vessel.Name}:{a.FormerParentName}");
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(luna);
+        txn.SetMass(terra, 2.0 * terra.GravitationalParameter);
+        world.Bodies.Commit(txn);
+
+        Assert.Same(terra, vessel.Parent);
+        Assert.Equal(["orphaned:Ranger:Luna"], log);
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
+    [Fact]
+    public void Commit_ShrinkingAParentUntilItsChildLeavesTheSphere_ReparentsInsteadOfRefusing()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"], luna = world["Luna"], sun = world["Sun"];
+        double t = world.Clock.CurrentSeconds;
+        OrbitalState before = luna.AbsoluteState(t);
+        // μ × 0.1 drops Terra's sphere to ≈3.68e8 m, under the ≈3.99e8 m Luna
+        // actually sits at, so §8.3's membership recompute hands Luna to the
+        // Sun and the result is validator-clean. The capture pass must judge
+        // Luna against its RESULT parent (the Sun), not re-derive it under
+        // Terra's new μ — where it is hyperbolic and check 1 refuses.
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetMass(terra, 0.1 * terra.GravitationalParameter);
+        world.Bodies.Commit(txn);
+
+        Assert.Same(sun, luna.Parent);
+        Assert.Contains(luna, sun.Children);
+        Assert.Empty(terra.Children);
+        OrbitalElements orbit = Assert.NotNull(luna.Orbit);
+        AssertBitEqual(sun.GravitationalParameter, orbit.GravitationalParameter, "Luna's new mu");
+        Assert.False(orbit.IsHyperbolic, "Luna's heliocentric orbit must be closed");
+        OrbitalState after = luna.AbsoluteState(t);
+        Assert.True((after.Position - before.Position).Length < 1e-9 * before.Position.Length,
+            "the reparent must not move Luna");
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
+    [Fact]
+    public void Commit_MassChangeOnABodyABodyIsReparentedUnder_JudgesItAgainstTheResultParent()
+    {
+        World world = NewWorld(WandererSystemJson, ticks: 0);
+        CelestialBody terra = world["Terra"], wanderer = world["Wanderer"];
+        double halved = terra.GravitationalParameter / 2.0;
+        // Terra has no LIVE children at all here — the Wanderer only becomes
+        // one through §8.3. Halving Terra's μ still leaves a 7.0e8 m sphere,
+        // well outside the Wanderer's 4.0e8 m Terra-relative apoapsis, so the
+        // adoption survives the mass change and the capture pass must derive
+        // the Wanderer from its RESULT-parent-relative state.
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetMass(terra, halved);
+        world.Bodies.Commit(txn);
+
+        Assert.Same(terra, wanderer.Parent);
+        OrbitalElements orbit = Assert.NotNull(wanderer.Orbit);
+        AssertBitEqual(halved, orbit.GravitationalParameter, "wanderer mu");
+        AssertBitEqual(
+            LaplaceSoiRadius(orbit.SemiMajorAxis, wanderer.GravitationalParameter, halved),
+            wanderer.SoiRadius, "wanderer SOI");
+        Assert.True(orbit.ApoapsisRadius < terra.SoiRadius,
+            $"the Wanderer's {orbit.ApoapsisRadius:R} m apoapsis must fit Terra's " +
+            $"{terra.SoiRadius:R} m sphere");
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
+    [Fact]
+    public void Commit_RemoveAGrandchild_DoesNotJudgeItAgainstItsParentsRecomputedSphere()
+    {
+        World world = NewWorld(BranchedSystemJson);
+        CelestialBody terra = world["Terra"], luna = world["Luna"], selenite = world["Selenite"];
+        // μ × 24 collapses Luna's sphere to ≈9.85e6 m, under Selenite's
+        // 1.01e7 m apoapsis — check 2's exact trigger. Selenite leaves in the
+        // same transaction, so the grandchild loop must not see it either.
+        Assert.True(selenite.Orbit!.Value.ApoapsisRadius < luna.SoiRadius,
+            "Selenite must start inside Luna's LIVE sphere");
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(selenite);
+        txn.SetMass(terra, 24.0 * terra.GravitationalParameter);
+        world.Bodies.Commit(txn);
+
+        Assert.Throws<KeyNotFoundException>(() => world.System["Selenite"]);
+        Assert.Empty(luna.Children);
+        Assert.Same(terra, luna.Parent);
+        Assert.True(luna.SoiRadius < selenite.Orbit!.Value.ApoapsisRadius,
+            $"Luna's sphere ({luna.SoiRadius:R} m) must have collapsed under the apoapsis " +
+            $"Selenite had ({selenite.Orbit!.Value.ApoapsisRadius:R} m), or this pins nothing");
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
+    [Fact]
+    public void Commit_RemovingAnUnrelatedBody_DoesNotExcuseAChildTheMassChangeWouldStrand()
+    {
+        World world = NewWorld(BranchedSystemJson);
+        CelestialBody terra = world["Terra"];
+        BodySnapshot[] before = Snapshot(world);
+
+        // Conservativeness pin: the staged-result view skips bodies the
+        // transaction ACTUALLY removes, and nothing else. Ares leaving does
+        // not make a stranded, surviving Luna acceptable.
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(world["Ares"]);
+        txn.SetMass(terra, terra.GravitationalParameter / 2.0);
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("Luna", ex.Message);
+        Assert.Contains("sphere of influence", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+    }
+
+    // ---- (3d) a staged spawn is bounded by the RESULT sphere ONLY
+    // (13b whole-branch review, finding E) ----------------------------------
+
+    [Fact]
+    public void Commit_MassChangeGrowsTheSphere_AllowsASpawnThatFitsTheResultingOne()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"];
+        double liveSoi = terra.SoiRadius;
+        // μ × 4 grows the Laplace sphere by 4^0.4 ≈ 1.741, to ≈1.61e9 m. The
+        // band sits between the live sphere and the resulting one: the staged
+        // spec check must measure it against the sphere Terra will HAVE.
+        var spec = new DebrisFieldSpec(
+            terra, Seed: 11UL, ParticleCount: 6, TotalMassKg: 1.0e12,
+            MinPeriapsis: 1.0e9, MaxApoapsis: 1.2e9, MaxInclination: 0.05,
+            MeanParticleRadius: 1.5, DragArea: 4.0);
+        Assert.True(spec.MaxApoapsis > liveSoi,
+            $"the band must overreach the LIVE sphere ({liveSoi:R} m) or this pins nothing");
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetMass(terra, 4.0 * terra.GravitationalParameter);
+        txn.SpawnDebris(spec);
+        world.Bodies.Commit(txn);
+
+        Assert.True(spec.MaxApoapsis < terra.SoiRadius,
+            $"the band must fit the RESULTING sphere ({terra.SoiRadius:R} m)");
+        DebrisField field = Assert.Single(world.Bodies.DebrisFields);
+        Assert.Equal(spec.ParticleCount, field.Particles.Count);
+        Assert.Same(terra, field.Parent);
+        Assert.Equal(1L, world.Bodies.Generation);
+        Assert.False(StarSystem.Validate(HierarchyJson(world.Bodies)).HasErrors);
+    }
+
+    [Fact]
+    public void Commit_MassChangeShrinksTheSphere_StillRefusesASpawnBeyondTheResultingOne()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"];
+        // The shrink direction, which the staged check already covered: the
+        // band fits Terra's LIVE 9.25e8 m sphere and overreaches the ≈7.01e8 m
+        // one a half-mass Terra has. (Luna leaves in the same transaction so
+        // the mass change itself is legal — finding D's fix.)
+        var spec = new DebrisFieldSpec(
+            terra, Seed: 12UL, ParticleCount: 6, TotalMassKg: 1.0e12,
+            MinPeriapsis: 7.5e8, MaxApoapsis: 8.0e8, MaxInclination: 0.05,
+            MeanParticleRadius: 1.5, DragArea: 4.0);
+        double liveSoi = terra.SoiRadius;
+        Assert.True(spec.MaxApoapsis < liveSoi, "the band must fit the LIVE sphere");
+        double halved = terra.GravitationalParameter / 2.0;
+        double resultSoi = LaplaceSoiRadius(
+            terra.Orbit!.Value.SemiMajorAxis, halved, world["Sun"].GravitationalParameter);
+        BodySnapshot[] before = Snapshot(world);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(world["Luna"]);
+        txn.SetMass(terra, halved);
+        txn.SpawnDebris(spec);
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("MaxApoapsis", ex.Message);
+        Assert.Contains("RESULTING hierarchy", ex.Message);
+        // The RESULT radius is the one it measured against, not the live one.
+        Assert.Contains($"{resultSoi:R}", ex.Message);
+        Assert.DoesNotContain($"{liveSoi:R}", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+    }
+
+    [Fact]
+    public void Commit_SpawnBeyondAnUnchangedSphere_StillRefusesAtomically()
+    {
+        World world = NewWorld();
+        CelestialBody terra = world["Terra"];
+        // Nothing moves the sphere, so live and result agree: the same
+        // refusal the non-transactional spawn path makes
+        // (DebrisSpawnTests.SpawnFieldInternal_MaxApoapsisAtOrBeyondParentSoi_
+        // RefusedAtomically) must still fire here.
+        var spec = new DebrisFieldSpec(
+            terra, Seed: 13UL, ParticleCount: 6, TotalMassKg: 1.0e12,
+            MinPeriapsis: 9.0e8, MaxApoapsis: 1.2e9, MaxInclination: 0.05,
+            MeanParticleRadius: 1.5, DragArea: 4.0);
+        BodySnapshot[] before = Snapshot(world);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SpawnDebris(spec);
+        InvalidOperationException ex =
+            Assert.Throws<InvalidOperationException>(() => world.Bodies.Commit(txn));
+        Assert.Contains("MaxApoapsis", ex.Message);
+        AssertUnchanged(world, before, generation: 0);
+    }
+
     [Fact]
     public void Commit_EmptyTransaction_IsRefused()
     {
