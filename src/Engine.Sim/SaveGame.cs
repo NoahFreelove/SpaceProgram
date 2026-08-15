@@ -558,10 +558,12 @@ public static class SaveGame
         string where = $"field[{fieldDto.Id}] particle[{particleDto.Id}]";
 
         // A particle cannot belong to a different body than the field that
-        // holds it — no per-particle reparenting exists yet (Debris.cs's own
-        // "not reachable yet" note on DebrisParticle.Parent), so a mismatch
-        // can only be hand-edited data, refused loudly rather than silently
-        // resolved against one name or the other.
+        // holds it — no per-particle reparenting exists, by ruling rather than
+        // by omission (DebrisParticle.Parent's own doc comment: §9.6's escape
+        // branch 13b takes is REMOVAL, precisely because this refusal means a
+        // particle cannot outlive its field's frame), so a mismatch can only be
+        // hand-edited data, refused loudly rather than silently resolved
+        // against one name or the other.
         if (particleDto.Parent != fieldDto.Parent)
             throw new InvalidDataException(
                 $"Debris {where}: parent '{particleDto.Parent}' does not match its field's " +

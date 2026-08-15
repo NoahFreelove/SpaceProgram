@@ -145,9 +145,19 @@ public sealed class DebrisParticle
     /// </summary>
     public int Id { get; private set; }
 
-    /// <summary>SOI parent this particle orbits (RAILS) or is integrated
-    /// relative to (PHYSICS). Reparenting across an SOI boundary is design
-    /// record §9.6 — not reachable yet; nothing mutates this in Task 4.</summary>
+    /// <summary>
+    /// SOI parent this particle orbits (RAILS) or is integrated relative to
+    /// (PHYSICS). NOTHING mutates this — a constructor-time fact, and
+    /// deliberately so: design record §9.6's escape rule reads "reparent if
+    /// there is a valid new parent, otherwise remove", and in 13b the reparent
+    /// branch has nowhere to put the particle. A field's own
+    /// <see cref="DebrisField.Parent"/> is <c>{ get; }</c>, <c>SaveGame</c>
+    /// refuses any saved particle whose parent differs from its field's, and
+    /// <see cref="Id"/> is unique only WITHIN a field — so a particle cannot
+    /// outlive its field's frame, and the branch 13b actually takes is REMOVAL
+    /// (<c>BodyStateController.ApplyDebrisSoiEscape</c>, which carries the full
+    /// reasoning and flags the choice for the architect's queue).
+    /// </summary>
     public CelestialBody Parent { get; private set; }
 
     /// <summary>RAILS or PHYSICS (no LANDED — see the enum's own docs).</summary>

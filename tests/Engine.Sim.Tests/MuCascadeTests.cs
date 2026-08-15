@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using Engine.Core;
 using Xunit;
@@ -1122,5 +1123,232 @@ public class MuCascadeTests
         AssertUnchanged(world, snapshot, generation: generationBeforeAttempt);
         AssertBitEqual(particleOrbitBefore, particle.Orbit, "particle orbit unchanged after refusal");
         Assert.Equal(DebrisMode.Rails, particle.Mode);
+    }
+
+    // ---- debris fields: SOI ESCAPE under a mu cut (design record §9.6,
+    // "Escaping the SOI: reparent if there is a valid new parent, otherwise
+    // remove"; 13b whole-branch review finding F) -------------------------
+    //
+    // P's sphere is deliberately TIGHT around the spawn band so a modest mu
+    // cut can shrink it below particle apoapses that the same cut has just
+    // loosened:
+    //   P.SOI = 1.0e10·(7.18e10/1e20)^0.4 = 2.19981e6 m, band [1.0e6, 2.0e6].
+    // P has no children and no vessels orbit it, so nothing else in the
+    // cascade can throw first or absorb the behavior under test.
+
+    private const string TightSoiDebrisSystemJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8,
+          "children": [
+            { "name": "P", "mu": 7.18e10, "radius": 1.0e4,
+              "orbit": { "a": 1.0e10, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+          ] }
+        """;
+
+    private static DebrisFieldSpec TightSoiSpec(CelestialBody parent, ulong seed, int count) =>
+        new(parent, seed, count, TotalMassKg: 10.0 * count,
+            MinPeriapsis: 1.0e6, MaxApoapsis: 2.0e6, MaxInclination: 0.2,
+            MeanParticleRadius: 1.0, DragArea: 1.0);
+
+    /// <summary>What §9.6's escape rule SHOULD decide for each live particle,
+    /// computed straight from the pre-change state exactly as the cascade's own
+    /// capture pass does: re-derive under μ′, then compare the apoapsis with the
+    /// RECOMPUTED sphere. Returns (survivor ids, escapee ids, re-derived
+    /// elements by id) so a test can pin the exact population AND the exact
+    /// orbits, not merely a count.</summary>
+    private static (List<int> Survivors, List<int> Escapees, Dictionary<int, OrbitalElements> Rederived)
+        ExpectedEscapes(World world, DebrisField field, CelestialBody body, double newMu, double t)
+    {
+        double newSoi = LaplaceSoiRadius(
+            body.Orbit!.Value.SemiMajorAxis, newMu, body.Parent!.GravitationalParameter);
+        List<int> survivors = [], escapees = [];
+        var rederived = new Dictionary<int, OrbitalElements>();
+        foreach (DebrisParticle particle in field.Particles)
+        {
+            OrbitalState state = OrbitalMechanics.ToStateVectors(particle.Orbit, t);
+            OrbitalElements elements = OrbitalMechanics.FromStateVectors(
+                state.Position, state.Velocity, newMu, t);
+            rederived[particle.Id] = elements;
+            if (elements.ApoapsisRadius < newSoi) survivors.Add(particle.Id);
+            else escapees.Add(particle.Id);
+        }
+        return (survivors, escapees, rederived);
+    }
+
+    private static void AssertEveryParticleInsideItsSphere(BodyStateController controller)
+    {
+        foreach (DebrisField field in controller.DebrisFields)
+            foreach (DebrisParticle particle in field.Particles)
+            {
+                if (particle.Mode != DebrisMode.Rails) continue;
+                Assert.True(particle.Orbit.ApoapsisRadius < field.Parent.SoiRadius,
+                    $"field {field.Id} particle {particle.Id} reaches " +
+                    $"{particle.Orbit.ApoapsisRadius:E6} m, at or beyond '{field.Parent.Name}'s " +
+                    $"sphere of influence ({field.Parent.SoiRadius:E6} m) — a rails particle out " +
+                    "there propagates in the wrong frame forever (design record §9.6)");
+            }
+    }
+
+    [Fact]
+    public void SetMass_MuCutStrandingSomeRailsParticles_RemovesExactlyThoseAndKeepsTheRestInside()
+    {
+        World world = NewWorld(TightSoiDebrisSystemJson);
+        CelestialBody p = world["P"];
+        world.Clock.Advance(4_321);
+        double t = world.Clock.CurrentSeconds;
+
+        DebrisField field = SpawnField(world.Bodies, TightSoiSpec(p, seed: 91UL, count: 8));
+        long generationBeforeSetMass = world.Bodies.Generation;
+
+        // A 10% mu cut: enough to loosen the particles' orbits AND shrink P's
+        // sphere past the widest of them, not enough to unbind them all.
+        const double newMu = 0.9 * 7.18e10;
+        (List<int> survivors, List<int> escapees, Dictionary<int, OrbitalElements> rederived) =
+            ExpectedEscapes(world, field, p, newMu, t);
+        // The fixture's whole point, asserted rather than assumed: this cut
+        // strands SOME particles and leaves others comfortably inside.
+        Assert.NotEmpty(escapees);
+        Assert.NotEmpty(survivors);
+
+        world.Bodies.SetMass(p, newMu);
+
+        // The stranded particles are gone; the rest are untouched by the
+        // removal and carry exactly the elements the cascade re-derived.
+        DebrisField live = Assert.Single(world.Bodies.DebrisFields);
+        Assert.Equal(survivors, live.Particles.Select(particle => particle.Id).ToList());
+        foreach (DebrisParticle particle in live.Particles)
+        {
+            Assert.Equal(DebrisMode.Rails, particle.Mode);
+            AssertBitEqual(rederived[particle.Id], particle.Orbit, $"particle {particle.Id} orbit");
+        }
+        AssertEveryParticleInsideItsSphere(world.Bodies);
+        Assert.Equal(generationBeforeSetMass + 1, world.Bodies.Generation);
+    }
+
+    [Fact]
+    public void SetMass_MuCutMakingEveryRailsParticleHyperbolic_RemovesThemAndDropsTheEmptiedField()
+    {
+        World world = NewWorld(TightSoiDebrisSystemJson);
+        CelestialBody p = world["P"];
+        world.Clock.Advance(2_468);
+        double t = world.Clock.CurrentSeconds;
+
+        DebrisField field = SpawnField(world.Bodies, TightSoiSpec(p, seed: 92UL, count: 6));
+        long generationBeforeSetMass = world.Bodies.Generation;
+
+        // A hundred-fold mu cut: every particle's re-derived conic is OPEN
+        // (apoapsis +infinity, the widest possible "at or beyond the sphere"),
+        // which is the case the band cannot even represent — MaxRadius caps at
+        // the parent's SOI.
+        const double newMu = 7.18e8;
+        (_, List<int> escapees, _) = ExpectedEscapes(world, field, p, newMu, t);
+        Assert.Equal(field.Particles.Count, escapees.Count);
+        foreach (DebrisParticle particle in field.Particles)
+        {
+            OrbitalState state = OrbitalMechanics.ToStateVectors(particle.Orbit, t);
+            Assert.True(OrbitalMechanics.FromStateVectors(
+                state.Position, state.Velocity, newMu, t).IsHyperbolic);
+        }
+
+        world.Bodies.SetMass(p, newMu);
+
+        // Every particle escaped, so the field itself is gone — the same
+        // "never left as an empty husk" rule cap culling already follows.
+        Assert.Empty(world.Bodies.DebrisFields);
+        Assert.Equal(generationBeforeSetMass + 1, world.Bodies.Generation);
+    }
+
+    [Fact]
+    public void SetMass_MassChangeStrandingNothing_LeavesEveryParticleExactlyAsBefore()
+    {
+        // The regression pin for finding F's fix: a mass change that strands
+        // nothing must be bit-for-bit what it was before the escape rule
+        // existed — same population, same ids, same re-derived elements.
+        World world = NewWorld(TightSoiDebrisSystemJson);
+        CelestialBody p = world["P"];
+        world.Clock.Advance(7_777);
+        double t = world.Clock.CurrentSeconds;
+
+        DebrisField field = SpawnField(world.Bodies, TightSoiSpec(p, seed: 93UL, count: 8));
+        List<int> idsBefore = field.Particles.Select(particle => particle.Id).ToList();
+
+        // A mu RAISE: orbits tighten and the sphere grows, so nothing can
+        // possibly reach it.
+        const double newMu = 1.05 * 7.18e10;
+        (List<int> survivors, List<int> escapees, Dictionary<int, OrbitalElements> rederived) =
+            ExpectedEscapes(world, field, p, newMu, t);
+        Assert.Empty(escapees);
+
+        world.Bodies.SetMass(p, newMu);
+
+        DebrisField live = Assert.Single(world.Bodies.DebrisFields);
+        Assert.Same(field, live);
+        Assert.Equal(idsBefore, live.Particles.Select(particle => particle.Id).ToList());
+        Assert.Equal(survivors, idsBefore);
+        foreach (DebrisParticle particle in live.Particles)
+            AssertBitEqual(rederived[particle.Id], particle.Orbit, $"particle {particle.Id} orbit");
+        AssertEveryParticleInsideItsSphere(world.Bodies);
+    }
+
+    [Fact]
+    public void SetMass_AfterAStrandingMuCut_SaveLoadRoundTripsWithABandThatStillCoversEveryParticle()
+    {
+        World world = NewWorld(TightSoiDebrisSystemJson);
+        CelestialBody p = world["P"];
+        world.Clock.Advance(1_357);
+
+        DebrisField field = SpawnField(world.Bodies, TightSoiSpec(p, seed: 94UL, count: 8));
+        int spawnedCount = field.Particles.Count;
+
+        world.Bodies.SetMass(p, 0.9 * 7.18e10);
+        DebrisField live = Assert.Single(world.Bodies.DebrisFields);
+        Assert.True(live.Particles.Count < spawnedCount, "fixture: nothing was stranded");
+
+        // f4165f7's load-time band-coverage validation is the assertion that
+        // matters here: a saved band that does not cover every RAILS particle
+        // it is saved with is REFUSED, so this round trip only passes if the
+        // escape rule left field and band consistent.
+        string first = SaveGame.Save(world.System, world.Clock, world.Vessels, world.Bodies);
+        SaveGame.LoadResult loaded = SaveGame.Load(first);
+        string second = SaveGame.Save(
+            loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController);
+        Assert.Equal(first, second);
+
+        DebrisField reloaded = Assert.Single(loaded.BodyController.DebrisFields);
+        Assert.Equal(live.Particles.Count, reloaded.Particles.Count);
+        AssertEveryParticleInsideItsSphere(loaded.BodyController);
+    }
+
+    [Fact]
+    public void Commit_StagedMassChangeStrandingRailsParticles_AppliesTheSameEscapeRule()
+    {
+        // The transactional half of the same fix: SetMass and Commit share the
+        // capture/apply machinery, so the escape rule must reach both.
+        World world = NewWorld(TightSoiDebrisSystemJson);
+        CelestialBody p = world["P"];
+        world.Clock.Advance(8_642);
+        double t = world.Clock.CurrentSeconds;
+
+        DebrisField field = SpawnField(world.Bodies, TightSoiSpec(p, seed: 95UL, count: 8));
+        long generationBeforeCommit = world.Bodies.Generation;
+
+        const double newMu = 0.9 * 7.18e10;
+        (List<int> survivors, List<int> escapees, Dictionary<int, OrbitalElements> rederived) =
+            ExpectedEscapes(world, field, p, newMu, t);
+        Assert.NotEmpty(escapees);
+        Assert.NotEmpty(survivors);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.SetMass(p, newMu);
+        world.Bodies.Commit(txn);
+
+        DebrisField live = Assert.Single(world.Bodies.DebrisFields);
+        Assert.Equal(survivors, live.Particles.Select(particle => particle.Id).ToList());
+        foreach (DebrisParticle particle in live.Particles)
+            AssertBitEqual(rederived[particle.Id], particle.Orbit, $"particle {particle.Id} orbit");
+        AssertEveryParticleInsideItsSphere(world.Bodies);
+        // ONE bump for the whole transaction (§8.2 step 7), escape removals
+        // included.
+        Assert.Equal(generationBeforeCommit + 1, world.Bodies.Generation);
     }
 }

@@ -38,7 +38,47 @@ public class OrphaningTests
               ] } ] }
         """;
 
+    // Root <- Planet <- {MoonM, MoonN}: the SIBLING fixture the whole-branch
+    // review's finding G needs. Numbers are chosen so a vessel at MoonM sits
+    // spatially INSIDE MoonN's sphere while MoonM's own centre stays outside
+    // it (so the pre-commit hierarchy is itself ordinary):
+    //   Planet.SOI = 1.0e10·(1e16/1e20)^0.4 = 2.51188e8 m
+    //   MoonM.SOI  = 5.04e7·(1e12/1e16)^0.4 = 1.26599e6 m
+    //   MoonN.SOI  = 6.00e7·(1e14/1e16)^0.4 = 9.50946e6 m
+    // Both moons are circular, coplanar and at mean anomaly 0, so at t = 0
+    // they sit on +x at 5.04e7 m and 6.00e7 m: 9.60e6 m apart, i.e. MoonM is
+    // 9.06e4 m OUTSIDE MoonN's sphere, while a vessel 2.0e5 m up the +x face
+    // of MoonM is 9.40e6 m from MoonN — 1.09e5 m INSIDE it.
+    private const string TwoMoonSystemJson = """
+        { "name": "Root", "mu": 1.0e20, "radius": 5.0e8,
+          "children": [
+            { "name": "Planet", "mu": 1.0e16, "radius": 1.0e6,
+              "orbit": { "a": 1.0e10, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                         "meanAnomalyAtEpoch": 0, "epoch": 0 },
+              "children": [
+                { "name": "MoonM", "mu": 1.0e12, "radius": 2.0e5,
+                  "orbit": { "a": 5.04e7, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 },
+                  "rotation": { "period": 3600.0, "epochAngle": 0.0, "epoch": 0.0 } },
+                { "name": "MoonN", "mu": 1.0e14, "radius": 3.0e5,
+                  "orbit": { "a": 6.0e7, "e": 0.0, "i": 0, "raan": 0, "argPe": 0,
+                             "meanAnomalyAtEpoch": 0, "epoch": 0 } }
+              ] } ] }
+        """;
+
     private sealed record World(StarSystem System, SimClock Clock, SimulationModeController Vessels)
+    {
+        public CelestialBody this[string name] => System[name];
+    }
+
+    /// <summary>A world with the BODY chokepoint too — the finding-G tests go
+    /// through <see cref="BodyStateController.Commit"/> rather than calling
+    /// <see cref="SimulationModeController.OrphanVessel"/> directly, because
+    /// the defect is in how the COMMIT resolves the new parent, not in what
+    /// OrphanVessel does once it is handed one.</summary>
+    private sealed record CommitWorld(
+        StarSystem System, SimClock Clock, SimulationModeController Vessels,
+        BodyStateController Bodies)
     {
         public CelestialBody this[string name] => System[name];
     }
@@ -49,6 +89,15 @@ public class OrphaningTests
         var clock = new SimClock(0.02);
         var vessels = new SimulationModeController(clock);
         return new World(system, clock, vessels);
+    }
+
+    private static CommitWorld NewCommitWorld(string json)
+    {
+        StarSystem system = StarSystem.LoadFromJson(json);
+        var clock = new SimClock(0.02);
+        var vessels = new SimulationModeController(clock);
+        return new CommitWorld(system, clock, vessels,
+            new BodyStateController(system, clock, vessels, 0UL));
     }
 
     // ---- reflection helpers (house pattern; no InternalsVisibleTo) --------
@@ -451,5 +500,127 @@ public class OrphaningTests
             "expected SetParentInternal(null) severance to break continuity — if this now " +
             "passes, OrphanVessel's composition strategy changed and this pin (and its doc " +
             "comment) need to be revisited.");
+    }
+
+    // ---- (8) whole-branch review, finding G: the commit must resolve an
+    // orphan's new parent with the SOI-MEMBERSHIP predicate, not a bare
+    // surviving-ANCESTOR walk (design record §12 "find the new SOI parent";
+    // OrphanVessel's own doc comment: "the same predicate UpdateSoiParent
+    // uses internally") -------------------------------------------------------
+
+    private static Vessel RegisterRailsVessel(
+        CommitWorld world, CelestialBody parent, string name,
+        double semiMajorAxis, double meanAnomalyAtEpoch)
+    {
+        var elements = new OrbitalElements(
+            semiMajorAxis, 0.0, 0.0, 0.0, 0.0, meanAnomalyAtEpoch,
+            world.Clock.CurrentSeconds, parent.GravitationalParameter);
+        var vessel = new Vessel(name, parent, elements);
+        world.Vessels.Register(vessel);
+        return vessel;
+    }
+
+    private static OrbitalState AbsoluteVia(CelestialBody parent, Vessel vessel, double t)
+    {
+        OrbitalState parentState = parent.AbsoluteState(t);
+        OrbitalState local = vessel.ParentRelativeState(t);
+        return new OrbitalState(
+            parentState.Position + local.Position, parentState.Velocity + local.Velocity);
+    }
+
+    /// <summary>
+    /// The defect: a vessel whose parent is removed but which sits INSIDE a
+    /// surviving SIBLING's sphere of influence must be handed to that sibling,
+    /// not to the nearest surviving ANCESTOR. Handing it to the grandparent
+    /// fires <see cref="BodyStateController.VesselOrphaned"/> with state
+    /// relative to the wrong SOI owner and leaves the (now PHYSICS) vessel
+    /// integrating under the wrong μ until the end-of-chunk
+    /// <see cref="SimulationModeController.UpdateSoiParent"/> safety net
+    /// notices.
+    /// </summary>
+    [Fact]
+    public void Commit_OrphanInsideSurvivingSiblingsSoi_HandsVesselToTheSiblingNotTheGrandparent()
+    {
+        CommitWorld world = NewCommitWorld(TwoMoonSystemJson);
+        CelestialBody moonM = world["MoonM"], moonN = world["MoonN"], planet = world["Planet"];
+        double t = world.Clock.CurrentSeconds;
+
+        // LANDED on MoonM's +x face, which is where the fixture puts a vessel
+        // inside MoonN's sphere. Registered rails first, exactly as
+        // RegisterLandedVessel does, then EnterLanded.
+        Vessel lander = RegisterRailsVessel(
+            world, moonM, "Lander", moonM.Radius * 2.0, meanAnomalyAtEpoch: 0.0);
+        EnterLanded(lander, new Vec3d(moonM.Radius, 0.0, 0.0), touchdownSpeed: 3.5);
+        Assert.Equal(VesselMode.Landed, lander.Mode);
+
+        // The fixture's whole point, asserted rather than assumed: the vessel
+        // IS inside MoonN's sphere, and MoonM's own centre is NOT.
+        OrbitalState before = AbsoluteVia(moonM, lander, t);
+        double vesselToN = (before.Position - moonN.AbsolutePosition(t)).Length;
+        double moonMToN = (moonM.AbsolutePosition(t) - moonN.AbsolutePosition(t)).Length;
+        Assert.True(vesselToN < moonN.SoiRadius,
+            $"fixture: vessel is {vesselToN:E6} m from MoonN, outside its SOI {moonN.SoiRadius:E6} m");
+        Assert.True(moonMToN > moonN.SoiRadius,
+            $"fixture: MoonM is {moonMToN:E6} m from MoonN, inside its SOI {moonN.SoiRadius:E6} m");
+        // …and pin (k)'s ω×r term is genuinely present.
+        Assert.True(before.Velocity.Length > 0.0);
+
+        var orphaned = new List<VesselOrphanedEventArgs>();
+        world.Bodies.VesselOrphaned += orphaned.Add;
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(moonM);
+        world.Bodies.Commit(txn);
+
+        Assert.Equal(VesselMode.Physics, lander.Mode);
+        Assert.Same(moonN, lander.Parent);
+        Assert.NotSame(planet, lander.Parent);
+
+        // Absolute state (including ω×r) conserved through the handoff, now
+        // measured in MoonN's frame.
+        OrbitalState after = AbsoluteVia(moonN, lander, t);
+        AssertContinuous(before, after, "sibling orphan");
+
+        // …and the event reports the sibling's frame, not the grandparent's.
+        VesselOrphanedEventArgs args = Assert.Single(orphaned);
+        Assert.Same(lander, args.Vessel);
+        Assert.Equal("MoonM", args.FormerParentName);
+        OrbitalState relativeToN = lander.ParentRelativeState(t);
+        Assert.Equal(relativeToN.Position, args.NewParentRelativeState.Position);
+        Assert.Equal(relativeToN.Velocity, args.NewParentRelativeState.Velocity);
+    }
+
+    /// <summary>
+    /// The other half of the same predicate, pinned so the fix above cannot
+    /// quietly reroute the ordinary case: a vessel that no surviving sibling
+    /// covers still goes to the grandparent, exactly as the ancestor walk did.
+    /// </summary>
+    [Fact]
+    public void Commit_OrphanCoveredByNoSurvivingSibling_StillGoesToTheGrandparent()
+    {
+        CommitWorld world = NewCommitWorld(TwoMoonSystemJson);
+        CelestialBody moonM = world["MoonM"], moonN = world["MoonN"], planet = world["Planet"];
+        double t = world.Clock.CurrentSeconds;
+
+        // Mean anomaly π on a circular orbit puts the vessel on MoonM's ANTI-N
+        // face, 1.2e6 m out: 1.08e7 m from MoonN, outside its 9.51e6 m sphere,
+        // while still inside MoonM's own 1.266e6 m sphere.
+        Vessel prober = RegisterRailsVessel(
+            world, moonM, "Prober", 1.2e6, meanAnomalyAtEpoch: Math.PI);
+
+        OrbitalState before = AbsoluteVia(moonM, prober, t);
+        double vesselToN = (before.Position - moonN.AbsolutePosition(t)).Length;
+        Assert.True(vesselToN > moonN.SoiRadius,
+            $"fixture: vessel is {vesselToN:E6} m from MoonN, inside its SOI {moonN.SoiRadius:E6} m");
+        Assert.True(prober.Orbit.ApoapsisRadius < moonM.SoiRadius);
+
+        BodyTransaction txn = world.Bodies.BeginTransaction();
+        txn.RemoveBody(moonM);
+        world.Bodies.Commit(txn);
+
+        Assert.Equal(VesselMode.Physics, prober.Mode);
+        Assert.Same(planet, prober.Parent);
+        OrbitalState after = AbsoluteVia(planet, prober, t);
+        AssertContinuous(before, after, "grandparent orphan");
     }
 }

@@ -725,40 +725,11 @@ internal sealed class StagedHierarchy
         foreach (Node node in _preOrder)
         {
             if (node.Parent is null) continue;
-            Node current = node.Parent;
-            bool settled = false;
-            for (int hop = 0; hop < MaxSoiHops; hop++)
-            {
-                if (current.Parent is not null &&
-                    (node.AbsolutePosition - current.AbsolutePosition).Length > current.SoiRadius)
-                {
-                    current = current.Parent;
-                    continue;
-                }
-                Node? descend = null;
-                foreach (Node candidate in current.Children)
-                {
-                    if (ReferenceEquals(candidate, node) || IsDescendantOf(candidate, node))
-                        continue;
-                    if ((node.AbsolutePosition - candidate.AbsolutePosition).Length
-                        < candidate.SoiRadius)
-                    {
-                        descend = candidate;
-                        break;
-                    }
-                }
-                if (descend is null)
-                {
-                    settled = true;
-                    break;
-                }
-                current = descend;
-            }
-            if (!settled)
-                throw BodyTransaction.Refused(
+            Node settled = ResolveSoiParent(node.Parent, node.AbsolutePosition, exclude: node)
+                ?? throw BodyTransaction.Refused(
                     $"the sphere-of-influence walk for '{node.Body.Name}' did not settle in " +
                     $"{MaxSoiHops} hops — the resulting hierarchy's spheres are suspect");
-            proposals.Add((node, current));
+            proposals.Add((node, settled));
         }
 
         RefuseCycles(proposals);
@@ -786,6 +757,66 @@ internal sealed class StagedHierarchy
         }
         if (rewired)
             RebuildPreOrder();
+    }
+
+    /// <summary>
+    /// THE SOI-membership walk over the staged RESULT hierarchy, in one place:
+    /// leave a sphere you are outside of, descend into a child's sphere you are
+    /// inside of, repeat until stable — <see cref="SimulationModeController.UpdateSoiParent"/>'s
+    /// own predicate, evaluated against the frozen absolute snapshot
+    /// <see cref="RecomputeSoiMembership"/> composed.
+    /// </summary>
+    /// <param name="start">Where the walk begins: a body's staged parent for
+    /// §8.3 reparenting, and the nearest SURVIVING ancestor for §12's orphan
+    /// resolution.</param>
+    /// <param name="absolutePosition">The point whose membership is being
+    /// resolved, in the same staged absolute frame as
+    /// <see cref="Node.AbsolutePosition"/>.</param>
+    /// <param name="exclude">A node (and its whole subtree) that may not be
+    /// proposed as the answer — the body being placed, for §8.3, since "your
+    /// own moon swallowed you" is the cycle §8.3 forbids rather than a
+    /// reparent. Null for a vessel, which owns no subtree.</param>
+    /// <returns>The settled node, or null if the walk did not stabilize within
+    /// <see cref="MaxSoiHops"/> — the caller decides how to phrase that
+    /// refusal.</returns>
+    /// <remarks>
+    /// Shared by §8.3 (bodies) and <see cref="BodyStateController.Commit"/>'s
+    /// §12 orphan resolution (vessels), so the two can never drift: the
+    /// commit used to hand an orphan to the nearest surviving ANCESTOR, which
+    /// silently skipped a surviving SIBLING whose sphere the vessel was
+    /// actually sitting in, contradicting both §12's "find the new SOI parent"
+    /// and <see cref="SimulationModeController.OrphanVessel"/>'s own promise of
+    /// "the same predicate UpdateSoiParent uses internally" (13b whole-branch
+    /// review, finding G). Removed bodies cannot be candidates for free: they
+    /// are not in this tree at all.
+    /// </remarks>
+    internal Node? ResolveSoiParent(Node start, in Vec3d absolutePosition, Node? exclude)
+    {
+        Node current = start;
+        for (int hop = 0; hop < MaxSoiHops; hop++)
+        {
+            if (current.Parent is not null &&
+                (absolutePosition - current.AbsolutePosition).Length > current.SoiRadius)
+            {
+                current = current.Parent;
+                continue;
+            }
+            Node? descend = null;
+            foreach (Node candidate in current.Children)
+            {
+                if (exclude is not null
+                    && (ReferenceEquals(candidate, exclude) || IsDescendantOf(candidate, exclude)))
+                    continue;
+                if ((absolutePosition - candidate.AbsolutePosition).Length < candidate.SoiRadius)
+                {
+                    descend = candidate;
+                    break;
+                }
+            }
+            if (descend is null) return current;
+            current = descend;
+        }
+        return null;
     }
 
     private static bool IsDescendantOf(Node candidate, Node ancestor)

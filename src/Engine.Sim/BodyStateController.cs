@@ -546,7 +546,13 @@ public sealed class BodyStateController
     /// captured and re-derived exactly like a rails vessel, not treated as
     /// cosmetic: a particle whose re-derived state has no representable
     /// conic refuses the WHOLE call, same as a child body or rails vessel
-    /// would (see <see cref="Rederive"/>). PHYSICS-mode particles need
+    /// would (see <see cref="Rederive"/>). A particle whose re-derived orbit
+    /// REACHES the recomputed sphere is not refused but REMOVED — design
+    /// record §9.6's SOI-escape rule, applied where the cascade creates the
+    /// escape (13b whole-branch review, finding F); see
+    /// <see cref="ApplyDebrisSoiEscape"/> for the rule and for why the "reparent
+    /// if there is a valid new parent" branch is not reachable in 13b.
+    /// PHYSICS-mode particles need
     /// nothing — their state vectors are already authoritative and
     /// untouched by a parent μ change. Fields parented to a CHILD of
     /// <paramref name="body"/> or to <paramref name="body"/>'s own parent
@@ -642,11 +648,13 @@ public sealed class BodyStateController
         CelestialBody Body,
         double NewMu,
         double NewSoiRadius,
+        double EscapeSoiRadius,
         (CelestialBody Body, OrbitalElements Elements, double SoiRadius, Vec3d Position)[] Children,
         List<(Vessel Vessel, OrbitalElements Elements)> RailsAroundBody,
         List<(Vessel Vessel, OrbitalElements Elements)> PhysicsDisplayOrbit,
         List<(Vessel Vessel, OrbitalElements Elements)> LandedDisplayOrbit,
-        List<(DebrisField Field, DebrisParticle Particle, OrbitalElements Elements)> RailsParticles);
+        List<(DebrisField Field, DebrisParticle Particle, OrbitalElements Elements)> RailsParticles,
+        List<(DebrisField Field, DebrisParticle Particle)> EscapedParticles);
 
     /// <summary>
     /// <see cref="SetMass"/>'s steps 1 and 2 — capture every affected state at
@@ -725,6 +733,26 @@ public sealed class BodyStateController
             ? CelestialBody.LaplaceSoiRadius(
                 body.Orbit!.Value.SemiMajorAxis, newMu, bodyParent.GravitationalParameter)
             : double.PositiveInfinity;
+
+        // The sphere §9.6's DEBRIS escape rule is decided against, and the one
+        // this body's sphere is actually written to (13b whole-branch review,
+        // finding F). It differs from `newSoiRadius` only inside a commit, and
+        // only for the layering reason this method's remarks already state:
+        // `newSoiRadius` is built from PRE-transaction numbers (the live `a`,
+        // the live parent's mu), while a staged node carries the sphere the
+        // body will actually HAVE once the commit lands — the staged `a`, the
+        // staged parent's mu, and §8.3's own reparenting. A refusal may be
+        // conservative and layered (ValidateVesselMembershipAgainstResult is
+        // the catch-all); an ACTION may not. Removing a particle against a
+        // sphere the commit does not end up with would delete the wrong rocks
+        // in one direction and leave the widen-only band unable to cover the
+        // survivors in the other, so the escape rule and the sphere the band
+        // caps against are deliberately the SAME number. Writing it here is not
+        // a behavior change on either path: on the single-mutation path there
+        // is no staged view and the two are identical, and inside a commit the
+        // final pre-order pass writes this exact staged value again a few steps
+        // later (see Commit's "FINAL authority" remark).
+        double escapeSoiRadius = resultNode?.SoiRadius ?? newSoiRadius;
 
         // Position is kept alongside the derived elements: it is the centre of
         // this child's recomputed sphere, in the SAME body-relative frame as
@@ -878,8 +906,32 @@ public sealed class BodyStateController
         // transaction removes — StagedHierarchy.CheckOperationConflicts
         // refuses "removed AND mass-changed" outright. A field whose parent
         // leaves the system is Commit's own separate refusal.
+        //
+        // SOI ESCAPE (design record §9.6, 13b whole-branch review finding F).
+        // The same cut that loosens a particle's orbit SHRINKS the sphere it
+        // lives in, and the two move apart fast: a particle whose re-derived
+        // apoapsis reaches `escapeSoiRadius` has left the body's sphere, and
+        // nothing downstream would ever notice — DebrisParticle.Parent is
+        // never mutated, no rails particle is ever radius-tested against its
+        // parent's sphere the way UpdateSoiParent tests a vessel, and the
+        // field's widen-only band CAPS at Parent.SoiRadius so it cannot even
+        // represent the particle's reach (DebrisField.MaxRadius). It would
+        // simply propagate in the wrong frame forever, invisible to the
+        // broadphase. §9.6 rules this case: "reparent if there is a valid new
+        // parent, otherwise remove"; ApplyDebrisSoiEscape, which consumes this
+        // list, carries the reasoning for why REMOVE is the only branch 13b's
+        // ruled structures can take — and flags that choice for the architect.
+        //
+        // Strict `<` (written as !(ok), so a NaN apoapsis escapes rather than
+        // surviving) is the same bound the house invariant is stated in
+        // everywhere else: ValidateDebrisSpec refuses a spawn whose MaxApoapsis
+        // is not strictly under the parent's sphere, and the child-body check
+        // above refuses at apoapsis == sphere too. An open conic falls out of
+        // the same comparison with ApoapsisRadius == +infinity, which is
+        // exactly right: a hyperbolic particle is leaving, definitively.
         List<(DebrisField Field, DebrisParticle Particle, OrbitalElements Elements)>
             railsParticlesAroundBody = [];
+        List<(DebrisField Field, DebrisParticle Particle)> escapedParticles = [];
         foreach (DebrisField field in _debrisFields)
         {
             if (!ReferenceEquals(field.Parent, body)) continue;
@@ -889,7 +941,10 @@ public sealed class BodyStateController
                 OrbitalState state = OrbitalMechanics.ToStateVectors(particle.Orbit, t);
                 OrbitalElements elements = Rederive(
                     state, newMu, t, body, $"debris particle {particle.Id} in field {field.Id}");
-                railsParticlesAroundBody.Add((field, particle, elements));
+                if (!(elements.ApoapsisRadius < escapeSoiRadius))
+                    escapedParticles.Add((field, particle));
+                else
+                    railsParticlesAroundBody.Add((field, particle, elements));
             }
         }
 
@@ -1013,13 +1068,13 @@ public sealed class BodyStateController
             RequireConstructorSemantics(body, newMu, child, childSoiRadius);
 
         return new MassChangeCapture(
-            body, newMu, newSoiRadius, children, railsAroundBody,
-            physicsDisplayOrbit, landedDisplayOrbit, railsParticlesAroundBody);
+            body, newMu, newSoiRadius, escapeSoiRadius, children, railsAroundBody,
+            physicsDisplayOrbit, landedDisplayOrbit, railsParticlesAroundBody, escapedParticles);
     }
 
     /// <summary>
-    /// <see cref="SetMass"/>'s steps 3, 4, 4.5 and 4.75 — the application of a
-    /// capture that already passed every check. Every derivation is done and
+    /// <see cref="SetMass"/>'s steps 3, 4, 4.5, 4.75 and 4.9 — the application
+    /// of a capture that already passed every check. Every derivation is done and
     /// validated, every vessel is registered, and the mutators are dumb
     /// setters, so no guard below can fire; the caller owns the
     /// <see cref="Generation"/> bump and the re-prediction (once per
@@ -1037,7 +1092,12 @@ public sealed class BodyStateController
             child.SetOrbitInternal(elements);
             child.SetSoiRadiusInternal(childSoiRadius);
         }
-        body.SetSoiRadiusInternal(capture.NewSoiRadius);
+        // EscapeSoiRadius, not NewSoiRadius: identical on the single-mutation
+        // path, and inside a commit it is the value the staged result already
+        // decided this body ends up with — the same number the debris escape
+        // rule below was evaluated against and the same number the field band
+        // caps its widening at. See CaptureMassChange's own remark on the two.
+        body.SetSoiRadiusInternal(capture.EscapeSoiRadius);
         // ---- step 4: rails vessels, and step 4.5's PHYSICS/LANDED display
         // orbit right below it, BOTH through the VESSEL chokepoint — this
         // class never touches Vessel's internals directly (Invariant 7);
@@ -1073,6 +1133,75 @@ public sealed class BodyStateController
         foreach ((DebrisField field, DebrisParticle particle, OrbitalElements elements)
                  in capture.RailsParticles)
             field.RewriteRailsOrbitInternal(particle, elements);
+        ApplyDebrisSoiEscape(capture);
+    }
+
+    /// <summary>
+    /// Step 4.9 — design record §9.6's SOI-escape rule for the RAILS debris
+    /// particles a mass change stranded outside the recomputed sphere (13b
+    /// whole-branch review, finding F). The set was decided during capture (see
+    /// the escape test there); this is the structural half, which is
+    /// <see cref="BodyStateController"/>'s by B7.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <b>REMOVE, not reparent — a deliberate, flagged choice for the review
+    /// queue.</b> §9.6 reads "reparent if there is a valid new parent,
+    /// otherwise remove", and the else-branch is what 13b's ruled structures
+    /// actually permit. A reparent would have to MOVE the particle into a field
+    /// parented to the new body, because a particle cannot outlive its field's
+    /// frame: <see cref="DebrisField.Parent"/> is <c>{ get; }</c> (addendum
+    /// §5.2's verbatim shape), <c>SaveGame</c> REFUSES any saved particle whose
+    /// parent differs from its field's, and <see cref="DebrisParticle.Id"/> is
+    /// unique only WITHIN a field, so moving one into an existing field on the
+    /// grandparent collides with that field's own ids. The remaining option —
+    /// synthesizing a NEW field around the new parent — is a debris SPAWN, and
+    /// B8 rules that structural change exists only inside transactions, so
+    /// <see cref="SetMass"/> may not do it; doing it only on the commit path
+    /// would also mean inventing an unratified id/seed policy for a field
+    /// nobody staged. Removal is the branch §9.6 itself sanctions, it is what
+    /// cap culling already does to particles the engine cannot keep, and it
+    /// leaves the band invariant trivially intact (removal can only shrink the
+    /// true hull). If the architect wants genuine reparenting, it needs a ruled
+    /// home for the arriving particles — that decision is not the contractor's
+    /// to invent.
+    /// </para>
+    /// <para>
+    /// PHYSICS-mode particles are out of scope here for the same reason they
+    /// are out of scope for the re-derivation itself: their state vectors are
+    /// authoritative and untouched by a parent μ change, and they only exist
+    /// inside a vessel's collision bubble, which
+    /// <see cref="SimulationModeController"/>'s per-substep pass owns.
+    /// </para>
+    /// <para>
+    /// Order is the existing fixed one — <see cref="_debrisFields"/> in spawn
+    /// (field-id) order, then each field's particles in ascending
+    /// <see cref="DebrisParticle.Id"/> — because the capture loop that built
+    /// the list walked exactly that (Invariant 6). Each removal cancels the
+    /// particle's armed forced entry first, the same pairing
+    /// <see cref="CullDebrisToCapInternal"/> uses and for the same reason (a
+    /// scheduler entry closing over a particle nothing holds any more splits
+    /// chunks at a tick with nothing to do). A field emptied by escape is
+    /// dropped entirely, never left as a husk; that — and only that — changes
+    /// the field SET the band warp rule reads through
+    /// <see cref="SimulationModeController.AttachDebrisSource"/>'s closure, so
+    /// the vessel band re-prediction runs exactly when it can matter. (A commit
+    /// re-predicts unconditionally at the end anyway; that call is documented
+    /// as a cheap idempotent no-op, so the overlap costs nothing.)
+    /// </para>
+    /// </remarks>
+    private void ApplyDebrisSoiEscape(in MassChangeCapture capture)
+    {
+        if (capture.EscapedParticles.Count == 0) return;
+        foreach ((DebrisField field, DebrisParticle particle) in capture.EscapedParticles)
+        {
+            _vessels.CancelDebrisEntryInternal(particle);
+            field.RemoveParticleByIdInternal(particle.Id);
+        }
+        int fieldsBefore = _debrisFields.Count;
+        _debrisFields.RemoveAll(field => field.Particles.Count == 0);
+        if (_debrisFields.Count != fieldsBefore)
+            _vessels.RepredictDebrisBands();
     }
 
     /// <summary>Elements from a captured state under the new μ, with any
@@ -1664,7 +1793,13 @@ public sealed class BodyStateController
     /// UNIQUELY causes: a vessel whose parent LEAVES THE SYSTEM is orphaned
     /// here, because nothing else could ever repair it; a vessel whose parent
     /// merely moved keeps its parent-relative state and needs nothing
-    /// (Invariant 3).
+    /// (Invariant 3). The orphan's new parent is resolved with
+    /// <see cref="StagedHierarchy.ResolveSoiParent"/> — §12's "find the new SOI
+    /// parent", the same predicate §8.3 applies to bodies and
+    /// <see cref="SimulationModeController.UpdateSoiParent"/> to vessels,
+    /// against the RESULT hierarchy. It used to be a bare surviving-ANCESTOR
+    /// walk, which handed a vessel sitting inside a surviving SIBLING's sphere
+    /// to the grandparent instead (13b whole-branch review, finding G).
     /// </para>
     /// <para>
     /// <b>The residual throws past the first mutation</b> (the same honesty
@@ -1820,14 +1955,45 @@ public sealed class BodyStateController
         {
             CelestialBody formerParent = vessel.Parent;
             if (!staged.IsRemoved(formerParent)) continue;
-            CelestialBody? survivor = formerParent.Parent;
+            // §12 step 2 is "find the new SOI PARENT", not "find the nearest
+            // surviving ancestor" (13b whole-branch review, finding G). The
+            // walk needs the vessel's absolute position in the staged frame:
+            // its own parent-relative position, plus every REMOVED ancestor's
+            // parent-relative position — unchanged by this commit, since
+            // StagedHierarchy.CheckOperationConflicts refuses staging a state
+            // change on a body the same transaction removes — composed onto the
+            // first surviving ancestor's STAGED absolute position, which is
+            // where the result tree's own numbers take over.
+            Vec3d absolutePosition = vessel.ParentRelativeState(t).Position;
+            CelestialBody? survivor = formerParent;
             while (survivor is not null && staged.IsRemoved(survivor))
+            {
+                absolutePosition += survivor.ParentRelativeState(t).Position;
                 survivor = survivor.Parent;
+            }
             if (survivor is null)
                 throw BodyTransaction.Refused(
                     $"vessel '{vessel.Name}' orbits '{formerParent.Name}', which this " +
                     "transaction removes, and no surviving ancestor is left to hand it to");
-            orphans.Add((vessel, survivor, formerParent.Name,
+            StagedHierarchy.Node survivorNode = staged.Find(survivor)
+                ?? throw BodyTransaction.Refused(
+                    $"vessel '{vessel.Name}' orbits '{formerParent.Name}', which this " +
+                    $"transaction removes, and its nearest surviving ancestor '{survivor.Name}' " +
+                    "is not part of the resulting hierarchy");
+            absolutePosition += survivorNode.AbsolutePosition;
+            // From there, the SAME predicate §8.3 applies to bodies and
+            // UpdateSoiParent applies to vessels — so a vessel sitting inside a
+            // surviving SIBLING's sphere is handed to that sibling instead of
+            // being pushed up to the grandparent, given state relative to the
+            // wrong SOI owner in VesselOrphaned, and left integrating under the
+            // wrong mu until the end-of-chunk safety net notices. `exclude` is
+            // null: a vessel owns no subtree that could swallow it.
+            CelestialBody newParent =
+                (staged.ResolveSoiParent(survivorNode, absolutePosition, exclude: null)
+                 ?? throw BodyTransaction.Refused(
+                     $"the sphere-of-influence walk for vessel '{vessel.Name}' did not settle — " +
+                     "the resulting hierarchy's spheres are suspect")).Body;
+            orphans.Add((vessel, newParent, formerParent.Name,
                 $"body '{formerParent.Name}' was removed by a transaction commit"));
         }
 
