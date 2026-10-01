@@ -286,7 +286,13 @@ public sealed class DebrisParticle
         PhysicsPosition = position;
         PhysicsVelocity = velocity;
         PreviousPhysicsPosition = previousPosition;
+        WindowRootStateInternal = null;
     }
+
+    // Authoritative during an n-body window; PhysicsPosition/Velocity remain
+    // derived parent-relative presentation/collision caches for existing APIs.
+    internal OrbitalState? WindowRootStateInternal { get; private set; }
+    internal void SetWindowRootStateInternal(OrbitalState? state) => WindowRootStateInternal = state;
 
     /// <summary>Bubble promotion (design record §9.4): enters PHYSICS with
     /// the state a lazy rails evaluation just produced. Mirrors
@@ -343,6 +349,7 @@ public sealed class DebrisParticle
     /// </remarks>
     internal void DemoteToRailsInternal(in OrbitalElements elements)
     {
+        WindowRootStateInternal = null;
         Mode = DebrisMode.Rails;
         Orbit = elements;
         RefreshRadialInterval();
@@ -456,7 +463,9 @@ public sealed class DebrisParticle
 /// superset), and preserved by mutation (the only mutators widen the band to
 /// cover the new interval before returning). Widening is always sound
 /// (over-approximation costs candidate tests, never correctness); shrinking
-/// is never required, and is deliberately never done — see
+/// is performed only by the explicit all-rails maintenance operation
+/// <see cref="BodyStateController.RebuildDebrisBands"/> (2026-09-30 follow-up).
+/// Ordinary removals/rewrites keep the widening behavior. See
 /// <see cref="MaxRadius"/> for the single, proven cap.
 /// </para>
 /// </remarks>
@@ -598,11 +607,13 @@ public sealed class DebrisField
 
     /// <summary>The broadphase band's inner edge, meters: the minimum
     /// periapsis over the population this field was SPAWNED with, lowered
-    /// since only if an orbit rewrite took a particle below it. Never raised
-    /// — see the type's remarks for the superset invariant and why removal
-    /// deliberately does not recompute it.</summary>
+    /// since if an orbit rewrite took a particle below it. Explicit
+    /// <see cref="BodyStateController.RebuildDebrisBands"/> may raise it
+    /// after all surviving particles return to rails. Ordinary removals
+    /// deliberately do not recompute it.</summary>
     /// <remarks>The setter is private and reached only through
-    /// <see cref="AbsorbIntoBand"/>; the property was <c>{ get; }</c> in
+    /// <see cref="AbsorbIntoBand"/> or <see cref="RebuildRailsBandInternal"/>;
+    /// the property was <c>{ get; }</c> in
     /// Task 4 and is publicly read-only either way, so this is a shape
     /// change, not an API change.</remarks>
     public double MinRadius { get; private set; }
@@ -670,7 +681,7 @@ public sealed class DebrisField
     /// with no promotion.
     /// </para>
     /// <para>
-    /// <b>Widening only, exactly like the band.</b> Uniform per field today
+    /// <b>Widening only, independent of explicit band maintenance.</b> Uniform per field today
     /// (both spawn paths give every particle the spec's
     /// <see cref="DebrisFieldSpec.MeanParticleRadius"/>), so this is that one
     /// value; it is a hull rather than a constant so that Task 11's ablation —
@@ -737,6 +748,32 @@ public sealed class DebrisField
         if (write == _particles.Count) return;
         _particles.RemoveRange(write, _particles.Count - write);
         InvalidateRadialIndex();
+    }
+
+    /// <summary>Explicit maintenance at a settled simulation boundary. A
+    /// PHYSICS particle has no authoritative conic, so its entire field is
+    /// left conservative until all survivors are on rails. Empty fields
+    /// remain inert and retain their serialized bounds.</summary>
+    internal bool RebuildRailsBandInternal()
+    {
+        if (_particles.Count == 0 || PhysicsParticleCountInternal != 0) return false;
+        double min = double.PositiveInfinity, max = 0, inclination = 0;
+        foreach (DebrisParticle particle in _particles)
+        {
+            // Also inspect mode: never trust a stale count to shrink a hull.
+            if (particle.Mode != DebrisMode.Rails || particle.Consumed) return false;
+            min = Math.Min(min, particle.CachedPeriapsisRadius);
+            max = Math.Max(max, Math.Min(particle.CachedApoapsisRadius, Parent.SoiRadius));
+            inclination = Math.Max(inclination, particle.Orbit.Inclination);
+        }
+        // Open conics wholly outside a parent's SOI can produce min > max.
+        // Retain the old hull in that case; do not install an invalid save.
+        if (!double.IsFinite(min) || !double.IsFinite(max) || min > max) return false;
+        if (min == MinRadius && max == MaxRadius && inclination == MaxInclination) return false;
+        MinRadius = min;
+        MaxRadius = max;
+        MaxInclination = inclination;
+        return true;
     }
 
     // ---- broadphase mutators (Phase 13b Task 9, design record §9.4) -------

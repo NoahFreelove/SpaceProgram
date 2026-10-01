@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Engine.Platform/Engine.Platform.csproj" />
+    <ProjectReference Include="../../demos/Demo.Phase13b/Demo.Phase13b.csproj" />
     <!-- Phase 8 acceptance (b): a scripted Sim scenario driven twice
          through HeadlessLoop must be bit-identical (test-only reference;
          Engine.Platform itself stays Sim-free). -->
@@ -17,6 +18,10 @@
          round-tripped against it (same arrangement as PngWriter in
          Engine.Rendering.Tests). -->
     <Compile Include="../../demos/Demo.Common/WavWriter.cs" Link="WavWriter.cs" />
+    <Compile Include="../../demos/Demo.Phase13c/Encounter.Debris.cs" Link="Encounter.Debris.cs" />
+    <Compile Include="../../demos/Demo.Phase13c/Encounter.cs" Link="Encounter.cs" />
+    <Compile Include="../../demos/Demo.Phase13c/LensOptics.cs" Link="LensOptics.cs" />
+    <Compile Include="../../demos/Demo.Phase13c/VisualSettings.cs" Link="VisualSettings.cs" />
   </ItemGroup>
 
   <ItemGroup>

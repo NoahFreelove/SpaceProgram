@@ -2949,3 +2949,182 @@ exercises the cap boundary, crater persistence, and a structural `Commit`
 `Acceptance_N_SameSeedSpawn_SaveLoad_BitIdenticalParticlePopulations` pins
 same-seed determinism surviving a save/load round trip, not merely a
 live re-run.
+
+## §49 — Phase 13b performance follow-up (2026-09-30)
+
+No force arithmetic or integration cadence changed. Broadphase reach and
+candidate lists now reuse storage; their clearing, sorting, deduplication,
+and commit order are unchanged. Fixed-input ring, meteor, and aftermath
+runs (500 calls at requested warp 100) produced byte-identical engine
+saves before/after this allocation change. Diagnostic work counts are
+integers excluded from saves and never consulted by simulation logic.
+
+Explicit `BodyStateController.RebuildDebrisBands` computes the exact
+radial/inclination hull of a nonempty, entirely RAILS population, retaining
+the existing SOI cap on apoapsis. No epsilon or normalization is introduced.
+If any particle is integrated or consumed-but-not-compacted, the field is
+left unchanged: stale conics cannot justify tightening its bounds. A
+nonfinite or inverted radial interval is also left unchanged. Successful
+maintenance bumps Generation once and re-predicts vessel band crossings.
+Old conservative bounds remain active throughout the scan; no partial
+bounds are installed. This is a deterministic caller operation between
+advances or from settled callbacks, not periodic wall-clock maintenance.
+Tests pin safe clamp release, retained hazards, a PHYSICS field, an empty
+field, exact-tick hyperbolic entry after rebuilding, and replay/save-load.
+
+Render quality leaves double world coordinates and D32F reversed-Z intact.
+Low/off mode renders the scene at 2/3 output width and height with a
+single-sample target; high uses native size and 4x MSAA. Single-sample
+storage permits direct scaled color blitting; scaled multisample targets
+are rejected. World labels project into OUTPUT pixels, not scene pixels.
+GL readback is used only in explicit snapshot mode, not performance runs.
+Performance percentiles use bounded logarithmic histograms: reported
+percentiles are bin upper bounds (2% relative bin width), maxima/counts
+are exact. Setup, frame, simulation-call, render-CPU, and GPU-query times
+are distinct. A GPU elapsed query spans command submission and may
+include GPU idle time; it is not proof of exclusive shader execution cost.
+
+## §50 — External n-body prototype, not engine physics (2026-09-30)
+
+`tools/Prototype.NBody` prototypes Dormand–Prince 5(4) with dyadic steps,
+relative tolerance 1e-10, position absolute tolerance 1e-3 m, and velocity
+absolute tolerance 1e-6 m/s. Coefficients were transcribed from the
+[Dormand–Prince tableau in Drake's documentation](https://drake.mit.edu/doxygen_cxx/classdrake_1_1systems_1_1_runge_kutta5_integrator.html).
+The quartic continuous extension uses the rational coefficients recorded
+in [SciPy's RK45 source](https://github.com/scipy/scipy/blob/main/scipy/integrate/_ivp/rk.py),
+with no SciPy runtime or new dependency. Pair forces are summed in fixed
+ascending body order. Time is integer ticks multiplied by 0.02 s.
+
+Accepted integration intervals are independent of caller request sizes:
+queries inside an accepted interval use continuous output rather than
+forcing a shorter integration step. One large advance and individual-tick
+advances are bit-identical on the circular, eccentric, and hyperbolic
+fixtures. Checkpoints retain accepted endpoints, coefficients, next step,
+and requested tick; byte-identical reload and continuation are checked.
+The two-body reference is the independent analytic Kepler solution with
+mu equal to the sum of the bodies' gravitational parameters. The 32-body
+fixture measures a sparse, non-colliding system, not a worst-case collision.
+The extended e=0.99 and e=1.01 fixtures both pass within 100 km at
+periapsis. Measured relative position errors are 1.37e-9 and 1.40e-11;
+relative energy errors are 1.04e-9 and 7.15e-10, respectively. Both retain
+bit-identical request-partition and checkpoint continuation. These are
+barycentric fixtures; translated encounter accuracy remains a production
+integration acceptance requirement.
+
+This prototype is deliberately not connected to CelestialBody or saves.
+It does not yet implement finite-radius contact, rails attractors outside
+the promoted set, body transactions, debris coupling, Hill SOI transitions,
+or vessel continuity. Its minimum step is one simulation tick and it
+refuses if that cannot meet tolerance; sub-tick contact handling remains
+an engine-integration decision. Results: `docs/performance/13c-prototype.json`.
+
+## §51 — Analytic disk resolution (Phase 13c, 2026-09-30)
+
+`MoonFormation.Resolve` computes the circular radius from specific angular
+momentum and the fluid Roche limit using coefficient 2.44. Parent density
+uses the existing pinned `DisruptionPlanner.GravitationalConstant` value,
+6.674e-11; it does not silently introduce a second gravitational constant.
+No epsilon is added to either boundary: radius >= SOI means escape;
+otherwise radius <= Roche means ring, and the remaining interval means
+moon. The function returns a calculation and never mutates bodies or
+debris. Positive finite mass, density, momentum magnitude, and finite
+positive derived radii are required. Twelve tests cover known radii,
+momentum direction, invalid inputs, and exactly representable boundary
+fixtures (Roche equality stays a ring; SOI equality escapes).
+
+## §52 — Production n-body windows (Phase 13c, 2026-09-30)
+
+The approved §23 interface permits one window of 1–32 non-root bodies for
+at most 1e8 seconds. The root remains a fixed external attractor. Production
+uses Dormand–Prince 5(4), with the prototype's Shampine quartic dense output,
+stable hierarchy/pair order, and a dyadic step ladder. Defaults are relative
+tolerance 1e-10, absolute position 1e-3 m, and absolute velocity 1e-6 m/s.
+Unlike the prototype, the minimum step is dt/1024; integer subdivisions
+prevent accumulated time error. Initial step is 4096 ticks, maximum is
+1,048,576 ticks. A normalized error >1 halves the step; error <1/64 doubles
+it. Failure at the minimum or after 65,536 attempts is explicit. Integration
+uses a linearly moving local origin and caps relative scaling by nearest
+pair separation/speed, preserving close encounters at large root offsets.
+
+Unpromoted bodies retain their prescribed conics. Their gravity enters each
+RK stage, with a promoted ancestor's stage state composed into descendants.
+There is no reciprocal response from an external rails body; total energy
+need not be conserved with moving prescribed attractors. The acceptance
+collision uses two promoted bodies and only a fixed star externally. It
+measures G times mechanical energy (kinetic, mutual potential, and stellar
+potential), excluding the intentionally inelastic merger. Maximum measured
+relative drift is **1.47e-14**, below the **1e-8** acceptance threshold.
+Contact occurs at tick **3701**, dt=.02 s. Analytic two-body comparisons
+cover eccentricities 0, .7, .99, 1.01, 1.5; translation by 1e12 m preserves
+relative position within 1 mm. A separate vessel test compares full-field
+motion to an independent root-frame RK4, within 1 mm and 1e-6 m/s.
+
+Participant contact uses the dense relative quartic: extrema of squared
+distance are isolated recursively, then the first radius crossing is
+bisected 64 times. The radius envelope is twice the absolute position
+tolerance. The earliest pair wins, stable hierarchy order breaking ties;
+the window stops there, holds all states at physical contact, and reports
+at the enclosing integer tick. Resolution is game-owned. The saved
+reported flag prevents a second notification; further advance refuses
+until resolution. Other simultaneous pairs are not separately resolved by
+the engine. An unpromoted body's contact is an explicit scope refusal,
+using conservative speed bounds and interval subdivision to avoid endpoint
+tunneling; the failed candidate never publishes. Authors must promote all
+massive collision participants. Contact with the fixed root is unsupported.
+
+The solver retains its accepted interval and dense coefficients; caller
+chunking does not select integration steps. Future and fractional queries
+run on private prediction scratch. Past queries inside a window are only
+supported within the retained interval; pre-promotion queries use original
+rails. Demo rendering samples committed time, avoiding a query past a
+resolved collision. Save v9 persists interval endpoints, dense coefficients,
+step, contact state/notification, origins, options, membership, and identity.
+Malformed spans/arrays/timelines are rejected. v8 is rejected, not migrated.
+
+All non-landed vessels use full-field RK4 during a window, in their existing
+parent-relative frame with parent acceleration subtracted. Manual rails
+entry is refused. Affected rails debris and all integrated debris use
+authoritative root-frame state; their public relative vectors are derived
+caches. Three shared gravity frames serve the tick's RK stages. Save v9
+stores and validates root state and relative cache together. Promotion,
+resolution, and Hill↔Laplace membership preserve absolute state; only
+survivors are re-derived as valid conics. Landed vessels stay attached and
+the existing orphan policy handles removed parents. Body transactions and
+mass changes are frozen during a window except through ResolveWindow,
+because the external force model is a snapshot. Removing a debris-owning
+body remains forbidden by the existing transaction contract. Window orphan
+handoffs capture the vessel's old root state and its new parent's staged
+root state before mutation: a merger may move the surviving ancestor.
+The regression removes a moon under a lander while translating its planet
+1 km and changing its velocity, preserving the lander's absolute position
+within 1 mm and velocity within 1e-6 m/s. Ordinary rails orphaning retains
+its prior composition semantics and regression pins.
+
+Vessel/debris coupling uses one-tick chunks. Warp is bounded by the solver's
+next step times 16, the existing physics-vessel limit, and
+max(1,100/(1+integratedParticles/32)) with integer division. Thus the maximum
+particle workload clamps to 1× regardless of hardware. Timing cannot change
+accuracy, populations, or result order. Deep solver continuation copies
+remain a measured allocation cost; debris staging buffers now retain their
+capacity and are consumed before post-commit callbacks. At 2,048 integrated
+particles, warm allocation fell from 1,186,920 to 7,600 bytes/tick (99.4%);
+warm p95 was 3.82 ms/tick in the final short headless capture. These are
+microbenchmarks on the documented i7-11700K, not minimum-spec frame rates.
+Raw captures: docs/performance/13c-integrated*.json.
+
+## Phase13c impact hazard demo — 2026-09-30
+
+The authored merger reserves debris mu=2 (exactly representable at survivor
+mu≈1.01e14), split equally across 64 particles; mass=mu/G uses the existing
+G constant. Density 3000 kg/m³ defines collision radii (~33 m). Seed 0x13CE1EC7
+fixes local launch directions and speeds. Outbound elliptic states start at
+radius+2500 m, radial speeds 35–41.5 km/s and lateral speeds 3–6.5 km/s under
+the post-merger mu; this is authored ejecta, not a fracture solver. The existing
+plan payload commits explicit conics at the exact impact tick. Survivor
+position/velocity subtract sum(mu_i*r_i)/totalMu and sum(mu_i*v_i)/totalMu,
+preserving combined barycentre and linear momentum to floating-point accuracy.
+The inelastic merger still does not model internal/spin energy or momentum.
+Debris mode retries occur at controller chunk boundaries, so the demo requests
+one tick per post-impact advance while fragments remain. Regression coverage
+checks exact total mu, relative root momentum error <1e-14, outbound launch,
+byte-identical reload continuation, ship hits, and eventual surface consumption.

@@ -1,0 +1,113 @@
+{
+  "scene": "ring",
+  "mode": "headless",
+  "requestedWarp": 100,
+  "seconds": 60,
+  "runs": 3,
+  "os": "Ubuntu 26.04 LTS",
+  "runtime": ".NET 10.0.12",
+  "processors": 16,
+  "architecture": "X64",
+  "systemDefinition": "demos/Demo.Phase11/system.json",
+  "seed": "0x13B0000",
+  "resolution": null,
+  "note": "Development machine; no minimum-spec claim. Headless samples measure Advance calls, not frame rate. Setup reported separately. Fixed seeded inputs; duration controls only capture termination.",
+  "results": [
+    {
+      "renderer": null,
+      "driver": null,
+      "setupMs": 52.039,
+      "simulationCallMs": {
+        "count": 43997,
+        "p50": 1.3549474946049855,
+        "p95": 1.4959715181373003,
+        "p99": 1.619287681675837,
+        "max": 16.1965,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "frameMs": null,
+      "gpuMs": null,
+      "elapsedSeconds": 60.0019304,
+      "allocatedBytes": 1255782280,
+      "bytesPerSecond": 20929031.309965987,
+      "gcPauseMs": 16.627,
+      "gcCollections": [
+        150,
+        6,
+        1
+      ],
+      "effectiveWarpMin": 100,
+      "effectiveWarpMax": 100,
+      "simSecondsPerWallSecond": 1466.5194838464731,
+      "maxParticles": 2048,
+      "maxPhysicsParticles": 1,
+      "maxPendingEvents": 0,
+      "unavailableGpuSamples": 0,
+      "framesOver50Ms": 0
+    },
+    {
+      "renderer": null,
+      "driver": null,
+      "setupMs": 9.0626,
+      "simulationCallMs": {
+        "count": 44391,
+        "p50": 1.3549474946049855,
+        "p95": 1.466638743271863,
+        "p99": 1.5875369428194481,
+        "max": 2.6617,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "frameMs": null,
+      "gpuMs": null,
+      "elapsedSeconds": 60.0011733,
+      "allocatedBytes": 1265763272,
+      "bytesPerSecond": 21095642.008053865,
+      "gcPauseMs": 15.419,
+      "gcCollections": [
+        151,
+        6,
+        1
+      ],
+      "effectiveWarpMin": 100,
+      "effectiveWarpMax": 100,
+      "simSecondsPerWallSecond": 1479.6710650323234,
+      "maxParticles": 2048,
+      "maxPhysicsParticles": 1,
+      "maxPendingEvents": 0,
+      "unavailableGpuSamples": 0,
+      "framesOver50Ms": 0
+    },
+    {
+      "renderer": null,
+      "driver": null,
+      "setupMs": 9.2722,
+      "simulationCallMs": {
+        "count": 44594,
+        "p50": 1.3549474946049855,
+        "p95": 1.4378811208547675,
+        "p99": 1.5258909485000463,
+        "max": 2.6013,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "frameMs": null,
+      "gpuMs": null,
+      "elapsedSeconds": 60.0007646,
+      "allocatedBytes": 1271543368,
+      "bytesPerSecond": 21192119.408425007,
+      "gcPauseMs": 16.81,
+      "gcCollections": [
+        153,
+        6,
+        0
+      ],
+      "effectiveWarpMin": 100,
+      "effectiveWarpMax": 100,
+      "simSecondsPerWallSecond": 1486.4477243678325,
+      "maxParticles": 2048,
+      "maxPhysicsParticles": 1,
+      "maxPendingEvents": 0,
+      "unavailableGpuSamples": 0,
+      "framesOver50Ms": 0
+    }
+  ]
+}

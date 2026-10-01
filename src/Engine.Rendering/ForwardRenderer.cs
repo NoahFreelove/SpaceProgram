@@ -209,6 +209,7 @@ public sealed class ForwardRenderer : IDisposable
         uniform mat4 uProj;
         uniform vec2 uViewportPx;
         uniform float uHalfSizePx;
+        out vec2 vParticleCorner;
         void main()
         {
             vec4 clip = uProj * uView * vec4(aCenter, 1.0);
@@ -219,6 +220,7 @@ public sealed class ForwardRenderer : IDisposable
             }
             vec2 corner = vec2((gl_VertexID & 1) != 0 ? 1.0 : -1.0,
                                 (gl_VertexID & 2) != 0 ? 1.0 : -1.0);
+            vParticleCorner = corner;
             clip.xy += corner * uHalfSizePx / (0.5 * uViewportPx) * clip.w;
             gl_Position = clip;
         }
@@ -227,10 +229,13 @@ public sealed class ForwardRenderer : IDisposable
     private const string ParticleFragmentSource = """
         #version 460 core
         uniform vec4 uColor;
+        in vec2 vParticleCorner;
         out vec4 fragColor;
         void main()
         {
-            fragColor = uColor;
+            float radiusSquared = dot(vParticleCorner, vParticleCorner);
+            if (radiusSquared >= 1.0) discard;
+            fragColor = vec4(uColor.rgb, uColor.a * (1.0 - smoothstep(0.0, 1.0, radiusSquared)));
         }
         """;
 
@@ -297,6 +302,10 @@ public sealed class ForwardRenderer : IDisposable
     private FrameContext _frame;
     private Matrix4x4 _view;
     private Matrix4x4 _proj;
+    private int _requestedSamples = 4;
+    private double _renderScale = 1;
+    private int _outputWidth;
+    private int _outputHeight;
     private int _drawCalls;
     private int _triangles;
     private bool _inFrame;
@@ -310,7 +319,16 @@ public sealed class ForwardRenderer : IDisposable
     /// <param name="framebufferWidth">Initial framebuffer width, pixels.</param>
     /// <param name="framebufferHeight">Initial framebuffer height, pixels.</param>
     public ForwardRenderer(GL gl, int framebufferWidth, int framebufferHeight)
+        : this(gl, framebufferWidth, framebufferHeight, 4) { }
+
+    /// <summary>Creates a renderer with a requested MSAA count of 1, 2, or 4.
+    /// Driver limits may reduce it. Precision/depth format are unchanged.</summary>
+    public ForwardRenderer(GL gl, int framebufferWidth, int framebufferHeight, int samples, double renderScale = 1)
     {
+        if (samples is not (1 or 2 or 4)) throw new ArgumentOutOfRangeException(nameof(samples));
+        ValidateQuality(samples, renderScale);
+        _requestedSamples = samples;
+        _renderScale = renderScale;
         ArgumentNullException.ThrowIfNull(gl);
         _gl = gl;
 
@@ -641,7 +659,9 @@ public sealed class ForwardRenderer : IDisposable
         SetMatrix(_locParticleView, _view);
         SetMatrix(_locParticleProj, _proj);
         _gl.Uniform4(_locParticleColor, color.X, color.Y, color.Z, color.W);
-        _gl.Uniform2(_locParticleViewport, (float)_width, (float)_height);
+        // sizePixels is measured in output pixels. Using the reduced scene
+        // dimensions makes particles grow (and overlap more) after upscale.
+        _gl.Uniform2(_locParticleViewport, (float)_outputWidth, (float)_outputHeight);
         _gl.Uniform1(_locParticleHalfSize, sizePixels * 0.5f);
 
         // Same state discipline as DrawPolyline: depth-tested but not
@@ -676,8 +696,8 @@ public sealed class ForwardRenderer : IDisposable
             return false;
         }
         screenPixels = new Vector2(
-            (ndc.X + 1f) * 0.5f * _width,
-            (1f - ndc.Y) * 0.5f * _height);
+            (ndc.X + 1f) * 0.5f * _outputWidth,
+            (1f - ndc.Y) * 0.5f * _outputHeight);
         return true;
     }
 
@@ -710,10 +730,10 @@ public sealed class ForwardRenderer : IDisposable
         _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, 0);
         _gl.BlitFramebuffer(
             0, 0, _width, _height,
-            0, 0, _width, _height,
-            (uint)ClearBufferMask.ColorBufferBit, GLEnum.Nearest);
+            0, 0, _outputWidth, _outputHeight,
+            (uint)ClearBufferMask.ColorBufferBit, _renderScale == 1 ? GLEnum.Nearest : GLEnum.Linear);
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
-        _gl.Viewport(0, 0, (uint)_width, (uint)_height);
+        _gl.Viewport(0, 0, (uint)_outputWidth, (uint)_outputHeight);
     }
 
     /// <summary>Counters for the frame most recently begun.</summary>
@@ -754,10 +774,32 @@ public sealed class ForwardRenderer : IDisposable
         // row-vector math exactly.
         _gl.UniformMatrix4(location, 1, false, (float*)&matrix);
 
+    /// <summary>Changes render resolution and antialiasing between frames.
+    /// UI remains at output resolution and depth remains reversed-Z D32F.
+    /// Downsampling uses a single-sample target to allow a direct color blit.</summary>
+    public void SetQuality(int samples, double renderScale = 1)
+    {
+        ValidateQuality(samples, renderScale);
+        if (_requestedSamples == samples && _renderScale == renderScale) return;
+        _requestedSamples = samples;
+        _renderScale = renderScale;
+        DestroyFramebuffer();
+        CreateFramebuffer(_outputWidth, _outputHeight);
+    }
+
+    private static void ValidateQuality(int samples, double scale)
+    {
+        if (samples is not (1 or 2 or 4)) throw new ArgumentOutOfRangeException(nameof(samples));
+        if (!double.IsFinite(scale) || scale < .5 || scale > 1 || (samples > 1 && scale != 1))
+            throw new ArgumentOutOfRangeException(nameof(scale), "Scale must be 0.5..1; MSAA requires full resolution.");
+    }
+
     private void CreateFramebuffer(int width, int height)
     {
-        _width = Math.Max(1, width);
-        _height = Math.Max(1, height);
+        _outputWidth = Math.Max(1, width);
+        _outputHeight = Math.Max(1, height);
+        _width = Math.Max(1, (int)(_outputWidth * _renderScale));
+        _height = Math.Max(1, (int)(_outputHeight * _renderScale));
 
         // Phase 6: 4× MSAA (clamped to the driver's max). Orbit polylines
         // aliased visibly at close zoom (Noah's re-UAT observation); with
@@ -765,22 +807,28 @@ public sealed class ForwardRenderer : IDisposable
         // the resolve. Reversed-Z FP32 depth (Invariant 4) is unaffected —
         // depth is per-sample D32F and never leaves the FBO.
         _gl.GetInteger(GLEnum.MaxSamples, out int maxSamples);
-        uint samples = (uint)Math.Clamp(maxSamples, 1, 4);
+        uint samples = (uint)Math.Clamp(maxSamples, 1, _requestedSamples);
 
         _fbo = _gl.GenFramebuffer();
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _fbo);
 
         _colorRb = _gl.GenRenderbuffer();
         _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _colorRb);
-        _gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, samples,
-            GLEnum.Rgba8, (uint)_width, (uint)_height);
+        if (samples == 1)
+            _gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, InternalFormat.Rgba8, (uint)_width, (uint)_height);
+        else
+            _gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, samples,
+                GLEnum.Rgba8, (uint)_width, (uint)_height);
         _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
             RenderbufferTarget.Renderbuffer, _colorRb);
 
         _depthRb = _gl.GenRenderbuffer();
         _gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _depthRb);
-        _gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, samples,
-            GLEnum.DepthComponent32f, (uint)_width, (uint)_height);
+        if (samples == 1)
+            _gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, InternalFormat.DepthComponent32f, (uint)_width, (uint)_height);
+        else
+            _gl.RenderbufferStorageMultisample(RenderbufferTarget.Renderbuffer, samples,
+                GLEnum.DepthComponent32f, (uint)_width, (uint)_height);
         _gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
             RenderbufferTarget.Renderbuffer, _depthRb);
 

@@ -4,4 +4,6 @@ obj/
 .idea/
 *.user
 imgui.ini
+phase13c-visuals.json
+phase13c-visuals.json.tmp
 .claude/

@@ -245,8 +245,8 @@ public class AttitudeModeTests
         var bodyController = new BodyStateController(system, clock, controller, 0UL);
         string json = SaveGame.Save(system, clock, controller, bodyController);
 
-        Assert.Contains("\"Version\": 8", json);
-        string asV7 = json.Replace("\"Version\": 8", "\"Version\": 7");
+        Assert.Contains("\"Version\": 9", json);
+        string asV7 = json.Replace("\"Version\": 9", "\"Version\": 7");
         Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV7));
     }
 

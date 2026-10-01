@@ -44,7 +44,7 @@ public readonly record struct VesselOrphanedEventArgs(
 /// <see cref="SimulationModeController"/> must never reference this type —
 /// no cycles between the two chokepoints (Invariant 7, extended).
 /// </remarks>
-public sealed class BodyStateController
+public sealed partial class BodyStateController
 {
     // ---- Phase 13b Task 7 (design record §12, spec pin k): the orphaning
     // event surface. VesselOrphanedEventArgs and the event itself ship now so
@@ -116,6 +116,7 @@ public sealed class BodyStateController
         // ends up able to APPLY a crater on demand while still never holding a
         // reference to the object that owns the body state.
         vessels.AttachDebrisSource(() => DebrisFields, AddCraterFromDebrisInternal);
+        vessels.AttachNBodySource(() => _nBodyWindows.Count == 0 ? null : _nBodyWindows[0]);
     }
 
     /// <summary>Monotonic; bumped by every successful mutation (starts at
@@ -166,6 +167,31 @@ public sealed class BodyStateController
     /// deterministically; see <see cref="SpawnFieldInternal"/>'s own
     /// remarks for the exact tie-break.</summary>
     public const int MaxDebrisParticles = 2048;
+
+    /// <summary>
+    /// Rebuilds conservative bounds of nonempty, entirely rails debris
+    /// fields from their current conics. Call between advances or from a
+    /// post-step event handler. Fields with integrated particles retain
+    /// their existing hull. Returns the number of changed fields.
+    /// </summary>
+    /// <remarks>
+    /// Explicit deterministic maintenance, never camera- or load-triggered.
+    /// Updated bounds are saved normally and crossings are re-predicted
+    /// before returning. Future orbit rewrites still widen bounds normally.
+    /// </remarks>
+    public int RebuildDebrisBands()
+    {
+        int changed = 0;
+        foreach (DebrisField field in _debrisFields)
+            if (field.RebuildRailsBandInternal()) changed++;
+        if (changed != 0)
+        {
+            Generation++;
+            _vessels.RepredictDebrisBands();
+        }
+        return changed;
+    }
+
 
     /// <summary>
     /// Validates, then appends one crater to <paramref name="body"/> (Tier
@@ -600,6 +626,7 @@ public sealed class BodyStateController
     /// <see cref="Generation"/> does not move.</exception>
     public void SetMass(CelestialBody body, double gravitationalParameter)
     {
+        RefuseMassOrStructureDuringWindow();
         RequireMember(body);
         RequireValidMu(body, gravitationalParameter);
         // Capture + the eight checks, then apply — split into two internals
@@ -1845,6 +1872,7 @@ public sealed class BodyStateController
         // Consumed by the ATTEMPT, so a refused transaction cannot be
         // amended and retried (see BodyTransaction's own remarks).
         transaction.MarkConsumedInternal();
+        RefuseMassOrStructureDuringWindow();
         if (transaction.IsEmpty)
             throw BodyTransaction.Refused(
                 "the transaction is empty — stage at least one operation before committing " +
@@ -1885,7 +1913,9 @@ public sealed class BodyStateController
         // The vessel-membership predicate, run ONCE against the RESULT tree
         // (fix round 1, review finding 1). See the method's own docs for why
         // the per-capture eight checks cannot cover this.
-        ValidateVesselMembershipAgainstResult(staged, t);
+        List<SimulationModeController.WindowHandoff>? windowHandoffs = null;
+        if (_resolvingWindow is null) ValidateVesselMembershipAgainstResult(staged, t);
+        else windowHandoffs = PlanResolutionHandoffs(staged, t);
 
         // Crater bounds — the SHARED predicate (addendum B4/B6), so a
         // transaction can never accept a crater AddCrater would refuse.
@@ -1951,6 +1981,8 @@ public sealed class BodyStateController
         // reparent does not change.
         var orphans = new List<(Vessel Vessel, CelestialBody NewParent, string FormerParentName,
                                 string Cause)>();
+        Dictionary<Vessel, (OrbitalState Root, OrbitalState Parent)>? windowOrphans =
+            _resolvingWindow is null ? null : new();
         foreach (Vessel vessel in _vessels.Vessels)
         {
             CelestialBody formerParent = vessel.Parent;
@@ -1981,6 +2013,18 @@ public sealed class BodyStateController
                     $"transaction removes, and its nearest surviving ancestor '{survivor.Name}' " +
                     "is not part of the resulting hierarchy");
             absolutePosition += survivorNode.AbsolutePosition;
+            // Window resolution preserves pre-transaction root state even
+            // when the authored outcome translates a surviving ancestor.
+            // The ordinary rails transaction keeps its existing semantics.
+            OrbitalState orphanRoot = default;
+            if (windowOrphans is not null)
+            {
+                OrbitalState parentRoot = formerParent.AbsoluteState(t);
+                OrbitalState relative = vessel.ParentRelativeState(t);
+                orphanRoot = new OrbitalState(parentRoot.Position + relative.Position,
+                    parentRoot.Velocity + relative.Velocity);
+                absolutePosition = orphanRoot.Position;
+            }
             // From there, the SAME predicate §8.3 applies to bodies and
             // UpdateSoiParent applies to vessels — so a vessel sitting inside a
             // surviving SIBLING's sphere is handed to that sibling instead of
@@ -1995,6 +2039,11 @@ public sealed class BodyStateController
                      "the resulting hierarchy's spheres are suspect")).Body;
             orphans.Add((vessel, newParent, formerParent.Name,
                 $"body '{formerParent.Name}' was removed by a transaction commit"));
+            if (windowOrphans is not null)
+            {
+                var parentNode = staged.Find(newParent)!;
+                windowOrphans.Add(vessel, (orphanRoot, new OrbitalState(parentNode.AbsolutePosition, parentNode.AbsoluteVelocity)));
+            }
         }
 
         // ================= APPLY ===========================================
@@ -2063,7 +2112,24 @@ public sealed class BodyStateController
 
         // §8.2 step 6, applied: vessel orphaning, in registration order.
         foreach ((Vessel vessel, CelestialBody newParent, string _, string cause) in orphans)
-            _vessels.OrphanVessel(vessel, newParent, cause);
+        {
+            if (windowOrphans is not null)
+            {
+                var captured = windowOrphans[vessel];
+                _vessels.OrphanVesselWithCapturedFrames(vessel, newParent, cause, captured.Root, captured.Parent);
+            }
+            else _vessels.OrphanVessel(vessel, newParent, cause);
+        }
+
+        if (_resolvingWindow is { } resolving)
+        {
+            resolving.MarkResolved();
+            _nBodyWindows.Clear();
+            _vessels.LeaveWindowDebris();
+            foreach (SimulationModeController.WindowHandoff handoff in windowHandoffs!)
+                _vessels.ApplyWindowHandoff(handoff);
+            _resolvingWindow = null; // Ordinary semantics for any reentrant post-commit callbacks.
+        }
 
         // §8.2 step 7: ONE bump for the whole transaction.
         Generation++;

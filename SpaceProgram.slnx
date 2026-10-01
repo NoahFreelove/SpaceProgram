@@ -15,6 +15,7 @@
     <Project Path="demos/Demo.Phase10/Demo.Phase10.csproj" />
     <Project Path="demos/Demo.Phase13a/Demo.Phase13a.csproj" />
     <Project Path="demos/Demo.Phase13b/Demo.Phase13b.csproj" />
+    <Project Path="demos/Demo.Phase13c/Demo.Phase13c.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Engine.Core/Engine.Core.csproj" />

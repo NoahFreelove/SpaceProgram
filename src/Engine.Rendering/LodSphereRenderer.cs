@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Collections.Generic;
 using Engine.Core;
 
@@ -70,6 +71,9 @@ public sealed class LodSphereRenderer : IDisposable
     /// <summary>Patch meshes currently resident on the GPU.</summary>
     public int LivePatchCount => _patches.Count;
 
+    /// <summary>Render-only diagnostics for the last Draw; never simulation inputs.</summary>
+    public (int Selected, int Built, double SelectionMs, double BuildMs) LastFrameWork { get; private set; }
+
     /// <summary>
     /// Reselects LOD for this frame's camera and draws the body. Call
     /// between <see cref="ForwardRenderer.BeginFrame"/> and
@@ -113,7 +117,9 @@ public sealed class LodSphereRenderer : IDisposable
         // Camera into the body-fixed frame, doubles throughout.
         Vec3d cameraBodyFixed = bodyOrientation.Conjugate()
             .Rotate(cameraWorldPosition - bodyWorldPosition);
+        long selectionStart = Stopwatch.GetTimestamp();
         _geometry.Update(cameraBodyFixed, pixelsPerRadian);
+        double selectionMs = Stopwatch.GetElapsedTime(selectionStart).TotalMilliseconds;
         IReadOnlyList<LodPatchId> selected = _geometry.Selected;
 
         PlanPatchBuilds(
@@ -126,12 +132,17 @@ public sealed class LodSphereRenderer : IDisposable
                 _evictScratch.Add(id);
         DisposeScratchedPatches();
 
+        long buildStart = Stopwatch.GetTimestamp();
+        int built = 0;
         foreach (LodPatchId id in _planToBuild)
             if (!_patches.ContainsKey(id))
             {
+                built++;
                 LodPatch patch = _geometry.BuildPatch(id);
                 _patches[id] = (_renderer.CreateMesh(patch.Mesh), patch.OriginBodyFixed);
             }
+
+        LastFrameWork = (selected.Count, built, selectionMs, Stopwatch.GetElapsedTime(buildStart).TotalMilliseconds);
 
         // Dedupe: several selected ids can legitimately fall back to the
         // SAME cached ancestor while its descendants are still catching up

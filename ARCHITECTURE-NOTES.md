@@ -657,3 +657,80 @@ stuck; a reloaded save that flies its debris differently from the live
 session = a `RepredictDebrisEntries`/`RepredictDebrisBands` call site is
 missing on whichever mutation moved the boundary (μ, atmosphere, crater,
 or the load path itself).
+
+## Phase 13b follow-up — measured work and visual quality (2026-09-30)
+
+The real Phase13b demo now has headless replay, sequential performance
+captures, delayed OpenGL timer queries, and snapshot modes. Capture work
+counts are diagnostic only; no wall-clock or render setting enters Sim.
+Broadphase reach/candidate scratch lists are reused within the controller;
+three fixed-input scenario replays stayed byte-identical after the change.
+`RebuildDebrisBands` is explicit maintenance through BodyStateController:
+only entirely rails fields can tighten, and crossings are re-predicted
+before returning. This amends the earlier *permanent* widen-only policy;
+ordinary mutation still widens, and fields with integrated particles wait.
+Phase13b low quality uses a 2/3-size scene target with single-sample D32F;
+high quality uses native size and 4x MSAA. UI projection uses output pixels.
+The existing three-argument renderer constructor retains its old defaults.
+Countdown metadata lives in a demo-owned save extension; engine saves
+remain v8. Cosmetic dust/flash/trails never influence collision state.
+Phase13c currently has an external solver prototype and an interface
+proposal (§23); its engine integration and Phase13d remain unimplemented.
+# Phase 13c — bounded n-body encounters (2026-09-30)
+
+The approved one-window API now bridges the adaptive double-precision
+solver into BodyStateController and the existing simulation clock.
+Participants integrate mutually; external rails attractors are prescribed.
+Continuous contact pauses the window for an atomic game-owned transaction.
+Vessels use full-field forces in their parent frame; affected debris stores
+root-frame state. Shared RK gravity samples and reusable debris staging
+keep the 2,048-particle case bounded without GPU physics. Save v9 preserves
+the accepted interval and contact state, so partitioning and reload do not
+select a new trajectory. The root cannot participate, concurrent windows
+are deferred, and unpromoted contact refuses explicitly. Demo.Phase13c
+shows a merger, surviving orbiter, persistent crater, and bounded dust.
+Automated checks and visual captures exist; Noah's interactive acceptance
+is still outstanding. Phase 13d follows its own concrete interface review.
+
+Phase 13c visual acceptance follow-up: labelled Ranger explicitly as a
+spacecraft and added original/current orbit overlays with displacement and
+apsis readouts. A regression verifies real orbital perturbation and impactor
+removal. Impact presentation now uses bounded analytic ejecta, embers,
+streaks, a surface ring, and soft circular particle alpha; warp returns to
+1× at contact so the effect is readable. Physics and save schema are unchanged.
+
+Phase 13c visual tuning: billboard sizePixels is now measured against the
+output viewport, so render-scale reduction does not enlarge particles.
+A live-GL output regression verifies footprint and integrated brightness.
+Presentation preferences independently control particle/impact, sun glare,
+and lens-ghost intensity. Glare uses apparent star size; fixed-count overlay
+ghosts use visible sun/impact sources. No engine API or save change.
+
+Camera-glare follow-up: sun and impact halos are now screen overlays after
+source visibility checks, so geometry does not clip optical scatter twice.
+Angular disk overlap replaces the nine-point sun test (which incorrectly
+returned zero for an exposed annulus). Multiple occultors approximate
+independent coverage; terrain silhouettes remain outside this approximation.
+Impact visibility uses body-sphere ray intersections, with an independent
+brightness preference and deterministic 12-second envelope. Interpolated
+vertex alpha gives smooth bounded halos without GPU readback, HDR, extra
+simulation actors, or a post-processing pipeline.
+
+Glare angle falloff now uses a smooth curve across the view, reaching zero
+slightly beyond the screen edge. Impact glare also fades over the final
+24 degrees toward the surface horizon. Other intervening bodies cover a
+finite flash disk instead of switching a point source on/off. Direct-view
+brightness and existing intensity controls are preserved; no temporal lag
+or added simulation work is involved.
+
+Phase13c physical impact debris: 64 seeded, localized outward trajectories
+reuse the existing explicit-orbit DisruptionPlan payload and transactional
+spawn path. Ejecta mu=2 is subtracted from the merged body and its root state
+recoils to preserve combined centre of mass and linear momentum. Each rock
+uses a density-derived radius, existing swept ship contact and surface removal;
+there are no pairwise debris collisions. Always-on cyan markers and low-poly
+meshes are separate from cosmetic budgets. Hit counts survive demo saves;
+H stages a test intercept and the app pauses on contact without inventing a
+damage policy. Post-impact advances use single ticks while debris remains,
+avoiding chunk-dependent mode retry timing; broader debris warp changes are
+not part of this demo follow-up. All changes use existing engine interfaces.

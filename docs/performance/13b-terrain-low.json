@@ -1,0 +1,155 @@
+{
+  "scene": "terrain",
+  "mode": "window",
+  "requestedWarp": 1,
+  "seconds": 60,
+  "runs": 3,
+  "os": "Ubuntu 26.04 LTS",
+  "runtime": ".NET 10.0.12",
+  "processors": 16,
+  "architecture": "X64",
+  "systemDefinition": "demos/Demo.Phase11/system.json",
+  "seed": "0x13B0000",
+  "resolution": "1920x1080",
+  "note": "Development machine; no minimum-spec claim. Headless samples measure Advance calls, not frame rate. Setup reported separately. Fixed seeded inputs; duration controls only capture termination.",
+  "results": [
+    {
+      "renderer": "Mesa Intel(R) Graphics (RKL GT1)",
+      "driver": "4.6 (Core Profile) Mesa 26.0.3-1ubuntu1",
+      "setupMs": 98.4071,
+      "simulationCallMs": {
+        "count": 3008,
+        "p50": 0.036871533936112484,
+        "p95": 0.09351887599417046,
+        "p99": 0.1660749993768292,
+        "max": 0.3968,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "frameMs": {
+        "count": 2468,
+        "p50": 23.93025749387237,
+        "p95": 31.57546655779075,
+        "p99": 39.260123893531556,
+        "max": 92.215832,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "gpuMs": {
+        "count": 2461,
+        "p50": 23.93025749387237,
+        "p95": 30.95633976253995,
+        "p99": 34.86186647854036,
+        "max": 52.1465,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "elapsedSeconds": 60.0210972,
+      "allocatedBytes": 442448696,
+      "bytesPerSecond": 7371552.947885797,
+      "gcPauseMs": 22.934,
+      "gcCollections": [
+        53,
+        5,
+        1
+      ],
+      "effectiveWarpMin": 1,
+      "effectiveWarpMax": 1,
+      "simSecondsPerWallSecond": 1.0023142329360817,
+      "maxParticles": 1598,
+      "maxPhysicsParticles": 8,
+      "maxPendingEvents": 54,
+      "unavailableGpuSamples": 0,
+      "framesOver50Ms": 8
+    },
+    {
+      "renderer": "Mesa Intel(R) Graphics (RKL GT1)",
+      "driver": "4.6 (Core Profile) Mesa 26.0.3-1ubuntu1",
+      "setupMs": 18.2108,
+      "simulationCallMs": {
+        "count": 3003,
+        "p50": 0.036871533936112484,
+        "p95": 0.08988742406206311,
+        "p99": 0.16281862684002865,
+        "max": 1.1397,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "frameMs": {
+        "count": 2569,
+        "p50": 23.001016430096474,
+        "p95": 30.95633976253995,
+        "p99": 46.9194823083508,
+        "max": 91.963377,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "gpuMs": {
+        "count": 2562,
+        "p50": 23.001016430096474,
+        "p95": 30.349352708372503,
+        "p99": 40.84623289883023,
+        "max": 70.435333,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "elapsedSeconds": 60.0334552,
+      "allocatedBytes": 460262200,
+      "bytesPerSecond": 7666761.782520224,
+      "gcPauseMs": 20.502,
+      "gcCollections": [
+        55,
+        5,
+        0
+      ],
+      "effectiveWarpMin": 1,
+      "effectiveWarpMax": 1,
+      "simSecondsPerWallSecond": 1.0004421667870285,
+      "maxParticles": 1598,
+      "maxPhysicsParticles": 8,
+      "maxPendingEvents": 54,
+      "unavailableGpuSamples": 0,
+      "framesOver50Ms": 15
+    },
+    {
+      "renderer": "Mesa Intel(R) Graphics (RKL GT1)",
+      "driver": "4.6 (Core Profile) Mesa 26.0.3-1ubuntu1",
+      "setupMs": 16.587,
+      "simulationCallMs": {
+        "count": 3003,
+        "p50": 0.036871533936112484,
+        "p95": 0.09168517254330437,
+        "p99": 0.15342762855163986,
+        "max": 0.368,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "frameMs": {
+        "count": 2551,
+        "p50": 23.001016430096474,
+        "p95": 32.206975888946566,
+        "p99": 47.85787195451781,
+        "max": 95.329676,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "gpuMs": {
+        "count": 2544,
+        "p50": 23.001016430096474,
+        "p95": 30.95633976253995,
+        "p99": 42.496420707942974,
+        "max": 61.195,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "elapsedSeconds": 60.0257961,
+      "allocatedBytes": 456838600,
+      "bytesPerSecond": 7610704.55840235,
+      "gcPauseMs": 31.872,
+      "gcCollections": [
+        55,
+        5,
+        2
+      ],
+      "effectiveWarpMin": 1,
+      "effectiveWarpMax": 1,
+      "simSecondsPerWallSecond": 1.0005698200144322,
+      "maxParticles": 1598,
+      "maxPhysicsParticles": 8,
+      "maxPendingEvents": 54,
+      "unavailableGpuSamples": 0,
+      "framesOver50Ms": 20
+    }
+  ]
+}

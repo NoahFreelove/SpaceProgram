@@ -101,7 +101,7 @@ public static class SaveGame
         }
 
         var dto = new SaveDto(
-            Version: 8,   // v8 (Phase 13b): debris fields (v7: craters+generation+seed)
+            Version: 9,   // v9 (Phase 13c): bounded n-body continuation and identity counter.
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels,
@@ -109,7 +109,9 @@ public static class SaveGame
             controller.AutoModeSwitching,
             bodyController.Generation,
             bodyController.MasterSeed,
-            bodyController.NextDebrisFieldIdInternal);
+            bodyController.NextDebrisFieldIdInternal,
+            bodyController.NextNBodyWindowId,
+            bodyController.CaptureWindow());
         return JsonSerializer.Serialize(dto, Options);
     }
 
@@ -126,7 +128,7 @@ public static class SaveGame
         // attitude package, 2026-07-25; v7 with Phase 13a's craters,
         // generation, and master seed; v8 with Phase 13b's explicit debris
         // persistence).
-        if (dto.Version != 8)
+        if (dto.Version != 9)
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
         // StarSystem's own BodyDto schema (StarSystem.cs) has no Craters
@@ -144,6 +146,7 @@ public static class SaveGame
         };
         var bodyController = new BodyStateController(system, clock, controller, dto.MasterSeed);
         bodyController.RestoreGenerationInternal(dto.Generation);
+        bodyController.RestoreWindow(dto.NBodyWindow, dto.NextNBodyWindowId);
         // BEFORE the vessel loop below (Task 12 carry 3): a vessel's own
         // Register call re-predicts its debris band crossing against
         // whatever field set BodyStateController.DebrisFields returns AT
@@ -155,6 +158,17 @@ public static class SaveGame
         // carry 3's vessel-side half up — see that method's own remarks.
         List<DebrisField> debrisFields =
             BuildDebrisFields(system, dto.DebrisFields, dto.NextDebrisFieldId);
+        foreach (DebrisField field in debrisFields)
+            foreach (DebrisParticle particle in field.Particles)
+                if (particle.WindowRootStateInternal is { } root)
+                {
+                    if (dto.NBodyWindow is null)
+                        throw new InvalidDataException("Root-frame debris requires an active n-body window.");
+                    OrbitalState parent = particle.Parent.AbsoluteState(clock.CurrentSeconds);
+                    if (root.Position - parent.Position != particle.PhysicsPosition ||
+                        root.Velocity - parent.Velocity != particle.PhysicsVelocity)
+                        throw new InvalidDataException("Root-frame debris disagrees with its parent-relative cache.");
+                }
         bodyController.RestoreDebrisInternal(debrisFields, dto.NextDebrisFieldId);
 
         foreach (VesselDto v in dto.Vessels)
@@ -556,6 +570,9 @@ public static class SaveGame
         StarSystem system, DebrisFieldDto fieldDto, DebrisParticleDto particleDto)
     {
         string where = $"field[{fieldDto.Id}] particle[{particleDto.Id}]";
+        if ((particleDto.RootPosition is null) != (particleDto.RootVelocity is null) ||
+            (particleDto.RootPosition is not null && particleDto.Mode != nameof(DebrisMode.Physics)))
+            throw new InvalidDataException($"Debris {where}: root-frame state requires both vectors and PHYSICS mode.");
 
         // A particle cannot belong to a different body than the field that
         // holds it — no per-particle reparenting exists, by ruling rather than
@@ -632,10 +649,18 @@ public static class SaveGame
             RequireFiniteVec(particleDto.Position, $"Debris {where}: Position");
             RequireFiniteVec(particleDto.Velocity, $"Debris {where}: Velocity");
             RequireFiniteVec(particleDto.PreviousPosition, $"Debris {where}: PreviousPosition");
-            return new DebrisParticle(
+            var particle = new DebrisParticle(
                 particleDto.Id, parent, particleDto.MassKg, particleDto.RadiusMeters,
                 particleDto.DragArea, FromVec(particleDto.Position), FromVec(particleDto.Velocity),
                 FromVec(particleDto.PreviousPosition));
+            if (particleDto.RootPosition is not null)
+            {
+                RequireFiniteVec(particleDto.RootPosition, $"Debris {where}: RootPosition");
+                RequireFiniteVec(particleDto.RootVelocity!, $"Debris {where}: RootVelocity");
+                particle.SetWindowRootStateInternal(new OrbitalState(
+                    FromVec(particleDto.RootPosition), FromVec(particleDto.RootVelocity!)));
+            }
+            return particle;
         }
         throw new InvalidDataException($"Debris {where}: unrecognized Mode '{particleDto.Mode}'.");
     }
@@ -773,7 +798,9 @@ public static class SaveGame
         // v8 (Phase 13b, Task 12 carry 1): the debris field id counter,
         // saved EXPLICITLY — see BodyStateController.RestoreDebrisInternal's
         // doc comment for why max(saved field ids) + 1 would be unsound.
-        int NextDebrisFieldId);
+        int NextDebrisFieldId,
+        int NextNBodyWindowId,
+        BodyStateController.WindowSnapshot? NBodyWindow);
 
     private sealed record ClockDto(double FixedDeltaTime, double EpochSeconds, long TickCount);
 
@@ -928,13 +955,10 @@ public static class SaveGame
     /// slots encode the RAILS/PHYSICS mode split (§9.7 "save explicitly", as
     /// ruled): a RAILS particle carries <see cref="Orbit"/> and leaves
     /// <see cref="Position"/>/<see cref="Velocity"/>/<see cref="PreviousPosition"/>
-    /// null; a PHYSICS particle carries the three PARENT-RELATIVE vectors
-    /// (Invariant 3 as written — <see cref="DebrisParticle.PhysicsPosition"/>
-    /// is parent-relative, integrated against the parent's own
-    /// <see cref="CelestialBody.GravitationalParameter"/>, and serialized
-    /// verbatim; Invariant 3's root-frame n-body carve-out belongs to 13c's
-    /// n-body window, which is not shipped and which nothing on this path
-    /// touches) and leaves <see cref="Orbit"/> null —
+    /// null; a PHYSICS particle carries the three parent-relative vectors
+    /// and leaves <see cref="Orbit"/> null. During an n-body window, v9 also
+    /// stores authoritative RootPosition/RootVelocity; the current relative
+    /// vectors are derived caches, validated against the restored parent —
     /// a promoted particle's <see cref="DebrisParticle.Orbit"/> is stale the
     /// instant it is promoted (kept only as "the state it would come home
     /// to"), and saving a value that is not authoritative would invite a
@@ -972,7 +996,8 @@ public static class SaveGame
     private sealed record DebrisParticleDto(
         int Id, string Parent, string Mode, OrbitDto? Orbit,
         VecDto? Position, VecDto? Velocity, VecDto? PreviousPosition,
-        double MassKg, double RadiusMeters, double DragArea)
+        double MassKg, double RadiusMeters, double DragArea,
+        VecDto? RootPosition = null, VecDto? RootVelocity = null)
     {
         public static DebrisParticleDto From(DebrisParticle particle)
         {
@@ -983,7 +1008,9 @@ public static class SaveGame
                 physics ? ToVec(particle.PhysicsPosition) : null,
                 physics ? ToVec(particle.PhysicsVelocity) : null,
                 physics ? ToVec(particle.PreviousPhysicsPosition) : null,
-                particle.MassKg, particle.RadiusMeters, particle.DragArea);
+                particle.MassKg, particle.RadiusMeters, particle.DragArea,
+                particle.WindowRootStateInternal is { } root ? ToVec(root.Position) : null,
+                particle.WindowRootStateInternal is { } rootVelocity ? ToVec(rootVelocity.Velocity) : null);
         }
     }
 

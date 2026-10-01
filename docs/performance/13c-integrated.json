@@ -1,0 +1,51 @@
+{
+  "scenario": "Phase13c integrated collision",
+  "runtime": "10.0.12",
+  "saveVersion": 9,
+  "ImpactTick": 3701,
+  "MaximumEnergyDrift": 1.4670331622375657E-14,
+  "energyLimit": 1E-08,
+  "wallSeconds": 0.0711575,
+  "allocatedBytes": 23919672,
+  "callP50Ms": 0.946,
+  "callP95Ms": 3.3896,
+  "callP99Ms": 31.5526,
+  "callMaxMs": 31.5526,
+  "debris2048FirstTickMs": 6.559,
+  "debris2048WarmP95TickMs": 3.8235,
+  "debris2048WarmAllocatedBytesPerTick": 7600,
+  "massiveBodyRuns": [
+    {
+      "population": 32,
+      "requestedWarp": 1,
+      "simulatedSeconds": 1.28,
+      "wallSeconds": 0.0067227,
+      "simSecondsPerWallSecond": 190.3996906005028,
+      "p95CallMs": 0.0782,
+      "maximumCallMs": 2.4343,
+      "allocatedBytes": 2326840
+    },
+    {
+      "population": 32,
+      "requestedWarp": 100,
+      "simulatedSeconds": 128,
+      "wallSeconds": 0.0149669,
+      "simSecondsPerWallSecond": 8552.205199473505,
+      "p95CallMs": 0.6438,
+      "maximumCallMs": 5.1859,
+      "allocatedBytes": 2336992
+    },
+    {
+      "population": 32,
+      "requestedWarp": 1000000,
+      "simulatedSeconds": 77987.84,
+      "wallSeconds": 0.3206737,
+      "simSecondsPerWallSecond": 243199.98802521065,
+      "p95CallMs": 8.2654,
+      "maximumCallMs": 18.9759,
+      "allocatedBytes": 5920648
+    }
+  ],
+  "roundTripAndContinuationExact": true,
+  "note": "Headless CPU measurements; calls request 100 ticks, controller clamps. First debris tick is cold. Not frame timings."
+}

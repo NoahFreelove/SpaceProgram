@@ -542,4 +542,77 @@ public class DebrisWarpRuleTests
         Assert.Equal(predicted.Value.Ticks, clock.TickCount);
         Assert.Equal(SimulationModeController.MaxDebrisWarpFactor, controller.ClampWarp(1_000_000));
     }
+
+    [Fact]
+    public void RebuildBands_ReleasesStaleClampButKeepsRemainingHazardAndSaveIdentity()
+    {
+        var (system, clock, vessels, bodies) = NewWorld();
+        var parent = system["P"];
+        var field = SpawnField(bodies, ValidSpec(parent, 7));
+        var particle = field.Particles[0];
+        var original = particle.Orbit;
+        var vessel = new Vessel("Outside", parent, Elliptic(parent, 4e6, 5e6));
+        vessels.Register(vessel);
+        Invoke(typeof(DebrisField), field, "RewriteRailsOrbitInternal", particle,
+            Elliptic(parent, 2e6, 6e6));
+        Assert.Equal(100, vessels.ClampWarp(1000000));
+        bodies.RebuildDebrisBands();
+        Assert.Equal(100, vessels.ClampWarp(1000000)); // genuine hazard remains
+        Invoke(typeof(DebrisField), field, "RewriteRailsOrbitInternal", particle, original);
+        Assert.Equal(100, vessels.ClampWarp(1000000)); // old hull still covers it
+        Assert.Equal(1, bodies.RebuildDebrisBands());
+        Assert.Equal(1000000, vessels.ClampWarp(1000000));
+        var saved = SaveGame.Save(system, clock, vessels, bodies);
+        var loaded = SaveGame.Load(saved);
+        Assert.Equal(saved, SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController));
+        for (int i = 0; i < 30; i++)
+        {
+            vessels.Advance(100);
+            loaded.Controller.Advance(100);
+        }
+        Assert.Equal(SaveGame.Save(system, clock, vessels, bodies),
+            SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController));
+    }
+
+    [Fact]
+    public void RebuildBands_DoesNotShrinkFieldWithIntegratedParticleOrEmptyField()
+    {
+        var (system, clock, vessels, bodies) = NewWorld();
+        var field = SpawnField(bodies, ValidSpec(system["P"], 7));
+        var particle = field.Particles[0];
+        var original = particle.Orbit;
+        Invoke(typeof(DebrisField), field, "RewriteRailsOrbitInternal", particle,
+            Elliptic(system["P"], 2e6, 6e6));
+        Invoke(typeof(DebrisField), field, "RewriteRailsOrbitInternal", particle, original);
+        var state = OrbitalMechanics.ToStateVectors(original, clock.CurrentSeconds);
+        Invoke(typeof(DebrisField), field, "PromoteParticleInternal", particle, state);
+        double before = field.MaxRadius;
+        Assert.Equal(0, bodies.RebuildDebrisBands());
+        Assert.Equal(before, field.MaxRadius);
+        EmptyField(field);
+        Assert.Equal(0, bodies.RebuildDebrisBands());
+    }
+
+    [Fact]
+    public void RebuildBands_RearmsHyperbolicEntryAtExactTick()
+    {
+        var (system, clock, controller, bodies) = NewWorld();
+        var parent = system["P"];
+        var field = SpawnField(bodies, ValidSpec(parent, 13, 1));
+        var particle = field.Particles[0];
+        var original = particle.Orbit;
+        double min = field.MinRadius, max = field.MaxRadius;
+        var orbit = Hyperbolic(parent, (min + max) / 2, 1.2, -.3);
+        var predicted = TrajectoryPredictor.NextRadiusCrossing(parent, orbit, clock, clock.Now, max);
+        Assert.NotNull(predicted);
+        Invoke(typeof(DebrisField), field, "RewriteRailsOrbitInternal", particle,
+            Elliptic(parent, min, 6e6));
+        Invoke(typeof(DebrisField), field, "RewriteRailsOrbitInternal", particle, original);
+        controller.Register(new Vessel("Flyby", parent, orbit));
+        Assert.Equal(1, bodies.RebuildDebrisBands());
+        AdvanceTo(controller, clock, predicted!.Value.Ticks - 1);
+        Assert.Equal(1000000, controller.ClampWarp(1000000));
+        AdvanceTo(controller, clock, predicted.Value.Ticks);
+        Assert.Equal(100, controller.ClampWarp(1000000));
+    }
 }

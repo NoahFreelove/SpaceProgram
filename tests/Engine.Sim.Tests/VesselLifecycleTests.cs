@@ -294,8 +294,8 @@ public class VesselLifecycleTests
         // with round 7's mode authority; v5→v6 with Phase 10's attitude;
         // v6→v7 with Phase 13a's craters/generation/masterSeed; v7→v8 with
         // 13b's explicit debris persistence, Task 12).
-        string asV7 = first.Replace("\"version\": 8", "\"version\": 7")
-                           .Replace("\"Version\": 8", "\"Version\": 7");
+        string asV7 = first.Replace("\"version\": 9", "\"version\": 7")
+                           .Replace("\"Version\": 9", "\"Version\": 7");
         Assert.NotEqual(first, asV7);
         Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV7));
 

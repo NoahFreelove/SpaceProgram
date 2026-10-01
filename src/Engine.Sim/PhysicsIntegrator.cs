@@ -185,11 +185,27 @@ public static class PhysicsIntegrator
         Integrate(state, mu, body, hasAttitude: true,
             thrustDirection, thrustNewtons, exhaustVelocity, drag, dtSeconds);
 
+    internal static PhysicsState StepWithWindowGravity(
+        in PhysicsState state, double mu, in Vec3d thrustDirection, double thrustNewtons,
+        double exhaustVelocity, in DragEnvironment? drag, double dtSeconds, NBodyGravityContext gravity)
+    {
+        var none = new RigidProperties(InertiaTensor.Zero, Vec3d.Zero,
+            ReadOnlySpan<Thruster>.Empty, Vec3d.Zero, null);
+        return Integrate(new RigidState(state, QuatD.Identity, Vec3d.Zero), mu, none, false,
+            thrustDirection, thrustNewtons, exhaustVelocity, drag, dtSeconds, gravity).Linear;
+    }
+
+    internal static RigidState StepWithWindowGravity(
+        in RigidState state, double mu, in RigidProperties body, in Vec3d thrustDirection,
+        double thrustNewtons, double exhaustVelocity, in DragEnvironment? drag,
+        double dtSeconds, NBodyGravityContext gravity) =>
+        Integrate(state, mu, body, true, thrustDirection, thrustNewtons, exhaustVelocity, drag, dtSeconds, gravity);
+
     private static RigidState Integrate(
         in RigidState state, double mu, in RigidProperties body, bool hasAttitude,
         in Vec3d thrustDirection, double thrustNewtons, double exhaustVelocity,
         in DragEnvironment? drag,
-        double dtSeconds)
+        double dtSeconds, NBodyGravityContext? windowGravity = null)
     {
         PhysicsState linear = state.Linear;
         if (linear.Mass <= 0.0 || !double.IsFinite(linear.Mass))
@@ -237,28 +253,28 @@ public static class PhysicsIntegrator
 
         var stage = new StageContext(
             mu, thrustDir, thrustNewtons, massFlow, hasDrag, dragEnv,
-            hasAttitude, useThrusters, thrustForceBody, body);
+            hasAttitude, useThrusters, thrustForceBody, body, windowGravity);
 
         Derivatives d1 = Derivative(stage, linear.Position, linear.Velocity, linear.Mass,
-            state.Orientation, state.AngularVelocityBody);
+            state.Orientation, state.AngularVelocityBody, 0);
         Derivatives d2 = Derivative(stage,
             linear.Position + d1.Position * (dtSeconds * 0.5),
             linear.Velocity + d1.Velocity * (dtSeconds * 0.5),
             linear.Mass + d1.Mass * (dtSeconds * 0.5),
             state.Orientation + d1.Orientation * (dtSeconds * 0.5),
-            state.AngularVelocityBody + d1.AngularVelocity * (dtSeconds * 0.5));
+            state.AngularVelocityBody + d1.AngularVelocity * (dtSeconds * 0.5), .5);
         Derivatives d3 = Derivative(stage,
             linear.Position + d2.Position * (dtSeconds * 0.5),
             linear.Velocity + d2.Velocity * (dtSeconds * 0.5),
             linear.Mass + d2.Mass * (dtSeconds * 0.5),
             state.Orientation + d2.Orientation * (dtSeconds * 0.5),
-            state.AngularVelocityBody + d2.AngularVelocity * (dtSeconds * 0.5));
+            state.AngularVelocityBody + d2.AngularVelocity * (dtSeconds * 0.5), .5);
         Derivatives d4 = Derivative(stage,
             linear.Position + d3.Position * dtSeconds,
             linear.Velocity + d3.Velocity * dtSeconds,
             linear.Mass + d3.Mass * dtSeconds,
             state.Orientation + d3.Orientation * dtSeconds,
-            state.AngularVelocityBody + d3.AngularVelocity * dtSeconds);
+            state.AngularVelocityBody + d3.AngularVelocity * dtSeconds, 1);
 
         double sixth = dtSeconds / 6.0;
         var steppedLinear = new PhysicsState(
@@ -289,7 +305,7 @@ public static class PhysicsIntegrator
     private readonly ref struct StageContext(
         double mu, in Vec3d thrustDirection, double thrustNewtons, double massFlow,
         bool hasDrag, in DragEnvironment? drag, bool hasAttitude, bool useThrusters,
-        in Vec3d thrustForceBody, in RigidProperties body)
+        in Vec3d thrustForceBody, in RigidProperties body, NBodyGravityContext? windowGravity)
     {
         public readonly double Mu = mu;
         public readonly Vec3d ThrustDirection = thrustDirection;
@@ -301,18 +317,26 @@ public static class PhysicsIntegrator
         public readonly bool UseThrusters = useThrusters;
         public readonly Vec3d ThrustForceBody = thrustForceBody;
         public readonly RigidProperties Body = body;
+        public readonly NBodyGravityContext? WindowGravity = windowGravity;
     }
 
     private static Derivatives Derivative(
         in StageContext ctx, in Vec3d position, in Vec3d velocity, double mass,
-        in QuatD orientation, in Vec3d angularVelocity)
+        in QuatD orientation, in Vec3d angularVelocity, double fraction)
     {
-        double r = position.Length;
+        Vec3d relativePosition = position, relativeVelocity = velocity;
+        if (ctx.WindowGravity is { RootCoordinates: true } rootGravity)
+        {
+            OrbitalState parent = rootGravity.ParentState(fraction);
+            relativePosition -= parent.Position; relativeVelocity -= parent.Velocity;
+        }
+        double r = relativePosition.Length;
         if (r <= 0.0)
             throw new InvalidOperationException(
                 "Radius reached zero — state at the parent's center has no defined " +
                 "gravity (review wf_54df589b-40a: fail loudly, never NaN silently).");
-        Vec3d acceleration = position * (-ctx.Mu / (r * r * r));
+        Vec3d acceleration = ctx.WindowGravity is { } gravity ? gravity.Acceleration(position, fraction)
+            : position * (-ctx.Mu / (r * r * r));
         if (ctx.UseThrusters)
         {
             // Body-fixed thrust: the world direction is derived from attitude,
@@ -332,7 +356,7 @@ public static class PhysicsIntegrator
             if (density > 0.0)
             {
                 Vec3d airRelative = AtmospherePhysics.AirRelativeVelocity(
-                    position, velocity, env.BodyAngularVelocity);
+                    relativePosition, relativeVelocity, env.BodyAngularVelocity);
                 acceleration -= airRelative *
                     (0.5 * density * airRelative.Length * env.DragArea / mass);
                 // Force, for the aerodynamic torque only. Computed separately so

@@ -15,6 +15,8 @@ public sealed class CelestialBody
 {
     private readonly List<CelestialBody> _children = [];
     private readonly List<Crater> _craters = [];
+    internal NBodyWindow? WindowInternal { get; private set; }
+    internal void SetWindowInternal(NBodyWindow? window) => WindowInternal = window;
 
     internal CelestialBody(
         string name, double gravitationalParameter, double radius,
@@ -304,21 +306,29 @@ public sealed class CelestialBody
     public IReadOnlyList<CelestialBody> Children => _children;
 
     /// <summary>Parent-relative state at absolute time t (root: zeros).</summary>
-    public OrbitalState ParentRelativeState(double timeSeconds) =>
-        Orbit is { } o
-            ? OrbitalMechanics.ToStateVectors(o, timeSeconds)
+    public OrbitalState ParentRelativeState(double timeSeconds)
+    {
+        if (WindowInternal is { } window)
+        {
+            OrbitalState root = window.RootState(this, timeSeconds);
+            OrbitalState parent = Parent!.AbsoluteState(timeSeconds);
+            return new OrbitalState(root.Position - parent.Position, root.Velocity - parent.Velocity);
+        }
+        return Orbit is { } o ? OrbitalMechanics.ToStateVectors(o, timeSeconds)
             : new OrbitalState(Vec3d.Zero, Vec3d.Zero);
+    }
 
     /// <summary>Absolute (root-centered) position at time t, composed up the
     /// chain on demand (Invariant 3).</summary>
     public Vec3d AbsolutePosition(double timeSeconds) =>
-        Parent is null
+        WindowInternal is { } window ? window.RootState(this, timeSeconds).Position : Parent is null
             ? Vec3d.Zero
             : Parent.AbsolutePosition(timeSeconds) + ParentRelativeState(timeSeconds).Position;
 
     /// <summary>Absolute position and velocity at time t.</summary>
     public OrbitalState AbsoluteState(double timeSeconds)
     {
+        if (WindowInternal is { } window) return window.RootState(this, timeSeconds);
         if (Parent is null)
             return new OrbitalState(Vec3d.Zero, Vec3d.Zero);
         OrbitalState parent = Parent.AbsoluteState(timeSeconds);

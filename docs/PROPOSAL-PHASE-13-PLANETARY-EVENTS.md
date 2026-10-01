@@ -1013,6 +1013,16 @@ applies and is the hardest test in §19.
 Four sub-phases. **Each ships a demo, tests, and a PRECISION entry**
 (Invariant 11 unchanged). Do not start the next until Noah's UAT passes.
 
+*Roadmap amendment 2026-09-29, requested by Noah: integrate profiling,
+bounded simulation work, and scalable event presentation into the
+remaining phases. The execution sequence is now 13b closure → 13b
+performance/presentation follow-up → 13c → 13d. This schedules future
+work; it does not declare unmeasured performance or historical UAT a
+pass. Detailed tasks and provisional acceptance targets are in
+[the performance and spectacle plan](PLAN-PERFORMANCE-AND-SPECTACLE.md).
+The existing numerical, headless, and deterministic simulation contracts
+remain in force.*
+
 ### 13a — Mutable bodies, craters, impacts
 The cache-invalidation phase wearing a crater costume. `BodyStateController`,
 `Generation`, craters, `AddCrater`/`SetAtmosphere`/`SetMass` with the μ
@@ -1034,6 +1044,30 @@ vessel reparenting — while letting you defer the integrator completely.
 If the transaction and invalidation hold up for a moon shattering, the
 collision is that plus an integrator you can prototype separately.
 
+### 13b follow-up — Performance baseline and event presentation
+
+First close the existing implementation against §19(g)–(n), including
+its later review fixes. Then use Demo.Phase13b as the first performance
+and spectacle scenario: warning/countdown, disruption, ring traversal,
+meteor shower, and persistent aftermath. Evacuation and return objectives
+belong in the demo/game layer, not engine mission APIs.
+
+- Measure Release CPU/GPU frame times, allocations, terrain builds,
+  debris candidates, and high-warp throughput on recorded baseline
+  hardware before selecting optimizations. §7.1's timing estimates are
+  hypotheses, not benchmark results.
+- Extend the existing per-patch terrain bounds, build budget, and
+  instanced debris rendering only where measurements show a bottleneck.
+  Cache by affected dependencies; bound preparation work per frame.
+- Investigate conservative, deterministic debris-band rebuilding to
+  recover warp after fields disperse. Preserve the current widen-only
+  behavior until coverage, scheduling, and save/reload equivalence are
+  demonstrated; shrinking stale bounds without those proofs is unsafe.
+- Add scalable cosmetic dust, streaks, and flashes around the bounded
+  physical population. Start with existing instancing/analytic shaders;
+  use OpenGL compute when measurement justifies it. Visual results stay
+  render-side and are never read back as authoritative state.
+
 ### 13c — The n-body window
 `PromoteToNBody`, adaptive RKF45, Hill-radius SOI, window save/restore,
 real collision detection between bodies, moon formation via §10.
@@ -1041,11 +1075,28 @@ Prototype the integrator **outside `Engine.Sim` first**, validated
 against reference trajectories, before it touches the engine.
 *Demo.Phase13c:* two planets collide while you orbit one of them.
 
+Profile the CPU prototype at the 32-body cap, near contact, and across
+requested warp levels. Promote only participating bodies; retain rails
+for unaffected bodies. Measure debris force work separately from massive
+body pairs. Add block timesteps (§7.4), independent worker calculations,
+or data-layout changes only for demonstrated bottlenecks, with stable
+result application and unchanged correctness requirements. Frame timing
+must never choose authoritative physics accuracy or drop simulation work.
+
 ### 13d — Authoring and intruders
 `events.json`, trigger/effect vocabulary, validation rules, black holes
 and intruders, tidal gradient readout.
 *Demo.Phase13d:* an authored scenario file, reload key, deliberately
 broken example — matching Demo.Phase11's shape.
+
+Exercise an asteroid interception and a black-hole/intruder encounter
+with warnings, escape opportunities, and persistent consequences in the
+demo layer. Black holes retain the scoped Newtonian/capture model, not
+GR. Reuse bounded simulation populations and scalable visual effects;
+validate scenario limits before runtime. Add graphical distortion only
+under a separately scoped rendering decision if it needs a new effect
+pipeline. Close with the performance scene matrix from the follow-up
+plan, including long-lived aftermath and save/reload.
 
 ---
 
@@ -1116,6 +1167,27 @@ broken example — matching Demo.Phase11's shape.
 **All sub-phases**
 - (x) All 508+ pre-existing tests green.
 - (y) `grep float src/Engine.Sim` returns nothing.
+
+**Performance and presentation follow-up (2026-09-29)**
+- (perf-a) Publish reproducible Release measurements with hardware,
+  resolution, quality, seed, population, warp, and capture duration;
+  record CPU/GPU p50/p95/p99 times, maximum frame time, allocations,
+  GC pauses, and achieved simulation throughput. Targets and scenarios:
+  [performance plan](PLAN-PERFORMANCE-AND-SPECTACLE.md#acceptance).
+- (perf-b) Graphics quality and camera visibility do not change physical
+  collisions, event outcomes, or saved authoritative state. Cosmetic
+  density may scale independently; conspicuous hazardous rocks remain
+  tied to physical objects.
+- (perf-c) Any debris-band rebuild conservatively covers all applicable
+  live particles and retains exact-tick crossing protection. Pin band
+  expansion/rebuild, atmosphere entry, mass changes, and save/reload;
+  include both a safe clamp release and a real remaining hazard.
+- (perf-d) No optimization skips collisions, weakens numerical pins, or
+  selects physics based on wall-clock load. Worker results apply in a
+  stable order; save/reload and replay checks cover optimized paths.
+- (perf-e) Demonstrate the complete disruption/aftermath sequence with
+  responsive controls and measured transition spikes. Record visual
+  acceptance separately from automated correctness and performance.
 
 ---
 
@@ -1197,3 +1269,135 @@ Flag before changing any of these.
 16. **(RULED)** Save v5 rejects v4 with no migration (§15).
 17. **(RULED)** Build order is 13a → 13b → 13c → 13d, and 13b ships
     before the integrator exists (§18).
+
+## 23. Phase 13c interface proposal — 2026-09-30
+
+**Status: approved by Noah, 2026-09-30:** “Approve interfaces; one active
+window first.” This approves the interfaces and the narrowing of §7.5
+below. The existing §5.1 names
+the two window operations but does not define their option/state types,
+query semantics, collision payload, or persistence boundary. This section
+makes those contracts concrete before engine integration, as required by
+CLAUDE.md's interface-first workflow. The standalone prototype is in
+`tools/Prototype.NBody`; its measurements are in
+`docs/performance/13c-prototype.json`. It is not an engine implementation.
+
+```csharp
+namespace Engine.Sim;
+
+/// <summary>SI-unit error bounds and maximum lifetime for one bounded
+/// window. Values must be finite and positive; lifetime cannot exceed
+/// the engine's 1e8-second cap. Population remains capped at 32.</summary>
+public sealed record NBodyWindowOptions(
+    double RelativeTolerance = 1e-10,
+    double AbsolutePositionToleranceMeters = 1e-3,
+    double AbsoluteVelocityToleranceMetersPerSecond = 1e-6,
+    double MaxWindowSimSeconds = 1e8);
+
+/// <summary>One body's authoritative root-frame state at a simulation
+/// tick. The exception to parent-relative storage is confined to windows.</summary>
+public readonly record struct NBodyBodyState(
+    CelestialBody Body, OrbitalState RootFrameState);
+
+/// <summary>Read-only handle owned by BodyStateController. Advancing,
+/// resolving, membership changes, and restoration are engine operations.</summary>
+public sealed class NBodyWindow
+{
+    public int Id { get; }
+    public SimTime StartTick { get; }
+    public SimTime CurrentTick { get; }
+    public bool IsResolved { get; }
+    public NBodyWindowOptions Options { get; }
+    public IReadOnlyList<NBodyBodyState> States { get; }
+}
+
+/// <summary>Contact reported after a settled step, before a game-owned
+/// resolution transaction. Ordered body identities, root-frame state,
+/// and relative speed are captured at the reported tick. The engine
+/// does not decide which vessels or bodies survive.</summary>
+public readonly record struct BodyImpactEventArgs(
+    NBodyWindow Window, CelestialBody BodyA, CelestialBody BodyB,
+    SimTime Tick, OrbitalState StateA, OrbitalState StateB,
+    double RelativeSpeedMetersPerSecond);
+
+// Additions to BodyStateController (the two methods already named in §5.1):
+public IReadOnlyList<NBodyWindow> NBodyWindows { get; }
+public NBodyWindow PromoteToNBody(
+    IReadOnlyList<CelestialBody> bodies, NBodyWindowOptions options);
+/// <summary>Resolves without structural changes, re-deriving rails state
+/// from the window. Refuses atomically if no valid hierarchy results.</summary>
+public void ResolveWindow(NBodyWindow window);
+/// <summary>Validates and applies a game-authored collision outcome and
+/// window demotion as one operation. A refused transaction leaves the
+/// window and system unchanged. The transaction must belong to this owner.</summary>
+public void ResolveWindow(NBodyWindow window, BodyTransaction resolution);
+public event Action<BodyImpactEventArgs>? BodyImpact;
+
+public enum DiskOutcome { Ring, Moon, Escape }
+
+/// <summary>Pure disk-resolution calculation; no body is created and no
+/// debris is removed until the caller commits a validated transaction.</summary>
+public readonly record struct DiskResolution(
+    DiskOutcome Outcome, double CircularRadiusMeters, double RocheRadiusMeters);
+
+public static class MoonFormation
+{
+    /// <summary>Computes a=(|L|/m)^2/mu and the fluid Roche radius from
+    /// positive finite SI inputs. Equality at Roche remains a ring;
+    /// equality at SOI is escape. Invalid inputs are rejected.</summary>
+    public static DiskResolution Resolve(
+        CelestialBody parent, double diskMassKg, Vec3d angularMomentum,
+        double debrisDensityKgPerCubicMeter);
+}
+```
+
+Implementation decisions accompanying these interfaces:
+
+1. Use Dormand–Prince 5(4) with embedded error control (the equivalent
+   adaptive pair permitted by §7.2), deterministic dyadic step selection,
+   and continuous output. The prototype verifies that requesting one
+   tick at a time does not force a different integration trajectory.
+2. Persist the current root-frame states, accepted-step endpoints,
+   continuous-output coefficients, step-ladder index, and window identity.
+   Save v9 rejects v8 under the existing no-migration policy. A reload
+   resumes the accepted interval rather than choosing a fresh step.
+3. Keep existing body query signatures. Their implementation dispatches
+   through window state while promoted. Rendering/prediction queries
+   must be read-only; they cannot advance the authoritative solver.
+   Future-time queries, event splitting, and window-boundary cache
+   invalidation need explicit regression coverage before integration ships.
+4. Preserve parent-relative vessel state through promotion/demotion;
+   capture absolute state before changing SOI membership. No camera or
+   graphics setting selects a physics regime or timestep.
+5. Detect finite-radius contact before an accepted trajectory can cross
+   through a body. Report each contact pair once, in stable body order.
+   Collision resolution and window timeout must leave a valid hierarchy
+   through the existing transaction machinery; a rejected resolution
+   must not partially demote a window. The transaction overload makes this
+   boundary explicit; ordinary Commit must refuse direct mutation of a
+   participating body until its window is resolved through that operation.
+6. The first implementation will support **one active window**, with
+   concurrent disjoint windows deferred. This is the approved narrowing of
+   §7.5: disjoint body lists do not imply
+   dynamically independent gravity, and cross-window coupling needs its
+   own contract. Population/lifetime validation remains mandatory.
+7. Block timesteps, parallel force reduction, and GPU physics are not
+   justified by the current sparse 32-body prototype measurements. The
+   prototype excludes collision handling, external rails attractors,
+   debris coupling, and vessel/SOI handoffs; those costs and correctness
+   requirements remain to be measured in the engine.
+
+Implementation order: integrate and test the solver/window bridge,
+then SOI and vessel continuity, collision/transaction resolution, disk
+resolution, save v9, and Demo.Phase13c. Phase 13d follows only after these
+acceptance pins are met. Neither phase is marked implemented by this
+proposal or by the prototype results.
+
+Integration acceptance must also translate a close-approach fixture to
+large heliocentric offsets. The prototype's componentwise relative error
+scale grows with coordinate magnitude; an accurate barycentric fixture
+alone does not establish accurate relative motion at 1e12 m. Production
+error control must preserve encounter accuracy under that translation,
+with an explicit separation/velocity scale or a documented local solver
+frame. This is a numerical implementation requirement, not permission to
+relax the public SI tolerances or the root-frame storage exception.

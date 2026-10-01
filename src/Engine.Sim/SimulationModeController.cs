@@ -102,9 +102,28 @@ public readonly record struct DebrisImpactEventArgs(
 /// state exactly up to double composition — acceptance (b).
 /// </para>
 /// </remarks>
-public sealed class SimulationModeController
+public sealed partial class SimulationModeController
 {
+    private long _workChunks;
+    private long _workCandidates;
+    private long _workParticleSubsteps;
+
+    /// <summary>Deterministic work counts for the last Advance, for profiling
+    /// only. They never feed scheduling, physics, or serialized state.</summary>
+    public (long Chunks, long DebrisCandidates, long ParticleSubsteps) LastAdvanceWork =>
+        (_workChunks, _workCandidates, _workParticleSubsteps);
+
     private readonly SimClock _clock;
+    // Broadphase temporaries never escape PlanDebrisChunk and no callbacks
+    // run inside it. Reuse storage across chunks without changing scan or
+    // commit order. StepBy consumes its staging buffers before invoking
+    // post-commit callbacks; no buffer is read after a callback can re-enter.
+    private readonly List<(Vessel Vessel, double Radius, double HalfWidth)> _debrisReachScratch = [];
+    private readonly List<int> _debrisCandidateScratch = [];
+    private readonly List<(DebrisField Field, DebrisParticle Particle, Vec3d Position, Vec3d Velocity)> _activeDebrisScratch = [];
+    private readonly List<StagedParticle> _stagedDebrisScratch = [];
+    private readonly List<(Vec3d Position, Vec3d Velocity, double Mass)> _debrisPathScratch = [];
+
     private readonly List<Vessel> _vessels = [];
     private readonly Dictionary<Vessel, SimEventHandle> _transitionEvents = [];
     // Debris band warp rule (13b Task 8, addendum §5.4/B16). Pending
@@ -459,6 +478,15 @@ public sealed class SimulationModeController
     public long ClampWarp(long requestedWarpFactor)
     {
         long limit = requestedWarpFactor;
+        if (_nBodySource?.Invoke() is { } window)
+        {
+            limit = Math.Min(limit, window.SuggestedWarp);
+            int particles = 0;
+            if (_debrisSource?.Invoke() is { } fields)
+                foreach (DebrisField field in fields) particles += field.PhysicsParticleCountInternal;
+            if (particles > 0)
+                limit = Math.Min(limit, Math.Max(1, MaxPhysicsWarpFactor / (1 + particles / 32)));
+        }
         if (AnyPhysicsVessel)
             limit = Math.Min(limit, MaxPhysicsWarpFactor);
         if (AnyRailsVesselInDebrisBand())
@@ -564,7 +592,10 @@ public sealed class SimulationModeController
         if (requestedWarpFactor < 1)
             throw new ArgumentOutOfRangeException(nameof(requestedWarpFactor));
 
+        _workChunks = _workCandidates = _workParticleSubsteps = 0;
         Scheduler.FireDue(_clock.Now);   // events scheduled at the current tick
+        _nBodySource?.Invoke()?.DispatchBoundary();
+        EnsureWindowPhysics();
 
         // Thrust implies physics (§38) — and it must be applied BEFORE the
         // clamp, or the clamp sees a rails-only world and hands the burn a
@@ -596,10 +627,28 @@ public sealed class SimulationModeController
             if (AnyPhysicsVessel || AnyPhysicsDebris)
                 chunk = Math.Min(chunk, PhysicsChunkTicks);
 
-            StepBy(chunk);
+            NBodyWindow? window = _nBodySource?.Invoke();
+            if (window is not null)
+            {
+                // Moving Hill spheres need the same exact-tick safety net
+                // regardless of the caller's requested partition.
+                if (_vessels.Count > 0 || AnyPhysicsDebris) chunk = Math.Min(chunk, 1);
+                chunk = window.Prepare(checked(_clock.TickCount + chunk)) - _clock.TickCount;
+                if (chunk <= 0)
+                {
+                    window.DiscardPrepared(); window.DispatchBoundary();
+                    if (!window.IsResolved)
+                        throw new InvalidOperationException("nbody-unresolved-boundary: resolve the window before advancing.");
+                    continue;
+                }
+            }
+            try { StepBy(chunk, window); }
+            finally { window?.DiscardPrepared(); }
             remaining -= chunk;
             advanced += chunk;
             Scheduler.FireDue(_clock.Now);
+            _nBodySource?.Invoke()?.DispatchBoundary();
+            EnsureWindowPhysics();
             // Mode changes above (events, touchdowns) can tighten the
             // clamp; the remainder of this call honors the new one.
             if (remaining > 0)
@@ -666,12 +715,18 @@ public sealed class SimulationModeController
     private readonly record struct StagedParticle(
         DebrisField Field, DebrisParticle Particle,
         Vec3d Position, Vec3d Velocity, Vec3d Previous,
-        double MassKg, double RadiusMeters, int Segments, DebrisEnding Ending);
+        double MassKg, double RadiusMeters, int Segments, DebrisEnding Ending,
+        OrbitalState? WindowRoot = null);
 
-    private void StepBy(long ticks)
+    private void StepBy(long ticks, NBodyWindow? window = null)
     {
+        _activeDebrisScratch.Clear();
+        _stagedDebrisScratch.Clear();
+        _debrisPathScratch.Clear();
+        _workChunks++;
         double dt = _clock.FixedDeltaTime;
         long startTick = _clock.TickCount;
+        if (window is not null && (_vessels.Count > 0 || AnyPhysicsDebris)) window.PrepareGravityFrames(startTick);
 
         // Debris broadphase (design record §9.4, addendum §4/B7), run at the
         // CHUNK boundary, before anything integrates: it reads every physics
@@ -719,7 +774,8 @@ public sealed class SimulationModeController
         int debrisSamples = active is null ? 0 : checked((int)ticks + 1);
         if (active is not null)
         {
-            debrisPath = new List<(Vec3d, Vec3d, double)>(active.Count * debrisSamples);
+            debrisPath = _debrisPathScratch;
+            debrisPath.EnsureCapacity(active.Count * debrisSamples);
             foreach ((DebrisField field, DebrisParticle particle,
                       Vec3d startPosition, Vec3d startVelocity) in active)
             {
@@ -736,14 +792,30 @@ public sealed class SimulationModeController
                 var ending = DebrisEnding.None;
                 Vec3d previous = startPosition;
                 int segments = 0;
+                OrbitalState? rootResult = null;
                 debrisPath.Add(
                     (debrisState.Position, debrisState.Velocity, debrisState.Mass));
                 for (long i = 0; i < ticks; i++)
                 {
                     Vec3d segmentStart = debrisState.Position;
-                    debrisState = PhysicsIntegrator.Step(
-                        debrisState, parent.GravitationalParameter,
-                        Vec3d.UnitX, 0.0, DebrisExhaustVelocity, drag, dt);
+                    _workParticleSubsteps++;
+                    if (window is null)
+                        debrisState = PhysicsIntegrator.Step(debrisState, parent.GravitationalParameter,
+                            Vec3d.UnitX, 0.0, DebrisExhaustVelocity, drag, dt);
+                    else
+                    {
+                        var gravity = window.GravityFor(parent, rootCoordinates: true);
+                        OrbitalState parentStart = gravity.ParentState(0);
+                        OrbitalState root = particle.WindowRootStateInternal ??
+                            new OrbitalState(parentStart.Position + debrisState.Position, parentStart.Velocity + debrisState.Velocity);
+                        var integrated = PhysicsIntegrator.StepWithWindowGravity(
+                            new PhysicsIntegrator.PhysicsState(root.Position, root.Velocity, debrisState.Mass),
+                            parent.GravitationalParameter, Vec3d.UnitX, 0, DebrisExhaustVelocity, drag, dt, gravity);
+                        rootResult = new OrbitalState(integrated.Position, integrated.Velocity);
+                        OrbitalState parentEnd = gravity.ParentState(1);
+                        debrisState = new PhysicsIntegrator.PhysicsState(integrated.Position - parentEnd.Position,
+                            integrated.Velocity - parentEnd.Velocity, integrated.Mass);
+                    }
 
                     // Surface crossing (design record §9.6) — the VESSEL
                     // touchdown test, verbatim, against the same surface of
@@ -819,9 +891,9 @@ public sealed class SimulationModeController
                 for (int i = segments; i < (int)ticks; i++)
                     debrisPath.Add(debrisPath[^1]);
 
-                (stagedDebris ??= []).Add(new StagedParticle(
+                (stagedDebris ??= _stagedDebrisScratch).Add(new StagedParticle(
                     field, particle, debrisState.Position, debrisState.Velocity, previous,
-                    debrisState.Mass, particleRadius, segments, ending));
+                        debrisState.Mass, particleRadius, segments, ending, rootResult));
             }
         }
         // Hits staged, never applied in place (atomicity, same rule as the
@@ -879,18 +951,22 @@ public sealed class SimulationModeController
                 Vec3d segmentStart = state.Position;
                 if (hasAttitude)
                 {
-                    rigid = PhysicsIntegrator.Step(
+                    rigid = window is null ? PhysicsIntegrator.Step(
                         rigid, vessel.Parent.GravitationalParameter, rigidProperties,
                         vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity,
-                        drag, dt);
+                        drag, dt) : PhysicsIntegrator.StepWithWindowGravity(rigid, vessel.Parent.GravitationalParameter, rigidProperties,
+                            vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity, drag, dt,
+                            window.GravityFor(vessel.Parent, rootCoordinates: false));
                     state = rigid.Linear;
                 }
                 else
                 {
-                    state = PhysicsIntegrator.Step(
+                    state = window is null ? PhysicsIntegrator.Step(
                         state, vessel.Parent.GravitationalParameter,
                         vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity,
-                        drag, dt);
+                        drag, dt) : PhysicsIntegrator.StepWithWindowGravity(state, vessel.Parent.GravitationalParameter,
+                            vessel.ThrustDirection, vessel.ThrustNewtons, vessel.ExhaustVelocity, drag, dt,
+                            window.GravityFor(vessel.Parent, rootCoordinates: false));
                 }
                 // Touchdown (Phase 7; surface generalized by Phase 9b):
                 // the surface of record is SurfaceRadiusAt — the datum
@@ -917,7 +993,7 @@ public sealed class SimulationModeController
                 // crossed so the tick is warp-independent — the same shape as
                 // touchdown above. Integration stops here; the conic is
                 // recovered from THIS state, epoch'd at THIS tick.
-                if (CanAutoExit(vessel, state.Position)
+                if (window is null && CanAutoExit(vessel, state.Position)
                     && TryRecoverConic(vessel, state, _clock.TickCount + i + 1, out OrbitalElements recovered))
                 {
                     exitAtTick = _clock.TickCount + i + 1;
@@ -994,12 +1070,24 @@ public sealed class SimulationModeController
                         // are only comparable under a shared parent (Invariant
                         // 3). A particle around another body is not near this
                         // vessel in any sense the subtraction would report.
-                        if (!ReferenceEquals(field.Parent, vessel.Parent))
+                        bool sameParent = ReferenceEquals(field.Parent, vessel.Parent);
+                        if (!sameParent && window is null)
                             continue;
                         int start = a * debrisSamples + sample;
+                        Vec3d particleStart = debrisPath[start].Position;
+                        Vec3d particleEnd = debrisPath[start + 1].Position;
+                        Vec3d particleVelocity = debrisPath[start + 1].Velocity;
+                        if (!sameParent)
+                        {
+                            var debrisFrame = window!.GravityFor(field.Parent, rootCoordinates: true);
+                            var vesselFrame = window.GravityFor(vessel.Parent, rootCoordinates: false);
+                            particleStart += debrisFrame.ParentState(0).Position - vesselFrame.ParentState(0).Position;
+                            particleEnd += debrisFrame.ParentState(1).Position - vesselFrame.ParentState(1).Position;
+                            particleVelocity += debrisFrame.ParentState(1).Velocity - vesselFrame.ParentState(1).Velocity;
+                        }
                         if (!TrySweptContact(
                                 segmentStart, state.Position,
-                                debrisPath[start].Position, debrisPath[start + 1].Position,
+                                particleStart, particleEnd,
                                 contactRadius + particle.RadiusMeters,
                                 out _, out Vec3d separation))
                             continue;
@@ -1012,7 +1100,7 @@ public sealed class SimulationModeController
                         // half the momentum, and particle.MassKg is still the
                         // chunk-START mass until the commit below runs.
                         Vec3d relativeVelocity =
-                            debrisPath[start + 1].Velocity - state.Velocity;
+                            particleVelocity - state.Velocity;
                         double particleMass = debrisPath[start + 1].Mass;
                         // The arm runs from the vessel's centre of mass (which
                         // is what PhysicsPosition tracks) to the closest-
@@ -1057,6 +1145,7 @@ public sealed class SimulationModeController
         }
 
         _clock.Advance(ticks);
+        window?.CommitPrepared();
         // Everything below that can touch _touchdownQueue is wrapped in one
         // try/finally: whatever throws — a landing snap, UpdateSoiParent, or
         // a Touchdown handler itself (NOT caught; deterministic propagation
@@ -1170,6 +1259,7 @@ public sealed class SimulationModeController
                 {
                     stepped.Particle.StepPhysicsInternal(
                         stepped.Position, stepped.Velocity, stepped.Previous);
+                    stepped.Particle.SetWindowRootStateInternal(stepped.WindowRoot);
                     stepped.Particle.AblateInternal(
                         stepped.MassKg, stepped.RadiusMeters);
                 }
@@ -1383,12 +1473,13 @@ public sealed class SimulationModeController
         // window has to carry the field's largest particle radius or filters 1
         // and 2 stop being a superset of filter 3 (task review fix round 1,
         // finding 1 — see DebrisField.MaxParticleRadiusInternal).
+        _debrisReachScratch.Clear();
         List<(Vessel Vessel, double Radius, double HalfWidth)>? reach = null;
         foreach (Vessel vessel in _vessels)
         {
             if (vessel.Mode != VesselMode.Physics)
                 continue;
-            (reach ??= []).Add((
+            (reach ??= _debrisReachScratch).Add((
                 vessel,
                 vessel.PhysicsPosition.Length,
                 vessel.PhysicsVelocity.Length * chunkSeconds * DebrisChunkTravelSafety
@@ -1467,14 +1558,14 @@ public sealed class SimulationModeController
                 // recovered conic is the honest thing to test: a PHYSICS
                 // particle has no authoritative Orbit, and this is the same
                 // conic it would come home ON.
-                if (!nearAVessel &&
+                if (_nBodySource?.Invoke() is null && !nearAVessel &&
                     TryRecoverDebrisConic(particle, parent, t, out OrbitalElements exitElements) &&
                     (mayLeave || !DebrisNeedsPhysics(physicsFloor, exitElements.PeriapsisRadius)))
                 {
                     (demotions ??= []).Add((field, particle, exitElements));
                     continue;
                 }
-                (active ??= []).Add(
+                (active ??= _activeDebrisScratch).Add(
                     (field, particle, particle.PhysicsPosition, particle.PhysicsVelocity));
             }
         }
@@ -1518,7 +1609,7 @@ public sealed class SimulationModeController
             //     around the same parent does not drag the first one's window
             //     open) and then sorted, which both dedupes and fixes the
             //     iteration order at ascending particle id.
-            (candidates ??= []).Clear();
+            (candidates ??= _debrisCandidateScratch).Clear();
             foreach ((Vessel vessel, double radius, double halfWidth) in reach)
             {
                 if (!ReferenceEquals(vessel.Parent, parent))
@@ -1551,6 +1642,7 @@ public sealed class SimulationModeController
                 if (index == previousIndex)
                     continue;               // admitted by more than one vessel's scan
                 previousIndex = index;
+                _workCandidates++;
                 DebrisParticle particle = field.Particles[index];
                 if (particle.Mode != DebrisMode.Rails)
                     continue;
@@ -1571,7 +1663,7 @@ public sealed class SimulationModeController
                 if (!insideABubble)
                     continue;
                 (promotions ??= []).Add((field, particle, state));
-                (active ??= []).Add((field, particle, state.Position, state.Velocity));
+                (active ??= _activeDebrisScratch).Add((field, particle, state.Position, state.Velocity));
             }
         }
     }
@@ -1861,8 +1953,10 @@ public sealed class SimulationModeController
         if (vessel.Mode != VesselMode.Rails)
             return;
 
-        SimTime? soiTick = TrajectoryPredictor.NextSoiTransition(
-            vessel.Parent, vessel.Orbit, _clock, _clock.Now, out CelestialBody? next);
+        CelestialBody? next = null;
+        SimTime? soiTick = _nBodySource?.Invoke() is null
+            ? TrajectoryPredictor.NextSoiTransition(vessel.Parent, vessel.Orbit, _clock, _clock.Now, out next)
+            : null; // Active windows use the per-tick moving-Hill safety net.
         // Rails cannot represent drag: an orbit dipping below the parent's
         // atmosphere top forces PHYSICS at the exact entry tick (Phase 7).
         // The rule is uniform — even a zero-DragArea vessel switches, so a
@@ -2558,6 +2652,8 @@ public sealed class SimulationModeController
     public void SwitchToRails(Vessel vessel)
     {
         RequireRegistered(vessel);
+        if (_nBodySource?.Invoke() is not null)
+            throw new InvalidOperationException("Active n-body windows require integrated vessel motion.");
         if (vessel.Mode != VesselMode.Physics)
             throw new InvalidOperationException(
                 $"'{vessel.Name}' is not in physics mode (landed vessels take off via SwitchToPhysics).");
@@ -2659,7 +2755,11 @@ public sealed class SimulationModeController
     /// <see cref="BodyStateController.VesselOrphaned"/> — this method itself
     /// raises nothing; it only accepts the value so Task 6 has one fewer
     /// thing to plumb around this call.</param>
-    internal void OrphanVessel(Vessel vessel, CelestialBody newParent, string cause)
+    internal void OrphanVessel(Vessel vessel, CelestialBody newParent, string cause) =>
+        OrphanVesselWithCapturedFrames(vessel, newParent, cause, null, null);
+
+    internal void OrphanVesselWithCapturedFrames(Vessel vessel, CelestialBody newParent, string cause,
+        OrbitalState? capturedRoot, OrbitalState? resultingParentRoot)
     {
         ArgumentNullException.ThrowIfNull(vessel);
         ArgumentNullException.ThrowIfNull(newParent);
@@ -2674,8 +2774,8 @@ public sealed class SimulationModeController
         // Absolute state via the OLD parent OBJECT chain (see remarks above)
         // — reusing the exact composition Reparent() already trusts for a
         // live SOI handoff, never the StarSystem registry.
-        OrbitalState vesselAbsolute = AbsoluteState(vessel, t);
-        OrbitalState newParentAbsolute = newParent.AbsoluteState(t);
+        OrbitalState vesselAbsolute = capturedRoot ?? AbsoluteState(vessel, t);
+        OrbitalState newParentAbsolute = resultingParentRoot ?? newParent.AbsoluteState(t);
         var relative = new OrbitalState(
             vesselAbsolute.Position - newParentAbsolute.Position,
             vesselAbsolute.Velocity - newParentAbsolute.Velocity);

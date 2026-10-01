@@ -461,8 +461,8 @@ public class Phase5Tests
         var bodies = new BodyStateController(system, clock, controller, 0UL);
         string json = SaveGame.Save(system, clock, controller, bodies);
 
-        Assert.Contains("\"Version\": 8", json);
-        string asV7 = json.Replace("\"Version\": 8", "\"Version\": 7");
+        Assert.Contains("\"Version\": 9", json);
+        string asV7 = json.Replace("\"Version\": 9", "\"Version\": 7");
         Assert.NotEqual(json, asV7);
 
         System.IO.InvalidDataException ex = Assert.Throws<System.IO.InvalidDataException>(

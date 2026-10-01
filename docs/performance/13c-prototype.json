@@ -1,0 +1,71 @@
+[
+  {
+    "checkpointBitExact": true,
+    "partitionBitExact": true,
+    "eccentricity": 0,
+    "periapsisMeters": 10000000,
+    "ticks": 988528,
+    "positionError": 1.4387732561235392E-10,
+    "energyError": 3.984691199999999E-11,
+    "wallMs": 4.0645,
+    "Accepted": 242,
+    "Rejected": 0
+  },
+  {
+    "checkpointBitExact": true,
+    "partitionBitExact": true,
+    "eccentricity": 0.7,
+    "periapsisMeters": 3000000.0000000005,
+    "ticks": 988528,
+    "positionError": 3.031753920541447E-09,
+    "energyError": 1.7361428479999992E-10,
+    "wallMs": 1.8777,
+    "Accepted": 286,
+    "Rejected": 5
+  },
+  {
+    "checkpointBitExact": true,
+    "partitionBitExact": true,
+    "eccentricity": 0.99,
+    "periapsisMeters": 100000.00000000009,
+    "ticks": 988528,
+    "positionError": 1.3660500060077285E-09,
+    "energyError": 1.0388406271999992E-09,
+    "wallMs": 2.1784,
+    "Accepted": 609,
+    "Rejected": 14
+  },
+  {
+    "checkpointBitExact": true,
+    "partitionBitExact": true,
+    "eccentricity": 1.01,
+    "periapsisMeters": 100000.00000000009,
+    "ticks": 500000,
+    "positionError": 1.4015181640407128E-11,
+    "energyError": 7.154868223999989E-10,
+    "wallMs": 0.5967,
+    "Accepted": 549,
+    "Rejected": 11
+  },
+  {
+    "checkpointBitExact": true,
+    "partitionBitExact": true,
+    "eccentricity": 1.5,
+    "periapsisMeters": 5000000,
+    "ticks": 500000,
+    "positionError": 5.619213041253646E-12,
+    "energyError": 8.096768000000003E-12,
+    "wallMs": 1.7074,
+    "Accepted": 162,
+    "Rejected": 2
+  },
+  {
+    "bodies": 32,
+    "simulatedSeconds": 100000,
+    "wallSeconds": 0.1008988,
+    "throughput": 991092.0645240578,
+    "energyError": 9.251056802230641E-12,
+    "Accepted": 1334,
+    "Rejected": 25
+  }
+]

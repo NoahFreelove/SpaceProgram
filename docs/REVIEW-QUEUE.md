@@ -1,5 +1,123 @@
 # REVIEW-QUEUE — decisions awaiting the architect
 
+## Current handoff — 2026-09-30
+
+Noah accepted the latest Phase13c visuals and bounded physical-hazard demo
+and requested a commit followed by the next roadmap phase. The current
+Release suite passes 1,064 tests (three evidence generators skipped).
+Known limits remain explicit: one n-body window, 64 impact hazards, 1×
+during the hazard phase, and game-owned damage policy. Phase13d is next;
+its concrete interface proposal below still needs interface approval.
+
+
+## Phase 13b follow-up — execution record (2026-09-30)
+
+Noah authorized execution of the remaining roadmap and reasonable
+acceptance assumptions. The original 13b implementation and subsequent
+review fixes have been checked with the Release suite; this is a new
+technical verification, not an invented historical UAT verdict.
+
+- Original acceptance coverage: transaction atomicity (`BodyTransactionTests`),
+  conservation (`DisruptionPlannerTests`), swept collision/impulse
+  (`DebrisCollisionTests`), orphan continuity (`OrphaningTests`), exact-tick
+  warp (`DebrisWarpRuleTests`), and cap-sized save/determinism
+  (`DebrisSpawnTests` and `Phase5Tests`). Numerical records remain §46–§48.
+- Follow-up: reusable broadphase scratch, explicit conservative band
+  rebuilding, diagnostic work counters, low/high render quality,
+  countdown/burn controls, saved countdown state, and cosmetic effects.
+  New behavior and limitations are documented in PRECISION §49.
+- Correctness: **1,011 passed, 3 skipped generators** in Release. Fixed-input
+  ring/meteor/aftermath saves remained byte-identical after scratch reuse.
+  New tests cover band maintenance, event timing after reload, and
+  graphics-independent disruption outcomes. A regression also verifies
+  that releasing thrust restores managed coast without further mass loss.
+- Performance evidence and commands are maintained in
+  `docs/PLAN-PERFORMANCE-AND-SPECTACLE.md`; raw captures live in
+  `docs/performance/`. Short smoke captures are not performance acceptance.
+- The renderer's original constructor keeps its old defaults. Phase13b's
+  low setting uses a scaled scene with native UI; high retains native
+  scene resolution and 4x MSAA. Simulation saves remain v8.
+
+**13c interfaces approved (Noah, 2026-09-30):** Phase 13 specification §23 contains the
+concrete 13c API proposal and the proposed one-active-window restriction.
+Noah explicitly approved both interfaces and one active window first. Its external
+solver prototype passes analytic, request-partition, and checkpoint
+checks. Production 13c is now implemented with full-field coupling,
+continuous contact, save v9, collision demo, and measured CPU costs.
+Release verification: **1,053 passed, 3 skipped generators, zero failures**.
+Collision energy drift is 1.47e-14; the 2,048-particle test resumes exactly
+after reload. Warm debris allocation dropped 99.4% through staging reuse.
+Noah's interactive acceptance is still open; run
+`dotnet run -c Release --project demos/Demo.Phase13c`.
+
+**13d interface review:** the concrete proposal is
+[PROPOSAL-PHASE-13D-INTERFACES.md](PROPOSAL-PHASE-13D-INTERFACES.md).
+It defines scenario installation/runtime, trigger timing and persistence,
+transactional disk consumption, fixed effect composition, tidal readout,
+and save v10. Implementation awaits approval under CLAUDE.md's explicit
+interface-first rule. No production 13d code has been added.
+
+**13c visual feedback follow-up:** Noah liked the crater but found the
+particles weak and the orbit change unclear. Ranger is the green spacecraft,
+not a moon; a regression confirms its orbit is perturbed and B is consumed.
+The demo now overlays the original and osculating orbit, reports displacement
+and apsides, and returns requested warp to 1× at impact. Cosmetic ejecta uses
+2,048 dust points, 256 embers, 48 streaks, a surface ring and a fading flash.
+Particle billboards now have soft circular alpha rather than square edges.
+This changes presentation, not the collision outcome or physical population.
+
+**Configurable visuals:** Demo.Phase13c now exposes presets and independent
+effect toggles, density/brightness, render scale, MSAA, and orbit lines.
+Preferences live in phase13c-visuals.json, separate from simulation saves;
+writes are debounced and bounded values enforced on load. Lightweight sun
+glare and optional lens ghosts use nine star-disk samples against body
+spheres for eclipse visibility; terrain silhouettes are not sampled.
+Bloom, atmospheric scattering and black-hole distortion remain unimplemented.
+Follow-up verification (2026-09-30): normal Release build and full VSTest
+suite now pass (1,055 passed, three evidence generators skipped). Live GL
+sun/impact snapshots render without GL errors; user reports all quality
+settings render fine. Visual tuning still awaits user feedback.
+
+**Resolution/brightness correction:** the live particle regression reproduced
+76 vs 38 output-pixel footprints and 3.9987× integrated brightness at half vs
+full scene resolution. Using output viewport dimensions fixes this to 38 vs
+38 pixels and a 0.9999 ratio. Small particles can still differ from raster
+sampling. Independent particle/impact, glare and flare brightness controls
+span 0–6; legacy particle brightness is preserved. The sun halo now scales
+with its apparent disk size; a sun-view button makes it inspectable. Lens
+ghosts also respond to visible impact flashes. No new simulation work or
+post-processing pipeline is involved.
+
+**Camera glare / eclipse feedback:** replaced nine-point sun visibility with
+continuous angular-disk overlap after reproducing a false total eclipse in a
+regression (exposed annulus returned zero). Sun camera glare is no longer
+world-depth clipped. Impact camera glare adds a broad smooth halo, white core
+and horizontal streak independent of lens ghosts and particle brightness;
+its source is blocked by intervening body spheres. Settings default to enabled,
+brightness 2, range 0–6, with a 12-s simulated-time envelope. Multiple occultors
+use independent-coverage approximation; terrain is not sampled.
+Release suite: 1,059 passed, three evidence generators skipped. Impact,
+partial-eclipse and total-eclipse captures render without GL errors; manual
+visual inspection confirms partial light retained and total light removed.
+User acceptance of the new appearance remains pending.
+
+**Glare angle follow-up:** Noah accepted the brightness and requested smooth
+angular fading. Added view-wide smooth falloff with an offscreen tail and
+surface-angle falloff before the impact crosses the horizon; other bodies
+occlude a finite flash disk. Two regressions failed on the old plateau/binary
+behavior and now pass. Release suite: 1,061 passed, three skipped. Peak
+brightness is preserved; acceptance of the fade remains pending.
+
+**Physical impact hazards:** Noah approved the bounded hazard/cosmetic split.
+Demo.Phase13c now ejects 64 real rocks, with mass reserved from the merger,
+recoil, existing ship/surface contacts, and always-on cyan hazard markers.
+H sets up a ship intercept; the demo pauses and reports speed on contact.
+No pairwise debris collision, damage policy, or new engine API was added.
+Hazard-phase warp is deliberately 1×. Regression coverage verifies spawn
+locality, mass/momentum, save/load, a consumed rock on ship hit and eventual
+surface removal. Release: 1,064 passed / three skipped. A GL capture confirms
+hazard markers survive disabled cosmetics. Interactive acceptance pending.
+
 ## Phase 13a — mutable bodies, craters & impacts — UAT PASS (Noah, 2026-08-03)
 
 **UAT verdict (Noah, 2026-08-03): PASS, with three notes.** With it,

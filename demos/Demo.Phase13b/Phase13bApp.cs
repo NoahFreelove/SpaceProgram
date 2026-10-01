@@ -57,7 +57,7 @@ namespace Demo.Phase13b;
 /// Phase 11. No engine code was added for this demo.
 /// </para>
 /// </remarks>
-public sealed class Phase13bApp : IEngineApp
+public sealed partial class Phase13bApp : IEngineApp
 {
     private const double VerticalFovRadians = Math.PI / 3.0;
     private const int OrbitLinePoints = 512;
@@ -408,6 +408,7 @@ public sealed class Phase13bApp : IEngineApp
         CelestialBody luna = _system["Luna"];
 
         double t = _clock.CurrentSeconds;
+        Vec3d burstOrigin = luna.AbsolutePosition(t) - _terra.AbsolutePosition(t);
         DisruptionPlan plan;
         try
         {
@@ -438,6 +439,8 @@ public sealed class Phase13bApp : IEngineApp
             return;
         }
 
+        _burstOrigin = burstOrigin;
+        _burstEpoch = t;
         _lastRefusal = null;
         _plannedMass = plan.PlannedTotalMass;
         _plannedAngularMomentum = plan.PlannedAngularMomentum;
@@ -677,7 +680,7 @@ public sealed class Phase13bApp : IEngineApp
     {
         try
         {
-            File.WriteAllText(SavePath, SaveGame.Save(_system, _clock, _controller, _bodies));
+            File.WriteAllText(SavePath, SaveDemoWorld());
             _status = $"saved -> {SavePath} (tick {_clock.TickCount:N0}, " +
                       $"{TotalParticles():N0} particles)";
         }
@@ -696,11 +699,14 @@ public sealed class Phase13bApp : IEngineApp
             return;
         }
         SaveGame.LoadResult loaded;
+        string loadedJson;
         try
         {
-            loaded = SaveGame.Load(File.ReadAllText(SavePath));
+            loadedJson = File.ReadAllText(SavePath);
+            loaded = SaveGame.Load(loadedJson);
+            ValidateDemoState(loadedJson, loaded.Clock.TickCount);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException
+        catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException
                                     or ArgumentException or InvalidOperationException)
         {
             _status = $"load failed: {e.Message}";
@@ -718,6 +724,7 @@ public sealed class Phase13bApp : IEngineApp
         _warp.Reset();
         ResetScenarioCountersForLoad();
         AttachWorld();
+        RestoreDemoState(loadedJson);
         _status = $"loaded <- {SavePath} (tick {_clock.TickCount:N0}, " +
                   $"{_bodies.DebrisFields.Count} debris field(s), {TotalParticles():N0} particles). " +
                   "Session counters (meteors, hits) restart from zero — the save carries world " +
@@ -795,13 +802,14 @@ public sealed class Phase13bApp : IEngineApp
 
     public void Initialize(IPlatformContext context)
     {
+        _inputContext = _scriptedInput ? null : context;
         if (context.IsHeadless)
             return;
 
         GL gl = context.Gl!;
         var fb = context.Window!.FramebufferSize;
         _framebufferHeight = fb.Y;
-        _renderer = new ForwardRenderer(gl, fb.X, fb.Y);
+        _renderer = new ForwardRenderer(gl, fb.X, fb.Y, _visualQuality == 2 ? 4 : 1, _visualQuality == 2 ? 1 : 2.0 / 3);
         context.Window!.FramebufferResize += size =>
         {
             _framebufferHeight = size.Y;
@@ -814,10 +822,12 @@ public sealed class Phase13bApp : IEngineApp
         RebuildLodSphere();
 
         _imgui = new ImGuiOverlay(gl, context.Window!, context.Input!);
-        _camera.Attach(context.Input!);
-
-        foreach (IKeyboard keyboard in context.Input!.Keyboards)
-            keyboard.KeyDown += OnKeyDown;
+        if (!_scriptedInput)
+        {
+            _camera.Attach(context.Input!);
+            foreach (IKeyboard keyboard in context.Input!.Keyboards)
+                keyboard.KeyDown += OnKeyDown;
+        }
     }
 
     /// <summary>
@@ -837,6 +847,7 @@ public sealed class Phase13bApp : IEngineApp
             _renderer,
             new LodSphereGeometry(
                 terra.Radius,
+                patchBudget: _visualQuality == 2 ? 640 : 192,
                 heightFunction: d => terra.SurfaceRadiusAt(d) - terra.Radius,
                 heightAmplitude: CraterHeightAmplitude,
                 amplitudeProvider: _amplitudes.Amplitude),
@@ -854,7 +865,11 @@ public sealed class Phase13bApp : IEngineApp
             case Key.V: ResetView(); break;
             case Key.C: _showContext = !_showContext; break;
             case Key.T: CycleFocus(); break;
-            case Key.X: ShatterLuna(); break;
+            case Key.X: ArmDisruption(); break;
+            case Key.K: _status = $"Rebuilt {_bodies.RebuildDebrisBands()} settled debris bands."; break;
+            case Key.Q:
+                SetVisualQuality((_visualQuality + 1) % 3);
+                break;
             case Key.B: LaunchImpactor(); break;
             case Key.H: InterceptDebris(); break;
             case Key.A: _controller.AutoModeSwitching = !_controller.AutoModeSwitching; break;
@@ -881,6 +896,7 @@ public sealed class Phase13bApp : IEngineApp
 
     public void FixedTick()
     {
+        UpdateBurn();
         _hitsThisTick = 0;
         int before = TotalParticles();
         try
@@ -929,6 +945,8 @@ public sealed class Phase13bApp : IEngineApp
 
     public void FrameUpdate(double frameDeltaSeconds)
     {
+        _retrogradeCommand = _inputContext?.Input?.Keyboards is [var kb, ..] && kb.IsKeyPressed(Key.G);
+        _burnCommand = _retrogradeCommand || (_inputContext?.Input?.Keyboards is [var forward, ..] && forward.IsKeyPressed(Key.F));
         _lastFrameDelta = frameDeltaSeconds;
         _camera.Update(frameDeltaSeconds);
     }
@@ -968,6 +986,7 @@ public sealed class Phase13bApp : IEngineApp
             DrawVesselOrbit(inbound, _impactorOrbitLine, t, ImpactorOrbitColor);
 
         DrawDebris(t);
+        DrawSpectacle(t);
 
         _renderer.Draw(_cubeMesh!, Material.Lambert(PlayerTint),
             new WorldTransform(playerPos, _player.Orientation, 2.0));
@@ -1334,7 +1353,8 @@ public sealed class Phase13bApp : IEngineApp
 
     private void DrawPanel(double t)
     {
-        ImGui.Begin("Phase 13b — shatter Luna, ring, debris hit, meteor shower");
+        ImGui.Begin("Phase 13b — shatter Luna, ring, debris hit, meteor shower",
+            _scriptedInput ? ImGuiWindowFlags.NoInputs : ImGuiWindowFlags.None);
 
         ImGui.Text(_resolvedPath);
         ImGui.Text(_resolvedFromSource
@@ -1342,6 +1362,7 @@ public sealed class Phase13bApp : IEngineApp
             : "(build output — no source copy found beside it)");
         ImGui.Separator();
 
+        DrawScenarioPanel();
         DrawDisruptionSection();
         DrawDebrisSection(t);
         DrawVesselSection(t);
@@ -1372,7 +1393,7 @@ public sealed class Phase13bApp : IEngineApp
         ImGui.SeparatorText("Acceptance");
         ImGui.TextWrapped(
             "13b: shatter Luna into a conserving ring, fly through it, take a debris hit, " +
-            "watch the ejecta burn up. Keys: X shatter Luna (transaction: RemoveBody + " +
+            "watch the ejecta burn up. Keys: X countdown to Luna disruption (transaction: RemoveBody + " +
             "SpawnDebrisFromPlan)   B drop the Bolide impactor (its Touchdown handler commits " +
             "crater + ejecta and removes it)   H aim Ranger at a debris particle   , . / warp   " +
             "T focus (Terra/Ranger/Bolide)   C context orbits   V reset view   A auto mode " +
