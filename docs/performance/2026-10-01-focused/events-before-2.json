@@ -1,0 +1,308 @@
+{
+  "capturedAtUtc": "2026-10-01T16:59:22.4377597+00:00",
+  "scenario": "Phase13d authored encounters",
+  "mode": "event-boundaries",
+  "runtime": ".NET 10.0.12",
+  "os": "Ubuntu 26.04 LTS",
+  "processors": 16,
+  "fixedDt": 0.02,
+  "requestedWarp": 1,
+  "seed": "0x13D",
+  "note": "Three sequential worlds in one process; first run includes cold JIT. Components mode intentionally warms save/load before the event; compare separate fresh processes. No render timing.",
+  "runs": [
+    {
+      "run": 0,
+      "boundaries": [
+        {
+          "tick": 500,
+          "state": {
+            "Id": "incoming-asteroid",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 500
+            },
+            "FinishedTick": {
+              "Ticks": 500
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 2.8432,
+          "allocatedBytes": 15576
+        },
+        {
+          "tick": 2059,
+          "state": {
+            "Id": "impact-aftermath",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 2059
+            },
+            "FinishedTick": {
+              "Ticks": 2059
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 17.3201,
+          "allocatedBytes": 43768
+        },
+        {
+          "tick": 3000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 1,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": null,
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 88.0554,
+          "allocatedBytes": 2232072
+        },
+        {
+          "tick": 18000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": {
+              "Ticks": 18000
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 6.4445,
+          "allocatedBytes": 18432
+        }
+      ],
+      "slowTicks": [
+        {
+          "tick": 1,
+          "ms": 13.1848,
+          "allocatedBytes": 10992
+        },
+        {
+          "tick": 500,
+          "ms": 2.8432,
+          "allocatedBytes": 15576
+        },
+        {
+          "tick": 501,
+          "ms": 4.6162,
+          "allocatedBytes": 11064
+        },
+        {
+          "tick": 2059,
+          "ms": 17.3201,
+          "allocatedBytes": 43768
+        },
+        {
+          "tick": 3000,
+          "ms": 88.0554,
+          "allocatedBytes": 2232072
+        },
+        {
+          "tick": 3001,
+          "ms": 7.9241,
+          "allocatedBytes": 15600
+        },
+        {
+          "tick": 18000,
+          "ms": 6.4445,
+          "allocatedBytes": 18432
+        }
+      ],
+      "slowestTick": 3000,
+      "p50Ms": 0.0096,
+      "p95Ms": 0.0301,
+      "p99Ms": 0.0419,
+      "maximumMs": 88.0554,
+      "ticksOver50Ms": 1,
+      "allocatedBytes": 121070992,
+      "gcPauseMs": 6.915,
+      "finalTick": 19000,
+      "saveSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "run": 1,
+      "boundaries": [
+        {
+          "tick": 500,
+          "state": {
+            "Id": "incoming-asteroid",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 500
+            },
+            "FinishedTick": {
+              "Ticks": 500
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.047,
+          "allocatedBytes": 15512
+        },
+        {
+          "tick": 2059,
+          "state": {
+            "Id": "impact-aftermath",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 2059
+            },
+            "FinishedTick": {
+              "Ticks": 2059
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.1576,
+          "allocatedBytes": 18640
+        },
+        {
+          "tick": 3000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 1,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": null,
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.9381,
+          "allocatedBytes": 128224
+        },
+        {
+          "tick": 18000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": {
+              "Ticks": 18000
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.2813,
+          "allocatedBytes": 18368
+        }
+      ],
+      "slowTicks": [
+        {
+          "tick": 16222,
+          "ms": 1.3936,
+          "allocatedBytes": 6360
+        }
+      ],
+      "slowestTick": 16222,
+      "p50Ms": 0.0093,
+      "p95Ms": 0.0266,
+      "p99Ms": 0.03,
+      "maximumMs": 1.3936,
+      "ticksOver50Ms": 0,
+      "allocatedBytes": 118936416,
+      "gcPauseMs": 3.988,
+      "finalTick": 19000,
+      "saveSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "run": 2,
+      "boundaries": [
+        {
+          "tick": 500,
+          "state": {
+            "Id": "incoming-asteroid",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 500
+            },
+            "FinishedTick": {
+              "Ticks": 500
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.0602,
+          "allocatedBytes": 15512
+        },
+        {
+          "tick": 2059,
+          "state": {
+            "Id": "impact-aftermath",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 2059
+            },
+            "FinishedTick": {
+              "Ticks": 2059
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.1896,
+          "allocatedBytes": 18640
+        },
+        {
+          "tick": 3000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 1,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": null,
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 1.4245,
+          "allocatedBytes": 128224
+        },
+        {
+          "tick": 18000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": {
+              "Ticks": 18000
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.3147,
+          "allocatedBytes": 18288
+        }
+      ],
+      "slowTicks": [
+        {
+          "tick": 3000,
+          "ms": 1.4245,
+          "allocatedBytes": 128224
+        }
+      ],
+      "slowestTick": 3000,
+      "p50Ms": 0.0023,
+      "p95Ms": 0.0278,
+      "p99Ms": 0.0505,
+      "maximumMs": 1.4245,
+      "ticksOver50Ms": 0,
+      "allocatedBytes": 117724896,
+      "gcPauseMs": 4.872,
+      "finalTick": 19000,
+      "saveSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    }
+  ]
+}

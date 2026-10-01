@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using Engine.Core;
 using Engine.Sim;
 
@@ -93,5 +94,22 @@ public sealed partial class Phase13bApp
         _impactor = FindVessel("Bolide");
         AttachWorld();
         RestoreDemoState(demoSaved);
+    }
+
+    internal object CaptureAmplitudeAudit()
+    {
+        var transaction = _bodies.BeginTransaction();
+        for (int i = 0; i < 24; i++) transaction.AddCrater(_terra, new Crater(Vec3d.UnitX, 1000, 100, 20));
+        _bodies.Commit(transaction);
+        var grid = new CraterAmplitudeGrid(4);
+        grid.RefreshIfStale(_terra, 0);
+        double before = grid.Amplitude(new Engine.Rendering.LodPatchId(0, 5, 0, 0));
+        long allocated = GC.GetAllocatedBytesForCurrentThread();
+        long start = Stopwatch.GetTimestamp();
+        for (int generation = 1; generation <= 1000; generation++) grid.RefreshIfStale(_terra, generation);
+        double ms = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        return new { scenario = "Unchanged surface, 1000 global generation changes", craters = _terra.Craters.Count,
+            cells = 1536, rebuilds = grid.RebuildCount, ms, allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocated,
+            sameAmplitude = before == grid.Amplitude(new Engine.Rendering.LodPatchId(0, 5, 0, 0)) };
     }
 }

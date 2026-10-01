@@ -9,6 +9,24 @@ public class ScenarioControlsTests
     private static ScenarioApp App() => new(new WindowLoop(new WindowLoopOptions()));
 
     [Fact]
+    public void BrokenAuthoringReloadReportsDiagnosticsAndPreservesLiveWorld()
+    {
+        var app = App();
+        app.EnqueueCommand(Key.Space); app.FixedTick();
+        var world = app.World;
+        string saved = world.Save();
+        app.EnqueueCommand(Key.B);
+        Assert.Null(Record.Exception(app.FixedTick));
+        Assert.Same(world, app.World);
+        Assert.Equal(saved, app.World.Save());
+        Assert.Contains("event-duplicate-id", app.Error);
+        long before = world.Clock.TickCount;
+        app.EnqueueCommand(Key.Space); app.FixedTick();
+        Assert.False(app.IsPaused);
+        Assert.True(app.World.Clock.TickCount > before);
+    }
+
+    [Fact]
     public void SlashResetsWarpBeforeNextAdvance()
     {
         var app = App();

@@ -1,0 +1,23 @@
+[
+  {
+    "scene": "ring",
+    "calls": 100,
+    "requestedWarp": 100,
+    "byteIdentical": true,
+    "sha256": "821eb5fa13dc6967a77501cb77fbe33675a843d6d543aff162617300457f31ec"
+  },
+  {
+    "scene": "meteor",
+    "calls": 100,
+    "requestedWarp": 100,
+    "byteIdentical": true,
+    "sha256": "1f1138f9941982e88bf57f55c4dffaccc1d0b5aea0a7155605a50f35da721474"
+  },
+  {
+    "scene": "aftermath",
+    "calls": 100,
+    "requestedWarp": 100,
+    "byteIdentical": true,
+    "sha256": "cbe388900f87f151bcb930d08733b002d76c5e02404bd6ceaeea36c0e0e50101"
+  }
+]

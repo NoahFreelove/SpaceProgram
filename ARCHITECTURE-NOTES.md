@@ -762,3 +762,18 @@ exhaustion or on landing. Idle controls no longer normalize zero landed
 velocity. Fuel uses existing saved mass; engine interfaces and warp safety
 limits are unchanged. Tests drive actual controls through coast, burn,
 interception/landing, and mid-burn reload.
+
+# Performance cleanup — 2026-10-01
+
+Preflight shares save DTO capture/restoration without serializing the whole world
+to text; public APIs and save v10 stay stable. Atomic body commits now perform
+one global vessel prediction pass. Demo terrain bounds use body identity and
+ordered crater values, including eviction, to avoid unrelated invalidations.
+Orbit clipping tracks parent SOI changes; translation scratch is reused.
+Opt-in demo diagnostics record exact event ticks, cold startup, allocation,
+transaction cost, invalid authoring reload and repeated graphical encounters.
+All wall-clock measurement stays outside Engine.Sim. The full graphical baseline
+and focused before/after evidence live under docs/performance/2026-10-01-*.
+The validation capture exposed an uncaught InvalidDataException in demo reload;
+the handler now preserves the world and displays diagnostics, with a regression
+that resumes the same world. Full Release suite: 1,115 passed, three skipped.

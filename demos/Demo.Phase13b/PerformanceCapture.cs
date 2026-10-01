@@ -70,6 +70,14 @@ internal sealed class PerformanceCapture : IEngineApp
 
     internal static void Run(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--profile-caches")
+        {
+            var app = new Phase13bApp(new WindowLoop(new WindowLoopOptions()));
+            app.UseScriptedInput();
+            using var headless = new HeadlessLoop(app);
+            File.WriteAllText(args[1], JsonSerializer.Serialize(app.CaptureAmplitudeAudit(), new JsonSerializerOptions { WriteIndented = true }) + "\n");
+            return;
+        }
         string? snapshot = null;
         if (args[0] == "--snapshot")
         {

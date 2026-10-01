@@ -1,0 +1,14 @@
+{
+  "baselineCommit": "caa29f7",
+  "secondsPerRun": 60,
+  "runsPerCondition": 3,
+  "conditions": 11,
+  "binarySha256": {
+    "Demo.Phase13b.dll": "a0d752fdb38fcdd7f4eda6ad509b491c328083552ee55eba38df1c182b7c7f69",
+    "Engine.Core.dll": "9e2cfdb3dcac1e1f2c810e1212182ffbedc20ea267938af86b21bd6448270520",
+    "Engine.Sim.dll": "2b87a2569bb6f4715e3b50d60b9b0911e0bbf3e8e75abfefbcddcb0271fed292",
+    "Engine.Rendering.dll": "9a6481aa6962d9230e4a56cec90c0a2788176a28c0f9d7a5218f916e9d81356d",
+    "Engine.Platform.dll": "64c115b4ac912105246d7f819b42eb4a6f8f55c6701e80e7b05ea3e90b4b4ede"
+  },
+  "isolation": "Sequential graphical captures under Xvfb. No concurrent builds, tests or benchmarks during capture. Source-only audit/tooling edits do not change running binaries."
+}

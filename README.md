@@ -56,7 +56,7 @@ it excludes embedded scripting and executable plugin assemblies.
 
 ## Development state
 
-Execution snapshot on 2026-09-30:
+Execution snapshot on 2026-10-01:
 
 - Phases through 13a have recorded acceptance; Phase 6 remains a collection
   of incremental quality-of-life work.
@@ -73,9 +73,15 @@ Execution snapshot on 2026-09-30:
   intruders** implements the approved fixed vocabulary, transactional effects,
   deterministic trigger latches and save schema v10 (v9 rejected).
   See [event authoring and controls](docs/EVENT-AUTHORING.md).
-- Release tests: **1,109 passed, 3 skipped, 0 failed**. The skips are
+- Release tests: **1,115 passed, 3 skipped, 0 failed**. The skips are
   reference/evidence generators. Automated checks and captured visual
   evidence are recorded separately from historical user acceptance.
+- The [latest performance pass](docs/performance/2026-10-01-REPORT.md)
+  removes event preflight serialization, repeated transaction predictions,
+  unrelated terrain-bound rebuilds and orbit translation allocations.
+  The full baseline and targeted after captures pass steady frame-time targets
+  on the recorded development machine; remaining hitches and hardware limits
+  are documented.
 
 In Demo.Phase13b, X arms the 30-second disruption countdown, F/G hold
 prograde/retrograde thrust, K rebuilds settled debris bounds, and Q cycles

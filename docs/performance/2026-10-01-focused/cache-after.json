@@ -1,0 +1,9 @@
+{
+  "scenario": "Unchanged surface, 1000 global generation changes",
+  "craters": 24,
+  "cells": 1536,
+  "rebuilds": 1,
+  "ms": 1.6089,
+  "allocatedBytes": 176,
+  "sameAmplitude": true
+}

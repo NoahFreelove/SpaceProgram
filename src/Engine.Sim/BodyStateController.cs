@@ -1790,8 +1790,8 @@ public sealed partial class BodyStateController
     /// the surviving tree's reparent/element/sphere writes, debris spawns,
     /// then vessel orphaning (§8.2 step 6). Afterwards
     /// <see cref="Generation"/> is bumped ONCE (step 7),
-    /// <see cref="SimulationModeController.RepredictForBodyChange"/> runs for
-    /// every affected body (step 8), and the events fire in the pinned order
+    /// <see cref="SimulationModeController.RepredictForBodyChange"/> runs once
+    /// for the affected-body set (step 8), and the events fire in the pinned order
     /// (step 9): removals, additions, orphanings.
     /// </para>
     /// <para>
@@ -2148,11 +2148,12 @@ public sealed partial class BodyStateController
 
         // §8.2 step 8: cancel and re-predict. RepredictForBodyChange
         // re-predicts the deterministic SUPERSET (every registered vessel),
-        // so calling it once per affected body is idempotent; the body is the
-        // reason, not a filter. Deduplicated so the cost stays linear in
-        // distinct affected bodies.
-        foreach (CelestialBody body in AffectedBodies(transaction, staged))
-            _vessels.RepredictForBodyChange(body);
+        // so one call covers ALL affected bodies after the whole tree has
+        // settled. The argument is a reason, not a filter. Repeating this
+        // per body only cancels and rebuilds the identical global predictions.
+        var affected = AffectedBodies(transaction, staged);
+        if (affected.Count > 0)
+            _vessels.RepredictForBodyChange(affected[0]);
         // Debris band warp rule (13b Task 8, addendum §5.4/B16): a commit
         // that spawned any field changed the set AttachDebrisSource's
         // closure exposes, exactly like SpawnFieldInternal's single-

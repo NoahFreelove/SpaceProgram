@@ -1,0 +1,10 @@
+{
+  "baselineCommit": "caa29f7",
+  "source": "Performance cleanup working tree; see containing commit",
+  "isolation": "Sequential captures; no concurrent builds/tests/benchmarks",
+  "binarySha256": {
+    "demos/Demo.Phase13b/bin/Release/net10.0/Demo.Phase13b.dll": "cc459b5738609ee9c23e828778f2acc157d71f3e264df084cfe88243f7e7ab78",
+    "demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll": "a6eae2275c3e649cc41e77f8e1b4d4745c97c968d1da7a22b70edb4af19a5ecd",
+    "demos/Demo.Phase13b/bin/Release/net10.0/Engine.Sim.dll": "954a5722c5a5ca9718d9bed867ab183147cb45d15e1ff41c67fec99c12370d2e"
+  }
+}

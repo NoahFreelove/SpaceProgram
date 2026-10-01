@@ -44,6 +44,19 @@ public static class SaveGame
     public static string Save(
         StarSystem system, SimClock clock, SimulationModeController controller,
         BodyStateController bodyController)
+        => JsonSerializer.Serialize(Capture(system, clock, controller, bodyController), Options);
+
+    // Preflight needs an independent, validated world, but never needs the
+    // outer save document as text. Share DTO capture/restoration with v10
+    // persistence so new persisted fields cannot silently miss this path.
+    internal static LoadResult CloneForPreflight(
+        StarSystem system, SimClock clock, SimulationModeController controller,
+        BodyStateController bodyController)
+        => Restore(Capture(system, clock, controller, bodyController));
+
+    private static SaveDto Capture(
+        StarSystem system, SimClock clock, SimulationModeController controller,
+        BodyStateController bodyController)
     {
         ArgumentNullException.ThrowIfNull(system);
         ArgumentNullException.ThrowIfNull(clock);
@@ -112,7 +125,7 @@ public static class SaveGame
             bodyController.NextDebrisFieldIdInternal,
             bodyController.NextNBodyWindowId,
             bodyController.CaptureWindow(), bodyController.Events?.Capture());
-        return JsonSerializer.Serialize(dto, Options);
+        return dto;
     }
 
     /// <summary>Rebuilds the world from JSON text produced by
@@ -122,6 +135,11 @@ public static class SaveGame
     {
         SaveDto dto = JsonSerializer.Deserialize<SaveDto>(json, ReadOptions)
             ?? throw new InvalidDataException("Empty save.");
+        return Restore(dto);
+    }
+
+    private static LoadResult Restore(SaveDto dto)
+    {
         // Older versions rejected without migration — same rule and
         // rationale as v1→v2: no shipped saves exist (v4 pre-ratified with
         // the Phase 9b data package, 2026-07-16; v6 with Phase 10's

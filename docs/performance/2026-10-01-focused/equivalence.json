@@ -1,0 +1,12 @@
+{
+  "events": {
+    "byteEquivalentSaveHashes": true,
+    "runs": 3,
+    "sha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+  },
+  "transactions": {
+    "byteEquivalentSaveHashes": true,
+    "runs": 3,
+    "sha256": "4093CAD2297692C5704F1930229DFDE1BEE08795E69CCAC0D23F9D18E2D72C8B"
+  }
+}

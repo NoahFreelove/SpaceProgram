@@ -204,6 +204,15 @@ public sealed partial class Phase13bApp : IEngineApp
         public CelestialBody? Parent;
         public double MaxRadius;
         public Vec3d[] Shape = [];
+        public void Refresh(CelestialBody parent, in OrbitalElements elements)
+        {
+            double maxRadius = double.IsPositiveInfinity(parent.SoiRadius) ? elements.PeriapsisRadius * 50.0 : parent.SoiRadius;
+            if (ReferenceEquals(Parent, parent) && Elements == elements && MaxRadius == maxRadius) return;
+            Elements = elements; Parent = parent; MaxRadius = maxRadius;
+            Shape = elements.IsHyperbolic
+                ? OrbitSampler.SamplePositions(elements, OrbitLinePoints, maxRadius)
+                : OrbitSampler.SamplePositions(elements, OrbitLinePoints);
+        }
     }
 
     private readonly WindowLoop _loop;
@@ -213,6 +222,7 @@ public sealed partial class Phase13bApp : IEngineApp
     private readonly bool _resolvedFromSource;
     private readonly IReadOnlyDictionary<string, BodyDisplay> _display;
     private readonly List<(CelestialBody Body, Vec3d[] Shape)> _contextOrbits = [];
+    private Vec3d[] _orbitWorldScratch = new Vec3d[OrbitLinePoints];
     private readonly OrbitLineCache _playerOrbitLine = new();
     private readonly OrbitLineCache _impactorOrbitLine = new();
     private readonly CraterAmplitudeGrid _amplitudes = new(AmplitudeGridDepth);
@@ -1263,17 +1273,7 @@ public sealed partial class Phase13bApp : IEngineApp
         if (DisplayElements(vessel, t) is not { } elements)
             return;
 
-        if (!ReferenceEquals(cache.Parent, vessel.Parent) || elements != cache.Elements)
-        {
-            cache.Elements = elements;
-            cache.Parent = vessel.Parent;
-            cache.MaxRadius = vessel.Parent.SoiRadius is double.PositiveInfinity
-                ? elements.PeriapsisRadius * 50.0
-                : vessel.Parent.SoiRadius;
-            cache.Shape = elements.IsHyperbolic
-                ? OrbitSampler.SamplePositions(elements, OrbitLinePoints, cache.MaxRadius)
-                : OrbitSampler.SamplePositions(elements, OrbitLinePoints);
-        }
+        cache.Refresh(vessel.Parent, elements);
 
         Vec3d[] shape = cache.Shape;
         double budget = 0.25 * _camera.Distance * VerticalFovRadians / Math.Max(1, _framebufferHeight);
@@ -1314,7 +1314,9 @@ public sealed partial class Phase13bApp : IEngineApp
 
     private void DrawShape(Vec3d[] parentRelativeShape, Vec3d parentAbsolute, Vector4 color, bool closeLoop)
     {
-        var points = new Vec3d[parentRelativeShape.Length];
+        if (_orbitWorldScratch.Length < parentRelativeShape.Length)
+            Array.Resize(ref _orbitWorldScratch, parentRelativeShape.Length);
+        Span<Vec3d> points = _orbitWorldScratch.AsSpan(0, parentRelativeShape.Length);
         for (int i = 0; i < parentRelativeShape.Length; i++)
             points[i] = parentAbsolute + parentRelativeShape[i];
         _renderer!.DrawPolyline(points, color, closeLoop);
@@ -1620,9 +1622,10 @@ public sealed partial class Phase13bApp : IEngineApp
     /// </para>
     /// <para>
     /// <b>O(1) per call</b>, as the contract requires: an index shift and one
-    /// array read, no crater scan. Rebuilds happen only when
-    /// <see cref="BodyStateController.Generation"/> moves (any body mutation,
-    /// which includes every crater), and cost cells×craters cheap dot products
+    /// array read, no crater scan. A changed
+    /// <see cref="BodyStateController.Generation"/> checks surface inputs;
+    /// only a changed surface, body identity or explicit invalidation rebuilds.
+    /// Rebuilds cost cells×craters cheap dot products
     /// — with the angle test done as <c>dot ≥ cos(θ_cell + θ_crater)</c> via
     /// the angle-sum identity on precomputed sines/cosines, so no
     /// <see cref="Math.Acos"/> ever runs in the rebuild loop.
@@ -1641,6 +1644,9 @@ public sealed partial class Phase13bApp : IEngineApp
         private double _globalAmplitude;
         private long _generation = -1;
         private bool _stale = true;
+        private CelestialBody? _body;
+        private readonly List<Crater> _surfaceCraters = [];
+        internal int RebuildCount { get; private set; }
 
         /// <summary>Largest cell corner angular radius, radians — the scale a
         /// caller must widen a crater-invalidation cap by to cover every cell
@@ -1685,9 +1691,22 @@ public sealed partial class Phase13bApp : IEngineApp
 
         public void RefreshIfStale(CelestialBody body, long generation)
         {
-            if (!_stale && generation == _generation)
+            if (!_stale && ReferenceEquals(body, _body) && generation == _generation)
                 return;
-            Rebuild(body);
+            // Radius and terrain are immutable for a given body instance.
+            // Compare ordered crater values, including same-count eviction
+            // at the cap; unrelated orbit/atmosphere/debris edits need no work.
+            bool unchanged = !_stale && ReferenceEquals(body, _body)
+                && _surfaceCraters.Count == body.Craters.Count;
+            for (int i = 0; unchanged && i < _surfaceCraters.Count; i++)
+                unchanged = _surfaceCraters[i] == body.Craters[i];
+            if (!unchanged)
+            {
+                Rebuild(body);
+                _body = body;
+                _surfaceCraters.Clear();
+                foreach (Crater crater in body.Craters) _surfaceCraters.Add(crater);
+            }
             _generation = generation;
             _stale = false;
         }
@@ -1725,6 +1744,7 @@ public sealed partial class Phase13bApp : IEngineApp
         /// </remarks>
         private void Rebuild(CelestialBody body)
         {
+            RebuildCount++;
             double baseAmplitude = body.Terrain?.AmplitudeMeters ?? 0.0;
             _globalAmplitude = baseAmplitude;
             for (int i = 0; i < _cellAmplitude.Length; i++)

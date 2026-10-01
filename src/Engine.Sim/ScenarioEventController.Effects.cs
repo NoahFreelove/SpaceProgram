@@ -17,11 +17,11 @@ public sealed partial class ScenarioEventController
         var opener = effects.FirstOrDefault(IsOpener);
         if (opener.ValueKind != JsonValueKind.Undefined)
         {
-            // Replay on an isolated saved world before publishing a new body
+            // Replay on an isolated snapshot before publishing a new body
             // plus its window. The actual commit/promotion sees identical data.
             if (!_preflight)
             {
-                var clone = SaveGame.Load(SaveGame.Save(_system, _clock, _vessels, _bodies));
+                var clone = SaveGame.CloneForPreflight(_system, _clock, _vessels, _bodies);
                 var preview = clone.BodyController.Events!;
                 preview._preflight = true; preview.Start(index);
             }

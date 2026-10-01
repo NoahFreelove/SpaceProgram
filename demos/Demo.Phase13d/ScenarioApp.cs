@@ -33,6 +33,15 @@ internal sealed class ScenarioApp(WindowLoop loop, double? snapshotTime = null, 
     private bool _encounterFocus = true;
     private string? _error;
     private readonly Vector3[] _points = new Vector3[128];
+    private bool _scriptedInput;
+    internal void UseScriptedInput() => _scriptedInput = true;
+    internal void ReloadSavedWorld()
+    {
+        string saved = _world.Save();
+        var restored = ScenarioWorld.Load(saved);
+        if (saved != restored.Save()) throw new InvalidOperationException("Capture reload differs.");
+        _world = restored;
+    }
     internal ScenarioWorld World => _world;
     internal bool IsPaused => _paused;
     internal string? Error => _error;
@@ -49,7 +58,7 @@ internal sealed class ScenarioApp(WindowLoop loop, double? snapshotTime = null, 
         _sphere = _renderer.CreateMesh(MeshGenerators.UvSphere(32, 16));
         _renderer.SetStarfield(new StarfieldOptions(20260930, 4096));
         _ui = new(context.Gl!, context.Window, context.Input!);
-        if (snapshotTime is null)
+        if (snapshotTime is null && !_scriptedInput)
         { _camera.Attach(context.Input!); foreach (var keyboard in context.Input!.Keyboards) keyboard.KeyDown += (_, key, _) => EnqueueCommand(key); }
     }
     public void FixedTick()
@@ -75,14 +84,14 @@ internal sealed class ScenarioApp(WindowLoop loop, double? snapshotTime = null, 
                 }
             if (!_paused) { _burn = _world.Burn(_burn); _applied = _world.Advance(_warp); if (!_world.CanBurn) _burn = false; }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException) { _error = ex.Message; _paused = true; }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or InvalidDataException) { _error = ex.Message; _paused = true; }
     }
     private void Reload(bool broken)
     {
         try { var candidate = new ScenarioWorld(AppContext.BaseDirectory, broken); _world = candidate; _error = null; _paused = false; _burn = false; _warp = 1; }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException) { _error = ex.Message; }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or InvalidDataException) { _error = ex.Message; }
     }
-    public void FrameUpdate(double delta) { _delta = delta; if (snapshotTime is null) _camera.Update(delta); }
+    public void FrameUpdate(double delta) { _delta = delta; if (snapshotTime is null && !_scriptedInput) _camera.Update(delta); }
     public void Render(double alpha)
     {
         double time = _world.Clock.CurrentSeconds; var terra = _world.System["Terra"];

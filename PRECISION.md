@@ -3195,3 +3195,27 @@ ticks by floor((mass-dryMass)/fuelPerTick). It stops when less than one whole
 tick remains; no partial step, mass replenishment or increased dt is used.
 At most one tick's fuel can remain unused through rounding. The reserve is
 constant demo policy, so saved mass/thrust fully determines reload behavior.
+
+## §54 — Event preflight and derived caches (2026-10-01)
+
+Event preflight now captures the same v10 DTO used by Save and restores it
+directly through Load's validation/reconstruction path. It still creates an
+independent world, including ordered craters, debris, solver checkpoint and
+event latches. The body-tree JSON validation remains; only the outer save
+document's text round trip is removed. Public save format and interfaces are
+unchanged. Pending, running and resolved clone tests compare serialized state
+and continuation against JSON restore, then mutate the clone to check isolation.
+
+A body transaction invokes the existing global vessel re-prediction once if
+its affected-body set is nonempty. That method already visits every vessel in
+registration order, after the entire staged hierarchy is installed. Repeating
+it per body merely cancelled and re-armed the same predictions without advancing
+time. Debris band and entry re-prediction retain their original position/order.
+
+The demo's terrain amplitude grid retains the same conservative sums and cap
+geometry. Global generation changes check ordered crater values before rebuilding;
+body replacement and explicit invalidation still rebuild. Radius and base terrain
+are immutable on each body instance. Same-count crater eviction is covered.
+The orbit cache includes its hyperbolic SOI clipping radius, and line translation
+reuses a buffer while preserving every double operation and camera-relative
+conversion. No timestep, force ordering, tolerance or collision work changes.

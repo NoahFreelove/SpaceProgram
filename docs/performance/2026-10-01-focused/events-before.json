@@ -1,0 +1,428 @@
+{
+  "capturedAtUtc": "2026-10-01T16:49:48.3269518+00:00",
+  "scenario": "Phase13d authored encounters",
+  "mode": "event-boundaries",
+  "runtime": ".NET 10.0.12",
+  "os": "Ubuntu 26.04 LTS",
+  "processors": 16,
+  "fixedDt": 0.02,
+  "requestedWarp": 1,
+  "seed": "0x13D",
+  "note": "Three sequential worlds in one process; first run includes cold JIT. Components mode intentionally warms save/load before the event; compare separate fresh processes. No render timing.",
+  "runs": [
+    {
+      "run": 0,
+      "boundaries": [
+        {
+          "tick": 500,
+          "state": {
+            "Id": "incoming-asteroid",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 500
+            },
+            "FinishedTick": {
+              "Ticks": 500
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 3.8036,
+          "allocatedBytes": 15576
+        },
+        {
+          "tick": 2059,
+          "state": {
+            "Id": "impact-aftermath",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 2059
+            },
+            "FinishedTick": {
+              "Ticks": 2059
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 24.8385,
+          "allocatedBytes": 19144
+        },
+        {
+          "tick": 3000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 1,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": null,
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 115.6768,
+          "allocatedBytes": 2299960
+        },
+        {
+          "tick": 18000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": {
+              "Ticks": 18000
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 11.4231,
+          "allocatedBytes": 18432
+        }
+      ],
+      "slowTicks": [
+        {
+          "tick": 1,
+          "ms": 16.4125,
+          "allocatedBytes": 10992
+        },
+        {
+          "tick": 500,
+          "ms": 3.8036,
+          "allocatedBytes": 15576
+        },
+        {
+          "tick": 501,
+          "ms": 5.3086,
+          "allocatedBytes": 11064
+        },
+        {
+          "tick": 772,
+          "ms": 1.3536,
+          "allocatedBytes": 8816
+        },
+        {
+          "tick": 2059,
+          "ms": 24.8385,
+          "allocatedBytes": 19144
+        },
+        {
+          "tick": 3000,
+          "ms": 115.6768,
+          "allocatedBytes": 2299960
+        },
+        {
+          "tick": 3001,
+          "ms": 12.8858,
+          "allocatedBytes": 15600
+        },
+        {
+          "tick": 4217,
+          "ms": 1.1082,
+          "allocatedBytes": 6360
+        },
+        {
+          "tick": 9447,
+          "ms": 1.3234,
+          "allocatedBytes": 6360
+        },
+        {
+          "tick": 12739,
+          "ms": 2.8141,
+          "allocatedBytes": 6360
+        },
+        {
+          "tick": 14673,
+          "ms": 3.8474,
+          "allocatedBytes": 6360
+        },
+        {
+          "tick": 18000,
+          "ms": 11.4231,
+          "allocatedBytes": 18432
+        }
+      ],
+      "slowestTick": 3000,
+      "p50Ms": 0.0138,
+      "p95Ms": 0.0414,
+      "p99Ms": 0.0754,
+      "maximumMs": 115.6768,
+      "ticksOver50Ms": 1,
+      "allocatedBytes": 121114608,
+      "gcPauseMs": 12.672,
+      "finalTick": 19000,
+      "saveSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "run": 1,
+      "boundaries": [
+        {
+          "tick": 500,
+          "state": {
+            "Id": "incoming-asteroid",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 500
+            },
+            "FinishedTick": {
+              "Ticks": 500
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 3.2866,
+          "allocatedBytes": 15512
+        },
+        {
+          "tick": 2059,
+          "state": {
+            "Id": "impact-aftermath",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 2059
+            },
+            "FinishedTick": {
+              "Ticks": 2059
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.4142,
+          "allocatedBytes": 18640
+        },
+        {
+          "tick": 3000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 1,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": null,
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 3.0374,
+          "allocatedBytes": 128224
+        },
+        {
+          "tick": 18000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": {
+              "Ticks": 18000
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.2411,
+          "allocatedBytes": 18368
+        }
+      ],
+      "slowTicks": [
+        {
+          "tick": 137,
+          "ms": 2.11,
+          "allocatedBytes": 10624
+        },
+        {
+          "tick": 260,
+          "ms": 3.1804,
+          "allocatedBytes": 10624
+        },
+        {
+          "tick": 298,
+          "ms": 3.1643,
+          "allocatedBytes": 10624
+        },
+        {
+          "tick": 338,
+          "ms": 3.3999,
+          "allocatedBytes": 10624
+        },
+        {
+          "tick": 343,
+          "ms": 2.5543,
+          "allocatedBytes": 10624
+        },
+        {
+          "tick": 350,
+          "ms": 3.1757,
+          "allocatedBytes": 10624
+        },
+        {
+          "tick": 384,
+          "ms": 3.186,
+          "allocatedBytes": 10624
+        },
+        {
+          "tick": 423,
+          "ms": 3.1917,
+          "allocatedBytes": 10624
+        },
+        {
+          "tick": 462,
+          "ms": 3.241,
+          "allocatedBytes": 10624
+        },
+        {
+          "tick": 500,
+          "ms": 3.2866,
+          "allocatedBytes": 15512
+        },
+        {
+          "tick": 537,
+          "ms": 3.2287,
+          "allocatedBytes": 8816
+        },
+        {
+          "tick": 1259,
+          "ms": 1.2528,
+          "allocatedBytes": 8816
+        },
+        {
+          "tick": 1998,
+          "ms": 1.9786,
+          "allocatedBytes": 8816
+        },
+        {
+          "tick": 3000,
+          "ms": 3.0374,
+          "allocatedBytes": 128224
+        },
+        {
+          "tick": 7511,
+          "ms": 2.6281,
+          "allocatedBytes": 6360
+        },
+        {
+          "tick": 9801,
+          "ms": 3.0573,
+          "allocatedBytes": 6360
+        },
+        {
+          "tick": 10139,
+          "ms": 1.0557,
+          "allocatedBytes": 6360
+        },
+        {
+          "tick": 10665,
+          "ms": 3.0394,
+          "allocatedBytes": 6360
+        },
+        {
+          "tick": 11592,
+          "ms": 2.4002,
+          "allocatedBytes": 6360
+        },
+        {
+          "tick": 13053,
+          "ms": 1.1018,
+          "allocatedBytes": 6360
+        }
+      ],
+      "slowestTick": 338,
+      "p50Ms": 0.0056,
+      "p95Ms": 0.0714,
+      "p99Ms": 0.0872,
+      "maximumMs": 3.3999,
+      "ticksOver50Ms": 0,
+      "allocatedBytes": 118937696,
+      "gcPauseMs": 9.003,
+      "finalTick": 19000,
+      "saveSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "run": 2,
+      "boundaries": [
+        {
+          "tick": 500,
+          "state": {
+            "Id": "incoming-asteroid",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 500
+            },
+            "FinishedTick": {
+              "Ticks": 500
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.0594,
+          "allocatedBytes": 15512
+        },
+        {
+          "tick": 2059,
+          "state": {
+            "Id": "impact-aftermath",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 2059
+            },
+            "FinishedTick": {
+              "Ticks": 2059
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.1793,
+          "allocatedBytes": 18640
+        },
+        {
+          "tick": 3000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 1,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": null,
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 1.199,
+          "allocatedBytes": 128224
+        },
+        {
+          "tick": 18000,
+          "state": {
+            "Id": "intruder-flyby",
+            "Phase": 2,
+            "StartedTick": {
+              "Ticks": 3000
+            },
+            "FinishedTick": {
+              "Ticks": 18000
+            },
+            "Rule": null,
+            "Detail": null
+          },
+          "ms": 0.3883,
+          "allocatedBytes": 18288
+        }
+      ],
+      "slowTicks": [
+        {
+          "tick": 3000,
+          "ms": 1.199,
+          "allocatedBytes": 128224
+        }
+      ],
+      "slowestTick": 3000,
+      "p50Ms": 0.002,
+      "p95Ms": 0.0281,
+      "p99Ms": 0.0331,
+      "maximumMs": 1.199,
+      "ticksOver50Ms": 0,
+      "allocatedBytes": 117724896,
+      "gcPauseMs": 5.297,
+      "finalTick": 19000,
+      "saveSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    }
+  ]
+}

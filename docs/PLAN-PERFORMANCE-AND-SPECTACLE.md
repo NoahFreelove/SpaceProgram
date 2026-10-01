@@ -40,10 +40,10 @@ evacuation, interception, rescue, and return objectives.
 - [x] Keep unaffected bodies and distant debris on existing analytic
   paths; reuse exact-tick encounter prediction to bound active work.
   Preserve conservative broadphase and swept collision detection.
-- [ ] Audit cache dependencies and invalidation counts around body
+- [x] Audit cache dependencies and invalidation counts around body
   transactions, terrain, and orbit displays. Avoid rebuilding unaffected
   data; retain physics/render agreement on the shared surface function.
-- [ ] Profile the existing terrain amplitude bounds and per-frame patch
+- [x] Profile the existing terrain amplitude bounds and per-frame patch
   budget before extending them. If mesh preparation dominates, prepare
   immutable jobs on CPU workers, reject stale generations, and upload
   within a bounded render-thread budget using cached geometry meanwhile.
@@ -53,6 +53,13 @@ evacuation, interception, rescue, and return objectives.
 - [ ] If parallel work is justified, compute independent candidates in
   workers and commit them in stable order. Never let worker completion
   order or measured frame time alter authoritative state.
+- [ ] Trace the remaining >50 ms frames and reduce cold save/load costs.
+  The 2026-10-01 pass improves cold encounter startup, but does not resolve
+  every frame spike. Keep the raw maxima/counts and new authored hitch traces.
+- [ ] Audit conservative SOI prediction pruning for large body transactions.
+  The measured 32-body/16-vessel case improves from about 36 s to 1.2 s
+  after removing duplicate passes; its remaining scan is still too expensive
+  for an interactive frame. Preserve collision/event coverage and ordering.
 
 ### 3. Recover useful warp after debris disperses
 
@@ -103,7 +110,7 @@ evacuation, interception, rescue, and return objectives.
   escape scenario within the fixed event vocabulary. Keep black-hole
   physics within the scoped approximation; any visual lensing requiring
   a new rendering pipeline gets its own scoped design first.
-- [ ] Repeat the scene matrix after authoring integration, including
+- [x] Repeat the scene matrix after authoring integration, including
   validation failures, aftermath, and repeated events within engine caps.
 
 ## Acceptance
@@ -374,6 +381,37 @@ were introduced. Reproduce the short run with:
 xvfb-run -a python3 tools/capture_phase13b.py --window --seconds 10 --runs 1 --output docs/performance/phase13d-regression
 ```
 
-Use the existing default 60-second × three-run command for final isolated
-performance acceptance. The unchecked matrix task above refers to that full
-gate, including repeated authored encounters and long-lived aftermath.
+The subsequent full-length measurement pass is recorded below. Interactive
+acceptance and the remaining hitch investigations stay separate from the
+steady frame-time gates.
+
+## Performance cleanup evidence — 2026-10-01
+
+The [detailed report](performance/2026-10-01-REPORT.md) retains the full
+eleven-condition baseline (33 isolated 60-second runs), targeted after captures
+for orbit/ring, and three 60-second runs of repeated authored encounters with
+mid-window reload and aftermath. All steady p95/p99 gates pass on the recorded
+development machine. This is not a minimum-spec certification or a claim that
+all hitches are resolved: the baseline has 41 frames over 50 ms, and targeted
+after captures retain nine, including the first save/load verification call.
+Invalid authoring reload is measured separately with live-world preservation.
+
+Cold intruder startup improves from 88–116 ms to 31–42 ms across three fresh
+processes by restoring the preflight snapshot without an outer JSON round trip.
+One global prediction pass reduces the synthetic 32-body/16-vessel transaction
+from about 36 s to 1.2 s. Terrain bounds skip unrelated generation changes while
+retaining same-count crater eviction and reload invalidation. Orbit translation
+scratch reduces bytes/render by 87% in orbit and 44% in the ring scene.
+
+Terrain selection/build measurements do not justify worker preparation; the
+existing patch budget remains. No GPU physics, parallel force summation,
+block timesteps or compute-particle rewrite is warranted by this evidence.
+Their tasks remain conditional. The remaining hitch/large-transaction work is
+explicitly listed in execution step 2 above.
+
+Release verification: 1,115 passed, three reference generators skipped. Pending,
+running and resolved typed snapshots match JSON restoration and continuation;
+event and bulk-transaction save hashes match before/after. Ring, meteor and
+aftermath fixed-input replays are byte-identical to the retained baseline.
+The failure-path capture also exposed and fixed an uncaught demo reload
+InvalidDataException, with a regression covering diagnostics and resume.
