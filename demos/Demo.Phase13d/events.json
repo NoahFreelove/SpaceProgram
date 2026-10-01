@@ -1,0 +1,80 @@
+{
+  "events": [
+    {
+      "id": "incoming-asteroid",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 10
+      },
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Bolide",
+          "target": "Terra",
+          "massKg": 1000000000,
+          "radiusMeters": 45,
+          "approachSpeed": 8000,
+          "impactLatitude": 0,
+          "impactLongitude": 180,
+          "startAltitude": 500000,
+          "dragArea": 0
+        }
+      ]
+    },
+    {
+      "id": "impact-aftermath",
+      "trigger": {
+        "type": "onImpact",
+        "target": "Terra"
+      },
+      "effects": [
+        {
+          "type": "addCrater",
+          "target": "Terra",
+          "direction": [
+            -1,
+            0,
+            0
+          ],
+          "radiusMeters": 15000,
+          "depthMeters": 2000,
+          "rimHeightMeters": 500
+        }
+      ]
+    },
+    {
+      "id": "intruder-flyby",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 60
+      },
+      "effects": [
+        {
+          "type": "spawnIntruder",
+          "name": "Intruder",
+          "parent": "Sun",
+          "mu": 100000000000000,
+          "blackHole": true,
+          "position": [
+            1005820005.3999352,
+            0,
+            -18972527.561543997
+          ],
+          "velocity": [
+            -45999.640006479945,
+            15000,
+            -316170.84672656434
+          ],
+          "mode": "nbody",
+          "bodies": [
+            "Terra",
+            "Intruder"
+          ],
+          "options": {
+            "maxWindowSimSeconds": 300
+          }
+        }
+      ]
+    }
+  ]
+}

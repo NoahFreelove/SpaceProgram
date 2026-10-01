@@ -1,7 +1,8 @@
 # Phase 13d — event authoring and intruder interfaces
 
-Proposed 2026-09-30. **Awaiting Noah's interface approval; no production
-13d implementation has started.** The fixed vocabulary and scope remain
+Proposed and **approved by Noah on 2026-09-30**, including save v10.
+Implementation, tests and runnable demo are available; interactive acceptance
+is pending. The fixed vocabulary and scope remain
 [Phase 13 §§11,14,18,19](PROPOSAL-PHASE-13-PLANETARY-EVENTS.md).
 This document defines the missing API, lifecycle, save, and effect contracts
 so implementation can follow the standing interface-first rule. No packages,

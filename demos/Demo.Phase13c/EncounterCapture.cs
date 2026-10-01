@@ -63,7 +63,7 @@ internal static class EncounterCapture
         var massiveBodyRuns = new[] { 1L, 100L, 1000000L }.Select(CaptureMassiveBodies).ToArray();
         timings.Sort();
         var report = new { scenario = "Phase13c integrated collision", runtime = Environment.Version.ToString(),
-            saveVersion = 9, whole.ImpactTick, whole.MaximumEnergyDrift, energyLimit = 1e-8,
+            saveVersion = 10, whole.ImpactTick, whole.MaximumEnergyDrift, energyLimit = 1e-8,
             wallSeconds = watch.Elapsed.TotalSeconds, allocatedBytes = allocated,
             callP50Ms = timings[timings.Count / 2], callP95Ms = timings[(int)(timings.Count * .95)],
             callP99Ms = timings[(int)(timings.Count * .99)], callMaxMs = timings[^1],

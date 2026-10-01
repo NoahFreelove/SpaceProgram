@@ -734,3 +734,20 @@ H stages a test intercept and the app pauses on contact without inventing a
 damage policy. Post-impact advances use single ticks while debris remains,
 avoiding chunk-dependent mode retry timing; broader debris warp changes are
 not part of this demo follow-up. All changes use existing engine interfaces.
+
+
+# Phase 13d — authored encounters (2026-09-30)
+
+Approved event interfaces now connect fixed JSON definitions to the existing
+body and vessel controllers. Trigger latches, dependency ordering, outcomes,
+field identities and one active window survive save v10. Immediate effects
+use one transaction; intruder/window startup preflights a cloned world and
+publishes notifications after ownership is established. Removed targets skip;
+refused resolutions remain failed for explicit game policy. Disk-to-moon
+conversion atomically consumes the source field. Proximity uses bounded
+interval search or settled vessel segments; work exhaustion is explicit.
+Demo.Phase13d provides file reload, validation failure, staged interception,
+Newtonian intruder escape burns, diagnostics and persistent craters. Authoring
+reference: docs/EVENT-AUTHORING.md. Automated implementation and captures are
+complete; Noah's interactive acceptance and full performance acceptance remain
+open. Existing >50 ms frame spikes are retained in the performance evidence.

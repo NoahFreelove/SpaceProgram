@@ -593,6 +593,7 @@ public sealed partial class SimulationModeController
             throw new ArgumentOutOfRangeException(nameof(requestedWarpFactor));
 
         _workChunks = _workCandidates = _workParticleSubsteps = 0;
+        _scenarioSettle?.Invoke();
         Scheduler.FireDue(_clock.Now);   // events scheduled at the current tick
         _nBodySource?.Invoke()?.DispatchBoundary();
         EnsureWindowPhysics();
@@ -627,6 +628,7 @@ public sealed partial class SimulationModeController
             if (AnyPhysicsVessel || AnyPhysicsDebris)
                 chunk = Math.Min(chunk, PhysicsChunkTicks);
 
+            if (_scenarioPlan is not null) chunk = _scenarioPlan(chunk);
             NBodyWindow? window = _nBodySource?.Invoke();
             if (window is not null)
             {
@@ -648,6 +650,7 @@ public sealed partial class SimulationModeController
             advanced += chunk;
             Scheduler.FireDue(_clock.Now);
             _nBodySource?.Invoke()?.DispatchBoundary();
+            _scenarioSettle?.Invoke();
             EnsureWindowPhysics();
             // Mode changes above (events, touchdowns) can tighten the
             // clamp; the remainder of this call honors the new one.
@@ -1292,6 +1295,7 @@ public sealed partial class SimulationModeController
                         && ended.MassKg > CraterMassThresholdKg)
                         (craters ??= []).Add(
                             (ended.Field.Parent, ImpactCrater(ended, startTick)));
+                    if (ended.Ending == DebrisEnding.Impacted) _scenarioImpact?.Invoke(ended.Field.Parent, _clock.Now);
                     ClaimParticle(ended.Field, ended.Particle, ref compacted);
                 }
             if (hits is not null)

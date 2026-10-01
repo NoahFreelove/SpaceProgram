@@ -1,0 +1,130 @@
+# Authored encounters (Phase 13d)
+
+Run `dotnet run -c Release --project demos/Demo.Phase13d`.
+Edit `demos/Demo.Phase13d/events.json` and press R to reload it. In a
+standalone build, the demo uses the copy beside the binary instead.
+B tries the deliberately broken example. Both construct a candidate world
+first. Failed validation preserves the current world. Reload starts a new
+scenario; it does not patch events into a running encounter.
+
+The asteroid launches at 10 seconds. I stages Ranger on an intercept course;
+the range readout shows the approach. W toggles Ranger's prograde burn.
+The intruder starts at 60 seconds and its window ends at 360 seconds.
+Its outlined marker indicates an otherwise subpixel black hole, not its
+physical radius. E toggles automatic encounter framing; T toggles ship focus.
+RMB/wheel moves the camera, comma/period
+change requested warp, Space pauses, and F5/F9 save/load `phase13d-save.json`.
+Collision damage, asteroid deflection and ship destruction are game policy;
+this demo exercises interception geometry, gravity, escape burns and aftermath.
+The separate Phase13c demo retains its configurable impact glare and hazards.
+
+## Definition
+
+```json
+{"events":[
+  {"id":"scar","trigger":{"type":"atTime","seconds":5},"effects":[
+    {"type":"addCrater","target":"Terra","direction":[-1,0,0],
+     "radiusMeters":1000,"depthMeters":100,"rimHeightMeters":20}
+  ]}
+]}
+```
+
+Use either `trigger` or a `triggers` array. Multiple triggers are latched AND
+prerequisites, not conditions that must remain true simultaneously. IDs are
+unique, case-sensitive strings. One-shot events run in document order with
+same-tick dependency closure. No loops, expressions or external callbacks
+are authored in JSON. Comments and trailing commas are accepted.
+
+| Trigger | Required fields | Meaning |
+| --- | --- | --- |
+| `atTime` | `seconds` | Absolute simulation time, enclosing tick |
+| `afterEvent` | `eventId`, `delaySeconds` | Resolved predecessor plus nonnegative delay |
+| `onProximity` | `bodyA`, `bodyB`, `distanceMeters` | Centre-to-centre threshold, equality included |
+| `onVesselProximity` | `target`, `distanceMeters` | Any vessel versus body centre |
+| `onImpact` | `target` | Body contact, vessel touchdown or debris surface impact |
+
+All distances, masses, speeds, gravitational parameters, times and vectors
+are finite SI values. Vectors are `[x,y,z]` in the engine's Y-up frame.
+Impactor `impactLatitude` and `impactLongitude` are the legacy degree fields;
+they convert once on spawn. Body references must already exist or name a
+predecessor output through `afterEvent`. An n-body intruder may name itself
+as a participant and in its own resolution. A missing runtime target or a
+failed/skipped prerequisite records `Skipped`, not an endless retry.
+
+| Effect | Required fields | Optional fields/defaults |
+| --- | --- | --- |
+| `spawnImpactor` | `target`, `massKg`, `radiusMeters`, `approachSpeed`, `impactLatitude`, `impactLongitude` | `name`: event ID + `-impactor`; `startAltitude`: target radius; `dragArea`: 0 |
+| `spawnIntruder` | `name`, `parent`, `mu`, `position`, `velocity`, `mode` (`soi`/`nbody`); `radiusMeters` unless `blackHole:true` | `blackHole`: false; `bodies` required for nbody; `options`, `resolution` |
+| `promoteNBody` | `bodies` | `options`, `resolution` |
+| `disrupt` | `target`, `fragments`, `debrisParticles`, `seed` | `bandHalfWidthFraction`: 0.3 |
+| `addCrater` | `target`, unit `direction`, `radiusMeters`, `depthMeters`, `rimHeightMeters` | — |
+| `setAtmosphere` | `target`, `atmosphere` | Atmosphere is null or `{seaLevelDensity,scaleHeight,topAltitude,composition?}` |
+| `spawnDebris` | `name`, `parent`, `particleCount`, `totalMassKg`, `minPeriapsis`, `maxApoapsis`, `maxInclination`, `meanParticleRadius` | `seed`: derived from master seed/event ID; `dragArea`: 0 |
+| `formMoon` | `sourceField`, `name`, `density` | Source is a named predecessor field |
+| `removeBody` | `target` | `removeDebrisFields`: named predecessor fields to consume atomically |
+
+`fragments` is an integer 0–32 or an array of
+`{name,fraction,direction}`. Fractions are positive and sum below one; the
+remainder becomes debris. The integer form assigns half the mass equally
+among fragments (zero assigns all mass to debris) and deterministic ring
+directions. Directions set initial offsets; the weighted centre is removed.
+Generated names are `event-id-fragment-0`, etc. Conservation correction can
+refuse unsuitable seeded geometry rather than publish negative masses.
+
+Options are `relativeTolerance` (1e-10),
+`absolutePositionToleranceMeters` (1e-3),
+`absoluteVelocityToleranceMetersPerSecond` (1e-6), and
+`maxWindowSimSeconds` (1e8). Only one window may be active. Other events
+remain ready until it resolves. Immediate body effects form one transaction.
+A window opener starts `Running`; its other effects plus
+`resolution:{"effects":[...]}` execute at contact or deadline. Resolution
+cannot open another window or spawn a vessel. `spawnImpactor` must stand
+alone in its event. `soi` intruders can share an ordinary body transaction.
+
+`formMoon` consumes the surviving field only for the Moon outcome. Ring
+and Escape retain particles and report the outcome in `Detail`. This is
+analytic disk resolution, not self-gravitating particles. Black-hole capture
+radius defaults to `2*mu/c²`; forces and capture remain Newtonian.
+
+## Validation and persistence
+
+Limits: 1 MiB JSON, depth 32, 256 events, 8 triggers and 32 effects per event,
+32 window participants, 2,048 live debris particles, and 1e8 seconds per
+window. Unknown properties, duplicate properties and dependency cycles fail
+validation. Existing hierarchy, transaction, crater and n-body limits apply
+again at execution. Refused effects record `Failed` without partial mutation.
+A failed window resolution remains available for explicit game policy;
+further integration refuses until the window is resolved.
+
+Stable validation rules include `event-syntax`, `event-schema`, `event-limit`,
+`event-invalid-number`, `event-unknown-parameter`, `event-unknown-trigger`,
+`event-unknown-effect`, `event-unknown-body`, `event-duplicate-id`,
+`event-duplicate-output`, `event-missing-dependency`, `event-missing-output`,
+`event-circular-dependency`, `event-incompatible-effects`, and
+`event-impossible-proximity`. The last only rejects proved disjoint finite
+orbital radial ranges. Window scope preserves `nbody-root-participant` and
+`nbody-duplicate-body`. `intruder-mass-exceeds-root` is a warning about the
+fixed-root approximation. Runtime refusals include `event-effect-refused`,
+`event-resolution-refused`, `event-target-unavailable` and the explicit
+`event-proximity-work-limit` (retry the advance with a smaller interval).
+
+Save v10 embeds definitions, original authoring hierarchy, latched ticks,
+states, field identities and window ownership; body outputs retain their
+authored names in the saved hierarchy. It needs no external event file.
+v9 saves are rejected under the project's no-migration policy. Notifications
+run after state publication; a throwing observer never replays a mutation.
+
+## Reproduction
+
+```sh
+dotnet test SpaceProgram.slnx -c Release
+dotnet run -c Release --project demos/Demo.Phase13d -- --verify docs/performance/phase13d-events.json
+dotnet run -c Release --project demos/Demo.Phase13d -- --snapshot 200 /tmp/13d-low.png
+dotnet run -c Release --project demos/Demo.Phase13d -- --snapshot-high 200 /tmp/13d-high.png
+```
+
+Snapshots also write `.save.json` alongside the image, allowing exact
+comparison across graphics quality. `--verify` checks pending/running and
+resolved saves, repeat runs at requested 1/100/1,000,000 warp, the authored
+flyby distance, and a staged interception within 100 metres. Its warm tick
+timings and cold maximum are diagnostics, not frame-rate guarantees.

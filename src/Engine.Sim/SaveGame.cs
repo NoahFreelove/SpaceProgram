@@ -85,7 +85,7 @@ public static class SaveGame
                 vessel.Inertia is { } inertia ? InertiaDto.From(inertia) : null,
                 vessel.CenterOfPressure is { } cop ? ToVec(cop) : null,
                 ToVec(vessel.ControlTorque),
-                ThrusterDto.From(vessel.Thrusters)));
+                ThrusterDto.From(vessel.Thrusters), vessel.ScenarioCollisionRadius));
         }
 
         List<DebrisFieldDto>? debrisFields = null;
@@ -101,7 +101,7 @@ public static class SaveGame
         }
 
         var dto = new SaveDto(
-            Version: 9,   // v9 (Phase 13c): bounded n-body continuation and identity counter.
+            Version: 10,   // v10: authored events and explicit impactor collision radii.
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels,
@@ -111,7 +111,7 @@ public static class SaveGame
             bodyController.MasterSeed,
             bodyController.NextDebrisFieldIdInternal,
             bodyController.NextNBodyWindowId,
-            bodyController.CaptureWindow());
+            bodyController.CaptureWindow(), bodyController.Events?.Capture());
         return JsonSerializer.Serialize(dto, Options);
     }
 
@@ -128,7 +128,7 @@ public static class SaveGame
         // attitude package, 2026-07-25; v7 with Phase 13a's craters,
         // generation, and master seed; v8 with Phase 13b's explicit debris
         // persistence).
-        if (dto.Version != 9)
+        if (dto.Version != 10)
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
         // StarSystem's own BodyDto schema (StarSystem.cs) has no Craters
@@ -185,6 +185,9 @@ public static class SaveGame
             // Rigid properties BEFORE the mode is established: EnterPhysics
             // carries the attitude in, and SetRigidPropertiesInternal zeroes
             // angular velocity when the tensor is null.
+            if (v.ScenarioCollisionRadius is { } collisionRadius && (!double.IsFinite(collisionRadius) || collisionRadius <= 0))
+                throw new InvalidDataException("Invalid scenario collision radius.");
+            vessel.SetScenarioCollisionRadius(v.ScenarioCollisionRadius);
             vessel.SetRigidPropertiesInternal(
                 FromVec(v.CenterOfMass), v.Inertia?.ToTensor());
             if (v.Thrusters.Count > 0)
@@ -249,6 +252,7 @@ public static class SaveGame
             vessel.SetModeAuthority(v.ModeIsEngineManaged);
             controller.Register(vessel);
         }
+        bodyController.RestoreEvents(dto.Events);
         return new LoadResult(system, clock, controller, bodyController);
     }
 
@@ -800,7 +804,7 @@ public static class SaveGame
         // doc comment for why max(saved field ids) + 1 would be unsound.
         int NextDebrisFieldId,
         int NextNBodyWindowId,
-        BodyStateController.WindowSnapshot? NBodyWindow);
+        BodyStateController.WindowSnapshot? NBodyWindow, ScenarioEventController.Snapshot? Events);
 
     private sealed record ClockDto(double FixedDeltaTime, double EpochSeconds, long TickCount);
 
@@ -1039,5 +1043,5 @@ public static class SaveGame
         // rails freezes them, and a frozen value is still state.
         QuatDto Orientation, VecDto AngularVelocity, QuatDto? LandedOrientation,
         VecDto CenterOfMass, InertiaDto? Inertia, VecDto? CenterOfPressure,
-        VecDto ControlTorque, List<ThrusterDto> Thrusters);
+        VecDto ControlTorque, List<ThrusterDto> Thrusters, double? ScenarioCollisionRadius);
 }

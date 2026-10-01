@@ -1,0 +1,4 @@
+{"events":[
+  {"id":"broken","trigger":{"type":"afterEvent","eventId":"broken","delaySeconds":0},"effects":[{"type":"removeBody","target":"Missing"}]},
+  {"id":"broken","trigger":{"type":"onMagic"},"effects":[{"type":"inventMatter"}]}
+]}

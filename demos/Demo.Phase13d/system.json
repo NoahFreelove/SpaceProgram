@@ -1,0 +1,5 @@
+{
+  "name": "Sun", "mu": 1e20, "radius": 1e7,
+  "children": [{"name":"Terra", "mu":1e14, "radius":1e5, "physicsAltitude":10000,
+    "orbit":{"a":1e9,"e":0,"i":0,"raan":0,"argPe":0,"meanAnomalyAtEpoch":0,"epoch":0}}]
+}

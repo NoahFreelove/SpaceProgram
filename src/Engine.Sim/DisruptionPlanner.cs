@@ -391,6 +391,11 @@ public static class DisruptionPlanner
         // one"), so this is a safe narrowing, not an unchecked assumption.
         CelestialBody parent = target.Parent!;
 
+        if (target.WindowInternal is not null)
+        {
+            OrbitalState live = target.ParentRelativeState(timeSeconds);
+            targetOrbit = OrbitalMechanics.FromStateVectors(live.Position, live.Velocity, parent.GravitationalParameter, timeSeconds);
+        }
         double parentMu = targetOrbit.GravitationalParameter;
         double massTotal = target.GravitationalParameter / GravitationalConstant;
 

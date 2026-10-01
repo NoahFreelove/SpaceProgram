@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Engine.Platform/Engine.Platform.csproj" />
+    <ProjectReference Include="../../src/Engine.Rendering/Engine.Rendering.csproj" />
+    <ProjectReference Include="../../src/Engine.Sim/Engine.Sim.csproj" />
+    <None Update="*.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="../Demo.Common/PngWriter.cs" Link="PngWriter.cs" />
+  </ItemGroup>
+</Project>

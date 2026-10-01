@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using Engine.Core;
 
@@ -139,6 +140,8 @@ public sealed class BodyTransaction
     private readonly List<StagedCrater> _craters = [];
     private readonly List<StagedAtmosphere> _atmospheres = [];
     private readonly List<StagedSpawn> _spawns = [];
+    private readonly List<DebrisField> _fieldRemovals = [];
+    internal IReadOnlyList<DebrisField> FieldRemovals => _fieldRemovals;
 
     internal BodyTransaction(BodyStateController owner) => _owner = owner;
 
@@ -155,7 +158,7 @@ public sealed class BodyTransaction
     internal bool IsEmpty =>
         _removals.Count == 0 && _additions.Count == 0 && _states.Count == 0 &&
         _masses.Count == 0 && _craters.Count == 0 && _atmospheres.Count == 0 &&
-        _spawns.Count == 0;
+        _spawns.Count == 0 && _fieldRemovals.Count == 0;
 
     internal bool IsOwnedBy(BodyStateController controller) => ReferenceEquals(_owner, controller);
 
@@ -339,6 +342,19 @@ public sealed class BodyTransaction
                     $"'{body.Name}' already has a staged atmosphere in this transaction.",
                     nameof(body));
         _atmospheres.Add(new StagedAtmosphere(body, atmosphere));
+    }
+
+    /// <summary>Stages removal of an owned debris field. Predictions are
+    /// cancelled only when the entire transaction commits successfully.</summary>
+    public void RemoveDebrisField(DebrisField field)
+    {
+        RequireOpen();
+        ArgumentNullException.ThrowIfNull(field);
+        if (!_owner.DebrisFields.Contains(field))
+            throw new ArgumentException("Field is not owned by this controller.", nameof(field));
+        if (_fieldRemovals.Contains(field))
+            throw new ArgumentException("Field removal is already staged.", nameof(field));
+        _fieldRemovals.Add(field);
     }
 
     /// <summary>

@@ -190,10 +190,13 @@ public sealed partial class BodyStateController
         if (window.PendingImpact() is { } impact)
         {
             window.ContactReported = true; // Clear-before-callback, including handlers that throw.
+            Events?.WindowBoundary(window, impact);
             BodyImpact?.Invoke(impact);
         }
         if (!window.IsResolved && _clock.TickCount >= window.DeadlineTick)
         {
+            Events?.WindowBoundary(window, null);
+            if (window.IsResolved || Events?.OwnsWindow(window) == true) return;
             try { ResolveWindow(window); }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
             { throw new InvalidOperationException("nbody-window-too-long: automatic demotion needs a valid resolution transaction.", ex); }

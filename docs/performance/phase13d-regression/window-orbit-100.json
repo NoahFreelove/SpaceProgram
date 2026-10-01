@@ -1,0 +1,104 @@
+{
+  "capturedAtUtc": "2026-10-01T02:45:51.2142278+00:00",
+  "scriptedInput": true,
+  "scene": "orbit",
+  "mode": "window",
+  "requestedWarp": 100,
+  "seconds": 10,
+  "runs": 1,
+  "os": "Ubuntu 26.04 LTS",
+  "runtime": ".NET 10.0.12",
+  "processor": "11th Gen Intel(R) Core(TM) i7-11700K @ 3.60GHz",
+  "availableMemoryBytes": 32926846976,
+  "processors": 16,
+  "architecture": "X64",
+  "systemDefinition": "demos/Demo.Phase11/system.json",
+  "seed": "0x13B0000",
+  "resolution": "1920x1080",
+  "sceneResolution": "1280x720",
+  "samples": 1,
+  "note": "Development machine; no minimum-spec claim. Headless samples measure Advance calls, not frame rate. Setup reported separately. Fixed seeded inputs; duration controls only capture termination.",
+  "results": [
+    {
+      "renderer": "Mesa Intel(R) Graphics (RKL GT1)",
+      "driver": "4.6 (Core Profile) Mesa 26.0.3-1ubuntu1",
+      "scenarioSetupMs": 8.9774,
+      "initializationMs": 65.5216,
+      "framebufferWidth": 1920,
+      "framebufferHeight": 1080,
+      "sceneWidth": 1280,
+      "sceneHeight": 720,
+      "snapshot": null,
+      "terrainSelectionMs": {
+        "count": 8928,
+        "p50": 0.0010033673040579624,
+        "p95": 0.0086871769333222,
+        "p99": 0.023382301440174405,
+        "max": 3.4782,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "terrainBuildMs": {
+        "count": 8928,
+        "p50": 1E-06,
+        "p95": 0.00010088811797408776,
+        "p99": 0.0004035079018309662,
+        "max": 6.4618,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "maxBuiltPatches": 6,
+      "maxSelectedPatches": 6,
+      "simulationCallMs": {
+        "count": 504,
+        "p50": 0.008516840130708038,
+        "p95": 0.06419423310153528,
+        "p99": 0.12586409423621456,
+        "max": 0.1476,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "renderCpuMs": {
+        "count": 8928,
+        "p50": 0.13094900364335765,
+        "p95": 0.5034007730638228,
+        "p99": 0.9870058302475917,
+        "max": 61.3544,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "frameMs": {
+        "count": 8927,
+        "p50": 0.6384338998146355,
+        "p95": 5.106625085351093,
+        "p99": 7.894738568226934,
+        "max": 75.453187,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "gpuMs": {
+        "count": 8920,
+        "p50": 0.5898142381640208,
+        "p95": 0.8258823259066874,
+        "p99": 0.9870058302475917,
+        "max": 43.36325,
+        "percentileRelativeBinWidth": 0.02
+      },
+      "elapsedSeconds": 10.001070322,
+      "allocatedBytes": 127456872,
+      "bytesPerSecond": 12744323.14705606,
+      "gcPauseMs": 9.821,
+      "gcCollections": [
+        15,
+        1,
+        0
+      ],
+      "effectiveWarpMin": 100,
+      "effectiveWarpMax": 100,
+      "simSecondsPerWallSecond": 100.7892123088703,
+      "maxParticles": 0,
+      "maxPhysicsParticles": 0,
+      "maxPendingEvents": 0,
+      "chunks": 504,
+      "debrisCandidates": 0,
+      "particleSubsteps": 0,
+      "unavailableGpuSamples": 0,
+      "framesOver50Ms": 2
+    }
+  ]
+}

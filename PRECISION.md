@@ -3128,3 +3128,61 @@ Debris mode retries occur at controller chunk boundaries, so the demo requests
 one tick per post-impact advance while fragments remain. Regression coverage
 checks exact total mu, relative root momentum error <1e-14, outbound launch,
 byte-identical reload continuation, ship hits, and eventual surface consumption.
+
+
+## §53 — Authored event boundaries and save v10 (Phase 13d, 2026-09-30)
+
+The approved fixed JSON vocabulary is double-precision CPU simulation.
+Absolute times map with `ceil((seconds-epoch)/dt)`; delays separately map
+with `ceil(delay/dt)`. Each prerequisite latches its first satisfying tick.
+Same-tick dependency closure is bounded by the event population and applies
+in document order. Definitions cap at 256 events, eight triggers and 32
+immediate/resolution effects. These caps are deterministic, never frame-driven.
+
+Rails proximity uses midpoint interval bounds with periapsis speed bounds
+summed through the parent chains. Windows use their existing dense predictor;
+a conservative acceleration envelope based on summed surface separations
+bounds speed over the candidate interval. Search is chronological, maximum
+65,536 subdivisions per pair and depth 60. Unresolved grazing/work exhaustion
+refuses the advance explicitly; smaller intervals may resolve it. Integrated
+vessel checks use the relative straight segment between settled fixed-tick
+endpoints and therefore approximate curvature within that tick. Armed events
+with integrated vessels restrict scenario chunks to one tick. No threshold
+query is silently dropped to meet a wall-clock budget.
+
+Body effects commit together. Intruder/window installation preflights a saved
+clone before publishing, and defers body notifications until ownership and
+Running state exist. The clone has a measurable one-time allocation/latency
+cost; no inaccurate fast path was substituted. Terminal states publish before
+callbacks, so observer exceptions cannot replay effects. A refused window
+resolution stays failed and owned; game policy must resolve it before advance.
+
+Disruption within a window derives the target's current osculating orbit
+before invoking the existing conservation planner. Fragment offsets remove
+the mass-weighted centre and inherit source velocity. Offset scale is
+max(4*radius, 2*source SOI); normal hierarchy validation still applies.
+Remaining mass and
+angular momentum scale the planned ring. Invalid seeded plans still refuse.
+Moon resolution uses surviving particle mass and angular momentum, consumes
+the source field only for Moon, and leaves Ring/Escape particles unchanged.
+The deterministic orbital phase uses the projected barycentre with an
+orthogonal-axis fallback below `mass*1e-6` metres-kilograms.
+
+Default debris seeds hash the saved master seed with event-ID UTF-16 code
+units using unsigned wraparound multiply 1099511628211; explicit seeds win.
+Impactors keep authored collision radius separate from drag area. Their
+latitude/longitude convert degrees to radians once at spawn. Black holes
+use Newtonian forces with authored radius or `2*(mu/c)/c`, c=299792458 m/s.
+Tidal diagnostics evaluate `mu/r/r/r*2`, refusing nonfinite results. There
+is no relativistic trajectory, damage policy, pairwise debris gravity or
+GPU-authoritative physics in this phase.
+
+Save v10 embeds canonical definitions, original hierarchy for validation,
+latched ticks, lifecycle states, stable field IDs and owning window IDs.
+Body output bindings are authored names in the saved hierarchy. The explicit
+impactor radius is saved independently of drag. Pending predictions are
+recomputed from these identities and current clock, not serialized delegates.
+v9 is rejected. Tests cover exact reload, conservation, swept proximity,
+refusal atomicity and forged lifecycle/output ownership. Demo evidence checks
+identical final saves at requested 1/100/1,000,000 warp; graphical snapshots
+also save authoritative state for low/high quality comparison.

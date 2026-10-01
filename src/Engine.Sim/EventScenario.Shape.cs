@@ -1,0 +1,75 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+
+namespace Engine.Sim;
+
+public sealed partial class EventScenario
+{
+    private static void ValidateShape(JsonElement node, string type, string path, Action<string, string, string> error)
+    {
+        void Fail(string message, string rule = "event-schema") => error(path, rule, message);
+        void Num(JsonElement e, string key, double minimum, double maximum, bool integer = false)
+        {
+            if (!e.TryGetProperty(key, out var v) || v.ValueKind != JsonValueKind.Number || !v.TryGetDouble(out double n) || !double.IsFinite(n) || n < minimum || n > maximum || integer && n != Math.Truncate(n))
+                Fail($"'{key}' must be {(integer ? "an integer" : "a number")} in [{minimum}, {maximum}].", "event-invalid-number");
+        }
+        if (node.TryGetProperty("options", out var options))
+        {
+            if (options.ValueKind != JsonValueKind.Object) Fail("options must be an object.");
+            else
+            {
+                Properties(options, "relativeTolerance absolutePositionToleranceMeters absoluteVelocityToleranceMetersPerSecond maxWindowSimSeconds", path + "/options", error);
+                foreach (var p in options.EnumerateObject()) Num(options, p.Name, double.Epsilon, p.Name == "maxWindowSimSeconds" ? 1e8 : double.MaxValue);
+            }
+        }
+        if (node.TryGetProperty("blackHole", out var bh) && bh.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) Fail("blackHole must be boolean.");
+        if (type == "spawnIntruder" && !node.TryGetProperty("radiusMeters", out _) && !(node.TryGetProperty("blackHole", out bh) && bh.ValueKind == JsonValueKind.True)) Fail("Supply radiusMeters or blackHole:true.");
+        if (node.TryGetProperty("mode", out var mode) && mode.ValueKind != JsonValueKind.String) Fail("mode must be text.");
+        if (type == "spawnIntruder" && Text(node, "mode") == "nbody" && !node.TryGetProperty("bodies", out _)) Fail("nbody intruder requires explicit bodies.");
+        if (type == "spawnImpactor")
+        { Num(node, "impactLatitude", -90, 90); Num(node, "impactLongitude", -180, 180); }
+        if (type == "spawnDebris")
+        {
+            Num(node, "particleCount", 1, BodyStateController.MaxDebrisParticles, true);
+            if (node.TryGetProperty("maxInclination", out _)) Num(node, "maxInclination", 0, Math.PI);
+            if (NumberSafe(node, "minPeriapsis") >= NumberSafe(node, "maxApoapsis")) Fail("minPeriapsis must be below maxApoapsis.", "event-invalid-number");
+        }
+        if (type == "addCrater" && node.TryGetProperty("direction", out var direction) && direction.ValueKind == JsonValueKind.Array && direction.GetArrayLength() == 3 && direction.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double n) && double.IsFinite(n)))
+            if (Math.Abs(Vector(node, "direction").Length - 1) > 1e-10) Fail("Crater direction must be a unit vector.", "event-invalid-number");
+        if (type == "setAtmosphere" && node.TryGetProperty("atmosphere", out var a))
+        {
+            if (a.ValueKind is not (JsonValueKind.Object or JsonValueKind.Null)) Fail("atmosphere must be an object or null.");
+            else if (a.ValueKind == JsonValueKind.Object)
+            {
+                Properties(a, "seaLevelDensity scaleHeight topAltitude composition", path + "/atmosphere", error);
+                foreach (string key in new[] { "seaLevelDensity", "scaleHeight", "topAltitude" }) Num(a, key, double.Epsilon, double.MaxValue);
+                if (a.TryGetProperty("composition", out var composition) && composition.ValueKind != JsonValueKind.String) Fail("composition must be text.");
+            }
+        }
+        if (node.TryGetProperty("removeDebrisFields", out var fields) && (fields.ValueKind != JsonValueKind.Array || fields.GetArrayLength() > 32 || fields.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(v.GetString())))) Fail("removeDebrisFields must list at most 32 field names.");
+        if (type == "disrupt")
+        {
+            Num(node, "debrisParticles", 4, BodyStateController.MaxDebrisParticles, true);
+            if (node.TryGetProperty("bandHalfWidthFraction", out _)) Num(node, "bandHalfWidthFraction", double.Epsilon, 1 - 1e-15);
+            if (!node.TryGetProperty("fragments", out var fragments)) return;
+            if (fragments.ValueKind == JsonValueKind.Number) Num(node, "fragments", 0, 32, true);
+            else if (fragments.ValueKind == JsonValueKind.Array)
+            {
+                if (fragments.GetArrayLength() > 32) Fail("At most 32 massive fragments.", "event-limit");
+                double sum = 0; var names = new HashSet<string>();
+                foreach (var f in fragments.EnumerateArray())
+                {
+                    if (f.ValueKind != JsonValueKind.Object) { Fail("Each fragment must be an object."); continue; }
+                    Properties(f, "name fraction direction", path + "/fragments", error);
+                    Num(f, "fraction", double.Epsilon, 1); sum += NumberSafe(f, "fraction");
+                    string name = Text(f, "name"); if (string.IsNullOrWhiteSpace(name) || !names.Add(name)) Fail("Fragment names must be nonempty and unique.");
+                    if (!f.TryGetProperty("direction", out var v) || v.ValueKind != JsonValueKind.Array || v.GetArrayLength() != 3 || v.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.Number || !x.TryGetDouble(out double n) || !double.IsFinite(n))) Fail("Fragment direction requires three finite numbers.");
+                }
+                if (sum >= 1) Fail("Fragment fractions must leave positive debris mass.", "event-invalid-number");
+            }
+            else Fail("fragments must be an integer or an array.");
+        }
+    }
+}

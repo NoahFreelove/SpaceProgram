@@ -1,0 +1,17 @@
+{
+  "scenario": "Phase13d authored encounter",
+  "simulationSeconds": 200,
+  "low": {
+    "sceneScale": 0.6666666666666666,
+    "msaa": 1,
+    "glError": "NoError"
+  },
+  "high": {
+    "sceneScale": 1,
+    "msaa": 4,
+    "glError": "NoError"
+  },
+  "authoritativeSavesEqual": true,
+  "saveSha256": "ab1ea1be27ddc93b0e699380ad62f5784825cc2c0b113364f5c5a1a7793e60dc",
+  "note": "Automated paused snapshots after 30 render frames; not a frame-rate measurement."
+}

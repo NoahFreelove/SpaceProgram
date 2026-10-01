@@ -70,8 +70,10 @@ Execution snapshot on 2026-09-30:
   vessel/debris gravity, atomic resolution, and save schema v9 (v8 rejected).
   Its collision demo and automated acceptance pins are implemented;
   interactive acceptance remains for Noah. **13d: event authoring and
-  intruders** follows its interface review.
-- Release tests: **1,054 passed, 3 skipped, 0 failed**. The skips are
+  intruders** implements the approved fixed vocabulary, transactional effects,
+  deterministic trigger latches and save schema v10 (v9 rejected).
+  See [event authoring and controls](docs/EVENT-AUTHORING.md).
+- Release tests: **1,104 passed, 3 skipped, 0 failed**. The skips are
   reference/evidence generators. Automated checks and captured visual
   evidence are recorded separately from historical user acceptance.
 
@@ -161,3 +163,15 @@ the demo pauses on contact and reports hit speed. This demonstrates collision
 and impulse, not a ship damage/destruction system. The hazard phase stays at
 1× while fragments remain. F5/F9 preserves rocks and hit readouts.
 `--snapshot hazards output.png` shows the fragments with cosmetic effects off.
+
+
+Run the authored asteroid/intruder scenario:
+
+```sh
+dotnet run -c Release --project demos/Demo.Phase13d
+```
+
+I stages an asteroid interception; W toggles an escape burn. R reloads the
+scenario, B demonstrates rejected validation, and F5/F9 save/load. The intruder
+begins at 60 seconds; event statuses and gravity diagnostics appear in the UI.
+The Phase13c visual-effects demo remains available with its existing controls.

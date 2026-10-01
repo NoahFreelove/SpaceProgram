@@ -143,8 +143,11 @@ public sealed partial class BodyStateController
     /// in commit order, post-application (§8.2 step 9). Not called by
     /// anything in this task; the surface ships now so Task 6 has it ready.
     /// </summary>
-    internal void RaiseVesselOrphanedInternal(in VesselOrphanedEventArgs args) =>
-        VesselOrphaned?.Invoke(args);
+    internal void RaiseVesselOrphanedInternal(in VesselOrphanedEventArgs args)
+    {
+        var captured = args;
+        PublishBodyNotification(() => VesselOrphaned?.Invoke(captured));
+    }
 
     /// <summary>The save's single seeded randomness source (design record
     /// §0.4): every event's substream derives as
@@ -1942,13 +1945,16 @@ public sealed partial class BodyStateController
             }
         }
 
+        foreach (DebrisField field in transaction.FieldRemovals)
+            if (!_debrisFields.Contains(field))
+                throw BodyTransaction.Refused($"debris field {field.Id} is no longer owned by this controller");
         foreach (BodyTransaction.StagedSpawn spawn in transaction.Spawns)
             ValidateStagedSpawn(spawn, staged, t);
 
         // An existing field whose parent leaves the system would be stranded
         // around a body that no longer exists.
         foreach (DebrisField field in _debrisFields)
-            if (staged.IsRemoved(field.Parent))
+            if (staged.IsRemoved(field.Parent) && !transaction.FieldRemovals.Contains(field))
                 throw BodyTransaction.Refused(
                     $"debris field {field.Id} orbits '{field.Parent.Name}', which this " +
                     "transaction removes — a field cannot outlive its parent body");
@@ -2104,6 +2110,12 @@ public sealed partial class BodyStateController
             node.Body.SetSoiRadiusInternal(node.SoiRadius);
         }
 
+        foreach (DebrisField field in transaction.FieldRemovals)
+        {
+            foreach (DebrisParticle particle in field.Particles) _vessels.CancelDebrisEntryInternal(particle);
+            _debrisFields.Remove(field);
+        }
+
         foreach (BodyTransaction.StagedSpawn spawn in transaction.Spawns)
         {
             if (spawn.Plan is { } plan) SpawnFieldFromPlanNoBumpInternal(plan);
@@ -2161,11 +2173,11 @@ public sealed partial class BodyStateController
 
         // §8.2 step 9: events, in the pinned deterministic order.
         foreach (StagedHierarchy.RemovedBody removed in staged.Removed)
-            BodyDestroyed?.Invoke(new BodyDestroyedEventArgs(
-                removed.Body, removed.FormerParentName, removed.FinalParentRelativeState));
+            PublishBodyNotification(() => BodyDestroyed?.Invoke(new BodyDestroyedEventArgs(
+                removed.Body, removed.FormerParentName, removed.FinalParentRelativeState)));
         foreach (StagedHierarchy.Node node in staged.Added)
-            BodyCreated?.Invoke(new BodyCreatedEventArgs(
-                node.Body, node.Parent!.Body.Name, node.Orbit!.Value));
+            PublishBodyNotification(() => BodyCreated?.Invoke(new BodyCreatedEventArgs(
+                node.Body, node.Parent!.Body.Name, node.Orbit!.Value)));
         foreach ((Vessel vessel, CelestialBody _, string formerParentName, string cause) in orphans)
             RaiseVesselOrphanedInternal(new VesselOrphanedEventArgs(
                 vessel, formerParentName, cause, vessel.ParentRelativeState(t)));

@@ -99,7 +99,7 @@ evacuation, interception, rescue, and return objectives.
   of determinism: pin force ordering, boundary events, and save/reload.
 - [x] Reuse visual effects for the collision demo. Preserve rails for
   unaffected systems and surface effective warp restrictions clearly.
-- [ ] In 13d, demonstrate authored asteroid interception and an intruder
+- [x] In 13d, demonstrate authored asteroid interception and an intruder
   escape scenario within the fixed event vocabulary. Keep black-hole
   physics within the scoped approximation; any visual lensing requiring
   a new rendering pipeline gets its own scoped design first.
@@ -335,3 +335,45 @@ snapshot retains physical markers with effects disabled, no GL errors.
 sample is mainly rails/free-flight (p95 0.0025 ms/tick here), not proof of
 near-ship collision performance or a frame-rate guarantee. The pre-existing
 2,048 integrated-particle stress sample remains a separate measurement.
+
+
+## Phase 13d implementation and regression evidence — 2026-09-30
+
+Noah approved the concrete interfaces and save v10. The fixed vocabulary,
+latched triggers, transactional effects, single-window lifecycle, disk-to-moon
+consumption and tidal diagnostics are implemented. Demo.Phase13d loads JSON,
+keeps the current world on failed reload, stages an asteroid intercept and
+provides a prograde escape burn during the Newtonian intruder encounter.
+The physical capture radius is independent of its screen marker. Craters and
+the intruder persist. Authoring/controls: [EVENT-AUTHORING.md](EVENT-AUTHORING.md).
+
+`phase13d-events.json` checks exact pending/running/resolved save continuation
+and identical final save hashes at requested warp 1, 100 and 1,000,000. The
+staged interception approaches within 0.209 m. The warm 512-tick window sample
+records p95 0.0103 ms and maximum 0.7407 ms; the cold maximum is 91.4361 ms
+(one sample above 50 ms). A final verification repeat is also retained in
+`phase13d-events-final.json`: cold maximum 187.7886 ms. This includes a first
+event/preflight cost and is
+not a graphical frame-rate guarantee. No work is discarded to hide that spike.
+Low/high snapshots at 200 seconds produce identical authoritative saves and
+GL NoError. Full Release verification: 1,104 passed, three evidence generators
+skipped. Interactive acceptance remains open.
+
+The eleven existing graphical scene/warp combinations were rerun against
+this integration: `docs/performance/phase13d-regression/`, 10 seconds × one
+run each, 1920×1080 output / 1280×720 scene, Intel i7-11700K and Mesa Intel
+RKL GT1. These are regression captures, not the full 60-second × three-run
+performance acceptance matrix. Some early captures overlapped build/headless
+verification work; do not use them for isolated before/after speed claims.
+Recorded frame maxima range 73.261–120.799 ms; all >50 ms spikes remain in
+raw reports, including reload/aftermath. The original hitches and full-length
+performance gate are still open. No GPU physics or additional dependencies
+were introduced. Reproduce the short run with:
+
+```sh
+xvfb-run -a python3 tools/capture_phase13b.py --window --seconds 10 --runs 1 --output docs/performance/phase13d-regression
+```
+
+Use the existing default 60-second × three-run command for final isolated
+performance acceptance. The unchecked matrix task above refers to that full
+gate, including repeated authored encounters and long-lived aftermath.

@@ -2,12 +2,15 @@
 
 ## Current handoff — 2026-09-30
 
-Noah accepted the latest Phase13c visuals and bounded physical-hazard demo
-and requested a commit followed by the next roadmap phase. The current
-Release suite passes 1,064 tests (three evidence generators skipped).
-Known limits remain explicit: one n-body window, 64 impact hazards, 1×
-during the hazard phase, and game-owned damage policy. Phase13d is next;
-its concrete interface proposal below still needs interface approval.
+Noah accepted the Phase13c visual/hazard work (committed as `b346cdd`) and
+approved the Phase13d interface proposal, including save v10. Phase13d is now
+implemented with authored events, atomic effects, disk conversion, intruder
+windows and the runnable demo. See [EVENT-AUTHORING.md](EVENT-AUTHORING.md)
+for controls, schemas and reproducible checks. Interactive acceptance remains
+Noah's; no additional interface approval is pending. The Release suite passes
+1,104 tests (three evidence generators skipped). One active window and
+game-owned damage remain the agreed limits. Regression captures retain
+>50 ms spikes; full performance acceptance is still open.
 
 
 ## Phase 13b follow-up — execution record (2026-09-30)
@@ -54,8 +57,8 @@ Noah's interactive acceptance is still open; run
 [PROPOSAL-PHASE-13D-INTERFACES.md](PROPOSAL-PHASE-13D-INTERFACES.md).
 It defines scenario installation/runtime, trigger timing and persistence,
 transactional disk consumption, fixed effect composition, tidal readout,
-and save v10. Implementation awaits approval under CLAUDE.md's explicit
-interface-first rule. No production 13d code has been added.
+and save v10. Noah approved these interfaces on 2026-09-30. Implementation,
+automated verification and a runnable demo now exist; see the current handoff.
 
 **13c visual feedback follow-up:** Noah liked the crater but found the
 particles weak and the orbit change unclear. Ranger is the green spacecraft,
