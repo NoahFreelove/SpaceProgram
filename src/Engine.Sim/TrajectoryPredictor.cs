@@ -320,15 +320,24 @@ public static class TrajectoryPredictor
         if (end <= start)
             return double.PositiveInfinity;
 
+        if (RadialRangesDisjoint(child, elements))
+            return double.PositiveInfinity;
+
         double vVesselMax = MaxSpeed(elements);
         double childOrbitSpeed = MaxSpeed(child.Orbit!.Value);
         double step = child.SoiRadius / (2.0 * (vVesselMax + childOrbitSpeed));
         step = Math.Max(step, 1.0);   // never busier than 1 Hz scanning
 
+        var vesselPositions = new OrbitalMechanics.PositionEvaluator(elements);
+        // A promoted child's live state is not its stored rails conic.
+        bool childOnRails = child.WindowInternal is null;
+        var childPositions = childOnRails
+            ? new OrbitalMechanics.PositionEvaluator(child.Orbit!.Value) : default;
+
         for (double t = start; t <= end; t += step)
         {
-            double distance = (OrbitalMechanics.ToStateVectors(elements, t).Position
-                               - child.ParentRelativeState(t).Position).Length;
+            double distance = (vesselPositions.At(t)
+                               - (childOnRails ? childPositions.At(t) : child.ParentRelativeState(t).Position)).Length;
             if (distance < child.SoiRadius)
                 return t;
         }
@@ -336,6 +345,24 @@ public static class TrajectoryPredictor
 
         static double MaxSpeed(in OrbitalElements el) =>
             Math.Sqrt(el.GravitationalParameter * (2.0 / el.PeriapsisRadius - 1.0 / el.SemiMajorAxis));
+    }
+
+    // Reverse triangle inequality: separated radial shells cannot intersect
+    // the child's SOI, regardless of phase or orientation. Only prune bounded
+    // rails ellipses. Near a boundary, retain the original scan with a generous
+    // rounding allowance scaled by a (not periapsis, which can be tiny).
+    private static bool RadialRangesDisjoint(CelestialBody child, in OrbitalElements elements)
+    {
+        if (child.WindowInternal is not null || child.Orbit is not { } orbit ||
+            elements.IsHyperbolic || orbit.IsHyperbolic)
+            return false;
+        double scale = elements.SemiMajorAxis + orbit.SemiMajorAxis + child.SoiRadius;
+        // Extreme/overflowing inputs use the old path; no reject on NaN.
+        if (!double.IsFinite(scale) || scale < 1e-100 || scale > 1e100)
+            return false;
+        double gap = Math.Max(orbit.PeriapsisRadius - elements.ApoapsisRadius,
+            elements.PeriapsisRadius - orbit.ApoapsisRadius);
+        return gap > child.SoiRadius + 1e-12 * scale;
     }
 
     /// <summary>Integer bisection to THE first tick where

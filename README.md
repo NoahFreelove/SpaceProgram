@@ -73,7 +73,7 @@ Execution snapshot on 2026-10-01:
   intruders** implements the approved fixed vocabulary, transactional effects,
   deterministic trigger latches and save schema v10 (v9 rejected).
   See [event authoring and controls](docs/EVENT-AUTHORING.md).
-- Release tests: **1,115 passed, 3 skipped, 0 failed**. The skips are
+- Release tests: **1,129 passed, 3 skipped, 0 failed**. The skips are
   reference/evidence generators. Automated checks and captured visual
   evidence are recorded separately from historical user acceptance.
 - The [latest performance pass](docs/performance/2026-10-01-REPORT.md)
@@ -82,6 +82,9 @@ Execution snapshot on 2026-10-01:
   The full baseline and targeted after captures pass steady frame-time targets
   on the recorded development machine; remaining hitches and hardware limits
   are documented.
+- The [SOI prediction follow-up](docs/performance/2026-10-01-SOI-REPORT.md)
+  cuts median bulk transaction time by 71% with identical saved outcomes and
+  event boundaries. Large commits and cold save/load remain performance work.
 
 In Demo.Phase13b, X arms the 30-second disruption countdown, F/G hold
 prograde/retrograde thrust, K rebuilds settled debris bounds, and Q cycles

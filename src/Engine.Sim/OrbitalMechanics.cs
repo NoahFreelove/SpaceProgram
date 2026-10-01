@@ -14,6 +14,46 @@ public static class OrbitalMechanics
 {
     private const double TwoPi = 2.0 * Math.PI;
 
+    // A short-lived, immutable evaluator for repeated position-only queries
+    // over one conic. Preserve ToStateVectors' expression order exactly; only
+    // validation, the fixed basis, mean motion and shape factor are hoisted.
+    internal readonly struct PositionEvaluator
+    {
+        private readonly OrbitalElements _elements;
+        private readonly Vec3d _p, _q;
+        private readonly double _meanMotion, _shape;
+
+        internal PositionEvaluator(in OrbitalElements elements)
+        {
+            elements.Validate();
+            _elements = elements;
+            (_p, _q) = PerifocalBasis(elements);
+            _meanMotion = elements.MeanMotion;
+            double e = elements.Eccentricity;
+            _shape = Math.Sqrt(elements.IsHyperbolic ? e * e - 1.0 : 1.0 - e * e);
+        }
+
+        internal Vec3d At(double timeSeconds)
+        {
+            double a = _elements.SemiMajorAxis, e = _elements.Eccentricity;
+            double mean = _elements.MeanAnomalyAtEpoch + _meanMotion * (timeSeconds - _elements.EpochSeconds);
+            double x, y;
+            if (!_elements.IsHyperbolic)
+            {
+                double anomaly = KeplerSolver.SolveEccentricAnomaly(mean, e);
+                x = a * (Math.Cos(anomaly) - e);
+                y = a * _shape * Math.Sin(anomaly);
+            }
+            else
+            {
+                double anomaly = KeplerSolver.SolveHyperbolicAnomaly(mean, e);
+                x = a * (Math.Cosh(anomaly) - e);
+                y = -a * _shape * Math.Sinh(anomaly);
+            }
+            return OrbitalToWorld(x * _p.X + y * _q.X, x * _p.Y + y * _q.Y, x * _p.Z + y * _q.Z);
+        }
+    }
+
     /// <summary>|e| below which the orbit is treated as circular and ω is
     /// pinned to 0 by convention (PRECISION.md §11).</summary>
     public const double CircularThreshold = 1e-12;

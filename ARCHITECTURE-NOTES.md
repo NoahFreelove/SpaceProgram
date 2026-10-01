@@ -777,3 +777,17 @@ and focused before/after evidence live under docs/performance/2026-10-01-*.
 The validation capture exposed an uncaught InvalidDataException in demo reload;
 the handler now preserves the world and displays diagnostics, with a regression
 that resumes the same world. Full Release suite: 1,115 passed, three skipped.
+
+# SOI prediction follow-up — 2026-10-01
+
+Child-entry prediction rejects clearly disjoint radial shells for bounded rails
+ellipses, with conservative rounding slack. Open conics, near-tangent shells and
+promoted children retain scanning. A local immutable position evaluator reuses
+the conic basis and shape without changing expression order or the sampling grid;
+promoted children still query n-body states. No public API or persistence changes.
+The 32-body/16-vessel transaction median falls from 1.33 s to 0.38 s across nine
+commits per build, retaining identical saved worlds. It is still a frame hitch.
+Fourteen new tests pin position bits, original scan results and rejection guards;
+the full Release suite passes 1,129 tests, with three skipped generators.
+Cold JSON source-generation experiments did not reliably improve latency and
+were discarded. Remaining hitch and bulk-prediction work stays on the roadmap.

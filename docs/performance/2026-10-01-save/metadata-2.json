@@ -1,0 +1,59 @@
+{
+  "capturedAtUtc": "2026-10-01T17:36:38.8435739+00:00",
+  "scenario": "Phase13d authored encounters",
+  "mode": "preflight-components",
+  "runtime": ".NET 10.0.12",
+  "os": "Ubuntu 26.04 LTS",
+  "processors": 16,
+  "fixedDt": 0.02,
+  "requestedWarp": 1,
+  "seed": "0x13D",
+  "note": "Three sequential worlds in one process; first run includes cold JIT. Components mode intentionally warms save/load before the event; compare separate fresh processes. No render timing.",
+  "runs": [
+    {
+      "run": 0,
+      "save": {
+        "ms": 103.1696,
+        "allocatedBytes": 356112
+      },
+      "load": {
+        "ms": 24.7834,
+        "allocatedBytes": 363752
+      },
+      "startAfterWarmingSaveLoad": {
+        "ms": 15.092,
+        "allocatedBytes": 101480
+      }
+    },
+    {
+      "run": 1,
+      "save": {
+        "ms": 0.2541,
+        "allocatedBytes": 18112
+      },
+      "load": {
+        "ms": 0.6804,
+        "allocatedBytes": 70672
+      },
+      "startAfterWarmingSaveLoad": {
+        "ms": 0.6248,
+        "allocatedBytes": 101304
+      }
+    },
+    {
+      "run": 2,
+      "save": {
+        "ms": 0.1299,
+        "allocatedBytes": 18112
+      },
+      "load": {
+        "ms": 0.4312,
+        "allocatedBytes": 70672
+      },
+      "startAfterWarmingSaveLoad": {
+        "ms": 0.4898,
+        "allocatedBytes": 101304
+      }
+    }
+  ]
+}

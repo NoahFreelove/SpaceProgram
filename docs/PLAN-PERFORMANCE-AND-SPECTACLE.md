@@ -56,10 +56,14 @@ evacuation, interception, rescue, and return objectives.
 - [ ] Trace the remaining >50 ms frames and reduce cold save/load costs.
   The 2026-10-01 pass improves cold encounter startup, but does not resolve
   every frame spike. Keep the raw maxima/counts and new authored hitch traces.
-- [ ] Audit conservative SOI prediction pruning for large body transactions.
-  The measured 32-body/16-vessel case improves from about 36 s to 1.2 s
-  after removing duplicate passes; its remaining scan is still too expensive
-  for an interactive frame. Preserve collision/event coverage and ordering.
+- [x] Audit conservative SOI prediction pruning for large body transactions.
+  Radially disjoint bounded rails ellipses skip scanning; retained scans reuse
+  fixed orbit calculations and evaluate positions only. Coverage/order pins
+  and byte-identical before/after saves pass (see the SOI report below).
+- [ ] Further reduce bulk transaction prediction cost. The 32-body/16-vessel
+  case now takes 0.29–0.61 s, down from 1.23–1.42 s in the preceding build,
+  but remains too expensive for an interactive frame. Preserve deterministic
+  completion, candidate coverage and event ordering.
 
 ### 3. Recover useful warp after debris disperses
 
@@ -415,3 +419,17 @@ event and bulk-transaction save hashes match before/after. Ring, meteor and
 aftermath fixed-input replays are byte-identical to the retained baseline.
 The failure-path capture also exposed and fixed an uncaught demo reload
 InvalidDataException, with a regression covering diagnostics and resume.
+
+## SOI prediction follow-up — 2026-10-01
+
+The [SOI report](performance/2026-10-01-SOI-REPORT.md) records nine bulk commits
+per build, with median time reduced from 1,328 ms to 381 ms. Conservative radial
+rejection and prepared position evaluation preserve scan spacing and exact
+position arithmetic. Promoted children continue to use live integrated states.
+All transaction saves and authored event boundaries/final saves match the
+preceding build. Release verification: 1,129 passed, three skipped.
+
+Cold save/load was investigated first. Generated JSON metadata reduced allocation
+but did not reliably reduce cold latency, so that prototype was discarded.
+The report retains those measurements. Hitch work and the remaining large-commit
+cost stay open; no new graphical or minimum-hardware acceptance is claimed.

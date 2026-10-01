@@ -3219,3 +3219,31 @@ are immutable on each body instance. Same-count crater eviction is covered.
 The orbit cache includes its hyperbolic SOI clipping radius, and line translation
 reuses a buffer while preserving every double operation and camera-relative
 conversion. No timestep, force ordering, tolerance or collision work changes.
+
+## §55 — Conservative SOI scan pruning and prepared positions (2026-10-01)
+
+The child-entry scan rejects two bounded rails ellipses only when their radial
+intervals are separated by more than the child's SOI plus
+`1e-12 * (aVessel + aChild + childSoi)`. By the reverse triangle inequality,
+the distance between positions cannot be smaller than the gap between those
+intervals. The allowance is scaled by semimajor axes, not periapsis: nearly
+parabolic ellipses can have small periapsis and much larger coordinate rounding.
+It covers the bounded arithmetic and trigonometric-basis rounding in position
+evaluation; a near-tangent pair always keeps the original scan. Nonfinite sums,
+scales outside [1e-100, 1e100], open conics and promoted children use the original
+candidate path. The scale limits avoid relying on this bound around underflow
+or overflow; they do not reject otherwise supported simulation inputs.
+
+For retained candidates, a local immutable evaluator hoists validation, orbital
+basis, mean motion and eccentricity shape factor out of the sampling loop. It
+computes position with the same expression order as full state propagation;
+velocities are not needed for each distance test. Scan start, end, spacing,
+strict inside comparison, child ordering and tick bisection are unchanged.
+Promoted children continue to query their actual n-body state. Evaluators are
+local to each scan, so transactions/reparenting cannot leave stale cached conics.
+
+Tests compare prepared positions bit-for-bit across scales, orientations and
+elliptic/hyperbolic eccentricities, including the existing solver's convergence
+refusals near e=1. Frozen original scans retain identical coarse hit times over
+seeded encounters. Separate checks retain tangencies, near-boundary rounding,
+eccentric overlap and live promoted states. No public API or save schema changes.

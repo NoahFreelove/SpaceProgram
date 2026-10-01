@@ -1,0 +1,49 @@
+{
+  "baselineCommit": "91c3acc",
+  "runsPerProcess": 3,
+  "freshProcessesPerTransactionVariant": 3,
+  "note": "Sequential headless Release captures; no competing agent builds/tests. First run in each process includes cold JIT. Timings do not control simulation.",
+  "before": {
+    "engineSimSha256": "954a5722c5a5ca9718d9bed867ab183147cb45d15e1ff41c67fec99c12370d2e",
+    "commitMs": [
+      1420.2649,
+      1333.0836,
+      1283.8003,
+      1393.8276,
+      1402.1607,
+      1319.4972,
+      1327.849,
+      1283.1911,
+      1228.2448
+    ],
+    "medianMs": 1327.849,
+    "saveHashes": [
+      "4093CAD2297692C5704F1930229DFDE1BEE08795E69CCAC0D23F9D18E2D72C8B"
+    ],
+    "pendingCounts": [
+      2
+    ]
+  },
+  "after": {
+    "engineSimSha256": "a18f50b674d00fd2c13d5192db9ea6507975250e037ead3d5f8c2d79cc266e6e",
+    "commitMs": [
+      385.7128,
+      294.7999,
+      293.1871,
+      380.9312,
+      295.0306,
+      299.0473,
+      605.9595,
+      473.8672,
+      381.0767
+    ],
+    "medianMs": 380.9312,
+    "saveHashes": [
+      "4093CAD2297692C5704F1930229DFDE1BEE08795E69CCAC0D23F9D18E2D72C8B"
+    ],
+    "pendingCounts": [
+      2
+    ]
+  },
+  "eventSaveAndBoundariesIdentical": true
+}

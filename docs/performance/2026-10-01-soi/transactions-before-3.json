@@ -1,0 +1,38 @@
+{
+  "scenario": "Atomic addition of 32 bodies with 16 vessels",
+  "results": [
+    {
+      "run": 0,
+      "measured": {
+        "ms": 1393.8276,
+        "allocatedBytes": 140800
+      },
+      "bodies": 34,
+      "vessels": 16,
+      "pendingEvents": 2,
+      "saveSha256": "4093CAD2297692C5704F1930229DFDE1BEE08795E69CCAC0D23F9D18E2D72C8B"
+    },
+    {
+      "run": 1,
+      "measured": {
+        "ms": 1402.1607,
+        "allocatedBytes": 107032
+      },
+      "bodies": 34,
+      "vessels": 16,
+      "pendingEvents": 2,
+      "saveSha256": "4093CAD2297692C5704F1930229DFDE1BEE08795E69CCAC0D23F9D18E2D72C8B"
+    },
+    {
+      "run": 2,
+      "measured": {
+        "ms": 1319.4972,
+        "allocatedBytes": 108760
+      },
+      "bodies": 34,
+      "vessels": 16,
+      "pendingEvents": 2,
+      "saveSha256": "4093CAD2297692C5704F1930229DFDE1BEE08795E69CCAC0D23F9D18E2D72C8B"
+    }
+  ]
+}
