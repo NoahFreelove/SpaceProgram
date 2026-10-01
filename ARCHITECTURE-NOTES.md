@@ -751,3 +751,14 @@ Newtonian intruder escape burns, diagnostics and persistent craters. Authoring
 reference: docs/EVENT-AUTHORING.md. Automated implementation and captures are
 complete; Noah's interactive acceptance and full performance acceptance remain
 open. Existing >50 ms frame spikes are retained in the performance evidence.
+
+
+Phase13d controls follow-up (2026-10-01): `/` now resets requested warp before
+advancing; the HUD shows actual tick progress and the current physics limit.
+A held burn previously spent the ship's entire mass, triggering a depletion
+exception and pausing at about 300 s. The demo now reserves 500 kg dry mass,
+clips each burn advance to available whole fuel ticks, and cuts thrust before
+exhaustion or on landing. Idle controls no longer normalize zero landed
+velocity. Fuel uses existing saved mass; engine interfaces and warp safety
+limits are unchanged. Tests drive actual controls through coast, burn,
+interception/landing, and mid-burn reload.

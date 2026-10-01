@@ -7,6 +7,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Engine.Platform/Engine.Platform.csproj" />
     <ProjectReference Include="../../demos/Demo.Phase13b/Demo.Phase13b.csproj" />
+    <ProjectReference Include="../../demos/Demo.Phase13d/Demo.Phase13d.csproj" />
     <!-- Phase 8 acceptance (b): a scripted Sim scenario driven twice
          through HeadlessLoop must be bit-identical (test-only reference;
          Engine.Platform itself stays Sim-free). -->

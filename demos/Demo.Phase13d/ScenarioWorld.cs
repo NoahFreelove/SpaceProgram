@@ -41,12 +41,39 @@ internal sealed class ScenarioWorld
             throw new InvalidDataException("This demo requires its authored world, Terra and Ranger.");
         return candidate;
     }
-    internal void Advance(long ticks) => Vessels.Advance(ticks);
-    internal void Burn(bool on)
+    // Demo-owned fuel policy; the engine deliberately has no parts/fuel model.
+    internal const double DryMassKg = 500;
+    private const double BurnThrustNewtons = 10000;
+    private double FuelPerTick => BurnThrustNewtons / Ranger.ExhaustVelocity * Clock.FixedDeltaTime;
+    internal double FuelRemainingKg => Math.Max(0, Ranger.MassKg - DryMassKg);
+    internal bool CanBurn => FuelRemainingKg >= FuelPerTick && Ranger.Mode != VesselMode.Landed;
+    internal string WarpStatus => Bodies.NBodyWindows.Count > 0
+        ? "Encounter gravity: adaptive warp limit; integrated vessels cap at 100x."
+        : Vessels.Vessels.Any(v => v.Mode == VesselMode.Physics)
+            ? "Integrated vessel physics: maximum 100x (burn, approach or surface proximity)."
+            : "Analytic orbits: full warp available.";
+    internal long Advance(long ticks)
+    {
+        if (Ranger.ThrustNewtons > 0)
+        {
+            long burnTicks = (long)Math.Floor(FuelRemainingKg / FuelPerTick);
+            if (burnTicks < 1) Ranger.ThrustNewtons = 0;
+            else ticks = Math.Min(ticks, burnTicks);
+        }
+        long advanced = Vessels.Advance(ticks);
+        if (!CanBurn) Ranger.ThrustNewtons = 0;
+        return advanced;
+    }
+    internal bool Burn(bool on)
     {
         var ranger = Ranger;
-        ranger.ThrustDirection = ranger.ParentRelativeState(Clock.CurrentSeconds).Velocity.Normalized();
-        ranger.ThrustNewtons = on ? 10000 : 0;
+        ranger.ThrustNewtons = 0;
+        if (!on || !CanBurn) return false;
+        Vec3d velocity = ranger.ParentRelativeState(Clock.CurrentSeconds).Velocity;
+        if (velocity.LengthSquared == 0) return false;
+        ranger.ThrustDirection = velocity.Normalized();
+        ranger.ThrustNewtons = BurnThrustNewtons;
+        return true;
     }
     internal bool Intercept()
     {

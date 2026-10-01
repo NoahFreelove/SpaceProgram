@@ -13,10 +13,17 @@ The intruder starts at 60 seconds and its window ends at 360 seconds.
 Its outlined marker indicates an otherwise subpixel black hole, not its
 physical radius. E toggles automatic encounter framing; T toggles ship focus.
 RMB/wheel moves the camera, comma/period
-change requested warp, Space pauses, and F5/F9 save/load `phase13d-save.json`.
+change requested warp, `/` resets it to 1x, Space pauses, and F5/F9 save/load `phase13d-save.json`.
 Collision damage, asteroid deflection and ship destruction are game policy;
 this demo exercises interception geometry, gravity, escape burns and aftermath.
-The separate Phase13c demo retains its configurable impact glare and hazards.
+The HUD distinguishes requested warp, ticks actually advanced per update and
+current limits. Physics vessels cap at 100x; an active encounter can lower
+this further through adaptive integration. Full analytic warp returns when
+safe coasting vessels return to rails after the window. The demo ship starts
+with 500 kg dry mass and 500 kg fuel. Burns stop before consuming dry mass
+(or on landing), and the clock keeps running. Fuel and the warp-limit reason
+are displayed. The separate Phase13c demo retains its configurable impact
+glare and hazards.
 
 ## Definition
 

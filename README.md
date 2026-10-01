@@ -73,7 +73,7 @@ Execution snapshot on 2026-09-30:
   intruders** implements the approved fixed vocabulary, transactional effects,
   deterministic trigger latches and save schema v10 (v9 rejected).
   See [event authoring and controls](docs/EVENT-AUTHORING.md).
-- Release tests: **1,104 passed, 3 skipped, 0 failed**. The skips are
+- Release tests: **1,109 passed, 3 skipped, 0 failed**. The skips are
   reference/evidence generators. Automated checks and captured visual
   evidence are recorded separately from historical user acceptance.
 

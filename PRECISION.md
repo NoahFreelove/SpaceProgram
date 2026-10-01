@@ -3186,3 +3186,12 @@ v9 is rejected. Tests cover exact reload, conservation, swept proximity,
 refusal atomicity and forged lifecycle/output ownership. Demo evidence checks
 identical final saves at requested 1/100/1,000,000 warp; graphical snapshots
 also save authoritative state for low/high quality comparison.
+
+
+Phase13d fuel cutoff (2026-10-01): demo-side dry mass is 500 kg out of the
+initial 1000 kg. At 10 kN and exhaust velocity 3000 m/s, each 0.02 s tick
+consumes 1/15 kg. Before advancing a burning ship, the demo bounds requested
+ticks by floor((mass-dryMass)/fuelPerTick). It stops when less than one whole
+tick remains; no partial step, mass replenishment or increased dt is used.
+At most one tick's fuel can remain unused through rounding. The reserve is
+constant demo policy, so saved mass/thrust fully determines reload behavior.

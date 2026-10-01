@@ -13,6 +13,12 @@ game-owned damage remain the agreed limits. Regression captures retain
 >50 ms spikes; full performance acceptance is still open.
 
 
+2026-10-01 control feedback: `/` resets warp; HUD explains limits. Reproduced
+long-burn depletion pause at 299.98 s and added a demo-owned dry-mass/fuel
+cutoff. Coast, burn and interception/landing now continue through aftermath;
+mid-burn reload preserves cutoff. Release: 1,109 passed, three skipped.
+
+
 ## Phase 13b follow-up — execution record (2026-09-30)
 
 Noah authorized execution of the remaining roadmap and reasonable
