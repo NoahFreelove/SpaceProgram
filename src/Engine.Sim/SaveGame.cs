@@ -100,7 +100,8 @@ public static class SaveGame
                 vessel.CenterOfPressure is { } cop ? ToVec(cop) : null,
                 ToVec(vessel.ControlTorque),
                 ThrusterDto.From(vessel.Thrusters), vessel.ScenarioCollisionRadius,
-                vessel.GroundContactPoints.Select(p => ToVec(p)).ToList()));
+                vessel.GroundContactPoints.Select(p => ToVec(p)).ToList(),
+                AerodynamicsDto.From(vessel.Aerodynamics)));
         }
 
         List<DebrisFieldDto>? debrisFields = null;
@@ -241,6 +242,8 @@ public static class SaveGame
             }
             vessel.CenterOfPressure = v.CenterOfPressure is null ? null : FromVec(v.CenterOfPressure);
             vessel.ControlTorque = FromVec(v.ControlTorque);
+            try { vessel.Aerodynamics = v.Aerodynamics?.ToShape(); }
+            catch (ArgumentOutOfRangeException ex) { throw new InvalidDataException($"Vessel '{v.Name}' has invalid aerodynamics.", ex); }
 
             var attitude = new AttitudeState(FromQuat(v.Orientation), FromVec(v.AngularVelocity));
             if (v.Mode == nameof(VesselMode.Physics))
@@ -1061,5 +1064,21 @@ public static class SaveGame
         // rails freezes them, and a frozen value is still state.
         QuatDto Orientation, VecDto AngularVelocity, QuatDto? LandedOrientation,
         VecDto CenterOfMass, InertiaDto? Inertia, VecDto? CenterOfPressure,
-        VecDto ControlTorque, List<ThrusterDto> Thrusters, double? ScenarioCollisionRadius, List<VecDto>? GroundContactPoints = null);
+        VecDto ControlTorque, List<ThrusterDto> Thrusters, double? ScenarioCollisionRadius, List<VecDto>? GroundContactPoints = null,
+        // Additive and omitted when absent, so v11 text without it is unchanged.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AerodynamicsDto? Aerodynamics = null);
+
+    private sealed record AerodynamicsDto(
+        double ForwardArea, double BackwardArea, double CrossflowArea, double LiftSlopeX, double LiftSlopeZ,
+        VecDto AxialCenter, VecDto CrossflowCenter, VecDto LiftCenter,
+        double PitchDamping, double RollDamping, double TrailingArea, VecDto TrailingPoint)
+    {
+        public static AerodynamicsDto? From(in AerodynamicShape? shape) => shape is not { } s ? null : new(
+            s.ForwardArea, s.BackwardArea, s.CrossflowArea, s.LiftSlopeX, s.LiftSlopeZ,
+            ToVec(s.AxialCenter), ToVec(s.CrossflowCenter), ToVec(s.LiftCenter),
+            s.PitchDamping, s.RollDamping, s.TrailingArea, ToVec(s.TrailingPoint));
+        public AerodynamicShape ToShape() => new(ForwardArea, BackwardArea, CrossflowArea, LiftSlopeX, LiftSlopeZ,
+            FromVec(AxialCenter), FromVec(CrossflowCenter), FromVec(LiftCenter),
+            PitchDamping, RollDamping, TrailingArea, FromVec(TrailingPoint));
+    }
 }

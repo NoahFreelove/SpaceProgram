@@ -922,7 +922,7 @@ public sealed partial class SimulationModeController
                 continue;
             Vec3d angularVelocity = vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
             PhysicsIntegrator.DragEnvironment? drag =
-                vessel.DragArea > 0.0 && vessel.Parent.Atmosphere is { } dragAtmosphere
+                (vessel.DragArea > 0.0 || vessel.Aerodynamics is not null) && vessel.Parent.Atmosphere is { } dragAtmosphere
                     ? new PhysicsIntegrator.DragEnvironment(
                         dragAtmosphere, vessel.Parent.Radius, angularVelocity,
                         vessel.DragArea)
@@ -938,7 +938,7 @@ public sealed partial class SimulationModeController
                 state, vessel.Orientation, vessel.AngularVelocityBody);
             var rigidProperties = new PhysicsIntegrator.RigidProperties(
                 vessel.Inertia ?? default, vessel.CenterOfMass, vessel.ThrusterSpan,
-                vessel.ControlTorque, vessel.CenterOfPressure);
+                vessel.ControlTorque, vessel.CenterOfPressure, vessel.Aerodynamics);
             long? landedAtTick = null;
             long? exitAtTick = null;
             OrbitalElements exitElements = default;

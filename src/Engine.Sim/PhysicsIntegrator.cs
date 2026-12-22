@@ -84,11 +84,16 @@ public static class PhysicsIntegrator
         /// centre of mass (Phase 7 behaviour, zero aerodynamic torque).</summary>
         public Vec3d? CenterOfPressure { get; }
 
+        /// <summary>Attitude-dependent aerodynamics replacing the scalar drag
+        /// force, or null for the Phase 7 model.</summary>
+        public AerodynamicShape? Aerodynamics { get; }
+
         public RigidProperties(
             in InertiaTensor inertia, in Vec3d centerOfMass,
             ReadOnlySpan<Thruster> thrusters, in Vec3d controlTorque,
-            in Vec3d? centerOfPressure)
+            in Vec3d? centerOfPressure, AerodynamicShape? aerodynamics = null)
         {
+            Aerodynamics = aerodynamics;
             Inertia = inertia;
             CenterOfMass = centerOfMass;
             Thrusters = thrusters;
@@ -219,7 +224,7 @@ public static class PhysicsIntegrator
 
         Vec3d thrustDir = thrustDirection;
         DragEnvironment? dragEnv = drag;
-        bool hasDrag = dragEnv is { DragArea: > 0.0 };
+        bool hasDrag = dragEnv is { DragArea: > 0.0 } || (dragEnv is not null && hasAttitude && body.Aerodynamics is not null);
         if (hasDrag && (!double.IsFinite(dragEnv!.Value.DragArea) ||
                         !double.IsFinite(dragEnv.Value.BodyRadius) ||
                         dragEnv.Value.BodyRadius <= 0.0))
@@ -348,8 +353,20 @@ public static class PhysicsIntegrator
             acceleration += ctx.ThrustDirection * (ctx.ThrustNewtons / mass);
         }
 
-        Vec3d dragForceWorld = Vec3d.Zero;
-        if (ctx.HasDrag)
+        Vec3d dragForceWorld = Vec3d.Zero, aerodynamicTorque = Vec3d.Zero;
+        if (ctx.HasDrag && ctx.HasAttitude && ctx.Body.Aerodynamics is { } shape)
+        {
+            DragEnvironment env = ctx.Drag!.Value;
+            double density = env.Atmosphere.DensityAt(r - env.BodyRadius);
+            if (density > 0.0)
+            {
+                Vec3d air = orientation.Conjugate().Rotate(AtmospherePhysics.AirRelativeVelocity(
+                    relativePosition, relativeVelocity, env.BodyAngularVelocity));
+                (Vec3d force, aerodynamicTorque) = shape.Evaluate(density, air, angularVelocity, ctx.Body.CenterOfMass);
+                acceleration += orientation.Rotate(force) / mass;
+            }
+        }
+        else if (ctx.HasDrag)
         {
             DragEnvironment env = ctx.Drag!.Value;
             double density = env.Atmosphere.DensityAt(r - env.BodyRadius);
@@ -377,6 +394,8 @@ public static class PhysicsIntegrator
 
         Vec3d com = ctx.Body.CenterOfMass;
         Vec3d torque = ctx.Body.ControlTorque;
+        if (ctx.Body.Aerodynamics is not null)
+            torque += aerodynamicTorque;
         if (ctx.UseThrusters)
             foreach (Thruster thruster in ctx.Body.Thrusters)
                 torque += Vec3d.Cross(

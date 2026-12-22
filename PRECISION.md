@@ -3414,3 +3414,15 @@ coast duration (30 s), periapsis >=80 km, apoapsis <=200 km, persistent asteroid
 crater arrival, and intact Terra touchdown. Mission result is historical after
 completion. UI pitch is degrees only at the input boundary; direction math uses
 radians and double vectors. Sandbox v4 saves all controls/progress/damage.
+
+## §64 — Attitude-dependent aerodynamics (2026-12-22)
+
+`Vessel.Aerodynamics` (an `AerodynamicShape`) is optional and evaluated in every
+RK4 stage. The alternative, a force computed by the game at the tick boundary and
+held, applies the restoring moment on average half a tick late. For an undamped
+mode of frequency w that adds energy at rate w²·dt/2: harmless for a large stack,
+divergent for a 20 kg probe with fins (w about 45 rad/s, so 20/s). Inside RK4 the
+same mode is stable to w·dt = 2.8. The game caps lift slopes so w·dt stays below 1.
+
+Null keeps the scalar DragArea path to the bit (`LegacyIntegratorGoldenTests`).
+Save schema stays v11: the field is omitted when null and absent means null.
