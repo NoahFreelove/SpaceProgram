@@ -75,7 +75,7 @@ internal sealed class MoodDirector(MusicPlayer player)
         switch (e.Kind)
         {
             case FlightEventKind.OrbitReached when own && !_orbitCelebrated: _orbitCelebrated = true; player.Sting("sting.triumph"); break;
-            case FlightEventKind.Touchdown when own && intact && _flown: _flown = false; _flightSeconds = 0; player.Sting("sting.triumph"); break;
+            case FlightEventKind.Touchdown or FlightEventKind.Splashdown when own && intact && _flown: _flown = false; _flightSeconds = 0; player.Sting("sting.triumph"); break;
             case FlightEventKind.Destroyed when own: player.Sting("sting.failure"); break;
             case FlightEventKind.BodyImpact or FlightEventKind.WorldEvent: _dread = 75; break;
         }

@@ -186,6 +186,8 @@ public sealed record FlightTelemetry
     public double StabilityMargin { get; init; }
     /// <summary>Aerodynamic and g load as a share of what the joints take; 1 breaks something.</summary>
     public double Stress { get; init; }
+    /// <summary>Outward pull at the ends of a spinning craft, g. Part of <see cref="Stress"/>.</summary>
+    public double SpinLoad { get; init; }
     /// <summary>Hottest part and its temperature as a share of its limit; 1 destroys it.</summary>
     public double HottestTemperatureK { get; init; }
     public double HeatLoad { get; init; }

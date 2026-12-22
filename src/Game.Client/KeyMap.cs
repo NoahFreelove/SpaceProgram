@@ -9,9 +9,10 @@ namespace Game.Client;
 internal enum GameAction
 {
     PitchDown, PitchUp, YawLeft, YawRight, RollLeft, RollRight, ThrottleUp, ThrottleDown, ThrottleFull, ThrottleCut, Stage,
-    ToggleSas, ToggleRcs, ToggleGear, ToggleLights, ToggleBrakes, CycleSpeedFrame,
+    ToggleSas, ToggleRcs, ToggleGear, ToggleLights, CycleSpeedFrame,
     TranslateForward, TranslateBack, TranslateUp, TranslateDown, TranslateLeft, TranslateRight,
     ToggleMap, NextFocus, WarpUp, WarpDown, WarpStop, Pause, QuickSave, QuickLoad, ToggleHud, Help, Fullscreen,
+    DeployParachutes, ToggleSolarPanels, FineControl, PreviousCraft, NextCraft, PartList, FlightLog,
 }
 
 /// <param name="Group">Heading in the settings and help screens.</param>
@@ -26,16 +27,18 @@ internal sealed class KeyMap
         new(GameAction.PitchDown, "Attitude", "Pitch down", Key.W), new(GameAction.PitchUp, "Attitude", "Pitch up", Key.S),
         new(GameAction.YawLeft, "Attitude", "Yaw left", Key.A), new(GameAction.YawRight, "Attitude", "Yaw right", Key.D),
         new(GameAction.RollLeft, "Attitude", "Roll left", Key.Q), new(GameAction.RollRight, "Attitude", "Roll right", Key.E),
-        new(GameAction.ToggleSas, "Attitude", "Stability assist (SAS)", Key.T),
+        new(GameAction.ToggleSas, "Attitude", "Stability assist (SAS)", Key.T), new(GameAction.FineControl, "Attitude", "Fine control", Key.CapsLock),
         new(GameAction.ThrottleUp, "Engines", "Throttle up", Key.ShiftLeft), new(GameAction.ThrottleDown, "Engines", "Throttle down", Key.ControlLeft),
         new(GameAction.ThrottleFull, "Engines", "Full throttle", Key.Z), new(GameAction.ThrottleCut, "Engines", "Cut throttle", Key.X), new(GameAction.Stage, "Engines", "Activate next stage", Key.Space),
-        new(GameAction.ToggleGear, "Systems", "Landing gear", Key.G), new(GameAction.ToggleLights, "Systems", "Lights", Key.U), new(GameAction.ToggleBrakes, "Systems", "Brakes", Key.B),
+        new(GameAction.ToggleGear, "Systems", "Landing gear", Key.G), new(GameAction.ToggleLights, "Systems", "Lights", Key.U), new(GameAction.DeployParachutes, "Systems", "Open parachutes", Key.C),
+        new(GameAction.ToggleSolarPanels, "Systems", "Solar panels", Key.O), new(GameAction.PartList, "Systems", "Parts and craft", Key.F),
         new(GameAction.ToggleRcs, "Systems", "Thrusters (RCS)", Key.R), new(GameAction.CycleSpeedFrame, "Systems", "Change speed reference", Key.V),
         new(GameAction.TranslateForward, "Thrusters", "Move forward", Key.H), new(GameAction.TranslateBack, "Thrusters", "Move back", Key.N), new(GameAction.TranslateUp, "Thrusters", "Move up", Key.I),
         new(GameAction.TranslateDown, "Thrusters", "Move down", Key.K), new(GameAction.TranslateLeft, "Thrusters", "Move left", Key.J), new(GameAction.TranslateRight, "Thrusters", "Move right", Key.L),
         new(GameAction.ToggleMap, "Map and time", "Map", Key.M), new(GameAction.NextFocus, "Map and time", "Focus next object", Key.Tab), new(GameAction.WarpUp, "Map and time", "Warp faster", Key.Period),
         new(GameAction.WarpDown, "Map and time", "Warp slower", Key.Comma), new(GameAction.WarpStop, "Map and time", "Stop warp", Key.Slash), new(GameAction.Pause, "Map and time", "Pause time", Key.P),
-        new(GameAction.QuickSave, "Game", "Quicksave", Key.F5), new(GameAction.QuickLoad, "Game", "Quickload", Key.F9), new(GameAction.Help, "Game", "Controls help", Key.F1),
+        new(GameAction.PreviousCraft, "Map and time", "Previous craft", Key.LeftBracket), new(GameAction.NextCraft, "Map and time", "Next craft", Key.RightBracket),
+        new(GameAction.FlightLog, "Game", "Flight summary", Key.F3), new(GameAction.QuickSave, "Game", "Quicksave", Key.F5), new(GameAction.QuickLoad, "Game", "Quickload", Key.F9), new(GameAction.Help, "Game", "Controls help", Key.F1),
         new(GameAction.ToggleHud, "Game", "Hide instruments", Key.F2), new(GameAction.Fullscreen, "Game", "Fullscreen", Key.F11),
     ];
     /// <summary>Escape always opens and closes menus, so it cannot be assigned.</summary>
@@ -68,7 +71,7 @@ internal sealed class KeyMap
     internal static string NameOf(Key key) => key switch
     {
         Key.ShiftLeft => "Shift", Key.ShiftRight => "Right Shift", Key.ControlLeft => "Ctrl", Key.ControlRight => "Right Ctrl", Key.AltLeft => "Alt", Key.AltRight => "Right Alt",
-        Key.Period => ".", Key.Comma => ",", Key.Slash => "/", Key.BackSlash => "\\", Key.Semicolon => ";", Key.Apostrophe => "'", Key.LeftBracket => "[", Key.RightBracket => "]", Key.Minus => "-", Key.Equal => "=", Key.GraveAccent => "`",
+        Key.Period => ".", Key.Comma => ",", Key.Slash => "/", Key.BackSlash => "\\", Key.Semicolon => ";", Key.Apostrophe => "'", Key.LeftBracket => "[", Key.RightBracket => "]", Key.Minus => "-", Key.Equal => "=", Key.GraveAccent => "`", Key.CapsLock => "Caps Lock",
         Key.Up => "↑", Key.Down => "↓", Key.Left => "←", Key.Right => "→", Key.PageUp => "Page Up", Key.PageDown => "Page Down", Key.KeypadEnter => "Num Enter",
         >= Key.Number0 and <= Key.Number9 => ((int)(key - Key.Number0)).ToString(), >= Key.Keypad0 and <= Key.Keypad9 => "Num " + (int)(key - Key.Keypad0), _ => key.ToString(),
     };

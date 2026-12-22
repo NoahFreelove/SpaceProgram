@@ -19,9 +19,13 @@ internal readonly struct MapProjection(CameraState camera, Vector2 size)
     /// <summary>Camera axes: +X right, +Y up, and +Z here is distance in front of the camera.</summary>
     internal Vec3d ToCamera(in Vec3d world) { var c = _toCamera.Rotate(world - camera.WorldPosition); return new(c.X, c.Y, -c.Z); }
     internal Vec3d TurnToCamera(in Vec3d direction) { var c = _toCamera.Rotate(direction); return new(c.X, c.Y, -c.Z); }
-    internal Vector2 ToScreen(in Vec3d inCamera) => new((float)(size.X / 2 + inCamera.X / inCamera.Z * _focal), (float)(size.Y / 2 - inCamera.Y / inCamera.Z * _focal));
+    internal Vector2 ToScreen(in Vec3d inCamera) =>
+        new((float)(size.X / 2 + inCamera.X / inCamera.Z * _focal), (float)(size.Y / 2 - inCamera.Y / inCamera.Z * _focal));
     internal bool TryProject(in Vec3d world, out Vector2 screen)
     { var c = ToCamera(world); if (c.Z <= 1e-6) { screen = default; return false; } screen = ToScreen(c); return true; }
+    /// <summary>Unit world direction from the eye through a point on the screen.</summary>
+    internal Vec3d Ray(Vector2 screen) =>
+        camera.WorldOrientation.Rotate(new Vec3d((screen.X - size.X / 2) / _focal, (size.Y / 2 - screen.Y) / _focal, -1)).Normalized();
     /// <summary>Size on screen of a length at a distance in front of the camera.</summary>
     internal float Extent(double metres, double depth) => depth <= 0 ? float.PositiveInfinity : (float)(metres / depth * _focal);
     internal bool OnScreen(Vector2 p, float margin = 0) => p.X >= -margin && p.Y >= -margin && p.X <= size.X + margin && p.Y <= size.Y + margin;
@@ -52,16 +56,25 @@ internal static class OrbitLines
                 Split(x0, c0, middle, c, level + 1); Split(middle, c, x1, c1, level + 1); return;
             }
             Vector2 s0 = v.ToScreen(c0), s1 = v.ToScreen(c1), s = v.ToScreen(c); float stray = DistanceToSegment(s, s0, s1);
-            if (level < 24 && stray > Tolerance && Near(v.Size, s0, s1, s, stray)) { Split(x0, c0, middle, c, level + 1); Split(middle, c, x1, c1, level + 1); return; }
+            if (level < 24 && stray > Tolerance && Near(v.Size, s0, s1, s, stray))
+            {
+                Split(x0, c0, middle, c, level + 1); Split(middle, c, x1, c1, level + 1); return;
+            }
             if (broken) Emit(x0, c0); Emit(x1, c1);
         }
         double step = (to - from) / pieces; Vec3d previous = At(from);
-        for (int i = 0; i < pieces; i++) { double x0 = from + step * i, x1 = i == pieces - 1 ? to : from + step * (i + 1); Vec3d next = At(x1); Split(x0, previous, x1, next, 0); previous = next; }
+        for (int i = 0; i < pieces; i++)
+        {
+            double x0 = from + step * i, x1 = i == pieces - 1 ? to : from + step * (i + 1); Vec3d next = At(x1);
+            Split(x0, previous, x1, next, 0); previous = next;
+        }
     }
 
     private static bool Near(Vector2 size, Vector2 a, Vector2 b, Vector2 c, float slack)
     {
-        slack = slack * 2 + 8; float left = Math.Min(a.X, Math.Min(b.X, c.X)), right = Math.Max(a.X, Math.Max(b.X, c.X)), top = Math.Min(a.Y, Math.Min(b.Y, c.Y)), bottom = Math.Max(a.Y, Math.Max(b.Y, c.Y));
+        slack = slack * 2 + 8;
+        float left = Math.Min(a.X, Math.Min(b.X, c.X)), right = Math.Max(a.X, Math.Max(b.X, c.X)), top = Math.Min(a.Y, Math.Min(b.Y, c.Y)),
+            bottom = Math.Max(a.Y, Math.Max(b.Y, c.Y));
         return right >= -slack && left <= size.X + slack && bottom >= -slack && top <= size.Y + slack;
     }
 
@@ -120,7 +133,10 @@ internal static class ManeuverGizmo
     internal static int Hit(Vector2 mouse, Vector2 node, ReadOnlySpan<Vector2> handles)
     {
         int best = -1; float distance = HandleRadius + 3;
-        for (int i = 0; i < 6; i++) { float d = (mouse - node - handles[i / 2] * (i % 2 == 0 ? 1 : -1)).Length(); if (d < distance) { distance = d; best = i; } }
+        for (int i = 0; i < 6; i++)
+        {
+            float d = (mouse - node - handles[i / 2] * (i % 2 == 0 ? 1 : -1)).Length(); if (d < distance) { distance = d; best = i; }
+        }
         return best;
     }
 
@@ -128,17 +144,29 @@ internal static class ManeuverGizmo
     internal static float Pull(Vector2 mouse, Vector2 node, Vector2 handle) => Vector2.Dot(mouse - node, Vector2.Normalize(handle)) - handle.Length();
 
     /// <summary>Metres per second added each second. A small pull trims, a long one covers transfers.</summary>
-    internal static double Rate(float pull) { double beyond = Math.Abs(pull) - 3; return beyond <= 0 ? 0 : Math.Sign(pull) * .5 * Math.Pow(Math.Min(beyond, 260) / 10, 2.3); }
+    internal static double Rate(float pull)
+    {
+        double beyond = Math.Abs(pull) - 3; return beyond <= 0 ? 0 : Math.Sign(pull) * .5 * Math.Pow(Math.Min(beyond, 260) / 10, 2.3);
+    }
 
     /// <summary>Applies a change along handle 0..5 to a burn.</summary>
     internal static Vec3d Adjust(in Vec3d deltaVPnr, int handle, double amount)
-    { double signed = handle % 2 == 0 ? amount : -amount; return (handle / 2) switch { 0 => deltaVPnr with { X = deltaVPnr.X + signed }, 1 => deltaVPnr with { Y = deltaVPnr.Y + signed }, _ => deltaVPnr with { Z = deltaVPnr.Z + signed } }; }
+    {
+        double signed = handle % 2 == 0 ? amount : -amount;
+        return (handle / 2) switch { 0 => deltaVPnr with { X = deltaVPnr.X + signed }, 1 => deltaVPnr with { Y = deltaVPnr.Y + signed },
+            _ => deltaVPnr with { Z = deltaVPnr.Z + signed } };
+    }
 
     /// <summary>Tick for a node dragged to an anomaly: the pass nearest to where it was, never in the past.</summary>
     internal static long TickAt(in ConicPath path, double anomaly, long previousTick, long firstTick, long? lastTick, SimClock clock)
     {
         double before = clock.ToSeconds(new(previousTick)), time = path.TimeAt(anomaly);
-        if (!path.IsOpen) { double period = path.Elements.Period; time += Math.Round((before - time) / period) * period; if (time < clock.ToSeconds(new(firstTick))) time += period; }
-        long tick = (long)Math.Round((time - clock.EpochSeconds) / clock.FixedDeltaTime); return Math.Clamp(tick, firstTick, Math.Max(firstTick, lastTick ?? long.MaxValue));
+        if (!path.IsOpen)
+        {
+            double period = path.Elements.Period; time += Math.Round((before - time) / period) * period;
+            if (time < clock.ToSeconds(new(firstTick))) time += period;
+        }
+        long tick = (long)Math.Round((time - clock.EpochSeconds) / clock.FixedDeltaTime);
+        return Math.Clamp(tick, firstTick, Math.Max(firstTick, lastTick ?? long.MaxValue));
     }
 }
