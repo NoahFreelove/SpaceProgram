@@ -118,7 +118,7 @@ internal sealed partial class WorldEventVisuals
     private void DrawCloud(Cloud c, double now, bool map)
     {
         var renderer = services.Renderer; double age = Math.Max(0, now - c.Birth); Vec3d centre = c.Field.Parent.AbsolutePosition(now); double away = (_eye - centre).Length; if (away > c.Outer * 900) return;
-        var pieces = c.Field.Particles; int n = Math.Min(pieces.Count, c.Tracks.Length), count = 0; double widest = 0, grown = Math.Exp(-age / GrindSeconds), scatter = (1 + age / 700) * Math.Exp(-age / StreamSeconds * .8), glow = EventPhysics.CoolingMelt(age, 1750, 1500); bool close = away < c.Outer * 60;
+        var pieces = c.Field.Particles; int n = Math.Min(pieces.Count, c.Tracks.Length), count = 0; double widest = 0, grown = Math.Exp(-age / GrindSeconds), scatter = (1 + age / 700) * Math.Exp(-age / StreamSeconds * .8), glow = EventPhysics.CoolingMelt(age, 1750, 1500); bool close = away < c.Outer * 60; int piles = 0;
         for (int i = 0; i < n; i++)
         {
             var piece = pieces[i]; if (piece.Consumed) continue; Vec3d at; double angle, radius;
@@ -137,18 +137,35 @@ internal sealed partial class WorldEventVisuals
             if (!close || map && away > c.Outer * 8) continue;
             double shown = piece.RadiusMeters * (.075 + .40 * grown), near = (centre + at - _eye).Length; float hot = glow > 700 ? (float)(glow * (.72 + .28 * Hash(i * 3 + 9))) : 0; var turn = QuatD.FromAxisAngle(new Vec3d(Hash(i) - .5, 1, Hash(i + 77) - .5).Normalized(), i + now * (.00004 + .0003 * Hash(i * 13)));
             renderer.DrawRock(new(centre + at, turn, shown * (.55 + .9 * Hash(i * 5)), (float)Hash(i * 17), hot, 1 + .35f * (float)Hash(i * 23)));
-            // What the simulation treats as one large piece is a drifting pile up close.
-            if (near < piece.RadiusMeters * 60) for (int k = 0; k < 40; k++)
-            {
-                double u = 2 * Hash(i * 97 + k * 3) - 1, a = Hash(i * 97 + k * 3 + 1) * 2 * Math.PI, r = piece.RadiusMeters * (.25 + .75 * Hash(i * 97 + k * 3 + 2)); Vec3d d = new(Math.Sqrt(1 - u * u) * Math.Cos(a), u, Math.Sqrt(1 - u * u) * Math.Sin(a));
-                renderer.DrawRock(new(centre + at + turn.Rotate(d) * r, QuatD.FromAxisAngle(d, k + now * .0004), piece.RadiusMeters * (.012 + .10 * Math.Pow(Hash(i * 31 + k), 4)), (float)Hash(k * 17 + i), hot));
-            }
+            if (near < piece.RadiusMeters * 16) Nearest(_piles, new(near, centre + at, turn, piece.RadiusMeters, i, hot), ref piles);
         }
+        for (int k = 0; k < piles; k++) DrawPile(_piles[k]);
         c.Spread = widest; if (count == 0) return;
         double settled = EventPhysics.Settled(widest), dust = 1 - Math.Exp(-age / DustSeconds), fresh = .0012 + .9988 * dust; var colour = Vector3.Lerp(new(.17f, .155f, .14f), new(.21f, .195f, .18f), (float)settled);
         // While the pieces still run separately the map moves with them; an even ring looks the same however it turns.
         renderer.DrawRubble(new(c.Field.Id + 1, c.Field.Parent.Name, c.Normal, c.Reference, c.Inner, c.Outer, c.Thickness * (.5 + .5 * dust), (float)(RingOpacity * fresh), (float)settled, colour), c.Clouds.AsSpan(0, count), (long)Math.Floor(now / (settled > .98 ? 600 : 24)));
         DrawGrains(c, now, centre, fresh * RingOpacity);
+    }
+
+    internal readonly record struct Pile(double Distance, Vec3d Position, QuatD Turn, double Radius, int Seed, float Kelvin);
+    private readonly Pile[] _piles = new Pile[24];
+
+    /// <summary>Keeps the closest few, so that a moon that has just burst does not ask for a pile at every one of its pieces.</summary>
+    internal static void Nearest(Span<Pile> piles, in Pile pile, ref int count)
+    {
+        if (count < piles.Length) { piles[count++] = pile; return; }
+        int farthest = 0; for (int k = 1; k < count; k++) if (piles[k].Distance > piles[farthest].Distance) farthest = k;
+        if (pile.Distance < piles[farthest].Distance) piles[farthest] = pile;
+    }
+
+    /// <summary>What the simulation treats as one large piece is a drifting pile up close, as wide as the piece it collides as.</summary>
+    private void DrawPile(in Pile pile)
+    {
+        for (int k = 0; k < 40; k++)
+        {
+            int n = pile.Seed * 97 + k * 3; double u = 2 * Hash(n) - 1, a = Hash(n + 1) * 2 * Math.PI, flat = Math.Sqrt(1 - u * u); Vec3d d = new(flat * Math.Cos(a), u, flat * Math.Sin(a));
+            services.Renderer.DrawRock(new(pile.Position + pile.Turn.Rotate(d) * (pile.Radius * (.25 + .75 * Hash(n + 2))), QuatD.FromAxisAngle(d, k + _last * .0004), pile.Radius * (.012 + .10 * Math.Pow(Hash(pile.Seed * 31 + k), 4)), (float)Hash(k * 17 + pile.Seed), pile.Kelvin));
+        }
     }
 
     private const double RingOpacity = .11;

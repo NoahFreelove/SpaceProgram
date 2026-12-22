@@ -105,6 +105,16 @@ public class EventVisualTests
         Assert.True(WorldEventVisuals.TidalDamage(5e6, 1e6, roche, 4000) > before);
     }
 
+    /// <summary>A moon that has just burst has every piece close by; only the nearest few may ask for close-up detail.</summary>
+    [Fact]
+    public void Only_the_nearest_pieces_are_drawn_in_detail()
+    {
+        Span<WorldEventVisuals.Pile> kept = new WorldEventVisuals.Pile[24]; int count = 0;
+        for (int i = 0; i < 900; i++) WorldEventVisuals.Nearest(kept, new((i * 389 + 17) % 900, default, QuatD.Identity, 1, i, 0), ref count);
+        Assert.Equal(24, count); var distances = new List<double>(); foreach (var pile in kept) distances.Add(pile.Distance);
+        distances.Sort(); Assert.Equal(Enumerable.Range(0, 24).Select(i => (double)i), distances);
+    }
+
     [Theory]
     [InlineData(0, "north")]
     [InlineData(90, "east")]

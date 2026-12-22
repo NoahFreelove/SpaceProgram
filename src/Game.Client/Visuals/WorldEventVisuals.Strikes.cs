@@ -125,8 +125,9 @@ internal sealed partial class WorldEventVisuals
         services.Renderer.DrawRock(new(at, QuatD.FromAxisAngle(new Vec3d(.3, .9, s.Seed).Normalized(), now * .21), s.RockRadius, s.Seed));
         // In the planet's shadow only what the air bends around the limb still reaches it, as in an eclipse of a moon.
         Vec3d toSun = (_sun - at).Normalized(), centre = s.Body.AbsolutePosition(now) - at; double along = Vec3d.Dot(centre, toSun), lit = along > 0 && (centre - toSun * along).Length < s.Body.Radius ? .35 : 1;
-        double glint = lit * ApproachBrightness(s.RockRadius, distance, s.Landing - now) * (.9 + .1 * Math.Sin(now * .21)); if (glint > .01) services.Renderer.DrawSprite(new(at, (float)s.RockRadius, new Vector4(1, .95f, .88f, 1) * (float)glint, 2.6f, 0, SpriteShape.Soft), SpriteBlend.Additive);
-        if (glint > 1) services.Renderer.DrawSprite(new(at, (float)s.RockRadius, new Vector4(1, .93f, .84f, 1) * (float)(glint * .07), (float)(8 + 2.2 * glint), 0, SpriteShape.Flare), SpriteBlend.Additive);
+        double glint = lit * ApproachBrightness(s.RockRadius, distance, s.Landing - now) * (.9 + .1 * Math.Sin(now * .21)); float seen = (float)Math.Max(s.RockRadius, distance * .0008);   // sized by angle: the renderer drops sprites far below a pixel
+        if (glint > .01) services.Renderer.DrawSprite(new(at, seen, new Vector4(1, .95f, .88f, 1) * (float)glint, 2.6f, 0, SpriteShape.Soft), SpriteBlend.Additive);
+        if (glint > .8) services.Renderer.DrawSprite(new(at, seen, new Vector4(1, .93f, .84f, 1) * (float)(glint * .07), (float)(8 + 2.2 * glint), 0, SpriteShape.Flare), SpriteBlend.Additive);
     }
 
     // ---- meteors -----------------------------------------------------------

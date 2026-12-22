@@ -26,8 +26,25 @@ internal static partial class CaptureScenes
         public void Dispose() => _view.Dispose();
     }
 
+    /// <summary>With SPACE_EVENT_FRAMES set, holds each scene still for that many frames and prints what a frame of it costs.</summary>
     [CaptureGroup]
     private static IEnumerable<CaptureScene> EventScenes()
+    {
+        if (!int.TryParse(Environment.GetEnvironmentVariable("SPACE_EVENT_FRAMES"), out int frames)) return EventSceneList();
+        long before = 0; GameServices? using_ = null;
+        return EventSceneList().Select(scene => scene with
+        {
+            Frames = frames, Create = s => { using_ = s; s.Renderer.TimingsEnabled = true; if (Enum.TryParse<Game.Rendering.RenderQuality>(Environment.GetEnvironmentVariable("SPACE_WORLD_QUALITY"), true, out var quality)) s.Renderer.Quality = quality; return scene.Create(s); },
+            Step = (_, frame) =>
+            {
+                if (frame == frames - 101) before = GC.GetAllocatedBytesForCurrentThread(); if (frame != frames - 1) return;
+                long each = (GC.GetAllocatedBytesForCurrentThread() - before) / 100; var r = using_!.Renderer;
+                Console.WriteLine($"  {r.Quality} {r.Width}x{r.Height}: {r.Timings.Sum(t => t.Milliseconds):N2} ms GPU, {each / 1024.0:N1} KB a frame\n  " + string.Join("  ", r.Timings.Select(t => $"{t.Name} {t.Milliseconds:N2}")));
+            },
+        });
+    }
+
+    private static IEnumerable<CaptureScene> EventSceneList()
     {
         // Reaching an event can take half a minute of simulation. While working on one, SPACE_EVENT_CACHE names a folder that remembers the way there.
         FlightSession Reach(GameServices services, LaunchKind launch, string set, string moment, Func<FlightSession, bool> until, long finest = 1, double after = 0)
