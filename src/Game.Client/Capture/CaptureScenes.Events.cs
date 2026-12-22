@@ -37,9 +37,7 @@ internal static partial class CaptureScenes
         return EventSceneList().Select(scene => scene with
         {
             Frames = frames, Create = s => {
-                using_ = s; s.Renderer.TimingsEnabled = true;
-                if (Enum.TryParse<Game.Rendering.RenderQuality>(Environment.GetEnvironmentVariable("SPACE_WORLD_QUALITY"), true,
-                out var quality)) s.Renderer.Quality = quality; return scene.Create(s); },
+                using_ = s; s.Renderer.TimingsEnabled = true; return scene.Create(s); },
             Step = (_, frame) =>
             {
                 costs.Note(using_!.Renderer);
@@ -54,23 +52,26 @@ internal static partial class CaptureScenes
     /// <summary>What each pass costs by itself, on a GPU that other programs are using too.</summary>
     private sealed class PassCosts
     {
-        private readonly Dictionary<string, double> _most = [], _least = [];
+        private readonly Dictionary<string, double> _most = [], _least = [], _longest = [];
         internal void Note(Game.Rendering.SceneRenderer renderer)
         {
             foreach (var t in renderer.Timings)
             {
                 if (t.Milliseconds > _most.GetValueOrDefault(t.Name)) _most[t.Name] = t.Milliseconds;
+                if (t.Longest > 0 && t.Longest < _longest.GetValueOrDefault(t.Name, 1e9)) _longest[t.Name] = t.Longest;
                 if (t.Milliseconds > 0 && t.Milliseconds < _least.GetValueOrDefault(t.Name, 1e9)) _least[t.Name] = t.Milliseconds;
             }
         }
-        /// <summary>The quietest moment of what runs every frame, and the longest run of what does not: the average waters that down.</summary>
+        /// <summary>The quietest moment of what runs every frame, and the longest run of what does not: the average waters that down.
+        /// With --time-draws the last line gives the longest single draw of each pass.</summary>
         /// <remarks>Whatever is timed first in the first frame also waits for all the driver still had to do from starting up. A ring map
         /// of 70 ms or more is that; drawn with nothing queued before it, it takes 1 ms.</remarks>
         public override string ToString()
         {
             static bool Rare(string name) => name is "lens sky" or "ring map";
             return "  quietest: " + string.Join("  ", _least.Where(t => !Rare(t.Key)).Select(t => $"{t.Key} {t.Value:N2}"))
-                + "\n  now and then: " + string.Join("  ", _most.Where(t => Rare(t.Key)).Select(t => $"{t.Key} {t.Value:N2}"));
+                + "\n  now and then: " + string.Join("  ", _most.Where(t => Rare(t.Key)).Select(t => $"{t.Key} {t.Value:N2}"))
+                + "\n  longest piece: " + string.Join("  ", _longest.Select(t => $"{t.Key} {t.Value:N2}"));
         }
     }
 

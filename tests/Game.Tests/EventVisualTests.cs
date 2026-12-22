@@ -104,6 +104,13 @@ public class EventVisualTests
     }
 
     [Fact]
+    public void A_portrait_is_no_larger_than_the_world_deserves()
+    {
+        Assert.Equal(64, SceneRenderer.PortraitSize(6, 384)); Assert.Equal(320, SceneRenderer.PortraitSize(43, 384));
+        Assert.Equal(384, SceneRenderer.PortraitSize(500, 384)); Assert.Equal(128, SceneRenderer.PortraitSize(43, 128));
+    }
+
+    [Fact]
     public void A_portrait_is_painted_looking_straight_at_its_sitter()
     {
         var camera = QuatD.FromAxisAngle(new Vec3d(.3, -.8, .5).Normalized(), 2.1);

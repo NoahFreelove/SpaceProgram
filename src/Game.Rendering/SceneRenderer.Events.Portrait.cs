@@ -49,7 +49,7 @@ public sealed partial class SceneRenderer
     private unsafe void PaintPortrait()
     {
         if (_sitter is not { } body || _painted) return;
-        _painted = true; int size = _budget.Portrait; var camera = _view.Camera; double tan = Math.Tan(HalfAngle(body));
+        _painted = true; int size = PortraitSize(body.AngularPixels, _budget.Portrait); var camera = _view.Camera; double tan = Math.Tan(HalfAngle(body));
         if (_portrait?.Width != size)
         {
             DisposePortrait(); _gl.CreateBuffers(1, out _portraitBuffer);
@@ -71,6 +71,9 @@ public sealed partial class SceneRenderer
         if (body.Look.Clouds is not null && Has(LandscapeFeatures.Clouds)) DrawClouds(body, _portraitClouds!, _portraitSmooth!, _portrait);
         _gl.BindBufferBase(BufferTargetARB.UniformBuffer, 0, _frameBuffer); ResetState(); _scene.Bind();
     }
+
+    /// <summary>Side of the picture of a body so many pixels in radius. A lens stretches what it shows to two or three times its size.</summary>
+    internal static int PortraitSize(double pixels, int most) => (int)Math.Min(most, Math.Ceiling(Math.Max(1, pixels * 6) / 64) * 64);
 
     /// <summary>An orientation turned the short way until it looks along a direction.</summary>
     internal static QuatD Turned(in QuatD from, in Vec3d direction)

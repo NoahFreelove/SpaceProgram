@@ -14,16 +14,16 @@ namespace Game.Rendering;
 /// <param name="RockCuts">Flat faces broken off a rock.</param>
 /// <param name="RockPixels">Radius below which a rock is not worth drawing.</param>
 /// <param name="FineSplits">Subdivisions of an icosahedron for rocks close enough to look at.</param>
-/// <param name="Portrait">Side of the picture of a world that is only seen by way of a hole.</param>
+/// <param name="Portrait">Largest side of the picture of a world that is only seen by way of a hole.</param>
 internal readonly record struct EventBudget(int Detail, int LensScale, int LensSteps, int LensedBodies, int LensSky, int RingScale, int RingSteps,
     int MapAngles, int MapRadii, int MapFrames, int MapClouds, int BurstScale, int BurstSteps, int BurstShade, int RockCuts, int Rocks, double RockPixels,
     int FineRocks, int FineSplits, int Ejecta, int Portrait)
 {
     internal static EventBudget For(RenderQuality quality) => quality switch
     {
-        RenderQuality.Low => new(0, 2, 20, 6, 1024, 2, 5, 256, 64, 8, 256, 2, 14, 1, 7, 1024, .35, 12, 3, 500, 192),
-        RenderQuality.Medium => new(1, 1, 36, 8, 1024, 2, 12, 512, 128, 4, 512, 2, 28, 2, 10, 2048, .12, 24, 4, 2000, 320),
-        _ => new(2, 1, 56, 10, 2048, 1, 24, 1024, 256, 2, 1024, 2, 44, 3, 13, 4096, .04, 64, 5, 5000, 512),
+        RenderQuality.Low => new(0, 2, 20, 6, 512, 2, 5, 256, 64, 8, 256, 2, 14, 1, 7, 1024, .35, 12, 3, 500, 128),
+        RenderQuality.Medium => new(1, 1, 36, 8, 1024, 2, 12, 512, 128, 4, 512, 2, 28, 2, 10, 2048, .12, 24, 4, 2000, 256),
+        _ => new(2, 1, 56, 10, 2048, 1, 24, 1024, 256, 2, 1024, 2, 44, 3, 13, 4096, .04, 64, 5, 5000, 384),
     };
 
     private int AirSteps => Detail + 2 + Detail / 2;

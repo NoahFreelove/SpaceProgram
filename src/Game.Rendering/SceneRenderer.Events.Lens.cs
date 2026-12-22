@@ -38,7 +38,7 @@ public sealed partial class SceneRenderer
             stars.Set("uFace", face); stars.Use(); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One);
             _gl.BindVertexArray(_starVao); NextPiece(); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount);
         }
-        _gl.DeleteFramebuffer(target); sky.GenerateMipmaps(); _timers.End(); _scene.Bind(); ResetState(); return sky;
+        _gl.DeleteFramebuffer(target); NextPiece(); sky.GenerateMipmaps(); _timers.End(); _scene.Bind(); ResetState(); return sky;
     }
 
     /// <summary>Draws the holes further away than <paramref name="nearest"/> that have not been drawn yet.</summary>
