@@ -1,0 +1,32 @@
+{
+  "id": "sandpiper",
+  "name": "Sandpiper",
+  "author": "Wen Adeyemi",
+  "description": "A lander for Rust: legs, a parachute that helps, and an engine that finishes the job. Carries a camera to look at its own feet and a seismometer to listen to what they are standing on. Does Luna on half a tank.",
+  "parts": [
+    {"id": "core", "part": "probe-S"},
+    {"id": "chute", "part": "chute-S", "parent": "core", "at": "Top"},
+    {"id": "battery", "part": "battery-S", "parent": "core"},
+    {"id": "tank", "part": "tank-S", "parent": "battery"},
+    {"id": "engine", "part": "vacuum-S", "parent": "tank"},
+    {"id": "fairing", "part": "fairing-S", "parent": "engine"},
+    {"id": "split", "part": "decoupler-S", "parent": "fairing"},
+    {"id": "neck", "part": "adapter-S-M", "parent": "split"},
+    {"id": "kick-tank", "part": "tank-M", "parent": "neck"},
+    {"id": "kick-engine", "part": "vacuum-M", "parent": "kick-tank"},
+    {"id": "split-1", "part": "decoupler-M", "parent": "kick-engine"},
+    {"id": "main-tank", "part": "tank-M-long", "parent": "split-1"},
+    {"id": "main-engine", "part": "starter-M", "parent": "main-tank"},
+    {"id": "generator", "part": "generator", "parent": "battery", "at": "Side", "angle": 180, "height": 0.11},
+    {"id": "dish", "part": "antenna-dish", "parent": "core", "at": "Side", "height": 0.15},
+    {"id": "camera", "part": "camera", "parent": "core", "at": "Side", "angle": 90, "height": 0.15},
+    {"id": "seismometer", "part": "seismometer", "parent": "core", "at": "Side", "angle": 270, "height": 0.15},
+    {"id": "legs", "part": "leg-S", "parent": "tank", "at": "Side", "angle": 45, "height": 0.05, "symmetry": 4},
+    {"id": "rcs", "part": "rcs-block", "parent": "tank", "at": "Side", "angle": 45, "height": 1.5, "symmetry": 4},
+    {"id": "bottle", "part": "mono-side", "parent": "tank", "at": "Side", "angle": 90, "height": 0.6, "symmetry": 2},
+    {"id": "hold", "part": "radial-S", "parent": "main-tank", "at": "Side", "height": 3.5, "symmetry": 2},
+    {"id": "strap", "part": "solid-S-long", "parent": "hold", "at": "Side"},
+    {"id": "strap-nose", "part": "nose-S", "parent": "strap", "at": "Top"},
+    {"id": "fins", "part": "fin-L", "parent": "main-tank", "at": "Side", "angle": 45, "height": 1.9, "symmetry": 4}
+  ]
+}

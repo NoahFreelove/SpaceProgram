@@ -134,10 +134,10 @@ public sealed partial class ScenarioEventController
                 for (int i = 0; i < _states.Length; i++)
                 {
                     if (_states[i].Phase != ScenarioEventPhase.Armed) continue;
-                    if (MissingOriginalBody(Scenario.Definitions[i]))
+                    if (MissingOriginalBody(i))
                     { SetState(i, ScenarioEventPhase.Skipped, "event-target-unavailable", "A referenced body or prerequisite outcome is unavailable."); changed = true; continue; }
                     for (int t = 0; t < _latched[i].Length; t++)
-                        if (_latched[i][t] is null && TriggerNow(Scenario.Definitions[i].Triggers[t])) _latched[i][t] = _clock.TickCount;
+                        if (_latched[i][t] is null && TriggerNow(i, t)) _latched[i][t] = _clock.TickCount;
                     if (_latched[i].Any(t => t is null))
                     {
                         if (Scenario.Definitions[i].ExpiresWith is { Length: > 0 } closing && _states.First(s => s.Id == closing).FinishedTick is not null)
@@ -164,35 +164,50 @@ public sealed partial class ScenarioEventController
         _bodies.FlushScenarioNotifications();
         foreach (var state in pending) StateChanged?.Invoke(state);
     }
-    private bool MissingOriginalBody(EventScenario.Definition definition)
+    /// <summary>What each event cannot do without. Asked of every waiting event on every tick, so it is read out of the JSON once.</summary>
+    private sealed record Reading(string[] Bodies, int[] Events, Trigger[] Triggers);
+    /// <param name="Previous">Index of the event this one follows, or -1.</param>
+    /// <param name="Seconds">The date, or the delay.</param>
+    private readonly record struct Trigger(string Type, int Previous, double Seconds, string Flag);
+    private EventScenario? _readFrom; private Reading[] _readings = [];
+    private Reading Needs(int i)
     {
-        foreach (var node in definition.Triggers.Concat(definition.Effects))
-            foreach (string key in new[] { "target", "parent", "bodyA", "bodyB" })
-            {
-                string name = EventScenario.Text(node, key);
-                if (Unavailable(name)) return true;
-            }
-        foreach (var node in definition.Triggers.Concat(definition.Effects))
-            if (node.TryGetProperty("bodies", out var names))
-                foreach (var name in names.EnumerateArray())
-                    if (Unavailable(name.GetString()!)) return true;
-        foreach (var trigger in definition.Triggers.Where(t => EventScenario.Text(t, "type") == "afterEvent"))
-            if (_states.First(s => s.Id == EventScenario.Text(trigger, "eventId")).Phase is ScenarioEventPhase.Skipped or ScenarioEventPhase.Failed) return true;
+        if (!ReferenceEquals(_readFrom, Scenario)) { _readings = Scenario.Definitions.Select(Read).ToArray(); _readFrom = Scenario; }
+        return _readings[i];
+    }
+    private Reading Read(EventScenario.Definition definition)
+    {
+        var nodes = definition.Triggers.Concat(definition.Effects).ToArray();
+        var named = nodes.SelectMany(n => new[] { "target", "parent", "bodyA", "bodyB" }.Select(key => EventScenario.Text(n, key)));
+        var listed = nodes.SelectMany(n => n.TryGetProperty("bodies", out var names) ? names.EnumerateArray().Select(name => name.GetString()!).ToArray() : []);
+        var triggers = definition.Triggers.Select(t =>
+        {
+            string type = EventScenario.Text(t, "type"); bool after = type == "afterEvent";
+            return new Trigger(type, after ? Array.FindIndex(_states, s => s.Id == EventScenario.Text(t, "eventId")) : -1, EventScenario.Number(t, after ? "delaySeconds" : "seconds"), EventScenario.Text(t, "flag"));
+        }).ToArray();
+        return new(named.Concat(listed).Where(name => name.Length > 0).Distinct().ToArray(), triggers.Where(t => t.Previous >= 0).Select(t => t.Previous).ToArray(), triggers);
+    }
+    private bool MissingOriginalBody(int i)
+    {
+        var needs = Needs(i);
+        foreach (string name in needs.Bodies) if (Unavailable(name)) return true;
+        foreach (int prerequisite in needs.Events) if (_states[prerequisite].Phase is ScenarioEventPhase.Skipped or ScenarioEventPhase.Failed) return true;
         return false;
     }
     private bool Unavailable(string name) => BodyOrNull(name) is null &&
         (_initialBodies.Contains(name) || _bodyOutputOwners.TryGetValue(name, out int owner) &&
          _states[owner].Phase is ScenarioEventPhase.Resolved or ScenarioEventPhase.Skipped or ScenarioEventPhase.Failed);
-    private bool TriggerNow(JsonElement trigger)
+    private bool TriggerNow(int i, int t)
     {
-        string type = EventScenario.Text(trigger, "type");
-        if (type == "onFlag") return _flags.Contains(EventScenario.Text(trigger, "flag"));
-        if (type == "atTime") return _clock.TickCount >= ToTick(EventScenario.Number(trigger, "seconds"));
+        var read = Needs(i).Triggers[t]; string type = read.Type;
+        if (type == "onFlag") return _flags.Contains(read.Flag);
+        if (type == "atTime") return _clock.TickCount >= ToTick(read.Seconds);
         if (type == "afterEvent")
         {
-            var previous = _states.First(s => s.Id == EventScenario.Text(trigger, "eventId"));
-            return previous.Phase == ScenarioEventPhase.Resolved && _clock.TickCount >= checked(previous.FinishedTick!.Value.Ticks + DelayTicks(EventScenario.Number(trigger, "delaySeconds")));
+            var previous = _states[read.Previous];
+            return previous.Phase == ScenarioEventPhase.Resolved && _clock.TickCount >= checked(previous.FinishedTick!.Value.Ticks + DelayTicks(read.Seconds));
         }
+        var trigger = Scenario.Definitions[i].Triggers[t];
         if (type == "onProximity")
         {
             var a = BodyOrNull(EventScenario.Text(trigger, "bodyA")); var b = BodyOrNull(EventScenario.Text(trigger, "bodyB"));
@@ -205,7 +220,7 @@ public sealed partial class ScenarioEventController
         }
         return false;
     }
-    private CelestialBody? BodyOrNull(string name) => _system.Bodies.FirstOrDefault(b => b.Name == name);
+    private CelestialBody? BodyOrNull(string name) { foreach (var b in _system.Bodies) if (b.Name == name) return b; return null; }
     private long ToTick(double seconds) => checked((long)Math.Ceiling((seconds - _clock.EpochSeconds) / _clock.FixedDeltaTime));
     private long DelayTicks(double seconds) => checked((long)Math.Ceiling(seconds / _clock.FixedDeltaTime));
     private void SetState(int i, ScenarioEventPhase phase, string? rule = null, string? detail = null)

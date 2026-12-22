@@ -1,0 +1,31 @@
+{
+  "id": "percheron",
+  "name": "Percheron",
+  "author": "Tomasz Varga",
+  "description": "Puts six tonnes down on Luna and does not come back for it. A Dray Horse that has been given legs, two warm generators and one very clear instruction.",
+  "parts": [
+    {"id": "core", "part": "probe-M"},
+    {"id": "wheel", "part": "wheel-M", "parent": "core"},
+    {"id": "battery", "part": "battery-M", "parent": "wheel"},
+    {"id": "mono", "part": "mono-M", "parent": "battery"},
+    {"id": "tank", "part": "tank-M-short", "parent": "mono"},
+    {"id": "engine", "part": "vacuum-M", "parent": "tank"},
+    {"id": "fairing", "part": "fairing-M", "parent": "engine"},
+    {"id": "split", "part": "decoupler-M", "parent": "fairing"},
+    {"id": "neck", "part": "adapter-M-L", "parent": "split"},
+    {"id": "upper-tank", "part": "tank-L", "parent": "neck"},
+    {"id": "upper-engine", "part": "vacuum-L", "parent": "upper-tank"},
+    {"id": "split-1", "part": "decoupler-L", "parent": "upper-engine"},
+    {"id": "main-tank", "part": "tank-L-long", "parent": "split-1"},
+    {"id": "main-engine", "part": "heavy-L", "parent": "main-tank"},
+    {"id": "generator", "part": "generator", "parent": "battery", "at": "Side", "angle": 90, "height": 0.3, "symmetry": 2},
+    {"id": "dish", "part": "antenna-dish", "parent": "core", "at": "Side", "height": 0.2},
+    {"id": "legs", "part": "leg-M", "parent": "tank", "at": "Side", "angle": 45, "height": 0.4, "symmetry": 4},
+    {"id": "rcs", "part": "rcs-block", "parent": "mono", "at": "Side", "angle": 45, "height": 0.3, "symmetry": 4},
+    {"id": "hold", "part": "radial-M", "parent": "main-tank", "at": "Side", "height": 5, "symmetry": 2},
+    {"id": "strap", "part": "solid-M", "parent": "hold", "at": "Side"},
+    {"id": "strap-nose", "part": "nose-M", "parent": "strap", "at": "Top"},
+    {"id": "fins", "part": "fin-L", "parent": "main-tank", "at": "Side", "angle": 30, "height": 1.9, "symmetry": 6},
+    {"id": "strap-fins", "part": "fin-M", "parent": "strap", "at": "Side", "angle": 90, "height": 1.3, "symmetry": 2}
+  ]
+}

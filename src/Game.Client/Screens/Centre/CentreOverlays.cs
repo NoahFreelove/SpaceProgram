@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Game.Client.Ui;
+using Game.Core.Campaigns;
 using ImGuiNET;
 
 namespace Game.Client.Screens.Centre;
@@ -44,11 +45,14 @@ internal sealed class WaitOverlay(SpaceCentreScreen centre) : Overlay
             ("Three days", When(now + 3 * day), now + 3 * day) };
         if (state.NextContractsAt > now)
             list.Add(("Until the next post", $"New work may come in · {When(state.NextContractsAt)}", state.NextContractsAt + 1));
-        if (career.Campaign.Roster.Where(c => c.ReadyAt > now && c.Status == Game.Core.Campaigns.CrewStatus.Injured)
+        if (career.Campaign.Roster.Where(c => c.ReadyAt > now && c.Status == CrewStatus.Injured)
             .MinBy(c => c.ReadyAt) is { } patient)
             list.Add(($"Until {patient.Name.Split(' ')[0]} is on their feet", When(patient.ReadyAt), patient.ReadyAt + 1));
-        list.Add(("Until the next grant", $"{career.Money(career.Campaign.MonthlyGrant)} · {When(state.NextGrantAt)}", state.NextGrantAt + 1));
-        return list;
+        double brings = career.Campaign.MonthlyGrant - career.Campaign.MonthlyUpkeep;
+        list.Add(("Until the next grant", $"{(brings < 0 ? "−" : "")}{career.Money(Math.Abs(brings))} · {When(state.NextGrantAt)}", state.NextGrantAt + 1));
+        foreach (var e in career.Campaign.Agenda.Where(e => e.Kind is AgendaKind.Story or AgendaKind.Opening).Take(3))
+            list.Add((e.Kind == AgendaKind.Story ? $"Until the day: {e.Text}" : $"Until {e.Text} can begin", When(e.AtSeconds), e.AtSeconds + 1));
+        list.Sort((a, b) => a.Item3.CompareTo(b.Item3)); return list;
     }
 
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)

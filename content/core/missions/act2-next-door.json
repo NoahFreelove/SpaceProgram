@@ -10,7 +10,7 @@
     "advance": { "funds": 6000 }, "reward": { "funds": 14000, "science": 45, "reputation": 8 },
     "objectives": [ { "type": "reach", "body": "Luna", "within": 500000 } ],
     "bonus": [ { "objective": { "type": "sequence", "of": [ { "type": "reach", "body": "Luna" }, { "type": "return" } ], "text": "Swing round and bring it home" }, "reward": { "funds": 8000, "science": 12 } } ],
-    "estimate": { "deltaV": 4500, "hint": "Leave when Luna is about 110 degrees ahead of you. The burn is roughly 860 m/s." }
+    "estimate": { "deltaV": 4500, "hint": "On the map (M), click your orbit to place a burn, and pull it forwards until the dashed line reaches Luna's path: about 860 m/s. Then slide it round your orbit until Luna is there to be met. She should be some 110 degrees ahead when you leave." }
   },
   {
     "id": "the-long-look", "title": "The Long Look", "kind": "Story", "act": 2, "order": 20, "giver": "adeyemi",
@@ -24,7 +24,7 @@
     "advance": { "funds": 6000 }, "reward": { "funds": 15000, "science": 55, "reputation": 7 },
     "objectives": [ { "type": "hold", "seconds": 14400, "condition": { "type": "orbit", "body": "Luna", "maxApoapsis": 200000, "minInclination": 60, "maxInclination": 120 }, "text": "Hold a steep orbit of Luna below 200 km for 4 hours" } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "imaging", "body": "Luna", "situation": "lowSpace", "text": "Photograph her with the survey camera" }, "reward": { "science": 10 } } ],
-    "estimate": { "deltaV": 5000, "hint": "Set the inclination up on the way there. A few metres per second halfway saves hundreds on arrival." }
+    "estimate": { "deltaV": 5000, "hint": "Halfway there, place a small burn on the map (M) and pull it sideways until the path crosses near one of Luna's poles. A few metres per second there saves hundreds on arrival. To stay, burn against your motion at Pe." }
   },
   {
     "id": "ring-the-bell", "title": "Ring the Bell", "kind": "Program", "act": 2, "order": 30, "giver": "halloran",
@@ -51,7 +51,7 @@
     "advance": { "funds": 8000 }, "reward": { "funds": 20000, "science": 60, "reputation": 12 },
     "objectives": [ { "type": "crew", "max": 0 }, { "type": "land", "body": "Luna", "maxSpeed": 8 } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "seismic", "body": "Luna", "situation": "landed", "text": "Leave a seismometer listening" }, "reward": { "science": 15 } } ],
-    "estimate": { "deltaV": 5700, "hint": "Carry legs. From low orbit the descent costs about 600 m/s, and hesitation costs extra." }
+    "estimate": { "deltaV": 5700, "hint": "Carry legs, and lower them (G). Press V until the speed is measured from the surface, then hold the retrograde mark: it takes off the sideways speed first and the falling speed last. From a 30 km orbit it costs about 600 m/s. Hesitation costs extra." }
   },
   {
     "id": "cass-down-there", "title": "Cass, Down There", "kind": "Story", "act": 2, "order": 50, "giver": "okafor",
@@ -72,7 +72,7 @@
     ],
     "bonus": [ { "objective": { "type": "science", "experiment": "surface-sample", "body": "Luna", "recovered": true, "text": "Bring home a piece of Luna" }, "reward": { "science": 25, "reputation": 4 } } ],
     "onComplete": [ { "type": "setFlag", "name": "walked-on-luna" } ],
-    "estimate": { "deltaV": 6700, "crew": 1, "hint": "Leaving Luna takes 900 m/s. Work out the ascent first and build downwards from there." }
+    "estimate": { "deltaV": 6700, "crew": 1, "hint": "Getting off Luna takes about 650 m/s and coming home another 300, so work out the ascent first and build downwards from there. The sample kit is in the parts list (F). The stock craft Lunar Ferry has made the trip." }
   },
   {
     "id": "weather-station", "title": "Weather Station", "kind": "Story", "act": 2, "order": 60, "giver": "halloran",
@@ -90,37 +90,37 @@
       { "type": "witness", "events": "strays", "event": "stray-5-strike", "text": "Stay up until all five strays are down" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "strays-tracked" } ],
-    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high. Leave the low end just clear of the air. The last stray is about three months out." }
+    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high: burn at Pe until Ap reads 4,000 km, and leave Pe just clear of the air. Then hurry the clock with the full stop key. It stops by itself when one comes in. The last is about three months out." }
   },
   {
-    "id": "somewhere-to-put-the-kettle", "title": "Somewhere to Put the Kettle", "kind": "Program", "act": 2, "order": 70, "giver": "varga",
+    "id": "somewhere-to-put-the-kettle", "title": "Somewhere to Put the Kettle", "kind": "Story", "act": 2, "order": 70, "giver": "varga",
     "requires": { "missions": ["cass-down-there"] },
     "summary": "Leave a crew on Luna, with a roof.",
     "briefing": [
       "We go, we pick up a stone, we come home. This is tourism. I have built a hut. Four walls, a stove, bunks, and a hatch that closes with a noise I am proud of.",
-      "Two people at least, landed gently, and they stay. I packed the kettle myself. Do not let anybody tell you it is excess mass."
+      "Three people, landed gently, and they stay. I packed the kettle myself. Do not let anybody tell you it is excess mass."
     ],
     "debrief": [ "First transmission from the hut: 'Kettle works.' Second transmission: a list of forty-one complaints. So, they have moved in." ],
-    "advance": { "funds": 25000 }, "reward": { "funds": 45000, "science": 60, "reputation": 15 },
+    "advance": { "funds": 60000 }, "reward": { "funds": 70000, "science": 60, "reputation": 20 },
     "objectives": [
-      { "type": "crew", "min": 2 },
+      { "type": "crew", "min": 3 },
       { "type": "land", "body": "Luna", "maxSpeed": 10, "text": "Land the hut on Luna at 10 m/s or less" },
       { "type": "hold", "seconds": 21600, "condition": { "type": "land", "body": "Luna" }, "text": "Settle in: stay for a full day" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "luna-hut" } ],
-    "estimate": { "deltaV": 5800, "crew": 2, "hint": "They are staying, so nothing has to come back up. Spend the difference on legs." }
+    "estimate": { "deltaV": 5800, "crew": 3, "hint": "They are staying, so nothing has to come back up. Spend the difference on legs. The stock craft Omnibus has three seats and will do." }
   },
   {
     "id": "working-backwards", "title": "Working Backwards", "kind": "Story", "act": 2, "order": 80, "giver": "halloran",
     "requires": { "missions": ["weather-station", "cass-down-there"] },
     "summary": "Take a long exposure from the far side of Luna.",
     "briefing": [
-      "If something is there, it's darker than anything I know how to look for. But dark things still have weight, and light bends round weight. If I can get a really long exposure, some of the stars behind it should be in the wrong place. By a hair.",
-      "I can't do it from here, there's the air, and the cape has streetlights. Luna's far side is the darkest place anyone can reach. Would you mind very much landing a camera on it?"
+      "The strays all left from the same place. I've run them backwards, five separate sheets of paper, and they cross at one point in an empty bit of sky, and when they left it there was nothing there. So either I can't add up, or something was. And if it threw five at us, there might be more of them still going round it.",
+      "They'd be terribly faint. I'd need the shutter open all night, somewhere with no air and no streetlights, and the far side of Luna is the darkest place anyone can reach. Would you mind very much landing a camera on it?"
     ],
     "debrief": [
-      "Fourteen stars. They're out of place by a fifth of an arc-second, and they're all pushed outward from the same point.",
-      "It's real. It's about the mass of a small planet, and it gives off nothing at all, and it's coming this way. I'd like to sit down now, if that's all right."
+      "Fourteen specks. They moved while the shutter was open, so they're not dots, they're little curved scratches, and they're all curving round the same point. Like moths round a lamp. And there isn't a lamp.",
+      "You can weigh a lamp by its moths. It's about half of Terra, and it gives off nothing at all, and it's coming this way. I'd like to sit down now, if that's all right."
     ],
     "advance": { "funds": 8000 }, "reward": { "funds": 18000, "science": 85, "reputation": 10 },
     "objectives": [
@@ -128,7 +128,7 @@
       { "type": "science", "experiment": "long-exposure", "body": "Luna", "situation": "landed", "text": "Take the long exposure" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-found" } ],
-    "estimate": { "deltaV": 5800, "hint": "The far side is out of radio sight. Have everything set before you go round." }
+    "estimate": { "deltaV": 5800, "hint": "The far side is out of radio sight, so open the panels (O) and lower the legs (G) before you go round. Once it is standing, start the camera from the parts list (F)." }
   },
   {
     "id": "what-to-say", "title": "What to Say, and When", "kind": "Story", "act": 2, "order": 90, "giver": "okafor", "autoAccept": true,

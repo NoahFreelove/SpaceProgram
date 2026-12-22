@@ -42,6 +42,45 @@ public sealed class ContentDatabaseTests : IDisposable
     }
 
     [Fact]
+    public void TwoModsCanWorkOnTheSameList()
+    {
+        Write("a/pack.json", """{ "id": "a", "name": "A", "version": "1" }""");
+        Write("a/systems/sol.json", """
+            { "id": "sol", "$patch": true, "root": { "children": {
+              "$append": [ { "name": "Crouton", "mu": 1e9, "radius": 40000, "orbit": { "a": 4.6e10, "e": 0.01, "i": 0, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] } } }
+            """);
+        Write("b/pack.json", """{ "id": "b", "name": "B", "version": "1" }""");
+        Write("b/systems/sol.json", """
+            { "id": "sol", "$patch": true, "root": { "children": {
+              "$items": { "Terra": { "children": {
+                "$append": [ { "name": "Biscuit", "mu": 1e7, "radius": 9000, "orbit": { "a": 4e6, "e": 0, "i": 0, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] } } },
+              "$remove": [ "Hush" ] } } }
+            """);
+        var content = Load(); Assert.Empty(content.Issues);
+        var system = content.Get<Game.Core.Flight.WorldDefinition>("systems", "sol").Build();
+        Assert.Equal("Sun", system["Crouton"].Parent!.Name); Assert.Equal("Terra", system["Biscuit"].Parent!.Name); Assert.Equal("Terra", system["Luna"].Parent!.Name);
+        Assert.DoesNotContain(system.Bodies, b => b.Name == "Hush");
+    }
+
+    [Theory]
+    [InlineData("""{ "$append": "one" }""", "$append needs a list")]
+    [InlineData("""{ "$add": [ 1 ] }""", "\"$add\" is not one of them")]
+    [InlineData("""{ "$remove": [ "Nowhere" ] }""", "no item \"Nowhere\"")]
+    [InlineData("""{ "$items": [ 1 ] }""", "$items needs an object")]
+    public void AMistakenListEditIsExplained(string edit, string expected)
+    {
+        Write("a/pack.json", """{ "id": "a", "name": "A", "version": "1" }""");
+        Write("a/systems/sol.json", $$"""{ "id": "sol", "$patch": true, "root": { "children": {{edit}} } }""");
+        var content = Load(); Assert.Contains(expected, Assert.Single(content.Issues).Message, StringComparison.Ordinal);
+        Assert.Contains(content.Get<Game.Core.Flight.WorldDefinition>("systems", "sol").Build().Bodies, b => b.Name == "Luna");
+    }
+
+    [Fact]
+    public void ListEditsKeepTheirOrder() => Assert.Equal("""["z","a","C","d","e"]""", ContentDatabase.MergePatch(
+        System.Text.Json.Nodes.JsonNode.Parse("""["a","b","C"]"""),
+        System.Text.Json.Nodes.JsonNode.Parse("""{ "$append": ["d","e"], "$prepend": ["z"], "$remove": ["b"] }"""))!.ToJsonString());
+
+    [Fact]
     public void ABrokenModIsReportedWithoutBreakingTheGame()
     {
         Write("bad/pack.json", """{ "id": "bad", "name": "Bad", "version": "1" }""");

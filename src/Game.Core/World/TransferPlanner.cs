@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Game.Core.Flight;
+
+namespace Game.Core.World;
+
+/// <summary>One good moment to leave for another world.</summary>
+/// <param name="DepartureSeconds">When to burn.</param>
+/// <param name="EjectionDeltaV">Burn that leaves the parking orbit, m/s.</param>
+/// <param name="CaptureDeltaV">Burn into a low orbit on arrival, m/s. Much of it can be left to the air where there is any.</param>
+/// <param name="EjectionAngle">Where on the parking orbit to burn, degrees round from the direction in which the home world
+/// itself is travelling, counted the way the craft goes. A burn started there climbs away along the right line.</param>
+/// <param name="PhaseAngle">How far the target is ahead of the home world at departure, degrees; negative when it is behind.</param>
+/// <param name="ArrivalSpeed">Speed relative to the target before its gravity adds any, m/s.</param>
+/// <param name="Excess">Velocity left over after escaping the home world, inertial axes, m/s.</param>
+public sealed record TransferWindow(string From, string To, double DepartureSeconds, double FlightSeconds, double EjectionDeltaV, double CaptureDeltaV,
+    double EjectionAngle, double PhaseAngle, double ArrivalSpeed, Vec3d Excess)
+{
+    public double ArrivalSeconds => DepartureSeconds + FlightSeconds;
+    public double TotalDeltaV => EjectionDeltaV + CaptureDeltaV;
+}
+
+/// <summary>A burn worth making next, ready to go into <see cref="ManeuverPlan"/>.</summary>
+/// <param name="Purpose">What it does, in a few plain words.</param>
+/// <param name="AtSeconds">Time of the node.</param>
+/// <param name="ArrivalSeconds">When the craft reaches the target, if this burn sends it there.</param>
+public sealed record PlannedBurn(PlannedManeuver Node, string Purpose, double DeltaV, double AtSeconds, double? ArrivalSeconds = null);
+
+/// <summary>Finds departure dates and works out burns between worlds, so that nobody has to do it by dragging handles.</summary>
+/// <remarks>Dates come from the orbit through both worlds (<see cref="Lambert"/>). Burns are then corrected against
+/// <see cref="TrajectoryPredictor"/>, which is what the craft will really follow, until they arrive.</remarks>
+public static class TransferPlanner
+{
+    // ---- dates ----------------------------------------------------------
+
+    /// <summary>The next good departure from orbit round one world to another going round the same star or planet.</summary>
+    /// <param name="parkingRadius">Radius of the orbit being left; a comfortable low one unless given.</param>
+    /// <param name="horizonSeconds">How far ahead to look; until the two worlds stand as they do now unless given.</param>
+    /// <param name="parkingNormal">Which way up the orbit being left is; over the equator unless given. Leaving at a slant to it is dear.</param>
+    /// <param name="arriveBy">Latest useful arrival. Something that crosses our own path is cheapest to meet there, which may be too late.</param>
+    public static TransferWindow? NextWindow(CelestialBody from, CelestialBody to, double now, double? parkingRadius = null, double? horizonSeconds = null, Vec3d? parkingNormal = null, double? arriveBy = null)
+    {
+        ArgumentNullException.ThrowIfNull(from); ArgumentNullException.ThrowIfNull(to);
+        if (from == to || from.Parent is not { } centre || to.Parent != centre || from.Orbit is not { } home || to.Orbit is not { } away) return null;
+        double parking = parkingRadius ?? TransferEstimates.LowOrbitRadius(from), mu = centre.GravitationalParameter; Vec3d up = parkingNormal ?? Vec3d.UnitY;
+        // A visitor on a long orbit comes by once: look over the time until it does, not over its whole year.
+        bool comet = away.Eccentricity > .6; double span = horizonSeconds ?? (comet ? home.Period : 1 / Math.Abs(1 / home.Period - 1 / away.Period));
+        // Far worlds line up about once a year and lie in other planes, so the year after may be a better one.
+        int cycles = comet || horizonSeconds is not null || span > 1.5 * home.Period ? 1 : 2; double r1 = home.SemiMajorAxis, r2 = comet ? r1 : away.SemiMajorAxis, hohmann = Math.PI * Math.Sqrt(Math.Pow((r1 + r2) / 2, 3) / mu);
+        double shortest = comet ? .01 * hohmann : .35 * hohmann, longest = (comet ? 2.4 : 1.6) * hohmann, latest = arriveBy ?? double.PositiveInfinity, weight = to.Atmosphere is null ? 1 : .4;
+        (double Cost, double Leave, double Flight) best = (double.PositiveInfinity, 0, 0);
+        double Cost(double leave, double flight)
+        {
+            if (leave < now || flight < shortest || leave + flight > latest || Excess(from, to, leave, flight) is not { } x) return double.PositiveInfinity;
+            // Waiting has a price too, so a window that is nearly open beats a slightly better one years away.
+            return Leaving(from, parking, x.Out, up) + (comet ? 0 : weight * Stopping(to, x.In.Length)) + 250 * (leave - now) / span;
+        }
+        const int days = 150, lengths = 36;
+        for (int i = 0; i <= days * cycles; i++)
+            for (int k = 0; k <= lengths; k++)
+            { double leave = now + span * i / days, flight = shortest * Math.Pow(longest / shortest, k / (double)lengths), cost = Cost(leave, flight); if (cost < best.Cost) best = (cost, leave, flight); }
+        if (!double.IsFinite(best.Cost)) return null;
+        for (double step = 1; step > 1e-4; )
+        {
+            var last = best; double a = span / days * step, b = best.Flight * .08 * step;
+            foreach (var (x, y) in ((double, double)[])[(a, 0), (-a, 0), (0, b), (0, -b), (a, -b), (-a, b)])
+            { double cost = Cost(last.Leave + x, last.Flight + y); if (cost < best.Cost) best = (cost, last.Leave + x, last.Flight + y); }
+            if (best == last) step /= 2;
+        }
+        return Describe(from, to, best.Leave, best.Flight, parking, up);
+    }
+
+    /// <summary>Everything about leaving on a chosen date and taking a chosen time, or null where no such orbit exists.</summary>
+    public static TransferWindow? Describe(CelestialBody from, CelestialBody to, double departure, double flight, double? parkingRadius = null, Vec3d? parkingNormal = null)
+    {
+        if (Excess(from, to, departure, flight) is not { } x) return null;
+        double parking = parkingRadius ?? TransferEstimates.LowOrbitRadius(from), mu = from.GravitationalParameter, v = x.Out.Length;
+        var home = from.ParentRelativeState(departure); Vec3d normal = Vec3d.Cross(home.Position, home.Velocity).Normalized(), away = to.ParentRelativeState(departure).Position;
+        // The craft leaves along the asymptote; the burn is made this far before it, going round eastwards.
+        double turn = Math.Acos(-1 / (1 + parking * v * v / mu));
+        double heading = Angle(home.Velocity, x.Out, normal);
+        return new(from.Name, to.Name, departure, flight, Leaving(from, parking, x.Out, parkingNormal ?? Vec3d.UnitY), Stopping(to, x.In.Length),
+            Wrap((heading - turn) * 180 / Math.PI), Wrap(Angle(home.Position, away, normal) * 180 / Math.PI), x.In.Length, x.Out);
+        static double Wrap(double degrees) => Math.IEEERemainder(degrees, 360);
+    }
+
+    private static double Angle(Vec3d a, Vec3d b, Vec3d normal) => Math.Atan2(Vec3d.Dot(Vec3d.Cross(a, b), normal), Vec3d.Dot(a, b));
+    private static double Leaving(CelestialBody body, double radius, double excess) =>
+        Math.Sqrt(excess * excess + 2 * body.GravitationalParameter / radius) - Math.Sqrt(body.GravitationalParameter / radius);
+    /// <summary>The same with a turn thrown in, for a parking orbit that the way out does not lie in.</summary>
+    private static double Leaving(CelestialBody body, double radius, in Vec3d excess, in Vec3d up)
+    {
+        double mu = body.GravitationalParameter, fast = Math.Sqrt(excess.LengthSquared + 2 * mu / radius), slow = Math.Sqrt(mu / radius), slant = Vec3d.Dot(excess, up) / excess.Length;
+        return Math.Sqrt(Math.Max(0, fast * fast + slow * slow - 2 * fast * slow * Math.Sqrt(Math.Max(0, 1 - slant * slant))));
+    }
+    private static double Stopping(CelestialBody body, double excess) => Leaving(body, TransferEstimates.LowOrbitRadius(body), excess);
+    private static (Vec3d Out, Vec3d In)? Excess(CelestialBody from, CelestialBody to, double leave, double flight)
+    {
+        var a = from.ParentRelativeState(leave); var b = to.ParentRelativeState(leave + flight);
+        return Lambert.Solve(a.Position, b.Position, flight, from.Parent!.GravitationalParameter, Vec3d.Cross(a.Position, a.Velocity)) is { } path
+            ? (path.Departure - a.Velocity, path.Arrival - b.Velocity) : null;
+    }
+
+    // ---- burns ----------------------------------------------------------
+
+    /// <summary>Height above the ground (or the air) at which to pass unless told otherwise.</summary>
+    public static double PassingAltitude(CelestialBody body) => TransferEstimates.LowOrbitRadius(body) - body.Radius;
+
+    /// <summary>The burn that leaves the present orbit for another world at a chosen window.</summary>
+    /// <returns>Null when the orbit is not a closed one round <see cref="TransferWindow.From"/>, or the path cannot be found.</returns>
+    public static PlannedBurn? Eject(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, TransferWindow window, double? passAltitude = null)
+    {
+        ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target); ArgumentNullException.ThrowIfNull(window);
+        if (parent.Name != window.From || orbit.IsHyperbolic || parent.Parent is not { } centre) return null;
+        double period = orbit.Period, first = Math.Max(window.DepartureSeconds, clock.CurrentSeconds + period / 2 + 60); var path = orbit;
+        // A moon in the way spoils a departure; the next time round it has moved on.
+        for (int lap = 0; lap < 12; lap++)
+        {
+            double around = first + lap * period; Vec3d excess = window.Excess; PlannedManeuver? node = null; bool arrived = false;
+            for (int round = 0; round < 12; round++)
+            {
+                if (Escape(parent, path, around, excess, clock) is not { } burn) break;
+                node = burn; if (Handover(parent, After(parent, path, burn, clock), clock, burn.Tick) is not { } away || away.Body != centre) { node = null; break; }
+                if (arrived) break;
+                double left = clock.ToSeconds(new(away.Tick)), arrival = Math.Max(window.ArrivalSeconds, left + 1); var now = OrbitalMechanics.ToStateVectors(away.Orbit, left);
+                if (Lambert.Solve(now.Position, Aim(target, now, left, arrival, centre, passAltitude), arrival - left, centre.GravitationalParameter, Vec3d.Cross(now.Position, now.Velocity)) is not { } wanted) { node = null; break; }
+                Vec3d error = wanted.Departure - now.Velocity; excess += error; arrived = error.Length < .5;
+            }
+            if (node is not null && arrived) return Burn(node, $"Leave {parent.Name} for {target.Name}", clock, window.ArrivalSeconds);
+        }
+        return null;
+    }
+
+    /// <summary>The cheapest point in one turn, centred on a moment, from which one push escapes with a given velocity.</summary>
+    private static PlannedManeuver? Escape(CelestialBody parent, in OrbitalElements orbit, double around, Vec3d excess, SimClock clock)
+    {
+        double period = orbit.Period, best = double.PositiveInfinity, at = around, v = excess.Length; Vec3d way = excess / v, push = default; var path = orbit;
+        double Cost(double t, out Vec3d kick)
+        {
+            var s = OrbitalMechanics.ToStateVectors(path, t); double r = s.Position.Length; Vec3d up = s.Position / r; kick = default;
+            double along = 1 + Vec3d.Dot(up, way); if (along < 1e-6) return double.PositiveInfinity;
+            // Battin: the only velocity here whose escape ends along the wanted line.
+            double d = Math.Sqrt(1 + 4 * parent.GravitationalParameter / (r * v * v * along)); Vec3d needed = (way * (d + 1) + up * (d - 1)) * (v / 2);
+            kick = needed - s.Velocity;
+            // Falling back past the planet on the way out is allowed only when it misses.
+            double climb = Vec3d.Dot(needed, up);
+            if (climb < 0)
+            {
+                double h = Vec3d.Cross(s.Position, needed).Length, e = Math.Sqrt(1 + v * v * h * h / (parent.GravitationalParameter * parent.GravitationalParameter));
+                if (h * h / parent.GravitationalParameter / (1 + e) < parent.PhysicsEntryRadius) return double.PositiveInfinity;
+            }
+            return kick.Length;
+        }
+        for (int i = 0; i < 360; i++) { double t = around + period * (i / 360.0 - .5), cost = Cost(t, out var kick); if (cost < best) (best, at, push) = (cost, t, kick); }
+        for (double step = period / 360; step > clock.FixedDeltaTime; step /= 2)
+            foreach (double t in (double[])[at - step, at + step]) { double cost = Cost(t, out var kick); if (cost < best) (best, at, push) = (cost, t, kick); }
+        if (!double.IsFinite(best)) return null;
+        long tick = Tick(clock, at); if (tick <= clock.TickCount) return null; Cost(clock.ToSeconds(new(tick)), out push);
+        return Node(orbit, clock, tick, push);
+    }
+
+    /// <summary>A change of course on the way, so as to pass a world at a chosen height. Good for a moon as well, from orbit round its planet.</summary>
+    /// <param name="atSeconds">When to burn. Early is cheap; late is accurate.</param>
+    /// <param name="arrivalSeconds">When to arrive; the cheapest time near the present one unless given.</param>
+    public static PlannedBurn? Correct(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null, double? arrivalSeconds = null)
+    {
+        ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target);
+        if (target.Parent != parent || target.Orbit is not { } away) return null;
+        long tick = Tick(clock, atSeconds); if (tick <= clock.TickCount) return null;
+        double at = clock.ToSeconds(new(tick)); var path = orbit; var here = OrbitalMechanics.ToStateVectors(path, at); Vec3d side = Vec3d.Cross(here.Position, here.Velocity);
+        Vec3d? Kick(double arrival, double height) => arrival - at < 60 ? null
+            : Lambert.Solve(here.Position, Aim(target, here, at, arrival, parent, height), arrival - at, parent.GravitationalParameter, side) is { } p ? p.Departure - here.Velocity : null;
+        double pass = passAltitude ?? PassingAltitude(target), when = arrivalSeconds ?? 0;
+        if (arrivalSeconds is null)
+        {
+            double cycle = double.IsFinite(orbit.Period) ? Math.Min(orbit.Period, away.Period) : away.Period, best = double.PositiveInfinity;
+            var near = TrajectoryPlan.Closest(parent, path, t => target.ParentRelativeState(t), at, at + cycle);
+            double reach = Math.Max(near.TimeSeconds - at, .02 * cycle);
+            for (int i = -60; i <= 60; i++) if (Kick(at + reach * (1 + i * .008), pass) is { } k && k.Length < best) { best = k.Length; when = at + reach * (1 + i * .008); }
+            if (!double.IsFinite(best)) return null;
+            for (double step = reach * .008; step > 1; step /= 2) foreach (double t in (double[])[when - step, when + step]) if (Kick(t, pass) is { } k && k.Length < best) { best = k.Length; when = t; }
+        }
+        // The aim allows for the target's pull but not for the star's across its neighbourhood, so shift it until the prediction agrees.
+        double aim = pass; PlannedManeuver? node = null;
+        for (int i = 0; i < 8; i++)
+        {
+            if (Kick(when, aim) is not { } push) break;
+            node = Node(path, clock, tick, push);
+            if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } there || there.Body != target) break;
+            double error = there.Orbit.PeriapsisRadius - target.Radius - pass; if (Math.Abs(error) < 500) break;
+            aim = Math.Max(aim - error, pass - 5 * target.Radius); if (aim < -.95 * target.Radius) break;
+        }
+        return node is null ? null : Burn(node, $"Aim for {target.Name}", clock, when);
+    }
+
+    /// <summary>From orbit round a planet to one of its moons: the cheapest departure in the next few turns.</summary>
+    public static PlannedBurn? ToMoon(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody moon, double? passAltitude = null, int turns = 4)
+    {
+        ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(moon);
+        if (moon.Parent != parent || orbit.IsHyperbolic || moon.Orbit is not { } away) return null;
+        double mu = parent.GravitationalParameter, start = clock.CurrentSeconds + 90, period = orbit.Period, half = Math.PI * Math.Sqrt(Math.Pow((orbit.SemiMajorAxis + away.SemiMajorAxis) / 2, 3) / mu);
+        (double Cost, double At, double Flight) best = (double.PositiveInfinity, 0, 0); var path = orbit;
+        double Cost(double t, double flight)
+        {
+            if (t < start) return double.PositiveInfinity; var s = OrbitalMechanics.ToStateVectors(path, t); var there = moon.ParentRelativeState(t + flight);
+            return Lambert.Solve(s.Position, there.Position, flight, mu, Vec3d.Cross(s.Position, s.Velocity)) is { } p ? (p.Departure - s.Velocity).Length + .5 * (p.Arrival - there.Velocity).Length : double.PositiveInfinity;
+        }
+        for (int i = 0; i < 90 * turns; i++) for (int k = 0; k < 16; k++) { double t = start + period * i / 90, f = half * (.55 + .04 * k), c = Cost(t, f); if (c < best.Cost) best = (c, t, f); }
+        for (double step = 1; step > 1e-3; )
+        {
+            var last = best; double a = period / 90 * step, b = half * .04 * step;
+            foreach (var (x, y) in ((double, double)[])[(a, 0), (-a, 0), (0, b), (0, -b), (a, -b), (-a, b)]) { double c = Cost(last.At + x, last.Flight + y); if (c < best.Cost) best = (c, last.At + x, last.Flight + y); }
+            if (best == last) step /= 2;
+        }
+        return double.IsFinite(best.Cost) && Correct(parent, orbit, clock, moon, best.At, passAltitude, best.At + best.Flight) is { } burn ? burn with { Purpose = $"Leave for {moon.Name}" } : null;
+    }
+
+    /// <summary>From orbit round a moon back to the planet it circles, passing it at a chosen height. For a craft with a heat shield that means a little inside the air.</summary>
+    public static PlannedBurn? FromMoon(CelestialBody moon, in OrbitalElements orbit, SimClock clock, double passAltitude)
+    {
+        ArgumentNullException.ThrowIfNull(moon); ArgumentNullException.ThrowIfNull(clock); if (moon.Parent is not { Parent: not null } planet || orbit.IsHyperbolic) return null;
+        PlannedManeuver? best = null; double least = double.PositiveInfinity, near = planet.Radius + passAltitude, mu = planet.GravitationalParameter; var path = orbit;
+        for (int lap = 0; lap < 2; lap++)
+        {
+            double around = clock.CurrentSeconds + orbit.Period * (.55 + lap) + 60, aim = near; PlannedManeuver? node = null;
+            for (int round = 0; round < 25; round++)
+            {
+                var m = moon.ParentRelativeState(around); double r = m.Position.Length; Vec3d ahead = (m.Velocity - m.Position * (Vec3d.Dot(m.Velocity, m.Position) / (r * r))).Normalized();
+                if (aim <= 0 || Escape(moon, path, around, ahead * Math.Sqrt(2 * mu * (1 / r - 1 / (r + aim))) - m.Velocity, clock) is not { } burn) break;
+                if (Handover(moon, After(moon, path, burn, clock), clock, burn.Tick) is not { } home || home.Body != planet) break;
+                node = burn; double error = home.Orbit.PeriapsisRadius - near; if (Math.Abs(error) < 300) break; aim -= error * .8;
+            }
+            if (node is not null && node.DeltaVPnr.Length < least) { least = node.DeltaVPnr.Length; best = node; }
+        }
+        return best is null ? null : Burn(best, $"Leave {moon.Name} for {planet.Name}", clock, null);
+    }
+
+    /// <summary>Moves the lowest point of a pass by pushing sideways, which far out costs next to nothing.</summary>
+    public static PlannedBurn? SetPeriapsis(CelestialBody parent, in OrbitalElements orbit, SimClock clock, double atSeconds, double altitude)
+    {
+        ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); long tick = Tick(clock, atSeconds); if (tick <= clock.TickCount) return null;
+        var s = OrbitalMechanics.ToStateVectors(orbit, clock.ToSeconds(new(tick))); double r = s.Position.Length, wanted = parent.Radius + altitude, mu = parent.GravitationalParameter;
+        if (wanted <= 0 || wanted >= r) return null;
+        Vec3d up = s.Position / r; double climb = Vec3d.Dot(s.Velocity, up); Vec3d across = s.Velocity - up * climb; double speed = across.Length; if (speed < 1e-9) return null;
+        // Energy and angular momentum at the wanted lowest point give the sideways speed needed here.
+        double square = (climb * climb + 2 * mu * (1 / wanted - 1 / r)) / (r * r / (wanted * wanted) - 1);
+        return Burn(Node(orbit, clock, tick, across * (Math.Sqrt(square) / speed - 1)), $"Pass {parent.Name} at {altitude / 1000:N0} km", clock, null);
+    }
+
+    /// <summary>Slows at the lowest point into an orbit reaching up to a chosen height; a circle unless given.</summary>
+    public static PlannedBurn? Capture(CelestialBody parent, in OrbitalElements orbit, SimClock clock, double? apoapsisAltitude = null)
+    {
+        ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); double n = orbit.MeanMotion, at = orbit.EpochSeconds - orbit.MeanAnomalyAtEpoch / n;
+        if (!orbit.IsHyperbolic) while (at <= clock.CurrentSeconds) at += orbit.Period;
+        long tick = Tick(clock, at); if (tick <= clock.TickCount) return null;
+        double low = orbit.PeriapsisRadius, high = Math.Max(low, apoapsisAltitude is { } a ? a + parent.Radius : low), mu = parent.GravitationalParameter;
+        double push = Math.Sqrt(mu * (2 / low - 2 / (low + high))) - OrbitalMechanics.ToStateVectors(orbit, at).Velocity.Length;
+        return Burn(new(tick, new(push, 0, 0)), $"Stay at {parent.Name}", clock, null);
+    }
+
+    /// <summary>The next burn towards a target from wherever the craft is, or null with nothing useful to suggest.
+    /// Covers a planet's moon, another planet, the way back from a moon, a correction on the way, and staying on arrival.</summary>
+    /// <param name="passAltitude">Height at which to pass the target.</param>
+    /// <param name="arriveBy">Latest useful arrival, when leaving for another world.</param>
+    public static PlannedBurn? Next(FlightSession flight, string target, double? passAltitude = null, double? arriveBy = null)
+    {
+        ArgumentNullException.ThrowIfNull(flight); var to = flight.System.Bodies.FirstOrDefault(b => b.Name == target); var here = flight.Vessel.Parent; double now = flight.Clock.CurrentSeconds;
+        if (to is null || flight.Vessel.Mode == VesselMode.Landed || flight.Telemetry.Orbit is not { } reading) return null;
+        var orbit = reading.Elements; bool settled = !orbit.IsHyperbolic && orbit.ApoapsisRadius < here.SoiRadius;
+        if (to == here)
+        {
+            if (settled && orbit.Eccentricity < .2) return null;
+            double pass = passAltitude ?? PassingAltitude(here), low = orbit.PeriapsisRadius - here.Radius;
+            return reading.TimeToPeriapsis is > 1800 and var left && Math.Abs(low - pass) > Math.Max(2000, .1 * pass) ? SetPeriapsis(here, orbit, flight.Clock, now + Math.Min(300, left / 10), pass) : Capture(here, orbit, flight.Clock);
+        }
+        if (to.Parent == here)
+            return here.Parent is null || !settled || orbit.Eccentricity > .5 ? Correct(here, orbit, flight.Clock, to, now + 600, passAltitude) : ToMoon(here, orbit, flight.Clock, to, passAltitude);
+        if (!settled) return null;
+        if (to == here.Parent) return FromMoon(here, orbit, flight.Clock, passAltitude ?? (to.Atmosphere is { } air ? air.TopAltitude * .5 : PassingAltitude(to)));
+        var planet = to.Parent == here.Parent ? to : to.Parent; // a moon elsewhere is reached by way of its planet
+        return planet is not null && planet.Parent == here.Parent && NextWindow(here, planet, now, orbit.SemiMajorAxis, null, Normal(orbit, now), arriveBy) is { } window ? Eject(here, orbit, flight.Clock, planet, window, passAltitude) : null;
+    }
+
+    // ---- shared ---------------------------------------------------------
+
+    /// <summary>Point to steer for so that gravity bends the path to the wanted height, passing on the side that goes round eastwards.</summary>
+    private static Vec3d Aim(CelestialBody target, in OrbitalState from, double leaves, double arrives, CelestialBody centre, double? passAltitude)
+    {
+        var there = target.ParentRelativeState(arrives); double low = target.Radius + (passAltitude ?? PassingAltitude(target));
+        if (Lambert.Solve(from.Position, there.Position, arrives - leaves, centre.GravitationalParameter, Vec3d.Cross(from.Position, from.Velocity)) is not { } path) return there.Position;
+        Vec3d approach = path.Arrival - there.Velocity; double v = approach.Length; if (v < 1e-6) return there.Position;
+        double miss = low * Math.Sqrt(1 + 2 * target.GravitationalParameter / (Math.Abs(low) * v * v)); Vec3d side = Vec3d.Cross(approach, Vec3d.UnitY);
+        return side.Length < 1e-9 ? there.Position : there.Position + side.Normalized() * miss;
+    }
+
+    private static Vec3d Normal(in OrbitalElements orbit, double t) { var s = OrbitalMechanics.ToStateVectors(orbit, t); return Vec3d.Cross(s.Position, s.Velocity).Normalized(); }
+    private static long Tick(SimClock clock, double seconds) => (long)Math.Round((seconds - clock.EpochSeconds) / clock.FixedDeltaTime);
+    private static PlannedManeuver Node(in OrbitalElements orbit, SimClock clock, long tick, in Vec3d push)
+    { var (p, n, r) = ManeuverFrame.FromState(OrbitalMechanics.ToStateVectors(orbit, clock.ToSeconds(new(tick)))); return new(tick, new(Vec3d.Dot(push, p), Vec3d.Dot(push, n), Vec3d.Dot(push, r))); }
+    private static PlannedBurn Burn(PlannedManeuver node, string purpose, SimClock clock, double? arrival) => new(node, purpose, node.DeltaVPnr.Length, clock.ToSeconds(new(node.Tick)), arrival);
+    private static OrbitalElements After(CelestialBody parent, in OrbitalElements orbit, PlannedManeuver node, SimClock clock)
+    { double t = clock.ToSeconds(new(node.Tick)); var s = OrbitalMechanics.ToStateVectors(orbit, t); return OrbitalMechanics.FromStateVectors(s.Position, s.Velocity + ManeuverFrame.ToInertial(node.DeltaVPnr, s), parent.GravitationalParameter, t); }
+    /// <summary>The next body to take over and the orbit round it from then on: one step of <see cref="TrajectoryPredictor.Predict"/>, without looking further.</summary>
+    private static (CelestialBody Body, OrbitalElements Orbit, long Tick)? Handover(CelestialBody parent, in OrbitalElements orbit, SimClock clock, long tick)
+    {
+        try
+        {
+            if (TrajectoryPredictor.NextSoiTransition(parent, orbit, clock, new(tick), out var next) is not { } at || next is null) return null;
+            double t = clock.ToSeconds(at); var own = OrbitalMechanics.ToStateVectors(orbit, t); var here = parent.AbsoluteState(t); var there = next.AbsoluteState(t);
+            return (next, OrbitalMechanics.FromStateVectors(here.Position + own.Position - there.Position, here.Velocity + own.Velocity - there.Velocity, next.GravitationalParameter, t), at.Ticks);
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return null; }
+    }
+}

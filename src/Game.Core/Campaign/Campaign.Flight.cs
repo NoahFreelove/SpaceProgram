@@ -22,7 +22,11 @@ public sealed record CrewReport(string Id, string Name, CrewStatus Status, doubl
 
 /// <summary>The debrief of a finished flight.</summary>
 public sealed record FlightReport(FlightLogEntry Entry, double Refund, double Fraction, double DistanceHome, double ScienceRecovered,
-    IReadOnlyList<CrewReport> Crew, IReadOnlyList<Mission> Missions);
+    IReadOnlyList<CrewReport> Crew, IReadOnlyList<Mission> Missions)
+{
+    /// <summary>Science got out of the wreckage.</summary>
+    public double Lessons { get; init; }
+}
 
 /// <summary>An experiment and what running it here and now would bring.</summary>
 /// <param name="Blocked">Why it cannot be run, or empty.</param>
@@ -61,9 +65,12 @@ public sealed partial class Campaign
 
     // ---- before -----------------------------------------------------------
 
-    /// <summary>Price of a craft for this crew, after policies and engineers.</summary>
+    /// <summary>What policies and standing works do to the price of every craft.</summary>
+    public double CraftPriceFactor => Effect(s => s.CraftCost);
+
+    /// <summary>Price of a craft for this crew, after policies, standing works and engineers.</summary>
     public double CostOf(CraftLoadout craft, IReadOnlyList<string>? crew = null) =>
-        Math.Round(Content.Parts.CostOf(craft) * Policy(s => s.CraftCost) * (1 - .015 * BestLevel(crew ?? [], CrewRole.Engineer)));
+        Math.Round(Content.Parts.CostOf(craft) * CraftPriceFactor * (1 - .015 * BestLevel(crew ?? [], CrewRole.Engineer)));
 
     /// <summary>Level + 1 of the best of a trade aboard, or 0 when there is none.</summary>
     private int BestLevel(IEnumerable<string> crew, CrewRole role) => crew.Select(id => State.Crew.GetValueOrDefault(id)).Where(c => c?.Role == role).Select(c => c!.Level + 1).DefaultIfEmpty(0).Max();
@@ -79,6 +86,7 @@ public sealed partial class Campaign
         if (cost > State.Funds) problems.Add($"Costs {Units.Count(cost)} {Content.Rules.Currency.Name}; the account holds {Units.Count(Math.Floor(State.Funds))}.");
         if (string.IsNullOrWhiteSpace(request.Name)) problems.Add("The craft needs a name.");
         else if (State.Vessels.ContainsKey(request.Name)) problems.Add($"There is already a {request.Name} out there.");
+        else if (Content.TakenNames.Contains(request.Name)) problems.Add($"The name {request.Name} is reserved. Pick another.");
         if (crew.Count > seats) problems.Add(seats == 0 ? "This craft has no seats." : $"Only {seats} of {crew.Count} crew fit.");
         foreach (string id in crew) if (!State.Crew.TryGetValue(id, out var c)) problems.Add($"Nobody called \"{id}\" works here."); else if (c.Status != CrewStatus.Ready) problems.Add($"{c.Name} is not available.");
         var (_, deltaV) = FlightSession.ComputeDeltaV(craft, 1);
@@ -88,7 +96,7 @@ public sealed partial class Campaign
     }
 
     /// <summary>A name nobody of ours is using: "Pathfinder", then "Pathfinder 2".</summary>
-    public string UnusedName(string name) => Enumerable.Range(1, int.MaxValue).Select(n => n == 1 ? name : $"{name} {n}").First(n => !State.Vessels.ContainsKey(n) && State.Log.All(l => l.Vessel != n));
+    public string UnusedName(string name) => Enumerable.Range(1, int.MaxValue).Select(n => n == 1 ? name : $"{name} {n}").First(n => !State.Vessels.ContainsKey(n) && !Content.TakenNames.Contains(n) && State.Log.All(l => l.Vessel != n));
 
     /// <summary>Pays for a craft, boards the crew and puts it on the pad. Save first if you want to offer a revert.</summary>
     public FlightSession BeginFlight(FlightRequest request)
@@ -97,9 +105,9 @@ public sealed partial class Campaign
         if (!plan.CanLaunch) throw new InvalidOperationException(string.Join(" ", plan.Problems));
         var pad = Launcher(new(Content.Database, Content.World, request.Craft, request.Name, request.Site ?? Content.Rules.HomeSite));
         var session = Universe.Launch(pad, State.World, State.TimeSeconds - State.WorldAt, State.Events.Where(e => e.StartedAt is null).Select(e => e.Id), out var started);
-        foreach (var e in State.Events.Where(e => started.Contains(e.Id))) e.StartedAt = State.TimeSeconds;
+        Began(started);
         State.World = null;
-        Take(plan.Cost); State.Count("fundsSpent", plan.Cost); State.Count("flights");
+        Spend(plan.Cost); State.Count("flights");
         State.Flight = new()
         {
             Vessel = request.Name, StartedAt = State.TimeSeconds, LaunchedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds, Crew = (request.Crew ?? []).ToArray(),
@@ -117,7 +125,7 @@ public sealed partial class Campaign
         if (State.Flight is not null) throw new InvalidOperationException($"{State.Flight.Vessel} is still flying.");
         if (!State.Vessels.TryGetValue(vessel, out var left)) throw new ArgumentException($"No craft called \"{vessel}\" is out there.", nameof(vessel));
         if (State.World is null) throw new InvalidOperationException("The world these craft are in was not saved.");
-        var session = Universe.Resume(Content.Database, Content.World, State.World, vessel, State.TimeSeconds - State.WorldAt, State.TimeSeconds - left.LaunchedAt);
+        var session = Universe.Resume(Content.Database, State.World, vessel, State.TimeSeconds - State.WorldAt, State.TimeSeconds - left.LaunchedAt);
         State.Vessels.Remove(vessel); State.World = null;
         State.Flight = left.Flight with { StartedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds };
         foreach (string id in State.Flight.Crew) if (State.Crew.TryGetValue(id, out var c)) c.Status = CrewStatus.Flying;
@@ -136,7 +144,7 @@ public sealed partial class Campaign
         _phases = session.Bodies.Events?.States.Select(s => s.Phase).ToArray() ?? [];
         foreach (var e in session.Bodies.Events?.States ?? []) if (e.Phase == ScenarioEventPhase.Resolved) State.Flags["seen." + e.Id] = "true";
         foreach (string gone in Content.BodyNames.Where(n => session.System.Bodies.All(b => b.Name != n))) Lose(gone);
-        CloseEventSets(session); _generation = session.Bodies.Generation; _bodies = session.System.Bodies.Select(b => b.Name).ToArray(); Find(_bodies);
+        CloseEventSets(session.Bodies.Events?.States ?? []); _generation = session.Bodies.Generation; _bodies = session.System.Bodies.Select(b => b.Name).ToArray(); Find(_bodies);
         CountCraters(session); _wasLanded = session.Telemetry.Mode == VesselMode.Landed; _wasAt = session.Vessel.Parent.Name;
         _wasAbove = session.Telemetry.AltitudeDatum > _facts.AtmosphereTop; Record.Bodies.Add(_wasAt);
     }
@@ -171,20 +179,6 @@ public sealed partial class Campaign
         foreach (string id in State.Active.Keys.ToArray())
             if (State.Active.ContainsKey(id) && Find(id) is { Root: not null } mission) Advance(mission, f, record);
         Drain(); Settle(); TellTheWorld(session);
-    }
-
-    /// <summary>Marks event sets that have nothing left to do and returns them.</summary>
-    private List<string> CloseEventSets(FlightSession session)
-    {
-        var closed = new List<string>(); if (session.Bodies.Events is not { } events) return closed;
-        var phase = new Dictionary<string, ScenarioEventPhase>(StringComparer.Ordinal); foreach (var s in events.States) phase[s.Id] = s.Phase;
-        foreach (var e in State.Events.Where(e => e is { StartedAt: not null, Over: false } && Content.Database.Find("events", e.Id) is not null))
-        {
-            var set = Content.Database.Get<WorldEventSet>("events", e.Id); var ids = set.Events.Select(x => (string?)x?["id"] ?? "").ToArray();
-            if (!ids.All(phase.ContainsKey) || !ids.All(id => Finished(phase[id]) || CampaignContent.WaitsForFlag(set, id))) continue;
-            e.Over = true; closed.Add(e.Id);
-        }
-        return closed;
     }
 
     /// <summary>Works out the milestones the session has no event for.</summary>
@@ -225,7 +219,7 @@ public sealed partial class Campaign
                 _phases[i] = phase; changed = true;
                 if (phase == ScenarioEventPhase.Resolved) { State.Flags["seen." + events.States[i].Id] = "true"; Changed(); Signal("worldEvent", events.States[i].Id); }
             }
-            if (changed) foreach (string set in CloseEventSets(session)) Signal("eventsOver", set);
+            if (changed) foreach (string set in CloseEventSets(events.States)) Signal("eventsOver", set);
         }
         if (Craters(session) is var craters && craters != _craters)
         {
@@ -399,12 +393,13 @@ public sealed partial class Campaign
             if (!f.IsHome) return new(FlightOutcome.LeftOnSurface, 0, 0, aboard, Record.Crew.Length > 0 ? "The crew stays with the craft." : "");
             double far = Math.Clamp(f.DistanceFromHome / (Math.PI * f.Body.Radius), 0, 1);
             double fraction = Math.Min(.98, rules.RecoveryNear + (rules.RecoveryFar - rules.RecoveryNear) * Math.Sqrt(far) + .015 * BestLevel(Record.Crew, CrewRole.Pilot))
-                * Policy(s => s.Recovery) * (t.Condition == HullCondition.Damaged ? rules.DamagedRecovery : 1);
+                * Effect(s => s.Recovery) * (t.Condition == HullCondition.Damaged ? rules.DamagedRecovery : 1);
             fraction = Math.Clamp(fraction, 0, 1);
             var craft = session.Active.Loadout; double value = Math.Min(Record.Cost, Content.Parts.CostOf(craft));
             return new(FlightOutcome.Recovered, Math.Round(value * fraction), fraction, aboard, "");
         }
-        if (f.InOrbit || t.Orbit is { Eccentricity: >= 1 } && t.AltitudeDatum > f.AtmosphereTop || t.Orbit is null && t.AltitudeDatum > f.AtmosphereTop + f.Body.Radius)
+        bool amongMovingWorlds = session.Bodies.NBodyWindows.Count > 0 && Universe.SafePath(session.Vessel, session.Clock.CurrentSeconds) is not null;
+        if (f.InOrbit || amongMovingWorlds || t.Orbit is { Eccentricity: >= 1 } && t.AltitudeDatum > f.AtmosphereTop || t.Orbit is null && t.AltitudeDatum > f.AtmosphereTop + f.Body.Radius)
             return new(FlightOutcome.LeftInOrbit, 0, 0, aboard, Record.Crew.Length > 0 ? "The crew stays with the craft." : "");
         return new(FlightOutcome.Destroyed, 0, 0, aboard, "It is still falling. Walk away now and it is lost.");
     }
@@ -431,15 +426,22 @@ public sealed partial class Campaign
         PutAway(session);
         State.Record("maxAltitude", record.MaxAltitude); State.Record("maxSpeed", record.MaxSpeed); State.Count("flightSeconds", f.MissionSeconds); State.Count("landings", record.Landings.Count);
         if (preview.Outcome == FlightOutcome.Recovered) State.Count("recoveries");
-        if (preview.Outcome == FlightOutcome.Destroyed) State.Count("vesselsLost");
+        double lessons = 0;
+        if (preview.Outcome == FlightOutcome.Destroyed)
+        {
+            // Somebody who is learning to fly by crashing should still be getting somewhere.
+            if (record.Completed.Count == 0) lessons = Content.Rules.WreckScience * Math.Pow(Content.Rules.WreckRepeat, State.Statistics.GetValueOrDefault("vesselsLost"));
+            if (lessons < .1) lessons = 0; else AddScience(lessons);
+            State.Count("vesselsLost");
+        }
         var entry = new FlightLogEntry(record.Vessel, record.LaunchedAt, State.TimeSeconds, preview.Outcome, at, record.Crew, record.Cost, preview.Refund, science + record.ScienceSent, record.MaxAltitude, record.MaxSpeed, record.Completed.ToArray());
         State.Log.Add(entry);
         var context = f.Context(new("flightEnded", char.ToLowerInvariant(preview.Outcome.ToString()[0]) + preview.Outcome.ToString()[1..], preview.Fraction, at));
         Detach(); State.Flight = null; State.Session = null; State.QuietMonths = 0; Changed();
-        Trigger("flightEnded", context);
+        Trigger("flightEnded", context); CatchUp();
         DealContracts(); Settle();
         if (CanRequestRelief) Trigger("fundsLow", TriggerContext.About("", State.Funds));
-        return new(entry, preview.Refund, preview.Fraction, distance, science, crew, completed);
+        return new(entry, preview.Refund, preview.Fraction, distance, science, crew, completed) { Lessons = lessons };
     }
 
     /// <summary>The player has switched to another of our craft in the same world: its flight goes on, the other one waits.</summary>
@@ -481,13 +483,7 @@ public sealed partial class Campaign
             try { session.Controller.SetAttitude(vessel, vessel.Orientation, Vec3d.Zero); session.Controller.SwitchToRails(vessel); }
             catch (InvalidOperationException) { }
         }
-        // Craft can go down with a moon. Nobody dies off-screen: their crews saw it coming and left.
-        foreach (string gone in State.Vessels.Keys.Where(n => session.Crafts.All(c => c.VesselName != n || c.Condition == HullCondition.Destroyed)).ToArray())
-        {
-            foreach (string id in State.Vessels[gone].Crew) if (State.Crew.TryGetValue(id, out var c) && c.Status == CrewStatus.Away) { c.Status = CrewStatus.Ready; c.Vessel = null; }
-            State.Vessels.Remove(gone);
-        }
-        foreach (var (name, left) in State.Vessels.ToArray()) if (session.Controller.Vessels.First(v => v.Name == name) is var v && v.Parent.Name != left.Body) State.Vessels[name] = left with { Body = v.Parent.Name, Orbit = v.Orbit };
+        Settled(session.Crafts.Where(c => c.Condition != HullCondition.Destroyed).Select(session.VesselOf).ToArray());
         State.World = Universe.Keep(session.Save(), State.Vessels.Keys); State.WorldAt = State.TimeSeconds;
     }
 }

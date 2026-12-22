@@ -20,7 +20,7 @@ public class StockCraftTests
     [Fact]
     public void EveryStockCraftIsReadyToFlyAsDelivered()
     {
-        var designs = Game.Core.Vehicles.PartCatalog.StockCrafts(TestWorld.Content); Assert.Equal(8, designs.Count);
+        var designs = Game.Core.Vehicles.PartCatalog.StockCrafts(TestWorld.Content); Assert.Equal(11, designs.Count);
         foreach (var design in designs)
         {
             var compiled = DesignCompiler.Compile(design, CraftDesignTests.Catalog); Assert.True(compiled.CanFly, design.Name);
@@ -53,7 +53,7 @@ public class StockCraftTests
     }
 
     [Theory]
-    [InlineData("postcard", 300)] [InlineData("switchboard", 300)] [InlineData("dray-horse", 1000)] [InlineData("long-letter", 4000)]
+    [InlineData("postcard", 300)] [InlineData("switchboard", 300)] [InlineData("dray-horse", 1000)] [InlineData("long-letter", 4000)] [InlineData("sandpiper", 4000)] [InlineData("percheron", 2800)]
     public void LaunchersReachOrbitWithSomethingLeft(string id, double spare)
     {
         var (f, pilot, log) = Launch(id); Assert.True(pilot.Ascend()); Unharmed(f);
@@ -63,7 +63,7 @@ public class StockCraftTests
     }
 
     [Theory]
-    [InlineData("first-light")] [InlineData("charabanc")]
+    [InlineData("first-light")] [InlineData("charabanc")] [InlineData("omnibus")]
     public void CrewedCapsulesGoRoundAndComeBackWhole(string id)
     {
         var (f, pilot, log) = Launch(id); Assert.True(pilot.Ascend()); Assert.True(pilot.Return()); Unharmed(f);
@@ -83,6 +83,13 @@ public class StockCraftTests
         while (f.Active.Loadout.RemainingStages.FirstOrDefault() is { DeployInstanceIds: null }) { f.Stage(); for (int i = 0; i < 100; i++) pilot.Tick(); }
         Assert.True(pilot.Descend(60000), "re-entry"); Assert.Equal("Terra", f.Telemetry.BodyName); Unharmed(f);
         Assert.Equal(["Luna", "Terra"], log.Where(e => Arrival(e) && !e.Subject.Contains("debris")).Select(e => e.Data));
+    }
+
+    [Fact]
+    public void LongLetterWaitsInLowOrbitForItsWindowWithTheLightsOn()
+    {
+        var (f, pilot, log) = Launch("long-letter"); Assert.True(pilot.Ascend(97000)); f.ToggleSolarPanels(); f.WarpTo(f.Clock.CurrentSeconds + 80 * 21600); while (f.WarpTarget is not null) f.Tick();
+        Assert.DoesNotContain(log, e => e.Kind == FlightEventKind.PowerLost); Assert.True(f.Telemetry.HasControl);
     }
 
     [Fact]

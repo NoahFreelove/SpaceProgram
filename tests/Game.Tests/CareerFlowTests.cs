@@ -144,7 +144,7 @@ public sealed class CareerFlowTests : IDisposable
         var career = Begin(); var c = career.Campaign; if (policy is not null) c.State.Strategies.Add(policy);
         c.State.Active.Clear(); c.State.Completed["first-hop"] = new(0, "", Reward.None, 0, 1); career.Wait(40 * career.Calendar.DaySeconds);
         var contract = c.AvailableMissions.First(m => m.Kind == MissionKind.Contract && m.Bonus.Count == 0); c.Accept(contract.Id);
-        var said = CareerFlow.PayOf(c, contract, contract.Reward); Assert.Equal(contract.Reward.Funds * (policy is null ? 1 : 1.2), said.Funds, 6);
+        var said = c.PayFor(contract, contract.Reward); Assert.Equal(contract.Reward.Funds * (policy is null ? 1 : 1.2), said.Funds, 6);
         Launch(career); c.State.Active[contract.Id].Fulfilled = true; double before = c.State.Funds; c.Claim(contract.Id);
         Assert.Equal(before + said.Funds, c.State.Funds, 6);
     }
@@ -174,4 +174,49 @@ public sealed class CareerFlowTests : IDisposable
     public void SeedsThatAreNumbersAreUsedAsTheyAre(string text, ulong seed) => Assert.Equal(seed, CareerFlow.SeedOf(text));
     [Fact] public void SeedsThatAreWordsAlwaysMeanTheSame()
     { Assert.Equal(CareerFlow.SeedOf("marmalade"), CareerFlow.SeedOf("marmalade")); Assert.NotEqual(CareerFlow.SeedOf("marmalade"), CareerFlow.SeedOf("Marmalade")); }
+
+    // ---- the last act and the running costs ------------------------------
+
+    /// <summary>A career of the real game that has just been asked what to do about the Visitor.</summary>
+    private Career AskedAboutTheVisitor()
+    {
+        var career = Career.Begin(Game.Core.Content.ContentDatabase.LoadDefault(), _store, "Meridian", 5); var c = career.Campaign; c.State.Funds = 5e5; c.State.Act = 4;
+        foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+        var parts = new PartCatalog(c.Content.Database); c.EndFlight(c.BeginFlight(new(parts.Build(Probe), "Hopper")));
+        c.Played("first-hop", "first-light", "weather-station", "what-to-say", "past-the-last-light", "somewhere-to-put-the-kettle", "first-sight"); return career;
+    }
+
+    [Fact]
+    public void EveryBillHasItsNameInTheLedger()
+    {
+        var career = AskedAboutTheVisitor(); var c = career.Campaign; int before = career.Journal.Ledger.Count; double funds = c.State.Funds;
+        Assert.Null(career.Do("", () => c.Choose("the-last-window", "push-luna"))); Assert.Null(career.Do("", () => c.Choose("the-roof", "sell-it")));
+        Assert.Contains(career.Journal.Ledger, l => l is { Text: "The Roof", Amount: 90000 });
+        Assert.Null(career.Do("", () => c.OpenFacility("desmonds-ring"))); career.Wait(c.Content.Rules.YearMonths * c.Content.Rules.MonthDays * Units.DaySeconds);
+        var since = career.Journal.Ledger.Skip(before).ToArray(); Assert.Equal(c.State.Funds - funds, since.Sum(l => l.Amount), 3);
+        Assert.Contains(since, l => l is { Text: "Monthly grant", Amount: > 0 }); Assert.Contains(since, l => l is { Text: "Desmond's Ring", Amount: < 0 });
+        Assert.Contains(since, l => l is { Text: "Returned to the Treasury", Amount: < 0 }); Assert.DoesNotContain(since, l => l is { Text: "Monthly grant", Amount: < 0 });
+    }
+
+    [Fact]
+    public void WhatTheScreensPromiseIsWhatIsCharged()
+    {
+        var career = AskedAboutTheVisitor(); var c = career.Campaign; var request = CareerFlow.RequestFor(career); var craft = new PartCatalog(c.Content.Database).Build(Probe);
+        double Shown() => request.Price!(CraftEditor.Measure(craft.Assembly)); double plain = Shown(); c.OpenFacility("long-shed"); Assert.True(Shown() < plain);
+        Assert.Equal(c.CostOf(craft), Shown(), 0);
+        var job = c.AvailableMissions.First(m => m.Kind == MissionKind.Contract && m.Reward.Funds > 0); double pay = c.PayFor(job, job.Reward).Funds;
+        c.State.Reputation = 100; c.OpenFacility("evening-relay"); Assert.Equal(pay * 1.25, c.PayFor(job, job.Reward).Funds, 6);
+    }
+
+    [Fact]
+    public void ThePathsOfTheLastActSayWhatTheyCostAndWhenTheyAreDue()
+    {
+        var career = AskedAboutTheVisitor(); var c = career.Campaign; var window = c.ActiveMissions.Single(m => m.Id == "the-last-window");
+        Assert.True(window.IsDated); Assert.Equal(60 * Units.DaySeconds, c.DueDate(window)!.Value - c.State.TimeSeconds, 0); Assert.Equal("the-last-window", Goals.Of(c)[0].Mission);
+        Assert.Null(career.Do("", () => c.Choose("the-last-window", "go-and-meet-it"))); var alongside = c.AvailableMissions.Single(m => m.Id == "alongside");
+        Assert.Equal(820 * Units.DaySeconds, c.DueDate(alongside)!.Value - c.State.TimeSeconds, 0);
+        c.State.Funds = alongside.Cost - 1; Assert.False(c.CanAccept("alongside")); Assert.NotNull(career.Do(alongside.Title, () => c.Accept("alongside"))); Assert.DoesNotContain("alongside", c.State.Active.Keys);
+        c.State.Funds = alongside.Cost; Assert.Null(career.Do(alongside.Title, () => c.Accept("alongside"))); Assert.Contains(career.Journal.Ledger, l => l.Text == alongside.Title && l.Amount == -alongside.Cost);
+        c.State.Flags["window-flown"] = "true"; c.Changed(); career.Wait(Units.DaySeconds); var goal = Goals.Of(c).Single(g => g.Mission == "closest-approach"); Assert.Contains("836 days", goal.Detail);
+    }
 }

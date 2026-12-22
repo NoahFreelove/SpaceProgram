@@ -4,8 +4,10 @@
     { "speaker": "okafor", "text": "Seventy kilometres. There is no air there at all." },
     { "speaker": "halloran", "text": "Sorry, is this channel open? The stars don't twinkle up there, they just stay still, and I've never once had them stay still." } ] },
   { "id": "space", "on": "space", "speaker": "okafor", "priority": 1, "cooldown": 300, "say": [
-    "You are out of the air. The controls will feel lazy; they are telling you the truth." ] },
-  { "id": "space-varga", "on": "space", "speaker": "varga", "priority": 1, "cooldown": 300, "say": [ "In space! Things I tightened by hand are in space, you will understand if I need a minute." ] },
+    "You are out of the air. The controls will feel lazy; they are telling you the truth.",
+      "That is the last of the air. From here the view is free, and everything else is propellant." ] },
+  { "id": "space-varga", "on": "space", "speaker": "varga", "priority": 1, "cooldown": 300, "say": [ "In space! Things I tightened by hand are in space, you will understand if I need a minute.",
+      "Everybody says 'space' as if it is a place. It is where I cannot reach it with a spanner." ] },
   { "id": "space-crew-first", "on": "space", "when": { "crewed": true }, "once": true, "priority": 4, "speaker": "okafor", "say": [ "That is one of ours, above the sky. Write down where you were standing." ] },
   { "id": "space-cass", "on": "space", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 300, "say": [ "Pencil's floating.", "Curved. Always wondered." ] },
   { "id": "orbit-first", "on": "orbit", "when": { "body": "Terra" }, "once": true, "priority": 3, "exchange": [
@@ -13,11 +15,14 @@
     { "speaker": "varga", "text": "Engine off. Engine off and it stays?" },
     { "speaker": "okafor", "text": "It stays, Tomasz." } ] },
   { "id": "orbit", "on": "orbit", "when": { "body": "Terra" }, "speaker": "okafor", "priority": 1, "cooldown": 300, "say": [
-    "You are up, and you will stay up. Take a minute to look at it." ] },
+    "You are up, and you will stay up. Take a minute to look at it.",
+      "That is an orbit. You may stop working now. It will not.",
+      "Both ends of the path are clear of the air. Leave it be, and it will still be there at breakfast." ] },
   { "id": "orbit-ash", "on": "orbit", "when": { "body": "Terra", "min": { "flights": 8 } }, "speaker": "pemberton-ash", "priority": 0, "cooldown": 1800, "say": [
     "I am told it now goes round for ever without further expenditure. I wish to understand why the rest of the building cannot.", "It passes over the Treasury at ten past nine. I intend to be at the window, looking unconcerned." ] },
   { "id": "orbit-cass", "on": "orbit", "when": { "aboard": "rendell", "body": "Terra" }, "speaker": "rendell", "priority": 1, "cooldown": 300, "say": [ "Falling. Missing. Good.", "Can see the cape. Can see the fence." ] },
-  { "id": "orbit-luna", "on": "orbit", "when": { "body": "Luna" }, "speaker": "okafor", "priority": 2, "cooldown": 300, "say": [ "Orbit at Luna. We will lose you behind her for part of each lap, and we will not enjoy it." ] },
+  { "id": "orbit-luna", "on": "orbit", "when": { "body": "Luna" }, "speaker": "okafor", "priority": 2, "cooldown": 300, "say": [ "Orbit at Luna. We will lose you behind her for part of each lap, and we will not enjoy it.",
+      "You are in orbit at Luna. There is no weather to hurry you, so do not let anybody here do it." ] },
   { "id": "orbit-luna-first", "on": "orbit", "when": { "body": "Luna" }, "once": true, "priority": 3, "exchange": [
     { "speaker": "okafor", "text": "Captured. We have something in orbit of Luna." },
     { "speaker": "halloran", "text": "I've just gone outside to look. You can't see it, obviously, but I looked for quite a while." } ] },
@@ -25,12 +30,15 @@
     { "speaker": "halloran", "text": "It's hyperbolic! It's not coming back, in the good way." },
     { "speaker": "varga", "text": "There is a good way?" } ] },
   { "id": "escape", "on": "escape", "speaker": "okafor", "priority": 1, "cooldown": 600, "say": [ "You have left Terra. Everything now is a matter of arithmetic and waiting.", "Escape confirmed. Please write." ] },
-  { "id": "burn-done", "on": "maneuverComplete", "speaker": "okafor", "priority": 1, "cooldown": 120, "say": [ "Burn complete. Residuals are small enough to be polite about.", "That is the burn. Leave it alone now." ] },
+  { "id": "burn-done", "on": "maneuverComplete", "speaker": "okafor", "priority": 1, "cooldown": 120, "say": [ "Burn complete. Residuals are small enough to be polite about.", "That is the burn. Leave it alone now.",
+      "Shut down, on the number. I have circled it.",
+      "Good burn. The next thing to do is nothing, for some time." ] },
   // ---- arriving elsewhere ----
   { "id": "luna-first", "on": "enteredBody", "when": { "subject": "Luna" }, "once": true, "priority": 3, "exchange": [
     { "speaker": "okafor", "text": "You are falling towards Luna now, and no longer towards us. I noticed it on the plot before I felt anything about it." },
     { "speaker": "halloran", "text": "In about an hour you'll see the side nobody's seen. Could you, um, describe it, in case the camera doesn't work?" } ] },
-  { "id": "luna-again", "on": "enteredBody", "when": { "subject": "Luna" }, "speaker": "okafor", "priority": 1, "cooldown": 900, "say": [ "Luna has you. Plan your next burn before you go round the back." ] },
+  { "id": "luna-again", "on": "enteredBody", "when": { "subject": "Luna" }, "speaker": "okafor", "priority": 1, "cooldown": 900, "say": [ "Luna has you. Plan your next burn before you go round the back.",
+      "Luna again. The canteen has stopped going quiet for it. I am choosing to be pleased." ] },
   { "id": "home-again", "on": "enteredBody", "when": { "subject": "Terra" }, "speaker": "okafor", "priority": 1, "cooldown": 600, "say": [ "You are back in Terra's hands. Watch the periapsis on the way in.", "Falling home. We have put the lights on." ] },
   { "id": "home-again-cass", "on": "enteredBody", "when": { "subject": "Terra", "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 600, "say": [ "There it is. Small." ] },
   { "id": "into-the-dark", "on": "enteredBody", "when": { "subject": "Sun" }, "once": true, "priority": 3, "exchange": [
@@ -53,7 +61,8 @@
   { "id": "sable-arrive", "on": "enteredBody", "when": { "subject": "Sable" }, "once": true, "priority": 3, "exchange": [
     { "speaker": "halloran", "text": "That's Sable, and the Sun's the bright one behind you. There's one more name after this, and then there aren't any." },
     { "speaker": "okafor", "text": "Then take the reading, please, and we will see about that." } ] },
-  { "id": "arrive-other", "on": "enteredBody", "speaker": "okafor", "priority": 1, "cooldown": 600, "say": [ "New body on the plot. Slow down if you are staying." ] },
+  { "id": "arrive-other", "on": "enteredBody", "speaker": "okafor", "priority": 1, "cooldown": 600, "say": [ "New body on the plot. Slow down if you are staying.",
+      "You are under somebody else's gravity now. Mind the furniture." ] },
 
   // ---- the quiet parts ----
   { "id": "quiet-okafor", "on": "quiet", "speaker": "okafor", "priority": 0, "cooldown": 900, "say": [
@@ -65,7 +74,8 @@
   { "id": "quiet-halloran-late", "on": "quiet", "when": { "min": { "act": 3 } }, "speaker": "halloran", "priority": 0, "cooldown": 1200, "say": [
     "I checked it again. It's still coming, I don't know why I thought it might not be.", "I found a chart from six hundred years ago with a gap in just the right place. They'd drawn a little question mark." ] },
   { "id": "quiet-ash", "on": "quiet", "speaker": "pemberton-ash", "priority": 0, "cooldown": 1800, "say": [
-    "I have calculated the cost of this flight per lap, and it is improving. Do go round again." ] },
+    "I have calculated the cost of this flight per lap, and it is improving. Do go round again.",
+      "I came down to ask how long this will take, and somebody handed me a biscuit. I have been here for two hours." ] },
   { "id": "quiet-cass", "on": "quiet", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 0, "cooldown": 700, "say": [
     "Lightning down there. Whole coast of it.", "Seventeen sunrises. Stopped counting.", "Used to fly mail under that cloud.", "Nobody's said anything for an hour. Lovely." ] },
   { "id": "quiet-duo", "on": "quiet", "when": { "aboard": "rendell" }, "priority": 0, "cooldown": 2400, "exchange": [
@@ -81,12 +91,34 @@
   { "id": "quiet-luna", "on": "quiet", "when": { "body": "Luna" }, "speaker": "halloran", "priority": 0, "cooldown": 900, "say": [ "You're over the plain that used to be a lake. On paper, I mean.", "She's four and a half billion years old and we've known her back for about a week." ] },
 
   // ---- doing the work ----
-  { "id": "power-lost", "on": "powerLost", "priority": 2, "speaker": "okafor", "say": [ "We have lost the signal. Either the battery is flat, or it has nothing left to say to us." ] },
-  { "id": "power-back", "on": "powerRestored", "priority": 2, "speaker": "varga", "say": [ "It is awake! It is embarrassed, but it is awake." ] },
+  { "id": "power-lost", "on": "powerLost", "priority": 2, "speaker": "okafor", "say": [ "We have lost the signal. Either the battery is flat, or it has nothing left to say to us.",
+      "No signal. If anyone is in a position to turn the panels towards the Sun, now would be the time." ] },
+  { "id": "power-back", "on": "powerRestored", "priority": 2, "speaker": "varga", "say": [ "It is awake! It is embarrassed, but it is awake.",
+      "There it is! Do not ask it where it has been." ] },
   { "id": "science", "on": "science", "speaker": "halloran", "priority": 0, "cooldown": 150, "say": [
-    "Oh, that's good. That's really clean.", "Hm! That's either interesting or a loose wire.", "Lovely. Could you do that again somewhere completely different?", "That's going straight on the wall, next to the other one I don't understand." ] },
+    "Oh, that's good. That's really clean.", "Hm! That's either interesting or a loose wire.", "Lovely. Could you do that again somewhere completely different?", "That's going straight on the wall, next to the other one I don't understand.",
+      "I'm writing this down on my arm, I've left the notebook in the, never mind, keep going.",
+      "That's not what I expected. That's so much better than what I expected." ] },
   { "id": "science-first", "on": "science", "once": true, "priority": 2, "speaker": "halloran", "say": [ "That's our first actual data! You can radio some of it home now, or carry it back and I get all of it." ] },
   { "id": "science-ostrander", "on": "science", "when": { "missions": ["sounding"] }, "speaker": "ostrander", "priority": 0, "cooldown": 2400, "say": [ "The Institute obtained an equivalent figure last spring, and did not feel the need to go outside." ] },
   { "id": "objectives-done", "on": "objectivesComplete", "speaker": "okafor", "priority": 2, "cooldown": 20, "say": [ "That is what we came for. Anything further is a bonus, so do not break anything for it.", "Primary objective met. The rest is discretionary; coming home is not." ] },
-  { "id": "objective-met", "on": "objectiveMet", "speaker": "okafor", "priority": 0, "cooldown": 60, "say": [ "Ticked. In ink." ] }
+  { "id": "objective-met", "on": "objectiveMet", "speaker": "okafor", "priority": 0, "cooldown": 60, "say": [ "Ticked. In ink.",
+      "That is one of them. I have a pencil ready for the rest.",
+      "Done, and logged, and underlined once." ] },
+  { "id": "morsel-arrive", "on": "enteredBody", "when": { "subject": "Morsel" }, "priority": 2, "once": true, "speaker": "halloran", "say": [ "This is the poor thing. It goes round Goliath in a day and a bit, and Goliath leans on it the whole way." ] },
+  { "id": "pebble-arrive", "on": "enteredBody", "when": { "subject": "Pebble" }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "varga", "text": "Twenty-four kilometres across. My uncle had a farm." },
+      { "speaker": "rendell", "text": "Could jump off it." },
+      { "speaker": "okafor", "text": "Nobody is to jump off it." } ] },
+  { "id": "dray-arrive", "on": "enteredBody", "when": { "subject": "Dray" }, "priority": 2, "once": true, "speaker": "adeyemi", "say": [ "Dray is mostly corners. I have never drawn a moon that had a profile before." ] },
+  { "id": "anvil-arrive", "on": "enteredBody", "when": { "subject": "Anvil" }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "varga", "text": "Anvil! Iron, right the way through. If I had been a planet I would have been this one." },
+      { "speaker": "pemberton-ash", "text": "I have been asked to put a value on it. I ran out of paper, and then I ran out of names for the numbers." } ] },
+  { "id": "waif-arrive", "on": "enteredBody", "when": { "subject": "Waif" }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "halloran", "text": "She's going round the wrong way. You read it for years, and then you're coming in beside her and everything else is going past." },
+      { "speaker": "okafor", "text": "Something did that to her, a long time ago. Look after her while you are there." } ] },
+  { "id": "hush-arrive", "on": "enteredBody", "when": { "subject": "Hush" }, "priority": 3, "once": true, "exchange": [
+      { "speaker": "halloran", "text": "That's Hush. That's the last one. There isn't a name after this." },
+      { "speaker": "okafor", "text": "How does it look?" },
+      { "speaker": "halloran", "text": "Small. It looks like it wasn't expecting anybody." } ] }
 ]

@@ -633,8 +633,9 @@ public sealed partial class SimulationModeController
             if (window is not null)
             {
                 // Moving Hill spheres need the same exact-tick safety net
-                // regardless of the caller's requested partition.
-                if (_vessels.Count > 0 || AnyPhysicsDebris) chunk = Math.Min(chunk, 1);
+                // regardless of the caller's requested partition. A LANDED
+                // vessel is analytic in its body's frame and needs none.
+                if (AnyPhysicsVessel || AnyPhysicsDebris) chunk = Math.Min(chunk, 1);
                 chunk = window.Prepare(checked(_clock.TickCount + chunk)) - _clock.TickCount;
                 if (chunk <= 0)
                 {
@@ -729,7 +730,7 @@ public sealed partial class SimulationModeController
         _workChunks++;
         double dt = _clock.FixedDeltaTime;
         long startTick = _clock.TickCount;
-        if (window is not null && (_vessels.Count > 0 || AnyPhysicsDebris)) window.PrepareGravityFrames(startTick);
+        if (window is not null && (AnyPhysicsVessel || AnyPhysicsDebris)) window.PrepareGravityFrames(startTick);
 
         // Debris broadphase (design record §9.4, addendum §4/B7), run at the
         // CHUNK boundary, before anything integrates: it reads every physics

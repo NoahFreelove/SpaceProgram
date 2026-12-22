@@ -68,12 +68,29 @@ internal sealed partial class NBodyForceModel
         }
     }
 
+    // One tick asks for the same instant again and again: a Hill radius for each promoted body,
+    // the last gravity frame, and then the first frame of the next tick.
+    private readonly (double Time, OrbitalState[] States)[] _solved = new (double, OrbitalState[])[4];
+    private int _oldest;
+
+    /// <summary>Parent-relative states of the bodies still on rails; zero for all others.</summary>
+    private OrbitalState[] RailsAt(double time)
+    {
+        foreach (var known in _solved) if (known.States is not null && known.Time == time) return known.States;
+        var states = _solved[_oldest].States ?? new OrbitalState[_bodies.Length];
+        for (int i = 0; i < states.Length; i++)
+            if (_promoted[i] < 0 && _parent[i] >= 0) states[i] = OrbitalMechanics.ToStateVectors(_orbits[i]!.Value, time);
+        _solved[_oldest] = (time, states); _oldest = (_oldest + 1) % _solved.Length;
+        return states;
+    }
+
     private void FillPositions(double time, double[] local, Vec3d origin)
     {
+        var rails = RailsAt(time);
         for (int i = 0; i < _bodies.Length; i++)
             _positions[i] = _promoted[i] >= 0 ? AdaptiveNBodySolver.Read(local, _promoted[i] * 6)
                 : _parent[i] < 0 ? -origin
-                : _positions[_parent[i]] + OrbitalMechanics.ToStateVectors(_orbits[i]!.Value, time).Position;
+                : _positions[_parent[i]] + rails[i].Position;
     }
 
     internal double HillRadius(CelestialBody body, double time, double[] rootState)

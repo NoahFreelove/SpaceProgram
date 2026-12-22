@@ -17,7 +17,7 @@ internal readonly record struct FlightSignal(string Name, string Subject, double
 internal sealed class FlightFacts(FlightSession session, FlightRecord record, PartIndex parts, CampaignState state, LaunchSite home)
 {
     private readonly Dictionary<PartSelector, int> _partCounts = new(ReferenceEqualityComparer.Instance);
-    private CraftLoadout? _countedFor;
+    private CraftLoadout? _countedFor, _seatedFor; private int _seats;
 
     internal FlightTelemetry Telemetry => session.Telemetry;
     internal CelestialBody Body => session.Vessel.Parent;
@@ -42,6 +42,16 @@ internal sealed class FlightFacts(FlightSession session, FlightRecord record, Pa
     internal string Flag(string name) => state.Flag(name);
 
     internal int CrewCount(CrewRole? role) => role is null ? record.Crew.Length : record.Crew.Count(id => state.Crew.TryGetValue(id, out var c) && c.Role == role);
+
+    internal int FreeSeats
+    {
+        get
+        {
+            var loadout = session.Active.Loadout;
+            if (!ReferenceEquals(_seatedFor, loadout)) { _seatedFor = loadout; _seats = parts.SeatsOf(loadout); }
+            return _seats - record.Crew.Length;
+        }
+    }
 
     internal int PartCount(PartSelector selector)
     {

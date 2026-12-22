@@ -3502,3 +3502,46 @@ near the ground are 0.76 m (Luna) and 1.14 m (Terra).
   moon's own plane. The original band around the current distance has no positive-mass
   solution for Luna after the Visitor has bent its orbit (0 of 24 start dates, with the
   set's own seed and band); the settled form solves all 80 dates tried.
+
+## §73 — Encounters on open and very long orbits (2026-12-22)
+
+- The §18 scan ran to an infinite horizon for a craft escaping the root, so it never
+  returned: a fly-by of Goliath that threw a craft out of the system froze the map, and
+  the controller with it. Orbits with e > 0.9 that reach beyond a child's apoapsis plus its
+  sphere of influence are now scanned only while inside that radius, whose crossing times
+  are analytic. The first tick inside is still found by the same bisection. Orbits with
+  e <= 0.9 keep the original unbroken grid and are bit-identical.
+- A child on an open orbit, or inside an n-body window, has no such radius. An endless
+  search for one stops after 1e9 s, by which time an intruder has left.
+
+## §74 — Encounters with nobody at the controls (2026-12-22)
+
+- Inside an n-body window the controller advanced one tick at a time, and prepared gravity
+  frames for the integrator, whenever the world held any vessel at all. Both now depend on a
+  vessel or debris particle actually being integrated. A LANDED vessel is analytic in its
+  body's frame and takes no force from the window; its state and the bodies' are bit-identical
+  either way (NBodyWindowTests.ALandedVesselDoesNotChangeHowAnEncounterIsStepped).
+- When the campaign lets time pass at the office, craft on RAILS sit an encounter out: they are
+  taken from the saved world before the window opens and put back on the same elements when it
+  closes, or dropped with a parent that did not survive. This is an approximation, and only
+  used with no session open: their orbits miss the tide of a body at half of Terra's mass
+  passing 12 Mm away. In flight every craft is integrated through the window as before. A day
+  and a half of encounter costs about a second instead of twenty.
+- The same holds when the wait begins inside the window. A craft left in PHYSICS there is set
+  aside on its osculating conic if that stays inside the parent's sphere of influence and above
+  its physics altitude, is put back at the present point of it, and returns to RAILS through
+  SwitchToRails once the window has closed. All others are integrated.
+- The force model remembers the parent-relative states of the rails bodies for the last four
+  instants. One tick used to solve Kepler's equation for the whole system six times (a Hill
+  radius for each promoted body, three gravity frames) for two new instants. States are pure
+  functions of time, so nothing changes in the last bit: saves after the Visitor's passage with
+  0, 2 and 3 other craft hash the same before and after.
+
+## §75 — Transfer planning (2026-12-22)
+
+- Windows come from a grid over departure and flight time (Lambert, universal variables),
+  refined at the best cell; burns are then solved against the simulation's own patched-conic
+  prediction, so an accepted plan arrives where the map says it will. Tested by flying it:
+  tests/Game.Tests/TransferPlannerTests.cs and CampaignVoyageTests.cs.
+- With a deadline (`arriveBy`) cells that arrive later are not considered. Bodies on open orbits
+  need one: the best transfer to them without it is usually after they have left.

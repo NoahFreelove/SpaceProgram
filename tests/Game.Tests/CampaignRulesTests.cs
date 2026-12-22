@@ -15,20 +15,7 @@ public sealed class CampaignRulesTests
 {
     private static readonly string[] Probe = ["command-XS", "tank-XS", "starter-XS"], Capsule = ["command-S", "tank-S", "starter-S"];
 
-    /// <summary>The stand-in world plus one extra pack of content.</summary>
-    private static ContentDatabase With(params (string Path, string Text)[] files)
-    {
-        string root = Directory.CreateTempSubdirectory("spaceprogram-rules-").FullName;
-        try
-        {
-            CampaignWorld.WriteWorld(root);
-            foreach (var (path, text) in files.Append(("pack.json", """{ "id": "zz-test", "name": "Test", "version": "1" }""")))
-            { string full = Path.Combine(root, "zz-test", path); Directory.CreateDirectory(Path.GetDirectoryName(full)!); File.WriteAllText(full, text); }
-            return ContentDatabase.LoadDefault(root);
-        }
-        finally { Directory.Delete(root, true); }
-    }
-    private static Campaign With(string missions) => Ready(Campaign.New(With(("missions/test.json", missions))));
+    private static Campaign With(string missions) => Ready(Campaign.New(CampaignWorld.With(("missions/test.json", missions))));
     private static Campaign Ready(Campaign c) { c.State.Funds = 1e6; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id); return c; }
     private static string Mission(string id, string rest) => $$"""{ "id": "{{id}}", "title": "{{id}}", "giver": "okafor", "briefing": [ "x" ], {{rest}} }""";
     private static FlightSession Orbit(Campaign c, string[]? parts = null, params string[] crew) => Launch(c, CampaignWorld.Stack(parts ?? Capsule), crew);
@@ -127,7 +114,7 @@ public sealed class CampaignRulesTests
               { "id": "too-late", "title": "Too Late", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "land", "body": "rime" } ] },
               { "id": "piece", "title": "Piece", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "land", "body": "rime minor" } ] } ]
             """;
-        var c = Ready(Campaign.New(With(("missions/test.json", Missions), ("events/snap.json", Events)))); c.Accept("watch"); c.Accept("visit"); Assert.DoesNotContain(c.AvailableMissions, m => m.Id == "piece");
+        var c = Ready(Campaign.New(CampaignWorld.With(("missions/test.json", Missions), ("events/snap.json", Events)))); c.Accept("watch"); c.Accept("visit"); Assert.DoesNotContain(c.AvailableMissions, m => m.Id == "piece");
         var s = Orbit(c); int bodies = s.System.Bodies.Count; Run(c, s, 4);
         Assert.Equal(bodies, s.System.Bodies.Count); Assert.DoesNotContain(s.System.Bodies, b => b.Name == "Rime");
         Assert.Contains("watch", c.State.Completed.Keys); Assert.Equal("true", c.State.Flags["lost.Rime"]);
@@ -144,7 +131,7 @@ public sealed class CampaignRulesTests
             { "id": "rock", "name": "Rock", "events": [ { "id": "rock-lands", "unlessFlag": "rock-deflected", "trigger": { "type": "atTime", "seconds": 3 }, "effects": [
               { "type": "addCrater", "target": "Luna", "direction": [ 1, 0, 0 ], "radiusMeters": 900, "depthMeters": 100, "rimHeightMeters": 20 } ] } ] }
             """;
-        var c = Ready(Campaign.New(With(("events/rock.json", Events), ("missions/test.json", "[" + Mission("call", "\"onAccept\": [ { \"type\": \"startEvents\", \"id\": \"rock\" } ], \"objectives\": [ { \"type\": \"orbit\", \"minPeriapsis\": 1e9 } ]") + ","
+        var c = Ready(Campaign.New(CampaignWorld.With(("events/rock.json", Events), ("missions/test.json", "[" + Mission("call", "\"onAccept\": [ { \"type\": \"startEvents\", \"id\": \"rock\" } ], \"objectives\": [ { \"type\": \"orbit\", \"minPeriapsis\": 1e9 } ]") + ","
             + Mission("push", "\"onComplete\": [ { \"type\": \"setFlag\", \"name\": \"rock-deflected\" } ], \"objectives\": [ { \"type\": \"altitude\", \"min\": 1000 } ]") + "]"))));
         c.Accept("call"); var s = Orbit(c); Run(c, s, 1); if (deflect) c.Accept("push"); Run(c, s, 5);
         Assert.Equal(craters, s.System["Luna"].Craters.Count); Assert.Equal(craters == 1, c.State.Flags.ContainsKey("seen.rock-lands"));
@@ -200,7 +187,7 @@ public sealed class CampaignRulesTests
     [InlineData("""{ "type": "all", "of": [ { "type": "mach", "min": 1 }, { "type": "land", "place": { "radius": 5 } } ] }""", "objectives[0].of[1].place")]
     public void AModdersMistakeIsExplainedWithItsFileAndPath(string objective, string expected)
     {
-        var content = With(("missions/oops.json", "[" + Mission("oops", $"\"objectives\": [ {objective} ]") + "]")); var campaign = Campaign.New(content);
+        var content = CampaignWorld.With(("missions/oops.json", "[" + Mission("oops", $"\"objectives\": [ {objective} ]") + "]")); var campaign = Campaign.New(content);
         Assert.Null(campaign.Find("oops")); Assert.NotNull(campaign.Find("first-hop"));
         var problems = ContentValidation.Run(content).Select(p => p.ToString()).ToArray();
         Assert.Contains(problems, p => p.Contains(expected, StringComparison.Ordinal) && p.Contains("oops", StringComparison.Ordinal));
@@ -256,7 +243,7 @@ public sealed class CampaignRulesTests
     {
         string Ending(params (string Mission, string Choice)[] choices)
         {
-            var c = CampaignWorld.Rich(); c.State.Act = 4; c.State.Reputation = 400;
+            var c = CampaignWorld.Rich(); c.EndFlight(Orbit(c)); c.State.Act = 4; c.State.Reputation = 400;
             foreach (var (mission, choice) in choices) { c.State.Opened.Add(mission); c.State.Closed.Remove(mission); c.Changed(); c.Settle(); if (!c.State.Active.ContainsKey(mission)) c.Accept(mission); Assert.False(string.IsNullOrWhiteSpace(c.Choose(mission, choice))); }
             // A decision may show only through the flights it leads to.
             foreach (var next in c.Content.Missions.Values.Where(m => c.State.Opened.Contains(m.Id) && m.Root is not null).ToArray())

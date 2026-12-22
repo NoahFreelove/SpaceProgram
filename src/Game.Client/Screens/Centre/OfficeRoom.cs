@@ -8,10 +8,10 @@ using ImGuiNET;
 
 namespace Game.Client.Screens.Centre;
 
-/// <summary>The director's office: the accounts, the standing orders, the letters in the drawer and the book of records.</summary>
+/// <summary>The director's office: the accounts, the works that have to be kept running, the standing orders, the letters in the drawer and the book of records.</summary>
 internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
 {
-    private static readonly string[] Names = ["Accounts", "Policy", "Letters", "Logbook"];
+    private static readonly string[] Names = ["Accounts", "Works", "Policy", "Letters", "Logbook"];
     private int _tab; private string? _letter;
     internal override Place Place => Place.Office;
     internal override string Host => "pemberton-ash";
@@ -22,8 +22,11 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
         (min, size) = WithHost(min, size); var bar = Kit.BeginPanel("drawers", min, new(size.X, 42));
         _tab = Tabs(bar, min + new Vector2(4, 4), Names.Select(n => (n, 0)).ToArray(), _tab); Kit.EndPanel();
         min.Y += 42 + Gap; size.Y -= 42 + Gap;
-        switch (_tab) { case 0: DrawAccounts(min, size); break; case 1: DrawPolicies(min, size); break; case 2: DrawLetters(min,
-            size); break; default: DrawLogbook(min, size); break; }
+        switch (_tab)
+        {
+            case 0: DrawAccounts(min, size); break; case 1: DrawWorks(min, size); break; case 2: DrawPolicies(min, size); break;
+            case 3: DrawLetters(min, size); break; default: DrawLogbook(min, size); break;
+        }
     }
 
     // ---- accounts -------------------------------------------------------
@@ -60,11 +63,27 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
             Theme.Color(Campaign.State.Funds < rules.ReliefBelow ? Theme.Warning : Theme.Text));
         y += 66;
         void Row(string label, string value, Vector4? color = null) => y = Kit.Row(canvas, new(x, y), width, label, value, color);
-        Row("Monthly grant", Career.Money(Campaign.MonthlyGrant));
+        Row("Monthly grant", Career.Money(Campaign.MonthlyGrant)); double bills = Campaign.MonthlyUpkeep;
+        if (bills > 0)
+        {
+            Row("Bills for the works", $"−{Career.Money(bills)}", bills > Campaign.MonthlyGrant ? Theme.Warning : null);
+            Row("A month brings", (bills > Campaign.MonthlyGrant ? "−" : "+") + Career.Money(Math.Abs(Campaign.MonthlyGrant - bills)),
+                bills > Campaign.MonthlyGrant ? Theme.Warning : null);
+        }
         Row("Next one in", Career.Calendar.Duration(Campaign.State.NextGrantAt - Campaign.State.TimeSeconds));
         double S(string name) => Campaign.State.Statistics.GetValueOrDefault(name);
-        Row("Earned so far", Career.Money(S("fundsEarned"))); Row("Spent on craft", Career.Money(S("fundsSpent")));
+        Row("Earned so far", Career.Money(S("fundsEarned"))); Row("Spent so far", Career.Money(S("fundsSpent")));
         y += 10; canvas.Rule(new(x, y), width, Theme.Color(Theme.Line)); y += 14;
+        if (Campaign.Agenda.FirstOrDefault(e => e.Kind == AgendaKind.YearEnd) is { } closing)
+        {
+            canvas.Label(new(x, y), "When the books close", Theme.Color(Theme.Dim)); y += 18;
+            Row("In", Career.Calendar.Duration(closing.AtSeconds - Campaign.State.TimeSeconds)); Row("May be kept", Career.Money(Campaign.CarryOver));
+            Row("The Treasury takes back", Career.Money(Campaign.Reclaimed), Campaign.Reclaimed > 0 ? Theme.Warning : null);
+            y = Paper.Write(canvas, Fonts.Small, new(x, y + 6), width, Campaign.Reclaimed > 0
+                ? $"{rules.Reclaim * 100:0}% of whatever is above that sum goes back. A rocket on the pad is not money in the account."
+                : "Nothing goes back as things stand.", Campaign.Reclaimed > 0 ? Theme.Warning : Theme.Dim, 17) + 12;
+            canvas.Rule(new(x, y), width, Theme.Color(Theme.Line)); y += 14;
+        }
         int quiet = rules.GrantMonths - Campaign.State.QuietMonths;
         y = Paper.Write(canvas, Fonts.Small, new(x, y), width, quiet > 0
             ? $"The grant grows with reputation. It shrinks to a token if nothing flies for {rules.GrantMonths} months."
@@ -108,6 +127,52 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
         canvas.Path(line.ToArray(), Theme.Color(Paper.Blue), 2); canvas.Disc(line[^1], 4, Theme.Color(Paper.Blue));
         canvas.Text(Fonts.Small, new(min.X, max.Y + 12), Date(start), Theme.Color(Paper.Faded), new(0, .5f));
         canvas.Text(Fonts.Small, new(max.X, max.Y + 12), "Today", Theme.Color(Paper.Faded), new(1, .5f));
+    }
+
+    // ---- works ----------------------------------------------------------
+
+    /// <summary>What is built and has to be paid for every month, what could be, and what will be possible one day.</summary>
+    private void DrawWorks(Vector2 min, Vector2 size)
+    {
+        var works = Campaign.Facilities; foreach (var w in works.Where(w => w.Status == FacilityStatus.Available)) Career.MarkSeen("works." + w.Definition.Id);
+        var canvas = Kit.BeginPanel("works", min, size); float x = min.X + 22, width = size.X - 44; double bills = Campaign.MonthlyUpkeep;
+        canvas.Text(Fonts.Number, new(x, min.Y + 28), "Standing works", Theme.Color(Theme.Text), new(0, .5f));
+        canvas.Text(Fonts.Small, new(x + width, min.Y + 28), bills > 0
+            ? $"{Career.Money(bills)} a month, out of a grant of {Career.Money(Campaign.MonthlyGrant)}" : "Nothing is running, and nothing is owed.",
+            Theme.Color(bills > Campaign.MonthlyGrant ? Theme.Warning : Theme.Dim), new(1, .5f));
+        var origin = BeginScroll("built", min + new Vector2(14, 52), size - new Vector2(20, 60));
+        var list = Canvas.Window; int columns = size.X > 860 ? 2 : 1; const float height = 176;
+        float cell = (size.X - 28 - (columns - 1) * 12) / columns;
+        for (int i = 0; i < works.Count; i++)
+        {
+            var (work, status, price, blocked) = works[i]; double monthly = works[i].Monthly; bool on = status == FacilityStatus.Running, locked = status == FacilityStatus.Locked;
+            var a = origin + new Vector2(i % columns * (cell + 12), i / columns * (height + 12)); var b = a + new Vector2(cell, height);
+            string who = work.Speaker ?? Host;
+            list.Fill(a, b, Theme.Color(on ? new(.12f, .19f, .19f, 1) : new(.075f, .108f, .158f, locked ? .45f : .8f)), 5);
+            list.Outline(a, b, Theme.Color(on ? Theme.Good : Theme.Line), 5, on ? 1.5f : 1);
+            Portrait.Draw(list, a + new Vector2(12, 12), 72, who, new(on ? Expression.Pleased : Expression.Calm, Centre.Clock), locked ? .45f : 1);
+            float tx = a.X + 98, y = a.Y + 14; list.Text(Fonts.Number, new(tx, y), work.Name, Theme.Color(locked ? Theme.Dim : Theme.Text));
+            list.Text(Fonts.Small, new(tx, y + 24), work.Body is { } body ? $"{NameOf(who)} · on {body}" : NameOf(who),
+                Theme.Color(ColorOf(who), locked ? .6f : 1));
+            Paper.Write(list, Fonts.Small, new(tx, y + 44), cell - 112, locked ? blocked : work.Description,
+                locked ? Theme.Dim : Theme.Mix(Theme.Dim, Theme.Text, .4f), 16.5f);
+            if (locked) { Marks.Draw(list, Mark.Lock, new(b.X - 24, b.Y - 26), 8, Theme.Color(Theme.Faint)); continue; }
+            var (state, tint) = status switch
+            {
+                FacilityStatus.Running => ("Running", Theme.Good), FacilityStatus.Dark => ("Built, and dark", Theme.Warning), _ => ("Not built", Theme.Dim),
+            };
+            float after = list.Text(Fonts.Strong, new(tx, b.Y - 26), state, Theme.Color(tint), new(0, .5f));
+            list.Text(Fonts.Small, new(after + 12, b.Y - 26), $"{Career.Money(monthly)} a month", Theme.Color(Theme.Dim), new(0, .5f));
+            ImGui.SetCursorScreenPos(new(b.X - 162, b.Y - 42));
+            if (on)
+            {
+                if (Kit.Button($"Close it##{work.Id}", new(150, 30), ButtonKind.Normal, !work.Binding, work.Binding ? "There is a lease, and it is signed." :
+                    "The bills stop. It stays built, and can be opened again for a month's money.")) Centre.Do(work.Name, () => Campaign.CloseFacility(work.Id));
+            }
+            else if (Kit.Button($"{(status == FacilityStatus.Dark ? "Light it" : "Build it")} · {Units.Count(price)}##{work.Id}", new(150, 30), ButtonKind.Primary,
+                blocked.Length == 0, blocked.Length > 0 ? blocked : "The first month is included.")) Centre.Do(work.Name, () => Campaign.OpenFacility(work.Id));
+        }
+        EndScroll(origin, (works.Count + columns - 1) / columns * (height + 12)); Kit.EndPanel();
     }
 
     // ---- policy ---------------------------------------------------------

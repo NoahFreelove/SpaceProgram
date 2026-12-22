@@ -98,6 +98,16 @@ public class ManeuverTests
     }
 
     [Fact]
+    public void HurryingToADistantBurnDoesNotSpoilIt()
+    {
+        // The first tick of a long warp begins in the hands of the stabiliser and ends hours later on rails.
+        var flight = TestWorld.Flight(LaunchKind.Orbit); flight.Controls.Pitch = .4; for (int i = 0; i < 20; i++) flight.Tick(); flight.Controls.Pitch = 0;
+        flight.Plan.Add(new(flight.Clock.TickCount + 50 * 21600 * 60, new(900, -300, 90))); flight.Tick(); Assert.Equal(VesselMode.Physics, flight.Vessel.Mode); double planned = flight.Maneuver!.RemainingDeltaV;
+        Assert.True(flight.WarpTo(flight.Clock.CurrentSeconds + 59 * 21600)); while (flight.WarpTarget is not null) flight.Tick();
+        Assert.Equal(planned, flight.Maneuver!.RemainingDeltaV, 3);
+    }
+
+    [Fact]
     public void ASaveInTheMiddleOfABurnIsExact()
     {
         var flight = StartBurn(new(300, 0, 0), out _); for (int i = 0; i < 100; i++) flight.Tick();

@@ -13,7 +13,7 @@
     "advance": { "funds": 12000 }, "reward": { "funds": 28000, "science": 90, "reputation": 14 },
     "objectives": [ { "type": "reach", "body": "Rust", "within": 5000000 } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "imaging", "body": "Rust", "text": "Take the picture" }, "reward": { "science": 20, "reputation": 3 } } ],
-    "estimate": { "deltaV": 4800, "hint": "Leave Terra going the same way Terra goes. From low orbit the burn is about 1,100 m/s. It is a long trip, so bring something to charge the batteries." }
+    "estimate": { "deltaV": 4800, "hint": "On the map (M), place a burn that leaves Terra going the same way Terra goes: about 1,100 m/s from low orbit. A few days out, place a second small one and pull it about until the path passes Rust. Bring something to charge the batteries." }
   },
   {
     "id": "the-leak", "title": "The Leak", "kind": "Story", "act": 3, "order": 15, "giver": "pemberton-ash", "autoAccept": true,
@@ -63,7 +63,7 @@
     "advance": { "funds": 12000 }, "reward": { "funds": 30000, "science": 95, "reputation": 10 },
     "objectives": [ { "type": "altitude", "max": 60000, "body": "Veil", "text": "Get below 60 km at Veil" } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "pressure", "body": "Veil", "text": "Read the pressure on the way down" }, "reward": { "science": 25 } } ],
-    "estimate": { "deltaV": 4900, "hint": "Veil is downhill, towards the Sun: leave Terra backwards along its path." }
+    "estimate": { "deltaV": 7000, "hint": "Leave Terra backwards along its path, about 1,140 m/s. Do not dive straight in: it burns up at eighty kilometres. Stop in orbit 200 km up, spend whatever is left against your motion, and drop." }
   },
   {
     "id": "combed-sand", "title": "Combed Sand", "kind": "Story", "act": 3, "order": 30, "giver": "adeyemi",
@@ -77,14 +77,14 @@
     "advance": { "funds": 14000 }, "reward": { "funds": 34000, "science": 130, "reputation": 16 },
     "objectives": [ { "type": "land", "body": "Rust", "maxSpeed": 12 } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "imaging", "body": "Rust", "situation": "landed", "text": "Photograph the ground beside it" }, "reward": { "science": 30 } } ],
-    "estimate": { "deltaV": 5900, "hint": "What air there is will slow you, and then it will run out of ideas at about the worst moment. Bring an engine." }
+    "estimate": { "deltaV": 5900, "hint": "What air there is will slow you, and then it will run out of ideas at about the worst moment. Open the parachute anyway (C), and finish on the engine. The stock craft Sandpiper was drawn for this." }
   },
   {
     "id": "forty-one-seconds", "title": "Forty-One Seconds", "kind": "Program", "act": 3, "order": 40, "giver": "halloran",
     "requires": { "missions": ["into-the-kettle"] },
     "summary": "Fly past Cinder and check its watch.",
     "briefing": [
-      "Cinder goes round the Sun every hundred and twelve days and it has never once been late. People have set clocks by it. This season it was forty-one seconds early.",
+      "Cinder goes round the Sun every hundred and thirteen days and it has never once been late. People have set clocks by it. This season it was forty-one seconds early.",
       "I know. Forty-one seconds! But something had to pull it. If you fly past I can get its position to a few metres, and then I'll know how hard, and from where."
     ],
     "debrief": [ "Forty-one point three. It's all the same pull. Rust, Cinder, us, everything, a tiny bit out of place, all leaning the same way, like people on a boat when somebody heavy gets on." ],
@@ -105,7 +105,7 @@
     "advance": { "funds": 18000 }, "reward": { "funds": 38000, "science": 160, "reputation": 18 },
     "objectives": [ { "type": "reach", "body": "Goliath" } ],
     "bonus": [ { "objective": { "type": "orbit", "body": "Goliath", "text": "Stay: enter orbit" }, "reward": { "funds": 15000, "science": 60, "reputation": 6 } } ],
-    "estimate": { "deltaV": 5700, "hint": "High-efficiency engines and patience. Panels are no use out there; take a generator and the large dish." }
+    "estimate": { "deltaV": 5700, "hint": "About 2,000 m/s from low orbit, and then patience. Panels are no use out there; take a generator and the large dish. The stock craft Long Letter has both." }
   },
   {
     "id": "three-small-worlds", "title": "Three Small Worlds", "kind": "Program", "act": 3, "order": 60, "giver": "adeyemi", "acrossFlights": true,

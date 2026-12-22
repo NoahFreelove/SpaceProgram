@@ -80,6 +80,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
                 Open(new Memoriam(person, Career.Day(person.LostAt ?? 0), () => { }));
             if (c.Promoted) _toasts.Add($"{c.Name} has earned a star", Marks.Funds, 6);
         }
+        if (report.Lessons > 0) _toasts.Add($"Something was learnt from the wreckage: +{Units.Count(Math.Round(report.Lessons, 1))} science", Marks.Science, 7);
         // Whoever asked for the work speaks first; the others were only waiting for them to finish.
         var chatter = Career.Waiting.ToArray(); Career.Waiting.Clear();
         foreach (var m in report.Entry.Missions.Select(id => Career.Campaign.Find(id) ?? report.Missions.FirstOrDefault(m => m.Id == id))
@@ -108,8 +109,9 @@ internal sealed partial class SpaceCentreScreen : IScreen
             case NoticeKind.Crew when n.Amount < 0: Interrupt(null); break;
             case NoticeKind.Crew: _toasts.Add($"{n.Text} has joined the programme", Theme.Good, 5); break;
             case NoticeKind.Events: Interrupt("Something is happening. The observatory has the details"); break;
+            case NoticeKind.Funds when n.Amount == 0: _toasts.Add(n.Text, Theme.Warning, 8); Interrupt(n.Text); break;
             case NoticeKind.Funds when Waiting:
-                _toasts.Add($"{(n.Amount > 0 ? "Grant received" : "Paid")}: {Career.Money(Math.Abs(n.Amount))}", Marks.Funds, 5);
+                _toasts.Add($"{(n.Text.Length > 0 ? n.Text : n.Amount > 0 ? "Received" : "Paid")}: {(n.Amount < 0 ? "−" : "+")}{Career.Money(Math.Abs(n.Amount))}", Marks.Funds, 5);
                 break;
         }
     }
@@ -146,15 +148,19 @@ internal sealed partial class SpaceCentreScreen : IScreen
     // ---- time -----------------------------------------------------------
 
     private sealed record Wait(double From, double To, double RealSeconds,
-        bool Sweep) { internal double Age; internal bool Stopped; internal string? Why; }
+        bool Sweep, string? Reached) { internal double Age; internal bool Stopped; internal string? Why; }
     private Wait? _wait;
 
     /// <summary>Lets time run to a moment, quickly, stopping early when something happens.</summary>
     internal void WaitUntil(double time)
     {
         if (_wait is not null || !(time > Career.State.TimeSeconds)) return;
+        // Nobody sleeps through a date in the diary.
+        var stop = Career.Campaign.Agenda.FirstOrDefault(e => e.Kind is AgendaKind.Story or AgendaKind.Opening); string? reached = null;
+        if (stop is not null && stop.AtSeconds < time)
+        { time = stop.AtSeconds + 1; reached = stop.Kind == AgendaKind.Story ? $"This is the day: {stop.Text}" : $"{stop.Text} can begin"; }
         double span = time - Career.State.TimeSeconds, day = Career.Calendar.DaySeconds;
-        _wait = new(Career.State.TimeSeconds, time, span < day * 1.3 ? 1.6 + span / day * 1.6 : 2.6, span < day * 1.3);
+        _wait = new(Career.State.TimeSeconds, time, span < day * 1.3 ? 1.6 + span / day * 1.6 : 2.6, span < day * 1.3, reached);
         Services.Audio.PlayUi(UiSound.Confirm);
     }
     private void Interrupt(string? why) { if (_wait is { } w) { w.Stopped = true; w.Why ??= why; } }
@@ -170,7 +176,8 @@ internal sealed partial class SpaceCentreScreen : IScreen
             if (w.Sweep) _scene.ShowTime(Career.State.TimeSeconds);
             if (t < 1 && !w.Stopped) return;
             _wait = null; _scene.ShowTime(Career.State.TimeSeconds); Career.Save();
-            _toasts.Add(w.Why ?? Career.Day(Career.State.TimeSeconds), w.Why is null ? Theme.Dim : Theme.Accent, w.Why is null ? 3 : 8);
+            string? why = w.Why ?? (w.Stopped ? null : w.Reached);
+            _toasts.Add(why ?? Career.Day(Career.State.TimeSeconds), why is null ? Theme.Dim : Theme.Accent, why is null ? 3 : 8);
             Tell(); return;
         }
         // The clock on the wall runs while nobody is deep in anything; otherwise the day waits.

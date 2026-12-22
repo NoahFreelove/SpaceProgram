@@ -162,7 +162,7 @@ internal sealed partial class CareerFlight
             if (met)
             {
                 // Paid when the flight is closed, so the player should see it coming before pressing the button.
-                var pay = CareerFlow.PayOf(Campaign, m, list.Where(o => o.Bonus).Zip(m.Bonus).Where(b => b.First.State == ObjectiveState.Done)
+                var pay = Campaign.PayFor(m, list.Where(o => o.Bonus).Zip(m.Bonus).Where(b => b.First.State == ObjectiveState.Done)
                     .Aggregate(m.Reward, (sum, b) => sum + b.Second.Reward));
                 foreach (var (mark, amount) in new[] { (Mark.Reputation, pay.Reputation), (Mark.Science, pay.Science), (Mark.Funds, pay.Funds) })
                 {

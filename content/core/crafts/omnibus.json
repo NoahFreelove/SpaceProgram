@@ -1,0 +1,42 @@
+{
+  "id": "omnibus",
+  "name": "Omnibus",
+  "author": "Ines Okafor",
+  "description": "Three seats to Luna and three seats back. Everything is one size larger than you hoped, including the invoice.",
+  "parts": [
+    {"id": "pod", "part": "command-M"},
+    {"id": "chute", "part": "chute-M", "parent": "pod", "at": "Top"},
+    {"id": "shield", "part": "shield-M", "parent": "pod"},
+    {"id": "split", "part": "decoupler-M", "parent": "shield"},
+    {"id": "brain", "part": "probe-M", "parent": "split"},
+    {"id": "mono", "part": "mono-M", "parent": "brain"},
+    {"id": "lander-tank", "part": "tank-M-short", "parent": "mono"},
+    {"id": "lander-engine", "part": "vacuum-M", "parent": "lander-tank"},
+    {"id": "split-1", "part": "decoupler-M", "parent": "lander-engine"},
+    {"id": "neck", "part": "adapter-M-L", "parent": "split-1"},
+    {"id": "upper-tank", "part": "tank-L", "parent": "neck"},
+    {"id": "upper-engine", "part": "vacuum-L", "parent": "upper-tank"},
+    {"id": "split-2", "part": "decoupler-L", "parent": "upper-engine"},
+    {"id": "main-tank", "part": "tank-L-long", "parent": "split-2"},
+    {"id": "main-engine", "part": "heavy-L", "parent": "main-tank"},
+    {"id": "legs", "part": "leg-M", "parent": "lander-tank", "at": "Side", "angle": 45, "height": 0.1, "symmetry": 4},
+    {"id": "wings", "part": "solar-wing", "parent": "mono", "at": "Side", "height": 0.35, "symmetry": 2},
+    {"id": "rcs", "part": "rcs-block", "parent": "mono", "at": "Side", "angle": 45, "height": 0.3, "symmetry": 4},
+    {"id": "whip", "part": "antenna-whip", "parent": "mono", "at": "Side", "angle": 20, "height": 0.2},
+    {"id": "sample", "part": "sample-kit", "parent": "pod", "at": "Side", "angle": 90, "height": 0.6},
+    {"id": "hold", "part": "radial-L", "parent": "main-tank", "at": "Side", "height": 6, "symmetry": 2},
+    {"id": "strap-tank", "part": "tank-L-long", "parent": "hold", "at": "Side"},
+    {"id": "strap-nose", "part": "nose-L", "parent": "strap-tank", "at": "Top"},
+    {"id": "strap-engine", "part": "heavy-L", "parent": "strap-tank"},
+    {"id": "fins", "part": "fin-L", "parent": "main-tank", "at": "Side", "angle": 45, "height": 1.9, "symmetry": 4},
+    {"id": "strap-fins", "part": "fin-L", "parent": "strap-tank", "at": "Side", "angle": 90, "height": 1.6, "symmetry": 2}
+  ],
+  "stages": [
+    ["strap-engine"],
+    ["hold", "main-engine"],
+    ["split-2", "upper-engine"],
+    ["split-1", "lander-engine"],
+    ["split"],
+    ["chute"]
+  ]
+}

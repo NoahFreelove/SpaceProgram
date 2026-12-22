@@ -22,10 +22,17 @@
   "grantBase": 2000,
   "grantPerReputation": 8,
   "grantMonths": 6,
+  // Every twelfth grant closes the books: half of whatever is above carryOver x act goes back.
+  "yearMonths": 12,
+  "carryOver": 40000,
+  "reclaim": 0.5,
   "quietGrant": 0.1,
   "reliefBelow": 5000,
   "reliefTo": 14000,
   "reliefReputation": 5,
+  // What the wreckage teaches: this for the first craft lost for nothing, and 0.8 of it for each one after.
+  "wreckScience": 5,
+  "wreckRepeat": 0.8,
   "crewSurvivalSpeed": 60,
   "injuryDays": 30,
   "recoveryNear": 0.95,

@@ -61,13 +61,14 @@ public sealed partial class Campaign
         State.Dialogue[d.Id] = new(count + 1, State.PlayedSeconds); _lastSpoke = State.PlayedSeconds;
     }
 
-    /// <summary>Fills <c>{statistic}</c>, <c>{flag.name}</c>, <c>{lost}</c>, <c>{vessel}</c> and <c>{days}</c>.</summary>
+    /// <summary>Fills <c>{statistic}</c>, <c>{flag.name}</c>, <c>{lost}</c>, <c>{vessel}</c>, <c>{days}</c> and <c>{until.date}</c>.</summary>
     private string Insert(string text) => text.Contains('{') ? ContractTemplates.Replace(text, key => key switch
     {
         "lost" => string.Join(", ", Memorial.Select(c => c.Name)), "vessel" => State.Flight?.Vessel ?? State.Log.LastOrDefault()?.Vessel ?? "the craft",
         "days" => Units.Count(Math.Floor(State.TimeSeconds / Units.DaySeconds)), "years" => Units.Count(Math.Max(1, Math.Round(State.TimeSeconds / HomeYear))),
         "maxAltitude" => Units.Distance(State.Statistics.GetValueOrDefault(key)), "flightSeconds" => Units.Duration(State.Statistics.GetValueOrDefault(key)),
         _ when key.StartsWith("flag.", StringComparison.Ordinal) => State.Flag(key[5..]),
+        _ when key.StartsWith(Condition.Until, StringComparison.Ordinal) => State.DaysUntil(key[Condition.Until.Length..]) is var left && double.IsFinite(left) ? Units.Count(Math.Max(0, Math.Floor(left))) : "?",
         _ => Units.Count(Math.Floor(State.Statistics.GetValueOrDefault(key))),
     }) : text;
 
@@ -79,7 +80,7 @@ public sealed partial class Campaign
     {
         var text = Content.Texts.GetValueOrDefault(textId) ?? throw new InvalidDataException($"No text called \"{textId}\".");
         var used = new HashSet<string>(StringComparer.Ordinal); var result = new List<(string?, string)>();
-        foreach (var p in text.Passages)
+        foreach (var p in text.All)
             if ((p.Group is null || !used.Contains(p.Group)) && (p.When?.Holds(State, TriggerContext.About("")) ?? true))
             { if (p.Group is not null) used.Add(p.Group); result.Add((p.Speaker, Insert(p.Text))); }
         return new(text.Title, result);

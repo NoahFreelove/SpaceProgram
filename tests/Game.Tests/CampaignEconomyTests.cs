@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Game.Core.Campaigns;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
 using Game.Craft;
@@ -13,9 +14,10 @@ namespace Game.Tests;
 
 /// <summary>Plays the whole career on paper: real missions, real prices, real tech, and craft
 /// that are actually buildable with what has been researched; only the flying is assumed.</summary>
-[Collection(CampaignWorld.Serial)]
 public sealed class CampaignEconomyTests(ITestOutputHelper output)
 {
+    /// <summary>Its own copy, so that this can run beside the other campaign tests.</summary>
+    private static readonly ContentDatabase Content = CampaignWorld.With();
     /// <summary>The search finds bare stacks. Stock craft that do the same jobs carry fins, parachutes, shields,
     /// power and comfort, and cost two to three times as much, so that is what a flight is charged.</summary>
     private const double Fittings = 2.5;
@@ -23,8 +25,14 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
     private const double DeepSpaceKit = 20000;
     /// <summary>Days one way. Grants keep arriving during a flight, so leaving time out would flatter the prices.</summary>
     private static readonly Dictionary<string, double> Journeys = new(StringComparer.OrdinalIgnoreCase)
-    { ["Luna"] = 2, ["Rust"] = 313, ["Veil"] = 168, ["Cinder"] = 126, ["Goliath"] = 1068, ["Rime"] = 1068, ["Forge"] = 1068, ["Murk"] = 1068, ["Sable"] = 1772 };
-    private sealed record Design(double Cost, string[] Parts);
+    { ["Luna"] = 2, ["Rust"] = 313, ["Veil"] = 168, ["Cinder"] = 126, ["Goliath"] = 1068, ["Rime"] = 1068, ["Forge"] = 1068, ["Murk"] = 1068, ["Sable"] = 1772, ["Visitor"] = 560 };
+    /// <summary>Jobs that ask for a particular machine, and the stock craft that is one.</summary>
+    private static readonly Dictionary<string, string> Machines = new()
+    { ["one-arm"] = "percheron", ["the-other-arm"] = "percheron", ["three-seats"] = "omnibus", ["alongside"] = "long-letter", ["somewhere-to-put-the-kettle"] = "omnibus",
+      ["somebody-in-it"] = "first-light", ["cass-down-there"] = "lunar-ferry", ["one-metre-per-second"] = "lunar-ferry" };
+    private static readonly PartCatalog Catalog = new(Content);
+    private static CraftLoadout Stock(string id) => Catalog.Build(Content.Get<CraftDesign>("crafts", id));
+    private sealed record Design(double Cost, string[] Parts) { internal string? Stock { get; init; } }
 
     /// <summary>Cheapest stack of up to three stages that has the delta-v and can lift itself.</summary>
     private static Design? Cheapest(Campaign campaign, double deltaV, int crew, bool legs)
@@ -69,25 +77,68 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
     private sealed class Player(Campaign campaign, Random dice, double skill, double spare)
     {
         internal int Flights, Failures, Reliefs; internal double Lowest = double.MaxValue; internal readonly List<string> Diary = [];
+        /// <summary>What each launch took out of the account, as a share of what was in it, from Act III on.</summary>
+        internal readonly List<double> Shares = [];
+        /// <summary>What had turned up since the launch before: parts, jobs and people, places and events, and lines never heard.</summary>
+        internal readonly List<(int Parts, int Jobs, int World, int Lines, string Names)> News = [];
+        internal readonly Dictionary<string, (int Flight, double Day)> Firsts = [];
+        private readonly HashSet<string> _parts = [.. campaign.AvailableParts.Select(p => p.Id)], _jobs = [], _world = [], _lines = [];
         private bool _success;
+
+        internal void First(string what) => Firsts.TryAdd(what, (Flights, campaign.State.TimeSeconds / Units.DaySeconds));
+        private void LookRound()
+        {
+            var parts = campaign.AvailableParts.Where(p => _parts.Add(p.Id)).Select(p => p.Name).ToArray();
+            // A contract dealt again with other numbers is not news. The kind of contract is.
+            var jobs = campaign.AvailableMissions.Concat(campaign.ActiveMissions).Where(m => _jobs.Add(m.TemplateId)).Select(m => m.Title).ToArray();
+            var world = campaign.State.Flags.Keys.Where(k => k.StartsWith("seen.", StringComparison.Ordinal) || k.StartsWith("found.", StringComparison.Ordinal)).Concat(campaign.State.Visited).Where(_world.Add).ToArray();
+            News.Add((parts.Length, jobs.Length, world.Length, campaign.TakeLines().Count(l => _lines.Add(l.Text)), string.Join("; ", jobs.Concat(world).Concat(parts))));
+        }
+
+        private readonly Dictionary<(int, double, int, bool), Design?> _designs = [];
+        private Design? For(double deltaV, int crew, bool legs)
+        {
+            var key = (campaign.State.Tech.Count, deltaV, crew, legs);
+            return _designs.TryGetValue(key, out var known) ? known : _designs[key] = Cheapest(campaign, deltaV, crew, legs);
+        }
+
+        /// <summary>What a flight costs somebody who builds with a margin, or takes the stock craft if that is cheaper.</summary>
+        internal (double Cost, double Days, Design? Design) Price(Mission mission)
+        {
+            var need = mission.Estimate; bool legs = mission.Objectives.Any(o => o.Text.Contains("Land", StringComparison.Ordinal)) || need.Crew > 0; double speed = need.DeltaV * 1.05 + spare;
+            double days = mission.Bodies.Select(b => Journeys.GetValueOrDefault(b)).DefaultIfEmpty(0).Max(); var design = For(speed, need.Crew, legs) ?? For(speed, need.Crew, false);
+            double cost = design is null ? double.PositiveInfinity : design.Cost * Fittings + (days > 100 ? DeepSpaceKit : 0), shed = campaign.State.Facilities.GetValueOrDefault("long-shed") ? .85 : 1;
+            if (Machines.TryGetValue(mission.Id, out var stock) && Stock(stock) is var ready && ready.Parts.All(p => campaign.IsPartAvailable(p.Definition.Id)))
+            { double machine = campaign.Content.Parts.CostOf(ready); if (need.Crew == 0 || machine < cost) (cost, design) = (machine, new(machine, []) { Stock = stock }); }
+            return (cost * shed, days, design);
+        }
+        /// <summary>What a job is worth to somebody who knows how often it goes wrong.</summary>
+        internal double Worth(Mission mission) => skill * mission.Reward.Funds + mission.Advance.Funds - mission.Cost - Price(mission).Cost;
 
         internal bool Fly(Mission mission)
         {
-            var need = mission.Estimate; bool legs = mission.Objectives.Any(o => o.Text.Contains("Land", StringComparison.Ordinal)) || need.Crew > 0;
+            var need = mission.Estimate; var (cost, days, design) = Price(mission);
+            if (mission.Id == "closest-approach" && campaign.Agenda.FirstOrDefault(a => a.Subject == "passage") is { } passage)
+            {
+                // The day comes when it comes: anything else with a date is worth another try first.
+                if (campaign.ActiveMissions.Any(m => m.Json.Clock is not null)) return false;
+                campaign.AdvanceTime(passage.AtSeconds - campaign.State.TimeSeconds + 2 * Units.DaySeconds); Diary.Add($"      waits for the day with {campaign.State.Funds:N0}, bills {campaign.MonthlyUpkeep:N0} a month"); return true;
+            }
+            // Nobody sends the pad crew off to Goliath in the middle of a countdown.
+            if (days > 100 && mission.Json.Clock is null && campaign.Agenda.Any(a => a.Kind == AgendaKind.Story) || design is null || cost > campaign.State.Funds) return false;
             while (campaign.Roster.Count(c => c.Status == CrewStatus.Ready && c.Role == CrewRole.Pilot) < Math.Min(1, need.Crew) || campaign.Roster.Count(c => c.Status == CrewStatus.Ready) < need.Crew)
             {
                 var next = campaign.Candidates.OrderByDescending(c => c.Role == CrewRole.Pilot).ThenBy(c => c.HireCost).First();
                 if (campaign.State.Funds < next.HireCost) return false;
                 campaign.Hire(next.Id);
             }
-            var design = Cheapest(campaign, need.DeltaV * 1.05 + spare, need.Crew, legs) ?? Cheapest(campaign, need.DeltaV * 1.05 + spare, need.Crew, false);
-            double days = mission.Bodies.Select(b => Journeys.GetValueOrDefault(b)).DefaultIfEmpty(0).Max(), cost = design is null ? 0 : design.Cost * Fittings + (days > 100 ? DeepSpaceKit : 0);
-            if (design is null || cost > campaign.State.Funds) return false;
+            if (cost > campaign.State.Funds) return false;
             var catalog = campaign.Content.Parts.Catalog; var crew = campaign.Roster.Where(c => c.Status == CrewStatus.Ready).OrderBy(c => c.Role).Take(need.Crew).Select(c => c.Id).ToArray();
-            var craft = CraftLoadout.FromStack(design.Parts.Select(id => catalog[id]).ToArray());
-            Assert.True(FlightSession.ComputeDeltaV(craft, 0).Total >= need.DeltaV, $"{mission.Id}: {string.Join(' ', design.Parts)}");
+            var craft = design.Stock is { } stock ? Stock(stock) : CraftLoadout.FromStack(design.Parts.Select(id => catalog[id]).ToArray());
+            Assert.True(design.Stock is not null || FlightSession.ComputeDeltaV(craft, 0).Total >= need.DeltaV, $"{mission.Id}: {string.Join(' ', design.Parts)}");
             _success = dice.NextDouble() < skill;
             campaign.Launcher = o => new(o.Content, o.World, o.Craft, _success ? LaunchKind.Orbit : LaunchKind.Descent, o.VesselName);
+            LookRound(); First("launch"); if (campaign.State.Act >= 3) Shares.Add(cost / campaign.State.Funds);
             var session = campaign.BeginFlight(new(craft, campaign.UnusedName("Test"), crew)); Flights++; campaign.State.Funds = Math.Max(0, campaign.State.Funds - (cost - design.Cost));
             session.Tick(); campaign.Observe(session);
             Lowest = Math.Min(Lowest, campaign.State.Funds);
@@ -100,51 +151,73 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             else Failures++;
             campaign.EndFlight(session);
             foreach (var c in campaign.State.Crew.Values) if (c.Status == CrewStatus.Away) { c.Status = CrewStatus.Ready; c.Vessel = null; }
+            if (_success) { First("success"); if (mission.Kind == MissionKind.Contract) First("contract"); }
+            if (campaign.State.Flags.ContainsKey("seen.first-light-strike")) First("event");
             campaign.AdvanceTime((4 + (_success ? days : days / 3)) * Units.DaySeconds);
-            Diary.Add($"{Flights,3} act {campaign.State.Act} {(_success ? "ok  " : "FAIL")} {mission.Id,-28} cost {cost,8:N0} funds {campaign.State.Funds,9:N0} sci {campaign.State.Science,5:N0} rep {campaign.State.Reputation,4:N0} tech {campaign.State.Tech.Count}");
+            Diary.Add($"{Flights,3} day {campaign.State.TimeSeconds / Units.DaySeconds,5:N0} act {campaign.State.Act} {(_success ? "ok  " : "FAIL")} {mission.Id,-28} cost {cost,8:N0} funds {campaign.State.Funds,9:N0} sci {campaign.State.Science,5:N0} rep {campaign.State.Reputation,4:N0} tech {campaign.State.Tech.Count}");
             return true;
         }
 
+        /// <summary>Saves up for the parts of the machine the next job wants; otherwise takes whatever is cheapest.</summary>
         internal void Research()
         {
-            while (campaign.Content.Tech.Values.Where(t => campaign.StatusOf(t) == TechStatus.Affordable).OrderBy(t => t.Cost).FirstOrDefault() is { } tech) campaign.Unlock(tech.Id);
+            var next = campaign.ActiveMissions.Select(m => Machines.GetValueOrDefault(m.Id)).FirstOrDefault(s => s is not null); var wanted = new HashSet<string>(StringComparer.Ordinal);
+            void Want(string tech) { if (!campaign.State.Tech.Contains(tech) && wanted.Add(tech)) foreach (string r in campaign.Content.Tech[tech].Requires ?? []) Want(r); }
+            if (next is not null)
+                foreach (string part in Stock(next).Parts.Select(p => p.Definition.Id).Distinct().Where(p => !campaign.IsPartAvailable(p))) Want(campaign.Content.Parts.ProvidersOf(part).MinBy(t => campaign.Content.Tech[t].Cost)!);
+            while (campaign.Content.Tech.Values.Where(t => campaign.StatusOf(t) == TechStatus.Affordable && (wanted.Count == 0 || wanted.Contains(t.Id))).OrderBy(t => t.Cost).FirstOrDefault() is { } tech)
+            { campaign.Unlock(tech.Id); wanted.Remove(tech.Id); }
+        }
+
+        /// <summary>Opens whatever the account can carry with a flight's worth to spare.</summary>
+        internal void Build()
+        {
+            foreach (var f in campaign.Facilities.Where(f => f.Blocked == "" && f.Status != FacilityStatus.Running).OrderBy(f => f.Price).ToArray())
+                if (campaign.State.Funds > f.Price * 2 + 30000 * campaign.State.Act && campaign.MonthlyUpkeep + f.Definition.Upkeep < campaign.MonthlyGrant * 1.2) { campaign.OpenFacility(f.Definition.Id); Diary.Add($"      opened {f.Definition.Name} for {f.Price:N0}"); }
         }
     }
 
-    private Player Play(Campaign campaign, int seed, double skill, double spare = 200, Func<ChoiceDefinition[], ChoiceDefinition>? decide = null)
+    private Player Play(Campaign campaign, int seed, double skill, double spare = 200, string? path = null)
     {
         var player = new Player(campaign, new Random(seed), skill, spare);
         for (int turn = 0; turn < 400 && campaign.State.Flag("epilogue") != "true"; turn++)
         {
-            player.Research();
+            player.Research(); player.Build();
             foreach (var decision in campaign.ActiveMissions.Where(m => m.Choices.Count > 0).ToArray())
-            { var open = decision.Choices.Where(campaign.IsOpen).ToArray(); campaign.Choose(decision.Id, (decide?.Invoke(open) ?? open[0]).Id); }
-            foreach (var offer in campaign.AvailableMissions.Where(m => m.Kind != MissionKind.Contract).ToArray()) if (campaign.AvailableMissions.Any(m => m.Id == offer.Id)) campaign.Accept(offer.Id);
+            { var open = decision.Choices.Where(campaign.IsOpen).ToArray(); campaign.Choose(decision.Id, (open.FirstOrDefault(o => o.Id == path) ?? open[0]).Id); }
+            foreach (var offer in campaign.AvailableMissions.Where(m => m.Kind != MissionKind.Contract).ToArray()) if (campaign.CanAccept(offer.Id)) campaign.Accept(offer.Id);
             // Work through story and programme first; fall back to whatever contract is affordable.
             if (campaign.ActiveMissions.Where(m => m.Root is not null && m.Kind != MissionKind.Contract).Any(player.Fly)) continue;
-            var contract = campaign.ActiveMissions.Concat(campaign.AvailableMissions).Where(m => m.Kind == MissionKind.Contract).OrderByDescending(m => m.Reward.Funds + m.Advance.Funds - m.Estimate.DeltaV * 2 - m.Estimate.Crew * 12000)
+            var contract = campaign.ActiveMissions.Concat(campaign.AvailableMissions).Where(m => m.Kind == MissionKind.Contract && player.Worth(m) > 0).OrderByDescending(player.Worth)
                 .FirstOrDefault(m => { bool mine = campaign.State.Active.ContainsKey(m.Id); if (!mine) campaign.Accept(m.Id); return player.Fly(m); });
             if (contract is not null) continue;
-            if (campaign.CanRequestRelief) { campaign.RequestRelief(); player.Reliefs++; } else campaign.AdvanceTime(campaign.Content.Rules.MonthDays * Units.DaySeconds);
+            if (campaign.CanRequestRelief) { campaign.RequestRelief(); player.Reliefs++; } else { player.Diary.Add($"      waits a month with {campaign.State.Funds:N0}"); campaign.AdvanceTime(campaign.Content.Rules.MonthDays * Units.DaySeconds); }
         }
         return player;
     }
 
     /// <summary>Spare delta-v stands for the over-built rockets people actually fly.</summary>
     [Theory]
-    [InlineData(1, .75, 600)]
-    [InlineData(2, .75, 1200)]
-    [InlineData(3, .6, 900)]
-    [InlineData(4, 1, 200)]
-    [InlineData(5, .5, 800)]
-    public void ASensiblePlayerReachesTheEpilogueWithoutGoingBroke(int seed, double skill, double spare)
+    [InlineData(1, .75, 600, "push-luna")]
+    [InlineData(2, .75, 1200, "empty-the-hut")]
+    [InlineData(3, .6, 900, "go-and-meet-it")]
+    [InlineData(4, 1, 200, "push-luna")]
+    [InlineData(5, .5, 800, "empty-the-hut")]
+    public void ASensiblePlayerReachesTheEpilogueWithoutGoingBroke(int seed, double skill, double spare, string path)
     {
-        var campaign = CampaignWorld.New((ulong)seed); var player = Play(campaign, seed, skill, spare);
+        var campaign = Campaign.New(Content, (ulong)seed); var player = Play(campaign, seed, skill, spare, path);
         foreach (string line in player.Diary) output.WriteLine(line);
         output.WriteLine($"flights {player.Flights}, failures {player.Failures}, reliefs {player.Reliefs}, lowest {player.Lowest:N0}, days {campaign.State.TimeSeconds / Units.DaySeconds:N0}");
         Assert.Equal("true", campaign.State.Flag("epilogue"));
         Assert.InRange(player.Flights, 20, 120);
         Assert.True(player.Reliefs <= 2, $"needed {player.Reliefs} bailouts");
-        Assert.True(campaign.State.Funds < 900000, $"ended with {campaign.State.Funds:N0}, money has stopped mattering");
+        output.WriteLine($"a launch from act III on takes {player.Shares.Order().ElementAt(player.Shares.Count / 2):P0} of the account, one in four takes {player.Shares.Order().ElementAt(player.Shares.Count * 3 / 4):P0}");
+        output.WriteLine("firsts: " + string.Join(", ", player.Firsts.Select(f => $"{f.Key} flight {f.Value.Flight} day {f.Value.Day:0}")));
+        foreach (var (n, i) in player.News.Take(12).Select((n, i) => (n, i))) output.WriteLine($"news before flight {i + 1}: {n.Parts} parts, {n.Jobs} jobs, {n.World} world, {n.Lines} lines: {n.Names}");
+        // Late on, money still decides something: the dearest launch is most of what there was, and the end is not a hoard.
+        Assert.True(player.Shares.Max() > .4, $"the dearest late launch took {player.Shares.Max():P0}"); Assert.True(campaign.State.Funds < 300000, $"ended with {campaign.State.Funds:N0}, money has stopped mattering");
+        // Early on, no two launches in a row without something new, and the sky falls in while the player is still learning.
+        for (int i = 1; i < 10; i++) Assert.True(player.News[i - 1] is not (0, 0, 0, 0, _) || player.News[i] is not (0, 0, 0, 0, _), $"nothing new before flights {i} and {i + 1}");
+        Assert.True(player.News.Take(10).Count(n => n.Parts + n.Jobs + n.World > 0) >= 6, "few new parts, jobs or places"); Assert.InRange(player.Firsts["event"].Flight, 4, 14);
     }
 }

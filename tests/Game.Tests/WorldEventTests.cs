@@ -129,8 +129,9 @@ public class WorldEventTests
         Assert.Throws<System.IO.InvalidDataException>(() => session.AddEvents("strays"));
         void Run(double days) { while (session.Clock.CurrentSeconds < days * Day) { session.RequestedWarp = 1000000; session.Tick(); } }
         Run(40); string save = session.Save(); session = FlightSession.Load(Content, save); Assert.Equal(save, session.Save()); Listen(session);
-        Run(860);
-        Assert.Equal(Story.SelectMany(s => Set(s).Headlines!.Keys).Except(["luna-pushed"]).Order(), news.Select(n => n.Subject).Order());
+        // The last of them brings the Visitor in; CampaignStoryTests rides through what it does.
+        Run(830); Assert.Contains(session.System.Bodies, b => b.Name == "Visitor");
+        Assert.Equal(Story.SelectMany(s => Set(s).Headlines!.Keys).Except(["luna-pushed", "visitor-passes", "luna-breaks", "visitor-gone"]).Order(), news.Select(n => n.Subject).Order());
         Assert.Equal(["first-light", "first-light-strike"], news.Take(3).Select(n => n.Subject).Where(n => n.StartsWith("first")));
         Assert.Contains(news, n => n is { Subject: "first-light-strike", Kind: FlightEventKind.BodyImpact });
         Assert.Equal(VesselMode.Rails, session.Vessel.Mode); Assert.Equal("Terra", session.Vessel.Parent.Name);

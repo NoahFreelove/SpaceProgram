@@ -1,0 +1,8 @@
+// $append adds to a list and leaves the rest of it alone. The second-moon example adds to the same list, and
+// both lines turn up. The epilogue keeps its last words in a list of their own, "closing", so nobody follows them.
+[
+  { "id": "epilogue", "$patch": true, "passages": { "$append": [
+    { "when": { "missions": ["a-proper-cup"] }, "text": "Item: one tea urn, returned from orbit. It has been put back in the canteen and there is no plaque. People have taken to touching the lid as they go past." } ] } },
+  { "id": "recruit-bios", "$patch": true, "passages": { "$append": [
+    { "text": "Once carried a full tray through a fire drill." }, { "text": "Takes it black. Has been asked about it." } ] } }
+]

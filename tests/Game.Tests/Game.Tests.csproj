@@ -1,5 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><IsPackable>false</IsPackable></PropertyGroup>
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <!-- A dozen simulations run side by side and share one heap otherwise: with this they stop waiting for each other's collections. -->
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Game.Core/Game.Core.csproj" />
     <ProjectReference Include="../../src/Game.Client/Game.Client.csproj" />

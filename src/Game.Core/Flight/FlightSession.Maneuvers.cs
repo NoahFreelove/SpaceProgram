@@ -48,9 +48,9 @@ public sealed partial class FlightSession
 
     // ---- burn accounting ------------------------------------------------
 
-    private readonly record struct Motion(string Body, OrbitalState State, double Time, bool Free);
+    private readonly record struct Motion(string Body, OrbitalState State, double Time);
     private Motion? BeforeManeuverTick() => Plan.Next is null || Vessel.Mode == VesselMode.Landed ? null
-        : new(Vessel.Parent.Name, Vessel.ParentRelativeState(Clock.CurrentSeconds), Clock.CurrentSeconds, Vessel.Mode == VesselMode.Rails);
+        : new(Vessel.Parent.Name, Vessel.ParentRelativeState(Clock.CurrentSeconds), Clock.CurrentSeconds);
 
     /// <summary>Works like an accelerometer: whatever velocity gravity does not explain was delivered,
     /// whether by engines, thrusters or drag, and comes off the planned burn.</summary>
@@ -58,7 +58,8 @@ public sealed partial class FlightSession
     {
         if (WarpTarget <= Clock.TickCount) CancelWarp();
         if (Plan.Next is null || Vessel.Mode == VesselMode.Landed) return;
-        if (before is { } b && b.Body == Vessel.Parent.Name && !(b.Free && Vessel.Mode == VesselMode.Rails) && Clock.CurrentSeconds > b.Time)
+        // A tick that ends on rails was a coast from its first moment, and may have been hours long.
+        if (before is { } b && b.Body == Vessel.Parent.Name && Vessel.Mode != VesselMode.Rails && Clock.CurrentSeconds > b.Time)
         {
             var now = Vessel.ParentRelativeState(Clock.CurrentSeconds); double mu = Vessel.Parent.GravitationalParameter, dt = Clock.CurrentSeconds - b.Time;
             Vec3d Gravity(Vec3d r) { double d = r.Length; return r * (-mu / (d * d * d)); }

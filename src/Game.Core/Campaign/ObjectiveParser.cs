@@ -8,7 +8,7 @@ namespace Game.Core.Campaigns;
 /// <summary>Turns objective JSON into a tree. The vocabulary is this table and nothing else.</summary>
 internal sealed class ObjectiveParser(CampaignRules rules, Func<string, string?> experimentName, Func<string, Place?> site, Func<PartSelector, string> partName, List<string> errors)
 {
-    private static readonly string[] Types = ["altitude", "speed", "mach", "measure", "orbit", "reach", "escape", "land", "return", "impact", "crew", "carry", "limit",
+    private static readonly string[] Types = ["altitude", "speed", "mach", "measure", "orbit", "reach", "escape", "land", "return", "impact", "crew", "seats", "carry", "limit",
         "proximity", "science", "witness", "event", "flag", "all", "any", "sequence", "together", "hold", "not", "never"];
     internal static IReadOnlyList<string> Vocabulary => Types;
 
@@ -30,6 +30,7 @@ internal sealed class ObjectiveParser(CampaignRules rules, Func<string, string?>
             "return" => new LandObjective(null, true, Positive(f, "maxSpeed"), f.Flag("undamaged"), PlaceOf(f)),
             "impact" => new ImpactObjective(f.Need("body"), f.Range("Speed")),
             "crew" => new CrewObjective(f.Has("min") || f.Has("max") ? f.Range() : new(1, null), f.OneOf("role", "pilot", "engineer", "scientist") is { } r ? Enum.Parse<CrewRole>(r, true) : null),
+            "seats" => new SeatsObjective(NeedRange(f)),
             "carry" => Carry(f),
             "limit" => Limit(f),
             "proximity" => new ProximityObjective(f.Need("to"), f.Range("Distance") is { IsOpen: false } d ? d : Missing(f, "minDistance or maxDistance"), Positive(f, "maxSpeed")),

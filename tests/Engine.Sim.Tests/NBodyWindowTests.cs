@@ -158,6 +158,22 @@ public class NBodyWindowTests
     }
 
     [Fact]
+    public void ALandedVesselDoesNotChangeHowAnEncounterIsStepped()
+    {
+        var a = World(); var b = World();
+        foreach (var world in new[] { a, b })
+        {
+            var body = world.System["Planet"]; var vessel = new Vessel("Lander", body, new OrbitalElements(body.Radius * 2, 0, 0, 0, 0, 0, 0, body.GravitationalParameter), 1000, 3000);
+            typeof(Vessel).GetMethod("EnterLanded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance,
+                null, [typeof(Vec3d).MakeByRefType(), typeof(double)], null)!.Invoke(vessel, [Vec3d.UnitX * body.Radius, 0.0]);
+            world.Vessels.Register(vessel); world.Bodies.PromoteToNBody([body], new(MaxWindowSimSeconds: 5000));
+        }
+        a.Vessels.Advance(20000); for (int i = 0; i < 20000; i += 50) b.Vessels.Advance(50);
+        Assert.Equal(SaveGame.Save(a.System, a.Clock, a.Vessels, a.Bodies), SaveGame.Save(b.System, b.Clock, b.Vessels, b.Bodies));
+        Assert.True(a.Vessels.Vessels[0].Mode == VesselMode.Landed && a.Bodies.NBodyWindows.Count == 1);
+    }
+
+    [Fact]
     public void HillEntryAndLaplaceExitPreserveVesselAbsoluteState()
     {
         var world = World(); var body = world.System["Planet"];

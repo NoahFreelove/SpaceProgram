@@ -47,6 +47,10 @@ public sealed class ExampleModTests(ITestOutputHelper output)
         Assert.Equal(["core", "second-moon", "tea-trolley"], content.Packs.Select(p => p.Manifest.Id));
         Assert.Empty(Problems(content, "second-moon", "tea-trolley")); Assert.Empty(content.Issues);
         // Merge patches leave the rest of the object alone.
+        var texts = new CampaignContent(content).Texts; string[] end = texts["epilogue"].Passages.Select(p => p.Text).ToArray();
+        // Both add to one list, after everything the game put there, and neither gets past its last words.
+        Assert.StartsWith("Item: one moon, small", end[^2]); Assert.StartsWith("Item: one tea urn", end[^1]); Assert.Contains(end, t => t.StartsWith("Item: one moon, lost", StringComparison.Ordinal));
+        Assert.Contains("The pad is free on Tuesday", texts["epilogue"].All.Last().Text, StringComparison.Ordinal); Assert.Equal("Takes it black. Has been asked about it.", texts["recruit-bios"].Passages[^1].Text);
         var rules = new CampaignContent(content).Rules; Assert.Equal(4, rules.BodyScience["Button"]); Assert.Equal(3, rules.BodyScience["Luna"]);
     }
 

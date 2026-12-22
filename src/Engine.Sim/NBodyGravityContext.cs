@@ -42,14 +42,13 @@ internal sealed partial class NBodyForceModel
     internal NBodyGravityFrame CaptureGravity(double time, double[] root)
     {
         var states = new OrbitalState[_bodies.Length];
-        var local = new OrbitalState[_bodies.Length];
+        var local = RailsAt(time);
         for (int i = 0; i < states.Length; i++)
         {
             if (_promoted[i] is >= 0 and var promoted)
                 states[i] = new OrbitalState(AdaptiveNBodySolver.Read(root, promoted * 6), AdaptiveNBodySolver.Read(root, promoted * 6 + 3));
             else if (_parent[i] >= 0)
             {
-                local[i] = OrbitalMechanics.ToStateVectors(_orbits[i]!.Value, time);
                 var parent = states[_parent[i]];
                 states[i] = new OrbitalState(parent.Position + local[i].Position, parent.Velocity + local[i].Velocity);
             }

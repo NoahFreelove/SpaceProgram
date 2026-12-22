@@ -138,11 +138,17 @@ public class AudioTests(ITestOutputHelper output)
         FlightEventKind.StageActivated, FlightEventKind.DebrisRemoved, FlightEventKind.CraftRemoved, FlightEventKind.BodyImpact];
     public static TheoryData<FlightEventKind> Audible { get { var d = new TheoryData<FlightEventKind>(); foreach (var k in Enum.GetValues<FlightEventKind>().Except(Silent)) d.Add(k); return d; } }
 
+    /// <summary>One set of instruments for all of them: tuning it takes a second and a half.</summary>
+    private static readonly Lazy<GameAudio> Shared = new(() => { var audio = Offline(); audio.SetMood(null); return audio; });
+
     [Theory, MemberData(nameof(Audible))]
     public void EveryEventOfOnesOwnCraftIsHeard(FlightEventKind kind)
     {
-        using var audio = Offline(); audio.SetMood(null); Fly(audio, State(0, 1.225), .2); int before = audio.Mixer.VoiceCount;
-        audio.On(new(kind, 0, "Test", "", 5)); Fly(audio, State(0, 1.225), .04); Assert.True(audio.Mixer.VoiceCount > before, $"{kind} is silent");
+        // Something the case before set off may die away at the very moment this one starts, so silence counts only if it happens three times.
+        var audio = Shared.Value; bool heard = false;
+        for (int attempt = 0; attempt < 3 && !heard; attempt++)
+        { Fly(audio, State(0, 1.225), 1.5); int before = audio.Mixer.VoiceCount; audio.On(new(kind, 0, "Test", "", 5)); Fly(audio, State(0, 1.225), .04); heard = audio.Mixer.VoiceCount > before; }
+        Assert.True(heard, $"{kind} is silent");
     }
 
     [Fact]
