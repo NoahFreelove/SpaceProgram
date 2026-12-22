@@ -121,9 +121,9 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         var error = gl.GetError();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // Captures are written at the logical window size so scaled desktops give the same image.
-        var (w, h, rgb) = PngEncoder.FlipAndReduce(pixels, size.X, size.Y, _context.Window.Size.X);
+        var (w, h, rgb) = PngEncoder.FlipAndReduce(pixels, size.X, size.Y, capture!.Native ? size.X : _context.Window.Size.X);
         File.WriteAllBytes(path, PngEncoder.Encode(w, h, rgb));
-        Console.WriteLine($"{capture!.Scene.Name}: {w}x{h} -> {path} (GL {error})");
+        Console.WriteLine($"{capture.Scene.Name}: {w}x{h} -> {path} (GL {error})");
         if (error != GLEnum.NoError) ExitCode = 1;
     }
 

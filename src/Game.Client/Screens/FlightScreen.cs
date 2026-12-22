@@ -23,6 +23,8 @@ internal sealed class FlightScreen : IScreen
     internal FlightScreen(GameServices services, FlightSession session)
     {
         _services = services; _view = new(services); Map = new(services); Hud = new(services); Session = session;
+        Hud.Coach = new(services.Content, services.Settings.LearnedHints) { Enabled = services.Settings.ShowHints && !services.IsCapture };
+        Hud.Coach.Learned += _ => { if (!_services.IsCapture) _services.Settings.Save(); };
         Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); Subscribe();
         _mouse = services.Input.Mice.Count > 0 ? services.Input.Mice[0] : null;
         if (_mouse is not null) _mouse.Scroll += OnScroll;

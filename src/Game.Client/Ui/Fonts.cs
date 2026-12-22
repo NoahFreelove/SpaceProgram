@@ -72,8 +72,10 @@ internal sealed class UiFont(string file, float size, bool full = true)
         Native = font; font.Scale = 1 / scale; _others.Clear(); var latin = new Glyph[0x180];
         Glyph Read(char c)
         {
-            var g = font.FindGlyph(c).NativePtr; float s = 1 / scale;
-            return new(g->X0 * s, g->Y0 * s, g->X1 * s, g->Y1 * s, g->U0, g->V0, g->U1, g->V1, g->AdvanceX * s, g->Visible != 0);
+            // ImGui.NET declares the leading bit field (coloured:1, visible:1, codepoint:30) as three separate
+            // words, so its ImFontGlyph reads shifted values. Read the native layout directly.
+            var g = (float*)font.FindGlyph(c).NativePtr; float s = 1 / scale; bool visible = (*(uint*)g & 2) != 0;
+            return new(g[2] * s, g[3] * s, g[4] * s, g[5] * s, g[6], g[7], g[8], g[9], g[1] * s, visible);
         }
         for (int c = 0; c < latin.Length; c++) latin[c] = Read((char)c);
         _latin = latin; _fallback = Read('?');

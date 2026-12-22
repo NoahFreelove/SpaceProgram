@@ -45,7 +45,7 @@ internal sealed class UiHost : IDisposable
     private readonly uint _program, _vao, _vbo, _ebo; private readonly int _projectionLocation;
     private readonly List<IUiMaterial> _materials = []; private readonly List<GCHandle> _pinned = [];
     private readonly List<Action> _unsubscribe = [];
-    private uint _fontTexture; private float _fontScale; private Vector2 _wheel; private ImGuiMouseCursor _cursor = ImGuiMouseCursor.Arrow;
+    private Navball? _navball; private uint _fontTexture; private float _fontScale; private Vector2 _wheel; private ImGuiMouseCursor _cursor = ImGuiMouseCursor.Arrow;
 
     /// <summary>Framebuffer pixels per design unit.</summary>
     internal float Scale { get; private set; } = 1;
@@ -66,6 +66,9 @@ internal sealed class UiHost : IDisposable
         _vao = gl.GenVertexArray(); _vbo = gl.GenBuffer(); _ebo = gl.GenBuffer();
         Listen(); Measure(); Theme.Apply();
     }
+
+    /// <summary>The attitude ball, shared by every screen that shows one.</summary>
+    internal Navball Navball => _navball ??= new(_gl, this);
 
     /// <summary>Registers a shader for <see cref="Canvas.Material"/>.</summary>
     internal nint Register(IUiMaterial material) { _materials.Add(material); return MaterialBase + _materials.Count - 1; }
@@ -236,7 +239,7 @@ internal sealed class UiHost : IDisposable
 
     public void Dispose()
     {
-        foreach (var undo in _unsubscribe) undo();
+        foreach (var undo in _unsubscribe) undo(); _navball?.Dispose();
         if (_fontTexture != 0) _gl.DeleteTexture(_fontTexture);
         _gl.DeleteBuffer(_vbo); _gl.DeleteBuffer(_ebo); _gl.DeleteVertexArray(_vao); _gl.DeleteProgram(_program);
         ImGui.DestroyContext(_context); foreach (var pin in _pinned) pin.Free(); _pinned.Clear();

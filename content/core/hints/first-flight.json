@@ -1,0 +1,22 @@
+// First-flight coaching. A hint shows while its "when" cue holds and is learned for good once
+// "until" happens. {ActionName} becomes the bound key.
+[
+  { "id": "throttle", "order": 10, "when": "OnPad", "until": "ThrottleOpen",
+    "title": "Light the engines", "text": "Press {ThrottleFull} for full throttle, or hold {ThrottleUp} to ease it open." },
+  { "id": "turn-east", "order": 20, "when": "ClimbingStraightUp", "until": "LeaningEast",
+    "title": "Lean into the turn", "text": "Tap {YawRight} to tip the nose east, towards 90 on the ball. Aim to be at 45 degrees by 10 km: orbit is about going sideways, not up." },
+  { "id": "stage", "order": 5, "when": "StageEmpty", "until": "Staged",
+    "title": "That stage is spent", "text": "Press {Stage} to drop it and arm the next engine." },
+  { "id": "coast", "order": 30, "when": "ApoapsisInSpace", "until": "ThrottleClosed",
+    "title": "Coast to the top", "text": "Your arc now peaks above the air. Press {ThrottleCut} to cut the engine and drift up to Ap." },
+  { "id": "circularize", "order": 40, "when": "NearApoapsis", "until": "InOrbit",
+    "title": "Turn the arc into an orbit", "text": "Point at the prograde mark, level with the horizon, and burn until Pe climbs out of the atmosphere." },
+  { "id": "warp", "order": 60, "when": "InOrbit", "until": "Warping",
+    "title": "Skip the waiting", "text": "You are in orbit. {WarpUp} speeds time up, {WarpDown} slows it down." },
+  { "id": "map", "order": 50, "when": "InOrbit", "until": "MapOpen",
+    "title": "See where you are going", "text": "Press {ToggleMap} for the map. Drag with the right button to look around, scroll to zoom." },
+  { "id": "plan", "order": 45, "when": "OrbitOnMap", "until": "BurnPlanned",
+    "title": "Plan a burn", "text": "Click your orbit to place a burn, then pull its handles. The dashed line is where you would go." },
+  { "id": "land", "order": 15, "when": "ComingInToLand", "until": "Landed",
+    "title": "Coming in to land", "text": "Hold the retrograde mark, lower the gear with {ToggleGear} and brake with short burns. Touch down slower than 8 m/s." }
+]

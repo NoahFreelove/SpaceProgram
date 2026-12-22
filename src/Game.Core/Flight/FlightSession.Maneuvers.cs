@@ -57,6 +57,7 @@ public sealed partial class FlightSession
     /// whether by engines, thrusters or drag, and comes off the planned burn.</summary>
     private void AfterManeuverTick(Motion? before)
     {
+        if (WarpTarget <= Clock.TickCount) CancelWarp();
         if (Plan.Next is null || Vessel.Mode == VesselMode.Landed) return;
         if (before is { } b && b.Body == Vessel.Parent.Name && !(b.Free && Vessel.Mode == VesselMode.Rails) && Clock.CurrentSeconds > b.Time)
         {
@@ -98,9 +99,9 @@ public sealed partial class FlightSession
     {
         if (WarpTarget is not { } target) return;
         if (RequestedWarp != _autoWarp) { WarpTarget = null; return; }
-        long left = target - Clock.TickCount; if (left <= 0) { CancelWarp(); return; }
+        long left = target - Clock.TickCount;
         // Ease out: a twentieth of the remaining time per tick reaches any target in seconds without overshooting.
-        RequestedWarp = _autoWarp = Math.Min(left, WarpSteps.Last(w => w <= Math.Max(1, left / 20)));
+        RequestedWarp = _autoWarp = Math.Min(Math.Max(1, left), WarpSteps.Last(w => w <= Math.Max(1, left / 20)));
     }
 
     /// <summary>Highest warp the current situation allows and, when that is below maximum, why.</summary>
