@@ -134,6 +134,15 @@ public class FlightRulesTests
     }
 
     [Fact]
+    public void TheRadarAltimeterReadsZeroWhenTheLowestPartTouchesDown()
+    {
+        var (pad, _) = Fly(Catalog.Build(Stock("lunar-ferry"))); pad.Tick(); Assert.InRange(pad.Telemetry.AltitudeTerrain, -.05, .1); Assert.True(pad.Telemetry.AltitudeDatum > 5);
+        var (f, log) = Fly(Catalog.Build(Stock("first-light")), LaunchKind.Descent); double last = 0, speed = 0;
+        while (f.Vessel.Mode != VesselMode.Landed) { last = f.Telemetry.AltitudeTerrain; speed = f.Telemetry.SurfaceSpeed; f.Tick(); }
+        Assert.InRange(last, 0, speed * .02 + .5);
+    }
+
+    [Fact]
     public void ImpactsCrushFromTheGroundUp()
     {
         // Falling from 1.5 km without help leaves nothing; a capsule on a small drop only loses its engine.

@@ -134,7 +134,7 @@ public sealed record FlightTelemetry
     public VesselMode Mode { get; init; }
     public HullCondition Condition { get; init; }
     public double AltitudeDatum { get; init; }
-    /// <summary>Height of the lowest hull point's origin above the terrain directly below.</summary>
+    /// <summary>Radar height: from the lowest point of the craft down to the ground or water directly below, so it reads zero at touchdown.</summary>
     public double AltitudeTerrain { get; init; }
     public double VerticalSpeed { get; init; }
     public double HorizontalSpeed { get; init; }
