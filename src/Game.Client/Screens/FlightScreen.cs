@@ -58,7 +58,7 @@ internal sealed class FlightScreen : IScreen
         _services = services; _view = new(services); Map = new(services); Hud = new(services); Overlays = new(services); Session = session; Map.Attach(Hud);
         Hud.Coach = new(services.Content, services.Settings.LearnedHints) { Enabled = services.Settings.ShowHints && !services.IsCapture };
         Hud.Coach.Learned += _ => { if (!_services.IsCapture) _services.Settings.Save(); };
-        Hud.Commands = new(() => ShowSummary(), () => ShowSummary(), AskToRemove);
+        Hud.MeetWith = MeetWith; Map.TakeOver = Dock; Hud.Commands = new(() => ShowSummary(), () => ShowSummary(), AskToRemove);
         Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); session.EventRaised += OnEvent;
         if (session.Vessel.Mode == VesselMode.Landed && session.MissionSeconds < 1) _launch = session.Save();
         _mouse = services.Input.Mice.Count > 0 ? services.Input.Mice[0] : null;
@@ -78,6 +78,13 @@ internal sealed class FlightScreen : IScreen
         if (!_services.PointerFree) return; if (MapOpen) Map.Scroll(wheel.Y); else if (Watch.Active) Watch.Scroll(wheel.Y); else Camera.Scroll(wheel.Y);
     }
     internal void ToggleMap() { MapOpen = !MapOpen; Watch.Stop(); }
+    internal void PlanTrip() { if (!MapOpen) { ToggleMap(); Map.ShowTrip(true); } else Map.ShowTrip(!Map.TripOpen); }
+    /// <summary>Out of the map, with everything set for the last hundred metres.</summary>
+    internal void Dock()
+    {
+        if (MapOpen) ToggleMap(); if (!Session.Controls.Rcs) Session.ToggleThrusters(); if (Session.Telemetry.Docking is not null) Session.Controls.Sas = SasMode.Dock;
+    }
+    internal void MeetWith(string craft) { if (!MapOpen) ToggleMap(); Map.TravelTo(Session, craft); }
     internal void WatchEvent() { MapOpen = false; Watch.Toggle(Session); }
 
     // ---- per tick and per frame -----------------------------------------
@@ -94,8 +101,9 @@ internal sealed class FlightScreen : IScreen
         double Axis(GameAction plus, GameAction minus) => ((_services.Held(plus) ? 1 : 0) - (_services.Held(minus) ? 1 : 0)) * fine;
         c.Pitch = Axis(GameAction.PitchUp, GameAction.PitchDown); c.Yaw = Axis(GameAction.YawLeft, GameAction.YawRight);
         c.Roll = Axis(GameAction.RollLeft, GameAction.RollRight);
-        c.Translate = new(Axis(GameAction.TranslateRight, GameAction.TranslateLeft), Axis(GameAction.TranslateForward, GameAction.TranslateBack),
-            Axis(GameAction.TranslateUp, GameAction.TranslateDown));
+        var push = new Vec3d(Axis(GameAction.TranslateRight, GameAction.TranslateLeft), Axis(GameAction.TranslateForward, GameAction.TranslateBack), Axis(GameAction.TranslateUp, GameAction.TranslateDown));
+        // Next to a port the keys mean what the docking instrument shows, whichever side of the craft the port is on.
+        c.Translate = FlightHud.Close(Session.Telemetry) is null ? push : Session.FromPort(push);
         double throttle = Axis(GameAction.ThrottleUp, GameAction.ThrottleDown);
         if (throttle != 0) c.Throttle = Math.Clamp(c.Throttle + throttle * ThrottlePerSecond * FlightSession.TickSeconds, 0, 1);
     }
@@ -156,6 +164,9 @@ internal sealed class FlightScreen : IScreen
             case GameAction.ToggleMap: ToggleMap(); break;
             case GameAction.NextFocus when MapOpen: Map.NextFocus(Session); break;
             case GameAction.WatchEvent: WatchEvent(); break;
+            case GameAction.PlanTrip: PlanTrip(); break;
+            case GameAction.NextTarget: if (!Session.NextTarget()) Hud.Notify($"No other craft at {Session.Vessel.Parent.Name}", Theme.Warning); break;
+            case GameAction.NextPort: if (!Session.NextTargetPort()) Hud.Notify(Session.TargetCraft is null ? "Target a craft first" : "There is no other port that fits", Theme.Warning); break;
             case GameAction.Pause: Session.Paused = !Session.Paused; break;
             case GameAction.WarpUp: Session.CancelWarp(); Session.ChangeWarp(1); break;
             case GameAction.WarpDown: Session.CancelWarp(); Session.ChangeWarp(-1); break;
@@ -272,7 +283,7 @@ internal sealed class FlightScreen : IScreen
 
     public void Dispose()
     {
-        Companion?.Dispose(); Session.EventRaised -= OnEvent; Overlays.Clear(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll;
+        Companion?.Dispose(); Session.EventRaised -= OnEvent; Overlays.Clear(); Map.Dispose(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll;
         _services.Audio.StopFlight(); _view.Dispose();
     }
 }

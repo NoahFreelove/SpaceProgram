@@ -138,7 +138,7 @@ internal sealed partial class MapView
             double t = session.Clock.ToSeconds(new(last)); bool enters = leg.Leg.Transition == TrajectoryTransition.SoiEntry; var tint = enters ? Theme.Encounter : Theme.Dim; Vec3d world = anchor + path.At(path.AnomalyAt(t));
             if (view.TryProject(world, out var at) && view.OnScreen(at, 30))
             {
-                canvas.DiamondOutline(at, 7, Theme.Color(tint), 1.8f); _marks.Add(new(prefix + "Soi", at, enters ? $"{next.Name} encounter" : $"Leaves {body.Name}", $"{(enters ? $"Enters the influence of {next.Name}" : $"Continues around {next.Name}")}\n{Capital(when(t))}", tint, t, Leg: leg)); if (enters) Tag(canvas, at, $"{next.Name} encounter", tint, false, true);
+                canvas.DiamondOutline(at, 7, Theme.Color(tint), 1.8f); _marks.Add(new(prefix + "Soi", at, enters ? $"{next.Name} encounter" : $"Leaves {body.Name}", $"{(enters ? $"Enters the influence of {next.Name}" : $"Continues around {next.Name}")}\n{Capital(when(t))}", tint, t, Leg: leg)); if (enters) Tag(canvas, at, Meeting(leg, next), tint, false, true);
             }
             if (enters && next.Name != Focus)
             {
@@ -158,6 +158,13 @@ internal sealed partial class MapView
         Vec3d anchor = Anchor(session, a.Body, a.TimeSeconds, now); if (!view.TryProject(anchor + a.Self, out var self) || !view.TryProject(anchor + a.Other, out var other)) return;
         string detail = $"{Format.Distance(a.Distance)} apart\n{Format.Speed(a.RelativeSpeed)} m/s relative\nIn {_hud!.CalendarOf(session).Duration(a.TimeSeconds - now)}"; if ((self - other).Length() is > 14 and < 4000) canvas.Dashes([self, other], [Theme.Color(Theme.Target, .55f), Theme.Color(Theme.Target, .55f)], 1.2f, 4, 4);
         canvas.Diamond(self, 5.5f, Theme.Color(Theme.Target)); canvas.DiamondOutline(other, 6.5f, Theme.Color(Theme.Target), 1.6f); _marks.Add(new("approach", self, $"Closest approach to {target.Name}", detail, Theme.Target, a.TimeSeconds)); _marks.Add(new("approach-target", other, $"{target.Name} at closest approach", detail, Theme.Target, a.TimeSeconds));
-        Tag(canvas, self, $"{Format.Distance(a.Distance)}", Theme.Target, false, true);
+        Tag(canvas, self, $"{Format.Distance(a.Distance)} from {target.Name}, in {_hud!.CalendarOf(session).Duration(a.TimeSeconds - now)}", Theme.Target, false, true);
+    }
+
+    /// <summary>What comes of meeting a world, told at the edge of its reach, because from afar the pass itself is too small to label.</summary>
+    private string Meeting(PlannedLeg leg, CelestialBody next)
+    {
+        var there = _plan!.Legs.SkipWhile(l => l != leg).Skip(1).FirstOrDefault(); if (there?.Body != next) return $"{next.Name} encounter";
+        double low = there.Leg.Elements.PeriapsisRadius - next.Radius; return low < 0 ? $"Hits {next.Name}" : $"Passes {next.Name} {Format.Distance(low)} up";
     }
 }

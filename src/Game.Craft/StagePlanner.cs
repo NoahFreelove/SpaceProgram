@@ -88,9 +88,6 @@ public static class StagePlanner
 
     internal static HashSet<int> Dropped(CraftAssembly craft, StageDefinition stage, bool[] gone)
     {
-        var cuts = stage.SeparatorInstanceIds.Select(craft.IndexOf).ToHashSet(); var dropped = new HashSet<int>();
-        // Parents come first in part order, so one pass reaches every descendant.
-        for (int i = 0; i < gone.Length; i++) if (!gone[i] && (cuts.Contains(i) || dropped.Contains(craft.ParentOf(i)))) dropped.Add(i);
-        return dropped;
+        return craft.Severed(stage.SeparatorInstanceIds.Select(craft.IndexOf).ToHashSet(), gone);
     }
 }

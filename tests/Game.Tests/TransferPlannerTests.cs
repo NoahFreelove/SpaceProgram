@@ -87,6 +87,20 @@ public sealed class TransferPlannerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void ACorrectionShortlyBeforeArrivalIsStillASmallOne()
+    {
+        // It used to look no nearer than a fiftieth of a year ahead, and so proposed to arrive days late at the price of a second departure.
+        var terra = System["Terra"]; var rust = System["Rust"]; var clock = At(0); var orbit = Low(terra, 0); var burn = TransferPlanner.Eject(terra, orbit, clock, rust, TransferPlanner.NextWindow(terra, rust, 0, 685000)!)!;
+        var sun = Fly(terra, orbit, clock, burn, 3)[1]; var fix = TransferPlanner.Correct(sun.Body, sun.Elements, clock, rust, clock.ToSeconds(sun.StartTick) + 600)!;
+        var path = Fly(sun.Body, sun.Elements, clock, fix)[0].Elements;
+        foreach (double days in new[] { 30.0, 6, 3.5, 2.5 })
+        {
+            double now = fix.ArrivalSeconds!.Value - days * Day; var late = TransferPlanner.Correct(sun.Body, path, At(now), rust, now + 600, 90000)!;
+            Assert.InRange(late.DeltaV, 0, 1.5); Assert.InRange(late.ArrivalSeconds!.Value, fix.ArrivalSeconds.Value - Day, fix.ArrivalSeconds.Value + Day);
+        }
+    }
+
+    [Fact]
     public void AskingForTheImpossibleGetsNothing()
     {
         var terra = System["Terra"]; var luna = System["Luna"]; var clock = At(Day); var orbit = Low(terra, clock.CurrentSeconds); var window = TransferPlanner.NextWindow(terra, System["Rust"], 0)!;

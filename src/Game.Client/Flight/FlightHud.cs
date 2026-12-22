@@ -43,6 +43,8 @@ internal sealed partial class FlightHud(GameServices services)
     internal bool Planning { get; set; }
     /// <summary>Room something else needs at the top centre; toasts move down by it.</summary>
     internal float TopInset { get; set; }
+    /// <summary>Width the map's own panel takes on the left below the clock; staging folds up to make room for it.</summary>
+    internal float MapSide { get; set; }
     /// <summary>Gentle controls for docking and landing: the screen scales stick input by this.</summary>
     internal bool FineControl { get; set; }
 
@@ -72,17 +74,20 @@ internal sealed partial class FlightHud(GameServices services)
         if (!Visible) return;
         var t = session.Telemetry; var target = session.TargetInfo; if (!map) DrawWorld(session, t, target);
         DrawTime(session); const float below = Margin + 66 + 12;
-        float stack = DrawStages(session, t, below + (_drawer == Drawer.None ? 0 : DrawerNeeds));
-        float side = DrawDrawer(session, t, new(Margin, below), stack - 10);
-        DrawComms(new(side, below)); DrawObjectives(new(_screen.X - Margin, map ? Margin : DrawSystems(session, t) + 10));
-        float corner = DrawOrbit(session, t); if (map) MapPanelsBottom = corner; else DrawTarget(session, target, corner - 10);
+        float stack = DrawStages(session, t, below + (_drawer == Drawer.None ? 0 : DrawerNeeds), Side(map) > 0 ? 0 : 1);
+        float side = Math.Max(DrawDrawer(session, t, new(Margin, below), stack - 10), Side(map) + Margin); if (map) MapSideBottom = stack - 10;
+        DrawComms(new(side, map && side <= Margin ? below + 24 : below)); DrawObjectives(new(_screen.X - Margin, map ? Margin : DrawSystems(session, t) + 10));
+        if (map || !DrawDocking(session, t)) { float corner = DrawOrbit(session, t); if (map) MapPanelsBottom = corner; else DrawTarget(session, target, corner - 10); }
         var (ball, limit) = DrawCluster(session, t, target, map); float centre = _screen.X / 2;
         float y = DrawBurn(session, new(centre, ball - 12)); y = DrawAdvice(new(centre, y), limit); DrawHint(new(centre, y), limit);
         if (!map) DrawPartCard(session, t);
         _toasts.Draw(Covered ? Canvas.Background : Canvas.Foreground, new(centre, (map ? 56 : 16) + TopInset), frameSeconds);
     }
     /// <summary>Top edge of the orbit panel; the map stacks its own panels above it.</summary>
-    internal float MapPanelsBottom { get; private set; } = 700;
+    internal float? MapPanelsBottom { get; private set; }
+    /// <summary>How far down the map's panel on the left may reach.</summary>
+    internal float MapSideBottom { get; private set; } = 480;
+    private float Side(bool map) => map ? MapSide : 0;
 
     // ---- dialogue, left -------------------------------------------------
 

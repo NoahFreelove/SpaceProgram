@@ -111,7 +111,7 @@ internal sealed partial class MapView
         if (_node >= session.Plan.Nodes.Count) return;
         var node = session.Plan.Nodes[_node]; var calendar = hud.CalendarOf(session); var size = new Vector2(296, 312);
         var screen = ImGui.GetIO().DisplaySize;
-        var min = new Vector2(screen.X - 14 - size.X, hud.MapPanelsBottom - 10 - size.Y);
+        var min = new Vector2(screen.X - 14 - size.X, (hud.MapPanelsBottom ?? 700) - 10 - size.Y);
         var canvas = Kit.BeginPanel("node", min, size, session.Plan.Nodes.Count > 1 ? $"Planned burn {_node + 1} of {session.Plan.Nodes.Count}"
             : "Planned burn");
         float x = min.X + 14, w = size.X - 28, y = min.Y + 34; Vec3d dv = node.DeltaVPnr; bool changed = false;
@@ -184,14 +184,19 @@ internal sealed partial class MapView
             return;
         }
         var lines = mark.Detail.Split('\n').Where(l => !l.StartsWith("Double-click", StringComparison.Ordinal)).ToArray();
-        var size = new Vector2(224, 46 + lines.Length * 17 + 40); var screen = ImGui.GetIO().DisplaySize;
+        bool meet = mark.Object is { } it && session.Crafts.Any(c => c.VesselName == it && c != session.Active && !c.IsDebris);
+        var size = new Vector2(224, 46 + lines.Length * 17 + 40 + (meet ? 34 : 0)); var screen = ImGui.GetIO().DisplaySize;
         var min = mark.At + new Vector2(18, 16); if (min.X + size.X > screen.X - 320) min.X = mark.At.X - size.X - 18;
         min = Vector2.Clamp(min, new(10, 50), screen - size - new Vector2(10, 10));
         var canvas = Kit.BeginPanel("card", min, size); float x = min.X + 14, w = size.X - 28;
         canvas.Text(Fonts.Strong, new(x, min.Y + 14), Fonts.Strong.Fit(mark.Title, w), Theme.Color(mark.Color));
         for (int i = 0; i < lines.Length; i++) canvas.Text(Fonts.Small, new(x, min.Y + 37 + i * 17), lines[i], Theme.Color(Theme.Dim));
         float half = (w - 8) / 2; ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 40));
-        if (mark.Object is { } name) DrawObjectActions(session, name, new(x, min.Y + size.Y - 40), w);
+        if (mark.Object is { } name)
+        {
+            DrawObjectActions(session, name, new(x, min.Y + size.Y - (meet ? 74 : 40)), w);
+            if (meet) { ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 40)); if (Kit.Button("Plan how to meet it", new(w, 28), ButtonKind.Primary)) { TravelTo(session, name); _picked = null; } }
+        }
         else if (mark.Time is { } time)
         {
             if (Kit.Button("Warp here", new(half, 28), ButtonKind.Normal, time - now > 5)) { session.WarpTo(time); _picked = null; }
@@ -210,12 +215,17 @@ internal sealed partial class MapView
     private void DrawObjectActions(FlightSession session, string name, Vector2 at, float width)
     {
         bool target = session.Target == name, active = name == session.Active.VesselName, own = active || name == session.Vessel.Parent.Name;
-        bool fly = !active && session.Flyable.Any(c => c.VesselName == name); float gap = 6, cell = (width - gap * (fly ? 2 : 1)) / (fly ? 3 : 2);
+        bool fly = !active && session.Flyable.Any(c => c.VesselName == name), world = !own && session.System.Bodies.Any(b => b.Name == name && b.Parent is not null); float gap = 6, cell = (width - gap * (fly || world ? 2 : 1)) / (fly || world ? 3 : 2);
         ImGui.SetCursorScreenPos(at); if (Kit.Button("Focus", new(cell, 28))) { FocusOn(session, name); _picked = null; }
         ImGui.SetCursorScreenPos(at + new Vector2(cell + gap, 0));
-        if (Kit.Button(target ? "Clear" : "Target", new(cell, 28), target || fly ? ButtonKind.Normal : ButtonKind.Primary, !own))
+        if (Kit.Button(target ? "Clear" : "Target", new(cell, 28), target || fly || world ? ButtonKind.Normal : ButtonKind.Primary, !own))
         {
             session.Target = target ? null : name; _picked = null;
+        }
+        if (world)
+        {
+            ImGui.SetCursorScreenPos(at + new Vector2(2 * (cell + gap), 0));
+            if (Kit.Button("Go", new(cell, 28), ButtonKind.Primary, tip: "Plans a trip there")) { TravelTo(session, name); _picked = null; }
         }
         if (!fly) return;
         ImGui.SetCursorScreenPos(at + new Vector2(2 * (cell + gap), 0));

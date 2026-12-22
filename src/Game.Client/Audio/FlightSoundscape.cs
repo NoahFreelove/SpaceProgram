@@ -105,6 +105,11 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
             case FlightEventKind.PanelsDeployed or FlightEventKind.PanelsRetracted when own: Own("gear.servo", .5, e.Kind == FlightEventKind.PanelsDeployed ? 1.35 : 1.5); break;
             case FlightEventKind.GearDeployed or FlightEventKind.GearRetracted when own:
                 Own("gear.servo", .8, e.Kind == FlightEventKind.GearDeployed ? 1 : 1.12); Own("gear.lock", .9, e.Kind == FlightEventKind.GearDeployed ? 1 : 1.15, e.Kind == FlightEventKind.GearDeployed ? .92 : .8); break;
+            case FlightEventKind.Collision when own: Own("touch.thud", Math.Clamp(.35 + e.Magnitude / 8, .35, 1.2), 1.1); if (e.Magnitude > 3) Own("hull.creak", .8, .9, .05); break;
+            case FlightEventKind.PortsCaught when own: Own("gear.lock", .5, 1.4); break;
+            case FlightEventKind.Docked when own: Own("stage.clunk", .8, .8); Own("gear.lock", 1, .8, .35); Interface("ui.complete", .8); break;
+            case FlightEventKind.Undocked when own: Own("gear.lock", .8, 1.1); Own("stage.clunk", .5, 1.3, .12); break;
+            case FlightEventKind.StoresMoved when own: Interface("ui.complete", .6, 1.1); break;
             case FlightEventKind.ParachuteDeployed when own: Own("chute.snap"); _canopy = true; break;
             case FlightEventKind.Overheating when own: Alarm("alarm.heat"); break;
             case FlightEventKind.Overstressed when own: Own("hull.creak", 1, .8); Alarm("alarm.master"); break;

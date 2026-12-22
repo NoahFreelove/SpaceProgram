@@ -46,7 +46,8 @@ public sealed partial class FlightSession
     /// <summary>Log, extremes and failures of this flight.</summary>
     public FlightHistory History { get; private init; } = new();
     /// <summary>Name of the targeted body or vessel, or null.</summary>
-    public string? Target { get; set; }
+    public string? Target { get => _target; set { if (_target != value) _port = _targetPort = null; _target = value; } }
+    private string? _target;
     public FlightTelemetry Telemetry { get; private set; } = new();
     public long RequestedWarp { get; set; } = 1;
     /// <summary>Ticks actually simulated by the most recent <see cref="Tick"/>.</summary>
@@ -142,10 +143,12 @@ public sealed partial class FlightSession
         bool thrusting = Active.Loadout.ThrustAt(Controls.Throttle, PressureAtm(Vessel)) > 0;
         bool steering = Vessel.Mode != VesselMode.Landed && RequestedWarp <= PhysicsWarpLimit && Operable && (Controls.HasRotationInput || Translating || NeedsPointing());
         bool close = thrusting || steering || (Vessel.Mode == VesselMode.Landed && !Active.Settled);
+        long room = Room(RequestedWarp); close |= room < Notice / TickSeconds;
         if (!close && Vessel.Mode == VesselMode.Physics) close = RequestedWarp == 1 || !TryReturnToRails();
         if (!close)
         {
             SetIgnited(false); Quiet(Active);
+            if (RequestedWarp > room) HoldWarp(WarpSteps.Last(w => w <= room), $"this close to {_beside}");
             long coasted = Controller.Advance(ClearTheWay(RequestedWarp));
             Coast(coasted);
             return coasted;
@@ -165,8 +168,12 @@ public sealed partial class FlightSession
     {
         string why = thrusting ? "while the engines are running" : Vessel.Mode == VesselMode.Landed ? "until the craft has stopped moving"
             : PressureAtm(Vessel) > 0 ? $"in {Vessel.Parent.Name}'s atmosphere"
-            : Bodies.NBodyWindows.Count > 0 ? "while worlds pull each other about" : $"this close to {Vessel.Parent.Name}";
-        long limit = CoastLimit(thrusting); if (RequestedWarp <= limit) return;
+            : Bodies.NBodyWindows.Count > 0 ? "while worlds pull each other about" : $"this close to {(Room(PhysicsWarpLimit) < Relief / TickSeconds ? _beside : Vessel.Parent.Name)}";
+        HoldWarp(CoastLimit(thrusting), why);
+    }
+    private void HoldWarp(long limit, string why)
+    {
+        if (RequestedWarp <= limit) return;
         RequestedWarp = limit;
         if (Clock.TickCount - _warpExplained < 250 && Clock.TickCount >= _warpExplained) return;
         _warpExplained = Clock.TickCount;
@@ -191,7 +198,7 @@ public sealed partial class FlightSession
             if (thrusting) Controller.SetMassProperties(vessel, loadout.Mass());
             long held = Controller.Advance(1);
             if (!craft.Settled) Settle(craft, dt);
-            Systems(craft, dt, 0); TickOthers(dt);
+            Systems(craft, dt, 0); Pump(dt); TickOthers(dt); Mingle(dt);
             return held;
         }
         if (vessel.Mode == VesselMode.Landed)
@@ -202,13 +209,13 @@ public sealed partial class FlightSession
         }
         else if (vessel.Mode == VesselMode.Rails) Controller.SwitchToPhysics(vessel);
 
-        Shape(craft, dt);
+        Gather(); Shape(craft, dt);
         double wheelLoad = Steer(craft, dt);
         long step = Controller.Advance(1);
         Systems(craft, dt, wheelLoad);
         if (vessel.Mode == VesselMode.Physics) Endure(craft, dt);
         if (_crafts.Contains(craft)) Controller.SetMassProperties(vessel, craft.Loadout.Mass());
-        TickOthers(dt);
+        Pump(dt); TickOthers(dt); Mingle(dt);
         return step;
     }
 
@@ -216,7 +223,7 @@ public sealed partial class FlightSession
     private void Coast(long ticks)
     {
         double dt = ticks * Clock.FixedDeltaTime;
-        Systems(Active, dt, 0); Cool(Active, dt); TickOthers(dt);
+        Systems(Active, dt, 0); Pump(dt); Cool(Active, dt); TickOthers(dt); Gather(); Mingle(dt);
     }
 
     private bool TryReturnToRails()

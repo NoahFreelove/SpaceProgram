@@ -594,7 +594,7 @@ public class BodyStateControllerTests
 
         ConstructorInfo ctor = typeof(CelestialBody)
             .GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)
-            .Single();
+            .Single(c => c.GetParameters()[0].ParameterType == typeof(string)); // not the copying one
 
         object?[] args =
         [

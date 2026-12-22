@@ -45,8 +45,7 @@ public static class TransferEstimates
     {
         double parking = home.Radius + parkingAltitude, low = LowOrbitRadius(target);
         bool air = target.Atmosphere is not null;
-        double landing = target.Parent!.Parent is null && target.Terrain is null ? double.NaN
-            : air ? .1 * Circular(target, low) : 1.1 * (Circular(target, low) - Burn(target.GravitationalParameter, low, target.Radius) + Speed(target.GravitationalParameter, target.Radius, (low + target.Radius) / 2));
+        double landing = Landing(target);
         if (target.Parent == home)
         {
             double r = target.Orbit!.Value.SemiMajorAxis, mu = home.GravitationalParameter, transfer = (parking + r) / 2;
@@ -66,6 +65,56 @@ public static class TransferEstimates
         }
         var (wait, period) = Window(home, planet, flight, now);
         return new(target.Name, Hyperbolic(home, parking, leave), plane, Hyperbolic(target, low, Math.Abs(meet)), landing, air, flight, wait, period);
+    }
+
+    // ---- pieces for planning a trip step by step ------------------------
+
+    /// <summary>From a low orbit to the surface; NaN where there is none. Air does nearly all of it.</summary>
+    internal static double Landing(CelestialBody target)
+    {
+        if (target.Parent is null || target.Parent.Parent is null && target.Terrain is null) return double.NaN;
+        double low = LowOrbitRadius(target); if (target.Atmosphere is not null) return .1 * Circular(target, low);
+        return 1.1 * (Circular(target, low) - Burn(target.GravitationalParameter, low, target.Radius) + Speed(target.GravitationalParameter, target.Radius, (low + target.Radius) / 2));
+    }
+
+    /// <summary>From the surface to a low orbit: going sideways fast enough, on top of the climb out of the air. Within a
+    /// tenth of what the stock craft spend at Terra; too low where the air is much thicker.</summary>
+    internal static double Ascent(CelestialBody body)
+    {
+        double low = LowOrbitRadius(body), gravity = body.GravitationalParameter / (body.Radius * body.Radius);
+        double turning = body.Rotation is { } spin ? Math.Abs(spin.AngularVelocity.Length) * body.Radius : 0;
+        return body.Atmosphere is { } air ? Circular(body, low) - turning + Math.Sqrt(2 * gravity * air.TopAltitude) : Landing(body);
+    }
+
+    /// <summary>Into a low orbit from a hyperbolic pass with this much speed to spare.</summary>
+    internal static double StopFrom(CelestialBody target, double excess) => Hyperbolic(target, LowOrbitRadius(target), Math.Abs(excess));
+
+    /// <summary>The same for a craft reaching the neighbourhood of the target's planet with this much to spare, when the target is a moon.</summary>
+    internal static double Arriving(CelestialBody target, double excess)
+    {
+        if (target.Parent is not { Parent: not null } planet) return StopFrom(target, excess);
+        double r = target.Orbit!.Value.SemiMajorAxis;
+        return StopFrom(target, Math.Sqrt(excess * excess + 2 * planet.GravitationalParameter / r) - Circular(planet, r) * Math.Cos(target.Orbit.Value.Inclination));
+    }
+
+    /// <summary>Into a low orbit of a planet after falling to it from one of its moons.</summary>
+    internal static double StopAfterFall(CelestialBody planet, CelestialBody moon)
+    {
+        double low = LowOrbitRadius(planet), r = moon.Orbit!.Value.SemiMajorAxis; return Speed(planet.GravitationalParameter, low, (low + r) / 2) - Circular(planet, low);
+    }
+
+    /// <summary>From a low orbit of one world back into the air of another, waiting for the right day. NaN if no way is known.</summary>
+    internal static double HomeFrom(CelestialBody target, CelestialBody home)
+    {
+        if (target == home) return 0;
+        double low = LowOrbitRadius(target), into = home.Atmosphere is null ? StopFrom(home, 0) : 0;
+        if (target.Parent == home)
+        {
+            double r = target.Orbit!.Value.SemiMajorAxis; return into + Hyperbolic(target, low, Circular(home, r) - Speed(home.GravitationalParameter, r, (r + home.Radius) / 2));
+        }
+        var planet = target.Parent == home.Parent ? target : target.Parent; if (planet is null || planet.Parent != home.Parent || home.Parent is not { } centre) return double.NaN;
+        double r1 = planet.Orbit!.Value.SemiMajorAxis, r2 = home.Orbit!.Value.SemiMajorAxis, leave = Math.Abs(Speed(centre.GravitationalParameter, r1, (r1 + r2) / 2) - Circular(centre, r1));
+        return into + (target == planet ? Hyperbolic(target, low, leave) : Arriving(target, leave));
     }
 
     private static double Circular(CelestialBody body, double radius) => Math.Sqrt(body.GravitationalParameter / radius);

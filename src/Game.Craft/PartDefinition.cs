@@ -10,7 +10,7 @@ public enum PartKind
 {
     Command, Tank, Engine, Decoupler, Adapter, LandingGear, RadialDecoupler,
     NoseCone, Fins, Parachute, HeatShield, Rcs, ReactionWheel, Battery, SolarPanel,
-    Light, Antenna, Science, SolidBooster, Fairing, LandingLeg, Structural
+    Light, Antenna, Science, SolidBooster, Fairing, LandingLeg, Structural, DockingPort
 }
 /// <summary>Engine specialization independent of attachment size.</summary>
 public enum EngineRole { None, Starter, Vacuum, HeavyLift }
@@ -53,6 +53,11 @@ public sealed record ScienceSpec(string Experiment, double Watts = 0, bool Singl
 public sealed record LegSpec(double ReachMeters, double DropMeters);
 /// <summary>Shroud above the part's top port, hiding what is inside from air and heat until jettisoned.</summary>
 public sealed record FairingSpec(double LengthMeters, double ShellMassKg, double RadiusMeters = 0);
+
+/// <summary>Latches that hold on to a port of the same size on another craft.</summary>
+/// <param name="ReachMeters">How near the two faces must come before the latches take hold.</param>
+/// <param name="CaptureSpeed">Fastest closing speed at which they still catch, m/s.</param>
+public sealed record DockingSpec(double ReachMeters, double CaptureSpeed = .6);
 
 /// <summary>Immutable catalog specifications in kilograms, newtons, metres, joules and metres per second.</summary>
 /// <remarks>The positional members are the original contract; everything below them is optional so that
@@ -102,6 +107,7 @@ public sealed record PartDefinition(string Id, string Name, PartKind Kind,
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public ScienceSpec? Science { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public FairingSpec? Fairing { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public LegSpec? Leg { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public DockingSpec? Docking { get; init; }
 
     /// <summary>Liquid engine or solid motor.</summary>
     [JsonIgnore] public bool HasEngine => Kind is PartKind.Engine or PartKind.SolidBooster;

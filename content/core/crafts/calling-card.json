@@ -1,0 +1,24 @@
+{
+  "id": "calling-card",
+  "name": "Calling Card",
+  "author": "Cass Rendell",
+  "description": "One seat, one door on the nose, jets for sideways. Goes up. Knocks. Comes home. Parachutes are on the sides because the door is in front.",
+  "parts": [
+    {"id": "pod", "part": "command-S"},
+    {"id": "door", "part": "dock-S", "parent": "pod", "at": "Top"},
+    {"id": "chutes", "part": "chute-side", "parent": "pod", "at": "Side", "angle": 90, "height": 0.7, "symmetry": 2},
+    {"id": "shield", "part": "shield-S", "parent": "pod"},
+    {"id": "split", "part": "decoupler-S", "parent": "shield"},
+    {"id": "mono", "part": "mono-S", "parent": "split"},
+    {"id": "tank", "part": "tank-S", "parent": "mono"},
+    {"id": "engine", "part": "vacuum-S", "parent": "tank"},
+    {"id": "split-1", "part": "decoupler-S", "parent": "engine"},
+    {"id": "neck", "part": "adapter-S-M", "parent": "split-1"},
+    {"id": "booster-tank", "part": "tank-M-long", "parent": "neck"},
+    {"id": "booster-engine", "part": "starter-M", "parent": "booster-tank"},
+    {"id": "rcs", "part": "rcs-block", "parent": "tank", "at": "Side", "angle": 45, "height": 1.95, "symmetry": 4},
+    {"id": "wings", "part": "solar-wing", "parent": "mono", "at": "Side", "height": 0.3, "symmetry": 2},
+    {"id": "whip", "part": "antenna-whip", "parent": "mono", "at": "Side", "angle": 45, "height": 0.2},
+    {"id": "fins", "part": "fin-M", "parent": "booster-tank", "at": "Side", "height": 1.3, "symmetry": 4}
+  ]
+}

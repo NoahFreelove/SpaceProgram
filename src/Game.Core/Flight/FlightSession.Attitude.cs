@@ -62,6 +62,7 @@ public sealed partial class FlightSession
         if (Vessel.Inertia is null || Controls.Sas == SasMode.Off) return false;
         var attitude = Vessel.ParentRelativeAttitude(Clock.CurrentSeconds);
         if (attitude.AngularVelocityBody.Length > 1e-5) return true;
+        if (Controls.Sas == SasMode.Dock && DockingAttitude() is { } square) return AttitudeControl.AttitudeError(attitude.Orientation, square).Length > .004;
         return SasDirection() is { } d && AttitudeControl.NoseError(attitude.Orientation, d).Length > .004;
     }
 
@@ -127,6 +128,8 @@ public sealed partial class FlightSession
     {
         var stick = new Vec3d(Math.Clamp(Controls.Pitch, -1, 1), Math.Clamp(Controls.Roll, -1, 1), Math.Clamp(Controls.Yaw, -1, 1));
         bool hands = Controls.HasRotationInput && double.IsFinite(stick.X + stick.Y + stick.Z);
+        // Caught ports square the craft up by themselves; wheels that held on to the old attitude would only fight them.
+        if (!hands && IsHeld(craft)) { _hold = null; return Vec3d.Zero; }
         if (Controls.Sas == SasMode.Off)
         {
             _hold = null; if (!hands) return Vec3d.Zero;
@@ -144,7 +147,8 @@ public sealed partial class FlightSession
             var w = attitude.AngularVelocityBody;
             return new(Pick(stick.X, wanted.X, damped.X, w.X), Pick(stick.Y, wanted.Y, damped.Y, w.Y), Pick(stick.Z, wanted.Z, damped.Z, w.Z));
         }
-        if (SasDirection() is { } direction) { _hold = null; error = AttitudeControl.NoseError(attitude.Orientation, direction); }
+        if (Controls.Sas == SasMode.Dock && DockingAttitude() is { } square) { _hold = null; error = AttitudeControl.AttitudeError(attitude.Orientation, square); }
+        else if (SasDirection() is { } direction) { _hold = null; error = AttitudeControl.NoseError(attitude.Orientation, direction); }
         else
         {
             // Brake first, then latch: holding the attitude at key release would swing back.

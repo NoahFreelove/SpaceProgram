@@ -74,7 +74,7 @@ public sealed partial class FlightSession
             AblatorKg = loadout.AblatorKg, AblatorCapacityKg = loadout.AblatorCapacityKg, ChargeJoules = loadout.ChargeJoules, ChargeCapacityJoules = loadout.ChargeCapacityJoules,
             PowerWatts = _watts, Sunlight = Active.Sunlight, LightsOn = Controls.Lights && loadout.LightWatts > 0 && loadout.ChargeJoules > 0, Connected = _connected,
             MonopropellantKg = loadout.MonopropellantKg, MonopropellantCapacityKg = loadout.MonopropellantCapacityKg,
-            Chutes = vessel.Mode == VesselMode.Landed ? ChuteSafety.None : ChutesNow(loadout, q, pressure), Target = Aim(state, attitude.Orientation),
+            Chutes = vessel.Mode == VesselMode.Landed ? ChuteSafety.None : ChutesNow(loadout, q, pressure), Target = Aim(state, attitude.Orientation), Docking = Dockings(),
         };
     }
 

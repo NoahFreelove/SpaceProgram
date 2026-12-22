@@ -32,7 +32,7 @@ public sealed record PlannedBurn(PlannedManeuver Node, string Purpose, double De
 /// <summary>Finds departure dates and works out burns between worlds, so that nobody has to do it by dragging handles.</summary>
 /// <remarks>Dates come from the orbit through both worlds (<see cref="Lambert"/>). Burns are then corrected against
 /// <see cref="TrajectoryPredictor"/>, which is what the craft will really follow, until they arrive.</remarks>
-public static class TransferPlanner
+public static partial class TransferPlanner
 {
     // ---- dates ----------------------------------------------------------
 
@@ -165,35 +165,47 @@ public static class TransferPlanner
     /// <summary>A change of course on the way, so as to pass a world at a chosen height. Good for a moon as well, from orbit round its planet.</summary>
     /// <param name="atSeconds">When to burn. Early is cheap; late is accurate.</param>
     /// <param name="arrivalSeconds">When to arrive; the cheapest time near the present one unless given.</param>
-    public static PlannedBurn? Correct(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null, double? arrivalSeconds = null)
+    /// <param name="speedMatters">How much a slow arrival is worth, as a share of the push: 0 for a pass, 1 for a craft that has to stop there.</param>
+    public static PlannedBurn? Correct(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null, double? arrivalSeconds = null, double speedMatters = 0)
     {
         ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target);
         if (target.Parent != parent || target.Orbit is not { } away) return null;
         long tick = Tick(clock, atSeconds); if (tick <= clock.TickCount) return null;
         double at = clock.ToSeconds(new(tick)); var path = orbit; var here = OrbitalMechanics.ToStateVectors(path, at); Vec3d side = Vec3d.Cross(here.Position, here.Velocity);
-        Vec3d? Kick(double arrival, double height) => arrival - at < 60 ? null
-            : Lambert.Solve(here.Position, Aim(target, here, at, arrival, parent, height), arrival - at, parent.GravitationalParameter, side) is { } p ? p.Departure - here.Velocity : null;
+        (Vec3d Push, double Meeting)? Reach(double arrival, double height) => arrival - at < 60 ? null
+            : Lambert.Solve(here.Position, Aim(target, here, at, arrival, parent, height), arrival - at, parent.GravitationalParameter, side) is { } p
+            ? (p.Departure - here.Velocity, (p.Arrival - target.ParentRelativeState(arrival).Velocity).Length) : null;
         double pass = passAltitude ?? PassingAltitude(target), when = arrivalSeconds ?? 0;
         if (arrivalSeconds is null)
         {
-            double cycle = double.IsFinite(orbit.Period) ? Math.Min(orbit.Period, away.Period) : away.Period, best = double.PositiveInfinity;
+            double cycle = TimeAhead(orbit, away, at), best = double.PositiveInfinity;
             var near = TrajectoryPlan.Closest(parent, path, t => target.ParentRelativeState(t), at, at + cycle);
-            double reach = Math.Max(near.TimeSeconds - at, .02 * cycle);
-            for (int i = -60; i <= 60; i++) if (Kick(at + reach * (1 + i * .008), pass) is { } k && k.Length < best) { best = k.Length; when = at + reach * (1 + i * .008); }
+            double reach = near.TimeSeconds - at is > 600 and var ahead ? ahead : .02 * cycle; // already drifting apart: any time soon
+            double Price(double t) => Reach(t, pass) is { } way ? way.Push.Length + speedMatters * way.Meeting : double.PositiveInfinity;
+            for (int i = -60; i <= 60; i++) if (Price(at + reach * (1 + i * .008)) is var c && c < best) { best = c; when = at + reach * (1 + i * .008); }
             if (!double.IsFinite(best)) return null;
-            for (double step = reach * .008; step > 1; step /= 2) foreach (double t in (double[])[when - step, when + step]) if (Kick(t, pass) is { } k && k.Length < best) { best = k.Length; when = t; }
+            for (double step = reach * .008; step > 1; step /= 2) foreach (double t in (double[])[when - step, when + step]) if (Price(t) is var c && c < best) { best = c; when = t; }
         }
         // The aim allows for the target's pull but not for the star's across its neighbourhood, so shift it until the prediction agrees.
         double aim = pass; PlannedManeuver? node = null;
         for (int i = 0; i < 8; i++)
         {
-            if (Kick(when, aim) is not { } push) break;
-            node = Node(path, clock, tick, push);
+            if (Reach(when, aim) is not { } way) break;
+            node = Node(path, clock, tick, way.Push);
             if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } there || there.Body != target) break;
             double error = there.Orbit.PeriapsisRadius - target.Radius - pass; if (Math.Abs(error) < 500) break;
             aim = Math.Max(aim - error, pass - 5 * target.Radius); if (aim < -.95 * target.Radius) break;
         }
         return node is null ? null : Burn(node, $"Aim for {target.Name}", clock, when);
+    }
+
+    /// <summary>How far ahead to look for a meeting: until the orbit has been through everything it goes through. On a very long one that
+    /// means past its lowest point if that is still to come, and otherwise a few turns of the target.</summary>
+    internal static double TimeAhead(in OrbitalElements orbit, in OrbitalElements away, double at)
+    {
+        double n = orbit.MeanMotion, mean = orbit.MeanAnomalyAt(at); if (orbit.IsHyperbolic) return Math.Max(away.Period, 2.2 * -mean / n);
+        double period = orbit.Period, low = (2 * Math.PI - OrbitalMechanics.Wrap2Pi(mean)) / n; if (period <= 6 * away.Period) return period;
+        return low < period / 2 ? Math.Max(away.Period, 2.2 * low) : 3 * away.Period;
     }
 
     /// <summary>From orbit round a planet to one of its moons: the cheapest departure in the next few turns.</summary>
@@ -297,11 +309,11 @@ public static class TransferPlanner
     }
 
     private static Vec3d Normal(in OrbitalElements orbit, double t) { var s = OrbitalMechanics.ToStateVectors(orbit, t); return Vec3d.Cross(s.Position, s.Velocity).Normalized(); }
-    private static long Tick(SimClock clock, double seconds) => (long)Math.Round((seconds - clock.EpochSeconds) / clock.FixedDeltaTime);
-    private static PlannedManeuver Node(in OrbitalElements orbit, SimClock clock, long tick, in Vec3d push)
+    internal static long Tick(SimClock clock, double seconds) => (long)Math.Round((seconds - clock.EpochSeconds) / clock.FixedDeltaTime);
+    internal static PlannedManeuver Node(in OrbitalElements orbit, SimClock clock, long tick, in Vec3d push)
     { var (p, n, r) = ManeuverFrame.FromState(OrbitalMechanics.ToStateVectors(orbit, clock.ToSeconds(new(tick)))); return new(tick, new(Vec3d.Dot(push, p), Vec3d.Dot(push, n), Vec3d.Dot(push, r))); }
-    private static PlannedBurn Burn(PlannedManeuver node, string purpose, SimClock clock, double? arrival) => new(node, purpose, node.DeltaVPnr.Length, clock.ToSeconds(new(node.Tick)), arrival);
-    private static OrbitalElements After(CelestialBody parent, in OrbitalElements orbit, PlannedManeuver node, SimClock clock)
+    internal static PlannedBurn Burn(PlannedManeuver node, string purpose, SimClock clock, double? arrival) => new(node, purpose, node.DeltaVPnr.Length, clock.ToSeconds(new(node.Tick)), arrival);
+    internal static OrbitalElements After(CelestialBody parent, in OrbitalElements orbit, PlannedManeuver node, SimClock clock)
     { double t = clock.ToSeconds(new(node.Tick)); var s = OrbitalMechanics.ToStateVectors(orbit, t); return OrbitalMechanics.FromStateVectors(s.Position, s.Velocity + ManeuverFrame.ToInertial(node.DeltaVPnr, s), parent.GravitationalParameter, t); }
     /// <summary>The next body to take over and the orbit round it from then on: one step of <see cref="TrajectoryPredictor.Predict"/>, without looking further.</summary>
     private static (CelestialBody Body, OrbitalElements Orbit, long Tick)? Handover(CelestialBody parent, in OrbitalElements orbit, SimClock clock, long tick)

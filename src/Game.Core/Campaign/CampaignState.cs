@@ -65,7 +65,7 @@ public sealed record FlightRecord
     public double StartedAt { get; init; }
     public double ClockAtStart { get; init; }
     public double LaunchedAt { get; init; }
-    public string[] Crew { get; init; } = [];
+    public string[] Crew { get; set; } = [];
     public double Cost { get; init; }
     public double MassKg { get; init; }
     public int Stages { get; init; }
@@ -86,8 +86,10 @@ public sealed record FlightRecord
 }
 
 /// <summary>A craft of ours that is still out there.</summary>
+/// <param name="DockedTo">The craft it is attached to and travels with; null when it flies by itself. The world only knows that other one.</param>
 public sealed record VesselRecord(string Name, string Body, bool Landed, double Latitude, double Longitude, OrbitalElements? Orbit,
-    string[] Crew, double LaunchedAt, double LeftAt, double Cost, FlightRecord Flight);
+    string[] Crew, double LaunchedAt, double LeftAt, double Cost, FlightRecord Flight,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DockedTo = null);
 
 public enum FlightOutcome { Recovered, LeftInOrbit, LeftOnSurface, Destroyed, Scrubbed }
 

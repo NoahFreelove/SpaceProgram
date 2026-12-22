@@ -114,7 +114,7 @@ internal static partial class PartModels
         ["Adapter"] = Adapter, ["LandingGear"] = LandingGear,
         ["Parachute"] = Parachute, ["HeatShield"] = HeatShield, ["NoseCone"] = NoseCone, ["Fins"] = Fins, ["SolarPanel"] = SolarPanel, ["Battery"] = Battery,
         ["Rcs"] = Rcs, ["ReactionWheel"] = ReactionWheel, ["Science"] = Science, ["Antenna"] = Antenna, ["Light"] = Light, ["Fairing"] = Fairing,
-        ["SolidBooster"] = SolidBooster, ["Strut"] = Strut, ["LandingLeg"] = LandingLeg, ["Structural"] = Structural,
+        ["SolidBooster"] = SolidBooster, ["Strut"] = Strut, ["LandingLeg"] = LandingLeg, ["Structural"] = Structural, ["DockingPort"] = DockingPort,
     };
     internal static IEnumerable<string> Archetypes => Builders.Keys;
 
