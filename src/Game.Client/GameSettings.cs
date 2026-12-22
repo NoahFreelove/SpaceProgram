@@ -12,6 +12,7 @@ internal sealed class GameSettings
     public float MusicVolume { get; set; } = .5f;
     public float EffectsVolume { get; set; } = .9f;
     public float VoiceVolume { get; set; } = .8f;
+    public float UiVolume { get; set; } = .7f;
     public float UiScale { get; set; } = 1;
     public float CameraSensitivity { get; set; } = 1;
     public bool InvertCameraY { get; set; }

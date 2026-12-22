@@ -17,11 +17,13 @@ internal static class Program
           --windowed <W>x<H>           Window size (default 1600x900).
           --list-scenes                Print the names usable with --capture.
           --capture <scene> <out.png>  Render a scripted scene off-screen and exit.
+          --render-audio <what> <out.wav>  Render a sound, mood:<id> or scenario without playing it.
         """;
 
     private static int Main(string[] args)
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args is ["--render-audio", var what, var wav, ..]) return Audio.AudioRender.Run(ContentDatabase.LoadDefault(args[3..]), what, wav);
         var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; string? scene = null, output = null;
         for (int i = 0; i < args.Length; i++)
             switch (args[i])

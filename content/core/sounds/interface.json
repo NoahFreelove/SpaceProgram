@@ -1,0 +1,148 @@
+// Consoles, not computers: relays, detents, bakelite, small bells.
+[
+  {
+    "id": "ui.hover", "description": "Fingertip on a detent",
+    "seconds": 0.05, "seed": 61, "variants": 4, "lufs": -43, "peakDb": -20,
+    "layers": [
+      { "source": "Sine", "hz": 1900, "partials": [ [ 1, 1, 0.012 ], [ 2.6, 0.4, 0.007 ] ], "attack": 0.0006, "decay": 0.03 },
+      { "source": "Pink", "attack": 0.0004, "decay": 0.012, "gainDb": -6, "filters": [ { "type": "Bandpass", "hz": 1400, "q": 1 } ] }
+    ]
+  },
+  {
+    "id": "ui.click", "description": "Push-button: down and up",
+    "seconds": 0.14, "seed": 62, "variants": 4, "lufs": -31, "peakDb": -8,
+    "layers": [
+      { "source": "Sine", "hz": 310, "partials": [ [ 1, 1, 0.045 ], [ 2.2, 0.7, 0.03 ], [ 5.1, 0.5, 0.014 ], [ 8.7, 0.3, 0.008 ] ], "attack": 0.0005, "decay": 0.07 },
+      { "source": "White", "attack": 0.0003, "decay": 0.009, "gainDb": -7, "filters": [ { "type": "Bandpass", "hz": 2900, "q": 0.9 } ] },
+      { "source": "Sine", "start": 0.055, "hz": 520, "partials": [ [ 1, 1, 0.025 ], [ 3.4, 0.6, 0.012 ] ], "attack": 0.0005, "decay": 0.04, "gainDb": -10 }
+    ]
+  },
+  {
+    "id": "ui.confirm", "description": "Relay closes, lamp comes on",
+    "seconds": 0.75, "seed": 63, "lufs": -29, "peakDb": -8, "room": { "seconds": 0.5, "mixDb": -18, "dampHz": 3000, "size": 0.5 },
+    "layers": [
+      { "source": "Sine", "hz": 240, "partials": [ [ 1, 1, 0.06 ], [ 2.4, 0.6, 0.03 ], [ 5.6, 0.4, 0.012 ] ], "attack": 0.0005, "decay": 0.09, "gainDb": -2 },
+      { "source": "Fm", "start": 0.03, "hz": 587.33, "fmRatio": 3, "fmIndex": [ [ 0, 0.9 ], [ 0.2, 0 ] ], "attack": 0.003, "decay": 0.45, "gainDb": -9 },
+      { "source": "Fm", "start": 0.13, "hz": 783.99, "fmRatio": 3, "fmIndex": [ [ 0.1, 0.9 ], [ 0.3, 0 ] ], "attack": 0.003, "decay": 0.55, "gainDb": -8 }
+    ]
+  },
+  {
+    "id": "ui.back", "description": "Switch returned to off",
+    "seconds": 0.22, "seed": 64, "variants": 2, "lufs": -33, "peakDb": -9,
+    "layers": [
+      { "source": "Sine", "hz": 215, "partials": [ [ 1, 1, 0.07 ], [ 2.1, 0.6, 0.04 ], [ 4.4, 0.3, 0.015 ] ], "attack": 0.0006, "decay": 0.12 },
+      { "source": "Pink", "attack": 0.0004, "decay": 0.015, "gainDb": -7, "filters": [ { "type": "Bandpass", "hz": 1700, "q": 0.9 } ] }
+    ]
+  },
+  {
+    "id": "ui.error", "description": "The panel declines, politely",
+    "seconds": 0.5, "seed": 65, "lufs": -29, "peakDb": -8,
+    "layers": [
+      { "source": "Square", "hz": 146.83, "attack": 0.004, "hold": 0.06, "decay": 0.09, "repeat": 2, "every": 0.15, "repeatDb": -1, "filters": [ { "type": "Lowpass", "hz": 900 }, { "type": "Bell", "hz": 420, "q": 2, "gainDb": 6 } ] },
+      { "source": "Sine", "hz": 155.56, "attack": 0.004, "hold": 0.06, "decay": 0.09, "repeat": 2, "every": 0.15, "repeatDb": -1, "gainDb": -4 }
+    ]
+  },
+  {
+    "id": "ui.notify", "description": "One small bell",
+    "seconds": 1.1, "seed": 66, "lufs": -31, "peakDb": -10, "room": { "seconds": 0.8, "mixDb": -16, "dampHz": 3500, "size": 0.6 },
+    "layers": [
+      { "source": "Sine", "hz": 880, "partials": [ [ 1, 1, 0.8 ], [ 2.76, 0.28, 0.3 ], [ 5.4, 0.12, 0.12 ] ], "attack": 0.002, "decay": 0.9 },
+      { "source": "Pink", "attack": 0.0004, "decay": 0.01, "gainDb": -14, "filters": [ { "type": "Bandpass", "hz": 3000, "q": 1 } ] }
+    ]
+  },
+  {
+    "id": "ui.warning", "description": "Two-tone chime, lower than expected",
+    "seconds": 0.95, "seed": 67, "lufs": -26, "peakDb": -6,
+    "layers": [
+      { "source": "Fm", "hz": 493.88, "fmRatio": 2, "fmIndex": 0.8, "attack": 0.006, "hold": 0.12, "decay": 0.2, "gainDb": -3, "filters": [ { "type": "Lowpass", "hz": 2600 } ] },
+      { "source": "Fm", "start": 0.22, "hz": 369.99, "fmRatio": 2, "fmIndex": 0.8, "attack": 0.006, "hold": 0.16, "decay": 0.4, "gainDb": -2, "filters": [ { "type": "Lowpass", "hz": 2600 } ] }
+    ]
+  },
+  {
+    "id": "ui.warp", "description": "Rotary selector",
+    "seconds": 0.12, "seed": 68, "variants": 3, "lufs": -31, "peakDb": -8,
+    "layers": [
+      { "source": "Sine", "hz": 420, "partials": [ [ 1, 1, 0.035 ], [ 2.8, 0.6, 0.02 ], [ 6.3, 0.35, 0.009 ] ], "attack": 0.0005, "decay": 0.05, "repeat": 2, "every": 0.028, "repeatDb": -4 },
+      { "source": "White", "attack": 0.0003, "decay": 0.006, "gainDb": -9, "repeat": 2, "every": 0.028, "repeatDb": -4, "filters": [ { "type": "Bandpass", "hz": 3600, "q": 1 } ] }
+    ]
+  },
+  {
+    "id": "ui.printer", "description": "Results arriving on paper",
+    "seconds": 1.5, "seed": 69, "variants": 2, "lufs": -31, "peakDb": -9,
+    "layers": [
+      { "source": "Pink", "attack": 0.0006, "hold": 0.003, "decay": 0.02, "repeat": 26, "every": 0.046, "repeatDb": 0, "repeatJitter": 0.55, "filters": [ { "type": "Bandpass", "hz": 2300, "q": 1.4 } ] },
+      { "source": "Sine", "hz": 205, "partials": [ [ 1, 1 ], [ 2.4, 0.4 ] ], "attack": 0.0006, "decay": 0.02, "repeat": 26, "every": 0.046, "repeatJitter": 0.55, "gainDb": -9 },
+      { "source": "Sine", "start": 1.27, "hz": 1318.5, "partials": [ [ 1, 1, 0.5 ], [ 2.76, 0.3, 0.2 ] ], "attack": 0.001, "decay": 0.5, "gainDb": -10 }
+    ]
+  },
+  {
+    "id": "ui.complete", "description": "Three rising lamps: the theme's first reach, as an answering machine might hum it",
+    "seconds": 1.4, "seed": 70, "lufs": -29, "peakDb": -8, "room": { "seconds": 0.9, "mixDb": -15, "dampHz": 3500, "size": 0.7 },
+    "layers": [
+      { "source": "Fm", "hz": 587.33, "fmRatio": 3, "fmIndex": 0.35, "attack": 0.004, "decay": 0.3, "gainDb": -3 },
+      { "source": "Fm", "start": 0.13, "hz": 783.99, "fmRatio": 3, "fmIndex": 0.35, "attack": 0.004, "decay": 0.4, "gainDb": -2 },
+      { "source": "Fm", "start": 0.38, "hz": 739.99, "fmRatio": 3, "fmIndex": 0.35, "attack": 0.004, "decay": 0.9 }
+    ]
+  },
+  {
+    "id": "ui.crossing", "description": "A different body has the wheel now",
+    "seconds": 2.2, "stereo": true, "seed": 71, "lufs": -32, "peakDb": -10, "room": { "seconds": 1.8, "mixDb": -9, "dampHz": 2400, "size": 1.3 },
+    "layers": [
+      { "source": "Sine", "hz": [ [ 0, 293.66 ], [ 1.2, 440 ] ], "attack": 0.35, "decay": 1.5, "pan": -0.4 },
+      { "source": "Sine", "hz": [ [ 0, 587.33 ], [ 1.2, 440 ] ], "attack": 0.35, "decay": 1.5, "gainDb": -3, "pan": 0.4 }
+    ]
+  },
+  {
+    "id": "switch.on", "description": "Toggle up",
+    "seconds": 0.2, "seed": 72, "variants": 3, "lufs": -29, "peakDb": -7,
+    "layers": [
+      { "source": "Sine", "hz": 390, "partials": [ [ 1, 1, 0.05 ], [ 2.5, 0.8, 0.028 ], [ 5.9, 0.5, 0.012 ], [ 9.6, 0.3, 0.006 ] ], "attack": 0.0004, "decay": 0.09 },
+      { "source": "White", "attack": 0.0003, "decay": 0.007, "gainDb": -6, "filters": [ { "type": "Bandpass", "hz": 3700, "q": 0.9 } ] },
+      { "source": "Fm", "start": 0.02, "hz": 740, "fmRatio": 2, "fmIndex": 0.3, "attack": 0.004, "decay": 0.13, "gainDb": -19 }
+    ]
+  },
+  {
+    "id": "switch.off", "description": "Toggle down",
+    "seconds": 0.2, "seed": 73, "variants": 3, "lufs": -30, "peakDb": -7,
+    "layers": [
+      { "source": "Sine", "hz": 285, "partials": [ [ 1, 1, 0.055 ], [ 2.4, 0.7, 0.03 ], [ 5.3, 0.4, 0.013 ] ], "attack": 0.0004, "decay": 0.1 },
+      { "source": "White", "attack": 0.0003, "decay": 0.007, "gainDb": -8, "filters": [ { "type": "Bandpass", "hz": 2500, "q": 0.9 } ] },
+      { "source": "Fm", "start": 0.02, "hz": 494, "fmRatio": 2, "fmIndex": 0.3, "attack": 0.004, "decay": 0.12, "gainDb": -20 }
+    ]
+  },
+  {
+    "id": "switch.mode", "description": "Selector, one notch",
+    "seconds": 0.12, "seed": 74, "variants": 3, "lufs": -32, "peakDb": -9,
+    "layers": [
+      { "source": "Sine", "hz": 470, "partials": [ [ 1, 1, 0.03 ], [ 2.7, 0.6, 0.016 ], [ 6.6, 0.3, 0.007 ] ], "attack": 0.0004, "decay": 0.05 },
+      { "source": "White", "attack": 0.0003, "decay": 0.005, "gainDb": -9, "filters": [ { "type": "Bandpass", "hz": 3300, "q": 1 } ] }
+    ]
+  },
+  {
+    "id": "alarm.heat", "description": "Overheating: urgent, rising, three times and then it trusts you",
+    "seconds": 2.6, "seed": 75, "lufs": -23, "peakDb": -5,
+    "layers": [
+      { "source": "Fm", "hz": 659.26, "fmRatio": 1, "fmIndex": 1.1, "attack": 0.006, "hold": 0.1, "decay": 0.08, "repeat": 3, "every": 0.84, "repeatDb": -1.5, "filters": [ { "type": "Lowpass", "hz": 3200 } ] },
+      { "source": "Fm", "start": 0.17, "hz": 783.99, "fmRatio": 1, "fmIndex": 1.1, "attack": 0.006, "hold": 0.1, "decay": 0.08, "repeat": 3, "every": 0.84, "repeatDb": -1.5, "filters": [ { "type": "Lowpass", "hz": 3200 } ] },
+      { "source": "Fm", "start": 0.34, "hz": 932.33, "fmRatio": 1, "fmIndex": 1.1, "attack": 0.006, "hold": 0.12, "decay": 0.16, "repeat": 3, "every": 0.84, "repeatDb": -1.5, "filters": [ { "type": "Lowpass", "hz": 3200 } ] }
+    ]
+  },
+  {
+    "id": "alarm.fuel", "description": "Low propellant caution: a cough and two soft notes",
+    "seconds": 1.3, "seed": 76, "lufs": -26, "peakDb": -7,
+    "layers": [
+      { "source": "Sine", "hz": 240, "partials": [ [ 1, 1, 0.05 ], [ 2.4, 0.6, 0.03 ] ], "attack": 0.0005, "decay": 0.08, "gainDb": -5 },
+      { "source": "Fm", "start": 0.05, "hz": 587.33, "fmRatio": 2, "fmIndex": 0.6, "attack": 0.008, "hold": 0.2, "decay": 0.14, "gainDb": -3, "filters": [ { "type": "Lowpass", "hz": 2400 } ] },
+      { "source": "Fm", "start": 0.42, "hz": 440, "fmRatio": 2, "fmIndex": 0.6, "attack": 0.008, "hold": 0.3, "decay": 0.4, "gainDb": -3, "filters": [ { "type": "Lowpass", "hz": 2400 } ] }
+    ]
+  },
+  {
+    "id": "alarm.master", "description": "Master alarm, two bursts",
+    "seconds": 1.8, "seed": 77, "lufs": -21, "peakDb": -4,
+    "layers": [
+      { "source": "Square", "hz": 740, "attack": 0.003, "hold": 0.05, "decay": 0.03, "repeat": 5, "every": 0.13, "filters": [ { "type": "Bandpass", "hz": 1300, "q": 0.6 }, { "type": "Lowpass", "hz": 3400 } ] },
+      { "source": "Square", "start": 1, "hz": 740, "attack": 0.003, "hold": 0.05, "decay": 0.03, "repeat": 5, "every": 0.13, "gainDb": -2, "filters": [ { "type": "Bandpass", "hz": 1300, "q": 0.6 }, { "type": "Lowpass", "hz": 3400 } ] },
+      { "source": "Square", "hz": 554.37, "gainDb": -6, "attack": 0.003, "hold": 0.05, "decay": 0.03, "repeat": 5, "every": 0.13, "filters": [ { "type": "Lowpass", "hz": 2400 } ] }
+    ]
+  }
+]
