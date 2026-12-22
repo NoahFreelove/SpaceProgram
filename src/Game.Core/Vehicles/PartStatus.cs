@@ -30,6 +30,8 @@ public record struct PartStatus
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public PartPhase Phase { get; set; }
     /// <summary>How far the current phase has opened, 0 to 1.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Opening { get; set; }
+    /// <summary>Engine: share of its thrust held back by the pilot; 1 is shut down.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Cutback { get; set; }
     /// <summary>Crushed or snapped: still attached and heavy, no longer useful.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Broken { get; set; }
 }

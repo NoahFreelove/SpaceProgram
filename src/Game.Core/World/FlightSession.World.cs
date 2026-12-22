@@ -12,8 +12,9 @@ namespace Game.Core.Flight;
 public sealed partial class FlightSession
 {
     private ScenarioEventController? _heard;
-    private readonly Queue<ScenarioEventState> _news = new(); private readonly Dictionary<string, int> _craters = [];
-    private Dictionary<string, (WorldHeadline? Headline, bool Impact)> _authored = [];
+    private readonly Queue<ScenarioEventState> _news = new();
+    private readonly Dictionary<string, int> _craters = [];
+    private Dictionary<string, (WorldHeadline? Headline, string? Struck)> _authored = [];
 
     /// <summary>Adds an authored set to this world; its dates count from now unless given a start
     /// (or from the next local day, for a set that asks for it). Adding a set
@@ -40,7 +41,7 @@ public sealed partial class FlightSession
         if (Bodies.Events is not { } events) return;
         _authored = Content.All<WorldEventSet>("events").SelectMany(set => set.Events.OfType<JsonObject>().Select(e => (Id: (string?)e["id"] ?? "", Set: set, Json: e)))
             .GroupBy(e => e.Id).ToDictionary(g => g.Key, g => (g.First().Set.Headlines?.GetValueOrDefault(g.Key),
-                (g.First().Json["effects"] as JsonArray ?? []).OfType<JsonObject>().Any(f => (string?)f["type"] == "addCrater")));
+                (string?)(g.First().Json["effects"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(f => (string?)f["type"] == "addCrater")?["target"]));
         if (ReferenceEquals(_heard, events)) return;
         foreach (var body in System.Bodies) _craters[body.Name] = body.Craters.Count;
         _heard = events; events.StateChanged += _news.Enqueue;
@@ -51,12 +52,13 @@ public sealed partial class FlightSession
     {
         while (_news.TryDequeue(out var state))
         {
-            var (headline, impact) = _authored.GetValueOrDefault(state.Id);
+            var (headline, struck) = _authored.GetValueOrDefault(state.Id);
             if (state.Phase is ScenarioEventPhase.Resolved && state.StartedTick != state.FinishedTick) ReleaseCoasting();
             if (headline is null || state.Phase is not (ScenarioEventPhase.Running or ScenarioEventPhase.Resolved)
                 || state.Phase == ScenarioEventPhase.Resolved && state.StartedTick != state.FinishedTick) continue;
             if (headline.StopWarp) RequestedWarp = 1;
-            Raise(impact ? FlightEventKind.BodyImpact : FlightEventKind.WorldEvent, state.Id, headline.Text, position: impact ? NewestCrater() : null);
+            Raise(struck is null ? FlightEventKind.WorldEvent : FlightEventKind.BodyImpact, state.Id, headline.Text, data: struck,
+                position: struck is null ? null : NewestCrater());
         }
     }
 

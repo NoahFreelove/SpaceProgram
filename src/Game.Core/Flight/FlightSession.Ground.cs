@@ -33,11 +33,13 @@ public sealed partial class FlightSession
         Vec3d topple = (spin * gyration + Vec3d.Cross(up, drift) * height) / (gyration + height * height);
         craft.Topple = craft.Afloat ? Vec3d.Zero : vessel.Parent.Rotation?.ToBodyFixed(topple, time) ?? topple;
 
-        string where = craft.Afloat ? "Splashdown" : "Touchdown";
+        string where = e.TouchdownSpeed > HardLanding ? craft.Afloat ? "Hit the water" : "Hit the ground" : craft.Afloat ? "Splashdown" : "Touchdown";
         Raise(craft.Afloat ? FlightEventKind.Splashdown : FlightEventKind.Touchdown, craft.VesselName, $"{where} at {e.TouchdownSpeed:N1} m/s", e.TouchdownSpeed, vessel.Parent.Name);
         Crumple(craft, e.TouchdownSpeed);
     }
 
+    /// <summary>Faster than this and nobody would call it a landing, m/s.</summary>
+    internal const double HardLanding = 20;
     private static double Gyration(Vessel vessel) => vessel.Inertia is { } i ? (i.Ixx + i.Izz) / 2 / vessel.MassKg : 1;
     private double LowestPoint(Vessel vessel, in Vec3d up)
     {
@@ -98,7 +100,7 @@ public sealed partial class FlightSession
         Vec3d axis = Vec3d.Cross(up, toward); double leaning = Vec3d.Dot(orientation.Rotate(Vec3d.UnitY), up);
         orientation = (QuatD.FromAxisAngle(axis, rate * dt) * orientation).Normalized();
         Controller.SetAttitude(vessel, orientation, Vec3d.Zero);
-        if (leaning > .5 && Vec3d.Dot(orientation.Rotate(Vec3d.UnitY), up) <= .5) Raise(FlightEventKind.TippedOver, craft.VesselName, "Tipped over", rate);
+        if (leaning > .5 && craft.Condition != HullCondition.Destroyed && Vec3d.Dot(orientation.Rotate(Vec3d.UnitY), up) <= .5) Raise(FlightEventKind.TippedOver, craft.VesselName, "Tipped over", rate);
 
         (offsets, supports) = Contacts(vessel, vessel.ParentRelativeState(time).Position, orientation, time, tolerance);
         double ahead = supports.Max(i => Vec3d.Dot(offsets[i], toward));

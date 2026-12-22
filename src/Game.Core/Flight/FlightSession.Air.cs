@@ -9,15 +9,16 @@ namespace Game.Core.Flight;
 // What the air does to a craft: forces, parachutes, heat and loads.
 public sealed partial class FlightSession
 {
-    private const double SpeedOfSound = 340, AmbientTemperature = 290;
+    private const double SeaLevelDensity = 1.225, SpeedOfSound = 340, AmbientTemperature = 290;
     /// <summary>Convective heating per √ρ·v³, W/m²; sized so a bare capsule fails on return from low orbit and a shielded one does not.</summary>
     private const double HeatingScale = 6.2e-4;
     /// <summary>Radiated power per T⁴ (emissivity 0.8) and heat stored per kelvin, both per square metre of skin.</summary>
     private const double Radiated = .8 * 5.670374e-8, SkinHeat = 15000;
     /// <summary>Bending load q·sinα·(length/diameter)² a stack stands, Pa, and the felt acceleration its joints stand, g.</summary>
-    private const double BendingLimit = 8e5, AccelerationLimit = 30;
+    private const double BendingLimit = 8e5; internal const double AccelerationLimit = 30;
+    internal const string SpunApart = "Spun apart";
 
-    private double _dynamicPressure; private Vec3d _airForce, _airTorque; private double _stress;
+    private double _dynamicPressure; private Vec3d _airForce, _airTorque; private double _stress, _spinLoad;
 
     /// <summary>Drag rise near Mach 1, easing off above it.</summary>
     internal static double DragRise(double mach) => mach switch
@@ -62,12 +63,27 @@ public sealed partial class FlightSession
             // A canopy cannot stop a craft within one step however light the craft is.
             cloth = Math.Min(cloth, vessel.MassKg / Math.Max(1e-9, flow.Density * flow.Speed * Clock.FixedDeltaTime));
         }
+        Vec3d side = aero.CrossflowCenter, wing = aero.LiftCenter; double pitching = aero.PitchDamping(com.Y), rolling = aero.RollDamping;
+        if (vessel.Inertia is { } inertia && flow.Density > 0 && flow.Speed > 0)
+        {
+            double swing = Math.Min(inertia.Ixx, inertia.Izz), step = .5 * flow.Density * flow.Speed * Clock.FixedDeltaTime;
+            side = WithinStep(side, com, aero.CrossflowArea * drag, swing, flow); wing = WithinStep(wing, com, Math.Max(aero.LiftSlopeX, aero.LiftSlopeZ) * lift, swing, flow);
+            risers = WithinStep(risers, com, cloth, swing, flow); pitching = Math.Min(pitching, swing / step); rolling = Math.Min(rolling, inertia.Iyy / step);
+        }
         var shape = new AerodynamicShape(aero.ForwardArea * drag, aero.BackwardArea * drag, aero.CrossflowArea * drag, aero.LiftSlopeX * lift, aero.LiftSlopeZ * lift,
-            aero.AxialCenter, aero.CrossflowCenter, aero.LiftCenter, aero.PitchDamping(com.Y), aero.RollDamping, cloth, risers);
+            aero.AxialCenter, side, wing, pitching, rolling, cloth, risers);
         vessel.Aerodynamics = shape;
         if (!active || flow.Density <= 0) return;
         _dynamicPressure = flow.DynamicPressure;
         (_airForce, _airTorque) = shape.Evaluate(flow.Density, flow.Velocity, vessel.AngularVelocityBody, com);
+    }
+
+    /// <summary>Shortens the arm a force acts on where the swing it causes would outrun the fixed step, as it does for a scrap
+    /// of a few kilograms in thick air. The force itself stays; whole craft are far too heavy to get here.</summary>
+    private Vec3d WithinStep(in Vec3d point, in Vec3d com, double area, double inertia, in Airflow flow)
+    {
+        double dt = Clock.FixedDeltaTime, drag = .5 * flow.Density * flow.Speed * area; Vec3d arm = point - com; double length = arm.Length; if (drag <= 0 || length <= 0) return point;
+        double longest = Math.Min(inertia / (drag * flow.Speed * dt * dt), Math.Sqrt(inertia / (drag * dt))); return length <= longest ? point : com + arm * (longest / length);
     }
 
     // ---- parachutes ----------------------------------------------------
@@ -81,7 +97,7 @@ public sealed partial class FlightSession
     private void Canopies(FlightCraft craft, in Airflow flow, double dt)
     {
         var loadout = craft.Loadout; if (loadout.ChuteParts.Length == 0) return;
-        double q = flow.DynamicPressure, pressure = flow.Density / 1.225; double? height = null;
+        double q = flow.DynamicPressure, pressure = flow.Density / SeaLevelDensity; double? height = null;
         foreach (int i in loadout.ChuteParts)
         {
             ref var s = ref loadout.Status[i]; var part = loadout.Parts[i]; var c = part.Definition.Parachute!;
@@ -168,20 +184,37 @@ public sealed partial class FlightSession
 
     // ---- consequences --------------------------------------------------
 
+    /// <summary>The g its ends may be flung out at before the joints part. The pull at the middle of a spinning
+    /// body grows with its length as well as with the g, so a small craft can whirl where a tall stack tears.</summary>
+    internal static double SpinLimit(CraftLoadout loadout) => AccelerationLimit * Math.Max(1, SpinReferenceHeight / loadout.HeightMeters);
+    private const double SpinReferenceHeight = 12;
+
+    /// <summary>Centrifugal load on the part furthest from the spin axis, in g.</summary>
+    private static double SpinLoad(Vessel vessel, CraftLoadout loadout)
+    {
+        Vec3d w = vessel.AngularVelocityBody, com = vessel.CenterOfMass; if (w.LengthSquared < 1) return 0;
+        double worst = 0;
+        foreach (var part in loadout.Parts) worst = Math.Max(worst, Vec3d.Cross(w, Vec3d.Cross(w, part.Pose.Position - com)).LengthSquared);
+        return Math.Sqrt(worst) / StandardGravity;
+    }
+
     /// <summary>Heat, canopies and structural load on the active craft after a tick in flight.</summary>
     private void Endure(FlightCraft craft, double dt)
     {
         var vessel = craft.Vessel; var loadout = craft.Loadout; var flow = FlowPast(vessel); double q = flow.DynamicPressure;
-        if (flow.Density <= 0 && !loadout.Warm && craft.Engines.Count == 0) { _stress = 0; return; }
+        double fling = _spinLoad = SpinLoad(vessel, loadout), spun = fling / SpinLimit(loadout);
+        if (spun > 1 && Snap(craft, $"{SpunApart} at {fling:N0} g", spun)) return;
+        if (flow.Density <= 0 && !loadout.Warm && craft.Engines.Count == 0) { _stress = spun; return; }
         Canopies(craft, flow, dt); Panels(craft, q);
 
         Vec3d thrust = Vec3d.Zero; foreach (var e in craft.Engines) thrust += e.Direction * e.ThrustNewtons;
         double g = (thrust + _airForce).Length / vessel.MassKg / StandardGravity, sideways = Math.Sqrt(Math.Max(0, 1 - flow.Direction.Y * flow.Direction.Y));
         double bending = q * sideways * loadout.Slenderness * loadout.Slenderness / BendingLimit;
-        _stress = Math.Max(bending, g / AccelerationLimit);
-        if (_stress > 1 && Snap(craft, bending >= g / AccelerationLimit ? "Broke up in the airflow" : $"Broke up at {g:N0} g", _stress)) return;
+        _stress = Math.Max(bending, Math.Max(g / AccelerationLimit, spun));
+        if (Math.Max(bending, g / AccelerationLimit) > 1 && Snap(craft, bending >= g / AccelerationLimit ? "Broke up in the airflow" : $"Broke up at {g:N0} g", _stress)) return;
         if (_stress > .6 && !craft.StressWarned)
-        { craft.StressWarned = true; Raise(FlightEventKind.Overstressed, craft.VesselName, bending >= g / AccelerationLimit ? "The airframe is bending. Point back into the airflow" : $"The airframe is straining at {g:N0} g", _stress); }
+        { craft.StressWarned = true; Raise(FlightEventKind.Overstressed, craft.VesselName, bending >= Math.Max(g / AccelerationLimit, spun) ? "The airframe is bending. Point back into the airflow"
+                : spun > g / AccelerationLimit ? $"Spinning hard: {fling:N0} g at the ends" : $"The airframe is straining at {g:N0} g", _stress); }
         else if (_stress < .4) craft.StressWarned = false;
 
         int failed = Heat(loadout, flow, dt); double worst = loadout.WorstHeat(out int hot);

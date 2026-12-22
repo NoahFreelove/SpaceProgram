@@ -1,0 +1,2 @@
+// How she sounds over the radio. Character ids find their voice as "voice.<id>".
+{ "id": "voice.tansley", "speaker": { "pitchHz": 205, "rangeSemitones": 4, "syllablesPerSecond": 5.6, "formant": 1.08, "breath": 0.1, "fall": 4 } }

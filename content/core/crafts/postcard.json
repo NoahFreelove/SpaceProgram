@@ -16,6 +16,7 @@
     {"id": "panels", "part": "solar-flat", "parent": "tank", "at": "Side", "height": 0.5, "symmetry": 4},
     {"id": "camera", "part": "camera", "parent": "core", "at": "Side", "angle": 45, "height": 0.1},
     {"id": "whip", "part": "antenna-whip", "parent": "tank", "at": "Side", "angle": 45, "height": 0.5},
-    {"id": "fins", "part": "fin-S", "parent": "booster-tank", "at": "Side", "angle": 45, "height": 0.6, "symmetry": 4}
+    {"id": "fins", "part": "fin-M", "parent": "booster-tank", "at": "Side", "angle": 45, "height": 0.5, "symmetry": 4},
+    {"id": "upper-fins", "part": "fin-XS", "parent": "tank", "at": "Side", "angle": 22.5, "height": 0.2, "symmetry": 8}
   ]
 }

@@ -12,7 +12,7 @@ namespace Game.Client.Screens;
 /// <summary>F1: every control, with the keys as they are bound now.</summary>
 internal sealed class HelpOverlay : Overlay
 {
-    private static readonly (string Input, string Does)[] Mouse = [("Right drag", "Look around"), ("Scroll", "Zoom"), ("Click the orbit", "Plan a burn on the map"), ("Double-click", "Focus a body on the map"), ("Esc", "Menu, or close a panel")];
+    private static readonly (string Input, string Does)[] Mouse = [("Right drag", "Look around"), ("Scroll", "Zoom"), ("Click a part", "See and operate it"), ("Click the orbit", "Plan a burn on the map"), ("Double-click", "Focus a body on the map"), ("Esc", "Menu, or close a panel")];
     internal override string Title => "Controls";
     internal override Vector2 Size => new(900, 830);
     internal override bool KeyDown(OverlayStack stack, Silk.NET.Input.Key key) { if (stack.Services.Keys.ActionFor(key) != GameAction.Help) return false; stack.Pop(); return true; }
@@ -22,7 +22,7 @@ internal sealed class HelpOverlay : Overlay
         foreach (var (groups, column) in SettingsOverlay.Columns())
         {
             float x = origin.X + column * (width + 48), y = origin.Y;
-            foreach (var group in groups) { Kit.Caption(list, new(x, y + 6), width, group.Key); y += 26; foreach (var a in group) { Kit.KeyCap(list, new(x, y + 11), keys.NameOf(a.Action)); list.Text(Fonts.Body, new(x + cap, y + 11), a.Name, Theme.Color(Theme.Text), new(0, .5f)); y += line; } y += 10; }
+            foreach (var group in groups.Where(g => g.Key != KeyMap.HangarGroup)) { Kit.Caption(list, new(x, y + 6), width, group.Key); y += 26; foreach (var a in group) { Kit.KeyCap(list, new(x, y + 11), keys.NameOf(a.Action)); list.Text(Fonts.Body, new(x + cap, y + 11), a.Name, Theme.Color(Theme.Text), new(0, .5f)); y += line; } y += 10; }
             if (column == 1) { Kit.Caption(list, new(x, y + 6), width, "Mouse"); y += 26; foreach (var (input, does) in Mouse) { list.Text(Fonts.Small, new(x, y + 11), input, Theme.Color(Theme.Accent), new(0, .5f)); list.Text(Fonts.Body, new(x + cap, y + 11), does, Theme.Color(Theme.Text), new(0, .5f)); y += line - 3; } }
             lowest = Math.Max(lowest, y - origin.Y);
         }

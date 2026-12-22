@@ -22,7 +22,17 @@ public sealed record Calendar(double DaySeconds, double DaysPerYear)
     /// <summary>Fixed-width mission clock, e.g. <c>T+ 0y 012d 03:45:10</c>.</summary>
     public string Elapsed(double seconds)
     {
-        var t = Split(seconds); return string.Create(CultureInfo.InvariantCulture, $"T{(seconds < 0 ? '−' : '+')} {t.Years}y {t.Days:000}d {t.Hours:00}:{t.Minutes:00}:{t.Seconds:00}");
+        var t = Split(seconds);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"T{(seconds < 0 ? '−' : '+')} {t.Years}y {t.Days:000}d {t.Hours:00}:{t.Minutes:00}:{t.Seconds:00}");
+    }
+
+    /// <summary>Compact mission time for lists, e.g. <c>3:45</c>, <c>2:03:45</c> or <c>12d 03:45</c>.</summary>
+    public string Clock(double seconds)
+    {
+        var t = Split(seconds); long days = t.Years * (long)DaysPerYear + t.Days; var c = CultureInfo.InvariantCulture;
+        return days > 0 ? string.Create(c, $"{days}d {t.Hours:00}:{t.Minutes:00}") : t.Hours > 0
+            ? string.Create(c, $"{t.Hours}:{t.Minutes:00}:{t.Seconds:00}") : string.Create(c, $"{t.Minutes}:{t.Seconds:00}");
     }
 
     /// <summary>Universal date; the first day of the first year is Y1 D1.</summary>
@@ -34,6 +44,7 @@ public sealed record Calendar(double DaySeconds, double DaysPerYear)
     {
         if (!double.IsFinite(seconds)) return "—";
         var t = Split(seconds); string sign = seconds < 0 && Math.Abs(seconds) >= 1 ? "−" : "";
-        return sign + (t.Years > 0 ? $"{t.Years}y {t.Days}d" : t.Days > 0 ? $"{t.Days}d {t.Hours}h" : t.Hours > 0 ? $"{t.Hours}h {t.Minutes:00}m" : t.Minutes > 0 ? $"{t.Minutes}m {t.Seconds:00}s" : $"{t.Seconds}s");
+        return sign + (t.Years > 0 ? $"{t.Years}y {t.Days}d" : t.Days > 0 ? $"{t.Days}d {t.Hours}h" : t.Hours > 0 ? $"{t.Hours}h {t.Minutes:00}m"
+            : t.Minutes > 0 ? $"{t.Minutes}m {t.Seconds:00}s" : $"{t.Seconds}s");
     }
 }

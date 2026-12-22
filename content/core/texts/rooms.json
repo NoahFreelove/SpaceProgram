@@ -1,0 +1,56 @@
+[
+  { "id": "room-missions", "title": "Mission Control", "passages": [
+    { "when": { "max": { "flights": 0 } }, "text": "This is the board. Work goes up on the left, and when it is done it comes down on the right, and I write the date. So far I have mostly dusted it." },
+    { "when": { "min": { "flights": 1 } }, "text": "The board is up to date. The chalk is mine. Please put it back where you found it." },
+    { "when": { "min": { "flights": 3 } }, "text": "Take the time you need. A launch can wait for a good plan. It has never worked the other way round." },
+    { "when": { "min": { "vesselsLost": 1 } }, "text": "I have drawn a line under the last one. We keep the notes, and we use them, and then we stop reading them at night." },
+    { "when": { "min": { "contractsCompleted": 2 } }, "text": "Paid work in green, please, so that Mr Pemberton-Ash can find it from the door." },
+    { "when": { "min": { "act": 3 } }, "text": "There are flights on this board that will land after somebody here has retired. I have written them small, to leave room." } ] },
+  { "id": "room-hangar", "title": "Hangar", "passages": [
+    { "when": { "max": { "flights": 0 } }, "text": "Welcome, welcome! Mind the paint. Mind the other paint. If you do not know what to build, take the Firefly. It is small, it is honest, and it has gone up every time but one." },
+    { "when": { "min": { "flights": 1 } }, "text": "Heavy at the top, feathers at the bottom, fire at the very bottom. The rest is only decoration." },
+    { "when": { "min": { "flights": 2 } }, "text": "You draw it, I build it, Rendell looks at it and says nothing. It is a good system." },
+    { "when": { "min": { "vesselsLost": 1 } }, "text": "I have the bolt that did it. It goes in the drawer. The next one will be a different bolt, I promise you that." },
+    { "when": { "min": { "recoveries": 3 } }, "text": "You keep bringing them back! I had a whole shed set aside for spares. Now I am keeping a boat in it." } ] },
+  { "id": "room-research", "title": "Research", "passages": [
+    { "when": { "max": { "scienceEarned": 0 } }, "text": "Bring me a measurement. Any measurement! I trade new drawings for new numbers. The exchange rate is on the wall." },
+    { "when": { "min": { "scienceEarned": 1 } }, "text": "Everything in blue we can start on today. Everything in grey, I need you to go and find something out first." },
+    { "when": { "min": { "scienceEarned": 30 } }, "text": "Two people in this building understand the whole drawing, and I am one of them on a good day." } ] },
+  { "id": "room-crew", "title": "Crew Quarters", "passages": [
+    { "when": { "max": { "onStaff": 1 } }, "text": "Just me so far. Plenty of hooks." },
+    { "when": { "min": { "onStaff": 2 } }, "text": "They're good. Don't tell them." },
+    { "when": { "min": { "onStaff": 3 } }, "text": "New ones talk on the ladder. It wears off about the third flight." },
+    { "when": { "min": { "crewLost": 1 } }, "text": "Go and look at the wall if you want. I'll be here." } ] },
+  { "id": "room-observatory", "title": "Observatory", "passages": [
+    { "when": { "max": { "act": 1 } }, "text": "Oh, hello. Mind the stool. If you look now you can see Luna, or, well, not now, there's a cloud. But she's behind it. I checked." },
+    { "when": { "min": { "act": 2 } }, "text": "I keep a page on every world. Some of it is guesses. I've written the guesses in pencil, so you can see me being wrong later." },
+    { "when": { "min": { "act": 3 } }, "text": "I've stopped going home on clear nights. It isn't dramatic. There's a good chair." },
+    { "when": { "flags": { "lost.Luna": true } }, "text": "I still point it where she ought to be, first thing. It's a habit. I'm not going to break it." } ] },
+  { "id": "room-office", "title": "Director's Office", "passages": [
+    { "when": { "max": { "flights": 0 } }, "text": "Your desk, Administrator. The top drawer sticks. The middle drawer contains a letter from the Treasury, which I would leave where it is." },
+    { "when": { "min": { "flights": 1 } }, "text": "I have the accounts here. I have ruled them myself. You will find no surprises that I have not underlined." },
+    { "when": { "min": { "funds": 60000 } }, "text": "We are, for the moment, solvent. I would be grateful if nobody mentioned it to the engineers." },
+    { "when": { "min": { "reliefs": 1 } }, "text": "I have told the Treasury it was postage. I would be obliged if we did not need quite so much postage again." },
+    { "when": { "min": { "missionsCompleted": 6 } }, "text": "The closing-down paperwork is in hand. It has been in hand for some time. One does not like to rush a thing like that." } ] },
+  { "id": "poll-varga", "title": "Going round the room: engines", "passages": [
+    { "text": "Go. I have counted the bolts. Twice, because the first number was a surprise." },
+    { "text": "Go, go. She is warm and she is cross. That is how you want them." },
+    { "text": "Go. I have put my hand on the side of it, and it is a good one." },
+    { "text": "Go. If it leaks, it is meant to leak. Mostly." },
+    { "text": "Go. My mother had a sewing machine that made that exact noise, and it ran for forty years." } ] },
+  { "id": "poll-pemberton-ash", "title": "Going round the room: money", "passages": [
+    { "text": "Go. I have written the figure down and closed the book on it." },
+    { "text": "The Treasury has no objection that it has thought of yet. Go." },
+    { "text": "Go. I shall be on the roof with my hat, in an advisory capacity." },
+    { "text": "Go, and do bring as much of it back as is convenient." } ] },
+  { "id": "poll-rendell", "title": "Going round the room: crew", "passages": [
+    { "text": "Go." },
+    { "text": "Weather's fine. Go." },
+    { "text": "I've sat in worse. Go." },
+    { "text": "Go. Kettle's on for after." } ] },
+  { "id": "poll-okafor", "title": "Going round the room: flight", "passages": [
+    { "text": "Range is clear, and the goats have been spoken to. Go." },
+    { "text": "We are go. Somebody please take the ladder away this time." },
+    { "text": "Everybody has said yes, and I heard them. Go." },
+    { "text": "Flight is go. I will be quiet now unless you need me." } ] }
+]

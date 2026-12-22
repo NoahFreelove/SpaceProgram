@@ -1,0 +1,12 @@
+[
+  { "id": "okafor", "name": "Ines Okafor", "role": "Flight Director", "color": "#E3B565", "portrait": "short grey hair, headset, reading glasses pushed up",
+    "bio": "Ran the night desk at a flood-control authority for eleven years before anyone gave her a rocket. Has never raised her voice on the loop. People have asked her to." },
+  { "id": "varga", "name": "Tomasz Varga", "role": "Chief Engineer", "color": "#D9713C", "portrait": "broad, moustache, pencil behind each ear",
+    "bio": "Came from river tugs. Keeps a drawer of every bolt that ever sheared, labelled, and will show it to you." },
+  { "id": "halloran", "name": "Dr. Yuki Halloran", "role": "Astronomer", "color": "#7FB4E8", "portrait": "cardigan, wind-blown, always looking slightly past you",
+    "bio": "Has the smallest office and the largest telescope. The telescope is borrowed." },
+  { "id": "rendell", "name": "Cass Rendell", "role": "Chief Pilot", "color": "#8FCB9B", "portrait": "cropped hair, flight jacket, one eyebrow",
+    "bio": "Flew mail over the Sorrow Range for nine winters. Lost two aircraft and no letters." },
+  { "id": "pemberton-ash", "name": "Alistair Pemberton-Ash", "role": "Comptroller", "color": "#B79AC8", "portrait": "three-piece suit, fountain pen, exact parting",
+    "bio": "Seconded from the Treasury to wind the programme up within the year. The paperwork for that has been delayed several times, by him." }
+]

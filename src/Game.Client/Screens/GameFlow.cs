@@ -11,8 +11,12 @@ internal static class GameFlow
 {
     internal static SaveStore Saves { get; } = new(UserPaths.Saves);
 
-    internal static void NewGame(GameServices services) => Sandbox(services, LaunchKind.Pad);
     internal static void Sandbox(GameServices services, LaunchKind launch) => services.App.Show(new FlightScreen(services, FlightScreen.StockFlight(services, launch)));
+    /// <summary>Opens the vehicle assembly building; without a request, to build and fly freely.</summary>
+    internal static Hangar.HangarScreen Hangar(GameServices services, Hangar.HangarRequest? request = null)
+    {
+        var screen = new Hangar.HangarScreen(services, request); services.App.Show(screen); return screen;
+    }
     /// <summary>Opens a save. Returns a readable reason when it cannot be opened.</summary>
     internal static string? Load(GameServices services, SaveStore store, SaveEntry entry)
     {

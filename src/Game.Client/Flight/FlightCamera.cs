@@ -15,6 +15,7 @@ internal sealed class FlightCamera
     internal double Distance { get; set; } = 30;
     internal double MinDistance { get; set; } = 3;
     internal double MaxDistance { get; set; } = 1e13;
+    internal double FieldOfView { get; set; } = Math.PI / 3;
     internal Vec3d Focus { get; set; }
     internal Vec3d Up { get; set; } = Vec3d.UnitY;
     /// <summary>Reference spin axis; defines north.</summary>
@@ -23,7 +24,7 @@ internal sealed class FlightCamera
     internal Vec3d Position => Focus + Orientation.Rotate(Vec3d.UnitZ) * Distance;
     /// <summary>Small extra turn (yaw, pitch, roll) that shakes the picture without moving the camera.</summary>
     internal Vec3d Shake { get; set; }
-    internal CameraState State => new(Position, Orientation * QuatD.FromYawPitchRoll(Shake.X, Shake.Y, Shake.Z), Math.PI / 3, .05);
+    internal CameraState State => new(Position, Orientation * QuatD.FromYawPitchRoll(Shake.X, Shake.Y, Shake.Z), FieldOfView, .05);
 
     internal void Scroll(float amount) => Distance = Math.Clamp(Distance * Math.Pow(1.2, -amount), MinDistance, MaxDistance);
     internal void Update(IMouse mouse, bool allowed, GameSettings settings)

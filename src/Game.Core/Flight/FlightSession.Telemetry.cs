@@ -11,8 +11,17 @@ namespace Game.Core.Flight;
 public sealed partial class FlightSession
 {
     private const double StandardGravity = 9.80665;
-    private long _planTick = long.MinValue;
+    private const long Stale = long.MaxValue;
+    private long _planTick = Stale; private bool _burning; private int _packedChutes;
     private IReadOnlyList<StageStats> _stagePlan = [];
+
+    /// <summary>The craft no longer matches the stage plan; it is worked out again before anybody reads it.</summary>
+    private void PlanChanged() { _planTick = Stale; _stages = null; }
+    private void Replan(double pressure)
+    {
+        _stagePlan = Active.Loadout.PlanStages(pressure, StandardGravity); _planTick = Clock.TickCount; _stages = null;
+        _burning = Active.Loadout.ActiveFuelKg > 1e-6;
+    }
 
     private void UpdateTelemetry(bool force = false)
     {
@@ -32,7 +41,10 @@ public sealed partial class FlightSession
         double gravity = body.GravitationalParameter / (radius * radius);
         Vec3d nose = attitude.Orientation.Rotate(Vec3d.UnitY);
         double felt = vessel.Mode switch { VesselMode.Landed => gravity, VesselMode.Rails => 0, _ => (push + (density > 0 ? _airForce : Vec3d.Zero)).Length / vessel.MassKg };
-        if (force || Clock.TickCount - _planTick >= 25 || Clock.TickCount < _planTick) { _stagePlan = loadout.PlanStages(pressure, StandardGravity); _planTick = Clock.TickCount; }
+        // The moment the tanks run dry matters more than the refresh rate: everything about staging hangs on it.
+        bool dry = _burning && loadout.ActiveFuelKg <= 1e-6;
+        if (force || dry || Clock.TickCount < _planTick || Clock.TickCount - _planTick >= 25) Replan(pressure);
+        _packedChutes = loadout.PackedParachutes;
         var burning = _stagePlan.FirstOrDefault(s => s.Index < loadout.State.NextStage); double burningDeltaV = burning is null ? 0 : pressure > 0 ? burning.DeltaVSeaLevel : burning.DeltaVVacuum;
         var (latitude, longitude) = Geography.FromDirection(bodyFixed);
         double heading = Math.Atan2(Vec3d.Dot(nose, east), Vec3d.Dot(nose, north)) * 180 / Math.PI;
@@ -57,7 +69,7 @@ public sealed partial class FlightSession
             SurfaceVelocity = surfaceVelocity, Up = up, North = north, East = east, LatitudeDegrees = latitude, LongitudeDegrees = longitude,
             Situation = Situate(vessel, orbit), HasControl = Active.HasControl,
             AngleOfAttackDegrees = density > 1e-7 && speed > 1 ? Math.Acos(Math.Clamp(Vec3d.Dot(nose, surfaceVelocity) / speed, -1, 1)) * 180 / Math.PI : 0,
-            StabilityMargin = loadout.Aero.StabilityMargin(vessel.CenterOfMass.Y), Stress = vessel.Mode == VesselMode.Physics ? _stress : 0,
+            StabilityMargin = loadout.Aero.StabilityMargin(vessel.CenterOfMass.Y), Stress = vessel.Mode == VesselMode.Physics ? _stress : 0, SpinLoad = vessel.Mode == VesselMode.Physics ? _spinLoad : 0,
             HottestTemperatureK = loadout.Status[hot].TemperatureK, HeatLoad = heat, HottestPart = loadout.Parts[hot].Definition.Name,
             AblatorKg = loadout.AblatorKg, AblatorCapacityKg = loadout.AblatorCapacityKg, ChargeJoules = loadout.ChargeJoules, ChargeCapacityJoules = loadout.ChargeCapacityJoules,
             PowerWatts = _watts, Sunlight = Active.Sunlight, LightsOn = Controls.Lights && loadout.LightWatts > 0 && loadout.ChargeJoules > 0, Connected = _connected,

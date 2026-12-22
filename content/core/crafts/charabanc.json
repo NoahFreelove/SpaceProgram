@@ -21,6 +21,7 @@
     {"id": "rcs", "part": "rcs-block", "parent": "tank", "at": "Side", "angle": 45, "height": 1.1, "symmetry": 4},
     {"id": "wings", "part": "solar-wing", "parent": "mono", "at": "Side", "height": 0.35, "symmetry": 2},
     {"id": "whip", "part": "antenna-whip", "parent": "tank", "at": "Side", "angle": 20, "height": 1},
-    {"id": "fins", "part": "fin-L", "parent": "booster-tank", "at": "Side", "height": 2.2, "symmetry": 4}
+    {"id": "fins", "part": "fin-L", "parent": "booster-tank", "at": "Side", "height": 2.2, "symmetry": 4},
+    {"id": "upper-fins", "part": "fin-M", "parent": "tank-1", "at": "Side", "height": 1.2, "symmetry": 4}
   ]
 }

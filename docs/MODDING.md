@@ -1,0 +1,763 @@
+# Modding
+
+Everything in the game that is not a rule of physics is data in `content/`. The base game is
+itself a content pack called `core`, so a mod can do anything `core` does, in the same way.
+Mods are JSON and assets only. There is no scripting, and no mod can run code on a player's machine.
+
+- [Quick start](#quick-start)
+- [How packs work](#how-packs-work)
+- [Tutorial: Homing Pigeons](#tutorial-homing-pigeons)
+- [Building things: parts, crafts](#building-things)
+- [The career: missions, dialogue, tech, science, crew and money](#the-career)
+- [Worlds: systems, looks, ground, events](#worlds)
+- [Sound, music, hints and credits](#sound-music-hints-and-credits)
+- [Word lists](#word-lists)
+
+## Quick start
+
+```sh
+mkdir -p ~/.local/share/SpaceProgram/mods
+cp -r examples/mods/tea-trolley ~/.local/share/SpaceProgram/mods/
+```
+
+Start the game. The main menu says "1 mod" and the Mods screen lists it. In a career, research
+Catering and there is an urn in the hangar.
+
+Two complete mods to copy from:
+
+| | Shows |
+| --- | --- |
+| `examples/mods/tea-trolley` | Two parts, a tech node, an experiment, a character with a voice, a mission, a contract, dialogue, a stock craft, credits |
+| `examples/mods/second-moon` | A world event that adds a moon, its look and regions, two missions, a merge patch on the core rules |
+
+## How packs work
+
+### Where they live
+
+Mods go in `$XDG_DATA_HOME/SpaceProgram/mods`, which is `~/.local/share/SpaceProgram/mods` unless
+you have changed it. Each folder there with a `pack.json` is one mod. While working on a mod, keep
+it wherever you like and start the game with `--mods <dir>`, where `<dir>` is the folder that
+*contains* your mod's folder. The option may be given more than once.
+
+```
+my-mod/
+  pack.json
+  parts/anything.json        category folder; file names and subfolders are yours to choose
+  missions/first.json
+  assets/sounds/ui.click.wav files other than JSON
+```
+
+A JSON file holds one object with an `id`, or a list of them. Comments and trailing commas are
+allowed. Property names are camelCase. Ids are case-sensitive and unique within a category, so give
+yours a prefix if the word is a common one. Everything is SI: metres, seconds, kilograms, newtons,
+joules, watts, kelvin, radians. The exceptions are latitudes, longitudes and inclinations, which are
+in degrees, and anything with `days` in its name, which counts Terra days of six hours.
+
+### pack.json
+
+```json
+{
+  "id": "my-mod",
+  "name": "My Mod",
+  "version": "1.0.0",
+  "author": "You",
+  "description": "Shown on the Mods screen.",
+  "dependencies": ["core"],
+  "loadAfter": ["tea-trolley"]
+}
+```
+
+`id`, `name` and `version` are required. `dependencies` must be installed, or this mod is disabled.
+`loadAfter` only matters if that mod happens to be there. `format` is 1 and may be left out.
+
+### Load order and overriding
+
+`core` loads first, then mods in dependency order, then alphabetically by id. Later packs win:
+
+| You write | What happens |
+| --- | --- |
+| an `id` that is new | It is added |
+| an `id` that exists | Yours replaces it completely |
+| `"$patch": true` | Only the properties you give change. Objects merge at every level, `null` deletes a property |
+| `"$remove": true` | The entry is gone |
+
+Prefer `$patch` to replacing: two mods can patch different properties of one entry and both work.
+Lists are the exception. A patch replaces a whole list, so to change one item you must repeat the
+others, and two mods that patch the same list do not combine.
+
+```json
+// parts/cheaper-capsule.json
+{ "id": "command-S", "$patch": true, "cost": 1900, "wheel": { "watts": 250 } }
+```
+
+Files in `assets` replace each other by path: `assets/sounds/ui.click.wav` in your mod is used
+instead of the core sound with that id.
+
+### When something is wrong
+
+A mistake in a mod never stops the game. The broken file or entry is skipped, everything else loads,
+and the problem is listed on the Mods screen and printed to the terminal:
+
+```
+[my-mod] /home/you/.local/share/SpaceProgram/mods/my-mod/missions/first.json:
+  up-and-over: objectives[0]: unknown property "mn" (did you mean "min"?).
+```
+
+Unknown properties are errors on purpose, so a typo is never silently ignored. Those checks look at
+one entry at a time. To find references to things that do not exist (a mission for a body nobody has
+defined, a line for a flag nobody sets, a tech node that unlocks no part), run the full check. It
+loads every mod in the folder you name (or one mod, or your own mods folder if you name none), prints
+what it finds file by file, and exits with 1 if there was anything:
+
+```sh
+SpaceProgram --check-content examples/mods
+```
+
+## Tutorial: Homing Pigeons
+
+One instrument, one experiment, one mission, one opinion. Make a folder `pigeons` in your mods
+folder with this `pack.json`:
+
+```json
+{ "id": "pigeons", "name": "Homing Pigeons", "version": "1.0.0", "author": "You" }
+```
+
+**1. A part.** Every part has a `kind`, the diameters of its two ends and a dry mass. What it can do
+comes from its capability blocks. `science` makes it an instrument and names the experiment it runs.
+
+```json
+// parts/loft.json
+{
+  "id": "pigeon-loft", "name": "Pigeon Loft", "manufacturer": "Halden Instruments", "cost": 220,
+  "description": "Two birds, one box, a small door. The birds know the way home. The box does not.",
+  "kind": "Science", "top": "XS", "bottom": "XS", "dryMassKg": 12,
+  "lengthMeters": 0.35, "depthMeters": 0.2, "science": { "experiment": "pigeons" }
+}
+```
+
+Start the game now and the loft is on the Science shelf. A part that no tech node unlocks is
+available from the first day.
+
+**2. An experiment.** `results` is tried from top to bottom and the first entry that fits the place
+is used, so put the particular ones first and end with one that fits anywhere.
+
+```json
+// science/pigeons.json
+{
+  "id": "pigeons", "name": "Homing Trial", "baseValue": 5, "transmit": 0.2, "perBiome": false,
+  "description": "Open the door. Time how long it takes them to come back.",
+  "results": [
+    { "body": "Terra", "situation": "lowAir", "text": ["Eleven minutes. One of them stopped for lunch."] },
+    { "body": "Terra", "situation": "highAir", "text": ["They looked at the open door, and then at us."] },
+    { "text": ["The birds have declined to leave."] }
+  ]
+}
+```
+
+**3. Something to do with it.** `sequence` makes the order matter: reach the height, then run the
+experiment, then land.
+
+```json
+// missions/pigeons.json
+{
+  "id": "homing-trial", "title": "Homing Trial", "kind": "Program", "act": 1, "order": 25, "giver": "halloran",
+  "requires": { "missions": ["first-hop"] },
+  "summary": "Take two pigeons for a ride.",
+  "briefing": [ "They always find their way home. I'd like to know from how high." ],
+  "debrief": [ "Both back before you were. I've put them in the paper as co-authors." ],
+  "reward": { "funds": 1800, "science": 3, "reputation": 1 },
+  "objectives": [
+    { "type": "sequence", "of": [
+      { "type": "altitude", "min": 3000, "body": "Terra" },
+      { "type": "science", "experiment": "pigeons", "body": "Terra" },
+      { "type": "return" }
+    ] }
+  ],
+  "estimate": { "deltaV": 900, "hint": "Keep it slow. They are not strapped in." }
+}
+```
+
+You do not have to write the checklist. The game words it from the objectives; add `"text"` to an
+objective to say it your way.
+
+**4. Somebody's opinion.** Dialogue waits for something to happen (`on`), checks whether it applies
+(`when`), and then says one of the lines in `say`.
+
+```json
+// dialogue/pigeons.json
+[
+  { "id": "pigeons-released", "on": "science", "when": { "subject": "pigeons" }, "speaker": "varga", "priority": 2, "cooldown": 300,
+    "say": [ "Who is paying for the seed?", "Good! Now it is quieter in there." ] }
+]
+```
+
+**5. Try it.** Start the game with your mods folder, begin a career, fly First Hop, accept Homing
+Trial. If something does not appear, look at the Mods screen first and run the content check second.
+
+## Building things
+
+### `parts`
+
+Required: `id`, `name`, `kind`, `top` and `bottom` (`XS` 0.625 m, `S` 1.25 m, `M` 2.5 m, `L` 3.75 m,
+`XL` 5 m across), `dryMassKg`. Only an `Adapter` may have two different ends.
+
+| `kind` | Also needs |
+| --- | --- |
+| `Command` | nothing; `command` for crew or idle power |
+| `Tank` | `fuelKg` |
+| `Engine` | `role` (`Starter`, `Vacuum`, `HeavyLift`), `thrustNewtons`, `exhaustVelocity` |
+| `SolidBooster` | `fuelKg`, `thrustNewtons`, `exhaustVelocity` |
+| `Parachute`, `Fins`, `Fairing`, `LandingLeg` | `parachute`, `fin`, `fairing`, `leg` |
+| `Decoupler`, `RadialDecoupler`, `Adapter`, `LandingGear`, `NoseCone`, `HeatShield`, `Rcs`, `ReactionWheel`, `Battery`, `SolarPanel`, `Light`, `Antenna`, `Science`, `Structural` | nothing; the matching block is what makes it work |
+
+`kind` decides what the part looks like and where it goes. The blocks below decide what it does, and
+apart from `command`, any part may have any of them.
+
+| Property | Meaning |
+| --- | --- |
+| `description`, `manufacturer`, `cost` | Catalogue card. Without a `cost` the career prices the part by mass |
+| `category` | Shelf, if not the usual one: `Command Tanks Engines Staging Aerodynamics Control Power Recovery Science Structure` |
+| `mount` | `Stack`, `Side` or `Either`, if not usual for the kind |
+| `lengthMeters`, `depthMeters`, `foldedDepthMeters` | Size along the stack; how far a side part sticks out, open and folded |
+| `topDrag`, `bottomDrag`, `maxTemperatureK`, `impactSpeed` | Drag coefficients of the bare ends; limits before it burns or breaks |
+| `seaLevelThrustFactor`, `seaLevelExhaustFactor` | Engines: share of the vacuum figure left at sea level, above 0 and up to 1 |
+| `monopropellantKg`, `chargeJoules`, `generatorWatts` | Thruster fuel, battery, constant power |
+| `command` | `crew`, `idleWatts`. No crew means a probe core, dead without charge |
+| `wheel` | `torqueNewtonMeters`, `watts` |
+| `rcs` | `thrustNewtons`, `exhaustVelocity` |
+| `parachute` | `dragArea`, `reefedArea`, `fullAltitude`, `minPressure` (atm), `maxReefedPressure`, `maxFullPressure` (Pa) |
+| `ablator` | `massKg`, `joulesPerKg`, `temperatureK` |
+| `fin` | `areaSquareMeters`, `spanMeters`, `controlRadians`, `liftSlope` |
+| `solar` | `watts` at Terra, `tracking`, `deployable`, `maxDynamicPressure` |
+| `light`, `antenna` | `rangeMeters`, `watts`; a light also `color` |
+| `science` | `experiment`, `watts`, `singleUse` |
+| `leg` | `reachMeters`, `dropMeters` |
+| `fairing` | `lengthMeters`, `shellMassKg`, `radiusMeters` |
+
+```json
+// parts/examples.json
+[
+  { "id": "guide-tank-S", "name": "Guide Tank", "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 120, "fuelKg": 1100, "cost": 380 },
+  { "id": "guide-engine-S", "name": "Guide Engine", "kind": "Engine", "role": "Vacuum", "top": "S", "bottom": "S", "dryMassKg": 150,
+    "thrustNewtons": 21000, "exhaustVelocity": 3350, "seaLevelThrustFactor": 0.35, "seaLevelExhaustFactor": 0.35, "cost": 900 }
+]
+```
+
+The core tech tree unlocks parts by kind, role and size, so an ordinary part finds its own place in
+it. An S vacuum engine turns up with the other S vacuum engines.
+
+### `crafts`
+
+Stock vehicles, in the format the hangar saves (`$XDG_DATA_HOME/SpaceProgram/crafts`), so the easy
+way to make one is to build it and copy the file.
+
+```json
+// crafts/guide-hopper.json
+{
+  "id": "guide-hopper", "name": "Guide Hopper", "author": "You", "description": "Up, and with luck, down.",
+  "parts": [
+    { "id": "pod", "part": "command-XS" },
+    { "id": "chute", "part": "chute-XS", "parent": "pod", "at": "Top" },
+    { "id": "motor", "part": "solid-XS", "parent": "pod" },
+    { "id": "fins", "part": "fin-XS", "parent": "motor", "at": "Side", "angle": 45, "height": 0.25, "symmetry": 4 }
+  ]
+}
+```
+
+`id` names the node inside the craft and `part` the catalogue entry. The one node without a `parent`
+is the root. `at` is `Bottom` (default), `Top` or `Side`. Side parts take an `angle` in degrees, a
+`height` above the parent's bottom in metres, and a `symmetry` count that copies the node and
+everything on it. `stages` is an optional list of lists of node ids, first press first; leave it out
+for automatic staging.
+
+## The career
+
+Five words turn up everywhere, so they come first.
+
+- **Condition**: "when does this apply". An object; everything in it must hold. See [Conditions](#conditions).
+- **Action**: "what does the story do now". See [Actions](#actions).
+- **Reward**: `{ "funds": 0, "science": 0, "reputation": 0 }`, each optional.
+- **Flag**: a named fact. Missions set them and conditions read them. An unset flag equals `false`.
+- **Selector**: picks parts by what their JSON says. `{ "is": { "kind": "Tank", "size": ["M", "L"] }, "not": { "id": "tank-M" } }`.
+  Any property of a part can be used. `size` is the wider of its two ends, and a list means any of these.
+
+### `missions`
+
+| Property | Meaning |
+| --- | --- |
+| `title`, `giver`, `briefing` | Required. `giver` is a character id, `briefing` a list of paragraphs |
+| `summary`, `debrief` | One line for the list; paragraphs shown at the end |
+| `kind` | `Story`, `Program` (default) or `Contract` |
+| `act`, `order` | Offered from this act on; position in the list |
+| `requires` | Condition for the offer |
+| `objectives` | What to do. All of them, in any order |
+| `bonus` | List of `{ "objective": ..., "reward": ... }` |
+| `fail` | Objectives that end the attempt if they ever come true |
+| `advance`, `reward`, `penalty` | Paid on accepting, on completing; taken on failing |
+| `onAccept`, `onComplete`, `onFail` | Lists of actions |
+| `choices` | Instead of objectives: a decision, with no flying |
+| `estimate` | `{ "deltaV", "crew", "hint" }`, shown before building |
+| `deadlineDays` | From acceptance. Failing a deadline fails the mission |
+| `acrossFlights` | Progress adds up over several flights. Otherwise each craft starts afresh |
+| `autoAccept`, `hidden`, `repeatable` | Starts itself; only offered after `unlockMission`; may be done again |
+
+A mission about a body is only offered while that body exists. Core missions about Luna are
+withdrawn if something happens to Luna.
+
+A failed attempt at a story or program mission costs nothing but the rocket, and the mission stays
+accepted. A contract that fails, or any mission that misses its deadline, takes its `penalty` and runs
+`onFail`. Contracts are then gone. Anything else is offered again, unless `onFail` cancels it.
+
+**Decisions.** Each choice needs an `id`, a `label`, a `text`, its `actions` and a `result` shown
+afterwards. With `when`, a choice can be locked, and `locked` says why.
+
+```json
+// missions/guide-choice.json
+{
+  "id": "guide-name-the-goat", "title": "Name the Goat", "act": 1, "giver": "okafor", "requires": { "missions": ["first-hop"] },
+  "briefing": [ "There is a goat on the crawlerway. It has been there since Tuesday, and people have started to ask me what it is called." ],
+  "choices": [
+    { "id": "goat-desmond", "label": "Desmond", "text": "After the farmer.", "actions": [ { "type": "setFlag", "name": "guide-goat", "value": "Desmond" } ],
+      "result": "The farmer has been told. He is quiet, and then he asks you to say it again." },
+    { "id": "goat-no", "label": "It is a goat", "text": "It does not need a name.", "actions": [ { "type": "addReputation", "amount": -1 } ],
+      "result": "Someone has painted 'It' on the trough." }
+  ]
+}
+```
+
+**Contracts from templates.** A mission with a `vary` block is never offered itself. The contract
+office deals copies from it, with different values each time, from the career's own seed. A variable
+is a range with `min`, `max` and `step`, or a list of options. `funds`, `science` and `reputation`
+beside a range are extra pay per step, and in an option extra pay for that option; an option may have
+a `when`. Use a value anywhere as `{name}`, `{name.property}`, or for display `{name:distance}`,
+`{name:duration}`, `{name:mass}`, `{name:speed}`. `offerDays` is how long an offer stands and
+`weight` how often the template is drawn.
+
+```json
+// missions/guide-contract.json
+{
+  "id": "guide-banner", "title": "A Banner over {town.name}", "kind": "Contract", "act": 1, "giver": "quayle",
+  "requires": { "missions": ["first-hop"] }, "offerDays": 30, "deadlineDays": 40,
+  "vary": {
+    "height": { "min": 2000, "max": 6000, "step": 1000, "funds": 200 },
+    "town": [ { "name": "Cold Ashby", "reach": 20000 }, { "name": "Port Sorrow", "reach": 35000, "funds": 500 } ]
+  },
+  "briefing": [ "I want it at {height:distance}, over {town.name}, where people have money. Smile at the camera on the way past." ],
+  "reward": { "funds": 2500 }, "penalty": { "funds": 500 },
+  "objectives": [ { "type": "together", "of": [
+    { "type": "altitude", "min": "{height}", "body": "Terra" }, { "type": "measure", "field": "downrange", "min": "{town.reach}" } ] } ]
+}
+```
+
+#### Objectives
+
+Any objective may have a `text` of its own and most take a `body`. Ranges are `min` and `max`; give
+one or both.
+
+| `type` | Properties | Done when |
+| --- | --- | --- |
+| `altitude` | `min`/`max`, `above`: `datum` or `terrain`, `body` | The craft is in the range |
+| `speed` | `min`/`max`, `frame`: `surface`, `orbit`, `vertical`, `horizontal`, `body` | Same |
+| `mach` | `min`/`max`, `body` | Same |
+| `measure` | `field`, `min`/`max`, `body`, `limit` | Any [flight number](#flight-numbers) is in the range. With `"limit": true` it must stay in it to the end |
+| `orbit` | `body`; ranges `Periapsis`, `Apoapsis` (m above datum), `Inclination` (degrees), `Eccentricity`, `Period` (s), written `minPeriapsis`, `maxPeriod` and so on | In a closed orbit clear of air and ground |
+| `reach` | `body`, `within` (m) | Under that body's gravity, and that close |
+| `escape` | `body` | Leaving it for good |
+| `land` | `body`, `maxSpeed`, `undamaged`, `place` | On the ground after a flight |
+| `return` | `maxSpeed`, `undamaged`, `place` | The same, on the home world |
+| `impact` | `body`, `minSpeed`/`maxSpeed` | Arriving hard, on purpose |
+| `crew` | `min`/`max` (default at least one), `role`: `pilot`, `engineer`, `scientist` | That many aboard. `"max": 0` means uncrewed |
+| `carry` | `part`: a selector, `count`, `name` | Those parts are still attached |
+| `limit` | any of `cost`, `massKg`, `stages`, `parts`, `seconds` | The craft was no more than that at launch, and took no longer |
+| `proximity` | `to`: a craft or body, `minDistance`/`maxDistance`, `maxSpeed` | That near, that slowly |
+| `science` | `experiment`, `body`, `situation`, `biome`, `recovered` | Measured on this flight; with `recovered`, brought home |
+| `witness` | `event`, or `events` (a set) with `what`: `any`, `impact`, `breakup`, `all`; `body` | See below |
+| `event` | `name`: a [flight trigger](#triggers), `count`, `minMagnitude`/`maxMagnitude`, `body` | It happened that often |
+| `flag` | `name`, `value` | The flag has that value |
+| `all`, `any`, `sequence` | `of`: a list | All of them; one of them; one after another |
+| `together` | `of`: a list | All true at the same moment |
+| `hold` | `seconds`, `condition`: one objective | It stays true that long without a break |
+| `not` | `condition` | It is not true right now |
+| `never` | `condition` | It was not true at any point of the flight |
+
+`together`, `hold`, `not` and `never` need things that can be true at a moment. A `sequence` cannot
+go inside them, and the game says so if you try.
+
+A `place` is `{ "site": "cape", "radius": 5000 }`, `{ "latitude": 5, "longitude": 134.8, "radius": 20000, "name": "the plain" }`
+or `{ "crater": true, "radius": 2000 }` for within that distance of any crater an event has made.
+
+There is one universe, and it does not repeat itself. A `witness` for a named `event`, or for `all`
+of a set, is therefore already met if that event is in the past. Put it inside `together`, or give
+it a `body`, and the player has to be there when it happens.
+
+```json
+// missions/guide-objectives.json
+{
+  "id": "guide-steady-hands", "title": "Steady Hands", "act": 2, "giver": "adeyemi", "requires": { "missions": ["sideways"] },
+  "briefing": [ "I need one strip of coast, photographed level, by something that is not in a hurry." ],
+  "reward": { "funds": 9000, "science": 6 },
+  "objectives": [
+    { "type": "orbit", "body": "Terra", "minInclination": 40, "maxApoapsis": 250000 },
+    { "type": "hold", "seconds": 120, "condition": { "type": "measure", "field": "throttle", "max": 0 }, "text": "Two minutes with the engine off" },
+    { "type": "science", "experiment": "imaging", "body": "Terra" }
+  ],
+  "bonus": [ { "objective": { "type": "limit", "cost": 9000 }, "reward": { "funds": 2000 } } ],
+  "fail": [ { "type": "impact", "body": "Luna" } ]
+}
+```
+
+#### Conditions
+
+| Property | Holds when |
+| --- | --- |
+| `missions`, `notMissions` | All these are completed; none of these is |
+| `active` | All these are being worked on |
+| `flags` | `{ "name": value }` for each |
+| `tech`, `visited` | All these are researched; all these bodies have been reached |
+| `min`, `max` | `{ "name": number }` for [quantities](#quantities) |
+| `subject`, `body`, `kind`, `aboard`, `crewed` | About what just happened, so for dialogue: what it concerned, where, the kind of mission, who was in the craft, whether anybody was |
+
+Some flags set themselves. `seen.<event id>` is true once that world event has happened,
+`lost.<Body>` once that body is gone, and `found.<Body>` once an event has added it. A mission to
+"Luna Minor" that `requires` `{ "flags": { "lost.Luna": true } }` is a perfectly good idea.
+
+#### Actions
+
+| `type` | Properties | |
+| --- | --- | --- |
+| `setFlag` | `name`, `value` (default `true`) | |
+| `addFunds`, `addScience`, `addReputation` | `amount` | May be negative |
+| `advanceDays` | `amount` | Time passes at the office |
+| `setAct` | `amount` | Never goes back |
+| `startEvents` | `id` of an event set | It joins the universe at the next launch and carries on from flight to flight |
+| `unlockTech`, `joinCrew` | `id` | Free of charge |
+| `say` | `id` of a dialogue entry | |
+| `unlockMission`, `completeMission`, `cancelMission` | `id` | |
+| `bringHome` | `id` of a body | Everybody stranded there returns |
+
+### `dialogue`
+
+| Property | Meaning |
+| --- | --- |
+| `on` | Required. A [trigger](#triggers) |
+| `when` | Condition |
+| `speaker` and `say` | Alternatives, used in turn so they do not repeat |
+| `exchange` | Instead of `say`: a conversation, `[ { "speaker", "text" }, ... ]`, spoken in full |
+| `priority` | 0 chatter, 1 remark, 2 important, 3 story. The highest that applies is used; 2 and above always gets through |
+| `cooldown` | Seconds before this entry may be used again, 90 unless given |
+| `once`, `chance` | Only ever once; a probability from 0 to 1 |
+
+Lines may contain `{vessel}`, `{days}`, `{years}`, `{lost}` (names on the wall), `{flag.<name>}` and
+any [statistic](#quantities). Keep flight lines to two sentences: the player is busy.
+
+### `characters`
+
+`id`, `name`, `role`; `bio`, `color` (name plate, `#RRGGBB`), `portrait` (a description), `client`
+(true for outsiders who commission contracts). A `sounds` entry called `voice.<id>` gives them a
+voice. Without one they get the default.
+
+```json
+// characters/guide.json
+{ "id": "guide-farmer", "name": "Desmond Orchard", "role": "Goats, north boundary", "color": "#8FB26B", "bio": "Has kept a record of every launch since the first, by which goats fell over." }
+```
+
+### `tech`
+
+`id`, `name`, `description`, `cost` in science; `requires` (all of them), `unlocks` (a list of
+selectors), `column` and `row` for its place on the chart. A part that no node unlocks is available
+from the start; a part that several unlock needs only one of them.
+
+```json
+// tech/guide.json
+{ "id": "guide-odds-and-ends", "name": "Odds and Ends", "cost": 5, "requires": ["workshop"], "column": 1, "row": 7,
+  "description": "A drawer.", "unlocks": [ { "is": { "id": ["guide-tank-S", "guide-engine-S"] } } ] }
+```
+
+### `science`
+
+| Property | Meaning |
+| --- | --- |
+| `name`, `description`, `baseValue` | Required. Value of the first result near home |
+| `results` | Required. `text` (used in turn), and optionally `body`, `situation`, `biome`; the first that fits |
+| `repeat` | Share of the value left each time the same place is measured again, 0.35 unless given |
+| `transmit` | Share credited by radio, 0.5 unless given. 0 for things that must be carried home |
+| `perBiome` | Whether each kind of [ground](#ground) counts separately (default true) |
+| `situations`, `needsCrew`, `instrument` | Where it can be run; whether somebody must be aboard; a selector for an extra part |
+
+A result is worth `baseValue`, times the situation, times the body's `bodyScience` in the campaign
+rules. If any part names the experiment in its `science` block, the craft needs one of those parts.
+Situations are `landed`, `lowAir` (the bottom quarter of the atmosphere), `highAir`, `lowSpace` (up
+to 0.4 radii above the air) and `highSpace`.
+
+### `crew`
+
+People for the crew office: `id`, `name`, `role` (`Pilot`, `Engineer`, `Scientist`), `bio`,
+`hireCost`, `level` (0 to 5), `epitaph` for the wall, and a `when` condition. `onStaff` starts them on
+the roster, `character` lets them speak, and `essential` people survive anything. When the named
+candidates run out, walk-ins are made up from the texts `recruit-first-names`, `recruit-last-names`
+and `recruit-bios`, so patch those to add to them.
+
+```json
+// crew/guide.json
+{ "id": "guide-orchard", "name": "Desmond Orchard", "role": "Scientist", "hireCost": 7000, "bio": "Would like to see where they go.",
+  "epitaph": "Desmond Orchard. The goats still look up.", "when": { "missions": ["guide-name-the-goat"] } }
+```
+
+### `strategies`
+
+Standing policies. `name`, `description`, `reputationCost`, the `speaker` who proposes it, a `when`
+condition, and multipliers that default to 1: `funds` (contract pay), `science`, `reputation`,
+`craftCost`, `recovery`.
+
+```json
+// strategies/guide.json
+{ "id": "guide-goat-watch", "name": "The Goat Watch", "speaker": "okafor", "reputationCost": 3, "science": 1.1, "recovery": 0.95,
+  "description": "Observers on every hill, paid in cheese. Science +10%, recovery -5%." }
+```
+
+### `texts`
+
+Longer prose, put together from what happened: a `title` and a list of `passages`, each with `text`,
+an optional `speaker`, `when` and `group`. Passages appear in order; of those that share a `group`,
+only the first that applies is used. The placeholders are the same as in dialogue. The game uses
+`epilogue`, `act-1` to `act-4`, `wall`, `epitaphs` and the three `recruit-` lists.
+
+### `campaign`
+
+The rules of the career, one entry called `meridian`: home world and site, start funds, currency,
+the price of parts that do not state one, monthly grant, relief, recovery, injury and contract
+numbers, and `bodyScience`, the science multiplier of each body. Patch it.
+
+```json
+// campaign/easier.json
+{ "id": "meridian", "$patch": true, "startFunds": 40000, "grantBase": 3000, "bodyScience": { "Luna": 4 } }
+```
+
+## Worlds
+
+### `systems`
+
+A star system is a tree of bodies and a list of launch sites. The game plays `sol`.
+
+| Body property | Meaning |
+| --- | --- |
+| `name`, `mu`, `radius` | Required. `mu` is the gravitational parameter, m³/s² |
+| `orbit` | Required except for the root: `a` (m), `e`, `i`, `raan`, `argPe`, `meanAnomalyAtEpoch` (radians), `epoch` (s) |
+| `rotation` | `period` (s; negative turns backwards), `epochAngle`, `epoch`, and an optional `axis` `[x, y, z]`, Y being north |
+| `atmosphere` | `seaLevelDensity`, `scaleHeight`, `topAltitude`, `composition` |
+| `physicsAltitude` | Below this height (m) time warp is limited. Keep it above the terrain and the air |
+| `terrain` | See [WORLD-AUTHORING.md](WORLD-AUTHORING.md) |
+| `children` | Moons and planets |
+
+```json
+// systems/pocket.json
+{
+  "id": "pocket", "name": "Pocket",
+  "root": { "name": "Lamp", "mu": 1.17e18, "radius": 2.6e8, "children": [
+    { "name": "Penny", "mu": 3.5e12, "radius": 600000, "rotation": { "period": 21600, "epochAngle": 0, "epoch": 0 },
+      "atmosphere": { "seaLevelDensity": 1.2, "scaleHeight": 5000, "topAltitude": 70000 },
+      "orbit": { "a": 1.36e10, "e": 0, "i": 0, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] },
+  "launchSites": [ { "id": "step", "name": "The Step", "body": "Penny", "latitude": 0, "longitude": 0 } ]
+}
+```
+
+`children` is a list, so adding a planet to `sol` with `$patch` means repeating the whole tree, and
+undoes any other mod that does the same. If a new body may arrive after the game has begun, let an
+event bring it, as `examples/mods/second-moon` does. That works with every other mod.
+
+### `planets`
+
+How a body looks. The `id` is the body's name in lower case. Colours are linear RGB from 0 to 1.
+
+| Property | Meaning |
+| --- | --- |
+| `kind` | `Rocky`, `GasGiant`, `Star`, `Ice`, `Lava`, `Asteroid` |
+| `lowColor`, `midColor`, `highColor`, `cliffColor` | Ground by height and steepness |
+| `poleColor`, `poleLatitude` | Ice beyond this latitude |
+| `ocean` | `shallowColor`, `deepColor`, `levelMeters`, `roughness` |
+| `atmosphere` | `rayleigh` (scattering per metre for R, G, B), `mie`, `mieColor`, `mieAnisotropy`, `absorption`, `heightMeters`, `scaleHeightMeters`, `mieScaleHeightMeters` |
+| `clouds` | `coverage`, `altitudeMeters`, `color`, `windSpeed` |
+| `rings` | `innerRadius`, `outerRadius` in radii of the body, `color`, `opacity` |
+| `glow`, `cityLights` | Light of its own |
+| `craters`, `fractures`, `relief` | Fine detail added by shading |
+| `bands`, `storms` | Gas giants |
+
+```json
+// planets/penny.json
+{ "id": "penny", "lowColor": [0.1, 0.13, 0.05], "midColor": [0.26, 0.24, 0.14], "poleLatitude": 70, "clouds": { "coverage": 0.3, "altitudeMeters": 4000 } }
+```
+
+Bodies and air here are only for the eye. What a craft feels comes from `systems`.
+
+### `bodies`
+
+The planetarium page of a body. The `id` is its name in lower case: `name`, `kind`, `description`,
+`atmosphere`, `hazards` (a list), `remark`. Numbers are taken from the simulation.
+
+```json
+// bodies/penny.json
+{ "id": "penny", "name": "Penny", "kind": "Planet", "description": "Small, round and found on the ground.", "hazards": ["Being spent"], "remark": "Heads." }
+```
+
+### `places`
+
+Named spots, for the map and for `ground` rules: `name`, `body`, `latitude`, `longitude` (east
+positive), `radius` in metres, `description`, and `kind`, one of `site`, `sea`, `plain`, `range`,
+`peak`, `crater`, `canyon`, `region`.
+
+```json
+// places/goat-field.json
+{ "id": "goat-field", "name": "The Goat Field", "body": "Terra", "latitude": 0.7, "longitude": 136.6, "radius": 1500, "kind": "plain", "description": "Grass, mostly eaten." }
+```
+
+### `ground`
+
+What kind of ground a spot is, read from the terrain itself. One entry per body, with `rules` tried
+in order and optional broad `regions`. This is where science gets its regions: on the ground and low
+in the air each rule's `name` counts separately, and from higher up each region does. `biome` in a
+science objective or result may be either. [WORLD-AUTHORING.md](WORLD-AUTHORING.md) has the details.
+
+```json
+// ground/penny.json
+{ "id": "penny", "body": "Penny", "rules": [ { "id": "ice", "name": "Ice", "minLatitude": 70 }, { "id": "field", "name": "Field" } ] }
+```
+
+### `events`
+
+Things the universe does: impacts, breakups, visitors, new moons. A set has an `id`, a `name`, an
+optional `description` and `world`, and a list of `events`. Each event has a trigger and effects;
+`headlines` announce them on the flight screen.
+
+```json
+// events/guide-pebble.json
+{
+  "id": "guide-pebble", "name": "Pebble",
+  "events": [
+    { "id": "guide-pebble-falls", "trigger": { "type": "atTime", "seconds": 600 }, "effects": [
+      { "type": "spawnImpactor", "name": "Pebble", "target": "Terra", "massKg": 4e6, "radiusMeters": 7, "approachSpeed": 3000, "impactLatitude": 20, "impactLongitude": 10 } ] },
+    { "id": "guide-pebble-lands", "triggers": [ { "type": "afterEvent", "eventId": "guide-pebble-falls", "delaySeconds": 0 }, { "type": "onImpact", "target": "Terra", "impactor": "Pebble" } ],
+      "effects": [ { "type": "addCrater", "target": "Terra", "impactor": "Pebble" } ] }
+  ],
+  "headlines": { "guide-pebble-lands": { "text": "A pebble has come down in a field. The field is fine." } }
+}
+```
+
+Dates count from the launch after a mission runs `startEvents`. All triggers, effects, headlines and
+limits are in [EVENT-AUTHORING.md](EVENT-AUTHORING.md), and what the four core sets do, day by day,
+in [UNIVERSE-EVENTS.md](UNIVERSE-EVENTS.md). Missions and dialogue refer to a set by its id with
+`startEvents` and `"events"`, and to a single event with `"event"`, `subject` and `seen.<id>`.
+
+Two flags in the core sets are there for mods. Nothing in the base career raises `luna-pushed` or
+`stray-five-deflected`; they are what it would take to save Luna, or to stop the last stray. A mission
+that sets one with `setFlag` is heard by the running event set at once.
+
+## Sound, music, hints and credits
+
+### `sounds`
+
+A sound is a recipe that is rendered when the game starts: `seconds`, `loop`, `stereo`, `variants`,
+`lufs` (loudness), `room`, and up to 16 `layers`. A layer has a `source` (`Sine`, `Triangle`, `Saw`,
+`Square`, `Fm`, `Pluck`, `White`, `Pink`, `Brown`, `Crackle`), a pitch `hz`, `gainDb`, `attack`,
+`hold`, `decay`, `filters` and more. A number that changes over time is written `[[seconds, value], ...]`.
+To use a recording, put `assets/sounds/<id>.wav` in your mod. It replaces the sound of that id.
+
+```json
+// sounds/guide.json
+[
+  { "id": "ui.click", "seconds": 0.08, "lufs": -30, "layers": [ { "source": "Sine", "hz": [[0, 1400], [0.05, 900]], "decay": 0.05 } ] },
+  { "id": "voice.guide-farmer", "speaker": { "pitchHz": 105, "syllablesPerSecond": 3.6, "rough": 0.03, "glide": 0.6 } }
+]
+```
+
+`content/core/sounds` holds every id the game plays, with notes. A `voice.` entry has a `speaker`
+instead of layers: `pitchHz`, `rangeSemitones`, `syllablesPerSecond`, `formant`, `glide`, `breath`,
+`rough`, `fall`, `pause`.
+
+### `music`
+
+A mood: `root` (MIDI note), `mode`, `tempo`, `beats`, a list of `chords` and the `parts` that play
+them. Notes are scale degrees, so a melody changes colour with its mode. `phrases` are melodies any
+mood can quote. Instruments are `piano strings pad horn reed glass pluck bass pulse drum drone choir`.
+The moods the game asks for are `title`, `hangar`, `ascent`, `orbit`, `deep`, `landing`, `visitor`,
+`sting.triumph` and `sting.failure`. Give yours one of those ids to replace it.
+
+```json
+// music/hangar.json
+{
+  "id": "hangar", "root": 62, "mode": "mixolydian", "tempo": 76, "beats": 3,
+  "phrases": { "guide-tune": "1:1 3:1 5:1 | 6:2 5:1" },
+  "chords": [ { "notes": "1, 3 5", "bars": 2 }, { "notes": "4, 1 6", "bars": 2 } ],
+  "parts": [ { "instrument": "pad", "play": "Chord", "gainDb": -14 }, { "instrument": "piano", "play": "Phrase", "notes": "guide-tune -2", "gainDb": -8 } ]
+}
+```
+
+### `hints`
+
+First-flight coaching. A hint shows while `when` holds and is learned for good when `until` happens.
+Both are one of `OnPad`, `ThrottleOpen`, `ThrottleClosed`, `ClimbingStraightUp`, `LeaningEast`,
+`StageEmpty`, `Staged`, `ApoapsisInSpace`, `NearApoapsis`, `InOrbit`, `Warping`, `MapOpen`,
+`OrbitOnMap`, `BurnPlanned`, `ComingInToLand`, `Landed`. A key binding in braces, such as `{Stage}`
+or `{ThrottleFull}`, becomes the player's own key.
+
+```json
+// hints/guide.json
+{ "id": "guide-look-up", "order": 90, "when": "InOrbit", "until": "Warping", "title": "Look out of the window", "text": "There is no hurry. {WarpUp} will still be there." }
+```
+
+### `credits`
+
+`title`, `lines` and `order`. Add your own section.
+
+```json
+// credits/guide.json
+{ "id": "guide", "order": 200, "title": "My Mod", "lines": ["Everything by You", "Goats by themselves"] }
+```
+
+### `assets`
+
+Everything that is not JSON. A file is looked up by path in the last pack that has it. The game
+currently reads `assets/sounds/*.wav` and its own fonts in `assets/fonts`.
+
+## Word lists
+
+### Triggers
+
+For `on` in dialogue. The subject, which a condition can test, is in brackets.
+
+Between flights: `campaignStarted`, `actBegan` (act number), `missionAccepted`, `missionCompleted`,
+`missionFailed`, `missionAbandoned` (mission), `choiceMade` (choice), `techUnlocked` (node),
+`crewHired`, `crewLost`, `crewInjured`, `crewReturned`, `crewPromoted` (person), `strategyAdopted`
+(policy), `fundsLow`, `reliefGranted`, `monthPassed`, `flightEnded` (`recovered`, `leftInOrbit`,
+`leftOnSurface`, `destroyed`, `scrubbed`).
+
+In flight, and for `event` objectives:
+
+- The flight: `flightBegan`, `waiting` (sitting on the pad), `liftoff`, `supersonic`, `space`, `orbit`,
+  `escape`, `enteredBody`, `reentry`, `landed` (body), `quiet` (nothing said for a while)
+- The craft: `ignition`, `shutdown`, `flameout`, `stageActivated`, `stageSeparated`,
+  `fairingJettisoned`, `maneuverComplete`, `gearDeployed`, `gearRetracted`, `panelsDeployed`,
+  `panelsRetracted`, `parachuteDeployed`, `touchdown`, `splashdown`
+- Trouble: `lowFuel`, `highG`, `tumbling`, `overheating`, `overstressed`, `chuteTorn`, `powerLost`,
+  `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`
+- The job: `science` (experiment), `objectiveMet`, `objectiveFailed`, `objectivesComplete` (mission)
+- The universe: `worldEvent` (event), `impact`, `bodyLost` (body), `eventsOver` (set)
+
+`magnitude` in `min` and `max` is the size of what happened: metres per second for a landing, g for
+`highG`, the number of the objective for `objectiveMet`, counting from 0.
+
+### Quantities
+
+For `min` and `max` in conditions: `act`, `funds`, `science`, `reputation`, `days`, `onStaff` (people
+alive), and about the trigger, `magnitude`, `altitude`, `speed`, `crew` (aboard), `missionSeconds`.
+
+Statistics, which also work in braces in dialogue and texts: `flights`, `recoveries`, `landings`,
+`vesselsLost`, `crewLost`, `missionsCompleted`, `contractsCompleted`, `missionsFailed`, `bonusesMet`,
+`experiments`, `fundsEarned`, `fundsSpent`, `scienceEarned`, `reliefs`, `maxAltitude`, `maxSpeed`,
+`flightSeconds`.
+
+### Flight numbers
+
+For `field` in a `measure` objective: `altitude`, `terrainAltitude`, `surfaceSpeed`, `orbitalSpeed`,
+`verticalSpeed`, `horizontalSpeed`, `mach`, `gForce`, `pressure` (atm), `dynamicPressure` (Pa),
+`heat` (heating rate, comparable only with itself), `mass`, `throttle` (0 to 1), `thrust`, `fuel` (share left, 0 to 1), `deltaV`, `pitch`,
+`latitude`, `longitude` (degrees), `missionTime` (s), `downrange` (m from the launch site).

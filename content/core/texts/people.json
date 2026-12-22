@@ -1,0 +1,17 @@
+[
+  { "id": "recruit-first-names", "title": "First names for walk-in applicants", "passages": [
+    { "text": "Agnes" }, { "text": "Anselm" }, { "text": "Bao" }, { "text": "Corin" }, { "text": "Dagny" }, { "text": "Efua" }, { "text": "Ferris" }, { "text": "Greta" }, { "text": "Hettie" }, { "text": "Imre" },
+    { "text": "Joss" }, { "text": "Kofi" }, { "text": "Leocadia" }, { "text": "Magnus" }, { "text": "Noor" }, { "text": "Osric" }, { "text": "Petra" }, { "text": "Rafiq" }, { "text": "Signe" }, { "text": "Tamsin" }, { "text": "Ulla" }, { "text": "Wendell" }, { "text": "Yusuf" }, { "text": "Zofia" } ] },
+  { "id": "recruit-last-names", "title": "Surnames for walk-in applicants", "passages": [
+    { "text": "Abara" }, { "text": "Birtwhistle" }, { "text": "Carrow" }, { "text": "Dunmore" }, { "text": "Eide" }, { "text": "Farrant" }, { "text": "Gallo" }, { "text": "Hask" }, { "text": "Ibekwe" }, { "text": "Juhl" },
+    { "text": "Kettering" }, { "text": "Lumley" }, { "text": "Moreau" }, { "text": "Nakagawa" }, { "text": "Orme" }, { "text": "Pellerin" }, { "text": "Quist" }, { "text": "Rook" }, { "text": "Sandoval" }, { "text": "Thackeray" }, { "text": "Underhill" }, { "text": "Voss" }, { "text": "Wray" }, { "text": "Zabala" } ] },
+  { "id": "recruit-bios", "title": "One line from each application form", "passages": [
+    { "text": "Under 'reason for applying' has written 'the view'." }, { "text": "Trained as a dentist. Very steady hands." }, { "text": "Rode here on a bicycle. It is two hundred kilometres." },
+    { "text": "References are excellent and all in the same handwriting." }, { "text": "Has never been on an aeroplane and thinks that may be an advantage." }, { "text": "Lighthouse keeper. Used to small rooms and long nights." },
+    { "text": "Was asked to describe a stressful situation and described the interview." }, { "text": "Left a promising career in tax. Would not elaborate." }, { "text": "Can hold a breath for four minutes, and did." },
+    { "text": "Taught physics to fourteen-year-olds for a decade. Nothing about space sounds difficult." }, { "text": "Fixed the wobble in the interview table before sitting down at it." }, { "text": "Mother telephoned beforehand to say yes, they really are this keen." } ] },
+  { "id": "epitaphs", "title": "Lines for the wall", "passages": [
+    { "text": "{name}. {vessel} was the best ship on the field that morning." }, { "text": "{name}, {role}. Signed out, seat still adjusted." }, { "text": "{name}. The mug stays on the hook." },
+    { "text": "{name}. Volunteered twice; the first form was mislaid." }, { "text": "{name}, {role}, aboard {vessel}. Checked everything. It was not something you could check." }, { "text": "{name}. Owed Varga six crowns. He says that they are square." },
+    { "text": "{name}. Asked for the window." }, { "text": "{name}. Left a note on the kettle about descaling. It has been done." } ] }
+]

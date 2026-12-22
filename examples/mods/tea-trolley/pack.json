@@ -1,0 +1,8 @@
+{
+  "id": "tea-trolley",
+  "name": "The Tea Trolley",
+  "version": "1.0.0",
+  "author": "Example mod",
+  "description": "An urn that flies, a very small engine, and the woman who runs the canteen.",
+  "dependencies": ["core"]
+}
