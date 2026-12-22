@@ -25,6 +25,9 @@ public sealed class TripDesk : IDisposable
     private const int Patience = 45;
     private Job? _search, _burn; private Situation _asked; private OrbitalElements? _orbit, _others; private bool _again; private int _frames;
 
+    /// <summary>Tests put something here that fails.</summary>
+    internal Func<TripStart, string, TripArrival, IProgress<double>?, CancellationToken, TripPlan> Planner { get; set; } = TripPlanner.Plan;
+
     /// <summary>Where the trip goes, or null.</summary>
     public string? Destination { get; private set; }
     public TripArrival Arrival { get; private set; }
@@ -43,6 +46,9 @@ public sealed class TripDesk : IDisposable
     public string? Problem { get; private set; }
     /// <summary>Raised when an accepted burn has been put into the flight plan.</summary>
     public event Action<PlannedBurn>? BurnPlaced;
+
+    /// <summary>Raised when working something out has failed in a way nobody planned for. The pilot reads <see cref="Problem"/>.</summary>
+    public event Action<Exception>? Failed;
 
     public void Go(string? destination, TripArrival arrival = TripArrival.Orbit)
     {
@@ -70,7 +76,7 @@ public sealed class TripDesk : IDisposable
         if (now != _asked) { Problem = null; if (now.Flight != _asked.Flight) Placed = null; }
         _again = false; _frames = 0; _asked = now; _orbit = flight.Telemetry.Orbit?.Elements; _others = other?.Orbit; Halt(ref _search); Halt(ref _burn);
         if (TripStart.Of(flight, Destination) is not { } start) return;
-        string to = Destination; var arrival = Arrival; _search = Begin(job => job.Plan = TripPlanner.Plan(start, to, arrival, job, job.Stop.Token));
+        string to = Destination; var arrival = Arrival; _search = Begin(job => job.Plan = Planner(start, to, arrival, job, job.Stop.Token));
     }
 
     /// <summary>Works out the burn for one of the plan's options and puts it into the flight plan when it is ready.</summary>
@@ -101,12 +107,18 @@ public sealed class TripDesk : IDisposable
     {
         if (_search is { Work.IsCompleted: true } done)
         {
-            _search = null; if (done.Work.IsFaulted) Problem = Unclear;
+            _search = null; Excuse(done);
             if (done.Plan is not null) Plan = done.Plan;
         }
         if (_burn is not { Work.IsCompleted: true } solved) return;
-        _burn = null; if (solved.Work.IsFaulted) Problem = Unclear;
-        else if (solved.Burn is { } burn) Place(flight, burn); else Problem = "No clean way out was found on that date: a moon may be in the way. Try another.";
+        _burn = null; if (Excuse(solved)) return;
+        if (solved.Burn is { } burn) Place(flight, burn); else Problem = "No clean way out was found on that date: a moon may be in the way. Try another.";
+    }
+    /// <returns>True when the job came to nothing.</returns>
+    private bool Excuse(Job job)
+    {
+        if (job.Work!.Exception is not { } error) return false;
+        Problem = Unclear; Failed?.Invoke(error.InnerException ?? error); return true;
     }
     // A course on the edge between coming back and not has no numbers. A map that says so is better than a game that stops.
     private const string Unclear = "This course is too close to call. Give it a moment, or change it a little.";

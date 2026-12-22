@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Game.Client.Screens;
 using Game.Client.Screens.Centre;
 using Game.Client.Ui;
@@ -19,7 +20,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
 {
     private const double RefreshSeconds = .2;
     private readonly GameServices _services; private readonly Career _career; private readonly FlightScreen _screen; private double _sinceRefresh =
-        1; private string? _followed; private bool _closing;
+        1; private string? _followed; private bool _closing; private int _failedSaves;
     private Campaign Campaign => _career.Campaign;
 
     internal CareerFlight(GameServices services, Career career, FlightScreen screen)
@@ -37,7 +38,11 @@ internal sealed partial class CareerFlight : IFlightCompanion
     // ---- watching -------------------------------------------------------
 
     public void Ticked(FlightSession session) { if (_closing) return; Campaign.Observe(session); _career.Hear(); Speak(); }
-    public void Update(double seconds) { _sinceRefresh += seconds; if (_sinceRefresh < RefreshSeconds) return; _sinceRefresh = 0; Refresh(); }
+    public void Update(double seconds)
+    {
+        if (_career.FailedSaves != _failedSaves && _career.SaveProblem is { } problem) _screen.Hud.Notify(problem, Theme.Danger, 10);
+        _failedSaves = _career.FailedSaves; _sinceRefresh += seconds; if (_sinceRefresh < RefreshSeconds) return; _sinceRefresh = 0; Refresh();
+    }
 
     private void Speak()
     {
@@ -99,7 +104,6 @@ internal sealed partial class CareerFlight : IFlightCompanion
             _screen.Hud.Notify("There is nothing left to save", Theme.Warning); return;
         }
         if (_career.Save(CareerStore.Quick)) _screen.Hud.Notify("Quicksaved", Theme.Good);
-        else _screen.Hud.Notify(_career.SaveProblem!, Theme.Danger);
     }
     public void QuickLoad()
     {
@@ -135,8 +139,12 @@ internal sealed partial class CareerFlight : IFlightCompanion
     }
     public void SaveAndQuit()
     {
-        if (_career.Save()) GameFlow.QuitToMenu(_services); else { _screen.Overlays.Clear(); _screen.Hud.Notify(_career.SaveProblem!, Theme.Danger); }
+        if (_career.Save()) GameFlow.QuitToMenu(_services); else _screen.Overlays.Clear();
     }
+
+    public Kept Keep(bool proven) => _closing ? default : _career.Keep(proven);
+    public Task<Kept> KeepSoon() => _closing ? Task.FromResult<Kept>(default) : _career.SaveSoon();
+    public IEnumerable<WayOn> WaysOn() => CareerFlow.WaysOn(_services, _career);
 
     // ---- going home -----------------------------------------------------
 

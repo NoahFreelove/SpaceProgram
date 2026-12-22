@@ -42,8 +42,14 @@ internal sealed partial class SpaceCentreScreen : IScreen
         Speech.Began += line => { if (_opening && StageOf(line.Speaker) is { } place) _scene.Visit(place); };
         if (career.IsNew("opening")) Begin();
         else { if (report is not null) Arrive(report); Tell(); }
-        if (career.SaveProblem is { } problem) _toasts.Add(problem, Theme.Danger, 8);
     }
+
+    public string Called => "you were at the space centre";
+    public string Details => $"career, act {Career.State.Act}, {Career.Day(Career.State.TimeSeconds)}, {(_room is { } room ? $"in {room.Place}" : "outside")}{(Overlays.Top is { } top ? $", {top.GetType().Name}" : "")}";
+    public Kept Keep(bool proven) => Career.Keep(proven);
+    public IEnumerable<WayOn> WaysOn() => CareerFlow.WaysOn(Services, Career);
+
+    private int _failedSaves;
 
     // ---- telling the story ----------------------------------------------
 
@@ -126,7 +132,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
     internal bool Do(string what, Action action)
     {
         if (Career.Do(what, action) is { } refused) { Services.Audio.PlayUi(UiSound.Error); _toasts.Add(refused, Theme.Warning, 6); return false; }
-        if (Career.SaveProblem is { } problem) _toasts.Add(problem, Theme.Danger, 8); Tell(); return true;
+        Tell(); return true;
     }
 
     // ---- going places ---------------------------------------------------
@@ -196,6 +202,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
 
     public void Update(double seconds)
     {
+        if (Career.FailedSaves != _failedSaves && Career.SaveProblem is { } problem) _toasts.Add(problem, Theme.Danger, 10); _failedSaves = Career.FailedSaves;
         Clock += seconds; PassTime(seconds); _scene.Update(seconds); _chapter?.Update(seconds, Services);
         Speech.Update(seconds); _room?.Update(seconds);
         if (_chapter is { Finished: true })

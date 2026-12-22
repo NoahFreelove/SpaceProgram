@@ -135,6 +135,22 @@ internal sealed class LeftOutOverlay(GameServices services, bool listed) : Overl
     }
 }
 
+/// <summary>Explains a last time that ended without the game being able to say why.</summary>
+/// <param name="left">What it wanted said, or nothing when it was simply gone.</param>
+internal sealed class CutShortOverlay(string left) : Overlay
+{
+    private readonly string _text = (left.Length > 0 ? left : "The last time, the game ended without closing: it was stopped from outside, the computer went off, or the graphics driver failed.")
+        + "\n \nIn a flight the game saves by itself every few minutes. Continue takes you to the last save, and the clock beside a career under Load game leads to earlier ones.";
+    private string[] Lines(float width) => _text.Split('\n').SelectMany(p => Fonts.Body.Wrap(p, width)).ToArray();
+    internal override string Title => "Last time";
+    internal override Vector2 Size => new(600, 180 + Lines(552).Length * 20);
+    internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
+    {
+        var lines = Lines(size.X); for (int i = 0; i < lines.Length; i++) canvas.Text(Fonts.Body, min + new Vector2(0, 4 + i * 20), lines[i], Theme.Color(Theme.Text));
+        ImGui.SetCursorScreenPos(new(min.X + size.X - 140, min.Y + size.Y - 36)); if (Kit.Button("Carry on", new(140, 36), ButtonKind.Primary)) stack.Pop();
+    }
+}
+
 /// <param name="Id">Unique across packs.</param>
 internal sealed record CreditSection(string Id, string Title, string[] Lines, int Order = 100);
 

@@ -46,7 +46,12 @@ internal sealed class SettingsOverlay(GameServices services) : Overlay
         {
             case Page.Sound:
                 Volume("Overall", "", s.MasterVolume, v => s.MasterVolume = v); Volume("Music", "", s.MusicVolume, v => s.MusicVolume = v); Volume("Effects", "Engines, staging and wind", s.EffectsVolume, v => s.EffectsVolume = v); Volume("Voices", "Radio and mission control", s.VoiceVolume, v => s.VoiceVolume = v);
-                Volume("Interface", "Clicks, confirmations and notices", s.UiVolume, v => s.UiVolume = v); break;
+                Volume("Interface", "Clicks, confirmations and notices", s.UiVolume, v => s.UiVolume = v);
+                canvas.Text(Fonts.Small, new(min.X, y + 4),
+                    services.Audio.Broken ? $"{services.Audio.State}. The game goes on without; start it again to try once more."
+                    : $"Device: {services.Audio.State}",
+                    Theme.Color(services.Audio.Broken ? Theme.Warning : Theme.Dim));
+                break;
             case Page.Display:
                 Row("Interface size", "Text and instruments; the picture is unaffected", () => { int now = Nearest(s.UiScale), next = Kit.Segmented("scale", ScaleNames, now, control); if (next != now) s.UiScale = Scales[next]; });
                 Row("Graphics quality", services.Renderer.DeviceName, () => { var picked = (GraphicsQuality)Kit.Segmented("quality", Qualities, (int)s.Graphics, control); if (picked != s.Graphics) { s.Graphics = picked; services.App.ApplyDisplay(); } });

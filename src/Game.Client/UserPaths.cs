@@ -20,10 +20,6 @@ internal static class UserPaths
     internal static string StartMarker => Path.Combine(Data, "start-with-mods");
     internal static string Settings => Path.Combine(Config, "settings.json");
 
-    /// <summary>Writes through a temporary file so a crash cannot leave half a save.</summary>
-    internal static void WriteAtomically(string path, string text)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temporary = path + ".tmp"; File.WriteAllText(temporary, text); File.Move(temporary, path, true);
-    }
+    /// <summary>See <see cref="SafeFile"/>.</summary>
+    internal static void WriteAtomically(string path, string text, Action? ready = null) => SafeFile.Write(path, text, ready);
 }
