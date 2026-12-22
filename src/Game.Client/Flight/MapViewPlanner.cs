@@ -102,7 +102,7 @@ internal sealed partial class MapView
     {
         if (_picked is null) return;
         if (_marks.FirstOrDefault(m => m.Key == _picked) is not { } mark) { if (!_picked.StartsWith("body:", StringComparison.Ordinal) && !_picked.StartsWith("craft:", StringComparison.Ordinal)) _picked = null; return; }
-        var lines = mark.Detail.Split('\n').Where(l => !l.StartsWith("Double-click", StringComparison.Ordinal)).ToArray(); var size = new Vector2(224, 46 + lines.Length * 17 + 40); var screen = ImGui.GetIO().DisplaySize; var min = mark.At + new Vector2(18, -20); if (min.X + size.X > screen.X - 320) min.X = mark.At.X - size.X - 18; min = Vector2.Clamp(min, new(10, 50), screen - size - new Vector2(10, 10));
+        var lines = mark.Detail.Split('\n').Where(l => !l.StartsWith("Double-click", StringComparison.Ordinal)).ToArray(); var size = new Vector2(224, 46 + lines.Length * 17 + 40); var screen = ImGui.GetIO().DisplaySize; var min = mark.At + new Vector2(18, 16); if (min.X + size.X > screen.X - 320) min.X = mark.At.X - size.X - 18; min = Vector2.Clamp(min, new(10, 50), screen - size - new Vector2(10, 10));
         var canvas = Kit.BeginPanel("card", min, size); float x = min.X + 14, w = size.X - 28; canvas.Text(Fonts.Strong, new(x, min.Y + 14), Fonts.Strong.Fit(mark.Title, w), Theme.Color(mark.Color)); for (int i = 0; i < lines.Length; i++) canvas.Text(Fonts.Small, new(x, min.Y + 37 + i * 17), lines[i], Theme.Color(Theme.Dim));
         float half = (w - 8) / 2; ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 40));
         if (mark.Object is { } name)

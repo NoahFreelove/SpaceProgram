@@ -37,7 +37,13 @@ internal static partial class CaptureScenes
             var flight = f.Session; flight.Plan.Add(new(flight.Clock.TickCount + 30000, new(180, 60, 0))); f.ToggleMap(); f.Map.SelectedNode = 0; f.Map.Frame(flight); f.Map.Camera.Pitch = .8; f.Map.Settle(5.2e6);
         }));
         yield return new("map-card", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.Session.Plan.Add(LunarTransfer(f.Session)); f.ToggleMap(); f.Map.FocusOn(f.Session, "Luna"); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .6; f.Map.Settle(5e6); f.Map.Pick("0:1:Pe"); }));
-        yield return new("map-hover", s => { s.Ui.ScriptedPointer = new(585, 470); return StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.ToggleMap(); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .8; f.Map.Settle(2.6e6); }); });
+        yield return new("map-hover", s => { s.Ui.ScriptedPointer = new(604, 470); return StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.ToggleMap(); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .8; f.Map.Settle(2.6e6); }); });
+        // Rehearses the real gesture: click the orbit, pull the prograde handle, let go, then scroll it once.
+        GameServices? host = null;
+        yield return new("map-drag", s => { host = s; s.Ui.ScriptedPointer = new(800, 557); return StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.ToggleMap(); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .8; f.Map.Settle(2.6e6); }); }, (_, frame) =>
+        {
+            var ui = host!.Ui; ui.ScriptedPress = frame is 5 or 6 or (>= 12 and < 60); if (frame == 10) ui.ScriptedPointer = new(856, 557); if (frame is > 14 and < 60) ui.ScriptedPointer = new(856 + Math.Min(70, (frame - 14) * 4), 557); if (frame == 62) ui.ScriptedPointer = new(856, 557);
+        }, 70);
         yield return new("map-system", s => StageFlight(s, LaunchKind.Orbit, 1, null, f =>
         {
             f.ToggleMap(); f.Map.FocusOn(f.Session, f.Session.System.Bodies.First(b => b.Parent is null).Name); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .9; f.Map.Settle(f.Session.System.Bodies.Where(b => b.Orbit is not null && b.Parent!.Parent is null).Max(b => b.Orbit!.Value.SemiMajorAxis) * 2.1);
@@ -50,12 +56,12 @@ internal static partial class CaptureScenes
         foreach (var page in Enum.GetValues<SettingsOverlay.Page>())
             yield return new("settings" + (page == SettingsOverlay.Page.Sound ? "" : "-" + page.ToString().ToLowerInvariant()), s => Over(s, (_, _) =>
             {
-                var settings = new SettingsOverlay(s) { Current = page }; if (page == SettingsOverlay.Page.Keys) { s.Keys.Bind(GameAction.ToggleLights, Silk.NET.Input.Key.G); settings.Listen(GameAction.Stage); } return settings;
+                var settings = new SettingsOverlay(s) { Current = page }; if (page == SettingsOverlay.Page.Keys) { settings.Listen(GameAction.ToggleLights); settings.KeyDown(null!, Silk.NET.Input.Key.G); settings.Listen(GameAction.Stage); } return settings;
             }));
-        yield return new("pause", s => StageFlight(s, LaunchKind.Pad, 2600, Ascend, f => { f.Camera.Distance = 40; f.Overlays.Push(new PauseMenu(f)); }));
+        yield return new("pause", s => StageFlight(s, LaunchKind.Pad, 2600, Ascend, f => { f.Camera.Distance = 40; f.KeyDown(Silk.NET.Input.Key.Escape); }));
         yield return new("confirm", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.Overlays.Push(new PauseMenu(f)); f.Overlays.Push(new ConfirmOverlay("Quit to title?", "Anything since your last save is lost.", "Quit", () => { })); }));
         yield return new("save", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => f.Overlays.Push(new SavesOverlay(SampleSaves(s), f))));
-        yield return new("help", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => f.Overlays.Push(new HelpOverlay())));
+        yield return new("help", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => f.KeyDown(s.Keys[GameAction.Help])));
         foreach (var (name, heading, pitch, roll) in new[] { ("level-east", 90, 5, 0), ("banked", 40, 25, 35), ("inverted", 200, -20, 170), ("zenith", 0, 88, 0), ("dive", 300, -62, -60) })
             yield return new("navball-" + name, s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.Session.Controls.Sas = SasMode.Off; f.Session.Target = "Luna"; Turn(f.Session, heading, pitch, roll); f.Camera.Distance = 30; f.Camera.Pitch = .4; }), (screen, _) => ((FlightScreen)screen).FixedTick());
     }

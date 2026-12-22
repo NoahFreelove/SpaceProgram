@@ -13,6 +13,8 @@ internal sealed partial class MapView
 {
     /// <summary>Leg on which a click plans a new burn: the last one that the player can still change.</summary>
     private PlannedLeg? _editable;
+    /// <summary>Disc of the body whose own orbit is being drawn; the line stops at its edge.</summary>
+    private Vector2 _hole; private float _holeRadius;
 
     private void DrawBodyOrbit(Canvas canvas, in MapProjection view, FlightSession session, CelestialBody body, in OrbitalElements orbit, CelestialBody parent, double now)
     {
@@ -22,7 +24,8 @@ internal sealed partial class MapView
         // Close to a body its own path is a line through the middle of the picture that helps nobody.
         double away = (view.Eye - body.AbsolutePosition(now)).Length, hold = Math.Min(body.SoiRadius, reach * .2); color.W *= (float)Math.Clamp((away / hold - .5) / 1.5, 0, 1); if (color.W < .01f) return;
         double span = 2 * Math.PI; if (orbit.IsHyperbolic) { span = 2 * (new ConicPath(orbit).AnomalyAtRadius(reach) ?? 1); }
-        DrawLine(canvas, view, new(orbit), anchor, orbit, now, color, target ? 1.8f : 1.35f, span, true);
+        var disc = view.ToCamera(body.AbsolutePosition(now)); if (disc.Z > 0) { _hole = view.ToScreen(disc); _holeRadius = view.Extent(body.Radius, disc.Z) + 1; }
+        DrawLine(canvas, view, new(orbit), anchor, orbit, now, color, target ? 1.8f : 1.35f, span, true); _holeRadius = 0;
     }
 
     /// <summary>A whole orbit, brightest just behind the object that flies it and fading backwards along its path.</summary>
@@ -42,6 +45,7 @@ internal sealed partial class MapView
         {
             if (p.Starts) Flush();
             float shade = 1; foreach (var (center, radius) in _solids) if (OrbitLines.Hidden(p.InCamera, center, radius)) { shade = .16f; break; }
+            if (_holeRadius > 3 && (p.Screen - _hole).LengthSquared() < _holeRadius * _holeRadius) shade = 0;
             var c = color(p.Anomaly); _points[n] = p.Screen; _tints[n++] = Theme.Color(c with { W = c.W * shade });
         }
         Flush();

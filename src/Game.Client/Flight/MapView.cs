@@ -146,7 +146,7 @@ internal sealed partial class MapView(GameServices services)
             // Moons melt into their planet when far away; anything selected stays visible.
             if (!special && body.Parent is { } parent && view.TryProject(parent.AbsolutePosition(now), out var host) && (host - at).Length() < 16) continue;
             if (_solids.Any(s => s.Center != c && OrbitLines.Hidden(c, s.Center, s.Radius))) continue;
-            bool target = body.Name == session.Target; var color = target ? Theme.Target : body.Parent is null ? new Vector4(1, .87f, .55f, 1) : Theme.Text; if (radius is > 5 and < 600) canvas.Ring(at, view.Extent(body.Radius, Math.Sqrt(Math.Max(1, c.LengthSquared - body.Radius * body.Radius))) + .5f, Theme.Color(color, .16f), 1.2f); if (radius < 5) canvas.Disc(at, body.Parent is null ? 5 : 3.5f, Theme.Color(color));
+            bool target = body.Name == session.Target; var color = target ? Theme.Target : body.Parent is null ? new Vector4(1, .87f, .55f, 1) : Theme.Text; if (radius is > 5 and < 600) Limb(canvas, view, c, body.Radius, Theme.Color(color, .16f)); if (radius < 5) canvas.Disc(at, body.Parent is null ? 5 : 3.5f, Theme.Color(color));
             if (target) Icons.Draw(canvas, Icon.Target, at, Math.Max(13, radius + 9), Theme.Color(Theme.Target), 1.6f);
             var orbit = body.Orbit; string detail = $"{Format.Distance((world - own).Length)} away" + (orbit is { } e ? $"\nPeriod {calendar.Duration(e.Period)}" : "") + (body.Atmosphere is null ? "" : "\nHas an atmosphere") + "\nDouble-click to focus";
             _marks.Add(new("body:" + body.Name, at, body.Name, detail, color, Object: body.Name)); if (radius < view.Size.Y) Tag(canvas, radius > 13 ? at + new Vector2(0, radius) : at, body.Name, color, radius > 13);
@@ -159,6 +159,16 @@ internal sealed partial class MapView(GameServices services)
             canvas.Diamond(at, 7.5f, Theme.Color(new Vector4(.01f, .02f, .03f, .8f * opacity))); canvas.Diamond(at, 5.5f, Theme.Color(color, opacity)); if (active) canvas.DiamondOutline(at, 10, Theme.Color(color, opacity * .7f), 1.3f);
             _marks.Add(new("craft:" + craft.VesselName, at, craft.VesselName, active ? "Your craft\nDouble-click to focus" : $"{Format.Distance((vessel.AbsolutePosition(now) - own).Length)} away", color, Object: craft.VesselName)); if (active || target) Tag(canvas, at, craft.VesselName, color with { W = opacity }, false);
         }
+    }
+
+    /// <summary>Outline of a sphere as the camera sees it: a circle in space, an ellipse towards the edges of the
+    /// screen. Keeps the night side of a planet from vanishing into the sky.</summary>
+    private static void Limb(Canvas canvas, in MapProjection view, in Vec3d center, double radius, uint color)
+    {
+        double square = center.LengthSquared, k = 1 - radius * radius / square; if (k <= 0) return;
+        Vec3d axis = center.Normalized(), u = Vec3d.Cross(axis, Math.Abs(axis.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized(), v = Vec3d.Cross(axis, u); double size = radius * Math.Sqrt(k); Span<Vector2> points = stackalloc Vector2[97];
+        for (int i = 0; i < points.Length; i++) { double a = 2 * Math.PI * i / (points.Length - 1); Vec3d p = center * k + (u * Math.Cos(a) + v * Math.Sin(a)) * size; if (p.Z <= 0) return; points[i] = view.ToScreen(p); }
+        canvas.Path(points, color, 1.2f);
     }
 
     /// <summary>Queues a label beside a point; <see cref="PlaceTags"/> finds room for it.</summary>

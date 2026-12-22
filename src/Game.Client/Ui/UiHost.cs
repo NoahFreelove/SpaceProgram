@@ -53,6 +53,9 @@ internal sealed class UiHost : IDisposable
     internal Vector2 Size { get; private set; } = new(1600, 900);
     /// <summary>Capture scenes use this to show hover states without a mouse. Design units.</summary>
     internal Vector2? ScriptedPointer { get; set; }
+    /// <summary>Left button and wheel to go with <see cref="ScriptedPointer"/>, so a scene can rehearse a real drag.</summary>
+    internal bool ScriptedPress { get; set; }
+    internal float ScriptedWheel { get; set; }
 
     internal UiHost(GL gl, IView view, IInputContext input, ContentDatabase content, GameSettings settings)
     {
@@ -98,7 +101,7 @@ internal sealed class UiHost : IDisposable
         if (_fontTexture == 0 || Math.Abs(_fontScale - Scale) > 1e-3f) BuildFonts();
         var io = ImGui.GetIO();
         io.DisplaySize = Size; io.DisplayFramebufferScale = new(Scale); io.DeltaTime = Math.Max(1e-4f, (float)frameSeconds);
-        if (ScriptedPointer is { } scripted) io.AddMousePosEvent(scripted.X, scripted.Y);
+        if (ScriptedPointer is { } scripted) { io.AddMousePosEvent(scripted.X, scripted.Y); io.AddMouseButtonEvent(0, ScriptedPress); if (ScriptedWheel != 0) { io.AddMouseWheelEvent(0, ScriptedWheel); ScriptedWheel = 0; } }
         else if (_input.Mice.Count > 0)
         {
             var p = _input.Mice[0].Position * (Size.X / Math.Max(1, _view.Size.X)); io.AddMousePosEvent(p.X, p.Y);

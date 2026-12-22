@@ -159,7 +159,7 @@ internal static class Kit
         float glow = Hover(hovered || held), f = (value - min) / (max - min), y = at.Y + height / 2, x = at.X + 7 + (track - 14) * f; var canvas = Canvas.Window;
         canvas.Fill(new(at.X, y - 2), new(at.X + track, y + 2), Theme.Color(new Vector4(.16f, .22f, .3f, 1)), 2); canvas.Fill(new(at.X, y - 2), new(x, y + 2), Theme.Color(Theme.Accent), 2);
         canvas.Disc(new(x, y), 6 + glow * 1.5f, Theme.Color(new Vector4(1, .9f, .76f, 1)));
-        canvas.Text(Fonts.Strong, new(at.X + width, y), format?.Invoke(value) ?? value.ToString("P0", CultureInfo.InvariantCulture), Theme.Color(Theme.Text), new(1, .5f)); return changed;
+        canvas.Text(Fonts.Strong, new(at.X + width, y), format?.Invoke(value) ?? (value * 100).ToString("0", CultureInfo.InvariantCulture) + "%", Theme.Color(Theme.Text), new(1, .5f)); return changed;
     }
 
     /// <summary>Joined choices, one selected. Returns the new index.</summary>
