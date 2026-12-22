@@ -138,6 +138,17 @@ public sealed class CareerFlowTests : IDisposable
             Assert.Equal(career.Campaign.CostOf(Parts.Build(design)), request.CostOf(new CraftEditor(Parts, design).Stats), 6);
     }
 
+    [Theory, InlineData(null), InlineData("commercial-footing")]
+    public void ContractsPayWhatTheBoardAndTheReportSay(string? policy)
+    {
+        var career = Begin(); var c = career.Campaign; if (policy is not null) c.State.Strategies.Add(policy);
+        c.State.Active.Clear(); c.State.Completed["first-hop"] = new(0, "", Reward.None, 0, 1); career.Wait(40 * career.Calendar.DaySeconds);
+        var contract = c.AvailableMissions.First(m => m.Kind == MissionKind.Contract && m.Bonus.Count == 0); c.Accept(contract.Id);
+        var said = CareerFlow.PayOf(c, contract, contract.Reward); Assert.Equal(contract.Reward.Funds * (policy is null ? 1 : 1.2), said.Funds, 6);
+        Launch(career); c.State.Active[contract.Id].Fulfilled = true; double before = c.State.Funds; c.Claim(contract.Id);
+        Assert.Equal(before + said.Funds, c.State.Funds, 6);
+    }
+
     [Fact]
     public void LockedPartsSayWhichResearchBringsThem()
     {

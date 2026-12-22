@@ -117,7 +117,7 @@ internal sealed class ResearchRoom : Room
         else canvas.Text(Fonts.Strong, min + new Vector2(10, 18), title[0], Theme.Color(ink), new(0, .5f));
         var parts = _parts[t.Id].DistinctBy(p => p.Kind).Take(4).ToArray();
         for (int i = 0; i < parts.Length; i++)
-            Marks.Part(canvas, parts[i], new(min.X + 17 + i * 18, max.Y - 16), 6.5f, Theme.Color(ink with { W = ink.W * .8f }));
+            PartIcons.Draw(canvas, parts[i].Kind, new(min.X + 17 + i * 18, max.Y - 16), 6.5f, Theme.Color(ink with { W = ink.W * .8f }));
         if (mine) canvas.Path([new(max.X - 23, max.Y - 16), new(max.X - 18, max.Y - 11), new(max.X - 9, max.Y - 23)], Theme.Color(Theme.Good), 2);
         else
         {
@@ -149,7 +149,7 @@ internal sealed class ResearchRoom : Room
             Kit.Hit("part" + p.Id, a, new(width + 6, 38), out _, out float glow, p.Description);
             ImGui.SetMouseCursor(ImGuiMouseCursor.Arrow);
             if (glow > 0) list.Fill(a, a + new Vector2(width + 6, 38), Theme.Color(Theme.Raised, glow * .8f), 4);
-            Marks.Part(list, p, a + new Vector2(18, 19), 9, Theme.Color(Blueprint.Line));
+            PartIcons.Draw(list, p.Kind, a + new Vector2(18, 19), 9, Theme.Color(Blueprint.Line));
             list.Text(Fonts.Strong, a + new Vector2(38, 12), Fonts.Strong.Fit(p.Name, width - 40), Theme.Color(Theme.Text), new(0, .5f));
             list.Text(Fonts.Small, a + new Vector2(38, 28), Fonts.Small.Fit(FactOf(p), width - 40), Theme.Color(Theme.Dim), new(0, .5f));
         }

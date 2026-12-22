@@ -67,7 +67,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
         string act = $"act-{Career.State.Act}"; var texts = Career.Campaign.Content.Texts;
         if (Career.State.Flags.ContainsKey("epilogue") && Career.IsNew("epilogue") && texts.ContainsKey("epilogue"))
             Show("epilogue", "Some time later");
-        else if (Career.IsNew(act) && texts.ContainsKey(act)) Show(act, Career.Calendar.Date(Career.State.TimeSeconds));
+        else if (Career.IsNew(act) && texts.ContainsKey(act)) Show(act, Career.Day(Career.State.TimeSeconds));
         void Show(string id, string kicker) { Career.MarkSeen(id); Career.Save(); Open(new Chapter(Career.Campaign.Compose(id), kicker, () => { })); }
     }
 
@@ -77,7 +77,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
         foreach (var c in report.Crew)
         {
             if (c.Status == CrewStatus.Lost && Career.State.Crew.TryGetValue(c.Id, out var person))
-                Open(new Memoriam(person, Career.Calendar.Date(person.LostAt ?? 0), () => { }));
+                Open(new Memoriam(person, Career.Day(person.LostAt ?? 0), () => { }));
             if (c.Promoted) _toasts.Add($"{c.Name} has earned a star", Marks.Funds, 6);
         }
         // Whoever asked for the work speaks first; the others were only waiting for them to finish.
@@ -170,7 +170,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
             if (w.Sweep) _scene.ShowTime(Career.State.TimeSeconds);
             if (t < 1 && !w.Stopped) return;
             _wait = null; _scene.ShowTime(Career.State.TimeSeconds); Career.Save();
-            _toasts.Add(w.Why ?? Career.Calendar.Date(Career.State.TimeSeconds), w.Why is null ? Theme.Dim : Theme.Accent, w.Why is null ? 3 : 8);
+            _toasts.Add(w.Why ?? Career.Day(Career.State.TimeSeconds), w.Why is null ? Theme.Dim : Theme.Accent, w.Why is null ? 3 : 8);
             Tell(); return;
         }
         // The clock on the wall runs while nobody is deep in anything; otherwise the day waits.

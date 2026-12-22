@@ -71,7 +71,7 @@ internal sealed class LaunchOverlay : Overlay
             fy += 21;
         }
         double left = Campaign.State.Funds - _plan.Cost; Fact("Mass", Units.Mass(_plan.MassKg));
-        Fact("Speed to spend", Units.Speed(_plan.DeltaV)); Fact("Price", _career.Money(_plan.Cost));
+        Fact("Δv", Units.Speed(_plan.DeltaV)); Fact("Price", _career.Money(_plan.Cost));
         Fact("Leaves us", _career.Money(left), left < 0 ? Theme.Danger : null);
 
         float y = min.Y; canvas.Label(new(x, y), "Painted on the side", Theme.Color(Theme.Dim));
@@ -114,7 +114,8 @@ internal sealed class LaunchOverlay : Overlay
     }
     private void Go(OverlayStack stack)
     {
-        _problem = _career.Launch(new(_craft, _name.Trim(), _crew.ToArray()), _design); if (_problem is null) { stack.Clear(); _services.App.Show(CareerFlow.FlightScreenFor(_services, _career)); }
+        _problem = _career.Launch(new(_craft, _name.Trim(), _crew.ToArray()), _design);
+        if (_problem is null) { stack.Clear(); _services.App.Show(CareerFlow.FlightScreenFor(_services, _career)); }
     }
 
     private float DrawSeats(Canvas canvas, Vector2 at, float width)

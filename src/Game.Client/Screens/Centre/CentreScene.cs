@@ -46,7 +46,7 @@ internal sealed class CentreScene : IDisposable
         [Place.Crew] = new(new(-352, 7, -520), -.35, .12, 84), [Place.Observatory] = new(new(-392, 20, -330), .75, -.02, 74),
         [Place.Office] = new(new(-190, 8, -545), .35, .14, 96),
     };
-    internal static readonly Viewpoint Overview = new(new(-170, 14, -420), -1.35, .13, 500);
+    internal static readonly Viewpoint Overview = new(new(-285, 14, -352), -1.35, .125, 425);
 
     private readonly GameServices _services; private readonly FlightView _view; private readonly FlightCamera _camera =
         new() { FieldOfView = .80 }; private readonly LaunchSite _site; private readonly CelestialBody _body; private readonly Vec3d _origin; private readonly QuatD _frame;
@@ -88,6 +88,13 @@ internal sealed class CentreScene : IDisposable
     {
         double t = seconds + _spareSeconds; Vec3d up = _body.Rotation?.ToParentRelative(_site.BodyFixedDirection, t) ?? _site.BodyFixedDirection;
         return Vec3d.Dot(up.Normalized(), (Session.System.Root.AbsolutePosition(t) - _body.AbsolutePosition(t)).Normalized());
+    }
+    /// <summary>The part of the day in a word. Clock time drifts against the sun over the year; people go by the window.</summary>
+    internal string HourAt(double seconds)
+    {
+        double sun = SunAt(seconds); bool rising = SunAt(seconds + 120) > sun;
+        return sun < -.12 ? "night"
+            : sun < .1 ? rising ? "dawn" : "dusk" : sun > .93 ? "midday" : rising ? "morning" : sun > .35 ? "afternoon" : "evening";
     }
     /// <summary>Next time after <paramref name="now"/> at which the sun has just cleared the horizon.</summary>
     internal double NextMorning(double now, double daySeconds)

@@ -171,7 +171,7 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
                 .OrderByDescending(c => c.Value.TimeSeconds))
             {
                 var m = Campaign.Content.Missions[id];
-                letters.Add(new(id, m.Title, Career.Calendar.Date(done.TimeSeconds), m.Giver,
+                letters.Add(new(id, m.Title, Career.Day(done.TimeSeconds), m.Giver,
                     [.. m.Briefing.Select(b => ((string?)null, b)), .. m.Debrief.Select(d => ((string?)m.Giver, d))]));
             }
             if (Campaign.Content.Texts.ContainsKey($"act-{act}"))

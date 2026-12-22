@@ -81,6 +81,11 @@ internal static class CareerFlow
         return (false, $"Comes with {names} in Research, for {Units.Count(least)} science.");
     }
     /// <summary>Parts, propellant and policy, before anybody is aboard to know what can be left off.</summary>
+    /// <summary>What a mission is worth under the policies in force, which only change what contracts pay.</summary>
+    internal static Reward PayOf(Campaign campaign, Mission mission, Reward reward) => mission.Kind != MissionKind.Contract ? reward
+        : reward with { Funds =
+        campaign.State.Strategies.Aggregate(reward.Funds, (f, id) => f * (campaign.Content.Strategies.GetValueOrDefault(id)?.Funds ?? 1)) };
+
     private static double PriceOf(Campaign campaign, CraftStats craft)
     {
         double fuel = craft.MassKg - craft.DryMassKg - craft.MonopropellantKg, policy = campaign.State.Strategies

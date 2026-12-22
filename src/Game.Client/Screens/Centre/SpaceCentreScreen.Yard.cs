@@ -93,7 +93,8 @@ internal sealed partial class SpaceCentreScreen
         x = canvas.Text(Fonts.Number, new(x, middle), Fonts.Number.Fit(Career.Title, 280), Theme.Color(Theme.Text), new(0, .5f)) + 22;
         double sun = _scene.SunAt(Career.State.TimeSeconds);
         Marks.Draw(canvas, sun > 0 ? Mark.Sun : Mark.Clock, new(x + 7, middle - 1), 8, Theme.Color(sun > 0 ? Marks.Funds : Theme.Dim), 1.3f);
-        canvas.Text(Fonts.Body, new(x + 24, middle), Career.Calendar.Date(Career.State.TimeSeconds), Theme.Color(Theme.Dim), new(0, .5f));
+        canvas.Text(Fonts.Body, new(x + 24, middle), $"{Career.Day(Career.State.TimeSeconds)} · {_scene.HourAt(Career.State.TimeSeconds)}",
+            Theme.Color(Theme.Dim), new(0, .5f));
 
         float right = screen.X - 20;
         right = Figure(canvas, right, middle, Mark.Reputation, _reputation, v => Units.Count(Math.Floor(v)),
@@ -183,7 +184,7 @@ internal sealed partial class SpaceCentreScreen
     }
     private static string Noun(Place place, int n) =>
         place switch { Place.Missions => $"{n} new", Place.Research => n == 1 ? "1 drawing" : $"{n} drawings",
-        Place.Crew => n == 1 ? "1 applicant" : $"{n} applicants", Place.Observatory => "News", _ => "Asked for" };
+        Place.Crew => $"{n} to meet", Place.Observatory => "News", _ => "Asked for" };
 
     // ---- outdoors -------------------------------------------------------
 
@@ -200,7 +201,10 @@ internal sealed partial class SpaceCentreScreen
             if (!_scene.TryProject(box.Centre with { Y = box.Height + 4 }, out var foot)) continue;
             if (foot.X < 30 || foot.X > screen.X - 30 || foot.Y < TopHeight || foot.Y > screen.Y - BarHeight) continue;
             var size = new Vector2(Fonts.Strong.Width(Doors[place].Name) + 48, 28);
-            signs.Add((place, foot, foot - new Vector2(size.X / 2, 62), size, hulls));
+            var at = foot - new Vector2(size.X / 2, 62);
+            // The note about what to do next hangs over the view; a sign beside it leans out from under it.
+            if (at.X < _noteEnd.X + 10 && at.Y < _noteEnd.Y + 6) at.X = _noteEnd.X + 10;
+            signs.Add((place, foot, at, size, hulls));
         }
         // Signs that would cover one another are stacked, the nearer building's lower.
         signs.Sort((a, b) => b.Foot.Y.CompareTo(a.Foot.Y));
@@ -222,7 +226,7 @@ internal sealed partial class SpaceCentreScreen
                 back.FillConvex(hull, Theme.Color(Theme.Accent, .1f * glow)); back.Path(hull, Theme.Color(Theme.Accent, .85f * glow), 1.6f, true);
             }
             var min = Canvas.Snap(s.Min - new Vector2(0, glow * 2)); var max = min + s.Size;
-            back.Line(new(s.Foot.X, max.Y), s.Foot, Theme.Color(Theme.Mix(Theme.Text, Theme.Accent, glow), .55f));
+            back.Line(new(Math.Clamp(s.Foot.X, min.X + 12, max.X - 12), max.Y), s.Foot, Theme.Color(Theme.Mix(Theme.Text, Theme.Accent, glow), .55f));
             back.Disc(s.Foot, 2.4f, Theme.Color(Theme.Mix(Theme.Text, Theme.Accent, glow)));
             Kit.Glass(back, min, max, 1, 4);
             if (glow > 0) back.Outline(min, max, Theme.Color(Theme.Accent, glow), 4);
@@ -275,8 +279,10 @@ internal sealed partial class SpaceCentreScreen
 
     // ---- what to do next ------------------------------------------------
 
+    private Vector2 _noteEnd;
     private void DrawGoals(Vector2 screen)
     {
+        _noteEnd = default;
         if (_cinema > .2f || _wait is not null) return;
         var goals = Goals.Of(Career.Campaign); var first = goals[0];
         float width = Math.Min(400, screen.X * .32f), inner = width - 104;
@@ -286,6 +292,7 @@ internal sealed partial class SpaceCentreScreen
         float height = Math.Max(104, 34 + title.Length * 24 + detail.Length * 17 + 48);
         int more = Math.Min(3, goals.Count - 1); var min = new Vector2(Margin, TopHeight + Margin);
         var canvas = Kit.BeginPanel("goal", min, new(width, height + (more > 0 ? 14 + more * 30 : 0)));
+        _noteEnd = min + new Vector2(width, height + (more > 0 ? 14 + more * 30 : 0));
         canvas.Fill(min, min + new Vector2(3, height), Theme.Color(color), 1.5f);
         Portrait.Draw(canvas, min + new Vector2(16, 16), 58, first.Speaker, new(Expression.Calm, Clock));
         float x = min.X + 90, y = min.Y + 16;

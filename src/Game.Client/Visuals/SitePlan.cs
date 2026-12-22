@@ -224,11 +224,31 @@ internal sealed class SitePlan(Func<double, double, double> groundHeight)
         {
             double top = Block(office, roof, x, z, w, d, h); for (int i = 0; i < 4; i++) Large[SiteFinishes.Wall].Box(x - w * .4 + i * w * .22, x - w * .4 + i * w * .22 + 3.2, top, top + 1.9, z - 3, z + 1.5);
             Large[SiteFinishes.Navy].Box(x - 4, x + 4, top - h, top - h + 3.6, z + d / 2, z + d / 2 + 2.4);
+            LitRooms(x, z, w, d, top);
         }
         // Mission control's round auditorium and the flag line in front of it.
         double cx = -190, cz = -520, cy = Ground(cx, cz); In(Large[SiteFinishes.WhiteTank], Place(cx, cy, cz), k => k.Lathe([(-2, 0), (-2, 15), (8, 15), (9, 14.4), (11.5, 9), (12.4, 0)], 40)); In(Large[SiteFinishes.Glass, SectionGlow.Window], Place(cx, cy, cz), k => k.Lathe([(3.6, 15.06), (6.6, 15.06)], 40)); Occupy(cx - 20, cz - 20, cx + 20, cz + 20);
         for (int i = 0; i < 5; i++) { double fx = -214 + i * 12, fy = Ground(fx, -480); Detail[SiteFinishes.WhiteTank].Rod(V(fx, fy, -480), V(fx, fy + 12, -480), .09, 6); Detail[i % 2 == 0 ? SiteFinishes.Orange : SiteFinishes.Navy].Box(fx, fx + 3, fy + 9.8, fy + 11.8, -480.02, -479.98); }
         ParkingLot(-262, -478, 40, 60, 44); ParkingLot(-120, -548, 30, 50, 24);
+    }
+
+    /// <summary>Panes over the painted window band that light up after dark: somebody is always still in.</summary>
+    private void LitRooms(double x, double z, double w, double d, double top)
+    {
+        var glass = Large[SiteFinishes.Glass, SectionGlow.Window]; double x0 = x - w / 2, x1 = x + w / 2, z0 = z - d / 2, z1 = z + d / 2; const double off = .05;
+        for (int side = 0; side < 4; side++)
+        {
+            double length = side < 2 ? w : d;
+            // Rooms are three panes wide and share a light switch.
+            for (int floor = 0; floor < 2; floor++) for (int i = 0; i < (int)length; i++)
+            {
+                if (Math.Abs(Math.Sin((x + side * 17 + floor * 5 + i / 3) * 12.9898) * 43758.5453) % 1 > .34) continue;
+                double a = i + .12, b = i + .96, low = top - 8.6 + floor * 2.75, high = low + 2.4;
+                Vector3 At(double t, double y) => side switch
+                { 0 => V(x0 + t, y, z1 + off), 1 => V(x1 - t, y, z0 - off), 2 => V(x1 + off, y, z1 - t), _ => V(x0 - off, y, z0 + t) };
+                glass.Quad(At(a, low), At(b, low), At(b, high), At(a, high));
+            }
+        }
     }
 
     private void ParkingLot(double x, double z, double w, double d, int cars)

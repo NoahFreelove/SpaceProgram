@@ -131,7 +131,7 @@ internal sealed class DrawingOffice : Room
                 area.Text(Fonts.Strong, new(x + Math.Min(width, 250), y), value, Theme.Color(color ?? Blueprint.Line), new(1, 0));
                 y += 22;
             }
-            Fact("On the pad", Units.Mass(plan.MassKg)); Fact("Speed to spend", Units.Speed(plan.DeltaV));
+            Fact("On the pad", Units.Mass(plan.MassKg)); Fact("Δv", Units.Speed(plan.DeltaV));
             Fact("Stages", plan.Stages.ToString()); Fact("Seats", plan.Seats == 0 ? "None" : plan.Seats.ToString());
             Fact("Price", Career.Money(plan.Cost), plan.Cost > Campaign.State.Funds ? Theme.Warning : null); y += 14;
             if (missing.Length > 0)

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Engine.Core;
 using System.Numerics;
 using Game.Client.Screens;
 using Game.Client.Screens.Centre;
@@ -59,7 +60,7 @@ internal static partial class CaptureScenes
     {
         var career = Fresh(s); var c = career.Campaign; var state = c.State; double day = career.Calendar.DaySeconds;
         state.TimeSeconds = 611 * day + 8100;
-        state.Funds = 143_250; state.Science = 131; state.Reputation = 236; state.Act = 3; state.Active.Clear();
+        state.Funds = 143_250; state.Science = 131; state.Reputation = 236; state.Act = 3; state.Flags["disclosure"] = "public"; state.Active.Clear();
         double at = 2 * day;
         foreach (var m in c.Content.Missions.Values.Where(m => m.Act <= 2 && m.Kind != MissionKind.Contract).OrderBy(m => m.Act).ThenBy(m => m.Order))
         { state.Completed[m.Id] = new(at, m.Title, m.Reward, Math.Min(1, m.Bonus.Count), 1, m.Choices.FirstOrDefault()?.Id); at += 31 * day; }
@@ -82,7 +83,8 @@ internal static partial class CaptureScenes
         Join("lindqvist", 7, 60, CrewStatus.Lost, null, null, 402 * day);
         FlightRecord Flown(string name, params string[] crew) =>
             new() { Vessel = name, Crew = crew,
-            Data = name == "Kettle One" ? [new("d1", "soil/Luna/landed/Mare", "soil", "Luna", "landed", "Mare", "", 14, 0, "")] : [] };
+            Data = name == "Kettle One" ? [new("d1", "surface-sample/Luna/landed/Mare", "surface-sample", "Luna", "landed", "Mare", "", 14, 0, "")]
+            : [] };
         var terra = s.Content.Get<Game.Core.Flight.WorldDefinition>("systems", "sol").Build(); double Mu(string b) => terra[b].GravitationalParameter;
         state.Vessels["Kettle One"] =
             new("Kettle One", "Luna", true, 8.5, 31.2, null, ["marsh"], 588 * day, 592 * day, 31_400, Flown("Kettle One", "marsh"));
@@ -174,15 +176,16 @@ internal static partial class CaptureScenes
     }
     private static CaptureScene Visit(string name, Func<GameServices, IScreen> create, int frames, params string[] steps)
     { var tour = new Tour(steps); return new(name, s => { tour.On(s); return create(s); }, tour.Run, frames); }
-    private static SpaceCentreScreen AtHome(GameServices s, Career career, double? hour = null)
+    /// <param name="hour">Waits for this part of the day, and a little longer.</param>
+    private static SpaceCentreScreen AtHome(GameServices s, Career career, string? hour = null, double longer = 0)
     {
-        if (hour is { } h)
+        var centre = new SpaceCentreScreen(s, career); double now = career.State.TimeSeconds, t = now;
+        if (hour is not null)
         {
-            double day = career.Calendar.DaySeconds;
-            career.Wait(Math.Ceiling(career.State.TimeSeconds / day) * day - career.State.TimeSeconds + h);
-            career.Waiting.Clear();
+            while (centre.Scene.HourAt(t) != hour) t += 60;
+            career.Wait(t + longer - now); career.Waiting.Clear(); centre.Scene.ShowTime(career.State.TimeSeconds);
         }
-        var centre = new SpaceCentreScreen(s, career); centre.Speech.Clear(); return centre;
+        centre.Speech.Clear(); return centre;
     }
 
     [CaptureGroup] private static IEnumerable<CaptureScene> CentreScenes()
@@ -191,10 +194,11 @@ internal static partial class CaptureScenes
         yield return Visit("opening-title", s => new SpaceCentreScreen(s, Fresh(s, false)), 150);
         yield return Visit("opening-cast", s => new SpaceCentreScreen(s, Fresh(s, false)), 420, "wait 60", "key Space", "wait 150", "key Space",
             "wait 4", "key Space");
-        yield return Visit("centre-day", s => AtHome(s, Fresh(s), 8300), 60);
+        yield return Visit("centre-day", s => AtHome(s, Fresh(s), "afternoon", 600), 60);
         yield return Visit("centre-morning", s => AtHome(s, Fresh(s)), 60);
-        yield return Visit("centre-night", s => AtHome(s, Late(s), 12600), 60);
-        yield return Visit("centre-hover", s => AtHome(s, Late(s), 8300), 60, "wait 20", "at 800,360");
+        yield return Visit("centre-night", s => AtHome(s, Late(s), "night", 3000), 60);
+        yield return Visit("centre-dusk", s => AtHome(s, Late(s), "dusk"), 60);
+        yield return Visit("centre-hover", s => AtHome(s, Late(s), "morning", 1200), 60, "wait 20", "at 800,360");
         yield return Visit("centre-wait", s => AtHome(s, Fresh(s)), 90, "key T", "wait 20");
         yield return Visit("centre-calendar", s => AtHome(s, Fresh(s)), 170, "click Wait…", "click Until the next grant", "wait 70");
         yield return Visit("missions", s => AtHome(s, Late(s)), 160, "click door1", "wait 60");
@@ -218,5 +222,61 @@ internal static partial class CaptureScenes
         yield return Visit("policy", s => AtHome(s, Late(s)), 190, "click door6", "click tab1", "wait 40");
         yield return Visit("letters", s => AtHome(s, Late(s)), 190, "click door6", "click tab2", "wait 40");
         yield return Visit("logbook", s => AtHome(s, Late(s)), 190, "click door6", "click tab3", "wait 40");
+        yield return Visit("decision", s => AtHome(s, Deciding(s)), 170, "click door1", "wait 40", "click Decide…", "wait 60", "hover choice1");
+        yield return Visit("decided", s => AtHome(s, Deciding(s)), 330, "click door1", "wait 40", "click Decide…", "wait 60", "click choice0",
+            "wait 10", "click That is my decision", "wait 90");
+        yield return Visit("career-hangar", s => AtHome(s, Fresh(s)), 220, "click door2", "wait 40", "click Change it in the hall", "wait 100");
+        yield return Visit("career-poll", s => AtHome(s, Fresh(s)), 330, "click door2", "wait 40", "click Change it in the hall", "wait 90",
+            "click Launch", "wait 80");
+        yield return Visit("new-career", s => new MainMenuScreen(s, SampleSaves(s), SampleCareers(s)), 60, "click New career", "wait 20");
+        yield return Visit("load-career", s => new MainMenuScreen(s, SampleSaves(s), SampleCareers(s)), 60, "click Load game", "wait 20");
+        yield return Visit("career-flight", s => Hopping(s, false), 60, "wait 30");
+        yield return Visit("career-science", s => Hopping(s, false), 90, "key B", "wait 60");
+        yield return Visit("career-pause", s => Hopping(s, false), 60, "key Escape", "wait 30");
+        yield return Visit("report", s => Hopping(s, true), 120, "wait 90");
+        yield return Visit("homecoming", s => Hopping(s, true), 260, "wait 20", "click Recover craft", "wait 180");
+        yield return Visit("memoriam", Mourning, 220, "wait 200");
+    }
+
+    /// <summary>The day the last window has to be decided on.</summary>
+    private static Career Deciding(GameServices s)
+    {
+        var career = Late(s); var c = career.Campaign; c.State.Act = 4; c.State.Active.Clear(); c.State.Contracts.Clear();
+        foreach (var m in c.Content.Missions.Values.Where(m => m.Kind != MissionKind.Contract
+            && (m.Act < 4 || m.Order < c.Content.Missions["the-last-window"].Order)))
+            c.State.Completed.TryAdd(m.Id, new(career.State.TimeSeconds, m.Title, m.Reward, 0, 1, m.Choices.FirstOrDefault()?.Id));
+        c.State.Active["the-last-window"] = new("the-last-window", career.State.TimeSeconds, null); career.MarkSeen("act-4"); return career;
+    }
+
+    /// <summary>The first mission, flown for real by a script.</summary>
+    private static FlightScreen Hopping(GameServices s, bool down)
+    {
+        var career = Fresh(s); var design = s.Content.Get<Game.Craft.CraftDesign>("crafts", "firefly");
+        if (career.Launch(new(s.Parts.Build(design), "Firefly"), design) is { } problem) throw new InvalidOperationException(problem);
+        var screen = CareerFlow.FlightScreenFor(s, career); screen.Session.Controls.Throttle = 1; screen.Session.Stage();
+        var flight = screen.Session;
+        for (int i = 0; i < 1100 || down && i < 90000; i++)
+        {
+            var t = flight.Telemetry;
+            if (!down) Ascend(flight);
+            else
+            {
+                Vec3d nose = t.Orientation.Conjugate().Rotate(t.Up), w = t.AngularVelocityBody;
+                (flight.Controls.Pitch, flight.Controls.Yaw) = (Math.Clamp(nose.Z * 4 - w.X * 6, -1, 1), Math.Clamp(-nose.X * 4 - w.Z * 6, -1, 1));
+                // One motor is plenty to see the sea from; the other stays packed until the way down.
+                if (t.VerticalSpeed < 0 && t.AltitudeTerrain < 2500) flight.DeployParachutes();
+                if (i == 900) foreach (string id in new[] { "temperature", "pressure" }) career.Campaign.PerformScience(flight, id);
+                if (i > 3000 && flight.RecoveryProblem(flight.Active) is null) break;
+            }
+            screen.FixedTick();
+        }
+        if (down) screen.ShowSummary(); return screen;
+    }
+    /// <summary>The morning after somebody did not come back.</summary>
+    private static SpaceCentreScreen Mourning(GameServices s)
+    {
+        var career = Late(s); var fell = career.State.Crew["fell"];
+        var entry = career.State.Log[^1] with { Vessel = "Dray Horse 4", Outcome = FlightOutcome.Destroyed, Missions = [] };
+        return new(s, career, new(entry, 0, 0, 0, 0, [new(fell.Id, fell.Name, CrewStatus.Lost, 0, false)], []));
     }
 }

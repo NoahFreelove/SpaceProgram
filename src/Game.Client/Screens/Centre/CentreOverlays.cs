@@ -15,7 +15,7 @@ internal sealed class CentreMenu(SpaceCentreScreen centre) : Overlay
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         var career = centre.Career; float y = min.Y + 40;
-        canvas.Text(Fonts.Small, min, $"{career.Calendar.Date(career.State.TimeSeconds)} · {career.Money(career.State.Funds)}",
+        canvas.Text(Fonts.Small, min, $"{career.Day(career.State.TimeSeconds)} · {career.Money(career.State.Funds)}",
             Theme.Color(Theme.Dim));
         canvas.Text(Fonts.Small, min + new Vector2(0, 18), career.SaveProblem ?? "Everything you decide is saved as you go.",
             Theme.Color(career.SaveProblem is null ? Theme.Faint : Theme.Danger));
@@ -39,7 +39,7 @@ internal sealed class WaitOverlay(SpaceCentreScreen centre) : Overlay
     {
         var career = centre.Career; var state = career.State;
         double now = state.TimeSeconds, day = career.Calendar.DaySeconds;
-        string When(double t) => career.Calendar.Date(t);
+        string When(double t) => career.Day(t);
         var list = new List<(string, string, double)> { ("Until morning", When(centre.NextMorning), centre.NextMorning),
             ("Three days", When(now + 3 * day), now + 3 * day) };
         if (state.NextContractsAt > now)
@@ -80,7 +80,7 @@ internal sealed class LogOverlay(Career career) : Overlay
         var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); float y = origin.Y, view = ImGui.GetWindowPos().Y; string day = "";
         foreach (var line in spoken)
         {
-            string date = career.Calendar.Date(line.TimeSeconds); date = date[..date.LastIndexOf(',')];
+            string date = career.Day(line.TimeSeconds); 
             if (date != day)
             {
                 day = date; list.Label(new(origin.X, y + 8), day, Theme.Color(Theme.Faint));

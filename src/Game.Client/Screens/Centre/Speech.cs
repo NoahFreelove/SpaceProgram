@@ -133,8 +133,10 @@ internal sealed class Speech(GameServices services, Career career)
     {
         string speaker = _line?.Speaker ?? host;
         var who = career.Campaign.Content.Characters.GetValueOrDefault(speaker);
-        var color = Ink.Hex(who?.Color ?? "#C8D0D8"); var canvas = Kit.BeginPanel("host", min, size);
-        float face = Math.Min(size.X, size.Y * .46f);
+        var color = Ink.Hex(who?.Color ?? "#C8D0D8"); string text = _line?.Text ?? remark; float face = Math.Min(size.X, size.Y * .46f);
+        // As tall as what is being said, so that the view outside is not covered for nothing.
+        size.Y = Math.Min(size.Y, face + 110 + Fonts.Body.Wrap(text, size.X - 32).Count * 20 + (_line is null ? 0 : 26));
+        var canvas = Kit.BeginPanel("host", min, size);
         canvas.Fill(min + new Vector2(1), min + new Vector2(size.X - 1, face), Theme.Color(Ink.Dark(color, .4f)));
         Portrait.Draw(canvas, min + new Vector2((size.X - face) / 2, 0), face, speaker, Pose(clock));
         canvas.Fill(min + new Vector2(0, face), min + new Vector2(size.X, face + 3), Theme.Color(color));
@@ -142,8 +144,8 @@ internal sealed class Speech(GameServices services, Career career)
         canvas.Text(Fonts.Strong, new(x, y), who?.Name ?? speaker, Theme.Color(color));
         y = Paper.Write(canvas, Fonts.Small, new(x, y + 21), width, who?.Role ?? "", Theme.Dim, 16) + 10;
         canvas.Rule(new(x, y), width, Theme.Color(Theme.Line)); y += 14;
-        string text = _line?.Text ?? remark; var lines = Fonts.Body.Wrap(text, width);
-        float room = min.Y + size.Y - 34 - y, leading = Math.Min(20, room / Math.Max(1, lines.Count));
+        var lines = Fonts.Body.Wrap(text, width);
+        float room = min.Y + size.Y - (_line is null ? 12 : 34) - y, leading = Math.Min(20, room / Math.Max(1, lines.Count));
         var font = leading < 17 ? Fonts.Small : Fonts.Body;
         if (leading < 17) { lines = Fonts.Small.Wrap(text, width); leading = Math.Min(17, room / Math.Max(1, lines.Count)); }
         Reveal(canvas, font, new(x, y), leading, lines, _line is null ? (int)Math.Min(text.Length, (_idle + .2) * 60) : Shown(text), 1);

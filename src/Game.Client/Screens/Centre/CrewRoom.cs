@@ -201,7 +201,7 @@ internal sealed class CrewRoom(SpaceCentreScreen centre) : Room(centre)
                 area.Gradient(new(x - card / 2, y), new(x + card / 2, y + 42), new(.78f, .64f, .34f, o), new(.62f, .48f, .24f, o), 2);
                 var ink = Theme.Color(new Vector4(.2f, .13f, .05f, o));
                 area.Text(Fonts.Strong, new(x, y + 14), Fonts.Strong.Fit(c.Name, card - 12), ink, new(.5f, .5f));
-                area.Text(Fonts.Small, new(x, y + 30), Career.Calendar.Date(c.LostAt ?? 0), ink, new(.5f, .5f));
+                area.Text(Fonts.Small, new(x, y + 30), Career.Day(c.LostAt ?? 0), ink, new(.5f, .5f));
             }
             Hook(area, new(x, rail));
         }

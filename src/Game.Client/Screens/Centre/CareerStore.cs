@@ -66,7 +66,7 @@ internal sealed class CareerStore(string directory)
     internal void Write(Career career, string file = Current)
     {
         var state = career.Campaign.State; string path = PathOf(career.Folder, file);
-        string text = JsonSerializer.Serialize(new Envelope(Format, career.Title, DateTime.UtcNow, career.Calendar.Date(state.TimeSeconds),
+        string text = JsonSerializer.Serialize(new Envelope(Format, career.Title, DateTime.UtcNow, career.Day(state.TimeSeconds),
             state.Funds, state.Act, career.Situation, career.Journal, career.Campaign.Save()), GameJson.Options);
         // The previous state stays readable whatever happens to the new one.
         if (file == Current && File.Exists(path)) File.Copy(path, PathOf(career.Folder, Backup), true);

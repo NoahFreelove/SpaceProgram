@@ -156,9 +156,24 @@ internal sealed partial class CareerFlight
         foreach (var m in work)
         {
             if (y + 24 > bottom - crew) break;
-            canvas.Text(Fonts.Strong, new(x, y + 8), Fonts.Strong.Fit(m.Title, width), Theme.Color(Theme.Accent), new(0, .5f));
+            var list = Campaign.Checklist(m.Id).Where(o => o.Depth == 0).ToArray();
+            float right = x + width;
+            bool met = end.Outcome != FlightOutcome.Scrubbed && Campaign.State.Active.GetValueOrDefault(m.Id)?.Fulfilled == true;
+            if (met)
+            {
+                // Paid when the flight is closed, so the player should see it coming before pressing the button.
+                var pay = CareerFlow.PayOf(Campaign, m, list.Where(o => o.Bonus).Zip(m.Bonus).Where(b => b.First.State == ObjectiveState.Done)
+                    .Aggregate(m.Reward, (sum, b) => sum + b.Second.Reward));
+                foreach (var (mark, amount) in new[] { (Mark.Reputation, pay.Reputation), (Mark.Science, pay.Science), (Mark.Funds, pay.Funds) })
+                {
+                    if (amount <= 0) continue; string text = Units.Count(Math.Round(amount)); right -= Fonts.Strong.Width(text);
+                    canvas.Text(Fonts.Strong, new(right, y + 8), text, Theme.Color(Theme.Good), new(0, .5f)); right -= 13;
+                    Marks.Draw(canvas, mark, new(right, y + 8), 6, Theme.Color(Marks.ColorOf(mark)), 1.2f); right -= 17;
+                }
+            }
+            canvas.Text(Fonts.Strong, new(x, y + 8), Fonts.Strong.Fit(m.Title, right - x), Theme.Color(met ? Theme.Good : Theme.Accent), new(0, .5f));
             y += 22;
-            foreach (var o in Campaign.Checklist(m.Id).Where(o => o.Depth == 0).Take(4))
+            foreach (var o in list.Take(4))
             {
                 if (y + 18 > bottom - crew) break;
                 Tick(canvas, new(x + 8, y + 7), o.State);

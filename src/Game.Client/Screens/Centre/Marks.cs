@@ -110,56 +110,6 @@ internal static class Marks
     }
     internal static Vector4 ColorOf(Mark mark) =>
         mark switch { Mark.Funds => Funds, Mark.Science => Science, Mark.Reputation => Reputation, _ => Theme.Dim };
-
-    /// <summary>Silhouette of a kind of part, for lists too small for a picture.</summary>
-    internal static void Part(Canvas canvas, PartDefinition part, Vector2 c, float r, uint color)
-    {
-        Vector2 At(float x, float y) => c + new Vector2(x, y) * r;
-        void F(ReadOnlySpan<float> xy)
-        {
-            Span<Vector2> p = stackalloc Vector2[xy.Length / 2];
-            for (int i = 0; i < p.Length; i++) p[i] = At(xy[i * 2], xy[i * 2 + 1]);
-            canvas.FillShape(p, color);
-        }
-        void Bar(float x0, float y0, float x1, float y1, float w = 2) => canvas.Line(At(x0, y0), At(x1, y1), color, w);
-        switch (part.Kind)
-        {
-            case PartKind.Command: F([-.35f, -.8f, .35f, -.8f, .8f, .7f, -.8f, .7f]); break;
-            case PartKind.Engine:
-                F([-.35f, -.85f, .35f, -.85f, .35f, -.3f, -.35f, -.3f]);
-                F([-.22f, -.24f, .22f, -.24f, .7f, .85f, -.7f, .85f]); break;
-            case PartKind.SolidBooster:
-                F([0, -.95f, .35f, -.6f, .35f, .5f, -.35f, .5f, -.35f, -.6f]);
-                F([-.2f, .56f, .2f, .56f, .42f, .95f, -.42f, .95f]); break;
-            case PartKind.Tank: F([-.55f, -.85f, .55f, -.85f, .55f, .1f, -.55f, .1f]); F([-.55f, .2f, .55f, .2f, .55f, .85f, -.55f, .85f]); break;
-            case PartKind.Parachute:
-                F([-.95f, 0, -.7f, -.6f, 0, -.9f, .7f, -.6f, .95f, 0, .5f, -.12f, 0, 0, -.5f, -.12f]);
-                Bar(-.9f, 0, 0, .9f, 1); Bar(.9f, 0, 0, .9f, 1); Bar(0, 0, 0, .9f, 1); break;
-            case PartKind.Fins: F([-.6f, -.8f, .1f, -.8f, .75f, .8f, -.6f, .8f]); break;
-            case PartKind.Decoupler or PartKind.RadialDecoupler:
-                F([-.8f, -.45f, .8f, -.45f, .8f, -.1f, -.8f, -.1f]); F([-.8f, .1f, .8f, .1f, .8f, .45f, -.8f, .45f]);
-                break;
-            case PartKind.Adapter: F([-.35f, -.6f, .35f, -.6f, .85f, .6f, -.85f, .6f]); break;
-            case PartKind.NoseCone or PartKind.Fairing: F([0, -.95f, .4f, -.3f, .6f, .8f, -.6f, .8f, -.4f, -.3f]); break;
-            case PartKind.HeatShield: F([-.9f, -.35f, .9f, -.35f, .6f, .2f, 0, .45f, -.6f, .2f]); break;
-            case PartKind.LandingLeg or PartKind.LandingGear:
-                Bar(-.4f, -.85f, .4f, .7f, 2.4f); Bar(-.4f, .1f, .1f, .1f); Bar(0, .8f, .85f, .8f, 2.6f); break;
-            case PartKind.SolarPanel:
-                for (int i = 0; i < 4; i++) { float x = -.95f + i * .5f; F([x, -.5f, x + .42f, -.5f, x + .42f, .5f, x, .5f]); }
-                break;
-            case PartKind.Antenna: Draw(canvas, Mark.Dish, c, r * .9f, color, 1.4f); break;
-            case PartKind.Battery: F([-.5f, -.6f, .5f, -.6f, .5f, .85f, -.5f, .85f]); F([-.2f, -.9f, .2f, -.9f, .2f, -.66f, -.2f, -.66f]); break;
-            case PartKind.Science: Draw(canvas, Mark.Flask, c, r * .9f, color, 1.4f); break;
-            case PartKind.Light: Draw(canvas, Mark.Sun, c, r * .9f, color, 1.4f); break;
-            case PartKind.ReactionWheel: canvas.Ring(c, r * .75f, color, 2.4f); canvas.Disc(c, r * .25f, color); break;
-            case PartKind.Rcs:
-                F([-.3f, -.3f, .3f, -.3f, .3f, .3f, -.3f, .3f]);
-                foreach (var (x, y) in (ReadOnlySpan<(float, float)>)[(1, 0), (-1, 0), (0, 1), (0, -1)])
-                    Bar(x * .4f, y * .4f, x * .9f, y * .9f, 2.6f);
-                break;
-            default: Bar(-.8f, .8f, .8f, -.8f); Bar(-.8f, -.8f, .8f, .8f); Bar(-.8f, -.8f, .8f, -.8f); Bar(-.8f, .8f, .8f, .8f); break;
-        }
-    }
 }
 
 /// <summary>Things people wrote are on paper; instruments are glass. This is the paper.</summary>

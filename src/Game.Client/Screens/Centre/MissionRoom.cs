@@ -32,14 +32,15 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
             : r.Science != 0 ? $"{Units.Count(r.Science)} science" : r.Reputation != 0 ? $"{Units.Count(r.Reputation)} reputation" : "";
         return tab switch
         {
-            0 => Campaign.AvailableMissions.Select(m => new Card(m.Id, m.Title, m.Kind, m.Giver, Pay(m.Advance + m.Reward),
+            0 => Campaign.AvailableMissions.Select(m => new Card(m.Id, m.Title, m.Kind, m.Giver,
+            Pay(m.Advance + CareerFlow.PayOf(Campaign, m, m.Reward)),
             Career.IsNew("offer." + m.Id), m)).ToList(),
             1 => Campaign.ActiveMissions.Select(m => new Card(m.Id, m.Title, m.Kind, m.Giver, m.Choices.Count > 0 ? "Waiting for your decision"
-            : Deadline(m) ?? Pay(m.Reward), m.Choices.Count > 0, m)).ToList(),
+            : Deadline(m) ?? Pay(CareerFlow.PayOf(Campaign, m, m.Reward)), m.Choices.Count > 0, m)).ToList(),
             _ => Campaign.State.Completed.OrderByDescending(c => c.Value.TimeSeconds).Select(c =>
             {
                 var m = Campaign.Content.Missions.GetValueOrDefault(c.Key);
-                return new Card(c.Key, c.Value.Title, m?.Kind ?? MissionKind.Contract, m?.Giver ?? "", Career.Calendar.Date(c.Value.TimeSeconds),
+                return new Card(c.Key, c.Value.Title, m?.Kind ?? MissionKind.Contract, m?.Giver ?? "", Career.Day(c.Value.TimeSeconds),
                     false, m);
             }).ToList(),
         };
@@ -116,7 +117,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         float left = min.X + pad, width = size.X - pad * 2 - 4, y = min.Y + 24;
         area.Label(new(left, y), "Meridian Space Programme", Theme.Color(Paper.Faded));
         area.Label(new(left + width, y), done is null ? m is null ? "" : $"{NameOf(card.Kind)} · Act {Roman(m.Act)}"
-            : Career.Calendar.Date(done.TimeSeconds), Theme.Color(Paper.Faded), new(1, 0));
+            : Career.Day(done.TimeSeconds), Theme.Color(Paper.Faded), new(1, 0));
         y += 22; area.Rule(new(left, y), width, Theme.Color(Paper.Rule)); y += 18;
         float x = left;
         if (card.Giver.Length > 0)
@@ -217,8 +218,8 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
             if (r.Reputation != 0) Line("Reputation", S(r.Reputation));
             y += 8;
         }
-        Sum("In advance", m.Advance); Sum("When it is done", m.Reward);
-        foreach (var b in m.Bonus.Take(1)) Sum("With the extra", b.Reward);
+        Sum("In advance", m.Advance); Sum("When it is done", CareerFlow.PayOf(Campaign, m, m.Reward));
+        foreach (var b in m.Bonus.Take(1)) Sum("With the extra", CareerFlow.PayOf(Campaign, m, b.Reward));
         Sum("If it is not", m.Penalty, -1);
         bool any = m.DeadlineDays > 0 || m.Estimate.DeltaV > 0 || m.Estimate.Crew > 0; if (!any) return y; Head("Conditions");
         if (Campaign.State.Active.GetValueOrDefault(m.Id)?.DeadlineAt is { } due)
@@ -227,7 +228,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         else if (m.DeadlineDays > 0) Line("Time allowed", $"{Units.Count(m.DeadlineDays)} days");
         if (Campaign.State.Contracts.GetValueOrDefault(m.Id) is { } offer && !Campaign.State.Active.ContainsKey(m.Id))
             Line("Offer stands for", Career.Calendar.Duration(offer.ExpiresAt - Campaign.State.TimeSeconds));
-        if (m.Estimate.DeltaV > 0) Line("Speed to find", Units.Speed(m.Estimate.DeltaV));
+        if (m.Estimate.DeltaV > 0) Line("Δv needed", Units.Speed(m.Estimate.DeltaV));
         if (m.Estimate.Crew > 0) Line("People aboard", m.Estimate.Crew.ToString());
         if (m.Estimate.DeltaV > 0)
         {
@@ -255,7 +256,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
             (done.Times > 1 ? "Times done" : "", done.Times.ToString()),
             (m?.Bonus.Count > 0 ? "Extras" : "", $"{done.BonusesMet} of {m?.Bonus.Count}")])
         {
-            if (label.Length == 0 || value == "0") continue;
+            if (label.Length == 0 || value.StartsWith("0", StringComparison.Ordinal)) continue;
             canvas.Text(Fonts.Small, new(x, y), label, Theme.Color(Paper.Faded));
             canvas.Text(Fonts.Number, new(x, y + 18), value, Theme.Color(Paper.Ink));
             x += Math.Max(110, Fonts.Number.Width(value) + 34);

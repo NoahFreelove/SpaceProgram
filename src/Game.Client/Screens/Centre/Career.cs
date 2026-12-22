@@ -50,6 +50,8 @@ internal sealed class Career
     /// <summary>What the campaign announces, whichever campaign object is current.</summary>
     internal event Action<CampaignNotice>? Noticed;
 
+    /// <summary>The day only, for things nobody needs the hour of.</summary>
+    internal string Day(double seconds) { var t = Calendar.Split(seconds); return $"Year {t.Years + 1}, day {t.Days + 1}"; }
     internal string Money(double amount) => $"{Units.Count(Math.Floor(amount))} {Campaign.Content.Rules.Currency.Symbol}";
 
     /// <summary>One line on where things stand, for the list of careers.</summary>

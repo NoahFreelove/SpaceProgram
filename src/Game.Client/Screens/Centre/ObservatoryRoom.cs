@@ -131,7 +131,7 @@ internal sealed class ObservatoryRoom : Room
     {
         canvas.Fill(min, max, Theme.Color(new Vector4(.018f, .03f, .052f, .8f)), 5); canvas.Clip(min, max);
         var body = _bodies.FirstOrDefault(b => b.Name == v.Body); var centre = (min + max) / 2;
-        float room = Math.Min(max.X - min.X, max.Y - min.Y) / 2 - 26;
+        float room = Math.Min(max.X - min.X, max.Y - min.Y) / 2 - 26; room = Math.Min(room, (max.X - min.X) / 2 - 80);
         if (body is null) { canvas.EndClip(); return; }
         var color = Ink.Hex(v.Body == Campaign.Content.Rules.HomeBody ? "#3E7FA6" : "#9A8F80"); if (v.Orbit is not { } o)
         {
@@ -154,6 +154,14 @@ internal sealed class ObservatoryRoom : Room
             path[i] = focus + new Vector2((float)(r * Math.Cos(a)), (float)(-r * Math.Sin(a))) * scale;
         }
         canvas.Path(path, Theme.Color(Theme.Orbit), 1.6f, !o.IsHyperbolic);
+        canvas.Text(Fonts.Small, focus + new Vector2(0, Math.Max(3, (float)body.Radius * scale) + 14), body.Name, Theme.Color(Theme.Dim),
+            new(.5f, .5f));
+        void Turn(double radius, string name, float side)
+        {
+            var at = focus + new Vector2((float)radius * scale * side, 0); canvas.Diamond(at, 4, Theme.Color(Theme.Orbit));
+            canvas.Text(Fonts.Small, at + new Vector2(12 * side, 0), name, Theme.Color(Theme.Dim), new(side > 0 ? 0 : 1, .5f));
+        }
+        if (o.Eccentricity > .02) { Turn(o.PeriapsisRadius, "Lowest", 1); if (!o.IsHyperbolic) Turn(far, "Highest", -1); }
         // Where it is now, from the mean anomaly; a few fixed-point steps are plenty for a dot on a drawing.
         if (!o.IsHyperbolic)
         {
@@ -290,7 +298,7 @@ internal sealed class ObservatoryRoom : Room
         area.Text(Fonts.Big, new(min.X + width / 2, y), "The Meridian Observer", Theme.Color(Paper.Ink), new(.5f, 0));
         y += 42; area.Rule(new(x, y), w, Theme.Color(Paper.Ink)); area.Rule(new(x, y + 3), w, Theme.Color(Paper.Ink));
         area.Label(new(x, y + 13), "Pinned up by the kettle", Theme.Color(Paper.Faded));
-        area.Label(new(x + w, y + 13), Career.Calendar.Date(Campaign.State.TimeSeconds), Theme.Color(Paper.Faded), new(1, 0));
+        area.Label(new(x + w, y + 13), Career.Day(Campaign.State.TimeSeconds), Theme.Color(Paper.Faded), new(1, 0));
         y += 32; area.Rule(new(x, y), w, Theme.Color(Paper.Rule)); y += 28;
         if (item is null)
         {
@@ -302,6 +310,19 @@ internal sealed class ObservatoryRoom : Room
         }
         Career.MarkSeen("news." + item.Id); area.Label(new(x, y), item.Kicker, Theme.Color(Paper.Red)); y += 24;
         foreach (string l in Fonts.Number.Wrap(item.Text, w)) { area.Text(Fonts.Number, new(x, y), l, Theme.Color(Paper.Ink)); y += 29; }
+        var older = news.Where(n => n != item).Take(6).ToArray(); y += 22;
+        if (older.Length > 0)
+        {
+            area.Rule(new(x, y), w, Theme.Color(Paper.Rule)); area.Label(new(x, y + 14), "Also this season", Theme.Color(Paper.Faded)); y += 38;
+        }
+        float column = (w - 28) / 2, left = y, right = y;
+        for (int i = 0; i < older.Length; i++)
+        {
+            ref float at = ref (i % 2 == 0 ? ref left : ref right); float cx = x + i % 2 * (column + 28);
+            if (at + 24 + Paper.Height(Fonts.Body, column, older[i].Text, 20) > min.Y + size.Y - 24) break;
+            area.Label(new(cx, at), older[i].Kicker, Theme.Color(Paper.Red));
+            at = Paper.Write(area, Fonts.Body, new(cx, at + 18), column, older[i].Text, Paper.Ink, 20) + 18;
+        }
         Kit.EndPanel();
     }
 }

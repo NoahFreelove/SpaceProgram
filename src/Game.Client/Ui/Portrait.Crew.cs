@@ -10,6 +10,12 @@ internal static partial class Portrait
     private static readonly string[] Hairs = ["#2A2226", "#4A3127", "#7A4A2A", "#A9713A", "#D3A85C", "#8E3B26", "#8F8D8B", "#D9D5CC"];
     private static readonly string[] Fields = ["#7D8FA3", "#A3907D", "#7DA38F", "#9A85A8", "#A87F85", "#8C9C74"];
 
+    /// <summary>People whose files say enough about them that chance should not decide: skin, hair and style.</summary>
+    private static readonly System.Collections.Generic.Dictionary<string, (int Skin, int Hair, int Style)> Likenesses = new()
+    {
+        ["rao"] = (3, 0, 1), ["sorrell"] = (5, 0, 6), ["okonjo-pike"] = (4, 6, 0), ["wainwright"] = (3, 0, 4), ["vantongeren"] = (1, 4, 2),
+    };
+
     /// <summary>A face for somebody without a drawing of their own. The same id always gives the same person.</summary>
     private static void Recruit(Ink ink, in Pose pose, string id, CrewRole? role)
     {
@@ -18,6 +24,7 @@ internal static partial class Portrait
         seed ^= seed >> 15;
         int Pick(int n) { seed = seed * 1664525 + 1013904223; return (int)((seed >> 16) % (uint)n); }
         int skin = Pick(6), style = Pick(8); string hairs = Hairs[skin >= 4 ? Pick(3) == 2 ? 6 : Pick(2) : Pick(8)];
+        if (Likenesses.TryGetValue(id, out var like)) { skin = like.Skin; style = like.Style; hairs = Hairs[like.Hair]; }
         var f = new Face(Skins[skin]) { Hair = hairs, Width = 16.8f + Pick(5), Jaw = .68f + Pick(5) * .04f, Chin = 70 + Pick(5),
             Lid = .15f + Pick(4) * .08f, BrowWidth = 1.2f + Pick(4) * .4f, Apart = 7.6f + Pick(3) * .5f, Nose = 4 + Pick(4) * .9f,
             MouthWidth = 5.2f + Pick(4) * .6f, BrowTilt = Pick(3) * .5f - .4f, Lashes = style is 2 or 3 or 4 or 6 };

@@ -22,7 +22,7 @@ internal static class News
             var seen = (set.Headlines ?? []).Where(h => state.Flags.GetValueOrDefault("seen." + h.Key) == "true").Reverse().ToArray();
             foreach (var (id, headline) in seen) items.Add(new(id, set.Name, headline.Text, true));
             if (seen.Length == 0)
-                items.Add(new(called.Id, career.Calendar.Date(called.CalledAt),
+                items.Add(new(called.Id, career.Day(called.CalledAt),
                     "Something has turned up on the plates that was not there last month. Dr. Halloran is drawing a line through it with a ruler.",
                     true));
         }
