@@ -36,6 +36,22 @@ public class StockCraftTests
         Unharmed(f); Assert.Contains(log, e => e.Kind == FlightEventKind.LeftAtmosphere); Assert.True(log.Last(Arrival).Magnitude < 8);
     }
 
+    /// <summary>The first rocket anyone flies: ignition, one separation and a parachute, hands off otherwise.
+    /// It turns over in the air on the way down and has to survive that.</summary>
+    [Theory] [InlineData(SasMode.Hold)] [InlineData(SasMode.Off)] [InlineData(SasMode.Retrograde)]
+    public void FireflyForgivesABeginner(SasMode sas)
+    {
+        var (f, _, log) = Launch("firefly"); f.Controls.Sas = SasMode.Hold; f.Controls.Throttle = 1; f.Stage(); bool open = false;
+        for (int i = 0; i < 75000 && !log.Any(Arrival); i++)
+        {
+            f.Tick(); var t = f.Telemetry; if (t.VerticalSpeed < 0 && i > 200) f.Controls.Sas = sas;
+            bool separates = f.Active.Loadout.RemainingStages is [{ DeployInstanceIds: null }, ..];
+            if (separates && t.VerticalSpeed > 0 && t.StageFuelKg < 1) f.Stage();
+            if (!open && t.VerticalSpeed < 0 && t.AltitudeTerrain < 3000 && i > 200) { open = true; f.DeployParachutes(); }
+        }
+        Unharmed(f); Assert.True(open); Assert.True(log.Last(Arrival).Magnitude < 8, $"{log.Last(Arrival).Magnitude:N1} m/s");
+    }
+
     [Theory]
     [InlineData("postcard", 300)] [InlineData("switchboard", 300)] [InlineData("dray-horse", 1000)] [InlineData("long-letter", 4000)]
     public void LaunchersReachOrbitWithSomethingLeft(string id, double spare)

@@ -12,20 +12,21 @@ namespace Game.Core.Flight;
 
 public sealed partial class FlightSession
 {
-    private const int SaveVersion = 2;
+    /// <summary>Version 3 added the flight history; version 2 differs in nothing else and is still read.</summary>
+    private const int SaveVersion = 3, OldestReadable = 2;
     private sealed record CraftSnapshot(string VesselName, CraftBlueprint Blueprint, CraftState State, PartStatus[] Status, bool IsDebris, HullCondition Condition, bool GearDeployed,
         bool HasControl, bool Clamped, bool Afloat, bool Settled, int SettleTicks, Vec3d Topple, bool WasInAir, bool ReachedOrbit, bool HotWarned, bool StressWarned, bool Ignited,
         Vec3d SunDirection, double Sunlight, PlannedManeuver[] Plan);
     private sealed record Snapshot(int Version, string WorldId, string? EventSetId, string Simulation, CraftSnapshot[] Crafts, string Active,
         long StartTick, long RequestedWarp, bool Paused, double Throttle, SasMode Sas, SpeedFrame Frame, bool Rcs, bool Lights,
-        PlannedManeuver[] Plan, string? Target, QuatD? Hold, bool Connected, double AntennaWatts);
+        PlannedManeuver[] Plan, string? Target, QuatD? Hold, bool Connected, double AntennaWatts, FlightHistory.Snapshot? History = null);
 
     /// <summary>Exact snapshot: loading and saving again produces the same text.</summary>
     public string Save() => JsonSerializer.Serialize(new Snapshot(SaveVersion, World.Id, EventSetId, SaveGame.Save(System, Clock, Controller, Bodies),
         _crafts.Select(c => new CraftSnapshot(c.VesselName, c.Loadout.Assembly.Blueprint, c.Loadout.State, c.Loadout.Status, c.IsDebris, c.Condition, c.GearDeployed,
             c.HasControl, c.Clamped, c.Afloat, c.Settled, c.SettleTicks, c.Topple, c.WasInAir, c.ReachedOrbit, c.HotWarned, c.StressWarned, c.Ignited, c.SunDirection, c.Sunlight, c.StoredPlan.ToArray())).ToArray(),
         Active.VesselName, StartTick, RequestedWarp, Paused, Controls.Throttle, Controls.Sas, Controls.Frame, Controls.Rcs, Controls.Lights, Plan.Nodes.ToArray(), Target,
-        _hold, _connected, _antennaWatts), GameJson.Options);
+        _hold, _connected, _antennaWatts, History.Save()), GameJson.Options);
 
     public static FlightSession Load(ContentDatabase content, string json)
     {
@@ -33,7 +34,7 @@ public sealed partial class FlightSession
         int version;
         try { using var document = JsonDocument.Parse(json); version = document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("version", out var v) && v.TryGetInt32(out int n) ? n : 0; }
         catch (JsonException ex) { throw new InvalidDataException("This is not a flight save.", ex); }
-        if (version != SaveVersion) throw new InvalidDataException(version is > 0 and < SaveVersion ? $"This flight was saved by an older version of the game (format {version}; this version reads {SaveVersion}) and cannot be continued."
+        if (version is < OldestReadable or > SaveVersion) throw new InvalidDataException(version is > 0 and < OldestReadable ? $"This flight was saved by an older version of the game (format {version}; this version reads {SaveVersion}) and cannot be continued."
             : version > SaveVersion ? "This flight was saved by a newer version of the game." : "This is not a flight save.");
         var s = JsonSerializer.Deserialize<Snapshot>(json, GameJson.Options) ?? throw new InvalidDataException("Empty save.");
         if (s.Crafts is not { Length: > 0 }) throw new InvalidDataException("The save has no craft in it.");
@@ -43,7 +44,7 @@ public sealed partial class FlightSession
     private FlightSession(ContentDatabase content, WorldDefinition world, SaveGame.LoadResult loaded, Snapshot s)
     {
         Content = content; World = world; EventSetId = s.EventSetId;
-        System = loaded.System; Clock = loaded.Clock; Controller = loaded.Controller; Bodies = loaded.BodyController;
+        System = loaded.System; Clock = loaded.Clock; Controller = loaded.Controller; Bodies = loaded.BodyController; History = FlightHistory.Load(s.History);
         foreach (var c in s.Crafts)
         {
             var vessel = Controller.Vessels.SingleOrDefault(v => v.Name == c.VesselName) ?? throw new InvalidDataException($"Save has no vessel '{c.VesselName}'.");

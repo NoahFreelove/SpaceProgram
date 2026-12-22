@@ -17,7 +17,7 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
     private bool? _rcs;
     private string _vessel = "";
     private bool _flying, _canopy, _fuelWarned, _igniting;
-    private double _g = 1, _creakWait = 2, _boomWait, _soak, _lastEngine, _lastSize;
+    private double _g = 1, _creakWait = 2, _boomWait, _soak, _lastEngine, _lastSize, _breaks;
     private uint _take;
     private readonly Dictionary<string, double> _alarms = new(StringComparer.Ordinal);
 
@@ -28,12 +28,14 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
 
     internal void Update(in FlightSoundState state, SasMode sas, bool rcs, string vessel, double seconds)
     {
-        var before = _flying ? _state : state; _state = state; _vessel = vessel; _flying = true;
+        // Another craft is another flight: nothing it does differently is something that just happened.
+        bool same = _flying && vessel == _vessel; var before = same ? _state : state; _state = state; _vessel = vessel; _flying = true;
+        if (!same) { _canopy = _fuelWarned = false; _g = state.GForce; _soak = 0; _rcs = null; _sas = null; }
         if (_sas is { } wasSas && wasSas != sas) Interface(sas == SasMode.Off ? "switch.off" : wasSas == SasMode.Off ? "switch.on" : "switch.mode");
         if (_rcs is { } wasRcs && wasRcs != rcs) Interface(rcs ? "switch.on" : "switch.off", .9);
         _sas = sas; _rcs = rcs;
         while (_events.TryDequeue(out var e)) React(e);
-        if (state.Landed || state.Destroyed) _canopy = false;
+        _canopy = state.Canopy ?? _canopy && !state.Landed && !state.Destroyed; _breaks = Math.Max(0, _breaks - seconds * 6);
         if (_igniting && state.ThrustNewtons > 0) Ignite();
         if (state.ThrustNewtons > 0) { _lastEngine = FlightMix.EngineGain(state.ThrustNewtons); _lastSize = FlightMix.EngineSize(state.ThrustNewtons, state.Engines); }
 
@@ -93,15 +95,30 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
             case FlightEventKind.Touchdown: Touchdown(e, own); break;
             case FlightEventKind.Damaged when own: Own("hull.crunch"); Alarm("alarm.master"); break;
             case FlightEventKind.Destroyed: Explode(e, own, "explosion", 1.2); break;
-            case FlightEventKind.PartFailed: Explode(e, own, "explosion.small", .9); if (own) Alarm("alarm.master"); break;
+            // A crash crushes dozens of parts at once; a few bangs say it all.
+            case FlightEventKind.PartFailed when _breaks < 3: _breaks++; Explode(e, own, "explosion.small", .9); if (own) Alarm("alarm.master"); break;
+            case FlightEventKind.StructuralFailure when own: Own("stage.pyro", .8, .8); Own("hull.crunch", 1.1); Alarm("alarm.master"); break;
+            case FlightEventKind.ChuteTorn when own: Own("chute.snap", 1, 1.35); Own("hull.crunch", .5, 1.3, .06); _canopy = false; Alarm("alarm.master"); break;
+            case FlightEventKind.TippedOver when own: Own("hull.creak", .9, .8); Own("touch.thud", .8, .85, .3); break;
+            case FlightEventKind.Splashdown: Splash(e, own); break;
+            case FlightEventKind.FairingJettisoned when own: Own("stage.pyro", .7, 1.2); Own("stage.clunk", .7, 1.15, .05); break;
+            case FlightEventKind.PanelsDeployed or FlightEventKind.PanelsRetracted when own: Own("gear.servo", .5, e.Kind == FlightEventKind.PanelsDeployed ? 1.35 : 1.5); break;
             case FlightEventKind.GearDeployed or FlightEventKind.GearRetracted when own:
                 Own("gear.servo", .8, e.Kind == FlightEventKind.GearDeployed ? 1 : 1.12); Own("gear.lock", .9, e.Kind == FlightEventKind.GearDeployed ? 1 : 1.15, e.Kind == FlightEventKind.GearDeployed ? .92 : .8); break;
             case FlightEventKind.ParachuteDeployed when own: Own("chute.snap"); _canopy = true; break;
             case FlightEventKind.Overheating when own: Alarm("alarm.heat"); break;
+            case FlightEventKind.Overstressed when own: Own("hull.creak", 1, .8); Alarm("alarm.master"); break;
+            case FlightEventKind.PowerLost when own: Interface("switch.off", .7); Alarm("alarm.master"); break;
+            case FlightEventKind.PowerRestored when own: Interface("switch.on"); break;
+            case FlightEventKind.PropellantLow when own && !_fuelWarned: _fuelWarned = true; Alarm("alarm.fuel"); break;
             case FlightEventKind.BodyImpact: Impact(e); break;
             case FlightEventKind.WarpChanged: Interface("ui.warp", 1 + .06 * Math.Log10(Math.Max(1, e.Magnitude))); break;
             case FlightEventKind.ScienceCollected: Interface("ui.printer"); break;
             case FlightEventKind.ManeuverComplete: Interface("ui.complete"); break;
+            case FlightEventKind.OrbitReached when own: Interface("ui.complete", .85); break;
+            case FlightEventKind.CraftSwitched: Interface("switch.mode"); break;
+            case FlightEventKind.WarpLimited: Interface("ui.back", 1, .6); break;
+            case FlightEventKind.WorldEvent: Interface("ui.notify", .8); break;
             case FlightEventKind.BodyChanged when own: Interface("ui.crossing"); break;
             case FlightEventKind.Message when own: Interface("ui.notify", .9, .7); break;
         }
@@ -118,6 +135,14 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
         if (e.Magnitude > 3 && own) Own("hull.creak", .8, .9, .25);
     }
 
+    /// <summary>No sample of its own: a dull, slow thud with a long low tail reads as water well enough.</summary>
+    private void Splash(FlightEvent e, bool own)
+    {
+        var path = own ? SoundPath.Own(_state.AirDensity, _state.CameraDistance, _state.Interior) : SoundPath.Air(_state.AirDensity, Math.Max(_state.CameraDistance, DistanceTo(e)));
+        double hard = Math.Clamp(e.Magnitude / 10, .1, 1.6); path = path with { Cutoff = Math.Min(path.Cutoff, 1400) };
+        Play("touch.thud", path, Math.Pow(hard, .5), .7); Play("impact.distant", path, .4 * hard, 1.6, .05);
+    }
+
     private void Explode(FlightEvent e, bool own, string id, double gain)
     {
         double distance = own ? _state.CameraDistance : Math.Max(_state.CameraDistance, DistanceTo(e)); if (own) { _igniting = false; if (e.Kind == FlightEventKind.Destroyed) _canopy = false; }
@@ -130,8 +155,9 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
     /// <summary>Something hit the planet. It is heard through air and ground, late and low, or not at all from space.</summary>
     private void Impact(FlightEvent e)
     {
+        if (e.Data is { } struck && _state.Body is { } here && struck != here) return;
         double air = Math.Min(1, _state.AirDensity / SoundPath.SeaLevelDensity), coupling = _state.Landed ? 1 : air * Dsp.Smoothstep(20000, 500, _state.AltitudeTerrain); if (coupling < .02) return;
-        double distance = DistanceTo(e), size = e.Magnitude > 0 ? Math.Clamp(.35 + .06 * Math.Log10(e.Magnitude), .4, 1.2) : .8;
+        double distance = e.Position is null ? 40000 : DistanceTo(e), size = e.Magnitude > 0 ? Math.Clamp(.35 + .06 * Math.Log10(e.Magnitude), .4, 1.2) : .8;
         // Ground waves outrun the air by far; the cap keeps cause and effect connected for the player.
         Play("impact.distant", new(1, Dsp.Lerp(1200, 160, Math.Min(1, distance / 400000)), .5, 0), coupling * size * Math.Pow(20000 / Math.Max(20000, distance), .3), 1, Math.Min(14, distance / 5500));
     }
@@ -149,7 +175,7 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
     private void Structure(in FlightSoundState before, double seconds)
     {
         if (seconds <= 0) return;
-        double previous = _g; _g += (_state.GForce - _g) * (1 - Math.Exp(-seconds / .25)); double jerk = Math.Abs(_g - previous) / seconds, stress = Math.Max(0, _g - 1.7) * .22 + Math.Max(0, jerk - .25) * .5;
+        double previous = _g; _g += (_state.GForce - _g) * (1 - Math.Exp(-seconds / .25)); double jerk = Math.Abs(_g - previous) / seconds, stress = Math.Max(0, _g - 1.7) * .22 + Math.Max(0, jerk - .25) * .5 + Math.Max(0, _state.Stress - .35) * 2;
         _soak = _state.ThrustNewtons > 0 ? Math.Min(1, _soak + seconds / 20) : _soak * Math.Exp(-seconds / 28);
         _creakWait -= seconds; if (_creakWait > 0 || _state.Destroyed || _state.Landed && stress < .5) return;
         if (_random.NextUnitDouble() < stress * seconds) { _creakWait = _random.NextInRange(.8, 3); Own("hull.creak", Math.Clamp(.25 + stress * .5, .25, .9), _random.NextInRange(.8, 1.2)); }
@@ -164,6 +190,6 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
     {
         foreach (string id in new List<string>(_alarms.Keys)) if ((_alarms[id] -= seconds) <= 0) _alarms.Remove(id);
         if (s.StageFuelFraction > .2) _fuelWarned = false;
-        else if (s.StageFuelFraction < .1 && s.ThrustNewtons > 0 && !_fuelWarned) { _fuelWarned = true; Interface("alarm.fuel"); }
+        else if (s.StageFuelFraction < .1 && s.ThrustNewtons > 0 && !_fuelWarned) { _fuelWarned = true; Alarm("alarm.fuel"); }
     }
 }

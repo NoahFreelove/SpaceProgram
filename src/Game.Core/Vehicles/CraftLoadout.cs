@@ -106,7 +106,7 @@ public sealed class CraftLoadout
     private static void Check(PartDefinition d, in PartStatus s)
     {
         static bool Within(double v, double max) => double.IsFinite(v) && v >= 0 && v <= max;
-        if (!Within(s.MonopropellantKg, d.MonopropellantKg) || !Within(s.ChargeJoules, d.ChargeJoules) || !Within(s.AblatorKg, d.Ablator?.MassKg ?? 0) || !Within(s.TemperatureK, 1e5) || !Within(s.Opening, 1) || !Enum.IsDefined(s.Phase))
+        if (!Within(s.MonopropellantKg, d.MonopropellantKg) || !Within(s.ChargeJoules, d.ChargeJoules) || !Within(s.AblatorKg, d.Ablator?.MassKg ?? 0) || !Within(s.TemperatureK, 1e5) || !Within(s.Opening, 1) || !Within(s.Cutback, 1) || !Enum.IsDefined(s.Phase))
             throw new InvalidDataException($"Invalid condition of part {d.Id}.");
     }
 
@@ -121,6 +121,10 @@ public sealed class CraftLoadout
     public double HeightMeters { get; }
     public double RadiusMeters { get; }
     public bool HasLandingGear { get; }
+    public bool HasThrusters => RcsParts.Length > 0;
+    public int PackedParachutes => ChuteParts.Count(i => Status[i] is { Broken: false, Phase: PartPhase.Stowed or PartPhase.Armed });
+    public bool HasLights => LightWatts > 0 || Parts.Any(p => p.Definition.Light is not null);
+    public bool HasFoldingPanels => Parts.Any(p => p.Definition.Solar is { Deployable: true });
     /// <summary>Whether anything aboard can fly the craft.</summary>
     public bool HasCommand { get; }
     public double FuelKg { get { double m = 0; foreach (double f in Fuel) m += f; return m; } }
@@ -196,7 +200,7 @@ public sealed class CraftLoadout
         foreach (var e in Assembly.EngineSlots)
         {
             if (!Armed[e.Group] || Status[e.Part].Broken || !HasFuel(e.Pool)) continue;
-            var d = Assembly.DefinitionAt(e.Part); total += CraftAssembly.Performance(d, pressure).Thrust * (d.IsSolid ? 1 : throttle);
+            var d = Assembly.DefinitionAt(e.Part); total += CraftAssembly.Performance(d, pressure).Thrust * (d.IsSolid ? 1 : throttle * (1 - Status[e.Part].Cutback));
         }
         return total;
     }
@@ -208,7 +212,7 @@ public sealed class CraftLoadout
         for (int e = 0; e < Throttles.Length; e++)
         {
             var slot = Assembly.EngineSlots[e];
-            Throttles[e] = !Armed[slot.Group] || Status[slot.Part].Broken ? 0 : Assembly.DefinitionAt(slot.Part).IsSolid ? 1 : throttle;
+            Throttles[e] = !Armed[slot.Group] || Status[slot.Part].Broken ? 0 : Assembly.DefinitionAt(slot.Part).IsSolid ? 1 : throttle * (1 - Status[slot.Part].Cutback);
         }
         Assembly.Burn(Fuel, Throttles, dt, pressure, Outputs); _throttle = throttle; _state = null;
     }
@@ -232,7 +236,12 @@ public sealed class CraftLoadout
         return Assembly.ComputeMass(_masses);
     }
     /// <summary>Remaining stages at an ambient pressure, starting with whatever is burning now (index -1 relative to the next stage).</summary>
-    public IReadOnlyList<StageStats> PlanStages(double ambientPressure = 1, double gravity = 9.80665) { FillMasses(); return StagePlanner.Plan(Assembly, _masses, Fuel, Armed, _nextStage, gravity, ambientPressure); }
+    public IReadOnlyList<StageStats> PlanStages(double ambientPressure = 1, double gravity = 9.80665)
+    {
+        FillMasses(); var shares = new double[Throttles.Length];
+        for (int e = 0; e < shares.Length; e++) { ref readonly var s = ref Status[Assembly.EngineSlots[e].Part]; shares[e] = s.Broken ? 0 : 1 - s.Cutback; }
+        return StagePlanner.Plan(Assembly, _masses, Fuel, Armed, _nextStage, gravity, ambientPressure, shares);
+    }
 
     // ---- ground --------------------------------------------------------
 

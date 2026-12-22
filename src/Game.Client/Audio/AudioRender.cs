@@ -169,7 +169,9 @@ internal sealed class AudioRender : IDisposable
     /// <summary>Every one-shot at sea level, then the same list in vacuum.</summary>
     private static void Events(AudioRender r)
     {
-        (FlightEventKind, double)[] list = [(FlightEventKind.StageSeparated, 4000), (FlightEventKind.GearDeployed, 0), (FlightEventKind.ParachuteDeployed, 0), (FlightEventKind.Touchdown, 1), (FlightEventKind.Touchdown, 6), (FlightEventKind.PartFailed, 0), (FlightEventKind.Destroyed, 0)];
+        (FlightEventKind, double)[] list = [(FlightEventKind.StageSeparated, 4000), (FlightEventKind.GearDeployed, 0), (FlightEventKind.ParachuteDeployed, 0), (FlightEventKind.Touchdown, 1), (FlightEventKind.Touchdown, 6), (FlightEventKind.PartFailed, 0), (FlightEventKind.Splashdown, 7),
+            (FlightEventKind.StructuralFailure, 2), (FlightEventKind.ChuteTorn, 300), (FlightEventKind.Overstressed, 1), (FlightEventKind.PowerLost, 0), (FlightEventKind.PowerRestored, 0), (FlightEventKind.TippedOver, 0),
+            (FlightEventKind.FairingJettisoned, 100), (FlightEventKind.PanelsDeployed, 0), (FlightEventKind.OrbitReached, 0), (FlightEventKind.PropellantLow, 0), (FlightEventKind.Destroyed, 0)];
         foreach (double density in new[] { 1.225, 0 }) foreach (var (kind, magnitude) in list) { r.Fly(.1, _ => Craft(0, density)); r.Happen(kind, magnitude); r.Fly(kind == FlightEventKind.Destroyed ? 11 : 2.5, _ => Craft(0, density)); }
     }
 }

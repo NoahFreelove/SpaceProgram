@@ -28,10 +28,11 @@ public static class StagePlanner
     /// <param name="armed">Per engine group.</param>
     /// <param name="nextStage">First stage not fired yet.</param>
     /// <param name="ambientPressure">When given, the first entry's sea-level figures use this pressure instead of 1 atm.</param>
+    /// <param name="shares">Per engine slot, the share of full thrust it may give; empty means all of it.</param>
     internal static IReadOnlyList<StageStats> Plan(CraftAssembly craft, ReadOnlySpan<double> dryMasses, ReadOnlySpan<double> fuel, ReadOnlySpan<bool> armed,
-        int nextStage, double gravity, double ambientPressure = 1)
+        int nextStage, double gravity, double ambientPressure = 1, ReadOnlySpan<double> shares = default)
     {
-        var dry = dryMasses.ToArray(); var seaFuel = fuel.ToArray(); var vacuumFuel = fuel.ToArray(); var lit = armed.ToArray();
+        var dry = dryMasses.ToArray(); var seaFuel = fuel.ToArray(); var vacuumFuel = fuel.ToArray(); var lit = armed.ToArray(); var limits = shares.ToArray();
         int parts = dry.Length; var gone = new bool[parts]; var result = new List<StageStats>(); var stages = craft.Blueprint.Stages;
         double cost = 0;
         for (int s = nextStage - 1; s < stages.Count; s++)
@@ -66,12 +67,12 @@ public static class StagePlanner
             for (int guard = 0; guard < 256; guard++)
             {
                 double thrust = 0, flow = 0, step = double.PositiveInfinity; bool waiting = false; Array.Clear(flows);
-                foreach (var e in engines)
+                for (int slot = 0; slot < engines.Length; slot++)
                 {
-                    if (!lit[e.Group] || gone[e.Part]) continue;
+                    var e = engines[slot]; double share = limits.Length == 0 ? 1 : limits[slot]; if (!lit[e.Group] || gone[e.Part] || share <= 0) continue;
                     double available = 0; foreach (int t in craft.Pool(e.Pool)) if (!gone[craft.TankParts[t]]) available += tanks[t];
                     if (available <= 1e-9) continue;
-                    var (f, v) = CraftAssembly.Performance(craft.DefinitionAt(e.Part), pressure); thrust += f; flow += f / v; waiting |= dropping.Contains(e.Part);
+                    var (f, v) = CraftAssembly.Performance(craft.DefinitionAt(e.Part), pressure); f *= share; thrust += f; flow += f / v; waiting |= dropping.Contains(e.Part);
                     foreach (int t in craft.Pool(e.Pool)) if (!gone[craft.TankParts[t]]) flows[t] += f / v * tanks[t] / available;
                 }
                 if (initial < 0) initial = thrust;
@@ -85,7 +86,7 @@ public static class StagePlanner
         }
     }
 
-    private static HashSet<int> Dropped(CraftAssembly craft, StageDefinition stage, bool[] gone)
+    internal static HashSet<int> Dropped(CraftAssembly craft, StageDefinition stage, bool[] gone)
     {
         var cuts = stage.SeparatorInstanceIds.Select(craft.IndexOf).ToHashSet(); var dropped = new HashSet<int>();
         // Parents come first in part order, so one pass reaches every descendant.

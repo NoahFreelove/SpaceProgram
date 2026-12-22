@@ -9,7 +9,7 @@ namespace Game.Client.Screens;
 internal sealed class PauseMenu(FlightScreen flight) : Overlay
 {
     internal override string Title => "Paused";
-    internal override Vector2 Size => new(420, 480);
+    internal override Vector2 Size => new(420, 526);
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         var services = stack.Services; var session = flight.Session; canvas.Text(Fonts.Strong, min + new Vector2(0, 2), session.Active.VesselName, Theme.Color(Theme.Accent)); canvas.Text(Fonts.Small, min + new Vector2(size.X, 3), Calendar.For(session.System, session.World).Elapsed(session.MissionSeconds), Theme.Color(Theme.Dim), new(1, 0)); canvas.Text(Fonts.Small, min + new Vector2(0, 24), SaveStore.SituationOf(session), Theme.Color(Theme.Dim));
@@ -18,6 +18,7 @@ internal sealed class PauseMenu(FlightScreen flight) : Overlay
         if (Item("Save game", session.Active.Condition != HullCondition.Destroyed)) stack.Push(new SavesOverlay(GameFlow.Saves, flight));
         if (Item("Load game")) stack.Push(new SavesOverlay(GameFlow.Saves));
         if (Item("Revert to launch", flight.CanRevert)) stack.Push(new ConfirmOverlay("Revert to launch?", "The flight goes back to the moment before liftoff. Everything since then is undone.", "Revert", () => { stack.Clear(); flight.Revert(); }));
+        if (Item("Flight summary")) { stack.Clear(); flight.ShowSummary(); }
         if (Item("Settings")) stack.Push(new SettingsOverlay(services)); if (Item("Controls")) stack.Push(new HelpOverlay());
         if (Item("Quit to title")) stack.Push(new ConfirmOverlay("Quit to title?", "Anything since your last save is lost.", "Quit", () => GameFlow.QuitToMenu(services)));
     }
