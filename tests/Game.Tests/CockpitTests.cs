@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Core;
 using Engine.Sim;
+using Game.Client.Flight;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
 using Game.Craft;
@@ -253,5 +254,34 @@ public class CockpitTests
         var (f, _, log) = Fly("first-light", LaunchKind.Orbit); while (StageAnalysis.CommandOf(StageAnalysis.NextSteps(f.Active.Loadout)) != StageCommand.DeployParachutes) { f.Stage(); f.Tick(); }
         Assert.Equal(2, f.Stages.Count); f.DeployParachutes(); f.Tick();
         Assert.Single(f.Stages); log.Clear(); Assert.False(f.Stage()); Assert.DoesNotContain(log, e => e.Kind == FlightEventKind.StageActivated);
+    }
+
+    // ---- picking parts with the pointer ----------------------------------
+
+    [Theory, MemberData(nameof(StockIds))]
+    public void APartIsFoundWhereItIs(string id)
+    {
+        var craft = Craft(id); int found = 0;
+        foreach (var part in craft.Parts)
+        {
+            // From far outside, straight at the middle: only something in front may be found instead.
+            Vec3d middle = CraftPicker.Middle(craft, part), side = new Vec3d(middle.X, 0, middle.Z).Length > .2 ? new Vec3d(middle.X, 0, middle.Z).Normalized() : Vec3d.UnitZ;
+            var hit = CraftPicker.Pick(craft, middle + side * 50, -side); Assert.NotNull(hit); if (hit.Id == part.Id) found++;
+        }
+        Assert.True(found >= craft.Parts.Count * .6, $"{found} of {craft.Parts.Count}");
+        Assert.Null(CraftPicker.Pick(craft, new(0, 0, 50), Vec3d.UnitX)); Assert.Null(CraftPicker.Pick(craft, new(0, 0, 50), Vec3d.UnitZ));
+    }
+
+    [Fact]
+    public void OutlinesEncloseThePart()
+    {
+        var craft = Craft("first-light"); var rim = new List<Vec3d>();
+        foreach (var part in craft.Parts)
+        {
+            CraftPicker.Rim(craft, part, rim); var flat = rim.Select(p => new System.Numerics.Vector2((float)p.X, (float)p.Y)).ToList(); var hull = CraftPicker.Hull(flat); Assert.True(hull.Length >= 4);
+            var m = CraftPicker.Middle(craft, part); double area = 0; bool inside = true;
+            for (int i = 0; i < hull.Length; i++) { var a = hull[i]; var b = hull[(i + 1) % hull.Length]; area += a.X * b.Y - b.X * a.Y; inside &= (b.X - a.X) * (m.Y - a.Y) - (b.Y - a.Y) * (m.X - a.X) >= 0; }
+            Assert.True(area > 0); Assert.True(inside);
+        }
     }
 }

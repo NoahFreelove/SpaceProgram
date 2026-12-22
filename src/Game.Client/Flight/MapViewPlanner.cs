@@ -105,17 +105,25 @@ internal sealed partial class MapView
         var lines = mark.Detail.Split('\n').Where(l => !l.StartsWith("Double-click", StringComparison.Ordinal)).ToArray(); var size = new Vector2(224, 46 + lines.Length * 17 + 40); var screen = ImGui.GetIO().DisplaySize; var min = mark.At + new Vector2(18, 16); if (min.X + size.X > screen.X - 320) min.X = mark.At.X - size.X - 18; min = Vector2.Clamp(min, new(10, 50), screen - size - new Vector2(10, 10));
         var canvas = Kit.BeginPanel("card", min, size); float x = min.X + 14, w = size.X - 28; canvas.Text(Fonts.Strong, new(x, min.Y + 14), Fonts.Strong.Fit(mark.Title, w), Theme.Color(mark.Color)); for (int i = 0; i < lines.Length; i++) canvas.Text(Fonts.Small, new(x, min.Y + 37 + i * 17), lines[i], Theme.Color(Theme.Dim));
         float half = (w - 8) / 2; ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 40));
-        if (mark.Object is { } name)
-        {
-            if (Kit.Button("Focus", new(half, 28))) { FocusOn(session, name); _picked = null; } ImGui.SetCursorScreenPos(new(x + half + 8, min.Y + size.Y - 40)); bool target = session.Target == name, own = name == session.Active.VesselName || name == session.Vessel.Parent.Name;
-            if (Kit.Button(target ? "Clear target" : "Target", new(half, 28), target ? ButtonKind.Normal : ButtonKind.Primary, !own)) { session.Target = target ? null : name; _picked = null; }
-        }
+        if (mark.Object is { } name) DrawObjectActions(session, name, new(x, min.Y + size.Y - 40), w);
         else if (mark.Time is { } time)
         {
             if (Kit.Button("Warp here", new(half, 28), ButtonKind.Normal, time - now > 5)) { session.WarpTo(time); _picked = null; } ImGui.SetCursorScreenPos(new(x + half + 8, min.Y + size.Y - 40));
             bool usable = mark.Leg is { } on && on.AfterNode == _plan?.Legs[^1].AfterNode && time > now + 1; if (Kit.Button("Plan burn", new(half, 28), ButtonKind.Primary, usable)) { var node = new PlannedManeuver((long)Math.Round((time - session.Clock.EpochSeconds) / session.Clock.FixedDeltaTime), Vec3d.Zero); session.Plan.Add(node); _node = session.Plan.Nodes.ToList().IndexOf(node); _picked = null; }
         }
         Kit.EndPanel();
+    }
+
+    /// <summary>What can be done with a body or craft on the map; a craft with somebody aboard can be taken over.</summary>
+    private void DrawObjectActions(FlightSession session, string name, Vector2 at, float width)
+    {
+        bool target = session.Target == name, active = name == session.Active.VesselName, own = active || name == session.Vessel.Parent.Name;
+        bool fly = !active && session.Flyable.Any(c => c.VesselName == name); float gap = 6, cell = (width - gap * (fly ? 2 : 1)) / (fly ? 3 : 2);
+        ImGui.SetCursorScreenPos(at); if (Kit.Button("Focus", new(cell, 28))) { FocusOn(session, name); _picked = null; }
+        ImGui.SetCursorScreenPos(at + new Vector2(cell + gap, 0));
+        if (Kit.Button(target ? "Clear" : "Target", new(cell, 28), target || fly ? ButtonKind.Normal : ButtonKind.Primary, !own)) { session.Target = target ? null : name; _picked = null; }
+        if (!fly) return;
+        ImGui.SetCursorScreenPos(at + new Vector2(2 * (cell + gap), 0)); if (Kit.Button("Fly", new(cell, 28), ButtonKind.Primary, tip: "Takes the controls of this craft")) { session.SwitchTo(name); _picked = null; }
     }
 
     private void DrawHeader(FlightSession session, Vector2 screen)
