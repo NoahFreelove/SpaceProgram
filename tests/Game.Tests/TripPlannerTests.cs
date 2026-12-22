@@ -14,8 +14,8 @@ namespace Game.Tests;
 /// <summary>Planning a trip: the way there, the dates on offer, what a craft can afford and what is said when it cannot.</summary>
 public sealed class TripPlannerTests(ITestOutputHelper output)
 {
-    internal static FlightSession Orbiting(string craft = "sandpiper") => new(TestWorld.Content, TestWorld.Content.Get<WorldDefinition>("systems", "sol"),
-        new Game.Core.Campaigns.CampaignContent(TestWorld.Content).Parts.Catalog.Build(TestWorld.Content.Get<CraftDesign>("crafts", craft)), LaunchKind.Orbit);
+    internal static FlightSession Orbiting(string craft = "sandpiper", LaunchKind launch = LaunchKind.Orbit) => new(TestWorld.Content, TestWorld.Content.Get<WorldDefinition>("systems", "sol"),
+        new Game.Core.Campaigns.CampaignContent(TestWorld.Content).Parts.Catalog.Build(TestWorld.Content.Get<CraftDesign>("crafts", craft)), launch);
 
     [Theory]
     [InlineData("Terra", "Luna", "Terra>Luna")]
@@ -126,6 +126,15 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
         // A burn makes another orbit, but the answer is not worked out sixty times a second while the engine runs.
         flight.Stage(); flight.Controls.Throttle = 1; for (int i = 0; i < 300; i++) { flight.Tick(); desk.Update(flight); }
         Assert.True(desk.Outdated); Assert.Same(first, desk.Plan); flight.Controls.Throttle = 0; while (flight.Telemetry.ThrustNewtons > 0) flight.Tick(); desk.Finish(flight); Assert.NotSame(first, desk.Plan);
+    }
+
+    [Fact]
+    public void ASearchGetsDoneWhileTheAirKeepsChangingTheOrbit()
+    {
+        var flight = Orbiting(launch: LaunchKind.Descent);
+        using var desk = new TripDesk(); desk.Go("Rust"); var watch = Stopwatch.StartNew();
+        while (desk.Plan is null && watch.Elapsed.TotalSeconds < 20) { flight.Tick(); desk.Update(flight); Thread.Sleep(1); }
+        Assert.Equal(TripStep.Launch, desk.Plan!.Step); Assert.NotEmpty(desk.Plan.Options);
     }
 
     [Fact]

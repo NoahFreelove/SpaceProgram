@@ -83,17 +83,6 @@ public static partial class TransferPlanner
         progress?.Report(1); return new(windows, [.. costs.Concat(windows.Select(w => new DepartureCost(w.DepartureSeconds, w.TotalDeltaV))).OrderBy(c => c.DepartureSeconds)]);
     }
 
-    /// <summary>The best trip leaving on one date, whatever it costs; for a pilot who points at the calendar.</summary>
-    public static TransferWindow? LeavingOn(CelestialBody from, CelestialBody to, double departure, double? parkingRadius = null, Vec3d? parkingNormal = null)
-    {
-        if (from?.Parent is not { } centre || to?.Parent != centre || from.Orbit is not { } home || to.Orbit is not { } away) return null;
-        double hohmann = Math.PI * Math.Sqrt(Math.Pow((home.SemiMajorAxis + Math.Abs(away.SemiMajorAxis)) / 2, 3) / centre.GravitationalParameter);
-        TransferWindow? best = null;
-        for (int k = 0; k <= 200; k++)
-            if (Describe(from, to, departure, hohmann * .35 * Math.Pow(1.6 / .35, k / 200.0), parkingRadius, parkingNormal) is { } w && (best is null || w.TotalDeltaV < best.TotalDeltaV)) best = w;
-        return best;
-    }
-
     // ---- straight from a moon -------------------------------------------
 
     /// <summary>What it takes to leave a moon's orbit straight for a neighbour of its planet, and the best moment within a turn of the

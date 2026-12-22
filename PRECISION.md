@@ -3553,14 +3553,16 @@ near the ground are 0.76 m (Luna) and 1.14 m (Terra).
   an update and cannot change a result. A body inside an n-body window would be copied on its
   stored orbit, which is not where it is going, so no trip is planned while a window is open.
 - The calendar covers four synodic periods at 120 dates each and 61 flight times, then refines
-  each dip. It takes 0.15 to 0.3 s for the planets of the stock system; asking for it and
-  collecting the answer held a frame up by 0.07 ms at most.
+  each dip. Whole plans took 27 ms (Luna) to 313 ms on the development machine; starting one and
+  collecting the answer held a frame up by 0.07 ms at most over the 143 frames of a 244 ms search.
 - Budgets foretold before departure against those flown by the autopilot on the panel's own
   suggestions, there and back: Pebble 2732 and 2624 m/s, Dray 2795 and 2717, Forge 4536 and
   4409 (tests/Game.Tests/TripFlightTests.cs).
-- `Correct` used to look no nearer than a fiftieth of a year ahead for the arrival, and no
-  further than one year of the target. A correction four days before Rust was therefore priced
-  at 432 m/s instead of a fraction of one, and one from Goliath's orbit inward at 6021 m/s.
-  The search now starts from the nearest pass itself and covers the craft's own next turn.
+- `Correct` used to look for the arrival no nearer than a fiftieth of a turn ahead, and no
+  further than one turn of the craft or of the target, whichever is shorter. A correction four
+  days before Rust was therefore priced at 432 m/s; with the floor gone, those from 30 to 2.5
+  days out stay under 1.5 m/s (tests/Game.Tests/TransferPlannerTests.cs). From near Goliath's
+  orbit inward to Terra it offered 6021 m/s, because the far-off arrival was never looked at;
+  the search now covers the fall to the lowest point of a long orbit.
 - From a moon to another planet the burn is solved through both spheres of influence at once.
-  Dropping into a low orbit of the moon's planet first cost 1736 m/s extra at Goliath.
+  Going by way of a low orbit round Goliath meant 1736 m/s there just to stop.

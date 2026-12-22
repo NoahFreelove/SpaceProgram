@@ -20,7 +20,9 @@ public sealed class TripDesk : IDisposable
     /// <summary>What an answer hangs on. While none of it changes, neither does the answer.</summary>
     private readonly record struct Situation(FlightSession Flight, string To, TripArrival Arrival, string Here, bool Grounded, bool Shifting);
 
-    private Job? _search, _burn; private Situation _asked; private OrbitalElements? _orbit; private bool _again;
+    /// <summary>Frames between answers while air or thrusters keep changing the orbit a little.</summary>
+    private const int Patience = 45;
+    private Job? _search, _burn; private Situation _asked; private OrbitalElements? _orbit; private bool _again; private int _frames;
 
     /// <summary>Where the trip goes, or null.</summary>
     public string? Destination { get; private set; }
@@ -30,7 +32,7 @@ public sealed class TripDesk : IDisposable
     public bool Searching => _search is not null;
     /// <summary>How far the search has got, from 0 to 1.</summary>
     public double Progress => _search?.Done ?? 1;
-    /// <summary>The engine is changing the orbit, so <see cref="Plan"/> is about to be replaced.</summary>
+    /// <summary>The engine or the air is changing the orbit, so <see cref="Plan"/> is about to be replaced.</summary>
     public bool Outdated { get; private set; }
     /// <summary>A burn has been accepted and is being worked out.</summary>
     public bool Preparing => _burn is not null;
@@ -58,11 +60,13 @@ public sealed class TripDesk : IDisposable
         if (Destination is null) return;
         var now = new Situation(flight, Destination, Arrival, flight.Vessel.Parent.Name, flight.Vessel.Mode == VesselMode.Landed, flight.Bodies.NBodyWindows.Count > 0);
         if (now.Shifting) { Halt(ref _search); Halt(ref _burn); Plan = null; Problem = "Worlds are pulling at each other. No course can be told until it is over."; _asked = now; return; }
-        // Under thrust every frame brings another orbit; the answer can wait until the engine stops.
-        bool busy = flight.Telemetry.ThrustNewtons > 0, changed = now != _asked || Moved(flight.Telemetry.Orbit?.Elements) || Overtaken(flight.Clock.CurrentSeconds);
+        // Under thrust every frame brings another orbit; the answer can wait until the engine stops. In thin air it is the same, but nobody
+        // can say for how long, so a search is allowed to finish on the orbit it was given and the next one follows after a while.
+        _frames++; bool moved = Moved(flight.Telemetry.Orbit?.Elements), drifting = now == _asked && moved && (Searching || _frames < Patience);
+        bool busy = flight.Telemetry.ThrustNewtons > 0 || drifting, changed = now != _asked || moved || Overtaken(flight.Clock.CurrentSeconds);
         Outdated = busy && changed; if (!_again && (busy || !changed) || _again && busy && Plan is not null) return;
         if (now != _asked) { Problem = null; if (now.Flight != _asked.Flight) Placed = null; }
-        _again = false; _asked = now; _orbit = flight.Telemetry.Orbit?.Elements; Halt(ref _search); Halt(ref _burn);
+        _again = false; _frames = 0; _asked = now; _orbit = flight.Telemetry.Orbit?.Elements; Halt(ref _search); Halt(ref _burn);
         if (TripStart.Of(flight) is not { } start) return;
         string to = Destination; var arrival = Arrival; _search = Begin(job => job.Plan = TripPlanner.Plan(start, to, arrival, job, job.Stop.Token));
     }
@@ -80,7 +84,7 @@ public sealed class TripDesk : IDisposable
     /// <summary>Waits for whatever is being worked out. For tests and scripted scenes, which have no frames to pass the time.</summary>
     public void Finish(FlightSession flight)
     {
-        Update(flight); for (int i = 0; i < 4 && (_search ?? _burn) is { } job; i++) { job.Work!.Wait(); Update(flight); }
+        _frames = Patience; Update(flight); for (int i = 0; i < 4 && (_search ?? _burn) is { } job; i++) { job.Work!.Wait(); Update(flight); }
     }
 
     private static Job Begin(Action<Job> work)
