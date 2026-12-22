@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Core;
 using Game.Client.Screens;
+using Game.Core.Content;
 using Game.Core.Flight;
 
 namespace Game.Client.Capture;
@@ -51,7 +52,15 @@ internal static partial class CaptureScenes
         }));
         yield return new("menu", s => new MainMenuScreen(s, SampleSaves(s), SampleCareers(s)));
         yield return new("load", s => Over(s, (_, saves) => new SavesOverlay(saves)));
-        yield return new("mods", s => Over(s, (_, _) => new ModsOverlay(s.Content)));
+        yield return new("mods", s => Over(s, (_, _) => new ModsOverlay(s)));
+        // The last mod already off, the first about to be.
+        yield return new("mods-off", s => Over(s, (_, _) =>
+        {
+            var mods = s.Content.Packs.Skip(1).Select(p => p.Manifest.Id).ToArray(); if (mods.Length == 0) return new ModsOverlay(s);
+            foreach (string id in new[] { mods[0], mods[^1] }) s.Settings.Use(id, false);
+            return new ModsOverlay(s, PlayableContent.Load([System.IO.Path.GetDirectoryName(s.Content.Packs[^1].Directory)!], GameRules.Create(), [mods[^1]]));
+        }));
+        yield return new("mods-left-out", s => Over(s, (_, _) => new LeftOutOverlay(s, true)));
         yield return new("credits", s => Over(s, (_, _) => new CreditsOverlay(s.Content)));
         yield return new("sandbox", s => Over(s, (_, _) => new SandboxOverlay()));
         foreach (var page in Enum.GetValues<SettingsOverlay.Page>())

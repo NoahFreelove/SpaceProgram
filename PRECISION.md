@@ -129,6 +129,16 @@ garbage (deterministic loudness). Residuals verified < 1e-12 across
 e ∈ {0, 1e-4, …, 0.99} and {1.0001, …, 10} over wide anomaly ranges.
 Supported domain excludes the parabolic band |e − 1| < 1e-9.
 
+*(Amended 2026-12-22.)* Between that band and |e − 1| ≈ 1e-3 the loops above
+could still give up: hyperbolic, because f′(H₀) ≈ e − 1 throws the first step
+tens of radians out and Newton returns only one radian per iteration; both
+regimes at tiny M, because E − e·sinE cancels to a step noise above 1e-13.
+Where they give up, and only there, a second Newton runs on
+f = d·sinE + (E − sinE) − M with d = |1 − e|, the bracket by series below
+1 rad, started from the root of the cubic d·E + E³/6 = M. Every input that
+converged before returns the same bits. Swept at |e − 1| ∈ [1e-9, 1],
+M ∈ [1e-16, 100]: no failure, anomaly error below 1e-12.
+
 ### §11 Orbital frame mapping, singular conventions, conditioning
 
 The classical element formulas run in the textbook Z-up frame; the world is

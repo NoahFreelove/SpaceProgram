@@ -85,7 +85,7 @@ internal static class Universe
 
     private static SaveGame.LoadResult Advance(JsonObject world, double seconds, IEnumerable<string>? flags = null)
     {
-        var sim = SaveGame.Load(world.ToJsonString());
+        var sim = Opened(world);
         if (sim.BodyController.Events is { } events) foreach (string flag in flags ?? []) if (!events.HasFlag(flag)) events.SetFlag(flag);
         long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
         if (sim.Clock.TickCount < target && sim.BodyController.NBodyWindows.Count > 0) sim = Through(Text(sim), target);
@@ -110,7 +110,7 @@ internal static class Universe
     {
         var sim = SaveGame.Load(before); var world = JsonNode.Parse(before)!.AsObject(); double now = sim.Clock.CurrentSeconds;
         var coasting = sim.Controller.Vessels.Select(v => (v.Name, Path: v.CommandedThrustNewtons != 0 ? null : SafePath(v, now))).Where(c => c.Path is not null).Select(c => (Craft: Take(world, "Vessels", "Name", c.Name), Path: c.Path!.Value)).ToArray();
-        sim = SaveGame.Load(world.ToJsonString());
+        sim = Opened(world);
         for (bool met = sim.BodyController.NBodyWindows.Count > 0; sim.Clock.TickCount < target && !(met && sim.BodyController.NBodyWindows.Count == 0); met |= sim.BodyController.NBodyWindows.Count > 0)
             if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
         world = Written(sim); now = sim.Clock.CurrentSeconds;
@@ -119,10 +119,14 @@ internal static class Universe
             if ((string)craft["Mode"]! == nameof(VesselMode.Physics)) { var at = OrbitalMechanics.ToStateVectors(path, now); craft["Position"] = Vector(at.Position); craft["Velocity"] = Vector(at.Velocity); }
             Array(world, "Vessels").Add(craft);
         }
-        sim = SaveGame.Load(world.ToJsonString());
+        sim = Opened(world);
         if (sim.BodyController.NBodyWindows.Count == 0)
             foreach (var v in sim.Controller.Vessels.Where(v => v.Mode == VesselMode.Physics && coasting.Any(c => (string)c.Craft["Name"]! == v.Name)).ToArray()) sim.Controller.SwitchToRails(v);
         return sim;
+    }
+    private static SaveGame.LoadResult Opened(JsonObject world)
+    {
+        var sim = SaveGame.Load(world.ToJsonString()); sim.BodyController.GivesUpHopelessWindows = true; return sim;
     }
 
     /// <summary>The path of a craft that will come to no harm if nobody looks at it for a day or two, or null.
@@ -146,8 +150,15 @@ internal static class Universe
         foreach (string id in due)
         {
             if (sim.BodyController.NBodyWindows.Count > 0) break;
-            var set = content.Get<WorldEventSet>("events", id);
-            sim.BodyController.AddEvents(set.Build(sim.System, set.StartFor(sim.System[definition.Site().Body], sim.Clock.CurrentSeconds))); joined.Add(id);
+            if (content.Find("events", id) is not { } entry) continue;   // waits for its mod to come back
+            try
+            {
+                var set = content.Get<WorldEventSet>("events", id);
+                sim.BodyController.AddEvents(set.Build(sim.System, set.StartFor(sim.System[definition.Site().Body], sim.Clock.CurrentSeconds)));
+            }
+            // This world may lack what the set needs, or be full. The calendar goes on, as if nothing had come of it.
+            catch (Exception ex) when (content.Packs.Count > 1) { content.ReportIssue(entry, $"This could not begin: {ex.Message}"); }
+            joined.Add(id);
         }
         return joined;
     }

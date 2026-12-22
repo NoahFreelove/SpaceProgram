@@ -170,9 +170,12 @@ public sealed partial class EventScenario
             foreach (string key in new[] { "position", "velocity", "direction", "deltaV" })
                 if (node.TryGetProperty(key, out var v) && (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() != 3 || v.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.Number || !x.TryGetDouble(out double n) || !double.IsFinite(n))))
                     Error(path, "event-schema", $"'{key}' must be three finite SI numbers.");
+                else if (v.ValueKind == JsonValueKind.Array && v.EnumerateArray().Any(x => Math.Abs(x.GetDouble()) > Largest(key)))
+                    Error(path + "/" + key, "event-invalid-number", $"No component may exceed {Largest(key)}.");
             foreach (string key in NumericFields)
-                if (node.TryGetProperty(key, out var v) && (v.ValueKind != JsonValueKind.Number || !v.TryGetDouble(out double n) || !double.IsFinite(n) || n < 0 && key != "seconds" || n == 0 && PositiveFields.Contains(key)))
-                    Error(path + "/" + key, "event-invalid-number", "Expected a finite nonnegative number (positive for sizes/mass/scales).");
+                if (node.TryGetProperty(key, out var v) && (v.ValueKind != JsonValueKind.Number || !v.TryGetDouble(out double n) || !double.IsFinite(n) || n < 0 && key != "seconds" || n == 0 && PositiveFields.Contains(key) || Math.Abs(n) > Largest(key)))
+                    Error(path + "/" + key, "event-invalid-number",
+                        $"Expected a finite nonnegative number (positive for sizes/mass/scales), at most {Largest(key)}.");
             foreach (string key in new[] { "name", "eventId", "sourceField", "flag", "impactor" })
                 if (node.TryGetProperty(key, out var v) && (v.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(v.GetString()))) Error(path, "event-schema", $"'{key}' must be nonempty text.");
             if (Text(node, "impactor") is { Length: > 0 } rock && (!impactors.TryGetValue(rock, out var thrower) || !trigger && !Depends(id, thrower)))
@@ -264,5 +267,14 @@ public sealed partial class EventScenario
         ["removeBody"] = "target"
     };
     private static readonly HashSet<string> NumericFields = new("seconds delaySeconds distanceMeters massKg radiusMeters approachSpeed startAltitude dragArea mu particleCount totalMassKg minPeriapsis maxApoapsis maxInclination meanParticleRadius density depthMeters rimHeightMeters debrisParticles bandHalfWidthFraction".Split(' '));
+    /// <summary>Far beyond any world, and small enough that dates stay whole ticks and squares stay finite.</summary>
+    private static double Largest(string field) => field switch
+    {
+        "seconds" or "delaySeconds" => 1e13,
+        "approachSpeed" or "velocity" or "deltaV" => 1e9,
+        "position" or "distanceMeters" or "startAltitude" or "minPeriapsis" or "maxApoapsis" => 1e20,
+        "radiusMeters" or "depthMeters" or "rimHeightMeters" or "meanParticleRadius" => 1e12,
+        _ => 1e35,
+    };
     private static readonly HashSet<string> PositiveFields = new("distanceMeters massKg radiusMeters approachSpeed startAltitude mu particleCount totalMassKg minPeriapsis maxApoapsis meanParticleRadius density depthMeters debrisParticles bandHalfWidthFraction".Split(' '));
 }

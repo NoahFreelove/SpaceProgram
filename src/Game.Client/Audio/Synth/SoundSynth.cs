@@ -90,7 +90,7 @@ internal static class SoundSynth
     {
         bool loop = sound.Loop, noise = layer.Source >= SourceKind.White; int passes = loop ? 2 : 1;
         float[] amplitude = Amplitude(layer, seed, frames, loop, scratch);
-        float[]? tone = noise ? null : IsStruck(layer) && !loop ? Strike(layer, seed, frames, scratch) : Tone(layer, seed, frames, loop, scratch), shared = noise && mix.Length > 1 && layer.Width < 1 ? Noise(layer, seed, frames, loop, scratch) : null;
+        float[]? tone = noise ? null : layer.IsStruck && !loop ? Strike(layer, seed, frames, scratch) : Tone(layer, seed, frames, loop, scratch), shared = noise && mix.Length > 1 && layer.Width < 1 ? Noise(layer, seed, frames, loop, scratch) : null;
         double gain = Dsp.Gain(layer.GainDb), angle = (Math.Clamp(layer.Pan, -1, 1) + 1) * Math.PI / 4;
         for (int c = 0; c < mix.Length; c++)
         {
@@ -130,8 +130,6 @@ internal static class SoundSynth
         return result;
     }
 
-    private static bool IsStruck(LayerDefinition layer) => layer.Source == SourceKind.Sine && layer.Partials is { } p && Array.Exists(p, x => x.Length > 2);
-
     /// <summary>Struck metal: every hit starts all partials afresh, each fading at its own pace.</summary>
     private static float[] Strike(LayerDefinition layer, ulong seed, int frames, Scratch scratch)
     {
@@ -152,7 +150,7 @@ internal static class SoundSynth
     private static float[] Amplitude(LayerDefinition layer, ulong seed, int frames, bool loop, Scratch scratch)
     {
         var result = scratch.Rent();
-        if (loop || IsStruck(layer)) Array.Fill(result, 1f);
+        if (loop || layer.IsStruck) Array.Fill(result, 1f);
         else
             foreach (var (start, level) in Hits(layer, seed))
             {

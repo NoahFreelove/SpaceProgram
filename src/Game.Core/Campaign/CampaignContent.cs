@@ -40,7 +40,8 @@ public sealed class CampaignContent
     internal IReadOnlyDictionary<string, DialogueDefinition[]> DialogueByTrigger { get; }
     private readonly HashSet<string> _bodies;
 
-    public CampaignContent(ContentDatabase database, string rulesId = "meridian")
+    /// <param name="missions">False leaves the missions out, to check them one at a time.</param>
+    public CampaignContent(ContentDatabase database, string rulesId = "meridian", bool missions = true)
     {
         Database = database; Rules = database.Get<CampaignRules>("campaign", rulesId);
         World = database.Get<WorldDefinition>("systems", Rules.System);
@@ -54,19 +55,20 @@ public sealed class CampaignContent
         TakenNames = Load<WorldEventSet>("events").SelectMany(s => s.Events.OfType<JsonObject>()).SelectMany(e => (e["effects"] as JsonArray ?? []).OfType<JsonObject>()
             .Where(f => (string?)f["type"] == "spawnImpactor").Select(f => (string?)f["name"] ?? $"{e["id"]}-impactor")).ToHashSet(StringComparer.Ordinal);
         Facilities = Index(Load<FacilityDefinition>("facilities").OrderBy(f => f.Order), f => f.Id);
-        Dialogue = Load<DialogueDefinition>("dialogue", CheckDialogue);
+        Dialogue = Load<DialogueDefinition>("dialogue", WhyNot);
         DialogueByTrigger = Dialogue.GroupBy(d => d.On).ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.Priority).ToArray(), StringComparer.Ordinal);
 
-        var missions = new Dictionary<string, Mission>(StringComparer.Ordinal); var templates = new SortedDictionary<string, MissionJson>(StringComparer.Ordinal);
-        foreach (var entry in database.Entries("missions"))
+        var authored = new Dictionary<string, Mission>(StringComparer.Ordinal);
+        var templates = new SortedDictionary<string, MissionJson>(StringComparer.Ordinal);
+        foreach (var entry in missions ? database.Entries("missions") : [])
             try
             {
-                if (entry.Json.ContainsKey("vary")) { templates.Add(entry.Id, database.Get<MissionJson>("missions", entry.Id)); Expand(Sample(templates[entry.Id])); }
-                else missions.Add(entry.Id, Mission.Compile(entry.Json, this));
+                if (entry.Json.ContainsKey("vary")) { templates.Add(entry.Id, database.Get<MissionJson>("missions", entry.Id)); Sample(templates[entry.Id]); }
+                else authored.Add(entry.Id, Mission.Compile(entry.Json, this));
             }
-            catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or FormatException or NullReferenceException)
+            catch (Exception ex) when (!entry.IsCore || ex is InvalidDataException)
             { templates.Remove(entry.Id); foreach (string line in ex.Message.Split('\n')) database.ReportIssue(entry, line); }
-        Missions = missions; Templates = templates; Dated = missions.Values.Where(m => m.Json.Clock is not null).ToArray();
+        Missions = authored; Templates = templates; Dated = authored.Values.Where(m => m.Json.Clock is not null).ToArray();
     }
 
     private static Dictionary<string, T> Index<T>(IEnumerable<T> items, Func<T, string> id) => items.ToDictionary(id, StringComparer.Ordinal);
@@ -88,7 +90,9 @@ public sealed class CampaignContent
     internal static bool WaitsForFlag(WorldEventSet set, string id) => set.Events.OfType<JsonObject>().Where(e => (string?)e["id"] == id)
         .SelectMany(TriggersOf).Any(t => (string?)t["type"] == "onFlag");
     private static IEnumerable<JsonObject> TriggersOf(JsonObject e) => (e["triggers"] as JsonArray ?? []).Append(e["trigger"]).OfType<JsonObject>();
-    private static string? CheckDialogue(DialogueDefinition d) => !Triggers.IsKnown(d.On) ? $"unknown trigger \"{d.On}\"{Fields.Guess(d.On, Triggers.Flight.Concat(Triggers.Office))}."
+    /// <summary>What is wrong with a line of dialogue, or null.</summary>
+    internal static string? WhyNot(DialogueDefinition d) =>
+        !Triggers.IsKnown(d.On) ? $"unknown trigger \"{d.On}\"{Fields.Guess(d.On, Triggers.Flight.Concat(Triggers.Office))}."
         : (d.Say is { Length: > 0 }) == (d.Exchange is { Length: > 0 }) ? "needs exactly one of \"say\" and \"exchange\"."
         : d.Say is not null && d.Speaker is null ? "\"say\" needs a \"speaker\"." : null;
 
@@ -100,7 +104,9 @@ public sealed class CampaignContent
         var entry = Database.Find("missions", offer.Template) ?? throw new InvalidDataException($"Unknown contract template \"{offer.Template}\".");
         return Mission.Compile(ContractTemplates.Fill(entry.Json, offer.Values), this, offer.Id, offer.Extra);
     }
-    private static ContractOffer Sample(MissionJson template) => ContractTemplates.Deal(template, template.Id, new CampaignState { Random = 1, Act = 4, Reputation = 1000 }, 0);
+    /// <summary>Deals and compiles one contract, to see whether the template works.</summary>
+    internal Mission Sample(MissionJson template) =>
+        Expand(ContractTemplates.Deal(template, template.Id, new CampaignState { Random = 1, Act = 4, Reputation = 1000 }, 0));
 
     public bool HasBody(string name) => _bodies.Contains(name);
     internal string Name(string character) => Characters.TryGetValue(character, out var c) ? c.Name : character;

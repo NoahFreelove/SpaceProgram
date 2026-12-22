@@ -267,7 +267,7 @@ gets an upper bound. Any exception while loading or using a mod is charged to th
 without may be patched but not removed, and an invalid patch falls back to core. A `--no-mods` option, plus a
 marker file so that a start which crashed leads to "Start without mods?" next time.
 
-*Modders gain* real error messages instead of crashes, and a checker (`tools/ContentCheck`) that tests sounds, music, looks and
+*Modders gain* real error messages instead of crashes, and a checker (`--check-content`) that tests sounds, music, looks and
 credits too. *Size:* small. Changes in about ten existing files and one new test file of hostile mods.
 
 If you want the smallest useful piece first: fonts from core, `--no-mods` and the catch-all.

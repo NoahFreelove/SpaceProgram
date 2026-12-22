@@ -80,6 +80,8 @@ public static class Biomes
         if (sets.TryGetValue(id, out var known)) return known;
         return content.Find("ground", id) is null ? null : sets.GetOrAdd(id, Prepare(content, content.Get<BiomeSet>("ground", id)));
     }
+    /// <summary>Throws with the reason when a set cannot be used.</summary>
+    internal static void Check(ContentDatabase content, BiomeSet set) => Prepare(content, set);
     private static Loaded Prepare(ContentDatabase content, BiomeSet set)
     {
         void Require(bool good, string problem) { if (!good) throw new InvalidDataException($"ground/{set.Id}: {problem}"); }

@@ -67,7 +67,7 @@ internal sealed class HangarScene : IDisposable
         double floor = Height(0, -PadDistance) + FloorAboveGround; padLevel = -floor;
         Vec3d centre = turn.Rotate(up * -(ground + floor) + south * PadDistance);
         // The same ground as in flight, which also keeps the woods off the site and out of the hall.
-        var look = services.Content.Get<PlanetAppearance>("planets", body.Name.ToLowerInvariant());
+        var look = Game.Client.Flight.FlightView.AppearanceOf(services.Content, body);
         return new(body.Name, centre, turn, body.Radius, look) { Ground = BodyGround.Of(body, look, world, null) };
     }
 
