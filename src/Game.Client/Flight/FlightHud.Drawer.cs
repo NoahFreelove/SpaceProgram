@@ -21,6 +21,8 @@ internal sealed partial class FlightHud
     private Drawer _drawer;
     /// <summary>Fourth tab, for flights that belong to a campaign.</summary>
     internal DrawerPage? Programme { get; set; }
+    /// <summary>Instruments that would find something new if they were used here and now.</summary>
+    internal int Readings { get; set; }
 
     internal void ToggleDrawer(Drawer tab) => _drawer = _drawer == tab ? Drawer.None : tab;
 

@@ -69,7 +69,9 @@ internal sealed partial class CareerFlight : IFlightCompanion
 
     private void Refresh()
     {
-        var hud = _screen.Hud; if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; return; }
+        var hud = _screen.Hud; hud.Readings = Campaign.State.Flight is null ? 0 : Campaign.Experiments(_screen.Session).Count(o => o.Blocked.Length == 0 && o.Value >= .05);
+        if (hud.Coach is { } coach) coach.Measurable = hud.Readings > 0;
+        if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; return; }
         hud.ObjectivesTitle = mission.Title;
         // Parts of a combined goal are listed below it only while they are what matters.
         hud.Objectives = Campaign.Checklist(mission.Id).Where(o => o.Depth <= 1).Select(o =>

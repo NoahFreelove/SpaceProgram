@@ -13,10 +13,10 @@ internal sealed partial class FlightHud
 {
     private void DrawObjectives(Vector2 topRight)
     {
-        if (Objectives.Count == 0) return;
-        const float width = 280;
+        if (Objectives.Count == 0 && Programme is null) return;
+        const float width = 280, foot = 34;
         var lines = Objectives.Select(o => (Text: Fonts.Small.Wrap(o.Text, width - 56), o.Done)).ToArray();
-        float height = 42 + lines.Sum(l => l.Text.Count * 16 + 8);
+        float height = 42 + lines.Sum(l => l.Text.Count * 16 + 8) + (Programme is null ? 0 : foot);
         var min = new Vector2(topRight.X - width, topRight.Y);
         var canvas = Kit.BeginPanel("objectives", min, new(width, height), ObjectivesTitle); float y = min.Y + 36;
         bool first = true;
@@ -32,6 +32,13 @@ internal sealed partial class FlightHud
                 y += 16;
             }
             y += 8;
+        }
+        if (Programme is { } page)
+        {
+            // The only way in used to be a key that nothing on the screen named.
+            ImGui.SetCursorScreenPos(new(min.X + 12, min.Y + height - foot - 2)); string found = Readings == 1 ? "1 reading to take" : $"{Readings} readings to take";
+            if (Kit.Button($"{(Readings > 0 ? found : page.Title)}  ·  {KeyOf(GameAction.Programme)}###programme", new(width - 24, 26), Readings > 0 ? ButtonKind.Primary : ButtonKind.Normal))
+                ToggleDrawer(Drawer.Programme);
         }
         Kit.EndPanel();
     }
