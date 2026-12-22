@@ -15,9 +15,9 @@ namespace Game.Client.Capture;
 internal static partial class CaptureScenes
 {
     /// <summary>A career flight with the Pantry already up there: two real launches, both starting in orbit.</summary>
-    private static FlightScreen Neighbours(GameServices s, double higher, double waitDays, string visitor = "calling-card")
+    private static FlightScreen Neighbours(GameServices s, double higher, double waitDays, string visitor = "calling-card", Career? career = null)
     {
-        var career = Fresh(s); var c = career.Campaign; c.State.Funds = 2e6; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+        career ??= Fresh(s); var c = career.Campaign; c.State.Funds = 2e6; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
         foreach (string id in new[] { "opening", "act-1" }) career.MarkSeen(id);
         c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Orbit, o.VesselName, o.Site);
         var store = c.BeginFlight(new(c.Content.Parts.Catalog.Build(s.Content.Get<CraftDesign>("crafts", "pantry")), "Pantry")); StageAll(store, 0);
@@ -28,6 +28,23 @@ internal static partial class CaptureScenes
             design) is { } problem) throw new InvalidOperationException(problem);
         career.Waiting.Clear(); var screen = CareerFlow.FlightScreenFor(s, career); StageAll(screen.Session, 2); screen.Session.ToggleSolarPanels();
         Tick(c, screen.Session, 100); return screen;
+    }
+    /// <summary>The day the door is ready: nothing else on offer.</summary>
+    private static Career Errand(GameServices s)
+    {
+        var career = Fresh(s); var c = career.Campaign; c.State.Act = 2; c.State.Active.Clear();
+        foreach (var m in c.Content.Missions.Values.Where(m => m.Act <= 2 && m.Id != "a-cup-of-sugar")) c.State.Completed[m.Id] = new(0, m.Title, m.Reward, 0,
+            1);
+        career.MarkSeen("act-2"); career.Save(); return career.Store.Read(s.Content, career.Folder);
+    }
+    /// <summary>Back at the desk with the pair still up there.</summary>
+    private static Career Moored(GameServices s)
+    {
+        var career = Errand(s); foreach (string id in career.Campaign.Content.Tech.Keys) career.State.Tech.Add(id); career.State.Funds = 2e6;
+        var f = Neighbours(s, 140000, 1.3, career: career); Beside(f, "Pantry", "door", .5, .02, .02, .01, .05, .2);
+        f.Session.Controls.Sas = SasMode.Dock;
+        for (int i = 0; i < 3000 && f.Session.DockedHere.Count == 0; i++) Tick(career.Campaign, f.Session, 1);
+        career.EndFlight(); career.Waiting.Clear(); return career;
     }
     private static void Tick(Campaign c, FlightSession f, int ticks) { for (int i = 0; i < ticks; i++) { f.Tick(); c.Observe(f); } }
 
@@ -97,6 +114,9 @@ internal static partial class CaptureScenes
         yield return new("meet-stop", s => { var f = Neighbours(s, 140000, 1.3); Ask(f, "Pantry"); Follow(f, p => p.Step == TripStep.Stop); return f; },
             Frames: 330);
         yield return new("meet-there", s => { var f = Neighbours(s, 140000, 1.3); Ask(f, "Pantry"); Follow(f, _ => false); return f; }, Frames: 330);
+        // The errand that asks for all this, and the room that says where a docked craft is.
+        yield return Visit("meet-errand", s => AtHome(s, Errand(s)), 190, "click door1", "wait 60");
+        yield return Visit("docked-room", s => AtHome(s, Moored(s)), 160, "click door5", "wait 60");
         yield return new("meet-list", s => { var f = Neighbours(s, 140000, 1.3); f.PlanTrip(); return f; });
         yield return new("dock-far", s => Near(s, "door", 38, 9, -6, .5, .6, .4, f => { f.Session.Controls.Sas = SasMode.Hold; Look(f, 60, 1.2, .2); }));
         yield return new("dock-near", s => Near(s, "door", 9, 1.6, .8, .06, .3, .25));

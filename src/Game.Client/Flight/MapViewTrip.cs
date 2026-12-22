@@ -336,7 +336,7 @@ internal sealed partial class MapView : IDisposable
     /// <summary>How the craft's orbit and the target's lie to each other: what a pilot has to change to get there.</summary>
     private void DrawTargetPanel(FlightSession session, FlightHud hud, double now)
     {
-        if (!hud.Visible || session.TargetInfo is not { } target || target.Body == session.Vessel.Parent) return; var calendar = hud.CalendarOf(session); var rows = new List<(string Label, string Value, Vector4? Color)> { ("Distance", Format.Distance(target.Distance), null) };
+        if (!hud.Visible || hud.MapPanelsBottom is not { } floor || session.TargetInfo is not { } target || target.Body == session.Vessel.Parent) return; var calendar = hud.CalendarOf(session); var rows = new List<(string Label, string Value, Vector4? Color)> { ("Distance", Format.Distance(target.Distance), null) };
         if (target.Parent == session.Vessel.Parent && target.Orbit is { } its && session.Telemetry.Orbit is { } o)
             rows.Add(("Tilt between orbits", Format.Degrees(Math.Acos(Math.Clamp(Engine.Core.Vec3d.Dot(Normal(o.Elements), Normal(its)), -1, 1))), null));
         if (Arrival(target.Name) is { } leg)
@@ -348,7 +348,7 @@ internal sealed partial class MapView : IDisposable
         {
             rows.Add(("Nearest", Format.Distance(a.Distance), Theme.Target)); rows.Add(("That is in", calendar.Duration(a.TimeSeconds - now), null)); rows.Add(("Speed past it", $"{Format.Speed(a.RelativeSpeed)} m/s", null));
         }
-        var size = new Vector2(252, 38 + rows.Count * 20); var min = new Vector2(ImGui.GetIO().DisplaySize.X - 14 - size.X, hud.MapPanelsBottom - 10 - size.Y); var canvas = Kit.BeginPanel("map-target", min, size); float x = min.X + 14, y = min.Y + 32;
+        var size = new Vector2(252, 38 + rows.Count * 20); var min = new Vector2(ImGui.GetIO().DisplaySize.X - 14 - size.X, floor - 10 - size.Y); var canvas = Kit.BeginPanel("map-target", min, size); float x = min.X + 14, y = min.Y + 32;
         Icons.Draw(canvas, Icon.Target, new(x + 7, min.Y + 16), 7, Theme.Color(Theme.Target)); canvas.Text(Fonts.Strong, new(x + 22, min.Y + 16), Fonts.Strong.Fit(target.Name, 170), Theme.Color(Theme.Target), new(0, .5f));
         if (Kit.Hit("map-untarget", new(min.X + size.X - 30, min.Y + 5), new(22, 22), out _, out float glow, "Clear the target")) session.Target = null;
         Icons.Draw(canvas, Icon.Close, new(min.X + size.X - 19, min.Y + 16), 5.5f, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));

@@ -111,7 +111,7 @@ internal sealed partial class MapView
         if (_node >= session.Plan.Nodes.Count) return;
         var node = session.Plan.Nodes[_node]; var calendar = hud.CalendarOf(session); var size = new Vector2(296, 312);
         var screen = ImGui.GetIO().DisplaySize;
-        var min = new Vector2(screen.X - 14 - size.X, hud.MapPanelsBottom - 10 - size.Y);
+        var min = new Vector2(screen.X - 14 - size.X, (hud.MapPanelsBottom ?? 700) - 10 - size.Y);
         var canvas = Kit.BeginPanel("node", min, size, session.Plan.Nodes.Count > 1 ? $"Planned burn {_node + 1} of {session.Plan.Nodes.Count}"
             : "Planned burn");
         float x = min.X + 14, w = size.X - 28, y = min.Y + 34; Vec3d dv = node.DeltaVPnr; bool changed = false;

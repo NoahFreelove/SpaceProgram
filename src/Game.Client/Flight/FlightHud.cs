@@ -84,7 +84,7 @@ internal sealed partial class FlightHud(GameServices services)
         _toasts.Draw(Covered ? Canvas.Background : Canvas.Foreground, new(centre, (map ? 56 : 16) + TopInset), frameSeconds);
     }
     /// <summary>Top edge of the orbit panel; the map stacks its own panels above it.</summary>
-    internal float MapPanelsBottom { get; private set; } = 700;
+    internal float? MapPanelsBottom { get; private set; }
     /// <summary>How far down the map's panel on the left may reach.</summary>
     internal float MapSideBottom { get; private set; } = 480;
     private float Side(bool map) => map ? MapSide : 0;
