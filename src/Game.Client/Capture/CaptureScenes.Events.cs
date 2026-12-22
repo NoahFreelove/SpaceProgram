@@ -119,6 +119,7 @@ internal static partial class CaptureScenes
             new("watch-" + name, s => Stage(s, launch, set, until, f => { if (prompt) Look(f, 160, 6, 60); else f.WatchEvent(); }, set == "visitor"
                 ? 100 : 1, moment, after), Tick, 24);
         yield return Watched("prompt", LaunchKind.Pad, "first-light", "2", f => RockAltitude(f) < 34000, prompt: true);
+        yield return Watched("prompt-orbit", LaunchKind.Orbit, "first-light", "orbit-chase", f => RockAltitude(f) < 33000, prompt: true);
         yield return Watched("fireball", LaunchKind.Pad, "first-light", "2", f => RockAltitude(f) < 34000);
         yield return Watched("impact", LaunchKind.Pad, "first-light", "7", Struck, 260);
         yield return Watched("chase", LaunchKind.Orbit, "first-light", "orbit-chase", f => RockAltitude(f) < 33000);

@@ -50,6 +50,8 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
 
     public void On(FlightEvent e)
     { _staged |= e.Kind is FlightEventKind.StageSeparated or FlightEventKind.StageActivated; _measured |= e.Kind == FlightEventKind.ScienceCollected; }
+    /// <summary>A reading was taken from the science panel, which works the instruments without the craft hearing of it.</summary>
+    public void Took() => _measured = true;
     public void Dismiss() { if (Current is { } hint) Learn(hint); Current = null; }
 
     public void Update(FlightSession flight, bool mapOpen)
