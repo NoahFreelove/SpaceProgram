@@ -74,10 +74,10 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
         if (issues.Count > 0)
         {
             at.Y += 10; Kit.Caption(list, at, w, "Problems", Theme.Warning); at.Y += 22;
-            list.Text(Fonts.Small, at + new Vector2(0, 7), "What is listed here is left out. Everything else works, and the game goes on with its own version.", Theme.Color(Theme.Dim), new(0, .5f)); at.Y += 26;
+            list.Text(Fonts.Small, at + new Vector2(0, 7), "What is listed here was left out. The game uses its own version instead, or goes without.", Theme.Color(Theme.Dim), new(0, .5f)); at.Y += 26;
             foreach (var issue in issues.Take(MostShown))
             {
-                list.Text(Fonts.Strong, at + new Vector2(0, 8), Fonts.Strong.Fit($"{issue.PackId} \u00b7 {Relative(issue)}", w), Theme.Color(Theme.Text), new(0, .5f)); at.Y += 20;
+                list.Text(Fonts.Strong, at + new Vector2(0, 8), Fonts.Strong.Fit(Heading(issue), w), Theme.Color(Theme.Text), new(0, .5f)); at.Y += 20;
                 foreach (string line in Fonts.Small.Wrap(issue.Message, w)) { list.Text(Fonts.Small, at + new Vector2(0, 7), line, Theme.Color(Theme.Dim), new(0, .5f)); at.Y += 16; }
                 at.Y += 10;
             }
@@ -89,12 +89,12 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
         canvas.Text(Fonts.Small, new(min.X, foot - 8), Fonts.Small.Fit(UserPaths.Mods, size.X), Theme.Color(Theme.Text), new(0, .5f));
     }
 
-    /// <summary>Path inside the pack; the folder above it means nothing to a player.</summary>
-    private string Relative(ContentIssue issue)
+    /// <summary>The mod, and the file inside it; the folder above means nothing to a player.</summary>
+    private string Heading(ContentIssue issue)
     {
-        string? root = _content.Packs.Concat(_content.Idle).FirstOrDefault(p => p.Manifest.Id == issue.PackId)?.Directory;
-        if (root is not null && issue.Path != root && issue.Path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) return Path.GetRelativePath(root, issue.Path);
-        return Path.GetFileName(issue.Path) is { Length: > 0 } name ? name : issue.Path;
+        var pack = _content.Packs.Concat(_content.Idle).FirstOrDefault(p => p.Manifest.Id == issue.PackId); string who = pack?.Manifest.Name ?? issue.PackId;
+        string where = pack is not null && issue.Path.StartsWith(pack.Directory, StringComparison.Ordinal) ? Path.GetRelativePath(pack.Directory, issue.Path) : Path.GetFileName(issue.Path);
+        return where is "" or "." || where == issue.PackId ? who : $"{who} \u00b7 {where}";
     }
 }
 
