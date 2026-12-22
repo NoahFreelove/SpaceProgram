@@ -62,6 +62,20 @@ internal static class CampaignWorld
         foreach (string id in Sets.Keys) Write($"events/{id}.json", EventSet(id));
     }
 
+    /// <summary>The stand-in world plus one extra pack of content.</summary>
+    internal static ContentDatabase With(params (string Path, string Text)[] files)
+    {
+        string root = Directory.CreateTempSubdirectory("spaceprogram-rules-").FullName;
+        try
+        {
+            WriteWorld(root);
+            foreach (var (path, text) in files.Append(("pack.json", """{ "id": "zz-test", "name": "Test", "version": "1" }""")))
+            { string full = Path.Combine(root, "zz-test", path); Directory.CreateDirectory(Path.GetDirectoryName(full)!); File.WriteAllText(full, text); }
+            return ContentDatabase.LoadDefault(root);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     internal static Campaign New(ulong seed = 1) => Campaign.New(Content, seed);
     internal static CraftLoadout Stack(params string[] parts) { var catalog = new PartCatalog(Content); return CraftLoadout.FromStack(parts.Select(id => catalog[id]).ToArray()); }
 

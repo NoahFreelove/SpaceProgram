@@ -97,8 +97,12 @@ public sealed record FlightLogEntry(string Vessel, double LaunchedAt, double End
 
 public sealed record DialogueMemory(int Count, double LastPlayed);
 
-/// <summary>An event set the story has called for. It starts at the first launch after that, so that nothing is missed while a craft is being built.</summary>
-public sealed record StartedEvents(string Id, double CalledAt)
+/// <summary>A date the story has told the player about.</summary>
+public sealed record MarkedDate(string Name, double AtSeconds);
+
+/// <summary>An event set the story has called for. It starts at the first launch after that, so that nothing is missed while a craft is being built,
+/// unless the story said not to wait.</summary>
+public sealed record StartedEvents(string Id, double CalledAt, bool AtOnce = false)
 {
     public double? StartedAt { get; set; }
     /// <summary>Nothing in it is still to come.</summary>
@@ -125,6 +129,8 @@ public sealed record CampaignState
     public double NextGrantAt { get; set; }
     /// <summary>Grants paid since a flight last ended. The Treasury notices when nothing happens.</summary>
     public int QuietMonths { get; set; }
+    /// <summary>Grants paid since the career began; the books close every so many.</summary>
+    public int Months { get; set; }
     public double NextContractsAt { get; set; }
     /// <summary>Time spent flying at the controls, independent of warp. Paces dialogue.</summary>
     public double PlayedSeconds { get; set; }
@@ -144,6 +150,9 @@ public sealed record CampaignState
     public SortedDictionary<string, string> Flags { get; init; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, DialogueMemory> Dialogue { get; init; } = new(StringComparer.Ordinal);
     public SortedSet<string> Strategies { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>Everything that has been built, and whether it is running.</summary>
+    public SortedDictionary<string, bool> Facilities { get; init; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, MarkedDate> Dates { get; init; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, double> Statistics { get; init; } = new(StringComparer.Ordinal);
     public List<StartedEvents> Events { get; init; } = [];
     public SortedDictionary<string, VesselRecord> Vessels { get; init; } = new(StringComparer.Ordinal);
@@ -155,6 +164,8 @@ public sealed record CampaignState
     /// <summary>Save of the session in progress, when the campaign was saved in flight.</summary>
     public string? Session { get; set; }
 
+    /// <summary>Days left until a marked date. A date nobody has marked never comes.</summary>
+    internal double DaysUntil(string date) => Dates.TryGetValue(date, out var d) ? (d.AtSeconds - TimeSeconds) / Units.DaySeconds : double.PositiveInfinity;
     internal string Flag(string name) => Flags.GetValueOrDefault(name, "false");
     internal void Count(string statistic, double by = 1) => Statistics[statistic] = Statistics.GetValueOrDefault(statistic) + by;
     internal void Record(string statistic, double value) => Statistics[statistic] = Math.Max(Statistics.GetValueOrDefault(statistic), value);

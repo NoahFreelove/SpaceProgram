@@ -13,6 +13,7 @@ namespace Game.Core.Campaigns;
 /// <param name="NotMissions">Missions that must not be completed.</param>
 /// <param name="Active">Missions being worked on.</param>
 /// <param name="Flags">Story flags and their values; an unset flag equals <c>false</c>.</param>
+/// <param name="Facilities">Facilities that are running.</param>
 /// <param name="Visited">Bodies some craft of ours has reached.</param>
 /// <param name="Min">Lower bounds on named quantities (<see cref="Quantities"/>).</param>
 /// <param name="Max">Upper bounds, inclusive.</param>
@@ -24,11 +25,13 @@ namespace Game.Core.Campaigns;
 public sealed record Condition(string[]? Missions = null, string[]? NotMissions = null, string[]? Active = null,
     Dictionary<string, JsonElement>? Flags = null, string[]? Tech = null, string[]? Visited = null,
     Dictionary<string, double>? Min = null, Dictionary<string, double>? Max = null,
-    string? Body = null, string? Subject = null, string? Aboard = null, bool? Crewed = null, MissionKind? Kind = null)
+    string? Body = null, string? Subject = null, string? Aboard = null, bool? Crewed = null, MissionKind? Kind = null, string[]? Facilities = null)
 {
     /// <summary>Names usable in <c>min</c> and <c>max</c> besides campaign statistics.</summary>
     public static readonly IReadOnlySet<string> Quantities = new HashSet<string>(StringComparer.Ordinal)
     { "act", "funds", "science", "reputation", "days", "magnitude", "altitude", "speed", "crew", "missionSeconds", "onStaff" };
+    /// <summary>Followed by the id of a marked date: the days left until it, negative once it has passed.</summary>
+    internal const string Until = "until.";
 
     internal static string FlagText(JsonElement value) => value.ValueKind switch
     {
@@ -46,6 +49,7 @@ public sealed record Condition(string[]? Missions = null, string[]? NotMissions 
         if (NotMissions is not null && NotMissions.Any(state.Completed.ContainsKey)) return false;
         if (Active is not null && !Active.All(state.Active.ContainsKey)) return false;
         if (Tech is not null && !Tech.All(state.Tech.Contains)) return false;
+        if (Facilities is not null && !Facilities.All(f => state.Facilities.GetValueOrDefault(f))) return false;
         if (Visited is not null && !Visited.All(state.Visited.Contains)) return false;
         if (Flags is not null) foreach (var (name, value) in Flags) if (state.Flag(name) != FlagText(value)) return false;
         if (Min is not null) foreach (var (name, bound) in Min) if (!(Quantity(name, state, context) >= bound)) return false;
@@ -58,7 +62,7 @@ public sealed record Condition(string[]? Missions = null, string[]? NotMissions 
         "act" => state.Act, "funds" => state.Funds, "science" => state.Science, "reputation" => state.Reputation, "days" => state.TimeSeconds / Units.DaySeconds,
         "magnitude" => context.Magnitude, "altitude" => context.Telemetry?.AltitudeDatum ?? 0, "speed" => context.Telemetry?.SurfaceSpeed ?? 0,
         "crew" => context.Crew.Count, "missionSeconds" => context.MissionSeconds, "onStaff" => state.Crew.Values.Count(c => c.Status != CrewStatus.Lost),
-        _ => state.Statistics.GetValueOrDefault(name),
+        _ when name.StartsWith(Until, StringComparison.Ordinal) => state.DaysUntil(name[Until.Length..]), _ => state.Statistics.GetValueOrDefault(name),
     };
 }
 
@@ -75,9 +79,10 @@ public static class Triggers
     /// <summary>Raised between flights.</summary>
     public static readonly IReadOnlySet<string> Office = new HashSet<string>(StringComparer.Ordinal)
     { "campaignStarted", "actBegan", "missionAccepted", "missionCompleted", "missionFailed", "missionAbandoned", "choiceMade", "techUnlocked",
-      "crewHired", "crewLost", "crewInjured", "crewReturned", "crewPromoted", "fundsLow", "reliefGranted", "strategyAdopted", "monthPassed", "flightEnded" };
+      "crewHired", "crewLost", "crewInjured", "crewReturned", "crewPromoted", "fundsLow", "reliefGranted", "strategyAdopted", "monthPassed", "flightEnded",
+      "facilityOpened", "facilityClosed", "facilityDark", "yearEnd" };
 
-    /// <summary>Raised by a flight in progress.</summary>
+    /// <summary>Raised by a flight in progress. The universe does not wait for one: <c>worldEvent</c>, <c>bodyLost</c> and <c>eventsOver</c> also reach the office.</summary>
     public static readonly IReadOnlySet<string> Flight = new HashSet<string>(StringComparer.Ordinal)
     { "flightBegan", "ignition", "shutdown", "flameout", "stageSeparated", "liftoff", "touchdown", "damaged", "destroyed", "gearDeployed", "gearRetracted",
       "parachuteDeployed", "overheating", "maneuverComplete", "partFailed", "supersonic", "space", "orbit", "escape", "reentry", "enteredBody", "landed",

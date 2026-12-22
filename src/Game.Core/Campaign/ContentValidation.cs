@@ -32,6 +32,7 @@ public static class ContentValidation
         internal readonly List<ContentIssue> Found = [];
         private readonly HashSet<string> _missionIds = content.Entries("missions").Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         private readonly HashSet<string> _setFlags = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _dates = new(StringComparer.Ordinal);
         private readonly HashSet<string> _eventBodies = new(StringComparer.OrdinalIgnoreCase), _events = new(StringComparer.Ordinal);
         private static readonly HashSet<string> Statistics = new(StringComparer.Ordinal)
         { "flights", "fundsEarned", "fundsSpent", "scienceEarned", "missionsCompleted", "contractsCompleted", "missionsFailed", "bonusesMet", "reliefs", "crewLost", "vesselsLost",
@@ -46,7 +47,7 @@ public static class ContentValidation
         {
             foreach (var set in content.All<WorldEventSet>("events")) { CollectNames(JsonSerializer.SerializeToElement(set.Events)); foreach (var e in set.Events) if ((string?)e?["id"] is { } name) _events.Add(name); }
             foreach (string e in _events) _setFlags.Add("seen." + e);
-            foreach (var action in campaign.Missions.Values.Select(m => m.Json).Concat(campaign.Templates.Values).SelectMany(Actions)) if (action.Type == "setFlag") _setFlags.Add(action.Name!);
+            foreach (var action in campaign.Missions.Values.Select(m => m.Json).Concat(campaign.Templates.Values).SelectMany(Actions)) if (action.Type == "setFlag") _setFlags.Add(action.Name!); else if (action.Type == "markDate") _dates.Add(action.Id!);
             CheckEvents(); CheckMissions(); CheckTech(); CheckDialogue(); CheckTexts(); CheckOthers();
         }
 
@@ -79,13 +80,14 @@ public static class ContentValidation
         {
             foreach (var (id, mission) in campaign.Missions.Select(m => (m.Key, m.Value)).Concat(campaign.Templates.Values.SelectMany(Samples)))
             {
-                Speaker("missions", id, mission.Giver); When("missions", id, mission.Requires);
+                Speaker("missions", id, mission.Giver); When("missions", id, mission.Requires); When("missions", id, mission.Json.CompleteWhen);
+                if (mission.Json.Clock is { } clock) Events("missions", id, clock);
                 foreach (string body in mission.Everything.SelectMany(o => o.Bodies).Distinct(StringComparer.OrdinalIgnoreCase).Where(b => !KnownBody(b)))
                     Report("missions", id, $"unknown body \"{body}\"{(mission.Bodies.Contains(body, StringComparer.OrdinalIgnoreCase) ? "; the mission will not be offered" : "")}.");
                 foreach (var action in Actions(mission.Json)) Check("missions", id, action);
                 foreach (var choice in mission.Choices)
                 {
-                    When("missions", id, choice.When);
+                    When("missions", id, choice.When); Speaker("missions", id, choice.Speaker);
                     if (string.IsNullOrWhiteSpace(choice.Result)) Report("missions", id, $"choice \"{choice.Id}\" has no \"result\": the player would get no answer.");
                 }
                 foreach (var o in mission.Everything.SelectMany(Deep))
@@ -114,9 +116,11 @@ public static class ContentValidation
 
         private void Check(string category, string id, CampaignAction a)
         {
+            When(category, id, a.When);
             switch (a.Type)
             {
-                case "startEvents": Events(category, id, a.Id!); break;
+                case "openFacility" or "closeFacility" when !campaign.Facilities.ContainsKey(a.Id!): Report(category, id, Missing("facility", a.Id!, campaign.Facilities.Keys)); break;
+                case "startEvents" or "startEventsNow": Events(category, id, a.Id!); break;
                 case "unlockTech" when !campaign.Tech.ContainsKey(a.Id!): Report(category, id, Missing("tech", a.Id!, campaign.Tech.Keys)); break;
                 case "say" when campaign.Dialogue.All(d => d.Id != a.Id): Report(category, id, Missing("dialogue", a.Id!, campaign.Dialogue.Select(d => d.Id))); break;
                 case "joinCrew" when !campaign.Crew.ContainsKey(a.Id!): Report(category, id, Missing("crew member", a.Id!, campaign.Crew.Keys)); break;
@@ -135,9 +139,11 @@ public static class ContentValidation
             if (when is null) return;
             foreach (string m in (when.Missions ?? []).Concat(when.NotMissions ?? []).Concat(when.Active ?? [])) MissionRef(category, id, m);
             foreach (string t in when.Tech ?? []) if (!campaign.Tech.ContainsKey(t)) Report(category, id, Missing("tech", t, campaign.Tech.Keys));
+            foreach (string f in when.Facilities ?? []) if (!campaign.Facilities.ContainsKey(f)) Report(category, id, Missing("facility", f, campaign.Facilities.Keys));
             foreach (string b in when.Visited ?? []) if (!KnownBody(b)) Report(category, id, $"unknown body \"{b}\".");
             foreach (string q in (when.Min?.Keys ?? Enumerable.Empty<string>()).Concat(when.Max?.Keys ?? Enumerable.Empty<string>()))
-                if (!Condition.Quantities.Contains(q) && !Statistics.Contains(q)) Report(category, id, Missing("quantity", q, Condition.Quantities.Concat(Statistics)));
+                if (q.StartsWith(Condition.Until, StringComparison.Ordinal)) { if (!_dates.Contains(q[Condition.Until.Length..])) Report(category, id, Missing("date", q[Condition.Until.Length..], _dates)); }
+                else if (!Condition.Quantities.Contains(q) && !Statistics.Contains(q)) Report(category, id, Missing("quantity", q, Condition.Quantities.Concat(Statistics)));
             foreach (string f in when.Flags?.Keys ?? Enumerable.Empty<string>())
                 if (!_setFlags.Contains(f) && !((f.StartsWith("lost.", StringComparison.Ordinal) || f.StartsWith("found.", StringComparison.Ordinal)) && KnownBody(f[(f.IndexOf('.') + 1)..]))) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
             if (when.Aboard is { } person && !campaign.Crew.ContainsKey(person)) Report(category, id, Missing("crew member", person, campaign.Crew.Keys));
@@ -146,6 +152,7 @@ public static class ContentValidation
             {
                 "missionAccepted" or "missionCompleted" or "missionFailed" or "missionAbandoned" or "objectiveMet" or "objectiveFailed" or "objectivesComplete" => _missionIds,
                 "techUnlocked" => campaign.Tech.Keys, "crewHired" or "crewLost" or "crewInjured" or "crewReturned" or "crewPromoted" => campaign.Crew.Keys, "strategyAdopted" => campaign.Strategies.Keys,
+                "facilityOpened" or "facilityClosed" or "facilityDark" => campaign.Facilities.Keys,
                 "choiceMade" => campaign.Missions.Values.SelectMany(m => m.Choices).Select(c => c.Id), "flightEnded" => Outcomes, "science" => campaign.Experiments.Keys, "worldEvent" => _events, _ => null,
             };
             if (known is not null && !known.Contains(subject)) Report(category, id, Missing("subject", subject, known));
@@ -177,12 +184,13 @@ public static class ContentValidation
         private void CheckTexts()
         {
             foreach (var text in campaign.Texts.Values)
-                foreach (var p in text.Passages) { Speaker("texts", text.Id, p.Speaker); When("texts", text.Id, p.When); if (text.Id != "epitaphs") Placeholders("texts", text.Id, p.Text); }
+                foreach (var p in text.All) { Speaker("texts", text.Id, p.Speaker); When("texts", text.Id, p.When); if (text.Id != "epitaphs") Placeholders("texts", text.Id, p.Text); }
         }
         private void Placeholders(string category, string id, string text)
         {
             if (string.IsNullOrWhiteSpace(text)) { Report(category, id, "has an empty line."); return; }
-            try { ContractTemplates.Replace(text, key => key is "lost" or "vessel" or "days" or "years" || key.StartsWith("flag.", StringComparison.Ordinal) || Statistics.Contains(key) ? "" : null); }
+            try { ContractTemplates.Replace(text, key => key is "lost" or "vessel" or "days" or "years" || key.StartsWith("flag.", StringComparison.Ordinal)
+                || key.StartsWith(Condition.Until, StringComparison.Ordinal) && _dates.Contains(key[Condition.Until.Length..]) || Statistics.Contains(key) ? "" : null); }
             catch (InvalidDataException ex) { Report(category, id, ex.Message); }
         }
 
@@ -197,6 +205,7 @@ public static class ContentValidation
             foreach (var set in content.All<BiomeSet>("ground")) if (!MappedBody(set.Body)) Report("ground", set.Id, $"unknown body \"{set.Body}\".");
             foreach (var place in content.All<Game.Core.World.Place>("places")) if (!MappedBody(place.Body)) Report("places", place.Id, $"unknown body \"{place.Body}\".");
             foreach (var c in campaign.Crew.Values) { Speaker("crew", c.Id, c.Character); When("crew", c.Id, c.When); }
+            foreach (var f in campaign.Facilities.Values) { Speaker("facilities", f.Id, f.Speaker); When("facilities", f.Id, f.When); if (f.Body is { } b && !KnownBody(b)) Report("facilities", f.Id, $"unknown body \"{b}\"."); }
             foreach (var s in campaign.Strategies.Values) { Speaker("strategies", s.Id, s.Speaker); When("strategies", s.Id, s.When); }
             if (!_missionIds.Contains(campaign.Rules.StartMission)) Found.Add(new(ContentDatabase.CorePackId, "campaign", Missing("mission", campaign.Rules.StartMission, _missionIds)));
         }

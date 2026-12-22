@@ -32,6 +32,8 @@ public sealed class Mission
     public Reward Penalty => _json.Penalty ?? Reward.None;
     public MissionEstimate Estimate => _json.Estimate ?? new();
     public double DeadlineDays => _json.DeadlineDays;
+    /// <summary>What the programme has to pay on accepting.</summary>
+    public double Cost => _json.Cost;
     public bool AcrossFlights => _json.AcrossFlights;
     public bool Repeatable => _json.Repeatable;
     public IReadOnlyList<Objective> Objectives { get; }
@@ -70,6 +72,8 @@ public sealed class Mission
         if (json.Briefing is not { Length: > 0 }) errors.Add("\"briefing\" needs at least one paragraph.");
         if (json.Choices is { Length: > 0 } && objectives.Length > 0) errors.Add("a mission has either \"objectives\" or \"choices\", not both.");
         if (json.Choices is not { Length: > 0 } && objectives.Length == 0 && errors.Count == 0) errors.Add("needs \"objectives\" (or \"choices\" for a decision).");
+        if (json.OpensDays != 0 && json.Clock is null) errors.Add("\"opensDays\" needs a \"clock\": the event set it is counted from.");
+        if (json.Cost < 0) errors.Add("\"cost\" cannot be negative.");
         foreach (var action in new[] { json.OnAccept, json.OnComplete, json.OnFail }.Concat((json.Choices ?? []).Select(c => c.Actions)).SelectMany(a => a ?? []))
             if (Campaign.ProblemWith(action) is { } problem) errors.Add(problem);
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));

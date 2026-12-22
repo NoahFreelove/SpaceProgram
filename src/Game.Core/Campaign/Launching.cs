@@ -50,7 +50,7 @@ internal static class Universe
     {
         string own = pad.Save(), name = pad.Active.VesselName; var content = pad.Content;
         var (root, padWorld) = Open(own); var (before, universe) = Open(Keep(world ?? own, world is null ? [] : Names(world).Except([name]).ToArray()));
-        universe = Advance(universe, elapsed, due, content, pad.World, out started, out long tick);
+        var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, pad.World); universe = Written(sim);
         // It arrives exactly as its own world had it: the same place on its path, at a later date.
         var craft = Take(padWorld, "Vessels", "Name", name); var orbit = craft["Orbit"]!; orbit["Epoch"] = (double)orbit["Epoch"]! + (tick - pad.Clock.TickCount) * FlightSession.TickSeconds;
         Array(universe, "Vessels").Add(craft); var crafts = Array(before, "crafts"); crafts.Add(Take(root, "crafts", "vesselName", name));
@@ -59,9 +59,9 @@ internal static class Universe
     }
 
     /// <summary>Opens this world with another of its craft at the controls.</summary>
-    internal static FlightSession Resume(ContentDatabase content, WorldDefinition definition, string world, string name, double elapsed, double flownSeconds)
+    internal static FlightSession Resume(ContentDatabase content, string world, string name, double elapsed, double flownSeconds)
     {
-        var (root, universe) = Open(world); universe = Advance(universe, elapsed, [], content, definition, out _, out long tick);
+        var (root, universe) = Open(world); var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; universe = Written(sim);
         var craft = Array(root, "crafts").First(c => (string?)c!["vesselName"] == name)!;
         root["active"] = name; root["plan"] = craft["plan"]?.DeepClone() ?? new JsonArray(); root["target"] = null; root["throttle"] = 0; root["requestedWarp"] = 1; root["paused"] = false;
         root["startTick"] = Math.Max(0, tick - (long)(flownSeconds / FlightSession.TickSeconds));
@@ -69,22 +69,37 @@ internal static class Universe
         return FlightSession.Load(content, Close(root, universe));
     }
 
-    private static JsonObject Advance(JsonObject world, double seconds, IEnumerable<string> due, ContentDatabase content, WorldDefinition definition, out IReadOnlyList<string> started, out long tick)
+    /// <summary>Lets time go by in a stored world with nobody at any controls.</summary>
+    /// <param name="flags">Raised first: what the story has said by the time the wait begins.</param>
+    internal static (string World, SaveGame.LoadResult After, IReadOnlyList<string> Started) Pass(string world, double elapsed, IEnumerable<string> flags,
+        IEnumerable<string> due, ContentDatabase content, WorldDefinition definition)
     {
-        var sim = SaveGame.Load(world.ToJsonString());
-        long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
-        for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++) if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
-        var joined = new List<string>(); foreach (string id in due) if (Join(sim, content.Get<WorldEventSet>("events", id), definition.Site().Body)) joined.Add(id);
-        started = joined; tick = sim.Clock.TickCount;
-        return JsonNode.Parse(SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController))!.AsObject();
+        var (root, universe) = Open(world); var sim = Advance(universe, elapsed, flags); var started = Join(sim, due, content, definition);
+        return (Close(root, Written(sim)), sim, started);
     }
 
-    /// <summary>Starts an event set in a running world, with its dates counted from now.</summary>
-    private static bool Join(SaveGame.LoadResult sim, WorldEventSet set, string home)
+    private static SaveGame.LoadResult Advance(JsonObject world, double seconds, IEnumerable<string>? flags = null)
     {
-        if (sim.BodyController.NBodyWindows.Count > 0) return false;
-        sim.BodyController.AddEvents(set.Build(sim.System, set.StartFor(sim.System[home], sim.Clock.CurrentSeconds)));
-        return true;
+        var sim = SaveGame.Load(world.ToJsonString());
+        if (sim.BodyController.Events is { } events) foreach (string flag in flags ?? []) if (!events.HasFlag(flag)) events.SetFlag(flag);
+        long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
+        for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++) if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
+        return sim;
+    }
+    private static JsonObject Written(SaveGame.LoadResult sim) => JsonNode.Parse(SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController))!.AsObject();
+
+    /// <summary>Starts event sets in a running world, with their dates counted from now. Returns those that could be:
+    /// none can while an n-body encounter is under way.</summary>
+    private static List<string> Join(SaveGame.LoadResult sim, IEnumerable<string> due, ContentDatabase content, WorldDefinition definition)
+    {
+        var joined = new List<string>();
+        foreach (string id in due)
+        {
+            if (sim.BodyController.NBodyWindows.Count > 0) break;
+            var set = content.Get<WorldEventSet>("events", id);
+            sim.BodyController.AddEvents(set.Build(sim.System, set.StartFor(sim.System[definition.Site().Body], sim.Clock.CurrentSeconds))); joined.Add(id);
+        }
+        return joined;
     }
 
     // ---- the save as text -------------------------------------------------

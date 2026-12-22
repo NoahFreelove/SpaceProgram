@@ -29,6 +29,12 @@ public sealed class CampaignContent
     internal IReadOnlyDictionary<string, MissionJson> Templates { get; }
     /// <summary>Story flags that some authored universe event listens for.</summary>
     internal IReadOnlyList<string> HeededFlags { get; }
+    /// <summary>What the newsroom says about each authored event.</summary>
+    internal IReadOnlyDictionary<string, string> Headlines { get; }
+    /// <summary>Things to keep running, in the order the bills are paid.</summary>
+    public IReadOnlyDictionary<string, FacilityDefinition> Facilities { get; }
+    /// <summary>Missions whose dates are counted from an event set.</summary>
+    internal IReadOnlyList<Mission> Dated { get; }
     internal IReadOnlyDictionary<string, DialogueDefinition[]> DialogueByTrigger { get; }
     private readonly HashSet<string> _bodies;
 
@@ -42,6 +48,8 @@ public sealed class CampaignContent
         Crew = Index(Load<CrewDefinition>("crew"), c => c.Id); Texts = Index(Load<TextDefinition>("texts"), t => t.Id);
         Parts = new(database, Rules, Tech.Values);
         HeededFlags = Load<WorldEventSet>("events").SelectMany(s => s.Events.OfType<JsonObject>()).SelectMany(e => TriggersOf(e).Select(t => (string?)t["flag"]).Append((string?)e["unlessFlag"])).OfType<string>().Distinct().ToArray();
+        Headlines = Load<WorldEventSet>("events").SelectMany(s => s.Headlines ?? []).GroupBy(h => h.Key).ToDictionary(g => g.Key, g => g.First().Value.Text, StringComparer.Ordinal);
+        Facilities = Index(Load<FacilityDefinition>("facilities").OrderBy(f => f.Order), f => f.Id);
         Dialogue = Load<DialogueDefinition>("dialogue", CheckDialogue);
         DialogueByTrigger = Dialogue.GroupBy(d => d.On).ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.Priority).ToArray(), StringComparer.Ordinal);
 
@@ -54,7 +62,7 @@ public sealed class CampaignContent
             }
             catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or FormatException or NullReferenceException)
             { templates.Remove(entry.Id); foreach (string line in ex.Message.Split('\n')) database.ReportIssue(entry, line); }
-        Missions = missions; Templates = templates;
+        Missions = missions; Templates = templates; Dated = missions.Values.Where(m => m.Json.Clock is not null).ToArray();
     }
 
     private static Dictionary<string, T> Index<T>(IEnumerable<T> items, Func<T, string> id) => items.ToDictionary(id, StringComparer.Ordinal);

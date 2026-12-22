@@ -86,8 +86,15 @@ public sealed partial class Campaign
 
     public IReadOnlyList<Mission> ActiveMissions => State.Active.Keys.Select(Find).OfType<Mission>().OrderBy(m => m.Kind).ThenBy(m => m.Order).ToArray();
 
-    private bool IsOpen(Mission m) => !State.Active.ContainsKey(m.Id) && !State.Closed.Contains(m.Id) && (m.Repeatable || !State.Completed.ContainsKey(m.Id))
+    private bool IsOpen(Mission m) => InSeason(m) && !State.Active.ContainsKey(m.Id) && !State.Closed.Contains(m.Id) && (m.Repeatable || !State.Completed.ContainsKey(m.Id))
         && m.Bodies.All(Reachable) && (State.Opened.Contains(m.Id) || !m.Json.Hidden && m.Act <= State.Act && (m.Requires?.Holds(State, TriggerContext.About("")) ?? true));
+
+    /// <summary>When day 0 of a dated mission was; null while its events have not begun, or if it has none.</summary>
+    private double? DayZero(Mission m)
+    { if (m.Json.Clock is { } clock) foreach (var e in State.Events) if (e.Id == clock) return e.StartedAt; return null; }
+    private double? OpensAt(Mission m) => DayZero(m) + m.Json.OpensDays * Units.DaySeconds;
+    private double? DueAt(Mission m) => m.DeadlineDays > 0 ? DayZero(m) + m.DeadlineDays * Units.DaySeconds : null;
+    private bool InSeason(Mission m) => m.Json.Clock is null || (OpensAt(m) <= State.TimeSeconds || OpensAt(m) is null && m.Json.OpensDays <= 0) && !(DueAt(m) <= State.TimeSeconds);
 
     private bool Reachable(string body) => (Content.HasBody(body) || Known("found.", body)) && !Known("lost.", body);
     private bool Known(string prefix, string body) => State.Flags.Keys.Any(k => k.Length == prefix.Length + body.Length && k.StartsWith(prefix, StringComparison.Ordinal) && k.EndsWith(body, StringComparison.OrdinalIgnoreCase));
@@ -95,10 +102,15 @@ public sealed partial class Campaign
     private void Find(IEnumerable<string> bodies)
     { foreach (string b in bodies) if (!Content.HasBody(b) && State.Flags.TryAdd("found." + b, "true")) Changed(); }
 
+    /// <summary>Whether a mission is on offer and its <see cref="Mission.Cost"/> can be met.</summary>
+    public bool CanAccept(string id) => AvailableMissions.FirstOrDefault(m => m.Id == id) is { } m && State.Funds >= m.Cost;
+
     public void Accept(string id)
     {
         var mission = AvailableMissions.FirstOrDefault(m => m.Id == id) ?? throw new InvalidOperationException($"Mission \"{id}\" is not on offer.");
-        State.Active[id] = new(id, State.TimeSeconds, mission.DeadlineDays > 0 ? State.TimeSeconds + mission.DeadlineDays * Units.DaySeconds : null);
+        if (State.Funds < mission.Cost) throw new InvalidOperationException($"{mission.Title} costs {Units.Count(mission.Cost)} {Content.Rules.Currency.Name}; the account holds {Units.Count(Math.Floor(State.Funds))}.");
+        State.Active[id] = new(id, State.TimeSeconds, mission.Json.Clock is not null ? DueAt(mission) : mission.DeadlineDays > 0 ? State.TimeSeconds + mission.DeadlineDays * Units.DaySeconds : null);
+        Spend(mission.Cost);
         if (State.Flight is { } flight && mission.Root is not null) AttemptFor(mission, flight.Vessel);
         Pay(mission.Advance); Changed();
         Notice(new(NoticeKind.MissionAccepted, mission.Title, mission.Advance.Funds, id));
@@ -107,13 +119,14 @@ public sealed partial class Campaign
         Settle();
     }
 
-    /// <summary>Whether a mission can be handed back: its advance has to be returned in full.</summary>
-    public bool CanAbandon(string id) => State.Active.ContainsKey(id) && Find(id) is { } mission && (mission.Kind == MissionKind.Contract || State.Funds >= mission.Advance.Funds);
+    /// <summary>Whether a mission can be handed back: its advance has to be returned in full, and what we paid for ourselves is ours to finish.</summary>
+    public bool CanAbandon(string id) => State.Active.ContainsKey(id) && Find(id) is { Cost: <= 0 } mission && (mission.Kind == MissionKind.Contract || State.Funds >= mission.Advance.Funds);
 
     /// <summary>Hands a mission back: the advance is returned and contracts cost some goodwill.</summary>
     public void Abandon(string id)
     {
         if (!State.Active.ContainsKey(id) || Find(id) is not { } mission) throw new InvalidOperationException($"Mission \"{id}\" is not active.");
+        if (mission.Cost > 0) throw new InvalidOperationException("The money for this one is already spent.");
         if (!CanAbandon(id)) throw new InvalidOperationException($"The advance of {Units.Count(mission.Advance.Funds)} {Content.Rules.Currency.Name} has to go back first.");
         State.Active.Remove(id);
         Take(mission.Advance.Funds);
@@ -146,20 +159,20 @@ public sealed partial class Campaign
         State.Active.Remove(mission.Id);
         var paid = mission.Reward; int met = 0;
         foreach (var bonus in mission.Bonus) if (slots?[bonus.Objective.Slot].Done == true) { paid += bonus.Reward; met++; }
-        if (mission.Kind == MissionKind.Contract) { paid = paid with { Funds = paid.Funds * Policy(s => s.Funds) }; State.Count("contractsCompleted"); }
+        if (mission.Kind == MissionKind.Contract) { paid = paid with { Funds = paid.Funds * Effect(s => s.Funds) }; State.Count("contractsCompleted"); }
         var before = State.Completed.GetValueOrDefault(mission.TemplateId);
         State.Completed[mission.TemplateId] = new(State.TimeSeconds, mission.Title, paid, met, (before?.Times ?? 0) + 1, choice);
         State.Count("missionsCompleted"); if (met > 0) State.Count("bonusesMet", met);
         State.Flight?.Completed.Add(mission.Id);
         Pay(paid); Drop(mission.Id); Changed();
         Notice(new(NoticeKind.MissionCompleted, mission.Title, paid.Funds, mission.Id));
-        Run(mission.Json.OnComplete);
+        Run(mission.Json.OnComplete, TriggerContext.About(mission, met));
         Trigger("missionCompleted", TriggerContext.About(mission, met));
     }
 
     private void Fail(Mission mission)
     {
-        State.Active.Remove(mission.Id);
+        State.Active.Remove(mission.Id); if (mission.Json.Clock is not null) State.Closed.Add(mission.Id);
         Take(mission.Penalty.Funds); if (mission.Penalty.Reputation != 0) AddReputation(-Math.Abs(mission.Penalty.Reputation));
         State.Count("missionsFailed"); Drop(mission.Id); Changed();
         Notice(new(NoticeKind.MissionFailed, mission.Title, -mission.Penalty.Funds, mission.Id));
@@ -190,29 +203,40 @@ public sealed partial class Campaign
 
     // ---- story actions --------------------------------------------------
 
+    private static readonly string[] ActionTypes = ["setFlag", "addFunds", "addScience", "addReputation", "advanceDays", "setAct", "startEvents", "startEventsNow", "unlockTech", "say", "joinCrew",
+        "unlockMission", "completeMission", "cancelMission", "bringHome", "openFacility", "closeFacility", "markDate"];
     /// <summary>Checks an action's shape; null when it is well formed.</summary>
     internal static string? ProblemWith(CampaignAction a) => a.Type switch
     {
         "setFlag" => string.IsNullOrEmpty(a.Name) ? "action setFlag needs a \"name\"." : null,
         "addFunds" or "addScience" or "addReputation" or "advanceDays" or "setAct" => a.Amount == 0 ? $"action {a.Type} needs an \"amount\"." : null,
-        "startEvents" or "unlockTech" or "say" or "joinCrew" or "unlockMission" or "completeMission" or "cancelMission" or "bringHome" => string.IsNullOrEmpty(a.Id) ? $"action {a.Type} needs an \"id\"." : null,
-        _ => $"unknown action \"{a.Type}\"{Fields.Guess(a.Type ?? "", ["setFlag", "addFunds", "addScience", "addReputation", "advanceDays", "setAct", "startEvents", "unlockTech", "say", "joinCrew", "unlockMission", "completeMission", "cancelMission", "bringHome"])}.",
+        "markDate" => string.IsNullOrEmpty(a.Id) || string.IsNullOrEmpty(a.Name) ? "action markDate needs an \"id\", a \"name\" and an \"amount\" of days from now." : null,
+        "startEvents" or "startEventsNow" or "unlockTech" or "say" or "joinCrew" or "unlockMission" or "completeMission" or "cancelMission" or "bringHome" or "openFacility" or "closeFacility" => string.IsNullOrEmpty(a.Id) ? $"action {a.Type} needs an \"id\"." : null,
+        _ => $"unknown action \"{a.Type}\"{Fields.Guess(a.Type ?? "", ActionTypes)}.",
     };
 
-    private void Run(IEnumerable<CampaignAction>? actions)
+    private void Run(IEnumerable<CampaignAction>? actions, TriggerContext? context = null)
     {
         foreach (var a in actions ?? [])
+        {
+            if (a.When is { } when && !when.Holds(State, context ?? TriggerContext.About(""))) continue;
             switch (a.Type)
             {
-                case "setFlag": State.Flags[a.Name!] = a.Value is { } v ? Condition.FlagText(v) : "true"; Changed(); break;
+                case "setFlag":
+                    // The world has to hear of it on the day it was said, not when somebody next looks up.
+                    bool heeded = Content.HeededFlags.Contains(a.Name!); if (heeded) CatchUp();
+                    State.Flags[a.Name!] = a.Value is { } v ? Condition.FlagText(v) : "true"; Changed(); if (heeded) CatchUp(true); break;
                 case "addFunds": if (a.Amount > 0) Pay(new(a.Amount)); else Take(-a.Amount); break;
                 case "addScience": Pay(new(0, a.Amount)); break;
                 case "addReputation": AddReputation(a.Amount); break;
                 case "advanceDays": AdvanceTo(State.TimeSeconds + a.Amount * Units.DaySeconds); break;
                 case "setAct": State.Act = Math.Max(State.Act, (int)a.Amount); Changed(); Notice(new(NoticeKind.Act, $"Act {State.Act}", State.Act)); Trigger("actBegan", TriggerContext.About(State.Act.ToString(), State.Act)); break;
-                case "startEvents":
+                case "markDate": State.Dates[a.Id!] = new(a.Name!, State.TimeSeconds + a.Amount * Units.DaySeconds); break;
+                case "openFacility": if (Content.Facilities.ContainsKey(a.Id!)) { State.Facilities[a.Id!] = true; Changed(); } break;
+                case "closeFacility": if (State.Facilities.ContainsKey(a.Id!)) { State.Facilities[a.Id!] = false; Changed(); } break;
+                case "startEvents" or "startEventsNow":
                     if (Content.Database.Find("events", a.Id!) is null || State.Events.Any(e => e.Id == a.Id)) break;
-                    State.Events.Add(new(a.Id!, State.TimeSeconds)); Notice(new(NoticeKind.Events, a.Id!, 0, a.Id!)); break;
+                    State.Events.Add(new(a.Id!, State.TimeSeconds, a.Type == "startEventsNow")); Notice(new(NoticeKind.Events, a.Id!, 0, a.Id!)); CatchUp(); break;
                 case "unlockTech": if (Content.Tech.ContainsKey(a.Id!) && State.Tech.Add(a.Id!)) { Changed(); Notice(new(NoticeKind.Tech, Content.Tech[a.Id!].Name, 0, a.Id!)); } break;
                 case "say": if (Content.Dialogue.FirstOrDefault(d => d.Id == a.Id) is { } line) Speak(line); break;
                 case "joinCrew": if (Content.Crew.TryGetValue(a.Id!, out var person) && !State.Crew.ContainsKey(person.Id)) Join(person); break;
@@ -221,6 +245,7 @@ public sealed partial class Campaign
                 case "bringHome": BringHome(a.Id!); break;
                 case "cancelMission": State.Active.Remove(a.Id!); State.Closed.Add(a.Id!); Changed(); break;
             }
+        }
     }
 
     /// <summary>A body is gone. Work that was about it goes with it, at nobody's expense.</summary>
@@ -228,6 +253,7 @@ public sealed partial class Campaign
     {
         if (State.Flag("lost." + body) == "true") return;
         State.Flags["lost." + body] = "true"; Changed();
+        foreach (var f in Content.Facilities.Values) if (string.Equals(f.Body, body, StringComparison.OrdinalIgnoreCase)) State.Facilities.Remove(f.Id);
         foreach (string id in State.Contracts.Keys.Where(id => _contracts.TryGetValue(id, out var c) && !c.Bodies.All(Reachable) && !State.Active.ContainsKey(id)).ToArray()) Drop(id);
         foreach (var mission in ActiveMissions.Where(m => !m.Bodies.All(Reachable))) { State.Active.Remove(mission.Id); Drop(mission.Id); Notice(new(NoticeKind.MissionFailed, mission.Title, 0, mission.Id)); }
     }
@@ -249,9 +275,19 @@ public sealed partial class Campaign
         try
         {
             if (State.Contracts.Count == 0 && Content.Templates.Count > 0) DealContracts();
-            for (int guard = 0; guard < 32 && AvailableMissions.FirstOrDefault(m => m.Json.AutoAccept) is { } next; guard++) Accept(next.Id);
+            for (int guard = 0; guard < 32; guard++)
+                if (AvailableMissions.FirstOrDefault(m => m.Json.AutoAccept && State.Funds >= m.Cost) is { } next) Accept(next.Id);
+                else if (Overtaken() is { } done) Complete(done, null);
+                else break;
         }
         finally { _settling--; }
+    }
+    /// <summary>A mission the course of events has completed. In flight, its own objectives decide, bonuses and all.</summary>
+    private Mission? Overtaken()
+    {
+        foreach (string id in State.Active.Keys)
+            if (Find(id) is { Json.CompleteWhen: { } when } m && (State.Flight is null || m.Root is null) && when.Holds(State, TriggerContext.About(""))) return m;
+        return null;
     }
     internal void Changed() => _available = null;
     private void Notice(CampaignNotice n) => Noticed?.Invoke(n);
@@ -266,46 +302,63 @@ public sealed partial class Campaign
         AdvanceTo(State.TimeSeconds + seconds); Settle();
     }
 
+    /// <summary>The next moment a dated mission opens, or closes without anybody having taken it.</summary>
+    private double NextSeason()
+    {
+        double next = double.PositiveInfinity;
+        foreach (var m in Content.Dated)
+        {
+            if (OpensAt(m) is { } opens && opens > State.TimeSeconds) next = Math.Min(next, opens);
+            if (DueAt(m) is { } due && due > State.TimeSeconds) next = Math.Min(next, due);
+        }
+        return next;
+    }
+
     private void AdvanceTo(double time)
     {
         var rules = Content.Rules;
         // Whatever falls due inside a long wait happens in order, not all at the end.
         while (true)
         {
-            double due = Math.Min(State.NextGrantAt, State.NextContractsAt);
+            double season = NextSeason(), due = Math.Min(Math.Min(State.NextGrantAt, State.NextContractsAt), season);
             foreach (var m in State.Active.Values) if (m is { Fulfilled: false, DeadlineAt: { } d }) due = Math.Min(due, d);
             foreach (var c in State.Crew.Values) if (c.Status == CrewStatus.Injured) due = Math.Min(due, c.ReadyAt);
             if (due > time) break;
+            // An offer nobody took by its date is an answer too. Looked up before the clock reaches it, while it is still open.
+            var missed = due == season ? AvailableMissions.Where(m => DueAt(m) <= due).ToArray() : [];
             State.TimeSeconds = Math.Max(State.TimeSeconds, due);
-            if (State.NextGrantAt <= State.TimeSeconds)
-            {
-                State.NextGrantAt += rules.MonthDays * Units.DaySeconds;
-                Pay(new(MonthlyGrant)); State.QuietMonths++; Trigger("monthPassed", TriggerContext.About("", State.QuietMonths));
-            }
+            if (State.NextGrantAt <= State.TimeSeconds) { State.NextGrantAt += rules.MonthDays * Units.DaySeconds; PassMonth(); }
             if (State.NextContractsAt <= State.TimeSeconds) DealContracts();
             foreach (var c in State.Crew.Values) if (c.Status == CrewStatus.Injured && c.ReadyAt <= State.TimeSeconds) { c.Status = CrewStatus.Ready; Trigger("crewReturned", TriggerContext.About(c.Id)); }
             foreach (string id in State.Active.Values.Where(m => !m.Fulfilled && m.DeadlineAt <= State.TimeSeconds).Select(m => m.Id).ToArray())
                 if (Find(id) is { } mission) Fail(mission); else State.Active.Remove(id);
+            foreach (var mission in missed) Fail(mission);
+            if (due == season) { Changed(); Settle(); }
         }
-        State.TimeSeconds = Math.Max(State.TimeSeconds, time);
+        State.TimeSeconds = Math.Max(State.TimeSeconds, time); CatchUp();
     }
 
-    /// <summary>The next grant. A long silence costs most of it, so waiting is not a business model, whether at a desk or on the way to Sable.</summary>
-    public double MonthlyGrant => Math.Round((Content.Rules.GrantBase + Content.Rules.GrantPerReputation * State.Reputation) * (State.QuietMonths < Content.Rules.GrantMonths ? 1 : Content.Rules.QuietGrant));
+    /// <summary>How busy the place is. After a long silence everybody goes part time: the grant, the bills and whatever they buy all shrink alike,
+    /// so waiting is neither a business nor a ruin, whether at a desk or on the way to Sable.</summary>
+    private double Pace => State.QuietMonths < Content.Rules.GrantMonths ? 1 : Content.Rules.QuietGrant;
+    /// <summary>The next grant, before upkeep.</summary>
+    public double MonthlyGrant => Math.Round((Content.Rules.GrantBase + Content.Rules.GrantPerReputation * State.Reputation) * Pace);
 
     private void Pay(Reward r)
     {
         if (r.Funds != 0) { State.Funds += r.Funds; State.Count("fundsEarned", r.Funds); Notice(new(NoticeKind.Funds, "", r.Funds)); }
         if (r.Science != 0) AddScience(r.Science);
-        if (r.Reputation != 0) AddReputation(r.Reputation * (r.Reputation > 0 ? Policy(s => s.Reputation) : 1));
+        if (r.Reputation != 0) AddReputation(r.Reputation * (r.Reputation > 0 ? Effect(s => s.Reputation) : 1));
         Changed();
     }
     private void AddScience(double amount)
-    { amount *= Policy(s => s.Science); State.Science += amount; State.Count("scienceEarned", amount); Notice(new(NoticeKind.Science, "", amount)); Changed(); }
+    { amount *= Effect(s => s.Science); State.Science += amount; State.Count("scienceEarned", amount); Notice(new(NoticeKind.Science, "", amount)); Changed(); }
     private void AddReputation(double amount)
     { double before = State.Reputation; State.Reputation = Math.Clamp(before + amount, 0, 1000); Notice(new(NoticeKind.Reputation, "", State.Reputation - before)); Changed(); }
     /// <summary>Penalties can empty the account but never leave it owing.</summary>
     private void Take(double funds) { if (funds > 0) { double paid = Math.Min(funds, State.Funds); State.Funds -= paid; Notice(new(NoticeKind.Funds, "", -paid)); Changed(); } }
+
+    private void Spend(double funds) { if (funds > 0) { Take(funds); State.Count("fundsSpent", funds); } }
 
     /// <summary>Whether the comptroller can be asked to find money.</summary>
     public bool CanRequestRelief => State.Flight is null && State.Funds < Content.Rules.ReliefBelow * State.Act;
@@ -322,7 +375,9 @@ public sealed partial class Campaign
 
     // ---- policy and tech ------------------------------------------------
 
-    private double Policy(Func<StrategyDefinition, double> effect) => State.Strategies.Where(Content.Strategies.ContainsKey).Aggregate(1.0, (k, id) => k * effect(Content.Strategies[id]));
+    /// <summary>One multiplier from everything in force: the policy, and whatever is running.</summary>
+    private double Effect(Func<IStandingEffects, double> of) => State.Strategies.Where(Content.Strategies.ContainsKey).Select(id => (IStandingEffects)Content.Strategies[id])
+        .Concat(Running).Aggregate(1.0, (k, e) => k * of(e));
 
     public IReadOnlyList<StrategyDefinition> AvailableStrategies => Content.Strategies.Values.Where(s => !State.Strategies.Contains(s.Id) && (s.When?.Holds(State, TriggerContext.About("")) ?? true)).ToArray();
     /// <summary>Adopts a policy, dropping a current one when the limit is reached.</summary>

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -56,16 +57,40 @@ public enum CrewRole { Pilot, Engineer, Scientist }
 public sealed record CrewDefinition(string Id, string Name, CrewRole Role, string Bio = "", double HireCost = 8000, int Level = 0,
     bool Essential = false, bool OnStaff = false, string? Character = null, string? Epitaph = null, Condition? When = null);
 
+/// <summary>Multipliers that hold for as long as something is in force. 1 changes nothing.</summary>
+public interface IStandingEffects
+{
+    /// <summary>On contract pay.</summary>
+    double Funds { get; }
+    double Science { get; }
+    double Reputation { get; }
+    double CraftCost { get; }
+    double Recovery { get; }
+}
+
 /// <summary>A standing policy (category <c>strategies</c>). Multipliers default to 1.</summary>
 public sealed record StrategyDefinition(string Id, string Name, string Description, double ReputationCost = 0, double Funds = 1,
-    double Science = 1, double Reputation = 1, double CraftCost = 1, double Recovery = 1, Condition? When = null, string? Speaker = null);
+    double Science = 1, double Reputation = 1, double CraftCost = 1, double Recovery = 1, Condition? When = null, string? Speaker = null) : IStandingEffects;
+
+/// <summary>Something that has to be kept running, and paid for every month (category <c>facilities</c>).</summary>
+/// <param name="Cost">Price of building it, once.</param>
+/// <param name="Upkeep">Monthly bill while it runs. The first month is paid in advance.</param>
+/// <param name="Yield">What it brings in every month while it runs.</param>
+/// <param name="Body">Where it stands, if not at home. It is lost with that body.</param>
+/// <param name="When">When it can be built.</param>
+/// <param name="Locked">Shown instead of the description until then; without one it is not listed at all.</param>
+public sealed record FacilityDefinition(string Id, string Name, string Description, double Cost = 0, double Upkeep = 0, Reward? Yield = null,
+    double Funds = 1, double Science = 1, double Reputation = 1, double CraftCost = 1, double Recovery = 1,
+    string? Body = null, Condition? When = null, string Locked = "", string? Speaker = null, int Order = 100) : IStandingEffects;
 
 /// <summary>One conditional paragraph.</summary>
 public sealed record TextPassage(string Text, Condition? When = null, string? Speaker = null, string? Group = null);
 
 /// <summary>Longer prose assembled from what happened (category <c>texts</c>).</summary>
 /// <remarks>Passages appear in order. Of passages sharing a <c>group</c> only the first match is used.</remarks>
-public sealed record TextDefinition(string Id, TextPassage[] Passages, string Title = "");
+/// <param name="Closing">More passages for the end, so that others can add to <paramref name="Passages"/> without following the last word.</param>
+public sealed record TextDefinition(string Id, TextPassage[] Passages, string Title = "", TextPassage[]? Closing = null)
+{ internal IEnumerable<TextPassage> All => Passages.Concat(Closing ?? []); }
 
 public sealed record CurrencyDefinition(string Name = "crowns", string Symbol = "cr");
 
@@ -80,6 +105,9 @@ public sealed record PartPricing(Dictionary<string, double> PerDryKg, double Per
 /// <param name="ReliefBelow">The comptroller helps once funds fall below this, times the act.</param>
 /// <param name="ReliefTo">Relief tops funds up to this amount, times the act.</param>
 /// <param name="ReliefReputation">Reputation lost for each rescue.</param>
+/// <param name="YearMonths">Every so many grants the books are closed.</param>
+/// <param name="CarryOver">Money that may be kept past the end of the year, times the act.</param>
+/// <param name="Reclaim">Share of anything above that which goes back to the Treasury.</param>
 /// <param name="CrewSurvivalSpeed">Impact speed in m/s that a strapped-in crew survives.</param>
 /// <param name="BodyScience">Science multiplier per body.</param>
 /// <param name="CrewSeats">Seats of command parts that do not state their own, by size.</param>
@@ -88,13 +116,16 @@ public sealed record CampaignRules(string Id, string Name, string System, string
     double StartScience = 0, double StartReputation = 0, double MonthDays = 36,
     double GrantBase = 2000, double GrantPerReputation = 8, int GrantMonths = 6, double QuietGrant = .1, double ReliefBelow = 5000, double ReliefTo = 12000, double ReliefReputation = 5,
     double CrewSurvivalSpeed = 60, double InjuryDays = 30, double RecoveryNear = .95, double RecoveryFar = .4, double DamagedRecovery = .5,
-    int MaxContracts = 4, double ContractRefreshDays = 6, int MaxStrategies = 1, double AbandonReputation = 2);
+    int MaxContracts = 4, double ContractRefreshDays = 6, int MaxStrategies = 1, double AbandonReputation = 2,
+    int YearMonths = 12, double CarryOver = double.PositiveInfinity, double Reclaim = .5);
 
 /// <summary>Something the story does. Which fields apply depends on <paramref name="Type"/>:
 /// <c>setFlag</c> (name, value), <c>addFunds|addScience|addReputation|advanceDays</c> (amount), <c>setAct</c> (amount),
-/// <c>startEvents|unlockTech|say|joinCrew|unlockMission|completeMission|cancelMission</c> (id),
+/// <c>startEvents|startEventsNow|unlockTech|say|joinCrew|unlockMission|completeMission|cancelMission|openFacility|closeFacility</c> (id),
+/// <c>markDate</c> (id, name, amount in days from now),
 /// <c>bringHome</c> (id: a body whose stranded crews return).</summary>
-public sealed record CampaignAction(string Type, string? Id = null, string? Name = null, JsonElement? Value = null, double Amount = 0);
+/// <param name="When">Skipped unless this holds at that moment. Completing a mission counts its bonuses as <c>magnitude</c>.</param>
+public sealed record CampaignAction(string Type, string? Id = null, string? Name = null, JsonElement? Value = null, double Amount = 0, Condition? When = null);
 
 public sealed record Reward(double Funds = 0, double Science = 0, double Reputation = 0)
 {
@@ -108,7 +139,8 @@ public sealed record BonusDefinition(JsonObject Objective, Reward Reward);
 
 /// <summary>One answer to a question the story asks.</summary>
 /// <param name="Locked">Shown instead of the text while <paramref name="When"/> does not hold.</param>
-public sealed record ChoiceDefinition(string Id, string Label, string Text, CampaignAction[] Actions, Condition? When = null, string Locked = "", string Result = "");
+/// <param name="Speaker">Whoever argues for it.</param>
+public sealed record ChoiceDefinition(string Id, string Label, string Text, CampaignAction[] Actions, Condition? When = null, string Locked = "", string Result = "", string? Speaker = null);
 
 /// <summary>What an engineer would tell you before you started building.</summary>
 /// <param name="DeltaV">Total m/s for a sensible flight, including launch.</param>
@@ -119,9 +151,14 @@ public sealed record MissionEstimate(double DeltaV = 0, int Crew = 0, string Hin
 public enum MissionKind { Story, Program, Contract }
 
 /// <summary>Raw mission JSON (category <c>missions</c>); <see cref="Mission"/> is the compiled form.</summary>
+/// <param name="Cost">What the programme has to put up when it is accepted.</param>
+/// <param name="Clock">Event set whose start is day 0 for <paramref name="OpensDays"/> and <paramref name="DeadlineDays"/>,
+/// so that a date does not move because somebody was slow to sign.</param>
+/// <param name="CompleteWhen">Also completes the mission, at the office as well as in flight.</param>
 internal sealed record MissionJson(string Id, string Title, string Giver, string[] Briefing, string[]? Debrief = null, MissionKind Kind = MissionKind.Program,
     int Act = 1, int Order = 100, Condition? Requires = null, Reward? Advance = null, Reward? Reward = null, Reward? Penalty = null,
     JsonObject[]? Objectives = null, BonusDefinition[]? Bonus = null, JsonObject[]? Fail = null, ChoiceDefinition[]? Choices = null,
     CampaignAction[]? OnAccept = null, CampaignAction[]? OnComplete = null, CampaignAction[]? OnFail = null,
     bool AcrossFlights = false, double DeadlineDays = 0, double OfferDays = 0, double Weight = 1, bool Repeatable = false, bool AutoAccept = false, bool Hidden = false,
-    MissionEstimate? Estimate = null, JsonObject? Vary = null, string Summary = "");
+    MissionEstimate? Estimate = null, JsonObject? Vary = null, string Summary = "",
+    double Cost = 0, string? Clock = null, double OpensDays = 0, Condition? CompleteWhen = null);
