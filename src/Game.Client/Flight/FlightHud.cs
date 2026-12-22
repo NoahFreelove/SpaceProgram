@@ -10,9 +10,12 @@ namespace Game.Client.Flight;
 
 /// <summary>One line of dialogue or radio traffic.</summary>
 /// <param name="Role">Shown beside the name, e.g. "Flight Director".</param>
-/// <param name="Portrait">Reserved for a portrait asset; initials are drawn until there is one.</param>
+/// <param name="Portrait">Whose face to show when it is not <paramref name="Character"/>'s; strangers get their initials.</param>
 /// <param name="Seconds">How long it stays; 0 picks a comfortable reading time.</param>
-internal sealed record CommsMessage(string Speaker, string Text, string Role = "", string? Portrait = null, double Seconds = 0, string? Character = null);
+internal sealed record CommsMessage(string Speaker, string Text, string Role = "", string? Portrait = null, double Seconds = 0, string? Character = null)
+{
+    internal Expression Mood { get; init; }
+}
 
 /// <summary>What the HUD asks of the screen that hosts it: anything that leaves the flight or needs a question first.</summary>
 internal sealed record HudCommands(Action ShowSummary, Action Recover, Action<string> Remove);
@@ -100,8 +103,13 @@ internal sealed partial class FlightHud(GameServices services)
         float opacity = (float)Math.Min(Math.Clamp(_spoken / .25, 0, 1), Math.Clamp((Duration(m) - _spoken) / .4, 0, 1));
         min.X -= (1 - opacity) * 14; min.Y += 18;
         var canvas = Kit.BeginPanel("comms", min, new(width, height), opacity: opacity); Vector2 face = min + new Vector2(12, 12), box = new(60, 60);
-        canvas.Gradient(face, face + box, new(.19f, .26f, .35f, opacity), new(.09f, .125f, .18f, opacity), 4);
-        canvas.Text(Fonts.Number, face + box / 2, Initials(m.Speaker), Theme.Color(Theme.Accent, opacity), new(.5f, .5f));
+        if ((m.Portrait ?? m.Character) is { } who && Portrait.Known(who))
+            Portrait.Draw(canvas, face, box.X, who, new(m.Mood, _clock, _spoken < m.Text.Length / 34.0 ? Portrait.Talking(_spoken) : 0), opacity);
+        else
+        {
+            canvas.Gradient(face, face + box, new(.19f, .26f, .35f, opacity), new(.09f, .125f, .18f, opacity), 4);
+            canvas.Text(Fonts.Number, face + box / 2, Initials(m.Speaker), Theme.Color(Theme.Accent, opacity), new(.5f, .5f));
+        }
         canvas.Outline(face, face + box, Theme.Color(Theme.Line, opacity), 4);
         float x = min.X + 86, end = canvas.Text(Fonts.Strong, new(x, min.Y + 15), m.Speaker, Theme.Color(Theme.Accent, opacity));
         if (m.Role.Length > 0) canvas.Text(Fonts.Small, new(end + 8, min.Y + 15 + Fonts.Strong.CapHeight), m.Role, Theme.Color(Theme.Dim, opacity), new(0, 1));

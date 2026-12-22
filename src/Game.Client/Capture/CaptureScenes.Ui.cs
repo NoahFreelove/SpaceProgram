@@ -48,7 +48,7 @@ internal static partial class CaptureScenes
         {
             f.ToggleMap(); f.Map.FocusOn(f.Session, f.Session.System.Bodies.First(b => b.Parent is null).Name); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .9; f.Map.Settle(f.Session.System.Bodies.Where(b => b.Orbit is not null && b.Parent!.Parent is null).Max(b => b.Orbit!.Value.SemiMajorAxis) * 2.1);
         }));
-        yield return new("menu", s => new MainMenuScreen(s, SampleSaves(s)));
+        yield return new("menu", s => new MainMenuScreen(s, SampleSaves(s), SampleCareers(s)));
         yield return new("load", s => Over(s, (_, saves) => new SavesOverlay(saves)));
         yield return new("mods", s => Over(s, (_, _) => new ModsOverlay(s.Content)));
         yield return new("credits", s => Over(s, (_, _) => new CreditsOverlay(s.Content)));
@@ -66,7 +66,7 @@ internal static partial class CaptureScenes
             yield return new("navball-" + name, s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.Session.Controls.Sas = SasMode.Off; f.Session.Target = "Luna"; Turn(f.Session, heading, pitch, roll); f.Camera.Distance = 30; f.Camera.Pitch = .4; }), (screen, _) => ((FlightScreen)screen).FixedTick());
     }
 
-    private static MainMenuScreen Over(GameServices services, Func<MainMenuScreen, SaveStore, Overlay> overlay) { var saves = SampleSaves(services); var menu = new MainMenuScreen(services, saves); menu.Overlays.Push(overlay(menu, saves)); return menu; }
+    private static MainMenuScreen Over(GameServices services, Func<MainMenuScreen, SaveStore, Overlay> overlay) { var saves = SampleSaves(services); var menu = new MainMenuScreen(services, saves, SampleCareers(services)); menu.Overlays.Push(overlay(menu, saves)); return menu; }
 
     /// <summary>Invented saves in a scratch folder: pictures never show or touch the player's own.</summary>
     private static SaveStore SampleSaves(GameServices services)

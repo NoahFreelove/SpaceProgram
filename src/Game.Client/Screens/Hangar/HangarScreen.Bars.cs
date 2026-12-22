@@ -73,7 +73,7 @@ internal sealed partial class HangarScreen
     /// <summary>What is left after paying for the craft.</summary>
     private void DrawFunds(Canvas canvas, float right, float middle, double funds)
     {
-        double cost = Bench.Editor.Stats?.Cost ?? 0, left = funds - cost; var color = left < 0 ? Theme.Danger : Theme.Text;
+        double cost = Request.CostOf(Bench.Editor.Stats), left = funds - cost; var color = left < 0 ? Theme.Danger : Theme.Text;
         float start = right - Fonts.Number.Width(PartFacts.Money(Math.Abs(left)));
         canvas.Text(Fonts.Number, new(right, middle - 1), PartFacts.Money(Math.Abs(left)), Theme.Color(color), new(1, .5f));
         HangarGlyphs.Draw(canvas, Glyph.Funds, new(start - 14, middle), 8, Theme.Color(color, .8f));

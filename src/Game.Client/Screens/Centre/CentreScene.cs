@@ -1,0 +1,168 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Engine.Core;
+using Engine.Sim;
+using Game.Client.Flight;
+using Game.Core.Content;
+using Game.Core.Flight;
+using Game.Core.Vehicles;
+using Game.Craft;
+
+namespace Game.Client.Screens.Centre;
+
+/// <summary>Somewhere to go at the space centre.</summary>
+internal enum Place { Missions, Hangar, Research, Crew, Observatory, Office }
+
+/// <summary>Where the camera stands, in local site metres: +X east, +Y up, +Z south of the pad.</summary>
+/// <param name="Yaw">Radians; 0 looks north, positive steps east.</param>
+internal readonly record struct Viewpoint(Vector3 Focus, double Yaw, double Pitch, double Distance)
+{
+    internal static Viewpoint Blend(in Viewpoint a, in Viewpoint b, double t) =>
+        new(Vector3.Lerp(a.Focus, b.Focus, (float)t), a.Yaw + (b.Yaw - a.Yaw) * t, a.Pitch + (b.Pitch - a.Pitch) * t,
+        Math.Exp(Math.Log(a.Distance) + (Math.Log(b.Distance) - Math.Log(a.Distance)) * t));
+}
+
+/// <summary>The launch complex outside the window: a world with one craft on the pad, at the hour the career has reached.</summary>
+/// <remarks>Nothing here takes part in the campaign; the scene is thrown away when a flight begins.</remarks>
+internal sealed class CentreScene : IDisposable
+{
+    /// <summary>Footprints of the buildings that can be entered: centre, half size on the ground, height.</summary>
+    internal static readonly IReadOnlyDictionary<Place, (Vector3 Centre, Vector2 Half, float Height)[]> Buildings =
+        new Dictionary<Place, (Vector3, Vector2, float)[]>
+    {
+        [Place.Missions] = [(new(128, 0, -560), new(26, 12), 14)],
+        [Place.Hangar] = [(new(0, 0, -716), new(36, 48), 89)],
+        [Place.Research] = [(new(-300, 0, -585), new(26, 15), 16)],
+        [Place.Crew] = [(new(-352, 0, -520), new(24, 13), 14)],
+        [Place.Observatory] = [(new(-392, 0, -330), new(20, 20), 36)],
+        [Place.Office] = [(new(-190, 0, -560), new(32, 13), 16), (new(-190, 0, -520), new(12.5f, 12.5f), 15)],
+    };
+    private static readonly Dictionary<Place, Viewpoint> Visits = new()
+    {
+        [Place.Missions] = new(new(118, 8, -560), .55, .1, 88), [Place.Hangar] = new(new(0, 40, -700), .5, .06, 190),
+        [Place.Research] = new(new(-300, 8, -585), -.5, .13, 92),
+        [Place.Crew] = new(new(-352, 7, -520), -.35, .12, 84), [Place.Observatory] = new(new(-392, 20, -330), .75, -.02, 74),
+        [Place.Office] = new(new(-190, 8, -545), .35, .14, 96),
+    };
+    internal static readonly Viewpoint Overview = new(new(-285, 14, -352), -1.35, .125, 425);
+
+    private readonly GameServices _services; private readonly FlightView _view; private readonly FlightCamera _camera =
+        new() { FieldOfView = .80 }; private readonly LaunchSite _site; private readonly CelestialBody _body; private readonly Vec3d _origin; private readonly QuatD _frame;
+    private Viewpoint _from, _to; private double _travel = 1, _drift; private readonly double _spareSeconds;
+    internal FlightSession Session { get; }
+
+    internal CentreScene(GameServices services, Career career)
+    {
+        _services = services; _view = new(services); var world = career.Campaign.Content.World;
+        _site = world.Site(career.Campaign.Content.Rules.HomeSite);
+        Session = new(services.Content, world, Standing(services, career.Journal.LastCraft), LaunchKind.Pad, "On display", _site.Id);
+        _body = Session.System[_site.Body]; _spareSeconds = Session.Clock.CurrentSeconds;
+        Vec3d up = _site.BodyFixedDirection; _origin = up * _body.SurfaceRadiusAt(up);
+        _frame = FlightCameraFrame.Upright(up, Vec3d.UnitY); _from = _to = Overview;
+        ShowTime(career.State.TimeSeconds);
+    }
+
+    /// <summary>The craft launched last if its parts still exist, or the first ready-made one.</summary>
+    private static CraftLoadout Standing(GameServices services, CraftDesign? last)
+    {
+        foreach (var design in PartCatalog.StockCrafts(services.Content).OrderByDescending(d => d.Id == "firefly").Prepend(last)
+            .OfType<CraftDesign>())
+            try { return services.Parts.Build(design); } catch (System.IO.InvalidDataException) { }
+        return CraftLoadout.FromStack([services.Parts.Parts.First(p => p.IsCommand)]);
+    }
+
+    /// <summary>Moves the scene's clock on to a career time. It never goes back.</summary>
+    internal void ShowTime(double seconds)
+    {
+        long ticks = (long)((seconds + _spareSeconds) / FlightSession.TickSeconds) - Session.Clock.TickCount;
+        for (int guard = 0; ticks > 0 && guard < 5000; guard++)
+        {
+            long done = Session.Controller.Advance(Math.Min(ticks, 1_000_000)); if (done <= 0) break; ticks -= done;
+        }
+    }
+
+    /// <summary>Sine of the sun's height above the horizon at a career time.</summary>
+    internal double SunAt(double seconds)
+    {
+        double t = seconds + _spareSeconds; Vec3d up = _body.Rotation?.ToParentRelative(_site.BodyFixedDirection, t) ?? _site.BodyFixedDirection;
+        return Vec3d.Dot(up.Normalized(), (Session.System.Root.AbsolutePosition(t) - _body.AbsolutePosition(t)).Normalized());
+    }
+    /// <summary>The part of the day in a word. Clock time drifts against the sun over the year; people go by the window.</summary>
+    internal string HourAt(double seconds)
+    {
+        double sun = SunAt(seconds); bool rising = SunAt(seconds + 120) > sun;
+        return sun < -.12 ? "night"
+            : sun < .1 ? rising ? "dawn" : "dusk" : sun > .93 ? "midday" : rising ? "morning" : sun > .35 ? "afternoon" : "evening";
+    }
+    /// <summary>Next time after <paramref name="now"/> at which the sun has just cleared the horizon.</summary>
+    internal double NextMorning(double now, double daySeconds)
+    {
+        const double risen = .12; double step = daySeconds / 180; double before = SunAt(now + step);
+        for (int i = 2; i < 400; i++) { double t = now + step * i, sun = SunAt(t); if (before < risen && sun >= risen) return t; before = sun; }
+        return now + daySeconds;
+    }
+
+    // ---- the camera -----------------------------------------------------
+
+    internal void Visit(Place? place) => GoTo(place is { } p ? Visits[p] : Overview);
+    internal void GoTo(in Viewpoint to) { _from = Now; _to = to; _travel = 0; }
+    internal void Settle() => _travel = 1;
+    private Viewpoint Now => Viewpoint.Blend(_from, _to, Smooth(_travel));
+    private static double Smooth(double t) => t * t * t * (t * (6 * t - 15) + 10);
+
+    internal void Update(double seconds) { _travel = Math.Min(1, _travel + seconds / 1.5); _drift += seconds; _view.Tick(Session); }
+
+    internal void Draw()
+    {
+        var v = Now; double time = Session.Clock.CurrentSeconds;
+        var spin = _body.Rotation?.OrientationAt(time) ?? QuatD.Identity; Vec3d centre = _body.AbsolutePosition(time);
+        // The slow breathing of somebody standing at a window, not of a drone.
+        _camera.Yaw = v.Yaw + Math.Sin(_drift * .043) * .07;
+        _camera.Pitch = v.Pitch + Math.Sin(_drift * .031 + 1) * .012;
+        _camera.Distance = v.Distance * (1 + Math.Sin(_drift * .037) * .02);
+        _camera.Focus = World(v.Focus); _camera.Up = spin.Rotate(_site.BodyFixedDirection); _camera.Axis = _body.Rotation?.SpinAxis ?? Vec3d.UnitY;
+        Vec3d eye = _camera.Position - centre, fixedEye = (_body.Rotation?.ToBodyFixed(eye, time) ?? eye).Normalized();
+        double floor = _body.SurfaceRadiusAt(fixedEye) + 2.5;
+        if (eye.Length < floor) _camera.Focus += eye.Normalized() * (floor - eye.Length);
+        _view.Draw(Session, _camera, 1, false); _view.Finish();
+    }
+
+    private readonly FlightCamera _globe = new() { FieldOfView = .5 }; private CelestialBody? _shown; private double _sunny;
+
+    /// <summary>Shows a world in place of the cape, lit as it is at this moment, seen from its sunny side.</summary>
+    /// <param name="turn">How far the viewer has walked round it, radians.</param>
+    /// <param name="centre">Where its middle goes across the window, 0 to 1.</param>
+    /// <param name="size">Share of the window's height it fills.</param>
+    internal void DrawGlobe(CelestialBody body, double turn, double centre, double size)
+    {
+        double time = Session.Clock.CurrentSeconds, reach = Math.Tan(_globe.FieldOfView / 2);
+        Vec3d at = body.AbsolutePosition(time), light = (Session.System.Root.AbsolutePosition(time) - at).Normalized();
+        _globe.Up = _globe.Axis = body.Rotation?.SpinAxis ?? Vec3d.UnitY; _globe.Pitch = .16;
+        if (_shown != body)
+        {
+            _shown = body; double best = -2;
+            for (double yaw = 0; yaw < 2 * Math.PI; yaw += .04)
+            {
+                _globe.Yaw = yaw; double facing = Vec3d.Dot(_globe.Orientation.Rotate(Vec3d.UnitZ), light);
+                if (facing > best) { best = facing; _sunny = yaw + .85; }
+            }
+        }
+        _globe.Yaw = _sunny + turn; _globe.Distance = body.Radius / Math.Sin(Math.Atan(size * reach));
+        double aspect = _services.Renderer.Width / (double)Math.Max(1, _services.Renderer.Height); _globe.Focus = at;
+        _globe.Focus -= _globe.Orientation.Rotate(Vec3d.UnitX) * ((centre * 2 - 1) * aspect * reach * _globe.Distance);
+        _view.Draw(Session, _globe, 1, true); _view.Finish();
+    }
+
+    private Vec3d World(in Vector3 local)
+    {
+        double time = Session.Clock.CurrentSeconds; var spin = _body.Rotation?.OrientationAt(time) ?? QuatD.Identity;
+        return _body.AbsolutePosition(time) + spin.Rotate(_origin + _frame.Rotate(new Vec3d(local.X, local.Y, local.Z)));
+    }
+    /// <summary>Where a point of the site appears, in design units.</summary>
+    internal bool TryProject(in Vector3 local, out Vector2 at)
+    { bool ahead = _services.Renderer.TryProject(World(local), out var pixel); at = _services.Ui.FramebufferToOverlay(pixel); return ahead; }
+
+    public void Dispose() => _view.Dispose();
+}

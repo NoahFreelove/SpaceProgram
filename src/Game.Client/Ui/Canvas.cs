@@ -61,6 +61,29 @@ internal readonly unsafe struct Canvas
     internal void Path(ReadOnlySpan<Vector2> points, uint color, float thickness = 1, bool closed = false)
     { foreach (var p in points) _list.PathLineTo(p); _list.PathStroke(color, closed ? ImDrawFlags.Closed : ImDrawFlags.None, Weight(thickness)); }
     internal void FillConvex(ReadOnlySpan<Vector2> points, uint color) { foreach (var p in points) _list.PathLineTo(p); _list.PathFillConvex(color); }
+    /// <summary>Any simple outline, concave ones included. The rim is stroked so that it is as smooth as every other shape.</summary>
+    internal void FillShape(ReadOnlySpan<Vector2> points, uint color)
+    {
+        int n = points.Length; if (n < 3 || n > 512) return;
+        float area = 0; for (int i = 0; i < n; i++) { var p = points[i]; var q = points[(i + 1) % n]; area += p.X * q.Y - q.X * p.Y; }
+        Span<ushort> ring = stackalloc ushort[n]; for (int i = 0; i < n; i++) ring[i] = (ushort)(area > 0 ? i : n - 1 - i);
+        Span<ushort> triangles = stackalloc ushort[(n - 2) * 3]; int count = 0, left = n, at = 0, stuck = 0;
+        while (left > 2 && stuck <= left)
+        {
+            int before = (at + left - 1) % left, after = (at + 1) % left; Vector2 a = points[ring[before]], b = points[ring[at]], c = points[ring[after]]; bool ear = Cross(b - a, c - b) > 0;
+            for (int i = 0; ear && i < left; i++) if (i != before && i != at && i != after) { var p = points[ring[i]]; ear = !(Cross(b - a, p - a) >= 0 && Cross(c - b, p - b) >= 0 && Cross(a - c, p - c) >= 0); }
+            if (!ear) { at = after; stuck++; continue; }
+            triangles[count++] = ring[before]; triangles[count++] = ring[at]; triangles[count++] = ring[after];
+            ring[(at + 1)..left].CopyTo(ring[at..]); left--; if (at >= left) at = 0; stuck = 0;
+        }
+        if (count == 0) return;
+        _list.PrimReserve(count, n); var list = _list.NativePtr; var v = list->_VtxWritePtr; var index = list->_IdxWritePtr; uint next = list->_VtxCurrentIdx; var white = ImGui.GetFontTexUvWhitePixel();
+        for (int i = 0; i < n; i++) v[i] = new() { pos = points[i], uv = white, col = color };
+        for (int i = 0; i < count; i++) index[i] = (ushort)(next + triangles[i]);
+        list->_VtxWritePtr = v + n; list->_IdxWritePtr = index + count; list->_VtxCurrentIdx = next + (uint)n;
+        Path(points, color, Pixel, true);
+    }
+    private static float Cross(Vector2 a, Vector2 b) => a.X * b.Y - a.Y * b.X;
     internal void Clip(Vector2 min, Vector2 max) => _list.PushClipRect(min, max, true);
     internal void EndClip() => _list.PopClipRect();
     /// <summary>A rectangle painted by a shader registered with <see cref="UiHost.Register"/>; UV runs 0..1.</summary>
