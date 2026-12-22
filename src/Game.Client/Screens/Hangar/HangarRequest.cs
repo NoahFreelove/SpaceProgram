@@ -17,6 +17,8 @@ internal sealed record HangarRequest
     internal Func<PartDefinition, (bool Available, string? Why)>? Availability { get; init; }
     /// <summary>Money to spend. Null hides prices from the top bar and never stops a launch.</summary>
     internal double? Funds { get; init; }
+    /// <summary>What it costs to fly a craft, where that is not simply the price of its parts.</summary>
+    internal Func<CraftStats, double>? Price { get; init; }
     /// <summary>Takes a finished craft away to fly. It is responsible for showing the next screen. Null flies it in the sandbox.</summary>
     internal Action<CraftDesign, CraftLoadout>? Launch { get; init; }
     /// <summary>Where the way out leads. Null goes to the title screen.</summary>
@@ -24,5 +26,6 @@ internal sealed record HangarRequest
     /// <summary>Name of that place, for the menu.</summary>
     internal string LeaveLabel { get; init; } = "Quit to title";
 
+    internal double CostOf(CraftStats? craft) => craft is null ? 0 : Price?.Invoke(craft) ?? craft.Cost;
     internal (bool Available, string? Why) Allows(PartDefinition part) => Availability?.Invoke(part) ?? (true, null);
 }

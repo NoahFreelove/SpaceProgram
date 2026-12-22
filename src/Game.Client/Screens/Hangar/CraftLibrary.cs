@@ -27,6 +27,10 @@ internal sealed record CraftWork(CraftDesign Design, string? File = null, bool C
 /// <remarks>A craft file has the same format as <c>content/*/crafts</c>, so a good design can be shared as a mod as it is.</remarks>
 internal sealed class CraftLibrary(string directory, ContentDatabase content)
 {
+    /// <summary>The player's own folder; pictures get one that is thrown away.</summary>
+    internal static CraftLibrary For(GameServices services) =>
+        new(services.IsCapture ? Path.Combine(Path.GetTempPath(), $"space-program-capture-{Environment.ProcessId}") : UserPaths.Crafts, services.Content);
+
     // The leading dot keeps work in progress out of the browser.
     private string DraftPath(string slot) => Path.Combine(directory, $".{FileFor(slot)}.json");
 
@@ -54,6 +58,7 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
 
     /// <summary>Keeps the current work so that a crash, a launch or a change of mind loses nothing.</summary>
     internal void SaveDraft(string slot, CraftWork work) => UserPaths.WriteAtomically(DraftPath(slot), JsonSerializer.Serialize(work, GameJson.Options));
+    internal void DropDraft(string slot) { if (File.Exists(DraftPath(slot))) File.Delete(DraftPath(slot)); }
     internal CraftWork? LoadDraft(string slot)
     {
         try

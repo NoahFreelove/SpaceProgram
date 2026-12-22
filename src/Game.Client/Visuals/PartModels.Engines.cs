@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -12,18 +13,21 @@ internal readonly record struct EngineBell(double X, double Z, double ExitRadius
 /// <summary>Nozzle arrangement shared by the model and the exhaust, so each bell gets its own plume.</summary>
 internal static class EngineLayout
 {
-    private static readonly Dictionary<(EngineRole, PartSize), EngineBell[]> Cache = [];
+    // Built whole and never written again: the hangar paints parts on several threads at once.
+    private static readonly FrozenDictionary<(EngineRole, PartSize), EngineBell[]> Layouts =
+        Enum.GetValues<EngineRole>().SelectMany(role => Enum.GetValues<PartSize>().Select(size => (role, size))).ToFrozenDictionary(k => k, k => Arrange(k.role, k.size));
 
     internal static IReadOnlyList<EngineBell> Of(PartDefinition part) => Of(part.Role, part.Bottom);
-    internal static IReadOnlyList<EngineBell> Of(EngineRole role, PartSize size)
+    internal static IReadOnlyList<EngineBell> Of(EngineRole role, PartSize size) => Layouts[(role, size)];
+
+    private static EngineBell[] Arrange(EngineRole role, PartSize size)
     {
-        if (Cache.TryGetValue((role, size), out var known)) return known;
         double d = PartRules.Diameter(size);
         EngineBell[] Cluster(int ring, double at, double exit, double length, bool centre, double phase) =>
             [.. centre ? [new EngineBell(0, 0, exit * d, length * d)] : Array.Empty<EngineBell>(),
              .. Enumerable.Range(0, ring).Select(i => new EngineBell(at * d * Math.Cos(phase + Math.PI * 2 * i / ring), at * d * Math.Sin(phase + Math.PI * 2 * i / ring), exit * d, length * d))];
         // Bigger launch vehicles use more engines, not one absurd one.
-        return Cache[(role, size)] = role switch
+        return role switch
         {
             EngineRole.Vacuum => [new(0, 0, .46 * d, .74 * d)],
             EngineRole.HeavyLift => size switch

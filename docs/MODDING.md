@@ -127,11 +127,12 @@ and the problem is listed on the Mods screen and printed to the terminal:
 
 Unknown properties are errors on purpose, so a typo is never silently ignored. Those checks look at
 one entry at a time. To find references to things that do not exist (a mission for a body nobody has
-defined, a line for a flag nobody sets, a tech node that unlocks no part), run the full check from
-the source tree. It loads every mod in the folder you name and prints what it finds:
+defined, a line for a flag nobody sets, a tech node that unlocks no part), run the full check. It
+loads every mod in the folder you name (or one mod, or your own mods folder if you name none), prints
+what it finds file by file, and exits with 1 if there was anything:
 
 ```sh
-dotnet run --project tools/ContentCheck -- examples/mods
+SpaceProgram --check-content examples/mods
 ```
 
 ## Tutorial: Homing Pigeons

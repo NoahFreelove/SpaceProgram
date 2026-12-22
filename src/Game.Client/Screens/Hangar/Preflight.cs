@@ -24,8 +24,8 @@ internal static class Preflight
             if (parts.Find(group.Key) is not { } part || request.Allows(part) is not { Available: false } answer) continue;
             notes.Add(new($"{part.Name}: {answer.Why ?? "not available yet."}", true, group.First().Id));
         }
-        if (request.Funds is { } funds && stats is not null && stats.Cost > funds)
-            notes.Add(new($"This craft costs {PartFacts.Money(stats.Cost)} and there is {PartFacts.Money(funds)} to spend.", true));
+        if (request.Funds is { } funds && request.CostOf(stats) > funds)
+            notes.Add(new($"This craft costs {PartFacts.Money(request.CostOf(stats))} and there is {PartFacts.Money(funds)} to spend.", true));
         foreach (var issue in compiled.Issues.Where(i => i.Severity == IssueSeverity.Warning || Serious.Contains(i.Code)).OrderByDescending(i => i.Severity))
             notes.Add(new(issue.Message, false, issue.PartId));
         return notes;

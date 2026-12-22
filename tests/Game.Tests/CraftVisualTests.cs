@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using System.Reflection;
 using Engine.Core;
 using Game.Client.Visuals;
 using Game.Core.Flight;
@@ -137,18 +138,28 @@ public class FlightEffectTests
         Assert.True(visuals.ParticleCount < peak / 4, $"{visuals.ParticleCount} of {peak} particles are still alive 90 s after shutdown");
     }
 
+    /// <summary>The hangar paints parts on several threads. A table filled on demand lost entries there and could throw.</summary>
+    [Fact]
+    public void Engine_layouts_are_complete_before_anyone_asks()
+    {
+        var table = typeof(EngineLayout).GetFields(BindingFlags.NonPublic | BindingFlags.Static).Single(f => f.FieldType.Name.Contains("Dictionary"));
+        Assert.StartsWith("FrozenDictionary", table.FieldType.Name);
+        foreach (var role in Enum.GetValues<EngineRole>()) foreach (var size in Enum.GetValues<PartSize>())
+            Assert.Same(EngineLayout.Of(role, size), EngineLayout.Of(role, size));
+    }
+
     [Fact]
     public void Powered_ascent_makes_no_garbage_once_warm()
     {
         using var visuals = new FlightVisuals(null!); var session = TestWorld.Flight(); visuals.Update(session);
-        session.Controls.Throttle = 1; session.Stage(); Tick(visuals, session, 600); long bytes = long.MaxValue;
-        // Warm means compiled for good as well, and on a busy machine the compiler gets round to that late.
-        for (int round = 0; round < 10 && bytes >= 300 * 16; round++)
+        session.Controls.Throttle = 1; session.Stage(); Tick(visuals, session, 600);
+        var bytes = new long[300];
+        for (int i = 0; i < bytes.Length; i++)
         {
-            if (round > 0) System.Threading.Thread.Sleep(50); bytes = 0;
-            for (int i = 0; i < 300; i++) { session.Tick(); long before = GC.GetAllocatedBytesForCurrentThread(); visuals.Update(session); bytes += GC.GetAllocatedBytesForCurrentThread() - before; }
+            session.Tick(); long before = GC.GetAllocatedBytesForCurrentThread();
+            visuals.Update(session); bytes[i] = GC.GetAllocatedBytesForCurrentThread() - before;
         }
-        Assert.True(bytes < 300 * 16, $"{bytes / 300.0:F0} bytes per update");
+        Assert.True(bytes.Sum() < 300 * 16, "Bytes by update: " + string.Join(", ", bytes.Select((b, i) => (b, i)).Where(x => x.b > 0).Select(x => $"{x.i}: {x.b}")));
     }
 
     [Fact]

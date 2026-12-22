@@ -27,6 +27,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     internal IReadOnlyList<StageCard> Cards => _cards;
     /// <summary>Asked to look at a part.</summary>
     internal Action<string>? Show { get; set; }
+    internal HangarRequest Request { get; init; } = new();
 
     internal CraftFigures? Figures
     {
@@ -74,7 +75,8 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
             PartFacts.Metres);
         Figure(2, "Parts", bench.Placed.Count.ToString(CultureInfo.InvariantCulture), (next?.PartCount ?? 0) - (stats?.PartCount ?? 0),
             PartFacts.Money);
-        Figure(3, "Cost", stats is null ? "0" : PartFacts.Money(stats.Cost), (next?.Cost ?? 0) - (stats?.Cost ?? 0), PartFacts.Money);
+        Figure(3, "Cost", stats is null ? "0" : PartFacts.Money(Request.CostOf(stats)), Request.CostOf(next) - Request.CostOf(stats),
+            PartFacts.Money);
         y += 48; canvas.Rule(new(x, y), width, Theme.Color(Theme.Line)); y += 9;
         // Thrust against weight wherever it is meant to stand.
         string place = Ground.Name;
