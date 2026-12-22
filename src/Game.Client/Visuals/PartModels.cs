@@ -186,10 +186,10 @@ internal static partial class PartModels
             kit[Finishes.Steel].Lathe([(y0 - .03, shell), (y0 - .03, shell + .03), (y0, shell + .03), (y0, shell)], seg);
             kit[Finishes.Steel].Lathe([(y1, shell), (y1, shell + .03), (y1 + .03, shell + .03), (y1 + .03, shell)], seg);
         }
-        Hatch(kit, _ => shell, h * (s.Size >= PartSize.L ? .22 : .30), Front + .75, Math.Min(.26, .16 * d));
+        Hatch(kit, _ => shell, h * (s.Size >= PartSize.L ? .22 : .30), Front + 1.32, Math.Min(.26, .16 * d));
         // Vent and fill valves.
-        kit[Finishes.DarkSteel].Bolts(1, h * .80, shell, Math.Min(.045, .03 * d), phase: Front - .55);
-        kit[Finishes.Steel].Bolts(1, h * .73, shell, Math.Min(.032, .024 * d), phase: Front - .55);
+        kit[Finishes.DarkSteel].Bolts(1, h * .80, shell, Math.Min(.045, .03 * d), phase: Front - .92);
+        kit[Finishes.Steel].Bolts(1, h * .73, shell, Math.Min(.032, .024 * d), phase: Front - .92);
     }
 
     /// <summary>Round access door with a raised frame and fasteners.</summary>

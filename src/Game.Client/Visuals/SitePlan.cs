@@ -8,7 +8,9 @@ namespace Game.Client.Visuals;
 /// <param name="groundHeight">Ground level relative to the pad, or NaN over water.</param>
 internal sealed class SitePlan(Func<double, double, double> groundHeight)
 {
-    internal readonly PartModels.Kit Large = new(), Detail = new();
+    /// <summary>Tall hardware around the vehicle, the rest of the site, and small things only drawn nearby.</summary>
+    internal readonly PartModels.Kit Core = new(), Campus = new(), Detail = new();
+    private PartModels.Kit Large = null!;
     internal readonly List<Vector3> Lamps = [], Beacons = [];
     private readonly List<(double X0, double Z0, double X1, double Z1)> _occupied = [];
     private uint _random = 0x51F15EED;
@@ -24,7 +26,8 @@ internal sealed class SitePlan(Func<double, double, double> groundHeight)
 
     internal void Compose()
     {
-        Pad(); Crawlerway(); AssemblyBuilding(); ControlCentre(); Campus(); TankFarm(); WaterTower(); Runway(); Dishes(); Roads(); Fence(); LightPoles(); Planting();
+        Large = Core; Pad(); LightPoles(); WaterTower();
+        Large = Campus; Crawlerway(); AssemblyBuilding(); ControlCentre(); Offices(); TankFarm(); Runway(); Dishes(); Roads(); Fence(); Planting();
     }
 
     // ---- surfaces -----------------------------------------------------------
@@ -213,7 +216,7 @@ internal sealed class SitePlan(Func<double, double, double> groundHeight)
         ParkingLot(x + 50, z - 6, 34, 46, 30);
     }
 
-    private void Campus()
+    private void Offices()
     {
         var office = Large.Tiled("office"); Metric(office, 12); var roof = Large[SiteFinishes.Roof];
         foreach (var (x, z, w, d, h) in new[] { (-190.0, -560.0, 64.0, 26.0, 15.6), (-228, -520, 24, 66, 11.6), (-150, -500, 46, 22, 7.6), (-300, -585, 52, 30, 11.6), (-352, -520, 30, 30, 7.6) })

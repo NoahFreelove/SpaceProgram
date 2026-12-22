@@ -51,16 +51,30 @@ internal static partial class CaptureScenes
         return new(from, QuatD.FromAxisAngle(Vec3d.UnitY, yaw) * QuatD.FromAxisAngle(Vec3d.UnitX, pitch), fovDegrees * Math.PI / 180, .05);
     }
 
-    private static StudioScreen Parts(GameServices services, Func<GameServices, IEnumerable<PartDefinition>> choose, double spacing = 1.25, double deploy = 0, int perRow = 6)
+    private static StudioScreen Parts(GameServices services, Func<GameServices, IEnumerable<PartDefinition>> choose, double spacing = 1.25, double deploy = 0, int perRow = 6, double drop = 0)
     {
         var parts = choose(services).ToArray(); double widest = parts.Max(p => PartRules.Diameter(p.Bottom > p.Top ? p.Bottom : p.Top)), pitch = widest * spacing, tallest = parts.Max(PartDimensions.Height), line = tallest + widest * .45; int rows = (parts.Length + perRow - 1) / perRow;
-        Vec3d middle = new(0, (rows - 1) * -line / 2 + tallest / 2, 0); double extent = Math.Max(rows * line * 1.02, Math.Min(parts.Length, perRow) * pitch * 9 / 16 * 1.04);
+        Vec3d middle = new(0, (rows - 1) * -line / 2 + tallest / 2 - drop * widest / 2, 0); double extent = Math.Max(rows * line * 1.02, Math.Min(parts.Length, perRow) * pitch * 9 / 16 * 1.04) + drop * widest;
         return new(services, Look(middle + new Vec3d(0, extent * .22, extent / 2 / Math.Tan(14 * Math.PI / 180) + widest), middle, 28), new(.075f, .082f, .092f), studio =>
         {
             for (int i = 0; i < parts.Length; i++)
             {
                 int row = i / perRow, column = i % perRow, count = Math.Min(perRow, parts.Length - row * perRow); var at = new Vec3d((column - (count - 1) / 2.0) * pitch, -row * line, 0);
                 studio.Craft.DrawPart(parts[i], new WorldTransform(at, QuatD.FromAxisAngle(Vec3d.UnitY, -.12), 1), new PartPresentation(deploy, Variant: i % 3)); studio.Label(at + new Vec3d(0, -widest * .06, widest * .5), parts[i].Id);
+            }
+        });
+    }
+
+    /// <summary>Builders waiting for part kinds that do not exist in the catalogue yet.</summary>
+    private static StudioScreen FutureParts(GameServices services, double deploy, PartSize size)
+    {
+        string[] kinds = ["Parachute", "HeatShield", "NoseCone", "Fairing", "SolidBooster", "Fins", "SolarPanel", "Battery", "Rcs", "ReactionWheel", "Science", "Antenna", "Light", "Strut"]; double d = PartRules.Diameter(size), pitch = d * 1.55, line = d * 2.9; Vec3d middle = new(0, -line * .16, 0);
+        return new(services, Look(middle + new Vec3d(0, d * 1.6, d * 16), middle, 28), new(.075f, .082f, .092f), studio =>
+        {
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var at = new Vec3d((i % 7 - 3) * pitch, i < 7 ? 0 : -line, 0); var shape = new PartShape(kinds[i], d, d, PartModels.IsRadial(kinds[i]) ? d * .4 : kinds[i] is "SolidBooster" or "Fairing" ? d * 2 : d * .35, size, EngineRole.None);
+                studio.Craft.DrawShape(shape, new WorldTransform(at, QuatD.FromAxisAngle(Vec3d.UnitY, PartModels.IsRadial(kinds[i]) ? -.7 : -.12), 1), new PartPresentation(deploy)); studio.Label(at + new Vec3d(0, -d * .25, d * .5), kinds[i]);
             }
         });
     }
@@ -77,6 +91,15 @@ internal static partial class CaptureScenes
                 studio.Label(at + new Vec3d(0, 2.6, 0), j == 0 ? "sea level" : j == 1 ? "0.05 atm" : "vacuum"); if (j == 1) studio.Label(at + new Vec3d(0, 3.6, 0), engines[i].Style is null ? part.Id : "solid (style)");
             }
         });
+    }
+
+    /// <summary>Burns retrograde from orbit and falls until the air glows.</summary>
+    private static void Deorbit(FlightScreen flight)
+    {
+        var s = flight.Session; s.Controls.Sas = SasMode.Retrograde; for (int i = 0; i < 1500; i++) flight.FixedTick();
+        s.Controls.Throttle = 1; for (int i = 0; i < 6000 && s.Telemetry.Orbit is { PeriapsisAltitude: > 12000 } && s.Telemetry.StageFuelKg > 1; i++) flight.FixedTick(); s.Controls.Throttle = 0;
+        for (int i = 0; i < 60000 && EffectLight.HeatLevel(s.Telemetry.HeatFlux) < .8 && s.Active.Condition != HullCondition.Destroyed; i++) { s.RequestedWarp = s.Telemetry.AltitudeDatum > 72000 ? 50 : 1; flight.FixedTick(); }
+        Console.WriteLine($"reentry alt {s.Telemetry.AltitudeDatum:F0} speed {s.Telemetry.SurfaceSpeed:F0} flux {s.Telemetry.HeatFlux:E2} {s.Active.Condition}");
     }
 
     /// <summary>Lets pad time pass until the sun reaches an elevation, for dawn and night shots.</summary>
@@ -99,15 +122,24 @@ internal static partial class CaptureScenes
         yield return new("parts-pods", s => Parts(s, x => x.Parts.Parts.Where(p => p.Kind == PartKind.Command), 1.1), Frames: 3);
         foreach (string id in new[] { "command-M", "tank-L", "starter-S", "starter-L", "starter-XL", "heavy-M", "heavy-L", "heavy-XL", "vacuum-M", "gear-S", "decoupler-M", "radial-M", "adapter-S-M" })
             yield return new("part-" + id, s => Parts(s, x => [x.Parts[id]], 1.6), Frames: 3);
-        yield return new("part-gear-deployed", s => Parts(s, x => [x.Parts["gear-S"]], 4.2, 1), Frames: 3);
+        yield return new("part-gear-deployed", s => Parts(s, x => [x.Parts["gear-S"]], 2.4, 1, drop: 1.4), Frames: 3);
+        yield return new("parts-future", s => FutureParts(s, 0, PartSize.S), Frames: 3);
+        yield return new("parts-future-open", s => FutureParts(s, 1, PartSize.S), Frames: 3);
+        yield return new("parts-future-L", s => FutureParts(s, .5, PartSize.L), Frames: 3);
         yield return new("plumes", Plumes, Frames: 30);
         yield return new("pad-beauty", s => StageFlight(s, LaunchKind.Pad, 0, null, f => { f.Camera.Distance = 38; f.Camera.Yaw = -.55; f.Camera.Pitch = .02; f.Hud.Visible = false; }), Hold, 6);
         yield return new("pad-close", s => StageFlight(s, LaunchKind.Pad, 0, null, f => { f.Camera.Distance = 13; f.Camera.Yaw = .5; f.Camera.Pitch = .15; f.Hud.Visible = false; }), Hold, 6);
         yield return new("pad-night", s => StageFlight(s, LaunchKind.Pad, 0, null, f => { WaitForSun(f.Session, -.35, false); f.Camera.Distance = 44; f.Camera.Yaw = -.5; f.Camera.Pitch = .06; f.Hud.Visible = false; }), Hold, 6);
         yield return new("pad-air", s => StageFlight(s, LaunchKind.Pad, 0, null, f => { f.Camera.Distance = 900; f.Camera.Yaw = -.6; f.Camera.Pitch = .42; f.Hud.Visible = false; }), Hold, 6);
         yield return new("pad-map", s => StageFlight(s, LaunchKind.Pad, 0, null, f => { f.Camera.Distance = 2600; f.Camera.Yaw = .4; f.Camera.Pitch = .9; f.Hud.Visible = false; }), Hold, 6);
-        yield return new("liftoff-smoke", s => StageFlight(s, LaunchKind.Pad, 150, Ascend, f => { f.Camera.Distance = 62; f.Camera.Yaw = -.4; f.Camera.Pitch = .0; f.Hud.Visible = false; }), Fly, 20);
+        yield return new("liftoff-smoke", s => StageFlight(s, LaunchKind.Pad, 118, Ascend, f => { f.Camera.Distance = 175; f.Camera.Yaw = -.45; f.Camera.Pitch = -.14; f.Hud.Visible = false; }), Fly, 20);
+        yield return new("liftoff-cloud", s => StageFlight(s, LaunchKind.Pad, 330, Ascend, f => { f.Camera.Distance = 1150; f.Camera.Yaw = -.5; f.Camera.Pitch = -.2; f.Hud.Visible = false; }), Fly, 20);
         yield return new("liftoff-ignition", s => StageFlight(s, LaunchKind.Pad, 22, Ascend, f => { f.Camera.Distance = 40; f.Camera.Yaw = .35; f.Camera.Pitch = .04; f.Hud.Visible = false; }), Fly, 20);
+        yield return new("liftoff-wide", s => StageFlight(s, LaunchKind.Pad, 175, Ascend, f => { f.Camera.Distance = 330; f.Camera.Yaw = -.5; f.Camera.Pitch = -.12; f.Hud.Visible = false; }), Fly, 20);
+        yield return new("ascent-trail", s => StageFlight(s, LaunchKind.Pad, 900, Ascend, f => { f.Camera.Distance = 150; f.Camera.Yaw = .9; f.Camera.Pitch = .1; f.Hud.Visible = false; }), Fly, 20);
+        yield return new("transonic", s => StageFlight(s, LaunchKind.Pad, 0, null, f => { for (int i = 0; i < 6000 && f.Session.Telemetry.Mach < 1; i++) { Ascend(f.Session); f.FixedTick(); } f.Camera.Distance = 40; f.Camera.Yaw = .9; f.Camera.Pitch = .1; f.Hud.Visible = false; }), Fly, 6);
+        yield return new("vacuum-burn", s => StageFlight(s, LaunchKind.Orbit, 0, null, f => { f.Session.Controls.Throttle = 1; for (int i = 0; i < 120; i++) f.FixedTick(); f.Camera.Distance = 26; f.Camera.Yaw = .8; f.Camera.Pitch = .15; f.Hud.Visible = false; }), Hold, 6);
+        yield return new("reentry", s => StageFlight(s, LaunchKind.Orbit, 0, null, f => { Deorbit(f); f.Camera.Distance = 24; f.Camera.Yaw = .9; f.Camera.Pitch = .12; f.Hud.Visible = false; }), Hold, 10);
         yield return new("staging", s => StageFlight(s, LaunchKind.Pad, 0, null, f =>
         {
             for (int i = 0; i < 9000 && f.Session.Crafts.Count == 1; i++) { Ascend(f.Session); f.FixedTick(); }
@@ -116,12 +148,12 @@ internal static partial class CaptureScenes
         yield return new("explosion", s => StageFlight(s, LaunchKind.Descent, 0, null, f =>
         {
             for (int i = 0; i < 6000 && f.Session.Active.Condition != HullCondition.Destroyed; i++) f.FixedTick();
-            f.Camera.Distance = 60; f.Camera.Pitch = .12; f.Hud.Visible = false;
+            f.Camera.Distance = 60; f.Camera.Yaw = -.75; f.Camera.Pitch = .1; f.Hud.Visible = false;
         }), Hold, 26);
         yield return new("explosion-late", s => StageFlight(s, LaunchKind.Descent, 0, null, f =>
         {
             for (int i = 0; i < 6000 && f.Session.Active.Condition != HullCondition.Destroyed; i++) f.FixedTick();
-            for (int i = 0; i < 150; i++) f.FixedTick(); f.Camera.Distance = 80; f.Camera.Pitch = .12; f.Hud.Visible = false;
+            for (int i = 0; i < 150; i++) f.FixedTick(); f.Camera.Distance = 80; f.Camera.Yaw = -.75; f.Camera.Pitch = .1; f.Hud.Visible = false;
         }), Hold, 6);
     }
 }

@@ -12,7 +12,7 @@ internal static class PartSkins
 {
     private static readonly Vector3 White = new(.80f, .80f, .785f), Black = new(.032f, .034f, .038f), Orange = new(.80f, .25f, .035f), Foam = new(.56f, .215f, .055f),
         Grey = new(.42f, .43f, .44f), Dark = new(.12f, .125f, .135f), Metal = new(.55f, .56f, .575f), Yellow = new(.80f, .52f, .04f), Red = new(.55f, .05f, .035f), Navy = new(.02f, .05f, .12f);
-    private const double Near = .75, Far = .25;
+    private const double Near = .75, Far = .25; private const double Port = .43, Starboard = .07;
 
     internal static TextureData Create(string key)
     {
@@ -84,16 +84,18 @@ internal static class PartSkins
                 for (int i = 0; i < 4; i += 2) c.Rect(w * (i + .5) / 4, h * (variant % 2 == 0 ? .10 : .62), w * (i + 1.5) / 4, h * (variant % 2 == 0 ? .38 : .815), Black);
                 Panels(c, 0, h, 1.55, 1.0, .9, false); break;
         }
-        foreach (double u in new[] { Near, Far })
+        // Lettering repeats around the hull, clear of the cable tunnel at the back, so one copy reads from any side.
+        Vector3 ink = size == PartSize.L ? White : Navy;
+        foreach (double u in new[] { Near, Port, Starboard })
         {
-            double x = w * u; Vector3 ink = size == PartSize.L ? White : Navy;
+            double x = w * u; bool front = u == Near;
             if (variant % 3 == 0)
             {
-                if (size == PartSize.XL) c.Text("MERIDIAN", x, h * .505, .62, ink, .17);
-                else if (size == PartSize.L) c.Text("MERIDIAN", x, h * .735, .50, White, .17);
-                else if (size == PartSize.M) c.Text("MERIDIAN", x, h * .60, .34, ink, .17);
-                else c.Text("MSP", x, h * .50, text, ink, .17);
-                if (size >= PartSize.M) c.Emblem(x, h * (size == PartSize.L ? .245 : size == PartSize.XL ? .70 : .755), d * .085, Navy, White, Orange);
+                if (size == PartSize.L) c.Text("MERIDIAN", x, h * .735, .50, White, .17);
+                else if (size == PartSize.S && front || size == PartSize.XS) c.Text("MSP", x, h * .50, text, ink, .17);
+                else if (front) c.Text("MERIDIAN", x, h * (size == PartSize.XL ? .505 : .60), size == PartSize.XL ? .62 : .34, ink, .17);
+                else c.Text("MERIDIAN", x, h * (size == PartSize.S ? .42 : .475), h * (size == PartSize.S ? .052 : .061), ink, .18, vertical: true);
+                if (size >= PartSize.M && (front || size == PartSize.L)) c.Emblem(x, h * (size == PartSize.L ? .245 : size == PartSize.XL ? .70 : .755), d * .085, Navy, White, Orange);
             }
             else if (variant % 3 == 1)
             {
@@ -101,8 +103,8 @@ internal static class PartSkins
                 if (size >= PartSize.S) { c.Rect(x - text * 1.5, y - text * .55, x + text * 1.5, y - text * .43, Orange); }
             }
             else c.Text("LOX", x, h * .28, text * .7, ink, .15);
-            // Handling marks around the valves and the hatch.
-            double vx = w * (1 - ((u == Near ? Math.PI / 2 : -Math.PI / 2) - .55) / (Math.PI * 2)); c.Disc(vx, h * .80, Math.Min(.09, d * .07), Red, .9, Math.Min(.07, d * .055)); Placard(c, vx + .08 * d, h * .81, Math.Min(.10, d * .08), ink);
+            // Handling marks around the fill valves.
+            if (front) { double vx = w * (1 - (Math.PI / 2 - .92) / (Math.PI * 2)); c.Disc(vx, h * .80, Math.Min(.09, d * .07), Red, .9, Math.Min(.07, d * .055)); Placard(c, vx + .08 * d, h * .81, Math.Min(.10, d * .08), ink); }
         }
         double soot = size == PartSize.L ? .22 : .14; c.Weather(soot, 40 + (int)size * 7 + variant * 3, .7);
         Occlusion(c, 0, h * .05, .5); Occlusion(c, h, -h * .04, .45); return c.Build();
@@ -145,7 +147,9 @@ internal static class PartSkins
     private static TextureData Skirt(PartSize size)
     {
         double d = PartRules.Diameter(size), h = d * .85; var c = Hull(size, h, size >= PartSize.M ? White : Grey, out double w); c.Rect(0, h * .85, w, h, Dark); Panels(c, h * .28, h, .8, .3, .9);
-        foreach (double u in new[] { Near, Far }) c.Text("ATLAS", w * u, h * .60, Math.Min(.26, d * .08), Navy, .17);
+        // Lettering sits on bare hull between the engine bay doors.
+        double gap = size switch { PartSize.XL => .6875, PartSize.L => .6667, _ => .875 };
+        foreach (double u in new[] { gap, gap - .5 }) c.Text("ATLAS", w * u, h * .60, Math.Min(.20, d * .08), size >= PartSize.M ? Navy : White, .17);
         c.Weather(.2, 210 + (int)size, .8); for (int i = 0; i < 12; i++) c.Rect(0, h * .28, w, h * (.32 + i * .02), new(.02f), .085); Occlusion(c, h, -h * .06, .4); return c.Build();
     }
 

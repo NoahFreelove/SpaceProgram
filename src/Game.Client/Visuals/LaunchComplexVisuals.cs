@@ -27,7 +27,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
     private sealed class Site
     {
         internal required Vec3d Origin; internal required QuatD Orientation;
-        internal GpuSection[] Large = [], Detail = [], Service = []; internal PartModel? ServiceModel;
+        internal GpuSection[] Core = [], Large = [], Detail = [], Service = []; internal PartModel? ServiceModel;
         internal Vector3[] Lamps = [], Beacons = []; internal Vector3[]? BaseLamps, BaseBeacons;
         internal CraftAssembly? FittedLoadout; internal double Release, TowerTop;
     }
@@ -99,42 +99,39 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
             Update(site, session, at, spin, dt);
             QuatD orientation = spin * site.Orientation; at = centre + spin.Rotate(site.Origin); var place = new WorldTransform(at, orientation, 1);
             float dark = 1 - EffectLight.Daylight(session, body, at - centre, time);
-            foreach (ref readonly var s in site.Large.AsSpan()) Section(s, place, dark, 0);
-            if (distance < DetailDistance) foreach (ref readonly var s in site.Detail.AsSpan()) Section(s, place, dark, 0);
+            // One shadow map covers every caster, so the campus only joins in when the view is too wide to see its texels.
+            double craft = (session.Vessel.AbsolutePosition(time) - at).Length; bool wide = (camera.Position - session.Vessel.AbsolutePosition(time)).Length > 260 && distance < 5000, near = wide || craft < 400;
+            foreach (ref readonly var s in site.Core.AsSpan()) Section(s, place, dark, near);
+            foreach (ref readonly var s in site.Large.AsSpan()) Section(s, place, dark, wide);
+            if (distance < DetailDistance) foreach (ref readonly var s in site.Detail.AsSpan()) Section(s, place, dark, false);
             if (distance < DetailDistance * 2) foreach (ref readonly var s in site.Service.AsSpan())
             {
                 var pose = place;
                 if (s.Node > 0) { var (p, q, scale) = site.ServiceModel!.Nodes[s.Node - 1](site.Release); pose = new(at + orientation.Rotate(p), orientation * q, scale); }
-                Section(s, pose, dark, 1);
+                Section(s, pose, dark, near);
             }
             Lights(site, at, orientation, dark, distance, time);
         }
     }
 
-    private void Section(in GpuSection s, in WorldTransform place, float dark, int near)
+    private void Section(in GpuSection s, in WorldTransform place, float dark, bool shadow)
     {
-        var material = s.Texture is null ? s.Material : s.Material with { Albedo = s.Texture };
-        var c = material.BaseColor;
-        // Windows and lamps burn at night; close to the pad the floodlights lift everything a little.
+        var material = s.Material with { Albedo = s.Texture, CastsShadow = shadow };
         if (s.Glow == SectionGlow.Window) { if (dark > .05f) material = material with { Emissive = new Vector3(1.5f, 1.05f, .58f) * dark }; }
         else if (s.Glow == SectionGlow.Lamp) { if (dark > .05f) material = material with { Emissive = new Vector3(9, 8.6f, 7.6f) * dark }; }
-        else if (s.Glow == SectionGlow.Nozzle || near > 0) { if (dark > .05f) material = material with { Emissive = new Vector3(c.X, c.Y, c.Z) * new Vector3(.17f, .16f, .14f) * dark }; }
         services.Renderer.DrawMesh(s.Mesh, material, place);
-    }
-
-    /// <summary>Light spilled by the pad floods onto a craft standing there, for <see cref="PartPresentation.Ambient"/>.</summary>
-    internal float FloodlightOn(FlightSession session)
-    {
-        var t = session.Telemetry; var body = session.Vessel.Parent; double time = session.Clock.CurrentSeconds; if (!HasSite(session.World, body.Name) || t.AltitudeTerrain > 150) return 0;
-        Vec3d direction = (body.Rotation?.ToBodyFixed(t.Position, time) ?? t.Position).Normalized(); if (NearestSite(session.World, body.Name, direction, body.Radius, out _, out double distance) is null || distance > 90) return 0;
-        return (1 - EffectLight.Daylight(session, body, t.Position, time)) * .15f * (float)Math.Clamp(1 - (t.AltitudeTerrain - 40) / 110, 0, 1) * (float)Math.Clamp((90 - distance) / 40, 0, 1);
     }
 
     private void Lights(Site site, in Vec3d at, in QuatD orientation, float dark, double distance, double time)
     {
         if (dark > .05f)
-            foreach (var lamp in site.Lamps)
-                services.Renderer.DrawSprite(new Sprite(at + orientation.Rotate(new Vec3d(lamp.X, lamp.Y, lamp.Z)), 4.5f, new Vector4(3.4f, 3.2f, 2.8f, dark), 3, 0, SpriteShape.Flare), SpriteBlend.Additive);
+            for (int i = 0; i < site.Lamps.Length; i++)
+            {
+                // The first lamps are the big flood racks; the rest are work lights on the tower.
+                bool flood = i < site.BaseLamps!.Length; var lamp = site.Lamps[i]; Vec3d place = at + orientation.Rotate(new Vec3d(lamp.X, lamp.Y, lamp.Z));
+                services.Renderer.DrawSprite(new Sprite(place, flood ? 5.5f : 1.6f, new Vector4(new Vector3(1.0f, .94f, .82f) * (flood ? 1.5f : 1.1f), dark), 3, 0, SpriteShape.Flare), SpriteBlend.Additive);
+                if (distance < 3000) EffectLight.Add(services.Renderer, place, new Vector3(1.0f, .93f, .80f) * (dark * (flood ? .62f : .22f)), flood ? 170 : 26);
+            }
         // Obstruction beacons blink day and night, slightly out of step.
         for (int i = 0; i < site.Beacons.Length && distance < 40000; i++)
         {
@@ -160,7 +157,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         double Height(double x, double z) { Vec3d d = (up * ground + east * x + south * z).Normalized(); double r = body.SurfaceRadiusAt(d); return r < sea ? double.NaN : Vec3d.Dot(d * r, up) - ground; }
         var site = new Site { Origin = up * ground, Orientation = FlightCameraFrame.Upright(up, SpinAxis) };
         var plan = new SitePlan(Height); plan.Compose();
-        site.Large = Upload(plan.Large.Build()); site.Detail = Upload(plan.Detail.Build()); site.Lamps = [.. plan.Lamps]; site.Beacons = [.. plan.Beacons];
+        site.Core = Upload(plan.Core.Build()); site.Large = Upload(plan.Campus.Build()); site.Detail = Upload(plan.Detail.Build()); site.Lamps = [.. plan.Lamps]; site.Beacons = [.. plan.Beacons];
         return site;
     }
 
@@ -189,7 +186,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
 
     public void Dispose()
     {
-        foreach (var site in _sites.Values) foreach (var set in new[] { site.Large, site.Detail, site.Service }) foreach (var s in set) s.Mesh.Dispose();
+        foreach (var site in _sites.Values) foreach (var set in new[] { site.Core, site.Large, site.Detail, site.Service }) foreach (var s in set) s.Mesh.Dispose();
         foreach (var t in _textures.Values) t.Dispose(); _sites.Clear(); _textures.Clear();
     }
 }

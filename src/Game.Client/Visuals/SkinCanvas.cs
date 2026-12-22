@@ -21,12 +21,13 @@ internal sealed class SkinCanvas
         for (int i = 0; i < _w * _h; i++) { _rgb[i * 3] = fill.X; _rgb[i * 3 + 1] = fill.Y; _rgb[i * 3 + 2] = fill.Z; }
     }
 
+    /// <summary>Encodes the linear canvas for the renderer, which decodes albedo maps with a 2.2 power.</summary>
     internal TextureData Build()
     {
         var pixels = new byte[_w * _h * 4];
         for (int i = 0; i < _w * _h; i++)
         {
-            for (int c = 0; c < 3; c++) pixels[i * 4 + c] = (byte)(Math.Clamp(_rgb[i * 3 + c], 0, 1) * 255 + .5f);
+            for (int c = 0; c < 3; c++) pixels[i * 4 + c] = (byte)(MathF.Pow(Math.Clamp(_rgb[i * 3 + c], 0, 1), 1 / 2.2f) * 255 + .5f);
             pixels[i * 4 + 3] = 255;
         }
         return new(_w, _h, pixels);
