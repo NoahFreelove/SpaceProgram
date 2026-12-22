@@ -17,6 +17,9 @@ internal sealed class EndingViews
 {
     /// <summary>How far to the right of the middle a subject stands, as a share of half the picture's width.</summary>
     internal const double Aside = .38;
+    /// <summary>The same for a ring, and how much of that half it takes up. The brightest of it reaches a tenth further than <see cref="Ring"/>,
+    /// and all of it has to fit between the words and the edge.</summary>
+    private const double RingAside = .44, RingWidth = .44;
     private readonly StarSystem _system; private readonly SimClock _clock;
     internal CelestialBody Home { get; }
     /// <summary>The largest moon there was, if it still goes round.</summary>
@@ -73,9 +76,10 @@ internal sealed class EndingViews
         {
             // From outside and above, or the picture is taken from within the rubble.
             Vec3d axis = Vec3d.Dot(_ringAxis, SunFrom(Home)) < 0 ? -_ringAxis : _ringAxis; way = (Upright(axis, way) - axis * .3).Normalized();
-            return Beside(at - way * (Ring * (3.1 + seconds * .004)), way, Upright(way, axis), field, aspect);
+            return Beside(at - way * (Ring * (4.05 + seconds * .004)), way, Upright(way, axis), field, aspect, RingAside);
         }
-        Vec3d up = Upright(way, Home.Rotation?.SpinAxis ?? Vec3d.UnitY); return Beside(at - way * (Home.Radius * (15 + seconds * .035)), way, up, field, aspect);
+        Vec3d up = Upright(way, Home.Rotation?.SpinAxis ?? Vec3d.UnitY);
+        return Beside(at - way * (Home.Radius * (15 + seconds * .035)), way, up, field, aspect);
     }
 
     // ---- composing -------------------------------------------------------
@@ -109,9 +113,10 @@ internal sealed class EndingViews
 
     private Framing OverRing(double seconds, double aspect)
     {
-        const double field = .6; Vec3d at = At(Home), sun = SunFrom(Home), axis = Vec3d.Dot(_ringAxis, sun) < 0 ? -_ringAxis : _ringAxis, flat = Upright(axis, sun);
+        const double field = .6;
+        Vec3d at = At(Home), sun = SunFrom(Home), axis = Vec3d.Dot(_ringAxis, sun) < 0 ? -_ringAxis : _ringAxis, flat = Upright(axis, sun);
         Vec3d from = Turned(flat, axis, .95 + seconds * .0011); double high = .24; from = from * Math.Cos(high) + axis * Math.Sin(high);
-        return Beside(at + from * (Ring / (.58 * Math.Tan(field / 2) * Math.Min(aspect, 1.9))), -from, Upright(-from, axis), field, aspect, .4);
+        return Beside(at + from * (Ring / (RingWidth * Math.Tan(field / 2) * Math.Min(aspect, 1.9))), -from, Upright(-from, axis), field, aspect, RingAside);
     }
 
     private Framing LowOver(CelestialBody body, CelestialBody behind, double seconds, double aspect)
