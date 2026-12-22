@@ -153,7 +153,7 @@ internal static class StarSystemValidator
         double? ownSoi = isRoot
             ? double.PositiveInfinity
             : muValid && ctx.Mu is { } parentMu && orbitDomainValid && orbitClosed
-                ? CelestialBody.LaplaceSoiRadius(dto.Orbit!.A, dto.Mu, parentMu)
+                ? CelestialBody.SoiRadiusFor(dto.Orbit!.A, dto.Orbit.E, dto.Mu, parentMu, ctx.SoiRadius is double.PositiveInfinity)
                 : null;
 
         // !IsPositiveInfinity keeps this from ever firing against the root's

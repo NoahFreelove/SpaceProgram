@@ -131,6 +131,21 @@ public class ScenarioEventVocabularyTests
         Assert.Equal(110 * 50, w.State("follow").FinishedTick!.Value.Ticks);
     }
 
+    [Fact]
+    public void A_heavy_comet_passing_a_planet_does_not_adopt_it()
+    {
+        // At periapsis 8e8 m inside Terra's orbit, well within the sphere its semi-major axis would give it.
+        string comet = """{ "name": "Visitor", "mu": 2e13, "radius": 9000, "orbit": { "a": 3.2e11, "e": 0.96, "i": 0.05, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0 } },""";
+        string world = WorldJson.Replace("{ \"name\": \"Terra\"", comet + "{ \"name\": \"Terra\"");
+        var system = StarSystem.LoadFromJson(world); var visitor = system["Visitor"];
+        Assert.Equal(3.2e11 * .04 * Math.Pow(2e13 / 1.17e18, .4), visitor.SoiRadius, 0);
+        double gap = (visitor.AbsolutePosition(0) - system["Terra"].AbsolutePosition(0)).Length;
+        Assert.InRange(gap, visitor.SoiRadius, 3.2e11 * Math.Pow(2e13 / 1.17e18, .4));
+        var clock = new SimClock(.02); var bodies = new BodyStateController(system, clock, new SimulationModeController(clock), 1);
+        var tx = bodies.BeginTransaction(); tx.SetState(system["Luna"], system["Luna"].ParentRelativeState(0)); bodies.Commit(tx);
+        Assert.Same(system.Root, system["Terra"].Parent);
+    }
+
     [Theory]
     [InlineData("""{ "type": "addCrater", "target": "Luna", "impactor": "Ghost" }""", "event-missing-output")]
     [InlineData("""{ "type": "addCrater", "target": "Luna", "direction": [1, 0, 0] }""", "event-schema")]
