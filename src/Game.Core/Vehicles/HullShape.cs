@@ -38,10 +38,12 @@ internal sealed class HullShape
             Vec3d In(double a, double b, double c) => pose.Position + x * a + y * b + z * c;
             if (PartDimensions.IsSurfacePart(d))
             {
-                bool open = status.Phase == PartPhase.Deployed || d.Solar is null; double depth = Math.Max(.05, open ? PartDimensions.Depth(d) : PartDimensions.FoldedDepth(d));
+                bool open = status.Phase == PartPhase.Deployed || d.Solar is null;
+                double depth = Math.Max(.05, open ? PartDimensions.Depth(d) : PartDimensions.FoldedDepth(d));
                 double half = Math.Max(.03, d.Kind is PartKind.SolarPanel or PartKind.Fins ? .04 : Math.Min(Math.Min(depth, h) / 2, r));
                 solids.Add(new(In(depth / 2, h / 2, 0), x, y, z, new(depth / 2, h / 2, half), false, new Vec3d(depth / 2, h / 2, half).Length, index));
-                foreach (double b in new[] { .03 * h, .97 * h }) foreach (double c in new[] { -.94 * half, .94 * half }) spots.Add(new(In(.98 * depth, b, c), index));
+                foreach (double b in new[] { .03 * h, .97 * h }) foreach (double c in new[] { -.94 * half, .94 * half }) spots.Add(new(In(.98 * depth, b, c),
+                    index));
                 if (d.Leg is { } leg && gearDown && !status.Broken) spots.Add(new(In(leg.ReachMeters, -leg.DropMeters, 0), index));
                 continue;
             }
@@ -74,10 +76,12 @@ internal sealed class HullShape
         double reach = a.Hull.Radius + b.Hull.Radius + margin; Vec3d apart = a.Middle - b.Middle; if (apart.LengthSquared > reach * reach) return;
         // Everything happens in the second craft's axes.
         QuatD back = b.Turn.Conjugate(), turn = (back * a.Turn).Normalized(); Vec3d origin = back.Rotate(a.Origin - b.Origin); var frame = b;
-        void Add(in Vec3d point, in Vec3d normal, double depth, int part, int other) => found.Add(new(frame.Origin + frame.Turn.Rotate(point), frame.Turn.Rotate(normal), depth, part, other));
+        void Add(in Vec3d point, in Vec3d normal, double depth, int part, int other) =>
+            found.Add(new(frame.Origin + frame.Turn.Rotate(point), frame.Turn.Rotate(normal), depth, part, other));
         QuatD forth = turn.Conjugate();
         Probe(a.Hull, b.Hull, turn, origin, margin, false, Add);
-        Probe(b.Hull, a.Hull, forth, -forth.Rotate(origin), margin, true, (in Vec3d point, in Vec3d normal, double depth, int part, int other) => Add(origin + turn.Rotate(point), turn.Rotate(normal), depth, part, other));
+        Probe(b.Hull, a.Hull, forth, -forth.Rotate(origin), margin, true, (in Vec3d point, in Vec3d normal, double depth, int part, int other) =>
+            Add(origin + turn.Rotate(point), turn.Rotate(normal), depth, part, other));
         foreach (ref readonly var s in a.Hull._solids.AsSpan())
         {
             if (!s.Round) continue; Vec3d middle = origin + turn.Rotate(s.Middle), axis = turn.Rotate(s.Y);
@@ -88,7 +92,8 @@ internal sealed class HullShape
                 Vec3d gap = middle - t.Middle; double along = Vec3d.Dot(axis, t.Y), slope = 1 - along * along; if (slope < .03) continue;
                 double p = Vec3d.Dot(gap, axis), q = Vec3d.Dot(gap, t.Y), u = (along * q - p) / slope, v = (q - along * p) / slope;
                 if (Math.Abs(u) > s.Half.Y || Math.Abs(v) > t.Half.Y) continue;
-                Vec3d mine = middle + axis * u, theirs = t.Middle + t.Y * v, between = mine - theirs; double distance = between.Length, depth = s.Half.X + t.Half.X - distance;
+                Vec3d mine = middle + axis * u, theirs = t.Middle + t.Y * v, between = mine - theirs;
+                double distance = between.Length, depth = s.Half.X + t.Half.X - distance;
                 if (depth < -margin) continue; Vec3d normal = distance > 1e-6 ? between / distance : Vec3d.Cross(axis, t.Y).Normalized();
                 Add(theirs + normal * (t.Half.X - depth / 2), normal, depth, s.Part, t.Part);
             }
@@ -117,7 +122,8 @@ internal sealed class HullShape
                 else
                 {
                     double wide = s.Half.X - Math.Abs(x), thick = s.Half.Z - Math.Abs(z); if (wide < -margin || thick < -margin) continue;
-                    (depth, normal) = thick <= wide && thick <= ends ? (thick, s.Z * (z < 0 ? -1 : 1)) : ends <= wide ? (ends, s.Y * (y < 0 ? -1 : 1)) : (wide, s.X * (x < 0 ? -1 : 1));
+                    (depth, normal) = thick <= wide && thick <= ends ? (thick, s.Z * (z < 0 ? -1 : 1)) : ends <= wide ? (ends, s.Y * (y < 0 ? -1 : 1))
+                        : (wide, s.X * (x < 0 ? -1 : 1));
                 }
                 if (normal == Vec3d.Zero) normal = s.Y;
                 if (swapped) report(at, -normal, depth, s.Part, spot.Part); else report(at, normal, depth, spot.Part, s.Part);

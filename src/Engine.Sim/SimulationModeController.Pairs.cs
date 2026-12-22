@@ -48,7 +48,8 @@ public sealed partial class SimulationModeController
         RequirePair(vessel, other); joined.Validate();
         double mass = vessel.MassKg + other.MassKg;
         if (Math.Abs(joined.MassKg - mass) > 1e-9 * mass) throw new ArgumentException($"The pair weighs {mass} kg, not {joined.MassKg} kg.", nameof(joined));
-        if (joined.InertiaAboutCom is not { IsInvertible: true } inertia) throw new ArgumentException("A joined craft needs a regular inertia tensor.", nameof(joined));
+        if (joined.InertiaAboutCom is not { IsInvertible: true } inertia) throw new ArgumentException("A joined craft needs a regular inertia tensor.",
+            nameof(joined));
         double share = other.MassKg / mass;
         Vec3d apart = other.PhysicsPosition - vessel.PhysicsPosition, drift = other.PhysicsVelocity - vessel.PhysicsVelocity;
         // Σ m·(r − c)×(v − u) of two bodies is the reduced mass times their relative position and velocity.
@@ -65,7 +66,8 @@ public sealed partial class SimulationModeController
     public void Rename(Vessel vessel, string name)
     {
         RequireRegistered(vessel); if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A vessel needs a name.", nameof(name));
-        foreach (var other in Vessels) if (!ReferenceEquals(other, vessel) && other.Name == name) throw new ArgumentException($"Vessel '{name}' already registered.", nameof(name));
+        foreach (var other in Vessels) if (!ReferenceEquals(other, vessel)
+            && other.Name == name) throw new ArgumentException($"Vessel '{name}' already registered.", nameof(name));
         vessel.Name = name; RescheduleTransition(vessel);
     }
 
