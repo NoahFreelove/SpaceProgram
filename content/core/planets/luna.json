@@ -4,5 +4,6 @@
   "midColor": [0.122, 0.120, 0.118],
   "highColor": [0.196, 0.193, 0.189],
   "cliffColor": [0.11, 0.107, 0.10],
-  "craters": 1
+  "craters": 1,
+  "plainColor": [0.052, 0.053, 0.058]
 }

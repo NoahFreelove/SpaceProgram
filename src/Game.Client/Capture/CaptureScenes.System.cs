@@ -4,6 +4,7 @@ using System.Linq;
 using Engine.Core;
 using Engine.Sim;
 using Game.Client.Flight;
+using Game.Client.Visuals;
 using Game.Core.Flight;
 using Game.Rendering;
 
@@ -17,6 +18,7 @@ internal static partial class CaptureScenes
     {
         private readonly GameServices _services; private readonly FlightView _view; private readonly StarSystem _system; private readonly CelestialBody _body;
         private readonly Vec3d _place; private readonly double _time;
+        private readonly Dictionary<string, BodyGround?> _grounds = [];
         internal FlightCamera Camera { get; }
 
         internal SurveyScreen(GameServices services, string body, double latitude, double longitude, double distance, double yaw, double pitch, double sunElevation, double heightAboveGround = 0)
@@ -50,9 +52,8 @@ internal static partial class CaptureScenes
             _services.Renderer.BeginFrame(new SceneView(Camera.State, _system.Root.AbsolutePosition(_time), _system.Root.Radius, _time));
             foreach (var body in _system.Bodies)
             {
-                double amplitude = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0);
-                _services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(_time), body.Rotation?.OrientationAt(_time) ?? QuatD.Identity, body.Radius,
-                    Look(body), amplitude == 0 ? null : d => body.SurfaceRadiusAt(d) - body.Radius, amplitude, 0));
+                var look = Look(body); if (!_grounds.TryGetValue(body.Name, out var ground)) _grounds[body.Name] = ground = BodyGround.Of(body, look, null, null);
+                _services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(_time), body.Rotation?.OrientationAt(_time) ?? QuatD.Identity, body.Radius, look) { Ground = ground });
             }
             _services.Renderer.EndFrame();
         }

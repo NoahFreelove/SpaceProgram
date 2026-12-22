@@ -1,225 +1,150 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Numerics;
-using System.Threading.Tasks;
 using Engine.Core;
 using Engine.Rendering;
-using Silk.NET.OpenGL;
 
 namespace Game.Rendering;
 
-/// <summary>What a surface mesh is built from. The functions take a unit body-fixed direction and
-/// return metres above the datum; both must be safe to call from several threads at once.</summary>
-internal sealed record SurfaceShape(double Radius, Func<Vec3d, double>? Height, Func<Vec3d, double>? SolidHeight, double Amplitude, double? OceanLevel);
-
-/// <summary>CPU side of one terrain tile. Seven floats a vertex: offset from the origin, normal, solid height.</summary>
-internal sealed record SurfaceTile(LodPatchId Id, Vec3d Origin, double BoundRadius, double MaxHeight, double Skirt, float[] Vertices);
+/// <summary>A tile that is ready to draw.</summary>
+internal sealed class SurfaceTile(LodPatchId id, SurfaceTile? parent, int slot)
+{
+    internal readonly LodPatchId Id = id; internal readonly SurfaceTile? Parent = parent; internal readonly int Slot = slot;
+    internal readonly SurfaceTile?[] Children = new SurfaceTile?[4];
+    internal Vec3d Origin, Direction; internal double BoundRadius, MaxHeight, Skirt, Distance; internal long LastUsed;
+    /// <summary>0 has the parent's shape and shading, 1 its own.</summary>
+    internal float Morph = 1;
+    /// <summary>Its children are drawn instead of it.</summary>
+    internal bool Split;
+    /// <summary>The ground has changed since this was built.</summary>
+    internal bool Stale;
+    internal bool HasChildren => Children[0] is not null || Children[1] is not null || Children[2] is not null || Children[3] is not null;
+}
 
 /// <summary>
 /// Adaptive cubed-sphere terrain of one body. Tiles are chosen so that mesh cells keep a steady size
 /// on screen, which real relief needs (the engine's LodSphereGeometry only bounds sphere curvature).
 /// </summary>
-/// <remarks>A tile is replaced by its four children only once all four exist, so there are never
-/// holes or overlaps. Missing tiles are built in parallel while the caller waits, so the height
-/// function never runs at the same time as the simulation that owns it.</remarks>
-internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape) : IDisposable
+/// <remarks>A tile is replaced by its four children only once all four exist, so there are never holes or
+/// overlaps. The children start in their parent's shape and grow into their own, and shrink back before the
+/// parent returns, so detail never pops.</remarks>
+internal sealed class PlanetSurface(SurfaceShape shape)
 {
-    internal const int Grid = 32, FloatsPerVertex = 7, DetailOctaves = 12;
-    internal const double DetailBase = 7, DetailRatio = 3.1;
-    private const int MaxResident = 2600, KeepFrames = 240, MaxDepth = 17;
-    private const double SmallestCell = 2.5, BuildBudgetSeconds = .005;
+    internal const int MaxDepth = 17;
+    private const double SmallestCell = 2.5;
 
-    private sealed class Tile { internal uint Vao, Vbo; internal Vec3d Origin; internal double BoundRadius, MaxHeight, Skirt; internal long LastUsed, Generation; }
-    private readonly Dictionary<LodPatchId, Tile> _tiles = [];
-    private readonly HashSet<LodPatchId> _split = [];
-    private readonly List<(LodPatchId Id, double Priority)> _wanted = [];
-    private readonly List<LodPatchId> _visible = [];
+    private readonly SurfaceTile?[] _roots = new SurfaceTile?[6];
+    private readonly Dictionary<LodPatchId, SurfaceTile> _tiles = [];
     private readonly Vector4[] _planes = new Vector4[4];
-    private SurfaceShape _shape = shape;
-    private Vec3d _camera; private double _pixelsPerRadian, _cellPixels, _occluder, _tileSeconds = .001; private long _frame, _generation;
+    private Vec3d _camera, _cameraDirection; private double _pixelsPerRadian, _cellPixels, _eyeAngle, _eye, _occluder; private float _step; private long _frame;
+    private List<TileFactory.Order> _orders = null!;
 
-    internal IReadOnlyList<LodPatchId> Visible => _visible;
+    internal SurfaceShape Shape { get; private set; } = shape;
+    /// <summary>Tiles to draw, near first.</summary>
+    internal List<SurfaceTile> Visible { get; } = [];
+    /// <summary>Tiles beside and behind the camera. They still cast shadows.</summary>
+    internal List<SurfaceTile> Hidden { get; } = [];
     internal int Resident => _tiles.Count;
-    internal double Radius => _shape.Radius;
+    internal int Missing { get; private set; }
+    /// <summary>False until the six root tiles exist.</summary>
+    internal bool Ready => Array.TrueForAll(_roots, static r => r is not null);
+    internal IEnumerable<SurfaceTile> Tiles => _tiles.Values;
 
-    /// <summary>Keeps drawing the old tiles while replacements for the new shape are built.</summary>
-    internal void Reshape(SurfaceShape next) { _shape = next; _generation++; }
-
-    /// <summary>Selects tiles for a camera and builds what is missing within the frame's budget.</summary>
-    /// <param name="planes">Side planes of the view frustum in body axes, camera at the origin, pointing inwards.</param>
-    internal void Update(in Vec3d cameraBodyFixed, ReadOnlySpan<Vector4> planes, double pixelsPerRadian, double cellPixels)
+    /// <summary>Switches to a new ground. Tiles it does not touch stay; the others are drawn as they were until replaced.</summary>
+    internal void Reshape(SurfaceShape next)
     {
-        _camera = cameraBodyFixed; _pixelsPerRadian = pixelsPerRadian; _cellPixels = cellPixels; planes.CopyTo(_planes); _frame++;
-        _occluder = OccluderRadius(_shape);
-        bool cold = _tiles.Count == 0; long start = Stopwatch.GetTimestamp();
-        if (cold) Build([.. RootIds()]);
-        // The first view of a body settles before it is shown; later changes stream in.
-        for (int pass = 0; pass < (cold ? MaxDepth + 2 : 1); pass++)
-        {
-            Select(); if (_wanted.Count == 0) break;
-            _wanted.Sort((a, b) => b.Priority.CompareTo(a.Priority)); int limit = cold ? 512 : Math.Clamp((int)(BuildBudgetSeconds / Math.Max(1e-6, _tileSeconds)), 2, 32);
-            var batch = new LodPatchId[Math.Min(limit, _wanted.Count)]; for (int i = 0; i < batch.Length; i++) batch[i] = _wanted[i].Id;
-            Build(batch);
-            if (cold && Stopwatch.GetElapsedTime(start).TotalSeconds > 1.5) break;
-        }
-        if (cold) Select();
-        if (_frame % 64 == 0 && _tiles.Count > MaxResident / 2) Evict();
+        var old = Shape; Shape = next; if (ReferenceEquals(old.Ground, next.Ground) && old.OceanLevel == next.OceanLevel) return;
+        var changes = old.OceanLevel == next.OceanLevel && old.Ground is { } before && next.Ground is { } now ? now.ChangesSince(before) : null;
+        foreach (var tile in _tiles.Values) tile.Stale |= changes is null || Touches(tile, changes);
+    }
+    private bool Touches(SurfaceTile tile, IReadOnlyList<(Vec3d Direction, double Radius)> circles)
+    {
+        foreach (var (direction, radius) in circles) if (Math.Acos(Math.Clamp(Vec3d.Dot(tile.Direction, direction), -1, 1)) * Shape.Radius < tile.BoundRadius * 1.1 + radius) return true;
+        return false;
     }
 
-    private static IEnumerable<LodPatchId> RootIds() { for (int face = 0; face < 6; face++) yield return new(face, 0, 0, 0); }
-
-    private void Select() { _visible.Clear(); _wanted.Clear(); foreach (var id in RootIds()) Visit(id, true); }
-
-    private void Visit(in LodPatchId id, bool inView)
+    /// <summary>Selects tiles for a camera and orders what is missing.</summary>
+    /// <param name="planes">Side planes of the view frustum in body axes, camera at the origin, pointing inwards.</param>
+    /// <param name="morphStep">Share of the way from parent to child covered this frame; 1 switches at once.</param>
+    internal void Update(in Vec3d cameraBodyFixed, ReadOnlySpan<Vector4> planes, double pixelsPerRadian, double cellPixels, float morphStep, long frame, List<TileFactory.Order> orders)
     {
-        var tile = _tiles[id]; tile.LastUsed = _frame;
-        double edge = 2 * _shape.Radius / (1 << id.Depth), distance = (_camera - tile.Origin).Length;
+        _camera = cameraBodyFixed; _pixelsPerRadian = pixelsPerRadian; _cellPixels = cellPixels; planes.CopyTo(_planes); _step = morphStep; _frame = frame; _orders = orders;
+        _occluder = Shape.Occluder; _eye = _camera.Length; _cameraDirection = _camera / Math.Max(1, _eye); _eyeAngle = Math.Acos(Math.Min(1, _occluder / Math.Max(_occluder, _eye))); int before = orders.Count;
+        Visible.Clear(); Hidden.Clear();
+        for (int face = 0; face < 6; face++) if (_roots[face] is { } root) Visit(root, true); else orders.Add(new(this, new(face, 0, 0, 0), Shape, 1e12));
+        Missing = orders.Count - before; Visible.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+    }
+
+    private void Visit(SurfaceTile tile, bool inView)
+    {
+        tile.LastUsed = _frame; double radius = Shape.Radius, edge = TerrainTile.EdgeMeters(radius, tile.Id.Depth), cell = edge / TerrainTile.Grid; bool flat = Shape.Ground is null;
         // A coarse tile can step over a peak that its children will find.
-        double unseen = _shape.Height is null ? 0 : Math.Min(_shape.Amplitude, edge / Grid * .7);
-        if (BeyondHorizon(_camera, _occluder, tile.Origin, tile.BoundRadius, _shape.Radius + tile.MaxHeight + unseen)) return;
-        inView = inView && InView(tile, unseen);
-        double near = Math.Max(1, distance - tile.BoundRadius), cell = edge / Grid, pixels;
-        if (_shape.Height is null) pixels = cell * cell / (8 * _shape.Radius) / near * _pixelsPerRadian / .4 * _cellPixels; else pixels = cell / near * _pixelsPerRadian;
+        double unseen = flat ? 0 : Math.Min(Shape.Amplitude, cell * .7);
+        if (_eye > _occluder && BeyondHorizon(_cameraDirection, _eyeAngle, _occluder, tile.Direction, tile.BoundRadius / tile.Origin.Length, radius + tile.MaxHeight + unseen)) { tile.Morph = 1; return; }
+        inView = inView && InView(tile, unseen); double distance = (_camera - tile.Origin).Length, near = Math.Max(1, distance - tile.BoundRadius); tile.Distance = near;
+        double pixels = flat ? cell * cell / (8 * radius) / near * _pixelsPerRadian / .4 * _cellPixels : cell / near * _pixelsPerRadian;
         // Ground outside the view stays one step coarser: cheap to keep, and a turning camera finds something there.
-        bool split = id.Depth < MaxDepth && cell > SmallestCell * 2 && pixels > _cellPixels * (inView ? 1 : 2.4) * (_split.Contains(id) ? .85 : 1);
-        if (split)
+        double wish = _cellPixels * (inView ? 1 : 2.4); bool want = tile.Id.Depth < MaxDepth && cell > SmallestCell * 2 && pixels > wish * (tile.Split ? .85 : 1);
+        if (tile.Stale) _orders.Add(new(this, tile.Id, Shape, pixels * (inView ? 80 : .5)));
+        if (want)
         {
             bool ready = true;
-            for (int i = 0; i < 4; i++) { var child = id.Child(i); if (!_tiles.TryGetValue(child, out var known)) { ready = false; _wanted.Add((child, pixels * (inView ? 100 : 1))); } else known.LastUsed = _frame; }
-            if (ready) { _split.Add(id); for (int i = 0; i < 4; i++) Visit(id.Child(i), inView); return; }
+            for (int i = 0; i < 4; i++) if (tile.Children[i] is { } child) child.LastUsed = _frame; else { ready = false; _orders.Add(new(this, tile.Id.Child(i), Shape, pixels * (inView ? 100 : 1))); }
+            if (ready && !tile.Split && (tile.Morph > .6f || !inView || pixels > wish * 3)) { tile.Split = true; float start = inView && pixels < wish * 5 ? 0 : 1; foreach (var child in tile.Children) child!.Morph = start; }
         }
-        else _split.Remove(id);
-        if (tile.Generation != _generation) _wanted.Add((id, pixels * (inView ? 50 : .5)));
-        if (inView) _visible.Add(id);
+        if (tile.Split)
+        {
+            bool leaves = true; foreach (var child in tile.Children) leaves &= !child!.Split;
+            if (!want && leaves)
+            {
+                bool merged = true; foreach (var child in tile.Children) { child!.Morph = inView ? Math.Max(0, child.Morph - _step) : 0; merged &= child.Morph == 0; }
+                if (merged) { tile.Split = false; foreach (var child in tile.Children) child!.Morph = 1; }
+            }
+            else foreach (var child in tile.Children) child!.Morph = Math.Min(1, child.Morph + _step);
+        }
+        if (tile.Split) foreach (var child in tile.Children) Visit(child!, inView); else (inView ? Visible : Hidden).Add(tile);
     }
-
-    /// <summary>Only what is certainly solid may hide a tile: the sea, or the deepest ground the terrain can have.</summary>
-    internal static double OccluderRadius(SurfaceShape shape) => shape.Radius + (shape.OceanLevel ?? (shape.Height is null ? 0 : -shape.Amplitude));
 
     /// <summary>True when a solid sphere hides everything within <paramref name="bound"/> of a tile's origin
     /// that stays below <paramref name="topRadius"/>.</summary>
     internal static bool BeyondHorizon(in Vec3d camera, double occluder, in Vec3d origin, double bound, double topRadius)
     {
         double eye = camera.Length; if (eye <= occluder) return false;
-        double angle = Math.Acos(Math.Clamp(Vec3d.Dot(camera.Normalized(), origin.Normalized()), -1, 1)), span = Math.Asin(Math.Min(1, bound / origin.Length));
-        return angle - span > Math.Acos(occluder / eye) + Math.Acos(Math.Min(1, occluder / topRadius));
+        return BeyondHorizon(camera / eye, Math.Acos(occluder / eye), occluder, origin.Normalized(), bound / origin.Length, topRadius);
     }
+    private static bool BeyondHorizon(in Vec3d eye, double eyeAngle, double occluder, in Vec3d direction, double span, double topRadius) =>
+        Math.Acos(Math.Clamp(Vec3d.Dot(eye, direction), -1, 1)) - Math.Asin(Math.Min(1, span)) > eyeAngle + Math.Acos(Math.Min(1, occluder / topRadius));
 
-    private bool InView(Tile tile, double margin)
+    private bool InView(SurfaceTile tile, double margin)
     {
         var center = CameraRelative.ToRenderPosition(tile.Origin, _camera);
         foreach (var plane in _planes) if (plane.X * center.X + plane.Y * center.Y + plane.Z * center.Z < -(tile.BoundRadius + margin)) return false;
         return true;
     }
 
-    private void Build(LodPatchId[] ids)
-    {
-        long start = Stopwatch.GetTimestamp(); var built = new SurfaceTile[ids.Length]; var source = _shape;
-        if (ids.Length < 2) for (int i = 0; i < ids.Length; i++) built[i] = BuildTile(source, ids[i]); else Parallel.For(0, ids.Length, i => built[i] = BuildTile(source, ids[i]));
-        foreach (var data in built) Upload(data);
-        _tileSeconds += (Stopwatch.GetElapsedTime(start).TotalSeconds / ids.Length - _tileSeconds) * .2;
-    }
-
-    private unsafe void Upload(SurfaceTile data)
+    /// <summary>Takes in a finished tile. Null when it is no longer wanted; otherwise the tile whose slot should receive the data.</summary>
+    /// <param name="rent">Finds a free slot, or returns -1.</param>
+    internal SurfaceTile? Accept(TileData data, Func<int> rent)
     {
         if (!_tiles.TryGetValue(data.Id, out var tile))
         {
-            _tiles[data.Id] = tile = new(); gl.CreateVertexArrays(1, out tile.Vao); gl.CreateBuffers(1, out tile.Vbo);
-            gl.VertexArrayVertexBuffer(tile.Vao, 0, tile.Vbo, 0, FloatsPerVertex * sizeof(float)); gl.VertexArrayElementBuffer(tile.Vao, indexBuffer);
-            for (uint a = 0; a < 3; a++) { gl.EnableVertexArrayAttrib(tile.Vao, a); gl.VertexArrayAttribFormat(tile.Vao, a, a == 2 ? 1 : 3, VertexAttribType.Float, false, a * 3 * sizeof(float)); gl.VertexArrayAttribBinding(tile.Vao, a, 0); }
+            SurfaceTile? parent = null; if (data.Id.Depth > 0 && !_tiles.TryGetValue(data.Id.Parent(), out parent)) return null;
+            int slot = rent(); if (slot < 0) return null;
+            // Making room may have taken the parent.
+            if (parent is not null && !_tiles.ContainsKey(parent.Id)) return null;
+            tile = new(data.Id, parent, slot) { LastUsed = _frame }; _tiles[data.Id] = tile;
+            if (parent is null) _roots[data.Id.Face] = tile; else parent.Children[data.Id.X & 1 | (data.Id.Y & 1) << 1] = tile;
         }
-        fixed (float* p = data.Vertices) gl.NamedBufferData(tile.Vbo, (nuint)(data.Vertices.Length * sizeof(float)), p, GLEnum.StaticDraw);
-        tile.Origin = data.Origin; tile.BoundRadius = data.BoundRadius; tile.MaxHeight = data.MaxHeight; tile.Skirt = data.Skirt; tile.Generation = _generation; tile.LastUsed = _frame;
+        tile.Origin = data.Origin; tile.Direction = data.Up; tile.BoundRadius = data.BoundRadius; tile.MaxHeight = data.MaxHeight; tile.Skirt = data.Skirt;
+        tile.Stale = !ReferenceEquals(data.Shape.Ground, Shape.Ground) && (data.Shape.OceanLevel != Shape.OceanLevel || data.Shape.Ground is null || Shape.Ground?.ChangesSince(data.Shape.Ground) is not { } changes || Touches(tile, changes));
+        return tile;
     }
 
-    private void Evict()
+    /// <summary>Forgets a leaf of the tree. The caller owns its slot afterwards.</summary>
+    internal void Remove(SurfaceTile tile)
     {
-        var old = new List<LodPatchId>(); foreach (var (id, tile) in _tiles) if (id.Depth > 0 && _frame - tile.LastUsed > KeepFrames) old.Add(id);
-        foreach (var id in old) { Free(_tiles[id]); _tiles.Remove(id); _split.Remove(id); }
+        _tiles.Remove(tile.Id);
+        if (tile.Parent is not { } parent) { _roots[tile.Id.Face] = null; return; }
+        parent.Children[tile.Id.X & 1 | (tile.Id.Y & 1) << 1] = null; parent.Split = false;
     }
-
-    /// <summary>Pose of a tile for drawing.</summary>
-    internal (uint Vao, Vec3d Origin, double Skirt) this[LodPatchId id] { get { var tile = _tiles[id]; return (tile.Vao, tile.Origin, tile.Skirt); } }
-
-    internal static int IndexCount { get; } = Grid * Grid * 6 + 4 * Grid * 12;
-    /// <summary>The one index buffer every tile shares.</summary>
-    internal static unsafe uint CreateIndices(GL gl)
-    {
-        var indices = BuildIndices(); gl.CreateBuffers(1, out uint buffer);
-        fixed (ushort* p = indices) gl.NamedBufferStorage(buffer, (nuint)(indices.Length * sizeof(ushort)), p, BufferStorageMask.None);
-        return buffer;
-    }
-
-    internal static ushort[] BuildIndices()
-    {
-        const int row = Grid + 1; var list = new List<ushort>(IndexCount); void Add(params int[] values) { foreach (int v in values) list.Add((ushort)v); }
-        for (int j = 0; j < Grid; j++) for (int i = 0; i < Grid; i++) { int a = j * row + i, c = a + row; Add(a, a + 1, c + 1, a, c + 1, c); }
-        for (int edge = 0; edge < 4; edge++)
-            for (int i = 0; i < Grid; i++)
-            {
-                int t0 = EdgeVertex(edge, i), t1 = EdgeVertex(edge, i + 1), b0 = row * row + edge * row + i, b1 = b0 + 1;
-                Add(t0, t1, b1, t0, b1, b0, t0, b1, t1, t0, b0, b1);   // both windings: a crack can be seen from either side
-            }
-        return [.. list];
-    }
-    private static int EdgeVertex(int edge, int i) => edge switch { 0 => i, 1 => Grid * (Grid + 1) + i, 2 => i * (Grid + 1), _ => i * (Grid + 1) + Grid };
-
-    /// <summary>Samples one tile. Pure apart from the shape's functions.</summary>
-    internal static SurfaceTile BuildTile(SurfaceShape shape, in LodPatchId id)
-    {
-        const int row = Grid + 1, wide = Grid + 3; double cells = 1 << id.Depth, step = 2 / cells / Grid, u0 = -1 + id.X * 2 / cells, v0 = -1 + id.Y * 2 / cells; int face = id.Face;
-        double floor = shape.OceanLevel ?? double.NegativeInfinity;
-        // One ring beyond the edge gives neighbouring tiles identical normals along their seam.
-        bool flat = shape.Height is null; var points = new Vec3d[wide * wide]; var solid = new double[wide * wide]; double top = 0;
-        for (int j = 0; j < wide; j++)
-            for (int i = 0; i < wide; i++)
-            {
-                var direction = LodSphereGeometry.FaceDirection(face, u0 + (i - 1) * step, v0 + (j - 1) * step); // Terrain is the costly part, so the sea floor is only asked for where there is sea.
-                double height = flat ? 0 : shape.Height!(direction); solid[j * wide + i] = height <= floor && shape.SolidHeight is { } deep && !flat ? deep(direction) : height; height = Math.Max(height, floor); top = Math.Max(top, height);
-                points[j * wide + i] = direction * (shape.Radius + (flat && floor > double.NegativeInfinity ? floor : height));
-            }
-        var middle = points[(Grid / 2 + 1) * wide + Grid / 2 + 1]; double bound = 0; var vertices = new float[(row * row + 4 * row) * FloatsPerVertex];
-        for (int j = 0; j < row; j++)
-            for (int i = 0; i < row; i++)
-            {
-                int k = (j + 1) * wide + i + 1; var point = points[k]; var normal = flat ? point.Normalized() : Vec3d.Cross(points[k + 1] - points[k - 1], points[k + wide] - points[k - wide]).Normalized();
-                bound = Math.Max(bound, (point - middle).LengthSquared); Write(vertices, j * row + i, point - middle, normal, solid[k]);
-            }
-        // Skirts hide the hairline gaps between neighbours of different detail.
-        double edge = 2 * shape.Radius / cells, drop = Math.Min(edge * .12, edge * edge / (8 * shape.Radius) + shape.Amplitude * 2 + 5);
-        for (int side = 0; side < 4; side++)
-            for (int i = 0; i < row; i++)
-            {
-                int source = EdgeVertex(side, i), target = row * row + side * row + i; Array.Copy(vertices, source * FloatsPerVertex, vertices, target * FloatsPerVertex, FloatsPerVertex);
-                var down = CameraRelative.ToRenderDirection(points[(source / row + 1) * wide + source % row + 1].Normalized() * -drop);
-                vertices[target * FloatsPerVertex] += down.X; vertices[target * FloatsPerVertex + 1] += down.Y; vertices[target * FloatsPerVertex + 2] += down.Z;
-            }
-        return new(id, middle, Math.Sqrt(bound) + drop, top, drop, vertices);
-    }
-    private static void Write(float[] target, int vertex, in Vec3d offset, in Vec3d normal, double height)
-    {
-        Vector3 o = CameraRelative.ToRenderDirection(offset), n = CameraRelative.ToRenderDirection(normal); int at = vertex * FloatsPerVertex;
-        target[at] = o.X; target[at + 1] = o.Y; target[at + 2] = o.Z; target[at + 3] = n.X; target[at + 4] = n.Y; target[at + 5] = n.Z; target[at + 6] = (float)height;
-    }
-
-    internal static readonly Vec3d[][] Turns =
-    [
-        [new(.36, .48, -.8), new(-.8, .6, 0), new(.48, .64, .6)],
-        [new(.6, 0, .8), new(.64, .6, -.48), new(-.48, .8, .36)],
-        [new(.8, -.36, .48), new(.6, .48, -.64), new(0, .8, .6)],
-    ];
-    /// <summary>Position of a tile's origin inside each repeating detail texture, reduced in double precision so
-    /// that centimetre detail stays put on a planet hundreds of kilometres across. Mirrors planet.frag.</summary>
-    internal static void DetailOrigins(in Vec3d origin, Span<Vector3> result)
-    {
-        for (int k = 0; k < DetailOctaves; k++)
-        {
-            var c = Turns[k % 3]; double period = DetailBase * Math.Pow(DetailRatio, k); var turned = (c[0] * origin.X + c[1] * origin.Y + c[2] * origin.Z) / period;
-            result[k] = CameraRelative.ToRenderDirection(new(turned.X - Math.Floor(turned.X), turned.Y - Math.Floor(turned.Y), turned.Z - Math.Floor(turned.Z)));
-        }
-    }
-
-    private void Free(Tile tile) { gl.DeleteVertexArray(tile.Vao); gl.DeleteBuffer(tile.Vbo); }
-    public void Dispose() { foreach (var tile in _tiles.Values) Free(tile); _tiles.Clear(); }
 }

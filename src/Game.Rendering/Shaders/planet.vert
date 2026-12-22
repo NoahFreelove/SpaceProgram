@@ -1,18 +1,30 @@
 #include "body.glsl"
-layout(location = 0) in vec3 aOffset;   // metres from the patch origin, body axes
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in float aHeight;  // solid ground above the datum, metres
-uniform vec3 uPatchOrigin;              // camera-relative metres, world axes
-uniform vec3 uPatchBody;                // km from the centre, body axes
-uniform float uSkirt;                   // how far the hanging edge drops, metres
+#include "tile.glsl"
+layout(location = 0) in vec3 aOffset;    // metres from the tile origin, body axes
+layout(location = 1) in vec3 aHeights;   // solid ground above the datum; what the parent tile adds to the surface and to that
+flat out int vDraw;
 out vec3 vRelative;
 out vec3 vLocal;
-out vec3 vNormal;
 out vec3 vDirection;
+out vec2 vMap;
 out float vHeight;
+#ifdef GROUND
+// Light and air change slowly across the ground, so one evaluation per mesh cell is plenty.
+out vec3 vSun;         // sunlight arriving here through air, clouds and rings
+out vec3 vSky;
+out vec3 vHaze;        // air between here and the camera
+out vec3 vThrough;
+#endif
 void main() {
-    vLocal = aOffset; vHeight = aHeight; vNormal = aNormal; vDirection = normalize(uPatchBody + aOffset * 0.001);
-    if (gl_VertexID >= 33 * 33) vLocal += vDirection * uSkirt;   // shaded like the rim it hangs from
-    vRelative = uPatchOrigin + mat3(uBodyToWorld) * aOffset;
+    Draw draw = uDraws[gl_BaseInstance]; Tile tile = uTiles[draw.slot.x]; bool hanging; vDraw = gl_BaseInstance; float rest = 1.0 - draw.origin.w;
+    vMap = vec2(gridOf(gl_VertexID - gl_BaseVertex, hanging)) / float(GRID); vDirection = normalize(tile.body.xyz + aOffset * 0.001);
+    vec3 offset = aOffset + vDirection * aHeights.y * rest; vHeight = aHeights.x + aHeights.z * rest;
+    vLocal = hanging ? offset + vDirection * tile.body.w : offset; vRelative = draw.origin.xyz + mat3(uBodyToWorld) * offset;
     gl_Position = uViewProj * vec4(vRelative, 1.0);
+#ifdef GROUND
+    vec3 up = mat3(uBodyToWorld) * vDirection, at = mat3(uBodyToWorld) * (tile.body.xyz + vLocal * 0.001); float sunCos = dot(up, uToSun.xyz);
+    vSun = sunlightAt(at, 1.0); if (dot(vSun, uLight.rgb) > 0.0) vSun *= cloudShadow(at) * ringShadow(at); vSun *= uLight.rgb;
+    vSky = skyIrradiance(sunCos) * mix(0.015, 1.0, eclipse(at)) * uLight.rgb * mix(1.0, 0.72, uClouds.w > 0.0 ? cloudColumn(at * (uClouds.x / uCenter.w), 3.0) : 0.0);
+    Haze haze = airTo(normalize(vRelative), length(vRelative) * 0.001, int(uQuality.y)); vHaze = haze.light; vThrough = haze.through;
+#endif
 }

@@ -18,19 +18,17 @@ public sealed partial class SceneRenderer
         internal required PlanetAppearance Look; internal required double Radius; internal AtmosphereTables? Tables; internal GpuTexture? Transmittance, MultiScatter, Irradiance, Weather, RingProfile; internal Vector3 Seed;
         public void Dispose() { Transmittance?.Dispose(); MultiScatter?.Dispose(); Irradiance?.Dispose(); Weather?.Dispose(); RingProfile?.Dispose(); }
     }
-    private sealed class SurfaceEntry(PlanetSurface surface) { internal readonly PlanetSurface Surface = surface; internal long Generation; internal bool Tall; internal double Amplitude; internal double? Ocean; }
 
     private readonly Dictionary<string, PlanetResources> _resources = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, SurfaceEntry> _surfaces = new(StringComparer.Ordinal);
     private readonly List<BodyFrame> _order = [];
-    private ShaderProgram _planet = null!, _giant = null!, _air = null!, _sky = null!, _star = null!, _sun = null!, _cloud = null!, _cloudFilter = null!, _cloudBlend = null!, _ring = null!, _point = null!, _weather = null!;
+    private ShaderProgram _planet = null!, _planetLow = null!, _giant = null!, _air = null!, _sky = null!, _star = null!, _sun = null!, _cloud = null!, _cloudFilter = null!, _cloudBlend = null!, _ring = null!, _point = null!, _weather = null!;
     private GpuTexture _groundNoise = null!, _craterNoise = null!, _cloudNoise = null!, _galaxy = null!, _blackTable = null!, _blackCube = null!;
-    private uint _tileIndices, _starVao, _starBuffer;
+    private uint _starVao, _starBuffer;
     private int _starCount;
 
     private unsafe void CreateWorldResources()
     {
-        _planet = ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag"); _giant = ShaderProgram.Graphics(_gl, "planet.vert", "giant.frag"); _air = ShaderProgram.Fullscreen(_gl, "atmosphere.frag"); _sky = ShaderProgram.Fullscreen(_gl, "sky.frag");
+        _planet = ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND"); _planetLow = ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "LOW"); _giant = ShaderProgram.Graphics(_gl, "planet.vert", "giant.frag"); _air = ShaderProgram.Fullscreen(_gl, "atmosphere.frag"); _sky = ShaderProgram.Fullscreen(_gl, "sky.frag");
         _star = ShaderProgram.Graphics(_gl, "star.vert", "star.frag"); _sun = ShaderProgram.Graphics(_gl, "sun.vert", "sun.frag"); _cloud = ShaderProgram.Fullscreen(_gl, "clouds.frag"); _cloudFilter = ShaderProgram.Fullscreen(_gl, "cloudfilter.frag"); _cloudBlend = ShaderProgram.Fullscreen(_gl, "cloudblend.frag");
         _ring = ShaderProgram.Graphics(_gl, "ring.vert", "ring.frag"); _point = ShaderProgram.Graphics(_gl, "point.vert", "point.frag"); _weather = ShaderProgram.Compute(_gl, "weather.comp");
         _groundNoise = NoiseVolume(0, SizedInternalFormat.Rgba16f); _craterNoise = NoiseVolume(1, SizedInternalFormat.Rgba16f); _cloudNoise = NoiseVolume(2, SizedInternalFormat.Rgba8);
@@ -38,7 +36,6 @@ public sealed partial class SceneRenderer
         using (var program = ShaderProgram.Compute(_gl, "galaxy.comp")) { program.Use(); _galaxy.BindImage(0); _gl.DispatchCompute(galaxy / 16, galaxy / 16, 6); }
         _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); _galaxy.GenerateMipmaps();
         _blackTable = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 1, 1).Upload([0, 0, 0]); _blackCube = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, 1, 1);
-        _tileIndices = PlanetSurface.CreateIndices(_gl);
         var stars = StarCatalog.Create(20261222, 16000); _starCount = stars.Length / StarCatalog.FloatsPerStar; _gl.CreateBuffers(1, out _starBuffer); _gl.CreateVertexArrays(1, out _starVao);
         fixed (float* p = stars) _gl.NamedBufferStorage(_starBuffer, (nuint)(stars.Length * sizeof(float)), p, BufferStorageMask.None);
         _gl.VertexArrayVertexBuffer(_starVao, 0, _starBuffer, 0, StarCatalog.FloatsPerStar * sizeof(float));
@@ -90,46 +87,19 @@ public sealed partial class SceneRenderer
         return pixels;
     }
 
-    private void RenderSurfaces()
-    {
-        _groundNoise.Bind(2); _craterNoise.Bind(3); BindLighting(); ResetState();
-        Span<Vector4> planes = stackalloc Vector4[4]; Span<Vector3> origins = stackalloc Vector3[PlanetSurface.DetailOctaves];
-        _order.Clear(); _order.AddRange(_bodies); _order.Sort((a, b) => a.Distance.CompareTo(b.Distance));   // near first saves shading
-        foreach (var body in _order)
-        {
-            if (body.IsStar || body.AsPoint) continue;
-            var planet = body.Instance; var look = planet.Appearance; bool giant = look.Kind == PlanetKind.GasGiant; double? ocean = look.Ocean?.LevelMeters; bool tall = !giant && planet.HeightAt is not null && planet.HeightAmplitude > 0;
-            var shape = new SurfaceShape(planet.Radius, tall ? planet.HeightAt : null, planet.SolidHeightAt, tall ? planet.HeightAmplitude : 0, tall ? ocean : null);
-            if (!_surfaces.TryGetValue(planet.Name, out var entry) || entry.Surface.Radius != planet.Radius) { entry?.Surface.Dispose(); _surfaces[planet.Name] = entry = new(new(_gl, _tileIndices, shape)) { Generation = planet.SurfaceGeneration, Tall = tall, Amplitude = shape.Amplitude, Ocean = ocean }; }
-            else if (tall != entry.Tall || shape.Amplitude != entry.Amplitude || ocean != entry.Ocean || tall && entry.Generation != planet.SurfaceGeneration) { entry.Surface.Reshape(shape); entry.Generation = planet.SurfaceGeneration; entry.Tall = tall; entry.Amplitude = shape.Amplitude; entry.Ocean = ocean; }
-            Vec3d eye = planet.Orientation.Conjugate().Rotate(_view.Camera.WorldPosition - planet.Position); FrustumPlanes(planet.Orientation, planes);
-            entry.Surface.Update(eye, planes, 1 / _frame.Quality.W, Settings.CellPixels);
-
-            var program = giant ? _giant : _planet; BindBody(body); SetLook(program, look, body.Resources, shape); program.Use();
-            foreach (var id in entry.Surface.Visible)
-            {
-                var (vao, origin, skirt) = entry.Surface[id]; program.Set("uSkirt", (float)skirt); program.Set("uPatchOrigin", CameraRelative.ToRenderPosition(planet.Position + planet.Orientation.Rotate(origin), _view.Camera.WorldPosition)); program.Set("uPatchBody", CameraRelative.ToRenderDirection(origin / 1000));
-                if (!giant) { PlanetSurface.DetailOrigins(origin, origins); program.Set("uDetailOrigin", origins); }
-                _gl.BindVertexArray(vao); DrawTile();
-            }
-        }
-    }
-    private unsafe void DrawTile() { _gl.DrawElements(PrimitiveType.Triangles, (uint)PlanetSurface.IndexCount, DrawElementsType.UnsignedShort, null); _drawCalls++; _triangles += PlanetSurface.IndexCount / 3; }
-
+    private static readonly ClimateAppearance Lifeless = new();
     private void SetLook(ShaderProgram p, PlanetAppearance look, PlanetResources resources, SurfaceShape shape)
     {
-        bool painted = shape.Height is null; double range = painted ? 3000 : shape.Amplitude; float polar = look.PoleLatitude >= 90 ? 9 : look.PoleLatitude * MathF.PI / 180;
+        bool painted = shape.Ground is null; double range = painted ? 3000 : shape.Amplitude; float polar = look.PoleLatitude >= 90 ? 9 : look.PoleLatitude * MathF.PI / 180;
         p.Set("uLow", Color(look.LowColor)); p.Set("uMid", Color(look.MidColor)); p.Set("uHigh", Color(look.HighColor)); p.Set("uPole", Color(look.PoleColor)); p.Set("uSeedOffset", resources.Seed);
         if (look.Kind == PlanetKind.GasGiant) { p.Set("uTerrain", new Vector4(0, polar, look.Storms, look.Bands)); return; }
         p.Set("uCliff", Color(look.CliffColor)); p.Set("uGlow", Color(look.Glow)); p.Set("uTerrain", new Vector4((float)range, polar, look.Relief, painted ? 1 : 0)); p.Set("uFeatures", new Vector4(look.Craters, look.Fractures, look.CityLights, (float)look.Kind));
-        p.Set("uShallow", Color(look.Ocean?.ShallowColor ?? [0, 0, 0])); p.Set("uDeep", Color(look.Ocean?.DeepColor ?? [0, 0, 0])); p.Set("uOcean", new Vector4(look.Ocean is null ? 0 : 1, look.Ocean?.LevelMeters ?? 0, look.Ocean?.Roughness ?? 0, shape.SolidHeight is null ? 0 : 1));
+        p.Set("uShallow", Color(look.Ocean?.ShallowColor ?? [0, 0, 0])); p.Set("uDeep", Color(look.Ocean?.DeepColor ?? [0, 0, 0])); p.Set("uOcean", new Vector4(look.Ocean is null ? 0 : 1, look.Ocean?.LevelMeters ?? 0, look.Ocean?.Roughness ?? 0, painted ? 0 : 1));
+        void Landform(string name, float[]? color) => p.Set(name, new Vector4(color is null ? Vector3.Zero : Color(color), color is null || painted ? 0 : 1));
+        Landform("uPlain", look.PlainColor); Landform("uSand", look.SandColor); Landform("uCrack", look.CrackColor); Landform("uVolcano", look.VolcanoColor);
+        var climate = look.Climate ?? Lifeless; p.Set("uForest", Color(climate.Forest)); p.Set("uGrass", Color(climate.Grass)); p.Set("uSteppe", Color(climate.Steppe)); p.Set("uDesert", Color(climate.Desert)); p.Set("uBeach", Color(climate.Beach)); p.Set("uTundra", Color(climate.Tundra));
+        p.Set("uCover", new Vector4(look.Climate is null || painted ? 0 : 1, look.Strata, 0, 0));
         p.Set("uWaveClock", (float)(_view.TimeSeconds * .055 % 1024));
-    }
-
-    private void FrustumPlanes(in QuatD bodyOrientation, Span<Vector4> planes)
-    {
-        var camera = _view.Camera; double t = Math.Tan(camera.VerticalFovRadians / 2), s = t * Width / Height; var toBody = bodyOrientation.Conjugate(); int n = 0;
-        foreach (var normal in (ReadOnlySpan<Vec3d>)[new(1, 0, -s), new(-1, 0, -s), new(0, 1, -t), new(0, -1, -t)]) planes[n++] = new(CameraRelative.ToRenderDirection(toBody.Rotate(camera.WorldOrientation.Rotate(normal.Normalized()))), 0);
     }
 
     private void RenderBackground()
@@ -173,7 +143,7 @@ public sealed partial class SceneRenderer
     /// <summary>Rings, air and clouds of every body, farthest body first.</summary>
     private void RenderAir()
     {
-        _order.Sort((a, b) => b.Distance.CompareTo(a.Distance));
+        _order.Reverse();
         foreach (var body in _order)
         {
             if (body.IsStar || body.AsPoint) continue;
@@ -183,7 +153,7 @@ public sealed partial class SceneRenderer
             if (airy)
             {
                 _timers.Begin("air"); BlendState(BlendingFactor.One, (BlendingFactor)GLEnum.Src1Color);
-                double sink = body.Instance.HeightAt is null ? 0 : body.Instance.HeightAmplitude; _air.Set("uSolid", (float)((body.Instance.Radius - sink) / 1000 * .9995));
+                double sink = body.Shape.Amplitude; _air.Set("uSolid", (float)((body.Instance.Radius - sink) / 1000 * .9995));
                 // Nothing in the shell is nearer than the thinnest way out of it, which lets the depth test skip covered pixels.
                 double top = (body.Resources.Tables!.Medium.TopRadius * 1000) - body.Instance.Radius, exit = body.Altitude < top ? Math.Max(1, top - body.Altitude) : body.Altitude - top + 1; DrawFullscreen(_air, (float)Math.Min(1, _frame.Forward.W / (exit * .5)));
             }
@@ -209,9 +179,9 @@ public sealed partial class SceneRenderer
 
     private void DisposeWorld()
     {
-        foreach (var r in _resources.Values) r.Dispose(); foreach (var s in _surfaces.Values) s.Surface.Dispose();
-        foreach (var p in new[] { _planet, _giant, _air, _sky, _star, _sun, _cloud, _cloudFilter, _cloudBlend, _ring, _point, _weather }) p.Dispose();
+        foreach (var r in _resources.Values) r.Dispose();
+        foreach (var p in new[] { _planet, _planetLow, _giant, _air, _sky, _star, _sun, _cloud, _cloudFilter, _cloudBlend, _ring, _point, _weather }) p.Dispose();
         foreach (var t in new[] { _groundNoise, _craterNoise, _cloudNoise, _galaxy, _blackTable, _blackCube }) t.Dispose();
-        _gl.DeleteBuffer(_tileIndices); _gl.DeleteBuffer(_starBuffer); _gl.DeleteVertexArray(_starVao);
+        _gl.DeleteBuffer(_starBuffer); _gl.DeleteVertexArray(_starVao);
     }
 }

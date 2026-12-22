@@ -1,0 +1,143 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Numerics;
+using System.Runtime.InteropServices;
+using Engine.Core;
+using Silk.NET.OpenGL;
+
+namespace Game.Rendering;
+
+// The solid surface of every body: which tiles exist, where they live on the GPU, and drawing them.
+public sealed partial class SceneRenderer
+{
+    private const double MorphSeconds = .35, UploadMilliseconds = 2.5;
+    private const int MostUploads = 14;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct TileDraw { internal Vector4 Origin; internal int Slot, Parent, ChildX, ChildY; }
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IndirectCommand { internal uint Count, Instances, FirstIndex; internal int BaseVertex; internal uint BaseInstance; }
+
+    private readonly Dictionary<string, PlanetSurface> _surfaces = new(StringComparer.Ordinal);
+    private readonly List<TileFactory.Order> _orders = [];
+    private readonly List<(PlanetSurface Surface, SurfaceTile Tile)> _idle = [];
+    private readonly List<TileDraw> _tileDraws = [];
+    private readonly List<IndirectCommand> _commands = [];
+    private TileFactory _factory = null!; private TilePool _pool = null!; private Func<int> _rent = null!;
+    private uint _tileIndices, _drawBuffer, _commandBuffer; private int _drawCapacity;
+    private double _crowding = 1; private long _terrainFrame, _lastTerrain; private int _tilesBuilt;
+
+    /// <summary>Waits in every frame until the ground is complete, for screenshots that must look the same each time.</summary>
+    public bool WaitForTerrain { get; set; }
+    /// <summary>Terrain tiles currently held on the GPU, over all bodies.</summary>
+    public int ResidentTiles => _pool.Slots - _pool.Free;
+    /// <summary>Terrain tiles built since the renderer was made.</summary>
+    public int TilesBuilt => _tilesBuilt;
+    /// <summary>Terrain tiles the last frame would have liked but had to draw coarser.</summary>
+    public int TilesMissing => _orders.Count;
+
+    private unsafe void CreateTerrain()
+    {
+        var indices = TerrainTile.BuildIndices(); _gl.CreateBuffers(1, out _tileIndices); fixed (ushort* p = indices) _gl.NamedBufferStorage(_tileIndices, (nuint)(indices.Length * sizeof(ushort)), p, BufferStorageMask.None);
+        _factory = new(); _rent = RentSlot; ResetTerrain();
+    }
+    private void ResetTerrain()
+    {
+        _pool?.Dispose(); _surfaces.Clear(); _orders.Clear(); _factory.Publish(_orders); var s = Settings; _factory.Side = s.TileMaps; _pool = new(_gl, _tileIndices, s.TileSlots, s.TileMaps);
+    }
+
+    private static SurfaceShape ShapeOf(in PlanetInstance planet)
+    {
+        var look = planet.Appearance; if (look.Kind is PlanetKind.GasGiant or PlanetKind.Star) return new(planet.Radius, null, null);
+        var ground = planet.Ground ?? (planet.HeightAt is { } height && planet.HeightAmplitude > 0 ? new FunctionGround(planet.SolidHeightAt ?? height, planet.HeightAmplitude, planet.SurfaceGeneration) : null);
+        return new(planet.Radius, ground, ground is null ? null : look.Ocean?.LevelMeters);
+    }
+
+    /// <summary>Collects finished tiles, chooses what to draw and orders what is missing.</summary>
+    private void UpdateTerrain()
+    {
+        long now = Stopwatch.GetTimestamp(); double elapsed = Stopwatch.GetElapsedTime(_lastTerrain, now).TotalSeconds; _lastTerrain = now; float step = WaitForTerrain ? 1 : (float)Math.Clamp(elapsed / MorphSeconds, .01, .2);
+        // Ordering the visible bodies near first saves shading.
+        _order.Clear(); foreach (var body in _bodies) if (!body.IsStar && !body.AsPoint) _order.Add(body); _order.Sort(static (a, b) => a.Distance.CompareTo(b.Distance));
+        CollectTiles(now); SelectTiles(step);
+        if (WaitForTerrain) while ((_orders.Count > 0 || _factory.Busy) && Stopwatch.GetElapsedTime(now).TotalSeconds < 20) { System.Threading.Thread.Sleep(1); CollectTiles(null); SelectTiles(1); }
+        double pressure = _pool.Free < _pool.Slots / 20 && _orders.Count > 0 ? 1.02 : .995; _crowding = Math.Clamp(_crowding * pressure, 1, 4);
+    }
+
+    private void CollectTiles(long? started)
+    {
+        for (int i = 0; (started is null || i < MostUploads && Stopwatch.GetElapsedTime(started.Value).TotalMilliseconds < UploadMilliseconds) && _factory.TryCollect(out var result); i++)
+        {
+            // Tiles ordered before a change of quality or of world have nowhere to go.
+            if (result.Tile.Side == _pool.Side && _surfaces.ContainsValue(result.Surface) && result.Surface.Accept(result.Tile, _rent) is { } tile) { _pool.Upload(tile.Slot, result.Tile); _tilesBuilt++; }
+            _factory.Return(result.Tile);
+        }
+    }
+
+    private void SelectTiles(float step)
+    {
+        _orders.Clear(); _terrainFrame++; Span<Vector4> planes = stackalloc Vector4[4];
+        foreach (var body in _order)
+        {
+            var planet = body.Instance; if (!_surfaces.TryGetValue(planet.Name, out var surface) || surface.Shape.Radius != planet.Radius || surface.Shape.Ground is null != body.Shape.Ground is null) { if (surface is not null) Forget(surface); _surfaces[planet.Name] = surface = new(body.Shape); }
+            surface.Reshape(body.Shape); FrustumPlanes(planet.Orientation, planes);
+            surface.Update(planet.Orientation.Conjugate().Rotate(_view.Camera.WorldPosition - planet.Position), planes, 1 / _frame.Quality.W, Settings.CellPixels * _crowding, step, _terrainFrame, _orders);
+        }
+        _factory.Publish(_orders);
+    }
+    private void Forget(PlanetSurface surface) { foreach (var tile in surface.Tiles) _pool.Release(tile.Slot); }
+
+    /// <summary>A free slot, taken from the tiles unused for longest when there is none.</summary>
+    private int RentSlot()
+    {
+        if (_pool.TryRent(out int slot)) return slot;
+        _idle.Clear(); foreach (var surface in _surfaces.Values) foreach (var tile in surface.Tiles) if (!tile.HasChildren && tile.LastUsed < _terrainFrame - 2) _idle.Add((surface, tile));
+        _idle.Sort(static (a, b) => a.Tile.LastUsed != b.Tile.LastUsed ? a.Tile.LastUsed.CompareTo(b.Tile.LastUsed) : b.Tile.Id.Depth.CompareTo(a.Tile.Id.Depth));
+        for (int i = 0; i < _idle.Count && i < _pool.Slots / 16; i++) { _idle[i].Surface.Remove(_idle[i].Tile); _pool.Release(_idle[i].Tile.Slot); }
+        return _pool.TryRent(out slot) ? slot : -1;
+    }
+
+    private unsafe void RenderSurfaces()
+    {
+        _tileDraws.Clear(); _commands.Clear(); foreach (var body in _order) AddTiles(body, _surfaces[body.Instance.Name].Visible);
+        if (_commands.Count == 0) return;
+        UploadDraws(); _groundNoise.Bind(2); _craterNoise.Bind(3); BindLighting(); ResetState(); _pool.Bind(); _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 5, _drawBuffer); _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _commandBuffer); int first = 0;
+        foreach (var body in _order)
+        {
+            int count = _surfaces[body.Instance.Name].Visible.Count; if (count == 0) continue;
+            var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Use();
+            _gl.MultiDrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedShort, (void*)(first * sizeof(IndirectCommand)), (uint)count, 0); first += count; _drawCalls++; _triangles += count * TerrainTile.IndexCount / 3;
+        }
+        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0);
+    }
+
+    private void AddTiles(BodyFrame body, List<SurfaceTile> tiles)
+    {
+        var planet = body.Instance;
+        foreach (var tile in tiles)
+        {
+            _commands.Add(new() { Count = TerrainTile.IndexCount, Instances = 1, BaseVertex = tile.Slot * TerrainTile.VertexCount, BaseInstance = (uint)_tileDraws.Count });
+            _tileDraws.Add(new() { Origin = new(CameraRelative.ToRenderPosition(planet.Position + planet.Orientation.Rotate(tile.Origin), _view.Camera.WorldPosition), tile.Parent is null ? 1 : tile.Morph), Slot = tile.Slot, Parent = tile.Parent?.Slot ?? -1, ChildX = tile.Id.X & 1, ChildY = tile.Id.Y & 1 });
+        }
+    }
+    private unsafe void UploadDraws()
+    {
+        if (_drawCapacity < _tileDraws.Count)
+        {
+            _drawCapacity = Math.Max(1024, _tileDraws.Count * 3 / 2); if (_drawBuffer == 0) { _gl.CreateBuffers(1, out _drawBuffer); _gl.CreateBuffers(1, out _commandBuffer); }
+            _gl.NamedBufferData(_drawBuffer, (nuint)(_drawCapacity * sizeof(TileDraw)), null, BufferUsageARB.StreamDraw); _gl.NamedBufferData(_commandBuffer, (nuint)(_drawCapacity * sizeof(IndirectCommand)), null, BufferUsageARB.StreamDraw);
+        }
+        _gl.InvalidateBufferData(_drawBuffer); _gl.InvalidateBufferData(_commandBuffer);
+        fixed (TileDraw* p = CollectionsMarshal.AsSpan(_tileDraws)) _gl.NamedBufferSubData(_drawBuffer, 0, (nuint)(_tileDraws.Count * sizeof(TileDraw)), p);
+        fixed (IndirectCommand* p = CollectionsMarshal.AsSpan(_commands)) _gl.NamedBufferSubData(_commandBuffer, 0, (nuint)(_commands.Count * sizeof(IndirectCommand)), p);
+    }
+
+    private void FrustumPlanes(in QuatD bodyOrientation, Span<Vector4> planes)
+    {
+        var camera = _view.Camera; double t = Math.Tan(camera.VerticalFovRadians / 2), s = t * Width / Height; var toBody = bodyOrientation.Conjugate(); int n = 0;
+        foreach (var normal in (ReadOnlySpan<Vec3d>)[new(1, 0, -s), new(-1, 0, -s), new(0, 1, -t), new(0, -1, -t)]) planes[n++] = new(CameraRelative.ToRenderDirection(toBody.Rotate(camera.WorldOrientation.Rotate(normal.Normalized()))), 0);
+    }
+
+    private void DisposeTerrain() { _factory.Dispose(); _pool.Dispose(); _gl.DeleteBuffer(_tileIndices); if (_drawBuffer != 0) { _gl.DeleteBuffer(_drawBuffer); _gl.DeleteBuffer(_commandBuffer); } }
+}

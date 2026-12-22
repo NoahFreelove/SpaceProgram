@@ -31,7 +31,7 @@ public sealed partial class SceneRenderer
     /// <summary>A submitted body with everything the passes need to know about it this frame.</summary>
     private sealed class BodyFrame
     {
-        internal required PlanetInstance Instance; internal required PlanetResources Resources; internal int Slot; internal double Distance, Altitude, AngularPixels; internal bool AsPoint, IsStar;
+        internal required PlanetInstance Instance; internal required PlanetResources Resources; internal required SurfaceShape Shape; internal int Slot; internal double Distance, Altitude, AngularPixels; internal bool AsPoint, IsStar;
         internal PlanetAppearance Look => Instance.Appearance;
     }
 
@@ -77,7 +77,7 @@ public sealed partial class SceneRenderer
         {
             if (_bodies.Count >= MaxBodies - 1) break;
             double distance = (planet.Position - eye).Length; bool star = planet.Appearance.Kind == PlanetKind.Star;
-            var body = new BodyFrame { Instance = planet, Resources = ResourcesFor(planet), Slot = _bodies.Count + 1, Distance = distance, Altitude = distance - planet.Radius, AngularPixels = planet.Radius / Math.Max(distance, planet.Radius) / pixelAngle, IsStar = star };
+            var body = new BodyFrame { Instance = planet, Resources = ResourcesFor(planet), Shape = ShapeOf(planet), Slot = _bodies.Count + 1, Distance = distance, Altitude = distance - planet.Radius, AngularPixels = planet.Radius / Math.Max(distance, planet.Radius) / pixelAngle, IsStar = star };
             body.AsPoint = !star && body.AngularPixels < .9; _bodies.Add(body);
             // The surroundings belong to the body that fills most of the view, provided it is near enough to matter.
             if (!star && body.Altitude / planet.Radius < closest) { closest = body.Altitude / planet.Radius; _host = body; }

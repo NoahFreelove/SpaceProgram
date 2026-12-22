@@ -3,7 +3,7 @@
   "lowColor": [0.105, 0.130, 0.045],
   "midColor": [0.27, 0.24, 0.13],
   "highColor": [0.2, 0.185, 0.17],
-  "cliffColor": [0.15, 0.13, 0.11],
+  "cliffColor": [0.17, 0.145, 0.12],
   "poleColor": [0.78, 0.84, 0.9],
   "poleLatitude": 66,
   "ocean": {
@@ -27,5 +27,14 @@
     "altitudeMeters": 4500,
     "windSpeed": 20
   },
-  "cityLights": 1
+  "cityLights": 1,
+  "strata": 0.35,
+  "climate": {
+    "equatorCelsius": 29,
+    "poleCelsius": -34,
+    "lapsePerKilometre": 8.5,
+    "moistureScale": 300000,
+    "moistureBias": 0.02,
+    "seed": 5
+  }
 }

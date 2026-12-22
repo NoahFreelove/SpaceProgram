@@ -5,5 +5,7 @@
   "highColor": [0.3, 0.22, 0.15],
   "cliffColor": [0.09, 0.06, 0.045],
   "craters": 0.9,
-  "relief": 1.3
+  "relief": 1.3,
+  "plainColor": [0.085, 0.062, 0.05],
+  "strata": 0.3
 }

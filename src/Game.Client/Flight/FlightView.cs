@@ -46,12 +46,11 @@ internal sealed class FlightView(GameServices services) : IDisposable
             : body.Atmosphere is not null ? new() { Id = id, Ocean = new([.1f, .35f, .45f], [.03f, .12f, .28f]) } : new() { Id = id, MidColor = [.42f, .41f, .4f] };
     }
 
+    private readonly Dictionary<string, BodyGround?> _grounds = new(StringComparer.Ordinal);
     private void DrawBody(FlightSession session, CelestialBody body, double time)
     {
-        double amplitude = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0) + body.Craters.Sum(c => c.DepthMeters + c.RimHeightMeters);
-        var (heightAt, bound) = FlightVisuals.Terrain(session, body, amplitude);
-        services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius,
-            AppearanceOf(body), heightAt, bound, session.Bodies.Generation));
+        var look = AppearanceOf(body); _grounds.TryGetValue(body.Name, out var known); var ground = _grounds[body.Name] = BodyGround.Of(body, look, session.World, known);
+        services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius, look) { Ground = ground });
     }
     public void Dispose() => _visuals.Dispose();
 }

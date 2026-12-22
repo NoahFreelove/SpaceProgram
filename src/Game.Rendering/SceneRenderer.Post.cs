@@ -8,12 +8,12 @@ namespace Game.Rendering;
 // Render targets and everything between the finished scene and the window.
 public sealed partial class SceneRenderer
 {
-    private readonly record struct QualitySettings(int Samples, double Scale, int SkySteps, int HazeSteps, int CloudSteps, int CloudDivisor, int ShadowSize, double CellPixels, int BloomLevels);
+    private readonly record struct QualitySettings(int Samples, double Scale, int SkySteps, int HazeSteps, int CloudSteps, int CloudDivisor, int ShadowSize, double CellPixels, int BloomLevels, int TileSlots, int TileMaps);
     private static QualitySettings SettingsOf(RenderQuality quality) => quality switch
     {
-        RenderQuality.Low => new(2, .62, 12, 5, 20, 3, 1024, 16, 5),
-        RenderQuality.Medium => new(2, 1, 18, 7, 34, 2, 2048, 10, 6),
-        _ => new(4, 1, 28, 10, 56, 2, 4096, 7, 7),
+        RenderQuality.Low => new(2, .62, 12, 5, 20, 3, 1024, 16, 5, 640, 33),
+        RenderQuality.Medium => new(2, 1, 18, 7, 34, 2, 2048, 12, 6, 1024, 65),
+        _ => new(4, 1, 28, 10, 56, 2, 4096, 9, 7, 2048, 65),
     };
     private QualitySettings Settings => SettingsOf(_quality);
 

@@ -45,14 +45,6 @@ internal sealed class FlightVisuals : IDisposable
         _effects.Draw(session, camera, alpha, session.Paused ? 0 : (alpha - 1) * session.Clock.FixedDeltaTime);
     }
 
-    /// <summary>Terrain height to draw, which differs from the simulated surface only under a launch pad.</summary>
-    internal static (Func<Vec3d, double>? HeightAt, double Amplitude) Terrain(FlightSession session, CelestialBody body, double amplitude)
-    {
-        if (!LaunchComplexVisuals.HasSite(session.World, body.Name)) return (amplitude == 0 ? null : d => body.SurfaceRadiusAt(d) - body.Radius, amplitude);
-        var world = session.World; string name = body.Name;
-        return (d => body.SurfaceRadiusAt(d) - body.Radius + LaunchComplexVisuals.TerrainOffset(world, name, d, body.Radius), amplitude + LaunchComplexVisuals.TerrainOffsetBound);
-    }
-
     private void EngineLight(FlightSession session, FlightCraft craft, double alpha)
     {
         if (craft.Engines.Count == 0) return;

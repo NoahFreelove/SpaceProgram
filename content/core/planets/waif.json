@@ -9,5 +9,6 @@
   "poleLatitude": 58,
   "craters": 0.35,
   "fractures": 0.45,
-  "relief": 0.9
+  "relief": 0.9,
+  "crackColor": [0.17, 0.11, 0.09]
 }

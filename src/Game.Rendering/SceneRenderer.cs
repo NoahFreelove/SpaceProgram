@@ -41,7 +41,7 @@ public sealed partial class SceneRenderer : IDisposable
         _gl = gl; _timers = new(gl); Width = Math.Max(1, framebufferWidth); Height = Math.Max(1, framebufferHeight);
         gl.ClipControl(ClipControlOrigin.LowerLeft, ClipControlDepth.ZeroToOne);
         gl.Enable(EnableCap.TextureCubeMapSeamless); gl.Enable(EnableCap.ProgramPointSize); gl.FrontFace(FrontFaceDirection.Ccw); gl.CullFace(TriangleFace.Back);
-        CreateFrameResources(); CreateWorldResources(); CreateCraftResources(); CreateLineResources(); CreateTargets(); InitPlumes(); InitSprites();
+        CreateFrameResources(); CreateWorldResources(); CreateTerrain(); CreateCraftResources(); CreateLineResources(); CreateTargets(); InitPlumes(); InitSprites();
         _viewMatrix = _projection = _viewProjection = Matrix4x4.Identity;
         ResetState(); gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
     }
@@ -58,11 +58,8 @@ public sealed partial class SceneRenderer : IDisposable
     public int Width { get; private set; }
     public int Height { get; private set; }
     public RendererStats Stats => new(_drawCalls, _triangles);
-    /// <summary>Terrain tiles currently held on the GPU, over all bodies.</summary>
-    public int ResidentTiles { get { int sum = 0; foreach (var s in _surfaces.Values) sum += s.Surface.Resident; return sum; } }
-
     /// <summary>Cost against looks; may be changed between frames.</summary>
-    public RenderQuality Quality { get => _quality; set { if (value == _quality) return; _quality = value; CreateTargets(); } }
+    public RenderQuality Quality { get => _quality; set { if (value == _quality) return; _quality = value; CreateTargets(); ResetTerrain(); } }
 
     /// <summary>A sensible first setting for this GPU. Never applied by itself, so captures look the same everywhere.</summary>
     public RenderQuality SuggestedQuality => SuggestQuality(DeviceName);
@@ -77,6 +74,9 @@ public sealed partial class SceneRenderer : IDisposable
     public bool TimingsEnabled { get => _timers.Enabled; set => _timers.Enabled = value; }
     /// <summary>Smoothed GPU milliseconds per pass, a few frames old. Empty until <see cref="TimingsEnabled"/> is set.</summary>
     public IReadOnlyList<PassTiming> Timings => _timers.Read();
+
+    /// <summary>GPU milliseconds of the newest frame whose timing has arrived. Zero until <see cref="TimingsEnabled"/> is set.</summary>
+    public double LastGpuMilliseconds => _timers.LastFrame;
 
     public Mesh CreateMesh(MeshData data)
     {
@@ -124,7 +124,7 @@ public sealed partial class SceneRenderer : IDisposable
     public void EndFrame()
     {
         _timers.NextFrame(); ResetState();
-        PrepareFrame();
+        PrepareFrame(); UpdateTerrain();
         _timers.Begin("shadows"); RenderCraftShadows();
         _timers.Begin("environment"); RenderEnvironment();
         _scene.Bind(); _gl.DepthMask(true); _gl.ClearColor(0, 0, 0, 1); _gl.ClearDepth(0); _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
@@ -166,6 +166,6 @@ public sealed partial class SceneRenderer : IDisposable
 
     public void Dispose()
     {
-        DisposePlumes(); DisposeSprites(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
+        DisposePlumes(); DisposeSprites(); DisposeTerrain(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
     }
 }

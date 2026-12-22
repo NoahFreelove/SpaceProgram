@@ -18,5 +18,8 @@
     "altitudeMeters": 16000,
     "color": [1, 0.88, 0.62],
     "windSpeed": 90
-  }
+  },
+  "volcanoColor": [0.17, 0.12, 0.08],
+  "crackColor": [0.12, 0.075, 0.045],
+  "strata": 0.4
 }

@@ -1,10 +1,7 @@
 #include "body.glsl"
 #include "lighting.glsl"
 in vec3 vRelative;
-in vec3 vLocal;
-in vec3 vNormal;
 in vec3 vDirection;
-in float vHeight;
 out vec4 oColor;
 layout(binding = 2) uniform sampler3D uGroundNoise;
 uniform vec3 uLow, uMid, uHigh, uPole;
