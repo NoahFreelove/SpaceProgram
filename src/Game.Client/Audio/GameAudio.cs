@@ -145,7 +145,7 @@ internal sealed class GameAudio : IDisposable
     {
         if (!_active) return;
         _flight.On(flightEvent);
-        _moods.On(flightEvent, _flight.IsOwn(flightEvent.Subject), flightEvent.Kind != FlightEventKind.Touchdown || flightEvent.Magnitude <= 8);
+        _moods.On(flightEvent, _flight.IsOwn(flightEvent.Subject), flightEvent.Kind is not (FlightEventKind.Touchdown or FlightEventKind.Splashdown) || flightEvent.Magnitude <= 12);
     }
 
     /// <summary>Leaves flight: fades loops out.</summary>

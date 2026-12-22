@@ -133,6 +133,25 @@ public class AudioTests(ITestOutputHelper output)
         Assert.Equal(["alarm.heat", "alarm.master"], audio.Soundscape.ActiveAlarms.Order()); Fly(audio, State(0, 0), 10); Assert.Empty(audio.Soundscape.ActiveAlarms);
     }
 
+    /// <summary>Kinds that stay silent on purpose because something else covers them, and impacts, which cannot be heard from up here.</summary>
+    private static readonly FlightEventKind[] Silent = [FlightEventKind.Ignition, FlightEventKind.EnteredAtmosphere, FlightEventKind.LeftAtmosphere,
+        FlightEventKind.StageActivated, FlightEventKind.DebrisRemoved, FlightEventKind.CraftRemoved, FlightEventKind.BodyImpact];
+    public static TheoryData<FlightEventKind> Audible { get { var d = new TheoryData<FlightEventKind>(); foreach (var k in Enum.GetValues<FlightEventKind>().Except(Silent)) d.Add(k); return d; } }
+
+    [Theory, MemberData(nameof(Audible))]
+    public void EveryEventOfOnesOwnCraftIsHeard(FlightEventKind kind)
+    {
+        using var audio = Offline(); audio.SetMood(null); Fly(audio, State(0, 1.225), .2); int before = audio.Mixer.VoiceCount;
+        audio.On(new(kind, 0, "Test", "", 5)); Fly(audio, State(0, 1.225), .04); Assert.True(audio.Mixer.VoiceCount > before, $"{kind} is silent");
+    }
+
+    [Fact]
+    public void ACrashDoesNotPlayEveryBrokenPart()
+    {
+        using var audio = Offline(); audio.SetMood(null); Fly(audio, State(0, 1.225), .2); int before = audio.Mixer.VoiceCount;
+        for (int i = 0; i < 40; i++) audio.On(new(FlightEventKind.PartFailed, 0, "Test", "", 5)); Fly(audio, State(0, 1.225), .04); Assert.InRange(audio.Mixer.VoiceCount - before, 2, 8);
+    }
+
     [Fact]
     public void ParameterJumpsAreSmoothed()
     {
