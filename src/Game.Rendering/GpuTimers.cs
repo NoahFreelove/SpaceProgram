@@ -16,16 +16,18 @@ internal sealed class GpuTimers(GL gl) : IDisposable
     private int _frame;
     private bool _open;
     internal bool Enabled { get; set; }
+    internal double LastFrame { get; private set; }
 
     internal void NextFrame()
     {
-        End(); _frame = (_frame + 1) % Latency;
+        End(); _frame = (_frame + 1) % Latency; double sum = 0;
         foreach (var pass in _passes)
         {
             if (!pass.Pending[_frame]) { pass.Milliseconds *= .8; continue; }
             gl.GetQueryObject(pass.Queries[_frame], QueryObjectParameterName.Result, out ulong nanoseconds);
-            double ms = nanoseconds / 1e6; pass.Milliseconds = pass.Seen ? pass.Milliseconds * .8 + ms * .2 : ms; pass.Seen = true; pass.Pending[_frame] = false;
+            double ms = nanoseconds / 1e6; sum += ms; pass.Milliseconds = pass.Seen ? pass.Milliseconds * .8 + ms * .2 : ms; pass.Seen = true; pass.Pending[_frame] = false;
         }
+        LastFrame = sum;
     }
     /// <summary>Ends the running pass, if any, and starts a new one.</summary>
     internal void Begin(string name)

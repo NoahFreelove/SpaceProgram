@@ -52,7 +52,7 @@ internal sealed class GameServices
     public bool PointerFree => !ImGui.GetIO().WantCaptureMouse;
 }
 
-internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture) : IEngineApp
+internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture, Benchmark? benchmark = null) : IEngineApp
 {
     private GameServices _services = null!;
     private IPlatformContext _context = null!;
@@ -60,6 +60,8 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     private IScreen? _next;
     private double _delta = 1.0 / 60;
     private int _captureFrame;
+    /// <summary>Scenes and routes drive themselves: no audio, no settings written, a fixed frame time.</summary>
+    private bool Scripted => capture is not null || benchmark is not null;
     internal int ExitCode { get; private set; }
 
     public double FixedDeltaTime => Game.Core.Flight.FlightSession.TickSeconds;
@@ -70,50 +72,54 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         var size = context.Window!.FramebufferSize;
         var renderer = new SceneRenderer(context.Gl!, size.X, size.Y);
         context.Window.FramebufferResize += s => { if (s.X > 0 && s.Y > 0) renderer.Resize(s.X, s.Y); };
+        renderer.WaitForTerrain = capture is not null;
         var ui = new UiHost(context.Gl!, context.Window, context.Input!, content, settings);
         _services = new()
         {
             App = this, Content = content, Settings = settings, Parts = new(content), Renderer = renderer, Ui = ui, Keys = new(settings),
-            Audio = new(content, settings, silent: capture is not null), Input = context.Input!, IsCapture = capture is not null,
+            Audio = new(content, settings, silent: Scripted), Input = context.Input!, IsCapture = Scripted,
         };
-        Kit.Sound = sound => _services.Audio.PlayUi(sound); if (capture is null) ApplyDisplay();
+        Kit.Sound = sound => _services.Audio.PlayUi(sound); if (Scripted) renderer.Quality = QualityOf(settings.Graphics, renderer); else ApplyDisplay();
         foreach (var keyboard in context.Input!.Keyboards)
             keyboard.KeyDown += (_, key, _) => { if (!ImGui.GetIO().WantTextInput) _screen.KeyDown(key); };
-        _screen = capture is null ? new MainMenuScreen(_services) : capture.Scene.Create(_services);
+        _screen = benchmark is not null ? new Blank() : capture is null ? new MainMenuScreen(_services) : capture.Scene.Create(_services);
     }
 
     /// <summary>Replaces the current screen before the next frame.</summary>
     internal void Show(IScreen screen) { _next?.Dispose(); _next = screen; }
     internal void Exit() => loop.RequestExit();
+    private static RenderQuality QualityOf(GraphicsQuality setting, SceneRenderer renderer) => setting switch
+    {
+        GraphicsQuality.Low => RenderQuality.Low, GraphicsQuality.Medium => RenderQuality.Medium, GraphicsQuality.High => RenderQuality.High, _ => renderer.SuggestedQuality,
+    };
+    private sealed class Blank : IScreen { public void Render(double alpha) { } }
+
     /// <summary>Applies the window and graphics quality settings.</summary>
     internal void ApplyDisplay()
     {
-        _services.Renderer.Quality = settings.Graphics switch
-        {
-            GraphicsQuality.Low => RenderQuality.Low, GraphicsQuality.Medium => RenderQuality.Medium, GraphicsQuality.High => RenderQuality.High,
-            _ => _services.Renderer.SuggestedQuality,
-        };
+        _services.Renderer.Quality = QualityOf(settings.Graphics, _services.Renderer);
         var window = _context.Window!; window.VSync = settings.VSync; var state = settings.Fullscreen ? WindowState.Fullscreen : WindowState.Normal;
         if (window.WindowState != state && (settings.Fullscreen || window.WindowState == WindowState.Fullscreen)) window.WindowState = state;
     }
 
-    public void FixedTick() { if (capture is null) _screen.FixedTick(); }
+    public void FixedTick() { if (!Scripted) _screen.FixedTick(); }
 
     public void FrameUpdate(double delta)
     {
+        if (benchmark is not null) { if (benchmark.BeginFrame(_services, out bool done) is { } route) Show(route); if (done) { Exit(); return; } }
         if (_next is not null) { _screen.Dispose(); _screen = _next; _next = null; }
-        _delta = capture is null ? Math.Min(delta, .1) : 1.0 / 60;
+        _delta = Scripted ? 1.0 / 60 : Math.Min(delta, .1); if (_screen is Blank) return; benchmark?.Step(_screen);
         if (capture is not null) capture.Scene.Step?.Invoke(_screen, _captureFrame);
         _screen.Update(_delta);
-        _services.Audio.Update(_delta);
+        _services.Audio.Update(_delta); benchmark?.Updated();
     }
 
     public void Render(double alpha)
     {
-        _screen.Render(capture is null ? alpha : 1);
+        _screen.Render(Scripted ? 1 : alpha); benchmark?.Rendered();
         _services.Ui.BeginFrame(_delta);
         _screen.DrawUi(_delta);
-        _services.Ui.Render();
+        _services.Ui.Render(); if (benchmark is not null) { _context.Gl!.Flush(); benchmark.Drawn(); }
         if (capture is not null && ++_captureFrame >= capture.Scene.Frames) { SaveCapture(capture.Output); Exit(); }
     }
 
