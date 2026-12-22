@@ -129,10 +129,21 @@ public sealed class CampaignUniverseTests
     public void ACraftThatIsLostWithItsMoonDoesNotStandInTheWayOfTheNextLaunch()
     {
         var c = Eve(); var root = JsonNode.Parse(c.State.World!)!; var world = JsonNode.Parse((string)root["simulation"]!)!; var parked = world["Vessels"]!.AsArray().Single(v => (string)v!["Name"]! == "Parked")!;
-        parked["Parent"] = "Luna"; parked["Orbit"]!["SemiMajorAxis"] = 300000; root["simulation"] = world.ToJsonString(); c.State.World = root.ToJsonString();
+        parked["Parent"] = "Luna"; parked["Orbit"]!["A"] = 300000; root["simulation"] = world.ToJsonString(); c.State.World = root.ToJsonString();
         var told = new List<string>(); c.Noticed += n => { if (n is { Kind: NoticeKind.Events, Subject: "Parked" }) told.Add(n.Text); };
         c.AdvanceTime(2 * Day); Assert.Contains("lost.Luna", c.State.Flags.Keys); Assert.Empty(c.State.Vessels); Assert.Single(told);
         Assert.Equal(["Next"], Fly(c, "Next", LaunchKind.Pad).Controller.Vessels.Select(v => v.Name));
+    }
+
+    /// <summary>A craft whose orbit crosses the ring Luna leaves, as that of the listening post does, holds every step to a hundred ticks. The yard used to write down
+    /// the whole world before each of them. These two days took 24 seconds, and take one now.</summary>
+    [Fact]
+    public void WaitingAmongTheRemainsOfAMoonIsNoSlowerThanItHasToBe()
+    {
+        var c = Eve(); var root = JsonNode.Parse(c.State.World!)!; var world = JsonNode.Parse((string)root["simulation"]!)!; var parked = world["Vessels"]!.AsArray().Single(v => (string)v!["Name"]! == "Parked")!;
+        parked["Orbit"]!["A"] = 3.35e7; parked["Orbit"]!["E"] = .795;
+        root["simulation"] = world.ToJsonString(); c.State.World = root.ToJsonString();
+        var clock = System.Diagnostics.Stopwatch.StartNew(); c.AdvanceTime(2 * Day); Assert.Contains("lost.Luna", c.State.Flags.Keys); Assert.True(clock.Elapsed.TotalSeconds < 10, $"{clock.Elapsed.TotalSeconds:0} s");
     }
 
     [Fact]

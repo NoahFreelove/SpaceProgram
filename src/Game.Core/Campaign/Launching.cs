@@ -35,6 +35,8 @@ internal static class Universe
 {
     /// <summary>Advance calls spent on catching a world up. Only a craft that cannot coast gets near this.</summary>
     private const int Patience = 400_000;
+    /// <summary>Ticks that may pass before the world is written down again, in case an encounter begins.</summary>
+    private const long Stretch = 200_000;
 
     /// <summary>A flight save without any craft but the named ones.</summary>
     /// <remarks>The flight lists everything that ever left a hangar, down to the last spent tank. What moves
@@ -98,11 +100,14 @@ internal static class Universe
         if (sim.BodyController.Events is { } events) foreach (string flag in flags ?? []) if (!events.HasFlag(flag)) events.SetFlag(flag);
         long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
         if (sim.Clock.TickCount < target && sim.BodyController.NBodyWindows.Count > 0) sim = Through(Text(sim), target);
+        string? before = null; long written = 0;
         for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++)
         {
-            string? before = sim.BodyController.Events is not null && sim.BodyController.NBodyWindows.Count == 0 && sim.Controller.Vessels.Any(v => v.Mode == VesselMode.Rails) ? Text(sim) : null;
+            bool closed = sim.BodyController.Events is not null && sim.BodyController.NBodyWindows.Count == 0 && sim.Controller.Vessels.Any(v => v.Mode == VesselMode.Rails);
+            // A craft among the remains of a moon holds a step to a hundred ticks, and writing the world down costs far more than such a step.
+            if (!closed) before = null; else if (before is null || sim.Clock.TickCount - written >= Stretch) (before, written) = (Text(sim), sim.Clock.TickCount);
             if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
-            if (before is not null && sim.BodyController.NBodyWindows.Count > 0) sim = Through(before, target);
+            if (before is not null && sim.BodyController.NBodyWindows.Count > 0) { sim = Through(before, target); before = null; }
         }
         return sim;
     }
