@@ -10,7 +10,7 @@ public static class ModLimits
     public const int Files = 5000;
     public const int JsonFileBytes = 1 << 20, JsonBytes = 16 << 20, AssetFileBytes = 32 << 20, AssetBytes = 256 << 20;
     /// <summary>Content objects in one mod, and how many of those may be edits of the same one.</summary>
-    public const int Entries = 10_000, EditsOfOneEntry = 16;
+    public const int Entries = 4_000, EditsOfOneEntry = 16;
     /// <summary>Values in one content object, items in one list, and characters in one text.</summary>
     public const int Values = 50_000, ListItems = 10_000, TextLength = 20_000;
     /// <summary>Items one list edit may name.</summary>

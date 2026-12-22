@@ -54,6 +54,8 @@ public sealed class ContentDatabase
     private readonly List<ContentIssue> _issues = []; // sounds are read, and complained about, on other threads
     private readonly ConcurrentDictionary<(Type, string, string), object> _typed = new(); // read by parallel flights (tests, tools)
     private readonly ContentRules _rules;
+    /// <summary>Counts what was taken back, for anything worked out from the content before.</summary>
+    internal int Revision { get; private set; }
 
     /// <summary>The packs in use, in load order.</summary>
     public IReadOnlyList<LoadedPack> Packs { get; private set; } = [];
@@ -82,8 +84,10 @@ public sealed class ContentDatabase
     /// <param name="modRoots">Directories whose immediate children are mods. Missing ones are ignored.</param>
     /// <param name="off">Ids of mods not to use.</param>
     /// <param name="leftOut">Ids of mods that are known not to work, and why.</param>
+    /// <param name="restore">Essential entries to take from the base game whatever mods do to them, and why.</param>
     public static ContentDatabase Load(string shipped, IEnumerable<string> modRoots, ContentRules? rules = null,
-        IReadOnlyCollection<string>? off = null, IReadOnlyDictionary<string, string>? leftOut = null)
+        IReadOnlyCollection<string>? off = null, IReadOnlyDictionary<string, string>? leftOut = null,
+        IReadOnlyDictionary<(string Category, string Id), string>? restore = null)
     {
         var database = new ContentDatabase(rules ?? CoreRules.Create()); var found = new Dictionary<string, LoadedPack>(StringComparer.Ordinal);
         found.Add(CorePackId, database.ReadCore(Path.Combine(shipped, CorePackId)));
@@ -93,6 +97,8 @@ public sealed class ContentDatabase
         foreach (string id in off ?? []) if (id != CorePackId && found.ContainsKey(id)) idle[id] = "is switched off";
         database.Packs = database.Order(found, idle); database.Idle = found.Values.Except(database.Packs).ToArray();
         foreach (var pack in database.Packs) database.LoadPack(pack);
+        foreach (var ((category, id), why) in restore ?? new Dictionary<(string, string), string>())
+            while (database.Find(category, id) is { IsCore: false } changed) database.Revert(changed, why);
         database.CheckFits();
         return database;
     }
@@ -222,12 +228,12 @@ public sealed class ContentDatabase
                 objects = node is JsonArray array ? array.ToArray() : [node];
             }
             catch (Exception ex) when (!core) { Report(pack.Manifest.Id, path, Plainly.Say(ex, place: true)); continue; }
-            foreach (var node in objects)
+            for (int i = 0; i < objects.Length; i++)
             {
-                string? id = null;
+                var node = objects[i]; string? id = null;
                 try
                 {
-                    if (node is not JsonObject item || item["id"] is not JsonValue given || !given.TryGetValue(out id) || id.Length == 0) throw new InvalidDataException("Every content object needs a non-empty \"id\".");
+                    if (node is not JsonObject item || item["id"] is not JsonValue given || !given.TryGetValue(out id) || id.Length == 0) throw new InvalidDataException($"{(objects.Length > 1 ? $"object {i + 1}: " : "")}Every content object needs a non-empty \"id\".");
                     if (!core && ++count > ModLimits.Entries) { Report(pack.Manifest.Id, path, $"There are more than {ModLimits.Entries:N0} content objects in this mod; the rest were not loaded."); return; }
                     CheckId(id);
                     if (!core && (edits[(category, id)] = edits.GetValueOrDefault((category, id)) + 1) > ModLimits.EditsOfOneEntry) throw new InvalidDataException($"A mod can change one object {ModLimits.EditsOfOneEntry} times at most.");
@@ -263,23 +269,29 @@ public sealed class ContentDatabase
         entries[id] = pack == CorePackId ? entry : entry with { Json = _rules.Check(entry) };
     }
 
-    /// <summary>Checks what can only be judged once everything is there, and takes back what does not fit.</summary>
+    /// <summary>Checks what can only be judged once everything is there, and takes back what does not fit. Taking one
+    /// thing back can spoil another, so it starts over until all is well: at the latest, with nothing of any mod left.</summary>
     private void CheckFits()
     {
-        for (bool again = Packs.Count > 1; again;)
+        while (Packs.Count > 1 && _rules.Linked.Any(TookBack)) { }
+        bool TookBack(string category)
         {
-            again = false;
-            foreach (var entry in _entries.Values.SelectMany(e => e.Values).Where(e => !e.IsCore && _rules.HasFits(e.Category)).ToArray())
+            bool any = false;
+            foreach (var entry in Entries(category).Where(e => !e.IsCore).ToArray())
                 try { _rules.CheckFit(this, entry); }
-                catch (Exception ex) { Revert(entry, Plainly.Say(ex)); again = true; }
+                catch (Exception ex) { Revert(entry, Plainly.Say(ex)); any = true; }
+            return any;
         }
     }
+
+    /// <summary>What mods have changed of the things the game cannot start without.</summary>
+    internal IEnumerable<ContentEntry> ChangedEssentials => _entries.Values.SelectMany(e => e.Values).Where(e => !e.IsCore && _rules.IsEssential(e.Category, e.Id));
 
     /// <summary>Goes back to what an entry was before the last mod changed it.</summary>
     internal void Revert(ContentEntry entry, string why)
     {
         if (entry.Before is { } before) _entries[entry.Category][entry.Id] = before; else _entries[entry.Category].Remove(entry.Id);
-        foreach (var key in _typed.Keys.Where(k => k.Item2 == entry.Category && k.Item3 == entry.Id)) _typed.TryRemove(key, out _);
+        Revision++; foreach (var key in _typed.Keys.Where(k => k.Item2 == entry.Category && k.Item3 == entry.Id)) _typed.TryRemove(key, out _);
         Report(entry.PackId, entry.SourcePath, $"{entry.Id}: {why}{Instead(entry.Before)}");
     }
 
@@ -362,6 +374,9 @@ public sealed class ContentDatabase
         for (int i = Packs.Count - 1; i >= 0; i--) if (Packs[i].Files.Find($"{PackFiles.Assets}/{relative}") is { } path) return path;
         return null;
     }
+
+    /// <summary>Reads an asset, but never more of it than an asset may have.</summary>
+    public static byte[] ReadAsset(string path) => PackFiles.Read(path, ModLimits.AssetFileBytes);
 
     /// <summary>Every asset in a folder, by its path inside that folder, with the pack whose version counts.</summary>
     public IReadOnlyDictionary<string, (string PackId, string Path)> Assets(string folder)

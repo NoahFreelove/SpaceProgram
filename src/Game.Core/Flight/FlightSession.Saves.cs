@@ -44,7 +44,7 @@ public sealed partial class FlightSession
     private FlightSession(ContentDatabase content, WorldDefinition world, SaveGame.LoadResult loaded, Snapshot s)
     {
         Content = content; World = world; EventSetId = s.EventSetId;
-        System = loaded.System; Clock = loaded.Clock; Controller = loaded.Controller; Bodies = loaded.BodyController; History = FlightHistory.Load(s.History);
+        System = loaded.System; Clock = loaded.Clock; Controller = loaded.Controller; Bodies = loaded.BodyController; Bodies.GivesUpHopelessWindows = true; History = FlightHistory.Load(s.History);
         foreach (var c in s.Crafts)
         {
             var vessel = Controller.Vessels.SingleOrDefault(v => v.Name == c.VesselName) ?? throw new InvalidDataException($"Save has no vessel '{c.VesselName}'.");

@@ -29,7 +29,7 @@ public sealed partial class Campaign
 {
     private readonly Dictionary<string, Mission> _contracts = new(StringComparer.Ordinal);
     private IReadOnlyList<Mission>? _available;
-    private int _settling;
+    private int _settling, _consequences;
 
     public CampaignContent Content { get; }
     public CampaignState State { get; }
@@ -68,7 +68,7 @@ public sealed partial class Campaign
         var campaign = new Campaign(new(database, state.RulesId), state);
         foreach (var offer in state.Contracts.Values.ToArray())
             try { campaign._contracts[offer.Id] = campaign.Content.Expand(offer); }
-            catch (InvalidDataException) { state.Contracts.Remove(offer.Id); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { state.Contracts.Remove(offer.Id); }
         // A mission whose pack is gone is dropped rather than wedging the save.
         foreach (string id in state.Active.Keys.Where(id => campaign.Find(id) is null).ToArray()) state.Active.Remove(id);
         session = null;
@@ -193,8 +193,10 @@ public sealed partial class Campaign
             if (pool.Length == 0) break;
             double pick = State.Roll() * pool.Sum(t => t.Weight); var template = pool[^1];
             foreach (var t in pool) { if ((pick -= t.Weight) < 0) { template = t; break; } }
-            var offer = ContractTemplates.Deal(template, $"{template.Id}#{++State.ContractsDealt}", State, State.TimeSeconds);
-            var mission = Content.Expand(offer);
+            ContractOffer offer; Mission mission;
+            try { offer = ContractTemplates.Deal(template, $"{template.Id}#{++State.ContractsDealt}", State, State.TimeSeconds); mission = Content.Expand(offer); }
+            // Some of what a template can deal may be wrong even though the first try was right.
+            catch (Exception ex) when (Content.Database.Packs.Count > 1) { Content.Database.ReportIssue(Content.Database.Find("missions", template.Id)!, ex.Message); continue; }
             if (!mission.Bodies.All(Reachable)) continue;
             State.Contracts[offer.Id] = offer; _contracts[offer.Id] = mission; open++;
         }
@@ -216,6 +218,12 @@ public sealed partial class Campaign
     };
 
     private void Run(IEnumerable<CampaignAction>? actions, TriggerContext? context = null)
+    {
+        // Missions can complete each other in a chain; a very long one would run out of stack, which nothing survives.
+        if (_consequences >= 100) return;
+        _consequences++; try { CarryOut(actions, context); } finally { _consequences--; }
+    }
+    private void CarryOut(IEnumerable<CampaignAction>? actions, TriggerContext? context)
     {
         foreach (var a in actions ?? [])
         {
@@ -377,7 +385,7 @@ public sealed partial class Campaign
 
     /// <summary>One multiplier from everything in force: the policy, and whatever is running.</summary>
     private double Effect(Func<IStandingEffects, double> of) => State.Strategies.Where(Content.Strategies.ContainsKey).Select(id => (IStandingEffects)Content.Strategies[id])
-        .Concat(Running).Aggregate(1.0, (k, e) => k * of(e));
+        .Concat(Running).Aggregate(1.0, (k, e) => Math.Min(k * of(e), 1e6));
 
     public IReadOnlyList<StrategyDefinition> AvailableStrategies => Content.Strategies.Values.Where(s => !State.Strategies.Contains(s.Id) && (s.When?.Holds(State, TriggerContext.About("")) ?? true)).ToArray();
     /// <summary>Adopts a policy, dropping a current one when the limit is reached.</summary>

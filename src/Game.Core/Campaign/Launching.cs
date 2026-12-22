@@ -84,7 +84,7 @@ internal static class Universe
 
     private static SaveGame.LoadResult Advance(JsonObject world, double seconds, IEnumerable<string>? flags = null)
     {
-        var sim = SaveGame.Load(world.ToJsonString());
+        var sim = Opened(world);
         if (sim.BodyController.Events is { } events) foreach (string flag in flags ?? []) if (!events.HasFlag(flag)) events.SetFlag(flag);
         long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
         for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++)
@@ -108,12 +108,13 @@ internal static class Universe
     {
         var world = JsonNode.Parse(before)!.AsObject(); var coasting = Array(world, "Vessels").Where(v => (string)v!["Mode"]! == nameof(VesselMode.Rails)).Select(v => v!.DeepClone()).ToArray();
         Remove(world, "Vessels", "Name", n => coasting.Any(c => (string)c["Name"]! == n));
-        var sim = SaveGame.Load(world.ToJsonString());
+        var sim = Opened(world);
         for (bool met = false; sim.Clock.TickCount < target && !(met && sim.BodyController.NBodyWindows.Count == 0); met |= sim.BodyController.NBodyWindows.Count > 0)
             if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
         world = Written(sim); foreach (var craft in coasting) if (sim.System.Bodies.Any(b => b.Name == (string)craft["Parent"]!)) Array(world, "Vessels").Add(craft);
-        return SaveGame.Load(world.ToJsonString());
+        return Opened(world);
     }
+    private static SaveGame.LoadResult Opened(JsonObject world) { var sim = SaveGame.Load(world.ToJsonString()); sim.BodyController.GivesUpHopelessWindows = true; return sim; }
     private static JsonObject Written(SaveGame.LoadResult sim) => JsonNode.Parse(SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController))!.AsObject();
 
     /// <summary>Starts event sets in a running world, with their dates counted from now. Returns those that could be:
@@ -124,8 +125,15 @@ internal static class Universe
         foreach (string id in due)
         {
             if (sim.BodyController.NBodyWindows.Count > 0) break;
-            var set = content.Get<WorldEventSet>("events", id);
-            sim.BodyController.AddEvents(set.Build(sim.System, set.StartFor(sim.System[definition.Site().Body], sim.Clock.CurrentSeconds))); joined.Add(id);
+            if (content.Find("events", id) is not { } entry) continue;   // waits for its mod to come back
+            try
+            {
+                var set = content.Get<WorldEventSet>("events", id);
+                sim.BodyController.AddEvents(set.Build(sim.System, set.StartFor(sim.System[definition.Site().Body], sim.Clock.CurrentSeconds)));
+            }
+            // This world may lack what the set needs, or be full. The calendar goes on, as if nothing had come of it.
+            catch (Exception ex) when (content.Packs.Count > 1) { content.ReportIssue(entry, $"This could not begin: {ex.Message}"); }
+            joined.Add(id);
         }
         return joined;
     }

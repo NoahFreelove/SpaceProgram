@@ -11,6 +11,7 @@ namespace Game.Core.Content;
 
 /// <summary>What each category holds, and what an entry must satisfy before a mod's version of it is let in.
 /// Once inside, content is trusted by everything that reads it.</summary>
+/// <remarks>Register a category after those its entries refer to.</remarks>
 public sealed class ContentRules
 {
     private sealed record Kind(Action<JsonElement> Check, Action<ContentDatabase, string>? Fits);
@@ -42,8 +43,9 @@ public sealed class ContentRules
         if (_kinds.TryGetValue(entry.Category, out var kind)) kind.Check(json);
         return JsonObject.Create(json)!;
     }
-    internal bool HasFits(string category) => _kinds.TryGetValue(category, out var kind) && kind.Fits is not null;
-    internal void CheckFit(ContentDatabase content, ContentEntry entry) => _kinds[entry.Category].Fits?.Invoke(content, entry.Id);
+    /// <summary>Categories that depend on others, each after those it depends on.</summary>
+    internal IEnumerable<string> Linked => _kinds.Where(k => k.Value.Fits is not null).Select(k => k.Key);
+    internal void CheckFit(ContentDatabase content, ContentEntry entry) => _kinds[entry.Category].Fits!(content, entry.Id);
 
     /// <summary>Limits that hold for any content object.</summary>
     private static void Size(JsonElement json, string path, ref int values)
@@ -92,7 +94,7 @@ public sealed class ContentRules
             var item = nulls.ElementType ?? nulls.GenericTypeArguments.FirstOrDefault(); if (item is null) return;
             int i = 0; foreach (object? inner in list) Value(inner, item, $"{path}[{i++}]"); return;
         }
-        if (value.GetType() is { IsEnum: false } type && type.Assembly.GetName().Name!.StartsWith("Game.", StringComparison.Ordinal)) Whole(value, path);
+        if (value.GetType() is { IsEnum: false } type && type.Namespace?.StartsWith("Game.", StringComparison.Ordinal) == true) Whole(value, path);
     }
     private static Member[] MembersOf(Type type)
     {
@@ -109,9 +111,9 @@ public sealed class ContentRules
     // ---- for writing checks ---------------------------------------------
 
     /// <summary>Throws unless a number lies in a range; NaN never does.</summary>
-    internal static void Range(string name, double? value, double least, double most)
+    public static void Range(string name, double? value, double least, double most)
     { if (value is { } v && !(v >= least && v <= most)) throw new InvalidDataException($"\"{name}\" is {v:G6}; it must lie between {least:G6} and {most:G6}."); }
-    internal static void Count(string name, int count, int most, int least = 0)
+    public static void Count(string name, int count, int most, int least = 0)
     { if (count < least || count > most) throw new InvalidDataException($"\"{name}\" has {count:N0} items; between {least:N0} and {most:N0} are allowed."); }
-    internal static void Require(bool good, string problem) { if (!good) throw new InvalidDataException(problem); }
+    public static void Require(bool good, string problem) { if (!good) throw new InvalidDataException(problem); }
 }
