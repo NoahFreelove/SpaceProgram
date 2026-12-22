@@ -98,7 +98,7 @@ public sealed partial class Campaign
             };
             foreach (var (id, date) in State.Dates) list.Add(new(AgendaKind.Story, date.AtSeconds, date.Name, id));
             foreach (var m in State.Active.Values) if (m is { Fulfilled: false, DeadlineAt: { } at } && Find(m.Id) is { } mission) list.Add(new(AgendaKind.Deadline, at, mission.Title, m.Id));
-            foreach (var m in Content.Dated) if (OpensAt(m) is { } opens && opens > State.TimeSeconds && Promised(m)) list.Add(new(AgendaKind.Opening, opens, m.Title, m.Id));
+            foreach (var m in Content.Dated.Select(m => m.For(State))) if (OpensAt(m) is { } opens && opens > State.TimeSeconds && Promised(m)) list.Add(new(AgendaKind.Opening, opens, m.Title, m.Id));
             foreach (var m in AvailableMissions) if (DueAt(m) is { } due) list.Add(new(AgendaKind.Deadline, due, m.Title, m.Id));
             foreach (var c in State.Crew.Values) if (c.Status == CrewStatus.Injured) list.Add(new(AgendaKind.CrewReturn, c.ReadyAt, c.Name, c.Id));
             return list.Where(e => e.AtSeconds > State.TimeSeconds).OrderBy(e => e.AtSeconds).ThenBy(e => e.Kind).ToArray();

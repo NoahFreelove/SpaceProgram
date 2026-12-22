@@ -39,7 +39,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
             : Deadline(m) ?? Pay(Campaign.PayFor(m, m.Reward)), m.Choices.Count > 0, m)).ToList(),
             _ => Campaign.State.Completed.OrderByDescending(c => c.Value.TimeSeconds).Select(c =>
             {
-                var m = Campaign.Content.Missions.GetValueOrDefault(c.Key);
+                var m = Campaign.Find(c.Key);
                 return new Card(c.Key, c.Value.Title, m?.Kind ?? MissionKind.Contract, m?.Giver ?? "", Career.Day(c.Value.TimeSeconds),
                     false, m);
             }).ToList(),
