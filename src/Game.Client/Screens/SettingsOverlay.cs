@@ -53,6 +53,7 @@ internal sealed class SettingsOverlay(GameServices services) : Overlay
                 Switch("Fullscreen", $"Also {services.Keys.NameOf(GameAction.Fullscreen)} at any time", s.Fullscreen, v => { s.Fullscreen = v; services.App.ApplyDisplay(); }); Switch("Vertical sync", "Prevents tearing; turn off for the lowest delay", s.VSync, v => { s.VSync = v; services.App.ApplyDisplay(); }); break;
             case Page.Flight:
                 Row("Camera speed", "How far the view turns as you drag", () => { float v = s.CameraSensitivity; if (Kit.Slider("camera", ref v, .2f, 3, control, x => $"{x:0.0}×", .1f)) s.CameraSensitivity = v; }); Switch("Invert vertical camera", "", s.InvertCameraY, v => s.InvertCameraY = v);
+                Row("Camera shake", "When something large strikes nearby; zero keeps the picture still", () => { float v = s.CameraShake; if (Kit.Slider("shake", ref v, 0, 1, control, x => $"{x * 100:0}%")) s.CameraShake = v; });
                 Switch("Flight coaching", "Short hints that appear until you have done what they teach", s.ShowHints, v => s.ShowHints = v);
                 Row("Start coaching over", s.LearnedHints.Count == 0 ? "No hints learned yet" : $"{s.LearnedHints.Count} learned so far", () => { ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(control - 100, 0)); if (Kit.Button("Reset", new(100, 32), enabled: s.LearnedHints.Count > 0)) s.LearnedHints.Clear(); }); break;
         }

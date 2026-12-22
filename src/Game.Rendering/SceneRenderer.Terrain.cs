@@ -110,7 +110,7 @@ public sealed partial class SceneRenderer
     private void PrepareTiles()
     {
         _tileDraws.Clear(); _tileReach.Clear(); _commands.Clear(); foreach (var body in _order) foreach (var tile in _surfaces[body.Instance.Name].Visible) AddTile(body, tile);
-        PlanRelief(); if (_commands.Count > 0) UploadDraws();
+        PlanRelief(); PlanPortrait(); if (_commands.Count > 0) UploadDraws();
     }
     private void AddTile(BodyFrame body, SurfaceTile tile)
     {
@@ -150,16 +150,20 @@ public sealed partial class SceneRenderer
 
     private void RenderSurfaces()
     {
-        _groundNoise.Bind(2); _craterNoise.Bind(3); BindLighting(); ResetState(); BindTiles(); int first = 0;
+        BeginSurfaces(); int first = 0;
         foreach (var body in _order)
         {
             int count = _surfaces[body.Instance.Name].Visible.Count; if (count == 0) continue;
-            var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : !Has(LandscapeFeatures.GroundDetail) ? _planetPlain ??= ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "LOW", "PLAIN")
-                : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
-            if (Careful && !Has(LandscapeFeatures.Batches)) DrawTilesInBands(first, count); else DrawTiles(first, count);
-            first += count;
+            DrawSurface(body, first, count, Careful && !Has(LandscapeFeatures.Batches)); first += count;
         }
         _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0);
+    }
+    private void BeginSurfaces() { _groundNoise.Bind(2); _craterNoise.Bind(3); BindLighting(); ResetState(); BindTiles(); }
+    private void DrawSurface(BodyFrame body, int first, int count, bool inBands)
+    {
+        var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : !Has(LandscapeFeatures.GroundDetail) ? _planetPlain ??= ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "LOW", "PLAIN")
+            : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uStretch", StretchOf(body.Instance.Name)); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
+        if (inBands) DrawTilesInBands(first, count); else DrawTiles(first, count);
     }
 
     private unsafe void UploadDraws()

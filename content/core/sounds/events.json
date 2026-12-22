@@ -1,0 +1,24 @@
+[
+  {
+    "id": "event.bolide", "description": "The sky splits: a double crack, then its echo rolling along forty kilometres of trail",
+    "seconds": 13, "stereo": true, "seed": 71, "lufs": -15, "peakDb": -1, "drive": 0.9, "room": { "seconds": 5.5, "mixDb": -7, "dampHz": 700, "size": 2.6 },
+    "layers": [
+      { "source": "Sine", "hz": [ [ 0, 78 ], [ 0.35, 30 ] ], "attack": 0.0015, "decay": 0.6, "repeat": 2, "every": 0.21, "repeatDb": -2 },
+      { "source": "Brown", "attack": 0.001, "decay": 0.5, "repeat": 2, "every": 0.21, "repeatDb": -2, "drive": 2, "width": 0.5, "filters": [ { "type": "Lowpass", "hz": 1100 } ] },
+      { "source": "White", "attack": 0.0004, "decay": 0.05, "repeat": 2, "every": 0.21, "gainDb": -10, "filters": [ { "type": "Lowpass", "hz": 4200 } ] },
+      { "source": "Crackle", "rate": 9, "shockMs": 16, "attack": 0.6, "hold": 1.5, "decay": 6, "gainDb": -2, "width": 0.9, "flutter": 0.8, "flutterHz": 1.1, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 620 ], [ 8, 140 ] ] } ] },
+      { "source": "Brown", "attack": 0.5, "hold": 2, "decay": 8, "gainDb": -3, "width": 0.9, "flutter": 0.8, "flutterHz": 0.9, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 420 ], [ 9, 80 ] ] } ] }
+    ]
+  },
+  {
+    "id": "event.blast", "description": "The blast front of a ten megaton strike, minutes after the light",
+    "seconds": 20, "stereo": true, "seed": 72, "lufs": -13, "peakDb": -0.8, "drive": 1.2, "room": { "seconds": 8, "mixDb": -6, "dampHz": 380, "size": 3 },
+    "layers": [
+      { "source": "Sine", "hz": [ [ 0, 58 ], [ 0.5, 27 ], [ 6, 21 ] ], "attack": 0.004, "decay": 3.4, "gainDb": 2, "drift": 0.06, "driftHz": 1.6 },
+      { "source": "Brown", "attack": 0.002, "hold": 0.25, "decay": 1.6, "drive": 2.4, "gainDb": 1, "width": 0.6, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 1500 ], [ 1.5, 260 ] ] } ] },
+      { "source": "Pink", "attack": 0.12, "hold": 1.8, "decay": 5, "gainDb": -9, "width": 1, "flutter": 0.7, "flutterHz": 2.3, "filters": [ { "type": "Bandpass", "hz": [ [ 0, 900 ], [ 6, 300 ] ], "q": 0.6 } ] },
+      { "source": "Brown", "attack": 0.8, "hold": 4, "decay": 11, "drive": 1.4, "width": 0.9, "flutter": 0.7, "flutterHz": 0.6, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 260 ], [ 14, 60 ] ] } ] },
+      { "source": "Crackle", "rate": 4, "shockMs": 34, "attack": 1, "hold": 3, "decay": 8, "gainDb": -1, "width": 1, "filters": [ { "type": "Lowpass", "hz": 170 } ] }
+    ]
+  }
+]

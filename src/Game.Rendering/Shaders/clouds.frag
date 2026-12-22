@@ -17,7 +17,7 @@ float coverAt(vec3 q, float lod, out float tall) {
 // `lod` may be negative close up, where only the finer noises have anything left to show.
 float density(vec3 p, float lod, bool cheap) {
     float r = length(p), h = (r - uClouds.x) / thickness(); if (h <= 0.0 || h >= 1.0) return 0.0;
-    vec3 q = mat3(uWorldToCloud) * p; float tall, cover = coverAt(q, max(0.0, lod), tall); if (cover <= 0.0) return 0.0;
+    vec3 q = mat3(uWorldToCloud) * p; float tall, cover = blastCover(p, coverAt(q, max(0.0, lod), tall)); if (cover <= 0.0) return 0.0;
     // Flat bases, billowing tops; fair-weather puffs stay low, heavy cover towers.
     float top = mix(0.20, 1.0, tall), profile = smoothstep(0.0, 0.07, h) * smoothstep(top, top * 0.45, h); if (profile <= 0.0) return 0.0;
     vec4 n = textureLod(uCloudNoise, q / 11.3 + vec3(0.0, uCloudColor.w, 0.0), max(0.0, lod)); float deck = cloudDeck(), body = mix(n.r * 0.75 + n.g * 0.25, 0.62, deck * 0.8);
@@ -65,7 +65,7 @@ void main() {
         float cosSun = dot(d, uToSun.xyz), phase0 = mix(hg(cosSun, 0.78), hg(cosSun, -0.25), 0.35), phase1 = mix(hg(cosSun, 0.42), hg(cosSun, -0.1), 0.35), km = from + walk * jitter, tall; vec3 sun = vec3(0.0), sky = vec3(0.0), tint = vec3(1.0); int lit = 0, empty = 9;
         for (int i = 0; i < min(budget * 2, 128) && km < to && through > 0.012; i++) {
             vec3 p = origin + d * km; float lod = log2(max(km, 0.05) * uQuality.w * 2.0 / 0.088);
-            if (empty > 5) { if (coverAt(mat3(uWorldToCloud) * p, max(0.0, lod), tall) <= 0.0) { km += stride; continue; } empty = 0; km = max(from + walk * jitter, km - stride + walk); continue; }
+            if (empty > 5) { if (blastCover(p, coverAt(mat3(uWorldToCloud) * p, max(0.0, lod), tall)) <= 0.0) { km += stride; continue; } empty = 0; km = max(from + walk * jitter, km - stride + walk); continue; }
             float rho = density(p, lod, false); if (rho <= 0.0) { empty++; km += walk; continue; } empty = 0;
             float pr = length(p), mu = dot(p, uToSun.xyz) / pr, h = (pr - uClouds.x) / thickness();
             if ((lit++ & 3) == 0) { sun = sunlightAt(p, 3.0); sky = skyIrradiance(mu) * mix(0.015, 1.0, eclipse(p)); tint = uCloudColor.rgb * mix(0.72, 1.06, smoothstep(0.25, 0.70, textureLod(uWeather, mat3(uWorldToCloud) * p, max(0.0, lod - 4.0)).g)); }
@@ -74,7 +74,7 @@ void main() {
             float tau = shade * uClouds.w, extinct = rho * uClouds.w;
             // Successive orders of scattering, each dimmer, softer and deeper reaching.
             vec3 direct = sun * (phase0 * exp(-tau) + phase1 * 0.75 * exp(-tau * 0.28) + 0.25 * 0.62 * exp(-tau * 0.07)) * 1.75 * (1.0 - 0.6 * exp(-extinct * 0.9 - 0.25));
-            vec3 bounce = uGround.rgb * (sun * max(0.0, mu) + sky) * 0.35 * (1.0 - h), source = (direct + (sky * mix(0.45, 1.0, h) + uAmbient.rgb * 0.4) * 0.8 + moonOn(p / pr, p / pr) * mix(0.10, 0.45, h) + bounce) * tint;
+            vec3 bounce = uGround.rgb * (sun * max(0.0, mu) + sky) * 0.35 * (1.0 - h), source = (direct + (sky * mix(0.45, 1.0, h) + uAmbient.rgb * 0.4) * 0.8 + moonOn(p / pr, p / pr) * mix(0.10, 0.45, h) + bounce) * tint + blastGlow(p) / max(uLight.rgb, vec3(1e-3));
             float pass = exp(-extinct * walk); light += through * source * (1.0 - pass); weighted += through * (1.0 - pass) * km; weight += through * (1.0 - pass); through *= pass; km += walk;
         }
         if (weight > 0.0) {

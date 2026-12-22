@@ -98,7 +98,7 @@ public sealed partial class SceneRenderer : IDisposable
 
     public void BeginFrame(in SceneView view)
     {
-        _view = view; _sprites.Clear(); _plumes.Clear(); _meshes.Clear(); _planets.Clear(); _lights.Clear(); ClearLines(); _drawCalls = _triangles = 0;
+        _view = view; _sprites.Clear(); _plumes.Clear(); _meshes.Clear(); _planets.Clear(); _lights.Clear(); ClearLines(); ClearEvents(); _drawCalls = _triangles = 0;
         _viewMatrix = RenderMath.BuildViewMatrix(view.Camera.WorldOrientation);
         _projection = RenderMath.BuildInfiniteReversedZProjection(view.Camera.VerticalFovRadians, (double)Width / Height, view.Camera.NearPlaneMeters);
         _viewProjection = _viewMatrix * _projection;
@@ -133,13 +133,13 @@ public sealed partial class SceneRenderer : IDisposable
         _timers.Begin("environment"); RenderEnvironment();
         _scene.Bind(); _gl.DepthMask(true); _gl.ClearColor(0, 0, 0, 1); _gl.ClearDepth(0); _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         _timers.Begin("craft"); RenderMeshes(translucent: false);
-        _timers.Begin("surfaces"); RenderSurfaces();
-        _timers.Begin("scatter"); RenderScatter();
+        RenderEventsSolid(); _timers.Begin("surfaces"); RenderSurfaces();
+        _timers.Begin("scatter"); RenderScatter(); RenderEventsOnGround();
         _timers.Begin("sky"); RenderBackground();
         RenderAir();
-        _timers.Begin("glass"); RenderMeshes(translucent: true); RenderLines();
+        _timers.Begin("glass"); RenderMeshes(translucent: true); RenderLines(); RenderEventsInAir();
         _timers.Begin("plumes"); ResetState(); RenderPlumes(); _timers.Begin("sprites"); ResetState(); RenderSprites(); ResetState();
-        RenderPost();
+        RenderPost(); FinishEvents();
         _timers.End(); ResetState();
     }
 
@@ -167,6 +167,6 @@ public sealed partial class SceneRenderer : IDisposable
 
     public void Dispose()
     {
-        DisposePlumes(); DisposeSprites(); DisposeTerrain(); DisposeRelief(); DisposeScatter(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
+        DisposePlumes(); DisposeSprites(); DisposeEvents(); DisposeTerrain(); DisposeRelief(); DisposeScatter(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
     }
 }

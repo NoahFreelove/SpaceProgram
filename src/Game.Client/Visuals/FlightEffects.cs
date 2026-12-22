@@ -51,7 +51,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     private static Vec3d Side(in Vec3d up) { Vec3d side = Vec3d.Cross(up, Math.Abs(up.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX); return side.Normalized(); }
 
     /// <summary>Steady breeze that freshens and veers with height, so trails shear the way real ones do.</summary>
-    private static Vec3d Wind(in Vec3d airPosition, double altitude)
+    internal static Vec3d Wind(in Vec3d airPosition, double altitude)
     {
         Vec3d up = airPosition.Normalized(), a = Side(up), b = Vec3d.Cross(up, a); double turn = .6 + altitude / 3200, speed = 2.2 + Math.Min(altitude, 14000) * .0019;
         return a * (Math.Cos(turn) * speed) + b * (Math.Sin(turn) * speed);

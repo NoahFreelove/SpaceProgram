@@ -6,6 +6,7 @@ using Engine.Core;
 using Engine.Sim;
 using Game.Client.Flight;
 using Game.Client.Ui;
+using Game.Client.Visuals;
 using Game.Core.Flight;
 using Game.Craft;
 using ImGuiNET;
@@ -40,6 +41,7 @@ internal sealed class FlightScreen : IScreen
     private readonly IMouse? _mouse; private double _frameSeconds;
     internal FlightSession Session { get; private set; }
     internal FlightCamera Camera { get; } = new();
+    internal EventCamera Watch { get; } = new();
     internal MapView Map { get; }
     internal FlightHud Hud { get; }
     internal OverlayStack Overlays { get; }
@@ -65,12 +67,18 @@ internal sealed class FlightScreen : IScreen
     internal static FlightSession StockFlight(GameServices s, LaunchKind launch) =>
         new(s.Content, s.Content.Get<WorldDefinition>("systems", "sol"), s.Parts.Assemble(PartSize.S, "starter", 3, true, PartSize.M, "heavy", 2), launch);
 
-    private void OnEvent(FlightEvent e) { Hud.On(e, Session); _services.Audio.On(e); }
+    private void OnEvent(FlightEvent e)
+    {
+        Hud.On(e, Session); _services.Audio.On(e);
+        // The craft needs its pilot.
+        if (e.Kind is FlightEventKind.Destroyed or FlightEventKind.PartFailed or FlightEventKind.Overheating && e.Subject == Session.Active.VesselName) Watch.Stop();
+    }
     private void OnScroll(IMouse mouse, ScrollWheel wheel)
     {
-        if (!_services.PointerFree) return; if (MapOpen) Map.Scroll(wheel.Y); else Camera.Scroll(wheel.Y);
+        if (!_services.PointerFree) return; if (MapOpen) Map.Scroll(wheel.Y); else if (Watch.Active) Watch.Scroll(wheel.Y); else Camera.Scroll(wheel.Y);
     }
-    internal void ToggleMap() => MapOpen = !MapOpen;
+    internal void ToggleMap() { MapOpen = !MapOpen; Watch.Stop(); }
+    internal void WatchEvent() { MapOpen = false; Watch.Toggle(Session); }
 
     // ---- per tick and per frame -----------------------------------------
 
@@ -95,7 +103,12 @@ internal sealed class FlightScreen : IScreen
     public void Update(double frameSeconds)
     {
         _frameSeconds = frameSeconds;
-        if (_mouse is not null) { if (MapOpen) Map.Turn(_mouse, _services.PointerFree); else Camera.Update(_mouse, _services.PointerFree, _services.Settings); }
+        if (_mouse is not null)
+        {
+            if (MapOpen) Map.Turn(_mouse, _services.PointerFree);
+            else if (Watch.Active) Watch.Turn(_mouse, _services.PointerFree, _services.Settings);
+            else Camera.Update(_mouse, _services.PointerFree, _services.Settings);
+        }
         if (Hud.Coach is { } coach) { if (!_services.IsCapture) coach.Enabled = _services.Settings.ShowHints; coach.Update(Session, MapOpen); }
         _services.Audio.Flight(Session, Session.Paused || Overlays.Any, cameraDistance: Camera.Distance);
         Companion?.Update(frameSeconds); if (!_services.IsCapture) WatchForTheEnd(frameSeconds);
@@ -106,25 +119,28 @@ internal sealed class FlightScreen : IScreen
         var vessel = Session.Vessel;
         Camera.Focus = FlightView.RenderPosition(Session, vessel, alpha); Camera.Up = Session.Telemetry.Up;
         Camera.Axis = vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY;
-        KeepAboveGround();
-        if (MapOpen) Map.Frame(Session, _frameSeconds);
-        _view.Draw(Session, MapOpen ? Map.Camera : Camera, alpha, MapOpen);
+        KeepAboveGround(Camera, vessel.Parent);
+        if (MapOpen) Map.Frame(Session, _frameSeconds); else Watch.Frame(Session, _frameSeconds);
+        if (Watch.Active) KeepAboveGround(Watch.Camera, vessel.Parent);
+        _view.Draw(Session, MapOpen ? Map.Camera : Watch.Active ? Watch.Camera : Camera, alpha, MapOpen);
         _view.Finish();
     }
 
-    private void KeepAboveGround()
+    private void KeepAboveGround(FlightCamera camera, Engine.Sim.CelestialBody body)
     {
-        var body = Session.Vessel.Parent; double time = Session.Clock.CurrentSeconds;
-        Vec3d local = Camera.Position - body.AbsolutePosition(time), fixedDirection = (body.Rotation?.ToBodyFixed(local, time) ?? local).Normalized();
+        double time = Session.Clock.CurrentSeconds;
+        Vec3d local = camera.Position - body.AbsolutePosition(time), fixedDirection = (body.Rotation?.ToBodyFixed(local, time) ?? local).Normalized();
         double floor = body.SurfaceRadiusAt(fixedDirection) + 1;
-        if (local.Length < floor) Camera.Focus += local.Normalized() * (floor - local.Length);
+        if (local.Length < floor) camera.Focus += local.Normalized() * (floor - local.Length);
     }
 
     public void DrawUi(double frameSeconds)
     {
+        var size = ImGui.GetIO().DisplaySize; bool instruments = Hud.Visible;
         if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds);
-        Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.World = MapOpen ? null : new MapProjection(Camera.State, ImGui.GetIO().DisplaySize);
-        Hud.Covered = Overlays.Any; Hud.Draw(Session, MapOpen, frameSeconds); Overlays.Draw(frameSeconds);
+        Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.World = MapOpen ? null : new MapProjection(Camera.State, size);
+        Hud.TopInset = MapOpen ? 0 : Watch.DrawUi(_services, Session, size, instruments, frameSeconds);
+        Hud.Covered = Overlays.Any; Hud.Visible &= !Watch.Active; Hud.Draw(Session, MapOpen, frameSeconds); Hud.Visible = instruments; Overlays.Draw(frameSeconds);
     }
 
     // ---- keys -----------------------------------------------------------
@@ -139,6 +155,7 @@ internal sealed class FlightScreen : IScreen
             case GameAction.Help: Overlays.Push(new HelpOverlay()); break;
             case GameAction.ToggleMap: ToggleMap(); break;
             case GameAction.NextFocus when MapOpen: Map.NextFocus(Session); break;
+            case GameAction.WatchEvent: WatchEvent(); break;
             case GameAction.Pause: Session.Paused = !Session.Paused; break;
             case GameAction.WarpUp: Session.CancelWarp(); Session.ChangeWarp(1); break;
             case GameAction.WarpDown: Session.CancelWarp(); Session.ChangeWarp(-1); break;
@@ -250,7 +267,7 @@ internal sealed class FlightScreen : IScreen
     internal void Resume(FlightSession session)
     {
         Session.EventRaised -= OnEvent; Session = session; session.EventRaised += OnEvent;
-        _services.Audio.StopFlight(); _view.Tick(session); _ended = 0; _summarised = false; _records.Clear();
+        _services.Audio.StopFlight(); _view.Tick(session); Watch.Stop(); _ended = 0; _summarised = false; _records.Clear();
     }
 
     public void Dispose()
