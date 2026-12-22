@@ -21,7 +21,6 @@ public sealed class CampaignContent
     public IReadOnlyDictionary<string, ExperimentDefinition> Experiments { get; }
     public IReadOnlyDictionary<string, StrategyDefinition> Strategies { get; }
     public IReadOnlyDictionary<string, CrewDefinition> Crew { get; }
-    public IReadOnlyList<BiomeDefinition> Biomes { get; }
     public IReadOnlyList<DialogueDefinition> Dialogue { get; }
     public IReadOnlyDictionary<string, TextDefinition> Texts { get; }
     /// <summary>Authored missions in story order, without contract templates.</summary>
@@ -41,7 +40,6 @@ public sealed class CampaignContent
         Characters = Index(Load<CharacterDefinition>("characters"), c => c.Id); Tech = Index(Load<TechDefinition>("tech"), t => t.Id);
         Experiments = Index(Load<ExperimentDefinition>("science"), e => e.Id); Strategies = Index(Load<StrategyDefinition>("strategies"), s => s.Id);
         Crew = Index(Load<CrewDefinition>("crew"), c => c.Id); Texts = Index(Load<TextDefinition>("texts"), t => t.Id);
-        Biomes = Load<BiomeDefinition>("biomes").Select(Anchor).OrderBy(b => b.Order).ThenBy(b => b.Id, StringComparer.Ordinal).ToArray();
         Parts = new(database, Rules, Tech.Values);
         HeededFlags = Load<WorldEventSet>("events").SelectMany(s => s.Events.OfType<JsonObject>()).SelectMany(e => TriggersOf(e).Select(t => (string?)t["flag"]).Append((string?)e["unlessFlag"])).OfType<string>().Distinct().ToArray();
         Dialogue = Load<DialogueDefinition>("dialogue", CheckDialogue);
@@ -69,12 +67,6 @@ public sealed class CampaignContent
             if (check?.Invoke(item) is { } problem) Database.ReportIssue(Database.Find(category, id)!, problem); else result.Add(item);
         }
         return result;
-    }
-    private BiomeDefinition Anchor(BiomeDefinition b)
-    {
-        if (b.Site is null || World.LaunchSites.FirstOrDefault(s => s.Id == b.Site) is not { } site) return b;
-        static double Wrap(double degrees) => Math.IEEERemainder(degrees, 360);
-        return b with { MinLatitude = b.MinLatitude + site.Latitude, MaxLatitude = b.MaxLatitude + site.Latitude, MinLongitude = Wrap(b.MinLongitude + site.Longitude), MaxLongitude = Wrap(b.MaxLongitude + site.Longitude) };
     }
     /// <summary>A body's name as the system spells it.</summary>
     internal string BodyName(string body) => _bodies.TryGetValue(body, out var name) ? name : body;

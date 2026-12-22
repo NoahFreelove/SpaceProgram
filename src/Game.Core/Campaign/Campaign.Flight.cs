@@ -26,7 +26,10 @@ public sealed record FlightReport(FlightLogEntry Entry, double Refund, double Fr
 
 /// <summary>An experiment and what running it here and now would bring.</summary>
 /// <param name="Blocked">Why it cannot be run, or empty.</param>
-public sealed record ExperimentOption(ExperimentDefinition Experiment, string Situation, string Biome, double Value, string Blocked);
+public sealed record ExperimentOption(ExperimentDefinition Experiment, string Situation, string Biome, double Value, string Blocked)
+{
+    internal string Region { get; init; } = Biome;
+}
 
 public sealed partial class Campaign
 {
@@ -321,17 +324,17 @@ public sealed partial class Campaign
     public IReadOnlyList<ExperimentOption> Experiments(FlightSession session)
     {
         var t = session.Telemetry; var body = session.Vessel.Parent; var record = Record; string situation = Situations.Of(t, body);
-        string biome = Situations.Biome(Content.Biomes, body.Name, t.LatitudeDegrees, t.LongitudeDegrees);
+        var (biome, region) = Situations.Where(Content.Database, body, situation, t.LatitudeDegrees, t.LongitudeDegrees);
         return Content.Experiments.Values.Select(e =>
         {
-            string where = e.PerBiome && situation != Situations.HighSpace ? biome : "Everywhere", subject = $"{e.Id}/{body.Name}/{situation}/{where}";
+            string where = e.PerBiome ? biome : Situations.Everywhere, subject = $"{e.Id}/{body.Name}/{situation}/{where}";
             string blocked = t.Condition == HullCondition.Destroyed ? "There is nothing left to measure with."
                 : e.Situations is { } allowed && !allowed.Contains(situation) ? $"Not useful {Situations.Phrase(situation, body.Name)}."
                 : e.NeedsCrew && record.Crew.Length == 0 ? "Needs somebody aboard."
                 : Content.Parts.InstrumentsFor(e.Id) is { Count: > 0 } parts && !session.Active.Loadout.Parts.Any(p => parts.Contains(p.Definition.Id)) ? $"Needs {string.Join(" or ", parts.Select(p => Content.Parts.Catalog[p].Name))} aboard."
                 : e.Instrument is { } i && Content.Parts.AnyMatch(i) && !session.Active.Loadout.Parts.Any(p => Content.Parts.Matches(p.Definition.Id, i)) ? $"Needs {Content.Parts.Describe(i)} aboard."
                 : record.Data.Any(d => d.Subject == subject) ? "Already aboard." : "";
-            return new ExperimentOption(e, situation, where, Worth(e, subject, body.Name, situation), blocked);
+            return new ExperimentOption(e, situation, where, Worth(e, subject, body.Name, situation), blocked) { Region = region };
         }).ToArray();
     }
 
@@ -341,10 +344,10 @@ public sealed partial class Campaign
         var option = Experiments(session).FirstOrDefault(o => o.Experiment.Id == experimentId) ?? throw new ArgumentException($"Unknown experiment \"{experimentId}\".", nameof(experimentId));
         if (option.Blocked != "") throw new InvalidOperationException(option.Blocked);
         string body = session.Vessel.Parent.Name, subject = $"{experimentId}/{body}/{option.Situation}/{option.Biome}";
-        var result = option.Experiment.Results.FirstOrDefault(r => (r.Body is null || string.Equals(r.Body, body, StringComparison.OrdinalIgnoreCase)) && (r.Situation is null || r.Situation == option.Situation) && (r.Biome is null || r.Biome == option.Biome));
+        var result = option.Experiment.Results.FirstOrDefault(r => (r.Body is null || string.Equals(r.Body, body, StringComparison.OrdinalIgnoreCase)) && (r.Situation is null || r.Situation == option.Situation) && (r.Biome is null || r.Biome == option.Biome || r.Biome == option.Region));
         string text = result is { Text.Length: > 0 } ? result.Text[(int)State.Statistics.GetValueOrDefault("experiments") % result.Text.Length] : option.Experiment.Description;
         State.Count("experiments");
-        var data = new ScienceData($"d{(int)State.Statistics["experiments"]}", subject, experimentId, body, option.Situation, option.Biome, option.Value, State.TimeSeconds, text);
+        var data = new ScienceData($"d{(int)State.Statistics["experiments"]}", subject, experimentId, body, option.Situation, option.Biome, option.Region, option.Value, State.TimeSeconds, text);
         Record.Data.Add(data); Attached(session).Signals.Add(new("science", experimentId, data.Value, body));
         return data;
     }

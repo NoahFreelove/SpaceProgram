@@ -246,7 +246,7 @@ internal sealed class ScienceObjective(string? experiment, string name, string? 
     internal string? Experiment => experiment; internal string? Situation => situation;
     internal override IEnumerable<string> Bodies => body is null ? [] : [body];
     internal override bool Holds(FlightFacts f) => (!recovered || f.IsHome) && f.Data.Any(d => (experiment is null || d.Experiment == experiment) && (body is null || Same(body, d.Body))
-        && (situation is null || d.Situation == situation) && (biome is null || Same(biome, d.Biome)));
+        && (situation is null || d.Situation == situation) && (biome is null || Same(biome, d.Biome) || Same(biome, d.Region)));
     protected override string Describe() => (recovered ? $"Bring home {name}" : $"Collect {name}") + (situation is null ? "" : " " + Situations.Phrase(situation, body ?? "any body"))
         + (situation is null && body is not null ? $" at {body}" : "") + (biome is null ? "" : $" ({biome})");
 }

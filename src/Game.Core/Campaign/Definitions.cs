@@ -39,6 +39,7 @@ public sealed record ScienceResult(string[] Text, string? Body = null, string? S
 
 /// <summary>An experiment (category <c>science</c>).</summary>
 /// <param name="BaseValue">Science for the first complete result near home, before multipliers.</param>
+/// <param name="PerBiome">Whether each kind of ground (low down) or broad region (from above) is worth measuring separately.</param>
 /// <param name="Repeat">Fraction of the value left after each repeat of the same subject.</param>
 /// <param name="Transmit">Fraction credited when radioed home; 0 for samples that must be carried back.</param>
 /// <param name="Instrument">Extra part needed aboard. Parts that name this experiment in <c>science.experiment</c>
@@ -46,11 +47,6 @@ public sealed record ScienceResult(string[] Text, string? Body = null, string? S
 public sealed record ExperimentDefinition(string Id, string Name, string Description, double BaseValue, ScienceResult[] Results,
     double Repeat = .35, double Transmit = .5, string[]? Situations = null, bool PerBiome = true, bool NeedsCrew = false,
     PartSelector? Instrument = null);
-
-/// <summary>A named region of a body (category <c>biomes</c>); lowest <paramref name="Order"/> wins.</summary>
-/// <param name="Site">Launch site the bounds are measured from, for places that must follow it.</param>
-public sealed record BiomeDefinition(string Id, string Body, string Name, double MinLatitude = -90, double MaxLatitude = 90,
-    double MinLongitude = -180, double MaxLongitude = 180, int Order = 100, string? Site = null);
 
 public enum CrewRole { Pilot, Engineer, Scientist }
 

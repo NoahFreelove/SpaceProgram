@@ -1,8 +1,0 @@
-[
-  { "id": "terra-cape", "body": "Terra", "name": "Cape Meridian", "site": "cape", "minLatitude": -2, "maxLatitude": 2, "minLongitude": -2, "maxLongitude": 2, "order": 10 },
-  { "id": "terra-north-cap", "body": "Terra", "name": "Northern Ice", "minLatitude": 68, "order": 20 },
-  { "id": "terra-south-cap", "body": "Terra", "name": "Southern Ice", "maxLatitude": -68, "order": 20 },
-  { "id": "terra-tropics", "body": "Terra", "name": "Tropics", "minLatitude": -23, "maxLatitude": 23, "order": 50 },
-  { "id": "terra-north", "body": "Terra", "name": "Northern Counties", "minLatitude": 23, "order": 60 },
-  { "id": "terra-south", "body": "Terra", "name": "Southern Reaches", "maxLatitude": -23, "order": 60 }
-]

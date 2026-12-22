@@ -55,7 +55,7 @@ public sealed record CompletedMission(double TimeSeconds, string Title, Reward P
 
 /// <summary>A measurement held aboard until it is radioed or carried home.</summary>
 /// <param name="Subject">Experiment, body, situation and biome: what diminishing returns are counted against.</param>
-public sealed record ScienceData(string Id, string Subject, string Experiment, string Body, string Situation, string Biome, double Value, double TimeSeconds, string Text);
+public sealed record ScienceData(string Id, string Subject, string Experiment, string Body, string Situation, string Biome, string Region, double Value, double TimeSeconds, string Text);
 
 /// <summary>Everything the campaign remembers about the flight in progress.</summary>
 public sealed record FlightRecord

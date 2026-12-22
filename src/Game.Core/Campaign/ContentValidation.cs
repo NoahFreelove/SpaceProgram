@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Game.Core.Content;
 using Game.Core.Flight;
+using Game.Core.World;
 
 namespace Game.Core.Campaigns;
 
@@ -58,12 +60,16 @@ public static class ContentValidation
             if (node.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String) _eventBodies.Add(name.GetString()!);
             foreach (var property in node.EnumerateObject()) CollectNames(property.Value);
         }
+        /// <summary>Ground and places may describe any installed system, not only the one the career is set in.</summary>
+        private bool MappedBody(string name) => KnownBody(name) || content.All<WorldDefinition>("systems").Any(s => Names(s.Root).Contains(name, StringComparer.OrdinalIgnoreCase));
+        private static IEnumerable<string> Names(JsonObject body) => (body["children"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(Names).Prepend((string?)body["name"] ?? "");
         private bool KnownBody(string name) => campaign.HasBody(name) || _eventBodies.Contains(name);
 
         private void CheckEvents()
         {
             foreach (var (part, experiment) in campaign.Parts.Instruments) if (!campaign.Experiments.ContainsKey(experiment)) Report("parts", part, Missing("experiment", experiment, campaign.Experiments.Keys));
-            foreach (var b in campaign.Biomes) if (b.Site is { } site && campaign.World.LaunchSites.All(s => s.Id != site)) Report("biomes", b.Id, Missing("launch site", site, campaign.World.LaunchSites.Select(s => s.Id)));
+            foreach (var body in campaign.World.Build().Bodies)
+                try { Biomes.On(content, body); } catch (InvalidDataException ex) { Report("ground", body.Name.ToLowerInvariant(), ex.Message); }
             foreach (var set in content.All<WorldEventSet>("events"))
                 try { set.Validate(); set.Build((set.World is null ? campaign.World : content.Get<WorldDefinition>("systems", set.World)).Build()); }
                 catch (Exception ex) when (ex is InvalidDataException or KeyNotFoundException or JsonException or ArgumentException) { Report("events", set.Id, ex.Message); }
@@ -188,7 +194,8 @@ public static class ContentValidation
                 foreach (string s in (e.Situations ?? []).Concat(e.Results.Select(r => r.Situation).OfType<string>())) if (!Situations.All.Contains(s)) Report("science", e.Id, Missing("situation", s, Situations.All));
                 foreach (string b in e.Results.Select(r => r.Body).OfType<string>()) if (!KnownBody(b)) Report("science", e.Id, $"unknown body \"{b}\".");
             }
-            foreach (var b in campaign.Biomes) if (!KnownBody(b.Body)) Report("biomes", b.Id, $"unknown body \"{b.Body}\".");
+            foreach (var set in content.All<BiomeSet>("ground")) if (!MappedBody(set.Body)) Report("ground", set.Id, $"unknown body \"{set.Body}\".");
+            foreach (var place in content.All<Game.Core.World.Place>("places")) if (!MappedBody(place.Body)) Report("places", place.Id, $"unknown body \"{place.Body}\".");
             foreach (var c in campaign.Crew.Values) { Speaker("crew", c.Id, c.Character); When("crew", c.Id, c.When); }
             foreach (var s in campaign.Strategies.Values) { Speaker("strategies", s.Id, s.Speaker); When("strategies", s.Id, s.When); }
             if (!_missionIds.Contains(campaign.Rules.StartMission)) Found.Add(new(ContentDatabase.CorePackId, "campaign", Missing("mission", campaign.Rules.StartMission, _missionIds)));

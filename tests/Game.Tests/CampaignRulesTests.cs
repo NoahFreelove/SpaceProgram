@@ -39,6 +39,15 @@ public sealed class CampaignRulesTests
     [Fact]
     public void EveryFlightEventCanBeAnsweredByDialogue() => Assert.All(Campaign.SignalNames.Values, n => Assert.Contains(n, Triggers.Flight));
 
+    [Fact]
+    public void ScienceNamesTheGroundLowDownAndTheRegionFromAbove()
+    {
+        var content = ContentDatabase.LoadDefault(); var luna = content.Get<WorldDefinition>("systems", "sol").Build()["Luna"];
+        Assert.Equal(("Dark plain", "Near Side"), Situations.Where(content, luna, Situations.Landed, 15, 0));
+        Assert.Equal(("Near Side", "Near Side"), Situations.Where(content, luna, Situations.LowSpace, 15, 0));
+        Assert.Equal(("Everywhere", "Everywhere"), Situations.Where(content, luna, Situations.HighSpace, 15, 0));
+    }
+
     // ---- state ------------------------------------------------------------
 
     [Fact]

@@ -480,24 +480,13 @@ from the start; a part that several unlock needs only one of them.
 | `results` | Required. `text` (used in turn), and optionally `body`, `situation`, `biome`; the first that fits |
 | `repeat` | Share of the value left each time the same place is measured again, 0.35 unless given |
 | `transmit` | Share credited by radio, 0.5 unless given. 0 for things that must be carried home |
-| `perBiome` | Whether each region counts separately (default true) |
+| `perBiome` | Whether each kind of [ground](#ground) counts separately (default true) |
 | `situations`, `needsCrew`, `instrument` | Where it can be run; whether somebody must be aboard; a selector for an extra part |
 
 A result is worth `baseValue`, times the situation, times the body's `bodyScience` in the campaign
 rules. If any part names the experiment in its `science` block, the craft needs one of those parts.
 Situations are `landed`, `lowAir` (the bottom quarter of the atmosphere), `highAir`, `lowSpace` (up
 to 0.4 radii above the air) and `highSpace`.
-
-### `biomes`
-
-Regions for science, as boxes in degrees: `body`, `name`, `minLatitude`, `maxLatitude`,
-`minLongitude`, `maxLongitude`. Where boxes overlap the lowest `order` wins. With `site`, the numbers
-are measured from that launch site. Anywhere else is "Surface". A longitude range may run through 180.
-
-```json
-// biomes/guide.json
-{ "id": "guide-goat-field", "body": "Terra", "name": "The Goat Field", "site": "cape", "minLatitude": 0.5, "maxLatitude": 1, "minLongitude": -0.5, "maxLongitude": 0.5, "order": 5 }
-```
 
 ### `crew`
 
@@ -623,7 +612,9 @@ positive), `radius` in metres, `description`, and `kind`, one of `site`, `sea`, 
 ### `ground`
 
 What kind of ground a spot is, read from the terrain itself. One entry per body, with `rules` tried
-in order and optional broad `regions`. [WORLD-AUTHORING.md](WORLD-AUTHORING.md) has the details.
+in order and optional broad `regions`. This is where science gets its regions: on the ground and low
+in the air each rule's `name` counts separately, and from higher up each region does. `biome` in a
+science objective or result may be either. [WORLD-AUTHORING.md](WORLD-AUTHORING.md) has the details.
 
 ```json
 // ground/penny.json

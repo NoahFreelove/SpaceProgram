@@ -1,4 +1,0 @@
-[
-  { "id": "button-front", "body": "Button", "name": "The Thread Side", "minLongitude": -90, "maxLongitude": 90, "order": 10 },
-  { "id": "button-back", "body": "Button", "name": "The Shank" }
-]

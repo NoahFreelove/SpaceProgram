@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Engine.Sim;
+using Game.Core.Content;
 using Game.Core.Flight;
+using Game.Core.World;
 
 namespace Game.Core.Campaigns;
 
@@ -23,7 +25,13 @@ public static class Situations
     public static string Phrase(string situation, string body) => situation switch
     { Landed => $"on the ground at {body}", LowAir => $"in the lower air of {body}", HighAir => $"in the upper air of {body}", LowSpace => $"in low space over {body}", _ => $"high above {body}" };
 
-    internal static string Biome(IReadOnlyList<BiomeDefinition> biomes, string body, double latitude, double longitude) =>
-        biomes.FirstOrDefault(b => string.Equals(b.Body, body, StringComparison.OrdinalIgnoreCase) && latitude >= b.MinLatitude && latitude <= b.MaxLatitude
-            && (b.MinLongitude <= b.MaxLongitude ? longitude >= b.MinLongitude && longitude <= b.MaxLongitude : longitude >= b.MinLongitude || longitude <= b.MaxLongitude))?.Name ?? "Surface";
+    /// <summary>The kind of ground low down, the broad region from above, nothing in particular from far away.
+    /// Both are kept, so that content may ask for either.</summary>
+    internal static (string Biome, string Region) Where(ContentDatabase content, CelestialBody body, string situation, double latitude, double longitude)
+    {
+        if (situation == HighSpace) return (Everywhere, Everywhere);
+        var here = Biomes.On(content, body).Count == 0 ? new("", Surface, Surface) : Biomes.At(content, body, latitude, longitude);
+        return (situation is Landed or LowAir ? here.Name : here.Region, here.Region);
+    }
+    internal const string Everywhere = "Everywhere", Surface = "Surface";
 }
