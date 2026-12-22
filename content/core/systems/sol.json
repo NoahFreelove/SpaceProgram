@@ -65,7 +65,7 @@
         "name": "Terra",
         "mu": 3531600000000.0,
         "radius": 600000,
-        "physicsAltitude": 80000,
+        "physicsAltitude": 72000,
         "rotation": { "period": 21600, "epochAngle": 5.9585541, "epoch": 0 },
         "atmosphere": { "seaLevelDensity": 1.225, "scaleHeight": 5000, "topAltitude": 70000, "composition": "N2/O2" },
         "terrain": {
