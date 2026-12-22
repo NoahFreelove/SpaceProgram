@@ -32,7 +32,7 @@ public static class CoreRules
             return known.Career!;
         }
         return new ContentRules()
-            .Add<PartDefinition>("parts", PartRules.Validate)
+            .Add<PartDefinition>("parts", CheckPart)
             .Add<WorldDefinition>("systems", CheckSystem, FitSystem)
             .Add<WorldEventSet>("events", CheckEvents, FitEvents)
             .Add<Place>("places", p => { LatitudeAndLongitude(p.Latitude, p.Longitude); Range("radius", p.Radius, 0, 1e12); })
@@ -118,6 +118,11 @@ public static class CoreRules
 
     // ---- hangar and career -----------------------------------------------
 
+    private static void CheckPart(PartDefinition part)
+    {
+        // Whoever reads this is told which part it is anyway.
+        try { PartRules.Validate(part); } catch (InvalidDataException ex) when (ex.Message.StartsWith($"Invalid part {part.Id}: ", StringComparison.Ordinal)) { throw new InvalidDataException(ex.Message[$"Invalid part {part.Id}: ".Length..], ex); }
+    }
     private static void CheckCraft(CraftDesign craft)
     {
         Count("parts", craft.Parts.Count, 500, 1); Count("stages", craft.Stages?.Count ?? 0, 200);

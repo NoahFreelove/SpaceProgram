@@ -114,7 +114,7 @@ internal sealed record LayerDefinition
         // The slower a string swings, the longer it is.
         if (Source == SourceKind.Pluck) Range("hz", Hz.At(0), 10, 20000);
         Bound("rate", Rate, 0, 2000); Range("shockMs", ShockMs, 0, 200);
-        Count("partials", Partials?.Length ?? 0, 64); foreach (double[] p in Partials ?? []) { Count("partials: numbers", p.Length, 3, 2); Range("partials", p[0], 0, 1000); Range("partials", p[1], -1000, 1000); if (p.Length > 2) Range("partials", p[2], 0, longest); }
+        Count("partials", Partials?.Length ?? 0, 64); foreach (double[] p in Partials ?? []) { Require(p.Length is 2 or 3, "Each of the \"partials\" is two or three numbers: ratio, level and seconds."); Range("partials", p[0], 0, 1000); Range("partials", p[1], -1000, 1000); if (p.Length > 2) Range("partials", p[2], 0, longest); }
         Count("filters", Filters.Length, 16);
         foreach (var f in Filters) { Bound("filters.hz", f.Hz, 0, 48000); Range("filters.q", f.Q, .01, 1000); Range("filters.gainDb", f.GainDb, -100, 100); }
         static void Bound(string name, Curve curve, double least, double most)

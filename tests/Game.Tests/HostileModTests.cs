@@ -203,6 +203,7 @@ public sealed class HostileContentTests : HostileMods
         { "texts", """{ "id": "x", "passages": null }""", "passages" }, { "ground", """{ "id": "luna", "body": "Luna", "rules": [] }""", "rules" }, { "places", """{ "id": "x", "name": "X", "body": "Luna" }""", "kind" },
         // Said twice: the last one would win, or the reader would stumble over it much later.
         { "parts", """{ "id": "x", "ID": "y", "name": "X", "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 1, "fuelKg": 1 }""", "twice" }, { "systems", """{ "id": "x", "name": "X", "launchSites": [], "root": { "mu": 1, "mu": 2 } }""", "twice" },
+        { "music", """{ "id": "x", "phrases": { "a b.c": 7 } }""", "should be text" }, { "music", """{ "id": "x", "phrases": { "]": 7, "[": 8 } }""", "should be text" },
         // Work without end.
         { "sounds", """{ "id": "x", "layers": [ { "source": "Sine", "repeat": 2147483647 } ] }""", "repeat" }, { "sounds", """{ "id": "x", "layers": [ { "source": "Crackle", "rate": 1e30 } ] }""", "rate" },
         { "sounds", """{ "id": "x", "layers": [ { "source": "Crackle", "rate": [[0, 60], [0.5, 1e30]], "shockMs": 1e30 } ] }""", "rate" }, { "sounds", """{ "id": "x", "layers": [ { "source": "Crackle", "shockMs": 1e9 } ] }""", "shockMs" },

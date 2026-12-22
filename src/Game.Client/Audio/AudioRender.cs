@@ -49,6 +49,7 @@ internal sealed class AudioRender : IDisposable
             for (int v = 0, count = clip.Loop ? 1 : Math.Max(1, content.Get<SoundDefinition>("sounds", what).Variants); v < count; v++) render.Append(render.Audio.Bank.Find(what, v)!, clip.Loop ? 2 : 1);
         else { Console.Error.WriteLine($"Nothing called '{what}'. Known: {string.Join(", ", Names(content))}"); return 2; }
         render.Write(path);
+        render.Audio.Bank.ReportProblems(); foreach (var issue in content.Issues) Console.Error.WriteLine($"[{issue.PackId}] {issue.Path}: {issue.Message}");
         Console.WriteLine($"{what}: {render.Seconds:N1} s in {clock.Elapsed.TotalSeconds:N1} s, limiter {Dsp.Decibels(render._hardestLimit):N1} dB; {render.Audio.Bank.Ids.Count} sounds, {render.Audio.Bank.Bytes / 1048576.0:N1} MB, {render.Audio.Bank.RenderSeconds:N2} CPU s -> {path}");
         return 0;
     }

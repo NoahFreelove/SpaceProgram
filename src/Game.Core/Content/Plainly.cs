@@ -25,7 +25,12 @@ internal static partial class Plainly
         return message.Length <= ModLimits.ProblemLength ? message : message[..ModLimits.ProblemLength] + "...";
     }
 
+    /// <summary>Works on the words of a library, so it has to expect the unexpected: an error about an error helps nobody.</summary>
     private static string Json(string message, string? found, bool place)
+    {
+        try { return Reworded(message, found, place); } catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or FormatException) { return message; }
+    }
+    private static string Reworded(string message, string? found, bool place)
     {
         if (Unknown().Match(message) is { Success: true } unknown) return $"unknown property \"{unknown.Groups[1].Value}\".";
         if (Twice().Match(message) is { Success: true } twice) return $"\"{twice.Groups[1].Value}\" is given twice.";
@@ -42,7 +47,7 @@ internal static partial class Plainly
     /// <summary>The reader often names the object a wrong value sits in rather than what the value should have been.</summary>
     private static Type? Wanted(Type? type, string path)
     {
-        string last = path[(path.LastIndexOf('.') + 1)..]; bool item = last.EndsWith(']'); if (item) last = last[..last.IndexOf('[')];
+        string last = path[(path.LastIndexOf('.') + 1)..]; int bracket = last.IndexOf('['); bool item = bracket >= 0; if (item) last = last[..bracket];
         if (type?.Namespace?.StartsWith("Game.", StringComparison.Ordinal) != true || type.IsEnum
             || type.GetProperty(last, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase)?.PropertyType is not { } member) return type;
         return item && member.IsArray ? member.GetElementType() : Nullable.GetUnderlyingType(member) ?? member;
