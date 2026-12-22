@@ -30,6 +30,23 @@ public sealed partial class Campaign
             }
     }
 
+    /// <summary>Opens a line for every piece that came off a craft of ours and can be flown by itself: a lander let go from its mother ship, or the
+    /// ship a probe was dropped from. It has been wherever the whole craft has been. Whoever finds no seat in the piece that keeps the name is aboard one of the others.</summary>
+    private void Enlist(FlightSession session)
+    {
+        foreach (var craft in session.Crafts)
+        {
+            string name = craft.VesselName; var whole = Record;
+            if (craft.IsDebris || craft.Condition == HullCondition.Destroyed || name == whole.Vessel || State.Vessels.ContainsKey(name)) continue;
+            int kept = CarrierOf(session, whole.Vessel) is { } rest ? Content.Parts.SeatsOf(rest.Loadout) : 0; var crew = whole.Crew.Skip(kept).Take(Content.Parts.SeatsOf(craft.Loadout)).ToArray();
+            whole.Crew = whole.Crew.Except(crew).ToArray(); double value = Content.Parts.CostOf(craft.Loadout);
+            foreach (string id in crew) if (State.Crew.TryGetValue(id, out var c)) { c.Status = CrewStatus.Away; c.Vessel = name; }
+            var flight = whole with { Vessel = name, Crew = crew, Cost = value, MassKg = craft.Vessel.MassKg, Parts = craft.Loadout.Parts.Count, DestroyedAt = null, ScienceSent = 0, Data = [], Completed = [],
+                Bodies = new(whole.Bodies, StringComparer.Ordinal), Landings = new(whole.Landings, StringComparer.Ordinal), Given = new(whole.Given, StringComparer.Ordinal) };
+            State.Vessels[name] = At(new(name, "", false, 0, 0, null, crew, whole.LaunchedAt, State.TimeSeconds, value, flight), craft.Vessel, session.Clock.CurrentSeconds); Changed();
+        }
+    }
+
     /// <summary>The craft that carries a name: itself, or the group it is docked in.</summary>
     private static FlightCraft? CarrierOf(FlightSession session, string vessel) =>
         session.Crafts.FirstOrDefault(c => c.VesselName == vessel)

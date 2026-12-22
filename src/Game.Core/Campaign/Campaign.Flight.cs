@@ -45,6 +45,9 @@ public sealed partial class Campaign
     internal static readonly Dictionary<FlightEventKind, string> SignalNames = Enum.GetValues<FlightEventKind>().Where(k => !DerivedHere.Contains(k))
         .ToDictionary(k => k, k => char.ToLowerInvariant(k.ToString()[0]) + k.ToString()[1..]);
 
+    /// <summary>After these there may be more craft than before, or fewer.</summary>
+    private static readonly HashSet<FlightEventKind> Separations = [FlightEventKind.Docked, FlightEventKind.Undocked, FlightEventKind.StageSeparated, FlightEventKind.StructuralFailure, FlightEventKind.PartFailed];
+
     private FlightSession? _session;
     private FlightFacts? _facts;
     private readonly List<FlightEvent> _incoming = [];
@@ -167,6 +170,7 @@ public sealed partial class Campaign
     public void Observe(FlightSession session)
     {
         if (!ReferenceEquals(session, _session)) Attach(session);
+        if (_incoming.Any(e => Separations.Contains(e.Kind)) || session.Active.VesselName != Record.Vessel) { Regroup(session); Enlist(session); }
         if (session.Active.VesselName != Record.Vessel && !TakeOver(session)) return;
         var record = Record; var f = _facts!; var t = session.Telemetry; double clock = session.Clock.CurrentSeconds;
         if (session.Paused && _incoming.Count == 0) return;
@@ -176,7 +180,6 @@ public sealed partial class Campaign
         foreach (var e in _incoming)
         {
             if (e is { Kind: FlightEventKind.ScienceCollected, Data: { } experiment } && e.Subject == session.Active.VesselName) Measure(session, experiment);
-            if (e.Kind is FlightEventKind.Docked or FlightEventKind.Undocked or FlightEventKind.StageSeparated or FlightEventKind.StructuralFailure or FlightEventKind.PartFailed) Regroup(session);
             if (!SignalNames.TryGetValue(e.Kind, out var name) || session.Crafts.Any(c => c != session.Active && c.VesselName == e.Subject)) continue;
             if (e.Kind is FlightEventKind.Touchdown or FlightEventKind.Splashdown) record.TouchdownSpeed = e.Magnitude;
             if (e.Kind == FlightEventKind.Destroyed) record.DestroyedAt = Math.Max(e.Magnitude, record.TouchdownSpeed);
