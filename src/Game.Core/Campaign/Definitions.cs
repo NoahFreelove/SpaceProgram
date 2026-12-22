@@ -1,0 +1,127 @@
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace Game.Core.Campaigns;
+
+/// <summary>A voice in the story (category <c>characters</c>).</summary>
+/// <param name="Color">Hex colour such as <c>#E8B04A</c> for name plates.</param>
+/// <param name="Portrait">Free-form hint for the portrait renderer.</param>
+/// <param name="Client">True for people outside the programme who commission contracts.</param>
+public sealed record CharacterDefinition(string Id, string Name, string Role, string Bio = "", string Color = "#C8D0D8",
+    string Portrait = "", bool Client = false);
+
+/// <summary>One line of an exchange.</summary>
+public sealed record SpokenLine(string Speaker, string Text);
+
+/// <summary>Something somebody may say when something happens (category <c>dialogue</c>).</summary>
+/// <param name="On">Trigger name; see <see cref="Triggers"/>.</param>
+/// <param name="Say">Alternatives, used in rotation. Needs <paramref name="Speaker"/>.</param>
+/// <param name="Exchange">A conversation, spoken in full and in order.</param>
+/// <param name="Priority">0 chatter, 1 remark, 2 important, 3 story. Two and above are never dropped.</param>
+/// <param name="Cooldown">Played seconds before this entry may be used again.</param>
+public sealed record DialogueDefinition(string Id, string On, string? Speaker = null, string[]? Say = null, SpokenLine[]? Exchange = null,
+    Condition? When = null, int Priority = 1, double Cooldown = 90, bool Once = false, double Chance = 1);
+
+/// <summary>Selects parts by any property of their JSON, e.g. <c>{"kind":"Tank","size":"M"}</c>.</summary>
+/// <remarks>Property names are matched against the part definition, so new part properties can be
+/// used here without a code change. <c>size</c> is the wider end; <c>not</c> excludes.</remarks>
+public sealed record PartSelector(Dictionary<string, JsonElement> Is, Dictionary<string, JsonElement>? Not = null);
+
+/// <summary>A node of the tech tree (category <c>tech</c>).</summary>
+/// <param name="Column">Layout hint, left to right.</param>
+/// <param name="Row">Layout hint, top to bottom.</param>
+public sealed record TechDefinition(string Id, string Name, string Description, double Cost, string[]? Requires = null,
+    PartSelector[]? Unlocks = null, double Column = 0, double Row = 0);
+
+/// <summary>What an instrument says in one place. The first matching entry with unused text wins.</summary>
+public sealed record ScienceResult(string[] Text, string? Body = null, string? Situation = null, string? Biome = null);
+
+/// <summary>An experiment (category <c>science</c>).</summary>
+/// <param name="BaseValue">Science for the first complete result near home, before multipliers.</param>
+/// <param name="PerBiome">Whether each kind of ground (low down) or broad region (from above) is worth measuring separately.</param>
+/// <param name="Repeat">Fraction of the value left after each repeat of the same subject.</param>
+/// <param name="Transmit">Fraction credited when radioed home; 0 for samples that must be carried back.</param>
+/// <param name="Instrument">Extra part needed aboard. Parts that name this experiment in <c>science.experiment</c>
+/// are required without saying so here. Ignored while no installed pack offers a matching part.</param>
+public sealed record ExperimentDefinition(string Id, string Name, string Description, double BaseValue, ScienceResult[] Results,
+    double Repeat = .35, double Transmit = .5, string[]? Situations = null, bool PerBiome = true, bool NeedsCrew = false,
+    PartSelector? Instrument = null);
+
+public enum CrewRole { Pilot, Engineer, Scientist }
+
+/// <summary>A named candidate for the crew office (category <c>crew</c>).</summary>
+/// <param name="Essential">Survives anything, eventually. Reserved for people the story needs.</param>
+/// <param name="OnStaff">Already on the roster when a campaign starts.</param>
+public sealed record CrewDefinition(string Id, string Name, CrewRole Role, string Bio = "", double HireCost = 8000, int Level = 0,
+    bool Essential = false, bool OnStaff = false, string? Character = null, string? Epitaph = null, Condition? When = null);
+
+/// <summary>A standing policy (category <c>strategies</c>). Multipliers default to 1.</summary>
+public sealed record StrategyDefinition(string Id, string Name, string Description, double ReputationCost = 0, double Funds = 1,
+    double Science = 1, double Reputation = 1, double CraftCost = 1, double Recovery = 1, Condition? When = null, string? Speaker = null);
+
+/// <summary>One conditional paragraph.</summary>
+public sealed record TextPassage(string Text, Condition? When = null, string? Speaker = null, string? Group = null);
+
+/// <summary>Longer prose assembled from what happened (category <c>texts</c>).</summary>
+/// <remarks>Passages appear in order. Of passages sharing a <c>group</c> only the first match is used.</remarks>
+public sealed record TextDefinition(string Id, TextPassage[] Passages, string Title = "");
+
+public sealed record CurrencyDefinition(string Name = "crowns", string Symbol = "cr");
+
+/// <summary>Costs for parts that do not state their own.</summary>
+public sealed record PartPricing(Dictionary<string, double> PerDryKg, double PerFuelKg, double Fixed);
+
+/// <summary>Start conditions and economy of a campaign (category <c>campaign</c>).</summary>
+/// <param name="MonthDays">Interval between grants, in Terra days like every authored "days" value.</param>
+/// <param name="GrantBase">Monthly grant at zero reputation.</param>
+/// <param name="GrantPerReputation">Added to the monthly grant for each point of reputation.</param>
+/// <param name="GrantMonths">Months without a finished flight after which only <paramref name="QuietGrant"/> of the grant is paid.</param>
+/// <param name="ReliefBelow">The comptroller helps once funds fall below this, times the act.</param>
+/// <param name="ReliefTo">Relief tops funds up to this amount, times the act.</param>
+/// <param name="ReliefReputation">Reputation lost for each rescue.</param>
+/// <param name="CrewSurvivalSpeed">Impact speed in m/s that a strapped-in crew survives.</param>
+/// <param name="BodyScience">Science multiplier per body.</param>
+/// <param name="CrewSeats">Seats of command parts that do not state their own, by size.</param>
+public sealed record CampaignRules(string Id, string Name, string System, string HomeBody, string HomeSite, double StartFunds, string StartMission,
+    CurrencyDefinition Currency, PartPricing Pricing, Dictionary<string, double> BodyScience, Dictionary<string, int> CrewSeats,
+    double StartScience = 0, double StartReputation = 0, double MonthDays = 36,
+    double GrantBase = 2000, double GrantPerReputation = 8, int GrantMonths = 6, double QuietGrant = .1, double ReliefBelow = 5000, double ReliefTo = 12000, double ReliefReputation = 5,
+    double CrewSurvivalSpeed = 60, double InjuryDays = 30, double RecoveryNear = .95, double RecoveryFar = .4, double DamagedRecovery = .5,
+    int MaxContracts = 4, double ContractRefreshDays = 6, int MaxStrategies = 1, double AbandonReputation = 2);
+
+/// <summary>Something the story does. Which fields apply depends on <paramref name="Type"/>:
+/// <c>setFlag</c> (name, value), <c>addFunds|addScience|addReputation|advanceDays</c> (amount), <c>setAct</c> (amount),
+/// <c>startEvents|unlockTech|say|joinCrew|unlockMission|completeMission|cancelMission</c> (id),
+/// <c>bringHome</c> (id: a body whose stranded crews return).</summary>
+public sealed record CampaignAction(string Type, string? Id = null, string? Name = null, JsonElement? Value = null, double Amount = 0);
+
+public sealed record Reward(double Funds = 0, double Science = 0, double Reputation = 0)
+{
+    public static readonly Reward None = new();
+    public static Reward operator +(Reward a, Reward b) => new(a.Funds + b.Funds, a.Science + b.Science, a.Reputation + b.Reputation);
+    public static Reward operator *(Reward a, double k) => new(a.Funds * k, a.Science * k, a.Reputation * k);
+}
+
+/// <summary>An optional goal with its own pay.</summary>
+public sealed record BonusDefinition(JsonObject Objective, Reward Reward);
+
+/// <summary>One answer to a question the story asks.</summary>
+/// <param name="Locked">Shown instead of the text while <paramref name="When"/> does not hold.</param>
+public sealed record ChoiceDefinition(string Id, string Label, string Text, CampaignAction[] Actions, Condition? When = null, string Locked = "", string Result = "");
+
+/// <summary>What an engineer would tell you before you started building.</summary>
+/// <param name="DeltaV">Total m/s for a sensible flight, including launch.</param>
+/// <param name="Crew">Seats needed.</param>
+/// <param name="Hint">One practical sentence.</param>
+public sealed record MissionEstimate(double DeltaV = 0, int Crew = 0, string Hint = "");
+
+public enum MissionKind { Story, Program, Contract }
+
+/// <summary>Raw mission JSON (category <c>missions</c>); <see cref="Mission"/> is the compiled form.</summary>
+internal sealed record MissionJson(string Id, string Title, string Giver, string[] Briefing, string[]? Debrief = null, MissionKind Kind = MissionKind.Program,
+    int Act = 1, int Order = 100, Condition? Requires = null, Reward? Advance = null, Reward? Reward = null, Reward? Penalty = null,
+    JsonObject[]? Objectives = null, BonusDefinition[]? Bonus = null, JsonObject[]? Fail = null, ChoiceDefinition[]? Choices = null,
+    CampaignAction[]? OnAccept = null, CampaignAction[]? OnComplete = null, CampaignAction[]? OnFail = null,
+    bool AcrossFlights = false, double DeadlineDays = 0, double OfferDays = 0, double Weight = 1, bool Repeatable = false, bool AutoAccept = false, bool Hidden = false,
+    MissionEstimate? Estimate = null, JsonObject? Vary = null, string Summary = "");

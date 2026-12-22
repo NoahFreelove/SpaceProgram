@@ -127,7 +127,13 @@ public sealed partial class FlightSession
     {
         var stick = new Vec3d(Math.Clamp(Controls.Pitch, -1, 1), Math.Clamp(Controls.Roll, -1, 1), Math.Clamp(Controls.Yaw, -1, 1));
         bool hands = Controls.HasRotationInput && double.IsFinite(stick.X + stick.Y + stick.Z);
-        if (Controls.Sas == SasMode.Off) { _hold = null; return hands ? Scale(stick, authority) : Vec3d.Zero; }
+        if (Controls.Sas == SasMode.Off)
+        {
+            _hold = null; if (!hands) return Vec3d.Zero;
+            var spin = attitude.AngularVelocityBody;
+            double Grip(double s, double rate) => s * Math.Clamp(1 - rate * Math.Sign(s) / SaturationRate, 0, 1);
+            return Scale(new(Grip(stick.X, spin.X), Grip(stick.Y, spin.Y), Grip(stick.Z, spin.Z)), authority);
+        }
         Vec3d error;
         if (hands)
         {
@@ -150,5 +156,8 @@ public sealed partial class FlightSession
     }
     /// <summary>Fastest turn the stick alone will build up with SAS on, rad/s.</summary>
     private const double MaxStickRate = 1.2;
+    /// <summary>Spin at which wheels are saturated and nozzles can no longer follow, rad/s: about one turn a second.
+    /// Without it a held key feeds in energy for ever, and past 2.2 radians a tick the integrator blows up.</summary>
+    private const double SaturationRate = 6;
     private static Vec3d Scale(in Vec3d a, in Vec3d b) => new(a.X * b.X, a.Y * b.Y, a.Z * b.Z);
 }

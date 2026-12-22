@@ -1,0 +1,16 @@
+// Two parts. The engine needs no tech entry of its own: the core node "Long Nozzles" unlocks every
+// XS part with the role Vacuum, whoever made it.
+[
+  {
+    "id": "tea-urn", "name": "Tansley Pattern Urn", "manufacturer": "Meridian Canteen", "cost": 140,
+    "description": "Six litres, brass, lagged with a blanket. Pours in any direction, and in orbit it will.",
+    "kind": "Science", "top": "XS", "bottom": "XS", "dryMassKg": 9,
+    "lengthMeters": 0.4, "depthMeters": 0.18, "science": { "experiment": "brewing", "watts": 30 }
+  },
+  {
+    "id": "thimble-XS", "name": "Thimble", "manufacturer": "Meridian Canteen", "cost": 310,
+    "description": "Barely an engine. Barely needs fuel, either.",
+    "kind": "Engine", "role": "Vacuum", "top": "XS", "bottom": "XS", "dryMassKg": 14,
+    "thrustNewtons": 900, "exhaustVelocity": 3450, "seaLevelThrustFactor": 0.3, "seaLevelExhaustFactor": 0.3
+  }
+]

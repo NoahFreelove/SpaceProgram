@@ -1,0 +1,163 @@
+{
+  "id": "visitor",
+  "name": "The Visitor",
+  "world": "sol",
+  "description": "A black hole of half Terra's mass falls through the inner system. Two years after it is found it passes between Terra and Luna, and Luna does not survive unless it is somewhere else by then: raising the flag luna-pushed at least eighty days ahead moves it out of the way.",
+  "events": [
+    {
+      "id": "visitor-found",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 0
+      },
+      "effects": [
+        {
+          "type": "spawnIntruder",
+          "name": "Visitor",
+          "parent": "Sun",
+          "mu": 2000000000000.0,
+          "blackHole": true,
+          "mode": "soi",
+          "encounter": {
+            "body": "Luna",
+            "afterSeconds": 18000000,
+            "missDistance": 1000000,
+            "semiMajorAxis": 120000000000,
+            "approachAngleDegrees": -20,
+            "inclinationDegrees": 4,
+            "phaseDegrees": 110
+          }
+        }
+      ]
+    },
+    {
+      "id": "luna-pushed",
+      "triggers": [
+        {
+          "type": "afterEvent",
+          "eventId": "visitor-found",
+          "delaySeconds": 0
+        },
+        {
+          "type": "onFlag",
+          "flag": "luna-pushed"
+        }
+      ],
+      "expiresWith": "visitor-passes",
+      "effects": [
+        {
+          "type": "nudgeBody",
+          "target": "Luna",
+          "deltaV": [1, 0, 0]
+        }
+      ]
+    },
+    {
+      "id": "visitor-passes",
+      "triggers": [
+        {
+          "type": "afterEvent",
+          "eventId": "visitor-found",
+          "delaySeconds": 0
+        },
+        {
+          "type": "onProximity",
+          "bodyA": "Visitor",
+          "bodyB": "Terra",
+          "distanceMeters": 115000000
+        }
+      ],
+      "effects": [
+        {
+          "type": "promoteNBody",
+          "bodies": [
+            "Terra",
+            "Luna",
+            "Visitor"
+          ],
+          "options": {
+            "maxWindowSimSeconds": 11600
+          },
+          "resolution": {
+            "effects": [
+              {
+                "type": "removeBody",
+                "target": "Visitor",
+                "onlyIfUnbound": true
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "luna-breaks",
+      "triggers": [
+        {
+          "type": "onProximity",
+          "bodyA": "Visitor",
+          "bodyB": "Luna",
+          "distanceMeters": 1500000
+        },
+        {
+          "type": "afterEvent",
+          "eventId": "visitor-passes",
+          "delaySeconds": 0
+        }
+      ],
+      "expiresWith": "visitor-gone",
+      "effects": [
+        {
+          "type": "disrupt",
+          "target": "Luna",
+          "fragments": [
+            {
+              "name": "Luna Minor",
+              "fraction": 0.4,
+              "direction": [1, 0, 0]
+            }
+          ],
+          "debrisParticles": 900,
+          "seed": 1,
+          "bandHalfWidthFraction": 0.2,
+          "settled": true
+        }
+      ]
+    },
+    {
+      "id": "visitor-gone",
+      "trigger": {
+        "type": "afterEvent",
+        "eventId": "visitor-passes",
+        "delaySeconds": 21600
+      },
+      "effects": [
+        {
+          "type": "nudgeBody",
+          "target": "Visitor",
+          "deltaV": [0, 0, 0]
+        }
+      ]
+    }
+  ],
+  "headlines": {
+    "visitor-found": {
+      "text": "Something with half the mass of Terra is falling toward the sun, and it gives off no light at all.",
+      "stopWarp": true
+    },
+    "luna-pushed": {
+      "text": "Luna is running one metre per second fast. In two years that is the width of the sky."
+    },
+    "visitor-passes": {
+      "text": "The Visitor is crossing Terra's orbit. All craft are flying by numerical integration. Low orbits will hold; anything near Luna may not.",
+      "stopWarp": true
+    },
+    "luna-breaks": {
+      "text": "Luna is gone. The largest piece holds two fifths of it, and the rest is spreading into a ring around Terra.",
+      "stopWarp": true
+    },
+    "visitor-gone": {
+      "text": "The Visitor is falling away toward the sun. It will be back in a generation, and Terra's year has changed."
+    }
+  }
+}

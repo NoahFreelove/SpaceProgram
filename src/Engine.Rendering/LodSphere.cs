@@ -36,7 +36,12 @@ public readonly record struct LodPatchId(int Face, int Depth, int X, int Y)
 /// origin (PRECISION.md §31). The caller composes origin and offsets with
 /// the body's world position and spin — origin in doubles through the
 /// Invariant-2 conversion, offsets via the model matrix's rotation.</summary>
-public sealed record LodPatch(LodPatchId Id, Vec3d OriginBodyFixed, MeshData Mesh);
+public sealed record LodPatch(LodPatchId Id, Vec3d OriginBodyFixed, MeshData Mesh)
+{
+    /// <summary>Relief measured while building: the height of the centre above the datum and about how
+    /// far straight cell edges miss the ground, metres. Feed it back with <see cref="LodSphereGeometry.Learn"/>.</summary>
+    public (double CentreHeight, double CellError) Relief { get; init; }
+}
 
 /// <summary>
 /// Chunked-LOD sphere geometry and patch selection (Phase 9, stage 1) —
@@ -87,6 +92,8 @@ public sealed class LodSphereGeometry
     private readonly Func<Vec3d, double>? _height;
     private readonly double _heightAmplitude;
     private readonly Func<LodPatchId, double>? _amplitudeProvider;
+    private readonly double _roughness;
+    private readonly Dictionary<LodPatchId, (double CentreHeight, double CellError)> _relief = [];
 
     /// <param name="radiusMeters">Datum sphere radius.</param>
     /// <param name="gridSize">Vertices per patch edge minus one.</param>
@@ -157,11 +164,18 @@ public sealed class LodSphereGeometry
     /// <see cref="LodSphereRenderer.InvalidatePatchesWithin"/> already
     /// provides for built meshes, and re-deriving that here would
     /// duplicate it.</param>
+    /// <param name="terrainRoughness">Expected miss of a straight cell edge per metre of cell, from
+    /// <see cref="EstimateRoughness"/>. 0 keeps the datum-sphere metric above, which never refines for
+    /// relief: 200 m cells under a lander. Positive values select by terrain error, measured per patch
+    /// where <see cref="Learn"/> has been called, and use the real ground height for distances (§71).</param>
     public LodSphereGeometry(
         double radiusMeters, int gridSize = 16, int maxDepth = 20, int patchBudget = 640,
         Func<Vec3d, double>? heightFunction = null, double heightAmplitude = 0.0,
-        Func<LodPatchId, double>? amplitudeProvider = null)
+        Func<LodPatchId, double>? amplitudeProvider = null, double terrainRoughness = 0.0)
     {
+        if (!double.IsFinite(terrainRoughness) || terrainRoughness < 0.0)
+            throw new ArgumentOutOfRangeException(nameof(terrainRoughness));
+        _roughness = heightFunction is null ? 0.0 : terrainRoughness;
         if (!double.IsFinite(radiusMeters) || radiusMeters <= 0.0)
             throw new ArgumentOutOfRangeException(nameof(radiusMeters));
         if (heightFunction is not null
@@ -328,12 +342,73 @@ public sealed class LodSphereGeometry
         in LodPatchId id, in Vec3d camera, double pixelsPerRadian)
     {
         double sagitta = _cellSagitta[id.Depth];
+        if (_roughness > 0.0)
+        {
+            // Hills inside the patch stay within the bounding sphere once it is widened a little.
+            Vec3d ground = PatchCenterDirection(id) * (_radius + CentreHeight(id));
+            double gap = Math.Max(1.0, (camera - ground).Length - 1.2 * _boundRadius[id.Depth] - sagitta);
+            return (sagitta + TerrainError(id)) / gap * pixelsPerRadian;
+        }
         Vec3d center = PatchCenterDirection(id) * _radius;
         double amplitude = _amplitudeProvider?.Invoke(id) ?? _heightAmplitude;
         double distance = Math.Max(1.0,
             (camera - center).Length - _boundRadius[id.Depth] - sagitta
             - amplitude);   // terrain can bring geometry closer (§33)
         return sagitta / distance * pixelsPerRadian;
+    }
+
+    private double CellSize(int depth) => 2.0 * _radius * Math.Pow(0.5, depth) / _grid;
+
+    private double CentreHeight(in LodPatchId id)
+    {
+        if (_relief.TryGetValue(id, out var known)) return known.CentreHeight;
+        double height = _height!(PatchCenterDirection(id));
+        Remember(id, (height, double.NaN));
+        return height;
+    }
+
+    /// <summary>Own measurement if there is one, else half the parent's per level (the slope of real
+    /// ground hardly changes with scale), else the whole-body estimate.</summary>
+    private double TerrainError(in LodPatchId id)
+    {
+        // Terrain has no features much under two metres, so smaller cells converge quadratically.
+        double Expected(int depth) { double cell = CellSize(depth); return Math.Min(_heightAmplitude, _roughness * cell * Math.Min(1.0, cell / 3.0)); }
+        double expected = Expected(id.Depth), scale = 1.0;
+        for (LodPatchId walk = id; ; walk = walk.Parent(), scale *= 0.5)
+        {
+            // The floor keeps checking flat-looking patches: an island can hide between samples.
+            if (_relief.TryGetValue(walk, out var known) && !double.IsNaN(known.CellError))
+                return Math.Min(Math.Max(known.CellError * scale, 0.15 * expected), 4.0 * expected);
+            if (walk.Depth == 0) return expected;
+        }
+    }
+
+    /// <summary>Stores what building a patch revealed, so later selections spend triangles where the
+    /// ground is rough. Call from the thread that calls <see cref="Update"/>.</summary>
+    public void Learn(LodPatch patch) { if (_roughness > 0.0) Remember(patch.Id, patch.Relief); }
+
+    private void Remember(in LodPatchId id, (double, double) relief)
+    {
+        if (_relief.Count > 32768) _relief.Clear();
+        _relief[id] = relief;
+    }
+
+    /// <summary>90th percentile of how far the middle of a straight edge misses the ground, per metre of
+    /// edge, over edges of 100 m to 3 km. Costs a few milliseconds; call once per body.</summary>
+    public static double EstimateRoughness(double radiusMeters, Func<Vec3d, double> heightFunction)
+    {
+        const int samples = 600;
+        var misses = new double[samples];
+        for (int i = 0; i < samples; i++)
+        {
+            double y = 1.0 - 2.0 * (i + 0.5) / samples, r = Math.Sqrt(1.0 - y * y), a = i * 2.399963229728653;
+            Vec3d d = new(r * Math.Cos(a), y, r * Math.Sin(a));
+            Vec3d side = Vec3d.Cross(d, Math.Abs(d.Y) < 0.9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized();
+            double edge = Math.Min((i % 3) switch { 0 => 100.0, 1 => 600.0, _ => 3000.0 }, 0.05 * radiusMeters), half = edge / (2.0 * radiusMeters);
+            misses[i] = Math.Abs(heightFunction(d) - 0.5 * (heightFunction((d - side * half).Normalized()) + heightFunction((d + side * half).Normalized()))) / edge;
+        }
+        Array.Sort(misses);
+        return Math.Max(1e-4, misses[samples * 9 / 10]);
     }
 
     /// <summary>Unit direction (doubles) of the patch center on the sphere.</summary>
@@ -514,24 +589,43 @@ public sealed class LodSphereGeometry
                 uvs[k] = new Vector2((float)u, (float)v);
             }
 
-        // Terrain normals from the grid itself (central differences in
-        // doubles — zero extra height samples; §33). The datum sphere keeps
-        // exact radial normals via the loop above.
+        // Terrain normals by central differences in doubles (§33). One ring of
+        // extra samples past the edge gives neighbours the same normals, so
+        // patch borders do not show in the lighting (§71). The datum sphere
+        // keeps exact radial normals via the loop above.
+        double worstMiss = 0.0, totalMiss = 0.0;
         if (_height is not null)
+        {
+            int face = id.Face;
+            double curvature = 4.0 * _cellSagitta[id.Depth];
+            Vec3d At(int i, int j)
+            {
+                if ((uint)i <= (uint)n && (uint)j <= (uint)n) return vertexWorld[j * (n + 1) + i];
+                Vec3d d = FaceDirection(face, u0 + i * step, v0 + j * step);
+                return d * SurfaceRadius(d);
+            }
+            // Height error if every second sample were missing: twice what the full grid leaves behind.
+            void Measure(int a, int b, int c)
+            {
+                double miss = Math.Abs(Vec3d.Dot(directions[b], vertexWorld[b] - (vertexWorld[a] + vertexWorld[c]) * 0.5)) - curvature;
+                if (miss <= 0.0) return;
+                worstMiss = Math.Max(worstMiss, miss); totalMiss += miss;
+            }
             for (int j = 0; j <= n; j++)
                 for (int i = 0; i <= n; i++)
                 {
                     int k = j * (n + 1) + i;
-                    Vec3d du = vertexWorld[j * (n + 1) + Math.Min(i + 1, n)]
-                             - vertexWorld[j * (n + 1) + Math.Max(i - 1, 0)];
-                    Vec3d dv = vertexWorld[Math.Min(j + 1, n) * (n + 1) + i]
-                             - vertexWorld[Math.Max(j - 1, 0) * (n + 1) + i];
+                    if ((i & 1) != 0) Measure(k - 1, k, k + 1);
+                    if ((j & 1) != 0) Measure(k - n - 1, k, k + n + 1);
+                    Vec3d du = At(i + 1, j) - At(i - 1, j);
+                    Vec3d dv = At(i, j + 1) - At(i, j - 1);
                     Vec3d normal = Vec3d.Cross(du, dv);
                     if (Vec3d.Dot(normal, directions[k]) < 0.0)
                         normal = -normal;              // outward, face-agnostic
                     if (normal.LengthSquared > 0.0)
                         normals[k] = CameraRelative.ToRenderDirection(normal.Normalized());
                 }
+        }
 
         // Skirt ring: edge vertices duplicated and pushed radially inward
         // far enough to cover a neighbor TEN LOD levels coarser with 4x
@@ -542,6 +636,9 @@ public sealed class LodSphereGeometry
         double amplitude = _amplitudeProvider?.Invoke(id) ?? _heightAmplitude;
         double skirtDepth = 16.0 * _cellSagitta[Math.Max(0, id.Depth - 9)] + 1e-3
                             + 2.0 * amplitude;   // swallow unsampled relief (§33)
+        if (_roughness > 0.0)
+            // Neighbours are rarely more than three levels coarser when selection follows the terrain.
+            skirtDepth = Math.Min(skirtDepth, 16.0 * _cellSagitta[Math.Max(0, id.Depth - 9)] + 2.0 + 6.0 * CellSize(id.Depth));
         double skirtScale = Math.Max(0.0, 1.0 - skirtDepth / _radius);
         Span<int> edgeStart = stackalloc int[4];
         int cursor = gridVerts;
@@ -605,6 +702,8 @@ public sealed class LodSphereGeometry
             }
 
         var mesh = new MeshData(positions, normals, uvs, [.. indices]);
-        return new LodPatch(id, origin, mesh);
+        // Between the typical and the worst cell: one cliff should count, but not decide everything.
+        double typical = totalMiss / (n * (n + 1));
+        return new LodPatch(id, origin, mesh) { Relief = (origin.Length - _radius, 0.5 * Math.Min(worstMiss, 3.0 * typical)) };
     }
 }

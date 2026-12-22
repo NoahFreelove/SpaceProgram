@@ -1,0 +1,12 @@
+[
+  { "id": "quayle", "name": "Dita Quayle", "role": "Head of Distribution, Brightwater Broadcasting", "client": true, "color": "#E87FA8", "portrait": "enormous earrings, two telephones",
+    "bio": "Measures everything in viewers. Once bought the weather." },
+  { "id": "hollis", "name": "Marguerite Hollis", "role": "Proprietor, Hollis & Daughters Freight", "client": true, "color": "#C9A27A", "portrait": "oilskin, clipboard, looks at your axles",
+    "bio": "Has delivered to every address on Terra and does not see why the list should stop there." },
+  { "id": "ostrander", "name": "Prof. Lowell Ostrander", "role": "Director, The Ostrander Institute", "client": true, "color": "#9AA7B8", "portrait": "bow tie, framed by his own books",
+    "bio": "Named the institute himself, after a period of consultation with himself." },
+  { "id": "adeyemi", "name": "Wen Adeyemi", "role": "Surveyor, Cartographic Survey", "client": true, "color": "#6FC2B4", "portrait": "sun hat, ink on both hands",
+    "bio": "Responsible for the four per cent of Terra still marked 'approximately'." },
+  { "id": "pell", "name": "Gideon Pell", "role": "Pell Excursions", "client": true, "color": "#F0D060", "portrait": "good blazer, tired smile",
+    "bio": "Sells the wealthy experiences they will describe to other people. Would like, once, to go himself." }
+]

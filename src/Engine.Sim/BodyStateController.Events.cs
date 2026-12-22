@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using Engine.Core;
 
 namespace Engine.Sim;
@@ -32,10 +33,22 @@ public sealed partial class BodyStateController
         var runtime = new ScenarioEventController(validated, this, _system, _clock, _vessels, HierarchyJsonInternal());
         Events = runtime; AttachEvents(runtime); return runtime;
     }
+    /// <summary>Adds events to a running world: installs <paramref name="scenario"/> when nothing is installed
+    /// yet, otherwise appends it to what is there. Event ids and output names must be new. <c>atTime</c> stays
+    /// absolute. Refusal changes nothing.</summary>
+    /// <exception cref="InvalidDataException">The combined definition is invalid.</exception>
+    /// <exception cref="InvalidOperationException">An n-body window is active.</exception>
+    public ScenarioEventController AddEvents(EventScenario scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+        if (Events is null) return InstallEvents(scenario);
+        if (NBodyWindows.Count != 0) throw new InvalidOperationException("event-install-conflict: wait for the active n-body window to resolve.");
+        Events.Append(scenario); return Events;
+    }
     private void AttachEvents(ScenarioEventController runtime)
     {
-        _vessels.AttachScenario(runtime.PlanStep, runtime.Settle, runtime.RecordImpact);
-        _vessels.Touchdown += hit => runtime.RecordImpact(hit.Vessel.Parent, _clock.Now);
+        _vessels.AttachScenario(runtime.PlanStep, runtime.Settle, (body, tick) => runtime.RecordImpact(body, tick));
+        _vessels.Touchdown += hit => runtime.RecordImpact(hit.Vessel.Parent, _clock.Now, hit.Vessel.Name);
     }
     internal void RestoreEvents(ScenarioEventController.Snapshot? saved)
     {

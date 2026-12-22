@@ -1,0 +1,11 @@
+{
+  "id": "brewing", "name": "Brewing Trial", "baseValue": 4, "transmit": 0, "repeat": 0.3, "perBiome": false,
+  "description": "Water, leaves, four minutes. It has to come home: nobody can taste a radio.",
+  "results": [
+    { "body": "Terra", "situation": "landed", "text": ["Perfectly good tea. This is the control."] },
+    { "body": "Terra", "situation": "highAir", "text": ["Boiled at sixty degrees. Tastes of blanket."] },
+    { "situation": "lowSpace", "text": ["It came out as a ball. The ball was tea all the way through."] },
+    { "body": "Luna", "situation": "landed", "text": ["It poured so slowly that there was time to feel grateful for it."] },
+    { "text": ["Weak, but a long way from home, so allowances were made."] }
+  ]
+}
