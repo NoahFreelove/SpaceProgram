@@ -211,7 +211,7 @@
     "advance": { "funds": 6000 }, "reward": { "funds": 12000, "science": 120, "reputation": 8 },
     "objectives": [ { "type": "reach", "body": "Crumb", "within": 500000 } ],
     "onComplete": [ { "type": "setFlag", "name": "crumb" } ],
-    "estimate": { "deltaV": 6400, "hint": "From an orbit round Goliath it is about 300 m/s and a day or two: the planner (; on the map) treats Crumb as the moon it is. Mind the gravel." }
+    "estimate": { "deltaV": 6400, "hint": "From an orbit round Goliath it is 400 to 800 m/s and a few days, depending on where everything is: the planner (; on the map) treats Crumb as the moon it is. Mind the gravel." }
   },
   {
     "id": "past-the-last-light", "title": "Past the Last Light", "kind": "Story", "act": 3, "order": 80, "giver": "halloran",

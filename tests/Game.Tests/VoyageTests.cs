@@ -12,7 +12,7 @@ public sealed class VoyageTests(ITestOutputHelper output)
     private CareerPlayer Begin(params string[] done)
     {
         var content = ContentDatabase.LoadDefault(); var c = Campaign.New(content, 7); c.State.Funds = 400000; c.State.Science = 0; c.State.Act = 3; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
-        c.State.Closed.UnionWith(c.Content.Missions.Values.Where(m => m.Act < 3 || m.Choices.Count > 0).Select(m => m.Id)); c.Played(done);
+        c.State.Closed.UnionWith(c.Content.Missions.Values.Where(m => m.Act < 3 || m.Choices.Count > 0).Select(m => m.Id)); c.State.Active.Clear(); c.Played(done);
         return new(content, saved: c.Save());
     }
     private void Told(CareerPlayer p, bool done) { foreach (string line in p.Log) output.WriteLine(line); Assert.True(done); Assert.DoesNotContain(p.Flights, f => !f.Went); }

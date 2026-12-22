@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Game.Core.Campaigns;
 using Game.Core.Flight;
+using Game.Core.World;
 using Xunit;
 
 namespace Game.Tests;
@@ -37,8 +38,8 @@ public sealed class CampaignChoicesTests
         Assert.Equal(["Other."], m.Briefing); Assert.Equal("Painted", m.Summary); Assert.Equal(100, m.Reward.Funds);
 
         var c = With(Ladder); c.State.Science = 100; c.Accept("ladder"); c.Choose("ladder", "shelf"); m = c.Find("field")!; Assert.Equal(["First.", "Second.", "Third."], m.Briefing); Assert.Equal("Plain", m.Summary);
-        c.Accept("field"); var s = Orbit(c, CampaignWorld.Stock("postcard")); double before = c.State.Funds; Run(c, s, 100); c.EndFlight(s);
-        Assert.InRange(c.State.Funds - before, 900, 1000); Assert.Equal(["Better."], c.Find("field")!.Debrief);
+        c.Accept("field"); var s = Orbit(c, CampaignWorld.Stock("postcard")); Run(c, s, 100); c.EndFlight(s);
+        Assert.Equal(901, c.State.Completed["field"].Paid.Funds); Assert.Equal(["Better."], c.Find("field")!.Debrief);
         // Only the bonus that was met has consequences, and the mission's own can already see them.
         Assert.Equal("true", c.State.Flag("thrifty")); Assert.Equal("true", c.State.Flag("both")); Assert.NotEqual("true", c.State.Flag("free"));
     }
@@ -54,21 +55,22 @@ public sealed class CampaignChoicesTests
     [Fact]
     public void AVariantNeedsACondition()
     {
-        var error = Assert.ThrowsAny<InvalidDataException>(() => With("""{ "id": "odd", "title": "Odd", "giver": "varga", "briefing": [ "x" ], "objectives": [ { "type": "return" } ], "variants": [ { "summary": "always" } ] }"""));
-        Assert.Contains("variants[0]", error.Message);
+        var problems = ContentValidation.Run(CampaignWorld.With(("missions/test.json", """{ "id": "odd", "title": "Odd", "giver": "varga", "briefing": [ "x" ], "objectives": [ { "type": "return" } ], "variants": [ { "summary": "always" } ] }""")));
+        Assert.Contains(problems, i => i.Message.Contains("variants[0]", System.StringComparison.Ordinal));
     }
 
     [Fact]
     public void ASmallMoonIsReachedWithoutFallingUnderItsSpell()
     {
-        // Luna's own neighbourhood ends 2,400 km up; the craft is in low orbit of Terra, five times as far away.
-        var c = With("""
-            [ { "id": "near", "title": "Near", "giver": "varga", "briefing": [ "x" ], "objectives": [ { "type": "reach", "body": "Luna", "within": 14000000 } ] },
-            { "id": "nearer", "title": "Nearer", "giver": "varga", "briefing": [ "x" ], "objectives": [ { "type": "reach", "body": "Luna", "within": 10000000 } ] },
+        // The craft is in low orbit of Terra and well outside Luna's own neighbourhood, whose edge is all that the last of the three asks for.
+        double away = CampaignWorld.Content.Get<WorldDefinition>("systems", "sol").Build()["Luna"].Orbit!.Value.SemiMajorAxis;
+        var c = With($$"""
+            [ { "id": "near", "title": "Near", "giver": "varga", "briefing": [ "x" ], "objectives": [ { "type": "reach", "body": "Luna", "within": {{1.3 * away:0}} } ] },
+            { "id": "nearer", "title": "Nearer", "giver": "varga", "briefing": [ "x" ], "objectives": [ { "type": "reach", "body": "Luna", "within": {{.6 * away:0}} } ] },
             { "id": "at", "title": "At", "giver": "varga", "briefing": [ "x" ], "objectives": [ { "type": "reach", "body": "Luna" } ] } ]
             """);
         c.Accept("near"); c.Accept("nearer"); c.Accept("at"); var s = Orbit(c, CampaignWorld.Stock("postcard")); Run(c, s, 10);
-        Assert.Equal(ObjectiveState.Done, c.Checklist("near")[0].State); Assert.NotEqual(ObjectiveState.Done, c.Checklist("nearer")[0].State); Assert.NotEqual(ObjectiveState.Done, c.Checklist("at")[0].State);
+        Assert.Contains("near", c.State.Completed.Keys); Assert.DoesNotContain("nearer", c.State.Completed.Keys); Assert.DoesNotContain("at", c.State.Completed.Keys);
         Assert.NotEqual("", c.Checklist("nearer")[0].Reading);
     }
 

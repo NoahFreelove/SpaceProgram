@@ -35,7 +35,7 @@
     {"id": "hold", "part": "radial-S", "parent": "main-tank", "at": "Side", "height": 3.5, "symmetry": 4},
     {"id": "strap", "part": "solid-S-long", "parent": "hold", "at": "Side"},
     {"id": "strap-nose", "part": "nose-S", "parent": "strap", "at": "Top"},
-    {"id": "fins", "part": "fin-L", "parent": "main-tank", "at": "Side", "angle": 45, "height": 1.9, "symmetry": 4}
+    {"id": "fins", "part": "fin-L", "parent": "main-tank-2", "at": "Side", "angle": 45, "height": 1.9, "symmetry": 4}
   ],
   "stages": [
     ["main-engine", "strap"],
