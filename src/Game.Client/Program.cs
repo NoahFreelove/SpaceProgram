@@ -14,6 +14,7 @@ internal static class Program
     private const string Usage = """
         SpaceProgram [options]
           --mods <dir>                 Also load content packs from this directory.
+          --check-content [dir]        List what is wrong with the mods in this directory (default: your mods folder).
           --windowed <W>x<H>           Window size (default 1600x900).
           --list-scenes                Print the names usable with --capture.
           --capture <scene> <out.png>  Render a scripted scene off-screen and exit.
@@ -27,6 +28,7 @@ internal static class Program
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         if (args is ["--render-audio", var what, var wav, ..]) return Audio.AudioRender.Run(ContentDatabase.LoadDefault(args[3..]), what, wav);
+        if (args is ["--check-content", .. var folder] && folder.Length < 2) return ContentCheck.Run(folder.FirstOrDefault() ?? UserPaths.Mods, Console.Out);
         var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; string? scene = null, output = null; bool native = false, systemGpu = false; float uiScale = 0;
         for (int i = 0; i < args.Length; i++)
             switch (args[i])
