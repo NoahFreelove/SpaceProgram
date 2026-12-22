@@ -49,10 +49,13 @@ internal static partial class CaptureScenes
         public void Render(double alpha)
         {
             var r = Services.Renderer; r.TimingsEnabled = true; if (Enum.TryParse<RenderQuality>(Environment.GetEnvironmentVariable("SPACE_WORLD_QUALITY"), true, out var quality)) r.Quality = quality; r.BeginFrame(new SceneView(new CameraState(Eye, Look, Fov, .05), Sun, 6.96e8, Time)); foreach (var planet in Planets) r.DrawPlanet(planet); Extra?.Invoke(r); r.EndFrame();
+            if (r.TimePieces && ++_drawn > WorldFrames / 2) foreach (var pass in r.Timings) { if (!_longest.TryGetValue(pass.Name, out var times)) _longest[pass.Name] = times = []; times.Add((pass.Milliseconds, pass.Longest)); }
         }
+        private readonly Dictionary<string, List<(double Pass, double Draw)>> _longest = []; private int _drawn;
         internal static void Report(IScreen screen, int frame)
         {
             if (frame != WorldFrames - 1) return;
+            foreach (var (name, times) in ((WorldStage)screen)._longest) Console.WriteLine($"  longest {name} pass {times.Select(t => t.Pass).Order().ElementAt(times.Count / 2):N3} draw {times.Select(t => t.Draw).Order().ElementAt(times.Count / 2):N4}");
             var r = ((WorldStage)screen).Services.Renderer; Console.WriteLine($"  {r.DeviceName} {r.Width}x{r.Height} {r.Quality}: {r.Timings.Sum(t => t.Milliseconds):N2} ms GPU, {r.Stats.DrawCalls} draws, {r.Stats.Triangles / 1000}k triangles, {r.ResidentTiles} tiles\n  " + string.Join("  ", r.Timings.Select(t => $"{t.Name} {t.Milliseconds:N2}")));
         }
     }

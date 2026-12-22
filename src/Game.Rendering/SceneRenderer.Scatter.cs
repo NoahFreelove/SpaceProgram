@@ -42,7 +42,7 @@ public sealed partial class SceneRenderer
     /// <summary>Chooses what to draw around the camera and collects finished patches.</summary>
     private void PlanScatter()
     {
-        _batches.Clear(); _scatterCommands.Clear(); _scatterOrders.Clear(); _shadowBatches = 0; _treeReach = 0; var host = _host; bool alive = host?.Look.Climate is not null; bool any = host is { Shape.Ground: not null } && (alive || host.Look.Boulders > 0) && host.Altitude < host.Shape.Amplitude + 4000;
+        _batches.Clear(); _scatterCommands.Clear(); _scatterOrders.Clear(); _shadowBatches = 0; _treeReach = 0; var host = _host; bool alive = host?.Look.Climate is not null; bool any = Has(LandscapeFeatures.Scatter) && host is { Shape.Ground: not null } && (alive || host.Look.Boulders > 0) && host.Altitude < host.Shape.Amplitude + 4000;
         if (!any || _scatterBody != host!.Instance.Name) { foreach (var p in _patches.Values) _scatterFree.Push(p.Slot); _patches.Clear(); _scatterBody = any ? host!.Instance.Name : null; _scatterShape = any ? host!.Shape : null; }
         for (int i = 0; i < 24 && _gardener.TryCollect(out var order, out var made); i++) { if (any && ReferenceEquals(order.Look, host!.Look)) Plant(order, made); _gardener.Return(made); }
         if (!any) { _gardener.Publish(_scatterOrders); return; }
@@ -54,6 +54,7 @@ public sealed partial class SceneRenderer
 
     private void ChoosePatches(BodyFrame host, double scale, bool draw)
     {
+        long room = Settings.ScatterTriangles;
         var planet = host.Instance; Vec3d eye = planet.Orientation.Conjugate().Rotate(_view.Camera.WorldPosition - planet.Position); double floor = planet.Radius + host.Shape.Ground!.Sample(eye.Normalized(), 0).Height; Span<Vector4> planes = stackalloc Vector4[4]; FrustumPlanes(planet.Orientation, planes);
         foreach (var layer in ScatterLayer.All)
         {
@@ -63,13 +64,17 @@ public sealed partial class SceneRenderer
                 double edge = TerrainTile.EdgeMeters(planet.Radius, id.Depth); if (!_patches.TryGetValue((layer.Index, id), out var patch) || patch.Stale) _scatterOrders.Add(new(layer.Index, id, host.Shape, host.Look, 1e4 / (1 + (eye.Normalized() - LodSphereGeometry.PatchCenterDirection(id)).Length * planet.Radius / edge) + layer.Index));
                 if (patch is null) continue; patch.LastUsed = _terrainFrame; if (!draw) continue; int total = 0; foreach (int n in patch.Counts) total += n; if (total == 0) continue;
                 var away = CameraRelative.ToRenderPosition(patch.Origin, eye); bool seen = true; foreach (var plane in planes) seen &= plane.X * away.X + plane.Y * away.Y + plane.Z * away.Z > -(patch.Bound + 4); double near = Math.Max(0, away.Length() - patch.Bound); if (near > reach) continue;
-                bool shadows = layer.Index == 0 && Settings.TreeShadows && near < FinestRelief * .55; if (!seen && !shadows) continue; int first = patch.Slot * ScatterPatchData.Capacity; double kept = Math.Min(1, 1 / (1 + 9 * near * near / (reach * reach)) + .04);
+                bool shadows = layer.Index == 0 && Settings.TreeShadows && Has(LandscapeFeatures.TreeShadows | LandscapeFeatures.TerrainShadows) && near < FinestRelief * .55; if (!seen && !shadows) continue; int first = patch.Slot * ScatterPatchData.Capacity; double kept = Math.Min(1, 1 / (1 + 9 * near * near / (reach * reach)) + .04);
                 for (int kind = 0; kind < patch.Counts.Length; kind++)
                 {
                     int count = (int)Math.Ceiling(patch.Counts[kind] * kept); if (count == 0) { first += patch.Counts[kind]; continue; } count = Math.Min(patch.Counts[kind], count + 2);
                     var batch = new ScatterBatch { Origin = new(CameraRelative.ToRenderDirection(planet.Orientation.Rotate(patch.Origin - eye)), (float)reach), Body = new(CameraRelative.ToRenderDirection(patch.Origin / 1000), kind) };
                     if (shadows) { var top = _farShapes[kind]; _batches.Insert(_shadowBatches, batch); _scatterCommands.Insert(_shadowBatches++, new() { Count = (uint)top.IndexCount, Instances = (uint)count, FirstIndex = (uint)top.FirstIndex, BaseVertex = top.BaseVertex, BaseInstance = (uint)first }); }
-                    if (seen) { var shape = near < NearShapeReach(kind) * scale ? _nearShapes[kind] : _farShapes[kind]; _batches.Add(batch); _scatterCommands.Add(new() { Count = (uint)shape.IndexCount, Instances = (uint)count, FirstIndex = (uint)shape.FirstIndex, BaseVertex = shape.BaseVertex, BaseInstance = (uint)first }); }
+                    if (seen && room > 0)
+                    {
+                        var shape = near < NearShapeReach(kind) * scale ? _nearShapes[kind] : _farShapes[kind]; count = (int)Math.Min(count, Math.Max(1, room / (shape.IndexCount / 3))); room -= count * (shape.IndexCount / 3);
+                        _batches.Add(batch); _scatterCommands.Add(new() { Count = (uint)shape.IndexCount, Instances = (uint)count, FirstIndex = (uint)shape.FirstIndex, BaseVertex = shape.BaseVertex, BaseInstance = (uint)first });
+                    }
                     first += patch.Counts[kind];
                 }
             }
@@ -108,9 +113,17 @@ public sealed partial class SceneRenderer
     private unsafe void DrawScatter(ShaderProgram program, int first, int count)
     {
         if (count <= 0) return; program.Use(); _gl.BindVertexArray(_scatterVao); _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 6, _things); _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 7, _batchBuffer); _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _scatterCommandBuffer);
-        for (int done = 0; done < count; done += MostDrawsAtOnce)
+        for (int done = 0; done < count && Has(LandscapeFeatures.Batches); done += MostDrawsAtOnce)
         {
-            program.Set("uFirstBatch", first + done); _gl.MultiDrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedShort, (void*)((first + done) * sizeof(IndirectCommand)), (uint)Math.Min(MostDrawsAtOnce, count - done), 0); _drawCalls++;
+            program.Set("uFirstBatch", first + done); NextPiece(); _gl.MultiDrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedShort, (void*)((first + done) * sizeof(IndirectCommand)), (uint)Math.Min(MostDrawsAtOnce, count - done), 0); _drawCalls++;
+        }
+        for (int i = first; i < first + count && !Has(LandscapeFeatures.Batches); i++)
+        {
+            var c = _scatterCommands[i]; program.Set("uFirstBatch", i); uint most = Math.Max(1, MostTrianglesAtOnce * 3 / c.Count);
+            for (uint done = 0; done < c.Instances; done += most)
+            {
+                NextPiece(i % 16 == 0); _gl.DrawElementsInstancedBaseVertexBaseInstance(PrimitiveType.Triangles, c.Count, DrawElementsType.UnsignedShort, (void*)(c.FirstIndex * sizeof(ushort)), Math.Min(most, c.Instances - done), c.BaseVertex, c.BaseInstance + done); _drawCalls++;
+            }
         }
         _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0); for (int i = first; i < first + count; i++) _triangles += (int)(_scatterCommands[i].Count / 3 * _scatterCommands[i].Instances);
     }

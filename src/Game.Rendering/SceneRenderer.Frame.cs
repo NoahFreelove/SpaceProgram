@@ -112,9 +112,9 @@ public sealed partial class SceneRenderer
             if (along <= 0 || (to - toSun * along).Length > radius + region + along * block.ToSun.W) continue;
             block.Occluder[count++] = new(CameraRelative.ToRenderDirection(to), (float)radius);
         }
-        (block.Moon, block.MoonLight) = Moonlight(body); block.Moon.W = look.Atmosphere?.Aureole ?? 0;
+        if (Has(LandscapeFeatures.Moonlight)) (block.Moon, block.MoonLight) = Moonlight(body); block.Moon.W = look.Atmosphere?.Aureole ?? 0;
         Vector3 mean = MeanColor(look, body.Altitude); block.Ground = new(mean, count);
-        if (look.Clouds is { } clouds)
+        if (look.Clouds is { } clouds && Has(LandscapeFeatures.Clouds))
         {
             double bottom = km + clouds.AltitudeMeters / 1000, thickness = Math.Clamp(clouds.AltitudeMeters / 1000 * .72, .8, 6); block.Clouds = new((float)bottom, (float)(bottom + thickness), clouds.Coverage, 26);
             // Whole turns are dropped in double precision; warp can make the clock very large.
@@ -141,7 +141,7 @@ public sealed partial class SceneRenderer
     }
     /// <summary>Light from a neighbour, relative to sunlight. Far stronger than nature, and levelling off, so that a moonlit landing can be flown by eye.</summary>
     /// <param name="size">Its radius over its distance.</param><param name="phase">Cosine at the neighbour between the sun and the lit body: 1 when full.</param>
-    internal static double Moonlight(double size, double phase) { double lit = (1 + phase) / 2, arriving = size * size * lit * lit; return .036 * arriving / (arriving + 2e-4); }
+    internal static double Moonlight(double size, double phase) { double lit = (1 + phase) / 2, arriving = size * size * lit * lit; return .050 * arriving / (arriving + 2e-4); }
 
     private static Vector4 Pack(double[] v, double w) => new((float)v[0], (float)v[1], (float)v[2], (float)w);
     private static Vector3 Color(float[] v) => v.Length >= 3 ? new(v[0], v[1], v[2]) : Vector3.One;

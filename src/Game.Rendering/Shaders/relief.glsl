@@ -13,7 +13,7 @@ layout(binding = 18) uniform sampler2DArray uReliefLight;   // shadow top above 
 // Sun and open sky, both 0..1, at a camera-relative point on or above the ground.
 vec2 terrainLight(vec3 rel) {
     vec3 p = vec3(dot(uReliefU.xyz, rel) + uReliefU.w, dot(uReliefV.xyz, rel) + uReliefV.w, dot(uReliefZ.xyz, rel) + uReliefZ.w); vec2 sum = vec2(0.0); float left = 1.0;
-    for (int i = 0; i < uReliefInfo.x; i++) {
+    for (int i = 0; i < min(uReliefInfo.x, MAX_RELIEF); i++) {
         vec4 level = uReliefLevel[i]; vec2 off = (p.xy - level.xy) * level.z; float m = max(abs(off.x), abs(off.y)); if (m > 0.49) continue;
         vec3 at = vec3(off + 0.5, level.w); float texel = 1.0 / (level.z * float(uReliefInfo.y)), ground = textureLod(uReliefHeight, at, 0.0).r; vec3 s = textureLod(uReliefLight, at, 0.0).rgb;
         // The map and the mesh disagree a little about where the ground is; that must not switch the sun on or off.

@@ -67,7 +67,7 @@ Detail detail(sampler3D volume, float footprint, float finest, float gentle) {
     Detail d = Detail(vec3(0.0), 0.0, 0.0);
     float level = max(finest, log(max(footprint, 1e-4) * 56.0 / BASE) / log(RATIO)), whole = floor(level), part = level - whole;
     const int count = LAYERS;
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < LAYERS; i++) {
         int k = int(whole) + i; if (k >= OCTAVES) break;
         float weight = i == 0 ? 1.0 - part : i == count - 1 ? part : 1.0, period = BASE * pow(RATIO, float(k));
         mat3 turn = TURN[k % 3]; vec3 at = turn * vLocal / period + uTiles[uDraws[vDraw].slot.x].detail[k].xyz;
@@ -140,6 +140,11 @@ void main() {
     // Seen edge-on, every bump becomes a one-pixel-high dash; real ground blends into its mean there instead.
     float calm = 1.0 / (1.0 + 0.016 * stretch * stretch), dusty = saturate(uFeatures.x * 1.6);
     Ground g = Ground(d, vec4(0.5, 0.7, 0.0, 1.0), vec4(0.0)); if (uTerrain.w == 0.0) { g = ground(); body = g.normal; }
+#ifdef PLAIN
+    vec3 toSky = mat3(uBodyToWorld) * d; bool wet = uOcean.x > 0.0 && vHeight < uOcean.y; float lift = saturate(vHeight / max(1.0, uTerrain.x)); if (wet) body = d;
+    vec3 paint = wet ? uDeep : uCover.x > 0.0 ? mix(uGrass, uHigh, lift) : mix(uMid, uHigh, lift);
+    oColor = vec4(min(paint * (vSun * saturate(dot(mat3(uBodyToWorld) * body, uToSun.xyz)) + vSky + uAmbient.rgb + moonOn(toSky, toSky)) * vThrough + vHaze, vec3(400.0)), 1.0); return;
+#endif
     float height = vHeight, range = uTerrain.x; vec3 broadSlope = vec3(0.0);
     if (uTerrain.w > 0.0) {
         // No terrain data: paint believable continents on the smooth sphere.

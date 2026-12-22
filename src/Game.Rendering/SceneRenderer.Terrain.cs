@@ -24,6 +24,7 @@ public sealed partial class SceneRenderer
     private readonly List<TileOrder> _orders = [];
     private readonly List<(PlanetSurface Surface, SurfaceTile Tile)> _idle = [];
     private readonly List<TileDraw> _tileDraws = [];
+    private readonly List<double> _tileReach = [];
     private readonly List<IndirectCommand> _commands = [];
     private BackgroundBuilder<TileOrder, TileData> _factory = null!; private TilePool _pool = null!; private Func<int> _rent = null!;
     private int _tileSide = 65; private uint _tileIndices, _drawBuffer, _commandBuffer; private int _drawCapacity;
@@ -102,13 +103,14 @@ public sealed partial class SceneRenderer
     /// <summary>Lists every tile that some pass will draw this frame and hands the lists to the GPU.</summary>
     private void PrepareTiles()
     {
-        _tileDraws.Clear(); _commands.Clear(); foreach (var body in _order) foreach (var tile in _surfaces[body.Instance.Name].Visible) AddTile(body, tile);
+        _tileDraws.Clear(); _tileReach.Clear(); _commands.Clear(); foreach (var body in _order) foreach (var tile in _surfaces[body.Instance.Name].Visible) AddTile(body, tile);
         PlanRelief(); if (_commands.Count > 0) UploadDraws();
     }
     private void AddTile(BodyFrame body, SurfaceTile tile)
     {
         var planet = body.Instance; _commands.Add(new() { Count = TerrainTile.IndexCount, Instances = 1, BaseVertex = tile.Slot * TerrainTile.VertexCount, BaseInstance = (uint)_tileDraws.Count });
         _tileDraws.Add(new() { Origin = new(CameraRelative.ToRenderPosition(planet.Position + planet.Orientation.Rotate(tile.Origin), _view.Camera.WorldPosition), tile.Parent is null ? 1 : tile.Morph), Slot = tile.Slot, Parent = tile.Parent?.Slot ?? -1, ChildX = tile.Id.X & 1, ChildY = tile.Id.Y & 1 });
+        _tileReach.Add(tile.BoundRadius * 1.1 + tile.Skirt);
     }
     private void BindTiles() { _pool.Bind(); _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 5, _drawBuffer); _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _commandBuffer); }
     /// <summary>Commands per multi-draw call. Mesa's Intel driver rewrites long lists on the GPU, a path suspected of
@@ -116,8 +118,28 @@ public sealed partial class SceneRenderer
     private const int MostDrawsAtOnce = 64;
     private unsafe void DrawTiles(int first, int count)
     {
-        for (int done = 0; done < count; done += MostDrawsAtOnce) { _gl.MultiDrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedShort, (void*)((first + done) * sizeof(IndirectCommand)), (uint)Math.Min(MostDrawsAtOnce, count - done), 0); _drawCalls++; }
+        for (int done = 0; done < count && Has(LandscapeFeatures.Batches); done += MostDrawsAtOnce) { NextPiece(); _gl.MultiDrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedShort, (void*)((first + done) * sizeof(IndirectCommand)), (uint)Math.Min(MostDrawsAtOnce, count - done), 0); _drawCalls++; }
+        for (int i = first; i < first + count && !Has(LandscapeFeatures.Batches); i++) DrawTile(i);
         _triangles += count * TerrainTile.IndexCount / 3;
+    }
+    private unsafe void DrawTile(int i)
+    {
+        var c = _commands[i]; NextPiece(i % 16 == 0); _gl.DrawElementsInstancedBaseVertexBaseInstance(PrimitiveType.Triangles, c.Count, DrawElementsType.UnsignedShort, null, c.Instances, c.BaseVertex, c.BaseInstance); _drawCalls++;
+    }
+    /// <summary>Draws the ground in bands across the screen, so that even a tile that fills it is never one long piece of work.</summary>
+    private void DrawTilesInBands(int first, int count)
+    {
+        double tan = Math.Tan(_view.Camera.VerticalFovRadians / 2); int height = _scene.Height; _gl.Enable(EnableCap.ScissorTest);
+        for (int band = 0; band < GroundBands; band++)
+        {
+            int low = height * band / GroundBands, high = height * (band + 1) / GroundBands; _gl.Scissor(0, low, (uint)_scene.Width, (uint)(high - low));
+            for (int i = first; i < first + count; i++)
+            {
+                var at = Vector3.TransformNormal(_tileDraws[i].Origin.AsVector3(), _viewMatrix); var rows = ScreenRows(-at.Z, at.Y, _tileReach[i], tan);
+                if (rows.High * height + 1 >= low && rows.Low * height - 1 <= high) DrawTile(i);
+            }
+        }
+        _gl.Disable(EnableCap.ScissorTest); _triangles += count * TerrainTile.IndexCount / 3;
     }
 
     private void RenderSurfaces()
@@ -126,8 +148,10 @@ public sealed partial class SceneRenderer
         foreach (var body in _order)
         {
             int count = _surfaces[body.Instance.Name].Visible.Count; if (count == 0) continue;
-            var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
-            DrawTiles(first, count); first += count;
+            var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : !Has(LandscapeFeatures.GroundDetail) ? _planetPlain ??= ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "LOW", "PLAIN")
+                : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
+            if (Careful && !Has(LandscapeFeatures.Batches)) DrawTilesInBands(first, count); else DrawTiles(first, count);
+            first += count;
         }
         _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0);
     }

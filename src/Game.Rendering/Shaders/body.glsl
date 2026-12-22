@@ -56,7 +56,7 @@ float aboveHorizon(vec3 p, float softness) {
 
 float eclipse(vec3 p) {
     float light = 1.0; int count = int(uGround.w);
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < min(count, 4); i++) {
         vec3 to = uOccluder[i].xyz - p; float d = length(to), a = asin(min(1.0, uOccluder[i].w / d)), s = uToSun.w;
         float along = dot(to, uToSun.xyz); if (along <= 0.0) continue;
         float apart = atan(length(cross(to, uToSun.xyz)), along), least = a >= s ? 0.0 : 1.0 - a * a / (s * s);
@@ -89,6 +89,7 @@ float warpStep(float s, float lowest) {
 
 // Light scattered towards the ray origin between two distances, and what survives of the background.
 // `thin` scales the air along the ray only, not the light that feeds it.
+const int MAX_STEPS = 32;
 Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, float jitter, float thin) {
     Haze haze = Haze(vec3(0.0), vec3(1.0));
     if (!hasAir() || to <= from) return haze;
@@ -96,7 +97,7 @@ Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, 
     float rayleigh = 3.0 / 16.0 * (1.0 + cosSun * cosSun); vec3 gs = min(vec3(g) + uMoon.w * vec3(-1.0, -0.1, 1.0), 0.95), mie = 0.25 * (1.0 - gs * gs) / pow(max(vec3(1e-4), 1.0 + gs * gs - 2.0 * gs * cosSun), vec3(1.5));
     float lowest = clamp((-dot(origin, direction) - from) / (to - from), 0.0, 1.0), previous = 0.0;
     bool eclipsed = uGround.w > 0.0; float multiSize = float(textureSize(uMultiScatter, 0).x);
-    for (int i = 0; i < steps; i++) {
+    for (int i = 0; i < min(steps, MAX_STEPS); i++) {
         float next = warpStep(float(i + 1) / float(steps), lowest), middle = warpStep((float(i) + 0.5 + jitter) / float(steps), lowest);
         float dt = (next - previous) * (to - from); previous = next;
         vec3 p = origin + direction * mix(from, to, middle); float r = length(p), h = max(0.0, r - ground), mu = dot(p, uToSun.xyz) / r;

@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Text.RegularExpressions;
 using Engine.Core;
 using Engine.Rendering;
 using Engine.Sim;
@@ -185,5 +187,62 @@ public sealed class LandscapeTests
         var random = new Random(9); var points = Enumerable.Range(0, 900).Select(_ => new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle())).ToArray(); var indices = Enumerable.Range(0, 3000).Select(_ => (uint)random.Next(900)).ToArray();
         var model = new PartModel([new(new(points, points, [.. points.Select(p => new Vector2(p.X, p.Y))], indices), default!)], []); var pieces = LaunchComplexVisuals.InPieces(model, 700); Assert.True(pieces.Sections.Count >= 5);
         Assert.All(pieces.Sections, s => Assert.InRange(s.Mesh.Indices.Length, 3, 700)); Assert.Equal(indices.Select(i => points[i]), pieces.Sections.SelectMany(s => s.Mesh.Indices.Select(i => s.Mesh.Positions[i])));
+    }
+
+    // ---- short pieces of GPU work ---------------------------------------
+
+    [Theory]
+    [InlineData(RenderQuality.Low), InlineData(RenderQuality.Medium), InlineData(RenderQuality.High)]
+    public void NoPartOfAScreenPassExceedsItsLimit(RenderQuality quality)
+    {
+        foreach (bool careful in new[] { true, false })
+            foreach (var (width, height) in new[] { (1, 1), (330, 186), (992, 558), (1600, 900), (2560, 1440), (3840, 2160), (7680, 1080) })
+                foreach (int reads in new[] { SceneRenderer.CloudReads(quality), SceneRenderer.AirReads(quality), SceneRenderer.ReliefReads(quality), 1 })
+                {
+                    var (columns, rows) = SceneRenderer.Cut(width, height, reads, careful); long covered = 0, limit = careful ? 8_000_000 : 256_000_000;
+                    for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++)
+                    {
+                        long w = width * (x + 1) / columns - width * x / columns, h = height * (y + 1) / rows - height * y / rows; covered += w * h;
+                        // Rounding may give one part an extra row or column.
+                        Assert.True((w - 1) * (h - 1) * reads <= limit, $"{width}x{height} {quality} careful={careful}: {w}x{h} at {reads} reads");
+                    }
+                    Assert.Equal((long)width * height, covered);
+                }
+    }
+
+    [Fact]
+    public void EveryLoopInEveryShaderEndsAfterAFixedNumberOfTurns()
+    {
+        var assembly = typeof(SceneRenderer).Assembly; int loops = 0;
+        foreach (string name in assembly.GetManifestResourceNames().Where(n => n.EndsWith(".frag") || n.EndsWith(".vert") || n.EndsWith(".comp") || n.EndsWith(".glsl")))
+        {
+            using var reader = new StreamReader(assembly.GetManifestResourceStream(name)!); string text = reader.ReadToEnd(); Assert.DoesNotMatch(@"\b(while|do)\s*[({]", Regex.Replace(text, "//.*", ""));
+            foreach (Match loop in Regex.Matches(text, @"for \([^;]*;([^;]*);"))
+            {
+                loops++; Assert.True(Regex.IsMatch(loop.Groups[1].Value, @"[<>]=? *(-?\d+|[A-Z_]+|min\(.*, (\d+|[A-Z_]+)\))( &&.*)?$"), $"{name}: a value from outside the shader decides how often this loop runs: {loop.Value}");
+            }
+        }
+        Assert.True(loops > 20);
+    }
+
+    [Fact]
+    public void IntegratedGraphicsGoWithoutTheHeavyParts()
+    {
+        var there = SceneRenderer.DefaultFeatures(careful: true);
+        Assert.Equal(LandscapeFeatures.None, there & (LandscapeFeatures.Scatter | LandscapeFeatures.TreeShadows | LandscapeFeatures.TerrainShadows | LandscapeFeatures.Batches));
+        Assert.Equal(LandscapeFeatures.All, SceneRenderer.DefaultFeatures(careful: false)); Assert.True(there.HasFlag(LandscapeFeatures.Clouds | LandscapeFeatures.Air | LandscapeFeatures.GroundDetail));
+        Assert.True(SceneRenderer.IsIntegrated("Mesa Intel(R) Graphics (RKL GT1)")); Assert.False(SceneRenderer.IsIntegrated("NVIDIA GeForce RTX 3090/PCIe/SSE2"));
+    }
+
+    [Fact]
+    public void ScreenRowsNeverLeaveOutPartOfASphere()
+    {
+        var random = new Random(5); const double tan = .5;
+        for (int n = 0; n < 4000; n++)
+        {
+            double depth = random.NextDouble() * 50 - 5, up = random.NextDouble() * 60 - 30, radius = .1 + random.NextDouble() * 8; var (low, high) = SceneRenderer.ScreenRows(depth, up, radius, tan); Assert.InRange(low, 0, 1); Assert.InRange(high, low, 1);
+            double angle = random.NextDouble() * 2 * Math.PI, z = depth + radius * Math.Cos(angle), y = up + radius * Math.Sin(angle); if (z <= 0) continue;
+            double row = .5 + .5 * y / (z * tan); if (row is >= 0 and <= 1) Assert.InRange(row, low - 1e-9, high + 1e-9);
+        }
     }
 }

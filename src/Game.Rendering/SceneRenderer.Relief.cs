@@ -44,7 +44,7 @@ public sealed partial class SceneRenderer
     private unsafe void PlanRelief()
     {
         _reliefDraws.Clear(); _reliefBlock = default; _reliefBlock.Size = _reliefHeight.Width;
-        if (_host is { Shape.Ground: { } } host && host.Altitude < host.Shape.Radius * 2 && _surfaces.TryGetValue(host.Instance.Name, out var surface) && surface.Ready)
+        if (Has(LandscapeFeatures.TerrainShadows) && _host is { Shape.Ground: { } } host && host.Altitude < host.Shape.Radius * 2 && _surfaces.TryGetValue(host.Instance.Name, out var surface) && surface.Ready)
         {
             var planet = host.Instance; double radius = planet.Radius; Vec3d eye = planet.Orientation.Conjugate().Rotate(_view.Camera.WorldPosition - planet.Position), up = eye.Normalized();
             if (_reliefBody != planet.Name || _reliefRadius != radius || Vec3d.Dot(up, _reliefAnchor) < .9945)
@@ -94,8 +94,8 @@ public sealed partial class SceneRenderer
             if (at.Z >= .9 / FinestRelief && _shadowBatches > 0) { _scatterTop.Set("uTarget", at); DrawScatter(_scatterTop, 0, _shadowBatches); }
         }
         _gl.BlendEquation(BlendEquationModeEXT.FuncAdd); _gl.Disable(EnableCap.Blend); _gl.ClearColor(0, 0, 0, 1); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit); _gl.TextureBarrier();
-        _reliefHeight.Bind(17); _reliefShade.BindImage(0); var effort = Settings.ReliefEffort; _reliefLight.Set("uEffort", effort.Sun, effort.Around, effort.Out); uint groups = (uint)(_reliefHeight.Width + 7) / 8;
-        foreach (var (level, _, _) in _reliefDraws) { _reliefLight.Set("uLevel", level); _reliefLight.Use(); _gl.DispatchCompute(groups, groups, 1); }
+        _reliefHeight.Bind(17); _reliefShade.BindImage(0); var effort = Settings.ReliefEffort; _reliefLight.Set("uEffort", effort.Sun, effort.Around, effort.Out); int size = _reliefHeight.Width;
+        foreach (var (level, _, _) in _reliefDraws) { _reliefLight.Set("uLevel", level); Dispatch(_reliefLight, 8, size, size, 1, ReliefReads(_quality)); }
         _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit); ResetState();
     }
     private void BindRelief() { _reliefHeight.Bind(17); _reliefShade.Bind(18); }

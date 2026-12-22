@@ -35,10 +35,12 @@ public sealed partial class SceneRenderer : IDisposable
     private int _drawCalls, _triangles;
     private RenderQuality _quality = RenderQuality.High;
 
-    public SceneRenderer(GL gl, int framebufferWidth, int framebufferHeight)
+    /// <param name="careful">Cut work into small pieces even if the GPU does not look like an integrated one.</param>
+    public SceneRenderer(GL gl, int framebufferWidth, int framebufferHeight, bool careful = false)
     {
         if (Environment.GetEnvironmentVariable("SPACE_GL_DEBUG") == "1") EnableDebugOutput(gl);
         _gl = gl; _timers = new(gl); Width = Math.Max(1, framebufferWidth); Height = Math.Max(1, framebufferHeight);
+        Careful = careful || IsIntegrated(DeviceName); Features = DefaultFeatures(Careful);
         gl.ClipControl(ClipControlOrigin.LowerLeft, ClipControlDepth.ZeroToOne);
         gl.Enable(EnableCap.TextureCubeMapSeamless); gl.Enable(EnableCap.ProgramPointSize); gl.FrontFace(FrontFaceDirection.Ccw); gl.CullFace(TriangleFace.Back);
         CreateFrameResources(); CreateWorldResources(); CreateTerrain(); CreateRelief(); CreateScatter(); CreateCraftResources(); CreateLineResources(); CreateTargets(); InitPlumes(); InitSprites();
@@ -65,13 +67,14 @@ public sealed partial class SceneRenderer : IDisposable
     public RenderQuality SuggestedQuality => SuggestQuality(DeviceName);
     internal static RenderQuality SuggestQuality(string device)
     {
-        bool Has(string part) => device.Contains(part, StringComparison.OrdinalIgnoreCase);
-        if (Has("llvmpipe") || Has("softpipe") || Has("Intel") && !Has("Arc")) return RenderQuality.Low;
-        return Has("Radeon Graphics") || Has("Vega") || Has("Intel") ? RenderQuality.Medium : RenderQuality.High;
+        if (IsIntegrated(device)) return RenderQuality.Low;
+        return device.Contains("Vega", StringComparison.OrdinalIgnoreCase) || device.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? RenderQuality.Medium : RenderQuality.High;
     }
 
     /// <summary>Turns on GPU timing of every pass.</summary>
     public bool TimingsEnabled { get => _timers.Enabled; set => _timers.Enabled = value; }
+    /// <summary>Also times every heavy draw by itself, for <see cref="PassTiming.Longest"/>. Costs some speed.</summary>
+    public bool TimePieces { get => _timers.Pieces; set => _timers.Pieces = value; }
     /// <summary>Smoothed GPU milliseconds per pass, a few frames old. Empty until <see cref="TimingsEnabled"/> is set.</summary>
     public IReadOnlyList<PassTiming> Timings => _timers.Read();
 
@@ -134,8 +137,8 @@ public sealed partial class SceneRenderer : IDisposable
         _timers.Begin("scatter"); RenderScatter();
         _timers.Begin("sky"); RenderBackground();
         RenderAir();
-        _timers.Begin("effects"); RenderMeshes(translucent: true); RenderLines();
-        ResetState(); RenderPlumes(); ResetState(); RenderSprites(); ResetState();
+        _timers.Begin("glass"); RenderMeshes(translucent: true); RenderLines();
+        _timers.Begin("plumes"); ResetState(); RenderPlumes(); _timers.Begin("sprites"); ResetState(); RenderSprites(); ResetState();
         RenderPost();
         _timers.End(); ResetState();
     }
@@ -150,10 +153,6 @@ public sealed partial class SceneRenderer : IDisposable
     private void BlendState(BlendingFactor source, BlendingFactor destination, DepthFunction depth = DepthFunction.Greater)
     {
         _gl.DepthMask(false); _gl.DepthFunc(depth); _gl.Disable(EnableCap.CullFace); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(source, destination);
-    }
-    private void DrawFullscreen(ShaderProgram program, float depth = 0)
-    {
-        program.Set("uQuadDepth", depth); program.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.Triangles, 0, 3); _drawCalls++;
     }
 
     private double PixelsPerMeter(in Vec3d position) => Height / (2 * Math.Tan(_view.Camera.VerticalFovRadians / 2)) / Math.Max(.1, (position - _view.Camera.WorldPosition).Length);

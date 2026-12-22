@@ -25,6 +25,7 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
     private readonly record struct Sample(double Total, double Update, double Render, double Ui, double Gpu, long Allocated, int Tiles, int Missing);
     private readonly List<Sample> _samples = [];
     private readonly Dictionary<string, double> _passes = [];
+    private readonly Dictionary<string, List<double>> _longest = [];
     private int _route = -1, _frame, _tiles; private long _start, _updated, _rendered, _drawn, _allocated; private (int, int, int) _collections; private TimeSpan _paused;
     private double _ready; private bool _started, _finished;
 
@@ -46,14 +47,19 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
         {
             _samples.Add(new(Milliseconds(_start, now), Milliseconds(_start, _updated), Milliseconds(_updated, _rendered), Milliseconds(_rendered, _drawn), renderer.LastGpuMilliseconds, GC.GetTotalAllocatedBytes() - _allocated, renderer.TilesBuilt - _tiles, renderer.TilesMissing));
             if (_samples.Count == 1) _ready = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds;
-            if (_frame > Route.WarmUp) foreach (var pass in renderer.Timings) _passes[pass.Name] = _passes.GetValueOrDefault(pass.Name) + pass.Milliseconds;
-            double left = FrameSeconds * 1000 - Milliseconds(_start, Stopwatch.GetTimestamp()); if (left > 1) Thread.Sleep((int)left); while (Milliseconds(_start, Stopwatch.GetTimestamp()) < FrameSeconds * 1000) Thread.SpinWait(50);
+            if (_frame > Route.WarmUp) foreach (var pass in renderer.Timings)
+            {
+                _passes[pass.Name] = _passes.GetValueOrDefault(pass.Name) + pass.Milliseconds; if (!renderer.TimePieces || pass.Longest <= 0) continue;
+                if (!_longest.TryGetValue(pass.Name, out var times)) _longest[pass.Name] = times = []; times.Add(pass.Longest);
+            }
+            // Single draws are timed at full speed, or the GPU lowers its clock and everything looks several times longer.
+            double left = renderer.TimePieces ? 0 : FrameSeconds * 1000 - Milliseconds(_start, Stopwatch.GetTimestamp()); if (left > 1) Thread.Sleep((int)left); while (!renderer.TimePieces && Milliseconds(_start, Stopwatch.GetTimestamp()) < FrameSeconds * 1000) Thread.SpinWait(50);
         }
         if (!_started || _frame >= Route.Frames)
         {
             if (_started) Report(renderer); if (++_route >= routes.Count) { _route--; _started = false; _finished = done = true; return null; }
             renderer.TimingsEnabled = true; long loading = Stopwatch.GetTimestamp(); next = Route.Create(services); Console.WriteLine($"{Route.Name}: screen built in {Milliseconds(loading, Stopwatch.GetTimestamp()):N0} ms");
-            _samples.Clear(); _passes.Clear(); _frame = 0; _started = true; _collections = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)); _paused = GC.GetTotalPauseDuration();
+            _samples.Clear(); _passes.Clear(); _longest.Clear(); _frame = 0; _started = true; _collections = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)); _paused = GC.GetTotalPauseDuration();
         }
         _start = Stopwatch.GetTimestamp(); _allocated = GC.GetTotalAllocatedBytes(); _tiles = renderer.TilesBuilt; return next;
     }
@@ -69,6 +75,10 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
         string Spread(Func<Sample, double> of) { var v = steady.Select(of).Order().ToArray(); double At(double p) => v[Math.Min(n - 1, (int)(p * n))]; return $"p50 {At(.5),6:N2}  p95 {At(.95),6:N2}  p99 {At(.99),6:N2}  max {v[^1],7:N2}"; }
         Console.WriteLine($"== {Route.Name}: {n} frames\n   CPU ms   {Spread(s => s.Total)}   over 16.7 ms: {steady.Count(s => s.Total > 16.7)}, over 25 ms: {steady.Count(s => s.Total > 25)}");
         Console.WriteLine($"   GPU ms   {Spread(s => s.Gpu)}\n   by pass  " + string.Join("  ", _passes.OrderByDescending(p => p.Value).Take(9).Select(p => $"{p.Key} {p.Value / n:N2}")));
+        foreach (var (name, times) in _longest.OrderByDescending(p => p.Value.Max()))
+        {
+            times.Sort(); Console.WriteLine($"   longest  {name,-12} p50 {times[times.Count / 2],6:N3}  p99 {times[times.Count * 99 / 100],6:N3}  max {times[^1],6:N3} ms for a single draw");
+        }
         Console.WriteLine($"   memory   {steady.Average(s => s.Allocated) / 1024:N0} KB a frame (worst {steady.Max(s => s.Allocated) / 1048576.0:N1} MB); collections {GC.CollectionCount(0) - _collections.Item1}/{GC.CollectionCount(1) - _collections.Item2}/{GC.CollectionCount(2) - _collections.Item3}, paused {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds:N0} ms");
         Console.WriteLine($"   tiles    {steady.Sum(s => (long)s.Tiles):N0} built, worst frame {steady.Max(s => s.Tiles)}, {renderer.ResidentTiles} resident, missing {steady.Average(s => s.Missing):N0} a frame (worst {steady.Max(s => s.Missing)}); {renderer.Stats.DrawCalls} draws, {renderer.Stats.Triangles / 1000:N0}k triangles");
         Console.WriteLine($"   warm-up  first frame {warm[0].Total:N0} ms, worst after {warm.Skip(1).Max(s => s.Total):N1} ms");

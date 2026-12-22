@@ -47,6 +47,7 @@ vec4 cirrus(vec3 origin, vec3 d, bool blocked, float r, out float km) {
     return vec4(light * uLight.rgb * uCloudColor.rgb * haze.through * alpha + haze.light * alpha, alpha);
 }
 
+uniform int uCirrus;
 void main() {
     vec3 d = viewRay(vUv), origin = -uCenter.xyz; oCloud = vec4(0.0, 0.0, 0.0, 1.0); oDistance = 0.0;
     float r = length(origin); vec2 outer = hitSphere(origin, d, uClouds.y), inner = hitSphere(origin, d, uClouds.x), ground = hitSphere(origin, d, uSolid);
@@ -59,10 +60,10 @@ void main() {
     float through = 1.0, weighted = 0.0, weight = 0.0; vec3 light = vec3(0.0);
     if (to > from) {
         // Long strides through clear air; on meeting a cloud, back up one and walk through it.
-        int budget = int(uQuality.z); float walk = max(thickness() / 46.0, (to - from) / (float(budget) * 1.6)), stride = max(walk * 3.0, (to - from) / (float(budget) * 0.8));
+        int budget = clamp(int(uQuality.z), 8, 64); float walk = max(thickness() / 46.0, (to - from) / (float(budget) * 1.6)), stride = max(walk * 3.0, (to - from) / (float(budget) * 0.8));
         ivec2 px = ivec2(gl_FragCoord.xy) % uPattern; int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); float jitter = (float(bayer[px.y * 4 + px.x]) * float(uPattern * uPattern) / 16.0 + 0.5) / float(uPattern * uPattern);
         float cosSun = dot(d, uToSun.xyz), phase0 = mix(hg(cosSun, 0.78), hg(cosSun, -0.25), 0.35), phase1 = mix(hg(cosSun, 0.42), hg(cosSun, -0.1), 0.35), km = from + walk * jitter, tall; vec3 sun = vec3(0.0), sky = vec3(0.0), tint = vec3(1.0); int lit = 0, empty = 9;
-        for (int i = 0; i < budget * 2 && km < to && through > 0.012; i++) {
+        for (int i = 0; i < min(budget * 2, 128) && km < to && through > 0.012; i++) {
             vec3 p = origin + d * km; float lod = log2(max(km, 0.05) * uQuality.w * 2.0 / 0.088);
             if (empty > 5) { if (coverAt(mat3(uWorldToCloud) * p, max(0.0, lod), tall) <= 0.0) { km += stride; continue; } empty = 0; km = max(from + walk * jitter, km - stride + walk); continue; }
             float rho = density(p, lod, false); if (rho <= 0.0) { empty++; km += walk; continue; } empty = 0;
@@ -83,6 +84,7 @@ void main() {
             oCloud = vec4((light * uLight.rgb * haze.through + haze.light * alpha) * fade, 1.0 - alpha * fade); oDistance = middle;
         }
     }
+    if (uCirrus == 0) return;
     float high; vec4 ice = cirrus(origin, d, blocked, r, high); if (ice.a <= 0.0) return;
     if (oDistance == 0.0 || high > oDistance) { oCloud = vec4(oCloud.rgb + ice.rgb * oCloud.a, oCloud.a * (1.0 - ice.a)); if (oDistance == 0.0) oDistance = high; }
     else { oCloud = vec4(ice.rgb + oCloud.rgb * (1.0 - ice.a), oCloud.a * (1.0 - ice.a)); }

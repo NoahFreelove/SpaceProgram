@@ -52,7 +52,7 @@ internal sealed class GameServices
     public bool PointerFree => !ImGui.GetIO().WantCaptureMouse;
 }
 
-internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture, Benchmark? benchmark = null) : IEngineApp
+internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture, Benchmark? benchmark = null, RenderOptions? options = null) : IEngineApp
 {
     private GameServices _services = null!;
     private IPlatformContext _context = null!;
@@ -70,7 +70,11 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     {
         _context = context;
         var size = context.Window!.FramebufferSize;
-        var renderer = new SceneRenderer(context.Gl!, size.X, size.Y);
+        var rendering = options ?? new();
+        // An unattended run must never end up on the GPU that draws the desktop by accident: a hang there takes the desktop with it.
+        if (Scripted && !rendering.SystemGpu && SceneRenderer.SharesTheDesktop(context.Gl!)) throw new InvalidOperationException("Only integrated graphics were found. Pass --system-gpu to run this scene there.");
+        var renderer = new SceneRenderer(context.Gl!, size.X, size.Y, rendering.Careful) { TimePieces = rendering.TimeDraws };
+        renderer.Features = (renderer.Features | rendering.With) & ~rendering.Without;
         context.Window.FramebufferResize += s => { if (s.X > 0 && s.Y > 0) renderer.Resize(s.X, s.Y); };
         renderer.WaitForTerrain = capture is not null;
         var ui = new UiHost(context.Gl!, context.Window, context.Input!, content, settings);

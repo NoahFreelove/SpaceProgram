@@ -312,7 +312,8 @@ public sealed class WorldRenderingTests
     }
 
     [Theory]
-    [InlineData("NVIDIA GeForce RTX 3090/PCIe/SSE2", RenderQuality.High), InlineData("AMD Radeon RX 6700 XT (radeonsi, navi22)", RenderQuality.High), InlineData("AMD Radeon Graphics (radeonsi, renoir)", RenderQuality.Medium)]
+    [InlineData("NVIDIA GeForce RTX 3090/PCIe/SSE2", RenderQuality.High), InlineData("AMD Radeon RX 6700 XT (radeonsi, navi22)", RenderQuality.High), InlineData("AMD Radeon Graphics (radeonsi, renoir)", RenderQuality.Low)]
+    [InlineData("AMD Radeon 780M Graphics (radeonsi, phoenix)", RenderQuality.Low), InlineData("Mesa Intel(R) Arc(tm) Graphics (MTL)", RenderQuality.Low), InlineData("AMD Radeon RX Vega (radeonsi, vega10)", RenderQuality.Medium)]
     [InlineData("Mesa Intel(R) Graphics (RKL GT1)", RenderQuality.Low), InlineData("Mesa Intel(R) Arc(tm) A750 Graphics (DG2)", RenderQuality.Medium), InlineData("llvmpipe (LLVM 20.1.2, 256 bits)", RenderQuality.Low)]
     public void SuggestedQualityFitsTheDevice(string device, RenderQuality expected) => Assert.Equal(expected, SceneRenderer.SuggestQuality(device));
 

@@ -60,8 +60,8 @@ public sealed partial class SceneRenderer
 
     private void RenderEnvironment()
     {
-        BindBody(_host); _surroundings.Set("uGroundReflect", _host is null ? Vector3.Zero : MeanColor(_host.Look, _host.Altitude)); _surroundings.Use(); _environment.BindImage(0);
-        _gl.DispatchCompute((uint)_environment.Width / 8, (uint)_environment.Width / 8, 6); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.TextureUpdateBarrierBit | MemoryBarrierMask.FramebufferBarrierBit); _environment.GenerateMipmaps();
+        BindBody(_host); _surroundings.Set("uGroundReflect", _host is null ? Vector3.Zero : MeanColor(_host.Look, _host.Altitude)); _environment.BindImage(0);
+        Dispatch(_surroundings, 8, _environment.Width, _environment.Width, 6, 80); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.TextureUpdateBarrierBit | MemoryBarrierMask.FramebufferBarrierBit); _environment.GenerateMipmaps();
     }
 
     private void BindLighting() { _shadowTarget.Depth!.Bind(4); _gl.BindSampler(4, _shadowCompare); _shadowTarget.Depth!.Bind(5); _gl.BindSampler(5, _shadowPlain); _environment.Bind(6); BindRelief(); }

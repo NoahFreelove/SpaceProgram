@@ -22,6 +22,11 @@ internal static class Program
           --render-audio <what> <out.wav>  Render a sound, mood:<id> or scenario without playing it.
           --native                     Write captures at framebuffer resolution instead of window size.
           --system-gpu                 Run on the GPU the desktop picks instead of the fastest one.
+          --careful                    Cut GPU work into small pieces, as is always done on integrated graphics.
+          --without <a,b,...>          Leave parts of the landscape out: scatter, tree-shadows, terrain-shadows, clouds,
+                                       cirrus, air, moonlight, ground-detail, batches.
+          --with <a,b,...>             Draw parts that are off by default on integrated graphics.
+          --time-draws                 Let --benchmark also report the longest single draw of every pass.
           --ui-scale <factor>          Interface size for this run, e.g. 1.25.
         """;
 
@@ -30,6 +35,7 @@ internal static class Program
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         if (args is ["--render-audio", var what, var wav, ..]) return Audio.AudioRender.Run(ContentDatabase.LoadDefault(args[3..]), what, wav);
         var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; string? scene = null, output = null; bool native = false, systemGpu = false; float uiScale = 0; string? route = null; var quality = GraphicsQuality.High;
+        var rendering = new RenderOptions();
         for (int i = 0; i < args.Length; i++)
             switch (args[i])
             {
@@ -37,7 +43,11 @@ internal static class Program
                 case "--windowed" when i + 1 < args.Length:
                     var size = args[++i].Split('x'); width = int.Parse(size[0]); height = int.Parse(size[1]); break;
                 case "--native": native = true; break;
-                case "--system-gpu": systemGpu = true; break;
+                case "--system-gpu": systemGpu = true; rendering = rendering with { SystemGpu = true }; break;
+                case "--careful": rendering = rendering with { Careful = true }; break;
+                case "--time-draws": rendering = rendering with { TimeDraws = true }; break;
+                case "--without" when i + 1 < args.Length && RenderOptions.TryParse(args[i + 1], out var without): rendering = rendering with { Without = without }; i++; break;
+                case "--with" when i + 1 < args.Length && RenderOptions.TryParse(args[i + 1], out var with): rendering = rendering with { With = with }; i++; break;
                 case "--ui-scale" when i + 1 < args.Length: uiScale = float.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--benchmark" when i + 1 < args.Length: route = args[++i]; break;
                 case "--quality" when i + 1 < args.Length: quality = Enum.Parse<GraphicsQuality>(args[++i], true); break;
@@ -54,7 +64,7 @@ internal static class Program
         var settings = scripted ? new GameSettings { Graphics = quality } : GameSettings.Load(); if (uiScale > 0) settings.UiScale = uiScale;
         if (settings.PreferFastGpu && !systemGpu) GpuSelection.PreferFast();
         var loop = new WindowLoop(new(Title: "Space Program", Width: width, Height: height, VSync: !scripted, Visible: !scripted));
-        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native), benchmark);
+        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native), benchmark, rendering);
         loop.Run(app);
         return app.ExitCode;
     }
