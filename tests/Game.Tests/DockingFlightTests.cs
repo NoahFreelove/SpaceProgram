@@ -25,18 +25,26 @@ public class DockingFlightTests(ITestOutputHelper output)
     {
         var alone = new FlightSession(TestWorld.Content, TestWorld.World, store ?? DockedCraftTests.Store(), LaunchKind.Orbit, "Store"); Assert.True(alone.Stage());
         var own = new FlightSession(TestWorld.Content, TestWorld.World, ship ?? DockedCraftTests.Ship(), LaunchKind.Orbit, "Ship"); Assert.True(own.Stage());
-        var session = Universe.Launch(own, alone.Save(), 0, [], out _); var other = session.Crafts.Single(c => c.VesselName == "Store"); double now = session.Clock.CurrentSeconds;
-        if (other.Vessel.Mode == VesselMode.Physics) session.Controller.SwitchToRails(other.Vessel);
+        var session = Universe.Launch(own, alone.Save(), 0, [], out _); Put(session, "Store", port, "door", gap, aside, closing, tilt, roll);
+        if (spin != 0)
+        {
+            var other = session.Crafts.Single(c => c.VesselName == "Store").Vessel; QuatD turn = other.ParentRelativeAttitude(session.Clock.CurrentSeconds).Orientation;
+            session.Controller.SwitchToPhysics(other); session.Controller.SetAttitude(other, turn, new(0, spin, 0));
+        }
+        return session;
+    }
+
+    /// <summary>Moves the craft being flown in front of a port of another one.</summary>
+    internal static void Put(FlightSession session, string target, string port, string ownPort, double gap, double aside = 0, double closing = 0, double tilt = 0, double roll = 0)
+    {
+        var other = session.Crafts.Single(c => c.VesselName == target); double now = session.Clock.CurrentSeconds; if (other.Vessel.Mode == VesselMode.Physics) session.Controller.SwitchToRails(other.Vessel);
         var at = other.Vessel.ParentRelativeState(now); QuatD turn = other.Vessel.ParentRelativeAttitude(now).Orientation;
         var face = other.Loadout.Assembly.FaceOf(other.Loadout[port].Index)!.Value; Vec3d axis = turn.Rotate(face.Axis), side = turn.Rotate(face.Up), mouth = turn.Rotate(face.Position - other.Vessel.CenterOfMass);
-        var mine = session.Active.Loadout.Assembly.FaceOf(session.Active.Loadout["door"].Index)!.Value; QuatD facing = QuatD.FromToRotation(mine.Axis, -axis);
+        var mine = session.Active.Loadout.Assembly.FaceOf(session.Active.Loadout[ownPort].Index)!.Value; QuatD facing = QuatD.FromToRotation(mine.Axis, -axis);
         facing = QuatD.FromAxisAngle(side, tilt) * QuatD.FromAxisAngle(axis, roll) * facing; Vec3d place = at.Position + mouth + axis * gap + side * aside - facing.Rotate(mine.Position - session.Vessel.CenterOfMass);
         if (session.Vessel.Mode == VesselMode.Physics) session.Controller.SwitchToRails(session.Vessel);
-        session.Controller.SetRailsOrbit(session.Vessel, OrbitalMechanics.FromStateVectors(place, at.Velocity - axis * closing, at0(session), now));
-        session.Controller.SetAttitude(session.Vessel, facing.Normalized(), Vec3d.Zero); session.Controls.Sas = SasMode.Hold; session.SelectTarget("Store", port);
-        if (spin != 0) { session.Controller.SwitchToPhysics(other.Vessel); session.Controller.SetAttitude(other.Vessel, turn, new(0, spin, 0)); }
-        return session;
-        static double at0(FlightSession s) => s.Vessel.Parent.GravitationalParameter;
+        session.Controller.SetRailsOrbit(session.Vessel, OrbitalMechanics.FromStateVectors(place, at.Velocity - axis * closing, session.Vessel.Parent.GravitationalParameter, now));
+        session.Controller.SetAttitude(session.Vessel, facing.Normalized(), Vec3d.Zero); session.Controls.Sas = SasMode.Hold; session.SelectTarget(target, port);
     }
     private static List<FlightEvent> Listen(FlightSession s) { var heard = new List<FlightEvent>(); s.EventRaised += heard.Add; return heard; }
     private static void Run(FlightSession s, double seconds, Func<bool>? until = null) { for (int i = 0; i < seconds * 50 && until?.Invoke() != true; i++) s.Tick(); }

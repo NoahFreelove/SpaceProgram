@@ -1,0 +1,94 @@
+using System;
+using System.Linq;
+using Engine.Sim;
+using Game.Core.Campaigns;
+using Game.Core.Content;
+using Game.Core.Flight;
+using Game.Core.Vehicles;
+using Game.Craft;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>The books of craft that are docked: one craft in the world, one line each at the office.</summary>
+public sealed class CampaignDockingTests
+{
+    private static readonly ContentDatabase Content = ContentDatabase.LoadDefault();
+
+    /// <summary>Port on the nose, a pod for one and a tank that has been drunk from.</summary>
+    private static CraftLoadout Capsule(string id) => Built(new(id, id, [
+        new("pod", "command-S"), new("door", "dock-S", "pod", DesignSocket.Top), new("chute", "chute-side", "pod", DesignSocket.Side, 90, .4), new("shield", "shield-S", "pod"), new("ring", "decoupler-S", "shield"),
+        new("tank", "tank-S", "ring"), new("engine", "vacuum-S", "tank"), new("jets", "rcs-block", "tank", DesignSocket.Side, 45, 1, 4), new("flask", "mono-side", "tank", DesignSocket.Side, 90, .6)]));
+    private static CraftLoadout Built(CraftDesign design)
+    {
+        var made = DesignCompiler.Compile(design, CraftDesignTests.Catalog); Assert.True(made.CanFly, string.Join(" ", made.Issues.Select(i => i.Message))); return new(made.Blueprint!);
+    }
+
+    private static Campaign Career()
+    {
+        var c = Campaign.New(Content, 3); c.State.Funds = 1e7; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+        c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Orbit, o.VesselName, o.Site); return c;
+    }
+    private static void Run(Campaign c, FlightSession s, double seconds, Func<bool>? until = null) { for (int i = 0; i < seconds * 50 && until?.Invoke() != true; i++) { s.Tick(); c.Observe(s); } }
+
+    /// <summary>"Home Two" with Cass aboard, left in orbit; then "Caller" with somebody else, docked to it.</summary>
+    private static (Campaign C, FlightSession S, string Caller) Docked()
+    {
+        var c = Career(); string other = c.Candidates[0].Id; c.Hire(other);
+        var first = c.BeginFlight(new(Capsule("home"), "Home Two", ["rendell"])); first.Stage(); Run(c, first, 1); c.EndFlight(first); c.AdvanceTime(3 * Units.DaySeconds);
+        var s = c.BeginFlight(new(Capsule("caller"), "Caller", [other])); s.Stage(); Run(c, s, 1); DockingFlightTests.Put(s, "Home Two", "door", "door", 1, .05, .2);
+        Run(c, s, 60, () => s.Crafts.Count == 1); Assert.Single(s.Crafts); Assert.Equal("Caller", c.State.Vessels["Home Two"].DockedTo); return (c, s, other);
+    }
+
+    [Fact]
+    public void ADockedPairIsOneCraftWithTwoLines()
+    {
+        var (c, s, other) = Docked(); Assert.Equal([("Caller", other), ("Home Two", "rendell")], c.Berths(s).Select(b => (b.Vessel, b.Crew.Single().Id)));
+        // Saved in flight and opened again, nothing has moved.
+        string save = c.Save(s); c = Campaign.Load(Content, save, out var back); s = back!; Assert.Equal(save, c.Save(s));
+        c.EndFlight(s); Assert.Equal(["Caller", "Home Two"], c.State.Vessels.Keys); Assert.Equal(CrewStatus.Away, c.State.Crew["rendell"].Status); Assert.Equal(CrewStatus.Away, c.State.Crew[other].Status);
+        Assert.Equal(c.State.Vessels["Caller"].Orbit, c.State.Vessels["Home Two"].Orbit);
+
+        // Weeks later, through a save, either line opens the same pair.
+        c.AdvanceTime(20 * Units.DaySeconds); c = Campaign.Load(Content, c.Save(), out _); s = c.ResumeFlight("Home Two");
+        Assert.Single(s.Crafts); Assert.Equal("Home Two", s.Active.VesselName); Assert.Equal("Home Two", c.State.Flight!.Vessel); Assert.Equal(["rendell"], c.State.Flight.Crew); Assert.Equal("Home Two", c.State.Vessels["Caller"].DockedTo);
+        Run(c, s, 1); Assert.True(s.Undock("door")); Run(c, s, 1); Assert.Null(c.State.Vessels["Caller"].DockedTo); Assert.Equal(2, s.Crafts.Count);
+        c.EndFlight(s); Assert.Equal(["Caller", "Home Two"], c.State.Vessels.Keys); Assert.All(c.State.Vessels.Values, v => Assert.Null(v.DockedTo));
+        s = c.ResumeFlight("Caller"); Assert.Equal(2, s.Crafts.Count); Assert.Equal([other], c.State.Flight!.Crew);
+    }
+
+    [Fact]
+    public void ChangingSeatsInAPairChangesWhoseFlightItIs()
+    {
+        var (c, s, other) = Docked(); Assert.True(s.SwitchTo("Home Two")); Run(c, s, .1);
+        Assert.Equal("Home Two", c.State.Flight!.Vessel); Assert.Equal(["rendell"], c.State.Flight.Crew); Assert.Equal("Home Two", c.State.Vessels["Caller"].DockedTo);
+        Assert.Equal(CrewStatus.Flying, c.State.Crew["rendell"].Status); Assert.Equal(CrewStatus.Away, c.State.Crew[other].Status); Assert.Empty(c.State.Log.Where(l => l.Outcome == FlightOutcome.Destroyed));
+    }
+
+    [Fact]
+    public void PeopleGoThroughTheHatchWhileThereAreSeats()
+    {
+        var (c, s, other) = Docked(); Assert.Contains("taken", c.CrewMoveProblem(s, "rendell", "Caller")); Assert.Throws<InvalidOperationException>(() => c.MoveCrew(s, "rendell", "Caller"));
+        // Room for one more is made by hand here: seats are what the pods have.
+        c.State.Flight!.Crew = []; c.State.Crew[other].Status = CrewStatus.Ready; c.State.Crew[other].Vessel = null;
+        Assert.Null(c.CrewMoveProblem(s, "rendell", "Caller")); c.MoveCrew(s, "rendell", "Caller");
+        Assert.Equal(["rendell"], c.State.Flight.Crew); Assert.Empty(c.State.Vessels["Home Two"].Crew); Assert.Equal("Caller", c.State.Crew["rendell"].Vessel); Assert.Equal(CrewStatus.Flying, c.State.Crew["rendell"].Status);
+        Assert.True(s.Undock("door")); Run(c, s, .1); c.EndFlight(s); Assert.Empty(c.State.Vessels["Home Two"].Crew); Assert.Equal(["rendell"], c.State.Vessels["Caller"].Crew); Assert.Equal(CrewStatus.Away, c.State.Crew["rendell"].Status);
+    }
+
+    [Fact]
+    public void WhatHappensToThePairHappensToBoth()
+    {
+        var (c, s, other) = Docked(); string save = c.Save(s);
+        typeof(FlightCraft).GetProperty(nameof(FlightCraft.Condition))!.SetValue(s.Active, HullCondition.Destroyed); s.Tick(); c.Observe(s); c.EndFlight(s);
+        Assert.Empty(c.State.Vessels); Assert.Equal(["Home Two", "Caller"], c.State.Log.TakeLast(2).Select(l => l.Vessel)); Assert.All(new[] { "rendell", other }, id => Assert.NotEqual(CrewStatus.Away, c.State.Crew[id].Status)); Assert.All(c.State.Log.TakeLast(2), l => Assert.Equal(FlightOutcome.Destroyed, l.Outcome));
+    }
+
+    [Fact]
+    public void ACampaignFromBeforeDockingReadsAsBefore()
+    {
+        var c = Career(); var s = c.BeginFlight(new(Capsule("home"), "Home Two", ["rendell"])); Run(c, s, 1); string flying = c.Save(s); c.EndFlight(s); string save = c.Save();
+        foreach (string word in new[] { "dockedTo", "\"docks\":", "\"company\":", "\"resting\":", "\"turn\":", "\"transfer\":" }) { Assert.DoesNotContain(word, save, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain(word, flying, StringComparison.OrdinalIgnoreCase); }
+        Assert.Null(Campaign.Load(Content, save, out _).State.Vessels["Home Two"].DockedTo);
+    }
+}
