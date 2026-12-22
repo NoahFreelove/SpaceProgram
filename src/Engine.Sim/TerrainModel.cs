@@ -30,6 +30,10 @@ namespace Engine.Sim;
 public readonly record struct TerrainModel(
     int Seed, double AmplitudeMeters, double FeatureScale, int Octaves)
 {
+    /// <summary>Continents, craters, dunes and the rest; null keeps the original
+    /// plain fractal, bit for bit.</summary>
+    public TerrainShape? Shape { get; init; }
+
     /// <summary>Throws when any field is outside its documented domain.
     /// Amplitude-vs-atmosphere validation lives in CelestialBody, which
     /// knows the atmosphere.</summary>
@@ -53,7 +57,19 @@ public readonly record struct TerrainModel(
             throw new InvalidOperationException(
                 $"FeatureScale {FeatureScale} is too small for {Octaves} octaves " +
                 "(finest lattice coordinate must stay below 2^24).");
+        if (Shape?.Problems(AmplitudeMeters) is { Count: > 0 } problems)
+            throw new InvalidOperationException("Terrain shape: " + string.Join("; ", problems) + ".");
     }
+
+    /// <summary>Height without features smaller than <paramref name="smallestMeters"/>, for
+    /// maps and distant level-of-detail patches. The real ground is <see cref="HeightAt(in Vec3d)"/>.</summary>
+    public double HeightAt(in Vec3d bodyFixedDirection, double smallestMeters) =>
+        Shape is { } shape ? shape.Evaluator(Seed, AmplitudeMeters).Evaluate(bodyFixedDirection.Normalized(), smallestMeters, false).Height : HeightAt(bodyFixedDirection);
+
+    /// <summary>Height plus what kind of ground it is; only <see cref="TerrainTraits.Height"/> is
+    /// set for a model without a <see cref="Shape"/>.</summary>
+    public TerrainTraits TraitsAt(in Vec3d bodyFixedDirection) =>
+        Shape is { } shape ? shape.Evaluator(Seed, AmplitudeMeters).Evaluate(bodyFixedDirection.Normalized(), 0, true) : new(HeightAt(bodyFixedDirection));
 
     /// <summary>Height above the datum sphere, meters, in
     /// [−AmplitudeMeters, +AmplitudeMeters]. Pure and bit-deterministic;
@@ -62,6 +78,7 @@ public readonly record struct TerrainModel(
     public double HeightAt(in Vec3d bodyFixedDirection)
     {
         Vec3d direction = bodyFixedDirection.Normalized();
+        if (Shape is { } shape) return shape.Evaluator(Seed, AmplitudeMeters).Evaluate(direction, 0, false).Height;
         double frequency = 1.0 / FeatureScale;
         double amplitude = 1.0;
         double sum = 0.0;

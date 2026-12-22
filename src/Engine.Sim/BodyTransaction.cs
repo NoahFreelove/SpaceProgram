@@ -960,8 +960,7 @@ internal sealed class StagedHierarchy
                     null, null, null)
                 : null,
             body.Terrain is { } terrain
-                ? new StarSystem.TerrainDto(
-                    terrain.Seed, terrain.AmplitudeMeters, terrain.FeatureScale, terrain.Octaves)
+                ? StarSystem.TerrainDto.From(terrain)
                 : null,
             body.SeaLevelAltitude,
             body.PhysicsAltitude,
