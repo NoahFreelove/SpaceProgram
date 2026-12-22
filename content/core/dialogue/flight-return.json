@@ -42,7 +42,10 @@
       "It has fallen over. After what it has done today it is allowed." ] },
   { "id": "chute-torn", "on": "chuteTorn", "priority": 2, "speaker": "varga", "say": [ "The cloth has gone. Too fast, too soon, and my aunt will ask me about it on Sunday.",
       "That was the good cloth! There is a green light. It is green for a reason, and the reason is this." ] },
-  { "id": "land-other", "on": "landed", "speaker": "okafor", "priority": 2, "cooldown": 20, "say": [ "Down, on ground nobody has ever stood on. Do look round.", "Landed. I will need to order a longer map." ] },
+  { "id": "land-rust", "on": "landed", "when": { "body": "Rust" }, "speaker": "okafor", "priority": 2, "cooldown": 20, "say": [ "Down, on ground nobody has ever stood on. Do look round.",
+      "Landed. I will need to order a longer map." ] },
+  // Also heard at home, when a craft comes to rest twice.
+  { "id": "land-other", "on": "landed", "speaker": "okafor", "priority": 1, "cooldown": 20, "say": [ "Down, and it has stopped moving. Do look round.", "Standing still. I had begun to wonder." ] },
 
   // ---- when it goes wrong ----
   { "id": "damaged", "on": "damaged", "speaker": "varga", "priority": 1, "cooldown": 30, "say": [ "Bent. I can fix bent.", "That noise was four weeks of work. I will add it to the list." ] },

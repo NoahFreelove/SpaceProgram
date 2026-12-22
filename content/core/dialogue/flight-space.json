@@ -81,7 +81,8 @@
       "I've found a spot in the corridor where the boiler doesn't hum, and you can hear the relay click when you go over.",
       "I've named a star after the canteen cat. It isn't official. Please don't put it in the log." ] },
   { "id": "quiet-halloran-late", "on": "quiet", "when": { "min": { "act": 3 } }, "speaker": "halloran", "priority": 0, "cooldown": 1200, "say": [
-    "I checked it again. It's still coming, I don't know why I thought it might not be.", "I found a chart from six hundred years ago with a gap in just the right place. They'd drawn a little question mark." ] },
+    "I checked it again. It's still coming, I don't know why I thought it might not be.", "I found a chart from six hundred years ago with a gap in just the right place. They'd drawn a little question mark.",
+    "I've stopped saying 'if' in the corridor. I hadn't noticed. Ines did.", "It's one star less tonight. It just goes in front of them, one after the other, and then it gives them back." ] },
   { "id": "quiet-ash", "on": "quiet", "speaker": "pemberton-ash", "priority": 0, "cooldown": 1800, "say": [
     "I have calculated the cost of this flight per lap, and it is improving. Do go round again.",
       "I came down to ask how long this will take, and somebody handed me a biscuit. I have been here for two hours.",
