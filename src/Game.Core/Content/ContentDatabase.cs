@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -41,7 +42,7 @@ public sealed class ContentDatabase
     public const string CorePackId = "core";
     private readonly Dictionary<string, SortedDictionary<string, ContentEntry>> _entries = new(StringComparer.Ordinal);
     private readonly List<ContentIssue> _issues = [];
-    private readonly Dictionary<(Type, string, string), object> _typed = [];
+    private readonly ConcurrentDictionary<(Type, string, string), object> _typed = new(); // read by parallel flights (tests, tools)
 
     public IReadOnlyList<LoadedPack> Packs { get; private set; } = [];
     public IReadOnlyList<ContentIssue> Issues => _issues;

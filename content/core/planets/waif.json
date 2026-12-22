@@ -1,0 +1,13 @@
+{
+  "id": "waif",
+  "kind": "ice",
+  "lowColor": [0.25, 0.2, 0.18],
+  "midColor": [0.42, 0.355, 0.32],
+  "highColor": [0.62, 0.57, 0.545],
+  "cliffColor": [0.18, 0.12, 0.1],
+  "poleColor": [0.72, 0.66, 0.64],
+  "poleLatitude": 58,
+  "craters": 0.35,
+  "fractures": 0.45,
+  "relief": 0.9
+}

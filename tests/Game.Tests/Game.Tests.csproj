@@ -2,6 +2,8 @@
   <PropertyGroup><IsPackable>false</IsPackable></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Game.Core/Game.Core.csproj" />
+    <ProjectReference Include="../../src/Game.Client/Game.Client.csproj" />
+    <ProjectReference Include="../../src/Game.Rendering/Game.Rendering.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.7.0" />

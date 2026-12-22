@@ -1,0 +1,31 @@
+{
+  "id": "long-letter",
+  "name": "Long Letter",
+  "author": "Yuki Halloran",
+  "description": "An interplanetary probe with a warm isotope generator, a dish that can be heard from the outer planets and a very patient engine. Addressed to whoever is out there. Reply not expected.",
+  "parts": [
+    {"id": "core", "part": "probe-S"},
+    {"id": "battery", "part": "battery-S", "parent": "core"},
+    {"id": "tank", "part": "tank-S", "parent": "battery"},
+    {"id": "engine", "part": "vacuum-S", "parent": "tank"},
+    {"id": "fairing", "part": "fairing-S", "parent": "engine"},
+    {"id": "split", "part": "decoupler-S", "parent": "fairing"},
+    {"id": "neck", "part": "adapter-S-M", "parent": "split"},
+    {"id": "kick-tank", "part": "tank-M", "parent": "neck"},
+    {"id": "kick-engine", "part": "vacuum-M", "parent": "kick-tank"},
+    {"id": "split-1", "part": "decoupler-M", "parent": "kick-engine"},
+    {"id": "main-tank", "part": "tank-M-long", "parent": "split-1"},
+    {"id": "main-engine", "part": "starter-M", "parent": "main-tank"},
+    {"id": "generator", "part": "generator", "parent": "battery", "at": "Side", "angle": 180, "height": 0.11},
+    {"id": "dish", "part": "antenna-dish", "parent": "core", "at": "Side", "height": 0.15},
+    {"id": "spectrometer", "part": "spectrometer", "parent": "core", "at": "Side", "angle": 90, "height": 0.15},
+    {"id": "boom", "part": "magnetometer", "parent": "core", "at": "Side", "angle": 270, "height": 0.15},
+    {"id": "camera", "part": "camera", "parent": "core", "at": "Side", "angle": 45, "height": 0.15},
+    {"id": "rcs", "part": "rcs-block", "parent": "tank", "at": "Side", "angle": 45, "height": 1, "symmetry": 4},
+    {"id": "bottle", "part": "mono-side", "parent": "tank", "at": "Side", "angle": 90, "height": 0.6, "symmetry": 2},
+    {"id": "hold", "part": "radial-S", "parent": "main-tank", "at": "Side", "height": 3.5, "symmetry": 2},
+    {"id": "strap", "part": "solid-S-long", "parent": "hold", "at": "Side"},
+    {"id": "strap-nose", "part": "nose-S", "parent": "strap", "at": "Top"},
+    {"id": "fins", "part": "fin-L", "parent": "main-tank", "at": "Side", "angle": 45, "height": 1.9, "symmetry": 4}
+  ]
+}

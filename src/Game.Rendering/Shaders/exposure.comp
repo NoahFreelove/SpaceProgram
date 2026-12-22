@@ -1,0 +1,28 @@
+#include "common.glsl"
+// Turns the picture's brightness histogram into an exposure, adapting smoothly.
+layout(local_size_x = 1) in;
+layout(std430, binding = 3) buffer Histogram { uint uBins[128]; };
+layout(r32f, binding = 0) uniform image2D uExposure;
+uniform float uAdapt;
+uniform vec2 uRange;
+uniform float uPixels;   // total metering weight of the picture
+const float LOW = -13.0, HIGH = 7.0, REST = 4.0;
+void main() {
+    // Weighting by brightness favours the lit subject over a large but dim background; the cap stops the
+    // sun's disc or a glint from deciding alone.
+    float sum = 0.0, weight = 0.0, covered = 0.0;
+    for (int i = 0; i < 128; i++) {
+        float stops = LOW + (float(i) + 0.5) / 127.0 * (HIGH - LOW), w = float(uBins[i]) * pow(min(exp2(stops), 1.5), 0.85); if (stops < -10.5) continue;
+        sum += w * min(stops, 1.0); weight += w; covered += float(uBins[i]);
+    }
+    float target = REST;
+    if (weight > 0.0) {
+        // Daylight lands on middle grey; every stop darker recovers only part of a stop, so night stays night.
+        float over = sum / weight + 2.2, metered = exp2(0.74 - max(-3.0, min(0.0, over)) * 0.50 - min(0.0, over + 3.0) * 0.75 - max(0.0, over) * 0.95);
+        target = mix(REST, metered, saturate(covered / uPixels * 60.0));
+    }
+    target = clamp(target, uRange.x, uRange.y);
+    float now = imageLoad(uExposure, ivec2(0)).r; if (!(now > 0.0)) now = target;
+    imageStore(uExposure, ivec2(0), vec4(exp2(mix(log2(now), log2(target), uAdapt))));
+    for (int i = 0; i < 128; i++) uBins[i] = 0u;
+}

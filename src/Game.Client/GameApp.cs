@@ -3,16 +3,17 @@ using System.Collections.Generic;
 using System.IO;
 using System.Numerics;
 using Engine.Platform;
-using Engine.Rendering;
 using Game.Client.Audio;
 using Game.Client.Capture;
 using Game.Client.Screens;
+using Game.Client.Ui;
 using Game.Core.Content;
 using Game.Core.Vehicles;
 using Game.Rendering;
 using ImGuiNET;
 using Silk.NET.Input;
 using Silk.NET.OpenGL;
+using Silk.NET.Windowing;
 
 namespace Game.Client;
 
@@ -40,12 +41,14 @@ internal sealed class GameServices
     public required GameSettings Settings { get; init; }
     public required PartCatalog Parts { get; init; }
     public required SceneRenderer Renderer { get; init; }
-    public required ImGuiOverlay Ui { get; init; }
+    public required UiHost Ui { get; init; }
+    public required KeyMap Keys { get; init; }
     public required GameAudio Audio { get; init; }
     public required IInputContext Input { get; init; }
     public bool IsCapture { get; init; }
     /// <summary>True when ImGui is not using the keyboard, so held keys mean flight input.</summary>
     public bool KeyHeld(Key key) => !ImGui.GetIO().WantTextInput && Input.Keyboards.Count > 0 && Input.Keyboards[0].IsKeyPressed(key);
+    public bool Held(GameAction action) => KeyHeld(Keys[action]);
     public bool PointerFree => !ImGui.GetIO().WantCaptureMouse;
 }
 
@@ -67,13 +70,13 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         var size = context.Window!.FramebufferSize;
         var renderer = new SceneRenderer(context.Gl!, size.X, size.Y);
         context.Window.FramebufferResize += s => { if (s.X > 0 && s.Y > 0) renderer.Resize(s.X, s.Y); };
-        var ui = new ImGuiOverlay(context.Gl!, context.Window, context.Input!);
-        Ui.Theme.Apply(settings);
+        var ui = new UiHost(context.Gl!, context.Window, context.Input!, content, settings);
         _services = new()
         {
-            App = this, Content = content, Settings = settings, Parts = new(content), Renderer = renderer, Ui = ui,
+            App = this, Content = content, Settings = settings, Parts = new(content), Renderer = renderer, Ui = ui, Keys = new(settings),
             Audio = new(content, settings, silent: capture is not null), Input = context.Input!, IsCapture = capture is not null,
         };
+        Kit.Sound = sound => _services.Audio.PlayUi(sound); if (capture is null) ApplyDisplay();
         foreach (var keyboard in context.Input!.Keyboards)
             keyboard.KeyDown += (_, key, _) => { if (!ImGui.GetIO().WantTextInput) _screen.KeyDown(key); };
         _screen = capture is null ? new MainMenuScreen(_services) : capture.Scene.Create(_services);
@@ -82,6 +85,17 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     /// <summary>Replaces the current screen before the next frame.</summary>
     internal void Show(IScreen screen) { _next?.Dispose(); _next = screen; }
     internal void Exit() => loop.RequestExit();
+    /// <summary>Applies the window and graphics quality settings.</summary>
+    internal void ApplyDisplay()
+    {
+        _services.Renderer.Quality = settings.Graphics switch
+        {
+            GraphicsQuality.Low => RenderQuality.Low, GraphicsQuality.Medium => RenderQuality.Medium, GraphicsQuality.High => RenderQuality.High,
+            _ => _services.Renderer.SuggestedQuality,
+        };
+        var window = _context.Window!; window.VSync = settings.VSync; var state = settings.Fullscreen ? WindowState.Fullscreen : WindowState.Normal;
+        if (window.WindowState != state && (settings.Fullscreen || window.WindowState == WindowState.Fullscreen)) window.WindowState = state;
+    }
 
     public void FixedTick() { if (capture is null) _screen.FixedTick(); }
 
@@ -112,9 +126,9 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         var error = gl.GetError();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // Captures are written at the logical window size so scaled desktops give the same image.
-        var (w, h, rgb) = PngEncoder.FlipAndReduce(pixels, size.X, size.Y, _context.Window.Size.X);
+        var (w, h, rgb) = PngEncoder.FlipAndReduce(pixels, size.X, size.Y, capture!.Native ? size.X : _context.Window.Size.X);
         File.WriteAllBytes(path, PngEncoder.Encode(w, h, rgb));
-        Console.WriteLine($"{capture!.Scene.Name}: {w}x{h} -> {path} (GL {error})");
+        Console.WriteLine($"{capture.Scene.Name}: {w}x{h} -> {path} (GL {error})");
         if (error != GLEnum.NoError) ExitCode = 1;
     }
 

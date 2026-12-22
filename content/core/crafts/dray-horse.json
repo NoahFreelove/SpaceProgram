@@ -1,0 +1,24 @@
+{
+  "id": "dray-horse",
+  "name": "Dray Horse",
+  "author": "Tomasz Varga",
+  "description": "Eleven tonnes of whatever you like to low orbit, no questions asked. Three metres and three quarters of tank, two very large solid motors and no manners at all. The payload shown is a water tank.",
+  "parts": [
+    {"id": "core", "part": "probe-M"},
+    {"id": "payload", "part": "mono-M", "parent": "core"},
+    {"id": "payload-tank", "part": "tank-M", "parent": "payload"},
+    {"id": "fairing", "part": "fairing-M", "parent": "payload-tank"},
+    {"id": "split", "part": "decoupler-M", "parent": "fairing"},
+    {"id": "neck", "part": "adapter-M-L", "parent": "split"},
+    {"id": "upper-tank", "part": "tank-L", "parent": "neck"},
+    {"id": "upper-engine", "part": "vacuum-L", "parent": "upper-tank"},
+    {"id": "split-1", "part": "decoupler-L", "parent": "upper-engine"},
+    {"id": "main-tank", "part": "tank-L-long", "parent": "split-1"},
+    {"id": "main-engine", "part": "heavy-L", "parent": "main-tank"},
+    {"id": "panels", "part": "solar-flat", "parent": "payload-tank", "at": "Side", "height": 2, "symmetry": 4},
+    {"id": "hold", "part": "radial-M", "parent": "main-tank", "at": "Side", "height": 5, "symmetry": 2},
+    {"id": "strap", "part": "solid-M", "parent": "hold", "at": "Side"},
+    {"id": "strap-nose", "part": "nose-M", "parent": "strap", "at": "Top"},
+    {"id": "fins", "part": "fin-L", "parent": "main-tank", "at": "Side", "angle": 30, "height": 2.2, "symmetry": 6}
+  ]
+}

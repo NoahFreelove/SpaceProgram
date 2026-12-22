@@ -1,0 +1,36 @@
+#include "common.glsl"
+// Planet-wide cloud cover: fractal fronts, bent by a few cyclones and sorted into latitude belts.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(rgba8, binding = 0) writeonly uniform imageCube uTarget;
+uniform int uSeed;
+
+vec3 faceDirection(ivec3 p, float size) {
+    vec2 c = (vec2(p.xy) + 0.5) / size * 2.0 - 1.0;
+    switch (p.z) { case 0: return normalize(vec3(1, -c.y, -c.x)); case 1: return normalize(vec3(-1, -c.y, c.x)); case 2: return normalize(vec3(c.x, 1, c.y));
+        case 3: return normalize(vec3(c.x, -1, -c.y)); case 4: return normalize(vec3(c.x, -c.y, 1)); default: return normalize(vec3(-c.x, -c.y, -1)); }
+}
+float value(vec3 p, int salt) {
+    ivec3 i = ivec3(floor(p)); vec3 f = fract(p), u = f * f * (3.0 - 2.0 * f); float r[8];
+    for (int k = 0; k < 8; k++) r[k] = hash3(i + ivec3(k & 1, (k >> 1) & 1, k >> 2) + ivec3(uSeed * 17 + salt * 101, uSeed * 31, salt * 7)).x;
+    return mix(mix(mix(r[0], r[1], u.x), mix(r[2], r[3], u.x), u.y), mix(mix(r[4], r[5], u.x), mix(r[6], r[7], u.x), u.y), u.z);
+}
+float fractal(vec3 p, int octaves, int salt) { float s = 0.0, a = 0.5; for (int i = 0; i < octaves; i++) { s += a * value(p, salt + i); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+vec3 curl(vec3 p, int salt) { return vec3(fractal(p, 3, salt), fractal(p + 31.7, 3, salt + 3), fractal(p - 17.3, 3, salt + 6)) - 0.44; }
+
+void main() {
+    ivec3 cell = ivec3(gl_GlobalInvocationID); vec3 d = faceDirection(cell, float(imageSize(uTarget).x));
+    float storm = 0.0;
+    for (int i = 0; i < 14; i++) {
+        vec3 h = hash3(ivec3(uSeed, i, 77)); float side = i % 2 == 0 ? 1.0 : -1.0, lat = side * mix(0.25, 1.05, h.y), lon = h.x * 2.0 * PI;
+        vec3 eye = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon)); float size = mix(0.07, 0.24, h.z * h.z), r = acos(clamp(dot(d, eye), -1.0, 1.0)) / size;
+        if (r > 2.5) continue;
+        float turn = side * 4.2 * exp(-r * 1.5), c = cos(turn), s = sin(turn); d = d * c + cross(eye, d) * s + eye * dot(eye, d) * (1.0 - c);
+        storm = max(storm, exp(-r * r * 1.6) * smoothstep(0.02, 0.13, r));
+    }
+    float lat = abs(asin(clamp(d.y, -1.0, 1.0)));
+    vec3 stretched = d * vec3(1.0, 1.7, 1.0), warp = curl(stretched * 2.6, 10);
+    float fronts = fractal(stretched * 3.1 + warp * 2.4, 7, 30), fine = fractal(d * 19.0 + warp * 9.0, 8, 50);
+    float belts = 0.13 * exp(-lat * lat / 0.02) - 0.13 * exp(-(lat - 0.45) * (lat - 0.45) / 0.025) + 0.10 * exp(-(lat - 0.95) * (lat - 0.95) / 0.05);
+    float cover = fronts * 1.10 + (fine - 0.5) * 0.85 * smoothstep(0.15, 0.55, fronts) + belts + storm * 0.34 - 0.03;
+    imageStore(uTarget, cell, vec4(saturate(cover), saturate(fractal(stretched * 4.0 + warp * 3.5 + 3.0, 7, 80)), 0.0, 1.0));
+}

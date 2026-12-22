@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Game.Core.Flight;
+using Game.Core.Vehicles;
+using Xunit;
+
+namespace Game.Tests;
+
+public class ManeuverTests
+{
+    private const double Mu = 3.5316e12;
+    private static readonly OrbitalElements Ellipse = new(2e6, .55, .4, 1.1, 2.2, .7, 100, Mu), Hyperbola = new(-3e6, 1.4, .9, 2.1, .3, -2, 50, Mu);
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void ConicPathFollowsTheEngineOrbit(bool open)
+    {
+        var orbit = open ? Hyperbola : Ellipse; var path = new ConicPath(orbit); double last = double.NegativeInfinity;
+        for (double t = -9000; t <= 30000; t += 1234.5)
+        {
+            double anomaly = path.AnomalyAt(t); Vec3d expected = OrbitalMechanics.ToStateVectors(orbit, t).Position;
+            Assert.True((path.At(anomaly) - expected).Length < 1e-8 * expected.Length);
+            Assert.Equal(t, path.TimeAt(anomaly), 5); Assert.True(anomaly > last); last = anomaly;
+        }
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void PlaneCrossingsLieInThePlaneAndKnowTheirDirection(bool open)
+    {
+        var path = new ConicPath(open ? Hyperbola : Ellipse); var (up, down) = path.PlaneCrossings(Vec3d.UnitY); Assert.True(up is not null || down is not null); if (!open) Assert.True(up is not null && down is not null);
+        foreach (var (anomaly, sign) in new[] { (up, 1), (down, -1) })
+        {
+            if (anomaly is not { } x) continue;
+            Assert.True(Math.Abs(path.At(x).Y) < 1e-6 * path.At(x).Length); Assert.Equal(sign, Math.Sign(path.At(x + 1e-4).Y - path.At(x - 1e-4).Y));
+        }
+    }
+
+    [Fact]
+    public void ThePlannedTrajectoryIsExactlyThePredictorsOne()
+    {
+        var flight = TestWorld.Flight(LaunchKind.Orbit); var orbit = flight.Vessel.Orbit; long tick = flight.Clock.TickCount + 30000;
+        // Enough to reach Luna's distance, so the plan crosses into her sphere on some of these phases.
+        for (int i = 0; i < 6; i++)
+        {
+            var node = new PlannedManeuver(tick + i * 9000, new(845, 3, -5));
+            var plan = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, orbit, flight.Clock, [node]);
+            var expected = ManeuverPlanner.PredictAfterManeuver(flight.Vessel.Parent, orbit, new(new(node.Tick), node.DeltaVPnr), flight.Clock, 4);
+            Assert.Equal(expected, plan.Legs.Where(l => l.AfterNode == 0).Select(l => l.Leg)); Assert.Equal(-1, plan.NodeLegs.Single().AfterNode);
+        }
+    }
+
+    [Fact]
+    public void ANodeOnThePlannedOrbitFollowsTheFirstOne()
+    {
+        var flight = TestWorld.Flight(LaunchKind.Orbit); long now = flight.Clock.TickCount;
+        PlannedManeuver a = new(now + 20000, new(100, 0, 0)), b = new(now + 120000, new(-40, 20, 0));
+        var plan = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, flight.Vessel.Orbit, flight.Clock, [a, b]);
+        Assert.Equal([-1, 0, 1], plan.Legs.Select(l => l.AfterNode)); Assert.Equal(0, plan.NodeLegs[1].AfterNode);
+        double t = flight.Clock.ToSeconds(new(b.Tick)); var before = OrbitalMechanics.ToStateVectors(plan.Legs[1].Leg.Elements, t); var after = OrbitalMechanics.ToStateVectors(plan.Legs[2].Leg.Elements, t);
+        Assert.Equal(b.DeltaVPnr.Length, (after.Velocity - before.Velocity).Length, 6); Assert.True((after.Position - before.Position).Length < 1e-3);
+    }
+
+    private static FlightSession StartBurn(Vec3d deltaV, out List<FlightEventKind> events)
+    {
+        var flight = TestWorld.Flight(LaunchKind.Orbit); var seen = events = []; flight.EventRaised += e => seen.Add(e.Kind);
+        flight.Plan.Add(new(flight.Clock.TickCount + 6000, deltaV)); flight.Controls.Sas = SasMode.Maneuver; flight.Tick();
+        while (flight.Maneuver!.TimeToIgnition > 0) flight.Tick();
+        flight.Controls.Throttle = 1; return flight;
+    }
+
+    [Fact]
+    public void RemainingDeltaVCountsDownAndTheBurnEndsOnThePlannedOrbit()
+    {
+        var flight = StartBurn(new(160, 40, 0), out var events); double planned = flight.Maneuver!.TotalDeltaV, seconds = flight.Maneuver.BurnSeconds, last = flight.Maneuver.RemainingDeltaV, started = flight.Clock.CurrentSeconds;
+        var goal = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, flight.Telemetry.Orbit!.Elements, flight.Clock, flight.Plan.Nodes).Legs.Last().Leg.Elements;
+        Assert.Equal(planned, last, 3);
+        while (flight.Maneuver is { } m)
+        {
+            Assert.True(m.RemainingDeltaV <= last + 1e-9, "Remaining delta-v must never rise while burning along it."); last = m.RemainingDeltaV; flight.Tick();
+            Assert.True(flight.Clock.CurrentSeconds - started < seconds + 5);
+        }
+        Assert.Contains(FlightEventKind.ManeuverComplete, events); Assert.Equal((0, SasMode.Hold), (flight.Controls.Throttle, flight.Controls.Sas));
+        Assert.InRange(flight.Clock.CurrentSeconds - started, seconds - .5, seconds + .5);
+        var orbit = flight.Telemetry.Orbit!; double radius = flight.Vessel.Parent.Radius;
+        Assert.InRange(orbit.ApoapsisAltitude, (goal.ApoapsisRadius - radius) * .985, (goal.ApoapsisRadius - radius) * 1.015);
+        Assert.Equal(goal.Inclination, orbit.InclinationRadians, 3);
+    }
+
+    [Fact]
+    public void CoastingDoesNotUseUpTheBurn()
+    {
+        var flight = TestWorld.Flight(LaunchKind.Orbit); flight.Plan.Add(new(flight.Clock.TickCount + 60000, new(0, 0, 25))); flight.Controls.Pitch = .4;
+        for (int i = 0; i < 200; i++) flight.Tick();
+        flight.Controls.Pitch = 0; for (int i = 0; i < 2000; i++) flight.Tick();
+        Assert.Equal(VesselMode.Physics, flight.Vessel.Mode); Assert.Equal(25, flight.Maneuver!.RemainingDeltaV, 4);
+    }
+
+    [Fact]
+    public void ASaveInTheMiddleOfABurnIsExact()
+    {
+        var flight = StartBurn(new(300, 0, 0), out _); for (int i = 0; i < 100; i++) flight.Tick();
+        string saved = flight.Save(); var loaded = FlightSession.Load(TestWorld.Content, saved); Assert.Equal(saved, loaded.Save());
+        Assert.InRange(loaded.Maneuver!.RemainingDeltaV, 1, 299); for (int i = 0; i < 200; i++) { flight.Tick(); loaded.Tick(); } Assert.Equal(flight.Save(), loaded.Save());
+    }
+
+    [Fact]
+    public void WarpToStopsOnTheTickAndYieldsToThePilot()
+    {
+        var flight = TestWorld.Flight(LaunchKind.Orbit); double goal = flight.Clock.CurrentSeconds + 40000; Assert.True(flight.WarpTo(goal)); int calls = 0;
+        while (flight.WarpTarget is not null) { flight.Tick(); Assert.True(++calls < 2000); }
+        Assert.Equal(goal, flight.Clock.CurrentSeconds, 6); Assert.Equal(1, flight.RequestedWarp);
+        flight.WarpTo(goal + 40000); for (int i = 0; i < 5; i++) flight.Tick(); flight.ChangeWarp(-1); flight.Tick(); Assert.Null(flight.WarpTarget);
+    }
+
+    [Fact]
+    public void WarpLimitNamesItsReason()
+    {
+        var pad = TestWorld.Flight(); Assert.Null(pad.WarpLimit.Reason); pad.Controls.Throttle = 1; for (int i = 0; i < 100; i++) pad.Tick();
+        Assert.Equal((FlightSession.PhysicsWarpLimit, "engines running"), pad.WarpLimit); pad.Controls.Throttle = 0; pad.Tick(); Assert.Equal("inside the atmosphere", pad.WarpLimit.Reason);
+        Assert.Null(TestWorld.Flight(LaunchKind.Orbit).WarpLimit.Reason);
+    }
+
+    [Fact]
+    public void StageAnalysisAgreesWithTheSession()
+    {
+        var craft = TestWorld.Launcher(); foreach (double pressure in new[] { 0, .4, 1 })
+        {
+            var stages = StageAnalysis.Stages(craft, pressure); var expected = FlightSession.ComputeDeltaV(craft, pressure);
+            Assert.Equal([1, 0], stages.Select(s => s.Index)); Assert.Equal(expected.Stage, stages[0].DeltaV, 6); Assert.Equal(expected.Total, stages.Sum(s => s.DeltaV), 6);
+            Assert.Equal(stages.Sum(s => s.BurnSeconds), StageAnalysis.BurnSeconds(stages, expected.Total), 6); Assert.Equal(double.PositiveInfinity, StageAnalysis.BurnSeconds(stages, expected.Total + 1));
+            Assert.Equal(craft.Parts.Count, stages.Sum(s => s.Parts.Count));
+        }
+    }
+
+    [Fact]
+    public void ClosestApproachFindsTheTrueMinimum()
+    {
+        var body = TestWorld.World.Build()["Terra"]; OrbitalElements own = new(9e5, .1, .02, 0, 0, 0, 0, Mu), other = new(1.1e6, 0, 0, 0, 0, 2, 0, Mu);
+        var found = TrajectoryPlan.Closest(body, own, t => OrbitalMechanics.ToStateVectors(other, t), 0, own.Period * 3); double brute = double.PositiveInfinity;
+        for (double t = 0; t < own.Period * 3; t += .5) brute = Math.Min(brute, (OrbitalMechanics.ToStateVectors(own, t).Position - OrbitalMechanics.ToStateVectors(other, t).Position).Length);
+        Assert.InRange(found.Distance, brute - 200, brute + 1e-3);
+    }
+
+    [Fact]
+    public void TheClockCountsSixHourDays()
+    {
+        var calendar = Calendar.For(TestWorld.World.Build(), TestWorld.World); Assert.Equal(21600, calendar.DaySeconds);
+        Assert.Equal("T+ 0y 001d 00:00:05", calendar.Elapsed(21605)); Assert.Equal("4m 05s", calendar.Duration(245)); Assert.Equal("1d 2h", calendar.Duration(21600 + 7300)); Assert.Equal("Year 1, day 1, 0:00", calendar.Date(0));
+    }
+}

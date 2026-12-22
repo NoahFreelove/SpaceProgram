@@ -17,18 +17,26 @@ internal static class Program
           --windowed <W>x<H>           Window size (default 1600x900).
           --list-scenes                Print the names usable with --capture.
           --capture <scene> <out.png>  Render a scripted scene off-screen and exit.
+          --render-audio <what> <out.wav>  Render a sound, mood:<id> or scenario without playing it.
+          --native                     Write captures at framebuffer resolution instead of window size.
+          --system-gpu                 Run on the GPU the desktop picks instead of the fastest one.
+          --ui-scale <factor>          Interface size for this run, e.g. 1.25.
         """;
 
     private static int Main(string[] args)
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; string? scene = null, output = null;
+        if (args is ["--render-audio", var what, var wav, ..]) return Audio.AudioRender.Run(ContentDatabase.LoadDefault(args[3..]), what, wav);
+        var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; string? scene = null, output = null; bool native = false, systemGpu = false; float uiScale = 0;
         for (int i = 0; i < args.Length; i++)
             switch (args[i])
             {
                 case "--mods" when i + 1 < args.Length: mods.Add(Path.GetFullPath(args[++i])); break;
                 case "--windowed" when i + 1 < args.Length:
                     var size = args[++i].Split('x'); width = int.Parse(size[0]); height = int.Parse(size[1]); break;
+                case "--native": native = true; break;
+                case "--system-gpu": systemGpu = true; break;
+                case "--ui-scale" when i + 1 < args.Length: uiScale = float.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--list-scenes": foreach (string name in CaptureScenes.All.Keys.Order()) Console.WriteLine(name); return 0;
                 case "--capture" when i + 2 < args.Length: scene = args[++i]; output = Path.GetFullPath(args[++i]); break;
                 default: Console.WriteLine(Usage); return args[i] is "-h" or "--help" ? 0 : 2;
@@ -37,8 +45,10 @@ internal static class Program
         var content = ContentDatabase.LoadDefault(scene is null ? mods.ToArray() : mods.Skip(1).ToArray());
         foreach (var issue in content.Issues) Console.Error.WriteLine($"[{issue.PackId}] {issue.Path}: {issue.Message}");
         if (scene is not null && !CaptureScenes.All.ContainsKey(scene)) { Console.Error.WriteLine($"Unknown scene '{scene}'. Try --list-scenes."); return 2; }
+        var settings = scene is null ? GameSettings.Load() : new GameSettings(); if (uiScale > 0) settings.UiScale = uiScale;
+        if (settings.PreferFastGpu && !systemGpu) GpuSelection.PreferFast();
         var loop = new WindowLoop(new(Title: "Space Program", Width: width, Height: height, VSync: scene is null, Visible: scene is null));
-        var app = new GameApp(loop, content, scene is null ? GameSettings.Load() : new GameSettings(), scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!));
+        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native));
         loop.Run(app);
         return app.ExitCode;
     }

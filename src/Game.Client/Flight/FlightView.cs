@@ -13,20 +13,19 @@ namespace Game.Client.Flight;
 /// <summary>Translates a flight session into renderer submissions: bodies, vehicles and effects.</summary>
 internal sealed class FlightView(GameServices services) : IDisposable
 {
-    private readonly CraftVisuals _craft = new(services);
+    private readonly FlightVisuals _visuals = new(services);
     private readonly Dictionary<string, PlanetAppearance> _appearance = new(StringComparer.Ordinal);
 
     internal void Draw(FlightSession session, FlightCamera camera, double alpha, bool map)
     {
         double time = session.Clock.CurrentSeconds; var renderer = services.Renderer;
         var sun = session.System.Root;
-        renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time));
+        renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time, ExposureCeiling: map ? 1.6f : 12));
         foreach (var body in session.System.Bodies) DrawBody(session, body, time);
-        if (!map)
-        {
-            foreach (var craft in session.Crafts) _craft.Draw(session, craft, camera, alpha);
-        }
+        if (!map) _visuals.Draw(session, camera, alpha);
     }
+    /// <summary>Call after each simulation tick so effects keep pace.</summary>
+    internal void Tick(FlightSession session) => _visuals.Update(session);
     internal void Finish() => services.Renderer.EndFrame();
 
     /// <summary>Craft centre of mass for rendering: interpolated between ticks while integrating.</summary>
@@ -48,8 +47,9 @@ internal sealed class FlightView(GameServices services) : IDisposable
     private void DrawBody(FlightSession session, CelestialBody body, double time)
     {
         double amplitude = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0) + body.Craters.Sum(c => c.DepthMeters + c.RimHeightMeters);
+        var (heightAt, bound) = FlightVisuals.Terrain(session, body, amplitude);
         services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius,
-            AppearanceOf(body), amplitude == 0 ? null : d => body.SurfaceRadiusAt(d) - body.Radius, amplitude, session.Bodies.Generation));
+            AppearanceOf(body), heightAt, bound, session.Bodies.Generation));
     }
-    public void Dispose() => _craft.Dispose();
+    public void Dispose() => _visuals.Dispose();
 }

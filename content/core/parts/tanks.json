@@ -1,0 +1,77 @@
+[
+  {
+    "id": "tank-XS", "name": "Flask Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 90,
+    "description": "Two hundred and fifty kilograms of propellant in something the size of a dustbin.",
+    "kind": "Tank", "top": "XS", "bottom": "XS", "dryMassKg": 50, "fuelKg": 250
+  },
+  {
+    "id": "tank-XS-short", "name": "Half Flask Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 52,
+    "description": "Half a Flask. For when the sums come out awkwardly.",
+    "kind": "Tank", "top": "XS", "bottom": "XS", "dryMassKg": 28, "fuelKg": 125, "lengthMeters": 0.531
+  },
+  {
+    "id": "tank-XS-long", "name": "Double Flask Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 171,
+    "description": "Two Flasks with one weld fewer to worry about.",
+    "kind": "Tank", "top": "XS", "bottom": "XS", "dryMassKg": 95, "fuelKg": 500, "lengthMeters": 1.938
+  },
+  {
+    "id": "tank-S", "name": "Drum Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 520,
+    "description": "The standard measure. Most rockets are some number of these with an engine underneath.",
+    "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 400, "fuelKg": 2000
+  },
+  {
+    "id": "tank-S-short", "name": "Half Drum Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 302,
+    "description": "Half a Drum, for fine tuning or fine excuses.",
+    "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 220, "fuelKg": 1000, "lengthMeters": 1.062
+  },
+  {
+    "id": "tank-S-long", "name": "Double Drum Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 988,
+    "description": "Two Drums in one skin. Saves a joint and a surprising amount of paperwork.",
+    "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 760, "fuelKg": 4000, "lengthMeters": 3.875
+  },
+  {
+    "id": "tank-M", "name": "Cistern Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 1700,
+    "description": "Eight tonnes of propellant, politely contained.",
+    "kind": "Tank", "top": "M", "bottom": "M", "dryMassKg": 1600, "fuelKg": 8000
+  },
+  {
+    "id": "tank-M-short", "name": "Half Cistern Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 986,
+    "description": "Four tonnes. Useful under landers, where height is a liability.",
+    "kind": "Tank", "top": "M", "bottom": "M", "dryMassKg": 880, "fuelKg": 4000, "lengthMeters": 2.125
+  },
+  {
+    "id": "tank-M-long", "name": "Double Cistern Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 3230,
+    "description": "Sixteen tonnes in one piece. Engineers admire it. Truck drivers do not.",
+    "kind": "Tank", "top": "M", "bottom": "M", "dryMassKg": 3040, "fuelKg": 16000, "lengthMeters": 7.75
+  },
+  {
+    "id": "tank-L", "name": "Reservoir Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 4100,
+    "description": "Arrives by barge. Leaves by other means.",
+    "kind": "Tank", "top": "L", "bottom": "L", "dryMassKg": 4200, "fuelKg": 21000
+  },
+  {
+    "id": "tank-L-short", "name": "Half Reservoir Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 2378,
+    "description": "Half a Reservoir. Still needs a crane.",
+    "kind": "Tank", "top": "L", "bottom": "L", "dryMassKg": 2310, "fuelKg": 10500, "lengthMeters": 3.188
+  },
+  {
+    "id": "tank-L-long", "name": "Double Reservoir Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 7790,
+    "description": "As much propellant as a small town uses in a year, spent in two minutes.",
+    "kind": "Tank", "top": "L", "bottom": "L", "dryMassKg": 7980, "fuelKg": 42000, "lengthMeters": 11.625
+  },
+  {
+    "id": "tank-XL", "name": "Gasometer Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 7600,
+    "description": "Forty tonnes of propellant. Smoking was already forbidden; now it is forbidden twice.",
+    "kind": "Tank", "top": "XL", "bottom": "XL", "dryMassKg": 8000, "fuelKg": 40000
+  },
+  {
+    "id": "tank-XL-short", "name": "Half Gasometer Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 4408,
+    "description": "Squat, wide and heavier than it looks, and it looks heavy.",
+    "kind": "Tank", "top": "XL", "bottom": "XL", "dryMassKg": 4400, "fuelKg": 20000, "lengthMeters": 4.25
+  },
+  {
+    "id": "tank-XL-long", "name": "Double Gasometer Tank", "manufacturer": "Kettle Street Boilerworks", "cost": 14440,
+    "description": "The longest single part we make. Ask before turning it around in the hangar.",
+    "kind": "Tank", "top": "XL", "bottom": "XL", "dryMassKg": 15200, "fuelKg": 80000, "lengthMeters": 15.5
+  }
+]
