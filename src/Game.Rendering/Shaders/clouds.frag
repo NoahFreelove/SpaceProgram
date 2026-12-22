@@ -12,7 +12,7 @@ float density(vec3 p, float lod, bool cheap) {
     float r = length(p), h = (r - uClouds.x) / thickness(); if (h <= 0.0 || h >= 1.0) return 0.0;
     vec3 q = mat3(uWorldToCloud) * p; vec2 w = textureLod(uWeather, q, max(0.0, lod - 4.0)).rg;
     float shape = cloudShape(q, max(0.0, lod - 2.0));
-    float cover = cloudCover(w.r, shape); if (cover <= 0.0) return 0.0;
+    float cover = blastCover(p, cloudCover(w.r, shape)); if (cover <= 0.0) return 0.0;
     // Flat bases, billowing tops; taller where cover is heavy.
     float top = mix(0.22, 1.0, saturate(shape * 1.5 - 0.45 + (w.g - 0.45) * 0.6)), profile = smoothstep(0.0, 0.10, h) * smoothstep(top, top * 0.35, h);
     vec4 n = textureLod(uCloudNoise, q / 11.3 + vec3(0.0, uCloudColor.w, 0.0), lod); float body = mix(n.r * 0.75 + n.g * 0.25, 0.62, cloudDeck() * 0.8);
@@ -47,7 +47,7 @@ void main() {
         float tau = shade * uClouds.w, extinct = rho * uClouds.w;
         // Successive orders of scattering, each dimmer, softer and deeper reaching.
         vec3 direct = sun * (phase0 * exp(-tau) + phase1 * 0.75 * exp(-tau * 0.28) + 0.25 * 0.62 * exp(-tau * 0.07)) * 1.75 * (1.0 - 0.6 * exp(-extinct * 0.9 - 0.25));
-        vec3 bounce = uGround.rgb * (sun * max(0.0, mu) + sky) * 0.35 * (1.0 - h), tint = uCloudColor.rgb * mix(0.72, 1.06, smoothstep(0.25, 0.70, textureLod(uWeather, mat3(uWorldToCloud) * p, max(0.0, lod - 4.0)).g)), source = (direct + (sky * mix(0.45, 1.0, h) + uAmbient.rgb) * 0.8 + bounce) * tint;
+        vec3 bounce = uGround.rgb * (sun * max(0.0, mu) + sky) * 0.35 * (1.0 - h), tint = uCloudColor.rgb * mix(0.72, 1.06, smoothstep(0.25, 0.70, textureLod(uWeather, mat3(uWorldToCloud) * p, max(0.0, lod - 4.0)).g)), source = (direct + (sky * mix(0.45, 1.0, h) + uAmbient.rgb) * 0.8 + bounce) * tint + blastGlow(p) / max(uLight.rgb, vec3(1e-3));
         float pass = exp(-extinct * dt); light += through * source * (1.0 - pass); weighted += through * (1.0 - pass) * km; weight += through * (1.0 - pass); through *= pass;
     }
     if (weight <= 0.0) return;

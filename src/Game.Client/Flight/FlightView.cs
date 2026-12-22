@@ -22,8 +22,9 @@ internal sealed class FlightView(GameServices services) : IDisposable
         double time = session.Clock.CurrentSeconds; var renderer = services.Renderer;
         var sun = session.System.Root;
         renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time, ExposureCeiling: map ? 1.6f : 12));
+        _events.Watch(session);
         foreach (var body in session.System.Bodies) if (!WorldEventVisuals.IsDark(body)) DrawBody(session, body, time);
-        _events.Draw(session, camera);
+        _events.Draw(session, camera, map);
         if (!map) _visuals.Draw(session, camera, alpha);
     }
     /// <summary>Call after each simulation tick so effects keep pace.</summary>
@@ -40,7 +41,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
     internal PlanetAppearance AppearanceOf(CelestialBody body)
     {
         if (_appearance.TryGetValue(body.Name, out var known)) return known;
-        string id = body.Name.ToLowerInvariant();
+        string id = (_events.OriginOf(body.Name) ?? body.Name).ToLowerInvariant();
         return _appearance[body.Name] = services.Content.Find("planets", id) is not null ? services.Content.Get<PlanetAppearance>("planets", id)
             : body.Parent is null ? new() { Id = id, Kind = PlanetKind.Star }
             : body.Atmosphere is not null ? new() { Id = id, Ocean = new([.1f, .35f, .45f], [.03f, .12f, .28f]) } : new() { Id = id, MidColor = [.42f, .41f, .4f] };

@@ -25,7 +25,7 @@ public sealed partial class SceneRenderer
     [StructLayout(LayoutKind.Sequential)]
     private struct BodyBlock
     {
-        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Belt, BeltAxis, BeltSide;
+        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Belt, BeltAxis, BeltSide, Blast, BlastLook;
     }
 
     /// <summary>A submitted body with everything the passes need to know about it this frame.</summary>
@@ -63,7 +63,7 @@ public sealed partial class SceneRenderer
         _frame.Quality = new(Settings.SkySteps, Settings.HazeSteps, Settings.CloudSteps, (float)(2 * tan / _scene.Height));
         _lights.Sort((a, b) => ((a.Position - eye).Length - a.Radius).CompareTo((b.Position - eye).Length - b.Radius)); _frame.LightCount = Math.Min(MaxLights, _lights.Count);
         for (int i = 0; i < _frame.LightCount; i++) { _frame.LightPosition[i] = new(CameraRelative.ToRenderPosition(_lights[i].Position, eye), _lights[i].Radius); _frame.LightColor[i] = new(_lights[i].Color, 0); }
-        FitCraftShadow(eye, toSun / sunDistance);
+        FitCraftShadow(eye, ShadowCaster(eye, toSun / sunDistance));
         CollectBodies(eye);
         fixed (FrameBlock* p = &_frame) _gl.NamedBufferSubData(_frameBuffer, 0, (nuint)sizeof(FrameBlock), p);
         fixed (byte* p = _bodyData) _gl.NamedBufferSubData(_bodyBuffer, 0, (nuint)(_bodyStride * Math.Min(MaxBodies, _bodies.Count + 1)), p);
@@ -121,7 +121,7 @@ public sealed partial class SceneRenderer
             block.WorldToCloud = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(turn)); block.CloudColor = new(Color(clouds.Color ?? [1, 1, 1]), (float)(_view.TimeSeconds * clouds.WindSpeed / 40000 % 1));
         }
         if (look.Rings is { } rings) { block.Ring = new((float)(rings.InnerRadius * km), (float)(rings.OuterRadius * km), rings.Opacity, 1); block.RingColor = new(Color(rings.Color), 0); }
-        DescribeRubble(planet.Name, ref block); return block;
+        DescribeRubble(planet.Name, ref block); DescribeBlast(planet, ref block); return block;
     }
 
     private static Vector4 Pack(double[] v, double w) => new((float)v[0], (float)v[1], (float)v[2], (float)w);

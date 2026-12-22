@@ -106,7 +106,7 @@ public sealed partial class SceneRenderer
             Vec3d eye = planet.Orientation.Conjugate().Rotate(_view.Camera.WorldPosition - planet.Position); FrustumPlanes(planet.Orientation, planes);
             entry.Surface.Update(eye, planes, 1 / _frame.Quality.W, Settings.CellPixels);
 
-            var program = giant ? _giant : _planet; BindBody(body); SetLook(program, look, body.Resources, shape); program.Use();
+            var program = giant ? _giant : _planet; BindBody(body); SetLook(program, look, body.Resources, shape); program.Set("uStretch", StretchOf(planet.Name)); program.Use();
             foreach (var id in entry.Surface.Visible)
             {
                 var (vao, origin, skirt) = entry.Surface[id]; program.Set("uSkirt", (float)skirt); program.Set("uPatchOrigin", CameraRelative.ToRenderPosition(planet.Position + planet.Orientation.Rotate(origin), _view.Camera.WorldPosition)); program.Set("uPatchBody", CameraRelative.ToRenderDirection(origin / 1000));

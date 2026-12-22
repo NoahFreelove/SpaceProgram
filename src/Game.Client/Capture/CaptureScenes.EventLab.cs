@@ -48,6 +48,20 @@ internal static partial class CaptureScenes
         WorldStage Clear(WorldStage s) { Terra(s); s.Planets[0] = s.Planets[0] with { Appearance = s.Planets[0].Appearance with { Clouds = null } }; return s; }
         int step = 0;
         foreach (double days in new[] { .15, .6, 2, 5, 20, 120 }) { double age = days; yield return Scene($"ring-{++step}", s => Ring(Terra(s).Aim(Vec3d.Zero, new(9e6, 7e6, 1.9e7), 60, 20), age)); }
+        // A strike seen from thirty kilometres, at dusk or by day, or on Luna from orbit.
+        WorldStage Strike(WorldStage s, double seconds, double away, double craterRadius, double heading)
+        {
+            var body = s.Planets[0]; bool air = body.Appearance.Atmosphere is not null; double gravity = air ? 9.81 : 1.63; Vec3d eyeUp = (s.Eye - body.Position).Normalized(), ahead = s.Look.Rotate(-Vec3d.UnitZ); ahead = (ahead - eyeUp * Vec3d.Dot(ahead, eyeUp)).Normalized();
+            Vec3d up = (eyeUp + ahead * Math.Tan(away / body.Radius)).Normalized(), at = body.Position + up * (body.Radius + Math.Max(0, body.HeightAt?.Invoke(body.Orientation.Conjugate().Rotate(up)) ?? 0)), along = Vec3d.Cross(up, ahead).Normalized();
+            var before = s.Extra; s.Extra = r => { before?.Invoke(r); r.DrawScar(WorldEventVisuals.ScarAt(at, up, along, craterRadius, gravity, air, seconds, .37f)); r.DrawBurst(WorldEventVisuals.BurstAt(at, up, along, craterRadius, gravity, air ? 1.2 : 0, seconds, new(.30f, .26f, .22f), .37f)); }; return s;
+        }
+        step = 0; foreach (double age in new[] { .4, 2, 6, 15, 40, 120, 400, 1000 }) { double t = age; yield return Scene($"strike-{++step}", s => Strike(Terra(s).Stand(4, 33, 300, 90, 11, 24, 210), t, 30000, 800, 0)); }
+        step = 0; foreach (double age in new[] { .4, 6, 20, 90 }) { double t = age; yield return Scene($"strike-dusk-{++step}", s => Strike(Terra(s).Stand(4, 33, 300, 90, 11, -9, 262), t, 30000, 800, 0)); }
+        step = 0; foreach (double age in new[] { 1.0, 20, 70, 160 }) { double t = age; yield return Scene($"strike-luna-{++step}", s => Strike(s.Add("luna", Vec3d.Zero, 200000, height: Cratered(5, 5200, 420, .11), amplitude: 5200).Stand(10, 40, 60000, 60, -30, 24, 160), t, 90000, 4000, 0)); }
+        yield return Scene("strike-orbit", s => Strike(Terra(s).Stand(4, 31, 160000, 60, -34, 38, 200), 90, 190000, 1800, 0));
+        yield return Scene("scar", s => Strike(Terra(s).Stand(4, 33, 6000, 90, -28, 34, 200), 40000, 12000, 800, 0));
+        yield return Scene("scar-hot", s => Strike(Terra(s).Stand(4, 33, 4000, 90, -28, -12, 200), 240, 8000, 800, 0));
+        step = 0; foreach (float damage in new[] { .25f, .5f, .75f, 1 }) { float hurt = damage; yield return Scene($"stress-{++step}", s => { var t = s.Add("luna", Vec3d.Zero, 200000, height: Cratered(5, 5200, 420, .11), amplitude: 5200).Aim(Vec3d.Zero, new(1.2e5, 1.0e5, 6.2e5), 70, 10); t.Extra = r => r.DrawTidalStress(new("luna", new Vec3d(1, .25, .3).Normalized(), hurt, .16f * hurt)); return t; }); }
         // A handful of lumps up close, from cold to freshly torn.
         yield return Scene("rocks", s => { var t = Terra(s).Aim(new(1.2e7, 0, 0), new(1.2e7, 9e3, 9e4), 58, 25); t.Extra = r => { for (int i = 0; i < 60; i++) { double a = i * 2.39996, d = 9000 * Math.Sqrt(i); r.DrawRock(new(new(1.2e7 + d * Math.Cos(a), 9000 * Math.Sin(i * 1.7), d * Math.Sin(a) - 20000), QuatD.FromAxisAngle(new Vec3d(Math.Sin(i), 1, Math.Cos(i * 3)).Normalized(), i), 1500 + 6000 * Math.Pow((i * .618) % 1, 3), i * .6180339f % 1, i % 5 * 480)); } }; return t; });
         yield return Scene("ring-noon", s => Ring(Clear(s).Stand(1, 31, 40, 95, 32, 48, 200), 120));

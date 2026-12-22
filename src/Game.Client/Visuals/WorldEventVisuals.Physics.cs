@@ -13,6 +13,9 @@ internal static class EventPhysics
     /// <summary>0 for fresh rubble to 1 for a ring whose clouds have long since overlapped.</summary>
     internal static double Settled(double angleSpread) { double x = Math.Clamp((angleSpread - .25) / 2.6, 0, 1); return x * x * (3 - 2 * x); }
 
+    /// <summary>Way gone, 0..1, of something that settles over about <paramref name="seconds"/>.</summary>
+    internal static double Dispersal(double age, double seconds) => age <= 0 ? 0 : 1 - Math.Exp(-age / seconds);
+
     /// <summary>
     /// Where a fragment is shown while it streams away from the moon that broke up. The simulation puts fragments on their
     /// final orbits at once; the eye needs to see them leave. Each is held back by the lead it had at birth and falls to its

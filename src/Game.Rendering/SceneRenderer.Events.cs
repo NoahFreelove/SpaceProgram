@@ -20,19 +20,36 @@ public sealed partial class SceneRenderer
     private readonly List<DarkMass> _darkMasses = [];
     private RenderTarget? _behind;
     private bool _depthCopied;
+    private (Vec3d Position, float Strength, float Color, float Radius) _glare;
     private double _skyGlare;   // brightness of the sky overhead, which hides anything faint beyond it
 
     /// <summary>Adds a black hole that bends the light of everything behind it.</summary>
     public void DrawDarkMass(in DarkMass mass) => _darkMasses.Add(mass);
 
-    private void ClearEvents() { _darkMasses.Clear(); _depthCopied = false; _rockCount = _fineCount = 0; }
+    /// <summary>A point light so strong that craft and buildings throw shadows by it once the sun is down, such as a fireball.</summary>
+    public void DrawGlare(in Vec3d position, Vector3 color, float radius)
+    {
+        if (color.X * radius > _glare.Strength) _glare = (position, color.X * radius, color.X, radius); AddLight(position, color, radius);
+    }
+
+    /// <summary>What the one shadow map is drawn from: the sun, or at night the brightest glare. Runs once the lights are in place.</summary>
+    private Vec3d ShadowCaster(in Vec3d eye, in Vec3d toSun)
+    {
+        _frame.Pad0 = 0; if (_glare.Strength <= 0 || _host is null && _planets.Count == 0) return toSun;
+        double least = double.MaxValue; Vec3d up = Vec3d.UnitY; foreach (var p in _planets) { double h = (eye - p.Position).Length / p.Radius; if (h < least) { least = h; up = (eye - p.Position).Normalized(); } }
+        if (Vec3d.Dot(up, toSun) > -.05) return toSun;
+        for (int i = 0; i < _frame.LightCount; i++) if (_lights[i].Position == _glare.Position) { _frame.Pad0 = i + 1; return (_glare.Position - eye).Normalized(); }
+        return toSun;
+    }
+
+    private void ClearEvents() { _glare = default; _darkMasses.Clear(); _depthCopied = false; _rockCount = _fineCount = 0; ClearImpacts(); ClearTrails(); }
 
     /// <summary>Compiles what events need, so that the first one does not stutter. Safe to call every frame.</summary>
-    public void PrepareEvents() { CreateLens(); CreateRubble(); CreateRocks(); }
+    public void PrepareEvents() { CreateLens(); CreateRubble(); CreateRocks(); CreateImpacts(); CreateTrails(); }
 
     private void RenderEventsSolid() => RenderRocks();
-    private void RenderEventsOnGround() { }
-    private void RenderEventsInAir() { }
+    private void RenderEventsOnGround() => RenderGroundMarks();
+    private void RenderEventsInAir() { RenderBursts(); RenderTrails(); }
 
     /// <summary>Everything between the camera's own surroundings and the body about to be drawn; null once all bodies are done.</summary>
     private void RenderEventsBehind(BodyFrame? next) => RenderDarkMasses(next?.Distance ?? 0);
@@ -52,6 +69,6 @@ public sealed partial class SceneRenderer
         return _behind;
     }
 
-    private void DisposeEvents() { _behind?.Dispose(); DisposeLens(); DisposeRubble(); DisposeRocks(); }
+    private void DisposeEvents() { _behind?.Dispose(); DisposeLens(); DisposeRubble(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); }
     private void FinishEvents() => RetireRubble();
 }
