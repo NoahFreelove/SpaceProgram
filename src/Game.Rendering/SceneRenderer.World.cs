@@ -10,6 +10,7 @@ namespace Game.Rendering;
 public sealed partial class SceneRenderer
 {
     private const float SunDisc = 150;   // radiance; far below the real sun, far above anything a display can show
+    private const float GalaxyGain = .026f, StarGain = 3.2f;
     private const int RingSegments = 256;
 
     /// <summary>GPU data derived from one appearance: tables and maps that do not change between frames.</summary>
@@ -140,16 +141,14 @@ public sealed partial class SceneRenderer
         {
             Vec3d up = (_view.Camera.WorldPosition - host.Instance.Position).Normalized(); sky = tables.ZenithLuminance(host.Altitude / 1000, Vec3d.Dot(up, (_view.SunPosition - host.Instance.Position).Normalized()));
         }
-        _galaxy.Bind(1); _sky.Set("uGain", (float)(.026 * Math.Exp(-sky * 900))); DrawFullscreen(_sky);
-        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); _star.Set("uGain", 3.2f); _star.Set("uPixelScale", _scene.Height / 1080f); _star.Use(); _gl.BindVertexArray(_starVao); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount); _drawCalls++;
+        _skyGlare = sky; _galaxy.Bind(1); _sky.Set("uGain", (float)(GalaxyGain * Math.Exp(-sky * 900))); DrawFullscreen(_sky);
+        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); _star.Set("uGain", StarGain); _star.Set("uPixelScale", _scene.Height / 1080f); _star.Use(); _gl.BindVertexArray(_starVao); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount); _drawCalls++;
 
         // Bodies too small to resolve keep shining as points, brighter than physics so the player can find them.
         foreach (var body in _bodies)
         {
             if (!body.AsPoint) continue;
-            Vec3d toEye = (_view.Camera.WorldPosition - body.Instance.Position).Normalized(), toSun = _view.SunPosition - body.Instance.Position; double sunDistance = Math.Max(1, toSun.Length), phase = .5 + .5 * Vec3d.Dot(toEye, toSun / sunDistance);
-            double area = body.AngularPixels * body.AngularPixels, strength = Math.Pow(area, .30) * .9 * phase * SunStrength(sunDistance); var color = MeanColor(body.Look, 1e9); color = Vector3.Lerp(color / Math.Max(.05f, Math.Max(color.X, Math.Max(color.Y, color.Z))), Vector3.One, .3f);
-            _point.Set("uPosition", CameraRelative.ToRenderPosition(body.Instance.Position, _view.Camera.WorldPosition)); _point.Set("uSize", 7f * _scene.Height / 1080); _point.Set("uColor", new Vector4(color * (float)strength, 1)); _point.Set("uHardness", 1f);
+            _point.Set("uPosition", CameraRelative.ToRenderPosition(body.Instance.Position, _view.Camera.WorldPosition)); _point.Set("uSize", 7f * _scene.Height / 1080); _point.Set("uColor", new Vector4(PointColor(body), 1)); _point.Set("uHardness", 1f);
             _gl.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One); _point.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.Points, 0, 1); _drawCalls++;
         }
 
@@ -177,8 +176,8 @@ public sealed partial class SceneRenderer
         foreach (var body in _order)
         {
             if (body.IsStar || body.AsPoint) continue;
-            bool ringed = body.Look.Rings is not null, airy = body.Resources.Tables is not null; if (!ringed && !airy && body.Look.Clouds is null) continue;
-            BindBody(body);
+            bool ringed = body.Look.Rings is not null, airy = body.Resources.Tables is not null, rubble = RubbleOf(body.Instance.Name) is not null; if (!ringed && !airy && !rubble && body.Look.Clouds is null) continue;
+            RenderEventsBehind(body); if (rubble) DrawRubbleRing(body, -1); BindBody(body);
             if (ringed) { _timers.Begin("rings"); DrawRing(-1); }
             if (airy)
             {
@@ -189,8 +188,9 @@ public sealed partial class SceneRenderer
             }
             if (body.Look.Clouds is not null && body.AngularPixels > 6) DrawClouds(body);
             if (ringed) { BindBody(body); _timers.Begin("rings"); DrawRing(1); }
+            if (rubble) DrawRubbleRing(body, 1);
         }
-        ResetState();
+        RenderEventsBehind(null); ResetState();
     }
 
     private void DrawRing(int half)

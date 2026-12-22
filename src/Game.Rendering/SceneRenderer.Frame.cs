@@ -25,7 +25,7 @@ public sealed partial class SceneRenderer
     [StructLayout(LayoutKind.Sequential)]
     private struct BodyBlock
     {
-        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld;
+        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Belt, BeltAxis, BeltSide;
     }
 
     /// <summary>A submitted body with everything the passes need to know about it this frame.</summary>
@@ -121,7 +121,7 @@ public sealed partial class SceneRenderer
             block.WorldToCloud = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(turn)); block.CloudColor = new(Color(clouds.Color ?? [1, 1, 1]), (float)(_view.TimeSeconds * clouds.WindSpeed / 40000 % 1));
         }
         if (look.Rings is { } rings) { block.Ring = new((float)(rings.InnerRadius * km), (float)(rings.OuterRadius * km), rings.Opacity, 1); block.RingColor = new(Color(rings.Color), 0); }
-        return block;
+        DescribeRubble(planet.Name, ref block); return block;
     }
 
     private static Vector4 Pack(double[] v, double w) => new((float)v[0], (float)v[1], (float)v[2], (float)w);
@@ -137,6 +137,6 @@ public sealed partial class SceneRenderer
     private void BindBody(BodyFrame? body)
     {
         _gl.BindBufferRange(BufferTargetARB.UniformBuffer, 1, _bodyBuffer, (body?.Slot ?? 0) * _bodyStride, (nuint)Unsafe.SizeOf<BodyBlock>());
-        var r = body?.Resources; (r?.Transmittance ?? _blackTable).Bind(8); (r?.MultiScatter ?? _blackTable).Bind(9); (r?.Irradiance ?? _blackTable).Bind(10); (r?.Weather ?? _blackCube).Bind(11); (r?.RingProfile ?? _blackTable).Bind(12); _cloudNoise.Bind(13);
+        var r = body?.Resources; (r?.Transmittance ?? _blackTable).Bind(8); (r?.MultiScatter ?? _blackTable).Bind(9); (r?.Irradiance ?? _blackTable).Bind(10); (r?.Weather ?? _blackCube).Bind(11); (r?.RingProfile ?? _blackTable).Bind(12); _cloudNoise.Bind(13); BindRubble(body?.Instance.Name);
     }
 }

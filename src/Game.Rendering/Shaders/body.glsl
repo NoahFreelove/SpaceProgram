@@ -17,6 +17,9 @@ layout(std140, binding = 1) uniform Body {
     vec4 uGround;        // mean ground colour for bounce light; w = occluder count
     mat4 uWorldToCloud;
     mat4 uBodyToWorld;
+    vec4 uBelt;          // debris ring: inner radius, outer radius, opacity, present
+    vec4 uBeltAxis;      // its normal in world axes; w = 0..1 how settled it is
+    vec4 uBeltSide;      // where its map starts; w = half thickness
 };
 layout(binding = 8) uniform sampler2D uTransmittance;
 layout(binding = 9) uniform sampler2D uMultiScatter;
@@ -24,6 +27,8 @@ layout(binding = 10) uniform sampler2D uSkyIrradiance;
 layout(binding = 11) uniform samplerCube uWeather;
 layout(binding = 12) uniform sampler2D uRingProfile;
 layout(binding = 13) uniform sampler3D uCloudNoise;
+layout(binding = 14) uniform sampler2D uBeltMap;     // angle, radius -> optical depth of the debris
+layout(binding = 15) uniform sampler2D uBeltFine;    // ringlets
 
 bool hasAir() { return uLight.w > 0.0; }
 
@@ -63,10 +68,22 @@ float eclipse(vec3 p) {
     return light;
 }
 
+// Debris thrown into orbit by an event: like a ring, but with an outline of its own that may still be spreading.
+float beltDensity(vec3 p, float lod) {
+    float z = dot(p, uBeltAxis.xyz); vec3 flat_ = p - uBeltAxis.xyz * z; float r = length(flat_), across = (r - uBelt.x) / (uBelt.y - uBelt.x); if (across <= 0.0 || across >= 1.0) return 0.0;
+    float angle = atan(dot(flat_, cross(uBeltAxis.xyz, uBeltSide.xyz)), dot(flat_, uBeltSide.xyz));
+    return textureLod(uBeltMap, vec2(angle / (2.0 * PI), across), lod).r * mix(1.0, textureLod(uBeltFine, vec2(across, 0.5), lod * 1.5).r * 1.6, uBeltAxis.w * 0.95) * uBelt.z;
+}
+float beltShadow(vec3 p) {
+    if (uBelt.w == 0.0) return 1.0;
+    float down = dot(uToSun.xyz, uBeltAxis.xyz), t = -dot(p, uBeltAxis.xyz) / (abs(down) < 1e-4 ? 1e-4 : down); if (t <= 0.0) return 1.0;
+    return exp(-0.8 * beltDensity(p + uToSun.xyz * t, 1.0) / max(0.10, abs(down)));
+}
+
 // Sunlight (0..1 per channel) reaching a body-relative point through air, horizon and eclipses.
 vec3 sunlightAt(vec3 p, float softness) {
     float seen = aboveHorizon(p, softness); if (seen <= 0.0) return vec3(0.0);
-    vec3 light = vec3(seen * eclipse(p));
+    vec3 light = vec3(seen * eclipse(p) * beltShadow(p));
     if (hasAir()) { float r = length(p); if (r < uLight.w) light *= transmittanceToTop(r, dot(p, uToSun.xyz) / r); }
     return light;
 }
