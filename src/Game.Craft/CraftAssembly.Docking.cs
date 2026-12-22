@@ -164,14 +164,40 @@ public sealed partial class CraftAssembly
     public SeparationPlan PlanUndock(CraftState state, string portId)
     {
         ValidateState(state); var joint = JointAt(portId); Need(joint is not null, "Nothing is docked there.");
-        return PlanDockedSplit(state, [], [], state.NextStage, joint);
+        return PlanDockedSplit(state, [], [], state.NextStage, [joint!]);
+    }
+
+    /// <summary>What remains of a docked group when a part is gone, one of its craft has no working command part left, or both. The part is cut
+    /// out on its own, and wrecks let go of the others at the ports. The first component is the one to fly on: with the craft that was being
+    /// flown if that is still possible, otherwise the heaviest one somebody can fly.</summary>
+    /// <param name="lostId">Null when nothing is missing.</param>
+    /// <param name="broken">Parts that no longer work, the lost one included.</param>
+    public SeparationPlan PlanLoss(CraftState state, string? lostId, IReadOnlySet<int> broken)
+    {
+        ValidateState(state); Need(Blueprint.Docks is not null, "Nothing is docked there.");
+        bool Works(int i) => _defs[i].IsCommand && !broken.Contains(i); Need(Enumerable.Range(0, _defs.Length).Any(Works), "Nobody is left to fly it.");
+        var wrecks = Sections.Where(s => s.Parts.Any(i => _defs[i].IsCommand) && !s.Parts.Any(Works)).Select(s => s.Index).ToHashSet();
+        bool Tied(int i) => Blueprint.Parts[i].Attachment is { ParentSocket: not AttachmentSocket.Docked };
+        int lost = lostId is null ? -1 : _index[lostId]; var cuts = new List<string>(); if (lost >= 0 && Tied(lost)) cuts.Add(lostId!);
+        for (int i = 1; lost >= 0 && i < _defs.Length; i++) if (_parents[i] == lost && Tied(i)) cuts.Add(Blueprint.Parts[i].Id);
+        var released = Blueprint.Docks!.Where(j => j.HostPortId == lostId || j.GuestPortId == lostId
+            || wrecks.Contains(_sectionOf[j.HostPortId]) != wrecks.Contains(_sectionOf[j.GuestPortId])).ToArray();
+        // With its root gone, the craft being flown can still have another seat further down.
+        int seat = lost == 0 ? Sections[0].Parts.FirstOrDefault(Works, -1) : -1; while (seat >= 0 && !cuts.Contains(Blueprint.Parts[seat].Id)) seat = _parents[seat];
+        var pieces = PlanDockedSplit(state, cuts, [], state.NextStage, released, seat).Components;
+        int Rank(SeparatedComponent c)
+        {
+            var own = c.Blueprint.Parts.Select(p => _index[p.Id]).Where(Works).ToArray();
+            return own.Length == 0 ? 0 : own.Any(i => SectionAt(i) == 0) ? c.Blueprint.Parts.Any(p => _index[p.Id] == 0) ? 3 : 2 : 1;
+        }
+        return new(Frozen(pieces.OrderByDescending(Rank).ThenByDescending(c => c.Properties.MassKg)));
     }
 
     /// <summary>The same craft seen from another section: that one's root becomes the root, its engines and stages come first.</summary>
     public SeparatedComponent PlanFlyFrom(CraftState state, int section)
     {
         ValidateState(state); Need(section >= 0 && section < Sections.Count && Blueprint.Docks is not null, "There is no such craft here.");
-        return Assemble(state, Enumerable.Range(0, _defs.Length).ToArray(), Sections[section].Parts[0], new HashSet<int>(), [], state.NextStage, null, true,
+        return Assemble(state, Enumerable.Range(0, _defs.Length).ToArray(), Sections[section].Parts[0], new HashSet<int>(), [], state.NextStage, [], true,
             Vec3d.UnitY, section);
     }
 
@@ -185,24 +211,27 @@ public sealed partial class CraftAssembly
             for (int i = 0; i < gone.Length; i++) if (!gone[i] && (cuts.Contains(i) || lost.Contains(_parents[i]))) lost.Add(i);
             return lost;
         }
-        int[] piece = Pieces(cuts, null, gone);
+        int[] piece = Pieces(cuts, [], gone);
         for (int i = 0; i < gone.Length; i++) if (!gone[i] && piece[i] != piece[0]) lost.Add(i);
         return lost;
     }
 
     /// <summary>For every part, the lowest part index it is still connected to: along the tree and through docking joints.</summary>
-    private int[] Pieces(IReadOnlySet<int> cuts, DockJoint? undocked, bool[]? gone)
+    private int[] Pieces(IReadOnlySet<int> cuts, IReadOnlyCollection<DockJoint> undocked, bool[]? gone)
     {
         int n = _defs.Length; var up = new int[n]; for (int i = 0; i < n; i++) up[i] = i;
         int Find(int i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }
         void Join(int a, int b) { if (gone is not null && (gone[a] || gone[b])) return; a = Find(a); b = Find(b); if (a < b) up[b] = a; else up[a] = b; }
         for (int i = 1; i < n; i++) if (!cuts.Contains(i) && Blueprint.Parts[i].Attachment!.ParentSocket != AttachmentSocket.Docked) Join(i, _parents[i]);
-        foreach (var j in Blueprint.Docks ?? []) if (j != undocked) Join(_index[j.HostPortId], _index[j.GuestPortId]);
+        foreach (var j in Blueprint.Docks ?? []) if (!undocked.Contains(j)) Join(_index[j.HostPortId], _index[j.GuestPortId]);
         for (int i = 0; i < n; i++) up[i] = Find(i);
         return up;
     }
 
-    private SeparationPlan PlanDockedSplit(CraftState state, IReadOnlyList<string> cutIds, IReadOnlyList<string> arm, int firstStage, DockJoint? undock)
+    /// <param name="undock">Joints that open.</param>
+    /// <param name="seat">Part at which its piece is rooted, if it is not the root of the whole. Must be one of the cuts.</param>
+    private SeparationPlan PlanDockedSplit(CraftState state, IReadOnlyList<string> cutIds, IReadOnlyList<string> arm, int firstStage,
+        IReadOnlyCollection<DockJoint> undock, int seat = -1)
     {
         var cuts = cutIds.Select(id => _index[id]).ToHashSet(); int[] piece = Pieces(cuts, undock, null); var components = new List<SeparatedComponent>();
         foreach (var group in Enumerable.Range(0, piece.Length).GroupBy(i => piece[i]).OrderBy(g => g.Key))
@@ -212,11 +241,12 @@ public sealed partial class CraftAssembly
             {
                 int cut = cutIds.Select(id => _index[id]).FirstOrDefault(c => parts.Contains(c), -1);
                 if (cut >= 0) outward = Outward(Blueprint.Parts[cut].Id);
-                else if (undock is not null) outward = FaceOf(_index[undock.HostPortId])?.Axis ?? Vec3d.UnitY;
+                else if (undock.FirstOrDefault(j => parts.Contains(_index[j.GuestPortId])) is { } held) outward = FaceOf(_index[held.HostPortId])?.Axis ?? Vec3d.UnitY;
+                else if (undock.FirstOrDefault(j => parts.Contains(_index[j.HostPortId])) is { } holding) outward = FaceOf(_index[holding.GuestPortId])?.Axis ?? Vec3d.UnitY;
                 else outward = -Outward(cutIds.First(id => parts.Contains(_parents[_index[id]])));
             }
             // A piece is flown from where its own craft was flown, if that is still part of it.
-            int root = player ? 0 : parts.FirstOrDefault(i => Blueprint.Parts[i].Attachment is { ParentSocket: AttachmentSocket.Docked }
+            int root = player ? 0 : parts.Contains(seat) ? seat : parts.FirstOrDefault(i => Blueprint.Parts[i].Attachment is { ParentSocket: AttachmentSocket.Docked }
                 && _defs[i].IsCommand, parts.FirstOrDefault(i => cuts.Contains(i) || Blueprint.Parts[i].Attachment!.ParentSocket == AttachmentSocket.Docked,
                 parts[0]));
             components.Add(Assemble(state, parts, root, cuts, arm, firstStage, undock, player, outward, SectionAt(root)));
@@ -226,7 +256,7 @@ public sealed partial class CraftAssembly
 
     /// <summary>Builds one connected piece as a craft of its own, hanging every docked craft in it from the ports that lead away from its root.</summary>
     private SeparatedComponent Assemble(CraftState state, int[] members, int root, HashSet<int> cuts, IReadOnlyList<string> arm, int firstStage,
-        DockJoint? undock, bool player, in Vec3d outward, int first)
+        IReadOnlyCollection<DockJoint> undock, bool player, in Vec3d outward, int first)
     {
         var parts = Blueprint.Parts;
         int Top(int i) { while (!cuts.Contains(i) && _parents[i] >= 0
@@ -234,7 +264,7 @@ public sealed partial class CraftAssembly
         var joints = new Dictionary<int, (DockJoint Joint, PartAttachment Hold)>(); var reached = new Queue<int>(); var seen = new HashSet<int> { root };
         reached.Enqueue(root);
         var inside = members.ToHashSet();
-        var links = (Blueprint.Docks ?? []).Where(j => j != undock && inside.Contains(_index[j.HostPortId])
+        var links = (Blueprint.Docks ?? []).Where(j => !undock.Contains(j) && inside.Contains(_index[j.HostPortId])
             && inside.Contains(_index[j.GuestPortId])).ToArray();
         while (reached.TryDequeue(out int here))
             foreach (var j in links)

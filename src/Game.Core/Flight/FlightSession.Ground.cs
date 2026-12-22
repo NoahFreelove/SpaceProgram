@@ -66,7 +66,7 @@ public sealed partial class FlightSession
     /// first protects what is behind it.
     /// </summary>
     /// <param name="order">By part: the lowest number is hit first.</param>
-    private void Crush(FlightCraft craft, double speed, double[] order, double cushion)
+    internal void Crush(FlightCraft craft, double speed, double[] order, double cushion)
     {
         var vessel = craft.Vessel; var loadout = craft.Loadout; double energy = speed * speed; var broken = new List<InstalledPart>();
         foreach (int i in Enumerable.Range(0, order.Length).OrderBy(i => order[i]).ThenBy(i => i))
@@ -81,6 +81,7 @@ public sealed partial class FlightSession
         foreach (var part in broken.Take(4)) Raise(FlightEventKind.PartFailed, craft.VesselName, $"{part.Definition.Name} was crushed", speed, part.Id);
         if (loadout.CommandParts.Length > 0 && loadout.CommandParts.All(i => loadout.Status[i].Broken)) Destroy(craft, "Craft destroyed", speed);
         else if (craft.Condition == HullCondition.Intact) { craft.Condition = HullCondition.Damaged; Raise(FlightEventKind.Damaged, craft.VesselName, broken.Count == 1 ? $"{broken[0].Definition.Name} broken" : $"{broken.Count} parts broken", speed); }
+        if (craft.Condition != HullCondition.Destroyed && loadout.Assembly.Sections.Count > 1 && Wrecks(loadout).Any()) _wrecked.Add((craft, speed));
     }
 
     /// <summary>

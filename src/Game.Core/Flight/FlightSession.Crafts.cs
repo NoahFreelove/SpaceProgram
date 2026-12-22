@@ -83,14 +83,15 @@ public sealed partial class FlightSession
             if (mass.MassKg >= ship.MassKg) continue;
             double kick = gently ? 0 : piece.OutwardDirection.Y < -.5 || piece.OutwardDirection.Y > .5 ? 1.5 : 2.5;
             // A craft that was docked takes its own name along.
-            string? own = piece.Name is { } known && Controller.Vessels.All(v => v.Name != known) && plan.Components[0].Name != known ? known : null;
-            string name = own ?? Enumerable.Range(1, 100000).Select(n => $"{craft.VesselName} {(piece.HasCommand ? "probe" : "debris")} {n}").First(n => Controller.Vessels.All(v => v.Name != n));
+            bool flies = section.CommandParts.Any(i => !section.Status[i].Broken), wreck = !flies && old.Assembly.Sections.Any(s => s.Name == piece.Name && s.Parts.Any(i => old.Parts[i].Definition.IsCommand));
+            string? own = !wreck && piece.Name is { } known && Controller.Vessels.All(v => v.Name != known) && plan.Components[0].Name != known ? known : null;
+            string name = own ?? Enumerable.Range(1, 100000).Select(n => $"{craft.VesselName} {(flies ? "probe" : "debris")} {n}").First(n => Controller.Vessels.All(v => v.Name != n));
             // The push is shared: heavy pieces hardly notice it.
             Vec3d push = orientation.Rotate(piece.OutwardDirection) * (kick * Math.Min(1, 2 * (1 - mass.MassKg / total)));
             var vessel = Controller.Separate(ship, name, mass.MassKg, push, section.DragArea, section.NominalExhaustVelocity, mass);
             Controller.ShiftTrackedPoint(vessel, piece.ToSource(mass.CenterOfMass) - center);
             Controller.SetAttitude(vessel, (orientation * piece.FrameOrientation).Normalized(), piece.FrameOrientation.Conjugate().Rotate(spin));
-            var part = new FlightCraft(name, section, !piece.HasCommand) { Vessel = vessel, GearDeployed = section.HasLandingGear && craft.GearDeployed, WasInAir = craft.WasInAir, ReachedOrbit = craft.ReachedOrbit, SunDirection = craft.SunDirection, Sunlight = craft.Sunlight };
+            var part = new FlightCraft(name, section, !flies) { Vessel = vessel, GearDeployed = section.HasLandingGear && craft.GearDeployed, WasInAir = craft.WasInAir, ReachedOrbit = craft.ReachedOrbit, SunDirection = craft.SunDirection, Sunlight = craft.Sunlight };
             Controller.SetGroundContactPoints(vessel, section.ContactPoints(part.GearDeployed));
             part.HasControl = Controllable(section); foreach (var other in parted) Untangle(other, part, StagingClearance); parted.Add(part); _crafts.Add(part); Shape(part, 0);
         }
@@ -107,6 +108,11 @@ public sealed partial class FlightSession
     private void Lose(FlightCraft craft, int index, string how)
     {
         var part = craft.Loadout.Parts[index]; Raise(FlightEventKind.PartFailed, craft.VesselName, $"{part.Definition.Name} {how}", data: part.Id);
+        if (craft.Loadout.Assembly.Sections.Count > 1)
+        {
+            craft.Loadout.Break(index); if (craft.Loadout.Assembly.Sections.Any(craft.Loadout.Works)) FallApart(craft, part.Id, 0); else Destroy(craft, $"{craft.VesselName} was lost", 0);
+            return;
+        }
         var others = craft.Loadout.CommandParts.Where(i => i != index);
         if (index == 0 || !others.Append(-1).Any() || (craft.Loadout.Parts[index].Definition.IsCommand && !others.Any())) { craft.Loadout.Break(index); Destroy(craft, $"{craft.VesselName} was lost", 0); return; }
         var a = craft.Loadout.Assembly; var cuts = new List<string> { part.Id };
@@ -115,16 +121,58 @@ public sealed partial class FlightSession
         if (craft.Condition == HullCondition.Intact) { craft.Condition = HullCondition.Damaged; Raise(FlightEventKind.Damaged, craft.VesselName, $"Lost {part.Definition.Name}"); }
     }
 
+    private readonly List<(FlightCraft Craft, double Speed)> _wrecked = [];
+    /// <summary>Lets go of docked craft whose command parts were crushed. Blows fall in the middle of a step, so this waits until it is over.</summary>
+    private void LetGoOfWrecks()
+    {
+        if (_wrecked.Count == 0) return; var all = _wrecked.ToArray(); _wrecked.Clear();
+        foreach (var (craft, speed) in all) if (_crafts.Contains(craft) && craft.Condition != HullCondition.Destroyed && Wrecks(craft.Loadout).Any()) FallApart(craft, null, speed);
+    }
+    private static IEnumerable<CraftSection> Wrecks(CraftLoadout loadout) =>
+        loadout.Assembly.Sections.Where(s => !loadout.Works(s) && s.Parts.Any(i => loadout.Parts[i].Definition.IsCommand));
+
+    /// <summary>A docked group in which something is gone or dead, but not everything: what is whole flies on, from another seat if need be.</summary>
+    /// <param name="lost">The part that is no more, already broken; null when the wreck is still there.</param>
+    private void FallApart(FlightCraft craft, string? lost, double speed)
+    {
+        var loadout = craft.Loadout; var a = loadout.Assembly; string was = craft.VesselName; bool landed = craft.Vessel.Mode == VesselMode.Landed;
+        foreach (var wreck in Wrecks(loadout)) { string name = wreck.Name ?? was; Raise(FlightEventKind.Destroyed, name, $"{name} was lost", speed); }
+        var plan = a.PlanLoss(loadout.State, lost, loadout.Parts.Where(p => loadout.Status[p.Index].Broken).Select(p => p.Index).ToHashSet());
+        if (craft == Active) { SetIgnited(false); Controls.Throttle = 0; RequestedWarp = 1; }
+        Split(craft, plan, lost, landed);
+        string now = plan.Components[0].Name ?? was;
+        if (now != was && _crafts.All(c => c.VesselName != now))
+        {
+            Rename(craft, now); craft.IsDebris = false; if (Target == now) SelectTarget(null);
+            if (craft == Active) { _port = null; if (Controls.Sas != SasMode.Off) Controls.Sas = SasMode.Hold; Plan.Set([]); Raise(FlightEventKind.CraftSwitched, now, $"Flying {now}", data: was); }
+        }
+        if (craft.Condition != HullCondition.Intact || !craft.Loadout.Status.Any(s => s.Broken) && (lost is null || a.Sections[a.SectionAt(loadout[lost].Index)] is var from && from.Name != now)) return;
+        craft.Condition = HullCondition.Damaged; Raise(FlightEventKind.Damaged, craft.VesselName, lost is null ? "The hull is damaged" : $"Lost {loadout[lost].Definition.Name}");
+    }
+
     /// <summary>Breaks the stack at the joint nearest its middle. A craft with no joints left to give comes apart entirely.</summary>
     private bool Snap(FlightCraft craft, string how, double load)
     {
-        var a = craft.Loadout.Assembly; int joint = -1; double nearest = double.PositiveInfinity, middle = craft.Vessel.CenterOfMass.Y;
+        var a = craft.Loadout.Assembly; int joint = -1; double nearest = double.PositiveInfinity, middle = craft.Vessel.CenterOfMass.Y; DockJoint? ports = null;
         for (int i = 1; i < craft.Loadout.Parts.Count; i++)
         {
-            if (a.Blueprint.Parts[i].Attachment!.ParentSocket == AttachmentSocket.Surface) continue;
+            if (a.Blueprint.Parts[i].Attachment!.ParentSocket is AttachmentSocket.Surface or AttachmentSocket.Docked) continue;
             var pose = craft.Loadout.Parts[i].Pose.Position; if (pose.X * pose.X + pose.Z * pose.Z > .01) continue;
-            double y = a.Blueprint.Parts[i].Attachment!.ParentSocket == AttachmentSocket.Top ? pose.Y : pose.Y + PartDimensions.Height(craft.Loadout.Parts[i].Definition);
+            double end = a.Blueprint.Parts[i].Attachment!.ParentSocket == AttachmentSocket.Top ? 0 : PartDimensions.Height(craft.Loadout.Parts[i].Definition);
+            double y = pose.Y + craft.Loadout.Parts[i].Pose.Orientation.Rotate(Vec3d.UnitY).Y * end;
             if (Math.Abs(y - middle) < nearest) { nearest = Math.Abs(y - middle); joint = i; }
+        }
+        // Ports hold no better than any other joint, and where there is no other they are what gives.
+        foreach (var j in a.Blueprint.Docks ?? [])
+        {
+            if (a.FaceOf(craft.Loadout[j.HostPortId].Index) is not { } face) continue; bool inLine = face.Position.X * face.Position.X + face.Position.Z * face.Position.Z <= .01;
+            double off = Math.Abs(face.Position.Y - middle); if (inLine ? off >= nearest : joint >= 0 || ports is not null) continue;
+            ports = j; joint = -1; if (inLine) nearest = off;
+        }
+        if (ports is not null)
+        {
+            Raise(FlightEventKind.StructuralFailure, craft.VesselName, how, load, craft.Loadout.Has(ports.HostPortId) ? ports.HostPortId : ports.GuestPortId);
+            Split(craft, a.PlanUndock(craft.Loadout.State, ports.HostPortId), null); return true;
         }
         if (joint < 0) { if (load < 2) return false; Destroy(craft, how, load); return true; }
         Raise(FlightEventKind.StructuralFailure, craft.VesselName, how, load, craft.Loadout.Parts[joint].Id);
@@ -202,7 +250,7 @@ public sealed partial class FlightSession
     /// <summary>Takes the controls of another craft. The one being left keeps its plan and carries on as it was.</summary>
     public bool SwitchTo(string vesselName)
     {
-        int docked = Active.Loadout.Assembly.Sections.FirstOrDefault(s => s.Name == vesselName)?.Index ?? 0; if (docked > 0) return FlyFrom(docked);
+        int docked = Active.Loadout.Assembly.Sections.FirstOrDefault(s => s.Name == vesselName)?.Index ?? 0; if (docked > 0 && !_crafts.Any(c => c != Active && c.VesselName == vesselName)) return FlyFrom(docked);
         if (_crafts.FirstOrDefault(c => c.VesselName == vesselName) is not { } next || next == Active) return false;
         if (next.IsDebris || next.Condition == HullCondition.Destroyed) { Refuse($"{vesselName} cannot be flown"); return false; }
         if (Vessel.Mode == VesselMode.Physics && PressureAtm(Vessel) > 0 && Active.Condition != HullCondition.Destroyed) { Refuse("Finish flying through the atmosphere first"); return false; }

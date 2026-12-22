@@ -361,7 +361,7 @@ public sealed partial class CraftAssembly
 
     private SeparationPlan PlanSplit(CraftState state, IReadOnlyList<string> cutIds, IReadOnlyList<string> arm, int firstStage)
     {
-        if (Blueprint.Docks is not null) return PlanDockedSplit(state, cutIds, arm, firstStage, null);
+        if (Blueprint.Docks is not null) return PlanDockedSplit(state, cutIds, arm, firstStage, []);
         var cuts = cutIds.ToHashSet(StringComparer.Ordinal); bool v2 = Blueprint.Version == 2;
         string[] roots = [Blueprint.Parts[0].Id, .. cutIds];
         var owner = new string[_defs.Length];

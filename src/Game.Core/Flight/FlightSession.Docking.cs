@@ -320,11 +320,16 @@ public sealed partial class FlightSession
         Controller.SetMassProperties(vessel, craft.Loadout.Mass(), craft.Loadout.NominalExhaustVelocity);
         Controller.SetAttitude(vessel, (pose.Orientation * seen.FrameOrientation).Normalized(), vessel.Mode == VesselMode.Physics
             ? seen.FrameOrientation.Conjugate().Rotate(pose.AngularVelocityBody) : Vec3d.Zero);
-        Controller.Rename(vessel, name); craft.VesselName = name;
-        for (int i = 0; i < _company.Count; i++) { var c = _company[i]; _company[i] = c with { A = c.A == left ? name : c.A, B = c.B == left ? name : c.B }; }
+        Rename(craft, name);
         Refit(craft); _hold = null; _port = null; Controls.Throttle = 0; Controls.Sas = SasMode.Hold; Plan.Set([]);
         Raise(FlightEventKind.CraftSwitched, name, $"Flying from {name}", data: left);
         UpdateTelemetry(true); return true;
+    }
+
+    private void Rename(FlightCraft craft, string name)
+    {
+        string old = craft.VesselName; Controller.Rename(craft.Vessel, name); craft.VesselName = name;
+        for (int i = 0; i < _company.Count; i++) { var c = _company[i]; _company[i] = c with { A = c.A == old ? name : c.A, B = c.B == old ? name : c.B }; }
     }
 
     // ---- pumps ---------------------------------------------------------

@@ -3637,7 +3637,7 @@ tree there and gives each half its old root and name back.
   day 837.0, some 30 minutes after the window. Dates on offer arrive a day (21,600 s) before that, or
   before the job is due if that is sooner, so no course is ever planned through the window.
 - Cost is the departure alone. Stopping would take the full 10 to 19 km/s of the pass; it used to be priced at 84,886 km/s,
-  because a "low orbit" of a body 0.04 mm across was taken at its word.
+  because a "low orbit" of a body 0.09 mm across was taken at its word.
 - The cheapest way to be there is to stand still just outside Terra's reach until it comes, with 100 to 250 m/s left
   over after escaping. Aiming such a departure does not converge (twelve laps tried), so offers leave
   with at least a fifth of the escape speed. That costs 57 m/s more than the unusable optimum.

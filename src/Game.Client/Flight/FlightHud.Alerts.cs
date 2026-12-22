@@ -24,6 +24,8 @@ internal sealed partial class FlightHud
             _toasts.Add(text, Theme.Accent, Math.Max(7, 3 + text.Length * .065), caption: "News"); return;
         }
         if (e.Kind is FlightEventKind.Touchdown or FlightEventKind.Splashdown && e.Magnitude > 12) { _toasts.Add(text, Theme.Danger, 5); return; }
+        // One of a docked group is gone and the rest flies on; when nothing does, the summary says so.
+        if (e.Kind == FlightEventKind.Destroyed && session.Active.Condition != HullCondition.Destroyed) { _toasts.Add(text, Theme.Danger, 6); return; }
         if (Shown(e.Kind) is { } color) _toasts.Add(text, color, color == Theme.Dim ? 3 : 5);
     }
 
