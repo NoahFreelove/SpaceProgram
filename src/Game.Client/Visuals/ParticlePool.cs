@@ -93,7 +93,7 @@ internal sealed class ParticlePool(int capacity)
                 Vector3 light = sunlight;
                 foreach (ref readonly var glow in glows) { float d = (float)(world - glow.Position).LengthSquared / (glow.Reach * glow.Reach); if (d < 9) light += glow.Color * ((1 - d / 9) / (1 + d * 6)); }
                 // Smoke lit by the exhaust turns warm without passing for flame.
-                light = Vector3.Min(light, new(2.0f, 1.75f, 1.6f));
+                light = Vector3.Min(light, new(3.1f, 2.5f, 2.1f));
                 light = Vector3.Lerp(light, Vector3.One, fire); color = new(color.X * light.X, color.Y * light.Y, color.Z * light.Z, color.W);
             }
             if (p.Streak > 0)

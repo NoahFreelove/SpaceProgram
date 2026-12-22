@@ -214,7 +214,7 @@ internal static partial class CaptureScenes
             for (int i = 0; i < 9000 && !spent; i++) { Ascend(session); if (i > 200 && !session.Active.Engines.Any(e => e.Part.Definition.IsSolid)) session.Stage(); f.FixedTick(); }
             f.Camera.Distance = 62; f.Camera.Yaw = -.5; f.Camera.Pitch = .25; f.Hud.Visible = false;
         }), Fly, 14);
-        yield return new("splashdown", s => StageCraft(s, DropTest, LaunchKind.Descent, 1, t => t.Stage(), f =>
+        yield return new("touchdown", s => StageCraft(s, DropTest, LaunchKind.Descent, 1, t => t.Stage(), f =>
         {
             bool down = false; f.Session.EventRaised += e => down |= e.Kind is FlightEventKind.Splashdown or FlightEventKind.Touchdown;
             for (int i = 0; i < 20000 && !down; i++) f.FixedTick(); f.Camera.Distance = 16; f.Camera.Yaw = -.6; f.Camera.Pitch = .12; f.Hud.Visible = false;

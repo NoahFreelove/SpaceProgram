@@ -17,6 +17,8 @@ namespace Game.Client.Visuals;
 internal sealed class FlightEffects(GameServices services, CraftVisuals craftVisuals) : IDisposable
 {
     internal const int MaxParticles = 6000, MaxDebris = 48;
+    /// <summary>Radiance of white steam in full sun, matched to the clouds behind it.</summary>
+    private const float SteamBrightness = 1.75f;
     private struct Debris { internal Vec3d Position, Velocity, Axis; internal double Angle, Spin, Size, Floor; internal float Age, Life, Heat; internal int Model; internal bool Resting; }
 
     private readonly ParticlePool _pool = new(MaxParticles);
@@ -358,7 +360,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         if (_body is null || _body != session.Vessel.Parent) return;
         double time = session.Clock.CurrentSeconds; Vec3d centre = _body.AbsolutePosition(time); QuatD orientation = Orientation(_body, time); Vec3d relative = session.Telemetry.Position;
         Vector3 sun = EffectLight.Sun(session, _body, relative, time);
-        if (_pool.Count > 0) _pool.Draw(services.Renderer, centre, orientation, lead, sun * .92f, AirVelocity(relative, session.Telemetry.Velocity), session.Telemetry.Velocity, Glows(session, alpha, centre, orientation));
+        if (_pool.Count > 0) _pool.Draw(services.Renderer, centre, orientation, lead, sun * SteamBrightness, AirVelocity(relative, session.Telemetry.Velocity), session.Telemetry.Velocity, Glows(session, alpha, centre, orientation));
         if (_debrisCount > 0) DrawDebris(centre, orientation, lead);
         if (_vapour > .02f || _plasma > .02f) DrawShock(session, alpha, sun);
     }
