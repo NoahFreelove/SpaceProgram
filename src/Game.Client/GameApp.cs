@@ -200,7 +200,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         bool again = _trouble.Happened(); Kept kept = trusted && !again ? Try(() => screen.Keep(true)) : default;
         var ways = new List<WayOn>(); Try(() => { ways.AddRange(screen.WaysOn()); return default; });
         ways.Add(new("Title screen", "Start from the menu", () => { GameFlow.QuitToMenu(_services); return null; })); ways.Add(new("Quit", "Close the game", () => { Exit(); return null; }));
-        var notice = new TroubleNotice(screen.Called, report, kept, again, trusted && !again);
+        var notice = new TroubleNotice(screen.Called, report, kept, again, screen is MainMenuScreen || trusted && !again);
         Try(() => { screen.Dispose(); return default; }); if (_next is { } next) { _next = null; Try(() => { next.Dispose(); return default; }); }
         _keys.Clear(); _services.Ui.Mend(); _services.Audio.SetMood(null); _screen = new TroubleScreen(_services, _context.Gl!, notice, _trouble.Untried(ways), Take);
     }
