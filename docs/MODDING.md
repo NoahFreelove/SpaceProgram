@@ -502,7 +502,7 @@ are measured from that launch site. Anywhere else is "Surface". A longitude rang
 ### `crew`
 
 People for the crew office: `id`, `name`, `role` (`Pilot`, `Engineer`, `Scientist`), `bio`,
-`hireCost`, `level` (0 to 3), `epitaph` for the wall, and a `when` condition. `onStaff` starts them on
+`hireCost`, `level` (0 to 5), `epitaph` for the wall, and a `when` condition. `onStaff` starts them on
 the roster, `character` lets them speak, and `essential` people survive anything. When the named
 candidates run out, walk-ins are made up from the texts `recruit-first-names`, `recruit-last-names`
 and `recruit-bios`, so patch those to add to them.
