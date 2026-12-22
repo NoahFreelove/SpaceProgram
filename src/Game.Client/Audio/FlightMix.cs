@@ -26,6 +26,8 @@ internal readonly record struct FlightSoundState
     public double CameraDistance { get; init; }
     public double StageFuelFraction { get; init; }
     public bool RcsFiring { get; init; }
+    /// <summary>Propellant is being pumped between docked craft.</summary>
+    public bool Pumping { get; init; }
     public bool Landed { get; init; }
     public bool Interior { get; init; }
     public bool Destroyed { get; init; }
@@ -47,7 +49,7 @@ internal readonly record struct FlightSoundState
             AirDensity = t.AirDensity, Mach = t.Mach, DynamicPressure = t.DynamicPressure, HeatFlux = t.HeatFlux, GForce = t.GForce,
             AltitudeTerrain = t.AltitudeTerrain, VerticalSpeed = t.VerticalSpeed, CameraDistance = cameraDistance, Interior = interior,
             StageFuelFraction = t.StageFuelCapacityKg > 0 ? t.StageFuelKg / t.StageFuelCapacityKg : 1,
-            RcsFiring = session.Active.Jets.Count > 0, Stress = t.Stress, Body = t.BodyName, Canopy = session.Parachutes is { Open: > 0 },
+            RcsFiring = session.Active.Jets.Count > 0, Pumping = session.Transfer is not null, Stress = t.Stress, Body = t.BodyName, Canopy = session.Parachutes is { Open: > 0 },
             Landed = t.Mode == Engine.Sim.VesselMode.Landed, Destroyed = t.Condition == HullCondition.Destroyed, Position = t.Position,
         };
     }
@@ -92,7 +94,7 @@ internal static class FlightMix
     internal static readonly IReadOnlyList<string> Loops =
     [
         "engine.sub", "engine.roar", "engine.crackle", "engine.whine", "engine.cluster", "engine.solid", "engine.hull",
-        "aero.wind", "aero.buffet", "aero.reentry", "aero.canopy", "rcs.jet", "ambient.breeze", "ambient.cabin",
+        "aero.wind", "aero.buffet", "aero.reentry", "aero.canopy", "rcs.jet", "pump.run", "ambient.breeze", "ambient.cabin",
     ];
 
     /// <summary>Loudness of a thrust level. Real engines span 40 dB between the smallest and the largest;
@@ -129,6 +131,7 @@ internal static class FlightMix
 
         var own = SoundPath.Own(s.AirDensity, s.CameraDistance, s.Interior);
         Set("rcs.jet", s.RcsFiring && !s.Destroyed ? own.Gain * Dsp.Gain(-8) : 0, own.Cutoff * 1.6);
+        Set("pump.run", s.Pumping && !s.Destroyed ? own.Gain * Dsp.Gain(-6) : 0, own.Cutoff * 2);
         double low = Dsp.Smoothstep(1800, 30, s.AltitudeTerrain) * Math.Min(1, s.AirDensity / SoundPath.SeaLevelDensity);
         Set("ambient.breeze", s.Interior ? low * .2 : low * (1 - .8 * Math.Min(1, wind * 3)), s.Interior ? 500 : 12000);
         Set("ambient.cabin", s.Interior && !s.Destroyed ? 1 : 0, 6000);

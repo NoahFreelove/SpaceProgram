@@ -92,6 +92,17 @@ public class AudioTests(ITestOutputHelper output)
         using var audio = Offline(); audio.SetMood(null); Assert.True(Rms(Fly(audio, State(0, 0), 3).Skip(96000)) < 1e-6);
     }
 
+    [Fact]
+    public void AFuelPumpIsHeardThroughTheHullForAsLongAsItRuns()
+    {
+        using var audio = Offline(); audio.SetMood(null); var idle = State(0, 0); var pumping = idle with { Pumping = true };
+        double running = Rms(Fly(audio, pumping, 3).Skip(96000));
+        double engine = Rms(Fly(audio, State(9e5, 0), 3).Skip(96000)); Fly(audio, idle, 2);
+        Assert.InRange(running / engine, .06, .3); // a hum behind the voices: 24 to 10 dB below a large engine
+        Assert.True(Rms(Fly(audio, idle, 3).Skip(192000)) < running * .01);
+        Assert.Equal(0, FlightMix.Compute(pumping with { CameraDistance = 5000 })["pump.run"].Gain);
+    }
+
     private static float[] Fly(GameAudio audio, FlightSoundState state, double seconds) =>
         Record(audio, seconds, () => audio.Flight(state, new MoodState { Landed = true, InAir = true }, SasMode.Hold, false, "Test", false, false));
 
