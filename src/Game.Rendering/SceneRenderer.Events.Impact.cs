@@ -180,6 +180,6 @@ public sealed partial class SceneRenderer
     private void BindVeil(BodyFrame? body, ShaderProgram program)
     {
         bool cloudy = body?.Look.Clouds is not null && ReferenceEquals(body, _host) && body.AngularPixels > 6; program.Set("uVeiled", cloudy ? 1f : 0);
-        if (cloudy) { _cloudsSmooth.Color!.Bind(3); _cloudsSmooth.Second!.Bind(4); }
+        if (cloudy) { _cloudsShown.Color!.Bind(3); _cloudsShown.Second!.Bind(4); }
     }
 }

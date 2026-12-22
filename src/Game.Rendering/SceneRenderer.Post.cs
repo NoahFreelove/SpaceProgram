@@ -17,7 +17,7 @@ public sealed partial class SceneRenderer
     };
     private QualitySettings Settings => SettingsOf(_quality);
 
-    private RenderTarget _scene = null!, _resolved = null!, _clouds = null!, _cloudsSmooth = null!, _cloudsFar = null!, _cloudsFarSmooth = null!, _shadowTarget = null!;
+    private RenderTarget _scene = null!, _resolved = null!, _clouds = null!, _cloudsSmooth = null!, _cloudsFar = null!, _cloudsFarSmooth = null!, _cloudsShown = null!, _shadowTarget = null!;
     private RenderTarget[] _bloom = [];
     private GpuTexture _exposure = null!;
     private ShaderProgram _resolve = null!, _bloomDown = null!, _bloomUp = null!, _histogram = null!, _expose = null!, _composite = null!;
@@ -41,7 +41,7 @@ public sealed partial class SceneRenderer
         // Clouds are soft, so past about 1080 lines extra rays buy nothing.
         int divisor = _quality == RenderQuality.High && h <= 1100 ? 1 : s.CloudDivisor;
         RenderTarget CloudTarget(int divisor) => new(_gl, Math.Max(1, w / divisor), Math.Max(1, h / divisor), SizedInternalFormat.Rgba16f, second: SizedInternalFormat.R32f);
-        _clouds = CloudTarget(divisor); _cloudsSmooth = CloudTarget(divisor); (_cloudsFar, _cloudsFarSmooth) = divisor > 2 ? (CloudTarget(2), CloudTarget(2)) : (_clouds, _cloudsSmooth);
+        _clouds = CloudTarget(divisor); _cloudsSmooth = CloudTarget(divisor); (_cloudsFar, _cloudsFarSmooth) = divisor > 2 ? (CloudTarget(2), CloudTarget(2)) : (_clouds, _cloudsSmooth); _cloudsShown = _cloudsSmooth;
         _shadowTarget = new(_gl, s.ShadowSize, s.ShadowSize, null, SizedInternalFormat.DepthComponent32f);
         _bloom = new RenderTarget[s.BloomLevels]; for (int i = 0; i < _bloom.Length; i++) _bloom[i] = new(_gl, Math.Max(1, w >> i + 1), Math.Max(1, h >> i + 1), SizedInternalFormat.R11fG11fB10f);
         _framesSinceCut = 0;

@@ -115,6 +115,10 @@ internal static partial class CaptureScenes
         yield return Bolide("8", Struck, 339, -16, 700);
         yield return Bolide("7", Struck, 339, -16, 260);
 
+        // The strike itself as it is lived through, with eyes that need time to adapt: every tick from just before it is drawn.
+        foreach (double after in new[] { .06, .3, 1, 2, 4, 8, 15, 30, 60 }) yield return new("strike-" + after, s => Stage(s, LaunchKind.Pad, "first-light",
+            f => RockAltitude(f) < 1500, f => { f.Hud.Visible = false; Look(f, 327, -7, 75); }, moment: "eve"), Tick, 12 + (int)(after * 50));
+
         CaptureScene Watched(string name, LaunchKind launch, string set, string moment, Func<FlightSession, bool> until, double after = 0, bool prompt = false) =>
             new("watch-" + name, s => Stage(s, launch, set, until, f => { if (prompt) Look(f, 160, 6, 60); else f.WatchEvent(); }, set == "visitor"
                 ? 100 : 1, moment, after), Tick, 24);

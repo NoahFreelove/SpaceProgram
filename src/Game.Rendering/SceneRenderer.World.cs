@@ -154,7 +154,7 @@ public sealed partial class SceneRenderer
             {
                 _timers.Begin("air"); DrawAir(body, _scene);
             }
-            if (body.Look.Clouds is not null && body.AngularPixels > 6 && Has(LandscapeFeatures.Clouds)) { _timers.Begin("clouds"); bool far = body.Altitude > body.Instance.Radius * CloudsFar; DrawClouds(body, far ? _cloudsFar : _clouds, far ? _cloudsFarSmooth : _cloudsSmooth, _scene); }
+            if (body.Look.Clouds is not null && body.AngularPixels > 6 && Has(LandscapeFeatures.Clouds)) { _timers.Begin("clouds"); bool far = body.Altitude > body.Instance.Radius * CloudsFar; _cloudsShown = far ? _cloudsFarSmooth : _cloudsSmooth; DrawClouds(body, far ? _cloudsFar : _clouds, _cloudsShown, _scene); }
             if (ringed) { BindBody(body); _timers.Begin("rings"); DrawRing(1); }
             if (rubble) DrawRubbleRing(body, 1);
         }
