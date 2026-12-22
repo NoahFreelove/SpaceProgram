@@ -133,7 +133,7 @@ public static class ContentValidation
             foreach (string q in (when.Min?.Keys ?? Enumerable.Empty<string>()).Concat(when.Max?.Keys ?? Enumerable.Empty<string>()))
                 if (!Condition.Quantities.Contains(q) && !Statistics.Contains(q)) Report(category, id, Missing("quantity", q, Condition.Quantities.Concat(Statistics)));
             foreach (string f in when.Flags?.Keys ?? Enumerable.Empty<string>())
-                if (!_setFlags.Contains(f) && !f.StartsWith("lost.", StringComparison.Ordinal)) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
+                if (!_setFlags.Contains(f) && !((f.StartsWith("lost.", StringComparison.Ordinal) || f.StartsWith("found.", StringComparison.Ordinal)) && KnownBody(f[(f.IndexOf('.') + 1)..]))) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
             if (when.Aboard is { } person && !campaign.Crew.ContainsKey(person)) Report(category, id, Missing("crew member", person, campaign.Crew.Keys));
             if (when.Subject is not { } subject || trigger is null) return;
             IEnumerable<string>? known = trigger switch

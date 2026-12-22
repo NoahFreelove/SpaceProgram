@@ -115,13 +115,15 @@ public sealed class CampaignRulesTests
         const string Missions = """
             [ { "id": "watch", "title": "Watch", "giver": "okafor", "briefing": [ "x" ], "onAccept": [ { "type": "startEvents", "id": "snap" } ], "objectives": [ { "type": "witness", "event": "rime-breaks" } ] },
               { "id": "visit", "title": "Visit", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "reach", "body": "Rime" } ] },
-              { "id": "too-late", "title": "Too Late", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "land", "body": "rime" } ] } ]
+              { "id": "too-late", "title": "Too Late", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "land", "body": "rime" } ] },
+              { "id": "piece", "title": "Piece", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "land", "body": "rime minor" } ] } ]
             """;
-        var c = Ready(Campaign.New(With(("missions/test.json", Missions), ("events/snap.json", Events)))); c.Accept("watch"); c.Accept("visit");
+        var c = Ready(Campaign.New(With(("missions/test.json", Missions), ("events/snap.json", Events)))); c.Accept("watch"); c.Accept("visit"); Assert.DoesNotContain(c.AvailableMissions, m => m.Id == "piece");
         var s = Orbit(c); int bodies = s.System.Bodies.Count; Run(c, s, 4);
         Assert.Equal(bodies, s.System.Bodies.Count); Assert.DoesNotContain(s.System.Bodies, b => b.Name == "Rime");
         Assert.Contains("watch", c.State.Completed.Keys); Assert.Equal("true", c.State.Flags["lost.Rime"]);
         Assert.DoesNotContain("visit", c.State.Active.Keys); Assert.DoesNotContain(c.AvailableMissions, m => m.Id is "visit" or "too-late");
+        Assert.Equal("true", c.State.Flags["found.Rime Minor"]); Assert.Contains(c.AvailableMissions, m => m.Id == "piece");
         // Nobody puts the moon back together between flights.
         c.EndFlight(s); c.AdvanceTime(Units.DaySeconds); s = Orbit(c); Assert.DoesNotContain(s.System.Bodies, b => b.Name == "Rime"); Assert.Contains(s.System.Bodies, b => b.Name == "Rime Minor");
     }

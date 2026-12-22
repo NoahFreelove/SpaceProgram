@@ -133,7 +133,7 @@ public sealed partial class Campaign
         _phases = session.Bodies.Events?.States.Select(s => s.Phase).ToArray() ?? [];
         foreach (var e in session.Bodies.Events?.States ?? []) if (e.Phase == ScenarioEventPhase.Resolved) State.Flags["seen." + e.Id] = "true";
         foreach (string gone in Content.BodyNames.Where(n => session.System.Bodies.All(b => b.Name != n))) Lose(gone);
-        CloseEventSets(session); _generation = session.Bodies.Generation; _bodies = session.System.Bodies.Select(b => b.Name).ToArray();
+        CloseEventSets(session); _generation = session.Bodies.Generation; _bodies = session.System.Bodies.Select(b => b.Name).ToArray(); Find(_bodies);
         CountCraters(session); _wasLanded = session.Telemetry.Mode == VesselMode.Landed; _wasAt = session.Vessel.Parent.Name;
         _wasAbove = session.Telemetry.AltitudeDatum > _facts.AtmosphereTop; Record.Bodies.Add(_wasAt);
     }
@@ -234,6 +234,7 @@ public sealed partial class Campaign
             _generation = session.Bodies.Generation;
             var now = session.System.Bodies.Select(b => b.Name).ToArray();
             foreach (string gone in _bodies.Except(now)) { Lose(gone); Signal("bodyLost", gone); }
+            Find(now);
             _bodies = now;
         }
     }

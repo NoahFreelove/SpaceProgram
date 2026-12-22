@@ -89,7 +89,11 @@ public sealed partial class Campaign
     private bool IsOpen(Mission m) => !State.Active.ContainsKey(m.Id) && !State.Closed.Contains(m.Id) && (m.Repeatable || !State.Completed.ContainsKey(m.Id))
         && m.Bodies.All(Reachable) && (State.Opened.Contains(m.Id) || !m.Json.Hidden && m.Act <= State.Act && (m.Requires?.Holds(State, TriggerContext.About("")) ?? true));
 
-    private bool Reachable(string body) => Content.HasBody(body) && State.Flag("lost." + Content.BodyName(body)) != "true";
+    private bool Reachable(string body) => (Content.HasBody(body) || Known("found.", body)) && !Known("lost.", body);
+    private bool Known(string prefix, string body) => State.Flags.Keys.Any(k => k.Length == prefix.Length + body.Length && k.StartsWith(prefix, StringComparison.Ordinal) && k.EndsWith(body, StringComparison.OrdinalIgnoreCase));
+    /// <summary>Notes bodies that events have added to the system, so that missions can be flown to them.</summary>
+    private void Find(IEnumerable<string> bodies)
+    { foreach (string b in bodies) if (!Content.HasBody(b) && State.Flags.TryAdd("found." + b, "true")) Changed(); }
 
     public void Accept(string id)
     {
