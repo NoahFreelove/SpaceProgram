@@ -72,7 +72,7 @@
     ],
     "bonus": [ { "objective": { "type": "science", "experiment": "surface-sample", "body": "Luna", "recovered": true, "text": "Bring home a piece of Luna" }, "reward": { "science": 25, "reputation": 4 } } ],
     "onComplete": [ { "type": "setFlag", "name": "walked-on-luna" } ],
-    "estimate": { "deltaV": 6700, "crew": 1, "hint": "Getting off Luna takes about 650 m/s and coming home another 300, so work out the ascent first and build downwards from there. The sample kit is in the parts list (F). The stock craft Lunar Ferry has made the trip." }
+    "estimate": { "deltaV": 6700, "crew": 1, "hint": "Getting off Luna takes about 650 m/s and coming home another 300, so work out the ascent first and build downwards from there. The sample kit is in the science panel (B). The stock craft Lunar Ferry has made the trip." }
   },
   {
     "id": "weather-station", "title": "Weather Station", "kind": "Story", "act": 2, "order": 60, "giver": "halloran",
@@ -128,7 +128,7 @@
       { "type": "science", "experiment": "long-exposure", "body": "Luna", "situation": "landed", "text": "Take the long exposure" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-found" } ],
-    "estimate": { "deltaV": 5800, "hint": "The far side is out of radio sight, so open the panels (O) and lower the legs (G) before you go round. Once it is standing, start the camera from the parts list (F)." }
+    "estimate": { "deltaV": 5800, "hint": "The far side is out of radio sight, so open the panels (O) and lower the legs (G) before you go round. Once it is standing, take the long exposure from the science panel (B)." }
   },
   {
     "id": "what-to-say", "title": "What to Say, and When", "kind": "Story", "act": 2, "order": 90, "giver": "okafor", "autoAccept": true,

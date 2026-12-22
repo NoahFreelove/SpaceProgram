@@ -4,7 +4,7 @@
     "summary": "Photograph the company the Visitor keeps.",
     "briefing": [
       "It weighs half what Terra does and it's about as wide as a hair. I can't photograph a hair at four hundred million kilometres. But it's still got its flock, those fourteen specks, and I can count those.",
-      "I need a long exposure from high up, clear of Terra's glare. Get above two thousand kilometres, turn off anything that shines (U for the lamps), and start the camera from the parts list (F)."
+      "I need a long exposure from high up, clear of Terra's glare. Get above two thousand kilometres, turn off anything that shines (U for the lamps), and open the shutter from the science panel (B)."
     ],
     "debrief": [ "Eleven. There were fourteen in the spring. And in the middle, where they're all going round, nothing. A really clean nothing. I had it printed the size of the wall, and I've had to ask people to stop touching the middle." ],
     "advance": { "funds": 5000 }, "reward": { "funds": 14000, "science": 90, "reputation": 8 },
@@ -64,7 +64,7 @@
     "summary": "Land on Luna's trailing side and listen to the ground.",
     "briefing": [
       "She goes round with one shoulder always in front. So there is always a back, and in the middle of the back, on the equator at ninety degrees east, is a flat place. I call it the Heel. That is where you push from.",
-      "But I will not bolt the biggest machine I ever made to a floor I have not knocked on. Take a seismometer. Land by the Heel, start it from the parts list (F), and let it listen. If she is cracked under there we would not be pushing her, we would be splitting her."
+      "But I will not bolt the biggest machine I ever made to a floor I have not knocked on. Take a seismometer. Land by the Heel, start it from the science panel (B), and let it listen. If she is cracked under there we would not be pushing her, we would be splitting her."
     ],
     "debrief": [ "Eleven kilometres down and not one crack. I have moored ships to worse. All right! Now I build it, and you find the money, and neither of us tells the other how it is going." ],
     "advance": { "funds": 12000 }, "reward": { "funds": 18000, "science": 60, "reputation": 6 },
@@ -224,7 +224,7 @@
     ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-met" }, { "type": "setFlag", "name": "window-flown" } ],
     "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
-    "estimate": { "deltaV": 5500, "hint": "The stock craft Long Letter has the legs for it. It goes by at ten kilometres a second, so come in at low warp with the parts list (F) already open." }
+    "estimate": { "deltaV": 5500, "hint": "The stock craft Long Letter has the legs for it. It goes by at ten kilometres a second, so come in at low warp with the science panel (B) already open." }
   },
 
   {
