@@ -166,7 +166,7 @@ public sealed class CampaignRulesTests
         string goal = "\"objectives\": [ { \"type\": \"altitude\", \"min\": 1000 } ]";
         var c = With("[" + Mission("a-first", goal + ", \"onComplete\": [ { \"type\": \"cancelMission\", \"id\": \"b-second\" } ]") + "," + Mission("b-second", goal) + "]");
         c.Accept("a-first"); c.Accept("b-second"); var s = Orbit(c); Run(c, s, .1);
-        Assert.Contains("a-first", c.State.Completed.Keys); Assert.DoesNotContain("b-second", c.State.Completed.Keys); Assert.Empty(c.State.Active.Keys.Where(k => k == "b-second"));
+        Assert.Contains("a-first", c.State.Completed.Keys); Assert.DoesNotContain("b-second", c.State.Completed.Keys); Assert.DoesNotContain("b-second", c.State.Active.Keys);
     }
 
     [Fact]
