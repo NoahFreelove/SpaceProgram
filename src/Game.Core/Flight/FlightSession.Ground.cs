@@ -41,8 +41,8 @@ public sealed partial class FlightSession
     private static double Gyration(Vessel vessel) => vessel.Inertia is { } i ? (i.Ixx + i.Izz) / 2 / vessel.MassKg : 1;
     private double LowestPoint(Vessel vessel, in Vec3d up)
     {
-        QuatD r = vessel.ParentRelativeAttitude(Clock.CurrentSeconds).Orientation; double lowest = 0;
-        foreach (var p in vessel.GroundContactPoints) lowest = Math.Max(lowest, -Vec3d.Dot(r.Rotate(p - vessel.CenterOfMass), up));
+        Vec3d local = vessel.ParentRelativeAttitude(Clock.CurrentSeconds).Orientation.Conjugate().Rotate(up); double center = Vec3d.Dot(vessel.CenterOfMass, local), lowest = 0;
+        var points = vessel.GroundContactPoints; for (int i = 0; i < points.Count; i++) lowest = Math.Max(lowest, center - Vec3d.Dot(points[i], local));
         return lowest;
     }
 
