@@ -94,7 +94,7 @@ public sealed partial class FlightSession
         if (launch == LaunchKind.Orbit) Controls.Frame = SpeedFrame.Orbit;
         if (eventSet is not null) Bodies.InstallEvents(content.Get<WorldEventSet>("events", eventSet).Build(System));
         StartTick = Clock.TickCount;
-        Look(Active); Controller.Touchdown += OnTouchdown; UpdateTelemetry(true);
+        Look(Active); ListenForWorldEvents(); Controller.Touchdown += OnTouchdown; UpdateTelemetry(true);
     }
 
     /// <summary>Nose up, body +X east and +Z south, so "yaw right" tips a launching rocket east.</summary>
@@ -122,7 +122,7 @@ public sealed partial class FlightSession
         string body = Vessel.Parent.Name; SteerWarp(); var motion = BeforeManeuverTick();
         AppliedWarp = Advance();
         if (Vessel.Parent.Name != body) Raise(FlightEventKind.BodyChanged, Active.VesselName, $"Entered the influence of {Vessel.Parent.Name}", data: Vessel.Parent.Name);
-        CleanUp(AppliedWarp); UpdateTelemetry(); History.Sample(Telemetry, DistanceHome()); AfterManeuverTick(motion); Milestones();
+        ReportWorldEvents(); CleanUp(AppliedWarp); UpdateTelemetry(); History.Sample(Telemetry, DistanceHome()); AfterManeuverTick(motion); Milestones();
         return AppliedWarp;
     }
 
@@ -163,12 +163,17 @@ public sealed partial class FlightSession
     private void LimitWarp(bool thrusting)
     {
         string why = thrusting ? "while the engines are running" : Vessel.Mode == VesselMode.Landed ? "until the craft has stopped moving"
-            : PressureAtm(Vessel) > 0 ? $"in {Vessel.Parent.Name}'s atmosphere" : $"this close to {Vessel.Parent.Name}";
-        RequestedWarp = PhysicsWarpLimit;
+            : PressureAtm(Vessel) > 0 ? $"in {Vessel.Parent.Name}'s atmosphere"
+            : Bodies.NBodyWindows.Count > 0 ? "while worlds pull each other about" : $"this close to {Vessel.Parent.Name}";
+        long limit = CoastLimit(thrusting); if (RequestedWarp <= limit) return;
+        RequestedWarp = limit;
         if (Clock.TickCount - _warpExplained < 250 && Clock.TickCount >= _warpExplained) return;
         _warpExplained = Clock.TickCount;
-        Raise(FlightEventKind.WarpLimited, Active.VesselName, $"Time warp is held at {PhysicsWarpLimit}x {why}", PhysicsWarpLimit);
+        Raise(FlightEventKind.WarpLimited, Active.VesselName, $"Time warp is held at {limit}x {why}", limit);
     }
+    /// <summary>An encounter between bodies integrates every craft for weeks, so a coasting one may go faster.</summary>
+    private long CoastLimit(bool thrusting) => !thrusting && Vessel.Mode == VesselMode.Physics && PressureAtm(Vessel) <= 0 && Bodies.NBodyWindows.Count > 0
+        ? SimulationModeController.MaxPhysicsWarpFactor : PhysicsWarpLimit;
 
     /// <summary>One fully simulated tick of the active craft.</summary>
     private long Step()

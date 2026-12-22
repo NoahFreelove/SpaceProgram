@@ -28,14 +28,41 @@ public sealed partial class EventScenario
         if (type == "spawnIntruder" && !node.TryGetProperty("radiusMeters", out _) && !(node.TryGetProperty("blackHole", out bh) && bh.ValueKind == JsonValueKind.True)) Fail("Supply radiusMeters or blackHole:true.");
         if (node.TryGetProperty("mode", out var mode) && mode.ValueKind != JsonValueKind.String) Fail("mode must be text.");
         if (type == "spawnIntruder" && Text(node, "mode") == "nbody" && !node.TryGetProperty("bodies", out _)) Fail("nbody intruder requires explicit bodies.");
+        if (type == "spawnIntruder")
+        {
+            bool aimed = node.TryGetProperty("encounter", out var e), placed = node.TryGetProperty("position", out _), moving = node.TryGetProperty("velocity", out _);
+            if (aimed ? placed || moving : !(placed && moving)) Fail("Give position and velocity, or an encounter instead of both.");
+            if (aimed && e.ValueKind != JsonValueKind.Object) Fail("encounter must be an object.");
+            else if (aimed)
+            {
+                Properties(e, "body afterSeconds missDistance semiMajorAxis approachAngleDegrees inclinationDegrees phaseDegrees", path + "/encounter", error);
+                if (string.IsNullOrWhiteSpace(Text(e, "body"))) Fail("encounter needs the body to pass.");
+                foreach (string key in new[] { "afterSeconds", "missDistance", "semiMajorAxis" }) Num(e, key, double.Epsilon, 1e20);
+                foreach (string key in new[] { "approachAngleDegrees", "inclinationDegrees" }) if (e.TryGetProperty(key, out _)) Num(e, key, -80, 80);
+                if (e.TryGetProperty("phaseDegrees", out _)) Num(e, "phaseDegrees", 0, 360);
+            }
+        }
         if (type == "spawnImpactor")
-        { Num(node, "impactLatitude", -90, 90); Num(node, "impactLongitude", -180, 180); }
+        {
+            Num(node, "impactLatitude", -90, 90); Num(node, "impactLongitude", -180, 180);
+            bool angled = node.TryGetProperty("entryAngleDegrees", out _), headed = node.TryGetProperty("headingDegrees", out _);
+            if (angled != headed) Fail("entryAngleDegrees and headingDegrees go together.");
+            if (angled) { Num(node, "entryAngleDegrees", 5, 85); if (headed) Num(node, "headingDegrees", 0, 360); }
+        }
         if (type == "spawnDebris")
         {
             Num(node, "particleCount", 1, BodyStateController.MaxDebrisParticles, true);
             if (node.TryGetProperty("maxInclination", out _)) Num(node, "maxInclination", 0, Math.PI);
             if (NumberSafe(node, "minPeriapsis") >= NumberSafe(node, "maxApoapsis")) Fail("minPeriapsis must be below maxApoapsis.", "event-invalid-number");
         }
+        if (type == "addCrater")
+        {
+            bool where = node.TryGetProperty("direction", out _), who = node.TryGetProperty("impactor", out _);
+            int sizes = new[] { "radiusMeters", "depthMeters", "rimHeightMeters" }.Count(k => node.TryGetProperty(k, out _));
+            if (where == who) Fail("Give either a direction or the impactor that makes the crater.");
+            if (sizes != 3 && !(who && sizes == 0)) Fail("Give radiusMeters, depthMeters and rimHeightMeters; only an impactor's crater may leave all three out.");
+        }
+        if (type == "removeBody" && node.TryGetProperty("onlyIfUnbound", out var unbound) && unbound.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) Fail("onlyIfUnbound must be boolean.");
         if (type == "addCrater" && node.TryGetProperty("direction", out var direction) && direction.ValueKind == JsonValueKind.Array && direction.GetArrayLength() == 3 && direction.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double n) && double.IsFinite(n)))
             if (Math.Abs(Vector(node, "direction").Length - 1) > 1e-10) Fail("Crater direction must be a unit vector.", "event-invalid-number");
         if (type == "setAtmosphere" && node.TryGetProperty("atmosphere", out var a))
@@ -51,6 +78,7 @@ public sealed partial class EventScenario
         if (node.TryGetProperty("removeDebrisFields", out var fields) && (fields.ValueKind != JsonValueKind.Array || fields.GetArrayLength() > 32 || fields.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(v.GetString())))) Fail("removeDebrisFields must list at most 32 field names.");
         if (type == "disrupt")
         {
+            if (node.TryGetProperty("settled", out var settled) && settled.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) Fail("settled must be boolean.");
             Num(node, "debrisParticles", 4, BodyStateController.MaxDebrisParticles, true);
             if (node.TryGetProperty("bandHalfWidthFraction", out _)) Num(node, "bandHalfWidthFraction", double.Epsilon, 1 - 1e-15);
             if (!node.TryGetProperty("fragments", out var fragments)) return;

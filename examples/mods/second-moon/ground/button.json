@@ -1,0 +1,4 @@
+// What science calls the ground. The last rule has no conditions, so every spot has a name.
+{ "id": "button", "body": "Button",
+  "rules": [ { "id": "rubble", "name": "Loose Rubble" } ],
+  "regions": [ { "name": "The Thread Side", "west": -90, "east": 90 }, { "name": "The Shank" } ] }

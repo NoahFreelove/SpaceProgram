@@ -108,7 +108,7 @@ public sealed partial class FlightSession
     {
         get
         {
-            if (Bodies.NBodyWindows.Count > 0) return (PhysicsWarpLimit, "bodies are colliding nearby");
+            if (Bodies.NBodyWindows.Count > 0) return (CoastLimit(Active.Engines.Count > 0), "worlds are pulling each other about");
             if (Vessel.Mode == VesselMode.Landed) return Controls.Throttle > 0 && CanLiftOff() ? (PhysicsWarpLimit, "engines running") : (WarpSteps[^1], null);
             if (Active.Engines.Count > 0) return (PhysicsWarpLimit, "engines running");
             double radius = Vessel.ParentRelativeState(Clock.CurrentSeconds).Position.Length;

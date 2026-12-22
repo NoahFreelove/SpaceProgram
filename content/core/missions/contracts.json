@@ -1,0 +1,167 @@
+[
+  {
+    "id": "airshow", "title": "Airshow at {town.name}", "kind": "Contract", "giver": "pell", "act": 1, "offerDays": 40, "deadlineDays": 60, "weight": 1.2,
+    "requires": { "missions": ["first-hop"] },
+    "vary": {
+      "altitude": { "min": 1500, "max": 5000, "step": 500, "funds": 150 },
+      "town": [ { "name": "Lower Pinnock", "line": "They have bunting." }, { "name": "Cold Ashby", "line": "It will rain. It always rains. They come anyway." }, { "name": "Port Sorrow", "line": "There is a man with goats who has asked for a seat near the front." }, { "name": "St Orrin", "line": "The mayor will make a speech. Please launch during it." } ]
+    },
+    "summary": "Fly high and loud, then land politely.",
+    "briefing": [ "{town.name} would like a rocket for the summer fair. Up to {altitude:distance}, visible from the car park, and down again without landing on anyone. {town.line}" ],
+    "debrief": [ "Standing ovation. A child has written to ask if you do birthdays. I said I would ask." ],
+    "advance": { "funds": 800 }, "reward": { "funds": 3500, "reputation": 2 }, "penalty": { "funds": 800, "reputation": 1 },
+    "objectives": [ { "type": "sequence", "of": [ { "type": "altitude", "min": "{altitude}", "body": "Terra" }, { "type": "return" } ], "text": "Up to {altitude:distance} and back in one piece" } ],
+    "estimate": { "deltaV": 700, "hint": "The crowd is close. So is the fence." }
+  },
+  {
+    "id": "sounding", "title": "Sounding Rocket {batch}", "kind": "Contract", "giver": "ostrander", "act": 1, "offerDays": 40, "deadlineDays": 80, "weight": 1.2,
+    "requires": { "missions": ["sound-barrier"] },
+    "vary": { "altitude": { "min": 30000, "max": 110000, "step": 10000, "funds": 350, "science": 0.5 }, "batch": [ "Eleven", "Twelve", "Fourteen", "Fifteen (Revised)", "Sixteen, Again" ] },
+    "summary": "Carry instruments up for the Ostrander Institute.",
+    "briefing": [ "The Institute requires readings at {altitude:distance}. My assistant has drawn up a list of precautions, nineteen pages, which I trust you will read more carefully than you read the last one." ],
+    "debrief": [ "The readings are adequate. I shall be presenting them as mine, which is customary." ],
+    "advance": { "funds": 1200 }, "reward": { "funds": 4000, "science": 4, "reputation": 1 }, "penalty": { "funds": 1500, "reputation": 2 },
+    "objectives": [ { "type": "crew", "max": 0 }, { "type": "altitude", "min": "{altitude}", "body": "Terra" } ],
+    "estimate": { "deltaV": 1900, "hint": "Straight up. Nothing about this one needs to be clever." }
+  },
+  {
+    "id": "parcel", "title": "Parcel for {town.name}", "kind": "Contract", "giver": "hollis", "act": 1, "offerDays": 30, "deadlineDays": 60,
+    "requires": { "missions": ["bring-it-back"] },
+    "vary": {
+      "town": [
+        { "name": "Port Sorrow", "latitude": 3, "longitude": -122, "funds": 0 },
+        { "name": "Carrow Light", "latitude": -6, "longitude": -112, "funds": 2500 },
+        { "name": "the Eastern Depot", "latitude": 0, "longitude": -95, "funds": 5000 },
+        { "name": "St Orrin", "latitude": 9, "longitude": -70, "funds": 9000 }
+      ],
+      "goods": [ "a cello", "nine dozen eggs, fresh, and I mean when they arrive", "one gearbox, for a very unhappy ferry", "a wedding cake in four sections", "somebody's grandmother's piano stool" ]
+    },
+    "summary": "Point-to-point freight, by rocket.",
+    "briefing": [ "Got {goods}. Wants to be in {town.name} by the weekend. Road's out, rail's a joke. You go up and you come down; seems to me you could come down there. Forty kilometres either side is fine, I'll send my eldest with the van." ],
+    "debrief": [ "Signed for. Customer says it was warm. I said that's extra." ],
+    "advance": { "funds": 2000 }, "reward": { "funds": 7000, "reputation": 2 }, "penalty": { "funds": 3000, "reputation": 2 },
+    "objectives": [ { "type": "land", "body": "Terra", "maxSpeed": 12, "place": { "name": "{town.name}", "latitude": "{town.latitude}", "longitude": "{town.longitude}", "radius": 40000 } } ],
+    "estimate": { "deltaV": 2600, "hint": "A lob, not an orbit. Pick the angle, then trim the landing point with the engine while you coast." }
+  },
+  {
+    "id": "relay", "title": "Channel {channel}", "kind": "Contract", "giver": "quayle", "act": 1, "offerDays": 50, "deadlineDays": 120, "weight": 1.3,
+    "requires": { "missions": ["sideways"] },
+    "vary": { "altitude": { "min": 100000, "max": 700000, "step": 50000, "funds": 500 }, "channel": [ "Four", "Seven", "Nine", "Eleven" ], "show": [ "'The Lamplighters', series six", "the snooker", "a cookery programme whose host refuses to use recipes", "all-night weather, which rates better than you would think" ] },
+    "summary": "Put a relay satellite in a circular orbit.",
+    "briefing": [ "Darling, I need a transmitter at {altitude:distance}, in a nice round orbit, before the autumn schedule. It is carrying {show}. If it wobbles, the picture wobbles, and then my telephone rings, and then yours does." ],
+    "debrief": [ "Crystal clear. I can see the dandruff. Same again next season." ],
+    "advance": { "funds": 3000 }, "reward": { "funds": 9000, "reputation": 3 }, "penalty": { "funds": 3000, "reputation": 3 },
+    "objectives": [ { "type": "crew", "max": 0 }, { "type": "orbit", "body": "Terra", "minPeriapsis": "{altitude}", "maxEccentricity": 0.03, "text": "A circular orbit of Terra, all of it above {altitude:distance} (eccentricity 0.03 or less)" } ],
+    "estimate": { "deltaV": 3900, "hint": "Raise the high point first, then burn there until the low point meets it." }
+  },
+  {
+    "id": "over-the-pole", "title": "Sheet {sheet}: Approximately", "kind": "Contract", "giver": "adeyemi", "act": 1, "offerDays": 50, "deadlineDays": 120,
+    "requires": { "missions": ["sideways"] },
+    "vary": { "inclination": { "min": 50, "max": 90, "step": 10, "funds": 1200, "science": 1 }, "sheet": [ "14", "22", "37", "41, North Inset", "58" ] },
+    "summary": "A steep survey orbit over the parts nobody has measured.",
+    "briefing": [ "Sheet {sheet} still says 'here the coast is believed to continue'. I inherited that. I would rather not pass it on. An orbit inclined at least {inclination} degrees will cross it several times a day." ],
+    "debrief": [ "The coast does continue, but in the other direction. There is a village on it. They were surprised to hear about us, too." ],
+    "advance": { "funds": 3000 }, "reward": { "funds": 9500, "science": 8, "reputation": 3 }, "penalty": { "funds": 3000, "reputation": 2 },
+    "objectives": [ { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "minInclination": "{inclination}", "maxInclination": 130 } ],
+    "estimate": { "deltaV": 3900, "hint": "Set the heading at launch. Turning an orbit afterwards costs more than the rocket did." }
+  },
+  {
+    "id": "lunch-in-orbit", "title": "Lunch in Orbit for {guest.name}", "kind": "Contract", "giver": "pell", "act": 1, "offerDays": 40, "deadlineDays": 120,
+    "requires": { "missions": ["somebody-in-it"] },
+    "vary": {
+      "seconds": { "min": 2400, "max": 9600, "step": 1200, "funds": 500 },
+      "guest": [
+        { "name": "a Lady Ermintrude Vause", "note": "She is ninety-one and has outlived two of her doctors. She would like the window." },
+        { "name": "the Brothers Achterberg", "note": "They have not spoken to each other since the sale of the brewery. They have asked for seats together." },
+        { "name": "a Mr Smith", "note": "It is plainly not Mr Smith. We are all to be very good about it." },
+        { "name": "the winner of a raffle", "note": "She thought it was for a ham." }
+      ]
+    },
+    "summary": "A comfortable crewed orbit, and a gentle ride home.",
+    "briefing": [ "I have {guest.name} for lunch in orbit, {seconds:duration} at least, and home for tea. {guest.note} One of your people must fly it. Not too rough on the way, if it can be managed." ],
+    "debrief": [ "They cried. They all cry. I have the photographs, and I look at them more than I ought to, for a man who sells the tickets." ],
+    "advance": { "funds": 6000 }, "reward": { "funds": 13500, "reputation": 4 }, "penalty": { "funds": 6000, "reputation": 5 },
+    "objectives": [
+      { "type": "crew", "min": 1 },
+      { "type": "sequence", "text": "Lunch, then home", "of": [
+        { "type": "hold", "seconds": "{seconds}", "condition": { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 }, "text": "Stay in orbit for {seconds:duration}" },
+        { "type": "return", "maxSpeed": 10 } ] }
+    ],
+    "bonus": [ { "objective": { "type": "never", "condition": { "type": "measure", "field": "gForce", "min": 6 }, "text": "Never pull more than 6 g" }, "reward": { "funds": 2500, "reputation": 1 } } ],
+    "estimate": { "deltaV": 3900, "crew": 1, "hint": "They will remember the landing. So will their solicitors." }
+  },
+  {
+    "id": "thrift", "title": "An Exercise in Thrift", "kind": "Contract", "giver": "pemberton-ash", "act": 1, "offerDays": 40, "deadlineDays": 80, "weight": 0.7,
+    "requires": { "missions": ["sideways"] },
+    "vary": { "cost": { "min": 5500, "max": 8500, "step": 500, "funds": -400 } },
+    "summary": "Reach orbit on a budget.",
+    "briefing": [ "Administrator, I have been going through the invoices. I put it to you, as a purely intellectual matter, that an object could be placed in orbit for {cost} crowns or less. The Treasury will match my curiosity with money. I would enjoy being right." ],
+    "debrief": [ "I have had the receipt framed. It hangs beside my certificate, slightly higher." ],
+    "advance": { "funds": 1500 }, "reward": { "funds": 8000, "reputation": 4 }, "penalty": { "funds": 1000, "reputation": 1 },
+    "objectives": [ { "type": "limit", "cost": "{cost}" }, { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 } ],
+    "estimate": { "deltaV": 3500, "hint": "Small things go to orbit cheaply. Leave out everything that is not propellant." }
+  },
+  {
+    "id": "bench-test", "title": "Bench Test, Without the Bench", "kind": "Contract", "giver": "varga", "act": 1, "offerDays": 40, "deadlineDays": 80,
+    "requires": { "missions": ["seventy-kilometres"] },
+    "vary": { "low": { "min": 10000, "max": 30000, "step": 5000, "funds": 300 }, "speed": { "min": 500, "max": 1000, "step": 100, "funds": 400 } },
+    "summary": "Run an engine in exact conditions.",
+    "briefing": [ "There is a note in this engine I do not like. A sort of B flat. On the bench it goes away, naturally, because it is a coward. I need it burning above {low:distance}, still inside the air, at {speed:speed} or more, throttle at least half." ],
+    "debrief": [ "B flat, clear as day. It is the turbopump, it is lonely, I have added a bracket. No charge for the bracket." ],
+    "advance": { "funds": 2000 }, "reward": { "funds": 5500, "science": 6, "reputation": 1 }, "penalty": { "funds": 1000 },
+    "objectives": [ { "type": "together", "text": "Burn at half throttle or more between {low:distance} and 70 km, at {speed:speed} or faster", "of": [
+      { "type": "altitude", "min": "{low}", "max": 70000, "body": "Terra" }, { "type": "speed", "min": "{speed}" }, { "type": "measure", "field": "throttle", "min": 0.5 }, { "type": "measure", "field": "thrust", "min": 1 } ] } ],
+    "estimate": { "deltaV": 1900, "hint": "Straight up at full throttle passes through these conditions on its own, if it is quick enough." }
+  },
+  {
+    "id": "long-arc", "title": "The Long Arc", "kind": "Contract", "giver": "quayle", "act": 2, "offerDays": 50, "deadlineDays": 120,
+    "vary": { "apoapsis": { "min": 3000000, "max": 9000000, "step": 1000000, "funds": 600 } },
+    "summary": "A long, stretched orbit for the northern transmitters.",
+    "briefing": [ "The north gets nothing but snow, and they write to me about it, in green ink. I want something that hangs about: out past {apoapsis:distance} at the far end and tipped over at sixty degrees. Then it loiters above them half the day. Like an aunt." ],
+    "debrief": [ "The north has pictures. The letters have not stopped. They are now about the programmes." ],
+    "advance": { "funds": 5000 }, "reward": { "funds": 17000, "reputation": 4 }, "penalty": { "funds": 5000, "reputation": 3 },
+    "objectives": [ { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "minApoapsis": "{apoapsis}", "minInclination": 60, "maxInclination": 120 } ],
+    "estimate": { "deltaV": 4700, "hint": "Launch on the right heading, then one long burn at the low point." }
+  },
+  {
+    "id": "luna-freight", "title": "Luna, Care Of", "kind": "Contract", "giver": "hollis", "act": 2, "offerDays": 60, "deadlineDays": 200,
+    "requires": { "missions": ["soft-hands"] },
+    "vary": { "goods": [ "forty kilos of post", "a replacement stove door", "one houseplant, live", "a crate marked PERSONAL, and I didn't ask" ], "speed": { "min": 5, "max": 10, "step": 1, "funds": -1200 } },
+    "summary": "Deliver to Luna, gently.",
+    "briefing": [ "Got {goods} for Luna. Address just says 'the hut' or 'near it'. Set it down at {speed} metres a second or under, no more, it's marked fragile and I marked it. My youngest wants to know if there's a signature. I said leave it with a neighbour." ],
+    "debrief": [ "Delivered. That's every address on two worlds now. I've had the vans repainted." ],
+    "advance": { "funds": 9000 }, "reward": { "funds": 32000, "reputation": 5 }, "penalty": { "funds": 8000, "reputation": 4 },
+    "objectives": [ { "type": "land", "body": "Luna", "maxSpeed": "{speed}" } ],
+    "estimate": { "deltaV": 5800, "hint": "The last fifty metres are the whole contract." }
+  },
+  {
+    "id": "institute-core", "title": "A Specimen for the Institute", "kind": "Contract", "giver": "ostrander", "act": 2, "offerDays": 60, "deadlineDays": 200,
+    "requires": { "missions": ["cass-down-there"] },
+    "vary": { "biome": [ { "name": "Near Side", "funds": 0 }, { "name": "Far Side", "funds": 5000 }, { "name": "North Polar Cap", "funds": 9000 }, { "name": "South Polar Cap", "funds": 9000 } ] },
+    "summary": "A Luna sample, returned.",
+    "briefing": [ "The Institute's display case for Luna contains a card reading 'on loan'. It has read this for two years, and nobody has asked, but I live in dread. One surface sample from the {biome.name}, returned to me intact." ],
+    "debrief": [ "It is smaller than I had led people to believe. I have ordered a larger magnifying glass for the case." ],
+    "advance": { "funds": 18000 }, "reward": { "funds": 48000, "science": 15, "reputation": 5 }, "penalty": { "funds": 15000, "reputation": 4 },
+    "objectives": [ { "type": "science", "experiment": "surface-sample", "body": "Luna", "biome": "{biome.name}", "recovered": true } ],
+    "estimate": { "deltaV": 7000, "crew": 1, "hint": "Somebody has to be there to pick it up." }
+  },
+  {
+    "id": "far-address", "title": "Forwarding Address: {world.value}", "kind": "Contract", "giver": "hollis", "act": 3, "offerDays": 200, "deadlineDays": 6000,
+    "requires": { "missions": ["postcards-from-rust"] },
+    "vary": {
+      "world": [
+        { "value": "Rust", "line": "Orange, they tell me. So was my first van." },
+        { "value": "Veil", "line": "I'm told it'll melt. It's insured. That's rather the point.", "funds": 5000 },
+        { "value": "Cinder", "line": "Pack it in something shiny.", "funds": 10000, "when": { "missions": ["into-the-kettle"] } },
+        { "value": "Goliath", "line": "No rush. I've told him my granddaughter will sign for it.", "funds": 18000, "when": { "missions": ["the-big-one"] } }
+      ],
+      "sender": [ "a man who won't give his name", "a primary school", "the Guild of Clockmakers", "my sister, who owes somebody" ]
+    },
+    "summary": "Put a small package in orbit around another world.",
+    "briefing": [ "Parcel from {sender}. Addressed to {world.value}, and nothing else on the label but the word 'please'. Into orbit will do; I'm not a monster. {world.line}" ],
+    "debrief": [ "That's the furthest anything of ours has ever gone. I didn't put it on the invoice, but I've been out to look at the sky a couple of times." ],
+    "advance": { "funds": 14000 }, "reward": { "funds": 34000, "science": 20, "reputation": 8 }, "penalty": { "funds": 15000, "reputation": 5 },
+    "objectives": [ { "type": "orbit", "body": "{world.value}" } ],
+    "estimate": { "deltaV": 6200, "hint": "Save something for the far end. Arriving and stopping are separate purchases." }
+  }
+]

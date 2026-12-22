@@ -1,0 +1,4 @@
+// Its page in the planetarium.
+{ "id": "button", "name": "Button", "kind": "Moon",
+  "description": "A captured rock, twenty-eight kilometres across, tumbling slowly around Terra a long way beyond Luna.",
+  "atmosphere": "None, and no prospect of any.", "hazards": ["Jumping"], "remark": "On loan." }

@@ -1,0 +1,63 @@
+{
+  "id": "first-light",
+  "name": "First Light",
+  "world": "sol",
+  "localTime": true,
+  "description": "A ten-megaton bolide crosses the sky over Cape Meridian at dusk and comes down on the empty plain north of the mountains.",
+  "events": [
+    {
+      "id": "first-light",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 9700
+      },
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "First Light",
+          "target": "Terra",
+          "massKg": 2200000000.0,
+          "radiusMeters": 56,
+          "approachSpeed": 6000,
+          "impactLatitude": 5.0,
+          "impactLongitude": -134.76,
+          "startAltitude": 300000,
+          "entryAngleDegrees": 25,
+          "headingDegrees": 339
+        }
+      ]
+    },
+    {
+      "id": "first-light-strike",
+      "triggers": [
+        {
+          "type": "afterEvent",
+          "eventId": "first-light",
+          "delaySeconds": 0
+        },
+        {
+          "type": "onImpact",
+          "target": "Terra",
+          "impactor": "First Light"
+        }
+      ],
+      "effects": [
+        {
+          "type": "addCrater",
+          "target": "Terra",
+          "impactor": "First Light"
+        }
+      ]
+    }
+  ],
+  "headlines": {
+    "first-light": {
+      "text": "Fast mover on the range radar, coming in from the south-east. Look up.",
+      "stopWarp": true
+    },
+    "first-light-strike": {
+      "text": "Impact north of the Meridian range. The Cape has lost four hundred windows and gained a crater to visit.",
+      "stopWarp": false
+    }
+  }
+}

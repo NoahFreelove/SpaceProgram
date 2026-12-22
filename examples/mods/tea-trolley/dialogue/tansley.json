@@ -1,0 +1,12 @@
+[
+  { "id": "tansley-accept", "on": "missionAccepted", "when": { "subject": "a-proper-cup" }, "priority": 3, "exchange": [
+      { "speaker": "varga", "text": "An urn is not a payload." },
+      { "speaker": "tansley", "text": "Then you'll not be wanting any, Tomasz." },
+      { "speaker": "varga", "text": "I will find a bracket." } ] },
+  { "id": "tansley-brewed", "on": "science", "when": { "subject": "brewing" }, "speaker": "tansley", "priority": 2, "cooldown": 300,
+    "say": [ "Lid on. Leave it alone.", "Don't stir it. It'll know." ] },
+  { "id": "tansley-hard-landing", "on": "touchdown", "when": { "min": { "magnitude": 9 }, "active": ["a-proper-cup"] }, "speaker": "tansley", "priority": 2, "once": true,
+    "say": [ "I heard that from the kitchen." ] },
+  { "id": "tansley-after", "on": "flightEnded", "when": { "missions": ["a-proper-cup"] }, "speaker": "tansley", "priority": 0, "chance": 0.3, "cooldown": 600,
+    "say": [ "There's a plate kept back for you.", "Sit down before you fall down." ] }
+]

@@ -62,6 +62,6 @@ public sealed partial class FlightSession
         StartTick = s.StartTick; RequestedWarp = s.RequestedWarp; Paused = s.Paused;
         Controls.Throttle = s.Throttle; Controls.Sas = s.Sas; Controls.Frame = s.Frame; Controls.Rcs = s.Rcs; Controls.Lights = s.Lights; Controls.Gear = Active.GearDeployed;
         Plan.Set(s.Plan ?? []); Target = s.Target; _hold = s.Hold; _connected = s.Connected; _antennaWatts = s.AntennaWatts;
-        Controller.Touchdown += OnTouchdown; UpdateTelemetry(true);
+        ListenForWorldEvents(); Controller.Touchdown += OnTouchdown; UpdateTelemetry(true);
     }
 }

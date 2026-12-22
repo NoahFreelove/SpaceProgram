@@ -760,8 +760,8 @@ public sealed partial class BodyStateController
         // root has no parent and therefore no Laplace radius: +infinity, the
         // value the constructor gave it.
         double newSoiRadius = body.Parent is { } bodyParent
-            ? CelestialBody.LaplaceSoiRadius(
-                body.Orbit!.Value.SemiMajorAxis, newMu, bodyParent.GravitationalParameter)
+            ? CelestialBody.SoiRadiusFor(
+                body.Orbit!.Value.SemiMajorAxis, body.Orbit.Value.Eccentricity, newMu, bodyParent.GravitationalParameter, bodyParent.Parent is null)
             : double.PositiveInfinity;
 
         // The sphere §9.6's DEBRIS escape rule is decided against, and the one
@@ -805,8 +805,8 @@ public sealed partial class BodyStateController
                 : resultChildren[i].State;
             OrbitalElements elements =
                 Rederive(state, newMu, t, body, $"child body '{child.Name}'");
-            children[i] = (child, elements, CelestialBody.LaplaceSoiRadius(
-                elements.SemiMajorAxis, child.GravitationalParameter, newMu), state.Position);
+            children[i] = (child, elements, CelestialBody.SoiRadiusFor(
+                elements.SemiMajorAxis, elements.Eccentricity, child.GravitationalParameter, newMu, body.Parent is null), state.Position);
         }
 
         // The cascade rewrites exactly TWO sets of spheres: this body's, and
