@@ -8,12 +8,12 @@ namespace Game.Rendering;
 // Render targets and everything between the finished scene and the window.
 public sealed partial class SceneRenderer
 {
-    private readonly record struct QualitySettings(int Samples, double Scale, int SkySteps, int HazeSteps, int CloudSteps, int CloudDivisor, int ShadowSize, double CellPixels, int BloomLevels);
+    private readonly record struct QualitySettings(int Samples, double Scale, int SkySteps, int HazeSteps, int CloudSteps, int CloudDivisor, int ShadowSize, double CellPixels, int BloomLevels, int TileSlots, int TileMaps, int ReliefSize, int ReliefLevels, (int Sun, int Around, int Out) ReliefEffort, double Scatter, bool TreeShadows, int ScatterTriangles);
     private static QualitySettings SettingsOf(RenderQuality quality) => quality switch
     {
-        RenderQuality.Low => new(2, .62, 12, 5, 20, 3, 1024, 16, 5),
-        RenderQuality.Medium => new(2, 1, 18, 7, 34, 2, 2048, 10, 6),
-        _ => new(4, 1, 28, 10, 56, 2, 4096, 7, 7),
+        RenderQuality.Low => new(2, .62, 12, 5, 20, 3, 1024, 16, 5, 640, 33, 256, 3, (36, 4, 5), .35, false, 400_000),
+        RenderQuality.Medium => new(2, 1, 18, 7, 34, 2, 2048, 12, 6, 1024, 65, 512, 4, (56, 8, 7), .7, true, 2_000_000),
+        _ => new(4, 1, 28, 10, 56, 2, 4096, 9, 7, 2048, 65, 768, 4, (80, 12, 8), 1, true, 6_000_000),
     };
     private QualitySettings Settings => SettingsOf(_quality);
 
@@ -50,19 +50,19 @@ public sealed partial class SceneRenderer
     private void RenderPost()
     {
         _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.CullFace); _gl.Disable(EnableCap.Blend); _gl.DepthMask(false); int samples = Math.Max(2, Settings.Samples);
-        _timers.Begin("resolve"); _resolved.Bind(); _scene.Color!.Bind(0); _exposure.Bind(1); _resolve.Set("uSamples", samples); DrawFullscreen(_resolve);
+        _timers.Begin("resolve"); _resolved.Bind(); _scene.Color!.Bind(0); _exposure.Bind(1); _resolve.Set("uSamples", samples); DrawFullscreen(_resolve, _resolved, 9);
 
         _timers.Begin("bloom"); var source = _resolved;
-        for (int i = 0; i < _bloom.Length; i++) { _bloom[i].Bind(); source.Color!.Bind(0); _bloomDown.Set("uLimit", i == 0 ? 60f : 0f); DrawFullscreen(_bloomDown); source = _bloom[i]; }
+        for (int i = 0; i < _bloom.Length; i++) { _bloom[i].Bind(); source.Color!.Bind(0); _bloomDown.Set("uLimit", i == 0 ? 60f : 0f); DrawFullscreen(_bloomDown, _bloom[i], 13); source = _bloom[i]; }
 
         _timers.Begin("exposure"); Meter(_bloom[Math.Min(2, _bloom.Length - 1)]);
 
         _timers.Begin("bloom up"); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
-        for (int i = _bloom.Length - 1; i > 0; i--) { _bloom[i - 1].Bind(); _bloom[i].Color!.Bind(0); _bloomUp.Set("uWeight", .58f); DrawFullscreen(_bloomUp); }
+        for (int i = _bloom.Length - 1; i > 0; i--) { _bloom[i - 1].Bind(); _bloom[i].Color!.Bind(0); _bloomUp.Set("uWeight", .58f); DrawFullscreen(_bloomUp, _bloom[i - 1], 9); }
         _gl.Disable(EnableCap.Blend);
 
         _timers.Begin("composite"); _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0); _gl.Viewport(0, 0, (uint)Width, (uint)Height);
-        _resolved.Color!.Bind(0); _bloom[0].Color!.Bind(1); _exposure.Bind(2); _composite.Set("uDisc", SunDisc); _composite.Set("uBloomAmount", .055f); _composite.Set("uManualExposure", _view.Exposure); DrawFullscreen(_composite);
+        _resolved.Color!.Bind(0); _bloom[0].Color!.Bind(1); _exposure.Bind(2); _composite.Set("uDisc", SunDisc); _composite.Set("uBloomAmount", .055f); _composite.Set("uManualExposure", _view.Exposure); DrawFullscreen(_composite, Width, Height, 12);
     }
 
     private void Meter(RenderTarget source)

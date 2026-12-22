@@ -60,8 +60,8 @@ public sealed partial class SceneRenderer
         foreach (var (first, count, tint, at) in _trails)
         {
             var body = BodyUnder(at); BindBody(body); _gl.BindTextureUnit(0, _fxDepth); BindVeil(body, _trailProgram!);
-            _trailProgram!.Set("uTint", tint); _trailProgram.Use(); _gl.BindVertexArray(_trailVao);
-            _gl.DrawArrays(PrimitiveType.TriangleStrip, first, (uint)count); _drawCalls++;
+            _trailProgram!.Set("uTint", tint); _trailProgram.Set("uSunset", SunsetOf(body)); _trailProgram.Use(); _gl.BindVertexArray(_trailVao);
+            NextPiece(); _gl.DrawArrays(PrimitiveType.TriangleStrip, first, (uint)count); _drawCalls++;
         }
         ResetState();
     }

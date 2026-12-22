@@ -70,9 +70,9 @@ public sealed partial class SceneRenderer
     /// <summary>Limits drawing to the part of the picture a sphere can touch. False when that is nothing.</summary>
     private bool ScissorSphere(in Vec3d centre, double radius, int divisor = 1)
     {
-        var camera = _view.Camera; Vec3d p = camera.WorldOrientation.Conjugate().Rotate(centre - camera.WorldPosition);
-        if (p.Length <= radius * 1.05) { _gl.Disable(EnableCap.ScissorTest); return true; }
-        double depth = -p.Z; if (depth < -radius) return false; if (depth < radius * 1.05) { _gl.Disable(EnableCap.ScissorTest); return true; }
+        var camera = _view.Camera; Vec3d p = camera.WorldOrientation.Conjugate().Rotate(centre - camera.WorldPosition); _box = null;
+        if (p.Length <= radius * 1.05) return true;
+        double depth = -p.Z; if (depth < -radius) return false; if (depth < radius * 1.05) return true;
         double tan = Math.Tan(camera.VerticalFovRadians / 2), half = _scene.Height / 2.0; Span<int> box = stackalloc int[4];
         for (int i = 0; i < 2; i++)
         {
@@ -84,11 +84,10 @@ public sealed partial class SceneRenderer
             box[i + 2] = e <= 0 ? limit : (int)Math.Clamp(middle + c / e / tan * half + 3, 0, limit);
         }
         if (box[2] <= box[0] || box[3] <= box[1]) return false;
-        _gl.Enable(EnableCap.ScissorTest);
-        _gl.Scissor(box[0] / divisor, box[1] / divisor, (uint)((box[2] - box[0]) / divisor + 1), (uint)((box[3] - box[1]) / divisor + 1));
-        return true;
+        _box = (box[0] / divisor, box[1] / divisor, (box[2] - box[0]) / divisor + 1, (box[3] - box[1]) / divisor + 1); return true;
     }
 
+    private static float SunsetOf(BodyFrame? body) => (float)(body?.Resources.Tables?.Medium.SunsetDepth ?? 0);
     private BodyFrame? BodyNamed(string name) { foreach (var b in _bodies) if (b.Instance.Name == name) return b; return null; }
     private BodyFrame? BodyUnder(in Vec3d position) { BodyFrame? best = null; double least = double.MaxValue; foreach (var b in _bodies) {
         double h = (position - b.Instance.Position).Length / b.Instance.Radius; if (!b.IsStar && h < least) { least = h; best = b; } } return best; }
@@ -125,7 +124,7 @@ public sealed partial class SceneRenderer
             _scar!.Set("uSpot", new Vector4(CameraRelative.ToRenderDirection((s.Position - eye) / 1000), (float)(s.CraterRadius / 1000)));
             _scar.Set("uZenith", new Vector4(CameraRelative.ToRenderDirection(s.Up), s.Kelvin));
             _scar.Set("uAlong", new Vector4(CameraRelative.ToRenderDirection(s.Along), s.Seed));
-            _scar.Set("uAge", new Vector3(s.Fallen, s.Soot, s.Front)); DrawFullscreen(_scar);
+            _scar.Set("uAge", new Vector3(s.Fallen, s.Soot, s.Front)); DrawInBox(_scar, _scene, _budget.ScarReads);
         }
         foreach (var s in _stresses)
         {
@@ -134,7 +133,7 @@ public sealed partial class SceneRenderer
             BindBody(body);
             _fracture!.Set("uAxis", new Vector4(CameraRelative.ToRenderDirection(body.Instance.Orientation.Conjugate().Rotate(s.Axis)), s.Damage));
             _fracture.Set("uStretch", StretchOf(s.Body)); _fracture.Set("uHot", new Vector2(s.Kelvin, body.Resources.Seed.X));
-            DrawFullscreen(_fracture);
+            DrawInBox(_fracture, _scene, _budget.FractureReads);
         }
         ResetState();
     }
@@ -161,18 +160,18 @@ public sealed partial class SceneRenderer
                 (float)(b.ShockRadius / 1000)));
             p.Set("uState", new Vector4(b.Kelvin, b.Dust, (float)(b.EjectaSpeed / 1000), (float)(b.Gravity / 1000)));
             p.Set("uBound", new Vector4((float)(centre / 1000), (float)(reach / 1000), b.ShockFog, (float)(b.CapRadius / 1000)));
-            p.Set("uTint", b.Tint); var reduced = Reduced(scale); BindBody(body);
+            p.Set("uTint", b.Tint); p.Set("uSunset", SunsetOf(body)); var reduced = Reduced(scale); BindBody(body);
             _gl.BindTextureUnit(1, _fxDepth); _groundNoise.Bind(2);
             Vec3d around = b.ShockFog > 0 && b.ShockRadius > reach + centre ? b.Position : b.Position + b.Up * centre;
             double wide = b.ShockFog > 0 && b.ShockRadius > reach + centre ? whole : b.ShockFog > 0 ? Math.Max(reach, b.ShockRadius + centre) : reach;
-            bool seen = ScissorSphere(around, wide, scale); if (seen) DrawFullscreen(p); _scene.Bind();
+            bool seen = ScissorSphere(around, wide, scale); if (seen) DrawInBox(p, reduced, _budget.BurstReads); _scene.Bind();
             if (seen && ScissorSphere(around, wide)) Enlarge(reduced, scale, body, distance / 1000);
             double airborne = 2 * b.EjectaSpeed / b.Gravity; ResetState(); if (t > airborne) continue;
             BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); BindBody(body); _ejecta!.Set("uSpot", spot); _ejecta.Set("uZenith", up);
             _ejecta.Set("uAlong", along); _ejecta.Set("uTint", b.Tint);
             _ejecta.Set("uThrow", new Vector4((float)(b.EjectaSpeed / 1000), (float)(b.Gravity / 1000), (float)(b.CraterRadius / 1000), 2300));
             _ejecta.Use(); _gl.BindVertexArray(_emptyVao);
-            _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_budget.Ejecta);
+            NextPiece(); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_budget.Ejecta);
             _drawCalls++; ResetState();
         }
     }

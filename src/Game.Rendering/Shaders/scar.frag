@@ -27,7 +27,7 @@ void main() {
     float blanket = smoothstep(2.6, 1.1, far + broad.w * 1.6 + grit.w * 0.5), spokes = smoothstep(0.02, 0.35, rays + 0.25 * grit.w) * smoothstep(8.0,
         1.5, far) * smoothstep(0.8, 1.6, far), cover = saturate(max(blanket, spokes * 0.75)) * smoothstep(uAge.z + 0.4, uAge.z - 0.4, x) * uAge.x;
     vec3 ground = uSpot.xyz + p - uCenter.xyz, light = uLight.rgb * sunlightAt(ground, 1.0) * saturate(dot(uZenith.xyz, uToSun.xyz) * 1.2);
-    Haze haze = airTo(d, km, AIR_STEPS); float clear = luminance(haze.through); vec3 add = vec3(0.0); float keep;
+    Haze haze = airTo(d, km, AIR_STEPS, uRingColor.w); float clear = luminance(haze.through); vec3 add = vec3(0.0); float keep;
     if (hasAir()) keep = 1.0 - cover * mix(0.55, 0.88, uAge.y) * clear;   // burnt and buried
     // fresh powder from below is brighter than old ground
     else { keep = 1.0 - 0.35 * cover; add += vec3(0.34, 0.33, 0.32) * light * cover * (0.75 + 0.8 * broad.w); }

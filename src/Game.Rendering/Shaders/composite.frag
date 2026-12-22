@@ -26,5 +26,7 @@ void main() {
         float halo = 0.0011 / (r * r + 0.0016) + 0.0045 / (r + 0.05), spikes = pow(abs(cos(a * 3.0 + 0.4)), 90.0) * 0.010 / (r + 0.015) * exp(-r * 5.0), ring = 0.005 * exp(-pow((r - 0.31) / 0.02, 2.0));
         color += vGlare * (halo + spikes + ring * vec3(0.7, 0.9, 1.2)) / max(0.6, exposure);
     }
-    color = aces(color * exposure); color += triangular(gl_FragCoord.xy) / 255.0; oColor = vec4(saturate(color), 1.0);
+    // Eyes used to the dark see little colour, and that little is blue.
+    color *= exposure; float grey = dot(color, vec3(0.20, 0.55, 0.25)); color = mix(color, grey * vec3(0.72, 0.95, 1.35), 0.55 * smoothstep(3.5, 10.0, exposure) * smoothstep(0.14, 0.02, grey));
+    color = aces(color); color += triangular(gl_FragCoord.xy) / 255.0; oColor = vec4(saturate(color), 1.0);
 }

@@ -67,6 +67,7 @@ internal sealed class ShaderProgram : IDisposable
         return location;
     }
     internal void Set(string name, int value) => _gl.ProgramUniform1(_handle, At(name), value);
+    internal void Set(string name, int x, int y, int z) => _gl.ProgramUniform3(_handle, At(name), x, y, z);
     internal void Set(string name, float value) => _gl.ProgramUniform1(_handle, At(name), value);
     internal void Set(string name, Vector2 value) => _gl.ProgramUniform2(_handle, At(name), value.X, value.Y);
     internal void Set(string name, Vector3 value) => _gl.ProgramUniform3(_handle, At(name), value.X, value.Y, value.Z);

@@ -13,10 +13,12 @@ layout(std140, binding = 1) uniform Body {
     vec4 uClouds;        // bottom radius, top radius, coverage, extinction per km (0 = none)
     vec4 uCloudColor;    // w = slow phase for churning detail
     vec4 uRing;          // inner radius, outer radius, opacity, present
-    vec4 uRingColor;
+    vec4 uRingColor;     // w = share of the air that veils the ground
     vec4 uGround;        // mean ground colour for bounce light; w = occluder count
     mat4 uWorldToCloud;
     mat4 uBodyToWorld;
+    vec4 uMoon;          // towards the brightest neighbour; w = how much more forward haze scatters blue than red
+    vec4 uMoonLight;     // light arriving from it
     vec4 uBelt;          // debris ring: inner radius, outer radius, opacity, present
     vec4 uBeltAxis;      // its normal in world axes; w = 0..1 how settled it is
     vec4 uBeltSide;      // where its map starts; w = half thickness
@@ -29,8 +31,8 @@ layout(binding = 10) uniform sampler2D uSkyIrradiance;
 layout(binding = 11) uniform samplerCube uWeather;
 layout(binding = 12) uniform sampler2D uRingProfile;
 layout(binding = 13) uniform sampler3D uCloudNoise;
-layout(binding = 14) uniform sampler2D uBeltMap;     // angle, radius -> optical depth of the debris
-layout(binding = 15) uniform sampler2D uBeltFine;    // ringlets
+layout(binding = 19) uniform sampler2D uBeltMap;     // angle, radius -> optical depth of the debris
+layout(binding = 20) uniform sampler2D uBeltFine;    // ringlets
 
 bool hasAir() { return uLight.w > 0.0; }
 
@@ -61,7 +63,7 @@ float aboveHorizon(vec3 p, float softness) {
 
 float eclipse(vec3 p) {
     float light = 1.0; int count = int(uGround.w);
-    for (int i = 0; i < count; i++) {
+    for (int i = 0; i < min(count, 4); i++) {
         vec3 to = uOccluder[i].xyz - p; float d = length(to), a = asin(min(1.0, uOccluder[i].w / d)), s = uToSun.w;
         float along = dot(to, uToSun.xyz); if (along <= 0.0) continue;
         float apart = atan(length(cross(to, uToSun.xyz)), along), least = a >= s ? 0.0 : 1.0 - a * a / (s * s);
@@ -92,6 +94,9 @@ vec3 sunlightAt(vec3 p, float softness) {
 
 vec3 skyIrradiance(float sunCos) { float n = float(textureSize(uSkyIrradiance, 0).x); return hasAir() ? textureLod(uSkyIrradiance, vec2((saturate(sunCos * 0.5 + 0.5) * (n - 1.0) + 0.5) / n, 0.5), 0.0).rgb : vec3(0.0); }
 
+// Light from the brightest neighbour on a surface, while that is above the horizon.
+vec3 moonOn(vec3 up, vec3 n) { return uMoonLight.rgb * smoothstep(-0.04, 0.10, dot(up, uMoon.xyz)) * max(0.0, dot(n, uMoon.xyz)); }
+
 struct Haze { vec3 light; vec3 through; };
 
 // Places samples densely around the lowest point of the ray, where nearly all the air is.
@@ -102,18 +107,20 @@ float warpStep(float s, float lowest) {
 }
 
 // Light scattered towards the ray origin between two distances, and what survives of the background.
-Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, float jitter) {
+// `thin` scales the air along the ray only, not the light that feeds it.
+const int MAX_STEPS = 32;
+Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, float jitter, float thin) {
     Haze haze = Haze(vec3(0.0), vec3(1.0));
     if (!hasAir() || to <= from) return haze;
     float ground = uCenter.w, cosSun = dot(direction, uToSun.xyz), g = uMieExtinct.w;
-    float rayleigh = 3.0 / 16.0 * (1.0 + cosSun * cosSun), mie = 0.25 * (1.0 - g * g) / pow(max(1e-4, 1.0 + g * g - 2.0 * g * cosSun), 1.5);
+    float rayleigh = 3.0 / 16.0 * (1.0 + cosSun * cosSun); vec3 gs = min(vec3(g) + uMoon.w * vec3(-1.0, -0.1, 1.0), 0.95), mie = 0.25 * (1.0 - gs * gs) / pow(max(vec3(1e-4), 1.0 + gs * gs - 2.0 * gs * cosSun), vec3(1.5));
     float lowest = clamp((-dot(origin, direction) - from) / (to - from), 0.0, 1.0), previous = 0.0;
     bool eclipsed = uGround.w > 0.0; float multiSize = float(textureSize(uMultiScatter, 0).x);
-    for (int i = 0; i < steps; i++) {
+    for (int i = 0; i < min(steps, MAX_STEPS); i++) {
         float next = warpStep(float(i + 1) / float(steps), lowest), middle = warpStep((float(i) + 0.5 + jitter) / float(steps), lowest);
         float dt = (next - previous) * (to - from); previous = next;
         vec3 p = origin + direction * mix(from, to, middle); float r = length(p), h = max(0.0, r - ground), mu = dot(p, uToSun.xyz) / r;
-        float dr = exp(-h * uRayleigh.w), dm = exp(-h * uMieScatter.w), da = max(0.0, 1.0 - abs(h - uAbsorb.w) * uAmbient.w);
+        float dr = exp(-h * uRayleigh.w) * thin, dm = exp(-h * uMieScatter.w) * thin, da = max(0.0, 1.0 - abs(h - uAbsorb.w) * uAmbient.w) * thin;
         vec3 sr = uRayleigh.rgb * dr, sm = uMieScatter.rgb * dm, extinct = max(vec3(1e-8), sr + uMieExtinct.rgb * dm + uAbsorb.rgb * da);
         vec3 sun = transmittanceToTop(r, mu) * aboveHorizon(p, 5.0);
         vec3 multi = textureLod(uMultiScatter, (saturate(vec3(mu * 0.5 + 0.5, h / (uLight.w - ground), 0)).xy * (multiSize - 1.0) + 0.5) / multiSize, 0.0).rgb;
@@ -123,14 +130,15 @@ Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, 
         haze.light += haze.through * source * (1.0 - pass) / extinct; haze.through *= pass;
     }
     haze.light *= uLight.rgb;
+    haze.light += (1.0 - haze.through) * uMoonLight.rgb * vec3(0.05, 0.08, 0.12) * smoothstep(-0.10, 0.20, dot(normalize(origin), uMoon.xyz));   // the moonlit sky
     return haze;
 }
 
 // Air between the camera and a point this many km along the ray.
-Haze airTo(vec3 direction, float km, int steps) {
+Haze airTo(vec3 direction, float km, int steps, float thin) {
     if (!hasAir()) return Haze(vec3(0.0), vec3(1.0));
     vec3 origin = -uCenter.xyz; vec2 top = hitSphere(origin, direction, uLight.w);
-    return integrateAir(origin, direction, max(0.0, top.x), min(km, top.y), steps, 0.0);
+    return integrateAir(origin, direction, max(0.0, top.x), min(km, top.y), steps, 0.0, thin);
 }
 
 float ringDensity(float radius) {

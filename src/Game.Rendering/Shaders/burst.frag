@@ -13,6 +13,8 @@ uniform vec4 uSize;    // fireball radius, height the cloud has reached, crater 
 uniform vec4 uState;   // core kelvin, dust left 0..1, fastest ejecta km/s, gravity km/s2
 uniform vec4 uBound;   // sphere holding all of it, relative to ground zero along up: height, radius; fog of the blast 0..1, width of the cap
 uniform vec3 uTint;
+uniform float uSunset;
+#include "highsun.glsl"
 
 struct Sample { float dust; float heat; };
 
@@ -58,7 +60,7 @@ void main() {
     float z = texelFetch(uDepth, ivec2(gl_FragCoord.xy) * BURST_SCALE, 0).r, wall = z > 0.0 ? uForward.w / z / dot(d, uForward.xyz) * 0.001 : 1e9;
     vec2 span = hitSphere(o - uZenith.xyz * uBound.x, d, uBound.y); float from = max(0.0, span.x), to = min(span.y, wall); vec3 light = vec3(0.0);
     float through = 1.0, middle = 0.0, weight = 0.0;
-    vec3 home = uSpot.xyz - uCenter.xyz, sun = sunlightAt(home + uZenith.xyz * uSize.y * 0.8, 3.0), low = sunlightAt(home + uZenith.xyz * 0.2, 3.0),
+    vec3 home = uSpot.xyz - uCenter.xyz, sun = highSun(home + uZenith.xyz * uSize.y * 0.8, uSunset), low = sunlightAt(home + uZenith.xyz * 0.2, 3.0),
         sky = skyIrradiance(dot(normalize(home), uToSun.xyz)) + uAmbient.rgb;
     float cosSun = dot(d, uToSun.xyz), forward_ = 0.75 + 0.9 * pow(saturate(cosSun), 8.0);
     if (span.x <= span.y && to > from) {
@@ -75,7 +77,7 @@ void main() {
             light += through * (1.0 - pass) * source; middle += through * (1.0 - pass) * t; weight += through * (1.0 - pass); through *= pass;
         }
     }
-    if (weight > 0.0) { Haze haze = airTo(d, middle / weight, AIR_STEPS + 1); light = light * haze.through + haze.light * (1.0 - through); }
+    if (weight > 0.0) { Haze haze = airTo(d, middle / weight, AIR_STEPS + 1, 1.0); light = light * haze.through + haze.light * (1.0 - through); }
     if (uBound.z > 0.0) {
         // Fog behind the blast front: two crossings of a thin shell, brightest where it is seen edge-on.
         float S = uSize.w; vec2 hit = hitSphere(o, d, S);
@@ -83,7 +85,7 @@ void main() {
             float t = k == 0 ? hit.x : hit.y; if (t <= 0.0 || t > wall) continue; vec3 p = o + d * t; float high = dot(p, uZenith.xyz); if (high < -0.4) continue;
             float moist = exp(-max(0.0, high) / 2.2) * smoothstep(-0.05, 0.05, textureLod(uGroundNoise, vec3(high * 0.12, normalize(p).xz * 0.7), 0.0).w + 0.12);
             float veil = 1.0 - exp(-uBound.z * moist * 0.16 / max(0.05, abs(dot(p / S, d)))); if (k == 1 && t > middle / max(weight, 1e-6)) veil *= through;
-            Haze haze = airTo(d, t, AIR_STEPS); light = mix(light, (vec3(0.92) * (low * 0.8 + sky) * uLight.rgb) * haze.through + haze.light, veil); through *= 1.0 - veil;
+            Haze haze = airTo(d, t, AIR_STEPS, 1.0); light = mix(light, (vec3(0.92) * (low * 0.8 + sky) * uLight.rgb) * haze.through + haze.light, veil); through *= 1.0 - veil;
         }
     }
     if (through > 0.998) discard;

@@ -71,6 +71,11 @@ public readonly record struct TerrainModel(
     public TerrainTraits TraitsAt(in Vec3d bodyFixedDirection) =>
         Shape is { } shape ? shape.Evaluator(Seed, AmplitudeMeters).Evaluate(bodyFixedDirection.Normalized(), 0, true) : new(HeightAt(bodyFixedDirection));
 
+    /// <summary><see cref="TraitsAt(in Vec3d)"/> without features smaller than <paramref name="smallestMeters"/>;
+    /// 0 gives exactly the same result as the full version.</summary>
+    public TerrainTraits TraitsAt(in Vec3d bodyFixedDirection, double smallestMeters) =>
+        Shape is { } shape ? shape.Evaluator(Seed, AmplitudeMeters).Evaluate(bodyFixedDirection.Normalized(), smallestMeters, true) : new(HeightAt(bodyFixedDirection));
+
     /// <summary>Height above the datum sphere, meters, in
     /// [−AmplitudeMeters, +AmplitudeMeters]. Pure and bit-deterministic;
     /// the input need not be normalized (it is normalized internally so

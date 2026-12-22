@@ -68,6 +68,34 @@ public sealed record PlanetAppearance
     /// <summary>Gas giants: contrast of the cloud bands, and how strongly storms disturb them.</summary>
     public float Bands { get; init; } = 1;
     public float Storms { get; init; } = .5f;
+
+    // Colours of particular landforms, for bodies whose ground tells the renderer where they lie. Null leaves them out.
+    /// <summary>Lava plains and maria.</summary>
+    public float[]? PlainColor { get; init; }
+    /// <summary>Dune fields and canyon floors.</summary>
+    public float[]? SandColor { get; init; }
+    public float[]? CrackColor { get; init; }
+    public float[]? VolcanoColor { get; init; }
+    /// <summary>0..1 contrast of the rock layers seen in cliffs and canyon walls.</summary>
+    public float Strata { get; init; }
+    /// <summary>What lives here; null on a dead world.</summary>
+    public ClimateAppearance? Climate { get; init; }
+    /// <summary>0..1 how many loose stones lie about.</summary>
+    public float Boulders { get; init; }
+}
+
+/// <summary>Weather averages and the plant cover they allow. Lengths in metres, colours linear.</summary>
+/// <param name="LapsePerKilometre">Cooling with height; decides where the snow line runs.</param>
+/// <param name="MoistureScale">Size of wet and dry regions.</param>
+/// <param name="MoistureBias">Added to moisture everywhere: positive for a greener world.</param>
+public sealed record ClimateAppearance(float EquatorCelsius = 29, float PoleCelsius = -34, float LapsePerKilometre = 8.5f, float MoistureScale = 300000, float MoistureBias = 0, int Seed = 1)
+{
+    public float[] Forest { get; init; } = [.020f, .042f, .012f];
+    public float[] Grass { get; init; } = [.085f, .125f, .030f];
+    public float[] Steppe { get; init; } = [.24f, .20f, .085f];
+    public float[] Desert { get; init; } = [.46f, .30f, .15f];
+    public float[] Beach { get; init; } = [.52f, .44f, .30f];
+    public float[] Tundra { get; init; } = [.15f, .13f, .08f];
 }
 public enum PlanetKind { Rocky, GasGiant, Star, Ice, Lava, Asteroid }
 public sealed record OceanAppearance(float[] ShallowColor, float[] DeepColor, float LevelMeters = 0, float Roughness = .15f);
@@ -78,6 +106,12 @@ public sealed record AtmosphereAppearance(float[] Rayleigh, float Mie = 4e-6f, f
     public float[] MieColor { get; init; } = [1, 1, 1];
     /// <summary>Absorption per metre at the centre of a high ozone-like layer, for blue twilight.</summary>
     public float[] Absorption { get; init; } = [0, 0, 0];
+    /// <summary>Share of the air's haze laid over the ground, 0..1. Below 1 distant land keeps its colour while the sky and the sunsets keep theirs.</summary>
+    public float GroundHaze { get; init; } = 1;
+    /// <summary>Extra air a low sun shines through, as a share of what is there. The horizon of a small world is near, and its sunsets would be pale.</summary>
+    public float SunsetDepth { get; init; }
+    /// <summary>How much more tightly haze scatters blue forward than red, in units of anisotropy. Fine dust does this, and its sunsets are blue.</summary>
+    public float Aureole { get; init; }
 }
 public sealed record CloudAppearance(float Coverage = .5f, float AltitudeMeters = 6000, float[]? Color = null, float WindSpeed = 20);
 /// <param name="InnerRadius">In multiples of the body radius, like <paramref name="OuterRadius"/>.</param>
@@ -93,6 +127,8 @@ public readonly record struct PlanetInstance(string Name, Vec3d Position, QuatD 
     /// <summary>Height including the sea floor, when <paramref name="HeightAt"/> is clamped to the water
     /// surface. Lets the ocean show its depth; null treats all water as deep.</summary>
     public Func<Vec3d, double>? SolidHeightAt { get; init; }
+    /// <summary>The full description of the ground, used instead of <paramref name="HeightAt"/> when present.</summary>
+    public IGround? Ground { get; init; }
 }
 
 /// <summary>Render cost against looks. High targets a desktop GPU at high resolution, Low an integrated one.</summary>

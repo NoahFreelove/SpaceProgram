@@ -31,7 +31,8 @@ public class EventVisualTests
     // ---- limits: the desktop is drawn by the same GPU -----------------------
 
     private static readonly string[] EventShaders = ["lens.frag", "lenssky.frag", "lensstar.vert", "rubble.frag", "rubblemap.vert", "rubblemap.frag", "rock.vert",
-        "rock.frag", "burst.frag", "upsample.frag", "scar.frag", "fracture.frag", "ejecta.vert", "ejecta.frag", "trail.vert", "trail.frag", "events.glsl"];
+        "rock.frag", "burst.frag", "upsample.frag", "scar.frag", "fracture.frag", "ejecta.vert", "ejecta.frag", "trail.vert", "trail.frag", "events.glsl",
+        "highsun.glsl"];
 
     public static TheoryData<string> EventShaderNames() => [.. EventShaders];
 
@@ -55,7 +56,7 @@ public class EventVisualTests
             // The two functions they share that take their number of steps from the caller.
             foreach (Match call in Regex.Matches(text, @"\b(?:airTo|integrateAir)\((?:[^()]|\([^()]*\))*\)"))
             {
-                var words = call.Value[(call.Value.IndexOf('(') + 1)..^1].Split(','); string steps = words[call.Value.StartsWith("airTo") ? ^1 : ^2].Trim();
+                var words = call.Value[(call.Value.IndexOf('(') + 1)..^1].Split(','); string steps = words[call.Value.StartsWith("airTo") ? ^2 : ^3].Trim();
                 Assert.InRange(Limit(steps.Split(' ')[0]), 1, 8);
             }
         }
@@ -69,12 +70,47 @@ public class EventVisualTests
         [
             b.Detail, (b.LensSteps + b.LensedBodies) / Math.Pow(b.LensScale, 2), b.LensSky, b.RingSteps / Math.Pow(b.RingScale, 2), b.MapAngles * b.MapRadii,
             b.MapClouds / (double)b.MapFrames, b.BurstSteps * (1 + b.BurstShade) / Math.Pow(b.BurstScale, 2), b.RockCuts, b.Rocks, 1 / b.RockPixels,
-            b.FineRocks * Math.Pow(4, b.FineSplits), b.Ejecta,
+            b.FineRocks * Math.Pow(4, b.FineSplits), b.Ejecta, b.Portrait, b.LensReads / Math.Pow(b.LensScale, 2), b.RingReads / Math.Pow(b.RingScale, 2),
+            b.BurstReads / Math.Pow(b.BurstScale, 2), b.ScarReads, b.FractureReads,
         ];
         var low = Work(EventBudget.For(RenderQuality.Low)); var medium = Work(EventBudget.For(RenderQuality.Medium)); var high = Work(EventBudget.For(RenderQuality.High));
         for (int i = 0; i < low.Length; i++) { Assert.True(low[i] <= medium[i], $"{i}: {low[i]} > {medium[i]}"); Assert.True(medium[i] <= high[i], $"{i}: {medium[i]} > {high[i]}"); }
         // What an integrated GPU gets by default has to be much cheaper, not a little.
         foreach (int i in new[] { 1, 3, 5, 6, 10 }) Assert.True(low[i] * 4 < high[i], $"{i}: {low[i]} against {high[i]}");
+    }
+
+    [Fact]
+    public void What_an_event_may_draw_on_never_leaves_its_target()
+    {
+        Assert.Equal((0, 0, 1600, 900), SceneRenderer.Within(null, 1600, 900));
+        Assert.Equal((10, 20, 30, 40), SceneRenderer.Within((10, 20, 30, 40), 1600, 900));
+        Assert.Equal((790, 440, 10, 10), SceneRenderer.Within((790, 440, 11, 11), 800, 450));
+        Assert.Equal((0, 0, 5, 7), SceneRenderer.Within((-5, -3, 10, 10), 800, 450));
+        Assert.Equal(0, SceneRenderer.Within((900, 20, 10, 10), 800, 450).Width);
+    }
+
+    /// <summary>Two kinds of texture on one unit make a draw invalid, and which driver minds is a matter of luck.</summary>
+    [Fact]
+    public void No_program_reads_two_kinds_of_texture_from_one_unit()
+    {
+        var shaders = typeof(SceneRenderer).Assembly.GetManifestResourceNames().Where(n => Regex.IsMatch(n, @"\.(vert|frag|comp)$")).ToList(); Assert.True(shaders.Count > 40);
+        foreach (string shader in shaders.Where(n => !n.EndsWith(".vert")))
+        {
+            string partner = shader == "giant.frag" ? "planet.vert" : Path.ChangeExtension(shader, ".vert"), text = ShaderProgram.Load(shader);
+            if (shader.EndsWith(".frag") && shaders.Contains(partner)) text += ShaderProgram.Load(partner);
+            foreach (var unit in Regex.Matches(text, @"binding = (\d+)\) uniform (\w*sampler\w+)").GroupBy(m => m.Groups[1].Value))
+                Assert.True(unit.Select(m => m.Groups[2].Value).Distinct().Count() == 1, $"{shader}: unit {unit.Key}");
+        }
+    }
+
+    [Fact]
+    public void A_portrait_is_painted_looking_straight_at_its_sitter()
+    {
+        var camera = QuatD.FromAxisAngle(new Vec3d(.3, -.8, .5).Normalized(), 2.1);
+        foreach (var direction in new Vec3d[] { new(1, 0, 0), new(.2, -.9, .4), camera.Rotate(-Vec3d.UnitZ), camera.Rotate(Vec3d.UnitZ) })
+        {
+            var turned = SceneRenderer.Turned(camera, direction.Normalized()); Assert.True((turned.Rotate(-Vec3d.UnitZ) - direction.Normalized()).Length < 1e-9);
+        }
     }
 
     [Fact]

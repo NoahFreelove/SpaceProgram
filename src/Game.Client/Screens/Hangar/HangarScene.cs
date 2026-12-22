@@ -66,10 +66,9 @@ internal sealed class HangarScene : IDisposable
         QuatD turn = (FlightCameraFrame.Upright(up, Vec3d.UnitY) * QuatD.FromAxisAngle(Vec3d.UnitY, Math.PI)).Conjugate();
         double floor = Height(0, -PadDistance) + FloorAboveGround; padLevel = -floor;
         Vec3d centre = turn.Rotate(up * -(ground + floor) + south * PadDistance);
-        string name = body.Name; double radius = body.Radius;
-        double bound = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0) + LaunchComplexVisuals.TerrainOffsetBound;
-        return new(name, centre, turn, radius, services.Content.Get<PlanetAppearance>("planets", name.ToLowerInvariant()),
-            d => body.SurfaceRadiusAt(d) - radius + LaunchComplexVisuals.TerrainOffset(world, name, d, radius), bound);
+        // The same ground as in flight, which also keeps the woods off the site and out of the hall.
+        var look = services.Content.Get<PlanetAppearance>("planets", body.Name.ToLowerInvariant());
+        return new(body.Name, centre, turn, body.Radius, look) { Ground = BodyGround.Of(body, look, world, null) };
     }
 
     /// <summary>Starts the frame and draws the surroundings. The caller adds the craft and ends the frame.</summary>

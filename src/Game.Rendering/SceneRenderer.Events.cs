@@ -45,6 +45,7 @@ public sealed partial class SceneRenderer
 
     private EventBudget _budget; private RenderQuality? _budgetFor; private string[] _limits = [];
     private readonly RenderTarget?[] _reduced = new RenderTarget?[5];
+    private (int Left, int Low, int Width, int Height)? _box;   // where the next pass may draw, in pixels of its target
 
     /// <summary>Takes up another quality: the shaders carry their limits inside, so they are built again.</summary>
     private void FollowQuality()
@@ -63,17 +64,38 @@ public sealed partial class SceneRenderer
         _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.Blend); _gl.Disable(EnableCap.CullFace); return target;
     }
 
-    /// <summary>Lays a reduced effect over the scene. Expects the scissor box and body still to be set.</summary>
+    /// <summary>Lays a reduced effect over the scene. Expects the box and body to be set.</summary>
     /// <param name="depth">Reversed depth of the effect if something solid may stand in front of it, or 0.</param>
     private void Enlarge(RenderTarget from, int scale, BodyFrame? veiledBy, double kilometres, float depth = 0)
     {
         _upsample ??= ShaderProgram.Fullscreen(_gl, "upsample.frag");
         _scene.Bind(); BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); if (depth > 0) _gl.Enable(EnableCap.DepthTest); else _gl.Disable(EnableCap.DepthTest);
         from.Color!.Bind(0); _gl.BindTextureUnit(1, _fxDepth); BindVeil(veiledBy, _upsample); _upsample.Set("uFar", (float)kilometres);
-        _upsample.Set("uScale", scale); DrawFullscreen(_upsample, depth);
+        _upsample.Set("uScale", scale); DrawInBox(_upsample, _scene, EventBudget.EnlargeReads, depth);
     }
 
-    private void ClearEvents() { FollowQuality(); _glare = default; _darkMasses.Clear(); _depthCopied = false; _rockCount = _tinyCount = _fineCount = 0; ClearImpacts(); ClearTrails(); }
+    /// <summary>Draws over the box found last, in parts small enough for the GPU, and forgets the box.</summary>
+    private void DrawInBox(ShaderProgram program, RenderTarget target, int readsEach, float depth = 0)
+    {
+        var (left, low, width, height) = Within(_box, target.Width, target.Height); _box = null; if (width <= 0 || height <= 0) return;
+        program.Set("uQuadDepth", depth); program.Use(); _gl.BindVertexArray(_emptyVao); _gl.Enable(EnableCap.ScissorTest);
+        var (columns, rows) = Cut(width, height, readsEach, Careful);
+        for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++)
+        {
+            int x0 = width * x / columns, y0 = height * y / rows;
+            _gl.Scissor(left + x0, low + y0, (uint)(width * (x + 1) / columns - x0), (uint)(height * (y + 1) / rows - y0));
+            NextPiece(); _gl.DrawArrays(PrimitiveType.Triangles, 0, 3); _drawCalls++;
+        }
+        _gl.Disable(EnableCap.ScissorTest);
+    }
+    /// <summary>What a target has of a box; all of it when there is no box.</summary>
+    internal static (int Left, int Low, int Width, int Height) Within((int Left, int Low, int Width, int Height)? box, int width, int height)
+    {
+        if (box is not var (left, low, across, up)) return (0, 0, width, height); int x = Math.Clamp(left, 0, width), y = Math.Clamp(low, 0, height);
+        return (x, y, Math.Clamp(left + across, x, width) - x, Math.Clamp(low + up, y, height) - y);
+    }
+
+    private void ClearEvents() { FollowQuality(); _box = null; _glare = default; _darkMasses.Clear(); _depthCopied = false; _rockCount = _tinyCount = _fineCount = 0; ClearImpacts(); ClearTrails(); }
 
     /// <summary>Compiles what events need, so that the first one does not stutter. Safe to call every frame.</summary>
     public void PrepareEvents() { FollowQuality(); CreateLens(); CreateRubble(); CreateRocks(); CreateImpacts(); CreateTrails(); }
@@ -103,6 +125,6 @@ public sealed partial class SceneRenderer
         return _behind;
     }
 
-    private void DisposeEvents() { _behind?.Dispose(); foreach (var target in _reduced) target?.Dispose(); DisposeLens(); DisposeRubble(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); }
+    private void DisposeEvents() { _behind?.Dispose(); foreach (var target in _reduced) target?.Dispose(); DisposeLens(); DisposePortrait(); DisposeRubble(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); }
     private void FinishEvents() => RetireRubble();
 }

@@ -1,8 +1,8 @@
 {
   "id": "rust",
-  "lowColor": [0.24, 0.085, 0.038],
-  "midColor": [0.42, 0.175, 0.075],
-  "highColor": [0.27, 0.125, 0.075],
+  "lowColor": [0.19, 0.066, 0.032],
+  "midColor": [0.34, 0.125, 0.05],
+  "highColor": [0.43, 0.2, 0.092],
   "cliffColor": [0.17, 0.07, 0.045],
   "poleColor": [0.8, 0.82, 0.84],
   "poleLatitude": 76,
@@ -14,7 +14,13 @@
     "heightMeters": 40000,
     "scaleHeightMeters": 4500,
     "mieScaleHeightMeters": 2600,
-    "mieAnisotropy": 0.66,
+    "mieAnisotropy": 0.6,
+    "groundHaze": 0.35,
+    "aureole": 0.15,
     "mieColor": [1, 0.72, 0.44]
-  }
+  },
+  "sandColor": [0.17, 0.073, 0.042],
+  "volcanoColor": [0.3, 0.115, 0.06],
+  "strata": 1.0,
+  "boulders": 0.7
 }

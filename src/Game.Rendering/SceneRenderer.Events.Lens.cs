@@ -34,9 +34,9 @@ public sealed partial class SceneRenderer
         {
             _gl.NamedFramebufferTextureLayer(target, FramebufferAttachment.ColorAttachment0, sky.Handle, 0, face);
             _gl.BindFramebuffer(FramebufferTarget.Framebuffer, target); _gl.Viewport(0, 0, (uint)size, (uint)size);
-            fill.Set("uFace", face); _gl.Disable(EnableCap.Blend); DrawFullscreen(fill);
+            fill.Set("uFace", face); _gl.Disable(EnableCap.Blend); DrawFullscreen(fill, size, size, 2);
             stars.Set("uFace", face); stars.Use(); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One);
-            _gl.BindVertexArray(_starVao); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount);
+            _gl.BindVertexArray(_starVao); NextPiece(); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount);
         }
         _gl.DeleteFramebuffer(target); sky.GenerateMipmaps(); _timers.End(); _scene.Bind(); ResetState(); return sky;
     }
@@ -59,18 +59,14 @@ public sealed partial class SceneRenderer
         // Beyond this angle light is bent by less than anybody could see, and the picture is left alone.
         double least = _budget.Detail == 0 ? .7 : .15, einsteinRing = Lensing.EinsteinAngle(rs, distance),
             touched = Math.Max(einsteinRing * einsteinRing / (pixel * least), Math.Max(einsteinRing * 1.6, 16 * rs / distance));
-        bool all = touched > 1.2; if (!all && !ScissorSphere(hole.Position, distance * Math.Sin(touched))) return; _gl.Disable(EnableCap.ScissorTest);
-        CreateLens(); var sky = LensSky(); _timers.Begin("lens"); CopyDepthOnce(); var behind = CopyColor();
+        bool all = touched > 1.2; if (!all && !ScissorSphere(hole.Position, distance * Math.Sin(touched))) return;
+        CreateLens(); var sky = LensSky(); PaintPortrait(); _timers.Begin("lens"); CopyDepthOnce(); var behind = CopyColor();
         Vec3d eye = _view.Camera.WorldPosition, axis = (hole.Position - eye) / distance; var lens = _lens!;
-        int count = 0;
+        int count = 0, sitter = -1;
         foreach (var body in _bodies)
         {
-            // Nearer bodies hide the hole; the others are what it distorts.
-            Vec3d to = body.Instance.Position - eye; double radius = body.Instance.Radius, along = Vec3d.Dot(to, axis);
-            if (count == _budget.LensedBodies || along < 0 || body.Distance < distance - radius - (hole.Position - body.Instance.Position).Length * .7) continue;
-            // Something many Einstein rings away from the line of sight is not visibly moved.
-            double apart = Math.Atan2(Vec3d.Cross(to, axis).Length, along), einstein = Lensing.EinsteinAngle(rs, distance);
-            if (apart > einstein * einstein / pixel * 2 + einstein * 4 + radius / body.Distance && !body.AsPoint) continue;
+            if (count == _budget.LensedBodies || !Bent(hole, distance, body)) continue; if (ReferenceEquals(body, _sitter)) sitter = count;
+            Vec3d to = body.Instance.Position - eye; double radius = body.Instance.Radius;
             Vec3d toSun = (_view.SunPosition - body.Instance.Position).Normalized(); double size = radius, halo = 1.02;
             if (body.Resources.Tables is { } tables) halo = tables.Medium.TopRadius * 1000 / radius;
             var look = new Vector4(MeanColor(body.Look, 1e9) * (float)SunStrength((_view.SunPosition - body.Instance.Position).Length), 0);
@@ -87,14 +83,26 @@ public sealed partial class SceneRenderer
         lens.Set("uGas", new Vector4(hole.Gas, hole.Warmth, (float)(hole.Phase % 1), .02f));
         lens.Set("uGasAxis", new Vector4(CameraRelative.ToRenderDirection(hole.GasAxis), (float)least));
         lens.Set("uGlare", _skyGlare > 1e-5 ? 1f : 0); lens.Set("uBehindCount", count); lens.Set("uMetres", (float)rs);
-        lens.Set("uBehind", _lensedAt); lens.Set("uBehindLook", _lensedLook); lens.Set("uBehindSun", _lensedSun);
-        float depth = (float)Math.Min(1, _frame.Forward.W / distance); DrawFullscreen(lens, reduced is null ? depth : 0);
+        lens.Set("uBehind", _lensedAt); lens.Set("uBehindLook", _lensedLook); lens.Set("uBehindSun", _lensedSun); BindPortrait(lens, sitter);
+        float depth = (float)Math.Min(1, _frame.Forward.W / distance); DrawInBox(lens, reduced ?? _scene, _budget.LensReads, reduced is null ? depth : 0);
         if (reduced is not null)
         {
-            _gl.Disable(EnableCap.ScissorTest); if (!all) ScissorSphere(hole.Position, distance * Math.Sin(touched));
+            if (!all) ScissorSphere(hole.Position, distance * Math.Sin(touched));
             Enlarge(reduced, scale, null, distance / 1000, depth);
         }
         ResetState();
+    }
+
+    /// <summary>Whether a hole visibly displaces a body.</summary>
+    private bool Bent(in DarkMass hole, double distance, BodyFrame body)
+    {
+        // Nearer bodies hide the hole; the others are what it distorts.
+        Vec3d eye = _view.Camera.WorldPosition, axis = (hole.Position - eye) / distance, to = body.Instance.Position - eye;
+        double radius = body.Instance.Radius, along = Vec3d.Dot(to, axis);
+        if (along < 0 || body.Distance < distance - radius - (hole.Position - body.Instance.Position).Length * .7) return false;
+        // Something many Einstein rings away from the line of sight is not visibly moved.
+        double apart = Math.Atan2(Vec3d.Cross(to, axis).Length, along), einstein = Lensing.EinsteinAngle(hole.HorizonRadius, distance);
+        return body.AsPoint || apart <= einstein * einstein / _frame.Quality.W * 2 + einstein * 4 + radius / body.Distance;
     }
 
     /// <summary>Colour with which a body too small to resolve is drawn.</summary>

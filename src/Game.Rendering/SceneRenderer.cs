@@ -35,13 +35,15 @@ public sealed partial class SceneRenderer : IDisposable
     private int _drawCalls, _triangles;
     private RenderQuality _quality = RenderQuality.High;
 
-    public SceneRenderer(GL gl, int framebufferWidth, int framebufferHeight)
+    /// <param name="careful">Cut work into small pieces even if the GPU does not look like an integrated one.</param>
+    public SceneRenderer(GL gl, int framebufferWidth, int framebufferHeight, bool careful = false)
     {
         if (Environment.GetEnvironmentVariable("SPACE_GL_DEBUG") == "1") EnableDebugOutput(gl);
         _gl = gl; _timers = new(gl); Width = Math.Max(1, framebufferWidth); Height = Math.Max(1, framebufferHeight);
+        Careful = careful || IsIntegrated(DeviceName); Features = DefaultFeatures(Careful);
         gl.ClipControl(ClipControlOrigin.LowerLeft, ClipControlDepth.ZeroToOne);
         gl.Enable(EnableCap.TextureCubeMapSeamless); gl.Enable(EnableCap.ProgramPointSize); gl.FrontFace(FrontFaceDirection.Ccw); gl.CullFace(TriangleFace.Back);
-        CreateFrameResources(); CreateWorldResources(); CreateCraftResources(); CreateLineResources(); CreateTargets(); InitPlumes(); InitSprites();
+        CreateFrameResources(); CreateWorldResources(); CreateTerrain(); CreateRelief(); CreateScatter(); CreateCraftResources(); CreateLineResources(); CreateTargets(); InitPlumes(); InitSprites();
         _viewMatrix = _projection = _viewProjection = Matrix4x4.Identity;
         ResetState(); gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
     }
@@ -58,25 +60,26 @@ public sealed partial class SceneRenderer : IDisposable
     public int Width { get; private set; }
     public int Height { get; private set; }
     public RendererStats Stats => new(_drawCalls, _triangles);
-    /// <summary>Terrain tiles currently held on the GPU, over all bodies.</summary>
-    public int ResidentTiles { get { int sum = 0; foreach (var s in _surfaces.Values) sum += s.Surface.Resident; return sum; } }
-
     /// <summary>Cost against looks; may be changed between frames.</summary>
-    public RenderQuality Quality { get => _quality; set { if (value == _quality) return; _quality = value; CreateTargets(); } }
+    public RenderQuality Quality { get => _quality; set { if (value == _quality) return; _quality = value; CreateTargets(); ResetTerrain(); ResetRelief(); } }
 
     /// <summary>A sensible first setting for this GPU. Never applied by itself, so captures look the same everywhere.</summary>
     public RenderQuality SuggestedQuality => SuggestQuality(DeviceName);
     internal static RenderQuality SuggestQuality(string device)
     {
-        bool Has(string part) => device.Contains(part, StringComparison.OrdinalIgnoreCase);
-        if (Has("llvmpipe") || Has("softpipe") || Has("Intel") && !Has("Arc")) return RenderQuality.Low;
-        return Has("Radeon Graphics") || Has("Vega") || Has("Intel") ? RenderQuality.Medium : RenderQuality.High;
+        if (IsIntegrated(device)) return RenderQuality.Low;
+        return device.Contains("Vega", StringComparison.OrdinalIgnoreCase) || device.Contains("Intel", StringComparison.OrdinalIgnoreCase) ? RenderQuality.Medium : RenderQuality.High;
     }
 
     /// <summary>Turns on GPU timing of every pass.</summary>
     public bool TimingsEnabled { get => _timers.Enabled; set => _timers.Enabled = value; }
+    /// <summary>Also times every heavy draw by itself, for <see cref="PassTiming.Longest"/>. Costs some speed.</summary>
+    public bool TimePieces { get => _timers.Pieces; set => _timers.Pieces = value; }
     /// <summary>Smoothed GPU milliseconds per pass, a few frames old. Empty until <see cref="TimingsEnabled"/> is set.</summary>
     public IReadOnlyList<PassTiming> Timings => _timers.Read();
+
+    /// <summary>GPU milliseconds of the newest frame whose timing has arrived. Zero until <see cref="TimingsEnabled"/> is set.</summary>
+    public double LastGpuMilliseconds => _timers.LastFrame;
 
     public Mesh CreateMesh(MeshData data)
     {
@@ -124,17 +127,18 @@ public sealed partial class SceneRenderer : IDisposable
     public void EndFrame()
     {
         _timers.NextFrame(); ResetState();
-        PrepareFrame();
+        PrepareFrame(); UpdateTerrain(); PlanScatter(); PrepareTiles(); UploadScatter();
+        _timers.Begin("relief"); RenderRelief();
         _timers.Begin("shadows"); RenderCraftShadows();
         _timers.Begin("environment"); RenderEnvironment();
         _scene.Bind(); _gl.DepthMask(true); _gl.ClearColor(0, 0, 0, 1); _gl.ClearDepth(0); _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         _timers.Begin("craft"); RenderMeshes(translucent: false);
-        RenderEventsSolid();
-        _timers.Begin("surfaces"); RenderSurfaces(); RenderEventsOnGround();
+        RenderEventsSolid(); _timers.Begin("surfaces"); RenderSurfaces();
+        _timers.Begin("scatter"); RenderScatter(); RenderEventsOnGround();
         _timers.Begin("sky"); RenderBackground();
         RenderAir();
-        _timers.Begin("effects"); RenderMeshes(translucent: true); RenderLines();
-        RenderEventsInAir(); ResetState(); RenderPlumes(); ResetState(); RenderSprites(); ResetState();
+        _timers.Begin("glass"); RenderMeshes(translucent: true); RenderLines(); RenderEventsInAir();
+        _timers.Begin("plumes"); ResetState(); RenderPlumes(); _timers.Begin("sprites"); ResetState(); RenderSprites(); ResetState();
         RenderPost(); FinishEvents();
         _timers.End(); ResetState();
     }
@@ -150,10 +154,6 @@ public sealed partial class SceneRenderer : IDisposable
     {
         _gl.DepthMask(false); _gl.DepthFunc(depth); _gl.Disable(EnableCap.CullFace); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(source, destination);
     }
-    private void DrawFullscreen(ShaderProgram program, float depth = 0)
-    {
-        program.Set("uQuadDepth", depth); program.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.Triangles, 0, 3); _drawCalls++;
-    }
 
     private double PixelsPerMeter(in Vec3d position) => Height / (2 * Math.Tan(_view.Camera.VerticalFovRadians / 2)) / Math.Max(.1, (position - _view.Camera.WorldPosition).Length);
     /// <summary>Soft round screen-facing dot, never smaller than <paramref name="minPixels"/>.</summary>
@@ -167,6 +167,6 @@ public sealed partial class SceneRenderer : IDisposable
 
     public void Dispose()
     {
-        DisposePlumes(); DisposeSprites(); DisposeEvents(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
+        DisposePlumes(); DisposeSprites(); DisposeEvents(); DisposeTerrain(); DisposeRelief(); DisposeScatter(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
     }
 }

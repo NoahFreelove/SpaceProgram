@@ -35,7 +35,7 @@ vec3 environmentDiffuse(vec3 n) { return textureLod(uEnvironment, n, float(textu
 vec3 environmentSpecular(vec3 r, float roughness) { return textureLod(uEnvironment, r, sqrt(roughness) * (float(textureQueryLevels(uEnvironment)) - 2.2)).rgb; }
 
 void pointLights(vec3 camRelative, vec3 n, vec3 v, vec3 albedo, vec3 f0, float roughness, inout vec3 light) {
-    for (int i = 0; i < uCounts.x; i++) {
+    for (int i = 0; i < min(uCounts.x, MAX_LIGHTS); i++) {
         vec3 to = uLightPosition[i].xyz - camRelative; float d2 = dot(to, to), radius = uLightPosition[i].w; if (d2 > radius * radius) continue;
         float d = sqrt(d2), window = saturate(1.0 - d2 * d2 / (radius * radius * radius * radius)); vec3 l = to / max(d, 1e-3);
         vec3 e = uLightColor[i].rgb * window * window / (1.0 + d2 * 25.0 / (radius * radius)); if (uCounts.y == i + 1) e *= craftShadow(camRelative, n);

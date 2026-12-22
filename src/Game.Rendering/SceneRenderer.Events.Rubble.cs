@@ -80,7 +80,7 @@ public sealed partial class SceneRenderer
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, state.Target); _gl.Viewport(0, 0, (uint)_budget.MapAngles, (uint)_budget.MapRadii); _gl.ClearColor(0, 0, 0, 0);
         _gl.ColorMask(true, true, true, true); _gl.Clear(ClearBufferMask.ColorBufferBit);
         _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.CullFace); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One);
-        _rubbleMap!.Use(); _gl.BindVertexArray(_rubbleVao); _gl.DrawArraysInstanced(PrimitiveType.TriangleStrip, 0, 4, (uint)count);
+        _rubbleMap!.Use(); _gl.BindVertexArray(_rubbleVao); NextPiece(); _gl.DrawArraysInstanced(PrimitiveType.TriangleStrip, 0, 4, (uint)count);
         state.Map.GenerateMipmaps(); _timers.End(); _scene.Bind(); ResetState();
     }
 
@@ -105,7 +105,7 @@ public sealed partial class SceneRenderer
         block.BeltSide = new(CameraRelative.ToRenderDirection(ring.Reference), (float)(ring.Thickness / 1000));
     }
     private void BindRubble(string? body) { var state = body is null || _rubble.Count == 0 ? null : RubbleOf(body);
-        (state?.Map ?? _blackTable).Bind(14); (state?.Fine ?? _blackTable).Bind(15); }
+        (state?.Map ?? _blackTable).Bind(19); (state?.Fine ?? _blackTable).Bind(20); }
 
     /// <summary>One half of the ring around a body: what lies beyond its centre goes before its air, the rest after.</summary>
     private void DrawRubbleRing(BodyFrame body, int half)
@@ -119,9 +119,9 @@ public sealed partial class SceneRenderer
         _timers.Begin(half < 0 ? "ring beyond" : "ring before"); CopyDepthOnce(); BindBody(body); var reduced = scale > 1 ? Reduced(scale) : null;
         if (reduced is null) { BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); _gl.Disable(EnableCap.DepthTest); }
         ScissorSphere(body.Instance.Position, reach, scale); _gl.BindTextureUnit(1, _fxDepth); _groundNoise.Bind(2);
-        _rubbleRing!.Set("uScale", scale); _rubbleRing.Set("uHalf", (float)half); _rubbleRing.Set("uTint", state.Ring.Color); DrawFullscreen(_rubbleRing);
+        _rubbleRing!.Set("uScale", scale); _rubbleRing.Set("uHalf", (float)half); _rubbleRing.Set("uTint", state.Ring.Color); DrawInBox(_rubbleRing, reduced ?? _scene, _budget.RingReads);
         if (reduced is not null) { ScissorSphere(body.Instance.Position, reach); Enlarge(reduced, scale, null, 0); }
-        _gl.Enable(EnableCap.DepthTest); _gl.Disable(EnableCap.ScissorTest);
+        _gl.Enable(EnableCap.DepthTest);
     }
 
     /// <summary>Frees rings nobody has asked for in a while. Runs after the frame is drawn.</summary>

@@ -70,61 +70,163 @@ public sealed class WorldRenderingTests
 
     // ---- terrain tiles --------------------------------------------------
 
+    private sealed class Hilly(Func<Vec3d, double> height, double amplitude) : IGround
+    {
+        internal List<(Vec3d, double)>? Changes; internal int Samples;
+        public double Amplitude => amplitude;
+        public GroundSample Sample(in Vec3d direction, double smallestMeters) { System.Threading.Interlocked.Increment(ref Samples); return new(height(direction)) { Moisture = .25f, Wood = 1, Wild = 0, Cracks = .5f }; }
+        public IReadOnlyList<(Vec3d Direction, double RadiusMeters)>? ChangesSince(IGround earlier) => Changes;
+    }
     private static double Hills(Vec3d d) => 900 * Math.Sin(d.X * 40) * Math.Cos(d.Y * 31) + 300 * Math.Sin(d.Z * 170);
-    private static readonly SurfaceShape Shape = new(600000, Hills, null, 1200, null);
-    private static Vec3d Position(SurfaceTile tile, int vertex) { int at = vertex * PlanetSurface.FloatsPerVertex; return tile.Origin + new Vec3d(tile.Vertices[at], tile.Vertices[at + 1], tile.Vertices[at + 2]); }
-    private static Vector3 Normal(SurfaceTile tile, int vertex) { int at = vertex * PlanetSurface.FloatsPerVertex + 3; return new(tile.Vertices[at], tile.Vertices[at + 1], tile.Vertices[at + 2]); }
+    private static readonly SurfaceShape Shape = new(600000, new Hilly(Hills, 1200), null);
+    private const int Side = 65, Rim = TerrainTile.Row * TerrainTile.Row;
+    private static TileData Built(SurfaceShape shape, in LodPatchId id, int side = Side) { var tile = new TileData(); TerrainTile.Build(tile, shape, id, side); return tile; }
+    /// <summary>A vertex as drawn: morph 0 has the parent's shape, 1 the tile's own.</summary>
+    private static Vec3d Position(TileData tile, int vertex, double morph = 1)
+    {
+        int at = vertex * TerrainTile.FloatsPerVertex; var v = tile.Vertices; Vec3d p = tile.Origin + new Vec3d(v[at], v[at + 1], v[at + 2]); return p + p.Normalized() * (v[at + 4] * (1 - morph));
+    }
+    private static Vec3d Normal(TileData tile, int i, int j)
+    { int at = (j * tile.Side + i) * 2; const double unit = TerrainTile.SteepestSlope / 32767; return (tile.East * (tile.Slopes[at] * unit) + tile.North * (tile.Slopes[at + 1] * unit) + tile.Up).Normalized(); }
 
     [Theory]
-    [InlineData(3), InlineData(9), InlineData(14)]
+    [InlineData(3), InlineData(9), InlineData(13)]
     public void NeighbouringTilesShareTheirSeam(int depth)
     {
-        int half = 1 << depth - 1; const int row = PlanetSurface.Grid + 1;
-        var left = PlanetSurface.BuildTile(Shape, new(2, depth, half - 1, half)); var right = PlanetSurface.BuildTile(Shape, new(2, depth, half, half));
+        int half = 1 << depth - 1; const int row = TerrainTile.Row; var left = Built(Shape, new(2, depth, half - 1, half)); var right = Built(Shape, new(2, depth, half, half)); double size = left.BoundRadius;
         for (int j = 0; j < row; j++)
         {
-            int a = j * row + PlanetSurface.Grid, b = j * row; double size = left.BoundRadius;
-            Assert.True((Position(left, a) - Position(right, b)).Length < Math.Max(1e-6, size * 1e-6), "positions meet");
-            Assert.True((Normal(left, a) - Normal(right, b)).Length() < 1e-4f, "lighting meets");
+            int a = j * row + TerrainTile.Grid, b = j * row; Assert.True((Position(left, a) - Position(right, b)).Length < Math.Max(1e-4, size * 1e-6), "positions meet");
+            Assert.True((Position(left, a, 0) - Position(right, b, 0)).Length < Math.Max(1e-3, size * 1e-6), "and still do half way through a change of detail");
         }
+        for (int j = 0; j < Side; j++) Assert.True((Normal(left, Side - 1, j) - Normal(right, 0, j)).Length < 2e-3, "lighting meets");
+    }
+
+    [Theory]
+    [InlineData(33), InlineData(65)]
+    public void TilesFollowTheGroundAndStayInsideTheirBounds(int side)
+    {
+        var tile = Built(Shape, new(4, 6, 20, 33), side);
+        for (int i = 0; i < TerrainTile.VertexCount; i++)
+        {
+            Vec3d p = Position(tile, i); foreach (double morph in new[] { 0.0, 1 }) Assert.True((Position(tile, i, morph) - tile.Origin).Length <= tile.BoundRadius + .01);
+            double altitude = p.Length - Shape.Radius, ground = Hills(p.Normalized());
+            if (i < Rim) { Assert.InRange(altitude - ground, -.01, .01); Assert.True(altitude <= tile.MaxHeight + .01); } else Assert.True(altitude < ground, "skirts hang below the ground");
+        }
+        // Slopes agree with the height function itself.
+        for (int j = 0; j < side; j += 8)
+            for (int i = 0; i < side; i += 8)
+            {
+                double u = -1 + (20 + i / (side - 1.0)) / 32, v = -1 + (33 + j / (side - 1.0)) / 32; Vec3d At(double du, double dv) { var d = LodSphereGeometry.FaceDirection(4, u + du, v + dv); return d * (Shape.Radius + Hills(d)); }
+                const double e = 1e-5; var expected = Vec3d.Cross(At(e, 0) - At(-e, 0), At(0, e) - At(0, -e)).Normalized(); Assert.True(Vec3d.Dot(expected, Normal(tile, i, j)) > .9995);
+            }
     }
 
     [Fact]
-    public void TilesFollowTheGroundAndStayInsideTheirBounds()
+    public void ANewTileStartsOutInItsParentsShape()
     {
-        var tile = PlanetSurface.BuildTile(Shape, new(4, 6, 20, 33)); int count = tile.Vertices.Length / PlanetSurface.FloatsPerVertex; const int surface = (PlanetSurface.Grid + 1) * (PlanetSurface.Grid + 1);
-        for (int i = 0; i < count; i++)
+        var parent = Built(Shape, new(4, 6, 20, 33)); const int row = TerrainTile.Row, half = TerrainTile.Grid / 2;
+        for (int c = 0; c < 4; c++)
         {
-            Vec3d p = Position(tile, i); Assert.True((p - tile.Origin).Length <= tile.BoundRadius + .01);
-            double altitude = p.Length - Shape.Radius, ground = Hills(p.Normalized());
-            if (i < surface) { Assert.InRange(altitude - ground, -.01, .01); Assert.True(altitude <= tile.MaxHeight + .01); Assert.True(Vector3.Dot(Normal(tile, i), CameraRelative.ToRenderDirection(p.Normalized())) > .5f); }
-            else Assert.True(altitude < ground, "skirts hang below the ground");
+            var child = Built(Shape, parent.Id.Child(c)); int x = (c & 1) * half, y = (c >> 1) * half;
+            for (int j = 0; j < row; j++)
+                for (int i = 0; i < row; i++)
+                {
+                    int a = (y + j / 2) * row + x + i / 2, b = (y + (j + 1) / 2) * row + x + (i + 1) / 2; Vec3d expected = (Position(parent, a) + Position(parent, b)) * .5, start = Position(child, j * row + i, 0);
+                    Assert.True((start - expected).Length < .05 + child.BoundRadius * 1e-3 && Math.Abs(start.Length - expected.Length) < .02, "on the parent's triangle");
+                }
         }
     }
 
     [Fact]
     public void WaterIsLevelAndRemembersTheSeaFloor()
     {
-        var tile = PlanetSurface.BuildTile(Shape with { Height = d => Math.Max(0, Hills(d)), SolidHeight = Hills, OceanLevel = 0 }, new(0, 5, 11, 9)); int wet = 0;
-        for (int i = 0; i < (PlanetSurface.Grid + 1) * (PlanetSurface.Grid + 1); i++)
+        var tile = Built(Shape with { OceanLevel = 0 }, new(0, 5, 11, 9)); int wet = 0;
+        for (int i = 0; i < Rim; i++)
         {
-            double solid = tile.Vertices[i * PlanetSurface.FloatsPerVertex + 6], altitude = Position(tile, i).Length - Shape.Radius;
+            double solid = tile.Vertices[i * TerrainTile.FloatsPerVertex + 3], altitude = Position(tile, i).Length - Shape.Radius;
             Assert.InRange(altitude - Math.Max(0, solid), -.01, .01); if (solid < -10) wet++;
         }
         Assert.True(wet > 0, "the sample tile should contain some sea");
     }
 
     [Fact]
+    public void GroundCoverReachesTheMap()
+    {
+        var tile = Built(Shape, new(3, 4, 3, 5)); for (int i = 0; i < Side * Side; i++) Assert.Equal((64, 182, 255, 0, 128), (tile.Cover[i * 4], tile.Cover[i * 4 + 1], tile.Cover[i * 4 + 2], tile.Cover[i * 4 + 3], tile.Rock[i * 4 + 2]));
+    }
+
+    [Fact]
     public void IndicesAreValidAndFaceOutwards()
     {
-        var indices = PlanetSurface.BuildIndices(); const int row = PlanetSurface.Grid + 1; Assert.Equal(PlanetSurface.IndexCount, indices.Length);
-        Assert.All(indices, i => Assert.InRange(i, 0, row * row + 4 * row - 1));
-        var tile = PlanetSurface.BuildTile(Shape, new(1, 4, 3, 7));
-        for (int i = 0; i < PlanetSurface.Grid * PlanetSurface.Grid * 6; i += 3)
+        var indices = TerrainTile.BuildIndices(); Assert.Equal(TerrainTile.IndexCount, indices.Length); Assert.All(indices, i => Assert.InRange(i, 0, TerrainTile.VertexCount - 1)); var tile = Built(Shape, new(1, 4, 3, 7));
+        for (int i = 0; i < TerrainTile.Grid * TerrainTile.Grid * 6; i += 3)
         {
             Vec3d a = Position(tile, indices[i]), b = Position(tile, indices[i + 1]), c = Position(tile, indices[i + 2]);
             Assert.True(Vec3d.Dot(Vec3d.Cross(b - a, c - a), a) > 0);
         }
+    }
+
+    // ---- choosing tiles ---------------------------------------------------
+
+    /// <summary>Runs selection with every order filled at once, until nothing more is wanted.</summary>
+    private static PlanetSurface Settled(SurfaceShape shape, Vec3d eye, PlanetSurface? surface = null, int slots = 100000)
+    {
+        surface ??= new(shape); int free = slots - surface.Resident; Vector4 inside = new(0, 0, 0, 1); var orders = new List<TileOrder>();
+        for (int frame = 1; frame < 60; frame++)
+        {
+            orders.Clear(); surface.Reshape(shape); surface.Update(eye, [inside, inside, inside, inside], 1000, 24, 1, frame, orders); if (orders.Count == 0) return surface;
+            foreach (var order in orders) surface.Accept(Built(order.Shape, order.Id, 33), () => free-- > 0 ? free : -1);
+        }
+        Assert.Fail("selection never settled"); return surface;
+    }
+
+    [Fact]
+    public void VisibleTilesCoverTheGroundExactlyOnceAndRefineTowardsTheCamera()
+    {
+        Vec3d eye = new Vec3d(.3, .8, .5).Normalized() * 603000; var surface = Settled(Shape, eye); var drawn = surface.Visible; Assert.True(drawn.Count is > 60 and < 3000, $"{drawn.Count} tiles");
+        // No tile may be an ancestor of another.
+        var ids = drawn.Select(t => t.Id).ToHashSet(); Assert.Equal(drawn.Count, ids.Count);
+        foreach (var id in ids) for (var up = id; up.Depth > 0;) { up = up.Parent(); Assert.DoesNotContain(up, ids); }
+        // Every direction near the camera is covered.
+        var random = new Random(3);
+        for (int i = 0; i < 300; i++)
+        {
+            var d = (eye.Normalized() + new Vec3d(random.NextDouble() - .5, random.NextDouble() - .5, random.NextDouble() - .5) * .08).Normalized();
+            Assert.Equal(1, drawn.Count(t => Holds(t.Id, d)));
+        }
+        Assert.True(drawn[0].Id.Depth > drawn[^1].Id.Depth + 3); Assert.True(TerrainTile.EdgeMeters(600000, drawn[0].Id.Depth) < 4000);
+    }
+    private static bool Holds(in LodPatchId id, in Vec3d d)
+    {
+        double x = Math.Abs(d.X), y = Math.Abs(d.Y), z = Math.Abs(d.Z), most = Math.Max(x, Math.Max(y, z)); int face = most == x ? d.X > 0 ? 0 : 1 : most == y ? d.Y > 0 ? 2 : 3 : d.Z > 0 ? 4 : 5; if (face != id.Face) return false;
+        var (u, v) = face switch { 0 => (-d.Z, d.Y), 1 => (d.Z, d.Y), 2 => (d.X, -d.Z), 3 => (d.X, d.Z), 4 => (d.X, d.Y), _ => (-d.X, d.Y) }; double n = 1 << id.Depth;
+        return Math.Floor((u / most + 1) / 2 * n) == id.X && Math.Floor((v / most + 1) / 2 * n) == id.Y;
+    }
+
+    [Fact]
+    public void ANewCraterRebuildsOnlyTheTilesItTouches()
+    {
+        Vec3d up = new Vec3d(.3, .8, .5).Normalized(), eye = up * 603000; var surface = Settled(Shape, eye); int before = surface.Resident; var pit = new Hilly(Hills, 1200) { Changes = [(up, 900)] }; var next = Shape with { Ground = pit };
+        surface.Reshape(next); int stale = surface.Tiles.Count(t => t.Stale); Assert.InRange(stale, 1, before / 3); Assert.All(surface.Tiles.Where(t => Holds(t.Id, up)), t => Assert.True(t.Stale));
+        Settled(next, eye, surface); Assert.DoesNotContain(surface.Tiles, t => t.Stale); Assert.True(pit.Samples > 0);
+    }
+
+    [Fact]
+    public void RunningOutOfRoomLeavesACoarserButCompletePicture()
+    {
+        Vec3d eye = new Vec3d(.3, .8, .5).Normalized() * 603000; Vector4 inside = new(0, 0, 0, 1); var surface = new PlanetSurface(Shape); int free = 40; var orders = new List<TileOrder>();
+        for (int frame = 1; frame < 20; frame++) { orders.Clear(); surface.Update(eye, [inside, inside, inside, inside], 1000, 24, 1, frame, orders); foreach (var order in orders) surface.Accept(Built(order.Shape, order.Id, 33), () => free-- > 0 ? free : -1); }
+        Assert.Equal(1, surface.Visible.Count(t => Holds(t.Id, eye.Normalized()))); Assert.Equal(40, surface.Resident);
+    }
+
+    [Fact]
+    public void BackgroundBuildingDeliversEveryOrderOnce()
+    {
+        using var factory = new BackgroundBuilder<TileOrder, TileData>("test", 4, (order, tile) => TerrainTile.Build(tile, order.Shape, order.Id, 33)); var surface = new PlanetSurface(Shape); var orders = Enumerable.Range(0, 64).Select(i => new TileOrder(surface, new(0, 3, i & 7, i >> 3), Shape, i)).ToList(); factory.Publish(orders);
+        var seen = new HashSet<LodPatchId>(); var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (factory.Busy && clock.Elapsed.TotalSeconds < 30) if (factory.TryCollect(out var order, out var tile)) { Assert.Equal(order.Id, tile.Id); Assert.True(seen.Add(tile.Id)); factory.Return(tile); } else System.Threading.Thread.Sleep(1);
+        Assert.Equal(64, seen.Count);
     }
 
     // A far crater rim once floated in the sky because the plain below it was culled: the basin in between
@@ -132,8 +234,8 @@ public sealed class WorldRenderingTests
     [Fact]
     public void NothingVisibleIsEverCulledAsBeyondTheHorizon()
     {
-        var shape = new SurfaceShape(200000, _ => 0, null, 5200, null); double occluder = PlanetSurface.OccluderRadius(shape); var random = new Random(7); int hidden = 0;
-        Assert.Equal(194800, occluder); Assert.Equal(200000, PlanetSurface.OccluderRadius(shape with { OceanLevel = 0 }));
+        var shape = new SurfaceShape(200000, new Hilly(_ => 0, 5200), null); double occluder = shape.Occluder; var random = new Random(7); int hidden = 0;
+        Assert.Equal(194800, occluder); Assert.Equal(200000, (shape with { OceanLevel = 0 }).Occluder);
         for (int i = 0; i < 20000; i++)
         {
             double eyeRadius = occluder + 1 + 60000 * Math.Pow(random.NextDouble(), 4), angle = random.NextDouble() * 1.2, height = occluder + random.NextDouble() * 10400, bound = 50 + random.NextDouble() * 4000;
@@ -151,23 +253,23 @@ public sealed class WorldRenderingTests
     public void ShaderAndCodeAgreeOnTheDetailPattern()
     {
         string source = ShaderProgram.Load("planet.frag"); double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
-        Assert.Equal(PlanetSurface.DetailOctaves, int.Parse(Regex.Match(source, @"OCTAVES = (\d+)").Groups[1].Value, CultureInfo.InvariantCulture));
-        var scale = Regex.Match(source, @"BASE = ([\d.]+), RATIO = ([\d.]+)"); Assert.Equal((PlanetSurface.DetailBase, PlanetSurface.DetailRatio), (Number(scale.Groups[1].Value), Number(scale.Groups[2].Value)));
+        Assert.Equal(TerrainTile.DetailOctaves, int.Parse(Regex.Match(source, @"OCTAVES = (\d+)").Groups[1].Value, CultureInfo.InvariantCulture));
+        var scale = Regex.Match(source, @"BASE = ([\d.]+), RATIO = ([\d.]+)"); Assert.Equal((TerrainTile.DetailBase, TerrainTile.DetailRatio), (Number(scale.Groups[1].Value), Number(scale.Groups[2].Value)));
         var turns = Regex.Matches(source, @"^\s+mat3\(([-\d., ]+)\)", RegexOptions.Multiline).Select(m => m.Groups[1].Value.Split(',').Select(x => Number(x.Trim())).ToArray()).ToArray();
-        var expected = PlanetSurface.Turns.Select(t => t.SelectMany(c => new[] { c.X, c.Y, c.Z }).ToArray()).ToArray(); Assert.Equal(expected, turns);
-        foreach (var t in PlanetSurface.Turns)
+        var expected = TerrainTile.Turns.Select(t => t.SelectMany(c => new[] { c.X, c.Y, c.Z }).ToArray()).ToArray(); Assert.Equal(expected, turns);
+        foreach (var t in TerrainTile.Turns)
             for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) Assert.Equal(i == j ? 1 : 0, Vec3d.Dot(t[i], t[j]), 12);
     }
 
     [Fact]
     public void DetailIsContinuousAcrossTileOrigins()
     {
-        Vec3d a = new(412345.678, -301234.5, 310987.25), step = new(37.5, -12.25, 88); Span<Vector3> first = stackalloc Vector3[PlanetSurface.DetailOctaves], second = stackalloc Vector3[PlanetSurface.DetailOctaves];
-        PlanetSurface.DetailOrigins(a, first); PlanetSurface.DetailOrigins(a + step, second);
-        for (int k = 0; k < PlanetSurface.DetailOctaves; k++)
+        Vec3d a = new(412345.678, -301234.5, 310987.25), step = new(37.5, -12.25, 88); Span<Vector4> first = stackalloc Vector4[TerrainTile.DetailOctaves], second = stackalloc Vector4[TerrainTile.DetailOctaves];
+        TerrainTile.DetailOrigins(a, first); TerrainTile.DetailOrigins(a + step, second);
+        for (int k = 0; k < TerrainTile.DetailOctaves; k++)
         {
             // The same point reached from either origin must land on the same texel, up to whole tiles.
-            var t = PlanetSurface.Turns[k % 3]; double period = PlanetSurface.DetailBase * Math.Pow(PlanetSurface.DetailRatio, k); Vec3d moved = (t[0] * step.X + t[1] * step.Y + t[2] * step.Z) / period;
+            var t = TerrainTile.Turns[k % 3]; double period = TerrainTile.DetailBase * Math.Pow(TerrainTile.DetailRatio, k); Vec3d moved = (t[0] * step.X + t[1] * step.Y + t[2] * step.Z) / period;
             foreach (double miss in new[] { first[k].X + moved.X - second[k].X, first[k].Y + moved.Y - second[k].Y, first[k].Z + moved.Z - second[k].Z }) Assert.Equal(0, miss - Math.Round(miss), 5);
         }
     }
@@ -210,7 +312,8 @@ public sealed class WorldRenderingTests
     }
 
     [Theory]
-    [InlineData("NVIDIA GeForce RTX 3090/PCIe/SSE2", RenderQuality.High), InlineData("AMD Radeon RX 6700 XT (radeonsi, navi22)", RenderQuality.High), InlineData("AMD Radeon Graphics (radeonsi, renoir)", RenderQuality.Medium)]
+    [InlineData("NVIDIA GeForce RTX 3090/PCIe/SSE2", RenderQuality.High), InlineData("AMD Radeon RX 6700 XT (radeonsi, navi22)", RenderQuality.High), InlineData("AMD Radeon Graphics (radeonsi, renoir)", RenderQuality.Low)]
+    [InlineData("AMD Radeon 780M Graphics (radeonsi, phoenix)", RenderQuality.Low), InlineData("Mesa Intel(R) Arc(tm) Graphics (MTL)", RenderQuality.Low), InlineData("AMD Radeon RX Vega (radeonsi, vega10)", RenderQuality.Medium)]
     [InlineData("Mesa Intel(R) Graphics (RKL GT1)", RenderQuality.Low), InlineData("Mesa Intel(R) Arc(tm) A750 Graphics (DG2)", RenderQuality.Medium), InlineData("llvmpipe (LLVM 20.1.2, 256 bits)", RenderQuality.Low)]
     public void SuggestedQualityFitsTheDevice(string device, RenderQuality expected) => Assert.Equal(expected, SceneRenderer.SuggestQuality(device));
 

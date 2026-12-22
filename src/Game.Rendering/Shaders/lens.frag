@@ -7,6 +7,9 @@ layout(binding = 0) uniform sampler2D uScene;
 layout(binding = 1) uniform sampler2D uDepth;
 layout(binding = 2) uniform sampler3D uGroundNoise;
 layout(binding = 3) uniform samplerCube uSky;     // stars and Milky Way, infinitely far
+layout(binding = 21) uniform sampler2D uPortrait; // a world outside the picture, seen from here
+uniform int uSitter;                              // its number, or -1
+uniform vec3 uPortraitRight, uPortraitUp, uPortraitForward;
 uniform vec4 uHole;       // direction, distance
 uniform vec4 uGas;        // brightness, warmth, phase of the slow swirl, brightness of the distant hint
 uniform vec4 uGasAxis;    // normal of the disc; w = weakest bend worth showing, in pixels
@@ -22,11 +25,12 @@ float deflection(float x) {
     float l = log(1.0 - x); return -l - 0.2301996 * x + 0.0560808 * x * x + 0.0208590 * x * x * x - 0.2463618 * ((1.0 - x) * l + x);
 }
 
-// What was already drawn at a point in space, or a plain shaded ball where the screen does not show it.
-vec3 surface(int i, vec3 at, vec3 n) {
+// What was already drawn at a point in space, or failing that `plain`. The normal says whether the point faces the camera at all.
+vec3 surface(int i, vec3 at, vec3 n, vec3 plain) {
     vec4 q = uViewProj * vec4(at, 1.0); vec2 uv = q.xy / max(q.w, 1e-6) * 0.5 + 0.5, edge = min(uv, 1.0 - uv); vec3 v = normalize(-at);
-    vec3 plain = uBehindLook[i].rgb * saturate(dot(n, uBehindSun[i].xyz) * 1.05);
-    float seen = q.w > 0.0 ? smoothstep(0.0, 0.03, min(edge.x, edge.y)) * smoothstep(0.0, 0.12, dot(n, v)) : 0.0;
+    float faces = smoothstep(0.0, 0.12, dot(n, v)), seen = q.w > 0.0 ? smoothstep(0.0, 0.03, min(edge.x, edge.y)) * faces : 0.0;
+    if (i == uSitter) { float ahead = dot(at, uPortraitForward);
+        if (ahead > 0.0) plain = mix(plain, textureLod(uPortrait, vec2(dot(at, uPortraitRight), dot(at, uPortraitUp)) / ahead * 0.5 + 0.5, 0.0).rgb, faces); }
     if (seen > 0.0) { if (textureLod(uDepth, uv, 0.0).r * dot(at, uForward.xyz) * uMetres > 1.15 * uForward.w) seen = 0.0; }
     return seen > 0.0 ? mix(plain, textureLod(uScene, uv, 0.0).rgb, seen) : plain;
 }
@@ -76,14 +80,14 @@ void main() {
             float inside = size * size - miss * miss, t = along - sqrt(max(0.0, inside));
             if (inside > 0.0 && t < nearest) { nearest = t; hit = i; at = closest + ray * t; normal = normalize(ray * t - to); }
             else if (hit < 0 && miss < size * uBehindSun[i].w) {
-                vec3 p = closest + ray * along; color = mix(color, surface(i, p, normalize(-p)),
+                vec3 p = closest + ray * along; color = mix(color, surface(i, p, normalize(-p), uBehindLook[i].rgb * saturate(0.5 * dot(-off / miss, uBehindSun[i].xyz) + 0.1)),
                 smoothstep(size * uBehindSun[i].w, size * mix(1.0, uBehindSun[i].w, 0.6), miss)); }
         }
-        if (hit >= 0) color = surface(hit, at, normal);
+        if (hit >= 0) color = surface(hit, at, normal, uBehindLook[hit].rgb * saturate(dot(normal, uBehindSun[hit].xyz) * 1.05));
         else if (uGlare > 0.0) {
             // The daylight sky drowns this as it does the stars themselves.
             vec3 origin = -uCenter.xyz; vec2 air = hitSphere(origin, d, uLight.w);
-            if (air.y > max(0.0, air.x)) color *= exp(-luminance(integrateAir(origin, d, max(0.0, air.x), air.y, AIR_STEPS, 0.0).light) * 260.0);
+            if (air.y > max(0.0, air.x)) color *= exp(-luminance(integrateAir(origin, d, max(0.0, air.x), air.y, AIR_STEPS, 0.0, 1.0).light) * 260.0);
         }
         color *= 1.0 - shadow;
     }

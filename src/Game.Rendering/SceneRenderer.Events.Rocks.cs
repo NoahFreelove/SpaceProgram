@@ -88,13 +88,17 @@ public sealed partial class SceneRenderer
             (nuint)(_fineCount * sizeof(RockInstance)), p);
         fixed (RockInstance* p = _rocks) if (_tinyCount > 0) _gl.NamedBufferSubData(_rockBuffer, (MaxRocks - _tinyCount) * sizeof(RockInstance),
             (nuint)(_tinyCount * sizeof(RockInstance)), p + MaxRocks - _tinyCount);
-        if (_tinyCount > 0) _gl.DrawElementsInstancedBaseInstance(PrimitiveType.Triangles, (uint)_tinyIndices, DrawElementsType.UnsignedInt, null,
-            (uint)_tinyCount, (uint)(MaxRocks - _tinyCount));
-        if (_rockCount > 0) _gl.DrawElementsInstanced(PrimitiveType.Triangles, (uint)_coarseIndices, DrawElementsType.UnsignedInt,
-            (void*)(_tinyIndices * sizeof(uint)), (uint)_rockCount);
-        if (_fineCount > 0) _gl.DrawElementsInstancedBaseInstance(PrimitiveType.Triangles, (uint)_fineIndices, DrawElementsType.UnsignedInt,
-            (void*)((_tinyIndices + _coarseIndices) * sizeof(uint)), (uint)_fineCount, MaxRocks);
-        ResetState();
+        DrawRocks(0, _tinyIndices, MaxRocks - _tinyCount, _tinyCount); DrawRocks(_tinyIndices, _coarseIndices, 0, _rockCount);
+        DrawRocks(_tinyIndices + _coarseIndices, _fineIndices, MaxRocks, _fineCount); ResetState();
+    }
+    private unsafe void DrawRocks(int firstIndex, int indices, int first, int count)
+    {
+        int most = Math.Max(1, MostTrianglesAtOnce * (Careful ? 1 : 8) * 3 / indices);
+        for (int done = 0; done < count; done += most)
+        {
+            NextPiece(); _gl.DrawElementsInstancedBaseInstance(PrimitiveType.Triangles, (uint)indices, DrawElementsType.UnsignedInt,
+                (void*)(firstIndex * sizeof(uint)), (uint)Math.Min(most, count - done), (uint)(first + done)); _drawCalls++;
+        }
     }
     private void DisposeRocks() { if (_rock is null) return; _rock.Dispose(); _rock = null; _gl.DeleteBuffer(_rockShape); _gl.DeleteBuffer(_rockIndex); _gl.DeleteBuffer(_rockBuffer);
         _gl.DeleteVertexArray(_rockVao); }
