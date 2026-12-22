@@ -59,7 +59,10 @@ void main() {
         depth += tau;
     }
     float alpha = 1.0 - exp(-depth); if (alpha < 0.0015) discard;
-    // Under a night sky the exposure is set for the dark ground; as bright as in space the ring would burn out and look like a fire on the horizon.
-    float r = length(o); if (hasAir() && r < uLight.w) light *= mix(0.32, 1.0, smoothstep(-0.20, 0.12, dot(o, uToSun.xyz) / r));
+    // Under a night sky the exposure is set for the dark ground; as bright as in space the ring would burn out. The air also turns its foot
+    // orange, where it would pass for a fire on the horizon: eyes see little of that colour at night, and nothing in the murk at the very bottom.
+    float r = length(o), day = smoothstep(-0.20, 0.12, dot(o, uToSun.xyz) / r); if (hasAir() && r < uLight.w) {
+        float high = dot(o, d) / r, clear = mix(smoothstep(0.02, 0.18, high), 1.0, day);
+        light *= mix(0.32, 1.0, day) * clear * mix(mix(vec3(0.72, 1.0, 1.65), vec3(1.0), smoothstep(0.0, 0.45, high)), vec3(1.0), day); alpha *= clear; }
     oColor = vec4(uTint * light, alpha);
 }

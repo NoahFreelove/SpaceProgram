@@ -93,8 +93,8 @@ internal static partial class CaptureScenes
             s => Strike(s.Add("luna", Vec3d.Zero, 200000, height: Cratered(5, 5200, 420, .11), amplitude: 5200).Stand(10, 40, 60000, 60, -30, 24, 160),
             t, 90000, 4000, 0)); }
         yield return Scene("strike-orbit", s => Strike(Terra(s).Stand(4, 31, 160000, 60, -34, 38, 200), 90, 190000, 1800, 0));
-        yield return Scene("scar", s => Strike(Terra(s).Stand(4, 33, 6000, 90, -28, 34, 200), 40000, 12000, 800, 0));
-        yield return Scene("scar-hot", s => Strike(Terra(s).Stand(4, 33, 4000, 90, -28, -12, 200), 240, 8000, 800, 0));
+        yield return Scene("scar", s => Strike(Clear(s).Stand(4, 33, 6000, 90, -28, 34, 200), 40000, 12000, 800, 0));
+        yield return Scene("scar-hot", s => Strike(Clear(s).Stand(4, 33, 4000, 90, -28, -4, 200), 2400, 8000, 800, 0));
         step = 0;
         foreach (float damage in new[] { .25f, .5f, .75f, 1 }) {
             float hurt = damage; yield return Scene($"stress-{++step}", s => {

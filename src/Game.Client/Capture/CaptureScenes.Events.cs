@@ -159,7 +159,11 @@ internal static partial class CaptureScenes
             up = (eye - f.Vessel.Parent.AbsolutePosition(t)).Normalized();
             return eye + (Vec3d.Cross(f.Vessel.Parent.Rotation!.Value.SpinAxis, up).Normalized() + up * .8) * 1e7; }
         yield return Cape("sky-ring-day", "visitor", "cape-ring", Broken, f => Sun(f) is > .5 and < .7, East, -26, after: 1420000);
-        yield return Cape("sky-ring-night", "visitor", "cape-ring", Broken, f => Sun(f) is > -.5 and < -.25, East, -26, after: 1420000);
+        // Clouds hide it on most evenings; the third is clear.
+        Func<FlightSession, bool> Third(Func<FlightSession, bool> hour) { int times = 0; bool before = false;
+            return f => { bool now = hour(f); if (now && !before) times++; before = now; return now && times == 3; }; }
+        yield return Cape("sky-ring-dusk", "visitor", "cape-ring", Broken, Third(f => Sun(f) is > -.3 and < -.1), East, -26, after: 1420000);
+        yield return Cape("sky-ring-night", "visitor", "cape-ring", Broken, Third(f => Sun(f) is > -.45 and < -.2), East, -26, after: 1420000);
         yield return Cape("visitor-from-orbit", "visitor", "open", f => f.Bodies.NBodyWindows.Count > 0, f => Height(f, Hole(f)) is > .05 and < .25,
             Hole, -16, launch: LaunchKind.Orbit);
         // Minutes before first light the rock is a new star low in the dusk; the night after belongs to its small companions.
@@ -201,6 +205,6 @@ internal static partial class CaptureScenes
         yield return Plate("ring", s => Since(s, "ring-maker", "months", Broken, 3000000), "Goliath");
         yield return Plate("hole", s => Since(s, "visitor", "open", f => f.Bodies.NBodyWindows.Count > 0), "Visitor");
         yield return Plate("struck", s => Since(s, "first-light", "cape-noon", Struck, 14000), "Terra");
-        yield return Visit("centre-ring", s => AtHome(s, Since(s, "visitor", "cape-ring", Broken, 1420000), "dusk", 900), 60);
+        yield return Visit("centre-ring", s => AtHome(s, Since(s, "visitor", "cape-ring", Broken, 1420000), "dusk", 25500), 60);
     }
 }
