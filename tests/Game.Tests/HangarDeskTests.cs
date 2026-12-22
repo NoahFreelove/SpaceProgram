@@ -149,6 +149,14 @@ public sealed class HangarDeskTests : IDisposable
             var editor = new CraftEditor(Parts, design); int presses = editor.Compiled.Blueprint!.Stages.Count;
             // The first press has the highest number and the last one is 0, with one entry for every stage that does something.
             Assert.Equal(Enumerable.Range(0, presses).Reverse(), Enumerable.Range(0, editor.Stages.Count).Select(editor.StageNumber).OfType<int>());
+            // Its first entry is the craft waiting on the pad.
+            var display = StageAnalysis.Stages(Parts.Build(design)).Skip(1).ToArray(); int next = 0;
+            for (int i = 0; i < editor.Stages.Count; i++)
+            {
+                if (editor.StageNumber(i) is not { } number) continue;
+                var marks = StageMarks.Of(editor.Stages[i].Select(id => (Parts[design.Find(id)!.Part], editor.Compiled.NodeOf.Count(n => n.Value == id))));
+                Assert.Equal(display[next].Index, number); Assert.Equal(display[next].Steps.Select(x => x.Parts.Count), marks.Select(m => m.Parts)); next++;
+            }
         }
         var gap = new CraftEditor(Parts, Rocket); Assert.True(gap.SetStages([["engine"], [], ["split"], ["chute"]]).Ok);
         Assert.Equal([2, null, 1, 0], Enumerable.Range(0, 4).Select(gap.StageNumber));

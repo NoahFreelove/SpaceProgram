@@ -100,8 +100,9 @@ internal sealed partial class HangarScreen
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException) { Overlays.Clear(); _toasts.Add(ex.Message, Theme.Danger, 8); return; }
         if (Request.Launch is { } launch) { launch(work.Design, loadout); return; }
         var session = new FlightSession(_services.Content, _services.Content.Get<WorldDefinition>("systems", "sol"), loadout, start, work.Design.Name);
-        _services.App.Show(new FlightScreen(_services, session) { ReturnToHangar = () =>
-            _services.App.Show(new HangarScreen(_services, Request, work, Library)) });
+        void Back() => _services.App.Show(new HangarScreen(_services, Request, work, Library));
+        // A sandbox flight has no other home, however it ends.
+        _services.App.Show(new FlightScreen(_services, session) { ReturnToHangar = Back, ReturnToCentre = _ => Back() });
     }
 
     internal void Leave() { if (Request.Leave is { } leave) leave(); else GameFlow.QuitToMenu(_services); }

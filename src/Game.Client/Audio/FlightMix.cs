@@ -30,24 +30,27 @@ internal readonly record struct FlightSoundState
     public bool Interior { get; init; }
     public bool Destroyed { get; init; }
     public Vec3d Position { get; init; }
+    /// <summary>World the craft is at; an impact elsewhere is not heard.</summary>
+    public string? Body { get; init; }
+    /// <summary>0..1 structural load; the hull complains as it approaches 1.</summary>
+    public double Stress { get; init; }
+    /// <summary>Whether a parachute is open; null when only events tell.</summary>
+    public bool? Canopy { get; init; }
 
     internal static FlightSoundState From(FlightSession session, double cameraDistance, bool interior)
     {
-        var t = session.Telemetry; var c = session.Controls; var engines = session.Active.Engines; double solid = 0;
-        foreach (var e in engines) if (IsSolid(e.Part.Definition)) solid += e.ThrustNewtons;
+        var t = session.Telemetry; var engines = session.Active.Engines; double solid = 0;
+        foreach (var e in engines) if (e.Part.Definition.IsSolid) solid += e.ThrustNewtons;
         return new()
         {
             ThrustNewtons = t.ThrustNewtons, Engines = engines.Count, SolidShare = t.ThrustNewtons > 0 ? solid / t.ThrustNewtons : 0, Throttle = t.Throttle,
             AirDensity = t.AirDensity, Mach = t.Mach, DynamicPressure = t.DynamicPressure, HeatFlux = t.HeatFlux, GForce = t.GForce,
             AltitudeTerrain = t.AltitudeTerrain, VerticalSpeed = t.VerticalSpeed, CameraDistance = cameraDistance, Interior = interior,
             StageFuelFraction = t.StageFuelCapacityKg > 0 ? t.StageFuelKg / t.StageFuelCapacityKg : 1,
-            RcsFiring = c.Rcs && t.Mode != Engine.Sim.VesselMode.Landed && (c.HasRotationInput || c.Translate.LengthSquared > 0),
+            RcsFiring = session.Active.Jets.Count > 0, Stress = t.Stress, Body = t.BodyName, Canopy = session.Parachutes is { Open: > 0 },
             Landed = t.Mode == Engine.Sim.VesselMode.Landed, Destroyed = t.Condition == HullCondition.Destroyed, Position = t.Position,
         };
     }
-
-    /// <summary>Solid motors are recognised by role or id so packs can add them without the client knowing the enum value.</summary>
-    private static bool IsSolid(PartDefinition part) => part.Role.ToString().Contains("Solid", StringComparison.OrdinalIgnoreCase) || part.Id.Contains("solid", StringComparison.OrdinalIgnoreCase) || part.Id.Contains("srb", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>How a sound reaches the listener.</summary>

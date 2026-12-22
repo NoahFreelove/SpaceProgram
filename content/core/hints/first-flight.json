@@ -2,11 +2,13 @@
 // "until" happens. {ActionName} becomes the bound key.
 [
   { "id": "throttle", "order": 10, "when": "OnPad", "until": "ThrottleOpen",
-    "title": "Light the engines", "text": "Press {ThrottleFull} for full throttle, or hold {ThrottleUp} to ease it open." },
+    "title": "Open the throttle", "text": "Press {ThrottleFull} for full throttle, or hold {ThrottleUp} to ease it open." },
+  { "id": "ignition", "order": 12, "when": "IgnitionNext", "until": "EnginesRunning",
+    "title": "Light the engines", "text": "Press {Stage}. The stack at the lower left lists what each press does, from the bottom up. The clamps let go once the thrust can carry the rocket." },
   { "id": "turn-east", "order": 20, "when": "ClimbingStraightUp", "until": "LeaningEast",
     "title": "Lean into the turn", "text": "Tap {YawRight} to tip the nose east, towards 90 on the ball. Aim to be at 45 degrees by 10 km: orbit is about going sideways, not up." },
   { "id": "stage", "order": 5, "when": "StageEmpty", "until": "Staged",
-    "title": "That stage is spent", "text": "Press {Stage} to drop it and arm the next engine." },
+    "title": "That stage is spent", "text": "Press {Stage} to drop it and carry on with the next one." },
   { "id": "coast", "order": 30, "when": "ApoapsisInSpace", "until": "ThrottleClosed",
     "title": "Coast to the top", "text": "Your arc now peaks above the air. Press {ThrottleCut} to cut the engine and drift up to Ap." },
   { "id": "circularize", "order": 40, "when": "NearApoapsis", "until": "InOrbit",
@@ -17,6 +19,14 @@
     "title": "See where you are going", "text": "Press {ToggleMap} for the map. Drag with the right button to look around, scroll to zoom." },
   { "id": "plan", "order": 45, "when": "OrbitOnMap", "until": "BurnPlanned",
     "title": "Plan a burn", "text": "Click your orbit to place a burn, then pull its handles. The dashed line is where you would go." },
+  { "id": "drop-stages", "order": 14, "when": "ReturningWithStages", "until": "CapsuleAlone",
+    "title": "Travel light on the way down", "text": "Press {Stage} until only the capsule and its heat shield are left. The shield only works when it is the first thing the air meets." },
+  { "id": "shield-first", "order": 16, "when": "ReentryAhead", "until": "HoldingRetrograde",
+    "title": "Shield towards the fire", "text": "Hold the retrograde mark so the blunt end goes first. Then leave the controls alone; the shape does the rest." },
+  { "id": "parachute-wait", "order": 18, "when": "TooFastForParachute", "until": "ParachuteSafe",
+    "title": "Not the parachute, not yet", "text": "It would tear off at this speed. The parachute light goes from red to green once the air has slowed you down." },
+  { "id": "parachute", "order": 17, "when": "ParachuteSafe", "until": "ParachuteOpen",
+    "title": "Now the parachute", "text": "The light is green. Press {DeployParachutes}, or {Stage} if it is next in the stack. It opens a little at first and fully near the ground." },
   { "id": "land", "order": 15, "when": "ComingInToLand", "until": "Landed",
-    "title": "Coming in to land", "text": "Hold the retrograde mark, lower the gear with {ToggleGear} and brake with short burns. Touch down slower than 8 m/s." }
+    "title": "Coming in to land", "text": "Hold the retrograde mark, lower the gear with {ToggleGear} and burn when the landing panel says so. Touch down slower than 8 m/s." }
 ]

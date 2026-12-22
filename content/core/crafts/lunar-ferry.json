@@ -17,7 +17,7 @@
     {"id": "split-2", "part": "decoupler-M", "parent": "transfer-engine"},
     {"id": "core-tank", "part": "tank-M-long", "parent": "split-2"},
     {"id": "core-engine", "part": "starter-M", "parent": "core-tank"},
-    {"id": "legs", "part": "leg-S", "parent": "lander-tank", "at": "Side", "angle": 45, "height": 0.35, "symmetry": 4},
+    {"id": "legs", "part": "leg-S", "parent": "lander-tank", "at": "Side", "angle": 45, "height": 0.05, "symmetry": 4},
     {"id": "lander-panels", "part": "solar-flat", "parent": "lander-tank", "at": "Side", "height": 1.2, "symmetry": 4},
     {"id": "lander-drop", "part": "mono-side", "parent": "lander-tank", "at": "Side", "angle": 20, "height": 1.5, "symmetry": 2},
     {"id": "rcs", "part": "rcs-block", "parent": "lander-tank", "at": "Side", "angle": 45, "height": 1.75, "symmetry": 4},

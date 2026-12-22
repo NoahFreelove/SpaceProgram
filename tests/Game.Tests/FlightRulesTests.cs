@@ -320,8 +320,8 @@ public class FlightRulesTests
     public void OldAndForeignSavesAreTurnedAwayPolitely()
     {
         var (f, _) = Fly(Catalog.Build(Stock("firefly"))); string save = f.Save();
-        Assert.Contains("older version", Assert.Throws<InvalidDataException>(() => FlightSession.Load(TestWorld.Content, save.Replace("\"version\":2", "\"version\":1"))).Message);
-        Assert.Contains("newer version", Assert.Throws<InvalidDataException>(() => FlightSession.Load(TestWorld.Content, save.Replace("\"version\":2", "\"version\":9"))).Message);
+        Assert.Contains("older version", Assert.Throws<InvalidDataException>(() => FlightSession.Load(TestWorld.Content, save.Replace("\"version\":3", "\"version\":1"))).Message);
+        Assert.Contains("newer version", Assert.Throws<InvalidDataException>(() => FlightSession.Load(TestWorld.Content, save.Replace("\"version\":3", "\"version\":9"))).Message);
         foreach (string junk in new[] { "", "{}", "[1]", "hello" }) Assert.Contains("not a flight save", Assert.Throws<InvalidDataException>(() => FlightSession.Load(TestWorld.Content, junk)).Message);
     }
 }

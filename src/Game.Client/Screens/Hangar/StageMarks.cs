@@ -44,50 +44,10 @@ internal static class StageMarks
         foreach (var mark in marks)
         {
             if (x > end - 8) break;
-            Draw(canvas, mark.Kind, new(x, at.Y), 8, ink); x += 13;
+            PartIcons.Draw(canvas, mark.Kind, new(x, at.Y), 8, ink); x += 13;
             if (mark.Parts > 1) x = canvas.Text(Fonts.Small, new(x, at.Y), $"×{mark.Parts}", faint, new(0, .5f)) + 1;
             x += 14;
         }
         return x - 14;
-    }
-
-    private static void Draw(Canvas canvas, PartKind kind, Vector2 c, float r, uint color)
-    {
-        const float weight = 1.4f;
-        Vector2 P(float x, float y) => c + new Vector2(x, y) * r;
-        void Line(float x0, float y0, float x1, float y1) => canvas.Line(P(x0, y0), P(x1, y1), color, weight);
-        void Trace(bool closed, params ReadOnlySpan<Vector2> points)
-        {
-            Span<Vector2> at = stackalloc Vector2[points.Length];
-            for (int i = 0; i < points.Length; i++) at[i] = c + points[i] * r;
-            canvas.Path(at, color, weight, closed);
-        }
-        switch (kind)
-        {
-            case PartKind.Engine:
-                canvas.Outline(P(-.3f, -.9f), P(.3f, -.45f), color, 0, weight);
-                Trace(true, new(-.22f, -.45f), new(.22f, -.45f), new(.45f, .1f), new(.72f, .85f), new(-.72f, .85f), new(-.45f, .1f));
-                break;
-            case PartKind.SolidBooster:
-                Trace(true, new(0, -.95f), new(.38f, -.5f), new(.38f, .55f), new(-.38f, .55f), new(-.38f, -.5f));
-                Line(-.2f, .6f, -.38f, .95f); Line(.2f, .6f, .38f, .95f);
-                break;
-            case PartKind.Decoupler:
-                Line(-.8f, -.16f, .8f, -.16f); Line(-.8f, .16f, .8f, .16f);
-                Trace(false, new(-.32f, -.55f), new(0, -.9f), new(.32f, -.55f)); Trace(false, new(-.32f, .55f), new(0, .9f), new(.32f, .55f));
-                break;
-            case PartKind.RadialDecoupler:
-                Line(-.16f, -.8f, -.16f, .8f); Line(.16f, -.8f, .16f, .8f);
-                Trace(false, new(-.55f, -.32f), new(-.9f, 0), new(-.55f, .32f)); Trace(false, new(.55f, -.32f), new(.9f, 0), new(.55f, .32f));
-                break;
-            case PartKind.Fairing:
-                Trace(false, new(-.25f, -.85f), new(-.72f, -.2f), new(-.78f, .85f), new(-.3f, .85f));
-                Trace(false, new(.25f, -.85f), new(.72f, -.2f), new(.78f, .85f), new(.3f, .85f));
-                break;
-            default:
-                canvas.Arc(P(0, -.05f), r * .85f, MathF.PI, 2 * MathF.PI, color, weight); Line(-.85f, -.05f, .85f, -.05f);
-                Line(-.85f, -.05f, 0, .9f); Line(.85f, -.05f, 0, .9f); Line(0, -.05f, 0, .9f);
-                break;
-        }
     }
 }
