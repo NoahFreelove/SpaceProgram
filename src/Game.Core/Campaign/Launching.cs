@@ -62,9 +62,11 @@ internal static class Universe
     }
 
     /// <summary>Opens this world with another of its craft at the controls.</summary>
-    internal static FlightSession Resume(ContentDatabase content, string world, string name, double elapsed, double flownSeconds)
+    /// <param name="due">Event sets to start now, as for a launch.</param>
+    internal static FlightSession Resume(ContentDatabase content, WorldDefinition definition, string world, string name, double elapsed, double flownSeconds, IEnumerable<string> due,
+        out IReadOnlyList<string> started)
     {
-        var (root, universe) = Open(world); var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; universe = Written(sim);
+        var (root, universe) = Open(world); var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, definition); universe = Written(sim);
         var craft = Array(root, "crafts").First(c => (string?)c!["vesselName"] == name)!;
         root["active"] = name; root["plan"] = craft["plan"]?.DeepClone() ?? new JsonArray(); root["target"] = null; root["throttle"] = 0; root["requestedWarp"] = 1; root["paused"] = false;
         root["startTick"] = Math.Max(0, tick - (long)(flownSeconds / FlightSession.TickSeconds));

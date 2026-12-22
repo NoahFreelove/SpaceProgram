@@ -126,6 +126,17 @@ public sealed class CampaignUniverseTests
         foreach (var v in s.Controller.Vessels.Where(v => v.Name != "Next")) { Assert.Equal(VesselMode.Rails, v.Mode); Assert.InRange(v.Orbit.PeriapsisRadius, radius * .98, radius * 1.02); Assert.InRange(v.Orbit.Eccentricity, 0, .02); }
     }
 
+    /// <summary>Whoever has a craft in the front row goes back to it to watch. The show used to wait for a launch.</summary>
+    [Fact]
+    public void WhatTheStoryCalledForAlsoBeginsWhenAParkedCraftIsTakenUpAgain()
+    {
+        var c = Campaign.New(Content, 3); c.State.Funds = 1e7; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+        c.Played("first-hop", "sound-barrier", "seventy-kilometres", "bring-it-back", "sideways", "somebody-in-it", "go-back-for-it");
+        c.EndFlight(Fly(c, "Balcony", LaunchKind.Orbit)); c.Accept("first-light"); Assert.Null(c.State.Events.Single().StartedAt);
+        var s = c.ResumeFlight("Balcony"); Assert.NotNull(c.State.Events.Single().StartedAt); Until(c, s, "seen." + Strike);
+        c.EndFlight(s); Assert.Contains("first-light", c.State.Completed.Keys);
+    }
+
     /// <summary>The first career ever played ended here: a craft on its way past Luna has no period, and the save would not take "infinite" for an answer.
     /// The orbit in the book is the one after the last burn, also when the flight ends the moment the engine stops.</summary>
     [Fact]

@@ -98,13 +98,16 @@ public sealed partial class Campaign
     /// <summary>A name nobody of ours is using: "Pathfinder", then "Pathfinder 2".</summary>
     public string UnusedName(string name) => Enumerable.Range(1, int.MaxValue).Select(n => n == 1 ? name : $"{name} {n}").First(n => !State.Vessels.ContainsKey(n) && !Content.TakenNames.Contains(n) && State.Log.All(l => l.Vessel != n));
 
+    /// <summary>What the story has called for and nobody has been up there to see begin.</summary>
+    private string[] Due => State.Events.Where(e => e.StartedAt is null).Select(e => e.Id).ToArray();
+
     /// <summary>Pays for a craft, boards the crew and puts it on the pad. Save first if you want to offer a revert.</summary>
     public FlightSession BeginFlight(FlightRequest request)
     {
         var plan = PlanFlight(request);
         if (!plan.CanLaunch) throw new InvalidOperationException(string.Join(" ", plan.Problems));
         var pad = Launcher(new(Content.Database, Content.World, request.Craft, request.Name, request.Site ?? Content.Rules.HomeSite));
-        var session = Universe.Launch(pad, State.World, State.TimeSeconds - State.WorldAt, State.Events.Where(e => e.StartedAt is null).Select(e => e.Id), out var started);
+        var session = Universe.Launch(pad, State.World, State.TimeSeconds - State.WorldAt, Due, out var started);
         Began(started);
         State.World = null;
         Spend(plan.Cost); State.Count("flights");
@@ -125,7 +128,8 @@ public sealed partial class Campaign
         if (State.Flight is not null) throw new InvalidOperationException($"{State.Flight.Vessel} is still flying.");
         if (!State.Vessels.TryGetValue(vessel, out var left)) throw new ArgumentException($"No craft called \"{vessel}\" is out there.", nameof(vessel));
         if (State.World is null) throw new InvalidOperationException("The world these craft are in was not saved.");
-        var session = Universe.Resume(Content.Database, State.World, vessel, State.TimeSeconds - State.WorldAt, State.TimeSeconds - left.LaunchedAt);
+        var session = Universe.Resume(Content.Database, Content.World, State.World, vessel, State.TimeSeconds - State.WorldAt, State.TimeSeconds - left.LaunchedAt, Due, out var started);
+        Began(started);
         State.Vessels.Remove(vessel); State.World = null;
         State.Flight = left.Flight with { StartedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds };
         foreach (string id in State.Flight.Crew) if (State.Crew.TryGetValue(id, out var c)) c.Status = CrewStatus.Flying;

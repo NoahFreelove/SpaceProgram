@@ -101,7 +101,7 @@ public sealed record DialogueMemory(int Count, double LastPlayed);
 /// <summary>A date the story has told the player about.</summary>
 public sealed record MarkedDate(string Name, double AtSeconds);
 
-/// <summary>An event set the story has called for. It starts at the first launch after that, so that nothing is missed while a craft is being built,
+/// <summary>An event set the story has called for. It starts with the next flight after that, a launch or a return to a craft of ours, so that nothing is missed while a craft is being built,
 /// unless the story said not to wait.</summary>
 public sealed record StartedEvents(string Id, double CalledAt, bool AtOnce = false)
 {
