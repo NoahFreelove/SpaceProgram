@@ -10,7 +10,17 @@ namespace Game.Rendering;
 /// <param name="Exposure">Linear exposure multiplier before tone mapping.</param>
 /// <param name="ExposureCeiling">How far automatic exposure may open in the dark. Lower it where the sky
 /// is only a backdrop, or the Milky Way ends up brighter than what is drawn over it.</param>
-public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, double SunRadius, double TimeSeconds, float Exposure = 1, float ExposureCeiling = 12);
+public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, double SunRadius, double TimeSeconds, float Exposure = 1, float ExposureCeiling = 12)
+{
+    /// <summary>Set while the camera is indoors: meshes are then filled by, and reflect, this room instead of the sky.</summary>
+    public RoomLight? Room { get; init; }
+}
+
+/// <summary>Soft light of an enclosed hall in world axes with +Y up: glowing ceiling strips, walls, floor and one tall
+/// opening to daylight. Radiances are linear; 1 is a white matte surface in full sun.</summary>
+/// <param name="Opening">Unit direction towards the middle of the opening, level with the horizon.</param>
+/// <param name="OpeningHalfWidth">Half its width as an angle, radians.</param>
+public sealed record RoomLight(Vector3 Ceiling, Vector3 Walls, Vector3 Floor, Vector3 Lamps, Vector3 Daylight, Vector3 Opening, float OpeningHalfWidth);
 
 /// <summary>Procedural surface treatment applied on top of a base colour.</summary>
 public enum SurfaceFinish { Plain, PaintedPanels, BareMetal, Insulation, Glass, SolarCells, Ablator, Concrete, Rubber }

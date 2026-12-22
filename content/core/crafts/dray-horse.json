@@ -19,6 +19,7 @@
     {"id": "hold", "part": "radial-M", "parent": "main-tank", "at": "Side", "height": 5, "symmetry": 2},
     {"id": "strap", "part": "solid-M", "parent": "hold", "at": "Side"},
     {"id": "strap-nose", "part": "nose-M", "parent": "strap", "at": "Top"},
-    {"id": "fins", "part": "fin-L", "parent": "main-tank", "at": "Side", "angle": 30, "height": 2.2, "symmetry": 6}
+    {"id": "fins", "part": "fin-L", "parent": "main-tank", "at": "Side", "angle": 30, "height": 1.9, "symmetry": 6},
+    {"id": "strap-fins", "part": "fin-M", "parent": "strap", "at": "Side", "angle": 90, "height": 1.3, "symmetry": 2}
   ]
 }

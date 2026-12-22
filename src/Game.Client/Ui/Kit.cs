@@ -244,13 +244,16 @@ internal static class Kit
 /// <summary>Short notices that stack under the top edge and fade by themselves.</summary>
 internal sealed class Toasts
 {
-    private sealed record Toast(string Text, Vector4 Color, double Lifetime) { internal double Age; }
+    private sealed record Toast(string Text, Vector4 Color, double Lifetime, string? Key, string? Caption) { internal double Age; }
     private readonly List<Toast> _items = [];
-    internal void Add(string text, Vector4? color = null, double seconds = 4)
+    /// <param name="key">A later toast with the same key takes this one's place.</param>
+    /// <param name="caption">A small heading, for news that needs a source.</param>
+    internal void Add(string text, Vector4? color = null, double seconds = 4, string? key = null, string? caption = null)
     {
         // A repeated notice refreshes the one on screen instead of piling up.
-        int same = _items.FindIndex(t => t.Text == text); if (same >= 0) { _items[same].Age = Math.Min(_items[same].Age, .3); return; }
-        _items.Add(new(text, color ?? Theme.Text, seconds)); if (_items.Count > 5) _items.RemoveAt(0);
+        int same = _items.FindIndex(t => t.Text == text || key is not null && t.Key == key); var toast = new Toast(text, color ?? Theme.Text, seconds, key, caption);
+        if (same >= 0) { toast.Age = Math.Min(_items[same].Age, .3); _items[same] = toast; return; }
+        _items.Add(toast); if (_items.Count > 5) _items.RemoveAt(0);
     }
     internal void Clear() => _items.Clear();
 
@@ -260,9 +263,13 @@ internal sealed class Toasts
         for (int i = 0; i < _items.Count; i++)
         {
             var t = _items[i]; t.Age += frameSeconds; if (t.Age > t.Lifetime) { _items.RemoveAt(i--); continue; }
-            float opacity = (float)Math.Min(Math.Clamp(t.Age / .18, 0, 1), Math.Clamp((t.Lifetime - t.Age) / .6, 0, 1)), width = Fonts.Strong.Width(t.Text) + 38; var min = new Vector2(topCenter.X - width / 2, y - (1 - opacity) * 6); var max = min + new Vector2(width, 30);
-            Kit.Glass(canvas, min, max, opacity, 4); canvas.Fill(min + new Vector2(1, 5), min + new Vector2(4, 25), Theme.Color(t.Color, opacity), 1.5f);
-            canvas.Text(Fonts.Strong, new(min.X + 20, (min.Y + max.Y) / 2), t.Text, Theme.Color(Theme.Text, opacity), new(0, .5f)); y += 36 * opacity;
+            float opacity = (float)Math.Min(Math.Clamp(t.Age / .18, 0, 1), Math.Clamp((t.Lifetime - t.Age) / .6, 0, 1)), width = 0; var lines = Fonts.Strong.Wrap(t.Text, 440);
+            foreach (string line in lines) width = Math.Max(width, Fonts.Strong.Width(line));
+            float head = t.Caption is null ? 0 : 17, height = 12 + lines.Count * 18 + head; width += 38;
+            var min = new Vector2(topCenter.X - width / 2, y - (1 - opacity) * 6); var max = min + new Vector2(width, height); Kit.Glass(canvas, min, max, opacity, 4);
+            canvas.Fill(min + new Vector2(1, 5), new(min.X + 4, max.Y - 5), Theme.Color(t.Color, opacity), 1.5f); if (t.Caption is not null) canvas.Label(min + new Vector2(20, 10), t.Caption, Theme.Color(t.Color, opacity));
+            for (int k = 0; k < lines.Count; k++) canvas.Text(Fonts.Strong, new(min.X + 20, min.Y + head + 15 + k * 18), lines[k], Theme.Color(Theme.Text, opacity), new(0, .5f));
+            y += (height + 6) * opacity;
         }
     }
 }
