@@ -25,12 +25,20 @@ internal static class CareerFlow
     internal static string? Open(GameServices services, CareerStore store, string folder, string file = CareerStore.Current)
     {
         try { services.App.Show(ScreenFor(services, store.Read(services.Content, folder, file))); return null; }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"{folder}/{file}: {ex.Message}"); return ex.Message; }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"{folder}/{file}: {ex.Message}"); return ex.Message;
+        }
     }
-    internal static IScreen ScreenFor(GameServices services, Career career) => career.Flight is null ? new SpaceCentreScreen(services, career) : FlightScreenFor(services, career);
+    internal static IScreen ScreenFor(GameServices services, Career career) =>
+        career.Flight is null ? new SpaceCentreScreen(services, career) : FlightScreenFor(services, career);
 
     internal static FlightScreen FlightScreenFor(GameServices services, Career career)
-    { var screen = new FlightScreen(services, career.Flight ?? throw new InvalidOperationException("Nothing is flying.")); _ = new CareerFlight(services, career, screen); return screen; }
+    {
+        var screen = new FlightScreen(services, career.Flight ?? throw new InvalidOperationException("Nothing is flying."));
+        _ = new CareerFlight(services, career, screen); return screen;
+    }
 
-    internal static void Home(GameServices services, Career career, FlightReport? report = null) => services.App.Show(new SpaceCentreScreen(services, career, report));
+    internal static void Home(GameServices services, Career career, FlightReport? report = null) =>
+        services.App.Show(new SpaceCentreScreen(services, career, report));
 }

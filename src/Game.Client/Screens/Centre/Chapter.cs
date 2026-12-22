@@ -22,10 +22,12 @@ internal abstract class Page(Action read)
 
     internal void Draw(Vector2 screen, double clock)
     {
-        var canvas = Kit.BeginArea("chapter", Vector2.Zero, screen); canvas.Fill(Vector2.Zero, screen, Theme.Color(new Vector4(.014f, .02f, .034f, Leave)));
+        var canvas = Kit.BeginArea("chapter", Vector2.Zero, screen);
+        canvas.Fill(Vector2.Zero, screen, Theme.Color(new Vector4(.014f, .02f, .034f, Leave)));
         if (Kit.Hit("turn", Vector2.Zero, screen, out _, out _)) Next();
         Write(canvas, screen, clock);
-        if (Age > 2) canvas.Text(Fonts.Small, new(screen.X - 40, screen.Y - 44), "Click or press Space", Theme.Color(Theme.Faint, In(2)), new(1, .5f));
+        if (Age > 2)
+            canvas.Text(Fonts.Small, new(screen.X - 40, screen.Y - 44), "Click or press Space", Theme.Color(Theme.Faint, In(2)), new(1, .5f));
         Kit.EndPanel();
     }
 }
@@ -53,9 +55,13 @@ internal sealed class Chapter(StoryText text, string kicker, Action read) : Page
         {
             // A chapter of one passage shares the page with its title.
             var lines = Short ? Fonts.Number.Wrap(text.Paragraphs[0].Text, width) : []; float y = screen.Y / 2 - 60 - lines.Count * 14;
-            canvas.Label(new(x, y), kicker, Theme.Color(Theme.Accent, In(.1))); canvas.Fill(new(x, y + 20), new(x + 44, y + 22), Theme.Color(Theme.Accent, In(.1)));
+            canvas.Label(new(x, y), kicker, Theme.Color(Theme.Accent, In(.1)));
+            canvas.Fill(new(x, y + 20), new(x + 44, y + 22), Theme.Color(Theme.Accent, In(.1)));
             canvas.Text(Fonts.Title, new(x - 3, y + 40), text.Title, Theme.Color(Theme.Text, In(.3))); y += 118;
-            foreach (string l in lines) { canvas.Text(Fonts.Number, new(x, y), l, Theme.Color(Theme.Mix(Theme.Text, Theme.Dim, .35f), In(1.1))); y += 29; }
+            foreach (string l in lines)
+            {
+                canvas.Text(Fonts.Number, new(x, y), l, Theme.Color(Theme.Mix(Theme.Text, Theme.Dim, .35f), In(1.1))); y += 29;
+            }
             return;
         }
         var (speaker, passage) = text.Paragraphs[_at]; float side = speaker is null ? 0 : 190; var told = Fonts.Number.Wrap(passage, width - side);
@@ -64,7 +70,8 @@ internal sealed class Chapter(StoryText text, string kicker, Action read) : Page
             Portrait.Draw(canvas, new(x, screen.Y / 2 - face / 2), face, speaker,
                 new(Expression.Calm, clock, Age < passage.Length / 34.0 ? Portrait.Talking(Age) : 0), In(0));
         foreach (string l in told) { canvas.Text(Fonts.Number, new(x + side, top), l, Theme.Color(Theme.Text, In(0))); top += 30; }
-        canvas.Text(Fonts.Small, new(screen.X / 2, screen.Y - 44), $"{_at + 1} / {text.Paragraphs.Count}", Theme.Color(Theme.Faint, Leave), new(.5f, .5f));
+        canvas.Text(Fonts.Small, new(screen.X / 2, screen.Y - 44), $"{_at + 1} / {text.Paragraphs.Count}", Theme.Color(Theme.Faint, Leave),
+            new(.5f, .5f));
     }
 }
 

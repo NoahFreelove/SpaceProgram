@@ -19,7 +19,9 @@ internal enum Place { Missions, Hangar, Research, Crew, Observatory, Office }
 /// <param name="Yaw">Radians; 0 looks north, positive steps east.</param>
 internal readonly record struct Viewpoint(Vector3 Focus, double Yaw, double Pitch, double Distance)
 {
-    internal static Viewpoint Blend(in Viewpoint a, in Viewpoint b, double t) => new(Vector3.Lerp(a.Focus, b.Focus, (float)t), a.Yaw + (b.Yaw - a.Yaw) * t, a.Pitch + (b.Pitch - a.Pitch) * t, Math.Exp(Math.Log(a.Distance) + (Math.Log(b.Distance) - Math.Log(a.Distance)) * t));
+    internal static Viewpoint Blend(in Viewpoint a, in Viewpoint b, double t) =>
+        new(Vector3.Lerp(a.Focus, b.Focus, (float)t), a.Yaw + (b.Yaw - a.Yaw) * t, a.Pitch + (b.Pitch - a.Pitch) * t,
+        Math.Exp(Math.Log(a.Distance) + (Math.Log(b.Distance) - Math.Log(a.Distance)) * t));
 }
 
 /// <summary>The launch complex outside the window: a world with one craft on the pad, at the hour the career has reached.</summary>
@@ -27,7 +29,8 @@ internal readonly record struct Viewpoint(Vector3 Focus, double Yaw, double Pitc
 internal sealed class CentreScene : IDisposable
 {
     /// <summary>Footprints of the buildings that can be entered: centre, half size on the ground, height.</summary>
-    internal static readonly IReadOnlyDictionary<Place, (Vector3 Centre, Vector2 Half, float Height)[]> Buildings = new Dictionary<Place, (Vector3, Vector2, float)[]>
+    internal static readonly IReadOnlyDictionary<Place, (Vector3 Centre, Vector2 Half, float Height)[]> Buildings =
+        new Dictionary<Place, (Vector3, Vector2, float)[]>
     {
         [Place.Missions] = [(new(128, 0, -560), new(26, 12), 14)],
         [Place.Hangar] = [(new(0, 0, -716), new(36, 48), 89)],
@@ -38,26 +41,34 @@ internal sealed class CentreScene : IDisposable
     };
     private static readonly Dictionary<Place, Viewpoint> Visits = new()
     {
-        [Place.Missions] = new(new(118, 8, -560), .55, .1, 88), [Place.Hangar] = new(new(0, 40, -700), .5, .06, 190), [Place.Research] = new(new(-300, 8, -585), -.5, .13, 92),
-        [Place.Crew] = new(new(-352, 7, -520), -.35, .12, 84), [Place.Observatory] = new(new(-392, 20, -330), .75, -.02, 74), [Place.Office] = new(new(-190, 8, -545), .35, .14, 96),
+        [Place.Missions] = new(new(118, 8, -560), .55, .1, 88), [Place.Hangar] = new(new(0, 40, -700), .5, .06, 190),
+        [Place.Research] = new(new(-300, 8, -585), -.5, .13, 92),
+        [Place.Crew] = new(new(-352, 7, -520), -.35, .12, 84), [Place.Observatory] = new(new(-392, 20, -330), .75, -.02, 74),
+        [Place.Office] = new(new(-190, 8, -545), .35, .14, 96),
     };
     internal static readonly Viewpoint Overview = new(new(-170, 14, -420), -1.35, .13, 500);
 
-    private readonly GameServices _services; private readonly FlightView _view; private readonly FlightCamera _camera = new() { FieldOfView = .80 }; private readonly LaunchSite _site; private readonly CelestialBody _body; private readonly Vec3d _origin; private readonly QuatD _frame;
+    private readonly GameServices _services; private readonly FlightView _view; private readonly FlightCamera _camera =
+        new() { FieldOfView = .80 }; private readonly LaunchSite _site; private readonly CelestialBody _body; private readonly Vec3d _origin; private readonly QuatD _frame;
     private Viewpoint _from, _to; private double _travel = 1, _drift; private readonly double _spareSeconds;
     internal FlightSession Session { get; }
 
     internal CentreScene(GameServices services, Career career)
     {
-        _services = services; _view = new(services); var world = career.Campaign.Content.World; _site = world.Site(career.Campaign.Content.Rules.HomeSite);
-        Session = new(services.Content, world, Standing(services, career.Journal.LastCraft), LaunchKind.Pad, "On display", _site.Id); _body = Session.System[_site.Body]; _spareSeconds = Session.Clock.CurrentSeconds;
-        Vec3d up = _site.BodyFixedDirection; _origin = up * _body.SurfaceRadiusAt(up); _frame = FlightCameraFrame.Upright(up, Vec3d.UnitY); _from = _to = Overview; ShowTime(career.State.TimeSeconds);
+        _services = services; _view = new(services); var world = career.Campaign.Content.World;
+        _site = world.Site(career.Campaign.Content.Rules.HomeSite);
+        Session = new(services.Content, world, Standing(services, career.Journal.LastCraft), LaunchKind.Pad, "On display", _site.Id);
+        _body = Session.System[_site.Body]; _spareSeconds = Session.Clock.CurrentSeconds;
+        Vec3d up = _site.BodyFixedDirection; _origin = up * _body.SurfaceRadiusAt(up);
+        _frame = FlightCameraFrame.Upright(up, Vec3d.UnitY); _from = _to = Overview;
+        ShowTime(career.State.TimeSeconds);
     }
 
     /// <summary>The craft launched last if its parts still exist, or the first ready-made one.</summary>
     private static CraftLoadout Standing(GameServices services, CraftDesign? last)
     {
-        foreach (var design in PartCatalog.StockCrafts(services.Content).OrderByDescending(d => d.Id == "firefly").Prepend(last).OfType<CraftDesign>())
+        foreach (var design in PartCatalog.StockCrafts(services.Content).OrderByDescending(d => d.Id == "firefly").Prepend(last)
+            .OfType<CraftDesign>())
             try { return services.Parts.Build(design); } catch (System.IO.InvalidDataException) { }
         return CraftLoadout.FromStack([services.Parts.Parts.First(p => p.IsCommand)]);
     }
@@ -66,7 +77,10 @@ internal sealed class CentreScene : IDisposable
     internal void ShowTime(double seconds)
     {
         long ticks = (long)((seconds + _spareSeconds) / FlightSession.TickSeconds) - Session.Clock.TickCount;
-        for (int guard = 0; ticks > 0 && guard < 5000; guard++) { long done = Session.Controller.Advance(Math.Min(ticks, 1_000_000)); if (done <= 0) break; ticks -= done; }
+        for (int guard = 0; ticks > 0 && guard < 5000; guard++)
+        {
+            long done = Session.Controller.Advance(Math.Min(ticks, 1_000_000)); if (done <= 0) break; ticks -= done;
+        }
     }
 
     /// <summary>Sine of the sun's height above the horizon at a career time.</summary>
@@ -95,11 +109,16 @@ internal sealed class CentreScene : IDisposable
 
     internal void Draw()
     {
-        var v = Now; double time = Session.Clock.CurrentSeconds; var spin = _body.Rotation?.OrientationAt(time) ?? QuatD.Identity; Vec3d centre = _body.AbsolutePosition(time);
+        var v = Now; double time = Session.Clock.CurrentSeconds;
+        var spin = _body.Rotation?.OrientationAt(time) ?? QuatD.Identity; Vec3d centre = _body.AbsolutePosition(time);
         // The slow breathing of somebody standing at a window, not of a drone.
-        _camera.Yaw = v.Yaw + Math.Sin(_drift * .043) * .07; _camera.Pitch = v.Pitch + Math.Sin(_drift * .031 + 1) * .012; _camera.Distance = v.Distance * (1 + Math.Sin(_drift * .037) * .02);
+        _camera.Yaw = v.Yaw + Math.Sin(_drift * .043) * .07;
+        _camera.Pitch = v.Pitch + Math.Sin(_drift * .031 + 1) * .012;
+        _camera.Distance = v.Distance * (1 + Math.Sin(_drift * .037) * .02);
         _camera.Focus = World(v.Focus); _camera.Up = spin.Rotate(_site.BodyFixedDirection); _camera.Axis = _body.Rotation?.SpinAxis ?? Vec3d.UnitY;
-        Vec3d eye = _camera.Position - centre, fixedEye = (_body.Rotation?.ToBodyFixed(eye, time) ?? eye).Normalized(); double floor = _body.SurfaceRadiusAt(fixedEye) + 2.5; if (eye.Length < floor) _camera.Focus += eye.Normalized() * (floor - eye.Length);
+        Vec3d eye = _camera.Position - centre, fixedEye = (_body.Rotation?.ToBodyFixed(eye, time) ?? eye).Normalized();
+        double floor = _body.SurfaceRadiusAt(fixedEye) + 2.5;
+        if (eye.Length < floor) _camera.Focus += eye.Normalized() * (floor - eye.Length);
         _view.Draw(Session, _camera, 1, false); _view.Finish();
     }
 
@@ -111,12 +130,21 @@ internal sealed class CentreScene : IDisposable
     /// <param name="size">Share of the window's height it fills.</param>
     internal void DrawGlobe(CelestialBody body, double turn, double centre, double size)
     {
-        double time = Session.Clock.CurrentSeconds, reach = Math.Tan(_globe.FieldOfView / 2); Vec3d at = body.AbsolutePosition(time), light = (Session.System.Root.AbsolutePosition(time) - at).Normalized(); _globe.Up = _globe.Axis = body.Rotation?.SpinAxis ?? Vec3d.UnitY; _globe.Pitch = .16;
+        double time = Session.Clock.CurrentSeconds, reach = Math.Tan(_globe.FieldOfView / 2);
+        Vec3d at = body.AbsolutePosition(time), light = (Session.System.Root.AbsolutePosition(time) - at).Normalized();
+        _globe.Up = _globe.Axis = body.Rotation?.SpinAxis ?? Vec3d.UnitY; _globe.Pitch = .16;
         if (_shown != body)
         {
-            _shown = body; double best = -2; for (double yaw = 0; yaw < 2 * Math.PI; yaw += .04) { _globe.Yaw = yaw; double facing = Vec3d.Dot(_globe.Orientation.Rotate(Vec3d.UnitZ), light); if (facing > best) { best = facing; _sunny = yaw + .85; } }
+            _shown = body; double best = -2;
+            for (double yaw = 0; yaw < 2 * Math.PI; yaw += .04)
+            {
+                _globe.Yaw = yaw; double facing = Vec3d.Dot(_globe.Orientation.Rotate(Vec3d.UnitZ), light);
+                if (facing > best) { best = facing; _sunny = yaw + .85; }
+            }
         }
-        _globe.Yaw = _sunny + turn; _globe.Distance = body.Radius / Math.Sin(Math.Atan(size * reach)); double aspect = _services.Renderer.Width / (double)Math.Max(1, _services.Renderer.Height); _globe.Focus = at; _globe.Focus -= _globe.Orientation.Rotate(Vec3d.UnitX) * ((centre * 2 - 1) * aspect * reach * _globe.Distance);
+        _globe.Yaw = _sunny + turn; _globe.Distance = body.Radius / Math.Sin(Math.Atan(size * reach));
+        double aspect = _services.Renderer.Width / (double)Math.Max(1, _services.Renderer.Height); _globe.Focus = at;
+        _globe.Focus -= _globe.Orientation.Rotate(Vec3d.UnitX) * ((centre * 2 - 1) * aspect * reach * _globe.Distance);
         _view.Draw(Session, _globe, 1, true); _view.Finish();
     }
 

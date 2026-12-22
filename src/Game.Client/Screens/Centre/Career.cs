@@ -18,15 +18,19 @@ internal sealed class Career
     private readonly CareerStore _store; private string _doing = "";
     internal Career(CareerStore store, string folder, string title, Campaign campaign, CareerJournal journal)
     {
-        _store = store; Folder = folder; Title = title; Journal = journal; Campaign = campaign; Calendar = Calendar.For(campaign.Content.World.Build(), campaign.Content.World);
+        _store = store; Folder = folder; Title = title; Journal = journal; Campaign = campaign;
+        Calendar = Calendar.For(campaign.Content.World.Build(), campaign.Content.World);
         campaign.Noticed += OnNotice; Hear();
     }
 
     /// <summary>Starts a career and writes it down at once, so that it is there even if the power goes.</summary>
     internal static Career Begin(ContentDatabase content, CareerStore store, string title, ulong seed)
     {
-        title = title.Trim() is { Length: > 0 } given ? given : content.All<CampaignRules>("campaign").FirstOrDefault()?.Name ?? "Career"; var campaign = Campaign.New(content, seed);
-        var career = new Career(store, store.Unused(title), title, campaign, new()); career.Journal.Enter(new(0, "Opening balance", campaign.State.Funds, campaign.State.Funds)); career.Save(); return career;
+        title = title.Trim() is { Length: > 0 } given ? given : content.All<CampaignRules>("campaign").FirstOrDefault()?.Name ?? "Career";
+        var campaign = Campaign.New(content, seed);
+        var career = new Career(store, store.Unused(title), title, campaign, new());
+        career.Journal.Enter(new(0, "Opening balance", campaign.State.Funds, campaign.State.Funds)); career.Save();
+        return career;
     }
 
     internal string Folder { get; }
@@ -49,7 +53,10 @@ internal sealed class Career
     internal string Money(double amount) => $"{Units.Count(Math.Floor(amount))} {Campaign.Content.Rules.Currency.Symbol}";
 
     /// <summary>One line on where things stand, for the list of careers.</summary>
-    internal string Situation => State.Flight is { } flight ? $"{flight.Vessel} is flying" : Campaign.ActiveMissions.FirstOrDefault() is { } mission ? mission.Title : State.Flags.ContainsKey("epilogue") ? "The story is told" : "At the space centre";
+    internal string Situation =>
+        State.Flight is { } flight ? $"{flight.Vessel} is flying"
+        : Campaign.ActiveMissions.FirstOrDefault() is { } mission ? mission.Title
+        : State.Flags.ContainsKey("epilogue") ? "The story is told" : "At the space centre";
 
     // ---- doing things ---------------------------------------------------
 
@@ -66,10 +73,17 @@ internal sealed class Career
     private void OnNotice(CampaignNotice notice)
     {
         var ledger = Journal.Ledger;
-        void Name(string text) { int i = ledger.FindLastIndex(l => l.TimeSeconds == State.TimeSeconds && Math.Abs(l.Amount - notice.Amount) < .01); if (notice.Amount != 0 && i >= 0) ledger[i] = ledger[i] with { Text = text }; }
+        void Name(string text)
+        {
+            int i = ledger.FindLastIndex(l => l.TimeSeconds == State.TimeSeconds && Math.Abs(l.Amount - notice.Amount) < .01);
+            if (notice.Amount != 0 && i >= 0) ledger[i] = ledger[i] with { Text = text };
+        }
         switch (notice.Kind)
         {
-            case NoticeKind.Funds: Journal.Enter(new(State.TimeSeconds, _doing.Length > 0 ? _doing : notice.Amount > 0 ? "Income" : "Expenses", notice.Amount, State.Funds)); break;
+            case NoticeKind.Funds:
+                Journal.Enter(new(State.TimeSeconds, _doing.Length > 0 ? _doing : notice.Amount > 0 ? "Income" : "Expenses", notice.Amount,
+                    State.Funds));
+                break;
             // Money moves before the campaign says what it was for.
             case NoticeKind.MissionAccepted: Name($"Advance: {notice.Text}"); break;
             case NoticeKind.MissionCompleted: Name(notice.Text); break;
@@ -79,12 +93,18 @@ internal sealed class Career
     }
 
     /// <summary>Collects what people have said since last time.</summary>
-    internal void Hear() { foreach (var line in Campaign.TakeLines()) { Waiting.Enqueue(line); Journal.Say(new(State.TimeSeconds, line.Speaker, line.Text)); } }
+    internal void Hear()
+    {
+        foreach (var line in Campaign.TakeLines()) { Waiting.Enqueue(line); Journal.Say(new(State.TimeSeconds, line.Speaker, line.Text)); }
+    }
 
     internal bool Save(string file = CareerStore.Current)
     {
         try { _store.Write(this, file); SaveProblem = null; return true; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SaveProblem = $"Could not save: {ex.Message}"; Console.Error.WriteLine(SaveProblem); return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SaveProblem = $"Could not save: {ex.Message}"; Console.Error.WriteLine(SaveProblem); return false;
+        }
     }
 
     /// <summary>Lets time pass at the centre.</summary>
@@ -102,7 +122,11 @@ internal sealed class Career
         return Do($"Launch of {request.Name}", () => Flight = Campaign.BeginFlight(request));
     }
 
-    internal string? Resume(string vessel) { _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); return Do("", () => Flight = Campaign.ResumeFlight(vessel)); }
+    internal string? Resume(string vessel)
+    {
+        _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick);
+        return Do("", () => Flight = Campaign.ResumeFlight(vessel));
+    }
 
     /// <summary>Whether the state before the current launch is still on file.</summary>
     internal bool CanUnlaunch => Flight is not null && _store.Has(Folder, CareerStore.Launch);
@@ -127,13 +151,16 @@ internal sealed class Career
         Career other;
         try { other = _store.Read(Campaign.Content.Database, Folder, file); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return ex.Message; }
-        Campaign.Noticed -= OnNotice; other.Campaign.Noticed -= other.OnNotice; Campaign = other.Campaign; Journal = other.Journal; Flight = other.Flight; Waiting.Clear(); Campaign.Noticed += OnNotice; Hear(); Save(); return null;
+        Campaign.Noticed -= OnNotice; other.Campaign.Noticed -= other.OnNotice; Campaign = other.Campaign;
+        Journal = other.Journal; Flight = other.Flight; Waiting.Clear(); Campaign.Noticed += OnNotice; Hear(); Save();
+        return null;
     }
 
     internal FlightReport EndFlight()
     {
         FlightReport? report = null; string name = State.Flight?.Vessel ?? "";
-        if (Do($"Recovery of {name}", () => report = Campaign.EndFlight(Flight!), save: false) is { } problem) throw new InvalidOperationException(problem);
+        if (Do($"Recovery of {name}", () => report = Campaign.EndFlight(Flight!), save: false) is { } problem)
+            throw new InvalidOperationException(problem);
         Flight = null; _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); Save(); return report!;
     }
 

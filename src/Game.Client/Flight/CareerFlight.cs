@@ -18,14 +18,17 @@ namespace Game.Client.Flight;
 internal sealed partial class CareerFlight : IFlightCompanion
 {
     private const double RefreshSeconds = .2;
-    private readonly GameServices _services; private readonly Career _career; private readonly FlightScreen _screen; private double _sinceRefresh = 1; private string? _followed; private bool _closing;
+    private readonly GameServices _services; private readonly Career _career; private readonly FlightScreen _screen; private double _sinceRefresh =
+        1; private string? _followed; private bool _closing;
     private Campaign Campaign => _career.Campaign;
 
     internal CareerFlight(GameServices services, Career career, FlightScreen screen)
     {
-        _services = services; _career = career; _screen = screen; screen.Companion = this; screen.ReturnToCentre = _ => Leave(); career.Noticed += OnNotice;
+        _services = services; _career = career; _screen = screen; screen.Companion = this;
+        screen.ReturnToCentre = _ => Leave(); career.Noticed += OnNotice;
         screen.Hud.Programme = new("Science", DrawerHeight, DrawDrawer);
-        screen.Hud.Commands = screen.Hud.Commands! with { Remove = name => screen.Hud.Notify($"Take the controls of {name} first. Then it can be brought home", Theme.Warning) };
+        screen.Hud.Commands = screen.Hud.Commands! with { Remove =
+            name => screen.Hud.Notify($"Take the controls of {name} first. Then it can be brought home", Theme.Warning) };
         career.Hear(); Speak(); Refresh();
     }
     public void Dispose() => _career.Noticed -= OnNotice;
@@ -38,7 +41,8 @@ internal sealed partial class CareerFlight : IFlightCompanion
     private void Speak()
     {
         while (_career.Waiting.TryDequeue(out var line))
-            _screen.Hud.Say(new(line.SpeakerName, line.Text, Campaign.Content.Characters.GetValueOrDefault(line.Speaker)?.Role ?? "", Character: line.Speaker) { Mood = Speech.MoodOf(Campaign.Content, line.DialogueId) });
+            _screen.Hud.Say(new(line.SpeakerName, line.Text, Campaign.Content.Characters.GetValueOrDefault(line.Speaker)?.Role ?? "",
+                Character: line.Speaker) { Mood = Speech.MoodOf(Campaign.Content, line.DialogueId) });
     }
 
     private void OnNotice(CampaignNotice n)
@@ -58,7 +62,8 @@ internal sealed partial class CareerFlight : IFlightCompanion
     /// <summary>Missions that can be worked on in flight, the one shown on the instruments first.</summary>
     private IReadOnlyList<Mission> Work()
     {
-        var work = Campaign.ActiveMissions.Where(m => m.Objectives.Count > 0).ToArray(); int Reached(Mission m) => Campaign.Checklist(m.Id).Count(o => !o.Bonus && o.State == ObjectiveState.Done);
+        var work = Campaign.ActiveMissions.Where(m => m.Objectives.Count > 0).ToArray();
+        int Reached(Mission m) => Campaign.Checklist(m.Id).Count(o => !o.Bonus && o.State == ObjectiveState.Done);
         return work.OrderBy(m => m.Id != _followed).ThenBy(m => m.Kind == MissionKind.Contract).ThenByDescending(Reached).ToArray();
     }
 
@@ -69,7 +74,9 @@ internal sealed partial class CareerFlight : IFlightCompanion
         // Parts of a combined goal are listed below it only while they are what matters.
         hud.Objectives = Campaign.Checklist(mission.Id).Where(o => o.Depth <= 1).Select(o =>
         {
-            string text = o.Bonus ? $"Extra: {char.ToLowerInvariant(o.Text[0])}{o.Text[1..]}" : o.Text; if (o.State == ObjectiveState.Failed) text += " (missed)"; else if (o is { State: ObjectiveState.Active, Reading.Length: > 0 }) text += $" · {o.Reading}";
+            string text = o.Bonus ? $"Extra: {char.ToLowerInvariant(o.Text[0])}{o.Text[1..]}" : o.Text;
+            if (o.State == ObjectiveState.Failed) text += " (missed)";
+            else if (o is { State: ObjectiveState.Active, Reading.Length: > 0 }) text += $" · {o.Reading}";
             return (text, o.State == ObjectiveState.Done);
         }).ToArray();
     }
@@ -78,12 +85,19 @@ internal sealed partial class CareerFlight : IFlightCompanion
 
     public void QuickSave()
     {
-        if (_screen.Session.Active.Condition == HullCondition.Destroyed) { _screen.Hud.Notify("There is nothing left to save", Theme.Warning); return; }
-        if (_career.Save(CareerStore.Quick)) _screen.Hud.Notify("Quicksaved", Theme.Good); else _screen.Hud.Notify(_career.SaveProblem!, Theme.Danger);
+        if (_screen.Session.Active.Condition == HullCondition.Destroyed)
+        {
+            _screen.Hud.Notify("There is nothing left to save", Theme.Warning); return;
+        }
+        if (_career.Save(CareerStore.Quick)) _screen.Hud.Notify("Quicksaved", Theme.Good);
+        else _screen.Hud.Notify(_career.SaveProblem!, Theme.Danger);
     }
     public void QuickLoad()
     {
-        if (!_career.Store.Has(_career.Folder, CareerStore.Quick)) { _screen.Hud.Notify("There is no quicksave of this flight yet", Theme.Warning); return; }
+        if (!_career.Store.Has(_career.Folder, CareerStore.Quick))
+        {
+            _screen.Hud.Notify("There is no quicksave of this flight yet", Theme.Warning); return;
+        }
         if (_career.Restore(CareerStore.Quick) is { } problem) { _screen.Hud.Notify(problem, Theme.Danger); return; }
         Follow("Quicksave loaded");
     }
@@ -99,7 +113,10 @@ internal sealed partial class CareerFlight : IFlightCompanion
     /// <summary>Launches once more from the state before the launch, so the campaign goes back together with the craft.</summary>
     public void Revert()
     {
-        if (_career.Relaunch(_services.Parts) is { } problem) { if (_career.Flight is null) CareerFlow.Home(_services, _career); else _screen.Hud.Notify(problem, Theme.Danger); return; }
+        if (_career.Relaunch(_services.Parts) is { } problem)
+        {
+            if (_career.Flight is null) CareerFlow.Home(_services, _career); else _screen.Hud.Notify(problem, Theme.Danger); return;
+        }
         Follow("Back on the pad");
     }
     public void Abandon()
@@ -107,19 +124,27 @@ internal sealed partial class CareerFlight : IFlightCompanion
         if (_career.Unlaunch() is { } problem) { _screen.Hud.Notify(problem, Theme.Danger); return; }
         _career.Waiting.Clear(); var centre = new SpaceCentreScreen(_services, _career); centre.Open(Place.Hangar); _services.App.Show(centre);
     }
-    public void SaveAndQuit() { if (_career.Save()) GameFlow.QuitToMenu(_services); else { _screen.Overlays.Clear(); _screen.Hud.Notify(_career.SaveProblem!, Theme.Danger); } }
+    public void SaveAndQuit()
+    {
+        if (_career.Save()) GameFlow.QuitToMenu(_services); else { _screen.Overlays.Clear(); _screen.Hud.Notify(_career.SaveProblem!, Theme.Danger); }
+    }
 
     // ---- going home -----------------------------------------------------
 
     private void Leave()
     {
-        var preview = Campaign.PreviewEnd(_screen.Session); bool thrownAway = preview.Outcome == FlightOutcome.Destroyed && _screen.Session.Active.Condition != HullCondition.Destroyed;
+        var preview = Campaign.PreviewEnd(_screen.Session);
+        bool thrownAway = preview.Outcome == FlightOutcome.Destroyed && _screen.Session.Active.Condition != HullCondition.Destroyed;
         if (thrownAway) _screen.Overlays.Push(new ConfirmOverlay("Leave it falling?", preview.Warning, "Leave it", End)); else End();
     }
     private void End()
     {
         _closing = true; FlightReport report;
-        try { report = _career.EndFlight(); } catch (InvalidOperationException ex) { _closing = false; _screen.Hud.Notify(ex.Message, Theme.Danger); return; }
+        try
+        {
+            report = _career.EndFlight();
+        }
+        catch (InvalidOperationException ex) { _closing = false; _screen.Hud.Notify(ex.Message, Theme.Danger); return; }
         CareerFlow.Home(_services, _career, report);
     }
 }

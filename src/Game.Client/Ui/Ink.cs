@@ -13,25 +13,36 @@ internal readonly struct Ink(Canvas canvas, Vector2 min, float size, float opaci
     private uint Paint(Vector4 c) => Theme.Color(tone is null ? c : tone(c), opacity);
 
     /// <summary>Colour from <c>#RRGGBB</c>, as content files write it.</summary>
-    internal static Vector4 Hex(string text, float alpha = 1) => text.Length == 7 && int.TryParse(text.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int c)
+    internal static Vector4 Hex(string text, float alpha = 1) =>
+        text.Length == 7 && int.TryParse(text.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int c)
         ? new((c >> 16 & 255) / 255f, (c >> 8 & 255) / 255f, (c & 255) / 255f, alpha) : new(.78f, .82f, .85f, alpha);
     internal static Vector4 Dark(Vector4 c, float by) => new(c.X * (1 - by), c.Y * (1 - by), c.Z * (1 - by), c.W);
     internal static Vector4 Light(Vector4 c, float by) => Vector4.Lerp(c, new(1, 1, 1, c.W), by);
 
-    internal void Box(Vector4 color, float x0, float y0, float x1, float y1, float rounding = 0) => canvas.Fill(At(x0, y0), At(x1, y1), Paint(color), rounding * _unit);
+    internal void Box(Vector4 color, float x0, float y0, float x1, float y1, float rounding = 0) =>
+        canvas.Fill(At(x0, y0), At(x1, y1), Paint(color), rounding * _unit);
     internal void Dot(Vector4 color, float x, float y, float r) => canvas.Disc(At(x, y), r * _unit, Paint(color));
     internal void Hoop(Vector4 color, float x, float y, float r, float width) => canvas.Ring(At(x, y), r * _unit, Paint(color), width * _unit);
-    internal void Bow(Vector4 color, float x, float y, float r, float fromDegrees, float toDegrees, float width) => canvas.Arc(At(x, y), r * _unit, fromDegrees * MathF.PI / 180, toDegrees * MathF.PI / 180, Paint(color), width * _unit);
+    internal void Bow(Vector4 color, float x, float y, float r, float fromDegrees, float toDegrees, float width) =>
+        canvas.Arc(At(x, y), r * _unit, fromDegrees * MathF.PI / 180, toDegrees * MathF.PI / 180, Paint(color), width * _unit);
 
     internal void Oval(Vector4 color, float x, float y, float rx, float ry, float degrees = 0)
     {
         Span<Vector2> p = stackalloc Vector2[36]; var (sin, cos) = MathF.SinCos(degrees * MathF.PI / 180);
-        for (int i = 0; i < p.Length; i++) { var (s, c) = MathF.SinCos(i * 2 * MathF.PI / p.Length); p[i] = At(x + c * rx * cos - s * ry * sin, y + c * rx * sin + s * ry * cos); }
+        for (int i = 0; i < p.Length; i++)
+        {
+            var (s, c) = MathF.SinCos(i * 2 * MathF.PI / p.Length); p[i] = At(x + c * rx * cos - s * ry * sin, y + c * rx * sin + s * ry * cos);
+        }
         canvas.FillConvex(p, Paint(color));
     }
 
     /// <summary>Straight-edged outline.</summary>
-    internal void Cut(Vector4 color, ReadOnlySpan<float> xy) { Span<Vector2> p = stackalloc Vector2[xy.Length / 2]; for (int i = 0; i < p.Length; i++) p[i] = At(xy[i * 2], xy[i * 2 + 1]); canvas.FillShape(p, Paint(color)); }
+    internal void Cut(Vector4 color, ReadOnlySpan<float> xy)
+    {
+        Span<Vector2> p = stackalloc Vector2[xy.Length / 2];
+        for (int i = 0; i < p.Length; i++) p[i] = At(xy[i * 2], xy[i * 2 + 1]);
+        canvas.FillShape(p, Paint(color));
+    }
 
     /// <summary>Smooth closed outline through the given points.</summary>
     internal void Shape(Vector4 color, ReadOnlySpan<float> xy)
@@ -52,8 +63,12 @@ internal readonly struct Ink(Canvas canvas, Vector2 min, float size, float opaci
     internal void Curve(Vector4 color, float width, float x0, float y0, float cx, float cy, float x1, float y1)
     {
         Span<Vector2> p = stackalloc Vector2[17];
-        for (int i = 0; i < p.Length; i++) { float t = i / 16f, u = 1 - t; p[i] = At(u * u * x0 + 2 * u * t * cx + t * t * x1, u * u * y0 + 2 * u * t * cy + t * t * y1); }
+        for (int i = 0; i < p.Length; i++)
+        {
+            float t = i / 16f, u = 1 - t; p[i] = At(u * u * x0 + 2 * u * t * cx + t * t * x1, u * u * y0 + 2 * u * t * cy + t * t * y1);
+        }
         uint c = Paint(color); canvas.Path(p, c, width * _unit); canvas.Disc(p[0], width * _unit / 2, c); canvas.Disc(p[^1], width * _unit / 2, c);
     }
-    internal void Stroke(Vector4 color, float width, float x0, float y0, float x1, float y1) => Curve(color, width, x0, y0, (x0 + x1) / 2, (y0 + y1) / 2, x1, y1);
+    internal void Stroke(Vector4 color, float width, float x0, float y0, float x1, float y1) =>
+        Curve(color, width, x0, y0, (x0 + x1) / 2, (y0 + y1) / 2, x1, y1);
 }
