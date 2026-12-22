@@ -29,18 +29,22 @@ public static partial class TransferPlanner
         ArgumentNullException.ThrowIfNull(from); ArgumentNullException.ThrowIfNull(to);
         if (from == to || from.Parent is not { } centre || to.Parent != centre || from.Orbit is not { } home || to.Orbit is not { } away) return null;
         double parking = parkingRadius ?? TransferEstimates.LowOrbitRadius(from); Vec3d up = parkingNormal ?? Vec3d.UnitY;
-        bool comet = away.Eccentricity > .6; double cycle = comet ? home.Period : 1 / Math.Abs(1 / home.Period - 1 / away.Period);
-        if (comet) cycles = 1;
+        bool comet = Passage.IsPassing(to); double cycle = comet ? home.Period : 1 / Math.Abs(1 / home.Period - 1 / away.Period);
+        // Something that comes by once is worth looking for until it has: that is the end of the calendar.
+        if (comet) { double ahead = arriveBy is { } end ? Math.Max(1, end - now) : cycle; cycles = (int)Math.Clamp(Math.Ceiling(ahead / cycle), 1, 4); cycle = Math.Min(cycle, ahead / cycles); }
         double r1 = home.SemiMajorAxis, r2 = comet ? r1 : away.SemiMajorAxis;
         double hohmann = Math.PI * Math.Sqrt(Math.Pow((r1 + r2) / 2, 3) / centre.GravitationalParameter);
         double shortest = comet ? .01 * hohmann : .35 * hohmann, longest = (comet ? 2.4 : 1.6) * hohmann, latest = arriveBy ?? double.PositiveInfinity;
         // Air at the far end can do most of the stopping, so it counts for less there.
         double weight = comet ? 0 : to.Atmosphere is null ? 1 : .4;
+        // Standing still just outside our own reach until it comes would be cheapest, but nobody can aim a craft that barely gets away.
+        double slowest = .2 * Math.Sqrt(2 * from.GravitationalParameter / parking);
         (double Weighed, double Spent) Cost(double leave, double flight)
         {
             if (leave < now || flight < shortest || leave + flight > latest || Excess(from, to, leave, flight) is not { } x)
                 return (double.PositiveInfinity, double.PositiveInfinity);
-            double go = Leaving(from, parking, x.Out, up), stop = Stopping(to, x.In.Length); return (go + weight * stop, go + stop);
+            if (comet && x.Out.Length < slowest) return (double.PositiveInfinity, double.PositiveInfinity);
+            double go = Leaving(from, parking, x.Out, up), stop = comet ? 0 : Stopping(to, x.In.Length); return (go + weight * stop, go + stop);
         }
 
         int dates = DatesPerCycle * cycles; double step = cycle / DatesPerCycle;
@@ -140,7 +144,7 @@ public static partial class TransferPlanner
 
     /// <summary>Puts a departure right while the craft is still close: after an engine that burned for a sixth of an orbit, or one that
     /// was shut down early. Near the planet it costs a fraction of what the same mistake costs once out of its reach.</summary>
-    public static PlannedBurn? SteerOut(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null)
+    public static PlannedBurn? SteerOut(CelestialBody parent, in OrbitalElements orbit, SimClock clock, CelestialBody target, double atSeconds, double? passAltitude = null, double? arriveBy = null)
     {
         ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target);
         if (parent.Parent is not { } centre || target.Parent != centre || parent.Orbit is not { } home || target.Orbit is not { } away) return null;
@@ -157,9 +161,10 @@ public static partial class TransferPlanner
             }
             return needed - here.Velocity;
         }
-        double weight = target.Atmosphere is null ? 1 : .4;
-        double Price(double time) => time > 0 && Excess(parent, target, at, time) is { } x && Kick(x.Out) is { } k ? k.Length + weight * Stopping(target, x.In.Length) : double.PositiveInfinity;
-        for (int i = 0; i <= 160; i++) { double time = hohmann * .35 * Math.Pow(1.8 / .35, i / 160.0), cost = Price(time); if (cost < least) { least = cost; flight = time; } }
+        bool comet = Passage.IsPassing(target); double weight = comet ? 0 : target.Atmosphere is null ? 1 : .4, latest = arriveBy ?? double.PositiveInfinity;
+        double shortest = (comet ? .01 : .35) * hohmann, longest = Math.Max(shortest, Math.Min((comet ? 2.4 : 1.8) * hohmann, latest - at));
+        double Price(double time) => time > 0 && at + time <= latest && Excess(parent, target, at, time) is { } x && Kick(x.Out) is { } k ? k.Length + weight * Stopping(target, x.In.Length) : double.PositiveInfinity;
+        for (int i = 0; i <= 160; i++) { double time = shortest * Math.Pow(longest / shortest, i / 160.0), cost = Price(time); if (cost < least) { least = cost; flight = time; } }
         if (!double.IsFinite(least)) return null;
         for (double step = flight * .01; step > 60; step /= 2) foreach (double time in (double[])[flight - step, flight + step]) if (Price(time) is var c && c < least) { least = c; flight = time; }
         Vec3d want = Excess(parent, target, at, flight)!.Value.Out; PlannedManeuver? node = null; bool arrived = false; double arrival = at + flight;

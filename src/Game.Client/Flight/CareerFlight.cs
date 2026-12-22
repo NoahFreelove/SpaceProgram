@@ -79,7 +79,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
         _asked = asked; hud.Wanted = wanted?.Experiment.Name;
         if (hud.Coach is { } coach) coach.Measurable = hud.Readings > 0;
         if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; _screen.Map.Wanted = []; return; }
-        hud.ObjectivesTitle = mission.Title; _screen.Map.Wanted = Work().SelectMany(m => m.Bodies.Select(b => (Body: b, Mission: m.Title))).DistinctBy(w => w.Body).ToArray();
+        hud.ObjectivesTitle = mission.Title; _screen.Map.Wanted = Work().SelectMany(m => m.Bodies.Select(b => (Body: b, Mission: m.Title, Due: Due(m)))).DistinctBy(w => w.Body).ToArray();
         // Parts of a combined goal are listed below it only while they are what matters.
         hud.Objectives = Campaign.Checklist(mission.Id).Where(o => o.Depth <= 1).Select(o =>
         {
@@ -89,6 +89,9 @@ internal sealed partial class CareerFlight : IFlightCompanion
             return (text, o.State == ObjectiveState.Done);
         }).ToArray();
     }
+
+    /// <summary>When a mission has to be done, by the flight's own clock. Whole seconds, so that it stays put while time goes by.</summary>
+    private double? Due(Mission m) => Campaign.DueDate(m) is { } due ? Math.Floor(_screen.Session.Clock.CurrentSeconds + due - Campaign.State.TimeSeconds + 1e-3) : null;
 
     // ---- saving and starting over ---------------------------------------
 

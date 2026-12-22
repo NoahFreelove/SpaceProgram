@@ -122,8 +122,9 @@ public sealed class CampaignFinaleMeetTests(ITestOutputHelper output) : Campaign
         _c.PerformScience(flight, "gravity-trace"); pilot.Tick(); Done(pilot, flight); Assert.Contains("through-the-gap", _c.State.Completed.Keys);
 
         _c.AdvanceTime((225 - Today) * Day); _c.Accept("alongside"); pilot = Launch("long-letter", "Alongside", out flight); double day0 = _c.State.Events.First(e => e.Id == "visitor").StartedAt!.Value;
-        Assert.True(pilot.Ascend(97000)); double arrive = flight.Clock.CurrentSeconds + (790 - Today) * Day; Assert.True(pilot.Voyage("Visitor", 3e6, arrive), string.Join('\n', pilot.Journal));
-        Assert.True(pilot.Coast(() => flight.Telemetry.AltitudeDatum < 4.8e6, 50), string.Join('\n', pilot.Journal)); _c.PerformScience(flight, "gravity-trace"); pilot.Tick(); Print($"   beside it on day {(_c.State.TimeSeconds - day0) / Day:0}, {flight.Telemetry.OrbitalSpeed:N0} m/s"); Done(pilot, flight);
+        // Nothing from here on but what the trip panel says, and it knows no more than the panel in the cockpit does.
+        Assert.True(pilot.Ascend(97000)); using var desk = new TripDesk(); desk.Go("Visitor"); desk.Due = flight.Clock.CurrentSeconds + _c.DueDate(_c.ActiveMissions.Single(m => m.Id == "alongside"))!.Value - _c.State.TimeSeconds;
+        Assert.True(pilot.Travel(desk, "Visitor"), string.Join('\n', pilot.Journal)); Assert.Equal("Visitor", flight.Telemetry.BodyName); Assert.InRange(flight.Telemetry.AltitudeDatum, 2e6, 4e6); _c.PerformScience(flight, "gravity-trace"); pilot.Tick(); Print($"   beside it on day {(_c.State.TimeSeconds - day0) / Day:0}, {flight.Telemetry.OrbitalSpeed:N0} m/s"); Done(pilot, flight);
         Assert.Contains("alongside", _c.State.Completed.Keys);
 
         var text = Epilogue(luna: false);

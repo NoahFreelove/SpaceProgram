@@ -20,8 +20,8 @@ internal sealed partial class MapView : IDisposable
     /// <param name="Cost">From a low orbit here to a low orbit there, roughly; NaN when it takes more than one trip to tell.</param>
     private sealed record Goal(string Name, string About, double Cost);
 
-    /// <summary>Worlds the missions in hand are about, with the mission that names them.</summary>
-    internal IReadOnlyList<(string Body, string Mission)> Wanted { get; set; } = [];
+    /// <summary>Worlds the missions in hand are about, with the mission that names them and when it has to be done, clock seconds.</summary>
+    internal IReadOnlyList<(string Body, string Mission, double? Due)> Wanted { get; set; } = [];
     internal bool TripOpen => _tripOpen;
     internal TripDesk Desk => _desk;
     public void Dispose() => _desk.Dispose();
@@ -57,7 +57,7 @@ internal sealed partial class MapView : IDisposable
         // The view goes along: once a world takes hold, that is where the next step is flown.
         string around = session.Vessel.Parent.Name; if (_around is not null && _around != around && around == _desk.Destination) { FocusOn(session, around); _goal = session.Vessel.Parent.Radius * 9; } _around = around;
         if (hud.DrawerOpen) _tripOpen = false;
-        hud.MapSide = _tripOpen ? TripWidth : 0; if (_tripOpen || _desk.Preparing) _desk.Update(session);
+        hud.MapSide = _tripOpen ? TripWidth : 0; if (_tripOpen || _desk.Preparing) { _desk.Due = DueAt(_desk.Destination); _desk.Update(session); }
         var min = new Vector2(14, TripTop);
         if (!_tripOpen)
         {
@@ -84,6 +84,8 @@ internal sealed partial class MapView : IDisposable
         ImGui.SetCursorScreenPos(new(x, end)); ImGui.Dummy(new(1, 1)); _tripHeight = end - top.Y + 50; ImGui.EndChild(); ImGui.PopStyleVar(2); Kit.EndPanel();
     }
 
+    private double? DueAt(string? name) { foreach (var w in Wanted) if (w.Body == name) return w.Due; return null; }
+
     // ---- where to -------------------------------------------------------
 
     private void ListPlaces(FlightSession session)
@@ -92,10 +94,10 @@ internal sealed partial class MapView : IDisposable
         var costs = here.Parent is null || here.Orbit is null ? [] : TransferEstimates.From(session.System, here, TransferEstimates.LowOrbitRadius(here) - here.Radius, session.Clock.CurrentSeconds).ToDictionary(c => c.Body, c => c.Total);
         string home = session.World.Site().Body;
         int Rank(CelestialBody b) => b.Name == home ? 0 : Wanted.Any(w => w.Body == b.Name) ? 1 : b.Parent == here ? 2 : b.Parent == here.Parent ? 3 : 4;
-        foreach (var body in session.System.Bodies.Where(b => b.Parent is not null && b != here && b.Orbit is { IsHyperbolic: false }).OrderBy(Rank).ThenBy(b => costs.GetValueOrDefault(b.Name, 1e9)))
+        foreach (var body in session.System.Bodies.Where(b => b.Parent is not null && b != here && (b.Orbit is { IsHyperbolic: false } || Passage.IsPassing(b))).OrderBy(Rank).ThenBy(b => costs.GetValueOrDefault(b.Name, 1e9)))
         {
-            string about = body.Name == home ? "Home" : Wanted.FirstOrDefault(w => w.Body == body.Name) is { Mission: { } mission } ? mission : body.Parent!.Parent is null ? "Planet" : $"Moon of {body.Parent.Name}";
-            _places.Add(new(body.Name, about, costs.GetValueOrDefault(body.Name, double.NaN)));
+            string about = body.Name == home ? "Home" : Wanted.FirstOrDefault(w => w.Body == body.Name) is { Mission: { } mission } ? mission : Passage.IsPassing(body) ? "Comes by once" : body.Parent!.Parent is null ? "Planet" : $"Moon of {body.Parent.Name}";
+            _places.Add(new(body.Name, about, Passage.IsPassing(body) ? double.NaN : costs.GetValueOrDefault(body.Name, double.NaN)));
         }
     }
 
@@ -148,7 +150,7 @@ internal sealed partial class MapView : IDisposable
         canvas.Text(Fonts.Strong, new(x, y + 8), heading, Theme.Color(Theme.Accent), new(0, .5f)); y = Wrapped(canvas, new(x, y + 20), w, text, Theme.Text) + 8;
         var option = Chosen(session, plan); bool dates = plan.Options.Count > 1;
         if (!set && dates) { y = DrawChart(canvas, session, plan, option, new(x, y), w, now); y = DrawDates(canvas, session, plan, option, calendar, new(x, y), w, now); }
-        if (!set && option is not null && plan.Step != TripStep.Arrived) y = DrawPurse(canvas, session, plan, option, calendar, new(x, y), w);
+        if (!set && option is not null && plan.Step != TripStep.Arrived && (plan.Arrival != TripArrival.Pass || plan.Route.Count > 0)) y = DrawPurse(canvas, session, plan, option, calendar, new(x, y), w);
         return DrawTripActions(session, plan, option, new(x, y + 2), w, now, set);
     }
 
@@ -167,6 +169,7 @@ internal sealed partial class MapView : IDisposable
         string soon = plan.Options.Count > 0 ? calendar.Duration(plan.Options[0].DepartureSeconds - now) : "";
         string passing = plan.PassAltitude switch { null => $"you will miss {next}", < 0 => $"you will hit {next}", { } p => $"you will pass {next} {Format.Distance(p)} up" };
         const string Dips = "Both worlds keep moving, so the trip is only cheap now and then. Every dip below is a good time to leave.";
+        if (plan.Arrival == TripArrival.Pass && PassingWords(plan, calendar, now) is { } words) return words;
         return plan.Step switch
         {
             TripStep.Launch => ("First, get into orbit", $"That takes about {Format.DeltaV(plan.AscentDeltaV)} from {plan.From}. " + (season ? "The dates below are for afterwards." : $"From there {plan.To} is one burn away.")),
@@ -178,6 +181,22 @@ internal sealed partial class MapView : IDisposable
             TripStep.Correct => ("Steer a little", $"As things stand {passing}. {Format.Distance(plan.WantedAltitude)} would be right. The sooner you push, the less it takes."),
             TripStep.Stop => ("Slow down, or fly on past", $"The lowest point is {Format.Distance(plan.PassAltitude ?? plan.WantedAltitude)} up. Burn against your motion there and {plan.To} will keep you."),
             _ => ($"You are at {plan.To}", double.IsNaN(plan.LandingDeltaV) ? "There is no ground to land on, but the view is good." : $"Getting down to the ground takes about {Format.DeltaV(plan.LandingDeltaV)}."),
+        };
+    }
+
+    /// <summary>For something that comes by once. Null where nothing is different about it.</summary>
+    private static (string Heading, string Text)? PassingWords(TripPlan plan, Calendar calendar, double now)
+    {
+        string near = Format.Distance(Math.Abs(plan.PassAltitude ?? plan.WantedAltitude)), speed = $"{Format.Speed(plan.PassSpeed)} m/s";
+        string by = plan.ArriveBy is not { } last ? "" : plan.TooLateForTheJob ? $" The job wanted it sooner, and that can no longer be done. The last day of all is {calendar.Day(last)}."
+            : plan.Until is { } end && end.Seconds - last < 2 * TripPlanner.InHand ? $" Be there by {calendar.Day(last)}. After that it runs into {end.World}, and no course holds."
+            : $" Be there by {calendar.Day(last)}, or the job is over.";
+        return plan.Step switch
+        {
+            TripStep.Leave => ("Stand in its way", $"This one comes by once. It does not stop, and at that speed neither can you: you will have a few minutes beside it.{by}"),
+            TripStep.Coast when plan.Route.Count == 0 => ("Here it comes", $"Closest in {calendar.Duration((plan.NextSeconds ?? now) - now)}, {near} away, at {speed}. Whatever you came to measure, measure it now."),
+            TripStep.Arrived => ("There it goes", $"{near} was as close as it got. It is on its way out, and so are you."),
+            _ => null,
         };
     }
 
@@ -239,7 +258,7 @@ internal sealed partial class MapView : IDisposable
         const float height = 58; var costs = plan.Costs; if (costs.Count < 8) return at.Y; double from = costs[0].DepartureSeconds, span = costs[^1].DepartureSeconds - from;
         double least = costs.Min(c => c.DeltaV), most = least * 2.6, floor = least * .8, have = session.Telemetry.TotalDeltaV - TripPlanner.Reserve - plan.AscentDeltaV;
         Vector2 Spot(double t, double v) => new(at.X + (float)((t - from) / span) * w, at.Y + height - 3 - (float)Math.Clamp((v - floor) / (most - floor), 0, 1) * (height - 8));
-        canvas.Fill(at, at + new Vector2(w, height), Theme.Color(new Vector4(.03f, .046f, .075f, .7f)), 3); Span<Vector2> line = new Vector2[costs.Count]; bool whole = plan.Route.Count == 1 && _desk.Arrival == TripArrival.Orbit;
+        canvas.Fill(at, at + new Vector2(w, height), Theme.Color(new Vector4(.03f, .046f, .075f, .7f)), 3); Span<Vector2> line = new Vector2[costs.Count]; bool whole = plan.Route.Count == 1 && plan.Arrival != TripArrival.Air;
         for (int i = 0; i < costs.Count; i++)
         {
             line[i] = Spot(costs[i].DepartureSeconds, costs[i].DeltaV); bool able = whole && costs[i].DeltaV <= have; float right = i + 1 < costs.Count ? Spot(costs[i + 1].DepartureSeconds, least).X : at.X + w;
@@ -255,7 +274,7 @@ internal sealed partial class MapView : IDisposable
         if (over)
         {
             double when = from + span * Math.Clamp((ImGui.GetIO().MousePos.X - at.X) / w, 0, 1); var c = costs.MinBy(k => Math.Abs(k.DepartureSeconds - when));
-            Kit.Tooltip(double.IsFinite(c.DeltaV) ? $"{Format.DeltaV(c.DeltaV)} to get there and stop" : "No way there", Capital(_hud!.CalendarOf(session).Day(c.DepartureSeconds)));
+            Kit.Tooltip(double.IsFinite(c.DeltaV) ? $"{Format.DeltaV(c.DeltaV)} to get there{(plan.Arrival == TripArrival.Pass ? "" : " and stop")}" : "No way there", Capital(_hud!.CalendarOf(session).Day(c.DepartureSeconds)));
         }
         return at.Y + height + 5;
     }
@@ -279,13 +298,13 @@ internal sealed partial class MapView : IDisposable
 
     private static string Capital(string s) => char.ToUpperInvariant(s[0]) + s[1..];
     private static Vector4 ReachColor(TripPlan plan, TripOption option, FlightSession session) => TripAdvice.Reach(plan, option, session.Telemetry.TotalDeltaV) switch
-    { TripReach.ThereAndBack => Theme.Good, TripReach.OneWay => Theme.Warning, TripReach.PassBy => new(1, .6f, .3f, 1), _ => Theme.Danger };
+    { TripReach.ThereAndBack => Theme.Good, TripReach.OneWay when plan.Arrival == TripArrival.Pass => Theme.Good, TripReach.OneWay => Theme.Warning, TripReach.PassBy => new(1, .6f, .3f, 1), _ => Theme.Danger };
 
     private float DrawDates(Canvas canvas, FlightSession session, TripPlan plan, TripOption? option, Calendar calendar, Vector2 at, float w, double now)
     {
         float y = at.Y, flight = at.X + w - 132, leave = at.X + w - 62, stop = at.X + w; uint faint = Theme.Color(Theme.Dim);
         void Head(float right, string text) => canvas.Text(Fonts.Small, new(right, y + 7), text, faint, new(1, .5f));
-        canvas.Text(Fonts.Small, new(at.X + 16, y + 7), plan.Meeting is null ? "Leave" : "Leave in", faint, new(0, .5f)); Head(flight, "Takes"); Head(leave, "Go, m/s"); Head(stop, "Stop, m/s"); y += 17;
+        canvas.Text(Fonts.Small, new(at.X + 16, y + 7), plan.Meeting is null ? "Leave" : "Leave in", faint, new(0, .5f)); Head(flight, "Takes"); Head(leave, "Go, m/s"); bool passing = plan.Arrival == TripArrival.Pass; Head(stop, passing ? "Past, km/s" : "Stop, m/s"); y += 17;
         foreach (var o in plan.Options.Take(4))
         {
             var min = new Vector2(at.X - 8, y); bool on = o == option; string tip = $"In {calendar.Duration(o.DepartureSeconds - now)}. Arrives {calendar.Day(o.ArrivalSeconds)}.";
@@ -295,7 +314,7 @@ internal sealed partial class MapView : IDisposable
             canvas.Disc(new(at.X + 4, y + 11.5f), 3.5f, Theme.Color(ReachColor(plan, o, session))); uint ink = Theme.Color(on ? Theme.Text : Theme.Dim);
             canvas.Text(Fonts.Strong, new(at.X + 16, y + 11.5f), plan.Meeting is null ? Capital(calendar.Day(o.DepartureSeconds)) : calendar.Duration(o.DepartureSeconds - now), ink, new(0, .5f));
             canvas.Text(Fonts.Small, new(flight, y + 11.5f), calendar.Duration(o.FlightSeconds), ink, new(1, .5f)); canvas.Text(Fonts.Small, new(leave, y + 11.5f), o.LeaveDeltaV.ToString("N0"), ink, new(1, .5f));
-            canvas.Text(Fonts.Small, new(stop, y + 11.5f), _desk.Arrival == TripArrival.Air ? "air" : o.StopDeltaV.ToString("N0"), ink, new(1, .5f)); y += 24;
+            canvas.Text(Fonts.Small, new(stop, y + 11.5f), _desk.Arrival == TripArrival.Air ? "air" : passing ? ((o.Window?.ArrivalSpeed ?? 0) / 1000).ToString("N1") : o.StopDeltaV.ToString("N0"), ink, new(1, .5f)); y += 24;
         }
         return y + 6;
     }

@@ -3628,3 +3628,18 @@ tree there and gives each half its old root and name back.
   120 m away at under 0.4 m/s. Answers took 80 to 520 ms in the background.
 - Flown from the pad by the panel's own suggestions (MeetingFlightTests): 66 m/s for the meeting,
   stopped 48 m away, docked 139 s later with 11.6 kg of gas.
+
+## §79 — Meeting something that comes by once (2026-12-22)
+
+- The Visitor falls in on an orbit of e = 0.9875 and is on that conic, exactly, until the n-body window opens
+  at 115,000 km from Terra. `Passage.NextMeeting` finds the first moment its path is inside another world's
+  sphere of influence by steps of 0.3 of the remaining distance at the present closing speed (at least 60 s):
+  day 837.0, some 30 minutes after the window. Dates on offer arrive a day (21,600 s) before that, or
+  before the job is due if that is sooner, so no course is ever planned through the window.
+- Cost is the departure alone. Stopping would take the full 10 to 19 km/s of the pass; it used to be priced at 84,886 km/s,
+  because a "low orbit" of a body 0.04 mm across was taken at its word.
+- The cheapest way to be there is to stand still just outside Terra's reach until it comes, with 100 to 250 m/s left
+  over after escaping. Aiming such a departure does not converge (twelve laps tried), so offers leave
+  with at least a fifth of the escape speed. That costs 57 m/s more than the unusable optimum.
+- Flown from low orbit by the panel's suggestions alone, starting on days 5, 225, 500, 700 and 810: past it at 2,670 to
+  2,960 km (2,967 asked), 1,004 to 1,804 m/s spent, each within 5 % of what was foretold (PassingTripTests, CampaignFinaleMeetTests).

@@ -208,7 +208,7 @@
     "summary": "Fly a probe right up to the Visitor before it reaches us.",
     "briefing": [
       "This is the one that costs what a building costs. It's a box about so big. It can feel a teacup move at a thousand kilometres, and there are two, because Varga dropped the first one and it was fine.",
-      "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about six hundred days before it goes by, or if you miss that about two hundred and eighty, and plan it on the map (M) like a trip to Rust: a burn of about 1,800 metres per second, and one small correction halfway.",
+      "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about six hundred days before it goes by, or if you miss that about two hundred and eighty: a burn of about 1,800 metres per second, and one small correction halfway. The map (M) knows where it will be. I gave it the numbers.",
       "Get inside five thousand kilometres and take the gravity trace. Not closer than you need to. At that range it's just heavy. A lot nearer and it's, um, not a place any more."
     ],
     "debrief": [
@@ -224,7 +224,7 @@
     ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-met" }, { "type": "setFlag", "name": "window-flown" } ],
     "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
-    "estimate": { "deltaV": 5500, "hint": "The planner only does worlds that stay where they are, so place this burn by hand. The stock craft Long Letter has the legs for it. The Visitor goes by at ten kilometres a second, so come in at low warp with the science panel (B) already open." }
+    "estimate": { "deltaV": 5500, "hint": "In orbit, open the map, press ; and pick the Visitor: the planner knows the last day and offers the dates that are in time for it. The stock craft Long Letter has the legs. It goes by at ten kilometres a second, so have the science panel (B) open when it says \"Here it comes\"." }
   },
 
   {

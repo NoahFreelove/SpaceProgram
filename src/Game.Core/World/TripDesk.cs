@@ -19,7 +19,7 @@ public sealed class TripDesk : IDisposable
         public void Report(double value) => Volatile.Write(ref _done, value);
     }
     /// <summary>What an answer hangs on. While none of it changes, neither does the answer.</summary>
-    private readonly record struct Situation(FlightSession Flight, string To, TripArrival Arrival, string Here, bool Grounded, bool Shifting, string? Beside, bool Down);
+    private readonly record struct Situation(FlightSession Flight, string To, TripArrival Arrival, string Here, bool Grounded, bool Shifting, string? Beside, bool Down, double? Due);
 
     /// <summary>Frames between answers while air or thrusters keep changing the orbit a little.</summary>
     private const int Patience = 45;
@@ -28,6 +28,8 @@ public sealed class TripDesk : IDisposable
     /// <summary>Where the trip goes, or null.</summary>
     public string? Destination { get; private set; }
     public TripArrival Arrival { get; private set; }
+    /// <summary>When the job that asks for this trip has to be done, clock seconds. Matters for things that come by once.</summary>
+    public double? Due { get; set; }
     /// <summary>The latest answer for the present destination; the one before it stays up while a new one is worked out.</summary>
     public TripPlan? Plan { get; private set; }
     public bool Searching => _search is not null;
@@ -48,7 +50,7 @@ public sealed class TripDesk : IDisposable
     {
         if (Destination == destination && Arrival == arrival) return;
         if (Destination != destination) Plan = null;
-        Destination = destination; Arrival = arrival; Placed = null; Problem = null; Halt(ref _search); Halt(ref _burn); _again = true;
+        Destination = destination; Arrival = arrival; Due = null; Placed = null; Problem = null; Halt(ref _search); Halt(ref _burn); _again = true;
     }
 
     /// <summary>Asks again, even though nothing seems to have changed.</summary>
@@ -60,7 +62,7 @@ public sealed class TripDesk : IDisposable
         ArgumentNullException.ThrowIfNull(flight); Collect(flight);
         if (Destination is null) return;
         var other = MeetingTarget.Of(flight, Destination);
-        var now = new Situation(flight, Destination, Arrival, flight.Vessel.Parent.Name, flight.Vessel.Mode == VesselMode.Landed, flight.Bodies.NBodyWindows.Count > 0, other?.Body, other is { Orbit: null });
+        var now = new Situation(flight, Destination, Arrival, flight.Vessel.Parent.Name, flight.Vessel.Mode == VesselMode.Landed, flight.Bodies.NBodyWindows.Count > 0, other?.Body, other is { Orbit: null }, Due);
         if (now.Shifting) { Halt(ref _search); Halt(ref _burn); Plan = null; Problem = "Worlds are pulling at each other. No course can be told until it is over."; _asked = now; return; }
         // Under thrust every frame brings another orbit; the answer can wait until the engine stops. In thin air it is the same, but nobody
         // can say for how long, so a search is allowed to finish on the orbit it was given and the next one follows after a while.
@@ -69,7 +71,7 @@ public sealed class TripDesk : IDisposable
         Outdated = busy && changed; if (!_again && (busy || !changed) || _again && busy && Plan is not null) return;
         if (now != _asked) { Problem = null; if (now.Flight != _asked.Flight) Placed = null; }
         _again = false; _frames = 0; _asked = now; _orbit = flight.Telemetry.Orbit?.Elements; _others = other?.Orbit; Halt(ref _search); Halt(ref _burn);
-        if (TripStart.Of(flight, Destination) is not { } start) return;
+        if (TripStart.Of(flight, Destination, Due) is not { } start) return;
         string to = Destination; var arrival = Arrival; _search = Begin(job => job.Plan = TripPlanner.Plan(start, to, arrival, job, job.Stop.Token));
     }
 
@@ -79,7 +81,7 @@ public sealed class TripDesk : IDisposable
         ArgumentNullException.ThrowIfNull(flight); if (Plan is not { } plan || Preparing || Outdated) return;
         Problem = null;
         if ((option?.Burn ?? plan.Burn) is { } ready) { Place(flight, ready); return; }
-        if (option is null || TripStart.Of(flight) is not { } start) return;
+        if (option is null || TripStart.Of(flight, due: Due) is not { } start) return;
         _burn = Begin(job => job.Burn = TripPlanner.Leave(start, plan, option));
     }
 
