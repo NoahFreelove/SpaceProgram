@@ -987,7 +987,10 @@ public sealed partial class SimulationModeController
                         : state.Position;
                     surfaceRadius = vessel.Parent.SurfaceRadiusAt(substepBodyFixed);
                 }
-                if (state.Position.Length <= surfaceRadius)
+                if (vessel.GroundContactPoints.Count > 0
+                    ? GroundClearance(vessel, state.Position, hasAttitude ? rigid.Orientation : vessel.Orientation,
+                        _clock.ToSeconds(new SimTime(_clock.TickCount + i + 1)), out _) <= 0
+                    : state.Position.Length <= surfaceRadius)
                 {
                     landedAtTick = _clock.TickCount + i + 1;
                     break;
@@ -1192,10 +1195,17 @@ public sealed partial class SimulationModeController
                             : state.Position;
                         snapRadius = vessel.Parent.SurfaceRadiusAt(touchdownBodyFixed);
                     }
-                    Vec3d snapped = state.Position.Normalized() * snapRadius;
+                    QuatD contactOrientation = attitude?.Orientation ?? vessel.Orientation;
+                    Vec3d snapped = vessel.GroundContactPoints.Count == 0 ? state.Position.Normalized() * snapRadius
+                        : SeatGround(vessel, state.Position, contactOrientation, tTouchdown);
                     Vec3d angular = vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
+                    Vec3d contactArm = Vec3d.Zero;
+                    if (vessel.GroundContactPoints.Count > 0)
+                        GroundClearance(vessel, snapped, contactOrientation, tTouchdown, out contactArm);
+                    Vec3d contactVelocity = state.Velocity + Vec3d.Cross(
+                        contactOrientation.Rotate(attitude?.AngularVelocityBody ?? Vec3d.Zero), contactArm);
                     double impactSpeed = AtmospherePhysics.AirRelativeVelocity(
-                        snapped, state.Velocity, angular).Length;
+                        snapped + contactArm, contactVelocity, angular).Length;
                     Vec3d bodyFixed = vessel.Parent.Rotation is { } rotation
                         ? rotation.ToBodyFixed(snapped, tTouchdown)
                         : snapped;
@@ -1914,14 +1924,14 @@ public sealed partial class SimulationModeController
     /// represent drag); round 7's physics altitude sits at or above it, so
     /// the outer of the two is the one that fires.
     /// </summary>
-    private double? ForcedEntryRadius(CelestialBody parent)
+    private double? ForcedEntryRadius(Vessel vessel)
     {
+        var parent = vessel.Parent;
         double? atmosphere = parent.Atmosphere is null ? null : parent.AtmosphereTopRadius;
         if (!AutoModeSwitching)
             return atmosphere;
-        return atmosphere is { } top
-            ? Math.Max(top, parent.PhysicsEntryRadius)
-            : parent.PhysicsEntryRadius;
+        double entry = Math.Max(parent.PhysicsEntryRadius, GroundEntryRadius(vessel));
+        return atmosphere is { } top ? Math.Max(top, entry) : entry;
     }
 
     /// <summary>
@@ -1935,7 +1945,7 @@ public sealed partial class SimulationModeController
             vessel.CommandedThrustNewtons != 0.0)
             return false;
         double radius = position.Length;
-        return radius >= vessel.Parent.PhysicsExitRadius
+        return radius >= Math.Max(vessel.Parent.PhysicsExitRadius, GroundEntryRadius(vessel) + (vessel.GroundContactPoints.Count > 0 ? 1 : 0))
             && radius >= vessel.Parent.AtmosphereTopRadius;
     }
 
@@ -1966,7 +1976,7 @@ public sealed partial class SimulationModeController
         // The rule is uniform — even a zero-DragArea vessel switches, so a
         // later DragArea change can never make an in-atmosphere rails state
         // retroactively wrong.
-        SimTime? entryTick = ForcedEntryRadius(vessel.Parent) is { } entryRadius
+        SimTime? entryTick = ForcedEntryRadius(vessel) is { } entryRadius
             ? TrajectoryPredictor.NextRadiusCrossing(
                 vessel.Parent, vessel.Orbit, _clock, _clock.Now, entryRadius)
             : null;
@@ -2480,6 +2490,7 @@ public sealed partial class SimulationModeController
             vessel.EnterLanded(
                 direction * body.SurfaceRadiusAt(direction),
                 vessel.TouchdownSpeed, vessel.LandedBodyFixedOrientation);
+            ReseatGround(vessel);
             reseated++;
         }
         return reseated;
@@ -2670,7 +2681,7 @@ public sealed partial class SimulationModeController
         // remember, nothing to save, nothing to diverge across a reload
         // (§38). Turn AutoModeSwitching off to have it your way.
         if (AutoModeSwitching
-            && vessel.PhysicsPosition.Length < vessel.Parent.PhysicsEntryRadius)
+            && vessel.PhysicsPosition.Length < Math.Max(vessel.Parent.PhysicsEntryRadius, GroundEntryRadius(vessel)))
             throw new InvalidOperationException(
                 $"'{vessel.Name}' is below {vessel.Parent.Name}'s physics altitude " +
                 $"({vessel.Parent.PhysicsAltitude:N0} m) — automatic switching would " +
@@ -3008,6 +3019,8 @@ public sealed partial class SimulationModeController
 
         vessel.SetMassPropertiesInternal(properties.MassKg, exhaustVelocity);
         vessel.SetRigidPropertiesInternal(properties.CenterOfMass, properties.InertiaAboutCom);
+        ReseatGround(vessel);
+        if (vessel.Mode == VesselMode.Rails && vessel.GroundContactPoints.Count > 0) RescheduleTransition(vessel);
     }
 
     /// <summary>
@@ -3067,6 +3080,7 @@ public sealed partial class SimulationModeController
         }
 
         vessel.SetAttitudeInternal(normalized, angularVelocityBody);
+        ReseatGround(vessel);
     }
 
     /// <summary>

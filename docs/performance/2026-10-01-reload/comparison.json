@@ -1,0 +1,45 @@
+{
+  "baselineCommit": "c0adaec",
+  "comparison": "same build, startup persistence preparation disabled/enabled",
+  "freshProcessesPerVariant": 3,
+  "worldsPerProcess": 3,
+  "graphics": "unavailable: GLFW could not connect to the display in this sandbox",
+  "cold": {
+    "firstReloadTotalsMs": [
+      108.1902,
+      103.9705,
+      105.5116
+    ],
+    "medianFirstReloadMs": 105.5116,
+    "firstPreparationMs": [],
+    "reloadSaveHashes": [
+      "F4251E945A65D65298B8B9DEB6BF2EF633DF916784C03BFF636EF0D954E58145"
+    ],
+    "finalSaveHashes": [
+      "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    ]
+  },
+  "prepared": {
+    "firstReloadTotalsMs": [
+      21.6278,
+      22.010099999999998,
+      14.6349
+    ],
+    "medianFirstReloadMs": 21.6278,
+    "firstPreparationMs": [
+      137.3276,
+      128.5041,
+      143.1766
+    ],
+    "reloadSaveHashes": [
+      "F4251E945A65D65298B8B9DEB6BF2EF633DF916784C03BFF636EF0D954E58145"
+    ],
+    "finalSaveHashes": [
+      "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    ]
+  },
+  "assemblies": {
+    "Demo.Phase13d.dll": "57232efdcc7e3da10c3c58067f225471167e3335a9a6b08757f7b65acb4aabd1",
+    "Engine.Sim.dll": "9c9496867752f465ae240e676426cca076fd90bda21ddc44adee965cc9bcb554"
+  }
+}

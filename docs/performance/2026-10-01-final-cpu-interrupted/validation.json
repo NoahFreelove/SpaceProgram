@@ -1,0 +1,32 @@
+{
+  "scenario": "Rejected authoring reload with live world preserved",
+  "results": [
+    {
+      "run": 0,
+      "measured": {
+        "ms": 2.7464,
+        "allocatedBytes": 55136
+      },
+      "worldPreserved": true,
+      "diagnostic": "ERROR events/broken \u2014 Duplicate id \u0027broken\u0027. [event-duplicate-id]\nERROR events/broken \u2014 Dependency cycle detected. [event-circular-dependency]\nERROR events/broken/removeBody/target \u2014 Unknown body \u0027Missing\u0027; use an existing body or a predecessor\u0027s output. [event-unknown-body]\nERROR events/broken/onMagic \u2014 Unknown type \u0027onMagic\u0027. [event-unknown-trigger]\nERROR events/broken/inventMatter \u2014 Unknown type \u0027inventMatter\u0027. [event-unknown-effect]"
+    },
+    {
+      "run": 1,
+      "measured": {
+        "ms": 0.2328,
+        "allocatedBytes": 42056
+      },
+      "worldPreserved": true,
+      "diagnostic": "ERROR events/broken \u2014 Duplicate id \u0027broken\u0027. [event-duplicate-id]\nERROR events/broken \u2014 Dependency cycle detected. [event-circular-dependency]\nERROR events/broken/removeBody/target \u2014 Unknown body \u0027Missing\u0027; use an existing body or a predecessor\u0027s output. [event-unknown-body]\nERROR events/broken/onMagic \u2014 Unknown type \u0027onMagic\u0027. [event-unknown-trigger]\nERROR events/broken/inventMatter \u2014 Unknown type \u0027inventMatter\u0027. [event-unknown-effect]"
+    },
+    {
+      "run": 2,
+      "measured": {
+        "ms": 0.169,
+        "allocatedBytes": 42056
+      },
+      "worldPreserved": true,
+      "diagnostic": "ERROR events/broken \u2014 Duplicate id \u0027broken\u0027. [event-duplicate-id]\nERROR events/broken \u2014 Dependency cycle detected. [event-circular-dependency]\nERROR events/broken/removeBody/target \u2014 Unknown body \u0027Missing\u0027; use an existing body or a predecessor\u0027s output. [event-unknown-body]\nERROR events/broken/onMagic \u2014 Unknown type \u0027onMagic\u0027. [event-unknown-trigger]\nERROR events/broken/inventMatter \u2014 Unknown type \u0027inventMatter\u0027. [event-unknown-effect]"
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "capturedAtUtc": "2026-10-01T22:37:46.5922374+00:00",
+  "runtime": ".NET 10.0.12",
+  "os": "Ubuntu 26.04 LTS",
+  "processors": 16,
+  "seed": "0x13D",
+  "reloadTick": 3500,
+  "finalTick": 19000,
+  "prepare": false,
+  "runs": [
+    {
+      "run": 0,
+      "startupPersistence": null,
+      "save": {
+        "ms": 69.2426,
+        "allocatedBytes": 1146032
+      },
+      "load": {
+        "ms": 34.458,
+        "allocatedBytes": 668048
+      },
+      "verify": {
+        "ms": 0.2699,
+        "allocatedBytes": 26848
+      },
+      "saveSha256": "F4251E945A65D65298B8B9DEB6BF2EF633DF916784C03BFF636EF0D954E58145",
+      "finalSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "run": 1,
+      "startupPersistence": null,
+      "save": {
+        "ms": 0.5667,
+        "allocatedBytes": 26848
+      },
+      "load": {
+        "ms": 1.7297,
+        "allocatedBytes": 82736
+      },
+      "verify": {
+        "ms": 0.3475,
+        "allocatedBytes": 26848
+      },
+      "saveSha256": "F4251E945A65D65298B8B9DEB6BF2EF633DF916784C03BFF636EF0D954E58145",
+      "finalSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "run": 2,
+      "startupPersistence": null,
+      "save": {
+        "ms": 0.273,
+        "allocatedBytes": 26848
+      },
+      "load": {
+        "ms": 0.7494,
+        "allocatedBytes": 82736
+      },
+      "verify": {
+        "ms": 0.2134,
+        "allocatedBytes": 26848
+      },
+      "saveSha256": "F4251E945A65D65298B8B9DEB6BF2EF633DF916784C03BFF636EF0D954E58145",
+      "finalSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    }
+  ],
+  "note": "Three sequential worlds, reload at tick 3500 with active window. Preparation uses only the initial world; its cost is reported separately and excludes world construction. Save/load/verification are timed separately; no disk or rendering work measured."
+}

@@ -1,0 +1,12 @@
+Unhandled exception. Silk.NET.GLFW.GlfwException: GLFW Init failed, 65550: X11: Failed to open display :109
+   at Silk.NET.GLFW.GlfwProvider.GetGlfw()
+   at System.Lazy`1.ViaFactory(LazyThreadSafetyMode mode)
+   at System.Lazy`1.ExecutionAndPublication(LazyHelper executionAndPublication, Boolean useDefaultConstructor)
+   at System.Lazy`1.CreateValue()
+   at Silk.NET.Windowing.Glfw.GlfwWindow..ctor(WindowOptions optionsCache, GlfwWindow parent, GlfwMonitor monitor)
+   at Silk.NET.Windowing.Glfw.GlfwPlatform.CreateWindow(WindowOptions options)
+   at Silk.NET.Windowing.Window.Create(WindowOptions options)
+   at Engine.Platform.WindowLoop.Run(IEngineApp app) in /home/noah/Desktop/projects/SpaceProgram/src/Engine.Platform/WindowLoop.cs:line 67
+   at Demo.Phase13d.WindowPerformanceCapture.Run(String[] args) in /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/WindowPerformanceCapture.cs:line 51
+   at Demo.Phase13d.Program.Main(String[] args) in /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/Program.cs:line 12
+Aborted (core dumped)

@@ -20,6 +20,7 @@ MATRIX = [("orbit", 1), ("orbit", 100), ("orbit", 1000000),
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--window", action="store_true")
+    parser.add_argument("--no-build", action="store_true", help="Use existing Release binaries")
     parser.add_argument("--resume", action="store_true", help="Keep completed reports with matching capture parameters")
     parser.add_argument("--seconds", type=float, default=60)
     parser.add_argument("--runs", type=int, default=3)
@@ -27,7 +28,9 @@ def main():
     parser.add_argument("--scene", choices=sorted({s for s, _ in MATRIX}))
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["dotnet", "build", "demos/Demo.Phase13b", "-c", "Release", "--nologo", "--verbosity", "quiet"], cwd=ROOT, check=True)
+    if not args.no_build:
+        subprocess.run(["dotnet", "build", "demos/Demo.Phase13b", "-c", "Release", "--nologo", "--verbosity", "quiet",
+                        "-m:1", "-nodeReuse:false", "-p:UseSharedCompilation=false"], cwd=ROOT, check=True)
     binary = ROOT / "demos/Demo.Phase13b/bin/Release/net10.0/Demo.Phase13b.dll"
     mode = "window" if args.window else "headless"
     for scene, warp in MATRIX:

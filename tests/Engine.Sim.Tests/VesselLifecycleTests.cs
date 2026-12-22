@@ -295,7 +295,7 @@ public class VesselLifecycleTests
         // v6→v7 with Phase 13a's craters/generation/masterSeed; v7→v8 with
         // 13b's explicit debris persistence, Task 12).
         string asV7 = first.Replace("\"version\": 9", "\"version\": 7")
-                           .Replace("\"Version\": 10", "\"Version\": 7");
+                           .Replace("\"Version\": 11", "\"Version\": 7");
         Assert.NotEqual(first, asV7);
         Assert.Throws<System.IO.InvalidDataException>(() => SaveGame.Load(asV7));
 

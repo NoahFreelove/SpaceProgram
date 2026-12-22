@@ -1,0 +1,33 @@
+Capturing headless orbit requested warp 1
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-orbit-1.json
+Capturing headless orbit requested warp 100
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-orbit-100.json
+Capturing headless orbit requested warp 1000000
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-orbit-1000000.json
+Capturing headless ring requested warp 1
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-ring-1.json
+Capturing headless ring requested warp 100
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-ring-100.json
+Capturing headless ring requested warp 1000000
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-ring-1000000.json
+Capturing headless disruption requested warp 1
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-disruption-1.json
+Capturing headless meteor requested warp 100
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-meteor-100.json
+Capturing headless terrain requested warp 1
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-terrain-1.json
+Capturing headless aftermath requested warp 1000000
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-aftermath-1000000.json
+Capturing headless reload requested warp 100
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Capture written: /home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-tracing-smoke/matrix/headless-reload-100.json

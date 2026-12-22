@@ -1,0 +1,10 @@
+Engine.Core.Tests: 92 passed, 0 failed, 0 skipped; 0 infrastructure errors
+Engine.Rendering.Tests: 142 passed, 0 failed, 0 skipped; 0 infrastructure errors
+Engine.Sim.Tests: 801 passed, 0 failed, 3 skipped; 0 infrastructure errors
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Engine.Platform.Tests: 105 passed, 0 failed, 0 skipped; 0 infrastructure errors
+TOTAL: 1140 passed, 0 failed, 3 skipped; 0 infrastructure errors

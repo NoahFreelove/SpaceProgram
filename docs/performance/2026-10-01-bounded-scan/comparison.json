@@ -1,0 +1,29 @@
+{
+  "beforeMedianMs": 294.6978,
+  "afterMedianMs": 9.3844,
+  "reductionPercent": 96.81558532164135,
+  "transactionSaveSha256": "4093CAD2297692C5704F1930229DFDE1BEE08795E69CCAC0D23F9D18E2D72C8B",
+  "authoredEventWorlds": 9,
+  "authoredBoundariesAndFinalHashIdentical": true,
+  "reloadWorlds": 18,
+  "reloadHashIdentical": true,
+  "reloadContinuationHashIdentical": true,
+  "beforeAssemblySha256": {
+    "Engine.Sim.dll": "9c9496867752f465ae240e676426cca076fd90bda21ddc44adee965cc9bcb554",
+    "Demo.Phase13d.dll": "57232efdcc7e3da10c3c58067f225471167e3335a9a6b08757f7b65acb4aabd1"
+  },
+  "finalAssemblySha256": {
+    "demos/Demo.Phase13b/bin/Release/net10.0/Demo.Phase13b.dll": "aad7aa5a470ebd157202f3059a74697ccba2ee83e2c22c6c9ab9db83da9ffdd7",
+    "demos/Demo.Phase13b/bin/Release/net10.0/Engine.Sim.dll": "a6d57c4ffa3817eb82fe5d745edaaf8f1038a0f78c00a0d0ee8bab6c537efc93",
+    "demos/Demo.Phase13b/bin/Release/net10.0/Engine.Rendering.dll": "c55c96403f539adfa6f838b379532b3547bbea9f016047703cc97ab19d91e737",
+    "demos/Demo.Phase13b/bin/Release/net10.0/Engine.Platform.dll": "0ffc094858976d39b3e5f3e6293b7ebc0c30dda0816181cb2369ea5f0a19f122",
+    "demos/Demo.Phase13c/bin/Release/net10.0/Demo.Phase13c.dll": "9f40daa4676e965b372bb65bb54dfacb0f6da1b68befb7bf7d1d4e81fd58e478",
+    "demos/Demo.Phase13c/bin/Release/net10.0/Engine.Sim.dll": "a6d57c4ffa3817eb82fe5d745edaaf8f1038a0f78c00a0d0ee8bab6c537efc93",
+    "demos/Demo.Phase13c/bin/Release/net10.0/Engine.Rendering.dll": "c55c96403f539adfa6f838b379532b3547bbea9f016047703cc97ab19d91e737",
+    "demos/Demo.Phase13c/bin/Release/net10.0/Engine.Platform.dll": "0ffc094858976d39b3e5f3e6293b7ebc0c30dda0816181cb2369ea5f0a19f122",
+    "demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll": "57232efdcc7e3da10c3c58067f225471167e3335a9a6b08757f7b65acb4aabd1",
+    "demos/Demo.Phase13d/bin/Release/net10.0/Engine.Sim.dll": "a6d57c4ffa3817eb82fe5d745edaaf8f1038a0f78c00a0d0ee8bab6c537efc93",
+    "demos/Demo.Phase13d/bin/Release/net10.0/Engine.Rendering.dll": "c55c96403f539adfa6f838b379532b3547bbea9f016047703cc97ab19d91e737",
+    "demos/Demo.Phase13d/bin/Release/net10.0/Engine.Platform.dll": "0ffc094858976d39b3e5f3e6293b7ebc0c30dda0816181cb2369ea5f0a19f122"
+  }
+}

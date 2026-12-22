@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/demos/">
+    <Project Path="demos/Demo.Sandbox/Demo.Sandbox.csproj" />
     <Project Path="demos/Demo.Phase0/Demo.Phase0.csproj" />
     <Project Path="demos/Demo.Phase1/Demo.Phase1.csproj" />
     <Project Path="demos/Demo.Phase11/Demo.Phase11.csproj" />
@@ -19,6 +20,7 @@
     <Project Path="demos/Demo.Phase13d/Demo.Phase13d.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/Game.Craft/Game.Craft.csproj" />
     <Project Path="src/Engine.Core/Engine.Core.csproj" />
     <Project Path="src/Engine.Platform/Engine.Platform.csproj" />
     <Project Path="src/Engine.Rendering/Engine.Rendering.csproj" />

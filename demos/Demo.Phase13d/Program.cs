@@ -7,7 +7,9 @@ internal static class Program
 {
     private static void Main(string[] args)
     {
-        if (args.Length > 0 && args[0] == "--benchmark-window") { WindowPerformanceCapture.Run(args); return; }
+        if (args.Length == 2 && args[0] is "--profile-reload" or "--profile-reload-prepared")
+        { EventPerformanceCapture.Reload(args[1], args[0] == "--profile-reload-prepared"); return; }
+        if (args.Length > 0 && args[0] is "--benchmark-window" or "--benchmark-window-cold") { WindowPerformanceCapture.Run(args); return; }
         if (args.Length == 2 && args[0] == "--profile-validation") { EventPerformanceCapture.Validation(args[1]); return; }
         if (args.Length == 2 && args[0] == "--profile-transactions") { EventPerformanceCapture.Transactions(args[1]); return; }
         if (args.Length == 2 && args[0] is "--profile-events" or "--profile-preflight")

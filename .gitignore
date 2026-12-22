@@ -8,3 +8,7 @@ phase13c-visuals.json
 phase13c-visuals.json.tmp
 .claude/
 phase13d-save.json
+sandbox-save.json
+sandbox-save.json.tmp
+sandbox-craft.json
+__pycache__/

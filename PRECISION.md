@@ -3247,3 +3247,170 @@ elliptic/hyperbolic eccentricities, including the existing solver's convergence
 refusals near e=1. Frozen original scans retain identical coarse hit times over
 seeded encounters. Separate checks retain tangencies, near-boundary rounding,
 eccentric overlap and live promoted states. No public API or save schema changes.
+
+## §56 — Demo persistence preparation (2026-10-01)
+
+Demo.Phase13d performs one Save→Load→Save equality check during initialization,
+using its initial world and an independent restored copy. It neither advances
+nor replaces the live world. Serializer/JIT initialization moves to startup;
+simulation arithmetic, scheduler ordering and save v10 remain unchanged.
+Preparation is idempotent per app instance and does not replay authored events.
+The new regression pins world identity, bytes, pending scheduling and encounter
+continuation. Headless cold/prepared captures retain identical tick-3500 and
+tick-19000 saves. Timing and GC diagnostics remain entirely outside Engine.Sim.
+
+## §57 — Speed-bounded SOI sample rejection (2026-10-01)
+
+After an outside sample at time t₀ with separation d₀, relative separation
+can decrease by at most `(vMaxVessel + vMaxChild) * (t - t₀)`. Each maximum
+speed uses the existing periapsis vis-viva expression. A later original sample
+is omitted only when this travel bound, inflated by `1 + 1e-12`, plus
+`1e-9 * (aVessel + aChild + childSoi)` remains strictly below `d₀ - childSoi`.
+This bound skips position calculations, not scan times: every repeated
+`t + step` operation still occurs, preserving the original double grid.
+The next sample that cannot be excluded is evaluated normally. Strict inside
+tests, child order and integer transition-tick bisection are unchanged.
+
+The additional rejection applies only to rails ellipses with e ≤ 0.9,
+finite endpoints and summed scale in [1e-100, 1e100]. Each conic's epoch mean
+anomaly and mean-motion-times-offset at both endpoints must have magnitude
+≤10,000. Bounding the summands separately avoids huge cancelling phase inputs.
+Within these limits, the coordinate allowance exceeds phase-evaluation,
+Kepler convergence and distance rounding; it is deliberately larger than the
+whole-conic radial rejection allowance. Nonfinite speeds/travel comparisons
+cannot reject a sample. Promoted children, open or nearly parabolic conics,
+extreme scales and large phases retain the preceding scan path.
+
+Regression coverage compares the frozen full-state scan over 720 seeded
+phase/orientation cases, e=0/0.6/0.9, almost-tangent thresholds and delayed
+entries over two periods on nonbinary grids. It also covers fallback domains,
+promoted bodies and huge cancelling phase inputs. The final authored scenario
+checks exact continuation and identical outcomes at requested 1×/100×/10⁶×.
+No authoritative arithmetic, timestep, force summation or public API changes.
+
+
+## §58 — Flight sandbox and catalog aggregation (2026-10-02)
+
+The sandbox uses the unchanged 0.02 s engine tick, doubles and SI units. Its
+smaller authored Terra (600 km radius, mu=3.5316e12) provides roughly 9.81 m/s²
+surface gravity; this is scenario data, not a change to gravity or global scale.
+Surface starts settle through actual contact integration; launch inherits
+analytic body rotation. Displayed terrain altitude queries body-fixed direction.
+
+Burn guidance samples the requested prograde/radial/normal direction once per
+sandbox FixedTick, before the engine's warp-limited Advance. Identical command
+and Advance sequences must replay exactly; different warp partitions during
+assisted burns are not claimed to produce identical guidance trajectories.
+Fuel per engine tick is thrust/exhaustVelocity * fixedDt. Advance is bounded by
+the whole ticks available above aggregate dry mass; less than one tick's fuel
+is retained and the engine cuts off. No engine mass integrator is replaced.
+
+Parts are summed in stack order, never hash iteration order. Positive finite
+mass, fuel and engine data, port compatibility and aggregate finiteness are
+validated before constructing a craft. The initial single-engine/single-fuel
+stack maps onto existing Vessel mass and exhaust velocity; it has no per-part
+contacts, pressure curves, mass tensor aggregation or staged fuel flow yet.
+Embedded immutable definitions preserve loaded craft specifications. Engine
+save v10 is unchanged; the sandbox's versioned envelope additionally checks
+craft dry/wet mass bounds and exhaust velocity against the saved vessel.
+Orbit lines remain render-only and all world-to-GPU conversion uses the existing
+CameraRelative path (inside ForwardRenderer for polylines).
+
+
+## §59 — Sandbox zero-relief geometry (2026-10-03)
+
+An exactly zero terrain/sea/crater amplitude selects undisplaced sphere geometry,
+with no height delegate. Otherwise the bound is terrain amplitude plus absolute
+sea-level altitude plus the sum of crater depth and rim height, a conservative
+bound for SurfaceRadiusAt. No invented epsilon relief or simulation changes.
+
+
+## §60 — Axial craft composition and staging (2026-10-03)
+
+Part envelopes use catalog diameter and shared height ratios in meters. Mass
+and fuel use doubles; cylinder inertia is m(3r²+h²)/12 about transverse axes and
+mr²/2 axially. Stable-order MassProperties.Combine adds parallel-axis terms.
+Preserve Vessel's integrated mass bits when installing the recomputed COM/tensor.
+Fuel depletion holds upper-stage capacity in reserve and drains active tanks
+bottom-first. Less than one whole physics tick's fuel remains at cutoff.
+
+Separation uses the existing controller's 2 m/s relative, mass-weighted impulse
+and coincident-position policy. Dropped dry mass includes the separator and all
+unused booster fuel. Save validation allows 1e-9 of initial connected wet mass
+at dry/wet endpoints to accommodate subtraction rounding; it does not replenish
+fuel. Sandbox v2 migration leaves engine v10 unchanged. Geometry/COM are shared,
+but surface clearance is cosmetic until finite-size contact is approved.
+
+Procedural meshes use local-meter render data (+Y stack axis) with double world
+placement and the existing camera-relative conversion. All 39 definitions have
+fewer than 4,000 triangles per model and checked nondegenerate CCW faces. None
+of this geometry changes simulation precision or creates independent part bodies.
+
+
+## §61 — Explicit engine feeds and radial frames (2026-10-03)
+
+Fuel is stored per tank in stable blueprint order. Each fixed 0.02 s burn plan
+uses its engine's T/ve, caps the final throttle to available fuel and drains only
+that feed in authored order. Core/side engines may differ in ve. Guidance and
+resource commits occur every actual physics tick, independent of requested warp
+batch size. Coast retains analytic/batched stepping. Same input schedule at 1×
+and 100× now produces identical sandbox saves in the regression scenario.
+
+Compare planned fuel mass against engine-integrated mass at each tick. A residual
+above 1e-9 times initial component wet mass is refused. Smaller rounding residuals
+are applied to the first eligible active nonempty tank that remains in bounds;
+empty engines are never refilled. If no tank qualifies, retain engine mass bits
+and validate the same bound on load. Aggregate COM/inertia fold resolved local
+poses in stable order, with the existing cylinder approximation.
+
+Radial directions are exact cardinal vectors. Side envelopes are validated against
+core and other branches; mounting brackets intentionally intersect their sockets.
+The grouped 2 m/s outward targets are mapped to successive Separate relative
+velocities using each current remainder mass and velocity. The mass-weighted core
+reaction is retained, including axial cuts; no fake position offsets are applied.
+Detached radial local frames rotate with their original socket, including the
+inherited angular velocity expressed in the new frame. Existing coincident-center
+and point-contact limitations remain explicit.
+
+## §62 — Finite craft footprints and landing policy (2026-10-04)
+
+Ground samples are local double-precision positions relative to the assembly
+origin. Transform `q * (sample - COM) + parentRelativePosition`; terrain is queried
+in the body's rotating frame at the exact substep time. At most 1024 samples,
+each within 10 km of the origin, are copied on entry. Empty samples preserve
+legacy point arithmetic. A conservative radius plus terrain/sea/crater bounds
+skips the footprint loop away from the ground. With automatic mode switching enabled, the same envelope extends rails-entry and exit radii when it exceeds the body physics altitude; changing the footprint or a rails COM reschedules entry. Craft hulls use eight box corners
+per part; deployed gear adds four sole-center samples at y=-1.4d and radius=.82d.
+This bounds cost independently of rendered triangle count; it is an approximation
+rather than a continuous mesh/suspension solver.
+
+Contact snaps the COM along its radial line with at most 12 surface-clearance
+iterations (stop within 1e-8 m). The same seating handles deployment, changed
+landed COM/attitude and crater edits. Touchdown speed includes the selected
+contact arm's angular velocity and subtracts co-rotating ground velocity. The
+pose freezes as before. Engine v11 persists samples; v10 has empty samples, and
+sandbox v1–v3 migration supplies the assembled footprint. No renderer lift remains.
+Game damage uses total contact speed: supported upright (cos tilt >= .85, feet
+below hull) safe <=8 m/s, damaged <=20, otherwise wrecked; unsupported limits are
+2 and 6 m/s. No mass disappears on damage. Damaged engines/staging are disabled.
+
+## §63 — Engine pressure curves and mission guidance (2026-10-04)
+
+Pressure proxy is density / 1.225 kg/m³ for the existing isothermal atmosphere;
+this is not a new thermodynamic solver. Clamp interpolation to [0,1] atm. Effective
+thrust and exhaust each interpolate linearly between vacuum values and authored
+sea-level factors; fuel debit remains effective T/ve times throttle times 0.02 s.
+Current curves use equal factors, preserving mass flow while changing thrust/Isp.
+Absent fields default to 1 for old blueprints/saves. Starter/vacuum/heavy factors
+are .88/.45/.95. Aggregate engine exhaust is never substituted for individual feeds.
+
+Landing assist commands real force against air-relative velocity. Its descent
+envelope is min(180 m/s, max(1, .55 sqrt(2 max(.1,a-g) clearance)), max(1,.25
+clearance)), with .8/s velocity feedback and radial gravity compensation. Clearance
+uses conservative COM altitude minus craft height. Guidance updates every powered
+fixed tick, locks requested warp to 1 and consumes finite propellant. It is an
+assist, not a guaranteed recovery controller. The first mission uses integer tick
+coast duration (30 s), periapsis >=80 km, apoapsis <=200 km, persistent asteroid
+crater arrival, and intact Terra touchdown. Mission result is historical after
+completion. UI pitch is degrees only at the input boundary; direction math uses
+radians and double vectors. Sandbox v4 saves all controls/progress/damage.

@@ -1,0 +1,54 @@
+{
+  "scenario": "Phase13c integrated collision",
+  "runtime": "10.0.12",
+  "saveVersion": 10,
+  "ImpactTick": 3701,
+  "MaximumEnergyDrift": 1.4670331622375657E-14,
+  "energyLimit": 1E-08,
+  "wallSeconds": 0.0998895,
+  "allocatedBytes": 24046592,
+  "callP50Ms": 1.1018,
+  "callP95Ms": 3.9514,
+  "callP99Ms": 49.9851,
+  "callMaxMs": 49.9851,
+  "impactHazards": 64,
+  "impactHazardWarmP95TickMs": 0.0015,
+  "impactHazardAllocatedBytesPerTick": 120,
+  "debris2048FirstTickMs": 4.9739,
+  "debris2048WarmP95TickMs": 4.8627,
+  "debris2048WarmAllocatedBytesPerTick": 7600,
+  "massiveBodyRuns": [
+    {
+      "population": 32,
+      "requestedWarp": 1,
+      "simulatedSeconds": 1.28,
+      "wallSeconds": 0.0074474,
+      "simSecondsPerWallSecond": 171.8720627333029,
+      "p95CallMs": 0.0696,
+      "maximumCallMs": 2.3268,
+      "allocatedBytes": 2326840
+    },
+    {
+      "population": 32,
+      "requestedWarp": 100,
+      "simulatedSeconds": 128,
+      "wallSeconds": 0.0151908,
+      "simSecondsPerWallSecond": 8426.152671353713,
+      "p95CallMs": 0.6323,
+      "maximumCallMs": 5.2682,
+      "allocatedBytes": 2336992
+    },
+    {
+      "population": 32,
+      "requestedWarp": 1000000,
+      "simulatedSeconds": 77987.84,
+      "wallSeconds": 0.3786657,
+      "simSecondsPerWallSecond": 205954.32858059232,
+      "p95CallMs": 8.4641,
+      "maximumCallMs": 20.2344,
+      "allocatedBytes": 5919928
+    }
+  ],
+  "roundTripAndContinuationExact": true,
+  "note": "Headless CPU measurements; encounter calls request 100 ticks, controller clamps. Impact-hazard sample: 128 single ticks after 32 warmup ticks, primarily distant rails debris, not a ship-collision stress test. First 2048-debris tick is cold. Not frame timings."
+}

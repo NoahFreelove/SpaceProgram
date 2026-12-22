@@ -3,8 +3,9 @@
 A purpose-built engine for a Kerbal Space Program–inspired space game,
 with real-scale distances, player-built vessels, and data-authored solar
 systems. The repository currently contains engine libraries and phase
-demos; the full game layer (part catalogue, construction UI, career) is
-still future work.
+demos, plus a unified flight sandbox and an initial sized-parts catalog.
+An axial two-stage builder with two/four side boosters and staging is available;
+functional landing gear, hard-landing damage, pressure-dependent engines and a first orbital-return mission are available. Career progression remains future work.
 
 ## Run
 
@@ -14,10 +15,26 @@ Interactive demos require a graphical session and OpenGL 4.6.
 ```sh
 dotnet build SpaceProgram.slnx
 dotnet test SpaceProgram.slnx
-dotnet run --project demos/Demo.Phase13b
+dotnet run --project demos/Demo.Sandbox -c Release
 ```
 
+The sandbox joins orbit, surface launch, landing practice, map view, saves and
+an authored asteroid event. M toggles map, W/S changes throttle, X cuts thrust,
+`,` / `.` changes warp, `/` resets 1×, Space pauses, and F5/F9 saves/loads.
+Use Assembly / new flight to choose one or two stages, sizes, engines and tanks.
+Choose Side boosters to add a symmetric set. G separates that set first, then
+the axial booster; raise throttle after staging to resume the remaining engines. Save/load
+blueprints independently of flight saves. Right-drag rotates
+the camera; wheel zooms. [Roadmap, controls and acceptance](docs/PLAN-FLIGHT-SANDBOX-AND-PARTS.md).
+Choose **First Flight launcher preset** then **Start First Flight mission** for
+an orbital-return challenge. L deploys gear; the HUD provides eastward pitch,
+fuel-consuming landing assist, objectives and a saved debrief.
+For a headless functional check including a complete mission, add `-- --verify`
+to the run command (`-- --verify-mission` prints the mission flight transitions).
+
 Useful entry points:
+
+- `Demo.Sandbox`: unified flight sandbox, axial construction, staging, five size classes and modeled parts.
 
 - `Demo.Phase13b`: moon disruption, debris rings, vessel hits, meteor showers.
 - `Demo.Phase13c`: integrated planetary collision while Ranger orbits the survivor; F5/F9 save/load.
@@ -30,6 +47,7 @@ Useful entry points:
 
 | Project | Responsibility |
 | --- | --- |
+| `Game.Craft` | Attachment trees, engine feeds, fuel state and separation plans (Core only) |
 | `Engine.Core` | Double-precision math, mass properties, tick-based time, seeded randomness |
 | `Engine.Sim` | Orbits, vessel physics, atmospheres, terrain, body transactions, debris, saves |
 | `Engine.Rendering` | OpenGL renderer, camera-relative coordinates, terrain LOD, textures, ImGui |
@@ -73,10 +91,12 @@ Execution snapshot on 2026-10-01:
   intruders** implements the approved fixed vocabulary, transactional effects,
   deterministic trigger latches and save schema v10 (v9 rejected).
   See [event authoring and controls](docs/EVENT-AUTHORING.md).
-- Release tests: **1,129 passed, 3 skipped, 0 failed**. The skips are
+- Release tests: **1,140 passed, 3 skipped, 0 failed**. The skips are
   reference/evidence generators. Automated checks and captured visual
   evidence are recorded separately from historical user acceptance.
-- The [latest performance pass](docs/performance/2026-10-01-REPORT.md)
+  The latest run used the [in-process xUnit runner](tools/TestRunner.InProcess/README.md)
+  because VSTest sockets were unavailable, with null audio output.
+- The [initial performance pass](docs/performance/2026-10-01-REPORT.md)
   removes event preflight serialization, repeated transaction predictions,
   unrelated terrain-bound rebuilds and orbit translation allocations.
   The full baseline and targeted after captures pass steady frame-time targets
@@ -84,7 +104,18 @@ Execution snapshot on 2026-10-01:
   are documented.
 - The [SOI prediction follow-up](docs/performance/2026-10-01-SOI-REPORT.md)
   cuts median bulk transaction time by 71% with identical saved outcomes and
-  event boundaries. Large commits and cold save/load remain performance work.
+  event boundaries. The later bounded-scan and startup-preparation passes below
+  address its remaining bulk-commit and interactive reload costs.
+- The [reload follow-up](docs/performance/2026-10-01-RELOAD-REPORT.md) moves
+  persistence initialization to Phase13d startup, reducing measured first
+  reload work to 15–22 ms. Fresh graphical hitch validation remains open.
+- The [final CPU performance pass](docs/performance/2026-10-01-FINAL-PERFORMANCE-REPORT.md)
+  reduces warm large transactions to 8.6–10.1 ms with identical saved outcomes.
+  GPU compute and parallel force work remain deferred after profiling.
+  Final graphical acceptance uses
+  `python3 tools/capture_performance_final.py --window --output /tmp/space-final-window`.
+  This runs the scene matrix and cold/prepared authored reloads sequentially,
+  recording assembly hashes and failures. Use a fresh output directory.
 
 In Demo.Phase13b, X arms the 30-second disruption countdown, F/G hold
 prograde/retrograde thrust, K rebuilds settled debris bounds, and Q cycles

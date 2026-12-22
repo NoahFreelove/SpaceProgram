@@ -1,0 +1,437 @@
+{
+  "Version": 1,
+  "Parts": [
+    {
+      "Id": "command-XS",
+      "Name": "Command pod (XS)",
+      "Kind": "Command",
+      "Top": "XS",
+      "Bottom": "XS",
+      "DryMassKg": 80
+    },
+    {
+      "Id": "tank-XS",
+      "Name": "Propellant tank (XS)",
+      "Kind": "Tank",
+      "Top": "XS",
+      "Bottom": "XS",
+      "DryMassKg": 50,
+      "FuelKg": 250
+    },
+    {
+      "Id": "starter-XS",
+      "Name": "Pioneer general-purpose engine (XS)",
+      "Kind": "Engine",
+      "Top": "XS",
+      "Bottom": "XS",
+      "DryMassKg": 30,
+      "Role": "Starter",
+      "ThrustNewtons": 12000,
+      "ExhaustVelocity": 3200,
+      "SeaLevelThrustFactor": 0.88,
+      "SeaLevelExhaustFactor": 0.88
+    },
+    {
+      "Id": "vacuum-XS",
+      "Name": "Voyager efficient engine (XS)",
+      "Kind": "Engine",
+      "Top": "XS",
+      "Bottom": "XS",
+      "DryMassKg": 40,
+      "Role": "Vacuum",
+      "ThrustNewtons": 4000,
+      "ExhaustVelocity": 4100,
+      "SeaLevelThrustFactor": 0.45,
+      "SeaLevelExhaustFactor": 0.45
+    },
+    {
+      "Id": "heavy-XS",
+      "Name": "Atlas high-thrust engine (XS)",
+      "Kind": "Engine",
+      "Top": "XS",
+      "Bottom": "XS",
+      "DryMassKg": 50,
+      "Role": "HeavyLift",
+      "ThrustNewtons": 25000,
+      "ExhaustVelocity": 2700,
+      "SeaLevelThrustFactor": 0.95,
+      "SeaLevelExhaustFactor": 0.95
+    },
+    {
+      "Id": "decoupler-XS",
+      "Name": "Stack separator (XS)",
+      "Kind": "Decoupler",
+      "Top": "XS",
+      "Bottom": "XS",
+      "DryMassKg": 10
+    },
+    {
+      "Id": "gear-XS",
+      "Name": "Landing support module (XS)",
+      "Kind": "LandingGear",
+      "Top": "XS",
+      "Bottom": "XS",
+      "DryMassKg": 15
+    },
+    {
+      "Id": "command-S",
+      "Name": "Command pod (S)",
+      "Kind": "Command",
+      "Top": "S",
+      "Bottom": "S",
+      "DryMassKg": 450
+    },
+    {
+      "Id": "tank-S",
+      "Name": "Propellant tank (S)",
+      "Kind": "Tank",
+      "Top": "S",
+      "Bottom": "S",
+      "DryMassKg": 400,
+      "FuelKg": 2000
+    },
+    {
+      "Id": "starter-S",
+      "Name": "Pioneer general-purpose engine (S)",
+      "Kind": "Engine",
+      "Top": "S",
+      "Bottom": "S",
+      "DryMassKg": 150,
+      "Role": "Starter",
+      "ThrustNewtons": 120000,
+      "ExhaustVelocity": 3500,
+      "SeaLevelThrustFactor": 0.88,
+      "SeaLevelExhaustFactor": 0.88
+    },
+    {
+      "Id": "vacuum-S",
+      "Name": "Voyager efficient engine (S)",
+      "Kind": "Engine",
+      "Top": "S",
+      "Bottom": "S",
+      "DryMassKg": 220,
+      "Role": "Vacuum",
+      "ThrustNewtons": 40000,
+      "ExhaustVelocity": 4400,
+      "SeaLevelThrustFactor": 0.45,
+      "SeaLevelExhaustFactor": 0.45
+    },
+    {
+      "Id": "heavy-S",
+      "Name": "Atlas high-thrust engine (S)",
+      "Kind": "Engine",
+      "Top": "S",
+      "Bottom": "S",
+      "DryMassKg": 300,
+      "Role": "HeavyLift",
+      "ThrustNewtons": 220000,
+      "ExhaustVelocity": 2900,
+      "SeaLevelThrustFactor": 0.95,
+      "SeaLevelExhaustFactor": 0.95
+    },
+    {
+      "Id": "decoupler-S",
+      "Name": "Stack separator (S)",
+      "Kind": "Decoupler",
+      "Top": "S",
+      "Bottom": "S",
+      "DryMassKg": 40
+    },
+    {
+      "Id": "gear-S",
+      "Name": "Landing support module (S)",
+      "Kind": "LandingGear",
+      "Top": "S",
+      "Bottom": "S",
+      "DryMassKg": 60
+    },
+    {
+      "Id": "adapter-XS-S",
+      "Name": "XS to S adapter",
+      "Kind": "Adapter",
+      "Top": "XS",
+      "Bottom": "S",
+      "DryMassKg": 30
+    },
+    {
+      "Id": "command-M",
+      "Name": "Command pod (M)",
+      "Kind": "Command",
+      "Top": "M",
+      "Bottom": "M",
+      "DryMassKg": 1200
+    },
+    {
+      "Id": "tank-M",
+      "Name": "Propellant tank (M)",
+      "Kind": "Tank",
+      "Top": "M",
+      "Bottom": "M",
+      "DryMassKg": 1600,
+      "FuelKg": 8000
+    },
+    {
+      "Id": "starter-M",
+      "Name": "Pioneer general-purpose engine (M)",
+      "Kind": "Engine",
+      "Top": "M",
+      "Bottom": "M",
+      "DryMassKg": 600,
+      "Role": "Starter",
+      "ThrustNewtons": 450000,
+      "ExhaustVelocity": 3500,
+      "SeaLevelThrustFactor": 0.88,
+      "SeaLevelExhaustFactor": 0.88
+    },
+    {
+      "Id": "vacuum-M",
+      "Name": "Voyager efficient engine (M)",
+      "Kind": "Engine",
+      "Top": "M",
+      "Bottom": "M",
+      "DryMassKg": 700,
+      "Role": "Vacuum",
+      "ThrustNewtons": 150000,
+      "ExhaustVelocity": 4500,
+      "SeaLevelThrustFactor": 0.45,
+      "SeaLevelExhaustFactor": 0.45
+    },
+    {
+      "Id": "heavy-M",
+      "Name": "Atlas high-thrust engine (M)",
+      "Kind": "Engine",
+      "Top": "M",
+      "Bottom": "M",
+      "DryMassKg": 1300,
+      "Role": "HeavyLift",
+      "ThrustNewtons": 900000,
+      "ExhaustVelocity": 3000,
+      "SeaLevelThrustFactor": 0.95,
+      "SeaLevelExhaustFactor": 0.95
+    },
+    {
+      "Id": "decoupler-M",
+      "Name": "Stack separator (M)",
+      "Kind": "Decoupler",
+      "Top": "M",
+      "Bottom": "M",
+      "DryMassKg": 160
+    },
+    {
+      "Id": "gear-M",
+      "Name": "Landing support module (M)",
+      "Kind": "LandingGear",
+      "Top": "M",
+      "Bottom": "M",
+      "DryMassKg": 240
+    },
+    {
+      "Id": "adapter-S-M",
+      "Name": "S to M adapter",
+      "Kind": "Adapter",
+      "Top": "S",
+      "Bottom": "M",
+      "DryMassKg": 120
+    },
+    {
+      "Id": "command-L",
+      "Name": "Command pod (L)",
+      "Kind": "Command",
+      "Top": "L",
+      "Bottom": "L",
+      "DryMassKg": 2400
+    },
+    {
+      "Id": "tank-L",
+      "Name": "Propellant tank (L)",
+      "Kind": "Tank",
+      "Top": "L",
+      "Bottom": "L",
+      "DryMassKg": 4200,
+      "FuelKg": 21000
+    },
+    {
+      "Id": "starter-L",
+      "Name": "Pioneer general-purpose engine (L)",
+      "Kind": "Engine",
+      "Top": "L",
+      "Bottom": "L",
+      "DryMassKg": 1400,
+      "Role": "Starter",
+      "ThrustNewtons": 1000000,
+      "ExhaustVelocity": 3450,
+      "SeaLevelThrustFactor": 0.88,
+      "SeaLevelExhaustFactor": 0.88
+    },
+    {
+      "Id": "vacuum-L",
+      "Name": "Voyager efficient engine (L)",
+      "Kind": "Engine",
+      "Top": "L",
+      "Bottom": "L",
+      "DryMassKg": 1700,
+      "Role": "Vacuum",
+      "ThrustNewtons": 350000,
+      "ExhaustVelocity": 4550,
+      "SeaLevelThrustFactor": 0.45,
+      "SeaLevelExhaustFactor": 0.45
+    },
+    {
+      "Id": "heavy-L",
+      "Name": "Atlas high-thrust engine (L)",
+      "Kind": "Engine",
+      "Top": "L",
+      "Bottom": "L",
+      "DryMassKg": 3200,
+      "Role": "HeavyLift",
+      "ThrustNewtons": 2300000,
+      "ExhaustVelocity": 3050,
+      "SeaLevelThrustFactor": 0.95,
+      "SeaLevelExhaustFactor": 0.95
+    },
+    {
+      "Id": "decoupler-L",
+      "Name": "Stack separator (L)",
+      "Kind": "Decoupler",
+      "Top": "L",
+      "Bottom": "L",
+      "DryMassKg": 350
+    },
+    {
+      "Id": "gear-L",
+      "Name": "Landing support module (L)",
+      "Kind": "LandingGear",
+      "Top": "L",
+      "Bottom": "L",
+      "DryMassKg": 550
+    },
+    {
+      "Id": "adapter-M-L",
+      "Name": "M to L adapter",
+      "Kind": "Adapter",
+      "Top": "M",
+      "Bottom": "L",
+      "DryMassKg": 280
+    },
+    {
+      "Id": "command-XL",
+      "Name": "Command pod (XL)",
+      "Kind": "Command",
+      "Top": "XL",
+      "Bottom": "XL",
+      "DryMassKg": 4000
+    },
+    {
+      "Id": "tank-XL",
+      "Name": "Propellant tank (XL)",
+      "Kind": "Tank",
+      "Top": "XL",
+      "Bottom": "XL",
+      "DryMassKg": 8000,
+      "FuelKg": 40000
+    },
+    {
+      "Id": "starter-XL",
+      "Name": "Pioneer general-purpose engine (XL)",
+      "Kind": "Engine",
+      "Top": "XL",
+      "Bottom": "XL",
+      "DryMassKg": 2400,
+      "Role": "Starter",
+      "ThrustNewtons": 1800000,
+      "ExhaustVelocity": 3400,
+      "SeaLevelThrustFactor": 0.88,
+      "SeaLevelExhaustFactor": 0.88
+    },
+    {
+      "Id": "vacuum-XL",
+      "Name": "Voyager efficient engine (XL)",
+      "Kind": "Engine",
+      "Top": "XL",
+      "Bottom": "XL",
+      "DryMassKg": 3000,
+      "Role": "Vacuum",
+      "ThrustNewtons": 600000,
+      "ExhaustVelocity": 4600,
+      "SeaLevelThrustFactor": 0.45,
+      "SeaLevelExhaustFactor": 0.45
+    },
+    {
+      "Id": "heavy-XL",
+      "Name": "Atlas high-thrust engine (XL)",
+      "Kind": "Engine",
+      "Top": "XL",
+      "Bottom": "XL",
+      "DryMassKg": 6000,
+      "Role": "HeavyLift",
+      "ThrustNewtons": 4500000,
+      "ExhaustVelocity": 3100,
+      "SeaLevelThrustFactor": 0.95,
+      "SeaLevelExhaustFactor": 0.95
+    },
+    {
+      "Id": "decoupler-XL",
+      "Name": "Stack separator (XL)",
+      "Kind": "Decoupler",
+      "Top": "XL",
+      "Bottom": "XL",
+      "DryMassKg": 600
+    },
+    {
+      "Id": "gear-XL",
+      "Name": "Landing support module (XL)",
+      "Kind": "LandingGear",
+      "Top": "XL",
+      "Bottom": "XL",
+      "DryMassKg": 1000
+    },
+    {
+      "Id": "adapter-L-XL",
+      "Name": "L to XL adapter",
+      "Kind": "Adapter",
+      "Top": "L",
+      "Bottom": "XL",
+      "DryMassKg": 500
+    },
+    {
+      "Id": "radial-XS",
+      "Name": "Radial separator (XS)",
+      "Kind": "RadialDecoupler",
+      "Top": "XS",
+      "Bottom": "XS",
+      "DryMassKg": 12
+    },
+    {
+      "Id": "radial-S",
+      "Name": "Radial separator (S)",
+      "Kind": "RadialDecoupler",
+      "Top": "S",
+      "Bottom": "S",
+      "DryMassKg": 45
+    },
+    {
+      "Id": "radial-M",
+      "Name": "Radial separator (M)",
+      "Kind": "RadialDecoupler",
+      "Top": "M",
+      "Bottom": "M",
+      "DryMassKg": 180
+    },
+    {
+      "Id": "radial-L",
+      "Name": "Radial separator (L)",
+      "Kind": "RadialDecoupler",
+      "Top": "L",
+      "Bottom": "L",
+      "DryMassKg": 400
+    },
+    {
+      "Id": "radial-XL",
+      "Name": "Radial separator (XL)",
+      "Kind": "RadialDecoupler",
+      "Top": "XL",
+      "Bottom": "XL",
+      "DryMassKg": 700
+    }
+  ]
+}

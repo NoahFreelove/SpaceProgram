@@ -60,6 +60,13 @@ internal sealed class PerformanceCapture : IEngineApp
     private double _initializationMs;
     private string? _renderer;
     private string? _version;
+    private readonly List<object> _hitches = [];
+    private long _hitchCount, _lastRenderTick, _lastFrameAllocated;
+    private long _lastFrameChunks, _lastFrameCandidates, _lastFrameSubsteps;
+    private TimeSpan _lastFramePause;
+    private readonly int[] _lastFrameCollections = new int[3];
+    private double _lastRenderMs, _lastRenderCallbackMs, _simulationSinceFrameMs, _updateSinceFrameMs;
+    private int _simulationCallsSinceFrame;
 
     private PerformanceCapture(string scene, long warp, double seconds, WindowLoop loop, string? snapshot)
     {
@@ -185,6 +192,10 @@ internal sealed class PerformanceCapture : IEngineApp
         for (int i = 0; i < 3; i++) _gc[i] = GC.CollectionCount(i);
         _initializationMs = Stopwatch.GetElapsedTime(initializeStart).TotalMilliseconds;
         _start = _lastFrame = Stopwatch.GetTimestamp();
+        _lastRenderTick = _app.CaptureTick;
+        _lastFramePause = _gcPause;
+        _lastFrameAllocated = GC.GetTotalAllocatedBytes(false);
+        for (int i = 0; i < 3; i++) _lastFrameCollections[i] = _gc[i];
     }
 
     public void FixedTick()
@@ -201,19 +212,50 @@ internal sealed class PerformanceCapture : IEngineApp
         _maxParticles = Math.Max(_maxParticles, _app.CaptureParticles);
         _maxPhysics = Math.Max(_maxPhysics, _app.CapturePhysicsParticles);
         _maxEvents = Math.Max(_maxEvents, _app.CapturePendingEvents);
+        if (_gl is not null)
+        {
+            _simulationSinceFrameMs += Stopwatch.GetElapsedTime(before).TotalMilliseconds;
+            _simulationCallsSinceFrame++;
+        }
     }
 
     public void FrameUpdate(double frameDeltaSeconds)
     {
+        long start = _gl is null ? 0 : Stopwatch.GetTimestamp();
         _app.FrameUpdate(frameDeltaSeconds);
         if (_scene == "terrain") _app.CaptureCamera(_frame);
         if (Stopwatch.GetElapsedTime(_start).TotalSeconds >= _seconds) _loop.RequestExit();
+        if (_gl is not null) _updateSinceFrameMs += Stopwatch.GetElapsedTime(start).TotalMilliseconds;
     }
 
     public void Render(double alpha)
     {
         long now = Stopwatch.GetTimestamp();
-        if (_frame++ > 0) _frames.Add((now - _lastFrame) * 1000.0 / Stopwatch.Frequency);
+        double frameMs = (now - _lastFrame) * 1000.0 / Stopwatch.Frequency;
+        bool hasPrevious = _frame++ > 0;
+        if (hasPrevious) _frames.Add(frameMs);
+        TimeSpan pause = GC.GetTotalPauseDuration();
+        long allocated = GC.GetTotalAllocatedBytes(false);
+        if (hasPrevious && frameMs > 50)
+        {
+            _hitchCount++;
+            if (_hitches.Count < 128) _hitches.Add(new { frame = _frame, frameMs,
+                previousTick = _lastRenderTick, currentTick = _app.CaptureTick,
+                precedingRenderCpuMs = _lastRenderMs, precedingRenderCallbackMs = _lastRenderCallbackMs,
+                simulationCalls = _simulationCallsSinceFrame, simulationCallsSinceLastRenderMs = _simulationSinceFrameMs,
+                frameUpdateCpuMs = _updateSinceFrameMs,
+                // GC pauses can overlap callbacks; never add them again.
+                gcPauseMs = (pause - _lastFramePause).TotalMilliseconds,
+                gcCollections = Enumerable.Range(0, 3).Select(i => GC.CollectionCount(i) - _lastFrameCollections[i]).ToArray(),
+                approximateAllocatedBytes = allocated - _lastFrameAllocated,
+                chunks = _chunks - _lastFrameChunks, debrisCandidates = _candidates - _lastFrameCandidates,
+                particleSubsteps = _particleSubsteps - _lastFrameSubsteps,
+                unattributedFrameMs = Math.Max(0, frameMs - _lastRenderCallbackMs - _simulationSinceFrameMs - _updateSinceFrameMs) });
+        }
+        _lastFramePause = pause; _lastFrameAllocated = allocated; _lastRenderTick = _app.CaptureTick;
+        _lastFrameChunks = _chunks; _lastFrameCandidates = _candidates; _lastFrameSubsteps = _particleSubsteps;
+        for (int i = 0; i < 3; i++) _lastFrameCollections[i] = GC.CollectionCount(i);
+        _simulationSinceFrameMs = _updateSinceFrameMs = 0; _simulationCallsSinceFrame = 0;
         _lastFrame = now;
         // Snapshot mode is a visual regression exercise, not a benchmark:
         // switch all quality modes before saving the final low-mode image.
@@ -238,7 +280,8 @@ internal sealed class PerformanceCapture : IEngineApp
         _app.Render(alpha);
         if ((_snapshot is not null || _frame % 120 == 1) && (uint)gl.GetError() is var error && error != 0)
             throw new InvalidOperationException($"OpenGL error during capture: {error:X}");
-        _renderCpu.Add(Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds);
+        _lastRenderMs = Stopwatch.GetElapsedTime(renderStart).TotalMilliseconds;
+        _renderCpu.Add(_lastRenderMs);
         var terrain = _app.CaptureTerrainWork;
         _selection.Add(terrain.SelectionMs); _builds.Add(terrain.BuildMs);
         _maxBuiltPatches = Math.Max(_maxBuiltPatches, terrain.Built);
@@ -255,6 +298,7 @@ internal sealed class PerformanceCapture : IEngineApp
                 Array.Copy(pixels, row * stride, topDown, (_outputHeight - row - 1) * stride, stride);
             File.WriteAllBytes(_snapshot, PngWriter.Encode(new TextureData(_outputWidth, _outputHeight, topDown)));
         }
+        _lastRenderCallbackMs = Stopwatch.GetElapsedTime(now).TotalMilliseconds;
     }
 
     public void Shutdown()
@@ -279,6 +323,7 @@ internal sealed class PerformanceCapture : IEngineApp
             terrainSelectionMs = _selection.Summary(), terrainBuildMs = _builds.Summary(),
             maxBuiltPatches = _maxBuiltPatches, maxSelectedPatches = _maxSelectedPatches,
             simulationCallMs = _cpu.Summary(), renderCpuMs = _renderCpu.Summary(), frameMs = _frames.Summary(), gpuMs = _gpu.Summary(),
+            simulationCallsOver50Ms = _cpu.Over50,
             elapsedSeconds = wall, allocatedBytes = bytes, bytesPerSecond = bytes / wall,
             gcPauseMs = (_gcPauseEnd - _gcPause).TotalMilliseconds,
             gcCollections = Enumerable.Range(0, 3).Select(i => _gcEnd[i] - _gc[i]).ToArray(),
@@ -286,7 +331,8 @@ internal sealed class PerformanceCapture : IEngineApp
             simSecondsPerWallSecond = (_app.CaptureTick - _startTick) * FixedDeltaTime / wall,
             maxParticles = _maxParticles, maxPhysicsParticles = _maxPhysics, maxPendingEvents = _maxEvents,
             chunks = _chunks, debrisCandidates = _candidates, particleSubsteps = _particleSubsteps,
-            unavailableGpuSamples = _missedGpuSamples, framesOver50Ms = _frames.Over50
+            unavailableGpuSamples = _missedGpuSamples, framesOver50Ms = _frames.Over50,
+            hitches = _hitches, omittedHitchDetails = _hitchCount - _hitches.Count
         };
     }
 

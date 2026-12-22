@@ -1,0 +1,76 @@
+{
+  "capturedAtUtc": "2026-10-01T22:52:37.6749296+00:00",
+  "runtime": ".NET 10.0.12",
+  "os": "Ubuntu 26.04 LTS",
+  "processors": 16,
+  "seed": "0x13D",
+  "reloadTick": 3500,
+  "finalTick": 19000,
+  "prepare": true,
+  "runs": [
+    {
+      "run": 0,
+      "startupPersistence": {
+        "ms": 106.9738,
+        "allocatedBytes": 2065256
+      },
+      "save": {
+        "ms": 3.9949,
+        "allocatedBytes": 26936
+      },
+      "load": {
+        "ms": 7.3412,
+        "allocatedBytes": 130376
+      },
+      "verify": {
+        "ms": 0.2389,
+        "allocatedBytes": 26848
+      },
+      "saveSha256": "F4251E945A65D65298B8B9DEB6BF2EF633DF916784C03BFF636EF0D954E58145",
+      "finalSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "run": 1,
+      "startupPersistence": {
+        "ms": 0.925,
+        "allocatedBytes": 88000
+      },
+      "save": {
+        "ms": 0.2244,
+        "allocatedBytes": 26848
+      },
+      "load": {
+        "ms": 0.7642,
+        "allocatedBytes": 82736
+      },
+      "verify": {
+        "ms": 0.139,
+        "allocatedBytes": 26848
+      },
+      "saveSha256": "F4251E945A65D65298B8B9DEB6BF2EF633DF916784C03BFF636EF0D954E58145",
+      "finalSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "run": 2,
+      "startupPersistence": {
+        "ms": 0.6184,
+        "allocatedBytes": 88000
+      },
+      "save": {
+        "ms": 0.2321,
+        "allocatedBytes": 26848
+      },
+      "load": {
+        "ms": 0.7064,
+        "allocatedBytes": 82736
+      },
+      "verify": {
+        "ms": 0.1832,
+        "allocatedBytes": 26848
+      },
+      "saveSha256": "F4251E945A65D65298B8B9DEB6BF2EF633DF916784C03BFF636EF0D954E58145",
+      "finalSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    }
+  ],
+  "note": "Three sequential worlds, reload at tick 3500 with active window. Preparation uses only the initial world; its cost is reported separately and excludes world construction. Save/load/verification are timed separately; no disk or rendering work measured."
+}

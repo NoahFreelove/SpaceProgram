@@ -1,0 +1,11 @@
+{
+  "events": [
+    {"id":"incoming-asteroid", "trigger":{"type":"atTime","seconds":120},
+     "effects":[{"type":"spawnImpactor","name":"Bolide","target":"Terra","massKg":1000000000,
+       "radiusMeters":45,"approachSpeed":800,"impactLatitude":0,"impactLongitude":180,
+       "startAltitude":100000,"dragArea":0}]},
+    {"id":"impact-aftermath", "trigger":{"type":"onImpact","target":"Terra"},
+     "effects":[{"type":"addCrater","target":"Terra","direction":[-1,0,0],
+       "radiusMeters":6000,"depthMeters":800,"rimHeightMeters":200}]}
+  ]
+}

@@ -1,0 +1,31 @@
+  Engine.Core -> /home/noah/Desktop/projects/SpaceProgram/src/Engine.Core/bin/Release/net10.0/Engine.Core.dll
+  Engine.Platform -> /home/noah/Desktop/projects/SpaceProgram/src/Engine.Platform/bin/Release/net10.0/Engine.Platform.dll
+  Engine.Rendering -> /home/noah/Desktop/projects/SpaceProgram/src/Engine.Rendering/bin/Release/net10.0/Engine.Rendering.dll
+  Demo.Phase0 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase0/bin/Release/net10.0/Demo.Phase0.dll
+  Demo.Phase1 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase1/bin/Release/net10.0/Demo.Phase1.dll
+  Engine.Sim -> /home/noah/Desktop/projects/SpaceProgram/src/Engine.Sim/bin/Release/net10.0/Engine.Sim.dll
+  Demo.Phase10 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase10/bin/Release/net10.0/Demo.Phase10.dll
+  Demo.Phase11 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/bin/Release/net10.0/Demo.Phase11.dll
+  Demo.Phase13a -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13a/bin/Release/net10.0/Demo.Phase13a.dll
+  Demo.Phase13b -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13b/bin/Release/net10.0/Demo.Phase13b.dll
+  Demo.Phase13c -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13c/bin/Release/net10.0/Demo.Phase13c.dll
+  Demo.Phase13d -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll
+  Demo.Phase2 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase2/bin/Release/net10.0/Demo.Phase2.dll
+  Demo.Phase3 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase3/bin/Release/net10.0/Demo.Phase3.dll
+  Demo.Phase4 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase4/bin/Release/net10.0/Demo.Phase4.dll
+  Demo.Phase5 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase5/bin/Release/net10.0/Demo.Phase5.dll
+  Demo.Phase6 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase6/bin/Release/net10.0/Demo.Phase6.dll
+  Demo.Phase7 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase7/bin/Release/net10.0/Demo.Phase7.dll
+  Demo.Phase8 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase8/bin/Release/net10.0/Demo.Phase8.dll
+  Demo.Phase9 -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase9/bin/Release/net10.0/Demo.Phase9.dll
+  Demo.Phase9b -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase9b/bin/Release/net10.0/Demo.Phase9b.dll
+  Engine.Core.Tests -> /home/noah/Desktop/projects/SpaceProgram/tests/Engine.Core.Tests/bin/Release/net10.0/Engine.Core.Tests.dll
+  Engine.Platform.Tests -> /home/noah/Desktop/projects/SpaceProgram/tests/Engine.Platform.Tests/bin/Release/net10.0/Engine.Platform.Tests.dll
+  Engine.Rendering.Tests -> /home/noah/Desktop/projects/SpaceProgram/tests/Engine.Rendering.Tests/bin/Release/net10.0/Engine.Rendering.Tests.dll
+  Engine.Sim.Tests -> /home/noah/Desktop/projects/SpaceProgram/tests/Engine.Sim.Tests/bin/Release/net10.0/Engine.Sim.Tests.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:05.01

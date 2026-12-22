@@ -333,6 +333,8 @@ public static class TrajectoryPredictor
         bool childOnRails = child.WindowInternal is null;
         var childPositions = childOnRails
             ? new OrbitalMechanics.PositionEvaluator(child.Orbit!.Value) : default;
+        bool boundSamples = CanBoundScan(child, elements, start, end, out double allowance);
+        double relativeSpeedBound = (vVesselMax + childOrbitSpeed) * (1.0 + 1e-12);
 
         for (double t = start; t <= end; t += step)
         {
@@ -340,11 +342,52 @@ public static class TrajectoryPredictor
                                - (childOnRails ? childPositions.At(t) : child.ParentRelativeState(t).Position)).Length;
             if (distance < child.SoiRadius)
                 return t;
+
+            if (boundSamples)
+            {
+                // Distance can shrink by at most the sum of the two maximum
+                // orbital speeds. Retain every original t += step operation:
+                // jumping by k*step would change the scan's rounding/grid.
+                double anchor = t;
+                double clearance = distance - child.SoiRadius;
+                while (true)
+                {
+                    double next = t + step;
+                    if (!(next > t && next <= end &&
+                        relativeSpeedBound * (next - anchor) + allowance < clearance))
+                        break;
+                    t = next;
+                }
+            }
         }
         return double.PositiveInfinity;
 
         static double MaxSpeed(in OrbitalElements el) =>
             Math.Sqrt(el.GravitationalParameter * (2.0 / el.PeriapsisRadius - 1.0 / el.SemiMajorAxis));
+    }
+
+    // Restrict the speed proof to well-conditioned bounded rails conics.
+    // Live n-body states, near-parabolic/open orbits, huge phase arguments
+    // and extreme numeric scales retain the original position evaluations.
+    private static bool CanBoundScan(CelestialBody child, in OrbitalElements elements,
+        double start, double end, out double allowance)
+    {
+        allowance = 0;
+        if (child.WindowInternal is not null || child.Orbit is not { } orbit ||
+            elements.Eccentricity > .9 || orbit.Eccentricity > .9 ||
+            !double.IsFinite(start) || !double.IsFinite(end))
+            return false;
+        double scale = elements.SemiMajorAxis + orbit.SemiMajorAxis + child.SoiRadius;
+        if (!double.IsFinite(scale) || scale < 1e-100 || scale > 1e100 ||
+            !BoundedPhase(elements, start, end) || !BoundedPhase(orbit, start, end))
+            return false;
+        allowance = 1e-9 * scale;
+        return true;
+
+        static bool BoundedPhase(in OrbitalElements el, double start, double end) =>
+            Math.Abs(el.MeanAnomalyAtEpoch) <= 1e4 &&
+            Math.Abs(el.MeanMotion * (start - el.EpochSeconds)) <= 1e4 &&
+            Math.Abs(el.MeanMotion * (end - el.EpochSeconds)) <= 1e4;
     }
 
     // Reverse triangle inequality: separated radial shells cannot intersect

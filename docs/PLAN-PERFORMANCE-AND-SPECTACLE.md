@@ -3,8 +3,8 @@
 Added 2026-09-29 at Noah's request. This is an execution supplement to
 [Phase 13 §18](PROPOSAL-PHASE-13-PLANETARY-EVENTS.md#18-implementation-order),
 not a replacement for the existing design or completed implementation
-plans. Checked tasks below have execution evidence; unchecked tasks remain
-open or conditional. Reasonable acceptance assumptions
+plans. Checked tasks below have execution evidence or an explicit measured
+decision to defer conditional work; unchecked tasks remain open. Reasonable acceptance assumptions
 are made explicit below; no historical acceptance is inferred.
 
 The objective is large, consequential events on modest hardware: a few
@@ -50,20 +50,29 @@ evacuation, interception, rescue, and return objectives.
 - [x] Remove measured hot-path allocations or redundant evaluations;
   consider contiguous data/SIMD only where reference comparisons justify
   the arithmetic changes. Do not trade away existing numerical pins.
-- [ ] If parallel work is justified, compute independent candidates in
+- [x] Review whether parallel prediction work is justified. The final bounded
+  scan reduces warm bulk commits to 8.6–10.1 ms; defer workers. If needed later,
+  compute independent candidates in
   workers and commit them in stable order. Never let worker completion
   order or measured frame time alter authoritative state.
-- [ ] Trace the remaining >50 ms frames and reduce cold save/load costs.
-  The 2026-10-01 pass improves cold encounter startup, but does not resolve
-  every frame spike. Keep the raw maxima/counts and new authored hitch traces.
+- [x] Reduce interactive cold save/load costs and add detailed hitch tracing.
+  Persistence preparation moves serializer/JIT setup to reported startup work;
+  final headless first reload is 10.5–12.2 ms. Total preparation CPU work is not
+  reduced. Keep the raw maxima/counts and authored hitch traces.
+- [x] Prepare Phase13d persistence before interactive play while reporting its
+  startup cost separately. Preserve the live world and check continuation.
+- [ ] Capture and investigate the expanded >50 ms hitch traces on a working
+  graphical session at final user acceptance. The
+  new GC, reload and callback breakdown compiles; this session's display access
+  prevented graphical measurement. Headless preparation evidence is below.
 - [x] Audit conservative SOI prediction pruning for large body transactions.
   Radially disjoint bounded rails ellipses skip scanning; retained scans reuse
   fixed orbit calculations and evaluate positions only. Coverage/order pins
   and byte-identical before/after saves pass (see the SOI report below).
-- [ ] Further reduce bulk transaction prediction cost. The 32-body/16-vessel
-  case now takes 0.29–0.61 s, down from 1.23–1.42 s in the preceding build,
-  but remains too expensive for an interactive frame. Preserve deterministic
-  completion, candidate coverage and event ordering.
+- [x] Further reduce bulk transaction prediction cost. Speed-bounded sample
+  rejection reduces the 32-body/16-vessel case to 8.6–10.1 ms warm,
+  33.1–40.1 ms cold in final captures, retaining the original sample grid,
+  deterministic completion, candidate coverage and event ordering.
 
 ### 3. Recover useful warp after debris disperses
 
@@ -91,7 +100,9 @@ evacuation, interception, rescue, and return objectives.
 - [x] Add cosmetic dust, streaks, flashes, and expanding shells using
   current instancing and analytic shaders first. Physical fragments and
   conspicuous collision hazards remain linked to authoritative objects.
-- [ ] If particle updates or submission dominate, prototype OpenGL
+- [x] Review whether particle updates or submission justify OpenGL compute.
+  Existing graphical measurements do not establish that bottleneck; defer
+  the prototype. If needed later, prototype OpenGL
   compute for visual particles/culling. Send compact event inputs and
   camera-relative data; keep outputs on the GPU with correct barriers.
   Retain a lower-density instanced/analytic quality path. No CUDA,
@@ -105,8 +116,10 @@ evacuation, interception, rescue, and return objectives.
 - [x] Prototype 13c n-body integration on the CPU outside Engine.Sim;
   measure 32-body windows, close approaches, and debris integration
   separately. Existing force-cost estimates are not acceptance evidence.
-- [ ] Introduce block timesteps or parallel force evaluation only if
-  profiling warrants them. A quantized step ladder alone is not proof
+- [x] Review block timesteps and parallel force evaluation against measured
+  costs. Final sparse 32-body calls reach p95 6.83 ms at requested 10⁶×,
+  and integrated 2,048-particle ticks reach p95 5.14 ms; defer both. Introduce
+  them only if profiling warrants them. A quantized step ladder alone is not proof
   of determinism: pin force ordering, boundary events, and save/reload.
 - [x] Reuse visual effects for the collision demo. Preserve rails for
   unaffected systems and surface effective warp restrictions clearly.
@@ -433,3 +446,52 @@ Cold save/load was investigated first. Generated JSON metadata reduced allocatio
 but did not reliably reduce cold latency, so that prototype was discarded.
 The report retains those measurements. Hitch work and the remaining large-commit
 cost stay open; no new graphical or minimum-hardware acceptance is claimed.
+
+## First reload preparation — 2026-10-01
+
+The [reload report](performance/2026-10-01-RELOAD-REPORT.md) measures first
+mid-encounter save/load/verification at 104–108 ms without preparation and
+15–22 ms with it. The demo pays 129–143 ms at startup to validate a persistence
+round trip without advancing or replacing the live world. This is a scheduling
+tradeoff, not reduced total CPU work. Captured saves and continuation match.
+
+All 1,130 tests pass through the existing xUnit runtime using the new in-process
+runner, with three skipped generators. VSTest sockets and graphical display
+access were unavailable in this restricted session. The expanded graphical
+trace still needs a real capture; no new frame-rate or hardware acceptance is
+claimed. Remaining bulk transaction cost is unchanged by this slice.
+
+### Final CPU work and acceptance handoff — 2026-10-01
+
+The [final performance report](performance/2026-10-01-FINAL-PERFORMANCE-REPORT.md)
+records conservative speed-bounded SOI sample rejection. The original repeated
+time-addition grid is preserved; active n-body children and ill-conditioned
+inputs retain the preceding evaluations. Nine bulk commits per build retain
+identical saves. Median falls from 294.70 ms to 9.38 ms; final warm commits are
+8.6–10.1 ms and cold commits 33.1–40.1 ms. Ten additional original-scan/fallback
+cases pass; the complete Release suite is 1,140 passed, three skipped.
+
+The final CPU matrix completes all eleven conditions at three 60-second runs
+each, with zero simulation calls above 50 ms. Authored boundaries, warp-varied
+outcomes and 18 reload continuations remain identical. The dedicated collision
+capture retains its 47.45 ms maximum rather than hiding the cold/event cost.
+Raw reports, assembly hashes and the complete CPU table are linked in the report.
+Conditional GPU compute, terrain workers, parallel prediction/forces and block
+timesteps are reviewed and deferred on measured costs.
+
+Final graphical tracing now covers the older scene matrix as well as authored
+encounters. Both wrappers count omitted hitch details and retain overlapping
+GC/callback costs. This session cannot open a display, so the only remaining
+execution checkbox is final graphical hitch capture/investigation. Run
+`python3 tools/capture_performance_final.py --window --output /tmp/space-final-window`
+on a working display, then perform the visual acceptance checklist in the report.
+The final performance/minimum-spec targets still require recorded modest hardware
+and user acceptance; the CPU evidence does not claim those targets are met.
+
+
+### Following milestone — 2026-10-02
+
+Noah authorized the [unified flight sandbox and sized-parts foundation](PLAN-FLIGHT-SANDBOX-AND-PARTS.md).
+That plan carries forward the one-body-per-connected-craft performance policy.
+Its implementation does not close the outstanding graphical/hardware evidence
+requirements above or alter the decision to defer GPU physics work.

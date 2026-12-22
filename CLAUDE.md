@@ -267,3 +267,26 @@ May be implemented before Phase 6, which stays Noah-scoped.)*
   physics anywhere in the sim, at any distance. See §0.3.
 - Invariant 6 is REAFFIRMED and strengthened: all randomness from a
   saved seed stream. See §0.4.
+
+
+## Amendment 2026-10-02 — Flight sandbox and modular parts foundation
+
+Noah explicitly authorized a unified flight sandbox first, followed by the
+foundation for a standard parts set with size classes and specialized engines.
+This narrows the earlier reservation of all game-layer work for Noah: the
+sandbox flight/map UI, saves and catalog/connected-craft foundation are now in
+scope. See docs/PLAN-FLIGHT-SANDBOX-AND-PARTS.md for implementation order.
+Career systems, general editors and scripting remain outside this amendment.
+The initial integration uses internal demo/game types and existing public
+engine interfaces. Invariant 9 and interface review still apply when public
+construction/staging contracts or engine changes are needed. Visual acceptance
+remains Noah's; automated checks do not substitute for it.
+
+## Amendment 2026-10-04 — Delegated roadmap completion
+
+Noah authorized completing the remaining sandbox roadmap while away, including
+landing/contact/damage, pressure-dependent engines and the first playable mission.
+For this bounded work the contractor may settle and record the necessary public
+interface additions without another approval round. Visual acceptance is no longer
+a completion gate for these phases; automated numerical and integration checks
+remain required. Precision, deterministic state and controller ownership still apply.

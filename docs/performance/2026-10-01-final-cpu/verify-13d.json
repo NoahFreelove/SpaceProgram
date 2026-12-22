@@ -1,0 +1,76 @@
+{
+  "scenario": "Phase13d authored asteroid and intruder",
+  "runtime": "10.0.12",
+  "saveVersion": 10,
+  "TickCount": 19000,
+  "events": [
+    {
+      "Id": "incoming-asteroid",
+      "Phase": 2,
+      "StartedTick": {
+        "Ticks": 500
+      },
+      "FinishedTick": {
+        "Ticks": 500
+      },
+      "Rule": null,
+      "Detail": null
+    },
+    {
+      "Id": "impact-aftermath",
+      "Phase": 2,
+      "StartedTick": {
+        "Ticks": 2059
+      },
+      "FinishedTick": {
+        "Ticks": 2059
+      },
+      "Rule": null,
+      "Detail": null
+    },
+    {
+      "Id": "intruder-flyby",
+      "Phase": 2,
+      "StartedTick": {
+        "Ticks": 3000
+      },
+      "FinishedTick": {
+        "Ticks": 18000
+      },
+      "Rule": null,
+      "Detail": null
+    }
+  ],
+  "p95TickMs": 0.0133,
+  "maximumTickMs": 0.084,
+  "allocatedBytesBothContinuations": 6545688,
+  "finalBodies": [
+    "Sun",
+    "Terra",
+    "Intruder"
+  ],
+  "craters": 1,
+  "roundTripAndContinuationExact": true,
+  "warpChecks": [
+    {
+      "requestedWarp": 1,
+      "finalTick": 19000,
+      "saveSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "requestedWarp": 100,
+      "finalTick": 19000,
+      "saveSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    },
+    {
+      "requestedWarp": 1000000,
+      "finalTick": 19000,
+      "saveSha256": "94DACFB66149D0AC70A16E5803EED1B76A11491E94A8538D401C90D2963078DD"
+    }
+  ],
+  "closestInterceptionMeters": 0.2088703201377948,
+  "intruderSeparationAt70Seconds": 5601775.96735563,
+  "coldMaximumTickMs": 34.0936,
+  "coldTicksOver50Ms": 0,
+  "note": "512 warm single ticks during the intruder window; allocations include two worlds. Not graphical frame timings."
+}

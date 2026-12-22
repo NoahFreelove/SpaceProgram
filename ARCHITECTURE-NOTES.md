@@ -791,3 +791,101 @@ Fourteen new tests pin position bits, original scan results and rejection guards
 the full Release suite passes 1,129 tests, with three skipped generators.
 Cold JSON source-generation experiments did not reliably improve latency and
 were discarded. Remaining hitch and bulk-prediction work stays on the roadmap.
+
+# First reload preparation — 2026-10-01
+
+Demo.Phase13d prepares persistence before the first interactive tick by checking
+an initial save/load round trip. The restored copy is discarded; the live world
+is neither advanced nor replaced. This moves one-time work to startup instead
+of making total CPU work disappear. Headless first reload work falls from
+104–108 ms to 15–22 ms, with 129–143 ms of reported startup preparation.
+The graphical harness separates reload timing, GC overlap and unattributed
+frame time; new graphical validation remains blocked by display access here.
+VSTest's local socket was also unavailable. An in-process xUnit runner reuses
+the existing test packages: 1,130 passed, three skipped, using null audio output.
+Engine interfaces, numerical code and save v10 are unchanged.
+
+# Final bounded prediction work — 2026-10-01
+
+SOI scans use the existing periapsis speed maxima to exclude samples that
+cannot yet reach a child. Every original time-step addition remains; skipped
+samples avoid only the two position evaluations. Restrict the proof to
+well-conditioned rails ellipses and bounded phase summands; retain the old
+scan for promoted bodies and extreme inputs. No public API or save changes.
+The 32-body/16-vessel transaction median drops from 294.70 ms to 9.38 ms,
+with matching saved worlds. Ten added cases compare the frozen original scan
+and fallback domains; Release tests pass 1,140 with three skipped generators.
+The final capture orchestrator runs scenes sequentially, records binary hashes
+and retains failures. CPU reports explicitly exclude rendering. Conditional
+GPU/parallel work is deferred on measured costs; final graphical hitch tracing,
+visual acceptance and modest reference hardware remain acceptance work.
+
+# Flight sandbox and initial parts catalog — 2026-10-02
+
+Demo.Sandbox combines existing mode, landing, event and persistence APIs in one
+flight/map application. Commands execute at fixed-tick boundaries; rendering
+and map selection do not own simulation. Bad loads never replace the live world.
+A game-owned 39-part catalog separates five attachment sizes from engine roles.
+Preset stacks aggregate mass/fuel into one Vessel; attached modules have no
+independent physics. Catalog-only separators/gear cannot enter runtime stacks.
+Sandbox save v1 wraps engine save v10 and embeds active part definitions plus
+flight controls. Catalog balance edits therefore apply only to new sessions.
+Types remain internal; no completed engine API or engine save format changes.
+Construction trees, mass tensors, resource flow and staging are the next slice;
+current rendered modules are sized placeholders with assisted burn direction.
+Headless launch/landing, fuel cutoff, saves and authored impacts are verified.
+Graphical startup cannot reach Wayland here; Noah's visual acceptance is pending.
+
+# Sandbox startup surface fix — 2026-10-03
+
+Noah's first graphical run exposed a zero-bound height function on crater-free
+bodies. Surface geometry construction now uses a plain sphere when there is no
+relief, and the existing body-generation invalidation restores displaced
+geometry after impact. The bound includes base terrain, sea level and craters.
+A headless regression first reproduced the exact exception; coverage now builds
+initial patches and verifies crater depth through the same factory used by Render.
+The sandbox verification command also exercises startup geometry without GL.
+
+# Axial construction, staging and procedural parts — 2026-10-03
+
+Internal CraftLoadout now carries stable part instances and one/two axial stages.
+The builder joins compatible ports and adapters, with design save/load separate
+from flight state. Upper-stage fuel is reserved while the booster burns.
+Connected mass/COM/inertia are composed once per fuel-changing batch or split;
+one engine Vessel represents each connected component. Existing Separate owns
+spring impulses and vessel registration, including its coincident-center limit.
+Sandbox v2 persists both components and migrates v1; engine save v10 is unchanged.
+The modeling subagent supplied local-meter, colored low-poly modules, with mesh
+bounds/winding tests. Uploads are cached and reused; no per-part physical bodies.
+The two-stage launch/separate/ignite/save path is headlessly verified. Finite-size
+contacts, branching, multiple engines per stage and gear deployment remain open.
+
+# Radial construction and engine groups — 2026-10-03
+
+Approved Game.Craft references Core only and owns attachment resolution, fuel
+feeds, aggregate mass and pure burn/separation plans. Engine interfaces stay fixed.
+Two/four identical branches attach through modeled radial separators. Each engine
+owns one ordered tank supply; core and side engines use their own exhaust velocity.
+The sandbox mounts existing Thrusters and advances fueled simulation one tick at
+a time, committing resource state only after advancement and checking mass residuals.
+Whole cut plans are compiled before mutation. Sequential separation impulses target
+symmetric outward velocities without adding a core kick. Meshes and resolved poses
+are cached; a connected rocket remains one Vessel regardless of its part count.
+Blueprint v2/sandbox v3 migrate legacy axial state, including detached stages.
+Headless launch, grouped cuts, conservation and exact continuation are verified;
+rendering and modest-hardware acceptance remain separate from CPU samples.
+
+# Landing, engine curves and first mission — 2026-10-04
+
+The delegated roadmap completion adds a bounded ground footprint to Vessel through
+SimulationModeController. Samples follow current COM/attitude, terrain and rotation;
+landed reseating shares this path, replacing the sandbox's cosmetic render lift.
+One assembled craft is still one rigid body. Game-owned gear deployment and impact
+damage persist in sandbox v4; engine v11 reads v10's point-contact state.
+Game.Craft plans pressure-adjusted per-engine force and fuel together. The UI adds
+pitch guidance, retractable modeled gear, landing assist and a mission launcher.
+Saved objectives cover launch, target orbit, coast/asteroid aftermath and safe return.
+The headless mission flies those stages with real controls and reloads at each
+objective transition. New-flight construction copies its blueprint so flying one
+craft cannot consume a later launch's fuel. Conditional RCS/electric modules and
+career systems remain outside this completed slice. No graphical validation claimed.

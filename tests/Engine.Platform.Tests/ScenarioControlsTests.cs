@@ -9,6 +9,34 @@ public class ScenarioControlsTests
     private static ScenarioApp App() => new(new WindowLoop(new WindowLoopOptions()));
 
     [Fact]
+    public void PersistencePreparationPreservesWorldAndSubsequentEncounter()
+    {
+        var app = App();
+        var world = app.World;
+        string initial = world.Save();
+        var reference = ScenarioWorld.Load(initial);
+        int pending = world.Vessels.Scheduler.PendingCount;
+        var nextEvent = world.Vessels.Scheduler.NextEventTime;
+        app.PreparePersistence();
+        Assert.Same(world, app.World);
+        Assert.Equal(initial, world.Save());
+        Assert.Equal(pending, world.Vessels.Scheduler.PendingCount);
+        Assert.Equal(nextEvent, world.Vessels.Scheduler.NextEventTime);
+        Assert.False(app.IsPaused);
+        Assert.Null(app.Error);
+        double setup = app.PersistencePreparationMs;
+        while (world.Clock.TickCount < 3500) { world.Advance(1); reference.Advance(1); }
+        string running = world.Save();
+        app.PreparePersistence(); // idempotent even after the world has advanced
+        Assert.Equal(setup, app.PersistencePreparationMs);
+        Assert.Equal(running, world.Save());
+        Assert.Same(world, app.World);
+        app.ReloadSavedWorld();
+        while (app.World.Clock.TickCount < 19000) { app.World.Advance(1); reference.Advance(1); }
+        Assert.Equal(reference.Save(), app.World.Save());
+    }
+
+    [Fact]
     public void BrokenAuthoringReloadReportsDiagnosticsAndPreservesLiveWorld()
     {
         var app = App();

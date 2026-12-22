@@ -17,6 +17,35 @@ namespace Demo.Phase13d;
 // Opt-in diagnostics live outside Engine.Sim; timings never select physics work.
 internal static class EventPerformanceCapture
 {
+    internal static void Reload(string output, bool prepare)
+    {
+        var runs = new List<object>();
+        for (int run = 0; run < 3; run++)
+        {
+            var app = new ScenarioApp(new WindowLoop(new WindowLoopOptions()));
+            var world = app.World;
+            object? startupPersistence = prepare ? Measure(app.PreparePersistence) : null;
+            while (world.Clock.TickCount < 3500) world.Advance(1);
+            string saved = "", rewritten = "";
+            ScenarioWorld? restored = null;
+            var save = Measure(() => saved = world.Save());
+            var load = Measure(() => restored = ScenarioWorld.Load(saved));
+            var verify = Measure(() => rewritten = restored!.Save());
+            if (saved != rewritten) throw new InvalidOperationException("Reload changed saved state.");
+            while (world.Clock.TickCount < 19000) { world.Advance(1); restored!.Advance(1); }
+            if (world.Save() != restored!.Save()) throw new InvalidOperationException("Reload changed continuation.");
+            runs.Add(new { run, startupPersistence, save, load, verify,
+                saveSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(saved))),
+                finalSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(world.Save()))) });
+        }
+        File.WriteAllText(output, JsonSerializer.Serialize(new {
+            capturedAtUtc = DateTimeOffset.UtcNow, runtime = RuntimeInformation.FrameworkDescription,
+            os = RuntimeInformation.OSDescription, processors = Environment.ProcessorCount,
+            seed = "0x13D", reloadTick = 3500, finalTick = 19000, prepare, runs,
+            note = "Three sequential worlds, reload at tick 3500 with active window. Preparation uses only the initial world; its cost is reported separately and excludes world construction. Save/load/verification are timed separately; no disk or rendering work measured." },
+            new JsonSerializerOptions { WriteIndented = true }) + "\n");
+    }
+
     internal static void Validation(string output)
     {
         var results = new List<object>();

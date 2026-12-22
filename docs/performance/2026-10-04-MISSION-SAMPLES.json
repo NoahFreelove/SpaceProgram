@@ -1,0 +1,98 @@
+[
+  {
+    "verified": true,
+    "launchAltitude": 1735.5897130868398,
+    "touchdownSpeed": 92.99641239486608,
+    "eventTime": 600,
+    "craters": 1,
+    "separatedStages": 1,
+    "radial": {
+      "parts": 19,
+      "triangles": 18208,
+      "physicsTicksPerSample": 500,
+      "burnMilliseconds": [
+        70.4382,
+        67.3555,
+        92.0697
+      ],
+      "finalVessels": 6,
+      "graphicsMeasured": false
+    },
+    "mission": {
+      "mission": "Complete",
+      "simulationSeconds": 1397.6000000000001,
+      "calls": 4811,
+      "headlessElapsedMilliseconds": 1100.8767,
+      "StageCount": 1,
+      "Fuel": 1893.3000096063342,
+      "touchdownSpeed": 0.990283502201813,
+      "peakAltitude": 125586.02542762039,
+      "contactPoints": 52,
+      "graphicsMeasured": false
+    }
+  },
+  {
+    "verified": true,
+    "launchAltitude": 1735.5897130868398,
+    "touchdownSpeed": 92.99641239486608,
+    "eventTime": 600,
+    "craters": 1,
+    "separatedStages": 1,
+    "radial": {
+      "parts": 19,
+      "triangles": 18208,
+      "physicsTicksPerSample": 500,
+      "burnMilliseconds": [
+        68.7805,
+        68.8816,
+        107.1636
+      ],
+      "finalVessels": 6,
+      "graphicsMeasured": false
+    },
+    "mission": {
+      "mission": "Complete",
+      "simulationSeconds": 1397.6000000000001,
+      "calls": 4811,
+      "headlessElapsedMilliseconds": 1273.483,
+      "StageCount": 1,
+      "Fuel": 1893.3000096063342,
+      "touchdownSpeed": 0.990283502201813,
+      "peakAltitude": 125586.02542762039,
+      "contactPoints": 52,
+      "graphicsMeasured": false
+    }
+  },
+  {
+    "verified": true,
+    "launchAltitude": 1735.5897130868398,
+    "touchdownSpeed": 92.99641239486608,
+    "eventTime": 600,
+    "craters": 1,
+    "separatedStages": 1,
+    "radial": {
+      "parts": 19,
+      "triangles": 18208,
+      "physicsTicksPerSample": 500,
+      "burnMilliseconds": [
+        69.4046,
+        66.3643,
+        87.3273
+      ],
+      "finalVessels": 6,
+      "graphicsMeasured": false
+    },
+    "mission": {
+      "mission": "Complete",
+      "simulationSeconds": 1397.6000000000001,
+      "calls": 4811,
+      "headlessElapsedMilliseconds": 1187.3781,
+      "StageCount": 1,
+      "Fuel": 1893.3000096063342,
+      "touchdownSpeed": 0.990283502201813,
+      "peakAltitude": 125586.02542762039,
+      "contactPoints": 52,
+      "graphicsMeasured": false
+    }
+  }
+]

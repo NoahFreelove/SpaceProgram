@@ -1,3 +1,4 @@
+using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -98,7 +99,8 @@ public static class SaveGame
                 vessel.Inertia is { } inertia ? InertiaDto.From(inertia) : null,
                 vessel.CenterOfPressure is { } cop ? ToVec(cop) : null,
                 ToVec(vessel.ControlTorque),
-                ThrusterDto.From(vessel.Thrusters), vessel.ScenarioCollisionRadius));
+                ThrusterDto.From(vessel.Thrusters), vessel.ScenarioCollisionRadius,
+                vessel.GroundContactPoints.Select(p => ToVec(p)).ToList()));
         }
 
         List<DebrisFieldDto>? debrisFields = null;
@@ -114,7 +116,7 @@ public static class SaveGame
         }
 
         var dto = new SaveDto(
-            Version: 10,   // v10: authored events and explicit impactor collision radii.
+            Version: 11,   // v11: local ground-contact samples; v10 migrates as point contact.
             new ClockDto(clock.FixedDeltaTime, clock.EpochSeconds, clock.TickCount),
             BodyDto.From(system.Root),
             vessels,
@@ -140,13 +142,9 @@ public static class SaveGame
 
     private static LoadResult Restore(SaveDto dto)
     {
-        // Older versions rejected without migration — same rule and
-        // rationale as v1→v2: no shipped saves exist (v4 pre-ratified with
-        // the Phase 9b data package, 2026-07-16; v6 with Phase 10's
-        // attitude package, 2026-07-25; v7 with Phase 13a's craters,
-        // generation, and master seed; v8 with Phase 13b's explicit debris
-        // persistence).
-        if (dto.Version != 10)
+        // v10 has the same physical state except ground samples; absence retains
+        // its original point contact. Earlier schemas still lack required state.
+        if (dto.Version is not (10 or 11))
             throw new InvalidDataException($"Unsupported save version {dto.Version}.");
 
         // StarSystem's own BodyDto schema (StarSystem.cs) has no Craters
@@ -206,6 +204,8 @@ public static class SaveGame
             if (v.ScenarioCollisionRadius is { } collisionRadius && (!double.IsFinite(collisionRadius) || collisionRadius <= 0))
                 throw new InvalidDataException("Invalid scenario collision radius.");
             vessel.SetScenarioCollisionRadius(v.ScenarioCollisionRadius);
+            try { vessel.SetGroundContactPointsInternal(v.GroundContactPoints?.Select(FromVec).ToArray() ?? []); }
+            catch (ArgumentOutOfRangeException ex) { throw new InvalidDataException("Invalid ground footprint.", ex); }
             vessel.SetRigidPropertiesInternal(
                 FromVec(v.CenterOfMass), v.Inertia?.ToTensor());
             if (v.Thrusters.Count > 0)
@@ -1061,5 +1061,5 @@ public static class SaveGame
         // rails freezes them, and a frozen value is still state.
         QuatDto Orientation, VecDto AngularVelocity, QuatDto? LandedOrientation,
         VecDto CenterOfMass, InertiaDto? Inertia, VecDto? CenterOfPressure,
-        VecDto ControlTorque, List<ThrusterDto> Thrusters, double? ScenarioCollisionRadius);
+        VecDto ControlTorque, List<ThrusterDto> Thrusters, double? ScenarioCollisionRadius, List<VecDto>? GroundContactPoints = null);
 }

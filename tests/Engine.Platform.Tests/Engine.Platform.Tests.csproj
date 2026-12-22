@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/Engine.Platform/Engine.Platform.csproj" />
+    <ProjectReference Include="../../demos/Demo.Sandbox/Demo.Sandbox.csproj" />
     <ProjectReference Include="../../demos/Demo.Phase13b/Demo.Phase13b.csproj" />
     <ProjectReference Include="../../demos/Demo.Phase13d/Demo.Phase13d.csproj" />
     <!-- Phase 8 acceptance (b): a scripted Sim scenario driven twice

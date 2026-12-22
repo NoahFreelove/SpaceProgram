@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+  <!-- Reuse the existing xUnit runtime and test assemblies; no new packages.
+       For environments where VSTest's local TCP channel is unavailable. -->
+  <ItemGroup>
+    <ProjectReference Include="../../tests/Engine.Core.Tests/Engine.Core.Tests.csproj" />
+    <ProjectReference Include="../../tests/Engine.Sim.Tests/Engine.Sim.Tests.csproj" />
+    <ProjectReference Include="../../tests/Engine.Rendering.Tests/Engine.Rendering.Tests.csproj" />
+    <ProjectReference Include="../../tests/Engine.Platform.Tests/Engine.Platform.Tests.csproj" />
+  </ItemGroup>
+</Project>

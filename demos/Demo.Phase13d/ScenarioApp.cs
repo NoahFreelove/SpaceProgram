@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Numerics;
@@ -14,7 +15,7 @@ using Demo.Common;
 
 namespace Demo.Phase13d;
 
-internal sealed class ScenarioApp(WindowLoop loop, double? snapshotTime = null, string? snapshotPath = null, bool highQuality = false) : IEngineApp
+internal sealed class ScenarioApp(WindowLoop loop, double? snapshotTime = null, string? snapshotPath = null, bool highQuality = false, bool preparePersistence = true) : IEngineApp
 {
     private ScenarioWorld _world = new(AppContext.BaseDirectory);
     private readonly MapCamera _camera = new(1.5e6) { YawRadians = -Math.PI / 2, PitchRadians = -.3 };
@@ -34,6 +35,20 @@ internal sealed class ScenarioApp(WindowLoop loop, double? snapshotTime = null, 
     private string? _error;
     private readonly Vector3[] _points = new Vector3[128];
     private bool _scriptedInput;
+    private bool _persistencePrepared;
+    internal double PersistencePreparationMs { get; private set; }
+    internal void PreparePersistence()
+    {
+        if (_persistencePrepared) return;
+        long start = Stopwatch.GetTimestamp();
+        // Pay one-time serializer/JIT setup before interactive simulation.
+        // Validate an independent copy; never advance or replace the live world.
+        string initial = _world.Save();
+        if (ScenarioWorld.Load(initial).Save() != initial)
+            throw new InvalidOperationException("Initial persistence round trip differs.");
+        PersistencePreparationMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        _persistencePrepared = true;
+    }
     internal void UseScriptedInput() => _scriptedInput = true;
     internal void ReloadSavedWorld()
     {
@@ -51,6 +66,7 @@ internal sealed class ScenarioApp(WindowLoop loop, double? snapshotTime = null, 
     public void Initialize(IPlatformContext context)
     {
         _context = context;
+        if (preparePersistence) PreparePersistence();
         if (snapshotTime is { } target)
         { while (_world.Clock.CurrentSeconds < target) _world.Advance(1); _paused = true; }
         var size = context.Window!.FramebufferSize;

@@ -1,0 +1,222 @@
+{
+  "startedAtUtc": "2026-10-01T22:55:45.047407+00:00",
+  "mode": "headless",
+  "seconds": 60,
+  "runs": 3,
+  "complete": true,
+  "commands": [
+    {
+      "label": "verify-13c",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13c/bin/Release/net10.0/Demo.Phase13c.dll",
+        "--verify",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/verify-13c.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 1.2287324229982914,
+      "exitCode": 0
+    },
+    {
+      "label": "verify-13d",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--verify",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/verify-13d.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 1.0746468040015316,
+      "exitCode": 0
+    },
+    {
+      "label": "validation",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-validation",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/validation.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 0.20444552000117255,
+      "exitCode": 0
+    },
+    {
+      "label": "transactions-1",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-transactions",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/transactions-1.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 0.25949798800138524,
+      "exitCode": 0
+    },
+    {
+      "label": "events-1",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-events",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/events-1.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 0.9512288379992242,
+      "exitCode": 0
+    },
+    {
+      "label": "reload-cold-1",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-reload",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/reload-cold-1.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 0.9889600520036765,
+      "exitCode": 0
+    },
+    {
+      "label": "reload-prepared-1",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-reload-prepared",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/reload-prepared-1.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 1.0118535639994661,
+      "exitCode": 0
+    },
+    {
+      "label": "transactions-2",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-transactions",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/transactions-2.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 0.24930820200097514,
+      "exitCode": 0
+    },
+    {
+      "label": "events-2",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-events",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/events-2.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 0.9736810260001221,
+      "exitCode": 0
+    },
+    {
+      "label": "reload-cold-2",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-reload",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/reload-cold-2.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 1.131798891001381,
+      "exitCode": 0
+    },
+    {
+      "label": "reload-prepared-2",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-reload-prepared",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/reload-prepared-2.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 1.1217713790028938,
+      "exitCode": 0
+    },
+    {
+      "label": "transactions-3",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-transactions",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/transactions-3.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 0.2710746110024047,
+      "exitCode": 0
+    },
+    {
+      "label": "events-3",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-events",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/events-3.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 1.030421474002651,
+      "exitCode": 0
+    },
+    {
+      "label": "reload-cold-3",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-reload",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/reload-cold-3.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 1.1134088510007132,
+      "exitCode": 0
+    },
+    {
+      "label": "reload-prepared-3",
+      "command": [
+        "dotnet",
+        "/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll",
+        "--profile-reload-prepared",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/reload-prepared-3.json"
+      ],
+      "complete": true,
+      "elapsedSeconds": 1.10190742299892,
+      "exitCode": 0
+    },
+    {
+      "label": "matrix",
+      "command": [
+        "/usr/bin/python3",
+        "/home/noah/Desktop/projects/SpaceProgram/tools/capture_phase13b.py",
+        "--no-build",
+        "--seconds",
+        "60",
+        "--runs",
+        "3",
+        "--output",
+        "/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/matrix"
+      ],
+      "complete": true,
+      "elapsedSeconds": 1984.051935593001,
+      "exitCode": 0
+    }
+  ],
+  "assemblySha256": {
+    "demos/Demo.Phase13b/bin/Release/net10.0/Demo.Phase13b.dll": "aad7aa5a470ebd157202f3059a74697ccba2ee83e2c22c6c9ab9db83da9ffdd7",
+    "demos/Demo.Phase13b/bin/Release/net10.0/Engine.Sim.dll": "a6d57c4ffa3817eb82fe5d745edaaf8f1038a0f78c00a0d0ee8bab6c537efc93",
+    "demos/Demo.Phase13b/bin/Release/net10.0/Engine.Rendering.dll": "c55c96403f539adfa6f838b379532b3547bbea9f016047703cc97ab19d91e737",
+    "demos/Demo.Phase13b/bin/Release/net10.0/Engine.Platform.dll": "0ffc094858976d39b3e5f3e6293b7ebc0c30dda0816181cb2369ea5f0a19f122",
+    "demos/Demo.Phase13c/bin/Release/net10.0/Demo.Phase13c.dll": "9f40daa4676e965b372bb65bb54dfacb0f6da1b68befb7bf7d1d4e81fd58e478",
+    "demos/Demo.Phase13c/bin/Release/net10.0/Engine.Sim.dll": "a6d57c4ffa3817eb82fe5d745edaaf8f1038a0f78c00a0d0ee8bab6c537efc93",
+    "demos/Demo.Phase13c/bin/Release/net10.0/Engine.Rendering.dll": "c55c96403f539adfa6f838b379532b3547bbea9f016047703cc97ab19d91e737",
+    "demos/Demo.Phase13c/bin/Release/net10.0/Engine.Platform.dll": "0ffc094858976d39b3e5f3e6293b7ebc0c30dda0816181cb2369ea5f0a19f122",
+    "demos/Demo.Phase13d/bin/Release/net10.0/Demo.Phase13d.dll": "57232efdcc7e3da10c3c58067f225471167e3335a9a6b08757f7b65acb4aabd1",
+    "demos/Demo.Phase13d/bin/Release/net10.0/Engine.Sim.dll": "a6d57c4ffa3817eb82fe5d745edaaf8f1038a0f78c00a0d0ee8bab6c537efc93",
+    "demos/Demo.Phase13d/bin/Release/net10.0/Engine.Rendering.dll": "c55c96403f539adfa6f838b379532b3547bbea9f016047703cc97ab19d91e737",
+    "demos/Demo.Phase13d/bin/Release/net10.0/Engine.Platform.dll": "0ffc094858976d39b3e5f3e6293b7ebc0c30dda0816181cb2369ea5f0a19f122"
+  },
+  "note": "Sequential captures. No forced GC or discarded outliers. Headless timing is not frame-rate acceptance. Run without competing builds/tests.",
+  "finishedAtUtc": "2026-10-01T23:29:01.820835+00:00"
+}

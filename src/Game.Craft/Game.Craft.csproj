@@ -1,0 +1,1 @@
+<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Engine.Core/Engine.Core.csproj" /><InternalsVisibleTo Include="Demo.Sandbox" /><InternalsVisibleTo Include="Engine.Platform.Tests" /></ItemGroup></Project>

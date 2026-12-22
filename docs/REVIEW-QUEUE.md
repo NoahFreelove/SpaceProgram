@@ -1,6 +1,48 @@
-# REVIEW-QUEUE — decisions awaiting the architect
+# REVIEW-QUEUE — handoffs and historical decisions
 
-## Current handoff — 2026-09-30
+## Roadmap completion — 2026-10-04
+
+Noah delegated the remaining implementation/interface decisions and waived the
+visual gate while away. Landing supports, finite-size ground contact, hard-landing
+damage, pressure-dependent engines, first mission objectives and saved debrief
+are implemented. There is no pending approval for this bounded slice.
+See [completed roadmap](PLAN-FLIGHT-SANDBOX-AND-PARTS.md),
+[interface decisions](DESIGN-LANDING-AND-MISSION.md) and
+[validation/CPU report](performance/2026-10-04-MISSION-REPORT.md).
+Earlier handoffs below are historical; their pending visual labels do not block
+this delegated completion. Minimum-hardware/GPU profiling remains unclaimed.
+
+## Radial construction handoff — 2026-10-03
+
+Noah approved [the radial interfaces](PROPOSAL-RADIAL-CONSTRUCTION.md).
+Game.Craft, symmetric two/four boosters, explicit engine feeds, grouped radial
+then axial staging and blueprint v2/sandbox v3 migration are implemented.
+A modeling subagent added radial separator brackets across all five sizes.
+Headless acceptance covers isolated fuel, mixed engine efficiencies, symmetry,
+conservation, exact 1×/100× burn grouping, migration and failed-plan preservation.
+Graphical/minimum-hardware acceptance is still open; no engine public API or
+engine save version change was needed. Final Release build is clean; 1,178
+tests pass with three existing generators skipped. The expanded --verify check
+passes both cuts and reloads. See the updated roadmap for controls.
+
+## Current handoff — 2026-10-03
+
+Noah confirmed the unified sandbox works after the startup geometry fix and
+approved construction/staging, including delegated part modeling. The axial
+one-/two-stage builder, reserved stage fuel, aggregate mass properties,
+separation and blueprint/flight persistence are implemented. Procedural models
+replace cubes for the supported parts. No engine public interfaces changed.
+See [roadmap and acceptance](PLAN-FLIGHT-SANDBOX-AND-PARTS.md) and
+[design limits](DESIGN-SANDBOX-CONSTRUCTION.md). Release solution build is clean; 1,167 tests pass, three existing reference
+generators are skipped, and the expanded sandbox verification passes.
+New visual acceptance is pending;
+the implementation environment cannot connect to Wayland.
+
+The prior performance handoff was approved on 2026-10-02. Its 33 CPU captures
+remain valid evidence for that work, not graphical/hardware acceptance for
+these new models. See [the performance report](performance/2026-10-01-FINAL-PERFORMANCE-REPORT.md).
+
+## Previous handoff — 2026-09-30
 
 Noah accepted the Phase13c visual/hazard work (committed as `b346cdd`) and
 approved the Phase13d interface proposal, including save v10. Phase13d is now

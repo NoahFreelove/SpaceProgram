@@ -1,0 +1,25 @@
+Capturing headless orbit requested warp 1
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Demo.Phase13b: resolved system.json -> /home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase11/system.json (fromSource=True)
+Unhandled exception. System.IO.DirectoryNotFoundException: Could not find a part of the path '/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/matrix/headless-orbit-1.json'.
+   at Interop.ThrowExceptionForIoErrno(ErrorInfo errorInfo, String path, Boolean isDirError)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String path, OpenFlags flags, Int32 mode, Boolean failForSymlink, Boolean& wasSymlink, Func`4 createOpenException)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, UnixFileMode openPermissions, Int64& fileLength, UnixFileMode& filePermissions, Boolean failForSymlink, Boolean& wasSymlink, Func`4 createOpenException)
+   at System.IO.File.OpenHandle(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize)
+   at System.IO.File.WriteToFile(String path, FileMode mode, ReadOnlySpan`1 contents, Encoding encoding)
+   at Demo.Phase13b.PerformanceCapture.Run(String[] args)
+   at Demo.Phase13b.Program.Main(String[] args)
+Traceback (most recent call last):
+  File "/home/noah/Desktop/projects/SpaceProgram/tools/capture_phase13b.py", line 54, in <module>
+    main()
+    ~~~~^^
+  File "/home/noah/Desktop/projects/SpaceProgram/tools/capture_phase13b.py", line 49, in main
+    subprocess.run(["dotnet", str(binary), "--benchmark-window" if args.window else "--benchmark",
+    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                    scene, str(args.seconds), str(args.runs), str(warp), str(output)], cwd=ROOT, check=True)
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/subprocess.py", line 578, in run
+    raise CalledProcessError(retcode, process.args,
+                             output=stdout, stderr=stderr)
+subprocess.CalledProcessError: Command '['dotnet', '/home/noah/Desktop/projects/SpaceProgram/demos/Demo.Phase13b/bin/Release/net10.0/Demo.Phase13b.dll', '--benchmark', 'orbit', '60.0', '3', '1', '/home/noah/Desktop/projects/SpaceProgram/docs/performance/2026-10-01-final-cpu/matrix/headless-orbit-1.json']' died with <Signals.SIGABRT: 6>.

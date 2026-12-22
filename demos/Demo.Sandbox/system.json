@@ -1,0 +1,14 @@
+{
+  "name": "Sun", "mu": 1.32712440018e20, "radius": 6.96e8,
+  "children": [{
+    "name": "Terra", "mu": 3.5316e12, "radius": 600000,
+    "physicsAltitude": 80000,
+    "rotation": {"period": 21600, "epochAngle": 0, "epoch": 0},
+    "atmosphere": {"seaLevelDensity": 1.225, "scaleHeight": 5000, "topAltitude": 70000, "composition": "N2/O2"},
+    "orbit": {"a": 1.49598e11, "e": 0, "i": 0, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0},
+    "children": [{
+      "name": "Luna", "mu": 6.5138398e10, "radius": 200000,
+      "orbit": {"a": 12000000, "e": 0.01, "i": 0.05, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 1, "epoch": 0}
+    }]
+  }]
+}

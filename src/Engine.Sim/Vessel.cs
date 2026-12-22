@@ -28,6 +28,23 @@ public enum VesselMode
 /// </summary>
 public sealed class Vessel
 {
+    /// <summary>Bounded local-meter ground samples; empty retains point contact.</summary>
+    public IReadOnlyList<Vec3d> GroundContactPoints { get; private set; } = Array.Empty<Vec3d>();
+    internal double GroundContactExtent { get; private set; }
+    internal void SetGroundContactPointsInternal(IReadOnlyList<Vec3d> points)
+    {
+        if (points.Count > 1024) throw new ArgumentOutOfRangeException(nameof(points));
+        var copy = new Vec3d[points.Count]; double extent = 0;
+        for (int i = 0; i < copy.Length; i++)
+        {
+            var p = points[i];
+            if (!double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z) || p.Length > 10000)
+                throw new ArgumentOutOfRangeException(nameof(points), "Ground samples must be finite and within 10 km of the origin.");
+            copy[i] = p; extent = Math.Max(extent, p.Length);
+        }
+        GroundContactPoints = Array.AsReadOnly(copy); GroundContactExtent = extent;
+    }
+
     public Vessel(
         string name, CelestialBody parent, OrbitalElements orbit,
         double massKg = 1000.0, double exhaustVelocity = 3000.0)

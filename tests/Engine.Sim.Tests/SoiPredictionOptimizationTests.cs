@@ -10,6 +10,105 @@ public class SoiPredictionOptimizationTests
     private const BindingFlags Hidden = BindingFlags.NonPublic | BindingFlags.Static;
     private static readonly MethodInfo Prune = typeof(TrajectoryPredictor).GetMethod("RadialRangesDisjoint", Hidden)!;
     private static readonly MethodInfo Scan = typeof(TrajectoryPredictor).GetMethod("FindEntrySeconds", Hidden)!;
+    private static readonly MethodInfo Bound = typeof(TrajectoryPredictor).GetMethod("CanBoundScan", Hidden)!;
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(.6)]
+    [InlineData(.9)]
+    public void SpeedBoundedScansMatchOriginalAcrossPhasesAndNonbinaryGrid(double eccentricity)
+    {
+        var child = Child();
+        var random = new Random(10523);
+        int hits = 0;
+        for (int i = 0; i < 240; i++)
+        {
+            var childOrbit = child.Orbit!.Value with
+            {
+                Eccentricity = eccentricity,
+                MeanAnomalyAtEpoch = random.NextDouble() * 6,
+                Inclination = .3,
+                ArgumentOfPeriapsis = .7,
+            };
+            typeof(CelestialBody).GetMethod("SetOrbitInternal", BindingFlags.NonPublic | BindingFlags.Instance)!
+                .Invoke(child, [childOrbit]);
+            // Every fourth case starts close enough to exercise actual
+            // entries; others cover distant phases and overlapping shells.
+            var vessel = childOrbit with
+            {
+                SemiMajorAxis = childOrbit.SemiMajorAxis * (i % 4 == 0 ? 1.001 : .8 + random.NextDouble() * .4),
+                MeanAnomalyAtEpoch = childOrbit.MeanAnomalyAtEpoch + (i % 4 == 0 ? .0001 : random.NextDouble() * 6),
+                Inclination = childOrbit.Inclination + (i % 4 == 0 ? .0001 : random.NextDouble() * .2),
+            };
+            double start = 12345.125 + i * .123;
+            Assert.True(CanBound(child, vessel, start, start + 24000.123));
+            if (double.IsFinite(CompareScan(child, vessel, start, start + 24000.123))) hits++;
+        }
+        Assert.True(hits >= 40);
+    }
+
+    [Theory]
+    [InlineData(.90000001, 0, 1000)]
+    [InlineData(1.5, 0, 1000)]
+    [InlineData(.6, 1e12, 1e12 + 1000)]
+    [InlineData(.6, 0, double.PositiveInfinity)]
+    public void UnboundedOrIllConditionedScansRetainEvaluations(double eccentricity, double start, double end)
+    {
+        var child = Child();
+        var orbit = child.Orbit!.Value with
+        {
+            Eccentricity = eccentricity,
+            SemiMajorAxis = eccentricity > 1 ? -1e8 : 1e8,
+        };
+        Assert.False(CanBound(child, orbit, start, end));
+        if (double.IsFinite(end)) CompareScan(child, orbit, start, end);
+    }
+
+    [Fact]
+    public void HugeCancellingPhaseInputsRetainOriginalEvaluations()
+    {
+        var child = Child();
+        var orbit = child.Orbit!.Value with { Eccentricity = .6, MeanAnomalyAtEpoch = 1e20 };
+        double start = -orbit.MeanAnomalyAtEpoch / orbit.MeanMotion;
+        Assert.False(CanBound(child, orbit, start, start + 1000));
+    }
+
+    [Fact]
+    public void SpeedBoundFindsLateEntryOnTheOriginalRepeatedAdditionGrid()
+    {
+        var child = Child();
+        var orbit = child.Orbit!.Value with
+        {
+            SemiMajorAxis = child.Orbit.Value.SemiMajorAxis + .5 * child.SoiRadius,
+            MeanAnomalyAtEpoch = .03,
+        };
+        foreach (double start in new[] { .123, 12345.125, -10000.123 })
+        {
+            double entry = CompareScan(child, orbit, start, start + 2 * orbit.Period);
+            Assert.True(double.IsFinite(entry) && entry > start + 10000);
+        }
+    }
+
+    [Fact]
+    public void SpeedBoundRetainsSamplesAtAlmostTangentSoiBoundary()
+    {
+        var child = Child();
+        foreach (double offset in new[] { -1.0, -1e-6, 0.0, 1e-6, 1.0 })
+        {
+            var orbit = child.Orbit!.Value with
+            {
+                SemiMajorAxis = child.Orbit.Value.SemiMajorAxis + child.SoiRadius + offset,
+                MeanAnomalyAtEpoch = -.01,
+            };
+            CompareScan(child, orbit, 123.125, 20000.123);
+        }
+    }
+
+    private static bool CanBound(CelestialBody child, OrbitalElements orbit, double start, double end)
+    {
+        object?[] args = [child, orbit, start, end, 0.0];
+        return (bool)Bound.Invoke(null, args)!;
+    }
 
     [Theory]
     [InlineData(0)]
@@ -94,6 +193,7 @@ public class SoiPredictionOptimizationTests
         Assert.True(Reject(child, distant));
         bodies.PromoteToNBody([child], new());
         Assert.False(Reject(child, distant));
+        Assert.False(CanBound(child, distant, 0, 2));
         CompareScan(child, distant, 0, 2);
     }
 
