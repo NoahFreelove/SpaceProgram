@@ -101,10 +101,15 @@ public sealed partial class Campaign
         Settle();
     }
 
+    /// <summary>Whether a mission can be handed back: its advance has to be returned in full.</summary>
+    public bool CanAbandon(string id) => State.Active.ContainsKey(id) && Find(id) is { } mission && (mission.Kind == MissionKind.Contract || State.Funds >= mission.Advance.Funds);
+
     /// <summary>Hands a mission back: the advance is returned and contracts cost some goodwill.</summary>
     public void Abandon(string id)
     {
-        if (!State.Active.Remove(id) || Find(id) is not { } mission) throw new InvalidOperationException($"Mission \"{id}\" is not active.");
+        if (!State.Active.ContainsKey(id) || Find(id) is not { } mission) throw new InvalidOperationException($"Mission \"{id}\" is not active.");
+        if (!CanAbandon(id)) throw new InvalidOperationException($"The advance of {Units.Count(mission.Advance.Funds)} {Content.Rules.Currency.Name} has to go back first.");
+        State.Active.Remove(id);
         Take(mission.Advance.Funds);
         if (mission.Kind == MissionKind.Contract) { AddReputation(-Content.Rules.AbandonReputation); Drop(id); }
         Changed(); Trigger("missionAbandoned", TriggerContext.About(mission)); Settle();
@@ -226,7 +231,6 @@ public sealed partial class Campaign
     internal void Settle()
     {
         if (_settling++ > 0) { _settling--; return; }
-        Changed();
         try
         {
             if (State.Contracts.Count == 0 && Content.Templates.Count > 0) DealContracts();
@@ -234,7 +238,7 @@ public sealed partial class Campaign
         }
         finally { _settling--; }
     }
-    private void Changed() => _available = null;
+    internal void Changed() => _available = null;
     private void Notice(CampaignNotice n) => Noticed?.Invoke(n);
 
     // ---- time and money -------------------------------------------------
@@ -254,7 +258,7 @@ public sealed partial class Campaign
         while (true)
         {
             double due = Math.Min(State.NextGrantAt, State.NextContractsAt);
-            foreach (var m in State.Active.Values) if (m.DeadlineAt is { } d) due = Math.Min(due, d);
+            foreach (var m in State.Active.Values) if (m is { Fulfilled: false, DeadlineAt: { } d }) due = Math.Min(due, d);
             foreach (var c in State.Crew.Values) if (c.Status == CrewStatus.Injured) due = Math.Min(due, c.ReadyAt);
             if (due > time) break;
             State.TimeSeconds = Math.Max(State.TimeSeconds, due);
@@ -265,7 +269,7 @@ public sealed partial class Campaign
             }
             if (State.NextContractsAt <= State.TimeSeconds) DealContracts();
             foreach (var c in State.Crew.Values) if (c.Status == CrewStatus.Injured && c.ReadyAt <= State.TimeSeconds) { c.Status = CrewStatus.Ready; Trigger("crewReturned", TriggerContext.About(c.Id)); }
-            foreach (string id in State.Active.Values.Where(m => m.DeadlineAt <= State.TimeSeconds).Select(m => m.Id).ToArray())
+            foreach (string id in State.Active.Values.Where(m => !m.Fulfilled && m.DeadlineAt <= State.TimeSeconds).Select(m => m.Id).ToArray())
                 if (Find(id) is { } mission) Fail(mission); else State.Active.Remove(id);
         }
         State.TimeSeconds = Math.Max(State.TimeSeconds, time);

@@ -74,7 +74,11 @@ public static class ContentValidation
                 foreach (string body in mission.Everything.SelectMany(o => o.Bodies).Distinct(StringComparer.OrdinalIgnoreCase).Where(b => !KnownBody(b)))
                     Report("missions", id, $"unknown body \"{body}\"{(mission.Bodies.Contains(body, StringComparer.OrdinalIgnoreCase) ? "; the mission will not be offered" : "")}.");
                 foreach (var action in Actions(mission.Json)) Check("missions", id, action);
-                foreach (var choice in mission.Choices) When("missions", id, choice.When);
+                foreach (var choice in mission.Choices)
+                {
+                    When("missions", id, choice.When);
+                    if (string.IsNullOrWhiteSpace(choice.Result)) Report("missions", id, $"choice \"{choice.Id}\" has no \"result\": the player would get no answer.");
+                }
                 foreach (var o in mission.Everything.SelectMany(Deep))
                 {
                     if (o is CarryObjective c && !campaign.Parts.AnyMatch(c.Part)) Report("missions", id, $"no part matches the one to be carried in \"{o.Text}\".");

@@ -165,8 +165,10 @@ public sealed record CampaignState
     public static CampaignState FromJson(string json)
     {
         using (var head = JsonDocument.Parse(json, GameJson.Document))
-            if (head.RootElement.ValueKind != JsonValueKind.Object || !head.RootElement.TryGetProperty("version", out var v) || v.ValueKind != JsonValueKind.Number || v.GetInt32() != CurrentVersion)
-                throw new InvalidDataException("Unsupported campaign save version.");
+        {
+            if (head.RootElement.ValueKind != JsonValueKind.Object || !head.RootElement.TryGetProperty("version", out var v) || v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out int version)) throw new InvalidDataException("This is not a career save.");
+            if (version != CurrentVersion) throw new InvalidDataException($"This career was saved in format {version}; this build reads format {CurrentVersion}.");
+        }
         return JsonSerializer.Deserialize<CampaignState>(json, Json) ?? throw new InvalidDataException("Empty campaign save.");
     }
 }

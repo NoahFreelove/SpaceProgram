@@ -155,8 +155,9 @@ public sealed partial class Campaign
         if (t.Condition == HullCondition.Destroyed) record.DestroyedAt ??= Math.Max(t.SurfaceSpeed, record.TouchdownSpeed);
         Derive(f, record, t, session);
 
+        // One mission's consequences may complete or cancel the next.
         foreach (string id in State.Active.Keys.ToArray())
-            if (Find(id) is { Root: not null } mission) Advance(mission, f, record);
+            if (State.Active.ContainsKey(id) && Find(id) is { Root: not null } mission) Advance(mission, f, record);
         Drain(); Settle();
     }
 
@@ -370,7 +371,8 @@ public sealed partial class Campaign
         var completed = new List<Mission>();
         foreach (var mission in ActiveMissions.Where(m => m.Root is not null))
         {
-            string key = mission.AcrossFlights ? "*" : record.Vessel; var attempts = State.Active[mission.Id].Attempts;
+            if (!State.Active.TryGetValue(mission.Id, out var active)) continue;
+            string key = mission.AcrossFlights ? "*" : record.Vessel; var attempts = active.Attempts;
             if (attempts.TryGetValue(key, out var slots) && slots.Length == mission.Slots && slots[mission.Root!.Slot].Done) { completed.Add(mission); Complete(mission, slots); continue; }
             if (key != "*" && preview.Outcome is not (FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface)) attempts.Remove(key);
         }
