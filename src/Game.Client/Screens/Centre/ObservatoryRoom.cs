@@ -4,8 +4,11 @@ using System.Linq;
 using System.Numerics;
 using Engine.Sim;
 using Game.Client.Ui;
+using Game.Client.Visuals;
 using Game.Core.Campaigns;
+using Game.Core.Flight;
 using Game.Core.World;
+using Game.Rendering;
 using ImGuiNET;
 
 namespace Game.Client.Screens.Centre;
@@ -13,7 +16,7 @@ namespace Game.Client.Screens.Centre;
 /// <summary>The observatory: what is ours up there, what was there before us, and what is on its way.</summary>
 internal sealed class ObservatoryRoom : Room
 {
-    private const float ListWidth = 262, CardWidth = 330; private readonly CelestialBody[] _bodies; private int _tab; private string? _craft,
+    private const float ListWidth = 262, CardWidth = 330; private int _tab; private string? _craft,
         _body; private double _turn; private bool _dragging; private float _across = .5f, _size = .6f;
     internal override Place Place => Place.Observatory;
     internal override string Host => "halloran";
@@ -22,18 +25,76 @@ internal sealed class ObservatoryRoom : Room
 
     internal ObservatoryRoom(SpaceCentreScreen centre) : base(centre)
     {
-        var system = centre.Scene.Session.System; _bodies = Ordered(system.Root).ToArray();
         _tab = Campaign.State.Vessels.Count > 0 ? 0 : 1;
         if (News.Of(Career).Any(n => Career.IsNew("news." + n.Id))) _tab = 2;
         _body = Campaign.Content.Rules.HomeBody;
-        IEnumerable<CelestialBody> Ordered(CelestialBody body) =>
-            system.Bodies.Where(b => b.Parent == body).OrderBy(b => b.Orbit?.SemiMajorAxis ?? 0).SelectMany(Ordered).Prepend(body);
     }
     internal void Show(int tab, string? body = null) { _tab = tab; _body = body ?? _body; }
     internal override void Update(double seconds) => _turn += _dragging ? 0 : seconds * .02;
-    internal override void DrawScene(double seconds) => Centre.Scene.DrawGlobe(Shown, _turn, _across, _size);
-    private CelestialBody Shown => _bodies.FirstOrDefault(b => b.Name == _body) ?? _bodies[0];
-    private bool Gone(string body) => Campaign.State.Flags.GetValueOrDefault("lost." + body) == "true";
+    internal override void DrawScene(double seconds)
+    {
+        var world = Shown;
+        if (world.Now is { } now)
+        {
+            // Of a black hole there is only its shadow to see, and the sky bent around that.
+            Centre.Scene.DrawGlobe(now, _turn, _across, WorldEventVisuals.IsDark(now) ? _size * .3 : _size,
+                WorldEventVisuals.IsDark(now) ? Lensing.HorizonRadius(now.GravitationalParameter) * Lensing.CriticalImpact : 0);
+            return;
+        }
+        var left = Remains(world);
+        if (left.Ring > 0) Centre.Scene.DrawGlobe(left.Around, _turn, _across, _size * 1.3, left.Ring);
+        else Centre.Scene.DrawGlobe(left.Pieces.FirstOrDefault() ?? left.Around, _turn, _across, _size);
+    }
+
+    // ---- what there is ---------------------------------------------------
+
+    /// <summary>A world as it was found, or since when it turned up, and as it is now unless it is gone.</summary>
+    private sealed record World(CelestialBody Was, CelestialBody? Now, int Depth, string? Origin) { internal string Name => Was.Name; }
+    private World[] _all = []; private (FlightSession? Session, long Generation) _listed;
+
+    /// <summary>Everything that was ever on the list, from the sun outwards, with what has turned up since in its place.</summary>
+    private World[] Worlds
+    {
+        get
+        {
+            var session = Centre.Scene.Session; if (_listed == (session, session.Bodies.Generation)) return _all;
+            _listed = (session, session.Bodies.Generation); var chronicle = EventChronicle.Of(session); chronicle.Update(session);
+            var found = Campaign.Content.World.Build().Bodies; var now = session.System.Bodies;
+            var every = found.Concat(now.Where(n => found.All(f => f.Name != n.Name))).ToArray(); var list = new List<World>();
+            void Add(CelestialBody body, int depth)
+            {
+                list.Add(new(body, now.FirstOrDefault(n => n.Name == body.Name), depth,
+                    chronicle.Breakups.FirstOrDefault(b => b.Fragments.Contains(body.Name))?.Moon));
+                foreach (var moon in every.Where(b => b.Parent?.Name == body.Name).OrderBy(b => Math.Abs(b.Orbit?.SemiMajorAxis ?? 0))) Add(moon, depth + 1);
+            }
+            Add(every[0], 0); return _all = list.ToArray();
+        }
+    }
+    private World Shown => Find(_body) ?? Worlds[0];
+    private World? Find(string? name) { foreach (var w in Worlds) if (w.Name == name) return w; return null; }
+    private bool Gone(World world) => world.Now is null || Campaign.State.Flags.GetValueOrDefault("lost." + world.Name) == "true";
+
+    /// <summary>What became of a world that is gone: the body it went round, how far a ring of it reaches there, and its larger pieces.</summary>
+    private (CelestialBody Around, double Ring, CelestialBody[] Pieces) Remains(World world)
+    {
+        var session = Centre.Scene.Session;
+        var around = session.System.Bodies.FirstOrDefault(b => b.Name == world.Was.Parent?.Name) ?? session.System.Root;
+        return (around, RingOf(around), Worlds.Where(w => w.Origin == world.Name).Select(w => w.Now).OfType<CelestialBody>()
+            .OrderByDescending(b => b.Radius).ToArray());
+    }
+    private readonly Dictionary<string, double> _rings = []; private (FlightSession?, long) _measured;
+    /// <summary>Outer edge of the rubble round a body, metres, or 0.</summary>
+    private double RingOf(CelestialBody body)
+    {
+        var session = Centre.Scene.Session; var state = (session, session.Bodies.Generation);
+        if (_measured != state)
+        {
+            _measured = state; _rings.Clear();
+            foreach (var field in session.Bodies.DebrisFields) if (field.Particles.Count > 0)
+                _rings[field.Parent.Name] = Math.Max(_rings.GetValueOrDefault(field.Parent.Name), field.Particles.Max(p => p.Orbit.ApoapsisRadius));
+        }
+        return _rings.GetValueOrDefault(body.Name);
+    }
 
     internal override void Draw(Vector2 min, Vector2 size, double seconds)
     {
@@ -96,7 +157,7 @@ internal sealed class ObservatoryRoom : Room
         float fx = x + width - side, fy = y;
         void Fact(string label, string value) { fy = Kit.Row(canvas, new(fx, fy), side, label, value); }
         double now = Campaign.State.TimeSeconds; Fact("Out for", Career.Calendar.Duration(now - v.LaunchedAt));
-        if (v.Orbit is { } o && _bodies.FirstOrDefault(b => b.Name == v.Body) is { } home)
+        if (v.Orbit is { } o && Find(v.Body)?.Was is { } home)
         {
             Fact("Lowest", Ui.Format.Distance(o.PeriapsisRadius - home.Radius));
             if (!o.IsHyperbolic)
@@ -130,7 +191,7 @@ internal sealed class ObservatoryRoom : Room
     private void DrawOrbit(Canvas canvas, Vector2 min, Vector2 max, VesselRecord v)
     {
         canvas.Fill(min, max, Theme.Color(new Vector4(.018f, .03f, .052f, .8f)), 5); canvas.Clip(min, max);
-        var body = _bodies.FirstOrDefault(b => b.Name == v.Body); var centre = (min + max) / 2;
+        var body = Find(v.Body)?.Was; var centre = (min + max) / 2;
         float room = Math.Min(max.X - min.X, max.Y - min.Y) / 2 - 26; room = Math.Min(room, (max.X - min.X) / 2 - 80);
         if (body is null) { canvas.EndClip(); return; }
         var color = Ink.Hex(v.Body == Campaign.Content.Rules.HomeBody ? "#3E7FA6" : "#9A8F80"); if (v.Orbit is not { } o)
@@ -180,25 +241,25 @@ internal sealed class ObservatoryRoom : Room
     private void ListWorlds(Vector2 min, Vector2 size)
     {
         var origin = BeginScroll("worlds", min, size); var list = Canvas.Window; float width = size.X - 8, row = 34;
-        for (int i = 0; i < _bodies.Length; i++)
+        for (int i = 0; i < Worlds.Length; i++)
         {
-            var b = _bodies[i]; var a = origin + new Vector2(0, i * row);
+            var b = Worlds[i]; var a = origin + new Vector2(0, i * row);
             bool on = b == Shown, been = Campaign.State.Visited.Contains(b.Name) || b.Name == Campaign.Content.Rules.HomeBody;
             if (Kit.Hit("b" + b.Name, a, new(width, row - 2), out _, out float glow)) { _body = b.Name; _turn = 0; }
             if (on || glow > 0)
                 list.Fill(a, a + new Vector2(width, row - 2), Theme.Color(on ? new(.16f, .22f, .3f, 1) : Theme.Raised, on ? 1 : glow * .8f), 4);
-            int depth = b.Parent is null ? 0 : b.Parent.Parent is null ? 1 : 2;
+            int depth = Math.Min(2, b.Depth);
             float x = a.X + 12 + Math.Max(0, depth - 1) * 18; float dot = depth == 0 ? 6.5f : depth == 1 ? 5 : 3.4f;
             if (been) list.Disc(new(x + 6, a.Y + 16), dot, Theme.Color(Theme.Accent));
             else list.Ring(new(x + 6, a.Y + 16), dot, Theme.Color(Theme.Dim), 1.3f);
-            bool gone = Gone(b.Name);
+            bool gone = Gone(b);
             float end = list.Text(Fonts.Body, new(x + 22, a.Y + 16), b.Name,
                 Theme.Color(gone ? Theme.Faint : on ? Theme.Text : Theme.Mix(Theme.Dim, Theme.Text, .5f)), new(0, .5f));
             if (gone) list.Line(new(x + 20, a.Y + 17), new(end + 2, a.Y + 17), Theme.Color(Theme.Danger, .8f), 1.4f);
             if (been && b.Name != Campaign.Content.Rules.HomeBody)
                 list.Text(Fonts.Small, new(a.X + width - 10, a.Y + 16), "Been there", Theme.Color(Theme.Accent), new(1, .5f));
         }
-        EndScroll(origin, _bodies.Length * row);
+        EndScroll(origin, Worlds.Length * row);
     }
 
     private void DrawWorld(Vector2 min, Vector2 size)
@@ -210,18 +271,29 @@ internal sealed class ObservatoryRoom : Room
         ImGui.SetCursorScreenPos(min); ImGui.InvisibleButton("turn", open); _dragging = ImGui.IsItemActive();
         if (_dragging) _turn -= ImGui.GetIO().MouseDelta.X * .006;
         Kit.EndPanel();
-        var b = Shown; var info = BodyInfo.For(Services.Content, b); min.X += open.X + Gap;
+        var world = Shown; var b = world.Now ?? world.Was; var info = BodyInfo.For(Services.Content, b);
+        bool dark = WorldEventVisuals.IsDark(b), gone = Gone(world);
+        min.X += open.X + Gap;
         var canvas = Kit.BeginPanel("world", min, card); float x = min.X + 20, y = min.Y + 24, width = CardWidth - 40;
-        canvas.Label(new(x, y), info?.Kind ?? "World", Theme.Color(Theme.Accent));
-        canvas.Text(Fonts.Big, new(x, y + 16), b.Name, Theme.Color(Gone(b.Name) ? Theme.Dim : Theme.Text)); y += 58;
+        canvas.Label(new(x, y), info?.Kind ?? (dark ? "Black hole" : world.Origin is { } from ? $"Piece of {from}" : "World"), Theme.Color(Theme.Accent));
+        canvas.Text(Fonts.Big, new(x, y + 16), b.Name, Theme.Color(gone ? Theme.Dim : Theme.Text)); y += 58;
         var origin = BeginScroll("facts" + b.Name, new(x, y), new(width + 14, min.Y + size.Y - y - 14));
         var page = Canvas.Window; float at = origin.Y;
-        if (Gone(b.Name))
-            at = Paper.Write(page, Fonts.Body, new(x, at), width, "It is not there any more. This is how it looked.", Theme.Danger, 20) + 8;
-        at = Paper.Write(page, Fonts.Body, new(x, at), width, info?.Description ?? "", Theme.Mix(Theme.Dim, Theme.Text, .6f), 20) + 10;
+        if (gone) at = Paper.Write(page, Fonts.Body, new(x, at), width, Epitaph(world), Theme.Danger, 20) + 8;
+        string about = info?.Description ?? (dark ? "Nothing leaves it, light included. What shows is the sky behind it, bent out of its way."
+            : world.Origin is { } whole ? $"It was part of {whole}. The old ground is still on it, and nobody has drawn a map of the new." : "");
+        if (gone) { page.Label(new(x, at + 4), "While it was there", Theme.Color(Theme.Dim)); at += 22; }
+        if (about.Length > 0) at = Paper.Write(page, Fonts.Body, new(x, at), width, about, Theme.Mix(Theme.Dim, Theme.Text, .6f), 20) + 10;
         void Row(string label, string value) => at = Kit.Row(page, new(x, at), width, label, value);
-        Row("Radius", Ui.Format.Distance(b.Radius));
-        Row("Pull at the surface", $"{BodyInfo.SurfaceGravity(b):0.00} m/s²");
+        if (dark)
+        {
+            var home = Centre.Scene.Session.System[Campaign.Content.Rules.HomeBody];
+            Row("Mass", $"{b.GravitationalParameter / home.GravitationalParameter:0.00} × {home.Name}");
+        }
+        else
+        {
+            Row("Radius", Ui.Format.Distance(b.Radius)); Row("Pull at the surface", $"{BodyInfo.SurfaceGravity(b):0.00} m/s²");
+        }
         if (b.Atmosphere is not null)
         {
             double air = BodyInfo.SurfacePressureAtm(b); Row("Air", air < .01 ? "A trace" : $"{air:0.##} atm");
@@ -232,12 +304,14 @@ internal sealed class ObservatoryRoom : Room
         {
             Row($"From {b.Parent!.Name}", Ui.Format.Distance(o.SemiMajorAxis)); Row("Goes round in", Career.Calendar.Duration(o.Period));
         }
+        if (world.Now is { Craters.Count: > 0 } struck) Row("Struck in our time", struck.Craters.Count == 1 ? "Once" : $"{struck.Craters.Count} times");
+        if (world.Now is not null && RingOf(b) is > 0 and var ring) Row("Ring reaches", Ui.Format.Distance(ring - b.Radius));
         if (info?.Atmosphere is { Length: > 0 } sky)
         {
             at += 8; page.Label(new(x, at), "Air", Theme.Color(Theme.Dim));
             at = Paper.Write(page, Fonts.Small, new(x, at + 18), width, sky, Theme.Mix(Theme.Dim, Theme.Text, .5f), 17) + 8;
         }
-        if (info?.Hazards is { Length: > 0 } hazards)
+        if (!gone && info?.Hazards is { Length: > 0 } hazards)
         {
             page.Label(new(x, at + 4), "Mind the", Theme.Color(Theme.Warning)); at += 24;
             foreach (string h in hazards)
@@ -257,13 +331,23 @@ internal sealed class ObservatoryRoom : Room
                 new(1, 0));
             at += 18;
         }
-        if (info?.Remark is { Length: > 0 } remark)
+        if (!gone && info?.Remark is { Length: > 0 } remark)
         {
             at += 10;
             page.Fill(new(x, at), new(x + 2, at + Paper.Height(Fonts.Body, width - 16, remark, 20)), Theme.Color(Theme.Accent));
             at = Paper.Write(page, Fonts.Body, new(x + 14, at + 3), width - 16, remark, Theme.Accent, 20) + 6;
         }
         EndScroll(origin, at - origin.Y); Kit.EndPanel();
+    }
+
+    private string Epitaph(World world)
+    {
+        // The campaign may know of a loss that this view of the sky does not show.
+        if (world.Now is not null) return "It is not there any more. This is how it looked.";
+        var (around, ring, pieces) = Remains(world); string largest = pieces.Length > 0 ? pieces[0].Name : "";
+        return "It is not there any more. " + (ring > 0
+            ? $"What you see is what is left of it: a ring round {around.Name}" + (largest == "" ? "." : $", and {largest} somewhere in it.")
+            : largest == "" ? $"This is {around.Name}, without it." : $"What you see is {largest}, the largest piece of it.");
     }
 
     // ---- news -----------------------------------------------------------

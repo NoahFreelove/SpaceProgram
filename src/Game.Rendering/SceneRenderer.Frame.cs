@@ -25,7 +25,7 @@ public sealed partial class SceneRenderer
     [StructLayout(LayoutKind.Sequential)]
     private struct BodyBlock
     {
-        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Moon, MoonLight;
+        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Moon, MoonLight, Belt, BeltAxis, BeltSide, Blast, BlastLook;
     }
 
     /// <summary>A submitted body with everything the passes need to know about it this frame.</summary>
@@ -63,7 +63,7 @@ public sealed partial class SceneRenderer
         _frame.Quality = new(Settings.SkySteps, Settings.HazeSteps, Settings.CloudSteps, (float)(2 * tan / _scene.Height));
         _lights.Sort((a, b) => ((a.Position - eye).Length - a.Radius).CompareTo((b.Position - eye).Length - b.Radius)); _frame.LightCount = Math.Min(MaxLights, _lights.Count);
         for (int i = 0; i < _frame.LightCount; i++) { _frame.LightPosition[i] = new(CameraRelative.ToRenderPosition(_lights[i].Position, eye), _lights[i].Radius); _frame.LightColor[i] = new(_lights[i].Color, 0); }
-        FitCraftShadow(eye, toSun / sunDistance);
+        FitCraftShadow(eye, ShadowCaster(eye, toSun / sunDistance));
         CollectBodies(eye);
         fixed (FrameBlock* p = &_frame) _gl.NamedBufferSubData(_frameBuffer, 0, (nuint)sizeof(FrameBlock), p);
         fixed (byte* p = _bodyData) _gl.NamedBufferSubData(_bodyBuffer, 0, (nuint)(_bodyStride * Math.Min(MaxBodies, _bodies.Count + 1)), p);
@@ -123,7 +123,7 @@ public sealed partial class SceneRenderer
         }
         block.RingColor.W = look.Atmosphere?.GroundHaze ?? 1;
         if (look.Rings is { } rings) { block.Ring = new((float)(rings.InnerRadius * km), (float)(rings.OuterRadius * km), rings.Opacity, 1); block.RingColor = new(Color(rings.Color), block.RingColor.W); }
-        return block;
+        DescribeRubble(planet.Name, ref block); DescribeBlast(planet, ref block); return block;
     }
 
     /// <summary>Direction and strength of the light the brightest neighbour throws at a body.</summary>
@@ -156,6 +156,6 @@ public sealed partial class SceneRenderer
     private void BindBody(BodyFrame? body)
     {
         _gl.BindBufferRange(BufferTargetARB.UniformBuffer, 1, _bodyBuffer, (body?.Slot ?? 0) * _bodyStride, (nuint)Unsafe.SizeOf<BodyBlock>());
-        var r = body?.Resources; (r?.Transmittance ?? _blackTable).Bind(8); (r?.MultiScatter ?? _blackTable).Bind(9); (r?.Irradiance ?? _blackTable).Bind(10); (r?.Weather ?? _blackCube).Bind(11); (r?.RingProfile ?? _blackTable).Bind(12); _cloudNoise.Bind(13);
+        var r = body?.Resources; (r?.Transmittance ?? _blackTable).Bind(8); (r?.MultiScatter ?? _blackTable).Bind(9); (r?.Irradiance ?? _blackTable).Bind(10); (r?.Weather ?? _blackCube).Bind(11); (r?.RingProfile ?? _blackTable).Bind(12); _cloudNoise.Bind(13); BindRubble(body?.Instance.Name);
     }
 }

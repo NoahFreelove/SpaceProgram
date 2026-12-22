@@ -16,7 +16,7 @@ layout(std140, binding = 0) uniform Frame {
     vec4 uQuality;                   // sky steps, surface haze steps, cloud steps, pixel angle
     vec4 uLightPosition[MAX_LIGHTS]; // w = radius
     vec4 uLightColor[MAX_LIGHTS];
-    ivec4 uCounts;                   // lights
+    ivec4 uCounts;                   // lights; number of the light that owns the shadow map, 0 for the sun
 };
 
 vec3 viewRay(vec2 uv) { vec2 n = uv * 2.0 - 1.0; return normalize(uForward.xyz + n.x * uRight.xyz + n.y * uUp.xyz); }

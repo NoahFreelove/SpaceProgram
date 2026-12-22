@@ -19,6 +19,11 @@ layout(std140, binding = 1) uniform Body {
     mat4 uBodyToWorld;
     vec4 uMoon;          // towards the brightest neighbour; w = how much more forward haze scatters blue than red
     vec4 uMoonLight;     // light arriving from it
+    vec4 uBelt;          // debris ring: inner radius, outer radius, opacity, present
+    vec4 uBeltAxis;      // its normal in world axes; w = 0..1 how settled it is
+    vec4 uBeltSide;      // where its map starts; w = half thickness
+    vec4 uBlast;         // an explosion or falling star, from the centre; w = radius of the blast front
+    vec4 uBlastLook;     // mist raised at the front, how far clouds behind it have cleared, light it throws, reach of that light
 };
 layout(binding = 8) uniform sampler2D uTransmittance;
 layout(binding = 9) uniform sampler2D uMultiScatter;
@@ -26,6 +31,8 @@ layout(binding = 10) uniform sampler2D uSkyIrradiance;
 layout(binding = 11) uniform samplerCube uWeather;
 layout(binding = 12) uniform sampler2D uRingProfile;
 layout(binding = 13) uniform sampler3D uCloudNoise;
+layout(binding = 19) uniform sampler2D uBeltMap;     // angle, radius -> optical depth of the debris
+layout(binding = 20) uniform sampler2D uBeltFine;    // ringlets
 
 bool hasAir() { return uLight.w > 0.0; }
 
@@ -65,10 +72,22 @@ float eclipse(vec3 p) {
     return light;
 }
 
+// Debris thrown into orbit by an event: like a ring, but with an outline of its own that may still be spreading.
+float beltDensity(vec3 p, float lod) {
+    float z = dot(p, uBeltAxis.xyz); vec3 flat_ = p - uBeltAxis.xyz * z; float r = length(flat_), across = (r - uBelt.x) / (uBelt.y - uBelt.x); if (across <= 0.0 || across >= 1.0) return 0.0;
+    float angle = atan(dot(flat_, cross(uBeltAxis.xyz, uBeltSide.xyz)), dot(flat_, uBeltSide.xyz));
+    return textureLod(uBeltMap, vec2(angle / (2.0 * PI), across), lod).r * mix(1.0, textureLod(uBeltFine, vec2(across, 0.5), lod * 1.5).r * 1.6, uBeltAxis.w * 0.95) * uBelt.z;
+}
+float beltShadow(vec3 p) {
+    if (uBelt.w == 0.0) return 1.0;
+    float down = dot(uToSun.xyz, uBeltAxis.xyz), t = -dot(p, uBeltAxis.xyz) / (abs(down) < 1e-4 ? 1e-4 : down); if (t <= 0.0) return 1.0;
+    return exp(-0.8 * beltDensity(p + uToSun.xyz * t, 1.0) / max(0.10, abs(down)));
+}
+
 // Sunlight (0..1 per channel) reaching a body-relative point through air, horizon and eclipses.
 vec3 sunlightAt(vec3 p, float softness) {
     float seen = aboveHorizon(p, softness); if (seen <= 0.0) return vec3(0.0);
-    vec3 light = vec3(seen * eclipse(p));
+    vec3 light = vec3(seen * eclipse(p) * beltShadow(p));
     if (hasAir()) { float r = length(p); if (r < uLight.w) light *= transmittanceToTop(r, dot(p, uToSun.xyz) / r); }
     return light;
 }
@@ -135,6 +154,14 @@ float ringShadow(vec3 p) {
 
 // Local cloudiness 0..1 from the planet-wide weather map and a mid-sized break-up pattern.
 float cloudCover(float weather, float shape) { return saturate((weather - (1.0 - uClouds.z) * 0.92 + 0.05 + (shape - 0.5) * 0.55) / 0.62); }
+// The front of a large explosion raises a ring of cloud and leaves clear sky behind it for a while.
+float blastCover(vec3 p, float cover) {
+    if (uBlastLook.x + uBlastLook.y == 0.0) return cover;
+    float d = length(p - uBlast.xyz), behind = uBlast.w - d, ragged = (cover - 0.5) * 9.0; cover *= 1.0 - uBlastLook.y * smoothstep(0.0, 14.0, behind + ragged);
+    return saturate(cover + uBlastLook.x * exp(-pow((behind - 2.0) / 2.6, 2.0)));
+}
+// What it throws on clouds, from within or from far above them.
+vec3 blastGlow(vec3 p) { if (uBlastLook.z == 0.0) return vec3(0.0); float d = length(p - uBlast.xyz) / uBlastLook.w; return vec3(1.0, 0.62, 0.34) * uBlastLook.z * 0.5 / (1.0 + 70.0 * d * d) * smoothstep(1.0, 0.4, d); }
 // Coverage beyond 1 describes an unbroken deck, which is smooth instead of lumpy.
 float cloudDeck() { return saturate((uClouds.z - 0.9) * 2.5); }
 float cloudShape(vec3 cloudFixedKm, float lod) {
@@ -147,7 +174,7 @@ float cloudColumn(vec3 p, float lod) {
     if (uClouds.w == 0.0) return 0.0;
     vec3 d = normalize(mat3(uWorldToCloud) * p); float weather = textureLod(uWeather, d, lod).r;
     float shape = cloudShape(d * uClouds.x, max(0.0, lod - 1.0));
-    float cover = cloudCover(weather, shape); return saturate(cover * cover * 4.0);
+    float cover = blastCover(p, cloudCover(weather, shape)); return saturate(cover * cover * 4.0);
 }
 float cloudShadow(vec3 p) {
     if (uClouds.w == 0.0) return 1.0;

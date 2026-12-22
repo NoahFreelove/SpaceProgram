@@ -41,6 +41,8 @@ internal sealed partial class FlightHud(GameServices services)
     internal MapProjection? World { get; set; }
     /// <summary>Set while the map's burn editor is open; it shows the same numbers as the burn strip.</summary>
     internal bool Planning { get; set; }
+    /// <summary>Room something else needs at the top centre; toasts move down by it.</summary>
+    internal float TopInset { get; set; }
     /// <summary>Gentle controls for docking and landing: the screen scales stick input by this.</summary>
     internal bool FineControl { get; set; }
 
@@ -77,7 +79,7 @@ internal sealed partial class FlightHud(GameServices services)
         var (ball, limit) = DrawCluster(session, t, target, map); float centre = _screen.X / 2;
         float y = DrawBurn(session, new(centre, ball - 12)); y = DrawAdvice(new(centre, y), limit); DrawHint(new(centre, y), limit);
         if (!map) DrawPartCard(session, t);
-        _toasts.Draw(Covered ? Canvas.Background : Canvas.Foreground, new(centre, map ? 56 : 16), frameSeconds);
+        _toasts.Draw(Covered ? Canvas.Background : Canvas.Foreground, new(centre, (map ? 56 : 16) + TopInset), frameSeconds);
     }
     /// <summary>Top edge of the orbit panel; the map stacks its own panels above it.</summary>
     internal float MapPanelsBottom { get; private set; } = 700;

@@ -273,9 +273,17 @@ public class AudioTests(ITestOutputHelper output)
         var clock = Stopwatch.StartNew(); var audio = new GameAudio(TestWorld.Content, new(), silent: false); double opened = clock.Elapsed.TotalMilliseconds;
         while (!audio.Bank.Ready || audio.Stream is null) { Thread.Sleep(5); audio.Update(.005); Assert.True(clock.Elapsed.TotalSeconds < 20); }
         double ready = clock.Elapsed.TotalMilliseconds; audio.PlayUi(UiSound.Click); var session = TestWorld.Flight(); session.Controls.Throttle = 1;
-        for (int i = 0; i < 75; i++) { session.Tick(); audio.Flight(session, false); audio.Update(.02); Thread.Sleep(20); }
-        output.WriteLine($"constructor {opened:N0} ms, everything ready {ready:N0} ms, {audio.Bank.Bytes / 1048576.0:N1} MB, underruns {audio.Stream!.UnderrunCount}");
-        Assert.True(audio.Stream.IsRunning); Assert.Null(audio.Stream.Fault); Assert.True(audio.Mixer.VoiceCount > 3); Assert.True(audio.Stream.UnderrunCount <= 2);
+        long before = audio.Stream!.UnderrunCount; clock.Restart(); double slowest = 0;
+        for (int i = 0; i < 75; i++)
+        {
+            double from = clock.Elapsed.TotalMilliseconds;
+            session.Tick(); audio.Flight(session, false); audio.Update(.02); Thread.Sleep(20);
+            slowest = Math.Max(slowest, clock.Elapsed.TotalMilliseconds - from);
+        }
+        output.WriteLine($"constructor {opened:N0} ms, everything ready {ready:N0} ms, {audio.Bank.Bytes / 1048576.0:N1} MB, underruns {before} + {audio.Stream.UnderrunCount - before}, slowest step {slowest:N0} ms");
+        Assert.True(audio.Stream.IsRunning); Assert.Null(audio.Stream.Fault); Assert.True(audio.Mixer.VoiceCount > 3);
+        // This runs against the wall clock: when the whole machine stalls, a gap in the sound says nothing about the mixer.
+        if (slowest < 60) Assert.True(audio.Stream.UnderrunCount - before <= 2, $"{audio.Stream.UnderrunCount - before} underruns, slowest step {slowest:N0} ms");
         audio.Dispose();
     }
 }

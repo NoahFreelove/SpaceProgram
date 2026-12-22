@@ -78,5 +78,8 @@ internal sealed class ShaderProgram : IDisposable
     internal unsafe void Set(string name, ReadOnlySpan<Vector3> values)
     { fixed (Vector3* p = values) _gl.ProgramUniform3(_handle, At(name), (uint)values.Length, (float*)p); }
 
+    internal unsafe void Set(string name, ReadOnlySpan<Vector4> values)
+    { fixed (Vector4* p = values) _gl.ProgramUniform4(_handle, At(name), (uint)values.Length, (float*)p); }
+
     public void Dispose() => _gl.DeleteProgram(_handle);
 }
