@@ -15,7 +15,7 @@ namespace Game.Client.Visuals;
 /// session, never changes it, and runs on the simulation clock so captures repeat.</summary>
 internal sealed class FlightEffects(GameServices services, CraftVisuals craftVisuals) : IDisposable
 {
-    internal const int MaxParticles = 5200, MaxDebris = 48;
+    internal const int MaxParticles = 6000, MaxDebris = 48;
     private struct Debris { internal Vec3d Position, Velocity, Axis; internal double Angle, Spin, Size, Floor; internal float Age, Life, Heat; internal int Model; internal bool Resting; }
 
     private readonly ParticlePool _pool = new(MaxParticles);
@@ -24,14 +24,16 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     private (Mesh Mesh, SurfaceMaterial Material)[]? _debrisModels;
     private int _debrisCount;
     private CelestialBody? _body;
-    private double _time = double.NaN, _smoulder;
+    private double _time = double.NaN, _owed, _smoulder;
     private Vec3d _smoulderAt; private double _smoulderSize;
-    private float _launchCarry, _vapour, _plasma;
+    private float _launchCarry, _vapour, _plasma, _steam, _steamCarry, _drive, _fire;
+    private readonly SmokeGlow[] _glows = new SmokeGlow[12];
+    private (Vec3d Pad, Vec3d East, double Ground, float Scale) _trench;
 
     internal int ParticleCount => _pool.Count;
     internal int DebrisCount => _debrisCount;
 
-    internal void Clear() { _pool.Clear(); _debrisCount = 0; _trail.Clear(); _smoulder = 0; _vapour = _plasma = 0; }
+    internal void Clear() { _pool.Clear(); _debrisCount = 0; _trail.Clear(); _smoulder = 0; _vapour = _plasma = _steam = _drive = _fire = 0; }
 
     // ---- frames ---------------------------------------------------------
 
@@ -56,12 +58,19 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     {
         var vessel = session.Vessel; double now = session.Clock.CurrentSeconds, dt = now - _time;
         if (_body != vessel.Parent || !(dt >= 0) || dt > 4) { if (_body is not null) Clear(); _body = vessel.Parent; _time = now; craftVisuals.Update(session, 0); return; }
-        if (dt == 0) return;
-        _time = now; double step = Math.Min(dt, .25); // under warp the smoke moves on faster than it spreads
+        Advance(now); dt = _owed; _owed = 0; if (dt == 0) return;
+        double step = Math.Min(dt, .25); // under warp the smoke moves on faster than it spreads
         craftVisuals.Update(session, step);
         foreach (var craft in session.Crafts) if (craft.Engines.Count > 0) Exhaust(session, craft, step);
-        Aerodynamics(session, step); Smoulder(step);
-        _pool.Step(dt, _body.GravitationalParameter); StepDebris(dt);
+        Billow(step); Aerodynamics(session, step); Smoulder(step);
+    }
+
+    /// <summary>Moves what already exists up to <paramref name="now"/>. Emission must follow it: anything born first would
+    /// be carried a whole extra tick, which at orbital speed is tens of metres ahead of the craft.</summary>
+    private void Advance(double now)
+    {
+        double dt = now - _time; if (!(dt > 0) || dt > 4) return;
+        _pool.Step(dt, _body!.GravitationalParameter); StepDebris(dt); _time = now; _owed += dt;
     }
 
     private void Exhaust(FlightSession session, FlightCraft craft, double dt)
@@ -78,17 +87,17 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
             Ground(session, nozzle, jet, airVelocity, power, density, dt);
             if (density < .0015 || diameter <= 0) continue;
 
-            // Exhaust trail: one puff per tick, stretched over the distance flown so it never beads.
-            double sooty = style.Soot > .7f ? 1 : style.Soot > .1f ? .42 : .30, thick = Math.Clamp(Math.Sqrt(density / 1.225), 0, 1);
-            Vec3d tail = nozzle + jet * (diameter * (4 + 4 * throttle)), previous = _trail.TryGetValue(engine.Part.Id, out var last) && (last - tail).Length < 400 ? last : tail;
-            _trail[engine.Part.Id] = tail; double gap = (tail - previous).Length; int puffs = Math.Clamp((int)(gap / (diameter * 1.4)), 1, 4);
-            for (int i = 0; i < puffs; i++)
+            // Exhaust trail: puffs a set distance apart, each wide enough to close the gap to the next.
+            double sooty = style.Soot > .7f ? .85 : style.Soot > .1f ? .60 : .30, thick = Math.Clamp(Math.Sqrt(density / 1.225), 0, 1), spacing = Math.Max(diameter * .75, airVelocity.Length * .030);
+            Vec3d tail = nozzle + jet * (diameter * (3 + 4 * throttle)); if (!_trail.TryGetValue(engine.Part.Id, out var last) || (last - tail).Length > 400) { _trail[engine.Part.Id] = tail; continue; }
+            Vec3d gap = tail - last; int puffs = Math.Min((int)(gap.Length / spacing), 12); if (puffs == 0) continue; Vec3d stride = gap.Normalized() * spacing; _trail[engine.Part.Id] = last + stride * puffs;
+            for (int i = 1; i <= puffs; i++)
             {
-                float size = (float)(diameter * .42 + gap / puffs * .32); Vec3d at = Vec3d.Lerp(previous, tail, (i + _pool.Next()) / puffs);
-                float alpha = (float)(sooty * thick * (.35 + .65 * throttle)) * _pool.Range(.7f, 1);
-                Vector4 tint = style.Soot > .7f ? new(.86f, .85f, .82f, alpha) : style.Soot > .1f ? new(.58f, .55f, .52f, alpha) : new(.88f, .91f, .95f, alpha);
-                _pool.Add(new() { Position = at, Velocity = airVelocity * .06 + jet * _pool.Range(6, 16) + _pool.Direction() * 1.6, Wind = Wind(at, altitude), Drag = 1.1f, Turbulence = .8f, Start = tint, End = tint with { W = alpha * .55f },
-                    Life = _pool.Range(5, 9) * (style.Soot > .7f ? 1.6f : 1), StartSize = size, EndSize = size * 3.2f + 2.5f, Rotation = _pool.Next() * 40, FadeIn = .05f, Shape = SpriteShape.Smoke });
+                float size = (float)(diameter * .55 + spacing * .5) * _pool.Range(.8f, 1.2f); Vec3d at = last + stride * (i - _pool.Next() * .5);
+                float alpha = (float)(sooty * thick * (.35 + .65 * throttle)) * _pool.Range(.75f, 1), grey = _pool.Range(.90f, 1);
+                Vector4 tint = style.Soot > .7f ? new(.92f * grey, .90f * grey, .86f * grey, alpha) : style.Soot > .1f ? new(.80f * grey, .77f * grey, .74f * grey, alpha) : new(.88f * grey, .91f * grey, .95f * grey, alpha);
+                _pool.Add(new() { Position = at, Velocity = airVelocity * .05 + jet * _pool.Range(3, 10) + _pool.Direction() * 1.8, Wind = Wind(at, altitude), Drag = .9f, Turbulence = 1.1f, Start = tint, End = tint with { W = alpha * .42f },
+                    Life = _pool.Range(17, 28), StartSize = size, EndSize = size * 2.4f + 8, Rotation = _pool.Next() * 40, FadeIn = .0015f, Shape = SpriteShape.Smoke });
             }
         }
     }
@@ -97,30 +106,13 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     /// <summary>Exhaust striking the ground: steam out of the flame trench on the pad, a dust ring elsewhere.</summary>
     private void Ground(FlightSession session, in Vec3d nozzle, in Vec3d jet, in Vec3d velocity, double power, double density, double dt)
     {
-        Vec3d up = nozzle.Normalized(); double ground = _body!.SurfaceRadiusAt(up), height = nozzle.Length - ground, reach = 34 * power, steep = -Vec3d.Dot(jet, up);
+        Vec3d up = nozzle.Normalized(); double ground = _body!.SurfaceRadiusAt(up), height = nozzle.Length - ground, reach = 34 * power, steep = -Vec3d.Dot(jet, up); Vec3d below = (nozzle + jet * (Math.Max(height, 0) / Math.Max(steep, .25))).Normalized();
+        var site = LaunchComplexVisuals.NearestSite(session.World, _body.Name, below, _body.Radius, out Vec3d east, out double distance); bool pad = site is not null && distance < 14 && density > .02; if (pad) reach *= 2.6;
         if (height > reach || height < -5 || steep < .25) return;
         float strength = (float)(Math.Pow(1 - Math.Max(0, height) / reach, 1.4) * steep); bool air = density > .02;
-        Vec3d hit = (nozzle + jet * (height / steep)).Normalized() * ground; var site = LaunchComplexVisuals.NearestSite(session.World, _body.Name, hit.Normalized(), _body.Radius, out Vec3d east, out double distance);
+        Vec3d hit = below * ground;
         float scale = (float)power;
-        if (site is not null && distance < 14 && air)
-        {
-            _launchCarry += (float)(dt * 74 * Math.Min(1, .35 + strength)); Vec3d pad = site.BodyFixedDirection, south = Vec3d.Cross(east, pad);
-            for (; _launchCarry >= 1; _launchCarry--)
-            {
-                double end = _pool.Next() < .5f ? -1 : 1; Vec3d mouth = pad * (ground - 2.5) + east * (end * (LaunchComplexVisuals.TrenchHalfLength - 3)) + south * _pool.Range(-3.2f, 3.2f);
-                float speed = _pool.Range(16, 34) * (.55f + .45f * strength) * MathF.Sqrt(scale);
-                // Still glowing as it leaves the trench, then plain steam.
-                _pool.Add(new() { Position = mouth, Velocity = east * (end * speed) + pad * _pool.Range(5, 13) + south * _pool.Range(-4, 4), Wind = Wind(mouth, 0), Drag = .62f, Lift = .5f, Turbulence = 2.4f, Floor = ground + .4,
-                    Start = new(1.55f, 1.05f, .66f, .85f * (.4f + .6f * strength)), End = new(.80f, .79f, .77f, .42f), Life = _pool.Range(5, 9.5f), StartSize = 2.2f * scale, EndSize = _pool.Range(9, 17) * scale, Rotation = _pool.Next() * 40, FadeIn = .03f, Shape = SpriteShape.Smoke });
-                if (_pool.Next() < .45f)
-                {
-                    double a = _pool.Next() * Math.PI * 2; Vec3d out_ = east * Math.Cos(a) + south * Math.Sin(a);
-                    _pool.Add(new() { Position = pad * (ground + .5) + out_ * (2.2 + scale), Velocity = out_ * _pool.Range(7, 18) + pad * _pool.Range(.5f, 2.5f), Wind = Wind(mouth, 0), Drag = 1.1f, Lift = .5f, Turbulence = 1.4f, Floor = ground + .3,
-                        Start = new(.92f, .90f, .88f, .42f * strength), End = new(.82f, .82f, .82f, .2f), Life = _pool.Range(2.5f, 5), StartSize = .8f * scale, EndSize = _pool.Range(4, 7) * scale, Rotation = _pool.Next() * 40, FadeIn = .06f, Shape = SpriteShape.Smoke });
-                }
-            }
-            return;
-        }
+        if (pad) { _steam = 1; _drive = Math.Max(_drive, strength); _trench = (site!.BodyFixedDirection, east, ground, MathF.Max(scale, 1)); return; }
         Vector3 dust = air ? new(.60f, .50f, .37f) : new(.46f, .45f, .43f); Vec3d side = Side(up), other = Vec3d.Cross(up, side);
         _launchCarry += (float)(dt * 95 * strength);
         for (; _launchCarry >= 1; _launchCarry--)
@@ -134,6 +126,46 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         }
     }
 
+    /// <summary>Exhaust and deluge steam rolling out of both ends of the flame trench, and for some seconds after liftoff.</summary>
+    private void Billow(double dt)
+    {
+        _fire += ((_drive > 0 ? .3f + .7f * _drive : 0) - _fire) * (float)(1 - Math.Exp(-dt * (_drive > 0 ? 6 : 2.2)));
+        if (_steam <= 0) return; float level = _drive > 0 ? .5f + .5f * _drive : _steam * _steam; if (_drive <= 0) _steam -= (float)(dt / 9); _drive = 0;
+        var (pad, east, ground, scale) = _trench; Vec3d south = Vec3d.Cross(east, pad); float root = MathF.Sqrt(scale); _steamCarry += (float)(dt * 150 * level);
+        for (; _steamCarry >= 1; _steamCarry--)
+        {
+            // The jet leaves each trench mouth flat and fast, then piles up on itself and rolls outward.
+            double end = _pool.Next() < .5f ? -1 : 1; Vec3d mouth = pad * (ground - 2.5) + east * (end * (LaunchComplexVisuals.TrenchHalfLength - _pool.Range(1, 9))) + south * _pool.Range(-3.4f, 3.4f);
+            float speed = _pool.Range(16, 58) * (.35f + .65f * level) * root, white = _pool.Range(.84f, 1f);
+            _pool.Add(new() { Position = mouth, Velocity = east * (end * speed) + pad * (_pool.Range(2, 13) * root) + south * (_pool.Range(-15, 15) * (.4f + .6f * level)), Wind = Wind(mouth, 0), Drag = _pool.Range(.42f, .75f), Lift = .24f, Turbulence = 2.4f, Floor = ground + 1,
+                Start = new(white, white * .99f, white * .97f, .95f * (.45f + .55f * level)), End = new(white * .95f, white * .95f, white * .95f, .46f), Life = _pool.Range(17, 30), StartSize = 2.6f * root, EndSize = _pool.Range(17, 34) * root, Rotation = _pool.Next() * 40, FadeIn = .012f, Shape = SpriteShape.Smoke });
+            if (_pool.Next() < _fire * .14f) _pool.Add(new() { Position = mouth, Velocity = east * (end * speed * 1.2) + pad * _pool.Range(3, 12), Drag = 1.1f, Turbulence = 3, Floor = ground + 1, Start = new(7, 4.2f, 1.7f, .9f), End = new(1.2f, .35f, .08f, 0), Life = _pool.Range(.4f, 1.1f), StartSize = 2.2f * root, EndSize = 8 * root, Rotation = _pool.Next() * 40, FadeIn = .02f, Shape = SpriteShape.Smoke });
+            if (_pool.Next() > .55f) continue;
+            // What spills over the launch table hugs the concrete.
+            double a = _pool.Next() * Math.PI * 2; Vec3d out_ = east * Math.Cos(a) + south * Math.Sin(a);
+            _pool.Add(new() { Position = pad * (ground + .8) + out_ * (2.2 + scale), Velocity = out_ * (_pool.Range(9, 34) * (.35f + .65f * level)) + pad * _pool.Range(.5f, 3), Wind = Wind(mouth, 0), Drag = .72f, Lift = .22f, Turbulence = 1.7f, Floor = ground + .8,
+                Start = new(white, white * .99f, white * .98f, .7f * level), End = new(white * .95f, white * .95f, white * .95f, .30f), Life = _pool.Range(9, 18), StartSize = 1.2f * root, EndSize = _pool.Range(9, 17) * root, Rotation = _pool.Next() * 40, FadeIn = .02f, Shape = SpriteShape.Smoke });
+        }
+    }
+
+    /// <summary>Exhaust flames as seen by the smoke around them.</summary>
+    private ReadOnlySpan<SmokeGlow> Glows(FlightSession session, double alpha, in Vec3d centre, in QuatD orientation)
+    {
+        int count = 0; double time = session.Clock.CurrentSeconds;
+        foreach (var craft in session.Crafts)
+        {
+            if (craft.Engines.Count == 0) continue; var vessel = session.VesselOf(craft); if (vessel.Parent != _body) continue; QuatD attitude = vessel.ParentRelativeAttitude(time).Orientation; Vec3d origin = FlightView.RenderPosition(session, vessel, alpha) - attitude.Rotate(vessel.CenterOfMass);
+            foreach (var engine in craft.Engines)
+            {
+                float throttle = craftVisuals.ShownThrottle(craft.VesselName, engine.Part.Id); if (throttle < .02f || count == _glows.Length - 2) continue; double d = PartRules.Diameter(engine.Part.Definition.Bottom); Vector3 core = CraftVisuals.StyleOf(engine.Part.Definition).Core;
+                _glows[count++] = new(origin + attitude.Rotate(engine.Position - engine.Direction * (d * 4)), core * (throttle * 1.5f / Math.Max(core.X, core.Z)), (float)(6 + d * 7));
+            }
+        }
+        if (_fire > .02f) foreach (int end in new ReadOnlySpan<int>([-1, 1]))
+            _glows[count++] = new(centre + orientation.Rotate(_trench.Pad * (_trench.Ground - 1) + _trench.East * (end * (LaunchComplexVisuals.TrenchHalfLength - 2))), new Vector3(1.5f, .72f, .24f) * _fire, 20 * _trench.Scale);
+        return _glows.AsSpan(0, count);
+    }
+
     private void Aerodynamics(FlightSession session, double dt)
     {
         var t = session.Telemetry; bool intact = session.Active.Condition != HullCondition.Destroyed;
@@ -145,7 +177,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         for (int i = 0; i < 2; i++)
         {
             if (_pool.Next() > _plasma) continue; double a = _pool.Next() * Math.PI * 2; Vec3d ring = (side * Math.Cos(a) + other * Math.Sin(a)) * (r * _pool.Range(.6f, 1.3f));
-            _pool.Add(new() { Position = at + ring + back * (r * _pool.Range(0, 3)), Velocity = -back * (t.SurfaceSpeed * .93) + ring * 2 + _pool.Direction() * 4, Drag = .8f, Start = new(6, 2.4f, .7f, .9f), End = new(2, .3f, .05f, .5f), Life = _pool.Range(.35f, 1.1f), StartSize = .035f, EndSize = .015f, Streak = .016f, Blend = SpriteBlend.Additive });
+            _pool.Add(new() { Position = at + ring + back * (session.Active.Loadout.HeightMeters * _pool.Range(-.35f, .5f)), Velocity = -back * (t.SurfaceSpeed - _pool.Range(4, 22)) + ring * _pool.Range(1, 5) + _pool.Direction() * 5, Drag = _pool.Range(.012f, .05f), Turbulence = 26, Start = new(6, 2.4f, .7f, .9f), End = new(2, .3f, .05f, 0), Life = _pool.Range(.3f, .9f), StartSize = .032f, EndSize = .010f, Streak = .022f, Blend = SpriteBlend.Additive });
         }
     }
 
@@ -167,6 +199,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     internal void On(FlightEvent e, FlightSession session)
     {
         if (_body is null || _body != session.Vessel.Parent) { _body = session.Vessel.Parent; _time = session.Clock.CurrentSeconds; }
+        else Advance(session.Clock.CurrentSeconds);
         FlightCraft? craft = null; foreach (var c in session.Crafts) if (c.VesselName == e.Subject) craft = c;
         if (craft is null || session.VesselOf(craft).Parent != _body) return;
         var vessel = session.VesselOf(craft); var state = vessel.ParentRelativeState(session.Clock.CurrentSeconds); QuatD orientation = vessel.ParentRelativeAttitude(session.Clock.CurrentSeconds).Orientation; double radius = craft.Loadout.RadiusMeters;
@@ -280,7 +313,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         if (_body is null || _body != session.Vessel.Parent) return;
         double time = session.Clock.CurrentSeconds; Vec3d centre = _body.AbsolutePosition(time); QuatD orientation = Orientation(_body, time); Vec3d relative = session.Telemetry.Position;
         Vector3 sun = EffectLight.Sun(session, _body, relative, time);
-        if (_pool.Count > 0) _pool.Draw(services.Renderer, centre, orientation, lead, sun * .92f);
+        if (_pool.Count > 0) _pool.Draw(services.Renderer, centre, orientation, lead, sun * .92f, AirVelocity(relative, session.Telemetry.Velocity), session.Telemetry.Velocity, Glows(session, alpha, centre, orientation));
         if (_debrisCount > 0) DrawDebris(centre, orientation, lead);
         if (_vapour > .02f || _plasma > .02f) DrawShock(session, alpha, sun);
     }
@@ -294,13 +327,14 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         if (broad > .5) nose = origin + axis * (height / 2) - flow * radius;
         if (_plasma > .02f)
         {
-            float level = _plasma; Vector3 core = Vector3.Lerp(new(3.4f, 1.1f, .35f), new(8.5f, 5.0f, 3.2f), level), edge = Vector3.Lerp(new(1.0f, .16f, .05f), new(2.3f, .55f, .42f), level);
+            float level = _plasma; Vector3 core = Vector3.Lerp(new(3.4f, 1.1f, .35f), new(8.0f, 4.2f, 2.0f), level), edge = Vector3.Lerp(new(1.0f, .16f, .05f), new(2.4f, .46f, .16f), level);
+            EffectLight.Add(services.Renderer, nose + flow * -(face * .4), core * (.30f * level), (float)(face * 7));
             services.Renderer.DrawPlasma(nose, flow, (float)face * 1.08f, (float)(height * Math.Abs(along) + radius * 2 * broad), level, core, edge, 17);
         }
         if (_vapour > .02f)
         {
             double y = 0, widest = 0; foreach (var part in craft.Loadout.Parts) { double d = Math.Max(PartRules.Diameter(part.Definition.Top), PartRules.Diameter(part.Definition.Bottom)), top = part.Pose.Position.Y + PartDimensions.Height(part.Definition); if (d > widest + .01 || d > widest - .01 && top > y) { widest = d; y = top; } }
-            services.Renderer.DrawVapourCone(origin + axis * (y - radius * .5), flow, (float)radius, _vapour, sun * .95f, 29);
+            services.Renderer.DrawVapourCone(origin + axis * (y - radius * .5), flow, (float)radius, _vapour, sun * 1.6f, 29);
         }
     }
 

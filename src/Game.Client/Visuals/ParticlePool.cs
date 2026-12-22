@@ -28,6 +28,9 @@ internal struct Particle
     internal SpriteShape Shape; internal SpriteBlend Blend; internal ParticleSpace Space;
 }
 
+/// <summary>Fire that lights nearby smoke. Position is in world space.</summary>
+internal readonly record struct SmokeGlow(Vec3d Position, Vector3 Color, float Reach);
+
 /// <summary>Fixed-capacity particle simulation. Never allocates after construction; when full the oldest slot is reused.</summary>
 internal sealed class ParticlePool(int capacity)
 {
@@ -72,7 +75,9 @@ internal sealed class ParticlePool(int capacity)
         }
     }
 
-    internal void Draw(SceneRenderer renderer, in Vec3d body, in QuatD orientation, double lead, Vector3 sunlight)
+    /// <param name="driftAir">Velocity of the viewer in the turning frame, and <paramref name="driftOrbit"/> in the
+    /// inertial one: streaks show motion as the camera riding with the craft sees it.</param>
+    internal void Draw(SceneRenderer renderer, in Vec3d body, in QuatD orientation, double lead, Vector3 sunlight, in Vec3d driftAir, in Vec3d driftOrbit, ReadOnlySpan<SmokeGlow> glows = default)
     {
         Vec3d x = orientation.Rotate(Vec3d.UnitX), y = orientation.Rotate(Vec3d.UnitY), z = orientation.Rotate(Vec3d.UnitZ);
         for (int i = 0; i < Count; i++)
@@ -80,16 +85,20 @@ internal sealed class ParticlePool(int capacity)
             ref readonly var p = ref _items[i]; float t = p.Age / p.Life, settle = 1 - (1 - t) * (1 - t);
             Vector4 color = Vector4.Lerp(p.Start, p.End, settle);
             color.W *= Math.Min(1, t / Math.Max(p.FadeIn, .001f)) * (1 - t) * (1 + t);
+            Vec3d at = p.Position + p.Velocity * lead; bool air = p.Space == ParticleSpace.Air;
+            Vec3d world = body + (air ? x * at.X + y * at.Y + z * at.Z : at); float size = p.StartSize + (p.EndSize - p.StartSize) * (p.Shape == SpriteShape.Smoke ? MathF.Sqrt(t) : settle); // clouds swell fast, then slowly
             if (p.Blend == SpriteBlend.Alpha)
             {
-                float glow = Math.Clamp(Math.Max(color.X, color.Y) - .9f, 0, 1); // incandescent smoke ignores the sun
-                Vector3 light = Vector3.Lerp(sunlight, Vector3.One, glow); color = new(color.X * light.X, color.Y * light.Y, color.Z * light.Z, color.W);
+                float fire = Math.Clamp(Math.Max(color.X, color.Y) - .95f, 0, 1); // burning smoke ignores the sun
+                Vector3 light = sunlight;
+                foreach (ref readonly var glow in glows) { float d = (float)(world - glow.Position).LengthSquared / (glow.Reach * glow.Reach); if (d < 9) light += glow.Color * ((1 - d / 9) / (1 + d * 6)); }
+                // Smoke lit by the exhaust turns warm without passing for flame.
+                light = Vector3.Min(light, new(2.0f, 1.75f, 1.6f));
+                light = Vector3.Lerp(light, Vector3.One, fire); color = new(color.X * light.X, color.Y * light.Y, color.Z * light.Z, color.W);
             }
-            Vec3d at = p.Position + p.Velocity * lead; bool air = p.Space == ParticleSpace.Air;
-            Vec3d world = body + (air ? x * at.X + y * at.Y + z * at.Z : at); float size = p.StartSize + (p.EndSize - p.StartSize) * settle;
             if (p.Streak > 0)
             {
-                Vec3d trail = p.Velocity * -p.Streak; if (air) trail = x * trail.X + y * trail.Y + z * trail.Z;
+                Vec3d trail = (p.Velocity - (air ? driftAir : driftOrbit)) * -p.Streak; double longest = p.StartSize * 55; if (trail.LengthSquared > longest * longest) trail = trail.Normalized() * longest; if (air) trail = x * trail.X + y * trail.Y + z * trail.Z;
                 renderer.DrawStreak(world, world + trail, size, color);
             }
             else renderer.DrawSprite(new Sprite(world, size, color, 0, p.Rotation, p.Shape), p.Blend);

@@ -19,9 +19,8 @@ namespace Game.Client.Visuals;
 /// <param name="EngineHeat">0..1 nozzle temperature.</param>
 /// <param name="SkinHeat">0..1 aerodynamic heating of the hull.</param>
 /// <param name="Cabin">Brightness behind the windows and of lamps.</param>
-/// <param name="Ambient">Extra light for floodlit scenes, linear.</param>
 /// <param name="Variant">Picks among liveries so stacked tanks do not repeat.</param>
-internal readonly record struct PartPresentation(double Deploy, float EngineHeat = 0, float SkinHeat = 0, float Cabin = 0, float Ambient = 0, int Variant = 0);
+internal readonly record struct PartPresentation(double Deploy, float EngineHeat = 0, float SkinHeat = 0, float Cabin = 0, int Variant = 0);
 
 /// <summary>Vehicle meshes, exhaust and thruster jets.</summary>
 internal sealed class CraftVisuals(GameServices services) : IDisposable
@@ -32,6 +31,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     private sealed class CraftState { internal double Gear = -1; internal float SkinHeat; internal readonly Dictionary<string, EngineState> Engines = new(StringComparer.Ordinal); }
 
     private readonly Dictionary<PartDefinition, GpuModel> _models = [];
+    private readonly Dictionary<PartShape, GpuModel> _shapes = [];
     private readonly Dictionary<string, Texture2D> _skins = new(StringComparer.Ordinal);
     private readonly Dictionary<(string, int), string> _skinNames = [];
     private readonly Dictionary<string, CraftState> _states = new(StringComparer.Ordinal);
@@ -58,6 +58,18 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     internal void DrawPart(PartDefinition part, in WorldTransform transform, in PartPresentation state)
     {
         if (!_models.TryGetValue(part, out var model)) _models[part] = model = new(PartModels.Create(part));
+        DrawModel(model, transform, state);
+    }
+
+    /// <summary>Draws a model that has no catalogue entry, for tools and galleries.</summary>
+    internal void DrawShape(PartShape shape, in WorldTransform transform, in PartPresentation state)
+    {
+        if (!_shapes.TryGetValue(shape, out var model)) _shapes[shape] = model = new(PartModels.Create(shape));
+        DrawModel(model, transform, state);
+    }
+
+    private void DrawModel(GpuModel model, in WorldTransform transform, in PartPresentation state)
+    {
         bool moving = model.Source.Nodes.Count > 0 && state.Deploy is > 0 and < 1;
         // Resting poses are baked; only parts in motion pay for one draw per piece.
         var sections = moving ? model.Moving ??= Upload(model.Source)
@@ -76,7 +88,6 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
             if (heat > .004f) material = material with { Heat = Math.Min(heat, 1) };
             if (section.Glow is SectionGlow.Window && state.Cabin > 0) material = material with { Emissive = new Vector3(1.7f, 1.15f, .62f) * state.Cabin };
             else if (section.Glow is SectionGlow.Lamp && state.Cabin > 0) material = material with { Emissive = new Vector3(7, 6.6f, 5.8f) * state.Cabin };
-            else if (state.Ambient > 0) material = material with { Emissive = new Vector3(material.BaseColor.X, material.BaseColor.Y, material.BaseColor.Z) * state.Ambient };
             services.Renderer.DrawMesh(section.Mesh, material, place);
         }
     }
@@ -130,7 +141,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     /// <summary>0..1 throttle actually shown for an engine, including spool-up and tail-off.</summary>
     internal float ShownThrottle(string vessel, string part) => _states.TryGetValue(vessel, out var s) && s.Engines.TryGetValue(part, out var e) ? e.Throttle : 0;
 
-    internal void Draw(FlightSession session, FlightCraft craft, FlightCamera camera, double alpha, float floodlight = 0)
+    internal void Draw(FlightSession session, FlightCraft craft, FlightCamera camera, double alpha)
     {
         var vessel = session.VesselOf(craft);
         Vec3d position = FlightView.RenderPosition(session, vessel, alpha);
@@ -141,7 +152,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         _states.TryGetValue(craft.VesselName, out var state);
         float daylight = EffectLight.Daylight(session, body, relative, time), cabin = craft.IsDebris ? 0 : Math.Max(session.Controls.Lights ? 1 : 0, (1 - daylight) * .8f);
         double pressure = body.Atmosphere is { } air ? air.DensityAt(relative.Length - body.Radius) / 1.225 : 0;
-        var look = new PartPresentation(state is null || state.Gear < 0 ? craft.GearDeployed ? 1 : 0 : state.Gear, 0, 0, cabin, floodlight);
+        var look = new PartPresentation(state is null || state.Gear < 0 ? craft.GearDeployed ? 1 : 0 : state.Gear, 0, 0, cabin);
         Vec3d wind = craft == session.Active && session.Telemetry.SurfaceSpeed > 1 ? orientation.Conjugate().Rotate(session.Telemetry.SurfaceVelocity).Normalized() : Vec3d.UnitY;
         double low = double.MaxValue, high = double.MinValue;
         foreach (var part in craft.Loadout.Parts) { double along = Vec3d.Dot(part.Pose.Position, wind); low = Math.Min(low, along); high = Math.Max(high, along); }
@@ -150,7 +161,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
             var part = craft.Loadout.Parts[i]; float heat = 0, skin = 0;
             if (state is not null && state.Engines.TryGetValue(part.Id, out var engine)) heat = engine.Heat;
             // Windward parts take the brunt; the ones in the wake stay dark.
-            if (state is { SkinHeat: > .01f }) skin = state.SkinHeat * (float)Math.Pow(high - low < .1 ? 1 : (Vec3d.Dot(part.Pose.Position, wind) - low) / (high - low), 2.5) * .8f;
+            if (state is { SkinHeat: > .01f }) skin = state.SkinHeat * (float)Math.Pow(high - low < .1 ? 1 : (Vec3d.Dot(part.Pose.Position, wind) - low) / (high - low), 1.6) * .5f;
             DrawPart(part.Definition, new WorldTransform(origin + orientation.Rotate(part.Pose.Position), orientation * part.Pose.Orientation, 1), look with { EngineHeat = heat, SkinHeat = skin, Variant = Variant(craft.Loadout, i) });
         }
         if (state is not null) DrawExhaust(session, craft, state, origin, orientation, pressure, body, relative, time);
@@ -161,7 +172,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     internal static PlumeStyle StyleOf(PartDefinition engine) => engine.Kind.ToString() == "SolidBooster" ? PlumeStyle.Solid : engine.Role switch
     {
         EngineRole.Vacuum => PlumeStyle.Hydrolox,
-        EngineRole.HeavyLift => PlumeStyle.Kerolox with { Soot = .5f, Length = 30, Core = new(6.2f, 2.9f, .85f) },
+        EngineRole.HeavyLift => PlumeStyle.Kerolox with { Soot = .34f, Length = 48, Core = new(13f, 6.6f, 2.4f) },
         _ => PlumeStyle.Kerolox,
     };
 
@@ -195,6 +206,12 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         var bells = EngineLayout.Of(part);
         for (int i = 0; i < bells.Count; i++)
             services.Renderer.DrawPlume(new PlumeInstance(origin + orientation.Rotate(new Vec3d(bells[i].X, 0, bells[i].Z)), exhaust, (float)bells[i].ExitRadius * .94f, throttle, expansion, style.Core, seed + i * 131), style);
+        if (bells.Count == 1) return;
+        // A cluster's jets merge a little way down into one broad flame.
+        double spread = 0; foreach (var bell in bells) spread = Math.Max(spread, Math.Sqrt(bell.X * bell.X + bell.Z * bell.Z) + bell.ExitRadius);
+        if (style.Floor > 0 && style.Floor < spread * 3) return;
+        var merged = style with { Core = style.Core * .42f, Edge = style.Edge * .55f, Diamonds = 0, Length = 19, Soot = style.Soot * .5f, Floor = style.Floor > 0 ? style.Floor - (float)(spread * 1.6) : 0 };
+        services.Renderer.DrawPlume(new PlumeInstance(origin + exhaust * (spread * 1.6), exhaust, (float)(spread * .72), throttle, expansion, merged.Core, seed + 977), merged);
     }
 
     /// <summary>Attitude jets that would actually produce the commanded torque or translation.</summary>
@@ -235,11 +252,11 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
 
     public void Dispose()
     {
-        foreach (var model in _models.Values)
+        foreach (var model in _models.Values.Concat(_shapes.Values))
             foreach (var set in new[] { model.Stowed, model.Deployed, model.Moving })
                 if (set is not null) foreach (var section in set) section.Mesh.Dispose();
         foreach (var skin in _skins.Values) skin.Dispose();
-        _models.Clear(); _skins.Clear();
+        _models.Clear(); _shapes.Clear(); _skins.Clear();
     }
 }
 
@@ -256,6 +273,9 @@ internal static class EffectLight
         double t = Math.Clamp(along > 0 ? .55 + .45 * along / (body.Radius * .06) : .55 + clear / .03, 0, 1); return (float)(t * t * (3 - 2 * t));
     }
 
+    /// <summary>The single place effects submit point lights. Colour 1 matches full sunlight close to the lamp.</summary>
+    internal static void Add(SceneRenderer renderer, in Vec3d position, Vector3 color, float reach) => renderer.AddLight(position, color, reach);
+
     /// <summary>Colour of sunlight at a point: white overhead, warm near the horizon, blue-grey after dusk.</summary>
     internal static Vector3 Sun(FlightSession session, CelestialBody body, in Vec3d relative, double time)
     {
@@ -266,6 +286,6 @@ internal static class EffectLight
         return color * (.02f + .98f * day);
     }
 
-    /// <summary>Maps the engine's heat-flux proxy to 0..1: nothing below about 1.2 km/s at 40 km, saturated in a steep orbital entry.</summary>
-    internal static double HeatLevel(double flux) { double t = Math.Clamp((Math.Log10(Math.Max(flux, 1)) - 7.6) / 1.25, 0, 1); return t * t * (3 - 2 * t); }
+    /// <summary>Maps the engine's heat-flux proxy to 0..1: a normal ascent stays near zero, an orbital entry saturates.</summary>
+    internal static double HeatLevel(double flux) { double t = Math.Clamp((Math.Log10(Math.Max(flux, 1)) - 8.15) / .75, 0, 1); return t * t * (3 - 2 * t); }
 }

@@ -34,8 +34,8 @@ internal sealed class FlightVisuals : IDisposable
     /// <param name="alpha">Fraction of a tick elapsed since the last one.</param>
     internal void Draw(FlightSession session, FlightCamera camera, double alpha)
     {
-        Update(session); _complex.Draw(session, camera); float flood = _complex.FloodlightOn(session);
-        foreach (var craft in session.Crafts) { Craft.Draw(session, craft, camera, alpha, flood); EngineLight(session, craft, alpha); }
+        Update(session); _complex.Draw(session, camera);
+        foreach (var craft in session.Crafts) { Craft.Draw(session, craft, camera, alpha); EngineLight(session, craft, alpha); }
         _effects.Draw(session, camera, alpha, session.Paused ? 0 : (alpha - 1) * session.Clock.FixedDeltaTime);
     }
 
@@ -55,13 +55,9 @@ internal sealed class FlightVisuals : IDisposable
         {
             float throttle = Craft.ShownThrottle(craft.VesselName, engine.Part.Id); if (throttle < .02f) continue; double d = PartRules.Diameter(engine.Part.Definition.Bottom);
             float flicker = 1 + .10f * (float)(Math.Sin(time * 61 + d) * .6 + Math.Sin(time * 97.3) * .4);
-            Light(origin + orientation.Rotate(engine.Position - engine.Direction * (d * .9)), CraftVisuals.StyleOf(engine.Part.Definition).Core * (throttle * flicker), (float)(d * 14));
+            EffectLight.Add(_services.Renderer, origin + orientation.Rotate(engine.Position - engine.Direction * (d * 1.4)), CraftVisuals.StyleOf(engine.Part.Definition).Core * (throttle * flicker * .55f), (float)(16 + d * 32));
         }
     }
-
-    /// <summary>The single place a point light is submitted. Until the renderer accepts lights it draws the halo alone.</summary>
-    private void Light(in Vec3d position, Vector3 color, float range) =>
-        _services.Renderer.DrawSprite(new Sprite(position, range * .16f, new Vector4(color * .05f, 1)), SpriteBlend.Additive);
 
     public void Dispose() { _effects.Dispose(); _complex.Dispose(); Craft.Dispose(); }
 }
