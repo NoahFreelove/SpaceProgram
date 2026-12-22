@@ -17,18 +17,24 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
     private static readonly PartCategory[] Categories = Enum.GetValues<PartCategory>();
 
     private readonly IReadOnlyList<PartDefinition> _parts = services.Parts.Parts;
-    private CatalogueQuery? _shown; private IReadOnlyList<PartDefinition> _found = [], _shelf = []; private IReadOnlyList<string> _tags = []; private bool _toTop;
+    private CatalogueQuery? _shown; private IReadOnlyList<PartDefinition> _found = [], _shelf = []; private IReadOnlyList<string> _tags = []; private bool _toTop, _focus;
+    private Vector2 _min, _size; private readonly Dictionary<string, Vector2> _cards = new(StringComparer.Ordinal);
 
     internal CatalogueQuery Query { get; set; } = new(PartCategory.Command);
     /// <summary>Part whose card the pointer is on.</summary>
     internal PartDefinition? Hovered { get; private set; }
 
+    internal bool Contains(Vector2 at) => Kit.Inside(at, _min, _min + _size);
+    internal void FocusSearch() => _focus = true;
+    /// <summary>Middle of a part's card if it is in view, for scripts that work the shelf like a player.</summary>
+    internal Vector2? CardOf(string part) => _cards.TryGetValue(part, out var at) ? at : null;
+
     /// <summary>Returns the part the player has just taken hold of.</summary>
     internal PartDefinition? Draw(Vector2 min, float height, HeldBranch? held)
     {
-        Refresh(); Hovered = null; var size = new Vector2(Width, height); var canvas = Kit.BeginPanel("shelf", min, size); DrawRail(canvas, min, height);
+        Refresh(); Hovered = null; _cards.Clear(); var size = new Vector2(Width, height); (_min, _size) = (min, size); var canvas = Kit.BeginPanel("shelf", min, size); DrawRail(canvas, min, height);
         float x = min.X + Rail + 10, y = min.Y + 10, width = Width - Rail - 20;
-        y = DrawFilters(canvas, x, y, width); var taken = DrawCards(new(x, y), new(width + 4, min.Y + height - y - 8), held is not null);
+        y = DrawFilters(canvas, x, y, width); var taken = DrawCards(new(x, y), new(width + 4, min.Y + height - y - (held is null ? 8 : 52)), held is not null);
         if (held is not null) DrawReturn(canvas, min, size, held);
         Kit.EndPanel(); if (Hovered is { } part && held is null) DrawDetails(part, min.X + Width + 10, ImGui.GetIO().MousePos.Y);
         return taken;
@@ -60,6 +66,7 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
     private float DrawFilters(Canvas canvas, float x, float y, float width)
     {
         string search = Query.Search; ImGui.SetCursorScreenPos(new(x, y)); ImGui.SetNextItemWidth(width); ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(30, (32 - ImGui.GetFontSize()) / 2));
+        if (_focus) { ImGui.SetKeyboardFocusHere(); _focus = false; }
         if (ImGui.InputTextWithHint("##search", $"Search {_parts.Count} parts", ref search, 60)) Query = Query with { Search = search, Category = null, Tag = null };
         ImGui.PopStyleVar(); HangarGlyphs.Draw(canvas, Glyph.Search, new(x + 16, y + 16), 6, Theme.Color(Theme.Dim));
         if (search.Length > 0)
@@ -98,6 +105,7 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
         for (int i = 0; i < _found.Count; i++)
         {
             var at = origin + new Vector2(i % 2 * (width + Gap), i / 2 * (CardHeight + Gap)); if (at.Y > min.Y + size.Y || at.Y + CardHeight < min.Y) continue;
+            _cards[_found[i].Id] = at + new Vector2(width, CardHeight) / 2;
             if (Card(canvas, _found[i], at, new(width, CardHeight), busy)) taken = _found[i];
         }
         if (_found.Count == 0)

@@ -12,7 +12,7 @@ internal enum GameAction
     ToggleSas, ToggleRcs, ToggleGear, ToggleLights, ToggleBrakes, CycleSpeedFrame,
     TranslateForward, TranslateBack, TranslateUp, TranslateDown, TranslateLeft, TranslateRight,
     ToggleMap, NextFocus, WarpUp, WarpDown, WarpStop, Pause, QuickSave, QuickLoad, ToggleHud, Help, Fullscreen,
-    HangarUndo, HangarRedo, HangarSave, HangarOpen, HangarNew, HangarDelete, HangarSymmetry, HangarAngleSnap, HangarFrame,
+    HangarUndo, HangarRedo, HangarSave, HangarOpen, HangarNew, HangarSearch, HangarDelete, HangarSymmetry, HangarAngleSnap, HangarFrame,
     HangarTurnLeft, HangarTurnRight, HangarRaise, HangarLower,
 }
 
@@ -51,7 +51,7 @@ internal sealed class KeyMap
         new(GameAction.HangarFrame, HangarGroup, "Show the whole craft", Key.F) { Hangar = true }, new(GameAction.HangarDelete, HangarGroup, "Throw away", Key.Delete) { Hangar = true },
         new(GameAction.HangarUndo, HangarGroup, "Undo", Key.Z) { Hangar = true, Ctrl = true }, new(GameAction.HangarRedo, HangarGroup, "Redo", Key.Y) { Hangar = true, Ctrl = true },
         new(GameAction.HangarSave, HangarGroup, "Save craft", Key.S) { Hangar = true, Ctrl = true }, new(GameAction.HangarOpen, HangarGroup, "Open craft", Key.O) { Hangar = true, Ctrl = true },
-        new(GameAction.HangarNew, HangarGroup, "New craft", Key.N) { Hangar = true, Ctrl = true },
+        new(GameAction.HangarNew, HangarGroup, "New craft", Key.N) { Hangar = true, Ctrl = true }, new(GameAction.HangarSearch, HangarGroup, "Search the shelf", Key.F) { Hangar = true, Ctrl = true },
     ];
     internal const string HangarGroup = "Hangar";
     /// <summary>Escape always opens and closes menus, so it cannot be assigned.</summary>

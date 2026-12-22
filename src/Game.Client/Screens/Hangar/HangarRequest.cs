@@ -9,9 +9,11 @@ internal sealed record HangarRequest
 {
     /// <summary>Shown at the top left, for example the contract being built for.</summary>
     internal string Title { get; init; } = "Hangar";
-    /// <summary>What stands on the floor to begin with. Null brings back whatever was last worked on.</summary>
+    /// <summary>What stands on the floor to begin with. Null brings back whatever was last worked on in <see cref="Workspace"/>.</summary>
     internal CraftDesign? Design { get; init; }
-    /// <summary>Whether a part may be used, and why not in words for the player. Null allows everything.</summary>
+    /// <summary>Name under which unfinished work is kept between visits. A campaign should use one of its own.</summary>
+    internal string Workspace { get; init; } = "in-progress";
+    /// <summary>Whether a part may be used and, if not, why, in words for the player. Null allows everything.</summary>
     internal Func<PartDefinition, (bool Available, string? Why)>? Availability { get; init; }
     /// <summary>Money to spend. Null hides prices from the top bar and never stops a launch.</summary>
     internal double? Funds { get; init; }

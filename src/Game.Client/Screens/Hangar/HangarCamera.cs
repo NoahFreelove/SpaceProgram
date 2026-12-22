@@ -69,15 +69,23 @@ internal sealed class HangarCamera
         Distance = next;
     }
 
+    /// <summary>Turns the short way round, to within 40 degrees of a direction.</summary>
+    internal void FaceTowards(double yaw)
+    {
+        double off = Math.IEEERemainder(yaw - Yaw, Math.Tau), slack = .7; if (Math.Abs(off) > slack) Yaw += off - Math.Sign(off) * slack;
+    }
+
+    internal void Frame(double bottom, double top, double radius, Vector2 screen) => (Distance, Height) = Fit(bottom, top, radius, screen);
+
     /// <summary>Fits a span of heights and a width into the free part of the window.</summary>
-    internal void Frame(double bottom, double top, double radius, Vector2 screen)
+    internal (double Distance, double Height) Fit(double bottom, double top, double radius, Vector2 screen)
     {
         double tan = Math.Tan(FieldOfView / 2), free = Math.Max(.2, 1 - (Margins.Top + Margins.Bottom) / screen.Y);
         double wide = Math.Max(.15, (screen.X - Margins.Left - Margins.Right) / screen.Y);
         double tall = Math.Max(top - bottom, 1.2);
-        Distance = Math.Clamp(Math.Max(tall * .5 / (tan * free * .88), radius / (tan * wide * .8)) + radius, Nearest + 1.5, Farthest);
+        double distance = Math.Clamp(Math.Max(tall * .5 / (tan * free * .88), radius / (tan * wide * .8)) + radius, Nearest + 1.5, Farthest);
         // The free area is not centred when the bars above and below differ in height.
-        Height = (top + bottom) / 2 + Distance * tan * (Margins.Top - Margins.Bottom) / screen.Y;
+        return (distance, (top + bottom) / 2 + distance * tan * (Margins.Top - Margins.Bottom) / screen.Y);
     }
 
     internal void Update(double seconds, Vector2 screen)

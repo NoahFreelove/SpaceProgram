@@ -54,6 +54,9 @@ internal sealed partial class HangarBench
     /// <summary>Node under the pointer while the hand is empty.</summary>
     internal string? Hovered { get; private set; }
 
+    /// <summary>Length of the longest part put down last, metres.</summary>
+    internal double LastPlacedSize { get; private set; }
+
     internal event Action<HangarCue>? Cue;
     /// <summary>Something to tell the player in words. True for a complaint.</summary>
     internal event Action<string, bool>? Said;
@@ -70,7 +73,7 @@ internal sealed partial class HangarBench
         if (_left == Grip.Turning) Camera.Turn(moved, Sensitivity, InvertCamera);
         if (released) Release(pointer);
         LookAround(pointer, moved, lens);
-        Camera.Update(seconds, Screen); Rise(seconds);
+        KeepInView(); Camera.Update(seconds, Screen); Rise(seconds);
         lens = Lens; Find(pointer, lens); Follow(pointer, lens, seconds);
         _last = pointer;
     }
@@ -97,11 +100,11 @@ internal sealed partial class HangarBench
         if (started) { _right = pointer.OverPanel ? Grip.None : pointer.Middle || pointer.Shift ? Grip.Sliding : Grip.Pressed; _pressedAt = pointer.At; }
         if (_right == Grip.Pressed && turning && Vector2.Distance(pointer.At, _pressedAt) > DragStart) _right = Grip.Turning;
         if (_right == Grip.Turning) Camera.Turn(moved, Sensitivity, InvertCamera);
-        if (_right == Grip.Sliding) Camera.Slide(moved.Y / lens.UnitsPerMetre(Vec3d.UnitY * Camera.Height), Ceiling);
+        if (_right == Grip.Sliding) Slide(moved.Y / lens.UnitsPerMetre(Vec3d.UnitY * Camera.Height));
         if (!turning && _right != Grip.None) { if (_right == Grip.Pressed) RightClick(pointer, lens); _right = Grip.None; }
         if (pointer.Wheel == 0 || pointer.OverPanel) return;
-        if (pointer.Shift) Camera.Slide(pointer.Wheel * Camera.Distance * .08, Ceiling);
-        else Camera.Zoom(pointer.Wheel, PartPicking.OnFacingPlane(lens.Through(pointer.At), Vec3d.UnitY * Camera.Height, lens.Forward).Y, Ceiling);
+        if (pointer.Shift) { Slide(pointer.Wheel * Camera.Distance * .08); return; }
+        Camera.Zoom(pointer.Wheel, PartPicking.OnFacingPlane(lens.Through(pointer.At), Vec3d.UnitY * Camera.Height, lens.Forward).Y, Ceiling); _viewChosen = !ShowsAll;
     }
     private void RightClick(in HangarPointer pointer, in HangarLens lens)
     {
@@ -144,7 +147,7 @@ internal sealed partial class HangarBench
             var result = Editor.SetDown(held, Snap.Where!); if (!result.Ok) { Complain(result.Message); return; }
             var again = pointer.Shift && Snap.Where!.Parent is not null ? Editor.Copy(result.Id!) : null;
             Vec3d from = Snap.Where!.At switch { DesignSocket.Bottom => -Vec3d.UnitY, DesignSocket.Top => Vec3d.UnitY, _ => Vec3d.UnitX };
-            Release(); Rebuild(); Settle(result.Id!, from); Cue?.Invoke(HangarCue.Place); if (again is not null) Hold(again);
+            Release(); Rebuild(); Settle(result.Id!, from); LastPlacedSize = held.Parts.Max(p => PartDimensions.Height(_parts.Find(p.Part)!)); Cue?.Invoke(HangarCue.Place); if (again is not null) Hold(again);
         }
         else if (Snap.Refusal is { } why) Complain(why);
         else if (Editor.Design.Parts.Count == 0 || NearCraft(pointer.At)) Complain("Nothing to attach to here. Bring it to a lit joint, or to the side of a tank.");
@@ -168,9 +171,13 @@ internal sealed partial class HangarBench
         if (lost) Said?.Invoke($"{name}{(more > 0 ? $" and {more} more" : "")} removed. Undo brings {(more > 0 ? "them" : "it")} back.", false);
     }
 
-    internal void CycleSymmetry(int step)
+    /// <summary>Takes a part and everything attached to it off the craft for good.</summary>
+    internal void Remove(string node) { if (Held is not null) Cancel(); Hovered = node; Discard(); }
+
+    internal void CycleSymmetry(int step) => SetSymmetry(Symmetries[(Array.IndexOf(Symmetries, Symmetry) + step + Symmetries.Length) % Symmetries.Length]);
+    internal void SetSymmetry(int copies)
     {
-        int at = Array.IndexOf(Symmetries, Symmetry); Symmetry = Symmetries[(at + step + Symmetries.Length) % Symmetries.Length];
+        Symmetry = copies;
         if (_pinned is { } pin) _pinned = pin with { Where = pin.Where with { Symmetry = Symmetry } };
         Cue?.Invoke(HangarCue.Adjust);
     }

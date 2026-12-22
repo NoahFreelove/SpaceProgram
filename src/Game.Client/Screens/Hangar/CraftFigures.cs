@@ -27,7 +27,10 @@ internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyLi
         bool thin = vacuum || !ground.HasAir; var plan = StagePlanner.Plan(craft, ground.Gravity);
         var stages = plan.Select(s => new StageFigures(DesignIndex(craft, s.Index), thin ? s.DeltaVVacuum : s.DeltaVSeaLevel, ground.HasAir && !vacuum ? s.TwrSeaLevel : s.TwrVacuum, s.BurnSeconds)).ToArray();
         var first = plan.FirstOrDefault(s => s.ThrustVacuum > 0);
-        return new(stages.Sum(s => s.DeltaV), first is null ? 0 : ground.HasAir ? first.TwrSeaLevel : first.TwrVacuum, stages);
+        double launch = first is null ? 0 : ground.HasAir ? first.TwrSeaLevel : first.TwrVacuum;
+        // The first engines to burn do so on the ground, whatever air the rest is reckoned for.
+        if (first is not null) stages = stages.Select(s => s.Index == DesignIndex(craft, first.Index) ? s with { Twr = launch } : s).ToArray();
+        return new(stages.Sum(s => s.DeltaV), launch, stages);
     }
     private static int DesignIndex(CraftAssembly craft, int stage) =>
         stage < 0 ? -1 : int.TryParse(craft.Blueprint.Stages[stage].Id.AsSpan(craft.Blueprint.Stages[stage].Id.LastIndexOf('-') + 1), CultureInfo.InvariantCulture, out int n) ? n - 1 : stage;

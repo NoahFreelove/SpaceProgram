@@ -81,6 +81,8 @@ internal sealed partial class HangarBench
     {
         if (Held is null) { HeldParts = []; return; }
         var model = Model(Snap.Where?.At ?? DesignSocket.Side); IReadOnlyList<PartPose> joints = Snap.Where is { } where ? model.Joints(Placed, where, Snap.Instance) : [];
+        // Nothing makes room below the floor for a part that does not fit there; it stays in the hand, where it can be seen.
+        if (joints.Count > 0 && !Snap.Fits && joints[0].Position.Y + model.Low < -.05) joints = [];
         var (position, orientation) = joints.Count > 0 ? (joints[0].Position, joints[0].Orientation) : Floating(model, pointer.At, lens);
         double k = 1 - Math.Exp(-seconds * (joints.Count > 0 ? 34 : 26));
         if (_floating is { } now) { position = Vec3d.Lerp(now.Position, position, k); orientation = QuatD.Slerp(now.Orientation, orientation, k); }
@@ -116,10 +118,28 @@ internal sealed partial class HangarBench
 
     // ---- view --------------------------------------------------------------
 
+    // The player has moved in on something and should be left there.
+    private bool _viewChosen;
+
+    /// <summary>What there is to see: the craft where the hoist is taking it, with room for whatever goes underneath.</summary>
+    private (double Top, double Radius) Subject => Placed.Count == 0 ? (4.4, 2) : (TopOfCraft - Lift + Clearance(), Math.Max(1, RadiusOfCraft));
+    private bool ShowsAll { get { var (top, radius) = Subject; return Camera.Distance >= Camera.Fit(0, top, radius, Screen).Distance * .97; } }
+
     /// <summary>Shows the whole craft.</summary>
-    internal void FrameAll()
+    internal void FrameAll() { var (top, radius) = Subject; Camera.Frame(0, top, radius, Screen); _viewChosen = false; }
+
+    /// <summary>Steps back when the craft outgrows the view. It never moves in by itself.</summary>
+    private void KeepInView() { if (!_viewChosen && !ShowsAll) FrameAll(); }
+
+    internal void Slide(double metres) { Camera.Slide(metres, Ceiling); _viewChosen = true; }
+
+    /// <summary>Brings one part to the middle of the view, near enough to see it well.</summary>
+    internal void LookAt(string node)
     {
-        if (Placed.Count == 0) Camera.Frame(0, 4.4, 2, Screen);
-        else Camera.Frame(0, TopOfCraft - Lift, Math.Max(1, RadiusOfCraft), Screen);
+        if (Placed.FirstOrDefault(p => p.Node == node) is not { Part: { } part } placed) return;
+        double size = Math.Max(1.5, PartBounds.Reach(part) * 4 + RadiusOfCraft); Vec3d middle = placed.Middle - Vec3d.UnitY * Lift;
+        double tan = Math.Tan(HangarCamera.FieldOfView / 2); Camera.Distance = Math.Min(Camera.Distance, size / tan); Camera.Height = middle.Y; _viewChosen = true;
+        // Something on the far side is brought round to the front.
+        if (Math.Sqrt(middle.X * middle.X + middle.Z * middle.Z) > .3) Camera.FaceTowards(Math.Atan2(middle.X, middle.Z));
     }
 }

@@ -18,16 +18,21 @@ internal sealed record CraftEntry(string Name, CraftDesign? Design, string? File
     internal bool Stock => File is null;
 }
 
+/// <summary>A design on the bench together with where it is kept.</summary>
+/// <param name="File">File it was last saved to or opened from; null when it has none yet.</param>
+/// <param name="Changed">Whether there is anything in it that the file does not have.</param>
+internal sealed record CraftWork(CraftDesign Design, string? File = null, bool Changed = false);
+
 /// <summary>The player's own designs, one plain JSON file each, next to the ready-made ones from content packs.</summary>
 /// <remarks>A craft file has the same format as <c>content/*/crafts</c>, so a good design can be shared as a mod as it is.</remarks>
 internal sealed class CraftLibrary(string directory, ContentDatabase content)
 {
-    private sealed record Draft(CraftDesign Design, string? File, bool Changed);
     // The leading dot keeps work in progress out of the browser.
-    private string DraftPath => Path.Combine(directory, ".in-progress.json");
+    private string DraftPath(string slot) => Path.Combine(directory, $".{FileFor(slot)}.json");
 
     internal IReadOnlyList<CraftEntry> Own() => !Directory.Exists(directory) ? [] :
-        Directory.EnumerateFiles(directory, "*.json").Where(p => !Path.GetFileName(p).StartsWith('.')).Select(Read).OrderByDescending(e => e.Written).ToArray();
+        Directory.EnumerateFiles(directory, "*.json").Where(p => !Path.GetFileName(p).StartsWith('.')).Select(Read)
+            .OrderBy(e => e.Problem is not null).ThenByDescending(e => e.Written).ToArray();
     internal IReadOnlyList<CraftEntry> Stock() => PartCatalog.StockCrafts(content).Select(d => new CraftEntry(d.Name, d)).ToArray();
 
     /// <summary>The file a craft of this name is kept in.</summary>
@@ -42,15 +47,20 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
     /// <summary>Writes a craft under its own name, replacing any earlier version, and returns the file's name.</summary>
     internal string Save(CraftDesign design)
     {
-        string file = FileFor(design.Name); UserPaths.WriteAtomically(PathOf(file), JsonSerializer.Serialize(design with { Id = file }, GameJson.Indented)); return file;
+        string file = FileFor(design.Name);
+        UserPaths.WriteAtomically(PathOf(file), JsonSerializer.Serialize(design with { Id = file }, GameJson.Indented)); return file;
     }
     internal void Delete(CraftEntry entry) { if (entry.File is not null) File.Delete(PathOf(entry.File)); }
 
     /// <summary>Keeps the current work so that a crash, a launch or a change of mind loses nothing.</summary>
-    internal void SaveDraft(CraftDesign design, string? file, bool changed) => UserPaths.WriteAtomically(DraftPath, JsonSerializer.Serialize(new Draft(design, file, changed), GameJson.Options));
-    internal (CraftDesign Design, string? File, bool Changed)? LoadDraft()
+    internal void SaveDraft(string slot, CraftWork work) => UserPaths.WriteAtomically(DraftPath(slot), JsonSerializer.Serialize(work, GameJson.Options));
+    internal CraftWork? LoadDraft(string slot)
     {
-        try { return File.Exists(DraftPath) && JsonSerializer.Deserialize<Draft>(File.ReadAllText(DraftPath), GameJson.Options) is { Design.Parts: not null } d ? (d.Design, d.File, d.Changed) : null; }
+        try
+        {
+            string path = DraftPath(slot); if (!File.Exists(path)) return null;
+            return JsonSerializer.Deserialize<CraftWork>(File.ReadAllText(path), GameJson.Options) is { Design: { Parts: not null, Name: not null } } work ? work : null;
+        }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
 

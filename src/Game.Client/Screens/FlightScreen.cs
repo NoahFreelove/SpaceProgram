@@ -21,6 +21,8 @@ internal sealed class FlightScreen : IScreen
     internal FlightHud Hud { get; }
     internal OverlayStack Overlays { get; }
     internal bool MapOpen { get; private set; }
+    /// <summary>Takes the craft back to where it was built; null when it did not come from there.</summary>
+    internal Action? ReturnToHangar { get; init; }
 
     internal FlightScreen(GameServices services, FlightSession session)
     {

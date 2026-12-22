@@ -23,6 +23,8 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     /// <summary>Part whose picture or problem the pointer is on, for lighting it up in the hall.</summary>
     internal string? Hovered { get; private set; }
     internal bool Dragging => _dragging;
+    /// <summary>Where the stages lie on the screen, top one first.</summary>
+    internal IReadOnlyList<StageCard> Cards => _cards;
     /// <summary>Asked to look at a part.</summary>
     internal Action<string>? Show { get; set; }
 
@@ -50,15 +52,15 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         var stats = bench.Editor.Stats; var next = bench.Foreseen; var figures = Figures;
         canvas.Label(new(x, y + 2), "Delta-v", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(x + width - 150, y - 2)); _vacuum = Kit.Segmented("air", Airs, _vacuum ? 0 : 1, 150, 24) == 0;
         string total = figures is null ? "0" : figures.DeltaV.ToString("N0", CultureInfo.InvariantCulture); float end = canvas.Text(Fonts.Big, new(x, y + 39), total, Theme.Color(Theme.Text), new(0, .5f)); canvas.Text(Fonts.Small, new(end + 6, y + 44), "m/s", Theme.Color(Theme.Dim), new(0, .5f));
-        if (stats is not null && next is not null) Change(canvas, new(x + width, y + 41), (_vacuum ? next.DeltaVVacuum - stats.DeltaVVacuum : next.DeltaVSeaLevel - stats.DeltaVSeaLevel), "N0", "", Fonts.Number, true);
+        if (stats is not null && next is not null) Change(canvas, new(x + width, y + 41), (_vacuum ? next.DeltaVVacuum - stats.DeltaVVacuum : next.DeltaVSeaLevel - stats.DeltaVSeaLevel));
         y += 64; float cell = width / 4;
-        void Figure(int i, string label, string value, double change, string format, double scale = 1)
+        void Figure(int i, string label, string value, double change, Func<double, string> say)
         {
             var at = new Vector2(x + cell * i, y); canvas.Label(at, label, Theme.Color(Theme.Faint)); canvas.Text(Fonts.Strong, at + new Vector2(0, 20), value, Theme.Color(Theme.Text), new(0, .5f));
-            if (next is not null && Math.Abs(change) * scale >= .05) Change(canvas, at + new Vector2(0, 36), change * scale, format, "", Fonts.Label, null);
+            if (next is not null && Math.Abs(change) >= .05) canvas.Text(Fonts.Label, at + new Vector2(0, 36), (change > 0 ? "+" : "−") + say(Math.Abs(change)), Theme.Color(Theme.Accent), new(0, .5f));
         }
-        Figure(0, "Mass", stats is null ? "0" : Format.Mass(stats.MassKg), (next?.MassKg ?? 0) - (stats?.MassKg ?? 0), "N1", .001); Figure(1, "Height", stats is null ? "0" : PartFacts.Metres(stats.HeightMeters), (next?.HeightMeters ?? 0) - (stats?.HeightMeters ?? 0), "N1");
-        Figure(2, "Parts", bench.Placed.Count.ToString(CultureInfo.InvariantCulture), (next?.PartCount ?? 0) - (stats?.PartCount ?? 0), "N0"); Figure(3, "Cost", stats is null ? "0" : PartFacts.Money(stats.Cost), (next?.Cost ?? 0) - (stats?.Cost ?? 0), "N0");
+        Figure(0, "Mass", stats is null ? "0" : Format.Mass(stats.MassKg), (next?.MassKg ?? 0) - (stats?.MassKg ?? 0), Format.Mass); Figure(1, "Height", stats is null ? "0" : PartFacts.Metres(stats.HeightMeters), (next?.HeightMeters ?? 0) - (stats?.HeightMeters ?? 0), PartFacts.Metres);
+        Figure(2, "Parts", bench.Placed.Count.ToString(CultureInfo.InvariantCulture), (next?.PartCount ?? 0) - (stats?.PartCount ?? 0), PartFacts.Money); Figure(3, "Cost", stats is null ? "0" : PartFacts.Money(stats.Cost), (next?.Cost ?? 0) - (stats?.Cost ?? 0), PartFacts.Money);
         y += 48; canvas.Rule(new(x, y), width, Theme.Color(Theme.Line)); y += 9;
         // Thrust against weight wherever it is meant to stand.
         string place = Ground.Name; float wide = Fonts.Strong.Width(place) + 24; bool open = Kit.Hit("place", new(x - 4, y), new(wide + 6, 26), out _, out float glow, "Choose where it lifts off"); if (open) _places = !_places;
@@ -72,11 +74,11 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         return y + 8;
     }
 
-    /// <param name="good">Whether more is better; null when it is neither.</param>
-    private static void Change(Canvas canvas, Vector2 at, double by, string format, string unit, UiFont font, bool? good)
+    /// <summary>What placing the held part would do to the delta-v.</summary>
+    private static void Change(Canvas canvas, Vector2 at, double by)
     {
-        if (Math.Abs(by) < .05) return; var color = good is null ? Theme.Accent : by > 0 == good ? Theme.Good : Theme.Danger;
-        canvas.Text(font, at, (by > 0 ? "+" : "−") + Math.Abs(by).ToString(format, CultureInfo.InvariantCulture) + unit, Theme.Color(color), new(good is null ? 0 : 1, .5f));
+        if (Math.Abs(by) < .5) return;
+        canvas.Text(Fonts.Number, at, (by > 0 ? "+" : "−") + Math.Abs(by).ToString("N0", CultureInfo.InvariantCulture), Theme.Color(by > 0 ? Theme.Good : Theme.Danger), new(1, .5f));
     }
     private static Vector4 TwrColor(double twr) => twr <= 0 ? Theme.Faint : twr < 1 ? Theme.Danger : twr < 1.15 ? Theme.Warning : Theme.Text;
 
@@ -153,7 +155,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     private string Purpose(IReadOnlyList<string> items)
     {
         var kinds = items.Select(i => bench.Editor.Design.Find(i) is { } n ? parts.Find(n.Part) : null).OfType<PartDefinition>().ToArray(); if (kinds.Length == 0) return "Empty";
-        if (kinds.Any(k => k.HasEngine)) return "Lights an engine"; if (kinds.Any(k => k.Parachute is not null)) return "Opens parachutes"; return kinds.Any(k => k.Fairing is not null) ? "Drops the fairing" : "Lets go";
+        if (kinds.Any(k => k.HasEngine)) return "Lights an engine"; if (kinds.Any(k => k.Parachute is not null)) return "Opens parachutes"; return kinds.Any(k => k.Fairing is not null) ? "Drops the fairing" : "Separates";
     }
 
     private void Merge(int index) => bench.Edit(e =>
