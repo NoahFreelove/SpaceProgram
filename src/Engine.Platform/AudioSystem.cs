@@ -33,6 +33,7 @@ public sealed unsafe class AudioSystem : IDisposable
     private readonly Context* _context;
     private readonly List<Sound> _sounds = new();
     private readonly List<AudioSource> _sources = new();
+    private readonly List<AudioStream> _streams = new();
 
     private Vec3d _listenerPosition = Vec3d.Zero;
     private Vec3d _listenerVelocity = Vec3d.Zero;
@@ -231,6 +232,28 @@ public sealed unsafe class AudioSystem : IDisposable
     }
 
     /// <summary>
+    /// Starts an endless stream whose samples come from <paramref name="fill"/>
+    /// on a dedicated thread. On a silent system nothing is ever requested.
+    /// </summary>
+    /// <param name="sampleRate">Frames per second.</param>
+    /// <param name="channelCount">1 or 2.</param>
+    /// <param name="fill">Fills one block of interleaved samples.</param>
+    /// <param name="framesPerBuffer">Block size; smaller means less latency and more wake-ups.</param>
+    /// <param name="bufferCount">Blocks queued ahead, at least 2.</param>
+    public AudioStream CreateStream(int sampleRate, int channelCount, AudioStreamFill fill, int framesPerBuffer = 512, int bufferCount = 6)
+    {
+        ArgumentNullException.ThrowIfNull(fill);
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(sampleRate);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(framesPerBuffer);
+        ArgumentOutOfRangeException.ThrowIfLessThan(bufferCount, 2);
+        if (channelCount is not (1 or 2)) throw new ArgumentOutOfRangeException(nameof(channelCount), channelCount, "must be 1 or 2");
+        var stream = new AudioStream(this, sampleRate, channelCount, framesPerBuffer, bufferCount, fill);
+        _streams.Add(stream);
+        return stream;
+    }
+
+    /// <summary>
     /// Places the ear in the world. Forward and up are normalized and
     /// orthogonalized in double (<see cref="AudioScene.ListenerOrientation"/>);
     /// the velocity is used only as the reference for source doppler.
@@ -300,11 +323,16 @@ public sealed unsafe class AudioSystem : IDisposable
 
     internal void Forget(AudioSource source) => _sources.Remove(source);
 
+    internal void Forget(AudioStream stream) => _streams.Remove(stream);
+
     /// <summary>Stops and releases every source and sound, then closes the
     /// device.</summary>
     public void Dispose()
     {
         if (_disposed) return;
+        // Streams first, while the context is still usable: each owns a thread
+        // that must have left AL before the device goes away.
+        foreach (AudioStream stream in _streams.ToArray()) stream.Dispose();
         _disposed = true;
 
         foreach (AudioSource source in _sources.ToArray()) source.Dispose();

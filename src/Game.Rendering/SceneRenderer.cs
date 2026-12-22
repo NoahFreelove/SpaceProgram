@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Engine.Core;
 using Engine.Rendering;
 using Silk.NET.OpenGL;
@@ -8,101 +9,163 @@ using Silk.NET.OpenGL;
 namespace Game.Rendering;
 
 /// <summary>
-/// Draws the game world. Submission order does not matter: opaque geometry is
-/// drawn as submitted, transparent work is queued and composited in
-/// <see cref="EndFrame"/>.
+/// Draws the game world. Submission order does not matter: everything is queued
+/// and drawn in <see cref="EndFrame"/>.
 /// </summary>
-/// <remarks>First version: a thin layer over <see cref="ForwardRenderer"/> so the
-/// rest of the game can be built against a stable API. The public surface is the
-/// contract; everything behind it may be replaced.</remarks>
+/// <remarks>
+/// <para>Forward rendering into a multisampled half-float target with reversed-Z depth, then
+/// resolve, metering, bloom and film tone mapping into the window. Air is applied by each surface
+/// to itself and by one shell per planet for the background, so silhouettes stay clean with MSAA.</para>
+/// <para>World positions become floats only through <see cref="CameraRelative"/>. Radiance 1 is a white
+/// matte surface facing the sun at Terra's distance.</para>
+/// </remarks>
 public sealed partial class SceneRenderer : IDisposable
 {
     private readonly GL _gl;
-    private readonly ForwardRenderer _forward;
-    private readonly Mesh _sphere;
-    private readonly Dictionary<string, (LodSphereRenderer Lod, long Generation, double Radius)> _surfaces = new(StringComparer.Ordinal);
+    private readonly GpuTimers _timers;
     private readonly List<(Sprite Sprite, SpriteBlend Blend)> _sprites = [];
     private readonly List<PlumeInstance> _plumes = [];
-    private readonly Vector3[] _one = new Vector3[1];
+    private readonly List<(Mesh Mesh, SurfaceMaterial Material, WorldTransform Transform)> _meshes = [];
+    private readonly List<PlanetInstance> _planets = [];
+    private readonly List<(Vec3d Position, Vector3 Color, float Radius)> _lights = [];
+    private readonly ConditionalWeakTable<Mesh, MeshBounds> _bounds = [];
+    private sealed record MeshBounds(Vector3 Center, float Radius);
     private SceneView _view;
+    private Matrix4x4 _viewMatrix, _projection, _viewProjection;
+    private int _drawCalls, _triangles;
+    private RenderQuality _quality = RenderQuality.High;
 
     public SceneRenderer(GL gl, int framebufferWidth, int framebufferHeight)
     {
-        _gl = gl; _forward = new(gl, framebufferWidth, framebufferHeight, 4);
-        _sphere = _forward.CreateMesh(MeshGenerators.UvSphere(64, 32));
-        _forward.SetStarfield(new StarfieldOptions(20261002, 6000));
-        Height = framebufferHeight; Width = framebufferWidth;
-        InitPlumes(); InitSprites();
+        if (Environment.GetEnvironmentVariable("SPACE_GL_DEBUG") == "1") EnableDebugOutput(gl);
+        _gl = gl; _timers = new(gl); Width = Math.Max(1, framebufferWidth); Height = Math.Max(1, framebufferHeight);
+        gl.ClipControl(ClipControlOrigin.LowerLeft, ClipControlDepth.ZeroToOne);
+        gl.Enable(EnableCap.TextureCubeMapSeamless); gl.Enable(EnableCap.ProgramPointSize); gl.FrontFace(FrontFaceDirection.Ccw); gl.CullFace(TriangleFace.Back);
+        CreateFrameResources(); CreateWorldResources(); CreateCraftResources(); CreateLineResources(); CreateTargets(); InitPlumes(); InitSprites();
+        _viewMatrix = _projection = _viewProjection = Matrix4x4.Identity;
+        ResetState(); gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
     }
 
+    /// <summary>Prints driver errors with the call stack that caused them.</summary>
+    private static unsafe void EnableDebugOutput(GL gl)
+    {
+        gl.Enable(EnableCap.DebugOutput); gl.Enable(EnableCap.DebugOutputSynchronous);
+        gl.DebugMessageCallback((_, type, _, _, _, message, _) => { if (type is GLEnum.DebugTypeError) Console.Error.WriteLine($"GL: {Silk.NET.Core.Native.SilkMarshal.PtrToString(message)}\n{Environment.StackTrace}"); }, null);
+    }
+
+    /// <summary>Name of the GPU actually in use, which on a hybrid Linux machine is often not the fast one.</summary>
+    public string DeviceName => _gl.GetStringS(StringName.Renderer);
     public int Width { get; private set; }
     public int Height { get; private set; }
-    public RendererStats Stats => _forward.Stats;
-    public Mesh CreateMesh(MeshData data) => _forward.CreateMesh(data);
-    public Texture2D CreateTexture(TextureData data) => _forward.CreateTexture(data);
-    public void Resize(int width, int height) { Width = Math.Max(1, width); Height = Math.Max(1, height); _forward.Resize(Width, Height); }
+    public RendererStats Stats => new(_drawCalls, _triangles);
+    /// <summary>Terrain tiles currently held on the GPU, over all bodies.</summary>
+    public int ResidentTiles { get { int sum = 0; foreach (var s in _surfaces.Values) sum += s.Surface.Resident; return sum; } }
+
+    /// <summary>Cost against looks; may be changed between frames.</summary>
+    public RenderQuality Quality { get => _quality; set { if (value == _quality) return; _quality = value; CreateTargets(); } }
+
+    /// <summary>A sensible first setting for this GPU. Never applied by itself, so captures look the same everywhere.</summary>
+    public RenderQuality SuggestedQuality => SuggestQuality(DeviceName);
+    internal static RenderQuality SuggestQuality(string device)
+    {
+        bool Has(string part) => device.Contains(part, StringComparison.OrdinalIgnoreCase);
+        if (Has("llvmpipe") || Has("softpipe") || Has("Intel") && !Has("Arc")) return RenderQuality.Low;
+        return Has("Radeon Graphics") || Has("Vega") || Has("Intel") ? RenderQuality.Medium : RenderQuality.High;
+    }
+
+    /// <summary>Turns on GPU timing of every pass.</summary>
+    public bool TimingsEnabled { get => _timers.Enabled; set => _timers.Enabled = value; }
+    /// <summary>Smoothed GPU milliseconds per pass, a few frames old. Empty until <see cref="TimingsEnabled"/> is set.</summary>
+    public IReadOnlyList<PassTiming> Timings => _timers.Read();
+
+    public Mesh CreateMesh(MeshData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        Vector3 min = new(float.MaxValue), max = new(float.MinValue); foreach (var p in data.Positions) { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+        var center = (min + max) / 2; float radius = 0; foreach (var p in data.Positions) radius = Math.Max(radius, (p - center).LengthSquared());
+        var mesh = new Mesh(_gl, data); _bounds.Add(mesh, new(center, MathF.Sqrt(radius))); return mesh;
+    }
+    public Texture2D CreateTexture(TextureData data) => new(_gl, data);
+
+    public void Resize(int width, int height)
+    {
+        width = Math.Max(1, width); height = Math.Max(1, height); if (width == Width && height == Height) return;
+        Width = width; Height = height; CreateTargets();
+    }
 
     public void BeginFrame(in SceneView view)
     {
-        _view = view; _sprites.Clear(); _plumes.Clear();
-        _forward.BeginFrame(new FrameContext(view.Camera, view.SunPosition));
+        _view = view; _sprites.Clear(); _plumes.Clear(); _meshes.Clear(); _planets.Clear(); _lights.Clear(); ClearLines(); _drawCalls = _triangles = 0;
+        _viewMatrix = RenderMath.BuildViewMatrix(view.Camera.WorldOrientation);
+        _projection = RenderMath.BuildInfiniteReversedZProjection(view.Camera.VerticalFovRadians, (double)Width / Height, view.Camera.NearPlaneMeters);
+        _viewProjection = _viewMatrix * _projection;
     }
 
-    public void DrawMesh(Mesh mesh, in SurfaceMaterial material, in WorldTransform transform)
-    {
-        var color = material.BaseColor + new Vector4(material.Emissive, 0) + new Vector4(1, .35f, .1f, 0) * material.Heat;
-        _forward.Draw(mesh, material.Emissive != Vector3.Zero ? Material.Unlit(color) : Material.Lambert(color) with { Albedo = material.Albedo }, transform);
-    }
-
-    public void DrawPlanet(in PlanetInstance planet)
-    {
-        var a = planet.Appearance;
-        var color = new Vector4(a.Ocean is { } o ? o.DeepColor[0] : a.MidColor[0], a.Ocean is { } p ? p.DeepColor[1] : a.MidColor[1], a.Ocean is { } q ? q.DeepColor[2] : a.MidColor[2], 1);
-        if (a.Kind == PlanetKind.Star || (planet.Position - _view.Camera.WorldPosition).Length > planet.Radius * 50)
-        {
-            _forward.Draw(_sphere, a.Kind == PlanetKind.Star ? Material.Unlit(new(1, .95f, .85f, 1)) : Material.Lambert(color), new WorldTransform(planet.Position, planet.Orientation, planet.Radius));
-            return;
-        }
-        if (!_surfaces.TryGetValue(planet.Name, out var surface) || surface.Generation != planet.SurfaceGeneration || surface.Radius != planet.Radius)
-        {
-            surface.Lod?.Dispose();
-            var geometry = planet.HeightAt is null || planet.HeightAmplitude == 0 ? new LodSphereGeometry(planet.Radius)
-                : new LodSphereGeometry(planet.Radius, heightFunction: planet.HeightAt, heightAmplitude: planet.HeightAmplitude);
-            _surfaces[planet.Name] = surface = (new LodSphereRenderer(_forward, geometry), planet.SurfaceGeneration, planet.Radius);
-        }
-        surface.Lod.Draw(planet.Position, planet.Orientation, _view.Camera.WorldPosition, Height / _view.Camera.VerticalFovRadians,
-            Material.LambertSurface(color, planet.Radius, .06f));
-    }
-
-    public void DrawLine(ReadOnlySpan<Vec3d> points, Vector4 color, bool closed = false) => _forward.DrawPolyline(points, color, closed);
+    public void DrawMesh(Mesh mesh, in SurfaceMaterial material, in WorldTransform transform) => _meshes.Add((mesh, material, transform));
+    public void DrawPlanet(in PlanetInstance planet) => _planets.Add(planet);
     public void DrawSprite(in Sprite sprite, SpriteBlend blend = SpriteBlend.Alpha) => _sprites.Add((sprite, blend));
     public void DrawPlume(in PlumeInstance plume) => _plumes.Add(plume);
-    /// <summary>Point light for this frame. This placeholder pipeline ignores it.</summary>
-    public void AddLight(in Vec3d position, Vector3 color, float radius) { }
+
+    /// <summary>Adds a point light for this frame, such as an engine or a lamp. It lights craft and ground but casts no shadow.</summary>
+    /// <param name="color">Radiance given to a facing white surface close to the light; 1 matches full sunlight.</param>
+    /// <param name="radius">Distance in metres at which the light has faded to nothing.</param>
+    /// <remarks>Only the 16 nearest lights are used.</remarks>
+    public void AddLight(in Vec3d position, Vector3 color, float radius) { if (radius > 0 && color != Vector3.Zero) _lights.Add((position, color, radius)); }
 
     /// <summary>Framebuffer pixel (origin top-left) of a world point; false when behind the camera.</summary>
-    public bool TryProject(in Vec3d world, out Vector2 pixel) => _forward.TryProjectToScreen(world, out pixel);
+    public bool TryProject(in Vec3d world, out Vector2 pixel)
+    {
+        pixel = default;
+        if (!RenderMath.TryProjectToNdc(CameraRelative.ToRenderPosition(world, _view.Camera.WorldPosition), _viewMatrix, _projection, out var ndc)) return false;
+        pixel = new((ndc.X + 1) * .5f * Width, (1 - ndc.Y) * .5f * Height); return true;
+    }
 
-    /// <summary>Composites queued transparent work, resolves to the window and leaves state ready for UI.</summary>
+    /// <summary>Renders everything queued, tone maps it into the window and leaves state ready for UI.</summary>
     public void EndFrame()
     {
-        RenderPlumes(); RenderSprites();
-        _forward.EndFrame();
+        _timers.NextFrame(); ResetState();
+        PrepareFrame();
+        _timers.Begin("shadows"); RenderCraftShadows();
+        _timers.Begin("environment"); RenderEnvironment();
+        _scene.Bind(); _gl.DepthMask(true); _gl.ClearColor(0, 0, 0, 1); _gl.ClearDepth(0); _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        _timers.Begin("craft"); RenderMeshes(translucent: false);
+        _timers.Begin("surfaces"); RenderSurfaces();
+        _timers.Begin("sky"); RenderBackground();
+        RenderAir();
+        _timers.Begin("effects"); RenderMeshes(translucent: true); RenderLines();
+        ResetState(); RenderPlumes(); ResetState(); RenderSprites(); ResetState();
+        RenderPost();
+        _timers.End(); ResetState();
+    }
+
+    /// <summary>Opaque geometry defaults: reversed-Z test and write, back faces culled, no blending.</summary>
+    private void ResetState()
+    {
+        _gl.Enable(EnableCap.DepthTest); _gl.DepthFunc(DepthFunction.Greater); _gl.DepthMask(true); _gl.Enable(EnableCap.CullFace); _gl.Disable(EnableCap.Blend); _gl.Disable(EnableCap.PolygonOffsetFill);
+        _gl.Disable(EnableCap.ScissorTest); _gl.Disable(EnableCap.StencilTest); _gl.ColorMask(true, true, true, true);
+    }
+    /// <summary>Depth tested but not written, drawn over what is there.</summary>
+    private void BlendState(BlendingFactor source, BlendingFactor destination, DepthFunction depth = DepthFunction.Greater)
+    {
+        _gl.DepthMask(false); _gl.DepthFunc(depth); _gl.Disable(EnableCap.CullFace); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(source, destination);
+    }
+    private void DrawFullscreen(ShaderProgram program, float depth = 0)
+    {
+        program.Set("uQuadDepth", depth); program.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.Triangles, 0, 3); _drawCalls++;
     }
 
     private double PixelsPerMeter(in Vec3d position) => Height / (2 * Math.Tan(_view.Camera.VerticalFovRadians / 2)) / Math.Max(.1, (position - _view.Camera.WorldPosition).Length);
+    /// <summary>Soft round screen-facing dot, never smaller than <paramref name="minPixels"/>.</summary>
     private void Point(in Vec3d position, double radius, Vector4 color, float minPixels)
     {
-        double pixels = Math.Max(minPixels, 2 * radius * PixelsPerMeter(position));
-        if (pixels < .3) return;
-        _one[0] = CameraRelative.ToRenderPosition(position, _view.Camera.WorldPosition);
-        _forward.DrawParticles(_one, (float)Math.Min(pixels, 4096), color);
+        double pixels = Math.Max(minPixels, 2 * radius * PixelsPerMeter(position)); if (pixels < .3) return;
+        BlendState(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        _point.Set("uPosition", CameraRelative.ToRenderPosition(position, _view.Camera.WorldPosition)); _point.Set("uSize", (float)Math.Min(pixels, 2048)); _point.Set("uColor", color); _point.Set("uHardness", 0f);
+        _point.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.Points, 0, 1); _drawCalls++;
     }
 
     public void Dispose()
     {
-        foreach (var surface in _surfaces.Values) surface.Lod.Dispose();
-        DisposePlumes(); DisposeSprites();
-        _sphere.Dispose(); _forward.Dispose();
+        DisposePlumes(); DisposeSprites(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
     }
 }

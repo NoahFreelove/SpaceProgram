@@ -1,0 +1,13 @@
+{
+  "id": "hush",
+  "kind": "ice",
+  "lowColor": [0.64, 0.56, 0.47],
+  "midColor": [0.43, 0.3, 0.215],
+  "highColor": [0.18, 0.09, 0.058],
+  "cliffColor": [0.38, 0.36, 0.35],
+  "poleColor": [0.7, 0.64, 0.56],
+  "poleLatitude": 70,
+  "craters": 0.25,
+  "fractures": 0.25,
+  "relief": 0.9
+}

@@ -1,0 +1,30 @@
+{
+  "id": "title",
+  "description": "Title theme: the whole tune, first alone at an upright piano, then with friends",
+  "root": 62, "mode": "major", "tempo": 66, "beats": 3,
+  "intro": 1.2, "rest": [ 22, 40 ], "fadeIn": 1.5, "fadeOut": 4, "seed": 101,
+  "chords": [
+    { "notes": "1 5 9", "bars": 2 }, { "notes": "4, 1 3 5", "bars": 2 },
+    { "notes": "1 5 9", "bars": 2 }, { "notes": "4, 1 3 5", "bars": 2 }, { "notes": "6, 3 5 8", "bars": 2 }, { "notes": "5, 1 2 5" }, { "notes": "5, 2 5 7" },
+    { "notes": "4, 1 3 5", "bars": 2 }, { "notes": "3, 1 5 9", "bars": 2 }, { "notes": "2 5 6 8", "bars": 2 }, { "notes": "5, 1 2 5" }, { "notes": "5, 2 5 7" },
+    { "notes": "6, 3 5 8", "bars": 2 }, { "notes": "4, 1 3 5", "bars": 2 }, { "notes": "1 5 9", "bars": 2 }, { "notes": "5, 1 2 5" }, { "notes": "1 5 8" },
+    { "notes": "1 5 9", "bars": 2 }, { "notes": "4, 1 3 5", "bars": 2 }, { "notes": "6, 3 5 8", "bars": 2 }, { "notes": "5, 1 2 5" }, { "notes": "5, 2 5 7" },
+    { "notes": "4, 1 3 5", "bars": 2 }, { "notes": "3, 1 5 9", "bars": 2 }, { "notes": "2 5 6 8", "bars": 2 }, { "notes": "5, 1 2 5" }, { "notes": "5, 2 5 7" },
+    { "notes": "6, 3 5 8", "bars": 2 }, { "notes": "4, 1 3 5", "bars": 2 }, { "notes": "1 5 9", "bars": 2 }, { "notes": "5, 1 2 5" }, { "notes": "1 5 8" },
+    { "notes": "4, 1 3 5", "bars": 2 }, { "notes": "1 5 9 10", "bars": 4 }
+  ],
+  "parts": [
+    { "instrument": "pad", "play": "Chord", "octave": -1, "gainDb": -19, "brightness": 0.35, "sendDb": -6 },
+    { "instrument": "piano", "play": "Phrase", "gainDb": -4, "brightness": 0.55, "sendDb": -11, "humanize": 0.018, "bars": [ [ 4, 28 ] ],
+      "notes": "reach1 reach2 reach3 reach4 orbit1 orbit2 orbit3 orbit4 home1 home2 home3 home4" },
+    { "instrument": "piano", "play": "Pattern", "octave": -1, "gainDb": -17, "brightness": 0.35, "sendDb": -9, "steps": 1, "humanize": 0.02, "notes": "1 3 4 2 4 3", "length": 1.6, "bars": [ [ 8, 28 ] ] },
+    { "instrument": "bass", "play": "Chord", "octave": -2, "gainDb": -18, "brightness": 0.4, "sendDb": -20, "notes": "1", "bars": [ [ 12, 58 ] ] },
+    { "instrument": "strings", "play": "Chord", "octave": 0, "gainDb": -22, "brightness": 0.35, "sendDb": -5, "notes": "2 3 4", "bars": [ [ 20, 52 ] ] },
+    { "instrument": "strings", "play": "Phrase", "gainDb": -12, "brightness": 0.6, "sendDb": -6, "length": 1.08, "bars": [ [ 28, 52 ] ],
+      "notes": "reach1 reach2 reach3 reach4 orbit1 orbit2 orbit3 orbit4 home1 home2 home3 home4" },
+    { "instrument": "horn", "play": "Phrase", "octave": -1, "gainDb": -15, "brightness": 0.35, "sendDb": -5, "bars": [ [ 28, 36 ], [ 44, 52 ] ], "notes": "reach1 reach2 reach3 reach4" },
+    { "instrument": "piano", "play": "Pattern", "octave": 0, "gainDb": -19, "brightness": 0.4, "sendDb": -8, "steps": 2, "humanize": 0.014, "notes": "1 2 3 4 3 2", "length": 2, "bars": [ [ 28, 50 ] ] },
+    { "instrument": "glass", "play": "Phrase", "octave": 1, "gainDb": -21, "brightness": 0.3, "sendDb": -3, "bars": [ [ 0, 4 ], [ 26, 28 ] ], "notes": "far1 far2" },
+    { "instrument": "piano", "play": "Phrase", "gainDb": -6, "brightness": 0.4, "sendDb": -7, "stretch": 2, "bars": [ [ 53, 58 ] ], "notes": "reach1" }
+  ]
+}

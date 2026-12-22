@@ -1,0 +1,25 @@
+// The Meridian theme. Phrases are "degree:beats" in 3/4, so every mood can quote them in its own
+// key and mode. The idea: short note, longer note, longest note (1:2:3 beats); a reach upwards,
+// then one step back down to rest. Each attempt reaches further: a fourth, a fifth, a sixth, a tenth.
+{
+  "id": "meridian",
+  "description": "Shared phrases; plays nothing by itself",
+  "phrases": {
+    "reach1": "1:1 4:2 | 3:3",
+    "reach2": "2:1 6:2 | 5:3",
+    "reach3": "3:1 8:2 | 7:3",
+    "reach4": "5:1 10:2 | 9:3",
+    "orbit1": "8:3 | 6:2 5:1",
+    "orbit2": "3:3 | 5:2 8:1",
+    "orbit3": "9:3 | 8:2 6:1",
+    "orbit4": "5:3 | 6:1 7:1 9:1",
+    "home1": "10:3 | 9:1 8:2",
+    "home2": "7:2 5:1 | 6:3",
+    "home3": "1:1 4:2 | 3:3",
+    "home4": "2:1 5,:2 | 1:3",
+    "climb": "1:.5 4:.5 3:.5 2:.5 6:.5 5:.5",
+    "far1": "5:3 | r:3",
+    "far2": "9:3 | r:3",
+    "far3": "3:2 2:4"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "cinder",
+  "lowColor": [0.055, 0.042, 0.036],
+  "midColor": [0.17, 0.115, 0.08],
+  "highColor": [0.3, 0.22, 0.15],
+  "cliffColor": [0.09, 0.06, 0.045],
+  "craters": 0.9,
+  "relief": 1.3
+}

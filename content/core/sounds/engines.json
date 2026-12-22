@@ -1,0 +1,108 @@
+// Engine layers. The client mixes them by thrust, engine size and count, throttle, air density
+// and distance; see FlightMix. Drop assets/sounds/<id>.wav into a pack to replace one.
+[
+  {
+    "id": "engine.sub", "description": "Chest pressure below 90 Hz",
+    "seconds": 9, "loop": true, "stereo": true, "seed": 11, "lufs": -23, "peakDb": -2, "drive": 0.6,
+    "layers": [
+      { "source": "Brown", "width": 0.35, "drive": 1.2, "flutter": 0.45, "flutterHz": 5,
+        "filters": [ { "type": "Lowpass", "hz": 62, "q": 1.1 }, { "type": "Lowpass", "hz": 105 }, { "type": "Bell", "hz": 41, "q": 1.4, "gainDb": 5 } ] },
+      { "source": "Brown", "width": 0.6, "gainDb": -7, "flutter": 0.6, "flutterHz": 11,
+        "filters": [ { "type": "Bandpass", "hz": 84, "q": 1.6 } ] }
+    ]
+  },
+  {
+    "id": "engine.roar", "description": "Broadband body of the exhaust",
+    "seconds": 11, "loop": true, "stereo": true, "seed": 12, "lufs": -17, "peakDb": -2, "drive": 0.5,
+    "layers": [
+      { "source": "Brown", "width": 0.55, "drive": 1.6, "flutter": 0.3, "flutterHz": 7,
+        "filters": [ { "type": "Highpass", "hz": 42 }, { "type": "Lowpass", "hz": 420 }, { "type": "Bell", "hz": 135, "q": 0.9, "gainDb": 5 } ] },
+      { "source": "Pink", "width": 0.8, "gainDb": -4, "flutter": 0.35, "flutterHz": 13,
+        "filters": [ { "type": "Highpass", "hz": 180 }, { "type": "Lowpass", "hz": 1300 }, { "type": "Bell", "hz": 520, "q": 1.1, "gainDb": 3 } ] },
+      { "source": "Pink", "width": 1, "gainDb": -10, "flutter": 0.4, "flutterHz": 19,
+        "filters": [ { "type": "Bandpass", "hz": 2900, "q": 0.5 }, { "type": "Lowpass", "hz": 6500 } ] }
+    ]
+  },
+  {
+    "id": "engine.crackle", "description": "Shocks in a supersonic jet: steep fronts, slow tails",
+    "seconds": 8, "loop": true, "stereo": true, "seed": 13, "lufs": -21, "peakDb": -1.5, "drive": 0.8,
+    "layers": [
+      { "source": "Crackle", "rate": 85, "shockMs": 1.1, "width": 0.75, "flutter": 0.5, "flutterHz": 6, "filters": [ { "type": "Highpass", "hz": 90 }, { "type": "Lowpass", "hz": 8000 } ] },
+      { "source": "Crackle", "rate": 16, "shockMs": 3.6, "width": 0.5, "gainDb": 3, "flutter": 0.5, "flutterHz": 3, "filters": [ { "type": "Highpass", "hz": 45 }, { "type": "Lowpass", "hz": 2600 } ] }
+    ]
+  },
+  {
+    "id": "engine.whine", "description": "Turbopump",
+    "seconds": 6, "loop": true, "seed": 14, "lufs": -24, "peakDb": -6,
+    "layers": [
+      { "source": "Sine", "hz": 640, "partials": [ [ 1, 1 ], [ 2, 0.45 ], [ 3, 0.3 ], [ 5, 0.16 ], [ 7, 0.07 ] ], "drift": 0.006, "driftHz": 5, "flutter": 0.3, "flutterHz": 9 },
+      { "source": "Sine", "hz": 871, "partials": [ [ 1, 0.4 ], [ 3, 0.2 ] ], "drift": 0.008, "driftHz": 4, "gainDb": -4, "flutter": 0.4, "flutterHz": 6 },
+      { "source": "White", "gainDb": -4, "flutter": 0.3, "flutterHz": 12, "filters": [ { "type": "Bandpass", "hz": 1920, "q": 7 } ] },
+      { "source": "White", "gainDb": -9, "filters": [ { "type": "Bandpass", "hz": 4300, "q": 4 } ] }
+    ]
+  },
+  {
+    "id": "engine.cluster", "description": "Thump of several nozzles beating against each other",
+    "seconds": 7, "loop": true, "stereo": true, "seed": 15, "lufs": -22, "peakDb": -2, "drive": 0.7,
+    "layers": [
+      { "source": "Crackle", "rate": 9.5, "shockMs": 11, "width": 0.4, "flutter": 0.4, "flutterHz": 2, "filters": [ { "type": "Lowpass", "hz": 190, "q": 0.9 } ] },
+      { "source": "Brown", "width": 0.6, "gainDb": -3, "flutter": 1, "flutterHz": 10, "filters": [ { "type": "Bandpass", "hz": 105, "q": 0.8 } ] }
+    ]
+  },
+  {
+    "id": "engine.solid", "description": "Solid motor: gritty, uneven, no pump",
+    "seconds": 8, "loop": true, "stereo": true, "seed": 16, "lufs": -18, "peakDb": -1.5, "drive": 1.2,
+    "layers": [
+      { "source": "Pink", "width": 0.6, "drive": 2, "flutter": 0.55, "flutterHz": 17, "filters": [ { "type": "Highpass", "hz": 60 }, { "type": "Bell", "hz": 260, "q": 0.8, "gainDb": 8 }, { "type": "Lowpass", "hz": 1700 } ] },
+      { "source": "Crackle", "rate": 170, "shockMs": 1.9, "width": 0.8, "gainDb": 1, "flutter": 0.6, "flutterHz": 9, "filters": [ { "type": "Highpass", "hz": 130 }, { "type": "Lowpass", "hz": 3600 } ] }
+    ]
+  },
+  {
+    "id": "engine.hull", "description": "The same engine through the structure: all that is left in vacuum",
+    "seconds": 8, "loop": true, "stereo": true, "seed": 17, "lufs": -23, "peakDb": -3, "drive": 0.4,
+    "layers": [
+      { "source": "Brown", "width": 0.25, "flutter": 0.3, "flutterHz": 4, "filters": [ { "type": "Lowpass", "hz": 95 }, { "type": "Lowpass", "hz": 180 } ] },
+      { "source": "Pink", "width": 0.5, "gainDb": 1, "flutter": 0.5, "flutterHz": 3, "filters": [ { "type": "Bandpass", "hz": 71, "q": 9 } ] },
+      { "source": "Pink", "width": 0.7, "gainDb": 0, "flutter": 0.6, "flutterHz": 2.4, "filters": [ { "type": "Bandpass", "hz": 113, "q": 11 } ] },
+      { "source": "Pink", "width": 0.9, "gainDb": -2, "flutter": 0.7, "flutterHz": 5, "filters": [ { "type": "Bandpass", "hz": 187, "q": 13 } ] },
+      { "source": "Pink", "width": 0.9, "gainDb": -6, "flutter": 0.8, "flutterHz": 7, "filters": [ { "type": "Bandpass", "hz": 296, "q": 9 } ] }
+    ]
+  },
+  {
+    "id": "engine.ignite", "description": "Valves, a cough, then the pressure wave",
+    "seconds": 2.6, "stereo": true, "seed": 21, "lufs": -15, "peakDb": -1, "drive": 0.8,
+    "layers": [
+      { "source": "White", "attack": 0.09, "hold": 0.04, "decay": 0.3, "gainDb": -16, "filters": [ { "type": "Bandpass", "hz": [ [ 0, 2400 ], [ 0.16, 5200 ] ], "q": 1.2 } ] },
+      { "source": "Sine", "start": 0.13, "hz": [ [ 0.13, 96 ], [ 0.5, 34 ], [ 1.6, 27 ] ], "attack": 0.006, "decay": 1.7, "gainDb": 2, "drive": 1 },
+      { "source": "Brown", "start": 0.13, "attack": 0.01, "hold": 0.12, "decay": 1.9, "drive": 2.5, "width": 0.6, "filters": [ { "type": "Lowpass", "hz": [ [ 0.13, 3000 ], [ 0.7, 380 ], [ 2, 160 ] ] }, { "type": "Highpass", "hz": 28 } ] },
+      { "source": "Crackle", "start": 0.14, "rate": [ [ 0, 120 ], [ 1, 40 ] ], "shockMs": 2, "attack": 0.004, "decay": 1.1, "gainDb": -4, "filters": [ { "type": "Highpass", "hz": 120 }, { "type": "Lowpass", "hz": 3800 } ] }
+    ]
+  },
+  {
+    "id": "engine.ignite.solid", "description": "No spool-up at all: a bang that keeps going",
+    "seconds": 2.2, "stereo": true, "seed": 22, "lufs": -14, "peakDb": -1, "drive": 1.4,
+    "layers": [
+      { "source": "Sine", "hz": [ [ 0, 130 ], [ 0.25, 42 ], [ 1.2, 30 ] ], "attack": 0.002, "decay": 1.2, "gainDb": 3, "drive": 1 },
+      { "source": "White", "attack": 0.001, "hold": 0.02, "decay": 0.5, "gainDb": -4, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 6000 ], [ 0.4, 500 ] ] } ] },
+      { "source": "Crackle", "rate": [ [ 0, 260 ], [ 1.2, 90 ] ], "shockMs": 2.4, "attack": 0.002, "decay": 1.6, "gainDb": 1, "filters": [ { "type": "Highpass", "hz": 110 }, { "type": "Lowpass", "hz": 3200 } ] }
+    ]
+  },
+  {
+    "id": "engine.cutoff", "description": "Thrust collapsing, propellant lines knocking, purge",
+    "seconds": 2.4, "stereo": true, "seed": 23, "lufs": -19, "peakDb": -2, "drive": 0.4,
+    "layers": [
+      { "source": "Brown", "attack": 0.004, "hold": 0.06, "decay": 0.9, "drive": 1.4, "width": 0.6, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 1500 ], [ 0.35, 240 ], [ 1, 90 ] ] } ] },
+      { "source": "Sine", "hz": [ [ 0, 610 ], [ 0.9, 150 ] ], "partials": [ [ 1, 1 ], [ 2, 0.4 ], [ 3, 0.2 ] ], "attack": 0.02, "decay": 1, "gainDb": -23 },
+      { "source": "Sine", "hz": 74, "partials": [ [ 1, 1, 0.3 ], [ 2.7, 0.5, 0.14 ], [ 5.1, 0.2, 0.07 ] ], "start": 0.16, "attack": 0.002, "decay": 0.4, "gainDb": -4, "repeat": 3, "every": 0.13, "repeatDb": -6, "repeatJitter": 0.4 },
+      { "source": "White", "start": 0.22, "attack": 0.12, "decay": 1.5, "gainDb": -25, "filters": [ { "type": "Bandpass", "hz": [ [ 0.2, 3800 ], [ 1.6, 1700 ] ], "q": 1.2 } ] }
+    ]
+  },
+  {
+    "id": "engine.flameout", "description": "Sputter of a tank running dry",
+    "seconds": 1.7, "stereo": true, "seed": 24, "lufs": -19, "peakDb": -2, "drive": 0.8,
+    "layers": [
+      { "source": "Brown", "attack": 0.003, "hold": 0.03, "decay": 0.16, "repeat": 6, "every": 0.17, "repeatDb": -3.2, "repeatJitter": 0.7, "drive": 2, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 1500 ], [ 1.2, 420 ] ] } ] },
+      { "source": "Crackle", "rate": [ [ 0, 90 ], [ 1, 12 ] ], "shockMs": 2.2, "decay": 1.3, "gainDb": -3, "filters": [ { "type": "Highpass", "hz": 110 }, { "type": "Lowpass", "hz": 3000 } ] }
+    ]
+  }
+]

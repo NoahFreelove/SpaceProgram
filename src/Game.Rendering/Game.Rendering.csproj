@@ -5,5 +5,6 @@
     <ProjectReference Include="../Engine.Core/Engine.Core.csproj" />
     <ProjectReference Include="../Engine.Rendering/Engine.Rendering.csproj" />
     <InternalsVisibleTo Include="Game.Tests" />
+    <EmbeddedResource Include="Shaders/*" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

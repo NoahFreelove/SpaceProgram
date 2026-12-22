@@ -1,29 +1,62 @@
 using System;
+using System.Linq;
 using System.Numerics;
 using Engine.Core;
-using Engine.Rendering;
+using Game.Client.Flight;
+using Game.Client.Ui;
 using Game.Core.Flight;
-using Game.Rendering;
 using ImGuiNET;
+using Silk.NET.Input;
 
 namespace Game.Client.Screens;
 
-internal sealed class MainMenuScreen(GameServices services) : IScreen
+/// <summary>Title screen over a live craft in orbit.</summary>
+internal sealed class MainMenuScreen : IScreen
 {
-    private double _time;
-    public void Update(double frameSeconds) => _time += frameSeconds;
+    private readonly GameServices _services; private readonly FlightSession _scene; private readonly FlightView _view; private readonly FlightCamera _camera = new(); private readonly SaveStore _saves; private readonly SaveEntry? _latest; private double _time, _yaw;
+    internal OverlayStack Overlays { get; }
+
+    internal MainMenuScreen(GameServices services, SaveStore? saves = null)
+    {
+        _services = services; _view = new(services); Overlays = new(services); _saves = saves ?? GameFlow.Saves; _latest = _saves.Latest; _scene = FlightScreen.StockFlight(services, LaunchKind.Orbit); _scene.Controls.Sas = SasMode.Prograde; _camera.Distance = _scene.Active.Loadout.HeightMeters * 1.25; FlyToDaylight();
+    }
+    /// <summary>Runs the scene forward until the sun is well up, so the planet below is lit.</summary>
+    private void FlyToDaylight()
+    {
+        _scene.RequestedWarp = 100;
+        for (int i = 0; i < 2500; i++) { _scene.Tick(); double time = _scene.Clock.CurrentSeconds; Vec3d sun = (_scene.System.Root.AbsolutePosition(time) - _scene.Vessel.AbsolutePosition(time)).Normalized(); if (Vec3d.Dot(sun, _scene.Telemetry.Up) > .9 && Vec3d.Dot(sun, _scene.Telemetry.East) > 0) break; }
+        _scene.RequestedWarp = 1; for (int i = 0; i < 6000 && (i < 50 || Vec3d.Dot(_scene.Telemetry.Orientation.Rotate(Vec3d.UnitY), _scene.Telemetry.Velocity.Normalized()) < .9995 || _scene.Telemetry.AngularVelocityBody.Length > .01); i++) _scene.Tick();
+        // Stand on the sunny side of the craft, a little off the light so that it keeps its shape.
+        double now = _scene.Clock.CurrentSeconds, best = -1; Vec3d light = (_scene.System.Root.AbsolutePosition(now) - _scene.Vessel.AbsolutePosition(now)).Normalized(); Aim(1);
+        for (double yaw = 0; yaw < 2 * Math.PI; yaw += .05) { _camera.Yaw = yaw; double facing = Vec3d.Dot(_camera.Orientation.Rotate(Vec3d.UnitZ), light); if (facing > best) { best = facing; _yaw = yaw + .9; } }
+    }
+    private void Aim(double alpha) { _camera.Up = _scene.Telemetry.Up; _camera.Axis = _scene.Vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY; _camera.Focus = FlightView.RenderPosition(_scene, _scene.Vessel, alpha); }
+
+    public void FixedTick() => _scene.Tick();
+    public void Update(double frameSeconds) { _time += frameSeconds; _camera.Yaw = _yaw + Math.Sin(_time * .021) * .5; _camera.Pitch = .33 + Math.Sin(_time * .034) * .07; }
     public void Render(double alpha)
     {
-        services.Renderer.BeginFrame(new SceneView(new CameraState(Vec3d.Zero, QuatD.FromYawPitchRoll(_time * .01, 0, 0), Math.PI / 3, .05), new(1.5e11, 0, 0), 7e8, _time));
-        services.Renderer.EndFrame();
+        Aim(alpha);
+        // The craft sits right of centre, clear of the menu.
+        _camera.Focus -= _camera.Orientation.Rotate(Vec3d.UnitX) * (_camera.Distance * .38); _view.Draw(_scene, _camera, alpha, false); _view.Finish();
     }
+
     public void DrawUi(double frameSeconds)
     {
-        var size = ImGui.GetIO().DisplaySize;
-        ImGui.SetNextWindowPos(size / 2, ImGuiCond.Always, new Vector2(.5f)); ImGui.Begin("Space Program", ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.AlwaysAutoResize | ImGuiWindowFlags.NoMove);
-        if (ImGui.Button("Launch", new(220, 34))) services.App.Show(new FlightScreen(services, FlightScreen.StockFlight(services, LaunchKind.Pad)));
-        if (ImGui.Button("Start in orbit", new(220, 34))) services.App.Show(new FlightScreen(services, FlightScreen.StockFlight(services, LaunchKind.Orbit)));
-        if (ImGui.Button("Quit", new(220, 34))) services.App.Exit();
-        ImGui.End();
+        var screen = ImGui.GetIO().DisplaySize; var back = Canvas.Background; float left = Math.Clamp(screen.X * .065f, 48, 140), width = 340; float reach = left + width + 320;
+        Span<Vector2> shade = stackalloc Vector2[9]; Span<uint> tint = stackalloc uint[9]; for (int i = 0; i < 9; i++) { float f = i / 8f, a = 1 - f * f * (3 - 2 * f); shade[i] = new(reach * f, screen.Y / 2); tint[i] = Theme.Color(new Vector4(.01f, .018f, .034f, .9f * a)); }
+        back.Strip(shade, tint, screen.Y);
+        float items = 8 * 46 + 12, y = Math.Max(120, screen.Y * .5f - items * .32f); if (y + items > screen.Y - 60) y = screen.Y - 60 - items;
+        back.Text(Fonts.Title, new(left + 10, y - 74), "Space Program", Theme.Color(Theme.Text)); back.Fill(new(left + 14, y - 96), new(left + 58, y - 94), Theme.Color(Theme.Accent));
+        var canvas = Kit.BeginArea("title", new(left, y), new(width, items)); float row = y; bool Item(string label, string? detail = null, bool enabled = true) { ImGui.SetCursorScreenPos(new(left, row)); row += detail is null ? 42 : 54; return Kit.MenuItem(label, width, detail, enabled, detail is null ? 40 : 52); }
+        if (_latest is not null && Item("Continue", $"{_latest.Title} · {_latest.Situation}")) Report(GameFlow.Load(_services, _saves, _latest));
+        if (Item("New game")) GameFlow.NewGame(_services); if (Item("Load game", enabled: _latest is not null)) Overlays.Push(new SavesOverlay(_saves)); if (Item("Sandbox flight")) Overlays.Push(new SandboxOverlay());
+        if (Item("Settings")) Overlays.Push(new SettingsOverlay(_services)); if (Item("Mods")) Overlays.Push(new ModsOverlay(_services.Content)); if (Item("Credits")) Overlays.Push(new CreditsOverlay(_services.Content)); if (Item("Quit")) _services.App.Exit();
+        Kit.EndPanel();
+        string version = "Version " + _services.Content.Packs.First(p => p.Manifest.Id == "core").Manifest.Version; int mods = _services.Content.Packs.Count - 1, problems = _services.Content.Issues.Count; float end = back.Text(Fonts.Small, new(left + 16, screen.Y - 26), mods > 0 ? $"{version} · {mods} {(mods == 1 ? "mod" : "mods")}" : version, Theme.Color(Theme.Dim), new(0, .5f)); if (problems > 0) back.Text(Fonts.Small, new(end + 10, screen.Y - 26), $"{problems} content {(problems == 1 ? "problem" : "problems")}, see Mods", Theme.Color(Theme.Warning), new(0, .5f));
+        Overlays.Draw(frameSeconds, true);
     }
+    private void Report(string? problem) { if (problem is not null) Overlays.Push(new SavesOverlay(_saves)); }
+    public void KeyDown(Key key) => Overlays.KeyDown(key);
+    public void Dispose() { Overlays.Clear(); Kit.KeyboardNavigation(false); _view.Dispose(); }
 }

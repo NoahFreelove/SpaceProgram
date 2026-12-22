@@ -1,0 +1,25 @@
+{
+  "id": "sable",
+  "kind": "gasGiant",
+  "lowColor": [0.014, 0.04, 0.14],
+  "midColor": [0.03, 0.1, 0.29],
+  "highColor": [0.13, 0.27, 0.48],
+  "poleColor": [0.02, 0.06, 0.17],
+  "poleLatitude": 70,
+  "bands": 0.55,
+  "storms": 0.55,
+  "atmosphere": {
+    "rayleigh": [5e-07, 1.3e-06, 3.2e-06],
+    "mie": 6e-07,
+    "heightMeters": 180000,
+    "scaleHeightMeters": 26000,
+    "mieScaleHeightMeters": 20000,
+    "mieAnisotropy": 0.6
+  },
+  "rings": {
+    "innerRadius": 1.7,
+    "outerRadius": 2.1,
+    "color": [0.34, 0.36, 0.4],
+    "opacity": 0.3
+  }
+}
