@@ -48,6 +48,8 @@ internal sealed partial class CareerPlayer
         new("hammer", ["ring-the-bell"], p => p.Stock("gnat"), p => p.Orbit() && p.Hit("Luna") && p.Finished("ring-the-bell")),
         new("feet on Luna", ["soft-hands"], p => p.Stock("mosquito"), p => p.LandOnLuna(0) && p.Settled("soft-hands")),
         new("crew to Luna", ["cass-down-there"], p => p.Stock("lunar-ferry"), p => p.LandOnLuna(0) && p.Sample() && p.HomeFromLuna(), Crew: 1, Returns: true),
+        new("cupboard", ["a-cup-of-sugar"], p => p.Stock("pantry"), p => p.Orbit(130000) && p.Shelve()) { Unless = p => p.Shelf is not null },
+        new("a cup of sugar", ["a-cup-of-sugar"], p => p.Stock("calling-card"), p => p.Orbit(90000) && p.Borrow(), Crew: 1, Returns: true) { Unless = p => p.Shelf is null },
         new("high post", ["weather-station"], p => p.Stock("gnat"), p => p.Orbit() && p.P.Burn(SasMode.Prograde, () => p.P.Apoapsis > 4.2e6) && p.WaitFor("weather-station", 10000)),
         new("far side", ["working-backwards"], p => p.Stock("mosquito"), p => p.LandOnLuna(180) && p.Settled("working-backwards")),
         new("the hut", ["somewhere-to-put-the-kettle"], p => p.Stock("omnibus"), p => p.LandOnLuna(20) && p.WaitFor("somewhere-to-put-the-kettle", 50), Crew: 3),
@@ -181,6 +183,18 @@ internal sealed partial class CareerPlayer
         return missions.Any(m => !C.State.Active.ContainsKey(m)) || missions.Any(m => C.State.Active[m].Fulfilled);
     }
     private bool Checked(string mission, int goal) => C.Checklist(mission).Where(o => o.Depth == 0).ElementAt(goal).State == ObjectiveState.Done;
+
+    private string? Shelf => C.State.Vessels.Keys.FirstOrDefault(v => v.StartsWith("Pantry", StringComparison.Ordinal));
+    /// <summary>Lets go of the spent stage, so that only the tanks and the door stay up.</summary>
+    private bool Shelve() { while (F!.Active.Loadout.RemainingStages.FirstOrDefault() is { ArmEngineGroupIds.Count: > 0 }) F.Stage(); P.Tick(); return true; }
+    /// <summary>Goes where the planner says, knocks, fills up, and comes home.</summary>
+    private bool Borrow()
+    {
+        string there = Shelf!; using (var desk = new TripDesk()) if (!P.Meet(desk, there)) return false;
+        if (!P.Dock(there)) return false; Reload();
+        if (!F!.StartTransfer(StoreKind.Propellant, 1, 0)) return false; for (int i = 0; i < 300 * 50 && F.Transfer is not null; i++) P.Tick();
+        if (!Finished("a-cup-of-sugar") || !P.Leave("door")) return false; F.Controls.Rcs = false; return P.Return();
+    }
 
     private bool PastLuna() => Toward("Luna", 200000) && WaitFor("round-the-back", 1000);
     /// <summary>One burn to leave and one on the way, as the planner on the map offers them.</summary>
