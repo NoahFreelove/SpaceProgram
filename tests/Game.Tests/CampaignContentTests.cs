@@ -1,0 +1,23 @@
+using System;
+using System.IO;
+using System.Linq;
+using Game.Core.Campaigns;
+using Game.Core.Content;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Game.Tests;
+
+public sealed class CampaignContentTests(ITestOutputHelper output)
+{
+    /// <summary>Written ahead of the packs that will hold them. Nothing else may be missing.</summary>
+    private static readonly string[] Awaited = ["first-light", "strays", "ring-maker", "visitor", "Rust", "Veil", "Cinder", "Goliath", "Rime", "Forge", "Murk", "Sable", "Visitor"];
+
+    [Fact]
+    public void EveryReferenceInTheCoreCampaignResolves()
+    {
+        var problems = ContentValidation.Run(TestWorld.Content);
+        foreach (var p in problems) output.WriteLine($"{Path.GetFileName(p.Path)}: {p.Message}");
+        Assert.DoesNotContain(problems, p => !Awaited.Any(a => p.Message.Contains($"\"{a}\"", StringComparison.Ordinal)));
+    }
+}
