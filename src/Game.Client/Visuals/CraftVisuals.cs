@@ -113,7 +113,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     internal void Update(FlightSession session, double dt)
     {
         float step = (float)dt;
-        foreach (var craft in session.Crafts)
+        foreach (var craft in session.Crafts.Each())
         {
             if (!_states.TryGetValue(craft.VesselName, out var state)) _states[craft.VesselName] = state = new();
             for (int i = 0; i < craft.Loadout.Parts.Count; i++)
@@ -124,7 +124,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
             float flux = craft == session.Active ? (float)EffectLight.HeatLevel(session.Telemetry.HeatFlux) : 0;
             state.SkinHeat += (flux - state.SkinHeat) * (1 - MathF.Exp(-step * (flux > state.SkinHeat ? .9f : .35f)));
             foreach (var engine in state.Engines.Values) engine.Seen = false;
-            foreach (var readout in craft.Engines)
+            foreach (var readout in craft.Engines.Each())
             {
                 if (!state.Engines.TryGetValue(readout.Part.Id, out var engine)) state.Engines[readout.Part.Id] = engine = new();
                 if (engine.Throttle < .02f && readout.Throttle > 0) engine.Spark = 1;
@@ -165,7 +165,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         var look = new PartPresentation(0, 0, 0, cabin);
         Vec3d wind = craft == session.Active && session.Telemetry.SurfaceSpeed > 1 ? orientation.Conjugate().Rotate(session.Telemetry.SurfaceVelocity).Normalized() : Vec3d.UnitY;
         double low = double.MaxValue, high = double.MinValue;
-        foreach (var part in craft.Loadout.Parts) { double along = Vec3d.Dot(part.Pose.Position, wind); low = Math.Min(low, along); high = Math.Max(high, along); }
+        foreach (var part in craft.Loadout.Parts.Each()) { double along = Vec3d.Dot(part.Pose.Position, wind); low = Math.Min(low, along); high = Math.Max(high, along); }
         for (int i = 0; i < craft.Loadout.Parts.Count; i++)
         {
             var part = craft.Loadout.Parts[i]; float heat = 0, skin = 0;
@@ -231,7 +231,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         double inertia = vessel.Inertia is { } tensor ? Math.Max(tensor.Ixx, tensor.Izz) : 1;
         bool turning = torque.Length / inertia > .004, moving = push.Length > .05; if (!turning && !moving) return;
         if (turning) torque = torque.Normalized();
-        foreach (var part in craft.Loadout.Parts)
+        foreach (var part in craft.Loadout.Parts.Each())
         {
             string kind = part.Definition.Kind.ToString(); if (kind is not ("Command" or "Rcs")) continue;
             double d = PartRules.Diameter(part.Definition.Bottom), h = PartDimensions.Height(part.Definition), y = kind == "Rcs" ? h / 2 : .205 * h;

@@ -45,7 +45,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
     internal static LaunchSite? NearestSite(WorldDefinition world, string body, in Vec3d direction, double radius, out Vec3d east, out double distance)
     {
         LaunchSite? best = null; distance = 5000; east = Vec3d.UnitX;
-        foreach (var site in world.LaunchSites)
+        foreach (var site in world.LaunchSites.Each())
         {
             if (site.Body != body) continue; double d = (site.BodyFixedDirection - direction).Length * radius;
             if (d < distance) { distance = d; best = site; }
@@ -70,7 +70,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
     /// so concrete does not fight it, and opens the flame trench. The simulated surface is unchanged.</summary>
     internal static double TerrainOffset(WorldDefinition world, string body, in Vec3d direction, double radius)
     {
-        foreach (var site in world.LaunchSites)
+        foreach (var site in world.LaunchSites.Each())
         {
             if (site.Body != body) continue; Vec3d up = site.BodyFixedDirection, offset = (direction - up) * radius; double distance = offset.Length;
             if (distance > ApronRadius) continue;
@@ -82,14 +82,14 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
     }
     /// <summary>Largest magnitude <see cref="TerrainOffset"/> can return.</summary>
     internal const double TerrainOffsetBound = TrenchDepth + 1.5;
-    internal static bool HasSite(WorldDefinition world, string body) { foreach (var s in world.LaunchSites) if (s.Body == body) return true; return false; }
+    internal static bool HasSite(WorldDefinition world, string body) { foreach (var s in world.LaunchSites.Each()) if (s.Body == body) return true; return false; }
 
     // ---- frame ------------------------------------------------------------
 
     internal void Draw(FlightSession session, FlightCamera camera)
     {
         double time = session.Clock.CurrentSeconds, dt = double.IsNaN(_time) ? 0 : time - _time; _time = time;
-        foreach (var definition in session.World.LaunchSites)
+        foreach (var definition in session.World.LaunchSites.Each())
         {
             var body = session.System[definition.Body]; Vec3d up = definition.BodyFixedDirection; QuatD spin = body.Rotation?.OrientationAt(time) ?? QuatD.Identity;
             Vec3d centre = body.AbsolutePosition(time), at = centre + spin.Rotate(up * body.SurfaceRadiusAt(up)); double distance = (camera.Position - at).Length;

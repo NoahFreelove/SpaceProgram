@@ -36,7 +36,7 @@ public sealed partial class SceneRenderer
     private unsafe void InitSprites()
     {
         _spriteProgram = new(_gl, SpriteVertex, SpriteFragment);
-        _spriteVao = _gl.GenVertexArray(); _spriteVbo = _gl.GenBuffer();
+        _sprites.EnsureCapacity(MaxSprites); _streaks.EnsureCapacity(1024); _spriteVao = _gl.GenVertexArray(); _spriteVbo = _gl.GenBuffer();
         _gl.BindVertexArray(_spriteVao); _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _spriteVbo);
         _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(MaxSprites * sizeof(SpriteInstance)), null, BufferUsageARB.StreamDraw);
         for (uint i = 0; i < 4; i++)

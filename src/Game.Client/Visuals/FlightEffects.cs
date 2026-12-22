@@ -61,7 +61,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         Advance(now); dt = _owed; _owed = 0; if (dt == 0) return;
         double step = Math.Min(dt, .25); // under warp the smoke moves on faster than it spreads
         craftVisuals.Update(session, step);
-        foreach (var craft in session.Crafts) if (craft.Engines.Count > 0) Exhaust(session, craft, step);
+        foreach (var craft in session.Crafts.Each()) if (craft.Engines.Count > 0) Exhaust(session, craft, step);
         Billow(step); Aerodynamics(session, step); Smoulder(step);
     }
 
@@ -79,7 +79,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         var state = vessel.ParentRelativeState(_time); QuatD orientation = vessel.ParentRelativeAttitude(_time).Orientation;
         Vec3d origin = state.Position - orientation.Rotate(vessel.CenterOfMass), airVelocity = AirVelocity(state.Position, state.Velocity);
         double altitude = state.Position.Length - _body!.Radius, density = _body.Atmosphere?.DensityAt(altitude) ?? 0;
-        foreach (var engine in craft.Engines)
+        foreach (var engine in craft.Engines.Each())
         {
             var style = CraftVisuals.StyleOf(engine.Part.Definition); float throttle = (float)engine.Throttle; if (throttle <= 0) continue;
             Vec3d nozzle = ToAir(origin + orientation.Rotate(engine.Position)), jet = AirDirection(-orientation.Rotate(engine.Direction));
@@ -152,10 +152,10 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     private ReadOnlySpan<SmokeGlow> Glows(FlightSession session, double alpha, in Vec3d centre, in QuatD orientation)
     {
         int count = 0; double time = session.Clock.CurrentSeconds;
-        foreach (var craft in session.Crafts)
+        foreach (var craft in session.Crafts.Each())
         {
             if (craft.Engines.Count == 0) continue; var vessel = session.VesselOf(craft); if (vessel.Parent != _body) continue; QuatD attitude = vessel.ParentRelativeAttitude(time).Orientation; Vec3d origin = FlightView.RenderPosition(session, vessel, alpha) - attitude.Rotate(vessel.CenterOfMass);
-            foreach (var engine in craft.Engines)
+            foreach (var engine in craft.Engines.Each())
             {
                 float throttle = craftVisuals.ShownThrottle(craft.VesselName, engine.Part.Id); if (throttle < .02f || count == _glows.Length - 2) continue; double d = PartRules.Diameter(engine.Part.Definition.Bottom); Vector3 core = CraftVisuals.StyleOf(engine.Part.Definition).Core;
                 _glows[count++] = new(origin + attitude.Rotate(engine.Position - engine.Direction * (d * 4)), core * (throttle * 1.5f / Math.Max(core.X, core.Z)), (float)(6 + d * 7));
@@ -200,7 +200,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     {
         if (_body is null || _body != session.Vessel.Parent) { _body = session.Vessel.Parent; _time = session.Clock.CurrentSeconds; }
         else Advance(session.Clock.CurrentSeconds);
-        FlightCraft? craft = null; foreach (var c in session.Crafts) if (c.VesselName == e.Subject) craft = c;
+        FlightCraft? craft = null; foreach (var c in session.Crafts.Each()) if (c.VesselName == e.Subject) craft = c;
         if (craft is null || session.VesselOf(craft).Parent != _body) return;
         var vessel = session.VesselOf(craft); var state = vessel.ParentRelativeState(session.Clock.CurrentSeconds); QuatD orientation = vessel.ParentRelativeAttitude(session.Clock.CurrentSeconds).Orientation; double radius = craft.Loadout.RadiusMeters;
         switch (e.Kind)
@@ -333,7 +333,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
         }
         if (_vapour > .02f)
         {
-            double y = 0, widest = 0; foreach (var part in craft.Loadout.Parts) { double d = Math.Max(PartRules.Diameter(part.Definition.Top), PartRules.Diameter(part.Definition.Bottom)), top = part.Pose.Position.Y + PartDimensions.Height(part.Definition); if (d > widest + .01 || d > widest - .01 && top > y) { widest = d; y = top; } }
+            double y = 0, widest = 0; foreach (var part in craft.Loadout.Parts.Each()) { double d = Math.Max(PartRules.Diameter(part.Definition.Top), PartRules.Diameter(part.Definition.Bottom)), top = part.Pose.Position.Y + PartDimensions.Height(part.Definition); if (d > widest + .01 || d > widest - .01 && top > y) { widest = d; y = top; } }
             services.Renderer.DrawVapourCone(origin + axis * (y - radius * .5), flow, (float)radius, _vapour, sun * 1.6f, 29);
         }
     }

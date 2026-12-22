@@ -40,7 +40,7 @@ internal sealed class FlightVisuals : IDisposable
     internal void Draw(FlightSession session, FlightCamera camera, double alpha)
     {
         Update(session); _complex.Draw(session, camera);
-        foreach (var craft in session.Crafts) { Craft.Draw(session, craft, camera, alpha); EngineLight(session, craft, alpha); }
+        foreach (var craft in session.Crafts.Each()) { Craft.Draw(session, craft, camera, alpha); EngineLight(session, craft, alpha); }
         _effects.Draw(session, camera, alpha, session.Paused ? 0 : (alpha - 1) * session.Clock.FixedDeltaTime);
     }
 
@@ -56,7 +56,7 @@ internal sealed class FlightVisuals : IDisposable
     {
         if (craft.Engines.Count == 0) return;
         var vessel = session.VesselOf(craft); double time = session.Clock.CurrentSeconds; QuatD orientation = vessel.ParentRelativeAttitude(time).Orientation; Vec3d origin = FlightView.RenderPosition(session, vessel, alpha) - orientation.Rotate(vessel.CenterOfMass);
-        foreach (var engine in craft.Engines)
+        foreach (var engine in craft.Engines.Each())
         {
             float throttle = Craft.ShownThrottle(craft.VesselName, engine.Part.Id); if (throttle < .02f) continue; double d = PartRules.Diameter(engine.Part.Definition.Bottom);
             float flicker = 1 + .10f * (float)(Math.Sin(time * 61 + d) * .6 + Math.Sin(time * 97.3) * .4);
