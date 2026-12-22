@@ -9,13 +9,19 @@ namespace Engine.Platform;
 /// <summary>Startup options for <see cref="WindowLoop"/>. Everything else
 /// (GL version 4.6 core) is fixed by the tech-stack contract, not
 /// configurable.</summary>
+/// <param name="AppId">Name of the program's desktop entry, so that the desktop
+/// shows its icon and groups its windows.</param>
+/// <param name="FitScreen">Centre the window and keep it within the screen;
+/// one that has to shrink opens maximized.</param>
 public sealed record WindowLoopOptions(
     string Title = "Space Simulation Engine",
     int Width = 1600,
     int Height = 900,
     bool VSync = true,
     int MaxTicksPerFrame = 8,
-    bool Visible = true);
+    bool Visible = true,
+    string? AppId = null,
+    bool FitScreen = false);
 
 /// <summary>
 /// The windowed main loop: owns the Silk.NET window, the GL context, input,
@@ -51,9 +57,13 @@ public sealed class WindowLoop
     /// Always calls <see cref="IEngineApp.Shutdown"/> on the way out, even
     /// when exiting due to an exception.
     /// </summary>
+    /// <exception cref="WindowUnavailableException">This computer has no desktop,
+    /// or no OpenGL 4.6.</exception>
     public void Run(IEngineApp app)
     {
         ArgumentNullException.ThrowIfNull(app);
+        WindowSystem.Check();
+        if (_options.AppId is { } id) WindowSystem.NameApplication(id);
 
         var windowOptions = WindowOptions.Default with
         {
@@ -64,7 +74,18 @@ public sealed class WindowLoop
             API = new GraphicsAPI(
                 ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible,
                 new APIVersion(4, 6)),
+            WindowClass = _options.AppId,
         };
+        if (_options.FitScreen && WindowSystem.Desk() is { } desk)
+        {
+            var place = WindowSystem.Place(_options.Width, _options.Height, desk);
+            windowOptions = windowOptions with
+            {
+                Position = new Vector2D<int>(place.X, place.Y),
+                Size = new Vector2D<int>(place.Width, place.Height),
+                WindowState = place.Smaller ? WindowState.Maximized : WindowState.Normal,
+            };
+        }
 
         _window = Window.Create(windowOptions);
         WindowContext? context = null;
@@ -81,6 +102,7 @@ public sealed class WindowLoop
 
         _window.Load += () =>
         {
+            WindowSystem.TakeErrorsLightly();
             GL gl = _window.CreateOpenGL();
             IInputContext input = _window.CreateInput();
             context = new WindowContext(_window, gl, input);
