@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Space Program
+Comment=Build rockets and fly them through a solar system that does not hold still
+Exec=spaceprogram
+Icon=spaceprogram
+Terminal=false
+Categories=Game;Simulation;
+Keywords=space;rocket;orbit;simulation;
+StartupWMClass=SpaceProgram

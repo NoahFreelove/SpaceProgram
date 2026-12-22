@@ -12,3 +12,4 @@ sandbox-save.json
 sandbox-save.json.tmp
 sandbox-craft.json
 __pycache__/
+artifacts/
