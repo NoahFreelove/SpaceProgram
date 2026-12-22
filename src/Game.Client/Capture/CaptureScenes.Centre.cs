@@ -105,7 +105,7 @@ internal static partial class CaptureScenes
         foreach (string seen in new[] { "stray-1-strike", "stray-2-strike", "stray-3-strike" }) state.Flags["seen." + seen] = "true";
         FlightOutcome[] fates = [FlightOutcome.Recovered, FlightOutcome.Recovered, FlightOutcome.LeftInOrbit, FlightOutcome.Recovered,
             FlightOutcome.Destroyed, FlightOutcome.LeftOnSurface];
-        string[] names = ["Firefly", "Charabanc", "Long Look", "First Light", "Dray Horse", "Kettle One"];
+        string[] names = ["Firefly", "Charabanc", "Long Look", "Daymark", "Dray Horse", "Kettle One"];
         for (int i = 0; i < 18; i++)
             state.Log.Add(new($"{names[i % 6]}{(i < 6 ? "" : $" {i / 6 + 1}")}", (20 + i * 33) * day, (21 + i * 33) * day, fates[i % 6], i % 6 == 5
                 ? "Luna" : "Terra", i % 3 == 0 ? ["rendell", "rao"] : [], 4_000 + i * 900, fates[i % 6] == FlightOutcome.Recovered ? 3_000 + i * 700 : 0,
@@ -219,12 +219,26 @@ internal static partial class CaptureScenes
         yield return Visit("planetarium", s => AtHome(s, Late(s)), 260, "click door5", "click tab1", "click bLuna", "wait 80");
         yield return Visit("sky-news", s => AtHome(s, Late(s)), 190, "click door5", "click tab2", "wait 40");
         yield return Visit("office", s => AtHome(s, Late(s)), 160, "click door6", "wait 60");
-        yield return Visit("policy", s => AtHome(s, Late(s)), 190, "click door6", "click tab1", "wait 40");
-        yield return Visit("letters", s => AtHome(s, Late(s)), 190, "click door6", "click tab2", "wait 40");
-        yield return Visit("logbook", s => AtHome(s, Late(s)), 190, "click door6", "click tab3", "wait 40");
+        yield return Visit("policy", s => AtHome(s, Late(s)), 190, "click door6", "click tab2", "wait 40");
+        yield return Visit("letters", s => AtHome(s, Late(s)), 190, "click door6", "click tab3", "wait 40");
+        yield return Visit("logbook", s => AtHome(s, Late(s)), 190, "click door6", "click tab4", "wait 40");
         yield return Visit("decision", s => AtHome(s, Deciding(s)), 170, "click door1", "wait 40", "click Decide…", "wait 60", "hover choice1");
         yield return Visit("decided", s => AtHome(s, Deciding(s)), 330, "click door1", "wait 40", "click Decide…", "wait 60", "click choice0",
             "wait 10", "click That is my decision", "wait 90");
+        yield return Visit("decision-roof", s => AtHome(s, Decided(s, "push-luna", 5)), 170, "click door1", "wait 40", "click cardthe-roof", "click Decide…", "wait 60");
+        yield return Visit("act4-yard", s => AtHome(s, Decided(s, "push-luna", 45, landed: true), "afternoon", 600), 60);
+        yield return Visit("act4-cost", s => AtHome(s, Decided(s, "push-luna", 45, landed: true)), 190, "click door1", "click tab0", "wait 20", "click cardone-arm", "wait 40");
+        yield return Visit("act4-too-dear", s => AtHome(s, Decided(s, "go-and-meet-it", 45, 61_000)), 220, "click door1", "click tab0", "wait 20", "click cardalongside", "wait 40", "at 1480,806", "wait 30");
+        yield return Visit("act4-eve", s =>
+        {
+            var c = Decided(s, "push-luna", 760); c.Campaign.State.Flags["window-flown"] = "true"; c.Wait(3600); c.Waiting.Clear(); return AtHome(s, c, "dusk");
+        }, 60);
+        yield return Visit("act4-wait", s => AtHome(s, Decided(s, "push-luna", 5)), 90, "key T", "wait 20");
+        yield return Visit("works", s => AtHome(s, Keeping(s)), 190, "click door6", "click tab1", "wait 40");
+        yield return Visit("works-accounts", s => AtHome(s, Keeping(s)), 160, "click door6", "wait 60");
+        yield return Visit("act4-passed", s => AtHome(s, Decided(s, "empty-the-hut", 850)), 190, "click door1", "wait 60");
+        yield return Visit("epilogue-title", s => AtHome(s, Told(s)), 150);
+        yield return Visit("epilogue-page", s => AtHome(s, Told(s)), 330, "wait 120", "key Space", "wait 150");
         yield return Visit("career-hangar", s => AtHome(s, Fresh(s)), 220, "click door2", "wait 40", "click Change it in the hall", "wait 100");
         yield return Visit("career-poll", s => AtHome(s, Fresh(s)), 330, "click door2", "wait 40", "click Change it in the hall", "wait 90",
             "click Launch", "wait 80");
@@ -245,7 +259,28 @@ internal static partial class CaptureScenes
         foreach (var m in c.Content.Missions.Values.Where(m => m.Kind != MissionKind.Contract
             && (m.Act < 4 || m.Order < c.Content.Missions["the-last-window"].Order)))
             c.State.Completed.TryAdd(m.Id, new(career.State.TimeSeconds, m.Title, m.Reward, 0, 1, m.Choices.FirstOrDefault()?.Id));
-        c.State.Active["the-last-window"] = new("the-last-window", career.State.TimeSeconds, null); career.MarkSeen("act-4"); return career;
+        // One look at the pad, so that there is a world for the Visitor to come to.
+        var design = s.Content.Get<Game.Craft.CraftDesign>("crafts", "firefly"); c.EndFlight(c.BeginFlight(new(s.Parts.Build(design), "Firefly")));
+        career.Wait(60); career.MarkSeen("act-4"); career.Waiting.Clear(); return career;
+    }
+    /// <summary>After the decision, some days on, with whatever that has opened.</summary>
+    private static Career Decided(GameServices s, string choice, double days, double funds = 143_250, bool landed = false)
+    {
+        var career = Deciding(s); var c = career.Campaign; if (career.Do("", () => c.Choose("the-last-window", choice)) is { } problem) throw new InvalidOperationException(problem);
+        if (landed) { c.State.Completed["the-heel"] = new(career.State.TimeSeconds, "The Heel", Reward.None, 0, 1); c.State.Opened.Add("one-arm"); }
+        c.State.Funds = funds; career.Wait(days * career.Calendar.DaySeconds); career.Waiting.Clear(); career.MarkSeen("epilogue"); return career;
+    }
+    private static Career Keeping(GameServices s)
+    {
+        var career = Decided(s, "empty-the-hut", 20, 260_000);
+        foreach (string id in new[] { "long-shed", "desmonds-ring", "the-hut", "night-desk" }) career.Do("", () => career.Campaign.OpenFacility(id));
+        career.Do("", () => career.Campaign.CloseFacility("night-desk")); career.Waiting.Clear(); return career;
+    }
+    /// <summary>The Visitor has gone by, and the last flight has been flown.</summary>
+    private static Career Told(GameServices s)
+    {
+        var career = Decided(s, "empty-the-hut", 850); var c = career.Campaign; career.State.Flags["epilogue"] = "true"; career.State.Act = 4;
+        career.Journal.Seen.Remove("epilogue"); career.Waiting.Clear(); return career;
     }
 
     /// <summary>The first mission, flown for real by a script.</summary>

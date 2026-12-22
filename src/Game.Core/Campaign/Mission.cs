@@ -34,6 +34,10 @@ public sealed class Mission
     public double DeadlineDays => _json.DeadlineDays;
     /// <summary>What the programme has to pay on accepting.</summary>
     public double Cost => _json.Cost;
+    /// <summary>Whether its dates hang on something in the sky and not on when somebody signed.</summary>
+    public bool IsDated => _json.Clock is not null;
+    /// <summary>Whether it can also come true with nobody flying.</summary>
+    public bool ComesByItself => _json.CompleteWhen is not null;
     public bool AcrossFlights => _json.AcrossFlights;
     public bool Repeatable => _json.Repeatable;
     public IReadOnlyList<Objective> Objectives { get; }

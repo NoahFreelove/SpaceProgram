@@ -157,7 +157,7 @@ internal static partial class CaptureScenes
             r.Do(() => r.Hangar.Bench.SetSymmetry(4)), r.Take("radial-S"), r.ToSide(Core(r), 1.5, -.5), r.Wait(4), r.Click(), r.Wait(30),
             r.Take("solid-S"), r.ToJoint("radial-S", DesignSocket.Side), r.Wait(30),
         ]);
-        yield return InHangar("fins", 200, s => new(s, new(), new(Bare(s, "first-light", "First Light, unfinished"))), r =>
+        yield return InHangar("fins", 200, s => new(s, new(), new(Bare(s, "first-light", "Daymark, unfinished"))), r =>
             [r.Do(() => r.Hangar.Bench.SetSymmetry(4)), r.Take("fin-M"), r.ToSide(Core(r), 1.3, .4), r.Wait(30)]);
         yield return InHangar("details", 90, s => OpenHangar(s, "firefly"), r =>
             [r.Do(() => r.Hangar.Shelf.Query = new(PartCategory.Engines)), r.Wait(3), r.To(() => r.Hangar.Shelf.CardOf("starter-M")!.Value),
@@ -188,7 +188,7 @@ internal static partial class CaptureScenes
         yield return InHangar("hover", 60, s => OpenHangar(s, "postcard"), r => [r.Wait(4), r.To(() => r.See(r.Part(Core(r)).Middle)), r.Wait(30)]);
         yield return InHangar("campaign", 90, s => new(s, new()
         {
-            Title = "First Light", Design = Stock(s, "first-light"), Funds = 12500,
+            Title = "Daymark", Design = Stock(s, "first-light"), Funds = 12500,
             Availability = p => p.Bottom >= PartSize.M || p.Top >= PartSize.M ? (false, "The larger tooling arrives once somebody has been to orbit.")
                 : (true, null),
         }), r => [r.Do(() => r.Hangar.Shelf.Query = new(PartCategory.Engines)), r.Wait(3), r.To(() => r.Hangar.Shelf.CardOf("starter-M")!.Value), r.Wait(30)]);

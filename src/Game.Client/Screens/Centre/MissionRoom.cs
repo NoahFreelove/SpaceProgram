@@ -33,10 +33,10 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         return tab switch
         {
             0 => Campaign.AvailableMissions.Select(m => new Card(m.Id, m.Title, m.Kind, m.Giver,
-            Pay(m.Advance + CareerFlow.PayOf(Campaign, m, m.Reward)),
+            m.Cost > 0 ? $"Costs {Career.Money(m.Cost)} to begin" : Pay(m.Advance + Campaign.PayFor(m, m.Reward)),
             Career.IsNew("offer." + m.Id), m)).ToList(),
             1 => Campaign.ActiveMissions.Select(m => new Card(m.Id, m.Title, m.Kind, m.Giver, m.Choices.Count > 0 ? "Waiting for your decision"
-            : Deadline(m) ?? Pay(CareerFlow.PayOf(Campaign, m, m.Reward)), m.Choices.Count > 0, m)).ToList(),
+            : Deadline(m) ?? Pay(Campaign.PayFor(m, m.Reward)), m.Choices.Count > 0, m)).ToList(),
             _ => Campaign.State.Completed.OrderByDescending(c => c.Value.TimeSeconds).Select(c =>
             {
                 var m = Campaign.Content.Missions.GetValueOrDefault(c.Key);
@@ -46,7 +46,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         };
     }
     private string? Deadline(Mission m) =>
-        Campaign.State.Active.GetValueOrDefault(m.Id)?.DeadlineAt is { } at ? $"{Career.Calendar.Duration(at - Campaign.State.TimeSeconds)} left"
+        Campaign.DueDate(m) is { } at ? $"{Career.Calendar.Duration(at - Campaign.State.TimeSeconds)} left"
         : null;
 
     internal static Vector4 ColorOf(MissionKind kind) =>
@@ -218,14 +218,18 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
             if (r.Reputation != 0) Line("Reputation", S(r.Reputation));
             y += 8;
         }
-        Sum("In advance", m.Advance); Sum("When it is done", CareerFlow.PayOf(Campaign, m, m.Reward));
-        foreach (var b in m.Bonus.Take(1)) Sum("With the extra", CareerFlow.PayOf(Campaign, m, b.Reward));
+        if (m.Cost > 0) Sum(Campaign.State.Active.ContainsKey(m.Id) ? "Already paid" : "To begin", new(m.Cost), -1);
+        Sum("In advance", m.Advance); Sum("When it is done", Campaign.PayFor(m, m.Reward));
+        foreach (var b in m.Bonus.Take(1)) Sum("With the extra", Campaign.PayFor(m, b.Reward));
         Sum("If it is not", m.Penalty, -1);
-        bool any = m.DeadlineDays > 0 || m.Estimate.DeltaV > 0 || m.Estimate.Crew > 0; if (!any) return y; Head("Conditions");
-        if (Campaign.State.Active.GetValueOrDefault(m.Id)?.DeadlineAt is { } due)
-            Line("Time left", Career.Calendar.Duration(due - Campaign.State.TimeSeconds), due - Campaign.State.TimeSeconds < 5 * Units.DaySeconds
-                ? Paper.Red : null);
-        else if (m.DeadlineDays > 0) Line("Time allowed", $"{Units.Count(m.DeadlineDays)} days");
+        var due = Campaign.DueDate(m); bool any = due is not null || m.DeadlineDays > 0 || m.Estimate.DeltaV > 0 || m.Estimate.Crew > 0; if (!any) return y; Head("Conditions");
+        if (due is { } last)
+        {
+            double left = last - Campaign.State.TimeSeconds; Line("Done by", Career.Day(last));
+            Line("Time left", Career.Calendar.Duration(left), left < 5 * Units.DaySeconds ? Paper.Red : null);
+        }
+        if (m.IsDated && Campaign.Agenda.FirstOrDefault(e => e.Kind == AgendaKind.Story) is { } day) Line(day.Text, Career.Day(day.AtSeconds));
+        if (due is null && m.DeadlineDays > 0) Line("Time allowed", $"{Units.Count(m.DeadlineDays)} days");
         if (Campaign.State.Contracts.GetValueOrDefault(m.Id) is { } offer && !Campaign.State.Active.ContainsKey(m.Id))
             Line("Offer stands for", Career.Calendar.Duration(offer.ExpiresAt - Campaign.State.TimeSeconds));
         if (m.Estimate.DeltaV > 0) Line("Δv needed", Units.Speed(m.Estimate.DeltaV));
@@ -281,9 +285,11 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         }
         if (_tab == 0)
         {
-            if (Right(m.Kind == MissionKind.Contract ? "Take the contract" : "Accept", 190, ButtonKind.Primary))
+            string sign = m.Kind == MissionKind.Contract ? "Take the contract" : "Accept"; if (m.Cost > 0) sign += $" · {Units.Count(m.Cost)}";
+            if (Right(sign, 190, ButtonKind.Primary, Campaign.CanAccept(m.Id),
+                Campaign.CanAccept(m.Id) ? null : $"It takes {Career.Money(m.Cost)} to begin, and the account holds {Career.Money(Campaign.State.Funds)}."))
             {
-                if (Centre.Do($"Advance: {m.Title}", () => Campaign.Accept(m.Id))) { _tab = 1; _selected = m.Id; _stamped = m.Id; _stampAge = 0; }
+                if (Centre.Do(m.Cost > 0 ? m.Title : $"Advance: {m.Title}", () => Campaign.Accept(m.Id))) { _tab = 1; _selected = m.Id; _stamped = m.Id; _stampAge = 0; }
             }
             return;
         }
@@ -305,7 +311,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
 /// <summary>A choice that changes the story. It takes two deliberate steps, and the answer stays on the table until it has been read.</summary>
 internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission) : Overlay
 {
-    private string? _picked, _result; private double _age;
+    private string? _picked, _over, _result; private double _age;
     internal override string Title => mission.Title;
     internal override Vector2 Size => new(1060, 640);
     internal override bool CloseButton => _result is null;
@@ -313,13 +319,15 @@ internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission)
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         _age += ImGui.GetIO().DeltaTime; const float side = 300, gap = 28;
-        var who = centre.Career.Campaign.Content.Characters.GetValueOrDefault(mission.Giver);
+        // Whoever argues for the answer under the pointer, or for the one that is picked, steps forward.
+        string speaker = mission.Choices.FirstOrDefault(c => c.Id == (_result is null ? _over ?? _picked : _picked))?.Speaker ?? mission.Giver; _over = null;
+        var people = centre.Career.Campaign.Content.Characters; var who = people.GetValueOrDefault(speaker);
         var color = Ink.Hex(who?.Color ?? "#C8D0D8"); float face = Math.Min(side, size.Y * .42f);
-        Portrait.Draw(canvas, min, face, mission.Giver, new(_result is null ? Expression.Worried : Expression.Calm, centre.Clock));
+        Portrait.Draw(canvas, min, face, speaker, new(_result is null ? Expression.Worried : Expression.Calm, centre.Clock));
         canvas.Fill(min + new Vector2(0, face), min + new Vector2(face, face + 3), Theme.Color(color));
         float y = min.Y + face + 18; canvas.Text(Fonts.Strong, new(min.X, y), who?.Name ?? "", Theme.Color(color));
         y += 24;
-        foreach (string l in Fonts.Small.Wrap(mission.Briefing[^1], side))
+        foreach (string l in Fonts.Small.Wrap(speaker == mission.Giver ? mission.Briefing[^1] : who?.Role ?? "", side))
         {
             if (y > min.Y + size.Y - 12) break; canvas.Text(Fonts.Small, new(min.X, y), l, Theme.Color(Theme.Dim)); y += 17;
         }
@@ -331,6 +339,7 @@ internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission)
             var c = mission.Choices[i]; bool open = centre.Career.Campaign.IsOpen(c), on = _picked == c.Id;
             var a = new Vector2(x, y); var b = a + new Vector2(width, height); ImGui.BeginDisabled(!open);
             if (Kit.Hit("choice" + i, a, new(width, height), out _, out float glow) && open) _picked = c.Id;
+            if (ImGui.IsItemHovered()) _over = c.Id;
             ImGui.EndDisabled();
             if (!open) glow = 0;
             canvas.Fill(a, b, Theme.Color(on ? new(.2f, .155f, .09f, 1)
@@ -344,6 +353,8 @@ internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission)
             }
             else Marks.Draw(canvas, Mark.Lock, middle, 9, Theme.Color(Theme.Faint));
             canvas.Text(Fonts.Number, new(a.X + 52, a.Y + 30), c.Label, Theme.Color(open ? Theme.Text : Theme.Dim), new(0, .5f));
+            if (people.GetValueOrDefault(c.Speaker ?? "") is { } by)
+                canvas.Text(Fonts.Small, new(b.X - 18, a.Y + 30), by.Name, Theme.Color(Ink.Hex(by.Color)), new(1, .5f));
             float ty = a.Y + 54;
             foreach (string l in Fonts.Body.Wrap(open || c.Locked.Length == 0 ? c.Text : c.Locked, width - 80))
             {

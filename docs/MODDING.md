@@ -479,7 +479,7 @@ Some flags set themselves. `seen.<event id>` is true once that world event has h
 | `type` | Properties | |
 | --- | --- | --- |
 | `setFlag` | `name`, `value` (default `true`) | |
-| `addFunds`, `addScience`, `addReputation` | `amount` | May be negative |
+| `addFunds`, `addScience`, `addReputation` | `amount` | May be negative. The accounts list the money under the mission's title |
 | `advanceDays` | `amount` | Time passes at the office |
 | `setAct` | `amount` | Never goes back |
 | `startEvents` | `id` of an event set | It joins the universe at the next launch and carries on from flight to flight |
@@ -734,6 +734,9 @@ Dates count from the launch after a mission runs `startEvents`. All triggers, ef
 limits are in [EVENT-AUTHORING.md](EVENT-AUTHORING.md), and what the four core sets do, day by day,
 in [UNIVERSE-EVENTS.md](UNIVERSE-EVENTS.md). Missions and dialogue refer to a set by its id with
 `startEvents` and `"events"`, and to a single event with `"event"`, `subject` and `seen.<id>`.
+
+The `name` of an impactor is taken: a career refuses to give it to a craft, since two things in the sky
+cannot share one.
 
 Some events wait for a flag. The career raises `luna-pushed` itself if the player moves Luna in time,
 no later than day 750 of the visitor set. Nothing in it raises `stray-five-deflected`, which would

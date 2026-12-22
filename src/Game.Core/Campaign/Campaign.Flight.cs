@@ -65,9 +65,12 @@ public sealed partial class Campaign
 
     // ---- before -----------------------------------------------------------
 
-    /// <summary>Price of a craft for this crew, after policies and engineers.</summary>
+    /// <summary>What policies and standing works do to the price of every craft.</summary>
+    public double CraftPriceFactor => Effect(s => s.CraftCost);
+
+    /// <summary>Price of a craft for this crew, after policies, standing works and engineers.</summary>
     public double CostOf(CraftLoadout craft, IReadOnlyList<string>? crew = null) =>
-        Math.Round(Content.Parts.CostOf(craft) * Effect(s => s.CraftCost) * (1 - .015 * BestLevel(crew ?? [], CrewRole.Engineer)));
+        Math.Round(Content.Parts.CostOf(craft) * CraftPriceFactor * (1 - .015 * BestLevel(crew ?? [], CrewRole.Engineer)));
 
     /// <summary>Level + 1 of the best of a trade aboard, or 0 when there is none.</summary>
     private int BestLevel(IEnumerable<string> crew, CrewRole role) => crew.Select(id => State.Crew.GetValueOrDefault(id)).Where(c => c?.Role == role).Select(c => c!.Level + 1).DefaultIfEmpty(0).Max();

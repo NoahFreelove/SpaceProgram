@@ -27,7 +27,7 @@
     "choices": [
       { "id": "push-luna", "label": "Move the moon", "speaker": "varga",
         "text": "One metre per second. A child on a tricycle. But two years early, and on the day she is somewhere else. We land a thrower on her back side and she throws her own stones until it is done. Four flights, two of them heavy, and it eats all the money. If we are late it is a hole in the ground with a nice view. You do not push hard. You push early.",
-        "result": "I will need the shed, the other shed, and everybody. Do not thank me. Thank me on day eight hundred and thirty-eight.",
+        "result": "I will need the shed, the other shed, and everybody. Do not thank me. Thank me the morning after.",
         "actions": [ { "type": "setFlag", "name": "last-window", "value": "push" }, { "type": "unlockMission", "id": "the-heel" } ] },
       { "id": "empty-the-hut", "label": "Bring them home, and bring her with them", "speaker": "okafor",
         "text": "Three people in three seats. Then everything Luna can still tell us, while there is a Luna to ask: rock, maps, the sound of her. It will not save her. It is the only page of the three that I can promise will work.",
@@ -103,7 +103,7 @@
     "summary": "Deliver a second thrower, so that Luna is pushed straight.",
     "briefing": [
       "One arm will move her. It will also twist her, a little, about the place where it pushes. Something in there will crack. I do not know what, and there is a hut on it.",
-      "Two arms, one each side, and she goes straight and the plates stay on the shelf. But the second is not ready before day 240, and a push that starts later is a push that has to be bent. Early or straight, that is the question. In the harbour also they never offered me both."
+      "Two arms, one each side, and she goes straight and the plates stay on the shelf. But the second I cannot have ready until there are six hundred days left, and a push that starts later is a push that has to be bent. Early or straight, that is the question. In the harbour also they never offered me both."
     ],
     "debrief": [ "Two. Left and right. I have named them, and I am not telling you, because you will laugh, and then you will use the names." ],
     "advance": { "funds": 20000 }, "reward": { "funds": 25000, "science": 40, "reputation": 8 },
@@ -122,7 +122,7 @@
     "summary": "Land an engineer at the Heel and start the push.",
     "briefing": [
       "It will not start from here. I tried to make it start from here. There is a lever, and somebody who knows what a bad noise sounds like has to be standing next to it.",
-      "An engineer aboard, down by the Heel, and that is all. It goes when they get there. After day 750 do not go: there would not be time for a metre per second to become a distance, and I will not have people standing on her when she finds out."
+      "An engineer aboard, down by the Heel, and that is all. It goes when they get there. When there are fewer than ninety days left, do not go: there would not be time for a metre per second to become a distance, and I will not have people standing on her when she finds out."
     ],
     "debrief": [
       "She is moving. You will not see it. Nobody will see it for a month. But I put my hand flat on the desk when they told me, like a fool, to feel it.",
@@ -137,7 +137,7 @@
       { "type": "setFlag", "name": "push", "value": "late" }, { "type": "setFlag", "name": "push", "value": "early", "when": { "min": { "until.passage": 180 } } },
       { "type": "cancelMission", "id": "the-other-arm" }, { "type": "setFlag", "name": "luna-pushed" }, { "type": "setFlag", "name": "window-flown" } ],
     "onFail": [ { "type": "setFlag", "name": "window-flown" }, { "type": "cancelMission", "id": "the-other-arm" } ],
-    "estimate": { "deltaV": 6700, "crew": 1, "hint": "An engineer, a seat to come home in, and the same descent as before. Leave for Luna before day 745." }
+    "estimate": { "deltaV": 6700, "crew": 1, "hint": "An engineer, a seat to come home in, and the same descent as before. Leave for Luna with five days in hand." }
   },
 
   {
@@ -208,7 +208,7 @@
     "summary": "Fly a probe right up to the Visitor before it reaches us.",
     "briefing": [
       "This is the one that costs what a building costs. It's a box about so big. It can feel a teacup move at a thousand kilometres, and there are two, because Varga dropped the first one and it was fine.",
-      "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about day 240, or if you miss that about day 560, and plan it on the map (M) like a trip to Rust: a burn of about 1,800 metres per second, and one small correction halfway.",
+      "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about six hundred days before it goes by, or if you miss that about two hundred and eighty, and plan it on the map (M) like a trip to Rust: a burn of about 1,800 metres per second, and one small correction halfway.",
       "Get inside five thousand kilometres and take the gravity trace. Not closer than you need to. At that range it's just heavy. A lot nearer and it's, um, not a place any more."
     ],
     "debrief": [

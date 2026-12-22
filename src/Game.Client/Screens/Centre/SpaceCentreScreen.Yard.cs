@@ -177,14 +177,15 @@ internal sealed partial class SpaceCentreScreen
         {
             Place.Missions => c.ActiveMissions.Count(m => m.Choices.Count > 0)
             + c.AvailableMissions.Count(m => m.Kind == MissionKind.Story || Career.IsNew("offer." + m.Id)),
-            Place.Research => c.Content.Tech.Values.Count(t => c.StatusOf(t) == TechStatus.Affordable), Place.Office => c.CanRequestRelief ? 1 : 0,
+            Place.Research => c.Content.Tech.Values.Count(t => c.StatusOf(t) == TechStatus.Affordable), Place.Office => (c.CanRequestRelief ? 1 : 0)
+            + c.Facilities.Count(f => f.Status == FacilityStatus.Available && Career.IsNew("works." + f.Definition.Id)),
             Place.Observatory => News.Of(Career).Count(n => Career.IsNew("news." + n.Id)),
             Place.Crew => c.Candidates.Count(p => Career.IsNew("candidate." + p.Id) && p.HireCost <= c.State.Funds), _ => 0,
         };
     }
     private static string Noun(Place place, int n) =>
         place switch { Place.Missions => $"{n} new", Place.Research => n == 1 ? "1 drawing" : $"{n} drawings",
-        Place.Crew => $"{n} to meet", Place.Observatory => "News", _ => "Asked for" };
+        Place.Crew => $"{n} to meet", Place.Observatory => "News", _ => "To look at" };
 
     // ---- outdoors -------------------------------------------------------
 

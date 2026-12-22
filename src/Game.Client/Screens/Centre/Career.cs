@@ -82,8 +82,8 @@ internal sealed class Career
         }
         switch (notice.Kind)
         {
-            case NoticeKind.Funds:
-                Journal.Enter(new(State.TimeSeconds, _doing.Length > 0 ? _doing : notice.Amount > 0 ? "Income" : "Expenses", notice.Amount,
+            case NoticeKind.Funds when notice.Amount != 0:
+                Journal.Enter(new(State.TimeSeconds, notice.Text.Length > 0 ? notice.Text : _doing.Length > 0 ? _doing : notice.Amount > 0 ? "Income" : "Expenses", notice.Amount,
                     State.Funds));
                 break;
             // Money moves before the campaign says what it was for.
@@ -110,7 +110,7 @@ internal sealed class Career
     }
 
     /// <summary>Lets time pass at the centre.</summary>
-    internal void Wait(double seconds) { _doing = "Monthly grant"; try { Campaign.AdvanceTime(seconds); } finally { _doing = ""; } Hear(); }
+    internal void Wait(double seconds) { Campaign.AdvanceTime(seconds); Hear(); }
 
     // ---- flying ---------------------------------------------------------
 

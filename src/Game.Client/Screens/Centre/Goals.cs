@@ -51,6 +51,9 @@ internal static class Goals
         var list = campaign.Checklist(mission.Id);
         var next = list.FirstOrDefault(o => !o.Bonus && o.State is not ObjectiveState.Done) ?? list.FirstOrDefault();
         int crew = mission.Estimate.Crew;
+        if (mission.ComesByItself && campaign.Agenda.FirstOrDefault(e => e.Kind == AgendaKind.Story) is { } day)
+            return new(mission.Title, $"{day.Text} in {Units.Count(Math.Ceiling((day.AtSeconds - campaign.State.TimeSeconds) / Units.DaySeconds))} days. Go up and watch, or wait for it here.",
+                Place.Hangar, mission.Giver, mission.Id, "Build something");
         if (crew > campaign.Roster.Count(c => c.Status == CrewStatus.Ready))
             return new(mission.Title, crew == 1 ? "Somebody has to be in it, and nobody is free."
                 : $"It needs {crew} people, and there are not enough free.", Place.Crew, "rendell", mission.Id, "See who there is");

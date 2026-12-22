@@ -94,6 +94,8 @@ public sealed partial class Campaign
     { if (m.Json.Clock is { } clock) foreach (var e in State.Events) if (e.Id == clock) return e.StartedAt; return null; }
     private double? OpensAt(Mission m) => DayZero(m) + m.Json.OpensDays * Units.DaySeconds;
     private double? DueAt(Mission m) => m.DeadlineDays > 0 ? DayZero(m) + m.DeadlineDays * Units.DaySeconds : null;
+    /// <summary>When this has to be done by, whether it has been taken on yet or not; null if nobody is counting.</summary>
+    public double? DueDate(Mission m) => State.Active.TryGetValue(m.Id, out var active) ? active.DeadlineAt : DueAt(m);
     private bool InSeason(Mission m) => m.Json.Clock is null || (OpensAt(m) <= State.TimeSeconds || OpensAt(m) is null && m.Json.OpensDays <= 0) && !(DueAt(m) <= State.TimeSeconds);
 
     private bool Reachable(string body) => (Content.HasBody(body) || Known("found.", body)) && !Known("lost.", body);
@@ -147,26 +149,29 @@ public sealed partial class Campaign
         if (!State.Active.ContainsKey(missionId)) throw new InvalidOperationException($"Mission \"{missionId}\" is not active.");
         var mission = Find(missionId)!; var choice = mission.Choices.FirstOrDefault(c => c.Id == choiceId) ?? throw new ArgumentException($"Unknown choice \"{choiceId}\".", nameof(choiceId));
         if (!IsOpen(choice)) throw new InvalidOperationException($"\"{choice.Label}\" is not open to you.");
-        Run(choice.Actions);
+        Run(choice.Actions, what: mission.Title);
         Trigger("choiceMade", TriggerContext.About(choiceId));
         Complete(mission, null, choiceId); Settle();
         return choice.Result;
     }
     public bool IsOpen(ChoiceDefinition choice) => choice.When?.Holds(State, TriggerContext.About("")) ?? true;
 
+    /// <summary>What a reward comes to under the policies and standing works in force, which only change what contracts pay.</summary>
+    public Reward PayFor(Mission mission, Reward reward) => mission.Kind == MissionKind.Contract ? reward with { Funds = reward.Funds * Effect(s => s.Funds) } : reward;
+
     private void Complete(Mission mission, ObjectiveProgress[]? slots, string? choice = null)
     {
         State.Active.Remove(mission.Id);
         var paid = mission.Reward; int met = 0;
         foreach (var bonus in mission.Bonus) if (slots?[bonus.Objective.Slot].Done == true) { paid += bonus.Reward; met++; }
-        if (mission.Kind == MissionKind.Contract) { paid = paid with { Funds = paid.Funds * Effect(s => s.Funds) }; State.Count("contractsCompleted"); }
+        paid = PayFor(mission, paid); if (mission.Kind == MissionKind.Contract) State.Count("contractsCompleted");
         var before = State.Completed.GetValueOrDefault(mission.TemplateId);
         State.Completed[mission.TemplateId] = new(State.TimeSeconds, mission.Title, paid, met, (before?.Times ?? 0) + 1, choice);
         State.Count("missionsCompleted"); if (met > 0) State.Count("bonusesMet", met);
         State.Flight?.Completed.Add(mission.Id);
         Pay(paid); Drop(mission.Id); Changed();
         Notice(new(NoticeKind.MissionCompleted, mission.Title, paid.Funds, mission.Id));
-        Run(mission.Json.OnComplete, TriggerContext.About(mission, met));
+        Run(mission.Json.OnComplete, TriggerContext.About(mission, met), mission.Title);
         Trigger("missionCompleted", TriggerContext.About(mission, met));
     }
 
@@ -176,7 +181,7 @@ public sealed partial class Campaign
         Take(mission.Penalty.Funds); if (mission.Penalty.Reputation != 0) AddReputation(-Math.Abs(mission.Penalty.Reputation));
         State.Count("missionsFailed"); Drop(mission.Id); Changed();
         Notice(new(NoticeKind.MissionFailed, mission.Title, -mission.Penalty.Funds, mission.Id));
-        Run(mission.Json.OnFail);
+        Run(mission.Json.OnFail, what: mission.Title);
         Trigger("missionFailed", TriggerContext.About(mission));
     }
     private void Drop(string id) { if (_contracts.Remove(id)) State.Contracts.Remove(id); }
@@ -215,7 +220,8 @@ public sealed partial class Campaign
         _ => $"unknown action \"{a.Type}\"{Fields.Guess(a.Type ?? "", ActionTypes)}.",
     };
 
-    private void Run(IEnumerable<CampaignAction>? actions, TriggerContext? context = null)
+    /// <param name="what">Names money that changes hands in the accounts.</param>
+    private void Run(IEnumerable<CampaignAction>? actions, TriggerContext? context = null, string what = "")
     {
         foreach (var a in actions ?? [])
         {
@@ -226,7 +232,7 @@ public sealed partial class Campaign
                     // The world has to hear of it on the day it was said, not when somebody next looks up.
                     bool heeded = Content.HeededFlags.Contains(a.Name!); if (heeded) CatchUp();
                     State.Flags[a.Name!] = a.Value is { } v ? Condition.FlagText(v) : "true"; Changed(); if (heeded) CatchUp(true); break;
-                case "addFunds": if (a.Amount > 0) Pay(new(a.Amount)); else Take(-a.Amount); break;
+                case "addFunds": if (a.Amount > 0) Pay(new(a.Amount), what); else Take(-a.Amount, what); break;
                 case "addScience": Pay(new(0, a.Amount)); break;
                 case "addReputation": AddReputation(a.Amount); break;
                 case "advanceDays": AdvanceTo(State.TimeSeconds + a.Amount * Units.DaySeconds); break;
@@ -344,9 +350,10 @@ public sealed partial class Campaign
     /// <summary>The next grant, before upkeep.</summary>
     public double MonthlyGrant => Math.Round((Content.Rules.GrantBase + Content.Rules.GrantPerReputation * State.Reputation) * Pace);
 
-    private void Pay(Reward r)
+    /// <param name="what">For the ledger, when nothing else will say what the money was for.</param>
+    private void Pay(Reward r, string what = "")
     {
-        if (r.Funds != 0) { State.Funds += r.Funds; State.Count("fundsEarned", r.Funds); Notice(new(NoticeKind.Funds, "", r.Funds)); }
+        if (r.Funds != 0) { State.Funds += r.Funds; State.Count("fundsEarned", r.Funds); Notice(new(NoticeKind.Funds, what, r.Funds)); }
         if (r.Science != 0) AddScience(r.Science);
         if (r.Reputation != 0) AddReputation(r.Reputation * (r.Reputation > 0 ? Effect(s => s.Reputation) : 1));
         Changed();
@@ -356,9 +363,9 @@ public sealed partial class Campaign
     private void AddReputation(double amount)
     { double before = State.Reputation; State.Reputation = Math.Clamp(before + amount, 0, 1000); Notice(new(NoticeKind.Reputation, "", State.Reputation - before)); Changed(); }
     /// <summary>Penalties can empty the account but never leave it owing.</summary>
-    private void Take(double funds) { if (funds > 0) { double paid = Math.Min(funds, State.Funds); State.Funds -= paid; Notice(new(NoticeKind.Funds, "", -paid)); Changed(); } }
+    private void Take(double funds, string what = "") { if (funds > 0) { double paid = Math.Min(funds, State.Funds); State.Funds -= paid; Notice(new(NoticeKind.Funds, what, -paid)); Changed(); } }
 
-    private void Spend(double funds) { if (funds > 0) { Take(funds); State.Count("fundsSpent", funds); } }
+    private void Spend(double funds, string what = "") { if (funds > 0) { Take(funds, what); State.Count("fundsSpent", funds); } }
 
     /// <summary>Whether the comptroller can be asked to find money.</summary>
     public bool CanRequestRelief => State.Flight is null && State.Funds < Content.Rules.ReliefBelow * State.Act;

@@ -191,7 +191,7 @@
     { "speaker": "okafor", "text": "It was a good plan, Tomasz." },
     { "speaker": "varga", "text": "It was a good plan in the shed." } ] },
   { "id": "failed-metre", "on": "missionFailed", "when": { "subject": "one-metre-per-second" }, "priority": 3, "once": true, "exchange": [
-    { "speaker": "varga", "text": "Day seven hundred and fifty. If we push her now she goes nowhere, slowly, with somebody standing on her. So." },
+    { "speaker": "varga", "text": "Ninety days. If we push her now she goes nowhere, slowly, with somebody standing on her. So." },
     { "speaker": "okafor", "text": "So we stop. I have told the hut to fuel the ascent stage. They had already done it." } ] },
   { "id": "failed-other-arm", "on": "missionFailed", "when": { "subject": "the-other-arm" }, "priority": 2, "once": true, "speaker": "varga", "say": [ "One arm, then. People have swum with one arm." ] },
   { "id": "failed-seats", "on": "missionFailed", "when": { "subject": "three-seats" }, "priority": 3, "once": true, "exchange": [

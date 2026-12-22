@@ -9,7 +9,11 @@ public enum FacilityStatus { Locked, Available, Running, Dark }
 /// <summary>A standing work as the office sees it.</summary>
 /// <param name="Price">What opening it would cost now: building it if it is new, and the first month.</param>
 /// <param name="Blocked">Why it cannot be opened, or empty.</param>
-public sealed record FacilityView(FacilityDefinition Definition, FacilityStatus Status, double Price, string Blocked);
+public sealed record FacilityView(FacilityDefinition Definition, FacilityStatus Status, double Price, string Blocked)
+{
+    /// <summary>What a month of it costs at present; less than the listed sum while the programme is put on short rations.</summary>
+    public double Monthly { get; init; }
+}
 
 public enum AgendaKind { Story, Deadline, Opening, Grant, YearEnd, CrewReturn }
 
@@ -33,7 +37,7 @@ public sealed partial class Campaign
             FacilityStatus.Running => "Already running.", FacilityStatus.Locked => f.Locked == "" ? "Not possible at present." : f.Locked,
             _ => State.Funds < price ? $"Takes {Units.Count(price)} {Content.Rules.Currency.Name}; the account holds {Units.Count(Math.Floor(State.Funds))}." : "",
         };
-        return new FacilityView(f, status, price, blocked);
+        return new FacilityView(f, status, price, blocked) { Monthly = BillFor(f) };
     }).Where(v => v.Status != FacilityStatus.Locked || v.Definition.Locked != "").ToArray();
 
     /// <summary>What everything running costs at the next grant.</summary>
@@ -45,7 +49,7 @@ public sealed partial class Campaign
     {
         var view = Facilities.FirstOrDefault(f => f.Definition.Id == id) ?? throw new InvalidOperationException($"There is no \"{id}\" to open.");
         if (view.Blocked != "") throw new InvalidOperationException(view.Blocked);
-        Spend(view.Price); State.Facilities[id] = true; Changed();
+        Spend(view.Price, view.Definition.Name); State.Facilities[id] = true; Changed();
         Trigger("facilityOpened", TriggerContext.About(id, view.Status == FacilityStatus.Available ? 1 : 0)); Settle();
     }
 
@@ -60,20 +64,20 @@ public sealed partial class Campaign
     /// <summary>The grant arrives, the bills go out, and once a year the Treasury asks for its change.</summary>
     private void PassMonth()
     {
-        Pay(new(MonthlyGrant));
+        Pay(new(MonthlyGrant), "Monthly grant");
         foreach (var f in Running.ToArray())
         {
             double bill = f.Binding ? Math.Min(BillFor(f), Math.Max(0, State.Funds)) : BillFor(f);
             // Nothing here can put the account in the red: what cannot be paid for stops.
             if (bill > State.Funds) { State.Facilities[f.Id] = false; Changed(); Notice(new(NoticeKind.Funds, $"{f.Name} has gone dark", 0, f.Id)); Trigger("facilityDark", TriggerContext.About(f.Id)); continue; }
-            Spend(bill); if (f.Yield is { } yield) Pay(yield * Pace);
+            Spend(bill, f.Name); if (f.Yield is { } yield) Pay(yield * Pace, f.Name);
         }
         State.QuietMonths++; State.Months++;
         Trigger("monthPassed", TriggerContext.About("", State.QuietMonths));
         int left = Content.Rules.YearMonths - State.Months % Content.Rules.YearMonths;
         if (left == 1) Trigger("yearEnding", TriggerContext.About("", Reclaimed));
         if (left != Content.Rules.YearMonths) return;
-        double back = Reclaimed; Take(back); Trigger("yearEnd", TriggerContext.About("", back));
+        double back = Reclaimed; Take(back, "Returned to the Treasury"); Trigger("yearEnd", TriggerContext.About("", back));
     }
 
     /// <summary>What the Treasury would take back if the books closed today: part of whatever is above the sum that may be carried over.</summary>
