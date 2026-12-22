@@ -93,22 +93,22 @@
     "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high. Leave the low end just clear of the air. The last stray is about three months out." }
   },
   {
-    "id": "somewhere-to-put-the-kettle", "title": "Somewhere to Put the Kettle", "kind": "Program", "act": 2, "order": 70, "giver": "varga",
+    "id": "somewhere-to-put-the-kettle", "title": "Somewhere to Put the Kettle", "kind": "Story", "act": 2, "order": 70, "giver": "varga",
     "requires": { "missions": ["cass-down-there"] },
     "summary": "Leave a crew on Luna, with a roof.",
     "briefing": [
       "We go, we pick up a stone, we come home. This is tourism. I have built a hut. Four walls, a stove, bunks, and a hatch that closes with a noise I am proud of.",
-      "Two people at least, landed gently, and they stay. I packed the kettle myself. Do not let anybody tell you it is excess mass."
+      "Three people, landed gently, and they stay. I packed the kettle myself. Do not let anybody tell you it is excess mass."
     ],
     "debrief": [ "First transmission from the hut: 'Kettle works.' Second transmission: a list of forty-one complaints. So, they have moved in." ],
-    "advance": { "funds": 25000 }, "reward": { "funds": 45000, "science": 60, "reputation": 15 },
+    "advance": { "funds": 60000 }, "reward": { "funds": 70000, "science": 60, "reputation": 20 },
     "objectives": [
-      { "type": "crew", "min": 2 },
+      { "type": "crew", "min": 3 },
       { "type": "land", "body": "Luna", "maxSpeed": 10, "text": "Land the hut on Luna at 10 m/s or less" },
       { "type": "hold", "seconds": 21600, "condition": { "type": "land", "body": "Luna" }, "text": "Settle in: stay for a full day" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "luna-hut" } ],
-    "estimate": { "deltaV": 5800, "crew": 2, "hint": "They are staying, so nothing has to come back up. Spend the difference on legs." }
+    "estimate": { "deltaV": 5800, "crew": 3, "hint": "They are staying, so nothing has to come back up. Spend the difference on legs. The stock craft Omnibus has three seats and will do." }
   },
   {
     "id": "working-backwards", "title": "Working Backwards", "kind": "Story", "act": 2, "order": 80, "giver": "halloran",

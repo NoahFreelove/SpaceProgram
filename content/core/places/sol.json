@@ -19,6 +19,7 @@
   {"id": "coin", "name": "The Coin", "body": "Luna", "latitude": 12, "longitude": 27, "radius": 34000, "kind": "crater", "description": "One clean round impact, filled to the brim with old lava."},
   {"id": "bullseye", "name": "Old Bullseye", "body": "Luna", "latitude": -15, "longitude": -45, "radius": 45000, "kind": "crater", "description": "A basin inside a basin. The inner floor never quite agrees with the altimeter."},
   {"id": "echo-sea", "name": "Sea of Echoes", "body": "Luna", "latitude": -20, "longitude": 88, "radius": 60000, "kind": "plain", "description": "On the very edge of the far side, where the radio starts to come and go."},
+  {"id": "heel", "name": "The Heel", "body": "Luna", "latitude": 0, "longitude": 90, "radius": 30000, "kind": "plain", "description": "The middle of her trailing side. She has her back to it, and has done for four billion years."},
   {"id": "hollow", "name": "The Hollow", "body": "Luna", "latitude": -47, "longitude": 165, "radius": 80000, "kind": "crater", "description": "The biggest basin on Luna, never seen from Terra. No signal, no neighbours."},
   {"id": "luna-south", "name": "Longnight", "body": "Luna", "latitude": -88, "longitude": 0, "radius": 30000, "kind": "region", "description": "The south pole. Some of these crater floors have not seen the sun since Luna was new."},
   {"id": "griddle", "name": "The Griddle", "body": "Cinder", "latitude": 8, "longitude": -118, "radius": 80000, "kind": "plain", "description": "Smooth, dark and four hundred degrees at noon. Land at night; leave before breakfast."},

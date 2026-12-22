@@ -23,7 +23,10 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
     private const double DeepSpaceKit = 20000;
     /// <summary>Days one way. Grants keep arriving during a flight, so leaving time out would flatter the prices.</summary>
     private static readonly Dictionary<string, double> Journeys = new(StringComparer.OrdinalIgnoreCase)
-    { ["Luna"] = 2, ["Rust"] = 313, ["Veil"] = 168, ["Cinder"] = 126, ["Goliath"] = 1068, ["Rime"] = 1068, ["Forge"] = 1068, ["Murk"] = 1068, ["Sable"] = 1772 };
+    { ["Luna"] = 2, ["Rust"] = 313, ["Veil"] = 168, ["Cinder"] = 126, ["Goliath"] = 1068, ["Rime"] = 1068, ["Forge"] = 1068, ["Murk"] = 1068, ["Sable"] = 1772, ["Visitor"] = 560 };
+    /// <summary>Jobs that ask for a particular machine, and the stock craft that is one.</summary>
+    private static readonly Dictionary<string, string> Machines = new()
+    { ["one-arm"] = "percheron", ["the-other-arm"] = "percheron", ["three-seats"] = "omnibus", ["alongside"] = "long-letter", ["somewhere-to-put-the-kettle"] = "omnibus" };
     private sealed record Design(double Cost, string[] Parts);
 
     /// <summary>Cheapest stack of up to three stages that has the delta-v and can lift itself.</summary>
@@ -71,18 +74,44 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
         internal int Flights, Failures, Reliefs; internal double Lowest = double.MaxValue; internal readonly List<string> Diary = [];
         private bool _success;
 
+        private readonly Dictionary<(int, double, int, bool), Design?> _designs = [];
+        private Design? For(double deltaV, int crew, bool legs)
+        {
+            var key = (campaign.State.Tech.Count, deltaV, crew, legs);
+            return _designs.TryGetValue(key, out var known) ? known : _designs[key] = Cheapest(campaign, deltaV, crew, legs);
+        }
+
+        /// <summary>What a flight costs somebody who builds with a margin, or takes the stock craft if that is cheaper.</summary>
+        internal (double Cost, double Days, Design? Design) Price(Mission mission)
+        {
+            var need = mission.Estimate; bool legs = mission.Objectives.Any(o => o.Text.Contains("Land", StringComparison.Ordinal)) || need.Crew > 0; double speed = need.DeltaV * 1.05 + spare;
+            double days = mission.Bodies.Select(b => Journeys.GetValueOrDefault(b)).DefaultIfEmpty(0).Max(); var design = For(speed, need.Crew, legs) ?? For(speed, need.Crew, false);
+            if (design is null) return (double.PositiveInfinity, days, null);
+            double cost = design.Cost * Fittings + (days > 100 ? DeepSpaceKit : 0), shed = campaign.State.Facilities.GetValueOrDefault("long-shed") ? .85 : 1;
+            if (Machines.TryGetValue(mission.Id, out var stock)) { double machine = campaign.Content.Parts.CostOf(CampaignWorld.Stock(stock)); cost = need.Crew > 0 ? Math.Min(cost, machine) : machine; }
+            return (cost * shed, days, design);
+        }
+        /// <summary>What a job is worth to somebody who knows how often it goes wrong.</summary>
+        internal double Worth(Mission mission) => skill * mission.Reward.Funds + mission.Advance.Funds - mission.Cost - Price(mission).Cost;
+
         internal bool Fly(Mission mission)
         {
-            var need = mission.Estimate; bool legs = mission.Objectives.Any(o => o.Text.Contains("Land", StringComparison.Ordinal)) || need.Crew > 0;
+            var need = mission.Estimate; var (cost, days, design) = Price(mission);
+            if (mission.Id == "closest-approach" && campaign.Agenda.FirstOrDefault(a => a.Subject == "passage") is { } passage)
+            {
+                // The day comes when it comes: anything else with a date is worth another try first.
+                if (campaign.ActiveMissions.Any(m => m.Json.Clock is not null)) return false;
+                campaign.AdvanceTime(passage.AtSeconds - campaign.State.TimeSeconds + 2 * Units.DaySeconds); Diary.Add($"      waits for the day with {campaign.State.Funds:N0}, bills {campaign.MonthlyUpkeep:N0} a month"); return true;
+            }
+            // Nobody sends the pad crew off to Goliath in the middle of a countdown.
+            if (days > 100 && mission.Json.Clock is null && campaign.Agenda.Any(a => a.Kind == AgendaKind.Story) || design is null || cost > campaign.State.Funds) return false;
             while (campaign.Roster.Count(c => c.Status == CrewStatus.Ready && c.Role == CrewRole.Pilot) < Math.Min(1, need.Crew) || campaign.Roster.Count(c => c.Status == CrewStatus.Ready) < need.Crew)
             {
                 var next = campaign.Candidates.OrderByDescending(c => c.Role == CrewRole.Pilot).ThenBy(c => c.HireCost).First();
                 if (campaign.State.Funds < next.HireCost) return false;
                 campaign.Hire(next.Id);
             }
-            var design = Cheapest(campaign, need.DeltaV * 1.05 + spare, need.Crew, legs) ?? Cheapest(campaign, need.DeltaV * 1.05 + spare, need.Crew, false);
-            double days = mission.Bodies.Select(b => Journeys.GetValueOrDefault(b)).DefaultIfEmpty(0).Max(), cost = design is null ? 0 : design.Cost * Fittings + (days > 100 ? DeepSpaceKit : 0);
-            if (design is null || cost > campaign.State.Funds) return false;
+            if (cost > campaign.State.Funds) return false;
             var catalog = campaign.Content.Parts.Catalog; var crew = campaign.Roster.Where(c => c.Status == CrewStatus.Ready).OrderBy(c => c.Role).Take(need.Crew).Select(c => c.Id).ToArray();
             var craft = CraftLoadout.FromStack(design.Parts.Select(id => catalog[id]).ToArray());
             Assert.True(FlightSession.ComputeDeltaV(craft, 0).Total >= need.DeltaV, $"{mission.Id}: {string.Join(' ', design.Parts)}");
@@ -101,7 +130,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             campaign.EndFlight(session);
             foreach (var c in campaign.State.Crew.Values) if (c.Status == CrewStatus.Away) { c.Status = CrewStatus.Ready; c.Vessel = null; }
             campaign.AdvanceTime((4 + (_success ? days : days / 3)) * Units.DaySeconds);
-            Diary.Add($"{Flights,3} act {campaign.State.Act} {(_success ? "ok  " : "FAIL")} {mission.Id,-28} cost {cost,8:N0} funds {campaign.State.Funds,9:N0} sci {campaign.State.Science,5:N0} rep {campaign.State.Reputation,4:N0} tech {campaign.State.Tech.Count}");
+            Diary.Add($"{Flights,3} day {campaign.State.TimeSeconds / Units.DaySeconds,5:N0} act {campaign.State.Act} {(_success ? "ok  " : "FAIL")} {mission.Id,-28} cost {cost,8:N0} funds {campaign.State.Funds,9:N0} sci {campaign.State.Science,5:N0} rep {campaign.State.Reputation,4:N0} tech {campaign.State.Tech.Count}");
             return true;
         }
 
@@ -109,37 +138,44 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
         {
             while (campaign.Content.Tech.Values.Where(t => campaign.StatusOf(t) == TechStatus.Affordable).OrderBy(t => t.Cost).FirstOrDefault() is { } tech) campaign.Unlock(tech.Id);
         }
+
+        /// <summary>Opens whatever the account can carry with a flight's worth to spare.</summary>
+        internal void Build()
+        {
+            foreach (var f in campaign.Facilities.Where(f => f.Blocked == "" && f.Status != FacilityStatus.Running).OrderBy(f => f.Price).ToArray())
+                if (campaign.State.Funds > f.Price * 2 + 30000 * campaign.State.Act && campaign.MonthlyUpkeep + f.Definition.Upkeep < campaign.MonthlyGrant * 1.2) { campaign.OpenFacility(f.Definition.Id); Diary.Add($"      opened {f.Definition.Name} for {f.Price:N0}"); }
+        }
     }
 
-    private Player Play(Campaign campaign, int seed, double skill, double spare = 200, Func<ChoiceDefinition[], ChoiceDefinition>? decide = null)
+    private Player Play(Campaign campaign, int seed, double skill, double spare = 200, string? path = null)
     {
         var player = new Player(campaign, new Random(seed), skill, spare);
         for (int turn = 0; turn < 400 && campaign.State.Flag("epilogue") != "true"; turn++)
         {
-            player.Research();
+            player.Research(); player.Build();
             foreach (var decision in campaign.ActiveMissions.Where(m => m.Choices.Count > 0).ToArray())
-            { var open = decision.Choices.Where(campaign.IsOpen).ToArray(); campaign.Choose(decision.Id, (decide?.Invoke(open) ?? open[0]).Id); }
-            foreach (var offer in campaign.AvailableMissions.Where(m => m.Kind != MissionKind.Contract).ToArray()) if (campaign.AvailableMissions.Any(m => m.Id == offer.Id)) campaign.Accept(offer.Id);
+            { var open = decision.Choices.Where(campaign.IsOpen).ToArray(); campaign.Choose(decision.Id, (open.FirstOrDefault(o => o.Id == path) ?? open[0]).Id); }
+            foreach (var offer in campaign.AvailableMissions.Where(m => m.Kind != MissionKind.Contract).ToArray()) if (campaign.CanAccept(offer.Id)) campaign.Accept(offer.Id);
             // Work through story and programme first; fall back to whatever contract is affordable.
             if (campaign.ActiveMissions.Where(m => m.Root is not null && m.Kind != MissionKind.Contract).Any(player.Fly)) continue;
-            var contract = campaign.ActiveMissions.Concat(campaign.AvailableMissions).Where(m => m.Kind == MissionKind.Contract).OrderByDescending(m => m.Reward.Funds + m.Advance.Funds - m.Estimate.DeltaV * 2 - m.Estimate.Crew * 12000)
+            var contract = campaign.ActiveMissions.Concat(campaign.AvailableMissions).Where(m => m.Kind == MissionKind.Contract && player.Worth(m) > 0).OrderByDescending(player.Worth)
                 .FirstOrDefault(m => { bool mine = campaign.State.Active.ContainsKey(m.Id); if (!mine) campaign.Accept(m.Id); return player.Fly(m); });
             if (contract is not null) continue;
-            if (campaign.CanRequestRelief) { campaign.RequestRelief(); player.Reliefs++; } else campaign.AdvanceTime(campaign.Content.Rules.MonthDays * Units.DaySeconds);
+            if (campaign.CanRequestRelief) { campaign.RequestRelief(); player.Reliefs++; } else { player.Diary.Add($"      waits a month with {campaign.State.Funds:N0}"); campaign.AdvanceTime(campaign.Content.Rules.MonthDays * Units.DaySeconds); }
         }
         return player;
     }
 
     /// <summary>Spare delta-v stands for the over-built rockets people actually fly.</summary>
     [Theory]
-    [InlineData(1, .75, 600)]
-    [InlineData(2, .75, 1200)]
-    [InlineData(3, .6, 900)]
-    [InlineData(4, 1, 200)]
-    [InlineData(5, .5, 800)]
-    public void ASensiblePlayerReachesTheEpilogueWithoutGoingBroke(int seed, double skill, double spare)
+    [InlineData(1, .75, 600, "push-luna")]
+    [InlineData(2, .75, 1200, "empty-the-hut")]
+    [InlineData(3, .6, 900, "go-and-meet-it")]
+    [InlineData(4, 1, 200, "push-luna")]
+    [InlineData(5, .5, 800, "empty-the-hut")]
+    public void ASensiblePlayerReachesTheEpilogueWithoutGoingBroke(int seed, double skill, double spare, string path)
     {
-        var campaign = CampaignWorld.New((ulong)seed); var player = Play(campaign, seed, skill, spare);
+        var campaign = CampaignWorld.New((ulong)seed); var player = Play(campaign, seed, skill, spare, path);
         foreach (string line in player.Diary) output.WriteLine(line);
         output.WriteLine($"flights {player.Flights}, failures {player.Failures}, reliefs {player.Reliefs}, lowest {player.Lowest:N0}, days {campaign.State.TimeSeconds / Units.DaySeconds:N0}");
         Assert.Equal("true", campaign.State.Flag("epilogue"));

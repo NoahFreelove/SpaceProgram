@@ -79,9 +79,10 @@ public sealed record StrategyDefinition(string Id, string Name, string Descripti
 /// <param name="Body">Where it stands, if not at home. It is lost with that body.</param>
 /// <param name="When">When it can be built.</param>
 /// <param name="Locked">Shown instead of the description until then; without one it is not listed at all.</param>
+/// <param name="Binding">Signed for: it cannot be closed, and a bill the account cannot cover takes what is there.</param>
 public sealed record FacilityDefinition(string Id, string Name, string Description, double Cost = 0, double Upkeep = 0, Reward? Yield = null,
     double Funds = 1, double Science = 1, double Reputation = 1, double CraftCost = 1, double Recovery = 1,
-    string? Body = null, Condition? When = null, string Locked = "", string? Speaker = null, int Order = 100) : IStandingEffects;
+    string? Body = null, Condition? When = null, string Locked = "", string? Speaker = null, int Order = 100, bool Binding = false) : IStandingEffects;
 
 /// <summary>One conditional paragraph.</summary>
 public sealed record TextPassage(string Text, Condition? When = null, string? Speaker = null, string? Group = null);

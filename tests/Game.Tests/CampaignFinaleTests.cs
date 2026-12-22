@@ -1,0 +1,116 @@
+using System;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Game.Core.Campaigns;
+using Game.Core.Content;
+using Game.Core.Flight;
+using Game.Core.World;
+using Game.Craft;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Game.Tests;
+
+/// <summary>The last act, flown: every launch leaves the pad on stock craft through the controls a player has, in the real solar system,
+/// and the sky and the epilogue at the end have to agree with what was done.</summary>
+[Collection(CampaignWorld.Serial)]
+public sealed class CampaignFinaleTests(ITestOutputHelper output)
+{
+    private const double Day = 21600;
+    private static readonly ContentDatabase Content = ContentDatabase.LoadDefault();
+    private readonly Campaign _c = Begin(); private readonly System.Diagnostics.Stopwatch _watch = System.Diagnostics.Stopwatch.StartNew();
+    private double Today => (_c.State.TimeSeconds - _c.State.Events.First(e => e.Id == "visitor").StartedAt!.Value) / Day;
+
+    private static Campaign Begin()
+    {
+        var c = Campaign.New(Content, 3); c.State.Funds = 1.2e6; c.State.Act = 4; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+        c.Played("first-hop", "first-light", "what-to-say", "past-the-last-light"); c.State.Flags["disclosure"] = "public"; c.State.Flags["credit"] = "halloran";
+        while (c.Roster.Count(p => p.Role == CrewRole.Engineer) == 0) c.Hire(c.Candidates.First(p => p.Role == CrewRole.Engineer).Id);
+        return c;
+    }
+
+    /// <summary>The world has to have been flown in once: a career starts with its first launch.</summary>
+    private void Decide(string choice)
+    {
+        _c.EndFlight(_c.BeginFlight(new(_c.Content.Parts.Catalog.Build(Content.Get<CraftDesign>("crafts", "firefly")), "Weathercock")));
+        _c.Played("somewhere-to-put-the-kettle", "first-sight"); Say(); _c.Choose("the-last-window", choice); _c.Choose("the-roof", "keep-it"); Say();
+        Assert.Contains(_c.State.Flags.Keys, k => k == "found.Visitor");
+    }
+
+    private Autopilot Launch(string craft, string name, out FlightSession flight, params string[] crew)
+    {
+        var plan = new FlightRequest(_c.Content.Parts.Catalog.Build(Content.Get<CraftDesign>("crafts", craft)), name, crew); Assert.Empty(_c.PlanFlight(plan).Problems);
+        output.WriteLine($"-- day {Today:0}, {_watch.Elapsed.TotalSeconds:0.0} s: {name} ({craft}), {_c.PlanFlight(plan).Cost:N0} cr"); var session = flight = _c.BeginFlight(plan);
+        return new(session) { Watch = _ => _c.Observe(session) };
+    }
+    private void Land(Autopilot pilot, FlightSession flight, double longitude = 90) =>
+        Assert.True(pilot.Ascend(97000) && pilot.ToMoon("Luna") && pilot.LandNear(longitude, 69), string.Join('\n', pilot.Journal) + "\n" + flight.Telemetry.Condition);
+    private void Done(Autopilot pilot, FlightSession flight) { foreach (string line in pilot.Journal) output.WriteLine("   " + line); _c.EndFlight(flight); Say(); }
+    private void Say() { foreach (var l in _c.TakeLines()) output.WriteLine($"     {l.SpeakerName}: {l.Text}"); }
+
+    private string[] Epilogue(bool luna)
+    {
+        _c.AdvanceTime((845 - Today) * Day); Say(); output.WriteLine($"-- the day after, {_watch.Elapsed.TotalSeconds:0.0} s"); Assert.Contains("closest-approach", _c.State.Completed.Keys); Assert.Equal(!luna, _c.State.Flags.ContainsKey("lost.Luna"));
+        var pad = Launch("firefly", "Fence", out var flight); Assert.Equal(luna, flight.System.Bodies.Any(b => b.Name == "Luna")); Assert.Equal(luna ? 0 : 1, flight.Bodies.DebrisFields.Count); Done(pad, flight);
+        var text = _c.Compose("epilogue").Paragraphs.Select(p => p.Text).ToArray(); foreach (string p in text) output.WriteLine("  | " + p); return text;
+    }
+
+    [Fact]
+    public void LunaCanBePushedOutOfTheWay()
+    {
+        Decide("push-luna"); string engineer = _c.Roster.First(p => p.Role == CrewRole.Engineer).Id;
+        _c.Accept("the-heel"); var pilot = Launch("sandpiper", "Knock", out var flight); Land(pilot, flight); Assert.True(flight.CollectScience("seismometer")); pilot.Tick(); Done(pilot, flight);
+        Assert.Contains("the-heel", _c.State.Completed.Keys); Assert.DoesNotContain(_c.AvailableMissions, m => m.Id == "one-arm");
+
+        _c.AdvanceTime((41 - Today) * Day); _c.Accept("one-arm"); pilot = Launch("percheron", "Left", out flight); Land(pilot, flight); pilot.Tick(); Done(pilot, flight);
+        Assert.Equal("one", _c.State.Flag("arms")); Assert.Throws<InvalidOperationException>(() => _c.Accept("the-other-arm"));
+        _c.AdvanceTime((241 - Today) * Day); _c.Accept("the-other-arm"); pilot = Launch("percheron", "Right", out flight); Land(pilot, flight); pilot.Tick(); Done(pilot, flight);
+
+        double before = Period(); _c.Accept("one-metre-per-second"); pilot = Launch("lunar-ferry", "Tricycle", out flight, engineer); Land(pilot, flight); pilot.Tick();
+        Assert.Equal(("true", "early", "two"), (_c.State.Flag("luna-pushed"), _c.State.Flag("push"), _c.State.Flag("arms")));
+        Assert.True(pilot.LeaveSurface() && pilot.HomeFrom("Luna"), string.Join('\n', pilot.Journal)); Done(pilot, flight);
+        Assert.Equal(CrewStatus.Ready, _c.State.Crew[engineer].Status);
+
+        var text = Epilogue(luna: true); double after = Period(); output.WriteLine($"Luna goes round in {before / Day:0.000} days, then {after / Day:0.000}");
+        // Her day stays what it was, so she no longer keeps one face to Terra.
+        Assert.True(Math.Abs(after - before) > .02 * Day); Assert.Contains(text, p => p.Contains("minding her own business", StringComparison.Ordinal)); Assert.Contains(text, p => p.StartsWith("She turns now", StringComparison.Ordinal));
+        Assert.Contains(text, p => p.StartsWith("Item: one hut, built to last a year. Every plate", StringComparison.Ordinal)); Assert.Contains(text, p => p.StartsWith("Item: one question.", StringComparison.Ordinal));
+    }
+    private double Period() { var s = FlightSession.Load(Content, _c.State.World is null ? throw new InvalidOperationException() : WithCraft()); return s.System["Luna"].Orbit!.Value.Period; }
+    private string WithCraft() { var saved = Campaign.Load(Content, _c.Save(), out _); return saved.BeginFlight(new(saved.Content.Parts.Catalog.Build(Content.Get<CraftDesign>("crafts", "firefly")), "Sextant")).Save(); }
+
+    [Fact]
+    public void TheHutCanBeEmptiedAndLunaKeptOnPaper()
+    {
+        Decide("empty-the-hut"); _c.Accept("three-seats"); _c.Accept("on-paper");
+        var pilot = Launch("omnibus", "Three Seats", out var flight); Land(pilot, flight, 20); Assert.True(pilot.LeaveSurface() && pilot.HomeFrom("Luna"), string.Join('\n', pilot.Journal)); Done(pilot, flight);
+        Assert.Contains("three-seats", _c.State.Completed.Keys);
+
+        // One small lander takes the pictures from a steep orbit and then goes down on the side nobody can see.
+        pilot = Launch("sandpiper", "Album", out flight); Assert.True(pilot.Ascend(97000) && pilot.ToMoon("Luna") && pilot.Tilt(65), string.Join('\n', pilot.Journal));
+        Assert.True(flight.CollectScience("camera")); pilot.Tick(); Assert.True(pilot.LandWithin(0, 180, 150000), string.Join('\n', pilot.Journal)); Assert.True(flight.CollectScience("seismometer")); pilot.Tick(); Done(pilot, flight);
+        Assert.DoesNotContain("on-paper", _c.State.Completed.Keys);
+        pilot = Launch("lunar-ferry", "Pocket", out flight, "rendell"); Land(pilot, flight, 40); Assert.True(flight.CollectScience("sample")); pilot.Tick();
+        Assert.True(pilot.LeaveSurface() && pilot.HomeFrom("Luna"), string.Join('\n', pilot.Journal)); Done(pilot, flight); Assert.Contains("on-paper", _c.State.Completed.Keys);
+
+        var text = Epilogue(luna: false);
+        Assert.Contains(text, p => p.StartsWith("Item: one moon, lost.", StringComparison.Ordinal)); Assert.Contains(text, p => p.Contains("Three crew, home.", StringComparison.Ordinal)); Assert.Contains(text, p => p.Contains("telephone number", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SomebodyCanGoOutAndMeetTheVisitor()
+    {
+        Decide("go-and-meet-it"); _c.Accept("through-the-gap");
+        var pilot = Launch("switchboard", "Doorbell", out var flight); Assert.True(pilot.Ascend(90000)); flight.ToggleSolarPanels(); Assert.True(pilot.Burn(SasMode.Prograde, () => pilot.Apoapsis > 1.5e7), "raise"); Assert.True(pilot.Coast(() => flight.Telemetry.AltitudeDatum > 1.42e7, 1000));
+        _c.PerformScience(flight, "gravity-trace"); pilot.Tick(); Done(pilot, flight); Assert.Contains("through-the-gap", _c.State.Completed.Keys);
+
+        _c.AdvanceTime((225 - Today) * Day); _c.Accept("alongside"); pilot = Launch("long-letter", "Alongside", out flight); double day0 = _c.State.Events.First(e => e.Id == "visitor").StartedAt!.Value;
+        Assert.True(pilot.Ascend(97000)); double arrive = flight.Clock.CurrentSeconds + (790 - Today) * Day; Assert.True(pilot.Voyage("Visitor", 3e6, arrive), string.Join('\n', pilot.Journal));
+        Assert.True(pilot.Coast(() => flight.Telemetry.AltitudeDatum < 4.8e6, 50), string.Join('\n', pilot.Journal)); _c.PerformScience(flight, "gravity-trace"); pilot.Tick(); output.WriteLine($"   beside it on day {(_c.State.TimeSeconds - day0) / Day:0}, {flight.Telemetry.OrbitalSpeed:N0} m/s"); Done(pilot, flight);
+        Assert.Contains("alongside", _c.State.Completed.Keys);
+
+        var text = Epilogue(luna: false);
+        Assert.Contains(text, p => p.Contains("a little under twenty-five", StringComparison.Ordinal)); Assert.Contains(text, p => p.Contains("nobody has asked", StringComparison.Ordinal));
+    }
+}

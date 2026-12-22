@@ -75,6 +75,8 @@ internal static class Universe
         IEnumerable<string> due, ContentDatabase content, WorldDefinition definition)
     {
         var (root, universe) = Open(world); var sim = Advance(universe, elapsed, flags); var started = Join(sim, due, content, definition);
+        // What a set does on its first day has happened by the time anybody asks.
+        if (started.Count > 0) sim.Controller.Advance(1);
         return (Close(root, Written(sim)), sim, started);
     }
 
@@ -83,8 +85,32 @@ internal static class Universe
         var sim = SaveGame.Load(world.ToJsonString());
         if (sim.BodyController.Events is { } events) foreach (string flag in flags ?? []) if (!events.HasFlag(flag)) events.SetFlag(flag);
         long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
-        for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++) if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
+        for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++)
+        {
+            string? before = sim.BodyController.Events is not null && sim.BodyController.NBodyWindows.Count == 0 && sim.Controller.Vessels.Any(v => v.Mode == VesselMode.Rails)
+                ? SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController) : null;
+            if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
+            if (before is not null && sim.BodyController.NBodyWindows.Count > 0) sim = Through(before, target);
+        }
         return sim;
+    }
+
+    /// <summary>Takes a world through an encounter between its bodies with nobody at any controls.</summary>
+    /// <remarks>
+    /// While bodies pull each other about, the engine integrates every free craft fifty times a second: half a minute
+    /// of somebody's life for each day of it. Nobody is looking at these, so craft that merely coast sit it out, and
+    /// go on round the same world on the same path. One whose world did not survive is lost with it. In flight,
+    /// every craft goes through it for real.
+    /// </remarks>
+    private static SaveGame.LoadResult Through(string before, long target)
+    {
+        var world = JsonNode.Parse(before)!.AsObject(); var coasting = Array(world, "Vessels").Where(v => (string)v!["Mode"]! == nameof(VesselMode.Rails)).Select(v => v!.DeepClone()).ToArray();
+        Remove(world, "Vessels", "Name", n => coasting.Any(c => (string)c["Name"]! == n));
+        var sim = SaveGame.Load(world.ToJsonString());
+        for (bool met = false; sim.Clock.TickCount < target && !(met && sim.BodyController.NBodyWindows.Count == 0); met |= sim.BodyController.NBodyWindows.Count > 0)
+            if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
+        world = Written(sim); foreach (var craft in coasting) if (sim.System.Bodies.Any(b => b.Name == (string)craft["Parent"]!)) Array(world, "Vessels").Add(craft);
+        return SaveGame.Load(world.ToJsonString());
     }
     private static JsonObject Written(SaveGame.LoadResult sim) => JsonNode.Parse(SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController))!.AsObject();
 

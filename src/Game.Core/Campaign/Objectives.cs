@@ -196,6 +196,16 @@ internal sealed class CrewObjective(Bounds count, CrewRole? role) : Objective
     }
 }
 
+/// <summary>Seats nobody is sitting in: room for somebody who is to be fetched.</summary>
+internal sealed class SeatsObjective(Bounds free) : Objective
+{
+    public override bool Latches => false;
+    internal override bool Holds(FlightFacts f) => free.Contains(f.FreeSeats);
+    internal override bool Hopeless(FlightFacts f, ObjectiveProgress p) => !Holds(f);
+    protected override string Describe() => free switch
+    { { Min: { } a, Max: null } => a == 1 ? "Keep a seat empty" : $"Keep at least {a:0} seats empty", { Max: 0 } => "Fly with every seat taken", _ => $"Keep empty seats {free.Say(Units.Count)}" };
+}
+
 /// <summary>Hardware still attached to the active craft.</summary>
 internal sealed class CarryObjective(PartSelector part, double count, string name) : Objective
 {

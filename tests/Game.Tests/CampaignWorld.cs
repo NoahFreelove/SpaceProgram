@@ -33,12 +33,16 @@ internal static class CampaignWorld
           { "name": "Sable", "mu": 7.0e10, "radius": 210000, "orbit": { "a": 2.9e12, "e": 0.2, "i": 0.2, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 5, "epoch": 0 } } ] },
           "launchSites": [ { "id": "cape", "name": "Cape Meridian", "body": "Terra", "latitude": 0, "longitude": -135 } ] }
         """;
-    /// <summary>The first and last event of each real set, under their real names, half a minute after they are called for.</summary>
+    /// <summary>The first and last event of each real set, under their real names, half a minute after they are called for. The Visitor takes as long as it does.</summary>
     private static readonly Dictionary<string, (string First, string Last)> Sets = new()
     { ["first-light"] = ("first-light", "first-light-strike"), ["strays"] = ("stray-1", "stray-5-strike"), ["ring-maker"] = ("goliath-leans", "morsel-breaks"), ["visitor"] = ("visitor-passes", "visitor-gone") };
+    private const string Arrival = """
+        { "id": "visitor-found", "trigger": { "type": "atTime", "seconds": 0 }, "effects": [ { "type": "spawnIntruder", "name": "Visitor", "parent": "Sun", "mu": 2e12, "blackHole": true, "mode": "soi",
+          "encounter": { "body": "Luna", "afterSeconds": 18000000, "missDistance": 5000000, "semiMajorAxis": 1.2e11, "approachAngleDegrees": -20, "inclinationDegrees": 4, "phaseDegrees": 110 } } ] },
+        """;
     private static string EventSet(string id) => $$"""
-        { "id": "{{id}}", "name": "{{id}}", "events": [
-          { "id": "{{Sets[id].First}}", "trigger": { "type": "atTime", "seconds": 30 }, "effects": [ { "type": "addCrater", "target": "Terra", "direction": [ -1, 0, 0 ], "radiusMeters": 6000, "depthMeters": 800, "rimHeightMeters": 200 } ] },
+        { "id": "{{id}}", "name": "{{id}}", "events": [{{(id == "visitor" ? Arrival : "")}}
+          { "id": "{{Sets[id].First}}", "trigger": { "type": "atTime", "seconds": {{(id == "visitor" ? 837 * 21600 : 30)}} }, "effects": [ { "type": "addCrater", "target": "Terra", "direction": [ -1, 0, 0 ], "radiusMeters": 6000, "depthMeters": 800, "rimHeightMeters": 200 } ] },
           { "id": "{{Sets[id].Last}}", "trigger": { "type": "afterEvent", "eventId": "{{Sets[id].First}}", "delaySeconds": 5 }, "effects": [ { "type": "addCrater", "target": "Luna", "direction": [ 1, 0, 0 ], "radiusMeters": 900, "depthMeters": 100, "rimHeightMeters": 20 } ] } ] }
         """;
 

@@ -1,105 +1,257 @@
 [
   {
     "id": "first-sight", "title": "First Sight", "kind": "Story", "act": 4, "order": 10, "giver": "halloran",
-    "summary": "Photograph the Visitor.",
+    "summary": "Photograph the company the Visitor keeps.",
     "briefing": [
-      "It's near enough now that it blocks out stars. That's all we'll get, it doesn't shine, it's a hole that moves. But a hole has an edge.",
-      "Take a long exposure from high up, clear of Terra's glare. I've spent six years on this and I'd like to have seen it once before everybody else does."
+      "It weighs half what Terra does and it's about as wide as a hair. I can't photograph a hair at four hundred million kilometres. But it's still got its flock, those fourteen specks, and I can count those.",
+      "I need a long exposure from high up, clear of Terra's glare. Get above two thousand kilometres, turn off anything that shines (U for the lamps), and start the camera from the parts list (F)."
     ],
-    "debrief": [ "There. That. Where there aren't any. I had it printed the size of the wall and it's just black, and I've had to ask people to stop touching it." ],
+    "debrief": [ "Eleven. There were fourteen in the spring. And in the middle, where they're all going round, nothing. A really clean nothing. I had it printed the size of the wall, and I've had to ask people to stop touching the middle." ],
     "advance": { "funds": 5000 }, "reward": { "funds": 14000, "science": 90, "reputation": 8 },
     "objectives": [ { "type": "science", "experiment": "long-exposure", "situation": "highSpace", "text": "Take a long exposure from high space" } ],
-    "estimate": { "deltaV": 4000, "hint": "Anywhere well above Terra will do. Higher is darker." }
+    "estimate": { "deltaV": 4000, "hint": "Any orbit with one high end. The camera only has to be up there once." }
   },
   {
     "id": "the-last-window", "title": "The Last Window", "kind": "Story", "act": 4, "order": 20, "giver": "okafor", "autoAccept": true,
-    "requires": { "missions": ["first-sight"] },
-    "onAccept": [ { "type": "startEvents", "id": "visitor" } ],
-    "summary": "There are three people on Luna, and something is on its way to Luna.",
+    "requires": { "missions": ["first-sight", "somewhere-to-put-the-kettle"] },
+    "clock": "visitor", "deadlineDays": 60,
+    "onAccept": [ { "type": "startEventsNow", "id": "visitor" }, { "type": "markDate", "id": "passage", "name": "The Visitor passes", "amount": 837 } ],
+    "onFail": [ { "type": "setFlag", "name": "last-window", "value": "crew" }, { "type": "setFlag", "name": "let-it-happen" }, { "type": "unlockMission", "id": "three-seats" }, { "type": "unlockMission", "id": "on-paper" } ],
+    "summary": "Luna has two years. Decide what they are for.",
     "briefing": [
-      "Here is where we are. In two years the Visitor passes Luna. The tide it raises will crack her crust, and may do a good deal more than that. There are three people in the hut.",
-      "Dr. Halloran can find out what this is, whether it is bound to the Sun, and whether our grandchildren will be having this meeting. She needs two ends to the ruler: a probe out past Luna, and somebody on Luna to take its bearings until the ground moves. Without the hut there is no measurement.",
-      "I called the hut before I called you. They said that they would stay. I told them that it was not their decision, and they said that it was not mine either."
+      "Here is where we are. In 837 days the Visitor passes between us and Luna. It will miss us. It will go by Luna at a thousand kilometres, and at that distance a moon does what Morsel did.",
+      "There are three people in the hut. There is one pad, one workshop and one budget, and there are three things a sensible person might do with them. They will not fit in the same two years; I have tried it with different colours of chalk.",
+      "I have asked for one page from each side. I have a view of my own and it is one of the pages. You have sixty days. After that something will still be decided, but the calendar will have done it."
     ],
     "debrief": [ "Understood. Everybody in this building has a job as of now. Go and do yours." ],
     "choices": [
-      { "id": "bring-them-home", "label": "Bring them home", "text": "Fetch them now, while it is only a flight. The hut goes dark and the Visitor passes unmeasured. If it is coming back, somebody will find out the way we did.",
+      { "id": "push-luna", "label": "Move the moon", "speaker": "varga",
+        "text": "One metre per second. A child on a tricycle. But two years early, and on the day she is somewhere else. We land a thrower on her back side and she throws her own stones until it is done. Four flights, two of them heavy, and it eats all the money. If we are late it is a hole in the ground with a nice view. You do not push hard. You push early.",
+        "result": "I will need the shed, the other shed, and everybody. Do not thank me. Thank me on day eight hundred and thirty-eight.",
+        "actions": [ { "type": "setFlag", "name": "last-window", "value": "push" }, { "type": "unlockMission", "id": "the-heel" } ] },
+      { "id": "empty-the-hut", "label": "Bring them home, and bring her with them", "speaker": "okafor",
+        "text": "Three people in three seats. Then everything Luna can still tell us, while there is a Luna to ask: rock, maps, the sound of her. It will not save her. It is the only page of the three that I can promise will work.",
         "result": "The hut has been told to pack. They have been told the kettle is excess mass.",
-        "actions": [ { "type": "setFlag", "name": "last-window", "value": "crew" }, { "type": "unlockMission", "id": "three-seats" } ] },
-      { "id": "send-the-probe", "label": "Let them stay", "text": "The probe goes, and the hut takes its bearings to the last minute. They keep their ascent stage fuelled, and leave when Luna does.",
+        "actions": [ { "type": "setFlag", "name": "last-window", "value": "crew" }, { "type": "unlockMission", "id": "three-seats" }, { "type": "unlockMission", "id": "on-paper" } ] },
+      { "id": "go-and-meet-it", "label": "Go out and meet it", "speaker": "halloran",
+        "text": "Everyone's asking how we get out of its way. Nobody's asking if it's coming back. If it is, then this isn't the last meeting, it's the first, and somebody's grandchildren will want to know what we saw. One probe, right up beside it, with the best instruments there are. The hut's offered to stay and take bearings. I didn't ask them. I want that written down.",
         "result": "The hut acknowledged in two words. One of the words was 'good'.",
-        "actions": [ { "type": "setFlag", "name": "last-window", "value": "probe" }, { "type": "unlockMission", "id": "through-the-gap" } ] },
-      { "id": "do-both", "label": "Buy a machine that can stay", "text": "Pemberton-Ash has asked for the floor. He has brought a folder.",
-        "locked": "Pemberton-Ash has the sums on his desk. He has been through them all night and they do not reach.",
-        "when": { "min": { "reputation": 220 }, "max": { "reliefs": 1 } },
-        "result": "There is an automatic station that will do it. It costs what a building costs. I have sold the east car park, the west car park and, subject to survey, this building. I should be obliged if we did not discuss it.",
-        "actions": [ { "type": "setFlag", "name": "last-window", "value": "both" }, { "type": "setFlag", "name": "sold-the-building" }, { "type": "addFunds", "amount": 60000 }, { "type": "unlockMission", "id": "three-seats" }, { "type": "unlockMission", "id": "through-the-gap" } ] }
+        "actions": [ { "type": "setFlag", "name": "last-window", "value": "probe" }, { "type": "unlockMission", "id": "through-the-gap" }, { "type": "unlockMission", "id": "alongside" } ] }
     ]
   },
   {
-    "id": "three-seats", "title": "Three Seats", "kind": "Story", "act": 4, "order": 30, "hidden": true, "giver": "okafor",
-    "deadlineDays": 700, "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
-    "summary": "Fetch the crew of the hut.",
+    "id": "the-roof", "title": "The Roof", "kind": "Story", "act": 4, "order": 25, "giver": "pemberton-ash", "autoAccept": true,
+    "requires": { "missions": ["the-last-window"] }, "clock": "visitor", "deadlineDays": 300,
+    "summary": "Pemberton-Ash has asked for the floor. He has brought a folder.",
     "briefing": [
-      "Three people are standing at a window on Luna with their boots on. Land beside them, load them, and leave. She is shaking already. If something falls over, let it.",
-      "Fly it with a pilot aboard; I want someone there who can change the plan without asking me."
+      "Administrator. I have been through the accounts every night this week and they do not reach. So I have been through the building instead.",
+      "There is a gentleman who will buy it. The whole of headquarters, both car parks and, subject to survey, the boiler. He will then rent it to us, at a figure I consider an insult. It is ninety thousand crowns, now, when it is worth having. Afterwards it is two and a half thousand a month for as long as there is an afterwards."
+    ],
+    "debrief": [ "Thank you. I should be obliged if we did not discuss it." ],
+    "choices": [
+      { "id": "sell-it", "label": "Sell the building", "text": "Ninety thousand crowns today, and rent every month from now on.",
+        "result": "Signed. He asked whether the staff were included. I said that nobody had ever managed it.",
+        "actions": [ { "type": "setFlag", "name": "sold-the-building" }, { "type": "addFunds", "amount": 90000 }, { "type": "openFacility", "id": "the-rent" } ] },
+      { "id": "keep-it", "label": "Keep the roof", "text": "We will find the money some other way, or we will not find it.",
+        "result": "Very good. I have put the folder back. I have not thrown it away.",
+        "actions": [ { "type": "addReputation", "amount": 5 } ] }
+    ]
+  },
+
+  {
+    "id": "the-heel", "title": "The Heel", "kind": "Story", "act": 4, "order": 30, "hidden": true, "giver": "varga",
+    "clock": "visitor", "deadlineDays": 600,
+    "summary": "Land on Luna's trailing side and listen to the ground.",
+    "briefing": [
+      "She goes round with one shoulder always in front. So there is always a back, and in the middle of the back, on the equator at ninety degrees east, is a flat place. I call it the Heel. That is where you push from.",
+      "But I will not bolt the biggest machine I ever made to a floor I have not knocked on. Take a seismometer. Land by the Heel, start it from the parts list (F), and let it listen. If she is cracked under there we would not be pushing her, we would be splitting her."
+    ],
+    "debrief": [ "Eleven kilometres down and not one crack. I have moored ships to worse. All right! Now I build it, and you find the money, and neither of us tells the other how it is going." ],
+    "advance": { "funds": 12000 }, "reward": { "funds": 18000, "science": 60, "reputation": 6 },
+    "objectives": [
+      { "type": "sequence", "text": "Knock on the floor", "of": [
+        { "type": "land", "body": "Luna", "place": { "name": "the Heel", "latitude": 0, "longitude": 90, "radius": 45000 } },
+        { "type": "science", "experiment": "seismic", "body": "Luna", "situation": "landed", "text": "Record the ground" } ] }
+    ],
+    "onComplete": [ { "type": "unlockMission", "id": "one-arm" } ],
+    "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
+    "estimate": { "deltaV": 5800, "hint": "From a 30 km orbit, begin the braking burn as the longitude on the flight panel passes 20 east. Coming down carries you the other seventy." }
+  },
+  {
+    "id": "one-arm", "title": "One Arm", "kind": "Story", "act": 4, "order": 32, "hidden": true, "giver": "varga", "cost": 45000,
+    "clock": "visitor", "opensDays": 40, "deadlineDays": 740,
+    "summary": "Deliver the first thrower to the Heel.",
+    "briefing": [
+      "It is a digger, a belt, and four hundred metres of magnets folded up like a carpenter's rule. It digs, and it throws what it digs, very fast, behind her. Each stone pushes her the other way by nothing at all. So we throw a mountain range.",
+      "Six tonnes on the ground, by the Heel, softly, with two isotope generators to wake it up. The rest it builds itself, out of Luna. I have drawn you a lander for it. She is called Percheron and she is not coming back."
+    ],
+    "debrief": [ "It unfolded. All four hundred metres, and no jam. I had a speech for the jam." ],
+    "advance": { "funds": 25000 }, "reward": { "funds": 20000, "science": 40, "reputation": 8 },
+    "objectives": [
+      { "type": "together", "text": "Set six tonnes down by the Heel, with two generators running", "of": [
+        { "type": "land", "body": "Luna", "maxSpeed": 10, "place": { "name": "the Heel", "latitude": 0, "longitude": 90, "radius": 45000 } },
+        { "type": "measure", "field": "mass", "min": 6000 },
+        { "type": "carry", "part": { "is": { "id": "generator" } }, "count": 2, "name": "isotope generators" } ] }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "arms", "value": "one" }, { "type": "unlockMission", "id": "the-other-arm" }, { "type": "unlockMission", "id": "one-metre-per-second" } ],
+    "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
+    "estimate": { "deltaV": 6200, "hint": "The stock craft Percheron does it with fuel to spare. Drop the transfer stage before you land; it is not an undercarriage." }
+  },
+  {
+    "id": "the-other-arm", "title": "The Other Arm", "kind": "Program", "act": 4, "order": 34, "hidden": true, "giver": "varga", "cost": 45000,
+    "clock": "visitor", "opensDays": 240, "deadlineDays": 740,
+    "summary": "Deliver a second thrower, so that Luna is pushed straight.",
+    "briefing": [
+      "One arm will move her. It will also twist her, a little, about the place where it pushes. Something in there will crack. I do not know what, and there is a hut on it.",
+      "Two arms, one each side, and she goes straight and the plates stay on the shelf. But the second is not ready before day 240, and a push that starts later is a push that has to be bent. Early or straight, that is the question. In the harbour also they never offered me both."
+    ],
+    "debrief": [ "Two. Left and right. I have named them, and I am not telling you, because you will laugh, and then you will use the names." ],
+    "advance": { "funds": 20000 }, "reward": { "funds": 25000, "science": 40, "reputation": 8 },
+    "objectives": [
+      { "type": "together", "text": "Set another six tonnes down by the Heel, with two generators running", "of": [
+        { "type": "land", "body": "Luna", "maxSpeed": 10, "place": { "name": "the Heel", "latitude": 0, "longitude": 90, "radius": 45000 } },
+        { "type": "measure", "field": "mass", "min": 6000 },
+        { "type": "carry", "part": { "is": { "id": "generator" } }, "count": 2, "name": "isotope generators" } ] }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "arms", "value": "two" } ],
+    "estimate": { "deltaV": 6200, "hint": "The same flight again. Optional: once an engineer has started the first arm there is no adding a second." }
+  },
+  {
+    "id": "one-metre-per-second", "title": "One Metre per Second", "kind": "Story", "act": 4, "order": 36, "hidden": true, "giver": "varga",
+    "clock": "visitor", "deadlineDays": 750,
+    "summary": "Land an engineer at the Heel and start the push.",
+    "briefing": [
+      "It will not start from here. I tried to make it start from here. There is a lever, and somebody who knows what a bad noise sounds like has to be standing next to it.",
+      "An engineer aboard, down by the Heel, and that is all. It goes when they get there. After day 750 do not go: there would not be time for a metre per second to become a distance, and I will not have people standing on her when she finds out."
+    ],
+    "debrief": [
+      "She is moving. You will not see it. Nobody will see it for a month. But I put my hand flat on the desk when they told me, like a fool, to feel it.",
+      "The first stone went off at two and a half kilometres per second with my initials on it. That is allowed. I asked Alistair."
+    ],
+    "advance": { "funds": 25000 }, "reward": { "funds": 30000, "science": 80, "reputation": 40 },
+    "objectives": [
+      { "type": "crew", "min": 1, "role": "engineer" },
+      { "type": "land", "body": "Luna", "place": { "name": "the Heel", "latitude": 0, "longitude": 90, "radius": 45000 } }
+    ],
+    "onComplete": [
+      { "type": "setFlag", "name": "push", "value": "late" }, { "type": "setFlag", "name": "push", "value": "early", "when": { "min": { "until.passage": 180 } } },
+      { "type": "cancelMission", "id": "the-other-arm" }, { "type": "setFlag", "name": "luna-pushed" }, { "type": "setFlag", "name": "window-flown" } ],
+    "onFail": [ { "type": "setFlag", "name": "window-flown" }, { "type": "cancelMission", "id": "the-other-arm" } ],
+    "estimate": { "deltaV": 6700, "crew": 1, "hint": "An engineer, a seat to come home in, and the same descent as before. Leave for Luna before day 745." }
+  },
+
+  {
+    "id": "three-seats", "title": "Three Seats", "kind": "Story", "act": 4, "order": 40, "hidden": true, "giver": "okafor",
+    "clock": "visitor", "deadlineDays": 700,
+    "summary": "Fetch the three people in the hut.",
+    "briefing": [
+      "Three people are standing at a window on Luna with their boots on. Land, load them, and leave. Every seat on the way home is spoken for, so whatever you send has to go down there with three of them empty.",
+      "Rendell has pointed out that a fourth seat would solve the problem of who flies it. If you can lift one, I should prefer it. If you cannot, the machine will have to do as it is told."
     ],
     "debrief": [
       "All three. Dehydrated, filthy, and arguing about who left the stove on.",
       "One of them had the kettle inside her suit. I have decided that I did not see it."
     ],
-    "advance": { "funds": 40000 }, "reward": { "funds": 30000, "science": 40, "reputation": 40 },
+    "advance": { "funds": 60000 }, "reward": { "funds": 45000, "science": 40, "reputation": 40 },
     "objectives": [
-      { "type": "crew", "min": 1, "role": "pilot" },
+      { "type": "seats", "min": 3 },
       { "type": "sequence", "text": "Down, up, home", "of": [ { "type": "land", "body": "Luna" }, { "type": "return" } ] }
     ],
     "onComplete": [ { "type": "setFlag", "name": "hut-home" }, { "type": "setFlag", "name": "window-flown" }, { "type": "bringHome", "id": "Luna" } ],
-    "estimate": { "deltaV": 6800, "crew": 1, "hint": "Leave room for three more. Leave rather a lot of propellant too." }
+    "onFail": [ { "type": "setFlag", "name": "window-flown" }, { "type": "bringHome", "id": "Luna" } ],
+    "estimate": { "deltaV": 6700, "hint": "The stock craft Omnibus flies itself there and back with three seats empty. Leaving Luna costs about 600 m/s, going home another 270." }
   },
   {
-    "id": "through-the-gap", "title": "Through the Gap", "kind": "Story", "act": 4, "order": 40, "hidden": true, "giver": "halloran",
-    "deadlineDays": 700, "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
-    "summary": "Send a probe out to meet the Visitor's path.",
+    "id": "on-paper", "title": "On Paper", "kind": "Story", "act": 4, "order": 42, "hidden": true, "giver": "adeyemi", "acrossFlights": true,
+    "clock": "visitor", "deadlineDays": 800,
+    "summary": "Bring home everything Luna can still tell us, over as many flights as it takes.",
     "briefing": [
-      "It has to be on station before the Visitor gets here, out past Luna, moving quickly, with the instruments warm. Then the Visitor comes to us. That's the only kindness in the whole geometry.",
-      "I need the gravity trace. If the curve closes, it's bound, and it'll be back. If it doesn't, it's just passing, and it was never about us at all. I honestly don't know which I'm hoping for."
+      "Good afternoon. I have been asked what I would keep. I said all of it, and Miss Okafor said, gently, that I would have to be more specific.",
+      "So: the whole of her from a steep orbit, by camera. One seismometer on the far side, left running until it stops. And something to hold. A stone, please, carried home by a person, so that when a child asks whether she was real I can put her in their hand."
     ],
-    "debrief": [ "It closes. The curve closes. It goes out past Hush, turns round and comes back, every twenty-six years. So I looked up twenty-six years ago, and there's a harbour-master's log that says the tide came in twice that night. They'd retired him for it." ],
-    "advance": { "funds": 22000 }, "reward": { "funds": 28000, "science": 200, "reputation": 20 },
+    "debrief": [ "Sixty sheets, a jam jar of gravel, and a long recording of a moon creaking. I have checked it against the clergyman's map. He was wrong about nearly everything, but he had her expression exactly." ],
+    "advance": { "funds": 45000 }, "reward": { "funds": 60000, "science": 180, "reputation": 30 },
     "objectives": [
-      { "type": "crew", "max": 0 },
+      { "type": "sequence", "text": "Photograph her from a steep, low orbit", "of": [
+        { "type": "orbit", "body": "Luna", "maxApoapsis": 200000, "minInclination": 60, "maxInclination": 120 },
+        { "type": "science", "experiment": "imaging", "body": "Luna", "situation": "lowSpace" } ] },
+      { "type": "sequence", "text": "Leave a seismometer listening on the far side", "of": [
+        { "type": "land", "body": "Luna", "place": { "name": "the middle of the far side", "latitude": 0, "longitude": 180, "radius": 200000 } },
+        { "type": "science", "experiment": "seismic", "body": "Luna", "situation": "landed" } ] },
+      { "type": "science", "experiment": "surface-sample", "body": "Luna", "recovered": true, "text": "Bring home a stone" }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "on-paper" } ],
+    "estimate": { "deltaV": 6700, "crew": 1, "hint": "Three jobs, and one good lander can do two of them. The camera and the seismometer need nobody aboard; the stone needs hands." }
+  },
+
+  {
+    "id": "through-the-gap", "title": "Through the Gap", "kind": "Story", "act": 4, "order": 50, "hidden": true, "giver": "halloran",
+    "clock": "visitor", "deadlineDays": 800,
+    "summary": "Put a listening post out past Luna's orbit.",
+    "briefing": [
+      "You can't measure anything from one end. The hut's one end. I need the other out past Luna, above fourteen thousand kilometres, with a gravity trace running, so that when it goes through we've got it from both sides at once.",
+      "It doesn't have to be clever. It has to be there, and on, and pointing the right way. I've had whole years like that."
+    ],
+    "debrief": [ "It's working. I can hear us with it. I can actually hear Terra going round, it's a sort of hum. I left it on in the office and Pemberton-Ash came in and asked whether it was the pipes." ],
+    "advance": { "funds": 12000 }, "reward": { "funds": 22000, "science": 90, "reputation": 8 },
+    "objectives": [
       { "type": "sequence", "text": "On station", "of": [
         { "type": "altitude", "min": 14000000, "body": "Terra", "text": "Climb past Luna's orbit, above 14,000 km" },
         { "type": "science", "experiment": "gravity-trace", "situation": "highSpace", "text": "Run the gravity trace" } ] }
     ],
-    "onComplete": [ { "type": "setFlag", "name": "visitor-measured" }, { "type": "setFlag", "name": "window-flown" } ],
-    "estimate": { "deltaV": 4600, "hint": "Nothing has to come home. Trade the legs for speed." }
+    "onComplete": [ { "type": "setFlag", "name": "visitor-measured" } ],
+    "estimate": { "deltaV": 4500, "hint": "Nothing has to come home. A small craft and one long burn at the bottom of the orbit, about 900 m/s." }
   },
   {
-    "id": "closest-approach", "title": "Closest Approach", "kind": "Story", "act": 4, "order": 50, "giver": "okafor",
-    "requires": { "missions": ["the-last-window"], "flags": { "window-flown": true } },
+    "id": "alongside", "title": "Alongside", "kind": "Story", "act": 4, "order": 52, "hidden": true, "giver": "halloran", "cost": 120000,
+    "clock": "visitor", "deadlineDays": 820,
+    "summary": "Fly a probe right up to the Visitor before it reaches us.",
+    "briefing": [
+      "This is the one that costs what a building costs. It's a box about so big. It can feel a teacup move at a thousand kilometres, and there are two, because Varga dropped the first one and it was fine.",
+      "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about day 240, or if you miss that about day 560, and plan it on the map (M) like a trip to Rust: a burn of about 1,800 metres per second, and one small correction halfway.",
+      "Get inside five thousand kilometres and take the gravity trace. Not closer than you need to. At that range it's just heavy. A lot nearer and it's, um, not a place any more."
+    ],
+    "debrief": [
+      "It closes. The curve closes. It went right round the Sun and out again and it's been doing it for longer than there's been anyone to look up. Twenty-six years ago it went through with nobody noticing except a harbour-master in Port Sorrow, who wrote down that the tide came in twice that night. They retired him for it.",
+      "And it isn't angry. I don't know what I was expecting. It's just small and heavy and going round, like all of us. I sat with it until the signal went."
+    ],
+    "advance": { "funds": 45000 }, "reward": { "funds": 60000, "science": 300, "reputation": 35 },
+    "objectives": [
+      { "type": "crew", "max": 0 },
+      { "type": "sequence", "text": "Go and stand beside it", "of": [
+        { "type": "reach", "body": "Visitor", "within": 5000000 },
+        { "type": "science", "experiment": "gravity-trace", "body": "Visitor", "text": "Run the gravity trace as it goes by" } ] }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "visitor-met" }, { "type": "setFlag", "name": "window-flown" } ],
+    "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
+    "estimate": { "deltaV": 5500, "hint": "The stock craft Long Letter has the legs for it. It goes by at ten kilometres a second, so come in at low warp with the parts list (F) already open." }
+  },
+
+  {
+    "id": "closest-approach", "title": "Closest Approach", "kind": "Story", "act": 4, "order": 60, "giver": "okafor", "autoAccept": true,
+    "requires": { "flags": { "window-flown": true } }, "completeWhen": { "flags": { "seen.visitor-gone": true } },
     "summary": "Be up there when it goes by.",
     "briefing": [
-      "There is nothing left to build and nothing left to send. The Visitor is keeping its own timeline, and I have stopped trying to improve it.",
-      "Somebody should be up there with their eyes open when it comes. That is all. For once the mission is to look. Take a book; it will not be tonight."
+      "What we were going to do, we have done. The Visitor is keeping its own timeline and I have stopped trying to improve it.",
+      "Somebody should be up there with their eyes open when it comes. That is all. For once the mission is to look. Put a craft in low orbit, press the full stop to hurry the clock, and take a book. Or stay here with us. There are sandwiches."
     ],
     "debrief": [
       "Control, for the record. At closest approach nobody in the room spoke for four minutes. I have listened to the tape. You can hear the clock, and somebody's chair.",
       "Then Rendell said 'Still here,' and it got quite loud."
     ],
     "advance": { "funds": 15000 }, "reward": { "funds": 28000, "science": 150, "reputation": 40 },
-    "objectives": [ { "type": "witness", "events": "visitor", "event": "visitor-gone", "text": "Be in flight when the Visitor passes" } ],
+    "objectives": [ { "type": "witness", "events": "visitor", "event": "visitor-gone", "text": "See the Visitor go by" } ],
     "bonus": [ { "objective": { "type": "together", "of": [ { "type": "witness", "events": "visitor", "event": "visitor-passes" }, { "type": "crew", "min": 1 }, { "type": "orbit", "body": "Terra" } ], "text": "Have somebody in orbit to see it" }, "reward": { "reputation": 10 } } ],
-    "onComplete": [ { "type": "setFlag", "name": "visitor-passed" }, { "type": "cancelMission", "id": "three-seats" }, { "type": "cancelMission", "id": "through-the-gap" }, { "type": "bringHome", "id": "Luna" } ],
-    "estimate": { "deltaV": 3600, "crew": 1, "hint": "Any orbit with a view. Keep it low; Luna is going to be everywhere else." }
+    "onComplete": [ { "type": "setFlag", "name": "visitor-passed" }, { "type": "cancelMission", "id": "three-seats" }, { "type": "cancelMission", "id": "through-the-gap" }, { "type": "cancelMission", "id": "alongside" }, { "type": "cancelMission", "id": "on-paper" }, { "type": "bringHome", "id": "Luna" } ],
+    "estimate": { "deltaV": 3600, "crew": 1, "hint": "Any orbit below 1,000 km. Stay low: everything further out is about to be rearranged." }
   },
   {
-    "id": "still-a-direction", "title": "Up Is Still a Direction", "kind": "Story", "act": 4, "order": 60, "giver": "okafor",
+    "id": "still-a-direction", "title": "Up Is Still a Direction", "kind": "Story", "act": 4, "order": 70, "giver": "okafor",
     "requires": { "missions": ["closest-approach"] },
-    "summary": "Leave the ground. Take somebody who never has.",
+    "summary": "Leave the ground. Take somebody.",
     "briefing": [
       "Good morning, Administrator. We have a launch pad with weeds in it, a budget Pemberton-Ash calls 'defensible', and a new intake who were eight years old when you lit the first one.",
-      "Put something on the pad and make it go up five hundred metres. This time, put somebody in it who has never been. I will stand behind the line. I have found I do not mind the noise."
+      "Put something on the pad and make it go up five hundred metres, with somebody in it. You know which key. I will stand behind the line. I have found that I do not mind the noise."
     ],
     "debrief": [ "Five hundred metres. The fence at the east boundary is on fire again. I have told them to leave it for a minute." ],
     "advance": { "funds": 4000 }, "reward": { "funds": 5000, "science": 8, "reputation": 5 },
@@ -109,6 +261,6 @@
       { "type": "return" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "epilogue" } ],
-    "estimate": { "deltaV": 600, "crew": 1, "hint": "You know how to do this." }
+    "estimate": { "deltaV": 600, "crew": 1, "hint": "The same as the first time." }
   }
 ]

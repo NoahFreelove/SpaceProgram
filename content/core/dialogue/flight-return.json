@@ -64,12 +64,12 @@
   { "id": "moon-breaks", "on": "bodyLost", "priority": 3, "once": true, "exchange": [
     { "speaker": "halloran", "text": "Look at the edge, it's stretching. It's coming apart like bread." },
     { "speaker": "varga", "text": "I do not like that a thing so big can just stop being one thing." } ] },
-  { "id": "luna-lost", "on": "bodyLost", "when": { "subject": "Luna" }, "priority": 5, "once": true, "exchange": [
+  { "id": "luna-lost", "on": "bodyLost", "when": { "subject": "Luna", "min": { "missionSeconds": 1 } }, "priority": 5, "once": true, "exchange": [
     { "speaker": "halloran", "text": "Oh, no, no, no. She's opening." },
     { "speaker": "okafor", "text": "Everybody keep recording, please. We are the only ones who will ever see this." },
     { "speaker": "pemberton-ash", "text": "I walked my wife home by that." } ] },
   { "id": "visitor-near", "on": "enteredBody", "when": { "subject": "Visitor" }, "once": true, "priority": 3, "exchange": [
-    { "speaker": "halloran", "text": "You're falling towards it, and you can't see it, nobody can. It's just where the stars stop." },
+    { "speaker": "halloran", "text": "It's pulling. Look at the speed, look at it! And there's nothing in the window. There's just nothing there, very heavily." },
     { "speaker": "okafor", "text": "Do not go closer than you need to in order to be able to say that you went." } ] },
   { "id": "visitor-pass", "on": "worldEvent", "when": { "subject": "visitor-gone" }, "once": true, "priority": 3, "exchange": [
     { "speaker": "halloran", "text": "That's closest approach. As of now, it's going away." },

@@ -53,6 +53,7 @@ public sealed partial class Campaign
     public void CloseFacility(string id)
     {
         if (!State.Facilities.GetValueOrDefault(id)) throw new InvalidOperationException($"\"{id}\" is not running.");
+        if (Content.Facilities.TryGetValue(id, out var f) && f.Binding) throw new InvalidOperationException($"{f.Name} cannot be closed.");
         State.Facilities[id] = false; Changed(); Trigger("facilityClosed", TriggerContext.About(id)); Settle();
     }
 
@@ -62,7 +63,7 @@ public sealed partial class Campaign
         Pay(new(MonthlyGrant));
         foreach (var f in Running.ToArray())
         {
-            double bill = BillFor(f);
+            double bill = f.Binding ? Math.Min(BillFor(f), Math.Max(0, State.Funds)) : BillFor(f);
             // Nothing here can put the account in the red: what cannot be paid for stops.
             if (bill > State.Funds) { State.Facilities[f.Id] = false; Changed(); Notice(new(NoticeKind.Funds, $"{f.Name} has gone dark", 0, f.Id)); Trigger("facilityDark", TriggerContext.About(f.Id)); continue; }
             Spend(bill); if (f.Yield is { } yield) Pay(yield * Pace);
