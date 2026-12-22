@@ -166,6 +166,32 @@ public class FlightRulesTests
     }
 
     [Fact]
+    public void OnRoughGroundALowLanderStandsWithTheSlopeAndATallOneFallsOver()
+    {
+        var root = JsonNode.Parse(TestWorld.World.Root.ToJsonString())!.AsObject(); root["children"]![0]!["terrain"] = JsonNode.Parse("""{ "seed": 3, "amplitude": 4000, "featureScale": 0.02, "octaves": 6 }""");
+        int Upright(params DesignPart[] parts)
+        {
+            int standing = 0;
+            for (int site = 0; site < 6; site++)
+            {
+                var world = TestWorld.World with { Root = root, LaunchSites = [new("a", "A", "Terra", 3 + site * 7, -135 + site * 11)] };
+                var (f, log) = Fly(Build(parts), world: world); f.Active.Clamped = f.Active.Settled = false; for (int i = 0; i < 3500 && !f.Active.Settled; i++) f.Tick();
+                Assert.True(f.Active.Settled); Assert.InRange(Clearance(f), -.01, .05); if (!Has(log, FlightEventKind.TippedOver)) standing++;
+                string saved = f.Save(); Assert.Equal(saved, FlightSession.Load(TestWorld.Content, saved).Save());
+            }
+            return standing;
+        }
+        static double Clearance(FlightSession f)
+        {
+            double t = f.Clock.CurrentSeconds; var v = f.Vessel; Vec3d at = v.ParentRelativeState(t).Position; var r = v.ParentRelativeAttitude(t).Orientation;
+            return v.GroundContactPoints.Min(p => { Vec3d x = at + r.Rotate(p - v.CenterOfMass); return x.Length - v.Parent.SurfaceRadiusAt(v.Parent.Rotation?.ToBodyFixed(x, t) ?? x); });
+        }
+        int low = Upright(new("pod", "command-S"), new("t", "tank-S-short", "pod"), new("e", "vacuum-S", "t"), new("legs", "leg-S", "t", DesignSocket.Side, 45, .3, 4));
+        int tall = Upright(new("pod", "command-S"), new("t", "tank-S-long", "pod"), new("t2", "tank-S-long", "t"), new("t3", "tank-S-long", "t2"), new("e", "vacuum-S", "t3"));
+        Assert.True(low >= 4 && tall <= 1, $"{low} low landers and {tall} towers of 6 stood");
+    }
+
+    [Fact]
     public void WaterIsASplashdown()
     {
         var root = JsonNode.Parse(TestWorld.World.Root.ToJsonString())!.AsObject(); root["children"]![0]!["seaLevel"] = 20;

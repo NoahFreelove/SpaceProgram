@@ -44,7 +44,7 @@ public sealed partial class FlightSession
         Telemetry = new()
         {
             TimeSeconds = time, VesselName = Active.VesselName, BodyName = body.Name, Mode = vessel.Mode, Condition = Active.Condition,
-            AltitudeDatum = radius - body.Radius, AltitudeTerrain = radius - body.SurfaceRadiusAt(bodyFixed) - LowestPoint(vessel, up),
+            AltitudeDatum = radius - body.Radius, AltitudeTerrain = Math.Max(0, radius - body.SurfaceRadiusAt(bodyFixed) - LowestPoint(vessel, up)),
             VerticalSpeed = vertical, HorizontalSpeed = horizontal, SurfaceSpeed = speed, OrbitalSpeed = state.Velocity.Length,
             MassKg = vessel.MassKg, Throttle = Controls.Throttle, ThrustNewtons = thrust, MaxThrustNewtons = maxThrust,
             ThrustToWeight = maxThrust / (vessel.MassKg * gravity), GForce = felt / StandardGravity,

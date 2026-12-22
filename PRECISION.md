@@ -3426,3 +3426,8 @@ same mode is stable to w·dt = 2.8. The game caps lift slopes so w·dt stays bel
 
 Null keeps the scalar DragArea path to the bit (`LegacyIntegratorGoldenTests`).
 Save schema stays v11: the field is omitted when null and absent means null.
+
+`SimulationModeController.ShiftTrackedPoint` moves a PHYSICS vessel's tracked point
+by a body-fixed offset (position by R·o, velocity by ω×R·o) so that each piece of a
+separated craft is integrated about its own centre of mass. Both interpolation ends
+move together. Momentum over the pieces is conserved to 1e-14 relative.
