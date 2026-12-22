@@ -22,7 +22,9 @@ internal sealed class FlightCamera
     internal Vec3d Axis { get; set; } = Vec3d.UnitY;
     internal QuatD Orientation => Game.Core.Flight.FlightCameraFrame.Upright(Up, Axis) * QuatD.FromYawPitchRoll(Yaw, -Pitch, 0);
     internal Vec3d Position => Focus + Orientation.Rotate(Vec3d.UnitZ) * Distance;
-    internal CameraState State => new(Position, Orientation, FieldOfView, .05);
+    /// <summary>Small extra turn (yaw, pitch, roll) that shakes the picture without moving the camera.</summary>
+    internal Vec3d Shake { get; set; }
+    internal CameraState State => new(Position, Orientation * QuatD.FromYawPitchRoll(Shake.X, Shake.Y, Shake.Z), FieldOfView, .05);
 
     internal void Scroll(float amount) => Distance = Math.Clamp(Distance * Math.Pow(1.2, -amount), MinDistance, MaxDistance);
     internal void Update(IMouse mouse, bool allowed, GameSettings settings)

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Engine.Core;
 using Engine.Sim;
 
 namespace Game.Core.Flight;
@@ -12,6 +13,7 @@ public sealed partial class FlightSession
 {
     private ScenarioEventController? _heard;
     private readonly Queue<ScenarioEventState> _news = new();
+    private readonly Dictionary<string, int> _craters = [];
     private Dictionary<string, (WorldHeadline? Headline, string? Struck)> _authored = [];
 
     /// <summary>Adds an authored set to this world; its dates count from now unless given a start
@@ -41,6 +43,7 @@ public sealed partial class FlightSession
             .GroupBy(e => e.Id).ToDictionary(g => g.Key, g => (g.First().Set.Headlines?.GetValueOrDefault(g.Key),
                 (string?)(g.First().Json["effects"] as JsonArray ?? []).OfType<JsonObject>().FirstOrDefault(f => (string?)f["type"] == "addCrater")?["target"]));
         if (ReferenceEquals(_heard, events)) return;
+        foreach (var body in System.Bodies) _craters[body.Name] = body.Craters.Count;
         _heard = events; events.StateChanged += _news.Enqueue;
     }
 
@@ -54,8 +57,18 @@ public sealed partial class FlightSession
             if (headline is null || state.Phase is not (ScenarioEventPhase.Running or ScenarioEventPhase.Resolved)
                 || state.Phase == ScenarioEventPhase.Resolved && state.StartedTick != state.FinishedTick) continue;
             if (headline.StopWarp) RequestedWarp = 1;
-            Raise(struck is null ? FlightEventKind.WorldEvent : FlightEventKind.BodyImpact, state.Id, headline.Text, data: struck);
+            Raise(struck is null ? FlightEventKind.WorldEvent : FlightEventKind.BodyImpact, state.Id, headline.Text, data: struck,
+                position: struck is null ? null : NewestCrater());
         }
+    }
+
+    /// <summary>Where the last crater was dug, in the active craft's frame, so that a listener knows how far off it was.</summary>
+    private Vec3d? NewestCrater()
+    {
+        double time = Clock.CurrentSeconds; CelestialBody? struck = null; foreach (var body in System.Bodies) if (body.Craters.Count > _craters.GetValueOrDefault(body.Name)) struck = body;
+        foreach (var body in System.Bodies) _craters[body.Name] = body.Craters.Count;
+        if (struck is null) return null; Vec3d site = struck.Craters[^1].BodyFixedDirection * struck.Radius;
+        return struck.AbsolutePosition(time) + (struck.Rotation?.ToParentRelative(site, time) ?? site) - Vessel.Parent.AbsolutePosition(time);
     }
 
     /// <summary>An encounter integrates every craft in flight. Afterwards those that can coast go back to

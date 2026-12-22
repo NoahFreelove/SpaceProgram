@@ -106,10 +106,10 @@ public sealed partial class FlightSession
         return (QuatD.FromAxisAngle(up, Math.Atan2(Vec3d.Dot(Vec3d.Cross(x, east), up), Vec3d.Dot(x, east))) * tilt).Normalized();
     }
 
-    internal void Raise(FlightEventKind kind, string subject, string message, double magnitude = 0, string? data = null)
+    internal void Raise(FlightEventKind kind, string subject, string message, double magnitude = 0, string? data = null, Vec3d? position = null)
     {
         FlightCraft? about = null; foreach (var c in _crafts) if (c.VesselName == subject) { about = c; break; }
-        double time = Clock.CurrentSeconds; var e = new FlightEvent(kind, time, subject, message, magnitude, about?.Vessel.ParentRelativeState(time).Position, data);
+        double time = Clock.CurrentSeconds; var e = new FlightEvent(kind, time, subject, message, magnitude, about?.Vessel.ParentRelativeState(time).Position ?? position, data);
         History.On(e, MissionSeconds, Telemetry, about == Active, about?.Vessel.Mode == VesselMode.Landed, _packedChutes);
         EventRaised?.Invoke(e);
     }

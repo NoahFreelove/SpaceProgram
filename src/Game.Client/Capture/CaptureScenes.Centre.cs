@@ -183,7 +183,7 @@ internal static partial class CaptureScenes
         if (hour is not null)
         {
             while (centre.Scene.HourAt(t) != hour) t += 60;
-            career.Wait(t + longer - now); career.Waiting.Clear(); centre.Scene.ShowTime(career.State.TimeSeconds);
+            career.Wait(t + longer - now); career.Waiting.Clear(); centre.Scene.ShowTime(career.State.TimeSeconds, settled: true);
         }
         centre.Speech.Clear(); return centre;
     }
