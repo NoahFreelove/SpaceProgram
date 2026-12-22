@@ -46,7 +46,7 @@
       "All three. Dehydrated, filthy, and arguing about who left the stove on.",
       "One of them had the kettle inside her suit. I have decided that I did not see it."
     ],
-    "advance": { "funds": 80000 }, "reward": { "funds": 120000, "science": 40, "reputation": 40 },
+    "advance": { "funds": 45000 }, "reward": { "funds": 50000, "science": 40, "reputation": 40 },
     "objectives": [
       { "type": "crew", "min": 1, "role": "pilot" },
       { "type": "sequence", "text": "Down, up, home", "of": [ { "type": "land", "body": "Luna" }, { "type": "return" } ] }
@@ -62,7 +62,7 @@
       "I need the gravity trace. If the curve closes, it's bound, and it'll be back. If it doesn't, it's just passing, and it was never about us at all. I honestly don't know which I'm hoping for."
     ],
     "debrief": [ "It's open. The curve's open. It isn't coming back. It came from nowhere, it's going nowhere, it went past us once, and we were looking." ],
-    "advance": { "funds": 80000 }, "reward": { "funds": 90000, "science": 200, "reputation": 20 },
+    "advance": { "funds": 35000 }, "reward": { "funds": 40000, "science": 200, "reputation": 20 },
     "objectives": [
       { "type": "crew", "max": 0 },
       { "type": "sequence", "text": "On station", "of": [

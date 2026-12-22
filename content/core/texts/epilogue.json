@@ -16,6 +16,9 @@
     { "group": "credit", "when": { "flags": { "credit": "halloran" } }, "text": "Item: one apology, printed, with dates. It cost us a good deal at the time. In the textbooks the discovery is given to Halloran, Y., and there is a footnote about us, and the footnote is fair." },
     { "group": "credit", "when": { "flags": { "credit": "ostrander" } }, "text": "Item: one discovery, attributed to Professor L. Ostrander. He came to the cape after the passage and stood about in the corridor by the boiler. He told Dr. Halloran that he had always known whose it was. She made him a cup of tea. I would not have." },
 
+    { "group": "hearing", "when": { "flags": { "hearing": "money" } }, "text": "Item: one sum, voted in an afternoon, for rockets. I can account for every crown of it but eleven. Varga says that he knows about the eleven." },
+    { "group": "hearing", "when": { "flags": { "hearing": "telescopes" } }, "text": "Item: sixty-one observatories, borrowed for a year. Fifty-eight have asked if they may keep going. One of them is a man called Desmond, with a flask and four goats, and I have been addressing him as 'Director'." },
+
     { "group": "lost", "when": { "max": { "crewLost": 0 } }, "text": "Item: the wall in the east corridor. It was put up in the first year, with brass hooks, for a purpose nobody discussed. It is bare. Varga dusts it. I am told I may enter it under 'assets'." },
     { "group": "lost", "when": { "max": { "crewLost": 2 } }, "text": "Item: the wall in the east corridor. {lost}. I had a column ready for this. I find I would rather not add it up." },
     { "group": "lost", "text": "Item: the wall in the east corridor. {lost}. It took me some time to write these out. I had thought of it as a list, and it is not a list. Each of them would come into my office to argue about expenses. I approved everything, in the end. I would like that noted." },

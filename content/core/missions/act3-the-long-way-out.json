@@ -26,8 +26,10 @@
     "debrief": [ "Posted. I walked it down to the box myself, which I appreciate is not in my job description." ],
     "choices": [
       { "id": "let-him", "label": "Let him have it", "text": "Congratulate the Professor and ask, very politely, for a year of his Institute's plates. The credit goes. The data comes.",
+        "result": "He has replied by telegram. He is gracious, at some length, and at our expense.",
         "actions": [ { "type": "setFlag", "name": "credit", "value": "ostrander" }, { "type": "addScience", "amount": 60 }, { "type": "addReputation", "amount": -5 } ] },
       { "id": "correct-it", "label": "Set the record straight", "text": "Publish everything, dated, including the date on which we decided not to. Dr. Halloran gets her name on it. We get the questions.",
+        "result": "The second letter, then. I have corrected one comma, and left the dates exactly as they are.",
         "actions": [ { "type": "setFlag", "name": "credit", "value": "halloran" }, { "type": "addReputation", "amount": -15 }, { "type": "addFunds", "amount": -8000 } ] }
     ]
   },
@@ -42,8 +44,10 @@
     "debrief": [ "A unanimous vote. One of them shook my hand. I have been a comptroller for a long time and I did not know what to do with it." ],
     "choices": [
       { "id": "ask-money", "label": "Ask for rockets", "text": "A plain sum of money, for hardware, now.",
+        "result": "Approved before I had sat down. I have had to buy a second ledger.",
         "actions": [ { "type": "setFlag", "name": "hearing", "value": "money" }, { "type": "addFunds", "amount": 45000 } ] },
       { "id": "ask-eyes", "label": "Ask for telescopes", "text": "Every observatory on Terra, pointed where Dr. Halloran says, for a year.",
+        "result": "The Committee had expected to be asked for money. There was a silence, and I am afraid I enjoyed it.",
         "actions": [ { "type": "setFlag", "name": "hearing", "value": "telescopes" }, { "type": "addScience", "amount": 110 }, { "type": "addReputation", "amount": 4 } ] }
     ]
   },

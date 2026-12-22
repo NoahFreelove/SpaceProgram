@@ -143,8 +143,10 @@
     "reward": { "science": 10 },
     "choices": [
       { "id": "publish", "label": "Publish tonight", "text": "Everyone gets the numbers, the error bars and the bad corner. Two of the commercial clients will not renew. People will be frightened, and they will know as much as we do.",
+        "result": "It went out at eleven minutes past two. The switchboard lasted until three.",
         "actions": [ { "type": "setFlag", "name": "disclosure", "value": "public" }, { "type": "addFunds", "amount": -15000 }, { "type": "addReputation", "amount": 15 }, { "type": "setAct", "amount": 3 } ] },
       { "id": "hold", "label": "Hold it until we are sure", "text": "One more season of data, quietly. The clients stay and the money keeps coming. If it gets out before we say it, it will be said about us instead.",
+        "result": "The paper is in my safe. I have given Dr. Halloran the second key, so that it is not a secret from her.",
         "actions": [ { "type": "setFlag", "name": "disclosure", "value": "quiet" }, { "type": "addFunds", "amount": 15000 }, { "type": "setAct", "amount": 3 } ] }
     ]
   }
