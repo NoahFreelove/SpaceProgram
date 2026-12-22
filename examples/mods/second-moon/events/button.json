@@ -1,0 +1,11 @@
+// A body that appears after the campaign has begun. The mission in missions/button.json starts this set.
+// Position (m) and velocity (m/s) are relative to the parent; this is a round orbit well outside Luna's.
+{
+  "id": "button-arrives", "name": "Button", "world": "sol",
+  "description": "A passing rock is captured by Terra.",
+  "events": [
+    { "id": "button-captured", "trigger": { "type": "atTime", "seconds": 1500 }, "effects": [
+      { "type": "spawnIntruder", "name": "Button", "parent": "Terra", "mode": "soi", "mu": 2300000, "radiusMeters": 14000,
+        "position": [30000000, 0, 0], "velocity": [0, 45, -340] } ] }
+  ]
+}

@@ -1,0 +1,8 @@
+[
+  { "id": "button-captured", "on": "worldEvent", "when": { "subject": "button-captured" }, "priority": 3, "once": true, "exchange": [
+      { "speaker": "halloran", "text": "There. It's stopped leaving." },
+      { "speaker": "okafor", "text": "Welcome it, somebody. Tomasz, take down the size." },
+      { "speaker": "varga", "text": "Small." } ] },
+  { "id": "button-arrive", "on": "enteredBody", "when": { "subject": "Button" }, "speaker": "halloran", "priority": 2, "once": true,
+    "say": [ "You're in its gravity now. You won't feel it, it's more of a suggestion." ] }
+]

@@ -1,0 +1,40 @@
+[
+  {
+    "id": "a-proper-cup", "title": "A Proper Cup", "kind": "Program", "act": 1, "order": 35, "giver": "tansley",
+    "requires": { "missions": ["sound-barrier"] },
+    "summary": "Make tea above the sky and bring it down again.",
+    "briefing": [
+      "I hear you're going up past where the air stops. Take the urn.",
+      "Four minutes, lid on, and I want it back here to try. Don't let Tomasz near it with a spanner."
+    ],
+    "debrief": [ "It's cold, it's been upside down, and it's the best thing that has ever come out of that urn. Don't tell the others." ],
+    "reward": { "funds": 1500, "science": 4, "reputation": 2 },
+    "objectives": [
+      { "type": "science", "experiment": "brewing", "body": "Terra", "situation": "lowSpace", "recovered": true, "text": "Brew tea in space and bring it home" }
+    ],
+    "bonus": [
+      { "objective": { "type": "return", "maxSpeed": 7, "text": "Do not spill it" }, "reward": { "funds": 600 } }
+    ],
+    "estimate": { "deltaV": 1900, "hint": "The stock craft Kettle's On is a Firefly with the urn already fitted." }
+  },
+  {
+    // A mission with "vary" is a contract template: the office deals a new one from it now and then.
+    "id": "elevenses", "title": "Elevenses over {place.name}", "kind": "Contract", "act": 1, "giver": "tansley",
+    "requires": { "missions": ["a-proper-cup"] }, "offerDays": 30, "deadlineDays": 50, "weight": 0.6,
+    "vary": {
+      "altitude": { "min": 80000, "max": 120000, "step": 10000, "funds": 150 },
+      "place": [
+        { "name": "the Bowls Club", "line": "They're paying in cake. I've had it changed into money." },
+        { "name": "the Night School", "line": "They'd like to watch it go over. Wave, if there's a way to wave." }
+      ]
+    },
+    "summary": "Carry the urn to {altitude:distance}.",
+    "briefing": [ "Up to {altitude:distance} with the urn on, for {place.name}. {place.line}" ],
+    "debrief": [ "All done. They want to know if you do weddings." ],
+    "advance": { "funds": 600 }, "reward": { "funds": 2200, "reputation": 1 }, "penalty": { "reputation": 1 },
+    "objectives": [
+      { "type": "carry", "part": { "is": { "id": "tea-urn" } } },
+      { "type": "altitude", "min": "{altitude}", "body": "Terra" }
+    ]
+  }
+]

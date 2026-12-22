@@ -1,0 +1,8 @@
+{
+  "id": "second-moon",
+  "name": "Button",
+  "version": "1.0.0",
+  "author": "Example mod",
+  "description": "A pebble wanders in and stays. Terra has two moons now, and somebody has to go and look at the new one.",
+  "dependencies": ["core"]
+}

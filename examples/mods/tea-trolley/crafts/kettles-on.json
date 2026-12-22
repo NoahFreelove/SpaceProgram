@@ -1,0 +1,15 @@
+{
+  "id": "kettles-on", "name": "Kettle's On", "author": "Philippa Tansley",
+  "description": "A Firefly with the barometer taken off and something useful put on.",
+  "parts": [
+    { "id": "pod", "part": "command-XS" },
+    { "id": "chute", "part": "chute-XS", "parent": "pod", "at": "Top" },
+    { "id": "motor", "part": "solid-XS-short", "parent": "pod" },
+    { "id": "split", "part": "decoupler-XS", "parent": "motor" },
+    { "id": "booster", "part": "solid-XS", "parent": "split" },
+    { "id": "urn", "part": "tea-urn", "parent": "pod", "at": "Side", "height": 0.25 },
+    { "id": "thermometer", "part": "thermometer", "parent": "pod", "at": "Side", "angle": 180, "height": 0.25 },
+    { "id": "fins", "part": "fin-XS", "parent": "motor", "at": "Side", "angle": 30, "height": 0.25, "symmetry": 3 },
+    { "id": "booster-fins", "part": "fin-XS", "parent": "booster", "at": "Side", "angle": 45, "height": 0.25, "symmetry": 4 }
+  ]
+}

@@ -179,7 +179,7 @@ internal sealed class LandObjective(string? body, bool home, double? maxSpeed, b
 internal sealed class ImpactObjective(string body, Bounds speed) : Objective
 {
     internal override IEnumerable<string> Bodies => [body];
-    internal override bool Holds(FlightFacts f) => f.HasFlown && f.Signals.Any(s => s.Name == "touchdown" && Same(body, s.Body) && speed.Contains(s.Magnitude));
+    internal override bool Holds(FlightFacts f) => f.HasFlown && f.Signals.Any(s => s.Name is "touchdown" or "splashdown" && Same(body, s.Body) && speed.Contains(s.Magnitude));
     protected override string Describe() => $"Hit {body}{(speed.IsOpen ? "" : " " + speed.Say(Units.Speed))}";
 }
 
