@@ -29,13 +29,26 @@ public sealed partial class EventScenario
         if (node.TryGetProperty("mode", out var mode) && mode.ValueKind != JsonValueKind.String) Fail("mode must be text.");
         if (type == "spawnIntruder" && Text(node, "mode") == "nbody" && !node.TryGetProperty("bodies", out _)) Fail("nbody intruder requires explicit bodies.");
         if (type == "spawnImpactor")
-        { Num(node, "impactLatitude", -90, 90); Num(node, "impactLongitude", -180, 180); }
+        {
+            Num(node, "impactLatitude", -90, 90); Num(node, "impactLongitude", -180, 180);
+            bool angled = node.TryGetProperty("entryAngleDegrees", out _), headed = node.TryGetProperty("headingDegrees", out _);
+            if (angled != headed) Fail("entryAngleDegrees and headingDegrees go together.");
+            if (angled) { Num(node, "entryAngleDegrees", 5, 85); if (headed) Num(node, "headingDegrees", 0, 360); }
+        }
         if (type == "spawnDebris")
         {
             Num(node, "particleCount", 1, BodyStateController.MaxDebrisParticles, true);
             if (node.TryGetProperty("maxInclination", out _)) Num(node, "maxInclination", 0, Math.PI);
             if (NumberSafe(node, "minPeriapsis") >= NumberSafe(node, "maxApoapsis")) Fail("minPeriapsis must be below maxApoapsis.", "event-invalid-number");
         }
+        if (type == "addCrater")
+        {
+            bool where = node.TryGetProperty("direction", out _), who = node.TryGetProperty("impactor", out _);
+            int sizes = new[] { "radiusMeters", "depthMeters", "rimHeightMeters" }.Count(k => node.TryGetProperty(k, out _));
+            if (where == who) Fail("Give either a direction or the impactor that makes the crater.");
+            if (sizes != 3 && !(who && sizes == 0)) Fail("Give radiusMeters, depthMeters and rimHeightMeters; only an impactor's crater may leave all three out.");
+        }
+        if (type == "removeBody" && node.TryGetProperty("onlyIfUnbound", out var unbound) && unbound.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) Fail("onlyIfUnbound must be boolean.");
         if (type == "addCrater" && node.TryGetProperty("direction", out var direction) && direction.ValueKind == JsonValueKind.Array && direction.GetArrayLength() == 3 && direction.EnumerateArray().All(v => v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out double n) && double.IsFinite(n)))
             if (Math.Abs(Vector(node, "direction").Length - 1) > 1e-10) Fail("Crater direction must be a unit vector.", "event-invalid-number");
         if (type == "setAtmosphere" && node.TryGetProperty("atmosphere", out var a))

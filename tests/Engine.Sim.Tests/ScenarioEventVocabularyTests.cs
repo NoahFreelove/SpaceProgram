@@ -1,0 +1,143 @@
+using System;
+using System.IO;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Xunit;
+
+namespace Engine.Sim.Tests;
+
+/// <summary>The campaign-facing half of the event vocabulary: flags, named impactors, craters where things
+/// really land, nudged bodies, and events added to a world that is already running.</summary>
+public class ScenarioEventVocabularyTests
+{
+    private const string WorldJson = """
+    { "name": "Sun", "mu": 1.17e18, "radius": 2.6e8, "children": [
+      { "name": "Terra", "mu": 3.5316e12, "radius": 600000, "rotation": { "period": 21600, "epochAngle": 1, "epoch": 0 },
+        "atmosphere": { "seaLevelDensity": 1.225, "scaleHeight": 5000, "topAltitude": 70000 },
+        "orbit": { "a": 1.36e10, "e": 0, "i": 0, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0 }, "children": [
+        { "name": "Luna", "mu": 6.5138398e10, "radius": 200000, "orbit": { "a": 1.2e7, "e": 0.01, "i": 0, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 1, "epoch": 0 } } ] } ] }
+    """;
+    private sealed record World(StarSystem System, SimClock Clock, SimulationModeController Vessels, BodyStateController Bodies)
+    {
+        internal string Save() => SaveGame.Save(System, Clock, Vessels, Bodies);
+        internal World Reload() { var l = SaveGame.Load(Save()); return new(l.System, l.Clock, l.Controller, l.BodyController); }
+        internal void Run(double seconds) { long end = Clock.TickCount + (long)(seconds * 50); while (Clock.TickCount < end) Vessels.Advance(end - Clock.TickCount); }
+        internal ScenarioEventState State(string id) => Bodies.Events!.States.Single(s => s.Id == id);
+        internal EventScenario Load(string events) => EventScenario.LoadFromJson("{\"events\":[" + events + "]}", System);
+    }
+    private static World New()
+    {
+        var system = StarSystem.LoadFromJson(WorldJson); var clock = new SimClock(.02); var vessels = new SimulationModeController(clock);
+        return new(system, clock, vessels, new(system, clock, vessels, 5));
+    }
+    private const string Pit = """{ "type": "addCrater", "target": "Luna", "direction": [1, 0, 0], "radiusMeters": 900, "depthMeters": 100, "rimHeightMeters": 20 }""";
+
+    [Fact]
+    public void A_flag_releases_waiting_events_and_suppresses_others_across_a_save()
+    {
+        var w = New();
+        w.Bodies.InstallEvents(w.Load($$"""
+            { "id": "go", "triggers": [{ "type": "onFlag", "flag": "ready" }, { "type": "atTime", "seconds": 5 }], "effects": [{{Pit}}] },
+            { "id": "never", "trigger": { "type": "atTime", "seconds": 8 }, "unlessFlag": "ready", "effects": [{{Pit}}] },
+            { "id": "after-never", "trigger": { "type": "afterEvent", "eventId": "never", "delaySeconds": 0 }, "effects": [{{Pit}}] }
+            """));
+        w.Run(6); Assert.Equal(ScenarioEventPhase.Armed, w.State("go").Phase);
+        w.Bodies.Events!.SetFlag("ready"); w.Bodies.Events.SetFlag("ready");
+        var loaded = w.Reload(); Assert.Equal(w.Save(), loaded.Save()); Assert.True(loaded.Bodies.Events!.HasFlag("ready"));
+        foreach (var world in new[] { w, loaded })
+        {
+            world.Run(4);
+            Assert.Equal(ScenarioEventPhase.Resolved, world.State("go").Phase);
+            Assert.Equal((ScenarioEventPhase.Skipped, "event-flag-suppressed"), (world.State("never").Phase, world.State("never").Rule));
+            Assert.Equal(ScenarioEventPhase.Skipped, world.State("after-never").Phase);
+            Assert.Single(world.System["Luna"].Craters);
+        }
+        Assert.Equal(w.Save(), loaded.Save());
+    }
+
+    [Fact]
+    public void Worlds_without_flags_save_as_they_did_before()
+    {
+        var w = New(); w.Bodies.InstallEvents(w.Load($$"""{ "id": "a", "trigger": { "type": "atTime", "seconds": 1 }, "effects": [{{Pit}}] }"""));
+        Assert.DoesNotContain("Flags", w.Save(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData(0, 45, 35, 300, 6000)]
+    [InlineData(40, -100, 20, 80, 4000)]
+    [InlineData(-65, 10, 70, 190, 9000)]
+    [InlineData(5, 170, 12, 0, 3000)]
+    public void An_angled_impactor_strikes_the_named_spot_and_its_crater_is_there(double latitude, double longitude, double angle, double heading, double speed)
+    {
+        var w = New();
+        w.Bodies.InstallEvents(w.Load($$"""
+            { "id": "throw", "trigger": { "type": "atTime", "seconds": 30 }, "effects": [ { "type": "spawnImpactor", "name": "Rock", "target": "Terra", "massKg": 1e11, "radiusMeters": 20,
+              "approachSpeed": {{speed}}, "impactLatitude": {{latitude}}, "impactLongitude": {{longitude}}, "startAltitude": 400000, "entryAngleDegrees": {{angle}}, "headingDegrees": {{heading}} } ] },
+            { "id": "scar", "triggers": [ { "type": "afterEvent", "eventId": "throw", "delaySeconds": 0 }, { "type": "onImpact", "target": "Terra", "impactor": "Rock" } ],
+              "effects": [ { "type": "addCrater", "target": "Terra", "impactor": "Rock" } ] }
+            """));
+        w.Run(31); var rock = w.Vessels.Vessels.Single(v => v.Name == "Rock");
+        Assert.InRange(rock.ParentRelativeState(w.Clock.CurrentSeconds).Position.Length, 960000, 1000100);
+        w.Run(600);
+        Assert.Equal(ScenarioEventPhase.Resolved, w.State("scar").Phase);
+        var crater = Assert.Single(w.System["Terra"].Craters);
+        double lat = latitude * Math.PI / 180, lon = longitude * Math.PI / 180;
+        Vec3d aim = new(Math.Cos(lat) * Math.Cos(lon), Math.Sin(lat), Math.Cos(lat) * Math.Sin(lon));
+        Assert.True((crater.BodyFixedDirection - aim).Length * 600000 < 150, $"missed by {(crater.BodyFixedDirection - aim).Length * 600000:F0} m");
+        Assert.InRange(crater.RadiusMeters, 1000, 20000);
+        Assert.DoesNotContain(w.Vessels.Vessels, v => v.Name == "Rock");
+    }
+
+    [Fact]
+    public void Someone_elses_landing_does_not_count_as_the_impact()
+    {
+        var w = New();
+        w.Bodies.InstallEvents(w.Load($$"""
+            { "id": "throw", "trigger": { "type": "atTime", "seconds": 9000 }, "effects": [ { "type": "spawnImpactor", "name": "Rock", "target": "Luna", "massKg": 1e11, "radiusMeters": 20, "approachSpeed": 3000, "impactLatitude": 0, "impactLongitude": 0 } ] },
+            { "id": "named", "trigger": { "type": "onImpact", "target": "Luna", "impactor": "Rock" }, "effects": [{{Pit}}] },
+            { "id": "any", "trigger": { "type": "onImpact", "target": "Luna" }, "effects": [{{Pit}}] }
+            """));
+        var luna = w.System["Luna"]; var ship = new Vessel("Ship", luna, OrbitalMechanics.FromStateVectors(new(200050, 0, 0), new(-1, 2, 0), luna.GravitationalParameter, 0), 1000, 3000);
+        w.Vessels.Register(ship); w.Vessels.SwitchToPhysics(ship); w.Run(60);
+        Assert.Equal(VesselMode.Landed, ship.Mode);
+        Assert.Equal(ScenarioEventPhase.Resolved, w.State("any").Phase); Assert.Equal(ScenarioEventPhase.Armed, w.State("named").Phase);
+    }
+
+    [Fact]
+    public void Nudging_a_moon_changes_its_orbit_by_exactly_that_much()
+    {
+        var w = New(); var luna = w.System["Luna"]; w.Run(10); double speed = luna.ParentRelativeState(10.02).Velocity.Length, a = luna.Orbit!.Value.SemiMajorAxis;
+        w.Bodies.InstallEvents(w.Load("""{ "id": "push", "trigger": { "type": "atTime", "seconds": 10.02 }, "effects": [ { "type": "nudgeBody", "target": "Luna", "deltaV": [2, 0, 0] } ] }"""));
+        w.Vessels.Advance(1);
+        Assert.Equal(speed + 2, luna.ParentRelativeState(10.02).Velocity.Length, 9);
+        Assert.InRange(luna.Orbit!.Value.SemiMajorAxis / a - 1, .007, .0076);   // 2 dv / v
+    }
+
+    [Fact]
+    public void Events_can_join_a_running_world_and_be_saved_with_it()
+    {
+        var w = New(); string Timed(string id, double at) => $$"""{ "id": "{{id}}", "trigger": { "type": "atTime", "seconds": {{at}} }, "effects": [{{Pit}}] }""";
+        var events = w.Bodies.AddEvents(w.Load(Timed("early", 5) + "," + Timed("late", 500)));
+        w.Run(20);
+        string before = w.Save();
+        Assert.Throws<InvalidDataException>(() => w.Bodies.AddEvents(w.Load(Timed("early", 30)))); Assert.Equal(before, w.Save());
+        Assert.Same(events, w.Bodies.AddEvents(w.Load(Timed("joined", 100) + "," + $$"""{ "id": "follow", "trigger": { "type": "afterEvent", "eventId": "joined", "delaySeconds": 10 }, "effects": [{{Pit}}] }""")));
+        Assert.Equal(["early", "late", "joined", "follow"], events.States.Select(s => s.Id));
+        Assert.Equal(ScenarioEventPhase.Resolved, w.State("early").Phase);
+        var loaded = w.Reload(); Assert.Equal(w.Save(), loaded.Save());
+        w.Run(600); loaded.Run(600); Assert.Equal(w.Save(), loaded.Save());
+        Assert.All(w.Bodies.Events!.States, s => Assert.Equal(ScenarioEventPhase.Resolved, s.Phase));
+        Assert.Equal(110 * 50, w.State("follow").FinishedTick!.Value.Ticks);
+    }
+
+    [Theory]
+    [InlineData("""{ "type": "addCrater", "target": "Luna", "impactor": "Ghost" }""", "event-missing-output")]
+    [InlineData("""{ "type": "addCrater", "target": "Luna", "direction": [1, 0, 0] }""", "event-schema")]
+    [InlineData("""{ "type": "addCrater", "target": "Luna", "radiusMeters": 5, "depthMeters": 1, "rimHeightMeters": 1 }""", "event-schema")]
+    [InlineData("""{ "type": "nudgeBody", "target": "Luna", "deltaV": [1, 0] }""", "event-schema")]
+    [InlineData("""{ "type": "spawnImpactor", "target": "Luna", "massKg": 1, "radiusMeters": 1, "approachSpeed": 9, "impactLatitude": 0, "impactLongitude": 0, "entryAngleDegrees": 30 }""", "event-schema")]
+    [InlineData("""{ "type": "spawnImpactor", "target": "Luna", "massKg": 1, "radiusMeters": 1, "approachSpeed": 9, "impactLatitude": 0, "impactLongitude": 0, "entryAngleDegrees": 90, "headingDegrees": 0 }""", "event-invalid-number")]
+    public void Mistakes_are_named(string effect, string rule) =>
+        Assert.Contains(EventScenario.Validate("{\"events\":[{\"id\":\"x\",\"trigger\":{\"type\":\"atTime\",\"seconds\":0},\"effects\":[" + effect + "]}]}", New().System).Errors, e => e.Rule == rule);
+}

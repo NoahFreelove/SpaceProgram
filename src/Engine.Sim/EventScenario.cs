@@ -11,7 +11,7 @@ namespace Engine.Sim;
 /// <summary>Immutable, validated fixed-vocabulary event definitions.</summary>
 public sealed partial class EventScenario
 {
-    internal sealed record Definition(string Id, JsonElement[] Triggers, JsonElement[] Effects);
+    internal sealed record Definition(string Id, JsonElement[] Triggers, JsonElement[] Effects, string UnlessFlag);
     internal Definition[] Definitions { get; }
     /// <summary>Stable identities in document order.</summary>
     public IReadOnlyList<string> EventIds { get; }
@@ -22,7 +22,7 @@ public sealed partial class EventScenario
         DefinitionJson = JsonSerializer.Serialize(root);
         Definitions = root.GetProperty("events").EnumerateArray().Select(e => new Definition(Text(e, "id"),
             e.TryGetProperty("trigger", out var trigger) ? [trigger.Clone()] : e.GetProperty("triggers").EnumerateArray().Select(t => t.Clone()).ToArray(),
-            e.GetProperty("effects").EnumerateArray().Select(t => t.Clone()).ToArray())).ToArray();
+            e.GetProperty("effects").EnumerateArray().Select(t => t.Clone()).ToArray(), Text(e, "unlessFlag"))).ToArray();
         EventIds = Array.AsReadOnly(Definitions.Select(e => e.Id).ToArray());
     }
     /// <summary>Validates all independent issues without mutating the world.</summary>
@@ -33,6 +33,12 @@ public sealed partial class EventScenario
         var parsed = Parse(json, system);
         if (parsed.Report.HasErrors) throw new InvalidDataException(parsed.Report.ToString());
         return new EventScenario(parsed.Root);
+    }
+    /// <summary>One definition holding the events of both, in order. Not validated here.</summary>
+    internal static string Merge(EventScenario first, EventScenario second)
+    {
+        var events = new[] { first, second }.SelectMany(s => { using var doc = JsonDocument.Parse(s.DefinitionJson); return doc.RootElement.GetProperty("events").EnumerateArray().Select(e => e.Clone()).ToArray(); });
+        return JsonSerializer.Serialize(new { events });
     }
     internal static string Text(JsonElement e, string name, string fallback = "") =>
         e.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString()! : fallback;
@@ -68,6 +74,7 @@ public sealed partial class EventScenario
         var dependencies = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         var outputs = new Dictionary<string, string>(StringComparer.Ordinal);
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
+        var impactors = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var e in entries)
         {
             if (e.ValueKind != JsonValueKind.Object) { Error("events", "event-schema", "Each event must be an object."); continue; }
@@ -88,6 +95,8 @@ public sealed partial class EventScenario
                 if (!string.IsNullOrWhiteSpace(name) && (!outputs.TryAdd(name, id) || system.Bodies.Any(b => b.Name == name)))
                     Error($"events/{id}", "event-duplicate-output", $"Body output '{name}' already exists.");
             }
+            if (type == "spawnImpactor" && !impactors.TryAdd(Text(f, "name", id + "-impactor"), id))
+                Error($"events/{id}", "event-duplicate-output", $"Impactor '{Text(f, "name", id + "-impactor")}' already exists.");
             if (type == "spawnDebris" && !string.IsNullOrWhiteSpace(name) && !fields.TryAdd(name, id))
                 Error($"events/{id}", "event-duplicate-output", $"Field output '{name}' already exists.");
             if (type == "disrupt" && f.TryGetProperty("fragments", out var fragments))
@@ -116,7 +125,8 @@ public sealed partial class EventScenario
         {
             if (e.ValueKind != JsonValueKind.Object) continue;
             string id = Text(e, "id"), path = $"events/{id}";
-            Properties(e, "id trigger triggers effects", path, Error);
+            Properties(e, "id trigger triggers effects unlessFlag", path, Error);
+            if (e.TryGetProperty("unlessFlag", out var unless) && (unless.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(unless.GetString()))) Error(path, "event-schema", "'unlessFlag' must be nonempty text.");
             bool single = e.TryGetProperty("trigger", out var one), multiple = e.TryGetProperty("triggers", out var many);
             if (single == multiple || single && one.ValueKind != JsonValueKind.Object || multiple && many.ValueKind != JsonValueKind.Array)
                 Error(path, "event-schema", "Specify one trigger object or a triggers array.");
@@ -155,14 +165,16 @@ public sealed partial class EventScenario
                 if (bodies.ValueKind != JsonValueKind.Array || bodies.GetArrayLength() is < 1 or > 32) Error(path, "event-limit", "Window needs 1–32 bodies.");
                 else { var names = new HashSet<string>(); foreach (var participant in bodies.EnumerateArray()) { Body(participant, path, id, resolution || type == "spawnIntruder" && participant.ToString() == Text(node, "name")); if (!names.Add(participant.ToString())) Error(path, "nbody-duplicate-body", "Duplicate participant."); if (participant.ToString() == system.Root.Name) Error(path, "nbody-root-participant", "Root cannot participate."); } }
             }
-            foreach (string key in new[] { "position", "velocity", "direction" })
+            foreach (string key in new[] { "position", "velocity", "direction", "deltaV" })
                 if (node.TryGetProperty(key, out var v) && (v.ValueKind != JsonValueKind.Array || v.GetArrayLength() != 3 || v.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.Number || !x.TryGetDouble(out double n) || !double.IsFinite(n))))
                     Error(path, "event-schema", $"'{key}' must be three finite SI numbers.");
             foreach (string key in NumericFields)
                 if (node.TryGetProperty(key, out var v) && (v.ValueKind != JsonValueKind.Number || !v.TryGetDouble(out double n) || !double.IsFinite(n) || n < 0 && key != "seconds" || n == 0 && PositiveFields.Contains(key)))
                     Error(path + "/" + key, "event-invalid-number", "Expected a finite nonnegative number (positive for sizes/mass/scales).");
-            foreach (string key in new[] { "name", "eventId", "sourceField" })
+            foreach (string key in new[] { "name", "eventId", "sourceField", "flag", "impactor" })
                 if (node.TryGetProperty(key, out var v) && (v.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(v.GetString()))) Error(path, "event-schema", $"'{key}' must be nonempty text.");
+            if (Text(node, "impactor") is { Length: > 0 } rock && (!impactors.TryGetValue(rock, out var thrower) || !trigger && !Depends(id, thrower)))
+                Error(path, "event-missing-output", $"Impactor '{rock}' must be spawned by {(trigger ? "an event in this definition" : "a predecessor event (use afterEvent)")}.");
             if (node.TryGetProperty("sourceField", out var field) && (!fields.TryGetValue(field.ToString(), out var owner) || !Depends(id, owner))) Error(path, "event-missing-output", "Source field must come from a predecessor event.");
             if (node.TryGetProperty("removeDebrisFields", out var removals) && removals.ValueKind == JsonValueKind.Array)
                 foreach (var removal in removals.EnumerateArray())
@@ -208,20 +220,22 @@ public sealed partial class EventScenario
         ["atTime"] = "seconds",
         ["afterEvent"] = "eventId delaySeconds",
         ["onProximity"] = "bodyA bodyB distanceMeters",
-        ["onImpact"] = "target",
-        ["onVesselProximity"] = "target distanceMeters"
+        ["onImpact"] = "target impactor",
+        ["onVesselProximity"] = "target distanceMeters",
+        ["onFlag"] = "flag"
     };
     private static readonly Dictionary<string, string> EffectFields = new()
     {
-        ["spawnImpactor"] = "name target massKg radiusMeters approachSpeed impactLatitude impactLongitude startAltitude dragArea",
+        ["spawnImpactor"] = "name target massKg radiusMeters approachSpeed impactLatitude impactLongitude startAltitude dragArea entryAngleDegrees headingDegrees",
         ["spawnIntruder"] = "name parent mu radiusMeters position velocity mode bodies options resolution blackHole",
         ["promoteNBody"] = "bodies options resolution",
         ["disrupt"] = "target fragments debrisParticles seed bandHalfWidthFraction",
-        ["addCrater"] = "target direction radiusMeters depthMeters rimHeightMeters",
+        ["addCrater"] = "target direction radiusMeters depthMeters rimHeightMeters impactor",
+        ["nudgeBody"] = "target deltaV",
         ["setAtmosphere"] = "target atmosphere",
         ["spawnDebris"] = "name parent seed particleCount totalMassKg minPeriapsis maxApoapsis maxInclination meanParticleRadius dragArea",
         ["formMoon"] = "sourceField name density",
-        ["removeBody"] = "target removeDebrisFields"
+        ["removeBody"] = "target removeDebrisFields onlyIfUnbound"
     };
     private static readonly Dictionary<string, string> RequiredFields = new()
     {
@@ -230,11 +244,13 @@ public sealed partial class EventScenario
         ["onProximity"] = "bodyA bodyB distanceMeters",
         ["onImpact"] = "target",
         ["onVesselProximity"] = "target distanceMeters",
+        ["onFlag"] = "flag",
+        ["nudgeBody"] = "target deltaV",
         ["spawnImpactor"] = "target massKg radiusMeters approachSpeed impactLatitude impactLongitude",
         ["spawnIntruder"] = "name parent mu position velocity mode",
         ["promoteNBody"] = "bodies",
         ["disrupt"] = "target fragments debrisParticles seed",
-        ["addCrater"] = "target direction radiusMeters depthMeters rimHeightMeters",
+        ["addCrater"] = "target",
         ["setAtmosphere"] = "target atmosphere",
         ["spawnDebris"] = "name parent particleCount totalMassKg minPeriapsis maxApoapsis maxInclination meanParticleRadius",
         ["formMoon"] = "sourceField name density",
