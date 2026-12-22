@@ -87,11 +87,21 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         float right = x + width;
         canvas.Text(Fonts.Number, new(right, y + 13), twr.ToString("0.00", CultureInfo.InvariantCulture), Theme.Color(TwrColor(twr)), new(1, .5f));
         canvas.Text(Fonts.Small, new(right - 46, y + 13), "Thrust to weight", Theme.Color(Theme.Dim), new(1, .5f)); y += 28;
-        if (Ground.HasAir && bench.Editor.Ascent is { Manner: var manner })
+        var flown = bench.Editor.Ascent?.Manner; var would = next is null ? flown : bench.ForeseenAscent?.Manner;
+        if (Ground.HasAir && (flown ?? would) is { } manner)
         {
             canvas.Text(Fonts.Small, new(x, y + 7), "In the air", Theme.Color(Theme.Dim), new(0, .5f));
-            var color = manner switch { AscentManner.Steady => Theme.Good, AscentManner.Steered => Theme.Text, _ => Theme.Warning };
-            canvas.Text(Fonts.Strong, new(right, y + 7), CraftFigures.Words(manner), Theme.Color(color), new(1, .5f));
+            static Vector4 Tone(AscentManner m) => m switch { AscentManner.Steady => Theme.Good, AscentManner.Steered => Theme.Text, _ => Theme.Warning };
+            float now = right;
+            if (flown is not null && would is { } then && then != manner)
+            {
+                // What the part in the hand would make of it.
+                canvas.Text(Fonts.Strong, new(right, y + 7), CraftFigures.Words(then), Theme.Color(Tone(then)), new(1, .5f));
+                now -= Fonts.Strong.Width(CraftFigures.Words(then)) + 20; var tip = new Vector2(now + 14, y + 7); uint ink = Theme.Color(Theme.Dim);
+                canvas.Line(tip - new Vector2(9, 0), tip, ink, 1.4f);
+                canvas.Path([tip - new Vector2(4, 3.5f), tip, tip - new Vector2(4, -3.5f)], ink, 1.4f);
+            }
+            canvas.Text(Fonts.Strong, new(now, y + 7), CraftFigures.Words(manner), Theme.Color(now < right ? Theme.Dim : Tone(manner)), new(1, .5f));
             y += 20;
         }
         return y + 8;

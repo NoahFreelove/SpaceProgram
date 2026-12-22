@@ -105,6 +105,9 @@ internal static partial class CaptureScenes
         }, frames);
     }
 
+    /// <summary>A small rocket whose sides are still free.</summary>
+    private static CraftDesign Bare(GameServices services, string id, string name) => Stock(services, id) is var design
+        ? design with { Name = name, Parts = design.Parts.Where(p => !p.Part.StartsWith("fin-", StringComparison.Ordinal)).ToArray() } : design;
     private static CraftDesign Stock(GameServices s, string id) => s.Content.Get<CraftDesign>("crafts", id);
     private static HangarScreen OpenHangar(GameServices s, string? craft = null) => new(s, new HangarRequest(), craft is null ? null : new(Stock(s, craft)));
 
@@ -149,13 +152,13 @@ internal static partial class CaptureScenes
                 r.ToJoint("tank-S-long"), r.Wait(30),
         ]);
         yield return InHangar("refused", 560, s => OpenHangar(s), r => [.. FirstRocket(r), r.Take("tank-S"), r.ToJoint("starter-S"), r.Wait(30)]);
-        yield return InHangar("radial", 330, s => OpenHangar(s, "postcard"), r =>
+        yield return InHangar("radial", 330, s => new(s, new(), new(Bare(s, "postcard", "Postcard, but more"))), r =>
         [
             r.Do(() => r.Hangar.Bench.SetSymmetry(4)), r.Take("radial-S"), r.ToSide(Core(r), 1.5, -.5), r.Wait(4), r.Click(), r.Wait(30),
             r.Take("solid-S"), r.ToJoint("radial-S", DesignSocket.Side), r.Wait(30),
         ]);
-        yield return InHangar("fins", 200, s => OpenHangar(s, "postcard"), r =>
-            [r.Do(() => r.Hangar.Bench.SetSymmetry(3)), r.Take("fin-S"), r.ToSide(Core(r), .5, .4), r.Wait(30)]);
+        yield return InHangar("fins", 200, s => new(s, new(), new(Bare(s, "first-light", "First Light, unfinished"))), r =>
+            [r.Do(() => r.Hangar.Bench.SetSymmetry(4)), r.Take("fin-M"), r.ToSide(Core(r), 1.3, .4), r.Wait(30)]);
         yield return InHangar("details", 90, s => OpenHangar(s, "firefly"), r =>
             [r.Do(() => r.Hangar.Shelf.Query = new(PartCategory.Engines)), r.Wait(3), r.To(() => r.Hangar.Shelf.CardOf("starter-M")!.Value),
             r.Wait(30)]);

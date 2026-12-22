@@ -128,10 +128,10 @@ internal sealed partial class HangarScreen
         // Labels stand clear of the craft on its right-hand side.
         if (lens.TryProject(stats.CenterOfMass + lift, out var centre))
             edge = centre.X + (float)((Bench.RadiusOfCraft + .35) * lens.UnitsPerMetre(stats.CenterOfMass + lift));
-        void Label(Vector2 at, string text, Vector4 color)
+        void Label(Vector2 at, string text, Vector4 color, float aside = 0)
         {
-            float x = Math.Max(edge, at.X + 26); canvas.Line(at + new Vector2(13, 0), new(x - 6, at.Y), Theme.Color(color, .55f), 1.2f);
-            canvas.TextOver(Fonts.Strong, new(x, at.Y), text, Theme.Color(color), new(0, .5f));
+            float x = Math.Max(edge, at.X + 26); canvas.Line(at + new Vector2(13, 0), new(x - 6, at.Y + aside), Theme.Color(color, .55f), 1.2f);
+            canvas.TextOver(Fonts.Strong, new(x, at.Y + aside), text, Theme.Color(color), new(0, .5f));
         }
         if (ShowThrust && CraftFigures.LiftOff(Bench.Editor.Compiled) is { } thrust && lens.TryProject(thrust.At + lift, out var from))
         {
@@ -148,7 +148,10 @@ internal sealed partial class HangarScreen
         if (ShowPressure && stats.CenterOfPressure is { } pressure && lens.TryProject(pressure + lift, out var drag))
         {
             canvas.Disc(drag, 9, Theme.Color(new Vector4(.03f, .04f, .06f, .8f))); canvas.Ring(drag, 8, Theme.Color(Theme.Radial), 2.5f);
-            canvas.Disc(drag, 2.5f, Theme.Color(Theme.Radial)); Label(drag, "Pressure", Theme.Radial);
+            // On a well-balanced craft the two centres nearly coincide, and their names would too.
+            float gap = ShowMass && lens.TryProject(stats.CenterOfMass + lift, out var beside) ? drag.Y - beside.Y : 99;
+            canvas.Disc(drag, 2.5f, Theme.Color(Theme.Radial));
+            Label(drag, "Pressure", Theme.Radial, Math.Abs(gap) >= 18 ? 0 : (gap < 0 ? -18 : 18) - gap);
         }
         if (ShowMass && lens.TryProject(stats.CenterOfMass + lift, out var mass))
         {
