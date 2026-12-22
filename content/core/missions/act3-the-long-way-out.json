@@ -57,13 +57,26 @@
     "summary": "Drop a probe into the clouds of Veil.",
     "briefing": [
       "Veil. The pretty one. White, bright, everybody's evening star. Under the cloud it is an oven that is also a press that is also a bath of acid. I looked at the numbers and I had to go and stand outside.",
-      "Everything we build will die there. So I want to know how long it takes. Get it down below sixty kilometres and keep it talking."
+      "Everything we build will die there. So I want to know how long it takes. Get something down below sixty kilometres, and keep it talking.",
+      "Now, a small thing in a thick cloud cannot shout as far as Terra. So I have drawn a ship with a stone on a string, and she is called Plumb Line. The ship stays up in the clean air and listens. The stone goes down. The string is radio."
     ],
     "debrief": [ "It talked the whole way. At the end the housing went, you can hear it on the tape, a sort of cough. Then it sent one more temperature. Good probe. I have told the apprentices its name." ],
+    "variants": [
+      { "when": { "flags": { "veil": "heard" } },
+        "debrief": [
+          "It talked the whole way down. I had the clock running, I had my hat off. And then it landed. It landed! It stood there in the soup and went on talking, and nobody had written down any more questions.",
+          "So Okafor read it the weather for the cape, for something to say. It sent back its own. I have told the apprentices its name."
+        ] }
+    ],
     "advance": { "funds": 12000 }, "reward": { "funds": 30000, "science": 95, "reputation": 10 },
     "objectives": [ { "type": "altitude", "max": 60000, "body": "Veil", "text": "Get below 60 km at Veil" } ],
-    "bonus": [ { "objective": { "type": "science", "experiment": "pressure", "body": "Veil", "text": "Read the pressure on the way down" }, "reward": { "science": 25 } } ],
-    "estimate": { "deltaV": 7000, "hint": "The planner (; on the map) knows the way to Veil, about 1,140 m/s. Do not dive straight in: it burns up at eighty kilometres. Stop in orbit 200 km up, spend whatever is left against your motion, and drop." }
+    "bonus": [
+      { "objective": { "type": "science", "experiment": "pressure", "body": "Veil", "text": "Read the pressure on the way down" }, "reward": { "science": 25 } },
+      { "objective": { "type": "together", "text": "Get below 15 km with another craft of ours in earshot", "of": [
+          { "type": "altitude", "max": 15000, "body": "Veil" }, { "type": "proximity", "to": "vessel", "maxDistance": 25000000 } ] },
+        "reward": { "funds": 8000, "science": 40, "reputation": 5 }, "actions": [ { "type": "setFlag", "name": "veil", "value": "heard" } ] }
+    ],
+    "estimate": { "deltaV": 7000, "hint": "Plumb Line does it in two halves. The planner (; on the map) knows the way, about 1,200 m/s. Stop in orbit 200 km up, lower Pe to 30 km, and let the stone go with Space. Then ] takes you to the ship: burn prograde until its Pe is out of the air. ] again, and ride the stone down, tail first, parachute out below 50 km. One craft on its own can still do it by spending all it has against its motion." }
   },
   {
     "id": "combed-sand", "title": "Combed Sand", "kind": "Story", "act": 3, "order": 30, "giver": "adeyemi",
@@ -85,27 +98,58 @@
     "summary": "Fly past Cinder and check its watch.",
     "briefing": [
       "Cinder goes round the Sun every hundred and thirteen days and it has never once been late. People have set clocks by it. This season it was forty-one seconds early.",
-      "I know. Forty-one seconds! But something had to pull it. If you fly past I can get its position to a few metres, and then I'll know how hard, and from where."
+      "I know. Forty-one seconds! But something had to pull it. If you fly past I can get its position to a few metres, and then I'll know how hard, and from where.",
+      "If the ship you sent to Veil is still going round up there, it's already most of the way down the hill. I asked it. Well, I asked Varga. He said it's been wanting to be asked."
     ],
     "debrief": [ "Forty-one point three. It's all the same pull. Rust, Cinder, us, everything, a tiny bit out of place, all leaning the same way, like people on a boat when somebody heavy gets on." ],
-    "advance": { "funds": 14000 }, "reward": { "funds": 32000, "science": 140, "reputation": 12 },
+    "advance": { "funds": 14000 }, "reward": { "funds": 20000, "science": 140, "reputation": 12 },
     "objectives": [ { "type": "reach", "body": "Cinder", "within": 10000000 } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "gravity-trace", "body": "Cinder", "text": "Record a gravity trace on the way past" }, "reward": { "science": 30 } } ],
-    "estimate": { "deltaV": 5900, "hint": "Falling towards the Sun is not free, and Cinder's path is tilted. Some days are far cheaper than others: let the planner (; on the map) look for one." }
+    "estimate": { "deltaV": 5900, "hint": "From an orbit of Veil it costs 1,400 to 2,400 m/s, depending on how long you care to wait, and the planner (; on the map) knows the days. The observatory lists what is out there and gives you its controls. From Terra it takes a new craft and a good deal more: falling towards the Sun is not free, and Cinder's path is tilted." }
+  },
+  {
+    "id": "one-long-table", "title": "One Long Table", "kind": "Story", "act": 3, "order": 45, "giver": "halloran", "autoAccept": true,
+    "requires": { "missions": ["into-the-kettle"], "flags": { "last-window": false } },
+    "summary": "Everything we have measured, and one question to ask it.",
+    "briefing": [
+      "I've put it all out on one table. Every needle, every plate, Desmond's and ours, everything since your first thermometer. The table goes out of the door and round the corner. I keep walking up and down it.",
+      "There's an answer in there. The trouble is there are two, and they need the same people for the same four months, and nobody can draw you any new parts meanwhile. So it's one of them. Or, um, there's Professor Ostrander. He rang. He'd just like to buy it.",
+      "It can wait. It isn't going anywhere, it's a table."
+    ],
+    "debrief": [ "Good. All right. Could somebody hold the other end?" ],
+    "choices": [
+      { "id": "ask-luna", "label": "What is holding Luna together?", "speaker": "adeyemi", "when": { "min": { "science": 200, "funds": 40000 } },
+        "text": "Her ringing, her quakes, and the fall of every small thing that ever went round her. Between them they would tell us how she is put together, and where one might lean on her, and where one had better not. One would think that somebody had asked. 200 science, and 40,000 crowns for the people who would have to sit down to it.",
+        "locked": "Dr. Adeyemi would like to know how Luna is put together. It would take 200 science and 40,000 crowns to find out.",
+        "result": "We shall need the table until the autumn. I have brought cushions.",
+        "actions": [ { "type": "addScience", "amount": -200 }, { "type": "addFunds", "amount": -40000 }, { "type": "setFlag", "name": "table", "value": "luna" } ] },
+      { "id": "ask-path", "label": "Where have the strays been?", "speaker": "halloran", "when": { "min": { "science": 200, "funds": 40000 } },
+        "text": "Backwards, properly, for a hundred years. Not where the thing is, where it's been. You can't say whether something's coming back unless you know whether it's been before. It's only sums. It's four months of only sums. 200 science and 40,000 crowns. Quite a lot of that is sandwiches.",
+        "locked": "Dr. Halloran would like to run the strays backwards for a hundred years. It would take 200 science and 40,000 crowns.",
+        "result": "I've sharpened everything. If anyone needs a pencil, they're mine.",
+        "actions": [ { "type": "addScience", "amount": -200 }, { "type": "addFunds", "amount": -40000 }, { "type": "setFlag", "name": "table", "value": "path" } ] },
+      { "id": "sell-the-table", "label": "Let the Professor have it", "speaker": "pemberton-ash", "when": { "min": { "science": 80 } },
+        "text": "He offers 45,000 crowns for six weeks with the table and first use of the adjectives. What he prints we cannot trade for drawings afterwards; call it 80 science. Dr. Halloran says that she does not mind. She said it in the voice that people use.",
+        "locked": "Professor Ostrander would pay 45,000 crowns, if there were 80 science on the table for him to look at.",
+        "result": "He has taken it away in a van. He left the table. She is sitting at it.",
+        "actions": [ { "type": "addScience", "amount": -80 }, { "type": "addFunds", "amount": 45000 }, { "type": "setFlag", "name": "table", "value": "sold" } ] }
+    ]
   },
   {
     "id": "the-big-one", "title": "The Big One", "kind": "Story", "act": 3, "order": 50, "giver": "okafor",
     "requires": { "missions": ["combed-sand"] },
-    "summary": "Reach Goliath.",
+    "summary": "Go to Goliath, and stay there.",
     "briefing": [
       "Goliath outweighs every other planet put together. If something heavy is coming through, he will feel it before we do, so I would like a witness out there.",
-      "It is years. I have drawn up the shift pattern to the end of it. There is a name in the final column of a person who is currently at school."
+      "It is years. I have drawn up the shift pattern to the end of it. There is a name in the final column of a person who is currently at school.",
+      "And this one is not a postcard. I have enjoyed the postcards. I want somebody who is still there on the day that something happens, so be caught by him, and do it with as much left in the tanks as you can. You will be asked to move about."
     ],
     "debrief": [ "The person who was at school took the first frame. She is very good. She asked whether it was always this quiet, and I told her that it is, until it is not." ],
-    "advance": { "funds": 18000 }, "reward": { "funds": 38000, "science": 160, "reputation": 18 },
-    "objectives": [ { "type": "reach", "body": "Goliath" } ],
-    "bonus": [ { "objective": { "type": "orbit", "body": "Goliath", "text": "Stay: enter orbit" }, "reward": { "funds": 15000, "science": 60, "reputation": 6 } } ],
-    "estimate": { "deltaV": 5700, "hint": "About 2,000 m/s from low orbit on a good day, which the planner (; on the map) will find, and then patience. Panels are no use out there; take a generator and the large dish. The stock craft Long Letter has both." }
+    "advance": { "funds": 18000 }, "reward": { "funds": 44000, "science": 190, "reputation": 22 },
+    "objectives": [ { "type": "reach", "body": "Goliath" }, { "type": "orbit", "body": "Goliath", "text": "Stay: enter orbit" } ],
+    "bonus": [ { "objective": { "type": "together", "text": "Be in orbit with 1,000 m/s still in the tanks", "of": [
+        { "type": "orbit", "body": "Goliath" }, { "type": "measure", "field": "deltaV", "min": 1000 } ] }, "reward": { "funds": 9000, "science": 30, "reputation": 2 } } ],
+    "estimate": { "deltaV": 6000, "hint": "About 2,000 m/s from low orbit on a good day, which the planner (; on the map) will find, and then patience. Pass him low, some 1,000 km up: there a burn of 300 m/s against your motion is enough to be caught, and 900 more pulls the far end in. Panels are no use out there; take a generator and a dish. The stock craft Long Letter has both." }
   },
   {
     "id": "three-small-worlds", "title": "Three Small Worlds", "kind": "Program", "act": 3, "order": 60, "giver": "adeyemi", "acrossFlights": true,
@@ -129,19 +173,45 @@
     "requires": { "missions": ["the-big-one"] },
     "summary": "Something is about to go wrong with one of Goliath's moons.",
     "briefing": [
-      "You know Morsel? Goliath's innermost moon, nobody's favourite. One of the strays went by it like a cricket ball past a greenhouse, and Morsel moved. Only a little! But it was already as close to Goliath as a moon can be, and in about ten days it won't be a moon.",
+      "You know Morsel? Goliath's innermost moon, nobody's favourite. One of the strays went by it like a cricket ball past a greenhouse, and Morsel moved. Only a little! But it was already as close to Goliath as a moon can be, and in ten days it won't be a moon. I've put it on the calendar. It felt odd, writing it in.",
       "I can't stop it. But no one has ever watched a moon break. If we know how they come apart then we know what to look for. Closer to home, I mean. I'd rather not say that part in front of the others."
     ],
     "debrief": [
       "It took about six hours. I thought it would be an explosion. It was more like watching a sugar lump in tea.",
       "There'll be a ring by winter, and it will be the loveliest thing in the sky for a hundred million years. I've been trying to work out how to put both of those in the same paper."
     ],
-    "advance": { "funds": 5000 }, "reward": { "funds": 20000, "science": 130, "reputation": 8 },
-    "onAccept": [ { "type": "startEvents", "id": "ring-maker" } ],
+    "advance": { "funds": 5000 }, "reward": { "funds": 14000, "science": 130, "reputation": 8 },
+    "onAccept": [ { "type": "startEvents", "id": "ring-maker" }, { "type": "markDate", "id": "morsel", "name": "Morsel comes apart", "amount": 10 } ],
     "objectives": [ { "type": "witness", "events": "ring-maker", "event": "morsel-breaks", "text": "Have a craft in flight, watching, when it happens" } ],
-    "bonus": [ { "objective": { "type": "witness", "events": "ring-maker", "event": "morsel-breaks", "body": "Goliath", "text": "Watch the break-up from Goliath itself" }, "reward": { "science": 60, "reputation": 5 } } ],
+    "bonus": [ { "objective": { "type": "together", "text": "Have a front-row seat: within 20,000 km of Goliath when it goes", "of": [
+        { "type": "witness", "events": "ring-maker", "event": "morsel-breaks" }, { "type": "altitude", "max": 20000000, "body": "Goliath" } ] },
+        "reward": { "science": 60, "reputation": 5 }, "actions": [ { "type": "setFlag", "name": "front-row" } ] } ],
     "onComplete": [ { "type": "setFlag", "name": "saw-moon-break" } ],
-    "estimate": { "deltaV": 3500, "hint": "Any craft with a camera will do. A front-row seat costs a great deal more." }
+    "variants": [
+      { "when": { "flags": { "front-row": true } },
+        "debrief": [
+          "I've got it filling the frame. You can see it lean. It leans for hours, and then there's a line down the middle, and I thought that was a hair on the lens, and I actually wiped the screen.",
+          "There'll be a ring by winter, and it will be the loveliest thing in the sky for a hundred million years. I've been trying to work out how to put both of those in the same paper."
+        ] }
+    ],
+    "estimate": { "deltaV": 3500, "hint": "The ship you left at Goliath will do: the observatory gives you its controls. Morsel goes round twelve thousand kilometres up, so bring the far end of your orbit below twenty thousand, or time it. Any craft over Terra will see something, too. It will be small." }
+  },
+  {
+    "id": "crumb", "title": "Crumb", "kind": "Program", "act": 3, "order": 75, "giver": "adeyemi",
+    "requires": { "missions": ["weather-at-goliath"], "flags": { "seen.visitor-gone": false } },
+    "summary": "Go up to the larger piece of a broken moon.",
+    "briefing": [
+      "I had Morsel on a sheet of her own. I had got as far as the title. There are now two of her, and rather a lot of gravel, and I do not care to leave it like that.",
+      "The larger piece is called Crumb. That was Dr. Halloran and not I. Would you go within five hundred kilometres of it? I should like to see the side where it broke. One learns more about a plate from its edges than one ever does from the middle."
+    ],
+    "debrief": [
+      "It did not shatter. It tore, along a line that had been there all the time, and everything on the near side of that line went the same way. I have drawn the line. It took me the afternoon, and it is quite short.",
+      "Dr. Halloran borrowed the sheet. She brought it back, and asked very politely for another copy, on tracing paper, at the scale of Luna."
+    ],
+    "advance": { "funds": 6000 }, "reward": { "funds": 12000, "science": 120, "reputation": 8 },
+    "objectives": [ { "type": "reach", "body": "Crumb", "within": 500000 } ],
+    "onComplete": [ { "type": "setFlag", "name": "crumb" } ],
+    "estimate": { "deltaV": 6400, "hint": "From an orbit round Goliath it is about 300 m/s and a day or two: the planner (; on the map) treats Crumb as the moon it is. Mind the gravel." }
   },
   {
     "id": "past-the-last-light", "title": "Past the Last Light", "kind": "Story", "act": 3, "order": 80, "giver": "halloran",
@@ -149,18 +219,29 @@
     "summary": "Send a probe to Sable and weigh what is coming.",
     "briefing": [
       "Sable has one big moon, and it goes round backwards. It's in all the textbooks, with a footnote to say nobody knows why. I think something came past once and didn't stop. I think there's another one now, on the same road.",
-      "Sable's the nearest we can get to where it came in. One good gravity trace out there and I'll have the mass, and the path, and the date. I'm fairly sure I'd like to know. Ask me again in the morning."
+      "Sable's the nearest we can get to where it came in. One gravity trace out there and I'll have the mass, and the path, and the date. I'm fairly sure I'd like to know. Ask me again in the morning.",
+      "Anything will do for the trace. But Varga's made me a proper pair of scales. It's more than a tonne, it's lovely, and there's nothing in the shed that can lift it and then throw it that far. He says that's what the door was for: one launch for the scales, one for a horse to push them. If that's too much, send it light, and I'll be honest about the error bars."
     ],
     "debrief": [
-      "I have it to three figures. It'll cross inside our orbit and it'll pass very close to Luna. It won't hit Terra. I've done that part nine times, and I had Pemberton-Ash do it by hand, separately, with a ruler. It will not hit Terra.",
+      "I have it to two figures, and the second one's a bit soft. It'll cross inside our orbit and it'll pass very close to Luna. It won't hit Terra. I've done that part nine times, and I had Pemberton-Ash do it by hand, separately, with a ruler. It will not hit Terra.",
       "I called it the Visitor in my notes. I think because visitors leave."
+    ],
+    "variants": [
+      { "when": { "flags": { "weighed": "well" } },
+        "debrief": [
+          "Five figures. Five! It'll cross inside our orbit and it'll pass very close to Luna, and I can tell you which side of her. It won't hit Terra. I've done that part nine times, and I had Pemberton-Ash do it by hand, separately, with a ruler. It will not hit Terra.",
+          "Varga keeps asking whether the spring held. The spring held. I called it the Visitor in my notes. I think because visitors leave."
+        ] }
     ],
     "advance": { "funds": 22000 }, "reward": { "funds": 46000, "science": 220, "reputation": 20 },
     "objectives": [
       { "type": "reach", "body": "Sable" },
       { "type": "science", "experiment": "gravity-trace", "body": "Sable", "text": "Record a gravity trace there" }
     ],
+    "bonus": [ { "objective": { "type": "together", "text": "Weigh it on the Kitchen Scales", "of": [
+        { "type": "reach", "body": "Sable" }, { "type": "carry", "part": { "is": { "id": "balance" } }, "name": "the Kitchen Scales" } ] },
+        "reward": { "funds": 24000, "science": 90, "reputation": 8 }, "actions": [ { "type": "setFlag", "name": "weighed", "value": "well" } ] } ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-weighed" }, { "type": "setAct", "amount": 4 } ],
-    "estimate": { "deltaV": 6000, "hint": "Goliath will throw you there if you ask him properly. Pass behind him, close. Or press ; on the map and go the plain way, which costs more and argues less." }
+    "estimate": { "deltaV": 6000, "hint": "Steelyard goes up first and waits in a low orbit. Clydesdale finds her, docks nose to nose, and burns for both when the planner (; on the map) says: about 2,240 m/s, which is all she has. Then undock, take Steelyard's controls (]) and correct the aim on the way. One very large rocket can do it alone. So can a Long Letter, without the scales." }
   }
 ]
