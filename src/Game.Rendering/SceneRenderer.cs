@@ -138,7 +138,7 @@ public sealed partial class SceneRenderer : IDisposable
         _timers.Begin("sky"); RenderBackground();
         RenderAir();
         _timers.Begin("glass"); RenderMeshes(translucent: true); RenderLines(); RenderEventsInAir();
-        _timers.Begin("plumes"); ResetState(); RenderPlumes(); _timers.Begin("sprites"); ResetState(); RenderSprites(); ResetState();
+        _timers.End(); ResetState(); RenderPlumes(); ResetState(); RenderSprites(); _timers.End(); ResetState();
         RenderPost(); FinishEvents();
         _timers.End(); ResetState();
     }

@@ -8,12 +8,12 @@ namespace Game.Rendering;
 // Render targets and everything between the finished scene and the window.
 public sealed partial class SceneRenderer
 {
-    private readonly record struct QualitySettings(int Samples, double Scale, int SkySteps, int HazeSteps, int CloudSteps, int CloudDivisor, int ShadowSize, double CellPixels, int BloomLevels, int TileSlots, int TileMaps, int ReliefSize, int ReliefLevels, (int Sun, int Around, int Out) ReliefEffort, double Scatter, bool TreeShadows, int ScatterTriangles);
+    private readonly record struct QualitySettings(int Samples, double Scale, int SkySteps, int HazeSteps, int CloudSteps, int CloudDivisor, int ShadowSize, double CellPixels, int BloomLevels, int TileSlots, int TileMaps, int ReliefSize, int ReliefLevels, (int Sun, int Around, int Out) ReliefEffort, double Scatter, bool TreeShadows, int ScatterTriangles, int PlumeSteps, long PlumePixels);
     private static QualitySettings SettingsOf(RenderQuality quality) => quality switch
     {
-        RenderQuality.Low => new(2, .62, 12, 5, 20, 3, 1024, 16, 5, 640, 33, 256, 3, (36, 4, 5), .35, false, 400_000),
-        RenderQuality.Medium => new(2, 1, 18, 7, 34, 2, 2048, 12, 6, 1024, 65, 512, 4, (56, 8, 7), .7, true, 2_000_000),
-        _ => new(4, 1, 28, 10, 56, 2, 4096, 9, 7, 2048, 65, 768, 4, (80, 12, 8), 1, true, 6_000_000),
+        RenderQuality.Low => new(2, .62, 12, 5, 20, 3, 1024, 16, 5, 640, 33, 256, 3, (36, 4, 5), .35, false, 400_000, 22, 60_000),
+        RenderQuality.Medium => new(2, 1, 18, 7, 34, 2, 2048, 12, 6, 1024, 65, 512, 4, (56, 8, 7), .7, true, 2_000_000, 28, 400_000),
+        _ => new(4, 1, 28, 10, 56, 2, 4096, 9, 7, 2048, 65, 768, 4, (80, 12, 8), 1, true, 6_000_000, 36, 900_000),
     };
     private QualitySettings Settings => SettingsOf(_quality);
 

@@ -69,6 +69,12 @@ public sealed partial class SceneRenderer
         return (columns, (int)Math.Ceiling(height / Math.Max(1.0, Math.Floor((double)most / widest))));
     }
 
+    /// <summary>End of the run of instances, starting at <paramref name="first"/>, that one draw may hold: always one, and more as long as they cover no more pixels than allowed.</summary>
+    internal static int Together(ReadOnlySpan<float> pixels, int first, double most)
+    {
+        double covered = pixels[first]; int next = first + 1; while (next < pixels.Length && (covered += pixels[next]) <= most) next++; return next;
+    }
+
     /// <summary>Draws over the whole of a target, in parts small enough for the GPU.</summary>
     private void DrawFullscreen(ShaderProgram program, int width, int height, int readsEach, float depth = 0)
     {

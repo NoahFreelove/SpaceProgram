@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using Engine.Core;
+using Engine.Rendering;
 using Engine.Sim;
 using Game.Client.Flight;
 using Game.Client.Screens;
@@ -25,14 +26,14 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
     private readonly record struct Sample(double Total, double Update, double Render, double Ui, double Gpu, long Allocated, int Tiles, int Missing);
     private readonly List<Sample> _samples = [];
     private readonly Dictionary<string, double> _passes = [];
-    private readonly Dictionary<string, List<double>> _longest = [];
+    private readonly Dictionary<string, List<(double Milliseconds, int Frame)>> _longest = [];
     private int _route = -1, _frame, _tiles; private long _start, _updated, _rendered, _drawn, _allocated; private (int, int, int) _collections; private TimeSpan _paused;
     private double _ready; private bool _started, _finished;
 
     internal static readonly IReadOnlyList<BenchmarkRoute> All =
     [
         new("menu", s => new MainMenuScreen(s), (screen, _) => screen.FixedTick(), 240), new("launch", s => CaptureScenes.StageFlight(s, LaunchKind.Pad, 0), Launch, 3400), new("luna-low", s => new RouteScreen(s, LunaLow), RouteScreen.Advance, 1800), new("luna-landing", s => new RouteScreen(s, LunaLanding), RouteScreen.Advance, 1800),
-        new("terra-low", s => new RouteScreen(s, TerraLow), RouteScreen.Advance, 1500), new("map-switch", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), MapSwitch, 960), new("warp", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), Warp, 1200),
+        new("terra-low", s => new RouteScreen(s, TerraLow), RouteScreen.Advance, 1500), new("map-switch", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), MapSwitch, 960), new("plumes", s => new PlumeScreen(s), (screen, _) => screen.FixedTick(), 60 + PlumeScreen.Shots * PlumeScreen.Each), new("warp", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), Warp, 1200),
     ];
     internal static Benchmark? Named(string name) => name == "all" ? new(All) : All.Where(r => r.Name == name).ToArray() is { Length: > 0 } some ? new(some) : null;
 
@@ -50,7 +51,7 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
             if (_frame > Route.WarmUp) foreach (var pass in renderer.Timings)
             {
                 _passes[pass.Name] = _passes.GetValueOrDefault(pass.Name) + pass.Milliseconds; if (!renderer.TimePieces || pass.Longest <= 0) continue;
-                if (!_longest.TryGetValue(pass.Name, out var times)) _longest[pass.Name] = times = []; times.Add(pass.Longest);
+                if (!_longest.TryGetValue(pass.Name, out var times)) _longest[pass.Name] = times = []; times.Add((pass.Longest, _frame));
             }
             // Single draws are timed at full speed, or the GPU lowers its clock and everything looks several times longer.
             double left = renderer.TimePieces ? 0 : FrameSeconds * 1000 - Milliseconds(_start, Stopwatch.GetTimestamp()); if (left > 1) Thread.Sleep((int)left); while (!renderer.TimePieces && Milliseconds(_start, Stopwatch.GetTimestamp()) < FrameSeconds * 1000) Thread.SpinWait(50);
@@ -75,9 +76,16 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
         string Spread(Func<Sample, double> of) { var v = steady.Select(of).Order().ToArray(); double At(double p) => v[Math.Min(n - 1, (int)(p * n))]; return $"p50 {At(.5),6:N2}  p95 {At(.95),6:N2}  p99 {At(.99),6:N2}  max {v[^1],7:N2}"; }
         Console.WriteLine($"== {Route.Name}: {n} frames\n   CPU ms   {Spread(s => s.Total)}   over 16.7 ms: {steady.Count(s => s.Total > 16.7)}, over 25 ms: {steady.Count(s => s.Total > 25)}");
         Console.WriteLine($"   GPU ms   {Spread(s => s.Gpu)}\n   by pass  " + string.Join("  ", _passes.OrderByDescending(p => p.Value).Take(9).Select(p => $"{p.Key} {p.Value / n:N2}")));
-        foreach (var (name, times) in _longest.OrderByDescending(p => p.Value.Max()))
+        // Another program's turn on the GPU counts into whichever draw it interrupts. A draw that is slow by itself is slow for some frames on end.
+        static (double Milliseconds, int Frame) Lasting(List<(double Milliseconds, int Frame)> times)
         {
-            times.Sort(); Console.WriteLine($"   longest  {name,-12} p50 {times[times.Count / 2],6:N3}  p99 {times[times.Count * 99 / 100],6:N3}  max {times[^1],6:N3} ms for a single draw");
+            var worst = times[0]; for (int i = 1; i + 1 < times.Count; i++) { double a = times[i - 1].Milliseconds, b = times[i].Milliseconds, c = times[i + 1].Milliseconds, middle = Math.Max(Math.Min(a, b), Math.Min(Math.Max(a, b), c)); if (i == 1 || middle > worst.Milliseconds) worst = (middle, times[i].Frame); }
+            return worst;
+        }
+        foreach (var (name, times) in _longest.OrderByDescending(p => Lasting(p.Value).Milliseconds))
+        {
+            var (lasting, frame) = Lasting(times); times.Sort(); string At(int rank) => times[rank].Milliseconds.ToString("N3").PadLeft(6);
+            Console.WriteLine($"   longest  {name,-12} p50 {At(times.Count / 2)}  p99 {At(times.Count * 99 / 100)}  peak {lasting,6:N3} near frame {frame,4}  (interrupted {At(times.Count - 1)}) ms for a single draw");
         }
         Console.WriteLine($"   memory   {steady.Average(s => s.Allocated) / 1024:N0} KB a frame (worst {steady.Max(s => s.Allocated) / 1048576.0:N1} MB); collections {GC.CollectionCount(0) - _collections.Item1}/{GC.CollectionCount(1) - _collections.Item2}/{GC.CollectionCount(2) - _collections.Item3}, paused {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds:N0} ms");
         Console.WriteLine($"   tiles    {steady.Sum(s => (long)s.Tiles):N0} built, worst frame {steady.Max(s => s.Tiles)}, {renderer.ResidentTiles} resident, missing {steady.Average(s => s.Missing):N0} a frame (worst {steady.Max(s => s.Missing)}); {renderer.Stats.DrawCalls} draws, {renderer.Stats.Triangles / 1000:N0}k triangles");
@@ -111,6 +119,29 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
         // Held over the smoothed ground, as an autopilot would, so the route itself does not jump.
         double ground = 0; for (int i = -4; i <= 4; i++) ground = Math.Max(ground, body.SurfaceRadiusAt((up + forward * (i * 700 / body.Radius)).Normalized()));
         return new(body, up * (ground + height(metres)), forward * Math.Cos(pitch) - up * Math.Sin(pitch), up);
+    }
+
+    /// <summary>Four clusters side by side in nothing: the exhaust from every side and in every density of air, and little else to draw.</summary>
+    private sealed class PlumeScreen(GameServices services) : IScreen
+    {
+        internal const int Shots = 12, Each = 60;
+        private readonly Visuals.CraftVisuals _craft = new(services); private int _frame;
+        public void FixedTick() => _frame++;
+        public void Render(double alpha)
+        {
+            int shot = Math.Max(0, _frame - 60) / Each % Shots; double pressure = (shot % 3) switch { 0 => 1, 1 => .05, _ => 1e-6 }; var part = services.Parts["heavy-L"];
+            // From the side, close up, from below, and from inside the flame.
+            Vec3d eye = (shot / 3) switch { 0 => new(0, -12, 60), 1 => new(3, -3, 9), 2 => new(6, -55, 5), _ => new(.5, -11, .5) }, at = shot / 3 == 0 ? new(0, -12, 0) : new(0, 0, 0), back = (eye - at).Normalized();
+            var look = QuatD.FromAxisAngle(Vec3d.UnitY, Math.Atan2(back.X, back.Z)) * QuatD.FromAxisAngle(Vec3d.UnitX, Math.Asin(-back.Y));
+            services.Renderer.BeginFrame(new SceneView(new(eye, look, Math.PI / 3, .05), new(-9e10, 1.0e11, 1.3e11), 7e8, _frame / 60.0));
+            for (int i = 0; i < 4; i++)
+            {
+                var place = new Vec3d((i % 2 - .5) * 5, 0, (i / 2 - .5) * 5); _craft.DrawPart(part, new WorldTransform(place, QuatD.Identity, 1), new Visuals.PartPresentation(0, .9f));
+                _craft.DrawEngine(part, place, QuatD.Identity, -Vec3d.UnitY, 1, Visuals.CraftVisuals.ExpansionAt(pressure), Visuals.CraftVisuals.StyleOf(part), i * 7 + 3);
+            }
+            services.Renderer.EndFrame();
+        }
+        public void Dispose() => _craft.Dispose();
     }
 
     /// <summary>A flight in orbit elsewhere, seen by a camera that follows a route of its own.</summary>

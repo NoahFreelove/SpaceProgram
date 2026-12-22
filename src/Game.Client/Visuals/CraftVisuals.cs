@@ -228,7 +228,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
                 if (gap is > 0 and < 60) floor = Math.Max(gap, .3);
             }
             var style = StyleOf(engine.Last.Part.Definition) with { Ignition = engine.Spark, Floor = (float)floor };
-            DrawEngine(engine.Last.Part.Definition, nozzle, orientation, exhaust, engine.Throttle, ExpansionAt(pressure), style, engine.Last.Part.Id.GetHashCode(StringComparison.Ordinal));
+            DrawEngine(engine.Last.Part.Definition, nozzle, orientation, exhaust, engine.Throttle, ExpansionAt(pressure), style, engine.Last.Part.Index * 37 + 11);
         }
     }
 
