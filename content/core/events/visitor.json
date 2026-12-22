@@ -149,7 +149,7 @@
       "text": "Luna is running one metre per second fast. In two years that is the width of the sky."
     },
     "visitor-passes": {
-      "text": "The Visitor is crossing Terra's orbit. All craft are flying by numerical integration; keep your orbits high.",
+      "text": "The Visitor is crossing Terra's orbit. All craft are flying by numerical integration. Low orbits will hold; anything near Luna may not.",
       "stopWarp": true
     },
     "luna-breaks": {
