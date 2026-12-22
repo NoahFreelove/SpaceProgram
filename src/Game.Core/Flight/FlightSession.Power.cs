@@ -83,11 +83,24 @@ public sealed partial class FlightSession
     }
 
     private double _antennaWatts;
-    /// <summary>The smallest working antenna that reaches home carries the link and draws its power.</summary>
+    /// <summary>The smallest working antenna that reaches home carries the link and draws its power. One that falls short will do
+    /// when another craft of ours is within its range and can itself be heard at home.</summary>
     private bool Reaches(FlightCraft craft, out double watts)
     {
-        watts = 0; var loadout = craft.Loadout; double best = double.PositiveInfinity; if (loadout.AntennaParts.Length == 0) return false;
-        double time = Clock.CurrentSeconds, distance = (craft.Vessel.AbsolutePosition(time) - System[World.LaunchSites[0].Body].AbsolutePosition(time)).Length;
+        double time = Clock.CurrentSeconds; Vec3d here = craft.Vessel.AbsolutePosition(time), home = System[World.LaunchSites[0].Body].AbsolutePosition(time);
+        if (Hears(craft, (here - home).Length, out watts)) return true;
+        if (craft.Loadout.AntennaParts.Length == 0 || craft.Loadout.ChargeJoules <= 0) return false;
+        foreach (var other in _crafts)
+        {
+            if (other == craft || other.IsDebris || other.Condition == HullCondition.Destroyed || other.Loadout.AntennaParts.Length == 0) continue;
+            Vec3d there = other.Vessel.AbsolutePosition(time);
+            if (Hears(craft, (there - here).Length, out watts) && Hears(other, (there - home).Length, out _)) return true;
+        }
+        watts = 0; return false;
+    }
+    private static bool Hears(FlightCraft craft, double distance, out double watts)
+    {
+        watts = 0; var loadout = craft.Loadout; double best = double.PositiveInfinity;
         foreach (int i in loadout.AntennaParts)
         { var a = loadout.Parts[i].Definition.Antenna!; if (!loadout.Status[i].Broken && a.RangeMeters >= distance && a.RangeMeters < best) { best = a.RangeMeters; watts = a.Watts; } }
         return best < double.PositiveInfinity && loadout.ChargeJoules > 0;
