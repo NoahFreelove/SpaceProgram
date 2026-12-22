@@ -633,7 +633,8 @@ in order and optional broad `regions`. [WORLD-AUTHORING.md](WORLD-AUTHORING.md) 
 ### `events`
 
 Things the universe does: impacts, breakups, visitors, new moons. A set has an `id`, a `name`, an
-optional `description` and `world`, and a list of `events`. Each event has a trigger and effects.
+optional `description` and `world`, and a list of `events`. Each event has a trigger and effects;
+`headlines` announce them on the flight screen.
 
 ```json
 // events/guide-pebble.json
@@ -642,9 +643,10 @@ optional `description` and `world`, and a list of `events`. Each event has a tri
   "events": [
     { "id": "guide-pebble-falls", "trigger": { "type": "atTime", "seconds": 600 }, "effects": [
       { "type": "spawnImpactor", "name": "Pebble", "target": "Terra", "massKg": 4e6, "radiusMeters": 7, "approachSpeed": 3000, "impactLatitude": 20, "impactLongitude": 10 } ] },
-    { "id": "guide-pebble-lands", "triggers": [ { "type": "afterEvent", "eventId": "guide-pebble-falls", "delaySeconds": 0 }, { "type": "onImpact", "target": "Terra" } ],
-      "effects": [ { "type": "addCrater", "target": "Terra", "direction": [0, 1, 0], "radiusMeters": 60, "depthMeters": 12, "rimHeightMeters": 3 } ] }
-  ]
+    { "id": "guide-pebble-lands", "triggers": [ { "type": "afterEvent", "eventId": "guide-pebble-falls", "delaySeconds": 0 }, { "type": "onImpact", "target": "Terra", "impactor": "Pebble" } ],
+      "effects": [ { "type": "addCrater", "target": "Terra", "impactor": "Pebble" } ] }
+  ],
+  "headlines": { "guide-pebble-lands": { "text": "A pebble has come down in a field. The field is fine." } }
 }
 ```
 
@@ -654,7 +656,8 @@ in [UNIVERSE-EVENTS.md](UNIVERSE-EVENTS.md). Missions and dialogue refer to a se
 `startEvents` and `"events"`, and to a single event with `"event"`, `subject` and `seen.<id>`.
 
 Two flags in the core sets are there for mods. Nothing in the base career raises `luna-pushed` or
-`stray-five-deflected`; they are what it would take to save Luna, or to stop the last stray.
+`stray-five-deflected`; they are what it would take to save Luna, or to stop the last stray. A mission
+that sets one with `setFlag` is heard by the running event set at once.
 
 ## Sound, music, hints and credits
 

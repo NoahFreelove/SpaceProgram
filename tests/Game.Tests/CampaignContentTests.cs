@@ -1,4 +1,3 @@
-using System;
 using System.IO;
 using System.Linq;
 using Game.Core.Campaigns;
@@ -11,15 +10,11 @@ namespace Game.Tests;
 [Collection(CampaignWorld.Serial)]
 public sealed class CampaignContentTests(ITestOutputHelper output)
 {
-    /// <summary>Written ahead of the packs that will hold them. Nothing else may be missing.</summary>
-    private static readonly string[] Awaited = ["first-light", "strays", "ring-maker", "visitor", "Rust", "Veil", "Cinder", "Goliath", "Rime", "Forge", "Murk", "Sable", "Visitor",
-        "first-light-strike", "stray-5-strike", "morsel-breaks", "visitor-passes", "visitor-gone"];
-
     [Fact]
     public void EveryReferenceInTheCoreCampaignResolves()
     {
         var problems = ContentValidation.Run(ContentDatabase.LoadDefault());
         foreach (var p in problems) output.WriteLine($"{Path.GetFileName(p.Path)}: {p.Message}");
-        Assert.DoesNotContain(problems, p => !Awaited.Any(a => p.Message.Contains($"\"{a}\"", StringComparison.Ordinal)));
+        Assert.Empty(problems);
     }
 }

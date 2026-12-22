@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 using Game.Core.Content;
 using Game.Core.Flight;
 
@@ -27,6 +28,8 @@ public sealed class CampaignContent
     public IReadOnlyDictionary<string, Mission> Missions { get; }
     public PartIndex Parts { get; }
     internal IReadOnlyDictionary<string, MissionJson> Templates { get; }
+    /// <summary>Story flags that some authored universe event listens for.</summary>
+    internal IReadOnlyList<string> HeededFlags { get; }
     internal IReadOnlyDictionary<string, DialogueDefinition[]> DialogueByTrigger { get; }
     private readonly HashSet<string> _bodies;
 
@@ -40,6 +43,7 @@ public sealed class CampaignContent
         Crew = Index(Load<CrewDefinition>("crew"), c => c.Id); Texts = Index(Load<TextDefinition>("texts"), t => t.Id);
         Biomes = Load<BiomeDefinition>("biomes").Select(Anchor).OrderBy(b => b.Order).ThenBy(b => b.Id, StringComparer.Ordinal).ToArray();
         Parts = new(database, Rules, Tech.Values);
+        HeededFlags = Load<WorldEventSet>("events").SelectMany(s => s.Events.OfType<JsonObject>()).SelectMany(e => TriggersOf(e).Select(t => (string?)t["flag"]).Append((string?)e["unlessFlag"])).OfType<string>().Distinct().ToArray();
         Dialogue = Load<DialogueDefinition>("dialogue", CheckDialogue);
         DialogueByTrigger = Dialogue.GroupBy(d => d.On).ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.Priority).ToArray(), StringComparer.Ordinal);
 
@@ -77,8 +81,9 @@ public sealed class CampaignContent
     internal IReadOnlyCollection<string> BodyNames => _bodies;
 
     /// <summary>Events of a set that will never happen unless somebody raises a flag; the set does not wait for them.</summary>
-    internal static bool WaitsForFlag(WorldEventSet set, string id) => set.Events.OfType<System.Text.Json.Nodes.JsonObject>().Where(e => (string?)e["id"] == id)
-        .SelectMany(e => (e["triggers"] as System.Text.Json.Nodes.JsonArray ?? []).Append(e["trigger"])).Any(t => (string?)t?["type"] == "onFlag");
+    internal static bool WaitsForFlag(WorldEventSet set, string id) => set.Events.OfType<JsonObject>().Where(e => (string?)e["id"] == id)
+        .SelectMany(TriggersOf).Any(t => (string?)t["type"] == "onFlag");
+    private static IEnumerable<JsonObject> TriggersOf(JsonObject e) => (e["triggers"] as JsonArray ?? []).Append(e["trigger"]).OfType<JsonObject>();
     private static string? CheckDialogue(DialogueDefinition d) => !Triggers.IsKnown(d.On) ? $"unknown trigger \"{d.On}\"{Fields.Guess(d.On, Triggers.Flight.Concat(Triggers.Office))}."
         : (d.Say is { Length: > 0 }) == (d.Exchange is { Length: > 0 }) ? "needs exactly one of \"say\" and \"exchange\"."
         : d.Say is not null && d.Speaker is null ? "\"say\" needs a \"speaker\"." : null;

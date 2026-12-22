@@ -74,26 +74,16 @@ internal static class Universe
         var sim = SaveGame.Load(world.ToJsonString());
         long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
         for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++) if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
-        var joined = new List<string>(); foreach (string id in due) if (Join(ref sim, content.Get<WorldEventSet>("events", id))) joined.Add(id);
+        var joined = new List<string>(); foreach (string id in due) if (Join(sim, content.Get<WorldEventSet>("events", id), definition.Site().Body)) joined.Add(id);
         started = joined; tick = sim.Clock.TickCount;
         return JsonNode.Parse(SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController))!.AsObject();
     }
 
-    /// <summary>Starts an event set in a running world, with its dates counted from now. A world holds one
-    /// set at a time, so a new one waits until the last has nothing left to do.</summary>
-    private static bool Join(ref SaveGame.LoadResult sim, WorldEventSet set)
+    /// <summary>Starts an event set in a running world, with its dates counted from now.</summary>
+    private static bool Join(SaveGame.LoadResult sim, WorldEventSet set, string home)
     {
         if (sim.BodyController.NBodyWindows.Count > 0) return false;
-        if (sim.BodyController.Events is { } running)
-        {
-            if (running.States.Any(s => s.Phase is ScenarioEventPhase.Running or ScenarioEventPhase.Armed)) return false;
-            var world = JsonNode.Parse(SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController))!.AsObject();
-            world["Events"] = null; sim = SaveGame.Load(world.ToJsonString());
-        }
-        var events = (JsonArray)set.Events.DeepClone(); double now = sim.Clock.CurrentSeconds;
-        foreach (var trigger in events.OfType<JsonObject>().SelectMany(e => (e["triggers"] as JsonArray ?? []).Append(e["trigger"])).OfType<JsonObject>())
-            if ((string?)trigger["type"] == "atTime") trigger["seconds"] = (double)trigger["seconds"]! + now;
-        sim.BodyController.InstallEvents((set with { Events = events }).Build(sim.System));
+        sim.BodyController.AddEvents(set.Build(sim.System, set.StartFor(sim.System[home], sim.Clock.CurrentSeconds)));
         return true;
     }
 

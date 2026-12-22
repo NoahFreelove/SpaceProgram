@@ -167,7 +167,7 @@ public sealed partial class Campaign
         // One mission's consequences may complete or cancel the next.
         foreach (string id in State.Active.Keys.ToArray())
             if (State.Active.ContainsKey(id) && Find(id) is { Root: not null } mission) Advance(mission, f, record);
-        Drain(); Settle();
+        Drain(); Settle(); TellTheWorld(session);
     }
 
     /// <summary>Marks event sets that have nothing left to do and returns them.</summary>
@@ -348,6 +348,13 @@ public sealed partial class Campaign
         Record.Data.Add(data); Attached(session).Signals.Add(new("science", experimentId, data.Value, body));
         return data;
     }
+    /// <summary>Lets authored events hear the story flags they wait for.</summary>
+    private void TellTheWorld(FlightSession session)
+    {
+        if (session.Bodies.Events is not { } events) return;
+        foreach (string flag in Content.HeededFlags) if (!events.HasFlag(flag) && State.Flag(flag) == "true") session.RaiseStoryFlag(flag);
+    }
+
     /// <summary>An instrument was used in flight: keep the result, or say why there is nothing to keep.</summary>
     private void Measure(FlightSession session, string experiment)
     {

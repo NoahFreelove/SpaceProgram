@@ -128,6 +128,19 @@ public sealed class CampaignRulesTests
         c.EndFlight(s); c.AdvanceTime(Units.DaySeconds); s = Orbit(c); Assert.DoesNotContain(s.System.Bodies, b => b.Name == "Rime"); Assert.Contains(s.System.Bodies, b => b.Name == "Rime Minor");
     }
 
+    [Theory, InlineData(false, 1), InlineData(true, 0)]
+    public void AFlagRaisedByAMissionReachesTheUniverse(bool deflect, int craters)
+    {
+        const string Events = """
+            { "id": "rock", "name": "Rock", "events": [ { "id": "rock-lands", "unlessFlag": "rock-deflected", "trigger": { "type": "atTime", "seconds": 3 }, "effects": [
+              { "type": "addCrater", "target": "Luna", "direction": [ 1, 0, 0 ], "radiusMeters": 900, "depthMeters": 100, "rimHeightMeters": 20 } ] } ] }
+            """;
+        var c = Ready(Campaign.New(With(("events/rock.json", Events), ("missions/test.json", "[" + Mission("call", "\"onAccept\": [ { \"type\": \"startEvents\", \"id\": \"rock\" } ], \"objectives\": [ { \"type\": \"orbit\", \"minPeriapsis\": 1e9 } ]") + ","
+            + Mission("push", "\"onComplete\": [ { \"type\": \"setFlag\", \"name\": \"rock-deflected\" } ], \"objectives\": [ { \"type\": \"altitude\", \"min\": 1000 } ]") + "]"))));
+        c.Accept("call"); var s = Orbit(c); Run(c, s, 1); if (deflect) c.Accept("push"); Run(c, s, 5);
+        Assert.Equal(craters, s.System["Luna"].Craters.Count); Assert.Equal(craters == 1, c.State.Flags.ContainsKey("seen.rock-lands"));
+    }
+
     // ---- objectives -------------------------------------------------------
 
     [Fact]

@@ -7,5 +7,6 @@
     { "id": "button-captured", "trigger": { "type": "atTime", "seconds": 1500 }, "effects": [
       { "type": "spawnIntruder", "name": "Button", "parent": "Terra", "mode": "soi", "mu": 2300000, "radiusMeters": 14000,
         "position": [30000000, 0, 0], "velocity": [0, 45, -340] } ] }
-  ]
+  ],
+  "headlines": { "button-captured": { "text": "Terra has picked up a second moon. It is twenty-eight kilometres across.", "stopWarp": true } }
 }
