@@ -79,7 +79,8 @@ public sealed partial class SceneRenderer
         _gl.VertexArrayVertexBuffer(_plumeVao, 0, _plumeVbo, 0, (uint)sizeof(PlumeData)); _gl.VertexArrayBindingDivisor(_plumeVao, 0, 1);
         for (uint i = 0; i < 7; i++)
         {
-            _gl.EnableVertexArrayAttrib(_plumeVao, i); _gl.VertexArrayAttribFormat(_plumeVao, i, i == 6 ? 3 : 4, VertexAttribType.Float, false, i * 16); _gl.VertexArrayAttribBinding(_plumeVao, i, 0);
+            _gl.EnableVertexArrayAttrib(_plumeVao, i); _gl.VertexArrayAttribFormat(_plumeVao, i, i == 6 ? 3 : 4, VertexAttribType.Float, false, i * 16);
+            _gl.VertexArrayAttribBinding(_plumeVao, i, 0);
         }
         _plumeRange = ShaderProgram.Fullscreen(_gl, "plumedepth.frag"); _plumeBlend = ShaderProgram.Fullscreen(_gl, "plumeblend.frag"); FollowPlumeQuality();
     }
@@ -87,8 +88,10 @@ public sealed partial class SceneRenderer
     /// <summary>The number of steps is part of the shader, so another quality needs another one.</summary>
     private void FollowPlumeQuality()
     {
-        if (_plumesFor == _quality) return; _plumesFor = _quality; _plumeWhole?.Dispose(); _plumeHalf?.Dispose(); string steps = $"PLUME_STEPS {Settings.PlumeSteps}";
-        _plumeWhole = ShaderProgram.Graphics(_gl, "plume.vert", "plume.frag", steps, "SCALE 1"); _plumeHalf = ShaderProgram.Graphics(_gl, "plume.vert", "plume.frag", steps, "SCALE 2");
+        if (_plumesFor == _quality) return; _plumesFor = _quality; _plumeWhole?.Dispose(); _plumeHalf?.Dispose();
+        string steps = $"PLUME_STEPS {Settings.PlumeSteps}";
+        _plumeWhole = ShaderProgram.Graphics(_gl, "plume.vert", "plume.frag", steps, "SCALE 1");
+        _plumeHalf = ShaderProgram.Graphics(_gl, "plume.vert", "plume.frag", steps, "SCALE 2");
     }
     private void DisposePlumes()
     {
@@ -116,7 +119,8 @@ public sealed partial class SceneRenderer
     private int GatherPlumes(out float nearest)
     {
         foreach (var plume in _plumes) _exhaust.Add((plume, PlumeStyle.Kerolox, 0, 0));
-        int count = 0; nearest = float.MaxValue; var camera = _view.Camera; Vector3 forward = CameraRelative.ToRenderDirection(camera.WorldOrientation.Rotate(-Vec3d.UnitZ));
+        int count = 0; nearest = float.MaxValue; var camera = _view.Camera;
+        Vector3 forward = CameraRelative.ToRenderDirection(camera.WorldOrientation.Rotate(-Vec3d.UnitZ));
         foreach (ref readonly var item in CollectionsMarshal.AsSpan(_exhaust))
         {
             var (p, s, mode, length) = item; if (count == MaxPlumes || p.Throttle <= 0 || p.NozzleRadius <= 0) continue;
@@ -125,11 +129,13 @@ public sealed partial class SceneRenderer
             float whole = mode switch { 0 => PlumeReach(s.Length * (.3f + .7f * p.Throttle), open, Math.Max(s.Core.X, Math.Max(s.Core.Y, s.Core.Z)) * .5f), 1 => length * 1.5f + 11, _ => length }, reach = whole;
             // Cone around everything the density function in the shader can reach, in nozzle radii.
             var (wide, widening) = mode switch { 0 => (1.6f + 4.2f * open, .075f + .50f * open), 1 => (6.8f, 0f), _ => (5f, 0f) };
-            float floor = mode == 0 && s.Floor > 0 && s.Floor / p.NozzleRadius < reach ? s.Floor / p.NozzleRadius : 0; if (floor > 0) reach = Math.Min(reach, floor + .5f);
+            float floor = mode == 0 && s.Floor > 0 && s.Floor / p.NozzleRadius < reach ? s.Floor / p.NozzleRadius : 0;
+            if (floor > 0) reach = Math.Min(reach, floor + .5f);
             // Gas that meets the ground runs out sideways, so there a cylinder has to hold it.
             float far = Math.Max(wide + widening * reach, floor > 0 ? 3.7f * PlumeWidth(reach, open) : 0);
             if (Vector3.Dot(centre, forward) < -(reach + far) * p.NozzleRadius) continue;
-            float depth = Vector3.Dot(centre + axis * (Math.Min(reach, 6) * .5f * p.NozzleRadius), forward); nearest = Math.Min(nearest, depth); _plumeDepth[count] = -depth;
+            float depth = Vector3.Dot(centre + axis * (Math.Min(reach, 6) * .5f * p.NozzleRadius), forward); nearest = Math.Min(nearest, depth);
+            _plumeDepth[count] = -depth;
             _plumeData[count++] = new()
             {
                 Center = new(centre, p.NozzleRadius), Axis = new(axis, p.Throttle), Core = new(s.Core, p.Expansion), Edge = new(s.Edge, s.Soot), Shape = new(reach, far, mode + Math.Clamp(s.Ignition, 0, .99f), (p.Seed & 1023) / 1024f),
@@ -163,25 +169,32 @@ public sealed partial class SceneRenderer
         double nearest = double.MaxValue, farthest = 0; long area = 0; int left = _scene.Width, low = _scene.Height, right = 0, high = 0;
         for (int i = 0; i < count; i++)
         {
-            var box = _plumeBox[i] = BoxOf(_plumeData[i], ref nearest, ref farthest); area += (long)box.Width * box.Height; if (box.Width * box.Height == 0) continue;
-            left = Math.Min(left, box.Left); low = Math.Min(low, box.Low); right = Math.Max(right, box.Left + box.Width); high = Math.Max(high, box.Low + box.Height);
+            var box = _plumeBox[i] = BoxOf(_plumeData[i], ref nearest, ref farthest); area += (long)box.Width * box.Height;
+            if (box.Width * box.Height == 0) continue;
+            left = Math.Min(left, box.Left); low = Math.Min(low, box.Low); right = Math.Max(right, box.Left + box.Width);
+            high = Math.Max(high, box.Low + box.Height);
         }
         if (area == 0) return;
         fixed (PlumeData* data = _plumeData) _gl.NamedBufferSubData(_plumeVbo, 0, (nuint)(count * sizeof(PlumeData)), data);
         _timers.Begin("sprites"); BeginFx(); DrawSpritesBehind(front); _timers.Begin("plumes");
         // The noise tiles every unit, so every rate used in the shader is a multiple of 1/512.
-        float clock = (float)(_view.TimeSeconds % 512); int samples = Math.Max(2, Settings.Samples); bool half = area > Settings.PlumePixels; var program = half ? _plumeHalf! : _plumeWhole!; program.Set("uClock", clock);
+        float clock = (float)(_view.TimeSeconds % 512); int samples = Math.Max(2, Settings.Samples); bool half = area > Settings.PlumePixels;
+        var program = half ? _plumeHalf! : _plumeWhole!; program.Set("uClock", clock);
         if (half)
         {
             int w = _scene.Width / 2 + 1, h = _scene.Height / 2 + 1;
             if (_plumeLight is null || _plumeLight.Width != w || _plumeLight.Height != h)
             { _plumeLight?.Dispose(); _plumeSolid?.Dispose(); _plumeLight = new(_gl, w, h, SizedInternalFormat.Rgba16f, second: SizedInternalFormat.Rgba16f); _plumeSolid = new(_gl, w, h, SizedInternalFormat.RG32f); }
-            (int, int, int, int) reduced = (left / 2, low / 2, (right - left) / 2 + 2, (high - low) / 2 + 2); _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.CullFace); _gl.Disable(EnableCap.Blend);
-            double near = _view.Camera.NearPlaneMeters; _plumeRange!.Set("uGas", new Vector2((float)Math.Min(1, near / Math.Max(near, nearest)), (float)(near / Math.Max(near, farthest))));
+            (int, int, int, int) reduced = (left / 2, low / 2, (right - left) / 2 + 2, (high - low) / 2 + 2); _gl.Disable(EnableCap.DepthTest);
+            _gl.Disable(EnableCap.CullFace); _gl.Disable(EnableCap.Blend);
+            double near = _view.Camera.NearPlaneMeters;
+            _plumeRange!.Set("uGas", new Vector2((float)Math.Min(1, near / Math.Max(near, nearest)), (float)(near / Math.Max(near, farthest))));
             _plumeSolid!.Bind(); _gl.BindTextureUnit(0, _fxDepth); _box = reduced; DrawInBox(_plumeRange, _plumeSolid, PlumeDepthReads);
-            _plumeLight.Bind(); var (x, y, across, up) = Within(reduced, w, h); _gl.Enable(EnableCap.ScissorTest); _gl.Scissor(x, y, (uint)across, (uint)up); _gl.ClearColor(0, 0, 0, 0); _gl.Clear(ClearBufferMask.ColorBufferBit); _gl.Disable(EnableCap.ScissorTest);
+            _plumeLight.Bind(); var (x, y, across, up) = Within(reduced, w, h); _gl.Enable(EnableCap.ScissorTest); _gl.Scissor(x, y, (uint)across, (uint)up);
+            _gl.ClearColor(0, 0, 0, 0); _gl.Clear(ClearBufferMask.ColorBufferBit); _gl.Disable(EnableCap.ScissorTest);
             _plumeSolid.Color!.Bind(2); MarchPlumes(program, _plumeLight, count, 2);
-            _scene.BindColor(); _gl.Disable(EnableCap.CullFace); _plumeLight.Color!.Bind(0); _plumeLight.Second!.Bind(1); _plumeSolid.Color!.Bind(2); _scene.Depth!.Bind(3);
+            _scene.BindColor(); _gl.Disable(EnableCap.CullFace); _plumeLight.Color!.Bind(0); _plumeLight.Second!.Bind(1); _plumeSolid.Color!.Bind(2);
+            _scene.Depth!.Bind(3);
             _plumeBlend!.Set("uSamples", samples); _box = (left, low, right - left, high - low); DrawInBox(_plumeBlend, _scene, PlumeBlendReads);
         }
         else { _scene.BindColor(); _scene.Depth!.Bind(1); program.Set("uSamples", samples); MarchPlumes(program, _scene, count, 1); }
@@ -192,17 +205,21 @@ public sealed partial class SceneRenderer
     private void MarchPlumes(ShaderProgram program, RenderTarget target, int count, int scale)
     {
         // Back faces and no depth test: the march clips itself, so the camera may sit inside the plume.
-        _gl.Enable(EnableCap.CullFace); _gl.CullFace(TriangleFace.Front); _gl.Disable(EnableCap.DepthTest); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
-        _gl.BindTextureUnit(0, _fxNoise); program.Use(); _gl.BindVertexArray(_plumeVao); int reads = Settings.PlumeSteps * PlumeStepReads; double most = (Careful ? CarefulReads : BriskReads) / (double)reads; Span<float> pixels = stackalloc float[count];
+        _gl.Enable(EnableCap.CullFace); _gl.CullFace(TriangleFace.Front); _gl.Disable(EnableCap.DepthTest); _gl.Enable(EnableCap.Blend);
+        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
+        _gl.BindTextureUnit(0, _fxNoise); program.Use(); _gl.BindVertexArray(_plumeVao); int reads = Settings.PlumeSteps * PlumeStepReads;
+        double most = (Careful ? CarefulReads : BriskReads) / (double)reads; Span<float> pixels = stackalloc float[count];
         for (int i = 0; i < count; i++) pixels[i] = (_plumeBox[i].Width / scale + 2f) * (_plumeBox[i].Height / scale + 2f);
         void Send(int first, int next) { NextPiece(); _gl.DrawArraysInstancedBaseInstance(PrimitiveType.Triangles, 0, 36, (uint)(next - first), (uint)first); _drawCalls++; }
         for (int first = 0; first < count;)
         {
             int next = Together(pixels, first, most); if (pixels[first] <= most) { Send(first, next); first = next; continue; }
-            var (left, low, width, height) = _plumeBox[first]; (left, low, width, height) = (left / scale, low / scale, width / scale + 2, height / scale + 2); var (columns, rows) = Cut(width, height, reads, Careful); _gl.Enable(EnableCap.ScissorTest);
+            var (left, low, width, height) = _plumeBox[first]; (left, low, width, height) = (left / scale, low / scale, width / scale + 2, height / scale + 2);
+            var (columns, rows) = Cut(width, height, reads, Careful); _gl.Enable(EnableCap.ScissorTest);
             for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++)
             {
-                int x0 = width * x / columns, y0 = height * y / rows; _gl.Scissor(left + x0, low + y0, (uint)(width * (x + 1) / columns - x0), (uint)(height * (y + 1) / rows - y0)); Send(first, first + 1);
+                int x0 = width * x / columns, y0 = height * y / rows;
+                _gl.Scissor(left + x0, low + y0, (uint)(width * (x + 1) / columns - x0), (uint)(height * (y + 1) / rows - y0)); Send(first, first + 1);
             }
             _gl.Disable(EnableCap.ScissorTest); first++;
         }

@@ -8,10 +8,12 @@ layout(binding = 2) uniform sampler2D uRange;
 layout(binding = 3) uniform sampler2DMS uSolid;
 uniform int uSamples;
 void main() {
-    ivec2 pixel = ivec2(gl_FragCoord.xy), base = pixel >> 1; bvec2 between = equal(pixel & 1, ivec2(1)); int count = 0; ivec2 at[4]; vec2 range[4]; float gap = 0.0;
+    ivec2 pixel = ivec2(gl_FragCoord.xy), base = pixel >> 1; bvec2 between = equal(pixel & 1, ivec2(1)); int count = 0; ivec2 at[4]; vec2 range[4];
+    float gap = 0.0;
     for (int i = 0; i < 4; i++) {
         if ((i & 1) != 0 && !between.x || (i & 2) != 0 && !between.y) continue;
-        at[count] = base + ivec2(i & 1, i >> 1); range[count] = texelFetch(uRange, at[count], 0).rg; gap = max(gap, 1.0 - range[count].y / range[count].x); count++;
+        at[count] = base + ivec2(i & 1, i >> 1); range[count] = texelFetch(uRange, at[count], 0).rg; gap = max(gap, 1.0 - range[count].y / range[count].x);
+        count++;
     }
     vec4 sum = vec4(0.0);
     if (gap < 0.002) { for (int i = 0; i < min(count, 4); i++) sum += texelFetch(uFar, at[i], 0); }

@@ -42,7 +42,8 @@ vec4 exhaust(vec3 p) {
     if (sharp > 0.01 && worn < 7.0) {
         float phase = fract(worn + (n2 - 0.5) * 0.05 * worn), train = exp(-worn * 0.34) * (1.0 - smoothstep(4.5, 7.0, worn)) * smoothstep(0.02, 0.5, down);
         float s = (r + (n1 - 0.5) * 0.12 * worn) / (1.0 + 1.3 * open), cone = abs(phase * 2.0 - 1.0) * 0.74, blur = 0.14 + 0.05 * worn;
-        float shell = (s - cone) / blur, near_ = (phase - 0.5) * 2.6; float shock = exp(-shell * shell) * 0.42, disk = exp(-near_ * near_ / 0.2116 - s * s * 8.0) * 2.4;
+        float shell = (s - cone) / blur, near_ = (phase - 0.5) * 2.6;
+        float shock = exp(-shell * shell) * 0.42, disk = exp(-near_ * near_ / 0.2116 - s * s * 8.0) * 2.4;
         diamond = (shock + disk) * train * sharp;
         // Between the disks the gas has expanded and cooled, which is what makes the disks stand out.
         gap = clamp(train * sharp * 1.25, 0.0, 1.0) * exp(-s * s * 0.45) * (1.0 - exp(-near_ * near_ / 0.3025));
@@ -80,12 +81,14 @@ vec4 vapour(vec3 p) {
     float z = p.z, r = length(p.xy), n = textureLod(uNoise, vec3(normalize(p.xy + 1e-4) * 0.28, z * 0.06 - uClock * 0.75) + seed, 0.0).r;
     float skirt = 1.04 + 0.78 * max(z + 0.35, 0.0), d = (r - skirt) / (0.17 + 0.20 * max(z + 0.35, 0.0));
     float a = exp(-d * d) * smoothstep(-0.5, -0.1, z) * exp(-max(z, 0.0) * 0.55) * smoothstep(3.4, 0.6, z) * smoothstep(0.05, 0.55, n + 0.25);
-    a = (a * 4.2 + exp(-pow((z + 0.28) / 0.16, 2.0)) * smoothstep(3.6, 1.2, r) * step(1.0, r) * 0.9) * vThrottle; return vec4(vCore.rgb * a * mix(0.8, 1.1, n), a);
+    a = (a * 4.2 + exp(-pow((z + 0.28) / 0.16, 2.0)) * smoothstep(3.6, 1.2, r) * step(1.0, r) * 0.9) * vThrottle;
+    return vec4(vCore.rgb * a * mix(0.8, 1.1, n), a);
 }
 
 // Part of the ray between two heights along the axis.
 bool slab(vec3 o, vec3 d, float from, float to, inout float near, inout float far) {
-    float s = 1.0 / (abs(d.z) > 1e-6 ? d.z : 1e-6), a = (from - o.z) * s, b = (to - o.z) * s; near = max(near, min(a, b)); far = min(far, max(a, b)); return far > near;
+    float s = 1.0 / (abs(d.z) > 1e-6 ? d.z : 1e-6), a = (from - o.z) * s, b = (to - o.z) * s; near = max(near, min(a, b)); far = min(far, max(a, b));
+    return far > near;
 }
 // Part of the ray inside a cylinder or widening cone around the axis.
 bool clip(vec3 o, vec3 d, float a, float k, inout float near, inout float far) {
@@ -100,7 +103,8 @@ bool clip(vec3 o, vec3 d, float a, float k, inout float near, inout float far) {
 void main() {
     ivec2 pixel = ivec2(gl_FragCoord.xy); vec3 dir = viewRay((vec2(pixel * SCALE) + 0.5) * uViewport.zw), d = transpose(vBasis) * dir, o = vOrigin;
     seed = vShape.w; int mode = int(vShape.z); ignition = fract(vShape.z); open = vCore.a * vCore.a * (3.0 - 2.0 * vCore.a);
-    float near = 0.0, far = 1e9; if (!slab(o, d, vHull.z, vShape.x, near, far)) discard; vec2 all = vec2(near, far); bool hit = clip(o, d, vHull.x, vHull.y, near, far);
+    float near = 0.0, far = 1e9; if (!slab(o, d, vHull.z, vShape.x, near, far)) discard; vec2 all = vec2(near, far);
+    bool hit = clip(o, d, vHull.x, vHull.y, near, far);
     if (mode == 0 && vExtra.w > 0.0) {
         // Where it meets the ground the gas runs out sideways, wider than the flame that feeds it.
         bool low = slab(o, d, vExtra.w - 4.5, vShape.x, all.x, all.y) && clip(o, d, vShape.y, 0.0, all.x, all.y);

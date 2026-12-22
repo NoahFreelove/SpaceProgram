@@ -168,7 +168,8 @@ internal sealed class CentreScene : IDisposable
     {
         double time = Session.Clock.CurrentSeconds; var home = Home;
         var spin = home.Rotation?.OrientationAt(time) ?? QuatD.Identity; Vec3d centre = home.AbsolutePosition(time);
-        _camera.Yaw = v.Yaw; _camera.Pitch = v.Pitch; _camera.Distance = v.Distance; _camera.Focus = World(v.Focus); _camera.Up = spin.Rotate(_site.BodyFixedDirection); _camera.Axis = home.Rotation?.SpinAxis ?? Vec3d.UnitY;
+        _camera.Yaw = v.Yaw; _camera.Pitch = v.Pitch; _camera.Distance = v.Distance; _camera.Focus = World(v.Focus);
+        _camera.Up = spin.Rotate(_site.BodyFixedDirection); _camera.Axis = home.Rotation?.SpinAxis ?? Vec3d.UnitY;
         _camera.Focus -= _camera.Orientation.Rotate(Vec3d.UnitX) * (aside * Aspect * Math.Tan(_camera.FieldOfView / 2) * v.Distance);
         Vec3d eye = _camera.Position - centre, fixedEye = (home.Rotation?.ToBodyFixed(eye, time) ?? eye).Normalized();
         double floor = home.SurfaceRadiusAt(fixedEye) + 2.5;

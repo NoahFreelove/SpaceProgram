@@ -18,7 +18,8 @@ internal static class DockingLights
     {
         if (craft.IsDebris || !HasPort(craft)) return 0;
         if (craft.Loadout.Assembly.Blueprint.Docks is { Count: > 0 }) return 1;
-        var vessel = session.VesselOf(craft); double time = session.Clock.CurrentSeconds, nearest = double.MaxValue; Vec3d here = vessel.ParentRelativeState(time).Position;
+        var vessel = session.VesselOf(craft); double time = session.Clock.CurrentSeconds, nearest = double.MaxValue;
+        Vec3d here = vessel.ParentRelativeState(time).Position;
         foreach (var other in session.Crafts)
             if (other != craft && !other.IsDebris && session.VesselOf(other) is var v && v.Parent == vessel.Parent && HasPort(other))
                 nearest = Math.Min(nearest, (v.ParentRelativeState(time).Position - here).Length);

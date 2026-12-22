@@ -186,8 +186,10 @@ internal sealed class Epilogue : Page
             string[] all = lines.ToArray(); if (all.Length == 0) return; Line(Fonts.Label, title.ToUpperInvariant(), Theme.Accent, 30);
             foreach (string l in all) Line(Fonts.Number, l, Theme.Text, 30); _credits[^1] = _credits[^1] with { After = 84 };
         }
-        Line(Fonts.Big, _career.Title, Theme.Text, 96); var flown = _career.State.Crew.Values.Where(c => c.Flights > 0).OrderBy(c => c.Name, StringComparer.Ordinal);
-        Section("Flown by", flown.Where(c => c.Status != CrewStatus.Lost).Select(c => c.Name)); Section("Remembered", _career.Campaign.Memorial.Select(c => c.Name));
+        Line(Fonts.Big, _career.Title, Theme.Text, 96);
+        var flown = _career.State.Crew.Values.Where(c => c.Flights > 0).OrderBy(c => c.Name, StringComparer.Ordinal);
+        Section("Flown by", flown.Where(c => c.Status != CrewStatus.Lost).Select(c => c.Name));
+        Section("Remembered", _career.Campaign.Memorial.Select(c => c.Name));
         foreach (var s in content.All<CreditSection>("credits").OrderBy(s => s.Order)) Section(s.Title, s.Lines);
     }
 

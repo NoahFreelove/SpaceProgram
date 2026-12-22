@@ -51,7 +51,8 @@ internal static partial class PartModels
         {
             double a = Front + i * Math.PI * 2 / 3;
             At(kit[Finishes.Titanium], frame, k => k.Patch(_ => r * .64, -deep * .92, -.004, a - .42, a + .42, .03 * r, 6, 1, .5));
-            double b = a + Math.PI / 3; At(kit[Finishes.Lamp, SectionGlow.Lamp], frame, k => k.Patch(_ => r * .775, -deep * .34, -.008, b - .11, b + .11, .02 * r, 4));
+            double b = a + Math.PI / 3;
+            At(kit[Finishes.Lamp, SectionGlow.Lamp], frame, k => k.Patch(_ => r * .775, -deep * .34, -.008, b - .11, b + .11, .02 * r, 4));
             At(kit[Finishes.Orange], frame, k => k.Patch(_ => r * .69, -deep * .30, -.006, a - .16, a + .16, .012 * r, 3));
         }
         // Marks at the quarters for lining up by eye; the red one is up.

@@ -33,7 +33,8 @@ internal sealed partial class WorldEventVisuals
         Vec3d outward = (up * Vec3d.Dot(from, up) - from).Normalized(), across = Vec3d.Cross(up, outward); int seed = (int)(s.Seed * 1000);
         // Dust shows what falls on it: the sun, or whatever lamps and embers there are at night.
         var light = EffectLight.Sun(session, s.Body, local, now) * EffectLight.Daylight(session, s.Body, local, now) * .55f + new Vector3(.062f, .054f, .047f);
-        var soil = new Vector3(.74f, .62f, .47f) * light; int many = services.Renderer.Quality switch { RenderQuality.Low => 110, RenderQuality.Medium => 210, _ => 330 };
+        var soil = new Vector3(.74f, .62f, .47f) * light;
+        int many = services.Renderer.Quality switch { RenderQuality.Low => 110, RenderQuality.Medium => 210, _ => 330 };
         double Any(int i, int what) => Hash(seed + i * 5 + what);
         void Dust(double x, double y, double radius, double lift, float shade, double alpha, double spin)
         {
@@ -47,7 +48,8 @@ internal sealed partial class WorldEventVisuals
             Dust(x + carried, y, radius * (.7 + .6 * Any(i, 2)), .42, (float)(.8 + .35 * Any(i, 3)), alpha * .55, Any(i, 4) * 6.28 + over * .05);
         }
         // The front itself, still coming or just gone over.
-        double lead = since * EventPhysics.SoundSpeed, there = Smooth((since + FrontSeen) / 2) * Smooth((3 - since) / 2.5); int wall = many / 3; if (there < .01) return;
+        double lead = since * EventPhysics.SoundSpeed, there = Smooth((since + FrontSeen) / 2) * Smooth((3 - since) / 2.5); int wall = many / 3;
+        if (there < .01) return;
         for (int i = 0; i < wall; i++)
         {
             int n = i + 5000; double y = (i + Any(n, 0)) / wall * 2 * WallHalf - WallHalf, big = 34 + 46 * Any(n, 1), x = lead - big * .7 - 40 * Any(n, 2);
