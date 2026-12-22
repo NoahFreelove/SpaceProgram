@@ -10,7 +10,9 @@ namespace Game.Core.Flight;
 public enum LaunchKind { Pad, Orbit, Descent }
 
 /// <summary>What the stability system is trying to do with the craft's nose (+Y).</summary>
-public enum SasMode { Off, Hold, Prograde, Retrograde, Normal, AntiNormal, RadialOut, RadialIn, Maneuver, Target, AntiTarget }
+public enum SasMode { Off, Hold, Prograde, Retrograde, Normal, AntiNormal, RadialOut, RadialIn, Maneuver, Target, AntiTarget,
+    /// <summary>Turns the chosen docking port to face the one it is meant for, square and level.</summary>
+    Dock }
 
 /// <summary>Velocity frame shown on the navball and used by the prograde family of SAS modes.</summary>
 public enum SpeedFrame { Surface, Orbit, Target }
@@ -61,7 +63,8 @@ public enum FlightEventKind
     BodyChanged, OrbitReached, BodyImpact, WorldEvent, ManeuverComplete, WarpChanged, ScienceCollected,
     PartFailed, Message,
     Splashdown, ChuteTorn, WarpLimited, PowerLost, PowerRestored, StageActivated, CraftSwitched, DebrisRemoved,
-    TippedOver, StructuralFailure, FairingJettisoned, PanelsDeployed, PanelsRetracted, PropellantLow, CraftRemoved, Overstressed
+    TippedOver, StructuralFailure, FairingJettisoned, PanelsDeployed, PanelsRetracted, PropellantLow, CraftRemoved, Overstressed,
+    Collision, PortsCaught, Docked, Undocked, StoresMoved
 }
 
 /// <param name="Magnitude">Kind-specific strength, e.g. touchdown m/s or stage mass in kg.</param>
@@ -84,7 +87,7 @@ public readonly record struct RcsReadout(InstalledPart Part, Vec3d Position, Vec
 /// <summary>A flyable or discarded vehicle in the session.</summary>
 public sealed class FlightCraft(string vesselName, CraftLoadout loadout, bool isDebris)
 {
-    public string VesselName { get; } = vesselName;
+    public string VesselName { get; internal set; } = vesselName;
     internal Vessel Vessel { get; init; } = null!;
     public CraftLoadout Loadout { get; internal set; } = loadout;
     public bool IsDebris { get; internal set; } = isDebris;
@@ -211,4 +214,6 @@ public sealed record FlightTelemetry
     /// <summary>Whatever is burning now followed by every stage still to come.</summary>
     public IReadOnlyList<StageStats> Stages { get; init; } = [];
     public ApproachReadout? Target { get; init; }
+    /// <summary>Set while a craft within 10 km is targeted and both have a port that fits.</summary>
+    public DockingReadout? Docking { get; init; }
 }

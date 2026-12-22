@@ -290,7 +290,8 @@ internal sealed class EventObjective(string name, double count, Bounds magnitude
     { var p = slots[Slot]; if (!p.Done) { p.Amount += Matches(f); p.Done = p.Amount >= count; } return p.Done; }
     internal override (double, string) Gauge(FlightFacts f, ObjectiveProgress p) => (p.Done ? 1 : p.Amount / count, count > 1 && !p.Done ? $"{p.Amount:0} of {count:0}" : "");
     protected override string Describe() => (count > 1 ? $"{count:0} times: " : "") + name switch
-    { "stageSeparated" => "Separate a stage", "parachuteDeployed" => "Open a parachute", "reentry" => "Fall back into the air", "maneuverComplete" => "Complete a planned burn", "gearDeployed" => "Put the gear down", _ => $"Event: {name}" };
+    { "stageSeparated" => "Separate a stage", "parachuteDeployed" => "Open a parachute", "reentry" => "Fall back into the air", "maneuverComplete" => "Complete a planned burn", "gearDeployed" => "Put the gear down",
+      "docked" => "Dock with another craft", "undocked" => "Let go of a docked craft", "storesMoved" => "Pump something from one craft to another", _ => $"Event: {name}" };
 }
 
 /// <summary>A story flag having a value.</summary>

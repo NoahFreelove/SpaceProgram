@@ -67,6 +67,25 @@ public sealed class StarSystem
             ? body
             : throw new KeyNotFoundException($"No body named '{name}'.");
 
+    /// <summary>An independent copy of every body as it stands now, for looking ahead on
+    /// another thread while this system flies on. Nothing in it refers back here, and
+    /// changing either leaves the other alone. A body inside an n-body window is copied
+    /// on its stored orbit, which is not where the window is taking it, so do not plan
+    /// from a copy made during one (PRECISION.md §76).</summary>
+    public StarSystem Copy()
+    {
+        var byName = new Dictionary<string, CelestialBody>(StringComparer.Ordinal);
+        CelestialBody Clone(CelestialBody source, CelestialBody? parent)
+        {
+            var body = new CelestialBody(source, parent);
+            byName.Add(body.Name, body);
+            foreach (CelestialBody child in source.Children)
+                Clone(child, body);
+            return body;
+        }
+        return new StarSystem(Clone(Root, null), byName);
+    }
+
     // ---- chokepoint-only mutators (Phase 13b, B10) -----------------------
     //
     // Mirrors CelestialBody's mutator group (CelestialBody.cs, "chokepoint-

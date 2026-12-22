@@ -64,10 +64,10 @@ internal sealed class Speech(GameServices services, Career career)
         : content.Dialogue.FirstOrDefault(d => d.Id == dialogueId)?.On switch
     {
         "missionCompleted" or "objectiveMet" or "objectivesComplete" or "landed" or "orbit" or "splashdown" or "crewPromoted" or "techUnlocked"
-        or "crewReturned" or "touchdown" or "reliefGranted" => Expression.Pleased,
+        or "crewReturned" or "touchdown" or "reliefGranted" or "docked" => Expression.Pleased,
         "missionFailed" or "destroyed" or "crewLost" or "crewInjured" or "damaged" or "partFailed" or "tumbling" or "overheating" or "lowFuel"
         or "fundsLow" or "structuralFailure" or "powerLost" or "chuteTorn" or "tippedOver" or "objectiveFailed" or "bodyLost" or "impact"
-        or "overstressed" => Expression.Worried,
+        or "overstressed" or "collision" => Expression.Worried,
         _ => Expression.Calm,
     };
     internal Portrait.Pose Pose(double clock) =>

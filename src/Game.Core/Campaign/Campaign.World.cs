@@ -58,7 +58,7 @@ public sealed partial class Campaign
     private void Settled(IReadOnlyCollection<Vessel> vessels)
     {
         foreach (var (name, left) in State.Vessels.ToArray())
-            if (vessels.FirstOrDefault(v => v.Name == name) is not { } v)
+            if (vessels.FirstOrDefault(v => v.Name == (left.DockedTo ?? name)) is not { } v)
             {
                 foreach (string id in left.Crew) if (State.Crew.TryGetValue(id, out var c) && c.Status == CrewStatus.Away) { c.Status = CrewStatus.Ready; c.Vessel = null; }
                 State.Vessels.Remove(name); Notice(new(NoticeKind.Events, $"{name} was at {left.Body}, and is gone", 0, name));

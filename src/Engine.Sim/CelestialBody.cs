@@ -112,6 +112,27 @@ public sealed class CelestialBody
         parent?._children.Add(this);
     }
 
+    /// <summary>The same body as it stands, hung under another parent object; its children are
+    /// not copied. For <see cref="StarSystem.Copy"/>. The source has already passed every
+    /// check, possibly before its orbit or sphere of influence changed, so none is repeated.</summary>
+    internal CelestialBody(CelestialBody source, CelestialBody? parent)
+    {
+        Name = source.Name;
+        GravitationalParameter = source.GravitationalParameter;
+        Radius = source.Radius;
+        Parent = parent;
+        Orbit = source.Orbit;
+        Rotation = source.Rotation;
+        Atmosphere = source.Atmosphere;
+        AtmosphereSpecies = source.AtmosphereSpecies;
+        Terrain = source.Terrain;
+        SeaLevelAltitude = source.SeaLevelAltitude;
+        PhysicsAltitude = source.PhysicsAltitude;
+        SoiRadius = source.SoiRadius;
+        _craters.AddRange(source._craters);
+        parent?._children.Add(this);
+    }
+
     /// <summary>
     /// Terrain-amplitude and sea-level-vs-atmosphere-top: two of the three
     /// atmosphere-shape checks the constructor enforces, at its ORIGINAL

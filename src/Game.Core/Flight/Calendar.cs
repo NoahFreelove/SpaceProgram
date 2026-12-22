@@ -39,6 +39,9 @@ public sealed record Calendar(double DaySeconds, double DaysPerYear)
     public string Date(double seconds)
     { var t = Split(seconds); return string.Create(CultureInfo.InvariantCulture, $"Year {t.Years + 1}, day {t.Days + 1}, {t.Hours}:{t.Minutes:00}"); }
 
+    /// <summary>The day alone, e.g. <c>year 2, day 41</c>.</summary>
+    public string Day(double seconds) { var t = Split(seconds); return string.Create(CultureInfo.InvariantCulture, $"year {t.Years + 1}, day {t.Days + 1}"); }
+
     /// <summary>Shortest useful duration, e.g. <c>4m 05s</c> or <c>3d 2h</c>.</summary>
     public string Duration(double seconds)
     {

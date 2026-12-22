@@ -28,6 +28,19 @@
   { "id": "orbit-luna-first", "on": "orbit", "when": { "body": "Luna" }, "once": true, "priority": 3, "exchange": [
     { "speaker": "okafor", "text": "Captured. We have something in orbit of Luna." },
     { "speaker": "halloran", "text": "I've just gone outside to look. You can't see it, obviously, but I looked for quite a while." } ] },
+  // ---- two of ours ----
+  { "id": "docked-first", "on": "docked", "once": true, "priority": 4, "exchange": [
+    { "speaker": "okafor", "text": "Contact. Latched. I had two dots on this screen a moment ago." },
+    { "speaker": "varga", "text": "They are holding hands! I made both hands. They had not met." } ] },
+  { "id": "docked", "on": "docked", "speaker": "okafor", "priority": 2, "cooldown": 120, "say": [ "Docked. Two craft, one dot. Somebody will have to update the wall.",
+      "Hard dock. That was gently done." ] },
+  { "id": "docked-varga", "on": "docked", "speaker": "varga", "priority": 2, "cooldown": 120, "say": [ "It fits. Of course it fits. I was not standing up just now.", "Click. Best sound that I have ever not been able to hear." ] },
+  { "id": "docked-cass", "on": "docked", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 3, "cooldown": 120, "say": [ "Knock knock.", "Parked." ] },
+  { "id": "undocked", "on": "undocked", "speaker": "okafor", "priority": 1, "cooldown": 120, "say": [ "Ports open. Back away slowly, and do not turn until you are clear of her.", "You are free of each other. Two dots again." ] },
+  { "id": "undocked-varga", "on": "undocked", "speaker": "varga", "priority": 1, "cooldown": 120, "say": [ "Let go when told. More than I can say for the canteen door." ] },
+  { "id": "bumped", "on": "collision", "speaker": "varga", "priority": 2, "cooldown": 60, "say": [ "That was the paint. I know the sound of paint.", "A knock. Slower, please. She is not a wall and you are not a hammer." ] },
+  { "id": "bumped-cass", "on": "collision", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 2, "cooldown": 60, "say": [ "Sorry.", "Found it." ] },
+  { "id": "stores", "on": "storesMoved", "speaker": "varga", "priority": 1, "cooldown": 300, "say": [ "It went from the one to the other and none of it went on the floor. There is no floor. Still." ] },
   { "id": "escape-first", "on": "escape", "once": true, "priority": 3, "exchange": [
     { "speaker": "halloran", "text": "It's hyperbolic! It's not coming back, in the good way." },
     { "speaker": "varga", "text": "There is a good way?" } ] },

@@ -29,6 +29,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
         screen.Hud.Programme = new("Science", DrawerHeight, DrawDrawer);
         screen.Hud.Commands = screen.Hud.Commands! with { Remove =
             name => screen.Hud.Notify($"Take the controls of {name} first. Then it can be brought home", Theme.Warning) };
+        screen.Hud.Hatch = new(() => Campaign.Berths(screen.Session), (id, to) => Campaign.CrewMoveProblem(screen.Session, id, to), (id, to) => Campaign.MoveCrew(screen.Session, id, to));
         career.Hear(); Speak(); Refresh();
     }
     public void Dispose() => _career.Noticed -= OnNotice;
@@ -77,8 +78,8 @@ internal sealed partial class CareerFlight : IFlightCompanion
             hud.Notify($"{wanted!.Job}: the {wanted.Experiment.Name.ToLowerInvariant()} can be taken here. Press {hud.KeyOf(GameAction.Programme)}", Marks.Science, 12);
         _asked = asked; hud.Wanted = wanted?.Experiment.Name;
         if (hud.Coach is { } coach) coach.Measurable = hud.Readings > 0;
-        if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; return; }
-        hud.ObjectivesTitle = mission.Title;
+        if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; _screen.Map.Wanted = []; return; }
+        hud.ObjectivesTitle = mission.Title; _screen.Map.Wanted = Work().SelectMany(m => m.Bodies.Select(b => (Body: b, Mission: m.Title))).DistinctBy(w => w.Body).ToArray();
         // Parts of a combined goal are listed below it only while they are what matters.
         hud.Objectives = Campaign.Checklist(mission.Id).Where(o => o.Depth <= 1).Select(o =>
         {

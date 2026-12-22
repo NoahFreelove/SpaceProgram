@@ -117,14 +117,14 @@ internal sealed partial class FlightHud
         for (int i = 0; i < 5; i++)
         {
             DrawMode(canvas, session, t, target is not null, LeftModes[i], center + Polar(180 + (2 - i) * step) * radius);
-            DrawMode(canvas, session, t, target is not null, RightModes[i], center + Polar((i - 2) * step) * radius);
+            DrawMode(canvas, session, t, target is not null, i == 0 && Close(t) is not null ? SasMode.Dock : RightModes[i], center + Polar((i - 2) * step) * radius);
         }
     }
 
     private static void DrawMode(Canvas canvas, FlightSession session, FlightTelemetry t, bool target, SasMode mode, Vector2 at)
     {
         at = Canvas.Snap(at); bool on = session.Controls.Sas == mode, usable = t.HasControl && mode switch
-        { SasMode.Maneuver => session.Plan.Next is not null, SasMode.Target or SasMode.AntiTarget => target, SasMode.Hold => true,
+        { SasMode.Maneuver => session.Plan.Next is not null, SasMode.Target or SasMode.AntiTarget => target, SasMode.Dock => t.Docking is not null, SasMode.Hold => true,
         _ => t.Mode != VesselMode.Landed };
         const float r = 13.5f;
         if (Kit.Hit("sas" + (int)mode, at - new Vector2(r), new(r * 2), out bool hovered, out float glow) && usable)
@@ -139,7 +139,7 @@ internal sealed partial class FlightHud
     private static string Title(SasMode mode) => mode switch
     {
         SasMode.Hold => "Hold attitude", SasMode.AntiNormal => "Anti-normal", SasMode.RadialOut => "Radial out", SasMode.RadialIn => "Radial in",
-        SasMode.Maneuver => "Follow burn", SasMode.AntiTarget => "Away from target", _ => mode.ToString(),
+        SasMode.Maneuver => "Follow burn", SasMode.AntiTarget => "Away from target", SasMode.Dock => "Face the port", _ => mode.ToString(),
     };
     private static string Describe(SasMode mode, bool usable) => mode switch
     {
@@ -149,6 +149,7 @@ internal sealed partial class FlightHud
         SasMode.Normal or SasMode.AntiNormal => "Points out of the orbital plane, to tilt it.",
         SasMode.RadialOut or SasMode.RadialIn => "Points away from or towards the body, to rotate the orbit in its plane.",
         SasMode.Maneuver => usable ? "Points along the planned burn and cuts the engine when it is done." : "Plan a burn on the map first.",
+        SasMode.Dock => "Turns the docking port towards the other one and keeps the two square.",
         _ => usable ? "Points at the selected target." : "Choose a target on the map first.",
     };
 }

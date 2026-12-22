@@ -1,0 +1,23 @@
+{
+  "id": "pantry",
+  "name": "Pantry",
+  "author": "Tomasz Varga",
+  "description": "A shelf in the sky: propellant, thruster gas, one door in front and one on each side. Leave it up there with the lights on and visit when hungry. Nobody lives in it. I have asked.",
+  "parts": [
+    {"id": "brain", "part": "probe-S"},
+    {"id": "door", "part": "dock-S", "parent": "brain", "at": "Top"},
+    {"id": "battery", "part": "battery-S", "parent": "brain"},
+    {"id": "mono", "part": "mono-S", "parent": "battery"},
+    {"id": "larder", "part": "tank-S", "parent": "mono"},
+    {"id": "engine", "part": "vacuum-S", "parent": "larder"},
+    {"id": "split-1", "part": "decoupler-S", "parent": "engine"},
+    {"id": "neck", "part": "adapter-S-M", "parent": "split-1"},
+    {"id": "booster-tank", "part": "tank-M-long", "parent": "neck"},
+    {"id": "booster-engine", "part": "starter-M", "parent": "booster-tank"},
+    {"id": "side-doors", "part": "dock-side", "parent": "larder", "at": "Side", "angle": 90, "height": 1.8, "symmetry": 2},
+    {"id": "rcs", "part": "rcs-block", "parent": "larder", "at": "Side", "angle": 45, "height": 1.3, "symmetry": 4},
+    {"id": "wings", "part": "solar-wing", "parent": "mono", "at": "Side", "height": 0.3, "symmetry": 2},
+    {"id": "whip", "part": "antenna-whip", "parent": "battery", "at": "Side", "angle": 45, "height": 0.1},
+    {"id": "fins", "part": "fin-M", "parent": "booster-tank", "at": "Side", "height": 1.3, "symmetry": 4}
+  ]
+}

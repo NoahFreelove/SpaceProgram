@@ -28,6 +28,8 @@ public enum CoachCue
     /// <summary>Drifting or down somewhere the instruments aboard have not been used yet.</summary>
     ReadingToTake,
     ReadingTaken,
+    /// <summary>A burn is planned and there is somewhere to go.</summary>
+    CourseSet,
 }
 
 /// <summary>One lesson from the <c>hints</c> category. Lower order wins when several apply.</summary>
@@ -82,6 +84,7 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
             CoachCue.StageEmpty => flying && flight.StageSpent && !UnderAPackedParachute(flight, 20000), CoachCue.Staged => _staged,
             CoachCue.ReadingToTake => Measurable && t.ThrustNewtons <= 0 && t.Situation != FlightSituation.Prelaunch, CoachCue.ReadingTaken => _measured,
             CoachCue.Warping => flight.RequestedWarp > 1, CoachCue.MapOpen => mapOpen, CoachCue.BurnPlanned => flight.Plan.Next is not null,
+            CoachCue.CourseSet => flight.Plan.Next is not null && flight.Target is not null,
             _ => flying && InFlight(cue, flight, t, mapOpen),
         };
     }

@@ -23,6 +23,7 @@ public static class PartDimensions
             PartKind.NoseCone => 1.1, PartKind.Fins => .9, PartKind.Parachute => .35, PartKind.HeatShield => .12, PartKind.Rcs => .2,
             PartKind.ReactionWheel or PartKind.Battery => .18, PartKind.SolarPanel => .5, PartKind.Light => .12, PartKind.Antenna => .6,
             PartKind.Science => .3, PartKind.SolidBooster => 5, PartKind.Fairing => .2, PartKind.LandingLeg => .8, PartKind.Structural => 1,
+            PartKind.DockingPort => .24,
             _ => throw new ArgumentOutOfRangeException(nameof(part)) });
     }
 

@@ -20,7 +20,7 @@ public class StockCraftTests
     [Fact]
     public void EveryStockCraftIsReadyToFlyAsDelivered()
     {
-        var designs = Game.Core.Vehicles.PartCatalog.StockCrafts(TestWorld.Content); Assert.Equal(16, designs.Count);
+        var designs = Game.Core.Vehicles.PartCatalog.StockCrafts(TestWorld.Content); Assert.Equal(18, designs.Count);
         foreach (var design in designs)
         {
             var compiled = DesignCompiler.Compile(design, CraftDesignTests.Catalog); Assert.True(compiled.CanFly, design.Name);
@@ -53,7 +53,7 @@ public class StockCraftTests
     }
 
     [Theory]
-    [InlineData("postcard", 300)] [InlineData("boomerang", 500)] [InlineData("gnat", 2500)] [InlineData("mosquito", 2300)] [InlineData("switchboard", 300)] [InlineData("dray-horse", 1000)] [InlineData("long-letter", 4000)] [InlineData("sandpiper", 4000)] [InlineData("percheron", 2800)]
+    [InlineData("postcard", 300)] [InlineData("boomerang", 500)] [InlineData("gnat", 2500)] [InlineData("mosquito", 2300)] [InlineData("switchboard", 300)] [InlineData("dray-horse", 1000)] [InlineData("long-letter", 4000)] [InlineData("sandpiper", 4000)] [InlineData("percheron", 2800)] [InlineData("calling-card", 400)] [InlineData("pantry", 400)]
     public void LaunchersReachOrbitWithSomethingLeft(string id, double spare)
     {
         var (f, pilot, log) = Launch(id); Assert.True(pilot.Ascend()); Unharmed(f);
@@ -63,7 +63,7 @@ public class StockCraftTests
     }
 
     [Theory]
-    [InlineData("perch")] [InlineData("first-light")] [InlineData("charabanc")] [InlineData("omnibus")]
+    [InlineData("perch")] [InlineData("first-light")] [InlineData("charabanc")] [InlineData("omnibus")] [InlineData("calling-card")]
     public void CrewedCapsulesGoRoundAndComeBackWhole(string id)
     {
         var (f, pilot, log) = Launch(id); Assert.True(pilot.Ascend()); Assert.True(pilot.Return()); Unharmed(f);
