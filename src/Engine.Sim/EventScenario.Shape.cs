@@ -28,6 +28,20 @@ public sealed partial class EventScenario
         if (type == "spawnIntruder" && !node.TryGetProperty("radiusMeters", out _) && !(node.TryGetProperty("blackHole", out bh) && bh.ValueKind == JsonValueKind.True)) Fail("Supply radiusMeters or blackHole:true.");
         if (node.TryGetProperty("mode", out var mode) && mode.ValueKind != JsonValueKind.String) Fail("mode must be text.");
         if (type == "spawnIntruder" && Text(node, "mode") == "nbody" && !node.TryGetProperty("bodies", out _)) Fail("nbody intruder requires explicit bodies.");
+        if (type == "spawnIntruder")
+        {
+            bool aimed = node.TryGetProperty("encounter", out var e), placed = node.TryGetProperty("position", out _), moving = node.TryGetProperty("velocity", out _);
+            if (aimed ? placed || moving : !(placed && moving)) Fail("Give position and velocity, or an encounter instead of both.");
+            if (aimed && e.ValueKind != JsonValueKind.Object) Fail("encounter must be an object.");
+            else if (aimed)
+            {
+                Properties(e, "body afterSeconds missDistance semiMajorAxis approachAngleDegrees inclinationDegrees phaseDegrees", path + "/encounter", error);
+                if (string.IsNullOrWhiteSpace(Text(e, "body"))) Fail("encounter needs the body to pass.");
+                foreach (string key in new[] { "afterSeconds", "missDistance", "semiMajorAxis" }) Num(e, key, double.Epsilon, 1e20);
+                foreach (string key in new[] { "approachAngleDegrees", "inclinationDegrees" }) if (e.TryGetProperty(key, out _)) Num(e, key, -80, 80);
+                if (e.TryGetProperty("phaseDegrees", out _)) Num(e, "phaseDegrees", 0, 360);
+            }
+        }
         if (type == "spawnImpactor")
         {
             Num(node, "impactLatitude", -90, 90); Num(node, "impactLongitude", -180, 180);

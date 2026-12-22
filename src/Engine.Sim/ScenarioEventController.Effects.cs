@@ -120,8 +120,7 @@ public sealed partial class ScenarioEventController
                 case "spawnIntruder":
                     double mu = EventScenario.Number(effect, "mu");
                     double radius = EventScenario.Number(effect, "radiusMeters", 2 * (mu / 299792458) / 299792458);
-                    tx.AddBody(new BodySpec(EventScenario.Text(effect, "name"), _system[EventScenario.Text(effect, "parent")], mu, radius,
-                        new(EventScenario.Vector(effect, "position"), EventScenario.Vector(effect, "velocity"))));
+                    tx.AddBody(new BodySpec(EventScenario.Text(effect, "name"), _system[EventScenario.Text(effect, "parent")], mu, radius, IntruderState(effect)));
                     break;
                 case "formMoon":
                     var field = Field(EventScenario.Text(effect, "sourceField"));
@@ -155,6 +154,15 @@ public sealed partial class ScenarioEventController
         else if (!tx.IsEmpty) _bodies.Commit(tx);
         foreach (var binding in bindings) _fieldOutputs.Add(binding.Name, binding.Id);
         foreach (var vessel in spent) if (_vessels.Vessels.Contains(vessel)) _vessels.Remove(vessel);
+    }
+    private OrbitalState IntruderState(JsonElement effect)
+    {
+        if (!effect.TryGetProperty("encounter", out var e)) return new(EventScenario.Vector(effect, "position"), EventScenario.Vector(effect, "velocity"));
+        var (state, at) = new EncounterApproach(EventScenario.Number(e, "afterSeconds"), EventScenario.Number(e, "missDistance"), EventScenario.Number(e, "semiMajorAxis"),
+            EventScenario.Number(e, "approachAngleDegrees", 0) * Math.PI / 180, EventScenario.Number(e, "inclinationDegrees", 0) * Math.PI / 180,
+            e.TryGetProperty("phaseDegrees", out var phase) ? phase.GetDouble() * Math.PI / 180 : null).Aim(_system[EventScenario.Text(e, "body")], _clock.CurrentSeconds);
+        _outcomeDetail = $"Closest approach to {EventScenario.Text(e, "body")} at t = {at:F0} s.";
+        return state;
     }
     private bool Bound(CelestialBody body)
     {

@@ -183,6 +183,11 @@ public sealed partial class EventScenario
             if (node.TryGetProperty("seed", out var seed) && (seed.ValueKind != JsonValueKind.Number || !seed.TryGetUInt64(out _))) Error(path, "event-invalid-number", "Seed must be an unsigned 64-bit integer.");
             if (type == "spawnIntruder")
             {
+                if (node.TryGetProperty("encounter", out var meeting) && meeting.ValueKind == JsonValueKind.Object)
+                {
+                    if (meeting.TryGetProperty("body", out var met)) Body(met, path + "/encounter", id, false);
+                    if (Text(node, "parent") != system.Root.Name) Error(path, "event-schema", "An encounter is flown round the root body; make it the parent.");
+                }
                 if (Text(node, "mode") is not ("soi" or "nbody")) Error(path, "event-schema", "mode must be soi or nbody.");
                 if (NumberSafe(node, "mu") > system.Root.GravitationalParameter) issues.Add(new(ValidationSeverity.Warning, path, "intruder-mass-exceeds-root", "Intruder exceeds root mu; the fixed-root approximation may be poor."));
             }
@@ -227,7 +232,7 @@ public sealed partial class EventScenario
     private static readonly Dictionary<string, string> EffectFields = new()
     {
         ["spawnImpactor"] = "name target massKg radiusMeters approachSpeed impactLatitude impactLongitude startAltitude dragArea entryAngleDegrees headingDegrees",
-        ["spawnIntruder"] = "name parent mu radiusMeters position velocity mode bodies options resolution blackHole",
+        ["spawnIntruder"] = "name parent mu radiusMeters position velocity encounter mode bodies options resolution blackHole",
         ["promoteNBody"] = "bodies options resolution",
         ["disrupt"] = "target fragments debrisParticles seed bandHalfWidthFraction",
         ["addCrater"] = "target direction radiusMeters depthMeters rimHeightMeters impactor",
@@ -247,7 +252,7 @@ public sealed partial class EventScenario
         ["onFlag"] = "flag",
         ["nudgeBody"] = "target deltaV",
         ["spawnImpactor"] = "target massKg radiusMeters approachSpeed impactLatitude impactLongitude",
-        ["spawnIntruder"] = "name parent mu position velocity mode",
+        ["spawnIntruder"] = "name parent mu mode",
         ["promoteNBody"] = "bodies",
         ["disrupt"] = "target fragments debrisParticles seed",
         ["addCrater"] = "target",

@@ -147,6 +147,31 @@ public class ScenarioEventVocabularyTests
     }
 
     [Theory]
+    [InlineData(-20, 4, 90, 1.0e6)]
+    [InlineData(40, -10, 200, 3.0e6)]
+    public void An_encounter_brings_the_intruder_past_the_moon_at_the_distance_asked(double angle, double inclination, double phase, double miss)
+    {
+        var w = New(); var luna = w.System["Luna"]; var terra = w.System["Terra"]; w.Run(1000);
+        w.Bodies.InstallEvents(w.Load($$"""
+            { "id": "come", "trigger": { "type": "atTime", "seconds": 1000.02 }, "effects": [ { "type": "spawnIntruder", "name": "Visitor", "parent": "Sun", "mu": 2e12, "blackHole": true, "mode": "soi",
+            "encounter": { "body": "Luna", "afterSeconds": 6000000, "missDistance": {{miss}}, "semiMajorAxis": 1.2e11, "approachAngleDegrees": {{angle}}, "inclinationDegrees": {{inclination}}, "phaseDegrees": {{phase}} } }
+            ] }
+            """));
+        w.Vessels.Advance(1); var state = w.State("come"); Assert.Equal(ScenarioEventPhase.Resolved, state.Phase);
+        double at = double.Parse(state.Detail!.Split("t = ")[1].Split(' ')[0]); Assert.InRange(at, 6001000, 6001000 + 2 * 1.45e5);
+        var visitor = w.System["Visitor"];
+        double nearest = Enumerable.Range(-300, 601).Min(k => (visitor.AbsolutePosition(at + k) - luna.AbsolutePosition(at + k)).Length);
+        Assert.InRange(nearest, miss * .999, miss * 1.001);
+        Vec3d out1 = terra.AbsolutePosition(at).Normalized(), moon = luna.ParentRelativeState(at).Position.Normalized();
+        Assert.Equal(Math.Cos(phase * Math.PI / 180), Vec3d.Dot(out1, moon), 4);
+        Vec3d behind = visitor.AbsolutePosition(at) - luna.AbsolutePosition(at); Assert.True(Vec3d.Dot(behind, luna.ParentRelativeState(at).Velocity) <= 0);
+        Assert.InRange(visitor.Orbit!.Value.SemiMajorAxis, 1.19e11, 1.21e11);
+    }
+
+    [Theory]
+    [InlineData("""{ "type": "spawnIntruder", "name": "V", "parent": "Sun", "mu": 1, "radiusMeters": 1, "mode": "soi", "position": [1, 2, 3] }""", "event-schema")]
+    [InlineData("""{ "type": "spawnIntruder", "name": "V", "parent": "Terra", "mu": 1, "radiusMeters": 1, "mode": "soi", "encounter": { "body": "Luna", "afterSeconds": 1, "missDistance": 1, "semiMajorAxis": 1 } }""", "event-schema")]
+    [InlineData("""{ "type": "spawnIntruder", "name": "V", "parent": "Sun", "mu": 1, "radiusMeters": 1, "mode": "soi", "encounter": { "body": "Nowhere", "afterSeconds": 1, "missDistance": 1, "semiMajorAxis": 1 } }""", "event-unknown-body")]
     [InlineData("""{ "type": "addCrater", "target": "Luna", "impactor": "Ghost" }""", "event-missing-output")]
     [InlineData("""{ "type": "addCrater", "target": "Luna", "direction": [1, 0, 0] }""", "event-schema")]
     [InlineData("""{ "type": "addCrater", "target": "Luna", "radiusMeters": 5, "depthMeters": 1, "rimHeightMeters": 1 }""", "event-schema")]
