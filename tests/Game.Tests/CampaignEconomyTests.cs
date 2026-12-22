@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Game.Core.Campaigns;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
 using Game.Craft;
@@ -13,9 +14,10 @@ namespace Game.Tests;
 
 /// <summary>Plays the whole career on paper: real missions, real prices, real tech, and craft
 /// that are actually buildable with what has been researched; only the flying is assumed.</summary>
-[Collection(CampaignWorld.Serial)]
 public sealed class CampaignEconomyTests(ITestOutputHelper output)
 {
+    /// <summary>Its own copy, so that this can run beside the other campaign tests.</summary>
+    private static readonly ContentDatabase Content = CampaignWorld.With();
     /// <summary>The search finds bare stacks. Stock craft that do the same jobs carry fins, parachutes, shields,
     /// power and comfort, and cost two to three times as much, so that is what a flight is charged.</summary>
     private const double Fittings = 2.5;
@@ -28,6 +30,8 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
     private static readonly Dictionary<string, string> Machines = new()
     { ["one-arm"] = "percheron", ["the-other-arm"] = "percheron", ["three-seats"] = "omnibus", ["alongside"] = "long-letter", ["somewhere-to-put-the-kettle"] = "omnibus",
       ["somebody-in-it"] = "first-light", ["cass-down-there"] = "lunar-ferry", ["one-metre-per-second"] = "lunar-ferry" };
+    private static readonly PartCatalog Catalog = new(Content);
+    private static CraftLoadout Stock(string id) => Catalog.Build(Content.Get<CraftDesign>("crafts", id));
     private sealed record Design(double Cost, string[] Parts) { internal string? Stock { get; init; } }
 
     /// <summary>Cheapest stack of up to three stages that has the delta-v and can lift itself.</summary>
@@ -104,7 +108,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             var need = mission.Estimate; bool legs = mission.Objectives.Any(o => o.Text.Contains("Land", StringComparison.Ordinal)) || need.Crew > 0; double speed = need.DeltaV * 1.05 + spare;
             double days = mission.Bodies.Select(b => Journeys.GetValueOrDefault(b)).DefaultIfEmpty(0).Max(); var design = For(speed, need.Crew, legs) ?? For(speed, need.Crew, false);
             double cost = design is null ? double.PositiveInfinity : design.Cost * Fittings + (days > 100 ? DeepSpaceKit : 0), shed = campaign.State.Facilities.GetValueOrDefault("long-shed") ? .85 : 1;
-            if (Machines.TryGetValue(mission.Id, out var stock) && CampaignWorld.Stock(stock) is var ready && ready.Parts.All(p => campaign.IsPartAvailable(p.Definition.Id)))
+            if (Machines.TryGetValue(mission.Id, out var stock) && Stock(stock) is var ready && ready.Parts.All(p => campaign.IsPartAvailable(p.Definition.Id)))
             { double machine = campaign.Content.Parts.CostOf(ready); if (need.Crew == 0 || machine < cost) (cost, design) = (machine, new(machine, []) { Stock = stock }); }
             return (cost * shed, days, design);
         }
@@ -130,7 +134,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             }
             if (cost > campaign.State.Funds) return false;
             var catalog = campaign.Content.Parts.Catalog; var crew = campaign.Roster.Where(c => c.Status == CrewStatus.Ready).OrderBy(c => c.Role).Take(need.Crew).Select(c => c.Id).ToArray();
-            var craft = design.Stock is { } stock ? CampaignWorld.Stock(stock) : CraftLoadout.FromStack(design.Parts.Select(id => catalog[id]).ToArray());
+            var craft = design.Stock is { } stock ? Stock(stock) : CraftLoadout.FromStack(design.Parts.Select(id => catalog[id]).ToArray());
             Assert.True(design.Stock is not null || FlightSession.ComputeDeltaV(craft, 0).Total >= need.DeltaV, $"{mission.Id}: {string.Join(' ', design.Parts)}");
             _success = dice.NextDouble() < skill;
             campaign.Launcher = o => new(o.Content, o.World, o.Craft, _success ? LaunchKind.Orbit : LaunchKind.Descent, o.VesselName);
@@ -160,7 +164,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             var next = campaign.ActiveMissions.Select(m => Machines.GetValueOrDefault(m.Id)).FirstOrDefault(s => s is not null); var wanted = new HashSet<string>(StringComparer.Ordinal);
             void Want(string tech) { if (!campaign.State.Tech.Contains(tech) && wanted.Add(tech)) foreach (string r in campaign.Content.Tech[tech].Requires ?? []) Want(r); }
             if (next is not null)
-                foreach (string part in CampaignWorld.Stock(next).Parts.Select(p => p.Definition.Id).Distinct().Where(p => !campaign.IsPartAvailable(p))) Want(campaign.Content.Parts.ProvidersOf(part).MinBy(t => campaign.Content.Tech[t].Cost)!);
+                foreach (string part in Stock(next).Parts.Select(p => p.Definition.Id).Distinct().Where(p => !campaign.IsPartAvailable(p))) Want(campaign.Content.Parts.ProvidersOf(part).MinBy(t => campaign.Content.Tech[t].Cost)!);
             while (campaign.Content.Tech.Values.Where(t => campaign.StatusOf(t) == TechStatus.Affordable && (wanted.Count == 0 || wanted.Contains(t.Id))).OrderBy(t => t.Cost).FirstOrDefault() is { } tech)
             { campaign.Unlock(tech.Id); wanted.Remove(tech.Id); }
         }
@@ -201,7 +205,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
     [InlineData(5, .5, 800, "empty-the-hut")]
     public void ASensiblePlayerReachesTheEpilogueWithoutGoingBroke(int seed, double skill, double spare, string path)
     {
-        var campaign = CampaignWorld.New((ulong)seed); var player = Play(campaign, seed, skill, spare, path);
+        var campaign = Campaign.New(Content, (ulong)seed); var player = Play(campaign, seed, skill, spare, path);
         foreach (string line in player.Diary) output.WriteLine(line);
         output.WriteLine($"flights {player.Flights}, failures {player.Failures}, reliefs {player.Reliefs}, lowest {player.Lowest:N0}, days {campaign.State.TimeSeconds / Units.DaySeconds:N0}");
         Assert.Equal("true", campaign.State.Flag("epilogue"));

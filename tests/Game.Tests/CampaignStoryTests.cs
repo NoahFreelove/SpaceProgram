@@ -11,7 +11,6 @@ using Xunit.Abstractions;
 namespace Game.Tests;
 
 /// <summary>The story against the real solar system and its real events. Flying is skipped; what the universe does, and what everybody makes of it, is not.</summary>
-[Collection(CampaignWorld.Serial)]
 public sealed class CampaignStoryTests(ITestOutputHelper output)
 {
     private const double Day = 21600;

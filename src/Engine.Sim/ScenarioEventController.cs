@@ -134,7 +134,7 @@ public sealed partial class ScenarioEventController
                 for (int i = 0; i < _states.Length; i++)
                 {
                     if (_states[i].Phase != ScenarioEventPhase.Armed) continue;
-                    if (MissingOriginalBody(Scenario.Definitions[i]))
+                    if (MissingOriginalBody(i))
                     { SetState(i, ScenarioEventPhase.Skipped, "event-target-unavailable", "A referenced body or prerequisite outcome is unavailable."); changed = true; continue; }
                     for (int t = 0; t < _latched[i].Length; t++)
                         if (_latched[i][t] is null && TriggerNow(Scenario.Definitions[i].Triggers[t])) _latched[i][t] = _clock.TickCount;
@@ -164,20 +164,21 @@ public sealed partial class ScenarioEventController
         _bodies.FlushScenarioNotifications();
         foreach (var state in pending) StateChanged?.Invoke(state);
     }
-    private bool MissingOriginalBody(EventScenario.Definition definition)
+    /// <summary>What each event cannot do without. Asked of every waiting event on every tick, so it is read out of the JSON once.</summary>
+    private (EventScenario Of, (string[] Bodies, int[] Events)[] Each)? _needs;
+    private (string[] Bodies, int[] Events) Needs(EventScenario.Definition definition)
     {
-        foreach (var node in definition.Triggers.Concat(definition.Effects))
-            foreach (string key in new[] { "target", "parent", "bodyA", "bodyB" })
-            {
-                string name = EventScenario.Text(node, key);
-                if (Unavailable(name)) return true;
-            }
-        foreach (var node in definition.Triggers.Concat(definition.Effects))
-            if (node.TryGetProperty("bodies", out var names))
-                foreach (var name in names.EnumerateArray())
-                    if (Unavailable(name.GetString()!)) return true;
-        foreach (var trigger in definition.Triggers.Where(t => EventScenario.Text(t, "type") == "afterEvent"))
-            if (_states.First(s => s.Id == EventScenario.Text(trigger, "eventId")).Phase is ScenarioEventPhase.Skipped or ScenarioEventPhase.Failed) return true;
+        var nodes = definition.Triggers.Concat(definition.Effects).ToArray();
+        var named = nodes.SelectMany(n => new[] { "target", "parent", "bodyA", "bodyB" }.Select(key => EventScenario.Text(n, key)));
+        var listed = nodes.SelectMany(n => n.TryGetProperty("bodies", out var names) ? names.EnumerateArray().Select(name => name.GetString()!).ToArray() : []);
+        var after = definition.Triggers.Where(t => EventScenario.Text(t, "type") == "afterEvent").Select(t => Array.FindIndex(_states, s => s.Id == EventScenario.Text(t, "eventId")));
+        return (named.Concat(listed).Where(name => name.Length > 0).Distinct().ToArray(), after.ToArray());
+    }
+    private bool MissingOriginalBody(int i)
+    {
+        if (_needs is not { } needs || !ReferenceEquals(needs.Of, Scenario)) _needs = needs = (Scenario, Scenario.Definitions.Select(Needs).ToArray());
+        foreach (string name in needs.Each[i].Bodies) if (Unavailable(name)) return true;
+        foreach (int prerequisite in needs.Each[i].Events) if (_states[prerequisite].Phase is ScenarioEventPhase.Skipped or ScenarioEventPhase.Failed) return true;
         return false;
     }
     private bool Unavailable(string name) => BodyOrNull(name) is null &&
