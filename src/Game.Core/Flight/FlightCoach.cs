@@ -25,6 +25,9 @@ public enum CoachCue
     /// <summary>Falling with a packed parachute that would tear if opened now.</summary>
     TooFastForParachute,
     ParachuteSafe, ParachuteOpen,
+    /// <summary>Drifting or down somewhere the instruments aboard have not been used yet.</summary>
+    ReadingToTake,
+    ReadingTaken,
 }
 
 /// <summary>One lesson from the <c>hints</c> category. Lower order wins when several apply.</summary>
@@ -36,14 +39,17 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
 {
     private readonly CoachHint[] _hints = content.All<CoachHint>("hints").OrderBy(h => h.Order).ThenBy(h => h.Id, StringComparer.Ordinal).ToArray();
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
-    private bool _staged;
+    private bool _staged, _measured;
 
     public CoachHint? Current { get; private set; }
     public bool Enabled { get; set; } = true;
+    /// <summary>Whether a reading taken now would be worth something. Only the campaign can tell.</summary>
+    public bool Measurable { get; set; }
     /// <summary>Raised with the hint id so the caller can store it.</summary>
     public event Action<string>? Learned;
 
-    public void On(FlightEvent e) => _staged |= e.Kind is FlightEventKind.StageSeparated or FlightEventKind.StageActivated;
+    public void On(FlightEvent e)
+    { _staged |= e.Kind is FlightEventKind.StageSeparated or FlightEventKind.StageActivated; _measured |= e.Kind == FlightEventKind.ScienceCollected; }
     public void Dismiss() { if (Current is { } hint) Learn(hint); Current = null; }
 
     public void Update(FlightSession flight, bool mapOpen)
@@ -54,7 +60,7 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
             if (_seen.Contains(hint.Id) && Holds(hint.Until, flight, mapOpen)) Learn(hint);
             else if (Holds(hint.When, flight, mapOpen)) _seen.Add(hint.Id);
         }
-        _staged = false; bool teach = Enabled && flight.Active.Condition != HullCondition.Destroyed;
+        _staged = _measured = false; bool teach = Enabled && flight.Active.Condition != HullCondition.Destroyed;
         Current = teach ? _hints.FirstOrDefault(h => !learned.Contains(h.Id) && Holds(h.When, flight, mapOpen)) : null;
     }
     private void Learn(CoachHint hint) { if (learned.Contains(hint.Id)) return; learned.Add(hint.Id); Learned?.Invoke(hint.Id); }
@@ -64,12 +70,15 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
         var t = flight.Telemetry; bool flying = t.Mode != VesselMode.Landed;
         return cue switch
         {
-            CoachCue.OnPad => t.Situation == FlightSituation.Prelaunch && t.ThrustNewtons <= 0 && CanLeave(flight),
+            // A rocket of nothing but fireworks has no use for a throttle.
+            CoachCue.OnPad => t.Situation == FlightSituation.Prelaunch && t.ThrustNewtons <= 0 && CanLeave(flight)
+                && flight.Active.Loadout.Parts.Any(p => p.Definition is { HasEngine: true, IsSolid: false }),
             CoachCue.IgnitionNext => t.Situation == FlightSituation.Prelaunch && t.MaxThrustNewtons <= 0 && CanLeave(flight),
             CoachCue.EnginesRunning => t.ThrustNewtons > 0,
             CoachCue.Landed => !flying && t.Situation != FlightSituation.Prelaunch,
             CoachCue.ThrottleOpen => t.Throttle > .5, CoachCue.ThrottleClosed => t.Throttle <= 0,
-            CoachCue.StageEmpty => flying && flight.StageSpent, CoachCue.Staged => _staged,
+            CoachCue.StageEmpty => flying && flight.StageSpent && !UnderAPackedParachute(flight, 20000), CoachCue.Staged => _staged,
+            CoachCue.ReadingToTake => Measurable && t.ThrustNewtons <= 0 && t.Situation != FlightSituation.Prelaunch, CoachCue.ReadingTaken => _measured,
             CoachCue.Warping => flight.RequestedWarp > 1, CoachCue.MapOpen => mapOpen, CoachCue.BurnPlanned => flight.Plan.Next is not null,
             _ => flying && InFlight(cue, flight, t, mapOpen),
         };
@@ -81,6 +90,14 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
         var t = flight.Telemetry; if (t.MaxThrustNewtons > 0) return t.ThrustToWeight > 1;
         return flight.Stages.Skip(1).FirstOrDefault() is { ThrustNewtons: > 0 } next && next.ThrustNewtons > t.MassKg * 9.8;
     }
+
+    /// <summary>Falling, low, with a parachute to open: no time for the next engine.</summary>
+    private static bool UnderAPackedParachute(FlightSession flight, double below)
+    { var t = flight.Telemetry; return t.VerticalSpeed < -20 && t.AltitudeTerrain < below && flight.Vessel.Parent.Atmosphere is not null && flight.Parachutes is { Packed: > 0, Open: 0 }; }
+
+    /// <summary>Whether what is left in the tanks could take the craft round. A sounding rocket is not told how to reach orbit.</summary>
+    private static bool CouldOrbit(FlightTelemetry t, CelestialBody body, double spare) =>
+        t.TotalDeltaV + t.OrbitalSpeed > spare * Math.Sqrt(body.GravitationalParameter / Math.Max(body.AtmosphereTopRadius, body.Radius));
 
     private static bool InFlight(CoachCue cue, FlightSession flight, FlightTelemetry t, bool mapOpen)
     {
@@ -94,11 +111,11 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
         return cue switch
         {
             CoachCue.ClimbingStraightUp => air && t.VerticalSpeed > 40 && t.AltitudeTerrain > 700 && t.AltitudeDatum < space * .5
-                && t.PitchDegrees > 78 && t.ThrustNewtons > 0,
+                && t.PitchDegrees > 78 && t.ThrustNewtons > 0 && CouldOrbit(t, body, 1.2),
             CoachCue.LeaningEast => t.PitchDegrees < 75 && t.HeadingDegrees is > 30 and < 150,
-            CoachCue.ApoapsisInSpace => air && !orbit && t.Throttle > 0 && t.VerticalSpeed > 0 && t.Orbit is { }
+            CoachCue.ApoapsisInSpace => air && !orbit && t.Throttle > 0 && flight.Active.Engines.Any(e => !e.Part.Definition.IsSolid) && t.VerticalSpeed > 0 && t.Orbit is { }
             a && a.ApoapsisAltitude > space * 1.1 && a.PeriapsisAltitude < 0 && t.AltitudeDatum < space * 1.1,
-            CoachCue.NearApoapsis => !orbit && t.MaxThrustNewtons > 0 && t.AltitudeDatum > space * .7 && t.Orbit is { }
+            CoachCue.NearApoapsis => !orbit && t.MaxThrustNewtons > 0 && CouldOrbit(t, body, 1) && t.AltitudeDatum > space * .7 && t.Orbit is { }
             n && n.ApoapsisAltitude > space && n.TimeToApoapsis < 75,
             CoachCue.InOrbit => orbit, CoachCue.OrbitOnMap => orbit && mapOpen,
             CoachCue.ComingInToLand => t.VerticalSpeed < -5 && t.AltitudeTerrain < 4000 && flight.MissionSeconds > 60 && t.MaxThrustNewtons > 0
