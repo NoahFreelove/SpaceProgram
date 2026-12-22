@@ -35,7 +35,8 @@ internal static class CampaignWorld
         """;
     /// <summary>The first and last event of each real set, under their real names, half a minute after they are called for. The Visitor takes as long as it does.</summary>
     private static readonly Dictionary<string, (string First, string Last)> Sets = new()
-    { ["first-light"] = ("first-light", "first-light-strike"), ["strays"] = ("stray-1", "stray-5-strike"), ["ring-maker"] = ("goliath-leans", "morsel-breaks"), ["visitor"] = ("visitor-passes", "visitor-gone") };
+    { ["first-light"] = ("first-light", "first-light-strike"), ["strays"] = ("stray-1", "stray-5-strike"), ["ring-maker"] = ("goliath-leans", "morsel-breaks"), ["visitor"] = ("visitor-passes", "visitor-gone"),
+      ["moths"] = ("moth-1", "moth-4-strike") };
     private const string Arrival = """
         { "id": "visitor-found", "trigger": { "type": "atTime", "seconds": 0 }, "effects": [ { "type": "spawnIntruder", "name": "Visitor", "parent": "Sun", "mu": 2e12, "blackHole": true, "mode": "soi",
           "encounter": { "body": "Luna", "afterSeconds": 18000000, "missDistance": 5000000, "semiMajorAxis": 1.2e11, "approachAngleDegrees": -20, "inclinationDegrees": 4, "phaseDegrees": 110 } } ] },

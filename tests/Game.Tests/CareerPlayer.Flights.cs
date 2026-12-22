@@ -50,17 +50,20 @@ internal sealed partial class CareerPlayer
         new("crew to Luna", ["cass-down-there"], p => p.Stock("lunar-ferry"), p => p.LandOnLuna(0) && p.Sample() && p.HomeFromLuna(), Crew: 1, Returns: true),
         new("cupboard", ["a-cup-of-sugar"], p => p.Stock("pantry"), p => p.Orbit(130000) && p.Shelve()) { Unless = p => p.Shelf is not null },
         new("a cup of sugar", ["a-cup-of-sugar"], p => p.Stock("calling-card"), p => p.Orbit(90000) && p.Borrow(), Crew: 1, Returns: true) { Unless = p => p.Shelf is null },
-        new("high post", ["weather-station"], p => p.Stock("gnat"), p => p.Orbit() && p.P.Burn(SasMode.Prograde, () => p.P.Apoapsis > 4.2e6) && p.WaitFor("weather-station", 10000)),
+        new("lookout at Luna", ["weather-station"], p => p.Stock("gnat"), p => (p.T.BodyName == "Luna" || p.Orbit() && p.P.Burn(SasMode.Prograde, () => p.P.Apoapsis > 4.2e6)) && p.WaitFor("weather-station", 10000)) { Waiting = v => v.Body == "Luna" && !v.Landed },
         new("far side", ["working-backwards"], p => p.Stock("mosquito"), p => p.LandOnLuna(180) && p.Settled("working-backwards")),
         new("the hut", ["somewhere-to-put-the-kettle"], p => p.Stock("omnibus"), p => p.LandOnLuna(20) && p.WaitFor("somewhere-to-put-the-kettle", 50), Crew: 3),
 
         new("past Rust", ["postcards-from-rust"], p => p.Stock("sandpiper"), p => p.Orbit(97000) && p.P.Voyage("Rust", 60000) && p.P.Settle("Rust", 60000)),
         new("down on Rust", ["combed-sand"], p => p.Stock("sandpiper"), p => (p.T.BodyName == "Rust" || p.Orbit(97000) && p.P.Voyage("Rust", 60000) && p.P.Settle("Rust", 60000)) && p.P.Land() && p.Settled("combed-sand")) { Waiting = v => v.Body == "Rust" && !v.Landed },
-        new("into Veil", ["into-the-kettle"], p => p.Stock("long-letter"), p => p.Orbit(97000) && p.P.Voyage("Veil", 200000) && p.IntoTheKettle()),
-        new("Cinder's watch", ["forty-one-seconds"], p => p.Stock("long-letter"), p => p.Orbit(97000) && p.P.Voyage("Cinder", 1e6) && p.WaitFor("forty-one-seconds", 10000)),
-        new("Goliath", ["the-big-one"], p => p.Stock("long-letter"), p => p.Orbit(97000) && p.P.Voyage("Goliath", 5e6) && p.Settled("the-big-one")),
-        new("a moon breaks", ["weather-at-goliath"], p => p.Stock("postcard"), p => (p.T.BodyName == "Goliath" || p.Orbit()) && p.WaitFor("weather-at-goliath", 50)) { Waiting = v => v.Body == "Goliath" },
-        new("Sable", ["past-the-last-light"], p => p.Stock("long-letter"), p => p.Orbit(97000) && p.P.Voyage("Sable", 1e6) && p.Settled("past-the-last-light")),
+        new("a stone on a string", ["into-the-kettle"], p => p.Stock("plumb-line"), p => p.Orbit(97000) && p.P.Voyage("Veil", 200000) && p.P.Settle("Veil", 200000) && p.LetGo()),
+        new("Cinder's watch", ["forty-one-seconds"], p => p.Stock("long-letter"), p => (p.T.BodyName == "Veil" ? p.OnTo("Cinder", 1e6) : p.Orbit(97000) && p.P.Voyage("Cinder", 1e6)) && p.WaitFor("forty-one-seconds", 10000)) { Waiting = v => v.Body == "Veil" && !v.Landed },
+        new("Goliath", ["the-big-one"], p => p.Stock("long-letter"), p => p.Orbit(97000) && p.P.Voyage("Goliath", 1e6) && p.Stay("Goliath", 1e6, 1.9e7) && p.Settled("the-big-one")),
+        new("a moon breaks", ["weather-at-goliath"], p => p.Stock("postcard"), p => (p.T.BodyName == "Goliath" || p.Orbit()) && p.WaitFor("weather-at-goliath", p.T.BodyName == "Goliath" ? 1000 : 50)) { Waiting = v => v.Body == "Goliath" },
+        new("the larger piece", ["crumb"], p => p.Stock("long-letter"), p => (p.T.BodyName == "Goliath" || p.Orbit(97000) && p.P.Voyage("Goliath", 1e6) && p.Stay("Goliath", 1e6, 1.9e7)) && p.ToCrumb()) { Waiting = v => v.Body == "Goliath", Unless = p => p.C.State.Act > 3 },
+        new("the scales", ["past-the-last-light"], p => p.Stock("steelyard"), p => p.Orbit(130000) && p.Shelve()) { Unless = p => p._clumsiness > 0 || p.Scales is not null },
+        new("the horse", ["past-the-last-light"], p => p.Stock("clydesdale"), p => p.Orbit(90000) && p.Push()) { Unless = p => p._clumsiness > 0 || p.Scales is null },
+        new("Sable, light", ["past-the-last-light"], p => p.Stock("long-letter"), p => p.Orbit(97000) && p.P.Voyage("Sable", 1e6) && p.Settled("past-the-last-light")) { Unless = p => p._clumsiness <= 0 },
 
         new("long exposure", ["first-sight"], p => p.Stock("postcard"), p => p.Orbit() && p.P.Burn(SasMode.Prograde, () => p.P.Apoapsis > 420000) && p.P.Coast(() => p.T.AltitudeDatum > 350000, 50) && p.Settled("first-sight")),
         new("the Heel", ["the-heel"], p => p.Stock("sandpiper"), p => p.LandOnLuna(90) && p.Settled("the-heel")),
@@ -70,6 +73,7 @@ internal sealed partial class CareerPlayer
         new("album", ["on-paper"], p => p.Stock("sandpiper"), p => p.Album()) { Unless = p => p.Checked("on-paper", 0) },
         new("a stone", ["on-paper"], p => p.Stock("lunar-ferry"), p => p.LandOnLuna(40) && p.Sample() && p.HomeFromLuna(), Crew: 1, Returns: true) { Unless = p => !p.Checked("on-paper", 0) },
         new("listening post", ["through-the-gap"], p => p.Stock("gnat"), p => p.Orbit() && p.P.Burn(SasMode.Prograde, () => p.P.Apoapsis > 1.5e7) && p.P.Coast(() => p.T.AltitudeDatum > 1.42e7, 1000) && p.Settled("through-the-gap")),
+        new("a window seat", ["one-spare-seat"], p => p.Stock("charabanc"), p => p.Orbit() && p.Laps("one-spare-seat") && p.P.Return(), Crew: 1, Returns: true),
         new("to the Visitor", ["alongside"], p => p.Stock("long-letter"), p => p.Alongside()) { From = p => p.VisitorDay(225) },
         new("the last hop", ["still-a-direction"], p => p.Stock("perch"), p => p.LastHop(), Crew: 1, Returns: true),
     ];
@@ -98,13 +102,13 @@ internal sealed partial class CareerPlayer
     {
         var crew = C.Roster.Where(c => c.Status == CrewStatus.Ready).OrderBy(c => s.Engineer && c.Role != CrewRole.Engineer).ThenBy(c => c.Role != CrewRole.Pilot).ThenByDescending(c => c.Level).Take(s.Crew).Select(c => c.Id).ToArray();
         string name = C.UnusedName(design.Name); var request = new FlightRequest(C.Content.Parts.Catalog.Build(design), name, crew); var plan = C.PlanFlight(request);
-        double day = Today, played = C.State.PlayedSeconds; int act = C.State.Act; var there = C.State.Vessels.Values.FirstOrDefault(s.Waiting); if (there is not null) { name = there.Name; crew = there.Crew; }
+        double day = Today, played = C.State.PlayedSeconds; int act = C.State.Act; var there = Ready(s); if (there is not null) { name = there.Name; crew = there.Crew; }
         Write($"{Flights.Count + 1,3}. day {day:0.0}, act {act}: {name} for {string.Join(", ", C.ActiveMissions.Where(m => s.Missions.Contains(m.Id) || m == _offer).Select(m => m.Title))}. {(there is null ? $"{plan.Cost:N0} of {C.State.Funds:N0} cr" : $"back to the controls at {there.Body}")}{(crew.Length > 0 ? $", aboard {string.Join(", ", crew)}" : "")}");
         if (there is null) foreach (string w in plan.Warnings) Write($"        (hangar) {w}");
         F = there is null ? C.BeginFlight(request) : C.ResumeFlight(name); P = Pilot(F); _comesBack = s.Returns; _measured = ""; _clumsy = _dice.NextDouble() < _clumsiness; _passed.Clear(); _slipped = ""; Listen();
         bool went = s.Go(this); foreach (string line in P.Journal) Write("        - " + line);
         if (!went) { Write($"        - gave up: {T.Condition}, {T.Situation} at {T.BodyName}, {T.AltitudeDatum:N0} m, {T.SurfaceSpeed:N0} m/s, {T.TotalDeltaV:N0} m/s left");
-            foreach (var m in C.ActiveMissions.Where(m => s.Missions.Contains(m.Id) || m == _offer)) foreach (var o in C.Checklist(m.Id).Where(o => o.State != ObjectiveState.Done)) Write($"          still open: {o.Text} [{o.State}] {o.Reading}"); Salvage(); }
+            foreach (var m in C.ActiveMissions.Where(m => s.Missions.Contains(m.Id) || m == _offer)) foreach (var o in C.Checklist(m.Id).Where(o => o.State != ObjectiveState.Done)) Write($"          still open: {o.Text} [{o.State}] {o.Reading}"); if (Lost || T.TotalDeltaV < 100) _spent.Add(name); Salvage(); }
         var preview = C.PreviewEnd(F); int lostBefore = C.Memorial.Count; Listen(); var report = C.EndFlight(F); F = null; Listen();
         var flown = new Flown(Flights.Count + 1, day, act, s.Id, name, there is null ? plan.Cost : 0, Today - day, (C.State.PlayedSeconds - played) / 3600, report.Entry.Outcome, went, _slipped, report.Entry.Missions, C.State.Funds, C.State.Science, crew.Length, C.Memorial.Count - lostBefore);
         Flights.Add(flown);
@@ -213,10 +217,51 @@ internal sealed partial class CareerPlayer
         P.Burn(SasMode.Prograde, () => T.TotalDeltaV < 5); while (!Lost && T.BodyName == moon && F!.Vessel.Mode != VesselMode.Landed) P.Tick();
         for (int i = 0; i < 10; i++) P.Tick(); return true;
     }
-    private bool IntoTheKettle()
+    /// <summary>Lowers the orbit into the air, lets the bell go, lifts the ship out again and rides the bell down.</summary>
+    private bool LetGo()
     {
-        if (!P.Settle("Veil", 200000)) return false;
-        P.Burn(SasMode.Retrograde, () => T.OrbitalSpeed < 150 || T.TotalDeltaV < 5); return P.Coast(() => Finished("into-the-kettle"), 10);
+        var f = F!; if (!P.Fly(TransferPlanner.SetPeriapsis(f.Vessel.Parent, T.Orbit!.Elements, f.Clock, f.Clock.CurrentSeconds + 400, 30000))) return false;
+        string bell = f.Active.VesselName; string? ship = null; var before = f.Crafts.Select(c => c.VesselName).ToHashSet();
+        while (ship is null && f.Active.Loadout.HasNextStage) { f.Stage(); for (int i = 0; i < 50; i++) P.Tick(); ship = f.Crafts.FirstOrDefault(c => !c.IsDebris && !before.Contains(c.VesselName))?.VesselName; }
+        if (ship is null || !f.SwitchTo(ship)) return false; for (int i = 0; i < 500; i++) P.Tick();
+        if (!P.Fly(TransferPlanner.SetPeriapsis(f.Vessel.Parent, T.Orbit!.Elements, f.Clock, f.Clock.CurrentSeconds + 200, 150000)) || !f.SwitchTo(bell)) return false;
+        f.Controls.Sas = SasMode.Retrograde; if (!P.Coast(() => T.AltitudeDatum < 100000, 50)) return false;
+        f.Controls.Frame = SpeedFrame.Surface; f.Controls.Sas = SasMode.Retrograde; while (!Lost && T.AltitudeDatum > 45000) P.Tick(); f.DeployParachutes();
+        for (int i = 0; i < 4000 * 50 && !Lost && !Finished("into-the-kettle"); i++) P.Tick();
+        for (int i = 0; i < 4000 * 50 && !Lost && f.Vessel.Mode != VesselMode.Landed; i++) P.Tick();
+        return Finished("into-the-kettle");
+    }
+    /// <summary>From one world to the next with what is left: on the first day that is not too dear.</summary>
+    private bool OnTo(string planet, double pass)
+    {
+        var f = F!; var here = f.Vessel.Parent; var orbit = T.Orbit!.Elements; var at = OrbitalMechanics.ToStateVectors(orbit, f.Clock.CurrentSeconds);
+        var days = TransferPlanner.Calendar(here, f.System[planet], f.Clock.CurrentSeconds, 4, orbit.SemiMajorAxis, Vec3d.Cross(at.Position, at.Velocity).Normalized());
+        if (days?.Windows.FirstOrDefault(w => w.EjectionDeltaV < T.TotalDeltaV - 80) is not { } day) { P.Journal.Add($"no day to leave {here.Name} for {planet} with {T.TotalDeltaV:0} m/s"); return false; }
+        if (!P.Fly(TransferPlanner.Eject(here, orbit, f.Clock, f.System[planet], day, pass)) || !P.Until("Sun")) return false;
+        return P.Steer(planet, pass);
+    }
+    /// <summary>A low pass, a burn at the bottom of it, and what is left of the speed becomes an orbit.</summary>
+    private bool Stay(string body, double low, double high)
+    {
+        for (int n = 0; n < 3 && Math.Abs(T.Orbit!.PeriapsisAltitude - low) > Math.Max(2000, .1 * low); n++) if (!P.Fly(TransferPlanner.SetPeriapsis(F!.Vessel.Parent, T.Orbit.Elements, F.Clock, F.Clock.CurrentSeconds + 400, low))) return false;
+        return T.BodyName == body && P.Fly(TransferPlanner.Capture(F!.Vessel.Parent, T.Orbit!.Elements, F.Clock, high));
+    }
+    private bool ToCrumb()
+    {
+        // The larger piece hardly pulls at all, so a pass is a matter of being there when it is. What the first burn misses the next one is shorter for.
+        for (int n = 0; n < 4 && !Lost && !Finished("crumb") && TransferPlanner.Next(F!, "Crumb", 50000) is { } burn; n++)
+        { if (!P.Fly(burn)) return false; double by = (burn.ArrivalSeconds ?? F!.Clock.CurrentSeconds) + 1800; P.Coast(() => Finished("crumb") || F!.Clock.CurrentSeconds > by, 1000); }
+        return Finished("crumb");
+    }
+    private string? Scales => C.State.Vessels.Values.FirstOrDefault(v => v.Name.StartsWith("Steelyard", StringComparison.Ordinal) && v.Body == "Terra")?.Name;
+    /// <summary>Finds the scales, puts its forehead against them and leans until they are on their way.</summary>
+    private bool Push()
+    {
+        var f = F!; string scales = Scales!; using (var desk = new TripDesk()) if (!P.Meet(desk, scales)) return false;
+        if (!P.Dock(scales)) return false; Reload(); f = F!; f.Controls.Rcs = true;
+        if (!P.Fly(TransferPlanner.Next(f, "Sable", 1e6)) || !P.Leave("door") || !f.SwitchTo(scales) || !P.Until("Sun")) return false;
+        for (int n = 0; n < 2 && TransferPlanner.Next(f, "Sable", 1e6) is { DeltaV: > .3 } trim; n++) if (!P.Fly(trim)) return false;
+        return P.Until("Sable") && Settled("past-the-last-light");
     }
     private bool Album()
     {

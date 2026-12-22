@@ -14,7 +14,7 @@ namespace Game.Tests;
 internal sealed partial class CareerPlayer
 {
     private const double Day = Units.DaySeconds;
-    private readonly ContentDatabase _content; private readonly Random _dice; private readonly double _clumsiness; private readonly string _answer;
+    private readonly ContentDatabase _content; private readonly Random _dice; private readonly double _clumsiness; private readonly string[] _answers;
     /// <summary>How often each line was heard. A real player stops reading at the third time.</summary>
     internal readonly Dictionary<string, int> Heard = new(StringComparer.Ordinal);
     internal Campaign C { get; private set; }
@@ -28,11 +28,11 @@ internal sealed partial class CareerPlayer
     internal sealed record Flown(int Number, double Day, int Act, string Sortie, string Craft, double Cost, double Days, double Hours, FlightOutcome Outcome, bool Went,
         string Blunder, string[] Missions, double Funds, double Science, int Crew, int Lost);
 
-    /// <param name="answer">Which of the three pages is signed in the last act.</param>
-    /// <param name="clumsiness">Share of flights on which something goes wrong at the controls.</param>
+    /// <param name="answer">Which of the three pages is signed in the last act, and after it whatever else this player has a mind to, by the ids of the choices.</param>
+    /// <param name="clumsiness">Share of flights on which something goes wrong at the controls. Whoever makes mistakes does not try to dock, either.</param>
     internal CareerPlayer(ContentDatabase content, string answer = "push-luna", ulong seed = 7, double clumsiness = 0, string? saved = null)
     {
-        _content = content; _answer = answer; _clumsiness = clumsiness; _dice = new((int)seed * 31 + 5); C = saved is null ? Campaign.New(content, seed) : Campaign.Load(content, saved, out _); C.Noticed += OnNotice; Listen();
+        _content = content; _answers = answer.Split(' '); _clumsiness = clumsiness; _dice = new((int)seed * 31 + 5); C = saved is null ? Campaign.New(content, seed) : Campaign.Load(content, saved, out _); C.Noticed += OnNotice; Listen();
     }
 
     internal double Today => C.State.TimeSeconds / Day;
@@ -76,9 +76,17 @@ internal sealed partial class CareerPlayer
     {
         foreach (var m in C.ActiveMissions.Where(m => m.Choices.Count > 0).ToArray())
         {
-            var open = m.Choices.Where(C.IsOpen).ToArray(); var choice = open.FirstOrDefault(o => o.Id == _answer) ?? (m.Id == "the-roof" && C.State.Funds < 150000 ? open[0] : m.Id == "the-roof" ? open[^1] : open[0]);
-            Write($"  DECIDES {m.Title}: {choice.Label}"); C.Choose(m.Id, choice.Id); Listen();
+            var open = m.Choices.Where(C.IsOpen).ToArray(); var wish = m.Choices.FirstOrDefault(c => _answers.Contains(c.Id)); bool keeps = C.DueDate(m) is null;
+            if (m.Id == "the-roof") wish = m.Choices[C.State.Funds < 150000 ? 0 : 1];
+            // What has no date on it is left until it can be had without going short of the next rocket. The rest is settled with what there is.
+            if (wish is null || !open.Contains(wish) || keeps && !Spare(wish)) { if (keeps && m.Choices.Any(c => c.When is not null)) continue; wish = open.LastOrDefault(Spare) ?? open[^1]; }
+            Write($"  DECIDES {m.Title}: {wish.Label}"); C.Choose(m.Id, wish.Id); Listen();
         }
+    }
+    private bool Spare(ChoiceDefinition choice)
+    {
+        double Takes(string what) => -(choice.Actions ?? []).Where(a => a.Type == what && a.Amount < 0).Sum(a => a.Amount);
+        return C.State.Funds - Takes("addFunds") >= (C.State.Act < 4 ? 50000 : 12000) && (Takes("addScience") is var science && science <= 0 || C.State.Science - science >= Wanted().Sum(w => C.Content.Tech[w].Cost));
     }
 
     /// <summary>Takes the story as it comes, and paid work only when there is a craft for it.</summary>
@@ -138,7 +146,7 @@ internal sealed partial class CareerPlayer
         foreach (var s in Sorties)
         {
             if (!s.Wants(this) || s.From(this) > C.State.TimeSeconds || s.Draw(this) is not { } design) continue;
-            if (C.State.Vessels.Values.Any(s.Waiting)) return (s, design);
+            if (Ready(s) is not null) return (s, design);
             if (!Buildable(design) || !Affordable(design) || !Staffed(s) || !Affordable(design)) continue;
             return (s, design);
         }
@@ -154,6 +162,9 @@ internal sealed partial class CareerPlayer
         return null;
     }
     private Mission? _offer;
+    /// <summary>Craft that have nothing left to fly with.</summary>
+    private readonly HashSet<string> _spent = new(StringComparer.Ordinal);
+    private VesselRecord? Ready(Sortie s) => C.State.Vessels.Values.FirstOrDefault(v => s.Waiting(v) && !_spent.Contains(v.Name));
 
     private bool Staffed(Sortie s)
     {

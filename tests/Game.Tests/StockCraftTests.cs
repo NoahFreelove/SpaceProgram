@@ -20,7 +20,7 @@ public class StockCraftTests
     [Fact]
     public void EveryStockCraftIsReadyToFlyAsDelivered()
     {
-        var designs = Game.Core.Vehicles.PartCatalog.StockCrafts(TestWorld.Content); Assert.Equal(18, designs.Count);
+        var designs = Game.Core.Vehicles.PartCatalog.StockCrafts(TestWorld.Content); Assert.Equal(21, designs.Count);
         foreach (var design in designs)
         {
             var compiled = DesignCompiler.Compile(design, CraftDesignTests.Catalog); Assert.True(compiled.CanFly, design.Name);

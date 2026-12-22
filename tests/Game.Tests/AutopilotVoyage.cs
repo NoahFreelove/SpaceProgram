@@ -48,7 +48,11 @@ internal sealed partial class Autopilot
     internal bool Voyage(string planet, double pass, double? arriveBy = null)
     {
         string home = T.BodyName; if (!Fly(TransferPlanner.Next(flight, planet, pass, arriveBy)) || !Until(flight.System[home].Parent!.Name)) return false;
-        var orbit = flight.System[planet];
+        return Steer(planet, pass);
+    }
+    /// <summary>The rest of the way, once the craft is on its own round the Sun.</summary>
+    internal bool Steer(string planet, double pass)
+    {
         for (int n = 0; n < 2; n++)
         {
             // The first correction early, while it is cheap; the second late, when it is exact.
