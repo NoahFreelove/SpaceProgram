@@ -21,6 +21,9 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Game.Craft/Game.Craft.csproj" />
+    <Project Path="src/Game.Client/Game.Client.csproj" />
+    <Project Path="src/Game.Core/Game.Core.csproj" />
+    <Project Path="src/Game.Rendering/Game.Rendering.csproj" />
     <Project Path="src/Engine.Core/Engine.Core.csproj" />
     <Project Path="src/Engine.Platform/Engine.Platform.csproj" />
     <Project Path="src/Engine.Rendering/Engine.Rendering.csproj" />
@@ -28,6 +31,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Engine.Core.Tests/Engine.Core.Tests.csproj" />
+    <Project Path="tests/Game.Tests/Game.Tests.csproj" />
     <Project Path="tests/Engine.Platform.Tests/Engine.Platform.Tests.csproj" />
     <Project Path="tests/Engine.Rendering.Tests/Engine.Rendering.Tests.csproj" />
     <Project Path="tests/Engine.Sim.Tests/Engine.Sim.Tests.csproj" />

@@ -3,9 +3,10 @@ using System;
 namespace Game.Craft;
 
 // Shared physical envelope for ports, mass approximation and procedural models.
-internal static class PartDimensions
+/// <summary>Shared physical envelope for ports, mass approximation and models.</summary>
+public static class PartDimensions
 {
-    internal static double Height(PartDefinition part)
+    public static double Height(PartDefinition part)
     {
         double diameter = Math.Max(PartRules.Diameter(part.Top), PartRules.Diameter(part.Bottom));
         return diameter * (part.Kind switch {

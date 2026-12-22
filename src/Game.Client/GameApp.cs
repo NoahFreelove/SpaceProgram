@@ -1,0 +1,127 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Numerics;
+using Engine.Platform;
+using Engine.Rendering;
+using Game.Client.Audio;
+using Game.Client.Capture;
+using Game.Client.Screens;
+using Game.Core.Content;
+using Game.Core.Vehicles;
+using Game.Rendering;
+using ImGuiNET;
+using Silk.NET.Input;
+using Silk.NET.OpenGL;
+
+namespace Game.Client;
+
+/// <summary>One full-window state of the game: menu, hangar, flight...</summary>
+internal interface IScreen : IDisposable
+{
+    /// <summary>50 Hz simulation step.</summary>
+    void FixedTick() { }
+    /// <summary>Once per rendered frame, before drawing.</summary>
+    void Update(double frameSeconds) { }
+    /// <summary>Draws 3D content, including BeginFrame/EndFrame on the renderer.</summary>
+    void Render(double alpha);
+    /// <summary>Builds ImGui windows and overlay drawing on top of the scene.</summary>
+    void DrawUi(double frameSeconds) { }
+    void KeyDown(Key key) { }
+    /// <summary>False while hidden under another screen that should not run it.</summary>
+    void IDisposable.Dispose() { }
+}
+
+/// <summary>Everything screens share.</summary>
+internal sealed class GameServices
+{
+    public required GameApp App { get; init; }
+    public required ContentDatabase Content { get; init; }
+    public required GameSettings Settings { get; init; }
+    public required PartCatalog Parts { get; init; }
+    public required SceneRenderer Renderer { get; init; }
+    public required ImGuiOverlay Ui { get; init; }
+    public required GameAudio Audio { get; init; }
+    public required IInputContext Input { get; init; }
+    public bool IsCapture { get; init; }
+    /// <summary>True when ImGui is not using the keyboard, so held keys mean flight input.</summary>
+    public bool KeyHeld(Key key) => !ImGui.GetIO().WantTextInput && Input.Keyboards.Count > 0 && Input.Keyboards[0].IsKeyPressed(key);
+    public bool PointerFree => !ImGui.GetIO().WantCaptureMouse;
+}
+
+internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture) : IEngineApp
+{
+    private GameServices _services = null!;
+    private IPlatformContext _context = null!;
+    private IScreen _screen = null!;
+    private IScreen? _next;
+    private double _delta = 1.0 / 60;
+    private int _captureFrame;
+    internal int ExitCode { get; private set; }
+
+    public double FixedDeltaTime => Game.Core.Flight.FlightSession.TickSeconds;
+
+    public void Initialize(IPlatformContext context)
+    {
+        _context = context;
+        var size = context.Window!.FramebufferSize;
+        var renderer = new SceneRenderer(context.Gl!, size.X, size.Y);
+        context.Window.FramebufferResize += s => { if (s.X > 0 && s.Y > 0) renderer.Resize(s.X, s.Y); };
+        var ui = new ImGuiOverlay(context.Gl!, context.Window, context.Input!);
+        Ui.Theme.Apply(settings);
+        _services = new()
+        {
+            App = this, Content = content, Settings = settings, Parts = new(content), Renderer = renderer, Ui = ui,
+            Audio = new(content, settings, silent: capture is not null), Input = context.Input!, IsCapture = capture is not null,
+        };
+        foreach (var keyboard in context.Input!.Keyboards)
+            keyboard.KeyDown += (_, key, _) => { if (!ImGui.GetIO().WantTextInput) _screen.KeyDown(key); };
+        _screen = capture is null ? new MainMenuScreen(_services) : capture.Scene.Create(_services);
+    }
+
+    /// <summary>Replaces the current screen before the next frame.</summary>
+    internal void Show(IScreen screen) { _next?.Dispose(); _next = screen; }
+    internal void Exit() => loop.RequestExit();
+
+    public void FixedTick() { if (capture is null) _screen.FixedTick(); }
+
+    public void FrameUpdate(double delta)
+    {
+        if (_next is not null) { _screen.Dispose(); _screen = _next; _next = null; }
+        _delta = capture is null ? Math.Min(delta, .1) : 1.0 / 60;
+        if (capture is not null) capture.Scene.Step?.Invoke(_screen, _captureFrame);
+        _screen.Update(_delta);
+        _services.Audio.Update(_delta);
+    }
+
+    public void Render(double alpha)
+    {
+        _screen.Render(capture is null ? alpha : 1);
+        _services.Ui.BeginFrame(_delta);
+        _screen.DrawUi(_delta);
+        _services.Ui.Render();
+        if (capture is not null && ++_captureFrame >= capture.Scene.Frames) { SaveCapture(capture.Output); Exit(); }
+    }
+
+    private void SaveCapture(string path)
+    {
+        var gl = _context.Gl!; var size = _context.Window!.FramebufferSize;
+        var pixels = new byte[size.X * size.Y * 4];
+        gl.ReadBuffer(ReadBufferMode.Back); gl.PixelStore(PixelStoreParameter.PackAlignment, 1);
+        gl.ReadPixels<byte>(0, 0, (uint)size.X, (uint)size.Y, PixelFormat.Rgba, PixelType.UnsignedByte, pixels.AsSpan());
+        var error = gl.GetError();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        // Captures are written at the logical window size so scaled desktops give the same image.
+        var (w, h, rgb) = PngEncoder.FlipAndReduce(pixels, size.X, size.Y, _context.Window.Size.X);
+        File.WriteAllBytes(path, PngEncoder.Encode(w, h, rgb));
+        Console.WriteLine($"{capture!.Scene.Name}: {w}x{h} -> {path} (GL {error})");
+        if (error != GLEnum.NoError) ExitCode = 1;
+    }
+
+    public void Shutdown()
+    {
+        _next?.Dispose(); _screen?.Dispose();
+        if (_services is null) return;
+        _services.Audio.Dispose(); _services.Ui.Dispose(); _services.Renderer.Dispose();
+    }
+}

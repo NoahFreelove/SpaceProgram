@@ -1,0 +1,45 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using Engine.Platform;
+using Game.Client.Capture;
+using Game.Core.Content;
+
+namespace Game.Client;
+
+internal static class Program
+{
+    private const string Usage = """
+        SpaceProgram [options]
+          --mods <dir>                 Also load content packs from this directory.
+          --windowed <W>x<H>           Window size (default 1600x900).
+          --list-scenes                Print the names usable with --capture.
+          --capture <scene> <out.png>  Render a scripted scene off-screen and exit.
+        """;
+
+    private static int Main(string[] args)
+    {
+        CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; string? scene = null, output = null;
+        for (int i = 0; i < args.Length; i++)
+            switch (args[i])
+            {
+                case "--mods" when i + 1 < args.Length: mods.Add(Path.GetFullPath(args[++i])); break;
+                case "--windowed" when i + 1 < args.Length:
+                    var size = args[++i].Split('x'); width = int.Parse(size[0]); height = int.Parse(size[1]); break;
+                case "--list-scenes": foreach (string name in CaptureScenes.All.Keys.Order()) Console.WriteLine(name); return 0;
+                case "--capture" when i + 2 < args.Length: scene = args[++i]; output = Path.GetFullPath(args[++i]); break;
+                default: Console.WriteLine(Usage); return args[i] is "-h" or "--help" ? 0 : 2;
+            }
+        // A capture must look the same on every machine, so it ignores installed mods and settings.
+        var content = ContentDatabase.LoadDefault(scene is null ? mods.ToArray() : mods.Skip(1).ToArray());
+        foreach (var issue in content.Issues) Console.Error.WriteLine($"[{issue.PackId}] {issue.Path}: {issue.Message}");
+        if (scene is not null && !CaptureScenes.All.ContainsKey(scene)) { Console.Error.WriteLine($"Unknown scene '{scene}'. Try --list-scenes."); return 2; }
+        var loop = new WindowLoop(new(Title: "Space Program", Width: width, Height: height, VSync: scene is null, Visible: scene is null));
+        var app = new GameApp(loop, content, scene is null ? GameSettings.Load() : new GameSettings(), scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!));
+        loop.Run(app);
+        return app.ExitCode;
+    }
+}

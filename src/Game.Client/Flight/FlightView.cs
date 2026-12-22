@@ -1,0 +1,55 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Engine.Core;
+using Engine.Sim;
+using Game.Core.Flight;
+using Game.Client.Visuals;
+using Game.Rendering;
+
+namespace Game.Client.Flight;
+
+/// <summary>Translates a flight session into renderer submissions: bodies, vehicles and effects.</summary>
+internal sealed class FlightView(GameServices services) : IDisposable
+{
+    private readonly CraftVisuals _craft = new(services);
+    private readonly Dictionary<string, PlanetAppearance> _appearance = new(StringComparer.Ordinal);
+
+    internal void Draw(FlightSession session, FlightCamera camera, double alpha, bool map)
+    {
+        double time = session.Clock.CurrentSeconds; var renderer = services.Renderer;
+        var sun = session.System.Root;
+        renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time));
+        foreach (var body in session.System.Bodies) DrawBody(session, body, time);
+        if (!map)
+        {
+            foreach (var craft in session.Crafts) _craft.Draw(session, craft, camera, alpha);
+        }
+    }
+    internal void Finish() => services.Renderer.EndFrame();
+
+    /// <summary>Craft centre of mass for rendering: interpolated between ticks while integrating.</summary>
+    internal static Vec3d RenderPosition(FlightSession session, Vessel vessel, double alpha)
+    {
+        double time = session.Clock.CurrentSeconds;
+        return vessel.Mode == VesselMode.Physics ? vessel.Parent.AbsolutePosition(time) + vessel.PhysicsPosition : vessel.AbsolutePosition(time);
+    }
+
+    internal PlanetAppearance AppearanceOf(CelestialBody body)
+    {
+        if (_appearance.TryGetValue(body.Name, out var known)) return known;
+        string id = body.Name.ToLowerInvariant();
+        return _appearance[body.Name] = services.Content.Find("planets", id) is not null ? services.Content.Get<PlanetAppearance>("planets", id)
+            : body.Parent is null ? new() { Id = id, Kind = PlanetKind.Star }
+            : body.Atmosphere is not null ? new() { Id = id, Ocean = new([.1f, .35f, .45f], [.03f, .12f, .28f]) } : new() { Id = id, MidColor = [.42f, .41f, .4f] };
+    }
+
+    private void DrawBody(FlightSession session, CelestialBody body, double time)
+    {
+        double amplitude = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0) + body.Craters.Sum(c => c.DepthMeters + c.RimHeightMeters);
+        services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius,
+            AppearanceOf(body), amplitude == 0 ? null : d => body.SurfaceRadiusAt(d) - body.Radius, amplitude, session.Bodies.Generation));
+    }
+    public void Dispose() => _craft.Dispose();
+}

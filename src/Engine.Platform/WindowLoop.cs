@@ -14,7 +14,8 @@ public sealed record WindowLoopOptions(
     int Width = 1600,
     int Height = 900,
     bool VSync = true,
-    int MaxTicksPerFrame = 8);
+    int MaxTicksPerFrame = 8,
+    bool Visible = true);
 
 /// <summary>
 /// The windowed main loop: owns the Silk.NET window, the GL context, input,
@@ -59,6 +60,7 @@ public sealed class WindowLoop
             Title = _options.Title,
             Size = new Vector2D<int>(_options.Width, _options.Height),
             VSync = _options.VSync,
+            IsVisible = _options.Visible,
             API = new GraphicsAPI(
                 ContextAPI.OpenGL, ContextProfile.Core, ContextFlags.ForwardCompatible,
                 new APIVersion(4, 6)),

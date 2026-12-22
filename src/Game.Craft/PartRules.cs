@@ -1,10 +1,11 @@
 using System;
 using System.IO;
 namespace Game.Craft;
-internal static class PartRules
+/// <summary>Size-class diameters and definition validation.</summary>
+public static class PartRules
 {
-    internal static double Diameter(PartSize size) => size switch { PartSize.XS => .625, PartSize.S => 1.25, PartSize.M => 2.5, PartSize.L => 3.75, PartSize.XL => 5, _ => throw new InvalidDataException("Unknown size.") };
-    internal static void Validate(PartDefinition p)
+    public static double Diameter(PartSize size) => size switch { PartSize.XS => .625, PartSize.S => 1.25, PartSize.M => 2.5, PartSize.L => 3.75, PartSize.XL => 5, _ => throw new InvalidDataException("Unknown size.") };
+    public static void Validate(PartDefinition p)
     {
         if (p is null || string.IsNullOrWhiteSpace(p.Id) || string.IsNullOrWhiteSpace(p.Name) || !Enum.IsDefined(p.Kind) ||
             !Enum.IsDefined(p.Top) || !Enum.IsDefined(p.Bottom) || !Enum.IsDefined(p.Role) || !double.IsFinite(p.DryMassKg) || p.DryMassKg <= 0 ||

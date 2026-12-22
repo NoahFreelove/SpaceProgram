@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Headless game rules: content packs, flight, campaign. No GL, no window, no wall clock. -->
+  <ItemGroup>
+    <ProjectReference Include="../Engine.Core/Engine.Core.csproj" />
+    <ProjectReference Include="../Engine.Sim/Engine.Sim.csproj" />
+    <ProjectReference Include="../Game.Craft/Game.Craft.csproj" />
+    <InternalsVisibleTo Include="Game.Tests" />
+  </ItemGroup>
+</Project>

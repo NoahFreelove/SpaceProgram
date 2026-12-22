@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The game's scene renderer. The demos keep using ForwardRenderer unchanged. -->
+  <PropertyGroup><AllowUnsafeBlocks>true</AllowUnsafeBlocks></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Engine.Core/Engine.Core.csproj" />
+    <ProjectReference Include="../Engine.Rendering/Engine.Rendering.csproj" />
+    <InternalsVisibleTo Include="Game.Tests" />
+  </ItemGroup>
+</Project>

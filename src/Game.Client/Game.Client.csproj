@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>SpaceProgram</AssemblyName>
+    <RootNamespace>Game.Client</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Engine.Platform/Engine.Platform.csproj" />
+    <ProjectReference Include="../Game.Core/Game.Core.csproj" />
+    <ProjectReference Include="../Game.Rendering/Game.Rendering.csproj" />
+    <InternalsVisibleTo Include="Game.Tests" />
+  </ItemGroup>
+  <!-- A published build carries its content beside the binary; development reads the repository copy. -->
+  <Target Name="PublishContent" AfterTargets="Publish">
+    <ItemGroup><GameContent Include="$(MSBuildThisFileDirectory)../../content/**/*" /></ItemGroup>
+    <Copy SourceFiles="@(GameContent)" DestinationFiles="@(GameContent->'$(PublishDir)content/%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

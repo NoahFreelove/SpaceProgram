@@ -290,3 +290,21 @@ For this bounded work the contractor may settle and record the necessary public
 interface additions without another approval round. Visual acceptance is no longer
 a completion gate for these phases; automated numerical and integration checks
 remain required. Precision, deterministic state and controller ownership still apply.
+
+## Amendment 2026-12-22 — Game development on delegated judgement
+
+Noah asked for the game to be continued toward its vision (extensible, moddable,
+Linux-first, with universe events) by polishing graphics, simulation, sound,
+gameplay and story, explicitly **not** following the planning framework above.
+`docs/GAME-DIRECTION.md` is now the plan of record. For this work:
+
+- **Lifted:** the phase plan and per-phase deliverables; interface-approval and
+  user-acceptance gates (Invariants 9 and 11, Workflow contract); Invariant 10;
+  the reservation of game-layer work for Noah; and the out-of-scope entries for
+  rendering (HDR, post-processing, shadows, richer materials), editors and mods.
+- **Kept, because the game depends on them:** Invariants 1–8, C# only, the fixed
+  stack, tests for simulation and rules, bugs become tests first, demos and tests
+  green, small conventional commits.
+- Embedded scripting and mod-supplied assemblies stay out until Noah decides:
+  running third-party code on players' machines is a trust decision, not a polish
+  one. Mods are data.
