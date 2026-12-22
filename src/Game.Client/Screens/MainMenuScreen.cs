@@ -58,7 +58,7 @@ internal sealed class MainMenuScreen : IScreen
         if (Item("New career")) Overlays.Push(new NewCareerOverlay(_careers));
         if (Item("Load game", enabled: _latest is not null || _career is not null)) Overlays.Push(new LoadOverlay(_careers, _saves));
         if (Item("Sandbox")) GameFlow.Hangar(_services);
-        if (Item("Settings")) Overlays.Push(new SettingsOverlay(_services)); if (Item("Mods")) Overlays.Push(new ModsOverlay(_services.Content)); if (Item("Credits")) Overlays.Push(new CreditsOverlay(_services.Content)); if (Item("Quit")) _services.App.Exit();
+        if (Item("Settings")) Overlays.Push(new SettingsOverlay(_services)); if (Item("Mods")) Overlays.Push(new ModsOverlay(_services)); if (Item("Credits")) Overlays.Push(new CreditsOverlay(_services.Content)); if (Item("Quit")) _services.App.Exit();
         Kit.EndPanel();
         string version = "Version " + _services.Content.Packs.First(p => p.Manifest.Id == "core").Manifest.Version; int mods = _services.Content.Packs.Count - 1, problems = _services.Content.Issues.Count; float end = back.Text(Fonts.Small, new(left + 16, screen.Y - 26), mods > 0 ? $"{version} · {mods} {(mods == 1 ? "mod" : "mods")}" : version, Theme.Color(Theme.Dim), new(0, .5f)); if (problems > 0) back.Text(Fonts.Small, new(end + 10, screen.Y - 26), $"{problems} content {(problems == 1 ? "problem" : "problems")}, see Mods", Theme.Color(Theme.Warning), new(0, .5f));
         Overlays.Draw(frameSeconds, true);

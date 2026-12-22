@@ -57,6 +57,7 @@ internal sealed class Fields(JsonObject json, string path, List<string> errors)
 
     internal static string Guess(string word, IEnumerable<string> known)
     {
+        if (word.Length > 60) return "";
         var best = known.Select(k => (k, d: Edits(word.ToLowerInvariant(), k.ToLowerInvariant()))).OrderBy(p => p.d).ThenBy(p => p.k, StringComparer.Ordinal).FirstOrDefault();
         return best.k is not null && best.d <= Math.Max(2, word.Length / 3) ? $" (did you mean \"{best.k}\"?)" : "";
     }

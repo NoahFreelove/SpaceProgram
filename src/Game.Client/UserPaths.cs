@@ -16,6 +16,8 @@ internal static class UserPaths
     internal static string Saves => Path.Combine(Data, "saves");
     internal static string Careers => Path.Combine(Data, "careers");
     internal static string Crafts => Path.Combine(Data, "crafts");
+    /// <summary>See <see cref="StartGuard"/>.</summary>
+    internal static string StartMarker => Path.Combine(Data, "start-with-mods");
     internal static string Settings => Path.Combine(Config, "settings.json");
 
     /// <summary>Writes through a temporary file so a crash cannot leave half a save.</summary>

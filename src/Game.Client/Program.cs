@@ -14,6 +14,7 @@ internal static class Program
     private const string Usage = """
         SpaceProgram [options]
           --mods <dir>                 Also load content packs from this directory.
+          --no-mods                    Leave every mod out, this time only.
           --check-content [dir]        List what is wrong with the mods in this directory (default: your mods folder).
           --windowed <W>x<H>           Window size (default 1600x900).
           --list-scenes                Print the names usable with --capture.
@@ -34,14 +35,15 @@ internal static class Program
     private static int Main(string[] args)
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
-        if (args is ["--render-audio", var what, var wav, ..]) return Audio.AudioRender.Run(ContentDatabase.LoadDefault(args[3..]), what, wav);
+        if (args is ["--render-audio", var what, var wav, ..]) return Audio.AudioRender.Run(PlayableContent.Load(args[3..], GameRules.Create()), what, wav);
         if (args is ["--check-content", .. var folder] && folder.Length < 2) return ContentCheck.Run(folder.FirstOrDefault() ?? UserPaths.Mods, Console.Out);
-        var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; string? scene = null, output = null; bool native = false, systemGpu = false; float uiScale = 0; string? route = null; var quality = GraphicsQuality.High;
+        var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; string? scene = null, output = null; bool native = false, systemGpu = false, noMods = false; float uiScale = 0; string? route = null; var quality = GraphicsQuality.High;
         var rendering = new RenderOptions();
         for (int i = 0; i < args.Length; i++)
             switch (args[i])
             {
                 case "--mods" when i + 1 < args.Length: mods.Add(Path.GetFullPath(args[++i])); break;
+                case "--no-mods": noMods = true; break;
                 case "--windowed" when i + 1 < args.Length:
                     var size = args[++i].Split('x'); width = int.Parse(size[0]); height = int.Parse(size[1]); break;
                 case "--native": native = true; break;
@@ -60,14 +62,28 @@ internal static class Program
         bool scripted = scene is not null || route is not null; var benchmark = route is null ? null : Benchmark.Named(route);
         if (route is not null && benchmark is null) { Console.Error.WriteLine($"Unknown route '{route}'. Routes: all, {string.Join(", ", Benchmark.All.Select(r => r.Name))}."); return 2; }
         // A capture must look the same on every machine, so it ignores installed mods and settings.
-        var content = ContentDatabase.LoadDefault(!scripted ? mods.ToArray() : mods.Skip(1).ToArray());
+        var settings = scripted ? new GameSettings { Graphics = quality } : GameSettings.Load(); if (uiScale > 0) settings.UiScale = uiScale;
+        if (scripted) mods.RemoveAt(0);
+        using var guard = scripted || noMods || !mods.Any(HasFolders) ? null : new StartGuard(UserPaths.StartMarker);
+        var use = noMods ? ModUse.Listed : guard?.Begin() ?? ModUse.All;
+        var content = PlayableContent.Load(use == ModUse.None ? [] : mods, GameRules.Create(),
+            use == ModUse.All ? settings.DisabledMods : [ContentDatabase.EveryMod]);
+        if (content.Packs.Count == 1) guard?.Reached();   // from here on it is not a start with mods
+        if (guard is { LeftOut: true }) Console.Error.WriteLine("The last start with mods did not reach the menu, so this one goes without them.");
         foreach (var issue in content.Issues) Console.Error.WriteLine($"[{issue.PackId}] {issue.Path}: {issue.Message}");
         if (scene is not null && !CaptureScenes.All.ContainsKey(scene)) { Console.Error.WriteLine($"Unknown scene '{scene}'. Try --list-scenes."); return 2; }
-        var settings = scripted ? new GameSettings { Graphics = quality } : GameSettings.Load(); if (uiScale > 0) settings.UiScale = uiScale;
         if (settings.PreferFastGpu && !systemGpu) GpuSelection.PreferFast();
         var loop = new WindowLoop(new(Title: "Space Program", Width: width, Height: height, VSync: !scripted, Visible: !scripted));
-        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native), benchmark, rendering);
+        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native), benchmark, rendering, guard);
         loop.Run(app);
         return app.ExitCode;
+    }
+
+    private static bool HasFolders(string root)
+    {
+        try { return Directory.EnumerateDirectories(root).Any(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 }

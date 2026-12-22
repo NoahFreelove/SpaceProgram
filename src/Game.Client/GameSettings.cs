@@ -33,11 +33,23 @@ internal sealed class GameSettings
     /// <summary>Key bindings that differ from the defaults: action name to key name. See <see cref="KeyMap"/>.</summary>
     public Dictionary<string, string> Bindings { get; set; } = [];
 
-    internal static GameSettings Load()
+    /// <summary>Ids of mods that are installed but not to be used. Read when the game starts.</summary>
+    public List<string> DisabledMods { get; set; } = [];
+    internal bool Uses(string mod) => !DisabledMods.Contains(mod);
+    internal void Use(string mod, bool on) { DisabledMods.RemoveAll(m => m == mod); if (!on) DisabledMods.Add(mod); }
+
+    /// <param name="path">Where the settings are kept; the player's own file when left out.</param>
+    internal static GameSettings Load(string? path = null)
     {
-        try { if (File.Exists(UserPaths.Settings)) return JsonSerializer.Deserialize<GameSettings>(File.ReadAllText(UserPaths.Settings), GameJson.Options) ?? new(); }
+        path ??= UserPaths.Settings;
+        try
+        {
+            if (!File.Exists(path)) return new();
+            var read = JsonSerializer.Deserialize<GameSettings>(File.ReadAllText(path), GameJson.Options) ?? new();
+            read.LearnedHints ??= []; read.Bindings ??= []; read.DisabledMods ??= []; return read;
+        }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Settings ignored: {ex.Message}"); }
         return new();
     }
-    internal void Save() => UserPaths.WriteAtomically(UserPaths.Settings, JsonSerializer.Serialize(this, GameJson.Indented));
+    internal void Save(string? path = null) => UserPaths.WriteAtomically(path ?? UserPaths.Settings, JsonSerializer.Serialize(this, GameJson.Indented));
 }

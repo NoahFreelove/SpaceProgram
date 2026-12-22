@@ -2,7 +2,7 @@
 
 Everything in the game that is not a rule of physics is data in `content/`. The base game is
 itself a content pack called `core`, so a mod can do anything `core` does, in the same way.
-Mods are JSON and assets only. There is no scripting, and no mod can run code on a player's machine.
+Mods are JSON and assets only. There is no scripting, and nothing in a mod is run as a program.
 
 - [Quick start](#quick-start)
 - [How packs work](#how-packs-work)
@@ -49,7 +49,8 @@ my-mod/
 
 A JSON file holds one object with an `id`, or a list of them. Comments and trailing commas are
 allowed. Property names are camelCase. Ids are case-sensitive and unique within a category, so give
-yours a prefix if the word is a common one. Everything is SI: metres, seconds, kilograms, newtons,
+yours a prefix if the word is a common one. They are made of letters, digits, `.`, `-` and `_`, and at
+most 100 of those. Everything is SI: metres, seconds, kilograms, newtons,
 joules, watts, kelvin, radians. The exceptions are latitudes, longitudes and inclinations, which are
 in degrees, and anything with `days` in its name, which counts Terra days of six hours.
 
@@ -67,7 +68,9 @@ in degrees, and anything with `days` in its name, which counts Terra days of six
 }
 ```
 
-`id`, `name` and `version` are required. `dependencies` must be installed, or this mod is disabled.
+`id`, `name` and `version` are required. `core` is the base game's id and nobody else's, and of two mods with
+the same id only the first folder in the alphabet is used. `dependencies` must be installed and switched on,
+or this mod is not loaded.
 `loadAfter` only matters if that mod happens to be there. `format` is 1 and may be left out.
 
 ### Load order and overriding
@@ -115,9 +118,20 @@ so a mod finds out when the thing it was changing has gone.
 Files in `assets` replace each other by path: `assets/sounds/ui.click.wav` in your mod is used
 instead of the core sound with that id.
 
+Some things the game cannot start without: `systems/sol`, `campaign/meridian`, `missions/first-hop` and the
+parts `command-S`, `tank-S`, `gear-S`, `starter-S`, `decoupler-S`, `adapter-S-M`, `tank-M` and `heavy-M`. You
+may patch or replace them, but not remove them, and a change that leaves one of them unusable is undone.
+
+### Switching mods off
+
+The Mods screen has a switch for each mod. It is kept in the settings and takes effect the next time the game
+starts, because everything is loaded once, at the beginning. `--no-mods` leaves every mod out for one run.
+When the game was started with mods and never got as far as the main menu, the next start leaves them out by
+itself, says so, and offers the switches. The start after that tries them again.
+
 ### When something is wrong
 
-A mistake in a mod never stops the game. The broken file or entry is skipped, everything else loads,
+A mistake in a mod does not stop the game. The broken file or entry is skipped, everything else loads,
 and the problem is listed on the Mods screen and printed to the terminal:
 
 ```
@@ -125,15 +139,48 @@ and the problem is listed on the Mods screen and printed to the terminal:
   up-and-over: objectives[0]: unknown property "mn" (did you mean "min"?).
 ```
 
-Unknown properties are errors on purpose, so a typo is never silently ignored. Those checks look at
-one entry at a time. To find references to things that do not exist (a mission for a body nobody has
-defined, a line for a flag nobody sets, a tech node that unlocks no part), run the full check. It
-loads every mod in the folder you name (or one mod, or your own mods folder if you name none), prints
-what it finds file by file, and exits with 1 if there was anything:
+Unknown properties are errors on purpose, so a typo is never silently ignored. When your entry
+replaces or patches one that was there before and the result is refused, the version before yours stays
+in use, and the message says whose that is.
+
+Once everything is loaded, the game starts the flight behind the menu, a launch from the pad and the
+first months of a career without showing them. If that fails, it takes back the change that causes it,
+or leaves out the mod that does. Sounds and recordings are made after the menu appears, so their
+problems reach the Mods screen a moment later.
+
+An event whose encounter cannot be calculated is given up during the flight, and the clock goes on.
+
+One gap is known: a damaged font in `assets/fonts` can still crash the game as it starts.
+
+What the game reports at the start is whatever it had to leave out. To also find what is merely
+pointless (a line for a flag nobody sets, a tech node that unlocks no part, a picture nothing uses), run
+the full check. It loads every mod in the folder you name (or one mod, or your own mods folder if you
+name none), makes every sound, prints what it finds file by file, and exits with 1 if there was anything:
 
 ```sh
 SpaceProgram --check-content examples/mods
 ```
+
+### Limits
+
+Links are not followed, and only ordinary files are read. Every number has a largest value, far above
+what the base game uses, and the message names it when you pass it. These are the ones worth knowing
+before you start:
+
+| What | At most |
+| --- | --- |
+| One mod | 5,000 files and folders, 8 folders deep, 4,000 entries |
+| JSON | 1 MiB a file, 16 MiB a mod, 50,000 values in one entry |
+| Assets | 32 MiB a file, 256 MiB a mod |
+| Lists and texts | 10,000 items, 20,000 characters |
+| A part | 200 m in any direction, 10,000 t dry, 100,000 t of fuel |
+| A craft | 500 parts, 200 stages |
+| A system | 500 bodies, 100 launch sites |
+| An event set | 256 events |
+| A sound | 30 seconds, 8 variants, 16 layers; a layer has 1,000 repeats, 64 partials and 16 filters |
+| A recording | 10 minutes, 8,000 to 192,000 samples a second |
+| All sounds of a mod | 256 MiB once made |
+| A piece of music | 512 bars of chords, 32 parts, 1,000 phrases |
 
 ## Tutorial: Homing Pigeons
 

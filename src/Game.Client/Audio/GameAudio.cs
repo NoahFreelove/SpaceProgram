@@ -72,7 +72,7 @@ internal sealed class GameAudio : IDisposable
         foreach (var mood in _content.All<MusicDefinition>("music")) library[mood.Id] = mood;
         foreach (var mood in library.Values.ToArray())
             try { mood.Validate(name => MusicPlayer.Phrase(library, mood, name)); }
-            catch (InvalidDataException ex) { library.Remove(mood.Id); _content.ReportIssue(_content.Find("music", mood.Id)!, ex.Message); }
+            catch (Exception ex) { library.Remove(mood.Id); _content.ReportIssue(_content.Find("music", mood.Id)!, ex.Message); }
         _music.Library = library;
     }
 

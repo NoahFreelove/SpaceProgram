@@ -636,11 +636,12 @@ public sealed partial class SimulationModeController
                 // regardless of the caller's requested partition. A LANDED
                 // vessel is analytic in its body's frame and needs none.
                 if (AnyPhysicsVessel || AnyPhysicsDebris) chunk = Math.Min(chunk, 1);
-                chunk = window.Prepare(checked(_clock.TickCount + chunk)) - _clock.TickCount;
+                try { chunk = window.Prepare(checked(_clock.TickCount + chunk)) - _clock.TickCount; }
+                catch (InvalidOperationException ex) when (_scenarioAbandon?.Invoke(window, ex.Message) == true) { continue; }
                 if (chunk <= 0)
                 {
                     window.DiscardPrepared(); window.DispatchBoundary();
-                    if (!window.IsResolved)
+                    if (!window.IsResolved && _scenarioAbandon?.Invoke(window, "nbody-unresolved-boundary: the encounter has no possible ending.") != true)
                         throw new InvalidOperationException("nbody-unresolved-boundary: resolve the window before advancing.");
                     continue;
                 }
