@@ -12,6 +12,6 @@ public sealed partial class Campaign
     public FlightSession Preview(CraftLoadout craft, string name = "On display", string? site = null)
     {
         var pad = Launcher(new(Content.Database, Content.World, craft, name, site ?? Content.Rules.HomeSite));
-        return Universe.Launch(pad, State.World is { } world ? Universe.Keep(world, []) : null, State.TimeSeconds - State.WorldAt, [], out _);
+        return Universe.Launch(pad, State.World, State.TimeSeconds - State.WorldAt, [], out _, alone: true);
     }
 }

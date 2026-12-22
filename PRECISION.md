@@ -3670,3 +3670,13 @@ Looking along a straight line for at most 100 s missed whatever crossed faster t
   crossing. Slower ones go on as in §77. Debris above 10x stays out of it, as do worlds that pull each other about (n-body windows).
 - 300 random pairs made to meet up to 20,000 s ahead: all found, none late. 24 near misses against a scan every 0.01 s: same answer, moments within 0.02 s.
   About 20 us for each other craft in a tick of 20,000 s (`CrossingTests`).
+
+## §82 — The scan for entries keeps its speed bound on comets and open orbits (2026-12-22)
+
+§18's scan leaves out samples that a bound on both speeds proves empty, but only up to e = 0.9. The Visitor (e = 0.9875) and craft leaving the Sun for good
+were above that, so one probe on a solar orbit took four million position solves (720 ms) each time a world was opened: on a launch, on a load, and ten seconds after coming home.
+
+- The bound, both speeds at periapsis, holds on any conic. What grows with eccentricity is rounding: an error in the mean anomaly reaches the position times up to
+  1 / |1 - e|. The allowance of 1e-9 of the size is multiplied by 0.1 / |1 - e| where that is more than 1, against a worst case of 3e-12 / |1 - e| at 10^4 radians.
+- Within 0.01 of a parabola, for a child beyond e = 0.99, and in n-body windows every sample is still taken. For an open orbit the size is its distance at the ends of the pass.
+- Grid and answers are the same to the bit (`EccentricAndOpenScansMatchOriginal`, 420 pairs against every sample). A world of day 4,848 with 53 craft opens in 47 ms, was 941.

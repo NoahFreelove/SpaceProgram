@@ -43,18 +43,23 @@ internal static class Universe
     /// about up there without being on that list was put there by the world, a rock on its way down for one, and stays.</remarks>
     internal static string Keep(string save, ICollection<string> vessels)
     {
-        var (root, world) = Open(save); var swept = Names(root).Except(vessels).ToHashSet(StringComparer.Ordinal);
+        var (root, world) = Open(save); Sweep(root, world, Names(root).Except(vessels)); return Close(root, world);
+    }
+    private static void Sweep(JsonObject root, JsonObject world, IEnumerable<string> vessels)
+    {
+        var swept = vessels.ToHashSet(StringComparer.Ordinal);
         Remove(root, "crafts", "vesselName", swept.Contains); Remove(world, "Vessels", "Name", swept.Contains);
-        return Close(root, world);
     }
 
     /// <summary>Puts a craft from its own untouched world onto the pad of this one.</summary>
     /// <param name="world">Null for the first launch of a career: the pad's own world becomes the universe.</param>
     /// <param name="due">Event sets to start now. Those that could be started are returned in <paramref name="started"/>.</param>
-    internal static FlightSession Launch(FlightSession pad, string? world, double elapsed, IEnumerable<string> due, out IReadOnlyList<string> started)
+    /// <param name="alone">Leaves every other craft out.</param>
+    internal static FlightSession Launch(FlightSession pad, string? world, double elapsed, IEnumerable<string> due, out IReadOnlyList<string> started, bool alone = false)
     {
         string own = pad.Save(), name = pad.Active.VesselName; var content = pad.Content;
-        var (root, padWorld) = Open(own); var (before, universe) = Open(Keep(world ?? own, world is null ? [] : Names(JsonNode.Parse(world)!.AsObject()).Except([name]).ToArray()));
+        // Late in a career this is more than a megabyte of text, so it is taken apart once.
+        var (root, padWorld) = Open(own); var (before, universe) = Open(world ?? own); Sweep(before, universe, alone || world is null ? Names(before) : [name]);
         var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, pad.World); universe = Written(sim); Forget(before, sim);
         // It arrives exactly as its own world had it: the same place on its path, at a later date.
         var craft = Take(padWorld, "Vessels", "Name", name); var orbit = craft["Orbit"]!; orbit["Epoch"] = (double)orbit["Epoch"]! + (tick - pad.Clock.TickCount) * FlightSession.TickSeconds;
@@ -78,7 +83,7 @@ internal static class Universe
 
     /// <summary>Lets time go by in a stored world with nobody at any controls.</summary>
     /// <param name="flags">Raised first: what the story has said by the time the wait begins.</param>
-    /// <param name="last">What the previous call returned. Late in a career a world takes the better part of a second to open,
+    /// <param name="last">What the previous call returned. Late in a career a world is a megabyte of text,
     /// and time at the desk goes by in small steps, so one that nobody has touched since is not put away and taken out again.</param>
     internal static (Passed World, IReadOnlyList<string> Started) Pass(string world, double elapsed, IEnumerable<string> flags,
         IEnumerable<string> due, ContentDatabase content, WorldDefinition definition, Passed? last)
