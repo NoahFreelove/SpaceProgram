@@ -98,6 +98,10 @@ internal sealed class CentreScene : IDisposable
         _asked = seconds; Follow();
         if (settled && (Behind * FlightSession.TickSeconds > 60 || !ReferenceEquals(_world, _career.State.World))) { Session = Open(); Follow(); }
     }
+    /// <summary>True while the scene is still on its way to the time that was asked for.</summary>
+    internal bool Catching => Behind * FlightSession.TickSeconds > 5;
+    /// <summary>Goes back to the career's own time after somebody has borrowed the scene for another.</summary>
+    internal void Return() { Session = Open(); ShowTime(_career.State.TimeSeconds); }
     private long Behind => (long)((_asked + _spareSeconds) / FlightSession.TickSeconds) - Session.Clock.TickCount;
 
     /// <summary>In short steps: one that runs into two worlds passing close goes on tick by tick, and that is slow.</summary>
@@ -128,10 +132,16 @@ internal sealed class CentreScene : IDisposable
             : sun < .1 ? rising ? "dawn" : "dusk" : sun > .93 ? "midday" : rising ? "morning" : sun > .35 ? "afternoon" : "evening";
     }
     /// <summary>Next time after <paramref name="now"/> at which the sun has just cleared the horizon.</summary>
-    internal double NextMorning(double now, double daySeconds)
+    internal double NextMorning(double now, double daySeconds) => NextSun(now, daySeconds, .12, rising: true);
+    /// <summary>Next time at which the sun passes a height, given as its sine, on the way up or down.</summary>
+    internal double NextSun(double now, double daySeconds, double height, bool rising)
     {
-        const double risen = .12; double step = daySeconds / 180; double before = SunAt(now + step);
-        for (int i = 2; i < 400; i++) { double t = now + step * i, sun = SunAt(t); if (before < risen && sun >= risen) return t; before = sun; }
+        double step = daySeconds / 180, before = SunAt(now + step);
+        for (int i = 2; i < 400; i++)
+        {
+            double t = now + step * i, sun = SunAt(t); if (rising ? before < height && sun >= height : before > height && sun <= height) return t;
+            before = sun;
+        }
         return now + daySeconds;
     }
 
@@ -147,17 +157,32 @@ internal sealed class CentreScene : IDisposable
 
     internal void Draw()
     {
-        var v = Now; double time = Session.Clock.CurrentSeconds; var home = Home;
-        var spin = home.Rotation?.OrientationAt(time) ?? QuatD.Identity; Vec3d centre = home.AbsolutePosition(time);
         // The slow breathing of somebody standing at a window, not of a drone.
-        _camera.Yaw = v.Yaw + Math.Sin(_drift * .043) * .07;
-        _camera.Pitch = v.Pitch + Math.Sin(_drift * .031 + 1) * .012;
-        _camera.Distance = v.Distance * (1 + Math.Sin(_drift * .037) * .02);
-        _camera.Focus = World(v.Focus); _camera.Up = spin.Rotate(_site.BodyFixedDirection); _camera.Axis = home.Rotation?.SpinAxis ?? Vec3d.UnitY;
+        var v = Now; DrawFrom(v with { Yaw = v.Yaw + Math.Sin(_drift * .043) * .07, Pitch = v.Pitch + Math.Sin(_drift * .031 + 1) * .012,
+            Distance = v.Distance * (1 + Math.Sin(_drift * .037) * .02) });
+    }
+
+    /// <summary>Shows the cape from a place somebody has chosen.</summary>
+    /// <param name="aside">Moves the subject to the right by this share of half the window's width.</param>
+    internal void DrawFrom(in Viewpoint v, double aside = 0)
+    {
+        double time = Session.Clock.CurrentSeconds; var home = Home;
+        var spin = home.Rotation?.OrientationAt(time) ?? QuatD.Identity; Vec3d centre = home.AbsolutePosition(time);
+        _camera.Yaw = v.Yaw; _camera.Pitch = v.Pitch; _camera.Distance = v.Distance; _camera.Focus = World(v.Focus); _camera.Up = spin.Rotate(_site.BodyFixedDirection); _camera.Axis = home.Rotation?.SpinAxis ?? Vec3d.UnitY;
+        _camera.Focus -= _camera.Orientation.Rotate(Vec3d.UnitX) * (aside * Aspect * Math.Tan(_camera.FieldOfView / 2) * v.Distance);
         Vec3d eye = _camera.Position - centre, fixedEye = (home.Rotation?.ToBodyFixed(eye, time) ?? eye).Normalized();
         double floor = home.SurfaceRadiusAt(fixedEye) + 2.5;
         if (eye.Length < floor) _camera.Focus += eye.Normalized() * (floor - eye.Length);
         _view.Draw(Session, _camera, 1, false); _view.Finish();
+    }
+
+    private double Aspect => _services.Renderer.Width / (double)Math.Max(1, _services.Renderer.Height);
+    private readonly FlightCamera _free = new();
+    /// <summary>Shows whatever can be seen from a point in space.</summary>
+    internal void DrawFrom(in Framing f)
+    {
+        _free.FieldOfView = f.FieldOfView; _free.Up = f.Up; _free.Axis = f.Look; _free.Yaw = _free.Pitch = 0; _free.Distance = 1; _free.Focus = f.Eye + f.Look;
+        _view.Draw(Session, _free, 1, true); _view.Finish();
     }
 
     private readonly FlightCamera _globe = new() { FieldOfView = .5 }; private (CelestialBody? Body, double Reach) _shown; private double _sunny;
@@ -188,8 +213,7 @@ internal sealed class CentreScene : IDisposable
             }
         }
         _globe.Yaw = _sunny + turn; _globe.Distance = Math.Max(round, body.Radius) / Math.Sin(Math.Atan(size * reach));
-        double aspect = _services.Renderer.Width / (double)Math.Max(1, _services.Renderer.Height); _globe.Focus = at;
-        _globe.Focus -= _globe.Orientation.Rotate(Vec3d.UnitX) * ((centre * 2 - 1) * aspect * reach * _globe.Distance);
+        _globe.Focus = at; _globe.Focus -= _globe.Orientation.Rotate(Vec3d.UnitX) * ((centre * 2 - 1) * Aspect * reach * _globe.Distance);
         _view.Draw(Session, _globe, 1, true); _view.Finish();
     }
 

@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using Engine.Core;
 using Engine.Sim;
+using Game.Client.Screens.Centre;
 using Game.Core.Content;
 using Game.Core.Flight;
 using Xunit;
@@ -104,6 +105,39 @@ public class WorldEventTests
         sky.RunTo(sky.Clock.CurrentSeconds + 3000 * Day);
         string save = SaveGame.Save(sky.System, sky.Clock, sky.Vessels, sky.Bodies); var loaded = SaveGame.Load(save);
         Assert.Equal(save, SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController));
+    }
+
+    /// <summary>The epilogue is read over views of whatever sky a career ends with: a camera inside a world or turned away from its subject shows nothing.</summary>
+    [Theory]
+    [InlineData(null, 0, null)]
+    [InlineData(null, 211.4, null)]
+    [InlineData("strays", 90, null)]
+    [InlineData("visitor", 850, null)]
+    [InlineData("visitor", 850, "luna-pushed")]
+    public void Every_ending_has_something_to_look_at(string? set, double days, string? flag)
+    {
+        Sky sky; if (set is null) { sky = Empty(); sky.RunTo(days * Day); } else sky = Play(set, 0, days, flag);
+        foreach (string? moon in new[] { "Luna", null, "Never Heard Of It" })
+            for (int hour = 0; hour < 12; hour++)
+            {
+                sky.RunTo(sky.Clock.CurrentSeconds + Day * .21); var views = new EndingViews(sky.System, sky.Clock, sky.Bodies.DebrisFields, "Terra", moon);
+                var subject = views.Moon ?? (views.Ring > 0 ? views.Home : views.Piece ?? views.Home); double now = sky.Clock.CurrentSeconds;
+                Assert.Equal(moon == "Luna" && sky.System.Bodies.Any(b => b.Name == "Luna"), views.Moon is not null); Assert.Equal(sky.Bodies.DebrisFields.Count > 0, views.Ring > 0);
+                foreach (double aspect in new[] { 4 / 3.0, 16 / 9.0, 64 / 27.0 }) foreach (double seconds in new[] { 0.0, 30, 300 })
+                {
+                    Seen(views.Luna(seconds, aspect), subject, aspect); Seen(views.Away(seconds, aspect), views.Home, aspect); Whole(views.Ground(seconds, aspect));
+                }
+                void Whole(Framing f)
+                {
+                    Assert.Equal(1, f.Look.Length, 9); Assert.Equal(1, f.Up.Length, 9); Assert.Equal(0, Vec3d.Dot(f.Look, f.Up), 9);
+                    foreach (var body in sky.System.Bodies) Assert.True((f.Eye - body.AbsolutePosition(now)).Length > body.Radius * 1.01, body.Name);
+                }
+                void Seen(Framing f, CelestialBody body, double aspect)
+                {
+                    Whole(f); Vec3d to = body.AbsolutePosition(now) - f.Eye; double ahead = Vec3d.Dot(to, f.Look), half = ahead * Math.Tan(f.FieldOfView / 2);
+                    Assert.True(ahead > 0); Assert.InRange(Vec3d.Dot(to, Vec3d.Cross(f.Look, f.Up)) / half / aspect, .2, .6); Assert.InRange(Vec3d.Dot(to, f.Up) / half, -.5, .5);
+                }
+            }
     }
 
     [Theory]
