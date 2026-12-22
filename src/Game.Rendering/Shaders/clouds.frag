@@ -43,7 +43,7 @@ vec4 cirrus(vec3 origin, vec3 d, bool blocked, float r, out float km) {
     float sheet = textureLod(uCloudNoise, at * vec3(1.0, 3.0, 1.0) / 170.0, max(0.0, lod - 1.5)).a, fibre = textureLod(uCloudNoise, at * vec3(1.0, 9.0, 1.0) / 74.0, max(0.0, lod - 0.5)).a, hair = textureLod(uCloudNoise, (at + bend.zxy * 9.0) * vec3(1.0, 11.0, 1.0) / 23.0, lod + 1.0).a;
     float amount = smoothstep(0.50, 0.74, region + (sheet - 0.5) * 0.5) * smoothstep(0.42, 0.78, sheet * 0.4 + fibre * 0.4 + hair * 0.25); amount *= smoothstep(170.0, 70.0, r < shell ? km : 0.0); if (amount <= 0.002) return vec4(0.0);
     float alpha = 1.0 - exp(-amount * 0.45 / max(0.30, slant)), mu = dot(p, uToSun.xyz) / shell, cosSun = dot(d, uToSun.xyz);
-    vec3 light = sunlightAt(p, 3.0) * (mix(hg(cosSun, 0.80), 0.25, 0.55) * 1.9) + skyIrradiance(mu) * 0.55 * eclipse(p) + uAmbient.rgb; Haze haze = airTo(d, km, 6, 1.0);
+    vec3 light = sunlightAt(p, 3.0) * (mix(hg(cosSun, 0.80), 0.25, 0.55) * 1.9) + skyIrradiance(mu) * 0.55 * eclipse(p) + uAmbient.rgb * 0.4 + moonOn(p / shell, p / shell) * 0.4; Haze haze = airTo(d, km, 6, 1.0);
     return vec4(light * uLight.rgb * uCloudColor.rgb * haze.through * alpha + haze.light * alpha, alpha);
 }
 
@@ -73,7 +73,7 @@ void main() {
             float tau = shade * uClouds.w, extinct = rho * uClouds.w;
             // Successive orders of scattering, each dimmer, softer and deeper reaching.
             vec3 direct = sun * (phase0 * exp(-tau) + phase1 * 0.75 * exp(-tau * 0.28) + 0.25 * 0.62 * exp(-tau * 0.07)) * 1.75 * (1.0 - 0.6 * exp(-extinct * 0.9 - 0.25));
-            vec3 bounce = uGround.rgb * (sun * max(0.0, mu) + sky) * 0.35 * (1.0 - h), source = (direct + (sky * mix(0.45, 1.0, h) + uAmbient.rgb) * 0.8 + bounce) * tint;
+            vec3 bounce = uGround.rgb * (sun * max(0.0, mu) + sky) * 0.35 * (1.0 - h), source = (direct + (sky * mix(0.45, 1.0, h) + uAmbient.rgb * 0.4) * 0.8 + moonOn(p / pr, p / pr) * mix(0.10, 0.45, h) + bounce) * tint;
             float pass = exp(-extinct * walk); light += through * source * (1.0 - pass); weighted += through * (1.0 - pass) * km; weight += through * (1.0 - pass); through *= pass; km += walk;
         }
         if (weight > 0.0) {

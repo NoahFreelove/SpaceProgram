@@ -17,6 +17,8 @@ layout(std140, binding = 1) uniform Body {
     vec4 uGround;        // mean ground colour for bounce light; w = occluder count
     mat4 uWorldToCloud;
     mat4 uBodyToWorld;
+    vec4 uMoon;          // towards the brightest neighbour; w = how much more forward haze scatters blue than red
+    vec4 uMoonLight;     // light arriving from it
 };
 layout(binding = 8) uniform sampler2D uTransmittance;
 layout(binding = 9) uniform sampler2D uMultiScatter;
@@ -73,6 +75,9 @@ vec3 sunlightAt(vec3 p, float softness) {
 
 vec3 skyIrradiance(float sunCos) { float n = float(textureSize(uSkyIrradiance, 0).x); return hasAir() ? textureLod(uSkyIrradiance, vec2((saturate(sunCos * 0.5 + 0.5) * (n - 1.0) + 0.5) / n, 0.5), 0.0).rgb : vec3(0.0); }
 
+// Light from the brightest neighbour on a surface, while that is above the horizon.
+vec3 moonOn(vec3 up, vec3 n) { return uMoonLight.rgb * smoothstep(-0.04, 0.10, dot(up, uMoon.xyz)) * max(0.0, dot(n, uMoon.xyz)); }
+
 struct Haze { vec3 light; vec3 through; };
 
 // Places samples densely around the lowest point of the ray, where nearly all the air is.
@@ -88,7 +93,7 @@ Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, 
     Haze haze = Haze(vec3(0.0), vec3(1.0));
     if (!hasAir() || to <= from) return haze;
     float ground = uCenter.w, cosSun = dot(direction, uToSun.xyz), g = uMieExtinct.w;
-    float rayleigh = 3.0 / 16.0 * (1.0 + cosSun * cosSun), mie = 0.25 * (1.0 - g * g) / pow(max(1e-4, 1.0 + g * g - 2.0 * g * cosSun), 1.5);
+    float rayleigh = 3.0 / 16.0 * (1.0 + cosSun * cosSun); vec3 gs = min(vec3(g) + uMoon.w * vec3(-1.0, -0.1, 1.0), 0.95), mie = 0.25 * (1.0 - gs * gs) / pow(max(vec3(1e-4), 1.0 + gs * gs - 2.0 * gs * cosSun), vec3(1.5));
     float lowest = clamp((-dot(origin, direction) - from) / (to - from), 0.0, 1.0), previous = 0.0;
     bool eclipsed = uGround.w > 0.0; float multiSize = float(textureSize(uMultiScatter, 0).x);
     for (int i = 0; i < steps; i++) {
@@ -105,6 +110,7 @@ Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, 
         haze.light += haze.through * source * (1.0 - pass) / extinct; haze.through *= pass;
     }
     haze.light *= uLight.rgb;
+    haze.light += (1.0 - haze.through) * uMoonLight.rgb * vec3(0.05, 0.08, 0.12) * smoothstep(-0.10, 0.20, dot(normalize(origin), uMoon.xyz));   // the moonlit sky
     return haze;
 }
 

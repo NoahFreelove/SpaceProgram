@@ -25,7 +25,7 @@ public sealed partial class SceneRenderer
     [StructLayout(LayoutKind.Sequential)]
     private struct BodyBlock
     {
-        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld;
+        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Moon, MoonLight;
     }
 
     /// <summary>A submitted body with everything the passes need to know about it this frame.</summary>
@@ -83,7 +83,7 @@ public sealed partial class SceneRenderer
             if (!star && body.Altitude / planet.Radius < closest) { closest = body.Altitude / planet.Radius; _host = body; }
         }
         // Slot 0 describes empty space for scenes without a nearby body.
-        var empty = new BodyBlock { Center = new(0, 0, 1e9f, 0), ToSun = _frame.Sun, Light = new(_frame.SunLight.AsVector3(), 0), Ambient = new(.0035f, .0037f, .0045f, 0), WorldToCloud = Matrix4x4.Identity, BodyToWorld = Matrix4x4.Identity };
+        var empty = new BodyBlock { Center = new(0, 0, 1e9f, 0), ToSun = _frame.Sun, Light = new(_frame.SunLight.AsVector3(), 0), Ambient = new(.0016f, .0019f, .0026f, 0), WorldToCloud = Matrix4x4.Identity, BodyToWorld = Matrix4x4.Identity };
         Store(0, empty);
         foreach (var body in _bodies) Store(body.Slot, Describe(body, eye));
     }
@@ -95,7 +95,7 @@ public sealed partial class SceneRenderer
         var block = new BodyBlock
         {
             Center = new(CameraRelative.ToRenderPosition(planet.Position / 1000, eye / 1000), (float)km), ToSun = new(CameraRelative.ToRenderDirection(toSun), (float)Math.Asin(Math.Min(1, _view.SunRadius / sunDistance))),
-            Light = new(new Vector3((float)SunStrength(sunDistance)), 0), Ambient = new(.0035f, .0037f, .0045f, 0), BodyToWorld = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(planet.Orientation)), WorldToCloud = Matrix4x4.Identity,
+            Light = new(new Vector3((float)SunStrength(sunDistance)), 0), Ambient = new(.0016f, .0019f, .0026f, 0), BodyToWorld = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(planet.Orientation)), WorldToCloud = Matrix4x4.Identity,
         };
         // Planet-relative kilometres lose too much if both ends are rounded first, so subtract in metres.
         var offset = CameraRelative.ToRenderDirection((planet.Position - eye) / 1000); block.Center = new(offset, (float)km); double reach = km;
@@ -112,6 +112,7 @@ public sealed partial class SceneRenderer
             if (along <= 0 || (to - toSun * along).Length > radius + region + along * block.ToSun.W) continue;
             block.Occluder[count++] = new(CameraRelative.ToRenderDirection(to), (float)radius);
         }
+        (block.Moon, block.MoonLight) = Moonlight(body); block.Moon.W = look.Atmosphere?.Aureole ?? 0;
         Vector3 mean = MeanColor(look, body.Altitude); block.Ground = new(mean, count);
         if (look.Clouds is { } clouds)
         {
@@ -124,6 +125,23 @@ public sealed partial class SceneRenderer
         if (look.Rings is { } rings) { block.Ring = new((float)(rings.InnerRadius * km), (float)(rings.OuterRadius * km), rings.Opacity, 1); block.RingColor = new(Color(rings.Color), block.RingColor.W); }
         return block;
     }
+
+    /// <summary>Direction and strength of the light the brightest neighbour throws at a body.</summary>
+    private (Vector4 Direction, Vector4 Light) Moonlight(BodyFrame body)
+    {
+        double best = 0; Vector4 direction = default, light = default;
+        foreach (var other in _bodies)
+        {
+            if (ReferenceEquals(other, body) || other.IsStar) continue;
+            Vec3d to = other.Instance.Position - body.Instance.Position, sun = _view.SunPosition - other.Instance.Position; double distance = to.Length; to /= distance;
+            double glow = Moonlight(other.Instance.Radius / distance, Vec3d.Dot(sun.Normalized(), -to)) * SunStrength(sun.Length); if (glow <= best) continue;
+            best = glow; var color = MeanColor(other.Look, 1e9); direction = new(CameraRelative.ToRenderDirection(to), 0); light = new((Vector3.One * .7f + color / Math.Max(.02f, Math.Max(color.X, Math.Max(color.Y, color.Z))) * .3f) * new Vector3(.80f, .92f, 1.12f) * (float)glow, 0);
+        }
+        return (direction, light);
+    }
+    /// <summary>Light from a neighbour, relative to sunlight. Far stronger than nature, and levelling off, so that a moonlit landing can be flown by eye.</summary>
+    /// <param name="size">Its radius over its distance.</param><param name="phase">Cosine at the neighbour between the sun and the lit body: 1 when full.</param>
+    internal static double Moonlight(double size, double phase) { double lit = (1 + phase) / 2, arriving = size * size * lit * lit; return .036 * arriving / (arriving + 2e-4); }
 
     private static Vector4 Pack(double[] v, double w) => new((float)v[0], (float)v[1], (float)v[2], (float)w);
     private static Vector3 Color(float[] v) => v.Length >= 3 ? new(v[0], v[1], v[2]) : Vector3.One;

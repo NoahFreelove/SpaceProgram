@@ -21,6 +21,7 @@
     "mieScaleHeightMeters": 1600,
     "mieAnisotropy": 0.78,
     "groundHaze": 0.5,
+    "sunsetDepth": 2.5,
     "absorption": [1.4e-06, 3.6e-06, 2e-07]
   },
   "clouds": {

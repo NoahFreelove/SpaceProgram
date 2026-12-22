@@ -98,6 +98,10 @@ public sealed record AtmosphereAppearance(float[] Rayleigh, float Mie = 4e-6f, f
     public float[] Absorption { get; init; } = [0, 0, 0];
     /// <summary>Share of the air's haze laid over the ground, 0..1. Below 1 distant land keeps its colour while the sky and the sunsets keep theirs.</summary>
     public float GroundHaze { get; init; } = 1;
+    /// <summary>Extra air a low sun shines through, as a share of what is there. The horizon of a small world is near, and its sunsets would be pale.</summary>
+    public float SunsetDepth { get; init; }
+    /// <summary>How much more tightly haze scatters blue forward than red, in units of anisotropy. Fine dust does this, and its sunsets are blue.</summary>
+    public float Aureole { get; init; }
 }
 public sealed record CloudAppearance(float Coverage = .5f, float AltitudeMeters = 6000, float[]? Color = null, float WindSpeed = 20);
 /// <param name="InnerRadius">In multiples of the body radius, like <paramref name="OuterRadius"/>.</param>

@@ -115,6 +115,7 @@ internal static partial class CaptureScenes
         yield return Scene("noon", s => Terra(s).Stand(lat, lon, 25, 30, 4, 52, 140));
         yield return Scene("sunset", s => Terra(s).Stand(lat, lon, 40, 270, 6, 2.2, 262));
         yield return Scene("dusk", s => Terra(s).Stand(lat, lon, 40, 270, 10, -4, 262));
+        yield return Scene("moonlight", s => Terra(s).Stand(lat, lon, 25, 30, 4, -40, 270));
         yield return Scene("ascent20", s => Terra(s).Stand(lat, lon, 20000, 90, -12, 38, 150));
         yield return Scene("ascent40", s => Terra(s).Stand(lat, lon, 40000, 90, -14, 30, 160));
         yield return Scene("orbit", s => Terra(s).Stand(lat, lon, 110000, 60, -24, 48, 200));

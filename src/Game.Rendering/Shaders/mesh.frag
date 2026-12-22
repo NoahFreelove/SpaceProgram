@@ -78,6 +78,7 @@ void main() {
     float around = shelter.y * (hasAir() ? 1.0 : mix(0.3, 1.0, shelter.x)); vec3 ambient = environmentDiffuse(n) * around + uAmbient.rgb; float horizon = saturate(1.0 + dot(mirror, normalize(vNormal))); horizon *= horizon;
     color += diffuse * ambient * s.shade + environmentSpecular(mirror, rough) * around * mix(grazing, grazing * 0.75, rough) * horizon * s.shade;
     if (s.coat > 0.0) { float c = (0.04 + 0.96 * pow(1.0 - nv, 5.0)) * s.coat; color = color * (1.0 - c) + environmentSpecular(mirror, 0.12) * c + sun * specular(n, v, l, vec3(0.04), 0.16) * s.coat; }
+    vec3 overhead = normalize(p); color += diffuse * moonOn(overhead, n) + uMoonLight.rgb * smoothstep(0.0, 0.1, dot(overhead, uMoon.xyz)) * specular(n, v, uMoon.xyz, f0, max(rough, 0.2));
     pointLights(vRelative, n, v, diffuse, f0, rough, color);
     color += uEmissive + s.emission + glow(uSurface.w * (1.0 + 0.12 * texture(uGroundNoise, vLocal / 2.1).w));
     if (hasAir() && metres > 150.0) { Haze haze = airTo(view, metres * 0.001, 6, uRingColor.w); color = color * haze.through + haze.light; }

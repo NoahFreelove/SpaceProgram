@@ -9,7 +9,7 @@ vec3 faceDirection(ivec3 p, float size) {
         case 3: return normalize(vec3(c.x, -1, -c.y)); case 4: return normalize(vec3(c.x, -c.y, 1)); default: return normalize(vec3(-c.x, -c.y, -1)); }
 }
 void main() {
-    ivec3 cell = ivec3(gl_GlobalInvocationID); vec3 d = faceDirection(cell, float(imageSize(uTarget).x)), origin = -uCenter.xyz, color = uAmbient.rgb * 0.5;
+    ivec3 cell = ivec3(gl_GlobalInvocationID); vec3 d = faceDirection(cell, float(imageSize(uTarget).x)), origin = -uCenter.xyz, color = uAmbient.rgb * 0.5 + uMoonLight.rgb * 0.10;
     // Never below ground, or the whole lower hemisphere would vanish.
     float r = length(origin); if (r < uCenter.w + 0.002) origin *= (uCenter.w + 0.002) / max(r, 1e-6);
     vec2 ground = hitSphere(origin, d, uCenter.w), air = hasAir() ? hitSphere(origin, d, uLight.w) : vec2(0.0); bool hit = uCenter.w > 0.0 && ground.y >= ground.x && ground.x > 0.0;

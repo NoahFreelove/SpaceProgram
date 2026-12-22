@@ -86,6 +86,9 @@ internal static partial class CaptureScenes
         yield return Ground("rust-canyon", "Rust", -26, 106, 30000, 30, 24, 28);
         yield return Ground("rust-floor", "Rust", -26, 106, 1500, 120, 6, 16);
         yield return Ground("forge-summit", "Forge", 14, 23.5, 40000, 30, 28, 24);
+        yield return Ground("rust-dawn", "Rust", 4, 60, 60, -90, 2, 1.2);
+        yield return Ground("cape-dawn", "Terra", 0, 136.6, 900, -90, 4, 1.5);
+        yield return Ground("luna-night", "Luna", 5, -30, 120, 20, 8, -25);
         yield return Ground("range", "Terra", 2.2, 132.4, 16000, 60, 9, 26);
     }
 }

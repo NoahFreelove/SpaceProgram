@@ -22,6 +22,7 @@ void main() {
     // Light is taken at the top, where the terrain map knows the thing itself.
     vec3 at = root * 0.001 - uCenter.xyz; float sunCos = dot(up, uToSun.xyz); vec2 open = terrainLight(root + up * size * 0.9);
     vSun = sunlightAt(at, 1.0) * uLight.rgb * open.x; if (dot(vSun, vec3(1.0)) > 0.0) vSun *= cloudShadow(at); vSky = (skyIrradiance(sunCos) * eclipse(at) * uLight.rgb + uAmbient.rgb) * open.y + uGround.rgb * uLight.rgb * max(0.0, sunCos) * (hasAir() ? 0.10 : 0.05);
+    vSky += moonOn(up, up) * open.y;
     Haze haze = airTo(normalize(root), length(root) * 0.001, 4, uRingColor.w); vHaze = haze.light; vThrough = haze.through;
     gl_Position = uViewProj * vec4(vRelative, 1.0);
 }

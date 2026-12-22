@@ -184,6 +184,7 @@ void main() {
         float roll = sin(shore * 3.4 + uWaveClock * 21.0 + n3.w * 30.0 + soil.value * 4.0), surf = smoothstep(2.4, 0.2, shore) * smoothstep(0.35, 0.95, roll) + smoothstep(0.35, 0.0, shore);
         float foam = saturate(surf) * smoothstep(0.0, 0.45, soil.value + 0.30) * smoothstep(30.0, 3.0, footprint);
         color = mix(color, vec3(0.75) * (sun * max(0.0, sunCos) + ambient), foam * 0.8);
+        color += water * moonOn(up, n) + uMoonLight.rgb * smoothstep(0.0, 0.1, dot(up, uMoon.xyz)) * min(vec3(12.0), specular(n, v, uMoon.xyz, vec3(0.02), max(rough, 0.13)));
         pointLights(vRelative, n, v, water, vec3(0.02), max(rough, 0.2), color);
     } else {
         float relief = uTerrain.z; vec3 n = body;
@@ -230,6 +231,7 @@ void main() {
             float night = smoothstep(0.05, -0.12, sunCos), people = smoothstep(0.02, 0.30, n2.w + n1.w * 0.6) * smoothstep(0.5, 0.1, share) * smoothstep(1.15, 0.85, latitude) * (1.0 - land.snow) * smoothstep(0.22, 0.45, g.cover.x);
             if (night * people > 0.0) color += cityLights(d, footprint, n3.w) * uFeatures.z * night * people;
         }
+        color += albedo * moonOn(up, normal) * shelter.y;
         pointLights(vRelative, normal, v, albedo, vec3(0.03), 0.8, color);
     }
     oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), 1.0);

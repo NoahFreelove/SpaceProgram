@@ -14,8 +14,9 @@
     "heightMeters": 40000,
     "scaleHeightMeters": 4500,
     "mieScaleHeightMeters": 2600,
-    "mieAnisotropy": 0.66,
+    "mieAnisotropy": 0.6,
     "groundHaze": 0.35,
+    "aureole": 0.15,
     "mieColor": [1, 0.72, 0.44]
   },
   "sandColor": [0.17, 0.073, 0.042],
