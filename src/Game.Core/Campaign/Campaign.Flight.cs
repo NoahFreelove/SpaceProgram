@@ -33,6 +33,8 @@ public sealed record FlightReport(FlightLogEntry Entry, double Refund, double Fr
 public sealed record ExperimentOption(ExperimentDefinition Experiment, string Situation, string Biome, double Value, string Blocked)
 {
     internal string Region { get; init; } = Biome;
+    /// <summary>The job that is waiting for exactly this, or null.</summary>
+    public string? Job { get; init; }
 }
 
 public sealed partial class Campaign
@@ -90,13 +92,18 @@ public sealed partial class Campaign
         if (crew.Count > seats) problems.Add(seats == 0 ? "This craft has no seats." : $"Only {seats} of {crew.Count} crew fit.");
         foreach (string id in crew) if (!State.Crew.TryGetValue(id, out var c)) problems.Add($"Nobody called \"{id}\" works here."); else if (c.Status != CrewStatus.Ready) problems.Add($"{c.Name} is not available.");
         var (_, deltaV) = FlightSession.ComputeDeltaV(craft, 1);
-        foreach (var m in ActiveMissions.Where(m => m.Estimate.DeltaV > deltaV)) warnings.Add($"{m.Title}: about {Units.Speed(m.Estimate.DeltaV)} needed, {Units.Speed(deltaV)} aboard.");
-        foreach (var m in ActiveMissions.Where(m => m.Estimate.Crew > crew.Count)) warnings.Add($"{m.Title}: needs {m.Estimate.Crew} aboard.");
+        // A craft is built for one job. It is only worth a word when it is no use for any, or when a seat it has is empty.
+        bool useful = ActiveMissions.Any(m => m.Choices.Count == 0 && m.Estimate.DeltaV <= deltaV && m.Estimate.Crew <= crew.Count);
+        foreach (var m in ActiveMissions.Where(m => !useful && m.Estimate.DeltaV > deltaV)) warnings.Add($"{m.Title}: about {Units.Speed(m.Estimate.DeltaV)} needed, {Units.Speed(deltaV)} aboard.");
+        foreach (var m in ActiveMissions.Where(m => m.Estimate.Crew > crew.Count && (!useful || m.Estimate.Crew <= seats))) warnings.Add($"{m.Title}: needs {m.Estimate.Crew} aboard.");
         return new(cost, craft.DryMassKg + craft.FuelKg, deltaV, craft.Assembly.Blueprint.Stages.Count + 1, seats, problems, warnings);
     }
 
     /// <summary>A name nobody of ours is using: "Pathfinder", then "Pathfinder 2".</summary>
     public string UnusedName(string name) => Enumerable.Range(1, int.MaxValue).Select(n => n == 1 ? name : $"{name} {n}").First(n => !State.Vessels.ContainsKey(n) && !Content.TakenNames.Contains(n) && State.Log.All(l => l.Vessel != n));
+
+    /// <summary>What the story has called for and nobody has been up there to see begin.</summary>
+    private string[] Due => State.Events.Where(e => e.StartedAt is null).Select(e => e.Id).ToArray();
 
     /// <summary>Pays for a craft, boards the crew and puts it on the pad. Save first if you want to offer a revert.</summary>
     public FlightSession BeginFlight(FlightRequest request)
@@ -104,7 +111,7 @@ public sealed partial class Campaign
         var plan = PlanFlight(request);
         if (!plan.CanLaunch) throw new InvalidOperationException(string.Join(" ", plan.Problems));
         var pad = Launcher(new(Content.Database, Content.World, request.Craft, request.Name, request.Site ?? Content.Rules.HomeSite));
-        var session = Universe.Launch(pad, State.World, State.TimeSeconds - State.WorldAt, State.Events.Where(e => e.StartedAt is null).Select(e => e.Id), out var started);
+        var session = Universe.Launch(pad, State.World, State.TimeSeconds - State.WorldAt, Due, out var started);
         Began(started);
         State.World = null;
         Spend(plan.Cost); State.Count("flights");
@@ -125,7 +132,8 @@ public sealed partial class Campaign
         if (State.Flight is not null) throw new InvalidOperationException($"{State.Flight.Vessel} is still flying.");
         if (!State.Vessels.TryGetValue(vessel, out var left)) throw new ArgumentException($"No craft called \"{vessel}\" is out there.", nameof(vessel));
         if (State.World is null) throw new InvalidOperationException("The world these craft are in was not saved.");
-        var session = Universe.Resume(Content.Database, State.World, left.DockedTo ?? vessel, State.TimeSeconds - State.WorldAt, State.TimeSeconds - left.LaunchedAt);
+        var session = Universe.Resume(Content.Database, Content.World, State.World, left.DockedTo ?? vessel, State.TimeSeconds - State.WorldAt, State.TimeSeconds - left.LaunchedAt, Due, out var started);
+        Began(started);
         // A docked craft is flown from its own seat where it has one, and from the craft it is attached to otherwise.
         if (left.DockedTo is { } host && !session.SwitchTo(vessel) && State.Vessels.TryGetValue(host, out var other)) (vessel, left) = (host, other);
         State.Vessels.Remove(vessel); State.World = null; Regroup(session);
@@ -326,14 +334,20 @@ public sealed partial class Campaign
         {
             string where = e.PerBiome ? biome : Situations.Everywhere, subject = $"{e.Id}/{body.Name}/{situation}/{where}";
             string blocked = t.Condition == HullCondition.Destroyed ? "There is nothing left to measure with."
-                : e.Situations is { } allowed && !allowed.Contains(situation) ? $"Not useful {Situations.Phrase(situation, body.Name)}."
                 : e.NeedsCrew && record.Crew.Length == 0 ? "Needs somebody aboard."
                 : Content.Parts.InstrumentsFor(e.Id) is { Count: > 0 } parts && !session.Active.Loadout.Parts.Any(p => parts.Contains(p.Definition.Id)) ? $"Needs {string.Join(" or ", parts.Select(p => Content.Parts.Catalog[p].Name))} aboard."
                 : e.Instrument is { } i && Content.Parts.AnyMatch(i) && !session.Active.Loadout.Parts.Any(p => Content.Parts.Matches(p.Definition.Id, i)) ? $"Needs {Content.Parts.Describe(i)} aboard."
+                : e.Situations is { } allowed && !allowed.Contains(situation) ? $"Not useful {Situations.Phrase(situation, body.Name)}."
                 : record.Data.Any(d => d.Subject == subject) ? "Already aboard." : "";
-            return new ExperimentOption(e, situation, where, Worth(e, subject, body.Name, situation), blocked) { Region = region };
+            return new ExperimentOption(e, situation, where, Worth(e, subject, body.Name, situation), blocked)
+            { Region = region, Job = blocked == "" ? JobFor(new("", subject, e.Id, body.Name, situation, where, region, 0, 0, "")) : null };
         }).ToArray();
     }
+
+    private string? JobFor(ScienceData reading) => ActiveMissions.FirstOrDefault(m => m.Objectives.Concat(m.Bonus.Select(b => b.Objective)).SelectMany(o => o.Tree())
+        .OfType<ScienceObjective>().Any(o => o.Accepts(reading) && !Record.Data.Any(o.Accepts) && !Met(m, o)))?.Title;
+    private bool Met(Mission mission, Objective o) =>
+        State.Active[mission.Id].Attempts.GetValueOrDefault(mission.AcrossFlights ? "*" : Record.Vessel) is { } slots && slots.Length == mission.Slots && slots[o.Slot].Done;
 
     /// <summary>Runs an experiment; the result stays aboard until transmitted or recovered.</summary>
     public ScienceData PerformScience(FlightSession session, string experimentId)

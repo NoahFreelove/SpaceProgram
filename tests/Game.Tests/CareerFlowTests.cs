@@ -217,6 +217,6 @@ public sealed class CareerFlowTests : IDisposable
         Assert.Equal(820 * Units.DaySeconds, c.DueDate(alongside)!.Value - c.State.TimeSeconds, 0);
         c.State.Funds = alongside.Cost - 1; Assert.False(c.CanAccept("alongside")); Assert.NotNull(career.Do(alongside.Title, () => c.Accept("alongside"))); Assert.DoesNotContain("alongside", c.State.Active.Keys);
         c.State.Funds = alongside.Cost; Assert.Null(career.Do(alongside.Title, () => c.Accept("alongside"))); Assert.Contains(career.Journal.Ledger, l => l.Text == alongside.Title && l.Amount == -alongside.Cost);
-        c.State.Flags["window-flown"] = "true"; c.Changed(); career.Wait(Units.DaySeconds); var goal = Goals.Of(c).Single(g => g.Mission == "closest-approach"); Assert.Contains("836 days", goal.Detail);
+        c.State.Flags["window-flown"] = "true"; c.Changed(); career.Wait(Units.DaySeconds); var goal = Goals.Of(c).Single(g => g.Mission == "closest-approach"); Assert.Contains("831 days", goal.Detail);
     }
 }

@@ -47,6 +47,12 @@ internal sealed class DrawingOffice : Room
     }
     private PartDefinition[] Missing(Sketch s) =>
         s.Craft is null ? [] : s.Craft.Parts.Select(p => p.Definition).DistinctBy(d => d.Id).Where(d => !Campaign.IsPartAvailable(d.Id)).ToArray();
+    /// <summary>What has to be developed first, by the name it has in Research.</summary>
+    private string Awaits(Sketch s)
+    {
+        var wanted = Missing(s).Select(p => Campaign.Content.Parts.ProvidersOf(p.Id) is { Count: > 0 } from ? Campaign.Content.Tech[from[0]].Name : p.Name).Distinct().ToArray();
+        return wanted.Length == 1 ? $"Needs \"{wanted[0]}\"" : $"Needs {wanted.Length} new drawings";
+    }
     private StageLine[] StagesOf(Sketch s)
     {
         if (_stages.TryGetValue(s.Design, out var known)) return known;
@@ -70,7 +76,9 @@ internal sealed class DrawingOffice : Room
     internal override void Draw(Vector2 min, Vector2 size, double seconds)
     {
         (min, size) = WithHost(min, size);
-        var order = _sketches.OrderBy(s => s.Craft is null || Missing(s).Length > 0).ToArray();
+        // What can fly today, cheapest first, so the first drawing a new administrator sees is the one to start with.
+        var order = _sketches.OrderBy(s => s.Craft is null || Missing(s).Length > 0).ThenBy(s => s.Origin != "Flown last").ThenBy(s => s.Origin != "Ours")
+            .ThenBy(s => s.Craft is null ? double.MaxValue : Campaign.CostOf(s.Craft)).ToArray();
         var chosen = order.FirstOrDefault(s => s.Design.Id + s.Origin == _selected) ?? order.FirstOrDefault();
         DrawShelf(min, new(ListWidth, size.Y), order, chosen);
         min.X += ListWidth + Gap; size.X -= ListWidth + Gap;
@@ -110,7 +118,7 @@ internal sealed class DrawingOffice : Room
             else
             {
                 Marks.Draw(list, Mark.Lock, new(x + 6, a.Y + 59), 5.5f, Theme.Color(Theme.Faint), 1.2f);
-                list.Text(Fonts.Small, new(x + 18, a.Y + 60), s.Craft is null ? "Cannot be read" : "Needs new parts", Theme.Color(Theme.Faint),
+                list.Text(Fonts.Small, new(x + 18, a.Y + 60), Fonts.Small.Fit(s.Craft is null ? "Cannot be read" : Awaits(s), b.X - x - 28), Theme.Color(Theme.Faint),
                     new(0, .5f));
             }
         }

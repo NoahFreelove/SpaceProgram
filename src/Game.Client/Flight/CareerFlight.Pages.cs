@@ -30,20 +30,20 @@ internal sealed partial class CareerFlight
         bool Aboard(ExperimentOption o) =>
             !o.Blocked.StartsWith("Needs", StringComparison.Ordinal)
             || o.Experiment.NeedsCrew && Record.Crew.Length == 0 && o.Blocked.Contains("somebody", StringComparison.Ordinal);
-        var useful = options.Where(Aboard).OrderBy(o => o.Blocked.Length > 0).ThenByDescending(o => o.Value).ToArray();
+        var useful = options.Where(Aboard).OrderBy(o => o.Blocked.Length > 0).ThenBy(o => o.Job is null).ThenByDescending(o => o.Value).ToArray();
         foreach (var o in useful)
         {
             bool ready = o.Blocked.Length == 0;
             canvas.Text(Fonts.Strong, new(x, y + 9), Fonts.Strong.Fit(o.Experiment.Name, width - 92), Theme.Color(ready ? Theme.Text : Theme.Dim),
                 new(0, .5f));
-            string line = ready ? o.Value < .05 ? "Nothing new here"
+            string line = o.Job is { } job ? $"For {job}" : ready ? o.Value < .05 ? "Nothing new here"
                 : $"Worth {Units.Count(Math.Round(o.Value, 1))}{(o.Experiment.PerBiome ? $", {o.Biome.ToLowerInvariant()}" : "")}" : o.Blocked;
             canvas.Text(Fonts.Small, new(x, y + 26), Fonts.Small.Fit(line, width - (ready ? 92 : 0)),
                 Theme.Color(ready ? Marks.Science : Theme.Faint), new(0, .5f));
             if (ready)
             {
                 ImGui.SetCursorScreenPos(new(x + width - 84, y + 5));
-                if (Kit.Button($"Measure##{o.Experiment.Id}", new(84, 25), o.Value < .05 ? ButtonKind.Normal : ButtonKind.Primary,
+                if (Kit.Button($"Measure##{o.Experiment.Id}", new(84, 25), o.Value < .05 && o.Job is null ? ButtonKind.Normal : ButtonKind.Primary,
                     tip: o.Experiment.Description))
                     Measure(o);
             }
@@ -105,7 +105,7 @@ internal sealed partial class CareerFlight
     }
     private void Measure(ExperimentOption o) => Try(() =>
     {
-        var data = Campaign.PerformScience(_screen.Session, o.Experiment.Id); _screen.Hud.Notify(data.Text, Marks.Science, 9);
+        var data = Campaign.PerformScience(_screen.Session, o.Experiment.Id); _screen.Hud.Coach?.Took(); _screen.Hud.Notify(data.Text, Marks.Science, 9);
     });
     private void Try(Action action)
     {
@@ -148,8 +148,9 @@ internal sealed partial class CareerFlight
                 end.Outcome == FlightOutcome.Recovered ? Marks.Science : Theme.Warning);
         foreach (string id in record.Completed.Distinct()) if (Campaign.Find(id) is { } done)
         {
+            float left = Campaign.State.Completed.TryGetValue(id, out var settled) ? Pay(canvas, x + width, y + 9, settled.Paid) : x + width;
             Tick(canvas, new(x + 8, y + 9), ObjectiveState.Done);
-            canvas.Text(Fonts.Strong, new(x + 24, y + 9), Fonts.Strong.Fit(done.Title, width - 24), Theme.Color(Theme.Good), new(0, .5f));
+            canvas.Text(Fonts.Strong, new(x + 24, y + 9), Fonts.Strong.Fit(done.Title, left - x - 24), Theme.Color(Theme.Good), new(0, .5f));
             y += 24;
         }
         if (work.Count > 0) { y += 6; canvas.Rule(new(x, y), width, Theme.Color(Theme.Line)); y += 12; } float crew = record.Crew.Length > 0 ? 80 : 0;
@@ -164,12 +165,7 @@ internal sealed partial class CareerFlight
                 // Paid when the flight is closed, so the player should see it coming before pressing the button.
                 var pay = Campaign.PayFor(m, list.Where(o => o.Bonus).Zip(m.Bonus).Where(b => b.First.State == ObjectiveState.Done)
                     .Aggregate(m.Reward, (sum, b) => sum + b.Second.Reward));
-                foreach (var (mark, amount) in new[] { (Mark.Reputation, pay.Reputation), (Mark.Science, pay.Science), (Mark.Funds, pay.Funds) })
-                {
-                    if (amount <= 0) continue; string text = Units.Count(Math.Round(amount)); right -= Fonts.Strong.Width(text);
-                    canvas.Text(Fonts.Strong, new(right, y + 8), text, Theme.Color(Theme.Good), new(0, .5f)); right -= 13;
-                    Marks.Draw(canvas, mark, new(right, y + 8), 6, Theme.Color(Marks.ColorOf(mark)), 1.2f); right -= 17;
-                }
+                right = Pay(canvas, right, y + 8, pay);
             }
             canvas.Text(Fonts.Strong, new(x, y + 8), Fonts.Strong.Fit(m.Title, right - x), Theme.Color(met ? Theme.Good : Theme.Accent), new(0, .5f));
             y += 22;
@@ -196,6 +192,17 @@ internal sealed partial class CareerFlight
             Kit.Hit("aboard" + id, new(x, y), new(52, 52), out _, out _, $"{c.Name}, {CrewRoom.TradeOf(c.Role).ToLowerInvariant()}");
             x += 60;
         }
+    }
+    /// <summary>Writes what a job paid, from the right. Returns where the room for its title ends.</summary>
+    private static float Pay(Canvas canvas, float right, float y, Reward pay)
+    {
+        foreach (var (mark, amount) in new[] { (Mark.Reputation, pay.Reputation), (Mark.Science, pay.Science), (Mark.Funds, pay.Funds) })
+        {
+            if (amount <= 0) continue; string text = Units.Count(Math.Round(amount)); right -= Fonts.Strong.Width(text);
+            canvas.Text(Fonts.Strong, new(right, y), text, Theme.Color(Theme.Good), new(0, .5f)); right -= 13;
+            Marks.Draw(canvas, mark, new(right, y), 6, Theme.Color(Marks.ColorOf(mark)), 1.2f); right -= 17;
+        }
+        return right;
     }
     private static void Tick(Canvas canvas, Vector2 c, ObjectiveState state)
     {

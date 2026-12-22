@@ -189,7 +189,8 @@ public sealed class FlightAdvisor
         }
         // A capsule under its parachute has nothing to light and does not need to hear about it.
         if (t.StageFuelCapacityKg <= 0 || t.StageFuelKg > 1e-3) return;
-        if (pushing || t.VerticalSpeed < -20 && flight.Parachutes is null)
+        if (t.Mode == VesselMode.Landed || t.VerticalSpeed < 0 && flight.Parachutes is not null) return;
+        if (pushing || t.VerticalSpeed < -20)
             say(AdvisoryKind.OutOfPropellant, AdvisoryLevel.Caution, "Out of propellant", loadout.HasNextStage
             ? "No engine has fuel left. {Stage} still works for the rest." : "No engine has fuel left.");
     }

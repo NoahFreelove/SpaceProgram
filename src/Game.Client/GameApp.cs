@@ -126,8 +126,15 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         _services.Ui.BeginFrame(_delta);
         _screen.DrawUi(_delta);
         _services.Ui.Render(); if (++_frames == 3) guard?.Reached(); if (benchmark is not null) { _context.Gl!.Flush(); benchmark.Drawn(); }
-        if (capture is not null && ++_captureFrame >= capture.Scene.Frames) { SaveCapture(capture.Output); Exit(); }
+        if (capture is null) return;
+        if (Snap is { } tag) { Snap = null; SaveCapture(Path.ChangeExtension(capture.Output, null) + $"-{tag}.png"); }
+        if (++_captureFrame >= capture.Scene.Frames || SceneOver) { SaveCapture(capture.Output); Exit(); }
     }
+
+    /// <summary>Set by a scene that wants a picture of this frame as well as of its last, under the same name with this at the end.</summary>
+    internal string? Snap { get; set; }
+    /// <summary>Set by a scene that has nothing more to show.</summary>
+    internal bool SceneOver { get; set; }
 
     private void SaveCapture(string path)
     {

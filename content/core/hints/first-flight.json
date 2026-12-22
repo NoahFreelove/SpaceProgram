@@ -8,7 +8,7 @@
   { "id": "turn-east", "order": 20, "when": "ClimbingStraightUp", "until": "LeaningEast",
     "title": "Lean into the turn", "text": "Tap {YawRight} to tip the nose east, towards 90 on the ball. Aim to be at 45 degrees by 10 km: orbit is about going sideways, not up." },
   { "id": "stage", "order": 5, "when": "StageEmpty", "until": "Staged",
-    "title": "That stage is spent", "text": "Press {Stage} to drop it and carry on with the next one." },
+    "title": "That stage is spent", "text": "Press {Stage} to drop it and carry on with the next one. It is dead weight now." },
   { "id": "coast", "order": 30, "when": "ApoapsisInSpace", "until": "ThrottleClosed",
     "title": "Coast to the top", "text": "Your arc now peaks above the air. Press {ThrottleCut} to cut the engine and drift up to Ap." },
   { "id": "circularize", "order": 40, "when": "NearApoapsis", "until": "InOrbit",
@@ -29,6 +29,8 @@
     "title": "Not the parachute, not yet", "text": "It would tear off at this speed. The parachute light goes from red to green once the air has slowed you down." },
   { "id": "parachute", "order": 17, "when": "ParachuteSafe", "until": "ParachuteOpen",
     "title": "Now the parachute", "text": "The light is green. Press {DeployParachutes}, or {Stage} if it is next in the stack. It opens a little at first and fully near the ground." },
+  { "id": "measure", "order": 35, "when": "ReadingToTake", "until": "ReadingTaken",
+    "title": "There is something to measure", "text": "Press {Programme} for the science panel, then Measure. Every place counts once: on the ground, in the air, above it. Carry it home for full marks." },
   { "id": "land", "order": 15, "when": "ComingInToLand", "until": "Landed",
     "title": "Coming in to land", "text": "Hold the retrograde mark, lower the gear with {ToggleGear} and burn when the landing panel says so. Touch down slower than 8 m/s." }
 ]

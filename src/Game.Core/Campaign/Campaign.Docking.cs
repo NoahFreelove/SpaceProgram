@@ -40,7 +40,7 @@ public sealed partial class Campaign
     {
         bool landed = vessel.Mode == VesselMode.Landed; var here = vessel.ParentRelativeState(now).Position;
         var (latitude, longitude) = Geography.FromDirection(vessel.Parent.Rotation?.ToBodyFixed(here, now) ?? here);
-        return line with { Body = vessel.Parent.Name, Landed = landed, Latitude = latitude, Longitude = longitude, Orbit = landed ? null : vessel.Orbit };
+        return line with { Body = vessel.Parent.Name, Landed = landed, Latitude = latitude, Longitude = longitude, Orbit = Universe.PathOf(vessel, now) };
     }
 
     /// <summary>Closes the lines of craft that came home, or did not, attached to another one.</summary>

@@ -35,6 +35,8 @@ internal static class Universe
 {
     /// <summary>Advance calls spent on catching a world up. Only a craft that cannot coast gets near this.</summary>
     private const int Patience = 400_000;
+    /// <summary>Ticks that may pass before the world is written down again, in case an encounter begins.</summary>
+    private const long Stretch = 200_000;
 
     /// <summary>A flight save without any craft but the named ones.</summary>
     /// <remarks>The flight lists everything that ever left a hangar, down to the last spent tank. What moves
@@ -53,7 +55,7 @@ internal static class Universe
     {
         string own = pad.Save(), name = pad.Active.VesselName; var content = pad.Content;
         var (root, padWorld) = Open(own); var (before, universe) = Open(Keep(world ?? own, world is null ? [] : Names(JsonNode.Parse(world)!.AsObject()).Except([name]).ToArray()));
-        var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, pad.World); universe = Written(sim);
+        var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, pad.World); universe = Written(sim); Forget(before, sim);
         // It arrives exactly as its own world had it: the same place on its path, at a later date.
         var craft = Take(padWorld, "Vessels", "Name", name); var orbit = craft["Orbit"]!; orbit["Epoch"] = (double)orbit["Epoch"]! + (tick - pad.Clock.TickCount) * FlightSession.TickSeconds;
         Array(universe, "Vessels").Add(craft); var crafts = Array(before, "crafts"); crafts.Add(Take(root, "crafts", "vesselName", name));
@@ -62,9 +64,11 @@ internal static class Universe
     }
 
     /// <summary>Opens this world with another of its craft at the controls.</summary>
-    internal static FlightSession Resume(ContentDatabase content, string world, string name, double elapsed, double flownSeconds)
+    /// <param name="due">Event sets to start now, as for a launch.</param>
+    internal static FlightSession Resume(ContentDatabase content, WorldDefinition definition, string world, string name, double elapsed, double flownSeconds, IEnumerable<string> due,
+        out IReadOnlyList<string> started)
     {
-        var (root, universe) = Open(world); var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; universe = Written(sim);
+        var (root, universe) = Open(world); var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, definition); universe = Written(sim); Forget(root, sim);
         var craft = Array(root, "crafts").First(c => (string?)c!["vesselName"] == name)!;
         root["active"] = name; root["plan"] = craft["plan"]?.DeepClone() ?? new JsonArray(); root["target"] = null; root["throttle"] = 0; root["requestedWarp"] = 1; root["paused"] = false;
         root["startTick"] = Math.Max(0, tick - (long)(flownSeconds / FlightSession.TickSeconds));
@@ -74,26 +78,36 @@ internal static class Universe
 
     /// <summary>Lets time go by in a stored world with nobody at any controls.</summary>
     /// <param name="flags">Raised first: what the story has said by the time the wait begins.</param>
-    internal static (string World, SaveGame.LoadResult After, IReadOnlyList<string> Started) Pass(string world, double elapsed, IEnumerable<string> flags,
-        IEnumerable<string> due, ContentDatabase content, WorldDefinition definition)
+    /// <param name="last">What the previous call returned. Late in a career a world takes the better part of a second to open,
+    /// and time at the desk goes by in small steps, so one that nobody has touched since is not put away and taken out again.</param>
+    internal static (Passed World, IReadOnlyList<string> Started) Pass(string world, double elapsed, IEnumerable<string> flags,
+        IEnumerable<string> due, ContentDatabase content, WorldDefinition definition, Passed? last)
     {
-        var (root, universe) = Open(world); var sim = Advance(universe, elapsed, flags); var started = Join(sim, due, content, definition);
+        JsonObject root; SaveGame.LoadResult sim;
+        if (last is not null && ReferenceEquals(last.Text, world)) (root, sim) = (last.Root, last.Sim);
+        else { (root, var universe) = Open(world); sim = Opened(universe); }
+        sim = Advance(sim, elapsed, flags); var started = Join(sim, due, content, definition);
         // What a set does on its first day has happened by the time anybody asks.
         if (started.Count > 0) sim.Controller.Advance(1);
-        return (Close(root, Written(sim)), sim, started);
+        Forget(root, sim); return (new(Close(root, Written(sim)), root, sim), started);
     }
+    /// <summary>A stored world together with the running one it was written from.</summary>
+    internal sealed record Passed(string Text, JsonObject Root, SaveGame.LoadResult Sim);
 
-    private static SaveGame.LoadResult Advance(JsonObject world, double seconds, IEnumerable<string>? flags = null)
+    private static SaveGame.LoadResult Advance(JsonObject world, double seconds) => Advance(Opened(world), seconds);
+    private static SaveGame.LoadResult Advance(SaveGame.LoadResult sim, double seconds, IEnumerable<string>? flags = null)
     {
-        var sim = Opened(world);
         if (sim.BodyController.Events is { } events) foreach (string flag in flags ?? []) if (!events.HasFlag(flag)) events.SetFlag(flag);
         long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
         if (sim.Clock.TickCount < target && sim.BodyController.NBodyWindows.Count > 0) sim = Through(Text(sim), target);
+        string? before = null; long written = 0;
         for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++)
         {
-            string? before = sim.BodyController.Events is not null && sim.BodyController.NBodyWindows.Count == 0 && sim.Controller.Vessels.Any(v => v.Mode == VesselMode.Rails) ? Text(sim) : null;
+            bool closed = sim.BodyController.Events is not null && sim.BodyController.NBodyWindows.Count == 0 && sim.Controller.Vessels.Any(v => v.Mode == VesselMode.Rails);
+            // A craft among the remains of a moon holds a step to a hundred ticks, and writing the world down costs far more than such a step.
+            if (!closed) before = null; else if (before is null || sim.Clock.TickCount - written >= Stretch) (before, written) = (Text(sim), sim.Clock.TickCount);
             if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
-            if (before is not null && sim.BodyController.NBodyWindows.Count > 0) sim = Through(before, target);
+            if (before is not null && sim.BodyController.NBodyWindows.Count > 0) { sim = Through(before, target); before = null; }
         }
         return sim;
     }
@@ -134,11 +148,22 @@ internal static class Universe
     internal static OrbitalElements? SafePath(Vessel v, double now)
     {
         if (v.Mode == VesselMode.Rails) return v.Orbit;
+        return PathOf(v, now) is { } path && !path.IsHyperbolic && path.PeriapsisRadius > Math.Max(v.Parent.AtmosphereTopRadius, v.Parent.PhysicsEntryRadius) && path.SemiMajorAxis * (1 + path.Eccentricity) < v.Parent.SoiRadius ? path : null;
+    }
+
+    /// <summary>The orbit a craft is on, also right after a burn, when <see cref="Vessel.Orbit"/> still holds the one before it. Null on the ground.</summary>
+    internal static OrbitalElements? PathOf(Vessel v, double now)
+    {
+        if (v.Mode == VesselMode.Rails) return v.Orbit;
         if (v.Mode != VesselMode.Physics) return null;
-        var at = v.ParentRelativeState(now); var path = OrbitalMechanics.FromStateVectors(at.Position, at.Velocity, v.Parent.GravitationalParameter, now);
-        return !path.IsHyperbolic && path.PeriapsisRadius > Math.Max(v.Parent.AtmosphereTopRadius, v.Parent.PhysicsEntryRadius) && path.SemiMajorAxis * (1 + path.Eccentricity) < v.Parent.SoiRadius ? path : null;
+        var at = v.ParentRelativeState(now);
+        try { return OrbitalMechanics.FromStateVectors(at.Position, at.Velocity, v.Parent.GravitationalParameter, now); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return null; } // straight up or exactly parabolic
     }
     private static JsonObject Vector(Vec3d v) => new() { ["X"] = v.X, ["Y"] = v.Y, ["Z"] = v.Z };
+    /// <summary>Takes craft off the flight's list that did not live to see the present, such as those that were on a moon when it was lost.</summary>
+    private static void Forget(JsonObject root, SaveGame.LoadResult sim)
+    { var left = sim.Controller.Vessels.Select(v => v.Name).ToHashSet(StringComparer.Ordinal); Remove(root, "crafts", "vesselName", name => !left.Contains(name)); }
     private static string Text(SaveGame.LoadResult sim) => SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController);
     private static JsonObject Written(SaveGame.LoadResult sim) => JsonNode.Parse(Text(sim))!.AsObject();
 
