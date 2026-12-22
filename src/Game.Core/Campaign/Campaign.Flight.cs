@@ -329,10 +329,10 @@ public sealed partial class Campaign
         {
             string where = e.PerBiome ? biome : Situations.Everywhere, subject = $"{e.Id}/{body.Name}/{situation}/{where}";
             string blocked = t.Condition == HullCondition.Destroyed ? "There is nothing left to measure with."
-                : e.Situations is { } allowed && !allowed.Contains(situation) ? $"Not useful {Situations.Phrase(situation, body.Name)}."
                 : e.NeedsCrew && record.Crew.Length == 0 ? "Needs somebody aboard."
                 : Content.Parts.InstrumentsFor(e.Id) is { Count: > 0 } parts && !session.Active.Loadout.Parts.Any(p => parts.Contains(p.Definition.Id)) ? $"Needs {string.Join(" or ", parts.Select(p => Content.Parts.Catalog[p].Name))} aboard."
                 : e.Instrument is { } i && Content.Parts.AnyMatch(i) && !session.Active.Loadout.Parts.Any(p => Content.Parts.Matches(p.Definition.Id, i)) ? $"Needs {Content.Parts.Describe(i)} aboard."
+                : e.Situations is { } allowed && !allowed.Contains(situation) ? $"Not useful {Situations.Phrase(situation, body.Name)}."
                 : record.Data.Any(d => d.Subject == subject) ? "Already aboard." : "";
             return new ExperimentOption(e, situation, where, Worth(e, subject, body.Name, situation), blocked) { Region = region };
         }).ToArray();

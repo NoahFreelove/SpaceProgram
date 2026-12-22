@@ -5,8 +5,12 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using Game.Core.Content;
 using Game.Core.Flight;
+using Game.Core.Vehicles;
+using Game.Craft;
 
 namespace Game.Core.Campaigns;
+
+internal sealed record ReadyMade(string Name, string[] Parts, double DeltaV, int Seats);
 
 /// <summary>Typed, checked view of the career content of all loaded packs. Broken entries
 /// from mods are reported to the database and left out; broken core entries throw.</summary>
@@ -26,6 +30,18 @@ public sealed class CampaignContent
     /// <summary>Authored missions in story order, without contract templates.</summary>
     public IReadOnlyDictionary<string, Mission> Missions { get; }
     public PartIndex Parts { get; }
+    /// <summary>The craft that come with the game, and what each can do. Worked out when first asked for.</summary>
+    internal IReadOnlyList<ReadyMade> ReadyMade => _readyMade ??= PartCatalog.StockCrafts(Database).Select(Measured).OfType<ReadyMade>().ToArray();
+    private ReadyMade? Measured(CraftDesign design)
+    {
+        try
+        {
+            var craft = Parts.Catalog.Build(design);
+            return new(design.Name, craft.Parts.Select(p => p.Definition.Id).Distinct().ToArray(), FlightSession.ComputeDeltaV(craft, 1).Total, Parts.SeatsOf(craft));
+        }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException) { return null; } // the drawing office says what is wrong with it
+    }
+    private ReadyMade[]? _readyMade;
     internal IReadOnlyDictionary<string, MissionJson> Templates { get; }
     /// <summary>Story flags that some authored universe event listens for.</summary>
     internal IReadOnlyList<string> HeededFlags { get; }

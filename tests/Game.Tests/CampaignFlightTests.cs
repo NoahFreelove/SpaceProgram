@@ -5,6 +5,7 @@ using Engine.Core;
 using Engine.Sim;
 using Game.Core.Campaigns;
 using Game.Core.Flight;
+using Game.Craft;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -70,6 +71,22 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
         Assert.Empty(Doubts("postcard")); Assert.Contains("aboard", Assert.Single(Doubts("perch")));
     }
 
+    /// <summary>The research room used to point at the dearest thing one could buy, which was never the next rocket.</summary>
+    [Fact]
+    public void TheNextDrawingLeadsToTheRocketTheNextJobNeeds()
+    {
+        var c = CampaignWorld.New(); Assert.Null(c.NextDrawing()); // the first rockets can be built from the first day
+        foreach (string id in new[] { "first-hop", "sound-barrier", "seventy-kilometres", "bring-it-back" }) c.Played(id);
+        c.Accept("sideways"); c.State.Science = 1000; var steps = new List<string>();
+        while (c.NextDrawing() is { } next)
+        {
+            Assert.Equal(TechStatus.Affordable, c.StatusOf(next.Tech)); Assert.Equal("sideways", next.Mission.Id); Assert.True(steps.Count < 10);
+            steps.Add(next.Tech.Id); c.Unlock(next.Tech.Id);
+        }
+        Assert.NotEmpty(steps); var craft = c.Content.Database.All<CraftDesign>("crafts").Select(d => c.Content.Parts.Catalog.Build(d));
+        Assert.Contains(craft, x => x.Parts.All(p => c.IsPartAvailable(p.Definition.Id)) && FlightSession.ComputeDeltaV(x, 1).Total >= c.Content.Missions["sideways"].Estimate.DeltaV);
+    }
+
     [Fact]
     public void OneRocketCanBreakTheSoundBarrierAndReachSpace()
     {
@@ -83,6 +100,8 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
         Assert.True(flight.CollectScience("thermometer")); pilot.Step(); // the player clicks the instrument; the campaign files the result
         var data = Assert.Single(campaign.State.Flight!.Data); Assert.Equal(("temperature", Situations.HighAir), (data.Experiment, data.Situation));
         Assert.Contains(campaign.Experiments(flight), e => e.Experiment.Id == "crew-report" && e.Blocked != "");
+        // An instrument nobody brought is refused for that, wherever the craft is: the panel leaves it out by the reason.
+        Assert.StartsWith("Needs", campaign.Experiments(flight).Single(e => e.Experiment.Id == "long-exposure").Blocked);
         Assert.True(pilot.Until(() => campaign.State.Completed.ContainsKey("seventy-kilometres"), 300, () =>
         { pilot.Climb(); flight.Controls.Throttle = pilot.T.Orbit is { ApoapsisAltitude: > 76000 } ? 0 : 1; }));
         Assert.Equal(1, campaign.State.Completed["seventy-kilometres"].BonusesMet);

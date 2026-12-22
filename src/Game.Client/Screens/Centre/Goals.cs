@@ -37,7 +37,13 @@ internal static class Goals
             goals.Add(new(work == 1 ? "There is paid work on the board" : $"{work} pieces of paid work on the board",
                 string.Join(", ", offers.Where(m => m.Kind != MissionKind.Story).Take(3).Select(m => m.Title)), Place.Missions, "okafor",
                 offers.First(m => m.Kind != MissionKind.Story).Id, "Look"));
-        if (campaign.Content.Tech.Values.Where(t => campaign.StatusOf(t) == TechStatus.Affordable).OrderByDescending(t => t.Cost)
+        if (campaign.NextDrawing() is { } next)
+        {
+            string what = $"A step to the {next.Craft}, which is what {next.Mission.Title} needs."; double shortBy = next.Tech.Cost - campaign.State.Science;
+            goals.Add(new(shortBy <= 0 ? $"Enough science for {next.Tech.Name}" : $"{Units.Count(Math.Ceiling(shortBy))} more science for {next.Tech.Name}", what,
+                Place.Research, "varga", null, "Look"));
+        }
+        else if (campaign.Content.Tech.Values.Where(t => campaign.StatusOf(t) == TechStatus.Affordable).OrderByDescending(t => t.Cost)
             .FirstOrDefault() is { } tech)
             goals.Add(new($"Enough science for {tech.Name}", tech.Description, Place.Research, "varga", null, "Look"));
         if (goals.Count == 0)

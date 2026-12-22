@@ -72,7 +72,7 @@
     "advance": { "funds": 4000 }, "reward": { "funds": 10000, "science": 30, "reputation": 10 },
     "objectives": [ { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 } ],
     "bonus": [ { "objective": { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "maxEccentricity": 0.02, "text": "Make it nearly circular (eccentricity 0.02 or less)" }, "reward": { "funds": 2500, "science": 4 } } ],
-    "estimate": { "deltaV": 3500, "hint": "Two stages make this comfortable. From about one kilometre up, tap D to lean east: 45 degrees by 10 km, nearly level by 50. Press X when Ap reads 80 km, coast up to it, and burn level until Pe is above 70 as well." }
+    "estimate": { "deltaV": 3500, "hint": "The Boomerang does this comfortably, once Varga has a bigger shed. From about one kilometre up, tap D to lean east: 45 degrees by 10 km, nearly level by 50. Press X when Ap reads 80 km, coast up to it, and burn level until Pe is above 70 as well." }
   },
   {
     "id": "somebody-in-it", "title": "Somebody in It", "kind": "Story", "act": 1, "order": 60, "giver": "okafor",
@@ -132,6 +132,6 @@
       { "objective": { "type": "land", "body": "Terra", "place": { "crater": true, "radius": 60000 }, "text": "Land within 60 km of a crater" }, "reward": { "funds": 6000, "science": 15 } }
     ],
     "onComplete": [ { "type": "setFlag", "name": "saw-first-light" }, { "type": "setAct", "amount": 2 } ],
-    "estimate": { "deltaV": 3500, "hint": "It comes down a few hours after you launch, and orbit is a good place to wait. Hurry the clock with the full stop key. It stops by itself when there is something to see." }
+    "estimate": { "deltaV": 3500, "hint": "It comes down a few hours after you launch, and orbit is a good place to wait. Hurry the clock with the full stop key. It stops by itself when there is something to see, and Y turns the camera to it." }
   }
 ]
