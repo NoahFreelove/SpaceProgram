@@ -120,7 +120,8 @@ public sealed partial class SceneRenderer
             double drift = _view.TimeSeconds * clouds.WindSpeed / planet.Radius % (2 * Math.PI); var turn = (planet.Orientation * QuatD.FromAxisAngle(Vec3d.UnitY, drift)).Conjugate();
             block.WorldToCloud = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(turn)); block.CloudColor = new(Color(clouds.Color ?? [1, 1, 1]), (float)(_view.TimeSeconds * clouds.WindSpeed / 40000 % 1));
         }
-        if (look.Rings is { } rings) { block.Ring = new((float)(rings.InnerRadius * km), (float)(rings.OuterRadius * km), rings.Opacity, 1); block.RingColor = new(Color(rings.Color), 0); }
+        block.RingColor.W = look.Atmosphere?.GroundHaze ?? 1;
+        if (look.Rings is { } rings) { block.Ring = new((float)(rings.InnerRadius * km), (float)(rings.OuterRadius * km), rings.Opacity, 1); block.RingColor = new(Color(rings.Color), block.RingColor.W); }
         return block;
     }
 

@@ -7,5 +7,6 @@
   "craters": 0.9,
   "relief": 1.3,
   "plainColor": [0.085, 0.062, 0.05],
-  "strata": 0.3
+  "strata": 0.3,
+  "boulders": 0.9
 }

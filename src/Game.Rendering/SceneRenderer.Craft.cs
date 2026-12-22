@@ -64,7 +64,7 @@ public sealed partial class SceneRenderer
         _gl.DispatchCompute((uint)_environment.Width / 8, (uint)_environment.Width / 8, 6); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.TextureUpdateBarrierBit | MemoryBarrierMask.FramebufferBarrierBit); _environment.GenerateMipmaps();
     }
 
-    private void BindLighting() { _shadowTarget.Depth!.Bind(4); _gl.BindSampler(4, _shadowCompare); _shadowTarget.Depth!.Bind(5); _gl.BindSampler(5, _shadowPlain); _environment.Bind(6); }
+    private void BindLighting() { _shadowTarget.Depth!.Bind(4); _gl.BindSampler(4, _shadowCompare); _shadowTarget.Depth!.Bind(5); _gl.BindSampler(5, _shadowPlain); _environment.Bind(6); BindRelief(); }
 
     private void RenderMeshes(bool translucent)
     {

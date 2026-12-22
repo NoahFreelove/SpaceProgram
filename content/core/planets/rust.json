@@ -15,9 +15,11 @@
     "scaleHeightMeters": 4500,
     "mieScaleHeightMeters": 2600,
     "mieAnisotropy": 0.66,
+    "groundHaze": 0.6,
     "mieColor": [1, 0.72, 0.44]
   },
   "sandColor": [0.3, 0.125, 0.06],
   "volcanoColor": [0.33, 0.15, 0.085],
-  "strata": 1.0
+  "strata": 1.0,
+  "boulders": 0.7
 }

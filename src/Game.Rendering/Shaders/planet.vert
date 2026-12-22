@@ -25,6 +25,6 @@ void main() {
     vec3 up = mat3(uBodyToWorld) * vDirection, at = mat3(uBodyToWorld) * (tile.body.xyz + vLocal * 0.001); float sunCos = dot(up, uToSun.xyz);
     vSun = sunlightAt(at, 1.0); if (dot(vSun, uLight.rgb) > 0.0) vSun *= cloudShadow(at) * ringShadow(at); vSun *= uLight.rgb;
     vSky = skyIrradiance(sunCos) * mix(0.015, 1.0, eclipse(at)) * uLight.rgb * mix(1.0, 0.72, uClouds.w > 0.0 ? cloudColumn(at * (uClouds.x / uCenter.w), 3.0) : 0.0);
-    Haze haze = airTo(normalize(vRelative), length(vRelative) * 0.001, int(uQuality.y)); vHaze = haze.light; vThrough = haze.through;
+    Haze haze = airTo(normalize(vRelative), length(vRelative) * 0.001, int(uQuality.y), uRingColor.w); vHaze = haze.light; vThrough = haze.through;
 #endif
 }

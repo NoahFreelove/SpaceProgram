@@ -51,7 +51,7 @@ void main() {
         float pass = exp(-extinct * dt); light += through * source * (1.0 - pass); weighted += through * (1.0 - pass) * km; weight += through * (1.0 - pass); through *= pass;
     }
     if (weight <= 0.0) return;
-    float middle = weighted / weight, alpha = 1.0 - (through < 0.012 ? 0.0 : through); Haze haze = airTo(d, middle, 8);
+    float middle = weighted / weight, alpha = 1.0 - (through < 0.012 ? 0.0 : through); Haze haze = airTo(d, middle, 8, 1.0);
     // Distant layers melt into the horizon instead of ending in a line.
     float fade = r < uClouds.x ? smoothstep(150.0, 60.0, middle) : 1.0;
     oCloud = vec4((light * uLight.rgb * haze.through + haze.light * alpha) * fade, 1.0 - alpha * fade); oDistance = middle;

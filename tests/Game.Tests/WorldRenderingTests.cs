@@ -172,7 +172,7 @@ public sealed class WorldRenderingTests
     /// <summary>Runs selection with every order filled at once, until nothing more is wanted.</summary>
     private static PlanetSurface Settled(SurfaceShape shape, Vec3d eye, PlanetSurface? surface = null, int slots = 100000)
     {
-        surface ??= new(shape); int free = slots - surface.Resident; Vector4 inside = new(0, 0, 0, 1); var orders = new List<TileFactory.Order>();
+        surface ??= new(shape); int free = slots - surface.Resident; Vector4 inside = new(0, 0, 0, 1); var orders = new List<TileOrder>();
         for (int frame = 1; frame < 60; frame++)
         {
             orders.Clear(); surface.Reshape(shape); surface.Update(eye, [inside, inside, inside, inside], 1000, 24, 1, frame, orders); if (orders.Count == 0) return surface;
@@ -215,7 +215,7 @@ public sealed class WorldRenderingTests
     [Fact]
     public void RunningOutOfRoomLeavesACoarserButCompletePicture()
     {
-        Vec3d eye = new Vec3d(.3, .8, .5).Normalized() * 603000; Vector4 inside = new(0, 0, 0, 1); var surface = new PlanetSurface(Shape); int free = 40; var orders = new List<TileFactory.Order>();
+        Vec3d eye = new Vec3d(.3, .8, .5).Normalized() * 603000; Vector4 inside = new(0, 0, 0, 1); var surface = new PlanetSurface(Shape); int free = 40; var orders = new List<TileOrder>();
         for (int frame = 1; frame < 20; frame++) { orders.Clear(); surface.Update(eye, [inside, inside, inside, inside], 1000, 24, 1, frame, orders); foreach (var order in orders) surface.Accept(Built(order.Shape, order.Id, 33), () => free-- > 0 ? free : -1); }
         Assert.Equal(1, surface.Visible.Count(t => Holds(t.Id, eye.Normalized()))); Assert.Equal(40, surface.Resident);
     }
@@ -223,9 +223,9 @@ public sealed class WorldRenderingTests
     [Fact]
     public void BackgroundBuildingDeliversEveryOrderOnce()
     {
-        using var factory = new TileFactory { Side = 33 }; var surface = new PlanetSurface(Shape); var orders = Enumerable.Range(0, 64).Select(i => new TileFactory.Order(surface, new(0, 3, i & 7, i >> 3), Shape, i)).ToList(); factory.Publish(orders);
+        using var factory = new BackgroundBuilder<TileOrder, TileData>("test", 4, (order, tile) => TerrainTile.Build(tile, order.Shape, order.Id, 33)); var surface = new PlanetSurface(Shape); var orders = Enumerable.Range(0, 64).Select(i => new TileOrder(surface, new(0, 3, i & 7, i >> 3), Shape, i)).ToList(); factory.Publish(orders);
         var seen = new HashSet<LodPatchId>(); var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (factory.Busy && clock.Elapsed.TotalSeconds < 30) if (factory.TryCollect(out var result)) { Assert.True(seen.Add(result.Tile.Id)); factory.Return(result.Tile); } else System.Threading.Thread.Sleep(1);
+        while (factory.Busy && clock.Elapsed.TotalSeconds < 30) if (factory.TryCollect(out var order, out var tile)) { Assert.Equal(order.Id, tile.Id); Assert.True(seen.Add(tile.Id)); factory.Return(tile); } else System.Threading.Thread.Sleep(1);
         Assert.Equal(64, seen.Count);
     }
 

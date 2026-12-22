@@ -19,7 +19,7 @@ internal sealed class BodyGround : IGround
     {
         _terrain = body.Terrain; _craters = [.. body.Craters]; _radius = body.Radius; _sea = body.SeaLevelAltitude ?? double.NegativeInfinity; _hasSea = body.SeaLevelAltitude is not null; _body = body.Name;
         _world = world is not null && LaunchComplexVisuals.HasSite(world, body.Name) ? world : null; _climate = look.Climate; int seed = _climate?.Seed ?? 0; double region = (_climate?.MoistureScale ?? 1e5) / _radius;
-        _wet = new(seed, 1, Math.Min(3, region), 4); _weather = new(seed + 71, 1, Math.Min(3, region * .3), 3); _woods = new(seed + 311, 1, Math.Min(3, 5200 / _radius), 5);
+        _wet = new(seed, 1, Math.Min(3, region), 4); _weather = new(seed + 71, 1, Math.Min(3, region * .3), 3); _woods = new(seed + 311, 1, Math.Min(3, 2900 / _radius), 5);
         Amplitude = (_terrain?.AmplitudeMeters ?? 0) + _craters.Sum(c => c.DepthMeters + c.RimHeightMeters) + (_world is null ? 0 : LaunchComplexVisuals.TerrainOffsetBound);
     }
 
@@ -52,8 +52,9 @@ internal sealed class BodyGround : IGround
         if (_world is not null) { height += LaunchComplexVisuals.TerrainOffset(_world, _body, direction, _radius); (wild, planted) = LaunchSiteClearing.At(_world, _body, direction, _radius); }
         var ground = new GroundSample(height) { Sand = (float)Math.Max(land.Dunes, Math.Min(1, land.Canyon * 1.6) * .8), Plain = (float)land.Flooded, Cracks = (float)land.Cracks, Volcano = (float)land.Volcano, Wild = (float)wild };
         if (_climate is null) return ground with { Temperature = (float)(20 - 45 * land.Ice) };
-        double warmth = Warmth(direction, Math.Max(height, _sea), land.Ice), wet = Wetness(direction, height) * (1 - Math.Min(1, scar)) * (1 - .8 * land.Dunes) * (1 - .35 * Math.Min(1, land.Canyon * 2));
-        return ground with { Temperature = (float)warmth, Moisture = (float)wet, Wood = (float)(planted * Woodland(direction, height, warmth, wet, land.Mountains, smallestMeters)) };
+        // Where it rains enough, dunes have long been overgrown.
+        double warmth = Warmth(direction, Math.Max(height, _sea), land.Ice), rain = Wetness(direction, height), sand = land.Dunes * Step(.56, .40, rain), wet = rain * (1 - Math.Min(1, scar)) * (1 - .8 * sand) * (1 - .35 * Math.Min(1, land.Canyon * 2));
+        return ground with { Sand = (float)Math.Max(sand, Math.Min(1, land.Canyon * 1.6) * .8 * Step(.6, .4, rain)), Temperature = (float)warmth, Moisture = (float)wet, Wood = (float)(planted * Woodland(direction, height, warmth, wet, land.Mountains, smallestMeters)) };
     }
 
     private double Warmth(in Vec3d direction, double height, double ice)
@@ -73,10 +74,10 @@ internal sealed class BodyGround : IGround
     /// <summary>Forests with clearings, thinning towards dry ground, the snow line and the beach.</summary>
     private double Woodland(in Vec3d direction, double height, double warmth, double wet, double mountains, double smallest)
     {
-        double allowed = Step(.40, .72, wet) * Step(1, 6, warmth) * (_hasSea ? Step(5, 16, height - _sea) : 1) * (1 - .35 * mountains); if (allowed <= 0) return 0;
+        double allowed = Step(.35, .68, wet) * Step(1, 6, warmth) * (_hasSea ? Step(5, 16, height - _sea) : 1) * (1 - .35 * mountains); if (allowed <= 0) return 0;
         // Groves too small for this map average out to the share they cover.
-        double clump = _woods.HeightAt(direction), seen = Math.Clamp(2400 / Math.Max(1, smallest) - .5, 0, 1), here = Step(-.10, .10, clump + (allowed - .5) * .5);
-        return allowed * (here * seen + Step(-.4, .4, (allowed - .5) * .5) * (1 - seen));
+        double clump = _woods.HeightAt(direction), seen = Math.Clamp(2400 / Math.Max(1, smallest) - .5, 0, 1), here = Step(-.10, .10, clump + (allowed - .5) * .6);
+        return allowed * (here * seen + Step(-.4, .4, (allowed - .5) * .6) * (1 - seen));
     }
     private static double Step(double from, double to, double x) { double t = Math.Clamp((x - from) / (to - from), 0, 1); return t * t * (3 - 2 * t); }
 }

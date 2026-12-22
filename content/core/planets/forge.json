@@ -10,5 +10,6 @@
   "relief": 1.3,
   "plainColor": [0.045, 0.036, 0.032],
   "volcanoColor": [0.075, 0.055, 0.045],
-  "strata": 0.8
+  "strata": 0.8,
+  "boulders": 0.4
 }

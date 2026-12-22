@@ -21,5 +21,6 @@
   },
   "volcanoColor": [0.17, 0.12, 0.08],
   "crackColor": [0.12, 0.075, 0.045],
-  "strata": 0.4
+  "strata": 0.4,
+  "boulders": 0.7
 }

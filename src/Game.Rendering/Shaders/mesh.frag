@@ -1,5 +1,6 @@
 #include "body.glsl"
 #include "lighting.glsl"
+#include "relief.glsl"
 in vec3 vRelative;
 in vec3 vNormal;
 in vec3 vLocal;
@@ -70,15 +71,15 @@ void main() {
     float fade = smoothstep(0.35, 0.05, pixel); vec3 slope = model * s.slope * fade * 0.8; n = normalize(n - (slope - n * dot(n, slope))); if (dot(n, v) < 0.0) n = normalize(n - 1.02 * v * dot(n, v));
 
     vec3 p = vRelative * 0.001 - uCenter.xyz, f0 = mix(vec3(0.04), s.albedo, s.metal), diffuse = s.albedo * (1.0 - s.metal);
-    vec3 l = uMeshSun.xyz, sun = uLight.rgb * uMeshSun.w * sunlightAt(p, 1.0); if (luminance(sun) > 0.0) sun *= craftShadow(vRelative, normalize(vNormal)) * cloudShadow(p);
+    vec3 l = uMeshSun.xyz, sun = uLight.rgb * uMeshSun.w * sunlightAt(p, 1.0); vec2 shelter = terrainLight(vRelative); if (luminance(sun) > 0.0) sun *= craftShadow(vRelative, normalize(vNormal)) * cloudShadow(p) * shelter.x;
     float nl = saturate(dot(n, l)), nv = saturate(dot(n, v)), rough = max(0.045, s.rough);
     vec3 color = sun * (diffuse * nl + specular(n, v, l, f0, rough));
     vec3 mirror = reflect(view, n), grazing = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
-    vec3 ambient = environmentDiffuse(n) + uAmbient.rgb; float horizon = saturate(1.0 + dot(mirror, normalize(vNormal))); horizon *= horizon;
-    color += diffuse * ambient * s.shade + environmentSpecular(mirror, rough) * mix(grazing, grazing * 0.75, rough) * horizon * s.shade;
+    float around = shelter.y * (hasAir() ? 1.0 : mix(0.3, 1.0, shelter.x)); vec3 ambient = environmentDiffuse(n) * around + uAmbient.rgb; float horizon = saturate(1.0 + dot(mirror, normalize(vNormal))); horizon *= horizon;
+    color += diffuse * ambient * s.shade + environmentSpecular(mirror, rough) * around * mix(grazing, grazing * 0.75, rough) * horizon * s.shade;
     if (s.coat > 0.0) { float c = (0.04 + 0.96 * pow(1.0 - nv, 5.0)) * s.coat; color = color * (1.0 - c) + environmentSpecular(mirror, 0.12) * c + sun * specular(n, v, l, vec3(0.04), 0.16) * s.coat; }
     pointLights(vRelative, n, v, diffuse, f0, rough, color);
     color += uEmissive + s.emission + glow(uSurface.w * (1.0 + 0.12 * texture(uGroundNoise, vLocal / 2.1).w));
-    if (hasAir() && metres > 150.0) { Haze haze = airTo(view, metres * 0.001, 6); color = color * haze.through + haze.light; }
+    if (hasAir() && metres > 150.0) { Haze haze = airTo(view, metres * 0.001, 6, uRingColor.w); color = color * haze.through + haze.light; }
     oColor = vec4(min(color, vec3(400.0)), uBase.a);
 }

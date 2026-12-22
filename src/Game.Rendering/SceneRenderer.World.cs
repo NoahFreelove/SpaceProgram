@@ -98,7 +98,7 @@ public sealed partial class SceneRenderer
         void Landform(string name, float[]? color) => p.Set(name, new Vector4(color is null ? Vector3.Zero : Color(color), color is null || painted ? 0 : 1));
         Landform("uPlain", look.PlainColor); Landform("uSand", look.SandColor); Landform("uCrack", look.CrackColor); Landform("uVolcano", look.VolcanoColor);
         var climate = look.Climate ?? Lifeless; p.Set("uForest", Color(climate.Forest)); p.Set("uGrass", Color(climate.Grass)); p.Set("uSteppe", Color(climate.Steppe)); p.Set("uDesert", Color(climate.Desert)); p.Set("uBeach", Color(climate.Beach)); p.Set("uTundra", Color(climate.Tundra));
-        p.Set("uCover", new Vector4(look.Climate is null || painted ? 0 : 1, look.Strata, 0, 0));
+        p.Set("uCover", new Vector4(look.Climate is null || painted ? 0 : 1, look.Strata, (float)_treeReach, 0));
         p.Set("uWaveClock", (float)(_view.TimeSeconds * .055 % 1024));
     }
 

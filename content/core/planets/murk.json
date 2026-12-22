@@ -20,5 +20,6 @@
     "mieColor": [1, 0.60, 0.20]
   },
   "sandColor": [0.055, 0.034, 0.02],
-  "strata": 0.4
+  "strata": 0.4,
+  "boulders": 0.35
 }

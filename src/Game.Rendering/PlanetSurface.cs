@@ -6,6 +6,11 @@ using Engine.Rendering;
 
 namespace Game.Rendering;
 
+internal readonly record struct TileOrder(PlanetSurface Surface, LodPatchId Id, SurfaceShape Shape, double Priority) : IOrder<TileOrder>
+{
+    public bool Matches(in TileOrder other) => Id == other.Id && ReferenceEquals(Surface, other.Surface);
+}
+
 /// <summary>A tile that is ready to draw.</summary>
 internal sealed class SurfaceTile(LodPatchId id, SurfaceTile? parent, int slot)
 {
@@ -37,7 +42,7 @@ internal sealed class PlanetSurface(SurfaceShape shape)
     private readonly Dictionary<LodPatchId, SurfaceTile> _tiles = [];
     private readonly Vector4[] _planes = new Vector4[4];
     private Vec3d _camera, _cameraDirection; private double _pixelsPerRadian, _cellPixels, _eyeAngle, _eye, _occluder; private float _step; private long _frame;
-    private List<TileFactory.Order> _orders = null!;
+    private List<TileOrder> _orders = null!;
 
     internal SurfaceShape Shape { get; private set; } = shape;
     /// <summary>Tiles to draw, near first.</summary>
@@ -66,7 +71,7 @@ internal sealed class PlanetSurface(SurfaceShape shape)
     /// <summary>Selects tiles for a camera and orders what is missing.</summary>
     /// <param name="planes">Side planes of the view frustum in body axes, camera at the origin, pointing inwards.</param>
     /// <param name="morphStep">Share of the way from parent to child covered this frame; 1 switches at once.</param>
-    internal void Update(in Vec3d cameraBodyFixed, ReadOnlySpan<Vector4> planes, double pixelsPerRadian, double cellPixels, float morphStep, long frame, List<TileFactory.Order> orders)
+    internal void Update(in Vec3d cameraBodyFixed, ReadOnlySpan<Vector4> planes, double pixelsPerRadian, double cellPixels, float morphStep, long frame, List<TileOrder> orders)
     {
         _camera = cameraBodyFixed; _pixelsPerRadian = pixelsPerRadian; _cellPixels = cellPixels; planes.CopyTo(_planes); _step = morphStep; _frame = frame; _orders = orders;
         _occluder = Shape.Occluder; _eye = _camera.Length; _cameraDirection = _camera / Math.Max(1, _eye); _eyeAngle = Math.Acos(Math.Min(1, _occluder / Math.Max(_occluder, _eye))); int before = orders.Count;

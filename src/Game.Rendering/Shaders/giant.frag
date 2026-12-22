@@ -37,6 +37,6 @@ void main() {
     // Light diffuses inside deep cloud: soft terminator, darker limb.
     float lit = saturate((nl + 0.06) / 1.06); lit = pow(lit, 0.85) * mix(0.62, 1.0, pow(nv, 0.45));
     vec3 color = albedo * (light * lit + skyIrradiance(nl) * uLight.rgb + uAmbient.rgb);
-    if (hasAir()) { Haze haze = airTo(view, length(vRelative) * 0.001, int(uQuality.y)); color = color * haze.through + haze.light; }
+    if (hasAir()) { Haze haze = airTo(view, length(vRelative) * 0.001, int(uQuality.y), 1.0); color = color * haze.through + haze.light; }
     oColor = vec4(min(color, vec3(400.0)), 1.0);
 }

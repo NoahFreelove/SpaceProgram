@@ -96,6 +96,8 @@ public sealed record AtmosphereAppearance(float[] Rayleigh, float Mie = 4e-6f, f
     public float[] MieColor { get; init; } = [1, 1, 1];
     /// <summary>Absorption per metre at the centre of a high ozone-like layer, for blue twilight.</summary>
     public float[] Absorption { get; init; } = [0, 0, 0];
+    /// <summary>Share of the air's haze laid over the ground, 0..1. Below 1 distant land keeps its colour while the sky and the sunsets keep theirs.</summary>
+    public float GroundHaze { get; init; } = 1;
 }
 public sealed record CloudAppearance(float Coverage = .5f, float AltitudeMeters = 6000, float[]? Color = null, float WindSpeed = 20);
 /// <param name="InnerRadius">In multiples of the body radius, like <paramref name="OuterRadius"/>.</param>

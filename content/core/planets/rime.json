@@ -8,5 +8,6 @@
   "craters": 0.05,
   "fractures": 0.9,
   "relief": 0.7,
-  "crackColor": [0.3, 0.155, 0.085]
+  "crackColor": [0.3, 0.155, 0.085],
+  "boulders": 0.25
 }

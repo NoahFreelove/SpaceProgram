@@ -10,5 +10,6 @@
   "craters": 0.25,
   "fractures": 0.25,
   "relief": 0.9,
-  "plainColor": [0.7, 0.63, 0.54]
+  "plainColor": [0.7, 0.63, 0.54],
+  "boulders": 0.35
 }

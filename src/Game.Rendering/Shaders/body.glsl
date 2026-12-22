@@ -13,7 +13,7 @@ layout(std140, binding = 1) uniform Body {
     vec4 uClouds;        // bottom radius, top radius, coverage, extinction per km (0 = none)
     vec4 uCloudColor;    // w = slow phase for churning detail
     vec4 uRing;          // inner radius, outer radius, opacity, present
-    vec4 uRingColor;
+    vec4 uRingColor;     // w = share of the air that veils the ground
     vec4 uGround;        // mean ground colour for bounce light; w = occluder count
     mat4 uWorldToCloud;
     mat4 uBodyToWorld;
@@ -83,7 +83,8 @@ float warpStep(float s, float lowest) {
 }
 
 // Light scattered towards the ray origin between two distances, and what survives of the background.
-Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, float jitter) {
+// `thin` scales the air along the ray only, not the light that feeds it.
+Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, float jitter, float thin) {
     Haze haze = Haze(vec3(0.0), vec3(1.0));
     if (!hasAir() || to <= from) return haze;
     float ground = uCenter.w, cosSun = dot(direction, uToSun.xyz), g = uMieExtinct.w;
@@ -94,7 +95,7 @@ Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, 
         float next = warpStep(float(i + 1) / float(steps), lowest), middle = warpStep((float(i) + 0.5 + jitter) / float(steps), lowest);
         float dt = (next - previous) * (to - from); previous = next;
         vec3 p = origin + direction * mix(from, to, middle); float r = length(p), h = max(0.0, r - ground), mu = dot(p, uToSun.xyz) / r;
-        float dr = exp(-h * uRayleigh.w), dm = exp(-h * uMieScatter.w), da = max(0.0, 1.0 - abs(h - uAbsorb.w) * uAmbient.w);
+        float dr = exp(-h * uRayleigh.w) * thin, dm = exp(-h * uMieScatter.w) * thin, da = max(0.0, 1.0 - abs(h - uAbsorb.w) * uAmbient.w) * thin;
         vec3 sr = uRayleigh.rgb * dr, sm = uMieScatter.rgb * dm, extinct = max(vec3(1e-8), sr + uMieExtinct.rgb * dm + uAbsorb.rgb * da);
         vec3 sun = transmittanceToTop(r, mu) * aboveHorizon(p, 5.0);
         vec3 multi = textureLod(uMultiScatter, (saturate(vec3(mu * 0.5 + 0.5, h / (uLight.w - ground), 0)).xy * (multiSize - 1.0) + 0.5) / multiSize, 0.0).rgb;
@@ -108,10 +109,10 @@ Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, 
 }
 
 // Air between the camera and a point this many km along the ray.
-Haze airTo(vec3 direction, float km, int steps) {
+Haze airTo(vec3 direction, float km, int steps, float thin) {
     if (!hasAir()) return Haze(vec3(0.0), vec3(1.0));
     vec3 origin = -uCenter.xyz; vec2 top = hitSphere(origin, direction, uLight.w);
-    return integrateAir(origin, direction, max(0.0, top.x), min(km, top.y), steps, 0.0);
+    return integrateAir(origin, direction, max(0.0, top.x), min(km, top.y), steps, 0.0, thin);
 }
 
 float ringDensity(float radius) {
