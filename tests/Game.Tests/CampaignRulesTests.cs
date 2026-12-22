@@ -243,7 +243,7 @@ public sealed class CampaignRulesTests
     {
         string Ending(params (string Mission, string Choice)[] choices)
         {
-            var c = CampaignWorld.Rich(); c.State.Act = 4; c.State.Reputation = 400;
+            var c = CampaignWorld.Rich(); c.EndFlight(Orbit(c)); c.State.Act = 4; c.State.Reputation = 400;
             foreach (var (mission, choice) in choices) { c.State.Opened.Add(mission); c.State.Closed.Remove(mission); c.Changed(); c.Settle(); if (!c.State.Active.ContainsKey(mission)) c.Accept(mission); Assert.False(string.IsNullOrWhiteSpace(c.Choose(mission, choice))); }
             // A decision may show only through the flights it leads to.
             foreach (var next in c.Content.Missions.Values.Where(m => c.State.Opened.Contains(m.Id) && m.Root is not null).ToArray())
