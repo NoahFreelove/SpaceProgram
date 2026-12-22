@@ -186,7 +186,9 @@ internal sealed partial class WorldEventVisuals
         foreach (var b in _chronicle.Bodies) if (b.Atmosphere is not null) {
             double h = (_eye - b.AbsolutePosition(now)).Length - b.Radius; if (h < b.Radius * .6 && h < nearest) { nearest = h; home = b; } }
         if (home?.Atmosphere is not { } air) return;
-        Vec3d centre = home.AbsolutePosition(now), up = (_eye - centre).Normalized(), sun = (_sun - centre).Normalized(); if (Vec3d.Dot(up, sun) > -.09) return;
+        Vec3d centre = home.AbsolutePosition(now), up = (_eye - centre).Normalized(), sun = (_sun - centre).Normalized();
+        // Twilight hides all but the best of them.
+        double dark = Smooth((-.09 - Vec3d.Dot(up, sun)) / .16); if (dark < .02) return;
         double days = 99; Vec3d radiant = Vec3d.Zero;
         foreach (var s in _chronicle.Strikes) if (s.Mass > 1e8 && Math.Abs(s.Landing - now) / 21600 is var d && d < days) {
             days = d; radiant = OrbitalMechanics.ToStateVectors(s.Path, s.Spawned).Velocity.Normalized(); }
@@ -202,13 +204,24 @@ internal sealed partial class WorldEventVisuals
             Vec3d start = ((up * home.Radius) + (side * Math.Cos(turn) + other * Math.Sin(turn)) * away).Normalized() * top, aim = days < 3
                 && Hash(key + 6) < .85 ? radiant : (side * Math.Cos(turn * 7) + other * Math.Sin(turn * 7) - up * .7).Normalized();
             if (Vec3d.Dot(aim, start) > 0) aim -= start.Normalized() * (Vec3d.Dot(aim, start.Normalized()) * 1.4);
-            double speed = 24000 + 16000 * Hash(key + 7), bright = 1.3 + 9 * Math.Pow(Hash(key + 8), 6), glow = Math.Sin(Math.PI * Math.Min(1, x)) * bright;
-            Vec3d head = centre + start + aim * (speed * Math.Min(x, 1) * life), tail = centre + start + aim * (speed * Math.Max(0, x - .55) * life);
-            services.Renderer.DrawStreak(head, tail, 45, new Vector4(.80f, .95f, 1, 1) * (float)(glow * 1.6));
-            if (x < 1) services.Renderer.DrawSprite(new(head, 40, new Vector4(1, .97f, .90f, 1) * (float)(glow * 1.5), 1.2f, 0, SpriteShape.Soft),
+            double speed = 24000 + 16000 * Hash(key + 7), bright = (1.3 + 9 * Math.Pow(Hash(key + 8), 6)) * dark, glow = Math.Sin(Math.PI * Math.Min(1, x)) * bright;
+            Vec3d At(double part) => centre + start + aim * (speed * Math.Max(0, part) * life);
+            // The train dims and narrows behind the head; one even line would read as a scratch on the picture.
+            double front = Math.Min(x, 1);
+            for (int i = 0; i < TrainPieces; i++)
+            {
+                double near = front - Train * i / TrainPieces, far = front - Train * (i + 1) / TrainPieces; if (near <= 0) break;
+                double left = MeteorTrain((i + .5) / TrainPieces);
+                services.Renderer.DrawStreak(At(near), At(far), (float)(14 + 34 * left), new Vector4(.74f, .90f, 1, 1) * (float)(glow * 1.5 * left));
+            }
+            if (x < 1) services.Renderer.DrawSprite(new(At(x), 70, new Vector4(1, .97f, .90f, 1) * (float)(glow * 2.2), 1.7f, 0, SpriteShape.Soft),
                 SpriteBlend.Additive);
         }
     }
+
+    private const int TrainPieces = 9; private const double Train = .8;
+    /// <summary>Brightness of a meteor's train from its head (0) to its end (1).</summary>
+    internal static double MeteorTrain(double behind) => Math.Pow(1 - Math.Clamp(behind, 0, 1), 2.6);
 
     private static double Hash(int n) { uint h = unchecked((uint)n * 2654435769u); h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u;
         h ^= h >> 16; return h / 4294967296.0; }
