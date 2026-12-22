@@ -87,7 +87,7 @@ public sealed class FlightAdvisor
             say(AdvisoryKind.Overheating, t.HeatLoad > .85 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, t.HeatLoad > .85 ? "Overheating" : "Getting hot",
                 $"{t.HottestPart} is at {t.HeatLoad * 100:0}% of what it can take, {t.HottestTemperatureK:N0} K. {how}");
         }
-        if (t.SpinLoad > .2 * FlightSession.AccelerationLimit) { Spin(flight, t, say); return; }
+        if (t.SpinLoad > .2 * FlightSession.SpinLimit(flight.Active.Loadout)) { Spin(flight, t, say); return; }
         bool sideways = t.DynamicPressure > 2000 && t.AngleOfAttackDegrees > 4;
         if (t.Stress > .45 && !sideways)
             say(AdvisoryKind.Overstressed, t.Stress > .75 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, "High g",
@@ -115,11 +115,11 @@ public sealed class FlightAdvisor
 
     private static void Spin(FlightSession flight, FlightTelemetry t, Report say)
     {
-        double share = t.SpinLoad / FlightSession.AccelerationLimit; bool soon = share > .5;
+        double limit = FlightSession.SpinLimit(flight.Active.Loadout), share = t.SpinLoad / limit; bool soon = share > .5;
         string cure = !t.HasControl ? "Nothing aboard can stop it." : flight.Controls.Sas == SasMode.Off
             ? "Let go of the stick and press {ToggleSas}." : "Let go of the stick; SAS is slowing it down.";
         say(AdvisoryKind.Spinning, soon ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, soon ? "Spinning apart" : "Spinning fast",
-            $"One turn every {2 * Math.PI / Math.Max(.1, t.AngularVelocityBody.Length):0.0} s flings the ends out at {t.SpinLoad:N0} g; the joints hold {FlightSession.AccelerationLimit:N0}. {cure}");
+            $"One turn every {2 * Math.PI / Math.Max(.1, t.AngularVelocityBody.Length):0.0} s flings the ends out at {t.SpinLoad:N0} g; the joints hold {limit:N0}. {cure}");
     }
 
     private static void Parachutes(FlightSession flight, FlightTelemetry t, Report say)

@@ -184,6 +184,11 @@ public sealed partial class FlightSession
 
     // ---- consequences --------------------------------------------------
 
+    /// <summary>The g its ends may be flung out at before the joints part. The pull at the middle of a spinning
+    /// body grows with its length as well as with the g, so a small craft can whirl where a tall stack tears.</summary>
+    internal static double SpinLimit(CraftLoadout loadout) => AccelerationLimit * Math.Max(1, SpinReferenceHeight / loadout.HeightMeters);
+    private const double SpinReferenceHeight = 12;
+
     /// <summary>Centrifugal load on the part furthest from the spin axis, in g.</summary>
     private static double SpinLoad(Vessel vessel, CraftLoadout loadout)
     {
@@ -197,19 +202,19 @@ public sealed partial class FlightSession
     private void Endure(FlightCraft craft, double dt)
     {
         var vessel = craft.Vessel; var loadout = craft.Loadout; var flow = FlowPast(vessel); double q = flow.DynamicPressure;
-        double fling = _spinLoad = SpinLoad(vessel, loadout);
-        if (fling > AccelerationLimit && Snap(craft, $"{SpunApart} at {fling:N0} g", fling / AccelerationLimit)) return;
-        if (flow.Density <= 0 && !loadout.Warm && craft.Engines.Count == 0) { _stress = fling / AccelerationLimit; return; }
+        double fling = _spinLoad = SpinLoad(vessel, loadout), spun = fling / SpinLimit(loadout);
+        if (spun > 1 && Snap(craft, $"{SpunApart} at {fling:N0} g", spun)) return;
+        if (flow.Density <= 0 && !loadout.Warm && craft.Engines.Count == 0) { _stress = spun; return; }
         Canopies(craft, flow, dt); Panels(craft, q);
 
         Vec3d thrust = Vec3d.Zero; foreach (var e in craft.Engines) thrust += e.Direction * e.ThrustNewtons;
         double g = (thrust + _airForce).Length / vessel.MassKg / StandardGravity, sideways = Math.Sqrt(Math.Max(0, 1 - flow.Direction.Y * flow.Direction.Y));
         double bending = q * sideways * loadout.Slenderness * loadout.Slenderness / BendingLimit;
-        _stress = Math.Max(bending, Math.Max(g, fling) / AccelerationLimit);
+        _stress = Math.Max(bending, Math.Max(g / AccelerationLimit, spun));
         if (Math.Max(bending, g / AccelerationLimit) > 1 && Snap(craft, bending >= g / AccelerationLimit ? "Broke up in the airflow" : $"Broke up at {g:N0} g", _stress)) return;
         if (_stress > .6 && !craft.StressWarned)
-        { craft.StressWarned = true; Raise(FlightEventKind.Overstressed, craft.VesselName, bending >= Math.Max(g, fling) / AccelerationLimit ? "The airframe is bending. Point back into the airflow"
-                : fling > g ? $"Spinning hard: {fling:N0} g at the ends" : $"The airframe is straining at {g:N0} g", _stress); }
+        { craft.StressWarned = true; Raise(FlightEventKind.Overstressed, craft.VesselName, bending >= Math.Max(g / AccelerationLimit, spun) ? "The airframe is bending. Point back into the airflow"
+                : spun > g / AccelerationLimit ? $"Spinning hard: {fling:N0} g at the ends" : $"The airframe is straining at {g:N0} g", _stress); }
         else if (_stress < .4) craft.StressWarned = false;
 
         int failed = Heat(loadout, flow, dt); double worst = loadout.WorstHeat(out int hot);

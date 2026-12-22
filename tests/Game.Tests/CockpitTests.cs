@@ -389,17 +389,21 @@ public class CockpitTests
         var (cause, advice) = FlightSummary.Explain(f.History); Assert.Contains("turning once every", cause); Assert.Contains("SAS", advice);
     }
 
-    /// <summary>With SAS merely holding, a sounding rocket falls tail first until the air flips it over.</summary>
+    /// <summary>With SAS merely holding, a sounding rocket falls tail first until the air flips it over.
+    /// It says so in time to act, and a craft this small lives through it.</summary>
     [Theory] [InlineData(SasMode.Hold, true)] [InlineData(SasMode.Prograde, false)] [InlineData(SasMode.Retrograde, false)]
-    public void FallingTheWrongWayRoundWarnsInTime(SasMode sas, bool trouble)
+    public void FallingTheWrongWayRoundWarnsInTime(SasMode sas, bool flips)
     {
-        var (f, pilot, _) = Fly("firefly"); pilot.Loft(); f.Controls.Frame = SpeedFrame.Surface; f.Controls.Sas = sas; double warned = double.NaN;
-        while (f.Telemetry.AltitudeDatum > 8000 && f.History.Troubles.Count == 0)
+        var (f, pilot, _) = Fly("firefly"); pilot.Loft(); f.Controls.Frame = SpeedFrame.Surface; f.Controls.Sas = sas;
+        double warned = double.NaN, flipped = double.NaN;
+        while (f.Telemetry.AltitudeDatum > 8000)
         {
-            f.Tick(); if (double.IsNaN(warned) && Warns(f, AdvisoryKind.Unstable)) warned = f.MissionSeconds;
+            f.Tick(); var t = f.Telemetry;
+            if (double.IsNaN(warned) && Warns(f, AdvisoryKind.Unstable)) warned = f.MissionSeconds;
+            if (double.IsNaN(flipped) && t.AngularVelocityBody.Length > 2) flipped = f.MissionSeconds;
         }
-        Assert.Equal(trouble, f.History.Troubles.Count > 0); if (!trouble) { Assert.True(double.IsNaN(warned)); return; }
-        Assert.True(f.MissionSeconds - warned > 8, $"{f.MissionSeconds - warned:0.0} s"); Assert.Contains("prograde", FlightSummary.Explain(f.History).Advice);
+        Assert.Empty(f.History.Troubles); Assert.Equal(flips, !double.IsNaN(flipped)); Assert.Equal(flips, !double.IsNaN(warned));
+        if (flips) Assert.True(flipped - warned > 8, $"{flipped - warned:0.0} s");
     }
 
     [Fact]
