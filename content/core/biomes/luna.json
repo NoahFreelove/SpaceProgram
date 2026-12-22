@@ -1,0 +1,6 @@
+[
+  { "id": "luna-north-cap", "body": "Luna", "name": "North Polar Cap", "minLatitude": 65, "order": 20 },
+  { "id": "luna-south-cap", "body": "Luna", "name": "South Polar Cap", "maxLatitude": -65, "order": 20 },
+  { "id": "luna-near", "body": "Luna", "name": "Near Side", "minLongitude": -90, "maxLongitude": 90, "order": 50 },
+  { "id": "luna-far", "body": "Luna", "name": "Far Side", "minLongitude": 90, "maxLongitude": -90, "order": 50 }
+]

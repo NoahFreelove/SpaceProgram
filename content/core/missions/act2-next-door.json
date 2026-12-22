@@ -1,0 +1,151 @@
+[
+  {
+    "id": "round-the-back", "title": "Round the Back", "kind": "Story", "act": 2, "order": 10, "giver": "okafor",
+    "summary": "Fly past Luna.",
+    "briefing": [
+      "Luna is twelve thousand kilometres away and has never once shown us her other side. I should like to see it. I am told that is not an operational justification, so please enter it as 'navigation'.",
+      "Burn prograde in low orbit until the far end of your path meets her. Aim for where she will be, not where she is. Pass inside five hundred kilometres."
+    ],
+    "debrief": [ "The far side has more craters than the near side. Dr. Halloran has pinned the photograph up in the canteen and people keep going quiet in front of it with their trays." ],
+    "advance": { "funds": 7000 }, "reward": { "funds": 16000, "science": 45, "reputation": 8 },
+    "objectives": [ { "type": "reach", "body": "Luna", "within": 500000 } ],
+    "bonus": [ { "objective": { "type": "sequence", "of": [ { "type": "reach", "body": "Luna" }, { "type": "return" } ], "text": "Swing round and bring it home" }, "reward": { "funds": 8000, "science": 12 } } ],
+    "estimate": { "deltaV": 4500, "hint": "Leave when Luna is about 110 degrees ahead of you. The burn is roughly 860 m/s." }
+  },
+  {
+    "id": "the-long-look", "title": "The Long Look", "kind": "Story", "act": 2, "order": 20, "giver": "adeyemi",
+    "requires": { "missions": ["round-the-back"] },
+    "summary": "Map Luna from a steep orbit.",
+    "briefing": [
+      "Cartographic Survey, good afternoon. Our current map of Luna was drawn by a clergyman with a brass telescope in the year of the long frost. It is very handsome. It includes a lake.",
+      "A steep, low orbit, please: over sixty degrees, so that she turns beneath you and we get the poles. Four hours of it. I will be here with fresh ink."
+    ],
+    "debrief": [ "There is no lake. I have written to the clergyman's descendants, as tactfully as I could. In its place there is a plain, very flat, and I have asked whether they would like it named after him." ],
+    "advance": { "funds": 7000 }, "reward": { "funds": 18000, "science": 55, "reputation": 7 },
+    "objectives": [ { "type": "hold", "seconds": 14400, "condition": { "type": "orbit", "body": "Luna", "maxApoapsis": 200000, "minInclination": 60, "maxInclination": 120 }, "text": "Hold a steep orbit of Luna below 200 km for 4 hours" } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "survey-camera", "body": "Luna", "situation": "lowSpace", "text": "Photograph her with the survey camera" }, "reward": { "science": 10 } } ],
+    "estimate": { "deltaV": 5000, "hint": "Set the inclination up on the way there. A few metres per second halfway saves hundreds on arrival." }
+  },
+  {
+    "id": "ring-the-bell", "title": "Ring the Bell", "kind": "Program", "act": 2, "order": 30, "giver": "halloran",
+    "requires": { "missions": ["round-the-back"] },
+    "summary": "Crash into Luna, for science.",
+    "briefing": [
+      "I would like you to hit Luna with something. Hard. Over a kilometre and a half a second, if you can manage it.",
+      "If she's solid all the way down she'll ring like a bell, and if she isn't, she'll go thud. That's genuinely the whole experiment. Varga has offered me several parts he says 'deserve it'."
+    ],
+    "debrief": [ "She rang! For fifty-five minutes! I played it back sped up for the night shift, and Okafor asked for a copy, and then asked me not to mention it." ],
+    "advance": { "funds": 5000 }, "reward": { "funds": 12000, "science": 42, "reputation": 3 },
+    "objectives": [ { "type": "impact", "body": "Luna", "minSpeed": 1500 } ],
+    "estimate": { "deltaV": 5200, "hint": "A straight fall gets you most of the way. Spend what is left in the tanks pointing down." }
+  },
+  {
+    "id": "soft-hands", "title": "Soft Hands", "kind": "Story", "act": 2, "order": 40, "giver": "varga",
+    "requires": { "missions": ["the-long-look"] },
+    "summary": "Land on Luna with nobody aboard.",
+    "briefing": [
+      "No air. So no parachute, no fins, no second opinion. You have an engine and you have arithmetic.",
+      "Nobody aboard this time. Kill the sideways speed first, all of it, then come down slowly like you are putting a sleeping child to bed. Eight metres per second or I do not want to see the telemetry."
+    ],
+    "debrief": [ "It is standing on Luna. My legs. My weld on the left one, I did that on a Tuesday. If you need me I am on the roof with the good binoculars." ],
+    "advance": { "funds": 9000 }, "reward": { "funds": 24000, "science": 60, "reputation": 12 },
+    "objectives": [ { "type": "crew", "max": 0 }, { "type": "land", "body": "Luna", "maxSpeed": 8 } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "seismometer", "body": "Luna", "situation": "landed", "text": "Leave a seismometer listening" }, "reward": { "science": 15 } } ],
+    "estimate": { "deltaV": 5700, "hint": "Carry legs. From low orbit the descent costs about 600 m/s, and hesitation costs extra." }
+  },
+  {
+    "id": "cass-down-there", "title": "Cass, Down There", "kind": "Story", "act": 2, "order": 50, "giver": "okafor",
+    "requires": { "missions": ["soft-hands"] },
+    "summary": "Land a crew on Luna and bring them back.",
+    "briefing": [
+      "We are sending people to stand on Luna. I have written the abort criteria myself. There are thirty-one. I have read them to the crew, and Rendell asked which one was 'don't want to', and I said there were thirty-two.",
+      "Down, a look around, up, and home. Everyone who leaves comes back. I would like that treated as the primary objective, whatever the form says."
+    ],
+    "debrief": [
+      "Rendell brought back eleven kilograms of rock and one sentence. She says the sentence is private, so I have logged the rock.",
+      "Attendance at tonight's debrief was one hundred per cent, including two people who do not work here."
+    ],
+    "advance": { "funds": 20000 }, "reward": { "funds": 52000, "science": 90, "reputation": 28 },
+    "objectives": [
+      { "type": "crew", "min": 1 },
+      { "type": "sequence", "text": "There and back", "of": [ { "type": "land", "body": "Luna" }, { "type": "return" } ] }
+    ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "surface-sample", "body": "Luna", "recovered": true, "text": "Bring home a piece of Luna" }, "reward": { "science": 25, "reputation": 4 } } ],
+    "onComplete": [ { "type": "setFlag", "name": "walked-on-luna" } ],
+    "estimate": { "deltaV": 6700, "crew": 1, "hint": "Leaving Luna takes 900 m/s. Work out the ascent first and build downwards from there." }
+  },
+  {
+    "id": "weather-station", "title": "Weather Station", "kind": "Story", "act": 2, "order": 60, "giver": "halloran",
+    "requires": { "missions": ["the-long-look"] },
+    "summary": "Park a lookout high above Terra and count what comes in.",
+    "briefing": [
+      "There have been more of them. Four since the spring. Small ones, they burn up, nobody notices except me and a man in Port Sorrow who keeps goats.",
+      "I need eyes up high, out of the glare. Get something above four thousand kilometres and keep it there through the next swarm. If they're random I'll buy everyone dinner. I've, um, already looked at my savings, and I don't think I'll have to."
+    ],
+    "debrief": [ "Eleven tracks. I've drawn them all backwards on the big chart and they cross. All of them. It's a region about the width of my thumb, off the foot of the Heron, and there is nothing there. I pointed everything we have at it. It's just dark." ],
+    "advance": { "funds": 7000 }, "reward": { "funds": 16000, "science": 55, "reputation": 6 },
+    "onAccept": [ { "type": "startEvents", "id": "strays" } ],
+    "objectives": [
+      { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "minApoapsis": 4000000, "text": "Reach an orbit of Terra climbing above 4,000 km" },
+      { "type": "witness", "events": "strays", "what": "all", "text": "Watch the strays come in" }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "strays-tracked" } ],
+    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high. Leave the low end just clear of the air." }
+  },
+  {
+    "id": "somewhere-to-put-the-kettle", "title": "Somewhere to Put the Kettle", "kind": "Program", "act": 2, "order": 70, "giver": "varga",
+    "requires": { "missions": ["cass-down-there"] },
+    "summary": "Leave a crew on Luna, with a roof.",
+    "briefing": [
+      "We go, we pick up a stone, we come home. This is tourism. I have built a hut. Four walls, a stove, bunks, and a hatch that closes with a noise I am proud of.",
+      "Two people at least, landed gently, and they stay. I packed the kettle myself. Do not let anybody tell you it is excess mass."
+    ],
+    "debrief": [ "First transmission from the hut: 'Kettle works.' Second transmission: a list of forty-one complaints. So, they have moved in." ],
+    "advance": { "funds": 25000 }, "reward": { "funds": 45000, "science": 60, "reputation": 15 },
+    "objectives": [
+      { "type": "crew", "min": 2 },
+      { "type": "land", "body": "Luna", "maxSpeed": 10, "text": "Land the hut on Luna at 10 m/s or less" },
+      { "type": "hold", "seconds": 21600, "condition": { "type": "land", "body": "Luna" }, "text": "Settle in: stay for a full day" }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "luna-hut" } ],
+    "estimate": { "deltaV": 5800, "crew": 2, "hint": "They are staying, so nothing has to come back up. Spend the difference on legs." }
+  },
+  {
+    "id": "working-backwards", "title": "Working Backwards", "kind": "Story", "act": 2, "order": 80, "giver": "halloran",
+    "requires": { "missions": ["weather-station", "cass-down-there"] },
+    "summary": "Take a long exposure from the far side of Luna.",
+    "briefing": [
+      "If something is there, it's darker than anything I know how to look for. But dark things still have weight, and light bends round weight. If I can get a really long exposure, some of the stars behind it should be in the wrong place. By a hair.",
+      "I can't do it from here, there's the air, and the cape has streetlights. Luna's far side is the darkest place anyone can reach. Would you mind very much landing a camera on it?"
+    ],
+    "debrief": [
+      "Fourteen stars. They're out of place by a fifth of an arc-second, and they're all pushed outward from the same point.",
+      "It's real. It's about the mass of a small planet, and it gives off nothing at all, and it's coming this way. I'd like to sit down now, if that's all right."
+    ],
+    "advance": { "funds": 10000 }, "reward": { "funds": 24000, "science": 85, "reputation": 10 },
+    "objectives": [
+      { "type": "land", "body": "Luna", "place": { "name": "the middle of the far side", "latitude": 0, "longitude": 180, "radius": 200000 } },
+      { "type": "science", "experiment": "long-exposure", "body": "Luna", "situation": "landed", "text": "Take the long exposure" }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "visitor-found" } ],
+    "estimate": { "deltaV": 5800, "hint": "The far side is out of radio sight. Have everything set before you go round." }
+  },
+  {
+    "id": "what-to-say", "title": "What to Say, and When", "kind": "Story", "act": 2, "order": 90, "giver": "okafor", "autoAccept": true,
+    "requires": { "missions": ["working-backwards"] },
+    "summary": "Dr. Halloran has a paper. You have a decision.",
+    "briefing": [
+      "Six people know. By Friday it will be nine, because I am going to have to tell the people who sweep up why we are all here at midnight.",
+      "Dr. Halloran has a paper ready. The error bars are honest, which is to say enormous. One corner of them touches Terra. She wants it out tonight. Pemberton-Ash has a different view, and it is not a stupid one.",
+      "I will run whichever programme you give me. I would ask only that you choose it, and do not let it happen to you."
+    ],
+    "debrief": [ "Then that is what we are doing. I have written the time in the log. I find it helps later." ],
+    "reward": { "science": 10 },
+    "choices": [
+      { "id": "publish", "label": "Publish tonight", "text": "Everyone gets the numbers, the error bars and the bad corner. Two of the commercial clients will not renew. People will be frightened, and they will know as much as we do.",
+        "actions": [ { "type": "setFlag", "name": "disclosure", "value": "public" }, { "type": "addFunds", "amount": -15000 }, { "type": "addReputation", "amount": 15 }, { "type": "setAct", "amount": 3 } ] },
+      { "id": "hold", "label": "Hold it until we are sure", "text": "One more season of data, quietly. The clients stay and the money keeps coming. If it gets out before we say it, it will be said about us instead.",
+        "actions": [ { "type": "setFlag", "name": "disclosure", "value": "quiet" }, { "type": "addFunds", "amount": 15000 }, { "type": "setAct", "amount": 3 } ] }
+    ]
+  }
+]

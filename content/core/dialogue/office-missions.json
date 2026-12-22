@@ -1,0 +1,136 @@
+[
+  { "id": "welcome", "on": "campaignStarted", "once": true, "priority": 3, "exchange": [
+    { "speaker": "okafor", "text": "Administrator. Ines Okafor, Flight. Your office is the one with the window that opens. We drew lots." },
+    { "speaker": "varga", "text": "Varga, engines. If you smell burning, that is normal. If you do not smell burning, come and find me." },
+    { "speaker": "pemberton-ash", "text": "Pemberton-Ash, from the Treasury. I am here to close the programme down within the year. Please don't get up." } ] },
+
+  { "id": "accept-generic", "on": "missionAccepted", "speaker": "okafor", "priority": 0, "say": [
+    "It is on the board. I have used the good chalk.", "Accepted. I will find people who have slept.", "Good. Tell Varga before he hears it from the canteen.", "Then that is the plan. Everything after this is detail." ] },
+  { "id": "accept-contract", "on": "missionAccepted", "when": { "kind": "Contract" }, "speaker": "pemberton-ash", "priority": 1, "say": [
+    "Paying customers. I have straightened my tie, and I would ask everyone else to consider it.", "I have read the terms twice. They are fair, which makes me wonder what they know.", "Splendid. Do try to bring the client's property down in the same number of pieces." ] },
+  { "id": "accept-sound", "on": "missionAccepted", "when": { "subject": "sound-barrier" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "rendell", "text": "Band's good. Shame." },
+    { "speaker": "varga", "text": "I have warned them, in writing." } ] },
+  { "id": "accept-sideways", "on": "missionAccepted", "when": { "subject": "sideways" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "varga", "text": "Two kilometres per second sideways. My tugs did eight knots, and people complained about the spray." },
+    { "speaker": "okafor", "text": "You asked for a challenge, Tomasz." },
+    { "speaker": "varga", "text": "I asked for a crane!" } ] },
+  { "id": "accept-somebody", "on": "missionAccepted", "when": { "subject": "somebody-in-it" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "okafor", "text": "I want the odds, Tomasz. The real ones." },
+    { "speaker": "varga", "text": "Of the rocket? Good. Of me, sleeping before Thursday? None." } ] },
+  { "id": "accept-first-light", "on": "missionAccepted", "when": { "subject": "first-light" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "halloran", "text": "Oh, thank you. I had a whole speech. I had slides." },
+    { "speaker": "okafor", "text": "Show me the slides anyway, Doctor. Begin with the one that is worrying you." } ] },
+  { "id": "accept-back", "on": "missionAccepted", "when": { "subject": "round-the-back" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "pemberton-ash", "text": "I asked what is on the other side. I was told 'more of it'. I have approved the expenditure and I am not certain why." },
+    { "speaker": "rendell", "text": "Because you want to see." } ] },
+  { "id": "accept-bell", "on": "missionAccepted", "when": { "subject": "ring-the-bell" }, "priority": 2, "once": true, "speaker": "varga", "say": [ "All my life I try to stop things from crashing. Now I have a form signed by a doctor that says 'faster'." ] },
+  { "id": "accept-cass", "on": "missionAccepted", "when": { "subject": "cass-down-there" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "okafor", "text": "Rendell, you may want to think about what you will say when you step off." },
+    { "speaker": "rendell", "text": "Why?" },
+    { "speaker": "okafor", "text": "People will be listening." },
+    { "speaker": "rendell", "text": "Tell them to watch their own feet." } ] },
+  { "id": "accept-weather", "on": "missionAccepted", "when": { "subject": "weather-station" }, "priority": 2, "once": true, "speaker": "halloran", "say": [ "The goat man's name is Desmond, by the way. His notes are better than the Institute's." ] },
+  { "id": "accept-kettle", "on": "missionAccepted", "when": { "subject": "somewhere-to-put-the-kettle" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "okafor", "text": "Tomasz, the manifest lists a kettle, a spare kettle, and 'kettle parts'." },
+    { "speaker": "varga", "text": "It is a critical system. It has redundancy." } ] },
+  { "id": "accept-rust", "on": "missionAccepted", "when": { "subject": "postcards-from-rust" }, "priority": 2, "once": true, "speaker": "pemberton-ash", "say": [ "Eight months to arrive. I have had parcels from the capital take longer, and with fewer photographs." ] },
+  { "id": "accept-goliath", "on": "missionAccepted", "when": { "subject": "the-big-one" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "varga", "text": "It must work for years, with nobody to hit it." },
+    { "speaker": "okafor", "text": "Could it hit itself?" },
+    { "speaker": "varga", "text": "I have added a small hammer. I am serious. There is a small hammer." } ] },
+  { "id": "accept-weather-goliath", "on": "missionAccepted", "when": { "subject": "weather-at-goliath" }, "priority": 2, "once": true, "speaker": "okafor", "say": [ "Dr. Halloran has asked that the room be kept quiet for this one. I said that I would see to it, and then found that I did not need to." ] },
+  { "id": "accept-window-crew", "on": "missionAccepted", "when": { "subject": "three-seats" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "rendell", "text": "I'm flying it." },
+    { "speaker": "okafor", "text": "I had not asked for volunteers yet." },
+    { "speaker": "rendell", "text": "Saved you the trouble." } ] },
+  { "id": "accept-gap", "on": "missionAccepted", "when": { "subject": "through-the-gap" }, "priority": 2, "once": true, "speaker": "varga", "say": [ "I have built it to be brave and not to be clever. The clever ones hesitate." ] },
+  { "id": "accept-closest", "on": "missionAccepted", "when": { "subject": "closest-approach" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "pemberton-ash", "text": "I have brought sandwiches. Nobody ordered them. I paid for them myself, there is no receipt." },
+    { "speaker": "okafor", "text": "Sit down, Alistair." },
+    { "speaker": "pemberton-ash", "text": "Yes. Thank you. I believe I will." } ] },
+  { "id": "accept-still", "on": "missionAccepted", "when": { "subject": "still-a-direction" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "varga", "text": "The new ones keep asking what this lever does." },
+    { "speaker": "okafor", "text": "What does it do?" },
+    { "speaker": "varga", "text": "Nothing! Nothing, for years. I do not have the heart." } ] },
+
+  { "id": "done-generic", "on": "missionCompleted", "speaker": "okafor", "priority": 0, "say": [ "Complete. I have rubbed it off the board and I am looking at the space.", "That one is finished. Well flown, everybody; you may be insufferable until four o'clock.", "Good work. The report should say so, in about those words." ] },
+  { "id": "done-money", "on": "missionCompleted", "when": { "kind": "Contract" }, "speaker": "pemberton-ash", "priority": 1, "say": [ "The funds have arrived. I looked at them for a moment before I put them to work.", "Paid, in full, on time. I have written back to ask whether they are quite well." ] },
+  { "id": "done-first", "on": "missionCompleted", "when": { "subject": "first-hop" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "varga", "text": "Up! It went up! I had 'sideways' in the canteen pool." },
+    { "speaker": "pemberton-ash", "text": "I had 'not at all'. I have paid out in full." } ] },
+  { "id": "done-seventy", "on": "missionCompleted", "when": { "subject": "seventy-kilometres" }, "priority": 2, "once": true, "speaker": "rendell", "say": [ "Room up there for me?" ] },
+  { "id": "done-sideways", "on": "missionCompleted", "when": { "subject": "sideways" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "pemberton-ash", "text": "The Treasury has written to ask how the closure is progressing. I have replied that there is a complication, and that it is overhead." },
+    { "speaker": "okafor", "text": "How long will that hold them?" },
+    { "speaker": "pemberton-ash", "text": "I do a very long complication, Miss Okafor." } ] },
+  { "id": "done-somebody", "on": "missionCompleted", "when": { "subject": "somebody-in-it" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "varga", "text": "Well? How was it? The seat, the straps, the noise?" },
+    { "speaker": "rendell", "text": "Drawer rattles." },
+    { "speaker": "varga", "text": "Which drawer?" },
+    { "speaker": "rendell", "text": "Going to have to go again. Check." } ] },
+  { "id": "done-light", "on": "missionCompleted", "when": { "subject": "first-light" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "okafor", "text": "You do not look relieved, Doctor." },
+    { "speaker": "halloran", "text": "One of something is an accident. I'd like to go and check that it's only one." } ] },
+  { "id": "done-look", "on": "missionCompleted", "when": { "subject": "the-long-look" }, "priority": 2, "once": true, "speaker": "adeyemi", "say": [ "I have started inking. If anybody needs me I shall be at the south pole until about Thursday." ] },
+  { "id": "done-cass", "on": "missionCompleted", "when": { "subject": "cass-down-there" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "halloran", "text": "Cass, what was it like? Really?" },
+    { "speaker": "rendell", "text": "You'd have cried." },
+    { "speaker": "halloran", "text": "Did you?" },
+    { "speaker": "rendell", "text": "Helmet fogged." } ] },
+  { "id": "done-backwards", "on": "missionCompleted", "when": { "subject": "working-backwards" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "okafor", "text": "How sure are you?" },
+    { "speaker": "halloran", "text": "Ninety-four per cent." },
+    { "speaker": "okafor", "text": "And the other six?" },
+    { "speaker": "halloran", "text": "I've been living in the other six for about a month. It's nice there." } ] },
+  { "id": "done-rust", "on": "missionCompleted", "when": { "subject": "postcards-from-rust" }, "priority": 2, "once": true, "speaker": "varga", "say": [ "Eight months in the cold and it woke up when we asked. I have had apprentices I could not say that about." ] },
+  { "id": "done-kettle-veil", "on": "missionCompleted", "when": { "subject": "into-the-kettle" }, "priority": 2, "once": true, "speaker": "okafor", "say": [ "Varga has asked for the tape of its last minute. He is not analysing it. Leave him be." ] },
+  { "id": "done-sable", "on": "missionCompleted", "when": { "subject": "past-the-last-light" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "pemberton-ash", "text": "Dr. Halloran had me check her figures with a ruler and squared paper. I have not done long division for a purpose since I was a boy." },
+    { "speaker": "halloran", "text": "He got the same answer." },
+    { "speaker": "pemberton-ash", "text": "I did it four times, Doctor. I should have liked to get a different one." } ] },
+  { "id": "done-sight", "on": "missionCompleted", "when": { "subject": "first-sight" }, "priority": 2, "once": true, "speaker": "okafor", "say": [ "I have seen it now. I went back to my desk and tidied the pens. I do not think I am the only one." ] },
+  { "id": "done-seats", "on": "missionCompleted", "when": { "subject": "three-seats" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "okafor", "text": "Welcome home." },
+    { "speaker": "rendell", "text": "They talk a lot." },
+    { "speaker": "okafor", "text": "You could have turned the intercom off." },
+    { "speaker": "rendell", "text": "Could have." } ] },
+  { "id": "done-gap", "on": "missionCompleted", "when": { "subject": "through-the-gap" }, "priority": 2, "once": true, "speaker": "halloran", "say": [ "Eleven years ago someone told me that I'd picked a field with nothing left to find. I've just sent him the curve, no note or anything." ] },
+  { "id": "done-epilogue", "on": "missionCompleted", "when": { "subject": "still-a-direction" }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "okafor", "text": "How was it?" },
+    { "speaker": "rendell", "text": "New one screamed the whole way up." },
+    { "speaker": "okafor", "text": "And on the way down?" },
+    { "speaker": "rendell", "text": "Asked to go again." } ] },
+
+  { "id": "failed-contract", "on": "missionFailed", "when": { "kind": "Contract" }, "speaker": "pemberton-ash", "priority": 2, "say": [ "The client has written. I shall summarise: no.", "The contract has lapsed. I have replied with regret, in my second-best handwriting.", "They would like their deposit. I have given it to them slowly." ] },
+  { "id": "failed-hollis", "on": "missionFailed", "when": { "subject": "parcel" }, "speaker": "hollis", "priority": 2, "say": [ "Customer went with a horse. I'm not saying anything. I'm saying: a horse." ] },
+  { "id": "failed-quayle", "on": "missionFailed", "when": { "subject": "relay" }, "speaker": "quayle", "priority": 2, "say": [ "Darling, I have had to show a potter's wheel for six hours. It did very well, which is worse." ] },
+  { "id": "failed-pell", "on": "missionFailed", "when": { "subject": "lunch-in-orbit" }, "speaker": "pell", "priority": 2, "say": [ "I have taken them to a lake instead. They said it was very nice. They said it the way that people do." ] },
+  { "id": "abandoned", "on": "missionAbandoned", "speaker": "okafor", "priority": 1, "say": [ "Off the board. There is no shame in it; I keep a list, and it is mostly good decisions.", "We are setting that one down. Return the advance and keep the lessons." ] },
+
+  { "id": "choice-publish", "on": "choiceMade", "when": { "subject": "publish" }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "halloran", "text": "It's gone. I pressed it. I've pressed it. Can I have some water?" },
+    { "speaker": "pemberton-ash", "text": "The first cancellation arrived before the kettle had boiled. I had thought I would mind more." } ] },
+  { "id": "choice-hold", "on": "choiceMade", "when": { "subject": "hold" }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "halloran", "text": "All right. No, I understand it. I do." },
+    { "speaker": "okafor", "text": "One season, Doctor. I have put the end of it on the board, where I will have to look at it." } ] },
+  { "id": "choice-let-him", "on": "choiceMade", "when": { "subject": "let-him" }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "halloran", "text": "He's sent eleven crates of plates. They're wonderful. They're really wonderful, I'm not being brave." },
+    { "speaker": "varga", "text": "I am being brave. I would like to go and stand on his bow tie." } ] },
+  { "id": "choice-correct", "on": "choiceMade", "when": { "subject": "correct-it" }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "pemberton-ash", "text": "They have printed it all. The date we knew, and the date we said." },
+    { "speaker": "halloran", "text": "My mother rang. She'd seen my name. She wanted to know if I was eating." } ] },
+  { "id": "choice-money", "on": "choiceMade", "when": { "subject": "ask-money" }, "priority": 3, "once": true, "speaker": "varga", "say": [ "They asked what it is for and you said 'rockets'. One word! I had prepared a diagram. One word is better." ] },
+  { "id": "choice-eyes", "on": "choiceMade", "when": { "subject": "ask-eyes" }, "priority": 3, "once": true, "speaker": "halloran", "say": [ "Sixty-one observatories. All pointing at my bit of sky. Desmond's in it too, I put him down as an observatory." ] },
+  { "id": "choice-home", "on": "choiceMade", "when": { "subject": "bring-them-home" }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "halloran", "text": "It's the right one. It is. I'd have chosen it." },
+    { "speaker": "okafor", "text": "You will not get another chance to measure it." },
+    { "speaker": "halloran", "text": "I know. I know that. Go and get them." } ] },
+  { "id": "choice-probe", "on": "choiceMade", "when": { "subject": "send-the-probe" }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "rendell", "text": "Hut's on the line. They want to know if we're all right." },
+    { "speaker": "okafor", "text": "Tell them that we are working." } ] },
+  { "id": "choice-both", "on": "choiceMade", "when": { "subject": "do-both" }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "okafor", "text": "Alistair. Is any of this legal?" },
+    { "speaker": "pemberton-ash", "text": "I have nineteen years' standing with the Treasury and I am told it takes them about six weeks to read a letter. We need five." },
+    { "speaker": "varga", "text": "I take back everything I have said about you in the canteen. Most of it." } ] }
+]

@@ -1,0 +1,91 @@
+[
+  { "id": "crew-report", "name": "Crew Report", "baseValue": 3, "transmit": 1, "repeat": 0.2, "needsCrew": true,
+    "description": "Ask the person who is there.",
+    "results": [
+      { "body": "Terra", "situation": "lowSpace", "text": ["'You can see the weather before the people in it can.'", "'The cape is very small. So is the car park.'"] },
+      { "body": "Terra", "situation": "lowAir", "text": ["'Bumpy. Birds have given up following.'"] },
+      { "body": "Terra", "situation": "highAir", "text": ["'Sky went from blue to something else. Didn't catch it changing.'"] },
+      { "body": "Terra", "situation": "landed", "text": ["'We have not left yet.'"] },
+      { "body": "Terra", "situation": "highSpace", "text": ["'I can cover home with my thumb. Took the thumb away again.'"] },
+      { "body": "Luna", "situation": "landed", "text": ["'Dust gets into everything. Smells like a struck match.'", "'No wind. You keep waiting for some.'"] },
+      { "body": "Luna", "text": ["'It really is grey. Lots of different greys, though. They grow on you.'"] },
+      { "body": "Rust", "situation": "landed", "text": ["'Sunset's blue here. Nobody mentioned that.'"] },
+      { "text": ["'Quiet here. Good quiet.'", "'Long way from anything. Would come again.'"] }
+    ] },
+  { "id": "thermometer", "name": "Thermometer", "baseValue": 3, "transmit": 0.6,
+    "description": "A number, with a degree sign after it.",
+    "results": [
+      { "body": "Terra", "situation": "highAir", "text": ["It gets colder, and then, against all reason, warmer. The instrument was checked. The atmosphere was not wrong."] },
+      { "body": "Terra", "text": ["Nineteen degrees, falling. Varga says that is also the workshop."] },
+      { "body": "Luna", "situation": "landed", "text": ["A hundred and twelve in the sun. Minus a hundred and forty behind the leg. The thermometer has been moved back and forth nine times, for the enjoyment of it."] },
+      { "body": "Veil", "text": ["The needle went to the end of the scale and stayed there, pressing."] },
+      { "body": "Cinder", "text": ["Hot enough to melt lead on this side. Hot enough to melt optimism on both."] },
+      { "body": "Forge", "text": ["Highly variable. The variable part is moving towards the probe."] },
+      { "body": "Sable", "text": ["Thirty-eight degrees above nothing at all."] },
+      { "text": ["Cold. To two decimal places.", "Consistent with there being very little here to be warm."] }
+    ] },
+  { "id": "barometer", "name": "Barometer", "baseValue": 3, "transmit": 0.6, "situations": ["landed", "lowAir", "highAir"],
+    "description": "Weighs the sky.",
+    "results": [
+      { "body": "Terra", "situation": "landed", "text": ["One atmosphere. Reassuring, as this is where the unit comes from."] },
+      { "body": "Terra", "text": ["Halves every three and a half kilometres. The curve is so clean it was taken for a drawing."] },
+      { "body": "Veil", "text": ["Pressure rising past anything on the calibration card. Someone has pencilled 'deep sea' at the edge of the chart, and then 'very'."] },
+      { "body": "Rust", "text": ["Six thousandths of an atmosphere. Enough to move sand. Not enough to hear it."] },
+      { "text": ["Zero. Tapped it. Zero."] }
+    ] },
+  { "id": "survey-camera", "name": "Survey Camera", "baseValue": 5, "transmit": 0.7, "situations": ["landed", "lowSpace", "highSpace"],
+    "description": "Large plates, slow shutter, no flash.",
+    "results": [
+      { "body": "Terra", "situation": "lowSpace", "text": ["Four hundred kilometres of coast in one frame. Adeyemi has found three islands and lost one.", "Clouds, mostly. The Tropics decline to be photographed before noon."] },
+      { "body": "Luna", "situation": "lowSpace", "text": ["Craters inside craters inside craters. The smallest are at the limit of the film, and so presumably are not the smallest."] },
+      { "body": "Luna", "situation": "landed", "text": ["The horizon is too close. Everyone who sees the print leans back slightly."] },
+      { "body": "Rust", "situation": "landed", "text": ["A boulder, a shadow, a dune, and at the edge of the frame one leg, for scale."] },
+      { "body": "Rust", "text": ["Dunes, in rows, all the way round. It looks like something somebody looks after."] },
+      { "body": "Goliath", "text": ["Bands of cream and brown, turning against each other. The storm in the lower left could hold Terra, with room to rattle."] },
+      { "body": "Rime", "text": ["A white ball crazed with lines, like an old plate."] },
+      { "body": "Forge", "text": ["Eleven eruptions in one exposure. One of them is above the horizon and still going up."] },
+      { "body": "Murk", "text": ["An orange blur. This is not a fault with the camera."] },
+      { "text": ["Sharp to the corners. Filed.", "Good contrast. The dark parts are really very dark."] }
+    ] },
+  { "id": "particle-counter", "name": "Particle Counter", "baseValue": 5, "transmit": 0.6, "situations": ["lowSpace", "highSpace"], "perBiome": false,
+    "description": "Clicks when something goes through it. Things go through it.",
+    "results": [
+      { "body": "Terra", "situation": "highSpace", "text": ["There is a belt of it, thick as soup, between two thousand and nine thousand kilometres. It was not on any chart. It is now."] },
+      { "body": "Goliath", "text": ["The counter sounded like rain on a tin roof, and then like one continuous note, and then we turned the speaker down."] },
+      { "text": ["Forty clicks a minute. Tape labelled and boxed.", "Quiet. The sort of quiet with a lot of small things in it."] }
+    ] },
+  { "id": "seismometer", "name": "Seismometer", "baseValue": 8, "transmit": 0.6, "situations": ["landed"],
+    "description": "Listens to the ground. Requires ground.",
+    "results": [
+      { "body": "Terra", "text": ["Lorries. A door. Varga, dropping something, and the pause afterwards."] },
+      { "body": "Luna", "text": ["A long, thin tremor every fourteen days, at the same hour. She is being pulled, and she creaks."] },
+      { "body": "Rust", "text": ["Nothing for six days. Then one knock."] },
+      { "body": "Rime", "text": ["Cracking, constantly, near and far, like a lake in March. There is something liquid down there for it to be floating on."] },
+      { "body": "Forge", "text": ["The needle left the paper."] },
+      { "text": ["Faint. Regular. Under investigation, which means Halloran is listening to it with her eyes shut."] }
+    ] },
+  { "id": "gravity-trace", "name": "Gravity Trace", "baseValue": 7, "transmit": 0.7, "situations": ["lowSpace", "highSpace"], "perBiome": false,
+    "description": "A weight on a spring, watched very carefully.",
+    "results": [
+      { "body": "Terra", "text": ["Lumpy. There is a heavy patch under the southern ocean that nobody can account for.", "Smooth, with one small slope that was not there last year."] },
+      { "body": "Luna", "text": ["Dense knots under the plains, as if things had fallen in and stayed. Some of them did."] },
+      { "body": "Cinder", "text": ["Displaced by eleven kilometres along its orbit. All of it, together, like a picture hung slightly wrong."] },
+      { "body": "Sable", "text": ["A steady pull towards an empty direction. It took nine hours to record and nobody in the room sat down."] },
+      { "text": ["A small residual, out of plane. Halloran has asked for the raw tape.", "Agrees with theory to four figures. The fifth figure is leaning on something."] }
+    ] },
+  { "id": "long-exposure", "name": "Long Exposure", "baseValue": 10, "transmit": 0.6, "situations": ["landed", "highSpace"], "perBiome": false,
+    "description": "Open the shutter, and be patient.",
+    "results": [
+      { "body": "Terra", "situation": "landed", "text": ["Streetlights."] },
+      { "body": "Luna", "situation": "landed", "text": ["Fourteen stars near the foot of the Heron are not where they should be. Each of them is out by the width of a hair held at the far end of a field."] },
+      { "text": ["Forty thousand stars, and between them more, and between those a darkness with some structure to it.", "The plate is clean except for one region, which is cleaner."] }
+    ] },
+  { "id": "surface-sample", "name": "Surface Sample", "baseValue": 12, "transmit": 0, "repeat": 0.25, "situations": ["landed"], "needsCrew": true,
+    "description": "Somebody gets out and picks something up.",
+    "results": [
+      { "body": "Terra", "text": ["Grass. One indignant beetle, since released."] },
+      { "body": "Luna", "text": ["Grey powder, sharp as ground glass, and one green bead the size of a lentil. It was molten once.", "A rock older than anything ever found on Terra. It was sitting on the surface, near the ladder."] },
+      { "body": "Rust", "text": ["Sand so fine it pours like water. It has got into the sealed box, which is a finding in itself."] },
+      { "text": ["Bagged, labelled, and guarded by the person who carried it."] }
+    ] }
+]

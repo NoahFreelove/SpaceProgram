@@ -1,0 +1,137 @@
+[
+  {
+    "id": "first-hop", "title": "Up Is a Direction", "kind": "Story", "act": 1, "order": 10, "giver": "okafor", "autoAccept": true,
+    "summary": "Leave the ground.",
+    "briefing": [
+      "Good morning, Administrator. We have a launch pad, a budget that would embarrass a village fair, and a rocket Varga describes as 'probably a rocket'.",
+      "Put something on the pad and make it go up five hundred metres. Nobody aboard. A command unit, a tank, an engine beneath. Throttle, then ignition, then please stand behind the line."
+    ],
+    "debrief": [ "Five hundred metres. The fence at the east boundary is on fire, but only slightly, and it was due for replacement." ],
+    "reward": { "funds": 5000, "science": 8, "reputation": 2 },
+    "objectives": [ { "type": "altitude", "min": 500, "body": "Terra" } ],
+    "bonus": [ { "objective": { "type": "return", "maxSpeed": 8, "text": "Set it down again at 8 m/s or less" }, "reward": { "funds": 2000, "science": 3 } } ],
+    "estimate": { "deltaV": 300, "hint": "Any engine that can lift the stack will do. Check that thrust-to-weight is above 1.2 before you light it." }
+  },
+  {
+    "id": "sound-barrier", "title": "Louder Than the Band", "kind": "Story", "act": 1, "order": 20, "giver": "varga",
+    "requires": { "missions": ["first-hop"] },
+    "summary": "Go faster than sound while there is still air to hear it.",
+    "briefing": [
+      "At the speed of sound the air stops getting out of the way and starts to argue. I want to know what falls off.",
+      "Mach one. The cape is having its anniversary fete that afternoon, there is a brass band. I have warned them. The tuba player says he will not be drowned out. We will see."
+    ],
+    "debrief": [ "Nothing fell off. I have checked twice, it makes me nervous. The tuba player has asked for a job." ],
+    "advance": { "funds": 1000 }, "reward": { "funds": 5000, "science": 10, "reputation": 3 },
+    "objectives": [ { "type": "mach", "min": 1, "body": "Terra" } ],
+    "bonus": [ { "objective": { "type": "together", "of": [ { "type": "mach", "min": 1 }, { "type": "altitude", "max": 6000 } ], "text": "Do it below 6 km, where the band can hear" }, "reward": { "funds": 1500, "reputation": 1 } } ],
+    "estimate": { "deltaV": 700, "hint": "Keep the nose close to where you are already going. Sideways and supersonic is how fins become souvenirs." }
+  },
+  {
+    "id": "seventy-kilometres", "title": "Seventy Kilometres", "kind": "Story", "act": 1, "order": 30, "giver": "okafor",
+    "requires": { "missions": ["sound-barrier"] },
+    "summary": "Climb out of the atmosphere.",
+    "briefing": [
+      "The air ends at seventy kilometres. It thins for a long time first, and then there is a line on a chart, and above the line is everything else.",
+      "Cross it. You need not stay. Shut the engine down on the way up and let it coast; the last forty kilometres are free."
+    ],
+    "debrief": [ "Seventy kilometres. For about a minute the highest object ever built by anyone was ours. Then it was falling, which is also a kind of flying." ],
+    "advance": { "funds": 1500 }, "reward": { "funds": 6000, "science": 15, "reputation": 4 },
+    "objectives": [ { "type": "altitude", "min": 70000, "body": "Terra" } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "thermometer", "situation": "highAir", "text": "Take a temperature reading in the upper air" }, "reward": { "science": 5 } } ],
+    "estimate": { "deltaV": 1700, "hint": "Watch the apoapsis, not the altitude. Once it reads 75 km you can stop paying for propellant." }
+  },
+  {
+    "id": "bring-it-back", "title": "Bring Something Back", "kind": "Story", "act": 1, "order": 40, "giver": "varga",
+    "requires": { "missions": ["seventy-kilometres"] },
+    "summary": "Go to space and return in one piece.",
+    "briefing": [
+      "Everything we send up, I get back as confetti. How do I learn from confetti? Bring me one rocket that has been to space and is still a rocket.",
+      "Same trip as before. Then come down with legs out, or under cloth, or on the engine if you are feeling clever. I am bringing a chair and a sandwich to the landing area."
+    ],
+    "debrief": [ "Scorched, dented, one leg like a question mark. It is the most beautiful thing I have seen since my wedding, do not repeat that." ],
+    "advance": { "funds": 2000 }, "reward": { "funds": 7000, "science": 18, "reputation": 5 },
+    "objectives": [ { "type": "sequence", "text": "There and back", "of": [ { "type": "altitude", "min": 70000, "body": "Terra" }, { "type": "return" } ] } ],
+    "bonus": [
+      { "objective": { "type": "return", "undamaged": true, "text": "Not a scratch on it" }, "reward": { "funds": 2000 } },
+      { "objective": { "type": "return", "place": { "site": "cape", "radius": 20000 }, "text": "Land within 20 km of Varga's chair" }, "reward": { "funds": 1500, "reputation": 1 } }
+    ],
+    "estimate": { "deltaV": 1900, "hint": "Keep a little propellant for the last kilometre. A second of engine at the bottom is worth a minute at the top." }
+  },
+  {
+    "id": "sideways", "title": "Sideways", "kind": "Story", "act": 1, "order": 50, "giver": "okafor",
+    "requires": { "missions": ["seventy-kilometres"] },
+    "summary": "Reach orbit.",
+    "briefing": [
+      "Height was the easy part. To stay up, you must go sideways so quickly that the ground curves away as fast as you fall towards it. Two point three kilometres per second, give or take a career.",
+      "Go up, lean east early, and coast to the top of the arc. Then burn along the horizon until the lowest point of the path is clear of the air. After that it needs no engine, no fuel and no permission."
+    ],
+    "debrief": [
+      "It is still up there. I have looked at the plot several times this evening, for no operational reason.",
+      "The night shift have asked whether they may go outside and wave. I said they could take ten minutes."
+    ],
+    "advance": { "funds": 4000 }, "reward": { "funds": 10000, "science": 30, "reputation": 10 },
+    "objectives": [ { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 } ],
+    "bonus": [ { "objective": { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "maxEccentricity": 0.02, "text": "Make it nearly circular (eccentricity 0.02 or less)" }, "reward": { "funds": 2500, "science": 4 } } ],
+    "estimate": { "deltaV": 3500, "hint": "Two stages make this comfortable. Begin tipping east at about a kilometre and reach the horizontal near 50 km." }
+  },
+  {
+    "id": "somebody-in-it", "title": "Somebody in It", "kind": "Story", "act": 1, "order": 60, "giver": "okafor",
+    "requires": { "missions": ["sideways", "bring-it-back"] },
+    "summary": "Put a person in orbit and bring them home.",
+    "briefing": [
+      "So far the seat has been occupied by Gerald, who is eighty-two kilograms of sand in a flight suit. Gerald has been exemplary. Gerald cannot tell us what it looks like.",
+      "One person, two times round, and home. Rendell has asked to go. Her request form reads, in full, 'Yes.'"
+    ],
+    "debrief": [
+      "I asked her for a report on conditions in orbit. She sat at my desk for some time and wrote: 'Quiet. Bring a window.'",
+      "Varga has started on the window."
+    ],
+    "advance": { "funds": 7000 }, "reward": { "funds": 17000, "science": 35, "reputation": 14 },
+    "objectives": [
+      { "type": "crew", "min": 1 },
+      { "type": "sequence", "text": "Twice round, then home", "of": [
+        { "type": "hold", "seconds": 3800, "condition": { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 }, "text": "Stay in orbit for two circuits" },
+        { "type": "return" } ] }
+    ],
+    "bonus": [ { "objective": { "type": "return", "undamaged": true, "text": "Hand the capsule back undamaged" }, "reward": { "funds": 3000 } } ],
+    "estimate": { "deltaV": 3900, "crew": 1, "hint": "To come home, turn to retrograde and drop the periapsis to about 30 km. The air does the rest, loudly." }
+  },
+  {
+    "id": "go-back-for-it", "title": "Go Back for It", "kind": "Program", "act": 1, "order": 70, "giver": "varga",
+    "requires": { "missions": ["sideways"] },
+    "summary": "Meet one of your own spent stages in orbit.",
+    "briefing": [
+      "One of my separators has a burr on it. I can feel this. Everybody says 'Tomasz, it is in space now, let it go.' No.",
+      "In orbit, drop a stage. Fly two kilometres away so it is honest. Then come back and stop beside it, close enough to read the serial number. Learn this now, with rubbish. Later you will need to do it with somebody's life."
+    ],
+    "debrief": [ "There. Seven o'clock position, a burr like a fish hook. I have framed the photograph. The other separators can see it from the bench." ],
+    "advance": { "funds": 4000 }, "reward": { "funds": 10000, "science": 28, "reputation": 5 },
+    "objectives": [ { "type": "sequence", "text": "Leave it, then find it again", "of": [
+      { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 },
+      { "type": "proximity", "to": "debris", "minDistance": 2000, "text": "Drop a stage and draw 2 km away from it" },
+      { "type": "proximity", "to": "debris", "maxDistance": 100, "maxSpeed": 2, "text": "Come back within 100 m, at under 2 m/s" } ] } ],
+    "estimate": { "deltaV": 3900, "hint": "To catch something ahead of you, slow down. It drops you to a lower, faster lap. Everyone hates this at first." }
+  },
+  {
+    "id": "first-light", "title": "Something for Dr. Halloran", "kind": "Story", "act": 1, "order": 80, "giver": "halloran",
+    "requires": { "missions": ["somebody-in-it"] },
+    "summary": "Be in flight when it comes in.",
+    "briefing": [
+      "Hello, sorry, we haven't met. I'm down the corridor, past the boiler. I have a rock. It's about ninety metres across and it's going to hit Terra, and I'd like someone to be looking when it does.",
+      "It's safe! It's coming down in the empty quarter, I've checked, plus or minus a county. What bothers me is where it's from. It's coming in at forty-one degrees to the plane of the planets, and nothing we've ever catalogued lives up there. Not one thing."
+    ],
+    "debrief": [
+      "So there's a hole in Terra that wasn't there this morning. I've been measuring it from your pictures, and I keep having to stop and walk round the building.",
+      "I ran the path backwards. It never goes near a planet or a comet or anything. It comes from an empty bit of sky just off the foot of the Heron. I expect I've made a mistake. I'd really like to have made a mistake."
+    ],
+    "advance": { "funds": 4000 }, "reward": { "funds": 11000, "science": 40, "reputation": 8 },
+    "onAccept": [ { "type": "startEvents", "id": "first-light" } ],
+    "objectives": [ { "type": "witness", "events": "first-light", "what": "all", "text": "Be in flight when it comes down" } ],
+    "bonus": [
+      { "objective": { "type": "together", "of": [ { "type": "witness", "events": "first-light", "what": "impact" }, { "type": "orbit", "body": "Terra" } ], "text": "Watch the impact from orbit" }, "reward": { "science": 12, "reputation": 3 } },
+      { "objective": { "type": "land", "body": "Terra", "place": { "crater": true, "radius": 60000 }, "text": "Land within 60 km of a crater" }, "reward": { "funds": 6000, "science": 15 } }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "saw-first-light" }, { "type": "setAct", "amount": 2 } ],
+    "estimate": { "deltaV": 3500, "hint": "Launch as soon as you are ready. The sky is keeping its own schedule." }
+  }
+]

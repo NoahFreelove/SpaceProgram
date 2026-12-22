@@ -1,0 +1,162 @@
+[
+  {
+    "id": "postcards-from-rust", "title": "Postcards from Rust", "kind": "Story", "act": 3, "order": 10, "giver": "okafor",
+    "summary": "Fly a probe past Rust.",
+    "briefing": [
+      "It takes the better part of a year to reach Rust. The people on shift when it leaves will not be the people on shift when it arrives. Two of them are getting married. I have put that on the timeline.",
+      "The window opens when Rust is some forty-five degrees ahead of us. Leave then, pass within five thousand kilometres, and send something home."
+    ],
+    "debrief": [
+      "It is orange, all the way to the edge, and there are dunes, and the wind has been combing them. We put the first picture up on the canteen wall. Nobody has sat with their back to it since.",
+      "Dr. Halloran would like a word about the arrival time. We were nine seconds early. She does not think it was us."
+    ],
+    "advance": { "funds": 12000 }, "reward": { "funds": 28000, "science": 90, "reputation": 14 },
+    "objectives": [ { "type": "reach", "body": "Rust", "within": 5000000 } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "survey-camera", "body": "Rust", "text": "Take the picture" }, "reward": { "science": 20, "reputation": 3 } } ],
+    "estimate": { "deltaV": 5800, "hint": "Leave Terra going the same way Terra goes. From low orbit the burn is a little over 2 km/s." }
+  },
+  {
+    "id": "the-leak", "title": "The Leak", "kind": "Story", "act": 3, "order": 15, "giver": "pemberton-ash", "autoAccept": true,
+    "requires": { "missions": ["postcards-from-rust"], "flags": { "disclosure": "quiet" } },
+    "summary": "Somebody else has published your discovery.",
+    "briefing": [
+      "Administrator, I enclose this morning's papers, all of which carry a photograph of Professor Ostrander looking thoughtfully upwards. He announces that he has discovered a dark body inbound on the inner system. He has called it Ostrander's Object. I need hardly add that the plate he is holding is ours, and that it is upside down.",
+      "The advice that we should wait was mine. I note this so that nobody else has to. There are two letters on your desk and I will post whichever you sign."
+    ],
+    "debrief": [ "Posted. I walked it down to the box myself, which I appreciate is not in my job description." ],
+    "choices": [
+      { "id": "let-him", "label": "Let him have it", "text": "Congratulate the Professor and ask, very politely, for a year of his Institute's plates. The credit goes. The data comes.",
+        "actions": [ { "type": "setFlag", "name": "credit", "value": "ostrander" }, { "type": "addScience", "amount": 60 }, { "type": "addReputation", "amount": -5 } ] },
+      { "id": "correct-it", "label": "Set the record straight", "text": "Publish everything, dated, including the date on which we decided not to. Dr. Halloran gets her name on it. We get the questions.",
+        "actions": [ { "type": "setFlag", "name": "credit", "value": "halloran" }, { "type": "addReputation", "amount": -15 }, { "type": "addFunds", "amount": -8000 } ] }
+    ]
+  },
+  {
+    "id": "questions-from-the-floor", "title": "Questions from the Floor", "kind": "Story", "act": 3, "order": 15, "giver": "pemberton-ash", "autoAccept": true,
+    "requires": { "missions": ["postcards-from-rust"], "flags": { "disclosure": "public" } },
+    "summary": "The Treasury would like to know what you want.",
+    "briefing": [
+      "Administrator, you are asked to appear before the Committee on Thursday. They have read Dr. Halloran's paper, or at any rate they have held it. They are frightened, and it has taken the form of generosity, which in nineteen years at the Treasury I have seen twice.",
+      "They will ask what we need. You will get one answer. I would advise against 'everything'; I have watched it tried."
+    ],
+    "debrief": [ "A unanimous vote. One of them shook my hand. I have been a comptroller for a long time and I did not know what to do with it." ],
+    "choices": [
+      { "id": "ask-money", "label": "Ask for rockets", "text": "A plain sum of money, for hardware, now.",
+        "actions": [ { "type": "setFlag", "name": "hearing", "value": "money" }, { "type": "addFunds", "amount": 45000 } ] },
+      { "id": "ask-eyes", "label": "Ask for telescopes", "text": "Every observatory on Terra, pointed where Dr. Halloran says, for a year.",
+        "actions": [ { "type": "setFlag", "name": "hearing", "value": "telescopes" }, { "type": "addScience", "amount": 110 }, { "type": "addReputation", "amount": 4 } ] }
+    ]
+  },
+  {
+    "id": "into-the-kettle", "title": "Into the Kettle", "kind": "Story", "act": 3, "order": 20, "giver": "varga",
+    "requires": { "missions": ["postcards-from-rust"] },
+    "summary": "Drop a probe into the clouds of Veil.",
+    "briefing": [
+      "Veil. The pretty one. White, bright, everybody's evening star. Under the cloud it is an oven that is also a press that is also a bath of acid. I looked at the numbers and I had to go and stand outside.",
+      "Everything we build will die there. So I want to know how long it takes. Get it down below sixty kilometres and keep it talking."
+    ],
+    "debrief": [ "It talked the whole way. At the end the housing went, you can hear it on the tape, a sort of cough. Then it sent one more temperature. Good probe. I have told the apprentices its name." ],
+    "advance": { "funds": 12000 }, "reward": { "funds": 30000, "science": 95, "reputation": 10 },
+    "objectives": [ { "type": "altitude", "max": 60000, "body": "Veil", "text": "Get below 60 km at Veil" } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "barometer", "body": "Veil", "text": "Read the pressure on the way down" }, "reward": { "science": 25 } } ],
+    "estimate": { "deltaV": 5700, "hint": "Veil is downhill, towards the Sun: leave Terra backwards along its path." }
+  },
+  {
+    "id": "combed-sand", "title": "Combed Sand", "kind": "Story", "act": 3, "order": 30, "giver": "adeyemi",
+    "requires": { "missions": ["postcards-from-rust"] },
+    "summary": "Land on Rust.",
+    "briefing": [
+      "I have a sheet of paper here two metres wide. In the middle it says RUST, and around that it says nothing. I have been looking at it since March.",
+      "Orbit gives me shapes. I need one thing I can measure on the ground: a boulder, a ridge, the height of a dune. One true distance and the rest follows from it. Could you put something down there that can see its own feet?"
+    ],
+    "debrief": [ "The boulder is one metre and forty centimetres across. From that I have the dunes, from the dunes the plains, and from the plains, this morning, the planet. I have named the boulder Doorstep." ],
+    "advance": { "funds": 16000 }, "reward": { "funds": 42000, "science": 130, "reputation": 16 },
+    "objectives": [ { "type": "land", "body": "Rust", "maxSpeed": 12 } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "survey-camera", "body": "Rust", "situation": "landed", "text": "Photograph the ground beside it" }, "reward": { "science": 30 } } ],
+    "estimate": { "deltaV": 7600, "hint": "What air there is will slow you, and then it will run out of ideas at about the worst moment. Bring an engine." }
+  },
+  {
+    "id": "forty-one-seconds", "title": "Forty-One Seconds", "kind": "Program", "act": 3, "order": 40, "giver": "halloran",
+    "requires": { "missions": ["into-the-kettle"] },
+    "summary": "Fly past Cinder and check its watch.",
+    "briefing": [
+      "Cinder goes round the Sun every eighty-eight days and it has never once been late. People have set clocks by it. This season it was forty-one seconds early.",
+      "I know. Forty-one seconds! But something had to pull it. If you fly past I can get its position to a few metres, and then I'll know how hard, and from where."
+    ],
+    "debrief": [ "Forty-one point three. It's all the same pull. Rust, Cinder, us, everything, a tiny bit out of place, all leaning the same way, like people on a boat when somebody heavy gets on." ],
+    "advance": { "funds": 20000 }, "reward": { "funds": 50000, "science": 140, "reputation": 12 },
+    "objectives": [ { "type": "reach", "body": "Cinder", "within": 10000000 } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "gravity-trace", "body": "Cinder", "text": "Record a gravity trace on the way past" }, "reward": { "science": 30 } } ],
+    "estimate": { "deltaV": 9500, "hint": "Falling towards the Sun is the expensive direction. Pack a very small probe on a very large rocket." }
+  },
+  {
+    "id": "the-big-one", "title": "The Big One", "kind": "Story", "act": 3, "order": 50, "giver": "okafor",
+    "requires": { "missions": ["combed-sand"] },
+    "summary": "Reach Goliath.",
+    "briefing": [
+      "Goliath outweighs every other planet put together. If something heavy is coming through, he will feel it before we do, so I would like a witness out there.",
+      "It is years. I have drawn up the shift pattern to the end of it. There is a name in the final column of a person who is currently at school."
+    ],
+    "debrief": [ "The person who was at school took the first frame. She is very good. She asked whether it was always this quiet, and I told her that it is, until it is not." ],
+    "advance": { "funds": 25000 }, "reward": { "funds": 60000, "science": 160, "reputation": 18 },
+    "objectives": [ { "type": "reach", "body": "Goliath" } ],
+    "bonus": [ { "objective": { "type": "orbit", "body": "Goliath", "text": "Stay: enter orbit" }, "reward": { "funds": 15000, "science": 60, "reputation": 6 } } ],
+    "estimate": { "deltaV": 10500, "hint": "High-efficiency engines and patience. Every kilogram on the probe costs you a tonne on the pad." }
+  },
+  {
+    "id": "three-small-worlds", "title": "Three Small Worlds", "kind": "Program", "act": 3, "order": 60, "giver": "adeyemi", "acrossFlights": true,
+    "requires": { "missions": ["the-big-one"] },
+    "summary": "Visit Rime, Forge and Murk, in any order, over as many flights as it takes.",
+    "briefing": [
+      "Goliath keeps moons the way some people keep dogs. Rime is ice, and rings when it cracks. Forge is on fire, more or less permanently. Murk nobody has seen at all, because it lives inside its own weather.",
+      "All three, please. There is no hurry and no order. I have cleared a drawer."
+    ],
+    "debrief": [ "The drawer is full. I have put Forge at the back, away from the paper. It is only a map, I know. You have not seen it." ],
+    "advance": { "funds": 25000 }, "reward": { "funds": 65000, "science": 190, "reputation": 16 },
+    "objectives": [
+      { "type": "reach", "body": "Rime", "within": 2000000 },
+      { "type": "reach", "body": "Forge", "within": 2000000 },
+      { "type": "reach", "body": "Murk", "within": 2000000 }
+    ],
+    "estimate": { "deltaV": 11500, "hint": "Once in orbit of Goliath, let the moons do the steering. Each close pass bends you towards the next." }
+  },
+  {
+    "id": "weather-at-goliath", "title": "The Weather at Goliath", "kind": "Story", "act": 3, "order": 70, "giver": "halloran",
+    "requires": { "missions": ["the-big-one"] },
+    "summary": "Something is about to go wrong with one of Goliath's moons.",
+    "briefing": [
+      "One of the strays isn't going to miss. It's going to go through Goliath's moons like a cricket ball through a greenhouse, and it's a very big cricket ball.",
+      "I can't stop it, I can't warn anyone, there's nobody there to warn. But no one has ever watched a moon break. If we know how they come apart then we know what to look for. Closer to home, I mean. I'd rather not say that part in front of the others."
+    ],
+    "debrief": [
+      "It took about six hours. I thought it would be an explosion. It was more like watching a sugar lump in tea.",
+      "There'll be a ring by winter, and it will be the loveliest thing in the sky for a hundred million years. I've been trying to work out how to put both of those in the same paper."
+    ],
+    "advance": { "funds": 12000 }, "reward": { "funds": 36000, "science": 130, "reputation": 8 },
+    "onAccept": [ { "type": "startEvents", "id": "ring-maker" } ],
+    "objectives": [ { "type": "witness", "events": "ring-maker", "what": "all", "text": "Have a craft in flight, watching, when it happens" } ],
+    "bonus": [ { "objective": { "type": "witness", "events": "ring-maker", "what": "breakup", "body": "Goliath", "text": "Watch the break-up from Goliath itself" }, "reward": { "science": 60, "reputation": 5 } } ],
+    "onComplete": [ { "type": "setFlag", "name": "saw-moon-break" } ],
+    "estimate": { "deltaV": 3500, "hint": "Any craft with a camera will do. A front-row seat costs a great deal more." }
+  },
+  {
+    "id": "past-the-last-light", "title": "Past the Last Light", "kind": "Story", "act": 3, "order": 80, "giver": "halloran",
+    "requires": { "missions": ["weather-at-goliath"] },
+    "summary": "Send a probe to Sable and weigh what is coming.",
+    "briefing": [
+      "Sable's the furthest thing we have a name for. It's so far out the Sun's just the brightest star. And it's the closest one to where the thing came in, so whatever it did to anybody, it did to Sable first.",
+      "One good gravity trace out there and I'll have the mass, and the path, and the date. I'm fairly sure I'd like to know. Ask me again in the morning."
+    ],
+    "debrief": [
+      "I have it to three figures. It'll cross inside our orbit and it'll pass very close to Luna. It won't hit Terra. I've done that part nine times, and I had Pemberton-Ash do it by hand, separately, with a ruler. It will not hit Terra.",
+      "I called it the Visitor in my notes. I think because visitors leave."
+    ],
+    "advance": { "funds": 30000 }, "reward": { "funds": 75000, "science": 220, "reputation": 20 },
+    "objectives": [
+      { "type": "reach", "body": "Sable" },
+      { "type": "science", "experiment": "gravity-trace", "body": "Sable", "text": "Record a gravity trace there" }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "visitor-weighed" }, { "type": "setAct", "amount": 4 } ],
+    "estimate": { "deltaV": 12000, "hint": "Goliath will throw you there if you ask him properly. Pass behind him, close." }
+  }
+]

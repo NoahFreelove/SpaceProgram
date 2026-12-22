@@ -1,0 +1,75 @@
+[
+  { "id": "reentry-first", "on": "reentry", "when": { "body": "Terra" }, "once": true, "priority": 2, "speaker": "varga", "say": [ "It is coming back in! Point the fat end forwards, the fat end is the one I trust." ] },
+  { "id": "reentry", "on": "reentry", "when": { "body": "Terra" }, "speaker": "okafor", "priority": 1, "cooldown": 300, "say": [ "You are in the air again. It will be bright, and then loud, and then slow.", "Entry interface. Hold your attitude and let it work.", "Back in the atmosphere. We are looking up." ] },
+  { "id": "reentry-cass", "on": "reentry", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 300, "say": [ "Window's gone orange.", "Getting warm. Talk later." ] },
+  { "id": "reentry-other", "on": "reentry", "when": { "min": { "act": 3 } }, "speaker": "varga", "priority": 1, "cooldown": 300, "say": [ "Foreign air. Who knows what is in it.", "Different sky, same rule: blunt end first." ] },
+  { "id": "parachute", "on": "parachuteDeployed", "speaker": "varga", "priority": 1, "cooldown": 60, "say": [ "Cloth is out. My aunt sewed that, you may relax.", "Canopy, full, round, no holes. I could kiss it.", "There. The oldest trick we have." ] },
+  { "id": "parachute-cass", "on": "parachuteDeployed", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 60, "say": [ "Good chute.", "Swinging. Can see goats." ] },
+
+  { "id": "land-home-soft", "on": "landed", "when": { "body": "Terra", "max": { "magnitude": 3 } }, "speaker": "okafor", "priority": 2, "cooldown": 20, "say": [ "Down, and gently. The trucks are on their way.", "That is a landing I would show to visitors.", "Contact. I barely saw the needle move." ] },
+  { "id": "land-home", "on": "landed", "when": { "body": "Terra", "min": { "magnitude": 3 }, "max": { "magnitude": 8 } }, "speaker": "varga", "priority": 2, "cooldown": 20, "say": [ "Down! Dusty, but down.", "It is on the ground and it is the right shape. Good.", "Landed. I heard that from here, and I am six kilometres away." ] },
+  { "id": "land-home-hard", "on": "landed", "when": { "body": "Terra", "min": { "magnitude": 8 } }, "speaker": "varga", "priority": 2, "cooldown": 20, "say": [ "Down. In the sense that it cannot go further.", "I will call that a landing. I will not call it one in writing.", "Well, the top half is lovely." ] },
+  { "id": "land-home-cass", "on": "landed", "when": { "aboard": "rendell", "body": "Terra" }, "speaker": "rendell", "priority": 2, "cooldown": 20, "say": [ "Down. Who's got tea?", "Ground's still here.", "Walking away from it. Counts.", "Legs don't work yet. Give it a minute." ] },
+  { "id": "land-home-first", "on": "landed", "when": { "body": "Terra" }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "varga", "text": "It came back! Do you understand, I can look at it, I can take the lid off!" },
+    { "speaker": "okafor", "text": "Tomasz, wait until it has stopped smoking." } ] },
+  { "id": "land-luna-first", "on": "landed", "when": { "body": "Luna" }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "okafor", "text": "It is down. We are standing on Luna." },
+    { "speaker": "varga", "text": "I need everybody to be quiet for one minute. I am listening to my legs." },
+    { "speaker": "halloran", "text": "There's a clergyman who'd have given anything to see that." } ] },
+  { "id": "land-luna-crew-first", "on": "landed", "when": { "body": "Luna", "crewed": true, "notMissions": ["cass-down-there"] }, "once": true, "priority": 4, "exchange": [
+    { "speaker": "okafor", "text": "We have people on Luna. Take your time. I mean that; the timeline has slack in it, I put it there." },
+    { "speaker": "pemberton-ash", "text": "I had prepared a remark about the cost. I seem to have put it down somewhere." } ] },
+  { "id": "land-luna-cass-first", "on": "landed", "when": { "body": "Luna", "aboard": "rendell" }, "once": true, "priority": 5, "exchange": [
+    { "speaker": "rendell", "text": "Down." },
+    { "speaker": "okafor", "text": "Rendell, the whole of Terra is listening to this channel. Is there anything you would like to say?" },
+    { "speaker": "rendell", "text": "Mind the step." } ] },
+  { "id": "land-luna", "on": "landed", "when": { "body": "Luna" }, "speaker": "okafor", "priority": 2, "cooldown": 20, "say": [ "Landed on Luna. Contact lights are all on; I counted from here.", "You are down. The dust will hang about for a while, there is nothing to settle it but her.", "Surface contact. That was well flown." ] },
+  { "id": "land-rust-first", "on": "landed", "when": { "body": "Rust" }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "okafor", "text": "It landed eleven minutes ago. The signal has only just got here to tell us." },
+    { "speaker": "varga", "text": "For eleven minutes it was fine and I was in agony for nothing. This is a terrible way to run a family." } ] },
+  { "id": "land-other", "on": "landed", "speaker": "okafor", "priority": 2, "cooldown": 20, "say": [ "Down, on ground nobody has ever stood on. Do look round.", "Landed. I will need to order a longer map." ] },
+
+  // ---- when it goes wrong ----
+  { "id": "damaged", "on": "damaged", "speaker": "varga", "priority": 1, "cooldown": 30, "say": [ "Bent. I can fix bent.", "That noise was four weeks of work. I will add it to the list.", "Damaged, not dead. I have seen worse, I have married worse." ] },
+  { "id": "destroyed-first", "on": "destroyed", "when": { "crewed": false }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "okafor", "text": "We have lost the vehicle. Nobody was aboard, nobody is hurt, and everybody will please look at the tape." },
+    { "speaker": "varga", "text": "Good. Now it has told us something. Bring me the pieces, all of them, there will be one with a guilty look." } ] },
+  { "id": "destroyed", "on": "destroyed", "when": { "crewed": false }, "priority": 2, "cooldown": 15, "speaker": "varga", "say": [
+    "That was the engine, that was the tank, and that was the tank again.", "It has disassembled. I had it in boxes this morning, I can put it in boxes again.", "Ah. No. Well. The left half flew beautifully.", "I have a drawer for that bolt.", "Shorter than planned. We learned something in every second of it, so, eleven things." ] },
+  { "id": "destroyed-okafor", "on": "destroyed", "when": { "crewed": false }, "priority": 2, "cooldown": 15, "speaker": "okafor", "say": [
+    "That is the end of the telemetry. Start a fresh page.", "Vehicle lost. Fire crew to the east boundary; they know the way.", "Contact lost. Tea first, then the tape." ] },
+  { "id": "destroyed-ash", "on": "destroyed", "when": { "crewed": false }, "priority": 2, "cooldown": 900, "speaker": "pemberton-ash", "say": [
+    "I see. And that was the whole of it, was it? There is no part we could describe as remaining?", "I have a column for this. It used to be a narrow one.", "I should like to record that it was, for a moment, extremely good value." ] },
+  { "id": "destroyed-crewed", "on": "destroyed", "when": { "crewed": true }, "priority": 3, "cooldown": 5, "speaker": "okafor", "say": [ "Vehicle is lost. Recovery teams go now, and everyone else stays off this channel.", "All stations, hold your positions and keep your notes. Recovery, tell me what you see." ] },
+  { "id": "lowquality-touchdown", "on": "touchdown", "when": { "min": { "magnitude": 200 }, "crewed": false }, "priority": 1, "cooldown": 300, "speaker": "varga", "say": [ "At that speed it is not a landing, it is a deposit." ] },
+  { "id": "objective-failed", "on": "objectiveFailed", "speaker": "okafor", "priority": 2, "cooldown": 20, "say": [ "That one is out of reach on this flight. Bring back what you can, and we will go again." ] },
+
+  // ---- the sky ----
+  { "id": "event-any", "on": "worldEvent", "speaker": "halloran", "priority": 1, "cooldown": 60, "say": [ "Something's just changed on the plate. Hang on.", "There, did you see that? I'm marking the time." ] },
+  { "id": "bolide-seen", "on": "worldEvent", "when": { "notMissions": ["first-light"], "active": ["first-light"] }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "halloran", "text": "That's it! That's my rock, that's exactly where I said, oh, it's so much faster than I thought." },
+    { "speaker": "okafor", "text": "All stations, eyes up. Nobody is to be brave about this." } ] },
+  { "id": "impact-terra-first", "on": "impact", "when": { "subject": "Terra" }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "okafor", "text": "Impact. We felt it in the floor." },
+    { "speaker": "halloran", "text": "There's a hole. There's a hole in it, and it's glowing, and I was right, and I don't like it." } ] },
+  { "id": "impact-terra", "on": "impact", "when": { "subject": "Terra" }, "speaker": "okafor", "priority": 2, "cooldown": 30, "say": [ "Another one down. No casualties reported; one barn.", "Impact on Terra. Everybody out of the canteen, please, and away from the glass." ] },
+  { "id": "impact-luna", "on": "impact", "when": { "subject": "Luna" }, "speaker": "halloran", "priority": 2, "cooldown": 30, "say": [ "Luna's been hit. I saw the flash with my own eyes, no telescope or anything.", "That's a new crater on Luna. The map's a week old and it's already wrong, Adeyemi will be thrilled." ] },
+  { "id": "impact-else", "on": "impact", "speaker": "halloran", "priority": 1, "cooldown": 60, "say": [ "Impact! That scar will be there when we've all been forgotten. Sorry, that came out bleaker than I meant." ] },
+  { "id": "moon-breaks", "on": "bodyLost", "priority": 3, "once": true, "exchange": [
+    { "speaker": "halloran", "text": "It's going. Look at the edge, it's stretching, it's coming apart like bread." },
+    { "speaker": "varga", "text": "I do not like that a thing so big can just stop being one thing." } ] },
+  { "id": "luna-lost", "on": "bodyLost", "when": { "subject": "Luna" }, "priority": 5, "once": true, "exchange": [
+    { "speaker": "halloran", "text": "Oh, no. No, no. She's opening." },
+    { "speaker": "okafor", "text": "Keep recording. Everybody keep recording, please. We are the only ones who will ever see this." },
+    { "speaker": "pemberton-ash", "text": "I walked my wife home by that." } ] },
+  { "id": "visitor-near", "on": "enteredBody", "when": { "subject": "Visitor" }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "halloran", "text": "You're falling towards it. You can't see it, can you? No. Nobody can. It's just where the stars stop." },
+    { "speaker": "okafor", "text": "Do not go closer than you need to in order to be able to say that you went." } ] },
+  { "id": "visitor-pass", "on": "eventsOver", "when": { "active": ["closest-approach"] }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "halloran", "text": "That's closest approach. It's going away. As of now, it's going away." },
+    { "speaker": "okafor", "text": "Stations, report." },
+    { "speaker": "varga", "text": "Engineering. Here." },
+    { "speaker": "pemberton-ash", "text": "Accounts. Present. Is that what one says? Present." },
+    { "speaker": "rendell", "text": "Still here." } ] }
+]

@@ -1,0 +1,17 @@
+[
+  { "id": "rust-north-cap", "body": "Rust", "name": "Frost Cap", "minLatitude": 70, "order": 20 },
+  { "id": "rust-south-cap", "body": "Rust", "name": "Little Cap", "maxLatitude": -72, "order": 20 },
+  { "id": "rust-dunes", "body": "Rust", "name": "Combed Sands", "minLatitude": -30, "maxLatitude": 30, "order": 50 },
+  { "id": "rust-high", "body": "Rust", "name": "Uplands", "order": 90 },
+  { "id": "veil-all", "body": "Veil", "name": "Under Cloud", "order": 90 },
+  { "id": "cinder-day", "body": "Cinder", "name": "Scorched Plains", "minLatitude": -60, "maxLatitude": 60, "order": 50 },
+  { "id": "cinder-poles", "body": "Cinder", "name": "Shadowed Poles", "order": 90 },
+  { "id": "goliath-belt", "body": "Goliath", "name": "Equatorial Belt", "minLatitude": -15, "maxLatitude": 15, "order": 50 },
+  { "id": "goliath-storms", "body": "Goliath", "name": "Storm Latitudes", "order": 90 },
+  { "id": "rime-cracks", "body": "Rime", "name": "Crack Country", "minLatitude": -40, "maxLatitude": 40, "order": 50 },
+  { "id": "rime-smooth", "body": "Rime", "name": "Smooth Ice", "order": 90 },
+  { "id": "forge-lakes", "body": "Forge", "name": "Lava Lakes", "minLatitude": -35, "maxLatitude": 35, "order": 50 },
+  { "id": "forge-frost", "body": "Forge", "name": "Sulphur Frost", "order": 90 },
+  { "id": "murk-all", "body": "Murk", "name": "Under the Haze", "order": 90 },
+  { "id": "sable-all", "body": "Sable", "name": "Night Plains", "order": 90 }
+]

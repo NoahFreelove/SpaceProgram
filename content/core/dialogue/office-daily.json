@@ -1,0 +1,84 @@
+[
+  { "id": "act2", "on": "actBegan", "when": { "subject": "2" }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "okafor", "text": "We are going to Luna. I have been waiting to say that in a room with people in it." },
+    { "speaker": "varga", "text": "Bigger tanks. I want bigger tanks, and I want everybody to stop leaning on the old ones." } ] },
+  { "id": "act3", "on": "actBegan", "when": { "subject": "3" }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "okafor", "text": "From today some of our flights will be longer than some of our careers. Label your drawers." },
+    { "speaker": "rendell", "text": "Mine's just marmalade." } ] },
+  { "id": "act4", "on": "actBegan", "when": { "subject": "4" }, "once": true, "priority": 3, "exchange": [
+    { "speaker": "halloran", "text": "I've put a calendar up by the boiler. I nearly didn't, but then I thought we'd all just be doing it in our heads." },
+    { "speaker": "okafor", "text": "It is a good calendar, Doctor. It has a picture of a lighthouse on it. Leave it up." } ] },
+
+  { "id": "tech", "on": "techUnlocked", "speaker": "varga", "priority": 1, "say": [
+    "New parts! The crates are in the yard, nobody is to open them without me. I have opened them.", "It works on the bench. The bench is now shorter, but it works.", "I have read the drawings, I have shouted at the drawings, and we understand each other.", "Good. Now I can stop pretending the old one was fine." ] },
+  { "id": "tech-ash", "on": "techUnlocked", "when": { "min": { "act": 2 } }, "speaker": "pemberton-ash", "priority": 1, "say": [ "I asked what it does and was told 'more'. I have entered it under 'more'.", "A larger one. I had wondered what we would do about the smaller one being merely enormous." ] },
+  { "id": "tech-one", "on": "techUnlocked", "when": { "subject": "room-for-one" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "varga", "text": "One seat. I sat in it all afternoon, making the noises." },
+    { "speaker": "rendell", "text": "Budge up." } ] },
+  { "id": "tech-separation", "on": "techUnlocked", "when": { "subject": "separation" }, "priority": 2, "once": true, "speaker": "varga", "say": [ "All my life I make things that stay together. Now I am asked for things that come apart, but only on Tuesdays, when told." ] },
+  { "id": "tech-last-word", "on": "techUnlocked", "when": { "subject": "last-word" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "varga", "text": "That is the biggest one I know how to build." },
+    { "speaker": "okafor", "text": "How do you feel?" },
+    { "speaker": "varga", "text": "I have started a sketch." } ] },
+
+  { "id": "hired", "on": "crewHired", "speaker": "okafor", "priority": 1, "say": [ "I have shown them the centrifuge, the canteen and the fire exits. They asked sensible questions about two of them.", "Welcome aboard. The locker sticks; everyone's does.", "Hired. Rendell looked them over and nodded. I have seen her not nod." ] },
+  { "id": "hired-blum", "on": "crewHired", "when": { "subject": "blum" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "okafor", "text": "She has put a tomato plant on the night desk." },
+    { "speaker": "halloran", "text": "Is it allowed?" },
+    { "speaker": "okafor", "text": "It has been given a badge." } ] },
+  { "id": "hired-wainwright", "on": "crewHired", "when": { "subject": "wainwright" }, "priority": 2, "once": true, "exchange": [
+    { "speaker": "rendell", "text": "Fence kid." },
+    { "speaker": "okafor", "text": "She has asked us not to call her that." },
+    { "speaker": "rendell", "text": "She'll want to stop grinning, then." } ] },
+  { "id": "injured", "on": "crewInjured", "speaker": "okafor", "priority": 2, "say": [ "Alive, bruised, and asking for the tape. A month off, and that is an order from me and from the doctor.", "They walked to the ambulance. They were told not to, and they walked." ] },
+  { "id": "injured-cass", "on": "crewInjured", "when": { "subject": "rendell" }, "priority": 3, "exchange": [
+    { "speaker": "okafor", "text": "Rendell got out at eleven hundred metres. I am not going to ask how." },
+    { "speaker": "rendell", "text": "Door was open." } ] },
+  { "id": "injured-cass-again", "on": "crewInjured", "when": { "subject": "rendell", "min": { "vesselsLost": 5 } }, "priority": 3, "exchange": [
+    { "speaker": "varga", "text": "Cass! Again? You must tell me what you do, I would like to build it into the seat." },
+    { "speaker": "rendell", "text": "Leave early." } ] },
+  { "id": "returned", "on": "crewReturned", "speaker": "okafor", "priority": 1, "say": [ "Back on the roster, with a note from the doctor and a second note, longer, about the first.", "Fit to fly. They have brought the ward sister's regards and one of her pens." ] },
+  { "id": "returned-cass", "on": "crewReturned", "when": { "subject": "rendell" }, "speaker": "rendell", "priority": 2, "say": [ "Back. What've you got?", "Doctor says fine. Doctor says 'fine' in a tone." ] },
+  { "id": "promoted", "on": "crewPromoted", "speaker": "okafor", "priority": 1, "say": [ "Signed off for harder work. I would not have, if I did not mean it.", "That is another stripe. The tailor has started keeping their jacket by the machine." ] },
+
+  { "id": "lost-first", "on": "crewLost", "once": true, "priority": 4, "exchange": [
+    { "speaker": "okafor", "text": "I have telephoned the family. I will always do that part, so please do not offer." },
+    { "speaker": "varga", "text": "I put my hand on every bolt. Every bolt, Ines." },
+    { "speaker": "okafor", "text": "I know you did." },
+    { "speaker": "pemberton-ash", "text": "There are hooks on the wall in the east corridor. I ordered them in the first week. I had hoped to be asked what they were for." } ] },
+  { "id": "lost", "on": "crewLost", "priority": 3, "speaker": "okafor", "say": [
+    "Their name goes up this evening. Everyone who can come will come, and the ones on shift will leave the door open.", "I have closed the log and signed it. We stand down until I say otherwise, and then we go on.", "I have been through the tape. There was nothing they should have done differently, and I want that known." ] },
+  { "id": "lost-varga", "on": "crewLost", "when": { "min": { "crewLost": 2 } }, "priority": 3, "speaker": "varga", "say": [ "I have cleared a drawer. It is only for this. It has one bolt in it, and I will know which one it was if I live to be a hundred." ] },
+  { "id": "lost-many", "on": "crewLost", "when": { "min": { "crewLost": 5 } }, "priority": 3, "exchange": [
+    { "speaker": "halloran", "text": "Somebody's been leaving the corridor light on. By the wall." },
+    { "speaker": "pemberton-ash", "text": "Yes. It is in the budget." } ] },
+
+  { "id": "funds-low", "on": "fundsLow", "speaker": "pemberton-ash", "priority": 2, "say": [
+    "Administrator, I have the accounts here. It did not take long, there is now only the one sheet.", "We have reached the part of the budget that is biscuits.", "I can offer you a rocket or the electricity. Come and see me; there is a form." ] },
+  { "id": "relief-1", "on": "reliefGranted", "when": { "max": { "magnitude": 1 } }, "priority": 3, "once": true, "exchange": [
+    { "speaker": "pemberton-ash", "text": "I have found a sum under 'contingencies'. It was there because I put it there, against a day like this. There will not be another." },
+    { "speaker": "okafor", "text": "You said that you were sent to close us." },
+    { "speaker": "pemberton-ash", "text": "I was. One cannot close a thing properly while it is overdrawn." } ] },
+  { "id": "relief-2", "on": "reliefGranted", "when": { "min": { "magnitude": 2 }, "max": { "magnitude": 2 } }, "priority": 3, "speaker": "pemberton-ash", "say": [ "I said there would not be another, and there is another. I have described it to the Treasury as umbrellas." ] },
+  { "id": "relief-3", "on": "reliefGranted", "when": { "min": { "magnitude": 3 }, "max": { "magnitude": 4 } }, "priority": 3, "speaker": "pemberton-ash", "say": [
+    "More umbrellas. They have asked whether it rains a great deal at the cape, and I have said that I have never known anything like it.", "I have sold the good typewriter. If the letters look odd from now on, it is because there is no 'e'." ] },
+  { "id": "relief-many", "on": "reliefGranted", "when": { "min": { "magnitude": 5 } }, "priority": 3, "speaker": "pemberton-ash", "say": [
+    "Here. Do not thank me. Get one of them to come down in one piece and we will say no more about it.", "I no longer invent reasons. I write 'rockets' and sign it, and it goes through; I cannot think why I did not begin with that.", "My wife asks what I do all day. I told her that I am holding up the sky, in instalments." ] },
+  { "id": "month", "on": "monthPassed", "speaker": "pemberton-ash", "priority": 0, "chance": 0.35, "say": [
+    "The grant has arrived. I have hidden it from Varga until lunchtime.", "Another month. We persist, against my written advice.", "The Treasury enquires whether we are closed yet. I have sent them a photograph of the view.", "Month end. The figures agree with each other, which I put down to exhaustion." ] },
+  { "id": "month-long", "on": "monthPassed", "when": { "min": { "act": 3 } }, "speaker": "okafor", "priority": 0, "chance": 0.25, "say": [ "Another month of cruise. The night shift have started a choir, and it is improving.", "Nothing to report from the long flights. Somebody has knitted the probe a flag." ] },
+
+  { "id": "end-recovered", "on": "flightEnded", "when": { "subject": "recovered" }, "speaker": "varga", "priority": 1, "say": [
+    "She is on the truck. I will know what she has been through by supper.", "Scorch on the left, dent on the right, nothing missing. I have had holidays go worse.", "Recovered. I am going to wash it myself." ] },
+  { "id": "end-near", "on": "flightEnded", "when": { "subject": "recovered", "min": { "magnitude": 0.9 } }, "speaker": "pemberton-ash", "priority": 1, "say": [ "It came down so near the cape that the truck has claimed no mileage. I may weep.", "Almost the full value back. Do that every time, and I shall have to find a different personality." ] },
+  { "id": "end-far", "on": "flightEnded", "when": { "subject": "recovered", "max": { "magnitude": 0.6 } }, "speaker": "okafor", "priority": 1, "say": [ "It is down, and it is a very long drive. The recovery team have asked for sandwiches and a map with roads on it.", "Somebody will be fetching that by boat. Closer next time, if you can." ] },
+  { "id": "end-orbit", "on": "flightEnded", "when": { "subject": "leftInOrbit" }, "speaker": "okafor", "priority": 1, "say": [ "It will be there when you want it. I have put it on the evening list, so that somebody says goodnight to it.", "Handed over to the watch. It has nothing to do now except go round, and it is good at that." ] },
+  { "id": "end-orbit-crew", "on": "flightEnded", "when": { "subject": "leftInOrbit", "crewed": true }, "speaker": "okafor", "priority": 2, "say": [ "There are people aboard, Administrator. I will keep the line open, and I would like a date for bringing them down." ] },
+  { "id": "end-surface-crew", "on": "flightEnded", "when": { "subject": "leftOnSurface", "crewed": true, "notMissions": ["somewhere-to-put-the-kettle"] }, "speaker": "okafor", "priority": 2, "say": [ "We are leaving people out there. They tell me that they are fine. I would like to hear it from closer." ] },
+  { "id": "end-surface", "on": "flightEnded", "when": { "subject": "leftOnSurface" }, "speaker": "halloran", "priority": 1, "say": [ "It's just standing there, on another world, on its own. I'm going to keep a photo of it up. For company. Mine, I mean." ] },
+  { "id": "end-scrubbed", "on": "flightEnded", "when": { "subject": "scrubbed" }, "speaker": "okafor", "priority": 1, "say": [ "Scrubbed. The right number of launches on a bad morning is none.", "Back in the shed, then. Nobody ever had to write a report about staying on the ground." ] },
+  { "id": "end-scrubbed-ash", "on": "flightEnded", "when": { "subject": "scrubbed" }, "speaker": "pemberton-ash", "priority": 1, "say": [ "It has been returned to stores entirely unburnt. I had forgotten that they came like that." ] },
+
+  { "id": "policy", "on": "strategyAdopted", "speaker": "okafor", "priority": 1, "say": [ "New standing orders are up. People have read them, and there has been a low murmur.", "Understood. I will give it a month before I form an opinion, and you will have it on the thirty-first." ] },
+  { "id": "policy-gates", "on": "strategyAdopted", "when": { "subject": "open-gates" }, "priority": 2, "once": true, "speaker": "varga", "say": [ "There is a child in my workshop. He has found a fault in the pump drawings. He is right, and I have given him a spanner." ] }
+]
