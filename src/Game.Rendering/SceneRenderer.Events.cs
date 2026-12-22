@@ -36,7 +36,8 @@ public sealed partial class SceneRenderer
     private Vec3d ShadowCaster(in Vec3d eye, in Vec3d toSun)
     {
         _frame.Pad0 = 0; if (_glare.Strength <= 0 || _host is null && _planets.Count == 0) return toSun;
-        double least = double.MaxValue; Vec3d up = Vec3d.UnitY; foreach (var p in _planets) { double h = (eye - p.Position).Length / p.Radius; if (h < least) { least = h; up = (eye - p.Position).Normalized(); } }
+        double least = double.MaxValue; Vec3d up = Vec3d.UnitY;
+        foreach (var p in _planets) { double h = (eye - p.Position).Length / p.Radius; if (h < least) { least = h; up = (eye - p.Position).Normalized(); } }
         if (Vec3d.Dot(up, toSun) > -.05) return toSun;
         for (int i = 0; i < _frame.LightCount; i++) if (_lights[i].Position == _glare.Position) { _frame.Pad0 = i + 1; return (_glare.Position - eye).Normalized(); }
         return toSun;
@@ -64,8 +65,10 @@ public sealed partial class SceneRenderer
     /// <summary>Resolved copy of the picture so far.</summary>
     private RenderTarget CopyColor()
     {
-        if (_behind is null || _behind.Width != _scene.Width || _behind.Height != _scene.Height) { _behind?.Dispose(); _behind = new(_gl, _scene.Width, _scene.Height, SizedInternalFormat.Rgba16f); }
-        _gl.BlitNamedFramebuffer(_scene.Handle, _behind.Handle, 0, 0, _scene.Width, _scene.Height, 0, 0, _scene.Width, _scene.Height, ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
+        if (_behind is null || _behind.Width != _scene.Width || _behind.Height != _scene.Height) {
+            _behind?.Dispose(); _behind = new(_gl, _scene.Width, _scene.Height, SizedInternalFormat.Rgba16f); }
+        _gl.BlitNamedFramebuffer(_scene.Handle, _behind.Handle, 0, 0, _scene.Width, _scene.Height, 0, 0, _scene.Width, _scene.Height,
+            ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
         return _behind;
     }
 

@@ -7,8 +7,10 @@ internal static class EventPhysics
 {
     internal const double KilotonJoules = 4.184e12, SoundSpeed = 340, GroundWaveSpeed = 5500;
 
-    /// <summary>Spread along the orbit of dust shed by one fragment. Inner grains overtake outer ones, so every cloud is drawn out into an arc and at last a full circle.</summary>
-    internal static double ShearedSpread(double initial, double relativeRadialSpread, double meanMotion, double age) => initial + 1.5 * meanMotion * relativeRadialSpread * Math.Max(0, age);
+    /// <summary>Spread along the orbit of dust shed by one fragment.
+    /// Inner grains overtake outer ones, so every cloud is drawn out into an arc and at last a full circle.</summary>
+    internal static double ShearedSpread(double initial, double relativeRadialSpread, double meanMotion, double age) => initial
+        + 1.5 * meanMotion * relativeRadialSpread * Math.Max(0, age);
 
     /// <summary>0 for fresh rubble to 1 for a ring whose clouds have long since overlapped.</summary>
     internal static double Settled(double angleSpread) { double x = Math.Clamp((angleSpread - .25) / 2.6, 0, 1); return x * x * (3 - 2 * x); }
@@ -63,13 +65,16 @@ internal static class EventPhysics
         double z = Math.Max(1, distance) / Math.Cbrt(energy / KilotonJoules); return 6.9e4 * Math.Pow(z / 700, -1.35);
     }
 
-    /// <summary>How hard the ground and air shake an observer, 0..1 or a little more: the ground wave arrives first and rolls, the blast comes late and kicks.</summary>
+    /// <summary>How hard the ground and air shake an observer, 0..1 or a little more:
+    /// the ground wave arrives first and rolls, the blast comes late and kicks.</summary>
     internal static double Tremble(double energy, double airDensity, double distance, double age, bool grounded)
     {
         double shake = 0, wave = age - distance / GroundWaveSpeed;
-        if (grounded && wave > 0) shake += .38 * Math.Min(2, Math.Pow(Math.Cbrt(energy / 4e16) * 56000 / Math.Max(3000, distance), .8)) * Math.Min(1, wave / .5) * Math.Exp(-wave / 3.2);
+        if (grounded && wave > 0) shake += .38 * Math.Min(2, Math.Pow(Math.Cbrt(energy / 4e16) * 56000 / Math.Max(3000, distance), .8)) * Math.Min(1,
+            wave / .5) * Math.Exp(-wave / 3.2);
         if (airDensity < 1e-4) return shake; double blow = age - ShockArrival(energy, 1.225, distance);
-        if (blow > 0) shake += Math.Min(1.4, Math.Sqrt(Overpressure(energy, distance) * airDensity / 1.225 / 11000)) * Math.Min(1, blow / .04) * Math.Exp(-blow / 1.1);
+        if (blow > 0) shake += Math.Min(1.4, Math.Sqrt(Overpressure(energy, distance) * airDensity / 1.225 / 11000)) * Math.Min(1,
+            blow / .04) * Math.Exp(-blow / 1.1);
         return shake;
     }
 

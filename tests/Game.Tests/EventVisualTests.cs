@@ -72,11 +72,14 @@ public class EventVisualTests
     [Fact]
     public void Fragments_stream_from_the_moon_onto_their_true_orbits()
     {
-        double lead = EventPhysics.Lead(2, 5.5, inside: true); Assert.InRange(lead, 0, 2 * Math.PI); Assert.InRange(EventPhysics.Lead(2, 5.5, inside: false), -2 * Math.PI, 0);
-        var (angle, radius) = EventPhysics.Stream(2, lead, 6e6, 1.2e7, 0, 9000); Assert.Equal(5.5, (angle + 2 * Math.PI) % (2 * Math.PI), 9); Assert.Equal(1.2e7, radius);
+        double lead = EventPhysics.Lead(2, 5.5, inside: true); Assert.InRange(lead, 0, 2 * Math.PI);
+        Assert.InRange(EventPhysics.Lead(2, 5.5, inside: false), -2 * Math.PI, 0);
+        var (angle, radius) = EventPhysics.Stream(2, lead, 6e6, 1.2e7, 0, 9000); Assert.Equal(5.5, (angle + 2 * Math.PI) % (2 * Math.PI), 9);
+        Assert.Equal(1.2e7, radius);
         (angle, radius) = EventPhysics.Stream(2, lead, 6e6, 1.2e7, 40 * 9000, 9000); Assert.InRange(angle - 2, -1e-4, 1e-4); Assert.InRange(radius, 6e6, 6e6 + 10);
         // No step anywhere on the way: from one second to the next nothing moves further than orbital speed allows.
-        for (double t = 0; t < 90000; t += 500) Assert.InRange(Math.Abs(EventPhysics.Stream(2, lead, 6e6, 1.2e7, t + 1, 9000).Radius - EventPhysics.Stream(2, lead, 6e6, 1.2e7, t, 9000).Radius), 0, 1100);
+        for (double t = 0; t < 90000; t += 500) Assert.InRange(Math.Abs(EventPhysics.Stream(2, lead, 6e6, 1.2e7, t + 1,
+            9000).Radius - EventPhysics.Stream(2, lead, 6e6, 1.2e7, t, 9000).Radius), 0, 1100);
     }
 
     [Fact]
@@ -127,11 +130,14 @@ public class EventVisualTests
     public void The_chronicle_foretells_what_the_simulation_then_does()
     {
         var flight = TestWorld.Flight(); flight.AddEvents("first-light"); var chronicle = EventChronicle.Of(flight); chronicle.Update(flight);
-        var strike = Assert.Single(chronicle.Strikes); Assert.False(strike.Landed); double due = strike.Landing; Vec3d site = strike.Site; Assert.InRange(due - strike.Spawned, 60, 200000);
+        var strike = Assert.Single(chronicle.Strikes); Assert.False(strike.Landed); double due = strike.Landing; Vec3d site = strike.Site;
+        Assert.InRange(due - strike.Spawned, 60, 200000);
         Assert.Equal(EventView.Approach, EventCamera.Suggest(flight)?.View);
         var kinds = new List<FlightEvent>(); flight.EventRaised += kinds.Add;
-        for (int i = 0; i < 4000000 && flight.System["Terra"].Craters.Count == 0; i++) { flight.RequestedWarp = flight.Controller.Vessels.Count > 1 ? 10 : 100000; flight.Tick(); }
-        chronicle.Update(flight); strike = Assert.Single(chronicle.Strikes); Assert.True(strike.Landed); Assert.InRange(strike.Landing - due, -3, 3); Assert.True(Vec3d.Dot(site, strike.Site) > Math.Cos(3000 / 6e5));
+        for (int i = 0; i < 4000000 && flight.System["Terra"].Craters.Count == 0; i++) {
+            flight.RequestedWarp = flight.Controller.Vessels.Count > 1 ? 10 : 100000; flight.Tick(); }
+        chronicle.Update(flight); strike = Assert.Single(chronicle.Strikes); Assert.True(strike.Landed); Assert.InRange(strike.Landing - due, -3, 3);
+        Assert.True(Vec3d.Dot(site, strike.Site) > Math.Cos(3000 / 6e5));
         Assert.Equal(EventView.Impact, EventCamera.Suggest(flight)?.View);
         // The news of it says where, so that it is heard from the right distance.
         flight.Tick(); var heard = Assert.Single(kinds, e => e.Kind == FlightEventKind.BodyImpact); double now = flight.Clock.CurrentSeconds;
@@ -143,6 +149,7 @@ public class EventVisualTests
     public void Suggesting_a_view_costs_no_memory()
     {
         var flight = TestWorld.Flight(); flight.AddEvents("first-light"); for (int i = 0; i < 50; i++) EventCamera.Suggest(flight);
-        long before = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < 200; i++) EventCamera.Suggest(flight); Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200 * 64);
+        long before = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < 200; i++) EventCamera.Suggest(flight);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200 * 64);
     }
 }

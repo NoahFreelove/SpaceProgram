@@ -18,16 +18,23 @@ uniform int uSteps;
 struct Sample { float dust; float heat; };
 
 Sample at(vec3 p, float lod) {
-    float Rf = uSize.x, z = dot(p, uZenith.xyz), top = uSize.y, seed = uAlong.w; vec3 flat_ = p - uZenith.xyz * z; float x = length(flat_), age = uSpot.w; Sample s = Sample(0.0, 0.0);
+    float Rf = uSize.x, z = dot(p, uZenith.xyz), top = uSize.y, seed = uAlong.w; vec3 flat_ = p - uZenith.xyz * z;
+    float x = length(flat_), age = uSpot.w; Sample s = Sample(0.0, 0.0);
     if (uZenith.w > 0.0 && z > -0.3) {
         // The cap is a vortex ring: what rises in the middle rolls out and down its sides, and its noise goes with it.
-        float cap = uBound.w; vec3 c = p - uZenith.xyz * top; vec2 q = vec2(x / cap, (z - top) / (cap * 0.52)); float body = 1.0 - length(q - vec2(0.0, 0.10 * (1.0 - q.x * q.x)));
-        float roll = age * 0.16 / max(0.4, cap), swing = atan(q.y, q.x - 0.55); vec3 turned = c / cap * 0.62 + uZenith.xyz * (0.10 * sin(swing + roll) - roll * 0.05) + seed;
-        float stemWide = Rf * mix(0.62, 0.30, smoothstep(0.0, 0.35 * top, z)) * (1.0 + 0.7 * smoothstep(top * 0.55, top, z)), stem = z < top ? 1.0 - x / stemWide : -1.0;
-        float surgeOut = Rf * (0.8 + 3.0 * (1.0 - exp(-age / 28.0))), surgeHigh = Rf * 0.30 * (1.0 - exp(-age / 6.0)) * mix(0.35, 1.0, saturate(x / surgeOut)), surge = 1.0 - length(vec2(max(0.0, x - surgeOut * 0.72) / (surgeOut * 0.30), max(0.0, z) / surgeHigh));
+        float cap = uBound.w; vec3 c = p - uZenith.xyz * top; vec2 q = vec2(x / cap, (z - top) / (cap * 0.52));
+        float body = 1.0 - length(q - vec2(0.0, 0.10 * (1.0 - q.x * q.x)));
+        float roll = age * 0.16 / max(0.4, cap), swing = atan(q.y, q.x - 0.55);
+        vec3 turned = c / cap * 0.62 + uZenith.xyz * (0.10 * sin(swing + roll) - roll * 0.05) + seed;
+        float stemWide = Rf * mix(0.62, 0.30, smoothstep(0.0, 0.35 * top, z)) * (1.0 + 0.7 * smoothstep(top * 0.55, top, z)), stem = z < top
+            ? 1.0 - x / stemWide : -1.0;
+        float surgeOut = Rf * (0.8 + 3.0 * (1.0 - exp(-age / 28.0))),
+            surgeHigh = Rf * 0.30 * (1.0 - exp(-age / 6.0)) * mix(0.35, 1.0, saturate(x / surgeOut)),
+            surge = 1.0 - length(vec2(max(0.0, x - surgeOut * 0.72) / (surgeOut * 0.30), max(0.0, z) / surgeHigh));
         float shape = max(body, max(stem * 0.8, surge * 0.8)); if (shape > -0.75) {
             vec3 climb = p / Rf * 0.36 - uZenith.xyz * age * 0.012 + seed; bool upper = body > stem && body > surge; vec3 where = upper ? turned : climb;
-            float broad = textureLod(uCloudNoise, where, lod).r, fine = textureLod(uCloudNoise, where * 3.3 + 0.2, lod + 1.0).g, edge = shape + (broad - 0.52) * 1.25 + (fine - 0.5) * 0.30;
+            float broad = textureLod(uCloudNoise, where, lod).r, fine = textureLod(uCloudNoise, where * 3.3 + 0.2, lod + 1.0).g, edge = shape
+                + (broad - 0.52) * 1.25 + (fine - 0.5) * 0.30;
             s.dust = smoothstep(0.0, 0.30, edge) * uState.y / Rf * (upper ? 16.0 : 13.0);
             s.heat = smoothstep(-0.1, 0.75, shape + (broad - 0.55) * 0.9) * (upper ? 1.0 : smoothstep(0.0, 0.6, z / max(0.1, top)) * 0.9);
         }
@@ -36,8 +43,11 @@ Sample at(vec3 p, float lod) {
     float from = uSize.z * 0.7, out_ = x - from; if (out_ > 0.0 && age > 0.05) {
         float speed = out_ * 1.41421 / age, part = speed / uState.z; if (part < 1.0) {
             float sheet = out_ - 0.5 * uState.w * age * age, wide = 0.10 * out_ + 0.10 * uSize.z, off = (z - sheet) / wide; if (abs(off) < 3.0 && sheet > -wide) {
-                vec3 dir = flat_ / x; float rays = textureLod(uGroundNoise, dir * 0.42 + seed, 1.0).w + 0.6 * textureLod(uGroundNoise, dir * 1.7 + vec3(part * 0.25) + seed, 0.5).w;
-                float favoured = 0.75 + 0.5 * dot(dir, uAlong.xyz); s.dust += exp(-off * off) * favoured * smoothstep(-0.35, 0.45, rays) * smoothstep(1.0, 0.75, part) * smoothstep(0.0, 0.15, part) * uSize.z / (x * wide) * 1.1 * (uZenith.w > 0.0 ? uState.y : 1.0);
+                vec3 dir = flat_ / x;
+                float rays = textureLod(uGroundNoise, dir * 0.42 + seed, 1.0).w + 0.6 * textureLod(uGroundNoise, dir * 1.7 + vec3(part * 0.25) + seed, 0.5).w;
+                float favoured = 0.75 + 0.5 * dot(dir, uAlong.xyz);
+                s.dust += exp(-off * off) * favoured * smoothstep(-0.35, 0.45, rays) * smoothstep(1.0, 0.75, part) * smoothstep(0.0, 0.15,
+                    part) * uSize.z / (x * wide) * 1.1 * (uZenith.w > 0.0 ? uState.y : 1.0);
             }
         }
     }
@@ -45,17 +55,24 @@ Sample at(vec3 p, float lod) {
 }
 
 void main() {
-    vec3 d = viewRay(vUv), o = -uSpot.xyz; float z = texelFetch(uDepth, ivec2(gl_FragCoord.xy) * 2, 0).r, wall = z > 0.0 ? uForward.w / z / dot(d, uForward.xyz) * 0.001 : 1e9;
-    vec2 span = hitSphere(o - uZenith.xyz * uBound.x, d, uBound.y); float from = max(0.0, span.x), to = min(span.y, wall); vec3 light = vec3(0.0); float through = 1.0, middle = 0.0, weight = 0.0;
-    vec3 home = uSpot.xyz - uCenter.xyz, sun = sunlightAt(home + uZenith.xyz * uSize.y * 0.8, 3.0), low = sunlightAt(home + uZenith.xyz * 0.2, 3.0), sky = skyIrradiance(dot(normalize(home), uToSun.xyz)) + uAmbient.rgb;
+    vec3 d = viewRay(vUv), o = -uSpot.xyz;
+    float z = texelFetch(uDepth, ivec2(gl_FragCoord.xy) * 2, 0).r, wall = z > 0.0 ? uForward.w / z / dot(d, uForward.xyz) * 0.001 : 1e9;
+    vec2 span = hitSphere(o - uZenith.xyz * uBound.x, d, uBound.y); float from = max(0.0, span.x), to = min(span.y, wall); vec3 light = vec3(0.0);
+    float through = 1.0, middle = 0.0, weight = 0.0;
+    vec3 home = uSpot.xyz - uCenter.xyz, sun = sunlightAt(home + uZenith.xyz * uSize.y * 0.8, 3.0), low = sunlightAt(home + uZenith.xyz * 0.2, 3.0),
+        sky = skyIrradiance(dot(normalize(home), uToSun.xyz)) + uAmbient.rgb;
     float cosSun = dot(d, uToSun.xyz), forward_ = 0.75 + 0.9 * pow(saturate(cosSun), 8.0);
     if (span.x <= span.y && to > from) {
-        float dt = (to - from) / float(uSteps), t = from + dt * gradientNoise(gl_FragCoord.xy), lod = max(0.0, log2(max(from, 0.05) * uQuality.w * 2.0 / uSize.x * 0.62 * 128.0));
+        float dt = (to - from) / float(uSteps), t = from + dt * gradientNoise(gl_FragCoord.xy),
+            lod = max(0.0, log2(max(from, 0.05) * uQuality.w * 2.0 / uSize.x * 0.62 * 128.0));
         for (int i = 0; i < uSteps && through > 0.015; i++, t += dt) {
             vec3 p = o + d * t; Sample s = at(p, lod); if (s.dust <= 0.0) continue;
-            float shade = 0.0, reach = uSize.x * 0.22; for (int j = 0; j < 3; j++) { shade += at(p + uToSun.xyz * reach * 0.6, lod + 1.5).dust * reach; reach *= 2.1; }
-            float tau = s.dust * dt, pass = exp(-tau), high = saturate(dot(p, uZenith.xyz) / max(0.2, uSize.y)); vec3 sunny = mix(low, sun, high) * (0.75 * exp(-shade * 0.9) + 0.35 * exp(-shade * 0.22)) * forward_;
-            vec3 source = uTint * (sunny + sky * mix(0.5, 1.0, high)) * uLight.rgb; if (uState.x > 650.0) source += blackbody(uState.x * (0.52 + 0.50 * s.heat)) * (0.2 + 0.8 * s.heat);
+            float shade = 0.0, reach = uSize.x * 0.22;
+            for (int j = 0; j < 3; j++) { shade += at(p + uToSun.xyz * reach * 0.6, lod + 1.5).dust * reach; reach *= 2.1; }
+            float tau = s.dust * dt, pass = exp(-tau), high = saturate(dot(p, uZenith.xyz) / max(0.2, uSize.y));
+            vec3 sunny = mix(low, sun, high) * (0.75 * exp(-shade * 0.9) + 0.35 * exp(-shade * 0.22)) * forward_;
+            vec3 source = uTint * (sunny + sky * mix(0.5, 1.0, high)) * uLight.rgb;
+            if (uState.x > 650.0) source += blackbody(uState.x * (0.52 + 0.50 * s.heat)) * (0.2 + 0.8 * s.heat);
             light += through * (1.0 - pass) * source; middle += through * (1.0 - pass) * t; weight += through * (1.0 - pass); through *= pass;
         }
     }

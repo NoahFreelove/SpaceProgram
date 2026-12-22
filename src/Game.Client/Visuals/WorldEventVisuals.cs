@@ -43,10 +43,13 @@ internal sealed partial class WorldEventVisuals(GameServices services)
 
     private void DrawHole(CelestialBody hole, double now, bool map)
     {
-        Vec3d at = hole.AbsolutePosition(now); double distance = (at - _eye).Length, horizon = Lensing.HorizonRadius(hole.GravitationalParameter), nearest = double.MaxValue;
+        Vec3d at = hole.AbsolutePosition(now);
+        double distance = (at - _eye).Length, horizon = Lensing.HorizonRadius(hole.GravitationalParameter), nearest = double.MaxValue;
         // On the map it is a symbol first: its shadow never shrinks below a few pixels.
         if (map) horizon = Math.Max(horizon, distance * .0011 * 4.5 / Lensing.CriticalImpact);
-        foreach (var body in _chronicle.Bodies) if (!IsDark(body) && body.Parent is not null) nearest = Math.Min(nearest, (body.AbsolutePosition(now) - at).Length - body.Radius);
-        double fed = Smooth((4.5e6 - nearest) / 3.6e6); services.Renderer.DrawDarkMass(new(at, horizon, new Vec3d(.35, .90, .25).Normalized(), (float)(.055 + .32 * fed), (float)(.55 * fed), _gasClock / 420));
+        foreach (var body in _chronicle.Bodies) if (!IsDark(body) && body.Parent is not null) nearest = Math.Min(nearest,
+            (body.AbsolutePosition(now) - at).Length - body.Radius);
+        double fed = Smooth((4.5e6 - nearest) / 3.6e6);
+        services.Renderer.DrawDarkMass(new(at, horizon, new Vec3d(.35, .90, .25).Normalized(), (float)(.055 + .32 * fed), (float)(.55 * fed), _gasClock / 420));
     }
 }

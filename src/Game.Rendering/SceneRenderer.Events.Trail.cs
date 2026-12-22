@@ -33,8 +33,10 @@ public sealed partial class SceneRenderer
         Vec3d eye = _view.Camera.WorldPosition; int first = _trailCount;
         for (int i = 0; i < points.Length; i++)
         {
-            ref readonly var p = ref points[i]; Vec3d along = points[Math.Min(i + 1, points.Length - 1)].Position - points[Math.Max(i - 1, 0)].Position; double length = along.Length;
-            var made = new TrailVertex { Place = new(CameraRelative.ToRenderDirection((p.Position - eye) / 1000), p.Radius / 1000), Along = new(CameraRelative.ToRenderDirection(length > 0 ? along / length : Vec3d.UnitX), (float)(p.Along / 1000 % 4096)) };
+            ref readonly var p = ref points[i];
+            Vec3d along = points[Math.Min(i + 1, points.Length - 1)].Position - points[Math.Max(i - 1, 0)].Position; double length = along.Length;
+            var made = new TrailVertex { Place = new(CameraRelative.ToRenderDirection((p.Position - eye) / 1000), p.Radius / 1000),
+                Along = new(CameraRelative.ToRenderDirection(length > 0 ? along / length : Vec3d.UnitX), (float)(p.Along / 1000 % 4096)) };
             made.Look = new(p.Depth, p.Kelvin, -1, p.Torn); _trail[_trailCount++] = made; made.Look.Z = 1; _trail[_trailCount++] = made;
         }
         _trails.Add((first, points.Length * 2, tint, points[points.Length / 2].Position));
@@ -44,8 +46,10 @@ public sealed partial class SceneRenderer
     {
         if (_trailProgram is not null) return;
         _trailProgram = ShaderProgram.Graphics(_gl, "trail.vert", "trail.frag"); _gl.CreateBuffers(1, out _trailBuffer); _gl.CreateVertexArrays(1, out _trailVao);
-        _gl.NamedBufferStorage(_trailBuffer, (nuint)(_trail.Length * sizeof(TrailVertex)), null, BufferStorageMask.DynamicStorageBit); _gl.VertexArrayVertexBuffer(_trailVao, 0, _trailBuffer, 0, (uint)sizeof(TrailVertex));
-        for (uint a = 0; a < 3; a++) { _gl.EnableVertexArrayAttrib(_trailVao, a); _gl.VertexArrayAttribFormat(_trailVao, a, 4, VertexAttribType.Float, false, a * 16); _gl.VertexArrayAttribBinding(_trailVao, a, 0); }
+        _gl.NamedBufferStorage(_trailBuffer, (nuint)(_trail.Length * sizeof(TrailVertex)), null, BufferStorageMask.DynamicStorageBit);
+        _gl.VertexArrayVertexBuffer(_trailVao, 0, _trailBuffer, 0, (uint)sizeof(TrailVertex));
+        for (uint a = 0; a < 3; a++) { _gl.EnableVertexArrayAttrib(_trailVao, a);
+            _gl.VertexArrayAttribFormat(_trailVao, a, 4, VertexAttribType.Float, false, a * 16); _gl.VertexArrayAttribBinding(_trailVao, a, 0); }
     }
 
     private unsafe void RenderTrails()
@@ -55,7 +59,9 @@ public sealed partial class SceneRenderer
         fixed (TrailVertex* p = _trail) _gl.NamedBufferSubData(_trailBuffer, 0, (nuint)(_trailCount * sizeof(TrailVertex)), p);
         foreach (var (first, count, tint, at) in _trails)
         {
-            var body = BodyUnder(at); BindBody(body); _gl.BindTextureUnit(0, _fxDepth); BindVeil(body, _trailProgram!); _trailProgram!.Set("uTint", tint); _trailProgram.Use(); _gl.BindVertexArray(_trailVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, first, (uint)count); _drawCalls++;
+            var body = BodyUnder(at); BindBody(body); _gl.BindTextureUnit(0, _fxDepth); BindVeil(body, _trailProgram!);
+            _trailProgram!.Set("uTint", tint); _trailProgram.Use(); _gl.BindVertexArray(_trailVao);
+            _gl.DrawArrays(PrimitiveType.TriangleStrip, first, (uint)count); _drawCalls++;
         }
         ResetState();
     }

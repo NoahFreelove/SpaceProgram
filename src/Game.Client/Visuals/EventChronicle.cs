@@ -24,7 +24,8 @@ internal sealed class Strike
     internal Vec3d Site, Along;
     internal double RockRadius, Mass, Speed, CraterRadius, Gravity; internal float Seed;
     internal double Energy => .5 * Mass * Speed * Speed;
-    internal Vec3d Ground(double time) { Vec3d p = Site * Body.SurfaceRadiusAt(Site); return Body.AbsolutePosition(time) + (Body.Rotation?.ToParentRelative(p, time) ?? p); }
+    internal Vec3d Ground(double time) {
+        Vec3d p = Site * Body.SurfaceRadiusAt(Site); return Body.AbsolutePosition(time) + (Body.Rotation?.ToParentRelative(p, time) ?? p); }
     internal Vec3d Turned(in Vec3d bodyFixed, double time) => Body.Rotation?.ToParentRelative(bodyFixed, time) ?? bodyFixed;
 }
 
@@ -58,8 +59,11 @@ internal sealed class EventChronicle
     internal void Update(FlightSession session)
     {
         if (!ReferenceEquals(_system, session.System) || _generation != session.Bodies.Generation) { _system = session.System; Bodies = [.. session.System.Bodies]; }
-        var events = session.Bodies.Events; if (events is null) { if (_source is not null || Strikes.Count + Breakups.Count > 0) { _source = null; Strikes.Clear(); Breakups.Clear(); } _generation = session.Bodies.Generation; return; }
-        int phase = 17; var states = events.States; for (int i = 0; i < states.Count; i++) phase = HashCode.Combine(phase, (int)states[i].Phase, states[i].FinishedTick?.Ticks ?? -1);
+        var events = session.Bodies.Events;
+        if (events is null) { if (_source is not null || Strikes.Count + Breakups.Count > 0) {
+            _source = null; Strikes.Clear(); Breakups.Clear(); } _generation = session.Bodies.Generation; return; }
+        int phase = 17; var states = events.States;
+        for (int i = 0; i < states.Count; i++) phase = HashCode.Combine(phase, (int)states[i].Phase, states[i].FinishedTick?.Ticks ?? -1);
         if (ReferenceEquals(_source, events.Scenario) && phase == _phase && _generation == session.Bodies.Generation) return;
         _source = events.Scenario; _phase = phase; _generation = session.Bodies.Generation; Strikes.Clear(); Breakups.Clear();
         using var document = JsonDocument.Parse(events.Scenario.DefinitionJson); int index = 0;
@@ -76,42 +80,55 @@ internal sealed class EventChronicle
         index = 0;
         foreach (var e in document.RootElement.GetProperty("events").EnumerateArray())
         {
-            var state = states[index++]; if (state.Phase != ScenarioEventPhase.Resolved || state.FinishedTick is not { } done || !e.TryGetProperty("effects", out var effects)) continue;
+            var state = states[index++];
+            if (state.Phase != ScenarioEventPhase.Resolved || state.FinishedTick is not { } done || !e.TryGetProperty("effects", out var effects)) continue;
             foreach (var effect in effects.EnumerateArray())
-                if (Text(effect, "type") == "addCrater" && Text(effect, "impactor") is { Length: > 0 } rock && Strikes.Find(s => s.Name == rock) is { } strike) Land(session, strike, Seconds(session, done));
+                if (Text(effect, "type") == "addCrater" && Text(effect, "impactor") is { Length: > 0 } rock && Strikes.Find(s => s.Name == rock) is {
+                    } strike) Land(session, strike, Seconds(session, done));
         }
     }
 
     private static double Seconds(FlightSession session, SimTime tick) => session.Clock.EpochSeconds + tick.Ticks * session.Clock.FixedDeltaTime;
     private static string Text(JsonElement e, string name) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
-    private static double Number(JsonElement e, string name, double missing = 0) => e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : missing;
-    private static double Date(JsonElement e) => e.TryGetProperty("trigger", out var t) && Text(t, "type") == "atTime" ? Number(t, "seconds") : double.PositiveInfinity;
+    private static double Number(JsonElement e, string name, double missing = 0) => e.TryGetProperty(name, out var v)
+        && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : missing;
+    private static double Date(JsonElement e) => e.TryGetProperty("trigger", out var t) && Text(t, "type") == "atTime" ? Number(t, "seconds")
+        : double.PositiveInfinity;
 
     private void AddStrike(FlightSession session, JsonElement e, JsonElement effect, in ScenarioEventState state)
     {
         if (state.Phase is ScenarioEventPhase.Skipped or ScenarioEventPhase.Failed || Find(Text(effect, "target")) is not { } body) return;
         if (state.Phase != ScenarioEventPhase.Resolved && Text(e, "unlessFlag") is { Length: > 0 } flag && session.Bodies.Events!.HasFlag(flag)) return;
-        double spawned = state.Phase == ScenarioEventPhase.Resolved && state.FinishedTick is { } tick ? Seconds(session, tick) : Date(e); if (!double.IsFinite(spawned)) return;
-        double latitude = Number(effect, "impactLatitude") * Math.PI / 180, longitude = Number(effect, "impactLongitude") * Math.PI / 180, speed = Number(effect, "approachSpeed"), mass = Number(effect, "massKg"), gravity = body.GravitationalParameter / (body.Radius * body.Radius);
+        double spawned = state.Phase == ScenarioEventPhase.Resolved && state.FinishedTick is { } tick ? Seconds(session, tick) : Date(e);
+        if (!double.IsFinite(spawned)) return;
+        double latitude = Number(effect, "impactLatitude") * Math.PI / 180, longitude = Number(effect, "impactLongitude") * Math.PI / 180,
+            speed = Number(effect, "approachSpeed"), mass = Number(effect, "massKg"), gravity = body.GravitationalParameter / (body.Radius * body.Radius);
         Vec3d site = new(Math.Cos(latitude) * Math.Cos(longitude), Math.Sin(latitude), Math.Cos(latitude) * Math.Sin(longitude)); OrbitalState start;
-        try { start = ImpactApproach.StateBefore(body, site, speed, Number(effect, "entryAngleDegrees") * Math.PI / 180, Number(effect, "headingDegrees") * Math.PI / 180, Number(effect, "startAltitude", body.Radius), spawned); }
+        try { start = ImpactApproach.StateBefore(body, site, speed, Number(effect, "entryAngleDegrees") * Math.PI / 180,
+            Number(effect, "headingDegrees") * Math.PI / 180, Number(effect, "startAltitude", body.Radius), spawned); }
         catch (InvalidOperationException) { return; }   // the event itself will be refused for the same reason
         string name = Text(effect, "name") is { Length: > 0 } given ? given : state.Id + "-impactor";
         var strike = new Strike
         {
-            Name = name, Body = body, Spawned = spawned, Path = OrbitalMechanics.FromStateVectors(start.Position, start.Velocity, body.GravitationalParameter, spawned), RockRadius = Number(effect, "radiusMeters", 10), Mass = mass, Speed = speed, Gravity = gravity,
+            Name = name, Body = body, Spawned = spawned, Path = OrbitalMechanics.FromStateVectors(start.Position, start.Velocity,
+                body.GravitationalParameter, spawned), RockRadius = Number(effect, "radiusMeters", 10), Mass = mass, Speed = speed, Gravity = gravity,
             CraterRadius = CraterScaling.FromImpact(site, mass, speed, gravity).RadiusMeters, Seed = (StableHash(name) & 1023) / 1024f,
         };
         // Follow the path down to whatever ground is there.
-        double t = spawned; while (t < spawned + 200000 && Height(strike, t) > 0) t += 2; double low = t - 2, high = t; for (int i = 0; i < 40; i++) { double mid = (low + high) / 2; if (Height(strike, mid) > 0) low = mid; else high = mid; }
+        double t = spawned; while (t < spawned + 200000 && Height(strike, t) > 0) t += 2; double low = t - 2, high = t;
+        for (int i = 0; i < 40; i++) { double mid = (low + high) / 2; if (Height(strike, mid) > 0) low = mid; else high = mid; }
         strike.Landing = high; Settle(strike, high); Strikes.Add(strike);
     }
 
-    private static double Height(Strike s, double time) { var p = OrbitalMechanics.ToStateVectors(s.Path, time).Position; return p.Length - s.Body.SurfaceRadiusAt((s.Body.Rotation?.ToBodyFixed(p, time) ?? p).Normalized()); }
+    private static double Height(Strike s, double time) {
+        var p = OrbitalMechanics.ToStateVectors(s.Path, time).Position;
+        return p.Length - s.Body.SurfaceRadiusAt((s.Body.Rotation?.ToBodyFixed(p, time) ?? p).Normalized()); }
 
     private static void Settle(Strike s, double time)
     {
-        var state = OrbitalMechanics.ToStateVectors(s.Path, time); Vec3d up = state.Position.Normalized(), air = state.Velocity - (s.Body.Rotation?.SurfaceVelocityAt(state.Position) ?? Vec3d.Zero), along = (air - up * Vec3d.Dot(air, up)).Normalized();
+        var state = OrbitalMechanics.ToStateVectors(s.Path, time);
+        Vec3d up = state.Position.Normalized(), air = state.Velocity - (s.Body.Rotation?.SurfaceVelocityAt(state.Position) ?? Vec3d.Zero),
+            along = (air - up * Vec3d.Dot(air, up)).Normalized();
         s.Site = (s.Body.Rotation?.ToBodyFixed(state.Position, time) ?? state.Position).Normalized(); s.Along = s.Body.Rotation?.ToBodyFixed(along, time) ?? along;
     }
 
@@ -119,14 +136,16 @@ internal sealed class EventChronicle
     private static void Land(FlightSession session, Strike s, double time)
     {
         s.Landed = true; s.Landing = Math.Min(s.Landing, time); double best = .999;
-        for (int i = 0; i < s.Body.Craters.Count; i++) { var c = s.Body.Craters[i]; double near = Vec3d.Dot(c.BodyFixedDirection, s.Site); if (near > best) { best = near; s.Site = c.BodyFixedDirection; s.CraterRadius = c.RadiusMeters; } }
+        for (int i = 0; i < s.Body.Craters.Count; i++) { var c = s.Body.Craters[i]; double near = Vec3d.Dot(c.BodyFixedDirection, s.Site);
+            if (near > best) { best = near; s.Site = c.BodyFixedDirection; s.CraterRadius = c.RadiusMeters; } }
         if (time - s.Landing > 5) s.Landing = time;
     }
 
     private void AddBreakup(FlightSession session, JsonElement e, JsonElement effect, in ScenarioEventState state)
     {
         if (state.Phase is ScenarioEventPhase.Skipped or ScenarioEventPhase.Failed) return;
-        var fragments = new List<string>(); if (effect.TryGetProperty("fragments", out var list)) foreach (var f in list.EnumerateArray()) fragments.Add(Text(f, "name"));
+        var fragments = new List<string>();
+        if (effect.TryGetProperty("fragments", out var list)) foreach (var f in list.EnumerateArray()) fragments.Add(Text(f, "name"));
         var made = new Breakup { Moon = Text(effect, "target"), Fragments = [.. fragments] };
         if (state.Phase == ScenarioEventPhase.Resolved && state.FinishedTick is { } tick) made.Broken = Seconds(session, tick); else made.Due = Date(e);
         Breakups.Add(made);
