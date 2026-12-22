@@ -60,10 +60,12 @@ internal static class CareerFlow
     internal static IEnumerable<WayOn> WaysOn(GameServices services, Career career)
     {
         var store = career.Store; string folder = career.Folder; var last = store.Find(folder); var older = store.Earlier(folder);
-        WayOn To(CareerEntry e, string label) => new(label, $"{SaveStore.When(e.Written, DateTime.Now)} · {e.Situation}", () => Open(services, store, folder, e.File), e.Key);
+        WayOn To(CareerEntry e, string label) => new(label, $"{SaveStore.When(e.Written, DateTime.Now)} · {e.Situation}",
+            () => Open(services, store, folder, e.File), e.Key);
         if (last is { Problem: null }) yield return To(last, "Go on from the last save");
         // Two saves of the same minute most likely fail alike.
-        if (older.FirstOrDefault(e => e.File != CareerStore.Launch && (last is null || last.Written - e.Written > TimeSpan.FromMinutes(1))) is { } before) yield return To(before, "Go on from an earlier save");
+        if (older.FirstOrDefault(e => e.File != CareerStore.Launch
+            && (last is null || last.Written - e.Written > TimeSpan.FromMinutes(1))) is { } before) yield return To(before, "Go on from an earlier save");
         if (older.FirstOrDefault(e => e.File == CareerStore.Launch) is { } launch) yield return To(launch, "Back to the space centre, before the launch");
     }
 

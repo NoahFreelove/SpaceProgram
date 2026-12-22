@@ -108,7 +108,8 @@ internal sealed class GameAudio : IDisposable
     }
 
     /// <summary>Makes a silent instance produce audio through <see cref="Render"/> without any device.</summary>
-    internal void BeginOffline() { if (_opening is not null) throw new InvalidOperationException("Already playing to a device."); _offline = true; Start(); _bank.Wait(); }
+    internal void BeginOffline() { if (_opening is not null) throw new InvalidOperationException("Already playing to a device."); _offline = true; Start();
+        _bank.Wait(); }
 
     /// <summary>Offline only: the next block of the mix.</summary>
     internal void Render(Span<float> left, Span<float> right) => _mixer.Render(left, right);

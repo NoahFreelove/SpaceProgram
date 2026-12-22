@@ -202,7 +202,8 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (screen is TroubleScreen) { _over = true; throw new GameOverException(report, error); }
         bool again = _trouble.Happened(); Kept kept = trusted && !again ? Try(() => screen.Keep(true)) : default;
         var ways = new List<WayOn>(); Try(() => { ways.AddRange(screen.WaysOn()); return default; });
-        ways.Add(new("Title screen", "Start from the menu", () => { GameFlow.QuitToMenu(_services); return null; })); ways.Add(new("Quit", "Close the game", () => { Exit(); return null; }));
+        ways.Add(new("Title screen", "Start from the menu", () => { GameFlow.QuitToMenu(_services); return null; }));
+        ways.Add(new("Quit", "Close the game", () => { Exit(); return null; }));
         var notice = new TroubleNotice(screen.Called, report, kept, again, screen is MainMenuScreen || trusted && !again);
         Try(() => { screen.Dispose(); return default; }); if (_next is { } next) { _next = null; Try(() => { next.Dispose(); return default; }); }
         _keys.Clear(); _services.Ui.Mend(); _services.Audio.SetMood(null); _screen = new TroubleScreen(_services, notice, _trouble.Untried(ways), Take);
@@ -221,7 +222,11 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
 
     private static Kept Try(Func<Kept> action)
     {
-        try { return action(); } catch (Exception ex) { Console.Error.WriteLine($"While clearing up: {ex}"); return new(true, $"What you were doing could not be saved, because {SafeFile.Say(ex)}"); }
+        try { return action(); }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"While clearing up: {ex}"); return new(true, $"What you were doing could not be saved, because {SafeFile.Say(ex)}");
+        }
     }
 
     private static IEnumerable<(string, string)> SceneOf(IScreen screen)
@@ -240,7 +245,8 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     private bool GraphicsLost()
     {
         if (!Drill.At("graphics") && _context.Gl!.GetGraphicsResetStatus() is GLEnum.NoError) return false;
-        _over = true; var kept = Try(() => _screen.Keep(true)); string? report = watch!.Reports.Write(new InvalidOperationException("The graphics driver was reset."), "drawing", SceneOf(_screen));
+        _over = true; var kept = Try(() => _screen.Keep(true));
+        string? report = watch!.Reports.Write(new InvalidOperationException("The graphics driver was reset."), "drawing", SceneOf(_screen));
         Farewell = StartProblem.LostGraphics(report, kept.Saved); watch.Tell(Farewell); Exit(); return true;
     }
 

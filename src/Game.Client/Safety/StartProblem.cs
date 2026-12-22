@@ -22,22 +22,28 @@ internal sealed record StartProblem(string Title, string Text, int ExitCode)
         WindowObstacle.NoLibrary => new("A part of the game is missing",
             $"The window library (GLFW) that comes with the game could not be loaded. Unpack or install the game again.\nThe system said: {ex.Message}", NoContent),
         _ => new("The graphics driver is not up to this game",
-            Drivers + "\n" + (ex.Offered is { } offered ? $"This computer offers OpenGL {offered}." : $"This computer offers no OpenGL at all. The driver said: {ex.Message}")
-            + (ex.Offered?.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase) == true ? "\nllvmpipe means that no graphics driver is in use. Install the one for your card and restart." : ""), NoGraphics),
+            Drivers + "\n" + (ex.Offered is { } offered ? $"This computer offers OpenGL {offered}."
+                : $"This computer offers no OpenGL at all. The driver said: {ex.Message}")
+            + (ex.Offered?.Contains("llvmpipe", StringComparison.OrdinalIgnoreCase) == true
+                ? "\nllvmpipe means that no graphics driver is in use. Install the one for your card and restart." : ""), NoGraphics),
     };
 
     /// <summary>Everything the game itself brings along, such as parts and planets, failed to load.</summary>
     internal static StartProblem Content(Exception ex) => ex is DirectoryNotFoundException
-        ? new("The game's content folder is missing", "There has to be a folder called \"content\" next to the program. Keep everything together when you move the game, or unpack it again.", NoContent)
-        : new("The game's own files are damaged", $"Unpack or install the game again. If you changed anything in the content folder, undo that; changes belong in a mod.\nWhat was found: {ex.Message}", NoContent);
+        ? new("The game's content folder is missing",
+            "There has to be a folder called \"content\" next to the program. Keep everything together when you move the game, or unpack it again.", NoContent)
+        : new("The game's own files are damaged",
+            $"Unpack or install the game again. If you changed anything in the content folder, undo that; changes belong in a mod.\nWhat was found: {ex.Message}", NoContent);
 
     internal static StartProblem Unexpected(Exception ex, string? report, bool saved = false) => new("The game had to stop",
         $"It ran into a mistake it could not get past ({ex.GetType().Name}).{(saved ? " What you were doing was saved first." : " Careers and flights are as they were last saved.")}\n" + About(report), Mistake);
     internal static StartProblem LostGraphics(string? report, bool saved) => new("The graphics driver stopped",
         $"The driver was reset, and the game cannot draw any more.{(saved ? " What you were doing was saved first." : " Careers and flights are as they were last saved.")}\n"
         + "If it keeps happening, update the driver, or choose lower graphics quality in Settings.\n" + About(report), GraphicsLost);
-    internal static StartProblem NotKept(string why) => new("The last stretch was not saved", $"{why.TrimEnd('.')}. Careers and flights are as they were last saved.", NotSaved);
-    private static string About(string? report) => report is null ? "No crash report could be written." : $"A crash report is in {report}\nIt stays on this computer unless you pass it on.";
+    internal static StartProblem NotKept(string why)
+        => new("The last stretch was not saved", $"{why.TrimEnd('.')}. Careers and flights are as they were last saved.", NotSaved);
+    private static string About(string? report) => report is null ? "No crash report could be written."
+        : $"A crash report is in {report}\nIt stays on this computer unless you pass it on.";
 
     /// <summary>Tells the player in the terminal and, when nobody can be looking at one, on the screen.</summary>
     internal int Show(bool unattended = false)

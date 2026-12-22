@@ -25,7 +25,8 @@ public sealed class KillTests(ITestOutputHelper output) : IDisposable
         for (int i = 0; i < kills; i++)
         {
             var said = KillOne(random.NextDouble() * 700); acknowledged = said[^1].Count; saves += said.Count(s => s.Saved);
-            var left = Directory.EnumerateFiles(_folder, "*.tmp", SearchOption.AllDirectories).ToArray(); unfinished += left.Length; foreach (string file in left) File.Delete(file);
+            var left = Directory.EnumerateFiles(_folder, "*.tmp", SearchOption.AllDirectories).ToArray(); unfinished += left.Length;
+            foreach (string file in left) File.Delete(file);
             var (count, read) = Saver.Check(content, _folder); files += read;
             Assert.True(count >= acknowledged, $"{acknowledged} were saved, but only {count} are there."); if (count > acknowledged) ahead++; acknowledged = count;
         }
@@ -36,11 +37,13 @@ public sealed class KillTests(ITestOutputHelper output) : IDisposable
     /// <returns>What the saver said about the disk, in order.</returns>
     private (bool Saved, long Count)[] KillOne(double milliseconds)
     {
-        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet", [typeof(KillTests).Assembly.Location, "save", _folder]) { RedirectStandardOutput = true, RedirectStandardError = true };
+        var start = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet",
+            [typeof(KillTests).Assembly.Location, "save", _folder]) { RedirectStandardOutput = true, RedirectStandardError = true };
         // This process collects with many threads; one that lives for a second should not.
         start.Environment["DOTNET_gcServer"] = "0";
         using var saver = Process.Start(start)!; var lines = new List<string>(); using var ready = new System.Threading.ManualResetEventSlim();
-        saver.OutputDataReceived += (_, e) => { if (e.Data is null) return; lock (lines) lines.Add(e.Data); if (e.Data.StartsWith("saved")) ready.Set(); }; saver.BeginOutputReadLine();
+        saver.OutputDataReceived += (_, e) => { if (e.Data is null) return; lock (lines) lines.Add(e.Data); if (e.Data.StartsWith("saved")) ready.Set(); };
+        saver.BeginOutputReadLine();
         var errors = saver.StandardError.ReadToEndAsync(); Assert.True(ready.Wait(60_000), $"The saver never saved. {string.Join('\n', lines)}");
         var clock = Stopwatch.StartNew(); while (clock.Elapsed.TotalMilliseconds < milliseconds) { }
         saver.Kill(); saver.WaitForExit(); Assert.Equal(137, saver.ExitCode); Assert.Equal("", errors.Result);

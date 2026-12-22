@@ -24,7 +24,10 @@ internal sealed class EarlierSavesOverlay(CareerStore store, CareerEntry career)
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         float y = min.Y;
-        void Say(string text, Vector4 color) { foreach (string line in Fonts.Small.Wrap(text, size.X)) { canvas.Text(Fonts.Small, new(min.X, y), line, Theme.Color(color)); y += 18; } }
+        void Say(string text, Vector4 color)
+        {
+            foreach (string line in Fonts.Small.Wrap(text, size.X)) { canvas.Text(Fonts.Small, new(min.X, y), line, Theme.Color(color)); y += 18; }
+        }
         if (_problem is not null) Say(_problem, Theme.Danger);
         Say(_entries.Count == 0 ? "There are none yet. The game keeps one every ten minutes or so while a career is played."
             : "Opening one puts the career back to that moment. How it stands now is kept in this list as well.", Theme.Dim);

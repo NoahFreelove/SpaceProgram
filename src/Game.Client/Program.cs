@@ -84,7 +84,8 @@ internal static class Program
         _reading = false; bool scripted = _unattended = scene is not null || route is not null; var benchmark = route is null ? null : Benchmark.Named(route);
         if (route is not null && benchmark is null) { Console.Error.WriteLine($"Unknown route '{route}'. Routes: all, {string.Join(", ", Benchmark.All.Select(r => r.Name))}."); return 2; }
         WindowSystem.PreferShippedLibraries(); using var watch = scripted ? null : new Watchman(UserPaths.Data);
-        if (!scripted) foreach (string place in new[] { UserPaths.Data, UserPaths.Config, UserPaths.Saves, UserPaths.Crafts }) SafeFile.Sweep(place, TimeSpan.FromHours(1));
+        if (!scripted)
+            foreach (string place in new[] { UserPaths.Data, UserPaths.Config, UserPaths.Saves, UserPaths.Crafts }) SafeFile.Sweep(place, TimeSpan.FromHours(1));
         // A capture must look the same on every machine, so it ignores installed mods and settings.
         var settings = scripted ? new GameSettings { Graphics = quality } : GameSettings.Load(); if (uiScale > 0) settings.UiScale = uiScale;
         if (scripted) mods.RemoveAt(0);
@@ -104,8 +105,10 @@ internal static class Program
         catch (Exception ex) when (ex is not WindowUnavailableException)
         {
             // Failures on a screen never get here, so this is the start, the end, or the message about a failure.
-            if (ex is not GameOverException) Console.Error.WriteLine(ex); string? report = ex is GameOverException over ? over.Report : watch.Reports.Write(ex, "starting or closing");
-            var problem = StartProblem.Unexpected(ex.InnerException is { } inner && ex is GameOverException ? inner : ex, report); watch.Tell(problem); return problem.Show();
+            if (ex is not GameOverException) Console.Error.WriteLine(ex);
+            string? report = ex is GameOverException over ? over.Report : watch.Reports.Write(ex, "starting or closing");
+            var problem = StartProblem.Unexpected(ex.InnerException is { } inner && ex is GameOverException ? inner : ex, report);
+            watch.Tell(problem); return problem.Show();
         }
     }
 

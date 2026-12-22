@@ -68,7 +68,8 @@ internal static partial class SafeFile
     {
         try
         {
-            foreach (string file in Directory.EnumerateFiles(folder, "*" + Unfinished).Where(f => DateTime.UtcNow - File.GetLastWriteTimeUtc(f) >= age)) Discard(file);
+            foreach (string file in Directory.EnumerateFiles(folder, "*" + Unfinished))
+                if (DateTime.UtcNow - File.GetLastWriteTimeUtc(file) >= age) Discard(file);
         }
         catch (Exception ex) when (IsFileError(ex)) { }
     }

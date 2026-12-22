@@ -14,7 +14,8 @@ namespace Game.Client;
 internal sealed class CrashReports(string folder)
 {
     private const int Kept = 20, MostPerRun = 10, LogLines = 60;
-    private readonly DateTime _started = DateTime.Now; private readonly Dictionary<string, string> _written = new(StringComparer.Ordinal); private readonly object _gate = new();
+    private readonly DateTime _started = DateTime.Now; private readonly Dictionary<string, string> _written = new(StringComparer.Ordinal);
+    private readonly object _gate = new();
     /// <summary>Lines about the game and the machine that hold for the whole run, in the order they were learned.</summary>
     internal List<(string Name, string Value)> Facts { get; } = [];
     /// <summary>The same for what may change while the game runs.</summary>
@@ -57,13 +58,20 @@ internal sealed class CrashReports(string folder)
 
     private IEnumerable<(string, string)> Now() { try { return Live?.Invoke().ToArray() ?? []; } catch (Exception) { return []; } }
 
-    private static Exception Root(Exception error) { while (error is AggregateException or System.Reflection.TargetInvocationException && error.InnerException is { } inner) error = inner; return error; }
+    private static Exception Root(Exception error)
+    {
+        while (error is AggregateException or System.Reflection.TargetInvocationException && error.InnerException is { } inner) error = inner;
+        return error;
+    }
     /// <summary>Two failures are the same when the same kind of thing went wrong in the same place.</summary>
-    private static string Fingerprint(Exception error) => $"{Root(error).GetType()} {string.Join('\n', (Root(error).StackTrace ?? Root(error).Message).Split('\n').Take(3))}";
-    private static string Say(TimeSpan time) => time.TotalMinutes < 2 ? $"{time.TotalSeconds:0} seconds" : time.TotalHours < 2 ? $"{time.TotalMinutes:0} minutes" : $"{time.TotalHours:0.0} hours";
+    private static string Fingerprint(Exception error)
+        => $"{Root(error).GetType()} {string.Join('\n', (Root(error).StackTrace ?? Root(error).Message).Split('\n').Take(3))}";
+    private static string Say(TimeSpan time) => time.TotalMinutes < 2 ? $"{time.TotalSeconds:0} seconds" : time.TotalHours < 2
+        ? $"{time.TotalMinutes:0} minutes" : $"{time.TotalHours:0.0} hours";
 
     /// <summary>Takes out what says who and where the player is.</summary>
-    internal static string Scrub(string text) => Scrub(text, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), UserPaths.Data, Environment.UserName, Environment.MachineName);
+    internal static string Scrub(string text)
+        => Scrub(text, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), UserPaths.Data, Environment.UserName, Environment.MachineName);
     internal static string Scrub(string text, string home, string data, string user, string machine)
     {
         if (data.Length > 1) text = text.Replace(data, "<game data>", StringComparison.Ordinal);

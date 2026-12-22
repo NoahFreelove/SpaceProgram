@@ -146,7 +146,11 @@ internal sealed class FlightScreen : IScreen
     private static Kept Attempt(Action save)
     {
         try { save(); return new(true, null); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Console.Error.WriteLine($"Autosave: {ex}"); if (!SafeFile.IsFileError(ex)) Watchman.Report(ex); return new(true, $"Could not save, because {SafeFile.Say(ex)}"); }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine($"Autosave: {ex}"); if (!SafeFile.IsFileError(ex)) Watchman.Report(ex);
+            return new(true, $"Could not save, because {SafeFile.Say(ex)}");
+        }
     }
     private Task<Kept> KeepSoon()
     {
@@ -156,7 +160,12 @@ internal sealed class FlightScreen : IScreen
     }
     private void SaveNowAndThen(double seconds)
     {
-        if (_saving is { IsCompleted: true } done) { _saving = null; string? problem = done.Result.Problem; if (problem is not null && problem != _saveProblem) Hud.Notify(problem, Theme.Danger, 8); _saveProblem = problem; }
+        if (_saving is { IsCompleted: true } done)
+        {
+            _saving = null; string? problem = done.Result.Problem;
+            if (problem is not null && problem != _saveProblem) Hud.Notify(problem, Theme.Danger, 8);
+            _saveProblem = problem;
+        }
         if (Session.Paused || Overlays.Any || (_unsaved += seconds) < SecondsBetweenSaves) return; _unsaved = 0; _saving = KeepSoon();
     }
 
@@ -164,7 +173,8 @@ internal sealed class FlightScreen : IScreen
     {
         if (Companion is { } companion) return companion.WaysOn();
         var ways = GameFlow.Saves.WaysOn(_services).ToList();
-        if (_launch is { } start) ways.Add(new("Back to the launch", "The flight as it was before liftoff", () => { _services.App.Show(new FlightScreen(_services, FlightSession.Load(_services.Content, start))); return null; }, "launch"));
+        if (_launch is { } start) ways.Add(new("Back to the launch", "The flight as it was before liftoff",
+            () => { _services.App.Show(new FlightScreen(_services, FlightSession.Load(_services.Content, start))); return null; }, "launch"));
         if (ReturnToHangar is { } back) ways.Add(new("Back to the hangar", "The craft as it was before the launch", () => { back(); return null; }));
         return ways;
     }
@@ -260,7 +270,8 @@ internal sealed class FlightScreen : IScreen
     internal void QuickSave()
     {
         if (Companion is { } companion) { companion.QuickSave(); return; }
-        var kept = Attempt(() => GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave)); Hud.Notify(kept.Problem ?? "Quicksaved", kept.Saved ? Theme.Good : Theme.Danger);
+        var kept = Attempt(() => GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave));
+        Hud.Notify(kept.Problem ?? "Quicksaved", kept.Saved ? Theme.Good : Theme.Danger);
     }
     internal void QuickLoad()
     {

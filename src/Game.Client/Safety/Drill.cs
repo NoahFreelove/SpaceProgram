@@ -16,7 +16,11 @@ internal static class Drill
     internal static bool Choose(string places) { var chosen = places.Split(','); if (!chosen.All(Places.Contains)) return false; _places = chosen; return true; }
     internal static void Arm() => _armed = _places;
     /// <summary>True once for each time the drill was called.</summary>
-    internal static bool At(string place) { if (_armed.Length == 0 || !_armed.Contains(place)) return false; _armed = [.. _armed.Where(p => p != place)]; return true; }
+    internal static bool At(string place)
+    {
+        if (_armed.Length == 0 || !_armed.Contains(place)) return false;
+        _armed = [.. _armed.Where(p => p != place)]; return true;
+    }
     /// <summary>Failures on other threads: one that nobody catches, and one in a task that nobody asks about.</summary>
     internal static void Elsewhere()
     {

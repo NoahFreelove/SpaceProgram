@@ -25,7 +25,8 @@ public sealed class WindowSystemTests : IDisposable
     [Fact]
     public void LibrariesThatCameAlongAreFoundUnderEveryNameTheSystemWouldUse()
     {
-        string glfw = Path.Combine(_folder, "libglfw.so.3"), sound = Path.Combine(_folder, "libopenal.so"); File.WriteAllText(glfw, ""); File.WriteAllText(sound, "");
+        string glfw = Path.Combine(_folder, "libglfw.so.3"), sound = Path.Combine(_folder, "libopenal.so"); File.WriteAllText(glfw, "");
+        File.WriteAllText(sound, "");
         Assert.Equal([glfw], WindowSystem.Shipped("libglfw.so.3", _folder)); Assert.Equal([glfw], WindowSystem.Shipped("libglfw.so.3.3", _folder));
         Assert.Equal([sound], WindowSystem.Shipped("libopenal.so.1", _folder)); Assert.Empty(WindowSystem.Shipped("libGL.so.1", _folder));
         Assert.Empty(WindowSystem.Shipped("libglfw", _folder).Concat(WindowSystem.Shipped("", _folder)));

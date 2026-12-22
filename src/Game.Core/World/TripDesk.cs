@@ -115,7 +115,11 @@ public sealed class TripDesk : IDisposable
         if (solved.Burn is { } burn) Place(flight, burn); else Problem = "No clean way out was found on that date: a moon may be in the way. Try another.";
     }
     /// <returns>True when the job came to nothing.</returns>
-    private bool Excuse(Job job) { if (job.Work!.Exception is not { } error) return false; Problem = Unclear; Failed?.Invoke(error.InnerException ?? error); return true; }
+    private bool Excuse(Job job)
+    {
+        if (job.Work!.Exception is not { } error) return false;
+        Problem = Unclear; Failed?.Invoke(error.InnerException ?? error); return true;
+    }
     // A course on the edge between coming back and not has no numbers. A map that says so is better than a game that stops.
     private const string Unclear = "This course is too close to call. Give it a moment, or change it a little.";
 

@@ -109,14 +109,20 @@ internal sealed class Career
     internal bool Save(string file = CareerStore.Current, bool proven = false)
     {
         // An older state must not arrive after this one.
-        _soon?.Wait(); _soon = null; SaveProblem = _halfway ? "Not saved, because the last decision failed halfway" : Attempt(() => _store.Write(this, file, proven));
+        _soon?.Wait(); _soon = null; SaveProblem = _halfway ? "Not saved, because the last decision failed halfway"
+            : Attempt(() => _store.Write(this, file, proven));
         if (SaveProblem is not null) FailedSaves++; return SaveProblem is null;
     }
     /// <summary>Not being able to save is bad enough without losing the game over it.</summary>
     private static string? Attempt(Action save)
     {
         try { save(); return null; }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { string why = $"Could not save, because {SafeFile.Say(ex)}"; Console.Error.WriteLine($"{why}: {ex}"); if (!SafeFile.IsFileError(ex)) Watchman.Report(ex); return why; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            string why = $"Could not save, because {SafeFile.Say(ex)}"; Console.Error.WriteLine($"{why}: {ex}");
+            if (!SafeFile.IsFileError(ex)) Watchman.Report(ex);
+            return why;
+        }
     }
     /// <summary>Saves without waiting for the disk, which in the middle of a flight would show.</summary>
     internal Task<Kept> SaveSoon()

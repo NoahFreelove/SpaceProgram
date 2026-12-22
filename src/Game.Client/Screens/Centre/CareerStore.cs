@@ -126,7 +126,8 @@ internal sealed class CareerStore(string directory)
 
     internal string Compose(Career career, bool proven = false)
     {
-        var state = career.Campaign.State; var content = career.Campaign.Content.Database; string text = JsonSerializer.Serialize(new Envelope(Format, career.Title, DateTime.UtcNow, career.Day(state.TimeSeconds),
+        var state = career.Campaign.State; var content = career.Campaign.Content.Database;
+        string text = JsonSerializer.Serialize(new Envelope(Format, career.Title, DateTime.UtcNow, career.Day(state.TimeSeconds),
             state.Funds, state.Act, career.Situation, career.Journal, career.Campaign.Save(), ModsOf(content)), GameJson.Options);
         if (proven) Parse(content, career.Folder, text); return text;
     }
@@ -200,7 +201,8 @@ internal sealed class CareerStore(string directory)
         // Whatever the text holds, it must not stop the game that reads it.
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Console.Error.WriteLine($"{folder}: {ex}"); if (Missing(content, envelope.Mods) is { } missing) throw new InvalidDataException($"This career {missing}", ex);
+            Console.Error.WriteLine($"{folder}: {ex}");
+            if (Missing(content, envelope.Mods) is { } missing) throw new InvalidDataException($"This career {missing}", ex);
             throw new InvalidDataException(ex is InvalidDataException ? ex.Message : ex is JsonException ? "This file is damaged."
                 : "This career could not be opened. It may need a mod that is not installed.", ex);
         }
@@ -212,7 +214,8 @@ internal sealed class CareerStore(string directory)
     internal static string? Missing(ContentDatabase content, string[]? mods)
     {
         var gone = (mods ?? []).Except(ModsOf(content)).ToArray(); if (gone.Length == 0) return null;
-        string Name(string id) => content.Idle.FirstOrDefault(p => p.Manifest.Id == id) is { } p ? $"\"{p.Manifest.Name}\" (switched off)" : $"\"{id}\" (not installed)";
+        string Name(string id) => content.Idle.FirstOrDefault(p => p.Manifest.Id == id) is { } p ? $"\"{p.Manifest.Name}\" (switched off)"
+            : $"\"{id}\" (not installed)";
         return $"was saved with {(gone.Length == 1 ? "a mod that is" : "mods that are")} not in use now: {string.Join(", ", gone.Take(5).Select(Name))}{(gone.Length > 5 ? "..." : ".")}";
     }
 

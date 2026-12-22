@@ -73,18 +73,21 @@ public sealed class SaveSafetyTests : IDisposable
         {
             career.Wait(career.Calendar.DaySeconds); Assert.False(career.Save()); Assert.Equal("Could not save, because the disk is full", career.SaveProblem);
             Assert.Equal("Could not save, because the disk is full", career.Launch(null!)); Assert.Null(career.Flight);
-            var refused = Assert.ThrowsAny<IOException>(() => flights.Write(TestWorld.Flight(), "Up there")); Assert.Equal("the disk is full", SafeFile.Say(refused));
+            var refused = Assert.ThrowsAny<IOException>(() => flights.Write(TestWorld.Flight(), "Up there"));
+            Assert.Equal("the disk is full", SafeFile.Say(refused));
             new GameSettings().Save(Path.Combine(_folder, "settings.json"));
         }
         Assert.Equal(before, Everything()); Assert.Empty(flights.List());
         Assert.True(career.Save()); Assert.Null(career.SaveProblem); Assert.Equal(career.State.TimeSeconds, Reopen(career).State.TimeSeconds);
     }
-    private string[] Everything() => Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories).Order().Select(f => $"{f} {File.ReadAllText(f).GetHashCode()}").ToArray();
+    private string[] Everything() => Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories).Order()
+       .Select(f => $"{f} {File.ReadAllText(f).GetHashCode()}").ToArray();
 
     [Fact]
     public void AKeptFileIsNotTouchedWhenTheOriginalIsReplaced()
     {
-        string file = Path.Combine(_folder, "a.json"), kept = Path.Combine(_folder, "older", "b.json"); SafeFile.Write(file, "one"); SafeFile.Keep(file, kept); SafeFile.Keep(file, kept);
+        string file = Path.Combine(_folder, "a.json"), kept = Path.Combine(_folder, "older", "b.json"); SafeFile.Write(file, "one");
+        SafeFile.Keep(file, kept); SafeFile.Keep(file, kept);
         SafeFile.Write(file, "two"); Assert.Equal("one", File.ReadAllText(kept)); SafeFile.Keep(file, kept); Assert.Equal("two", File.ReadAllText(kept));
         Assert.Equal(2, Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories).Count());
     }
@@ -93,8 +96,10 @@ public sealed class SaveSafetyTests : IDisposable
     public void AStateThatCannotBeWrittenDownIsReportedAndCostsNothing()
     {
         var career = Begin(); Later(career); Later(career); string[] before = Everything(); double funds = career.State.Funds; career.State.Funds = double.NaN;
-        Assert.False(career.Save()); Assert.Equal("Could not save, because of a mistake in the game (ArgumentException)", career.SaveProblem); Assert.Equal(1, career.FailedSaves);
-        var soon = career.SaveSoon().Result; Assert.True(soon.Tried); Assert.False(soon.Saved); Assert.NotNull(career.Launch(null!)); Assert.Equal(before, Everything());
+        Assert.False(career.Save()); Assert.Equal("Could not save, because of a mistake in the game (ArgumentException)", career.SaveProblem);
+        Assert.Equal(1, career.FailedSaves);
+        var soon = career.SaveSoon().Result; Assert.True(soon.Tried); Assert.False(soon.Saved); Assert.NotNull(career.Launch(null!));
+        Assert.Equal(before, Everything());
         career.State.Funds = funds; Assert.True(career.SaveSoon().Result.Saved); Assert.True(career.Save()); Assert.Null(career.SaveProblem);
     }
 
@@ -103,7 +108,8 @@ public sealed class SaveSafetyTests : IDisposable
     {
         var (campaign, flight, _) = CampaignDockingTests.Docked(); var career = new Career(_store, "pair", "Pair", campaign, new()) { Flight = flight };
         Assert.True(career.Keep(proven: true).Saved); Assert.True(career.SaveSoon().Result.Saved); Assert.True(career.Save(CareerStore.Quick));
-        var saves = new SaveStore(Path.Combine(_folder, "saves")); saves.Write(flight, "Pair", SaveStore.AutoSave, proven: true); var alone = saves.Read(flight.Content, saves.Find(SaveStore.AutoSave)!);
+        var saves = new SaveStore(Path.Combine(_folder, "saves")); saves.Write(flight, "Pair", SaveStore.AutoSave, proven: true);
+        var alone = saves.Read(flight.Content, saves.Find(SaveStore.AutoSave)!);
         foreach (string file in new[] { CareerStore.Current, CareerStore.Backup, CareerStore.Quick })
         {
             var read = _store.Read(campaign.Content.Database, "pair", file); Assert.Equal("Caller", read.State.Vessels["Home Two"].DockedTo);
@@ -125,29 +131,39 @@ public sealed class SaveSafetyTests : IDisposable
         Assert.Null(Assert.Single(_store.List()).Problem);
     }
 
-    [Theory] [InlineData("\"rulesId\\u0022:", "\"rulesId\\u0022:7,\\u0022x\\u0022:")] [InlineData("\\u0022version\\u0022:1", "\\u0022version\\u0022:4")] [InlineData("\\u0022crew\\u0022:{", "\\u0022crew\\u0022:null,\\u0022visited\\u0022:{")]
+    [Theory]
+    [InlineData("\"rulesId\\u0022:", "\"rulesId\\u0022:7,\\u0022x\\u0022:")]
+    [InlineData("\\u0022version\\u0022:1", "\\u0022version\\u0022:4")]
+    [InlineData("\\u0022crew\\u0022:{", "\\u0022crew\\u0022:null,\\u0022visited\\u0022:{")]
     public void WhatLooksRightOutsideAndIsWrongInsideIsFoundOutByOpeningIt(string from, string to)
     {
         var career = Begin(); Later(career); Later(career); string file = _store.FileOf(career.Folder), text = File.ReadAllText(file);
-        string wrong = text.Replace(from, to).Replace("\\u0022rulesId\\u0022:", from.StartsWith("\"rules", StringComparison.Ordinal) ? "\\u0022rulesId\\u0022:[],\\u0022y\\u0022:" : "\\u0022rulesId\\u0022:");
+        string wrong = text.Replace(from, to).Replace("\\u0022rulesId\\u0022:",
+            from.StartsWith("\"rules", StringComparison.Ordinal) ? "\\u0022rulesId\\u0022:[],\\u0022y\\u0022:" : "\\u0022rulesId\\u0022:");
         Assert.NotEqual(text, wrong); File.WriteAllText(file, wrong); Assert.Null(Assert.Single(_store.List()).Problem);
-        Assert.Throws<InvalidDataException>(() => Reopen(career)); var entry = Assert.Single(_store.List()); Assert.NotNull(entry.Problem); Assert.NotNull(entry.Earlier);
-        Assert.True(Reopen(career, entry.Earlier.File).Save()); Assert.Equal(wrong, File.ReadAllText(Path.Combine(Path.GetDirectoryName(file)!, "career-unreadable.json")));
+        Assert.Throws<InvalidDataException>(() => Reopen(career)); var entry = Assert.Single(_store.List()); Assert.NotNull(entry.Problem);
+        Assert.NotNull(entry.Earlier);
+        Assert.True(Reopen(career, entry.Earlier.File).Save());
+        Assert.Equal(wrong, File.ReadAllText(Path.Combine(Path.GetDirectoryName(file)!, "career-unreadable.json")));
     }
 
     [Fact]
     public void ASaveThatNeedsAModSaysWhichOne()
     {
         var career = Begin(); string file = _store.FileOf(career.Folder), text = File.ReadAllText(file);
-        File.WriteAllText(file, text.Replace("\"mods\":[", "\"mods\":[\"tea-trolley\",").Replace("tea-trolley\",]", "tea-trolley\"]").Replace("\\u0022rulesId\\u0022:\\u0022", "\\u0022rulesId\\u0022:\\u0022tea"));
-        var refused = Assert.Throws<InvalidDataException>(() => Reopen(career)); Assert.Contains("a mod that is not in use now: \"tea-trolley\" (not installed)", refused.Message);
+        File.WriteAllText(file, text.Replace("\"mods\":[", "\"mods\":[\"tea-trolley\",").Replace("tea-trolley\",]", "tea-trolley\"]")
+            .Replace("\\u0022rulesId\\u0022:\\u0022", "\\u0022rulesId\\u0022:\\u0022tea"));
+        var refused = Assert.Throws<InvalidDataException>(() => Reopen(career));
+        Assert.Contains("a mod that is not in use now: \"tea-trolley\" (not installed)", refused.Message);
     }
 
     [Fact]
     public void AFlightNobodyCanReadIsMovedWhenItsPlaceIsNeeded()
     {
-        var store = new SaveStore(_folder); string quick = Path.Combine(_folder, "quicksave.json"); File.WriteAllText(quick, "{ \"format\": 9, \"title\": \"Later\", \"warpDrive\": true }");
-        Assert.Equal("Made by a newer version of the game", store.Find(SaveStore.QuickSave)!.Problem); store.Write(TestWorld.Flight(), "Quicksave", SaveStore.QuickSave);
+        var store = new SaveStore(_folder); string quick = Path.Combine(_folder, "quicksave.json");
+        File.WriteAllText(quick, "{ \"format\": 9, \"title\": \"Later\", \"warpDrive\": true }");
+        Assert.Equal("Made by a newer version of the game", store.Find(SaveStore.QuickSave)!.Problem);
+        store.Write(TestWorld.Flight(), "Quicksave", SaveStore.QuickSave);
         Assert.Null(store.Find(SaveStore.QuickSave)!.Problem); Assert.Contains("warpDrive", File.ReadAllText(Path.Combine(_folder, "quicksave-newer.json")));
         store.Write(TestWorld.Flight(), "Quicksave", SaveStore.QuickSave); Assert.Equal(2, store.List().Count);
     }
@@ -165,7 +181,8 @@ public sealed class SaveSafetyTests : IDisposable
     [Fact]
     public void ACareerIsPlayedByOneCopyOfTheGameAtATime()
     {
-        var career = Begin(); var other = new CareerStore(Path.Combine(_folder, "careers")); Assert.True(_store.Take(career.Folder)); Assert.True(_store.Take(career.Folder));
+        var career = Begin(); var other = new CareerStore(Path.Combine(_folder, "careers")); Assert.True(_store.Take(career.Folder));
+        Assert.True(_store.Take(career.Folder));
         Assert.False(other.Take(career.Folder)); Assert.Equal(CareerStore.Busy, other.Delete(other.Find(career.Folder)!)); Assert.True(career.Save());
         var second = Begin("Second"); Assert.True(_store.Take(second.Folder)); Assert.True(other.Take(career.Folder)); Assert.False(_store.Take(career.Folder));
         // Being refused another career does not cost the one being played.
@@ -175,7 +192,8 @@ public sealed class SaveSafetyTests : IDisposable
     [Fact]
     public void WhatUnfinishedWritesLeftBehindIsClearedAway()
     {
-        var career = Begin(); string folder = Path.GetDirectoryName(_store.FileOf(career.Folder))!, left = Path.Combine(folder, "career.json.99-1.tmp"); File.WriteAllText(left, "{");
+        var career = Begin(); string folder = Path.GetDirectoryName(_store.FileOf(career.Folder))!, left = Path.Combine(folder, "career.json.99-1.tmp");
+        File.WriteAllText(left, "{");
         SafeFile.Sweep(folder, TimeSpan.FromHours(1)); Assert.True(File.Exists(left)); Assert.True(_store.Take(career.Folder)); Assert.False(File.Exists(left));
     }
 
@@ -187,7 +205,8 @@ public sealed class SaveSafetyTests : IDisposable
         var clock = new DateTime(2026, 5, 1, 18, 0, 0, DateTimeKind.Utc); _store.Now = () => clock; var career = Begin(); Later(career);
         for (int i = 0; i < 9; i++) { clock += TimeSpan.FromMinutes(1); Later(career, .1); }
         Assert.Equal(2, _store.Earlier(career.Folder).Count); Assert.Equal(1, Kept(career));
-        for (int day = 0; day < 20; day++) for (int i = 0; i < 6; i++) { clock = new DateTime(2026, 5, 2, 18, 0, 0, DateTimeKind.Utc).AddDays(day).AddMinutes(i * 12); Later(career, .1); }
+        for (int day = 0; day < 20; day++)
+            for (int i = 0; i < 6; i++) { clock = new DateTime(2026, 5, 2, 18, 0, 0, DateTimeKind.Utc).AddDays(day).AddMinutes(i * 12); Later(career, .1); }
         Assert.Equal(12, Kept(career)); Assert.All(_store.Earlier(career.Folder), e => Assert.True(Reopen(career, e.File).State.TimeSeconds > 0));
         // A clock that was set back must not stop it.
         clock = new(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc); Later(career, .1); Assert.Contains(Directory.EnumerateFiles(Older(career)), f => f.Contains("20200101"));
