@@ -93,30 +93,48 @@ internal sealed record MusicDefinition
     {
         if (!Scale.Modes.ContainsKey(Mode)) throw new InvalidDataException($"Unknown mode '{Mode}'.");
         Count("phrases", Phrases.Count, 1000);
-        foreach (var (name, text) in Phrases) { var notes = Scale.Phrase(text); Count($"phrases.{name}", notes.Length, MaxNotes, 1); foreach (var (_, beats) in notes) Range($"phrases.{name}: beats", beats, .01, 256); }
+        foreach (var (name, text) in Phrases)
+        {
+            var notes = Scale.Phrase(text); Count($"phrases.{name}", notes.Length, MaxNotes, 1);
+            foreach (var (_, beats) in notes) Range($"phrases.{name}: beats", beats, .01, 256);
+        }
         if (IsLibrary) return;
         Count("chords", Chords.Length, 512, 1); foreach (var chord in Chords) Range("chords.bars", chord.Bars, 1, 512); Count("parts", Parts.Length, 32);
         if (TotalBars is < 1 or > 512) throw new InvalidDataException("A mood needs 1 to 512 \"bars\" of chords.");
-        Range("root", Root, 0, 127); Range("gainDb", GainDb, -200, 24); Range("intro", Intro, 0, 600); Range("fadeIn", FadeIn, 0, 600); Range("fadeOut", FadeOut, 0, 600);
-        if (!(Tempo is >= 20 and <= 240) || Beats is < 1 or > 12 || Rest.Length != 2 || !(Rest[0] >= 0 && Rest[1] >= Rest[0] && Rest[1] <= 3600)) throw new InvalidDataException("Tempo, beats or rest out of range.");
-        foreach (var chord in Chords) { string[] notes = Scale.Split(chord.Notes); Count("chords.notes", notes.Length, 32, 1); foreach (string note in notes) Scale.Degree(note); }
+        Range("root", Root, 0, 127); Range("gainDb", GainDb, -200, 24); Range("intro", Intro, 0, 600); Range("fadeIn", FadeIn, 0, 600);
+        Range("fadeOut", FadeOut, 0, 600);
+        if (!(Tempo is >= 20 and <= 240) || Beats is < 1 or > 12 || Rest.Length != 2 || !(Rest[0] >= 0 && Rest[1] >= Rest[0] && Rest[1] <= 3600))
+            throw new InvalidDataException("Tempo, beats or rest out of range.");
+        foreach (var chord in Chords)
+        {
+            string[] notes = Scale.Split(chord.Notes); Count("chords.notes", notes.Length, 32, 1); foreach (string note in notes) Scale.Degree(note);
+        }
         double most = 0;
         foreach (var part in Parts)
         {
             if (!Instruments.Names.Contains(part.Instrument)) throw new InvalidDataException($"Unknown instrument '{part.Instrument}'. Known: {string.Join(", ", Instruments.Names)}.");
             if (part.Intensity.Length != 2 || part.Bars.Any(b => b.Length != 2) || !(part.Stretch > 0) || !(part.Steps > 0)) throw new InvalidDataException("Malformed part.");
             foreach (string token in Scale.Split(part.Notes))
-                if (part.Play == PartPlay.Phrase) { if (!Scale.IsRest(token, out _) && phrase is not null && phrase(token) is null) throw new InvalidDataException($"Unknown phrase '{token}'."); }
+                if (part.Play == PartPlay.Phrase)
+                {
+                    if (!Scale.IsRest(token, out _) && phrase is not null && phrase(token) is null)
+                        throw new InvalidDataException($"Unknown phrase '{token}'.");
+                }
                 else if (token != "." && Scale.Degree(token).Step < 1) throw new InvalidDataException($"Bad chord tone '{token}'.");
-            Range("stretch", part.Stretch, .05, 32); Range("steps", part.Steps, .05, 32); Range("length", part.Length, .01, 32); Range("octave", part.Octave, -8, 8); Range("gainDb", part.GainDb, -200, 24); Range("sendDb", part.SendDb, -200, 24);
-            Range("brightness", part.Brightness, 0, 1); Range("humanize", part.Humanize, 0, 1); Range("chance", part.Chance, 0, 1); Range("pan", part.Pan, -1, 1); foreach (double at in part.Intensity) Range("intensity", at, -10, 10);
-            Count("bars", part.Bars.Length, 64); foreach (int[] window in part.Bars) { Range("bars", window[0], 0, window[1]); Range("bars", window[1], 0, 100_000); }
+            Range("stretch", part.Stretch, .05, 32); Range("steps", part.Steps, .05, 32); Range("length", part.Length, .01, 32);
+            Range("octave", part.Octave, -8, 8); Range("gainDb", part.GainDb, -200, 24); Range("sendDb", part.SendDb, -200, 24);
+            Range("brightness", part.Brightness, 0, 1); Range("humanize", part.Humanize, 0, 1); Range("chance", part.Chance, 0, 1);
+            Range("pan", part.Pan, -1, 1); foreach (double at in part.Intensity) Range("intensity", at, -10, 10);
+            Count("bars", part.Bars.Length, 64);
+            foreach (int[] window in part.Bars) { Range("bars", window[0], 0, window[1]); Range("bars", window[1], 0, 100_000); }
             // What this part writes at most: the player composes a whole passage while the sound is running.
-            double bars = part.Bars.Length == 0 ? TotalBars : part.Bars.Sum(b => Math.Max(0, Math.Min(b[1], TotalBars) - b[0])); var named = Scale.Split(part.Notes);
+            double bars = part.Bars.Length == 0 ? TotalBars : part.Bars.Sum(b => Math.Max(0, Math.Min(b[1], TotalBars) - b[0]));
+            var named = Scale.Split(part.Notes);
             Count("notes", named.Length, 2000);
             if (part.Play == PartPlay.Phrase && phrase is not null)
                 foreach (string token in named.Distinct())
-                    if (!Scale.IsRest(token, out _) && !Scale.Phrase(phrase(token)!).Any(n => n.Pitch is not null)) throw new InvalidDataException($"Phrase '{token}' is nothing but rests.");
+                    if (!Scale.IsRest(token, out _) && !Scale.Phrase(phrase(token)!).Any(n => n.Pitch is not null))
+                        throw new InvalidDataException($"Phrase '{token}' is nothing but rests.");
             most += bars * part.Play switch
             {
                 PartPlay.Pattern => Beats * part.Steps, PartPlay.Chord => Math.Max(named.Length, Chords.Max(c => Scale.Split(c.Notes).Length)),
@@ -136,7 +154,10 @@ internal static class Scale
         ["aeolian"] = [0, 2, 3, 5, 7, 8, 10], ["phrygian"] = [0, 1, 3, 5, 7, 8, 10], ["locrian"] = [0, 1, 3, 5, 6, 8, 10],
     };
     internal static string[] Split(string text) => text.Split((char[])[' ', '|'], StringSplitOptions.RemoveEmptyEntries);
-    internal static bool IsRest(string token, out int bars) { bars = 0; return token.StartsWith('-') && int.TryParse(token.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out bars) && bars <= 100_000; }
+    internal static bool IsRest(string token, out int bars)
+    {
+        bars = 0; return token.StartsWith('-') && int.TryParse(token.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out bars) && bars <= 100_000;
+    }
 
     internal static Pitch Degree(string token)
     {

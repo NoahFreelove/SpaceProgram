@@ -174,7 +174,8 @@ public sealed partial class EventScenario
                     Error(path + "/" + key, "event-invalid-number", $"No component may exceed {Largest(key)}.");
             foreach (string key in NumericFields)
                 if (node.TryGetProperty(key, out var v) && (v.ValueKind != JsonValueKind.Number || !v.TryGetDouble(out double n) || !double.IsFinite(n) || n < 0 && key != "seconds" || n == 0 && PositiveFields.Contains(key) || Math.Abs(n) > Largest(key)))
-                    Error(path + "/" + key, "event-invalid-number", $"Expected a finite nonnegative number (positive for sizes/mass/scales), at most {Largest(key)}.");
+                    Error(path + "/" + key, "event-invalid-number",
+                        $"Expected a finite nonnegative number (positive for sizes/mass/scales), at most {Largest(key)}.");
             foreach (string key in new[] { "name", "eventId", "sourceField", "flag", "impactor" })
                 if (node.TryGetProperty(key, out var v) && (v.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(v.GetString()))) Error(path, "event-schema", $"'{key}' must be nonempty text.");
             if (Text(node, "impactor") is { Length: > 0 } rock && (!impactors.TryGetValue(rock, out var thrower) || !trigger && !Depends(id, thrower)))

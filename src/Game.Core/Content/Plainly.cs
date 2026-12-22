@@ -28,7 +28,10 @@ internal static partial class Plainly
     /// <summary>Works on the words of a library, so it has to expect the unexpected: an error about an error helps nobody.</summary>
     private static string Json(string message, string? found, bool place)
     {
-        try { return Reworded(message, found, place); } catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or FormatException) { return message; }
+        try { return Reworded(message, found, place); } catch (Exception ex) when (ex is ArgumentException or IndexOutOfRangeException or FormatException)
+        {
+            return message;
+        }
     }
     private static string Reworded(string message, string? found, bool place)
     {
@@ -36,10 +39,12 @@ internal static partial class Plainly
         if (Twice().Match(message) is { Success: true } twice) return $"\"{twice.Groups[1].Value}\" is given twice.";
         if (Mapped().Match(message) is { Success: true } wrong)
         {
-            string path = wrong.Groups["path"].Value; return $"{(path.Length > 0 ? $"\"{path}\"" : "this")} should be {Kind(Wanted(Named(wrong.Groups["type"].Value), path))}.";
+            string path = wrong.Groups["path"].Value;
+            return $"{(path.Length > 0 ? $"\"{path}\"" : "this")} should be {Kind(Wanted(Named(wrong.Groups["type"].Value), path))}.";
         }
         var at = Where().Match(message); if (!at.Success) return found is { Length: > 2 } ? $"\"{found[2..]}\": {message}" : message;
-        return message[..at.Index].TrimEnd() + (place ? $" (line {int.Parse(at.Groups["line"].Value) + 1}, column {int.Parse(at.Groups["column"].Value) + 1})" : "");
+        return message[..at.Index].TrimEnd() + (place
+            ? $" (line {int.Parse(at.Groups["line"].Value) + 1}, column {int.Parse(at.Groups["column"].Value) + 1})" : "");
     }
 
     private static Type? Named(string type) => type.StartsWith("System.Nullable`1[", StringComparison.Ordinal) ? Named(type["System.Nullable`1[".Length..^1])
@@ -55,7 +60,8 @@ internal static partial class Plainly
     private static string Kind(Type? type)
     {
         if (type is null) return "something else"; if (type.IsEnum) return "one of " + string.Join(", ", Enum.GetNames(type));
-        if (type == typeof(double) || type == typeof(float)) return "a number"; if (type == typeof(int) || type == typeof(long)) return "a whole number"; if (type == typeof(ulong)) return "a whole number, zero or more";
+        if (type == typeof(double) || type == typeof(float)) return "a number"; if (type == typeof(int) || type == typeof(long)) return "a whole number";
+        if (type == typeof(ulong)) return "a whole number, zero or more";
         if (type == typeof(bool)) return "true or false"; if (type == typeof(string)) return "text in quotes";
         bool map = typeof(IDictionary).IsAssignableFrom(type) || type.Name.Contains("Dictionary", StringComparison.Ordinal);
         return !map && (typeof(IEnumerable).IsAssignableFrom(type) && type != typeof(JsonObject)) ? "a list in [ ]" : "an object in { }";

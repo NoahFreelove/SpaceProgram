@@ -30,7 +30,11 @@ internal sealed class PackFiles
         {
             FileSystemInfo[] items;
             // Names with a leading dot belong to tools such as git.
-            try { items = folder.EnumerateFileSystemInfos().Where(i => i.Name[0] != '.').Take(ModLimits.Files + 1).OrderBy(i => i.Name, StringComparer.Ordinal).ToArray(); }
+            try
+            {
+                items = folder.EnumerateFileSystemInfos().Where(i => i.Name[0] != '.').Take(ModLimits.Files + 1).OrderBy(i => i.Name, StringComparer.Ordinal)
+                    .ToArray();
+            }
             catch (Exception ex) when (IsFileError(ex)) { problem(folder.FullName, "This folder cannot be read."); return; }
             foreach (var item in items)
             {
@@ -45,12 +49,17 @@ internal sealed class PackFiles
                 }
                 bool asset = name.StartsWith(Assets + "/", StringComparison.Ordinal);
                 if (!asset && name != Manifest && !(depth > 0 && name.EndsWith(".json", StringComparison.Ordinal))) continue;
-                long size; try { size = ((FileInfo)item).Length; } catch (Exception ex) when (IsFileError(ex)) { problem(item.FullName, "This file cannot be read."); continue; }
+                long size;
+                try { size = ((FileInfo)item).Length; } catch (Exception ex) when (IsFileError(ex))
+                {
+                    problem(item.FullName, "This file cannot be read."); continue;
+                }
                 if (size == 0) { problem(item.FullName, "This file is empty, or is not an ordinary file."); continue; }
                 int most = asset ? ModLimits.AssetFileBytes : ModLimits.JsonFileBytes;
                 if (size > most) { problem(item.FullName, TooLarge(size, most)); continue; }
                 if (asset ? (assets += size) > ModLimits.AssetBytes : (json += size) > ModLimits.JsonBytes)
-                    throw new InvalidDataException($"The {(asset ? "assets" : "JSON files")} in this mod add up to more than {(asset ? ModLimits.AssetBytes : ModLimits.JsonBytes) >> 20} MB.");
+                    throw new InvalidDataException($"The {(asset ? "assets" : "JSON files")} in this mod add up to more than "
+                        + $"{(asset ? ModLimits.AssetBytes : ModLimits.JsonBytes) >> 20} MB.");
                 result._paths.Add(name, item.FullName);
             }
         }
@@ -72,5 +81,8 @@ internal sealed class PackFiles
         }
         return buffer.AsSpan(0, filled).ToArray();
     }
-    internal static string ReadText(string path, int most) { using var reader = new StreamReader(new MemoryStream(Read(path, most)), Encoding.UTF8); return reader.ReadToEnd(); }
+    internal static string ReadText(string path, int most)
+    {
+        using var reader = new StreamReader(new MemoryStream(Read(path, most)), Encoding.UTF8); return reader.ReadToEnd();
+    }
 }

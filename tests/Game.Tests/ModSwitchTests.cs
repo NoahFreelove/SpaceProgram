@@ -15,11 +15,13 @@ public sealed class ModSwitchTests : HostileMods
     [Fact]
     public void ASwitchedOffModIsListedButNotUsed()
     {
-        Mod("parts/p.json", """{ "id": "tank-S", "$patch": true, "cost": 5 }""", "a"); Mod("parts/p.json", """{ "id": "tank-S", "$patch": true, "cost": """, "b");
+        Mod("parts/p.json", """{ "id": "tank-S", "$patch": true, "cost": 5 }""", "a");
+        Mod("parts/p.json", """{ "id": "tank-S", "$patch": true, "cost": """, "b");
         Write("c/pack.json", """{ "id": "c", "name": "C", "version": "1", "dependencies": ["a"] }""");
         var content = PlayableContent.Load([Mods], GameRules.Create(), ["a", "b"]); Playable(content);
         Assert.Equal(["core"], content.Packs.Select(p => p.Manifest.Id)); Assert.Equal(["a", "b", "c"], content.Idle.Select(p => p.Manifest.Id).Order());
-        Assert.Contains("switched off", Problem(content, "\"a\"", "c").Message, StringComparison.Ordinal); Assert.Single(content.Issues); Assert.NotEqual(5, content.Get<Game.Craft.PartDefinition>("parts", "tank-S").Cost);
+        Assert.Contains("switched off", Problem(content, "\"a\"", "c").Message, StringComparison.Ordinal); Assert.Single(content.Issues);
+        Assert.NotEqual(5, content.Get<Game.Craft.PartDefinition>("parts", "tank-S").Cost);
     }
 
     [Fact]
@@ -58,7 +60,8 @@ public sealed class ModSwitchTests : HostileMods
     public void WhenEvenLookingAtTheModsStopsTheGameItDoesNotLook()
     {
         using (var first = new StartGuard(Marker)) first.Begin(); using (var second = new StartGuard(Marker)) second.Begin();
-        using var third = new StartGuard(Marker); Assert.Equal(ModUse.None, third.Begin()); Assert.True(third.LeftOut); third.Reached(); Assert.False(File.Exists(Marker));
+        using var third = new StartGuard(Marker); Assert.Equal(ModUse.None, third.Begin()); Assert.True(third.LeftOut); third.Reached();
+        Assert.False(File.Exists(Marker));
     }
 
     [Fact]
@@ -71,6 +74,7 @@ public sealed class ModSwitchTests : HostileMods
     [Fact]
     public void AMarkerThatCannotBeWrittenIsDoneWithout()
     {
-        File.WriteAllText(Path.Combine(Mods, "state"), "a file where the folder should be"); using var guard = new StartGuard(Marker); Assert.Equal(ModUse.All, guard.Begin()); guard.Reached();
+        File.WriteAllText(Path.Combine(Mods, "state"), "a file where the folder should be"); using var guard = new StartGuard(Marker);
+        Assert.Equal(ModUse.All, guard.Begin()); guard.Reached();
     }
 }

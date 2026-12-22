@@ -114,7 +114,10 @@ internal static class Universe
         world = Written(sim); foreach (var craft in coasting) if (sim.System.Bodies.Any(b => b.Name == (string)craft["Parent"]!)) Array(world, "Vessels").Add(craft);
         return Opened(world);
     }
-    private static SaveGame.LoadResult Opened(JsonObject world) { var sim = SaveGame.Load(world.ToJsonString()); sim.BodyController.GivesUpHopelessWindows = true; return sim; }
+    private static SaveGame.LoadResult Opened(JsonObject world)
+    {
+        var sim = SaveGame.Load(world.ToJsonString()); sim.BodyController.GivesUpHopelessWindows = true; return sim;
+    }
     private static JsonObject Written(SaveGame.LoadResult sim) => JsonNode.Parse(SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController))!.AsObject();
 
     /// <summary>Starts event sets in a running world, with their dates counted from now. Returns those that could be:

@@ -65,7 +65,8 @@ public sealed partial class FlightSession
         LaunchKind launch = LaunchKind.Pad, string craftName = "Pathfinder", string? siteId = null, string? eventSet = null)
     {
         Content = content; World = world; EventSetId = eventSet;
-        System = world.Build(); Clock = new(TickSeconds); Controller = new(Clock); Bodies = new(System, Clock, Controller, 0x14) { GivesUpHopelessWindows = true };
+        System = world.Build(); Clock = new(TickSeconds); Controller = new(Clock);
+        Bodies = new(System, Clock, Controller, 0x14) { GivesUpHopelessWindows = true };
         var loadout = new CraftLoadout(design.Assembly.Blueprint);
         var site = world.Site(siteId); var body = System[site.Body];
         Vec3d direction = body.Rotation?.ToParentRelative(site.BodyFixedDirection, 0) ?? site.BodyFixedDirection;

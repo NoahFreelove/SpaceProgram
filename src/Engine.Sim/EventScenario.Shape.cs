@@ -23,7 +23,8 @@ public sealed partial class EventScenario
                 Properties(options, "relativeTolerance absolutePositionToleranceMeters absoluteVelocityToleranceMetersPerSecond maxWindowSimSeconds", path + "/options", error);
                 // Below these the rounding of a double is larger than the error asked for, and no step is ever small enough.
                 foreach (var p in options.EnumerateObject())
-                    Num(options, p.Name, p.Name switch { "relativeTolerance" => 1e-13, "absolutePositionToleranceMeters" => 1e-6, "absoluteVelocityToleranceMetersPerSecond" => 1e-9, _ => double.Epsilon },
+                    Num(options, p.Name, p.Name switch { "relativeTolerance" => 1e-13, "absolutePositionToleranceMeters" => 1e-6,
+                        "absoluteVelocityToleranceMetersPerSecond" => 1e-9, _ => double.Epsilon },
                         p.Name == "maxWindowSimSeconds" ? 1e8 : 1e9);
             }
         }

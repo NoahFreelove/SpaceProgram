@@ -58,7 +58,8 @@ public sealed class ContentRules
                 var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var member in json.EnumerateObject())
                 {
-                    string inner = path.Length == 0 ? member.Name : $"{path}.{member.Name}"; if (inner.Length > ModLimits.ProblemLength) throw new InvalidDataException("A name in this is too long.");
+                    string inner = path.Length == 0 ? member.Name : $"{path}.{member.Name}";
+                    if (inner.Length > ModLimits.ProblemLength) throw new InvalidDataException("A name in this is too long.");
                     if (!names.Add(member.Name)) throw new InvalidDataException($"\"{inner}\" is given twice.");
                     Size(member.Value, inner, ref values);
                 }
@@ -66,8 +67,10 @@ public sealed class ContentRules
             case JsonValueKind.Array:
                 if (json.GetArrayLength() > ModLimits.ListItems) throw new InvalidDataException($"\"{path}\" has more than {ModLimits.ListItems:N0} items.");
                 int i = 0; foreach (var item in json.EnumerateArray()) Size(item, $"{path}[{i++}]", ref values); break;
-            case JsonValueKind.Number when !(Math.Abs(json.GetDouble()) <= ModLimits.Number): throw new InvalidDataException($"\"{path}\" is too large a number.");
-            case JsonValueKind.String when json.GetString()!.Length > ModLimits.TextLength: throw new InvalidDataException($"\"{path}\" is longer than {ModLimits.TextLength:N0} characters.");
+            case JsonValueKind.Number when !(Math.Abs(json.GetDouble()) <= ModLimits.Number):
+                throw new InvalidDataException($"\"{path}\" is too large a number.");
+            case JsonValueKind.String when json.GetString()!.Length > ModLimits.TextLength:
+                throw new InvalidDataException($"\"{path}\" is longer than {ModLimits.TextLength:N0} characters.");
         }
     }
 
@@ -81,7 +84,8 @@ public sealed class ContentRules
     {
         foreach (var (property, nulls) in MembersOf(value.GetType()))
         {
-            string name = JsonNamingPolicy.CamelCase.ConvertName(property.Name); Value(property.GetValue(value), nulls, path.Length == 0 ? name : $"{path}.{name}");
+            string name = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
+            Value(property.GetValue(value), nulls, path.Length == 0 ? name : $"{path}.{name}");
         }
     }
     private static void Value(object? value, NullabilityInfo nulls, string path)
@@ -103,7 +107,8 @@ public sealed class ContentRules
             if (Known.TryGetValue(type, out var members)) return members;
             var context = new NullabilityInfoContext();
             // Only what the JSON can set; anything else is worked out from it.
-            return Known[type] = type.GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.SetMethod is not null && p.GetIndexParameters().Length == 0)
+            return Known[type] = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.SetMethod is not null && p.GetIndexParameters().Length == 0)
                 .Select(p => new Member(p, context.Create(p))).ToArray();
         }
     }
@@ -112,7 +117,10 @@ public sealed class ContentRules
 
     /// <summary>Throws unless a number lies in a range; NaN never does.</summary>
     public static void Range(string name, double? value, double least, double most)
-    { if (value is { } v && !(v >= least && v <= most)) throw new InvalidDataException($"\"{name}\" is {v:G6}; it must lie between {least:G6} and {most:G6}."); }
+    {
+        if (value is { } v && !(v >= least && v <= most))
+            throw new InvalidDataException($"\"{name}\" is {v:G6}; it must lie between {least:G6} and {most:G6}.");
+    }
     public static void Count(string name, int count, int most, int least = 0)
     { if (count < least || count > most) throw new InvalidDataException($"\"{name}\" has {count:N0} items; between {least:N0} and {most:N0} are allowed."); }
     public static void Require(bool good, string problem) { if (!good) throw new InvalidDataException(problem); }

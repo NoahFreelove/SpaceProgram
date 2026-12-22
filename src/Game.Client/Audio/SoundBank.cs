@@ -43,7 +43,8 @@ internal sealed class SoundBank(ContentDatabase content)
     internal void Start(bool modsOnly = false)
     {
         if (_loading != Task.CompletedTask) return;
-        var recordings = content.Assets("sounds").Where(a => a.Key.EndsWith(".wav", StringComparison.Ordinal) && !a.Key.Contains('/')).ToDictionary(a => a.Key[..^4], a => a.Value, StringComparer.Ordinal);
+        var recordings = content.Assets("sounds").Where(a => a.Key.EndsWith(".wav", StringComparison.Ordinal) && !a.Key.Contains('/'))
+            .ToDictionary(a => a.Key[..^4], a => a.Value, StringComparer.Ordinal);
         var jobs = content.Entries("sounds").Select(e => new Job(e, e.Id, recordings.Remove(e.Id, out var wav) ? wav : null)).ToList();
         // A pack may also ship a sound with no recipe at all.
         jobs.AddRange(recordings.Select(r => new Job(null, r.Key, r.Value)));
@@ -64,14 +65,21 @@ internal sealed class SoundBank(ContentDatabase content)
         {
             SoundDefinition? recipe = null;
             if (job.Entry is { } entry)
-                try { recipe = entry.Json.Deserialize<SoundDefinition>(GameJson.Options) ?? throw new InvalidDataException("This is empty."); recipe.Validate(); }
+                try
+                {
+                    recipe = entry.Json.Deserialize<SoundDefinition>(GameJson.Options) ?? throw new InvalidDataException("This is empty."); recipe.Validate();
+                }
                 catch (Exception ex) { recipe = null; Complain(entry, ex); }
             if (recipe?.Speaker is { } speaker) { _speakers[job.Id] = speaker; return; }
             if (job.Wav is { } wav)
                 try { _clips[job.Id] = [Decode(wav.PackId, wav.Path, recipe?.Loop ?? job.Id.EndsWith(".loop", StringComparison.Ordinal))]; return; }
                 catch (Exception ex) { Complain(new("sounds", job.Id, wav.PackId, wav.Path, []), ex); }
             if (recipe is null) return;
-            try { Spend(job.Entry!.PackId, recipe.Bytes, recipe.Work); _clips[job.Id] = Enumerable.Range(0, recipe.Variants).Select(v => SoundSynth.Render(recipe, v)).ToArray(); }
+            try
+            {
+                Spend(job.Entry!.PackId, recipe.Bytes, recipe.Work);
+                _clips[job.Id] = Enumerable.Range(0, recipe.Variants).Select(v => SoundSynth.Render(recipe, v)).ToArray();
+            }
             catch (Exception ex) { Complain(job.Entry!, ex); }
         }
         finally { Interlocked.Add(ref _busyTicks, (Environment.TickCount64 - started) * TimeSpan.TicksPerMillisecond); }
@@ -83,7 +91,8 @@ internal sealed class SoundBank(ContentDatabase content)
     {
         if (pack == ContentDatabase.CorePackId) return;
         var total = _spent.AddOrUpdate(pack, (bytes, work), (_, t) => (t.Bytes + bytes, t.Work + work));
-        if (total.Bytes > MostBytes || total.Work > MostWork) throw new InvalidDataException($"This mod's sounds take too much {(total.Bytes > MostBytes ? $"memory: {MostBytes >> 20} MB is the most" : "time to make")}. This one was left out.");
+        string? much = total.Bytes > MostBytes ? $"memory: {MostBytes >> 20} MB is the most" : total.Work > MostWork ? "time to make" : null;
+        if (much is not null) throw new InvalidDataException($"This mod's sounds take too much {much}. This one was left out.");
     }
 
     private SoundClip Decode(string pack, string path, bool loop)
@@ -91,8 +100,10 @@ internal sealed class SoundBank(ContentDatabase content)
         var wav = WavLoader.Decode(ContentDatabase.ReadAsset(path));
         if (wav.FrameCount == 0) throw new InvalidDataException("The file holds no audio.");
         // The rate is only a number in the file, and says how much memory a second of it takes.
-        if (wav.SampleRate is < 8000 or > 192000) throw new InvalidDataException($"The file claims {wav.SampleRate} samples a second; between 8,000 and 192,000 are supported.");
-        double seconds = (double)wav.FrameCount / wav.SampleRate; if (seconds > LongestSeconds) throw new InvalidDataException($"The recording is {seconds:N0} seconds long; {LongestSeconds:N0} is the most.");
+        if (wav.SampleRate is < 8000 or > 192000)
+            throw new InvalidDataException($"The file claims {wav.SampleRate} samples a second; between 8,000 and 192,000 are supported.");
+        double seconds = (double)wav.FrameCount / wav.SampleRate;
+        if (seconds > LongestSeconds) throw new InvalidDataException($"The recording is {seconds:N0} seconds long; {LongestSeconds:N0} is the most.");
         Spend(pack, (long)(seconds * Dsp.SampleRate) * wav.ChannelCount * sizeof(short), 0);
         if (wav.SampleRate == Dsp.SampleRate) return new(wav.Samples, wav.ChannelCount, loop);
         return SoundClip.From(Dsp.Resample(Array.ConvertAll(wav.Samples, s => s / 32767f), wav.ChannelCount, wav.SampleRate), wav.ChannelCount, loop);

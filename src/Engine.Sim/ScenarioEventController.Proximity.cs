@@ -121,7 +121,8 @@ public sealed partial class ScenarioEventController
         void Search(double lo, double hi, int depth)
         {
             if (best is { } known && ToTick(lo) >= known) return;
-            if (++work > MostWork || ++_work > 4 * MostWork || depth > 60) throw new TooMuchWork("The moment of this meeting cannot be worked out: the distance is too close to the one the bodies keep.");
+            if (++work > MostWork || ++_work > 4 * MostWork || depth > 60)
+                throw new TooMuchWork("The moment of this meeting cannot be worked out: the distance is too close to the one the bodies keep.");
             double mid = lo + (hi - lo) * .5;
             if (outOfReach is not null ? outOfReach(mid, (hi - lo) * .5) : relative(mid).Length - speed * (hi - lo) * .5 > radius) return;
             Sample(lo); Sample(mid); Sample(hi);

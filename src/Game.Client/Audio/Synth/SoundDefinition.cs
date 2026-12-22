@@ -39,7 +39,8 @@ internal sealed class CurveConverter : JsonConverter<Curve>
         var result = new (double, double)[points.Length];
         for (int i = 0; i < points.Length; i++)
         {
-            if (points[i] is not { Length: 2 } || i > 0 && points[i][0] <= points[i - 1][0]) throw new JsonException("Curve points are [seconds, value] in increasing time.");
+            if (points[i] is not { Length: 2 } || i > 0 && points[i][0] <= points[i - 1][0])
+                throw new JsonException("Curve points are [seconds, value] in increasing time.");
             result[i] = (points[i][0], points[i][1]);
         }
         return new(result);
@@ -107,18 +108,29 @@ internal sealed record LayerDefinition
     internal void Validate()
     {
         const double longest = 60, db = 200;
-        Range("gainDb", GainDb, -db, 60); Bound("hz", Hz, 0, 48000); Range("fmRatio", FmRatio, 0, 1000); Bound("fmIndex", FmIndex, -1000, 1000); Range("drift", Drift, 0, 10); Range("driftHz", DriftHz, 0, 1000);
-        Range("start", Start, 0, longest); Range("attack", Attack, 0, longest); Range("hold", Hold, 0, longest); Range("decay", Decay, 0, longest); if (Envelope is { } e) Bound("envelope", e, -1000, 1000);
-        Range("flutter", Flutter, 0, 10); Range("flutterHz", FlutterHz, 0, 1000); Range("tremolo", Tremolo, 0, 10); Range("tremoloHz", TremoloHz, 0, 1000); Range("drive", Drive, 0, 1000); Range("pan", Pan, -1, 1); Range("width", Width, 0, 1);
+        Range("gainDb", GainDb, -db, 60); Bound("hz", Hz, 0, 48000); Range("fmRatio", FmRatio, 0, 1000); Bound("fmIndex", FmIndex, -1000, 1000);
+        Range("drift", Drift, 0, 10); Range("driftHz", DriftHz, 0, 1000);
+        Range("start", Start, 0, longest); Range("attack", Attack, 0, longest); Range("hold", Hold, 0, longest); Range("decay", Decay, 0, longest);
+        if (Envelope is { } e) Bound("envelope", e, -1000, 1000);
+        Range("flutter", Flutter, 0, 10); Range("flutterHz", FlutterHz, 0, 1000); Range("tremolo", Tremolo, 0, 10); Range("tremoloHz", TremoloHz, 0, 1000);
+        Range("drive", Drive, 0, 1000); Range("pan", Pan, -1, 1); Range("width", Width, 0, 1);
         Range("repeat", Repeat, 0, 1000); Range("every", Every, 0, longest); Range("repeatDb", RepeatDb, -db, 0); Range("repeatJitter", RepeatJitter, 0, 1);
         // The slower a string swings, the longer it is.
         if (Source == SourceKind.Pluck) Range("hz", Hz.At(0), 10, 20000);
         Bound("rate", Rate, 0, 2000); Range("shockMs", ShockMs, 0, 200);
-        Count("partials", Partials?.Length ?? 0, 64); foreach (double[] p in Partials ?? []) { Require(p.Length is 2 or 3, "Each of the \"partials\" is two or three numbers: ratio, level and seconds."); Range("partials", p[0], 0, 1000); Range("partials", p[1], -1000, 1000); if (p.Length > 2) Range("partials", p[2], 0, longest); }
+        Count("partials", Partials?.Length ?? 0, 64);
+        foreach (double[] p in Partials ?? [])
+        {
+            Require(p.Length is 2 or 3, "Each of the \"partials\" is two or three numbers: ratio, level and seconds."); Range("partials", p[0], 0, 1000);
+            Range("partials", p[1], -1000, 1000); if (p.Length > 2) Range("partials", p[2], 0, longest);
+        }
         Count("filters", Filters.Length, 16);
         foreach (var f in Filters) { Bound("filters.hz", f.Hz, 0, 48000); Range("filters.q", f.Q, .01, 1000); Range("filters.gainDb", f.GainDb, -100, 100); }
         static void Bound(string name, Curve curve, double least, double most)
-        { Count(name, curve.Points.Count, 500); foreach (var (time, value) in curve.Points) { Range(name + ": seconds", time, -longest, longest); Range(name, value, least, most); } }
+        {
+            Count(name, curve.Points.Count, 500);
+            foreach (var (time, value) in curve.Points) { Range(name + ": seconds", time, -longest, longest); Range(name, value, least, most); }
+        }
     }
 
     /// <summary>Passes over the sound that this layer needs.</summary>
@@ -126,7 +138,8 @@ internal sealed record LayerDefinition
     {
         double hits = Math.Max(1, Repeat), partials = Source != SourceKind.Sine ? 1 : Partials?.Length ?? 1;
         double shocks = Source == SourceKind.Crackle ? Rate.Points.Max(p => p.Value) * ShockMs / 1000 * 8 : 0;
-        return 4 + Filters.Length + shocks + (IsStruck ? hits * Partials!.Max(p => Math.Min(1, (p.Length > 2 ? p[2] : Decay) * 2 / seconds)) * partials : partials + hits * (Decay > 0 ? Math.Min(1, (Attack + Hold + Decay * 2) / seconds) : 1));
+        return 4 + Filters.Length + shocks + (IsStruck ? hits * Partials!.Max(p => Math.Min(1, (p.Length > 2 ? p[2] : Decay) * 2 / seconds)) * partials
+            : partials + hits * (Decay > 0 ? Math.Min(1, (Attack + Hold + Decay * 2) / seconds) : 1));
     }
     internal bool IsStruck => Source == SourceKind.Sine && Partials is { } p && Array.Exists(p, x => x.Length > 2);
 }
@@ -186,16 +199,23 @@ internal sealed record SoundDefinition
         if (Speaker is { } s)
         {
             // Voices are looked up by the name of who is speaking.
-            Require(Id.StartsWith(Voice, StringComparison.Ordinal) && Id.Length > Voice.Length, "A sound with a \"speaker\" is called \"voice.\" and the id of a character.");
-            Range("speaker.pitchHz", s.PitchHz, 40, 500); Range("speaker.syllablesPerSecond", s.SyllablesPerSecond, 1, 15); Range("speaker.formant", s.Formant, .5, 2); Range("speaker.rangeSemitones", s.RangeSemitones, 0, 24);
-            Range("speaker.glide", s.Glide, 0, 10); Range("speaker.breath", s.Breath, 0, 10); Range("speaker.rough", s.Rough, 0, 1); Range("speaker.fall", s.Fall, -24, 24); Range("speaker.pause", s.Pause, 0, 10); return;
+            Require(Id.StartsWith(Voice, StringComparison.Ordinal)
+                && Id.Length > Voice.Length, "A sound with a \"speaker\" is called \"voice.\" and the id of a character.");
+            Range("speaker.pitchHz", s.PitchHz, 40, 500); Range("speaker.syllablesPerSecond", s.SyllablesPerSecond, 1, 15);
+            Range("speaker.formant", s.Formant, .5, 2); Range("speaker.rangeSemitones", s.RangeSemitones, 0, 24);
+            Range("speaker.glide", s.Glide, 0, 10); Range("speaker.breath", s.Breath, 0, 10); Range("speaker.rough", s.Rough, 0, 1);
+            Range("speaker.fall", s.Fall, -24, 24); Range("speaker.pause", s.Pause, 0, 10); return;
         }
         if (!(Seconds is > 0 and <= 30)) throw new InvalidDataException("A sound lasts between 0 and 30 seconds.");
         if (Variants is < 1 or > 8) throw new InvalidDataException("Between 1 and 8 variants.");
         if (Layers.Length is 0 or > 16) throw new InvalidDataException("Between 1 and 16 layers.");
         Range("lufs", Lufs, -100, 0); Range("peakDb", PeakDb, -100, 0); Range("drive", Drive, 0, 1000);
         // The size of a room is memory and its length only time, but neither means anything beyond a cathedral.
-        if (Room is { } r) { Range("room.seconds", r.Seconds, .01, 60); Range("room.mixDb", r.MixDb, -200, 24); Range("room.dampHz", r.DampHz, 10, 24000); Range("room.size", r.Size, .01, 8); }
+        if (Room is { } r)
+        {
+            Range("room.seconds", r.Seconds, .01, 60); Range("room.mixDb", r.MixDb, -200, 24); Range("room.dampHz", r.DampHz, 10, 24000);
+            Range("room.size", r.Size, .01, 8);
+        }
         foreach (var layer in Layers) layer.Validate();
         if (Work > 1e9) throw new InvalidDataException("This would take too long to make. Use fewer or shorter layers, repeats and partials.");
     }

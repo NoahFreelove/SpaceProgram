@@ -194,9 +194,15 @@ public sealed partial class Campaign
             double pick = State.Roll() * pool.Sum(t => t.Weight); var template = pool[^1];
             foreach (var t in pool) { if ((pick -= t.Weight) < 0) { template = t; break; } }
             ContractOffer offer; Mission mission;
-            try { offer = ContractTemplates.Deal(template, $"{template.Id}#{++State.ContractsDealt}", State, State.TimeSeconds); mission = Content.Expand(offer); }
+            try
+            {
+                offer = ContractTemplates.Deal(template, $"{template.Id}#{++State.ContractsDealt}", State, State.TimeSeconds); mission = Content.Expand(offer);
+            }
             // Some of what a template can deal may be wrong even though the first try was right.
-            catch (Exception ex) when (Content.Database.Packs.Count > 1) { Content.Database.ReportIssue(Content.Database.Find("missions", template.Id)!, ex.Message); continue; }
+            catch (Exception ex) when (Content.Database.Packs.Count > 1)
+            {
+                Content.Database.ReportIssue(Content.Database.Find("missions", template.Id)!, ex.Message); continue;
+            }
             if (!mission.Bodies.All(Reachable)) continue;
             State.Contracts[offer.Id] = offer; _contracts[offer.Id] = mission; open++;
         }

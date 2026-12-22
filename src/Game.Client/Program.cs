@@ -62,9 +62,12 @@ internal static class Program
         bool scripted = scene is not null || route is not null; var benchmark = route is null ? null : Benchmark.Named(route);
         if (route is not null && benchmark is null) { Console.Error.WriteLine($"Unknown route '{route}'. Routes: all, {string.Join(", ", Benchmark.All.Select(r => r.Name))}."); return 2; }
         // A capture must look the same on every machine, so it ignores installed mods and settings.
-        var settings = scripted ? new GameSettings { Graphics = quality } : GameSettings.Load(); if (uiScale > 0) settings.UiScale = uiScale; if (scripted) mods.RemoveAt(0);
-        using var guard = scripted || noMods || !mods.Any(HasFolders) ? null : new StartGuard(UserPaths.StartMarker); var use = noMods ? ModUse.Listed : guard?.Begin() ?? ModUse.All;
-        var content = PlayableContent.Load(use == ModUse.None ? [] : mods, GameRules.Create(), use == ModUse.All ? settings.DisabledMods : [ContentDatabase.EveryMod]);
+        var settings = scripted ? new GameSettings { Graphics = quality } : GameSettings.Load(); if (uiScale > 0) settings.UiScale = uiScale;
+        if (scripted) mods.RemoveAt(0);
+        using var guard = scripted || noMods || !mods.Any(HasFolders) ? null : new StartGuard(UserPaths.StartMarker);
+        var use = noMods ? ModUse.Listed : guard?.Begin() ?? ModUse.All;
+        var content = PlayableContent.Load(use == ModUse.None ? [] : mods, GameRules.Create(),
+            use == ModUse.All ? settings.DisabledMods : [ContentDatabase.EveryMod]);
         if (content.Packs.Count == 1) guard?.Reached();   // from here on it is not a start with mods
         if (guard is { LeftOut: true }) Console.Error.WriteLine("The last start with mods did not reach the menu, so this one goes without them.");
         foreach (var issue in content.Issues) Console.Error.WriteLine($"[{issue.PackId}] {issue.Path}: {issue.Message}");
@@ -78,6 +81,9 @@ internal static class Program
 
     private static bool HasFolders(string root)
     {
-        try { return Directory.EnumerateDirectories(root).Any(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+        try { return Directory.EnumerateDirectories(root).Any(); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 }

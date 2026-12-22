@@ -44,12 +44,15 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
 
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
-        ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("mods", size - new Vector2(-8, 66)); ImGui.PopStyleVar();
+        ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("mods", size - new Vector2(-8, 66));
+        ImGui.PopStyleVar();
         var list = Canvas.Window; var at = ImGui.GetCursorScreenPos(); float w = size.X - 4; var issues = _content.Issues;
-        var mods = _content.Packs.Skip(1).Concat(_content.Idle).OrderBy(p => p.Manifest.Name, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Manifest.Id, StringComparer.Ordinal).ToArray();
+        var mods = _content.Packs.Skip(1).Concat(_content.Idle).OrderBy(p => p.Manifest.Name, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(p => p.Manifest.Id, StringComparer.Ordinal).ToArray();
         foreach (var pack in mods.Prepend(_content.Packs[0]))
         {
-            var m = pack.Manifest; int problems = issues.Count(i => i.PackId == m.Id); var about = Fonts.Small.Wrap(m.Description, w - 100).Take(6).ToArray(); float height = 50 + about.Length * 17;
+            var m = pack.Manifest; int problems = issues.Count(i => i.PackId == m.Id); var about = Fonts.Small.Wrap(m.Description, w - 100).Take(6).ToArray();
+            float height = 50 + about.Length * 17;
             bool wanted = services.Settings.Uses(m.Id), core = pack == _content.Packs[0], running = _content.Packs.Contains(pack);
             var (state, color) = core ? ("Always on", Theme.Dim)
                 : wanted != running && (!wanted || problems == 0) ? (wanted ? "On at the next start" : "Off at the next start", Theme.Accent)
@@ -64,8 +67,11 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
                 if (Kit.Toggle("use", ref wanted, wanted ? "Do not use this mod" : "Use this mod")) { services.Settings.Use(m.Id, wanted); _touched.Add(m.Id); }
                 ImGui.PopID(); right = w - 68;
             }
-            float end = list.Text(Fonts.Strong, at + new Vector2(16, 22), Fonts.Strong.Fit(m.Name, w * .42f), Theme.Color(running ? Theme.Text : Theme.Dim), new(0, .5f)); float free = at.X + right - Fonts.Small.Width(state) - 14 - (end + 10);
-            if (free > 30) list.Text(Fonts.Small, new(end + 10, at.Y + 23), Fonts.Small.Fit(m.Version + (m.Author.Length > 0 ? $" by {m.Author}" : ""), free), Theme.Color(Theme.Dim), new(0, .5f));
+            float end = list.Text(Fonts.Strong, at + new Vector2(16, 22), Fonts.Strong.Fit(m.Name, w * .42f), Theme.Color(running ? Theme.Text : Theme.Dim),
+                new(0, .5f));
+            float free = at.X + right - Fonts.Small.Width(state) - 14 - (end + 10);
+            if (free > 30) list.Text(Fonts.Small, new(end + 10, at.Y + 23), Fonts.Small.Fit(m.Version + (m.Author.Length > 0 ? $" by {m.Author}" : ""), free),
+                Theme.Color(Theme.Dim), new(0, .5f));
             list.Text(Fonts.Small, at + new Vector2(right, 23), state, Theme.Color(color), new(1, .5f));
             for (int i = 0; i < about.Length; i++) list.Text(Fonts.Small, at + new Vector2(16, 44 + i * 17), about[i], Theme.Color(Theme.Dim), new(0, .5f));
             at.Y += height + 8;
@@ -74,17 +80,26 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
         if (issues.Count > 0)
         {
             at.Y += 10; Kit.Caption(list, at, w, "Problems", Theme.Warning); at.Y += 22;
-            list.Text(Fonts.Small, at + new Vector2(0, 7), "What is listed here was left out. The game uses its own version instead, or goes without.", Theme.Color(Theme.Dim), new(0, .5f)); at.Y += 26;
+            list.Text(Fonts.Small, at + new Vector2(0, 7), "What is listed here was left out. The game uses its own version instead, or goes without.",
+                Theme.Color(Theme.Dim), new(0, .5f));
+            at.Y += 26;
             foreach (var issue in issues.Take(MostShown))
             {
                 list.Text(Fonts.Strong, at + new Vector2(0, 8), Fonts.Strong.Fit(Heading(issue), w), Theme.Color(Theme.Text), new(0, .5f)); at.Y += 20;
-                foreach (string line in Fonts.Small.Wrap(issue.Message, w)) { list.Text(Fonts.Small, at + new Vector2(0, 7), line, Theme.Color(Theme.Dim), new(0, .5f)); at.Y += 16; }
+                foreach (string line in Fonts.Small.Wrap(issue.Message, w))
+                {
+                    list.Text(Fonts.Small, at + new Vector2(0, 7), line, Theme.Color(Theme.Dim), new(0, .5f)); at.Y += 16;
+                }
                 at.Y += 10;
             }
-            if (issues.Count > MostShown) { list.Text(Fonts.Small, at + new Vector2(0, 7), $"and {issues.Count - MostShown:N0} more", Theme.Color(Theme.Dim), new(0, .5f)); at.Y += 20; }
+            if (issues.Count > MostShown)
+            {
+                list.Text(Fonts.Small, at + new Vector2(0, 7), $"and {issues.Count - MostShown:N0} more", Theme.Color(Theme.Dim), new(0, .5f)); at.Y += 20;
+            }
         }
         ImGui.SetCursorScreenPos(at); ImGui.Dummy(new(1, 1)); ImGui.EndChild(); float foot = min.Y + size.Y;
-        canvas.Text(Fonts.Small, new(min.X, foot - 44), "Switches, and mods you add or remove, take effect the next time the game starts.", Theme.Color(_touched.Count > 0 ? Theme.Accent : Theme.Dim), new(0, .5f));
+        canvas.Text(Fonts.Small, new(min.X, foot - 44), "Switches, and mods you add or remove, take effect the next time the game starts.",
+            Theme.Color(_touched.Count > 0 ? Theme.Accent : Theme.Dim), new(0, .5f));
         canvas.Text(Fonts.Small, new(min.X, foot - 26), "Mods go in this folder:", Theme.Color(Theme.Dim), new(0, .5f));
         canvas.Text(Fonts.Small, new(min.X, foot - 8), Fonts.Small.Fit(UserPaths.Mods, size.X), Theme.Color(Theme.Text), new(0, .5f));
     }
@@ -93,7 +108,8 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
     private string Heading(ContentIssue issue)
     {
         var pack = _content.Packs.Concat(_content.Idle).FirstOrDefault(p => p.Manifest.Id == issue.PackId); string who = pack?.Manifest.Name ?? issue.PackId;
-        string where = pack is not null && issue.Path.StartsWith(pack.Directory, StringComparison.Ordinal) ? Path.GetRelativePath(pack.Directory, issue.Path) : Path.GetFileName(issue.Path);
+        bool inside = pack is not null && issue.Path.StartsWith(pack.Directory, StringComparison.Ordinal);
+        string where = inside ? Path.GetRelativePath(pack!.Directory, issue.Path) : Path.GetFileName(issue.Path);
         return where is "" or "." || where == issue.PackId ? who : $"{who} \u00b7 {where}";
     }
 }
@@ -102,14 +118,17 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
 /// <param name="listed">False when the mods could not even be looked at.</param>
 internal sealed class LeftOutOverlay(GameServices services, bool listed) : Overlay
 {
-    private string Text => "The last time the game started with mods it stopped before this menu came up, so this time they were left out. They will be tried again at the next start.\n"
-        + (listed ? "If it stops again, switch off the mod you added last." : $"Looking through them stopped it too. Take the mod you added last out of {UserPaths.Mods}.");
+    private string Text => "The last time the game started with mods it stopped before this menu came up, "
+        + "so this time they were left out. They will be tried again at the next start.\n"
+        + (listed ? "If it stops again, switch off the mod you added last."
+            : $"Looking through them stopped it too. Take the mod you added last out of {UserPaths.Mods}.");
     internal override string Title => "Started without mods";
     internal override Vector2 Size => new(500, 190 + Lines(452).Length * 20);
     private string[] Lines(float width) => Text.Split('\n').SelectMany(p => Fonts.Body.Wrap(p, width)).ToArray();
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
-        var lines = Lines(size.X); for (int i = 0; i < lines.Length; i++) canvas.Text(Fonts.Body, min + new Vector2(0, 4 + i * 20), lines[i], Theme.Color(Theme.Text));
+        var lines = Lines(size.X);
+        for (int i = 0; i < lines.Length; i++) canvas.Text(Fonts.Body, min + new Vector2(0, 4 + i * 20), lines[i], Theme.Color(Theme.Text));
         ImGui.SetCursorScreenPos(new(min.X + size.X - 290, min.Y + size.Y - 36)); if (Kit.Button("Carry on", new(140, 36))) stack.Pop();
         ImGui.SetCursorScreenPos(new(min.X + size.X - 140, min.Y + size.Y - 36));
         if (Kit.Button("Choose mods", new(140, 36), ButtonKind.Primary, listed)) { stack.Pop(); stack.Push(new ModsOverlay(services)); }

@@ -86,10 +86,12 @@ public class KeplerSolverTests
         for (int i = 0; i <= 90; i++)
             for (int j = 0; j <= 180; j++)
             {
-                double off = Math.Pow(10, -8.99 + i * .1), m = Math.Pow(10, -16 + j * .1), e = hyperbolic ? 1 + off : 1 - off; if (e < 0 || !hyperbolic && m > Math.PI) continue;
+                double off = Math.Pow(10, -8.99 + i * .1), m = Math.Pow(10, -16 + j * .1), e = hyperbolic ? 1 + off : 1 - off;
+                if (e < 0 || !hyperbolic && m > Math.PI) continue;
                 double x = hyperbolic ? KeplerSolver.SolveHyperbolicAnomaly(m, e) : KeplerSolver.SolveEccentricAnomaly(m, e);
                 // The residual without subtracting nearly equal numbers, turned into an error of the anomaly.
-                double d = hyperbolic ? e - 1 : 1 - e, sine = hyperbolic ? Math.Sinh(x) : Math.Sin(x), half = hyperbolic ? Math.Sinh(x / 2) : Math.Sin(x / 2), cube = 0, term = x;
+                double d = hyperbolic ? e - 1 : 1 - e, sine = hyperbolic ? Math.Sinh(x) : Math.Sin(x);
+                double half = hyperbolic ? Math.Sinh(x / 2) : Math.Sin(x / 2), cube = 0, term = x;
                 if (Math.Abs(x) < 1) for (int n = 1; n < 12; n++) cube += term *= x * x / ((2 * n) * (2 * n + 1)) * (hyperbolic ? 1 : -1); else cube = sine - x;
                 double residual = d * sine + (hyperbolic ? cube : -cube) - m, slope = d * (hyperbolic ? Math.Cosh(x) : Math.Cos(x)) + 2 * half * half;
                 Assert.True(Math.Abs(residual / slope) <= 1e-12 * Math.Max(1, Math.Abs(x)), $"M={m:R} e={e:R}: {x:R} is off by {residual / slope:E1}");

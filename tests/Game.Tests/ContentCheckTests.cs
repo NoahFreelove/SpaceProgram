@@ -39,7 +39,8 @@ public sealed class ContentCheckTests : IDisposable
     /// <summary>Whatever the game would refuse at any point is found here, before a player finds it.</summary>
     [Theory]
     [InlineData("sounds/x.json", """{ "id": "ui.click", "layers": [ { "source": "Sine", "repeat": 2147483647 } ] }""", "\"repeat\"")]
-    [InlineData("music/x.json", """{ "id": "x", "chords": [ { "notes": "1" } ], "parts": [ { "play": "Phrase", "notes": "nobody-wrote-this" } ] }""", "nobody-wrote-this")]
+    [InlineData("music/x.json", """{ "id": "x", "chords": [ { "notes": "1" } ], "parts": [ { "play": "Phrase", "notes": "nobody-wrote-this" } ] }""",
+        "nobody-wrote-this")]
     [InlineData("planets/x.json", """{ "id": "terra", "$patch": true, "lowColor": [1, 2] }""", "\"lowColor\" needs three numbers")]
     [InlineData("credits/x.json", """{ "id": "x", "title": "X" }""", "\"lines\" is missing")]
     [InlineData("parts/x.json", """{ "id": "tank-S", "$patch": true, "lengthMeters": 3e8 }""", "lengthMeters")]
@@ -52,7 +53,8 @@ public sealed class ContentCheckTests : IDisposable
     [InlineData("assets/sounds/ui.click.wav", "RIFF", "RIFF")]
     public void EverythingTheGameWouldRefuseIsReported(string file, string json, string expected)
     {
-        var (code, text) = Check(Mod("bad", file, json)); Assert.Equal(1, code); Assert.Contains(expected, text, StringComparison.Ordinal); Assert.Contains(Path.GetFileName(file), text, StringComparison.Ordinal);
+        var (code, text) = Check(Mod("bad", file, json)); Assert.Equal(1, code); Assert.Contains(expected, text, StringComparison.Ordinal);
+        Assert.Contains(Path.GetFileName(file), text, StringComparison.Ordinal);
         Assert.Contains("1 problem found.", text, StringComparison.Ordinal); Assert.DoesNotContain("Exception", text, StringComparison.Ordinal);
     }
 

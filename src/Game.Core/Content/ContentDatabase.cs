@@ -95,7 +95,10 @@ public sealed class ContentDatabase
         found.Add(CorePackId, database.ReadCore(Path.Combine(shipped, CorePackId)));
         foreach (string root in modRoots.Where(Directory.Exists)) database.FindMods(root, found);
         var idle = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var (id, why) in leftOut ?? new Dictionary<string, string>()) if (found.ContainsKey(id)) { idle[id] = "did not work"; database.Report(id, found[id].Directory, why); }
+        foreach (var (id, why) in leftOut ?? new Dictionary<string, string>()) if (found.ContainsKey(id))
+        {
+            idle[id] = "did not work"; database.Report(id, found[id].Directory, why);
+        }
         foreach (string id in found.Keys) if (id != CorePackId && off is not null && (off.Contains(id) || off.Contains(EveryMod))) idle[id] = "is switched off";
         database.Packs = database.Order(found, idle); database.Idle = found.Values.Except(database.Packs).ToArray();
         foreach (var pack in database.Packs) database.LoadPack(pack);
@@ -114,15 +117,25 @@ public sealed class ContentDatabase
     private void FindMods(string root, Dictionary<string, LoadedPack> found)
     {
         DirectoryInfo[] folders;
-        try { folders = new DirectoryInfo(root).EnumerateDirectories().Where(d => d.Name[0] != '.').Take(ModLimits.Mods + 1).OrderBy(d => d.Name, StringComparer.Ordinal).ToArray(); }
-        catch (Exception ex) when (PackFiles.IsFileError(ex)) { Report("mods", root, "This folder cannot be read, so none of the mods in it were loaded."); return; }
+        try
+        {
+            folders = new DirectoryInfo(root).EnumerateDirectories().Where(d => d.Name[0] != '.').Take(ModLimits.Mods + 1)
+                .OrderBy(d => d.Name, StringComparer.Ordinal).ToArray();
+        }
+        catch (Exception ex) when (PackFiles.IsFileError(ex))
+        {
+            Report("mods", root, "This folder cannot be read, so none of the mods in it were loaded."); return;
+        }
         if (folders.Length > ModLimits.Mods) Report("mods", root, $"There are more than {ModLimits.Mods:N0} folders here; the rest were not loaded.");
         foreach (var folder in folders.Take(ModLimits.Mods))
         {
             // Until the manifest has been read, a mod goes by the name of its folder, which must not look like the base game either.
             string name = Printable(folder.Name, ModLimits.IdLength), manifest = Path.Combine(folder.FullName, PackFiles.Manifest);
             if (IsReserved(name)) name += " (folder)";
-            if (PackFiles.IsLink(folder)) { Report(name, folder.FullName, "This is a link, and links are not followed. Put the mod itself here, or name its folder with --mods."); continue; }
+            if (PackFiles.IsLink(folder))
+            {
+                Report(name, folder.FullName, "This is a link, and links are not followed. Put the mod itself here, or name its folder with --mods."); continue;
+            }
             var problems = new List<(string Path, string Message)>();
             try
             {
@@ -145,7 +158,8 @@ public sealed class ContentDatabase
 
     private static PackManifest ReadManifest(PackFiles files)
     {
-        var read = JsonSerializer.Deserialize<PackManifest>(PackFiles.ReadText(files.Find(PackFiles.Manifest) ?? throw new InvalidDataException("There is no pack.json."), ModLimits.JsonFileBytes), GameJson.Options)
+        var read = JsonSerializer.Deserialize<PackManifest>(PackFiles.ReadText(files.Find(PackFiles.Manifest)
+            ?? throw new InvalidDataException("There is no pack.json."), ModLimits.JsonFileBytes), GameJson.Options)
             ?? throw new InvalidDataException("This is empty.");
         if (string.IsNullOrEmpty(read.Id)) throw new InvalidDataException("\"id\" is missing."); CheckId(read.Id);
         if (read.Format != 1) throw new InvalidDataException("This mod was made for another version of the game: \"format\" must be 1.");
@@ -153,7 +167,8 @@ public sealed class ContentDatabase
         // Shown on screen, so whatever is missing is filled in and nothing is endless.
         return read with
         {
-            Name = Printable(read.Name, 100) is { Length: > 0 } name ? name : read.Id, Version = Printable(read.Version, 40), Author = Printable(read.Author, 200),
+            Name = Printable(read.Name, 100) is { Length: > 0 } name ? name : read.Id,
+            Version = Printable(read.Version, 40), Author = Printable(read.Author, 200),
             Description = Printable(read.Description, 2000), Dependencies = Ids(read.Dependencies), LoadAfter = Ids(read.LoadAfter),
         };
     }
@@ -167,7 +182,8 @@ public sealed class ContentDatabase
     }
     private static string Printable(string? text, int most)
     {
-        text ??= ""; text = text.Length > most ? text[..most] : text; return string.Concat(text.Select(c => char.IsControl(c) || char.IsSurrogate(c) ? ' ' : c)).Trim();
+        text ??= ""; text = text.Length > most ? text[..most] : text;
+        return string.Concat(text.Select(c => char.IsControl(c) || char.IsSurrogate(c) ? ' ' : c)).Trim();
     }
 
     /// <summary>Records a problem once. A mod with thousands of them has one problem.</summary>
@@ -187,7 +203,8 @@ public sealed class ContentDatabase
     public void ReportIssue(ContentEntry entry, string message)
     {
         string pack = entry.PackId;
-        if (entry.IsCore) pack = Packs.Count > 1 ? string.Join(", ", Packs.Skip(1).Select(p => p.Manifest.Id)) : throw new InvalidDataException($"{entry.SourcePath} ({entry.Id}): {message}");
+        if (entry.IsCore) pack = Packs.Count > 1 ? string.Join(", ", Packs.Skip(1).Select(p => p.Manifest.Id))
+            : throw new InvalidDataException($"{entry.SourcePath} ({entry.Id}): {message}");
         Report(pack, entry.SourcePath, $"{entry.Id}: {message}");
     }
 
@@ -205,7 +222,9 @@ public sealed class ContentDatabase
             foreach (string dependency in pack.Manifest.Dependencies ?? [])
                 if (!found.ContainsKey(dependency) || !Visit(dependency))
                 {
-                    state[id] = 3; string why = idle.GetValueOrDefault(dependency) ?? (found.ContainsKey(dependency) ? "needs something else that is missing or, in turn, this mod" : "is not installed or is broken");
+                    state[id] = 3;
+                    string why = idle.GetValueOrDefault(dependency) ?? (found.ContainsKey(dependency)
+                        ? "needs something else that is missing or, in turn, this mod" : "is not installed or is broken");
                     Report(id, pack.Directory, $"Not loaded: it needs \"{Printable(dependency, ModLimits.IdLength)}\", which {why}.");
                     return false;
                 }
@@ -222,7 +241,8 @@ public sealed class ContentDatabase
         bool core = pack.Manifest.Id == CorePackId; int count = 0; var edits = new Dictionary<(string, string), int>();
         foreach (string name in pack.Files.Names)
         {
-            if (!name.EndsWith(".json", StringComparison.Ordinal) || name.IndexOf('/') is not (> 0 and var slash) || name[..slash] is PackFiles.Assets) continue;
+            if (!name.EndsWith(".json", StringComparison.Ordinal) || name.IndexOf('/') is not (> 0 and var slash) || name[..slash] is PackFiles.Assets)
+                continue;
             string category = name[..slash], path = pack.Files.Find(name)!; JsonNode?[] objects;
             try
             {
@@ -235,13 +255,23 @@ public sealed class ContentDatabase
                 var node = objects[i]; string? id = null;
                 try
                 {
-                    if (node is not JsonObject item || item["id"] is not JsonValue given || !given.TryGetValue(out id) || id.Length == 0) throw new InvalidDataException($"{(objects.Length > 1 ? $"object {i + 1}: " : "")}Every content object needs a non-empty \"id\".");
-                    if (!core && ++count > ModLimits.Entries) { Report(pack.Manifest.Id, path, $"There are more than {ModLimits.Entries:N0} content objects in this mod; the rest were not loaded."); return; }
+                    if (node is not JsonObject item || item["id"] is not JsonValue given || !given.TryGetValue(out id) || id.Length == 0)
+                        throw new InvalidDataException($"{(objects.Length > 1 ? $"object {i + 1}: " : "")}Every content object needs a non-empty \"id\".");
+                    if (!core && ++count > ModLimits.Entries)
+                    {
+                        Report(pack.Manifest.Id, path, $"There are more than {ModLimits.Entries:N0} content objects in this mod; the rest were not loaded.");
+                        return;
+                    }
                     CheckId(id);
-                    if (!core && (edits[(category, id)] = edits.GetValueOrDefault((category, id)) + 1) > ModLimits.EditsOfOneEntry) throw new InvalidDataException($"A mod can change one object {ModLimits.EditsOfOneEntry} times at most.");
+                    if (!core && (edits[(category, id)] = edits.GetValueOrDefault((category, id)) + 1) > ModLimits.EditsOfOneEntry)
+                        throw new InvalidDataException($"A mod can change one object {ModLimits.EditsOfOneEntry} times at most.");
                     Merge(category, id, pack.Manifest.Id, path, (JsonObject)item.DeepClone());
                 }
-                catch (Exception ex) when (!core) { Report(pack.Manifest.Id, path, (id is { Length: > 0 } ? Printable(id, 40) + ": " : "") + Plainly.Say(ex) + Instead(Find(category, id ?? ""))); }
+                catch (Exception ex) when (!core)
+                {
+                    string which = id is { Length: > 0 } ? Printable(id, 40) + ": " : "";
+                    Report(pack.Manifest.Id, path, which + Plainly.Say(ex) + Instead(Find(category, id ?? "")));
+                }
             }
         }
     }
@@ -255,7 +285,9 @@ public sealed class ContentDatabase
         if (!_entries.TryGetValue(category, out var entries)) _entries[category] = entries = new(StringComparer.Ordinal);
         bool Flag(string name)
         {
-            bool set = false; if (json[name] is { } flag && (flag is not JsonValue v || !v.TryGetValue(out set))) throw new InvalidDataException($"\"{name}\" must be true or false.");
+            bool set = false;
+            if (json[name] is { } flag && (flag is not JsonValue v || !v.TryGetValue(out set)))
+                throw new InvalidDataException($"\"{name}\" must be true or false.");
             json.Remove(name); return set;
         }
         bool patch = Flag("$patch"), remove = Flag("$remove"); var before = entries.GetValueOrDefault(id);
@@ -287,7 +319,8 @@ public sealed class ContentDatabase
     }
 
     /// <summary>What mods have changed of the things the game cannot start without.</summary>
-    internal IEnumerable<ContentEntry> ChangedEssentials => _entries.Values.SelectMany(e => e.Values).Where(e => !e.IsCore && _rules.IsEssential(e.Category, e.Id));
+    internal IEnumerable<ContentEntry> ChangedEssentials =>
+        _entries.Values.SelectMany(e => e.Values).Where(e => !e.IsCore && _rules.IsEssential(e.Category, e.Id));
 
     /// <summary>Goes back to what an entry was before the last mod changed it.</summary>
     internal void Revert(ContentEntry entry, string why)
@@ -324,7 +357,8 @@ public sealed class ContentDatabase
             JsonValue v => v.ToString(),
             _ => null
         };
-        if (edits.Sum(e => e.Value switch { JsonArray a => a.Count, JsonObject o => o.Count, _ => 0 }) > ModLimits.ListEdits) throw new InvalidDataException($"One edit of a list can name {ModLimits.ListEdits:N0} items at most.");
+        if (edits.Sum(e => e.Value switch { JsonArray a => a.Count, JsonObject o => o.Count, _ => 0 }) > ModLimits.ListEdits)
+            throw new InvalidDataException($"One edit of a list can name {ModLimits.ListEdits:N0} items at most.");
         int Find(string key) => list.Select(Key).ToList().IndexOf(key) is >= 0 and var at ? at : throw new InvalidDataException($"The list has no item \"{key}\".");
         JsonArray Items(string edit) => edits[edit] switch { null => [], JsonArray a => a, _ => throw new InvalidDataException($"{edit} needs a list.") };
         if (edits.FirstOrDefault(e => e.Key is not ("$remove" or "$items" or "$prepend" or "$append")).Key is { } odd)
@@ -353,7 +387,10 @@ public sealed class ContentDatabase
         var entry = Find(category, id) ?? throw new KeyNotFoundException($"No {category} content with id '{id}'.");
         T value;
         try { value = entry.Json.Deserialize<T>(GameJson.Options) ?? throw new InvalidDataException("Empty object."); }
-        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or NotSupportedException) { throw new InvalidDataException($"{entry.SourcePath} ({id}): {Plainly.Say(ex)}", ex); }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or NotSupportedException)
+        {
+            throw new InvalidDataException($"{entry.SourcePath} ({id}): {Plainly.Say(ex)}", ex);
+        }
         _typed[key] = value;
         return value;
     }
@@ -384,7 +421,8 @@ public sealed class ContentDatabase
     public IReadOnlyDictionary<string, (string PackId, string Path)> Assets(string folder)
     {
         string prefix = $"{PackFiles.Assets}/{folder}/"; var result = new SortedDictionary<string, (string, string)>(StringComparer.Ordinal);
-        foreach (var pack in Packs) foreach (string name in pack.Files.Names.Where(n => n.StartsWith(prefix, StringComparison.Ordinal))) result[name[prefix.Length..]] = (pack.Manifest.Id, pack.Files.Find(name)!);
+        foreach (var pack in Packs) foreach (string name in pack.Files.Names.Where(n => n.StartsWith(prefix, StringComparison.Ordinal)))
+            result[name[prefix.Length..]] = (pack.Manifest.Id, pack.Files.Find(name)!);
         return result;
     }
 }

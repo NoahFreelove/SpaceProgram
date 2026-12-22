@@ -27,7 +27,8 @@ internal static class ContentCheck
         catch (Exception ex) { output.WriteLine($"The base game does not load with these mods: {ex.Message}"); return 1; }
         // A problem that several mods could have caused belongs to each of them.
         string? id = only is null ? null : content.Packs.Concat(content.Idle).FirstOrDefault(p => p.Directory == only)?.Manifest.Id;
-        var problems = found.Where(p => only is null || p.PackId.Length == 0 || Inside(only, p.Path) || id is not null && p.PackId.Split(", ").Contains(id)).Distinct().ToArray();
+        var problems = found.Where(p => only is null || p.PackId.Length == 0 || Inside(only, p.Path) || id is not null && p.PackId.Split(", ").Contains(id))
+            .Distinct().ToArray();
         foreach (var pack in content.Packs.Where(p => only is null || p.Directory == only))
             output.WriteLine($"{pack.Manifest.Name} {pack.Manifest.Version} ({pack.Manifest.Id})");
         foreach (var file in problems.GroupBy(p => p.Path))
@@ -45,9 +46,11 @@ internal static class ContentCheck
     {
         // Sounds are made and recordings read in the background when the game starts; here somebody waits for the result.
         var sounds = new SoundBank(content); sounds.Start(modsOnly: true); sounds.Wait(); sounds.ReportProblems();
-        var found = new List<ContentIssue>(ContentValidation.Run(content)); found.AddRange(ContentValidation.Strays(content, rules.Categories)); var parts = new PartCatalog(content);
+        var found = new List<ContentIssue>(ContentValidation.Run(content)); found.AddRange(ContentValidation.Strays(content, rules.Categories));
+        var parts = new PartCatalog(content);
         foreach (var entry in content.Entries("crafts").Where(e => !e.IsCore))
-            foreach (var issue in DesignCompiler.Compile(content.Get<CraftDesign>("crafts", entry.Id), parts).Issues.Where(i => i.Severity == IssueSeverity.Error))
+            foreach (var issue in DesignCompiler.Compile(content.Get<CraftDesign>("crafts", entry.Id), parts)
+                .Issues.Where(i => i.Severity == IssueSeverity.Error))
                 found.Add(new(entry.PackId, entry.SourcePath, $"{entry.Id}: this craft cannot fly. {issue.Message}"));
         return found;
     }

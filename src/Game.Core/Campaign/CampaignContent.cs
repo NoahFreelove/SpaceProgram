@@ -58,7 +58,8 @@ public sealed class CampaignContent
         Dialogue = Load<DialogueDefinition>("dialogue", WhyNot);
         DialogueByTrigger = Dialogue.GroupBy(d => d.On).ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.Priority).ToArray(), StringComparer.Ordinal);
 
-        var authored = new Dictionary<string, Mission>(StringComparer.Ordinal); var templates = new SortedDictionary<string, MissionJson>(StringComparer.Ordinal);
+        var authored = new Dictionary<string, Mission>(StringComparer.Ordinal);
+        var templates = new SortedDictionary<string, MissionJson>(StringComparer.Ordinal);
         foreach (var entry in missions ? database.Entries("missions") : [])
             try
             {
@@ -90,7 +91,8 @@ public sealed class CampaignContent
         .SelectMany(TriggersOf).Any(t => (string?)t["type"] == "onFlag");
     private static IEnumerable<JsonObject> TriggersOf(JsonObject e) => (e["triggers"] as JsonArray ?? []).Append(e["trigger"]).OfType<JsonObject>();
     /// <summary>What is wrong with a line of dialogue, or null.</summary>
-    internal static string? WhyNot(DialogueDefinition d) => !Triggers.IsKnown(d.On) ? $"unknown trigger \"{d.On}\"{Fields.Guess(d.On, Triggers.Flight.Concat(Triggers.Office))}."
+    internal static string? WhyNot(DialogueDefinition d) =>
+        !Triggers.IsKnown(d.On) ? $"unknown trigger \"{d.On}\"{Fields.Guess(d.On, Triggers.Flight.Concat(Triggers.Office))}."
         : (d.Say is { Length: > 0 }) == (d.Exchange is { Length: > 0 }) ? "needs exactly one of \"say\" and \"exchange\"."
         : d.Say is not null && d.Speaker is null ? "\"say\" needs a \"speaker\"." : null;
 
@@ -103,7 +105,8 @@ public sealed class CampaignContent
         return Mission.Compile(ContractTemplates.Fill(entry.Json, offer.Values), this, offer.Id, offer.Extra);
     }
     /// <summary>Deals and compiles one contract, to see whether the template works.</summary>
-    internal Mission Sample(MissionJson template) => Expand(ContractTemplates.Deal(template, template.Id, new CampaignState { Random = 1, Act = 4, Reputation = 1000 }, 0));
+    internal Mission Sample(MissionJson template) =>
+        Expand(ContractTemplates.Deal(template, template.Id, new CampaignState { Random = 1, Act = 4, Reputation = 1000 }, 0));
 
     public bool HasBody(string name) => _bodies.Contains(name);
     internal string Name(string character) => Characters.TryGetValue(character, out var c) ? c.Name : character;

@@ -52,7 +52,8 @@ public sealed partial class BodyStateController
     }
     private void AttachEvents(ScenarioEventController runtime)
     {
-        _vessels.AttachScenario(runtime.PlanStep, runtime.Settle, (body, tick) => runtime.RecordImpact(body, tick), (window, why) => GivesUpHopelessWindows && runtime.Abandon(window, why));
+        _vessels.AttachScenario(runtime.PlanStep, runtime.Settle, (body, tick) => runtime.RecordImpact(body, tick),
+            (window, why) => GivesUpHopelessWindows && runtime.Abandon(window, why));
         _vessels.Touchdown += hit => runtime.RecordImpact(hit.Vessel.Parent, _clock.Now, hit.Vessel.Name);
     }
     internal void RestoreEvents(ScenarioEventController.Snapshot? saved)

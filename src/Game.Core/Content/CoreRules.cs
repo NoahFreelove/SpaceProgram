@@ -42,7 +42,8 @@ public static class CoreRules
             .Add<TechDefinition>("tech", CheckTech).Add<ExperimentDefinition>("science", CheckExperiment)
             .Add<CrewDefinition>("crew", c => { Range("hireCost", c.HireCost, 0, Money); Range("level", c.Level, 0, 5); })
             .Add<StrategyDefinition>("strategies", s => { Range("reputationCost", s.ReputationCost, 0, 1000); Effects(s); })
-            .Add<FacilityDefinition>("facilities", f => { Range("cost", f.Cost, 0, Money); Range("upkeep", f.Upkeep, 0, Money); Pay("yield", f.Yield); Effects(f); })
+            .Add<FacilityDefinition>("facilities",
+                f => { Range("cost", f.Cost, 0, Money); Range("upkeep", f.Upkeep, 0, Money); Pay("yield", f.Yield); Effects(f); })
             .Add<TextDefinition>("texts").Add<DialogueDefinition>("dialogue", CheckDialogue)
             .Add<CampaignRules>("campaign", CheckCampaign, FitCampaign)
             .Add<MissionJson>("missions", CheckMission, (content, m) => FitMission(CareerOf(content), content, m))
@@ -52,7 +53,10 @@ public static class CoreRules
 
     // ---- worlds ----------------------------------------------------------
 
-    private static void LatitudeAndLongitude(double latitude, double longitude) { Range("latitude", latitude, -90, 90); Range("longitude", longitude, -360, 360); }
+    private static void LatitudeAndLongitude(double latitude, double longitude)
+    {
+        Range("latitude", latitude, -90, 90); Range("longitude", longitude, -360, 360);
+    }
 
     private static void CheckSystem(WorldDefinition world)
     {
@@ -60,9 +64,11 @@ public static class CoreRules
         foreach (var site in world.LaunchSites) LatitudeAndLongitude(site.Latitude, site.Longitude);
         CheckBody(world.Root, "root");
         var errors = StarSystem.Validate(world.Root.ToJsonString()).Issues.Where(i => i.Severity == ValidationSeverity.Error).ToArray();
-        if (errors.Length > 0) throw new InvalidDataException(string.Join(" ", errors.Take(3).Select(e => $"{e.BodyPath}: {e.Message}.")) + (errors.Length > 3 ? $" And {errors.Length - 3} more like these." : ""));
+        if (errors.Length > 0) throw new InvalidDataException(string.Join(" ",
+            errors.Take(3).Select(e => $"{e.BodyPath}: {e.Message}.")) + (errors.Length > 3 ? $" And {errors.Length - 3} more like these." : ""));
         var bodies = world.Build().Bodies.Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
-        foreach (var site in world.LaunchSites) Require(bodies.Contains(site.Body), $"Launch site \"{site.Id}\" is on \"{site.Body}\", which is not in this system.");
+        foreach (var site in world.LaunchSites)
+            Require(bodies.Contains(site.Body), $"Launch site \"{site.Id}\" is on \"{site.Body}\", which is not in this system.");
     }
 
     /// <summary>The engine accepts any finite number, down to moons that go round a billion times a second.</summary>
@@ -77,8 +83,10 @@ public static class CoreRules
             foreach (string angle in new[] { "i", "raan", "argPe", "meanAnomalyAtEpoch" }) In(orbit, angle, -1e6, 1e6, "orbit.");
         }
         In(body["rotation"] as JsonObject, "epoch", -1e13, 1e13, "rotation."); In(body["rotation"] as JsonObject, "epochAngle", -1e6, 1e6, "rotation.");
-        if (body["rotation"]?["period"] is JsonValue period && period.GetValueKind() == JsonValueKind.Number) Range($"{path}.rotation.period", Math.Abs(period.GetValue<double>()), 1, 1e15);
-        In(body["atmosphere"] as JsonObject, "scaleHeight", 1, 1e9, "atmosphere."); In(body["atmosphere"] as JsonObject, "topAltitude", 1, 1e10, "atmosphere."); In(body["atmosphere"] as JsonObject, "seaLevelDensity", 0, 1e6, "atmosphere.");
+        if (body["rotation"]?["period"] is JsonValue period && period.GetValueKind() == JsonValueKind.Number)
+            Range($"{path}.rotation.period", Math.Abs(period.GetValue<double>()), 1, 1e15);
+        In(body["atmosphere"] as JsonObject, "scaleHeight", 1, 1e9, "atmosphere."); In(body["atmosphere"] as JsonObject, "topAltitude", 1, 1e10, "atmosphere.");
+        In(body["atmosphere"] as JsonObject, "seaLevelDensity", 0, 1e6, "atmosphere.");
         In(body["terrain"] as JsonObject, "amplitude", 0, 1e7, "terrain.");
         double mu = Read(body, "mu");
         foreach (var child in (body["children"] as JsonArray ?? []).OfType<JsonObject>())
@@ -94,7 +102,8 @@ public static class CoreRules
     private static void FitSystem(ContentDatabase content, WorldDefinition world)
     {
         foreach (var entry in content.Entries("campaign"))
-            if (content.Get<CampaignRules>("campaign", entry.Id) is var rules && rules.System == world.Id && WhyNotHome(world, rules) is { } problem) throw new InvalidDataException(problem);
+            if (content.Get<CampaignRules>("campaign", entry.Id) is var rules && rules.System == world.Id && WhyNotHome(world, rules) is { } problem)
+                throw new InvalidDataException(problem);
     }
     private static string? WhyNotHome(WorldDefinition world, CampaignRules rules) =>
         !world.Build().Bodies.Any(b => b.Name == rules.HomeBody) ? $"The career needs \"{rules.HomeBody}\", which is not in this system."
@@ -121,7 +130,10 @@ public static class CoreRules
     private static void CheckPart(PartDefinition part)
     {
         // Whoever reads this is told which part it is anyway.
-        try { PartRules.Validate(part); } catch (InvalidDataException ex) when (ex.Message.StartsWith($"Invalid part {part.Id}: ", StringComparison.Ordinal)) { throw new InvalidDataException(ex.Message[$"Invalid part {part.Id}: ".Length..], ex); }
+        try { PartRules.Validate(part); } catch (InvalidDataException ex) when (ex.Message.StartsWith($"Invalid part {part.Id}: ", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException(ex.Message[$"Invalid part {part.Id}: ".Length..], ex);
+        }
     }
     private static void CheckCraft(CraftDesign craft)
     {
@@ -131,7 +143,10 @@ public static class CoreRules
     }
 
     private static void CheckTech(TechDefinition tech)
-    { Range("cost", tech.Cost, 0, Money); Range("column", tech.Column, -100, 200); Range("row", tech.Row, -100, 200); Count("unlocks", tech.Unlocks?.Length ?? 0, 200); Count("requires", tech.Requires?.Length ?? 0, 200); }
+    {
+        Range("cost", tech.Cost, 0, Money); Range("column", tech.Column, -100, 200); Range("row", tech.Row, -100, 200);
+        Count("unlocks", tech.Unlocks?.Length ?? 0, 200); Count("requires", tech.Requires?.Length ?? 0, 200);
+    }
 
     private static void CheckExperiment(ExperimentDefinition e)
     {
@@ -140,9 +155,15 @@ public static class CoreRules
     }
 
     private static void Effects(IStandingEffects e)
-    { Range("funds", e.Funds, 0, 100); Range("science", e.Science, 0, 100); Range("reputation", e.Reputation, 0, 100); Range("craftCost", e.CraftCost, 0, 100); Range("recovery", e.Recovery, 0, 100); }
+    {
+        Range("funds", e.Funds, 0, 100); Range("science", e.Science, 0, 100); Range("reputation", e.Reputation, 0, 100);
+        Range("craftCost", e.CraftCost, 0, 100); Range("recovery", e.Recovery, 0, 100);
+    }
     private static void Pay(string name, Reward? r)
-    { if (r is null) return; Range(name + ".funds", r.Funds, -Money, Money); Range(name + ".science", r.Science, -1e9, 1e9); Range(name + ".reputation", r.Reputation, -1e6, 1e6); }
+    {
+        if (r is null) return; Range(name + ".funds", r.Funds, -Money, Money); Range(name + ".science", r.Science, -1e9, 1e9);
+        Range(name + ".reputation", r.Reputation, -1e6, 1e6);
+    }
 
     private static void CheckDialogue(DialogueDefinition d)
     {
@@ -154,13 +175,17 @@ public static class CoreRules
     private static void CheckCampaign(CampaignRules r)
     {
         // Days of zero length would come round for ever.
-        Range("monthDays", r.MonthDays, 1, Days); Range("contractRefreshDays", r.ContractRefreshDays, 1, Days); Range("yearMonths", r.YearMonths, 1, 1000); Range("grantMonths", r.GrantMonths, 0, 1e6);
+        Range("monthDays", r.MonthDays, 1, Days); Range("contractRefreshDays", r.ContractRefreshDays, 1, Days); Range("yearMonths", r.YearMonths, 1, 1000);
+        Range("grantMonths", r.GrantMonths, 0, 1e6);
         Range("maxContracts", r.MaxContracts, 0, 50); Range("maxStrategies", r.MaxStrategies, 1, 100);
         Range("startFunds", r.StartFunds, 0, Money); Range("startScience", r.StartScience, 0, Money); Range("startReputation", r.StartReputation, 0, 1000);
-        Range("grantBase", r.GrantBase, 0, Money); Range("grantPerReputation", r.GrantPerReputation, 0, 1e9); Range("quietGrant", r.QuietGrant, 0, 10); Range("carryOver", r.CarryOver, 0, double.PositiveInfinity); Range("reclaim", r.Reclaim, 0, 1);
-        Range("reliefBelow", r.ReliefBelow, 0, Money); Range("reliefTo", r.ReliefTo, 0, Money); Range("reliefReputation", r.ReliefReputation, 0, 1000); Range("abandonReputation", r.AbandonReputation, 0, 1000);
+        Range("grantBase", r.GrantBase, 0, Money); Range("grantPerReputation", r.GrantPerReputation, 0, 1e9); Range("quietGrant", r.QuietGrant, 0, 10);
+        Range("carryOver", r.CarryOver, 0, double.PositiveInfinity); Range("reclaim", r.Reclaim, 0, 1);
+        Range("reliefBelow", r.ReliefBelow, 0, Money); Range("reliefTo", r.ReliefTo, 0, Money); Range("reliefReputation", r.ReliefReputation, 0, 1000);
+        Range("abandonReputation", r.AbandonReputation, 0, 1000);
         Range("crewSurvivalSpeed", r.CrewSurvivalSpeed, 0, 1e6); Range("injuryDays", r.InjuryDays, 0, Days);
-        Range("recoveryNear", r.RecoveryNear, 0, 10); Range("recoveryFar", r.RecoveryFar, 0, 10); Range("damagedRecovery", r.DamagedRecovery, 0, 10); Range("wreckScience", r.WreckScience, 0, 1e6); Range("wreckRepeat", r.WreckRepeat, 0, 1);
+        Range("recoveryNear", r.RecoveryNear, 0, 10); Range("recoveryFar", r.RecoveryFar, 0, 10); Range("damagedRecovery", r.DamagedRecovery, 0, 10);
+        Range("wreckScience", r.WreckScience, 0, 1e6); Range("wreckRepeat", r.WreckRepeat, 0, 1);
         foreach (var (body, k) in r.BodyScience) Range("bodyScience." + body, k, 0, 1e6);
         foreach (var (size, seats) in r.CrewSeats) Range("crewSeats." + size, seats, 0, 1000);
         Range("pricing.perFuelKg", r.Pricing.PerFuelKg, 0, 1e9); Range("pricing.fixed", r.Pricing.Fixed, 0, 1e9);
@@ -175,9 +200,11 @@ public static class CoreRules
 
     private static void CheckMission(MissionJson m)
     {
-        Range("act", m.Act, 0, 1000); Range("deadlineDays", m.DeadlineDays, 0, Days); Range("offerDays", m.OfferDays, 0, Days); Range("opensDays", m.OpensDays, 0, Days); Range("weight", m.Weight, 0, 1e6); Range("cost", m.Cost, 0, Money);
+        Range("act", m.Act, 0, 1000); Range("deadlineDays", m.DeadlineDays, 0, Days); Range("offerDays", m.OfferDays, 0, Days);
+        Range("opensDays", m.OpensDays, 0, Days); Range("weight", m.Weight, 0, 1e6); Range("cost", m.Cost, 0, Money);
         Pay("advance", m.Advance); Pay("reward", m.Reward); Pay("penalty", m.Penalty); foreach (var bonus in m.Bonus ?? []) Pay("bonus.reward", bonus.Reward);
-        Count("objectives", m.Objectives?.Length ?? 0, 100); Count("bonus", m.Bonus?.Length ?? 0, 100); Count("fail", m.Fail?.Length ?? 0, 100); Count("choices", m.Choices?.Length ?? 0, 20);
+        Count("objectives", m.Objectives?.Length ?? 0, 100); Count("bonus", m.Bonus?.Length ?? 0, 100); Count("fail", m.Fail?.Length ?? 0, 100);
+        Count("choices", m.Choices?.Length ?? 0, 20);
         foreach (var actions in new[] { m.OnAccept, m.OnComplete, m.OnFail }.Concat((m.Choices ?? []).Select(c => c.Actions)))
         {
             Count("actions", actions?.Length ?? 0, 100);
@@ -192,17 +219,32 @@ public static class CoreRules
         Count("vary", m.Vary.Count, 100);
         foreach (var (name, node) in m.Vary)
         {
-            if (node is JsonArray options) { Count("vary." + name, options.Count, 1000, 1); foreach (var o in options.OfType<JsonObject>()) { ContractPay(o, name); _ = o["when"]?.Deserialize<Condition>(GameJson.Options); } continue; }
+            if (node is JsonArray options)
+            {
+                Count("vary." + name, options.Count, 1000, 1);
+                foreach (var o in options.OfType<JsonObject>()) { ContractPay(o, name); _ = o["when"]?.Deserialize<Condition>(GameJson.Options); }
+                continue;
+            }
             Require(node is JsonObject, $"\"vary.{name}\" must be a list of options or a range with min, max and step."); var range = (JsonObject)node!;
             double Number(string key, double? otherwise) => range[key] switch
-            { null => otherwise ?? throw new InvalidDataException($"\"vary.{name}.{key}\" is missing."), JsonValue v when v.GetValueKind() == JsonValueKind.Number => v.GetValue<double>(), _ => throw new InvalidDataException($"\"vary.{name}.{key}\" should be a number.") };
-            double min = Number("min", null), max = Number("max", null), step = Number("step", 1); Require(max >= min, $"\"vary.{name}\": \"min\" is larger than \"max\".");
-            Require(step > 0 && (max - min) / step <= 1e6, $"\"vary.{name}.step\" must be above zero, and leave at most a million values."); ContractPay(range, name);
+            {
+                null => otherwise ?? throw new InvalidDataException($"\"vary.{name}.{key}\" is missing."),
+                JsonValue v when v.GetValueKind() == JsonValueKind.Number => v.GetValue<double>(),
+                _ => throw new InvalidDataException($"\"vary.{name}.{key}\" should be a number.")
+            };
+            double min = Number("min", null), max = Number("max", null), step = Number("step", 1);
+            Require(max >= min, $"\"vary.{name}\": \"min\" is larger than \"max\".");
+            Require(step > 0 && (max - min) / step <= 1e6, $"\"vary.{name}.step\" must be above zero, and leave at most a million values.");
+            ContractPay(range, name);
         }
         static void ContractPay(JsonObject o, string name)
         {
             foreach (string pay in new[] { "funds", "science", "reputation" })
-                if (o[pay] is { } v) { Require(v is JsonValue n && n.GetValueKind() == JsonValueKind.Number, $"\"vary.{name}.{pay}\" should be a number."); Range($"vary.{name}.{pay}", v.GetValue<double>(), -Money, Money); }
+                if (o[pay] is { } v)
+                {
+                    Require(v is JsonValue n && n.GetValueKind() == JsonValueKind.Number, $"\"vary.{name}.{pay}\" should be a number.");
+                    Range($"vary.{name}.{pay}", v.GetValue<double>(), -Money, Money);
+                }
         }
     }
     private static void FitMission(CampaignContent career, ContentDatabase content, MissionJson m)

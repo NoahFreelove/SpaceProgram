@@ -46,10 +46,13 @@ public class ImpossibleEventTests
 
     private static void GivenUp((StarSystem System, SimClock Clock, SimulationModeController Vessels, BodyStateController Bodies) w, string opener, string rule)
     {
-        w.Bodies.GivesUpHopelessWindows = true; var events = w.Bodies.InstallEvents(EventScenario.LoadFromJson(One(Now, opener), w.System)); double orbit = w.System["Luna"].Orbit!.Value.SemiMajorAxis;
+        w.Bodies.GivesUpHopelessWindows = true; var events = w.Bodies.InstallEvents(EventScenario.LoadFromJson(One(Now, opener), w.System));
+        double orbit = w.System["Luna"].Orbit!.Value.SemiMajorAxis;
         for (int i = 0; i < 20000 && events.States[0].Phase is ScenarioEventPhase.Armed or ScenarioEventPhase.Running; i++) w.Vessels.Advance(1_000_000);
-        Assert.Equal((ScenarioEventPhase.Failed, rule), (events.States[0].Phase, events.States[0].Rule == rule ? rule : events.States[0].Detail)); long now = w.Clock.TickCount;
-        w.Vessels.Advance(1000); Assert.Equal(now + 1000, w.Clock.TickCount); Assert.Empty(w.Bodies.NBodyWindows); Assert.InRange(w.System["Luna"].Orbit!.Value.SemiMajorAxis, orbit * .5, orbit * 2);
+        Assert.Equal((ScenarioEventPhase.Failed, rule), (events.States[0].Phase, events.States[0].Rule == rule ? rule : events.States[0].Detail));
+        long now = w.Clock.TickCount;
+        w.Vessels.Advance(1000); Assert.Equal(now + 1000, w.Clock.TickCount); Assert.Empty(w.Bodies.NBodyWindows);
+        Assert.InRange(w.System["Luna"].Orbit!.Value.SemiMajorAxis, orbit * .5, orbit * 2);
         string save = SaveGame.Save(w.System, w.Clock, w.Vessels, w.Bodies); var loaded = SaveGame.Load(save);
         Assert.Equal(save, SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController));
     }
@@ -58,8 +61,10 @@ public class ImpossibleEventTests
     public void AMeetingThatCannotBeTimedFailsOnItsOwn()
     {
         // Two moons on one circle, and a distance they keep to within rounding.
-        string Moon(string name, double angle) => $$"""{"name":"{{name}}","mu":1e10,"radius":1000,"orbit":{"a":2e9,"e":0,"i":0,"raan":0,"argPe":0,"epoch":0,"meanAnomalyAtEpoch":{{angle}} } }""";
-        var system = StarSystem.LoadFromJson($$"""{"name":"Sun","mu":1.327e20,"radius":6.96e8,"children":[{{Moon("A", 0)}},{{Moon("B", 1)}}]}"""); var clock = new SimClock(.02);
+        string Moon(string name, double angle) =>
+            $$"""{"name":"{{name}}","mu":1e10,"radius":1000,"orbit":{"a":2e9,"e":0,"i":0,"raan":0,"argPe":0,"epoch":0,"meanAnomalyAtEpoch":{{angle}} } }""";
+        var system = StarSystem.LoadFromJson($$"""{"name":"Sun","mu":1.327e20,"radius":6.96e8,"children":[{{Moon("A", 0)}},{{Moon("B", 1)}}]}""");
+        var clock = new SimClock(.02);
         var vessels = new SimulationModeController(clock); var bodies = new BodyStateController(system, clock, vessels, 1);
         double apart = (system["A"].AbsolutePosition(0) - system["B"].AbsolutePosition(0)).Length;
         var events = bodies.InstallEvents(EventScenario.LoadFromJson(One($$"""{"type":"onProximity","bodyA":"A","bodyB":"B","distanceMeters":{{apart * (1 - 1e-13):R}}}""", """{"type":"nudgeBody","target":"A","deltaV":[1,0,0]}"""), system));
@@ -71,6 +76,7 @@ public class ImpossibleEventTests
     public void ASystemHoldsOnlySoManyBodies()
     {
         IEnumerable<string> moons = Enumerable.Range(0, 5000).Select(i => $$"""{"name":"M{{i}}","mu":1,"radius":10,"orbit":{"a":{{1e10 + i * 1e6}},"e":0,"i":0,"raan":0,"argPe":0,"meanAnomalyAtEpoch":0,"epoch":0 } }""");
-        var error = Assert.Single(StarSystem.Validate($$"""{"name":"Sun","mu":1e20,"radius":1e8,"children":[{{string.Join(",", moons)}}]}""").Errors); Assert.Equal("body-limit", error.Rule);
+        var error = Assert.Single(StarSystem.Validate($$"""{"name":"Sun","mu":1e20,"radius":1e8,"children":[{{string.Join(",", moons)}}]}""").Errors);
+        Assert.Equal("body-limit", error.Rule);
     }
 }
