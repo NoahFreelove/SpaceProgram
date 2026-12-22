@@ -11,12 +11,12 @@ public enum FacilityStatus { Locked, Available, Running, Dark }
 /// <param name="Blocked">Why it cannot be opened, or empty.</param>
 public sealed record FacilityView(FacilityDefinition Definition, FacilityStatus Status, double Price, string Blocked);
 
-public enum CalendarKind { Story, Deadline, Opening, Grant, YearEnd, CrewReturn }
+public enum AgendaKind { Story, Deadline, Opening, Grant, YearEnd, CrewReturn }
 
 /// <summary>Something with a date.</summary>
 /// <param name="Subject">Mission or crew id, or the id the story gave the date.</param>
 /// <param name="Amount">Crowns: what a grant brings after bills, or, negative, what the year end would take.</param>
-public sealed record CalendarEntry(CalendarKind Kind, double AtSeconds, string Text, string Subject = "", double Amount = 0);
+public sealed record AgendaEntry(AgendaKind Kind, double AtSeconds, string Text, string Subject = "", double Amount = 0);
 
 /// <summary>What has to be kept running, what it costs, and when things are due.</summary>
 public sealed partial class Campaign
@@ -79,21 +79,21 @@ public sealed partial class Campaign
     public double CarryOver => Content.Rules.CarryOver * State.Act;
 
     /// <summary>Everything with a date, soonest first.</summary>
-    public IReadOnlyList<CalendarEntry> Calendar
+    public IReadOnlyList<AgendaEntry> Agenda
     {
         get
         {
             double month = Content.Rules.MonthDays * Units.DaySeconds; int left = Content.Rules.YearMonths - State.Months % Content.Rules.YearMonths;
-            var list = new List<CalendarEntry>
+            var list = new List<AgendaEntry>
             {
-                new(CalendarKind.Grant, State.NextGrantAt, "Monthly grant", "", MonthlyGrant - MonthlyUpkeep),
-                new(CalendarKind.YearEnd, State.NextGrantAt + (left - 1) * month, "End of the financial year", "", -Reclaimed),
+                new(AgendaKind.Grant, State.NextGrantAt, "Monthly grant", "", MonthlyGrant - MonthlyUpkeep),
+                new(AgendaKind.YearEnd, State.NextGrantAt + (left - 1) * month, "End of the financial year", "", -Reclaimed),
             };
-            foreach (var (id, date) in State.Dates) list.Add(new(CalendarKind.Story, date.AtSeconds, date.Name, id));
-            foreach (var m in State.Active.Values) if (m is { Fulfilled: false, DeadlineAt: { } at } && Find(m.Id) is { } mission) list.Add(new(CalendarKind.Deadline, at, mission.Title, m.Id));
-            foreach (var m in Content.Dated) if (OpensAt(m) is { } opens && opens > State.TimeSeconds && Promised(m)) list.Add(new(CalendarKind.Opening, opens, m.Title, m.Id));
-            foreach (var m in AvailableMissions) if (DueAt(m) is { } due) list.Add(new(CalendarKind.Deadline, due, m.Title, m.Id));
-            foreach (var c in State.Crew.Values) if (c.Status == CrewStatus.Injured) list.Add(new(CalendarKind.CrewReturn, c.ReadyAt, c.Name, c.Id));
+            foreach (var (id, date) in State.Dates) list.Add(new(AgendaKind.Story, date.AtSeconds, date.Name, id));
+            foreach (var m in State.Active.Values) if (m is { Fulfilled: false, DeadlineAt: { } at } && Find(m.Id) is { } mission) list.Add(new(AgendaKind.Deadline, at, mission.Title, m.Id));
+            foreach (var m in Content.Dated) if (OpensAt(m) is { } opens && opens > State.TimeSeconds && Promised(m)) list.Add(new(AgendaKind.Opening, opens, m.Title, m.Id));
+            foreach (var m in AvailableMissions) if (DueAt(m) is { } due) list.Add(new(AgendaKind.Deadline, due, m.Title, m.Id));
+            foreach (var c in State.Crew.Values) if (c.Status == CrewStatus.Injured) list.Add(new(AgendaKind.CrewReturn, c.ReadyAt, c.Name, c.Id));
             return list.Where(e => e.AtSeconds > State.TimeSeconds).OrderBy(e => e.AtSeconds).ThenBy(e => e.Kind).ToArray();
         }
     }

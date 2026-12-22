@@ -86,6 +86,13 @@ public class StockCraftTests
     }
 
     [Fact]
+    public void LongLetterWaitsInLowOrbitForItsWindowWithTheLightsOn()
+    {
+        var (f, pilot, log) = Launch("long-letter"); Assert.True(pilot.Ascend(97000)); f.ToggleSolarPanels(); f.WarpTo(f.Clock.CurrentSeconds + 80 * 21600); while (f.WarpTarget is not null) f.Tick();
+        Assert.DoesNotContain(log, e => e.Kind == FlightEventKind.PowerLost); Assert.True(f.Telemetry.HasControl);
+    }
+
+    [Fact]
     public void LongLetterLeavesTheNeighbourhoodAndStaysInTouch()
     {
         var (f, pilot, _) = Launch("long-letter"); Assert.True(pilot.Ascend(97000)); f.ToggleSolarPanels();

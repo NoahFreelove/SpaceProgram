@@ -70,8 +70,8 @@ public sealed class CampaignOfficeTests
         var c = With(string.Join(",", Call, dated("machine", "\"opensDays\": 10, \"deadlineDays\": 30, \"cost\": 5000, \"onFail\": [ { \"type\": \"setFlag\", \"name\": \"too-late\" } ]"),
             dated("taken", "\"deadlineDays\": 20, \"onFail\": [ { \"type\": \"setFlag\", \"name\": \"dropped\" } ]"), dated("prompt", "\"opensDays\": 12, \"autoAccept\": true, \"summary\": \"s\"")));
         Assert.DoesNotContain(c.AvailableMissions, m => m.Id is "machine"); Hop(c); c.Accept("call"); double zero = c.State.TimeSeconds;
-        var opening = Assert.Single(c.Calendar, e => e is { Kind: CalendarKind.Opening, Subject: "machine" }); Assert.Equal(10 * Day, opening.AtSeconds - zero, 3);
-        Assert.Contains(c.Calendar, e => e is { Kind: CalendarKind.Story, Subject: "doom", Text: "The end of Luna" }); Assert.Equal(c.Calendar.OrderBy(e => e.AtSeconds), c.Calendar);
+        var opening = Assert.Single(c.Agenda, e => e is { Kind: AgendaKind.Opening, Subject: "machine" }); Assert.Equal(10 * Day, opening.AtSeconds - zero, 3);
+        Assert.Contains(c.Agenda, e => e is { Kind: AgendaKind.Story, Subject: "doom", Text: "The end of Luna" }); Assert.Equal(c.Agenda.OrderBy(e => e.AtSeconds), c.Agenda);
         c.AdvanceTime(5 * Day); c.Accept("taken"); Assert.Equal(20 * Day, c.State.Active["taken"].DeadlineAt!.Value - zero, 3);
         c.AdvanceTime(6 * Day); Assert.Contains(c.AvailableMissions, m => m.Id == "machine"); c.AdvanceTime(2 * Day); Assert.Contains("prompt", c.State.Active.Keys); Assert.Equal(12 * Day, c.State.Active["prompt"].AcceptedAt - zero, 3);
         double before = c.State.Funds; c.State.Funds = 4999; Assert.False(c.CanAccept("machine")); Assert.Throws<InvalidOperationException>(() => c.Accept("machine")); c.State.Funds = before;
@@ -131,7 +131,7 @@ public sealed class CampaignOfficeTests
     {
         var c = CampaignWorld.New(); var rules = c.Content.Rules; double month = rules.MonthDays * Day; Assert.True(rules.YearMonths > 1 && double.IsFinite(rules.CarryOver));
         c.AdvanceTime((rules.YearMonths - 1) * month + 1); c.State.Funds = c.CarryOver + 50000;
-        var end = Assert.Single(c.Calendar, e => e.Kind == CalendarKind.YearEnd); Assert.Equal(c.State.NextGrantAt, end.AtSeconds); Assert.Equal(-50000 * rules.Reclaim, end.Amount, 6);
+        var end = Assert.Single(c.Agenda, e => e.Kind == AgendaKind.YearEnd); Assert.Equal(c.State.NextGrantAt, end.AtSeconds); Assert.Equal(-50000 * rules.Reclaim, end.Amount, 6);
         double expected = c.CarryOver + (50000 + c.MonthlyGrant) * (1 - rules.Reclaim); c.AdvanceTime(month); Assert.InRange(c.State.Funds, expected - 1, expected + 1);
         c.State.Funds = c.CarryOver - 1; Assert.Equal(0, c.Reclaimed);
         c.AdvanceTime((rules.YearMonths - 1) * month); Assert.True(c.State.Funds >= c.CarryOver - 1);

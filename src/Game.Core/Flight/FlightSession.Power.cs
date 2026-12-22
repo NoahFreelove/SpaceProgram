@@ -41,6 +41,7 @@ public sealed partial class FlightSession
         craft.SunDirection = direction; craft.Sunlight = dark ? 0 : HomeDistance * HomeDistance / (distance * distance);
     }
 
+    /// <param name="average">What panels earn over many turns, day and night, rather than as they stand now. Generators do not care.</param>
     private double Generated(FlightCraft craft, bool average)
     {
         var loadout = craft.Loadout; double watts = 0; Vec3d sun = average ? Vec3d.Zero : craft.Vessel.ParentRelativeAttitude(Clock.CurrentSeconds).Orientation.Conjugate().Rotate(craft.SunDirection);
@@ -49,7 +50,7 @@ public sealed partial class FlightSession
             var part = loadout.Parts[i]; ref readonly var s = ref loadout.Status[i]; if (s.Broken || s.Phase == PartPhase.Lost) continue;
             watts += part.Definition.GeneratorWatts;
             if (part.Definition.Solar is not { } panel || (panel.Deployable && s.Phase != PartPhase.Deployed)) continue;
-            if (average) { watts += panel.Watts * craft.Sunlight * (panel.Tracking ? 1 : .4); continue; }
+            if (average) { watts += AverageLight * panel.Watts * craft.Sunlight * (panel.Tracking ? 1 : .4); continue; }
             watts += panel.Watts * craft.Sunlight * (panel.Tracking ? 1 : Math.Max(0, Vec3d.Dot(part.Pose.Orientation.Rotate(Vec3d.UnitX), sun)));
         }
         return watts;
@@ -61,12 +62,9 @@ public sealed partial class FlightSession
         var loadout = craft.Loadout; bool longCoast = dt > 100 * TickSeconds, look = longCoast || Clock.TickCount % 25 == 0;
         if (look) { Look(craft); _connected = Reaches(craft, out _antennaWatts); }
         double made = Generated(craft, longCoast);
-        if (longCoast)
-        {
-            // Without an orbit to average over, a sunlit surface has day and night in the same proportion.
-            if (craft.Sunlight == 0) { var star = System.Root.AbsolutePosition(Clock.CurrentSeconds) - craft.Vessel.AbsolutePosition(Clock.CurrentSeconds); craft.Sunlight = HomeDistance * HomeDistance / star.LengthSquared; made = Generated(craft, true); craft.Sunlight = 0; }
-            made *= AverageLight;
-        }
+        // Without an orbit to average over, a sunlit surface has day and night in the same proportion.
+        if (longCoast && craft.Sunlight == 0)
+        { var star = System.Root.AbsolutePosition(Clock.CurrentSeconds) - craft.Vessel.AbsolutePosition(Clock.CurrentSeconds); craft.Sunlight = HomeDistance * HomeDistance / star.LengthSquared; made = Generated(craft, true); craft.Sunlight = 0; }
         double charge = loadout.ChargeJoules, used = loadout.IdleWatts + wheelWatts + (Controls.Lights ? loadout.LightWatts : 0) + (_connected ? _antennaWatts : 0);
         _watts = made - (charge > 0 || made > 0 ? used : 0);
         if (_watts != 0 && loadout.ChargeCapacityJoules > 0) loadout.SetCharge(Math.Clamp(charge + _watts * dt, 0, loadout.ChargeCapacityJoules));
