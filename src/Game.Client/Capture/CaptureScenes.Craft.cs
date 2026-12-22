@@ -65,19 +65,45 @@ internal static partial class CaptureScenes
         });
     }
 
-    /// <summary>Builders waiting for part kinds that do not exist in the catalogue yet.</summary>
-    private static StudioScreen FutureParts(GameServices services, double deploy, PartSize size)
+    /// <summary>Contact sheet that fits every model into an equal cell; one block of rows per deployment.</summary>
+    private static StudioScreen Sheet(GameServices services, IReadOnlyList<(string Label, PartShape Shape)> items, int columns, params double[] deploys)
     {
-        string[] kinds = ["Parachute", "HeatShield", "NoseCone", "Fairing", "SolidBooster", "Fins", "SolarPanel", "Battery", "Rcs", "ReactionWheel", "Science", "Antenna", "Light", "Strut"]; double d = PartRules.Diameter(size), pitch = d * 1.55, line = d * 2.9; Vec3d middle = new(0, -line * .16, 0);
-        return new(services, Look(middle + new Vec3d(0, d * 1.6, d * 16), middle, 28), new(.075f, .082f, .092f), studio =>
-        {
-            for (int i = 0; i < kinds.Length; i++)
+        var cells = new List<(string Label, PartShape Shape, double Deploy, Vec3d Centre, double Scale)>(); int rows = (items.Count + columns - 1) / columns;
+        for (int block = 0; block < deploys.Length; block++)
+            for (int i = 0; i < items.Count; i++)
             {
-                var at = new Vec3d((i % 7 - 3) * pitch, i < 7 ? 0 : -line, 0); var shape = new PartShape(kinds[i], d, d, PartModels.IsRadial(kinds[i]) ? d * .4 : kinds[i] is "SolidBooster" or "Fairing" ? d * 2 : d * .35, size, EngineRole.None);
-                studio.Craft.DrawShape(shape, new WorldTransform(at, QuatD.FromAxisAngle(Vec3d.UnitY, PartModels.IsRadial(kinds[i]) ? -.7 : -.12), 1), new PartPresentation(deploy)); studio.Label(at + new Vec3d(0, -d * .25, d * .5), kinds[i]);
+                Vector3 min = new(1e9f), max = -min; foreach (var section in PartModels.Create(items[i].Shape).Flatten(deploys[block]).Sections) foreach (var v in section.Mesh.Positions) { min = Vector3.Min(min, v); max = Vector3.Max(max, v); }
+                Vector3 size = max - min, middle = (min + max) / 2; cells.Add((items[i].Label, items[i].Shape, deploys[block], new(middle.X, middle.Y, middle.Z), 1.05 / Math.Max(Math.Max(size.Y, size.X * .8), size.Z * .75)));
+            }
+        int lines = rows * deploys.Length; double extent = Math.Max(lines * 1.5, columns * 1.45 * 9 / 16); double turn = -.62;
+        return new(services, Look(new(0, extent * .20, extent / 2 / Math.Tan(14 * Math.PI / 180) + 1), Vec3d.Zero, 28), new(.075f, .082f, .092f), studio =>
+        {
+            for (int i = 0; i < cells.Count; i++)
+            {
+                int within = i % items.Count, row = within / columns + i / items.Count * rows; var cell = cells[i]; var at = new Vec3d((within % columns - (columns - 1) / 2.0) * 1.45, ((lines - 1) / 2.0 - row) * 1.5, 0);
+                var rotation = QuatD.FromAxisAngle(Vec3d.UnitY, PartModels.IsRadial(cell.Shape.Archetype) || cell.Shape.Depth > 0 ? turn : -.12);
+                studio.Craft.DrawShape(cell.Shape, new WorldTransform(at - rotation.Rotate(cell.Centre) * cell.Scale, rotation, cell.Scale), new PartPresentation(cell.Deploy, Variant: within % 3, Cabin: cell.Shape.Archetype == "Light" ? 1 : 0)); studio.Label(at - new Vec3d(0, .60, 0), cell.Label);
             }
         });
     }
+    private static PartShape Shape(string kind, PartSize size, double height, double depth = 0, double folded = 0, string detail = "")
+    { double d = PartRules.Diameter(size); return new(kind, d, d, height, size, EngineRole.None) { Depth = depth, Folded = folded > 0 ? folded : depth, Detail = detail }; }
+
+    private static readonly (string, PartShape)[] RecoverySheet =
+    [
+        ("parachute S", Shape("Parachute", PartSize.S, .4375) with { Canopy = 8.7 }), ("drogue S", Shape("Parachute", PartSize.S, .4375, detail: "drogue") with { Canopy = 2.7 }), ("side parachute", Shape("Parachute", PartSize.XS, .7, .3) with { Canopy = 7.1 }), ("heat shield M", Shape("HeatShield", PartSize.M, .3)),
+        ("landing leg S", Shape("LandingLeg", PartSize.S, 1.1, .25) with { Foot = (1.1, 1.3) }), ("landing leg M", Shape("LandingLeg", PartSize.M, 2, .4) with { Foot = (2.2, 2.4) }), ("fairing M", Shape("Fairing", PartSize.M, .5) with { Shell = (7.5, 1.7) }),
+    ];
+    private static readonly (string, PartShape)[] ControlSheet =
+    [
+        ("thruster block", Shape("Rcs", PartSize.XS, .22, .16)), ("large thruster block", Shape("Rcs", PartSize.M, .5, .35)), ("reaction wheel S", Shape("ReactionWheel", PartSize.S, .25)), ("probe core S", Shape("Command", PartSize.S, .3)), ("probe core M", Shape("Command", PartSize.M, .4)), ("fin S", Shape("Fins", PartSize.S, 1.1, .75)), ("winglet S", Shape("Fins", PartSize.S, .9, .7, detail: "control")),
+        ("nose cone S", Shape("NoseCone", PartSize.S, 1.375)), ("propellant bay M", Shape("Structural", PartSize.M, .7, detail: "propellant")), ("propellant bottle", Shape("Structural", PartSize.XS, .6, .32, detail: "propellant")), ("truss XS", Shape("Structural", PartSize.XS, 1.2)), ("truss S", Shape("Structural", PartSize.S, 2.4)), ("solid S", Shape("SolidBooster", PartSize.S, 5.2)), ("solid XS short", Shape("SolidBooster", PartSize.XS, 1.35)),
+    ];
+    private static readonly (string, PartShape)[] InstrumentSheet =
+    [
+        ("solar panel", Shape("SolarPanel", PartSize.XS, .6, .04)), ("solar wing", Shape("SolarPanel", PartSize.S, .8, 2.6, .2)), ("battery pack", Shape("Battery", PartSize.XS, .3, .16)), ("battery M", Shape("Battery", PartSize.M, .4)), ("generator", Shape("Battery", PartSize.XS, .7, .35, detail: "generator")), ("whip aerial", Shape("Antenna", PartSize.XS, 1.6, .05)), ("dish", Shape("Antenna", PartSize.S, .9, .9, .3)), ("spotlight", Shape("Light", PartSize.XS, .18, .15)),
+        ("thermometer", Shape("Science", PartSize.XS, .3, .06, detail: "temperature")), ("barometer", Shape("Science", PartSize.XS, .25, .12, detail: "pressure")), ("camera", Shape("Science", PartSize.XS, .35, .3, detail: "imaging")), ("magnetometer", Shape("Science", PartSize.XS, .3, 1.4, .2, "magnetic-field")), ("seismometer", Shape("Science", PartSize.XS, .4, .35, detail: "seismic")), ("spectrometer", Shape("Science", PartSize.XS, .4, .3, detail: "composition")), ("sample kit", Shape("Science", PartSize.XS, .45, .25, detail: "surface-sample")),
+    ];
 
     private static StudioScreen Plumes(GameServices services)
     {
@@ -123,9 +149,11 @@ internal static partial class CaptureScenes
         foreach (string id in new[] { "command-M", "tank-L", "starter-S", "starter-L", "starter-XL", "heavy-M", "heavy-L", "heavy-XL", "vacuum-M", "gear-S", "decoupler-M", "radial-M", "adapter-S-M" })
             yield return new("part-" + id, s => Parts(s, x => [x.Parts[id]], 1.6), Frames: 3);
         yield return new("part-gear-deployed", s => Parts(s, x => [x.Parts["gear-S"]], 2.4, 1, drop: 1.4), Frames: 3);
-        yield return new("parts-future", s => FutureParts(s, 0, PartSize.S), Frames: 3);
-        yield return new("parts-future-open", s => FutureParts(s, 1, PartSize.S), Frames: 3);
-        yield return new("parts-future-L", s => FutureParts(s, .5, PartSize.L), Frames: 3);
+        yield return new("sheet-recovery", s => Sheet(s, RecoverySheet, 7, 0, 1), Frames: 3);
+        yield return new("sheet-opening", s => Sheet(s, RecoverySheet, 7, .3, .6), Frames: 3);
+        yield return new("sheet-control", s => Sheet(s, ControlSheet, 7, 0), Frames: 3);
+        yield return new("sheet-instruments", s => Sheet(s, InstrumentSheet, 8, 0, 1), Frames: 3);
+        yield return new("sheet-catalogue", s => Sheet(s, s.Parts.Parts.Select(p => (p.Id, PartShape.Of(p))).ToArray(), 14, 0), Frames: 3);
         yield return new("plumes", Plumes, Frames: 30);
         yield return new("pad-beauty", s => StageFlight(s, LaunchKind.Pad, 0, null, f => { f.Camera.Distance = 38; f.Camera.Yaw = -.55; f.Camera.Pitch = .02; f.Hud.Visible = false; }), Hold, 6);
         yield return new("pad-close", s => StageFlight(s, LaunchKind.Pad, 0, null, f => { f.Camera.Distance = 13; f.Camera.Yaw = .5; f.Camera.Pitch = .15; f.Hud.Visible = false; }), Hold, 6);
