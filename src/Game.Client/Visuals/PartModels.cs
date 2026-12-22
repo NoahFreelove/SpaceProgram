@@ -68,7 +68,15 @@ internal readonly record struct PartShape(string Archetype, double Bottom, doubl
 
     public PartShape() : this("", 0, 0, 0, PartSize.S, EngineRole.None) { }
     internal static PartShape Of(PartDefinition part) =>
-        new(part.Kind.ToString(), PartRules.Diameter(part.Bottom), PartRules.Diameter(part.Top), PartDimensions.Height(part), part.Bottom > part.Top ? part.Bottom : part.Top, part.Role);
+        new(part.Kind.ToString(), PartRules.Diameter(part.Bottom), PartRules.Diameter(part.Top), PartDimensions.Height(part), part.Bottom > part.Top ? part.Bottom : part.Top, part.Role)
+        {
+            Depth = PartDimensions.IsSurfacePart(part) ? PartDimensions.Depth(part) : 0, Folded = PartDimensions.IsSurfacePart(part) ? PartDimensions.FoldedDepth(part) : 0,
+            Foot = part.Leg is { } leg ? (leg.ReachMeters, leg.DropMeters) : default,
+            Shell = part.Fairing is { } fairing ? (fairing.LengthMeters, PartDimensions.ShellRadius(part)) : default,
+            Canopy = part.Parachute is { } chute ? Math.Sqrt(chute.DragArea / (1.5 * Math.PI)) : 0,
+            Detail = part.Science?.Experiment ?? (part.Fin is { ControlRadians: > 0 } ? "control" : part.Parachute is { FullAltitude: > 5000 } ? "drogue"
+                : part.GeneratorWatts > 0 ? "generator" : part.Kind == PartKind.Structural && part.MonopropellantKg > 0 ? "propellant" : ""),
+        };
 }
 
 /// <summary>Shared finishes. Colours are linear.</summary>
@@ -205,7 +213,7 @@ internal static partial class PartModels
             kit[Finishes.Steel].Lathe([(y0 - .03, shell), (y0 - .03, shell + .03), (y0, shell + .03), (y0, shell)], seg);
             kit[Finishes.Steel].Lathe([(y1, shell), (y1, shell + .03), (y1 + .03, shell + .03), (y1 + .03, shell)], seg);
         }
-        Hatch(kit, _ => shell, h * (s.Size >= PartSize.L ? .22 : .30), Front + 1.32, Math.Min(.26, .16 * d));
+        Hatch(kit, _ => shell, h * (s.Size >= PartSize.L ? .22 : .30), Front + 1.05, Math.Min(.26, .16 * d));
         // Vent and fill valves.
         kit[Finishes.DarkSteel].Bolts(1, h * .80, shell, Math.Min(.045, .03 * d), phase: Front - .92);
         kit[Finishes.Steel].Bolts(1, h * .73, shell, Math.Min(.032, .024 * d), phase: Front - .92);

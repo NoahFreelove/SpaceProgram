@@ -20,7 +20,8 @@ namespace Game.Client.Visuals;
 /// <param name="SkinHeat">0..1 aerodynamic heating of the hull.</param>
 /// <param name="Cabin">Brightness behind the windows and of lamps.</param>
 /// <param name="Variant">Picks among liveries so stacked tanks do not repeat.</param>
-internal readonly record struct PartPresentation(double Deploy, float EngineHeat = 0, float SkinHeat = 0, float Cabin = 0, int Variant = 0);
+/// <param name="Broken">Crushed or burnt out: drawn charred.</param>
+internal readonly record struct PartPresentation(double Deploy, float EngineHeat = 0, float SkinHeat = 0, float Cabin = 0, int Variant = 0, bool Broken = false);
 
 /// <summary>Vehicle meshes, exhaust and thruster jets.</summary>
 internal sealed class CraftVisuals(GameServices services) : IDisposable
@@ -28,7 +29,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     private readonly record struct GpuSection(Mesh Mesh, SurfaceMaterial Material, string? Skin, int Node, SectionGlow Glow);
     private sealed class GpuModel(PartModel source) { internal readonly PartModel Source = source; internal GpuSection[]? Stowed, Deployed, Moving; }
     private sealed class EngineState { internal float Throttle, Heat, Spark, Expansion; internal double Floor; internal EngineReadout Last; internal bool Seen; }
-    private sealed class CraftState { internal float SkinHeat; internal readonly Dictionary<string, EngineState> Engines = new(StringComparer.Ordinal); internal readonly Dictionary<string, double> Open = new(StringComparer.Ordinal); }
+    private sealed class CraftState { internal readonly Dictionary<string, EngineState> Engines = new(StringComparer.Ordinal); internal readonly Dictionary<string, double> Open = new(StringComparer.Ordinal); }
 
     private readonly Dictionary<PartDefinition, GpuModel> _models = [];
     private readonly Dictionary<PartShape, GpuModel> _shapes = [];
@@ -82,7 +83,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
                 var (p, q, scale) = model.Source.Nodes[section.Node - 1](state.Deploy); if (scale <= 0) continue;
                 place = new(transform.Position + transform.Rotation.Rotate(p) * transform.UniformScale, transform.Rotation * q, transform.UniformScale * scale);
             }
-            var material = section.Material;
+            var material = section.Material; if (state.Broken) { var c = material.BaseColor; material = material with { BaseColor = new(c.X * .22f, c.Y * .20f, c.Z * .19f, c.W), Roughness = .9f }; }
             if (section.Skin is { } skin) material = material with { Albedo = Skin(skin, state.Variant) };
             float heat = state.SkinHeat + state.EngineHeat * (section.Glow == SectionGlow.Nozzle ? 1 : section.Skin is "bell:vacuum" ? .42f : section.Skin is "bell:regen" ? .07f : 0);
             if (heat > .004f) material = material with { Heat = Math.Min(heat, 1) };
@@ -92,9 +93,14 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         }
     }
 
-    /// <summary>How many identical parts sit above this one in the list.</summary>
+    /// <summary>How many identical parts sit above this one in its own stack, so strapped-on boosters match each other.</summary>
     private static int Variant(CraftLoadout loadout, int index)
-    { int n = 0; for (int i = 0; i < index; i++) if (ReferenceEquals(loadout.Parts[i].Definition, loadout.Parts[index].Definition)) n++; return n % 3; }
+    {
+        var part = loadout.Parts[index]; Vec3d at = part.Pose.Position; int n = 0;
+        for (int i = 0; i < loadout.Parts.Count; i++)
+        { var other = loadout.Parts[i]; if (!ReferenceEquals(other.Definition, part.Definition)) continue; Vec3d p = other.Pose.Position; if (p.Y > at.Y + .01 && Math.Abs(p.X - at.X) + Math.Abs(p.Z - at.Z) < .01) n++; }
+        return n % 3;
+    }
 
     private static bool HasPart(CraftLoadout loadout, string id)
     { for (int i = 0; i < loadout.Parts.Count; i++) if (loadout.Parts[i].Id == id) return true; return false; }
@@ -121,8 +127,6 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
                 var part = craft.Loadout.Parts[i]; var (open, seconds) = Opening(session, craft, i); bool known = state.Open.TryGetValue(part.Id, out double shown);
                 if (!known || shown != open) state.Open[part.Id] = known && seconds > 0 && dt < 5 ? shown + Math.Clamp(open - shown, -dt / seconds, dt / seconds) : open;
             }
-            float flux = craft == session.Active ? (float)EffectLight.HeatLevel(session.Telemetry.HeatFlux) : 0;
-            state.SkinHeat += (flux - state.SkinHeat) * (1 - MathF.Exp(-step * (flux > state.SkinHeat ? .9f : .35f)));
             foreach (var engine in state.Engines.Values) engine.Seen = false;
             foreach (var readout in craft.Engines.Each())
             {
@@ -142,11 +146,24 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     }
 
     /// <summary>How far open a part is according to the simulation, and how long the model takes to get there; 0 seconds follows at once.</summary>
-    private static (double Open, double Seconds) Opening(FlightSession session, FlightCraft craft, int index) => craft.Loadout.Parts[index].Definition.Kind switch
+    private static (double Open, double Seconds) Opening(FlightSession session, FlightCraft craft, int index)
     {
-        PartKind.LandingGear => (craft.GearDeployed ? 1 : 0, 2.2),
-        _ => (0, 0),
-    };
+        ref readonly var status = ref craft.Loadout.Status[index]; double open = status.Phase == PartPhase.Deployed ? 1 : 0;
+        return craft.Loadout.Parts[index].Definition.Kind switch
+        {
+            PartKind.LandingGear or PartKind.LandingLeg => (craft.GearDeployed && !status.Broken ? 1 : 0, 2.2),
+            // The canopy follows the simulation; a torn or spent one leaves an open, empty can.
+            PartKind.Parachute => (status.Phase switch { PartPhase.Reefed => .03 + .27 * status.Opening, PartPhase.Deployed => .35 + .65 * status.Opening, PartPhase.Lost or PartPhase.Spent => .021, _ => 0 }, 0),
+            PartKind.SolarPanel => (open, 5), PartKind.Fairing => (open, 2.5),
+            // Fragile booms stay folded until the air is gone.
+            PartKind.Antenna or PartKind.Science => (InAir(session.VesselOf(craft)) ? 0 : 1, 3),
+            _ => (0, 0),
+        };
+    }
+    private static bool InAir(Vessel vessel) => vessel.Parent.Atmosphere is { } air && (vessel.Mode == VesselMode.Landed || vessel.Mode == VesselMode.Physics && air.DensityAt(vessel.PhysicsPosition.Length - vessel.Parent.Radius) > 1e-4);
+
+    /// <summary>Visible glow of a hull at a temperature: dull red from about 800 K, white-hot near 1900 K.</summary>
+    internal static float Incandescence(double kelvin) => (float)Math.Clamp((kelvin - 780) / 1150, 0, 1);
 
     /// <summary>0..1 throttle actually shown for an engine, including spool-up and tail-off.</summary>
     internal float ShownThrottle(string vessel, string part) => _states.TryGetValue(vessel, out var s) && s.Engines.TryGetValue(part, out var e) ? e.Throttle : 0;
@@ -160,23 +177,18 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         QuatD orientation = vessel.ParentRelativeAttitude(time).Orientation;
         Vec3d origin = position - orientation.Rotate(vessel.CenterOfMass), relative = position - body.AbsolutePosition(time);
         _states.TryGetValue(craft.VesselName, out var state);
-        float daylight = EffectLight.Daylight(session, body, relative, time), cabin = craft.IsDebris ? 0 : Math.Max(session.Controls.Lights ? 1 : 0, (1 - daylight) * .8f);
+        float daylight = EffectLight.Daylight(session, body, relative, time), cabin = craft.IsDebris || !craft.HasControl ? 0 : Math.Max(session.Controls.Lights ? 1 : 0, (1 - daylight) * .8f); bool lights = craft == session.Active && session.Telemetry.LightsOn;
         double pressure = body.Atmosphere is { } air ? air.DensityAt(relative.Length - body.Radius) / 1.225 : 0;
         var look = new PartPresentation(0, 0, 0, cabin);
-        Vec3d wind = craft == session.Active && session.Telemetry.SurfaceSpeed > 1 ? orientation.Conjugate().Rotate(session.Telemetry.SurfaceVelocity).Normalized() : Vec3d.UnitY;
-        double low = double.MaxValue, high = double.MinValue;
-        foreach (var part in craft.Loadout.Parts.Each()) { double along = Vec3d.Dot(part.Pose.Position, wind); low = Math.Min(low, along); high = Math.Max(high, along); }
         for (int i = 0; i < craft.Loadout.Parts.Count; i++)
         {
-            var part = craft.Loadout.Parts[i]; float heat = 0, skin = 0;
+            var part = craft.Loadout.Parts[i]; ref readonly var status = ref craft.Loadout.Status[i]; float heat = 0;
             if (state is not null && state.Engines.TryGetValue(part.Id, out var engine)) heat = engine.Heat;
-            // Windward parts take the brunt; the ones in the wake stay dark.
-            if (state is { SkinHeat: > .01f }) skin = state.SkinHeat * (float)Math.Pow(high - low < .1 ? 1 : (Vec3d.Dot(part.Pose.Position, wind) - low) / (high - low), 1.6) * .5f;
-            DrawPart(part.Definition, new WorldTransform(origin + orientation.Rotate(part.Pose.Position), orientation * part.Pose.Orientation, 1), look with { Deploy = state is not null && state.Open.TryGetValue(part.Id, out double open) ? open : Opening(session, craft, i).Open, EngineHeat = heat, SkinHeat = skin, Variant = Variant(craft.Loadout, i) });
+            DrawPart(part.Definition, new WorldTransform(origin + orientation.Rotate(part.Pose.Position), orientation * part.Pose.Orientation, 1), look with { Deploy = state is not null && state.Open.TryGetValue(part.Id, out double open) ? open : Opening(session, craft, i).Open, EngineHeat = heat, SkinHeat = Incandescence(status.TemperatureK), Variant = Variant(craft.Loadout, i), Broken = status.Broken, Cabin = part.Definition.Light is not null ? lights ? 1 : 0 : cabin });
         }
         if (state is not null) DrawExhaust(session, craft, state, origin, orientation, pressure, body, relative, time);
-        if (!craft.IsDebris && session.Controls.Rcs) DrawThrusters(session, craft, vessel, origin, orientation);
-        if (!craft.IsDebris && session.Controls.Lights) DrawRunningLights(craft, origin, orientation, time);
+        DrawThrusters(craft, origin, orientation);
+        if (craft == session.Active && session.Controls.Lights && craft.HasControl) DrawRunningLights(craft, origin, orientation, time, lights);
     }
 
     internal static PlumeStyle StyleOf(PartDefinition engine) => engine.Kind.ToString() == "SolidBooster" ? PlumeStyle.Solid : engine.Role switch
@@ -213,51 +225,45 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     {
         if (part.Kind != PartKind.Engine)
         { services.Renderer.DrawPlume(new PlumeInstance(origin, exhaust, (float)(PartRules.Diameter(part.Bottom) * .32), throttle, expansion, style.Core, seed), style); return; }
-        var bells = EngineLayout.Of(part);
+        var bells = EngineLayout.Of(part); double spread = 0; foreach (var bell in bells) spread = Math.Max(spread, Math.Sqrt(bell.X * bell.X + bell.Z * bell.Z) + bell.ExitRadius);
+        bool merges = bells.Count > 1 && !(style.Floor > 0 && style.Floor < spread * 3); var single = merges ? style with { Length = style.Length * .34f } : style;
         for (int i = 0; i < bells.Count; i++)
-            services.Renderer.DrawPlume(new PlumeInstance(origin + orientation.Rotate(new Vec3d(bells[i].X, 0, bells[i].Z)), exhaust, (float)bells[i].ExitRadius * .94f, throttle, expansion, style.Core, seed + i * 131), style);
-        if (bells.Count == 1) return;
-        // A cluster's jets merge a little way down into one broad flame.
-        double spread = 0; foreach (var bell in bells) spread = Math.Max(spread, Math.Sqrt(bell.X * bell.X + bell.Z * bell.Z) + bell.ExitRadius);
-        if (style.Floor > 0 && style.Floor < spread * 3) return;
-        var merged = style with { Core = style.Core * .42f, Edge = style.Edge * .55f, Diamonds = 0, Length = 19, Soot = style.Soot * .5f, Floor = style.Floor > 0 ? style.Floor - (float)(spread * 1.6) : 0 };
-        services.Renderer.DrawPlume(new PlumeInstance(origin + exhaust * (spread * 1.6), exhaust, (float)(spread * .72), throttle, expansion, merged.Core, seed + 977), merged);
+            services.Renderer.DrawPlume(new PlumeInstance(origin + orientation.Rotate(new Vec3d(bells[i].X, 0, bells[i].Z)), exhaust, (float)bells[i].ExitRadius * .94f, throttle, expansion, style.Core, seed + i * 131), single);
+        if (!merges) return;
+        // A cluster's jets merge a little way down into one broad flame with its own train of shock cells.
+        var merged = style with { Core = style.Core * .60f, Edge = style.Edge * .60f, Length = 23, Soot = style.Soot * .5f, Floor = style.Floor > 0 ? style.Floor - (float)(spread * 1.1) : 0 };
+        services.Renderer.DrawPlume(new PlumeInstance(origin + exhaust * (spread * 1.1), exhaust, (float)(spread * .72), throttle, expansion, merged.Core, seed + 977), merged);
     }
 
-    /// <summary>Attitude jets that would actually produce the commanded torque or translation.</summary>
-    private void DrawThrusters(FlightSession session, FlightCraft craft, Vessel vessel, in Vec3d origin, in QuatD orientation)
+    /// <summary>Gas from the bells of each firing thruster block that point the right way.</summary>
+    private void DrawThrusters(FlightCraft craft, in Vec3d origin, in QuatD orientation)
     {
-        Vec3d push = session.Controls.Translate, torque = vessel.ControlTorque;
-        double inertia = vessel.Inertia is { } tensor ? Math.Max(tensor.Ixx, tensor.Izz) : 1;
-        bool turning = torque.Length / inertia > .004, moving = push.Length > .05; if (!turning && !moving) return;
-        if (turning) torque = torque.Normalized();
-        foreach (var part in craft.Loadout.Parts.Each())
+        foreach (var jet in craft.Jets.Each())
         {
-            string kind = part.Definition.Kind.ToString(); if (kind is not ("Command" or "Rcs")) continue;
-            double d = PartRules.Diameter(part.Definition.Bottom), h = PartDimensions.Height(part.Definition), y = kind == "Rcs" ? h / 2 : .205 * h;
-            for (int i = 0; i < 4; i++)
+            var shape = PartShape.Of(jet.Part.Definition); QuatD mount = jet.Part.Pose.Orientation; Vec3d gas = -mount.Conjugate().Rotate(jet.Direction);
+            for (int i = 0; i < 5; i++)
             {
-                double a = Math.PI / 4 + i * Math.PI / 2; Vec3d radial = new(Math.Cos(a), 0, Math.Sin(a)), side = new(-Math.Sin(a), 0, Math.Cos(a));
-                Vec3d at = part.Pose.Position + part.Pose.Orientation.Rotate(radial * (d * .5) + Vec3d.UnitY * y), arm = at - vessel.CenterOfMass;
-                for (int j = 0; j < 4; j++)
-                {
-                    Vec3d jet = part.Pose.Orientation.Rotate(j switch { 0 => Vec3d.UnitY, 1 => -Vec3d.UnitY, 2 => side, _ => -side }), effect = Vec3d.Cross(arm, -jet);
-                    bool fires = moving && Vec3d.Dot(-jet, push) > .4 || turning && effect.Length > .05 && Vec3d.Dot(effect.Normalized(), torque) > .55;
-                    if (!fires) continue;
-                    Vec3d direction = orientation.Rotate((jet + part.Pose.Orientation.Rotate(radial) * .2).Normalized());
-                    services.Renderer.DrawPlume(new PlumeInstance(origin + orientation.Rotate(at + jet * (.05 * d)), direction, (float)Math.Min(.05, .035 * d), .8f, .8f, Vector3.One, i * 7 + j), PlumeStyle.ColdGas with { Length = 26 });
-                }
+                Vec3d bell = i switch { 0 => Vec3d.UnitY, 1 => -Vec3d.UnitY, 2 => Vec3d.UnitZ, 3 => -Vec3d.UnitZ, _ => Vec3d.UnitX }; double share = Vec3d.Dot(bell, gas) * jet.Strength; if (share < .12) continue;
+                Vec3d at = new Vec3d(shape.Depth * (i == 4 ? .8 : .45), shape.Height / 2, 0) + bell * (i == 4 ? 0 : shape.Height * .42), aim = (bell + Vec3d.UnitX * (i == 4 ? 0 : .18)).Normalized();
+                services.Renderer.DrawPlume(new PlumeInstance(origin + orientation.Rotate(jet.Part.Pose.Position + mount.Rotate(at)), orientation.Rotate(mount.Rotate(aim)), (float)(shape.Height * .11), (float)Math.Clamp(.35 + share, 0, 1), .8f, Vector3.One, jet.Part.Index * 7 + i), PlumeStyle.ColdGas with { Length = 26 });
             }
         }
     }
 
-    private void DrawRunningLights(FlightCraft craft, in Vec3d origin, in QuatD orientation, double time)
+    private void DrawRunningLights(FlightCraft craft, in Vec3d origin, in QuatD orientation, double time, bool powered)
     {
         double height = craft.Loadout.HeightMeters; var top = craft.Loadout.Parts[0]; double r = PartRules.Diameter(top.Definition.Bottom) / 2, y = top.Pose.Position.Y;
         void Lamp(Vec3d at, Vector3 color, float size)
         { services.Renderer.DrawSprite(new Sprite(at, size, new Vector4(color, 1), 5, 0, SpriteShape.Flare), SpriteBlend.Additive); }
         Lamp(origin + orientation.Rotate(new Vec3d(r * 1.03, y, 0)), new(.2f, 3.2f, .6f), .35f); Lamp(origin + orientation.Rotate(new Vec3d(-r * 1.03, y, 0)), new(3.6f, .2f, .12f), .35f);
         double phase = time / 1.2 - Math.Floor(time / 1.2); if (phase < .08) Lamp(origin + orientation.Rotate(new Vec3d(0, height + .05, 0)), new(8, 8, 9), 1.2f);
+        if (!powered) return;
+        foreach (var part in craft.Loadout.Parts.Each())
+        {
+            if (part.Definition.Light is not { } lamp || craft.Loadout.Status[part.Index].Broken) continue; QuatD mount = orientation * part.Pose.Orientation;
+            Vec3d bulb = origin + orientation.Rotate(part.Pose.Position) + mount.Rotate(new Vec3d(PartDimensions.Depth(part.Definition), PartDimensions.Height(part.Definition) / 2, 0)); var color = lamp.Color is { Length: >= 3 } c ? new Vector3((float)c[0], (float)c[1], (float)c[2]) : new Vector3(1, .95f, .86f);
+            Lamp(bulb, color * 4, .6f); EffectLight.Add(services.Renderer, bulb + mount.Rotate(Vec3d.UnitX) * 4, color * .55f, (float)Math.Min(lamp.RangeMeters, 70)); // stands in for a beam
+        }
     }
 
     public void Dispose()
@@ -296,6 +302,11 @@ internal static class EffectLight
         return color * (.02f + .98f * day);
     }
 
-    /// <summary>Maps the engine's heat-flux proxy to 0..1: a normal ascent stays near zero, an orbital entry saturates.</summary>
-    internal static double HeatLevel(double flux) { double t = Math.Clamp((Math.Log10(Math.Max(flux, 1)) - 8.15) / .75, 0, 1); return t * t * (3 - 2 * t); }
+    /// <summary>0..1 strength of the glowing shock ahead of a craft. Flux alone would also light up a brisk climb
+    /// through thick air; ionisation needs entry speeds.</summary>
+    internal static double HeatLevel(double flux, double speed)
+    {
+        double t = Math.Clamp((Math.Log10(Math.Max(flux, 1)) - 8.1) / .72, 0, 1), fast = Math.Clamp((speed - 1350) / 550, 0, 1);
+        return t * t * (3 - 2 * t) * (fast * fast * (3 - 2 * fast));
+    }
 }

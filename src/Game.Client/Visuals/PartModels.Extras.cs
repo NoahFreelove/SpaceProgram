@@ -41,7 +41,7 @@ internal static partial class PartModels
         }
 
         bool drogue = s.Detail == "drogue"; double canopy = s.Canopy > 0 ? s.Canopy : Math.Max(4.2, 6.5 * d), riser = canopy * (drogue ? 3 : 1.55); int gores = drogue ? 16 : 24;
-        kit.AddNode(p => { double open = Ease((p - .35) / .65), streamer = Ease(p / .3); return (new Vec3d(x, neck, 0), QuatD.Identity, p <= .02 ? 0 : .10 + .12 * streamer + .78 * open); });
+        kit.AddNode(p => { double open = Ease((p - .35) / .65), streamer = Ease(p / .3); return (new Vec3d(x, neck, 0), QuatD.Identity, p <= .025 ? 0 : .10 + .12 * streamer + .78 * open); });
         double Radius(double t) => canopy * Math.Sin(Math.Min(1, t) * Math.PI * .56);
         double Rise(double t) => riser + canopy * .78 * Math.Cos(t * Math.PI * .5);
         const int rows = 10;
