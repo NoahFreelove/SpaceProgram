@@ -24,10 +24,11 @@ internal sealed class SitePlan(Func<double, double, double> groundHeight)
     private static void In(MeshKit kit, Matrix4x4 frame, Action<MeshKit> draw) { var saved = kit.Frame; kit.Frame = frame * saved; draw(kit); kit.Frame = saved; }
     private static Matrix4x4 Place(double x, double y, double z, double yaw = 0) => Matrix4x4.CreateRotationY((float)yaw) * Matrix4x4.CreateTranslation(V(x, y, z));
 
-    internal void Compose()
+    /// <param name="fromAssemblyHall">Leaves out the shell of the assembly building, for looking at the site from inside it.</param>
+    internal void Compose(bool fromAssemblyHall = false)
     {
         Large = Core; Pad(); LightPoles(); WaterTower();
-        Large = Campus; Crawlerway(); AssemblyBuilding(); ControlCentre(); Offices(); TankFarm(); Runway(); Dishes(); Roads(); Fence(); Planting();
+        Large = Campus; Crawlerway(); if (fromAssemblyHall) Occupy(-90, -870, 120, -630); else AssemblyBuilding(); ControlCentre(); Offices(); TankFarm(); Runway(); Dishes(); Roads(); Fence(); Planting();
     }
 
     // ---- surfaces -----------------------------------------------------------

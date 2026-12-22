@@ -96,14 +96,14 @@ public static class DesignCompiler
             var cut = new List<string>(); var arm = new List<string>(); var deploy = new List<string>();
             foreach (string item in stages[i])
             {
-                if (!copies.TryGetValue(item, out var ids)) { if (design.Find(item) is null) Warn("stage-unknown", $"Stage {i + 1} mentions a part that is no longer on the craft."); continue; }
+                if (!copies.TryGetValue(item, out var ids)) { if (design.Find(item) is null) Warn("stage-unknown", "A stage still lists a part that is no longer on the craft."); continue; }
                 var d = definitions[item];
                 if (!CanStage(d)) { Warn("stage-useless", $"{d.Name} does nothing when staged.", item); continue; }
                 if (!staged.Add(item)) { Warn("stage-duplicate", $"{d.Name} is in more than one stage; only the first counts.", item); continue; }
                 (d.IsSeparator ? cut : d.HasEngine ? arm : deploy).AddRange(ids);
             }
             cut.RemoveAll(id => instanceOf[id].Attachment is null);
-            if (cut.Count + arm.Count + deploy.Count == 0) { if (design.Stages is not null) Warn("stage-empty", $"Stage {i + 1} is empty."); continue; }
+            if (cut.Count + arm.Count + deploy.Count == 0) { if (design.Stages is not null) Warn("stage-empty", "One stage is empty and will be skipped."); continue; }
             definitionsOfStages.Add(new($"stage-{i + 1}", cut, arm) { DeployInstanceIds = deploy.Count > 0 ? deploy : null });
         }
         foreach (var p in tree.Where(p => CanStage(definitions[p.Id]) && !staged.Contains(p.Id)))
@@ -223,14 +223,30 @@ public static class DesignCompiler
         for (int i = 0; i < a.Blueprint.Stages.Count - 1; i++)
             if (a.Blueprint.Stages[i].SeparatorInstanceIds.Count > 0 && a.Blueprint.Stages[i].ArmEngineGroupIds.Count == 0 &&
                 a.Blueprint.Stages.Skip(i + 1).SelectMany(s => s.ArmEngineGroupIds).Any(e => a.Blueprint.Stages[i].SeparatorInstanceIds.Any(c => IsUnder(a, e, c))))
-                Add(IssueSeverity.Warning, "stage-order", $"Stage {i + 1} drops an engine that a later stage is meant to light.");
-        var aero = new AeroGeometry(a); var mass = a.ComputeMass(a.CreateInitialState()); double margin = aero.StabilityMargin(mass.CenterOfMass.Y);
-        if (defs.Any(d => d.HasEngine) && margin < -.02 * aero.Length)
-            Add(IssueSeverity.Info, "unstable", "The centre of pressure is ahead of the centre of mass, so it wants to fly backwards. Fins at the bottom fix that; careful steering hides it.");
+                Add(IssueSeverity.Warning, "stage-order", $"Stage {a.Blueprint.Stages.Count - 1 - i} drops an engine that a later stage is meant to light.");
+        if (AscentStability.Of(a, gravity) is { Manner: not AscentManner.Steady } nose) Balance(a, nose, nodeOf, Add);
+        var aero = new AeroGeometry(a);
         foreach (var (x, y) in Overlaps(a).Select(o => (nodeOf[a.Blueprint.Parts[o.A].Id], nodeOf[a.Blueprint.Parts[o.B].Id])).Distinct().Take(4))
             Add(IssueSeverity.Warning, "overlap", $"{definitions[x].Name} overlaps {definitions[y].Name}.", x);
         foreach (var f in a.Blueprint.Parts.Where(p => definitions[nodeOf[p.Id]].Fairing is not null))
             if (aero.Protruding(a.IndexOf(f.Id)) is { } stick) Add(IssueSeverity.Warning, "fairing-too-small", $"{definitions[nodeOf[a.Blueprint.Parts[stick].Id]].Name} does not fit inside the fairing.", nodeOf[f.Id]);
+    }
+
+    private static void Balance(CraftAssembly a, AscentStability nose, Dictionary<string, string> nodeOf, Action<IssueSeverity, string, string, string?> add)
+    {
+        var stages = a.Blueprint.Stages;
+        // Whatever left before that moment took its fins along, so the advice belongs to the stage that is flying then.
+        bool later = nose.Stage >= 0 && stages.Take(nose.Stage).Any(s => s.ArmEngineGroupIds.Count > 0);
+        string? engine = nose.Stage < 0 ? null : stages[nose.Stage].ArmEngineGroupIds.Select(id => nodeOf[id]).FirstOrDefault();
+        string number = $"stage {stages.Count - 1 - nose.Stage}";
+        if (nose.Manner == AscentManner.Steered)
+            add(IssueSeverity.Info, "nose-heavy", $"The air pushes the nose aside{(later ? " in " + number : "")}. The engines can hold it; steer gently and do not "
+                + "throttle back low down.", engine);
+        else if (later)
+            add(IssueSeverity.Warning, "unstable", $"Once {number} flies on its own, a small slip in thick air turns it around. Give that stage fins too, or stage higher up.", engine);
+        else
+            add(IssueSeverity.Warning, "unstable", "A small slip in thick air turns it around: the centre of pressure is ahead of the centre of mass. Larger fins at "
+                + "the bottom fix that.", engine);
     }
 
     private static bool IsUnder(CraftAssembly a, string part, string ancestor)

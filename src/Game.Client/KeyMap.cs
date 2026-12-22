@@ -12,11 +12,19 @@ internal enum GameAction
     ToggleSas, ToggleRcs, ToggleGear, ToggleLights, CycleSpeedFrame,
     TranslateForward, TranslateBack, TranslateUp, TranslateDown, TranslateLeft, TranslateRight,
     ToggleMap, NextFocus, WarpUp, WarpDown, WarpStop, Pause, QuickSave, QuickLoad, ToggleHud, Help, Fullscreen,
+    HangarUndo, HangarRedo, HangarSave, HangarOpen, HangarNew, HangarSearch, HangarDelete, HangarSymmetry, HangarAngleSnap, HangarFrame,
+    HangarTurnLeft, HangarTurnRight, HangarRaise, HangarLower,
     DeployParachutes, ToggleSolarPanels, FineControl, PreviousCraft, NextCraft, PartList, FlightLog,
 }
 
 /// <param name="Group">Heading in the settings and help screens.</param>
-internal sealed record ActionInfo(GameAction Action, string Group, string Name, Key Default);
+internal sealed record ActionInfo(GameAction Action, string Group, string Name, Key Default)
+{
+    /// <summary>Works in the hangar only. Flight and hangar never listen together, so they may share keys.</summary>
+    internal bool Hangar { get; init; }
+    /// <summary>Pressed together with Ctrl.</summary>
+    internal bool Ctrl { get; init; }
+}
 
 /// <summary>Key bindings. Screens ask for actions, never for keys, so everything can be rebound.
 /// Only differences from the defaults are saved.</summary>
@@ -40,7 +48,15 @@ internal sealed class KeyMap
         new(GameAction.PreviousCraft, "Map and time", "Previous craft", Key.LeftBracket), new(GameAction.NextCraft, "Map and time", "Next craft", Key.RightBracket),
         new(GameAction.FlightLog, "Game", "Flight summary", Key.F3), new(GameAction.QuickSave, "Game", "Quicksave", Key.F5), new(GameAction.QuickLoad, "Game", "Quickload", Key.F9), new(GameAction.Help, "Game", "Controls help", Key.F1),
         new(GameAction.ToggleHud, "Game", "Hide instruments", Key.F2), new(GameAction.Fullscreen, "Game", "Fullscreen", Key.F11),
+        new(GameAction.HangarSymmetry, HangarGroup, "Symmetry (with Shift: fewer)", Key.X) { Hangar = true }, new(GameAction.HangarAngleSnap, HangarGroup, "Snap to steps", Key.C) { Hangar = true },
+        new(GameAction.HangarTurnLeft, HangarGroup, "Turn part or view left", Key.Q) { Hangar = true }, new(GameAction.HangarTurnRight, HangarGroup, "Turn part or view right", Key.E) { Hangar = true },
+        new(GameAction.HangarRaise, HangarGroup, "Raise part or view", Key.W) { Hangar = true }, new(GameAction.HangarLower, HangarGroup, "Lower part or view", Key.S) { Hangar = true },
+        new(GameAction.HangarFrame, HangarGroup, "Show the whole craft", Key.F) { Hangar = true }, new(GameAction.HangarDelete, HangarGroup, "Throw away", Key.Delete) { Hangar = true },
+        new(GameAction.HangarUndo, HangarGroup, "Undo", Key.Z) { Hangar = true, Ctrl = true }, new(GameAction.HangarRedo, HangarGroup, "Redo", Key.Y) { Hangar = true, Ctrl = true },
+        new(GameAction.HangarSave, HangarGroup, "Save craft", Key.S) { Hangar = true, Ctrl = true }, new(GameAction.HangarOpen, HangarGroup, "Open craft", Key.O) { Hangar = true, Ctrl = true },
+        new(GameAction.HangarNew, HangarGroup, "New craft", Key.N) { Hangar = true, Ctrl = true }, new(GameAction.HangarSearch, HangarGroup, "Search the shelf", Key.F) { Hangar = true, Ctrl = true },
     ];
+    internal const string HangarGroup = "Hangar";
     /// <summary>Escape always opens and closes menus, so it cannot be assigned.</summary>
     internal static bool Bindable(Key key) => key is not (Key.Escape or Key.Unknown);
 
@@ -54,12 +70,17 @@ internal sealed class KeyMap
     }
 
     internal Key this[GameAction action] => _keys[action];
-    internal string NameOf(GameAction action) => NameOf(_keys[action]);
+    internal string NameOf(GameAction action) => (Info(action).Ctrl ? "Ctrl+" : "") + NameOf(_keys[action]);
+    private static ActionInfo Info(GameAction action) => Actions.First(a => a.Action == action);
     /// <summary>What a key press means, or null. When two actions share a key the first in <see cref="Actions"/> wins.</summary>
-    internal GameAction? ActionFor(Key key) { foreach (var a in Actions) if (_keys[a.Action] == key) return a.Action; return null; }
+    internal GameAction? ActionFor(Key key) { foreach (var a in Actions) if (!a.Hangar && _keys[a.Action] == key) return a.Action; return null; }
+    /// <summary>The same in the hangar, where some actions want Ctrl held as well.</summary>
+    internal GameAction? HangarActionFor(Key key, bool ctrl)
+    { foreach (var a in Actions) if (a.Hangar && a.Ctrl == ctrl && _keys[a.Action] == key) return a.Action; return null; }
     /// <summary>Other actions on the same key.</summary>
-    internal IReadOnlyList<ActionInfo> ConflictsWith(GameAction action) => Actions.Where(a => a.Action != action && _keys[a.Action] == _keys[action]).ToArray();
-    internal bool HasConflicts => _keys.Values.Distinct().Count() != _keys.Count;
+    internal IReadOnlyList<ActionInfo> ConflictsWith(GameAction action) => 
+        Actions.Where(a => a.Action != action && _keys[a.Action] == _keys[action] && (a.Hangar, a.Ctrl) == (Info(action).Hangar, Info(action).Ctrl)).ToArray();
+    internal bool HasConflicts => Actions.Any(a => ConflictsWith(a.Action).Count > 0);
 
     internal void Bind(GameAction action, Key key)
     {

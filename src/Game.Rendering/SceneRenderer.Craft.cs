@@ -60,6 +60,12 @@ public sealed partial class SceneRenderer
 
     private void RenderEnvironment()
     {
+        var room = _view.Room; _surroundings.Set("uRoomLamps", room is null ? Vector4.Zero : new Vector4(room.Lamps, 1));
+        if (room is not null)
+        {
+            _surroundings.Set("uRoomCeiling", room.Ceiling); _surroundings.Set("uRoomWalls", room.Walls); _surroundings.Set("uRoomFloor", room.Floor);
+            _surroundings.Set("uRoomDaylight", room.Daylight); _surroundings.Set("uRoomOpening", new Vector4(room.Opening, room.OpeningHalfWidth));
+        }
         BindBody(_host); _surroundings.Set("uGroundReflect", _host is null ? Vector3.Zero : MeanColor(_host.Look, _host.Altitude)); _surroundings.Use(); _environment.BindImage(0);
         _gl.DispatchCompute((uint)_environment.Width / 8, (uint)_environment.Width / 8, 6); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.TextureUpdateBarrierBit | MemoryBarrierMask.FramebufferBarrierBit); _environment.GenerateMipmaps();
     }

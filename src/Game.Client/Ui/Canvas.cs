@@ -65,6 +65,8 @@ internal readonly unsafe struct Canvas
     internal void EndClip() => _list.PopClipRect();
     /// <summary>A rectangle painted by a shader registered with <see cref="UiHost.Register"/>; UV runs 0..1.</summary>
     internal void Material(nint material, Vector2 min, Vector2 max) => _list.AddImage(material, min, max);
+    /// <summary>Draws a picture made with <see cref="UiHost.CreateImage"/>.</summary>
+    internal void Image(nint image, Vector2 min, Vector2 max, uint tint = uint.MaxValue) => _list.AddImage(image, min, max, Vector2.Zero, Vector2.One, tint);
     private static float Weight(float thickness) => Math.Max(Pixel, thickness);
 
     // ---- text -----------------------------------------------------------

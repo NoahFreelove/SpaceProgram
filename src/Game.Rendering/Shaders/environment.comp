@@ -3,6 +3,23 @@
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(rgba16f, binding = 0) writeonly uniform imageCube uTarget;
 uniform vec3 uGroundReflect;   // brightness of the surface below including cloud
+// An enclosed hall instead of a sky: see RoomLight. Lamps with a zero w mean outdoors.
+uniform vec4 uRoomLamps;
+uniform vec3 uRoomCeiling;
+uniform vec3 uRoomWalls;
+uniform vec3 uRoomFloor;
+uniform vec3 uRoomDaylight;
+uniform vec4 uRoomOpening;     // direction, half width as an angle
+vec3 room(vec3 d) {
+    vec3 color = mix(uRoomFloor, uRoomWalls, smoothstep(-0.55, 0.02, d.y)); color = mix(color, uRoomCeiling, smoothstep(0.35, 0.85, d.y));
+    if (d.y > 0.2) {                       // rows of strip lights
+        vec2 p = d.xz / d.y; float row = 1.0 - smoothstep(0.05, 0.11, abs(fract(p.x * 1.6) - 0.5)), gap = smoothstep(0.08, 0.16, abs(fract(p.y * 0.9) - 0.5));
+        color += uRoomLamps.rgb * row * gap * smoothstep(0.2, 0.45, d.y);
+    }
+    float aside = acos(clamp(dot(normalize(d.xz + 1e-5), normalize(uRoomOpening.xz)), -1.0, 1.0));
+    float open = (1.0 - smoothstep(uRoomOpening.w * 0.92, uRoomOpening.w * 1.05, aside)) * smoothstep(-0.02, 0.03, d.y) * (1.0 - smoothstep(0.80, 0.88, d.y));
+    return mix(color, uRoomDaylight, open);
+}
 vec3 faceDirection(ivec3 p, float size) {
     vec2 c = (vec2(p.xy) + 0.5) / size * 2.0 - 1.0;
     switch (p.z) { case 0: return normalize(vec3(1, -c.y, -c.x)); case 1: return normalize(vec3(-1, -c.y, c.x)); case 2: return normalize(vec3(c.x, 1, c.y));
@@ -10,6 +27,7 @@ vec3 faceDirection(ivec3 p, float size) {
 }
 void main() {
     ivec3 cell = ivec3(gl_GlobalInvocationID); vec3 d = faceDirection(cell, float(imageSize(uTarget).x)), origin = -uCenter.xyz, color = uAmbient.rgb * 0.5;
+    if (uRoomLamps.w > 0.0) { imageStore(uTarget, cell, vec4(room(d), 1.0)); return; }
     // Never below ground, or the whole lower hemisphere would vanish.
     float r = length(origin); if (r < uCenter.w + 0.002) origin *= (uCenter.w + 0.002) / max(r, 1e-6);
     vec2 ground = hitSphere(origin, d, uCenter.w), air = hasAir() ? hitSphere(origin, d, uLight.w) : vec2(0.0); bool hit = uCenter.w > 0.0 && ground.y >= ground.x && ground.x > 0.0;

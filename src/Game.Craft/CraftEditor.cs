@@ -24,10 +24,10 @@ public sealed record CraftStats(double MassKg, double DryMassKg, double Cost, in
 /// An editing session on one <see cref="CraftDesign"/>. Every operation either replaces <see cref="Design"/> and
 /// can be undone, or leaves it alone and says why. Nothing here throws for ordinary mistakes.
 /// </summary>
-public sealed class CraftEditor
+public sealed partial class CraftEditor
 {
     private readonly IPartSource _parts; private readonly List<CraftDesign> _undo = [], _redo = [];
-    private CompiledDesign? _compiled; private CraftStats? _stats;
+    private CompiledDesign? _compiled; private CraftStats? _stats; private AscentStability? _ascent;
 
     public CraftEditor(IPartSource parts, CraftDesign? design = null, double surfaceGravity = 9.80665)
     { _parts = parts; Design = design ?? CraftDesign.Empty(); SurfaceGravity = surfaceGravity; }
@@ -42,7 +42,13 @@ public sealed class CraftEditor
     /// <summary>Null until there is something that can be measured.</summary>
     public CraftStats? Stats => _stats ??= Compiled.Assembly is { } a ? Measure(a, SurfaceGravity) : null;
 
-    private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; }
+    /// <summary>The number the flight display gives a stage: it counts down to 0 for the last one. Null for an empty stage, which flight leaves out.</summary>
+    public int? StageNumber(int index) => Stages[index].Count == 0 ? null : Stages.Skip(index + 1).Count(s => s.Count > 0);
+
+    /// <summary>How it keeps its nose forward in the air; null when it does not get that far.</summary>
+    public AscentStability? Ascent => _ascent ??= Compiled.Assembly is { } a ? AscentStability.Of(a, SurfaceGravity) : null;
+
+    private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; _ascent = null; }
     private EditResult Commit(CraftDesign design, string? id = null) { _undo.Add(Design); _redo.Clear(); Set(design); return new(true, "", id); }
     private static EditResult Refuse(string why) => new(false, why);
     public bool Undo() { if (_undo.Count == 0) return false; _redo.Add(Design); Set(_undo[^1]); _undo.RemoveAt(_undo.Count - 1); return true; }
@@ -59,12 +65,18 @@ public sealed class CraftEditor
     {
         if (branch.Count == 0) return Refuse("There is nothing to attach.");
         if (Check(branch[0].Part, where, null) is { } why) return Refuse(why);
+        var design = Joined(branch, where, out string id);
+        return Commit(design, id);
+    }
+
+    private CraftDesign Joined(IReadOnlyList<DesignPart> branch, Placement where, out string id)
+    {
         var names = new Dictionary<string, string>(StringComparer.Ordinal); var used = Design.Parts.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var p in branch) { string name = Unused(p.Id, used); used.Add(name); names[p.Id] = name; }
         var added = branch.Select((p, i) => i == 0 ? Placed(p with { Id = names[p.Id] }, where) : p with { Id = names[p.Id], Parent = p.Parent is not null && names.TryGetValue(p.Parent, out var q) ? q : names[branch[0].Id] }).ToArray();
         var design = Design with { Parts = [.. Design.Parts, .. added] };
         foreach (var p in added) design = Restage(design, p.Id);
-        return Commit(design, added[0].Id);
+        id = added[0].Id; return design;
     }
 
     /// <summary>Removes a part and everything attached to it.</summary>

@@ -80,7 +80,9 @@ public class FlightRulesTests
     [Fact]
     public void FlyingSidewaysAtSpeedBreaksALongRocket()
     {
-        var (f, log) = Fly(Catalog.Build(Stock("lunar-ferry"))); f.Stage(); f.Controls.Throttle = 1;
+        // As delivered its fins keep it straight whatever the stick says, so they stay at home.
+        var ferry = Stock("lunar-ferry"); ferry = ferry with { Parts = ferry.Parts.Where(p => !p.Part.StartsWith("fin-", StringComparison.Ordinal)).ToArray() };
+        var (f, log) = Fly(Catalog.Build(ferry)); f.Stage(); f.Controls.Throttle = 1;
         while (f.Telemetry.DynamicPressure < 14000) f.Tick();
         Assert.Equal(HullCondition.Intact, f.Active.Condition); int pieces = f.Crafts.Count;
         f.Controls.Sas = SasMode.Off; for (int i = 0; i < 1500 && !Has(log, FlightEventKind.StructuralFailure); i++) { f.Controls.Yaw = 1; f.Tick(); }

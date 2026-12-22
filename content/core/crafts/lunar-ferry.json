@@ -27,7 +27,8 @@
     {"id": "strap-tank", "part": "tank-M-long", "parent": "hold", "at": "Side"},
     {"id": "strap-nose", "part": "nose-M", "parent": "strap-tank", "at": "Top"},
     {"id": "strap-engine", "part": "heavy-M", "parent": "strap-tank"},
-    {"id": "fins", "part": "fin-L", "parent": "strap-tank", "at": "Side", "angle": 90, "height": 1.9, "symmetry": 2}
+    {"id": "fins", "part": "fin-M", "parent": "strap-tank", "at": "Side", "angle": 90, "height": 1.2, "symmetry": 2},
+    {"id": "core-fins", "part": "fin-L", "parent": "core-tank", "at": "Side", "angle": 45, "height": 1.9, "symmetry": 4}
   ],
   "stages": [
     ["strap-engine"],
