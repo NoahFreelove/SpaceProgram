@@ -41,7 +41,7 @@ public sealed partial class SceneRenderer : IDisposable
         _gl = gl; _timers = new(gl); Width = Math.Max(1, framebufferWidth); Height = Math.Max(1, framebufferHeight);
         gl.ClipControl(ClipControlOrigin.LowerLeft, ClipControlDepth.ZeroToOne);
         gl.Enable(EnableCap.TextureCubeMapSeamless); gl.Enable(EnableCap.ProgramPointSize); gl.FrontFace(FrontFaceDirection.Ccw); gl.CullFace(TriangleFace.Back);
-        CreateFrameResources(); CreateWorldResources(); CreateCraftResources(); CreateLineResources(); CreateTargets();
+        CreateFrameResources(); CreateWorldResources(); CreateCraftResources(); CreateLineResources(); CreateTargets(); InitPlumes(); InitSprites();
         _viewMatrix = _projection = _viewProjection = Matrix4x4.Identity;
         ResetState(); gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
     }
@@ -166,6 +166,6 @@ public sealed partial class SceneRenderer : IDisposable
 
     public void Dispose()
     {
-        DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
+        DisposePlumes(); DisposeSprites(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
     }
 }

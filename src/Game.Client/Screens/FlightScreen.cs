@@ -51,7 +51,7 @@ internal sealed class FlightScreen : IScreen
             double throttle = Axis(GameAction.ThrottleUp, GameAction.ThrottleDown);
             if (throttle != 0) c.Throttle = Math.Clamp(c.Throttle + throttle * .6 * FlightSession.TickSeconds, 0, 1);
         }
-        Session.Tick();
+        Session.Tick(); _view.Tick(Session);
     }
 
     public void Update(double frameSeconds)
