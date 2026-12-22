@@ -27,8 +27,8 @@ Two complete mods to copy from:
 
 | | Shows |
 | --- | --- |
-| `examples/mods/tea-trolley` | Two parts, a tech node, an experiment, a character with a voice, a mission, a contract, dialogue, a stock craft, credits |
-| `examples/mods/second-moon` | A world event that adds a moon, its look and regions, two missions, a merge patch on the core rules |
+| `examples/mods/tea-trolley` | Two parts, a tech node, an experiment, a character with a voice, a mission, a contract, dialogue, a stock craft, credits, additions to lists of the core texts |
+| `examples/mods/second-moon` | A world event that adds a moon, its look and regions, two missions, a merge patch on the core rules, an addition to the epilogue |
 
 ## How packs work
 
@@ -314,11 +314,14 @@ Five words turn up everywhere, so they come first.
 | `objectives` | What to do. All of them, in any order |
 | `bonus` | List of `{ "objective": ..., "reward": ... }` |
 | `fail` | Objectives that end the attempt if they ever come true |
+| `cost` | Crowns the client, or the plan, wants up front. It cannot be accepted without them |
 | `advance`, `reward`, `penalty` | Paid on accepting, on completing; taken on failing |
 | `onAccept`, `onComplete`, `onFail` | Lists of actions |
 | `choices` | Instead of objectives: a decision, with no flying |
 | `estimate` | `{ "deltaV", "crew", "hint" }`, shown before building |
 | `deadlineDays` | From acceptance. Failing a deadline fails the mission |
+| `clock`, `opensDays` | `clock` is an event set; then `deadlineDays` counts from the day that set began, and with `opensDays` the mission is not offered before that day |
+| `completeWhen` | A condition instead of objectives: the mission completes when the world makes it true, flown or not |
 | `acrossFlights` | Progress adds up over several flights. Otherwise each craft starts afresh |
 | `autoAccept`, `hidden`, `repeatable` | Starts itself; only offered after `unlockMission`; may be done again |
 
@@ -332,6 +335,8 @@ accepted. A contract that fails, or any mission that misses its deadline, takes 
 **Decisions.** Each choice needs an `id`, a `label`, a `text`, its `actions` and a `result` shown
 afterwards. With `when`, a choice can be locked, and `locked` says why.
 
+A choice may also name a `speaker`, for decisions where each answer is somebody's idea.
+
 ```json
 // missions/guide-choice.json
 {
@@ -344,6 +349,30 @@ afterwards. With `when`, a choice can be locked, and `locked` says why.
       "result": "Someone has painted 'It' on the trough." }
   ]
 }
+```
+
+**Missions with a date.** An action `startEventsNow` starts an event set at the office, and that day
+becomes day 0 for every mission whose `clock` names the set. What the set does then happens whether
+or not anybody is flying. `markDate` puts a day on the office calendar and gives conditions and texts
+something to count towards. Failing is a branch like any other: give `onFail` something to do.
+
+```json
+// missions/guide-comet.json
+[
+  {
+    "id": "guide-comet-comes", "title": "Something with a Tail", "act": 2, "giver": "halloran", "requires": { "missions": ["weather-station"] },
+    "briefing": [ "There's a comet. It isn't dangerous, it's just very good looking, and it's only here for a month." ],
+    "choices": [ { "id": "guide-comet-yes", "label": "Follow it", "speaker": "halloran", "text": "Put it on the calendar.", "result": "She has drawn a tail on the calendar.", "actions": [
+      { "type": "startEventsNow", "id": "guide-pebble" }, { "type": "markDate", "id": "guide-comet", "name": "The comet leaves", "amount": 36 } ] } ]
+  },
+  {
+    "id": "guide-comet-plate", "title": "Hold Still", "act": 2, "giver": "halloran", "requires": { "missions": ["guide-comet-comes"] },
+    "clock": "guide-pebble", "opensDays": 6, "deadlineDays": 36, "cost": 2000,
+    "briefing": [ "It leaves in {until.guide-comet} days. One long exposure from orbit, please, before it's gone for four hundred years." ],
+    "objectives": [ { "type": "science", "experiment": "long-exposure", "body": "Terra", "situation": "highSpace" } ],
+    "onFail": [ { "type": "addScience", "amount": 2, "when": { "missions": ["the-long-look"] } } ]
+  }
+]
 ```
 
 **Contracts from templates.** A mission with a `vary` block is never offered itself. The contract
@@ -388,6 +417,7 @@ one or both.
 | `return` | `maxSpeed`, `undamaged`, `place` | The same, on the home world |
 | `impact` | `body`, `minSpeed`/`maxSpeed` | Arriving hard, on purpose |
 | `crew` | `min`/`max` (default at least one), `role`: `pilot`, `engineer`, `scientist` | That many aboard. `"max": 0` means uncrewed |
+| `seats` | `min`/`max` | That many seats aboard with nobody in them, for fetching people |
 | `carry` | `part`: a selector, `count`, `name` | Those parts are still attached |
 | `limit` | any of `cost`, `massKg`, `stages`, `parts`, `seconds` | The craft was no more than that at launch, and took no longer |
 | `proximity` | `to`: a craft or body, `minDistance`/`maxDistance`, `maxSpeed` | That near, that slowly |
@@ -435,6 +465,7 @@ it a `body`, and the player has to be there when it happens.
 | `active` | All these are being worked on |
 | `flags` | `{ "name": value }` for each |
 | `tech`, `visited` | All these are researched; all these bodies have been reached |
+| `facilities` | All these [standing works](#facilities) are running |
 | `min`, `max` | `{ "name": number }` for [quantities](#quantities) |
 | `subject`, `body`, `kind`, `aboard`, `crewed` | About what just happened, so for dialogue: what it concerned, where, the kind of mission, who was in the craft, whether anybody was |
 
@@ -451,10 +482,16 @@ Some flags set themselves. `seen.<event id>` is true once that world event has h
 | `advanceDays` | `amount` | Time passes at the office |
 | `setAct` | `amount` | Never goes back |
 | `startEvents` | `id` of an event set | It joins the universe at the next launch and carries on from flight to flight |
+| `startEventsNow` | `id` of an event set | The same, but its first day is today |
+| `markDate` | `id`, `name`, `amount` | A date that many days from now, on the calendar and in `until.<id>` |
+| `openFacility`, `closeFacility` | `id` | Free of charge |
 | `unlockTech`, `joinCrew` | `id` | Free of charge |
 | `say` | `id` of a dialogue entry | |
 | `unlockMission`, `completeMission`, `cancelMission` | `id` | |
 | `bringHome` | `id` of a body | Everybody stranded there returns |
+
+Any action takes a `when` condition and is skipped unless it holds at that moment. In `onComplete`,
+`magnitude` is the number of bonuses that were met.
 
 ### `dialogue`
 
@@ -468,8 +505,8 @@ Some flags set themselves. `seen.<event id>` is true once that world event has h
 | `cooldown` | Seconds before this entry may be used again, 90 unless given |
 | `once`, `chance` | Only ever once; a probability from 0 to 1 |
 
-Lines may contain `{vessel}`, `{days}`, `{years}`, `{lost}` (names on the wall), `{flag.<name>}` and
-any [statistic](#quantities). Keep flight lines to two sentences: the player is busy.
+Lines may contain `{vessel}`, `{days}`, `{years}`, `{lost}` (names on the wall), `{flag.<name>}`,
+`{until.<date>}` (days left) and any [statistic](#quantities). Keep flight lines to two sentences: the player is busy.
 
 ### `characters`
 
@@ -516,7 +553,12 @@ People for the crew office: `id`, `name`, `role` (`Pilot`, `Engineer`, `Scientis
 `hireCost`, `level` (0 to 5), `epitaph` for the wall, and a `when` condition. `onStaff` starts them on
 the roster, `character` lets them speak, and `essential` people survive anything. When the named
 candidates run out, walk-ins are made up from the texts `recruit-first-names`, `recruit-last-names`
-and `recruit-bios`, so patch those to add to them.
+and `recruit-bios`. Several mods can add to those at once:
+
+```json
+// texts/recruit-bios.json
+{ "id": "recruit-bios", "$patch": true, "passages": { "$append": [ { "text": "Can whistle in two directions." } ] } }
+```
 
 ```json
 // crew/guide.json
@@ -536,18 +578,41 @@ condition, and multipliers that default to 1: `funds` (contract pay), `science`,
   "description": "Observers on every hill, paid in cheese. Science +10%, recovery -5%." }
 ```
 
+### `facilities`
+
+Standing works: things that are bought once and then cost something every month. A `name`, a
+`description`, the `speaker` who proposes it, a `cost`, a monthly `upkeep`, a `when` condition, and
+what it is good for: `yield`, a reward paid each month, and the same multipliers as a policy. Until
+`when` holds it is not listed, unless `locked` says what it is waiting for. With `body` it stands on
+that body and is lost if the body is. If a bill cannot be paid the works go dark, and opening them
+again costs one month's upkeep. `"binding": true`
+is for debts: it cannot be closed, and it takes what there is. An `openFacility` action opens one.
+
+```json
+// facilities/guide.json
+{ "id": "guide-goat-tower", "name": "The Goat Tower", "speaker": "okafor", "cost": 6000, "upkeep": 250, "when": { "missions": ["guide-name-the-goat"] },
+  "yield": { "science": 2 }, "description": "Forty steps, one telescope, and a goat who has taken to living at the top. 2 science a month." }
+```
+
+Bills and yields keep the pace of the grant: if nothing flies for `grantMonths`, both shrink with it.
+
 ### `texts`
 
 Longer prose, put together from what happened: a `title` and a list of `passages`, each with `text`,
 an optional `speaker`, `when` and `group`. Passages appear in order; of those that share a `group`,
 only the first that applies is used. The placeholders are the same as in dialogue. The game uses
-`epilogue`, `act-1` to `act-4`, `wall`, `epitaphs` and the three `recruit-` lists.
+`epilogue`, `act-1` to `act-4`, `wall`, `epitaphs` and the three `recruit-` lists. Passages in the
+optional second list `closing` follow the others, so a mod that appends to `passages` of the epilogue
+does not end up speaking after its last word.
 
 ### `campaign`
 
 The rules of the career, one entry called `meridian`: home world and site, start funds, currency,
 the price of parts that do not state one, monthly grant, relief, recovery, injury and contract
-numbers, and `bodyScience`, the science multiplier of each body. Patch it.
+numbers, and `bodyScience`, the science multiplier of each body. Every `yearMonths` grants the
+Treasury takes back the share `reclaim` of whatever is above `carryOver` times the act. `wreckScience`
+is what the first craft lost for nothing teaches, and `wreckRepeat` the share of it that each further
+one still does. Patch it.
 
 ```json
 // campaign/easier.json
@@ -669,9 +734,10 @@ limits are in [EVENT-AUTHORING.md](EVENT-AUTHORING.md), and what the four core s
 in [UNIVERSE-EVENTS.md](UNIVERSE-EVENTS.md). Missions and dialogue refer to a set by its id with
 `startEvents` and `"events"`, and to a single event with `"event"`, `subject` and `seen.<id>`.
 
-Two flags in the core sets are there for mods. Nothing in the base career raises `luna-pushed` or
-`stray-five-deflected`; they are what it would take to save Luna, or to stop the last stray. A mission
-that sets one with `setFlag` is heard by the running event set at once.
+Some events wait for a flag. The career raises `luna-pushed` itself if the player moves Luna in time,
+no later than day 750 of the visitor set. Nothing in it raises `stray-five-deflected`, which would
+stop the last stray: that one is there for mods. A mission that sets such a flag with `setFlag` is
+heard by the running event set at once, in flight or at the office.
 
 ## Sound, music, hints and credits
 
@@ -749,7 +815,8 @@ For `on` in dialogue. The subject, which a condition can test, is in brackets.
 Between flights: `campaignStarted`, `actBegan` (act number), `missionAccepted`, `missionCompleted`,
 `missionFailed`, `missionAbandoned` (mission), `choiceMade` (choice), `techUnlocked` (node),
 `crewHired`, `crewLost`, `crewInjured`, `crewReturned`, `crewPromoted` (person), `strategyAdopted`
-(policy), `fundsLow`, `reliefGranted`, `monthPassed`, `flightEnded` (`recovered`, `leftInOrbit`,
+(policy), `facilityOpened`, `facilityClosed`, `facilityDark` (works), `fundsLow`, `reliefGranted`,
+`monthPassed`, `yearEnding` (a month before the books close), `yearEnd`, `flightEnded` (`recovered`, `leftInOrbit`,
 `leftOnSurface`, `destroyed`, `scrubbed`).
 
 In flight, and for `event` objectives:
@@ -762,15 +829,17 @@ In flight, and for `event` objectives:
 - Trouble: `lowFuel`, `highG`, `tumbling`, `overheating`, `overstressed`, `chuteTorn`, `powerLost`,
   `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`
 - The job: `science` (experiment), `objectiveMet`, `objectiveFailed`, `objectivesComplete` (mission)
-- The universe: `worldEvent` (event), `impact`, `bodyLost` (body), `eventsOver` (set)
+- The universe: `worldEvent` (event), `impact`, `bodyLost` (body), `eventsOver` (set). These also reach
+  the office when nobody is flying; `missionSeconds` is then 0
 
 `magnitude` in `min` and `max` is the size of what happened: metres per second for a landing, g for
-`highG`, the number of the objective for `objectiveMet`, counting from 0.
+`highG`, the number of the objective for `objectiveMet`, counting from 0, and crowns for `yearEnding`
+and `yearEnd`.
 
 ### Quantities
 
 For `min` and `max` in conditions: `act`, `funds`, `science`, `reputation`, `days`, `onStaff` (people
-alive), and about the trigger, `magnitude`, `altitude`, `speed`, `crew` (aboard), `missionSeconds`.
+alive), `until.<date>` (days left to a marked date, negative once it has passed), and about the trigger, `magnitude`, `altitude`, `speed`, `crew` (aboard), `missionSeconds`.
 
 Statistics, which also work in braces in dialogue and texts: `flights`, `recoveries`, `landings`,
 `vesselsLost`, `crewLost`, `missionsCompleted`, `contractsCompleted`, `missionsFailed`, `bonusesMet`,

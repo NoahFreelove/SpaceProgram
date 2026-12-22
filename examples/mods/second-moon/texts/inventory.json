@@ -1,0 +1,3 @@
+// The flag found.Button raises itself once the event has added the body.
+{ "id": "epilogue", "$patch": true, "passages": { "$append": [
+  { "when": { "flags": { "found.Button": true } }, "text": "Item: one moon, small, unsolicited. The Treasury asked who had authorised it. I wrote back that it had let itself in." } ] } }
