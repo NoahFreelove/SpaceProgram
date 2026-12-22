@@ -81,6 +81,11 @@ public sealed partial class FlightSession
         return new(GuideStep.Climb, wanted, 1, double.NaN, shown > 88 ? "Straight up" : $"Lean to {shown:0}°");
     }
 
+    /// <summary>Close to the ground with the engine holding the craft and strength to spare. The landing prediction lets it fall,
+    /// so what that says about braking is then no reason to shout.</summary>
+    public bool ComesDownWell =>
+        Telemetry.ThrustNewtons > 0 && Landing?.Burn is { Enough: true } && Guide is { Step: GuideStep.Settle, Throttle: < 1 };
+
     /// <summary>Nothing left to burn before the next press, and something after it.</summary>
     private bool Dry => StageSpent || Telemetry.MaxThrustNewtons <= 0 && Stages.Skip(1).Any(s => s.DeltaV > 0);
 

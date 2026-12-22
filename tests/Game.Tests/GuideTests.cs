@@ -19,7 +19,7 @@ public class GuideTests(ITestOutputHelper output)
     /// <summary>Follows the marks until there are none, or it is over. Nothing else is looked at. Returns the steps in the order they came.</summary>
     private List<GuideStep> Follow(FlightSession flight, Autopilot pilot, double minutes = 30)
     {
-        var seen = new Queue<GuideCue?>(); var steps = new List<GuideStep>(); int silent = 0, pressed = 0;
+        var seen = new Queue<GuideCue?>(); var steps = new List<GuideStep>(); int silent = 0, pressed = 0; var advisor = new FlightAdvisor();
         for (int i = 0; i < minutes * 3000 && flight.Active.Condition != HullCondition.Destroyed && silent < 250; i++)
         {
             seen.Enqueue(flight.Guide); var cue = seen.Count > Late ? seen.Dequeue() : seen.Peek(); silent = cue is null ? silent + 1 : 0;
@@ -35,6 +35,14 @@ public class GuideTests(ITestOutputHelper output)
                 pilot.Steer(cue.Direction); flight.Controls.Throttle = cue.Throttle;
                 // One press, and a look at what it did before the next.
                 if (cue.Step == GuideStep.Stage && i > pressed + 100) { flight.Stage(); pressed = i; }
+            }
+            // Two instruments that say different things are worse than none: a good descent is not shouted at.
+            advisor.Update(flight, FlightSession.TickSeconds);
+            if (cue is { Step: GuideStep.Settle, Throttle: < 1 } && flight.Telemetry is { ThrustNewtons: > 0, SurfaceSpeed: < 12, AltitudeTerrain: < 85 and > 2 } near)
+            {
+                Assert.DoesNotContain(advisor.Current, a => a.Kind is AdvisoryKind.BrakeNow or AdvisoryKind.GroundAhead);
+                // Nor by the panel of somebody who has switched the marks off.
+                Assert.True(flight.ComesDownWell || flight.Guide is not { Throttle: < 1 }, $"{near.AltitudeTerrain:0} m, {near.SurfaceSpeed:0.0} m/s: {flight.Landing}");
             }
             pilot.Tick(); if (flight.Vessel.Mode == VesselMode.Landed && flight.MissionSeconds > 60 && flight.Guide is null) break;
         }

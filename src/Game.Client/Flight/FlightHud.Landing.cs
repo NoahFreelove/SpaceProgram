@@ -31,7 +31,7 @@ internal sealed partial class FlightHud
             canvas.Text(Fonts.Strong, new(x, y + 8), cue.Text, Theme.Color(Theme.Guide), new(0, .5f));
             Kit.SegmentedBar(canvas, new(x, y + 20), new(w, 6), 1 - Math.Clamp(t.AltitudeTerrain / 100, 0, 1), Theme.Guide);
         }
-        else if (burn is not null) DrawBrakingCue(canvas, t, burn, new(x, y), w);
+        else if (burn is not null) DrawBrakingCue(canvas, t, burn, new(x, y), w, session.ComesDownWell);
         Kit.EndPanel(); return min.Y;
     }
     private static Vector4 SlopeColor(LandingReadout l) =>
@@ -54,9 +54,9 @@ internal sealed partial class FlightHud
         canvas.Triangle(tip, tip - d * 8 + side, tip - d * 8 - side, color);
     }
 
-    private void DrawBrakingCue(Canvas canvas, FlightTelemetry t, BrakingBurn burn, Vector2 at, float width)
+    private void DrawBrakingCue(Canvas canvas, FlightTelemetry t, BrakingBurn burn, Vector2 at, float width, bool held)
     {
-        bool braking = t.ThrustNewtons > .5 * t.MaxThrustNewtons, now = burn.SecondsToIgnition < .5; string text; Vector4 color;
+        bool now = burn.SecondsToIgnition < .5, braking = t.ThrustNewtons > .5 * t.MaxThrustNewtons || held && now; string text; Vector4 color;
         if (!burn.Enough) (text, color) = ("Too fast to stop", Theme.Danger);
         else if (braking) (text, color) = burn.SecondsToIgnition > 1.5 ? ("Early; ease off", Theme.Good) : ("Braking, hold it", Theme.Good);
         else (text, color) = now ? ("Brake now", Theme.Danger)

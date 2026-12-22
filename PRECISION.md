@@ -3693,6 +3693,8 @@ were above that, so one probe on a solar orbit took four million position solves
 - **Braking prediction, corrected.** Its step was a sixtieth of the burn throughout. For a weak engine gravity gained more than the 1.5 m/s that count as stopped in one such step,
   so the simulated craft hung there until its tank was dry and the answer was "brake now" from 18 km up. The step now shrinks to an eighth of the time left, 0.05 s at least.
   It also burns on through later stages (1.5 s between them), looks at the ground under the braking path and not only where the fall would have ended,
-  and keeps 45 m in hand instead of 8.
+  and keeps 45 m in hand instead of 8, less only below 22 m/s (2 m per m/s). In proportion to speed all the way (0.15 s), craft reached the last 100 m too fast and landed at 6 m/s.
+- **One voice.** The landing prediction lets the craft fall, so on a good descent it used to raise a red "Brake now" beside "Down at 8 m/s". `ComesDownWell` (engine running, a stop
+  still possible, less than full throttle needed) silences it, with the marks on or off.
 - **Flown by the marks alone, read 0.4 s late** (`GuideTests`): Postcard, Perch, Mosquito, First Light and Lunar Ferry reach orbits of 72 to 79 by 97 to 126 km;
   Mosquito, Lunar Ferry and Omnibus at four places on Luna each, Percheron and Sandpiper at one, touch down at 1.3 to 2.1 m/s for 596 to 622 m/s.

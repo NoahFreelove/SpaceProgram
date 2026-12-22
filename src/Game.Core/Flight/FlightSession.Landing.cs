@@ -35,7 +35,9 @@ public sealed record ParachuteReadout(ChuteSafety State, int Packed, int Open, d
 // What is about to happen between the craft and the ground.
 public sealed partial class FlightSession
 {
-    private const double LandingHorizon = 900, StagePause = 1.5; private const int LandingRefresh = 10; private const double Clearance = 45, Reaction = .4;
+    private const double LandingHorizon = 900, StagePause = 1.5; private const int LandingRefresh = 10; private const double Reaction = .4;
+    /// <summary>Height kept in hand after stopping, m. Less for a craft that is slow already, or creeping down would count as too fast.</summary>
+    private static double Clearance(double speed) => Math.Min(45, 2 * speed);
     private LandingReadout? _landing; private long _landingTick = long.MinValue; private FlightCraft? _landingOf;
 
     /// <summary>Prediction for the coming touchdown, or null when the craft is not heading for the ground. Refreshed five times a second.</summary>
@@ -136,11 +138,11 @@ public sealed partial class FlightSession
                 double dt = Math.Clamp(v.Length / (push / mass) / 8, .05, longest); Move(ref p, ref v, dt, 0, push / mass); mass -= flow * dt; fuel -= flow * dt; seconds += dt;
             }
             double end = Above(); if (double.IsInfinity(end)) end = p.Length - feet - floor;
-            return (Math.Min(least, end) - Clearance - from.Velocity.Length * Reaction, seconds);
+            return (Math.Min(least, end) - Clearance(from.Velocity.Length) - from.Velocity.Length * Reaction, seconds);
         }
         var first = Stop(path[0]);
         if (first.Left < 0)
-            return new(0, path[0].Position.Length - feet - floor, first.Seconds, first.Left > -Clearance - path[0].Velocity.Length * Reaction);
+            return new(0, path[0].Position.Length - feet - floor, first.Seconds, first.Left > -Clearance(path[0].Velocity.Length) - path[0].Velocity.Length * Reaction);
         int low = 0, high = path.Count - 1; double burn = first.Seconds;
         while (high - low > 1)
         {
