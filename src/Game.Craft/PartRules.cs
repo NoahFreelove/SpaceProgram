@@ -52,6 +52,8 @@ public static class PartRules
         PartKind.SolidBooster => 7, PartKind.Engine => 5, PartKind.SolarPanel or PartKind.Science or PartKind.Antenna => 4, _ => 5,
     };
 
+    /// <summary>Mass with everything but main propellant aboard: monopropellant, ablator and fairing shells included.</summary>
+    public static double LoadedMass(PartDefinition d) => d.DryMassKg + d.MonopropellantKg + (d.Ablator?.MassKg ?? 0) + (d.Fairing?.ShellMassKg ?? 0);
     public static int Crew(PartDefinition p) => p.Command?.Crew ?? 0;
 
     public static void Validate(PartDefinition p)

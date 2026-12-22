@@ -175,6 +175,16 @@ public class CraftDesignTests
     }
 
     [Fact]
+    public void AssemblyLoadoutAndHangarAgreeOnTheMassOfAFullCraft()
+    {
+        foreach (var design in PartCatalog.StockCrafts(TestWorld.Content))
+        {
+            var craft = Catalog.Build(design); double mass = craft.MassKg;
+            Assert.Equal(mass, craft.Assembly.ComputeMass(craft.State).MassKg, 6); Assert.Equal(mass, new CraftEditor(Catalog, design).Stats!.MassKg, 6); Assert.Equal(mass, craft.PlanStages()[0].StartMassKg, 6);
+        }
+    }
+
+    [Fact]
     public void BreakingACraftKeepsEveryPieceWhereItWas()
     {
         var craft = Catalog.Build(TestWorld.Content.Get<CraftDesign>("crafts", "lunar-ferry")); var a = craft.Assembly;

@@ -221,8 +221,8 @@ public sealed class CraftEditor
         int n = a.Blueprint.Parts.Count; double dry = 0, wet = 0, cost = 0, charge = 0, mono = 0; int crew = 0; var masses = new double[n];
         for (int i = 0; i < n; i++)
         {
-            var d = a.DefinitionAt(i); double empty = d.DryMassKg + (d.Ablator?.MassKg ?? 0) + (d.Fairing?.ShellMassKg ?? 0);
-            masses[i] = empty + d.FuelKg + d.MonopropellantKg; dry += empty; wet += masses[i]; cost += d.Cost; charge += d.ChargeJoules; mono += d.MonopropellantKg; crew += PartRules.Crew(d);
+            var d = a.DefinitionAt(i); double loaded = PartRules.LoadedMass(d);
+            masses[i] = loaded + d.FuelKg; dry += loaded - d.MonopropellantKg; wet += masses[i]; cost += d.Cost; charge += d.ChargeJoules; mono += d.MonopropellantKg; crew += PartRules.Crew(d);
         }
         var stages = StagePlanner.Plan(a, gravity); var aero = new AeroGeometry(a); Vec3d com = a.ComputeMass(masses).CenterOfMass;
         return new(wet, dry, cost, n, aero.Length, aero.MaxRadius * 2, crew, charge, mono, com, aero.LiftCenter, aero.StabilityMargin(com.Y),

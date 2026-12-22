@@ -18,7 +18,7 @@ public static class StagePlanner
     public static IReadOnlyList<StageStats> Plan(CraftAssembly craft, double gravity = 9.80665)
     {
         int n = craft.Blueprint.Parts.Count; var masses = new double[n];
-        for (int i = 0; i < n; i++) { var d = craft.DefinitionAt(i); masses[i] = d.DryMassKg + d.MonopropellantKg + (d.Ablator?.MassKg ?? 0) + (d.Fairing?.ShellMassKg ?? 0); }
+        for (int i = 0; i < n; i++) masses[i] = PartRules.LoadedMass(craft.DefinitionAt(i));
         var state = craft.CreateInitialState();
         return Plan(craft, masses, state.Tanks.Select(t => t.MassKg).ToArray(), state.Engines.Select(e => e.Armed).ToArray(), 0, gravity);
     }

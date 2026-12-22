@@ -216,12 +216,13 @@ public sealed partial class CraftAssembly
         foreach (var e in state.Engines) Need(double.IsFinite(e.Throttle) && e.Throttle >= 0 && e.Throttle <= 1, "Invalid group throttle.");
     }
 
-    /// <summary>Stable-order cylinder approximation and parallel-axis composition.</summary>
+    /// <summary>Stable-order cylinder approximation and parallel-axis composition. The state only tracks main propellant, so
+    /// every other consumable counts as full.</summary>
     public MassProperties ComputeMass(CraftState state)
     {
         ValidateState(state);
         var masses = new double[_defs.Length];
-        for (int i = 0; i < masses.Length; i++) masses[i] = _defs[i].DryMassKg;
+        for (int i = 0; i < masses.Length; i++) masses[i] = PartRules.LoadedMass(_defs[i]);
         for (int t = 0; t < _tankParts.Length; t++) masses[_tankParts[t]] += state.Tanks[t].MassKg;
         return ComputeMass(masses);
     }

@@ -59,6 +59,7 @@ public sealed partial class FlightSession
     }
 
     /// <summary>Whether the engines, as they are pointing, beat the craft's weight.</summary>
+    private bool CanLiftOff() => CanLiftOff(Active);
     private bool CanLiftOff(FlightCraft craft)
     {
         var vessel = craft.Vessel; double time = Clock.CurrentSeconds; var position = vessel.ParentRelativeState(time).Position;
