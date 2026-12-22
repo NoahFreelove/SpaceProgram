@@ -3643,3 +3643,18 @@ tree there and gives each half its old root and name back.
   with at least a fifth of the escape speed. That costs 57 m/s more than the unusable optimum.
 - Flown from low orbit by the panel's suggestions alone, starting on days 5, 225, 500, 700 and 810: past it at 2,670 to
   2,960 km (2,967 asked), 1,004 to 1,804 m/s spent, each within 5 % of what was foretold (PassingTripTests, CampaignFinaleMeetTests).
+
+## §80 — Low orbits that meet nothing stay on RAILS (2026-12-22)
+
+Amends §38, where altitude alone decided: below a body's physics altitude a craft was integrated, whatever its orbit.
+Over an airless world that never ended. A craft parked 9 km above Luna (physics altitude 12 km) held everybody's time at 100x for as long as it circled.
+
+- **The rule.** A coasting craft needs integrating only if its orbit comes down to `CelestialBody.ClearRadius` somewhere: the top of the air, or the
+  highest ground there could be (terrain amplitude, which is a hard bound, plus every crater's rim), plus the craft's own reach where it has contact points.
+  §48's rule for debris, now for vessels as well. An orbit that does come down is still picked up at the physics altitude, on the same tick as before.
+- **Hysteresis.** Rails to physics at the floor, back at the floor plus 1 m. The recovered conic is good to about a millimetre at these radii, so it cannot flip.
+  Leaving above `PhysicsExitRadius` works as before for orbits that will come down again.
+- **What moves the floor.** A new crater raises it by its rim, so both crater paths re-arm the craft circling there; a loaded save arms from the same numbers.
+- For Luna the floor is 7,000 m against 12,000 m, the highest of 100,000 sampled points being 2,850 m. The bound is generous and costs only
+  that an orbit between the real summits and the bound is integrated, as all of them were.
+- 900 days with two craft at 9 km: same periapsis to the metre, no limit on warp (`LowOrbitTests`). Older saves come home in the first tick they coast.

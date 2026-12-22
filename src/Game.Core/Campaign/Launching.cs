@@ -148,7 +148,7 @@ internal static class Universe
     internal static OrbitalElements? SafePath(Vessel v, double now)
     {
         if (v.Mode == VesselMode.Rails) return v.Orbit;
-        return PathOf(v, now) is { } path && !path.IsHyperbolic && path.PeriapsisRadius > Math.Max(v.Parent.AtmosphereTopRadius, v.Parent.PhysicsEntryRadius) && path.SemiMajorAxis * (1 + path.Eccentricity) < v.Parent.SoiRadius ? path : null;
+        return PathOf(v, now) is { } path && !path.IsHyperbolic && path.PeriapsisRadius > v.Parent.ClearRadius && path.SemiMajorAxis * (1 + path.Eccentricity) < v.Parent.SoiRadius ? path : null;
     }
 
     /// <summary>The orbit a craft is on, also right after a burn, when <see cref="Vessel.Orbit"/> still holds the one before it. Null on the ground.</summary>

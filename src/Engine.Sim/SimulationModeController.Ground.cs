@@ -21,14 +21,14 @@ public sealed partial class SimulationModeController
         RescheduleTransition(vessel);
     }
     private static double GroundEntryRadius(Vessel vessel) => vessel.GroundContactPoints.Count == 0
-        ? 0 : MaxSurfaceRadius(vessel.Parent) + vessel.GroundContactExtent + vessel.CenterOfMass.Length + 1;
+        ? 0 : vessel.Parent.HighestSurfaceRadius + vessel.GroundContactExtent + vessel.CenterOfMass.Length + 1;
     private static double GroundClearance(Vessel vessel, Vec3d position, QuatD orientation,
         double time, out Vec3d arm)
     {
         arm = Vec3d.Zero;
         double radius = position.Length;
         // Conservative whole-body bound avoids transforming samples at orbital altitude.
-        double ceiling = MaxSurfaceRadius(vessel.Parent);
+        double ceiling = vessel.Parent.HighestSurfaceRadius;
         double extent = vessel.GroundContactExtent + vessel.CenterOfMass.Length;
         if (radius > ceiling + extent + 1) return radius - ceiling - extent;
         double minimum = double.PositiveInfinity;

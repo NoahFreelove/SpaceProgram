@@ -108,7 +108,7 @@ public sealed record TripStart(StarSystem System, SimClock Clock, CelestialBody 
     }
 
     /// <summary>A closed orbit that stays above the air and the ground and inside this world's reach.</summary>
-    public bool Steady => Orbit is { IsHyperbolic: false } o && (Here.Parent is null || o.PeriapsisRadius >= Here.PhysicsEntryRadius && o.ApoapsisRadius < Here.SoiRadius);
+    public bool Steady => Orbit is { IsHyperbolic: false } o && (Here.Parent is null || o.PeriapsisRadius >= Here.ClearRadius && o.ApoapsisRadius < Here.SoiRadius);
 }
 
 /// <summary>Trips to other worlds, one step at a time, from wherever the craft is.</summary>
@@ -164,7 +164,7 @@ public static class TripPlanner
         if (passing && Passage.NextMeeting(target, now) is { } end) trip = trip with { Until = (end.World.Name, end.Seconds), ArriveBy = end.Seconds - InHand };
         if (here == target) return AtTheTarget(start, trip, home);
         // On the ground, or on the way back to it, there is nothing to burn yet; but the dates and the costs can be told all the same.
-        bool grounded = here.Parent is not null && !start.Steady && (start.Orbit is not { } o || !o.IsHyperbolic && o.PeriapsisRadius < here.PhysicsEntryRadius && o.ApoapsisRadius < here.SoiRadius);
+        bool grounded = here.Parent is not null && !start.Steady && (start.Orbit is not { } o || !o.IsHyperbolic && o.PeriapsisRadius < here.ClearRadius && o.ApoapsisRadius < here.SoiRadius);
         var from = grounded ? start with { Orbit = LowOrbit(here, now) } : start; if (grounded) trip = trip with { AscentDeltaV = TransferEstimates.Ascent(here) };
         var planned = trip.Route[0].Kind switch
         {
