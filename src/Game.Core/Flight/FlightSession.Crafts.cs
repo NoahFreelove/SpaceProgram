@@ -114,6 +114,8 @@ public sealed partial class FlightSession
             return;
         }
         var others = craft.Loadout.CommandParts.Where(i => i != index);
+        // Once parted, a lander hangs from its port, but it is flown from its cabin.
+        if (index == 0 && !part.Definition.IsCommand && others.Any(i => !craft.Loadout.Status[i].Broken)) { craft.Loadout.Break(index); FallApart(craft, part.Id, 0); return; }
         if (index == 0 || !others.Append(-1).Any() || (craft.Loadout.Parts[index].Definition.IsCommand && !others.Any())) { craft.Loadout.Break(index); Destroy(craft, $"{craft.VesselName} was lost", 0); return; }
         var a = craft.Loadout.Assembly; var cuts = new List<string> { part.Id };
         for (int i = 1; i < craft.Loadout.Parts.Count; i++) if (a.ParentOf(i) == index) cuts.Add(craft.Loadout.Parts[i].Id);

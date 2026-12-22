@@ -217,6 +217,16 @@ public static class DesignCompiler
         }
         if (defs.Any(d => PartRules.Crew(d) > 0) && defs.All(d => d.Parachute is null)) Add(IssueSeverity.Info, "no-parachute", "There are people aboard and no parachute. They have noticed.");
 
+        for (int i = 1; i < a.Blueprint.Parts.Count; i++)
+        {
+            if (a.HeldAt(a.Blueprint.Parts[i].Id) is not { } joint || joint.GuestPortId != a.Blueprint.Parts[i].Id) continue;
+            int[] leaving = Enumerable.Range(i, a.Blueprint.Parts.Count - i).Where(x => IsUnder(a, a.Blueprint.Parts[x].Id, joint.GuestPortId)).ToArray();
+            string? seat = leaving.Select(a.DefinitionAt).Where(d => d.IsCommand).OrderByDescending(PartRules.Crew).FirstOrDefault()?.Name; int rest = leaving.Length - 1; bool one = rest == 1, above = a.Blueprint.Parts[i].Attachment!.ParentSocket == AttachmentSocket.Top;
+            string what = rest == 0 ? $"The {(above ? "upper" : "lower")} one" : $"The {(one ? "part" : $"{rest} parts")} {(above ? "above" : "below")} them";
+            Add(IssueSeverity.Info, "ports-joined", "These two docking ports can let go of each other in flight. " + (seat is null
+                ? $"{what} would then drift off. Nobody can fly that: there is no pod and no probe core." : $"{what} then {(one ? "flies on its" : "fly on their")} own, with {seat}."), nodeOf[joint.GuestPortId]);
+        }
+
         var plan = StagePlanner.Plan(a, gravity);
         if (plan.FirstOrDefault(s => s.ThrustSeaLevel > 0) is { } first && first.TwrSeaLevel < 1)
             Add(IssueSeverity.Warning, "too-heavy", $"Launch thrust-to-weight is {first.TwrSeaLevel:N2}. Below 1 it burns fuel and stays on the pad.");

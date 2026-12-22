@@ -67,7 +67,7 @@ public sealed record FlightRecord
     public double ClockAtStart { get; init; }
     public double LaunchedAt { get; init; }
     public string[] Crew { get; set; } = [];
-    public double Cost { get; init; }
+    public double Cost { get; set; }
     public double MassKg { get; init; }
     public int Stages { get; init; }
     public int Parts { get; init; }

@@ -31,6 +31,25 @@ public sealed partial class Campaign
             }
     }
 
+    /// <summary>Opens a line for a craft that has parted from the one being flown and can be flown itself. It takes along whoever has no seat in what
+    /// is left, its share of the price, and what has been achieved so far.</summary>
+    private VesselRecord Enter(FlightSession session, FlightCraft craft)
+    {
+        var mother = Record; var own = session.Crafts.First(c => c.VesselName == mother.Vessel).Loadout; string name = craft.VesselName;
+        int seats = Content.Parts.SeatsOf(craft.Loadout), left = own.Assembly.Sections[0].Parts.Sum(i => Content.Parts.SeatsOf(own.Parts[i].Definition));
+        string[] crew = mother.Crew.Skip(left).Take(seats).ToArray(); mother.Crew = mother.Crew.Except(crew).ToArray();
+        double mine = Content.Parts.CostOf(own), theirs = Content.Parts.CostOf(craft.Loadout), cost = Math.Round(mother.Cost * theirs / Math.Max(1, mine + theirs)); mother.Cost -= cost;
+        foreach (string id in crew) if (State.Crew.TryGetValue(id, out var c)) { c.Vessel = name; c.Status = CrewStatus.Away; }
+        foreach (var active in State.Active.Values) if (active.Attempts.TryGetValue(mother.Vessel, out var done)) active.Attempts[name] = done.Select(p => p with { }).ToArray();
+        static SortedSet<string> Copy(SortedSet<string> set) => new(set, StringComparer.Ordinal);
+        var record = mother with
+        {
+            Vessel = name, Crew = crew, Cost = cost, MassKg = craft.Vessel.MassKg, Parts = craft.Loadout.Parts.Count, Stages = craft.Loadout.RemainingStages.Count + 1, ScienceSent = 0,
+            Data = [], Bodies = Copy(mother.Bodies), Landings = Copy(mother.Landings), Given = Copy(mother.Given), Completed = [],
+        };
+        Changed(); return State.Vessels[name] = At(new(name, "", false, 0, 0, null, crew, mother.LaunchedAt, State.TimeSeconds, cost, record), craft.Vessel, session.Clock.CurrentSeconds);
+    }
+
     /// <summary>The craft that carries a name: itself, or the group it is docked in.</summary>
     private static FlightCraft? CarrierOf(FlightSession session, string vessel) =>
         session.Crafts.FirstOrDefault(c => c.VesselName == vessel)

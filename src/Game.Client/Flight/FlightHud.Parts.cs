@@ -88,7 +88,7 @@ internal sealed partial class FlightHud
         if (d.Science is not null) return s.Phase == PartPhase.Spent ? ("Used", Theme.Dim) : ("Ready", Theme.Good);
         if (d.Fairing is not null) return s.Phase == PartPhase.Stowed ? ("Closed", Theme.Dim) : ("Open", Theme.Dim);
         if (d.Leg is not null || d.Kind == PartKind.LandingGear) return craft.GearDeployed ? ("Down", Theme.Good) : ("Up", Theme.Dim);
-        if (d.Docking is not null) return craft.Loadout.Assembly.JointAt(part.Id) is not null ? ("Holding on", Theme.Good) : session.Telemetry.Docking?.PortId == part.Id ? ("In use", Theme.Accent) : ("Free", Theme.Dim);
+        if (d.Docking is not null) return craft.Loadout.Assembly.HeldAt(part.Id) is not null ? ("Holding on", Theme.Good) : session.Telemetry.Docking?.PortId == part.Id ? ("In use", Theme.Accent) : ("Free", Theme.Dim);
         if (d.Antenna is not null) return session.Telemetry.Connected ? ("In touch with home", Theme.Good) : ("Nobody answers", Theme.Dim);
         if (d.Light is not null) return session.Telemetry.LightsOn ? ("On", Theme.Good) : ("Off", Theme.Dim);
         if (d.IsCommand) return craft.HasControl ? (d.Command?.Crew > 0 ? "Crew aboard" : "Running", Theme.Good) : ("Not answering", Theme.Danger);
@@ -124,6 +124,7 @@ internal sealed partial class FlightHud
         {
             Fact("Fits other ports of", $"Size {d.Top}");
             if (loadout.Assembly.JointAt(id) is { } joint) Fact("Docked to", loadout.Assembly.Sections[loadout.Assembly.SectionAt(loadout[joint.HostPortId == id ? joint.GuestPortId : joint.HostPortId].Index)].Name ?? craft.VesselName);
+            else if (loadout.Assembly.HeldAt(id) is { } built) Fact("Built onto", loadout[built.HostPortId == id ? built.GuestPortId : built.HostPortId].Definition.Name);
             else Fact("Arrive below", $"{door.CaptureSpeed:0.0} m/s");
         }
         if (d.Solar is { } solar) Fact("Full sun gives", Watts(solar.Watts));
@@ -157,7 +158,7 @@ internal sealed partial class FlightHud
         if (d.Light is not null) Offer(session.Controls.Lights ? "Lights off" : "Lights on", session.ToggleLights);
         if (d.Docking is not null)
         {
-            if (session.Active.Loadout.Assembly.JointAt(id) is not null) Offer("Let go", () => session.Undock(id), tip: "Undocks here", primary: true);
+            if (session.Active.Loadout.Assembly.HeldAt(id) is not null) Offer("Let go", () => session.Undock(id), tip: "Undocks here", primary: true);
             else if (session.TargetCraft is { } other) Offer("Dock with this", () => session.DockingPort = id, session.Telemetry.Docking?.PortId != id, session.Telemetry.Docking?.PortId == id ? "This is the one in use." : $"Flies up to {other.VesselName} with this port in front");
         }
         if (d.Rcs is not null) Offer(session.Controls.Rcs ? "Thrusters off" : "Thrusters on", session.ToggleThrusters);

@@ -177,6 +177,7 @@ public sealed partial class Campaign
         {
             if (e is { Kind: FlightEventKind.ScienceCollected, Data: { } experiment } && e.Subject == session.Active.VesselName) Measure(session, experiment);
             if (e.Kind is FlightEventKind.Docked or FlightEventKind.Undocked or FlightEventKind.StageSeparated or FlightEventKind.StructuralFailure or FlightEventKind.PartFailed) Regroup(session);
+            if (e is { Kind: FlightEventKind.Undocked, Data: { } parted } && !State.Vessels.ContainsKey(parted) && session.Crafts.FirstOrDefault(c => c.VesselName == parted) is { IsDebris: false } lander) Enter(session, lander);
             // One of a docked group is gone while the rest flies on.
             if (e.Kind == FlightEventKind.Destroyed && e.Subject != record.Vessel)
             { if (CarrierOf(session, e.Subject) is null && State.Vessels.TryGetValue(e.Subject, out var lost)) Close(lost, FlightOutcome.Destroyed, e.Magnitude, _wasAt); continue; }
@@ -468,6 +469,8 @@ public sealed partial class Campaign
     /// <summary>The player has switched to another of our craft in the same world: its flight goes on, the other one waits.</summary>
     private bool TakeOver(FlightSession session)
     {
+        // A stage with a seat of its own is only worth a line once somebody takes it.
+        if (!State.Vessels.ContainsKey(session.Active.VesselName) && session.Crafts.Any(c => c.VesselName == Record.Vessel)) Enter(session, session.Active);
         if (!State.Vessels.Remove(session.Active.VesselName, out var next)) return false;
         var last = Record; AdvanceTo(last.StartedAt + session.Clock.CurrentSeconds - last.ClockAtStart); Regroup(session);
         if (_incoming.LastOrDefault(e => e.Kind == FlightEventKind.Destroyed && e.Subject == last.Vessel) is { } end) last.DestroyedAt = Math.Max(end.Magnitude, last.TouchdownSpeed);

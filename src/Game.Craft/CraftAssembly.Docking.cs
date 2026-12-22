@@ -40,6 +40,17 @@ public sealed partial class CraftAssembly
     /// <summary>The joint a port is held by, or null while it is free.</summary>
     public DockJoint? JointAt(string portId) => Blueprint.Docks?.FirstOrDefault(j => j.HostPortId == portId || j.GuestPortId == portId);
 
+    /// <summary>The joint a port is held by, whether it was made in flight or in the hangar, where one port was built onto another; null while the
+    /// port is free or holds something that cannot let go. A joint from the hangar has no names yet.</summary>
+    public DockJoint? HeldAt(string portId)
+    {
+        if (JointAt(portId) is { } made) return made; if (!_index.TryGetValue(portId, out int part) || _defs[part].Docking is null) return null;
+        bool Onto(int child) => child > 0 && _parents[child] >= 0 && _defs[child].Docking is not null && _defs[_parents[child]].Docking is not null
+            && Blueprint.Parts[child].Attachment!.ParentSocket is AttachmentSocket.Top or AttachmentSocket.Bottom;
+        int guest = Onto(part) ? part : Enumerable.Range(0, _defs.Length).FirstOrDefault(i => _parents[i] == part && Onto(i), -1); if (guest < 0) return null;
+        string id = Blueprint.Parts[guest].Id; return new(Blueprint.Parts[_parents[guest]].Id, id, id, "", "");
+    }
+
     private IReadOnlyList<DockJoint>? CopyDocks(CraftBlueprint b, bool v2)
     {
         if (b.Docks is not { Count: > 0 } docks)
@@ -163,7 +174,8 @@ public sealed partial class CraftAssembly
     /// <summary>Lets go of the craft held by a port. The first component is the one that holds the part at the root.</summary>
     public SeparationPlan PlanUndock(CraftState state, string portId)
     {
-        ValidateState(state); var joint = JointAt(portId); Need(joint is not null, "Nothing is docked there.");
+        ValidateState(state); var joint = JointAt(portId); if (joint is null && HeldAt(portId) is { } built) return PlanSplit(state, [built.GuestPortId], [], state.NextStage);
+        Need(joint is not null, "Nothing is docked there.");
         return PlanDockedSplit(state, [], [], state.NextStage, [joint!]);
     }
 
@@ -174,13 +186,12 @@ public sealed partial class CraftAssembly
     /// <param name="broken">Parts that no longer work, the lost one included.</param>
     public SeparationPlan PlanLoss(CraftState state, string? lostId, IReadOnlySet<int> broken)
     {
-        ValidateState(state); Need(Blueprint.Docks is not null, "Nothing is docked there.");
-        bool Works(int i) => _defs[i].IsCommand && !broken.Contains(i); Need(Enumerable.Range(0, _defs.Length).Any(Works), "Nobody is left to fly it.");
+        ValidateState(state); bool Works(int i) => _defs[i].IsCommand && !broken.Contains(i); Need(Enumerable.Range(0, _defs.Length).Any(Works), "Nobody is left to fly it.");
         var wrecks = Sections.Where(s => s.Parts.Any(i => _defs[i].IsCommand) && !s.Parts.Any(Works)).Select(s => s.Index).ToHashSet();
         bool Tied(int i) => Blueprint.Parts[i].Attachment is { ParentSocket: not AttachmentSocket.Docked };
         int lost = lostId is null ? -1 : _index[lostId]; var cuts = new List<string>(); if (lost >= 0 && Tied(lost)) cuts.Add(lostId!);
         for (int i = 1; lost >= 0 && i < _defs.Length; i++) if (_parents[i] == lost && Tied(i)) cuts.Add(Blueprint.Parts[i].Id);
-        var released = Blueprint.Docks!.Where(j => j.HostPortId == lostId || j.GuestPortId == lostId
+        var released = (Blueprint.Docks ?? []).Where(j => j.HostPortId == lostId || j.GuestPortId == lostId
             || wrecks.Contains(_sectionOf[j.HostPortId]) != wrecks.Contains(_sectionOf[j.GuestPortId])).ToArray();
         // With its root gone, the craft being flown can still have another seat further down.
         int seat = lost == 0 ? Sections[0].Parts.FirstOrDefault(Works, -1) : -1; while (seat >= 0 && !cuts.Contains(Blueprint.Parts[seat].Id)) seat = _parents[seat];
