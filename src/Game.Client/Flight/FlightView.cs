@@ -48,10 +48,16 @@ internal sealed class FlightView(GameServices services) : IDisposable
 
     private void DrawBody(FlightSession session, CelestialBody body, double time)
     {
-        double amplitude = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0) + body.Craters.Sum(c => c.DepthMeters + c.RimHeightMeters);
+        double amplitude = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0);
+        for (int i = 0; i < body.Craters.Count; i++) amplitude += body.Craters[i].DepthMeters + body.Craters[i].RimHeightMeters;
         var (heightAt, bound) = FlightVisuals.Terrain(session, body, amplitude);
         services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius,
-            AppearanceOf(body), heightAt, bound, session.Bodies.Generation));
+            AppearanceOf(body), heightAt, bound, Ground(body)));
+    }
+    /// <summary>Changes when the ground does. Not a count: two careers may each have had one strike, in different places.</summary>
+    private static long Ground(CelestialBody body)
+    {
+        long ground = 0; for (int i = 0; i < body.Craters.Count; i++) ground = ground * 31 + body.Craters[i].GetHashCode(); return ground;
     }
     public void Dispose() => _visuals.Dispose();
 }

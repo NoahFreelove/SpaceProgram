@@ -169,7 +169,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
             Career.Wait(Math.Max(0, target - Career.State.TimeSeconds));
             if (w.Sweep) _scene.ShowTime(Career.State.TimeSeconds);
             if (t < 1 && !w.Stopped) return;
-            _wait = null; _scene.ShowTime(Career.State.TimeSeconds); Career.Save();
+            _wait = null; _scene.ShowTime(Career.State.TimeSeconds, settled: true); Career.Save();
             _toasts.Add(w.Why ?? Career.Day(Career.State.TimeSeconds), w.Why is null ? Theme.Dim : Theme.Accent, w.Why is null ? 3 : 8);
             Tell(); return;
         }

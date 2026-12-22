@@ -6,6 +6,7 @@ using Engine.Core;
 using Engine.Sim;
 using Game.Client.Flight;
 using Game.Client.Screens;
+using Game.Client.Screens.Centre;
 using Game.Client.Visuals;
 using Game.Core.Flight;
 
@@ -62,7 +63,9 @@ internal static partial class CaptureScenes
                 if (t.Milliseconds > 0 && t.Milliseconds < _least.GetValueOrDefault(t.Name, 1e9)) _least[t.Name] = t.Milliseconds;
             }
         }
-        /// <summary>The quietest moment of what runs every frame, and the first run of what does not: the average waters that down.</summary>
+        /// <summary>The quietest moment of what runs every frame, and the longest run of what does not: the average waters that down.</summary>
+        /// <remarks>Whatever is timed first in the first frame also waits for all the driver still had to do from starting up. A ring map
+        /// of 70 ms or more is that; drawn with nothing queued before it, it takes 1 ms.</remarks>
         public override string ToString()
         {
             static bool Rare(string name) => name is "lens sky" or "ring map";
@@ -177,5 +180,27 @@ internal static partial class CaptureScenes
         yield return Orrery("ring-goliath-1", "ring-maker", "eve", _ => true, "Morsel", 1.6e5, 2.2, .15, 214500);
         yield return Orrery("ring-goliath-2", "ring-maker", "hours", Broken, "Goliath", 5.2e7, .6, .4, 12000);
         yield return Orrery("ring-goliath-3", "ring-maker", "months", Broken, "Goliath", 5.2e7, .6, .4, 3000000);
+
+        // The same skies as the space centre knows them: a career that has been through it.
+        Career Since(GameServices s, string set, string moment, Func<FlightSession, bool> until, double after = 0)
+        {
+            var flight = Reach(s, LaunchKind.Orbit, set, moment, until, 100, after); var career = Late(s); var state = career.State;
+            state.World = flight.Save(); state.WorldAt = state.TimeSeconds;
+            state.Events.Add(new(set, state.TimeSeconds - flight.Clock.CurrentSeconds) { StartedAt = state.TimeSeconds - flight.Clock.CurrentSeconds });
+            foreach (string lost in new[] { "Luna", "Morsel" }.Where(n => flight.System.Bodies.All(b => b.Name != n)))
+            {
+                state.Flags["lost." + lost] = "true";
+                foreach (var v in state.Vessels.Values.Where(v => v.Body == lost).ToArray()) state.Vessels.Remove(v.Name);
+            }
+            return career;
+        }
+        CaptureScene Plate(string name, Func<GameServices, Career> career, string body) =>
+            Visit("planetarium-" + name, s => AtHome(s, career(s)), 260, "click door5", "click tab1", "click b" + body, "wait 80");
+        yield return Plate("lost", s => Since(s, "visitor", "cape-ring", Broken, 1420000), "Luna");
+        yield return Plate("piece", s => Since(s, "visitor", "cape-ring", Broken, 1420000), "Luna Minor");
+        yield return Plate("ring", s => Since(s, "ring-maker", "months", Broken, 3000000), "Goliath");
+        yield return Plate("hole", s => Since(s, "visitor", "open", f => f.Bodies.NBodyWindows.Count > 0), "Visitor");
+        yield return Plate("struck", s => Since(s, "first-light", "cape-noon", Struck, 14000), "Terra");
+        yield return Visit("centre-ring", s => AtHome(s, Since(s, "visitor", "cape-ring", Broken, 1420000), "dusk", 900), 60);
     }
 }
