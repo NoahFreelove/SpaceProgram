@@ -123,7 +123,7 @@ void main() {
             // Woodland and meadow, a few hundred metres to a few kilometres across.
             vec4 n4 = broad(d, 150.0), n5 = broad(d, 610.0); float seen = smoothstep(900.0, 60.0, footprint), wet = smoothstep(0.75, 0.35, dry + h * 0.9);
             float wood = smoothstep(0.02, 0.12, n4.w + n5.w * 0.45 + soil.value * 0.12 * smoothstep(0.3, 12.0, footprint) - 0.10) * wet * seen, meadow = smoothstep(0.0, 0.35, -n4.w + n5.w * 0.6) * wet * seen;
-            albedo = mix(albedo, uLow * vec3(0.34, 0.44, 0.40) * (0.7 + 0.7 * soil.patchy), wood * 0.85); albedo = mix(albedo, albedo * vec3(1.55, 1.30, 1.05), meadow * 0.7 * (1.0 - wood));
+            albedo = mix(albedo, uLow * vec3(0.34, 0.44, 0.40) * (0.7 + 0.7 * soil.patchy), wood * 0.85); albedo = mix(albedo, albedo * vec3(1.36, 1.22, 1.08), meadow * 0.7 * (1.0 - wood));
         }
         albedo = mix(albedo, uCliff, smoothstep(0.045, 0.16, slope + soil.value * 0.015));
         if (uOcean.x > 0.0) albedo = mix(mix(uMid, vec3(0.44, 0.38, 0.27), 0.65), albedo, smoothstep(2.0, 14.0, above + soil.value * 6.0 + (uTerrain.w > 0.0 ? -20.0 : 0.0)));
@@ -133,10 +133,10 @@ void main() {
         albedo = mix(albedo, albedo * vec3(1.10, 0.98, 0.86), saturate(soil.value * 1.2 + n3.w)); albedo *= 1.0 + saturate(pits.value * 0.6) * 0.35 * uFeatures.x;
         vec3 emission = vec3(0.0);
         if (uFeatures.y > 0.0) {
-            // Long cracks: zero crossings of warped noise, sampled without its grit, which would cross zero everywhere.
-            vec3 q = d + 0.0045 * n2.xyz; float crack = 0.0, scale = 0.21;
+            // Long cracks: where warped noise crosses its mean, sampled without its grit, which would cross everywhere.
+            vec3 q = d + 0.010 * textureLod(uGroundNoise, d * 1.1 + uSeedOffset, 3.0).xyz + 0.0012 * textureLod(uGroundNoise, d * 5.3 + uSeedOffset, 2.5).xyz; float crack = 0.0, scale = 0.21, mean = textureLod(uGroundNoise, vec3(0.5), 7.0).w;
             for (int i = 0; i < 4; i++) {
-                vec4 s = textureLod(uGroundNoise, (i % 2 == 0 ? q.zxy : q.yzx) * scale + uSeedOffset, 3.5); float steep = max(0.4, length(s.xyz - d * dot(s.xyz, d))) * scale, far = abs(s.w) / steep;   // roughly radians to the crossing
+                vec4 s = textureLod(uGroundNoise, (i % 2 == 0 ? q.zxy : q.yzx) * scale + uSeedOffset, 3.5); float steep = max(0.4, length(s.xyz - d * dot(s.xyz, d))) * scale, far = abs(s.w - mean) / steep;   // roughly radians to the crossing
                 float width = max(0.0075 / (1.0 + 1.6 * float(i)), footprint / (radius * 1000.0) * 1.2); crack = max(crack, smoothstep(width, width * 0.2, far) * (1.0 - 0.17 * float(i))); scale *= 2.15;
             }
             crack *= uFeatures.y;
