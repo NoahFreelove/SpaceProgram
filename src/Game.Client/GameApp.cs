@@ -145,6 +145,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         {
             if (watch?.StopCode is { } code) { ExitCode = code; Exit(); return; }
             if (Drill.At("stuck")) Thread.Sleep(Timeout.Infinite);
+            Drill.Elsewhere();
             try { Advance(delta); } catch (Exception ex) when (Catches) { Failed(ex, "getting the next picture ready", trusted: false); }
         }
     }
@@ -230,12 +231,15 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (details.Length > 0) yield return ("State", details);
     }
 
+    /// <summary>What to tell the player once the window is gone, or null when there is nothing to say.</summary>
+    internal StartProblem? Farewell { get; private set; }
+
     /// <summary>True when the driver has thrown the game's pictures away. Nothing can be drawn after that, not even a message.</summary>
     private bool GraphicsLost()
     {
         if (!Drill.At("graphics") && _context.Gl!.GetGraphicsResetStatus() is GLEnum.NoError) return false;
         _over = true; var kept = Try(() => _screen.Keep(true)); string? report = watch!.Reports.Write(new InvalidOperationException("The graphics driver was reset."), "drawing", SceneOf(_screen));
-        var problem = StartProblem.LostGraphics(report, kept.Saved); watch.Tell(problem); ExitCode = problem.Show(); Exit(); return true;
+        Farewell = StartProblem.LostGraphics(report, kept.Saved); watch.Tell(Farewell); Exit(); return true;
     }
 
     /// <summary>For other threads, when the game is about to end and its loop does not answer: saves what is being played if the loop holds still.</summary>

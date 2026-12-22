@@ -25,7 +25,7 @@ internal sealed class Watchman : IDisposable
     internal Watchman(string data)
     {
         _current = this; GameLog.Start(Path.Combine(data, "log.txt")); Reports = new(Path.Combine(data, "crash-reports")); _run = new(Path.Combine(data, "running"));
-        _signals = new(() => Keep?.Invoke(TimeSpan.Zero), Patience); var build = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        _signals = new(Stuck, Patience); var build = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         Reports.Facts.Add(("Build", build ?? "unknown")); AppDomain.CurrentDomain.UnhandledException += OnUnhandled; TaskScheduler.UnobservedTaskException += OnUnobserved;
     }
 
@@ -52,6 +52,12 @@ internal sealed class Watchman : IDisposable
     /// <summary>The first picture is up.</summary>
     internal void Reached() => Console.Error.WriteLine($"Ready after {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds:0.0} s.");
     internal void Tell(StartProblem problem) => _run.Tell($"{problem.Title}.\n{problem.Text}");
+
+    private void Stuck()
+    {
+        bool saved = Keep?.Invoke(TimeSpan.Zero) ?? false;
+        Console.Error.WriteLine($"The game did not answer within {Patience.TotalSeconds:0} s and is ended. {(saved ? "What was being played is saved." : "Careers and flights are as they were last saved.")}");
+    }
 
     private void OnUnobserved(object? sender, UnobservedTaskExceptionEventArgs e) { e.SetObserved(); Note(e.Exception); }
 

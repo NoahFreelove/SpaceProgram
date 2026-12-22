@@ -100,7 +100,7 @@ internal static class Program
         var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native), benchmark, rendering, guard, watch);
         if (watch is null) { loop.Run(app); return app.ExitCode; }
         watch.Keep = app.KeepFromOutside;
-        try { loop.Run(app); return app.ExitCode; }
+        try { loop.Run(app); return app.Farewell?.Show() ?? app.ExitCode; }
         catch (Exception ex) when (ex is not WindowUnavailableException)
         {
             // Failures on a screen never get here, so this is the start, the end, or the message about a failure.

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.ExceptionServices;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
@@ -91,6 +92,16 @@ public sealed class WindowLoop
         WindowContext? context = null;
         FixedStepDriver? driver = null;
         bool shutdownDone = false;
+        ExceptionDispatchInfo? failure = null;
+
+        // The window cannot be taken down while it is calling us, so a failure waits until it has closed.
+        void Guard(Action step)
+        {
+            if (failure is not null)
+                return;
+            try { step(); }
+            catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); _window.Close(); }
+        }
 
         void ShutdownOnce()
         {
@@ -100,7 +111,7 @@ public sealed class WindowLoop
             app.Shutdown();
         }
 
-        _window.Load += () =>
+        _window.Load += () => Guard(() =>
         {
             WindowSystem.TakeErrorsLightly();
             GL gl = _window.CreateOpenGL();
@@ -108,17 +119,17 @@ public sealed class WindowLoop
             context = new WindowContext(_window, gl, input);
             driver = new FixedStepDriver(app.FixedDeltaTime, _options.MaxTicksPerFrame);
             app.Initialize(context);
-        };
+        });
 
-        _window.Update += frameSeconds =>
+        _window.Update += frameSeconds => Guard(() =>
         {
             int ticks = driver!.Advance(frameSeconds);
             for (int i = 0; i < ticks; i++)
                 app.FixedTick();
             app.FrameUpdate(frameSeconds);
-        };
+        });
 
-        _window.Render += _ => app.Render(driver!.Alpha);
+        _window.Render += _ => Guard(() => app.Render(driver!.Alpha));
 
         _window.Closing += ShutdownOnce;
 
@@ -133,6 +144,7 @@ public sealed class WindowLoop
             _window.Dispose();
             _window = null;
         }
+        failure?.Throw();
     }
 
     /// <summary>Asks the loop to exit after the current frame. Safe to call
