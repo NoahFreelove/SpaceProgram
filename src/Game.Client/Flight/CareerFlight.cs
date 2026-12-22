@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Game.Client.Screens;
 using Game.Client.Screens.Centre;
 using Game.Client.Ui;
@@ -128,6 +129,10 @@ internal sealed partial class CareerFlight : IFlightCompanion
     {
         if (_career.Save()) GameFlow.QuitToMenu(_services); else { _screen.Overlays.Clear(); _screen.Hud.Notify(_career.SaveProblem!, Theme.Danger); }
     }
+
+    public Kept Keep(bool proven) => _closing ? default : _career.Keep(proven);
+    public Task<Kept> KeepSoon() => _closing ? Task.FromResult<Kept>(default) : _career.SaveSoon();
+    public IEnumerable<WayOn> WaysOn() => CareerFlow.WaysOn(_services, _career);
 
     // ---- going home -----------------------------------------------------
 

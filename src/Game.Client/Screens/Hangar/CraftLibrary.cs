@@ -34,9 +34,15 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
     // The leading dot keeps work in progress out of the browser.
     private string DraftPath(string slot) => Path.Combine(directory, $".{FileFor(slot)}.json");
 
-    internal IReadOnlyList<CraftEntry> Own() => !Directory.Exists(directory) ? [] :
-        Directory.EnumerateFiles(directory, "*.json").Where(p => !Path.GetFileName(p).StartsWith('.')).Select(Read)
-            .OrderBy(e => e.Problem is not null).ThenByDescending(e => e.Written).ToArray();
+    internal IReadOnlyList<CraftEntry> Own()
+    {
+        try
+        {
+            return !Directory.Exists(directory) ? [] : Directory.EnumerateFiles(directory, "*.json").Where(p => !Path.GetFileName(p).StartsWith('.')).Select(Read)
+                .OrderBy(e => e.Problem is not null).ThenByDescending(e => e.Written).ToArray();
+        }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"{directory}: {ex.Message}"); return []; }
+    }
     internal IReadOnlyList<CraftEntry> Stock() => PartCatalog.StockCrafts(content).Select(d => new CraftEntry(d.Name, d)).ToArray();
 
     /// <summary>The file a craft of this name is kept in.</summary>
@@ -58,6 +64,7 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
 
     /// <summary>Keeps the current work so that a crash, a launch or a change of mind loses nothing.</summary>
     internal void SaveDraft(string slot, CraftWork work) => UserPaths.WriteAtomically(DraftPath(slot), JsonSerializer.Serialize(work, GameJson.Options));
+    internal void PutDraftAside(string slot) { if (File.Exists(DraftPath(slot))) SafeFile.SetAside(DraftPath(slot), "put-aside"); }
     internal void DropDraft(string slot)
     {
         try { if (File.Exists(DraftPath(slot))) File.Delete(DraftPath(slot)); }

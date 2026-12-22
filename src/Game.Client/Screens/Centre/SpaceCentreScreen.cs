@@ -44,6 +44,11 @@ internal sealed partial class SpaceCentreScreen : IScreen
         if (career.SaveProblem is { } problem) _toasts.Add(problem, Theme.Danger, 8);
     }
 
+    public string Called => "you were at the space centre";
+    public string Details => $"career, act {Career.State.Act}, {Career.Day(Career.State.TimeSeconds)}, {(_room is { } room ? $"in {room.Place}" : "outside")}{(Overlays.Top is { } top ? $", {top.GetType().Name}" : "")}";
+    public Kept Keep(bool proven) => Career.Keep(proven);
+    public IEnumerable<WayOn> WaysOn() => CareerFlow.WaysOn(Services, Career);
+
     // ---- telling the story ----------------------------------------------
 
     private void Begin()

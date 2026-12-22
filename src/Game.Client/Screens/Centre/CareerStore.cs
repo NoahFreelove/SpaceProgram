@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -64,7 +65,7 @@ internal sealed class CareerStore(string directory)
     private sealed record Envelope(int Format, string Title, DateTime SavedUtc, string Date, double Funds, int Act, string Situation,
         CareerJournal Journal, string Campaign, string[]? Mods = null);
 
-    private readonly Dictionary<string, (DateTime Written, bool Good)> _known = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, (DateTime Written, bool Good)> _known = new(StringComparer.Ordinal);
     private (string Folder, FileStream Claim)? _held;
     /// <summary>The clock by which copies are spaced; tests turn it.</summary>
     internal Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
@@ -121,13 +122,17 @@ internal sealed class CareerStore(string directory)
     // ---- writing --------------------------------------------------------
 
     /// <param name="proven">Reads the text back before anything is replaced, for when the game has reason to doubt itself.</param>
-    internal void Write(Career career, string file = Current, bool proven = false)
+    internal void Write(Career career, string file = Current, bool proven = false) => Put(career.Folder, file, Compose(career, proven));
+
+    internal string Compose(Career career, bool proven = false)
     {
-        var state = career.Campaign.State; string path = PathOf(career.Folder, file), folder = career.Folder; var content = career.Campaign.Content.Database;
-        string text = JsonSerializer.Serialize(new Envelope(Format, career.Title, DateTime.UtcNow, career.Day(state.TimeSeconds),
+        var state = career.Campaign.State; var content = career.Campaign.Content.Database; string text = JsonSerializer.Serialize(new Envelope(Format, career.Title, DateTime.UtcNow, career.Day(state.TimeSeconds),
             state.Funds, state.Act, career.Situation, career.Journal, career.Campaign.Save(), ModsOf(content)), GameJson.Options);
-        if (proven) Parse(content, folder, text);
-        SafeFile.Write(path, text, () => { if (File.Exists(path)) MakeRoom(folder, file); }); Mark(path, true);
+        if (proven) Parse(content, career.Folder, text); return text;
+    }
+    internal void Put(string folder, string file, string text)
+    {
+        string path = PathOf(folder, file); SafeFile.Write(path, text, () => { if (File.Exists(path)) MakeRoom(folder, file); }); Mark(path, true);
     }
 
     /// <summary>The state about to be replaced becomes the one before. One that nobody can read is moved instead.</summary>

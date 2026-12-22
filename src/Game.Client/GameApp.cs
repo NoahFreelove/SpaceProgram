@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
+using System.Threading;
 using Engine.Platform;
 using Game.Client.Audio;
 using Game.Client.Capture;
@@ -29,6 +31,15 @@ internal interface IScreen : IDisposable
     /// <summary>Builds ImGui windows and overlay drawing on top of the scene.</summary>
     void DrawUi(double frameSeconds) { }
     void KeyDown(Key key) { }
+    /// <summary>What the player is doing here, to follow "while": "you were flying".</summary>
+    string Called => "the menu was open";
+    /// <summary>One line for a crash report on what is going on. No names a player has given.</summary>
+    string Details => "";
+    /// <summary>Saves what would be lost if the game ended now.</summary>
+    /// <param name="proven">Read it back before it replaces anything, because something has just gone wrong.</param>
+    Kept Keep(bool proven) => default;
+    /// <summary>Ways to carry on when this screen has failed, best first. The title screen is always offered.</summary>
+    IEnumerable<WayOn> WaysOn() => [];
     /// <summary>False while hidden under another screen that should not run it.</summary>
     void IDisposable.Dispose() { }
 }
@@ -52,8 +63,10 @@ internal sealed class GameServices
     public bool PointerFree => !ImGui.GetIO().WantCaptureMouse;
 }
 
+/// <remarks>Everything a screen does runs inside <see cref="FixedTick"/>, <see cref="FrameUpdate"/> or <see cref="Render"/>, and each of them hands what
+/// it catches to <see cref="Failed"/>. Input that arrives between them waits, because an exception cannot cross the window library.</remarks>
 internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture, Benchmark? benchmark = null, RenderOptions? options = null,
-    StartGuard? guard = null) : IEngineApp
+    StartGuard? guard = null, Watchman? watch = null) : IEngineApp
 {
     private GameServices _services = null!;
     private IPlatformContext _context = null!;
@@ -61,6 +74,9 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     private IScreen? _next;
     private double _delta = 1.0 / 60;
     private int _captureFrame, _frames;
+    private readonly Queue<Key> _keys = new(); private Vector2? _resized; private readonly Trouble _trouble = new(); private bool _over;
+    /// <summary>Held while screens run. Whoever else gets hold of it may touch them, because the loop is between two frames.</summary>
+    private readonly object _busy = new();
     /// <summary>Scenes and routes drive themselves: no audio, no settings written, a fixed frame time.</summary>
     private bool Scripted => capture is not null || benchmark is not null;
     internal int ExitCode { get; private set; }
@@ -76,7 +92,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (Scripted && !rendering.SystemGpu && SceneRenderer.SharesTheDesktop(context.Gl!)) throw new InvalidOperationException("Only integrated graphics were found. Pass --system-gpu to run this scene there.");
         var renderer = new SceneRenderer(context.Gl!, size.X, size.Y, rendering.Careful) { TimePieces = rendering.TimeDraws };
         renderer.Features = (renderer.Features | rendering.With) & ~rendering.Without;
-        context.Window.FramebufferResize += s => { if (s.X > 0 && s.Y > 0) renderer.Resize(s.X, s.Y); };
+        context.Window.FramebufferResize += s => { if (s.X > 0 && s.Y > 0) _resized = new(s.X, s.Y); };
         renderer.WaitForTerrain = capture is not null;
         var ui = new UiHost(context.Gl!, context.Window, context.Input!, content, settings);
         _services = new()
@@ -86,9 +102,16 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         };
         Kit.Sound = sound => _services.Audio.PlayUi(sound); if (Scripted) renderer.Quality = QualityOf(settings.Graphics, renderer); else ApplyDisplay();
         foreach (var keyboard in context.Input!.Keyboards)
-            keyboard.KeyDown += (_, key, _) => { if (!ImGui.GetIO().WantTextInput) _screen.KeyDown(key); };
+            keyboard.KeyDown += (_, key, _) => { if (key == Key.Pause) Drill.Arm(); else if (!ImGui.GetIO().WantTextInput) _keys.Enqueue(key); };
+        watch?.Look(context.Gl!, content, () => $"{context.Window.FramebufferSize.X}x{context.Window.FramebufferSize.Y}, interface at {_services.Ui.Scale:0.##}, "
+            + $"{_services.Renderer.Quality}{(settings.Fullscreen ? ", fullscreen" : "")}", () => _services.Audio.State);
         _screen = benchmark is not null ? new Blank() : capture is null ? new MainMenuScreen(_services) : capture.Scene.Create(_services);
-        if (guard is { LeftOut: true } && _screen is MainMenuScreen menu) menu.Overlays.Push(new LeftOutOverlay(_services, listed: content.Idle.Count > 0));
+        if (_screen is MainMenuScreen menu)
+        {
+            if (guard is { LeftOut: true }) menu.Overlays.Push(new LeftOutOverlay(_services, listed: content.Idle.Count > 0));
+            else if (watch?.Left is { } left) menu.Overlays.Push(new CutShortOverlay(left));
+        }
+        if (watch is not null) BackgroundWork.Failed = watch.Note;
     }
 
     /// <summary>Replaces the current screen before the next frame.</summary>
@@ -108,25 +131,116 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (window.WindowState != state && (settings.Fullscreen || window.WindowState == WindowState.Fullscreen)) window.WindowState = state;
     }
 
-    public void FixedTick() { if (!Scripted) _screen.FixedTick(); }
+    public void FixedTick()
+    {
+        if (Scripted) return;
+        lock (_busy)
+            try { TakeInput(); Drill.Fail("tick"); _screen.FixedTick(); }
+            catch (Exception ex) when (Catches) { Failed(ex, "a step of the simulation", trusted: false); }
+    }
 
     public void FrameUpdate(double delta)
     {
+        lock (_busy)
+        {
+            if (watch?.StopCode is { } code) { ExitCode = code; Exit(); return; }
+            if (Drill.At("stuck")) Thread.Sleep(Timeout.Infinite);
+            try { Advance(delta); } catch (Exception ex) when (Catches) { Failed(ex, "getting the next picture ready", trusted: false); }
+        }
+    }
+
+    private void Advance(double delta)
+    {
         if (benchmark is not null) { if (benchmark.BeginFrame(_services, out bool done) is { } route) Show(route); if (done) { Exit(); return; } }
-        if (_next is not null) { _screen.Dispose(); _screen = _next; _next = null; }
-        _delta = Scripted ? 1.0 / 60 : Math.Min(delta, .1); if (_screen is Blank) return; benchmark?.Step(_screen);
+        if (_next is not null) { var next = _next; _next = null; var last = _screen; _screen = next; last.Dispose(); }
+        TakeInput(); _delta = Scripted ? 1.0 / 60 : Math.Min(delta, .1); if (_screen is Blank) return; benchmark?.Step(_screen);
         if (capture is not null) capture.Scene.Step?.Invoke(_screen, _captureFrame);
         _screen.Update(_delta);
         _services.Audio.Update(_delta); benchmark?.Updated();
     }
 
+    private void TakeInput()
+    {
+        if (_resized is { } size) { _resized = null; _services.Renderer.Resize((int)size.X, (int)size.Y); }
+        while (_keys.TryDequeue(out var key)) { Drill.Fail("key"); _screen.KeyDown(key); }
+    }
+
     public void Render(double alpha)
     {
-        _screen.Render(Scripted ? 1 : alpha); benchmark?.Rendered();
-        _services.Ui.BeginFrame(_delta);
-        _screen.DrawUi(_delta);
-        _services.Ui.Render(); if (++_frames == 3) guard?.Reached(); if (benchmark is not null) { _context.Gl!.Flush(); benchmark.Drawn(); }
-        if (capture is not null && ++_captureFrame >= capture.Scene.Frames) { SaveCapture(capture.Output); Exit(); }
+        lock (_busy)
+        {
+            bool drawn = false;
+            try
+            {
+                Drill.Fail("draw"); _screen.Render(Scripted ? 1 : alpha); benchmark?.Rendered(); drawn = true;
+                _services.Ui.BeginFrame(_delta);
+                if (Drill.At("ui")) { Kit.BeginArea("drill", Vector2.Zero, new(9, 9)); ImGui.PushID(1); throw new InvalidOperationException("This is a drill: ui."); }
+                _screen.DrawUi(_delta);
+                _services.Ui.Render(); if (++_frames == 3) { guard?.Reached(); watch?.Reached(); } if (benchmark is not null) { _context.Gl!.Flush(); benchmark.Drawn(); }
+            }
+            // Drawing changes nothing, so what was drawn can still be trusted. The interface may have stopped in the middle of an order.
+            catch (Exception ex) when (Catches) { if (!GraphicsLost()) Failed(ex, drawn ? "the interface" : "drawing", trusted: !drawn); return; }
+            if (watch is not null && GraphicsLost()) return;
+            if (capture is not null && ++_captureFrame >= capture.Scene.Frames) { SaveCapture(capture.Output); Exit(); }
+        }
+    }
+
+    // ---- when things go wrong -------------------------------------------
+
+    /// <summary>A capture or benchmark that fails should do so loudly; there is nobody to ask.</summary>
+    private bool Catches => watch is not null && !_over;
+
+    /// <summary>Gives up the screen that failed and asks the player how to go on.</summary>
+    /// <param name="trusted">Whether the game's state is still whole, so that it may be saved.</param>
+    private void Failed(Exception error, string during, bool trusted)
+    {
+        Console.Error.WriteLine($"Failed in {during}: {error}"); var screen = _screen; string? report = watch!.Reports.Write(error, during, SceneOf(screen));
+        // The message about a failure must not fail itself; if it does, there is nothing left to show it with.
+        if (screen is TroubleScreen) { _over = true; throw new GameOverException(report, error); }
+        bool again = _trouble.Happened(); Kept kept = trusted && !again ? Try(() => screen.Keep(true)) : default;
+        var ways = new List<WayOn>(); Try(() => { ways.AddRange(screen.WaysOn()); return default; });
+        ways.Add(new("Title screen", "Start from the menu", () => { GameFlow.QuitToMenu(_services); return null; })); ways.Add(new("Quit", "Close the game", () => { Exit(); return null; }));
+        var notice = new TroubleNotice(screen.Called, report, kept, again, trusted && !again);
+        Try(() => { screen.Dispose(); return default; }); if (_next is { } next) { _next = null; Try(() => { next.Dispose(); return default; }); }
+        _keys.Clear(); _services.Ui.Mend(); _services.Audio.SetMood(null); _screen = new TroubleScreen(_services, _context.Gl!, notice, _trouble.Untried(ways), Take);
+    }
+
+    /// <summary>Follows one of the ways on. A way that fails too is one less, not the end.</summary>
+    private string? Take(WayOn way)
+    {
+        try { return _trouble.Take(way); }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine($"\"{way.Label}\" failed: {ex}"); watch!.Reports.Write(ex, $"going on with \"{way.Label}\"", []);
+            return $"That did not work either ({ex.GetType().Name}).";
+        }
+    }
+
+    private static Kept Try(Func<Kept> action)
+    {
+        try { return action(); } catch (Exception ex) { Console.Error.WriteLine($"While clearing up: {ex}"); return new(true, $"What you were doing could not be saved, because {SafeFile.Say(ex)}"); }
+    }
+
+    private static IEnumerable<(string, string)> SceneOf(IScreen screen)
+    {
+        yield return ("Screen", $"{screen.GetType().Name}, while {screen.Called}"); string details;
+        try { details = screen.Details; } catch (Exception ex) { details = $"unknown ({ex.GetType().Name})"; }
+        if (details.Length > 0) yield return ("State", details);
+    }
+
+    /// <summary>True when the driver has thrown the game's pictures away. Nothing can be drawn after that, not even a message.</summary>
+    private bool GraphicsLost()
+    {
+        if (!Drill.At("graphics") && _context.Gl!.GetGraphicsResetStatus() is GLEnum.NoError) return false;
+        _over = true; var kept = Try(() => _screen.Keep(true)); string? report = watch!.Reports.Write(new InvalidOperationException("The graphics driver was reset."), "drawing", SceneOf(_screen));
+        var problem = StartProblem.LostGraphics(report, kept.Saved); watch.Tell(problem); ExitCode = problem.Show(); Exit(); return true;
+    }
+
+    /// <summary>For other threads, when the game is about to end and its loop does not answer: saves what is being played if the loop holds still.</summary>
+    internal bool KeepFromOutside(TimeSpan patience)
+    {
+        if (_over || _screen is null || !System.Threading.Monitor.TryEnter(_busy, patience)) return false;
+        try { _over = true; return Try(() => _screen.Keep(true)).Saved; } finally { System.Threading.Monitor.Exit(_busy); }
     }
 
     private void SaveCapture(string path)
@@ -146,8 +260,10 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
 
     public void Shutdown()
     {
-        _next?.Dispose(); _screen?.Dispose();
-        if (_services is null) return;
-        _services.Audio.Dispose(); _services.Ui.Dispose(); _services.Renderer.Dispose();
+        if (_services is null || _screen is null) { _services?.Audio.Dispose(); return; }
+        // Closing the window is not a decision to lose anything.
+        if (watch is not null && !_over && Try(() => _screen.Keep(false)) is { Problem: { } problem }) Console.Error.WriteLine(problem);
+        Action[] parts = [() => _next?.Dispose(), _screen.Dispose, _services.Audio.Dispose, _services.Ui.Dispose, _services.Renderer.Dispose];
+        foreach (var part in parts) try { part(); } catch (Exception ex) when (watch is not null) { Console.Error.WriteLine($"While closing: {ex}"); }
     }
 }

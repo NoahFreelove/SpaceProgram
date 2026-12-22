@@ -3,6 +3,8 @@
     <IsPackable>false</IsPackable>
     <!-- A dozen simulations run side by side and share one heap otherwise: with this they stop waiting for each other's collections. -->
     <ServerGarbageCollection>true</ServerGarbageCollection>
+    <!-- Run by itself this is the saver that the kill test kills; see Saver.cs. The test host ignores it. -->
+    <GenerateProgramFile>false</GenerateProgramFile>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Game.Core/Game.Core.csproj" />

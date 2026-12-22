@@ -39,14 +39,19 @@ internal sealed class SaveStore(string directory)
     /// <param name="proven">Reads the flight back before anything is replaced, for when the game has reason to doubt itself.</param>
     internal SaveEntry Write(FlightSession session, string title, string? file = null, bool proven = false)
     {
+        var (path, text) = Compose(session, title, file, proven); Put(path, text); return Describe(path);
+    }
+    internal (string Path, string Text) Compose(FlightSession session, string title, string? file = null, bool proven = false)
+    {
         title = title.Trim() is { Length: > 0 } given ? given : session.Active.VesselName; file ??= Unused(title); string path = PathOf(file), flight = session.Save();
         if (proven) FlightSession.Load(session.Content, flight);
         string text = JsonSerializer.Serialize(new Envelope(Shape, title, DateTime.UtcNow, session.Active.VesselName, SituationOf(session),
             Calendar.For(session.System, session.World).Elapsed(session.MissionSeconds), flight, Centre.CareerStore.ModsOf(session.Content)), GameJson.Indented);
-        // A file nobody can read is moved, not replaced: a newer version of the game may still want it.
-        UserPaths.WriteAtomically(path, text, () => { if (File.Exists(path) && Describe(path).Problem is { } bad) SafeFile.SetAside(path, bad == Newer ? "newer" : "unreadable"); });
-        return Describe(path);
+        return (path, text);
     }
+    /// <summary>A file nobody can read is moved, not replaced: a newer version of the game may still want it.</summary>
+    internal static void Put(string path, string text) =>
+        UserPaths.WriteAtomically(path, text, () => { if (File.Exists(path) && Describe(path).Problem is { } bad) SafeFile.SetAside(path, bad == Newer ? "newer" : "unreadable"); });
 
     /// <exception cref="InvalidDataException">The file is not a flight this game can read; the message is meant for the player.</exception>
     internal FlightSession Read(ContentDatabase content, SaveEntry entry)

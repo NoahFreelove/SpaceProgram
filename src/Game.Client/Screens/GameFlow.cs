@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Game.Core.Content;
 using Game.Core.Flight;
 
@@ -28,5 +30,8 @@ internal static class GameFlow
         try { session = store.Read(services.Content, entry); return null; }
         catch (InvalidDataException ex) { return ex.Message; }
     }
+    /// <summary>The last flights that can be opened, to go on from when one has failed.</summary>
+    internal static IEnumerable<WayOn> WaysOn(this SaveStore store, GameServices services) => store.List().Where(e => e.Problem is null).Take(2)
+        .Select(e => new WayOn($"Open \"{e.Title}\"", $"{SaveStore.When(e.Written, DateTime.Now)} · {e.Situation}", () => Load(services, store, e), $"{e.Path}/{e.Written.Ticks}"));
     internal static void QuitToMenu(GameServices services) => services.App.Show(new MainMenuScreen(services));
 }

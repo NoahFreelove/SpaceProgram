@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Engine.Core;
 using Engine.Sim;
 using Game.Client.Flight;
@@ -30,6 +31,11 @@ internal interface IFlightCompanion : IDisposable
     void SaveAndQuit();
     /// <summary>What the flight means so far, for the summary.</summary>
     SummaryPage? Page(FlightSession session);
+    /// <summary>See <see cref="IScreen.Keep"/> and <see cref="IScreen.WaysOn"/>.</summary>
+    Kept Keep(bool proven) => default;
+    /// <summary>The same without waiting for the disk.</summary>
+    Task<Kept> KeepSoon() => Task.FromResult<Kept>(default);
+    IEnumerable<WayOn> WaysOn() => [];
 }
 
 /// <summary>Flying: owns the session and wires it to view, HUD, map and audio.</summary>
@@ -111,7 +117,48 @@ internal sealed class FlightScreen : IScreen
         }
         if (Hud.Coach is { } coach) { if (!_services.IsCapture) coach.Enabled = _services.Settings.ShowHints; coach.Update(Session, MapOpen); }
         _services.Audio.Flight(Session, Session.Paused || Overlays.Any, cameraDistance: Camera.Distance);
-        Companion?.Update(frameSeconds); if (!_services.IsCapture) WatchForTheEnd(frameSeconds);
+        Companion?.Update(frameSeconds); if (!_services.IsCapture) { WatchForTheEnd(frameSeconds); SaveNowAndThen(frameSeconds); }
+    }
+
+    // ---- not losing it --------------------------------------------------
+
+    private const double SecondsBetweenSaves = 180; private double _unsaved; private string? _saveProblem; private Task<Kept>? _saving;
+    public string Called => "you were flying";
+    public string Details => $"{(Companion is null ? "sandbox" : "career")}, {SaveStore.SituationOf(Session)}, {Session.MissionSeconds:0} s into the flight, {Session.Crafts.Count} craft, "
+        + $"warp {Session.AppliedWarp:0}{(MapOpen ? ", map open" : "")}{(Watch.Active ? ", watching an event" : "")}{(Overlays.Top is { } top ? $", {top.GetType().Name}" : "")}";
+
+    /// <summary>A wreck is not worth a save: it would only take the place of the last one that is.</summary>
+    private bool WorthSaving => Session.Active.Condition != HullCondition.Destroyed && Session.MissionSeconds > 0;
+    public Kept Keep(bool proven)
+    {
+        // An older state must not arrive after this one.
+        _saving?.Wait(); if (!WorthSaving) return default; if (Companion is { } companion) return companion.Keep(proven);
+        return Attempt(() => GameFlow.Saves.Write(Session, "Autosave", SaveStore.AutoSave, proven));
+    }
+    private static Kept Attempt(Action save)
+    {
+        try { save(); return new(true, null); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Console.Error.WriteLine($"Autosave: {ex}"); return new(true, $"Could not save, because {SafeFile.Say(ex)}"); }
+    }
+    private Task<Kept> KeepSoon()
+    {
+        if (!WorthSaving) return Task.FromResult<Kept>(default); if (Companion is { } companion) return companion.KeepSoon();
+        (string Path, string Text) made = default; var composed = Attempt(() => made = GameFlow.Saves.Compose(Session, "Autosave", SaveStore.AutoSave));
+        return composed.Saved ? Task.Run(() => Attempt(() => SaveStore.Put(made.Path, made.Text))) : Task.FromResult(composed);
+    }
+    private void SaveNowAndThen(double seconds)
+    {
+        if (_saving is { IsCompleted: true } done) { _saving = null; string? problem = done.Result.Problem; if (problem is not null && problem != _saveProblem) Hud.Notify(problem, Theme.Danger, 8); _saveProblem = problem; }
+        if (Session.Paused || Overlays.Any || (_unsaved += seconds) < SecondsBetweenSaves) return; _unsaved = 0; _saving = KeepSoon();
+    }
+
+    public IEnumerable<WayOn> WaysOn()
+    {
+        if (Companion is { } companion) return companion.WaysOn();
+        var ways = GameFlow.Saves.WaysOn(_services).ToList();
+        if (_launch is { } start) ways.Add(new("Back to the launch", "The flight as it was before liftoff", () => { _services.App.Show(new FlightScreen(_services, FlightSession.Load(_services.Content, start))); return null; }, "launch"));
+        if (ReturnToHangar is { } back) ways.Add(new("Back to the hangar", "The craft as it was before the launch", () => { back(); return null; }));
+        return ways;
     }
 
     public void Render(double alpha)
@@ -203,7 +250,7 @@ internal sealed class FlightScreen : IScreen
     {
         if (Companion is { } companion) { companion.QuickSave(); return; }
         try { GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave); Hud.Notify("Quicksaved", Theme.Good); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Hud.Notify($"Could not save: {ex.Message}", Theme.Danger); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Hud.Notify($"Could not save, because {SafeFile.Say(ex)}", Theme.Danger); }
     }
     internal void QuickLoad()
     {

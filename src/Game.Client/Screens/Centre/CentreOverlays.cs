@@ -25,7 +25,11 @@ internal sealed class CentreMenu(SpaceCentreScreen centre) : Overlay
         if (Item("What was said")) stack.Push(new LogOverlay(career));
         if (Item("Settings")) stack.Push(new SettingsOverlay(stack.Services));
         if (Item("Other careers")) stack.Push(new LoadOverlay(career.Store, GameFlow.Saves, career.Folder));
-        if (Item("Save and quit to title")) { career.Save(); GameFlow.QuitToMenu(stack.Services); }
+        if (Item("Save and quit to title"))
+        {
+            if (career.Save()) GameFlow.QuitToMenu(stack.Services);
+            else stack.Push(new ConfirmOverlay("Quit without saving?", $"{career.SaveProblem}. If you quit now, everything since the last save is lost.", "Quit", () => GameFlow.QuitToMenu(stack.Services)));
+        }
     }
 }
 

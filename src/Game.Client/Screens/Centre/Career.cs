@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Game.Core.Campaigns;
 using Game.Core.Content;
 using Game.Core.Flight;
@@ -15,7 +16,7 @@ namespace Game.Client.Screens.Centre;
 /// the ledger behind the money, and going back to before a launch.</remarks>
 internal sealed class Career
 {
-    private readonly CareerStore _store; private string _doing = "";
+    private readonly CareerStore _store; private string _doing = ""; private bool _halfway; private Task? _soon;
     internal Career(CareerStore store, string folder, string title, Campaign campaign, CareerJournal journal)
     {
         _store = store; Folder = folder; Title = title; Journal = journal; Campaign = campaign;
@@ -66,11 +67,11 @@ internal sealed class Career
     /// <param name="what">Shown in the ledger beside any money that moves.</param>
     internal string? Do(string what, Action action, bool save = true)
     {
-        _doing = what; string? refused = null;
-        try { action(); }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { refused = ex.Message; }
-        // Anything else is a mistake in the game, and a decision that stopped halfway must not reach the disk.
-        finally { _doing = ""; }
+        _doing = what; string? refused = null; bool whole = false;
+        try { action(); whole = true; }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { refused = ex.Message; whole = true; }
+        // Anything else is a mistake in the game, and a decision that stopped halfway must never reach the disk.
+        finally { _doing = ""; _halfway |= !whole; }
         Hear(); if (save) Save(); return refused;
     }
 
@@ -105,13 +106,25 @@ internal sealed class Career
     /// <param name="proven">See <see cref="CareerStore.Write"/>.</param>
     internal bool Save(string file = CareerStore.Current, bool proven = false)
     {
-        try { _store.Write(this, file, proven); SaveProblem = null; return true; }
-        // Not being able to save is bad enough without losing the game over it.
-        catch (Exception ex) when (ex is not OutOfMemoryException)
-        {
-            SaveProblem = $"Could not save, because {SafeFile.Say(ex)}"; Console.Error.WriteLine($"{SaveProblem}: {ex}"); return false;
-        }
+        // An older state must not arrive after this one.
+        _soon?.Wait(); _soon = null; SaveProblem = _halfway ? "Not saved, because the last decision failed halfway" : Attempt(() => _store.Write(this, file, proven)); return SaveProblem is null;
     }
+    /// <summary>Not being able to save is bad enough without losing the game over it.</summary>
+    private static string? Attempt(Action save)
+    {
+        try { save(); return null; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { string why = $"Could not save, because {SafeFile.Say(ex)}"; Console.Error.WriteLine($"{why}: {ex}"); return why; }
+    }
+    /// <summary>Saves without waiting for the disk, which in the middle of a flight would show.</summary>
+    internal Task<Kept> SaveSoon()
+    {
+        if (_soon is { IsCompleted: false } || _halfway) return Task.FromResult<Kept>(default); string text = "";
+        if (Attempt(() => text = _store.Compose(this)) is { } problem) return Task.FromResult(new Kept(true, problem));
+        var saving = Task.Run(() => new Kept(true, Attempt(() => _store.Put(Folder, CareerStore.Current, text)))); _soon = saving; return saving;
+    }
+
+    /// <summary>See <see cref="IScreen.Keep"/>.</summary>
+    internal Kept Keep(bool proven) => new(true, Save(proven: proven) ? null : SaveProblem);
 
     /// <summary>Lets time pass at the centre.</summary>
     internal void Wait(double seconds) { Campaign.AdvanceTime(seconds); Hear(); }
