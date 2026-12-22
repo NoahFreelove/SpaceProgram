@@ -40,7 +40,8 @@ public static class TransferPlanner
     /// <param name="parkingRadius">Radius of the orbit being left; a comfortable low one unless given.</param>
     /// <param name="horizonSeconds">How far ahead to look; until the two worlds stand as they do now unless given.</param>
     /// <param name="parkingNormal">Which way up the orbit being left is; over the equator unless given. Leaving at a slant to it is dear.</param>
-    public static TransferWindow? NextWindow(CelestialBody from, CelestialBody to, double now, double? parkingRadius = null, double? horizonSeconds = null, Vec3d? parkingNormal = null)
+    /// <param name="arriveBy">Latest useful arrival. Something that crosses our own path is cheapest to meet there, which may be too late.</param>
+    public static TransferWindow? NextWindow(CelestialBody from, CelestialBody to, double now, double? parkingRadius = null, double? horizonSeconds = null, Vec3d? parkingNormal = null, double? arriveBy = null)
     {
         ArgumentNullException.ThrowIfNull(from); ArgumentNullException.ThrowIfNull(to);
         if (from == to || from.Parent is not { } centre || to.Parent != centre || from.Orbit is not { } home || to.Orbit is not { } away) return null;
@@ -49,11 +50,11 @@ public static class TransferPlanner
         bool comet = away.Eccentricity > .6; double span = horizonSeconds ?? (comet ? home.Period : 1 / Math.Abs(1 / home.Period - 1 / away.Period));
         // Far worlds line up about once a year and lie in other planes, so the year after may be a better one.
         int cycles = comet || horizonSeconds is not null || span > 1.5 * home.Period ? 1 : 2; double r1 = home.SemiMajorAxis, r2 = comet ? r1 : away.SemiMajorAxis, hohmann = Math.PI * Math.Sqrt(Math.Pow((r1 + r2) / 2, 3) / mu);
-        double shortest = comet ? .01 * hohmann : .35 * hohmann, longest = 1.6 * hohmann, weight = to.Atmosphere is null ? 1 : .4;
+        double shortest = comet ? .01 * hohmann : .35 * hohmann, longest = (comet ? 2.4 : 1.6) * hohmann, latest = arriveBy ?? double.PositiveInfinity, weight = to.Atmosphere is null ? 1 : .4;
         (double Cost, double Leave, double Flight) best = (double.PositiveInfinity, 0, 0);
         double Cost(double leave, double flight)
         {
-            if (leave < now || flight < shortest || Excess(from, to, leave, flight) is not { } x) return double.PositiveInfinity;
+            if (leave < now || flight < shortest || leave + flight > latest || Excess(from, to, leave, flight) is not { } x) return double.PositiveInfinity;
             // Waiting has a price too, so a window that is nearly open beats a slightly better one years away.
             return Leaving(from, parking, x.Out, up) + (comet ? 0 : weight * Stopping(to, x.In.Length)) + 250 * (leave - now) / span;
         }
@@ -263,7 +264,8 @@ public static class TransferPlanner
     /// <summary>The next burn towards a target from wherever the craft is, or null with nothing useful to suggest.
     /// Covers a planet's moon, another planet, the way back from a moon, a correction on the way, and staying on arrival.</summary>
     /// <param name="passAltitude">Height at which to pass the target.</param>
-    public static PlannedBurn? Next(FlightSession flight, string target, double? passAltitude = null)
+    /// <param name="arriveBy">Latest useful arrival, when leaving for another world.</param>
+    public static PlannedBurn? Next(FlightSession flight, string target, double? passAltitude = null, double? arriveBy = null)
     {
         ArgumentNullException.ThrowIfNull(flight); var to = flight.System.Bodies.FirstOrDefault(b => b.Name == target); var here = flight.Vessel.Parent; double now = flight.Clock.CurrentSeconds;
         if (to is null || flight.Vessel.Mode == VesselMode.Landed || flight.Telemetry.Orbit is not { } reading) return null;
@@ -279,7 +281,7 @@ public static class TransferPlanner
         if (!settled) return null;
         if (to == here.Parent) return FromMoon(here, orbit, flight.Clock, passAltitude ?? (to.Atmosphere is { } air ? air.TopAltitude * .5 : PassingAltitude(to)));
         var planet = to.Parent == here.Parent ? to : to.Parent; // a moon elsewhere is reached by way of its planet
-        return planet is not null && planet.Parent == here.Parent && NextWindow(here, planet, now, orbit.SemiMajorAxis, null, Normal(orbit, now)) is { } window ? Eject(here, orbit, flight.Clock, planet, window, passAltitude) : null;
+        return planet is not null && planet.Parent == here.Parent && NextWindow(here, planet, now, orbit.SemiMajorAxis, null, Normal(orbit, now), arriveBy) is { } window ? Eject(here, orbit, flight.Clock, planet, window, passAltitude) : null;
     }
 
     // ---- shared ---------------------------------------------------------
