@@ -202,7 +202,6 @@ Would have lost the player:
 - **Act III is one flight four times.** It wants a second kind of voyage, or shorter ones.
 - **The first orbit and the first Luna landing** are taught by text. I cannot judge whether that is enough.
 - A craft parked very low over an airless world still holds time at 100x.
-- The heading reads 270 on the pad while the lesson says to lean towards 90: true for a vertical rocket, and confusing.
 - The yard takes most of a second to open the first time in Act IV.
 
 ## For somebody with hands
