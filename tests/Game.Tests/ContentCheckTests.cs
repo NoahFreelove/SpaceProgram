@@ -32,7 +32,7 @@ public sealed class ContentCheckTests : IDisposable
         const string wrong = """[{ "id": "pip", "name": "Pip", "colour": "#fff" }]""";
         string bad = Mod("bad", "characters/pip.json", wrong), good = Mod("good", "characters/pop.json", """[{ "id": "pop", "name": "Pop", "color": "#ffffff" }]""");
         var (code, text) = Check(_folder); Assert.Equal(1, code);
-        Assert.Contains(Path.Combine("bad", "characters", "pip.json"), text); Assert.Contains("colour", text);
+        Assert.Contains(Path.Combine("bad", "characters", "pip.json"), text); Assert.Contains("unknown property \"colour\"", text); Assert.DoesNotContain(".NET", text);
         Assert.Equal(1, Check(bad).Code); Assert.DoesNotContain("pip.json", Check(good).Text);
     }
 

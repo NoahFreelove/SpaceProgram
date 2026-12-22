@@ -20,6 +20,9 @@ internal sealed class DrawingOffice : Room
     private sealed record Sketch(CraftDesign Design, CraftLoadout? Craft, string Origin, string? Problem);
     private readonly CraftLibrary _library; private readonly CraftWork? _unfinished;
     private readonly List<Sketch> _sketches = []; private string? _selected; private FlightPlan? _plan; private string _planned = "";
+    private readonly Dictionary<CraftDesign, StageLine[]> _stages = [];
+    /// <summary>One press of the staging key: its number on the way down to 0, what it does and what it is good for.</summary>
+    private readonly record struct StageLine(int Number, IReadOnlyList<StageMark> Acts, double DeltaV);
     internal override Place Place => Place.Hangar;
     internal override string Host => "varga";
     internal override string Mood => "hangar";
@@ -44,6 +47,19 @@ internal sealed class DrawingOffice : Room
     }
     private PartDefinition[] Missing(Sketch s) =>
         s.Craft is null ? [] : s.Craft.Parts.Select(p => p.Definition).DistinctBy(d => d.Id).Where(d => !Campaign.IsPartAvailable(d.Id)).ToArray();
+    private StageLine[] StagesOf(Sketch s)
+    {
+        if (_stages.TryGetValue(s.Design, out var known)) return known;
+        var editor = new CraftEditor(Services.Parts, s.Design); var home = Ground.Of(Centre.Scene.Session.System, Campaign.Content.Home.Body)[0];
+        var copies = editor.Compiled.NodeOf.ToLookup(n => n.Value);
+        var figures = editor.Compiled.Assembly is { } craft ? CraftFigures.Of(craft, home, true).Stages : [];
+        var lines = new List<StageLine>();
+        for (int i = 0; i < editor.Stages.Count; i++) if (editor.StageNumber(i) is { } number)
+            lines.Add(new(number, StageMarks.Of(editor.Stages[i].Where(id => copies[id].Any())
+                .Select(id => (Services.Parts.Find(editor.Design.Find(id)!.Part)!, copies[id].Count()))),
+                figures.FirstOrDefault(f => f.Index == i)?.DeltaV ?? 0));
+        return _stages[s.Design] = [.. lines.OrderByDescending(l => l.Number)];
+    }
     private FlightPlan Plan(Sketch s)
     {
         string key = $"{s.Design.Name}/{Campaign.State.Tech.Count}/{Campaign.State.Funds}/{Campaign.State.Active.Count}";
@@ -117,7 +133,7 @@ internal sealed class DrawingOffice : Room
         var box = (Min: new Vector2(max.X - side - 6, min.Y + 34), Max: new Vector2(max.X - 58, max.Y - 38)); if (s.Craft is { } craft)
         {
             var drawing = CraftDrawing.Of(craft);
-            var (scale, ground) = drawing.Draw(area, box.Min, box.Max, Blueprint.Line, 1.2f, .09f, 46);
+            var (scale, ground) = drawing.Draw(area, box.Min, box.Max, Blueprint.Line, 1.2f, .09f, 92);
             area.Line(new(box.Min.X - 4, ground.Y), new(box.Max.X + 34, ground.Y), Theme.Color(Blueprint.Dim), 1);
             for (float h = box.Min.X; h < box.Max.X + 28; h += 9)
                 area.Line(new(h, ground.Y + 6), new(h + 6, ground.Y), Theme.Color(Blueprint.Dim, .5f), 1);
@@ -132,8 +148,24 @@ internal sealed class DrawingOffice : Room
                 y += 22;
             }
             Fact("On the pad", Units.Mass(plan.MassKg)); Fact("Δv", Units.Speed(plan.DeltaV));
-            Fact("Stages", plan.Stages.ToString()); Fact("Seats", plan.Seats == 0 ? "None" : plan.Seats.ToString());
+            Fact("Seats", plan.Seats == 0 ? "None" : plan.Seats.ToString());
             Fact("Price", Career.Money(plan.Cost), plan.Cost > Campaign.State.Funds ? Theme.Warning : null); y += 14;
+            if (StagesOf(s) is { Length: > 1 } stages)
+            {
+                area.Label(new(x, y), "Stages, in the order they go", Theme.Color(Blueprint.Dim)); y += 24;
+                foreach (var stage in stages.Take(8))
+                {
+                    if (y > max.Y - 110) break;
+                    float end = x + Math.Min(width, 250), speed = stage.DeltaV > .5 ? Fonts.Strong.Width(Units.Speed(stage.DeltaV)) : 0;
+                    area.Text(Fonts.Strong, new(x, y), stage.Number.ToString(), Theme.Color(Blueprint.Line), new(0, .5f));
+                    float after = StageMarks.Draw(area, stage.Acts, new(x + 20, y), end - speed, Theme.Color(Blueprint.Line),
+                        Theme.Color(Blueprint.Dim));
+                    if (speed > 0) area.Text(Fonts.Strong, new(end, y), Units.Speed(stage.DeltaV), Theme.Color(Blueprint.Line), new(1, .5f));
+                    else area.Text(Fonts.Small, new(after + 8, y), StageMarks.Name(stage.Acts), Theme.Color(Blueprint.Dim), new(0, .5f));
+                    y += 22;
+                }
+                y += 6;
+            }
             if (missing.Length > 0)
             {
                 area.Label(new(x, y), "Still on the drawing board", Theme.Color(Theme.Warning)); y += 22;

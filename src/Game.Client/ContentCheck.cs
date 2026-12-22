@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Game.Core.Campaigns;
 using Game.Core.Content;
 
@@ -26,12 +27,16 @@ internal static class ContentCheck
         foreach (var file in problems.GroupBy(p => p.Path))
         {
             output.WriteLine(); output.WriteLine(Path.IsPathRooted(file.Key) ? Path.GetRelativePath(folder, file.Key) : file.Key);
-            foreach (var p in file) output.WriteLine($"  {p.Message}");
+            foreach (var p in file) output.WriteLine($"  {Plain(p.Message)}");
         }
         output.WriteLine();
         output.WriteLine(problems.Length switch { 0 => "No problems found.", 1 => "1 problem found.", int n => $"{n} problems found." });
         return problems.Length == 0 ? 0 : 1;
     }
+
+    /// <summary>The JSON reader names our classes, which means nothing to somebody editing a file.</summary>
+    private static string Plain(string message) =>
+        Regex.Replace(message, @"The JSON property '([^']*)' could not be mapped to any \.NET member contained in type '[^']*'\.", "unknown property \"$1\".");
 
     private static bool Inside(string folder, string path) =>
         !Path.GetRelativePath(folder, Path.GetFullPath(path)).StartsWith("..", StringComparison.Ordinal);

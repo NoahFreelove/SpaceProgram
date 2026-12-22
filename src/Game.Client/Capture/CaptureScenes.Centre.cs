@@ -98,8 +98,8 @@ internal static partial class CaptureScenes
             ("maxAltitude", 6.1e10), ("maxSpeed", 11_240), ("flightSeconds", 9.4e6), ("scienceEarned", 912), ("missionsCompleted", 22),
             ("contractsCompleted", 6), ("fundsEarned", 611_000), ("fundsSpent", 498_000), ("crewLost", 2), ("experiments", 74) })
                 state.Statistics[key] = value;
-        foreach (string key in new[] { "thermometer/Terra/landed/Shores", "thermometer/Terra/lowAir/Shores", "goo/Luna/landed/Mare",
-            "soil/Luna/landed/Mare" })
+        foreach (string key in new[] { "temperature/Terra/landed/Shores", "pressure/Terra/lowAir/Shores", "surface-sample/Luna/landed/Mare",
+            "seismic/Luna/landed/Mare" })
             state.Collected[key] = 1;
         state.Events.Add(new("strays", 190 * day) { StartedAt = 192 * day });
         foreach (string seen in new[] { "stray-1-strike", "stray-2-strike", "stray-3-strike" }) state.Flags["seen." + seen] = "true";
@@ -110,6 +110,7 @@ internal static partial class CaptureScenes
             state.Log.Add(new($"{names[i % 6]}{(i < 6 ? "" : $" {i / 6 + 1}")}", (20 + i * 33) * day, (21 + i * 33) * day, fates[i % 6], i % 6 == 5
                 ? "Luna" : "Terra", i % 3 == 0 ? ["rendell"] : [], 4_000 + i * 900, fates[i % 6] == FlightOutcome.Recovered ? 3_000 + i * 700 : 0,
                 i * 2.5, 40_000 + i * 90_000, 1200 + i * 400, []));
+        var past = c.Content.Missions.Values.Where(m => m.Act < 3 && m.Reward.Funds > 0).ToArray();
         var ledger = career.Journal.Ledger; double balance = 24_000; var random = new Random(4);
         for (int i = 0; i < 90; i++)
         {
@@ -117,10 +118,9 @@ internal static partial class CaptureScenes
             if (balance + sum < 1000) sum = 6_000;
             balance += sum;
             ledger.Add(new((3 + i * 6.7) * day, sum < 0 ? $"Launch of {names[i % 6]}"
-                : i % 7 == 0 ? "Monthly grant" : c.Content.Missions.Values.ElementAt(i % c.Content.Missions.Count).Title, sum, balance));
+                : i % 7 == 0 ? "Monthly grant" : past[i % past.Length].Title, sum, balance));
         }
-        foreach (var l in ledger.ToArray()) if (l.Balance > 143_250) { ledger.Clear(); break; }
-        ledger.Add(new(state.TimeSeconds, "Postcards from Rust, advance", 143_250 - balance, 143_250));
+        state.Funds = balance;
         state.NextGrantAt = state.TimeSeconds + 9.4 * day; state.NextContractsAt = state.TimeSeconds + .2 * day;
         career.MarkSeen("act-2"); career.MarkSeen("act-3"); career.Save();
         var again = career.Store.Read(s.Content, career.Folder); again.Wait(day * .25);

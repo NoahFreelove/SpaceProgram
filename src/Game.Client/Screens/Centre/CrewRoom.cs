@@ -136,6 +136,20 @@ internal sealed class CrewRoom(SpaceCentreScreen centre) : Room(centre)
                 area.Outline(new(bx + 2, y - 3), new(bx + w - 2, y + 17), Theme.Color(Paper.Sheet, .6f), 10);
                 area.Text(Fonts.Small, new(bx + 11, y + 7), d, Theme.Color(Paper.Sheet), new(0, .5f)); bx += w + 8;
             }
+            y += 38;
+        }
+        var log = Campaign.State.Log.Where(e => e.Crew.Contains(c.Id)).Reverse().ToArray();
+        if (log.Length > 0 && y + 44 < min.Y + size.Y - 20)
+        {
+            area.Label(new(x, y), "Has flown", Theme.Color(Paper.Faded)); y += 22;
+            foreach (var e in log)
+            {
+                if (y + 22 > min.Y + size.Y - 16) break;
+                area.Text(Fonts.Body, new(x, y), Career.Day(e.LaunchedAt), Theme.Color(Paper.Faded));
+                area.Text(Fonts.Strong, new(x + 150, y), Fonts.Strong.Fit(e.Vessel, 170), Theme.Color(Paper.Ink));
+                area.Text(Fonts.Body, new(x + 330, y), Fonts.Body.Fit(OfficeRoom.Fate(e), width - 330), Theme.Color(Paper.Ink));
+                y += 22;
+            }
         }
         Kit.EndPanel();
     }
