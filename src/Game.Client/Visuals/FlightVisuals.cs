@@ -19,6 +19,7 @@ internal sealed class FlightVisuals : IDisposable
     private FlightSession? _session;
     internal CraftVisuals Craft { get; }
     internal int ParticleCount => _effects.ParticleCount;
+    internal int DebrisCount => _effects.DebrisCount;
 
     internal FlightVisuals(GameServices services) { _services = services; Craft = new(services); _effects = new(services, Craft); _complex = new(services); }
 

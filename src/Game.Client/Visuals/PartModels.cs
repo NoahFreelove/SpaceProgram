@@ -405,7 +405,7 @@ internal static partial class PartModels
         // Feet land exactly on the contact points used by the simulation.
         var hip = new Vec3d(.455 * d, .88 * h, 0);
         for (int i = 0; i < 4; i++)
-            TelescopicLeg(kit, QuatD.FromAxisAngle(Vec3d.UnitY, -i * Math.PI / 2), hip, new Vec3d(.82 * d, -1.4 * d, 0), .50 * d, new Vec3d(.44 * d, .12 * h, .16 * d), .27 * d, d, sleeve =>
+            TelescopicLeg(kit, QuatD.FromAxisAngle(Vec3d.UnitY, -i * Math.PI / 2), hip, new Vec3d(.82 * d, -1.4 * d, 0), .476 * d, new Vec3d(.44 * d, .12 * h, .16 * d), .27 * d, d, sleeve =>
             {
                 // The outer sleeve carries the fairing that closes the bay when the leg is folded.
                 foreach (var (finish, y0, y1, lift) in new[] { (Finishes.White, -.80 * h, .02 * h, .016 * d), (Finishes.Orange, -.78 * h, -.72 * h, .019 * d) })

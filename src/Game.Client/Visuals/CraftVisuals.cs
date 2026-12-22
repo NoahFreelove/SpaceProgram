@@ -28,7 +28,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
 {
     private readonly record struct GpuSection(Mesh Mesh, SurfaceMaterial Material, string? Skin, int Node, SectionGlow Glow);
     private sealed class GpuModel(PartModel source) { internal readonly PartModel Source = source; internal GpuSection[]? Stowed, Deployed, Moving; }
-    private sealed class EngineState { internal float Throttle, Heat, Spark, Expansion; internal double Floor; internal EngineReadout Last; internal bool Seen; }
+    private sealed class EngineState { internal float Throttle, Heat, Spark; internal EngineReadout Last; internal bool Seen; }
     private sealed class CraftState { internal readonly Dictionary<string, EngineState> Engines = new(StringComparer.Ordinal); internal readonly Dictionary<string, double> Open = new(StringComparer.Ordinal); }
 
     private readonly Dictionary<PartDefinition, GpuModel> _models = [];
@@ -191,7 +191,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         if (craft == session.Active && session.Controls.Lights && craft.HasControl) DrawRunningLights(craft, origin, orientation, time, lights);
     }
 
-    internal static PlumeStyle StyleOf(PartDefinition engine) => engine.Kind.ToString() == "SolidBooster" ? PlumeStyle.Solid : engine.Role switch
+    internal static PlumeStyle StyleOf(PartDefinition engine) => engine.IsSolid ? PlumeStyle.Solid : engine.Role switch
     {
         EngineRole.Vacuum => PlumeStyle.Hydrolox,
         EngineRole.HeavyLift => PlumeStyle.Kerolox with { Soot = .34f, Length = 48, Core = new(13f, 6.6f, 2.4f) },
