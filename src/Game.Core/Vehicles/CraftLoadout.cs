@@ -16,6 +16,13 @@ public sealed record InstalledPart(string Id, PartDefinition Definition, PartPos
     public int Index { get; init; }
 }
 
+/// <summary>How full something is.</summary>
+public readonly record struct Level(double Now, double Capacity) { public double Room => Math.Max(0, Capacity - Now); public double Share => Capacity > 0 ? Now / Capacity : 0; }
+
+/// <summary>What one craft of a docked group carries. Kilograms, and joules for the charge.</summary>
+public sealed record SectionStores(int Section, string Name, Level Propellant, Level Monopropellant, Level Charge, int Seats)
+{ public Level Of(Flight.StoreKind kind) => kind == Flight.StoreKind.Propellant ? Propellant : Monopropellant; }
+
 /// <summary>A compiled design plus its live resources, device states and staging.</summary>
 /// <remarks>Layout-dependent answers are computed once; resources live in flat arrays because flight touches
 /// them every tick. <see cref="State"/> is the immutable view of the propellant part of that.</remarks>
@@ -304,6 +311,50 @@ public sealed class CraftLoadout
             }
         }
         return true;
+    }
+
+    // ---- docked craft --------------------------------------------------
+
+    /// <summary>What one craft of a docked group carries.</summary>
+    public SectionStores StoresOf(int section)
+    {
+        var s = Assembly.Sections[section]; double fuel = 0, tanks = 0, gas = 0, bottles = 0, charge = 0, batteries = 0; int seats = 0;
+        for (int t = 0; t < Fuel.Length; t++) if (Pumpable(t, section)) { fuel += Fuel[t]; tanks += Parts[Assembly.TankParts[t]].Definition.FuelKg; }
+        foreach (int i in s.Parts)
+        {
+            var d = Parts[i].Definition; ref readonly var now = ref Status[i]; seats += PartRules.Crew(d); if (now.Broken) continue;
+            gas += now.MonopropellantKg; bottles += d.MonopropellantKg; charge += now.ChargeJoules; batteries += d.ChargeJoules;
+        }
+        return new(section, s.Name ?? "", new(fuel, tanks), new(gas, bottles), new(charge, batteries), seats);
+    }
+    private bool Pumpable(int tank, int section) { int part = Assembly.TankParts[tank]; return !Status[part].Broken && !Parts[part].Definition.IsSolid && Assembly.SectionAt(part) == section; }
+
+    /// <summary>Pumps from one docked craft to another, emptying and filling every tank evenly. Returns the kilograms that went across.</summary>
+    internal double Move(Flight.StoreKind kind, int from, int to, double kg)
+    {
+        Level source = StoresOf(from).Of(kind), sink = StoresOf(to).Of(kind); double moved = Math.Min(kg, Math.Min(source.Now, sink.Room)); if (!(moved > 0)) return 0;
+        double keep = 1 - moved / source.Now, fill = moved / sink.Room;
+        if (kind == Flight.StoreKind.Propellant)
+        {
+            for (int t = 0; t < Fuel.Length; t++)
+                if (Pumpable(t, from)) Fuel[t] *= keep; else if (Pumpable(t, to)) { double room = Parts[Assembly.TankParts[t]].Definition.FuelKg; Fuel[t] = Math.Min(room, Fuel[t] + (room - Fuel[t]) * fill); }
+            _state = null;
+        }
+        else foreach (int i in _bottles)
+        {
+            ref var s = ref Status[i]; if (s.Broken) continue; double room = Parts[i].Definition.MonopropellantKg; int section = Assembly.SectionAt(i);
+            if (section == from) s.MonopropellantKg *= keep; else if (section == to) s.MonopropellantKg = Math.Min(room, s.MonopropellantKg + (room - s.MonopropellantKg) * fill);
+        }
+        return moved;
+    }
+
+    private HullShape? _hull; private int _hullStamp;
+    /// <summary>The craft as something to bump into. Folding a panel or losing a part makes a new one.</summary>
+    internal HullShape Hull(bool gearDeployed)
+    {
+        int stamp = gearDeployed ? 1 : 2; foreach (ref readonly var s in Status.AsSpan()) stamp = stamp * 31 + (int)s.Phase * 2 + (s.Broken ? 1 : 0);
+        if (_hull is null || stamp != _hullStamp) { _hull = new(this, gearDeployed); _hullStamp = stamp; }
+        return _hull;
     }
 
     // ---- files ---------------------------------------------------------

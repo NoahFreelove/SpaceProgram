@@ -71,7 +71,7 @@ public sealed class Vessel
     }
 
     /// <summary>Display name.</summary>
-    public string Name { get; }
+    public string Name { get; internal set; }
 
     /// <summary>The body whose sphere of influence the vessel is in.
     /// Changes only via SOI handoff inside the mode controller.</summary>

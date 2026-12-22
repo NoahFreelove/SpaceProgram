@@ -60,6 +60,15 @@ public sealed partial class SimulationModeController
         Remove(other);
     }
 
+    /// <summary>Gives a vessel another name, for one that is flown from a different part of itself from now on.</summary>
+    /// <exception cref="ArgumentException">The name is empty or another vessel has it.</exception>
+    public void Rename(Vessel vessel, string name)
+    {
+        RequireRegistered(vessel); if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A vessel needs a name.", nameof(name));
+        foreach (var other in Vessels) if (!ReferenceEquals(other, vessel) && other.Name == name) throw new ArgumentException($"Vessel '{name}' already registered.", nameof(name));
+        vessel.Name = name; RescheduleTransition(vessel);
+    }
+
     private void RequireFree(Vessel vessel)
     {
         RequireRegistered(vessel);

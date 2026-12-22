@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Engine.Core;
 using Engine.Sim;
 using Game.Core.Content;
@@ -19,14 +20,16 @@ public sealed partial class FlightSession
         Vec3d SunDirection, double Sunlight, PlannedManeuver[] Plan);
     private sealed record Snapshot(int Version, string WorldId, string? EventSetId, string Simulation, CraftSnapshot[] Crafts, string Active,
         long StartTick, long RequestedWarp, bool Paused, double Throttle, SasMode Sas, SpeedFrame Frame, bool Rcs, bool Lights,
-        PlannedManeuver[] Plan, string? Target, QuatD? Hold, bool Connected, double AntennaWatts, FlightHistory.Snapshot? History = null);
+        PlannedManeuver[] Plan, string? Target, QuatD? Hold, bool Connected, double AntennaWatts, FlightHistory.Snapshot? History = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Company[]? Company = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StoreTransfer? Transfer = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Port = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetPort = null);
 
     /// <summary>Exact snapshot: loading and saving again produces the same text.</summary>
     public string Save() => JsonSerializer.Serialize(new Snapshot(SaveVersion, World.Id, EventSetId, SaveGame.Save(System, Clock, Controller, Bodies),
         _crafts.Select(c => new CraftSnapshot(c.VesselName, c.Loadout.Assembly.Blueprint, c.Loadout.State, c.Loadout.Status, c.IsDebris, c.Condition, c.GearDeployed,
             c.HasControl, c.Clamped, c.Afloat, c.Settled, c.SettleTicks, c.Topple, c.WasInAir, c.ReachedOrbit, c.HotWarned, c.StressWarned, c.Ignited, c.SunDirection, c.Sunlight, c.StoredPlan.ToArray())).ToArray(),
         Active.VesselName, StartTick, RequestedWarp, Paused, Controls.Throttle, Controls.Sas, Controls.Frame, Controls.Rcs, Controls.Lights, Plan.Nodes.ToArray(), Target,
-        _hold, _connected, _antennaWatts, History.Save()), GameJson.Options);
+        _hold, _connected, _antennaWatts, History.Save(), _company.Count > 0 ? _company.ToArray() : null, Transfer, _port, _targetPort), GameJson.Options);
 
     public static FlightSession Load(ContentDatabase content, string json)
     {
@@ -63,6 +66,8 @@ public sealed partial class FlightSession
         StartTick = s.StartTick; RequestedWarp = s.RequestedWarp; Paused = s.Paused;
         Controls.Throttle = s.Throttle; Controls.Sas = s.Sas; Controls.Frame = s.Frame; Controls.Rcs = s.Rcs; Controls.Lights = s.Lights; Controls.Gear = Active.GearDeployed;
         Plan.Set(s.Plan ?? []); Target = s.Target; _hold = s.Hold; _connected = s.Connected; _antennaWatts = s.AntennaWatts;
-        ListenForWorldEvents(); Controller.Touchdown += OnTouchdown; UpdateTelemetry(true);
+        _company.AddRange((s.Company ?? []).Where(c => c?.A is not null && c.B is not null)); Transfer = s.Transfer; _port = s.Port; _targetPort = s.TargetPort;
+        if (Transfer is { } pump && (pump.From == pump.To || Math.Min(pump.From, pump.To) < 0 || Math.Max(pump.From, pump.To) >= Active.Loadout.Assembly.Sections.Count)) Transfer = null;
+        ListenForWorldEvents(); Controller.Touchdown += OnTouchdown; NoteOverlaps(); UpdateTelemetry(true);
     }
 }
