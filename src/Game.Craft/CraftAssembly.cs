@@ -128,22 +128,25 @@ public sealed partial class CraftAssembly
     internal static Vec3d RadialDirection(double angle) => new(Math.Cos(angle), 0, Math.Sin(angle));
 
     /// <summary>Pose of a v3 child: end to end along the parent's axis, or touching its skin with +X outward.</summary>
-    private PartPose Place(in PartPose parentPose, PartInstanceDefinition child)
+    private PartPose Place(in PartPose parentPose, PartInstanceDefinition child) =>
+        PoseOn(parentPose, Definition(child.Attachment!.ParentInstanceId), child.Id, Definition(child.Id), child.Attachment);
+
+    /// <summary>Where a part ends up when joined to a parent. Checks nothing, so an editor can show a refused joint too.</summary>
+    public static PartPose PoseOn(in PartPose parentPose, PartDefinition parent, string id, PartDefinition part, PartAttachment joint)
     {
-        var a = child.Attachment!; var d = Definition(child.Id); var parent = Definition(a.ParentInstanceId);
         QuatD orientation = parentPose.Orientation; Vec3d local;
-        if (a.ParentSocket == AttachmentSocket.Top) local = Vec3d.UnitY * PartDimensions.Height(parent);
-        else if (a.ParentSocket == AttachmentSocket.Bottom)
-            local = -Vec3d.UnitY * PartDimensions.Height(d);
+        if (joint.ParentSocket == AttachmentSocket.Top) local = Vec3d.UnitY * PartDimensions.Height(parent);
+        else if (joint.ParentSocket == AttachmentSocket.Bottom)
+            local = -Vec3d.UnitY * PartDimensions.Height(part);
         else if (parent.Kind == PartKind.RadialDecoupler)
-            local = Vec3d.UnitX * (.05 + PartDimensions.StandOff(d)) + Vec3d.UnitY * (a.Height - PartDimensions.Height(d) / 2);
+            local = Vec3d.UnitX * (.05 + PartDimensions.StandOff(part)) + Vec3d.UnitY * (joint.Height - PartDimensions.Height(part) / 2);
         else
         {
-            double skin = PartDimensions.IsSurfacePart(d) || d.Kind == PartKind.RadialDecoupler ? PartDimensions.SkinRadius(parent, a.Height) : PartDimensions.Radius(parent);
-            local = RadialDirection(a.Angle) * (skin + PartDimensions.StandOff(d)) + Vec3d.UnitY * (a.Height - PartDimensions.Height(d) / 2);
-            orientation = (orientation * QuatD.FromAxisAngle(Vec3d.UnitY, -a.Angle)).Normalized();
+            double skin = PartDimensions.IsSurfacePart(part) || part.Kind == PartKind.RadialDecoupler ? PartDimensions.SkinRadius(parent, joint.Height) : PartDimensions.Radius(parent);
+            local = RadialDirection(joint.Angle) * (skin + PartDimensions.StandOff(part)) + Vec3d.UnitY * (joint.Height - PartDimensions.Height(part) / 2);
+            orientation = (orientation * QuatD.FromAxisAngle(Vec3d.UnitY, -joint.Angle)).Normalized();
         }
-        return new(child.Id, parentPose.Position + parentPose.Orientation.Rotate(local), orientation);
+        return new(id, parentPose.Position + parentPose.Orientation.Rotate(local), orientation);
     }
 
     private List<EngineGroupDefinition> CopyGroups(CraftBlueprint b, bool v2, List<PartInstanceDefinition> ordered)

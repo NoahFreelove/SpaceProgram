@@ -44,6 +44,8 @@ internal sealed class FlightScreen : IScreen
     internal FlightHud Hud { get; }
     internal OverlayStack Overlays { get; }
     internal bool MapOpen { get; private set; }
+    /// <summary>Takes the craft back to where it was built; null when it did not come from there.</summary>
+    internal Action? ReturnToHangar { get; init; }
     /// <summary>Where the summary's last button leads, with the finished flight. Null goes to the title screen.</summary>
     internal Action<FlightSummary>? ReturnToCentre { get; set; }
     /// <summary>Set for flights that belong to a campaign.</summary>

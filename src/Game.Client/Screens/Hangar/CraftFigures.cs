@@ -1,0 +1,62 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Game.Craft;
+
+namespace Game.Client.Screens.Hangar;
+
+/// <summary>A place to be heavy on.</summary>
+internal sealed record Ground(string Name, double Gravity, bool HasAir)
+{
+    /// <param name="home">The world the craft is launched from, which comes first.</param>
+    internal static IReadOnlyList<Ground> Of(StarSystem system, string home) => system.Bodies.Where(b => b.Parent is not null)
+        .OrderByDescending(b => b.Name == home)
+        .Select(b => new Ground(b.Name, b.GravitationalParameter / (b.Radius * b.Radius), b.Atmosphere is not null)).ToArray();
+}
+
+/// <summary>One stage of the list, by its place in the design rather than in the blueprint, which leaves empty ones out.</summary>
+internal sealed record StageFigures(int Index, double DeltaV, double Twr, double BurnSeconds);
+
+/// <summary>The craft's numbers for one place and one kind of air.</summary>
+internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyList<StageFigures> Stages)
+{
+    internal static CraftFigures Of(CraftAssembly craft, Ground ground, bool vacuum)
+    {
+        // Without air there is no sea level to speak of.
+        bool thin = vacuum || !ground.HasAir; var plan = StagePlanner.Plan(craft, ground.Gravity);
+        var stages = plan.Select(s => new StageFigures(DesignIndex(craft, s.Index), thin ? s.DeltaVVacuum : s.DeltaVSeaLevel, ground.HasAir && !vacuum
+            ? s.TwrSeaLevel : s.TwrVacuum, s.BurnSeconds)).ToArray();
+        var first = plan.FirstOrDefault(s => s.ThrustVacuum > 0);
+        double launch = first is null ? 0 : ground.HasAir ? first.TwrSeaLevel : first.TwrVacuum;
+        // The first engines to burn do so on the ground, whatever air the rest is reckoned for.
+        if (first is not null) stages = stages.Select(s => s.Index == DesignIndex(craft, first.Index) ? s with { Twr = launch } : s).ToArray();
+        return new(stages.Sum(s => s.DeltaV), launch, stages);
+    }
+    private static int DesignIndex(CraftAssembly craft, int stage) =>
+        stage < 0 ? -1 : int.TryParse(craft.Blueprint.Stages[stage].Id.AsSpan(craft.Blueprint.Stages[stage].Id.LastIndexOf('-') + 1),
+            CultureInfo.InvariantCulture, out int n) ? n - 1 : stage;
+
+    /// <summary>Line of thrust of the engines that lift the craft off the pad: where it acts and which way it pushes, craft metres.</summary>
+    internal static (Vec3d At, Vec3d Push)? LiftOff(CompiledDesign compiled)
+    {
+        if (compiled.Assembly is not { } craft) return null;
+        var definitions = craft.Blueprint.Definitions.ToDictionary(d => d.Id, StringComparer.Ordinal);
+        var first = craft.Blueprint.Stages.FirstOrDefault(s => s.ArmEngineGroupIds.Count > 0);
+        double total = 0; Vec3d at = Vec3d.Zero, push = Vec3d.Zero;
+        for (int i = 0; i < craft.Blueprint.Parts.Count; i++)
+        {
+            var part = definitions[craft.Blueprint.Parts[i].DefinitionId];
+            if (!part.HasEngine || first?.ArmEngineGroupIds.Contains(craft.Blueprint.Parts[i].Id) == false) continue;
+            total += part.ThrustNewtons; at += craft.Poses[i].Position * part.ThrustNewtons;
+            push += craft.Poses[i].Orientation.Rotate(Vec3d.UnitY) * part.ThrustNewtons;
+        }
+        return total <= 0 ? null : (at / total, push.Normalized());
+    }
+
+    /// <summary>In words, whether it will fly pointy end first.</summary>
+    internal static string Words(AscentManner manner) => manner switch
+    { AscentManner.Steady => "Steady", AscentManner.Steered => "Needs steering", _ => "Unstable" };
+}

@@ -134,7 +134,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
     }
     private Room Make(Place place) => place switch
     {
-        Place.Missions => new MissionRoom(this), Place.Hangar => new HangarRoom(this), Place.Research => new ResearchRoom(this),
+        Place.Missions => new MissionRoom(this), Place.Hangar => new DrawingOffice(this), Place.Research => new ResearchRoom(this),
         Place.Crew => new CrewRoom(this), Place.Observatory => new ObservatoryRoom(this), _ => new OfficeRoom(this),
     };
     internal T? RoomOf<T>() where T : Room => _room as T;

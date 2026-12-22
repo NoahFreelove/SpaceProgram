@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Engine.Core;
 using Engine.Rendering;
 using Engine.Sim;
@@ -36,6 +37,14 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     private readonly Dictionary<string, Texture2D> _skins = new(StringComparer.Ordinal);
     private readonly Dictionary<(string, int), string> _skinNames = [];
     private readonly Dictionary<string, CraftState> _states = new(StringComparer.Ordinal);
+
+    /// <summary>Last word on the look of every surface drawn while it is set: a tint for ghosts and highlights.</summary>
+    internal Func<SurfaceMaterial, SurfaceMaterial>? Restyle { get; set; }
+
+    /// <summary>Paint liveries on other threads. A part seen for the first time is then plain for a moment instead of
+    /// holding up the frame.</summary>
+    internal bool PaintsInBackground { get; init; }
+    private readonly Dictionary<string, Task<TextureData>> _painting = new(StringComparer.Ordinal);
 
     /// <summary>Forgets smoothing state, e.g. after loading a save.</summary>
     internal void Reset() => _states.Clear();
@@ -89,7 +98,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
             if (heat > .004f) material = material with { Heat = Math.Min(heat, 1) };
             if (section.Glow is SectionGlow.Window && state.Cabin > 0) material = material with { Emissive = new Vector3(1.7f, 1.15f, .62f) * state.Cabin };
             else if (section.Glow is SectionGlow.Lamp && state.Cabin > 0) material = material with { Emissive = new Vector3(7, 6.6f, 5.8f) * state.Cabin };
-            services.Renderer.DrawMesh(section.Mesh, material, place);
+            services.Renderer.DrawMesh(section.Mesh, Restyle?.Invoke(material) ?? material, place);
         }
     }
 
@@ -106,11 +115,14 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     { for (int i = 0; i < loadout.Parts.Count; i++) if (loadout.Parts[i].Id == id) return true; return false; }
 
     private GpuSection[] Upload(PartModel model) => model.Sections.Select(s => new GpuSection(services.Renderer.CreateMesh(s.Mesh), s.Material, s.Skin, s.Node, s.Glow)).ToArray();
-    private Texture2D Skin(string name, int variant)
+    private Texture2D? Skin(string name, int variant)
     {
         if (!_skinNames.TryGetValue((name, variant), out string? key)) _skinNames[(name, variant)] = key = name.Replace("{v}", variant.ToString(CultureInfo.InvariantCulture), StringComparison.Ordinal);
-        if (!_skins.TryGetValue(key, out var texture)) _skins[key] = texture = services.Renderer.CreateTexture(PartSkins.Create(key));
-        return texture;
+        if (_skins.TryGetValue(key, out var texture)) return texture;
+        if (!PaintsInBackground) return _skins[key] = services.Renderer.CreateTexture(PartSkins.Create(key));
+        if (!_painting.TryGetValue(key, out var paint)) _painting[key] = paint = Task.Run(() => PartSkins.Create(key));
+        if (!paint.IsCompleted) return null;
+        _painting.Remove(key); return _skins[key] = services.Renderer.CreateTexture(paint.Result);
     }
 
     // ---- flight -------------------------------------------------------------

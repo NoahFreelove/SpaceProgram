@@ -122,7 +122,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
     public void Abandon()
     {
         if (_career.Unlaunch() is { } problem) { _screen.Hud.Notify(problem, Theme.Danger); return; }
-        _career.Waiting.Clear(); var centre = new SpaceCentreScreen(_services, _career); centre.Open(Place.Hangar); _services.App.Show(centre);
+        _career.Waiting.Clear(); CareerFlow.Hangar(_services, _career, _career.Journal.LastCraft);
     }
     public void SaveAndQuit()
     {

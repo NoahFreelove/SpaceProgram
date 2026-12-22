@@ -115,7 +115,7 @@ internal sealed class LoadOverlay(CareerStore careers, SaveStore flights, string
         {
             stack.Push(new ConfirmOverlay("Close the programme?", $"\"{e.Title}\" and everything it did will be gone for good.", "Delete", () =>
             {
-                careers.Delete(e); _entries = careers.List();
+                CareerFlow.Delete(stack.Services, careers, e); _entries = careers.List();
             }));
             changed = true;
         }
