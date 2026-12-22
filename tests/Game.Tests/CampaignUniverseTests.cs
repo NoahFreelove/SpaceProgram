@@ -125,4 +125,17 @@ public sealed class CampaignUniverseTests
         Assert.Contains("seen.visitor-gone", c.State.Flags.Keys); s = Fly(c, "Next", LaunchKind.Pad); Assert.Equal(["Balcony", "Next", "Parked"], s.Controller.Vessels.Select(v => v.Name).Order());
         foreach (var v in s.Controller.Vessels.Where(v => v.Name != "Next")) { Assert.Equal(VesselMode.Rails, v.Mode); Assert.InRange(v.Orbit.PeriapsisRadius, radius * .98, radius * 1.02); Assert.InRange(v.Orbit.Eccentricity, 0, .02); }
     }
+
+    /// <summary>The first career ever played ended here: a craft on its way past Luna has no period, and the save would not take "infinite" for an answer.
+    /// The orbit in the book is the one after the last burn, also when the flight ends the moment the engine stops.</summary>
+    [Fact]
+    public void ACareerCanBeSavedWithACraftThatIsNotComingBack()
+    {
+        var c = CampaignWorld.Rich(); c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Orbit, o.VesselName);
+        var s = c.BeginFlight(new(CampaignWorld.Stack("probe-S", "tank-S-long", "vacuum-S"), "Goodbye")); var pilot = new Autopilot(s) { Watch = _ => c.Observe(s) }; s.Stage();
+        Assert.True(pilot.Burn(SasMode.Prograde, () => s.Telemetry.Orbit is { Eccentricity: > 1.05 })); double e = s.Telemetry.Orbit!.Eccentricity;
+        c.EndFlight(s); var left = c.State.Vessels["Goodbye"].Orbit!.Value; Assert.Equal(e, left.Eccentricity, 3);
+        string saved = c.Save(); var back = Campaign.Load(CampaignWorld.Content, saved, out _); Assert.Equal(left, back.State.Vessels["Goodbye"].Orbit); Assert.Equal(saved, back.Save());
+        Assert.Equal("Goodbye", back.ResumeFlight("Goodbye").Vessel.Name);
+    }
 }

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Engine.Sim;
 using Game.Core.Content;
 using Game.Craft;
@@ -180,7 +181,11 @@ public sealed record CampaignState
     internal int Draw(int count) => (int)(NextRandom() % (ulong)count);
     internal double Roll() => (NextRandom() >> 11) * (1.0 / (1UL << 53));
 
-    private static readonly JsonSerializerOptions Json = new(GameJson.Options) { Converters = { new OrdinalCollections() } };
+    private static readonly JsonSerializerOptions Json = new(GameJson.Options)
+    { Converters = { new OrdinalCollections() }, TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OnlyElements } } };
+    /// <summary>What follows from an orbit's elements is not saved with them: some of it is infinite for a craft that is not coming back, which JSON cannot say.</summary>
+    private static void OnlyElements(JsonTypeInfo type)
+    { if (type.Type == typeof(OrbitalElements)) foreach (var p in type.Properties.Where(p => p.Set is null)) p.ShouldSerialize = (_, _) => false; }
     public string ToJson() => JsonSerializer.Serialize(this, Json);
     public static CampaignState FromJson(string json)
     {

@@ -130,9 +130,17 @@ internal static class Universe
     internal static OrbitalElements? SafePath(Vessel v, double now)
     {
         if (v.Mode == VesselMode.Rails) return v.Orbit;
+        return PathOf(v, now) is { } path && !path.IsHyperbolic && path.PeriapsisRadius > Math.Max(v.Parent.AtmosphereTopRadius, v.Parent.PhysicsEntryRadius) && path.SemiMajorAxis * (1 + path.Eccentricity) < v.Parent.SoiRadius ? path : null;
+    }
+
+    /// <summary>The orbit a craft is on, also right after a burn, when <see cref="Vessel.Orbit"/> still holds the one before it. Null on the ground.</summary>
+    internal static OrbitalElements? PathOf(Vessel v, double now)
+    {
+        if (v.Mode == VesselMode.Rails) return v.Orbit;
         if (v.Mode != VesselMode.Physics) return null;
-        var at = v.ParentRelativeState(now); var path = OrbitalMechanics.FromStateVectors(at.Position, at.Velocity, v.Parent.GravitationalParameter, now);
-        return !path.IsHyperbolic && path.PeriapsisRadius > Math.Max(v.Parent.AtmosphereTopRadius, v.Parent.PhysicsEntryRadius) && path.SemiMajorAxis * (1 + path.Eccentricity) < v.Parent.SoiRadius ? path : null;
+        var at = v.ParentRelativeState(now);
+        try { return OrbitalMechanics.FromStateVectors(at.Position, at.Velocity, v.Parent.GravitationalParameter, now); }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return null; } // straight up or exactly parabolic
     }
     private static JsonObject Vector(Vec3d v) => new() { ["X"] = v.X, ["Y"] = v.Y, ["Z"] = v.Z };
     private static string Text(SaveGame.LoadResult sim) => SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController);

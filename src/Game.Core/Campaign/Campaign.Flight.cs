@@ -467,7 +467,7 @@ public sealed partial class Campaign
         var vessel = session.Controller.Vessels.First(v => v.Name == record.Vessel); double now = session.Clock.CurrentSeconds; bool landed = vessel.Mode == VesselMode.Landed;
         var here = vessel.ParentRelativeState(now).Position; var fixedHere = vessel.Parent.Rotation?.ToBodyFixed(here, now) ?? here;
         var (latitude, longitude) = Geography.FromDirection(fixedHere);
-        State.Vessels[record.Vessel] = new(record.Vessel, vessel.Parent.Name, landed, latitude, longitude, landed ? null : vessel.Orbit, record.Crew, record.LaunchedAt, State.TimeSeconds, record.Cost, record);
+        State.Vessels[record.Vessel] = new(record.Vessel, vessel.Parent.Name, landed, latitude, longitude, Universe.PathOf(vessel, now), record.Crew, record.LaunchedAt, State.TimeSeconds, record.Cost, record);
     }
 
     /// <summary>Stores the world until the next launch, without this flight's leavings.</summary>
