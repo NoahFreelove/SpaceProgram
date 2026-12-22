@@ -77,6 +77,8 @@ public sealed partial class SceneRenderer : IDisposable
     public void DrawLine(ReadOnlySpan<Vec3d> points, Vector4 color, bool closed = false) => _forward.DrawPolyline(points, color, closed);
     public void DrawSprite(in Sprite sprite, SpriteBlend blend = SpriteBlend.Alpha) => _sprites.Add((sprite, blend));
     public void DrawPlume(in PlumeInstance plume) => _plumes.Add(plume);
+    /// <summary>Point light for this frame. This placeholder pipeline ignores it.</summary>
+    public void AddLight(in Vec3d position, Vector3 color, float radius) { }
 
     /// <summary>Framebuffer pixel (origin top-left) of a world point; false when behind the camera.</summary>
     public bool TryProject(in Vec3d world, out Vector2 pixel) => _forward.TryProjectToScreen(world, out pixel);

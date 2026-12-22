@@ -27,11 +27,11 @@ public readonly record struct PlumeStyle(Vector3 Core, Vector3 Edge)
     public float Floor { get; init; }
 
     /// <summary>Kerosene and oxygen: sooty orange.</summary>
-    public static readonly PlumeStyle Kerolox = new(new(5.2f, 2.35f, .72f), new(1.5f, .36f, .05f)) { Length = 25, Diamonds = .9f, Soot = .34f };
+    public static readonly PlumeStyle Kerolox = new(new(11f, 5.4f, 1.9f), new(2.3f, .62f, .10f)) { Length = 40, Diamonds = 1.25f, Soot = .26f };
     /// <summary>Hydrogen and oxygen: nearly transparent blue with sharp diamonds.</summary>
-    public static readonly PlumeStyle Hydrolox = new(new(.62f, .95f, 1.9f), new(.10f, .16f, .52f)) { Length = 17, Diamonds = 1.7f, Soot = .02f, Turbulence = .6f };
+    public static readonly PlumeStyle Hydrolox = new(new(1.0f, 1.6f, 3.2f), new(.12f, .20f, .66f)) { Length = 24, Diamonds = 1.7f, Soot = .02f, Turbulence = .6f };
     /// <summary>Aluminised solid propellant: opaque yellow-white.</summary>
-    public static readonly PlumeStyle Solid = new(new(9f, 5.6f, 2.3f), new(3.0f, 1.25f, .32f)) { Length = 38, Diamonds = .15f, Soot = .85f, Turbulence = 1.5f };
+    public static readonly PlumeStyle Solid = new(new(17f, 11f, 5f), new(4.2f, 1.9f, .55f)) { Length = 46, Diamonds = .15f, Soot = .85f, Turbulence = 1.5f };
     /// <summary>Cold or monopropellant thrusters.</summary>
     public static readonly PlumeStyle ColdGas = new(new(.55f, .62f, .72f), new(.2f, .24f, .3f)) { Length = 14, Diamonds = .2f, Soot = .1f, Turbulence = .5f };
 }
@@ -97,12 +97,12 @@ public sealed partial class SceneRenderer
             float open = p.Expansion * p.Expansion * (3 - 2 * p.Expansion);
             float reach = mode switch
             {
-                0 => s.Length * (.3f + .7f * p.Throttle) * (1.5f + 2.2f * open),
-                1 => length * 1.4f + 9,
+                0 => s.Length * (.3f + .7f * p.Throttle) * (1.5f + 2.6f * open),
+                1 => length * 1.5f + 11,
                 _ => length,
             };
             // Bounding radius of the density function in the shader, in nozzle radii.
-            float radius = mode switch { 0 => 1.6f + 3.6f * open + reach * (.075f + .38f * open), 1 => 2.2f + reach * .32f, _ => 3.4f };
+            float radius = mode switch { 0 => 1.6f + 4.2f * open + reach * (.075f + .50f * open), 1 => 2.4f + reach * .30f, _ => 5.0f };
             if (mode == 0 && s.Floor > 0) { reach = Math.Min(reach, s.Floor / p.NozzleRadius + .5f); radius += 5; }
             float depth = Vector3.Dot(centre + axis * (Math.Min(reach, 6) * .5f * p.NozzleRadius), forward);
             if (Vector3.Dot(centre, forward) < -(reach + radius) * p.NozzleRadius) continue;
@@ -173,7 +173,7 @@ public sealed partial class SceneRenderer
             float inside = max(-z, 0.0);
             float down = max(z, 0.0);
             float bound = 1.0 - 0.35 * inside
-                + mix(0.16, 3.6, open) * (1.0 - exp(-down / mix(3.2, 2.4, open))) + down * mix(0.05, 0.36, open);
+                + mix(0.16, 4.2, open) * (1.0 - exp(-down / mix(3.2, 2.4, open))) + down * mix(0.05, 0.48, open);
             float splash = vExtra.w > 0.0 ? exp(-max(vExtra.w - z, 0.0) / 1.3) : 0.0;
             bound *= 1.0 + 2.2 * splash;
             float grow = smoothstep(0.0, 9.0, down);
@@ -183,27 +183,30 @@ public sealed partial class SceneRenderer
             float rr = r / bound + churn * vExtra.z * mix(0.10, 0.85, grow) * mix(1.0, 0.45, open);
             float body = 1.0 - smoothstep(0.45, 1.05, rr);
             if (body <= 0.0) return vec4(0.0);
-            float fade = exp(-down / (reach * mix(0.42, 0.30, open))) * (1.0 - smoothstep(reach * 1.1, reach * 1.5 + reach * 2.0 * open, down));
-            float thin = mix(1.0, 1.0 / (bound * bound), open);
+            float fade = exp(-down / (reach * mix(0.42, 0.30, open))) * (1.0 - smoothstep(reach * 0.9, reach * 1.5 + reach * 2.4 * open, down));
+            float thin = mix(1.0, 1.25 / pow(bound, 1.75), open);
             float core = exp(-rr * rr * mix(4.5, 6.5, open));
             float hot = core * fade * mix(1.0, 0.8 + 0.6 * n2, grow);
             // Fuel-rich gas leaves the bell dim and lights up as it mixes.
             float mixing = mix(0.45 + 0.55 * smoothstep(0.0, 2.8, down), 1.0, max(open, ignition));
 
-            // Shock cells: a train of crossing cones with a Mach disk at each waist.
-            float cell = 2.5, sharp = (1.0 - open) * (1.0 - open) * vExtra.y * vThrottle;
-            float phase = fract(down / cell), train = exp(-down / (cell * 3.2)) * smoothstep(0.02, 0.5, down);
-            float cone = abs(phase * 2.0 - 1.0) * 0.72;
-            float shock = exp(-pow((r - cone) / 0.13, 2.0)) * 0.55;
-            float disk = exp(-pow((phase - 0.5) * cell / 0.42, 2.0)) * exp(-r * r * 9.0) * 1.9;
+            // Shock cells: a short train of crossing cones with a Mach disk at each waist. Turbulence
+            // eats into it from outside, so each cell is fainter and more ragged than the last.
+            float cell = 2.6 * (1.0 + 1.6 * open), sharp = (1.0 - open) * (1.0 - open) * vExtra.y * vThrottle, worn = down / cell;
+            float phase = fract(worn + (n2 - 0.5) * 0.05 * worn), train = exp(-worn * 0.55) * (1.0 - smoothstep(4.5, 7.0, worn)) * smoothstep(0.02, 0.5, down);
+            float s = (r + (n1 - 0.5) * 0.12 * worn) / (1.0 + 1.3 * open), cone = abs(phase * 2.0 - 1.0) * 0.74, blur = 0.14 + 0.05 * worn;
+            float shock = exp(-pow((s - cone) / blur, 2.0)) * 0.42;
+            float disk = exp(-pow((phase - 0.5) * 2.6 / 0.46, 2.0)) * exp(-s * s * 8.0) * 2.4;
             float diamond = (shock + disk) * train * sharp;
+            // Between the disks the gas has expanded and cooled, which is what makes the disks stand out.
+            float beads = 1.0 - clamp(train * sharp, 0.0, 1.0) * 0.62 * exp(-s * s * 2.0) * (1.0 - exp(-pow((phase - 0.5) * 2.6 / 0.7, 2.0)));
 
             vec3 cool = vEdge.rgb, warm = vCore.rgb;
             vec3 glow = mix(cool, warm, clamp(hot * 1.5, 0.0, 1.0));
             // Rarefied gas has little soot left to glow: shift towards a cold blue-white haze.
             glow = mix(glow, vec3(0.30, 0.42, 0.75) * (0.35 + 0.9 * core) + glow * 0.22, open * smoothstep(0.0, 6.0, down) * 0.75);
-            float strength = body * fade * mixing * thin * mix(0.35, 1.0, vThrottle);
-            vec3 light = glow * strength * mix(0.55, 1.6, core) + (warm + vec3(0.6, 0.6, 0.9)) * diamond;
+            float strength = body * fade * mixing * thin * beads * mix(0.35, 1.0, vThrottle);
+            vec3 light = glow * strength * mix(0.55, 1.6, core) + (warm * 0.9 + vec3(0.8, 0.9, 1.3)) * diamond;
             light *= 1.0 + ignition * vec3(0.8, 1.3, 0.5) * exp(-down * 0.35);
             light += warm * splash * body * 0.35;
             float soot = vEdge.a * body * thin * mix(0.6, 1.0, grow) * fade * mix(0.4, 1.0, vThrottle) * (1.0 - 0.8 * open);
@@ -213,19 +216,25 @@ public sealed partial class SceneRenderer
 
         vec4 plasma(vec3 p)
         {
-            float length_ = vExtra.w, z = p.z + 0.32, r = length(p.xy);
-            // Bow shock: a paraboloid standing off the nose that opens to the Mach angle.
-            float shell = z > 0.0 ? sqrt(z * 1.9) * (1.0 + 0.02 * z) : 0.0;
-            float ahead = z < 0.0 ? exp(z * 9.0) : 1.0;
-            vec3 q = vec3(p.xy * 0.13, p.z * 0.045 - uTime * 1.5) + seed;
-            float n = textureLod(uNoise, q, 0.0).a, m = textureLod(uNoise, q * 3.0, 0.0).b;
-            float width = 0.17 + 0.055 * max(z, 0.0);
-            float d = (r - shell) / width + (n - 0.5) * 1.4 * smoothstep(0.0, 4.0, z);
-            float skin = exp(-d * d) * ahead * exp(-max(z, 0.0) / (1.6 + length_ * 0.55));
+            float length_ = vExtra.w, z = p.z + 0.32, r = length(p.xy), back = max(z, 0.0);
+            // Bow shock: a paraboloid standing off the nose, bright where the air is stopped dead.
+            float shell = sqrt(back * 1.5), ahead = z < 0.0 ? exp(z * 9.0) : 1.0;
+            vec2 round_ = p.xy / max(r, 0.2);
+            // Flames are long filaments: stretched along the flow and rushing down it.
+            vec3 q = vec3(p.xy * 0.16, p.z * 0.028 - uTime * 1.7) + seed;
+            float n = textureLod(uNoise, q, 0.0).a, m = textureLod(uNoise, vec3(round_ * 0.55 + p.xy * 0.10, p.z * 0.022 - uTime * 2.3) + seed, 0.0).b;
+            float strand = smoothstep(0.38, 0.72, m * 0.65 + n * 0.45);
+            float d = (r - shell) / (0.16 + 0.10 * back) + (n - 0.5) * 1.6 * smoothstep(0.0, 3.0, z);
+            float skin = exp(-d * d) * ahead * exp(-back / (0.9 + length_ * 0.10));
             float cap = exp(-pow(z / 0.30, 2.0)) * exp(-r * r * 1.1);
-            float tail = z > 0.0 ? smoothstep(length_ * 0.6, length_ + 1.0, z) * exp(-r * r / (0.5 + 0.14 * z)) * exp(-(z - length_) / 5.0) * smoothstep(0.30, 0.75, m) : 0.0;
-            vec3 light = mix(vEdge.rgb, vCore.rgb, clamp(cap + skin * exp(-max(z, 0.0) * 0.7), 0.0, 1.0)) * (cap * 1.5 + skin * (0.55 + 0.9 * m)) + vEdge.rgb * tail * 0.55;
-            return vec4(light * vThrottle, 0.12 * (cap + skin) * vThrottle);
+            // Sheath torn off the shoulders, closing into a ragged wake behind the craft.
+            float lane = 1.12 + 0.05 * back - 0.55 * smoothstep(length_, length_ + 7.0, z);
+            float f = (r - lane) / (0.34 + 0.05 * back), sheath = exp(-f * f) * smoothstep(0.2, 1.4, z) * exp(-max(z - length_, 0.0) / 4.5) * mix(1.0, 0.35, clamp(back / (length_ + 1.0), 0.0, 1.0)) * strand * strand;
+            float wake = smoothstep(length_ * 0.9, length_ + 1.5, z) * exp(-r * r / (0.55 + 0.06 * back)) * exp(-max(z - length_, 0.0) / 4.0) * strand;
+            float hot = clamp(cap * 1.2 + skin * exp(-back * 0.8), 0.0, 1.0);
+            vec3 light = mix(vEdge.rgb, vCore.rgb, hot) * (cap * 1.6 + skin * (0.5 + 0.9 * m)) + mix(vEdge.rgb, vCore.rgb, 0.10 * strand) * (sheath * 0.30 + wake * 0.42);
+            float level = vThrottle * sqrt(vThrottle);
+            return vec4(light * level, 0.10 * (cap + skin) * level);
         }
 
         vec4 vapour(vec3 p)
@@ -233,12 +242,12 @@ public sealed partial class SceneRenderer
             float z = p.z, r = length(p.xy);
             vec3 q = vec3(normalize(p.xy + 1e-4) * 0.28, z * 0.06 - uTime * 0.75) + seed;
             float n = textureLod(uNoise, q, 0.0).r;
-            float skirt = 1.02 + 0.62 * max(z + 0.35, 0.0);
-            float d = (r - skirt) / (0.16 + 0.16 * max(z + 0.35, 0.0));
-            float a = exp(-d * d) * smoothstep(-0.5, -0.1, z) * exp(-max(z, 0.0) * 0.95) * smoothstep(0.12, 0.6, n + 0.22);
-            float disk = exp(-pow((z + 0.28) / 0.16, 2.0)) * smoothstep(3.1, 1.2, r) * step(1.0, r) * 0.5;
-            a = (a * 2.6 + disk) * vThrottle;
-            return vec4(vCore.rgb * a * mix(0.55, 1.0, n), a);
+            float skirt = 1.04 + 0.78 * max(z + 0.35, 0.0);
+            float d = (r - skirt) / (0.17 + 0.20 * max(z + 0.35, 0.0));
+            float a = exp(-d * d) * smoothstep(-0.5, -0.1, z) * exp(-max(z, 0.0) * 0.55) * smoothstep(3.4, 0.6, z) * smoothstep(0.05, 0.55, n + 0.25);
+            float disk = exp(-pow((z + 0.28) / 0.16, 2.0)) * smoothstep(3.6, 1.2, r) * step(1.0, r) * 0.9;
+            a = (a * 4.2 + disk) * vThrottle;
+            return vec4(vCore.rgb * a * mix(0.8, 1.1, n), a);
         }
 
         void main()
@@ -253,10 +262,17 @@ public sealed partial class SceneRenderer
             float A = dot(rd.xy, rd.xy), B = dot(ro.xy, rd.xy), C = dot(ro.xy, ro.xy) - vShape.y * vShape.y;
             float D = B * B - A * C;
             if (A > 1e-9) { if (D <= 0.0) discard; D = sqrt(D); near = max(near, (-B - D) / A); far = min(far, (-B + D) / A); }
+            // The plume fills a cone, not the cylinder: keep the samples where the gas is.
+            if (mode == 0 && vExtra.w <= 0.0)
+            {
+                float k = 0.075 + 0.50 * open, a = 1.6 + 4.2 * open, w = a + k * ro.z;
+                A = dot(rd.xy, rd.xy) - k * k * rd.z * rd.z; B = dot(ro.xy, rd.xy) - k * rd.z * w; C = dot(ro.xy, ro.xy) - w * w; D = B * B - A * C;
+                if (A > 1e-4) { if (D <= 0.0) discard; D = sqrt(D); near = max(near, (-B - D) / A); far = min(far, (-B + D) / A); }
+            }
             float cosine = -(mat3(uView) * dir).z;
             far = min(far, sceneDistance() / max(cosine, 1e-3) / vRadius);
             if (far <= near) discard;
-            int steps = mode == 0 ? 30 : 26;
+            int steps = mode == 0 ? 36 : 40;
             float dt = (far - near) / float(steps);
             float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
             vec3 sum = vec3(0.0); float through = 1.0;

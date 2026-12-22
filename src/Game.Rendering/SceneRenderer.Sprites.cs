@@ -277,20 +277,20 @@ public sealed partial class SceneRenderer
                 float billow = n.r * 0.62 + fine * 0.38;
                 float edge = 1.0 - r * r;
                 a = smoothstep(0.02, 0.62, edge * 1.25 + (billow - 0.62) * 1.5) * smoothstep(0.0, 0.25, edge);
-                float hot = smoothstep(1.0, 2.2, max(rgb.r, rgb.g));
+                float hot = smoothstep(1.9, 3.2, max(rgb.r, rgb.g));
                 vec3 normal = normalize(vec3(vDisk, sqrt(max(edge, 0.0)) + 0.25) + (n.gba - 0.5) * vec3(1.1, 1.1, 0.4));
                 float wrap = clamp(dot(normal, uSun) * 0.6 + 0.45, 0.0, 1.0);
                 float toward = texture(uNoise, q + vec3(uSun.xy * 0.05, 0.0)).r;
-                float light = mix(0.42, 1.12, wrap) * clamp(1.0 + (n.r - toward) * 1.6, 0.55, 1.35) * mix(0.72, 1.08, billow);
+                float light = mix(0.62, 1.34, wrap) * clamp(1.0 + (n.r - toward) * 1.5, 0.62, 1.35) * mix(0.80, 1.10, billow);
                 float heat = clamp(edge * 0.75 + (billow - 0.5) * 1.4, 0.0, 1.0);
-                rgb = mix(rgb * light, rgb * vec3(0.25 + heat, heat * heat * 1.15, heat * heat * heat) * 1.3, hot);
+                rgb = mix(rgb * light, rgb * vec3(pow(heat, 1.4) * 1.3 + 0.02, heat * heat * 1.15 + 0.012, heat * heat * heat + 0.01) * 1.3, hot);
             }
             else if (shape == 2) { a = exp(-r * r * 9.0) * step(r, 1.0); rgb *= 1.0 + 2.0 * exp(-r * r * 40.0); }
             else if (shape == 3) { float d = (r - 0.82) / 0.09; a = exp(-d * d) * step(r, 1.0); }
             else if (shape == 4)
             {
                 vec2 k = abs(vDisk);
-                a = exp(-r * r * 30.0) + 0.10 * exp(-r * 5.0) * (1.0 - smoothstep(0.7, 1.0, r))
+                a = exp(-r * r * 30.0) + 0.09 * exp(-r * 4.0) * pow(max(1.0 - r * r, 0.0), 3.0)
                   + 0.25 * (exp(-k.y * 90.0) * exp(-k.x * 5.0) + exp(-k.x * 90.0) * exp(-k.y * 7.0)) * (1.0 - smoothstep(0.6, 1.0, r));
             }
             else if (shape == 5) { float x = vDisk.x; a = exp(-x * x * 6.0) * smoothstep(-1.0, 0.6, vDisk.y) * (1.0 - smoothstep(0.85, 1.0, vDisk.y)); }
