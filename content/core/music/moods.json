@@ -1,0 +1,124 @@
+[
+  {
+    "id": "hangar", "description": "Building: light, curious, slightly behind schedule",
+    "root": 67, "mode": "major", "tempo": 92, "beats": 3, "intro": 2, "rest": [ 18, 38 ], "fadeIn": 1, "fadeOut": 3, "seed": 201,
+    "phrases": {
+      "tinker1": "1:.5 4:.5 3:1 r:1 | 2:.5 6:.5 5:1 r:1",
+      "tinker2": "3:.5 8:.5 7:1 6:.5 5:.5 | 4:1 5:1 r:1",
+      "tinker3": "6:.5 5:.5 3:1 r:1 | 5:.5 4:.5 2:1 r:1",
+      "tinker4": "3:.5 2:.5 1:.5 2:.5 5,:1 | 1:1 r:2"
+    },
+    "chords": [
+      { "notes": "1, 5, 3 5" }, { "notes": "4, 1 3 6" }, { "notes": "6, 3 5 8" }, { "notes": "5, 2 4 7" },
+      { "notes": "1, 5, 3 5" }, { "notes": "4, 1 3 6" }, { "notes": "2, 1 4 6" }, { "notes": "5, 2 4 7" },
+      { "notes": "4, 1 3 6" }, { "notes": "3, 5, 1 5" }, { "notes": "2, 1 #4 6" }, { "notes": "5, 2 4 7" },
+      { "notes": "6, 3 5 8" }, { "notes": "2, 1 4 6" }, { "notes": "5, 1 4 5" }, { "notes": "5, 2 4 7" },
+      { "notes": "1, 5, 3 5" }, { "notes": "4, 1 3 6" }, { "notes": "1, 5, 3 5", "bars": 2 }
+    ],
+    "parts": [
+      { "instrument": "pluck", "play": "Pattern", "octave": -1, "gainDb": -10, "brightness": 0.5, "sendDb": -13, "steps": 2, "notes": "1 3 4 2 3 4", "chance": 0.88, "humanize": 0.012, "pan": -0.25 },
+      { "instrument": "reed", "play": "Phrase", "octave": 0, "gainDb": -13, "brightness": 0.45, "sendDb": -9, "length": 0.72, "pan": 0.15, "bars": [ [ 2, 10 ] ], "notes": "tinker1 tinker2 -2 tinker3" },
+      { "instrument": "reed", "play": "Phrase", "octave": 0, "gainDb": -13, "brightness": 0.45, "sendDb": -9, "length": 0.72, "pan": 0.15, "bars": [ [ 12, 20 ] ], "notes": "tinker1 tinker2 tinker3 tinker4" },
+      { "instrument": "glass", "play": "Phrase", "octave": 1, "gainDb": -25, "brightness": 0.2, "sendDb": -6, "pan": 0.4, "bars": [ [ 6, 8 ], [ 16, 18 ] ], "notes": "tinker1" },
+      { "instrument": "bass", "play": "Pattern", "octave": -1, "gainDb": -17, "brightness": 0.3, "sendDb": -24, "steps": 1, "notes": "1 . .", "length": 0.8, "bars": [ [ 4, 20 ] ] },
+      { "instrument": "pad", "play": "Chord", "octave": 0, "gainDb": -29, "brightness": 0.2, "sendDb": -5, "notes": "2 3 4", "bars": [ [ 8, 20 ] ] }
+    ]
+  },
+  {
+    "id": "ascent", "description": "The theme run at engine speed; layers wake with altitude",
+    "root": 62, "mode": "mixolydian", "tempo": 104, "beats": 3, "intro": 0.5, "rest": [ 0, 0 ], "fadeIn": 5, "fadeOut": 7, "seed": 301,
+    "chords": [
+      { "notes": "1 5 8", "bars": 4 }, { "notes": "7, 2 4", "bars": 4 }, { "notes": "6, 1 4", "bars": 4 }, { "notes": "4, 1 4 6", "bars": 4 },
+      { "notes": "1 5 8", "bars": 4 }, { "notes": "3, 1 5", "bars": 4 }, { "notes": "4, 1 4 5", "bars": 4 }, { "notes": "5, 1 2 5", "bars": 4 }
+    ],
+    "parts": [
+      { "instrument": "pulse", "play": "Phrase", "octave": 0, "gainDb": -14, "brightness": 0.25, "sendDb": -10, "shuffle": true, "notes": "climb", "pan": -0.3, "humanize": 0.003 },
+      { "instrument": "bass", "play": "Pattern", "octave": -2, "gainDb": -13, "brightness": 0.45, "sendDb": -24, "steps": 1, "notes": "1 . 1", "length": 0.9, "intensity": [ 0.12, 1 ] },
+      { "instrument": "strings", "play": "Chord", "octave": -1, "gainDb": -17, "brightness": 0.4, "sendDb": -6, "intensity": [ 0.22, 1 ] },
+      { "instrument": "drum", "play": "Pattern", "octave": -2, "gainDb": -10, "brightness": 0.35, "sendDb": -14, "steps": 2, "notes": "1 . . 1 . .", "intensity": [ 0.35, 1 ] },
+      { "instrument": "pulse", "play": "Phrase", "octave": 1, "gainDb": -19, "brightness": 0.5, "sendDb": -7, "shuffle": true, "notes": "climb", "pan": 0.35, "humanize": 0.003, "intensity": [ 0.45, 1 ] },
+      { "instrument": "horn", "play": "Phrase", "octave": 0, "gainDb": -13, "brightness": 0.5, "sendDb": -5, "notes": "reach1 -2 reach2 -2 reach1 -2 reach2 -2 reach1 -2 reach3 -2 reach4 -2 orbit4", "intensity": [ 0.58, 1 ] },
+      { "instrument": "strings", "play": "Chord", "octave": 0, "gainDb": -20, "brightness": 0.7, "sendDb": -5, "intensity": [ 0.75, 1 ] }
+    ]
+  },
+  {
+    "id": "orbit", "description": "Weightless: the first reach never quite comes down",
+    "root": 62, "mode": "lydian", "tempo": 50, "beats": 3, "intro": 9, "rest": [ 35, 80 ], "fadeIn": 5, "fadeOut": 7, "seed": 401,
+    "chords": [
+      { "notes": "1 5 9 10", "bars": 4 }, { "notes": "1 6 9 11", "bars": 4 }, { "notes": "6, 3 5 9", "bars": 4 }, { "notes": "1 5 7 9", "bars": 4 },
+      { "notes": "3, 2 5 7", "bars": 4 }, { "notes": "1 6 9 11", "bars": 4 }, { "notes": "1 5 9 10", "bars": 4 }
+    ],
+    "parts": [
+      { "instrument": "pad", "play": "Chord", "octave": -1, "gainDb": -13, "brightness": 0.45, "sendDb": -3, "length": 1.1 },
+      { "instrument": "strings", "play": "Chord", "octave": 0, "gainDb": -25, "brightness": 0.25, "sendDb": -2, "notes": "3 4", "bars": [ [ 8, 24 ] ] },
+      { "instrument": "glass", "play": "Phrase", "octave": 1, "gainDb": -15, "brightness": 0.3, "sendDb": -2, "stretch": 2, "humanize": 0.03, "notes": "reach1 reach2 -2 far2 reach1 -2 reach3 far1", "bars": [ [ 2, 28 ] ] },
+      { "instrument": "piano", "play": "Phrase", "octave": 0, "gainDb": -15, "brightness": 0.3, "sendDb": -4, "stretch": 2, "humanize": 0.03, "notes": "-6 far3 -6 reach1", "bars": [ [ 0, 28 ] ], "pan": -0.2 },
+      { "instrument": "bass", "play": "Chord", "octave": -2, "gainDb": -19, "brightness": 0.15, "sendDb": -18, "notes": "1", "bars": [ [ 4, 28 ] ] },
+      { "instrument": "pulse", "play": "Phrase", "octave": 0, "gainDb": -22, "brightness": 0.2, "sendDb": -4, "shuffle": true, "notes": "climb", "intensity": [ 0.6, 1 ] }
+    ]
+  },
+  {
+    "id": "deep", "description": "Far from anything: a few notes and a great deal of room",
+    "root": 57, "mode": "lydian", "tempo": 42, "beats": 3, "intro": 14, "rest": [ 60, 130 ], "fadeIn": 6, "fadeOut": 8, "seed": 501,
+    "chords": [ { "notes": "1 5", "bars": 4 }, { "notes": "1 5 9", "bars": 4 }, { "notes": "6, 3", "bars": 4 }, { "notes": "1 5", "bars": 4 } ],
+    "parts": [
+      { "instrument": "pad", "play": "Chord", "octave": -1, "gainDb": -15, "brightness": 0.25, "sendDb": -1, "length": 1.15 },
+      { "instrument": "piano", "play": "Phrase", "octave": 0, "gainDb": -13, "brightness": 0.25, "sendDb": -2, "stretch": 2, "humanize": 0.03, "notes": "-2 reach1 -2 far3 -4 far1", "bars": [ [ 0, 16 ] ] },
+      { "instrument": "glass", "play": "Phrase", "octave": 2, "gainDb": -23, "brightness": 0.15, "sendDb": 0, "humanize": 0.03, "shuffle": true, "chance": 0.35, "notes": "far1 far2 -2", "pan": 0.35 },
+      { "instrument": "choir", "play": "Chord", "octave": 0, "gainDb": -27, "brightness": 0.3, "sendDb": -1, "notes": "2", "bars": [ [ 4, 12 ] ] }
+    ]
+  },
+  {
+    "id": "landing", "description": "Counting down the metres",
+    "root": 62, "mode": "aeolian", "tempo": 72, "beats": 3, "intro": 0.5, "rest": [ 0, 0 ], "fadeIn": 4, "fadeOut": 3, "seed": 601,
+    "chords": [
+      { "notes": "1 5 6", "bars": 4 }, { "notes": "6, 1 2 5", "bars": 4 }, { "notes": "4, 1 5 6", "bars": 4 }, { "notes": "5, 1 4 5", "bars": 4 }
+    ],
+    "parts": [
+      { "instrument": "strings", "play": "Chord", "octave": -1, "gainDb": -17, "brightness": 0.3, "sendDb": -5, "length": 1.05 },
+      { "instrument": "drum", "play": "Pattern", "octave": -2, "gainDb": -9, "brightness": 0.2, "sendDb": -14, "steps": 2, "notes": "1 1 . . . .", "humanize": 0.006, "intensity": [ 0.15, 1 ] },
+      { "instrument": "piano", "play": "Phrase", "octave": 0, "gainDb": -13, "brightness": 0.35, "sendDb": -6, "notes": "-2 reach1 -2 reach1 -2 reach2 -4", "humanize": 0.02 },
+      { "instrument": "bass", "play": "Chord", "octave": -2, "gainDb": -16, "brightness": 0.35, "sendDb": -22, "notes": "1" },
+      { "instrument": "pulse", "play": "Pattern", "octave": 0, "gainDb": -19, "brightness": 0.3, "sendDb": -9, "steps": 2, "notes": "1 . 1 1 . 1", "humanize": 0.003, "intensity": [ 0.45, 1 ], "pan": 0.25 },
+      { "instrument": "strings", "play": "Chord", "octave": 1, "gainDb": -26, "brightness": 0.5, "sendDb": -4, "notes": "2 3", "intensity": [ 0.7, 1 ] }
+    ]
+  },
+  {
+    "id": "visitor", "description": "Dread: the theme upside down, falling where it should reach",
+    "root": 50, "mode": "phrygian", "tempo": 44, "beats": 3, "intro": 1, "rest": [ 14, 30 ], "fadeIn": 7, "fadeOut": 9, "seed": 701,
+    "chords": [ { "notes": "1 5", "bars": 4 }, { "notes": "1 2 5", "bars": 4 }, { "notes": "1 b5 6", "bars": 4 }, { "notes": "1 2 5", "bars": 4 } ],
+    "parts": [
+      { "instrument": "drone", "play": "Chord", "octave": -1, "gainDb": -9, "brightness": 0.5, "sendDb": -9, "notes": "1", "length": 1.1 },
+      { "instrument": "choir", "play": "Chord", "octave": 1, "gainDb": -21, "brightness": 0.4, "sendDb": -2, "bars": [ [ 4, 16 ] ] },
+      { "instrument": "horn", "play": "Phrase", "octave": 0, "gainDb": -13, "brightness": 0.2, "sendDb": -3, "invert": true, "stretch": 2, "notes": "-2 reach1 -2 reach2 -2 reach1", "bars": [ [ 0, 16 ] ] },
+      { "instrument": "glass", "play": "Phrase", "octave": 3, "gainDb": -28, "brightness": 0.6, "sendDb": -1, "invert": true, "shuffle": true, "chance": 0.5, "notes": "reach1 far1 -1", "pan": -0.4, "bars": [ [ 5, 16 ] ] },
+      { "instrument": "drum", "play": "Pattern", "octave": -1, "gainDb": -12, "brightness": 0.1, "sendDb": -5, "steps": 1, "notes": "1 . . . . . . . . . . .", "bars": [ [ 3, 16 ] ], "intensity": [ 0.3, 1 ] }
+    ]
+  },
+  {
+    "id": "sting.triumph", "description": "All four reaches at once, and this time it stays up there",
+    "root": 62, "mode": "major", "tempo": 112, "beats": 3, "once": true, "intro": 0.35, "seed": 801, "gainDb": 0,
+    "phrases": { "made-it": "1:1 4:2 | 3:1 2:1 6:1 | 5:1 5:1 10:1 | 9:1.5 8:7.5" },
+    "chords": [ { "notes": "1 5 8" }, { "notes": "4, 1 4 6" }, { "notes": "5, 2 5 7" }, { "notes": "1 5 8 10", "bars": 3 } ],
+    "parts": [
+      { "instrument": "horn", "play": "Phrase", "octave": 0, "gainDb": -8, "brightness": 0.6, "sendDb": -6, "notes": "made-it" },
+      { "instrument": "horn", "play": "Phrase", "octave": -1, "gainDb": -13, "brightness": 0.5, "sendDb": -6, "notes": "made-it", "pan": -0.3 },
+      { "instrument": "strings", "play": "Chord", "octave": 0, "gainDb": -17, "brightness": 0.7, "sendDb": -5 },
+      { "instrument": "bass", "play": "Chord", "octave": -2, "gainDb": -11, "brightness": 0.4, "sendDb": -20, "notes": "1" },
+      { "instrument": "drum", "play": "Pattern", "octave": -2, "gainDb": -8, "brightness": 0.4, "sendDb": -11, "steps": 1, "notes": "1 . . 1 . . 1 1 1 1 . . . . . . . ." },
+      { "instrument": "glass", "play": "Pattern", "octave": 1, "gainDb": -20, "brightness": 0.4, "sendDb": -3, "steps": 2, "notes": "1 2 3 4 5 6", "length": 2, "bars": [ [ 3, 4 ] ], "pan": 0.3 },
+      { "instrument": "piano", "play": "Chord", "octave": 0, "gainDb": -15, "brightness": 0.6, "sendDb": -8 }
+    ]
+  },
+  {
+    "id": "sting.failure", "description": "The reach, the pause, and the reviewer's remark",
+    "root": 62, "mode": "major", "tempo": 80, "beats": 3, "once": true, "intro": 3, "seed": 802, "gainDb": 1,
+    "phrases": { "oh": "1:1 4:1 b3:1 | 2:.5 r:.5 b2:.5 r:1.5 | 1:1 r:2", "dear": "r:3 | r:1.5 b2,:.5 r:1 | 1,:3" },
+    "chords": [ { "notes": "1 b3 5" }, { "notes": "2, 4, b7," }, { "notes": "1, 5, 1", "bars": 2 } ],
+    "parts": [
+      { "instrument": "reed", "play": "Phrase", "octave": 0, "gainDb": -10, "brightness": 0.4, "sendDb": -10, "notes": "oh", "length": 0.85 },
+      { "instrument": "piano", "play": "Phrase", "octave": -1, "gainDb": -9, "brightness": 0.4, "sendDb": -10, "notes": "dear" },
+      { "instrument": "pluck", "play": "Phrase", "octave": 0, "gainDb": -12, "brightness": 0.6, "sendDb": -11, "notes": "dear" }
+    ]
+  }
+]
