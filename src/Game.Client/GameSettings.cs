@@ -32,6 +32,8 @@ internal sealed class GameSettings
     /// <summary>First-flight coaching, and the lessons already learned.</summary>
     public bool ShowHints { get; set; } = true;
     public List<string> LearnedHints { get; set; } = [];
+    /// <summary>Marks on the ball and the throttle that show the way to a first orbit and down to a surface.</summary>
+    public bool GuideMarks { get; set; } = true;
     /// <summary>Key bindings that differ from the defaults: action name to key name. See <see cref="KeyMap"/>.</summary>
     public Dictionary<string, string> Bindings { get; set; } = [];
 

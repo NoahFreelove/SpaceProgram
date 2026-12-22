@@ -35,7 +35,7 @@ public sealed record ParachuteReadout(ChuteSafety State, int Packed, int Open, d
 // What is about to happen between the craft and the ground.
 public sealed partial class FlightSession
 {
-    private const double LandingHorizon = 900; private const int LandingRefresh = 10; private const double Clearance = 8, Reaction = .4;
+    private const double LandingHorizon = 900, StagePause = 1.5; private const int LandingRefresh = 10; private const double Clearance = 45, Reaction = .4;
     private LandingReadout? _landing; private long _landingTick = long.MinValue; private FlightCraft? _landingOf;
 
     /// <summary>Prediction for the coming touchdown, or null when the craft is not heading for the ground. Refreshed five times a second.</summary>
@@ -110,19 +110,33 @@ public sealed partial class FlightSession
     private BrakingBurn? PlanBraking(List<Fall> path, double floor)
     {
         var loadout = Active.Loadout; double thrust = Telemetry.MaxThrustNewtons, exhaust = loadout.NominalExhaustVelocity; if (thrust <= 0) return null;
-        double feet = LowestPoint(Vessel, Telemetry.Up);
+        double feet = LowestPoint(Vessel, Telemetry.Up), peaks = Vessel.Parent.HighestSurfaceRadius + feet, now = Clock.CurrentSeconds;
+        // What is lit now, then every stage behind it: a lander often arrives with the last of another one below it.
+        var stages = new List<(double Mass, double Fuel, double Thrust, double Flow)> { (Vessel.MassKg, loadout.ActiveFuelKg, thrust, thrust / exhaust) };
+        foreach (var s in Stages) if (s != Stages[0] && s is { DeltaV: > 0, ThrustNewtons: > 0 })
+            stages.Add((s.StartMassKg, s.StartMassKg - s.EndMassKg, s.ThrustNewtons, s.FlowKgPerSecond));
         // Height left over after stopping when the burn starts at a point of the fall; negative means it does not work out.
         (double Left, double Seconds) Stop(Fall from)
         {
             Vec3d p = from.Position, v = from.Velocity;
-            double mass = Vessel.MassKg, fuel = loadout.ActiveFuelKg, flow = thrust / exhaust,
-                dt = Math.Clamp(v.Length / (thrust / mass) / 60, .02, 2), seconds = 0;
+            int stage = 0, step = 0; var (mass, fuel, push, flow) = stages[0];
+            double longest = Math.Clamp(v.Length / (push / mass) / 60, .05, 2), seconds = 0, least = double.PositiveInfinity;
+            double Above() => p.Length < peaks + 100 ? p.Length - feet - Vessel.Parent.SurfaceRadiusAt(Fixed(p, now)) : double.PositiveInfinity;
             while (v.Length > 1.5 && Vec3d.Dot(v, p) < 0)
             {
-                if (fuel <= 0 || seconds > LandingHorizon || p.Length < floor - 50) return (double.NegativeInfinity, seconds);
-                Move(ref p, ref v, dt, 0, thrust / mass); mass -= flow * dt; fuel -= flow * dt; seconds += dt;
+                if (fuel <= 0)
+                {
+                    if (++stage >= stages.Count) return (double.NegativeInfinity, seconds);
+                    Move(ref p, ref v, StagePause, 0, 0); seconds += StagePause; (mass, fuel, push, flow) = stages[stage]; continue;
+                }
+                // It comes down short of where the fall would have ended, and there may be a hill on the way.
+                if (++step % 8 == 0 && (least = Math.Min(least, Above())) < 0 || seconds > LandingHorizon) return (double.NegativeInfinity, seconds);
+                // Shorter as it slows. Over a long step gravity gives back more speed than counts as stopped,
+                // and a weak engine would hang there until the tank is dry.
+                double dt = Math.Clamp(v.Length / (push / mass) / 8, .05, longest); Move(ref p, ref v, dt, 0, push / mass); mass -= flow * dt; fuel -= flow * dt; seconds += dt;
             }
-            return (p.Length - feet - floor - Clearance - from.Velocity.Length * Reaction, seconds);
+            double end = Above(); if (double.IsInfinity(end)) end = p.Length - feet - floor;
+            return (Math.Min(least, end) - Clearance - from.Velocity.Length * Reaction, seconds);
         }
         var first = Stop(path[0]);
         if (first.Left < 0)

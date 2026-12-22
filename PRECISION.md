@@ -3680,3 +3680,19 @@ were above that, so one probe on a solar orbit took four million position solves
   1 / |1 - e|. The allowance of 1e-9 of the size is multiplied by 0.1 / |1 - e| where that is more than 1, against a worst case of 3e-12 / |1 - e| at 10^4 radians.
 - Within 0.01 of a parabola, for a child beyond e = 0.99, and in n-body windows every sample is still taken. For an open orbit the size is its distance at the ends of the pass.
 - Grid and answers are the same to the bit (`EccentricAndOpenScansMatchOriginal`, 420 pairs against every sample). A world of day 4,848 with 53 craft opens in 47 ms, was 941.
+
+## §83 — Guide marks for the first orbit and for landings (2026-12-22)
+
+`FlightSession.Guide` says where the nose and the throttle belong. It reads the flight and changes nothing in it, so a flight and its save are the same with the marks on or off.
+
+- **Up.** Straight to 500 m, then 90 - 87 sqrt(h / 0.64 of the air's depth) degrees, never flatter than 3, within 1,500 Pa / q (at most 20 degrees) of the wind above 3 kPa.
+  Above 35 % of the air up to 32 degrees are added while the highest point is less than 45 s away. Engine off at 1.15 of the air's depth; on again
+  0.55 of the burn before the top, with up to 0.35 of nose down while the far side climbs past 1.2; off at 1.5 km above the air.
+- **Down, no air.** Against the motion over the ground, from the moment `BrakingBurn` gives; from 100 m, or once slower than 8 m/s, down at 1.2 m/s + 0.1 per metre, with
+  the sideways slide taken off over 6 s. Four times the two seconds a heavy lander takes to turn: at 4 s it swung past upright and landed at 7 to 10 m/s.
+- **Braking prediction, corrected.** Its step was a sixtieth of the burn throughout. For a weak engine gravity gained more than the 1.5 m/s that count as stopped in one such step,
+  so the simulated craft hung there until its tank was dry and the answer was "brake now" from 18 km up. The step now shrinks to an eighth of the time left, 0.05 s at least.
+  It also burns on through later stages (1.5 s between them), looks at the ground under the braking path and not only where the fall would have ended,
+  and keeps 45 m in hand instead of 8.
+- **Flown by the marks alone, read 0.4 s late** (`GuideTests`): Postcard, Perch, Mosquito, First Light and Lunar Ferry reach orbits of 72 to 79 by 97 to 126 km;
+  Mosquito, Lunar Ferry and Omnibus at four places on Luna each, Percheron and Sandpiper at one, touch down at 1.3 to 2.1 m/s for 596 to 622 m/s.

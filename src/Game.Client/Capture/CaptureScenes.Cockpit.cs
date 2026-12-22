@@ -56,6 +56,12 @@ internal static partial class CaptureScenes
         }), Hold);
         yield return new("powered-landing", s => LunarDescent(s, 900, 48, 9, t => t.AltitudeTerrain < 560), Hold);
         yield return new("landing-late", s => LunarDescent(s, 2600, 70, 4, t => t.AltitudeTerrain < 330), Hold);
+        yield return new("guide-landing", s =>
+        {
+            // Flown by the marks: the nose follows by itself, the throttle is put where the mark is.
+            var f = LunarDescent(s, 2600, 70, 24, t => t.AltitudeTerrain < 1500);
+            Until(f, t => { if (f.Session.Guide is { } cue) f.Session.Controls.Throttle = cue.Throttle; return t.AltitudeTerrain < 85; }); return f;
+        }, Hold);
         yield return new("landed-moon", s => LunarDescent(s, 9, 1, .3, t => t.Situation == FlightSituation.Landed), Hold);
         yield return new("power-loss", s => Cockpit(s, "switchboard", LaunchKind.Orbit, f =>
         {
