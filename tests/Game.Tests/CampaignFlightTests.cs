@@ -11,6 +11,7 @@ using Xunit.Abstractions;
 namespace Game.Tests;
 
 /// <summary>Real missions, really flown: only throttle, steering, staging and warp are used.</summary>
+[Collection(CampaignWorld.Serial)]
 public sealed class CampaignFlightTests(ITestOutputHelper output)
 {
     private static readonly string[] Probe = ["command-XS", "tank-XS", "starter-XS"];

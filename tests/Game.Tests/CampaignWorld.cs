@@ -14,6 +14,9 @@ namespace Game.Tests;
 /// the story names, so campaign tests do not depend on how the real ones are authored.</summary>
 internal static class CampaignWorld
 {
+    /// <summary>Content is deserialized lazily into a cache that is not safe to fill from two
+    /// threads, so the classes that share it run one after another.</summary>
+    internal const string Serial = "Campaign content";
     private const string System = """
         { "id": "sol", "name": "Test system", "root": { "name": "Sun", "mu": 1.32712440018e20, "radius": 6.96e8, "children": [
           { "name": "Cinder", "mu": 2.2e12, "radius": 250000, "orbit": { "a": 5.79e10, "e": 0.2, "i": 0.1, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 1, "epoch": 0 } },
@@ -42,12 +45,18 @@ internal static class CampaignWorld
         string root = Directory.CreateTempSubdirectory("spaceprogram-campaign-").FullName;
         try
         {
-            void Write(string path, string text) { path = Path.Combine(root, "stand-in", path); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); }
-            Write("pack.json", """{ "id": "stand-in", "name": "Stand-in", "version": "1" }"""); Write("systems/sol.json", System);
-            foreach (string id in new[] { "first-light", "strays", "ring-maker", "visitor" }) Write($"events/{id}.json", EventSet(id));
+            WriteWorld(root);
             return ContentDatabase.LoadDefault(root);
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    /// <summary>Writes the stand-in solar system as a mod pack below <paramref name="root"/>.</summary>
+    internal static void WriteWorld(string root)
+    {
+        void Write(string path, string text) { path = Path.Combine(root, "stand-in", path); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); }
+        Write("pack.json", """{ "id": "stand-in", "name": "Stand-in", "version": "1" }"""); Write("systems/sol.json", System);
+        foreach (string id in new[] { "first-light", "strays", "ring-maker", "visitor" }) Write($"events/{id}.json", EventSet(id));
     }
 
     internal static Campaign New(ulong seed = 1) => Campaign.New(Content, seed);
@@ -59,5 +68,5 @@ internal static class CampaignWorld
 
     /// <summary>Marks missions as done, as if their story had been played.</summary>
     internal static void Played(this Campaign c, params string[] missions)
-    { foreach (string id in missions) { c.State.Active.Remove(id); c.State.Completed[id] = new(0, id, Reward.None, 0, 1); } c.Settle(); }
+    { foreach (string id in missions) { c.State.Active.Remove(id); c.State.Completed[id] = new(0, id, Reward.None, 0, 1); } c.Changed(); c.Settle(); }
 }

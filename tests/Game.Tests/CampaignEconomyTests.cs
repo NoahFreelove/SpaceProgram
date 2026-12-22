@@ -13,6 +13,7 @@ namespace Game.Tests;
 
 /// <summary>Plays the whole career on paper: real missions, real prices, real tech, and craft
 /// that are actually buildable with what has been researched; only the flying is assumed.</summary>
+[Collection(CampaignWorld.Serial)]
 public sealed class CampaignEconomyTests(ITestOutputHelper output)
 {
     private sealed record Design(double Cost, string[] Parts);

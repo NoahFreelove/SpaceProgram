@@ -8,6 +8,7 @@ using Xunit.Abstractions;
 
 namespace Game.Tests;
 
+[Collection(CampaignWorld.Serial)]
 public sealed class CampaignContentTests(ITestOutputHelper output)
 {
     /// <summary>Written ahead of the packs that will hold them. Nothing else may be missing.</summary>
@@ -16,7 +17,7 @@ public sealed class CampaignContentTests(ITestOutputHelper output)
     [Fact]
     public void EveryReferenceInTheCoreCampaignResolves()
     {
-        var problems = ContentValidation.Run(TestWorld.Content);
+        var problems = ContentValidation.Run(ContentDatabase.LoadDefault());
         foreach (var p in problems) output.WriteLine($"{Path.GetFileName(p.Path)}: {p.Message}");
         Assert.DoesNotContain(problems, p => !Awaited.Any(a => p.Message.Contains($"\"{a}\"", StringComparison.Ordinal)));
     }
