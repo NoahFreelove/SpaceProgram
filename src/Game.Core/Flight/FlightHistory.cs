@@ -97,7 +97,8 @@ public sealed class FlightHistory
             case FlightEventKind.ScienceCollected: Stats.Readings++; break;
             case FlightEventKind.BodyChanged: Once(Stats.Visited, e.Data); break;
             case FlightEventKind.OrbitReached: Once(Stats.Orbited, e.Data); break;
-            case FlightEventKind.Touchdown or FlightEventKind.Splashdown: Stats.LastTouchdownSpeed = e.Magnitude; Once(Stats.Landed, e.Data); break;
+            case FlightEventKind.Touchdown or FlightEventKind.Splashdown:
+                Stats.LastTouchdownSpeed = e.Magnitude; if (e.Magnitude <= FlightSession.HardLanding) Once(Stats.Landed, e.Data); break;
         }
     }
 

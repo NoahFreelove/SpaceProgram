@@ -36,7 +36,7 @@ public sealed partial class FlightSession
         if (Reach(partId) is not { Definition.Parachute: not null } part) return false;
         ref var s = ref Active.Loadout.Status[part.Index]; if (s.Phase is not (PartPhase.Armed or PartPhase.Reefed or PartPhase.Deployed)) return false;
         // Before it has opened it can simply be packed away again.
-        bool packed = s.Phase == PartPhase.Armed; s.Phase = packed ? PartPhase.Stowed : PartPhase.Spent; s.Opening = 0;
+        bool packed = s.Phase == PartPhase.Armed; s.Phase = packed ? PartPhase.Stowed : PartPhase.Spent; s.Opening = 0; PlanChanged();
         Raise(FlightEventKind.Message, Active.VesselName, packed ? $"{part.Definition.Name} disarmed" : $"{part.Definition.Name} cut loose", data: part.Id); return true;
     }
 

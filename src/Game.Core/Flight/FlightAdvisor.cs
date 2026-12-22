@@ -138,6 +138,9 @@ public sealed class FlightAdvisor
             say(AdvisoryKind.OutOfPropellant, AdvisoryLevel.Caution, "Out of propellant", loadout.HasNextStage ? "No engine has fuel left. {Stage} still works for the rest." : "No engine has fuel left.");
     }
 
+    /// <summary>Height below which the engines have to do the braking even in an atmosphere, m.</summary>
+    public const double AirBrakes = 4000;
+
     private static void Descent(FlightSession flight, FlightTelemetry t, Report say)
     {
         if (t.VerticalSpeed > -3 || flight.Landing is not { } landing) return;
@@ -145,7 +148,9 @@ public sealed class FlightAdvisor
         if (flight.Active.Loadout.HasLandingGear && !flight.Active.GearDeployed && landing.SecondsToGround < 20 && t.AltitudeTerrain < 1000)
             say(AdvisoryKind.GearUp, AdvisoryLevel.Caution, "Gear is up", "Press {ToggleGear} to lower it.");
         if (canopy || landing.ImpactSpeed < 12) return;
-        if (landing.Burn is { } burn && landing.SecondsToGround < 90)
+        // On the way back through the air it is the air that brakes, and then the parachute.
+        bool engines = t.AirDensity <= 0 || t.AltitudeTerrain < AirBrakes && flight.Parachutes is not { Packed: > 0 };
+        if (engines && landing.Burn is { } burn && landing.SecondsToGround < 90)
         {
             if (t.ThrustNewtons > .5 * t.MaxThrustNewtons) return;
             if (!burn.Enough) { say(AdvisoryKind.BrakeNow, AdvisoryLevel.Alert, "Brake now", "Full throttle on retrograde. It may already be too late to stop completely."); return; }

@@ -39,19 +39,19 @@ public static class StageAnalysis
     {
         var craft = loadout.Assembly; var stages = craft.Blueprint.Stages; int next = loadout.State.NextStage;
         var gone = new bool[loadout.Parts.Count]; var lit = loadout.State.Engines.Select(e => e.Armed).ToArray(); var found = new List<StageReadout>();
-        for (int s = next - 1; s < stages.Count; s++)
+        // Presses that would do nothing any more, like a parachute already opened by hand, are not worth a row.
+        var presses = Enumerable.Range(next, stages.Count - next).Select(s => (Index: s, Steps: StepsOf(loadout, stages[s]))).Where(p => p.Steps.Count > 0).ToArray();
+        for (int k = -1; k < presses.Length; k++)
         {
-            IReadOnlyList<StageStep> steps = [];
-            if (s >= next)
+            bool now = k < 0; int s = now ? next - 1 : presses[k].Index;
+            if (!now)
             {
-                steps = StepsOf(loadout, stages[s]);
                 foreach (int i in StagePlanner.Dropped(craft, stages[s], gone)) gone[i] = true;
                 for (int g = 0; g < lit.Length; g++) lit[g] |= stages[s].ArmEngineGroupIds.Contains(craft.Blueprint.EngineGroups[g].Id);
             }
-            var left = loadout.Parts.Where(p => !gone[p.Index]); bool last = s + 1 == stages.Count;
-            if (!last) { var dropped = StagePlanner.Dropped(craft, stages[s + 1], gone); left = left.Where(p => dropped.Contains(p.Index)); }
-            var stats = plan.FirstOrDefault(p => p.Index == s); bool now = s < next;
-            found.Add(Combine(loadout, stages.Count - 1 - s, steps, left.ToArray(), stats, now && pressure > 0, now, lit, gone));
+            var left = loadout.Parts.Where(p => !gone[p.Index]);
+            if (k + 1 < presses.Length) { var dropped = StagePlanner.Dropped(craft, stages[presses[k + 1].Index], gone); left = left.Where(p => dropped.Contains(p.Index)); }
+            found.Add(Combine(loadout, presses.Length - 1 - k, now ? [] : presses[k].Steps, left.ToArray(), plan.FirstOrDefault(p => p.Index == s), now && pressure > 0, now, lit, gone));
         }
         return found;
     }
@@ -88,8 +88,12 @@ public static class StageAnalysis
         return steps;
     }
 
-    /// <summary>The steps of the next press; empty when there is none.</summary>
-    public static IReadOnlyList<StageStep> NextSteps(CraftLoadout loadout) => loadout.HasNextStage ? StepsOf(loadout, loadout.RemainingStages[0]) : [];
+    /// <summary>The steps of the next press that does anything; empty when there is none.</summary>
+    public static IReadOnlyList<StageStep> NextSteps(CraftLoadout loadout) =>
+        loadout.RemainingStages.Select(s => StepsOf(loadout, s)).FirstOrDefault(s => s.Count > 0) ?? [];
+
+    /// <summary>Whether pressing for the next stage would change nothing.</summary>
+    internal static bool NextIsEmpty(CraftLoadout loadout) => loadout.HasNextStage && StepsOf(loadout, loadout.RemainingStages[0]).Count == 0;
 
     public static StageCommand CommandOf(IReadOnlyList<StageStep> steps)
     {

@@ -225,4 +225,33 @@ public class CockpitTests
         var (f, _, _) = Fly("first-light"); var learned = new List<string>(); var coach = new FlightCoach(TestWorld.Content, learned); Lesson(coach, f);
         f.Stage(); f.Tick(); Assert.Equal("throttle", Lesson(coach, f)); f.Controls.Throttle = 1; f.Tick(); Lesson(coach, f); Assert.Superset(new HashSet<string> { "throttle", "ignition" }, learned.ToHashSet());
     }
+
+    // ---- light pieces under a canopy ------------------------------------
+
+    /// <summary>Opening Firefly's parachute at 1,100 m/s tears it apart; the shreds used to end up faster than light.</summary>
+    [Fact]
+    public void ScrapsWithAnOpenParachuteDoNotRunAway()
+    {
+        var (f, _, log) = Fly("firefly"); f.Stage(); f.Controls.Throttle = 1; double fastest = 0; bool rising = true;
+        for (int i = 0; i < 26000 && f.Active.Condition != HullCondition.Destroyed; i++)
+        {
+            // A shallow climb brings it back into thick air fast and flat.
+            var t = f.Telemetry; rising &= i < 100 || t.VerticalSpeed > 0; double rad = Math.Max(2, 90 - 88 * Math.Pow(Math.Max(0, t.AltitudeDatum - 800) / 45000, .55)) * Math.PI / 180;
+            Vec3d nose = t.Orientation.Conjugate().Rotate(t.Up * Math.Sin(rad) + t.East * Math.Cos(rad)), w = t.AngularVelocityBody;
+            if (rising && t.AltitudeTerrain > 60) { f.Controls.Pitch = Math.Clamp(nose.Z * 4 - w.X * 6, -1, 1); f.Controls.Yaw = Math.Clamp(-nose.X * 4 - w.Z * 6, -1, 1); }
+            if (rising && t.StageFuelKg < 1e-6 && f.Active.Loadout.HasNextStage) f.Stage();
+            f.Tick();
+            foreach (var craft in f.Crafts) if (f.VesselOf(craft) is { Mode: VesselMode.Physics } v) fastest = Math.Max(fastest, v.ParentRelativeState(f.Clock.CurrentSeconds).Velocity.Length);
+        }
+        Assert.InRange(fastest, 100, 3000); Assert.Contains(log, e => e.Kind == FlightEventKind.StructuralFailure);
+        Assert.All(log.Where(e => e.Kind == FlightEventKind.ChuteTorn), e => Assert.InRange(e.Magnitude, 0, 3000));
+    }
+
+    [Fact]
+    public void UsedUpStagesAreSkipped()
+    {
+        var (f, _, log) = Fly("first-light", LaunchKind.Orbit); while (StageAnalysis.CommandOf(StageAnalysis.NextSteps(f.Active.Loadout)) != StageCommand.DeployParachutes) { f.Stage(); f.Tick(); }
+        Assert.Equal(2, f.Stages.Count); f.DeployParachutes(); f.Tick();
+        Assert.Single(f.Stages); log.Clear(); Assert.False(f.Stage()); Assert.DoesNotContain(log, e => e.Kind == FlightEventKind.StageActivated);
+    }
 }

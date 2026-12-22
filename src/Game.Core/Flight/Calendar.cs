@@ -25,6 +25,13 @@ public sealed record Calendar(double DaySeconds, double DaysPerYear)
         var t = Split(seconds); return string.Create(CultureInfo.InvariantCulture, $"T{(seconds < 0 ? '−' : '+')} {t.Years}y {t.Days:000}d {t.Hours:00}:{t.Minutes:00}:{t.Seconds:00}");
     }
 
+    /// <summary>Compact mission time for lists, e.g. <c>3:45</c>, <c>2:03:45</c> or <c>12d 03:45</c>.</summary>
+    public string Clock(double seconds)
+    {
+        var t = Split(seconds); long days = t.Years * (long)DaysPerYear + t.Days; var c = CultureInfo.InvariantCulture;
+        return days > 0 ? string.Create(c, $"{days}d {t.Hours:00}:{t.Minutes:00}") : t.Hours > 0 ? string.Create(c, $"{t.Hours}:{t.Minutes:00}:{t.Seconds:00}") : string.Create(c, $"{t.Minutes}:{t.Seconds:00}");
+    }
+
     /// <summary>Universal date; the first day of the first year is Y1 D1.</summary>
     public string Date(double seconds)
     { var t = Split(seconds); return string.Create(CultureInfo.InvariantCulture, $"Year {t.Years + 1}, day {t.Days + 1}, {t.Hours}:{t.Minutes:00}"); }

@@ -19,10 +19,11 @@ public sealed partial class FlightSession
     /// <summary>Fires the next stage: opens and drops what it lists, then arms its engines.</summary>
     public bool Stage()
     {
-        var craft = Active; var loadout = craft.Loadout;
+        var craft = Active; var loadout = craft.Loadout; bool left = StageAnalysis.NextSteps(loadout).Count > 0;
         string? why = craft.Condition == HullCondition.Destroyed ? "There is nothing left to stage" : !craft.HasControl ? "The craft does not answer: no power"
-            : !loadout.HasNextStage ? "No stages left" : Bodies.NBodyWindows.Count != 0 ? "Cannot separate this close to a colliding world" : null;
+            : !left ? "No stages left" : Bodies.NBodyWindows.Count != 0 ? "Cannot separate this close to a colliding world" : null;
         if (why is not null) { Refuse(why); return false; }
+        while (StageAnalysis.NextIsEmpty(loadout)) loadout.AdvanceStage(loadout.RemainingStages[0]);
         var stage = loadout.RemainingStages[0];
         foreach (string id in stage.DeployInstanceIds ?? []) Deploy(craft, loadout[id].Index);
         if (stage.SeparatorInstanceIds.Count > 0)
@@ -48,7 +49,7 @@ public sealed partial class FlightSession
     {
         var part = craft.Loadout.Parts[index]; ref var s = ref craft.Loadout.Status[index];
         if (s.Broken || s.Phase != PartPhase.Stowed) return false;
-        if (part.Definition.Parachute is not null) { s.Phase = PartPhase.Armed; return true; }
+        if (part.Definition.Parachute is not null) { s.Phase = PartPhase.Armed; PlanChanged(); return true; }
         if (part.Definition.Fairing is null) return false;
         s.Phase = PartPhase.Deployed; craft.Loadout.LayoutChanged(); PlanChanged();
         Controller.SetMassProperties(craft.Vessel, craft.Loadout.Mass());

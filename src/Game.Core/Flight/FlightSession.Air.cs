@@ -62,12 +62,27 @@ public sealed partial class FlightSession
             // A canopy cannot stop a craft within one step however light the craft is.
             cloth = Math.Min(cloth, vessel.MassKg / Math.Max(1e-9, flow.Density * flow.Speed * Clock.FixedDeltaTime));
         }
+        Vec3d side = aero.CrossflowCenter, wing = aero.LiftCenter; double pitching = aero.PitchDamping(com.Y), rolling = aero.RollDamping;
+        if (vessel.Inertia is { } inertia && flow.Density > 0 && flow.Speed > 0)
+        {
+            double swing = Math.Min(inertia.Ixx, inertia.Izz), step = .5 * flow.Density * flow.Speed * Clock.FixedDeltaTime;
+            side = WithinStep(side, com, aero.CrossflowArea * drag, swing, flow); wing = WithinStep(wing, com, Math.Max(aero.LiftSlopeX, aero.LiftSlopeZ) * lift, swing, flow);
+            risers = WithinStep(risers, com, cloth, swing, flow); pitching = Math.Min(pitching, swing / step); rolling = Math.Min(rolling, inertia.Iyy / step);
+        }
         var shape = new AerodynamicShape(aero.ForwardArea * drag, aero.BackwardArea * drag, aero.CrossflowArea * drag, aero.LiftSlopeX * lift, aero.LiftSlopeZ * lift,
-            aero.AxialCenter, aero.CrossflowCenter, aero.LiftCenter, aero.PitchDamping(com.Y), aero.RollDamping, cloth, risers);
+            aero.AxialCenter, side, wing, pitching, rolling, cloth, risers);
         vessel.Aerodynamics = shape;
         if (!active || flow.Density <= 0) return;
         _dynamicPressure = flow.DynamicPressure;
         (_airForce, _airTorque) = shape.Evaluate(flow.Density, flow.Velocity, vessel.AngularVelocityBody, com);
+    }
+
+    /// <summary>Shortens the arm a force acts on where the swing it causes would outrun the fixed step, as it does for a scrap
+    /// of a few kilograms in thick air. The force itself stays; whole craft are far too heavy to get here.</summary>
+    private Vec3d WithinStep(in Vec3d point, in Vec3d com, double area, double inertia, in Airflow flow)
+    {
+        double dt = Clock.FixedDeltaTime, drag = .5 * flow.Density * flow.Speed * area; Vec3d arm = point - com; double length = arm.Length; if (drag <= 0 || length <= 0) return point;
+        double longest = Math.Min(inertia / (drag * flow.Speed * dt * dt), Math.Sqrt(inertia / (drag * dt))); return length <= longest ? point : com + arm * (longest / length);
     }
 
     // ---- parachutes ----------------------------------------------------

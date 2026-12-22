@@ -30,7 +30,7 @@ public sealed partial class FlightSession
     }
 
     /// <summary>Whether the engines the next press would replace have burned out, so that pressing it costs nothing.</summary>
-    public bool StageSpent => Active.Loadout.HasNextStage && Stages[0] is { DeltaV: <= 0, Engines.Count: > 0 }
+    public bool StageSpent => Stages.Count > 1 && Stages[0] is { DeltaV: <= 0, Engines.Count: > 0 }
         && (Stages.Skip(1).Any(s => s.DeltaV > 0) || Stages[1].Command == StageCommand.Release);
 
     /// <summary>Guidance for the next node, or null without one.</summary>
