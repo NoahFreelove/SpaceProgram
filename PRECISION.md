@@ -3414,3 +3414,69 @@ coast duration (30 s), periapsis >=80 km, apoapsis <=200 km, persistent asteroid
 crater arrival, and intact Terra touchdown. Mission result is historical after
 completion. UI pitch is degrees only at the input boundary; direction math uses
 radians and double vectors. Sandbox v4 saves all controls/progress/damage.
+
+## §70 — Shaped terrain (2026-12-22)
+
+(§64-§69 are left free for sibling branches.)
+
+`TerrainModel.Shape` replaces the plain fractal for bodies that author one. A model
+without a shape takes the original code path untouched: its recorded bit patterns in
+TerrainShapeTests match those taken before this change.
+
+- Only + - * / sqrt floor on the evaluation path. These are correctly rounded by
+  IEEE 754, so the ground is the same bits on every machine. Library sin/cos/pow are
+  used only when a shape is prepared, and their results are rounded to 2^-40
+  (`Stable`) so a last-bit difference between math libraries cannot reach the terrain.
+  No fused multiply-add: the JIT does not contract by itself, and none is requested.
+- Gradient noise on a hashed 3D lattice, evaluated at direction times radius/scale.
+  Validation refuses lattice coordinates above 1e9: at 0.25 m on a 600 km body the
+  fraction still carries more than 20 bits.
+- The amplitude is a hard bound. Above 80% of it, height is compressed by
+  knee + room*x/(room+x), which is C1 and never reaches the bound. LOD culling,
+  physics altitude and crater validation rely on the bound, so it is not a clamp of
+  something larger than it claims.
+- Plateaus are applied last and return the authored height exactly inside the radius,
+  so pads are level to the bit.
+- Golden bit patterns pin one shaped world. Changing them strands landed saves.
+- Cost per call (Ryzen, one thread, full detail): Terra 395 ns, Veil 510, Forge 466,
+  Murk 479, Dray 740, Rime 789, Hush 833, Anvil 835, Rust 859, Waif 889, Pebble 917,
+  Morsel 975, Luna 1162, Cinder 1251. Octaves smaller than the requested detail are
+  skipped, which is what the LOD uses.
+
+## §71 — Planet LOD with real relief (2026-12-22)
+
+Patch error was the sagitta of a smooth sphere. With `terrainRoughness` > 0 (estimated
+from 400 sampled spots as rms second difference per metre) selection uses
+max(sagitta, roughness*cell), refined per patch from the relief measured when the patch
+was built. 0 keeps the old behaviour exactly. Distances use the ground's height rather
+than the datum, otherwise a camera on a 7 km mountain selects as if 7 km up. Vertex
+normals sample one ring outside the patch, so borders match in the lighting. Skirts are
+the larger of the sagitta term and the measured edge error. Check: the drawn triangle
+under a lander stays within 0.3 m of HeightAt at ten sites. Finest cells at 30 m height
+are 0.76 m (Luna) and 1.14 m (Terra).
+
+## §72 — Encounters, comets and disrupted moons (2026-12-22)
+
+- Sphere of influence of a body that orbits the root with eccentricity >= 0.95 uses the
+  periapsis distance in place of the semi-major axis. The Laplace radius assumes the
+  distance to the parent is about a. For the Visitor (a 1.2e11 m, periapsis 1.6e9 m) it
+  would be 5.9e8 m, and any body transaction near Terra would have made Terra its moon;
+  the rule gives 7.5e6 m. Moons are excluded, because a mass change can legitimately
+  leave a moon near-parabolic and shrinking its sphere would refuse the change.
+- `EncounterApproach` places the intruder on a two-body orbit through the aim point and
+  evaluates it back to now. Aim error before n-body gravity is below 0.1% of a 1000 km
+  miss distance. The moon's phase is found by stepping 1/48 of its period and bisecting
+  60 times.
+- `ImpactApproach` runs an impact backwards. Planet rotation during the fall is exact:
+  the whole arc turns rigidly, so flight time is solved once for an impact "now" and the
+  geometry is rebuilt at the true impact time. Tested misses are under 150 m, which is
+  terrain height above the datum divided by the slope of the path.
+- Proximity triggers inside an n-body window bound the path by acceleration
+  (|v|h + A h^2/2 about each interval's midpoint) instead of a speed bound taken over the
+  whole window. Same first tick, 47 times less work: 60 s to 1.3 s for the Visitor.
+- A time query at a window's deadline may convert to a hair more than the deadline tick
+  when the epoch is 1e9 ticks away. Up to 1e-3 tick over is treated as the deadline.
+- `settled` disruption centres the ring on L^2/mu and tilts particles evenly about the
+  moon's own plane. The original band around the current distance has no positive-mass
+  solution for a moon on an e = 0.5 orbit at most phases (0 of 24 start dates with a
+  fixed seed); the settled form solves all 80 tried.

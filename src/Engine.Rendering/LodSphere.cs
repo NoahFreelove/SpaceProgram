@@ -167,7 +167,7 @@ public sealed class LodSphereGeometry
     /// <param name="terrainRoughness">Expected miss of a straight cell edge per metre of cell, from
     /// <see cref="EstimateRoughness"/>. 0 keeps the datum-sphere metric above, which never refines for
     /// relief: 200 m cells under a lander. Positive values select by terrain error, measured per patch
-    /// where <see cref="Learn"/> has been called, and use the real ground height for distances (§65).</param>
+    /// where <see cref="Learn"/> has been called, and use the real ground height for distances (§71).</param>
     public LodSphereGeometry(
         double radiusMeters, int gridSize = 16, int maxDepth = 20, int patchBudget = 640,
         Func<Vec3d, double>? heightFunction = null, double heightAmplitude = 0.0,
@@ -591,7 +591,7 @@ public sealed class LodSphereGeometry
 
         // Terrain normals by central differences in doubles (§33). One ring of
         // extra samples past the edge gives neighbours the same normals, so
-        // patch borders do not show in the lighting (§65). The datum sphere
+        // patch borders do not show in the lighting (§71). The datum sphere
         // keeps exact radial normals via the loop above.
         double worstMiss = 0.0, totalMiss = 0.0;
         if (_height is not null)

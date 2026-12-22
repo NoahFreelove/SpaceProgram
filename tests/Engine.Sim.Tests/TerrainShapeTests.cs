@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Engine.Sim.Tests;
 
-/// <summary>Shaped terrain (PRECISION.md §64): exact repeatability, the hard bound, smoothness down to
+/// <summary>Shaped terrain (PRECISION.md §70): exact repeatability, the hard bound, smoothness down to
 /// footstep scale, level sites, and data that survives saving.</summary>
 public class TerrainShapeTests
 {
@@ -55,7 +55,7 @@ public class TerrainShapeTests
     [Fact]
     public void Heights_match_recorded_bits()
     {
-        // Recorded on x64 when §64 was written. A change here changes every world and strands saved landed craft.
+        // Recorded on x64 when §70 was written. A change here changes every world and strands saved landed craft.
         var terrain = Kitchen().Terrain!.Value;
         Vec3d[] at = [new(1, .1, .2), new(-.3, .8, .4), new(.2, -.9, .1), new(-1, .02, .01), new(.05, .1, 1), new(.7, .1, -.7)];
         long[] bits = [-4572254525473264249, -4572251803777147075, -4577625627239301323, 4662289564055578636, 4645606900006071228, 4645228617288762320];

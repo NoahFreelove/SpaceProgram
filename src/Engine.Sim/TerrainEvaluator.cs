@@ -7,7 +7,7 @@ using Engine.Core;
 namespace Engine.Sim;
 
 /// <summary>A <see cref="TerrainShape"/> compiled for evaluation. Immutable, so any thread may use it.</summary>
-/// <remarks>The function is pure and uses only +, -, *, /, sqrt and floor (PRECISION.md §64).</remarks>
+/// <remarks>The function is pure and uses only +, -, *, /, sqrt and floor (PRECISION.md §70).</remarks>
 internal sealed class TerrainEvaluator
 {
     private readonly record struct Site(Vec3d Direction, double CosineOuter, double Radius, double Blend, double Height);

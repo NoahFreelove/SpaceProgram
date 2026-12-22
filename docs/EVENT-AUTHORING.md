@@ -48,7 +48,8 @@ are authored in JSON. Comments and trailing commas are accepted.
 | `afterEvent` | `eventId`, `delaySeconds` | Resolved predecessor plus nonnegative delay |
 | `onProximity` | `bodyA`, `bodyB`, `distanceMeters` | Centre-to-centre threshold, equality included |
 | `onVesselProximity` | `target`, `distanceMeters` | Any vessel versus body centre |
-| `onImpact` | `target` | Body contact, vessel touchdown or debris surface impact |
+| `onImpact` | `target` | Body contact, vessel touchdown or debris surface impact. Optional `impactor`: only the rock of that name, so a landing craft does not count |
+| `onFlag` | `flag` | The game raised this flag (`ScenarioEventController.SetFlag`) |
 
 All distances, masses, speeds, gravitational parameters, times and vectors
 are finite SI values. Vectors are `[x,y,z]` in the engine's Y-up frame.
@@ -60,15 +61,49 @@ failed/skipped prerequisite records `Skipped`, not an endless retry.
 
 | Effect | Required fields | Optional fields/defaults |
 | --- | --- | --- |
-| `spawnImpactor` | `target`, `massKg`, `radiusMeters`, `approachSpeed`, `impactLatitude`, `impactLongitude` | `name`: event ID + `-impactor`; `startAltitude`: target radius; `dragArea`: 0 |
-| `spawnIntruder` | `name`, `parent`, `mu`, `position`, `velocity`, `mode` (`soi`/`nbody`); `radiusMeters` unless `blackHole:true` | `blackHole`: false; `bodies` required for nbody; `options`, `resolution` |
+| `spawnImpactor` | `target`, `massKg`, `radiusMeters`, `approachSpeed`, `impactLatitude`, `impactLongitude` | `name`: event ID + `-impactor`; `startAltitude`: target radius; `dragArea`: 0; `entryAngleDegrees` (5 to 85) with `headingDegrees` |
+| `spawnIntruder` | `name`, `parent`, `mu`, `mode` (`soi`/`nbody`), `position` and `velocity` or an `encounter`; `radiusMeters` unless `blackHole:true` | `blackHole`: false; `bodies` required for nbody; `options`, `resolution` |
 | `promoteNBody` | `bodies` | `options`, `resolution` |
-| `disrupt` | `target`, `fragments`, `debrisParticles`, `seed` | `bandHalfWidthFraction`: 0.3 |
-| `addCrater` | `target`, unit `direction`, `radiusMeters`, `depthMeters`, `rimHeightMeters` | — |
+| `disrupt` | `target`, `fragments`, `debrisParticles`, `seed` | `bandHalfWidthFraction`: 0.3; `settled`: false |
+| `addCrater` | `target`, unit `direction`, `radiusMeters`, `depthMeters`, `rimHeightMeters` | `impactor` instead of `direction`; the sizes may then be left out |
+| `nudgeBody` | `target`, `deltaV` `[prograde, normal, radial]` | — |
 | `setAtmosphere` | `target`, `atmosphere` | Atmosphere is null or `{seaLevelDensity,scaleHeight,topAltitude,composition?}` |
 | `spawnDebris` | `name`, `parent`, `particleCount`, `totalMassKg`, `minPeriapsis`, `maxApoapsis`, `maxInclination`, `meanParticleRadius` | `seed`: derived from master seed/event ID; `dragArea`: 0 |
 | `formMoon` | `sourceField`, `name`, `density` | Source is a named predecessor field |
-| `removeBody` | `target` | `removeDebrisFields`: named predecessor fields to consume atomically |
+| `removeBody` | `target` | `removeDebrisFields`: named predecessor fields to consume atomically; `onlyIfUnbound`: false |
+
+An event may also carry `unlessFlag`: when the flag has been raised by the time the event
+is due, it is `Skipped` with `event-flag-suppressed`. `expiresWith` names another event;
+once that one has finished, an event still waiting for its triggers is `Skipped` with
+`event-expired` instead of staying armed for ever.
+
+**Rocks that hit where they are aimed.** With `entryAngleDegrees` and `headingDegrees` (0
+north, 90 east) the impactor arrives at `approachSpeed`, relative to the ground, along that
+path, planet rotation included. Without them it falls straight down as before. The path
+ignores drag, so leave `dragArea` at 0. Pair it with a crater that reads the real impact:
+
+```json
+{"id":"rock","trigger":{"type":"atTime","seconds":9700},"effects":[{"type":"spawnImpactor",
+  "name":"Rock","target":"Terra","massKg":2.2e9,"radiusMeters":56,"approachSpeed":6000,
+  "impactLatitude":5,"impactLongitude":-134.76,"startAltitude":300000,
+  "entryAngleDegrees":25,"headingDegrees":339}]},
+{"id":"scar","triggers":[{"type":"afterEvent","eventId":"rock","delaySeconds":0},
+  {"type":"onImpact","target":"Terra","impactor":"Rock"}],
+ "effects":[{"type":"addCrater","target":"Terra","impactor":"Rock"}]}
+```
+
+A crater made by an impactor takes its size from mass and impact speed unless given one,
+and removes the spent rock. `impactLongitude` has the opposite sign to the map longitude.
+
+**Intruders that keep an appointment.** `encounter` replaces `position` and `velocity` and
+is worked out when the event fires, so the same file works on any date:
+`{body, afterSeconds, missDistance, semiMajorAxis}` with optional `approachAngleDegrees`
+(from the line to the star; positive overtakes, negative meets head-on),
+`inclinationDegrees` and, for a moon, `phaseDegrees` (wait until the moon is this far round
+from the point farthest from the star). `parent` must be the root.
+
+`settled:true` on `disrupt` puts the ring where the debris would circularise and tilts it
+evenly about the moon's own orbit. Use it for a moon that is not on a round orbit.
 
 `fragments` is an integer 0–32 or an array of
 `{name,fraction,direction}`. Fractions are positive and sum below one; the
@@ -92,6 +127,21 @@ alone in its event. `soi` intruders can share an ordinary body transaction.
 and Escape retain particles and report the outcome in `Detail`. This is
 analytic disk resolution, not self-gravitating particles. Black-hole capture
 radius defaults to `2*mu/c²`; forces and capture remain Newtonian.
+
+## Adding events to a running world
+
+`BodyStateController.AddEvents(scenario)` installs a definition, or appends it to the one
+already there. Event ids and output names must be new; the combined definition is validated
+as a whole and refusal changes nothing. It is refused during an n-body window. `atTime` is
+absolute in the engine. In the game, `WorldEventSet.Build(system, startSeconds)` shifts it
+and `FlightSession.AddEvents(id)` counts from now. A set in `content/<pack>/events` adds:
+
+- `headlines`: event id to `{"text", "stopWarp"}`, raised as `WorldEvent` or, for craters,
+  `BodyImpact` flight events
+- `localTime`: count from the start of a day at the launch site
+- `world`: the system it was written for
+
+Flags are saved and never lowered. Saves without flags are byte-identical to before.
 
 ## Validation and persistence
 

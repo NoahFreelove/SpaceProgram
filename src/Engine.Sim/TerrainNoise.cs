@@ -11,7 +11,7 @@ namespace Engine.Sim;
 /// Only cross-platform <see cref="Vector256"/> operations with IEEE-exact results are
 /// used (add, subtract, multiply, floor, bitwise): no fused multiply-add, no estimates
 /// and no library transcendentals. Hardware without 256-bit registers runs the same
-/// arithmetic in software and gives the same bits (PRECISION.md §64).
+/// arithmetic in software and gives the same bits (PRECISION.md §70).
 /// </remarks>
 internal readonly struct NoiseBatch
 {
