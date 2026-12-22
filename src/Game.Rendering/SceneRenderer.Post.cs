@@ -38,7 +38,9 @@ public sealed partial class SceneRenderer
         DisposeSizedTargets(); var s = Settings; int w = Math.Max(1, (int)(Width * s.Scale)), h = Math.Max(1, (int)(Height * s.Scale));
         _gl.GetInteger(GLEnum.MaxSamples, out int most);
         _scene = new(_gl, w, h, SizedInternalFormat.Rgba16f, SizedInternalFormat.DepthComponent32f, Math.Max(2, Math.Min(most, s.Samples))); _resolved = new(_gl, w, h, SizedInternalFormat.Rgba16f);
-        RenderTarget CloudTarget() => new(_gl, Math.Max(1, w / s.CloudDivisor), Math.Max(1, h / s.CloudDivisor), SizedInternalFormat.Rgba16f, second: SizedInternalFormat.R32f); _clouds = CloudTarget(); _cloudsSmooth = CloudTarget();
+        // Clouds are soft, so past about 1080 lines extra rays buy nothing.
+        int divisor = _quality == RenderQuality.High && h <= 1100 ? 1 : s.CloudDivisor;
+        RenderTarget CloudTarget() => new(_gl, Math.Max(1, w / divisor), Math.Max(1, h / divisor), SizedInternalFormat.Rgba16f, second: SizedInternalFormat.R32f); _clouds = CloudTarget(); _cloudsSmooth = CloudTarget();
         _shadowTarget = new(_gl, s.ShadowSize, s.ShadowSize, null, SizedInternalFormat.DepthComponent32f);
         _bloom = new RenderTarget[s.BloomLevels]; for (int i = 0; i < _bloom.Length; i++) _bloom[i] = new(_gl, Math.Max(1, w >> i + 1), Math.Max(1, h >> i + 1), SizedInternalFormat.R11fG11fB10f);
         _framesSinceCut = 0;

@@ -1,7 +1,7 @@
 {
   "id": "terra",
-  "lowColor": [0.05, 0.088, 0.022],
-  "midColor": [0.30, 0.235, 0.125],
+  "lowColor": [0.105, 0.130, 0.045],
+  "midColor": [0.27, 0.24, 0.13],
   "highColor": [0.2, 0.185, 0.17],
   "cliffColor": [0.15, 0.13, 0.11],
   "poleColor": [0.78, 0.84, 0.9],
@@ -13,8 +13,9 @@
     "roughness": 0.12
   },
   "atmosphere": {
-    "rayleigh": [5.8e-06, 1.35e-05, 3.31e-05],
-    "mie": 6e-06,
+    "rayleigh": [7.0e-06, 1.70e-05, 4.0e-05],
+    "mie": 4.5e-06,
+    "mieColor": [1, 0.92, 0.82],
     "heightMeters": 70000,
     "scaleHeightMeters": 8000,
     "mieScaleHeightMeters": 1600,

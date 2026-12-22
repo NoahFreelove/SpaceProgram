@@ -108,7 +108,7 @@ public sealed partial class SceneRenderer
             var program = giant ? _giant : _planet; BindBody(body); SetLook(program, look, body.Resources, shape); program.Use();
             foreach (var id in entry.Surface.Visible)
             {
-                var (vao, origin) = entry.Surface[id]; program.Set("uPatchOrigin", CameraRelative.ToRenderPosition(planet.Position + planet.Orientation.Rotate(origin), _view.Camera.WorldPosition)); program.Set("uPatchBody", CameraRelative.ToRenderDirection(origin / 1000));
+                var (vao, origin, skirt) = entry.Surface[id]; program.Set("uSkirt", (float)skirt); program.Set("uPatchOrigin", CameraRelative.ToRenderPosition(planet.Position + planet.Orientation.Rotate(origin), _view.Camera.WorldPosition)); program.Set("uPatchBody", CameraRelative.ToRenderDirection(origin / 1000));
                 if (!giant) { PlanetSurface.DetailOrigins(origin, origins); program.Set("uDetailOrigin", origins); }
                 _gl.BindVertexArray(vao); DrawTile();
             }
@@ -140,8 +140,8 @@ public sealed partial class SceneRenderer
         {
             Vec3d up = (_view.Camera.WorldPosition - host.Instance.Position).Normalized(); sky = tables.ZenithLuminance(host.Altitude / 1000, Vec3d.Dot(up, (_view.SunPosition - host.Instance.Position).Normalized()));
         }
-        _galaxy.Bind(1); _sky.Set("uGain", (float)(.011 * Math.Exp(-sky * 900))); DrawFullscreen(_sky);
-        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); _star.Set("uGain", .55f); _star.Set("uPixelScale", _scene.Height / 1080f); _star.Use(); _gl.BindVertexArray(_starVao); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount); _drawCalls++;
+        _galaxy.Bind(1); _sky.Set("uGain", (float)(.026 * Math.Exp(-sky * 900))); DrawFullscreen(_sky);
+        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); _star.Set("uGain", 3.2f); _star.Set("uPixelScale", _scene.Height / 1080f); _star.Use(); _gl.BindVertexArray(_starVao); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount); _drawCalls++;
 
         // Bodies too small to resolve keep shining as points, brighter than physics so the player can find them.
         foreach (var body in _bodies)
@@ -165,7 +165,7 @@ public sealed partial class SceneRenderer
         Vec3d to = position - _view.Camera.WorldPosition; double distance = to.Length; if (distance <= radius * 1.0001) return;
         float angle = (float)Math.Asin(radius / distance), extent = Math.Min(9, 1.35f / angle); var glow = Color(look?.Glow ?? [1, .96f, .90f]); float peak = Math.Max(glow.X, Math.Max(glow.Y, glow.Z)); if (peak > 0) glow /= peak; else glow = Vector3.One;
         // Up close the disc fills the view, so it is shown as bright as a surface can usefully be.
-        float disc = (float)(SunDisc * Math.Clamp(Math.Pow(.05 / angle, 1.2), .04, 1)); float near = _frame.Forward.W;
+        float disc = (float)(SunDisc * Math.Clamp(Math.Pow(.05 / angle, 2), .012, 1)); float near = _frame.Forward.W;
         _sun.Set("uStar", new Vector4(CameraRelative.ToRenderDirection(to / distance), angle)); _sun.Set("uExtent", extent); _sun.Set("uTint", glow); _sun.Set("uDisc", disc); _sun.Set("uStarDepth", (float)(near / distance)); _sun.Set("uSpin", (float)(_view.TimeSeconds * 2.6e-6 % (2 * Math.PI)));
         _sun.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4); _drawCalls++;
     }

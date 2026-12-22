@@ -19,7 +19,7 @@ void main() {
     // Zonal jets: each latitude slides at its own rate, then eddies fold the edges between them.
     float jets = sin(d.y * 21.0) * 0.6 + sin(d.y * 47.0 + 1.3) * 0.25, spin = jets * 0.55, c = cos(spin), s = sin(spin);
     vec3 q = vec3(d.x * c - d.z * s, d.y, d.x * s + d.z * c), flat3 = q * vec3(0.55, 3.1, 0.55);
-    vec3 w = d + storms * (0.016 * swirl(q * vec3(1.0, 1.8, 1.0), 0.9) + 0.0065 * swirl(q * vec3(1.0, 1.6, 1.0), 2.7) + 0.0022 * swirl(q, 8.3));
+    vec3 w = d + storms * (0.0085 * swirl(q * vec3(1.0, 1.8, 1.0), 0.7) + 0.0034 * swirl(q * vec3(1.0, 1.6, 1.0), 2.1) + 0.0011 * swirl(q, 6.3));
     // One great oval and a string of lesser ones.
     float oval = 0.0; 
     for (int i = 0; i < 5; i++) {
@@ -28,9 +28,9 @@ void main() {
         float turn = 5.0 * exp(-r * r * 1.4), cs = cos(turn), sn = sin(turn); vec3 east = normalize(cross(vec3(0, 1, 0), eye)), north = cross(eye, east); float x = dot(off, east), y = dot(off, north);
         w += storms * ((east * (x * cs - y * sn - x) + north * (x * sn + y * cs - y)) * smoothstep(2.2, 0.6, r)); oval = max(oval, smoothstep(1.15, 0.7, r) * (i == 0 ? 1.0 : 0.6));
     }
-    float y = w.y, belts = sin(y * 19.0 + 0.7) * 0.5 + sin(y * 43.0) * 0.26 + sin(y * 97.0 + 2.0) * 0.12 + noise(vec3(0.31, y * 1.9, 0.17)).w * 0.9;
-    float streaks = noise(w * vec3(0.5, 4.6, 0.5)).w * 0.55 + noise(q * vec3(1.6, 13.0, 1.6) + w * 3.0).w * 0.30 + noise(w * 9.0).w * 0.16;
-    float tone = saturate(0.5 + (belts * 0.55 + streaks * 0.55) * contrast);
+    float y = w.y, belts = sin(y * 15.0 + 0.7) * 0.62 + sin(y * 37.0) * 0.30 + sin(y * 83.0 + 2.0) * 0.13 + noise(vec3(0.31, y * 1.3, 0.17)).w * 0.8;
+    float streaks = noise(w * vec3(0.35, 3.1, 0.35)).w * 0.42 + noise(w * vec3(1.1, 9.0, 1.1)).w * 0.24 + noise(w * 7.0).w * 0.14;
+    float tone = saturate(0.5 + (belts * 0.50 + streaks * 0.50) * contrast);
     vec3 albedo = mix(uLow, uMid, smoothstep(0.08, 0.52, tone)); albedo = mix(albedo, uHigh, smoothstep(0.48, 0.92, tone));
     albedo = mix(albedo, uLow * vec3(1.25, 0.72, 0.55), oval * 0.75 * storms); albedo *= 1.0 + streaks * 0.22 * contrast;
     albedo = mix(albedo, uPole, smoothstep(uTerrain.y - 0.25, uTerrain.y + 0.12, asin(clamp(abs(d.y), 0.0, 1.0)) + streaks * 0.06));

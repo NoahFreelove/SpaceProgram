@@ -38,7 +38,7 @@ float craters(vec3 p) {
         int period = 4 << layer; vec3 q = p * float(period); ivec3 i = ivec3(floor(q)); vec3 f = fract(q); float scale = 1.0 / float(period);
         for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
             ivec3 o = ivec3(x, y, z); vec3 h = cellHash(i + o, period, 20 + layer), g = cellHash(i + o, period, 40 + layer);
-            float radius = mix(0.14, 0.46, g.x * g.x), d = length(vec3(o) + h - f) / radius; if (d > 2.2 || g.z < 0.25) continue;
+            float radius = mix(0.10, 0.46, g.x * g.x * g.x), d = length(vec3(o) + h - f) / radius; if (d > 2.2 || g.z < 0.38) continue;
             float bowl = d < 1.0 ? mix(-1.0, 0.42, smoothstep(0.25, 1.0, d)) : 0.42 * exp(-(d - 1.0) * 3.8) * smoothstep(2.2, 1.6, d);
             height += bowl * radius * scale * mix(0.35, 1.0, g.y);
         }

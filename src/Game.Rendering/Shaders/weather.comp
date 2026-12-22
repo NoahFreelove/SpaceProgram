@@ -32,5 +32,5 @@ void main() {
     float fronts = fractal(stretched * 3.1 + warp * 2.4, 7, 30), fine = fractal(d * 19.0 + warp * 9.0, 8, 50);
     float belts = 0.13 * exp(-lat * lat / 0.02) - 0.13 * exp(-(lat - 0.45) * (lat - 0.45) / 0.025) + 0.10 * exp(-(lat - 0.95) * (lat - 0.95) / 0.05);
     float cover = fronts * 1.10 + (fine - 0.5) * 0.85 * smoothstep(0.15, 0.55, fronts) + belts + storm * 0.34 - 0.03;
-    imageStore(uTarget, cell, vec4(saturate(cover), saturate(fractal(d * 5.0 + 3.0, 4, 80)), 0.0, 1.0));
+    imageStore(uTarget, cell, vec4(saturate(cover), saturate(fractal(stretched * 4.0 + warp * 3.5 + 3.0, 7, 80)), 0.0, 1.0));
 }

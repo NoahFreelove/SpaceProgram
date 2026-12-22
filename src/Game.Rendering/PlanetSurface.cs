@@ -14,7 +14,7 @@ namespace Game.Rendering;
 internal sealed record SurfaceShape(double Radius, Func<Vec3d, double>? Height, Func<Vec3d, double>? SolidHeight, double Amplitude, double? OceanLevel);
 
 /// <summary>CPU side of one terrain tile. Seven floats a vertex: offset from the origin, normal, solid height.</summary>
-internal sealed record SurfaceTile(LodPatchId Id, Vec3d Origin, double BoundRadius, double MaxHeight, float[] Vertices);
+internal sealed record SurfaceTile(LodPatchId Id, Vec3d Origin, double BoundRadius, double MaxHeight, double Skirt, float[] Vertices);
 
 /// <summary>
 /// Adaptive cubed-sphere terrain of one body. Tiles are chosen so that mesh cells keep a steady size
@@ -28,16 +28,16 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
     internal const int Grid = 32, FloatsPerVertex = 7, DetailOctaves = 12;
     internal const double DetailBase = 7, DetailRatio = 3.1;
     private const int MaxResident = 2600, KeepFrames = 240, MaxDepth = 17;
-    private const double SmallestCell = 2.5;
+    private const double SmallestCell = 2.5, BuildBudgetSeconds = .005;
 
-    private sealed class Tile { internal uint Vao, Vbo; internal Vec3d Origin; internal double BoundRadius, MaxHeight; internal long LastUsed, Generation; }
+    private sealed class Tile { internal uint Vao, Vbo; internal Vec3d Origin; internal double BoundRadius, MaxHeight, Skirt; internal long LastUsed, Generation; }
     private readonly Dictionary<LodPatchId, Tile> _tiles = [];
     private readonly HashSet<LodPatchId> _split = [];
     private readonly List<(LodPatchId Id, double Priority)> _wanted = [];
     private readonly List<LodPatchId> _visible = [];
     private readonly Vector4[] _planes = new Vector4[4];
     private SurfaceShape _shape = shape;
-    private Vec3d _camera; private double _pixelsPerRadian, _cellPixels, _horizon; private long _frame, _generation;
+    private Vec3d _camera; private double _pixelsPerRadian, _cellPixels, _horizon, _occluder, _tileSeconds = .001; private long _frame, _generation;
 
     internal IReadOnlyList<LodPatchId> Visible => _visible;
     internal int Resident => _tiles.Count;
@@ -51,14 +51,15 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
     internal void Update(in Vec3d cameraBodyFixed, ReadOnlySpan<Vector4> planes, double pixelsPerRadian, double cellPixels)
     {
         _camera = cameraBodyFixed; _pixelsPerRadian = pixelsPerRadian; _cellPixels = cellPixels; planes.CopyTo(_planes); _frame++;
-        double distance = Math.Max(_shape.Radius, cameraBodyFixed.Length); _horizon = Math.Acos(Math.Min(1, _shape.Radius / distance));
+        // Only what is certainly solid may hide a tile: the sea, or the deepest ground the terrain can have.
+        _occluder = _shape.Radius + (_shape.OceanLevel ?? (_shape.Height is null ? 0 : -_shape.Amplitude)); _horizon = Math.Acos(Math.Min(1, _occluder / Math.Max(_occluder, cameraBodyFixed.Length)));
         bool cold = _tiles.Count == 0; long start = Stopwatch.GetTimestamp();
         if (cold) Build([.. RootIds()]);
         // The first view of a body settles before it is shown; later changes stream in.
         for (int pass = 0; pass < (cold ? MaxDepth + 2 : 1); pass++)
         {
             Select(); if (_wanted.Count == 0) break;
-            _wanted.Sort((a, b) => b.Priority.CompareTo(a.Priority)); int limit = cold ? 512 : Math.Clamp(Environment.ProcessorCount, 4, 16);
+            _wanted.Sort((a, b) => b.Priority.CompareTo(a.Priority)); int limit = cold ? 512 : Math.Clamp((int)(BuildBudgetSeconds / Math.Max(1e-6, _tileSeconds)), 2, 32);
             var batch = new LodPatchId[Math.Min(limit, _wanted.Count)]; for (int i = 0; i < batch.Length; i++) batch[i] = _wanted[i].Id;
             Build(batch);
             if (cold && Stopwatch.GetElapsedTime(start).TotalSeconds > 1.5) break;
@@ -76,8 +77,10 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
         var tile = _tiles[id]; tile.LastUsed = _frame;
         double edge = 2 * _shape.Radius / (1 << id.Depth), distance = (_camera - tile.Origin).Length;
         double angle = Math.Acos(Math.Clamp(Vec3d.Dot(_camera.Normalized(), tile.Origin.Normalized()), -1, 1)), span = Math.Asin(Math.Min(1, tile.BoundRadius / _shape.Radius));
-        if (angle - span > _horizon + Math.Acos(Math.Min(1, _shape.Radius / (_shape.Radius + Math.Max(1, tile.MaxHeight))))) return;
-        inView = inView && InView(tile);
+        // A coarse tile can step over a peak that its children will find.
+        double unseen = _shape.Height is null ? 0 : Math.Min(_shape.Amplitude, edge / Grid * .7);
+        if (angle - span > _horizon + Math.Acos(Math.Min(1, _occluder / (_shape.Radius + Math.Max(1, tile.MaxHeight + unseen))))) return;
+        inView = inView && InView(tile, unseen);
         double near = Math.Max(1, distance - tile.BoundRadius), cell = edge / Grid, pixels;
         if (_shape.Height is null) pixels = cell * cell / (8 * _shape.Radius) / near * _pixelsPerRadian / .4 * _cellPixels; else pixels = cell / near * _pixelsPerRadian;
         bool split = id.Depth < MaxDepth && cell > SmallestCell * 2 && pixels > _cellPixels * (_split.Contains(id) ? .85 : 1);
@@ -92,18 +95,19 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
         if (inView) _visible.Add(id);
     }
 
-    private bool InView(Tile tile)
+    private bool InView(Tile tile, double margin)
     {
         var center = CameraRelative.ToRenderPosition(tile.Origin, _camera);
-        foreach (var plane in _planes) if (plane.X * center.X + plane.Y * center.Y + plane.Z * center.Z < -tile.BoundRadius) return false;
+        foreach (var plane in _planes) if (plane.X * center.X + plane.Y * center.Y + plane.Z * center.Z < -(tile.BoundRadius + margin)) return false;
         return true;
     }
 
     private void Build(LodPatchId[] ids)
     {
-        var built = new SurfaceTile[ids.Length]; var source = _shape;
+        long start = Stopwatch.GetTimestamp(); var built = new SurfaceTile[ids.Length]; var source = _shape;
         if (ids.Length < 2) for (int i = 0; i < ids.Length; i++) built[i] = BuildTile(source, ids[i]); else Parallel.For(0, ids.Length, i => built[i] = BuildTile(source, ids[i]));
         foreach (var data in built) Upload(data);
+        _tileSeconds += (Stopwatch.GetElapsedTime(start).TotalSeconds / ids.Length - _tileSeconds) * .2;
     }
 
     private unsafe void Upload(SurfaceTile data)
@@ -115,7 +119,7 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
             for (uint a = 0; a < 3; a++) { gl.EnableVertexArrayAttrib(tile.Vao, a); gl.VertexArrayAttribFormat(tile.Vao, a, a == 2 ? 1 : 3, VertexAttribType.Float, false, a * 3 * sizeof(float)); gl.VertexArrayAttribBinding(tile.Vao, a, 0); }
         }
         fixed (float* p = data.Vertices) gl.NamedBufferData(tile.Vbo, (nuint)(data.Vertices.Length * sizeof(float)), p, GLEnum.StaticDraw);
-        tile.Origin = data.Origin; tile.BoundRadius = data.BoundRadius; tile.MaxHeight = data.MaxHeight; tile.Generation = _generation; tile.LastUsed = _frame;
+        tile.Origin = data.Origin; tile.BoundRadius = data.BoundRadius; tile.MaxHeight = data.MaxHeight; tile.Skirt = data.Skirt; tile.Generation = _generation; tile.LastUsed = _frame;
     }
 
     private void Evict()
@@ -125,7 +129,7 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
     }
 
     /// <summary>Pose of a tile for drawing.</summary>
-    internal (uint Vao, Vec3d Origin) this[LodPatchId id] { get { var tile = _tiles[id]; return (tile.Vao, tile.Origin); } }
+    internal (uint Vao, Vec3d Origin, double Skirt) this[LodPatchId id] { get { var tile = _tiles[id]; return (tile.Vao, tile.Origin, tile.Skirt); } }
 
     internal static int IndexCount { get; } = Grid * Grid * 6 + 4 * Grid * 12;
     /// <summary>The one index buffer every tile shares.</summary>
@@ -160,8 +164,8 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
         for (int j = 0; j < wide; j++)
             for (int i = 0; i < wide; i++)
             {
-                var direction = LodSphereGeometry.FaceDirection(face, u0 + (i - 1) * step, v0 + (j - 1) * step); double height = flat ? 0 : shape.Height!(direction);
-                solid[j * wide + i] = flat ? 0 : shape.SolidHeight?.Invoke(direction) ?? height; height = Math.Max(height, floor); top = Math.Max(top, height);
+                var direction = LodSphereGeometry.FaceDirection(face, u0 + (i - 1) * step, v0 + (j - 1) * step); // Terrain is the costly part, so it is asked once: the visible surface is the solid one or the sea.
+                double height = flat ? 0 : (shape.SolidHeight ?? shape.Height!)(direction); solid[j * wide + i] = height; height = Math.Max(height, floor); top = Math.Max(top, height);
                 points[j * wide + i] = direction * (shape.Radius + (flat && floor > double.NegativeInfinity ? floor : height));
             }
         var middle = points[(Grid / 2 + 1) * wide + Grid / 2 + 1]; double bound = 0; var vertices = new float[(row * row + 4 * row) * FloatsPerVertex];
@@ -180,7 +184,7 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
                 var down = CameraRelative.ToRenderDirection(points[(source / row + 1) * wide + source % row + 1].Normalized() * -drop);
                 vertices[target * FloatsPerVertex] += down.X; vertices[target * FloatsPerVertex + 1] += down.Y; vertices[target * FloatsPerVertex + 2] += down.Z;
             }
-        return new(id, middle, Math.Sqrt(bound) + drop, top, vertices);
+        return new(id, middle, Math.Sqrt(bound) + drop, top, drop, vertices);
     }
     private static void Write(float[] target, int vertex, in Vec3d offset, in Vec3d normal, double height)
     {

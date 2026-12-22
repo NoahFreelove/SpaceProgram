@@ -32,8 +32,8 @@ internal static class StarCatalog
         return stars;
     }
 
-    /// <summary>Brightness relative to magnitude 0. Slightly flatter than reality: a display has less range than an eye.</summary>
-    internal static double Flux(double magnitude) => Math.Pow(10, -.4 * magnitude * .82);
+    /// <summary>Brightness relative to magnitude 0. Flatter than reality: a display has far less range than an eye, and the faint stars make the sky.</summary>
+    internal static double Flux(double magnitude) => Math.Pow(10, -.4 * magnitude * .60);
 
     /// <summary>Linear RGB hue of a thermal source with unit luminance, from the CIE daylight/Planck locus fit by Kim et al.</summary>
     internal static Vector3 Blackbody(double kelvin)

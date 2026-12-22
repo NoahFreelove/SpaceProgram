@@ -4,7 +4,7 @@
   "lowColor": [0.46, 0.54, 0.6],
   "midColor": [0.66, 0.71, 0.74],
   "highColor": [0.82, 0.86, 0.88],
-  "cliffColor": [0.3, 0.17, 0.1],
+  "cliffColor": [0.26, 0.13, 0.07],
   "craters": 0.22,
   "fractures": 0.9,
   "relief": 0.7

@@ -28,16 +28,16 @@ const mat3 TURN[3] = mat3[3](
 struct Detail { vec3 slope; float value; float patchy; };
 
 // Four neighbouring octaves chosen from the pixel footprint: the same visual density at
-// 2 m and at 200 km, for a constant cost.
-Detail detail(sampler3D volume, float footprint, float finest) {
+// 2 m and at 200 km, for a constant cost. Octaves shorter than `gentle` metres lose relief.
+Detail detail(sampler3D volume, float footprint, float finest, float gentle) {
     Detail d = Detail(vec3(0.0), 0.0, 0.0);
     float level = max(finest, log(max(footprint, 1e-4) * 56.0 / BASE) / log(RATIO)), whole = floor(level), part = level - whole;
     for (int i = 0; i < 4; i++) {
         int k = int(whole) + i; if (k >= OCTAVES) break;
         float weight = i == 0 ? 1.0 - part : i == 3 ? part : 1.0, period = BASE * pow(RATIO, float(k));
         mat3 turn = TURN[k % 3]; vec3 at = turn * vLocal / period + uDetailOrigin[k];
-        vec4 s = textureLod(volume, at, log2(footprint * 128.0 / period));
-        d.slope += weight * (transpose(turn) * s.xyz); d.value += weight * s.w; d.patchy += weight * smoothstep(-0.10, 0.16, s.w) * 0.333;
+        vec4 s = textureLod(volume, at, log2(footprint * 128.0 / period)); s.xyz *= smoothstep(gentle * 0.02, gentle, period);
+        d.slope += weight * (transpose(turn) * s.xyz); d.value += weight * s.w; d.patchy += weight * smoothstep(-0.22, 0.26, s.w) * 0.333;
     }
     return d;
 }
@@ -61,7 +61,9 @@ vec3 cityLights(vec3 d, float footprint, float region) {
 void main() {
     vec3 d = normalize(vDirection), view = normalize(vRelative), body = normalize(vNormal);
     float metres = length(vRelative), radius = uCenter.w;
-    vec3 dx = dFdx(vLocal), dy = dFdy(vLocal); float a = length(dx), b = length(dy), footprint = pow(max(a, b), 0.45) * pow(min(a, b) + 1e-5, 0.55);
+    vec3 dx = dFdx(vLocal), dy = dFdy(vLocal); float a = length(dx), b = length(dy), stretch = max(a, b) / (min(a, b) + 1e-5), footprint = pow(max(a, b), 0.8) * pow(min(a, b) + 1e-5, 0.2) * mix(1.0, 2.6, smoothstep(1.5, 14.0, stretch));
+    // Seen edge-on, every bump becomes a one-pixel-high dash; real ground blends into its mean there instead.
+    float calm = 1.0 / (1.0 + 0.016 * stretch * stretch), dusty = saturate(uFeatures.x * 1.6);
     float height = vHeight, range = uTerrain.x; vec3 broadSlope = vec3(0.0);
     if (uTerrain.w > 0.0) {
         // No terrain data: paint believable continents on the smooth sphere.
@@ -72,7 +74,7 @@ void main() {
     float level = uOcean.x > 0.0 ? uOcean.y : -range, above = height - level;
     vec4 n1 = broad(d, 0.83), n2 = broad(d, 3.7), n3 = broad(d, 17.0);
     float latitude = asin(clamp(abs(d.y), 0.0, 1.0));
-    Detail soil = detail(uGroundNoise, footprint, 0.0);
+    Detail soil = detail(uGroundNoise, footprint, 0.0, mix(1.0, 160.0, dusty)); soil.slope *= calm; soil.value *= sqrt(calm); soil.patchy = mix(0.55, soil.patchy, sqrt(calm));
     // Ragged shorelines and biome edges, scaled to what a pixel can show.
     float ragged = (n3.w * 0.6 + soil.value * 0.35), share = saturate(above / max(1.0, uOcean.x > 0.0 ? range * 0.8 : range * 1.9));
     bool sea = uOcean.x > 0.0 && above + (uOcean.w > 0.0 || uTerrain.w > 0.0 ? ragged * min(footprint * 2.0, 60.0) : 0.0) < 0.4;
@@ -80,7 +82,7 @@ void main() {
 
     vec3 p = (d * (radius + max(height, uOcean.x > 0.0 ? level : height) * 0.001)); mat3 toWorld = mat3(uBodyToWorld);
     vec3 at = toWorld * p, up = toWorld * d; float sunCos = dot(up, uToSun.xyz);
-    vec3 geometric = toWorld * body, sun = sunlightAt(at, 1.0), sky = skyIrradiance(sunCos) * eclipse(at), v = -view;
+    vec3 geometric = toWorld * body, sun = sunlightAt(at, 1.0), sky = skyIrradiance(sunCos) * mix(0.015, 1.0, eclipse(at)), v = -view;
     if (dot(uLight.rgb, sun) > 0.0) sun *= cloudShadow(at) * ringShadow(at);
     if (metres < 20000.0) sun *= craftShadow(vRelative, geometric);
     sun *= uLight.rgb; sky *= uLight.rgb * mix(1.0, 0.72, uClouds.w > 0.0 ? cloudColumn(at * (uClouds.x / radius), 3.0) : 0.0);
@@ -97,7 +99,7 @@ void main() {
             slope += visible * (transpose(turn) * (s0.xyz + s1.xyz));
         }
         vec3 n = toWorld * bend(body, slope, 0.017); if (dot(n, v) < 0.02) n = normalize(n + v * (0.02 - dot(n, v)));
-        float rough = sqrt(sqrt(pow(uOcean.z, 4.0) + 0.028 * (1.0 - seen / total))), depth = uOcean.w > 0.0 || uTerrain.w > 0.0 ? max(0.0, -above) : 900.0;
+        float rough = sqrt(sqrt(pow(uOcean.z, 4.0) + 0.020 * (1.0 - seen / total))), depth = uOcean.w > 0.0 || uTerrain.w > 0.0 ? max(0.0, -above) : 900.0;
         float clear = exp(-depth / (uTerrain.w > 0.0 ? 90.0 : 14.0)); vec3 water = mix(uDeep * (1.0 + 0.35 * n1.w), uShallow, clear);
         float nv = max(0.02, dot(n, v)), f = 0.02 + 0.98 * pow(1.0 - nv, 3.2) / 2.6;   // averaged over waves (Bruneton 2010) for a moderate sea
         vec3 mirror = reflect(view, n); mirror = normalize(mirror + up * (0.16 + max(0.0, -dot(mirror, up))));
@@ -110,37 +112,52 @@ void main() {
         float relief = uTerrain.z; vec3 n = body;
         if (uTerrain.w > 0.0) n = bend(n, broadSlope, 0.055 * relief);
         float slope = 1.0 - dot(n, d);
-        n = bend(n, soil.slope, 0.030 * relief * mix(1.0, 1.8, smoothstep(0.02, 0.2, slope)));
+        n = bend(n, soil.slope, 0.030 * relief * (1.0 - 0.5 * dusty) * mix(1.0, 0.4, smoothstep(60.0, 1500.0, footprint) * (1.0 - uTerrain.w)) * mix(1.0, 1.8, smoothstep(0.02, 0.2, slope)));
         Detail pits = Detail(vec3(0.0), 0.0, 0.0);
-        if (uFeatures.x > 0.0) { pits = detail(uCraterNoise, footprint, 1.0); n = bend(n, pits.slope, 0.115 * uFeatures.x); }
+        if (uFeatures.x > 0.0) { pits = detail(uCraterNoise, footprint, 1.0, 420.0); pits.slope *= calm; pits.value *= sqrt(calm); n = bend(n, pits.slope, 0.115 * uFeatures.x * mix(1.0, 0.6, smoothstep(60.0, 1500.0, footprint))); }
 
         // Climate: wet lowlands, dry uplands, bare heights, steep rock, polar ice.
         float dry = saturate(0.34 + n1.w * 1.2 + n2.w * 0.6 + (0.5 - soil.patchy) * 0.75 - 0.30 * cos(latitude * 5.2)), h = share + ragged * 0.10 + n2.w * 0.08;
-        vec3 albedo = mix(uLow, uMid, smoothstep(0.35, 0.75, dry + h * 0.9)); albedo = mix(albedo, uHigh, smoothstep(0.42, 0.78, h + n3.w * 0.1));
+        vec3 albedo = mix(uLow, uMid, smoothstep(0.28, 0.88, dry + h * 0.9)); albedo = mix(albedo, uHigh, smoothstep(0.42, 0.78, h + n3.w * 0.1));
+        if (uOcean.x > 0.0) {
+            // Woodland and meadow, a few hundred metres to a few kilometres across.
+            vec4 n4 = broad(d, 150.0), n5 = broad(d, 610.0); float seen = smoothstep(900.0, 60.0, footprint), wet = smoothstep(0.75, 0.35, dry + h * 0.9);
+            float wood = smoothstep(0.02, 0.12, n4.w + n5.w * 0.45 + soil.value * 0.12 * smoothstep(0.3, 12.0, footprint) - 0.10) * wet * seen, meadow = smoothstep(0.0, 0.35, -n4.w + n5.w * 0.6) * wet * seen;
+            albedo = mix(albedo, uLow * vec3(0.34, 0.44, 0.40) * (0.7 + 0.7 * soil.patchy), wood * 0.85); albedo = mix(albedo, albedo * vec3(1.55, 1.30, 1.05), meadow * 0.7 * (1.0 - wood));
+        }
         albedo = mix(albedo, uCliff, smoothstep(0.045, 0.16, slope + soil.value * 0.015));
-        if (uOcean.x > 0.0) albedo = mix(mix(uMid, vec3(0.62, 0.55, 0.40), 0.65), albedo, smoothstep(2.0, 14.0, above + soil.value * 6.0 + (uTerrain.w > 0.0 ? -20.0 : 0.0)));
+        if (uOcean.x > 0.0) albedo = mix(mix(uMid, vec3(0.44, 0.38, 0.27), 0.65), albedo, smoothstep(2.0, 14.0, above + soil.value * 6.0 + (uTerrain.w > 0.0 ? -20.0 : 0.0)));
         float cold = latitude - uTerrain.y + ragged * 0.09 + n2.w * 0.05 + share * 0.45 * step(uTerrain.y, 1.57);
         albedo = mix(albedo, uPole, smoothstep(-0.015, 0.03, cold) * smoothstep(0.35, 0.12, slope));
         albedo *= clamp(0.72 + soil.patchy * 0.55 + soil.value * 0.35 + n3.w * 0.22 + n2.w * 0.18, 0.25, 1.5);
         albedo = mix(albedo, albedo * vec3(1.10, 0.98, 0.86), saturate(soil.value * 1.2 + n3.w)); albedo *= 1.0 + saturate(pits.value * 0.6) * 0.35 * uFeatures.x;
         vec3 emission = vec3(0.0);
         if (uFeatures.y > 0.0) {
-            // Long cracks: zero crossings of warped noise at two scales.
-            vec3 q = d + 0.045 * broad(d, 2.9).xyz * 0.12; float w = max(footprint * 0.0000022, 0.012);
-            float c0 = abs(broad(q, 0.9).w), c1 = abs(broad(q.zxy, 2.3).w), c2 = abs(broad(q.yzx, 7.1).w);
-            float crack = max(max(smoothstep(w * 2.2, 0.0, c0), 0.75 * smoothstep(w * 2.6, 0.0, c1)), 0.55 * smoothstep(w * 4.0, 0.0, c2)) * uFeatures.y;
-            if (uFeatures.w == 4.0) { float hot = crack * smoothstep(-0.25, 0.35, n1.w + n2.w * 0.5 + 0.2) + smoothstep(0.28, 0.5, n2.w + n3.w * 0.4) * 0.7 * uFeatures.y; emission = uGlow * hot * hot * (0.55 + 0.9 * saturate(soil.value + 0.4)); albedo = mix(albedo, uCliff * 0.35, saturate(hot * 1.6)); }
-            else albedo = mix(albedo, uCliff, crack * 0.85);
+            // Long cracks: zero crossings of warped noise, sampled without its grit, which would cross zero everywhere.
+            vec3 q = d + 0.0045 * n2.xyz; float crack = 0.0, scale = 0.21;
+            for (int i = 0; i < 4; i++) {
+                vec4 s = textureLod(uGroundNoise, (i % 2 == 0 ? q.zxy : q.yzx) * scale + uSeedOffset, 3.5); float steep = max(0.4, length(s.xyz - d * dot(s.xyz, d))) * scale, far = abs(s.w) / steep;   // roughly radians to the crossing
+                float width = max(0.0075 / (1.0 + 1.6 * float(i)), footprint / (radius * 1000.0) * 1.2); crack = max(crack, smoothstep(width, width * 0.2, far) * (1.0 - 0.17 * float(i))); scale *= 2.15;
+            }
+            crack *= uFeatures.y;
+            if (uFeatures.w == 4.0) {
+                float lively = smoothstep(0.05, 0.42, n1.w + n2.w * 0.35), vent = smoothstep(0.30, 0.50, textureLod(uGroundNoise, d * 2.3 + uSeedOffset, 2.5).w + textureLod(uGroundNoise, d * 9.0 + uSeedOffset, 1.5).w * 0.35), hot = saturate(crack * lively + vent) * uFeatures.y;
+                emission = uGlow * hot * hot * (0.2 + 1.2 * soil.patchy * soil.patchy); albedo = mix(albedo, uCliff * 0.4, saturate(max(crack, vent * 2.0) * 1.2));
+            } else albedo = mix(albedo, uCliff, crack * 0.85);
         }
-        vec3 normal = toWorld * n; float nl = saturate(dot(normal, uToSun.xyz)), nv = saturate(dot(normal, v));
-        // Dust without air scatters straight back, which is why a full moon looks flat.
-        float powder = nl > 0.0 ? mix(nl, 1.35 * nl / (nl + nv + 0.1), hasAir() ? 0.15 : 0.55) : 0.0;
+        // A pixel holds many facets, so light fades out over a range of slopes rather than at one edge.
+        vec3 normal = toWorld * n; float raw = dot(normal, uToSun.xyz), spread = mix(0.05, 0.16, dusty), nl = 0.5 * (raw + sqrt(raw * raw + spread * spread)) * smoothstep(-0.45, 0.10, raw), nv = saturate(dot(normal, v));
+        // Dust without air scatters straight back, which is why a full moon looks flat and shadows
+        // vanish around the point opposite the sun.
+        float powder = mix(nl, 1.35 * nl / (nl + nv + 0.1), hasAir() ? 0.15 : 0.55);
+        if (!hasAir()) { float opposite = acos(clamp(dot(v, uToSun.xyz), -1.0, 1.0)); powder *= 0.92 + 0.55 / (1.0 + tan(opposite * 0.5) * 14.0); }
         // Bumps must not light up ground the sun has already left.
         powder *= smoothstep(-0.03, 0.05, dot(geometric, uToSun.xyz));
         float cavity = saturate(1.0 + soil.value * 0.5);
         color = albedo * (sun * powder + ambient * cavity) + emission;
         // Sky and lit ground near the camera also reach shaded faces.
-        color += albedo * uGround.rgb * sun * 0.12 * saturate(sunCos) * (1.0 - nl);
+        vec3 lit = normalize(up * 0.35 - uToSun.xyz + up * sunCos); float facing = 0.35 + 0.65 * (0.5 + 0.5 * dot(normal, lit));   // it comes from ground that faces the sun
+        color += albedo * (hasAir() ? uGround.rgb * 0.60 : vec3(luminance(uGround.rgb) * 0.75 + 0.05)) * sun * sqrt(saturate(sunCos)) * (1.0 - 0.7 * nl) * facing * 1.3;
         if (uFeatures.z > 0.0) {
             float night = smoothstep(0.05, -0.12, sunCos), people = smoothstep(0.02, 0.30, n2.w + n1.w * 0.6) * smoothstep(0.5, 0.1, share) * smoothstep(1.15, 0.85, latitude) * smoothstep(0.03, 0.0, cold);
             if (night * people > 0.0) {

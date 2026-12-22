@@ -7,14 +7,14 @@
   "poleColor": [0.8, 0.82, 0.84],
   "poleLatitude": 76,
   "craters": 0.4,
-  "relief": 1.2,
+  "relief": 1.0,
   "atmosphere": {
-    "rayleigh": [7e-07, 1.6e-06, 3.6e-06],
-    "mie": 9e-06,
-    "heightMeters": 55000,
-    "scaleHeightMeters": 9000,
-    "mieScaleHeightMeters": 7000,
-    "mieAnisotropy": 0.72,
-    "mieColor": [1, 0.78, 0.56]
+    "rayleigh": [6e-07, 1.1e-06, 1.9e-06],
+    "mie": 4.0e-05,
+    "heightMeters": 40000,
+    "scaleHeightMeters": 4500,
+    "mieScaleHeightMeters": 2600,
+    "mieAnisotropy": 0.66,
+    "mieColor": [1, 0.72, 0.44]
   }
 }

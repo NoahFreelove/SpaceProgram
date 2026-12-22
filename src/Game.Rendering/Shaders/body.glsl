@@ -127,7 +127,12 @@ float ringShadow(vec3 p) {
 
 // Local cloudiness 0..1 from the planet-wide weather map and a mid-sized break-up pattern.
 float cloudCover(float weather, float shape) { return saturate((weather - (1.0 - uClouds.z) * 0.92 + 0.05 + (shape - 0.5) * 0.55) / 0.62); }
-float cloudShape(vec3 cloudFixedKm, float lod) { return textureLod(uCloudNoise, cloudFixedKm / 41.0, lod).r * 0.6 + textureLod(uCloudNoise, cloudFixedKm.yzx / 173.0, max(0.0, lod - 2.0)).r * 0.4; }
+// Coverage beyond 1 describes an unbroken deck, which is smooth instead of lumpy.
+float cloudDeck() { return saturate((uClouds.z - 0.9) * 2.5); }
+float cloudShape(vec3 cloudFixedKm, float lod) {
+    float shape = textureLod(uCloudNoise, cloudFixedKm / 41.0, lod).r * 0.6 + textureLod(uCloudNoise, cloudFixedKm.yzx / 173.0, max(0.0, lod - 2.0)).r * 0.4;
+    return mix(shape, 0.6, cloudDeck() * 0.92);
+}
 
 // Cloud optical depth looking straight through the layer, cheap enough for shadows and distant views.
 float cloudColumn(vec3 p, float lod) {

@@ -26,6 +26,6 @@ void main() {
     // Rare pink emission nebulae hugging the plane.
     float nebula = smoothstep(0.70, 0.86, fractal(d * 9.0 + 21.0, 4)) * band; color += vec3(0.75, 0.16, 0.26) * nebula * 0.35;
     // Grain of stars too faint to resolve.
-    color *= 0.82 + 0.5 * hash3(cell).x; color += vec3(0.035, 0.040, 0.052) * (0.7 + 0.5 * fractal(d * 2.0, 3));
+    color *= 0.82 + 0.5 * hash3(cell).x; color += vec3(0.007, 0.008, 0.010) * fractal(d * 2.0, 3);
     imageStore(uTarget, cell, vec4(color, 1.0));
 }

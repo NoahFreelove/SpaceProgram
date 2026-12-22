@@ -81,7 +81,7 @@ internal static partial class CaptureScenes
     }
 
     [CaptureGroup]
-    private static IEnumerable<CaptureScene> WorldScenes()
+    private static IEnumerable<CaptureScene> StagedWorldScenes()
     {
         CaptureScene Scene(string name, Func<WorldStage, WorldStage> build) => new("world-" + name, s => build(new WorldStage(s)), WorldStage.Report, WorldFrames);
         WorldStage Terra(WorldStage s) => s.Add("terra", Vec3d.Zero, 600000, terrain: TerraGround).Add("luna", new(9e6, 1.2e6, -7.6e6), 200000);
