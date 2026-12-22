@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Game.Core.Content;
+using Game.Core.Flight;
+
+namespace Game.Core.Campaigns;
+
+/// <summary>
+/// Checks that everything content refers to exists: bodies, parts, speakers, tech,
+/// missions, events, experiments. Loading already reports broken files; this finds
+/// the ones that are well formed and wrong.
+/// </summary>
+public static class ContentValidation
+{
+    /// <summary>All problems found, in pack and path order. Empty means the content is sound.</summary>
+    public static IReadOnlyList<ContentIssue> Run(ContentDatabase content, string rulesId = "meridian")
+    {
+        CampaignContent campaign;
+        try { campaign = new(content, rulesId); }
+        catch (Exception ex) when (ex is InvalidDataException or KeyNotFoundException) { return [.. content.Issues, new(ContentDatabase.CorePackId, "campaign/" + rulesId, ex.Message)]; }
+        var check = new Checker(content, campaign); check.All();
+        return content.Issues.Concat(check.Found).Distinct().OrderBy(i => i.PackId, StringComparer.Ordinal).ThenBy(i => i.Path, StringComparer.Ordinal).ToArray();
+    }
+
+    private sealed class Checker(ContentDatabase content, CampaignContent campaign)
+    {
+        internal readonly List<ContentIssue> Found = [];
+        private readonly HashSet<string> _missionIds = content.Entries("missions").Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
+        private readonly HashSet<string> _setFlags = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _eventBodies = new(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<string> Statistics = new(StringComparer.Ordinal)
+        { "flights", "fundsEarned", "fundsSpent", "scienceEarned", "missionsCompleted", "contractsCompleted", "missionsFailed", "bonusesMet", "reliefs", "crewLost", "vesselsLost",
+          "recoveries", "landings", "maxAltitude", "maxSpeed", "flightSeconds", "experiments" };
+        private static readonly HashSet<string> Outcomes = Enum.GetNames<FlightOutcome>().Select(n => char.ToLowerInvariant(n[0]) + n[1..]).ToHashSet(StringComparer.Ordinal);
+
+        private void Report(string category, string id, string message)
+        { var entry = content.Find(category, id); Found.Add(new(entry?.PackId ?? "", entry?.SourcePath ?? category, $"{id}: {message}")); }
+        private static string Missing(string kind, string id, IEnumerable<string> known) => $"unknown {kind} \"{id}\"{Fields.Guess(id, known)}.";
+
+        internal void All()
+        {
+            foreach (var set in content.All<WorldEventSet>("events")) CollectNames(JsonSerializer.SerializeToElement(set.Events));
+            foreach (var action in campaign.Missions.Values.Select(m => m.Json).Concat(campaign.Templates.Values).SelectMany(Actions)) if (action.Type == "setFlag") _setFlags.Add(action.Name!);
+            CheckEvents(); CheckMissions(); CheckTech(); CheckDialogue(); CheckTexts(); CheckOthers();
+        }
+
+        private static IEnumerable<CampaignAction> Actions(MissionJson m) =>
+            new[] { m.OnAccept, m.OnComplete, m.OnFail }.Concat((m.Choices ?? []).Select(c => c.Actions)).SelectMany(a => a ?? []);
+        /// <summary>Bodies that events create are legitimate places to send a mission.</summary>
+        private void CollectNames(JsonElement node)
+        {
+            if (node.ValueKind == JsonValueKind.Array) foreach (var item in node.EnumerateArray()) CollectNames(item);
+            if (node.ValueKind != JsonValueKind.Object) return;
+            if (node.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String) _eventBodies.Add(name.GetString()!);
+            foreach (var property in node.EnumerateObject()) CollectNames(property.Value);
+        }
+        private bool KnownBody(string name) => campaign.HasBody(name) || _eventBodies.Contains(name);
+
+        private void CheckEvents()
+        {
+            foreach (var set in content.All<WorldEventSet>("events"))
+                try { set.Build((set.World is null ? campaign.World : content.Get<WorldDefinition>("systems", set.World)).Build()); }
+                catch (Exception ex) when (ex is InvalidDataException or KeyNotFoundException or JsonException or ArgumentException) { Report("events", set.Id, ex.Message); }
+        }
+
+        private void CheckMissions()
+        {
+            foreach (var (id, mission) in campaign.Missions.Select(m => (m.Key, m.Value)).Concat(campaign.Templates.Values.SelectMany(Samples)))
+            {
+                Speaker("missions", id, mission.Giver); When("missions", id, mission.Requires);
+                foreach (string body in mission.Everything.SelectMany(o => o.Bodies).Distinct(StringComparer.OrdinalIgnoreCase).Where(b => !KnownBody(b)))
+                    Report("missions", id, $"unknown body \"{body}\"{(mission.Bodies.Contains(body, StringComparer.OrdinalIgnoreCase) ? "; the mission will not be offered" : "")}.");
+                foreach (var action in Actions(mission.Json)) Check("missions", id, action);
+                foreach (var choice in mission.Choices) When("missions", id, choice.When);
+                foreach (var o in mission.Everything.SelectMany(Deep))
+                {
+                    if (o is CarryObjective c && !campaign.Parts.AnyMatch(c.Part)) Report("missions", id, $"no part matches the one to be carried in \"{o.Text}\".");
+                    if (o is WitnessObjective { EventSet: { } set }) Events("missions", id, set);
+                    if (o is ScienceObjective { Experiment: { } e, Situation: { } s } && campaign.Experiments[e].Situations is { } places && !places.Contains(s)) Report("missions", id, $"\"{e}\" cannot be run in the situation \"{s}\".");
+                }
+            }
+        }
+        private static IEnumerable<Objective> Deep(Objective o) => o switch
+        { TogetherObjective t => t.Parts.SelectMany(Deep).Prepend(o), HoldObjective h => Deep(h.Condition).Prepend(o), NotObjective n => Deep(n.Condition).Prepend(o), NeverObjective n => Deep(n.Condition).Prepend(o), _ => [o] };
+
+        /// <summary>A template is checked through many deals, so that every option gets a turn.</summary>
+        private IEnumerable<(string, Mission)> Samples(MissionJson template)
+        {
+            var state = new CampaignState { Random = 7, Act = 9, Reputation = 1000 }; var bad = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string id in _missionIds) state.Completed[id] = new(0, "", Reward.None, 0, 1);
+            var result = new List<(string, Mission)>();
+            for (int i = 0; i < 24; i++)
+                try { result.Add((template.Id, campaign.Expand(ContractTemplates.Deal(template, template.Id, state, 0)))); }
+                catch (InvalidDataException ex) { if (bad.Add(ex.Message)) Report("missions", template.Id, ex.Message); }
+            return result;
+        }
+
+        private void Check(string category, string id, CampaignAction a)
+        {
+            switch (a.Type)
+            {
+                case "startEvents": Events(category, id, a.Id!); break;
+                case "unlockTech" when !campaign.Tech.ContainsKey(a.Id!): Report(category, id, Missing("tech", a.Id!, campaign.Tech.Keys)); break;
+                case "say" when campaign.Dialogue.All(d => d.Id != a.Id): Report(category, id, Missing("dialogue", a.Id!, campaign.Dialogue.Select(d => d.Id))); break;
+                case "joinCrew" when !campaign.Crew.ContainsKey(a.Id!): Report(category, id, Missing("crew member", a.Id!, campaign.Crew.Keys)); break;
+                case "bringHome" when !KnownBody(a.Id!): Report(category, id, $"unknown body \"{a.Id}\"."); break;
+                case "unlockMission" or "completeMission" or "cancelMission": MissionRef(category, id, a.Id!); break;
+            }
+        }
+        private void Events(string category, string id, string set)
+        { if (content.Find("events", set) is null) Report(category, id, Missing("event set", set, content.Entries("events").Select(e => e.Id))); }
+        private void MissionRef(string category, string id, string mission) { if (!_missionIds.Contains(mission)) Report(category, id, Missing("mission", mission, _missionIds)); }
+        private void Speaker(string category, string id, string? speaker)
+        { if (speaker is not null && !campaign.Characters.ContainsKey(speaker)) Report(category, id, Missing("speaker", speaker, campaign.Characters.Keys)); }
+
+        private void When(string category, string id, Condition? when, string? trigger = null)
+        {
+            if (when is null) return;
+            foreach (string m in (when.Missions ?? []).Concat(when.NotMissions ?? []).Concat(when.Active ?? [])) MissionRef(category, id, m);
+            foreach (string t in when.Tech ?? []) if (!campaign.Tech.ContainsKey(t)) Report(category, id, Missing("tech", t, campaign.Tech.Keys));
+            foreach (string b in when.Visited ?? []) if (!KnownBody(b)) Report(category, id, $"unknown body \"{b}\".");
+            foreach (string q in (when.Min?.Keys ?? Enumerable.Empty<string>()).Concat(when.Max?.Keys ?? Enumerable.Empty<string>()))
+                if (!Condition.Quantities.Contains(q) && !Statistics.Contains(q)) Report(category, id, Missing("quantity", q, Condition.Quantities.Concat(Statistics)));
+            foreach (string f in when.Flags?.Keys ?? Enumerable.Empty<string>())
+                if (!_setFlags.Contains(f) && !f.StartsWith("lost.", StringComparison.Ordinal)) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
+            if (when.Aboard is { } person && !campaign.Crew.ContainsKey(person)) Report(category, id, Missing("crew member", person, campaign.Crew.Keys));
+            if (when.Subject is not { } subject || trigger is null) return;
+            IEnumerable<string>? known = trigger switch
+            {
+                "missionAccepted" or "missionCompleted" or "missionFailed" or "missionAbandoned" or "objectiveMet" or "objectiveFailed" or "objectivesComplete" => _missionIds,
+                "techUnlocked" => campaign.Tech.Keys, "crewHired" or "crewLost" or "crewInjured" or "crewReturned" or "crewPromoted" => campaign.Crew.Keys, "strategyAdopted" => campaign.Strategies.Keys,
+                "choiceMade" => campaign.Missions.Values.SelectMany(m => m.Choices).Select(c => c.Id), "flightEnded" => Outcomes, "science" => campaign.Experiments.Keys, _ => null,
+            };
+            if (known is not null && !known.Contains(subject)) Report(category, id, Missing("subject", subject, known));
+            if (trigger is "enteredBody" or "impact" or "bodyLost" or "orbit" or "landed" && !KnownBody(subject)) Report(category, id, $"unknown body \"{subject}\".");
+        }
+
+        private void CheckTech()
+        {
+            foreach (var tech in campaign.Tech.Values)
+            {
+                foreach (string r in tech.Requires ?? []) if (!campaign.Tech.ContainsKey(r)) Report("tech", tech.Id, Missing("tech", r, campaign.Tech.Keys));
+                if (tech.Cost < 0) Report("tech", tech.Id, "\"cost\" is negative.");
+                foreach (var s in tech.Unlocks ?? []) if (!campaign.Parts.AnyMatch(s)) Report("tech", tech.Id, $"no part matches {JsonSerializer.Serialize(s.Is)}.");
+                var seen = new HashSet<string>(StringComparer.Ordinal); var open = new Stack<string>(tech.Requires ?? []);
+                while (open.TryPop(out var id)) { if (id == tech.Id) { Report("tech", tech.Id, "requires itself, directly or in a circle."); break; } if (seen.Add(id) && campaign.Tech.TryGetValue(id, out var next)) foreach (string r in next.Requires ?? []) open.Push(r); }
+            }
+        }
+
+        private void CheckDialogue()
+        {
+            foreach (var d in campaign.Dialogue)
+            {
+                if (d.Speaker is not null) Speaker("dialogue", d.Id, d.Speaker);
+                foreach (var line in d.Exchange ?? []) Speaker("dialogue", d.Id, line.Speaker);
+                When("dialogue", d.Id, d.When, d.On);
+                foreach (string text in (d.Say ?? []).Concat((d.Exchange ?? []).Select(l => l.Text))) Placeholders("dialogue", d.Id, text);
+            }
+        }
+        private void CheckTexts()
+        {
+            foreach (var text in campaign.Texts.Values)
+                foreach (var p in text.Passages) { Speaker("texts", text.Id, p.Speaker); When("texts", text.Id, p.When); if (text.Id != "epitaphs") Placeholders("texts", text.Id, p.Text); }
+        }
+        private void Placeholders(string category, string id, string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) { Report(category, id, "has an empty line."); return; }
+            try { ContractTemplates.Replace(text, key => key is "lost" or "vessel" or "days" or "years" || key.StartsWith("flag.", StringComparison.Ordinal) || Statistics.Contains(key) ? "" : null); }
+            catch (InvalidDataException ex) { Report(category, id, ex.Message); }
+        }
+
+        private void CheckOthers()
+        {
+            foreach (var e in campaign.Experiments.Values)
+            {
+                if (e.Instrument is { } i && !campaign.Parts.AnyMatch(i)) Report("science", e.Id, "no part matches \"instrument\"; the requirement is ignored.");
+                foreach (string s in (e.Situations ?? []).Concat(e.Results.Select(r => r.Situation).OfType<string>())) if (!Situations.All.Contains(s)) Report("science", e.Id, Missing("situation", s, Situations.All));
+                foreach (string b in e.Results.Select(r => r.Body).OfType<string>()) if (!KnownBody(b)) Report("science", e.Id, $"unknown body \"{b}\".");
+            }
+            foreach (var b in campaign.Biomes) if (!KnownBody(b.Body)) Report("biomes", b.Id, $"unknown body \"{b.Body}\".");
+            foreach (var c in campaign.Crew.Values) { Speaker("crew", c.Id, c.Character); When("crew", c.Id, c.When); }
+            foreach (var s in campaign.Strategies.Values) { Speaker("strategies", s.Id, s.Speaker); When("strategies", s.Id, s.When); }
+            if (!_missionIds.Contains(campaign.Rules.StartMission)) Found.Add(new(ContentDatabase.CorePackId, "campaign", Missing("mission", campaign.Rules.StartMission, _missionIds)));
+        }
+    }
+}

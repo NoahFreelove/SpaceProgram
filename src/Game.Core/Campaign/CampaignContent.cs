@@ -1,0 +1,85 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Game.Core.Content;
+using Game.Core.Flight;
+
+namespace Game.Core.Campaigns;
+
+/// <summary>Typed, checked view of the career content of all loaded packs. Broken entries
+/// from mods are reported to the database and left out; broken core entries throw.</summary>
+public sealed class CampaignContent
+{
+    public ContentDatabase Database { get; }
+    public CampaignRules Rules { get; }
+    public WorldDefinition World { get; }
+    public LaunchSite Home { get; }
+    public IReadOnlyDictionary<string, CharacterDefinition> Characters { get; }
+    public IReadOnlyDictionary<string, TechDefinition> Tech { get; }
+    public IReadOnlyDictionary<string, ExperimentDefinition> Experiments { get; }
+    public IReadOnlyDictionary<string, StrategyDefinition> Strategies { get; }
+    public IReadOnlyDictionary<string, CrewDefinition> Crew { get; }
+    public IReadOnlyList<BiomeDefinition> Biomes { get; }
+    public IReadOnlyList<DialogueDefinition> Dialogue { get; }
+    public IReadOnlyDictionary<string, TextDefinition> Texts { get; }
+    /// <summary>Authored missions in story order, without contract templates.</summary>
+    public IReadOnlyDictionary<string, Mission> Missions { get; }
+    public PartIndex Parts { get; }
+    internal IReadOnlyDictionary<string, MissionJson> Templates { get; }
+    internal IReadOnlyDictionary<string, DialogueDefinition[]> DialogueByTrigger { get; }
+    private readonly HashSet<string> _bodies;
+
+    public CampaignContent(ContentDatabase database, string rulesId = "meridian")
+    {
+        Database = database; Rules = database.Get<CampaignRules>("campaign", rulesId);
+        World = database.Get<WorldDefinition>("systems", Rules.System);
+        Home = World.Site(Rules.HomeSite); _bodies = World.Build().Bodies.Select(b => b.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Characters = Index(Load<CharacterDefinition>("characters"), c => c.Id); Tech = Index(Load<TechDefinition>("tech"), t => t.Id);
+        Experiments = Index(Load<ExperimentDefinition>("science"), e => e.Id); Strategies = Index(Load<StrategyDefinition>("strategies"), s => s.Id);
+        Crew = Index(Load<CrewDefinition>("crew"), c => c.Id); Texts = Index(Load<TextDefinition>("texts"), t => t.Id);
+        Biomes = Load<BiomeDefinition>("biomes").OrderBy(b => b.Order).ThenBy(b => b.Id, StringComparer.Ordinal).ToArray();
+        Parts = new(database, Rules, Tech.Values);
+        Dialogue = Load<DialogueDefinition>("dialogue", CheckDialogue);
+        DialogueByTrigger = Dialogue.GroupBy(d => d.On).ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.Priority).ToArray(), StringComparer.Ordinal);
+
+        var missions = new Dictionary<string, Mission>(StringComparer.Ordinal); var templates = new SortedDictionary<string, MissionJson>(StringComparer.Ordinal);
+        foreach (var entry in database.Entries("missions"))
+            try
+            {
+                if (entry.Json.ContainsKey("vary")) { templates.Add(entry.Id, database.Get<MissionJson>("missions", entry.Id)); Expand(Sample(templates[entry.Id])); }
+                else missions.Add(entry.Id, Mission.Compile(entry.Json, this));
+            }
+            catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or FormatException or NullReferenceException)
+            { templates.Remove(entry.Id); foreach (string line in ex.Message.Split('\n')) database.ReportIssue(entry, line); }
+        Missions = missions; Templates = templates;
+    }
+
+    private static Dictionary<string, T> Index<T>(IEnumerable<T> items, Func<T, string> id) => items.ToDictionary(id, StringComparer.Ordinal);
+    private List<T> Load<T>(string category, Func<T, string?>? check = null) where T : class
+    {
+        var result = new List<T>();
+        foreach (var item in Database.All<T>(category))
+        {
+            var id = (string)typeof(T).GetProperty("Id")!.GetValue(item)!;
+            if (check?.Invoke(item) is { } problem) Database.ReportIssue(Database.Find(category, id)!, problem); else result.Add(item);
+        }
+        return result;
+    }
+    private static string? CheckDialogue(DialogueDefinition d) => !Triggers.IsKnown(d.On) ? $"unknown trigger \"{d.On}\"{Fields.Guess(d.On, Triggers.Flight.Concat(Triggers.Office))}."
+        : (d.Say is { Length: > 0 }) == (d.Exchange is { Length: > 0 }) ? "needs exactly one of \"say\" and \"exchange\"."
+        : d.Say is not null && d.Speaker is null ? "\"say\" needs a \"speaker\"." : null;
+
+    internal ObjectiveParser Objectives(List<string> errors) => new(Rules, id => Experiments.TryGetValue(id, out var e) ? e.Name.ToLowerInvariant() : null,
+        id => World.LaunchSites.FirstOrDefault(s => s.Id == id) is { } s ? new(s.Name, s.Latitude, s.Longitude, 0, false) : null, Parts.Describe, errors);
+
+    internal Mission Expand(ContractOffer offer)
+    {
+        var entry = Database.Find("missions", offer.Template) ?? throw new InvalidDataException($"Unknown contract template \"{offer.Template}\".");
+        return Mission.Compile(ContractTemplates.Fill(entry.Json, offer.Values), this, offer.Id, offer.Extra);
+    }
+    private static ContractOffer Sample(MissionJson template) => ContractTemplates.Deal(template, template.Id, new CampaignState { Random = 1, Act = 4, Reputation = 1000 }, 0);
+
+    public bool HasBody(string name) => _bodies.Contains(name);
+    internal string Name(string character) => Characters.TryGetValue(character, out var c) ? c.Name : character;
+}
