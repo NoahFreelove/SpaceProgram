@@ -112,7 +112,7 @@ void main() {
         float relief = uTerrain.z; vec3 n = body;
         if (uTerrain.w > 0.0) n = bend(n, broadSlope, 0.055 * relief);
         float slope = 1.0 - dot(n, d);
-        n = bend(n, soil.slope, 0.030 * relief * (1.0 - 0.5 * dusty) * mix(1.0, 0.4, smoothstep(60.0, 1500.0, footprint) * (1.0 - uTerrain.w)) * mix(1.0, 1.8, smoothstep(0.02, 0.2, slope)));
+        n = bend(n, soil.slope, 0.030 * relief * (1.0 - 0.5 * dusty) * (hasAir() ? mix(0.3, 1.0, smoothstep(0.0, 0.40, sunCos)) : 1.0) * mix(1.0, 0.4, smoothstep(60.0, 1500.0, footprint) * (1.0 - uTerrain.w)) * mix(1.0, 1.8, smoothstep(0.02, 0.2, slope)));
         Detail pits = Detail(vec3(0.0), 0.0, 0.0);
         if (uFeatures.x > 0.0) { pits = detail(uCraterNoise, footprint, 1.0, 420.0); pits.slope *= calm; pits.value *= sqrt(calm); n = bend(n, pits.slope, 0.115 * uFeatures.x * mix(1.0, 0.6, smoothstep(60.0, 1500.0, footprint))); }
 

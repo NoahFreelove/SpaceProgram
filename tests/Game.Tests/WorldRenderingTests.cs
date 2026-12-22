@@ -216,7 +216,7 @@ public sealed class WorldRenderingTests
 
     // ---- shipped looks --------------------------------------------------
 
-    public static TheoryData<string> Bodies => ["sun", "terra", "luna", "cinder", "veil", "rust", "goliath", "rime", "forge", "murk", "sable"];
+    public static TheoryData<string> Bodies => ["sun", "terra", "luna", "cinder", "veil", "rust", "goliath", "rime", "forge", "murk", "sable", "pebble", "dray", "anvil", "morsel", "waif", "hush"];
 
     [Theory, MemberData(nameof(Bodies))]
     public void ShippedAppearancesArePhysicallySane(string id)
