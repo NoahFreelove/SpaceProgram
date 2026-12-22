@@ -115,6 +115,7 @@ public sealed record TerrainShape
 }
 
 /// <summary>Domain warp: displaces the sampling point by up to about <paramref name="AmountMeters"/>.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record WarpShape(double ScaleMeters, double AmountMeters);
 
 /// <summary>Large-scale relief: a fractal field mapped to heights through a smooth monotone curve.</summary>
@@ -122,6 +123,7 @@ public sealed record WarpShape(double ScaleMeters, double AmountMeters);
 /// <param name="Profile">[value, height] pairs. Values have a standard deviation of about 0.36, so the
 /// share of the globe below a height is chosen by where the curve crosses it.</param>
 /// <param name="SeaLevelMeters">When set, relief fades out below this height: beaches, shelves and a smooth sea floor.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record ContinentShape(double ScaleMeters, int Octaves, double[][] Profile, double? SeaLevelMeters = null);
 
 [JsonConverter(typeof(JsonStringEnumConverter<LandformKind>))]
@@ -139,17 +141,21 @@ public enum LandformKind
     Range,
 }
 /// <summary>One authored large feature at a body-fixed direction.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record Landform(LandformKind Kind, double[] Direction, double RadiusMeters, double Height);
 
 /// <summary>Ridged ranges along meandering belts.</summary>
 /// <param name="Coverage">0..1, roughly the share of land inside a belt.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record MountainShape(double BeltScaleMeters, double Coverage, double ScaleMeters, double HeightMeters, double SmallestMeters = 12);
 
 /// <summary>Constant-width canyons with benched walls.</summary>
 /// <param name="WidthMeters">Rim to rim.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CanyonShape(double ScaleMeters, double WidthMeters, double DepthMeters, double Coverage);
 
 /// <summary>Quantises large-scale height into steps, like stacked lava flows.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record TerraceShape(double StepMeters, double RiserFraction = .25, double Strength = 1);
 
 /// <summary>Procedural crater population over a range of rim radii, sizes a factor of two apart per octave.</summary>
@@ -157,30 +163,37 @@ public sealed record TerraceShape(double StepMeters, double RiserFraction = .25,
 /// <param name="DepthRatio">Depth over diameter of a fresh small crater.</param>
 /// <param name="ComplexMeters">Rim radius above which craters get flat floors and central peaks.</param>
 /// <param name="FloodedDensity">Strength multiplier on flooded plains.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CraterShape(double LargestMeters, double SmallestMeters, double Density, double DepthRatio = .12, double ComplexMeters = 6000, double FloodedDensity = .5);
 
 /// <summary>Lava plains: everything below a level is filled to it. Craters larger than
 /// <paramref name="BuriesCratersAbove"/> are older than the lava, smaller ones younger.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record FloodShape(double LevelMeters, double ShoreMeters = 120, double BuriesCratersAbove = 3000);
 
 /// <summary>Fractal detail from kilometres down to metres, smoother on slopes the way erosion leaves it.</summary>
 /// <param name="HeightMeters">Size of the largest octave.</param>
 /// <param name="Plains">Relief left in the flattest regions, 0..1.</param>
 /// <param name="Gain">Amplitude ratio between octaves; 0.5 keeps the same slope at every scale.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record HillShape(double ScaleMeters, double HeightMeters, double SmallestMeters = 2, double Plains = .25, double Gain = .48, double Erosion = 12);
 
 /// <summary>Dune fields with crests running north-south, confined to a latitude band.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record DuneShape(double SpacingMeters, double HeightMeters, double RegionMeters, double Coverage, double MinLatitude = 0, double MaxLatitude = 40);
 
 /// <summary>Networks of double-ridged fractures at four scales.</summary>
 /// <param name="Coverage">Share of the globe that is fractured.</param>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record CrackShape(double ScaleMeters, double WidthMeters, double DepthMeters, double RidgeMeters, double Coverage = 1);
 
 /// <summary>Ice sheets over both poles.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record PolarCapShape(double Latitude, double ThicknessMeters);
 
 /// <summary>A perfectly level site: exactly <paramref name="HeightMeters"/> above the datum inside
 /// <paramref name="RadiusMeters"/>, easing into the terrain over <paramref name="BlendMeters"/>.</summary>
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record Plateau(double[] Direction, double RadiusMeters, double BlendMeters, double HeightMeters);
 
 /// <summary>What the ground is made of at one point; masks run from 0 to 1.</summary>

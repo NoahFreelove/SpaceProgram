@@ -41,7 +41,7 @@ public sealed class ContentDatabase
     public const string CorePackId = "core";
     private readonly Dictionary<string, SortedDictionary<string, ContentEntry>> _entries = new(StringComparer.Ordinal);
     private readonly List<ContentIssue> _issues = [];
-    private readonly Dictionary<(Type, string, string), object> _typed = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Type, string, string), object> _typed = new();   // background loaders read too
 
     public IReadOnlyList<LoadedPack> Packs { get; private set; } = [];
     public IReadOnlyList<ContentIssue> Issues => _issues;
