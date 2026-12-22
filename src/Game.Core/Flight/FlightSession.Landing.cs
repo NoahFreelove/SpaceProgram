@@ -29,7 +29,8 @@ public sealed record LandingReadout(double SecondsToGround, double ImpactSpeed, 
 /// <param name="FullOpenHeight">Height above the ground at which a reefed canopy opens all the way; 0 when none will.</param>
 /// <param name="OpeningPressure">Pressure at which an armed canopy opens by itself, atm.</param>
 /// <param name="OpeningSpeed">Fastest it survives at that moment, m/s.</param>
-public sealed record ParachuteReadout(ChuteSafety State, int Packed, int Open, double SafeSpeed, double FullOpenHeight, double OpeningPressure, double OpeningSpeed);
+public sealed record ParachuteReadout(ChuteSafety State, int Packed, int Open, double SafeSpeed, double FullOpenHeight, double OpeningPressure,
+    double OpeningSpeed);
 
 // What is about to happen between the craft and the ground.
 public sealed partial class FlightSession
@@ -43,7 +44,10 @@ public sealed partial class FlightSession
         get
         {
             long age = Clock.TickCount - _landingTick;
-            if (_landingOf != Active || age is < 0 or >= LandingRefresh) { _landingTick = Clock.TickCount; _landingOf = Active; _landing = PredictLanding(); age = 0; }
+            if (_landingOf != Active || age is < 0 or >= LandingRefresh)
+            {
+                _landingTick = Clock.TickCount; _landingOf = Active; _landing = PredictLanding(); age = 0;
+            }
             if (age == 0 || _landing is not { } l) return _landing;
             double passed = age * TickSeconds; var burn = l.Burn is { } b ? b with { SecondsToIgnition = Math.Max(0, b.SecondsToIgnition - passed) } : null;
             return l with { SecondsToGround = Math.Max(0, l.SecondsToGround - passed), Burn = burn };
@@ -72,7 +76,8 @@ public sealed partial class FlightSession
         var path = new List<Fall> { new(0, position, velocity) };
         while (elapsed < LandingHorizon)
         {
-            floor = body.SurfaceRadiusAt(Fixed(position, time)); double height = position.Length - feet - floor, descent = Math.Max(1, -Vec3d.Dot(velocity, position.Normalized()));
+            floor = body.SurfaceRadiusAt(Fixed(position, time));
+            double height = position.Length - feet - floor, descent = Math.Max(1, -Vec3d.Dot(velocity, position.Normalized()));
             if (height <= .5) return path;
             double dt = Math.Clamp(height / descent / 12, .05, 6);
             Move(ref position, ref velocity, dt, drag, 0); elapsed += dt; path.Add(new(elapsed, position, velocity));
@@ -109,7 +114,9 @@ public sealed partial class FlightSession
         // Height left over after stopping when the burn starts at a point of the fall; negative means it does not work out.
         (double Left, double Seconds) Stop(Fall from)
         {
-            Vec3d p = from.Position, v = from.Velocity; double mass = Vessel.MassKg, fuel = loadout.ActiveFuelKg, flow = thrust / exhaust, dt = Math.Clamp(v.Length / (thrust / mass) / 60, .02, 2), seconds = 0;
+            Vec3d p = from.Position, v = from.Velocity;
+            double mass = Vessel.MassKg, fuel = loadout.ActiveFuelKg, flow = thrust / exhaust,
+                dt = Math.Clamp(v.Length / (thrust / mass) / 60, .02, 2), seconds = 0;
             while (v.Length > 1.5 && Vec3d.Dot(v, p) < 0)
             {
                 if (fuel <= 0 || seconds > LandingHorizon || p.Length < floor - 50) return (double.NegativeInfinity, seconds);
@@ -117,14 +124,20 @@ public sealed partial class FlightSession
             }
             return (p.Length - feet - floor - Clearance - from.Velocity.Length * Reaction, seconds);
         }
-        var first = Stop(path[0]); if (first.Left < 0) return new(0, path[0].Position.Length - feet - floor, first.Seconds, first.Left > -Clearance - path[0].Velocity.Length * Reaction);
+        var first = Stop(path[0]);
+        if (first.Left < 0)
+            return new(0, path[0].Position.Length - feet - floor, first.Seconds, first.Left > -Clearance - path[0].Velocity.Length * Reaction);
         int low = 0, high = path.Count - 1; double burn = first.Seconds;
-        while (high - low > 1) { int middle = (low + high) / 2; var s = Stop(path[middle]); if (s.Left >= 0) { low = middle; burn = s.Seconds; } else high = middle; }
+        while (high - low > 1)
+        {
+            int middle = (low + high) / 2; var s = Stop(path[middle]); if (s.Left >= 0) { low = middle; burn = s.Seconds; } else high = middle;
+        }
         var (sooner, later) = (path[low], path[high]); double at = 0;
         // The samples of the fall can be seconds apart, so finish between two of them.
         for (double step = .5; step > .02; step /= 2)
         {
-            double f = at + step; var s = Stop(new(0, sooner.Position + (later.Position - sooner.Position) * f, sooner.Velocity + (later.Velocity - sooner.Velocity) * f));
+            double f = at + step;
+            var s = Stop(new(0, sooner.Position + (later.Position - sooner.Position) * f, sooner.Velocity + (later.Velocity - sooner.Velocity) * f));
             if (s.Left >= 0) { at = f; burn = s.Seconds; }
         }
         double height = (sooner.Position + (later.Position - sooner.Position) * at).Length - feet - floor;
@@ -157,7 +170,8 @@ public sealed partial class FlightSession
                 packed++; weakest = Math.Min(weakest, c.MaxReefedPressure); thin = Math.Max(thin, c.MinPressure); full = Math.Max(full, c.FullAltitude);
             }
             double safe = Telemetry.AirDensity > 0 && packed > 0 ? Math.Sqrt(2 * weakest / Telemetry.AirDensity) : double.PositiveInfinity;
-            double opening = packed > 0 ? Math.Sqrt(2 * weakest / (SeaLevelDensity * Math.Max(thin, Telemetry.AirDensity / SeaLevelDensity))) : double.PositiveInfinity;
+            double opening = packed > 0 ? Math.Sqrt(2 * weakest / (SeaLevelDensity * Math.Max(thin, Telemetry.AirDensity / SeaLevelDensity)))
+                : double.PositiveInfinity;
             return new(Telemetry.Chutes, packed, open, safe, full, thin, opening);
         }
     }

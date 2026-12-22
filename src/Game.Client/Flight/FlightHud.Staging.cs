@@ -31,7 +31,8 @@ internal sealed partial class FlightHud
     /// <summary>One press of the stage key: what it does to which parts, and the delta-v it brings.</summary>
     private static void DrawPress(Canvas canvas, StageReadout stage, Vector2 a, bool next)
     {
-        const float width = StackWidth - 16; var b = a + new Vector2(width, PressHeight); Kit.Hit("press" + stage.Index, a, b - a, out bool hovered, out float glow);
+        const float width = StackWidth - 16; var b = a + new Vector2(width, PressHeight);
+        Kit.Hit("press" + stage.Index, a, b - a, out bool hovered, out float glow);
         if (hovered) Kit.Tooltip(string.Join("\n", stage.Steps.Select(Sentence)), $"Stage {stage.Index}");
         canvas.Fill(a, b, Theme.Color(Theme.Mix(new(.07f, .1f, .145f, .8f), new(.13f, .175f, .235f, .95f), Math.Max(glow, next ? .45f : 0))), 4);
         if (next) canvas.Outline(a, b, Theme.Color(Theme.Accent, .4f), 4);
@@ -46,7 +47,8 @@ internal sealed partial class FlightHud
             if (step.Parts.Count > 1) x = canvas.Text(Fonts.Small, new(x, middle), $"×{step.Parts.Count}", Theme.Color(Theme.Dim), new(0, .5f)) + 1;
             x += 14;
         }
-        if (stage is { DeltaV: <= 0, Steps.Count: 1 }) canvas.Text(Fonts.Small, new(x - 4, middle), Fonts.Small.Fit(Naming(stage.Command), end - x + 4), Theme.Color(Theme.Dim), new(0, .5f));
+        if (stage is { DeltaV: <= 0, Steps.Count: 1 })
+            canvas.Text(Fonts.Small, new(x - 4, middle), Fonts.Small.Fit(Naming(stage.Command), end - x + 4), Theme.Color(Theme.Dim), new(0, .5f));
     }
 
     private static PartKind IconOf(StageStep step) =>
@@ -65,14 +67,23 @@ internal sealed partial class FlightHud
     private void DrawCurrentStage(Canvas canvas, FlightSession session, FlightTelemetry t, StageReadout stage, Vector2 a)
     {
         const float width = StackWidth - 16; var b = a + new Vector2(width, CurrentHeight); bool burning = stage.Engines.Count > 0;
-        canvas.Fill(a, b, Theme.Color(new Vector4(.13f, .175f, .235f, .95f)), 4); canvas.Fill(a + new Vector2(0, 6), new(a.X + 3, b.Y - 6), Theme.Color(Theme.Accent), 1.5f);
+        canvas.Fill(a, b, Theme.Color(new Vector4(.13f, .175f, .235f, .95f)), 4);
+        canvas.Fill(a + new Vector2(0, 6), new(a.X + 3, b.Y - 6), Theme.Color(Theme.Accent), 1.5f);
         canvas.Text(Fonts.Number, new(a.X + 20, a.Y + 21), stage.Index.ToString(), Theme.Color(Theme.Accent), new(.5f, .5f));
         float x = a.X + 36, right = b.X - 10;
         canvas.Text(Fonts.Strong, new(x, a.Y + 14), Fonts.Strong.Fit(burning ? EnginesOf(stage) : Resting(t), right - x), Theme.Color(Theme.Text), new(0, .5f));
-        if (!burning) { canvas.Text(Fonts.Small, new(x, a.Y + 36), Fonts.Small.Fit(Contents(session.Active.Loadout), right - x), Theme.Color(Theme.Dim), new(0, .5f)); return; }
+        if (!burning)
+        {
+            canvas.Text(Fonts.Small, new(x, a.Y + 36), Fonts.Small.Fit(Contents(session.Active.Loadout), right - x), Theme.Color(Theme.Dim),
+                new(0, .5f));
+            return;
+        }
         canvas.Text(Fonts.Small, new(x, a.Y + 32), stage.DeltaV > 0 ? Format.DeltaV(stage.DeltaV) : "Burned out", Theme.Color(Theme.Dim), new(0, .5f));
-        if (stage.BurnSeconds > 0) canvas.Text(Fonts.Small, new(right, a.Y + 32), CalendarOf(session).Duration(Math.Ceiling(stage.BurnSeconds)), Theme.Color(Theme.Dim), new(1, .5f));
-        double left = stage.FuelCapacityKg > 0 ? stage.FuelKg / stage.FuelCapacityKg : 0; Kit.SegmentedBar(canvas, new(x, b.Y - 15), new(right - x, 6), left, Level(left, Theme.Accent));
+        if (stage.BurnSeconds > 0)
+            canvas.Text(Fonts.Small, new(right, a.Y + 32), CalendarOf(session).Duration(Math.Ceiling(stage.BurnSeconds)), Theme.Color(Theme.Dim),
+                new(1, .5f));
+        double left = stage.FuelCapacityKg > 0 ? stage.FuelKg / stage.FuelCapacityKg : 0;
+        Kit.SegmentedBar(canvas, new(x, b.Y - 15), new(right - x, 6), left, Level(left, Theme.Accent));
     }
     /// <summary>Amber below a quarter, red below a tenth.</summary>
     private static Vector4 Level(double left, Vector4 normal) => left < .1 ? Theme.Danger : left < .25 ? Theme.Warning : normal;
@@ -89,14 +100,16 @@ internal sealed partial class FlightHud
 
     private static string Naming(StageCommand command) => command switch
     {
-        StageCommand.Ignition => "Ignition", StageCommand.Separate => "Separate", StageCommand.Release => "Release boosters", StageCommand.Jettison => "Jettison fairing",
+        StageCommand.Ignition => "Ignition", StageCommand.Separate => "Separate", StageCommand.Release => "Release boosters", StageCommand.Jettison =>
+            "Jettison fairing",
         StageCommand.DeployParachutes => "Open parachutes", _ => "Nothing left to stage",
     };
 
     private void DrawStageButton(FlightSession session, FlightTelemetry t, Vector2 at)
     {
         var steps = session.Stages.Count > 1 ? session.Stages[1].Steps : []; var command = StageAnalysis.CommandOf(steps);
-        bool can = steps.Count > 0 && t.HasControl && t.Condition != HullCondition.Destroyed, torn = command == StageCommand.DeployParachutes && t.Chutes == ChuteSafety.Unsafe;
+        bool can = steps.Count > 0 && t.HasControl && t.Condition != HullCondition.Destroyed, torn = command == StageCommand.DeployParachutes
+            && t.Chutes == ChuteSafety.Unsafe;
         bool due = command switch
         {
             StageCommand.Ignition => t.Situation == FlightSituation.Prelaunch && t.Throttle > 0 || session.StageSpent,

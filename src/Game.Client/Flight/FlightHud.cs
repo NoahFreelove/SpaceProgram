@@ -24,7 +24,8 @@ internal sealed record HudCommands(Action ShowSummary, Action Recover, Action<st
 internal sealed partial class FlightHud(GameServices services)
 {
     private const float Margin = 14;
-    private readonly Toasts _toasts = new(); private readonly Queue<CommsMessage> _comms = new(); private CommsMessage? _speaking; private double _spoken, _clock;
+    private readonly Toasts _toasts = new(); private readonly Queue<CommsMessage> _comms = new();
+    private CommsMessage? _speaking; private double _spoken, _clock;
     private bool? _radar; private Calendar? _calendar; private FlightSession? _calendarOf, _drawn; private Vector2 _screen;
 
     internal bool Visible { get; set; } = true;
@@ -61,11 +62,13 @@ internal sealed partial class FlightHud(GameServices services)
 
     internal void Draw(FlightSession session, bool map, double frameSeconds)
     {
-        Meet(session); _clock += frameSeconds; _screen = ImGui.GetIO().DisplaySize; Speak(frameSeconds); _advisor.Update(session, session.Paused ? 0 : frameSeconds);
+        Meet(session); _clock += frameSeconds; _screen = ImGui.GetIO().DisplaySize; Speak(frameSeconds);
+        _advisor.Update(session, session.Paused ? 0 : frameSeconds);
         if (!Visible) return;
         var t = session.Telemetry; var target = session.TargetInfo; if (!map) DrawWorld(session, t, target);
         DrawTime(session); const float below = Margin + 66 + 12;
-        float stack = DrawStages(session, t, below + (_drawer == Drawer.None ? 0 : DrawerNeeds)); float side = DrawDrawer(session, t, new(Margin, below), stack - 10);
+        float stack = DrawStages(session, t, below + (_drawer == Drawer.None ? 0 : DrawerNeeds));
+        float side = DrawDrawer(session, t, new(Margin, below), stack - 10);
         DrawComms(new(side, below)); DrawObjectives(new(_screen.X - Margin, map ? Margin : DrawSystems(session, t) + 10));
         float corner = DrawOrbit(session, t); if (map) MapPanelsBottom = corner; else DrawTarget(session, target, corner - 10);
         var (ball, limit) = DrawCluster(session, t, target, map); float centre = _screen.X / 2;
@@ -94,10 +97,12 @@ internal sealed partial class FlightHud(GameServices services)
     {
         if (_speaking is not { } m) return;
         const float width = 388; var lines = Fonts.Body.Wrap(m.Text, width - 98); float height = Math.Max(84, 42 + lines.Count * 19);
-        float opacity = (float)Math.Min(Math.Clamp(_spoken / .25, 0, 1), Math.Clamp((Duration(m) - _spoken) / .4, 0, 1)); min.X -= (1 - opacity) * 14; min.Y += 18;
+        float opacity = (float)Math.Min(Math.Clamp(_spoken / .25, 0, 1), Math.Clamp((Duration(m) - _spoken) / .4, 0, 1));
+        min.X -= (1 - opacity) * 14; min.Y += 18;
         var canvas = Kit.BeginPanel("comms", min, new(width, height), opacity: opacity); Vector2 face = min + new Vector2(12, 12), box = new(60, 60);
         canvas.Gradient(face, face + box, new(.19f, .26f, .35f, opacity), new(.09f, .125f, .18f, opacity), 4);
-        canvas.Text(Fonts.Number, face + box / 2, Initials(m.Speaker), Theme.Color(Theme.Accent, opacity), new(.5f, .5f)); canvas.Outline(face, face + box, Theme.Color(Theme.Line, opacity), 4);
+        canvas.Text(Fonts.Number, face + box / 2, Initials(m.Speaker), Theme.Color(Theme.Accent, opacity), new(.5f, .5f));
+        canvas.Outline(face, face + box, Theme.Color(Theme.Line, opacity), 4);
         float x = min.X + 86, end = canvas.Text(Fonts.Strong, new(x, min.Y + 15), m.Speaker, Theme.Color(Theme.Accent, opacity));
         if (m.Role.Length > 0) canvas.Text(Fonts.Small, new(end + 8, min.Y + 15 + Fonts.Strong.CapHeight), m.Role, Theme.Color(Theme.Dim, opacity), new(0, 1));
         for (int i = 0; i < lines.Count; i++) canvas.Text(Fonts.Body, new(x, min.Y + 36 + i * 19), lines[i], Theme.Color(Theme.Text, opacity));
@@ -105,5 +110,9 @@ internal sealed partial class FlightHud(GameServices services)
         Kit.EndPanel();
     }
     internal static string Initials(string name)
-    { string letters = ""; foreach (string w in name.Split(' ', '-')) if (letters.Length < 2 && w.Length > 1 && !w.EndsWith('.')) letters += char.ToUpperInvariant(w[0]); return letters; }
+    {
+        string letters = "";
+        foreach (string w in name.Split(' ', '-')) if (letters.Length < 2 && w.Length > 1 && !w.EndsWith('.')) letters += char.ToUpperInvariant(w[0]);
+        return letters;
+    }
 }

@@ -23,7 +23,8 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
         var ending = lost ? FlightEnding.Lost : recovered ? FlightEnding.Recovered : t.Situation switch
         { FlightSituation.Landed => FlightEnding.Landed, FlightSituation.Splashed => FlightEnding.Splashed, _ => FlightEnding.UnderWay };
         var (cause, advice) = lost || t.Condition == HullCondition.Damaged ? Explain(flight.History) : (null, null);
-        return new(name, ending, t.Condition, TitleOf(ending, name, t.BodyName), Place(t), cause, advice, flight.MissionSeconds, flight.History.Stats, flight.History.Log);
+        return new(name, ending, t.Condition, TitleOf(ending, name, t.BodyName), Place(t), cause, advice, flight.MissionSeconds, flight.History.Stats,
+            flight.History.Log);
     }
 
     private static string TitleOf(FlightEnding ending, string name, string body) => ending switch
@@ -47,7 +48,8 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
     internal static (string? Cause, string? Advice) Explain(FlightHistory history)
     {
         if (history.RootCause is not { } t) return (null, null);
-        string end = history.Troubles.LastOrDefault(x => x.Kind == FlightEventKind.Destroyed) is { Impact: true } crash && !ReferenceEquals(crash, t) ? $" What was left hit the ground at {crash.Speed:N0} m/s." : "";
+        string end = history.Troubles.LastOrDefault(x => x.Kind == FlightEventKind.Destroyed) is { Impact: true }
+        crash && !ReferenceEquals(crash, t) ? $" What was left hit the ground at {crash.Speed:N0} m/s." : "";
         var (cause, advice) = t.Kind == FlightEventKind.StructuralFailure || t is { Kind: FlightEventKind.Destroyed, Impact: false } && !Burned(t) ? Broke(t)
             : t.Impact ? Hit(t, history) : Burned(t) ? Burnt(t) : Other(t);
         return (cause + end, advice);
@@ -60,7 +62,8 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
         string where = $"{Height(t.Altitude)} up at {t.Speed:N0} m/s";
         if (t.AngleOfAttack < 5 || t.DynamicPressure < 1000)
             return ($"It came apart {where}, under {t.GForce:N0} g. That is more than the joints are for.", "Come in shallower, or brake more gently.");
-        string cause = $"The nose was {t.AngleOfAttack:0}° away from the airflow, {where}, with {t.DynamicPressure / 1000:0} kPa of air pushing on its side. The stack folded.";
+        string cause =
+            $"The nose was {t.AngleOfAttack:0}° away from the airflow, {where}, with {t.DynamicPressure / 1000:0} kPa of air pushing on its side. The stack folded.";
         return t.StabilityMargin < 0
             ? (cause, "The lift acted ahead of the centre of mass, so it wanted to fly backwards. Fins at the bottom or weight at the top would cure that.")
             : (cause, "Turn earlier and more gently, and keep the nose near the prograde mark until the air is thin.");
@@ -70,8 +73,10 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
     {
         string turn = t.SpinRate > .1 ? $"It was turning once every {2 * Math.PI / t.SpinRate:0.0} s" : "It was spinning";
         return ($"{turn}, and the ends were flung outwards harder than the joints can hold.",
-            t.DynamicPressure > 1000 ? "The air threw it around because it was not pointing along the airflow. Set SAS to prograde or retrograde before the air gets thick."
-            : t.HasControl ? "Leave SAS on and tap the stick instead of holding it. SAS also stops a spin that has started." : "Nothing aboard could stop it. Keep power for the controls.");
+            t.DynamicPressure > 1000
+            ? "The air threw it around because it was not pointing along the airflow. Set SAS to prograde or retrograde before the air gets thick."
+            : t.HasControl ? "Leave SAS on and tap the stick instead of holding it. SAS also stops a spin that has started."
+            : "Nothing aboard could stop it. Keep power for the controls.");
     }
 
     private static (string, string) Burnt(FlightTrouble t) => ($"{t.HottestPart} burned through {Height(t.Altitude)} up at {t.Speed:N0} m/s.",
@@ -82,8 +87,11 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
     {
         string hit = $"It hit the ground at {t.Speed:N0} m/s.";
         if (history.Troubles.LastOrDefault(x => x.Kind == FlightEventKind.ChuteTorn) is { } torn)
-            return ($"The parachute tore off at {torn.Speed:N0} m/s, {Height(torn.Altitude)} up. {hit}", "Wait for the parachute light to turn green before opening it.");
-        if (!t.HasControl) return ($"The batteries were flat, so nothing answered the controls. {hit}", "Carry more battery or a solar panel, and watch the charge.");
+            return ($"The parachute tore off at {torn.Speed:N0} m/s, {Height(torn.Altitude)} up. {hit}",
+            "Wait for the parachute light to turn green before opening it.");
+        if (!t.HasControl)
+            return ($"The batteries were flat, so nothing answered the controls. {hit}",
+                "Carry more battery or a solar panel, and watch the charge.");
         if (t.ChutesPacked > 0) return ($"{hit} The parachute was still packed.", "Open it below the safe speed, a few kilometres up.");
         if (t.Speed < 20) return ($"{hit} That is a little more than the bottom parts can take.", "Legs take 10 m/s. Most other parts take less.");
         if (t.FuelKg < 1e-3) return ($"The tanks were dry. {hit}", "Leave a reserve for the landing, or bring a parachute.");
@@ -110,7 +118,8 @@ public sealed class FlightRecords
     /// <summary>What a flight achieved for each kind of record.</summary>
     public static double Value(FlightSummary flight, FlightRecordKind kind) => kind switch
     {
-        FlightRecordKind.Altitude => flight.Stats.MaxAltitude, FlightRecordKind.Speed => flight.Stats.MaxSpeed, FlightRecordKind.GForce => flight.Stats.MaxGForce,
+        FlightRecordKind.Altitude => flight.Stats.MaxAltitude, FlightRecordKind.Speed => flight.Stats.MaxSpeed, FlightRecordKind.GForce =>
+            flight.Stats.MaxGForce,
         FlightRecordKind.Duration => flight.MissionSeconds, _ => flight.Stats.MaxDistanceHome,
     };
 

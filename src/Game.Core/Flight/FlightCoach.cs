@@ -10,7 +10,8 @@ namespace Game.Core.Flight;
 /// <summary>Situations a hint can wait for. Fixed vocabulary for the <c>hints</c> content category.</summary>
 public enum CoachCue
 {
-    OnPad, ThrottleOpen, ThrottleClosed, ClimbingStraightUp, LeaningEast, StageEmpty, Staged, ApoapsisInSpace, NearApoapsis, InOrbit, Warping, MapOpen, OrbitOnMap, BurnPlanned, ComingInToLand, Landed,
+    OnPad, ThrottleOpen, ThrottleClosed, ClimbingStraightUp, LeaningEast, StageEmpty, Staged, ApoapsisInSpace, NearApoapsis, InOrbit, Warping,
+        MapOpen, OrbitOnMap, BurnPlanned, ComingInToLand, Landed,
     /// <summary>On the pad with the first engines still waiting for the stage key.</summary>
     IgnitionNext,
     EnginesRunning,
@@ -86,16 +87,22 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
         var body = flight.Vessel.Parent; double space = body.AtmosphereTopRadius - body.Radius; bool air = body.Atmosphere is not null;
         bool orbit = t.Orbit is { } o && o.PeriapsisAltitude > Math.Max(space, 0) && double.IsFinite(o.ApoapsisAltitude), falling = t.VerticalSpeed < -20;
         // Coming back rather than still on the way up: it has been above the air and will be in it again.
-        bool returning = air && !orbit && flight.History.Stats.MaxAltitude > space && t.VerticalSpeed < 0 && t.AltitudeDatum < space * 1.6 && t.Orbit is { } r && r.PeriapsisAltitude < space;
+        bool returning = air && !orbit && flight.History.Stats.MaxAltitude > space && t.VerticalSpeed < 0 && t.AltitudeDatum < space * 1.6
+            && t.Orbit is { }
+        r && r.PeriapsisAltitude < space;
         var next = StageAnalysis.CommandOf(StageAnalysis.NextSteps(flight.Active.Loadout)); bool packed = flight.Parachutes is { Packed: > 0, Open: 0 };
         return cue switch
         {
-            CoachCue.ClimbingStraightUp => air && t.VerticalSpeed > 40 && t.AltitudeTerrain > 700 && t.AltitudeDatum < space * .5 && t.PitchDegrees > 78 && t.ThrustNewtons > 0,
+            CoachCue.ClimbingStraightUp => air && t.VerticalSpeed > 40 && t.AltitudeTerrain > 700 && t.AltitudeDatum < space * .5
+                && t.PitchDegrees > 78 && t.ThrustNewtons > 0,
             CoachCue.LeaningEast => t.PitchDegrees < 75 && t.HeadingDegrees is > 30 and < 150,
-            CoachCue.ApoapsisInSpace => air && !orbit && t.Throttle > 0 && t.VerticalSpeed > 0 && t.Orbit is { } a && a.ApoapsisAltitude > space * 1.1 && a.PeriapsisAltitude < 0 && t.AltitudeDatum < space * 1.1,
-            CoachCue.NearApoapsis => !orbit && t.MaxThrustNewtons > 0 && t.AltitudeDatum > space * .7 && t.Orbit is { } n && n.ApoapsisAltitude > space && n.TimeToApoapsis < 75,
+            CoachCue.ApoapsisInSpace => air && !orbit && t.Throttle > 0 && t.VerticalSpeed > 0 && t.Orbit is { }
+            a && a.ApoapsisAltitude > space * 1.1 && a.PeriapsisAltitude < 0 && t.AltitudeDatum < space * 1.1,
+            CoachCue.NearApoapsis => !orbit && t.MaxThrustNewtons > 0 && t.AltitudeDatum > space * .7 && t.Orbit is { }
+            n && n.ApoapsisAltitude > space && n.TimeToApoapsis < 75,
             CoachCue.InOrbit => orbit, CoachCue.OrbitOnMap => orbit && mapOpen,
-            CoachCue.ComingInToLand => t.VerticalSpeed < -5 && t.AltitudeTerrain < 4000 && flight.MissionSeconds > 60 && t.MaxThrustNewtons > 0 && flight.Parachutes is not { Open: > 0 },
+            CoachCue.ComingInToLand => t.VerticalSpeed < -5 && t.AltitudeTerrain < 4000 && flight.MissionSeconds > 60 && t.MaxThrustNewtons > 0
+            && flight.Parachutes is not { Open: > 0 },
             CoachCue.ReturningWithStages => returning && t.AblatorKg > 0 && next == StageCommand.Separate && t.ThrustNewtons <= 0,
             CoachCue.CapsuleAlone => next != StageCommand.Separate,
             CoachCue.ReentryAhead => returning && t.AblatorKg > 0 && next != StageCommand.Separate && t.AltitudeDatum > space * .25,

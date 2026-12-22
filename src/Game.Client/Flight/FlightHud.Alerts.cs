@@ -19,7 +19,10 @@ internal sealed partial class FlightHud
     {
         Coach?.On(e); if (string.IsNullOrEmpty(e.Message)) return;
         if (e.Kind == FlightEventKind.PartFailed) { PartLost(e); return; }
-        if (e.Kind is FlightEventKind.WorldEvent or FlightEventKind.BodyImpact) { _toasts.Add(e.Message, Theme.Accent, Math.Max(7, 3 + e.Message.Length * .065), caption: "News"); return; }
+        if (e.Kind is FlightEventKind.WorldEvent or FlightEventKind.BodyImpact)
+        {
+            _toasts.Add(e.Message, Theme.Accent, Math.Max(7, 3 + e.Message.Length * .065), caption: "News"); return;
+        }
         if (e.Kind is FlightEventKind.Touchdown or FlightEventKind.Splashdown && e.Magnitude > 12) { _toasts.Add(e.Message, Theme.Danger, 5); return; }
         if (Shown(e.Kind) is { } color) _toasts.Add(e.Message, color, color == Theme.Dim ? 3 : 5);
     }
@@ -27,7 +30,8 @@ internal sealed partial class FlightHud
     /// <summary>Colour of the toast, or null for events that another instrument already shows.</summary>
     private static Vector4? Shown(FlightEventKind kind) => kind switch
     {
-        FlightEventKind.WarpChanged or FlightEventKind.WarpLimited or FlightEventKind.Ignition or FlightEventKind.Shutdown or FlightEventKind.StageActivated => null,
+        FlightEventKind.WarpChanged or FlightEventKind.WarpLimited or FlightEventKind.Ignition or FlightEventKind.Shutdown
+            or FlightEventKind.StageActivated => null,
         FlightEventKind.Overheating or FlightEventKind.Overstressed or FlightEventKind.Flameout or FlightEventKind.PowerLost or FlightEventKind.PropellantLow
             or FlightEventKind.TippedOver or FlightEventKind.Damaged or FlightEventKind.Destroyed or FlightEventKind.DebrisRemoved => null,
         FlightEventKind.StructuralFailure or FlightEventKind.ChuteTorn => Theme.Danger,
@@ -49,13 +53,15 @@ internal sealed partial class FlightHud
     {
         string? lesson = Coach?.Current?.Id;
         // The coach says the same with more patience.
-        var all = _advisor.Current.Where(a => lesson is null || a.Level == AdvisoryLevel.Alert || a.Kind is not (AdvisoryKind.StageEmpty or AdvisoryKind.Flameout or AdvisoryKind.ParachutesPacked)).ToArray();
+        var all = _advisor.Current.Where(a => lesson is null || a.Level == AdvisoryLevel.Alert
+            || a.Kind is not (AdvisoryKind.StageEmpty or AdvisoryKind.Flameout or AdvisoryKind.ParachutesPacked)).ToArray();
         if (all.Length == 0) return bottom.Y;
         float y = all.Length > 1 ? DrawAdviceLamps(all.AsSpan(1, Math.Min(4, all.Length - 1)), bottom, limit) : bottom.Y;
         return DrawAdviceCard(all[0], new(bottom.X, y), limit);
     }
 
-    private static LampState StateOf(AdvisoryLevel level) => level switch { AdvisoryLevel.Alert => LampState.Alert, AdvisoryLevel.Caution => LampState.Caution, _ => LampState.Off };
+    private static LampState StateOf(AdvisoryLevel level) =>
+        level switch { AdvisoryLevel.Alert => LampState.Alert, AdvisoryLevel.Caution => LampState.Caution, _ => LampState.Off };
     private bool Blink(AdvisoryLevel level) => level == AdvisoryLevel.Alert && _clock % .8 > .5;
 
     private float DrawAdviceLamps(ReadOnlySpan<Advisory> list, Vector2 bottom, float limit)
@@ -72,11 +78,15 @@ internal sealed partial class FlightHud
 
     private float DrawAdviceCard(Advisory a, Vector2 bottom, float limit)
     {
-        var lines = Fonts.Small.Wrap(services.Keys.Expand(a.Detail), 330); float width = Fonts.Strong.Width(a.Title); foreach (string line in lines) width = Math.Max(width, Fonts.Small.Width(line));
-        var size = new Vector2(width + 60, 34 + lines.Count * 16); var min = new Vector2(Math.Min(bottom.X - size.X / 2, limit - size.X), bottom.Y - size.Y); min = Canvas.Snap(min);
-        var color = a.Level switch { AdvisoryLevel.Alert => Theme.Danger, AdvisoryLevel.Caution => Theme.Warning, _ => Theme.Dim }; var canvas = Canvas.Background; bool blink = Blink(a.Level);
+        var lines = Fonts.Small.Wrap(services.Keys.Expand(a.Detail), 330); float width = Fonts.Strong.Width(a.Title);
+        foreach (string line in lines) width = Math.Max(width, Fonts.Small.Width(line));
+        var size = new Vector2(width + 60, 34 + lines.Count * 16);
+        var min = new Vector2(Math.Min(bottom.X - size.X / 2, limit - size.X), bottom.Y - size.Y); min = Canvas.Snap(min);
+        var color = a.Level switch { AdvisoryLevel.Alert => Theme.Danger, AdvisoryLevel.Caution => Theme.Warning, _ => Theme.Dim };
+        var canvas = Canvas.Background; bool blink = Blink(a.Level);
         Kit.Glass(canvas, min, min + size, 1, 4); if (a.Level == AdvisoryLevel.Alert) canvas.Fill(min, min + size, Theme.Color(color, blink ? .06f : .16f), 4);
-        canvas.Outline(min, min + size, Theme.Color(color, blink ? .35f : .7f), 4); Icons.Draw(canvas, Icon.Warning, min + new Vector2(21, size.Y / 2 + 1), 9, Theme.Color(color), 1.7f);
+        canvas.Outline(min, min + size, Theme.Color(color, blink ? .35f : .7f), 4);
+        Icons.Draw(canvas, Icon.Warning, min + new Vector2(21, size.Y / 2 + 1), 9, Theme.Color(color), 1.7f);
         canvas.Text(Fonts.Strong, min + new Vector2(42, 11), a.Title, Theme.Color(Theme.Mix(color, Vector4.One, .25f)));
         for (int i = 0; i < lines.Count; i++) canvas.Text(Fonts.Small, min + new Vector2(42, 30 + i * 16), lines[i], Theme.Color(Theme.Text));
         return min.Y - 8;
@@ -86,9 +96,13 @@ internal sealed partial class FlightHud
     {
         // One thing at a time: a lesson can wait while something is on fire.
         if (Coach?.Current is not { } hint || _advisor.Current.Any(a => a.Level == AdvisoryLevel.Alert)) return;
-        var lines = Fonts.Body.Wrap(services.Keys.Expand(hint.Text), 400); float width = Fonts.Strong.Width(hint.Title); foreach (string line in lines) width = Math.Max(width, Fonts.Body.Width(line));
-        var size = new Vector2(width + 62, 36 + lines.Count * 19); var min = Canvas.Snap(new(Math.Min(bottom.X - size.X / 2, limit - size.X), bottom.Y - size.Y)); var canvas = Kit.BeginPanel("hint", min, size);
-        canvas.Fill(min + new Vector2(1, 6), min + new Vector2(4, size.Y - 6), Theme.Color(Theme.Accent), 1.5f); canvas.Text(Fonts.Strong, min + new Vector2(18, 12), hint.Title, Theme.Color(Theme.Accent));
+        var lines = Fonts.Body.Wrap(services.Keys.Expand(hint.Text), 400); float width = Fonts.Strong.Width(hint.Title);
+        foreach (string line in lines) width = Math.Max(width, Fonts.Body.Width(line));
+        var size = new Vector2(width + 62, 36 + lines.Count * 19);
+        var min = Canvas.Snap(new(Math.Min(bottom.X - size.X / 2, limit - size.X), bottom.Y - size.Y));
+        var canvas = Kit.BeginPanel("hint", min, size);
+        canvas.Fill(min + new Vector2(1, 6), min + new Vector2(4, size.Y - 6), Theme.Color(Theme.Accent), 1.5f);
+        canvas.Text(Fonts.Strong, min + new Vector2(18, 12), hint.Title, Theme.Color(Theme.Accent));
         for (int i = 0; i < lines.Count; i++) canvas.Text(Fonts.Body, min + new Vector2(18, 33 + i * 19), lines[i], Theme.Color(Theme.Text));
         if (Kit.Hit("dismiss", min + new Vector2(size.X - 28, 6), new(22, 22), out _, out float glow, "Got it")) Coach.Dismiss();
         Icons.Draw(canvas, Icon.Close, min + new Vector2(size.X - 17, 17), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow))); Kit.EndPanel();

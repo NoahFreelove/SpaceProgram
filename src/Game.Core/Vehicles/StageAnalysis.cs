@@ -40,7 +40,8 @@ public static class StageAnalysis
         var craft = loadout.Assembly; var stages = craft.Blueprint.Stages; int next = loadout.State.NextStage;
         var gone = new bool[loadout.Parts.Count]; var lit = loadout.State.Engines.Select(e => e.Armed).ToArray(); var found = new List<StageReadout>();
         // Presses that would do nothing any more, like a parachute already opened by hand, are not worth a row.
-        var presses = Enumerable.Range(next, stages.Count - next).Select(s => (Index: s, Steps: StepsOf(loadout, stages[s]))).Where(p => p.Steps.Count > 0).ToArray();
+        var presses = Enumerable.Range(next, stages.Count - next).Select(s => (Index: s, Steps: StepsOf(loadout, stages[s])))
+            .Where(p => p.Steps.Count > 0).ToArray();
         for (int k = -1; k < presses.Length; k++)
         {
             bool now = k < 0; int s = now ? next - 1 : presses[k].Index;
@@ -50,13 +51,18 @@ public static class StageAnalysis
                 for (int g = 0; g < lit.Length; g++) lit[g] |= stages[s].ArmEngineGroupIds.Contains(craft.Blueprint.EngineGroups[g].Id);
             }
             var left = loadout.Parts.Where(p => !gone[p.Index]);
-            if (k + 1 < presses.Length) { var dropped = StagePlanner.Dropped(craft, stages[presses[k + 1].Index], gone); left = left.Where(p => dropped.Contains(p.Index)); }
-            found.Add(Combine(loadout, presses.Length - 1 - k, now ? [] : presses[k].Steps, left.ToArray(), plan.FirstOrDefault(p => p.Index == s), now && pressure > 0, now, lit, gone));
+            if (k + 1 < presses.Length)
+            {
+                var dropped = StagePlanner.Dropped(craft, stages[presses[k + 1].Index], gone); left = left.Where(p => dropped.Contains(p.Index));
+            }
+            found.Add(Combine(loadout, presses.Length - 1 - k, now ? [] : presses[k].Steps, left.ToArray(), plan.FirstOrDefault(p => p.Index == s),
+                now && pressure > 0, now, lit, gone));
         }
         return found;
     }
 
-    private static StageReadout Combine(CraftLoadout loadout, int index, IReadOnlyList<StageStep> steps, InstalledPart[] left, StageStats? stats, bool inAir, bool now,
+    private static StageReadout Combine(CraftLoadout loadout, int index, IReadOnlyList<StageStep> steps, InstalledPart[] left, StageStats? stats,
+        bool inAir, bool now,
         bool[] lit, bool[] gone)
     {
         var craft = loadout.Assembly; var engines = new List<InstalledPart>(); var tanks = new HashSet<int>();
@@ -66,7 +72,11 @@ public static class StageAnalysis
             engines.Add(loadout.Parts[slot.Part]); foreach (int t in craft.Pool(slot.Pool)) if (!gone[craft.TankParts[t]]) tanks.Add(craft.TankParts[t]);
         }
         double capacity = tanks.Sum(i => loadout.Parts[i].Definition.FuelKg);
-        if (stats is not { FuelKg: > 0 }) { double mass = now ? loadout.MassKg : stats?.StartMassKg ?? 0; return new(index, steps, now ? engines : [], left, mass, mass, 0, now ? capacity : 0, 0, 0, 0); }
+        if (stats is not { FuelKg: > 0 })
+        {
+            double mass = now ? loadout.MassKg : stats?.StartMassKg ?? 0;
+            return new(index, steps, now ? engines : [], left, mass, mass, 0, now ? capacity : 0, 0, 0, 0);
+        }
         return new(index, steps, engines, left, stats.StartMassKg, stats.EndMassKg, now ? loadout.ActiveFuelKg : stats.FuelKg, capacity,
             inAir ? stats.ThrustSeaLevel : stats.ThrustVacuum, inAir ? stats.DeltaVSeaLevel : stats.DeltaVVacuum, stats.BurnSeconds);
     }
@@ -98,7 +108,8 @@ public static class StageAnalysis
     public static StageCommand CommandOf(IReadOnlyList<StageStep> steps)
     {
         bool Does(StageAct act) => steps.Any(s => s.Act == act);
-        return Does(StageAct.Separate) ? StageCommand.Separate : Does(StageAct.ReleaseSide) ? StageCommand.Release : Does(StageAct.Ignite) ? StageCommand.Ignition
+        return Does(StageAct.Separate) ? StageCommand.Separate : Does(StageAct.ReleaseSide) ? StageCommand.Release : Does(StageAct.Ignite)
+            ? StageCommand.Ignition
             : Does(StageAct.JettisonFairing) ? StageCommand.Jettison : Does(StageAct.OpenParachute) ? StageCommand.DeployParachutes : StageCommand.None;
     }
 

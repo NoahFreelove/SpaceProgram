@@ -21,7 +21,8 @@ internal sealed partial class FlightHud
         if (World is not { } view) return;
         var canvas = Canvas.Background; bool free = services.PointerFree; var mouse = ImGui.GetIO().MousePos;
         if (session.Landing is { SecondsToGround: < 150 } landing && t.Condition != HullCondition.Destroyed) DrawTouchdown(canvas, view, session, landing);
-        bool taken = false; foreach (var craft in session.Crafts) if (craft != session.Active) taken |= DrawCraftMark(canvas, view, session, craft, free, mouse);
+        bool taken = false;
+        foreach (var craft in session.Crafts) if (craft != session.Active) taken |= DrawCraftMark(canvas, view, session, craft, free, mouse);
         if (target?.Body is { } body) DrawBodyMark(canvas, view, session, body);
         PickPart(canvas, view, session, free && !taken, mouse);
     }
@@ -44,7 +45,8 @@ internal sealed partial class FlightHud
         }
         if (!view.TryProject(site + up * .2, out var middle) || !view.OnScreen(middle, 40)) return;
         canvas.Path(ring, Theme.Color(new Vector4(0, 0, 0, .45f)), 4, true); canvas.Path(ring, color, 2, true); canvas.Disc(middle, 2.4f, color);
-        canvas.TextOver(Fonts.Small, middle + new Vector2(0, ring[0].Y > middle.Y ? 14 : -14), $"{landing.SecondsToGround:0} s", Theme.Color(Theme.Text), new(.5f, .5f));
+        canvas.TextOver(Fonts.Small, middle + new Vector2(0, ring[0].Y > middle.Y ? 14 : -14), $"{landing.SecondsToGround:0} s",
+            Theme.Color(Theme.Text), new(.5f, .5f));
     }
 
     // ---- other things out there -----------------------------------------
@@ -59,11 +61,15 @@ internal sealed partial class FlightHud
     /// <returns>Whether the pointer is on this mark.</returns>
     private bool DrawCraftMark(Canvas canvas, in MapProjection view, FlightSession session, FlightCraft craft, bool free, Vector2 mouse)
     {
-        var vessel = session.VesselOf(craft); bool target = session.Target == craft.VesselName; Vec3d at = FlightView.RenderPosition(session, vessel, 1), own = FlightView.RenderPosition(session, session.Vessel, 1);
-        double distance = (at - own).Length; if (craft.IsDebris && !target && (!ShowDebris || distance > 20000) || distance < session.Active.Loadout.HeightMeters + 15) return false;
+        var vessel = session.VesselOf(craft); bool target = session.Target == craft.VesselName;
+        Vec3d at = FlightView.RenderPosition(session, vessel, 1), own = FlightView.RenderPosition(session, session.Vessel, 1);
+        double distance = (at - own).Length;
+        if (craft.IsDebris && !target && (!ShowDebris || distance > 20000) || distance < session.Active.Loadout.HeightMeters + 15) return false;
         if (!view.TryProject(at, out var p) || !view.OnScreen(p, 10) || Eclipsed(view, session, at)) return false;
         bool hot = free && (mouse - p).LengthSquared() < 14 * 14; var color = target ? Theme.Target : craft.IsDebris ? Theme.Faint : Theme.Text;
-        if (target) Icons.Draw(canvas, Icon.Target, p, 13, Theme.Color(color), 1.7f); else if (craft.IsDebris) canvas.Ring(p, 3, Theme.Color(color), 1.2f); else canvas.DiamondOutline(p, 7, Theme.Color(color, .85f), 1.5f);
+        if (target) Icons.Draw(canvas, Icon.Target, p, 13, Theme.Color(color), 1.7f);
+        else if (craft.IsDebris) canvas.Ring(p, 3, Theme.Color(color), 1.2f);
+        else canvas.DiamondOutline(p, 7, Theme.Color(color, .85f), 1.5f);
         if (!craft.IsDebris || target || hot)
         {
             canvas.TextOver(Fonts.Small, p + new Vector2(0, 20), craft.VesselName, Theme.Color(color, hot ? 1 : .8f), new(.5f, .5f));
@@ -76,16 +82,21 @@ internal sealed partial class FlightHud
 
     private static void DrawBodyMark(Canvas canvas, in MapProjection view, FlightSession session, CelestialBody body)
     {
-        Vec3d at = body.AbsolutePosition(session.Clock.CurrentSeconds); if (body == session.Vessel.Parent || !view.TryProject(at, out var p) || !view.OnScreen(p) || Eclipsed(view, session, at)) return;
+        Vec3d at = body.AbsolutePosition(session.Clock.CurrentSeconds);
+        if (body == session.Vessel.Parent || !view.TryProject(at, out var p) || !view.OnScreen(p) || Eclipsed(view, session, at)) return;
         float size = view.Extent(body.Radius, view.ToCamera(at).Z); if (size > 60) return;
-        Icons.Draw(canvas, Icon.Target, p, 13 + size, Theme.Color(Theme.Target), 1.7f); canvas.TextOver(Fonts.Small, p + new Vector2(0, 20 + size), body.Name, Theme.Color(Theme.Target), new(.5f, .5f));
+        Icons.Draw(canvas, Icon.Target, p, 13 + size, Theme.Color(Theme.Target), 1.7f);
+        canvas.TextOver(Fonts.Small, p + new Vector2(0, 20 + size), body.Name, Theme.Color(Theme.Target), new(.5f, .5f));
     }
 
     // ---- parts ----------------------------------------------------------
 
     /// <summary>From craft axes, measured from the craft's own origin, to the world.</summary>
     private static (Vec3d Origin, QuatD Turn) FrameOf(FlightSession session)
-    { var turn = session.Telemetry.Orientation; return (FlightView.RenderPosition(session, session.Vessel, 1) - turn.Rotate(session.Vessel.CenterOfMass), turn); }
+    {
+        var turn = session.Telemetry.Orientation;
+        return (FlightView.RenderPosition(session, session.Vessel, 1) - turn.Rotate(session.Vessel.CenterOfMass), turn);
+    }
 
     private void PickPart(Canvas canvas, in MapProjection view, FlightSession session, bool free, Vector2 mouse)
     {

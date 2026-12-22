@@ -37,7 +37,9 @@ public sealed partial class FlightSession
         ref var s = ref Active.Loadout.Status[part.Index]; if (s.Phase is not (PartPhase.Armed or PartPhase.Reefed or PartPhase.Deployed)) return false;
         // Before it has opened it can simply be packed away again.
         bool packed = s.Phase == PartPhase.Armed; s.Phase = packed ? PartPhase.Stowed : PartPhase.Spent; s.Opening = 0; PlanChanged();
-        Raise(FlightEventKind.Message, Active.VesselName, packed ? $"{part.Definition.Name} disarmed" : $"{part.Definition.Name} cut loose", data: part.Id); return true;
+        Raise(FlightEventKind.Message, Active.VesselName, packed ? $"{part.Definition.Name} disarmed" : $"{part.Definition.Name} cut loose",
+            data: part.Id);
+        return true;
     }
 
     /// <summary>Opens or folds one solar panel.</summary>
@@ -46,7 +48,8 @@ public sealed partial class FlightSession
         if (Reach(partId) is not { Definition.Solar.Deployable: true } part) return false;
         ref var s = ref Active.Loadout.Status[part.Index]; if (s.Phase is not (PartPhase.Stowed or PartPhase.Deployed)) return false;
         bool open = s.Phase == PartPhase.Stowed; s.Phase = open ? PartPhase.Deployed : PartPhase.Stowed;
-        Raise(open ? FlightEventKind.PanelsDeployed : FlightEventKind.PanelsRetracted, Active.VesselName, $"{part.Definition.Name} {(open ? "open" : "folded")}", data: part.Id);
+        Raise(open ? FlightEventKind.PanelsDeployed : FlightEventKind.PanelsRetracted, Active.VesselName,
+            $"{part.Definition.Name} {(open ? "open" : "folded")}", data: part.Id);
         return true;
     }
 

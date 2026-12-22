@@ -44,7 +44,10 @@ internal sealed class FlightScreen : IScreen
         new(s.Content, s.Content.Get<WorldDefinition>("systems", "sol"), s.Parts.Assemble(PartSize.S, "starter", 3, true, PartSize.M, "heavy", 2), launch);
 
     private void OnEvent(FlightEvent e) { Hud.On(e); _services.Audio.On(e); }
-    private void OnScroll(IMouse mouse, ScrollWheel wheel) { if (!_services.PointerFree) return; if (MapOpen) Map.Scroll(wheel.Y); else Camera.Scroll(wheel.Y); }
+    private void OnScroll(IMouse mouse, ScrollWheel wheel)
+    {
+        if (!_services.PointerFree) return; if (MapOpen) Map.Scroll(wheel.Y); else Camera.Scroll(wheel.Y);
+    }
     internal void ToggleMap() => MapOpen = !MapOpen;
 
     // ---- per tick and per frame -----------------------------------------
@@ -59,8 +62,10 @@ internal sealed class FlightScreen : IScreen
     {
         double fine = Hud.FineControl ? FineShare : 1; var c = Session.Controls;
         double Axis(GameAction plus, GameAction minus) => ((_services.Held(plus) ? 1 : 0) - (_services.Held(minus) ? 1 : 0)) * fine;
-        c.Pitch = Axis(GameAction.PitchUp, GameAction.PitchDown); c.Yaw = Axis(GameAction.YawLeft, GameAction.YawRight); c.Roll = Axis(GameAction.RollLeft, GameAction.RollRight);
-        c.Translate = new(Axis(GameAction.TranslateRight, GameAction.TranslateLeft), Axis(GameAction.TranslateForward, GameAction.TranslateBack), Axis(GameAction.TranslateUp, GameAction.TranslateDown));
+        c.Pitch = Axis(GameAction.PitchUp, GameAction.PitchDown); c.Yaw = Axis(GameAction.YawLeft, GameAction.YawRight);
+        c.Roll = Axis(GameAction.RollLeft, GameAction.RollRight);
+        c.Translate = new(Axis(GameAction.TranslateRight, GameAction.TranslateLeft), Axis(GameAction.TranslateForward, GameAction.TranslateBack),
+            Axis(GameAction.TranslateUp, GameAction.TranslateDown));
         double throttle = Axis(GameAction.ThrottleUp, GameAction.ThrottleDown);
         if (throttle != 0) c.Throttle = Math.Clamp(c.Throttle + throttle * ThrottlePerSecond * FlightSession.TickSeconds, 0, 1);
     }
@@ -70,13 +75,15 @@ internal sealed class FlightScreen : IScreen
         _frameSeconds = frameSeconds;
         if (_mouse is not null) { if (MapOpen) Map.Turn(_mouse, _services.PointerFree); else Camera.Update(_mouse, _services.PointerFree, _services.Settings); }
         if (Hud.Coach is { } coach) { if (!_services.IsCapture) coach.Enabled = _services.Settings.ShowHints; coach.Update(Session, MapOpen); }
-        _services.Audio.Flight(Session, Session.Paused || Overlays.Any, cameraDistance: Camera.Distance); if (!_services.IsCapture) WatchForTheEnd(frameSeconds);
+        _services.Audio.Flight(Session, Session.Paused || Overlays.Any, cameraDistance: Camera.Distance);
+        if (!_services.IsCapture) WatchForTheEnd(frameSeconds);
     }
 
     public void Render(double alpha)
     {
         var vessel = Session.Vessel;
-        Camera.Focus = FlightView.RenderPosition(Session, vessel, alpha); Camera.Up = Session.Telemetry.Up; Camera.Axis = vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY;
+        Camera.Focus = FlightView.RenderPosition(Session, vessel, alpha); Camera.Up = Session.Telemetry.Up;
+        Camera.Axis = vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY;
         KeepAboveGround();
         if (MapOpen) Map.Frame(Session, _frameSeconds);
         _view.Draw(Session, MapOpen ? Map.Camera : Camera, alpha, MapOpen);
@@ -173,16 +180,21 @@ internal sealed class FlightScreen : IScreen
     private void WatchForTheEnd(double seconds)
     {
         if (_summarised || Overlays.Any || Session.Paused) return;
-        bool lost = Session.Active.Condition == HullCondition.Destroyed, home = Session.RecoveryProblem(Session.Active) is null && Session.History.Stats.MaxAltitude > LongEnoughToMention;
+        bool lost = Session.Active.Condition == HullCondition.Destroyed, home = Session.RecoveryProblem(Session.Active) is null
+            && Session.History.Stats.MaxAltitude > LongEnoughToMention;
         _ended = lost || home ? _ended + seconds : 0; if (_ended >= SettleBeforeSummary) ShowSummary();
     }
 
     internal void ShowSummary()
     {
-        bool lost = Session.Active.Condition == HullCondition.Destroyed, recoverable = Session.RecoveryProblem(Session.Active) is null && Session.MissionSeconds > 0; var summary = FlightSummary.Of(Session);
-        _summarised |= lost || recoverable; if (summary.Ending != FlightEnding.UnderWay && Session.MissionSeconds > 0) _records.UnionWith(FlightRecordBook.Enter(_services, summary));
+        bool lost = Session.Active.Condition == HullCondition.Destroyed, recoverable = Session.RecoveryProblem(Session.Active) is null
+            && Session.MissionSeconds > 0;
+        var summary = FlightSummary.Of(Session);
+        _summarised |= lost || recoverable;
+        if (summary.Ending != FlightEnding.UnderWay && Session.MissionSeconds > 0) _records.UnionWith(FlightRecordBook.Enter(_services, summary));
         var next = lost ? Session.Flyable.FirstOrDefault() : null; Action carryOn = next is null ? () => { } : () => Session.SwitchTo(next.VesselName);
-        var choices = new SummaryChoices(CanRevert ? Revert : null, () => Leave(recoverable), recoverable ? "Recover craft" : "Space centre", carryOn, lost ? next is null ? "Keep watching" : $"Fly {next.VesselName}" : "Keep flying");
+        var choices = new SummaryChoices(CanRevert ? Revert : null, () => Leave(recoverable), recoverable ? "Recover craft" : "Space centre", carryOn,
+            lost ? next is null ? "Keep watching" : $"Fly {next.VesselName}" : "Keep flying");
         Overlays.Push(new FlightSummaryOverlay(summary, choices, Hud.CalendarOf(Session), _records));
     }
     private void Leave(bool recovered)
@@ -194,7 +206,8 @@ internal sealed class FlightScreen : IScreen
     private void AskToRemove(string craft)
     {
         if (Session.Crafts.FirstOrDefault(c => c.VesselName == craft) is not { } found) return; bool home = Session.RecoveryProblem(found) is null;
-        Overlays.Push(new ConfirmOverlay(home ? $"Recover {craft}?" : $"Terminate {craft}?", home ? "A truck drives out and brings it back to the shed." : "It is struck from the register, and so is anyone aboard. There is no undo.",
+        Overlays.Push(new ConfirmOverlay(home ? $"Recover {craft}?" : $"Terminate {craft}?", home
+            ? "A truck drives out and brings it back to the shed." : "It is struck from the register, and so is anyone aboard. There is no undo.",
             home ? "Recover" : "Terminate", () => Session.RemoveCraft(craft)));
     }
 

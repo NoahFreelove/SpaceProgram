@@ -65,7 +65,8 @@ public sealed class FlightHistory
         if (t.AltitudeDatum > s.MaxAltitude) { s.MaxAltitude = t.AltitudeDatum; s.MaxAltitudeBody = t.BodyName; }
         s.MaxDistanceHome = Math.Max(s.MaxDistanceHome, distanceHome); if (s.Visited.Count == 0) s.Visited.Add(t.BodyName);
         if (t.Mode == Engine.Sim.VesselMode.Landed) return;
-        s.MaxSpeed = Math.Max(s.MaxSpeed, t.SurfaceSpeed); s.MaxGForce = Math.Max(s.MaxGForce, t.GForce); s.MaxDynamicPressure = Math.Max(s.MaxDynamicPressure, t.DynamicPressure);
+        s.MaxSpeed = Math.Max(s.MaxSpeed, t.SurfaceSpeed); s.MaxGForce = Math.Max(s.MaxGForce, t.GForce);
+        s.MaxDynamicPressure = Math.Max(s.MaxDynamicPressure, t.DynamicPressure);
         if (t.HeatLoad > s.MaxHeatLoad) { s.MaxHeatLoad = t.HeatLoad; s.HottestPart = t.HottestPart; }
     }
 
@@ -81,13 +82,17 @@ public sealed class FlightHistory
     internal void On(FlightEvent e, double missionSeconds, FlightTelemetry before, bool own, bool grounded, int chutesPacked)
     {
         if (!Chatter(e.Kind) && e.Message.Length > 0)
-        { if (_log.Count >= LogLimit) _log.RemoveAt(0); _log.Add(new(missionSeconds, e.Kind, own || News(e.Kind) ? e.Message : $"{e.Subject}: {e.Message}", own)); }
+        {
+            if (_log.Count >= LogLimit) _log.RemoveAt(0);
+            _log.Add(new(missionSeconds, e.Kind, own || News(e.Kind) ? e.Message : $"{e.Subject}: {e.Message}", own));
+        }
         if (!own) return;
         Count(e);
         if (e.Kind is not (FlightEventKind.StructuralFailure or FlightEventKind.PartFailed or FlightEventKind.ChuteTorn or FlightEventKind.PowerLost
             or FlightEventKind.Destroyed) || _troubles.Count >= TroubleLimit) return;
         _troubles.Add(new(missionSeconds, e.Kind, e.Message, before.BodyName, grounded, before.AltitudeDatum, grounded ? e.Magnitude : before.SurfaceSpeed,
-            before.DynamicPressure, before.AngleOfAttackDegrees, before.StabilityMargin, before.GForce, before.HeatLoad, before.HottestPart, before.AblatorKg > 0,
+            before.DynamicPressure, before.AngleOfAttackDegrees, before.StabilityMargin, before.GForce, before.HeatLoad, before.HottestPart,
+            before.AblatorKg > 0,
             before.Throttle, before.ThrustNewtons, before.FuelKg, before.HasControl, chutesPacked,
             before.AngularVelocityBody.Length));
     }
@@ -109,6 +114,7 @@ public sealed class FlightHistory
 
     /// <summary>The failure that started it, for a craft that was lost: whatever came apart first outranks how it ended.</summary>
     internal FlightTrouble? RootCause =>
-        _troubles.FirstOrDefault(t => t.Kind == FlightEventKind.StructuralFailure) ?? _troubles.FirstOrDefault(t => t.Kind == FlightEventKind.PartFailed && !t.Impact && t.HeatLoad > .8)
+        _troubles.FirstOrDefault(t => t.Kind == FlightEventKind.StructuralFailure)
+        ?? _troubles.FirstOrDefault(t => t.Kind == FlightEventKind.PartFailed && !t.Impact && t.HeatLoad > .8)
         ?? _troubles.LastOrDefault(t => t.Kind == FlightEventKind.Destroyed) ?? _troubles.LastOrDefault();
 }

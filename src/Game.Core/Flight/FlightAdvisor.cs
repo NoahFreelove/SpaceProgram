@@ -11,7 +11,8 @@ public enum AdvisoryLevel { Note, Caution, Alert }
 /// <summary>Everything the cockpit can warn about, most urgent first.</summary>
 public enum AdvisoryKind
 {
-    CraftLost, NoControl, Overheating, Overstressed, Spinning, ParachuteUnsafe, BrakeNow, GroundAhead, Flameout, Unstable, OutOfPropellant, StageEmpty, ThrustBelowWeight,
+    CraftLost, NoControl, Overheating, Overstressed, Spinning, ParachuteUnsafe, BrakeNow, GroundAhead, Flameout, Unstable, OutOfPropellant,
+        StageEmpty, ThrustBelowWeight,
     GearUp, PowerLow, ParachutesPacked, Damaged, TippedOver,
 }
 
@@ -55,9 +56,13 @@ public sealed class FlightAdvisor
     internal static void Examine(FlightSession flight, List<Advisory> into)
     {
         var t = flight.Telemetry; void Say(AdvisoryKind kind, AdvisoryLevel level, string title, string detail) => into.Add(new(kind, level, title, detail));
-        if (t.Condition == HullCondition.Destroyed) { Say(AdvisoryKind.CraftLost, AdvisoryLevel.Alert, "Craft lost", "{FlightLog} shows what happened."); return; }
+        if (t.Condition == HullCondition.Destroyed)
+        {
+            Say(AdvisoryKind.CraftLost, AdvisoryLevel.Alert, "Craft lost", "{FlightLog} shows what happened."); return;
+        }
         if (!t.HasControl) Say(AdvisoryKind.NoControl, AdvisoryLevel.Alert, "No control", NoControl(flight, t));
-        if (t.Condition == HullCondition.Damaged) Say(AdvisoryKind.Damaged, AdvisoryLevel.Note, "Damaged", flight.History.Troubles.LastOrDefault()?.Message ?? "Something has broken.");
+        if (t.Condition == HullCondition.Damaged)
+            Say(AdvisoryKind.Damaged, AdvisoryLevel.Note, "Damaged", flight.History.Troubles.LastOrDefault()?.Message ?? "Something has broken.");
         Structure(flight, t, Say); Parachutes(flight, t, Say); Power(flight, t, Say);
         if (t.Mode == VesselMode.Landed) OnTheGround(flight, t, Say); else { Engines(flight, t, Say); Descent(flight, t, Say); }
     }
@@ -68,7 +73,8 @@ public sealed class FlightAdvisor
     {
         if (!flight.Active.Loadout.HasCommand) return "There is no capsule or probe core on this part of the craft.";
         if (t.ChargeCapacityJoules <= 0) return "The probe core has no battery to run on.";
-        return t.PowerWatts > 0 ? "The batteries are flat but charging. Give it a moment." : t.Sunlight > 0 ? "The batteries are flat and no panel is catching the sun."
+        return t.PowerWatts > 0 ? "The batteries are flat but charging. Give it a moment." : t.Sunlight > 0
+            ? "The batteries are flat and no panel is catching the sun."
             : "The batteries are flat. Panels will bring it back when the sun rises.";
     }
 
@@ -76,20 +82,27 @@ public sealed class FlightAdvisor
     {
         if (t.HeatLoad > .6 && t.AirDensity > 0)
         {
-            string how = t.AblatorKg > 0 ? "Keep the heat shield facing the airflow." : t.ThrustNewtons > 0 && t.VerticalSpeed > 0 ? "Ease off the throttle until the air is thinner." : "Climb or slow down.";
+            string how = t.AblatorKg > 0 ? "Keep the heat shield facing the airflow." : t.ThrustNewtons > 0 && t.VerticalSpeed > 0
+                ? "Ease off the throttle until the air is thinner." : "Climb or slow down.";
             say(AdvisoryKind.Overheating, t.HeatLoad > .85 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, t.HeatLoad > .85 ? "Overheating" : "Getting hot",
                 $"{t.HottestPart} is at {t.HeatLoad * 100:0}% of what it can take, {t.HottestTemperatureK:N0} K. {how}");
         }
         if (t.SpinLoad > .2 * FlightSession.AccelerationLimit) { Spin(flight, t, say); return; }
         bool sideways = t.DynamicPressure > 2000 && t.AngleOfAttackDegrees > 4;
-        if (t.Stress > .45 && !sideways) say(AdvisoryKind.Overstressed, t.Stress > .75 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, "High g", $"{t.GForce:0.0} g, {t.Stress * 100:0}% of what the joints hold.");
-        else if (t.Stress > .4) say(AdvisoryKind.Overstressed, t.Stress > .65 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, t.Stress > .65 ? "Breaking up" : "Airframe bending",
+        if (t.Stress > .45 && !sideways)
+            say(AdvisoryKind.Overstressed, t.Stress > .75 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, "High g",
+                $"{t.GForce:0.0} g, {t.Stress * 100:0}% of what the joints hold.");
+        else if (t.Stress > .4)
+            say(AdvisoryKind.Overstressed, t.Stress > .65 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, t.Stress > .65 ? "Breaking up"
+                : "Airframe bending",
             $"The nose is {t.AngleOfAttackDegrees:0}° off the airflow at {t.DynamicPressure / 1000:0} kPa. Steer back to prograde.");
         else if (AboutToFlip(flight, t))
-            say(AdvisoryKind.Unstable, AdvisoryLevel.Caution, "About to tumble", $"The nose is {t.AngleOfAttackDegrees:0}° off the airflow, and thicker air will throw the craft around. Set SAS to {(t.StabilityMargin > 0 ? "prograde" : "retrograde")}.");
+            say(AdvisoryKind.Unstable, AdvisoryLevel.Caution, "About to tumble",
+            $"The nose is {t.AngleOfAttackDegrees:0}° off the airflow, and thicker air will throw the craft around. Set SAS to {(t.StabilityMargin > 0 ? "prograde" : "retrograde")}.");
         // An unstable stack is harmless as long as it points straight into the wind.
         else if (t.StabilityMargin < -.3 && t.DynamicPressure > 3000 && t.AngleOfAttackDegrees > 5 && t.Chutes != ChuteSafety.Unsafe)
-            say(AdvisoryKind.Unstable, AdvisoryLevel.Caution, "Unstable", $"Lift acts {-t.StabilityMargin:0.0} m ahead of the centre of mass, so the air wants to turn it around. Stay on prograde.");
+            say(AdvisoryKind.Unstable, AdvisoryLevel.Caution, "Unstable",
+            $"Lift acts {-t.StabilityMargin:0.0} m ahead of the centre of mass, so the air wants to turn it around. Stay on prograde.");
     }
 
     /// <summary>Coming back into the air pointing the way it does not want to fly. Above a few kPa it is too late to turn.</summary>
@@ -103,7 +116,8 @@ public sealed class FlightAdvisor
     private static void Spin(FlightSession flight, FlightTelemetry t, Report say)
     {
         double share = t.SpinLoad / FlightSession.AccelerationLimit; bool soon = share > .5;
-        string cure = !t.HasControl ? "Nothing aboard can stop it." : flight.Controls.Sas == SasMode.Off ? "Let go of the stick and press {ToggleSas}." : "Let go of the stick; SAS is slowing it down.";
+        string cure = !t.HasControl ? "Nothing aboard can stop it." : flight.Controls.Sas == SasMode.Off
+            ? "Let go of the stick and press {ToggleSas}." : "Let go of the stick; SAS is slowing it down.";
         say(AdvisoryKind.Spinning, soon ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, soon ? "Spinning apart" : "Spinning fast",
             $"One turn every {2 * Math.PI / Math.Max(.1, t.AngularVelocityBody.Length):0.0} s flings the ends out at {t.SpinLoad:N0} g; the joints hold {FlightSession.AccelerationLimit:N0}. {cure}");
     }
@@ -111,11 +125,15 @@ public sealed class FlightAdvisor
     private static void Parachutes(FlightSession flight, FlightTelemetry t, Report say)
     {
         if (flight.Parachutes is not { Packed: > 0 } chutes || t.VerticalSpeed > -10 || t.Mode == VesselMode.Landed || t.AirDensity <= 0) return;
-        bool armed = false; foreach (var part in flight.Active.Loadout.Parts) armed |= part.Definition.Parachute is not null && flight.Active.Loadout.Status[part.Index].Phase == PartPhase.Armed;
+        bool armed = false;
+        foreach (var part in flight.Active.Loadout.Parts)
+            armed |= part.Definition.Parachute is not null && flight.Active.Loadout.Status[part.Index].Phase == PartPhase.Armed;
         if (armed && t.SurfaceSpeed > chutes.OpeningSpeed)
-            say(AdvisoryKind.ParachuteUnsafe, t.Chutes == ChuteSafety.Waiting && t.PressureAtm < .3 * chutes.OpeningPressure ? AdvisoryLevel.Caution : AdvisoryLevel.Alert, "Parachute will tear",
+            say(AdvisoryKind.ParachuteUnsafe, t.Chutes == ChuteSafety.Waiting && t.PressureAtm < .3 * chutes.OpeningPressure ? AdvisoryLevel.Caution
+            : AdvisoryLevel.Alert, "Parachute will tear",
                 $"It opens by itself once the air is thick enough, and only survives that below {chutes.OpeningSpeed:N0} m/s. This is {t.SurfaceSpeed:N0}.");
-        else if (!armed && chutes.Open == 0 && t.Chutes == ChuteSafety.Safe && t.ThrustNewtons <= 0 && t.AltitudeTerrain < Math.Max(Math.Max(2500, chutes.FullOpenHeight * 2.5), -t.VerticalSpeed * 15))
+        else if (!armed && chutes.Open == 0 && t.Chutes == ChuteSafety.Safe && t.ThrustNewtons <= 0
+            && t.AltitudeTerrain < Math.Max(Math.Max(2500, chutes.FullOpenHeight * 2.5), -t.VerticalSpeed * 15))
             say(AdvisoryKind.ParachutesPacked, AdvisoryLevel.Caution, "Parachute still packed", "It is slow enough to open. Press {DeployParachutes}.");
     }
 
@@ -134,28 +152,46 @@ public sealed class FlightAdvisor
             say(AdvisoryKind.TippedOver, AdvisoryLevel.Note, "On its side", "It came to rest lying down.");
         var next = flight.Stages.FirstOrDefault(s => s.ThrustNewtons > 0); double weight = t.MassKg * Gravity(flight, t);
         bool waiting = t.MaxThrustNewtons <= 0 && next is not null && t.Situation == FlightSituation.Prelaunch;
-        double thrust = waiting ? next!.ThrustNewtons * SeaLevelShare(next, t.PressureAtm) : t.MaxThrustNewtons; if (thrust <= 0 || thrust >= weight * 1.0001) return;
-        if (waiting) { say(AdvisoryKind.ThrustBelowWeight, AdvisoryLevel.Caution, "Too heavy to lift", $"The first engines give {thrust / weight:0.00} of its weight. It will not leave the pad."); return; }
+        double thrust = waiting ? next!.ThrustNewtons * SeaLevelShare(next, t.PressureAtm) : t.MaxThrustNewtons;
+        if (thrust <= 0 || thrust >= weight * 1.0001) return;
+        if (waiting)
+        {
+            say(AdvisoryKind.ThrustBelowWeight, AdvisoryLevel.Caution, "Too heavy to lift",
+                $"The first engines give {thrust / weight:0.00} of its weight. It will not leave the pad.");
+            return;
+        }
         if (t.ThrustNewtons <= 0 || t.Throttle < .9) return;
         double excess = (weight - thrust) / Gravity(flight, t);
-        say(AdvisoryKind.ThrustBelowWeight, AdvisoryLevel.Caution, "Thrust below weight", $"Thrust is {thrust / weight:0.00} of the weight. It has to burn off {(excess < 1000 ? $"{excess:N0} kg" : $"{excess / 1000:0.0} t")} before it can rise.");
+        say(AdvisoryKind.ThrustBelowWeight, AdvisoryLevel.Caution, "Thrust below weight",
+            $"Thrust is {thrust / weight:0.00} of the weight. It has to burn off {(excess < 1000 ? $"{excess:N0} kg" : $"{excess / 1000:0.0} t")} before it can rise.");
     }
     private static double Gravity(FlightSession flight, FlightTelemetry t) => flight.Vessel.Parent.GravitationalParameter / t.Position.LengthSquared;
     /// <summary>Rated in vacuum by the stage list; this is what the air leaves of it.</summary>
     private static double SeaLevelShare(StageReadout stage, double pressure)
     {
-        double vacuum = 0, here = 0; foreach (var e in stage.Engines) { vacuum += e.Definition.ThrustNewtons; here += Game.Craft.CraftAssembly.Performance(e.Definition, pressure).Thrust; }
+        double vacuum = 0, here = 0;
+        foreach (var e in stage.Engines)
+        {
+            vacuum += e.Definition.ThrustNewtons; here += Game.Craft.CraftAssembly.Performance(e.Definition, pressure).Thrust;
+        }
         return vacuum > 0 ? here / vacuum : 1;
     }
 
     private static void Engines(FlightSession flight, FlightTelemetry t, Report say)
     {
         var loadout = flight.Active.Loadout; bool pushing = t.Throttle > 0 && t.ThrustNewtons <= 0;
-        if (flight.StageSpent) { say(pushing ? AdvisoryKind.Flameout : AdvisoryKind.StageEmpty, pushing ? AdvisoryLevel.Caution : AdvisoryLevel.Note, pushing ? "Flameout" : "Stage empty", pushing || t.StageFuelKg <= 1e-3 ? "This stage is dry. Press {Stage} for the next one." : "The side boosters are dry. Press {Stage} to drop them."); return; }
+        if (flight.StageSpent)
+        {
+            say(pushing ? AdvisoryKind.Flameout : AdvisoryKind.StageEmpty, pushing ? AdvisoryLevel.Caution : AdvisoryLevel.Note, pushing ? "Flameout"
+                : "Stage empty", pushing || t.StageFuelKg <= 1e-3 ? "This stage is dry. Press {Stage} for the next one."
+                : "The side boosters are dry. Press {Stage} to drop them.");
+            return;
+        }
         // A capsule under its parachute has nothing to light and does not need to hear about it.
         if (t.StageFuelCapacityKg <= 0 || t.StageFuelKg > 1e-3) return;
         if (pushing || t.VerticalSpeed < -20 && flight.Parachutes is null)
-            say(AdvisoryKind.OutOfPropellant, AdvisoryLevel.Caution, "Out of propellant", loadout.HasNextStage ? "No engine has fuel left. {Stage} still works for the rest." : "No engine has fuel left.");
+            say(AdvisoryKind.OutOfPropellant, AdvisoryLevel.Caution, "Out of propellant", loadout.HasNextStage
+            ? "No engine has fuel left. {Stage} still works for the rest." : "No engine has fuel left.");
     }
 
     /// <summary>Height below which the engines have to do the braking even in an atmosphere, m.</summary>
@@ -173,9 +209,19 @@ public sealed class FlightAdvisor
         if (engines && landing.Burn is { } burn && landing.SecondsToGround < 90)
         {
             if (t.ThrustNewtons > .5 * t.MaxThrustNewtons) return;
-            if (!burn.Enough) { say(AdvisoryKind.BrakeNow, AdvisoryLevel.Alert, "Brake now", "Full throttle on retrograde. It may already be too late to stop completely."); return; }
-            if (burn.SecondsToIgnition < 3) { say(AdvisoryKind.BrakeNow, AdvisoryLevel.Alert, "Brake now", "Full throttle on retrograde stops you just above the ground."); return; }
+            if (!burn.Enough)
+            {
+                say(AdvisoryKind.BrakeNow, AdvisoryLevel.Alert, "Brake now",
+                    "Full throttle on retrograde. It may already be too late to stop completely.");
+                return;
+            }
+            if (burn.SecondsToIgnition < 3)
+            {
+                say(AdvisoryKind.BrakeNow, AdvisoryLevel.Alert, "Brake now", "Full throttle on retrograde stops you just above the ground."); return;
+            }
         }
-        if (landing.SecondsToGround < 15) say(AdvisoryKind.GroundAhead, landing.SecondsToGround < 7 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, $"Ground in {landing.SecondsToGround:0} s", $"At {landing.ImpactSpeed:N0} m/s. Most parts take less than 10.");
+        if (landing.SecondsToGround < 15)
+            say(AdvisoryKind.GroundAhead, landing.SecondsToGround < 7 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution,
+                $"Ground in {landing.SecondsToGround:0} s", $"At {landing.ImpactSpeed:N0} m/s. Most parts take less than 10.");
     }
 }

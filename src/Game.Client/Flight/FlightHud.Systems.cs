@@ -11,7 +11,8 @@ namespace Game.Client.Flight;
 internal sealed partial class FlightHud
 {
     private const float SystemsWidth = 232;
-    private static readonly Vector4 Propellant = new(.46f, .72f, .9f, 1), Monopropellant = new(.72f, .66f, .95f, 1), Charge = new(.98f, .82f, .4f, 1), Shield = new(.9f, .6f, .35f, 1);
+    private static readonly Vector4 Propellant = new(.46f, .72f, .9f, 1), Monopropellant = new(.72f, .66f, .95f, 1), Charge = new(.98f, .82f, .4f, 1),
+        Shield = new(.9f, .6f, .35f, 1);
 
     private readonly record struct StoreRow(string Label, string Value, double Fraction, Vector4 Color, string? Tip = null, bool Sun = false, float Light = 0);
     private readonly record struct SystemLamp(string Label, LampState State, string Tip);
@@ -28,7 +29,8 @@ internal sealed partial class FlightHud
         float cell = _lamps.Count > 0 ? (w - 6 * (_lamps.Count - 1)) / _lamps.Count : 0;
         for (int i = 0; i < _lamps.Count; i++)
         {
-            var (label, state, tip) = _lamps[i]; var at = new Vector2(x + i * (cell + 6), y); Kit.Hit("lamp" + i, at, new(cell, 20), out bool hovered, out _); if (hovered) Kit.Tooltip(tip);
+            var (label, state, tip) = _lamps[i]; var at = new Vector2(x + i * (cell + 6), y);
+            Kit.Hit("lamp" + i, at, new(cell, 20), out bool hovered, out _); if (hovered) Kit.Tooltip(tip);
             Kit.Lamp(canvas, at, new(cell, 20), label, state);
         }
         Kit.EndPanel(); return min.Y + height;
@@ -39,7 +41,8 @@ internal sealed partial class FlightHud
         if (s.Tip is not null) { Kit.Hit(s.Label, at - new Vector2(4, 0), new(width + 8, 25), out bool hovered, out _); if (hovered) Kit.Tooltip(s.Tip); }
         float end = canvas.Text(Fonts.Small, at + new Vector2(0, 7), s.Label, Theme.Color(Theme.Text), new(0, .5f));
         if (s.Sun) Icons.Draw(canvas, Icon.Light, new(end + 13, at.Y + 7), 6, Theme.Color(Theme.Mix(Theme.Faint, Charge, s.Light)), 1.2f);
-        canvas.Text(Fonts.Small, at + new Vector2(width, 7), s.Value, Theme.Color(Theme.Dim), new(1, .5f)); Kit.SegmentedBar(canvas, at + new Vector2(0, 16), new(width, 5), s.Fraction, s.Color);
+        canvas.Text(Fonts.Small, at + new Vector2(width, 7), s.Value, Theme.Color(Theme.Dim), new(1, .5f));
+        Kit.SegmentedBar(canvas, at + new Vector2(0, 16), new(width, 5), s.Fraction, s.Color);
     }
 
     private void Stores(FlightTelemetry t)
@@ -47,21 +50,36 @@ internal sealed partial class FlightHud
         static double Share(double left, double all) => all > 0 ? left / all : 0; _stores.Clear();
         if (t.StageFuelCapacityKg > 0)
         {
-            double left = Share(t.StageFuelKg, t.StageFuelCapacityKg); _stores.Add(new("Stage propellant", $"{t.StageFuelKg:N0} kg", left, Level(left, Propellant)));
+            double left = Share(t.StageFuelKg, t.StageFuelCapacityKg);
+            _stores.Add(new("Stage propellant", $"{t.StageFuelKg:N0} kg", left, Level(left, Propellant)));
         }
-        if (t.FuelCapacityKg > t.StageFuelCapacityKg + 1) { double left = Share(t.FuelKg, t.FuelCapacityKg); _stores.Add(new(t.StageFuelCapacityKg > 0 ? "All stages" : "Propellant", $"{t.FuelKg:N0} kg", left, Propellant with { W = .65f })); }
+        if (t.FuelCapacityKg > t.StageFuelCapacityKg + 1)
+        {
+            double left = Share(t.FuelKg, t.FuelCapacityKg);
+            _stores.Add(new(t.StageFuelCapacityKg > 0 ? "All stages" : "Propellant", $"{t.FuelKg:N0} kg", left, Propellant with { W = .65f }));
+        }
         if (t.MonopropellantCapacityKg > 0)
-        { double left = Share(t.MonopropellantKg, t.MonopropellantCapacityKg); _stores.Add(new("Monopropellant", $"{t.MonopropellantKg:N1} kg", left, Level(left, Monopropellant), "Feeds the thrusters (RCS).")); }
+        {
+            double left = Share(t.MonopropellantKg, t.MonopropellantCapacityKg);
+            _stores.Add(new("Monopropellant", $"{t.MonopropellantKg:N1} kg", left, Level(left, Monopropellant), "Feeds the thrusters (RCS)."));
+        }
         if (t.ChargeCapacityJoules > 0) _stores.Add(ChargeRow(t));
         if (t.AblatorCapacityKg > 0)
-        { double left = Share(t.AblatorKg, t.AblatorCapacityKg); _stores.Add(new("Heat shield", $"{t.AblatorKg:N0} kg", left, Level(left, Shield), "Coating that boils away instead of letting the craft heat up.")); }
+        {
+            double left = Share(t.AblatorKg, t.AblatorCapacityKg);
+            _stores.Add(new("Heat shield", $"{t.AblatorKg:N0} kg", left, Level(left, Shield),
+                "Coating that boils away instead of letting the craft heat up."));
+        }
     }
 
     private static StoreRow ChargeRow(FlightTelemetry t)
     {
-        double left = t.ChargeJoules / t.ChargeCapacityJoules, net = t.PowerWatts; string flow = Math.Abs(net) < .5 ? "steady" : $"{(net > 0 ? "+" : "−")}{Watts(Math.Abs(net))}";
-        string sun = t.Sunlight > .05 ? $"Sunlight {t.Sunlight * 100:0}%" : "In shadow", lasts = net < -.5 && left > 0 ? $"\nEmpty in {Rough(t.ChargeJoules / -net)}" : "";
-        return new("Charge", $"{left * 100:0}% · {flow}", left, Level(left, Charge), $"{sun}\n{t.ChargeJoules / 3600:N0} of {t.ChargeCapacityJoules / 3600:N0} Wh{lasts}", true, (float)Math.Clamp(t.Sunlight, 0, 1));
+        double left = t.ChargeJoules / t.ChargeCapacityJoules, net = t.PowerWatts;
+        string flow = Math.Abs(net) < .5 ? "steady" : $"{(net > 0 ? "+" : "−")}{Watts(Math.Abs(net))}";
+        string sun = t.Sunlight > .05 ? $"Sunlight {t.Sunlight * 100:0}%" : "In shadow", lasts = net < -.5 && left > 0
+            ? $"\nEmpty in {Rough(t.ChargeJoules / -net)}" : "";
+        return new("Charge", $"{left * 100:0}% · {flow}", left, Level(left, Charge),
+            $"{sun}\n{t.ChargeJoules / 3600:N0} of {t.ChargeCapacityJoules / 3600:N0} Wh{lasts}", true, (float)Math.Clamp(t.Sunlight, 0, 1));
     }
     private static string Watts(double w) => w < 999.5 ? $"{w:0} W" : $"{w / 1000:0.0} kW";
     private static string Rough(double seconds) => seconds < 90 ? $"{seconds:0} s" : seconds < 5400 ? $"{seconds / 60:0} min" : $"{seconds / 3600:0} h";
@@ -69,8 +87,12 @@ internal sealed partial class FlightHud
     private void Lamps(FlightSession session, FlightTelemetry t)
     {
         var loadout = session.Active.Loadout; _lamps.Clear(); bool crew = loadout.CrewCapacity > 0;
-        _lamps.Add(!t.HasControl ? new("No control", LampState.Alert, "Nobody and nothing aboard can fly this.") : crew ? new("Pilot", LampState.On, "A pilot is at the controls.") : new("Probe", LampState.On, "A probe core flies it, as long as there is power."));
+        _lamps.Add(!t.HasControl ? new("No control", LampState.Alert, "Nobody and nothing aboard can fly this.") : crew
+            ? new("Pilot", LampState.On, "A pilot is at the controls.")
+            : new("Probe", LampState.On, "A probe core flies it, as long as there is power."));
         bool antenna = false; foreach (var p in loadout.Parts) antenna |= p.Definition.Antenna is not null;
-        if (antenna || !crew) _lamps.Add(t.Connected ? new("Link", LampState.On, "An antenna reaches home.") : new("No link", LampState.Off, "No antenna aboard reaches home from here."));
+        if (antenna || !crew)
+            _lamps.Add(t.Connected ? new("Link", LampState.On, "An antenna reaches home.")
+                : new("No link", LampState.Off, "No antenna aboard reaches home from here."));
     }
 }
