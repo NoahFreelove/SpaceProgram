@@ -82,7 +82,7 @@ public class ManeuverTests
             Assert.True(flight.Clock.CurrentSeconds - started < seconds + 5);
         }
         Assert.Contains(FlightEventKind.ManeuverComplete, events); Assert.Equal((0, SasMode.Hold), (flight.Controls.Throttle, flight.Controls.Sas));
-        Assert.Equal(seconds, flight.Clock.CurrentSeconds - started, 0);
+        Assert.InRange(flight.Clock.CurrentSeconds - started, seconds - .5, seconds + .5);
         var orbit = flight.Telemetry.Orbit!; double radius = flight.Vessel.Parent.Radius;
         Assert.InRange(orbit.ApoapsisAltitude, (goal.ApoapsisRadius - radius) * .985, (goal.ApoapsisRadius - radius) * 1.015);
         Assert.Equal(goal.Inclination, orbit.InclinationRadians, 3);

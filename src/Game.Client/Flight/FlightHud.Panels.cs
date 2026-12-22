@@ -29,8 +29,8 @@ internal sealed partial class FlightHud
             canvas.Text(Fonts.Small, new(a.X + 36, a.Y + 32), s.DeltaV > 0 ? Format.DeltaV(s.DeltaV) : "Coast", Theme.Color(Theme.Dim), new(0, .5f)); if (s.BurnSeconds > 0) canvas.Text(Fonts.Small, new(b.X - 10, a.Y + 32), CalendarOf(session).Duration(Math.Ceiling(s.BurnSeconds)), Theme.Color(Theme.Dim), new(1, .5f));
             double left = s.FuelCapacityKg > 0 ? s.FuelKg / s.FuelCapacityKg : 0; Kit.SegmentedBar(canvas, new(a.X + 36, b.Y - 15), new(b.X - a.X - 46, 6), left, active ? left < .1 ? Theme.Danger : left < .25 ? Theme.Warning : Theme.Accent : Theme.Dim with { W = .6f });
         }
-        bool can = session.Active.Loadout.HasNextStage && t.Mode != VesselMode.Landed && t.Condition == HullCondition.Intact; ImGui.SetCursorScreenPos(new(min.X + 8, y));
-        string label = !session.Active.Loadout.HasNextStage ? "Last stage" : t.Mode == VesselMode.Landed ? "Stage" : t.StageFuelCapacityKg > 0 && t.StageFuelKg < 1e-3 ? "Drop empty stage" : "Next stage";
+        bool can = session.Active.Loadout.HasNextStage && session.Active.HasControl && t.Condition == HullCondition.Intact; ImGui.SetCursorScreenPos(new(min.X + 8, y));
+        string label = !session.Active.Loadout.HasNextStage ? "Last stage" : t.Situation == FlightSituation.Prelaunch ? "Ignition" : t.Mode == VesselMode.Landed ? "Stage" : t.StageFuelCapacityKg > 0 && t.StageFuelKg < 1e-3 ? "Drop empty stage" : "Next stage";
         if (Kit.Button(label + "##stage", new(width - 16, 28), can && t.StageFuelKg < 1e-3 ? ButtonKind.Primary : ButtonKind.Normal, can, $"Separate and arm the next engines ({services.Keys.NameOf(GameAction.Stage)})")) session.Stage();
         Kit.EndPanel();
     }

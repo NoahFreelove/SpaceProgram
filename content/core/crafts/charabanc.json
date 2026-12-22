@@ -1,0 +1,26 @@
+{
+  "id": "charabanc",
+  "name": "Charabanc",
+  "author": "Alistair Pemberton-Ash",
+  "description": "Three seats to orbit with a proper service module: thruster blocks, solar wings and enough fuel to change your mind. Built for visiting things, once there are things to visit.",
+  "parts": [
+    {"id": "pod", "part": "command-M"},
+    {"id": "chute", "part": "chute-M", "parent": "pod", "at": "Top"},
+    {"id": "shield", "part": "shield-M", "parent": "pod"},
+    {"id": "split", "part": "decoupler-M", "parent": "shield"},
+    {"id": "mono", "part": "mono-M", "parent": "split"},
+    {"id": "tank", "part": "tank-M-short", "parent": "mono"},
+    {"id": "engine", "part": "vacuum-M", "parent": "tank"},
+    {"id": "split-1", "part": "decoupler-M", "parent": "engine"},
+    {"id": "tank-1", "part": "tank-M-long", "parent": "split-1"},
+    {"id": "engine-1", "part": "starter-M", "parent": "tank-1"},
+    {"id": "split-2", "part": "decoupler-M", "parent": "engine-1"},
+    {"id": "neck", "part": "adapter-M-L", "parent": "split-2"},
+    {"id": "booster-tank", "part": "tank-L-long", "parent": "neck"},
+    {"id": "booster-engine", "part": "heavy-L", "parent": "booster-tank"},
+    {"id": "rcs", "part": "rcs-block", "parent": "tank", "at": "Side", "angle": 45, "height": 1.1, "symmetry": 4},
+    {"id": "wings", "part": "solar-wing", "parent": "mono", "at": "Side", "height": 0.35, "symmetry": 2},
+    {"id": "whip", "part": "antenna-whip", "parent": "tank", "at": "Side", "angle": 20, "height": 1},
+    {"id": "fins", "part": "fin-L", "parent": "booster-tank", "at": "Side", "height": 2.2, "symmetry": 4}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "first-light",
+  "name": "First Light",
+  "author": "Cass Rendell",
+  "description": "One seat, one window, once around the world and home for supper. Heat shield under the capsule, parachute on top. Point the shield at the fire on the way down.",
+  "parts": [
+    {"id": "pod", "part": "command-S"},
+    {"id": "chute", "part": "chute-S", "parent": "pod", "at": "Top"},
+    {"id": "shield", "part": "shield-S", "parent": "pod"},
+    {"id": "split", "part": "decoupler-S", "parent": "shield"},
+    {"id": "tank-1", "part": "tank-S", "parent": "split"},
+    {"id": "engine-1", "part": "vacuum-S", "parent": "tank-1"},
+    {"id": "split-1", "part": "decoupler-S", "parent": "engine-1"},
+    {"id": "neck", "part": "adapter-S-M", "parent": "split-1"},
+    {"id": "booster-tank", "part": "tank-M-long", "parent": "neck"},
+    {"id": "booster-engine", "part": "starter-M", "parent": "booster-tank"},
+    {"id": "fins", "part": "fin-M", "parent": "booster-tank", "at": "Side", "height": 1.3, "symmetry": 4},
+    {"id": "sample", "part": "sample-kit", "parent": "pod", "at": "Side", "angle": 90, "height": 0.45}
+  ]
+}

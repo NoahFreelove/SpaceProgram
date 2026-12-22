@@ -1,0 +1,42 @@
+[
+  {
+    "id": "battery-side", "name": "Lunchbox Battery", "manufacturer": "Second Shift Electric", "cost": 80,
+    "description": "Bolts on anywhere. The label says do not open; the label is right.",
+    "kind": "Battery", "top": "XS", "bottom": "XS", "dryMassKg": 10, "mount": "Side", "chargeJoules": 700000, "lengthMeters": 0.3, "depthMeters": 0.16
+  },
+  {
+    "id": "battery-XS", "name": "Biscuit Tin Battery", "manufacturer": "Second Shift Electric", "cost": 130,
+    "description": "A thin slice of tomorrow's electricity.",
+    "kind": "Battery", "top": "XS", "bottom": "XS", "dryMassKg": 16, "chargeJoules": 1200000, "lengthMeters": 0.12
+  },
+  {
+    "id": "battery-S", "name": "Larder Battery", "manufacturer": "Second Shift Electric", "cost": 420,
+    "description": "Enough charge to see a probe through a long night.",
+    "kind": "Battery", "top": "S", "bottom": "S", "dryMassKg": 70, "chargeJoules": 6000000, "lengthMeters": 0.22
+  },
+  {
+    "id": "battery-M", "name": "Cellar Battery", "manufacturer": "Second Shift Electric", "cost": 1300,
+    "description": "Keeps a large ship awake. Lift with your knees, or a crane.",
+    "kind": "Battery", "top": "M", "bottom": "M", "dryMassKg": 300, "chargeJoules": 26000000, "lengthMeters": 0.4
+  },
+  {
+    "id": "solar-flat", "name": "Windowpane Solar Panel", "manufacturer": "Second Shift Electric", "cost": 140,
+    "description": "Sticks flat to the hull. Works on whichever side faces the sun, so fit more than one.",
+    "kind": "SolarPanel", "top": "XS", "bottom": "XS", "dryMassKg": 4, "solar": { "watts": 60 }, "lengthMeters": 0.6, "depthMeters": 0.04
+  },
+  {
+    "id": "solar-wing", "name": "Awning Solar Wing", "manufacturer": "Second Shift Electric", "cost": 620,
+    "description": "Unfolds, follows the sun and does not like wind. Fold it before you meet any.",
+    "kind": "SolarPanel", "top": "S", "bottom": "S", "dryMassKg": 22, "solar": { "watts": 700, "tracking": true, "deployable": true }, "lengthMeters": 0.8, "depthMeters": 2.6, "foldedDepthMeters": 0.2
+  },
+  {
+    "id": "solar-wing-large", "name": "Promenade Solar Wing", "manufacturer": "Second Shift Electric", "cost": 2100,
+    "description": "Two and a half kilowatts at Terra, a good deal less anywhere interesting.",
+    "kind": "SolarPanel", "top": "M", "bottom": "M", "dryMassKg": 85, "solar": { "watts": 2600, "tracking": true, "deployable": true }, "lengthMeters": 1.4, "depthMeters": 5.5, "foldedDepthMeters": 0.35
+  },
+  {
+    "id": "generator", "name": "Hearth Isotope Generator", "manufacturer": "Second Shift Electric", "cost": 5400,
+    "description": "A warm lump that makes electricity for decades. Ideal for the dark places. Do not name it.",
+    "kind": "Battery", "top": "XS", "bottom": "XS", "dryMassKg": 48, "mount": "Side", "generatorWatts": 140, "chargeJoules": 100000, "lengthMeters": 0.7, "depthMeters": 0.35, "category": "Power"
+  }
+]

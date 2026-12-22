@@ -205,6 +205,21 @@ public sealed class Vessel
         }
     }
 
+    private AerodynamicShape? _aerodynamics;
+
+    /// <summary>
+    /// Attitude-dependent aerodynamics, or null (the default) for the scalar
+    /// <see cref="DragArea"/> model. When set it replaces the DragArea and
+    /// <see cref="CenterOfPressure"/> force; DragArea still sizes
+    /// <see cref="CollisionRadius"/>. Game-supplied like both of those, and
+    /// likewise ignored on a vessel with no <see cref="Inertia"/>.
+    /// </summary>
+    public AerodynamicShape? Aerodynamics
+    {
+        get => _aerodynamics;
+        set { value?.Validate(); _aerodynamics = value; }
+    }
+
     private Vec3d _controlTorque;
 
     /// <summary>
@@ -566,6 +581,14 @@ public sealed class Vessel
     {
         PhysicsVelocity = velocity;
         MassKg = massKg;
+    }
+
+    /// <summary>Moves the tracked point of a rigid body; both interpolation ends move so the craft does not appear to jump.</summary>
+    internal void ShiftInternal(in Vec3d offset, in Vec3d previousOffset, in Vec3d velocity)
+    {
+        PhysicsPosition += offset;
+        PreviousPhysicsPosition += previousOffset;
+        PhysicsVelocity += velocity;
     }
 
     internal void SetMassPropertiesInternal(double massKg, double? exhaustVelocity)

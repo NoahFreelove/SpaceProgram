@@ -1,0 +1,72 @@
+[
+  {
+    "id": "decoupler-XS", "name": "Snap Separator", "manufacturer": "Cape Meridian Workshop", "cost": 60,
+    "description": "A spring, a ring and four small bangs.",
+    "kind": "Decoupler", "top": "XS", "bottom": "XS", "dryMassKg": 10
+  },
+  {
+    "id": "decoupler-S", "name": "Clean Break Separator", "manufacturer": "Cape Meridian Workshop", "cost": 150,
+    "description": "Holds two stages together right up until it very much does not.",
+    "kind": "Decoupler", "top": "S", "bottom": "S", "dryMassKg": 40
+  },
+  {
+    "id": "decoupler-M", "name": "Parting Separator", "manufacturer": "Cape Meridian Workshop", "cost": 420,
+    "description": "Parts company on command. The bang is normal.",
+    "kind": "Decoupler", "top": "M", "bottom": "M", "dryMassKg": 160
+  },
+  {
+    "id": "decoupler-L", "name": "Farewell Separator", "manufacturer": "Cape Meridian Workshop", "cost": 900,
+    "description": "Heavy ring, clean break. Stand clear of both halves.",
+    "kind": "Decoupler", "top": "L", "bottom": "L", "dryMassKg": 350
+  },
+  {
+    "id": "decoupler-XL", "name": "Grand Farewell Separator", "manufacturer": "Cape Meridian Workshop", "cost": 1600,
+    "description": "Cuts a five metre joint in eleven milliseconds. Tested on a silo.",
+    "kind": "Decoupler", "top": "XL", "bottom": "XL", "dryMassKg": 600
+  },
+  {
+    "id": "radial-XS", "name": "Snap Side Separator", "manufacturer": "Cape Meridian Workshop", "cost": 90,
+    "description": "Holds something small to the side of something larger, for a while.",
+    "kind": "RadialDecoupler", "top": "XS", "bottom": "XS", "dryMassKg": 12
+  },
+  {
+    "id": "radial-S", "name": "Clean Break Side Separator", "manufacturer": "Cape Meridian Workshop", "cost": 220,
+    "description": "Two plates and a spring that has been waiting all day.",
+    "kind": "RadialDecoupler", "top": "S", "bottom": "S", "dryMassKg": 45
+  },
+  {
+    "id": "radial-M", "name": "Parting Side Separator", "manufacturer": "Cape Meridian Workshop", "cost": 560,
+    "description": "Pushes a spent booster firmly away, which is the direction you want.",
+    "kind": "RadialDecoupler", "top": "M", "bottom": "M", "dryMassKg": 180
+  },
+  {
+    "id": "radial-L", "name": "Farewell Side Separator", "manufacturer": "Cape Meridian Workshop", "cost": 1200,
+    "description": "For boosters that would be rockets in their own right anywhere else.",
+    "kind": "RadialDecoupler", "top": "L", "bottom": "L", "dryMassKg": 400
+  },
+  {
+    "id": "radial-XL", "name": "Grand Farewell Side Separator", "manufacturer": "Cape Meridian Workshop", "cost": 2100,
+    "description": "If you need this one, you already know what you are doing.",
+    "kind": "RadialDecoupler", "top": "XL", "bottom": "XL", "dryMassKg": 700
+  },
+  {
+    "id": "fairing-XS", "name": "Thimble Fairing", "manufacturer": "Tern & Daughters", "cost": 140,
+    "description": "Keeps the wind off small, delicate things until there is no wind.",
+    "kind": "Fairing", "top": "XS", "bottom": "XS", "dryMassKg": 12, "fairing": { "lengthMeters": 1.6, "shellMassKg": 18, "radiusMeters": 0.5 }
+  },
+  {
+    "id": "fairing-S", "name": "Bonnet Fairing", "manufacturer": "Tern & Daughters", "cost": 380,
+    "description": "A smooth shell over an awkward payload. Splits in half when staged; keep your hands inside.",
+    "kind": "Fairing", "top": "S", "bottom": "S", "dryMassKg": 45, "fairing": { "lengthMeters": 5, "shellMassKg": 95, "radiusMeters": 1 }
+  },
+  {
+    "id": "fairing-M", "name": "Greatcoat Fairing", "manufacturer": "Tern & Daughters", "cost": 1100,
+    "description": "Makes a pile of antennas look like a rocket.",
+    "kind": "Fairing", "top": "M", "bottom": "M", "dryMassKg": 180, "fairing": { "lengthMeters": 7.5, "shellMassKg": 360, "radiusMeters": 1.7 }
+  },
+  {
+    "id": "fairing-L", "name": "Marquee Fairing", "manufacturer": "Tern & Daughters", "cost": 2600,
+    "description": "You could hold a wedding in it. Somebody has asked.",
+    "kind": "Fairing", "top": "L", "bottom": "L", "dryMassKg": 400, "fairing": { "lengthMeters": 11, "shellMassKg": 950, "radiusMeters": 2.5 }
+  }
+]

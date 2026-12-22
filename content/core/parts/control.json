@@ -1,0 +1,47 @@
+[
+  {
+    "id": "wheel-XS", "name": "Pocket Gyroscope", "manufacturer": "Quiet Room Guidance", "cost": 380,
+    "description": "Turns a probe by turning something else the other way. Silent, tireless and slightly smug.",
+    "kind": "ReactionWheel", "top": "XS", "bottom": "XS", "dryMassKg": 18, "wheel": { "torqueNewtonMeters": 400, "watts": 40 }, "lengthMeters": 0.12
+  },
+  {
+    "id": "wheel-S", "name": "Parlour Gyroscope", "manufacturer": "Quiet Room Guidance", "cost": 980,
+    "description": "Three wheels in a quiet box. Needs power, not fuel.",
+    "kind": "ReactionWheel", "top": "S", "bottom": "S", "dryMassKg": 90, "wheel": { "torqueNewtonMeters": 6000, "watts": 320 }, "lengthMeters": 0.25
+  },
+  {
+    "id": "wheel-M", "name": "Ballroom Gyroscope", "manufacturer": "Quiet Room Guidance", "cost": 2700,
+    "description": "Swings a whole stage around without disturbing the crew's tea.",
+    "kind": "ReactionWheel", "top": "M", "bottom": "M", "dryMassKg": 420, "wheel": { "torqueNewtonMeters": 26000, "watts": 1200 }, "lengthMeters": 0.45
+  },
+  {
+    "id": "wheel-L", "name": "Millstone Gyroscope", "manufacturer": "Quiet Room Guidance", "cost": 5200,
+    "description": "Big, slow and very hard to argue with.",
+    "kind": "ReactionWheel", "top": "L", "bottom": "L", "dryMassKg": 950, "wheel": { "torqueNewtonMeters": 65000, "watts": 2800 }, "lengthMeters": 0.6
+  },
+  {
+    "id": "rcs-block", "name": "Pepperpot Thruster Block", "manufacturer": "Quiet Room Guidance", "cost": 190,
+    "description": "Five little jets for nudging. Mount four around the middle and docking becomes merely difficult.",
+    "kind": "Rcs", "top": "XS", "bottom": "XS", "dryMassKg": 9, "rcs": { "thrustNewtons": 220, "exhaustVelocity": 2200 }, "lengthMeters": 0.22, "depthMeters": 0.16
+  },
+  {
+    "id": "rcs-block-large", "name": "Peppermill Thruster Block", "manufacturer": "Quiet Room Guidance", "cost": 620,
+    "description": "For nudging things that do not wish to be nudged.",
+    "kind": "Rcs", "top": "M", "bottom": "M", "dryMassKg": 42, "rcs": { "thrustNewtons": 1400, "exhaustVelocity": 2250 }, "lengthMeters": 0.5, "depthMeters": 0.35
+  },
+  {
+    "id": "mono-side", "name": "Hip Flask Monopropellant Bottle", "manufacturer": "Quiet Room Guidance", "cost": 110,
+    "description": "Thirty kilograms of monopropellant on a bracket. Not for drinking; there has been a memo.",
+    "kind": "Structural", "top": "XS", "bottom": "XS", "dryMassKg": 7, "mount": "Side", "monopropellantKg": 30, "lengthMeters": 0.6, "depthMeters": 0.32, "category": "Control"
+  },
+  {
+    "id": "mono-S", "name": "Decanter Monopropellant Tank", "manufacturer": "Quiet Room Guidance", "cost": 320,
+    "description": "Feeds every thruster block on the craft. Plumbing included, somehow.",
+    "kind": "Structural", "top": "S", "bottom": "S", "dryMassKg": 45, "mount": "Stack", "monopropellantKg": 240, "lengthMeters": 0.5, "category": "Control"
+  },
+  {
+    "id": "mono-M", "name": "Font Monopropellant Tank", "manufacturer": "Quiet Room Guidance", "cost": 950,
+    "description": "A tonne of monopropellant, for people who overshoot.",
+    "kind": "Structural", "top": "M", "bottom": "M", "dryMassKg": 190, "mount": "Stack", "monopropellantKg": 1000, "lengthMeters": 0.7, "category": "Control"
+  }
+]

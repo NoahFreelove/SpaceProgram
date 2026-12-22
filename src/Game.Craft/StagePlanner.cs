@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace Game.Craft;
+
+/// <summary>Ideal performance between two presses of the stage key.</summary>
+/// <param name="Index">Stage that has just fired; -1 for whatever is already burning.</param>
+/// <param name="Cost">Price of the hardware this stage leaves behind when the next one fires.</param>
+public sealed record StageStats(int Index, double StartMassKg, double EndMassKg, double FuelKg,
+    double ThrustSeaLevel, double ThrustVacuum, double TwrSeaLevel, double TwrVacuum,
+    double DeltaVSeaLevel, double DeltaVVacuum, double BurnSeconds, double Cost);
+
+/// <summary>Plays a staging sequence forward on paper. Shared by the hangar, the flight HUD and autopilots.</summary>
+public static class StagePlanner
+{
+    /// <summary>Every stage of a fuelled craft on the pad.</summary>
+    public static IReadOnlyList<StageStats> Plan(CraftAssembly craft, double gravity = 9.80665)
+    {
+        int n = craft.Blueprint.Parts.Count; var masses = new double[n];
+        for (int i = 0; i < n; i++) masses[i] = PartRules.LoadedMass(craft.DefinitionAt(i));
+        var state = craft.CreateInitialState();
+        return Plan(craft, masses, state.Tanks.Select(t => t.MassKg).ToArray(), state.Engines.Select(e => e.Armed).ToArray(), 0, gravity);
+    }
+
+    /// <param name="dryMasses">Everything but main propellant, per part.</param>
+    /// <param name="fuel">Per tank, in the assembly's tank order.</param>
+    /// <param name="armed">Per engine group.</param>
+    /// <param name="nextStage">First stage not fired yet.</param>
+    /// <param name="ambientPressure">When given, the first entry's sea-level figures use this pressure instead of 1 atm.</param>
+    internal static IReadOnlyList<StageStats> Plan(CraftAssembly craft, ReadOnlySpan<double> dryMasses, ReadOnlySpan<double> fuel, ReadOnlySpan<bool> armed,
+        int nextStage, double gravity, double ambientPressure = 1)
+    {
+        var dry = dryMasses.ToArray(); var seaFuel = fuel.ToArray(); var vacuumFuel = fuel.ToArray(); var lit = armed.ToArray();
+        int parts = dry.Length; var gone = new bool[parts]; var result = new List<StageStats>(); var stages = craft.Blueprint.Stages;
+        double cost = 0;
+        for (int s = nextStage - 1; s < stages.Count; s++)
+        {
+            if (s >= nextStage)
+            {
+                foreach (int i in Dropped(craft, stages[s], gone)) gone[i] = true;
+                foreach (string id in stages[s].DeployInstanceIds ?? []) { int i = craft.IndexOf(id); if (craft.DefinitionAt(i).Fairing is { } f) dry[i] = Math.Max(0, dry[i] - f.ShellMassKg); }
+                for (int g = 0; g < lit.Length; g++) lit[g] |= stages[s].ArmEngineGroupIds.Contains(craft.Blueprint.EngineGroups[g].Id);
+            }
+            var next = s + 1 < stages.Count ? Dropped(craft, stages[s + 1], gone) : [];
+            double shed = 0; foreach (int i in next) shed += craft.DefinitionAt(i).Cost;
+            if (s + 1 >= stages.Count) for (int i = 0; i < parts; i++) if (!gone[i]) shed += craft.DefinitionAt(i).Cost;
+            double pressure = s < nextStage ? Math.Min(1, ambientPressure) : 1, fuelBefore = Remaining(vacuumFuel);
+            double start = Mass(vacuumFuel), seaStart = Mass(seaFuel);
+            var sea = Burn(seaFuel, pressure, next); var vacuum = Burn(vacuumFuel, 0, next);
+            cost = shed; double burned = fuelBefore - Remaining(vacuumFuel);
+            if (s < nextStage && burned <= 0) continue;
+            result.Add(new(s, start, Mass(vacuumFuel), burned, sea.Thrust, vacuum.Thrust, sea.Thrust / (seaStart * gravity), vacuum.Thrust / (start * gravity), sea.DeltaV, vacuum.DeltaV, vacuum.Seconds, cost));
+        }
+        return result;
+
+        double Mass(double[] tanks) { double m = 0; for (int i = 0; i < parts; i++) if (!gone[i]) m += dry[i]; return m + Remaining(tanks); }
+        double Remaining(double[] tanks) { double m = 0; for (int t = 0; t < tanks.Length; t++) if (!gone[craft.TankParts[t]]) m += tanks[t]; return m; }
+
+        // Runs until the engines the next stage would drop are dry, or everything is when it drops none.
+        (double DeltaV, double Thrust, double Seconds) Burn(double[] tanks, double pressure, HashSet<int> dropping)
+        {
+            double mass = Mass(tanks), deltaV = 0, seconds = 0, initial = -1; var engines = craft.EngineSlots;
+            bool dropsEngines = false; foreach (var e in engines) dropsEngines |= lit[e.Group] && !gone[e.Part] && dropping.Contains(e.Part);
+            var flows = new double[tanks.Length];
+            for (int guard = 0; guard < 256; guard++)
+            {
+                double thrust = 0, flow = 0, step = double.PositiveInfinity; bool waiting = false; Array.Clear(flows);
+                foreach (var e in engines)
+                {
+                    if (!lit[e.Group] || gone[e.Part]) continue;
+                    double available = 0; foreach (int t in craft.Pool(e.Pool)) if (!gone[craft.TankParts[t]]) available += tanks[t];
+                    if (available <= 1e-9) continue;
+                    var (f, v) = CraftAssembly.Performance(craft.DefinitionAt(e.Part), pressure); thrust += f; flow += f / v; waiting |= dropping.Contains(e.Part);
+                    foreach (int t in craft.Pool(e.Pool)) if (!gone[craft.TankParts[t]]) flows[t] += f / v * tanks[t] / available;
+                }
+                if (initial < 0) initial = thrust;
+                if (flow <= 0 || (dropsEngines && !waiting)) break;
+                for (int t = 0; t < tanks.Length; t++) if (flows[t] > 0) step = Math.Min(step, tanks[t] / flows[t]);
+                double after = mass - flow * step; if (after <= 0) break;
+                deltaV += thrust / flow * Math.Log(mass / after); mass = after; seconds += step;
+                for (int t = 0; t < tanks.Length; t++) if (flows[t] > 0) { tanks[t] -= flows[t] * step; if (tanks[t] < 1e-9) tanks[t] = 0; }
+            }
+            return (deltaV, Math.Max(0, initial), seconds);
+        }
+    }
+
+    private static HashSet<int> Dropped(CraftAssembly craft, StageDefinition stage, bool[] gone)
+    {
+        var cuts = stage.SeparatorInstanceIds.Select(craft.IndexOf).ToHashSet(); var dropped = new HashSet<int>();
+        // Parents come first in part order, so one pass reaches every descendant.
+        for (int i = 0; i < gone.Length; i++) if (!gone[i] && (cuts.Contains(i) || dropped.Contains(craft.ParentOf(i)))) dropped.Add(i);
+        return dropped;
+    }
+}
