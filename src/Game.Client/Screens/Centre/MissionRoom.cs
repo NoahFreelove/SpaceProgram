@@ -333,7 +333,7 @@ internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission)
         }
         float x = min.X + side + gap, width = size.X - side - gap;
         if (_result is not null) { DrawResult(stack, canvas, new(x, min.Y), new(width, size.Y)); return; }
-        y = min.Y; int n = mission.Choices.Count; float room = size.Y - 58, height = Math.Min(190, (room - (n - 1) * 12) / n);
+        y = min.Y; int n = mission.Choices.Count; float room = size.Y - 58, height = Math.Min(190, (room - (n - 1) * 12) / n), head = n > 3 ? 23 : 30;
         for (int i = 0; i < n; i++)
         {
             var c = mission.Choices[i]; bool open = centre.Career.Campaign.IsOpen(c), on = _picked == c.Id;
@@ -345,17 +345,17 @@ internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission)
             canvas.Fill(a, b, Theme.Color(on ? new(.2f, .155f, .09f, 1)
                 : Theme.Mix(new(.075f, .108f, .158f, .8f), new(.13f, .18f, .25f, 1), glow)), 6);
             canvas.Outline(a, b, Theme.Color(on ? Theme.Accent : Theme.Mix(Theme.Line, Theme.Accent, glow * .7f)), 6, on ? 1.6f : 1);
-            var middle = a + new Vector2(28, 30);
+            var middle = a + new Vector2(28, head);
             if (open)
             {
                 canvas.Ring(middle, 8, Theme.Color(on ? Theme.Accent : Theme.Dim), 1.5f);
                 if (on) canvas.Disc(middle, 4.5f, Theme.Color(Theme.Accent));
             }
             else Marks.Draw(canvas, Mark.Lock, middle, 9, Theme.Color(Theme.Faint));
-            canvas.Text(Fonts.Number, new(a.X + 52, a.Y + 30), c.Label, Theme.Color(open ? Theme.Text : Theme.Dim), new(0, .5f));
+            canvas.Text(Fonts.Number, new(a.X + 52, a.Y + head), c.Label, Theme.Color(open ? Theme.Text : Theme.Dim), new(0, .5f));
             if (people.GetValueOrDefault(c.Speaker ?? "") is { } by)
-                canvas.Text(Fonts.Small, new(b.X - 18, a.Y + 30), by.Name, Theme.Color(Ink.Hex(by.Color)), new(1, .5f));
-            float ty = a.Y + 54;
+                canvas.Text(Fonts.Small, new(b.X - 18, a.Y + head), by.Name, Theme.Color(Ink.Hex(by.Color)), new(1, .5f));
+            float ty = a.Y + head + 24 - (n > 3 ? 5 : 0);
             foreach (string l in Fonts.Body.Wrap(open || c.Locked.Length == 0 ? c.Text : c.Locked, width - 80))
             {
                 if (ty > b.Y - 14) break;
