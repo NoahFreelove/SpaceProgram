@@ -43,11 +43,12 @@ internal static partial class CaptureScenes
     // ---- careers to look at ---------------------------------------------
 
     /// <summary>A store in a scratch folder that goes away with the process: pictures never show or touch the player's own.</summary>
-    private static CareerStore ScratchCareers()
+    private static CareerStore ScratchCareers() => new(ScratchFolder("careers"));
+    private static string ScratchFolder(string what)
     {
-        string folder = Path.Combine(Path.GetTempPath(), $"spaceprogram-careers-{Environment.ProcessId}-{Guid.NewGuid():N}");
+        string folder = Path.Combine(Path.GetTempPath(), $"spaceprogram-{what}-{Environment.ProcessId}-{Guid.NewGuid():N}");
         AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(folder, true); } catch (IOException) { } };
-        return new(folder);
+        return folder;
     }
     private static Career Fresh(GameServices s, bool told = true)
     {
