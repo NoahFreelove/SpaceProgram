@@ -39,9 +39,18 @@ public sealed partial class ScenarioEventController
             double longitude = EventScenario.Number(effect, "impactLongitude") * Math.PI / 180;
             Vec3d normal = new(Math.Cos(latitude) * Math.Cos(longitude), Math.Sin(latitude), Math.Cos(latitude) * Math.Sin(longitude));
             if (parent.Rotation is { } rotation) normal = rotation.ToParentRelative(normal, _clock.CurrentSeconds);
-            double radius = EventScenario.Number(effect, "radiusMeters");
+            double radius = EventScenario.Number(effect, "radiusMeters"), start = EventScenario.Number(effect, "startAltitude", parent.Radius);
+            if (effect.TryGetProperty("entryAngleDegrees", out _))
+            {
+                Vec3d site = new(Math.Cos(latitude) * Math.Cos(longitude), Math.Sin(latitude), Math.Cos(latitude) * Math.Sin(longitude));
+                _vessels.SpawnScenarioImpactor(EventScenario.Text(effect, "name", _states[index].Id + "-impactor"), parent,
+                    ImpactApproach.StateBefore(parent, site, EventScenario.Number(effect, "approachSpeed"), EventScenario.Number(effect, "entryAngleDegrees") * Math.PI / 180,
+                        EventScenario.Number(effect, "headingDegrees") * Math.PI / 180, start, _clock.CurrentSeconds),
+                    EventScenario.Number(effect, "massKg"), radius, EventScenario.Number(effect, "dragArea", 0));
+                SetState(index, ScenarioEventPhase.Resolved); return;
+            }
             _vessels.SpawnScenarioImpactor(EventScenario.Text(effect, "name", _states[index].Id + "-impactor"), parent,
-                new(normal * (parent.Radius + EventScenario.Number(effect, "startAltitude", parent.Radius)),
+                new(normal * (parent.Radius + start),
                     -normal * EventScenario.Number(effect, "approachSpeed")),
                 EventScenario.Number(effect, "massKg"), radius, EventScenario.Number(effect, "dragArea", 0));
         }
@@ -66,6 +75,7 @@ public sealed partial class ScenarioEventController
         _outcomeDetail = null;
         var tx = _bodies.BeginTransaction();
         var bindings = new List<(string Name, int Id)>();
+        var spent = new List<Vessel>();
         string id = _states[index].Id;
         int nextField = _bodies.NextDebrisFieldIdInternal;
         foreach (var effect in effects)
@@ -73,6 +83,21 @@ public sealed partial class ScenarioEventController
             string type = EventScenario.Text(effect, "type");
             switch (type)
             {
+                case "addCrater" when EventScenario.Text(effect, "impactor") is { Length: > 0 } rock:
+                    var struck = _system[EventScenario.Text(effect, "target")];
+                    var impactor = _vessels.Vessels.FirstOrDefault(v => v.Name == rock && v.Mode == VesselMode.Landed && ReferenceEquals(v.Parent, struck))
+                        ?? throw new KeyNotFoundException($"Impactor '{rock}' has not struck {struck.Name}.");
+                    Vec3d spot = impactor.LandedBodyFixedPosition.Normalized();
+                    tx.AddCrater(struck, effect.TryGetProperty("radiusMeters", out _)
+                        ? new Crater(spot, EventScenario.Number(effect, "radiusMeters"), EventScenario.Number(effect, "depthMeters"), EventScenario.Number(effect, "rimHeightMeters"))
+                        : CraterScaling.FromImpact(spot, impactor.MassKg, impactor.TouchdownSpeed, struck.GravitationalParameter / (struck.Radius * struck.Radius)));
+                    spent.Add(impactor); break;
+                case "nudgeBody":
+                    var pushed = _system[EventScenario.Text(effect, "target")];
+                    var before = pushed.ParentRelativeState(_clock.CurrentSeconds); Vec3d push = EventScenario.Vector(effect, "deltaV");
+                    Vec3d ahead = before.Velocity.Normalized(), across = Vec3d.Cross(before.Position, before.Velocity).Normalized();
+                    tx.SetState(pushed, new(before.Position, before.Velocity + ahead * push.X + across * push.Y + Vec3d.Cross(ahead, across) * push.Z));
+                    break;
                 case "addCrater":
                     tx.AddCrater(_system[EventScenario.Text(effect, "target")], new Crater(EventScenario.Vector(effect, "direction"), EventScenario.Number(effect, "radiusMeters"), EventScenario.Number(effect, "depthMeters"), EventScenario.Number(effect, "rimHeightMeters")));
                     break;
@@ -80,6 +105,8 @@ public sealed partial class ScenarioEventController
                     var atmosphere = effect.GetProperty("atmosphere");
                     tx.SetAtmosphere(_system[EventScenario.Text(effect, "target")], atmosphere.ValueKind == JsonValueKind.Null ? null :
                         new AtmosphereModel(EventScenario.Number(atmosphere, "seaLevelDensity"), EventScenario.Number(atmosphere, "scaleHeight"), EventScenario.Number(atmosphere, "topAltitude"), EventScenario.Text(atmosphere, "composition")));
+                    break;
+                case "removeBody" when effect.TryGetProperty("onlyIfUnbound", out var condition) && condition.GetBoolean() && Bound(_system[EventScenario.Text(effect, "target")]):
                     break;
                 case "removeBody":
                     if (effect.TryGetProperty("removeDebrisFields", out var fields))
@@ -93,8 +120,7 @@ public sealed partial class ScenarioEventController
                 case "spawnIntruder":
                     double mu = EventScenario.Number(effect, "mu");
                     double radius = EventScenario.Number(effect, "radiusMeters", 2 * (mu / 299792458) / 299792458);
-                    tx.AddBody(new BodySpec(EventScenario.Text(effect, "name"), _system[EventScenario.Text(effect, "parent")], mu, radius,
-                        new(EventScenario.Vector(effect, "position"), EventScenario.Vector(effect, "velocity"))));
+                    tx.AddBody(new BodySpec(EventScenario.Text(effect, "name"), _system[EventScenario.Text(effect, "parent")], mu, radius, IntruderState(effect)));
                     break;
                 case "formMoon":
                     var field = Field(EventScenario.Text(effect, "sourceField"));
@@ -127,6 +153,21 @@ public sealed partial class ScenarioEventController
         if (window is not null) _bodies.ResolveWindow(window, tx);
         else if (!tx.IsEmpty) _bodies.Commit(tx);
         foreach (var binding in bindings) _fieldOutputs.Add(binding.Name, binding.Id);
+        foreach (var vessel in spent) if (_vessels.Vessels.Contains(vessel)) _vessels.Remove(vessel);
+    }
+    private OrbitalState IntruderState(JsonElement effect)
+    {
+        if (!effect.TryGetProperty("encounter", out var e)) return new(EventScenario.Vector(effect, "position"), EventScenario.Vector(effect, "velocity"));
+        var (state, at) = new EncounterApproach(EventScenario.Number(e, "afterSeconds"), EventScenario.Number(e, "missDistance"), EventScenario.Number(e, "semiMajorAxis"),
+            EventScenario.Number(e, "approachAngleDegrees", 0) * Math.PI / 180, EventScenario.Number(e, "inclinationDegrees", 0) * Math.PI / 180,
+            e.TryGetProperty("phaseDegrees", out var phase) ? phase.GetDouble() * Math.PI / 180 : null).Aim(_system[EventScenario.Text(e, "body")], _clock.CurrentSeconds);
+        _outcomeDetail = $"Closest approach to {EventScenario.Text(e, "body")} at t = {at:F0} s.";
+        return state;
+    }
+    private bool Bound(CelestialBody body)
+    {
+        var state = body.ParentRelativeState(_clock.CurrentSeconds);
+        return state.Velocity.LengthSquared / 2 < body.Parent!.GravitationalParameter / state.Position.Length;
     }
     private DebrisField Field(string name) => _fieldOutputs.TryGetValue(name, out int id)
         ? _bodies.DebrisFields.FirstOrDefault(f => f.Id == id) ?? throw new KeyNotFoundException($"Field '{name}' was consumed.")
@@ -135,7 +176,8 @@ public sealed partial class ScenarioEventController
     {
         var target = _system[EventScenario.Text(effect, "target")];
         if (target.Parent is null) throw new InvalidOperationException("Root cannot be disrupted.");
-        var plan = DisruptionPlanner.PlanRing(target, checked((int)EventScenario.Number(effect, "debrisParticles")), Seed(effect, eventId), EventScenario.Number(effect, "bandHalfWidthFraction", .3), _clock.CurrentSeconds);
+        var plan = DisruptionPlanner.PlanRing(target, checked((int)EventScenario.Number(effect, "debrisParticles")), Seed(effect, eventId), EventScenario.Number(effect, "bandHalfWidthFraction", .3), _clock.CurrentSeconds,
+            effect.TryGetProperty("settled", out var settled) && settled.GetBoolean());
         var source = target.ParentRelativeState(_clock.CurrentSeconds);
         var fragments = effect.GetProperty("fragments");
         int count = fragments.ValueKind == JsonValueKind.Array ? fragments.GetArrayLength() : fragments.GetInt32();

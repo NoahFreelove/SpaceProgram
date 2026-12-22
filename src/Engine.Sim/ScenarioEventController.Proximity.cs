@@ -34,7 +34,16 @@ public sealed partial class ScenarioEventController
                 if (type == "onProximity")
                 {
                     var a = BodyOrNull(EventScenario.Text(trigger, "bodyA")); var b = BodyOrNull(EventScenario.Text(trigger, "bodyB"));
-                    if (a is not null && b is not null)
+                    if (a is not null && b is not null && (InWindow(a) || InWindow(b)))
+                    {
+                        double bend = AccelerationBound(a) + AccelerationBound(b), distance = EventScenario.Number(trigger, "distanceMeters");
+                        due = EntryTick(time => a.AbsolutePosition(time) - b.AbsolutePosition(time), 0, distance, end, (time, half) =>
+                        {
+                            OrbitalState p = a.AbsoluteState(time), q = b.AbsoluteState(time);
+                            return (p.Position - q.Position).Length - (p.Velocity - q.Velocity).Length * half - bend * half * half / 2 > distance;
+                        });
+                    }
+                    else if (a is not null && b is not null)
                         due = EntryTick(time => a.AbsolutePosition(time) - b.AbsolutePosition(time),
                             SpeedBound(a, end) + SpeedBound(b, end), EventScenario.Number(trigger, "distanceMeters"), end);
                 }
@@ -69,6 +78,18 @@ public sealed partial class ScenarioEventController
         }
         _segments.Clear();
     }
+    private bool InWindow(CelestialBody body) => _bodies.NBodyWindows.Any(w => w.Contains(body));
+    /// <summary>No path of this body can curve harder than this. Inside a window the speed alone is a useless
+    /// bound: allowing for the worst acceleration over hours, it says anything could be anywhere.</summary>
+    private double AccelerationBound(CelestialBody body)
+    {
+        if (body.Parent is null) return 0;
+        if (!InWindow(body)) { double nearest = body.Orbit!.Value.PeriapsisRadius; return body.Parent.GravitationalParameter / nearest / nearest + AccelerationBound(body.Parent); }
+        double sum = 0;
+        foreach (var other in _system.Bodies)
+            if (!ReferenceEquals(body, other)) { double contact = body.Radius + other.Radius; sum += other.GravitationalParameter / contact / contact; }
+        return sum;
+    }
     private double SpeedBound(CelestialBody body, long end)
     {
         if (body.Parent is null) return 0;
@@ -83,7 +104,7 @@ public sealed partial class ScenarioEventController
         return OrbitSpeed(body.Orbit!.Value) + SpeedBound(body.Parent, end);
     }
     private static double OrbitSpeed(OrbitalElements orbit) => Math.Sqrt(orbit.GravitationalParameter * (2 / orbit.PeriapsisRadius - 1 / orbit.SemiMajorAxis));
-    private long? EntryTick(Func<double, Vec3d> relative, double speed, double radius, long end)
+    private long? EntryTick(Func<double, Vec3d> relative, double speed, double radius, long end, Func<double, double, bool>? outOfReach = null)
     {
         int work = 0;
         long? best = null;
@@ -94,8 +115,7 @@ public sealed partial class ScenarioEventController
             if (best is { } known && ToTick(lo) >= known) return;
             if (++work > 65536 || depth > 60) throw new InvalidOperationException("event-proximity-work-limit: uncertain interval requires smaller advance.");
             double mid = lo + (hi - lo) * .5;
-            double distance = relative(mid).Length;
-            if (distance - speed * (hi - lo) * .5 > radius) return;
+            if (outOfReach is not null ? outOfReach(mid, (hi - lo) * .5) : relative(mid).Length - speed * (hi - lo) * .5 > radius) return;
             Sample(lo); Sample(mid); Sample(hi);
             void Sample(double time)
             {

@@ -1,0 +1,42 @@
+{
+  "id": "ring-maker",
+  "name": "Ring Maker",
+  "world": "sol",
+  "description": "Morsel, Goliath's innermost moon, comes apart. Two fragments survive among a ring of its own rubble.",
+  "events": [
+    {
+      "id": "morsel-breaks",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 216000
+      },
+      "effects": [
+        {
+          "type": "disrupt",
+          "target": "Morsel",
+          "fragments": [
+            {
+              "name": "Crumb",
+              "fraction": 0.18,
+              "direction": [1, 0, 0.2]
+            },
+            {
+              "name": "Shard",
+              "fraction": 0.07,
+              "direction": [-0.6, 0, -0.8]
+            }
+          ],
+          "debrisParticles": 1000,
+          "seed": 7,
+          "bandHalfWidthFraction": 0.3
+        }
+      ]
+    }
+  ],
+  "headlines": {
+    "morsel-breaks": {
+      "text": "Goliath has pulled Morsel apart. In its place: two fragments, and the beginnings of a ring.",
+      "stopWarp": true
+    }
+  }
+}

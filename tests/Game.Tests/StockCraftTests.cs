@@ -33,7 +33,7 @@ public class StockCraftTests
     public void FireflySeesSpaceAndComesHome()
     {
         var (f, pilot, log) = Launch("firefly"); pilot.Loft(); Assert.True(pilot.Descend()); Assert.True(pilot.MaxAltitude > 100000, $"{pilot.MaxAltitude}");
-        Unharmed(f); Assert.Contains(log, e => e.Kind == FlightEventKind.LeftAtmosphere); Assert.True(log.Last(e => e.Kind == FlightEventKind.Touchdown).Magnitude < 8);
+        Unharmed(f); Assert.Contains(log, e => e.Kind == FlightEventKind.LeftAtmosphere); Assert.True(log.Last(Arrival).Magnitude < 8);
     }
 
     [Theory]
@@ -51,8 +51,11 @@ public class StockCraftTests
     public void CrewedCapsulesGoRoundAndComeBackWhole(string id)
     {
         var (f, pilot, log) = Launch(id); Assert.True(pilot.Ascend()); Assert.True(pilot.Return()); Unharmed(f);
-        Assert.True(pilot.MaxG < 12, $"{pilot.MaxG} g"); Assert.True(log.Last(e => e.Kind == FlightEventKind.Touchdown).Magnitude < 8);
+        Assert.True(pilot.MaxG < 12, $"{pilot.MaxG} g"); Assert.True(log.Last(Arrival).Magnitude < 8);
     }
+
+    /// <summary>Most of Terra is sea, so where a capsule comes down is a matter of timing.</summary>
+    private static bool Arrival(FlightEvent e) => e.Kind is FlightEventKind.Touchdown or FlightEventKind.Splashdown;
 
     [Fact]
     public void LunarFerryLandsOnLunaAndBringsItsCapsuleHome()
@@ -63,7 +66,7 @@ public class StockCraftTests
         Assert.True(pilot.LeaveSurface(), "ascent"); Assert.True(pilot.ComeHome("Terra", 28000), "return");
         while (f.Active.Loadout.RemainingStages.FirstOrDefault() is { DeployInstanceIds: null }) { f.Stage(); for (int i = 0; i < 100; i++) pilot.Tick(); }
         Assert.True(pilot.Descend(60000), "re-entry"); Assert.Equal("Terra", f.Telemetry.BodyName); Unharmed(f);
-        Assert.Equal(["Luna", "Terra"], log.Where(e => e.Kind == FlightEventKind.Touchdown && !e.Subject.Contains("debris")).Select(e => e.Data));
+        Assert.Equal(["Luna", "Terra"], log.Where(e => Arrival(e) && !e.Subject.Contains("debris")).Select(e => e.Data));
     }
 
     [Fact]
@@ -71,7 +74,7 @@ public class StockCraftTests
     {
         var (f, pilot, _) = Launch("long-letter"); Assert.True(pilot.Ascend(97000)); f.ToggleSolarPanels();
         Assert.True(pilot.Burn(SasMode.Prograde, () => f.Telemetry.Orbit is { Elements.Eccentricity: > 1.2 })); Assert.True(pilot.Coast(() => f.Telemetry.BodyName == "Sun", 100000));
-        var orbit = f.Telemetry.Orbit!; Assert.True(orbit.ApoapsisAltitude > 1.6e11 || orbit.PeriapsisAltitude < 1.35e11, $"{orbit.PeriapsisAltitude:N0} x {orbit.ApoapsisAltitude:N0}");
+        var orbit = f.Telemetry.Orbit!; Assert.True(orbit.ApoapsisAltitude > 1.5e10 || orbit.PeriapsisAltitude < 1.2e10, $"{orbit.PeriapsisAltitude:N0} x {orbit.ApoapsisAltitude:N0}");
         Assert.True(f.Telemetry.TotalDeltaV > 1000, $"{f.Telemetry.TotalDeltaV:N0} m/s left"); Unharmed(f);
         pilot.Coast(() => f.Clock.CurrentSeconds > 100 * 86400, 1000000); f.Tick(); Assert.True(f.Telemetry.HasControl); Assert.True(f.Telemetry.Connected); Assert.True(f.Telemetry.ChargeJoules > 0);
     }

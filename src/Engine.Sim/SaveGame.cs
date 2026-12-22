@@ -1042,10 +1042,11 @@ public static class SaveGame
     // Field names mirror the StarSystem JSON schema: the save's system
     // block round-trips through StarSystem.LoadFromJson on load.
     private sealed record TerrainDto(
-        int Seed, double Amplitude, double FeatureScale, int Octaves)
+        int Seed, double Amplitude, double FeatureScale, int Octaves,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TerrainShape? Shape = null)
     {
         public static TerrainDto From(in TerrainModel t) => new(
-            t.Seed, t.AmplitudeMeters, t.FeatureScale, t.Octaves);
+            t.Seed, t.AmplitudeMeters, t.FeatureScale, t.Octaves, t.Shape);
     }
 
     private sealed record VesselDto(

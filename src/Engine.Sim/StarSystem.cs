@@ -20,6 +20,9 @@ namespace Engine.Sim;
 ///   "rotation": { "period":, "epochAngle":, "axis": [x,y,z], "epoch": },
 ///   "atmosphere": { "seaLevelDensity":, "scaleHeight":, "topAltitude":,
 ///                   "composition": "..." },
+///   "terrain": { "seed":, "amplitude":, "featureScale":, "octaves":,
+///                "shape": { ... optional geology, see TerrainShape ... } },
+///   "seaLevel": ...,
 ///   "children": [ { "name": "...", "mu": ..., "radius": ...,
 ///                   "orbit": { "a":, "e":, "i":, "raan":, "argPe":,
 ///                              "meanAnomalyAtEpoch":, "epoch": },
@@ -187,9 +190,7 @@ public sealed class StarSystem
         (AtmosphereModel? atmosphere, IReadOnlyList<AtmosphereSpecies>? atmosphereSpecies) =
             BuildAtmosphere(dto);
 
-        TerrainModel? terrain = dto.Terrain is { } ter
-            ? new TerrainModel(ter.Seed, ter.Amplitude, ter.FeatureScale, ter.Octaves)
-            : null;
+        TerrainModel? terrain = dto.Terrain?.ToModel(dto.Radius);
 
         var body = new CelestialBody(
             dto.Name, dto.Mu, dto.Radius, parent, orbit, rotation, atmosphere,
@@ -294,11 +295,20 @@ public sealed class StarSystem
         double? PhysicsAltitude,
         BodyDto[]? Children);
 
+    /// <summary><see cref="Shape"/> replaces the plain fractal, so featureScale and octaves may be
+    /// omitted with it; its lengths refer to the body's own radius unless the file says otherwise.</summary>
     internal sealed record TerrainDto(
         int Seed,
         double Amplitude,
         double FeatureScale,
-        int Octaves);
+        int Octaves,
+        TerrainShape? Shape = null)
+    {
+        internal TerrainModel ToModel(double radius) => new(Seed, Amplitude,
+            Shape is not null && FeatureScale == 0 ? 1 : FeatureScale, Shape is not null && Octaves == 0 ? 1 : Octaves)
+        { Shape = Shape is { ReferenceRadius: 0 } ? Shape with { ReferenceRadius = radius } : Shape };
+        internal static TerrainDto From(in TerrainModel t) => new(t.Seed, t.AmplitudeMeters, t.FeatureScale, t.Octaves, t.Shape);
+    }
 
     internal sealed record RotationDto(
         double Period,

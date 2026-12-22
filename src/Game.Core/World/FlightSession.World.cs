@@ -1,0 +1,69 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Nodes;
+using Engine.Sim;
+
+namespace Game.Core.Flight;
+
+/// <summary>The flight session's side of the living universe: joining event sets, story flags and news.</summary>
+public sealed partial class FlightSession
+{
+    private ScenarioEventController? _heard;
+    private readonly Queue<ScenarioEventState> _news = new();
+    private Dictionary<string, (WorldHeadline? Headline, bool Impact)> _authored = [];
+
+    /// <summary>Adds an authored set to this world; its dates count from now unless given a start
+    /// (or from the next local day, for a set that asks for it). Adding a set
+    /// twice is refused, because event ids are unique in a world.</summary>
+    /// <exception cref="InvalidOperationException">An n-body encounter is under way; try again after it.</exception>
+    public void AddEvents(string eventSetId, double? startSeconds = null)
+    {
+        var set = Content.Get<WorldEventSet>("events", eventSetId);
+        if (set.World is { } world && world != World.Id) throw new InvalidDataException($"Event set '{eventSetId}' belongs to the '{world}' system.");
+        set.Validate();
+        Bodies.AddEvents(set.Build(System, startSeconds ?? set.StartFor(System[World.Site().Body], Clock.CurrentSeconds))); ListenForWorldEvents();
+    }
+
+    /// <summary>True once <see cref="AddEvents"/> has brought this set into the world, saves included.</summary>
+    public bool HasEvents(string eventSetId) => Bodies.Events is { } events
+        && Content.Get<WorldEventSet>("events", eventSetId).Events.OfType<JsonObject>().All(e => events.States.Any(s => s.Id == (string?)e["id"]));
+
+    /// <summary>Tells authored events that something happened in the campaign (<c>onFlag</c>, <c>unlessFlag</c>).</summary>
+    public void RaiseStoryFlag(string flag) =>
+        (Bodies.Events ?? throw new InvalidOperationException("No events are installed to hear a flag.")).SetFlag(flag);
+
+    private void ListenForWorldEvents()
+    {
+        if (Bodies.Events is not { } events) return;
+        _authored = Content.All<WorldEventSet>("events").SelectMany(set => set.Events.OfType<JsonObject>().Select(e => (Id: (string?)e["id"] ?? "", Set: set, Json: e)))
+            .GroupBy(e => e.Id).ToDictionary(g => g.Key, g => (g.First().Set.Headlines?.GetValueOrDefault(g.Key),
+                (g.First().Json["effects"] as JsonArray ?? []).OfType<JsonObject>().Any(f => (string?)f["type"] == "addCrater")));
+        if (ReferenceEquals(_heard, events)) return;
+        _heard = events; events.StateChanged += _news.Enqueue;
+    }
+
+    /// <summary>Announces what the last advance brought. Called after the step, when the world may be changed.</summary>
+    private void ReportWorldEvents()
+    {
+        while (_news.TryDequeue(out var state))
+        {
+            var (headline, impact) = _authored.GetValueOrDefault(state.Id);
+            if (state.Phase is ScenarioEventPhase.Resolved && state.StartedTick != state.FinishedTick) ReleaseCoasting();
+            if (headline is null || state.Phase is not (ScenarioEventPhase.Running or ScenarioEventPhase.Resolved)
+                || state.Phase == ScenarioEventPhase.Resolved && state.StartedTick != state.FinishedTick) continue;
+            if (headline.StopWarp) RequestedWarp = 1;
+            Raise(impact ? FlightEventKind.BodyImpact : FlightEventKind.WorldEvent, state.Id, headline.Text);
+        }
+    }
+
+    /// <summary>An encounter integrates every craft in flight. Afterwards those that can coast go back to
+    /// rails; otherwise one forgotten probe would hold the whole world to the physics warp limit.</summary>
+    private void ReleaseCoasting()
+    {
+        foreach (var vessel in Controller.Vessels.Where(v => v.Mode == VesselMode.Physics && v.Name != Active.VesselName).ToArray())
+            try { Controller.SwitchToRails(vessel); }
+            catch (InvalidOperationException) { }   // still falling, burning or in air: it is where it belongs
+    }
+}

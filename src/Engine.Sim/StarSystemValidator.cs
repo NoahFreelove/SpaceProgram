@@ -153,7 +153,7 @@ internal static class StarSystemValidator
         double? ownSoi = isRoot
             ? double.PositiveInfinity
             : muValid && ctx.Mu is { } parentMu && orbitDomainValid && orbitClosed
-                ? CelestialBody.LaplaceSoiRadius(dto.Orbit!.A, dto.Mu, parentMu)
+                ? CelestialBody.SoiRadiusFor(dto.Orbit!.A, dto.Orbit.E, dto.Mu, parentMu, ctx.SoiRadius is double.PositiveInfinity)
                 : null;
 
         // !IsPositiveInfinity keeps this from ever firing against the root's
@@ -386,8 +386,12 @@ internal static class StarSystemValidator
                     $"rotation axis has {rot.Axis.Length} components; it needs exactly 3 (or omit for +Y)"));
         }
 
-        if (dto.Terrain is { } ter)
+        if (dto.Terrain is { Shape: { } shape } shaped && (shaped.ToModel(dto.Radius).Shape ?? shape).Problems(shaped.Amplitude) is { Count: > 0 } problems)
+            foreach (string problem in problems)
+                issues.Add(new(ValidationSeverity.Error, path, "terrain-invalid", "terrain shape: " + problem));
+        if (dto.Terrain?.ToModel(dto.Radius) is { } model)
         {
+            var ter = StarSystem.TerrainDto.From(model);
             bool amplitudeValid = double.IsFinite(ter.Amplitude) && ter.Amplitude > 0.0;
             bool featureScaleValid = double.IsFinite(ter.FeatureScale) && ter.FeatureScale > 0.0
                 && ter.FeatureScale <= Math.PI;
@@ -410,6 +414,12 @@ internal static class StarSystemValidator
             else if (atmosphereTop is { } terrainTop && ter.Amplitude >= terrainTop)
                 issues.Add(new(ValidationSeverity.Error, path, "terrain-invalid",
                     $"terrain amplitude {ter.Amplitude} m must stay below the atmosphere top {terrainTop} m"));
+            // Where there is air the check above is the stricter one.
+            else if (atmosphereTop is null && radiusValid &&
+                     ter.Amplitude >= (dto.PhysicsAltitude ?? CelestialBody.DefaultPhysicsAltitudeFraction * dto.Radius))
+                issues.Add(new(ValidationSeverity.Warning, path, "terrain-above-physics-altitude",
+                    $"terrain amplitude {ter.Amplitude} m reaches the physics altitude; vessels on rails could pass " +
+                    "through mountains and no crater can form here. Raise physicsAltitude"));
         }
 
         if (dto.SeaLevel is { } sea)
