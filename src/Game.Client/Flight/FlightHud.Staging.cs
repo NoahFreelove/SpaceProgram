@@ -16,10 +16,10 @@ internal sealed partial class FlightHud
     private const float StackWidth = 212, CurrentHeight = 62, PressHeight = 34, StackGap = 5, StageButton = 30;
 
     /// <summary>Returns the top edge.</summary>
-    private float DrawStages(FlightSession session, FlightTelemetry t, float ceiling)
+    private float DrawStages(FlightSession session, FlightTelemetry t, float ceiling, int least)
     {
         var stages = session.Stages; int presses = stages.Count - 1; const float frame = 34 + CurrentHeight + StackGap + StageButton + 8;
-        int room = (int)((_screen.Y - Margin - ceiling - frame) / (PressHeight + StackGap)), shown = Math.Min(presses, Math.Max(1, room));
+        int room = (int)((_screen.Y - Margin - ceiling - frame) / (PressHeight + StackGap)), shown = least == 0 ? 0 : Math.Min(presses, Math.Max(least, room));
         float height = frame + shown * (PressHeight + StackGap); var min = new Vector2(Margin, _screen.Y - Margin - height);
         var canvas = Kit.BeginPanel("stages", min, new(StackWidth, height), presses > shown ? $"Staging · {presses - shown} more" : "Staging");
         float y = min.Y + 32;

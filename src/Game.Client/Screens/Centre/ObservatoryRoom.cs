@@ -114,7 +114,7 @@ internal sealed class ObservatoryRoom : Room
 
     private VesselRecord? Craft => Campaign.State.Vessels.GetValueOrDefault(_craft ?? "") ?? Campaign.State.Vessels.Values.FirstOrDefault();
     private static string WhereIs(VesselRecord v) =>
-        v.Landed ? $"On the ground on {v.Body}" : v.Orbit is { IsHyperbolic: true } ? $"Leaving {v.Body}" : $"In orbit around {v.Body}";
+        v.DockedTo is { } host ? $"Docked to {host}, {(v.Landed ? "on" : "around")} {v.Body}" : v.Landed ? $"On the ground on {v.Body}" : v.Orbit is { IsHyperbolic: true } ? $"Leaving {v.Body}" : $"In orbit around {v.Body}";
 
     private void ListCraft(Vector2 min, Vector2 size)
     {

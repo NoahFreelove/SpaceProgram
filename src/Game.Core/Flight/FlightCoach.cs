@@ -25,6 +25,8 @@ public enum CoachCue
     /// <summary>Falling with a packed parachute that would tear if opened now.</summary>
     TooFastForParachute,
     ParachuteSafe, ParachuteOpen,
+    /// <summary>A burn is planned and there is somewhere to go.</summary>
+    CourseSet,
 }
 
 /// <summary>One lesson from the <c>hints</c> category. Lower order wins when several apply.</summary>
@@ -71,6 +73,7 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
             CoachCue.ThrottleOpen => t.Throttle > .5, CoachCue.ThrottleClosed => t.Throttle <= 0,
             CoachCue.StageEmpty => flying && flight.StageSpent, CoachCue.Staged => _staged,
             CoachCue.Warping => flight.RequestedWarp > 1, CoachCue.MapOpen => mapOpen, CoachCue.BurnPlanned => flight.Plan.Next is not null,
+            CoachCue.CourseSet => flight.Plan.Next is not null && flight.Target is not null,
             _ => flying && InFlight(cue, flight, t, mapOpen),
         };
     }

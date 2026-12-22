@@ -106,6 +106,23 @@ internal static partial class CaptureScenes
         ("thermometer", Shape("Science", PartSize.XS, .3, .06, detail: "temperature")), ("barometer", Shape("Science", PartSize.XS, .25, .12, detail: "pressure")), ("camera", Shape("Science", PartSize.XS, .35, .3, detail: "imaging")), ("magnetometer", Shape("Science", PartSize.XS, .3, 1.4, .2, "magnetic-field")), ("seismometer", Shape("Science", PartSize.XS, .4, .35, detail: "seismic")), ("spectrometer", Shape("Science", PartSize.XS, .4, .3, detail: "composition")), ("sample kit", Shape("Science", PartSize.XS, .45, .25, detail: "surface-sample")),
     ];
 
+    /// <summary>The docking ports, face on above and from the side below, each filling its own cell.</summary>
+    private static StudioScreen Ports(GameServices services)
+    {
+        var ports = services.Parts.Parts.Where(p => p.Docking is not null).OrderBy(p => p.Top).ToArray(); double wide = ports.Length * 1.3;
+        return new(services, Look(new(0, 0, wide * 9 / 16 / 2 / Math.Tan(14 * Math.PI / 180) + 1.4), Vec3d.Zero, 28), new(.075f, .082f, .092f), studio =>
+        {
+            for (int i = 0; i < ports.Length; i++)
+                for (int row = 0; row < 2; row++)
+                {
+                    double scale = 1 / (2 * PartDimensions.Radius(ports[i])); bool side = PartDimensions.IsSurfacePart(ports[i]);
+                    QuatD face = side ? QuatD.FromAxisAngle(Vec3d.UnitY, -Math.PI / 2 + (row == 0 ? .3 : 1.25)) : QuatD.FromAxisAngle(Vec3d.UnitX, row == 0 ? 1.15 : .22) * QuatD.FromAxisAngle(Vec3d.UnitY, -.3);
+                    Vec3d at = new((i - (ports.Length - 1) / 2.0) * 1.3, row == 0 ? .55 : -.6, 0), middle = new(0, PartDimensions.Height(ports[i]) / 2, 0);
+                    studio.Craft.DrawPart(ports[i], new WorldTransform(at - face.Rotate(middle) * scale, face, scale), new PartPresentation(0)); if (row == 1) studio.Label(at - Vec3d.UnitY * .6, ports[i].Name);
+                }
+        });
+    }
+
     /// <summary>The stock fleet, side by side.</summary>
     private static StudioScreen Fleet(GameServices services, params string[] only)
     {
@@ -174,6 +191,7 @@ internal static partial class CaptureScenes
         yield return new("sheet-recovery", s => Sheet(s, RecoverySheet, 7, 0, 1), Frames: 3);
         yield return new("sheet-opening", s => Sheet(s, RecoverySheet, 7, .3, .6), Frames: 3);
         yield return new("sheet-control", s => Sheet(s, ControlSheet, 7, 0), Frames: 3);
+        yield return new("sheet-docking", Ports, Frames: 3);
         yield return new("sheet-instruments", s => Sheet(s, InstrumentSheet, 8, 0, 1), Frames: 3);
         yield return new("sheet-catalogue", s => Sheet(s, s.Parts.Parts.Select(p => (p.Id, PartShape.Of(p))).ToArray(), 14, 0), Frames: 3);
         yield return new("plumes", Plumes, Frames: 30);

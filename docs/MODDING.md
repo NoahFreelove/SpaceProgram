@@ -276,11 +276,11 @@ Required: `id`, `name`, `kind`, `top` and `bottom` (`XS` 0.625 m, `S` 1.25 m, `M
 | `Tank` | `fuelKg` |
 | `Engine` | `role` (`Starter`, `Vacuum`, `HeavyLift`), `thrustNewtons`, `exhaustVelocity` |
 | `SolidBooster` | `fuelKg`, `thrustNewtons`, `exhaustVelocity` |
-| `Parachute`, `Fins`, `Fairing`, `LandingLeg` | `parachute`, `fin`, `fairing`, `leg` |
+| `Parachute`, `Fins`, `Fairing`, `LandingLeg`, `DockingPort` | `parachute`, `fin`, `fairing`, `leg`, `docking` |
 | `Decoupler`, `RadialDecoupler`, `Adapter`, `LandingGear`, `NoseCone`, `HeatShield`, `Rcs`, `ReactionWheel`, `Battery`, `SolarPanel`, `Light`, `Antenna`, `Science`, `Structural` | nothing; the matching block is what makes it work |
 
 `kind` decides what the part looks like and where it goes. The blocks below decide what it does, and
-apart from `command`, any part may have any of them.
+apart from `command` and `docking`, any part may have any of them.
 
 | Property | Meaning |
 | --- | --- |
@@ -301,6 +301,7 @@ apart from `command`, any part may have any of them.
 | `light`, `antenna` | `rangeMeters`, `watts`; a light also `color` |
 | `science` | `experiment`, `watts`, `singleUse` |
 | `leg` | `reachMeters`, `dropMeters` |
+| `docking` | `reachMeters`, how near the faces must come; `captureSpeed` in m/s, 0.6 if you leave it out. Ports hold on to ports of the same size. In a stack the free end is the door, on a side it faces outwards |
 | `fairing` | `lengthMeters`, `shellMassKg`, `radiusMeters` |
 
 ```json
@@ -877,6 +878,8 @@ In flight, and for `event` objectives:
 - The craft: `ignition`, `shutdown`, `flameout`, `stageActivated`, `stageSeparated`,
   `fairingJettisoned`, `maneuverComplete`, `gearDeployed`, `gearRetracted`, `panelsDeployed`,
   `panelsRetracted`, `parachuteDeployed`, `touchdown`, `splashdown`
+- Company: `portsCaught`, `docked`, `undocked`, `collision` (the other craft), `storesMoved`
+  (`propellant` or `monopropellant`; one per pumping, when it stops)
 - Trouble: `lowFuel`, `highG`, `tumbling`, `overheating`, `overstressed`, `chuteTorn`, `powerLost`,
   `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`
 - The job: `science` (experiment), `objectiveMet`, `objectiveFailed`, `objectivesComplete` (mission)
@@ -884,7 +887,8 @@ In flight, and for `event` objectives:
   the office when nobody is flying; `missionSeconds` is then 0
 
 `magnitude` in `min` and `max` is the size of what happened: metres per second for a landing, g for
-`highG`, the number of the objective for `objectiveMet`, counting from 0, and crowns for `yearEnding`
+`highG`, kilograms for `storesMoved`,
+the number of the objective for `objectiveMet`, counting from 0, and crowns for `yearEnding`
 and `yearEnd`.
 
 ### Quantities

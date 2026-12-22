@@ -75,6 +75,29 @@
     "estimate": { "deltaV": 6700, "crew": 1, "hint": "Getting off Luna takes about 650 m/s and coming home another 300, so work out the ascent first and build downwards from there. The sample kit is in the parts list (F). The stock craft Lunar Ferry has made the trip." }
   },
   {
+    "id": "a-cup-of-sugar", "title": "A Cup of Sugar", "kind": "Program", "act": 2, "order": 55, "giver": "varga",
+    "requires": { "missions": ["cass-down-there"] },
+    "summary": "Join two craft in orbit and pump something across.",
+    "briefing": [
+      "I have made a door. It is the best door I have made. There is one difficulty, which is that a door needs a room on the other side, and up there we do not have one.",
+      "So we send two. The first is a cupboard: tanks, a door, nobody home. The second one goes up after it, knocks politely, and borrows something. My mother did this with sugar for forty years and never once gave it back.",
+      "Slowly at the end, please. Slower than that. The latches take sixty centimetres a second, and if you arrive at six metres a second you will have made one very flat craft."
+    ],
+    "debrief": [
+      "They held. Forty clamps, and all forty went home, and I heard every one, because Okafor turned the loop up and pretended she had leaned on it.",
+      "Do you understand what this is? We can send up half a ship today and the other half on Thursday. I have already drawn something unreasonable."
+    ],
+    "acrossFlights": true,
+    "advance": { "funds": 18000 }, "reward": { "funds": 38000, "science": 45, "reputation": 12 },
+    "objectives": [
+      { "type": "sequence", "text": "Knock, and borrow something", "of": [
+        { "type": "event", "name": "docked", "body": "Terra", "text": "Dock two craft in orbit of Terra" },
+        { "type": "event", "name": "storesMoved", "body": "Terra", "text": "Pump propellant or gas from one to the other" } ] }
+    ],
+    "bonus": [ { "objective": { "type": "sequence", "of": [ { "type": "event", "name": "undocked" }, { "type": "return" } ], "text": "Let go and come home" }, "reward": { "funds": 6000, "reputation": 3 } } ],
+    "estimate": { "deltaV": 3900, "crew": 1, "hint": "Docking ports come with First Handshake. The stock craft Pantry goes up first and stays; Calling Card pays the visit, with a seat, a door and thrusters. On the map, pick the other craft under Plan a trip and take the burns it suggests. For the last hundred metres turn the thrusters on (R), face the port, and follow the instrument at the bottom right." }
+  },
+  {
     "id": "weather-station", "title": "Weather Station", "kind": "Story", "act": 2, "order": 60, "giver": "halloran",
     "requires": { "missions": ["the-long-look"] },
     "summary": "Park a lookout high above Terra and count what comes in.",

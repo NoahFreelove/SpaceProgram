@@ -61,8 +61,10 @@ public sealed partial class FlightSession
 
     /// <summary>Carries out a planned split. Every piece keeps its place, attitude and motion, plus a small push from
     /// the joint. The piece rooted at <paramref name="vanish"/>, if any, is lost altogether.</summary>
-    private void Split(FlightCraft craft, SeparationPlan plan, string? vanish)
+    /// <param name="gently">Without the push, and ready to touch again soon: ports letting go.</param>
+    private void Split(FlightCraft craft, SeparationPlan plan, string? vanish, bool gently = false)
     {
+        StopTransfer();
         var ship = craft.Vessel; var old = craft.Loadout; double time = Clock.CurrentSeconds;
         if (ship.Mode != VesselMode.Physics) Controller.SwitchToPhysics(ship);
         Quiet(craft); if (ship.Thrusters.Count > 0) Controller.SetThrusters(ship, []);
@@ -74,12 +76,15 @@ public sealed partial class FlightSession
             double mass = new CraftLoadout(gone.Blueprint, gone.State, StatusOf(gone)).MassKg; total -= mass;
             Controller.SetMassProperties(ship, total);
         }
+        var parted = new List<FlightCraft> { craft };
         foreach (var piece in pieces)
         {
             var section = new CraftLoadout(piece.Blueprint, piece.State, StatusOf(piece)); var mass = section.Mass();
             if (mass.MassKg >= ship.MassKg) continue;
-            double kick = piece.OutwardDirection.Y < -.5 || piece.OutwardDirection.Y > .5 ? 1.5 : 2.5;
-            string name = Enumerable.Range(1, 100000).Select(n => $"{craft.VesselName} {(piece.HasCommand ? "probe" : "debris")} {n}").First(n => Controller.Vessels.All(v => v.Name != n));
+            double kick = gently ? 0 : piece.OutwardDirection.Y < -.5 || piece.OutwardDirection.Y > .5 ? 1.5 : 2.5;
+            // A craft that was docked takes its own name along.
+            string? own = piece.Name is { } known && Controller.Vessels.All(v => v.Name != known) && plan.Components[0].Name != known ? known : null;
+            string name = own ?? Enumerable.Range(1, 100000).Select(n => $"{craft.VesselName} {(piece.HasCommand ? "probe" : "debris")} {n}").First(n => Controller.Vessels.All(v => v.Name != n));
             // The push is shared: heavy pieces hardly notice it.
             Vec3d push = orientation.Rotate(piece.OutwardDirection) * (kick * Math.Min(1, 2 * (1 - mass.MassKg / total)));
             var vessel = Controller.Separate(ship, name, mass.MassKg, push, section.DragArea, section.NominalExhaustVelocity, mass);
@@ -87,7 +92,7 @@ public sealed partial class FlightSession
             Controller.SetAttitude(vessel, (orientation * piece.FrameOrientation).Normalized(), piece.FrameOrientation.Conjugate().Rotate(spin));
             var part = new FlightCraft(name, section, !piece.HasCommand) { Vessel = vessel, GearDeployed = section.HasLandingGear && craft.GearDeployed, WasInAir = craft.WasInAir, ReachedOrbit = craft.ReachedOrbit, SunDirection = craft.SunDirection, Sunlight = craft.Sunlight };
             Controller.SetGroundContactPoints(vessel, section.ContactPoints(part.GearDeployed));
-            part.HasControl = Controllable(section); _crafts.Add(part); Shape(part, 0);
+            part.HasControl = Controllable(section); foreach (var other in parted) Untangle(other, part, StagingClearance); parted.Add(part); _crafts.Add(part); Shape(part, 0);
         }
         var kept = plan.Components[0]; craft.Loadout = new(kept.Blueprint, kept.State, StatusOf(kept));
         var properties = craft.Loadout.Mass();
@@ -146,6 +151,7 @@ public sealed partial class FlightSession
             var craft = _crafts[n]; if (craft == Active) continue;
             if (craft.Vessel.Mode == VesselMode.Landed) { if (!craft.Settled && dt < 1) Settle(craft, dt); continue; }
             if (craft.Vessel.Mode != VesselMode.Physics) { Cool(craft, dt); continue; }
+            KeepStill(craft, dt);
             Shape(craft, dt); var flow = FlowPast(craft.Vessel); Canopies(craft, flow, dt);
             if (Heat(craft.Loadout, flow, Math.Min(dt, 1)) < 0) continue;
             if (craft.IsDebris) { Forget(craft, $"{craft.VesselName} burned up"); continue; }
@@ -184,7 +190,7 @@ public sealed partial class FlightSession
         Raise(FlightEventKind.DebrisRemoved, craft.VesselName, message, craft.Vessel.MassKg);
         Drop(craft);
     }
-    private void Drop(FlightCraft craft) { if (Target == craft.VesselName) Target = null; Controller.Remove(craft.Vessel); _crafts.Remove(craft); }
+    private void Drop(FlightCraft craft) { if (Target == craft.VesselName) SelectTarget(null); _company.RemoveAll(c => c.A == craft.VesselName || c.B == craft.VesselName); Controller.Remove(craft.Vessel); _crafts.Remove(craft); }
 
     /// <summary>Removes a craft that is not being flown: recovered, handed over or simply no longer wanted.</summary>
     public bool RemoveCraft(string vesselName)
@@ -196,11 +202,12 @@ public sealed partial class FlightSession
     /// <summary>Takes the controls of another craft. The one being left keeps its plan and carries on as it was.</summary>
     public bool SwitchTo(string vesselName)
     {
+        int docked = Active.Loadout.Assembly.Sections.FirstOrDefault(s => s.Name == vesselName)?.Index ?? 0; if (docked > 0) return FlyFrom(docked);
         if (_crafts.FirstOrDefault(c => c.VesselName == vesselName) is not { } next || next == Active) return false;
         if (next.IsDebris || next.Condition == HullCondition.Destroyed) { Refuse($"{vesselName} cannot be flown"); return false; }
         if (Vessel.Mode == VesselMode.Physics && PressureAtm(Vessel) > 0 && Active.Condition != HullCondition.Destroyed) { Refuse("Finish flying through the atmosphere first"); return false; }
         SetIgnited(false); Quiet(Active); Active.StoredPlan = Plan.Nodes.ToArray();
-        string left = Active.VesselName; Active = next; _hold = null; _stress = _spinLoad = 0; PlanChanged(); RequestedWarp = 1;
+        StopTransfer(); _port = _targetPort = null; string left = Active.VesselName; Active = next; _hold = null; _stress = _spinLoad = 0; PlanChanged(); RequestedWarp = 1;
         Controls.Throttle = Controls.Pitch = Controls.Yaw = Controls.Roll = 0; Controls.Translate = Vec3d.Zero; Controls.Sas = SasMode.Hold; Controls.Gear = next.GearDeployed;
         Plan.Set(next.StoredPlan); if (Target == vesselName) Target = left;
         Look(next); _connected = Reaches(next, out _antennaWatts); UpdateTelemetry(true);

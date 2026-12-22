@@ -71,7 +71,7 @@ public sealed class Vessel
     }
 
     /// <summary>Display name.</summary>
-    public string Name { get; }
+    public string Name { get; internal set; }
 
     /// <summary>The body whose sphere of influence the vessel is in.
     /// Changes only via SOI handoff inside the mode controller.</summary>
@@ -590,6 +590,20 @@ public sealed class Vessel
         PreviousPhysicsPosition += previousOffset;
         PhysicsVelocity += velocity;
     }
+
+    /// <summary>Impulse at a parent-relative point plus a free twist, both in parent-inertial axes. Without a tensor only
+    /// the linear part has an effect.</summary>
+    internal void ApplyImpulseInternal(in Vec3d impulse, in Vec3d point, in Vec3d twist)
+    {
+        PhysicsVelocity += impulse / MassKg;
+        if (Inertia is { } inertia)
+            AngularVelocityBody += inertia.Solve(Orientation.Conjugate().Rotate(Vec3d.Cross(point - PhysicsPosition, impulse) + twist));
+    }
+
+    /// <summary>Angular momentum about the vessel's own centre of mass, parent-inertial axes.</summary>
+    internal Vec3d SpinMomentum() => Inertia is { } inertia ? Orientation.Rotate(inertia.Multiply(AngularVelocityBody)) : Vec3d.Zero;
+
+    internal void SetSpinInternal(in Vec3d angularVelocityBody) => AngularVelocityBody = Inertia is null ? Vec3d.Zero : angularVelocityBody;
 
     internal void SetMassPropertiesInternal(double massKg, double? exhaustVelocity)
     {
