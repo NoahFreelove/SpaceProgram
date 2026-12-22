@@ -14,13 +14,14 @@ namespace Game.Client.Screens;
 /// <summary>Title screen over a live craft in orbit.</summary>
 internal sealed class MainMenuScreen : IScreen
 {
-    private readonly GameServices _services; private readonly FlightSession _scene; private readonly FlightView _view; private readonly FlightCamera _camera = new(); private readonly SaveStore _saves; private readonly SaveEntry? _latest; private readonly CareerStore _careers; private readonly CareerEntry? _career; private double _time, _yaw;
+    private readonly GameServices _services; private readonly FlightSession _scene; private readonly FlightView _view; private readonly FlightCamera _camera = new(); private readonly SaveStore _saves; private readonly SaveEntry? _latest; private readonly CareerStore _careers; private readonly CareerEntry? _career; private readonly bool _anything; private double _time, _yaw;
     internal OverlayStack Overlays { get; }
 
     internal MainMenuScreen(GameServices services, SaveStore? saves = null, CareerStore? careers = null)
     {
-        _careers = careers ?? CareerFlow.Store; _career = _careers.Latest;
-        _services = services; _view = new(services); Overlays = new(services); _saves = saves ?? GameFlow.Saves; _latest = _saves.Latest; _scene = FlightScreen.StockFlight(services, LaunchKind.Orbit); _scene.Controls.Sas = SasMode.Prograde; _camera.Distance = _scene.Active.Loadout.HeightMeters * 1.25; FlyToDaylight();
+        // What was played last comes first, also when it cannot be opened: then the list says why, and what can be.
+        _careers = careers ?? CareerFlow.Store; _careers.LetGo(); _career = _careers.List().FirstOrDefault();
+        _services = services; _view = new(services); Overlays = new(services); _saves = saves ?? GameFlow.Saves; _latest = _saves.Latest; _anything = _career is not null || _saves.List().Count > 0; _scene = FlightScreen.StockFlight(services, LaunchKind.Orbit); _scene.Controls.Sas = SasMode.Prograde; _camera.Distance = _scene.Active.Loadout.HeightMeters * 1.25; FlyToDaylight();
     }
     /// <summary>Runs the scene forward until the sun is well up, so the planet below is lit.</summary>
     private void FlyToDaylight()
@@ -53,17 +54,18 @@ internal sealed class MainMenuScreen : IScreen
         var canvas = Kit.BeginArea("title", new(left, y), new(width, items)); float row = y; bool Item(string label, string? detail = null, bool enabled = true) { ImGui.SetCursorScreenPos(new(left, row)); row += detail is null ? 42 : 54; return Kit.MenuItem(label, width, detail, enabled, detail is null ? 40 : 52); }
         // Whichever was played last, a career or a sandbox flight.
         bool career = _career is not null && (_latest is null || _career.Written >= _latest.Written);
-        if (career && Item("Continue", $"{_career!.Title} · {_career.Situation}")) Report(CareerFlow.Open(_services, _careers, _career.Folder));
+        if (career && Item("Continue", $"{_career!.Title} · {_career.Problem ?? _career.Situation}"))
+            Report(_career.Problem ?? CareerFlow.Open(_services, _careers, _career.Folder));
         if (!career && _latest is not null && Item("Continue", $"{_latest.Title} · {_latest.Situation}")) Report(GameFlow.Load(_services, _saves, _latest));
         if (Item("New career")) Overlays.Push(new NewCareerOverlay(_careers));
-        if (Item("Load game", enabled: _latest is not null || _career is not null)) Overlays.Push(new LoadOverlay(_careers, _saves));
+        if (Item("Load game", enabled: _anything)) Overlays.Push(new LoadOverlay(_careers, _saves));
         if (Item("Sandbox")) GameFlow.Hangar(_services);
         if (Item("Settings")) Overlays.Push(new SettingsOverlay(_services)); if (Item("Mods")) Overlays.Push(new ModsOverlay(_services)); if (Item("Credits")) Overlays.Push(new CreditsOverlay(_services.Content)); if (Item("Quit")) _services.App.Exit();
         Kit.EndPanel();
         string version = "Version " + _services.Content.Packs.First(p => p.Manifest.Id == "core").Manifest.Version; int mods = _services.Content.Packs.Count - 1, problems = _services.Content.Issues.Count; float end = back.Text(Fonts.Small, new(left + 16, screen.Y - 26), mods > 0 ? $"{version} · {mods} {(mods == 1 ? "mod" : "mods")}" : version, Theme.Color(Theme.Dim), new(0, .5f)); if (problems > 0) back.Text(Fonts.Small, new(end + 10, screen.Y - 26), $"{problems} content {(problems == 1 ? "problem" : "problems")}, see Mods", Theme.Color(Theme.Warning), new(0, .5f));
         Overlays.Draw(frameSeconds, true);
     }
-    private void Report(string? problem) { if (problem is not null) Overlays.Push(new LoadOverlay(_careers, _saves)); }
+    private void Report(string? problem) { if (problem is not null) Overlays.Push(new LoadOverlay(_careers, _saves, problem: problem)); }
     public void KeyDown(Key key) => Overlays.KeyDown(key);
     public void Dispose() { Overlays.Clear(); Kit.KeyboardNavigation(false); _view.Dispose(); }
 }

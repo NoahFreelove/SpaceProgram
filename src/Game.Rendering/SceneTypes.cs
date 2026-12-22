@@ -23,7 +23,9 @@ public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, d
 public sealed record RoomLight(Vector3 Ceiling, Vector3 Walls, Vector3 Floor, Vector3 Lamps, Vector3 Daylight, Vector3 Opening, float OpeningHalfWidth);
 
 /// <summary>Procedural surface treatment applied on top of a base colour.</summary>
-public enum SurfaceFinish { Plain, PaintedPanels, BareMetal, Insulation, Glass, SolarCells, Ablator, Concrete, Rubber }
+public enum SurfaceFinish { Plain, PaintedPanels, BareMetal, Insulation, Glass, SolarCells, Ablator, Concrete, Rubber,
+    /// <summary>Thin fabric that lets light through. UV: across a panel 0 to 1, and along it; V is raised by 2 on the inside.</summary>
+    Cloth }
 
 /// <summary>Look of one mesh. Deliberately artist-sized rather than physically exhaustive.</summary>
 public readonly record struct SurfaceMaterial(Vector4 BaseColor)

@@ -35,9 +35,10 @@ internal sealed class GameAudio : IDisposable
     private readonly SoundBank _bank;
     private readonly FlightSoundscape _flight;
     private readonly MoodDirector _moods;
-    private readonly Task<(AudioSystem System, AudioStream? Stream)>? _device;
+    private const int MostRestarts = 3; private const double RestartDelay = 2;
+    private readonly Task<AudioSystem>? _opening; private AudioStream? _stream; private int _restarts; private double _restartIn;
     private readonly float[] _left = new float[Mixer.MaxBlock], _right = new float[Mixer.MaxBlock];
-    private bool _active, _offline, _faultReported, _problemsReported;
+    private bool _active, _offline, _problemsReported;
     private string? _screenMood = TitleMood;
     private double _screenIntensity = .3, _seconds, _hoverWait;
     private Voice? _comms;
@@ -50,19 +51,40 @@ internal sealed class GameAudio : IDisposable
     internal MusicPlayer Music => _music;
     internal FlightSoundscape Soundscape => _flight;
     /// <summary>The device stream once it is open; null before that and when silent.</summary>
-    internal AudioStream? Stream => _device is { IsCompletedSuccessfully: true } d ? d.Result.Stream : null;
+    internal AudioStream? Stream => _stream;
+    /// <summary>What there is to say about the sound device, for the settings and for crash reports.</summary>
+    internal string State { get; private set; } = "Not in use";
+    /// <summary>True when the player cannot hear anything whatever the volume.</summary>
+    internal bool Broken { get; private set; }
+    /// <summary>Told when making sound has failed. Sound starts again by itself a few times.</summary>
+    internal Action<Exception>? Failed { get; set; }
 
     internal GameAudio(ContentDatabase content, GameSettings settings, bool silent)
     {
         _content = content; _settings = settings; _mixer = new(_music); _bank = new(content); _flight = new(_bank, _mixer); _moods = new(_music);
         if (silent) return;
         Start();
-        _device = Task.Run(() =>
-        {
-            var system = AudioSystem.Create(); if (!system.IsAvailable) Console.Error.WriteLine($"No sound: {system.UnavailableReason}");
-            return (system, system.IsAvailable ? system.CreateStream(Dsp.SampleRate, 2, Fill) : null);
-        });
+        State = "Being opened"; _opening = Task.Run(AudioSystem.Create);
     }
+
+    /// <summary>Starts the stream once the device is open, and again after it has failed.</summary>
+    private void KeepPlaying(double seconds)
+    {
+        if (_opening is not { IsCompleted: true } open || Broken) return;
+        if (open.Exception is { InnerException: { } refusal }) { Failed?.Invoke(refusal); Silence("The sound device could not be opened", refusal.Message); return; }
+        var system = open.Result;
+        if (!system.IsAvailable) { Silence("There is no sound device the game can use", system.UnavailableReason); return; }
+        if (_stream?.Fault is { } fault)
+        {
+            _stream.Dispose(); _stream = null; Failed?.Invoke(fault);
+            if (++_restarts > MostRestarts) { Silence("Sound was switched off because it kept failing", fault.Message); return; }
+            Console.Error.WriteLine($"Sound stopped, trying again: {fault}"); _flight.Stop(); _mixer.Clear(); _restartIn = RestartDelay;
+        }
+        if (_stream is not null || (_restartIn -= seconds) > 0) return;
+        try { _stream = system.CreateStream(Dsp.SampleRate, 2, Fill); State = system.DeviceName; }
+        catch (InvalidOperationException ex) { Silence("The sound device refused to play", ex.Message); }
+    }
+    private void Silence(string why, string? detail) { Broken = true; State = why; Console.Error.WriteLine($"No sound. {why}: {detail}"); }
 
     private void Start() { _active = true; LoadMusic(); ApplyVolumes(); _bank.Start(); }
 
@@ -80,12 +102,14 @@ internal sealed class GameAudio : IDisposable
 
     private void Fill(Span<short> output)
     {
+        Drill.Fail("sound");
         int frames = output.Length / 2; Span<float> left = _left.AsSpan(0, frames), right = _right.AsSpan(0, frames); _mixer.Render(left, right);
         for (int i = 0; i < frames; i++) { output[2 * i] = (short)MathF.Round(left[i] * 32767); output[2 * i + 1] = (short)MathF.Round(right[i] * 32767); }
     }
 
     /// <summary>Makes a silent instance produce audio through <see cref="Render"/> without any device.</summary>
-    internal void BeginOffline() { if (_device is not null) throw new InvalidOperationException("Already playing to a device."); _offline = true; Start(); _bank.Wait(); }
+    internal void BeginOffline() { if (_opening is not null) throw new InvalidOperationException("Already playing to a device."); _offline = true; Start();
+        _bank.Wait(); }
 
     /// <summary>Offline only: the next block of the mix.</summary>
     internal void Render(Span<float> left, Span<float> right) => _mixer.Render(left, right);
@@ -100,7 +124,7 @@ internal sealed class GameAudio : IDisposable
         if (!_flight.Flying) { _music.Mood = _screenMood; _music.Intensity = (float)_screenIntensity; }
         if (_speaking is { IsCompleted: true } done) { _speaking = null; if (done.IsCompletedSuccessfully) { _comms = done.Result; _mixer.Add(_comms); } }
         if (!_problemsReported && _bank.Ready) { _problemsReported = true; _bank.ReportProblems(); }
-        if (!_faultReported && Stream?.Fault is { } fault) { _faultReported = true; Console.Error.WriteLine($"Sound stopped: {fault}"); }
+        KeepPlaying(frameSeconds);
     }
 
     private void ApplyVolumes()
@@ -172,10 +196,10 @@ internal sealed class GameAudio : IDisposable
     public void Dispose()
     {
         _active = false;
-        if (_device is null) return;
-        var (system, stream) = _device.GetAwaiter().GetResult();
+        // A device that is still being opened, by a sound server that does not answer, must not hold up the end of the game.
+        if (_opening is null || !_opening.Wait(TimeSpan.FromSeconds(2))) return;
         // A tenth of a second to fade beats cutting the speaker cone mid-swing.
-        if (stream is { IsRunning: true }) { _mixer.Master = 0; Thread.Sleep(90); }
-        system.Dispose();
+        if (_stream is { IsRunning: true }) { _mixer.Master = 0; Thread.Sleep(90); }
+        _opening.Result.Dispose();
     }
 }

@@ -36,7 +36,7 @@ public sealed class CampaignDockingTests
     { for (int i = 0; i < seconds * 50 && until?.Invoke() != true; i++) { s.Tick(); c.Observe(s); } }
 
     /// <summary>"Home Two" with Cass aboard, left in orbit; then "Caller" with somebody else, docked to it.</summary>
-    private static (Campaign C, FlightSession S, string Caller) Docked()
+    internal static (Campaign C, FlightSession S, string Caller) Docked()
     {
         var c = Career(); string other = c.Candidates[0].Id; c.Hire(other);
         var first = c.BeginFlight(new(Capsule("home"), "Home Two", ["rendell"])); first.Stage(); Run(c, first, 1); c.EndFlight(first);

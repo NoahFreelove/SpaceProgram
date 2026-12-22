@@ -26,7 +26,7 @@ public sealed class HudLayoutCollection;
 [Collection(nameof(HudLayoutTests))]
 public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
 {
-    private readonly nint _context = UiHost.NewContext(); private readonly List<GCHandle> _pinned = []; private float _fonts;
+    private readonly nint _context = UiHost.CreateContext(); private readonly List<GCHandle> _pinned = []; private float _fonts;
     private readonly GameAudio _audio = new(TestWorld.Content, new(), silent: true);
     public void Dispose() { Kit.Laid = null; ImGui.DestroyContext(_context); foreach (var pin in _pinned) pin.Free(); _audio.Dispose(); }
 

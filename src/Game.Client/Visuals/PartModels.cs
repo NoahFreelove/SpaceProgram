@@ -89,6 +89,9 @@ internal static class Finishes
     internal static readonly SurfaceMaterial Orange = new(C(.80f, .25f, .035f)) { Roughness = .45f };
     internal static readonly SurfaceMaterial Yellow = new(C(.80f, .52f, .04f)) { Roughness = .5f };
     internal static readonly SurfaceMaterial Red = new(C(.55f, .05f, .035f)) { Roughness = .45f };
+    internal static readonly SurfaceMaterial WhiteCloth = new(C(.80f, .79f, .75f)) { Finish = SurfaceFinish.Cloth, Roughness = .85f };
+    internal static readonly SurfaceMaterial OrangeCloth = WhiteCloth with { BaseColor = C(.86f, .24f, .03f) };
+    internal static readonly SurfaceMaterial RedCloth = WhiteCloth with { BaseColor = C(.62f, .05f, .03f) };
     internal static readonly SurfaceMaterial Steel = new(C(.52f, .54f, .56f)) { Finish = SurfaceFinish.BareMetal, Metallic = 1, Roughness = .34f };
     internal static readonly SurfaceMaterial DarkSteel = new(C(.15f, .16f, .175f)) { Finish = SurfaceFinish.BareMetal, Metallic = .8f, Roughness = .45f };
     internal static readonly SurfaceMaterial Titanium = new(C(.34f, .32f, .30f)) { Finish = SurfaceFinish.BareMetal, Metallic = .9f, Roughness = .4f };

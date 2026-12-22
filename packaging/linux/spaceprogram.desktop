@@ -8,4 +8,4 @@ Terminal=false
 Categories=Game;Simulation;
 Keywords=space;rocket;orbit;simulation;
 PrefersNonDefaultGPU=true
-StartupWMClass=SpaceProgram
+StartupWMClass=spaceprogram

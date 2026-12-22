@@ -50,8 +50,9 @@ internal sealed class UiFont(string file, float size, bool full = true)
         return string.Concat(text.AsSpan(0, n).TrimEnd(), "…");
     }
 
-    /// <summary>Greedy word wrap; explicit newlines are kept.</summary>
-    internal IReadOnlyList<string> Wrap(string text, float width)
+    /// <summary>Greedy word wrap; explicit newlines are kept. The path of a file may be cut; it is often longer than a line.</summary>
+    internal IReadOnlyList<string> Wrap(string text, float width) => Wrap(text, width, line => Width(line));
+    internal static IReadOnlyList<string> Wrap(string text, float width, Func<string, float> measure)
     {
         var lines = new List<string>();
         foreach (string paragraph in text.Split('\n'))
@@ -60,7 +61,13 @@ internal sealed class UiFont(string file, float size, bool full = true)
             foreach (string word in paragraph.Split(' '))
             {
                 string longer = line.Length == 0 ? word : line + " " + word;
-                if (line.Length > 0 && Width(longer) > width) { lines.Add(line); line = word; } else line = longer;
+                if (line.Length > 0 && measure(longer) > width) { lines.Add(line); line = word; } else line = longer;
+                while (line.Length > 24 && !line.Contains(' ') && measure(line) > width)
+                {
+                    int cut = line.Length - 1; while (cut > 1 && measure(line[..cut]) > width) cut--;
+                    if (line.LastIndexOfAny(['/', '\\'], cut - 1, cut) is > 0 and var slash) cut = slash + 1;
+                    lines.Add(line[..cut]); line = line[cut..];
+                }
             }
             lines.Add(line);
         }

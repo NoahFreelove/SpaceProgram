@@ -41,7 +41,7 @@ internal sealed class UiHost : IDisposable
     private const nint MaterialBase = 0x4000_0000;
 
     private readonly GL _gl; private readonly IView _view; private readonly IInputContext _input;
-    private readonly GameSettings _settings; private readonly nint _context;
+    private readonly GameSettings _settings; private nint _context;
     private readonly uint _program, _vao, _vbo, _ebo; private readonly int _projectionLocation;
     private readonly List<IUiMaterial> _materials = []; private readonly List<GCHandle> _pinned = [];
     private readonly List<Action> _unsubscribe = [];
@@ -74,16 +74,20 @@ internal sealed class UiHost : IDisposable
     internal UiHost(GL gl, IView view, IInputContext input, ContentDatabase content, GameSettings settings)
     {
         _gl = gl; _view = view; _input = input; _settings = settings;
-        _context = NewContext(); var io = ImGui.GetIO();
-        io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset | ImGuiBackendFlags.HasMouseCursors;
-        Fonts.Load(content);
+        _context = CreateContext(); Fonts.Load(content);
         _program = GlProgram.Create(gl, VertexSource, FragmentSource); _projectionLocation = gl.GetUniformLocation(_program, "uProjection");
         _vao = gl.GenVertexArray(); _vbo = gl.GenBuffer(); _ebo = gl.GenBuffer();
         Listen(); Measure(); Theme.Apply();
     }
 
     /// <summary>A context that leaves no settings file behind, made current.</summary>
-    internal static unsafe nint NewContext() { nint context = ImGui.CreateContext(); ImGui.SetCurrentContext(context); ImGui.GetIO().NativePtr->IniFilename = null; return context; }
+    internal static unsafe nint CreateContext()
+    {
+        nint context = ImGui.CreateContext(); ImGui.SetCurrentContext(context); var io = ImGui.GetIO(); io.NativePtr->IniFilename = null;
+        io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset | ImGuiBackendFlags.HasMouseCursors; return context;
+    }
+    /// <summary>Starts over with a fresh ImGui. Nothing else gets it out of a frame that was left halfway.</summary>
+    internal void Mend() { ImGui.DestroyContext(_context); _context = CreateContext(); _fontScale = 0; _wheel = Vector2.Zero; Measure(); Theme.Apply(); }
 
     /// <summary>The attitude ball, shared by every screen that shows one.</summary>
     internal Navball Navball => _navball ??= new(_gl, this);
@@ -206,19 +210,18 @@ internal sealed class UiHost : IDisposable
 
     private void Listen()
     {
-        var io = ImGui.GetIO();
         foreach (var keyboard in _input.Keyboards)
         {
             void Down(IKeyboard k, Key key, int _) => Press(k, key, true);
             void Up(IKeyboard k, Key key, int _) => Press(k, key, false);
-            void Character(IKeyboard _, char c) => io.AddInputCharacterUTF16(c);
+            void Character(IKeyboard _, char c) => ImGui.GetIO().AddInputCharacterUTF16(c);
             keyboard.KeyDown += Down; keyboard.KeyUp += Up; keyboard.KeyChar += Character;
             _unsubscribe.Add(() => { keyboard.KeyDown -= Down; keyboard.KeyUp -= Up; keyboard.KeyChar -= Character; });
         }
         foreach (var mouse in _input.Mice)
         {
-            void Down(IMouse _, MouseButton b) { if ((int)b is >= 0 and < 5) io.AddMouseButtonEvent((int)b, true); }
-            void Up(IMouse _, MouseButton b) { if ((int)b is >= 0 and < 5) io.AddMouseButtonEvent((int)b, false); }
+            void Down(IMouse _, MouseButton b) { if ((int)b is >= 0 and < 5) ImGui.GetIO().AddMouseButtonEvent((int)b, true); }
+            void Up(IMouse _, MouseButton b) { if ((int)b is >= 0 and < 5) ImGui.GetIO().AddMouseButtonEvent((int)b, false); }
             void Wheel(IMouse _, ScrollWheel w) => _wheel += new Vector2(w.X, w.Y);
             mouse.MouseDown += Down; mouse.MouseUp += Up; mouse.Scroll += Wheel;
             _unsubscribe.Add(() => { mouse.MouseDown -= Down; mouse.MouseUp -= Up; mouse.Scroll -= Wheel; });

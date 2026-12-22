@@ -48,6 +48,7 @@ vec4 cirrus(vec3 origin, vec3 d, bool blocked, float r, out float km) {
 }
 
 uniform int uCirrus;
+uniform int uSteps;
 void main() {
     vec3 d = viewRay(vUv), origin = -uCenter.xyz; oCloud = vec4(0.0, 0.0, 0.0, 1.0); oDistance = 0.0;
     float r = length(origin); vec2 outer = hitSphere(origin, d, uClouds.y), inner = hitSphere(origin, d, uClouds.x), ground = hitSphere(origin, d, uSolid);
@@ -60,7 +61,7 @@ void main() {
     float through = 1.0, weighted = 0.0, weight = 0.0; vec3 light = vec3(0.0);
     if (to > from) {
         // Long strides through clear air; on meeting a cloud, back up one and walk through it.
-        int budget = clamp(int(uQuality.z), 8, 64); float walk = max(thickness() / 46.0, (to - from) / (float(budget) * 1.6)), stride = max(walk * 3.0, (to - from) / (float(budget) * 0.8));
+        int budget = clamp(uSteps, 8, 64); float walk = max(thickness() / 46.0, (to - from) / (float(budget) * 1.6)), stride = max(walk * 3.0, (to - from) / (float(budget) * 0.8));
         ivec2 px = ivec2(gl_FragCoord.xy) % uPattern; int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); float jitter = (float(bayer[px.y * 4 + px.x]) * float(uPattern * uPattern) / 16.0 + 0.5) / float(uPattern * uPattern);
         float cosSun = dot(d, uToSun.xyz), phase0 = mix(hg(cosSun, 0.78), hg(cosSun, -0.25), 0.35), phase1 = mix(hg(cosSun, 0.42), hg(cosSun, -0.1), 0.35), km = from + walk * jitter, tall; vec3 sun = vec3(0.0), sky = vec3(0.0), tint = vec3(1.0); int lit = 0, empty = 9;
         for (int i = 0; i < min(budget * 2, 128) && km < to && through > 0.012; i++) {

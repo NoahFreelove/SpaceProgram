@@ -44,24 +44,29 @@ public sealed partial class SceneRenderer
     private readonly List<Burst> _bursts = [];
     private readonly List<Scar> _scars = [];
     private readonly List<TidalStress> _stresses = [];
-    private ShaderProgram? _burst, _upsample, _scar, _fracture, _ejecta;
+    private readonly List<(Vec3d Position, Vector3 Power, double Radius)> _flashes = [];
+    private ShaderProgram? _flash, _burst, _upsample, _scar, _fracture, _ejecta;
 
     /// <summary>Adds the fireball, cloud, ejecta and blast front of an impact.</summary>
     public void DrawBurst(in Burst burst) => _bursts.Add(burst);
+    /// <summary>Lights up the air itself around a point of light too strong for a sprite.</summary>
+    /// <param name="power">Light on a surface one kilometre away; 1 is full sunlight.</param>
+    /// <param name="radius">Radius of the source in metres; the air inside it glows evenly.</param>
+    public void DrawFlash(in Vec3d position, Vector3 power, double radius) => _flashes.Add((position, power, radius));
     /// <summary>Marks the ground around a crater.</summary>
     public void DrawScar(in Scar scar) => _scars.Add(scar);
     /// <summary>Stretches and cracks a submitted body for this frame.</summary>
     public void DrawTidalStress(in TidalStress stress) => _stresses.Add(stress);
 
-    private void ClearImpacts() { _bursts.Clear(); _scars.Clear(); _stresses.Clear(); }
+    private void ClearImpacts() { _bursts.Clear(); _flashes.Clear(); _scars.Clear(); _stresses.Clear(); }
     private void CreateImpacts()
     {
-        _burst ??= ShaderProgram.Fullscreen(_gl, "burst.frag", _limits);
+        _flash ??= ShaderProgram.Fullscreen(_gl, "flash.frag", _limits); _burst ??= ShaderProgram.Fullscreen(_gl, "burst.frag", _limits);
         _scar ??= ShaderProgram.Fullscreen(_gl, "scar.frag", _limits); _fracture ??= ShaderProgram.Fullscreen(_gl, "fracture.frag", _limits);
         _ejecta ??= ShaderProgram.Graphics(_gl, "ejecta.vert", "ejecta.frag", _limits);
     }
-    private void DisposeImpacts() { _burst?.Dispose(); _upsample?.Dispose(); _scar?.Dispose(); _fracture?.Dispose(); _ejecta?.Dispose();
-        _burst = _upsample = _scar = _fracture = _ejecta = null; }
+    private void DisposeImpacts() { _flash?.Dispose(); _burst?.Dispose(); _upsample?.Dispose(); _scar?.Dispose(); _fracture?.Dispose(); _ejecta?.Dispose();
+        _flash = _burst = _upsample = _scar = _fracture = _ejecta = null; }
 
     /// <summary>World axis and lengthening for the vertices of a body, in the form planet.vert expects.</summary>
     private Vector4 StretchOf(string body) {
@@ -138,6 +143,19 @@ public sealed partial class SceneRenderer
         ResetState();
     }
 
+    private void RenderFlashes()
+    {
+        if (_flashes.Count == 0) return; CreateImpacts(); _timers.Begin("flash"); CopyDepthOnce();
+        foreach (var (position, power, radius) in _flashes)
+        {
+            if (BodyUnder(position) is not { Resources.Tables: not null } body) continue;
+            _scene.Bind(); BlendState(BlendingFactor.One, BlendingFactor.One); _gl.Disable(EnableCap.DepthTest); BindBody(body); _gl.BindTextureUnit(1, _fxDepth);
+            _flash!.Set("uSpot", new Vector4(CameraRelative.ToRenderDirection((position - _view.Camera.WorldPosition) / 1000), (float)(radius / 1000)));
+            _flash.Set("uPower", power); BindVeil(body, _flash); DrawFullscreen(_flash, _scene, EventBudget.FlashReads);
+        }
+        ResetState();
+    }
+
     private void RenderBursts()
     {
         if (_bursts.Count == 0) return;
@@ -180,6 +198,6 @@ public sealed partial class SceneRenderer
     private void BindVeil(BodyFrame? body, ShaderProgram program)
     {
         bool cloudy = body?.Look.Clouds is not null && ReferenceEquals(body, _host) && body.AngularPixels > 6; program.Set("uVeiled", cloudy ? 1f : 0);
-        if (cloudy) { _cloudsSmooth.Color!.Bind(3); _cloudsSmooth.Second!.Bind(4); }
+        if (cloudy) { _cloudsShown.Color!.Bind(3); _cloudsShown.Second!.Bind(4); }
     }
 }

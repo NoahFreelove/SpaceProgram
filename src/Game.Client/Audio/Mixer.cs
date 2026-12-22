@@ -119,6 +119,8 @@ internal sealed class Mixer(IStreamSource? music = null)
     internal int VoiceCount => _voices.Count;
 
     internal void Add(Voice voice) => _incoming.Enqueue(voice);
+    /// <summary>Forgets every voice, for a fresh start. Only while nothing renders.</summary>
+    internal void Clear() { _voices.Clear(); _incoming.Clear(); }
 
     /// <summary>Mixes the next block. Audio thread, or the offline renderer.</summary>
     internal void Render(Span<float> left, Span<float> right)

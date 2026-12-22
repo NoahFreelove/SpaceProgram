@@ -12,7 +12,11 @@ namespace Game.Core.Campaigns;
 public sealed record DialogueLine(string DialogueId, string Speaker, string SpeakerName, string Color, string Text, double DelaySeconds, int Priority, bool Radio);
 
 /// <summary>Assembled prose, one entry per paragraph.</summary>
-public sealed record StoryText(string Title, IReadOnlyList<(string? Speaker, string Text)> Paragraphs);
+public sealed record StoryText(string Title, IReadOnlyList<(string? Speaker, string Text)> Paragraphs)
+{
+    /// <summary>What each paragraph is about: the group its passage was chosen from, <c>closing</c> for the last words, or null.</summary>
+    public IReadOnlyList<string?> Groups { get; init; } = [];
+}
 
 public sealed partial class Campaign
 {
@@ -79,10 +83,13 @@ public sealed partial class Campaign
     public StoryText Compose(string textId)
     {
         var text = Content.Texts.GetValueOrDefault(textId) ?? throw new InvalidDataException($"No text called \"{textId}\".");
-        var used = new HashSet<string>(StringComparer.Ordinal); var result = new List<(string?, string)>();
+        var used = new HashSet<string>(StringComparer.Ordinal); var result = new List<(string?, string)>(); var groups = new List<string?>();
         foreach (var p in text.All)
             if ((p.Group is null || !used.Contains(p.Group)) && (p.When?.Holds(State, TriggerContext.About("")) ?? true))
-            { if (p.Group is not null) used.Add(p.Group); result.Add((p.Speaker, Insert(p.Text))); }
-        return new(text.Title, result);
+            {
+                if (p.Group is not null) used.Add(p.Group); result.Add((p.Speaker, Insert(p.Text)));
+                groups.Add(p.Group ?? (text.Closing?.Contains(p) == true ? "closing" : null));
+            }
+        return new(text.Title, result) { Groups = groups };
     }
 }

@@ -191,15 +191,15 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         _states.TryGetValue(craft.VesselName, out var state);
         float daylight = EffectLight.Daylight(session, body, relative, time), cabin = craft.IsDebris || !craft.HasControl ? 0 : Math.Max(session.Controls.Lights ? 1 : 0, (1 - daylight) * .8f); bool lights = craft == session.Active && session.Telemetry.LightsOn;
         double pressure = body.Atmosphere is { } air ? air.DensityAt(relative.Length - body.Radius) / 1.225 : 0;
-        var look = new PartPresentation(0, 0, 0, cabin);
+        var look = new PartPresentation(0, 0, 0, cabin); float collars = DockingLights.Of(session, craft);
         for (int i = 0; i < craft.Loadout.Parts.Count; i++)
         {
             var part = craft.Loadout.Parts[i]; ref readonly var status = ref craft.Loadout.Status[i]; float heat = 0;
             if (state is not null && state.Engines.TryGetValue(part.Id, out var engine)) heat = engine.Heat;
-            DrawPart(part.Definition, new WorldTransform(origin + orientation.Rotate(part.Pose.Position), orientation * part.Pose.Orientation, 1), look with { Deploy = state is not null && state.Open.TryGetValue(part.Id, out double open) ? open : Opening(session, craft, i).Open, EngineHeat = heat, SkinHeat = Incandescence(status.TemperatureK), Variant = Variant(craft.Loadout, i), Broken = status.Broken, Cabin = part.Definition.Light is not null ? lights ? 1 : 0 : cabin });
+            DrawPart(part.Definition, new WorldTransform(origin + orientation.Rotate(part.Pose.Position), orientation * part.Pose.Orientation, 1), look with { Deploy = state is not null && state.Open.TryGetValue(part.Id, out double open) ? open : Opening(session, craft, i).Open, EngineHeat = heat, SkinHeat = Incandescence(status.TemperatureK), Variant = Variant(craft.Loadout, i), Broken = status.Broken, Cabin = part.Definition.Light is not null ? lights ? 1 : 0 : part.Definition.Docking is not null ? collars : cabin });
         }
         if (state is not null) DrawExhaust(session, craft, state, origin, orientation, pressure, body, relative, time);
-        DrawThrusters(craft, origin, orientation);
+        DrawThrusters(craft, origin, orientation); DockingLights.Draw(services.Renderer, session, craft, origin, orientation, collars);
         if (craft == session.Active && session.Controls.Lights && craft.HasControl) DrawRunningLights(craft, origin, orientation, time, lights);
     }
 
@@ -228,7 +228,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
                 if (gap is > 0 and < 60) floor = Math.Max(gap, .3);
             }
             var style = StyleOf(engine.Last.Part.Definition) with { Ignition = engine.Spark, Floor = (float)floor };
-            DrawEngine(engine.Last.Part.Definition, nozzle, orientation, exhaust, engine.Throttle, ExpansionAt(pressure), style, engine.Last.Part.Id.GetHashCode(StringComparison.Ordinal));
+            DrawEngine(engine.Last.Part.Definition, nozzle, orientation, exhaust, engine.Throttle, ExpansionAt(pressure), style, engine.Last.Part.Index * 37 + 11);
         }
     }
 

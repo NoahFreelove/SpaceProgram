@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Game.Core.Campaigns;
 using Game.Core.Content;
 using Game.Core.Flight;
@@ -15,7 +16,7 @@ namespace Game.Client.Screens.Centre;
 /// the ledger behind the money, and going back to before a launch.</remarks>
 internal sealed class Career
 {
-    private readonly CareerStore _store; private string _doing = "";
+    private readonly CareerStore _store; private string _doing = ""; private bool _halfway; private Task? _soon;
     internal Career(CareerStore store, string folder, string title, Campaign campaign, CareerJournal journal)
     {
         _store = store; Folder = folder; Title = title; Journal = journal; Campaign = campaign;
@@ -46,6 +47,8 @@ internal sealed class Career
     internal Queue<DialogueLine> Waiting { get; } = new();
     /// <summary>Why the last attempt to save failed, or null.</summary>
     internal string? SaveProblem { get; private set; }
+    /// <summary>Counts them, so that whoever talks to the player misses none.</summary>
+    internal int FailedSaves { get; private set; }
 
     /// <summary>What the campaign announces, whichever campaign object is current.</summary>
     internal event Action<CampaignNotice>? Noticed;
@@ -66,10 +69,12 @@ internal sealed class Career
     /// <param name="what">Shown in the ledger beside any money that moves.</param>
     internal string? Do(string what, Action action, bool save = true)
     {
-        _doing = what;
-        try { action(); return null; }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return ex.Message; }
-        finally { _doing = ""; Hear(); if (save) Save(); }
+        _doing = what; string? refused = null; bool whole = false;
+        try { action(); whole = true; }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { refused = ex.Message; whole = true; }
+        // Anything else is a mistake in the game, and a decision that stopped halfway must never reach the disk.
+        finally { _doing = ""; _halfway |= !whole; }
+        Hear(); if (save) Save(); return refused;
     }
 
     private void OnNotice(CampaignNotice notice)
@@ -100,14 +105,35 @@ internal sealed class Career
         foreach (var line in Campaign.TakeLines()) { Waiting.Enqueue(line); Journal.Say(new(State.TimeSeconds, line.Speaker, line.Text)); }
     }
 
-    internal bool Save(string file = CareerStore.Current)
+    /// <param name="proven">See <see cref="CareerStore.Write"/>.</param>
+    internal bool Save(string file = CareerStore.Current, bool proven = false)
     {
-        try { _store.Write(this, file); SaveProblem = null; return true; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        // An older state must not arrive after this one.
+        _soon?.Wait(); _soon = null; SaveProblem = _halfway ? "Not saved, because the last decision failed halfway"
+            : Attempt(() => _store.Write(this, file, proven));
+        if (SaveProblem is not null) FailedSaves++; return SaveProblem is null;
+    }
+    /// <summary>Not being able to save is bad enough without losing the game over it.</summary>
+    private static string? Attempt(Action save)
+    {
+        try { save(); return null; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            SaveProblem = $"Could not save: {ex.Message}"; Console.Error.WriteLine(SaveProblem); return false;
+            string why = $"Could not save, because {SafeFile.Say(ex)}"; Console.Error.WriteLine($"{why}: {ex}");
+            if (!SafeFile.IsFileError(ex)) Watchman.Report(ex);
+            return why;
         }
     }
+    /// <summary>Saves without waiting for the disk, which in the middle of a flight would show.</summary>
+    internal Task<Kept> SaveSoon()
+    {
+        if (_soon is { IsCompleted: false } || _halfway) return Task.FromResult<Kept>(default); string text = "";
+        if (Attempt(() => text = _store.Compose(this)) is { } problem) return Task.FromResult(new Kept(true, problem));
+        var saving = Task.Run(() => new Kept(true, Attempt(() => _store.Put(Folder, CareerStore.Current, text)))); _soon = saving; return saving;
+    }
+
+    /// <summary>See <see cref="IScreen.Keep"/>.</summary>
+    internal Kept Keep(bool proven) => new(true, Save(proven: proven) ? null : SaveProblem);
 
     /// <summary>Lets time pass at the centre.</summary>
     internal void Wait(double seconds) { Campaign.AdvanceTime(seconds); Hear(); }
@@ -163,7 +189,8 @@ internal sealed class Career
         FlightReport? report = null; string name = State.Flight?.Vessel ?? "";
         if (Do($"Recovery of {name}", () => report = Campaign.EndFlight(Flight!), save: false) is { } problem)
             throw new InvalidOperationException(problem);
-        Flight = null; _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); Save(); return report!;
+        // The way back is only taken down once there is nothing to go back from.
+        Flight = null; if (Save()) { _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); } return report!;
     }
 
     // ---- small questions the screens share ------------------------------

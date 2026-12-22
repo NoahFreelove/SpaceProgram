@@ -154,7 +154,7 @@ public sealed partial class SceneRenderer
             {
                 _timers.Begin("air"); DrawAir(body, _scene);
             }
-            if (body.Look.Clouds is not null && body.AngularPixels > 6 && Has(LandscapeFeatures.Clouds)) { _timers.Begin("clouds"); DrawClouds(body, _clouds, _cloudsSmooth, _scene); }
+            if (body.Look.Clouds is not null && body.AngularPixels > 6 && Has(LandscapeFeatures.Clouds)) { _timers.Begin("clouds"); bool far = body.Altitude > body.Instance.Radius * CloudsFar; _cloudsShown = far ? _cloudsFarSmooth : _cloudsSmooth; DrawClouds(body, far ? _cloudsFar : _clouds, _cloudsShown, _scene); }
             if (ringed) { BindBody(body); _timers.Begin("rings"); DrawRing(1); }
             if (rubble) DrawRubbleRing(body, 1);
         }
@@ -174,12 +174,14 @@ public sealed partial class SceneRenderer
         BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); _groundNoise.Bind(2); _ring.Set("uHalf", (float)half); _ring.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, RingSegments * 2 + 2); _drawCalls++;
     }
 
+    /// <summary>Altitude, in radii, from which rays cross the clouds steeply: fewer steps do, and what counts is how fine the picture is.</summary>
+    private const double CloudsFar = .1;
     private void DrawClouds(BodyFrame body, RenderTarget clouds, RenderTarget smooth, RenderTarget target)
     {
         // Two outputs are illegal while the air pass's dual-source factors are still set, even with blending off.
         clouds.Bind(); _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.Zero); _gl.Disable(EnableCap.CullFace);
         // At full resolution a wide filter would cost more sharpness than its smoother steps are worth.
-        int pattern = clouds.Width == target.Width ? 2 : 4; _cloud.Set("uPattern", pattern); _cloud.Set("uCirrus", Has(LandscapeFeatures.Cirrus) ? 1 : 0); _cloudFilter.Set("uPattern", pattern); _cloud.Set("uSolid", (float)(body.Instance.Radius / 1000 * .9995)); DrawFullscreen(_cloud, clouds, CloudReads(_quality));
+        bool far = body.Altitude > body.Instance.Radius * CloudsFar; int pattern = far || clouds.Width == target.Width ? 2 : 4; _cloud.Set("uSteps", clouds == _cloudsFar && clouds != _clouds ? Settings.CloudSteps / 2 : Settings.CloudSteps); _cloud.Set("uPattern", pattern); _cloud.Set("uCirrus", Has(LandscapeFeatures.Cirrus) ? 1 : 0); _cloudFilter.Set("uPattern", pattern); _cloud.Set("uSolid", (float)(body.Instance.Radius / 1000 * .9995)); DrawFullscreen(_cloud, clouds, CloudReads(_quality));
         smooth.Bind(); clouds.Color!.Bind(0); clouds.Second!.Bind(1); DrawFullscreen(_cloudFilter, smooth, 34);
         target.Bind(); _gl.Enable(EnableCap.DepthTest); BlendState(BlendingFactor.One, BlendingFactor.SrcAlpha); smooth.Color!.Bind(0); smooth.Second!.Bind(1); DrawFullscreen(_cloudBlend, target, 10, 1);
     }

@@ -22,12 +22,15 @@ public sealed partial class SceneRenderer
     private readonly List<(Vec3d Head, Vec3d Tail, float Radius, Vector4 Color)> _streaks = [];
     private readonly SpriteInstance[] _spriteQueue = new SpriteInstance[MaxSprites], _spriteSorted = new SpriteInstance[MaxSprites];
     private readonly ushort[] _spriteKeys = new ushort[MaxSprites];
+    private readonly float[] _spriteArea = new float[MaxSprites], _spritePixels = new float[MaxSprites];   // screen pixels, sorted and as queued
     private int[] _spriteOrder = new int[MaxSprites], _spriteSwap = new int[MaxSprites];
     private readonly int[] _radix = new int[257];
     private FxProgram? _spriteProgram;
-    private uint _spriteVao, _spriteVbo, _fxNoise, _fxDepth, _fxDepthFbo;
-    private int _fxWidth, _fxHeight, _spriteCount, _spriteDrawn;
-    private bool _fxReady, _fxLdr;
+    private uint _spriteVao, _spriteVbo, _fxNoise;
+    private RenderTarget? _depthCopy;
+    private uint _fxDepth => _depthCopy!.Depth!.Handle;
+    private int _spriteCount, _spriteDrawn;
+    private bool _fxReady;
     private Matrix4x4 _fxView, _fxProjection;
 
     /// <summary>Motion-stretched additive spark from <paramref name="tail"/> to <paramref name="head"/>.</summary>
@@ -38,7 +41,7 @@ public sealed partial class SceneRenderer
         _spriteProgram = new(_gl, SpriteVertex, SpriteFragment);
         _sprites.EnsureCapacity(MaxSprites); _streaks.EnsureCapacity(1024); _spriteVao = _gl.GenVertexArray(); _spriteVbo = _gl.GenBuffer();
         _gl.BindVertexArray(_spriteVao); _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _spriteVbo);
-        _gl.BufferData(BufferTargetARB.ArrayBuffer, (nuint)(MaxSprites * sizeof(SpriteInstance)), null, BufferUsageARB.StreamDraw);
+        _gl.BufferStorage(BufferStorageTarget.ArrayBuffer, (nuint)(MaxSprites * sizeof(SpriteInstance)), null, BufferStorageMask.DynamicStorageBit);
         for (uint i = 0; i < 4; i++)
         {
             _gl.EnableVertexAttribArray(i); _gl.VertexAttribDivisor(i, 1);
@@ -57,8 +60,7 @@ public sealed partial class SceneRenderer
 
     private void DisposeSprites()
     {
-        _spriteProgram?.Dispose(); _gl.DeleteVertexArray(_spriteVao); _gl.DeleteBuffer(_spriteVbo); _gl.DeleteTexture(_fxNoise);
-        if (_fxDepth != 0) { _gl.DeleteTexture(_fxDepth); _gl.DeleteFramebuffer(_fxDepthFbo); }
+        _spriteProgram?.Dispose(); _gl.DeleteVertexArray(_spriteVao); _gl.DeleteBuffer(_spriteVbo); _gl.DeleteTexture(_fxNoise); _depthCopy?.Dispose();
     }
 
     /// <summary>Draws whatever <see cref="RenderPlumes"/> left in front of the exhaust. Call after it.</summary>
@@ -66,7 +68,7 @@ public sealed partial class SceneRenderer
     {
         if (_sprites.Count > 0 || _streaks.Count > 0 || _fxReady)
         {
-            BeginFx(); DrawSpriteRange(_spriteDrawn, _spriteCount - _spriteDrawn); EndFx();
+            PrepareFx(); _timers.Begin("sprites"); BeginFx(); DrawSpriteRange(_spriteDrawn, _spriteCount - _spriteDrawn); EndFx();
         }
         _streaks.Clear(); _fxReady = false;
     }
@@ -78,75 +80,48 @@ public sealed partial class SceneRenderer
         Vector3 sun = Vector3.TransformNormal(CameraRelative.ToRenderDirection((_view.SunPosition - _view.Camera.WorldPosition).Normalized()), _fxView);
         _gl.Uniform3(p["uSun"], sun.X, sun.Y, sun.Z);
         _gl.BindVertexArray(_spriteVao); _gl.Disable(EnableCap.CullFace); _gl.Enable(EnableCap.DepthTest);
-        _gl.DrawArraysInstancedBaseInstance(PrimitiveType.TriangleStrip, 0, 4, (uint)count, (uint)first);
+        // Smoke all round the camera covers the picture hundreds of times over, so what one draw may cover has a limit.
+        double most = (Careful ? CarefulReads : BriskReads) / (4.0 + 3 * Math.Max(2, Settings.Samples)); var areas = _spriteArea.AsSpan(0, first + count);
+        for (int from = first; from < first + count;)
+        {
+            int next = Together(areas, from, most); NextPiece(); _gl.DrawArraysInstancedBaseInstance(PrimitiveType.TriangleStrip, 0, 4, (uint)(next - from), (uint)from); _drawCalls++; from = next;
+        }
         _gl.BindVertexArray(0);
     }
 
     // ---- shared per-frame effect state ----------------------------------
 
-    private (bool Blend, bool Cull, bool Depth, bool Write) _fxSaved;
+    /// <summary>Copies the depth and sorts the sprites, once a frame. Sorting is left out of the GPU timers: they would count the wait for it.</summary>
+    private void PrepareFx()
+    {
+        if (_fxReady) return; var camera = _view.Camera; _fxView = RenderMath.BuildViewMatrix(camera.WorldOrientation);
+        _fxProjection = RenderMath.BuildInfiniteReversedZProjection(camera.VerticalFovRadians, (double)Width / Height, camera.NearPlaneMeters);
+        _timers.Begin("depth copy"); CopyDepthOnce(); _timers.End(); QueueSprites(); _fxReady = true;
+    }
 
     private void BeginFx()
     {
-        _fxSaved = (_gl.IsEnabled(EnableCap.Blend), _gl.IsEnabled(EnableCap.CullFace), _gl.IsEnabled(EnableCap.DepthTest), _gl.GetBoolean(GetPName.DepthWritemask));
-        if (!_fxReady)
-        {
-            var camera = _view.Camera;
-            _fxView = RenderMath.BuildViewMatrix(camera.WorldOrientation);
-            _fxProjection = RenderMath.BuildInfiniteReversedZProjection(camera.VerticalFovRadians, (double)Width / Height, camera.NearPlaneMeters);
-            CopySceneDepth(); QueueSprites(); _fxReady = true;
-        }
+        PrepareFx();
         // Premultiplied output lets glow and smoke share one sorted draw.
         _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); _gl.DepthMask(false);
     }
 
-    private void EndFx()
-    {
-        if (!_fxSaved.Blend) _gl.Disable(EnableCap.Blend);
-        if (_fxSaved.Cull) _gl.Enable(EnableCap.CullFace); else _gl.Disable(EnableCap.CullFace);
-        if (_fxSaved.Depth) _gl.Enable(EnableCap.DepthTest); else _gl.Disable(EnableCap.DepthTest);
-        _gl.DepthMask(_fxSaved.Write);
-        _gl.ActiveTexture(TextureUnit.Texture1); _gl.BindTexture(TextureTarget.Texture2D, 0);
-        _gl.ActiveTexture(TextureUnit.Texture0); _gl.BindTexture(TextureTarget.Texture3D, 0); _gl.UseProgram(0);
-    }
+    private void EndFx() { ResetState(); _gl.BindTextureUnit(0, 0); _gl.BindTextureUnit(1, 0); }
 
     private void BindFxInputs(FxProgram p)
     {
         p.Matrix("uView", _fxView); p.Matrix("uProj", _fxProjection);
         _gl.Uniform1(p["uNear"], (float)_view.Camera.NearPlaneMeters);
-        _gl.Uniform1(p["uLdr"], _fxLdr ? 1 : 0);
         // The noise tiles every unit, so every rate used in the shaders is a multiple of 1/512.
         _gl.Uniform1(p["uTime"], (float)(_view.TimeSeconds % 512));
         _gl.Uniform1(p["uNoise"], 0); _gl.Uniform1(p["uDepth"], 1);
-        _gl.ActiveTexture(TextureUnit.Texture1); _gl.BindTexture(TextureTarget.Texture2D, _fxDepth);
-        _gl.ActiveTexture(TextureUnit.Texture0); _gl.BindTexture(TextureTarget.Texture3D, _fxNoise);
+        _gl.BindTextureUnit(0, _fxNoise); _gl.BindTextureUnit(1, _fxDepth);
     }
 
-    private unsafe void CopySceneDepth()
+    private void CopySceneDepth()
     {
-        int scene = _gl.GetInteger(GetPName.DrawFramebufferBinding), read = _gl.GetInteger(GetPName.ReadFramebufferBinding);
-        Span<int> viewport = stackalloc int[4]; _gl.GetInteger(GetPName.Viewport, viewport);
-        int w = viewport[2], h = viewport[3];
-        if (w != _fxWidth || h != _fxHeight || _fxDepth == 0)
-        {
-            if (_fxDepth != 0) { _gl.DeleteTexture(_fxDepth); _gl.DeleteFramebuffer(_fxDepthFbo); }
-            // A depth blit needs an identical format, so mirror the scene's packing.
-            _gl.GetFramebufferAttachmentParameter(FramebufferTarget.DrawFramebuffer, FramebufferAttachment.DepthAttachment, FramebufferAttachmentParameterName.StencilSize, out int stencil);
-            _gl.GetFramebufferAttachmentParameter(FramebufferTarget.DrawFramebuffer, FramebufferAttachment.ColorAttachment0, FramebufferAttachmentParameterName.ComponentType, out int component);
-            _fxLdr = component != (int)GLEnum.Float;
-            _fxDepth = _gl.GenTexture(); _gl.BindTexture(TextureTarget.Texture2D, _fxDepth);
-            if (stencil > 0) _gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Depth32fStencil8, (uint)w, (uint)h, 0, PixelFormat.DepthStencil, (PixelType)GLEnum.Float32UnsignedInt248Rev, null);
-            else _gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.DepthComponent32f, (uint)w, (uint)h, 0, PixelFormat.DepthComponent, PixelType.Float, null);
-            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Nearest);
-            _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Nearest);
-            _gl.BindTexture(TextureTarget.Texture2D, 0);
-            _fxDepthFbo = _gl.GenFramebuffer(); _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, _fxDepthFbo);
-            _gl.FramebufferTexture2D(FramebufferTarget.DrawFramebuffer, stencil > 0 ? FramebufferAttachment.DepthStencilAttachment : FramebufferAttachment.DepthAttachment, TextureTarget.Texture2D, _fxDepth, 0);
-            _gl.DrawBuffer(DrawBufferMode.None); (_fxWidth, _fxHeight) = (w, h);
-        }
-        _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, (uint)scene); _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, _fxDepthFbo);
-        _gl.BlitFramebuffer(viewport[0], viewport[1], viewport[0] + w, viewport[1] + h, 0, 0, w, h, (uint)ClearBufferMask.DepthBufferBit, GLEnum.Nearest);
-        _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, (uint)scene); _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, (uint)read);
+        int w = _scene.Width, h = _scene.Height; if (_depthCopy is null || _depthCopy.Width != w || _depthCopy.Height != h) { _depthCopy?.Dispose(); _depthCopy = new(_gl, w, h, null, SizedInternalFormat.DepthComponent32f); }
+        _gl.BlitNamedFramebuffer(_scene.Handle, _depthCopy.Handle, 0, 0, w, h, 0, 0, w, h, ClearBufferMask.DepthBufferBit, BlitFramebufferFilter.Nearest);
     }
 
     private unsafe void QueueSprites()
@@ -161,6 +136,7 @@ public sealed partial class SceneRenderer
             float scale = pixelsPerRadian / Math.Max(depth, .05f);
             if (radius * scale < minPixels) radius = minPixels / scale;
             if (reach * scale < .25f) return;
+            _spritePixels[_spriteCount] = Math.Min(4 * radius * reach * scale * scale * _scene.Width / Width * _scene.Height / Height, (float)_scene.Width * _scene.Height);
             // Far to near on a log scale: 1 cm to ~10^7 m fits sixteen bits with 0.05% steps.
             _spriteKeys[_spriteCount] = (ushort)(65535 - Math.Clamp((MathF.Log2(Math.Max(depth, .01f)) + 7) * 2100, 0, 65535));
             _spriteQueue[_spriteCount++] = new() { Center = new(center, radius), Color = color, Axis = axis, Params = parameters };
@@ -178,10 +154,8 @@ public sealed partial class SceneRenderer
         }
         SortSprites();
         if (_spriteCount == 0) return;
-        for (int i = 0; i < _spriteCount; i++) _spriteSorted[i] = _spriteQueue[_spriteOrder[i]];
-        _gl.BindBuffer(BufferTargetARB.ArrayBuffer, _spriteVbo);
-        _gl.InvalidateBufferData(_spriteVbo);
-        fixed (SpriteInstance* data = _spriteSorted) _gl.BufferSubData(BufferTargetARB.ArrayBuffer, 0, (nuint)(_spriteCount * sizeof(SpriteInstance)), data);
+        for (int i = 0; i < _spriteCount; i++) { int k = _spriteOrder[i]; _spriteSorted[i] = _spriteQueue[k]; _spriteArea[i] = _spritePixels[k]; }
+        fixed (SpriteInstance* data = _spriteSorted) _gl.NamedBufferSubData(_spriteVbo, 0, (nuint)(_spriteCount * sizeof(SpriteInstance)), data);
     }
 
     private void SortSprites()
@@ -209,13 +183,10 @@ public sealed partial class SceneRenderer
         #version 460 core
         uniform mat4 uView, uProj;
         uniform float uNear, uTime;
-        uniform int uLdr;
         uniform sampler3D uNoise;
         uniform sampler2D uDepth;
         // Reversed-Z with an infinite far plane: view distance is near / depth.
         float sceneDistance() { float d = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r; return d > 0.0 ? uNear / d : 1e30; }
-        // Only used when the target cannot hold HDR; a floating point target is tone mapped later.
-        vec3 present(vec3 c) { return uLdr == 1 ? 1.0 - exp(-c * 0.8) : c; }
         """;
 
     private const string SpriteVertex = """
@@ -303,7 +274,7 @@ public sealed partial class SceneRenderer
             }
             if (shape == 1) a *= smoothstep(0.1, 1.0, vDistance / max(vRadius, 0.2));
             if (a < 0.002) discard;
-            fragColor = vec4(present(rgb) * a, a * (1.0 - vParams.y));
+            fragColor = vec4(rgb * a, a * (1.0 - vParams.y));
         }
         """;
 

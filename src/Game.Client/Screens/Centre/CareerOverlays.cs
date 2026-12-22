@@ -28,7 +28,7 @@ internal sealed class NewCareerOverlay(CareerStore store) : Overlay
         {
             CareerFlow.Begin(stack.Services, store, _name, _seed);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _problem = $"Could not write there: {ex.Message}"; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { _problem = ex.Message; }
 
         bool Field(string label, string id, ref string text, uint most, string? note)
         {
@@ -45,11 +45,12 @@ internal sealed class NewCareerOverlay(CareerStore store) : Overlay
 
 /// <summary>Careers and sandbox flights that were put away.</summary>
 /// <param name="open">Folder of the career being played, which is not offered.</param>
-internal sealed class LoadOverlay(CareerStore careers, SaveStore flights, string? open = null) : Overlay
+/// <param name="problem">Why the last attempt to open one failed, when the player comes from there.</param>
+internal sealed class LoadOverlay(CareerStore careers, SaveStore flights, string? open = null, string? problem = null) : Overlay
 {
     private static readonly string[] Names = ["Careers",
         "Sandbox flights"]; private IReadOnlyList<CareerEntry> _entries = careers.List(); private readonly SavesOverlay _flights =
-        new(flights); private string? _problem; private int _tab;
+        new(flights); private string? _problem = problem; private int _tab;
     internal override string Title => "Load game";
     internal override Vector2 Size => new(760, 640);
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
@@ -91,15 +92,16 @@ internal sealed class LoadOverlay(CareerStore careers, SaveStore flights, string
             new(0, .5f));
         if (e.Written > DateTime.UnixEpoch)
             canvas.Text(Fonts.Small, new(right, min.Y + 25), SaveStore.When(e.Written, DateTime.Now), Theme.Color(Theme.Dim), new(1, .5f));
-        bool changed = false;
+        bool changed = false; float past = 0;
         if (broken)
         {
-            canvas.Text(Fonts.Small, new(x, min.Y + 56), e.HasBackup ? $"{e.Problem}. The one before it is still here." : $"{e.Problem}.",
-                Theme.Color(Theme.Warning), new(0, .5f));
-            ImGui.SetCursorScreenPos(new(right - 170, min.Y + 41));
-            if (e.HasBackup && Kit.Button("Open the one before", new(170, 30)))
+            canvas.Text(Fonts.Small, new(x, min.Y + 47), $"{e.Problem}.", Theme.Color(Theme.Warning), new(0, .5f));
+            canvas.Text(Fonts.Small, new(x, min.Y + 65), e.Earlier is null ? "There is no earlier one to go back to. The file has been left as it is."
+                : Fonts.Small.Fit($"The one from {EarlierSavesOverlay.When(e.Earlier)} is fine · {e.Earlier.Situation}", size.X - 250), Theme.Color(Theme.Dim), new(0, .5f));
+            ImGui.SetCursorScreenPos(new(right - 140, min.Y + 41));
+            if (e.Earlier is { } fine && Kit.Button("Open that one", new(140, 30), ButtonKind.Primary))
             {
-                _problem = CareerFlow.Open(stack.Services, careers, e.Folder, CareerStore.Backup); changed = true;
+                _problem = CareerFlow.Open(stack.Services, careers, e.Folder, fine.File); _entries = careers.List(); changed = true;
             }
         }
         else
@@ -115,11 +117,16 @@ internal sealed class LoadOverlay(CareerStore careers, SaveStore flights, string
         {
             stack.Push(new ConfirmOverlay("Close the programme?", $"\"{e.Title}\" and everything it did will be gone for good.", "Delete", () =>
             {
-                CareerFlow.Delete(stack.Services, careers, e); _entries = careers.List();
+                _problem = CareerFlow.Delete(stack.Services, careers, e); _entries = careers.List();
             }));
             changed = true;
         }
-        else if (clicked) { _problem = CareerFlow.Open(stack.Services, careers, e.Folder); changed = true; }
+        else if (Kit.Hit("earlier", new(max.X - 44, min.Y + 43), new(32, 32), out _, out past, "Earlier saves"))
+        {
+            stack.Push(new EarlierSavesOverlay(careers, e)); changed = true;
+        }
+        else if (clicked) { _problem = CareerFlow.Open(stack.Services, careers, e.Folder); _entries = careers.List(); changed = true; }
+        EarlierSavesOverlay.Clock(canvas, new(max.X - 28, min.Y + 59), Theme.Color(Theme.Mix(Theme.Faint, Theme.Accent, past)));
         Icons.Draw(canvas, Icon.Close, new(max.X - 28, min.Y + 25), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Danger, hot)), 1.6f);
         ImGui.PopID(); return changed;
     }

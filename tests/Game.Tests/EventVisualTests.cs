@@ -32,7 +32,7 @@ public class EventVisualTests
 
     private static readonly string[] EventShaders = ["lens.frag", "lenssky.frag", "lensstar.vert", "rubble.frag", "rubblemap.vert", "rubblemap.frag", "rock.vert",
         "rock.frag", "burst.frag", "upsample.frag", "scar.frag", "fracture.frag", "ejecta.vert", "ejecta.frag", "trail.vert", "trail.frag", "events.glsl",
-        "highsun.glsl"];
+        "highsun.glsl", "flash.frag"];
 
     public static TheoryData<string> EventShaderNames() => [.. EventShaders];
 
