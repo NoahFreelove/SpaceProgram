@@ -100,7 +100,7 @@ public sealed partial class FlightSession
         Vec3d axis = Vec3d.Cross(up, toward); double leaning = Vec3d.Dot(orientation.Rotate(Vec3d.UnitY), up);
         orientation = (QuatD.FromAxisAngle(axis, rate * dt) * orientation).Normalized();
         Controller.SetAttitude(vessel, orientation, Vec3d.Zero);
-        if (leaning > .5 && Vec3d.Dot(orientation.Rotate(Vec3d.UnitY), up) <= .5) Raise(FlightEventKind.TippedOver, craft.VesselName, "Tipped over", rate);
+        if (leaning > .5 && craft.Condition != HullCondition.Destroyed && Vec3d.Dot(orientation.Rotate(Vec3d.UnitY), up) <= .5) Raise(FlightEventKind.TippedOver, craft.VesselName, "Tipped over", rate);
 
         (offsets, supports) = Contacts(vessel, vessel.ParentRelativeState(time).Position, orientation, time, tolerance);
         double ahead = supports.Max(i => Vec3d.Dot(offsets[i], toward));

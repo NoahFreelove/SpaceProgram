@@ -191,7 +191,8 @@ public class CockpitTests
     [Fact]
     public void APackedParachuteIsNamedAsTheCause()
     {
-        var (f, pilot, _) = Fly("firefly"); pilot.Loft(); while (f.Active.Condition != HullCondition.Destroyed && f.Vessel.Mode != VesselMode.Landed) pilot.Tick();
+        var (f, pilot, _) = Fly("firefly"); pilot.Loft(); f.Controls.Frame = SpeedFrame.Surface; f.Controls.Sas = SasMode.Retrograde;
+        while (f.Active.Condition != HullCondition.Destroyed && f.Vessel.Mode != VesselMode.Landed) pilot.Tick();
         var s = FlightSummary.Of(f); Assert.Equal(FlightEnding.Lost, s.Ending); Assert.True(s.Cause?.Contains("still packed"), $"{s.Cause}");
     }
 
@@ -283,5 +284,57 @@ public class CockpitTests
             for (int i = 0; i < hull.Length; i++) { var a = hull[i]; var b = hull[(i + 1) % hull.Length]; area += a.X * b.Y - b.X * a.Y; inside &= (b.X - a.X) * (m.Y - a.Y) - (b.Y - a.Y) * (m.X - a.X) >= 0; }
             Assert.True(area > 0); Assert.True(inside);
         }
+    }
+
+    // ---- spinning, landing gear and news ---------------------------------
+
+    [Fact]
+    public void TheFerryStandsOnItsLegsAndNotOnItsEngine()
+    {
+        var (f, _, _) = Fly("lunar-ferry", LaunchKind.Orbit); while (f.Active.Loadout.RemainingStages.Count > 2) { f.Stage(); f.Tick(); }
+        var craft = f.Active.Loadout; double feet = craft.ContactPoints(true).Min(p => p.Y), bell = craft.Parts.First(p => p.Definition.HasEngine).Pose.Position.Y;
+        Assert.True(feet < bell - .1, $"feet at {feet:0.00}, bell at {bell:0.00}");
+    }
+
+    [Fact]
+    public void ASpinIsAnnouncedBeforeItTearsTheCraftApartAndExplainedAfterwards()
+    {
+        // Loads act only on integrated craft, and a coasting one starts on rails, so burn for a tick first.
+        var (f, _, log) = Fly("lunar-ferry", LaunchKind.Orbit); f.Stage(); f.Controls.Sas = SasMode.Off; f.Controls.Throttle = 1; f.Tick(); f.Controls.Throttle = 0;
+        Assert.Equal(VesselMode.Physics, f.Vessel.Mode); bool warned = false;
+        for (int i = 0; i < 400; i++)
+        {
+            // Pushed by hand: the controls alone let go long before this.
+            f.Controller.SetAttitude(f.Vessel, f.Telemetry.Orientation, Vec3d.UnitX * (.02 * i)); f.Tick(); if (log.Any(e => e.Kind == FlightEventKind.StructuralFailure)) break;
+            warned |= Warns(f, AdvisoryKind.Spinning);
+        }
+        Assert.Contains(log, e => e.Kind == FlightEventKind.StructuralFailure && e.Message.StartsWith("Spun apart")); Assert.True(warned);
+        var (cause, advice) = FlightSummary.Explain(f.History); Assert.Contains("turning once every", cause); Assert.Contains("SAS", advice);
+    }
+
+    /// <summary>With SAS merely holding, a sounding rocket falls tail first until the air flips it over.</summary>
+    [Theory] [InlineData(SasMode.Hold, true)] [InlineData(SasMode.Prograde, false)] [InlineData(SasMode.Retrograde, false)]
+    public void FallingTheWrongWayRoundWarnsInTime(SasMode sas, bool trouble)
+    {
+        var (f, pilot, _) = Fly("firefly"); pilot.Loft(); f.Controls.Frame = SpeedFrame.Surface; f.Controls.Sas = sas; double warned = double.NaN;
+        while (f.Telemetry.AltitudeDatum > 8000 && f.History.Troubles.Count == 0) { f.Tick(); if (double.IsNaN(warned) && Warns(f, AdvisoryKind.Unstable)) warned = f.MissionSeconds; }
+        Assert.Equal(trouble, f.History.Troubles.Count > 0); if (!trouble) { Assert.True(double.IsNaN(warned)); return; }
+        Assert.True(f.MissionSeconds - warned > 8, $"{f.MissionSeconds - warned:0.0} s"); Assert.Contains("prograde", FlightSummary.Explain(f.History).Advice);
+    }
+
+    [Fact]
+    public void HeadlinesAreLoggedWithoutTheirEventId()
+    {
+        var f = TestWorld.Flight(); f.Raise(FlightEventKind.WorldEvent, "stray-1-strike", "Observers report a flash on Luna."); Assert.Equal("Observers report a flash on Luna.", f.History.Log[^1].Text);
+    }
+
+    [Fact]
+    public void AParachuteArmedTooEarlyWarnsBeforeItOpens()
+    {
+        var (f, _, _) = Fly("first-light", LaunchKind.Orbit); while (f.Active.Loadout.RemainingStages.Count > 1) { f.Stage(); f.Tick(); }
+        var body = f.Vessel.Parent; double top = body.Radius + 74000, low = body.Radius - 300000, a = (top + low) / 2; f.RequestedWarp = 5; for (int i = 0; i < 500 && f.Vessel.Mode != VesselMode.Rails; i++) f.Tick();
+        f.Controller.SetRailsOrbit(f.Vessel, new(a, (top - low) / (top + low), 0, 0, 0, Math.PI, f.Clock.CurrentSeconds, body.GravitationalParameter)); f.RequestedWarp = 1; f.DeployParachutes(); bool warned = false;
+        while (f.Telemetry.AltitudeDatum > 1000 && f.Parachutes is { Open: 0, Packed: > 0 }) { f.Tick(); warned |= f.Telemetry.Chutes == ChuteSafety.Waiting && Warns(f, AdvisoryKind.ParachuteUnsafe); }
+        Assert.True(warned);
     }
 }

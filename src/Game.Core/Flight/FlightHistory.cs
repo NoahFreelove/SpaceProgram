@@ -13,9 +13,10 @@ public sealed record FlightLogLine(double MissionSeconds, FlightEventKind Kind, 
 /// <param name="Speed">Over the ground, or the speed of the impact itself.</param>
 /// <param name="Shielded">Whether there was still ablator aboard.</param>
 /// <param name="ChutesPacked">Parachutes that had not been opened.</param>
+/// <param name="SpinRate">Rad/s, about any axis.</param>
 public sealed record FlightTrouble(double MissionSeconds, FlightEventKind Kind, string Message, string Body, bool Impact, double Altitude, double Speed,
     double DynamicPressure, double AngleOfAttack, double StabilityMargin, double GForce, double HeatLoad, string HottestPart, bool Shielded,
-    double Throttle, double Thrust, double FuelKg, bool HasControl, int ChutesPacked);
+    double Throttle, double Thrust, double FuelKg, bool HasControl, int ChutesPacked, double SpinRate = 0);
 
 /// <summary>Extremes and counts of one flight. Speeds are over the ground, altitudes above the datum of <see cref="FlightTelemetry.BodyName"/>.</summary>
 public sealed record FlightStats
@@ -72,19 +73,23 @@ public sealed class FlightHistory
     private static bool Chatter(FlightEventKind kind) => kind is FlightEventKind.WarpChanged or FlightEventKind.WarpLimited or FlightEventKind.Message
         or FlightEventKind.Ignition or FlightEventKind.Shutdown or FlightEventKind.StageActivated or FlightEventKind.DebrisRemoved or FlightEventKind.Damaged;
 
+    /// <summary>Headlines speak for themselves; their subject is an event id nobody should read.</summary>
+    private static bool News(FlightEventKind kind) => kind is FlightEventKind.WorldEvent or FlightEventKind.BodyImpact;
+
     /// <param name="before">Telemetry from before the event.</param>
     /// <param name="grounded">Whether the craft is on the ground now: what breaks there was broken by the ground.</param>
     internal void On(FlightEvent e, double missionSeconds, FlightTelemetry before, bool own, bool grounded, int chutesPacked)
     {
         if (!Chatter(e.Kind) && e.Message.Length > 0)
-        { if (_log.Count >= LogLimit) _log.RemoveAt(0); _log.Add(new(missionSeconds, e.Kind, own ? e.Message : $"{e.Subject}: {e.Message}", own)); }
+        { if (_log.Count >= LogLimit) _log.RemoveAt(0); _log.Add(new(missionSeconds, e.Kind, own || News(e.Kind) ? e.Message : $"{e.Subject}: {e.Message}", own)); }
         if (!own) return;
         Count(e);
         if (e.Kind is not (FlightEventKind.StructuralFailure or FlightEventKind.PartFailed or FlightEventKind.ChuteTorn or FlightEventKind.PowerLost
             or FlightEventKind.Destroyed) || _troubles.Count >= TroubleLimit) return;
         _troubles.Add(new(missionSeconds, e.Kind, e.Message, before.BodyName, grounded, before.AltitudeDatum, grounded ? e.Magnitude : before.SurfaceSpeed,
             before.DynamicPressure, before.AngleOfAttackDegrees, before.StabilityMargin, before.GForce, before.HeatLoad, before.HottestPart, before.AblatorKg > 0,
-            before.Throttle, before.ThrustNewtons, before.FuelKg, before.HasControl, chutesPacked));
+            before.Throttle, before.ThrustNewtons, before.FuelKg, before.HasControl, chutesPacked,
+            before.AngularVelocityBody.Length));
     }
 
     private void Count(FlightEvent e)

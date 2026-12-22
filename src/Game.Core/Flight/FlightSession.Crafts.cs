@@ -200,7 +200,7 @@ public sealed partial class FlightSession
         if (next.IsDebris || next.Condition == HullCondition.Destroyed) { Refuse($"{vesselName} cannot be flown"); return false; }
         if (Vessel.Mode == VesselMode.Physics && PressureAtm(Vessel) > 0 && Active.Condition != HullCondition.Destroyed) { Refuse("Finish flying through the atmosphere first"); return false; }
         SetIgnited(false); Quiet(Active); Active.StoredPlan = Plan.Nodes.ToArray();
-        string left = Active.VesselName; Active = next; _hold = null; _stress = 0; PlanChanged(); RequestedWarp = 1;
+        string left = Active.VesselName; Active = next; _hold = null; _stress = _spinLoad = 0; PlanChanged(); RequestedWarp = 1;
         Controls.Throttle = Controls.Pitch = Controls.Yaw = Controls.Roll = 0; Controls.Translate = Vec3d.Zero; Controls.Sas = SasMode.Hold; Controls.Gear = next.GearDeployed;
         Plan.Set(next.StoredPlan); if (Target == vesselName) Target = left;
         Look(next); _connected = Reaches(next, out _antennaWatts); UpdateTelemetry(true);

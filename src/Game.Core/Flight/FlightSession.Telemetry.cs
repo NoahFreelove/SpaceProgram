@@ -69,7 +69,7 @@ public sealed partial class FlightSession
             SurfaceVelocity = surfaceVelocity, Up = up, North = north, East = east, LatitudeDegrees = latitude, LongitudeDegrees = longitude,
             Situation = Situate(vessel, orbit), HasControl = Active.HasControl,
             AngleOfAttackDegrees = density > 1e-7 && speed > 1 ? Math.Acos(Math.Clamp(Vec3d.Dot(nose, surfaceVelocity) / speed, -1, 1)) * 180 / Math.PI : 0,
-            StabilityMargin = loadout.Aero.StabilityMargin(vessel.CenterOfMass.Y), Stress = vessel.Mode == VesselMode.Physics ? _stress : 0,
+            StabilityMargin = loadout.Aero.StabilityMargin(vessel.CenterOfMass.Y), Stress = vessel.Mode == VesselMode.Physics ? _stress : 0, SpinLoad = vessel.Mode == VesselMode.Physics ? _spinLoad : 0,
             HottestTemperatureK = loadout.Status[hot].TemperatureK, HeatLoad = heat, HottestPart = loadout.Parts[hot].Definition.Name,
             AblatorKg = loadout.AblatorKg, AblatorCapacityKg = loadout.AblatorCapacityKg, ChargeJoules = loadout.ChargeJoules, ChargeCapacityJoules = loadout.ChargeCapacityJoules,
             PowerWatts = _watts, Sunlight = Active.Sunlight, LightsOn = Controls.Lights && loadout.LightWatts > 0 && loadout.ChargeJoules > 0, Connected = _connected,

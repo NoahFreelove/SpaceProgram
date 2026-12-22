@@ -11,7 +11,7 @@ public enum AdvisoryLevel { Note, Caution, Alert }
 /// <summary>Everything the cockpit can warn about, most urgent first.</summary>
 public enum AdvisoryKind
 {
-    CraftLost, NoControl, Overheating, Overstressed, ParachuteUnsafe, BrakeNow, GroundAhead, Flameout, Unstable, OutOfPropellant, StageEmpty, ThrustBelowWeight,
+    CraftLost, NoControl, Overheating, Overstressed, Spinning, ParachuteUnsafe, BrakeNow, GroundAhead, Flameout, Unstable, OutOfPropellant, StageEmpty, ThrustBelowWeight,
     GearUp, PowerLow, ParachutesPacked, Damaged, TippedOver,
 }
 
@@ -58,7 +58,7 @@ public sealed class FlightAdvisor
         if (t.Condition == HullCondition.Destroyed) { Say(AdvisoryKind.CraftLost, AdvisoryLevel.Alert, "Craft lost", "{FlightLog} shows what happened."); return; }
         if (!t.HasControl) Say(AdvisoryKind.NoControl, AdvisoryLevel.Alert, "No control", NoControl(flight, t));
         if (t.Condition == HullCondition.Damaged) Say(AdvisoryKind.Damaged, AdvisoryLevel.Note, "Damaged", flight.History.Troubles.LastOrDefault()?.Message ?? "Something has broken.");
-        Structure(t, Say); Parachutes(flight, t, Say); Power(flight, t, Say);
+        Structure(flight, t, Say); Parachutes(flight, t, Say); Power(flight, t, Say);
         if (t.Mode == VesselMode.Landed) OnTheGround(flight, t, Say); else { Engines(flight, t, Say); Descent(flight, t, Say); }
     }
 
@@ -72,7 +72,7 @@ public sealed class FlightAdvisor
             : "The batteries are flat. Panels will bring it back when the sun rises.";
     }
 
-    private static void Structure(FlightTelemetry t, Report say)
+    private static void Structure(FlightSession flight, FlightTelemetry t, Report say)
     {
         if (t.HeatLoad > .6 && t.AirDensity > 0)
         {
@@ -80,21 +80,41 @@ public sealed class FlightAdvisor
             say(AdvisoryKind.Overheating, t.HeatLoad > .85 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, t.HeatLoad > .85 ? "Overheating" : "Getting hot",
                 $"{t.HottestPart} is at {t.HeatLoad * 100:0}% of what it can take, {t.HottestTemperatureK:N0} K. {how}");
         }
+        if (t.SpinLoad > .2 * FlightSession.AccelerationLimit) { Spin(flight, t, say); return; }
         bool sideways = t.DynamicPressure > 2000 && t.AngleOfAttackDegrees > 4;
         if (t.Stress > .45 && !sideways) say(AdvisoryKind.Overstressed, t.Stress > .75 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, "High g", $"{t.GForce:0.0} g, {t.Stress * 100:0}% of what the joints hold.");
         else if (t.Stress > .4) say(AdvisoryKind.Overstressed, t.Stress > .65 ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, t.Stress > .65 ? "Breaking up" : "Airframe bending",
             $"The nose is {t.AngleOfAttackDegrees:0}° off the airflow at {t.DynamicPressure / 1000:0} kPa. Steer back to prograde.");
+        else if (AboutToFlip(flight, t))
+            say(AdvisoryKind.Unstable, AdvisoryLevel.Caution, "About to tumble", $"The nose is {t.AngleOfAttackDegrees:0}° off the airflow, and thicker air will throw the craft around. Set SAS to {(t.StabilityMargin > 0 ? "prograde" : "retrograde")}.");
         // An unstable stack is harmless as long as it points straight into the wind.
         else if (t.StabilityMargin < -.3 && t.DynamicPressure > 3000 && t.AngleOfAttackDegrees > 5 && t.Chutes != ChuteSafety.Unsafe)
             say(AdvisoryKind.Unstable, AdvisoryLevel.Caution, "Unstable", $"Lift acts {-t.StabilityMargin:0.0} m ahead of the centre of mass, so the air wants to turn it around. Stay on prograde.");
+    }
+
+    /// <summary>Coming back into the air pointing the way it does not want to fly. Above a few kPa it is too late to turn.</summary>
+    private static bool AboutToFlip(FlightSession flight, FlightTelemetry t)
+    {
+        if (t.VerticalSpeed > -50 || t.SurfaceSpeed < 500 || t.DynamicPressure is < 60 or > 3000 || !t.HasControl) return false;
+        double a = t.AngleOfAttackDegrees; bool held = flight.Controls.Sas switch { SasMode.Prograde => a < 25, SasMode.Retrograde => a > 155, _ => false };
+        return !held && (t.StabilityMargin > 0 ? a : 180 - a) > 25;
+    }
+
+    private static void Spin(FlightSession flight, FlightTelemetry t, Report say)
+    {
+        double share = t.SpinLoad / FlightSession.AccelerationLimit; bool soon = share > .5;
+        string cure = !t.HasControl ? "Nothing aboard can stop it." : flight.Controls.Sas == SasMode.Off ? "Let go of the stick and press {ToggleSas}." : "Let go of the stick; SAS is slowing it down.";
+        say(AdvisoryKind.Spinning, soon ? AdvisoryLevel.Alert : AdvisoryLevel.Caution, soon ? "Spinning apart" : "Spinning fast",
+            $"One turn every {2 * Math.PI / Math.Max(.1, t.AngularVelocityBody.Length):0.0} s flings the ends out at {t.SpinLoad:N0} g; the joints hold {FlightSession.AccelerationLimit:N0}. {cure}");
     }
 
     private static void Parachutes(FlightSession flight, FlightTelemetry t, Report say)
     {
         if (flight.Parachutes is not { Packed: > 0 } chutes || t.VerticalSpeed > -10 || t.Mode == VesselMode.Landed || t.AirDensity <= 0) return;
         bool armed = false; foreach (var part in flight.Active.Loadout.Parts) armed |= part.Definition.Parachute is not null && flight.Active.Loadout.Status[part.Index].Phase == PartPhase.Armed;
-        if (armed && t.Chutes is ChuteSafety.Unsafe or ChuteSafety.Risky)
-            say(AdvisoryKind.ParachuteUnsafe, AdvisoryLevel.Alert, "Parachute will tear", $"It is about to open at {t.SurfaceSpeed:N0} m/s; safe is below {chutes.SafeSpeed:N0}. Slow down first.");
+        if (armed && t.SurfaceSpeed > chutes.OpeningSpeed)
+            say(AdvisoryKind.ParachuteUnsafe, t.Chutes == ChuteSafety.Waiting && t.PressureAtm < .3 * chutes.OpeningPressure ? AdvisoryLevel.Caution : AdvisoryLevel.Alert, "Parachute will tear",
+                $"It opens by itself once the air is thick enough, and only survives that below {chutes.OpeningSpeed:N0} m/s. This is {t.SurfaceSpeed:N0}.");
         else if (!armed && chutes.Open == 0 && t.Chutes == ChuteSafety.Safe && t.ThrustNewtons <= 0 && t.AltitudeTerrain < Math.Max(Math.Max(2500, chutes.FullOpenHeight * 2.5), -t.VerticalSpeed * 15))
             say(AdvisoryKind.ParachutesPacked, AdvisoryLevel.Caution, "Parachute still packed", "It is slow enough to open. Press {DeployParachutes}.");
     }

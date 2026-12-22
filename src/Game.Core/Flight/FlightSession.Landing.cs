@@ -27,7 +27,9 @@ public sealed record LandingReadout(double SecondsToGround, double ImpactSpeed, 
 /// <param name="Packed">Still folded or waiting to open.</param>
 /// <param name="SafeSpeed">Fastest a packed canopy survives opening here, m/s; infinite without air.</param>
 /// <param name="FullOpenHeight">Height above the ground at which a reefed canopy opens all the way; 0 when none will.</param>
-public sealed record ParachuteReadout(ChuteSafety State, int Packed, int Open, double SafeSpeed, double FullOpenHeight);
+/// <param name="OpeningPressure">Pressure at which an armed canopy opens by itself, atm.</param>
+/// <param name="OpeningSpeed">Fastest it survives at that moment, m/s.</param>
+public sealed record ParachuteReadout(ChuteSafety State, int Packed, int Open, double SafeSpeed, double FullOpenHeight, double OpeningPressure, double OpeningSpeed);
 
 // What is about to happen between the craft and the ground.
 public sealed partial class FlightSession
@@ -146,16 +148,17 @@ public sealed partial class FlightSession
         get
         {
             var loadout = Active.Loadout; if (loadout.ChuteParts.Length == 0) return null;
-            int packed = 0, open = 0; double weakest = double.PositiveInfinity, full = 0;
+            int packed = 0, open = 0; double weakest = double.PositiveInfinity, full = 0, thin = 0;
             foreach (int i in loadout.ChuteParts)
             {
                 var c = loadout.Parts[i].Definition.Parachute!; var s = loadout.Status[i]; if (s.Broken) continue;
                 if (s.Phase is PartPhase.Reefed or PartPhase.Deployed) { open++; full = Math.Max(full, s.Phase == PartPhase.Reefed ? c.FullAltitude : 0); }
                 if (s.Phase is not (PartPhase.Stowed or PartPhase.Armed)) continue;
-                packed++; weakest = Math.Min(weakest, c.MaxReefedPressure); full = Math.Max(full, c.FullAltitude);
+                packed++; weakest = Math.Min(weakest, c.MaxReefedPressure); thin = Math.Max(thin, c.MinPressure); full = Math.Max(full, c.FullAltitude);
             }
             double safe = Telemetry.AirDensity > 0 && packed > 0 ? Math.Sqrt(2 * weakest / Telemetry.AirDensity) : double.PositiveInfinity;
-            return new(Telemetry.Chutes, packed, open, safe, full);
+            double opening = packed > 0 ? Math.Sqrt(2 * weakest / (SeaLevelDensity * Math.Max(thin, Telemetry.AirDensity / SeaLevelDensity))) : double.PositiveInfinity;
+            return new(Telemetry.Chutes, packed, open, safe, full, thin, opening);
         }
     }
 }

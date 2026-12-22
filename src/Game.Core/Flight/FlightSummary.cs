@@ -56,6 +56,7 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
 
     private static (string, string) Broke(FlightTrouble t)
     {
+        if (t.Message.StartsWith(FlightSession.SpunApart, StringComparison.Ordinal)) return SpunOut(t);
         string where = $"{Height(t.Altitude)} up at {t.Speed:N0} m/s";
         if (t.AngleOfAttack < 5 || t.DynamicPressure < 1000)
             return ($"It came apart {where}, under {t.GForce:N0} g. That is more than the joints are for.", "Come in shallower, or brake more gently.");
@@ -63,6 +64,14 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
         return t.StabilityMargin < 0
             ? (cause, "The lift acted ahead of the centre of mass, so it wanted to fly backwards. Fins at the bottom or weight at the top would cure that.")
             : (cause, "Turn earlier and more gently, and keep the nose near the prograde mark until the air is thin.");
+    }
+
+    private static (string, string) SpunOut(FlightTrouble t)
+    {
+        string turn = t.SpinRate > .1 ? $"It was turning once every {2 * Math.PI / t.SpinRate:0.0} s" : "It was spinning";
+        return ($"{turn}, and the ends were flung outwards harder than the joints can hold.",
+            t.DynamicPressure > 1000 ? "The air threw it around because it was not pointing along the airflow. Set SAS to prograde or retrograde before the air gets thick."
+            : t.HasControl ? "Leave SAS on and tap the stick instead of holding it. SAS also stops a spin that has started." : "Nothing aboard could stop it. Keep power for the controls.");
     }
 
     private static (string, string) Burnt(FlightTrouble t) => ($"{t.HottestPart} burned through {Height(t.Altitude)} up at {t.Speed:N0} m/s.",
