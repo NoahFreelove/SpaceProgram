@@ -65,6 +65,13 @@ internal sealed partial class Autopilot
         return TrajectoryPlan.Closest(flight.Vessel.Parent, o.Elements, t => to.ParentRelativeState(t), now, now + Math.Min(o.Elements.IsHyperbolic ? double.MaxValue : o.Elements.Period, to.Orbit!.Value.Period)).TimeSeconds - now;
     }
 
+    /// <summary>From the edge of a planet's neighbourhood into a low orbit of it.</summary>
+    internal bool Settle(string planet, double pass)
+    {
+        for (int n = 0; n < 3 && T.Orbit is not { Eccentricity: < .1 }; n++) if (!Fly(TransferPlanner.Next(flight, planet, pass))) return false;
+        return T.Orbit is { Eccentricity: < .1 };
+    }
+
     /// <summary>From low orbit to a low orbit of the moon, burn by suggested burn.</summary>
     internal bool ToMoon(string moon, double pass = 30000)
     {

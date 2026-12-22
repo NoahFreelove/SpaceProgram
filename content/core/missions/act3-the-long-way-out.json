@@ -63,7 +63,7 @@
     "advance": { "funds": 12000 }, "reward": { "funds": 30000, "science": 95, "reputation": 10 },
     "objectives": [ { "type": "altitude", "max": 60000, "body": "Veil", "text": "Get below 60 km at Veil" } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "pressure", "body": "Veil", "text": "Read the pressure on the way down" }, "reward": { "science": 25 } } ],
-    "estimate": { "deltaV": 4900, "hint": "Veil is downhill, towards the Sun: leave Terra backwards along its path." }
+    "estimate": { "deltaV": 7000, "hint": "Leave Terra backwards along its path, about 1,140 m/s. Do not dive straight in: it burns up at eighty kilometres. Stop in orbit 200 km up, spend whatever is left against your motion, and drop." }
   },
   {
     "id": "combed-sand", "title": "Combed Sand", "kind": "Story", "act": 3, "order": 30, "giver": "adeyemi",
