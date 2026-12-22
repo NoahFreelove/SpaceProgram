@@ -252,7 +252,11 @@ public sealed partial class FlightSession
         if (!host.Loadout.HasLandingGear) host.GearDeployed = guest.GearDeployed; if (host == Active) Controls.Gear = host.GearDeployed;
         host.Loadout = pair; Refit(host);
         if (guest.Condition == HullCondition.Damaged && host.Condition == HullCondition.Intact) host.Condition = HullCondition.Damaged;
-        if (host == Active) { _hold = null; Controls.Translate = Vec3d.Zero; if (Controls.Sas != SasMode.Off) Controls.Sas = SasMode.Hold; if (Controls.Frame == SpeedFrame.Target) Controls.Frame = SpeedFrame.Orbit; }
+        if (host == Active)
+        {
+            _hold = null; Controls.Translate = Vec3d.Zero; if (Controls.Sas != SasMode.Off) Controls.Sas = SasMode.Hold;
+            if (Controls.Frame == SpeedFrame.Target) Controls.Frame = SpeedFrame.Orbit;
+        }
         Raise(FlightEventKind.Docked, host.VesselName, $"Docked with {name}", pair.MassKg, name);
         UpdateTelemetry(true);
     }

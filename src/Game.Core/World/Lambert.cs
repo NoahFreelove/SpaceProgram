@@ -28,15 +28,16 @@ public static class Lambert
         const double g = .6180339887498949;
         for (int i = 0; i < 36; i++) { double p = b - (b - a) * g, q = a + (b - a) * g; if (arc.Time(p) < arc.Time(q)) b = q; else a = p; }
         double least = (a + b) / 2; if (arc.Time(least) > seconds) return null;
-        return arc.Ends(from, to, Bisect(arc, least, high, seconds, true)) is { } near && arc.Ends(from, to, Bisect(arc, low, least, seconds, false)) is
-        { } far ? (near, far) : null;
+        var near = arc.Ends(from, to, Bisect(arc, least, high, seconds, true)); var far = arc.Ends(from, to, Bisect(arc, low, least, seconds, false));
+        return near is { } one && far is { } two ? (one, two) : null;
     }
 
     private static double Bisect(in Arc arc, double low, double high, double seconds, bool rising)
     {
-        for (int i = 0; i < 70; i++) { double middle = (low
-            + high) / 2; if (arc.Time(middle) < seconds == rising) low = middle; else high = middle; if (high - low < 1e-13 * Math.Max(1,
-            Math.Abs(low))) break; }
+        for (int i = 0; i < 70 && high - low >= 1e-13 * Math.Max(1, Math.Abs(low)); i++)
+        {
+            double middle = (low + high) / 2; if (arc.Time(middle) < seconds == rising) low = middle; else high = middle;
+        }
         return (low + high) / 2;
     }
 

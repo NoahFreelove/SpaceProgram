@@ -3576,3 +3576,55 @@ near the ground are 0.76 m (Luna) and 1.14 m (Terra).
   the search now covers the fall to the lowest point of a long orbit.
 - From a moon to another planet the burn is solved through both spheres of influence at once.
   Going by way of a low orbit round Goliath meant 1736 m/s there just to stop.
+
+## §77 — Two craft that touch and join (2026-12-22)
+
+**Stored as one craft.** A docked group is one `Vessel`, one `FlightCraft` and one part tree: the
+guest's tree is turned round so that it hangs from the host's port, and its poses, stages and
+stores are carried over. Everything that already works on a craft (mass, inertia, fuel, staging,
+rails, warp, landing) then works on a pair without knowing about it, and two bodies held together
+by a spring at 50 ticks a second would not have. What is lost by merging is kept in a list of
+joints, `CraftBlueprint.Docks`: both ports, the guest's old root, both names. Undocking cuts the
+tree there and gives each half its old root and name back.
+
+- **Old saves.** The list is optional and only written when something is docked. A save from
+  before docking has no such field. Checked against commit ad47654, the last without docking: the
+  same flight saved by both builds is the same bytes, and a flight and a career saved by the old
+  one load, fly on and resume here. The same goes for `VesselRecord.DockedTo` in the career, which lets the books
+  keep a line, a price and a crew for each craft of a group the world knows by a single name.
+- **Conservation.** `SimulationModeController.Join` puts the pair at the common centre of mass
+  with the summed momentum, and finds the spin from the total angular momentum about that point,
+  the orbital part of both included. Tolerance 1e-9 relative (tests/Engine.Sim.Tests/VesselPairTests.cs).
+  In flight, per kilogram of the pair: pulling in and locking changed momentum by 8.3e-14 m/s and
+  angular momentum by 6.3e-13 m2/s at most, undocking by 9.1e-14 and 2.5e-13 (DockingFlightTests).
+  Kinetic energy is not kept: the magnets are dampers, and a latch is an inelastic hit.
+- **Magnets.** A critically damped spring at 2.5 rad/s, stepped implicitly on the mass and inertia
+  the pair shows in that direction, so it is stable for any two masses. They take hold within the
+  port's reach, 10 degrees and its capture speed; the ports lock at 1 cm, 0.5 degrees and 4 cm/s.
+  From a metre away at 0.25 m/s that takes 4.8 to 5.2 s. The last centimetre is a jump of position,
+  which moves nothing else: both halves are placed about the unchanged centre of mass.
+- **Collisions.** Hulls are cylinders for the stack and boxes for what sits on its side, with
+  points on their edges. The path of the last tick is searched in steps of 5 cm, at most 128, so up
+  to 320 m/s nothing thinner than 5 cm is skipped, and above that the steps grow (400 m/s: 6 cm).
+  Impulses are solved in eight rounds over all contacts, with 0.15 of the speed given back above
+  0.5 m/s and friction 0.3. Damage goes through the rule for the ground, each craft at its share
+  of the closing speed as seen from the middle of the two.
+- **Warp.** Craft that could touch are both integrated tick by tick. How long they surely cannot
+  is bounded from distance, closing speed and the tide between them, halved, and warp steps down
+  1000, 100, 10 as that runs out. Not covered: crossing at more than about 500 m/s above 1000x,
+  which goes unnoticed as it did before. Debris never touches debris, and stages that have just
+  parted ignore each other until 20 m apart.
+
+## §78 — Meeting another craft (2026-12-22)
+
+- Lambert's problem with whole turns in between has two answers, on either side of the shortest
+  possible time. That time is found by golden section (36 rounds) and each answer by bisection to
+  1e-13; checked by flying the result through `OrbitalMechanics` (MeetingPlannerTests).
+- Straight legs are tried over one lap of the two craft, legs of one to ten turns over the next
+  orbit. The three offers are the soonest within 1.08, 1.7 and 3 times the cheapest, so a pilot
+  chooses between time and fuel, not between dates. Planes are matched first above 0.003 rad.
+- The aim is not the other craft but a point beside it: the reach of both hulls and 30 m, at least
+  50 m. Eleven starting orbits, flown with burns that are half a per cent off, all ended 25 to
+  120 m away at under 0.4 m/s. Answers took 80 to 520 ms in the background.
+- Flown from the pad by the panel's own suggestions (MeetingFlightTests): 66 m/s for the meeting,
+  stopped 48 m away, docked 139 s later with 11.6 kg of gas.

@@ -207,8 +207,10 @@ public static class MeetingPlanner
         {
             cancel.ThrowIfCancellationRequested(); progress?.Report(.5 + .04 * turns);
             for (int i = 0; i < 20; i++) for (int k = 0; k < 26; k++)
-            { double leave = first + own * i / 20, flight = turn * (turns * .8 + (turns * .45 + 1) * k / 25); Add(orbit,
-                new(leave, flight, turns, false)); Add(orbit, new(leave, flight, turns, true)); }
+            {
+                double leave = first + own * i / 20, flight = turn * (turns * .8 + (turns * .45 + 1) * k / 25);
+                Add(orbit, new(leave, flight, turns, false)); Add(orbit, new(leave, flight, turns, true));
+            }
         }
         if (found.Count == 0) return [];
         double cheapest = found.Min(f => f.Cost); var ways = new List<TripOption>();
@@ -229,8 +231,10 @@ public static class MeetingPlanner
         {
             var last = leg;
             foreach (var (x, y) in ((double, double)[])[(step, 0), (-step, 0), (0, step), (0, -step), (step, -step), (-step, step)])
-            { var next = last with { Leave = last.Leave + x, Flight = last.Flight + y }; double cost = Cost(start, other, orbit,
-                next); if (cost < least) { least = cost; leg = next; } }
+            {
+                var next = last with { Leave = last.Leave + x, Flight = last.Flight + y }; double cost = Cost(start, other, orbit, next);
+                if (cost < least) { least = cost; leg = next; }
+            }
             if (leg == last) step /= 2;
         }
         return leg;
@@ -277,8 +281,11 @@ public static class MeetingPlanner
         for (double step = reach; step > .5; )
         {
             var last = leg;
-            foreach (int way in new[] { 1, -1 }) { var next = last with { Flight = last.Flight + way * step }; double cost = Cost(start, other, orbit,
-                next); if (cost < least) { least = cost; leg = next; } }
+            foreach (int way in new[] { 1, -1 })
+            {
+                var next = last with { Flight = last.Flight + way * step }; double cost = Cost(start, other, orbit, next);
+                if (cost < least) { least = cost; leg = next; }
+            }
             if (leg == last) step /= 2;
         }
         return leg;
