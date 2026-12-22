@@ -6,7 +6,9 @@
   { "id": "pad-routine", "on": "flightBegan", "speaker": "okafor", "priority": 1, "say": [
     "{vessel} is on the pad and the range is clear. Your discretion.",
     "{vessel}, we have you on the board. Take your time; it is the one thing up there we have plenty of.",
-    "All stations report ready. Varga reports 'ready, in principle'." ] },
+    "All stations report ready. Varga reports 'ready, in principle'.",
+      "{vessel}, good morning. The gate is shut, the goats have been counted, and it is all yours.",
+      "Range clear, weather dull. Dull is my favourite." ] },
   { "id": "pad-cass", "on": "flightBegan", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "say": [ "Strapped in. Whenever.", "Seat's cold.", "Found a spanner. Tell Varga.", "Ready." ] },
   { "id": "pad-cass-first", "on": "flightBegan", "when": { "aboard": "rendell", "max": { "flights": 40 }, "notMissions": ["somebody-in-it"] }, "once": true, "priority": 4, "exchange": [
     { "speaker": "okafor", "text": "Rendell, you may still get out. I am required to say so." },
@@ -24,8 +26,10 @@
     "I am only here to observe. I observe that there is a great deal of it, and that it is all about to be on fire.",
     "I have insured the car park. I could not get a quotation for the rocket." ] },
   { "id": "waiting", "on": "waiting", "priority": 0, "cooldown": 1200, "speaker": "varga", "say": [
-    "It is venting because it is cold, not because it is bored. You, I cannot speak for." ] },
-  { "id": "waiting-okafor", "on": "waiting", "priority": 0, "cooldown": 1200, "speaker": "okafor", "say": [ "We are holding with you, {vessel}. Throttle up, then stage or ignite as your checklist has it." ] },
+    "It is venting because it is cold, not because it is bored. You, I cannot speak for.",
+      "The pump on the left is singing. Let it finish the verse." ] },
+  { "id": "waiting-okafor", "on": "waiting", "priority": 0, "cooldown": 1200, "speaker": "okafor", "say": [ "We are holding with you, {vessel}. Throttle up, then stage or ignite as your checklist has it.",
+      "Still holding. Nobody here has looked at the clock, and I would like you to know how difficult that is." ] },
   { "id": "waiting-cass", "on": "waiting", "when": { "aboard": "rendell" }, "priority": 0, "cooldown": 1200, "speaker": "rendell", "say": [ "Nice morning for sitting.", "Doing the crossword." ] },
 
   // ---- lighting it ----
@@ -34,9 +38,12 @@
     { "speaker": "okafor", "text": "It has left the ground. Log the time, please." },
     { "speaker": "varga", "text": "Go on. Go on, you ugly thing, go on!" } ] },
   { "id": "liftoff", "on": "liftoff", "speaker": "okafor", "priority": 1, "cooldown": 60, "say": [
-    "Clear of the tower.", "Pad is behind you. Everything looks as drawn." ] },
+    "Clear of the tower.", "Pad is behind you. Everything looks as drawn.",
+      "Off the pad. Log it.",
+      "It is flying, and it is flying in the direction that we discussed." ] },
   { "id": "liftoff-varga", "on": "liftoff", "when": { "min": { "flights": 2 } }, "speaker": "varga", "priority": 1, "cooldown": 60, "say": [
-    "All chambers burning. I counted.", "That is a good sound. That is a sound with nothing loose in it.", "Pressure steady. I am still holding on to the desk, do not read anything into it." ] },
+    "All chambers burning. I counted.", "That is a good sound. That is a sound with nothing loose in it.", "Pressure steady. I am still holding on to the desk, do not read anything into it.",
+      "There goes a month of welding. Go, go, I can make another." ] },
   { "id": "liftoff-cass", "on": "liftoff", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 60, "say": [ "Going up.", "There's the shove.", "Fence is on fire." ] },
   { "id": "liftoff-luna", "on": "liftoff", "when": { "body": "Luna" }, "speaker": "okafor", "priority": 2, "cooldown": 30, "say": [ "You are off Luna. The next stop has weather.", "Off the surface. I will breathe when you are in orbit." ] },
   { "id": "liftoff-crewed-first", "on": "liftoff", "when": { "crewed": true, "body": "Terra" }, "once": true, "priority": 4, "exchange": [
@@ -48,26 +55,39 @@
     { "speaker": "okafor", "text": "Mach one." },
     { "speaker": "varga", "text": "The tuba stopped. I heard it stop!" } ] },
   { "id": "supersonic", "on": "supersonic", "speaker": "varga", "priority": 0, "cooldown": 240, "say": [
-    "That bang was you, not us. I like to be clear about these things." ] },
-  { "id": "highg", "on": "highG", "speaker": "okafor", "priority": 1, "cooldown": 240, "say": [ "Six g and rising. Ease the throttle if you have the choice." ] },
-  { "id": "highg-crew", "on": "highG", "when": { "crewed": true }, "speaker": "okafor", "priority": 2, "cooldown": 240, "say": [ "There are people in there, and they currently weigh six times what they did at breakfast. Throttle back." ] },
+    "That bang was you, not us. I like to be clear about these things.",
+      "There, you are faster than your own noise. Now nobody can hear you complain.",
+      "Mach one. Somewhere under you a cow has sat down." ] },
+  { "id": "highg", "on": "highG", "speaker": "okafor", "priority": 1, "cooldown": 240, "say": [ "Six g and rising. Ease the throttle if you have the choice.",
+      "That is a great deal of weight on a small number of bolts. Ease off, if you can." ] },
+  { "id": "highg-crew", "on": "highG", "when": { "crewed": true }, "speaker": "okafor", "priority": 2, "cooldown": 240, "say": [ "There are people in there, and they currently weigh six times what they did at breakfast. Throttle back.",
+      "High g on the crew. They can stand it, and I would rather that they did not have to." ] },
   { "id": "highg-cass", "on": "highG", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 2, "cooldown": 240, "say": [ "Heavy.", "Face is. Somewhere behind me." ] },
   { "id": "tumbling", "on": "tumbling", "speaker": "varga", "priority": 1, "cooldown": 200, "say": [
     "It is going round. It was not designed to go round.", "Engine off, stop the spin, then think. In that order." ] },
-  { "id": "tumbling-cass", "on": "tumbling", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 2, "cooldown": 200, "say": [ "Spinning. Dealing with it." ] },
+  { "id": "tumbling-cass", "on": "tumbling", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 2, "cooldown": 200, "say": [ "Spinning. Dealing with it.",
+      "Round and round. Hang on." ] },
   { "id": "overheating", "on": "overheating", "speaker": "varga", "priority": 1, "cooldown": 120, "say": [ "Something is glowing that I painted white.", "Slow down, or climb. I did not build an oven." ] },
-  { "id": "overheating-crew", "on": "overheating", "when": { "crewed": true }, "speaker": "okafor", "priority": 2, "cooldown": 120, "say": [ "Hull temperature is high. Turn the blunt end into it and hold it there." ] },
+  { "id": "overheating-crew", "on": "overheating", "when": { "crewed": true }, "speaker": "okafor", "priority": 2, "cooldown": 120, "say": [ "Hull temperature is high. Turn the blunt end into it and hold it there.",
+      "The crew report that the window is a different colour. Blunt end first, please, and keep it there." ] },
   { "id": "stage-first", "on": "stageSeparated", "once": true, "priority": 2, "speaker": "varga", "say": [ "Clean cut! You were heavy, and I made you, and I am not sorry." ] },
   { "id": "stage", "on": "stageSeparated", "speaker": "varga", "priority": 1, "cooldown": 50, "say": [
     "Eight bolts, all gone. There were eight, yes?", "It let go. They do not always let go." ] },
   { "id": "stage-okafor", "on": "stageSeparated", "speaker": "okafor", "priority": 1, "cooldown": 50, "say": [ "I see two objects. That is the correct number.", "Staging complete. Tracking is following the wrong one, give us a moment." ] },
-  { "id": "stage-cass", "on": "stageSeparated", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 50, "say": [ "Watching it fall. Pretty." ] },
-  { "id": "flameout", "on": "flameout", "speaker": "varga", "priority": 1, "cooldown": 60, "say": [ "Tanks dry. It gave you everything, thank it and drop it.", "Out. If there is another stage, now is when it earns its ticket." ] },
-  { "id": "lowfuel", "on": "lowFuel", "speaker": "okafor", "priority": 1, "cooldown": 300, "say": [ "You are nearly out. Decide now what the last of it is for." ] },
-  { "id": "lowfuel-cass", "on": "lowFuel", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 300, "say": [ "Gauge says no." ] },
+  { "id": "stage-cass", "on": "stageSeparated", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 50, "say": [ "Watching it fall. Pretty.",
+      "Bye." ] },
+  { "id": "flameout", "on": "flameout", "speaker": "varga", "priority": 1, "cooldown": 60, "say": [ "Tanks dry. It gave you everything, thank it and drop it.", "Out. If there is another stage, now is when it earns its ticket.",
+      "Dry. Good, I do not like to see one come back with something left in it. It means that I built too much." ] },
+  { "id": "lowfuel", "on": "lowFuel", "speaker": "okafor", "priority": 1, "cooldown": 300, "say": [ "You are nearly out. Decide now what the last of it is for.",
+      "Low on propellant. Point at what matters, and spend it there." ] },
+  { "id": "lowfuel-cass", "on": "lowFuel", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 300, "say": [ "Gauge says no.",
+      "Running on fumes. Fine." ] },
   { "id": "overstressed", "on": "overstressed", "priority": 2, "cooldown": 60, "speaker": "varga", "say": [ "It is bending. It was not drawn bent.", "Ease off, please, I can hear the bolts from here." ] },
-  { "id": "structural", "on": "structuralFailure", "priority": 2, "speaker": "varga", "say": [ "That was a joint. It wished to go left and the rest of you did not." ] },
-  { "id": "fairing", "on": "fairingJettisoned", "priority": 1, "speaker": "varga", "say": [ "Coat off. Now it can see where it is going." ] },
+  { "id": "structural", "on": "structuralFailure", "priority": 2, "speaker": "varga", "say": [ "That was a joint. It wished to go left and the rest of you did not.",
+      "Something has torn that I would have sworn on. I did swear on it, there is a form." ] },
+  { "id": "fairing", "on": "fairingJettisoned", "priority": 1, "speaker": "varga", "say": [ "Coat off. Now it can see where it is going.",
+      "Both halves away, and clean. I will miss them, they were the only smooth thing on it." ] },
   { "id": "partfailed", "on": "partFailed", "speaker": "varga", "priority": 2, "cooldown": 60, "say": [ "Something has let go. I know which one, I knew on Tuesday.", "A part is gone. Fly what you have left; I will be angry later." ] },
-  { "id": "gear", "on": "gearDeployed", "when": { "min": { "altitude": 200 } }, "speaker": "varga", "priority": 0, "cooldown": 300, "say": [ "Good. A rocket without legs is a dart." ] }
+  { "id": "gear", "on": "gearDeployed", "when": { "min": { "altitude": 200 } }, "speaker": "varga", "priority": 0, "cooldown": 300, "say": [ "Good. A rocket without legs is a dart.",
+      "Legs are down. I have counted them from here, by ear." ] }
 ]

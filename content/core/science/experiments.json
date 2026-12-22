@@ -30,7 +30,7 @@
       { "body": "Terra", "situation": "landed", "text": ["One atmosphere. Reassuring, as this is where the unit comes from."] },
       { "body": "Terra", "text": ["Halves every three and a half kilometres. The curve is so clean it was taken for a drawing."] },
       { "body": "Veil", "text": ["Pressure rising past anything on the calibration card. Someone has pencilled 'deep sea' at the edge of the chart, and then 'very'."] },
-      { "body": "Rust", "text": ["Six thousandths of an atmosphere. Enough to move sand. Not enough to hear it."] },
+      { "body": "Rust", "text": ["Seven hundredths of an atmosphere. Enough to move sand. Not enough to hear it."] },
       { "text": ["Zero. Tapped it. Zero."] }
     ] },
   { "id": "imaging", "name": "Survey Photograph", "baseValue": 5, "transmit": 0.7, "situations": ["landed", "lowSpace", "highSpace"],
@@ -74,7 +74,7 @@
     "description": "Listens to the ground. Requires ground.",
     "results": [
       { "body": "Terra", "text": ["Lorries. A door. Varga, dropping something, and the pause afterwards."] },
-      { "body": "Luna", "text": ["A long, thin tremor every fourteen days, at the same hour. She is being pulled, and she creaks."] },
+      { "body": "Luna", "text": ["A long, thin tremor every six and a half days, always when she is nearest. She is being pulled, and she creaks."] },
       { "body": "Rust", "text": ["Nothing for six days. Then one knock."] },
       { "body": "Rime", "text": ["Cracking, constantly, near and far, like a lake in March. There is something liquid down there for it to be floating on."] },
       { "body": "Forge", "text": ["The needle left the paper."] },
@@ -85,7 +85,7 @@
     "results": [
       { "body": "Terra", "text": ["Lumpy. There is a heavy patch under the southern ocean that nobody can account for.", "Smooth, with one small slope that was not there last year."] },
       { "body": "Luna", "text": ["Dense knots under the plains, as if things had fallen in and stayed. Some of them did."] },
-      { "body": "Cinder", "text": ["Displaced by eleven kilometres along its orbit. All of it, together, like a picture hung slightly wrong."] },
+      { "body": "Cinder", "text": ["Displaced by six hundred kilometres along its orbit. All of it, together, like a picture hung slightly wrong."] },
       { "body": "Sable", "text": ["A steady pull towards an empty direction. It took nine hours to record and nobody in the room sat down."] },
       { "text": ["A small residual, out of plane. Halloran has asked for the raw tape.", "Agrees with theory to four figures. The fifth figure is leaning on something."] }
     ] },
@@ -93,7 +93,7 @@
     "description": "Open the shutter, and be patient.",
     "results": [
       { "body": "Terra", "situation": "landed", "text": ["Streetlights."] },
-      { "body": "Luna", "situation": "landed", "text": ["Fourteen stars near the foot of the Heron are not where they should be. Each of them is out by the width of a hair held at the far end of a field."] },
+      { "body": "Luna", "situation": "landed", "text": ["Fourteen short scratches near the foot of the Heron. Each is slightly curved, and they all curve round the same place. There is nothing at the place."] },
       { "text": ["Forty thousand stars, and between them more, and between those a darkness with some structure to it.", "The plate is clean except for one region, which is cleaner."] }
     ] },
   { "id": "surface-sample", "name": "Surface Sample", "baseValue": 12, "transmit": 0, "repeat": 0.25, "situations": ["landed"], "needsCrew": true,

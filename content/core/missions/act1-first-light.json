@@ -10,7 +10,7 @@
     "reward": { "funds": 5000, "science": 8, "reputation": 2 },
     "objectives": [ { "type": "altitude", "min": 500, "body": "Terra" } ],
     "bonus": [ { "objective": { "type": "return", "maxSpeed": 8, "text": "Set it down again at 8 m/s or less" }, "reward": { "funds": 2000, "science": 3 } } ],
-    "estimate": { "deltaV": 300, "hint": "Any engine that can lift the stack will do. Fins go at the bottom, where the feathers are on an arrow. Check that thrust-to-weight is above 1.2 before you light it." }
+    "estimate": { "deltaV": 300, "hint": "Z opens the throttle and Space lights the engine. Any engine that can lift the stack will do: the hangar shows thrust-to-weight, and it wants to be above 1.2. Fins go at the bottom, where the feathers are on an arrow." }
   },
   {
     "id": "sound-barrier", "title": "Louder Than the Band", "kind": "Story", "act": 1, "order": 20, "giver": "varga",
@@ -24,7 +24,7 @@
     "advance": { "funds": 1000 }, "reward": { "funds": 5000, "science": 10, "reputation": 3 },
     "objectives": [ { "type": "mach", "min": 1, "body": "Terra" } ],
     "bonus": [ { "objective": { "type": "together", "of": [ { "type": "mach", "min": 1 }, { "type": "altitude", "max": 6000 } ], "text": "Do it below 6 km, where the band can hear" }, "reward": { "funds": 1500, "reputation": 1 } } ],
-    "estimate": { "deltaV": 700, "hint": "Keep the nose close to where you are already going. Sideways and supersonic is how fins become souvenirs." }
+    "estimate": { "deltaV": 700, "hint": "Mach one is a little over 340 on the speed dial. T holds the nose where you left it, which is where you want it: sideways and supersonic is how fins become souvenirs." }
   },
   {
     "id": "seventy-kilometres", "title": "Seventy Kilometres", "kind": "Story", "act": 1, "order": 30, "giver": "okafor",
@@ -38,7 +38,7 @@
     "advance": { "funds": 1500 }, "reward": { "funds": 6000, "science": 15, "reputation": 4 },
     "objectives": [ { "type": "altitude", "min": 70000, "body": "Terra" } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "temperature", "situation": "highAir", "text": "Take a temperature reading in the upper air" }, "reward": { "science": 5 } } ],
-    "estimate": { "deltaV": 1700, "hint": "Watch the apoapsis, not the altitude. Once it reads 75 km you can stop paying for propellant." }
+    "estimate": { "deltaV": 1700, "hint": "Do not watch the altitude. Watch Ap, which is how high you will coast from here. When it reads 75 km press X, and stop paying for propellant." }
   },
   {
     "id": "bring-it-back", "title": "Bring Something Back", "kind": "Story", "act": 1, "order": 40, "giver": "varga",
@@ -55,7 +55,7 @@
       { "objective": { "type": "return", "undamaged": true, "text": "Not a scratch on it" }, "reward": { "funds": 2000 } },
       { "objective": { "type": "return", "place": { "site": "cape", "radius": 20000 }, "text": "Land within 20 km of Varga's chair" }, "reward": { "funds": 1500, "reputation": 1 } }
     ],
-    "estimate": { "deltaV": 1900, "hint": "Keep a little propellant for the last kilometre. A second of engine at the bottom is worth a minute at the top." }
+    "estimate": { "deltaV": 1900, "hint": "C opens a parachute, once its light has gone green. To come down on the engine, lower the legs (G), hold the retrograde mark and save some propellant: one second of it at the bottom is worth a minute at the top. Under 8 m/s is a landing." }
   },
   {
     "id": "sideways", "title": "Sideways", "kind": "Story", "act": 1, "order": 50, "giver": "okafor",
@@ -72,7 +72,7 @@
     "advance": { "funds": 4000 }, "reward": { "funds": 10000, "science": 30, "reputation": 10 },
     "objectives": [ { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 } ],
     "bonus": [ { "objective": { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "maxEccentricity": 0.02, "text": "Make it nearly circular (eccentricity 0.02 or less)" }, "reward": { "funds": 2500, "science": 4 } } ],
-    "estimate": { "deltaV": 3500, "hint": "Two stages make this comfortable. Begin tipping east at about a kilometre and reach the horizontal near 50 km." }
+    "estimate": { "deltaV": 3500, "hint": "Two stages make this comfortable. From about one kilometre up, tap D to lean east: 45 degrees by 10 km, nearly level by 50. Press X when Ap reads 80 km, coast up to it, and burn level until Pe is above 70 as well." }
   },
   {
     "id": "somebody-in-it", "title": "Somebody in It", "kind": "Story", "act": 1, "order": 60, "giver": "okafor",
@@ -94,7 +94,7 @@
         { "type": "return" } ] }
     ],
     "bonus": [ { "objective": { "type": "return", "undamaged": true, "text": "Hand the capsule back undamaged" }, "reward": { "funds": 3000 } } ],
-    "estimate": { "deltaV": 3900, "crew": 1, "hint": "To come home, turn to retrograde and drop the periapsis to about 30 km. The air does the rest, loudly." }
+    "estimate": { "deltaV": 3900, "crew": 1, "hint": "Two laps take about an hour, and the full stop key hurries them. To come home, hold the retrograde mark, burn until Pe reads 30 km, and drop everything except the capsule. The air does the rest, loudly." }
   },
   {
     "id": "go-back-for-it", "title": "Go Back for It", "kind": "Program", "act": 1, "order": 70, "giver": "varga",
@@ -110,7 +110,7 @@
       { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 },
       { "type": "proximity", "to": "debris", "minDistance": 2000, "text": "Drop a stage and draw 2 km away from it" },
       { "type": "proximity", "to": "debris", "maxDistance": 100, "maxSpeed": 2, "text": "Come back within 100 m, at under 2 m/s" } ] } ],
-    "estimate": { "deltaV": 3900, "hint": "To catch something ahead of you, slow down. It drops you to a lower, faster lap. Everyone hates this at first." }
+    "estimate": { "deltaV": 3900, "hint": "Choose the stage as your target and press V until the speed is measured from it. Drive that to nothing when you are close, and use the thrusters (R) for the last of it. To catch something ahead of you, slow down: it drops you to a lower, faster lap. Everyone hates this at first." }
   },
   {
     "id": "first-light", "title": "Something for Dr. Halloran", "kind": "Story", "act": 1, "order": 80, "giver": "halloran",
@@ -132,6 +132,6 @@
       { "objective": { "type": "land", "body": "Terra", "place": { "crater": true, "radius": 60000 }, "text": "Land within 60 km of a crater" }, "reward": { "funds": 6000, "science": 15 } }
     ],
     "onComplete": [ { "type": "setFlag", "name": "saw-first-light" }, { "type": "setAct", "amount": 2 } ],
-    "estimate": { "deltaV": 3500, "hint": "It comes down a few hours after you launch. Orbit is a good place to wait." }
+    "estimate": { "deltaV": 3500, "hint": "It comes down a few hours after you launch, and orbit is a good place to wait. Hurry the clock with the full stop key. It stops by itself when there is something to see." }
   }
 ]

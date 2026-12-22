@@ -80,7 +80,7 @@ public static class Triggers
     public static readonly IReadOnlySet<string> Office = new HashSet<string>(StringComparer.Ordinal)
     { "campaignStarted", "actBegan", "missionAccepted", "missionCompleted", "missionFailed", "missionAbandoned", "choiceMade", "techUnlocked",
       "crewHired", "crewLost", "crewInjured", "crewReturned", "crewPromoted", "fundsLow", "reliefGranted", "strategyAdopted", "monthPassed", "flightEnded",
-      "facilityOpened", "facilityClosed", "facilityDark", "yearEnd" };
+      "facilityOpened", "facilityClosed", "facilityDark", "yearEnding", "yearEnd" };
 
     /// <summary>Raised by a flight in progress. The universe does not wait for one: <c>worldEvent</c>, <c>bodyLost</c> and <c>eventsOver</c> also reach the office.</summary>
     public static readonly IReadOnlySet<string> Flight = new HashSet<string>(StringComparer.Ordinal)

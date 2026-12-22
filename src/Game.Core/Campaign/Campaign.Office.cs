@@ -70,7 +70,9 @@ public sealed partial class Campaign
         }
         State.QuietMonths++; State.Months++;
         Trigger("monthPassed", TriggerContext.About("", State.QuietMonths));
-        if (State.Months % Content.Rules.YearMonths != 0) return;
+        int left = Content.Rules.YearMonths - State.Months % Content.Rules.YearMonths;
+        if (left == 1) Trigger("yearEnding", TriggerContext.About("", Reclaimed));
+        if (left != Content.Rules.YearMonths) return;
         double back = Reclaimed; Take(back); Trigger("yearEnd", TriggerContext.About("", back));
     }
 
