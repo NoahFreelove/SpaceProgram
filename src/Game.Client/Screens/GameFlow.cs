@@ -11,7 +11,6 @@ internal static class GameFlow
 {
     internal static SaveStore Saves { get; } = new(UserPaths.Saves);
 
-    internal static void NewGame(GameServices services) => Sandbox(services, LaunchKind.Pad);
     internal static void Sandbox(GameServices services, LaunchKind launch) => services.App.Show(new FlightScreen(services, FlightScreen.StockFlight(services, launch)));
     /// <summary>Opens a save. Returns a readable reason when it cannot be opened.</summary>
     internal static string? Load(GameServices services, SaveStore store, SaveEntry entry)

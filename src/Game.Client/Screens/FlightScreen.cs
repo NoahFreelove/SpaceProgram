@@ -13,6 +13,24 @@ using Silk.NET.Input;
 
 namespace Game.Client.Screens;
 
+/// <summary>Somebody who goes along on a flight, sees every tick of it and answers for saving and starting over.
+/// Without one a flight stands alone and uses the sandbox's own saves.</summary>
+internal interface IFlightCompanion : IDisposable
+{
+    void Ticked(FlightSession session);
+    void Update(double seconds);
+    void QuickSave();
+    void QuickLoad();
+    bool CanRevert { get; }
+    void Revert();
+    /// <summary>Undoes the flight and goes back to where the craft was chosen.</summary>
+    void Abandon();
+    /// <summary>Puts everything away as it is and leaves for the title screen.</summary>
+    void SaveAndQuit();
+    /// <summary>What the flight means so far, for the summary.</summary>
+    SummaryPage? Page(FlightSession session);
+}
+
 /// <summary>Flying: owns the session and wires it to view, HUD, map and audio.</summary>
 internal sealed class FlightScreen : IScreen
 {
@@ -28,6 +46,8 @@ internal sealed class FlightScreen : IScreen
     internal bool MapOpen { get; private set; }
     /// <summary>Where the summary's last button leads, with the finished flight. Null goes to the title screen.</summary>
     internal Action<FlightSummary>? ReturnToCentre { get; set; }
+    /// <summary>Set for flights that belong to a campaign.</summary>
+    internal IFlightCompanion? Companion { get; set; }
 
     internal FlightScreen(GameServices services, FlightSession session)
     {
@@ -55,7 +75,7 @@ internal sealed class FlightScreen : IScreen
     public void FixedTick()
     {
         if (!_services.IsCapture) { if (Overlays.Any) return; ReadStick(); }
-        Session.Tick(); _view.Tick(Session);
+        Session.Tick(); _view.Tick(Session); Companion?.Ticked(Session);
     }
 
     private void ReadStick()
@@ -76,7 +96,7 @@ internal sealed class FlightScreen : IScreen
         if (_mouse is not null) { if (MapOpen) Map.Turn(_mouse, _services.PointerFree); else Camera.Update(_mouse, _services.PointerFree, _services.Settings); }
         if (Hud.Coach is { } coach) { if (!_services.IsCapture) coach.Enabled = _services.Settings.ShowHints; coach.Update(Session, MapOpen); }
         _services.Audio.Flight(Session, Session.Paused || Overlays.Any, cameraDistance: Camera.Distance);
-        if (!_services.IsCapture) WatchForTheEnd(frameSeconds);
+        Companion?.Update(frameSeconds); if (!_services.IsCapture) WatchForTheEnd(frameSeconds);
     }
 
     public void Render(double alpha)
@@ -128,6 +148,7 @@ internal sealed class FlightScreen : IScreen
             case GameAction.ToggleHud: Hud.Visible = !Hud.Visible; break;
             case GameAction.QuickSave: QuickSave(); break;
             case GameAction.QuickLoad: QuickLoad(); break;
+            case GameAction.Programme when Companion is not null: Hud.ToggleDrawer(Drawer.Programme); break;
         }
     }
 
@@ -159,13 +180,15 @@ internal sealed class FlightScreen : IScreen
         }
     }
 
-    private void QuickSave()
+    internal void QuickSave()
     {
+        if (Companion is { } companion) { companion.QuickSave(); return; }
         try { GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave); Hud.Notify("Quicksaved", Theme.Good); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Hud.Notify($"Could not save: {ex.Message}", Theme.Danger); }
     }
-    private void QuickLoad()
+    internal void QuickLoad()
     {
+        if (Companion is { } companion) { companion.QuickLoad(); return; }
         if (GameFlow.Saves.Find(SaveStore.QuickSave) is not { } entry) { Hud.Notify("There is no quicksave yet", Theme.Warning); return; }
         if (GameFlow.TryRead(_services, GameFlow.Saves, entry, out var session) is { } problem) { Hud.Notify(problem, Theme.Danger); return; }
         Resume(session!); Hud.Notify("Quicksave loaded", Theme.Good);
@@ -181,7 +204,7 @@ internal sealed class FlightScreen : IScreen
     {
         if (_summarised || Overlays.Any || Session.Paused) return;
         bool lost = Session.Active.Condition == HullCondition.Destroyed, home = Session.RecoveryProblem(Session.Active) is null
-            && Session.History.Stats.MaxAltitude > LongEnoughToMention;
+            && Session.History.Stats.MaxAltitude > (Companion is null ? LongEnoughToMention : 100);
         _ended = lost || home ? _ended + seconds : 0; if (_ended >= SettleBeforeSummary) ShowSummary();
     }
 
@@ -195,7 +218,8 @@ internal sealed class FlightScreen : IScreen
         var next = lost ? Session.Flyable.FirstOrDefault() : null; Action carryOn = next is null ? () => { } : () => Session.SwitchTo(next.VesselName);
         var choices = new SummaryChoices(CanRevert ? Revert : null, () => Leave(recoverable), recoverable ? "Recover craft" : "Space centre", carryOn,
             lost ? next is null ? "Keep watching" : $"Fly {next.VesselName}" : "Keep flying");
-        Overlays.Push(new FlightSummaryOverlay(summary, choices, Hud.CalendarOf(Session), _records));
+        Overlays.Push(new FlightSummaryOverlay(summary, choices, Hud.CalendarOf(Session), _records,
+            Companion?.Page(Session)));
     }
     private void Leave(bool recovered)
     {
@@ -213,8 +237,12 @@ internal sealed class FlightScreen : IScreen
 
     /// <summary>State before liftoff, kept so the flight can be flown again.</summary>
     private string? _launch;
-    internal bool CanRevert => _launch is not null && Session.MissionSeconds > 0;
-    internal void Revert() { if (_launch is null) return; Resume(FlightSession.Load(_services.Content, _launch)); Hud.Notify("Back on the pad"); }
+    internal bool CanRevert => Session.MissionSeconds > 0 && (Companion?.CanRevert ?? _launch is not null);
+    internal void Revert()
+    {
+        if (Companion is { } companion) { companion.Revert(); return; }
+        if (_launch is null) return; Resume(FlightSession.Load(_services.Content, _launch)); Hud.Notify("Back on the pad");
+    }
 
     /// <summary>Carries on with another session: the old one is let go of completely, along with its sounds and effects.</summary>
     internal void Resume(FlightSession session)
@@ -225,7 +253,7 @@ internal sealed class FlightScreen : IScreen
 
     public void Dispose()
     {
-        Session.EventRaised -= OnEvent; Overlays.Clear(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll;
+        Companion?.Dispose(); Session.EventRaised -= OnEvent; Overlays.Clear(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll;
         _services.Audio.StopFlight(); _view.Dispose();
     }
 }

@@ -14,6 +14,7 @@ internal static class UserPaths
     internal static string Config => Path.Combine(Base("XDG_CONFIG_HOME", Environment.SpecialFolder.ApplicationData), Folder);
     internal static string Mods => Path.Combine(Data, "mods");
     internal static string Saves => Path.Combine(Data, "saves");
+    internal static string Careers => Path.Combine(Data, "careers");
     internal static string Crafts => Path.Combine(Data, "crafts");
     internal static string Settings => Path.Combine(Config, "settings.json");
 

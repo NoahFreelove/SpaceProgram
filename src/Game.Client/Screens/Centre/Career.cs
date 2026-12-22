@@ -98,16 +98,28 @@ internal sealed class Career
     {
         if (design is not null) { Journal.LastCraft = design; Journal.LastCrew = [.. request.Crew ?? []]; }
         if (!Save(CareerStore.Launch)) return SaveProblem;
+        _store.Remove(Folder, CareerStore.Quick);
         return Do($"Launch of {request.Name}", () => Flight = Campaign.BeginFlight(request));
     }
 
-    internal string? Resume(string vessel) { _store.Remove(Folder, CareerStore.Launch); return Do("", () => Flight = Campaign.ResumeFlight(vessel)); }
+    internal string? Resume(string vessel) { _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); return Do("", () => Flight = Campaign.ResumeFlight(vessel)); }
 
     /// <summary>Whether the state before the current launch is still on file.</summary>
     internal bool CanUnlaunch => Flight is not null && _store.Has(Folder, CareerStore.Launch);
 
     /// <summary>Undoes the current flight entirely: money, crew, objectives and time are as they were before the launch.</summary>
     internal string? Unlaunch() => Restore(CareerStore.Launch);
+
+    /// <summary>Back to the pad with the same craft, name and crew, as if the flight had never happened.</summary>
+    /// <returns>Why it could not be done, or null. When the craft cannot be built again, <see cref="Flight"/> is null and the career stands before the launch.</returns>
+    internal string? Relaunch(PartCatalog parts)
+    {
+        string name = State.Flight?.Vessel ?? ""; string[] crew = [.. State.Flight?.Crew ?? []];
+        if (Unlaunch() is { } problem) return problem;
+        if (Journal.LastCraft is not { } design) return "The drawings of this craft are gone.";
+        try { return Launch(new(parts.Build(design), name, crew), design); }
+        catch (InvalidDataException ex) { return ex.Message; }
+    }
 
     /// <summary>Replaces everything with a file of this career. Returns why that failed, or null.</summary>
     internal string? Restore(string file)
@@ -122,7 +134,7 @@ internal sealed class Career
     {
         FlightReport? report = null; string name = State.Flight?.Vessel ?? "";
         if (Do($"Recovery of {name}", () => report = Campaign.EndFlight(Flight!), save: false) is { } problem) throw new InvalidOperationException(problem);
-        Flight = null; _store.Remove(Folder, CareerStore.Launch); Save(); return report!;
+        Flight = null; _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); Save(); return report!;
     }
 
     // ---- small questions the screens share ------------------------------

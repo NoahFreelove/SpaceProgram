@@ -42,7 +42,7 @@ internal sealed class Speech(GameServices services, Career career)
     private bool Speaking => _line is { } l && Shown(l.Text) < l.Text.Length;
 
     /// <summary>What a line sounds like, judged by the occasion it belongs to.</summary>
-    internal static Expression MoodOf(CampaignContent content, string dialogueId) => content.Dialogue.FirstOrDefault(d => d.Id == dialogueId)?.On switch
+    internal static Expression MoodOf(CampaignContent content, string dialogueId) => dialogueId.StartsWith("debrief.", StringComparison.Ordinal) ? Expression.Pleased : content.Dialogue.FirstOrDefault(d => d.Id == dialogueId)?.On switch
     {
         "missionCompleted" or "objectiveMet" or "objectivesComplete" or "landed" or "orbit" or "splashdown" or "crewPromoted" or "techUnlocked" or "crewReturned" or "touchdown" or "reliefGranted" => Expression.Pleased,
         "missionFailed" or "destroyed" or "crewLost" or "crewInjured" or "damaged" or "partFailed" or "tumbling" or "overheating" or "lowFuel" or "fundsLow" or "structuralFailure" or "powerLost" or "chuteTorn" or "tippedOver" or "objectiveFailed" or "bodyLost" or "impact" or "overstressed" => Expression.Worried,

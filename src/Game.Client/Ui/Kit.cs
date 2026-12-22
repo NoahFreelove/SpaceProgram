@@ -17,6 +17,9 @@ internal static class Kit
     private static readonly Dictionary<uint, float> Glow = [];
     /// <summary>Set once by the application; widgets click and tick through it.</summary>
     internal static Action<UiSound>? Sound { get; set; }
+    /// <summary>Where each control was drawn last, by id or label. Null unless a scripted run wants to press them by name.</summary>
+    internal static Dictionary<string, (Vector2 Min, Vector2 Size)>? Seen { get; set; }
+    private static void Note(string name, Vector2 min, Vector2 size) { if (Seen is { } seen) seen[name] = (min, size); }
 
     internal static bool Inside(Vector2 p, Vector2 min, Vector2 max) => p.X >= min.X && p.Y >= min.Y && p.X < max.X && p.Y < max.Y;
 
@@ -85,7 +88,7 @@ internal static class Kit
     /// <summary>An invisible clickable region; draw whatever belongs there afterwards.</summary>
     internal static bool Hit(string id, Vector2 min, Vector2 size, out bool hovered, out float glow, string? tip = null)
     {
-        ImGui.SetCursorScreenPos(min); bool clicked = ImGui.InvisibleButton(id, size); hovered = ImGui.IsItemHovered();
+        Note(id, min, size); ImGui.SetCursorScreenPos(min); bool clicked = ImGui.InvisibleButton(id, size); hovered = ImGui.IsItemHovered();
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         glow = Hover(hovered || ImGui.IsItemFocused() && NavigationVisible); if (clicked) Sound?.Invoke(UiSound.Click);
         if (tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort)) Tooltip(tip);
@@ -102,7 +105,7 @@ internal static class Kit
         float textWidth = Fonts.Strong.Width(text) + (icon is null ? 0 : text.Length == 0 ? 14 : 22);
         if (size.X <= 0) size.X = textWidth + 28; if (size.Y <= 0) size.Y = 32;
         var min = ImGui.GetCursorScreenPos(); bool clicked;
-        ImGui.BeginDisabled(!enabled); clicked = ImGui.InvisibleButton(label, size); ImGui.EndDisabled();
+        Note(text, min, size); ImGui.BeginDisabled(!enabled); clicked = ImGui.InvisibleButton(label, size); ImGui.EndDisabled();
         bool hovered = enabled && ImGui.IsItemHovered(), held = hovered && ImGui.IsMouseDown(ImGuiMouseButton.Left); float glow = Hover(hovered || enabled && NavigationVisible && ImGui.IsItemFocused());
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         if (clicked) Sound?.Invoke(kind == ButtonKind.Primary ? UiSound.Confirm : UiSound.Click);
@@ -130,7 +133,7 @@ internal static class Kit
     /// <summary>Large left-aligned entry for title and pause menus.</summary>
     internal static bool MenuItem(string label, float width, string? detail = null, bool enabled = true, float height = 44)
     {
-        var min = ImGui.GetCursorScreenPos(); ImGui.BeginDisabled(!enabled); bool clicked = ImGui.InvisibleButton(label, new(width, height)); ImGui.EndDisabled();
+        var min = ImGui.GetCursorScreenPos(); Note(label, min, new(width, height)); ImGui.BeginDisabled(!enabled); bool clicked = ImGui.InvisibleButton(label, new(width, height)); ImGui.EndDisabled();
         bool hovered = enabled && ImGui.IsItemHovered(); float glow = Hover(hovered || enabled && NavigationVisible && ImGui.IsItemFocused());
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); if (clicked) Sound?.Invoke(UiSound.Click);
         var canvas = Canvas.Window; float opacity = enabled ? 1 : .35f, middle = min.Y + height / 2;

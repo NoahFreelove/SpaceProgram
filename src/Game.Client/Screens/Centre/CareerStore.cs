@@ -94,6 +94,7 @@ internal sealed class CareerStore(string directory)
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException or FormatException) { return Broken("This save is damaged"); }
     }
 
+    internal string FileOf(string folder) => PathOf(folder, Current);
     private string PathOf(string folder, string file) => Path.Combine(directory, folder, file + ".json");
 
     /// <summary>A folder name for a new career that nobody is using.</summary>

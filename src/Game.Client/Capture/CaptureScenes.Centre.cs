@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Numerics;
 using Game.Client.Screens;
+using Game.Client.Screens.Centre;
 using Game.Client.Ui;
 using Game.Core.Campaigns;
 using ImGuiNET;
@@ -28,8 +30,128 @@ internal static partial class CaptureScenes
         }
     }
 
+    // ---- careers to look at ---------------------------------------------
+
+    /// <summary>A store in a scratch folder that goes away with the process: pictures never show or touch the player's own.</summary>
+    private static CareerStore ScratchCareers()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), $"spaceprogram-careers-{Environment.ProcessId}-{Guid.NewGuid():N}");
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(folder, true); } catch (IOException) { } };
+        return new(folder);
+    }
+    private static Career Fresh(GameServices s, bool told = true)
+    {
+        var career = Career.Begin(s.Content, ScratchCareers(), "Meridian", 7); if (!told) return career;
+        career.MarkSeen("opening"); career.MarkSeen("act-1"); career.Waiting.Clear(); career.Save(); return career;
+    }
+
+    /// <summary>Years in: two acts done, people hired and lost, craft out there and the first strays seen.</summary>
+    private static Career Late(GameServices s)
+    {
+        var career = Fresh(s); var c = career.Campaign; var state = c.State; double day = career.Calendar.DaySeconds; state.TimeSeconds = 611 * day + 8100;
+        state.Funds = 143_250; state.Science = 131; state.Reputation = 236; state.Act = 3; state.Active.Clear();
+        double at = 2 * day;
+        foreach (var m in c.Content.Missions.Values.Where(m => m.Act <= 2 && m.Kind != MissionKind.Contract).OrderBy(m => m.Act).ThenBy(m => m.Order))
+        { state.Completed[m.Id] = new(at, m.Title, m.Reward, Math.Min(1, m.Bonus.Count), 1, m.Choices.FirstOrDefault()?.Id); at += 31 * day; }
+        foreach (string id in new[] { "matches", "coming-back", "separation", "legs", "bigger-shed", "room-for-one", "unattended", "nudging", "good-look", "long-nozzles", "loud-engines",
+            "strapped-on", "patient-bell", "two-and-a-half", "sunday-engine", "atlas", "company", "lights-on", "sensible-legs" }) state.Tech.Add(id);
+        foreach (string body in new[] { "Terra", "Luna", "Rust" }) state.Visited.Add(body);
+        void Join(string id, int flights, double xp, CrewStatus status, string? vessel = null, string[]? deeds = null, double? lost = null)
+        {
+            var d = c.Content.Crew[id];
+            state.Crew[id] = new() { Id = id, Name = d.Name, Role = d.Role, Bio = d.Bio, Character = d.Character, Essential = d.Essential, Experience = xp, Status = status, Vessel = vessel, Flights = flights,
+                SecondsFlown = flights * 41_000.0, Bodies = new(deeds ?? ["space"], StringComparer.Ordinal), Epitaph = lost is null ? null : d.Epitaph, LostAt = lost, ReadyAt = status == CrewStatus.Injured ? state.TimeSeconds + 11 * day : 0 };
+        }
+        Join("rendell", 14, 160, CrewStatus.Ready, null, ["space", "orbit:Terra", "reach:Luna", "orbit:Luna", "land:Luna"]); Join("rao", 5, 42, CrewStatus.Ready, null, ["space", "orbit:Terra"]);
+        Join("marsh", 4, 75, CrewStatus.Away, "Kettle One", ["space", "orbit:Terra", "reach:Luna", "land:Luna"]); Join("blum", 2, 14, CrewStatus.Injured); Join("fell", 3, 20, CrewStatus.Lost, null, null, 233 * day); Join("lindqvist", 7, 60, CrewStatus.Lost, null, null, 402 * day);
+        FlightRecord Flown(string name, params string[] crew) => new() { Vessel = name, Crew = crew, Data = name == "Kettle One" ? [new("d1", "soil/Luna/landed/Mare", "soil", "Luna", "landed", "Mare", "", 14, 0, "")] : [] };
+        var terra = s.Content.Get<Game.Core.Flight.WorldDefinition>("systems", "sol").Build(); double Mu(string b) => terra[b].GravitationalParameter;
+        state.Vessels["Kettle One"] = new("Kettle One", "Luna", true, 8.5, 31.2, null, ["marsh"], 588 * day, 592 * day, 31_400, Flown("Kettle One", "marsh"));
+        state.Vessels["Long Look"] = new("Long Look", "Terra", false, 0, 0, new(2.1e7, .58, .42, .3, 1.1, .4, 0, Mu("Terra")), [], 310 * day, 311 * day, 18_200, Flown("Long Look"));
+        state.Vessels["Postcard"] = new("Postcard", "Rust", false, 0, 0, new(6.4e6, .12, 1.4, 2, .3, 2.2, 0, Mu("Rust")), [], 402 * day, 560 * day, 27_900, Flown("Postcard"));
+        foreach (var (key, value) in new (string, double)[] { ("flights", 41), ("recoveries", 27), ("vesselsLost", 6), ("landings", 33), ("maxAltitude", 6.1e10), ("maxSpeed", 11_240), ("flightSeconds", 9.4e6), ("scienceEarned", 912), ("missionsCompleted", 22),
+            ("contractsCompleted", 6), ("fundsEarned", 611_000), ("fundsSpent", 498_000), ("crewLost", 2), ("experiments", 74) }) state.Statistics[key] = value;
+        foreach (string key in new[] { "thermometer/Terra/landed/Shores", "thermometer/Terra/lowAir/Shores", "goo/Luna/landed/Mare", "soil/Luna/landed/Mare" }) state.Collected[key] = 1;
+        state.Events.Add(new("strays", 190 * day) { StartedAt = 192 * day }); foreach (string seen in new[] { "stray-1-strike", "stray-2-strike", "stray-3-strike" }) state.Flags["seen." + seen] = "true";
+        FlightOutcome[] fates = [FlightOutcome.Recovered, FlightOutcome.Recovered, FlightOutcome.LeftInOrbit, FlightOutcome.Recovered, FlightOutcome.Destroyed, FlightOutcome.LeftOnSurface]; string[] names = ["Firefly", "Charabanc", "Long Look", "First Light", "Dray Horse", "Kettle One"];
+        for (int i = 0; i < 18; i++) state.Log.Add(new($"{names[i % 6]}{(i < 6 ? "" : $" {i / 6 + 1}")}", (20 + i * 33) * day, (21 + i * 33) * day, fates[i % 6], i % 6 == 5 ? "Luna" : "Terra", i % 3 == 0 ? ["rendell"] : [], 4_000 + i * 900, fates[i % 6] == FlightOutcome.Recovered ? 3_000 + i * 700 : 0, i * 2.5, 40_000 + i * 90_000, 1200 + i * 400, []));
+        var ledger = career.Journal.Ledger; double balance = 24_000; var random = new Random(4);
+        for (int i = 0; i < 90; i++)
+        {
+            double sum = i % 3 == 0 ? -(2_000 + random.Next(9_000)) : i % 7 == 0 ? 2_400 : 1_500 + random.Next(7_500); if (balance + sum < 1000) sum = 6_000; balance += sum;
+            ledger.Add(new((3 + i * 6.7) * day, sum < 0 ? $"Launch of {names[i % 6]}" : i % 7 == 0 ? "Monthly grant" : c.Content.Missions.Values.ElementAt(i % c.Content.Missions.Count).Title, sum, balance));
+        }
+        foreach (var l in ledger.ToArray()) if (l.Balance > 143_250) { ledger.Clear(); break; }
+        ledger.Add(new(state.TimeSeconds, "Postcards from Rust, advance", 143_250 - balance, 143_250)); state.NextGrantAt = state.TimeSeconds + 9.4 * day; state.NextContractsAt = state.TimeSeconds + .2 * day;
+        career.MarkSeen("act-2"); career.MarkSeen("act-3"); career.Save(); var again = career.Store.Read(s.Content, career.Folder); again.Wait(day * .25); foreach (var m in again.Campaign.AvailableMissions.Where(m => m.Kind == MissionKind.Contract).Take(1).ToArray()) again.Do("", () => again.Campaign.Accept(m.Id));
+        foreach (string id in new[] { "postcards-from-rust" }) if (again.Campaign.AvailableMissions.Any(m => m.Id == id)) again.Do("", () => again.Campaign.Accept(id));
+        again.Waiting.Clear(); return again;
+    }
+    private static CareerStore SampleCareers(GameServices s)
+    {
+        var store = ScratchCareers(); var first = Career.Begin(s.Content, store, "Meridian", 7); first.Do("", () => first.Campaign.AdvanceTime(4 * first.Calendar.DaySeconds));
+        var broken = Career.Begin(s.Content, store, "Kettle and Fence", 3); File.WriteAllText(store.FileOf(broken.Folder), "{ half a career"); return store;
+    }
+
+    // ---- being there ----------------------------------------------------
+
+    /// <summary>Works a screen the way a player does: finds controls by name, moves the pointer there and presses.</summary>
+    /// <remarks>Steps: <c>click name</c>, <c>hover name</c>, <c>key Name</c>, <c>wait frames</c>, <c>at x,y</c>.</remarks>
+    private sealed class Tour(params string[] steps)
+    {
+        private int _step, _since; private GameServices? _services;
+        internal Tour On(GameServices services) { _services = services; Kit.Seen = []; services.Ui.ScriptedPointer = new(-50, -50); return this; }
+        internal void Run(IScreen screen, int frame)
+        {
+            var ui = _services!.Ui; _since++; if (_step >= steps.Length) return; var parts = steps[_step].Split(' ', 2); void Done() { _step++; _since = 0; }
+            switch (parts[0])
+            {
+                case "wait": if (_since >= int.Parse(parts[1])) Done(); return;
+                case "key": screen.KeyDown(Enum.Parse<Silk.NET.Input.Key>(parts[1])); Done(); return;
+                case "at": var xy = parts[1].Split(',').Select(float.Parse).ToArray(); ui.ScriptedPointer = new(xy[0], xy[1]); Done(); return;
+            }
+            // A few quiet frames let panels settle, then point, press and release on frames of their own.
+            if (_since < 8) return; if (_since == 8)
+            {
+                if (Kit.Seen!.TryGetValue(parts[1], out var box)) ui.ScriptedPointer = box.Min + box.Size / 2; else if (frame < 100000) { Console.WriteLine($"  no control called \"{parts[1]}\"; there are: {string.Join(", ", Kit.Seen.Keys.Order())}"); Environment.ExitCode = 1; Done(); }
+                return;
+            }
+            if (parts[0] == "hover") { if (_since > 12) Done(); return; } if (_since == 11) ui.ScriptedPress = true; else if (_since == 13) { ui.ScriptedPress = false; Kit.Seen!.Clear(); } else if (_since > 16) Done();
+        }
+    }
+    private static CaptureScene Visit(string name, Func<GameServices, IScreen> create, int frames, params string[] steps)
+    { var tour = new Tour(steps); return new(name, s => { tour.On(s); return create(s); }, tour.Run, frames); }
+    private static SpaceCentreScreen AtHome(GameServices s, Career career, double? hour = null)
+    { if (hour is { } h) { double day = career.Calendar.DaySeconds; career.Wait(Math.Ceiling(career.State.TimeSeconds / day) * day - career.State.TimeSeconds + h); career.Waiting.Clear(); } var centre = new SpaceCentreScreen(s, career); centre.Speech.Clear(); return centre; }
+
     [CaptureGroup] private static IEnumerable<CaptureScene> CentreScenes()
     {
         yield return new("portraits", s => new PortraitSheet(s), Frames: 3);
+        yield return Visit("opening-title", s => new SpaceCentreScreen(s, Fresh(s, false)), 150);
+        yield return Visit("opening-cast", s => new SpaceCentreScreen(s, Fresh(s, false)), 420, "wait 60", "key Space", "wait 150", "key Space", "wait 4", "key Space");
+        yield return Visit("centre-day", s => AtHome(s, Fresh(s), 8300), 60);
+        yield return Visit("centre-morning", s => AtHome(s, Fresh(s)), 60);
+        yield return Visit("centre-night", s => AtHome(s, Late(s), 12600), 60);
+        yield return Visit("centre-hover", s => AtHome(s, Late(s), 8300), 60, "wait 20", "at 800,360");
+        yield return Visit("centre-wait", s => AtHome(s, Fresh(s)), 90, "key T", "wait 20");
+        yield return Visit("centre-calendar", s => AtHome(s, Fresh(s)), 170, "click Wait…", "click Until the next grant", "wait 70");
+        yield return Visit("missions", s => AtHome(s, Late(s)), 160, "click door1", "wait 60");
+        yield return Visit("briefing", s => AtHome(s, Fresh(s)), 160, "click door1", "wait 60");
+        yield return Visit("missions-done", s => AtHome(s, Late(s)), 190, "click door1", "click tab2", "wait 40");
+        yield return Visit("hangar-room", s => AtHome(s, Fresh(s)), 160, "click door2", "wait 60");
+        yield return Visit("launch", s => AtHome(s, Late(s)), 260, "click door2", "wait 60", "click Take it to the pad", "wait 90");
+        yield return Visit("research", s => AtHome(s, Late(s)), 160, "click door3", "wait 60");
+        yield return Visit("research-early", s => { var c = Fresh(s); c.State.Science = 22; return AtHome(s, c); }, 220, "click door3", "wait 60", "click Start work · 14", "wait 18");
+        yield return Visit("crew", s => AtHome(s, Late(s)), 160, "click door4", "wait 60");
+        yield return Visit("applicants", s => AtHome(s, Fresh(s)), 190, "click door4", "click tab1", "wait 40");
+        yield return Visit("memorial", s => AtHome(s, Late(s)), 260, "click door4", "click tab2", "wait 100");
+        yield return Visit("memorial-empty", s => AtHome(s, Fresh(s)), 260, "click door4", "click tab2", "wait 100");
+        yield return Visit("tracking", s => AtHome(s, Late(s)), 190, "click door5", "click tab0", "click vLong Look", "wait 30");
+        yield return Visit("planetarium", s => AtHome(s, Late(s)), 260, "click door5", "click tab1", "click bLuna", "wait 80");
+        yield return Visit("sky-news", s => AtHome(s, Late(s)), 190, "click door5", "click tab2", "wait 40");
+        yield return Visit("office", s => AtHome(s, Late(s)), 160, "click door6", "wait 60");
+        yield return Visit("policy", s => AtHome(s, Late(s)), 190, "click door6", "click tab1", "wait 40");
+        yield return Visit("letters", s => AtHome(s, Late(s)), 190, "click door6", "click tab2", "wait 40");
+        yield return Visit("logbook", s => AtHome(s, Late(s)), 190, "click door6", "click tab3", "wait 40");
     }
 }

@@ -31,5 +31,26 @@
     { "when": { "min": { "flights": 1 } }, "text": "I have the accounts here. I have ruled them myself. You will find no surprises that I have not underlined." },
     { "when": { "min": { "funds": 60000 } }, "text": "We are, for the moment, solvent. I would be grateful if nobody mentioned it to the engineers." },
     { "when": { "min": { "reliefs": 1 } }, "text": "I have told the Treasury it was postage. I would be obliged if we did not need quite so much postage again." },
-    { "when": { "min": { "missionsCompleted": 6 } }, "text": "The closing-down paperwork is in hand. It has been in hand for some time. One does not like to rush a thing like that." } ] }
+    { "when": { "min": { "missionsCompleted": 6 } }, "text": "The closing-down paperwork is in hand. It has been in hand for some time. One does not like to rush a thing like that." } ] },
+  { "id": "poll-varga", "title": "Going round the room: engines", "passages": [
+    { "text": "Go. I have counted the bolts. Twice, because the first number was a surprise." },
+    { "text": "Go, go. She is warm and she is cross. That is how you want them." },
+    { "text": "Go. I have put my hand on the side of it, and it is a good one." },
+    { "text": "Go. If it leaks, it is meant to leak. Mostly." },
+    { "text": "Go. My mother had a sewing machine that made that exact noise, and it ran for forty years." } ] },
+  { "id": "poll-pemberton-ash", "title": "Going round the room: money", "passages": [
+    { "text": "Go. I have written the figure down and closed the book on it." },
+    { "text": "The Treasury has no objection that it has thought of yet. Go." },
+    { "text": "Go. I shall be on the roof with my hat, in an advisory capacity." },
+    { "text": "Go, and do bring as much of it back as is convenient." } ] },
+  { "id": "poll-rendell", "title": "Going round the room: crew", "passages": [
+    { "text": "Go." },
+    { "text": "Weather's fine. Go." },
+    { "text": "I've sat in worse. Go." },
+    { "text": "Go. Kettle's on for after." } ] },
+  { "id": "poll-okafor", "title": "Going round the room: flight", "passages": [
+    { "text": "Range is clear, and the goats have been spoken to. Go." },
+    { "text": "We are go. Somebody please take the ladder away this time." },
+    { "text": "Everybody has said yes, and I heard them. Go." },
+    { "text": "Flight is go. I will be quiet now unless you need me." } ] }
 ]

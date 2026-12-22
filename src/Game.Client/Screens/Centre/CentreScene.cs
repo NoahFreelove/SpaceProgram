@@ -103,6 +103,23 @@ internal sealed class CentreScene : IDisposable
         _view.Draw(Session, _camera, 1, false); _view.Finish();
     }
 
+    private readonly FlightCamera _globe = new() { FieldOfView = .5 }; private CelestialBody? _shown; private double _sunny;
+
+    /// <summary>Shows a world in place of the cape, lit as it is at this moment, seen from its sunny side.</summary>
+    /// <param name="turn">How far the viewer has walked round it, radians.</param>
+    /// <param name="centre">Where its middle goes across the window, 0 to 1.</param>
+    /// <param name="size">Share of the window's height it fills.</param>
+    internal void DrawGlobe(CelestialBody body, double turn, double centre, double size)
+    {
+        double time = Session.Clock.CurrentSeconds, reach = Math.Tan(_globe.FieldOfView / 2); Vec3d at = body.AbsolutePosition(time), light = (Session.System.Root.AbsolutePosition(time) - at).Normalized(); _globe.Up = _globe.Axis = body.Rotation?.SpinAxis ?? Vec3d.UnitY; _globe.Pitch = .16;
+        if (_shown != body)
+        {
+            _shown = body; double best = -2; for (double yaw = 0; yaw < 2 * Math.PI; yaw += .04) { _globe.Yaw = yaw; double facing = Vec3d.Dot(_globe.Orientation.Rotate(Vec3d.UnitZ), light); if (facing > best) { best = facing; _sunny = yaw + .85; } }
+        }
+        _globe.Yaw = _sunny + turn; _globe.Distance = body.Radius / Math.Sin(Math.Atan(size * reach)); double aspect = _services.Renderer.Width / (double)Math.Max(1, _services.Renderer.Height); _globe.Focus = at; _globe.Focus -= _globe.Orientation.Rotate(Vec3d.UnitX) * ((centre * 2 - 1) * aspect * reach * _globe.Distance);
+        _view.Draw(Session, _globe, 1, true); _view.Finish();
+    }
+
     private Vec3d World(in Vector3 local)
     {
         double time = Session.Clock.CurrentSeconds; var spin = _body.Rotation?.OrientationAt(time) ?? QuatD.Identity;

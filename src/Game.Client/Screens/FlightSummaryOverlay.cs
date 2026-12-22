@@ -20,14 +20,19 @@ namespace Game.Client.Screens;
 internal sealed record SummaryChoices(Action? Revert, Action Leave, string LeaveLabel = "Space centre", Action? Continue = null,
     string ContinueLabel = "Keep flying");
 
+/// <summary>A page a campaign adds beside the flight log: what the flight means to it.</summary>
+/// <param name="Height">Room it would like; the panel grows for it where the window allows.</param>
+internal sealed record SummaryPage(string Title, float Height, Action<Canvas, Vector2, Vector2> Draw);
+
 /// <summary>The end of a flight, or a pause for breath: what happened, why, and the figures.</summary>
 internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices choices, Calendar calendar,
-    IReadOnlyCollection<FlightRecordKind> records) : Overlay
+    IReadOnlyCollection<FlightRecordKind> records, SummaryPage? page = null) : Overlay
 {
-    private const float LogWidth = 330;
+    private float LogWidth => page is null ? 330 : 392;
+    private bool _log = page is null;
     private bool _continued;
     internal override string Title => summary.Title;
-    internal override Vector2 Size => new(900, summary.Cause is null ? 450 : 520);
+    internal override Vector2 Size => new(page is null ? 900 : 1010, Math.Max(summary.Cause is null ? 450 : 520, page is null ? 0 : page.Height + 196));
     internal override bool CloseButton => choices.Continue is not null;
     internal override void Closed() { if (!_continued) { _continued = true; choices.Continue?.Invoke(); } }
     internal override bool KeyDown(OverlayStack stack, Key key)
@@ -99,7 +104,12 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
     private void DrawLog(Canvas canvas, Vector2 at, Vector2 size)
     {
         canvas.Fill(at, at + size, Theme.Color(new Vector4(.02f, .032f, .055f, .7f)), 5);
-        Kit.Caption(canvas, at + new Vector2(12, 12), size.X - 24, "Flight log");
+        if (page is null) Kit.Caption(canvas, at + new Vector2(12, 12), size.X - 24, "Flight log");
+        else
+        {
+            ImGui.SetCursorScreenPos(at + new Vector2(10, 10)); _log = Kit.Segmented("page", [page.Title, "Flight log"], _log ? 1 : 0, size.X - 20, 28) == 1;
+            at.Y += 18; size.Y -= 18; if (!_log) { page.Draw(canvas, at + new Vector2(14, 32), size - new Vector2(28, 40)); return; }
+        }
         ImGui.SetCursorScreenPos(at + new Vector2(6, 32)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero); ImGui.BeginChild("log", size - new Vector2(10, 38));
         var list = Canvas.Window;
