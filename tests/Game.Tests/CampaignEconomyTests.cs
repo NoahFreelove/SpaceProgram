@@ -29,7 +29,9 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
     /// <summary>Jobs that ask for a particular machine, and the stock craft that is one.</summary>
     private static readonly Dictionary<string, string> Machines = new()
     { ["one-arm"] = "percheron", ["the-other-arm"] = "percheron", ["three-seats"] = "omnibus", ["alongside"] = "long-letter", ["somewhere-to-put-the-kettle"] = "omnibus",
-      ["somebody-in-it"] = "first-light", ["cass-down-there"] = "lunar-ferry", ["one-metre-per-second"] = "lunar-ferry" };
+      ["somebody-in-it"] = "first-light", ["cass-down-there"] = "lunar-ferry", ["one-metre-per-second"] = "lunar-ferry", ["a-cup-of-sugar"] = "calling-card" };
+    /// <summary>What has to be up there first, for a job that takes two.</summary>
+    private static readonly Dictionary<string, string> Company = new() { ["a-cup-of-sugar"] = "pantry" };
     private static readonly PartCatalog Catalog = new(Content);
     private static CraftLoadout Stock(string id) => Catalog.Build(Content.Get<CraftDesign>("crafts", id));
     private sealed record Design(double Cost, string[] Parts) { internal string? Stock { get; init; } }
@@ -110,6 +112,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             double cost = design is null ? double.PositiveInfinity : design.Cost * Fittings + (days > 100 ? DeepSpaceKit : 0), shed = campaign.State.Facilities.GetValueOrDefault("long-shed") ? .85 : 1;
             if (Machines.TryGetValue(mission.Id, out var stock) && Stock(stock) is var ready && ready.Parts.All(p => campaign.IsPartAvailable(p.Definition.Id)))
             { double machine = campaign.Content.Parts.CostOf(ready); if (need.Crew == 0 || machine < cost) (cost, design) = (machine, new(machine, []) { Stock = stock }); }
+            if (Company.TryGetValue(mission.Id, out var other)) cost += campaign.Content.Parts.CostOf(Stock(other));
             return (cost * shed, days, design);
         }
         /// <summary>What a job is worth to somebody who knows how often it goes wrong.</summary>

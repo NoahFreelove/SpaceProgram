@@ -878,6 +878,8 @@ In flight, and for `event` objectives:
 - The craft: `ignition`, `shutdown`, `flameout`, `stageActivated`, `stageSeparated`,
   `fairingJettisoned`, `maneuverComplete`, `gearDeployed`, `gearRetracted`, `panelsDeployed`,
   `panelsRetracted`, `parachuteDeployed`, `touchdown`, `splashdown`
+- Company: `portsCaught`, `docked`, `undocked`, `collision` (the other craft), `storesMoved`
+  (`propellant` or `monopropellant`; one per pumping, when it stops)
 - Trouble: `lowFuel`, `highG`, `tumbling`, `overheating`, `overstressed`, `chuteTorn`, `powerLost`,
   `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`
 - The job: `science` (experiment), `objectiveMet`, `objectiveFailed`, `objectivesComplete` (mission)
@@ -885,7 +887,8 @@ In flight, and for `event` objectives:
   the office when nobody is flying; `missionSeconds` is then 0
 
 `magnitude` in `min` and `max` is the size of what happened: metres per second for a landing, g for
-`highG`, the number of the objective for `objectiveMet`, counting from 0, and crowns for `yearEnding`
+`highG`, kilograms for `storesMoved`,
+the number of the objective for `objectiveMet`, counting from 0, and crowns for `yearEnding`
 and `yearEnd`.
 
 ### Quantities
