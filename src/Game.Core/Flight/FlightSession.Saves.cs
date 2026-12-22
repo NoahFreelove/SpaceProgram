@@ -14,7 +14,7 @@ public sealed partial class FlightSession
 {
     private const int SaveVersion = 2;
     private sealed record CraftSnapshot(string VesselName, CraftBlueprint Blueprint, CraftState State, PartStatus[] Status, bool IsDebris, HullCondition Condition, bool GearDeployed,
-        bool HasControl, bool Clamped, bool Afloat, bool Settled, int SettleTicks, Vec3d Topple, bool WasInAir, bool ReachedOrbit, bool HotWarned, bool Ignited,
+        bool HasControl, bool Clamped, bool Afloat, bool Settled, int SettleTicks, Vec3d Topple, bool WasInAir, bool ReachedOrbit, bool HotWarned, bool StressWarned, bool Ignited,
         Vec3d SunDirection, double Sunlight, PlannedManeuver[] Plan);
     private sealed record Snapshot(int Version, string WorldId, string? EventSetId, string Simulation, CraftSnapshot[] Crafts, string Active,
         long StartTick, long RequestedWarp, bool Paused, double Throttle, SasMode Sas, SpeedFrame Frame, bool Rcs, bool Lights,
@@ -23,7 +23,7 @@ public sealed partial class FlightSession
     /// <summary>Exact snapshot: loading and saving again produces the same text.</summary>
     public string Save() => JsonSerializer.Serialize(new Snapshot(SaveVersion, World.Id, EventSetId, SaveGame.Save(System, Clock, Controller, Bodies),
         _crafts.Select(c => new CraftSnapshot(c.VesselName, c.Loadout.Assembly.Blueprint, c.Loadout.State, c.Loadout.Status, c.IsDebris, c.Condition, c.GearDeployed,
-            c.HasControl, c.Clamped, c.Afloat, c.Settled, c.SettleTicks, c.Topple, c.WasInAir, c.ReachedOrbit, c.HotWarned, c.Ignited, c.SunDirection, c.Sunlight, c.StoredPlan.ToArray())).ToArray(),
+            c.HasControl, c.Clamped, c.Afloat, c.Settled, c.SettleTicks, c.Topple, c.WasInAir, c.ReachedOrbit, c.HotWarned, c.StressWarned, c.Ignited, c.SunDirection, c.Sunlight, c.StoredPlan.ToArray())).ToArray(),
         Active.VesselName, StartTick, RequestedWarp, Paused, Controls.Throttle, Controls.Sas, Controls.Frame, Controls.Rcs, Controls.Lights, Plan.Nodes.ToArray(), Target,
         _hold, _connected, _antennaWatts), GameJson.Options);
 
@@ -50,7 +50,7 @@ public sealed partial class FlightSession
             var craft = new FlightCraft(c.VesselName, new(c.Blueprint, c.State, c.Status), c.IsDebris)
             {
                 Vessel = vessel, Condition = c.Condition, GearDeployed = c.GearDeployed, HasControl = c.HasControl, Clamped = c.Clamped, Afloat = c.Afloat, Settled = c.Settled,
-                SettleTicks = c.SettleTicks, Topple = c.Topple, WasInAir = c.WasInAir, ReachedOrbit = c.ReachedOrbit, HotWarned = c.HotWarned, Ignited = c.Ignited,
+                SettleTicks = c.SettleTicks, Topple = c.Topple, WasInAir = c.WasInAir, ReachedOrbit = c.ReachedOrbit, HotWarned = c.HotWarned, StressWarned = c.StressWarned, Ignited = c.Ignited,
                 SunDirection = c.SunDirection, Sunlight = c.Sunlight, StoredPlan = c.Plan ?? [],
             };
             if (Math.Abs(vessel.MassKg - craft.Loadout.MassKg) > 1e-9 * (craft.Loadout.DryMassKg + craft.Loadout.FuelCapacityKg))

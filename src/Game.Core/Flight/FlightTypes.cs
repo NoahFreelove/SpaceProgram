@@ -61,7 +61,7 @@ public enum FlightEventKind
     BodyChanged, OrbitReached, BodyImpact, WorldEvent, ManeuverComplete, WarpChanged, ScienceCollected,
     PartFailed, Message,
     Splashdown, ChuteTorn, WarpLimited, PowerLost, PowerRestored, StageActivated, CraftSwitched, DebrisRemoved,
-    TippedOver, StructuralFailure, FairingJettisoned, PanelsDeployed, PanelsRetracted, PropellantLow, CraftRemoved
+    TippedOver, StructuralFailure, FairingJettisoned, PanelsDeployed, PanelsRetracted, PropellantLow, CraftRemoved, Overstressed
 }
 
 /// <param name="Magnitude">Kind-specific strength, e.g. touchdown m/s or stage mass in kg.</param>
@@ -102,7 +102,7 @@ public sealed class FlightCraft(string vesselName, CraftLoadout loadout, bool is
     public bool Afloat { get; internal set; }
 
     // Rule state carried between ticks and through saves.
-    internal bool Settled, WasInAir, ReachedOrbit, HotWarned, Ignited; internal int SettleTicks;
+    internal bool Settled, WasInAir, ReachedOrbit, HotWarned, StressWarned, Ignited; internal int SettleTicks;
     /// <summary>Topple rate as a rotation vector in the ground's rotating frame, rad/s.</summary>
     internal Vec3d Topple;
     /// <summary>Unit direction to the star in inertial axes and the light reaching the craft, 1 = full sun at the home world.</summary>
@@ -117,7 +117,7 @@ public sealed class FlightCraft(string vesselName, CraftLoadout loadout, bool is
 /// <param name="DriftBody">Craft velocity relative to the target in the craft's own axes.</param>
 /// <param name="ClosingSpeed">Positive while getting nearer.</param>
 /// <param name="ClosestApproachSeconds">When a straight-line drift passes closest; zero if it already has.</param>
-public sealed record TargetReadout(string Name, bool IsCraft, Vec3d RelativePosition, Vec3d RelativeVelocity, Vec3d OffsetBody, Vec3d DriftBody,
+public sealed record ApproachReadout(string Name, bool IsCraft, Vec3d RelativePosition, Vec3d RelativeVelocity, Vec3d OffsetBody, Vec3d DriftBody,
     double Distance, double ClosingSpeed, double ClosestApproachSeconds, double ClosestApproachDistance, QuatD? Orientation);
 
 /// <summary>Shape of the current osculating orbit; altitudes are above the datum radius.</summary>
@@ -208,5 +208,5 @@ public sealed record FlightTelemetry
     public double StageBurnSeconds { get; init; }
     /// <summary>Whatever is burning now followed by every stage still to come.</summary>
     public IReadOnlyList<StageStats> Stages { get; init; } = [];
-    public TargetReadout? Target { get; init; }
+    public ApproachReadout? Target { get; init; }
 }

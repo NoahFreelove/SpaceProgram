@@ -12,7 +12,7 @@ public sealed partial class FlightSession
 {
     private const double StandardGravity = 9.80665;
     private long _planTick = long.MinValue;
-    private IReadOnlyList<StageStats> _stages = [];
+    private IReadOnlyList<StageStats> _stagePlan = [];
 
     private void UpdateTelemetry(bool force = false)
     {
@@ -32,8 +32,8 @@ public sealed partial class FlightSession
         double gravity = body.GravitationalParameter / (radius * radius);
         Vec3d nose = attitude.Orientation.Rotate(Vec3d.UnitY);
         double felt = vessel.Mode switch { VesselMode.Landed => gravity, VesselMode.Rails => 0, _ => (push + (density > 0 ? _airForce : Vec3d.Zero)).Length / vessel.MassKg };
-        if (force || Clock.TickCount - _planTick >= 25 || Clock.TickCount < _planTick) { _stages = loadout.PlanStages(pressure, StandardGravity); _planTick = Clock.TickCount; }
-        var burning = _stages.FirstOrDefault(s => s.Index < loadout.State.NextStage); double burningDeltaV = burning is null ? 0 : pressure > 0 ? burning.DeltaVSeaLevel : burning.DeltaVVacuum;
+        if (force || Clock.TickCount - _planTick >= 25 || Clock.TickCount < _planTick) { _stagePlan = loadout.PlanStages(pressure, StandardGravity); _planTick = Clock.TickCount; }
+        var burning = _stagePlan.FirstOrDefault(s => s.Index < loadout.State.NextStage); double burningDeltaV = burning is null ? 0 : pressure > 0 ? burning.DeltaVSeaLevel : burning.DeltaVVacuum;
         var (latitude, longitude) = Geography.FromDirection(bodyFixed);
         double heading = Math.Atan2(Vec3d.Dot(nose, east), Vec3d.Dot(nose, north)) * 180 / Math.PI;
         // Roll: angle of the craft's +Z ("belly") away from the vertical plane through the nose.
@@ -52,7 +52,7 @@ public sealed partial class FlightSession
             HeatFlux = AtmospherePhysics.HeatFluxProxy(density, speed),
             PitchDegrees = Math.Asin(Math.Clamp(Vec3d.Dot(nose, up), -1, 1)) * 180 / Math.PI, HeadingDegrees = (heading + 360) % 360, RollDegrees = roll,
             StageFuelKg = loadout.ActiveFuelKg, StageFuelCapacityKg = loadout.ActiveFuelCapacityKg, FuelKg = loadout.FuelKg, FuelCapacityKg = loadout.FuelCapacityKg,
-            StageDeltaV = burningDeltaV, TotalDeltaV = burningDeltaV + _stages.Where(s => s != burning).Sum(s => s.DeltaVVacuum), StageBurnSeconds = burning?.BurnSeconds ?? 0, Stages = _stages,
+            StageDeltaV = burningDeltaV, TotalDeltaV = burningDeltaV + _stagePlan.Where(s => s != burning).Sum(s => s.DeltaVVacuum), StageBurnSeconds = burning?.BurnSeconds ?? 0, Stages = _stagePlan,
             Orbit = orbit, Orientation = attitude.Orientation, AngularVelocityBody = attitude.AngularVelocityBody, Position = state.Position, Velocity = state.Velocity,
             SurfaceVelocity = surfaceVelocity, Up = up, North = north, East = east, LatitudeDegrees = latitude, LongitudeDegrees = longitude,
             Situation = Situate(vessel, orbit), HasControl = Active.HasControl,
@@ -76,7 +76,7 @@ public sealed partial class FlightSession
         return orbit.PeriapsisAltitude < clear ? FlightSituation.SubOrbital : orbit.Elements.IsHyperbolic || orbit.Elements.ApoapsisRadius > vessel.Parent.SoiRadius ? FlightSituation.Escaping : FlightSituation.Orbiting;
     }
 
-    private TargetReadout? Aim(in OrbitalState own, in QuatD orientation)
+    private ApproachReadout? Aim(in OrbitalState own, in QuatD orientation)
     {
         if (TargetState() is not { } target) return null;
         Vec3d offset = target.Position - own.Position, drift = own.Velocity - target.Velocity; double distance = offset.Length, speed2 = drift.LengthSquared;

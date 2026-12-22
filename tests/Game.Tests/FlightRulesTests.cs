@@ -63,14 +63,28 @@ public class FlightRulesTests
         Assert.True(WorstAngle(fins: false) > 60);
     }
 
+    [Theory]
+    [InlineData("first-light")] [InlineData("postcard")] [InlineData("switchboard")] [InlineData("charabanc")] [InlineData("lunar-ferry")] [InlineData("long-letter")] [InlineData("dray-horse")]
+    public void TippingOverALittleAndHoldingProgradeAtFullThrottleIsForgiven(string id)
+    {
+        var (f, log) = Fly(Catalog.Build(Stock(id))); f.Stage(); f.Controls.Throttle = 1; bool tipped = false;
+        while (f.Telemetry.AltitudeDatum < 30000 && f.Telemetry.TimeSeconds < 300)
+        {
+            f.Controls.Yaw = !tipped && f.Telemetry.SurfaceSpeed > 60 ? -.4 : 0; tipped |= f.Telemetry.PitchDegrees < 82;
+            if (tipped) f.Controls.Sas = SasMode.Prograde; if (f.Telemetry.StageFuelKg < 1e-6) f.Stage(); f.Tick();
+            if (f.Telemetry.DynamicPressure > 8000) Assert.True(f.Telemetry.AngleOfAttackDegrees < 15, $"{f.Telemetry.AngleOfAttackDegrees} degrees at {f.Telemetry.TimeSeconds} s");
+        }
+        Assert.Equal(HullCondition.Intact, f.Active.Condition); Assert.True(f.Telemetry.AltitudeDatum >= 30000); Assert.False(Has(log, FlightEventKind.Overstressed));
+    }
+
     [Fact]
     public void FlyingSidewaysAtSpeedBreaksALongRocket()
     {
-        var (f, log) = Fly(Catalog.Build(Stock("first-light"))); f.Stage(); f.Controls.Throttle = 1;
+        var (f, log) = Fly(Catalog.Build(Stock("lunar-ferry"))); f.Stage(); f.Controls.Throttle = 1;
         while (f.Telemetry.DynamicPressure < 14000) f.Tick();
         Assert.Equal(HullCondition.Intact, f.Active.Condition); int pieces = f.Crafts.Count;
         f.Controls.Sas = SasMode.Off; for (int i = 0; i < 1500 && !Has(log, FlightEventKind.StructuralFailure); i++) { f.Controls.Yaw = 1; f.Tick(); }
-        Assert.True(Has(log, FlightEventKind.StructuralFailure)); Assert.True(f.Crafts.Count > pieces); Assert.True(f.Active.Loadout.HasCommand);
+        Assert.True(log.FindIndex(e => e.Kind == FlightEventKind.Overstressed) is >= 0 and var warned && warned < log.FindIndex(e => e.Kind == FlightEventKind.StructuralFailure)); Assert.True(f.Crafts.Count > pieces); Assert.True(f.Active.Loadout.HasCommand);
     }
 
     [Fact]

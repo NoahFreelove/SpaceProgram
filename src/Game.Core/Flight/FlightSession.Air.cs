@@ -15,7 +15,7 @@ public sealed partial class FlightSession
     /// <summary>Radiated power per T⁴ (emissivity 0.8) and heat stored per kelvin, both per square metre of skin.</summary>
     private const double Radiated = .8 * 5.670374e-8, SkinHeat = 15000;
     /// <summary>Bending load q·sinα·(length/diameter)² a stack stands, Pa, and the felt acceleration its joints stand, g.</summary>
-    private const double BendingLimit = 4.5e5, AccelerationLimit = 30;
+    private const double BendingLimit = 8e5, AccelerationLimit = 30;
 
     private double _dynamicPressure; private Vec3d _airForce, _airTorque; private double _stress;
 
@@ -180,6 +180,9 @@ public sealed partial class FlightSession
         double bending = q * sideways * loadout.Slenderness * loadout.Slenderness / BendingLimit;
         _stress = Math.Max(bending, g / AccelerationLimit);
         if (_stress > 1 && Snap(craft, bending >= g / AccelerationLimit ? "Broke up in the airflow" : $"Broke up at {g:N0} g", _stress)) return;
+        if (_stress > .6 && !craft.StressWarned)
+        { craft.StressWarned = true; Raise(FlightEventKind.Overstressed, craft.VesselName, bending >= g / AccelerationLimit ? "The airframe is bending. Point back into the airflow" : $"The airframe is straining at {g:N0} g", _stress); }
+        else if (_stress < .4) craft.StressWarned = false;
 
         int failed = Heat(loadout, flow, dt); double worst = loadout.WorstHeat(out int hot);
         if (worst > .85 && !craft.HotWarned)
