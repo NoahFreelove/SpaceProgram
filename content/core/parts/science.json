@@ -48,5 +48,8 @@
     "id": "antenna-dish-large", "name": "Bandstand Dish Antenna", "manufacturer": "Second Shift Electric", "cost": 3100,
     "description": "Heard from the outer planets, given patience at both ends.",
     "kind": "Antenna", "top": "M", "bottom": "M", "dryMassKg": 110, "antenna": { "rangeMeters": 6000000000000, "watts": 400 }, "lengthMeters": 2, "depthMeters": 1.8, "foldedDepthMeters": 0.5
-  }
+  },
+  { "id": "balance", "name": "Kitchen Scales", "manufacturer": "Halloran & Varga", "kind": "Structural", "category": "Science", "mount": "Stack", "top": "S", "bottom": "S",
+    "dryMassKg": 1300, "cost": 6800, "lengthMeters": 1.1,
+    "description": "More than a tonne of tungsten on a very good spring, in a box with no windows. It feels a planet the way you feel a stair that is not there. Do not lean on it." }
 ]

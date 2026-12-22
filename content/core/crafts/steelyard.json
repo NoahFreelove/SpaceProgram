@@ -1,0 +1,24 @@
+{
+  "id": "steelyard",
+  "name": "Steelyard",
+  "author": "Yuki Halloran",
+  "description": "The Kitchen Scales, a dish, a warm generator and just enough engine to be polite with. It cannot leave Terra by itself. It has a door on the nose, and it waits.",
+  "parts": [
+    {"id": "core", "part": "probe-S"},
+    {"id": "door", "part": "dock-S", "parent": "core", "at": "Top"},
+    {"id": "battery", "part": "battery-S", "parent": "core"},
+    {"id": "scales", "part": "balance", "parent": "battery"},
+    {"id": "tank", "part": "tank-S", "parent": "scales"},
+    {"id": "engine", "part": "vacuum-S", "parent": "tank"},
+    {"id": "split", "part": "decoupler-S", "parent": "engine"},
+    {"id": "neck", "part": "adapter-S-M", "parent": "split"},
+    {"id": "main-tank", "part": "tank-M-long", "parent": "neck"},
+    {"id": "main-engine", "part": "starter-M", "parent": "main-tank"},
+    {"id": "generator", "part": "generator", "parent": "battery", "at": "Side", "angle": 180, "height": 0.11},
+    {"id": "dish", "part": "antenna-dish", "parent": "core", "at": "Side", "height": 0.15},
+    {"id": "camera", "part": "camera", "parent": "core", "at": "Side", "angle": 45, "height": 0.15},
+    {"id": "rcs", "part": "rcs-block", "parent": "tank", "at": "Side", "angle": 45, "height": 1, "symmetry": 4},
+    {"id": "bottle", "part": "mono-side", "parent": "tank", "at": "Side", "angle": 90, "height": 0.6, "symmetry": 2},
+    {"id": "fins", "part": "fin-L", "parent": "main-tank", "at": "Side", "angle": 45, "height": 1.9, "symmetry": 4}
+  ]
+}
