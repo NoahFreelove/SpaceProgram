@@ -1,10 +1,7 @@
 #include "body.glsl"
 #include "lighting.glsl"
 in vec3 vRelative;
-in vec3 vLocal;
-in vec3 vNormal;
 in vec3 vDirection;
-in float vHeight;
 out vec4 oColor;
 layout(binding = 2) uniform sampler3D uGroundNoise;
 uniform vec3 uLow, uMid, uHigh, uPole;
@@ -40,6 +37,6 @@ void main() {
     // Light diffuses inside deep cloud: soft terminator, darker limb.
     float lit = saturate((nl + 0.06) / 1.06); lit = pow(lit, 0.85) * mix(0.62, 1.0, pow(nv, 0.45));
     vec3 color = albedo * (light * lit + skyIrradiance(nl) * uLight.rgb + uAmbient.rgb);
-    if (hasAir()) { Haze haze = airTo(view, length(vRelative) * 0.001, int(uQuality.y)); color = color * haze.through + haze.light; }
+    if (hasAir()) { Haze haze = airTo(view, length(vRelative) * 0.001, int(uQuality.y), 1.0); color = color * haze.through + haze.light; }
     oColor = vec4(min(color, vec3(400.0)), 1.0);
 }

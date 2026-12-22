@@ -14,11 +14,12 @@ float value(vec3 p, int salt) {
     for (int k = 0; k < 8; k++) r[k] = hash3(i + ivec3(k & 1, (k >> 1) & 1, k >> 2) + ivec3(uSeed * 17 + salt * 101, uSeed * 31, salt * 7)).x;
     return mix(mix(mix(r[0], r[1], u.x), mix(r[2], r[3], u.x), u.y), mix(mix(r[4], r[5], u.x), mix(r[6], r[7], u.x), u.y), u.z);
 }
-float fractal(vec3 p, int octaves, int salt) { float s = 0.0, a = 0.5; for (int i = 0; i < octaves; i++) { s += a * value(p, salt + i); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+float fractal(vec3 p, int octaves, int salt) { float s = 0.0, a = 0.5; for (int i = 0; i < min(octaves, 8); i++) { s += a * value(p, salt + i); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
 vec3 curl(vec3 p, int salt) { return vec3(fractal(p, 3, salt), fractal(p + 31.7, 3, salt + 3), fractal(p - 17.3, 3, salt + 6)) - 0.44; }
 
+uniform ivec3 uFirstCell;   // large textures are filled in several parts
 void main() {
-    ivec3 cell = ivec3(gl_GlobalInvocationID); vec3 d = faceDirection(cell, float(imageSize(uTarget).x));
+    ivec3 cell = ivec3(gl_GlobalInvocationID) + uFirstCell; vec3 d = faceDirection(cell, float(imageSize(uTarget).x));
     float storm = 0.0;
     for (int i = 0; i < 14; i++) {
         vec3 h = hash3(ivec3(uSeed, i, 77)); float side = i % 2 == 0 ? 1.0 : -1.0, lat = side * mix(0.25, 1.05, h.y), lon = h.x * 2.0 * PI;

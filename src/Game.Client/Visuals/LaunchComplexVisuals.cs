@@ -1,7 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Numerics;
+using System.Threading.Tasks;
 using Engine.Core;
 using Engine.Rendering;
 using Engine.Sim;
@@ -27,7 +30,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
     private sealed class Site
     {
         internal required Vec3d Origin; internal required QuatD Orientation;
-        internal GpuSection[] Core = [], Large = [], Detail = [], Service = []; internal PartModel? ServiceModel;
+        internal GpuSection[] Core = [], Large = [], Detail = [], Service = []; internal readonly List<GpuSection> CoreParts = [], LargeParts = [], DetailParts = []; internal PartModel? ServiceModel;
         internal Vector3[] Lamps = [], Beacons = []; internal Vector3[]? BaseLamps, BaseBeacons;
         internal CraftAssembly? FittedLoadout; internal double Release, TowerTop;
     }
@@ -38,7 +41,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
     // ---- where things are, shared with effects and terrain ----------------
 
     private static Vec3d SpinAxis => Vec3d.UnitY;
-    private static (Vec3d East, Vec3d South) Horizon(in Vec3d up)
+    internal static (Vec3d East, Vec3d South) Horizon(in Vec3d up)
     { Vec3d east = Vec3d.Cross(SpinAxis, up); east = east.LengthSquared > 1e-12 ? east.Normalized() : Vec3d.UnitX; return (east, Vec3d.Cross(east, up)); }
 
     /// <summary>Launch site within 5 km of a body-fixed direction, with its east axis and the ground distance.</summary>
@@ -94,7 +97,8 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
             var body = session.System[definition.Body]; Vec3d up = definition.BodyFixedDirection; QuatD spin = body.Rotation?.OrientationAt(time) ?? QuatD.Identity;
             Vec3d centre = body.AbsolutePosition(time), at = centre + spin.Rotate(up * body.SurfaceRadiusAt(up)); double distance = (camera.Position - at).Length;
             if (distance > DrawDistance) continue;
-            if (!_sites.TryGetValue((definition.Body, definition.Id), out var site)) _sites[(definition.Body, definition.Id)] = site = Build(body, definition);
+            // Coming in from orbit the site is prepared in the background; standing next to it there is nothing else to show.
+            if (Ready(body, definition, distance < 20_000 || services.IsCapture && distance < DetailDistance * 4) is not { } site) continue;
             Fit(site, session, body, definition, at, time);
             Update(site, session, at, spin, dt);
             QuatD orientation = spin * site.Orientation; at = centre + spin.Rotate(site.Origin); var place = new WorldTransform(at, orientation, 1);
@@ -150,15 +154,53 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
 
     // ---- building -----------------------------------------------------------
 
-    private Site Build(CelestialBody body, LaunchSite definition)
+    private sealed record Plans(SitePlan Plan, PartModel Core, PartModel Large, PartModel Detail);
+    private readonly Dictionary<(string Body, string Id), (Site Site, Task<Plans> Drawing)> _planned = [];
+    private readonly ConcurrentDictionary<string, TextureData> _skins = new(StringComparer.Ordinal);
+
+    /// <summary>The finished site, or null while it is still being made. Uploads a little every frame unless told to wait.</summary>
+    private Site? Ready(CelestialBody body, LaunchSite definition, bool wait)
     {
-        Vec3d up = definition.BodyFixedDirection; double ground = body.SurfaceRadiusAt(up); var (east, south) = Horizon(up);
-        double sea = body.SeaLevelAltitude is { } level ? body.Radius + level + 1.2 : 0;
-        double Height(double x, double z) { Vec3d d = (up * ground + east * x + south * z).Normalized(); double r = body.SurfaceRadiusAt(d); return r < sea ? double.NaN : Vec3d.Dot(d * r, up) - ground; }
-        var site = new Site { Origin = up * ground, Orientation = FlightCameraFrame.Upright(up, SpinAxis) };
-        var plan = new SitePlan(Height); plan.Compose();
-        site.Core = Upload(plan.Core.Build()); site.Large = Upload(plan.Campus.Build()); site.Detail = Upload(plan.Detail.Build()); site.Lamps = [.. plan.Lamps]; site.Beacons = [.. plan.Beacons];
-        return site;
+        var key = (definition.Body, definition.Id); if (_sites.TryGetValue(key, out var done)) return done;
+        if (!_planned.TryGetValue(key, out var work)) _planned[key] = work = Start(body, definition);
+        if (!wait && !work.Drawing.IsCompleted) return null;
+        var (site, plans) = (work.Site, work.Drawing.GetAwaiter().GetResult()); long started = Stopwatch.GetTimestamp();
+        foreach (var (model, made) in new[] { (plans.Core, site.CoreParts), (plans.Large, site.LargeParts), (plans.Detail, site.DetailParts) })
+            while (made.Count < model.Sections.Count) { made.Add(Upload(model.Sections[made.Count])); if (!wait && Stopwatch.GetElapsedTime(started).TotalMilliseconds > 2) return null; }
+        site.Core = [.. site.CoreParts]; site.Large = [.. site.LargeParts]; site.Detail = [.. site.DetailParts]; site.Lamps = [.. plans.Plan.Lamps]; site.Beacons = [.. plans.Plan.Beacons]; _planned.Remove(key); return _sites[key] = site;
+    }
+
+    private (Site, Task<Plans>) Start(CelestialBody body, LaunchSite definition)
+    {
+        // The simulation may add craters while the plan is being drawn, so the ground is copied first.
+        var terrain = body.Terrain; var craters = body.Craters.ToArray(); double radius = body.Radius, water = body.SeaLevelAltitude is { } level ? radius + level : double.NegativeInfinity, sea = water + 1.2;
+        double Surface(in Vec3d d) { double r = radius + (terrain?.HeightAt(d) ?? 0); foreach (var c in craters) r += CraterProfile.Evaluate(c, d, radius); return Math.Max(r, water); }
+        Vec3d up = definition.BodyFixedDirection; double ground = Surface(up); var (east, south) = Horizon(up); var site = new Site { Origin = up * ground, Orientation = FlightCameraFrame.Upright(up, SpinAxis) };
+        double Height(double x, double z) { Vec3d d = (up * ground + east * x + south * z).Normalized(); double r = Surface(d); return r < sea ? double.NaN : Vec3d.Dot(d * r, up) - ground; }
+        return (site, Task.Run(() =>
+        {
+            var plan = new SitePlan(Height); plan.Compose(); var plans = new Plans(plan, InPieces(plan.Core.Build()), InPieces(plan.Campus.Build()), InPieces(plan.Detail.Build()));
+            foreach (string skin in plans.Core.Sections.Concat(plans.Large.Sections).Concat(plans.Detail.Sections).Select(s => s.Skin).OfType<string>().Distinct()) _skins.GetOrAdd(skin, SiteSkins.Create);
+            return plans;
+        }));
+    }
+
+    /// <summary>Cuts large sections up, so that no single upload takes long enough to be felt.</summary>
+    internal static PartModel InPieces(PartModel model, int most = 24_000)
+    {
+        var sections = new List<PartModelSection>();
+        foreach (var section in model.Sections)
+        {
+            var mesh = section.Mesh; if (mesh.Indices.Length <= most) { sections.Add(section); continue; }
+            var renumbered = new Dictionary<uint, uint>();
+            for (int from = 0; from < mesh.Indices.Length; from += most / 3 * 3)
+            {
+                renumbered.Clear(); var used = new List<uint>(); var indices = new uint[Math.Min(most / 3 * 3, mesh.Indices.Length - from)];
+                for (int i = 0; i < indices.Length; i++) { uint old = mesh.Indices[from + i]; if (!renumbered.TryGetValue(old, out uint now)) { renumbered[old] = now = (uint)used.Count; used.Add(old); } indices[i] = now; }
+                sections.Add(section with { Mesh = new(used.Select(v => mesh.Positions[v]).ToArray(), used.Select(v => mesh.Normals[v]).ToArray(), used.Select(v => mesh.Uvs[v]).ToArray(), indices) });
+            }
+        }
+        return new(sections, model.Nodes);
     }
 
     /// <summary>Rebuilds the vehicle-specific hardware when a different craft stands on this pad.</summary>
@@ -180,14 +222,16 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         site.Lamps = [.. site.BaseLamps ??= site.Lamps, .. lamps]; site.Beacons = [.. site.BaseBeacons ??= site.Beacons, .. beacons];
     }
 
-    private GpuSection[] Upload(PartModel model) => model.Sections.Select(s => new GpuSection(services.Renderer.CreateMesh(s.Mesh), s.Material, s.Skin is { } skin ? Texture(skin) : null, s.Node, s.Glow)).ToArray();
+    private GpuSection[] Upload(PartModel model) => model.Sections.Select(Upload).ToArray();
+    private GpuSection Upload(PartModelSection s) => new(services.Renderer.CreateMesh(s.Mesh), s.Material, s.Skin is { } skin ? Texture(skin) : null, s.Node, s.Glow);
     private Texture2D Texture(string key)
-    { if (!_textures.TryGetValue(key, out var texture)) _textures[key] = texture = services.Renderer.CreateTexture(SiteSkins.Create(key)); return texture; }
+    { if (!_textures.TryGetValue(key, out var texture)) _textures[key] = texture = services.Renderer.CreateTexture(_skins.GetOrAdd(key, SiteSkins.Create)); return texture; }
 
     public void Dispose()
     {
+        foreach (var (site, _) in _planned.Values) foreach (var set in new[] { site.CoreParts, site.LargeParts, site.DetailParts }) foreach (var s in set) s.Mesh.Dispose();
         foreach (var site in _sites.Values) foreach (var set in new[] { site.Core, site.Large, site.Detail, site.Service }) foreach (var s in set) s.Mesh.Dispose();
-        foreach (var t in _textures.Values) t.Dispose(); _sites.Clear(); _textures.Clear();
+        foreach (var t in _textures.Values) t.Dispose(); _sites.Clear(); _planned.Clear(); _textures.Clear();
     }
 }
 

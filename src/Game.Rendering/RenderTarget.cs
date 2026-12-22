@@ -20,7 +20,7 @@ internal sealed class GpuTexture : IDisposable
         _gl = gl; Target = target; Format = format; Width = width; Height = height; Depth = depth; Levels = levels;
         gl.CreateTextures(target, 1, out uint handle); Handle = handle;
         if (target == TextureTarget.Texture2DMultisample) { gl.TextureStorage2DMultisample(handle, (uint)samples, format, (uint)width, (uint)height, true); return; }
-        if (target == TextureTarget.Texture3D) gl.TextureStorage3D(handle, (uint)levels, format, (uint)width, (uint)height, (uint)depth);
+        if (target is TextureTarget.Texture3D or TextureTarget.Texture2DArray) gl.TextureStorage3D(handle, (uint)levels, format, (uint)width, (uint)height, (uint)depth);
         else gl.TextureStorage2D(handle, (uint)levels, format, (uint)width, (uint)height);
         var wrap = (int)(repeat ? GLEnum.Repeat : GLEnum.ClampToEdge);
         gl.TextureParameter(handle, TextureParameterName.TextureWrapS, wrap);

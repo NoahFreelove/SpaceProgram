@@ -7,6 +7,8 @@ namespace Game.Rendering;
 internal sealed record AtmosphereMedium(double GroundRadius, double TopRadius, double[] Rayleigh, double RayleighHeight, double[] MieScatter, double[] MieExtinct,
     double MieHeight, double Anisotropy, double[] Absorb, double AbsorbCentre, double AbsorbHalfWidth, double GroundAlbedo)
 {
+    /// <summary>Extra air in front of a sun on the horizon, as a share.</summary>
+    internal double SunsetDepth { get; init; }
     // Haze absorbs a little even when it is white; without this the horizon glows like a lamp.
     private const double MieAbsorption = .1;
 
@@ -15,9 +17,14 @@ internal sealed record AtmosphereMedium(double GroundRadius, double TopRadius, d
         double[] PerKm(float[] v, double scale) => [v[0] * scale, v[1] * scale, v[2] * scale];
         double height = a.HeightMeters / 1000, extinct = a.Mie * 1000 * (1 + MieAbsorption);
         return new(radiusMeters / 1000, radiusMeters / 1000 + height, PerKm(a.Rayleigh, 1000), a.ScaleHeightMeters / 1000, PerKm(a.MieColor, a.Mie * 1000), [extinct, extinct, extinct],
-            a.MieScaleHeightMeters / 1000, a.MieAnisotropy, PerKm(a.Absorption, 1000), height * .36, height * .21, groundAlbedo);
+            a.MieScaleHeightMeters / 1000, a.MieAnisotropy, PerKm(a.Absorption, 1000), height * .36, height * .21, groundAlbedo) { SunsetDepth = a.SunsetDepth };
     }
 
+    /// <summary>Factor on the depth of clear air towards a sun at zenith cosine mu, one unless it is low.</summary>
+    internal double LowSun(double r, double mu)
+    {
+        double s = Math.Min(1, GroundRadius / r), horizon = -Math.Sqrt(1 - s * s); return 1 + SunsetDepth * Math.Exp(-Math.Max(0, mu - horizon) / .13);
+    }
     internal double RayleighDensity(double altitude) => Math.Exp(-Math.Max(0, altitude) / RayleighHeight);
     internal double MieDensity(double altitude) => Math.Exp(-Math.Max(0, altitude) / MieHeight);
     internal double AbsorbDensity(double altitude) => Math.Max(0, 1 - Math.Abs(altitude - AbsorbCentre) / AbsorbHalfWidth);
@@ -83,11 +90,11 @@ internal sealed class AtmosphereTables
 
     internal static double[] IntegrateTransmittance(AtmosphereMedium m, double r, double mu, int steps)
     {
-        double length = m.DistanceToTop(r, mu), dt = length / steps; var depth = new double[3];
+        double length = m.DistanceToTop(r, mu), dt = length / steps, low = m.LowSun(r, mu); var depth = new double[3];
         for (int i = 0; i < steps; i++)
         {
             double t = (i + .5) * dt, altitude = Math.Sqrt(r * r + t * t + 2 * r * mu * t) - m.GroundRadius;
-            for (int c = 0; c < 3; c++) depth[c] += m.Extinct(c, altitude) * dt;
+            for (int c = 0; c < 3; c++) depth[c] += (m.Extinct(c, altitude) + (low - 1) * m.Rayleigh[c] * m.RayleighDensity(altitude)) * dt;
         }
         return [Math.Exp(-depth[0]), Math.Exp(-depth[1]), Math.Exp(-depth[2])];
     }
