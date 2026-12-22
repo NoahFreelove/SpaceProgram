@@ -193,16 +193,16 @@ public sealed partial class SceneRenderer
             // Shock cells: a short train of crossing cones with a Mach disk at each waist. Turbulence
             // eats into it from outside, so each cell is fainter and more ragged than the last.
             float cell = 2.6 * (1.0 + 1.6 * open), sharp = (1.0 - open) * (1.0 - open) * vExtra.y * vThrottle, worn = down / cell;
-            float phase = fract(worn + (n2 - 0.5) * 0.05 * worn), train = exp(-worn * 0.55) * (1.0 - smoothstep(4.5, 7.0, worn)) * smoothstep(0.02, 0.5, down);
+            float phase = fract(worn + (n2 - 0.5) * 0.05 * worn), train = exp(-worn * 0.34) * (1.0 - smoothstep(4.5, 7.0, worn)) * smoothstep(0.02, 0.5, down);
             float s = (r + (n1 - 0.5) * 0.12 * worn) / (1.0 + 1.3 * open), cone = abs(phase * 2.0 - 1.0) * 0.74, blur = 0.14 + 0.05 * worn;
             float shock = exp(-pow((s - cone) / blur, 2.0)) * 0.42;
             float disk = exp(-pow((phase - 0.5) * 2.6 / 0.46, 2.0)) * exp(-s * s * 8.0) * 2.4;
             float diamond = (shock + disk) * train * sharp;
             // Between the disks the gas has expanded and cooled, which is what makes the disks stand out.
-            float beads = 1.0 - clamp(train * sharp, 0.0, 1.0) * 0.62 * exp(-s * s * 2.0) * (1.0 - exp(-pow((phase - 0.5) * 2.6 / 0.7, 2.0)));
+            float gap = clamp(train * sharp * 1.25, 0.0, 1.0) * exp(-s * s * 0.45) * (1.0 - exp(-pow((phase - 0.5) * 2.6 / 0.55, 2.0))), beads = 1.0 - 0.80 * gap;
 
             vec3 cool = vEdge.rgb, warm = vCore.rgb;
-            vec3 glow = mix(cool, warm, clamp(hot * 1.5, 0.0, 1.0));
+            vec3 glow = mix(mix(cool, warm, clamp(hot * 1.5, 0.0, 1.0)), cool * 1.1, min(gap * 1.1, 0.96));
             // Rarefied gas has little soot left to glow: shift towards a cold blue-white haze.
             glow = mix(glow, vec3(0.30, 0.42, 0.75) * (0.35 + 0.9 * core) + glow * 0.22, open * smoothstep(0.0, 6.0, down) * 0.75);
             float strength = body * fade * mixing * thin * beads * mix(0.35, 1.0, vThrottle);
