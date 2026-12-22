@@ -23,13 +23,13 @@ public sealed partial class ScenarioEventController
             for (int t = 0; t < _latched[i].Length; t++)
             {
                 if (_latched[i][t] is not null) continue;
-                var trigger = Scenario.Definitions[i].Triggers[t]; string type = EventScenario.Text(trigger, "type");
+                var trigger = Scenario.Definitions[i].Triggers[t]; var read = Needs(i).Triggers[t]; string type = read.Type;
                 long? due = null;
-                if (type == "atTime") due = ToTick(EventScenario.Number(trigger, "seconds"));
+                if (type == "atTime") due = ToTick(read.Seconds);
                 if (type == "afterEvent")
                 {
-                    var previous = _states.First(s => s.Id == EventScenario.Text(trigger, "eventId"));
-                    if (previous.Phase == ScenarioEventPhase.Resolved) due = checked(previous.FinishedTick!.Value.Ticks + DelayTicks(EventScenario.Number(trigger, "delaySeconds")));
+                    var previous = _states[read.Previous];
+                    if (previous.Phase == ScenarioEventPhase.Resolved) due = checked(previous.FinishedTick!.Value.Ticks + DelayTicks(read.Seconds));
                 }
                 if (type == "onProximity")
                 {
