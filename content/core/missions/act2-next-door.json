@@ -90,7 +90,7 @@
       { "type": "witness", "events": "strays", "event": "stray-5-strike", "text": "Stay up until all five strays are down" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "strays-tracked" } ],
-    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high: burn at Pe until Ap reads 4,000 km, and leave Pe just clear of the air. Then hurry the clock with the full stop key. It stops by itself when one comes in. The last is about three months out." }
+    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high: burn at Pe until Ap reads 4,000 km, and leave Pe just clear of the air. Then hurry the clock with the full stop key. It stops by itself when one comes in, and Y shows you where. The last is about three months out." }
   },
   {
     "id": "somewhere-to-put-the-kettle", "title": "Somewhere to Put the Kettle", "kind": "Story", "act": 2, "order": 70, "giver": "varga",

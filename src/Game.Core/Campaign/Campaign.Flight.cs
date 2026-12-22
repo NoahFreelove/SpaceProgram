@@ -33,6 +33,8 @@ public sealed record FlightReport(FlightLogEntry Entry, double Refund, double Fr
 public sealed record ExperimentOption(ExperimentDefinition Experiment, string Situation, string Biome, double Value, string Blocked)
 {
     internal string Region { get; init; } = Biome;
+    /// <summary>The job that is waiting for exactly this, or null.</summary>
+    public string? Job { get; init; }
 }
 
 public sealed partial class Campaign
@@ -334,9 +336,15 @@ public sealed partial class Campaign
                 : e.Instrument is { } i && Content.Parts.AnyMatch(i) && !session.Active.Loadout.Parts.Any(p => Content.Parts.Matches(p.Definition.Id, i)) ? $"Needs {Content.Parts.Describe(i)} aboard."
                 : e.Situations is { } allowed && !allowed.Contains(situation) ? $"Not useful {Situations.Phrase(situation, body.Name)}."
                 : record.Data.Any(d => d.Subject == subject) ? "Already aboard." : "";
-            return new ExperimentOption(e, situation, where, Worth(e, subject, body.Name, situation), blocked) { Region = region };
+            return new ExperimentOption(e, situation, where, Worth(e, subject, body.Name, situation), blocked)
+            { Region = region, Job = blocked == "" ? JobFor(new("", subject, e.Id, body.Name, situation, where, region, 0, 0, "")) : null };
         }).ToArray();
     }
+
+    private string? JobFor(ScienceData reading) => ActiveMissions.FirstOrDefault(m => m.Objectives.Concat(m.Bonus.Select(b => b.Objective)).SelectMany(o => o.Tree())
+        .OfType<ScienceObjective>().Any(o => o.Accepts(reading) && !Record.Data.Any(o.Accepts) && !Met(m, o)))?.Title;
+    private bool Met(Mission mission, Objective o) =>
+        State.Active[mission.Id].Attempts.GetValueOrDefault(mission.AcrossFlights ? "*" : Record.Vessel) is { } slots && slots.Length == mission.Slots && slots[o.Slot].Done;
 
     /// <summary>Runs an experiment; the result stays aboard until transmitted or recovered.</summary>
     public ScienceData PerformScience(FlightSession session, string experimentId)

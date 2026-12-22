@@ -87,6 +87,20 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
         Assert.Contains(craft, x => x.Parts.All(p => c.IsPartAvailable(p.Definition.Id)) && FlightSession.ComputeDeltaV(x, 1).Total >= c.Content.Missions["sideways"].Estimate.DeltaV);
     }
 
+    /// <summary>Somebody who only did as told flew a thermometer through space for three minutes and brought it home unread.</summary>
+    [Fact]
+    public void AReadingAJobIsWaitingForSaysSoWhileItCanBeTaken()
+    {
+        var c = CampaignWorld.New(); foreach (string id in new[] { "first-hop", "sound-barrier", "seventy-kilometres" }) c.Played(id);
+        c.Accept("bring-it-back"); var flight = c.BeginFlight(new(CampaignWorld.Stock("firefly"), "Reader")); var pilot = new TestPilot(c, flight);
+        string? For() => c.Experiments(flight).Single(e => e.Experiment.Id == "temperature").Job;
+        flight.Stage(); Assert.True(pilot.Until(() => pilot.T.AltitudeDatum > 20000, 200, Fly)); Assert.Null(For()); // the wrong place for it
+        Assert.True(pilot.Until(() => pilot.T.AltitudeDatum > 71000, 200, Fly)); Assert.Equal("What It Is Like Up There", For());
+        Assert.All(c.Experiments(flight).Where(e => e.Experiment.Id != "temperature"), e => Assert.Null(e.Job));
+        c.PerformScience(flight, "temperature"); Assert.Null(For()); // once is enough
+        void Fly() { if (flight.StageSpent && flight.Active.Loadout.RemainingStages.FirstOrDefault() is { DeployInstanceIds: null }) flight.Stage(); }
+    }
+
     [Fact]
     public void OneRocketCanBreakTheSoundBarrierAndReachSpace()
     {

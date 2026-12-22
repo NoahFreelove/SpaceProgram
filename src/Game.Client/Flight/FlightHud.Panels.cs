@@ -36,7 +36,8 @@ internal sealed partial class FlightHud
         if (Programme is { } page)
         {
             // The only way in used to be a key that nothing on the screen named.
-            ImGui.SetCursorScreenPos(new(min.X + 12, min.Y + height - foot - 2)); string found = Readings == 1 ? "1 reading to take" : $"{Readings} readings to take";
+            ImGui.SetCursorScreenPos(new(min.X + 12, min.Y + height - foot - 2)); string found = Wanted is { } name ? $"Take the {name.ToLowerInvariant()}"
+                : Readings == 1 ? "1 reading to take" : $"{Readings} readings to take";
             if (Kit.Button($"{(Readings > 0 ? found : page.Title)}  ·  {KeyOf(GameAction.Programme)}###programme", new(width - 24, 26), Readings > 0 ? ButtonKind.Primary : ButtonKind.Normal))
                 ToggleDrawer(Drawer.Programme);
         }
