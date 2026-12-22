@@ -13,8 +13,9 @@ appid="io.github.noahfreelove.SpaceProgram"
 rm -rf "$stage"
 mkdir -p "$stage"
 # Line numbers for crash reports, without the folder this was built in.
+# Compiled ahead of time together with the runtime, or the first staging of a session stops the picture to compile 200 methods.
 dotnet publish "$root/src/Game.Client/Game.Client.csproj" -c Release -r "$rid" --self-contained true \
-  -p:DebugType=embedded "-p:PathMap=$root=/" -p:GenerateDocumentationFile=false -o "$stage/game" -v quiet --nologo -clp:ErrorsOnly
+  -p:PublishReadyToRun=true -p:PublishReadyToRunComposite=true -p:DebugType=embedded "-p:PathMap=$root=/" -p:GenerateDocumentationFile=false -o "$stage/game" -v quiet --nologo -clp:ErrorsOnly
 
 cat > "$stage/spaceprogram" <<'LAUNCH'
 #!/usr/bin/env bash

@@ -133,10 +133,11 @@ internal static partial class CaptureScenes
     }
     private static CareerStore SampleCareers(GameServices s)
     {
-        var store = ScratchCareers(); var first = Career.Begin(s.Content, store, "Meridian", 7);
-        first.Do("", () => first.Campaign.AdvanceTime(4 * first.Calendar.DaySeconds));
-        var broken = Career.Begin(s.Content, store, "Kettle and Fence", 3);
-        File.WriteAllText(store.FileOf(broken.Folder), "{ half a career"); return store;
+        // The damaged one first: the menu offers the career that was played last.
+        var store = ScratchCareers(); var broken = Career.Begin(s.Content, store, "Kettle and Fence", 3);
+        File.WriteAllText(store.FileOf(broken.Folder), "{ half a career");
+        var first = Career.Begin(s.Content, store, "Meridian", 7);
+        first.Do("", () => first.Campaign.AdvanceTime(4 * first.Calendar.DaySeconds)); return store;
     }
 
     // ---- being there ----------------------------------------------------
