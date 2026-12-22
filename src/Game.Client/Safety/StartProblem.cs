@@ -11,7 +11,7 @@ namespace Game.Client;
 /// <param name="ExitCode">Tells scripts apart what a person reads in <paramref name="Text"/>.</param>
 internal sealed record StartProblem(string Title, string Text, int ExitCode)
 {
-    internal const int NoContent = 3, NoDesktop = 4, NoGraphics = 5, Mistake = 70, GraphicsLost = 71;
+    internal const int NoContent = 3, NoDesktop = 4, NoGraphics = 5, Mistake = 70, GraphicsLost = 71, NotSaved = 74;
     private const string Drivers = "The game needs OpenGL 4.6: a graphics card or chip from about 2014 or later, with an up-to-date driver.";
 
     internal static StartProblem Of(WindowUnavailableException ex) => ex.Obstacle switch
@@ -36,6 +36,7 @@ internal sealed record StartProblem(string Title, string Text, int ExitCode)
     internal static StartProblem LostGraphics(string? report, bool saved) => new("The graphics driver stopped",
         $"The driver was reset, and the game cannot draw any more.{(saved ? " What you were doing was saved first." : " Careers and flights are as they were last saved.")}\n"
         + "If it keeps happening, update the driver, or choose lower graphics quality in Settings.\n" + About(report), GraphicsLost);
+    internal static StartProblem NotKept(string why) => new("The last stretch was not saved", $"{why.TrimEnd('.')}. Careers and flights are as they were last saved.", NotSaved);
     private static string About(string? report) => report is null ? "No crash report could be written." : $"A crash report is in {report}\nIt stays on this computer unless you pass it on.";
 
     /// <summary>Tells the player in the terminal and, when nobody can be looking at one, on the screen.</summary>

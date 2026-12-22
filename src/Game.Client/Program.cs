@@ -33,7 +33,7 @@ internal static class Program
           --drill <a,b,...>            Fail on purpose each time the Pause key is pressed, to see what a player sees:
                                        tick, draw, ui, key, thread, task, sound, graphics, stuck, trouble.
         Exit codes: 0 all well, 1 a capture went wrong, 2 options not understood, 3 files of the game missing or damaged, 4 no desktop,
-        5 no OpenGL 4.6, 70 stopped by a mistake in the game, 71 the graphics driver was reset, 128 + n stopped by signal n.
+        5 no OpenGL 4.6, 70 stopped by a mistake in the game, 71 the graphics driver was reset, 74 closing could not save, 128 + n stopped by signal n.
         """;
 
     private static int Main(string[] args)

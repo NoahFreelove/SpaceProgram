@@ -275,7 +275,11 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     {
         if (_services is null || _screen is null) { _services?.Audio.Dispose(); return; }
         // Closing the window is not a decision to lose anything.
-        if (watch is not null && !_over && Try(() => _screen.Keep(false)) is { Problem: { } problem }) Console.Error.WriteLine(problem);
+        if (watch is not null && !_over && Try(() => _screen.Keep(false)) is { Problem: { } problem })
+        {
+            // Whoever asked for the end from outside is not there to read it.
+            if (watch.StopCode is null) Farewell = StartProblem.NotKept(problem); else Console.Error.WriteLine(problem);
+        }
         Action[] parts = [() => _next?.Dispose(), _screen.Dispose, _services.Audio.Dispose, _services.Ui.Dispose, _services.Renderer.Dispose];
         foreach (var part in parts) try { part(); } catch (Exception ex) when (watch is not null) { Console.Error.WriteLine($"While closing: {ex}"); }
     }

@@ -20,6 +20,7 @@
     </ul>
     <p>This is an early version and not finished.</p>
   </description>
+  <url type="homepage">https://github.com/NoahFreelove/SpaceProgram</url>
   <launchable type="desktop-id">spaceprogram.desktop</launchable>
   <icon type="stock">spaceprogram</icon>
   <categories>

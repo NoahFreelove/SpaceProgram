@@ -119,9 +119,9 @@ public sealed class FailureTests : IDisposable
         var problems = new[]
         {
             StartProblem.Content(new DirectoryNotFoundException()), StartProblem.Of(new(WindowObstacle.NoDesktop, "X11: Failed to open display")),
-            StartProblem.Of(new(WindowObstacle.NoGraphics, "No", "4.3 on llvmpipe")), StartProblem.Unexpected(new FormatException(), null), StartProblem.LostGraphics(null, true),
+            StartProblem.Of(new(WindowObstacle.NoGraphics, "No", "4.3 on llvmpipe")), StartProblem.Unexpected(new FormatException(), null), StartProblem.LostGraphics(null, true), StartProblem.NotKept("Could not save, because the disk is full"),
         };
-        Assert.Equal([3, 4, 5, 70, 71], problems.Select(p => p.ExitCode)); Assert.Contains("\"content\"", problems[0].Text); Assert.Contains("DISPLAY", problems[1].Text);
+        Assert.Equal([3, 4, 5, 70, 71, 74], problems.Select(p => p.ExitCode)); Assert.Contains("\"content\"", problems[0].Text); Assert.Contains("DISPLAY", problems[1].Text);
         Assert.Contains("offers OpenGL 4.3", problems[2].Text); Assert.Contains("no graphics driver is in use", problems[2].Text); Assert.Contains("was saved first", problems[4].Text);
         Assert.Equal(3, StartProblem.Of(new(WindowObstacle.NoLibrary, "No")).ExitCode);
     }

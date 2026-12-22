@@ -63,5 +63,5 @@ cp "$root/packaging/linux/spaceprogram.desktop" "$stage/"
 [[ -d "$root/examples/mods" ]] && cp -r "$root/examples/mods" "$stage/example-mods"
 [[ -f "$root/docs/MODDING.md" ]] && cp "$root/docs/MODDING.md" "$stage/"
 
-tar -C "$out" -czf "$out/$name.tar.gz" "$name"
+tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner -czf "$out/$name.tar.gz" "$name"
 echo "$out/$name.tar.gz ($(du -h "$out/$name.tar.gz" | cut -f1))"
