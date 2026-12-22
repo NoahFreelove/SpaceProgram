@@ -108,7 +108,7 @@ internal static partial class CaptureScenes
         string[] names = ["Firefly", "Charabanc", "Long Look", "First Light", "Dray Horse", "Kettle One"];
         for (int i = 0; i < 18; i++)
             state.Log.Add(new($"{names[i % 6]}{(i < 6 ? "" : $" {i / 6 + 1}")}", (20 + i * 33) * day, (21 + i * 33) * day, fates[i % 6], i % 6 == 5
-                ? "Luna" : "Terra", i % 3 == 0 ? ["rendell"] : [], 4_000 + i * 900, fates[i % 6] == FlightOutcome.Recovered ? 3_000 + i * 700 : 0,
+                ? "Luna" : "Terra", i % 3 == 0 ? ["rendell", "rao"] : [], 4_000 + i * 900, fates[i % 6] == FlightOutcome.Recovered ? 3_000 + i * 700 : 0,
                 i * 2.5, 40_000 + i * 90_000, 1200 + i * 400, []));
         var past = c.Content.Missions.Values.Where(m => m.Act < 3 && m.Reward.Funds > 0).ToArray();
         var ledger = career.Journal.Ledger; double balance = 24_000; var random = new Random(4);
