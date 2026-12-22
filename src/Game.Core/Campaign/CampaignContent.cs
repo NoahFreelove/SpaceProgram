@@ -31,6 +31,8 @@ public sealed class CampaignContent
     internal IReadOnlyList<string> HeededFlags { get; }
     /// <summary>What the newsroom says about each authored event.</summary>
     internal IReadOnlyDictionary<string, string> Headlines { get; }
+    /// <summary>Names of rocks that may fall one day. A craft that had one would keep the rock from appearing: nothing can share a name.</summary>
+    internal IReadOnlySet<string> TakenNames { get; }
     /// <summary>Things to keep running, in the order the bills are paid.</summary>
     public IReadOnlyDictionary<string, FacilityDefinition> Facilities { get; }
     /// <summary>Missions whose dates are counted from an event set.</summary>
@@ -49,6 +51,8 @@ public sealed class CampaignContent
         Parts = new(database, Rules, Tech.Values);
         HeededFlags = Load<WorldEventSet>("events").SelectMany(s => s.Events.OfType<JsonObject>()).SelectMany(e => TriggersOf(e).Select(t => (string?)t["flag"]).Append((string?)e["unlessFlag"])).OfType<string>().Distinct().ToArray();
         Headlines = Load<WorldEventSet>("events").SelectMany(s => s.Headlines ?? []).GroupBy(h => h.Key).ToDictionary(g => g.Key, g => g.First().Value.Text, StringComparer.Ordinal);
+        TakenNames = Load<WorldEventSet>("events").SelectMany(s => s.Events.OfType<JsonObject>()).SelectMany(e => (e["effects"] as JsonArray ?? []).OfType<JsonObject>()
+            .Where(f => (string?)f["type"] == "spawnImpactor").Select(f => (string?)f["name"] ?? $"{e["id"]}-impactor")).ToHashSet(StringComparer.Ordinal);
         Facilities = Index(Load<FacilityDefinition>("facilities").OrderBy(f => f.Order), f => f.Id);
         Dialogue = Load<DialogueDefinition>("dialogue", CheckDialogue);
         DialogueByTrigger = Dialogue.GroupBy(d => d.On).ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.Priority).ToArray(), StringComparer.Ordinal);

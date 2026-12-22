@@ -36,10 +36,12 @@ internal static class Universe
     private const int Patience = 400_000;
 
     /// <summary>A flight save without any craft but the named ones.</summary>
+    /// <remarks>The flight lists everything that ever left a hangar, down to the last spent tank. What moves
+    /// about up there without being on that list was put there by the world, a rock on its way down for one, and stays.</remarks>
     internal static string Keep(string save, ICollection<string> vessels)
     {
-        var (root, world) = Open(save);
-        Remove(root, "crafts", "vesselName", n => !vessels.Contains(n)); Remove(world, "Vessels", "Name", n => !vessels.Contains(n));
+        var (root, world) = Open(save); var swept = Names(root).Except(vessels).ToHashSet(StringComparer.Ordinal);
+        Remove(root, "crafts", "vesselName", swept.Contains); Remove(world, "Vessels", "Name", swept.Contains);
         return Close(root, world);
     }
 
@@ -49,7 +51,7 @@ internal static class Universe
     internal static FlightSession Launch(FlightSession pad, string? world, double elapsed, IEnumerable<string> due, out IReadOnlyList<string> started)
     {
         string own = pad.Save(), name = pad.Active.VesselName; var content = pad.Content;
-        var (root, padWorld) = Open(own); var (before, universe) = Open(Keep(world ?? own, world is null ? [] : Names(world).Except([name]).ToArray()));
+        var (root, padWorld) = Open(own); var (before, universe) = Open(Keep(world ?? own, world is null ? [] : Names(JsonNode.Parse(world)!.AsObject()).Except([name]).ToArray()));
         var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, pad.World); universe = Written(sim);
         // It arrives exactly as its own world had it: the same place on its path, at a later date.
         var craft = Take(padWorld, "Vessels", "Name", name); var orbit = craft["Orbit"]!; orbit["Epoch"] = (double)orbit["Epoch"]! + (tick - pad.Clock.TickCount) * FlightSession.TickSeconds;
@@ -134,7 +136,7 @@ internal static class Universe
     { var root = JsonNode.Parse(save)!.AsObject(); return (root, JsonNode.Parse((string)root["simulation"]!)!.AsObject()); }
     private static string Close(JsonObject root, JsonObject world) { root["simulation"] = world.ToJsonString(); return root.ToJsonString(); }
     private static JsonArray Array(JsonObject o, string name) => o[name]!.AsArray();
-    private static IEnumerable<string> Names(string save) => Array(JsonNode.Parse(save)!.AsObject(), "crafts").Select(c => (string)c!["vesselName"]!);
+    private static string[] Names(JsonObject root) => Array(root, "crafts").Select(c => (string)c!["vesselName"]!).ToArray();
     private static void Remove(JsonObject o, string list, string key, Func<string, bool> which)
     { var array = Array(o, list); for (int i = array.Count - 1; i >= 0; i--) if (which((string)array[i]![key]!)) array.RemoveAt(i); }
     private static JsonNode Take(JsonObject o, string list, string key, string name)

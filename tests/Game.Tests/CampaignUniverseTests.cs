@@ -1,0 +1,96 @@
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Sim;
+using Game.Core.Campaigns;
+using Game.Core.Content;
+using Game.Core.Flight;
+using Game.Craft;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>What the world keeps between flights: everything that belongs to it, and nothing else.</summary>
+public sealed class CampaignUniverseTests
+{
+    private const double Day = 21600;
+    private const string Rock = "First Light", Strike = "first-light-strike";
+    private static readonly ContentDatabase Content = ContentDatabase.LoadDefault();
+
+    private static Campaign Career()
+    {
+        var c = Campaign.New(Content, 3); c.State.Funds = 1e7; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+        c.Played("first-hop", "sound-barrier", "seventy-kilometres", "bring-it-back", "sideways", "somebody-in-it", "go-back-for-it"); c.TakeLines(); c.Accept("first-light");
+        return c;
+    }
+    private static FlightSession Fly(Campaign c, string name, LaunchKind kind)
+    {
+        c.Launcher = o => new(o.Content, o.World, o.Craft, kind, o.VesselName, o.Site);
+        return c.BeginFlight(new(c.Content.Parts.Catalog.Build(Content.Get<CraftDesign>("crafts", "switchboard")), name));
+    }
+    private static void Until(Campaign c, FlightSession s, string sign, double days = 3)
+    {
+        double end = s.Clock.CurrentSeconds + days * Day;
+        while (!c.State.Flags.ContainsKey(sign) && s.Clock.CurrentSeconds < end) { s.RequestedWarp = 1000; s.Tick(); c.Observe(s); }
+        Assert.Contains(sign, c.State.Flags.Keys);
+    }
+    private static bool Falling(FlightSession s) => s.Controller.Vessels.Any(v => v.Name == Rock);
+    /// <summary>News of the strike, in the cockpit or at the office.</summary>
+    private static List<string> News(Campaign c, FlightSession? s = null)
+    {
+        string text = c.Content.Headlines[Strike]; var heard = new List<string>(); void Hear(string said) { if (said.Contains(text)) heard.Add(text); }
+        c.Noticed += n => Hear(n.Text); if (s is not null) s.EventRaised += e => Hear(e.Message); return heard;
+    }
+
+    /// <summary>A career with the rock on its way down, and what comes of it when somebody stays up to watch.</summary>
+    private static (string Save, Crater Hole) Watched(LaunchKind kind)
+    {
+        var c = Career(); var s = Fly(c, "Watcher", kind); Until(c, s, "seen.first-light"); Assert.True(Falling(s));
+        string save = c.Save(s); var heard = News(c, s); Until(c, s, "seen." + Strike);
+        Assert.Single(heard); return (save, Assert.Single(s.System["Terra"].Craters));
+    }
+
+    [Theory, InlineData(LaunchKind.Pad), InlineData(LaunchKind.Orbit)]
+    public void ARockStillFallsWhenTheFlightThatSawItIsOver(LaunchKind kind)
+    {
+        var (save, hole) = Watched(kind);
+        var c = Campaign.Load(Content, save, out var s); var heard = News(c); c.EndFlight(s!); c.AdvanceTime(Day);
+        Assert.Contains("seen." + Strike, c.State.Flags.Keys); Assert.Single(heard); Assert.True(c.State.Events.Single(e => e.Id == "first-light").Over);
+        s = Fly(c, "Next", LaunchKind.Pad); Assert.Equal([hole], s.System["Terra"].Craters); Assert.False(Falling(s));
+    }
+
+    [Theory, InlineData(false), InlineData(true)]
+    public void ARockFallsIntoTheNextFlight(bool resumed)
+    {
+        var (save, hole) = Watched(LaunchKind.Orbit);
+        var c = Campaign.Load(Content, save, out var s); c.EndFlight(s!);
+        s = resumed ? c.ResumeFlight("Watcher") : Fly(c, "Next", LaunchKind.Pad); Assert.True(Falling(s));
+        var heard = News(c, s); Until(c, s, "seen." + Strike); Assert.Single(heard); Assert.Equal([hole], s.System["Terra"].Craters);
+    }
+
+    /// <summary>The stock craft called First Light must not keep the rock called First Light from existing.</summary>
+    [Fact]
+    public void ACraftCannotTakeTheNameOfARock()
+    {
+        var c = Career(); Assert.NotEqual(Rock, c.UnusedName(Rock));
+        var s = Fly(c, c.UnusedName(Rock), LaunchKind.Orbit); Until(c, s, "seen.first-light"); Assert.True(Falling(s));
+        Assert.Contains(c.PlanFlight(new(c.Content.Parts.Catalog.Build(Content.Get<CraftDesign>("crafts", "switchboard")), Rock)).Problems, p => p.Contains(Rock));
+    }
+
+    [Fact]
+    public void AFlightTakenBackLeavesNothingBehind()
+    {
+        var c = Career(); c.EndFlight(Fly(c, "Lookout", LaunchKind.Orbit)); string before = c.Save();
+        var s = Fly(c, "Watcher", LaunchKind.Orbit); Until(c, s, "seen." + Strike); Assert.Single(s.System["Terra"].Craters);
+        c = Campaign.Load(Content, before, out var none); Assert.Null(none); Assert.Equal(before, c.Save());
+        s = Fly(c, "Watcher", LaunchKind.Orbit); Assert.Empty(s.System["Terra"].Craters); Assert.False(Falling(s)); Assert.Equal(["Lookout", "Watcher"], s.Controller.Vessels.Select(v => v.Name).Order());
+        Until(c, s, "seen." + Strike); Assert.Single(s.System["Terra"].Craters);
+    }
+
+    /// <summary>What a flight drops is swept up; what it leaves standing is not.</summary>
+    [Fact]
+    public void OnlyCraftOfOursStay()
+    {
+        var c = Career(); var s = Fly(c, "Watcher", LaunchKind.Orbit); while (s.Crafts.Count < 2) { s.Stage(); for (int i = 0; i < 60; i++) { s.Tick(); c.Observe(s); } }
+        c.EndFlight(s); s = Fly(c, "Next", LaunchKind.Pad); Assert.Equal(["Next", "Watcher"], s.Controller.Vessels.Select(v => v.Name).Order());
+    }
+}

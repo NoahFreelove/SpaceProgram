@@ -83,6 +83,7 @@ public sealed partial class Campaign
         if (cost > State.Funds) problems.Add($"Costs {Units.Count(cost)} {Content.Rules.Currency.Name}; the account holds {Units.Count(Math.Floor(State.Funds))}.");
         if (string.IsNullOrWhiteSpace(request.Name)) problems.Add("The craft needs a name.");
         else if (State.Vessels.ContainsKey(request.Name)) problems.Add($"There is already a {request.Name} out there.");
+        else if (Content.TakenNames.Contains(request.Name)) problems.Add($"The name {request.Name} is reserved. Pick another.");
         if (crew.Count > seats) problems.Add(seats == 0 ? "This craft has no seats." : $"Only {seats} of {crew.Count} crew fit.");
         foreach (string id in crew) if (!State.Crew.TryGetValue(id, out var c)) problems.Add($"Nobody called \"{id}\" works here."); else if (c.Status != CrewStatus.Ready) problems.Add($"{c.Name} is not available.");
         var (_, deltaV) = FlightSession.ComputeDeltaV(craft, 1);
@@ -92,7 +93,7 @@ public sealed partial class Campaign
     }
 
     /// <summary>A name nobody of ours is using: "Pathfinder", then "Pathfinder 2".</summary>
-    public string UnusedName(string name) => Enumerable.Range(1, int.MaxValue).Select(n => n == 1 ? name : $"{name} {n}").First(n => !State.Vessels.ContainsKey(n) && State.Log.All(l => l.Vessel != n));
+    public string UnusedName(string name) => Enumerable.Range(1, int.MaxValue).Select(n => n == 1 ? name : $"{name} {n}").First(n => !State.Vessels.ContainsKey(n) && !Content.TakenNames.Contains(n) && State.Log.All(l => l.Vessel != n));
 
     /// <summary>Pays for a craft, boards the crew and puts it on the pad. Save first if you want to offer a revert.</summary>
     public FlightSession BeginFlight(FlightRequest request)
