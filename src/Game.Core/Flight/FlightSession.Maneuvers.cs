@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Game.Core.Vehicles;
+
+namespace Game.Core.Flight;
+
+/// <summary>Everything the pilot needs to fly the next planned burn.</summary>
+/// <param name="Remaining">Undelivered velocity change, inertial axes, m/s.</param>
+/// <param name="BurnSeconds">Full-throttle time for what remains, staging included; infinite without enough propellant.</param>
+/// <param name="TimeToNode">Negative once the node has passed.</param>
+/// <param name="TimeToIgnition">Counts to the moment that centres the burn on the node.</param>
+public sealed record ManeuverReadout(PlannedManeuver Node, Vec3d Remaining, double TotalDeltaV, double BurnSeconds, double TimeToNode, double TimeToIgnition)
+{
+    public double RemainingDeltaV => Remaining.Length;
+    public bool Started => (Node.Burn?.Remaining - Node.Burn?.Initial)?.Length > .5;
+}
+
+public sealed partial class FlightSession
+{
+    private IReadOnlyList<StageReadout>? _stages; private long _stagesTick; private CraftLoadout? _stagesOf;
+    private long _autoWarp;
+
+    /// <summary>Remaining stages, the active one first; refreshed twice a second.</summary>
+    public IReadOnlyList<StageReadout> Stages
+    {
+        get
+        {
+            if (_stages is null || _stagesOf != Active.Loadout || Math.Abs(Clock.TickCount - _stagesTick) >= 25)
+            { _stages = StageAnalysis.Stages(Active.Loadout, Telemetry.PressureAtm); _stagesOf = Active.Loadout; _stagesTick = Clock.TickCount; }
+            return _stages;
+        }
+    }
+
+    /// <summary>Guidance for the next node, or null without one.</summary>
+    public ManeuverReadout? Maneuver
+    {
+        get
+        {
+            if (Plan.Next is not { } node) return null;
+            Vec3d? remaining = node.Burn?.Remaining; if (remaining is null && Telemetry.Orbit is { } orbit) try { remaining = Plan.NextBurnVector(orbit.Elements, Clock); } catch (ArgumentException) { }
+            if (remaining is not { } left) return null;
+            double burn = StageAnalysis.BurnSeconds(Stages, left.Length), until = Clock.ToSeconds(new(node.Tick)) - Clock.CurrentSeconds, half = StageAnalysis.BurnSeconds(Stages, left.Length / 2);
+            return new(node, left, node.DeltaVPnr.Length, burn, until, until - (double.IsFinite(half) ? half : 0));
+        }
+    }
+
+    // ---- burn accounting ------------------------------------------------
+
+    private readonly record struct Motion(string Body, OrbitalState State, double Time, bool Free);
+    private Motion? BeforeManeuverTick() => Plan.Next is null || Vessel.Mode == VesselMode.Landed ? null
+        : new(Vessel.Parent.Name, Vessel.ParentRelativeState(Clock.CurrentSeconds), Clock.CurrentSeconds, Vessel.Mode == VesselMode.Rails);
+
+    /// <summary>Works like an accelerometer: whatever velocity gravity does not explain was delivered,
+    /// whether by engines, thrusters or drag, and comes off the planned burn.</summary>
+    private void AfterManeuverTick(Motion? before)
+    {
+        if (Plan.Next is null || Vessel.Mode == VesselMode.Landed) return;
+        if (before is { } b && b.Body == Vessel.Parent.Name && !(b.Free && Vessel.Mode == VesselMode.Rails) && Clock.CurrentSeconds > b.Time)
+        {
+            var now = Vessel.ParentRelativeState(Clock.CurrentSeconds); double mu = Vessel.Parent.GravitationalParameter, dt = Clock.CurrentSeconds - b.Time;
+            Vec3d Gravity(Vec3d r) { double d = r.Length; return r * (-mu / (d * d * d)); }
+            Vec3d gained = now.Velocity - b.State.Velocity - (Gravity(b.State.Position) + Gravity(now.Position)) * (dt / 2);
+            if (gained.Length < 50 * Math.Max(1, dt) && Plan.Deliver(gained, Telemetry.ThrustNewtons > 0 || Vessel.CommandedThrustNewtons > 0))
+            {
+                // Maneuver hold flies the whole burn, including its end.
+                if (Controls.Sas == SasMode.Maneuver) { Controls.Throttle = 0; Controls.Sas = SasMode.Hold; }
+                Raise(FlightEventKind.ManeuverComplete, Active.VesselName, "Burn complete");
+            }
+        }
+        if (Plan.Next is { Burn: null } && Telemetry.Orbit is not null)
+            try
+            {
+                var state = Vessel.ParentRelativeState(Clock.CurrentSeconds);
+                Plan.Fix(Vessel.Parent, Vessel.Mode == VesselMode.Rails ? Vessel.Orbit : OrbitalMechanics.FromStateVectors(state.Position, state.Velocity, Vessel.Parent.GravitationalParameter, Clock.CurrentSeconds), Clock);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { } // retried next tick
+    }
+
+    // ---- warp -----------------------------------------------------------
+
+    /// <summary>Tick that automatic warp is heading for, or null.</summary>
+    public long? WarpTarget { get; private set; }
+
+    /// <summary>Warps to a moment and stops there. Any warp command from the pilot cancels it.</summary>
+    public bool WarpTo(double timeSeconds)
+    {
+        long tick = (long)Math.Ceiling((timeSeconds - Clock.EpochSeconds) / Clock.FixedDeltaTime - 1e-6);
+        if (tick <= Clock.TickCount) return false;
+        if (Controls.Throttle > 0 && Active.Engines.Count > 0) { Raise(FlightEventKind.Message, Active.VesselName, "Cut the engines before warping"); return false; }
+        WarpTarget = tick; RequestedWarp = _autoWarp = 1; Paused = false; return true;
+    }
+    public void CancelWarp() { WarpTarget = null; RequestedWarp = 1; }
+
+    private void SteerWarp()
+    {
+        if (WarpTarget is not { } target) return;
+        if (RequestedWarp != _autoWarp) { WarpTarget = null; return; }
+        long left = target - Clock.TickCount; if (left <= 0) { CancelWarp(); return; }
+        // Ease out: a twentieth of the remaining time per tick reaches any target in seconds without overshooting.
+        RequestedWarp = _autoWarp = Math.Min(left, WarpSteps.Last(w => w <= Math.Max(1, left / 20)));
+    }
+
+    /// <summary>Highest warp the current situation allows and, when that is below maximum, why.</summary>
+    public (long Limit, string? Reason) WarpLimit
+    {
+        get
+        {
+            if (Bodies.NBodyWindows.Count > 0) return (PhysicsWarpLimit, "bodies are colliding nearby");
+            if (Vessel.Mode == VesselMode.Landed) return Controls.Throttle > 0 && CanLiftOff() ? (PhysicsWarpLimit, "engines running") : (WarpSteps[^1], null);
+            if (Active.Engines.Count > 0) return (PhysicsWarpLimit, "engines running");
+            double radius = Vessel.ParentRelativeState(Clock.CurrentSeconds).Position.Length;
+            if (radius < Vessel.Parent.AtmosphereTopRadius) return (PhysicsWarpLimit, "inside the atmosphere");
+            if (radius < Vessel.Parent.PhysicsEntryRadius) return (PhysicsWarpLimit, "too close to the surface");
+            if (Controls.HasRotationInput) return (PhysicsWarpLimit, "turning");
+            return Controller.Vessels.Any(v => v != Vessel && v.Mode == VesselMode.Physics) ? (SimulationModeController.MaxPhysicsWarpFactor, "debris in the air") : (WarpSteps[^1], null);
+        }
+    }
+}

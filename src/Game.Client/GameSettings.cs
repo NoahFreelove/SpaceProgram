@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Game.Core.Content;
 
 namespace Game.Client;
+
+internal enum GraphicsQuality { Low, Medium, High, Ultra }
 
 /// <summary>Player preferences. New fields need only a default value.</summary>
 internal sealed class GameSettings
@@ -15,6 +18,15 @@ internal sealed class GameSettings
     public float UiScale { get; set; } = 1;
     public float CameraSensitivity { get; set; } = 1;
     public bool InvertCameraY { get; set; }
+    /// <summary>Read by the renderer; the interface only stores it.</summary>
+    public GraphicsQuality Graphics { get; set; } = GraphicsQuality.High;
+    public bool Fullscreen { get; set; }
+    public bool VSync { get; set; } = true;
+    /// <summary>First-flight coaching, and the lessons already learned.</summary>
+    public bool ShowHints { get; set; } = true;
+    public List<string> LearnedHints { get; set; } = [];
+    /// <summary>Key bindings that differ from the defaults: action name to key name. See <see cref="KeyMap"/>.</summary>
+    public Dictionary<string, string> Bindings { get; set; } = [];
 
     internal static GameSettings Load()
     {

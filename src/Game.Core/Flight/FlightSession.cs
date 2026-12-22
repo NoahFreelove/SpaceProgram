@@ -127,10 +127,10 @@ public sealed partial class FlightSession
     public long Tick()
     {
         if (Paused) return 0;
-        string body = Vessel.Parent.Name;
+        string body = Vessel.Parent.Name; SteerWarp(); var motion = BeforeManeuverTick();
         AppliedWarp = Advance();
         if (Vessel.Parent.Name != body) Raise(FlightEventKind.BodyChanged, Active.VesselName, $"Entered the influence of {Vessel.Parent.Name}");
-        UpdateTelemetry();
+        UpdateTelemetry(); AfterManeuverTick(motion);
         return AppliedWarp;
     }
 
