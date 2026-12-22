@@ -255,8 +255,10 @@ internal sealed class ScienceObjective(string? experiment, string name, string? 
 {
     internal string? Experiment => experiment; internal string? Situation => situation;
     internal override IEnumerable<string> Bodies => body is null ? [] : [body];
-    internal override bool Holds(FlightFacts f) => (!recovered || f.IsHome) && f.Data.Any(d => (experiment is null || d.Experiment == experiment) && (body is null || Same(body, d.Body))
-        && (situation is null || d.Situation == situation) && (biome is null || Same(biome, d.Biome) || Same(biome, d.Region)));
+    internal override bool Holds(FlightFacts f) => (!recovered || f.IsHome) && f.Data.Any(Accepts);
+    /// <summary>Whether this reading is one of those asked for, wherever it is now.</summary>
+    internal bool Accepts(ScienceData d) => (experiment is null || d.Experiment == experiment) && (body is null || Same(body, d.Body))
+        && (situation is null || d.Situation == situation) && (biome is null || Same(biome, d.Biome) || Same(biome, d.Region));
     protected override string Describe() => (recovered ? $"Bring home {name}" : $"Collect {name}") + (situation is null ? "" : " " + Situations.Phrase(situation, body ?? "any body"))
         + (situation is null && body is not null ? $" at {body}" : "") + (biome is null ? "" : $" ({biome})");
 }
@@ -288,7 +290,8 @@ internal sealed class EventObjective(string name, double count, Bounds magnitude
     { var p = slots[Slot]; if (!p.Done) { p.Amount += Matches(f); p.Done = p.Amount >= count; } return p.Done; }
     internal override (double, string) Gauge(FlightFacts f, ObjectiveProgress p) => (p.Done ? 1 : p.Amount / count, count > 1 && !p.Done ? $"{p.Amount:0} of {count:0}" : "");
     protected override string Describe() => (count > 1 ? $"{count:0} times: " : "") + name switch
-    { "stageSeparated" => "Separate a stage", "parachuteDeployed" => "Open a parachute", "reentry" => "Fall back into the air", "maneuverComplete" => "Complete a planned burn", "gearDeployed" => "Put the gear down", _ => $"Event: {name}" };
+    { "stageSeparated" => "Separate a stage", "parachuteDeployed" => "Open a parachute", "reentry" => "Fall back into the air", "maneuverComplete" => "Complete a planned burn", "gearDeployed" => "Put the gear down",
+      "docked" => "Dock with another craft", "undocked" => "Let go of a docked craft", "storesMoved" => "Pump something from one craft to another", _ => $"Event: {name}" };
 }
 
 /// <summary>A story flag having a value.</summary>

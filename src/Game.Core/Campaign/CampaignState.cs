@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Engine.Sim;
 using Game.Core.Content;
 using Game.Craft;
@@ -65,7 +66,7 @@ public sealed record FlightRecord
     public double StartedAt { get; init; }
     public double ClockAtStart { get; init; }
     public double LaunchedAt { get; init; }
-    public string[] Crew { get; init; } = [];
+    public string[] Crew { get; set; } = [];
     public double Cost { get; init; }
     public double MassKg { get; init; }
     public int Stages { get; init; }
@@ -86,8 +87,10 @@ public sealed record FlightRecord
 }
 
 /// <summary>A craft of ours that is still out there.</summary>
+/// <param name="DockedTo">The craft it is attached to and travels with; null when it flies by itself. The world only knows that other one.</param>
 public sealed record VesselRecord(string Name, string Body, bool Landed, double Latitude, double Longitude, OrbitalElements? Orbit,
-    string[] Crew, double LaunchedAt, double LeftAt, double Cost, FlightRecord Flight);
+    string[] Crew, double LaunchedAt, double LeftAt, double Cost, FlightRecord Flight,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DockedTo = null);
 
 public enum FlightOutcome { Recovered, LeftInOrbit, LeftOnSurface, Destroyed, Scrubbed }
 
@@ -100,7 +103,7 @@ public sealed record DialogueMemory(int Count, double LastPlayed);
 /// <summary>A date the story has told the player about.</summary>
 public sealed record MarkedDate(string Name, double AtSeconds);
 
-/// <summary>An event set the story has called for. It starts at the first launch after that, so that nothing is missed while a craft is being built,
+/// <summary>An event set the story has called for. It starts with the next flight after that, a launch or a return to a craft of ours, so that nothing is missed while a craft is being built,
 /// unless the story said not to wait.</summary>
 public sealed record StartedEvents(string Id, double CalledAt, bool AtOnce = false)
 {
@@ -180,7 +183,11 @@ public sealed record CampaignState
     internal int Draw(int count) => (int)(NextRandom() % (ulong)count);
     internal double Roll() => (NextRandom() >> 11) * (1.0 / (1UL << 53));
 
-    private static readonly JsonSerializerOptions Json = new(GameJson.Options) { Converters = { new OrdinalCollections() } };
+    private static readonly JsonSerializerOptions Json = new(GameJson.Options)
+    { Converters = { new OrdinalCollections() }, TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OnlyElements } } };
+    /// <summary>What follows from an orbit's elements is not saved with them: some of it is infinite for a craft that is not coming back, which JSON cannot say.</summary>
+    private static void OnlyElements(JsonTypeInfo type)
+    { if (type.Type == typeof(OrbitalElements)) foreach (var p in type.Properties.Where(p => p.Set is null)) p.ShouldSerialize = (_, _) => false; }
     public string ToJson() => JsonSerializer.Serialize(this, Json);
     public static CampaignState FromJson(string json)
     {

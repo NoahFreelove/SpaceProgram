@@ -48,22 +48,30 @@ public sealed partial class FlightSession
         return lowest;
     }
 
-    /// <summary>
-    /// Parts give way from the ground up. Each one that is hit harder than it can take breaks and absorbs the energy
-    /// it was rated for, so what is underneath protects what is on top.
-    /// </summary>
+    /// <summary>Parts give way from the ground up.</summary>
     private void Crumple(FlightCraft craft, double speed)
     {
-        var vessel = craft.Vessel; var loadout = craft.Loadout; double time = Clock.CurrentSeconds, energy = speed * speed; var broken = new List<InstalledPart>();
+        var vessel = craft.Vessel; var loadout = craft.Loadout; double time = Clock.CurrentSeconds;
         QuatD r = vessel.ParentRelativeAttitude(time).Orientation; Vec3d up = r.Conjugate().Rotate(vessel.ParentRelativeState(time).Position.Normalized());
         loadout.ContactPoints(craft.GearDeployed, out int[] owners); var points = vessel.GroundContactPoints;
         // Parts buried in the stack have no contact points of their own, so start from their ends.
         var heights = new double[loadout.Parts.Count];
         foreach (var p in loadout.Parts) heights[p.Index] = Math.Min(Vec3d.Dot(p.Pose.Position, up), Vec3d.Dot(p.Pose.Position + p.Pose.Orientation.Rotate(Vec3d.UnitY) * PartDimensions.Height(p.Definition), up));
         for (int i = 0; i < owners.Length && i < points.Count; i++) heights[owners[i]] = Math.Min(heights[owners[i]], Vec3d.Dot(points[i], up));
-        foreach (int i in Enumerable.Range(0, heights.Length).OrderBy(i => heights[i]).ThenBy(i => i))
+        Crush(craft, speed, heights, craft.Afloat ? WaterCushion : 1);
+    }
+
+    /// <summary>
+    /// Each part that is hit harder than it can take breaks and absorbs the energy it was rated for, so what is hit
+    /// first protects what is behind it.
+    /// </summary>
+    /// <param name="order">By part: the lowest number is hit first.</param>
+    private void Crush(FlightCraft craft, double speed, double[] order, double cushion)
+    {
+        var vessel = craft.Vessel; var loadout = craft.Loadout; double energy = speed * speed; var broken = new List<InstalledPart>();
+        foreach (int i in Enumerable.Range(0, order.Length).OrderBy(i => order[i]).ThenBy(i => i))
         {
-            double rating = PartRules.ImpactSpeed(loadout.Parts[i].Definition) * (craft.Afloat ? WaterCushion : 1);
+            double rating = PartRules.ImpactSpeed(loadout.Parts[i].Definition) * cushion;
             if (energy <= rating * rating) break;
             energy -= rating * rating;
             if (!loadout.Status[i].Broken) { loadout.Break(i); broken.Add(loadout.Parts[i]); }

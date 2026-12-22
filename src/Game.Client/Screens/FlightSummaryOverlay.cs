@@ -58,7 +58,7 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
         float height = 40 + cause.Count * 19 + (advice.Count > 0 ? 8 + advice.Count * 17 : 0);
         canvas.Fill(at, at + new Vector2(width, height), Theme.Color(color, .08f), 5);
         canvas.Fill(at + new Vector2(0, 6), at + new Vector2(3, height - 6), Theme.Color(color), 1.5f);
-        canvas.Label(at + new Vector2(18, 13), summary.Ending == FlightEnding.Lost ? "Most likely cause" : "What went wrong", Theme.Color(color)); float y = at.Y + 30;
+        canvas.Label(at + new Vector2(18, 13), summary.Ending == FlightEnding.Lost ? "Most likely cause" : "What broke, and why", Theme.Color(color)); float y = at.Y + 30;
         foreach (string line in cause) { canvas.Text(Fonts.Body, new(at.X + 18, y), line, Theme.Color(Theme.Text)); y += 19; }
         y += 6; foreach (string line in advice) { canvas.Text(Fonts.Small, new(at.X + 18, y), line, Theme.Color(Theme.Dim)); y += 17; }
         return at.Y + height + 18;

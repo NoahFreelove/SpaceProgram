@@ -181,7 +181,9 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
             // Drawing changes nothing, so what was drawn can still be trusted. The interface may have stopped in the middle of an order.
             catch (Exception ex) when (Catches) { if (!GraphicsLost()) Failed(ex, drawn ? "the interface" : "drawing", trusted: !drawn); return; }
             if (watch is not null && GraphicsLost()) return;
-            if (capture is not null && ++_captureFrame >= capture.Scene.Frames) { SaveCapture(capture.Output); Exit(); }
+            if (capture is null) return;
+            if (Snap is { } tag) { Snap = null; SaveCapture(Path.ChangeExtension(capture.Output, null) + $"-{tag}.png"); }
+            if (++_captureFrame >= capture.Scene.Frames || SceneOver) { SaveCapture(capture.Output); Exit(); }
         }
     }
 
@@ -242,6 +244,11 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (_over || _screen is null || !System.Threading.Monitor.TryEnter(_busy, patience)) return false;
         try { _over = true; return Try(() => _screen.Keep(true)).Saved; } finally { System.Threading.Monitor.Exit(_busy); }
     }
+
+    /// <summary>Set by a scene that wants a picture of this frame as well as of its last, under the same name with this at the end.</summary>
+    internal string? Snap { get; set; }
+    /// <summary>Set by a scene that has nothing more to show.</summary>
+    internal bool SceneOver { get; set; }
 
     private void SaveCapture(string path)
     {

@@ -30,6 +30,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
         screen.Hud.Programme = new("Science", DrawerHeight, DrawDrawer);
         screen.Hud.Commands = screen.Hud.Commands! with { Remove =
             name => screen.Hud.Notify($"Take the controls of {name} first. Then it can be brought home", Theme.Warning) };
+        screen.Hud.Hatch = new(() => Campaign.Berths(screen.Session), (id, to) => Campaign.CrewMoveProblem(screen.Session, id, to), (id, to) => Campaign.MoveCrew(screen.Session, id, to));
         career.Hear(); Speak(); Refresh();
     }
     public void Dispose() => _career.Noticed -= OnNotice;
@@ -68,10 +69,18 @@ internal sealed partial class CareerFlight : IFlightCompanion
         return work.OrderBy(m => m.Id != _followed).ThenBy(m => m.Kind == MissionKind.Contract).ThenByDescending(Reached).ToArray();
     }
 
+    private string? _asked;
     private void Refresh()
     {
-        var hud = _screen.Hud; if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; return; }
-        hud.ObjectivesTitle = mission.Title;
+        var hud = _screen.Hud; var open = Campaign.State.Flight is null ? [] : Campaign.Experiments(_screen.Session).Where(o => o.Blocked.Length == 0 && (o.Value >= .05 || o.Job is not null)).ToArray();
+        hud.Readings = open.Length; var wanted = open.FirstOrDefault(o => o.Job is not null); string? asked = wanted is null ? null : wanted.Job + wanted.Experiment.Id;
+        // The right place for a reading can be behind the craft in a minute or two, so this does not wait to be noticed.
+        if (asked is not null && asked != _asked)
+            hud.Notify($"{wanted!.Job}: the {wanted.Experiment.Name.ToLowerInvariant()} can be taken here. Press {hud.KeyOf(GameAction.Programme)}", Marks.Science, 12);
+        _asked = asked; hud.Wanted = wanted?.Experiment.Name;
+        if (hud.Coach is { } coach) coach.Measurable = hud.Readings > 0;
+        if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; _screen.Map.Wanted = []; return; }
+        hud.ObjectivesTitle = mission.Title; _screen.Map.Wanted = Work().SelectMany(m => m.Bodies.Select(b => (Body: b, Mission: m.Title))).DistinctBy(w => w.Body).ToArray();
         // Parts of a combined goal are listed below it only while they are what matters.
         hud.Objectives = Campaign.Checklist(mission.Id).Where(o => o.Depth <= 1).Select(o =>
         {

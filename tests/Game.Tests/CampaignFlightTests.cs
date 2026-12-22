@@ -5,6 +5,7 @@ using Engine.Core;
 using Engine.Sim;
 using Game.Core.Campaigns;
 using Game.Core.Flight;
+using Game.Craft;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -43,6 +44,63 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
         Assert.Contains(campaign.AvailableMissions, m => m.Id == "sound-barrier");
     }
 
+    /// <summary>Nobody should have to build, research or read anything before the first launch.</summary>
+    [Fact]
+    public void OnTheFirstMorningVargasSmallestRocketIsReadyAndDoesTheFirstJob()
+    {
+        var campaign = CampaignWorld.New(); FlightPlan Plan(string id) => campaign.PlanFlight(new(CampaignWorld.Stock(id), "Trial"));
+        var ready = Game.Core.Vehicles.PartCatalog.StockCrafts(CampaignWorld.Content).Where(d => Plan(d.Id).CanLaunch).OrderBy(d => Plan(d.Id).Cost).Select(d => d.Id);
+        Assert.Equal(["shuttlecock", "firefly"], ready); Assert.Empty(Plan("shuttlecock").Warnings);
+        var flight = campaign.BeginFlight(new(CampaignWorld.Stock("shuttlecock"), "Shuttlecock")); var pilot = new TestPilot(campaign, flight); flight.Controls.Throttle = 1; flight.Stage();
+        Assert.True(pilot.Until(() => pilot.T.VerticalSpeed < -30 && pilot.T.AltitudeTerrain < 2000, 300, () => { })); flight.DeployParachutes();
+        Assert.True(pilot.Until(() => flight.Vessel.Mode == Engine.Sim.VesselMode.Landed, 300, () => { }));
+        Assert.Contains("first-hop", campaign.State.Completed.Keys); Assert.Equal(1, campaign.State.Completed["first-hop"].BonusesMet);
+        campaign.EndFlight(flight); Assert.Superset(new HashSet<string> { "sound-barrier", "seventy-kilometres" }, campaign.AvailableMissions.Select(m => m.Id).ToHashSet());
+        // With both jobs in hand the next rocket up earns enough to learn something.
+        campaign.Accept("sound-barrier"); campaign.Accept("seventy-kilometres"); Assert.Empty(Plan("firefly").Warnings);
+    }
+
+    /// <summary>Every launch used to be greeted with a list of all the other work on the board that this craft was never meant for.</summary>
+    [Fact]
+    public void TheRoomOnlyDoubtsACraftThatIsNoUseForAnythingOnTheBoard()
+    {
+        var campaign = CampaignWorld.New(); campaign.Played("first-hop", "seventy-kilometres"); campaign.Accept("sound-barrier"); campaign.Accept("sideways");
+        IReadOnlyList<string> Doubts(string id) => campaign.PlanFlight(new(CampaignWorld.Stock(id), "Trial")).Warnings;
+        Assert.Empty(Doubts("firefly")); Assert.Empty(Doubts("postcard")); Assert.Equal(2, Doubts("shuttlecock").Count);
+        campaign.Played("sideways", "bring-it-back"); campaign.Accept("somebody-in-it"); foreach (var t in campaign.Content.Tech.Keys) campaign.State.Tech.Add(t);
+        Assert.Empty(Doubts("postcard")); Assert.Contains("aboard", Assert.Single(Doubts("perch")));
+    }
+
+    /// <summary>The research room used to point at the dearest thing one could buy, which was never the next rocket.</summary>
+    [Fact]
+    public void TheNextDrawingLeadsToTheRocketTheNextJobNeeds()
+    {
+        var c = CampaignWorld.New(); Assert.Null(c.NextDrawing()); // the first rockets can be built from the first day
+        foreach (string id in new[] { "first-hop", "sound-barrier", "seventy-kilometres", "bring-it-back" }) c.Played(id);
+        c.Accept("sideways"); c.State.Science = 1000; var steps = new List<string>();
+        while (c.NextDrawing() is { } next)
+        {
+            Assert.Equal(TechStatus.Affordable, c.StatusOf(next.Tech)); Assert.Equal("sideways", next.Mission.Id); Assert.True(steps.Count < 10);
+            steps.Add(next.Tech.Id); c.Unlock(next.Tech.Id);
+        }
+        Assert.NotEmpty(steps); var craft = c.Content.Database.All<CraftDesign>("crafts").Select(d => c.Content.Parts.Catalog.Build(d));
+        Assert.Contains(craft, x => x.Parts.All(p => c.IsPartAvailable(p.Definition.Id)) && FlightSession.ComputeDeltaV(x, 1).Total >= c.Content.Missions["sideways"].Estimate.DeltaV);
+    }
+
+    /// <summary>Somebody who only did as told flew a thermometer through space for three minutes and brought it home unread.</summary>
+    [Fact]
+    public void AReadingAJobIsWaitingForSaysSoWhileItCanBeTaken()
+    {
+        var c = CampaignWorld.New(); foreach (string id in new[] { "first-hop", "sound-barrier", "seventy-kilometres" }) c.Played(id);
+        c.Accept("bring-it-back"); var flight = c.BeginFlight(new(CampaignWorld.Stock("firefly"), "Reader")); var pilot = new TestPilot(c, flight);
+        string? For() => c.Experiments(flight).Single(e => e.Experiment.Id == "temperature").Job;
+        flight.Stage(); Assert.True(pilot.Until(() => pilot.T.AltitudeDatum > 20000, 200, Fly)); Assert.Null(For()); // the wrong place for it
+        Assert.True(pilot.Until(() => pilot.T.AltitudeDatum > 71000, 200, Fly)); Assert.Equal("What It Is Like Up There", For());
+        Assert.All(c.Experiments(flight).Where(e => e.Experiment.Id != "temperature"), e => Assert.Null(e.Job));
+        c.PerformScience(flight, "temperature"); Assert.Null(For()); // once is enough
+        void Fly() { if (flight.StageSpent && flight.Active.Loadout.RemainingStages.FirstOrDefault() is { DeployInstanceIds: null }) flight.Stage(); }
+    }
+
     [Fact]
     public void OneRocketCanBreakTheSoundBarrierAndReachSpace()
     {
@@ -56,6 +114,8 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
         Assert.True(flight.CollectScience("thermometer")); pilot.Step(); // the player clicks the instrument; the campaign files the result
         var data = Assert.Single(campaign.State.Flight!.Data); Assert.Equal(("temperature", Situations.HighAir), (data.Experiment, data.Situation));
         Assert.Contains(campaign.Experiments(flight), e => e.Experiment.Id == "crew-report" && e.Blocked != "");
+        // An instrument nobody brought is refused for that, wherever the craft is: the panel leaves it out by the reason.
+        Assert.StartsWith("Needs", campaign.Experiments(flight).Single(e => e.Experiment.Id == "long-exposure").Blocked);
         Assert.True(pilot.Until(() => campaign.State.Completed.ContainsKey("seventy-kilometres"), 300, () =>
         { pilot.Climb(); flight.Controls.Throttle = pilot.T.Orbit is { ApoapsisAltitude: > 76000 } ? 0 : 1; }));
         Assert.Equal(1, campaign.State.Completed["seventy-kilometres"].BonusesMet);

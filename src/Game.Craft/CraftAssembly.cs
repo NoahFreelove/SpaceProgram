@@ -12,6 +12,8 @@ namespace Game.Craft;
 public sealed partial class CraftAssembly
 {
     public const int MaxParts = 200;
+    /// <summary>Several craft docked together may have more parts than one that has to come out of the hangar.</summary>
+    public const int MaxDockedParts = 800;
     /// <summary>Defensively copied design in stable tree order: a parent always precedes its children.</summary>
     public CraftBlueprint Blueprint { get; }
     /// <summary>Cached local-meter part placement, matching blueprint part order.</summary>
@@ -21,11 +23,14 @@ public sealed partial class CraftAssembly
     private readonly Dictionary<string, PartInstanceDefinition> _parts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, PartPose> _poses = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _index = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _sectionOf = new(StringComparer.Ordinal);
 
     // Index form of the same data, for work done every tick.
     private readonly PartDefinition[] _defs;
     private readonly int[] _parents;
     private readonly Vec3d[] _centers;
+    private readonly Vec3d[] _axes;
+    private readonly bool[] _upright;
     private readonly int[] _tankParts;
     private readonly int[] _tankOfPart;
     private readonly EngineSlot[] _engines;
@@ -37,6 +42,17 @@ public sealed partial class CraftAssembly
     internal ReadOnlySpan<int> TankParts => _tankParts;
     internal ReadOnlySpan<int> Pool(int pool) => pool < 0 ? [] : _pools[pool];
     internal int ParentOf(int part) => _parents[part];
+    /// <summary>A part's own stack axis in craft axes: straight up for all but the parts of something docked.</summary>
+    internal Vec3d AxisOf(int part) => _axes[part];
+    internal bool IsUpright(int part) => _upright[part];
+    /// <summary>Lowest and highest point of a part along the craft's axis.</summary>
+    internal (double Low, double High) SpanOf(int part)
+    {
+        double y = Poses[part].Position.Y, h = PartDimensions.Height(_defs[part]); if (_upright[part]) return (y, y + h);
+        bool surface = PartDimensions.IsSurfacePart(_defs[part]); double lean = _axes[part].Y, middle = _centers[part].Y;
+        double half = Math.Abs(lean) * h / 2 + (surface ? PartDimensions.Depth(_defs[part]) / 2 : PartDimensions.Radius(_defs[part])) * Math.Sqrt(Math.Max(0, 1 - lean * lean));
+        return (middle - half, middle + half);
+    }
     internal PartDefinition DefinitionAt(int part) => _defs[part];
     public int IndexOf(string instanceId) => _index.TryGetValue(instanceId, out int i) ? i : -1;
 
@@ -50,8 +66,8 @@ public sealed partial class CraftAssembly
     private CraftAssembly(CraftBlueprint b)
     {
         Need(b is not null && b.Version is 2 or 3 && b.Definitions is not null && b.Parts is not null && b.EngineGroups is not null && b.Stages is not null, "Expected blueprint v2 or v3.");
-        bool v2 = b!.Version == 2; int limit = v2 ? 64 : MaxParts;
-        Need(b.Parts.Count >= 1 && b.Parts.Count <= limit && b.Definitions.Count >= 1 && b.Definitions.Count <= limit && b.EngineGroups.Count <= limit && b.Stages.Count <= (v2 ? 8 : 64), "Craft exceeds bounds.");
+        bool v2 = b!.Version == 2, docked = !v2 && b.Docks is { Count: > 0 }; int limit = v2 ? 64 : docked ? MaxDockedParts : MaxParts;
+        Need(b.Parts.Count >= 1 && b.Parts.Count <= limit && b.Definitions.Count >= 1 && b.Definitions.Count <= limit && b.EngineGroups.Count <= limit && b.Stages.Count <= (v2 ? 8 : docked ? 512 : 64), "Craft exceeds bounds.");
         foreach (var d in b.Definitions) { PartRules.Validate(d); Need(_definitions.TryAdd(d.Id, d), "Duplicate definition: " + d.Id); }
         foreach (var p in b.Parts)
         {
@@ -61,24 +77,26 @@ public sealed partial class CraftAssembly
         var roots = b.Parts.Where(p => p.Attachment is null).ToArray();
         Need(roots.Length == 1, "Craft needs exactly one root.");
         if (v2) ValidateV2Root(b, roots[0]);
-        ValidateAttachments(b, v2);
+        ValidateAttachments(b, v2); var docks = CopyDocks(b, v2);
 
         var children = b.Parts.Where(p => p.Attachment is not null).ToLookup(p => p.Attachment!.ParentInstanceId, StringComparer.Ordinal);
-        var ordered = new List<PartInstanceDefinition>();
+        var ordered = new List<PartInstanceDefinition>(); int sections = 0;
         void Visit(PartInstanceDefinition p, in PartPose pose)
         {
             Need(!_poses.ContainsKey(p.Id), "Attachment cycle: " + p.Id);
             _poses.Add(p.Id, pose); ordered.Add(p);
+            _sectionOf.Add(p.Id, p.Attachment is null ? 0 : p.Attachment.ParentSocket == AttachmentSocket.Docked ? ++sections : _sectionOf[p.Attachment.ParentInstanceId]);
             foreach (var child in children[p.Id].OrderBy(c => c.Id, StringComparer.Ordinal)) Visit(child, v2 ? PlaceV2(p, pose, child) : Place(pose, child));
         }
         Visit(roots[0], new(roots[0].Id, Vec3d.Zero, QuatD.Identity)); Need(ordered.Count == b.Parts.Count, "Disconnected tree or cycle.");
-        double bottom = _poses.Values.Min(p => p.Position.Y);
+        // Whatever is docked does not move the origin of the craft it is docked to.
+        double bottom = docked ? ordered.Where(p => _sectionOf[p.Id] == 0).Min(p => _poses[p.Id].Position.Y) : _poses.Values.Min(p => p.Position.Y);
         foreach (var id in _poses.Keys.ToArray()) _poses[id] = _poses[id] with { Position = _poses[id].Position - Vec3d.UnitY * bottom };
         var radials = v2 ? ValidateV2Radials(ordered) : [];
 
         var groups = CopyGroups(b, v2, ordered);
         var stages = CopyStages(b, v2, radials);
-        Blueprint = new(b.Version, Frozen(_definitions.Values.OrderBy(d => d.Id, StringComparer.Ordinal)), Frozen(ordered), Frozen(groups), Frozen(stages));
+        Blueprint = new(b.Version, Frozen(_definitions.Values.OrderBy(d => d.Id, StringComparer.Ordinal)), Frozen(ordered), Frozen(groups), Frozen(stages)) { Docks = docks };
         Poses = Frozen(ordered.Select(p => _poses[p.Id]));
 
         int count = ordered.Count;
@@ -87,6 +105,7 @@ public sealed partial class CraftAssembly
         _parents = ordered.Select(p => p.Attachment is { } a ? _index[a.ParentInstanceId] : -1).ToArray();
         _centers = ordered.Select((p, i) => _poses[p.Id].Position + _poses[p.Id].Orientation.Rotate(new Vec3d(
             PartDimensions.IsSurfacePart(_defs[i]) ? PartDimensions.Depth(_defs[i]) / 2 : 0, PartDimensions.Height(_defs[i]) / 2, 0))).ToArray();
+        _axes = ordered.Select(p => _poses[p.Id].Orientation.Rotate(Vec3d.UnitY)).ToArray(); _upright = _axes.Select(a => a == Vec3d.UnitY).ToArray();
         _tankParts = Enumerable.Range(0, count).Where(i => _defs[i].FuelKg > 0).ToArray();
         _tankOfPart = new int[count]; Array.Fill(_tankOfPart, -1);
         for (int t = 0; t < _tankParts.Length; t++) _tankOfPart[_tankParts[t]] = t;
@@ -111,6 +130,7 @@ public sealed partial class CraftAssembly
             Need(!string.IsNullOrWhiteSpace(a.ParentInstanceId) && _parts.ContainsKey(a.ParentInstanceId) && a.ParentInstanceId != p.Id && Enum.IsDefined(a.ParentSocket), "Invalid attachment: " + p.Id);
             var parent = Definition(a.ParentInstanceId); var child = Definition(p.Id);
             if (v2) { ValidateV2Attachment(p, a, parent, child, sockets); continue; }
+            if (a.ParentSocket == AttachmentSocket.Docked) { ValidateDocked(b, p, a); continue; }
             if (a.ParentSocket == AttachmentSocket.Surface)
             {
                 Need(double.IsFinite(a.Angle) && double.IsFinite(a.Height) && PartRules.AcceptsSideParts(parent) && PartRules.CanMountOnSide(child), "Invalid side mount: " + p.Id);
@@ -135,6 +155,8 @@ public sealed partial class CraftAssembly
     public static PartPose PoseOn(in PartPose parentPose, PartDefinition parent, string id, PartDefinition part, PartAttachment joint)
     {
         QuatD orientation = parentPose.Orientation; Vec3d local;
+        if (joint.ParentSocket == AttachmentSocket.Docked)
+            return new(id, parentPose.Position + orientation.Rotate(joint.Offset ?? Vec3d.Zero), (orientation * (joint.Turn ?? QuatD.Identity)).Normalized());
         if (joint.ParentSocket == AttachmentSocket.Top) local = Vec3d.UnitY * PartDimensions.Height(parent);
         else if (joint.ParentSocket == AttachmentSocket.Bottom)
             local = -Vec3d.UnitY * PartDimensions.Height(part);
@@ -231,7 +253,7 @@ public sealed partial class CraftAssembly
     }
 
     /// <summary>Rigid properties for the given per-part total masses, in one pass. Parts are cylinders about
-    /// their own vertical axis, so yaw does not change their tensor.</summary>
+    /// their own axis, which is the craft's own unless they belong to something docked to it.</summary>
     internal MassProperties ComputeMass(ReadOnlySpan<double> partMasses)
     {
         double mass = 0, mx = 0, my = 0, mz = 0, ixx = 0, iyy = 0, izz = 0, ixy = 0, ixz = 0, iyz = 0;
@@ -240,7 +262,13 @@ public sealed partial class CraftAssembly
             double m = partMasses[i]; Vec3d c = _centers[i]; var (rr, hh) = Envelope(i);
             mass += m; mx += m * c.X; my += m * c.Y; mz += m * c.Z;
             double side = m * (3 * rr + hh) / 12;
-            ixx += side + m * (c.Y * c.Y + c.Z * c.Z); iyy += m * rr / 2 + m * (c.X * c.X + c.Z * c.Z); izz += side + m * (c.X * c.X + c.Y * c.Y);
+            if (_upright[i]) { ixx += side + m * (c.Y * c.Y + c.Z * c.Z); iyy += m * rr / 2 + m * (c.X * c.X + c.Z * c.Z); izz += side + m * (c.X * c.X + c.Y * c.Y); }
+            else
+            {
+                Vec3d a = _axes[i]; double less = side - m * rr / 2;
+                ixx += side - less * a.X * a.X + m * (c.Y * c.Y + c.Z * c.Z); iyy += side - less * a.Y * a.Y + m * (c.X * c.X + c.Z * c.Z); izz += side - less * a.Z * a.Z + m * (c.X * c.X + c.Y * c.Y);
+                ixy += less * a.X * a.Y; ixz += less * a.X * a.Z; iyz += less * a.Y * a.Z;
+            }
             ixy += m * c.X * c.Y; ixz += m * c.X * c.Z; iyz += m * c.Y * c.Z;
         }
         double x = mx / mass, y = my / mass, z = mz / mass;
@@ -292,7 +320,7 @@ public sealed partial class CraftAssembly
             var (thrust, exhaust) = Performance(_defs[_engines[e].Part], pressure);
             flow[e] = thrust / exhaust * throttles[e] * dt;
             if (_engines[e].Pool < 0) { flow[e] = 0; throttles[e] = 0; }
-            outputs[e] = new(Blueprint.Parts[_engines[e].Part].Id, Poses[_engines[e].Part].Position, Vec3d.UnitY, thrust, exhaust, 0);
+            outputs[e] = new(Blueprint.Parts[_engines[e].Part].Id, Poses[_engines[e].Part].Position, _axes[_engines[e].Part], thrust, exhaust, 0);
         }
         for (int p = 0; p < _pools.Length; p++)
         {
@@ -333,6 +361,7 @@ public sealed partial class CraftAssembly
 
     private SeparationPlan PlanSplit(CraftState state, IReadOnlyList<string> cutIds, IReadOnlyList<string> arm, int firstStage)
     {
+        if (Blueprint.Docks is not null) return PlanDockedSplit(state, cutIds, arm, firstStage, null);
         var cuts = cutIds.ToHashSet(StringComparer.Ordinal); bool v2 = Blueprint.Version == 2;
         string[] roots = [Blueprint.Parts[0].Id, .. cutIds];
         var owner = new string[_defs.Length];

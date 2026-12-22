@@ -24,7 +24,7 @@ internal sealed partial class FlightHud
         bool taken = false;
         foreach (var craft in session.Crafts) if (craft != session.Active) taken |= DrawCraftMark(canvas, view, session, craft, free, mouse);
         if (target?.Body is { } body) DrawBodyMark(canvas, view, session, body);
-        PickPart(canvas, view, session, free && !taken, mouse);
+        taken |= DrawPorts(canvas, view, session, t, free && !taken, mouse); PickPart(canvas, view, session, free && !taken, mouse);
     }
 
     // ---- touchdown ------------------------------------------------------

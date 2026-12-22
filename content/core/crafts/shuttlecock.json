@@ -1,0 +1,15 @@
+{
+  "id": "shuttlecock",
+  "name": "Shuttlecock",
+  "author": "Tomasz Varga",
+  "description": "A small tank, a small engine, a parachute and a skirt. The skirt keeps it slow and pointing the right way, which is more than most of us can say. Everyone should start here.",
+  "parts": [
+    {"id": "pod", "part": "command-XS"},
+    {"id": "chute", "part": "chute-XS", "parent": "pod", "at": "Top"},
+    {"id": "tank", "part": "tank-XS-short", "parent": "pod"},
+    {"id": "skirt", "part": "adapter-XS-S", "parent": "tank"},
+    {"id": "hem", "part": "adapter-S-XS", "parent": "skirt"},
+    {"id": "engine", "part": "starter-XS", "parent": "hem"},
+    {"id": "fins", "part": "fin-XS", "parent": "hem", "at": "Side", "angle": 45, "height": 0.02, "symmetry": 3}
+  ]
+}

@@ -15,7 +15,7 @@ internal enum GameAction
     HangarUndo, HangarRedo, HangarSave, HangarOpen, HangarNew, HangarSearch, HangarDelete, HangarSymmetry, HangarAngleSnap, HangarFrame,
     HangarTurnLeft, HangarTurnRight, HangarRaise, HangarLower,
     DeployParachutes, ToggleSolarPanels, FineControl, PreviousCraft, NextCraft, PartList, FlightLog,
-    Programme,
+    Programme, PlanTrip, NextTarget, NextPort,
 }
 
 /// <param name="Group">Heading in the settings and help screens.</param>
@@ -44,7 +44,8 @@ internal sealed class KeyMap
         new(GameAction.ToggleRcs, "Systems", "Thrusters (RCS)", Key.R), new(GameAction.CycleSpeedFrame, "Systems", "Change speed reference", Key.V),
         new(GameAction.TranslateForward, "Thrusters", "Move forward", Key.H), new(GameAction.TranslateBack, "Thrusters", "Move back", Key.N), new(GameAction.TranslateUp, "Thrusters", "Move up", Key.I),
         new(GameAction.TranslateDown, "Thrusters", "Move down", Key.K), new(GameAction.TranslateLeft, "Thrusters", "Move left", Key.J), new(GameAction.TranslateRight, "Thrusters", "Move right", Key.L),
-        new(GameAction.ToggleMap, "Map and time", "Map", Key.M), new(GameAction.NextFocus, "Map and time", "Focus next object", Key.Tab), new(GameAction.WarpUp, "Map and time", "Warp faster", Key.Period),
+        new(GameAction.NextTarget, "Thrusters", "Target the next craft", Key.Apostrophe), new(GameAction.NextPort, "Thrusters", "Next docking port", Key.BackSlash),
+        new(GameAction.ToggleMap, "Map and time", "Map", Key.M), new(GameAction.PlanTrip, "Map and time", "Plan a trip", Key.Semicolon), new(GameAction.NextFocus, "Map and time", "Focus next object", Key.Tab), new(GameAction.WarpUp, "Map and time", "Warp faster", Key.Period),
         new(GameAction.WarpDown, "Map and time", "Warp slower", Key.Comma), new(GameAction.WarpStop, "Map and time", "Stop warp", Key.Slash),
         new(GameAction.WatchEvent, "Map and time", "Watch the current event", Key.Y), new(GameAction.Pause, "Map and time", "Pause time", Key.P),
         new(GameAction.PreviousCraft, "Map and time", "Previous craft", Key.LeftBracket), new(GameAction.NextCraft, "Map and time", "Next craft", Key.RightBracket),

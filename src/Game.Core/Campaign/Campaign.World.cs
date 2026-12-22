@@ -11,6 +11,7 @@ namespace Game.Core.Campaigns;
 /// is lost on its date whether or not anybody was up there to see it.</summary>
 public sealed partial class Campaign
 {
+    private Universe.Passed? _passed;
     private bool Expecting => State.Events.Any(e => e is { StartedAt: not null, Over: false });
 
     /// <summary>Brings the stored world to the present and reports what happened in it.</summary>
@@ -20,8 +21,8 @@ public sealed partial class Campaign
         if (State.Flight is not null || State.World is null) return;
         var due = State.Events.Where(e => e is { StartedAt: null, AtOnce: true }).Select(e => e.Id).ToArray();
         if (due.Length == 0 && !(Expecting && (regardless || State.TimeSeconds > State.WorldAt))) return;
-        var (world, after, started) = Universe.Pass(State.World, State.TimeSeconds - State.WorldAt, Content.HeededFlags.Where(f => State.Flag(f) == "true"), due, Content.Database, Content.World);
-        State.World = world; State.WorldAt = State.TimeSeconds;
+        (_passed, var started) = Universe.Pass(State.World, State.TimeSeconds - State.WorldAt, Content.HeededFlags.Where(f => State.Flag(f) == "true"), due, Content.Database, Content.World, _passed);
+        var after = _passed.Sim; State.World = _passed.Text; State.WorldAt = State.TimeSeconds;
         Began(started);
         Settled(after.Controller.Vessels);
         Report(after.BodyController.Events?.States ?? [], after.System.Bodies.Select(b => b.Name).ToArray());
@@ -57,10 +58,10 @@ public sealed partial class Campaign
     private void Settled(IReadOnlyCollection<Vessel> vessels)
     {
         foreach (var (name, left) in State.Vessels.ToArray())
-            if (vessels.FirstOrDefault(v => v.Name == name) is not { } v)
+            if (vessels.FirstOrDefault(v => v.Name == (left.DockedTo ?? name)) is not { } v)
             {
                 foreach (string id in left.Crew) if (State.Crew.TryGetValue(id, out var c) && c.Status == CrewStatus.Away) { c.Status = CrewStatus.Ready; c.Vessel = null; }
-                State.Vessels.Remove(name);
+                State.Vessels.Remove(name); Notice(new(NoticeKind.Events, $"{name} was at {left.Body}, and is gone", 0, name));
             }
             else if (v.Parent.Name != left.Body) State.Vessels[name] = left with { Body = v.Parent.Name, Landed = v.Mode == VesselMode.Landed, Orbit = v.Mode == VesselMode.Landed ? null : v.Orbit };
     }

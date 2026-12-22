@@ -13,6 +13,10 @@ public enum NoticeKind { Funds, Science, Reputation, Tech, MissionAccepted, Miss
 /// <summary>Something worth a toast. <paramref name="Subject"/> is the id it concerns.</summary>
 public sealed record CampaignNotice(NoticeKind Kind, string Text, double Amount = 0, string Subject = "");
 
+/// <param name="Craft">What it leads to, by name.</param>
+/// <param name="Mission">What that craft would be good for.</param>
+public sealed record DrawingAdvice(TechDefinition Tech, string Craft, Mission Mission);
+
 public enum TechStatus { Locked, Affordable, TooExpensive, Unlocked }
 
 /// <summary>
@@ -420,6 +424,28 @@ public sealed partial class Campaign
         if (StatusOf(tech) != TechStatus.Affordable) throw new InvalidOperationException($"\"{tech.Name}\" cannot be researched yet.");
         State.Science -= tech.Cost; State.Tech.Add(techId); Changed();
         Notice(new(NoticeKind.Tech, tech.Name, -tech.Cost, techId)); Trigger("techUnlocked", TriggerContext.About(techId)); Settle();
+    }
+
+    /// <summary>The drawing to work on next: the first step towards the cheapest ready-made craft for the first job that nothing we can build would do.</summary>
+    /// <returns>Null when there is no such job, or no such craft.</returns>
+    public DrawingAdvice? NextDrawing()
+    {
+        foreach (var mission in ActiveMissions.Concat(AvailableMissions).Where(m => m.Kind == MissionKind.Story && m.Choices.Count == 0))
+        {
+            var fit = Content.ReadyMade.Where(c => c.DeltaV >= mission.Estimate.DeltaV && c.Seats >= mission.Estimate.Crew).Select(c => (Craft: c, Steps: StepsTo(c))).ToArray();
+            if (fit.Length == 0 || fit.Any(f => f.Steps.Count == 0)) continue;
+            var (craft, steps) = fit.MinBy(f => f.Steps.Sum(t => t.Cost));
+            return new(steps.Where(t => StatusOf(t) != TechStatus.Locked).MinBy(t => t.Cost)!, craft.Name, mission);
+        }
+        return null;
+    }
+    private List<TechDefinition> StepsTo(ReadyMade craft)
+    {
+        var steps = new List<TechDefinition>();
+        void Want(TechDefinition tech)
+        { if (State.Tech.Contains(tech.Id) || steps.Contains(tech)) return; steps.Add(tech); foreach (string r in tech.Requires ?? []) Want(Content.Tech[r]); }
+        foreach (string part in craft.Parts.Where(p => !IsPartAvailable(p))) Want(Content.Parts.ProvidersOf(part).Select(t => Content.Tech[t]).MinBy(t => t.Cost)!);
+        return steps;
     }
 
     /// <summary>Parts no tech node mentions are always available, so a part pack works without a tech tree.</summary>

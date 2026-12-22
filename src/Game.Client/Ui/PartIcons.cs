@@ -72,6 +72,9 @@ internal static class PartIcons
             case PartKind.LandingGear: Icons.Draw(canvas, Icon.Gear, center, r, color, weight); break;
             case PartKind.LandingLeg: Line(-.5f, -.9f, -.5f, .1f); Line(-.5f, -.6f, .55f, .75f); Line(-.5f, .1f, .1f, .15f); Line(.2f, .85f, .9f, .85f); break;
             case PartKind.Adapter: Shape(new(-.4f, -.7f), new(.4f, -.7f), new(.85f, .7f), new(-.85f, .7f)); break;
+            case PartKind.DockingPort:
+                Line(-.8f, -.95f, -.8f, -.28f); Line(.8f, -.95f, .8f, -.28f); Line(-.8f, -.28f, .8f, -.28f); Line(-.8f, .28f, .8f, .28f);
+                Line(-.8f, .28f, -.8f, .95f); Line(.8f, .28f, .8f, .95f); Line(-.35f, -.28f, -.35f, .28f); Line(.35f, -.28f, .35f, .28f); break;
             default: Box(-.7f, -.7f, .7f, .7f); Line(-.7f, -.7f, .7f, .7f); Line(-.7f, .7f, .7f, -.7f); break;
         }
     }

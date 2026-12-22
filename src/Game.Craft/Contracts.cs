@@ -4,8 +4,9 @@ using Engine.Core;
 namespace Game.Craft;
 
 /// <summary>Named socket on a part's physical envelope. The four fixed radial sockets belong to
-/// blueprint v2; v3 uses <see cref="Surface"/> with an explicit angle and height.</summary>
-public enum AttachmentSocket { Top, Bottom, Radial0, Radial90, Radial180, Radial270, Surface }
+/// blueprint v2; v3 uses <see cref="Surface"/> with an explicit angle and height. <see cref="Docked"/> joins a whole craft
+/// to another in flight.</summary>
+public enum AttachmentSocket { Top, Bottom, Radial0, Radial90, Radial180, Radial270, Surface, Docked }
 
 /// <summary>A child socket joined to a parent socket; the compiler derives the pose.</summary>
 public sealed record PartAttachment(
@@ -15,6 +16,9 @@ public sealed record PartAttachment(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Angle { get; init; }
     /// <summary>Surface mounts: where the child's middle sits above the parent's bottom port, metres.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Height { get; init; }
+    /// <summary>Docked craft: where the child's origin lies in the parent's own frame, and how it is turned.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public Vec3d? Offset { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public QuatD? Turn { get; init; }
 }
 
 /// <summary>Stable installed identity, catalog identity and optional parent; only the root has no parent.</summary>
@@ -43,7 +47,18 @@ public sealed record CraftBlueprint(
     int Version, IReadOnlyList<PartDefinition> Definitions,
     IReadOnlyList<PartInstanceDefinition> Parts,
     IReadOnlyList<EngineGroupDefinition> EngineGroups,
-    IReadOnlyList<StageDefinition> Stages);
+    IReadOnlyList<StageDefinition> Stages)
+{
+    /// <summary>Craft joined to this one in flight; null for anything that comes out of the hangar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public IReadOnlyList<DockJoint>? Docks { get; init; }
+}
+
+/// <summary>
+/// Two ports holding on to each other. The guest keeps the tree it was built with: its own root hangs from the host's port
+/// by a <see cref="AttachmentSocket.Docked"/> attachment, wherever on the guest the port that made the connection sits.
+/// </summary>
+/// <param name="HostName">What the craft on either side is called, so that each gets its name back.</param>
+public sealed record DockJoint(string HostPortId, string GuestPortId, string GuestRootId, string HostName, string GuestName);
 
 /// <summary>Resolved part-local to craft-local transform, independent of rendering.</summary>
 public readonly record struct PartPose(string InstanceId, Vec3d Position, QuatD Orientation);
@@ -52,7 +67,11 @@ public readonly record struct PartPose(string InstanceId, Vec3d Position, QuatD 
 public readonly record struct TankFuel(string InstanceId, double MassKg);
 
 /// <summary>Arming and throttle [0,1] of a defined engine group.</summary>
-public readonly record struct EngineGroupState(string Id, bool Armed, double Throttle);
+public readonly record struct EngineGroupState(string Id, bool Armed, double Throttle)
+{
+    /// <summary>Would be armed if its craft were not docked to one that does the flying.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Resting { get; init; }
+}
 
 /// <summary>Saved game-owned resource/control state for one connected component.</summary>
 public sealed record CraftState(
@@ -77,6 +96,8 @@ public sealed record SeparatedComponent(
     public QuatD FrameOrientation { get; init; } = QuatD.Identity;
     /// <summary>Whether the component carries a command part, so it can be flown.</summary>
     public bool HasCommand { get; init; }
+    /// <summary>What the craft at its root was called before it docked, if it ever did.</summary>
+    public string? Name { get; init; }
     public Vec3d ToSource(in Vec3d point) => FrameOrigin + FrameOrientation.Rotate(point);
 }
 
