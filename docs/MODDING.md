@@ -283,6 +283,9 @@ Required: `id`, `name`, `kind`, `top` and `bottom` (`XS` 0.625 m, `S` 1.25 m, `M
 | `Parachute`, `Fins`, `Fairing`, `LandingLeg`, `DockingPort` | `parachute`, `fin`, `fairing`, `leg`, `docking` |
 | `Decoupler`, `RadialDecoupler`, `Adapter`, `LandingGear`, `NoseCone`, `HeatShield`, `Rcs`, `ReactionWheel`, `Battery`, `SolarPanel`, `Light`, `Antenna`, `Science`, `Structural` | nothing; the matching block is what makes it work |
 
+What a decoupler lets go is debris, unless it can be flown by itself: with something in it that gives
+control, it goes on as a craft of its own, with the history of the whole, and stays in the career.
+
 `kind` decides what the part looks like and where it goes. The blocks below decide what it does, and
 apart from `command` and `docking`, any part may have any of them.
 
