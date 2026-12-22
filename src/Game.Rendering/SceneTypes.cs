@@ -8,7 +8,9 @@ namespace Game.Rendering;
 /// <summary>Frame-global inputs. World positions are doubles; the renderer alone narrows them.</summary>
 /// <param name="TimeSeconds">Animation clock for clouds, water and flicker; never affects simulation.</param>
 /// <param name="Exposure">Linear exposure multiplier before tone mapping.</param>
-public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, double SunRadius, double TimeSeconds, float Exposure = 1);
+/// <param name="ExposureCeiling">How far automatic exposure may open in the dark. Lower it where the sky
+/// is only a backdrop, or the Milky Way ends up brighter than what is drawn over it.</param>
+public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, double SunRadius, double TimeSeconds, float Exposure = 1, float ExposureCeiling = 12);
 
 /// <summary>Procedural surface treatment applied on top of a base colour.</summary>
 public enum SurfaceFinish { Plain, PaintedPanels, BareMetal, Insulation, Glass, SolarCells, Ablator, Concrete, Rubber }

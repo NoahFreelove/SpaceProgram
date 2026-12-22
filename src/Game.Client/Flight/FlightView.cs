@@ -20,7 +20,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
     {
         double time = session.Clock.CurrentSeconds; var renderer = services.Renderer;
         var sun = session.System.Root;
-        renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time));
+        renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time, ExposureCeiling: map ? 1.6f : 12));
         foreach (var body in session.System.Bodies) DrawBody(session, body, time);
         if (!map)
         {
