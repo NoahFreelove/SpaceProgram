@@ -19,6 +19,7 @@ internal sealed partial class FlightHud
     {
         Coach?.On(e); if (string.IsNullOrEmpty(e.Message)) return;
         if (e.Kind == FlightEventKind.PartFailed) { PartLost(e); return; }
+        if (e.Kind is FlightEventKind.WorldEvent or FlightEventKind.BodyImpact) { _toasts.Add(e.Message, Theme.Accent, Math.Max(7, 3 + e.Message.Length * .065), caption: "News"); return; }
         if (e.Kind is FlightEventKind.Touchdown or FlightEventKind.Splashdown && e.Magnitude > 12) { _toasts.Add(e.Message, Theme.Danger, 5); return; }
         if (Shown(e.Kind) is { } color) _toasts.Add(e.Message, color, color == Theme.Dim ? 3 : 5);
     }
@@ -32,7 +33,6 @@ internal sealed partial class FlightHud
         FlightEventKind.StructuralFailure or FlightEventKind.ChuteTorn => Theme.Danger,
         FlightEventKind.OrbitReached or FlightEventKind.ManeuverComplete or FlightEventKind.ScienceCollected or FlightEventKind.PowerRestored
             or FlightEventKind.Touchdown or FlightEventKind.Splashdown => Theme.Good,
-        FlightEventKind.WorldEvent or FlightEventKind.BodyImpact => Theme.Accent,
         _ => Theme.Dim,
     };
 

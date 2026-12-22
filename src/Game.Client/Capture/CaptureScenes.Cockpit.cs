@@ -32,9 +32,9 @@ internal static partial class CaptureScenes
         yield return new("reentry-heat", s => Cockpit(s, "first-light", LaunchKind.Orbit, f => { FallFromOrbit(f, 20000, 2, SasMode.Prograde); Until(f, t => t.HeatLoad > .87); }), Hold, 4);
         yield return new("reentry-shield", s => Cockpit(s, "first-light", LaunchKind.Orbit, f => { FallFromOrbit(f, 20000); Until(f, t => t.AltitudeDatum < 38000); }), Hold, 6);
         yield return new("chute-wait", s => Cockpit(s, "first-light", LaunchKind.Orbit, f =>
-        { FallFromOrbit(f, -450000, 2, SasMode.Prograde); Until(f, t => t.Chutes == ChuteSafety.Unsafe && t.AltitudeDatum < 15000); f.Session.DeployParachutes(); }), Hold, 2);
+        { FallFromOrbit(f, -150000, 2, SasMode.Prograde); f.Session.DeployParachutes(); Until(f, t => t.AltitudeDatum < 34000); }), Hold, 4);
         yield return new("chute-descent", s => Cockpit(s, "first-light", LaunchKind.Orbit, f =>
-        { FallFromOrbit(f, 20000); Until(f, t => t.Chutes == ChuteSafety.Safe && t.AltitudeDatum < 6000); f.Session.DeployParachutes(); for (int i = 0; i < 500; i++) f.FixedTick(); f.Camera.Distance = 24; }), Hold);
+        { FallFromOrbit(f, 20000); Until(f, t => t.Chutes == ChuteSafety.Safe && t.AltitudeDatum < 6000); f.Session.DeployParachutes(); Until(f, t => t.AltitudeTerrain < 700); f.Camera.Distance = 26; f.Camera.Pitch = .2; }), Hold);
         yield return new("powered-landing", s => LunarDescent(s, 900, 48, 9, t => t.AltitudeTerrain < 560), Hold);
         yield return new("landing-late", s => LunarDescent(s, 2600, 70, 4, t => t.AltitudeTerrain < 330), Hold);
         yield return new("landed-moon", s => LunarDescent(s, 9, 1, .3, t => t.Situation == FlightSituation.Landed), Hold);
@@ -45,6 +45,14 @@ internal static partial class CaptureScenes
         yield return new("craft-list", s => Cockpit(s, "lunar-ferry", LaunchKind.Orbit, f =>
         { StageAll(f.Session, 2); for (int i = 0; i < 600; i++) f.FixedTick(); f.Hud.ToggleDrawer(Drawer.Craft); f.Hud.ShowDebris = true; f.Session.Target = "Luna"; f.Camera.Distance = 60; }), Hold);
         yield return new("flight-log", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Launch(f, 9000); f.Hud.ToggleDrawer(Drawer.Log); }), Hold);
+        yield return new("spinning", s => Cockpit(s, "first-light", LaunchKind.Orbit, f =>
+        { StageAll(f.Session, 2); f.Session.Controls.Sas = SasMode.Off; f.Session.Controls.Pitch = 1; for (int i = 0; i < 20000 && f.Session.Telemetry.SpinLoad < 16; i++) f.FixedTick(); f.Session.Controls.Pitch = 0; }), Hold, 2);
+        yield return new("news", s => Cockpit(s, "switchboard", LaunchKind.Orbit, f =>
+        {
+            var flight = f.Session; StageAll(flight, 0); GoOnRails(flight); flight.AddEvents("visitor");
+            for (int i = 0; i < 4000000 && flight.Bodies.NBodyWindows.Count == 0; i++) { flight.RequestedWarp = 1000000; flight.Tick(); }
+            flight.RequestedWarp = 100000; f.FixedTick(); f.Camera.Distance = 12; f.Camera.Pitch = .3;
+        }), Hold, 30);
         yield return new("summary-success", s => Cockpit(s, "firefly", LaunchKind.Pad, f =>
         {
             f.Session.Stage(); Until(f, t => t.VerticalSpeed > 50); Until(f, t => t.StageFuelKg < 1e-6); f.Session.Stage(); Until(f, t => t.VerticalSpeed < 0);
@@ -82,7 +90,7 @@ internal static partial class CaptureScenes
         var fall = new OrbitalElements((top + low) / 2, (top - low) / (top + low), 0, 0, 0, Math.PI, now, body.GravitationalParameter);
         Vec3d along = OrbitalMechanics.PositionAtEccentricAnomaly(fall, 0).Normalized(), across = OrbitalMechanics.PositionAtEccentricAnomaly(fall, Math.PI / 2);
         across = (across - along * Vec3d.Dot(across, along)).Normalized(); Vec3d sun = TowardsSun(flight); double noon = Math.Atan2(Vec3d.Dot(sun, across), Vec3d.Dot(sun, along));
-        flight.Controller.SetRailsOrbit(flight.Vessel, fall with { ArgumentOfPeriapsis = OrbitalMechanics.Wrap2Pi(noon + .3) });
+        flight.Controller.SetRailsOrbit(flight.Vessel, fall with { ArgumentOfPeriapsis = OrbitalMechanics.Wrap2Pi(noon + (periapsis < 0 ? 1.1 : .3)) });
         flight.Controls.Frame = SpeedFrame.Surface; flight.Controls.Sas = hold; flight.RequestedWarp = 50; Until(f, t => t.AltitudeDatum < 75000); flight.RequestedWarp = 1;
         f.Camera.Distance = 14; f.Camera.Yaw = 1.1;
     }

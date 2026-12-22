@@ -25,7 +25,7 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
     private const float LogWidth = 330;
     private bool _continued;
     internal override string Title => summary.Title;
-    internal override Vector2 Size => new(900, summary.Cause is null ? 470 : 560);
+    internal override Vector2 Size => new(900, summary.Cause is null ? 450 : 520);
     internal override bool CloseButton => choices.Continue is not null;
     internal override void Closed() { if (!_continued) { _continued = true; choices.Continue?.Invoke(); } }
     internal override bool KeyDown(OverlayStack stack, Key key)
@@ -55,8 +55,10 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
         {
             ("Flight time", calendar.Duration(summary.MissionSeconds), "", FlightRecordKind.Duration), ("Highest", Format.Distance(s.MaxAltitude), s.MaxAltitudeBody, FlightRecordKind.Altitude),
             ("Fastest", $"{s.MaxSpeed:N0} m/s", "over the ground", FlightRecordKind.Speed), ("Hardest pull", $"{s.MaxGForce:0.0} g", "", FlightRecordKind.GForce),
-            ("Farthest from home", Format.Distance(s.MaxDistanceHome), "", FlightRecordKind.Distance), ("Hottest", $"{Math.Min(1, s.MaxHeatLoad) * 100:0}%", s.MaxHeatLoad > .05 ? Fonts.Small.Fit(s.HottestPart, 120) : "of what it takes", null),
         };
+        // Only what adds something: on a short hop the distance is the height again, and warm is not worth a word.
+        if (s.MaxDistanceHome > 1.05 * s.MaxAltitude) figures.Add(("Farthest from home", Format.Distance(s.MaxDistanceHome), "", FlightRecordKind.Distance));
+        if (s.MaxHeatLoad > .4) figures.Add(("Peak heat", $"{Math.Min(1, s.MaxHeatLoad) * 100:0}% of limit", Fonts.Small.Fit(s.HottestPart, 140), null));
         if (summary.Ending is FlightEnding.Landed or FlightEnding.Splashed or FlightEnding.Recovered) figures.Add(("Touched down at", $"{s.LastTouchdownSpeed:0.0} m/s", "", null));
         if (s.PartsLost > 0) figures.Add(("Parts lost", s.PartsLost.ToString(), "", null));
         float cell = width / 3; for (int i = 0; i < figures.Count; i++)

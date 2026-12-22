@@ -38,10 +38,10 @@ internal sealed partial class FlightHud
 
     private void DrawAltitude(FlightSession session, FlightTelemetry t, Vector2 min, Vector2 size)
     {
-        var canvas = Kit.BeginPanel("altitude", min, size); float x = min.X + 22, width = size.X - 36; bool radar = _radar ?? Descending(session, t); double altitude = radar ? t.AltitudeTerrain : t.AltitudeDatum;
+        var canvas = Kit.BeginPanel("altitude", min, size); float x = min.X + 22, width = size.X - 36; bool radar = _radar ?? Descending(session, t), sea = session.Vessel.Parent.SeaLevelAltitude is not null; double altitude = radar ? t.AltitudeTerrain : t.AltitudeDatum;
         var (number, unit) = Format.Split(Math.Abs(altitude) < 99999.5 ? Math.Round(altitude) : altitude); if (Math.Abs(altitude) < 100) number = Format.Fixed(altitude, 1);
-        string tip = radar ? "From the lowest part to the ground below. Click for sea level." : "Height above sea level. Click for radar height.";
-        if (Headline(canvas, "datum", new(x, min.Y), min + new Vector2(18, 4), size.X - 30, radar ? "Altitude · radar" : "Altitude · sea level", number, unit, tip)) _radar = !radar;
+        string tip = radar ? "From the lowest part to the ground below. Click to switch." : $"Height above {(sea ? "sea level" : "the mean level")}. Click for radar height.";
+        if (Headline(canvas, "datum", new(x, min.Y), min + new Vector2(18, 4), size.X - 30, radar ? "Altitude · radar" : sea ? "Altitude · sea level" : "Altitude · mean level", number, unit, tip)) _radar = !radar;
         canvas.Rule(new(x, min.Y + 67), width, Theme.Color(Theme.Line)); float y = min.Y + 73; bool falling = t.VerticalSpeed < -8 && t.AltitudeTerrain < 1500 && t.Mode != VesselMode.Landed;
         y = Kit.Row(canvas, new(x, y), width, "Vertical speed", Format.SignedSpeed(t.VerticalSpeed) + " m/s", falling ? Theme.Warning : null);
         // Pressure falls off exponentially, so the bar is logarithmic: full at sea level, empty at a millionth.

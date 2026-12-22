@@ -155,8 +155,9 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
     /// <summary>Something hit the planet. It is heard through air and ground, late and low, or not at all from space.</summary>
     private void Impact(FlightEvent e)
     {
+        if (e.Data is { } struck && _state.Body is { } here && struck != here) return;
         double air = Math.Min(1, _state.AirDensity / SoundPath.SeaLevelDensity), coupling = _state.Landed ? 1 : air * Dsp.Smoothstep(20000, 500, _state.AltitudeTerrain); if (coupling < .02) return;
-        double distance = DistanceTo(e), size = e.Magnitude > 0 ? Math.Clamp(.35 + .06 * Math.Log10(e.Magnitude), .4, 1.2) : .8;
+        double distance = e.Position is null ? 40000 : DistanceTo(e), size = e.Magnitude > 0 ? Math.Clamp(.35 + .06 * Math.Log10(e.Magnitude), .4, 1.2) : .8;
         // Ground waves outrun the air by far; the cap keeps cause and effect connected for the player.
         Play("impact.distant", new(1, Dsp.Lerp(1200, 160, Math.Min(1, distance / 400000)), .5, 0), coupling * size * Math.Pow(20000 / Math.Max(20000, distance), .3), 1, Math.Min(14, distance / 5500));
     }

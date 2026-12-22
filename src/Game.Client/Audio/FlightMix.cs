@@ -30,6 +30,8 @@ internal readonly record struct FlightSoundState
     public bool Interior { get; init; }
     public bool Destroyed { get; init; }
     public Vec3d Position { get; init; }
+    /// <summary>World the craft is at; an impact elsewhere is not heard.</summary>
+    public string? Body { get; init; }
     /// <summary>0..1 structural load; the hull complains as it approaches 1.</summary>
     public double Stress { get; init; }
     /// <summary>Whether a parachute is open; null when only events tell.</summary>
@@ -45,7 +47,7 @@ internal readonly record struct FlightSoundState
             AirDensity = t.AirDensity, Mach = t.Mach, DynamicPressure = t.DynamicPressure, HeatFlux = t.HeatFlux, GForce = t.GForce,
             AltitudeTerrain = t.AltitudeTerrain, VerticalSpeed = t.VerticalSpeed, CameraDistance = cameraDistance, Interior = interior,
             StageFuelFraction = t.StageFuelCapacityKg > 0 ? t.StageFuelKg / t.StageFuelCapacityKg : 1,
-            RcsFiring = session.Active.Jets.Count > 0, Stress = t.Stress, Canopy = session.Parachutes is { Open: > 0 },
+            RcsFiring = session.Active.Jets.Count > 0, Stress = t.Stress, Body = t.BodyName, Canopy = session.Parachutes is { Open: > 0 },
             Landed = t.Mode == Engine.Sim.VesselMode.Landed, Destroyed = t.Condition == HullCondition.Destroyed, Position = t.Position,
         };
     }

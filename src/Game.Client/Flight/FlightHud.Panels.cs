@@ -32,7 +32,7 @@ internal sealed partial class FlightHud
     {
         const float width = 252; float height = t.Orbit is null ? 62 : 156; var min = new Vector2(_screen.X - Margin - width, _screen.Y - Margin - height);
         var canvas = Kit.BeginPanel("orbit", min, new(width, height), $"Orbit · {t.BodyName}"); float x = min.X + 14, w = width - 28, y = min.Y + 34; var calendar = CalendarOf(session);
-        if (t.Orbit is not { } o) { canvas.Text(Fonts.Small, new(x, y + 6), Whereabouts(t), Theme.Color(Theme.Dim), new(0, .5f)); Kit.EndPanel(); return min.Y; }
+        if (t.Orbit is not { } o) { canvas.Text(Fonts.Small, new(x, y + 6), Whereabouts(session, t), Theme.Color(Theme.Dim), new(0, .5f)); Kit.EndPanel(); return min.Y; }
         double air = session.Vessel.Parent.AtmosphereTopRadius - session.Vessel.Parent.Radius; bool escaping = !double.IsFinite(o.ApoapsisAltitude);
         void Apsis(string mark, string altitude, string when, Vector4 color)
         {
@@ -47,7 +47,8 @@ internal sealed partial class FlightHud
         Kit.Row(canvas, new(x, y), w, "Eccentricity", o.Eccentricity.ToString("0.000")); Kit.EndPanel(); return min.Y;
     }
 
-    private static string Whereabouts(FlightTelemetry t) => t.Mode != VesselMode.Landed ? "No stable orbit"
+    private static string Whereabouts(FlightSession session, FlightTelemetry t) =>
+        t.Mode != VesselMode.Landed ? session.Bodies.NBodyWindows.Count > 0 ? "Shifting: worlds are pulling at it" : "No stable orbit"
         : $"{t.Situation switch { FlightSituation.Splashed => "Afloat", FlightSituation.Prelaunch => "On the pad", _ => "Landed" }} at {Position(t)}";
     internal static string Position(FlightTelemetry t) =>
         $"{Math.Abs(t.LatitudeDegrees):0.0}° {(t.LatitudeDegrees < 0 ? 'S' : 'N')}, {Math.Abs(t.LongitudeDegrees):0.0}° {(t.LongitudeDegrees < 0 ? 'W' : 'E')}";
