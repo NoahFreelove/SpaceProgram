@@ -32,6 +32,8 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
       ["somebody-in-it"] = "first-light", ["cass-down-there"] = "lunar-ferry", ["one-metre-per-second"] = "lunar-ferry", ["a-cup-of-sugar"] = "calling-card",
       ["into-the-kettle"] = "plumb-line", ["past-the-last-light"] = "clydesdale", ["one-spare-seat"] = "charabanc" };
     /// <summary>What has to be up there first, for a job that takes two.</summary>
+    /// <summary>The way that asks for less, which their briefings offer as well, for somebody who could not pay for the other one twice.</summary>
+    private static readonly Dictionary<string, string> Light = new() { ["into-the-kettle"] = "long-letter", ["past-the-last-light"] = "long-letter" };
     private static readonly Dictionary<string, string> Company = new() { ["a-cup-of-sugar"] = "pantry", ["past-the-last-light"] = "steelyard" };
     private static readonly PartCatalog Catalog = new(Content);
     private static CraftLoadout Stock(string id) => Catalog.Build(Content.Get<CraftDesign>("crafts", id));
@@ -143,6 +145,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             if (Machines.TryGetValue(mission.Id, out var stock) && Stock(stock) is var ready && ready.Parts.All(p => campaign.IsPartAvailable(p.Definition.Id)))
             { double machine = campaign.Content.Parts.CostOf(ready); if (need.Crew == 0 || machine < cost) (cost, design) = (machine, new(machine, []) { Stock = stock }); }
             if (Company.TryGetValue(mission.Id, out var other)) cost += campaign.Content.Parts.CostOf(Stock(other));
+            if (Light.TryGetValue(mission.Id, out var light) && cost * 2 > campaign.State.Funds) { cost = campaign.Content.Parts.CostOf(Stock(light)); design = new(cost, []) { Stock = light }; }
             return (cost * shed, days, design);
         }
         /// <summary>What a job is worth to somebody who knows how often it goes wrong.</summary>

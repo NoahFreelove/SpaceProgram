@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
+using Game.Client.Screens.Centre;
 using Game.Core.Content;
 using Game.Core.Flight;
 using Xunit;
@@ -50,7 +52,15 @@ public class CareerPlaythroughTests(ITestOutputHelper output)
     public void ASavedCareerCanBePlayedToTheEpilogue(string answer)
     {
         string from = Environment.GetEnvironmentVariable(Saves) ?? ""; string[] files = File.Exists(from) ? [from] : Directory.Exists(from) ? Directory.GetFiles(from, "*.json").Order(StringComparer.Ordinal).ToArray() : [];
-        foreach (string file in files) PlayToTheEnd("from-" + Path.GetFileNameWithoutExtension(file), answer, 0, File.ReadAllText(file));
+        foreach (string file in files) PlayToTheEnd("from-" + Path.GetFileNameWithoutExtension(file), answer, 0, Opened(File.ReadAllText(file)));
+    }
+
+    /// <summary>The way a save takes when the game opens it: read by the store, whatever its age, written the way it is written today, and read again.</summary>
+    private static string Opened(string save)
+    {
+        string careers = Path.Combine(Environment.GetEnvironmentVariable(Folder)!, "careers"); Directory.CreateDirectory(Path.Combine(careers, "old")); var content = ContentDatabase.LoadDefault(); var store = new CareerStore(careers);
+        var json = JsonNode.Parse(save)!.AsObject(); if (!json.ContainsKey("campaign")) json = new() { ["format"] = 1, ["title"] = "Old", ["savedUtc"] = "2026-12-22T12:00:00Z", ["date"] = "", ["funds"] = 0, ["act"] = 1, ["situation"] = "", ["journal"] = null, ["campaign"] = save };
+        File.WriteAllText(store.FileOf("old"), json.ToJsonString()); store.Write(store.Read(content, "old")); return store.Read(content, "old").Campaign.Save();
     }
 
     private void PlayToTheEnd(string name, string answer, double clumsiness, string? save)
