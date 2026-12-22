@@ -32,7 +32,7 @@ internal static class Program
                 case "--windowed" when i + 1 < args.Length:
                     var size = args[++i].Split('x'); width = int.Parse(size[0]); height = int.Parse(size[1]); break;
                 case "--native": native = true; break;
-                case "--ui-scale" when i + 1 < args.Length: uiScale = float.Parse(args[++i]); break;
+                case "--ui-scale" when i + 1 < args.Length: uiScale = float.Parse(args[++i], System.Globalization.CultureInfo.InvariantCulture); break;
                 case "--list-scenes": foreach (string name in CaptureScenes.All.Keys.Order()) Console.WriteLine(name); return 0;
                 case "--capture" when i + 2 < args.Length: scene = args[++i]; output = Path.GetFullPath(args[++i]); break;
                 default: Console.WriteLine(Usage); return args[i] is "-h" or "--help" ? 0 : 2;
