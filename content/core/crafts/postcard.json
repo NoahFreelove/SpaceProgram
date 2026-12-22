@@ -1,0 +1,21 @@
+{
+  "id": "postcard",
+  "name": "Postcard",
+  "author": "Yuki Halloran",
+  "description": "The smallest thing that will put a satellite into low orbit and leave it there. Two stages, a probe core, a camera and a whip antenna. It does not come back, and has said it is fine with that.",
+  "parts": [
+    {"id": "core", "part": "probe-XS"},
+    {"id": "nose", "part": "nose-XS", "parent": "core", "at": "Top"},
+    {"id": "battery", "part": "battery-XS", "parent": "core"},
+    {"id": "tank", "part": "tank-XS", "parent": "battery"},
+    {"id": "engine", "part": "starter-XS", "parent": "tank"},
+    {"id": "split", "part": "decoupler-XS", "parent": "engine"},
+    {"id": "neck", "part": "adapter-XS-S", "parent": "split"},
+    {"id": "booster-tank", "part": "tank-S", "parent": "neck"},
+    {"id": "booster-engine", "part": "starter-S", "parent": "booster-tank"},
+    {"id": "panels", "part": "solar-flat", "parent": "tank", "at": "Side", "height": 0.5, "symmetry": 4},
+    {"id": "camera", "part": "camera", "parent": "core", "at": "Side", "angle": 45, "height": 0.1},
+    {"id": "whip", "part": "antenna-whip", "parent": "tank", "at": "Side", "angle": 45, "height": 0.5},
+    {"id": "fins", "part": "fin-S", "parent": "booster-tank", "at": "Side", "angle": 45, "height": 0.6, "symmetry": 4}
+  ]
+}

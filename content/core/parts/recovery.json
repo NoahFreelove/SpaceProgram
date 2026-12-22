@@ -1,0 +1,97 @@
+[
+  {
+    "id": "chute-XS", "name": "Handkerchief Parachute", "manufacturer": "Brightwater Textiles", "cost": 80,
+    "description": "Brings a small capsule home at a walking pace. A brisk walk.",
+    "kind": "Parachute", "top": "XS", "bottom": "XS", "dryMassKg": 6, "parachute": { "dragArea": 60, "reefedArea": 2.5, "fullAltitude": 900, "minPressure": 0.02, "maxReefedPressure": 26000, "maxFullPressure": 4500 }
+  },
+  {
+    "id": "chute-S", "name": "Picnic Blanket Parachute", "manufacturer": "Brightwater Textiles", "cost": 420,
+    "description": "Main canopy for a one-seat capsule. Opens in two steps, because one step hurt.",
+    "kind": "Parachute", "top": "S", "bottom": "S", "dryMassKg": 55, "parachute": { "dragArea": 360, "reefedArea": 13, "fullAltitude": 1000, "minPressure": 0.02, "maxReefedPressure": 24000, "maxFullPressure": 4000 }
+  },
+  {
+    "id": "chute-M", "name": "Big Top Parachute", "manufacturer": "Brightwater Textiles", "cost": 1250,
+    "description": "Main canopy for a three-seat capsule. Packed by the same four people since the beginning.",
+    "kind": "Parachute", "top": "M", "bottom": "M", "dryMassKg": 210, "parachute": { "dragArea": 1300, "reefedArea": 46, "fullAltitude": 1200, "minPressure": 0.02, "maxReefedPressure": 22000, "maxFullPressure": 3600 }
+  },
+  {
+    "id": "chute-L", "name": "Harvest Festival Parachute", "manufacturer": "Brightwater Textiles", "cost": 2500,
+    "description": "Fifty metres of cloth and one very important knot.",
+    "kind": "Parachute", "top": "L", "bottom": "L", "dryMassKg": 430, "parachute": { "dragArea": 2700, "reefedArea": 95, "fullAltitude": 1400, "minPressure": 0.02, "maxReefedPressure": 20000, "maxFullPressure": 3200 }
+  },
+  {
+    "id": "drogue-S", "name": "Windsock Drogue", "manufacturer": "Brightwater Textiles", "cost": 310,
+    "description": "Small, tough and happy at speeds that shred a main canopy. Steadies and slows; will not land you.",
+    "kind": "Parachute", "top": "S", "bottom": "S", "dryMassKg": 30, "parachute": { "dragArea": 34, "reefedArea": 9, "fullAltitude": 9000, "minPressure": 0.006, "maxReefedPressure": 70000, "maxFullPressure": 45000 }
+  },
+  {
+    "id": "drogue-side", "name": "Kite Tail Drogue", "manufacturer": "Brightwater Textiles", "cost": 190,
+    "description": "A drogue for the side of anything in a hurry.",
+    "kind": "Parachute", "top": "XS", "bottom": "XS", "dryMassKg": 14, "parachute": { "dragArea": 15, "reefedArea": 4, "fullAltitude": 9000, "minPressure": 0.006, "maxReefedPressure": 70000, "maxFullPressure": 45000 }, "mount": "Side", "lengthMeters": 0.5, "depthMeters": 0.28
+  },
+  {
+    "id": "chute-side", "name": "Umbrella Parachute", "manufacturer": "Brightwater Textiles", "cost": 300,
+    "description": "A main canopy in a side pack. Use two or more, evenly, unless you enjoy hanging crooked.",
+    "kind": "Parachute", "top": "XS", "bottom": "XS", "dryMassKg": 38, "parachute": { "dragArea": 240, "reefedArea": 9, "fullAltitude": 1000, "minPressure": 0.02, "maxReefedPressure": 24000, "maxFullPressure": 4000 }, "mount": "Side", "lengthMeters": 0.8, "depthMeters": 0.34
+  },
+  {
+    "id": "shield-XS", "name": "Saucer Heat Shield", "manufacturer": "Kettle Street Boilerworks", "cost": 120,
+    "description": "Chars so that your instruments do not.",
+    "kind": "HeatShield", "top": "XS", "bottom": "XS", "dryMassKg": 10, "ablator": { "massKg": 18, "joulesPerKg": 1000000 }
+  },
+  {
+    "id": "shield-S", "name": "Dinner Plate Heat Shield", "manufacturer": "Kettle Street Boilerworks", "cost": 480,
+    "description": "Boils away a layer at a time. Point it at the fire and leave it there.",
+    "kind": "HeatShield", "top": "S", "bottom": "S", "dryMassKg": 55, "ablator": { "massKg": 110, "joulesPerKg": 1000000 }
+  },
+  {
+    "id": "shield-M", "name": "Hearthstone Heat Shield", "manufacturer": "Kettle Street Boilerworks", "cost": 1500,
+    "description": "Four hundred kilograms of deliberate burning.",
+    "kind": "HeatShield", "top": "M", "bottom": "M", "dryMassKg": 230, "ablator": { "massKg": 440, "joulesPerKg": 1000000 }
+  },
+  {
+    "id": "shield-L", "name": "Millpond Heat Shield", "manufacturer": "Kettle Street Boilerworks", "cost": 3200,
+    "description": "Wide, blunt and unbothered.",
+    "kind": "HeatShield", "top": "L", "bottom": "L", "dryMassKg": 520, "ablator": { "massKg": 1000, "joulesPerKg": 1000000 }
+  },
+  {
+    "id": "shield-XL", "name": "Threshing Floor Heat Shield", "manufacturer": "Kettle Street Boilerworks", "cost": 5400,
+    "description": "The last thing between eight people and a lot of physics.",
+    "kind": "HeatShield", "top": "XL", "bottom": "XL", "dryMassKg": 920, "ablator": { "massKg": 1800, "joulesPerKg": 1000000 }
+  },
+  {
+    "id": "gear-XS", "name": "Stool Landing Frame", "manufacturer": "Cape Meridian Workshop", "cost": 140,
+    "description": "Four little feet for a little lander.",
+    "kind": "LandingGear", "top": "XS", "bottom": "XS", "dryMassKg": 15
+  },
+  {
+    "id": "gear-S", "name": "Tripod Landing Frame", "manufacturer": "Cape Meridian Workshop", "cost": 380,
+    "description": "Four legs despite the name. The fourth is for luck.",
+    "kind": "LandingGear", "top": "S", "bottom": "S", "dryMassKg": 60
+  },
+  {
+    "id": "gear-M", "name": "Trestle Landing Frame", "manufacturer": "Cape Meridian Workshop", "cost": 1100,
+    "description": "Spreads the load and the blame.",
+    "kind": "LandingGear", "top": "M", "bottom": "M", "dryMassKg": 240
+  },
+  {
+    "id": "gear-L", "name": "Scaffold Landing Frame", "manufacturer": "Cape Meridian Workshop", "cost": 2400,
+    "description": "Lands thirty tonnes on a slope, provided it is a polite slope.",
+    "kind": "LandingGear", "top": "L", "bottom": "L", "dryMassKg": 550
+  },
+  {
+    "id": "gear-XL", "name": "Colonnade Landing Frame", "manufacturer": "Cape Meridian Workshop", "cost": 4300,
+    "description": "Architecture, essentially.",
+    "kind": "LandingGear", "top": "XL", "bottom": "XL", "dryMassKg": 1000
+  },
+  {
+    "id": "leg-S", "name": "Crutch Landing Leg", "manufacturer": "Cape Meridian Workshop", "cost": 170,
+    "description": "One leg. You will want at least three.",
+    "kind": "LandingLeg", "top": "S", "bottom": "S", "dryMassKg": 24, "leg": { "reachMeters": 1.1, "dropMeters": 1.3 }, "lengthMeters": 1.1, "depthMeters": 0.25
+  },
+  {
+    "id": "leg-M", "name": "Stilt Landing Leg", "manufacturer": "Cape Meridian Workshop", "cost": 520,
+    "description": "Long, sprung and confident on uneven ground. More so than the pilot.",
+    "kind": "LandingLeg", "top": "M", "bottom": "M", "dryMassKg": 110, "leg": { "reachMeters": 2.2, "dropMeters": 2.4 }, "lengthMeters": 2, "depthMeters": 0.4
+  }
+]

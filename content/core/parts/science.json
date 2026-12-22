@@ -1,0 +1,52 @@
+[
+  {
+    "id": "thermometer", "name": "Pocket Thermometer", "manufacturer": "Halden Instruments", "cost": 90,
+    "description": "Tells you how hot it is. During re-entry you may already have a view.",
+    "kind": "Science", "top": "XS", "bottom": "XS", "dryMassKg": 3, "science": { "experiment": "temperature" }, "lengthMeters": 0.3, "depthMeters": 0.06, "maxTemperatureK": 1300
+  },
+  {
+    "id": "barometer", "name": "Aneroid Barometer", "manufacturer": "Halden Instruments", "cost": 110,
+    "description": "Measures air pressure, or its complete and thought-provoking absence.",
+    "kind": "Science", "top": "XS", "bottom": "XS", "dryMassKg": 4, "science": { "experiment": "pressure" }, "lengthMeters": 0.25, "depthMeters": 0.12
+  },
+  {
+    "id": "camera", "name": "Survey Camera", "manufacturer": "Halden Instruments", "cost": 480,
+    "description": "Black and white, very sharp, no flash. The horizon is your problem.",
+    "kind": "Science", "top": "XS", "bottom": "XS", "dryMassKg": 14, "science": { "experiment": "imaging" }, "lengthMeters": 0.35, "depthMeters": 0.3
+  },
+  {
+    "id": "magnetometer", "name": "Magnetometer Boom", "manufacturer": "Halden Instruments", "cost": 640,
+    "description": "On a long arm, to keep it away from everything else we built.",
+    "kind": "Science", "top": "XS", "bottom": "XS", "dryMassKg": 9, "science": { "experiment": "magnetic-field" }, "lengthMeters": 0.3, "depthMeters": 1.4, "foldedDepthMeters": 0.2
+  },
+  {
+    "id": "seismometer", "name": "Seismometer", "manufacturer": "Halden Instruments", "cost": 820,
+    "description": "Hears a dropped spanner from a kilometre away. Works only on the ground; be quiet near it.",
+    "kind": "Science", "top": "XS", "bottom": "XS", "dryMassKg": 22, "science": { "experiment": "seismic" }, "lengthMeters": 0.4, "depthMeters": 0.35
+  },
+  {
+    "id": "spectrometer", "name": "Dust Spectrometer", "manufacturer": "Halden Instruments", "cost": 1350,
+    "description": "Weighs what drifts past the window. Dr. Halloran asked for it by name, twice.",
+    "kind": "Science", "top": "XS", "bottom": "XS", "dryMassKg": 18, "science": { "experiment": "composition" }, "lengthMeters": 0.4, "depthMeters": 0.3
+  },
+  {
+    "id": "sample-kit", "name": "Sample Kit", "manufacturer": "Halden Instruments", "cost": 260,
+    "description": "A scoop, six bags and a pencil that works anywhere. Good for one place, so choose it well.",
+    "kind": "Science", "top": "XS", "bottom": "XS", "dryMassKg": 12, "science": { "experiment": "surface-sample", "singleUse": true }, "lengthMeters": 0.45, "depthMeters": 0.25
+  },
+  {
+    "id": "antenna-whip", "name": "Whip Antenna", "manufacturer": "Second Shift Electric", "cost": 70,
+    "description": "Good as far as Luna on a clear day. In space it is always a clear day.",
+    "kind": "Antenna", "top": "XS", "bottom": "XS", "dryMassKg": 3, "antenna": { "rangeMeters": 25000000, "watts": 20 }, "lengthMeters": 1.6, "depthMeters": 0.05
+  },
+  {
+    "id": "antenna-dish", "name": "Parasol Dish Antenna", "manufacturer": "Second Shift Electric", "cost": 780,
+    "description": "Folds out, points home and speaks clearly across a planetary distance.",
+    "kind": "Antenna", "top": "S", "bottom": "S", "dryMassKg": 28, "antenna": { "rangeMeters": 60000000000, "watts": 120 }, "lengthMeters": 0.9, "depthMeters": 0.9, "foldedDepthMeters": 0.3
+  },
+  {
+    "id": "antenna-dish-large", "name": "Bandstand Dish Antenna", "manufacturer": "Second Shift Electric", "cost": 3100,
+    "description": "Heard from the outer planets, given patience at both ends.",
+    "kind": "Antenna", "top": "M", "bottom": "M", "dryMassKg": 110, "antenna": { "rangeMeters": 6000000000000, "watts": 400 }, "lengthMeters": 2, "depthMeters": 1.8, "foldedDepthMeters": 0.5
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "id": "firefly",
+  "name": "Firefly",
+  "author": "Tomasz Varga",
+  "description": "A sounding rocket: two solid motors, seven fins, two instruments and a parachute. Goes straight up past the edge of space, has a look round and comes home. Everyone should start here.",
+  "parts": [
+    {"id": "pod", "part": "command-XS"},
+    {"id": "chute", "part": "chute-XS", "parent": "pod", "at": "Top"},
+    {"id": "motor", "part": "solid-XS-short", "parent": "pod"},
+    {"id": "split", "part": "decoupler-XS", "parent": "motor"},
+    {"id": "booster", "part": "solid-XS", "parent": "split"},
+    {"id": "thermometer", "part": "thermometer", "parent": "pod", "at": "Side", "height": 0.25},
+    {"id": "barometer", "part": "barometer", "parent": "pod", "at": "Side", "angle": 180, "height": 0.25},
+    {"id": "fins", "part": "fin-XS", "parent": "motor", "at": "Side", "angle": 30, "height": 0.25, "symmetry": 3},
+    {"id": "booster-fins", "part": "fin-XS", "parent": "booster", "at": "Side", "angle": 45, "height": 0.25, "symmetry": 4}
+  ]
+}

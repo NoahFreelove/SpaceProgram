@@ -1,0 +1,24 @@
+{
+  "id": "switchboard",
+  "name": "Switchboard",
+  "author": "Yuki Halloran",
+  "description": "A relay satellite under a fairing, with two solar wings and a dish that reaches other planets. Four solid motors help it off the pad and are then somebody else's problem.",
+  "parts": [
+    {"id": "core", "part": "probe-S"},
+    {"id": "battery", "part": "battery-S", "parent": "core"},
+    {"id": "gyro", "part": "wheel-S", "parent": "battery"},
+    {"id": "tank", "part": "tank-S-short", "parent": "gyro"},
+    {"id": "engine", "part": "vacuum-S", "parent": "tank"},
+    {"id": "fairing", "part": "fairing-S", "parent": "engine"},
+    {"id": "split", "part": "decoupler-S", "parent": "fairing"},
+    {"id": "main-tank", "part": "tank-S-long", "parent": "split"},
+    {"id": "main-engine", "part": "starter-S", "parent": "main-tank"},
+    {"id": "wings", "part": "solar-wing", "parent": "tank", "at": "Side", "height": 0.55, "symmetry": 2},
+    {"id": "dish", "part": "antenna-dish", "parent": "core", "at": "Side", "angle": 90, "height": 0.15},
+    {"id": "whip", "part": "antenna-whip", "parent": "tank", "at": "Side", "angle": 45, "height": 0.55},
+    {"id": "hold", "part": "radial-XS", "parent": "main-tank", "at": "Side", "angle": 45, "height": 1.4, "symmetry": 4},
+    {"id": "strap", "part": "solid-XS", "parent": "hold", "at": "Side"},
+    {"id": "strap-nose", "part": "nose-XS", "parent": "strap", "at": "Top"},
+    {"id": "fins", "part": "fin-S", "parent": "main-tank", "at": "Side", "height": 0.6, "symmetry": 4}
+  ]
+}

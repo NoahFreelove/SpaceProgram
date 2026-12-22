@@ -1,13 +1,21 @@
 using System.Collections.Generic;
+using System.Text.Json.Serialization;
 using Engine.Core;
 namespace Game.Craft;
 
-/// <summary>Named stack or radial socket on a part's physical envelope.</summary>
-public enum AttachmentSocket { Top, Bottom, Radial0, Radial90, Radial180, Radial270 }
+/// <summary>Named socket on a part's physical envelope. The four fixed radial sockets belong to
+/// blueprint v2; v3 uses <see cref="Surface"/> with an explicit angle and height.</summary>
+public enum AttachmentSocket { Top, Bottom, Radial0, Radial90, Radial180, Radial270, Surface }
 
 /// <summary>A child socket joined to a parent socket; the compiler derives the pose.</summary>
 public sealed record PartAttachment(
-    string ParentInstanceId, AttachmentSocket ParentSocket, AttachmentSocket ChildSocket);
+    string ParentInstanceId, AttachmentSocket ParentSocket, AttachmentSocket ChildSocket)
+{
+    /// <summary>Surface mounts: direction around the parent's axis, radians from +X towards +Z.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Angle { get; init; }
+    /// <summary>Surface mounts: where the child's middle sits above the parent's bottom port, metres.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double Height { get; init; }
+}
 
 /// <summary>Stable installed identity, catalog identity and optional parent; only the root has no parent.</summary>
 public sealed record PartInstanceDefinition(
@@ -16,14 +24,21 @@ public sealed record PartInstanceDefinition(
 /// <summary>Engines controlled together; each engine has exactly one explicitly ordered tank supply.</summary>
 public sealed record EngineFeedDefinition(string EngineInstanceId, IReadOnlyList<string> TankInstanceIds);
 
-/// <summary>A throttle/arming group. No tank may belong to two engine feeds in this first slice.</summary>
+/// <summary>A throttle/arming group. In v3, engines naming the same tanks share them evenly;
+/// in v2 no tank may belong to two feeds.</summary>
 public sealed record EngineGroupDefinition(string Id, IReadOnlyList<EngineFeedDefinition> Feeds);
 
-/// <summary>A tick-boundary cut of named separator connections; arms groups without automatically igniting them.</summary>
+/// <summary>What one press of the stage key does: cut separators, arm engine groups, deploy devices.
+/// In v3 any of the lists may be empty.</summary>
 public sealed record StageDefinition(
-    string Id, IReadOnlyList<string> SeparatorInstanceIds, IReadOnlyList<string> ArmEngineGroupIds);
+    string Id, IReadOnlyList<string> SeparatorInstanceIds, IReadOnlyList<string> ArmEngineGroupIds)
+{
+    /// <summary>Parachutes to arm and fairings to jettison.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public IReadOnlyList<string>? DeployInstanceIds { get; init; }
+}
 
-/// <summary>Versioned design with embedded used catalog definitions; edits to the catalog cannot retune saved designs.</summary>
+/// <summary>Versioned design with embedded used catalog definitions; edits to the catalog cannot retune craft in flight.
+/// v2 is the sandbox demo's axial stack with identical side boosters; v3 is a general tree.</summary>
 public sealed record CraftBlueprint(
     int Version, IReadOnlyList<PartDefinition> Definitions,
     IReadOnlyList<PartInstanceDefinition> Parts,
@@ -55,7 +70,15 @@ public sealed record BurnPlan(
 /// <summary>A connected subtree after cuts; the root-containing component remains player-controlled.</summary>
 public sealed record SeparatedComponent(
     CraftBlueprint Blueprint, CraftState State, MassProperties Properties,
-    bool IsPlayerComponent, Vec3d OutwardDirection);
+    bool IsPlayerComponent, Vec3d OutwardDirection)
+{
+    /// <summary>This component's own origin and axes, expressed in the frame of the craft it came from.</summary>
+    public Vec3d FrameOrigin { get; init; }
+    public QuatD FrameOrientation { get; init; } = QuatD.Identity;
+    /// <summary>Whether the component carries a command part, so it can be flown.</summary>
+    public bool HasCommand { get; init; }
+    public Vec3d ToSource(in Vec3d point) => FrameOrigin + FrameOrientation.Rotate(point);
+}
 
 /// <summary>Validated whole-tree operation with all resulting components prepared before any engine mutation.</summary>
 public sealed record SeparationPlan(IReadOnlyList<SeparatedComponent> Components);

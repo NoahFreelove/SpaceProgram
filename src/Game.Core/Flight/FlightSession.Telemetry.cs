@@ -1,17 +1,18 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using Engine.Core;
 using Engine.Sim;
 using Game.Core.Vehicles;
+using Game.Craft;
 
 namespace Game.Core.Flight;
 
 public sealed partial class FlightSession
 {
     private const double StandardGravity = 9.80665;
-    private long _deltaVTick = long.MinValue;
-    private (double Stage, double Total) _deltaV;
+    private long _planTick = long.MinValue;
+    private IReadOnlyList<StageStats> _stages = [];
 
     private void UpdateTelemetry(bool force = false)
     {
@@ -22,37 +23,67 @@ public sealed partial class FlightSession
         Vec3d east = Vec3d.Cross(axis, up); east = east.LengthSquared > 1e-12 ? east.Normalized() : Vec3d.UnitX;
         Vec3d north = Vec3d.Cross(up, east);
         Vec3d surfaceVelocity = state.Velocity - Vec3d.Cross(body.Rotation?.AngularVelocity ?? Vec3d.Zero, state.Position);
-        double vertical = Vec3d.Dot(surfaceVelocity, up), horizontal = (surfaceVelocity - up * vertical).Length;
+        double vertical = Vec3d.Dot(surfaceVelocity, up), horizontal = (surfaceVelocity - up * vertical).Length, speed = surfaceVelocity.Length;
         Vec3d bodyFixed = (body.Rotation?.ToBodyFixed(state.Position, time) ?? state.Position).Normalized();
-        double pressure = PressureAtm(vessel), density = body.Atmosphere?.DensityAt(radius - body.Radius) ?? 0;
-        double q = AtmospherePhysics.DynamicPressure(density, surfaceVelocity.Length);
-        double maxThrust = MaxThrust(loadout, pressure), thrust = Active.Engines.Sum(e => e.ThrustNewtons);
+        double density = body.Atmosphere?.DensityAt(radius - body.Radius) ?? 0, pressure = Math.Max(0, density / 1.225);
+        double q = AtmospherePhysics.DynamicPressure(density, speed);
+        double maxThrust = loadout.ThrustAt(1, pressure), thrust = 0; Vec3d push = Vec3d.Zero;
+        foreach (var e in Active.Engines) { thrust += e.ThrustNewtons; push += e.Direction * e.ThrustNewtons; }
         double gravity = body.GravitationalParameter / (radius * radius);
         Vec3d nose = attitude.Orientation.Rotate(Vec3d.UnitY);
-        Vec3d felt = vessel.Mode == VesselMode.Landed ? up * gravity
-            : nose * (thrust / vessel.MassKg) - (surfaceVelocity.LengthSquared > 1e-9 ? surfaceVelocity.Normalized() * (q * vessel.DragArea / vessel.MassKg) : Vec3d.Zero);
-        if (force || Clock.TickCount - _deltaVTick >= 25 || Clock.TickCount < _deltaVTick) { _deltaV = ComputeDeltaV(loadout, pressure); _deltaVTick = Clock.TickCount; }
+        double felt = vessel.Mode switch { VesselMode.Landed => gravity, VesselMode.Rails => 0, _ => (push + (density > 0 ? _airForce : Vec3d.Zero)).Length / vessel.MassKg };
+        if (force || Clock.TickCount - _planTick >= 25 || Clock.TickCount < _planTick) { _stages = loadout.PlanStages(pressure, StandardGravity); _planTick = Clock.TickCount; }
+        var burning = _stages.FirstOrDefault(s => s.Index < loadout.State.NextStage); double burningDeltaV = burning is null ? 0 : pressure > 0 ? burning.DeltaVSeaLevel : burning.DeltaVVacuum;
         var (latitude, longitude) = Geography.FromDirection(bodyFixed);
         double heading = Math.Atan2(Vec3d.Dot(nose, east), Vec3d.Dot(nose, north)) * 180 / Math.PI;
         // Roll: angle of the craft's +Z ("belly") away from the vertical plane through the nose.
         Vec3d side = Vec3d.Cross(nose, up);
         double roll = side.LengthSquared < 1e-9 ? 0 : Math.Atan2(Vec3d.Dot(attitude.Orientation.Rotate(Vec3d.UnitZ), Vec3d.Cross(side.Normalized(), nose)),
             Vec3d.Dot(attitude.Orientation.Rotate(Vec3d.UnitZ), side.Normalized())) * 180 / Math.PI;
+        var orbit = Summarize(vessel, state, time); double heat = loadout.WorstHeat(out int hot);
         Telemetry = new()
         {
             TimeSeconds = time, VesselName = Active.VesselName, BodyName = body.Name, Mode = vessel.Mode, Condition = Active.Condition,
             AltitudeDatum = radius - body.Radius, AltitudeTerrain = radius - body.SurfaceRadiusAt(bodyFixed),
-            VerticalSpeed = vertical, HorizontalSpeed = horizontal, SurfaceSpeed = surfaceVelocity.Length, OrbitalSpeed = state.Velocity.Length,
+            VerticalSpeed = vertical, HorizontalSpeed = horizontal, SurfaceSpeed = speed, OrbitalSpeed = state.Velocity.Length,
             MassKg = vessel.MassKg, Throttle = Controls.Throttle, ThrustNewtons = thrust, MaxThrustNewtons = maxThrust,
-            ThrustToWeight = maxThrust / (vessel.MassKg * gravity), GForce = felt.Length / StandardGravity,
-            PressureAtm = pressure, AirDensity = density, Mach = density > 1e-7 ? surfaceVelocity.Length / 340 : 0, DynamicPressure = q,
-            HeatFlux = AtmospherePhysics.HeatFluxProxy(density, surfaceVelocity.Length),
+            ThrustToWeight = maxThrust / (vessel.MassKg * gravity), GForce = felt / StandardGravity,
+            PressureAtm = pressure, AirDensity = density, Mach = density > 1e-7 ? speed / SpeedOfSound : 0, DynamicPressure = q,
+            HeatFlux = AtmospherePhysics.HeatFluxProxy(density, speed),
             PitchDegrees = Math.Asin(Math.Clamp(Vec3d.Dot(nose, up), -1, 1)) * 180 / Math.PI, HeadingDegrees = (heading + 360) % 360, RollDegrees = roll,
             StageFuelKg = loadout.ActiveFuelKg, StageFuelCapacityKg = loadout.ActiveFuelCapacityKg, FuelKg = loadout.FuelKg, FuelCapacityKg = loadout.FuelCapacityKg,
-            StageDeltaV = _deltaV.Stage, TotalDeltaV = _deltaV.Total, Orbit = Summarize(vessel, state, time),
-            Orientation = attitude.Orientation, AngularVelocityBody = attitude.AngularVelocityBody, Position = state.Position, Velocity = state.Velocity,
+            StageDeltaV = burningDeltaV, TotalDeltaV = burningDeltaV + _stages.Where(s => s != burning).Sum(s => s.DeltaVVacuum), StageBurnSeconds = burning?.BurnSeconds ?? 0, Stages = _stages,
+            Orbit = orbit, Orientation = attitude.Orientation, AngularVelocityBody = attitude.AngularVelocityBody, Position = state.Position, Velocity = state.Velocity,
             SurfaceVelocity = surfaceVelocity, Up = up, North = north, East = east, LatitudeDegrees = latitude, LongitudeDegrees = longitude,
+            Situation = Situate(vessel, orbit), HasControl = Active.HasControl,
+            AngleOfAttackDegrees = density > 1e-7 && speed > 1 ? Math.Acos(Math.Clamp(Vec3d.Dot(nose, surfaceVelocity) / speed, -1, 1)) * 180 / Math.PI : 0,
+            StabilityMargin = loadout.Aero.StabilityMargin(vessel.CenterOfMass.Y), Stress = vessel.Mode == VesselMode.Physics ? _stress : 0,
+            HottestTemperatureK = loadout.Status[hot].TemperatureK, HeatLoad = heat, HottestPart = loadout.Parts[hot].Definition.Name,
+            AblatorKg = loadout.AblatorKg, AblatorCapacityKg = loadout.AblatorCapacityKg, ChargeJoules = loadout.ChargeJoules, ChargeCapacityJoules = loadout.ChargeCapacityJoules,
+            PowerWatts = _watts, Sunlight = Active.Sunlight, LightsOn = Controls.Lights && loadout.LightWatts > 0 && loadout.ChargeJoules > 0, Connected = _connected,
+            MonopropellantKg = loadout.MonopropellantKg, MonopropellantCapacityKg = loadout.MonopropellantCapacityKg,
+            Chutes = vessel.Mode == VesselMode.Landed ? ChuteSafety.None : ChutesNow(loadout, q, pressure), Target = Aim(state, attitude.Orientation),
         };
+    }
+
+    private FlightSituation Situate(Vessel vessel, OrbitSummary? orbit)
+    {
+        if (vessel.Mode == VesselMode.Landed) return Active.Clamped ? FlightSituation.Prelaunch : Active.Afloat ? FlightSituation.Splashed : FlightSituation.Landed;
+        double top = vessel.Parent.Atmosphere?.TopAltitude ?? 0, altitude = vessel.ParentRelativeState(Clock.CurrentSeconds).Position.Length - vessel.Parent.Radius;
+        if (altitude < top) return FlightSituation.Flying;
+        if (orbit is null) return FlightSituation.SubOrbital;
+        double clear = top > 0 ? top : Math.Max(0, (vessel.Parent.Terrain?.AmplitudeMeters ?? 0));
+        return orbit.PeriapsisAltitude < clear ? FlightSituation.SubOrbital : orbit.Elements.IsHyperbolic || orbit.Elements.ApoapsisRadius > vessel.Parent.SoiRadius ? FlightSituation.Escaping : FlightSituation.Orbiting;
+    }
+
+    private TargetReadout? Aim(in OrbitalState own, in QuatD orientation)
+    {
+        if (TargetState() is not { } target) return null;
+        Vec3d offset = target.Position - own.Position, drift = own.Velocity - target.Velocity; double distance = offset.Length, speed2 = drift.LengthSquared;
+        QuatD toBody = orientation.Conjugate(); double wait = speed2 > 1e-9 ? Math.Max(0, Vec3d.Dot(offset, drift) / speed2) : 0;
+        var craft = _crafts.FirstOrDefault(c => c.VesselName == Target);
+        return new(Target!, craft is not null, offset, drift, toBody.Rotate(offset), toBody.Rotate(drift), distance, distance > 0 ? Vec3d.Dot(offset, drift) / distance : 0,
+            wait, (offset - drift * wait).Length, craft?.Vessel.ParentRelativeAttitude(Clock.CurrentSeconds).Orientation);
     }
 
     private OrbitSummary? Summarize(Vessel vessel, in OrbitalState state, double time)
@@ -75,23 +106,11 @@ public sealed partial class FlightSession
     /// for the first stage and in vacuum afterwards.</summary>
     internal static (double Stage, double Total) ComputeDeltaV(CraftLoadout loadout, double pressure)
     {
-        double first = 0, total = 0; var assembly = loadout.Assembly; var state = loadout.State;
-        for (int stage = 0; stage < 9; stage++)
+        double first = 0, total = 0;
+        foreach (var s in loadout.PlanStages(pressure))
         {
-            var current = new CraftLoadout(assembly.Blueprint, state);
-            double mass = assembly.ComputeMass(state).MassKg, fuel = current.ActiveFuelKg, thrust = 0, flow = 0;
-            foreach (var engine in current.ActiveEngines.Select(e => e.Definition))
-            {
-                double p = stage == 0 ? Math.Min(1, pressure) : 0, t = engine.ThrustNewtons * (1 + p * (engine.SeaLevelThrustFactor - 1));
-                thrust += t; flow += t / (engine.ExhaustVelocity * (1 + p * (engine.SeaLevelExhaustFactor - 1)));
-            }
-            double dv = flow > 0 && fuel > 0 ? thrust / flow * Math.Log(mass / (mass - fuel)) : 0;
-            total += dv; if (stage == 0) first = dv;
-            if (!current.HasNextStage) break;
-            var active = current.ActiveTankIds;
-            state = state with { Tanks = state.Tanks.Select(t => active.Contains(t.InstanceId) ? t with { MassKg = 0 } : t).ToArray() };
-            var next = assembly.PlanSeparation(state).Components[0];
-            assembly = Game.Craft.CraftAssembly.Compile(next.Blueprint); state = next.State;
+            double deltaV = s.Index < loadout.State.NextStage && pressure > 0 ? s.DeltaVSeaLevel : s.DeltaVVacuum;
+            if (s.Index < loadout.State.NextStage) first = deltaV; total += deltaV;
         }
         return (first, total);
     }

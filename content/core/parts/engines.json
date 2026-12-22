@@ -1,0 +1,107 @@
+[
+  {
+    "id": "starter-XS", "name": "Tinker Engine", "manufacturer": "Ostrander & Pike", "cost": 420,
+    "description": "Small, willing and not fussy about altitude. Every program starts with one of these and a fire extinguisher.",
+    "kind": "Engine", "top": "XS", "bottom": "XS", "dryMassKg": 55, "role": "Starter", "thrustNewtons": 12000, "exhaustVelocity": 2800, "seaLevelThrustFactor": 0.88, "seaLevelExhaustFactor": 0.88
+  },
+  {
+    "id": "starter-S", "name": "Journeyman Engine", "manufacturer": "Ostrander & Pike", "cost": 1500,
+    "description": "The engine you reach for when you do not know which engine to reach for. Works well enough everywhere.",
+    "kind": "Engine", "top": "S", "bottom": "S", "dryMassKg": 560, "role": "Starter", "thrustNewtons": 120000, "exhaustVelocity": 2950, "seaLevelThrustFactor": 0.88, "seaLevelExhaustFactor": 0.88
+  },
+  {
+    "id": "starter-M", "name": "Foreman Engine", "manufacturer": "Ostrander & Pike", "cost": 5200,
+    "description": "Middle management for rockets: gets the job done at sea level and in vacuum, complains in both.",
+    "kind": "Engine", "top": "M", "bottom": "M", "dryMassKg": 2000, "role": "Starter", "thrustNewtons": 450000, "exhaustVelocity": 2980, "seaLevelThrustFactor": 0.88, "seaLevelExhaustFactor": 0.88
+  },
+  {
+    "id": "starter-L", "name": "Alderman Engine", "manufacturer": "Ostrander & Pike", "cost": 12500,
+    "description": "Dependable, substantial and slow to change direction.",
+    "kind": "Engine", "top": "L", "bottom": "L", "dryMassKg": 4300, "role": "Starter", "thrustNewtons": 1000000, "exhaustVelocity": 3000, "seaLevelThrustFactor": 0.88, "seaLevelExhaustFactor": 0.88
+  },
+  {
+    "id": "starter-XL", "name": "Regent Engine", "manufacturer": "Ostrander & Pike", "cost": 22000,
+    "description": "Lifts, sustains and inserts. Presides, really.",
+    "kind": "Engine", "top": "XL", "bottom": "XL", "dryMassKg": 7500, "role": "Starter", "thrustNewtons": 1800000, "exhaustVelocity": 3020, "seaLevelThrustFactor": 0.88, "seaLevelExhaustFactor": 0.88
+  },
+  {
+    "id": "vacuum-XS", "name": "Whisper Engine", "manufacturer": "Ostrander & Pike", "cost": 650,
+    "description": "Barely a push, for a very long time. Lit at sea level it mostly makes an apologetic noise.",
+    "kind": "Engine", "top": "XS", "bottom": "XS", "dryMassKg": 40, "role": "Vacuum", "thrustNewtons": 4000, "exhaustVelocity": 3300, "seaLevelThrustFactor": 0.35, "seaLevelExhaustFactor": 0.35
+  },
+  {
+    "id": "vacuum-S", "name": "Lantern Engine", "manufacturer": "Ostrander & Pike", "cost": 2700,
+    "description": "A great deal of nozzle for a modest flame. Superb in vacuum, embarrassing on the pad.",
+    "kind": "Engine", "top": "S", "bottom": "S", "dryMassKg": 420, "role": "Vacuum", "thrustNewtons": 40000, "exhaustVelocity": 3420, "seaLevelThrustFactor": 0.35, "seaLevelExhaustFactor": 0.35
+  },
+  {
+    "id": "vacuum-M", "name": "Long Evening Engine", "manufacturer": "Ostrander & Pike", "cost": 8400,
+    "description": "Built for burns you can make tea during. Needs vacuum to be itself.",
+    "kind": "Engine", "top": "M", "bottom": "M", "dryMassKg": 1500, "role": "Vacuum", "thrustNewtons": 150000, "exhaustVelocity": 3450, "seaLevelThrustFactor": 0.35, "seaLevelExhaustFactor": 0.35
+  },
+  {
+    "id": "vacuum-L", "name": "Midwinter Engine", "manufacturer": "Ostrander & Pike", "cost": 18500,
+    "description": "Cold, patient and extremely efficient. Takes large things to distant places.",
+    "kind": "Engine", "top": "L", "bottom": "L", "dryMassKg": 3400, "role": "Vacuum", "thrustNewtons": 350000, "exhaustVelocity": 3470, "seaLevelThrustFactor": 0.35, "seaLevelExhaustFactor": 0.35
+  },
+  {
+    "id": "vacuum-XL", "name": "Far Shore Engine", "manufacturer": "Ostrander & Pike", "cost": 31000,
+    "description": "For when the payload is a building and the destination is another planet.",
+    "kind": "Engine", "top": "XL", "bottom": "XL", "dryMassKg": 5600, "role": "Vacuum", "thrustNewtons": 600000, "exhaustVelocity": 3490, "seaLevelThrustFactor": 0.35, "seaLevelExhaustFactor": 0.35
+  },
+  {
+    "id": "heavy-XS", "name": "Firebrand Engine", "manufacturer": "Ostrander & Pike", "cost": 520,
+    "description": "Four tiny bells and no patience.",
+    "kind": "Engine", "top": "XS", "bottom": "XS", "dryMassKg": 85, "role": "HeavyLift", "thrustNewtons": 25000, "exhaustVelocity": 2600, "seaLevelThrustFactor": 0.94, "seaLevelExhaustFactor": 0.94
+  },
+  {
+    "id": "heavy-S", "name": "Bellows Engine", "manufacturer": "Ostrander & Pike", "cost": 2000,
+    "description": "Thirsty, loud and exactly what you want for the first two minutes.",
+    "kind": "Engine", "top": "S", "bottom": "S", "dryMassKg": 750, "role": "HeavyLift", "thrustNewtons": 220000, "exhaustVelocity": 2720, "seaLevelThrustFactor": 0.94, "seaLevelExhaustFactor": 0.94
+  },
+  {
+    "id": "heavy-M", "name": "Quarryman Engine", "manufacturer": "Ostrander & Pike", "cost": 7000,
+    "description": "Moves heavy things off the ground. Has no opinion about where they go next.",
+    "kind": "Engine", "top": "M", "bottom": "M", "dryMassKg": 3000, "role": "HeavyLift", "thrustNewtons": 900000, "exhaustVelocity": 2750, "seaLevelThrustFactor": 0.94, "seaLevelExhaustFactor": 0.94
+  },
+  {
+    "id": "heavy-L", "name": "Landslide Engine", "manufacturer": "Ostrander & Pike", "cost": 16500,
+    "description": "Named for the first test, which was a success once we rebuilt the hill.",
+    "kind": "Engine", "top": "L", "bottom": "L", "dryMassKg": 7400, "role": "HeavyLift", "thrustNewtons": 2300000, "exhaustVelocity": 2780, "seaLevelThrustFactor": 0.94, "seaLevelExhaustFactor": 0.94
+  },
+  {
+    "id": "heavy-XL", "name": "Tectonic Engine", "manufacturer": "Ostrander & Pike", "cost": 30000,
+    "description": "Felt in three counties. The county councils have written.",
+    "kind": "Engine", "top": "XL", "bottom": "XL", "dryMassKg": 14000, "role": "HeavyLift", "thrustNewtons": 4500000, "exhaustVelocity": 2800, "seaLevelThrustFactor": 0.94, "seaLevelExhaustFactor": 0.94
+  },
+  {
+    "id": "solid-XS", "name": "Matchstick Solid Motor", "manufacturer": "Low Gate Propulsion", "cost": 180,
+    "description": "A pipe full of enthusiasm. Once lit, it is finished when it is finished.",
+    "kind": "SolidBooster", "top": "XS", "bottom": "XS", "dryMassKg": 46, "fuelKg": 240, "thrustNewtons": 13000, "exhaustVelocity": 2200, "seaLevelThrustFactor": 0.9, "seaLevelExhaustFactor": 0.9, "lengthMeters": 2.7
+  },
+  {
+    "id": "solid-XS-short", "name": "Safety Match Solid Motor", "manufacturer": "Low Gate Propulsion", "cost": 95,
+    "description": "Half a Matchstick, twice the paperwork. Good for a second push.",
+    "kind": "SolidBooster", "top": "XS", "bottom": "XS", "dryMassKg": 26, "fuelKg": 110, "thrustNewtons": 8000, "exhaustVelocity": 2150, "seaLevelThrustFactor": 0.9, "seaLevelExhaustFactor": 0.9, "lengthMeters": 1.35
+  },
+  {
+    "id": "solid-S", "name": "Roman Candle Solid Booster", "manufacturer": "Low Gate Propulsion", "cost": 900,
+    "description": "Cheap thrust with no off switch. Strap on two and take a step back. Then another.",
+    "kind": "SolidBooster", "top": "S", "bottom": "S", "dryMassKg": 560, "fuelKg": 3200, "thrustNewtons": 175000, "exhaustVelocity": 2200, "seaLevelThrustFactor": 0.9, "seaLevelExhaustFactor": 0.9, "lengthMeters": 5.2
+  },
+  {
+    "id": "solid-S-long", "name": "Long Fuse Solid Booster", "manufacturer": "Low Gate Propulsion", "cost": 1650,
+    "description": "Twice the Roman Candle, and a slower burn that is easier on everybody's teeth.",
+    "kind": "SolidBooster", "top": "S", "bottom": "S", "dryMassKg": 1050, "fuelKg": 6400, "thrustNewtons": 240000, "exhaustVelocity": 2250, "seaLevelThrustFactor": 0.9, "seaLevelExhaustFactor": 0.9, "lengthMeters": 9.6
+  },
+  {
+    "id": "solid-M", "name": "Blunt Argument Solid Booster", "manufacturer": "Low Gate Propulsion", "cost": 5200,
+    "description": "There are more elegant ways to leave the ground. None of them are this persuasive.",
+    "kind": "SolidBooster", "top": "M", "bottom": "M", "dryMassKg": 3600, "fuelKg": 22000, "thrustNewtons": 1150000, "exhaustVelocity": 2280, "seaLevelThrustFactor": 0.9, "seaLevelExhaustFactor": 0.9, "lengthMeters": 11
+  },
+  {
+    "id": "solid-L", "name": "Final Notice Solid Booster", "manufacturer": "Low Gate Propulsion", "cost": 13500,
+    "description": "Sixty tonnes of propellant in one casting. Please finish your checklist before you light it.",
+    "kind": "SolidBooster", "top": "L", "bottom": "L", "dryMassKg": 9800, "fuelKg": 62000, "thrustNewtons": 3100000, "exhaustVelocity": 2320, "seaLevelThrustFactor": 0.9, "seaLevelExhaustFactor": 0.9, "lengthMeters": 15
+  }
+]
