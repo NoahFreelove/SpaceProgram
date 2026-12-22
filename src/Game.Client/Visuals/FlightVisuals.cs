@@ -22,14 +22,19 @@ internal sealed class FlightVisuals : IDisposable
 
     internal FlightVisuals(GameServices services) { _services = services; Craft = new(services); _effects = new(services, Craft); _complex = new(services); }
 
-    /// <summary>Feeds one flight event to the effects.</summary>
-    internal void On(FlightEvent e, FlightSession session) { Adopt(session); _effects.On(e, session); }
+    /// <summary>Feeds one flight event to the effects. <see cref="Update"/> subscribes to the session by itself.</summary>
+    internal void On(FlightEvent e, FlightSession session) => _effects.On(e, session);
+    private void OnEvent(FlightEvent e) => On(e, _session!);
 
     /// <summary>Advances effects to the session clock. Call after every simulation tick; extra calls cost nothing.</summary>
     internal void Update(FlightSession session) { Adopt(session); _effects.Update(session); }
 
     private void Adopt(FlightSession session)
-    { if (ReferenceEquals(_session, session)) return; _session = session; _effects.Clear(); Craft.Reset(); }
+    {
+        if (ReferenceEquals(_session, session)) return;
+        if (_session is not null) _session.EventRaised -= OnEvent;
+        _session = session; session.EventRaised += OnEvent; _effects.Clear(); Craft.Reset();
+    }
 
     /// <param name="alpha">Fraction of a tick elapsed since the last one.</param>
     internal void Draw(FlightSession session, FlightCamera camera, double alpha)
@@ -59,5 +64,5 @@ internal sealed class FlightVisuals : IDisposable
         }
     }
 
-    public void Dispose() { _effects.Dispose(); _complex.Dispose(); Craft.Dispose(); }
+    public void Dispose() { if (_session is not null) _session.EventRaised -= OnEvent; _effects.Dispose(); _complex.Dispose(); Craft.Dispose(); }
 }

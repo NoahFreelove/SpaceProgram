@@ -24,7 +24,6 @@ internal sealed class FlightView(GameServices services) : IDisposable
         foreach (var body in session.System.Bodies) DrawBody(session, body, time);
         if (!map) _visuals.Draw(session, camera, alpha);
     }
-    internal void On(FlightEvent e, FlightSession session) => _visuals.On(e, session);
     /// <summary>Call after each simulation tick so effects keep pace.</summary>
     internal void Tick(FlightSession session) => _visuals.Update(session);
     internal void Finish() => services.Renderer.EndFrame();
