@@ -30,7 +30,7 @@ internal sealed class FlightScreen : IScreen
     internal static FlightSession StockFlight(GameServices s, LaunchKind launch) =>
         new(s.Content, s.Content.Get<WorldDefinition>("systems", "sol"), s.Parts.Assemble(PartSize.S, "starter", 3, true, PartSize.M, "heavy", 2), launch);
 
-    private void Subscribe() => Session.EventRaised += e => { Hud.On(e); _services.Audio.On(e); };
+    private void Subscribe() => Session.EventRaised += e => { Hud.On(e); _services.Audio.On(e); _view.On(e, Session); };
     private void OnScroll(IMouse mouse, ScrollWheel wheel) { if (_services.PointerFree) (MapOpen ? Map.Camera : Camera).Scroll(wheel.Y); }
     internal void ToggleMap() => MapOpen = !MapOpen;
 
@@ -44,7 +44,7 @@ internal sealed class FlightScreen : IScreen
             double throttle = Axis(Key.ShiftLeft, Key.ControlLeft);
             if (throttle != 0) c.Throttle = Math.Clamp(c.Throttle + throttle * .6 * FlightSession.TickSeconds, 0, 1);
         }
-        Session.Tick();
+        Session.Tick(); _view.Tick(Session);
     }
 
     public void Update(double frameSeconds)

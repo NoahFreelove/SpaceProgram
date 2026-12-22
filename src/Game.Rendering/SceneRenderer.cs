@@ -32,6 +32,7 @@ public sealed partial class SceneRenderer : IDisposable
         _sphere = _forward.CreateMesh(MeshGenerators.UvSphere(64, 32));
         _forward.SetStarfield(new StarfieldOptions(20261002, 6000));
         Height = framebufferHeight; Width = framebufferWidth;
+        InitPlumes(); InitSprites();
     }
 
     public int Width { get; private set; }
@@ -99,6 +100,7 @@ public sealed partial class SceneRenderer : IDisposable
     public void Dispose()
     {
         foreach (var surface in _surfaces.Values) surface.Lod.Dispose();
+        DisposePlumes(); DisposeSprites();
         _sphere.Dispose(); _forward.Dispose();
     }
 }
