@@ -14,7 +14,7 @@ namespace Game.Client.Screens.Hangar;
 internal sealed class HangarView(GameServices services) : IDisposable
 {
     private static readonly Vector3 Fits = new(.02f, .34f, .13f), Refused = new(.46f, .035f, .02f), Lit = new(.17f, .095f, .02f), Fresh = new(.40f, .30f, .14f);
-    private readonly HangarScene _scene = new(services); private readonly CraftVisuals _craft = new(services); private double _time;
+    private readonly HangarScene _scene = new(services); private readonly CraftVisuals _craft = new(services) { PaintsInBackground = !services.IsCapture }; private double _time;
 
     /// <summary>Part under the pointer, whether in the hall or in a list.</summary>
     internal string? Highlight { get; set; }
