@@ -31,6 +31,7 @@ public sealed class WindowUnavailableException(WindowObstacle obstacle, string m
 public static unsafe class WindowSystem
 {
     private const int WaylandAppId = 0x00026001;   // since GLFW 3.4; older ones ignore it with a warning
+    private const int ContextRobustness = 0x00022005, LoseContextOnReset = 0x00031002;
     private static readonly GlfwCallbacks.ErrorCallback Report = (code, text) => Console.Error.WriteLine($"Window system: {code}: {text}");
 
     /// <summary>Loads the native libraries that came with the program in preference to whatever the system has under the same name,
@@ -55,24 +56,27 @@ public static unsafe class WindowSystem
     /// to GLFW, which ends the process on the spot.</summary>
     internal static void Check()
     {
-        Glfw glfw;
+        Glfw glfw; string? problem = null;
         try { glfw = GlfwProvider.GLFW.Value; }
         catch (GlfwException ex) { throw new WindowUnavailableException(WindowObstacle.NoDesktop, ex.Message, inner: ex); }
         catch (Exception ex) when (ex is FileNotFoundException or DllNotFoundException or BadImageFormatException)
         {
             throw new WindowUnavailableException(WindowObstacle.NoLibrary, ex.Message, inner: ex);
         }
-        if (Opens(glfw, 4, 6, null, out string? problem)) return;
+        // Only a context made for it can tell that the driver was reset. Not every driver has them.
+        foreach (bool robust in new[] { true, false })
+            if (Opens(glfw, 4, 6, null, out problem, robust)) { if (robust) AskForResets(glfw); return; }
         string? offered = null;
         Opens(glfw, 1, 0, gl => offered = $"{gl.GetStringS(StringName.Version)} on {gl.GetStringS(StringName.Renderer)}", out _);
         throw new WindowUnavailableException(WindowObstacle.NoGraphics, problem ?? "The driver gave no reason.", offered);
     }
 
-    private static bool Opens(Glfw glfw, int major, int minor, Action<GL>? look, out string? problem)
+    private static bool Opens(Glfw glfw, int major, int minor, Action<GL>? look, out string? problem, bool robust = false)
     {
         problem = null; glfw.DefaultWindowHints(); glfw.SetErrorCallback(Report); glfw.WindowHint(WindowHintBool.Visible, false);
         glfw.WindowHint(WindowHintInt.ContextVersionMajor, major); glfw.WindowHint(WindowHintInt.ContextVersionMinor, minor);
         if (major > 3) { glfw.WindowHint(WindowHintBool.OpenGLForwardCompat, true); glfw.WindowHint(WindowHintOpenGlProfile.OpenGlProfile, OpenGlProfile.Core); }
+        if (robust) AskForResets(glfw);
         var window = glfw.CreateWindow(64, 64, "", null, null);
         try
         {
@@ -81,15 +85,19 @@ public static unsafe class WindowSystem
                 if (look is null) return true;
                 glfw.MakeContextCurrent(window); look(GL.GetApi(name => glfw.GetProcAddress(name))); return true;
             }
-            var code = glfw.GetError(out byte* text); problem = text is null ? code.ToString() : System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)text); return false;
+            var code = glfw.GetError(out byte* text);
+            problem = text is null ? code.ToString() : System.Runtime.InteropServices.Marshal.PtrToStringUTF8((nint)text); return false;
         }
         finally { if (window is not null) glfw.DestroyWindow(window); glfw.DefaultWindowHints(); glfw.SetErrorCallback(Glfw.ErrorCallback); }
     }
 
+    private static void AskForResets(Glfw glfw) => glfw.WindowHint((WindowHintInt)ContextRobustness, LoseContextOnReset);
+
     /// <summary>Under Wayland a window belongs to a desktop entry by this name; under X11 by its class.</summary>
     internal static void NameApplication(string id)
     {
-        var glfw = GlfwProvider.GLFW.Value; glfw.SetErrorCallback(Report); glfw.WindowHintString(WaylandAppId, id); glfw.GetError(out byte* _); glfw.SetErrorCallback(Glfw.ErrorCallback);
+        var glfw = GlfwProvider.GLFW.Value; glfw.SetErrorCallback(Report); glfw.WindowHintString(WaylandAppId, id); glfw.GetError(out byte* _);
+        glfw.SetErrorCallback(Glfw.ErrorCallback);
     }
 
     /// <summary>From now on trouble with the clipboard, a cursor or an unplugged monitor is a line in the terminal, not an exception.</summary>

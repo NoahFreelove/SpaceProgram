@@ -26,7 +26,8 @@ internal sealed class Watchman : IDisposable
     {
         _current = this; GameLog.Start(Path.Combine(data, "log.txt")); Reports = new(Path.Combine(data, "crash-reports")); _run = new(Path.Combine(data, "running"));
         _signals = new(Stuck, Patience); var build = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-        Reports.Facts.Add(("Build", build ?? "unknown")); AppDomain.CurrentDomain.UnhandledException += OnUnhandled; TaskScheduler.UnobservedTaskException += OnUnobserved;
+        Reports.Facts.Add(("Build", build ?? "unknown")); AppDomain.CurrentDomain.UnhandledException += OnUnhandled;
+        TaskScheduler.UnobservedTaskException += OnUnobserved;
     }
 
     internal CrashReports Reports { get; }
@@ -41,8 +42,10 @@ internal sealed class Watchman : IDisposable
     internal void Look(GL gl, ContentDatabase content, Func<string> window, Func<string> sound)
     {
         string Mods() => content.Packs.Count == 1 ? "none" : string.Join(", ", content.Packs.Skip(1).Select(p => $"{p.Manifest.Id} {p.Manifest.Version}"));
-        Reports.Facts.Insert(0, ("Version", content.Packs[0].Manifest.Version)); Reports.Facts.Add(("Mods", Mods() + (content.Issues.Count > 0 ? $"; {content.Issues.Count} problems" : "")));
-        Reports.Facts.Add(("Graphics", $"{gl.GetStringS(StringName.Renderer)}, {gl.GetStringS(StringName.Vendor)}, OpenGL {gl.GetStringS(StringName.Version)}"));
+        Reports.Facts.Insert(0, ("Version", content.Packs[0].Manifest.Version));
+        Reports.Facts.Add(("Mods", Mods() + (content.Issues.Count > 0 ? $"; {content.Issues.Count} problems" : "")));
+        Reports.Facts.Add(("Graphics", $"{gl.GetStringS(StringName.Renderer)}, {gl.GetStringS(StringName.Vendor)}, OpenGL {gl.GetStringS(StringName.Version)}"
+            + (gl.GetInteger(GLEnum.ResetNotificationStrategy) == (int)GLEnum.LoseContextOnReset ? "" : ", cannot tell when the driver is reset")));
         Reports.Live = () => [("Window", window()), ("Sound", sound())];
     }
 
@@ -65,13 +68,15 @@ internal sealed class Watchman : IDisposable
     private void OnUnhandled(object sender, UnhandledExceptionEventArgs e)
     {
         if (Interlocked.Exchange(ref _ending, 1) != 0) return; var error = e.ExceptionObject as Exception ?? new InvalidOperationException($"{e.ExceptionObject}");
-        Console.Error.WriteLine($"Failed outside of the game loop: {error}"); string? report = Reports.Write(error, $"the thread \"{Thread.CurrentThread.Name ?? "without a name"}\"");
+        Console.Error.WriteLine($"Failed outside of the game loop: {error}");
+        string? report = Reports.Write(error, $"the thread \"{Thread.CurrentThread.Name ?? "without a name"}\"");
         bool saved = false; try { saved = Keep?.Invoke(Patience) ?? false; } catch (Exception ex) { Console.Error.WriteLine($"Not saved: {ex}"); }
         var problem = StartProblem.Unexpected(error, report, saved); Tell(problem); StopSignals.End(problem.Show());
     }
 
     public void Dispose()
     {
-        _current = null; AppDomain.CurrentDomain.UnhandledException -= OnUnhandled; TaskScheduler.UnobservedTaskException -= OnUnobserved; _signals.Dispose(); _run.Dispose();
+        _current = null; AppDomain.CurrentDomain.UnhandledException -= OnUnhandled; TaskScheduler.UnobservedTaskException -= OnUnobserved;
+        _signals.Dispose(); _run.Dispose();
     }
 }
