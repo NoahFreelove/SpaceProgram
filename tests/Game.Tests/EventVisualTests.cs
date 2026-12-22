@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Engine.Core;
 using Engine.Sim;
 using Game.Client.Visuals;
@@ -25,6 +27,62 @@ public class EventVisualTests
     [InlineData(.925, 2.2619906)]
     public void Light_bends_as_general_relativity_says(double criticalOverImpact, double expected) =>
         Assert.InRange(Lensing.Deflection(Lensing.CriticalImpact / criticalOverImpact), expected - 1e-3, expected + 1e-3);
+
+    // ---- limits: the desktop is drawn by the same GPU -----------------------
+
+    private static readonly string[] EventShaders = ["lens.frag", "lenssky.frag", "lensstar.vert", "rubble.frag", "rubblemap.vert", "rubblemap.frag", "rock.vert",
+        "rock.frag", "burst.frag", "upsample.frag", "scar.frag", "fracture.frag", "ejecta.vert", "ejecta.frag", "trail.vert", "trail.frag", "events.glsl"];
+
+    public static TheoryData<string> EventShaderNames() => [.. EventShaders];
+
+    /// <summary>A loop that runs as often as a uniform says can hold the GPU, and with it the whole desktop, for as long as a wrong number tells it to.</summary>
+    [Theory]
+    [MemberData(nameof(EventShaderNames))]
+    public void Every_loop_of_an_event_shader_ends_at_a_number_fixed_when_it_is_compiled(string file)
+    {
+        using var reader = new StreamReader(typeof(SceneRenderer).Assembly.GetManifestResourceStream(file)!); string text = reader.ReadToEnd();
+        text = Regex.Replace(text, "//.*", ""); Assert.DoesNotMatch(@"\bwhile\b|\bdo\b", text);
+        foreach (var quality in Enum.GetValues<RenderQuality>())
+        {
+            var fixed_ = EventBudget.For(quality).Defines.Select(d => d.Split(' ', 2)).ToDictionary(d => d[0], d => d[1]);
+            int Limit(string word) => int.Parse(fixed_.GetValueOrDefault(word, word));   // throws for anything but a number or one of the limits
+            foreach (Match loop in Regex.Matches(text, @"\bfor\s*\(([^;]*);([^;]*);"))
+            {
+                var counter = Regex.Match(loop.Groups[1].Value, @"^int (\w+) = 0$"); Assert.True(counter.Success, loop.Value);
+                var end = Regex.Match(loop.Groups[2].Value.Trim(), $@"^{counter.Groups[1].Value} < (\w+)( && [^|]*)?$"); Assert.True(end.Success, loop.Value);
+                Assert.InRange(Limit(end.Groups[1].Value), 1, 64);
+            }
+            // The two functions they share that take their number of steps from the caller.
+            foreach (Match call in Regex.Matches(text, @"\b(?:airTo|integrateAir)\((?:[^()]|\([^()]*\))*\)"))
+            {
+                var words = call.Value[(call.Value.IndexOf('(') + 1)..^1].Split(','); string steps = words[call.Value.StartsWith("airTo") ? ^1 : ^2].Trim();
+                Assert.InRange(Limit(steps.Split(' ')[0]), 1, 8);
+            }
+        }
+    }
+
+    [Fact]
+    public void A_lower_quality_never_asks_for_more()
+    {
+        // Samples for each pixel of the screen, and pieces for each frame, in the order of what they cost.
+        static double[] Work(EventBudget b) =>
+        [
+            b.Detail, (b.LensSteps + b.LensedBodies) / Math.Pow(b.LensScale, 2), b.LensSky, b.RingSteps / Math.Pow(b.RingScale, 2), b.MapAngles * b.MapRadii,
+            b.MapClouds / (double)b.MapFrames, b.BurstSteps * (1 + b.BurstShade) / Math.Pow(b.BurstScale, 2), b.RockCuts, b.Rocks, 1 / b.RockPixels,
+            b.FineRocks * Math.Pow(4, b.FineSplits), b.Ejecta,
+        ];
+        var low = Work(EventBudget.For(RenderQuality.Low)); var medium = Work(EventBudget.For(RenderQuality.Medium)); var high = Work(EventBudget.For(RenderQuality.High));
+        for (int i = 0; i < low.Length; i++) { Assert.True(low[i] <= medium[i], $"{i}: {low[i]} > {medium[i]}"); Assert.True(medium[i] <= high[i], $"{i}: {medium[i]} > {high[i]}"); }
+        // What an integrated GPU gets by default has to be much cheaper, not a little.
+        foreach (int i in new[] { 1, 3, 5, 6, 10 }) Assert.True(low[i] * 4 < high[i], $"{i}: {low[i]} against {high[i]}");
+    }
+
+    [Fact]
+    public void A_meteor_fades_along_its_train()
+    {
+        Assert.Equal(1, WorldEventVisuals.MeteorTrain(0)); Assert.Equal(0, WorldEventVisuals.MeteorTrain(1));
+        for (double x = .1; x <= 1; x += .1) Assert.True(WorldEventVisuals.MeteorTrain(x) < WorldEventVisuals.MeteorTrain(x - .1));
+    }
 
     [Fact]
     public void The_visitor_reads_from_terra_long_before_it_is_resolved()

@@ -28,6 +28,6 @@ void main() {
         float crack = 1.0 - smoothstep(0.0, 0.10, abs(textureLod(uGroundNoise, vStone * 1.7 + 0.13, 0.0).w + 0.3 * grit.w));
         color += blackbody(vLook.x * (0.62 + 0.42 * crack + 0.12 * grit.w)) * min(vLook.z, 1.0);
     }
-    if (hasAir() && length(at) < uLight.w * 1.4) { Haze haze = airTo(v, km, 5); color = color * haze.through + haze.light; }
+    if (hasAir() && length(at) < uLight.w * 1.4) { Haze haze = airTo(v, km, AIR_STEPS); color = color * haze.through + haze.light; }
     oColor = vec4(color, 1.0);
 }

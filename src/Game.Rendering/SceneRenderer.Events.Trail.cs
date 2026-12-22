@@ -45,7 +45,7 @@ public sealed partial class SceneRenderer
     private unsafe void CreateTrails()
     {
         if (_trailProgram is not null) return;
-        _trailProgram = ShaderProgram.Graphics(_gl, "trail.vert", "trail.frag"); _gl.CreateBuffers(1, out _trailBuffer); _gl.CreateVertexArrays(1, out _trailVao);
+        _trailProgram = ShaderProgram.Graphics(_gl, "trail.vert", "trail.frag", _limits); _gl.CreateBuffers(1, out _trailBuffer); _gl.CreateVertexArrays(1, out _trailVao);
         _gl.NamedBufferStorage(_trailBuffer, (nuint)(_trail.Length * sizeof(TrailVertex)), null, BufferStorageMask.DynamicStorageBit);
         _gl.VertexArrayVertexBuffer(_trailVao, 0, _trailBuffer, 0, (uint)sizeof(TrailVertex));
         for (uint a = 0; a < 3; a++) { _gl.EnableVertexArrayAttrib(_trailVao, a);
@@ -66,5 +66,5 @@ public sealed partial class SceneRenderer
         ResetState();
     }
     private void ClearTrails() { _trails.Clear(); _trailCount = 0; }
-    private void DisposeTrails() { _trailProgram?.Dispose(); _gl.DeleteBuffer(_trailBuffer); _gl.DeleteVertexArray(_trailVao); }
+    private void DisposeTrails() { if (_trailProgram is null) return; _trailProgram.Dispose(); _trailProgram = null; _gl.DeleteBuffer(_trailBuffer); _gl.DeleteVertexArray(_trailVao); }
 }

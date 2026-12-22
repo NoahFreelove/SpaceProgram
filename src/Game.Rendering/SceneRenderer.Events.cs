@@ -43,10 +43,40 @@ public sealed partial class SceneRenderer
         return toSun;
     }
 
-    private void ClearEvents() { _glare = default; _darkMasses.Clear(); _depthCopied = false; _rockCount = _fineCount = 0; ClearImpacts(); ClearTrails(); }
+    private EventBudget _budget; private RenderQuality? _budgetFor; private string[] _limits = [];
+    private readonly RenderTarget?[] _reduced = new RenderTarget?[5];
+
+    /// <summary>Takes up another quality: the shaders carry their limits inside, so they are built again.</summary>
+    private void FollowQuality()
+    {
+        if (_budgetFor == _quality) return;
+        if (_budgetFor is not null) { DisposeLens(); DisposeRubblePrograms(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); }
+        _budgetFor = _quality; _budget = EventBudget.For(_quality); _limits = _budget.Defines;
+    }
+
+    /// <summary>A target whose pixels are <paramref name="scale"/> screen pixels wide, bound and empty.</summary>
+    private RenderTarget Reduced(int scale)
+    {
+        int w = (_scene.Width + scale - 1) / scale, h = (_scene.Height + scale - 1) / scale; ref var target = ref _reduced[scale];
+        if (target is null || target.Width != w || target.Height != h) { target?.Dispose(); target = new(_gl, w, h, SizedInternalFormat.Rgba16f); }
+        target.Bind(); _gl.Disable(EnableCap.ScissorTest); _gl.ColorMask(true, true, true, true); _gl.ClearColor(0, 0, 0, 0); _gl.Clear(ClearBufferMask.ColorBufferBit);
+        _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.Blend); _gl.Disable(EnableCap.CullFace); return target;
+    }
+
+    /// <summary>Lays a reduced effect over the scene. Expects the scissor box and body still to be set.</summary>
+    /// <param name="depth">Reversed depth of the effect if something solid may stand in front of it, or 0.</param>
+    private void Enlarge(RenderTarget from, int scale, BodyFrame? veiledBy, double kilometres, float depth = 0)
+    {
+        _upsample ??= ShaderProgram.Fullscreen(_gl, "upsample.frag");
+        _scene.Bind(); BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); if (depth > 0) _gl.Enable(EnableCap.DepthTest); else _gl.Disable(EnableCap.DepthTest);
+        from.Color!.Bind(0); _gl.BindTextureUnit(1, _fxDepth); BindVeil(veiledBy, _upsample); _upsample.Set("uFar", (float)kilometres);
+        _upsample.Set("uScale", scale); DrawFullscreen(_upsample, depth);
+    }
+
+    private void ClearEvents() { FollowQuality(); _glare = default; _darkMasses.Clear(); _depthCopied = false; _rockCount = _tinyCount = _fineCount = 0; ClearImpacts(); ClearTrails(); }
 
     /// <summary>Compiles what events need, so that the first one does not stutter. Safe to call every frame.</summary>
-    public void PrepareEvents() { CreateLens(); CreateRubble(); CreateRocks(); CreateImpacts(); CreateTrails(); }
+    public void PrepareEvents() { FollowQuality(); CreateLens(); CreateRubble(); CreateRocks(); CreateImpacts(); CreateTrails(); }
 
     private void RenderEventsSolid() => RenderRocks();
     private void RenderEventsOnGround() => RenderGroundMarks();
@@ -58,7 +88,7 @@ public sealed partial class SceneRenderer
     /// <summary>Single-sample copy of the depth drawn so far. Nothing after the surfaces writes depth, so one copy serves the frame.</summary>
     private void CopyDepthOnce()
     {
-        if (_depthCopied) return;
+        _gl.Disable(EnableCap.ScissorTest); if (_depthCopied) return;   // the box would clip the copy
         _scene.Bind(); CopySceneDepth(); _depthCopied = true;
     }
 
@@ -67,11 +97,12 @@ public sealed partial class SceneRenderer
     {
         if (_behind is null || _behind.Width != _scene.Width || _behind.Height != _scene.Height) {
             _behind?.Dispose(); _behind = new(_gl, _scene.Width, _scene.Height, SizedInternalFormat.Rgba16f); }
+        _gl.Disable(EnableCap.ScissorTest);
         _gl.BlitNamedFramebuffer(_scene.Handle, _behind.Handle, 0, 0, _scene.Width, _scene.Height, 0, 0, _scene.Width, _scene.Height,
             ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
         return _behind;
     }
 
-    private void DisposeEvents() { _behind?.Dispose(); DisposeLens(); DisposeRubble(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); }
+    private void DisposeEvents() { _behind?.Dispose(); foreach (var target in _reduced) target?.Dispose(); DisposeLens(); DisposeRubble(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); }
     private void FinishEvents() => RetireRubble();
 }

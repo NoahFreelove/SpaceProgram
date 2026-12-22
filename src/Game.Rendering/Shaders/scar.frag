@@ -15,15 +15,19 @@ void main() {
     vec3 flat_ = p - uZenith.xyz * up; float R = uSpot.w, x = length(flat_) / R;
     if (x > 9.0 || abs(up) > R * 5.0) discard;
     float pixel = km * uQuality.w / R; vec3 q = flat_ / R, dir = flat_ / max(1e-6, length(flat_)); vec3 seed = vec3(uAlong.w);
-    vec4 broad = textureLod(uGroundNoise, q * 0.11 + seed, max(0.0, log2(pixel * 14.0))),
-        grit = textureLod(uGroundNoise, q * 0.47 + seed, max(0.0, log2(pixel * 60.0)));
+    vec4 broad = textureLod(uGroundNoise, q * 0.11 + seed, max(0.0, log2(pixel * 14.0)));
+#if DETAIL > 0
+    vec4 grit = textureLod(uGroundNoise, q * 0.47 + seed, max(0.0, log2(pixel * 60.0)));
+#else
+    vec4 grit = broad.yzxw * 0.6;
+#endif
     // Rays: thin in angle, long in radius, longer the way the rock was going.
     float reach = 1.0 + 0.55 * dot(dir, uAlong.xyz), rays = textureLod(uGroundNoise, dir * 0.55 + seed + x * 0.012, 0.0).w
         + 0.7 * textureLod(uGroundNoise, dir * 1.9 + seed + x * 0.02, 0.5).w, far = x / reach;
     float blanket = smoothstep(2.6, 1.1, far + broad.w * 1.6 + grit.w * 0.5), spokes = smoothstep(0.02, 0.35, rays + 0.25 * grit.w) * smoothstep(8.0,
         1.5, far) * smoothstep(0.8, 1.6, far), cover = saturate(max(blanket, spokes * 0.75)) * smoothstep(uAge.z + 0.4, uAge.z - 0.4, x) * uAge.x;
     vec3 ground = uSpot.xyz + p - uCenter.xyz, light = uLight.rgb * sunlightAt(ground, 1.0) * saturate(dot(uZenith.xyz, uToSun.xyz) * 1.2);
-    Haze haze = airTo(d, km, 4); float clear = luminance(haze.through); vec3 add = vec3(0.0); float keep;
+    Haze haze = airTo(d, km, AIR_STEPS); float clear = luminance(haze.through); vec3 add = vec3(0.0); float keep;
     if (hasAir()) keep = 1.0 - cover * mix(0.55, 0.88, uAge.y) * clear;   // burnt and buried
     // fresh powder from below is brighter than old ground
     else { keep = 1.0 - 0.35 * cover; add += vec3(0.34, 0.33, 0.32) * light * cover * (0.75 + 0.8 * broad.w); }

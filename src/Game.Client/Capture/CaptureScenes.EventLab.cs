@@ -15,7 +15,11 @@ internal static partial class CaptureScenes
     [CaptureGroup]
     private static IEnumerable<CaptureScene> EventLabScenes()
     {
-        CaptureScene Scene(string name, Func<WorldStage, WorldStage> build) => new("lab-" + name, s => build(new WorldStage(s)), WorldStage.Report, WorldFrames);
+        var costs = new PassCosts();
+        CaptureScene Scene(string name, Func<WorldStage, WorldStage> build) => new("lab-" + name, s => build(new WorldStage(s)), (screen, frame) =>
+        {
+            costs.Note(((WorldStage)screen).Services.Renderer); WorldStage.Report(screen, frame); if (frame == WorldFrames - 1) Console.WriteLine(costs);
+        }, WorldFrames);
         WorldStage Hole(WorldStage s, Vec3d at, float gas = .12f, float warmth = 0)
         {
             var before = s.Extra;

@@ -1,0 +1,35 @@
+namespace Game.Rendering;
+
+/// <summary>The most universe events may spend at one quality.</summary>
+/// <remarks>These are ceilings, not targets. The shaders are compiled with them, so none of their loops can outrun its number
+/// whatever it is handed. A desktop is drawn by the same GPU as the game: a pass that runs long there freezes more than the game.</remarks>
+/// <param name="Detail">0 to 2: how many layers of noise and air the shaders bother with.</param>
+/// <param name="LensScale">Screen pixels along the side of one pixel of the pass; likewise for the ring and the clouds of an impact.</param>
+/// <param name="LensSteps">Steps along a path of light through the gas around a hole.</param>
+/// <param name="LensedBodies">Worlds that are still seen behind it.</param>
+/// <param name="LensSky">Side of the map of stars it bends.</param>
+/// <param name="MapFrames">Frames between two drawings of a ring's map while its pieces move.</param>
+/// <param name="MapClouds">Pieces that go into one.</param>
+/// <param name="BurstShade">Samples towards the sun from each step through a cloud.</param>
+/// <param name="RockCuts">Flat faces broken off a rock.</param>
+/// <param name="RockPixels">Radius below which a rock is not worth drawing.</param>
+/// <param name="FineSplits">Subdivisions of an icosahedron for rocks close enough to look at.</param>
+internal readonly record struct EventBudget(int Detail, int LensScale, int LensSteps, int LensedBodies, int LensSky, int RingScale, int RingSteps,
+    int MapAngles, int MapRadii, int MapFrames, int MapClouds, int BurstScale, int BurstSteps, int BurstShade, int RockCuts, int Rocks, double RockPixels,
+    int FineRocks, int FineSplits, int Ejecta)
+{
+    internal static EventBudget For(RenderQuality quality) => quality switch
+    {
+        RenderQuality.Low => new(0, 2, 20, 6, 1024, 2, 5, 256, 64, 8, 256, 2, 14, 1, 7, 1024, .35, 12, 3, 500),
+        RenderQuality.Medium => new(1, 1, 36, 8, 1024, 2, 12, 512, 128, 4, 512, 2, 28, 2, 10, 2048, .12, 24, 4, 2000),
+        _ => new(2, 1, 56, 10, 2048, 1, 24, 1024, 256, 2, 1024, 2, 44, 3, 13, 4096, .04, 64, 5, 5000),
+    };
+
+    /// <summary>The limits as the shaders see them.</summary>
+    internal string[] Defines =>
+    [
+        $"DETAIL {Detail}", $"LENS_SCALE {LensScale}", $"LENS_STEPS {LensSteps}", $"LENSED_BODIES {LensedBodies}",
+        $"RING_STEPS {RingSteps}", $"BURST_SCALE {BurstScale}", $"BURST_STEPS {BurstSteps}", $"BURST_SHADE {BurstShade}", $"ROCK_CUTS {RockCuts}",
+        $"AIR_STEPS {Detail + 2 + Detail / 2}", $"CRACK_SIZES {(Detail == 0 ? 2 : 3)}", $"CRACK_CELLS {(Detail == 0 ? 8 : 27)}",
+    ];
+}

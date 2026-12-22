@@ -45,7 +45,6 @@ public sealed partial class SceneRenderer
     private readonly List<Scar> _scars = [];
     private readonly List<TidalStress> _stresses = [];
     private ShaderProgram? _burst, _upsample, _scar, _fracture, _ejecta;
-    private RenderTarget? _half;
 
     /// <summary>Adds the fireball, cloud, ejecta and blast front of an impact.</summary>
     public void DrawBurst(in Burst burst) => _bursts.Add(burst);
@@ -57,11 +56,12 @@ public sealed partial class SceneRenderer
     private void ClearImpacts() { _bursts.Clear(); _scars.Clear(); _stresses.Clear(); }
     private void CreateImpacts()
     {
-        _burst ??= ShaderProgram.Fullscreen(_gl, "burst.frag"); _upsample ??= ShaderProgram.Fullscreen(_gl, "upsample.frag");
-        _scar ??= ShaderProgram.Fullscreen(_gl, "scar.frag"); _fracture ??= ShaderProgram.Fullscreen(_gl, "fracture.frag");
-        _ejecta ??= ShaderProgram.Graphics(_gl, "ejecta.vert", "ejecta.frag");
+        _burst ??= ShaderProgram.Fullscreen(_gl, "burst.frag", _limits);
+        _scar ??= ShaderProgram.Fullscreen(_gl, "scar.frag", _limits); _fracture ??= ShaderProgram.Fullscreen(_gl, "fracture.frag", _limits);
+        _ejecta ??= ShaderProgram.Graphics(_gl, "ejecta.vert", "ejecta.frag", _limits);
     }
-    private void DisposeImpacts() { _burst?.Dispose(); _upsample?.Dispose(); _scar?.Dispose(); _fracture?.Dispose(); _ejecta?.Dispose(); _half?.Dispose(); }
+    private void DisposeImpacts() { _burst?.Dispose(); _upsample?.Dispose(); _scar?.Dispose(); _fracture?.Dispose(); _ejecta?.Dispose();
+        _burst = _upsample = _scar = _fracture = _ejecta = null; }
 
     /// <summary>World axis and lengthening for the vertices of a body, in the form planet.vert expects.</summary>
     private Vector4 StretchOf(string body) {
@@ -142,14 +142,11 @@ public sealed partial class SceneRenderer
     private void RenderBursts()
     {
         if (_bursts.Count == 0) return;
-        CreateImpacts(); int w = (_scene.Width + 1) / 2, h = (_scene.Height + 1) / 2;
-        if (_half is null || _half.Width != w || _half.Height != h) { _half?.Dispose(); _half = new(_gl, w, h, SizedInternalFormat.Rgba16f); }
-        Vec3d eye = _view.Camera.WorldPosition; CopyDepthOnce();
+        CreateImpacts(); _timers.Begin("bursts"); int scale = _budget.BurstScale; Vec3d eye = _view.Camera.WorldPosition; CopyDepthOnce();
         if (_bursts.Count > 1) _bursts.Sort((a, b)
             => (b.Position - _view.Camera.WorldPosition).LengthSquared.CompareTo((a.Position - _view.Camera.WorldPosition).LengthSquared));
         foreach (var b in _bursts)
         {
-            _timers.Begin("bursts");
             double t = b.Seconds, ejecta = Math.Min(b.EjectaSpeed * .72 * t, b.EjectaSpeed * b.EjectaSpeed / b.Gravity) + b.CraterRadius,
                 cloud = b.Air ? Math.Max(b.CloudHeight + b.CapRadius * .7, b.FireballRadius * 4.2) : 0, reach = Math.Max(cloud * .62, ejecta * 1.05);
             // The marched part sits in one sphere resting on the ground; the thin blast front is found directly.
@@ -164,25 +161,18 @@ public sealed partial class SceneRenderer
                 (float)(b.ShockRadius / 1000)));
             p.Set("uState", new Vector4(b.Kelvin, b.Dust, (float)(b.EjectaSpeed / 1000), (float)(b.Gravity / 1000)));
             p.Set("uBound", new Vector4((float)(centre / 1000), (float)(reach / 1000), b.ShockFog, (float)(b.CapRadius / 1000)));
-            p.Set("uTint", b.Tint); p.Set("uSteps", _quality == RenderQuality.High ? 44 : _quality == RenderQuality.Medium ? 32 : 20);
-            _half.Bind(); _gl.Disable(EnableCap.ScissorTest); _gl.ClearColor(0, 0, 0, 0); _gl.Clear(ClearBufferMask.ColorBufferBit);
-            _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.Blend); _gl.Disable(EnableCap.CullFace); BindBody(body);
+            p.Set("uTint", b.Tint); var reduced = Reduced(scale); BindBody(body);
             _gl.BindTextureUnit(1, _fxDepth); _groundNoise.Bind(2);
             Vec3d around = b.ShockFog > 0 && b.ShockRadius > reach + centre ? b.Position : b.Position + b.Up * centre;
             double wide = b.ShockFog > 0 && b.ShockRadius > reach + centre ? whole : b.ShockFog > 0 ? Math.Max(reach, b.ShockRadius + centre) : reach;
-            bool seen = ScissorSphere(around, wide, 2); if (seen) DrawFullscreen(p); _scene.Bind();
-            if (seen && ScissorSphere(around, wide))
-            {
-                BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); _gl.Disable(EnableCap.DepthTest); _half.Color!.Bind(0);
-                _gl.BindTextureUnit(1, _fxDepth); BindVeil(body, _upsample!); _upsample!.Set("uFar", (float)(distance / 1000));
-                DrawFullscreen(_upsample);
-            }
+            bool seen = ScissorSphere(around, wide, scale); if (seen) DrawFullscreen(p); _scene.Bind();
+            if (seen && ScissorSphere(around, wide)) Enlarge(reduced, scale, body, distance / 1000);
             double airborne = 2 * b.EjectaSpeed / b.Gravity; ResetState(); if (t > airborne) continue;
             BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); BindBody(body); _ejecta!.Set("uSpot", spot); _ejecta.Set("uZenith", up);
             _ejecta.Set("uAlong", along); _ejecta.Set("uTint", b.Tint);
             _ejecta.Set("uThrow", new Vector4((float)(b.EjectaSpeed / 1000), (float)(b.Gravity / 1000), (float)(b.CraterRadius / 1000), 2300));
             _ejecta.Use(); _gl.BindVertexArray(_emptyVao);
-            _gl.DrawArrays(PrimitiveType.Points, 0, _quality == RenderQuality.High ? 5000u : _quality == RenderQuality.Medium ? 2500u : 1000u);
+            _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_budget.Ejecta);
             _drawCalls++; ResetState();
         }
     }

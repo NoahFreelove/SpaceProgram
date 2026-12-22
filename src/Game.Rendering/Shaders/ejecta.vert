@@ -19,7 +19,7 @@ void main() {
     gl_Position = uViewProj * vec4(p * 1000.0, 1.0); float pixels = 2.0 * size / (km * uQuality.w), shown = clamp(pixels, 1.6, 9.0);
     gl_PointSize = shown; float faint = min(1.0, pixels * pixels / (shown * shown) * 3.0 + 0.12);
     float kelvin = uThrow.w * mix(0.55, 1.0, a.y) / pow(1.0 + t / (uZenith.w > 0.0 ? 14.0 : 40.0), 0.40);
-    vec3 light = uTint * (uLight.rgb * sunlightAt(p - uCenter.xyz, 1.0) * 0.5 + uAmbient.rgb) + blackbody(kelvin) * 2.0; Haze haze = airTo(normalize(p), km, 3);
+    vec3 light = uTint * (uLight.rgb * sunlightAt(p - uCenter.xyz, 1.0) * 0.5 + uAmbient.rgb) + blackbody(kelvin) * 2.0; Haze haze = airTo(normalize(p), km, AIR_STEPS);
     vColor = vec4(light * haze.through, 1.0) * faint * (1.0 - smoothstep(0.92, 1.0, t / flight));
     if (t >= flight || vColor.a < 0.003) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }

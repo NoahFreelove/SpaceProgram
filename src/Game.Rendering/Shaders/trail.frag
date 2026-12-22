@@ -24,7 +24,7 @@ void main() {
     vec3 light = uTint * uLight.rgb * (sunlightAt(at, 3.0) * wrap * ahead + skyIrradiance(dot(normalize(at), uToSun.xyz)) + uAmbient.rgb) * mix(1.0,
         0.30 + broad * 0.95, vLook.w) * alpha;
     if (vLook.y > 650.0) light += blackbody(vLook.y * (0.62 + 0.38 * body) * (0.93 + 0.14 * broad)) * body;
-    Haze haze = airTo(d, km, 5); vec4 c = vec4(light * haze.through + haze.light * alpha, alpha);
+    Haze haze = airTo(d, km, AIR_STEPS); vec4 c = vec4(light * haze.through + haze.light * alpha, alpha);
     if (uVeiled > 0.0) { float far = textureLod(uCloudDistance, gl_FragCoord.xy * uViewport.zw, 0.0).r;
         if (far > 0.0) c *= mix(1.0, textureLod(uCloudLight, gl_FragCoord.xy * uViewport.zw, 0.0).a, smoothstep(km * 1.05, km * 0.95, far)); }
     oColor = min(c, vec4(vec3(120.0), 1.0));

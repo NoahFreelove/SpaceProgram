@@ -9,14 +9,14 @@ layout(binding = 2) uniform sampler3D uGroundNoise;
 layout(binding = 3) uniform samplerCube uSky;     // stars and Milky Way, infinitely far
 uniform vec4 uHole;       // direction, distance
 uniform vec4 uGas;        // brightness, warmth, phase of the slow swirl, brightness of the distant hint
-uniform vec4 uGasAxis;    // normal of the disc; w = path steps
+uniform vec4 uGasAxis;    // normal of the disc; w = weakest bend worth showing, in pixels
 uniform float uMetres;    // per horizon radius
 uniform float uGlare;     // whether the camera is under a sky bright enough to matter
 uniform int uBehindCount;
-uniform vec4 uBehind[10];      // bodies: centre from the camera, radius
-uniform vec4 uBehindLook[10];  // colour; w = 0 lit surface, 1 point of light, 2 star
-uniform vec4 uBehindSun[10];   // towards the sun; w = halo as a multiple of the radius
-const float CRITICAL = 2.598076;
+uniform vec4 uBehind[LENSED_BODIES];      // bodies: centre from the camera, radius
+uniform vec4 uBehindLook[LENSED_BODIES];  // colour; w = 0 lit surface, 1 point of light, 2 star
+uniform vec4 uBehindSun[LENSED_BODIES];   // towards the sun; w = halo as a multiple of the radius
+const float CRITICAL = 2.598076, STRIDE = 56.0 / float(LENS_STEPS);   // fewer steps are longer, not a shorter path
 
 float deflection(float x) {
     float l = log(1.0 - x); return -l - 0.2301996 * x + 0.0560808 * x * x + 0.0208590 * x * x * x - 0.2463618 * ((1.0 - x) * l + x);
@@ -52,17 +52,18 @@ void main() {
     vec3 d = viewRay(vUv), axis = uHole.xyz; float c = dot(d, axis), far = uHole.w; vec3 side = d - axis * c; float s = length(side); side /= max(s, 1e-9);
     // Subtracting nearly equal numbers loses the small angles that matter most here.
     s = length(cross(d, axis));
-    float bend = 1.0 / sqrt(max(0.02, 1.0 - 1.0 / far)), b = far * s * bend, x = CRITICAL / max(b, 1e-6), pixel = uQuality.w * far / CRITICAL;
+    float bend = 1.0 / sqrt(max(0.02, 1.0 - 1.0 / far)), b = far * s * bend, x = CRITICAL / max(b, 1e-6), pixel = uQuality.w * float(LENS_SCALE) * far / CRITICAL;
     float shadow = c > 0.0 ? 1.0 - smoothstep(1.0 - pixel * 0.75, 1.0 + pixel * 0.75, b / CRITICAL) : 0.0, tame = min(x, 0.99995);
     float alpha = (c > 0.0 ? deflection(tame) : 0.7698 * tame) * 0.5 * (1.0 + c), theta = atan(s, c);
-    float strength = max(shadow, smoothstep(0.15, 0.8, alpha / uQuality.w)); if (strength <= 0.0) discard;
+    float strength = max(shadow, smoothstep(uGasAxis.w, uGasAxis.w * 5.0, alpha / uQuality.w)); if (strength <= 0.0) discard;
 
     vec3 color = vec3(0.0);
     vec3 dir = axis * cos(theta - alpha) + side * sin(theta - alpha), dx = dFdx(dir), dy = dFdy(dir);
     if (shadow < 1.0) {
         color = textureGrad(uSky, dir, dx, dy).rgb;
         vec3 closest = d * max(0.0, far * c); float nearest = 1e30, glare = 0.0; int hit = -1; vec3 at, normal;
-        for (int i = 0; i < uBehindCount; i++) {
+        for (int i = 0; i < LENSED_BODIES; i++) {
+            if (i >= uBehindCount) break;
             // Light from something beside the hole has only been through part of the bend.
             float beyond = dot(uBehind[i].xyz, axis) - far, share = 0.5 * (1.0 + beyond / sqrt(beyond * beyond + b * b + 1.0)), turn = theta - alpha * share;
             vec3 ray = axis * cos(turn) + side * sin(turn);
@@ -82,7 +83,7 @@ void main() {
         else if (uGlare > 0.0) {
             // The daylight sky drowns this as it does the stars themselves.
             vec3 origin = -uCenter.xyz; vec2 air = hitSphere(origin, d, uLight.w);
-            if (air.y > max(0.0, air.x)) color *= exp(-luminance(integrateAir(origin, d, max(0.0, air.x), air.y, 5, 0.0).light) * 260.0);
+            if (air.y > max(0.0, air.x)) color *= exp(-luminance(integrateAir(origin, d, max(0.0, air.x), air.y, AIR_STEPS, 0.0).light) * 260.0);
         }
         color *= 1.0 - shadow;
     }
@@ -90,10 +91,10 @@ void main() {
     float reach = 15.0;
     if (uGas.x > 0.0 && (far < reach || c > 0.0 && b < reach)) {
         vec3 p = -axis * far, v = d; if (far > reach) { float along = far * c; p += d * (along - sqrt(max(0.0, reach * reach - far * far * s * s))); }
-        float spin = dot(cross(p, v), cross(p, v)), before = dot(p, uGasAxis.xyz); vec3 light = vec3(0.0); int steps = int(uGasAxis.w); bool fell = false;
-        for (int i = 0; i < steps; i++) {
-            float r2 = dot(p, p), r = sqrt(r2), dt = r * mix(0.10, 0.17, smoothstep(2.0, 6.0, r));
-            if (r < 1.02) { fell = true; break; } if (r > reach + 0.5 && dot(p, v) > 0.0) break;
+        float spin = dot(cross(p, v), cross(p, v)), before = dot(p, uGasAxis.xyz); vec3 light = vec3(0.0);
+        for (int i = 0; i < LENS_STEPS; i++) {
+            float r2 = dot(p, p), r = sqrt(r2), dt = r * mix(0.10, 0.17, smoothstep(2.0, 6.0, r)) * STRIDE;
+            if (r < 1.02) break; if (r > reach + 0.5 && dot(p, v) > 0.0) break;
             v += p * (-1.5 * spin / (r2 * r2 * r) * dt); vec3 q = p + v * dt; float now = dot(q, uGasAxis.xyz);
             if (now * before < 0.0) light += gas(mix(p, q, before / (before - now)), normalize(v));
             p = q; before = now;

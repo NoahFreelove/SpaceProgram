@@ -4,9 +4,10 @@ in vec2 vUv;
 out vec4 oColor;
 layout(binding = 1) uniform sampler2D uDepth;
 layout(binding = 2) uniform sampler3D uGroundNoise;
+uniform int uScale;     // screen pixels along the side of one of these
 uniform float uHalf;    // -1 the part beyond the body's centre, +1 the part before it
 uniform vec3 uTint;
-uniform int uSteps;
+const float HIGH = DETAIL == 0 ? 1.3 : DETAIL == 1 ? 2.4 : 3.0;   // spreads above the plane in which there is anything to add up
 void main() {
     vec3 d = viewRay(vUv), o = -uCenter.xyz, n = uBeltAxis.xyz; float dz = dot(d, n), oz = dot(o, n), thick = uBeltSide.w, middle = -dot(o, d);
     vec3 df = d - n * dz, of = o - n * oz; float a = dot(df, df), b = dot(df, of); if (a < 1e-9) discard;
@@ -16,15 +17,17 @@ void main() {
     float turn = -b / a;
     if (uHalf < 0.0) from = max(from, inner > 0.0 ? (-b + sqrt(inner)) / a : turn); else to = min(to, inner > 0.0 ? (-b - sqrt(inner)) / a : turn);
     if (uHalf < 0.0) from = max(from, min(middle, turn)); else to = min(to, max(middle, turn));
-    if (abs(dz) > 1e-7) { float p = (-3.0 * thick - oz) / dz, q = (3.0 * thick - oz) / dz; from = max(from, min(p, q)); to = min(to, max(p, q));
-        } else if (abs(oz) > 3.0 * thick) discard;
-    float z = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r; if (z > 0.0) to = min(to, uForward.w / z / dot(d, uForward.xyz) * 0.001);
+    if (abs(dz) > 1e-7) { float p = (-HIGH * thick - oz) / dz, q = (HIGH * thick - oz) / dz; from = max(from, min(p, q)); to = min(to, max(p, q));
+        } else if (abs(oz) > HIGH * thick) discard;
+    float z = texelFetch(uDepth, ivec2(gl_FragCoord.xy) * uScale, 0).r; if (z > 0.0) to = min(to, uForward.w / z / dot(d, uForward.xyz) * 0.001);
     if (to <= from) discard;
 
-    float dt = (to - from) / float(uSteps), jitter = uSteps > 1 ? gradientNoise(gl_FragCoord.xy) : 0.5, depth = 0.0, flatly = 0.0; vec3 light = vec3(0.0);
+    // Evenly spaced samples add up a bell curve almost exactly; noise only has to break up what bands are left, and shows more in large pixels.
+    float noisy = DETAIL == 0 ? 0.0 : DETAIL == 1 ? 0.35 : smoothstep(5.0, 3.0, abs(oz) / thick);
+    float dt = (to - from) / float(RING_STEPS), jitter = mix(0.5, gradientNoise(gl_FragCoord.xy), noisy), depth = 0.0; vec3 light = vec3(0.0);
     float cosSun = dot(d, uToSun.xyz), tilt = dot(uToSun.xyz, n); bool sameSide = dz * tilt < 0.0;
     float back = 0.46 + 0.40 * pow(saturate(-cosSun), 6.0), ahead = 0.55 * pow(saturate(cosSun), 10.0);
-    for (int i = 0; i < uSteps; i++) {
+    for (int i = 0; i < RING_STEPS; i++) {
         float t = from + (float(i) + jitter) * dt; vec3 p = o + d * t;
         float h = oz + dz * t, local = beltDensity(p, max(0.0, log2(t * uQuality.w * max(1.0, 0.2 / max(abs(dz), 0.05)) / ((uBelt.y - uBelt.x) / 256.0))));
         if (local <= 0.0) continue;
@@ -33,12 +36,18 @@ void main() {
         float knots = textureLod(uGroundNoise, across * mix(0.22, 0.10, uBeltAxis.w) + n * where * 2.6, 1.0).w,
             threads = textureLod(uGroundNoise, across * 0.31 + n * where * 11.0, 1.5).w;
         local *= max(0.0, 1.0 + mix(0.30, 1.5, fresh) * knots + mix(0.35, 1.3, fresh) * threads);
+#if DETAIL > 0
         // Each range of radii keeps to a sheet of its own, slightly off the common plane; from inside the plane they part into streaks.
         vec4 sheet = textureLod(uGroundNoise, vec3(where * 3.1, across.x * 0.06 + 0.2, across.z * 0.06 + 0.6), 0.0);
         float thin = thick * mix(0.24, 0.60, saturate(0.5 + sheet.w * 1.6));
         h = (h - thick * 3.4 * textureLod(uGroundNoise, vec3(where * 1.7, 0.31 + across.x * 0.05, across.z * 0.05), 0.0).w) / thin;
+#else
+        float thin = thick * 0.42; h /= thin;
+#endif
+#if DETAIL > 1
         float grain = uQuality.w * t;
         if (grain < 30.0) local *= 1.0 + 1.1 * textureLod(uGroundNoise, p / 170.0, max(0.0, log2(grain))).w * smoothstep(30.0, 3.0, grain);
+#endif
         float tau = max(0.0, local) * exp(-0.5 * h * h) / (thin * 2.50663) * dt; if (tau < 1e-5) continue;
         // The face towards the sun reflects; the far face glows faintly where the ring is thin enough.
         float lit = mix(sameSide ? back : 0.34 * exp(-local * 1.2) + 0.06, back * 0.8, saturate(1.0 - abs(dz) * 12.0)) + ahead;

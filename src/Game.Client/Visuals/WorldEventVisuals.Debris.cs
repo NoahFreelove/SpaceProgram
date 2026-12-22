@@ -206,7 +206,7 @@ internal sealed partial class WorldEventVisuals
     /// <summary>What the simulation treats as one large piece is a drifting pile up close, as wide as the piece it collides as.</summary>
     private void DrawPile(in Pile pile)
     {
-        for (int k = 0; k < 40; k++)
+        for (int k = 0, many = services.Renderer.Quality switch { RenderQuality.Low => 10, RenderQuality.Medium => 24, _ => 40 }; k < many; k++)
         {
             int n = pile.Seed * 97 + k * 3; double u = 2 * Hash(n) - 1, a = Hash(n + 1) * 2 * Math.PI, flat = Math.Sqrt(1 - u * u);
             Vec3d d = new(flat * Math.Cos(a), u, flat * Math.Sin(a));

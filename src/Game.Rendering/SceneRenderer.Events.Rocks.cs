@@ -17,10 +17,10 @@ public readonly record struct Rock(Vec3d Position, QuatD Orientation, double Rad
 // Instanced rocks. They are solid: drawn with the terrain, they hide and are hidden like anything else.
 public sealed partial class SceneRenderer
 {
-    private const int MaxRocks = 4096, FineRockPixels = 14;
+    private const int MaxRocks = 4096, MaxFineRocks = 64, FineRockPixels = 14, TinyRockPixels = 3;
     [StructLayout(LayoutKind.Sequential)] private struct RockInstance { internal Vector4 Place, Turn, Look; }
-    private readonly RockInstance[] _rocks = new RockInstance[MaxRocks], _fineRocks = new RockInstance[64];
-    private int _rockCount, _fineCount, _coarseIndices, _fineIndices;
+    private readonly RockInstance[] _rocks = new RockInstance[MaxRocks], _fineRocks = new RockInstance[MaxFineRocks];
+    private int _rockCount, _tinyCount, _fineCount, _tinyIndices, _coarseIndices, _fineIndices;
     private Vector3 _rockTint = new(.36f, .345f, .33f);
     private ShaderProgram? _rock;
     private uint _rockVao, _rockShape, _rockIndex, _rockBuffer;
@@ -29,19 +29,21 @@ public sealed partial class SceneRenderer
     public void DrawRock(in Rock rock)
     {
         Vec3d to = rock.Position - _view.Camera.WorldPosition; double distance = to.Length; if (distance < rock.Radius * .2) return;
-        double pixels = rock.Radius / Math.Max(distance, 1e-3) * Height / (2 * Math.Tan(_view.Camera.VerticalFovRadians / 2)); if (pixels < .04) return;
+        double pixels = rock.Radius / Math.Max(distance, 1e-3) * Height / (2 * Math.Tan(_view.Camera.VerticalFovRadians / 2)); if (pixels < _budget.RockPixels) return;
         var q = CameraRelative.ToRenderRotation(rock.Orientation);
         var made = new RockInstance { Place = new(CameraRelative.ToRenderDirection(to / 1000), (float)(rock.Radius / 1000)),
             Turn = new(q.X, q.Y, q.Z, q.W), Look = new(rock.Kelvin, rock.Seed, rock.Brightness, rock.Elongation) };
-        if (pixels > FineRockPixels && _fineCount < _fineRocks.Length) _fineRocks[_fineCount++] = made; else if (_rockCount < MaxRocks) _rocks[_rockCount++] = made;
+        if (pixels > FineRockPixels && _fineCount < _budget.FineRocks) _fineRocks[_fineCount++] = made; else if (_rockCount + _tinyCount >= _budget.Rocks) return;
+        else if (pixels > TinyRockPixels) _rocks[_rockCount++] = made; else _rocks[MaxRocks - ++_tinyCount] = made;   // from the far end
     }
 
     private unsafe void CreateRocks()
     {
         if (_rock is not null) return;
-        _rock = ShaderProgram.Graphics(_gl, "rock.vert", "rock.frag");
-        var points = new List<Vector3>(); var indices = new List<uint>(); Subdivide(2, points, indices); _coarseIndices = indices.Count;
-        Subdivide(5, points, indices); _fineIndices = indices.Count - _coarseIndices;
+        _rock = ShaderProgram.Graphics(_gl, "rock.vert", "rock.frag", _limits);
+        var points = new List<Vector3>(); var indices = new List<uint>(); Subdivide(1, points, indices); _tinyIndices = indices.Count;
+        Subdivide(2, points, indices); _coarseIndices = indices.Count - _tinyIndices;
+        Subdivide(_budget.FineSplits, points, indices); _fineIndices = indices.Count - _tinyIndices - _coarseIndices;
         _gl.CreateBuffers(1, out _rockShape); _gl.CreateBuffers(1, out _rockIndex); _gl.CreateBuffers(1, out _rockBuffer); _gl.CreateVertexArrays(1, out _rockVao);
         fixed (Vector3* p = CollectionsMarshal.AsSpan(points)) _gl.NamedBufferStorage(_rockShape, (nuint)(points.Count * sizeof(Vector3)), p,
             BufferStorageMask.None);
@@ -78,17 +80,22 @@ public sealed partial class SceneRenderer
 
     private unsafe void RenderRocks()
     {
-        if (_rockCount + _fineCount == 0) return;
+        if (_rockCount + _tinyCount + _fineCount == 0) return;
         CreateRocks(); _timers.Begin("rocks"); ResetState(); _gl.Disable(EnableCap.Blend); BindBody(_host); _groundNoise.Bind(2);
         _craterNoise.Bind(3); _rock!.Set("uTint", _rockTint); _rock.Use(); _gl.BindVertexArray(_rockVao);
         fixed (RockInstance* p = _rocks) if (_rockCount > 0) _gl.NamedBufferSubData(_rockBuffer, 0, (nuint)(_rockCount * sizeof(RockInstance)), p);
         fixed (RockInstance* p = _fineRocks) if (_fineCount > 0) _gl.NamedBufferSubData(_rockBuffer, MaxRocks * sizeof(RockInstance),
             (nuint)(_fineCount * sizeof(RockInstance)), p);
-        if (_rockCount > 0) _gl.DrawElementsInstanced(PrimitiveType.Triangles, (uint)_coarseIndices, DrawElementsType.UnsignedInt, null, (uint)_rockCount);
+        fixed (RockInstance* p = _rocks) if (_tinyCount > 0) _gl.NamedBufferSubData(_rockBuffer, (MaxRocks - _tinyCount) * sizeof(RockInstance),
+            (nuint)(_tinyCount * sizeof(RockInstance)), p + MaxRocks - _tinyCount);
+        if (_tinyCount > 0) _gl.DrawElementsInstancedBaseInstance(PrimitiveType.Triangles, (uint)_tinyIndices, DrawElementsType.UnsignedInt, null,
+            (uint)_tinyCount, (uint)(MaxRocks - _tinyCount));
+        if (_rockCount > 0) _gl.DrawElementsInstanced(PrimitiveType.Triangles, (uint)_coarseIndices, DrawElementsType.UnsignedInt,
+            (void*)(_tinyIndices * sizeof(uint)), (uint)_rockCount);
         if (_fineCount > 0) _gl.DrawElementsInstancedBaseInstance(PrimitiveType.Triangles, (uint)_fineIndices, DrawElementsType.UnsignedInt,
-            (void*)(_coarseIndices * sizeof(uint)), (uint)_fineCount, MaxRocks);
+            (void*)((_tinyIndices + _coarseIndices) * sizeof(uint)), (uint)_fineCount, MaxRocks);
         ResetState();
     }
-    private void DisposeRocks() { _rock?.Dispose(); _gl.DeleteBuffer(_rockShape); _gl.DeleteBuffer(_rockIndex); _gl.DeleteBuffer(_rockBuffer);
+    private void DisposeRocks() { if (_rock is null) return; _rock.Dispose(); _rock = null; _gl.DeleteBuffer(_rockShape); _gl.DeleteBuffer(_rockIndex); _gl.DeleteBuffer(_rockBuffer);
         _gl.DeleteVertexArray(_rockVao); }
 }

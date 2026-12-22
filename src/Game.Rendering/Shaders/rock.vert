@@ -15,7 +15,7 @@ void main() {
     vec3 d = aPosition, stone = d * 0.30 + vec3(aLook.y, aLook.y * 1.7, aLook.y * 2.3), shape = mix(vec3(1.0), vec3(1.18, 0.86, 0.96), aLook.w);
     // A ball broken by a dozen flat cuts, then roughened.
     float cut = 1.12, sharp = 0.0; vec3 facet = d; ivec3 key = ivec3(int(aLook.y * 65521.0), 17, 5);
-    for (int i = 0; i < 13; i++) {
+    for (int i = 0; i < ROCK_CUTS; i++) {
         vec3 h = hash3(key + ivec3(0, i, i * 7)), n = normalize(h * 2.0 - 1.0 + 1e-4);
         float at = mix(0.66, 0.98, fract(h.x * 7.3 + h.y * 3.1)) / max(1e-3, dot(n, d));
         if (at > 0.0 && dot(n, d) > 0.2 && at < cut) { cut = at; facet = n; sharp = 1.0; }

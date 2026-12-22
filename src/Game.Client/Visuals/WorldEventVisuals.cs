@@ -25,6 +25,7 @@ internal sealed partial class WorldEventVisuals(GameServices services)
     internal void Watch(FlightSession session)
     {
         var chronicle = EventChronicle.Of(session); chronicle.Update(session); if (ReferenceEquals(chronicle, _chronicle)) return;
+        if (session.Bodies.Events is not null) services.Renderer.PrepareEvents();
         _chronicle = chronicle; _cloudGeneration = -1; _heardUntil = double.NaN; _boomOf = null;   // another flight was loaded
     }
 

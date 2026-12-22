@@ -32,7 +32,7 @@ internal static partial class CaptureScenes
     private static IEnumerable<CaptureScene> EventScenes()
     {
         if (!int.TryParse(Environment.GetEnvironmentVariable("SPACE_EVENT_FRAMES"), out int frames)) return EventSceneList();
-        long before = 0; GameServices? using_ = null;
+        long before = 0; GameServices? using_ = null; var costs = new PassCosts();
         return EventSceneList().Select(scene => scene with
         {
             Frames = frames, Create = s => {
@@ -41,12 +41,34 @@ internal static partial class CaptureScenes
                 out var quality)) s.Renderer.Quality = quality; return scene.Create(s); },
             Step = (_, frame) =>
             {
+                costs.Note(using_!.Renderer);
                 if (frame == frames - 101) before = GC.GetAllocatedBytesForCurrentThread(); if (frame != frames - 1) return;
                 long each = (GC.GetAllocatedBytesForCurrentThread() - before) / 100; var r = using_!.Renderer;
-                Console.WriteLine($"  {r.Quality} {r.Width}x{r.Height}: {r.Timings.Sum(t => t.Milliseconds):N2} ms GPU, {each / 1024.0:N1} KB a frame\n  "
-                    + string.Join("  ", r.Timings.Select(t => $"{t.Name} {t.Milliseconds:N2}")));
+                Console.WriteLine($"  {r.DeviceName} {r.Width}x{r.Height} {r.Quality}: {r.Timings.Sum(t => t.Milliseconds):N2} ms GPU, {each / 1024.0:N1} KB a frame\n  "
+                    + string.Join("  ", r.Timings.Select(t => $"{t.Name} {t.Milliseconds:N2}")) + "\n" + costs);
             },
         });
+    }
+
+    /// <summary>What each pass costs by itself, on a GPU that other programs are using too.</summary>
+    private sealed class PassCosts
+    {
+        private readonly Dictionary<string, double> _most = [], _least = [];
+        internal void Note(Game.Rendering.SceneRenderer renderer)
+        {
+            foreach (var t in renderer.Timings)
+            {
+                if (t.Milliseconds > _most.GetValueOrDefault(t.Name)) _most[t.Name] = t.Milliseconds;
+                if (t.Milliseconds > 0 && t.Milliseconds < _least.GetValueOrDefault(t.Name, 1e9)) _least[t.Name] = t.Milliseconds;
+            }
+        }
+        /// <summary>The quietest moment of what runs every frame, and the first run of what does not: the average waters that down.</summary>
+        public override string ToString()
+        {
+            static bool Rare(string name) => name is "lens sky" or "ring map";
+            return "  quietest: " + string.Join("  ", _least.Where(t => !Rare(t.Key)).Select(t => $"{t.Key} {t.Value:N2}"))
+                + "\n  now and then: " + string.Join("  ", _most.Where(t => Rare(t.Key)).Select(t => $"{t.Key} {t.Value:N2}"));
+        }
     }
 
     private static IEnumerable<CaptureScene> EventSceneList()

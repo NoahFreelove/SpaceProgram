@@ -28,11 +28,10 @@ public readonly record struct RubbleRing(int Id, string Body, Vec3d Normal, Vec3
 // Debris rings: orbiting clouds are splatted into a map of angle and radius, which the ring, its shadow and its planet all read.
 public sealed partial class SceneRenderer
 {
-    private const int RubbleAngles = 1024, RubbleRadii = 256;
     private sealed class RubbleState : IDisposable
     {
         internal required RubbleRing Ring; internal required GpuTexture Map, Fine; internal uint Target; internal int Idle;
-        internal long Stamp = long.MinValue; internal bool Wanted; internal required GL Gl;
+        internal long Stamp = long.MinValue; internal int Fresh, Angles; internal bool Wanted; internal required GL Gl;
         public void Dispose() { Gl.DeleteFramebuffer(Target); Map.Dispose(); Fine.Dispose(); }
     }
     private readonly Dictionary<int, RubbleState> _rubble = [];
@@ -46,25 +45,28 @@ public sealed partial class SceneRenderer
     public unsafe void DrawRubble(in RubbleRing ring, ReadOnlySpan<RubbleCloud> clouds, long stamp)
     {
         CreateRubble();
-        if (!_rubble.TryGetValue(ring.Id, out var state))
+        if (_rubble.TryGetValue(ring.Id, out var state) && state.Angles != _budget.MapAngles) { state.Dispose(); _rubble.Remove(ring.Id); state = null; }
+        if (state is null)
         {
-            var map = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.R16f, RubbleAngles, RubbleRadii, levels: 6, repeat: true);
+            var map = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.R16f, _budget.MapAngles, _budget.MapRadii, levels: 6, repeat: true);
             _gl.TextureParameter(map.Handle, TextureParameterName.TextureWrapT, (int)GLEnum.ClampToEdge);
             var fine = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 2048, 1,
                 levels: 8).Upload(BuildRingProfile((ulong)ring.Id * 7919 + 17, 2048));
             fine.GenerateMipmaps();
             _gl.CreateFramebuffers(1, out uint target); _gl.NamedFramebufferTexture(target, FramebufferAttachment.ColorAttachment0, map.Handle, 0);
-            _rubble[ring.Id] = state = new() { Ring = ring, Map = map, Fine = fine, Target = target, Gl = _gl };
+            _rubble[ring.Id] = state = new() { Ring = ring, Map = map, Fine = fine, Target = target, Gl = _gl, Angles = _budget.MapAngles };
         }
-        state.Ring = ring; state.Idle = 0; state.Wanted = true; if (state.Stamp == stamp || clouds.Length == 0) return; state.Stamp = stamp;
+        state.Ring = ring; state.Idle = 0; state.Wanted = true;
+        // Under time warp the pieces never stand still; the map then follows them every few frames.
+        if (state.Fresh > 0) state.Fresh--; if (state.Stamp == stamp || clouds.Length == 0 || state.Fresh > 0) return; state.Stamp = stamp; state.Fresh = _budget.MapFrames;
 
-        const int floats = 5; int count = clouds.Length * 2; if (_rubbleScratch.Length < count * floats) _rubbleScratch = new float[count * floats];
+        const int floats = 5; int stride = (clouds.Length + _budget.MapClouds - 1) / _budget.MapClouds, taken = (clouds.Length + stride - 1) / stride, count = taken * 2; if (_rubbleScratch.Length < count * floats) _rubbleScratch = new float[count * floats];
         // Weights are set so that the map averages one over the ring, whatever the number of clouds.
-        double span = ring.Outer - ring.Inner, sum = 0; foreach (var c in clouds) sum += c.Weight;
+        double span = ring.Outer - ring.Inner, sum = 0; for (int i = 0; i < taken; i++) sum += clouds[i * stride].Weight;
         double area = (ring.Outer * ring.Outer - ring.Inner * ring.Inner) / 2;
-        for (int i = 0; i < clouds.Length; i++)
+        for (int i = 0; i < taken; i++)
         {
-            var c = clouds[i]; float weight = (float)(c.Weight / sum * area / (Math.Max(ring.Inner, c.Radius) * span));
+            var c = clouds[i * stride]; float weight = (float)(c.Weight / sum * area / (Math.Max(ring.Inner, c.Radius) * span));
             for (int k = 0; k < 2; k++)
             {
                 int at = (i * 2 + k) * floats; _rubbleScratch[at] = (float)(c.Angle / (2 * Math.PI));
@@ -73,18 +75,19 @@ public sealed partial class SceneRenderer
                 _rubbleScratch[at + 4] = weight;
             }
         }
+        _timers.Begin("ring map");
         fixed (float* p = _rubbleScratch) _gl.NamedBufferData(_rubbleBuffer, (nuint)(count * floats * sizeof(float)), p, GLEnum.StreamDraw);
-        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, state.Target); _gl.Viewport(0, 0, RubbleAngles, RubbleRadii); _gl.ClearColor(0, 0, 0, 0);
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, state.Target); _gl.Viewport(0, 0, (uint)_budget.MapAngles, (uint)_budget.MapRadii); _gl.ClearColor(0, 0, 0, 0);
         _gl.ColorMask(true, true, true, true); _gl.Clear(ClearBufferMask.ColorBufferBit);
         _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.CullFace); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One);
         _rubbleMap!.Use(); _gl.BindVertexArray(_rubbleVao); _gl.DrawArraysInstanced(PrimitiveType.TriangleStrip, 0, 4, (uint)count);
-        state.Map.GenerateMipmaps(); _scene.Bind(); ResetState();
+        state.Map.GenerateMipmaps(); _timers.End(); _scene.Bind(); ResetState();
     }
 
     private void CreateRubble()
     {
-        if (_rubbleRing is not null) return;
-        _rubbleRing = ShaderProgram.Fullscreen(_gl, "rubble.frag"); _rubbleMap = ShaderProgram.Graphics(_gl, "rubblemap.vert", "rubblemap.frag");
+        _rubbleRing ??= ShaderProgram.Fullscreen(_gl, "rubble.frag", _limits); if (_rubbleMap is not null) return;
+        _rubbleMap = ShaderProgram.Graphics(_gl, "rubblemap.vert", "rubblemap.frag");
         _gl.CreateBuffers(1, out _rubbleBuffer); _gl.CreateVertexArrays(1, out _rubbleVao);
         _gl.VertexArrayVertexBuffer(_rubbleVao, 0, _rubbleBuffer, 0, 5 * sizeof(float)); _gl.VertexArrayBindingDivisor(_rubbleVao, 0, 1);
         for (uint a = 0; a < 2; a++) { _gl.EnableVertexArrayAttrib(_rubbleVao, a);
@@ -109,11 +112,16 @@ public sealed partial class SceneRenderer
     {
         if (_rubble.Count == 0 || RubbleOf(body.Instance.Name) is not { } state) return;
         double span = state.Ring.Outer / Math.Max(1, body.Distance) / _frame.Quality.W; if (span < 1) return;
-        _timers.Begin("rubble"); CopyDepthOnce(); BindBody(body); BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
-        _gl.Disable(EnableCap.DepthTest); _gl.BindTextureUnit(1, _fxDepth); _groundNoise.Bind(2);
-        _rubbleRing!.Set("uHalf", (float)half); _rubbleRing.Set("uTint", state.Ring.Color);
-        _rubbleRing.Set("uSteps", _quality == RenderQuality.High ? 24 : _quality == RenderQuality.Medium ? 14 : 8); DrawFullscreen(_rubbleRing);
-        _gl.Enable(EnableCap.DepthTest);
+        double reach = state.Ring.Outer + 3 * state.Ring.Thickness; if (!ScissorSphere(body.Instance.Position, reach)) return;
+        // From inside it fills the view, but there it is only fog and nobody misses the detail.
+        Vec3d eye = _view.Camera.WorldPosition - body.Instance.Position; bool inside = Math.Abs(Vec3d.Dot(eye, state.Ring.Normal)) < 4 * state.Ring.Thickness
+            && eye.Length > state.Ring.Inner && eye.Length < state.Ring.Outer; int scale = inside ? Math.Max(2, _budget.RingScale) : _budget.RingScale;
+        _timers.Begin(half < 0 ? "ring beyond" : "ring before"); CopyDepthOnce(); BindBody(body); var reduced = scale > 1 ? Reduced(scale) : null;
+        if (reduced is null) { BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); _gl.Disable(EnableCap.DepthTest); }
+        ScissorSphere(body.Instance.Position, reach, scale); _gl.BindTextureUnit(1, _fxDepth); _groundNoise.Bind(2);
+        _rubbleRing!.Set("uScale", scale); _rubbleRing.Set("uHalf", (float)half); _rubbleRing.Set("uTint", state.Ring.Color); DrawFullscreen(_rubbleRing);
+        if (reduced is not null) { ScissorSphere(body.Instance.Position, reach); Enlarge(reduced, scale, null, 0); }
+        _gl.Enable(EnableCap.DepthTest); _gl.Disable(EnableCap.ScissorTest);
     }
 
     /// <summary>Frees rings nobody has asked for in a while. Runs after the frame is drawn.</summary>
@@ -123,6 +131,7 @@ public sealed partial class SceneRenderer
         foreach (int id in _rubbleGone) { _rubble[id].Dispose(); _rubble.Remove(id); } _rubbleGone.Clear();
     }
 
+    private void DisposeRubblePrograms() { _rubbleRing?.Dispose(); _rubbleRing = null; }
     private void DisposeRubble() { foreach (var s in _rubble.Values) s.Dispose(); _rubbleRing?.Dispose(); _rubbleMap?.Dispose();
         _gl.DeleteBuffer(_rubbleBuffer); _gl.DeleteVertexArray(_rubbleVao); }
 }
