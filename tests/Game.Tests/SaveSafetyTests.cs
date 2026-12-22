@@ -89,6 +89,28 @@ public sealed class SaveSafetyTests : IDisposable
         Assert.Equal(2, Directory.EnumerateFiles(_folder, "*", SearchOption.AllDirectories).Count());
     }
 
+    [Fact]
+    public void AStateThatCannotBeWrittenDownIsReportedAndCostsNothing()
+    {
+        var career = Begin(); Later(career); Later(career); string[] before = Everything(); double funds = career.State.Funds; career.State.Funds = double.NaN;
+        Assert.False(career.Save()); Assert.Equal("Could not save, because of a mistake in the game (ArgumentException)", career.SaveProblem); Assert.Equal(1, career.FailedSaves);
+        var soon = career.SaveSoon().Result; Assert.True(soon.Tried); Assert.False(soon.Saved); Assert.NotNull(career.Launch(null!)); Assert.Equal(before, Everything());
+        career.State.Funds = funds; Assert.True(career.SaveSoon().Result.Saved); Assert.True(career.Save()); Assert.Null(career.SaveProblem);
+    }
+
+    [Fact]
+    public void ADockedPairStaysTogetherThroughEveryKindOfSave()
+    {
+        var (campaign, flight, _) = CampaignDockingTests.Docked(); var career = new Career(_store, "pair", "Pair", campaign, new()) { Flight = flight };
+        Assert.True(career.Keep(proven: true).Saved); Assert.True(career.SaveSoon().Result.Saved); Assert.True(career.Save(CareerStore.Quick));
+        var saves = new SaveStore(Path.Combine(_folder, "saves")); saves.Write(flight, "Pair", SaveStore.AutoSave, proven: true); var alone = saves.Read(flight.Content, saves.Find(SaveStore.AutoSave)!);
+        foreach (string file in new[] { CareerStore.Current, CareerStore.Backup, CareerStore.Quick })
+        {
+            var read = _store.Read(campaign.Content.Database, "pair", file); Assert.Equal("Caller", read.State.Vessels["Home Two"].DockedTo);
+            Assert.Equal(flight.Save(), Assert.Single(read.Flight!.Crafts) is not null ? read.Flight.Save() : ""); Assert.Equal(flight.Save(), alone.Save());
+        }
+    }
+
     // ---- files from elsewhere ----------------------------------------------
 
     [Fact]

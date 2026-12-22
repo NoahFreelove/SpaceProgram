@@ -15,6 +15,8 @@ namespace Game.Tests;
 /// <remarks>It says "saved n" once the n-th state is on the disk. Whoever kills it must find that state or a later one.</remarks>
 internal static class Saver
 {
+    /// <summary>A second career, in which two docked craft are flying.</summary>
+    private const string Pair = "docked";
     private static readonly CraftDesign Probe = new("hopper", "Hopper", [new("pod", "command-XS"), new("tank", "tank-XS", "pod"), new("engine", "starter-XS", "tank")]);
     /// <summary>How many times a career has been saved, which going back to before a launch does not undo.</summary>
     internal static long CountOf(Career career) => career.Journal.LastCrew is [var count, ..] && long.TryParse(count, out long n) ? n : 0;
@@ -28,11 +30,13 @@ internal static class Saver
         if (!File.Exists(store.FileOf("rehearsal"))) return Directory.Exists(careers) && Directory.EnumerateFiles(careers, "*.json", SearchOption.AllDirectories).Any()
             ? throw new InvalidDataException("There are backups without a career.") : (0, 0);
         long count = CountOf(store.Read(content, "rehearsal"));
-        foreach (string file in Directory.EnumerateFiles(Path.Combine(careers, "rehearsal"), "*.json", SearchOption.AllDirectories))
-        {
-            if (file.Contains("unreadable")) throw new InvalidDataException($"{file} should not be there.");
-            store.Read(content, "rehearsal", Path.ChangeExtension(Path.GetRelativePath(Path.Combine(careers, "rehearsal"), file), null)); files++;
-        }
+        foreach (string career in new[] { "rehearsal", Pair }.Where(c => Directory.Exists(Path.Combine(careers, c))))
+            foreach (string file in Directory.EnumerateFiles(Path.Combine(careers, career), "*.json", SearchOption.AllDirectories))
+            {
+                if (file.Contains("unreadable")) throw new InvalidDataException($"{file} should not be there.");
+                var read = store.Read(content, career, Path.ChangeExtension(Path.GetRelativePath(Path.Combine(careers, career), file), null)); files++;
+                if (career == Pair && (read.State.Vessels["Home Two"].DockedTo != "Caller" || read.Flight!.Crafts.Count != 1)) throw new InvalidDataException($"{file}: the pair has come apart.");
+            }
         var flights = new SaveStore(Path.Combine(folder, "saves")); foreach (var flight in flights.List()) { flights.Read(content, flight); files++; }
         string settings = Path.Combine(folder, "settings.json"); if (File.Exists(settings)) { System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings)).Dispose(); files++; }
         return (count, files);
@@ -49,6 +53,9 @@ internal static class Saver
         var career = store.Find("rehearsal") is null ? Career.Begin(content, store, "Rehearsal", 7) : null;
         if (!store.Take("rehearsal")) { Console.Error.WriteLine(CareerStore.Busy); return 3; }
         career ??= store.Read(content, "rehearsal"); long count = CountOf(career); Console.WriteLine($"ready {count}"); var parts = new PartCatalog(content);
+        Career pair;
+        if (store.Find(Pair) is { Problem: null }) pair = store.Read(content, Pair);
+        else { var (campaign, flight, _) = CampaignDockingTests.Docked(); pair = new(store, Pair, "Docked", campaign, new()) { Flight = flight }; }
         for (int i = 0; i < most; i++)
         {
             clock += TimeSpan.FromMinutes(3); string? refused = null;
@@ -64,6 +71,7 @@ internal static class Saver
                 }
             }
             else career.Wait(3600);
+            pair.Flight!.Tick(); pair.Campaign.Observe(pair.Flight); if (!pair.Save()) refused = pair.SaveProblem;
             career.Journal.LastCrew = [(++count).ToString()]; if (!career.Save()) refused = career.SaveProblem;
             new GameSettings { UiScale = 1 + i % 10 * .01f }.Save(Path.Combine(folder, "settings.json"));
             if (refused is not null) { Console.Error.WriteLine(refused); return 4; }

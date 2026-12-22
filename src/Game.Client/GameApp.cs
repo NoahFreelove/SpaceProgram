@@ -111,7 +111,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
             if (guard is { LeftOut: true }) menu.Overlays.Push(new LeftOutOverlay(_services, listed: content.Idle.Count > 0));
             else if (watch?.Left is { } left) menu.Overlays.Push(new CutShortOverlay(left));
         }
-        if (watch is not null) BackgroundWork.Failed = watch.Note;
+        if (watch is not null) { BackgroundWork.Failed = Watchman.Report; _services.Audio.Failed = Watchman.Report; }
     }
 
     /// <summary>Replaces the current screen before the next frame.</summary>

@@ -146,7 +146,7 @@ internal sealed class FlightScreen : IScreen
     private static Kept Attempt(Action save)
     {
         try { save(); return new(true, null); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Console.Error.WriteLine($"Autosave: {ex}"); return new(true, $"Could not save, because {SafeFile.Say(ex)}"); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Console.Error.WriteLine($"Autosave: {ex}"); if (!SafeFile.IsFileError(ex)) Watchman.Report(ex); return new(true, $"Could not save, because {SafeFile.Say(ex)}"); }
     }
     private Task<Kept> KeepSoon()
     {
@@ -260,8 +260,7 @@ internal sealed class FlightScreen : IScreen
     internal void QuickSave()
     {
         if (Companion is { } companion) { companion.QuickSave(); return; }
-        try { GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave); Hud.Notify("Quicksaved", Theme.Good); }
-        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Hud.Notify($"Could not save, because {SafeFile.Say(ex)}", Theme.Danger); }
+        var kept = Attempt(() => GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave)); Hud.Notify(kept.Problem ?? "Quicksaved", kept.Saved ? Theme.Good : Theme.Danger);
     }
     internal void QuickLoad()
     {

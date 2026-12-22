@@ -19,12 +19,12 @@ internal sealed class GameOverException(string? report, Exception inner) : Excep
 internal sealed class Watchman : IDisposable
 {
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
-    private readonly LastRun _run; private readonly StopSignals _signals; private int _ending;
+    private readonly LastRun _run; private readonly StopSignals _signals; private int _ending; private static Watchman? _current;
 
     /// <param name="data">Folder for the reports, the log and the marker that says the game is running.</param>
     internal Watchman(string data)
     {
-        GameLog.Start(Path.Combine(data, "log.txt")); Reports = new(Path.Combine(data, "crash-reports")); _run = new(Path.Combine(data, "running"));
+        _current = this; GameLog.Start(Path.Combine(data, "log.txt")); Reports = new(Path.Combine(data, "crash-reports")); _run = new(Path.Combine(data, "running"));
         _signals = new(() => Keep?.Invoke(TimeSpan.Zero), Patience); var build = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
         Reports.Facts.Add(("Build", build ?? "unknown")); AppDomain.CurrentDomain.UnhandledException += OnUnhandled; TaskScheduler.UnobservedTaskException += OnUnobserved;
     }
@@ -46,8 +46,9 @@ internal sealed class Watchman : IDisposable
         Reports.Live = () => [("Window", window()), ("Sound", sound())];
     }
 
-    /// <summary>Writes down a failure that the game can go on without: a stretch of ground, a sound.</summary>
-    internal void Note(Exception error) { Console.Error.WriteLine($"Went on after: {error}"); Reports.Write(error, "the background; the game went on"); }
+    /// <summary>Writes down a failure that the game can go on without: a stretch of ground, a sound, a course that was asked for.</summary>
+    internal static void Report(Exception error) => _current?.Note(error);
+    private void Note(Exception error) { Console.Error.WriteLine($"Went on after: {error}"); Reports.Write(error, "the background; the game went on"); }
     /// <summary>The first picture is up.</summary>
     internal void Reached() => Console.Error.WriteLine($"Ready after {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalSeconds:0.0} s.");
     internal void Tell(StartProblem problem) => _run.Tell($"{problem.Title}.\n{problem.Text}");
@@ -65,6 +66,6 @@ internal sealed class Watchman : IDisposable
 
     public void Dispose()
     {
-        AppDomain.CurrentDomain.UnhandledException -= OnUnhandled; TaskScheduler.UnobservedTaskException -= OnUnobserved; _signals.Dispose(); _run.Dispose();
+        _current = null; AppDomain.CurrentDomain.UnhandledException -= OnUnhandled; TaskScheduler.UnobservedTaskException -= OnUnobserved; _signals.Dispose(); _run.Dispose();
     }
 }
