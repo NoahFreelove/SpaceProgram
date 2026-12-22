@@ -45,11 +45,20 @@ internal sealed class GameSettings
         try
         {
             if (!File.Exists(path)) return new();
-            var read = JsonSerializer.Deserialize<GameSettings>(File.ReadAllText(path), GameJson.Options) ?? new();
+            // A newer version may know settings that this one does not; the others are still the player's.
+            var read = JsonSerializer.Deserialize<GameSettings>(File.ReadAllText(path), Lenient) ?? new();
             read.LearnedHints ??= []; read.Bindings ??= []; read.DisabledMods ??= []; return read;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Settings ignored: {ex.Message}"); }
+        catch (JsonException ex) { Console.Error.WriteLine($"Settings ignored: {ex.Message}"); SafeFile.SetAside(path, "unreadable"); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"Settings ignored: {ex.Message}"); }
         return new();
     }
-    internal void Save(string? path = null) => UserPaths.WriteAtomically(path ?? UserPaths.Settings, JsonSerializer.Serialize(this, GameJson.Indented));
+    private static readonly JsonSerializerOptions Lenient = new(GameJson.Options) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip };
+
+    /// <summary>Settings that cannot be kept still hold until the game ends.</summary>
+    internal void Save(string? path = null)
+    {
+        try { UserPaths.WriteAtomically(path ?? UserPaths.Settings, JsonSerializer.Serialize(this, GameJson.Indented)); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"Settings not kept, because {SafeFile.Say(ex)}: {ex.Message}"); }
+    }
 }

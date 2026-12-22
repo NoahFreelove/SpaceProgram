@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Text.Json;
 using Game.Core.Content;
 using Game.Core.Flight;
 
@@ -27,7 +26,7 @@ internal static class GameFlow
     {
         session = null; if (entry.Problem is not null) return entry.Problem;
         try { session = store.Read(services.Content, entry); return null; }
-        catch (Exception ex) when (ex is JsonException or IOException or InvalidDataException or ArgumentException or InvalidOperationException or System.Collections.Generic.KeyNotFoundException or FormatException or UnauthorizedAccessException) { Console.Error.WriteLine($"{entry.Path}: {ex.Message}"); return "This save could not be opened. It may need a mod that is not installed."; }
+        catch (InvalidDataException ex) { return ex.Message; }
     }
     internal static void QuitToMenu(GameServices services) => services.App.Show(new MainMenuScreen(services));
 }

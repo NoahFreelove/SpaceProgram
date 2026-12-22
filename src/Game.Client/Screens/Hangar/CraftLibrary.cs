@@ -58,7 +58,11 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
 
     /// <summary>Keeps the current work so that a crash, a launch or a change of mind loses nothing.</summary>
     internal void SaveDraft(string slot, CraftWork work) => UserPaths.WriteAtomically(DraftPath(slot), JsonSerializer.Serialize(work, GameJson.Options));
-    internal void DropDraft(string slot) { if (File.Exists(DraftPath(slot))) File.Delete(DraftPath(slot)); }
+    internal void DropDraft(string slot)
+    {
+        try { if (File.Exists(DraftPath(slot))) File.Delete(DraftPath(slot)); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"{DraftPath(slot)}: {ex.Message}"); }
+    }
     internal CraftWork? LoadDraft(string slot)
     {
         try
@@ -67,7 +71,8 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
             return JsonSerializer.Deserialize<CraftWork>(File.ReadAllText(path),
                 GameJson.Options) is { Design: { Parts: not null, Name: not null } } work ? work : null;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
+        catch (JsonException) { SafeFile.SetAside(DraftPath(slot), "unreadable"); return null; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { return null; }
     }
 
     private string PathOf(string file) => Path.Combine(directory, file + ".json");

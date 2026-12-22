@@ -66,10 +66,12 @@ internal sealed class Career
     /// <param name="what">Shown in the ledger beside any money that moves.</param>
     internal string? Do(string what, Action action, bool save = true)
     {
-        _doing = what;
-        try { action(); return null; }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { return ex.Message; }
-        finally { _doing = ""; Hear(); if (save) Save(); }
+        _doing = what; string? refused = null;
+        try { action(); }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { refused = ex.Message; }
+        // Anything else is a mistake in the game, and a decision that stopped halfway must not reach the disk.
+        finally { _doing = ""; }
+        Hear(); if (save) Save(); return refused;
     }
 
     private void OnNotice(CampaignNotice notice)
@@ -100,12 +102,14 @@ internal sealed class Career
         foreach (var line in Campaign.TakeLines()) { Waiting.Enqueue(line); Journal.Say(new(State.TimeSeconds, line.Speaker, line.Text)); }
     }
 
-    internal bool Save(string file = CareerStore.Current)
+    /// <param name="proven">See <see cref="CareerStore.Write"/>.</param>
+    internal bool Save(string file = CareerStore.Current, bool proven = false)
     {
-        try { _store.Write(this, file); SaveProblem = null; return true; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        try { _store.Write(this, file, proven); SaveProblem = null; return true; }
+        // Not being able to save is bad enough without losing the game over it.
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            SaveProblem = $"Could not save: {ex.Message}"; Console.Error.WriteLine(SaveProblem); return false;
+            SaveProblem = $"Could not save, because {SafeFile.Say(ex)}"; Console.Error.WriteLine($"{SaveProblem}: {ex}"); return false;
         }
     }
 
@@ -163,7 +167,8 @@ internal sealed class Career
         FlightReport? report = null; string name = State.Flight?.Vessel ?? "";
         if (Do($"Recovery of {name}", () => report = Campaign.EndFlight(Flight!), save: false) is { } problem)
             throw new InvalidOperationException(problem);
-        Flight = null; _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); Save(); return report!;
+        // The way back is only taken down once there is nothing to go back from.
+        Flight = null; if (Save()) { _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); } return report!;
     }
 
     // ---- small questions the screens share ------------------------------

@@ -142,7 +142,8 @@ internal static class FlightRecordBook
     {
         if (services.IsCapture) return []; var records = new FlightRecords();
         try { if (File.Exists(Path)) records = JsonSerializer.Deserialize<FlightRecords>(File.ReadAllText(Path), GameJson.Options) ?? new(); }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"{Path}: {ex.Message}"); }
+        catch (JsonException) { SafeFile.SetAside(Path, "unreadable"); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"{Path}: {ex.Message}"); }
         var broken = records.Enter(flight);
         try { UserPaths.WriteAtomically(Path, JsonSerializer.Serialize(records, GameJson.Indented)); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"{Path}: {ex.Message}"); }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -34,89 +35,210 @@ internal sealed record CareerJournal
     internal void Say(SpokenRecord line) { Spoken.Add(line); if (Spoken.Count > MaxLines) Spoken.RemoveRange(0, Spoken.Count - MaxLines); }
 }
 
-/// <summary>One career in the list. A career that cannot be read is listed with its <paramref name="Problem"/>.</summary>
+/// <summary>One career in the list, or one earlier state of it. One that cannot be read is listed with its <paramref name="Problem"/>.</summary>
 /// <param name="Folder">Folder name, unique among careers.</param>
-/// <param name="HasBackup">The save before the last one is there and can be opened instead.</param>
+/// <param name="Earlier">For a career with a problem: the newest state before it that can be opened instead.</param>
 internal sealed record CareerEntry(string Folder, string Title, DateTime Written, string Date, double Funds, int Act, string Situation,
-    string? Problem = null, bool HasBackup = false);
+    string? Problem = null, CareerEntry? Earlier = null)
+{
+    /// <summary>Which of the career's files this is.</summary>
+    internal string File { get; init; } = CareerStore.Current;
+    internal bool HasBackup => Earlier is not null;
+    /// <summary>Tells states apart, also when a file has been written again since.</summary>
+    internal string Key => $"{Folder}/{Written.Ticks}";
+}
 
-/// <summary>Careers on disk, one folder each: the current state, the one before it, a quicksave and the moment before the last launch.</summary>
-/// <remarks>Every file is an envelope with the text a menu shows around the campaign's own save, so listing never builds a campaign.</remarks>
+/// <summary>Careers on disk, one folder each: the current state, the one before it, a quicksave, the moment before the last launch and
+/// copies from longer ago.</summary>
+/// <remarks>Every file is an envelope with the text a menu shows around the campaign's own save, so listing never builds a campaign.
+/// A file that cannot be read is never written over: <see cref="Write"/> moves it aside first.</remarks>
 internal sealed class CareerStore(string directory)
 {
     internal const string Current = "career", Backup = "career-before", Quick = "quicksave", Launch = "before-launch";
-    private const int Format = 1;
+    internal const string Busy = "This career is open in another window of the game. Close it there first.";
+    private const string Older = "backups", Stamp = "yyyyMMdd-HHmmss", Newer = "Made by a newer version of the game";
+    /// <summary>Format 2 added the mods in use; format 1 differs in nothing else and is still read.</summary>
+    private const int Format = 2;
+    /// <summary>Real time between copies that are kept for longer.</summary>
+    internal static readonly TimeSpan Spacing = TimeSpan.FromMinutes(10);
     private sealed record Envelope(int Format, string Title, DateTime SavedUtc, string Date, double Funds, int Act, string Situation,
-        CareerJournal Journal, string Campaign);
+        CareerJournal Journal, string Campaign, string[]? Mods = null);
 
-    internal IReadOnlyList<CareerEntry> List() => !Directory.Exists(directory) ? [] :
-        Directory.EnumerateDirectories(directory).Where(d => Files.Any(f => File.Exists(Path.Combine(d, f + ".json"))))
-        .Select(d => Describe(Path.GetFileName(d))).OrderByDescending(e => e.Written).ToArray();
-    private static readonly string[] Files = [Current, Backup];
+    private readonly Dictionary<string, (DateTime Written, bool Good)> _known = new(StringComparer.Ordinal);
+    private (string Folder, FileStream Claim)? _held;
+    /// <summary>The clock by which copies are spaced; tests turn it.</summary>
+    internal Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
+
+    internal IReadOnlyList<CareerEntry> List()
+    {
+        try
+        {
+            return !Directory.Exists(directory) ? [] : Directory.EnumerateDirectories(directory).Select(d => Path.GetFileName(d))
+                .Where(d => Has(d, Current) || FilesOf(d).Any(f => Has(d, f))).Select(Describe).OrderByDescending(e => e.Written).ToArray();
+        }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"{directory}: {ex.Message}"); return []; }
+    }
     /// <summary>Career played most recently that can be opened.</summary>
     internal CareerEntry? Latest => List().FirstOrDefault(e => e.Problem is null);
     internal CareerEntry? Find(string folder) => Directory.Exists(Path.Combine(directory, folder)) ? Describe(folder) : null;
     internal bool Has(string folder, string file) => File.Exists(PathOf(folder, file));
-    internal void Delete(CareerEntry entry)
-    {
-        string path = Path.Combine(directory, entry.Folder); if (Directory.Exists(path)) Directory.Delete(path, true);
-    }
-    internal void Remove(string folder, string file) { if (Has(folder, file)) File.Delete(PathOf(folder, file)); }
 
-    internal void Write(Career career, string file = Current)
+    // ---- whose it is ----------------------------------------------------
+
+    /// <summary>Claims a career for this copy of the game and lets go of the last one. False while another copy has it.</summary>
+    internal bool Take(string folder)
     {
-        var state = career.Campaign.State; string path = PathOf(career.Folder, file);
-        string text = JsonSerializer.Serialize(new Envelope(Format, career.Title, DateTime.UtcNow, career.Day(state.TimeSeconds),
-            state.Funds, state.Act, career.Situation, career.Journal, career.Campaign.Save()), GameJson.Options);
-        // The previous state stays readable whatever happens to the new one.
-        if (file == Current && File.Exists(path)) File.Copy(path, PathOf(career.Folder, Backup), true);
-        UserPaths.WriteAtomically(path, text);
+        if (_held?.Folder == folder) return true; if (!Claim(folder, out var claim)) return false;
+        LetGo(); if (claim is null) return true; _held = (folder, claim);
+        // Nobody else writes here now, so whatever is unfinished stays so.
+        SafeFile.Sweep(Path.Combine(directory, folder), TimeSpan.Zero); SafeFile.Sweep(Path.Combine(directory, folder, Older), TimeSpan.Zero); return true;
     }
+    internal void LetGo() { _held?.Claim.Dispose(); _held = null; }
+
+    /// <returns>False only when another copy of the game has the career. Where nothing can be written there is nothing to claim either.</returns>
+    private bool Claim(string folder, out FileStream? claim)
+    {
+        claim = null;
+        try { claim = new(Path.Combine(directory, folder, "in-use"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); return true; }
+        catch (IOException ex) when (ex.HResult is 11 or 35 or unchecked((int)0x80070020)) { return false; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { return true; }
+    }
+
+    /// <returns>Why it is still there, or null.</returns>
+    internal string? Delete(CareerEntry entry)
+    {
+        string path = Path.Combine(directory, entry.Folder); if (_held?.Folder == entry.Folder) LetGo();
+        if (!Directory.Exists(path)) return null; if (!Claim(entry.Folder, out var claim)) return Busy; claim?.Dispose();
+        try { Directory.Delete(path, true); return null; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { return $"It could not be deleted, because {SafeFile.Say(ex)}."; }
+    }
+    internal void Remove(string folder, string file)
+    {
+        try { if (Has(folder, file)) File.Delete(PathOf(folder, file)); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"{folder}/{file}: {ex.Message}"); }
+    }
+
+    // ---- writing --------------------------------------------------------
+
+    /// <param name="proven">Reads the text back before anything is replaced, for when the game has reason to doubt itself.</param>
+    internal void Write(Career career, string file = Current, bool proven = false)
+    {
+        var state = career.Campaign.State; string path = PathOf(career.Folder, file), folder = career.Folder; var content = career.Campaign.Content.Database;
+        string text = JsonSerializer.Serialize(new Envelope(Format, career.Title, DateTime.UtcNow, career.Day(state.TimeSeconds),
+            state.Funds, state.Act, career.Situation, career.Journal, career.Campaign.Save(), ModsOf(content)), GameJson.Options);
+        if (proven) Parse(content, folder, text);
+        SafeFile.Write(path, text, () => { if (File.Exists(path)) MakeRoom(folder, file); }); Mark(path, true);
+    }
+
+    /// <summary>The state about to be replaced becomes the one before. One that nobody can read is moved instead.</summary>
+    private void MakeRoom(string folder, string file)
+    {
+        bool fine = _known.TryGetValue(PathOf(folder, file), out var known) && known == (File.GetLastWriteTimeUtc(PathOf(folder, file)), true);
+        if (!fine && Describe(folder, file).Problem is { } problem) { SafeFile.SetAside(PathOf(folder, file), problem == Newer ? "newer" : "unreadable"); return; }
+        if (file != Current) return;
+        try { SafeFile.Keep(PathOf(folder, Current), PathOf(folder, Backup)); KeepForLong(folder, false); }
+        // The state itself still has a chance.
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"{folder}: no backup: {ex.Message}"); }
+    }
+
+    /// <summary>Copies from longer ago, so that a mistake noticed late can be undone as well.</summary>
+    /// <param name="now">Whatever the time since the last one.</param>
+    internal void KeepForLong(string folder, bool now = true)
+    {
+        var there = Stamps(folder); var time = Now(); if (!Has(folder, Current)) return;
+        if (!now && there.Count > 0 && time >= there[0] && time - there[0] < Spacing) return;
+        SafeFile.Keep(PathOf(folder, Current), PathOf(folder, OlderFile(time)));
+        foreach (var gone in Surplus([time, .. there])) Remove(folder, OlderFile(gone));
+    }
+    /// <summary>What can go: the last five stay, and from before those the last of each day, for seven days of playing.</summary>
+    internal static IEnumerable<DateTime> Surplus(IEnumerable<DateTime> newestFirst) =>
+        newestFirst.Skip(5).GroupBy(t => t.Date).SelectMany((day, i) => day.Skip(i < 7 ? 1 : 0));
+    private static string OlderFile(DateTime time) => $"{Older}/{time.ToString(Stamp, CultureInfo.InvariantCulture)}";
+    private List<DateTime> Stamps(string folder)
+    {
+        string path = Path.Combine(directory, folder, Older); if (!Directory.Exists(path)) return [];
+        try
+        {
+            return Directory.EnumerateFiles(path, "*.json").Select(f => DateTime.TryParseExact(Path.GetFileNameWithoutExtension(f), Stamp,
+                CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t) ? t : (DateTime?)null)
+                .OfType<DateTime>().OrderDescending().ToList();
+        }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { return []; }
+    }
+
+    // ---- reading --------------------------------------------------------
 
     /// <exception cref="InvalidDataException">The file is not a career this game can read; the message is meant for the player.</exception>
     internal Career Read(ContentDatabase content, string folder, string file = Current)
     {
         string path = PathOf(folder, file); if (!File.Exists(path)) throw new InvalidDataException("There is no such save.");
+        try { var career = Parse(content, folder, File.ReadAllText(path)); Mark(path, true); return career; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { throw new InvalidDataException("This file cannot be read.", ex); }
+        catch (InvalidDataException) { Mark(path, false); throw; }
+    }
+
+    private Career Parse(ContentDatabase content, string folder, string text)
+    {
         Envelope envelope;
-        try
+        try { envelope = JsonSerializer.Deserialize<Envelope>(text, GameJson.Options) ?? throw new InvalidDataException("This file is empty."); }
+        catch (Exception ex) when (ex is JsonException or NotSupportedException)
         {
-            envelope = JsonSerializer.Deserialize<Envelope>(File.ReadAllText(path), GameJson.Options)
-                ?? throw new InvalidDataException("This file is empty.");
+            throw new InvalidDataException(FormatOf(text) > Format ? Newer + "." : "This file is damaged.", ex);
         }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException) { throw new InvalidDataException("This file is damaged.", ex); }
-        if (envelope.Format != Format) throw new InvalidDataException("This career was made by a newer version of the game.");
-        if (envelope.Campaign is null) throw new InvalidDataException("This file is damaged.");
+        if (envelope.Format > Format) throw new InvalidDataException(Newer + ".");
+        if (envelope.Campaign is null || envelope.Title is null) throw new InvalidDataException("This file is damaged.");
         try
         {
             var campaign = Campaign.Load(content, envelope.Campaign, out var flight);
             return new(this, folder, envelope.Title, campaign, envelope.Journal ?? new()) { Flight = flight };
         }
-        catch (JsonException ex) { throw new InvalidDataException("This file is damaged.", ex); }
-        catch (Exception ex) when (ex is KeyNotFoundException or ArgumentException or InvalidOperationException or FormatException)
+        // Whatever the text holds, it must not stop the game that reads it.
+        catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            throw new InvalidDataException("This career could not be opened. It may need a mod that is not installed.", ex);
+            Console.Error.WriteLine($"{folder}: {ex}"); if (Missing(content, envelope.Mods) is { } missing) throw new InvalidDataException($"This career {missing}", ex);
+            throw new InvalidDataException(ex is InvalidDataException ? ex.Message : ex is JsonException ? "This file is damaged."
+                : "This career could not be opened. It may need a mod that is not installed.", ex);
         }
     }
+    private static int FormatOf(string text) { try { return (int?)JsonNode.Parse(text)?["format"] ?? 0; } catch (Exception) { return 0; } }
+
+    /// <summary>Ids of the mods in use, to be named when something saved with them does not open without them.</summary>
+    internal static string[] ModsOf(ContentDatabase content) => content.Packs.Skip(1).Select(p => p.Manifest.Id).ToArray();
+    internal static string? Missing(ContentDatabase content, string[]? mods)
+    {
+        var gone = (mods ?? []).Except(ModsOf(content)).ToArray(); if (gone.Length == 0) return null;
+        string Name(string id) => content.Idle.FirstOrDefault(p => p.Manifest.Id == id) is { } p ? $"\"{p.Manifest.Name}\" (switched off)" : $"\"{id}\" (not installed)";
+        return $"was saved with {(gone.Length == 1 ? "a mod that is" : "mods that are")} not in use now: {string.Join(", ", gone.Take(5).Select(Name))}{(gone.Length > 5 ? "..." : ".")}";
+    }
+
+    /// <summary>Every earlier state of a career that can be opened, newest first.</summary>
+    internal IReadOnlyList<CareerEntry> Earlier(string folder) => FilesOf(folder).Where(f => Has(folder, f)).Select(f => Describe(folder, f))
+        .Where(e => e.Problem is null).DistinctBy(e => e.Written).OrderByDescending(e => e.Written).ToArray();
+    private IEnumerable<string> FilesOf(string folder) => Stamps(folder).Select(OlderFile).Prepend(Launch).Prepend(Quick).Prepend(Backup);
 
     private CareerEntry Describe(string folder)
     {
-        string path = PathOf(folder, Current); bool backup = Has(folder, Backup);
-        DateTime written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.UnixEpoch;
-        CareerEntry Broken(string why) => new(folder, folder, written, "", 0, 0, "", why, backup);
+        var entry = Describe(folder, Current); return entry.Problem is null ? entry : entry with { Earlier = Earlier(folder).FirstOrDefault() };
+    }
+    private CareerEntry Describe(string folder, string file)
+    {
+        string path = PathOf(folder, file); DateTime written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.UnixEpoch;
+        CareerEntry Broken(string why, string? title = null) => new(folder, title ?? folder, written, "", 0, 0, "", why) { File = file };
         if (!File.Exists(path)) return Broken("The save is missing");
         try
         {
-            if (JsonNode.Parse(File.ReadAllText(path)) is not JsonObject json || json["campaign"] is null || (string?)json["title"] is not { } title)
-                return Broken("Not a career save");
-            if ((int?)json["format"] != Format) return Broken("Made by a newer version of the game") with { Title = title };
+            if (JsonNode.Parse(File.ReadAllText(path)) is not JsonObject json) return Broken("This save is damaged");
+            string? title = (string?)json["title"]; if ((int?)json["format"] > Format) return Broken(Newer, title);
+            if (title is null || json["campaign"] is null) return Broken("This is not a career save");
+            if (_known.TryGetValue(path, out var known) && known == (written, false)) return Broken("This save could not be opened", title);
             return new(folder, title, (DateTime?)json["savedUtc"] ?? written, (string?)json["date"] ?? "", (double?)json["funds"] ?? 0,
-                (int?)json["act"] ?? 1, (string?)json["situation"] ?? "", null, backup);
+                (int?)json["act"] ?? 1, (string?)json["situation"] ?? "") { File = file };
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException or FormatException)
-        {
-            return Broken("This save is damaged");
-        }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { return Broken("This save cannot be read"); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return Broken("This save is damaged"); }
     }
+    /// <summary>Remembers how reading a file went, which its outside does not show.</summary>
+    private void Mark(string path, bool good) { if (File.Exists(path)) _known[path] = (File.GetLastWriteTimeUtc(path), good); }
 
     internal string FileOf(string folder) => PathOf(folder, Current);
     private string PathOf(string folder, string file) => Path.Combine(directory, folder, file + ".json");

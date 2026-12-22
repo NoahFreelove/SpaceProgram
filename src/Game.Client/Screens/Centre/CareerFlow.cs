@@ -17,13 +17,17 @@ internal static class CareerFlow
 
     internal static void Begin(GameServices services, CareerStore store, string title, string seed)
     {
-        var career = Career.Begin(services.Content, store, title, SeedOf(seed));
+        var career = Career.Begin(services.Content, store, title, SeedOf(seed)); if (career.SaveProblem is { } problem) throw new IOException(problem);
+        store.Take(career.Folder);
         // The folder may have belonged to a career that is gone; its half-built rocket goes with it.
         CraftLibrary.For(services).DropDraft(WorkspaceOf(career.Folder));
         services.App.Show(new SpaceCentreScreen(services, career));
     }
-    internal static void Delete(GameServices services, CareerStore store, CareerEntry entry)
-    { store.Delete(entry); CraftLibrary.For(services).DropDraft(WorkspaceOf(entry.Folder)); }
+    /// <returns>Why it is still there, or null.</returns>
+    internal static string? Delete(GameServices services, CareerStore store, CareerEntry entry)
+    {
+        if (store.Delete(entry) is { } problem) return problem; CraftLibrary.For(services).DropDraft(WorkspaceOf(entry.Folder)); return null;
+    }
 
     /// <summary>Where a career keeps the rocket it is building, apart from the sandbox's and every other career's.</summary>
     internal static string WorkspaceOf(string folder) => "career-" + folder;
@@ -38,7 +42,14 @@ internal static class CareerFlow
     /// <summary>Opens a career where it was left: at the centre, or in the cockpit. Returns why it could not be, or null.</summary>
     internal static string? Open(GameServices services, CareerStore store, string folder, string file = CareerStore.Current)
     {
-        try { services.App.Show(ScreenFor(services, store.Read(services.Content, folder, file))); return null; }
+        if (!store.Take(folder)) return CareerStore.Busy;
+        try
+        {
+            var career = store.Read(services.Content, folder, file);
+            // Going back is a step as well, and one that can be taken back.
+            if (file != CareerStore.Current) store.KeepForLong(folder);
+            services.App.Show(ScreenFor(services, career)); return null;
+        }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
         {
             Console.Error.WriteLine($"{folder}/{file}: {ex.Message}"); return ex.Message;
