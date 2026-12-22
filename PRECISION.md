@@ -3527,6 +3527,15 @@ near the ground are 0.76 m (Luna) and 1.14 m (Terra).
   used with no session open: their orbits miss the tide of a body at half of Terra's mass
   passing 12 Mm away. In flight every craft is integrated through the window as before. A day
   and a half of encounter costs about a second instead of twenty.
+- The same holds when the wait begins inside the window. A craft left in PHYSICS there is set
+  aside on its osculating conic if that stays inside the parent's sphere of influence and above
+  its physics altitude, is put back at the present point of it, and returns to RAILS through
+  SwitchToRails once the window has closed. All others are integrated.
+- The force model remembers the parent-relative states of the rails bodies for the last four
+  instants. One tick used to solve Kepler's equation for the whole system six times (a Hill
+  radius for each promoted body, three gravity frames) for two new instants. States are pure
+  functions of time, so nothing changes in the last bit: saves after the Visitor's passage with
+  0, 2 and 3 other craft hash the same before and after.
 
 ## §75 — Transfer planning (2026-12-22)
 

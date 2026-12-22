@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using Engine.Core;
 using Engine.Sim;
 using Game.Core.Content;
 using Game.Core.Flight;
@@ -87,10 +88,10 @@ internal static class Universe
         var sim = SaveGame.Load(world.ToJsonString());
         if (sim.BodyController.Events is { } events) foreach (string flag in flags ?? []) if (!events.HasFlag(flag)) events.SetFlag(flag);
         long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
+        if (sim.Clock.TickCount < target && sim.BodyController.NBodyWindows.Count > 0) sim = Through(Text(sim), target);
         for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++)
         {
-            string? before = sim.BodyController.Events is not null && sim.BodyController.NBodyWindows.Count == 0 && sim.Controller.Vessels.Any(v => v.Mode == VesselMode.Rails)
-                ? SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController) : null;
+            string? before = sim.BodyController.Events is not null && sim.BodyController.NBodyWindows.Count == 0 && sim.Controller.Vessels.Any(v => v.Mode == VesselMode.Rails) ? Text(sim) : null;
             if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
             if (before is not null && sim.BodyController.NBodyWindows.Count > 0) sim = Through(before, target);
         }
@@ -99,22 +100,43 @@ internal static class Universe
 
     /// <summary>Takes a world through an encounter between its bodies with nobody at any controls.</summary>
     /// <remarks>
-    /// While bodies pull each other about, the engine integrates every free craft fifty times a second: half a minute
-    /// of somebody's life for each day of it. Nobody is looking at these, so craft that merely coast sit it out, and
+    /// While bodies pull each other about, the engine integrates every free craft fifty times a second: seconds of
+    /// somebody's life for each day of it. Nobody is looking at these, so craft that merely coast sit it out, and
     /// go on round the same world on the same path. One whose world did not survive is lost with it. In flight,
-    /// every craft goes through it for real.
+    /// every craft goes through it for real, and one that is left behind in the middle of it coasts on from there.
     /// </remarks>
+    /// <param name="before">With the encounter about to begin, or already under way.</param>
     private static SaveGame.LoadResult Through(string before, long target)
     {
-        var world = JsonNode.Parse(before)!.AsObject(); var coasting = Array(world, "Vessels").Where(v => (string)v!["Mode"]! == nameof(VesselMode.Rails)).Select(v => v!.DeepClone()).ToArray();
-        Remove(world, "Vessels", "Name", n => coasting.Any(c => (string)c["Name"]! == n));
-        var sim = SaveGame.Load(world.ToJsonString());
-        for (bool met = false; sim.Clock.TickCount < target && !(met && sim.BodyController.NBodyWindows.Count == 0); met |= sim.BodyController.NBodyWindows.Count > 0)
+        var sim = SaveGame.Load(before); var world = JsonNode.Parse(before)!.AsObject(); double now = sim.Clock.CurrentSeconds;
+        var coasting = sim.Controller.Vessels.Select(v => (v.Name, Path: v.CommandedThrustNewtons != 0 ? null : SafePath(v, now))).Where(c => c.Path is not null).Select(c => (Craft: Take(world, "Vessels", "Name", c.Name), Path: c.Path!.Value)).ToArray();
+        sim = SaveGame.Load(world.ToJsonString());
+        for (bool met = sim.BodyController.NBodyWindows.Count > 0; sim.Clock.TickCount < target && !(met && sim.BodyController.NBodyWindows.Count == 0); met |= sim.BodyController.NBodyWindows.Count > 0)
             if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
-        world = Written(sim); foreach (var craft in coasting) if (sim.System.Bodies.Any(b => b.Name == (string)craft["Parent"]!)) Array(world, "Vessels").Add(craft);
-        return SaveGame.Load(world.ToJsonString());
+        world = Written(sim); now = sim.Clock.CurrentSeconds;
+        foreach (var (craft, path) in coasting.Where(c => sim.System.Bodies.Any(b => b.Name == (string)c.Craft["Parent"]!)))
+        {
+            if ((string)craft["Mode"]! == nameof(VesselMode.Physics)) { var at = OrbitalMechanics.ToStateVectors(path, now); craft["Position"] = Vector(at.Position); craft["Velocity"] = Vector(at.Velocity); }
+            Array(world, "Vessels").Add(craft);
+        }
+        sim = SaveGame.Load(world.ToJsonString());
+        if (sim.BodyController.NBodyWindows.Count == 0)
+            foreach (var v in sim.Controller.Vessels.Where(v => v.Mode == VesselMode.Physics && coasting.Any(c => (string)c.Craft["Name"]! == v.Name)).ToArray()) sim.Controller.SwitchToRails(v);
+        return sim;
     }
-    private static JsonObject Written(SaveGame.LoadResult sim) => JsonNode.Parse(SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController))!.AsObject();
+
+    /// <summary>The path of a craft that will come to no harm if nobody looks at it for a day or two, or null.
+    /// Also in an encounter, where the instruments show no orbit because none is strictly true.</summary>
+    internal static OrbitalElements? SafePath(Vessel v, double now)
+    {
+        if (v.Mode == VesselMode.Rails) return v.Orbit;
+        if (v.Mode != VesselMode.Physics) return null;
+        var at = v.ParentRelativeState(now); var path = OrbitalMechanics.FromStateVectors(at.Position, at.Velocity, v.Parent.GravitationalParameter, now);
+        return !path.IsHyperbolic && path.PeriapsisRadius > Math.Max(v.Parent.AtmosphereTopRadius, v.Parent.PhysicsEntryRadius) && path.SemiMajorAxis * (1 + path.Eccentricity) < v.Parent.SoiRadius ? path : null;
+    }
+    private static JsonObject Vector(Vec3d v) => new() { ["X"] = v.X, ["Y"] = v.Y, ["Z"] = v.Z };
+    private static string Text(SaveGame.LoadResult sim) => SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController);
+    private static JsonObject Written(SaveGame.LoadResult sim) => JsonNode.Parse(Text(sim))!.AsObject();
 
     /// <summary>Starts event sets in a running world, with their dates counted from now. Returns those that could be:
     /// none can while an n-body encounter is under way.</summary>

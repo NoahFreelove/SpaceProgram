@@ -395,7 +395,8 @@ public sealed partial class Campaign
             var craft = session.Active.Loadout; double value = Math.Min(Record.Cost, Content.Parts.CostOf(craft));
             return new(FlightOutcome.Recovered, Math.Round(value * fraction), fraction, aboard, "");
         }
-        if (f.InOrbit || t.Orbit is { Eccentricity: >= 1 } && t.AltitudeDatum > f.AtmosphereTop || t.Orbit is null && t.AltitudeDatum > f.AtmosphereTop + f.Body.Radius)
+        bool amongMovingWorlds = session.Bodies.NBodyWindows.Count > 0 && Universe.SafePath(session.Vessel, session.Clock.CurrentSeconds) is not null;
+        if (f.InOrbit || amongMovingWorlds || t.Orbit is { Eccentricity: >= 1 } && t.AltitudeDatum > f.AtmosphereTop || t.Orbit is null && t.AltitudeDatum > f.AtmosphereTop + f.Body.Radius)
             return new(FlightOutcome.LeftInOrbit, 0, 0, aboard, Record.Crew.Length > 0 ? "The crew stays with the craft." : "");
         return new(FlightOutcome.Destroyed, 0, 0, aboard, "It is still falling. Walk away now and it is lost.");
     }

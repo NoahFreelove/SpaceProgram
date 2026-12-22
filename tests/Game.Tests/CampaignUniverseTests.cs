@@ -93,4 +93,36 @@ public sealed class CampaignUniverseTests
         var c = Career(); var s = Fly(c, "Watcher", LaunchKind.Orbit); while (s.Crafts.Count < 2) { s.Stage(); for (int i = 0; i < 60; i++) { s.Tick(); c.Observe(s); } }
         c.EndFlight(s); s = Fly(c, "Next", LaunchKind.Pad); Assert.Equal(["Next", "Watcher"], s.Controller.Vessels.Select(v => v.Name).Order());
     }
+
+    /// <summary>A career on the last evening before the Visitor, with one craft parked round Terra.</summary>
+    private static Campaign Eve()
+    {
+        var c = Campaign.New(Content, 3); c.State.Funds = 1e7; c.State.Act = 4; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+        c.Played("first-hop", "first-light", "what-to-say", "past-the-last-light"); c.EndFlight(Fly(c, "Parked", LaunchKind.Orbit));
+        c.Played("somewhere-to-put-the-kettle", "first-sight"); c.Choose("the-last-window", "empty-the-hut"); c.AdvanceTime(836.5 * Day);
+        return c;
+    }
+
+    /// <summary>Nobody waits for a day in one piece. Parked craft used to be integrated fifty times a second when a wait began inside the encounter.</summary>
+    [Fact]
+    public void AnEncounterCanBeWaitedOutInPieces()
+    {
+        string eve = Eve().Save(); var whole = Campaign.Load(Content, eve, out _); var pieces = Campaign.Load(Content, eve, out _);
+        whole.AdvanceTime(2 * Day); for (int i = 0; i < 16; i++) pieces.AdvanceTime(Day / 8);
+        foreach (var c in new[] { whole, pieces }) { Assert.Contains("seen.visitor-gone", c.State.Flags.Keys); Assert.Contains("lost.Luna", c.State.Flags.Keys); }
+        Vessel Parked(Campaign c) => Fly(c, "Next", LaunchKind.Pad).Controller.Vessels.Single(v => v.Name == "Parked");
+        var (a, b) = (Parked(whole), Parked(pieces)); Assert.Equal(VesselMode.Rails, b.Mode); Assert.Equal(a.Orbit, b.Orbit);
+    }
+
+    [Fact]
+    public void AFlightLeftInTheMiddleOfAnEncounterCoastsOutOfIt()
+    {
+        var c = Eve(); var s = Fly(c, "Balcony", LaunchKind.Orbit); while (s.Bodies.NBodyWindows.Count == 0) { s.RequestedWarp = 100; s.Tick(); c.Observe(s); }
+        for (int i = 0; i < 20; i++) { s.Tick(); c.Observe(s); }
+        Assert.All(s.Controller.Vessels, v => Assert.Equal(VesselMode.Physics, v.Mode)); double radius = s.Vessel.ParentRelativeState(s.Clock.CurrentSeconds).Position.Length;
+        Assert.Equal(FlightOutcome.LeftInOrbit, c.PreviewEnd(s).Outcome);
+        c.EndFlight(s); for (int i = 0; i < 4; i++) c.AdvanceTime(Day / 2);
+        Assert.Contains("seen.visitor-gone", c.State.Flags.Keys); s = Fly(c, "Next", LaunchKind.Pad); Assert.Equal(["Balcony", "Next", "Parked"], s.Controller.Vessels.Select(v => v.Name).Order());
+        foreach (var v in s.Controller.Vessels.Where(v => v.Name != "Next")) { Assert.Equal(VesselMode.Rails, v.Mode); Assert.InRange(v.Orbit.PeriapsisRadius, radius * .98, radius * 1.02); Assert.InRange(v.Orbit.Eccentricity, 0, .02); }
+    }
 }
