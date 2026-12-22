@@ -3611,9 +3611,8 @@ tree there and gives each half its old root and name back.
   of the closing speed as seen from the middle of the two.
 - **Warp.** Craft that could touch are both integrated tick by tick. How long they surely cannot
   is bounded from distance, closing speed and the tide between them, halved, and warp steps down
-  1000, 100, 10 as that runs out. Not covered: crossing at more than about 500 m/s above 1000x,
-  which goes unnoticed as it did before. Debris never touches debris, and stages that have just
-  parted ignore each other until 20 m apart.
+  1000, 100, 10 as that runs out. Above 100x their orbits are searched instead (§81). Debris never
+  touches debris, and stages that have just parted ignore each other until 20 m apart.
 
 ## §78 — Meeting another craft (2026-12-22)
 
@@ -3658,3 +3657,16 @@ Over an airless world that never ended. A craft parked 9 km above Luna (physics 
 - For Luna the floor is 7,000 m against 12,000 m, the highest of 100,000 sampled points being 2,850 m. The bound is generous and costs only
   that an orbit between the real summits and the bound is integrated, as all of them were.
 - 900 days with two craft at 9 km: same periapsis to the metre, no limit on warp (`LowOrbitTests`). Older saves come home in the first tick they coast.
+
+## §81 — Craft that cross each other's path at high warp (2026-12-22)
+
+Looking along a straight line for at most 100 s missed whatever crossed faster than about 500 m/s above 1000x, where a tick is 20 s to 20,000 s.
+
+- **Search.** `Crossing.Next` walks both conics from now to the end of the coming tick plus 70 s and never steps further than the two surely need to
+  close the gap. Three bounds hold, and the longest counts: the gap over the sum of both speeds at periapsis; the gap under the present closing speed
+  and both pulls at periapsis, mu/rp^2 each; and, closer than 0.2 rp, growth under the tide alone, at most 2 mu/r^3 per metre between them.
+- **Reach** is both hulls' reach plus 1 m. Orbits whose radii do not overlap are dismissed at once. After 5,000 steps the two count as close.
+- **What follows.** Crossing at more than 30 m/s: the clock slows so as to stop 60 to 65 s before, at 1x, and says who, when and how fast, once for each
+  crossing. Slower ones go on as in §77. Debris above 10x stays out of it, as do worlds that pull each other about (n-body windows).
+- 300 random pairs made to meet up to 20,000 s ahead: all found, none late. 24 near misses against a scan every 0.01 s: same answer, moments within 0.02 s.
+  About 20 us for each other craft in a tick of 20,000 s (`CrossingTests`).

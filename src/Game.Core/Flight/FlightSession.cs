@@ -143,11 +143,13 @@ public sealed partial class FlightSession
         bool thrusting = Active.Loadout.ThrustAt(Controls.Throttle, PressureAtm(Vessel)) > 0;
         bool steering = Vessel.Mode != VesselMode.Landed && RequestedWarp <= PhysicsWarpLimit && Operable && (Controls.HasRotationInput || Translating || NeedsPointing());
         bool close = thrusting || steering || (Vessel.Mode == VesselMode.Landed && !Active.Settled);
-        long room = Room(RequestedWarp); close |= room < Notice / TickSeconds;
+        long ahead = close ? long.MaxValue : LookAhead(RequestedWarp), room = Room(RequestedWarp); close |= room < Notice / TickSeconds;
         if (!close && Vessel.Mode == VesselMode.Physics) close = RequestedWarp == 1 || !TryReturnToRails();
         if (!close)
         {
             SetIgnited(false); Quiet(Active);
+            // The warning itself is given when it is due; on the way there the clock only slows down.
+            if (RequestedWarp > ahead) { RequestedWarp = WarpSteps.Last(w => w <= ahead); if (WarpTarget is not null) _autoWarp = RequestedWarp; }
             if (RequestedWarp > room) HoldWarp(WarpSteps.Last(w => w <= room), $"this close to {_beside}");
             long coasted = Controller.Advance(ClearTheWay(RequestedWarp));
             Coast(coasted);

@@ -43,8 +43,42 @@ public sealed partial class FlightSession
         double soonest = double.PositiveInfinity;
         foreach (var other in _crafts)
         {
-            if (other == Active || (other.IsDebris && wanted > PhysicsWarpLimit)) continue; double seconds = TimeApart(Active, other, wanted * TickSeconds);
+            if (other == Active || (other.IsDebris && wanted > PhysicsWarpLimit)) continue;
+            double seconds = wanted > FollowedWarp && _ahead.TryGetValue(other.VesselName, out double at)
+                ? Math.Max(0, at - Clock.CurrentSeconds) / 2 : TimeApart(Active, other, wanted * TickSeconds);
             if (seconds < soonest) { soonest = seconds; _beside = other.VesselName; }
+        }
+        return soonest * 50 < long.MaxValue / 2 ? (long)(soonest * 50) : long.MaxValue;
+    }
+
+    /// <summary>Up to this warp a tick is short enough to see another craft coming by looking; above it their orbits have to tell.</summary>
+    private const long FollowedWarp = 100;
+    /// <summary>The clock stops this many seconds before another craft crosses the path at more than the speed after it, m/s.</summary>
+    private const double Warning = 60, Hurry = 30;
+    /// <summary>When the others next come within reach, clock seconds; infinite if not soon. Only for those whose way is known.</summary>
+    private readonly Dictionary<string, double> _ahead = [];
+    private (string Craft, double At) _told = ("", double.NaN);
+
+    /// <summary>Looks along the orbits for craft about to cross the path of the active one. Returns the ticks that may go by before a warning is due,
+    /// and gives the warning when it is: once for each crossing, with time left to get out of the way.</summary>
+    private long LookAhead(long wanted)
+    {
+        _ahead.Clear(); double now = Clock.CurrentSeconds, soonest = double.PositiveInfinity, until = now + wanted * TickSeconds + Warning + 2 * Notice;
+        if (_crafts.Count < 2 || Bodies.NBodyWindows.Count > 0 || wanted == 1 && Clock.TickCount % 50 != 0) return long.MaxValue;
+        if (Crossing.Of(Vessel, now) is not { } own) return long.MaxValue;
+        foreach (var other in _crafts)
+        {
+            if (other == Active || other.Vessel.Parent != Vessel.Parent || other.IsDebris && wanted > PhysicsWarpLimit) continue;
+            if (CompanyOf(Active, other) is { } c && (c.PortA is not null || !Apart(Active, other, c.Clearance))) continue;
+            if (other.Vessel.Mode == VesselMode.Landed && Vessel.Mode == VesselMode.Landed || Crossing.Of(other.Vessel, now) is not { } its) continue;
+            var next = Crossing.Next(own, its, Vessel.Parent.GravitationalParameter, RoomBetween(Active, other) + 1, now, until);
+            string name = other.VesselName; _ahead[name] = next?.At ?? double.PositiveInfinity;
+            if (next is not { } meeting || meeting.Speed < Hurry || _told.Craft == name && Math.Abs(meeting.At - _told.At) < 1) continue;
+            double left = meeting.At - now; if (left > Warning + Notice) { soonest = Math.Min(soonest, left - Warning); continue; }
+            _told = (name, meeting.At); RequestedWarp = 1;
+            Raise(FlightEventKind.Message, Active.VesselName,
+                $"{name} crosses your path in {left:0} s at {meeting.Speed:N0} m/s. Speed up or slow down a little and it will miss", left, name);
+            return 1;
         }
         return soonest * 50 < long.MaxValue / 2 ? (long)(soonest * 50) : long.MaxValue;
     }
