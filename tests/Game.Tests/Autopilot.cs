@@ -9,7 +9,7 @@ using Game.Craft;
 namespace Game.Tests;
 
 /// <summary>Flies through what a player has: throttle, stick, SAS and the stage key. Nothing here touches the simulation directly.</summary>
-internal sealed class Autopilot(FlightSession flight)
+internal sealed partial class Autopilot(FlightSession flight)
 {
     internal double MaxStress, MaxHeat, MaxG, MaxQ, MaxAltitude;
     internal Action<FlightTelemetry>? Watch;
@@ -52,7 +52,7 @@ internal sealed class Autopilot(FlightSession flight)
         for (int i = 0; i < 40 * 60 * 50 && !Dead; i++)
         {
             var orbit = T.Orbit; double alt = T.AltitudeDatum, apoapsis = orbit?.ApoapsisAltitude ?? 0;
-            if (orbit is { } done && done.PeriapsisAltitude > 71000) { flight.Controls.Throttle = 0; Release(); return true; }
+            if (orbit is { } done && done.PeriapsisAltitude > Math.Max(71000, altitude - 14000)) { flight.Controls.Throttle = 0; Release(); return true; }
             if (!coasting && apoapsis > altitude) coasting = true;
             if (!coasting)
             {
