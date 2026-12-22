@@ -104,6 +104,18 @@ public sealed class CampaignUniverseTests
         return c;
     }
 
+    /// <summary>The Visitor waits until Luna stands where it wants her, which takes up to one of her months. The calendar used to name a day in the middle of
+    /// that, so in every second career whoever waited for the date woke up when it was over.</summary>
+    [Theory] [InlineData(0)] [InlineData(2.2)] [InlineData(4.4)]
+    public void TheVisitorNeverComesBeforeTheDateInTheCalendar(double later)
+    {
+        var c = Campaign.New(Content, 3); c.State.Funds = 1e7; c.State.Act = 4; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+        c.Played("first-hop", "first-light", "what-to-say", "past-the-last-light", "somewhere-to-put-the-kettle"); c.EndFlight(Fly(c, "Parked", LaunchKind.Orbit)); c.AdvanceTime(later * Day);
+        c.Played("first-sight"); c.Choose("the-last-window", "empty-the-hut"); double due = c.Agenda.Single(a => a.Text.StartsWith("The Visitor")).AtSeconds;
+        c.AdvanceTime(due - c.State.TimeSeconds); Assert.DoesNotContain("seen.visitor-passes", c.State.Flags.Keys);
+        c.AdvanceTime(9 * Day); Assert.Contains("seen.visitor-gone", c.State.Flags.Keys);
+    }
+
     /// <summary>Nobody waits for a day in one piece. Parked craft used to be integrated fifty times a second when a wait began inside the encounter.</summary>
     [Fact]
     public void AnEncounterCanBeWaitedOutInPieces()

@@ -15,11 +15,11 @@
     "id": "the-last-window", "title": "The Last Window", "kind": "Story", "act": 4, "order": 20, "giver": "okafor", "autoAccept": true,
     "requires": { "missions": ["first-sight", "somewhere-to-put-the-kettle"] },
     "clock": "visitor", "deadlineDays": 60,
-    "onAccept": [ { "type": "startEventsNow", "id": "visitor" }, { "type": "markDate", "id": "passage", "name": "The Visitor passes", "amount": 837 } ],
+    "onAccept": [ { "type": "startEventsNow", "id": "visitor" }, { "type": "markDate", "id": "passage", "name": "The Visitor is due", "amount": 832 } ],
     "onFail": [ { "type": "setFlag", "name": "last-window", "value": "crew" }, { "type": "setFlag", "name": "let-it-happen" }, { "type": "unlockMission", "id": "three-seats" }, { "type": "unlockMission", "id": "on-paper" } ],
     "summary": "Luna has two years. Decide what they are for.",
     "briefing": [
-      "Here is where we are. In 837 days the Visitor passes between us and Luna. It will miss us. It will go by Luna at a thousand kilometres, and at that distance a moon does what Morsel did.",
+      "Here is where we are. In 832 days, or within the week after, the Visitor passes between us and Luna. Dr. Halloran apologises for the week. It will miss us. It will go by Luna at a thousand kilometres, and at that distance a moon does what Morsel did.",
       "There are three people in the hut. There is one pad, one workshop and one budget, and there are three things a sensible person might do with them. They will not fit in the same two years; I have tried it with different colours of chalk.",
       "I have asked for one page from each side. I have a view of my own and it is one of the pages. You have sixty days. After that something will still be decided, but the calendar will have done it."
     ],
@@ -134,7 +134,7 @@
       { "type": "land", "body": "Luna", "place": { "name": "the Heel", "latitude": 0, "longitude": 90, "radius": 45000 } }
     ],
     "onComplete": [
-      { "type": "setFlag", "name": "push", "value": "late" }, { "type": "setFlag", "name": "push", "value": "early", "when": { "min": { "until.passage": 180 } } },
+      { "type": "setFlag", "name": "push", "value": "late" }, { "type": "setFlag", "name": "push", "value": "early", "when": { "min": { "until.passage": 175 } } },
       { "type": "cancelMission", "id": "the-other-arm" }, { "type": "setFlag", "name": "luna-pushed" }, { "type": "setFlag", "name": "window-flown" } ],
     "onFail": [ { "type": "setFlag", "name": "window-flown" }, { "type": "cancelMission", "id": "the-other-arm" } ],
     "estimate": { "deltaV": 6700, "crew": 1, "hint": "An engineer, a seat to come home in, and the same descent as before. Leave for Luna with five days in hand." }
@@ -224,7 +224,7 @@
     ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-met" }, { "type": "setFlag", "name": "window-flown" } ],
     "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
-    "estimate": { "deltaV": 5500, "hint": "The stock craft Long Letter has the legs for it. It goes by at ten kilometres a second, so come in at low warp with the science panel (B) already open." }
+    "estimate": { "deltaV": 5500, "hint": "The planner only does worlds that stay where they are, so place this burn by hand. The stock craft Long Letter has the legs for it. The Visitor goes by at ten kilometres a second, so come in at low warp with the science panel (B) already open." }
   },
 
   {
