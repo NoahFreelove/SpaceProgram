@@ -146,7 +146,7 @@ internal sealed partial class MapView(GameServices services)
             // Moons melt into their planet when far away; anything selected stays visible.
             if (!special && body.Parent is { } parent && view.TryProject(parent.AbsolutePosition(now), out var host) && (host - at).Length() < 16) continue;
             if (_solids.Any(s => s.Center != c && OrbitLines.Hidden(c, s.Center, s.Radius))) continue;
-            bool target = body.Name == session.Target; var color = target ? Theme.Target : body.Parent is null ? new Vector4(1, .87f, .55f, 1) : Theme.Text; if (radius is > 5 and < 600) Limb(canvas, view, c, body.Radius, Theme.Color(color, .16f)); if (radius < 5) canvas.Disc(at, body.Parent is null ? 5 : 3.5f, Theme.Color(color));
+            bool target = body.Name == session.Target; var color = target ? Theme.Target : body.Parent is null ? new Vector4(1, .87f, .55f, 1) : Theme.Text; if (radius is > 5 and < 600) Limb(canvas, view, c, body.Radius, Theme.Color(color, .16f)); if (Visuals.WorldEventVisuals.IsDark(body)) canvas.Ring(at, 7, Theme.Color(Theme.Danger), 1.6f); else if (radius < 5) canvas.Disc(at, body.Parent is null ? 5 : 3.5f, Theme.Color(color));
             if (target) Icons.Draw(canvas, Icon.Target, at, Math.Max(13, radius + 9), Theme.Color(Theme.Target), 1.6f);
             var orbit = body.Orbit; string detail = $"{Format.Distance((world - own).Length)} away" + (orbit is { } e ? $"\nPeriod {calendar.Duration(e.Period)}" : "") + (body.Atmosphere is null ? "" : "\nHas an atmosphere") + "\nDouble-click to focus";
             _marks.Add(new("body:" + body.Name, at, body.Name, detail, color, Object: body.Name)); if (radius < view.Size.Y) Tag(canvas, radius > 13 ? at + new Vector2(0, radius) : at, body.Name, color, radius > 13);

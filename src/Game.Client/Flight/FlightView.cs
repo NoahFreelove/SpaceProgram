@@ -20,15 +20,14 @@ internal sealed class FlightView(GameServices services) : IDisposable
     internal void Draw(FlightSession session, FlightCamera camera, double alpha, bool map)
     {
         double time = session.Clock.CurrentSeconds; var renderer = services.Renderer;
-        var sun = session.System.Root;
+        var sun = session.System.Root; _events.Watch(session); camera.Shake = map ? Vec3d.Zero : _events.Shake(session, camera.Position) * services.Settings.CameraShake;
         renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time, ExposureCeiling: map ? 1.6f : 12));
-        _events.Watch(session);
         foreach (var body in session.System.Bodies) if (!WorldEventVisuals.IsDark(body)) DrawBody(session, body, time);
         _events.Draw(session, camera, map);
         if (!map) _visuals.Draw(session, camera, alpha);
     }
     /// <summary>Call after each simulation tick so effects keep pace.</summary>
-    internal void Tick(FlightSession session) => _visuals.Update(session);
+    internal void Tick(FlightSession session) { _visuals.Update(session); _events.Watch(session); _events.Listen(session); }
     internal void Finish() => services.Renderer.EndFrame();
 
     /// <summary>Craft centre of mass for rendering: interpolated between ticks while integrating.</summary>

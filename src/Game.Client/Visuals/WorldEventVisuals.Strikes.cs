@@ -114,42 +114,44 @@ internal sealed partial class WorldEventVisuals
     // ---- before it arrives -------------------------------------------------
 
     /// <summary>How long before it lands a rock can first be made out as a point of light.</summary>
-    private const double Foreshadow = 3.2 * 21600;
+    internal const double Foreshadow = 3.2 * 21600;
 
     /// <summary>Brightness of an approaching rock against the stars. It brightens as the inverse square, softened so that it is there for days and not only for the last minutes.</summary>
-    internal static double ApproachBrightness(double rockRadius, double distance, double untilLanding) => Math.Min(14, .22 * Math.Pow(rockRadius / 56, .5) * Math.Pow(1.2e8 / Math.Max(1e5, distance), .62)) * Smooth((Foreshadow - untilLanding) / 30000);
+    internal static double ApproachBrightness(double rockRadius, double distance, double untilLanding) => Math.Min(9, .75 * Math.Pow(rockRadius / 56, .5) * Math.Pow(1.2e8 / Math.Max(1e5, distance), .62)) * Smooth((Foreshadow - untilLanding) / 30000);
 
     private void DrawRockOf(Strike s, double now)
     {
         var state = OrbitalMechanics.ToStateVectors(s.Path, now); Vec3d at = s.Body.AbsolutePosition(now) + state.Position; double distance = (at - _eye).Length;
         services.Renderer.DrawRock(new(at, QuatD.FromAxisAngle(new Vec3d(.3, .9, s.Seed).Normalized(), now * .21), s.RockRadius, s.Seed));
-        // In the planet's shadow it is as dark as everything else.
-        Vec3d toSun = (_sun - at).Normalized(), centre = s.Body.AbsolutePosition(now) - at; double along = Vec3d.Dot(centre, toSun); if (along > 0 && (centre - toSun * along).Length < s.Body.Radius) return;
-        double glint = ApproachBrightness(s.RockRadius, distance, s.Landing - now) * (.9 + .1 * Math.Sin(now * .21)); if (glint > .01) services.Renderer.DrawSprite(new(at, (float)s.RockRadius, new Vector4(1, .95f, .88f, 1) * (float)glint, 1.5f, 0, SpriteShape.Soft), SpriteBlend.Additive);
-        if (glint > 1) services.Renderer.DrawSprite(new(at, (float)s.RockRadius, new Vector4(1, .93f, .84f, 1) * (float)(glint * .05), (float)(5 + glint), 0, SpriteShape.Flare), SpriteBlend.Additive);
+        // In the planet's shadow only what the air bends around the limb still reaches it, as in an eclipse of a moon.
+        Vec3d toSun = (_sun - at).Normalized(), centre = s.Body.AbsolutePosition(now) - at; double along = Vec3d.Dot(centre, toSun), lit = along > 0 && (centre - toSun * along).Length < s.Body.Radius ? .35 : 1;
+        double glint = lit * ApproachBrightness(s.RockRadius, distance, s.Landing - now) * (.9 + .1 * Math.Sin(now * .21)); if (glint > .01) services.Renderer.DrawSprite(new(at, (float)s.RockRadius, new Vector4(1, .95f, .88f, 1) * (float)glint, 2.6f, 0, SpriteShape.Soft), SpriteBlend.Additive);
+        if (glint > 1) services.Renderer.DrawSprite(new(at, (float)s.RockRadius, new Vector4(1, .93f, .84f, 1) * (float)(glint * .07), (float)(8 + 2.2 * glint), 0, SpriteShape.Flare), SpriteBlend.Additive);
     }
 
     // ---- meteors -----------------------------------------------------------
 
     /// <summary>Meteors a second in one place's sky: a few each night, and showers while a swarm is about.</summary>
-    internal static double MeteorRate(double daysToSwarm) => .035 + .75 * Math.Exp(-daysToSwarm * daysToSwarm / 1.4);
+    internal static double MeteorRate(double daysToSwarm) => .05 + 4.5 * Math.Exp(-daysToSwarm * daysToSwarm / 1.4);
+
+    private const int MeteorSlots = 6;
 
     private void DrawMeteors(double now)
     {
         CelestialBody? home = null; double nearest = double.MaxValue; foreach (var b in _chronicle.Bodies) if (b.Atmosphere is not null) { double h = (_eye - b.AbsolutePosition(now)).Length - b.Radius; if (h < b.Radius * .6 && h < nearest) { nearest = h; home = b; } }
         if (home?.Atmosphere is not { } air) return;
         Vec3d centre = home.AbsolutePosition(now), up = (_eye - centre).Normalized(), sun = (_sun - centre).Normalized(); if (Vec3d.Dot(up, sun) > -.09) return;
-        double days = 99; Vec3d radiant = Vec3d.Zero; foreach (var s in _chronicle.Strikes) if (s.Mass > 1e10 && Math.Abs(s.Landing - now) / 21600 is var d && d < days) { days = d; radiant = OrbitalMechanics.ToStateVectors(s.Path, s.Spawned).Velocity.Normalized(); }
+        double days = 99; Vec3d radiant = Vec3d.Zero; foreach (var s in _chronicle.Strikes) if (s.Mass > 1e8 && Math.Abs(s.Landing - now) / 21600 is var d && d < days) { days = d; radiant = OrbitalMechanics.ToStateVectors(s.Path, s.Spawned).Velocity.Normalized(); }
         double rate = MeteorRate(days); long second = (long)Math.Floor(now);
-        for (long k = second - 1; k <= second; k++) for (int j = 0; j < 2; j++)
+        for (long k = second - 1; k <= second; k++) for (int j = 0; j < MeteorSlots; j++)
         {
             // Each slot of a second either holds a meteor or does not, whoever asks and whenever.
-            int key = unchecked((int)(k * 7349 + j * 911)); if (Hash(key) * 2 > rate) continue;
+            int key = unchecked((int)(k * 7349 + j * 911)); if (Hash(key) * MeteorSlots > rate) continue;
             double born = k + Hash(key + 1), life = .35 + .9 * Hash(key + 2), x = (now - born) / life; if (x is < 0 or > 1.35) continue;
-            Vec3d side = Vec3d.Cross(up, Math.Abs(up.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized(), other = Vec3d.Cross(up, side); double turn = Hash(key + 3) * 2 * Math.PI, away = 20000 + 210000 * Math.Sqrt(Hash(key + 4)); double top = home.Radius + air.ScaleHeight * (9.5 + 2 * Hash(key + 5));
+            Vec3d side = Vec3d.Cross(up, Math.Abs(up.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized(), other = Vec3d.Cross(up, side); double turn = Hash(key + 3) * 2 * Math.PI, away = 15000 + 170000 * Math.Sqrt(Hash(key + 4)); double top = home.Radius + air.ScaleHeight * (9.5 + 2 * Hash(key + 5));
             Vec3d start = ((up * home.Radius) + (side * Math.Cos(turn) + other * Math.Sin(turn)) * away).Normalized() * top, aim = days < 3 && Hash(key + 6) < .85 ? radiant : (side * Math.Cos(turn * 7) + other * Math.Sin(turn * 7) - up * .7).Normalized(); if (Vec3d.Dot(aim, start) > 0) aim -= start.Normalized() * (Vec3d.Dot(aim, start.Normalized()) * 1.4);
-            double speed = 24000 + 16000 * Hash(key + 7), bright = 1.3 + 9 * Math.Pow(Hash(key + 8), 6), glow = Math.Sin(Math.PI * Math.Min(1, x)) * bright; Vec3d head = centre + start + aim * (speed * Math.Min(x, 1) * life), tail = centre + start + aim * (speed * Math.Max(0, x - .35) * life);
-            services.Renderer.DrawStreak(head, tail, 14, new Vector4(.80f, .95f, 1, 1) * (float)glow); if (x < 1) services.Renderer.DrawSprite(new(head, 40, new Vector4(1, .97f, .90f, 1) * (float)(glow * 1.5), 1.2f, 0, SpriteShape.Soft), SpriteBlend.Additive);
+            double speed = 24000 + 16000 * Hash(key + 7), bright = 1.3 + 9 * Math.Pow(Hash(key + 8), 6), glow = Math.Sin(Math.PI * Math.Min(1, x)) * bright; Vec3d head = centre + start + aim * (speed * Math.Min(x, 1) * life), tail = centre + start + aim * (speed * Math.Max(0, x - .55) * life);
+            services.Renderer.DrawStreak(head, tail, 45, new Vector4(.80f, .95f, 1, 1) * (float)(glow * 1.6)); if (x < 1) services.Renderer.DrawSprite(new(head, 40, new Vector4(1, .97f, .90f, 1) * (float)(glow * 1.5), 1.2f, 0, SpriteShape.Soft), SpriteBlend.Additive);
         }
     }
 

@@ -33,6 +33,8 @@ internal sealed partial class FlightHud(GameServices services)
 
     /// <summary>Set while the map's burn editor is open; it shows the same numbers as the burn strip.</summary>
     internal bool Planning { get; set; }
+    /// <summary>Room something else needs at the top centre; toasts move down by it.</summary>
+    internal float TopInset { get; set; }
 
     /// <summary>Queues dialogue. Lines play one after another and never cover the instruments.</summary>
     internal void Say(CommsMessage message) => _comms.Enqueue(message);
@@ -63,7 +65,7 @@ internal sealed partial class FlightHud(GameServices services)
         DrawObjectives(new(_screen.X - Margin, map ? Margin : DrawResources(session, t) + 10));
         DrawStages(session, t); float top = DrawOrbit(session, t); if (map) MapPanelsBottom = top;
         float ball = DrawCluster(session, t, target, map); float y = DrawBurn(session, new(_screen.X / 2, ball - 12)); y = DrawAlerts(session, t, new(_screen.X / 2, y)); DrawHint(session, new(_screen.X / 2, y));
-        _toasts.Draw(Canvas.Foreground, new(_screen.X / 2, map ? 56 : 16), frameSeconds);
+        _toasts.Draw(Canvas.Foreground, new(_screen.X / 2, (map ? 56 : 16) + TopInset), frameSeconds);
     }
     /// <summary>Top edge of the orbit panel; the map stacks its own panels above it.</summary>
     internal float MapPanelsBottom { get; private set; } = 700;

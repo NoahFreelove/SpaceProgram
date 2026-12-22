@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using Engine.Core;
 using Engine.Sim;
@@ -42,6 +43,10 @@ internal sealed class Breakup
 /// or warping past the moment. It is only worked out again when an event changes state.</remarks>
 internal sealed class EventChronicle
 {
+    private static readonly ConditionalWeakTable<FlightSession, EventChronicle> All = [];
+    /// <summary>The one chronicle of a session, shared by everything that asks.</summary>
+    internal static EventChronicle Of(FlightSession session) => All.GetValue(session, static _ => new());
+
     private object? _source; private int _phase; private long _generation = -1;
     internal List<Strike> Strikes { get; } = [];
     internal List<Breakup> Breakups { get; } = [];
@@ -56,7 +61,7 @@ internal sealed class EventChronicle
         var events = session.Bodies.Events; if (events is null) { if (_source is not null || Strikes.Count + Breakups.Count > 0) { _source = null; Strikes.Clear(); Breakups.Clear(); } _generation = session.Bodies.Generation; return; }
         int phase = 17; var states = events.States; for (int i = 0; i < states.Count; i++) phase = HashCode.Combine(phase, (int)states[i].Phase, states[i].FinishedTick?.Ticks ?? -1);
         if (ReferenceEquals(_source, events.Scenario) && phase == _phase && _generation == session.Bodies.Generation) return;
-        _source = events.Scenario; _phase = phase; _generation = session.Bodies.Generation; Strikes.Clear(); Breakups.Clear(); 
+        _source = events.Scenario; _phase = phase; _generation = session.Bodies.Generation; Strikes.Clear(); Breakups.Clear();
         using var document = JsonDocument.Parse(events.Scenario.DefinitionJson); int index = 0;
         foreach (var e in document.RootElement.GetProperty("events").EnumerateArray())
         {

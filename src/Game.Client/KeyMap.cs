@@ -11,7 +11,7 @@ internal enum GameAction
     PitchDown, PitchUp, YawLeft, YawRight, RollLeft, RollRight, ThrottleUp, ThrottleDown, ThrottleFull, ThrottleCut, Stage,
     ToggleSas, ToggleRcs, ToggleGear, ToggleLights, ToggleBrakes, CycleSpeedFrame,
     TranslateForward, TranslateBack, TranslateUp, TranslateDown, TranslateLeft, TranslateRight,
-    ToggleMap, NextFocus, WarpUp, WarpDown, WarpStop, Pause, QuickSave, QuickLoad, ToggleHud, Help, Fullscreen,
+    ToggleMap, NextFocus, WarpUp, WarpDown, WarpStop, Pause, QuickSave, QuickLoad, ToggleHud, Help, Fullscreen, WatchEvent,
 }
 
 /// <param name="Group">Heading in the settings and help screens.</param>
@@ -34,7 +34,7 @@ internal sealed class KeyMap
         new(GameAction.TranslateForward, "Thrusters", "Move forward", Key.H), new(GameAction.TranslateBack, "Thrusters", "Move back", Key.N), new(GameAction.TranslateUp, "Thrusters", "Move up", Key.I),
         new(GameAction.TranslateDown, "Thrusters", "Move down", Key.K), new(GameAction.TranslateLeft, "Thrusters", "Move left", Key.J), new(GameAction.TranslateRight, "Thrusters", "Move right", Key.L),
         new(GameAction.ToggleMap, "Map and time", "Map", Key.M), new(GameAction.NextFocus, "Map and time", "Focus next object", Key.Tab), new(GameAction.WarpUp, "Map and time", "Warp faster", Key.Period),
-        new(GameAction.WarpDown, "Map and time", "Warp slower", Key.Comma), new(GameAction.WarpStop, "Map and time", "Stop warp", Key.Slash), new(GameAction.Pause, "Map and time", "Pause time", Key.P),
+        new(GameAction.WarpDown, "Map and time", "Warp slower", Key.Comma), new(GameAction.WarpStop, "Map and time", "Stop warp", Key.Slash), new(GameAction.WatchEvent, "Map and time", "Watch the current event", Key.O), new(GameAction.Pause, "Map and time", "Pause time", Key.P),
         new(GameAction.QuickSave, "Game", "Quicksave", Key.F5), new(GameAction.QuickLoad, "Game", "Quickload", Key.F9), new(GameAction.Help, "Game", "Controls help", Key.F1),
         new(GameAction.ToggleHud, "Game", "Hide instruments", Key.F2), new(GameAction.Fullscreen, "Game", "Fullscreen", Key.F11),
     ];

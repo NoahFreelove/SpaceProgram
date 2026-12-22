@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Game.Client.Visuals;
+using Game.Core.Flight;
+using Game.Rendering;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>The rules behind what universe events look like, and that the pictures agree with the simulation.</summary>
+public class EventVisualTests
+{
+    /// <summary>Deflection for a horizon of 1. Reference values computed offline with a stdlib Python script: the Schwarzschild orbit integral
+    /// 2 ∫ du / sqrt(1/b² - u² + u³) - π from 0 to its root u1, with u = u1 - t² to remove the end singularity, midpoint rule, 20000 steps.</summary>
+    [Theory]
+    [InlineData(.025, .0195226)]
+    [InlineData(.175, .1499629)]
+    [InlineData(.325, .3102630)]
+    [InlineData(.475, .5162719)]
+    [InlineData(.625, .8005232)]
+    [InlineData(.775, 1.2482990)]
+    [InlineData(.925, 2.2619906)]
+    public void Light_bends_as_general_relativity_says(double criticalOverImpact, double expected) =>
+        Assert.InRange(Lensing.Deflection(Lensing.CriticalImpact / criticalOverImpact), expected - 1e-3, expected + 1e-3);
+
+    [Fact]
+    public void The_visitor_reads_from_terra_long_before_it_is_resolved()
+    {
+        double horizon = Lensing.HorizonRadius(2e12), distance = 1.2e7; Assert.InRange(horizon, 79e3, 81e3);
+        Assert.InRange(Lensing.EinsteinAngle(horizon, distance) / Lensing.ShadowAngle(horizon, distance), 5, 9);
+        Assert.True(Lensing.EinsteinAngle(horizon, 1e9) > 4 * Math.PI / 3 / 900);   // wider than four pixels from 80 lunar distances
+    }
+
+    [Fact]
+    public void Blast_front_is_continuous_and_arrival_is_its_inverse()
+    {
+        const double energy = 4e16, density = 1.225; double before = 0;
+        for (double t = .01; t < 400; t *= 1.13)
+        {
+            double r = EventPhysics.ShockRadius(energy, density, t); Assert.True(r > before); before = r;
+            Assert.InRange(EventPhysics.ShockArrival(energy, density, r) / t, .999, 1.001);
+        }
+        Assert.InRange(EventPhysics.ShockArrival(energy, density, 56000), 120, 165);   // the Cape hears first light minutes after it sees it
+    }
+
+    [Fact]
+    public void Ground_wave_shakes_first_and_only_those_on_the_ground()
+    {
+        const double energy = 4e16, far = 56000; double arrival = far / EventPhysics.GroundWaveSpeed, blast = EventPhysics.ShockArrival(energy, 1.225, far);
+        Assert.Equal(0, EventPhysics.Tremble(energy, 1.225, far, arrival - .1, true)); Assert.True(EventPhysics.Tremble(energy, 1.225, far, arrival + 1, true) > .1);
+        Assert.Equal(0, EventPhysics.Tremble(energy, 1.225, far, arrival + 1, false)); Assert.True(EventPhysics.Tremble(energy, 1.225, far, blast + .1, false) > .5);
+        Assert.True(EventPhysics.Tremble(energy, 0, far, blast + .1, true) < .01);
+    }
+
+    [Fact]
+    public void Melt_cools_by_the_fourth_power_law()
+    {
+        Assert.Equal(1900, EventPhysics.CoolingMelt(0), 6); double Rate(double t) => (EventPhysics.CoolingMelt(t) - EventPhysics.CoolingMelt(t + .01)) / .01;
+        Assert.Equal(Math.Pow(EventPhysics.CoolingMelt(50) / EventPhysics.CoolingMelt(500), 4), Rate(50) / Rate(500), 2);
+    }
+
+    [Fact]
+    public void Ejecta_follow_the_parabola_to_their_range()
+    {
+        const double range = 9000, g = .981; double flight = 2 * Math.Sqrt(range * g) * Math.Sqrt(.5) / g;
+        Assert.Equal(range / 4, EventPhysics.EjectaHeight(range, g, flight / 2), 6); Assert.InRange(EventPhysics.EjectaHeight(range, g, flight), 0, 1e-6);
+    }
+
+    [Fact]
+    public void Fragments_stream_from_the_moon_onto_their_true_orbits()
+    {
+        double lead = EventPhysics.Lead(2, 5.5, inside: true); Assert.InRange(lead, 0, 2 * Math.PI); Assert.InRange(EventPhysics.Lead(2, 5.5, inside: false), -2 * Math.PI, 0);
+        var (angle, radius) = EventPhysics.Stream(2, lead, 6e6, 1.2e7, 0, 9000); Assert.Equal(5.5, (angle + 2 * Math.PI) % (2 * Math.PI), 9); Assert.Equal(1.2e7, radius);
+        (angle, radius) = EventPhysics.Stream(2, lead, 6e6, 1.2e7, 40 * 9000, 9000); Assert.InRange(angle - 2, -1e-4, 1e-4); Assert.InRange(radius, 6e6, 6e6 + 10);
+        // No step anywhere on the way: from one second to the next nothing moves further than orbital speed allows.
+        for (double t = 0; t < 90000; t += 500) Assert.InRange(Math.Abs(EventPhysics.Stream(2, lead, 6e6, 1.2e7, t + 1, 9000).Radius - EventPhysics.Stream(2, lead, 6e6, 1.2e7, t, 9000).Radius), 0, 1100);
+    }
+
+    [Fact]
+    public void Dust_shears_into_a_ring()
+    {
+        double early = EventPhysics.ShearedSpread(.01, .015, 1e-4, 0), late = EventPhysics.ShearedSpread(.01, .015, 1e-4, 3e6);
+        Assert.Equal(0, EventPhysics.Settled(early)); Assert.Equal(1, EventPhysics.Settled(late));
+    }
+
+    [Fact]
+    public void Quick_orbits_match_the_simulation()
+    {
+        foreach (var (e, i, m) in new[] { (.001, .002, .3), (.19, .099, 4.0), (.12, .05, 2.9) })
+        {
+            var orbit = new OrbitalElements(7.1e6, e, i, 1.1, 2.2, m, 5000, 3.5316e12); var track = new WorldEventVisuals.Track(orbit);
+            for (double t = 5000; t < 4e6; t += 123456) Assert.InRange((track.At(t) - OrbitalMechanics.ToStateVectors(orbit, t).Position).Length, 0, 50);
+        }
+    }
+
+    [Fact]
+    public void Tides_do_their_damage_on_the_way_in_and_it_stays()
+    {
+        const double roche = 1.6e6; double before = 0;
+        for (double d = 4e6; d >= 1e6; d -= 1e5) { double now = WorldEventVisuals.TidalDamage(d, 1e6, roche, -1); Assert.True(now >= before); before = now; }
+        Assert.Equal(0, WorldEventVisuals.TidalDamage(4e6, 1e6, roche, -100)); Assert.Equal(before, WorldEventVisuals.TidalDamage(1e6, 1e6, roche, 0), 9);
+        Assert.True(WorldEventVisuals.TidalDamage(5e6, 1e6, roche, 4000) > before);
+    }
+
+    [Theory]
+    [InlineData(0, "north")]
+    [InlineData(90, "east")]
+    [InlineData(-100, "west")]
+    [InlineData(-137, "south-west")]
+    [InlineData(359, "north")]
+    public void Compass_names_eight_points(double degrees, string expected) => Assert.Equal(expected, EventCamera.Compass(degrees * Math.PI / 180));
+
+    [Fact]
+    public void The_chronicle_foretells_what_the_simulation_then_does()
+    {
+        var flight = TestWorld.Flight(); flight.AddEvents("first-light"); var chronicle = EventChronicle.Of(flight); chronicle.Update(flight);
+        var strike = Assert.Single(chronicle.Strikes); Assert.False(strike.Landed); double due = strike.Landing; Vec3d site = strike.Site; Assert.InRange(due - strike.Spawned, 60, 200000);
+        Assert.Equal(EventView.Approach, EventCamera.Suggest(flight)?.View);
+        var kinds = new List<FlightEvent>(); flight.EventRaised += kinds.Add;
+        for (int i = 0; i < 4000000 && flight.System["Terra"].Craters.Count == 0; i++) { flight.RequestedWarp = flight.Controller.Vessels.Count > 1 ? 10 : 100000; flight.Tick(); }
+        chronicle.Update(flight); strike = Assert.Single(chronicle.Strikes); Assert.True(strike.Landed); Assert.InRange(strike.Landing - due, -3, 3); Assert.True(Vec3d.Dot(site, strike.Site) > Math.Cos(3000 / 6e5));
+        Assert.Equal(EventView.Impact, EventCamera.Suggest(flight)?.View);
+        // The news of it says where, so that it is heard from the right distance.
+        flight.Tick(); var heard = Assert.Single(kinds, e => e.Kind == FlightEventKind.BodyImpact); double now = flight.Clock.CurrentSeconds;
+        Assert.InRange((heard.Position!.Value - flight.Vessel.ParentRelativeState(now).Position).Length, 45000, 70000);
+        Assert.True(WorldEventVisuals.BoomArrival(strike, flight.Vessel) > strike.Landing);
+    }
+
+    [Fact]
+    public void Suggesting_a_view_costs_no_memory()
+    {
+        var flight = TestWorld.Flight(); flight.AddEvents("first-light"); for (int i = 0; i < 50; i++) EventCamera.Suggest(flight);
+        long before = GC.GetAllocatedBytesForCurrentThread(); for (int i = 0; i < 200; i++) EventCamera.Suggest(flight); Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 200 * 64);
+    }
+}

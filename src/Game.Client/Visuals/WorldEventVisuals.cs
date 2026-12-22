@@ -15,16 +15,18 @@ namespace Game.Client.Visuals;
 /// <see cref="EventPhysics"/> for how large, SceneRenderer.Events for how it is drawn.</remarks>
 internal sealed partial class WorldEventVisuals(GameServices services)
 {
-    private readonly EventChronicle _chronicle = new();
+    private EventChronicle _chronicle = new();
     private Vec3d _eye, _sun; private double _gasClock, _last = double.NaN;
-
-    internal EventChronicle Chronicle => _chronicle;
 
     /// <summary>A black hole of planetary mass is smaller than a pebble; it has no surface to draw.</summary>
     internal static bool IsDark(CelestialBody body) => body.Radius < 1;
 
     /// <summary>Catches up with the events. Call before anything else here each frame.</summary>
-    internal void Watch(FlightSession session) => _chronicle.Update(session);
+    internal void Watch(FlightSession session)
+    {
+        var chronicle = EventChronicle.Of(session); chronicle.Update(session); if (ReferenceEquals(chronicle, _chronicle)) return;
+        _chronicle = chronicle; _cloudGeneration = -1; _heardUntil = double.NaN; _boomOf = null;   // another flight was loaded
+    }
 
     /// <summary>Name of the moon a fragment came from, whose ground it still shows, or null.</summary>
     internal string? OriginOf(string fragment) { foreach (var b in _chronicle.Breakups) if (Array.IndexOf(b.Fragments, fragment) >= 0) return b.Moon; return null; }
@@ -45,6 +47,6 @@ internal sealed partial class WorldEventVisuals(GameServices services)
         // On the map it is a symbol first: its shadow never shrinks below a few pixels.
         if (map) horizon = Math.Max(horizon, distance * .0011 * 4.5 / Lensing.CriticalImpact);
         foreach (var body in _chronicle.Bodies) if (!IsDark(body) && body.Parent is not null) nearest = Math.Min(nearest, (body.AbsolutePosition(now) - at).Length - body.Radius);
-        double fed = Smooth((2.6e6 - nearest) / 2.2e6); services.Renderer.DrawDarkMass(new(at, horizon, new Vec3d(.35, .90, .25).Normalized(), (float)(.055 + .09 * fed), (float)(.55 * fed), _gasClock / 420));
+        double fed = Smooth((4.5e6 - nearest) / 3.6e6); services.Renderer.DrawDarkMass(new(at, horizon, new Vec3d(.35, .90, .25).Normalized(), (float)(.055 + .32 * fed), (float)(.55 * fed), _gasClock / 420));
     }
 }

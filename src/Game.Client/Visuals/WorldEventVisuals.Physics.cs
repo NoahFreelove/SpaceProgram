@@ -63,6 +63,16 @@ internal static class EventPhysics
         double z = Math.Max(1, distance) / Math.Cbrt(energy / KilotonJoules); return 6.9e4 * Math.Pow(z / 700, -1.35);
     }
 
+    /// <summary>How hard the ground and air shake an observer, 0..1 or a little more: the ground wave arrives first and rolls, the blast comes late and kicks.</summary>
+    internal static double Tremble(double energy, double airDensity, double distance, double age, bool grounded)
+    {
+        double shake = 0, wave = age - distance / GroundWaveSpeed;
+        if (grounded && wave > 0) shake += .38 * Math.Min(2, Math.Pow(Math.Cbrt(energy / 4e16) * 56000 / Math.Max(3000, distance), .8)) * Math.Min(1, wave / .5) * Math.Exp(-wave / 3.2);
+        if (airDensity < 1e-4) return shake; double blow = age - ShockArrival(energy, 1.225, distance);
+        if (blow > 0) shake += Math.Min(1.4, Math.Sqrt(Overpressure(energy, distance) * airDensity / 1.225 / 11000)) * Math.Min(1, blow / .04) * Math.Exp(-blow / 1.1);
+        return shake;
+    }
+
     /// <summary>Temperature in kelvin of melt open to the sky: the T⁴ law once the first skin has formed.</summary>
     internal static double CoolingMelt(double seconds, double start = 1900, double skin = 60) => start / Math.Cbrt(1 + Math.Max(0, seconds) / skin);
 
