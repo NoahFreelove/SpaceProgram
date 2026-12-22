@@ -100,15 +100,23 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
     public void TheFlightNeverWaitsForTheSearch()
     {
         var flight = Orbiting(); using var desk = new TripDesk(); desk.Go("Goliath"); desk.Update(flight); desk.Go("Veil"); // warmed up, and called off
-        double worst = 0, last = 0; int frames = 0; var watch = Stopwatch.StartNew();
-        do
+        // Other tests share the machine and the garbage collector, and either can stop this thread for a moment. A search that ran
+        // on this thread would stop it every time, for hundreds of milliseconds, so the best of three attempts tells them apart.
+        double best = double.MaxValue;
+        for (int attempt = 0; attempt < 3 && best > 8; attempt++)
         {
-            flight.Tick(); double before = watch.Elapsed.TotalMilliseconds; desk.Update(flight); worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds - before);
-            Assert.InRange(desk.Progress, last, 1); last = desk.Progress; frames++; Thread.Sleep(1);
+            if (attempt > 0) { desk.Go("Goliath"); desk.Update(flight); desk.Go("Veil"); }
+            double worst = 0, last = 0; int frames = 0; var watch = Stopwatch.StartNew();
+            do
+            {
+                flight.Tick(); double before = watch.Elapsed.TotalMilliseconds; desk.Update(flight); worst = Math.Max(worst, watch.Elapsed.TotalMilliseconds - before);
+                Assert.InRange(desk.Progress, last, 1); last = desk.Progress; frames++; Thread.Sleep(1);
+            }
+            while (desk.Searching && watch.Elapsed.TotalSeconds < 30);
+            output.WriteLine($"{watch.Elapsed.TotalMilliseconds:0} ms over {frames} frames, longest pause {worst:0.00} ms");
+            Assert.Equal("Veil", desk.Plan!.To); Assert.True(frames > 5); best = Math.Min(best, worst);
         }
-        while (desk.Searching && watch.Elapsed.TotalSeconds < 30);
-        output.WriteLine($"{watch.Elapsed.TotalMilliseconds:0} ms over {frames} frames, longest pause {worst:0.00} ms");
-        Assert.Equal("Veil", desk.Plan!.To); Assert.True(frames > 5); Assert.InRange(worst, 0, 8);
+        Assert.InRange(best, 0, 8);
     }
 
     [Fact]
