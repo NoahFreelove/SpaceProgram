@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
+using Engine.Core;
 using Engine.Sim;
 using Game.Core.Flight;
 using Game.Core.World;
@@ -43,6 +44,23 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
             Assert.Equal((body.SoiRadius, body.PhysicsAltitude, body.Radius, body.GravitationalParameter), (twin.SoiRadius, twin.PhysicsAltitude, twin.Radius, twin.GravitationalParameter));
             Assert.Equal(body.AbsoluteState(123456789.02), twin.AbsoluteState(123456789.02));
         }
+    }
+
+    /// <summary>Whoever has just been caught by a big planet is on a long orbit, and the straight line to the next moon may lead through the planet.</summary>
+    [Theory] [InlineData("Forge")] [InlineData("Morsel")]
+    public void NobodyIsSentThroughAPlanet(string moon)
+    {
+        var system = TestWorld.Content.Get<WorldDefinition>("systems", "sol").Build(); var goliath = system["Goliath"]; double air = goliath.PhysicsEntryRadius, dearest = 0;
+        for (int i = 0; i < 24; i++)
+        {
+            var clock = new SimClock(.02); if (i > 0) clock.Advance((long)(i * 7300 / .02)); double low = goliath.Radius + 1.02e6, high = goliath.Radius + 1.9e7;
+            var orbit = new OrbitalElements((low + high) / 2, (high - low) / (high + low), .06, 0, 0, i * 2.4 % (2 * Math.PI), 0, goliath.GravitationalParameter);
+            var plan = TripPlanner.Plan(new(system, clock, goliath, orbit, system["Terra"]), moon); Assert.Null(plan.Problem); if (plan.Burn is not { } burn) continue;
+            var s = OrbitalMechanics.ToStateVectors(orbit, burn.AtSeconds); var after = OrbitalMechanics.FromStateVectors(s.Position, s.Velocity + ManeuverFrame.ToInertial(burn.Node.DeltaVPnr, s), goliath.GravitationalParameter, burn.AtSeconds);
+            double toLow = OrbitalMechanics.Wrap2Pi(-after.MeanAnomalyAt(burn.AtSeconds)) / after.MeanMotion; dearest = Math.Max(dearest, burn.DeltaV);
+            Assert.False(after.PeriapsisRadius < air && burn.AtSeconds + toLow < burn.ArrivalSeconds, $"start {i}: {burn.DeltaV:0} m/s, down to {(after.PeriapsisRadius - goliath.Radius) / 1000:0} km");
+        }
+        output.WriteLine($"{moon}: {dearest:0} m/s at most"); Assert.InRange(dearest, 100, 1300);
     }
 
     [Fact]
