@@ -37,7 +37,7 @@ internal static partial class CaptureScenes
         {
             var flight = f.Session; flight.Plan.Add(new(flight.Clock.TickCount + 30000, new(180, 60, 0))); f.ToggleMap(); f.Map.SelectedNode = 0; f.Map.Frame(flight); f.Map.Camera.Pitch = .8; f.Map.Settle(5.2e6);
         }));
-        foreach (var scene in TripScenes()) yield return scene;
+        foreach (var scene in TripScenes()) yield return scene; foreach (var scene in MeetingScenes()) yield return scene;
         yield return new("map-card", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.Session.Plan.Add(LunarTransfer(f.Session)); f.ToggleMap(); f.Map.FocusOn(f.Session, "Luna"); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .6; f.Map.Settle(5e6); f.Map.Pick("0:1:Pe"); }));
         yield return new("map-hover", s => { s.Ui.ScriptedPointer = new(604, 470); return StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.ToggleMap(); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .8; f.Map.Settle(2.6e6); }); });
         // Rehearses the real gesture: click the orbit, pull the prograde handle, let go, then scroll it once.

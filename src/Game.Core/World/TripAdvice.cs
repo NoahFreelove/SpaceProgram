@@ -34,7 +34,8 @@ public static class TripAdvice
     public static (double PassBy, double OneWay, double Both) Needs(TripPlan plan, TripOption option)
     {
         ArgumentNullException.ThrowIfNull(plan); ArgumentNullException.ThrowIfNull(option);
-        double go = option.LeaveDeltaV + (plan.Step is TripStep.Leave or TripStep.Launch ? TripPlanner.Reserve : 0) + plan.AscentDeltaV;
+        // Between worlds something is kept back for steering; a meeting is close enough that the thrusters do that.
+        double reserve = plan.Meeting is null && plan.Step is (TripStep.Leave or TripStep.Launch) ? TripPlanner.Reserve : 0, go = option.LeaveDeltaV + reserve + plan.AscentDeltaV;
         double stop = go + (plan.Arrival == TripArrival.Air ? 0 : option.StopDeltaV); return (go, stop, stop + option.HomeDeltaV + (option.HomeDeltaV > 0 ? TripPlanner.Reserve : 0));
     }
 

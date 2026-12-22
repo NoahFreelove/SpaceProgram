@@ -184,14 +184,19 @@ internal sealed partial class MapView
             return;
         }
         var lines = mark.Detail.Split('\n').Where(l => !l.StartsWith("Double-click", StringComparison.Ordinal)).ToArray();
-        var size = new Vector2(224, 46 + lines.Length * 17 + 40); var screen = ImGui.GetIO().DisplaySize;
+        bool meet = mark.Object is { } it && session.Crafts.Any(c => c.VesselName == it && c != session.Active && !c.IsDebris);
+        var size = new Vector2(224, 46 + lines.Length * 17 + 40 + (meet ? 34 : 0)); var screen = ImGui.GetIO().DisplaySize;
         var min = mark.At + new Vector2(18, 16); if (min.X + size.X > screen.X - 320) min.X = mark.At.X - size.X - 18;
         min = Vector2.Clamp(min, new(10, 50), screen - size - new Vector2(10, 10));
         var canvas = Kit.BeginPanel("card", min, size); float x = min.X + 14, w = size.X - 28;
         canvas.Text(Fonts.Strong, new(x, min.Y + 14), Fonts.Strong.Fit(mark.Title, w), Theme.Color(mark.Color));
         for (int i = 0; i < lines.Length; i++) canvas.Text(Fonts.Small, new(x, min.Y + 37 + i * 17), lines[i], Theme.Color(Theme.Dim));
         float half = (w - 8) / 2; ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 40));
-        if (mark.Object is { } name) DrawObjectActions(session, name, new(x, min.Y + size.Y - 40), w);
+        if (mark.Object is { } name)
+        {
+            DrawObjectActions(session, name, new(x, min.Y + size.Y - (meet ? 74 : 40)), w);
+            if (meet) { ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 40)); if (Kit.Button("Plan how to meet it", new(w, 28), ButtonKind.Primary)) { TravelTo(session, name); _picked = null; } }
+        }
         else if (mark.Time is { } time)
         {
             if (Kit.Button("Warp here", new(half, 28), ButtonKind.Normal, time - now > 5)) { session.WarpTo(time); _picked = null; }

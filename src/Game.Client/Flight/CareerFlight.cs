@@ -29,6 +29,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
         screen.Hud.Programme = new("Science", DrawerHeight, DrawDrawer);
         screen.Hud.Commands = screen.Hud.Commands! with { Remove =
             name => screen.Hud.Notify($"Take the controls of {name} first. Then it can be brought home", Theme.Warning) };
+        screen.Hud.Hatch = new(() => Campaign.Berths(screen.Session), (id, to) => Campaign.CrewMoveProblem(screen.Session, id, to), (id, to) => Campaign.MoveCrew(screen.Session, id, to));
         career.Hear(); Speak(); Refresh();
     }
     public void Dispose() => _career.Noticed -= OnNotice;

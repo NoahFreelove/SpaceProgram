@@ -37,7 +37,13 @@ internal sealed partial class MapView : IDisposable
     /// <summary>Backs off until both ends of the trip are in the picture.</summary>
     private void ShowWay(FlightSession session, string name)
     {
-        var here = session.Vessel.Parent; var there = session.System.Bodies.FirstOrDefault(b => b.Name == name); if (there is null || there == here) return;
+        var here = session.Vessel.Parent; var there = session.System.Bodies.FirstOrDefault(b => b.Name == name);
+        if (there is null && session.Crafts.FirstOrDefault(c => c.VesselName == name) is { } craft && session.VesselOf(craft) is { Mode: Engine.Sim.VesselMode.Rails } vessel && vessel.Parent == here)
+        {
+            double wide = Math.Max(vessel.Orbit.ApoapsisRadius, session.Telemetry.Orbit is { } o && double.IsFinite(o.Elements.ApoapsisRadius) ? o.Elements.ApoapsisRadius : here.Radius);
+            FocusOn(session, here.Name); _goal = Math.Clamp(wide * 3.4, here.Radius * 3.2, 1e13); if (!_framed) { _framed = true; Camera.Distance = _goal; }
+        }
+        if (there is null || there == here) return;
         var line = new HashSet<CelestialBody>(); for (var b = here; b is not null; b = b.Parent) line.Add(b); var end = there; double reach = 0;
         for (var b = there; b is not null && !line.Contains(b); b = b.Parent) end = b; var centre = line.Contains(there) ? there : end.Parent!;
         for (var b = here; b is not null && b != centre; b = b.Parent) if (b.Parent == centre) reach = b.Orbit!.Value.SemiMajorAxis; if (end != centre) reach = Math.Max(reach, end.Orbit!.Value.ApoapsisRadius);
@@ -47,6 +53,7 @@ internal sealed partial class MapView : IDisposable
     private void DrawTrip(FlightSession session, FlightHud hud, double now)
     {
         if (_tripOf != session) { _tripOf = session; _desk.Go(null); _chosen = double.NaN; _choosing = true; _askedFrom = null; }
+        EndMeeting(session);
         // The view goes along: once a world takes hold, that is where the next step is flown.
         string around = session.Vessel.Parent.Name; if (_around is not null && _around != around && around == _desk.Destination) { FocusOn(session, around); _goal = session.Vessel.Parent.Radius * 9; } _around = around;
         if (hud.DrawerOpen) _tripOpen = false;
@@ -62,7 +69,7 @@ internal sealed partial class MapView : IDisposable
         float room = hud.MapSideBottom - TripTop, height = Math.Clamp(_tripHeight, 90, Math.Max(200, room));
         var canvas = Kit.BeginPanel("trip", min, new(TripWidth, height)); float x = min.X + 14, w = TripWidth - 28;
         bool list = _choosing || _desk.Destination is null; string title = list ? "Where to?" : $"{session.Vessel.Parent.Name} → {_desk.Destination}";
-        if (!list && _desk.Destination == session.Vessel.Parent.Name) title = _desk.Destination!;
+        if (!list && _desk.Destination == session.Vessel.Parent.Name) title = _desk.Destination!; else if (!list && _desk.Plan?.Meeting is not null) title = $"Meet {_desk.Destination}";
         canvas.Text(Fonts.Number, new(x, min.Y + 21), Fonts.Number.Fit(title, w - 96), Theme.Color(Theme.Text), new(0, .5f));
         if (Kit.Hit("trip-close", new(min.X + TripWidth - 32, min.Y + 10), new(22, 22), out _, out float glow, "Close")) _tripOpen = false;
         Icons.Draw(canvas, Icon.Close, new(min.X + TripWidth - 21, min.Y + 21), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));
@@ -95,6 +102,7 @@ internal sealed partial class MapView : IDisposable
     private float DrawPlaces(Canvas canvas, FlightSession session, Vector2 at, float w)
     {
         ListPlaces(session); float y = at.Y; double have = session.Telemetry.TotalDeltaV;
+        y = DrawNeighbours(canvas, session, new(at.X, y), w);
         y = Wrapped(canvas, new(at.X, y), w, $"Rough cost from low orbit to low orbit. You have {Format.DeltaV(have)}.", Theme.Dim) + 6;
         foreach (var place in _places)
         {
@@ -129,10 +137,14 @@ internal sealed partial class MapView : IDisposable
             if (way != (int)_desk.Arrival) { _desk.Go(plan.To, (TripArrival)way); return y; }
             if (_desk.Arrival == TripArrival.Air && !shielded) y = Wrapped(canvas, new(x, y), w, "There is no heat shield on this craft. The air will not be kind to it.", Theme.Danger) + 4;
         }
-        if (plan.Problem is { } problem) return Wrapped(canvas, new(x, y), w, problem, Theme.Warning);
+        if (plan.Problem is { } problem)
+        {
+            y = Wrapped(canvas, new(x, y), w, problem, Theme.Warning); if (plan.Meeting is not { } apart || apart.Body == plan.From) return y;
+            ImGui.SetCursorScreenPos(new(x, y + 8)); if (Kit.Button($"Travel to {apart.Body}", new(w, 32), ButtonKind.Primary)) TravelTo(session, apart.Body); return y + 41;
+        }
 
         var node = session.Plan.Next; bool set = node is not null && _desk.Placed is not null;
-        var (heading, text) = set ? BurnWords(session, plan, node!, calendar, now) : Words(plan, calendar, now);
+        var (heading, text) = set ? BurnWords(session, plan, node!, calendar, now) : plan.Meeting is null ? Words(plan, calendar, now) : MeetingWords(plan, calendar, now);
         canvas.Text(Fonts.Strong, new(x, y + 8), heading, Theme.Color(Theme.Accent), new(0, .5f)); y = Wrapped(canvas, new(x, y + 20), w, text, Theme.Text) + 8;
         var option = Chosen(session, plan); bool dates = plan.Options.Count > 1;
         if (!set && dates) { y = DrawChart(canvas, session, plan, option, new(x, y), w, now); y = DrawDates(canvas, session, plan, option, calendar, new(x, y), w, now); }
@@ -145,6 +157,7 @@ internal sealed partial class MapView : IDisposable
     {
         if (plan.Options.Count == 0) return null;
         if (!double.IsNaN(_chosen) && plan.Options.MinBy(o => Math.Abs(o.DepartureSeconds - _chosen)) is { } near) return near;
+        if (plan.Meeting is not null) return BestWay(plan);
         double have = session.Telemetry.TotalDeltaV; return plan.Options.OrderByDescending(o => TripAdvice.Reach(plan, o, have)).ThenBy(o => o.DepartureSeconds).First();
     }
 
@@ -174,6 +187,7 @@ internal sealed partial class MapView : IDisposable
         if (plan.Route.Any(h => h.Kind == TripHopKind.Across)) leads = $" How high it passes {plan.To} is settled on the way, with a small push.";
         else if (_plan?.Legs.LastOrDefault(l => l.AfterNode >= 0 && (l.Body.Name == plan.To || plan.Route.Any(h => h.To == l.Body.Name)) && l.Body != session.Vessel.Parent) is { } leg)
             leads = $" It passes {leg.Body.Name} {Format.Distance(Math.Max(0, leg.Leg.Elements.PeriapsisRadius - leg.Body.Radius))} up.";
+        if (plan.Meeting is not null && _approach is { } near && near.TimeSeconds > at + 5) leads = $" It brings you to {Format.Distance(near.Distance)} from {plan.To}.";
         return at > now ? ("The burn is set", $"{size}, in {calendar.Duration(at - now)}.{leads} Point at the burn mark and open the throttle when the clock says so.") : ("Burn now", $"{size} to go.{leads}");
     }
 
@@ -193,7 +207,13 @@ internal sealed partial class MapView : IDisposable
         bool moving = _desk.Outdated; string home = session.World.Site().Body;
         switch (plan.Step)
         {
+            case TripStep.Launch when plan.Meeting?.Heading is not null && plan.NextSeconds - now > 600:
+                if (Kit.Button("Warp to that time", wide, ButtonKind.Primary, tip: "Stops five minutes before")) session.WarpTo(plan.NextSeconds!.Value - 300);
+                break;
             case TripStep.Launch: return y;
+            case TripStep.Arrived when plan.Meeting is not null:
+                if (Kit.Button("Take it from here", wide, ButtonKind.Primary, tip: "Leaves the map, turns the thrusters on and faces the port")) TakeOver?.Invoke();
+                break;
             case TripStep.Coast:
                 if (plan.NextSeconds is not { } next) return y;
                 if (Kit.Button("Warp ahead", wide, ButtonKind.Primary, next - now > 5, "Stops where something changes")) session.WarpTo(next + .1);
@@ -203,7 +223,7 @@ internal sealed partial class MapView : IDisposable
                 if (Kit.Button("Plan the way home", wide, ButtonKind.Primary)) TravelTo(session, home);
                 break;
             default:
-                string label = plan.Step switch { TripStep.Correct => "Set the correction", TripStep.Stop => "Set the braking burn", _ => "Set the burn" };
+                string label = plan.Step switch { TripStep.Correct => "Set the correction", TripStep.Stop => "Set the braking burn", TripStep.Approach => "Set the push", _ => "Set the burn" };
                 if (Kit.Button(label, wide, ButtonKind.Primary, !moving && (plan.Burn is not null || option is not null), moving ? "Wait until the engine stops" : "Puts it into your flight plan. You fly it.")) _desk.Accept(session, option);
                 break;
         }
@@ -265,7 +285,7 @@ internal sealed partial class MapView : IDisposable
     {
         float y = at.Y, flight = at.X + w - 132, leave = at.X + w - 62, stop = at.X + w; uint faint = Theme.Color(Theme.Dim);
         void Head(float right, string text) => canvas.Text(Fonts.Small, new(right, y + 7), text, faint, new(1, .5f));
-        canvas.Text(Fonts.Small, new(at.X + 16, y + 7), "Leave", faint, new(0, .5f)); Head(flight, "Takes"); Head(leave, "Go, m/s"); Head(stop, "Stop, m/s"); y += 17;
+        canvas.Text(Fonts.Small, new(at.X + 16, y + 7), plan.Meeting is null ? "Leave" : "Leave in", faint, new(0, .5f)); Head(flight, "Takes"); Head(leave, "Go, m/s"); Head(stop, "Stop, m/s"); y += 17;
         foreach (var o in plan.Options.Take(4))
         {
             var min = new Vector2(at.X - 8, y); bool on = o == option; string tip = $"In {calendar.Duration(o.DepartureSeconds - now)}. Arrives {calendar.Day(o.ArrivalSeconds)}.";
@@ -273,7 +293,7 @@ internal sealed partial class MapView : IDisposable
             if (Kit.Hit($"date{o.DepartureSeconds:0}", min, new(w + 16, 23), out _, out float glow, tip)) _chosen = o.DepartureSeconds;
             if (on || glow > 0) canvas.Fill(min, min + new Vector2(w + 16, 23), Theme.Color(Theme.Raised, on ? 1 : glow * .7f), 4);
             canvas.Disc(new(at.X + 4, y + 11.5f), 3.5f, Theme.Color(ReachColor(plan, o, session))); uint ink = Theme.Color(on ? Theme.Text : Theme.Dim);
-            canvas.Text(Fonts.Strong, new(at.X + 16, y + 11.5f), Capital(calendar.Day(o.DepartureSeconds)), ink, new(0, .5f));
+            canvas.Text(Fonts.Strong, new(at.X + 16, y + 11.5f), plan.Meeting is null ? Capital(calendar.Day(o.DepartureSeconds)) : calendar.Duration(o.DepartureSeconds - now), ink, new(0, .5f));
             canvas.Text(Fonts.Small, new(flight, y + 11.5f), calendar.Duration(o.FlightSeconds), ink, new(1, .5f)); canvas.Text(Fonts.Small, new(leave, y + 11.5f), o.LeaveDeltaV.ToString("N0"), ink, new(1, .5f));
             canvas.Text(Fonts.Small, new(stop, y + 11.5f), _desk.Arrival == TripArrival.Air ? "air" : o.StopDeltaV.ToString("N0"), ink, new(1, .5f)); y += 24;
         }
@@ -296,7 +316,7 @@ internal sealed partial class MapView : IDisposable
                 float l = Along(a), r = Along(b); if (r - l < 1.5f) return; canvas.Fill(new(l, y), new(r - 1.5f, y + thick), Theme.Color(color, b <= have ? .95f : .45f), 1.5f);
                 Kit.Hit(id, new(l, y - 3), new(r - l, thick + 6), out _, out _, tip);
             }
-            Part(0, go, Theme.Plan, $"Leaving: {Format.DeltaV(go)}, {TripPlanner.Reserve:0} of it kept back for steering" + (plan.AscentDeltaV > 0 ? $", of which {Format.DeltaV(plan.AscentDeltaV)} is the climb to orbit" : ""), "purse-go"); Part(go, one, Theme.Encounter, $"Stopping: {Format.DeltaV(one - go)}", "purse-stop");
+            Part(0, go, Theme.Plan, $"Leaving: {Format.DeltaV(go)}" + (plan.Meeting is null && plan.Step is (TripStep.Leave or TripStep.Launch) ? $", {TripPlanner.Reserve:0} of it kept back for steering" : "") + (plan.AscentDeltaV > 0 ? $", of which {Format.DeltaV(plan.AscentDeltaV)} is the climb to orbit" : ""), "purse-go"); Part(go, one, Theme.Encounter, $"Stopping: {Format.DeltaV(one - go)}", "purse-stop");
             Part(one, all, Theme.Orbit, $"Coming home: {Format.DeltaV(all - one)}", "purse-home"); float mark = Along(have); canvas.Fill(new(mark - 1, y - 4), new(mark + 1, y + thick + 4), Theme.Color(Theme.Text)); y += thick + 11;
             float lx = x; void Legend(string name, double v, Vector4 color) { if (v < 1) return; canvas.Fill(new(lx, y - 3), new(lx + 6, y + 3), Theme.Color(color), 1); lx = canvas.Text(Fonts.Small, new(lx + 10, y), $"{name} {v:N0}", Theme.Color(Theme.Dim), new(0, .5f)) + 12; }
             Legend("Go", go, Theme.Plan); Legend("Stop", one - go, Theme.Encounter); Legend("Home", all - one, Theme.Orbit); canvas.Text(Fonts.Small, new(x + w, y), $"You have {have:N0}", Theme.Color(Theme.Text), new(1, .5f)); y += 13;

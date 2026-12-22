@@ -77,7 +77,7 @@ internal sealed partial class FlightHud(GameServices services)
         float stack = DrawStages(session, t, below + (_drawer == Drawer.None ? 0 : DrawerNeeds), Side(map) > 0 ? 0 : 1);
         float side = Math.Max(DrawDrawer(session, t, new(Margin, below), stack - 10), Side(map) + Margin); if (map) MapSideBottom = stack - 10;
         DrawComms(new(side, map && side <= Margin ? below + 24 : below)); DrawObjectives(new(_screen.X - Margin, map ? Margin : DrawSystems(session, t) + 10));
-        float corner = DrawOrbit(session, t); if (map) MapPanelsBottom = corner; else DrawTarget(session, target, corner - 10);
+        if (map || !DrawDocking(session, t)) { float corner = DrawOrbit(session, t); if (map) MapPanelsBottom = corner; else DrawTarget(session, target, corner - 10); }
         var (ball, limit) = DrawCluster(session, t, target, map); float centre = _screen.X / 2;
         float y = DrawBurn(session, new(centre, ball - 12)); y = DrawAdvice(new(centre, y), limit); DrawHint(new(centre, y), limit);
         if (!map) DrawPartCard(session, t);
