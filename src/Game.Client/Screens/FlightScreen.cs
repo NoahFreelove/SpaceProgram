@@ -78,6 +78,7 @@ internal sealed class FlightScreen : IScreen
         if (!_services.PointerFree) return; if (MapOpen) Map.Scroll(wheel.Y); else if (Watch.Active) Watch.Scroll(wheel.Y); else Camera.Scroll(wheel.Y);
     }
     internal void ToggleMap() { MapOpen = !MapOpen; Watch.Stop(); }
+    internal void PlanTrip() { if (!MapOpen) { ToggleMap(); Map.ShowTrip(true); } else Map.ShowTrip(!Map.TripOpen); }
     internal void WatchEvent() { MapOpen = false; Watch.Toggle(Session); }
 
     // ---- per tick and per frame -----------------------------------------
@@ -156,6 +157,7 @@ internal sealed class FlightScreen : IScreen
             case GameAction.ToggleMap: ToggleMap(); break;
             case GameAction.NextFocus when MapOpen: Map.NextFocus(Session); break;
             case GameAction.WatchEvent: WatchEvent(); break;
+            case GameAction.PlanTrip: PlanTrip(); break;
             case GameAction.Pause: Session.Paused = !Session.Paused; break;
             case GameAction.WarpUp: Session.CancelWarp(); Session.ChangeWarp(1); break;
             case GameAction.WarpDown: Session.CancelWarp(); Session.ChangeWarp(-1); break;
@@ -272,7 +274,7 @@ internal sealed class FlightScreen : IScreen
 
     public void Dispose()
     {
-        Companion?.Dispose(); Session.EventRaised -= OnEvent; Overlays.Clear(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll;
+        Companion?.Dispose(); Session.EventRaised -= OnEvent; Overlays.Clear(); Map.Dispose(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll;
         _services.Audio.StopFlight(); _view.Dispose();
     }
 }

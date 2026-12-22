@@ -69,8 +69,8 @@ internal sealed partial class CareerFlight : IFlightCompanion
 
     private void Refresh()
     {
-        var hud = _screen.Hud; if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; return; }
-        hud.ObjectivesTitle = mission.Title;
+        var hud = _screen.Hud; if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; _screen.Map.Wanted = []; return; }
+        hud.ObjectivesTitle = mission.Title; _screen.Map.Wanted = Work().SelectMany(m => m.Bodies.Select(b => (Body: b, Mission: m.Title))).DistinctBy(w => w.Body).ToArray();
         // Parts of a combined goal are listed below it only while they are what matters.
         hud.Objectives = Campaign.Checklist(mission.Id).Where(o => o.Depth <= 1).Select(o =>
         {
