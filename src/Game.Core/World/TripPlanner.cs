@@ -18,6 +18,8 @@ public enum TripStep
     Launch,
     /// <summary>In orbit round the wrong place, too long an orbit to leave from.</summary>
     Settle,
+    /// <summary>Going to another craft whose orbit leans another way: match that first.</summary>
+    Tilt,
     /// <summary>In a good orbit: pick a date and go.</summary>
     Leave,
     /// <summary>On course, or not yet anywhere a correction makes sense.</summary>
@@ -26,6 +28,8 @@ public enum TripStep
     Correct,
     /// <summary>Close to where it is going: slow down.</summary>
     Stop,
+    /// <summary>In step with another craft but still a walk away from it.</summary>
+    Approach,
     Arrived,
 }
 
@@ -38,7 +42,8 @@ public sealed record TripHop(TripHopKind Kind, string From, string To);
 /// <param name="StopDeltaV">Into a low orbit at the far end, with the engine.</param>
 /// <param name="HomeDeltaV">From there back into the home world's air; NaN when that cannot be told.</param>
 /// <param name="Window">Set for trips between neighbours, which can only leave now and then.</param>
-public sealed record TripOption(double DepartureSeconds, double FlightSeconds, double LeaveDeltaV, double StopDeltaV, double HomeDeltaV, TransferWindow? Window = null)
+/// <param name="Burn">Set where the burn is known already, for trips to another craft.</param>
+public sealed record TripOption(double DepartureSeconds, double FlightSeconds, double LeaveDeltaV, double StopDeltaV, double HomeDeltaV, TransferWindow? Window = null, PlannedBurn? Burn = null)
 {
     public double ArrivalSeconds => DepartureSeconds + FlightSeconds;
 }
@@ -70,21 +75,26 @@ public sealed record TripPlan
     /// <summary>Whether there is air at the far end to stop in.</summary>
     public bool Air { get; init; }
     public TripArrival Arrival { get; init; }
+    /// <summary>Set when the trip goes to another craft.</summary>
+    public MeetingState? Meeting { get; init; }
     /// <summary>Why there is nothing to offer, in words for the pilot.</summary>
     public string? Problem { get; init; }
 }
 
 /// <summary>Everything planning needs, copied from a flight so that it can be read on another thread.</summary>
 /// <param name="Orbit">Null on the ground.</param>
-public sealed record TripStart(StarSystem System, SimClock Clock, CelestialBody Here, OrbitalElements? Orbit, CelestialBody Home)
+/// <param name="Site">Where the craft is now, from the centre of <paramref name="Here"/>.</param>
+/// <param name="Other">The craft to meet, when that is what the trip is for.</param>
+public sealed record TripStart(StarSystem System, SimClock Clock, CelestialBody Here, OrbitalElements? Orbit, CelestialBody Home, Vec3d Site = default, MeetingTarget? Other = null)
 {
     /// <summary>Null while worlds are pulling at each other: no path can be told until that is over.</summary>
-    public static TripStart? Of(FlightSession flight)
+    /// <param name="to">Where the trip goes. Only matters when it is another craft.</param>
+    public static TripStart? Of(FlightSession flight, string? to = null)
     {
         ArgumentNullException.ThrowIfNull(flight); if (flight.Bodies.NBodyWindows.Count > 0) return null;
         var system = flight.System.Copy(); var clock = new SimClock(flight.Clock.FixedDeltaTime, flight.Clock.EpochSeconds); clock.Advance(flight.Clock.TickCount);
         return new(system, clock, system[flight.Vessel.Parent.Name], flight.Vessel.Mode == VesselMode.Landed ? null : flight.Telemetry.Orbit?.Elements,
-            system[flight.World.Site().Body]);
+            system[flight.World.Site().Body], flight.Vessel.ParentRelativeState(clock.CurrentSeconds).Position, MeetingTarget.Of(flight, to));
     }
 
     /// <summary>A closed orbit that stays above the air and the ground and inside this world's reach.</summary>
@@ -124,7 +134,8 @@ public static class TripPlanner
     /// <exception cref="OperationCanceledException">Cancelled.</exception>
     public static TripPlan Plan(TripStart start, string to, TripArrival arrival = TripArrival.Orbit, IProgress<double>? progress = null, CancellationToken cancel = default)
     {
-        ArgumentNullException.ThrowIfNull(start); var system = start.System; var here = start.Here;
+        ArgumentNullException.ThrowIfNull(start); if (start.Other is not null) return MeetingPlanner.Plan(start, progress, cancel);
+        var system = start.System; var here = start.Here;
         if (system.Bodies.FirstOrDefault(b => b.Name == to) is not { } target) return new() { From = here.Name, To = to, Step = TripStep.Launch, Problem = $"Nothing called {to} is out there any more." };
         if (target.Atmosphere is null) arrival = TripArrival.Orbit;
         double pass = arrival == TripArrival.Air ? target.Atmosphere!.Value.TopAltitude * DiveShare : TransferPlanner.PassingAltitude(target);
@@ -155,6 +166,7 @@ public static class TripPlanner
     public static PlannedBurn? Leave(TripStart start, TripPlan plan, TripOption option)
     {
         ArgumentNullException.ThrowIfNull(start); ArgumentNullException.ThrowIfNull(plan); ArgumentNullException.ThrowIfNull(option);
+        if (option.Burn is { } known) return known;
         if (option.Window is not { } window || !start.Steady || plan.Route.FirstOrDefault(h => h.Kind == TripHopKind.Across) is not { } across) return plan.Burn;
         var gate = start.System[across.To]; double pass = PassFor(gate, start.System[plan.To], plan.WantedAltitude); var orbit = start.Orbit!.Value;
         return across.From == start.Here.Name ? TransferPlanner.Eject(start.Here, orbit, start.Clock, gate, window, pass) : TransferPlanner.EjectFromMoon(start.Here, orbit, start.Clock, gate, window, pass);

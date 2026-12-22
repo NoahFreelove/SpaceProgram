@@ -64,6 +64,8 @@ public sealed partial class FlightSession
         double meet = Math.Max(0, -Vec3d.Dot(gap, drift) / (speed * speed)); if (meet > 1.5 * window + Relief) return never;
         return (gap + drift * meet).Length > hulls + 20 + .5 * pull * meet * meet ? never : Math.Max(0, meet - hulls / speed) / 2;
     }
+    /// <summary>Distance between two craft at which their hulls could touch, whichever way they are turned.</summary>
+    internal double RoomBetween(FlightCraft a, FlightCraft b) => ReachOf(a) + ReachOf(b);
     private static double ReachOf(FlightCraft craft) { var hull = craft.Loadout.Hull(craft.GearDeployed); return hull.Radius + (hull.Middle - craft.Vessel.CenterOfMass).Length; }
 
     /// <summary>Takes whatever could touch the active craft off its rails, and lets go of what no longer can.</summary>

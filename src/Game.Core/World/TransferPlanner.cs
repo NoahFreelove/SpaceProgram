@@ -309,11 +309,11 @@ public static partial class TransferPlanner
     }
 
     private static Vec3d Normal(in OrbitalElements orbit, double t) { var s = OrbitalMechanics.ToStateVectors(orbit, t); return Vec3d.Cross(s.Position, s.Velocity).Normalized(); }
-    private static long Tick(SimClock clock, double seconds) => (long)Math.Round((seconds - clock.EpochSeconds) / clock.FixedDeltaTime);
-    private static PlannedManeuver Node(in OrbitalElements orbit, SimClock clock, long tick, in Vec3d push)
+    internal static long Tick(SimClock clock, double seconds) => (long)Math.Round((seconds - clock.EpochSeconds) / clock.FixedDeltaTime);
+    internal static PlannedManeuver Node(in OrbitalElements orbit, SimClock clock, long tick, in Vec3d push)
     { var (p, n, r) = ManeuverFrame.FromState(OrbitalMechanics.ToStateVectors(orbit, clock.ToSeconds(new(tick)))); return new(tick, new(Vec3d.Dot(push, p), Vec3d.Dot(push, n), Vec3d.Dot(push, r))); }
-    private static PlannedBurn Burn(PlannedManeuver node, string purpose, SimClock clock, double? arrival) => new(node, purpose, node.DeltaVPnr.Length, clock.ToSeconds(new(node.Tick)), arrival);
-    private static OrbitalElements After(CelestialBody parent, in OrbitalElements orbit, PlannedManeuver node, SimClock clock)
+    internal static PlannedBurn Burn(PlannedManeuver node, string purpose, SimClock clock, double? arrival) => new(node, purpose, node.DeltaVPnr.Length, clock.ToSeconds(new(node.Tick)), arrival);
+    internal static OrbitalElements After(CelestialBody parent, in OrbitalElements orbit, PlannedManeuver node, SimClock clock)
     { double t = clock.ToSeconds(new(node.Tick)); var s = OrbitalMechanics.ToStateVectors(orbit, t); return OrbitalMechanics.FromStateVectors(s.Position, s.Velocity + ManeuverFrame.ToInertial(node.DeltaVPnr, s), parent.GravitationalParameter, t); }
     /// <summary>The next body to take over and the orbit round it from then on: one step of <see cref="TrajectoryPredictor.Predict"/>, without looking further.</summary>
     private static (CelestialBody Body, OrbitalElements Orbit, long Tick)? Handover(CelestialBody parent, in OrbitalElements orbit, SimClock clock, long tick)
