@@ -27,7 +27,7 @@ internal sealed partial class WorldEventVisuals
             rise = Math.Max(20, top / 220), risen = 1 - Math.Exp(-seconds / rise), height = .45 * fireball + (top - .45 * full) * risen;
         double cap = fireball * .95 + top * .30 * Math.Pow(risen, 1.2) + 5 * Math.Max(0, seconds - 2 * rise),
             shock = EventPhysics.ShockRadius(energy, airDensity, seconds), fade = Math.Clamp(1 - (shock - full) / (full * 8), 0, 1);
-        float kelvin = (float)(500 + 6800 / Math.Pow(1 + seconds * 700 / full, .8)),
+        float kelvin = (float)(500 + 6800 / Math.Pow(1 + seconds * 700 / full, .62)),
             dust = (float)(Smooth(seconds / 1.2) * (1 - Smooth((seconds - .3 * CloudLife) / (.7 * CloudLife))));
         return new(position, up, along, seconds, fireball, height, cap, craterRadius, shock, (float)(fade * fade * Smooth((shock - full * .9) / full)),
             kelvin, dust, speed, gravity, true, tint, seed);
@@ -67,14 +67,34 @@ internal sealed partial class WorldEventVisuals
         if (age > BurstLife(s.CraterRadius, s.Gravity, air is not null)) return;
         var tint = air is null ? new Vector3(.34f, .33f, .32f) : new Vector3(.21f, .165f, .13f);
         var burst = BurstAt(ground, up, along, s.CraterRadius, s.Gravity, density, age, tint, s.Seed); renderer.DrawBurst(burst);
-        double full = air is null ? s.CraterRadius : burst.FireballRadius; float flash = (float)Math.Exp(-age / (air is null ? .22 : 1.1));
-        // Haze and cloud pass the flash on: the whole sky over there lights up.
-        if (flash > .003f && air is not null) renderer.DrawSprite(new(ground + up * (full * 2.2), (float)full * 13,
-            new Vector4(1, .80f, .58f, 1) * flash * .8f, 0, 0, SpriteShape.Soft), SpriteBlend.Additive);
-        if (flash > .003f) renderer.DrawSprite(new(ground + up * (full * .6), (float)full * (air is null ? 9 : 5),
-            new Vector4(1, .95f, .86f, 1) * flash, 90 * flash, 0, SpriteShape.Flare), SpriteBlend.Additive);
-        double shine = Math.Exp(-age / 1.2) * 12 + Math.Pow(burst.Kelvin / 4000.0, 2.6) * 5 * Math.Exp(-age / 25) * (air is null ? 0 : 1);
-        if (shine > .004) renderer.DrawGlare(ground + up * (full + burst.CloudHeight * .8), new Vector3(1, .72f, .46f) * (float)shine, (float)(full * 55));
+        if (air is null)
+        {
+            // Nothing holds the vapour together: one white wink, over before it is understood.
+            double full = s.CraterRadius; float flash = (float)Math.Exp(-age / .22);
+            if (flash > .003f) renderer.DrawSprite(new(ground + up * (full * .6), (float)full * 9, new Vector4(1, .95f, .86f, 1) * flash, 90 * flash, 0,
+                SpriteShape.Flare), SpriteBlend.Additive);
+            if (flash > .001f) renderer.DrawGlare(ground + up * (full * 1.8), new Vector3(1, .93f, .84f) * (40 * flash), (float)(full * 55)); return;
+        }
+        DrawFlashOf(s, burst, age, ground, up);
+    }
+
+    /// <summary>The light of a strike in air: on the ground and craft around the observer, and in the air between.</summary>
+    private void DrawFlashOf(Strike s, in Burst burst, double age, in Vec3d ground, in Vec3d up)
+    {
+        var renderer = services.Renderer; double full = burst.FireballRadius, reach = full * 118;
+        double flash = 30 * EventPhysics.ThermalPulse(s.Energy, age) * services.Settings.BrightFlashes;
+        double shine = flash + 5 * Math.Pow(burst.Kelvin / 4000.0, 2.6) * Math.Exp(-age / 25); if (shine < .004) return;
+        // White at first, then the colours of a fire going out.
+        float cool = (float)Smooth(age / (6 * EventPhysics.BrightestAt(s.Energy))); var color = Vector3.Lerp(new(1, .93f, .82f), new(1, .52f, .20f), cool);
+        // The air for tens of kilometres around shines with it, so the light comes from higher up than the fire is.
+        Vec3d light = ground + up * (full * 2.4 + burst.CloudHeight + (ground - _eye).Length * .06); renderer.DrawGlare(light, color * (float)shine, (float)reach);
+        // Air scatters blue best; redder light than the fire's own keeps the glow around an old one from turning green.
+        if (flash > .01) renderer.DrawFlash(ground + up * (full * .3 + burst.CloudHeight), color * Vector3.Lerp(Vector3.One, new(1, .72f, .5f), cool)
+            * (float)(flash * reach * reach / 25e6 * .22), full);
+        // What the lit sky gives back falls from all sides, on faces turned away as well.
+        Vec3d over = _eye - s.Body.AbsolutePosition(s.Landing + age); double near = Math.Exp(-(over.Length - s.Body.Radius) / 9000);
+        double here = shine * near * .05 * reach * reach / (reach * reach + 25 * (light - _eye).LengthSquared);
+        if (near > .01) renderer.AddLight(_eye + over.Normalized() * 60000, color * (float)here, 1e6f);
     }
 
     /// <summary>Moment the rock came through the top of the air.</summary>

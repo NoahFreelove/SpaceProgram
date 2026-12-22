@@ -36,13 +36,13 @@ internal readonly record struct EventBudget(int Detail, int LensScale, int LensS
     internal int BurstReads => 8 + 4 * BurstSteps * (1 + BurstShade) + 4 * (3 * AirSteps + 1);
     internal int ScarReads => 8 + 4 * AirSteps;
     internal int FractureReads => 9 + CrackSizes * CrackCells;
-    internal const int EnlargeReads = 11;
+    internal const int EnlargeReads = 11, FlashReads = 16;
 
     /// <summary>The limits as the shaders see them.</summary>
     internal string[] Defines =>
     [
         $"DETAIL {Detail}", $"LENS_SCALE {LensScale}", $"LENS_STEPS {LensSteps}", $"LENSED_BODIES {LensedBodies}",
         $"RING_STEPS {RingSteps}", $"BURST_SCALE {BurstScale}", $"BURST_STEPS {BurstSteps}", $"BURST_SHADE {BurstShade}", $"ROCK_CUTS {RockCuts}",
-        $"AIR_STEPS {AirSteps}", $"CRACK_SIZES {CrackSizes}", $"CRACK_CELLS {CrackCells}",
+        $"FLASH_STEPS {8 + 4 * Detail}", $"AIR_STEPS {AirSteps}", $"CRACK_SIZES {CrackSizes}", $"CRACK_CELLS {CrackCells}",
     ];
 }
