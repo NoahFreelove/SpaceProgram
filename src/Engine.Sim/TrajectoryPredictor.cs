@@ -336,7 +336,8 @@ public static class TrajectoryPredictor
         bool boundSamples = CanBoundScan(child, elements, start, end, out double allowance);
         double relativeSpeedBound = (vVesselMax + childOrbitSpeed) * (1.0 + 1e-12);
 
-        for (double t = start; t <= end; t += step)
+        foreach ((double from, double to) in PassesWithinReach(child, elements, start, end))
+        for (double t = from; t <= to; t += step)
         {
             double distance = (vesselPositions.At(t)
                                - (childOnRails ? childPositions.At(t) : child.ParentRelativeState(t).Position)).Length;
@@ -353,7 +354,7 @@ public static class TrajectoryPredictor
                 while (true)
                 {
                     double next = t + step;
-                    if (!(next > t && next <= end &&
+                    if (!(next > t && next <= to &&
                         relativeSpeedBound * (next - anchor) + allowance < clearance))
                         break;
                     t = next;
@@ -365,6 +366,48 @@ public static class TrajectoryPredictor
         static double MaxSpeed(in OrbitalElements el) =>
             Math.Sqrt(el.GravitationalParameter * (2.0 / el.PeriapsisRadius - 1.0 / el.SemiMajorAxis));
     }
+
+    // An open or very long orbit spends nearly all of its time further out than
+    // the child ever goes. Scanning that emptiness never ended for a craft
+    // leaving the root for good (the horizon is infinite) and took minutes just
+    // short of escape, so only the passes through the child's reach are scanned.
+    // Rounder orbits keep the one unbroken grid they have always had.
+    private static IEnumerable<(double From, double To)> PassesWithinReach(
+        CelestialBody child, OrbitalElements elements, double start, double end)
+    {
+        if (child.WindowInternal is not null || child.Orbit is not { IsHyperbolic: false } orbit)
+        {
+            // Nothing bounds where this child goes. It is an intruder in transit,
+            // so an endless search is cut at a time by which it has left.
+            yield return (start, double.IsFinite(end) ? end : start + OpenChildSearchSeconds);
+            yield break;
+        }
+        double e = elements.Eccentricity, a = elements.SemiMajorAxis;
+        double reach = (orbit.ApoapsisRadius + child.SoiRadius) * (1.0 + 1e-9);
+        if (e <= .9 || elements.ApoapsisRadius <= reach)
+        {
+            yield return (start, end);
+            yield break;
+        }
+        double c = (1.0 - reach / a) / e, n = elements.MeanMotion;   // cos E or cosh H at the reach
+        double periapsis = elements.EpochSeconds - elements.MeanAnomalyAtEpoch / n;
+        if (elements.IsHyperbolic)
+        {
+            if (c < 1.0)
+                yield break;
+            double anomaly = Math.Acosh(c), half = (e * Math.Sinh(anomaly) - anomaly) / n;
+            if (periapsis + half >= start && periapsis - half <= end)
+                yield return (Math.Max(start, periapsis - half), Math.Min(end, periapsis + half));
+            yield break;
+        }
+        if (c >= 1.0)
+            yield break;
+        double angle = Math.Acos(Math.Max(c, -1.0)), span = (angle - e * Math.Sin(angle)) / n, period = elements.Period;
+        for (double at = periapsis + Math.Ceiling((start - span - periapsis) / period) * period; at - span <= end; at += period)
+            yield return (Math.Max(start, at - span), Math.Min(end, at + span));
+    }
+
+    private const double OpenChildSearchSeconds = 1e9;
 
     // Restrict the speed proof to well-conditioned bounded rails conics.
     // Live n-body states, near-parabolic/open orbits, huge phase arguments

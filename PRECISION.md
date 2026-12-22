@@ -3502,3 +3502,14 @@ near the ground are 0.76 m (Luna) and 1.14 m (Terra).
   moon's own plane. The original band around the current distance has no positive-mass
   solution for Luna after the Visitor has bent its orbit (0 of 24 start dates, with the
   set's own seed and band); the settled form solves all 80 dates tried.
+
+## §73 — Encounters on open and very long orbits (2026-12-22)
+
+- The §18 scan ran to an infinite horizon for a craft escaping the root, so it never
+  returned: a fly-by of Goliath that threw a craft out of the system froze the map, and
+  the controller with it. Orbits with e > 0.9 that reach beyond a child's apoapsis plus its
+  sphere of influence are now scanned only while inside that radius, whose crossing times
+  are analytic. The first tick inside is still found by the same bisection. Orbits with
+  e <= 0.9 keep the original unbroken grid and are bit-identical.
+- A child on an open orbit, or inside an n-body window, has no such radius. An endless
+  search for one stops after 1e9 s, by which time an intruder has left.
