@@ -17,8 +17,9 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
     private bool? _rcs;
     private string _vessel = "";
     private bool _flying, _canopy, _fuelWarned, _igniting;
-    private double _g = 1, _creakWait = 2, _boomWait, _alarmWait, _soak, _lastEngine, _lastSize;
+    private double _g = 1, _creakWait = 2, _boomWait, _soak, _lastEngine, _lastSize;
     private uint _take;
+    private readonly Dictionary<string, double> _alarms = new(StringComparer.Ordinal);
 
     internal IReadOnlyDictionary<string, Voice> Loops => _loops;
     internal bool Flying => _flying;
@@ -56,7 +57,7 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
     internal void Stop()
     {
         foreach (var voice in _loops.Values) voice.Release();
-        _loops.Clear(); _events.Clear(); _flying = _canopy = _fuelWarned = _igniting = false; _sas = null; _rcs = null; _g = 1; _soak = 0;
+        _loops.Clear(); _events.Clear(); _alarms.Clear(); _flying = _canopy = _fuelWarned = _igniting = false; _sas = null; _rcs = null; _g = 1; _soak = 0;
     }
 
     // ---- one-shots ------------------------------------------------------
@@ -155,11 +156,13 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
         else if (_state.ThrustNewtons <= 0 && _random.NextUnitDouble() < .55 * _soak * _soak * seconds) { _creakWait = _random.NextInRange(.25, 1.5); Own("hull.tick", _random.NextInRange(.3, .8), _random.NextInRange(.8, 1.3)); }
     }
 
-    private void Alarm(string id) { if (_alarmWait > 0 || _state.Destroyed) return; _alarmWait = 9; Interface(id); }
+    /// <summary>Each alarm may repeat only after a while, but never holds back a different one.</summary>
+    private void Alarm(string id) { if (_alarms.ContainsKey(id) || _state.Destroyed) return; _alarms[id] = 9; Interface(id); }
+    internal IReadOnlyCollection<string> ActiveAlarms => _alarms.Keys;
 
     private void Cautions(in FlightSoundState s, double seconds)
     {
-        _alarmWait -= seconds;
+        foreach (string id in new List<string>(_alarms.Keys)) if ((_alarms[id] -= seconds) <= 0) _alarms.Remove(id);
         if (s.StageFuelFraction > .2) _fuelWarned = false;
         else if (s.StageFuelFraction < .1 && s.ThrustNewtons > 0 && !_fuelWarned) { _fuelWarned = true; Interface("alarm.fuel"); }
     }

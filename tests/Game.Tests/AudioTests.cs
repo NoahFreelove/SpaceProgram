@@ -126,6 +126,14 @@ public class AudioTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AlarmsRepeatSlowlyButDoNotMaskEachOther()
+    {
+        using var audio = Offline(); audio.SetMood(null); void Raise(FlightEventKind kind) => audio.On(new(kind, 0, "Test", ""));
+        Fly(audio, State(0, 0), .1); Raise(FlightEventKind.Overheating); Fly(audio, State(0, 0), .5); Raise(FlightEventKind.PartFailed); Fly(audio, State(0, 0), .1);
+        Assert.Equal(["alarm.heat", "alarm.master"], audio.Soundscape.ActiveAlarms.Order()); Fly(audio, State(0, 0), 10); Assert.Empty(audio.Soundscape.ActiveAlarms);
+    }
+
+    [Fact]
     public void ParameterJumpsAreSmoothed()
     {
         // A pure tone shows zipper noise as steps larger than the tone itself can make.

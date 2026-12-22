@@ -23,16 +23,24 @@ internal static class SoundSynth
 {
     private const int Control = 16;
 
+    /// <summary>Reuses the equally long work buffers of one render; without it a ten second loop leaves 100 MB of garbage.</summary>
+    private sealed class Scratch(int frames)
+    {
+        private readonly Stack<float[]> _free = new();
+        internal float[] Rent() { if (!_free.TryPop(out var buffer)) return new float[frames]; Array.Clear(buffer); return buffer; }
+        internal void Return(float[]? buffer) { if (buffer is not null) _free.Push(buffer); }
+    }
+
     internal static SoundClip Render(SoundDefinition sound, int variant = 0)
     {
         int frames = Math.Max(Control, Dsp.Frames(sound.Seconds) / Control * Control), channels = sound.Stereo ? 2 : 1;
         ulong seed = sound.Seed * 7919 + Hash(sound.Id) + (ulong)variant * 0x9E37_79B9UL;
-        var mix = new float[channels][];
-        for (int c = 0; c < channels; c++) mix[c] = new float[frames];
-        for (int i = 0; i < sound.Layers.Length; i++) AddLayer(sound, sound.Layers[i], seed + (ulong)i * 104729, frames, mix);
+        var mix = new float[channels][]; var scratch = new Scratch(frames);
+        for (int c = 0; c < channels; c++) mix[c] = scratch.Rent();
+        for (int i = 0; i < sound.Layers.Length; i++) AddLayer(sound, sound.Layers[i], seed + (ulong)i * 104729, frames, mix, scratch);
         // Two passes let every recursive state settle into the loop, so its last sample leads into its first.
         int passes = sound.Loop ? 2 : 1;
-        if (sound.Room is { } room) AddRoom(room, mix, frames, passes);
+        if (sound.Room is { } room) AddRoom(room, mix, passes, scratch);
         var result = new float[frames * channels]; int fade = Math.Min(frames / 4, Dsp.Frames(.006));
         for (int c = 0; c < channels; c++)
         {
@@ -68,25 +76,25 @@ internal static class SoundSynth
         for (int i = 0; i < samples.Length; i++) samples[i] = (float)(samples[i] * gain);
     }
 
-    private static void AddRoom(RoomDefinition room, float[][] mix, int frames, int passes)
+    private static void AddRoom(RoomDefinition room, float[][] mix, int passes, Scratch scratch)
     {
         var reverb = new Reverb(room.Seconds, room.DampHz, room.Size); float wet = (float)Dsp.Gain(room.MixDb);
-        float[] left = mix[0], right = mix[^1], outLeft = new float[frames], outRight = new float[frames];
+        float[] left = mix[0], right = mix[^1], outLeft = scratch.Rent(), outRight = scratch.Rent();
         for (int p = 0; p < passes; p++) { Array.Clear(outLeft); Array.Clear(outRight); reverb.Process(left, right, outLeft, outRight, wet); }
-        for (int i = 0; i < frames; i++)
+        for (int i = 0; i < left.Length; i++)
             if (mix.Length == 1) left[i] += (outLeft[i] + outRight[i]) * .5f;
             else { left[i] += outLeft[i]; right[i] += outRight[i]; }
     }
 
-    private static void AddLayer(SoundDefinition sound, LayerDefinition layer, ulong seed, int frames, float[][] mix)
+    private static void AddLayer(SoundDefinition sound, LayerDefinition layer, ulong seed, int frames, float[][] mix, Scratch scratch)
     {
         bool loop = sound.Loop, noise = layer.Source >= SourceKind.White; int passes = loop ? 2 : 1;
-        float[] amplitude = Amplitude(layer, seed, frames, loop);
-        float[]? tone = noise ? null : IsStruck(layer) && !loop ? Strike(layer, seed, frames) : Tone(layer, seed, frames, loop), shared = noise && mix.Length > 1 && layer.Width < 1 ? Noise(layer, seed, frames, loop) : null;
+        float[] amplitude = Amplitude(layer, seed, frames, loop, scratch);
+        float[]? tone = noise ? null : IsStruck(layer) && !loop ? Strike(layer, seed, frames, scratch) : Tone(layer, seed, frames, loop, scratch), shared = noise && mix.Length > 1 && layer.Width < 1 ? Noise(layer, seed, frames, loop, scratch) : null;
         double gain = Dsp.Gain(layer.GainDb), angle = (Math.Clamp(layer.Pan, -1, 1) + 1) * Math.PI / 4;
         for (int c = 0; c < mix.Length; c++)
         {
-            float[] source = tone ?? Noise(layer, seed + 31 * (ulong)(c + 1), frames, loop);
+            float[] source = tone ?? Noise(layer, seed + 31 * (ulong)(c + 1), frames, loop, scratch);
             if (shared is not null)
             {
                 float common = (float)Math.Sqrt(1 - layer.Width), own = (float)Math.Sqrt(layer.Width);
@@ -106,7 +114,9 @@ internal static class SoundSynth
                     for (int f = 0; f < filters.Length; f++) x = filters[f].Process(x);
                     if (p == passes - 1) target[i] += (float)(x * amplitude[i] * gain * pan);
                 }
+            if (tone is null) scratch.Return(source);
         }
+        scratch.Return(amplitude); scratch.Return(tone); scratch.Return(shared);
     }
 
     private static List<(int Start, double Level)> Hits(LayerDefinition layer, ulong seed)
@@ -123,9 +133,9 @@ internal static class SoundSynth
     private static bool IsStruck(LayerDefinition layer) => layer.Source == SourceKind.Sine && layer.Partials is { } p && Array.Exists(p, x => x.Length > 2);
 
     /// <summary>Struck metal: every hit starts all partials afresh, each fading at its own pace.</summary>
-    private static float[] Strike(LayerDefinition layer, ulong seed, int frames)
+    private static float[] Strike(LayerDefinition layer, ulong seed, int frames, Scratch scratch)
     {
-        var result = new float[frames]; var random = new SplitMix64(seed ^ 0x1234); double hz = layer.Hz.At(0), attack = Math.Max(1, layer.Attack * Dsp.SampleRate);
+        var result = scratch.Rent(); var random = new SplitMix64(seed ^ 0x1234); double hz = layer.Hz.At(0), attack = Math.Max(1, layer.Attack * Dsp.SampleRate);
         foreach (var (start, level) in Hits(layer, seed))
             foreach (double[] partial in layer.Partials!)
             {
@@ -139,9 +149,9 @@ internal static class SoundSynth
         return result;
     }
 
-    private static float[] Amplitude(LayerDefinition layer, ulong seed, int frames, bool loop)
+    private static float[] Amplitude(LayerDefinition layer, ulong seed, int frames, bool loop, Scratch scratch)
     {
-        var result = new float[frames];
+        var result = scratch.Rent();
         if (loop || IsStruck(layer)) Array.Fill(result, 1f);
         else
             foreach (var (start, level) in Hits(layer, seed))
@@ -173,9 +183,9 @@ internal static class SoundSynth
     /// <summary>Nearest frequency with a whole number of cycles in the loop.</summary>
     private static double Snap(double hz, int frames) => Math.Max(1, Math.Round(hz * frames / Dsp.SampleRate)) * Dsp.SampleRate / frames;
 
-    private static float[] Tone(LayerDefinition layer, ulong seed, int frames, bool loop)
+    private static float[] Tone(LayerDefinition layer, ulong seed, int frames, bool loop, Scratch scratch)
     {
-        var result = new float[frames]; var random = new SplitMix64(seed ^ 0x1234);
+        var result = scratch.Rent(); var random = new SplitMix64(seed ^ 0x1234);
         if (layer.Source == SourceKind.Pluck) { Pluck(result, layer.Hz.At(0), layer.Decay > 0 ? layer.Decay : 1, ref random); return result; }
         var drift = layer.Drift > 0 ? new Wander(layer.DriftHz, seed ^ 0x99, loop ? frames : 0) : null;
         double[][] partials = layer.Source == SourceKind.Sine && layer.Partials is { } list ? list : [[1, 1]];
@@ -230,13 +240,13 @@ internal static class SoundSynth
         }
     }
 
-    private static float[] Noise(LayerDefinition layer, ulong seed, int frames, bool loop)
+    private static float[] Noise(LayerDefinition layer, ulong seed, int frames, bool loop, Scratch scratch)
     {
-        var result = new float[frames]; var random = new SplitMix64(seed);
+        var result = scratch.Rent(); var random = new SplitMix64(seed);
         if (layer.Source == SourceKind.Crackle) { Crackle(result, layer, ref random, loop); return result; }
         for (int i = 0; i < frames; i++) result[i] = (float)random.NextInRange(-1, 1);
         if (layer.Source == SourceKind.White) return result;
-        double p0 = 0, p1 = 0, p2 = 0, brown = 0; var white = (float[])result.Clone();
+        double p0 = 0, p1 = 0, p2 = 0, brown = 0; var white = scratch.Rent(); result.CopyTo(white, 0);
         for (int p = 0; p < (loop ? 2 : 1); p++)
             for (int i = 0; i < frames; i++)
                 if (layer.Source == SourceKind.Pink)
@@ -246,6 +256,7 @@ internal static class SoundSynth
                     result[i] = (float)((p0 + p1 + p2 + x * .1848) * .28);
                 }
                 else { brown = .9975 * brown + white[i] * .07; result[i] = (float)brown; }
+        scratch.Return(white);
         return result;
     }
 
