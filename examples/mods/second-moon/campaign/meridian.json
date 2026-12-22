@@ -1,0 +1,3 @@
+// Only the one value changes; everything else in the core rules stays as it is, and so does whatever
+// another mod adds to the same table.
+{ "id": "meridian", "$patch": true, "bodyScience": { "Button": 4 } }

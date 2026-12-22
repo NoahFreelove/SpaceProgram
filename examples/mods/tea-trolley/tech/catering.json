@@ -1,0 +1,5 @@
+{
+  "id": "catering", "name": "Catering", "cost": 4, "requires": ["workshop"], "column": 1, "row": 6,
+  "description": "Permission to bolt an urn to a rocket. The form was four pages. Mrs Tansley filled in one of them, and that was enough.",
+  "unlocks": [ { "is": { "id": "tea-urn" } } ]
+}

@@ -1,0 +1,29 @@
+[
+  {
+    "id": "one-more-than-usual", "title": "One More Than Usual", "kind": "Program", "act": 2, "order": 45, "giver": "halloran",
+    "requires": { "missions": ["first-light"] },
+    "summary": "Be in orbit when Terra gains a moon.",
+    "briefing": [
+      "I counted the moons this morning. It's a habit. I got one, which is right.",
+      "By tomorrow I'll get two. It's small, it's slow, and I don't think it's leaving. Could somebody be up there when it settles?"
+    ],
+    "debrief": [ "Two! I counted twice, and then I had to stop, because twice two is four and I'd frightened myself." ],
+    "onAccept": [ { "type": "startEvents", "id": "button-arrives" } ],
+    "reward": { "funds": 4000, "science": 8, "reputation": 4 },
+    "objectives": [ { "type": "together", "of": [
+      { "type": "altitude", "min": 70000, "body": "Terra" }, { "type": "witness", "event": "button-captured" } ], "text": "Be in space when Button is captured" } ],
+    "estimate": { "deltaV": 3400, "hint": "It happens twenty-five minutes after launch, so a hop will not do." }
+  },
+  {
+    // "Button" does not exist when the game starts. The office offers this once it does.
+    "id": "sewing-kit", "title": "Sewing Kit", "kind": "Program", "act": 2, "order": 46, "giver": "halloran",
+    "requires": { "missions": ["one-more-than-usual"] },
+    "summary": "Go and look at Button.",
+    "briefing": [ "It's twenty-eight kilometres across and it weighs almost nothing. You could throw a ball off it. Please throw a ball off it." ],
+    "debrief": [ "Grey-brown, lumpy, and it wobbles. I love it. I've asked if we can keep it, and apparently that's up to it." ],
+    "reward": { "funds": 26000, "science": 30, "reputation": 8 },
+    "objectives": [ { "type": "reach", "body": "Button", "within": 40000 } ],
+    "bonus": [ { "objective": { "type": "land", "body": "Button", "maxSpeed": 4 }, "reward": { "funds": 9000, "science": 15 } } ],
+    "estimate": { "deltaV": 4500, "hint": "Its pull reaches only ninety kilometres. Aim well, and brake before you arrive, not after." }
+  }
+]
