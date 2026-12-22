@@ -23,10 +23,12 @@ public sealed record WorldEventSet(string Id, string Name, JsonArray Events, str
     {
         var events = (JsonArray)Events.DeepClone();
         if (startSeconds != 0)
-            foreach (var trigger in events.OfType<JsonObject>().SelectMany(e => (e["triggers"] as JsonArray ?? []).Append(e["trigger"])).OfType<JsonObject>())
-                if ((string?)trigger["type"] == "atTime") trigger["seconds"] = (double)trigger["seconds"]! + startSeconds;
+            foreach (var trigger in Triggers(events)) trigger["seconds"] = (double)trigger["seconds"]! + startSeconds;
         return EventScenario.LoadFromJson(new JsonObject { ["events"] = events }.ToJsonString(), system);
     }
+
+    private static IEnumerable<JsonObject> Triggers(JsonArray events) => events.OfType<JsonObject>().SelectMany(e => (e["triggers"] as JsonArray ?? []).Append(e["trigger"]))
+        .OfType<JsonObject>().Where(t => (string?)t["type"] == "atTime");
 
     /// <summary>When dates begin if the set is added at <paramref name="nowSeconds"/>. A day is counted from
     /// midday to midday as the sun stands, not by the stars; time zero of a new game starts one.</summary>
@@ -34,7 +36,8 @@ public sealed record WorldEventSet(string Id, string Name, JsonArray Events, str
     {
         if (!LocalTime || home.Rotation is not { } spin || home.Orbit is not { } orbit) return nowSeconds;
         double day = 1 / (1 / spin.SiderealPeriodSeconds - orbit.MeanMotion / (2 * Math.PI));
-        return Math.Ceiling(nowSeconds / day) * day;
+        double start = Math.Floor(nowSeconds / day) * day, first = Triggers(Events).Select(t => (double)t["seconds"]!).DefaultIfEmpty(0).Min();
+        return start + first < nowSeconds + 600 ? start + day : start;   // today, unless it is too late to look up
     }
 
     /// <summary>Headlines must belong to events of this set.</summary>

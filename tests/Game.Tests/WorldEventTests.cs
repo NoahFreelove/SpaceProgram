@@ -53,7 +53,7 @@ public class WorldEventTests
     [InlineData(411.2)]
     public void First_light_crosses_the_dusk_sky_and_spares_the_cape(double startDay)
     {
-        var sky = Play("first-light", startDay, 1); var terra = sky.System["Terra"];
+        var sky = Play("first-light", startDay, 1.02); var terra = sky.System["Terra"];
         var crater = Assert.Single(terra.Craters);
         Assert.InRange(FromCape(crater.BodyFixedDirection), 45, 70); Assert.InRange(crater.RadiusMeters, 600, 1000);
         Assert.True(terra.Terrain!.Value.HeightAt(crater.BodyFixedDirection) > 50);
@@ -142,5 +142,7 @@ public class WorldEventTests
         var session = new FlightSession(Content, Sol, TestWorld.Launcher(), LaunchKind.Orbit); session.AddEvents("first-light");
         while (session.Clock.CurrentSeconds < Day) { if (session.RequestedWarp == 1) session.RequestedWarp = 100; session.Tick(); if (session.RequestedWarp == 1) break; }
         Assert.InRange(session.Clock.CurrentSeconds, 9000, 9900);
+        var set = Set("first-light"); var terra = Sol.Build()["Terra"]; double day = set.StartFor(terra, 1.5 * Day);
+        Assert.InRange(day / Day, 2.0, 2.02); Assert.Equal(0, set.StartFor(terra, 5000)); Assert.Equal(day / 2, set.StartFor(terra, 9200), 3); Assert.Equal(777, Set("strays").StartFor(terra, 777));
     }
 }
