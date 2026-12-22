@@ -94,7 +94,7 @@ public class WorldEventTests
     {
         var sky = Play("visitor", startDay, 850); var terra = sky.System["Terra"];
         Assert.DoesNotContain(sky.System.Bodies, b => b.Name == "Luna");
-        Assert.Equal(["Luna Major", "Luna Minor", "Luna Splinter"], terra.Children.Select(b => b.Name).Order());
+        Assert.Equal(["Luna Minor"], terra.Children.Select(b => b.Name));
         var ring = Assert.Single(sky.Bodies.DebrisFields); Assert.Same(terra, ring.Parent); Assert.Equal(900, ring.Particles.Count);
         Assert.All(ring.Particles, p => Assert.True(p.Orbit.PeriapsisRadius > 5 * terra.Radius));
         double year = terra.Orbit!.Value.Period / Sol.Build()["Terra"].Orbit!.Value.Period - 1;

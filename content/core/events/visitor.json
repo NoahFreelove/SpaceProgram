@@ -63,7 +63,7 @@
           "type": "onProximity",
           "bodyA": "Visitor",
           "bodyB": "Terra",
-          "distanceMeters": 140000000
+          "distanceMeters": 115000000
         }
       ],
       "effects": [
@@ -75,7 +75,7 @@
             "Visitor"
           ],
           "options": {
-            "maxWindowSimSeconds": 14500
+            "maxWindowSimSeconds": 11600
           },
           "resolution": {
             "effects": [
@@ -110,19 +110,9 @@
           "target": "Luna",
           "fragments": [
             {
-              "name": "Luna Major",
-              "fraction": 0.34,
-              "direction": [1, 0, 0]
-            },
-            {
               "name": "Luna Minor",
-              "fraction": 0.15,
-              "direction": [-0.5, 0, 0.8]
-            },
-            {
-              "name": "Luna Splinter",
-              "fraction": 0.06,
-              "direction": [-0.5, 0, -0.8]
+              "fraction": 0.4,
+              "direction": [1, 0, 0]
             }
           ],
           "debrisParticles": 900,
@@ -161,7 +151,7 @@
       "stopWarp": true
     },
     "luna-breaks": {
-      "text": "Luna is gone. What is left of it is spreading into a ring around Terra.",
+      "text": "Luna is gone. The largest piece holds two fifths of it, and the rest is spreading into a ring around Terra.",
       "stopWarp": true
     },
     "visitor-gone": {

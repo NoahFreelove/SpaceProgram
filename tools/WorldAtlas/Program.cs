@@ -70,7 +70,7 @@ internal static class Atlas
     {
         var session = new FlightSession(content, world, new Game.Core.Vehicles.PartCatalog(content).Assemble(PartSize.S, "starter", 2, true), LaunchKind.Orbit);
         session.EventRaised += e => { if (e.Kind is FlightEventKind.WorldEvent or FlightEventKind.BodyImpact) Console.WriteLine($"  day {e.TimeSeconds / Day,8:F2} [{e.Kind}] {e.Message}"); };
-        session.AddEvents(set); foreach (string flag in flags) session.RaiseStoryFlag(flag);
+        foreach (string id in set.Split(',')) session.AddEvents(id); foreach (string flag in flags) session.RaiseStoryFlag(flag);
         string Stage() => $"{session.Bodies.NBodyWindows.Count} windows, {session.Bodies.DebrisFields.Sum(f => f.Particles.Count)} debris, craft {session.Vessel.Mode} round {session.Vessel.Parent.Name}";
         string stage = ""; var costs = new List<double>(); long from = 0; double end = days * Day;
         void Close() { if (costs.Count > 0) { costs.Sort(); Console.WriteLine($"  {stage}: {session.Clock.TickCount - from} ticks in {costs.Count} frames, median {costs[costs.Count / 2]:F3} ms, 99% {costs[costs.Count * 99 / 100]:F2} ms, worst {costs[^1]:F1} ms"); } }
