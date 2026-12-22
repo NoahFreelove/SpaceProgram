@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Authoring aid: maps, delta-v tables and event timelines for the star systems in content/. -->
+  <PropertyGroup><OutputType>Exe</OutputType><RootNamespace>WorldAtlas</RootNamespace></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Game.Core/Game.Core.csproj" />
+    <ProjectReference Include="../../src/Engine.Rendering/Engine.Rendering.csproj" />
+    <Compile Include="../../src/Game.Client/Capture/PngEncoder.cs" Link="PngEncoder.cs" />
+  </ItemGroup>
+</Project>
