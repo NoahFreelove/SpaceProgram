@@ -33,10 +33,13 @@ internal static class CampaignWorld
           { "name": "Sable", "mu": 7.0e10, "radius": 210000, "orbit": { "a": 2.9e12, "e": 0.2, "i": 0.2, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 5, "epoch": 0 } } ] },
           "launchSites": [ { "id": "cape", "name": "Cape Meridian", "body": "Terra", "latitude": 0, "longitude": -135 } ] }
         """;
+    /// <summary>The first and last event of each real set, under their real names, half a minute after they are called for.</summary>
+    private static readonly Dictionary<string, (string First, string Last)> Sets = new()
+    { ["first-light"] = ("first-light", "first-light-strike"), ["strays"] = ("stray-1", "stray-5-strike"), ["ring-maker"] = ("goliath-leans", "morsel-breaks"), ["visitor"] = ("visitor-passes", "visitor-gone") };
     private static string EventSet(string id) => $$"""
         { "id": "{{id}}", "name": "{{id}}", "events": [
-          { "id": "{{id}}-arrives", "trigger": { "type": "atTime", "seconds": 30 }, "effects": [ { "type": "addCrater", "target": "Terra", "direction": [ -1, 0, 0 ], "radiusMeters": 6000, "depthMeters": 800, "rimHeightMeters": 200 } ] },
-          { "id": "{{id}}-ends", "trigger": { "type": "afterEvent", "eventId": "{{id}}-arrives", "delaySeconds": 5 }, "effects": [ { "type": "addCrater", "target": "Luna", "direction": [ 1, 0, 0 ], "radiusMeters": 900, "depthMeters": 100, "rimHeightMeters": 20 } ] } ] }
+          { "id": "{{Sets[id].First}}", "trigger": { "type": "atTime", "seconds": 30 }, "effects": [ { "type": "addCrater", "target": "Terra", "direction": [ -1, 0, 0 ], "radiusMeters": 6000, "depthMeters": 800, "rimHeightMeters": 200 } ] },
+          { "id": "{{Sets[id].Last}}", "trigger": { "type": "afterEvent", "eventId": "{{Sets[id].First}}", "delaySeconds": 5 }, "effects": [ { "type": "addCrater", "target": "Luna", "direction": [ 1, 0, 0 ], "radiusMeters": 900, "depthMeters": 100, "rimHeightMeters": 20 } ] } ] }
         """;
 
     internal static readonly ContentDatabase Content = Build();
@@ -56,11 +59,19 @@ internal static class CampaignWorld
     {
         void Write(string path, string text) { path = Path.Combine(root, "stand-in", path); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, text); }
         Write("pack.json", """{ "id": "stand-in", "name": "Stand-in", "version": "1" }"""); Write("systems/sol.json", System);
-        foreach (string id in new[] { "first-light", "strays", "ring-maker", "visitor" }) Write($"events/{id}.json", EventSet(id));
+        foreach (string id in Sets.Keys) Write($"events/{id}.json", EventSet(id));
     }
 
     internal static Campaign New(ulong seed = 1) => Campaign.New(Content, seed);
     internal static CraftLoadout Stack(params string[] parts) { var catalog = new PartCatalog(Content); return CraftLoadout.FromStack(parts.Select(id => catalog[id]).ToArray()); }
+
+    /// <summary>A stock craft when the installed parts include any, or a plain stack that does the same job.</summary>
+    internal static CraftLoadout Stock(string id, params string[] otherwise)
+    {
+        if (Content.Find("crafts", id) is not { } entry) return Stack(otherwise);
+        var build = typeof(PartCatalog).GetMethods().First(m => m.Name == "Build" && m.GetParameters().Length == 1); var design = build.GetParameters()[0].ParameterType;
+        return (CraftLoadout)build.Invoke(new PartCatalog(Content), [typeof(ContentDatabase).GetMethod("Get")!.MakeGenericMethod(design).Invoke(Content, ["crafts", id])])!;
+    }
 
     /// <summary>Skips the ladder: everything researched, plenty of money.</summary>
     internal static Campaign Rich(ulong seed = 1)

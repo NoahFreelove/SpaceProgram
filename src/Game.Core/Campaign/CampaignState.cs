@@ -70,7 +70,6 @@ public sealed record FlightRecord
     public double MassKg { get; init; }
     public int Stages { get; init; }
     public int Parts { get; init; }
-    public string? EventSet { get; init; }
     public bool HasFlown { get; set; }
     public double MaxAltitude { get; set; }
     public double MaxSpeed { get; set; }
@@ -87,9 +86,8 @@ public sealed record FlightRecord
 }
 
 /// <summary>A craft of ours that is still out there.</summary>
-/// <param name="Session">The <see cref="Flight.FlightSession"/> save it was left in.</param>
 public sealed record VesselRecord(string Name, string Body, bool Landed, double Latitude, double Longitude, OrbitalElements? Orbit,
-    string[] Crew, double LaunchedAt, double LeftAt, double Cost, FlightRecord Flight, string Session);
+    string[] Crew, double LaunchedAt, double LeftAt, double Cost, FlightRecord Flight);
 
 public enum FlightOutcome { Recovered, LeftInOrbit, LeftOnSurface, Destroyed, Scrubbed }
 
@@ -98,7 +96,14 @@ public sealed record FlightLogEntry(string Vessel, double LaunchedAt, double End
     double Cost, double Recovered, double Science, double MaxAltitude, double MaxSpeed, string[] Missions);
 
 public sealed record DialogueMemory(int Count, double LastPlayed);
-public sealed record StartedEvents(string Id, double StartedAt) { public bool Witnessed { get; set; } }
+
+/// <summary>An event set the story has called for. It starts at the first launch after that, so that nothing is missed while a craft is being built.</summary>
+public sealed record StartedEvents(string Id, double CalledAt)
+{
+    public double? StartedAt { get; set; }
+    /// <summary>Nothing in it is still to come.</summary>
+    public bool Over { get; set; }
+}
 
 /// <summary>
 /// The whole career as data. Owned by <see cref="Campaign"/>; everything here is
@@ -135,6 +140,7 @@ public sealed record CampaignState
     /// <summary>Science already credited per subject.</summary>
     public SortedDictionary<string, double> Collected { get; init; } = new(StringComparer.Ordinal);
     public SortedSet<string> Visited { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>Story flags. <c>lost.Luna</c> and <c>seen.stray-1</c> are set by the universe: a body that is gone, an authored event that has happened.</summary>
     public SortedDictionary<string, string> Flags { get; init; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, DialogueMemory> Dialogue { get; init; } = new(StringComparer.Ordinal);
     public SortedSet<string> Strategies { get; init; } = new(StringComparer.Ordinal);
@@ -143,6 +149,9 @@ public sealed record CampaignState
     public SortedDictionary<string, VesselRecord> Vessels { get; init; } = new(StringComparer.Ordinal);
     public List<FlightLogEntry> Log { get; init; } = [];
     public FlightRecord? Flight { get; set; }
+    /// <summary>The universe between flights, as a flight save, and the campaign time it was put away.</summary>
+    public string? World { get; set; }
+    public double WorldAt { get; set; }
     /// <summary>Save of the session in progress, when the campaign was saved in flight.</summary>
     public string? Session { get; set; }
 

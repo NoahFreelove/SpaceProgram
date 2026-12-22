@@ -50,9 +50,29 @@ internal sealed class TestPilot(Campaign campaign, FlightSession flight)
         flight.Controls.Throttle = aligned ? throttle : 0;
     });
 
-    /// <summary>Falls tail first and brakes on the engine, touching down slowly.</summary>
+    private bool Chutes => flight.Active.Loadout.Parts.Any(p => p.Definition.Id.StartsWith("chute", StringComparison.Ordinal));
+    private int StagesLeft => flight.Active.Loadout.Assembly.Blueprint.Stages.Count - flight.Active.Loadout.State.NextStage;
+
+    /// <summary>Straight up, lighting whatever comes next and keeping the parachute for later.</summary>
+    internal void Climb() { Steer(T.Up); if (T.MaxThrustNewtons <= 0 && StagesLeft > (Chutes ? 1 : 0)) flight.Stage(); }
+
+    /// <summary>Drops everything but the capsule, holds the shield to the fire and opens the parachutes in time.</summary>
+    private bool Descend(double seconds)
+    {
+        for (int n = 0; n < 9 && StagesLeft > 1; n++) { flight.Stage(); Until(() => false, 1); }
+        bool open = false, down = Until(() => T.Mode == VesselMode.Landed, seconds, () =>
+        {
+            if (!open) Steer(-T.SurfaceVelocity.Normalized()); else HandsOff();
+            if (open || T.AltitudeDatum > 8000 || T.SurfaceSpeed > 280) return;
+            open = true; while (flight.Active.Loadout.HasNextStage) flight.Stage();
+        });
+        HandsOff(); return down && Alive;
+    }
+
+    /// <summary>Falls tail first and brakes on the engine, touching down slowly. Under parachutes if there are any.</summary>
     internal bool Land(double seconds = 4000)
     {
+        if (Chutes) return Descend(seconds);
         double feet = -flight.Active.Loadout.ContactPoints(flight.Active.GearDeployed).Min(p => p.Y);
         bool braking = false, down = Until(() => T.Mode == VesselMode.Landed, seconds, () =>
         {

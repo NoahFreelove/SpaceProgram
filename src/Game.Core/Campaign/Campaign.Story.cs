@@ -65,11 +65,14 @@ public sealed partial class Campaign
     private string Insert(string text) => text.Contains('{') ? ContractTemplates.Replace(text, key => key switch
     {
         "lost" => string.Join(", ", Memorial.Select(c => c.Name)), "vessel" => State.Flight?.Vessel ?? State.Log.LastOrDefault()?.Vessel ?? "the craft",
-        "days" => Units.Count(Math.Floor(State.TimeSeconds / Units.DaySeconds)), "years" => Units.Count(Math.Max(1, Math.Round(State.TimeSeconds / (Units.DaySeconds * 1461)))),
+        "days" => Units.Count(Math.Floor(State.TimeSeconds / Units.DaySeconds)), "years" => Units.Count(Math.Max(1, Math.Round(State.TimeSeconds / HomeYear))),
         "maxAltitude" => Units.Distance(State.Statistics.GetValueOrDefault(key)), "flightSeconds" => Units.Duration(State.Statistics.GetValueOrDefault(key)),
         _ when key.StartsWith("flag.", StringComparison.Ordinal) => State.Flag(key[5..]),
         _ => Units.Count(Math.Floor(State.Statistics.GetValueOrDefault(key))),
     }) : text;
+
+    private double HomeYear => _homeYear ??= Content.World.Build()[Content.Home.Body].Orbit is { IsHyperbolic: false } orbit ? orbit.Period : 426 * Units.DaySeconds;
+    private double? _homeYear;
 
     /// <summary>Assembles a text such as <c>epilogue</c> from the passages that apply to this career.</summary>
     public StoryText Compose(string textId)

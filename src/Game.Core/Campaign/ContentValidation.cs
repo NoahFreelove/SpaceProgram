@@ -30,7 +30,7 @@ public static class ContentValidation
         internal readonly List<ContentIssue> Found = [];
         private readonly HashSet<string> _missionIds = content.Entries("missions").Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         private readonly HashSet<string> _setFlags = new(StringComparer.Ordinal);
-        private readonly HashSet<string> _eventBodies = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _eventBodies = new(StringComparer.OrdinalIgnoreCase), _events = new(StringComparer.Ordinal);
         private static readonly HashSet<string> Statistics = new(StringComparer.Ordinal)
         { "flights", "fundsEarned", "fundsSpent", "scienceEarned", "missionsCompleted", "contractsCompleted", "missionsFailed", "bonusesMet", "reliefs", "crewLost", "vesselsLost",
           "recoveries", "landings", "maxAltitude", "maxSpeed", "flightSeconds", "experiments" };
@@ -42,7 +42,8 @@ public static class ContentValidation
 
         internal void All()
         {
-            foreach (var set in content.All<WorldEventSet>("events")) CollectNames(JsonSerializer.SerializeToElement(set.Events));
+            foreach (var set in content.All<WorldEventSet>("events")) { CollectNames(JsonSerializer.SerializeToElement(set.Events)); foreach (var e in set.Events) if ((string?)e?["id"] is { } name) _events.Add(name); }
+            foreach (string e in _events) _setFlags.Add("seen." + e);
             foreach (var action in campaign.Missions.Values.Select(m => m.Json).Concat(campaign.Templates.Values).SelectMany(Actions)) if (action.Type == "setFlag") _setFlags.Add(action.Name!);
             CheckEvents(); CheckMissions(); CheckTech(); CheckDialogue(); CheckTexts(); CheckOthers();
         }
@@ -61,6 +62,8 @@ public static class ContentValidation
 
         private void CheckEvents()
         {
+            foreach (var (part, experiment) in campaign.Parts.Instruments) if (!campaign.Experiments.ContainsKey(experiment)) Report("parts", part, Missing("experiment", experiment, campaign.Experiments.Keys));
+            foreach (var b in campaign.Biomes) if (b.Site is { } site && campaign.World.LaunchSites.All(s => s.Id != site)) Report("biomes", b.Id, Missing("launch site", site, campaign.World.LaunchSites.Select(s => s.Id)));
             foreach (var set in content.All<WorldEventSet>("events"))
                 try { set.Build((set.World is null ? campaign.World : content.Get<WorldDefinition>("systems", set.World)).Build()); }
                 catch (Exception ex) when (ex is InvalidDataException or KeyNotFoundException or JsonException or ArgumentException) { Report("events", set.Id, ex.Message); }
@@ -83,6 +86,7 @@ public static class ContentValidation
                 {
                     if (o is CarryObjective c && !campaign.Parts.AnyMatch(c.Part)) Report("missions", id, $"no part matches the one to be carried in \"{o.Text}\".");
                     if (o is WitnessObjective { EventSet: { } set }) Events("missions", id, set);
+                    if (o is WitnessObjective { Event: { } happening } && !_events.Contains(happening)) Report("missions", id, Missing("event", happening, _events));
                     if (o is ScienceObjective { Experiment: { } e, Situation: { } s } && campaign.Experiments[e].Situations is { } places && !places.Contains(s)) Report("missions", id, $"\"{e}\" cannot be run in the situation \"{s}\".");
                 }
             }
@@ -136,7 +140,7 @@ public static class ContentValidation
             {
                 "missionAccepted" or "missionCompleted" or "missionFailed" or "missionAbandoned" or "objectiveMet" or "objectiveFailed" or "objectivesComplete" => _missionIds,
                 "techUnlocked" => campaign.Tech.Keys, "crewHired" or "crewLost" or "crewInjured" or "crewReturned" or "crewPromoted" => campaign.Crew.Keys, "strategyAdopted" => campaign.Strategies.Keys,
-                "choiceMade" => campaign.Missions.Values.SelectMany(m => m.Choices).Select(c => c.Id), "flightEnded" => Outcomes, "science" => campaign.Experiments.Keys, _ => null,
+                "choiceMade" => campaign.Missions.Values.SelectMany(m => m.Choices).Select(c => c.Id), "flightEnded" => Outcomes, "science" => campaign.Experiments.Keys, "worldEvent" => _events, _ => null,
             };
             if (known is not null && !known.Contains(subject)) Report(category, id, Missing("subject", subject, known));
             if (trigger is "enteredBody" or "impact" or "bodyLost" or "orbit" or "landed" && !KnownBody(subject)) Report(category, id, $"unknown body \"{subject}\".");

@@ -87,7 +87,9 @@ public sealed partial class Campaign
     public IReadOnlyList<Mission> ActiveMissions => State.Active.Keys.Select(Find).OfType<Mission>().OrderBy(m => m.Kind).ThenBy(m => m.Order).ToArray();
 
     private bool IsOpen(Mission m) => !State.Active.ContainsKey(m.Id) && !State.Closed.Contains(m.Id) && (m.Repeatable || !State.Completed.ContainsKey(m.Id))
-        && m.Bodies.All(Content.HasBody) && (State.Opened.Contains(m.Id) || !m.Json.Hidden && m.Act <= State.Act && (m.Requires?.Holds(State, TriggerContext.About("")) ?? true));
+        && m.Bodies.All(Reachable) && (State.Opened.Contains(m.Id) || !m.Json.Hidden && m.Act <= State.Act && (m.Requires?.Holds(State, TriggerContext.About("")) ?? true));
+
+    private bool Reachable(string body) => Content.HasBody(body) && State.Flag("lost." + Content.BodyName(body)) != "true";
 
     public void Accept(string id)
     {
@@ -176,7 +178,7 @@ public sealed partial class Campaign
             foreach (var t in pool) { if ((pick -= t.Weight) < 0) { template = t; break; } }
             var offer = ContractTemplates.Deal(template, $"{template.Id}#{++State.ContractsDealt}", State, State.TimeSeconds);
             var mission = Content.Expand(offer);
-            if (!mission.Bodies.All(Content.HasBody)) continue;
+            if (!mission.Bodies.All(Reachable)) continue;
             State.Contracts[offer.Id] = offer; _contracts[offer.Id] = mission; open++;
         }
         State.NextContractsAt = State.TimeSeconds + rules.ContractRefreshDays * Units.DaySeconds; Changed();
@@ -215,6 +217,15 @@ public sealed partial class Campaign
                 case "bringHome": BringHome(a.Id!); break;
                 case "cancelMission": State.Active.Remove(a.Id!); State.Closed.Add(a.Id!); Changed(); break;
             }
+    }
+
+    /// <summary>A body is gone. Work that was about it goes with it, at nobody's expense.</summary>
+    private void Lose(string body)
+    {
+        if (State.Flag("lost." + body) == "true") return;
+        State.Flags["lost." + body] = "true"; Changed();
+        foreach (string id in State.Contracts.Keys.Where(id => _contracts.TryGetValue(id, out var c) && !c.Bodies.All(Reachable) && !State.Active.ContainsKey(id)).ToArray()) Drop(id);
+        foreach (var mission in ActiveMissions.Where(m => !m.Bodies.All(Reachable))) { State.Active.Remove(mission.Id); Drop(mission.Id); Notice(new(NoticeKind.MissionFailed, mission.Title, 0, mission.Id)); }
     }
 
     /// <summary>Returns everyone waiting at a body; their craft stays where it is, empty.</summary>
@@ -275,8 +286,8 @@ public sealed partial class Campaign
         State.TimeSeconds = Math.Max(State.TimeSeconds, time);
     }
 
-    /// <summary>The next grant. A long silence costs most of it, so waiting is not a business model.</summary>
-    public double MonthlyGrant => Math.Round((Content.Rules.GrantBase + Content.Rules.GrantPerReputation * State.Reputation) * (State.QuietMonths < Content.Rules.GrantMonths ? 1 : .25));
+    /// <summary>The next grant. A long silence costs most of it, so waiting is not a business model, whether at a desk or on the way to Sable.</summary>
+    public double MonthlyGrant => Math.Round((Content.Rules.GrantBase + Content.Rules.GrantPerReputation * State.Reputation) * (State.QuietMonths < Content.Rules.GrantMonths ? 1 : Content.Rules.QuietGrant));
 
     private void Pay(Reward r)
     {

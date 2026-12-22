@@ -252,14 +252,18 @@ internal sealed class ScienceObjective(string? experiment, string name, string? 
 }
 
 /// <summary>Being there when the universe does something: any authored event, a new crater,
-/// a body breaking up, or the end of the whole event set.</summary>
+/// a body breaking up, or the end of the whole event set. There is only one universe, so a named
+/// event that has already happened counts as seen; inside <c>together</c>, or at a named body,
+/// it has to be watched as it happens.</summary>
 internal sealed class WitnessObjective(string? @event, string? eventSet, string what, string? body) : Objective
 {
-    internal string? EventSet => eventSet;
+    internal string? EventSet => eventSet; internal string? Event => @event;
     private readonly string _signal = what switch { "impact" => "impact", "breakup" => "bodyLost", "all" => "eventsOver", _ => "worldEvent" };
     internal override IEnumerable<string> Bodies => body is null ? [] : [body];
-    internal override bool Holds(FlightFacts f) => (body is null || Same(body, f.Body.Name)) && (eventSet is null || f.EventSet == eventSet)
-        && f.Signals.Any(s => s.Name == _signal && (@event is null || s.Subject == @event));
+    internal override bool Holds(FlightFacts f) => (body is null || Same(body, f.Body.Name)) && (eventSet is null || f.Running(eventSet))
+        && f.Signals.Any(s => s.Name == _signal && (what != "all" || eventSet is null || s.Subject == eventSet) && (@event is null || s.Subject == @event));
+    internal override bool Update(FlightFacts f, ObjectiveProgress[] slots) =>
+        base.Update(f, slots) || body is null && (@event is not null ? f.Seen(@event) : what == "all" && eventSet is not null && f.Over(eventSet)) && (slots[Slot].Done = true);
     protected override string Describe() => $"Be {(body is null ? "in flight" : "at " + body)} " + what switch { "impact" => "when something hits", "breakup" => "when it breaks", _ => "when it happens" };
 }
 

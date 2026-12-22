@@ -31,8 +31,9 @@ public sealed class CampaignRulesTests
     private static Campaign With(string missions) => Ready(Campaign.New(With(("missions/test.json", missions))));
     private static Campaign Ready(Campaign c) { c.State.Funds = 1e6; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id); return c; }
     private static string Mission(string id, string rest) => $$"""{ "id": "{{id}}", "title": "{{id}}", "giver": "okafor", "briefing": [ "x" ], {{rest}} }""";
-    private static FlightSession Orbit(Campaign c, string[]? parts = null, params string[] crew)
-    { c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Orbit, o.VesselName); return c.BeginFlight(new(CampaignWorld.Stack(parts ?? Capsule), c.UnusedName("Test"), crew)); }
+    private static FlightSession Orbit(Campaign c, string[]? parts = null, params string[] crew) => Launch(c, CampaignWorld.Stack(parts ?? Capsule), crew);
+    private static FlightSession Launch(Campaign c, Game.Core.Vehicles.CraftLoadout craft, params string[] crew)
+    { c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Orbit, o.VesselName); return c.BeginFlight(new(craft, c.UnusedName("Test"), crew)); }
     private static void Run(Campaign c, FlightSession s, double seconds) { double end = s.Clock.CurrentSeconds + seconds; while (s.Clock.CurrentSeconds < end) { s.Tick(); c.Observe(s); } }
 
     // ---- state ------------------------------------------------------------
@@ -42,7 +43,7 @@ public sealed class CampaignRulesTests
     {
         var c = CampaignWorld.Rich(7); c.State.Funds = 0.1 + 0.2; c.State.Flags["zeta"] = "é"; c.State.Flags["Alpha"] = "true"; c.State.Funds = 1e6 / 3;
         c.Played("first-hop", "sound-barrier"); c.Accept(c.AvailableMissions.First(m => m.Kind == MissionKind.Contract).Id);
-        var s = Orbit(c, null, "rendell"); Run(c, s, 3); c.PerformScience(s, "crew-report"); c.State.Reputation = 100; c.Adopt(c.AvailableStrategies[0].Id); Run(c, s, .2);
+        var s = Orbit(c, Capsule, "rendell"); Run(c, s, 3); c.PerformScience(s, "crew-report"); c.State.Reputation = 100; c.Adopt(c.AvailableStrategies[0].Id); Run(c, s, .2);
         string first = c.Save(s); var again = Campaign.Load(CampaignWorld.Content, first, out var session);
         Assert.Equal(first, again.Save(session)); Assert.Equal(c.State.Funds, again.State.Funds);
         // Both copies must also have the same future, not only the same past.
@@ -99,6 +100,29 @@ public sealed class CampaignRulesTests
         c.AdvanceTime(12 * month); Assert.True(c.MonthlyGrant < first / 2);
     }
 
+    // ---- the universe -----------------------------------------------------
+
+    [Fact]
+    public void AMoonThatIsReplacedByItsOwnPiecesIsStillLost()
+    {
+        const string Events = """
+            { "id": "snap", "name": "Snap", "events": [ { "id": "rime-breaks", "trigger": { "type": "atTime", "seconds": 2 }, "effects": [
+              { "type": "disrupt", "target": "Rime", "fragments": [ { "name": "Rime Minor", "fraction": 0.4, "direction": [1, 0, 0] } ], "debrisParticles": 60, "seed": 7, "bandHalfWidthFraction": 0.3 } ] } ] }
+            """;
+        const string Missions = """
+            [ { "id": "watch", "title": "Watch", "giver": "okafor", "briefing": [ "x" ], "onAccept": [ { "type": "startEvents", "id": "snap" } ], "objectives": [ { "type": "witness", "event": "rime-breaks" } ] },
+              { "id": "visit", "title": "Visit", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "reach", "body": "Rime" } ] },
+              { "id": "too-late", "title": "Too Late", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "land", "body": "rime" } ] } ]
+            """;
+        var c = Ready(Campaign.New(With(("missions/test.json", Missions), ("events/snap.json", Events)))); c.Accept("watch"); c.Accept("visit");
+        var s = Orbit(c); int bodies = s.System.Bodies.Count; Run(c, s, 4);
+        Assert.Equal(bodies, s.System.Bodies.Count); Assert.DoesNotContain(s.System.Bodies, b => b.Name == "Rime");
+        Assert.Contains("watch", c.State.Completed.Keys); Assert.Equal("true", c.State.Flags["lost.Rime"]);
+        Assert.DoesNotContain("visit", c.State.Active.Keys); Assert.DoesNotContain(c.AvailableMissions, m => m.Id is "visit" or "too-late");
+        // Nobody puts the moon back together between flights.
+        c.EndFlight(s); c.AdvanceTime(Units.DaySeconds); s = Orbit(c); Assert.DoesNotContain(s.System.Bodies, b => b.Name == "Rime"); Assert.Contains(s.System.Bodies, b => b.Name == "Rime Minor");
+    }
+
     // ---- objectives -------------------------------------------------------
 
     [Fact]
@@ -128,7 +152,7 @@ public sealed class CampaignRulesTests
             Mission("either", """ "objectives": [ { "type": "any", "of": [ { "type": "land", "body": "Luna" }, { "type": "orbit", "body": "Terra", "minPeriapsis": 70000 } ] } ] """),
             Mission("sober", """ "objectives": [ { "type": "altitude", "min": 90000 }, { "type": "never", "condition": { "type": "crew", "min": 1 } } ] """)) + "]");
         foreach (string id in new[] { "ordered", "held", "light", "either", "sober" }) c.Accept(id);
-        var s = Orbit(c, null, "rendell"); Run(c, s, 3);
+        var s = Orbit(c, Capsule, "rendell"); Run(c, s, 3);
         Assert.Equal(["either"], new[] { "ordered", "held", "light", "either", "sober" }.Where(c.State.Completed.ContainsKey));
         Assert.Equal(ObjectiveState.Waiting, c.Checklist("ordered")[2].State);
         Assert.InRange(c.Checklist("held")[0].Fraction, .5, .7);
@@ -160,13 +184,13 @@ public sealed class CampaignRulesTests
     [Fact]
     public void RepeatedMeasurementsAreWorthLessAndRadioLosesSome()
     {
-        var c = CampaignWorld.Rich(); var s = Orbit(c); s.Tick(); c.Observe(s);
-        double Worth() => c.Experiments(s).First(e => e.Experiment.Id == "thermometer").Value;
+        var c = CampaignWorld.Rich(); var s = Launch(c, CampaignWorld.Stock("firefly", Capsule)); s.Tick(); c.Observe(s);
+        double Worth() => c.Experiments(s).First(e => e.Experiment.Id == "temperature").Value;
         double full = Worth(); Assert.True(full > 0);
-        var first = c.PerformScience(s, "thermometer"); Assert.Equal("Already aboard.", c.Experiments(s).First(e => e.Experiment.Id == "thermometer").Blocked);
-        double sent = c.Transmit(first.Id); Assert.Equal(full * c.Content.Experiments["thermometer"].Transmit, sent, 9);
+        var first = c.PerformScience(s, "temperature"); Assert.Equal("Already aboard.", c.Experiments(s).First(e => e.Experiment.Id == "temperature").Blocked);
+        double sent = c.Transmit(first.Id); Assert.Equal(full * c.Content.Experiments["temperature"].Transmit, sent, 9);
         double second = Worth(); Assert.True(second < full && second > 0);
-        c.Transmit(c.PerformScience(s, "thermometer").Id); Assert.True(Worth() < second);
+        c.Transmit(c.PerformScience(s, "temperature").Id); Assert.True(Worth() < second);
         Assert.Throws<ArgumentException>(() => c.Transmit(first.Id));
     }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Core;
 using Engine.Sim;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
@@ -21,7 +22,7 @@ public sealed record CrewReport(string Id, string Name, CrewStatus Status, doubl
 
 /// <summary>The debrief of a finished flight.</summary>
 public sealed record FlightReport(FlightLogEntry Entry, double Refund, double Fraction, double DistanceHome, double ScienceRecovered,
-    IReadOnlyList<CrewReport> Crew, IReadOnlyList<Mission> Missions, bool Scars);
+    IReadOnlyList<CrewReport> Crew, IReadOnlyList<Mission> Missions);
 
 /// <summary>An experiment and what running it here and now would bring.</summary>
 /// <param name="Blocked">Why it cannot be run, or empty.</param>
@@ -39,6 +40,7 @@ public sealed partial class Campaign
     private readonly List<FlightEvent> _incoming = [];
     private ScenarioEventPhase[] _phases = [];
     private string[] _bodies = [];
+    private long _generation;
     private double _lastClock;
     private bool _wasLanded, _wasAbove;
     private string _wasAt = "";
@@ -48,8 +50,8 @@ public sealed partial class Campaign
     private static int Craters(FlightSession session) { int n = 0; foreach (var b in session.System.Bodies) n += b.Craters.Count; return n; }
     private void CountCraters(FlightSession session) { _craters = Craters(session); _cratersOn.Clear(); foreach (var b in session.System.Bodies) _cratersOn[b.Name] = b.Craters.Count; }
 
-    /// <summary>Creates sessions for new flights. Replace it once the flight layer can add a craft to an existing world.</summary>
-    public Func<LaunchOrder, FlightSession> Launcher { get; set; } = Launchers.FreshWorld;
+    /// <summary>Builds a craft at its launch site in an untouched world; the campaign then moves it into its own.</summary>
+    public Func<LaunchOrder, FlightSession> Launcher { get; set; } = o => new(o.Content, o.World, o.Craft, LaunchKind.Pad, o.VesselName, o.Site);
     public bool InFlight => State.Flight is not null;
     private FlightRecord Record => State.Flight ?? throw new InvalidOperationException("No flight is in progress.");
 
@@ -89,14 +91,15 @@ public sealed partial class Campaign
     {
         var plan = PlanFlight(request);
         if (!plan.CanLaunch) throw new InvalidOperationException(string.Join(" ", plan.Problems));
-        string? events = State.Events.LastOrDefault(e => !e.Witnessed)?.Id;
-        var order = new LaunchOrder(Content.Database, Content.World, request.Craft, request.Name, request.Site ?? Content.Rules.HomeSite, events, State.TimeSeconds, State.Vessels.Values.MaxBy(v => v.LeftAt)?.Session);
-        var session = Launcher(order);
+        var pad = Launcher(new(Content.Database, Content.World, request.Craft, request.Name, request.Site ?? Content.Rules.HomeSite));
+        var session = Universe.Launch(pad, State.World, State.TimeSeconds - State.WorldAt, State.Events.Where(e => e.StartedAt is null).Select(e => e.Id), out var started);
+        foreach (var e in State.Events.Where(e => started.Contains(e.Id))) e.StartedAt = State.TimeSeconds;
+        State.World = null;
         Take(plan.Cost); State.Count("fundsSpent", plan.Cost); State.Count("flights");
         State.Flight = new()
         {
             Vessel = request.Name, StartedAt = State.TimeSeconds, LaunchedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds, Crew = (request.Crew ?? []).ToArray(),
-            Cost = plan.Cost, MassKg = plan.MassKg, Stages = plan.Stages, Parts = request.Craft.Parts.Count, EventSet = events,
+            Cost = plan.Cost, MassKg = plan.MassKg, Stages = plan.Stages, Parts = request.Craft.Parts.Count,
         };
         foreach (string id in State.Flight.Crew) { var c = State.Crew[id]; c.Status = CrewStatus.Flying; c.Vessel = request.Name; c.Flights++; }
         foreach (var mission in ActiveMissions.Where(m => m.Root is not null)) AttemptFor(mission, request.Name);
@@ -109,9 +112,9 @@ public sealed partial class Campaign
     {
         if (State.Flight is not null) throw new InvalidOperationException($"{State.Flight.Vessel} is still flying.");
         if (!State.Vessels.TryGetValue(vessel, out var left)) throw new ArgumentException($"No craft called \"{vessel}\" is out there.", nameof(vessel));
-        var session = FlightSession.Load(Content.Database, left.Session);
-        Launchers.CatchUp(session, session.Clock.CurrentSeconds + State.TimeSeconds - left.LeftAt);
-        State.Vessels.Remove(vessel);
+        if (State.World is null) throw new InvalidOperationException("The world these craft are in was not saved.");
+        var session = Universe.Resume(Content.Database, Content.World, State.World, vessel, State.TimeSeconds - State.WorldAt, State.TimeSeconds - left.LaunchedAt);
+        State.Vessels.Remove(vessel); State.World = null;
         State.Flight = left.Flight with { StartedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds };
         foreach (string id in State.Flight.Crew) if (State.Crew.TryGetValue(id, out var c)) c.Status = CrewStatus.Flying;
         Attach(session);
@@ -125,7 +128,11 @@ public sealed partial class Campaign
         if (_session is not null) _session.EventRaised -= OnFlightEvent;
         _session = session; _incoming.Clear(); _lastClock = session.Clock.CurrentSeconds; session.EventRaised += OnFlightEvent;
         _facts = new(session, Record, Content.Parts, State, Content.Home);
-        _phases = session.Bodies.Events?.States.Select(s => s.Phase).ToArray() ?? []; _bodies = session.System.Bodies.Select(b => b.Name).ToArray();
+        // Whatever happened while nobody was flying is history by now, not news.
+        _phases = session.Bodies.Events?.States.Select(s => s.Phase).ToArray() ?? [];
+        foreach (var e in session.Bodies.Events?.States ?? []) if (e.Phase == ScenarioEventPhase.Resolved) State.Flags["seen." + e.Id] = "true";
+        foreach (string gone in Content.BodyNames.Where(n => session.System.Bodies.All(b => b.Name != n))) Lose(gone);
+        CloseEventSets(session); _generation = session.Bodies.Generation; _bodies = session.System.Bodies.Select(b => b.Name).ToArray();
         CountCraters(session); _wasLanded = session.Telemetry.Mode == VesselMode.Landed; _wasAt = session.Vessel.Parent.Name;
         _wasAbove = session.Telemetry.AltitudeDatum > _facts.AtmosphereTop; Record.Bodies.Add(_wasAt);
     }
@@ -137,9 +144,9 @@ public sealed partial class Campaign
     /// <summary>Call after every <see cref="FlightSession.Tick"/>. Cheap: objectives already met are skipped.</summary>
     public void Observe(FlightSession session)
     {
-        var record = Record;
         if (!ReferenceEquals(session, _session)) Attach(session);
-        var f = _facts!; var t = session.Telemetry; double clock = session.Clock.CurrentSeconds;
+        if (session.Active.VesselName != Record.Vessel && !TakeOver(session)) return;
+        var record = Record; var f = _facts!; var t = session.Telemetry; double clock = session.Clock.CurrentSeconds;
         if (session.Paused && _incoming.Count == 0) return;
         State.PlayedSeconds += FlightSession.TickSeconds; f.DeltaSeconds = clock - _lastClock; _lastClock = clock;
         AdvanceTo(record.StartedAt + clock - record.ClockAtStart);
@@ -159,6 +166,20 @@ public sealed partial class Campaign
         foreach (string id in State.Active.Keys.ToArray())
             if (State.Active.ContainsKey(id) && Find(id) is { Root: not null } mission) Advance(mission, f, record);
         Drain(); Settle();
+    }
+
+    /// <summary>Marks event sets that have nothing left to do and returns them.</summary>
+    private List<string> CloseEventSets(FlightSession session)
+    {
+        var closed = new List<string>(); if (session.Bodies.Events is not { } events) return closed;
+        var phase = new Dictionary<string, ScenarioEventPhase>(StringComparer.Ordinal); foreach (var s in events.States) phase[s.Id] = s.Phase;
+        foreach (var e in State.Events.Where(e => e is { StartedAt: not null, Over: false } && Content.Database.Find("events", e.Id) is not null))
+        {
+            var set = Content.Database.Get<WorldEventSet>("events", e.Id); var ids = set.Events.Select(x => (string?)x?["id"] ?? "").ToArray();
+            if (!ids.All(phase.ContainsKey) || !ids.All(id => Finished(phase[id]) || CampaignContent.WaitsForFlag(set, id))) continue;
+            e.Over = true; closed.Add(e.Id);
+        }
+        return closed;
     }
 
     /// <summary>Works out the milestones the session has no event for.</summary>
@@ -191,24 +212,26 @@ public sealed partial class Campaign
         if (session.Bodies.Events is { } events)
         {
             if (_phases.Length != events.States.Count) _phases = new ScenarioEventPhase[events.States.Count];
-            bool changed = false, over = _phases.Length > 0;
+            bool changed = false;
             for (int i = 0; i < _phases.Length; i++)
             {
-                var phase = events.States[i].Phase; over &= Finished(phase);
+                var phase = events.States[i].Phase;
                 if (phase == _phases[i]) continue;
-                _phases[i] = phase; changed = true; if (phase == ScenarioEventPhase.Resolved) Signal("worldEvent", events.States[i].Id);
+                _phases[i] = phase; changed = true;
+                if (phase == ScenarioEventPhase.Resolved) { State.Flags["seen." + events.States[i].Id] = "true"; Changed(); Signal("worldEvent", events.States[i].Id); }
             }
-            if (changed && over) SignalOnce("eventsOver", record.EventSet ?? "");
+            if (changed) foreach (string set in CloseEventSets(session)) Signal("eventsOver", set);
         }
         if (Craters(session) is var craters && craters != _craters)
         {
             if (craters > _craters) foreach (var body in session.System.Bodies) if (body.Craters.Count > _cratersOn.GetValueOrDefault(body.Name)) Signal("impact", body.Name);
             CountCraters(session);
         }
-        if (session.System.Bodies.Count != _bodies.Length)
+        if (session.Bodies.Generation != _generation)
         {
+            _generation = session.Bodies.Generation;
             var now = session.System.Bodies.Select(b => b.Name).ToArray();
-            foreach (string gone in _bodies.Except(now)) { State.Flags["lost." + gone] = "true"; Changed(); Signal("bodyLost", gone); }
+            foreach (string gone in _bodies.Except(now)) { Lose(gone); Signal("bodyLost", gone); }
             _bodies = now;
         }
     }
@@ -302,6 +325,7 @@ public sealed partial class Campaign
             string blocked = t.Condition == HullCondition.Destroyed ? "There is nothing left to measure with."
                 : e.Situations is { } allowed && !allowed.Contains(situation) ? $"Not useful {Situations.Phrase(situation, body.Name)}."
                 : e.NeedsCrew && record.Crew.Length == 0 ? "Needs somebody aboard."
+                : Content.Parts.InstrumentsFor(e.Id) is { Count: > 0 } parts && !session.Active.Loadout.Parts.Any(p => parts.Contains(p.Definition.Id)) ? $"Needs {string.Join(" or ", parts.Select(p => Content.Parts.Catalog[p].Name))} aboard."
                 : e.Instrument is { } i && Content.Parts.AnyMatch(i) && !session.Active.Loadout.Parts.Any(p => Content.Parts.Matches(p.Definition.Id, i)) ? $"Needs {Content.Parts.Describe(i)} aboard."
                 : record.Data.Any(d => d.Subject == subject) ? "Already aboard." : "";
             return new ExperimentOption(e, situation, where, Worth(e, subject, body.Name, situation), blocked);
@@ -380,15 +404,10 @@ public sealed partial class Campaign
         if (preview.Outcome == FlightOutcome.Recovered) { foreach (var data in record.Data) science += Credit(data, 1); record.Data.Clear(); }
         if (preview.Refund > 0) { State.Funds += preview.Refund; Notice(new(NoticeKind.Funds, "", preview.Refund)); Changed(); }
 
-        bool scars = record.EventSet is not null && session.Bodies.Events?.States.Any(s => s.Phase == ScenarioEventPhase.Resolved) == true;
-        if (record.EventSet is { } set && session.Bodies.Events?.States.All(s => Finished(s.Phase)) == true
-            && !State.Active.Keys.Select(Find).OfType<Mission>().Any(m => m.Everything.OfType<WitnessObjective>().Any(w => w.EventSet == set)))
-            foreach (var e in State.Events.Where(e => e.Id == set)) e.Witnessed = true;
-
         var crew = record.Crew.Select(id => State.Crew.GetValueOrDefault(id)).OfType<CrewMember>().Select(c => SettleCrew(c, record, preview.Outcome, f.HomeBody)).ToArray();
         string at = f.Body.Name; double distance = f.DistanceFromHome;
-        if (preview.Outcome is FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface)
-            State.Vessels[record.Vessel] = new(record.Vessel, at, t.Mode == VesselMode.Landed, t.LatitudeDegrees, t.LongitudeDegrees, t.Orbit?.Elements, record.Crew, record.LaunchedAt, State.TimeSeconds, record.Cost, record, session.Save());
+        if (preview.Outcome is FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface) Leave(session, record);
+        PutAway(session);
         State.Record("maxAltitude", record.MaxAltitude); State.Record("maxSpeed", record.MaxSpeed); State.Count("flightSeconds", f.MissionSeconds); State.Count("landings", record.Landings.Count);
         if (preview.Outcome == FlightOutcome.Recovered) State.Count("recoveries");
         if (preview.Outcome == FlightOutcome.Destroyed) State.Count("vesselsLost");
@@ -399,6 +418,55 @@ public sealed partial class Campaign
         Trigger("flightEnded", context);
         DealContracts(); Settle();
         if (CanRequestRelief) Trigger("fundsLow", TriggerContext.About("", State.Funds));
-        return new(entry, preview.Refund, preview.Fraction, distance, science, crew, completed, scars);
+        return new(entry, preview.Refund, preview.Fraction, distance, science, crew, completed);
+    }
+
+    /// <summary>The player has switched to another of our craft in the same world: its flight goes on, the other one waits.</summary>
+    private bool TakeOver(FlightSession session)
+    {
+        if (!State.Vessels.Remove(session.Active.VesselName, out var next)) return false;
+        var last = Record; AdvanceTo(last.StartedAt + session.Clock.CurrentSeconds - last.ClockAtStart);
+        if (session.Crafts.Any(c => c.VesselName == last.Vessel && c.Condition != HullCondition.Destroyed)) Leave(session, last);
+        else
+        {
+            foreach (var c in last.Crew.Select(id => State.Crew.GetValueOrDefault(id)).OfType<CrewMember>()) SettleCrew(c, last, FlightOutcome.Destroyed, Content.Home.Body);
+            State.Count("vesselsLost"); State.Log.Add(new(last.Vessel, last.LaunchedAt, State.TimeSeconds, FlightOutcome.Destroyed, _wasAt, last.Crew, last.Cost, 0, last.ScienceSent, last.MaxAltitude, last.MaxSpeed, last.Completed.ToArray()));
+        }
+        State.Flight = next.Flight with { Crew = next.Crew, StartedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds };
+        foreach (string id in next.Crew) if (State.Crew.TryGetValue(id, out var c)) c.Status = CrewStatus.Flying;
+        foreach (string id in last.Crew) if (State.Crew.TryGetValue(id, out var c) && c.Status == CrewStatus.Flying && !next.Crew.Contains(id)) c.Status = CrewStatus.Away;
+        Attach(session); Changed(); return true;
+    }
+
+    /// <summary>Notes where a craft of ours stays behind.</summary>
+    private void Leave(FlightSession session, FlightRecord record)
+    {
+        var vessel = session.Controller.Vessels.First(v => v.Name == record.Vessel); double now = session.Clock.CurrentSeconds; bool landed = vessel.Mode == VesselMode.Landed;
+        var here = vessel.ParentRelativeState(now).Position; var fixedHere = vessel.Parent.Rotation?.ToBodyFixed(here, now) ?? here;
+        var (latitude, longitude) = Geography.FromDirection(fixedHere);
+        State.Vessels[record.Vessel] = new(record.Vessel, vessel.Parent.Name, landed, latitude, longitude, landed ? null : vessel.Orbit, record.Crew, record.LaunchedAt, State.TimeSeconds, record.Cost, record);
+    }
+
+    /// <summary>Stores the world until the next launch, without this flight's leavings.</summary>
+    private void PutAway(FlightSession session)
+    {
+        foreach (var craft in session.Crafts.Where(c => State.Vessels.ContainsKey(c.VesselName)))
+        {
+            // A craft that is not coasting would hold the whole world to physics speed while it catches up,
+            // and nobody is there to shut its engines down.
+            var vessel = session.VesselOf(craft); vessel.ThrustNewtons = 0; vessel.ControlTorque = Vec3d.Zero;
+            for (int i = 0; i < vessel.Thrusters.Count; i++) vessel.SetThrottle(i, 0);
+            if (vessel.Mode != VesselMode.Physics) continue;
+            try { session.Controller.SetAttitude(vessel, vessel.Orientation, Vec3d.Zero); session.Controller.SwitchToRails(vessel); }
+            catch (InvalidOperationException) { }
+        }
+        // Craft can go down with a moon. Nobody dies off-screen: their crews saw it coming and left.
+        foreach (string gone in State.Vessels.Keys.Where(n => session.Crafts.All(c => c.VesselName != n || c.Condition == HullCondition.Destroyed)).ToArray())
+        {
+            foreach (string id in State.Vessels[gone].Crew) if (State.Crew.TryGetValue(id, out var c) && c.Status == CrewStatus.Away) { c.Status = CrewStatus.Ready; c.Vessel = null; }
+            State.Vessels.Remove(gone);
+        }
+        foreach (var (name, left) in State.Vessels.ToArray()) if (session.Controller.Vessels.First(v => v.Name == name) is var v && v.Parent.Name != left.Body) State.Vessels[name] = left with { Body = v.Parent.Name, Orbit = v.Orbit };
+        State.World = Universe.Keep(session.Save(), State.Vessels.Keys); State.WorldAt = State.TimeSeconds;
     }
 }

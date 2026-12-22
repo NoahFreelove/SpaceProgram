@@ -38,7 +38,7 @@ public sealed class CampaignContent
         Characters = Index(Load<CharacterDefinition>("characters"), c => c.Id); Tech = Index(Load<TechDefinition>("tech"), t => t.Id);
         Experiments = Index(Load<ExperimentDefinition>("science"), e => e.Id); Strategies = Index(Load<StrategyDefinition>("strategies"), s => s.Id);
         Crew = Index(Load<CrewDefinition>("crew"), c => c.Id); Texts = Index(Load<TextDefinition>("texts"), t => t.Id);
-        Biomes = Load<BiomeDefinition>("biomes").OrderBy(b => b.Order).ThenBy(b => b.Id, StringComparer.Ordinal).ToArray();
+        Biomes = Load<BiomeDefinition>("biomes").Select(Anchor).OrderBy(b => b.Order).ThenBy(b => b.Id, StringComparer.Ordinal).ToArray();
         Parts = new(database, Rules, Tech.Values);
         Dialogue = Load<DialogueDefinition>("dialogue", CheckDialogue);
         DialogueByTrigger = Dialogue.GroupBy(d => d.On).ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.Priority).ToArray(), StringComparer.Ordinal);
@@ -66,6 +66,19 @@ public sealed class CampaignContent
         }
         return result;
     }
+    private BiomeDefinition Anchor(BiomeDefinition b)
+    {
+        if (b.Site is null || World.LaunchSites.FirstOrDefault(s => s.Id == b.Site) is not { } site) return b;
+        static double Wrap(double degrees) => Math.IEEERemainder(degrees, 360);
+        return b with { MinLatitude = b.MinLatitude + site.Latitude, MaxLatitude = b.MaxLatitude + site.Latitude, MinLongitude = Wrap(b.MinLongitude + site.Longitude), MaxLongitude = Wrap(b.MaxLongitude + site.Longitude) };
+    }
+    /// <summary>A body's name as the system spells it.</summary>
+    internal string BodyName(string body) => _bodies.TryGetValue(body, out var name) ? name : body;
+    internal IReadOnlyCollection<string> BodyNames => _bodies;
+
+    /// <summary>Events of a set that will never happen unless somebody raises a flag; the set does not wait for them.</summary>
+    internal static bool WaitsForFlag(WorldEventSet set, string id) => set.Events.OfType<System.Text.Json.Nodes.JsonObject>().Where(e => (string?)e["id"] == id)
+        .SelectMany(e => (e["triggers"] as System.Text.Json.Nodes.JsonArray ?? []).Append(e["trigger"])).Any(t => (string?)t?["type"] == "onFlag");
     private static string? CheckDialogue(DialogueDefinition d) => !Triggers.IsKnown(d.On) ? $"unknown trigger \"{d.On}\"{Fields.Guess(d.On, Triggers.Flight.Concat(Triggers.Office))}."
         : (d.Say is { Length: > 0 }) == (d.Exchange is { Length: > 0 }) ? "needs exactly one of \"say\" and \"exchange\"."
         : d.Say is not null && d.Speaker is null ? "\"say\" needs a \"speaker\"." : null;

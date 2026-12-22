@@ -17,13 +17,15 @@ public sealed class PartIndex
     private readonly PartPricing _pricing;
     private readonly IReadOnlyDictionary<string, int> _seats;
     private readonly Dictionary<string, JsonObject> _json = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, List<string>> _providers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<string>> _providers = new(StringComparer.Ordinal), _instruments = new(StringComparer.Ordinal);
     public PartCatalog Catalog { get; }
 
     internal PartIndex(ContentDatabase content, CampaignRules rules, IEnumerable<TechDefinition> tech)
     {
         Catalog = new(content); _pricing = rules.Pricing; _seats = rules.CrewSeats;
         foreach (var part in Catalog.Parts) _json[part.Id] = content.Find("parts", part.Id)!.Json;
+        foreach (var (id, json) in _json)
+            if (json["science"]?["experiment"]?.ToString() is { Length: > 0 } experiment) (_instruments.TryGetValue(experiment, out var list) ? list : _instruments[experiment] = []).Add(id);
         foreach (var node in tech)
             foreach (var id in _json.Keys.Where(id => node.Unlocks?.Any(s => Matches(id, s)) == true))
                 (_providers.TryGetValue(id, out var list) ? list : _providers[id] = []).Add(node.Id);
@@ -57,8 +59,11 @@ public sealed class PartIndex
     /// <summary>Tech nodes that provide a part; empty means it is available from the start.</summary>
     public IReadOnlyList<string> ProvidersOf(string partId) => _providers.TryGetValue(partId, out var list) ? list : [];
 
-    private static double? Number(JsonObject json, params string[] names) =>
-        names.Select(n => json[n]).FirstOrDefault(n => n?.GetValueKind() == JsonValueKind.Number)?.GetValue<double>();
+    private static double? Number(JsonObject json, string name) => json[name] is { } n && n.GetValueKind() == JsonValueKind.Number ? n.GetValue<double>() : null;
+
+    /// <summary>Parts whose <c>science.experiment</c> names an experiment. None means it needs no instrument.</summary>
+    public IReadOnlyList<string> InstrumentsFor(string experiment) => _instruments.TryGetValue(experiment, out var list) ? list : [];
+    internal IEnumerable<(string Part, string Experiment)> Instruments => _instruments.SelectMany(i => i.Value.Select(p => (p, i.Key)));
 
     /// <summary>Price of one part without propellant.</summary>
     public double CostOf(PartDefinition part)
@@ -70,7 +75,7 @@ public sealed class PartIndex
     public double FuelCost(double kilograms) => kilograms * _pricing.PerFuelKg;
     public double CostOf(CraftLoadout craft) => Math.Round(craft.Parts.Sum(p => CostOf(p.Definition)) + FuelCost(craft.FuelKg));
 
-    public int SeatsOf(PartDefinition part) => Number(JsonOf(part.Id), "seats", "crewCapacity", "crew") is { } stated ? (int)stated
+    public int SeatsOf(PartDefinition part) => (Number(JsonOf(part.Id), "seats") ?? (JsonOf(part.Id)["command"] is JsonObject command ? Number(command, "crew") ?? 0 : null)) is { } stated ? (int)stated
         : part.Kind == PartKind.Command ? _seats.GetValueOrDefault(part.Bottom.ToString()) : 0;
     public int SeatsOf(CraftLoadout craft) => craft.Parts.Sum(p => SeatsOf(p.Definition));
 

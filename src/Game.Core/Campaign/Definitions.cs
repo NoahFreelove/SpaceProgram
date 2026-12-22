@@ -41,14 +41,16 @@ public sealed record ScienceResult(string[] Text, string? Body = null, string? S
 /// <param name="BaseValue">Science for the first complete result near home, before multipliers.</param>
 /// <param name="Repeat">Fraction of the value left after each repeat of the same subject.</param>
 /// <param name="Transmit">Fraction credited when radioed home; 0 for samples that must be carried back.</param>
-/// <param name="Instrument">Part needed aboard. Ignored while no installed pack offers a matching part.</param>
+/// <param name="Instrument">Extra part needed aboard. Parts that name this experiment in <c>science.experiment</c>
+/// are required without saying so here. Ignored while no installed pack offers a matching part.</param>
 public sealed record ExperimentDefinition(string Id, string Name, string Description, double BaseValue, ScienceResult[] Results,
     double Repeat = .35, double Transmit = .5, string[]? Situations = null, bool PerBiome = true, bool NeedsCrew = false,
     PartSelector? Instrument = null);
 
 /// <summary>A named region of a body (category <c>biomes</c>); lowest <paramref name="Order"/> wins.</summary>
+/// <param name="Site">Launch site the bounds are measured from, for places that must follow it.</param>
 public sealed record BiomeDefinition(string Id, string Body, string Name, double MinLatitude = -90, double MaxLatitude = 90,
-    double MinLongitude = -180, double MaxLongitude = 180, int Order = 100);
+    double MinLongitude = -180, double MaxLongitude = 180, int Order = 100, string? Site = null);
 
 public enum CrewRole { Pilot, Engineer, Scientist }
 
@@ -78,7 +80,7 @@ public sealed record PartPricing(Dictionary<string, double> PerDryKg, double Per
 /// <param name="MonthDays">Interval between grants, in Terra days like every authored "days" value.</param>
 /// <param name="GrantBase">Monthly grant at zero reputation.</param>
 /// <param name="GrantPerReputation">Added to the monthly grant for each point of reputation.</param>
-/// <param name="GrantMonths">Months without a finished flight after which only a quarter of the grant is paid.</param>
+/// <param name="GrantMonths">Months without a finished flight after which only <paramref name="QuietGrant"/> of the grant is paid.</param>
 /// <param name="ReliefBelow">The comptroller helps once funds fall below this, times the act.</param>
 /// <param name="ReliefTo">Relief tops funds up to this amount, times the act.</param>
 /// <param name="ReliefReputation">Reputation lost for each rescue.</param>
@@ -87,8 +89,8 @@ public sealed record PartPricing(Dictionary<string, double> PerDryKg, double Per
 /// <param name="CrewSeats">Seats of command parts that do not state their own, by size.</param>
 public sealed record CampaignRules(string Id, string Name, string System, string HomeBody, string HomeSite, double StartFunds, string StartMission,
     CurrencyDefinition Currency, PartPricing Pricing, Dictionary<string, double> BodyScience, Dictionary<string, int> CrewSeats,
-    double StartScience = 0, double StartReputation = 0, double MonthDays = 122,
-    double GrantBase = 2000, double GrantPerReputation = 8, int GrantMonths = 6, double ReliefBelow = 5000, double ReliefTo = 12000, double ReliefReputation = 5,
+    double StartScience = 0, double StartReputation = 0, double MonthDays = 36,
+    double GrantBase = 2000, double GrantPerReputation = 8, int GrantMonths = 6, double QuietGrant = .1, double ReliefBelow = 5000, double ReliefTo = 12000, double ReliefReputation = 5,
     double CrewSurvivalSpeed = 60, double InjuryDays = 30, double RecoveryNear = .95, double RecoveryFar = .4, double DamagedRecovery = .5,
     int MaxContracts = 4, double ContractRefreshDays = 6, int MaxStrategies = 1, double AbandonReputation = 2);
 

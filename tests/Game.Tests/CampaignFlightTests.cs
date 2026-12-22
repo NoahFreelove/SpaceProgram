@@ -47,16 +47,16 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
     public void OneRocketCanBreakTheSoundBarrierAndReachSpace()
     {
         var campaign = CampaignWorld.New(); campaign.Played("first-hop"); campaign.Accept("sound-barrier");
-        var flight = campaign.BeginFlight(new(CampaignWorld.Stack(Probe), "Louder")); var pilot = new TestPilot(campaign, flight); Say(campaign);
+        var flight = campaign.BeginFlight(new(CampaignWorld.Stock("firefly", Probe), "Louder")); var pilot = new TestPilot(campaign, flight); Say(campaign);
         flight.Controls.Throttle = 1;
-        Assert.True(pilot.Until(() => campaign.State.Active["sound-barrier"].Fulfilled, 90, () => pilot.Steer(pilot.T.Up)), $"{pilot.T.AltitudeDatum:N0} m, mach {pilot.T.Mach:0.00}, fuel {pilot.T.FuelKg:0}");
-        campaign.Claim("sound-barrier"); // too high for the bonus, so take the pay now
+        Assert.True(pilot.Until(() => !campaign.State.Active.TryGetValue("sound-barrier", out var m) || m.Fulfilled, 90, pilot.Climb), $"{pilot.T.AltitudeDatum:N0} m, mach {pilot.T.Mach:0.00}, fuel {pilot.T.FuelKg:0}");
+        if (campaign.State.Active.ContainsKey("sound-barrier")) campaign.Claim("sound-barrier"); // too high for the bonus, so take the pay now
         campaign.Accept("seventy-kilometres"); // while already on the way up
-        Assert.True(pilot.Until(() => pilot.T.AltitudeDatum > 20000, 60, () => pilot.Steer(pilot.T.Up)));
-        var data = campaign.PerformScience(flight, "thermometer"); Assert.Equal(Situations.HighAir, data.Situation);
+        Assert.True(pilot.Until(() => pilot.T.AltitudeDatum > 20000, 60, pilot.Climb));
+        var data = campaign.PerformScience(flight, "temperature"); Assert.Equal(Situations.HighAir, data.Situation);
         Assert.Contains(campaign.Experiments(flight), e => e.Experiment.Id == "crew-report" && e.Blocked != "");
         Assert.True(pilot.Until(() => campaign.State.Completed.ContainsKey("seventy-kilometres"), 300, () =>
-        { pilot.Steer(pilot.T.Up); flight.Controls.Throttle = pilot.T.Orbit is { ApoapsisAltitude: > 76000 } ? 0 : 1; }));
+        { pilot.Climb(); flight.Controls.Throttle = pilot.T.Orbit is { ApoapsisAltitude: > 76000 } ? 0 : 1; }));
         Assert.Equal(1, campaign.State.Completed["seventy-kilometres"].BonusesMet);
         double science = campaign.State.Science, sent = campaign.Transmit(data.Id);
         Assert.Equal(science + sent, campaign.State.Science, 9); Assert.True(sent > 0);
@@ -72,7 +72,7 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
     {
         var campaign = CampaignWorld.Rich(); campaign.Played("first-hop", "sound-barrier", "seventy-kilometres", "bring-it-back");
         campaign.Accept("sideways"); campaign.TakeLines();
-        var flight = campaign.BeginFlight(new(CampaignWorld.Stack(Launcher), "Marmalade", ["rendell"])); var pilot = new TestPilot(campaign, flight);
+        var flight = campaign.BeginFlight(new(CampaignWorld.Stock("first-light", Launcher), "Marmalade", ["rendell"])); var pilot = new TestPilot(campaign, flight);
         Assert.True(pilot.ToOrbit(), $"{flight.Telemetry.Orbit}"); pilot.HandsOff(); pilot.Step();
         Assert.True(campaign.State.Completed.ContainsKey("sideways") || campaign.State.Active["sideways"].Fulfilled, string.Join(',', campaign.State.Active.Keys));
         // Complete the other half of the prerequisites in flight, then take on the crewed mission mid-orbit.
@@ -122,16 +122,18 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
     {
         var campaign = CampaignWorld.Rich(); campaign.Played("first-hop", "sound-barrier", "seventy-kilometres", "bring-it-back", "sideways", "somebody-in-it");
         campaign.Accept("first-light"); Assert.Contains(campaign.State.Events, e => e.Id == "first-light");
-        var flight = campaign.BeginFlight(new(CampaignWorld.Stack(Launcher), "Watcher")); Assert.Equal("first-light", flight.EventSetId);
+        var flight = campaign.BeginFlight(new(CampaignWorld.Stack(Launcher), "Watcher")); Assert.NotNull(campaign.State.Events.Single().StartedAt);
         var pilot = new TestPilot(campaign, flight); flight.Controls.Throttle = 1;
         Assert.True(pilot.Until(() => campaign.State.Active.TryGetValue("first-light", out var m) && m.Fulfilled, 60, () => pilot.Steer(pilot.T.Up)));
         Assert.Contains(flight.System["Terra"].Craters, c => c.RadiusMeters == 6000);
         var report = campaign.EndFlight(flight); Say(campaign);
-        Assert.True(report.Scars); Assert.Contains(report.Missions, m => m.Id == "first-light");
-        Assert.Equal(2, campaign.State.Act); Assert.True(campaign.State.Events[0].Witnessed);
+        Assert.Contains(report.Missions, m => m.Id == "first-light");
+        Assert.Equal(2, campaign.State.Act); Assert.True(campaign.State.Events[0].Over); Assert.Equal("true", campaign.State.Flags["seen.first-light-strike"]);
         Assert.Contains(campaign.AvailableMissions, m => m.Id == "round-the-back");
-        // The set has been seen, so the next flight is an ordinary one.
-        Assert.Null(campaign.BeginFlight(new(CampaignWorld.Stack(Probe), "Next")).EventSetId);
+        // The hole is still there the next time anybody flies, and it is not news twice.
+        campaign.AdvanceTime(5 * Units.DaySeconds); campaign.TakeLines(); var next = campaign.BeginFlight(new(CampaignWorld.Stack(Probe), "Next"));
+        Assert.Single(next.System["Terra"].Craters); for (int i = 0; i < 100; i++) { next.Tick(); campaign.Observe(next); }
+        Assert.DoesNotContain(campaign.TakeLines(), l => l.Text.Contains("plate", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -159,5 +161,32 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
         bool passed = pilot.Warp(() => campaign.State.Active.TryGetValue("round-the-back", out var m) && m.Fulfilled || campaign.State.Completed.ContainsKey("round-the-back"), 60000, 1000);
         Say(campaign); Assert.True(passed, $"{flight.Telemetry.BodyName} {flight.Telemetry.AltitudeDatum:N0} {flight.Telemetry.Orbit}");
         Assert.Contains("Luna", campaign.State.Visited); Assert.True(campaign.State.TimeSeconds > left + 6000);
+    }
+
+    [Fact]
+    public void EveryFlightHappensInTheSameUniverse()
+    {
+        var campaign = CampaignWorld.Rich(); FlightSession Launch(string name, LaunchKind kind, params string[] crew)
+        { campaign.Launcher = o => new(o.Content, o.World, o.Craft, kind, o.VesselName, o.Site); return campaign.BeginFlight(new(CampaignWorld.Stack(Launcher), name, crew)); }
+        campaign.AdvanceTime(40 * Units.DaySeconds + 1234);
+        var first = Launch("Old Faithful", LaunchKind.Orbit, "rendell"); Assert.InRange(first.Clock.CurrentSeconds - campaign.State.TimeSeconds, -1, 60); Assert.InRange(first.MissionSeconds, 0, 1);
+        for (int i = 0; i < 60; i++) { first.Tick(); campaign.Observe(first); }
+        first.Stage(); for (int i = 0; i < 60; i++) { first.Tick(); campaign.Observe(first); }
+        Assert.Equal(2, first.Crafts.Count); campaign.EndFlight(first); var left = first.VesselOf(first.Active).Orbit;
+        Assert.Equal(CrewStatus.Away, campaign.State.Crew["rendell"].Status);
+
+        // A week later there is a new craft on the pad and the old one is still going round; its spent stage is not our problem.
+        campaign.AdvanceTime(7 * Units.DaySeconds); campaign = Campaign.Load(CampaignWorld.Content, campaign.Save(), out _);
+        var second = Launch("Newcomer", LaunchKind.Pad); Assert.Equal(["Newcomer", "Old Faithful"], second.Crafts.Select(c => c.VesselName).Order());
+        Assert.InRange(second.Clock.CurrentSeconds - campaign.State.TimeSeconds, -1, 60); Assert.Equal(VesselMode.Landed, second.Telemetry.Mode); Assert.InRange(second.Telemetry.AltitudeTerrain, 0, 50);
+        var old = second.Controller.Vessels.Single(v => v.Name == "Old Faithful"); Assert.Equal(1, old.Orbit.SemiMajorAxis / left.SemiMajorAxis, 6);
+        string save = campaign.Save(second); campaign = Campaign.Load(CampaignWorld.Content, save, out var restored); second = restored!; Assert.Equal(save, campaign.Save(second));
+
+        // Changing seats mid-flight changes whose flight it is.
+        typeof(FlightSession).GetProperty(nameof(FlightSession.Active))!.SetValue(second, second.Crafts.Single(c => c.VesselName == "Old Faithful")); second.Tick(); campaign.Observe(second);
+        Assert.Equal("Old Faithful", campaign.State.Flight!.Vessel); Assert.Equal(["rendell"], campaign.State.Flight.Crew); Assert.Equal(["Newcomer"], campaign.State.Vessels.Keys);
+        campaign.EndFlight(second); Assert.Equal(["Newcomer", "Old Faithful"], campaign.State.Vessels.Keys);
+        var again = campaign.ResumeFlight("Old Faithful"); Assert.Equal("Old Faithful", again.Active.VesselName); Assert.Equal(CrewStatus.Flying, campaign.State.Crew["rendell"].Status);
+        Assert.InRange(again.MissionSeconds, 7 * Units.DaySeconds, 7 * Units.DaySeconds + 60);
     }
 }

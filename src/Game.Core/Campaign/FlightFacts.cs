@@ -35,7 +35,10 @@ internal sealed class FlightFacts(FlightSession session, FlightRecord record, Pa
     internal int LaunchStages => record.Stages;
     internal int LaunchParts => record.Parts;
     internal IReadOnlyList<ScienceData> Data => record.Data;
-    internal string? EventSet => record.EventSet;
+    /// <summary>Whether an authored event has happened, in this flight or before it.</summary>
+    internal bool Seen(string @event) => state.Flag("seen." + @event) == "true";
+    internal bool Over(string eventSet) => state.Events.Any(e => e.Id == eventSet && e.Over);
+    internal bool Running(string eventSet) => state.Events.Any(e => e.Id == eventSet && e.StartedAt is not null);
     internal string Flag(string name) => state.Flag(name);
 
     internal int CrewCount(CrewRole? role) => role is null ? record.Crew.Length : record.Crew.Count(id => state.Crew.TryGetValue(id, out var c) && c.Role == role);
