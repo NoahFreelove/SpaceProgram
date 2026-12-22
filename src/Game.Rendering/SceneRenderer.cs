@@ -66,8 +66,9 @@ public sealed partial class SceneRenderer : IDisposable
         {
             surface.Lod?.Dispose();
             var geometry = planet.HeightAt is null || planet.HeightAmplitude == 0 ? new LodSphereGeometry(planet.Radius)
-                : new LodSphereGeometry(planet.Radius, heightFunction: planet.HeightAt, heightAmplitude: planet.HeightAmplitude);
-            _surfaces[planet.Name] = surface = (new LodSphereRenderer(_forward, geometry), planet.SurfaceGeneration, planet.Radius);
+                : new LodSphereGeometry(planet.Radius, heightFunction: planet.HeightAt, heightAmplitude: planet.HeightAmplitude,
+                    terrainRoughness: LodSphereGeometry.EstimateRoughness(planet.Radius, planet.HeightAt));
+            _surfaces[planet.Name] = surface = (new LodSphereRenderer(_forward, geometry, patchBuildBudgetPerFrame: 24), planet.SurfaceGeneration, planet.Radius);
         }
         surface.Lod.Draw(planet.Position, planet.Orientation, _view.Camera.WorldPosition, Height / _view.Camera.VerticalFovRadians,
             Material.LambertSurface(color, planet.Radius, .06f));
