@@ -64,6 +64,15 @@ public sealed partial class SceneRenderer : IDisposable
     /// <summary>Cost against looks; may be changed between frames.</summary>
     public RenderQuality Quality { get => _quality; set { if (value == _quality) return; _quality = value; CreateTargets(); } }
 
+    /// <summary>A sensible first setting for this GPU. Never applied by itself, so captures look the same everywhere.</summary>
+    public RenderQuality SuggestedQuality => SuggestQuality(DeviceName);
+    internal static RenderQuality SuggestQuality(string device)
+    {
+        bool Has(string part) => device.Contains(part, StringComparison.OrdinalIgnoreCase);
+        if (Has("llvmpipe") || Has("softpipe") || Has("Intel") && !Has("Arc")) return RenderQuality.Low;
+        return Has("Radeon Graphics") || Has("Vega") || Has("Intel") ? RenderQuality.Medium : RenderQuality.High;
+    }
+
     /// <summary>Turns on GPU timing of every pass.</summary>
     public bool TimingsEnabled { get => _timers.Enabled; set => _timers.Enabled = value; }
     /// <summary>Smoothed GPU milliseconds per pass, a few frames old. Empty until <see cref="TimingsEnabled"/> is set.</summary>

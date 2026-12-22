@@ -37,7 +37,7 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
     private readonly List<LodPatchId> _visible = [];
     private readonly Vector4[] _planes = new Vector4[4];
     private SurfaceShape _shape = shape;
-    private Vec3d _camera; private double _pixelsPerRadian, _cellPixels, _horizon, _occluder, _tileSeconds = .001; private long _frame, _generation;
+    private Vec3d _camera; private double _pixelsPerRadian, _cellPixels, _occluder, _tileSeconds = .001; private long _frame, _generation;
 
     internal IReadOnlyList<LodPatchId> Visible => _visible;
     internal int Resident => _tiles.Count;
@@ -51,8 +51,7 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
     internal void Update(in Vec3d cameraBodyFixed, ReadOnlySpan<Vector4> planes, double pixelsPerRadian, double cellPixels)
     {
         _camera = cameraBodyFixed; _pixelsPerRadian = pixelsPerRadian; _cellPixels = cellPixels; planes.CopyTo(_planes); _frame++;
-        // Only what is certainly solid may hide a tile: the sea, or the deepest ground the terrain can have.
-        _occluder = _shape.Radius + (_shape.OceanLevel ?? (_shape.Height is null ? 0 : -_shape.Amplitude)); _horizon = Math.Acos(Math.Min(1, _occluder / Math.Max(_occluder, cameraBodyFixed.Length)));
+        _occluder = OccluderRadius(_shape);
         bool cold = _tiles.Count == 0; long start = Stopwatch.GetTimestamp();
         if (cold) Build([.. RootIds()]);
         // The first view of a body settles before it is shown; later changes stream in.
@@ -76,10 +75,9 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
     {
         var tile = _tiles[id]; tile.LastUsed = _frame;
         double edge = 2 * _shape.Radius / (1 << id.Depth), distance = (_camera - tile.Origin).Length;
-        double angle = Math.Acos(Math.Clamp(Vec3d.Dot(_camera.Normalized(), tile.Origin.Normalized()), -1, 1)), span = Math.Asin(Math.Min(1, tile.BoundRadius / _shape.Radius));
         // A coarse tile can step over a peak that its children will find.
         double unseen = _shape.Height is null ? 0 : Math.Min(_shape.Amplitude, edge / Grid * .7);
-        if (angle - span > _horizon + Math.Acos(Math.Min(1, _occluder / (_shape.Radius + Math.Max(1, tile.MaxHeight + unseen))))) return;
+        if (BeyondHorizon(_camera, _occluder, tile.Origin, tile.BoundRadius, _shape.Radius + tile.MaxHeight + unseen)) return;
         inView = inView && InView(tile, unseen);
         double near = Math.Max(1, distance - tile.BoundRadius), cell = edge / Grid, pixels;
         if (_shape.Height is null) pixels = cell * cell / (8 * _shape.Radius) / near * _pixelsPerRadian / .4 * _cellPixels; else pixels = cell / near * _pixelsPerRadian;
@@ -94,6 +92,18 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
         else _split.Remove(id);
         if (tile.Generation != _generation) _wanted.Add((id, pixels * (inView ? 50 : .5)));
         if (inView) _visible.Add(id);
+    }
+
+    /// <summary>Only what is certainly solid may hide a tile: the sea, or the deepest ground the terrain can have.</summary>
+    internal static double OccluderRadius(SurfaceShape shape) => shape.Radius + (shape.OceanLevel ?? (shape.Height is null ? 0 : -shape.Amplitude));
+
+    /// <summary>True when a solid sphere hides everything within <paramref name="bound"/> of a tile's origin
+    /// that stays below <paramref name="topRadius"/>.</summary>
+    internal static bool BeyondHorizon(in Vec3d camera, double occluder, in Vec3d origin, double bound, double topRadius)
+    {
+        double eye = camera.Length; if (eye <= occluder) return false;
+        double angle = Math.Acos(Math.Clamp(Vec3d.Dot(camera.Normalized(), origin.Normalized()), -1, 1)), span = Math.Asin(Math.Min(1, bound / origin.Length));
+        return angle - span > Math.Acos(occluder / eye) + Math.Acos(Math.Min(1, occluder / topRadius));
     }
 
     private bool InView(Tile tile, double margin)
@@ -165,8 +175,8 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
         for (int j = 0; j < wide; j++)
             for (int i = 0; i < wide; i++)
             {
-                var direction = LodSphereGeometry.FaceDirection(face, u0 + (i - 1) * step, v0 + (j - 1) * step); // Terrain is the costly part, so it is asked once: the visible surface is the solid one or the sea.
-                double height = flat ? 0 : (shape.SolidHeight ?? shape.Height!)(direction); solid[j * wide + i] = height; height = Math.Max(height, floor); top = Math.Max(top, height);
+                var direction = LodSphereGeometry.FaceDirection(face, u0 + (i - 1) * step, v0 + (j - 1) * step); // Terrain is the costly part, so the sea floor is only asked for where there is sea.
+                double height = flat ? 0 : shape.Height!(direction); solid[j * wide + i] = height <= floor && shape.SolidHeight is { } deep && !flat ? deep(direction) : height; height = Math.Max(height, floor); top = Math.Max(top, height);
                 points[j * wide + i] = direction * (shape.Radius + (flat && floor > double.NegativeInfinity ? floor : height));
             }
         var middle = points[(Grid / 2 + 1) * wide + Grid / 2 + 1]; double bound = 0; var vertices = new float[(row * row + 4 * row) * FloatsPerVertex];
@@ -193,7 +203,7 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
         target[at] = o.X; target[at + 1] = o.Y; target[at + 2] = o.Z; target[at + 3] = n.X; target[at + 4] = n.Y; target[at + 5] = n.Z; target[at + 6] = (float)height;
     }
 
-    private static readonly Vec3d[][] Turns =
+    internal static readonly Vec3d[][] Turns =
     [
         [new(.36, .48, -.8), new(-.8, .6, 0), new(.48, .64, .6)],
         [new(.6, 0, .8), new(.64, .6, -.48), new(-.48, .8, .36)],

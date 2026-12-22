@@ -18,7 +18,7 @@ uniform vec4 uOcean;      // present, level m, roughness, sea floor known
 uniform vec3 uSeedOffset;
 uniform float uWaveClock;
 
-// Must match PlanetSurface.DetailPeriod and DetailRotation.
+// Must match DetailBase, DetailRatio and Turns in PlanetSurface; a test compares them.
 const float BASE = 7.0, RATIO = 3.1;
 const mat3 TURN[3] = mat3[3](
     mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6),
