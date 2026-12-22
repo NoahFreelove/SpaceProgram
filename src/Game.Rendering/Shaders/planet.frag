@@ -28,6 +28,7 @@ uniform vec4 uOcean;      // present, level m, roughness, sea floor known
 uniform vec4 uCover;      // has a climate, rock layers, distance to which trees are drawn, unused
 uniform vec3 uSeedOffset;
 uniform float uWaveClock;
+uniform vec2 uTypical;    // mean height and usual distance from it, m
 uniform int uSheltered;   // terrain shadows are known for this body
 
 // Must match DetailBase, DetailRatio and Turns in TerrainTile; a test compares them.
@@ -121,9 +122,11 @@ Land livingLand(Ground g, vec3 d, Detail soil, float slope, float above, float f
 // Rock, dust and ice: colour follows height and the landforms the terrain reports.
 Land barrenLand(Ground g, vec3 d, Detail soil, float slope, float share, float latitude, float footprint, float n1, float n2, float n3) {
     // Low ground collects dark material, heights are bare; wind or splashes paint wide patches over both.
-    float ragged = n3 * 0.6 + soil.value * 0.35, tone = 0.5 + share + n1 * 0.45 + n2 * 0.30 + ragged * 0.14 + (soil.patchy - 0.5) * 0.18;
+    float lift = uTerrain.w > 0.0 ? share : clamp((vHeight - uTypical.x) / uTypical.y * 0.24, -0.42, 0.60), ragged = n3 * 0.6 + soil.value * 0.35, tone = 0.5 + lift + n1 * 0.32 + n2 * 0.26 + ragged * 0.16 + (soil.patchy - 0.5) * 0.18;
     vec3 albedo = mix(uLow, uMid, smoothstep(0.12, 0.52, tone)); albedo = mix(albedo, uHigh, smoothstep(0.66, 1.05, tone)); albedo *= mix(1.0, 0.74, smoothstep(0.06, 0.30, n1 * 0.7 - n2 * 0.6));
-    vec4 kind = smoothstep(vec4(0.25), vec4(0.75), g.rock + ragged * 0.30) * vec4(uSand.w, uPlain.w, uCrack.w, uVolcano.w);
+    vec4 kind = smoothstep(vec4(0.25, 0.25, 0.25, 0.02), vec4(0.75, 0.75, 0.75, 0.98), g.rock + (ragged * 0.30 + vec4(n2 * 0.45, 0.0, 0.0, n2 * 0.3)) * step(0.02, g.rock)) * vec4(uSand.w, uPlain.w, uCrack.w, uVolcano.w);
+    // Sand lies in sheets with bare ground between, so that a dune field frays out instead of ending.
+    kind.x *= smoothstep(-0.06, 0.20, (broad(d, 0.23).w - 0.12) * 1.1 + (n1 - 0.16) * 0.8 + (n2 - 0.16) * 0.5 + (n3 - 0.16) * 0.25 - 0.7 * (1.0 - g.rock.x));
     albedo = mix(albedo, uVolcano.rgb * (0.8 + 0.4 * soil.patchy + 0.5 * n3), kind.w * 0.85); albedo = mix(albedo, uPlain.rgb * (0.85 + 0.3 * soil.patchy + 0.5 * n2), kind.y); albedo = mix(albedo, uSand.rgb * (0.92 + 0.16 * soil.patchy), kind.x);
     albedo = mix(albedo, layered(uCliff, vHeight, footprint, n3 + soil.value), smoothstep(0.045, 0.16, slope + soil.value * 0.015)); albedo = mix(albedo, uCrack.rgb * (0.75 + 0.5 * soil.patchy), smoothstep(0.12, 0.55, g.rock.z + ragged * 0.12) * uCrack.w);
     float warm = mix(COLDEST, WARMEST, g.cover.y) + ragged * 8.0, cold = max(smoothstep(-1.0, -9.0, warm), smoothstep(-0.015, 0.03, latitude - uTerrain.y + ragged * 0.09 + n2 * 0.05 + saturate(share) * 0.45 * step(uTerrain.y, 1.57)) * uTerrain.w), snow = cold * smoothstep(0.35, 0.12, slope);
@@ -205,8 +208,8 @@ void main() {
             }
             if (uFeatures.w == 4.0) {
                 // Molten rock breaks through on the plains and in the summit craters, not on old high ground.
-                float molten = uTerrain.w > 0.0 ? smoothstep(0.05, 0.42, n1.w + n2.w * 0.35) : max(smoothstep(0.35, 0.95, g.rock.y) * 0.9, smoothstep(0.80, 0.985, g.rock.w));
-                float vent = smoothstep(0.30, 0.50, textureLod(uGroundNoise, d * 2.3 + uSeedOffset, 2.5).w + textureLod(uGroundNoise, d * 9.0 + uSeedOffset, 1.5).w * 0.35), hot = saturate(crack * molten + vent * molten + smoothstep(0.93, 0.995, g.rock.w)) * uFeatures.y;
+                float molten = uTerrain.w > 0.0 ? smoothstep(0.05, 0.42, n1.w + n2.w * 0.35) : max(smoothstep(0.35, 0.95, g.rock.y) * 0.9, smoothstep(0.70, 1.0, g.rock.w) * 0.5);
+                float vent = smoothstep(0.30, 0.50, textureLod(uGroundNoise, d * 2.3 + uSeedOffset, 2.5).w + textureLod(uGroundNoise, d * 9.0 + uSeedOffset, 1.5).w * 0.35), lakes = smoothstep(0.90, 1.0, g.rock.w) * smoothstep(0.44, 0.56, broad(d, 13.0).w + 0.35 * broad(d, 61.0).w), hot = saturate(crack * molten + vent * molten + lakes) * uFeatures.y;
                 emission = uGlow * hot * hot * (0.2 + 1.2 * soil.patchy * soil.patchy); albedo = mix(albedo, uCliff * 0.4, saturate(max(crack * molten, hot * 2.0) * 1.2));
             } else albedo = mix(albedo, uCliff, crack * 0.85 * uFeatures.y * (uCrack.w > 0.0 ? 0.35 : 1.0));
         }

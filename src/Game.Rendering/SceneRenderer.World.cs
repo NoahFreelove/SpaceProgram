@@ -172,7 +172,8 @@ public sealed partial class SceneRenderer
     {
         // Two outputs are illegal while the air pass's dual-source factors are still set, even with blending off.
         _timers.Begin("clouds"); _clouds.Bind(); _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.Zero); _gl.Disable(EnableCap.CullFace);
-        _cloud.Set("uSolid", (float)(body.Instance.Radius / 1000 * .9995)); DrawFullscreen(_cloud);
+        // At full resolution a wide filter would cost more sharpness than its smoother steps are worth.
+        int pattern = _clouds.Width == _scene.Width ? 2 : 4; _cloud.Set("uPattern", pattern); _cloudFilter.Set("uPattern", pattern); _cloud.Set("uSolid", (float)(body.Instance.Radius / 1000 * .9995)); DrawFullscreen(_cloud);
         _cloudsSmooth.Bind(); _clouds.Color!.Bind(0); _clouds.Second!.Bind(1); DrawFullscreen(_cloudFilter);
         _scene.Bind(); _gl.Enable(EnableCap.DepthTest); BlendState(BlendingFactor.One, BlendingFactor.SrcAlpha); _cloudsSmooth.Color!.Bind(0); _cloudsSmooth.Second!.Bind(1); DrawFullscreen(_cloudBlend, 1);
     }

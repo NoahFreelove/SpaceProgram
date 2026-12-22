@@ -122,7 +122,7 @@ public sealed partial class SceneRenderer
         foreach (var body in _order)
         {
             int count = _surfaces[body.Instance.Name].Visible.Count; if (count == 0) continue;
-            var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); program.Use();
+            var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
             DrawTiles(first, count); first += count;
         }
         _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0);

@@ -115,7 +115,7 @@ public sealed partial class SceneRenderer
         Vector3 mean = MeanColor(look, body.Altitude); block.Ground = new(mean, count);
         if (look.Clouds is { } clouds)
         {
-            double bottom = km + clouds.AltitudeMeters / 1000, thickness = Math.Clamp(clouds.AltitudeMeters / 1000 * .55, .8, 6); block.Clouds = new((float)bottom, (float)(bottom + thickness), clouds.Coverage, 26);
+            double bottom = km + clouds.AltitudeMeters / 1000, thickness = Math.Clamp(clouds.AltitudeMeters / 1000 * .72, .8, 6); block.Clouds = new((float)bottom, (float)(bottom + thickness), clouds.Coverage, 26);
             // Whole turns are dropped in double precision; warp can make the clock very large.
             double drift = _view.TimeSeconds * clouds.WindSpeed / planet.Radius % (2 * Math.PI); var turn = (planet.Orientation * QuatD.FromAxisAngle(Vec3d.UnitY, drift)).Conjugate();
             block.WorldToCloud = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(turn)); block.CloudColor = new(Color(clouds.Color ?? [1, 1, 1]), (float)(_view.TimeSeconds * clouds.WindSpeed / 40000 % 1));

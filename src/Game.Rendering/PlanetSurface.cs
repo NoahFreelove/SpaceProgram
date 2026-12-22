@@ -51,6 +51,9 @@ internal sealed class PlanetSurface(SurfaceShape shape)
     internal List<SurfaceTile> Hidden { get; } = [];
     internal int Resident => _tiles.Count;
     internal int Missing { get; private set; }
+    /// <summary>Mean height, and how far from it the ground usually lies. Single peaks far exceed this.</summary>
+    internal (double Mean, double Spread) Typical { get; private set; } = (0, Math.Max(1, shape.Amplitude * .25));
+    private readonly (double Sum, double Squares)[] _heights = new (double, double)[6];
     /// <summary>False until the six root tiles exist.</summary>
     internal bool Ready => Array.TrueForAll(_roots, static r => r is not null);
     internal IEnumerable<SurfaceTile> Tiles => _tiles.Values;
@@ -140,9 +143,17 @@ internal sealed class PlanetSurface(SurfaceShape shape)
             tile = new(data.Id, parent, slot) { LastUsed = _frame }; _tiles[data.Id] = tile;
             if (parent is null) _roots[data.Id.Face] = tile; else parent.Children[data.Id.X & 1 | (data.Id.Y & 1) << 1] = tile;
         }
+        if (data.Id.Depth == 0) Measure(data);
         tile.Origin = data.Origin; tile.Direction = data.Up; tile.BoundRadius = data.BoundRadius; tile.MaxHeight = data.MaxHeight; tile.Skirt = data.Skirt;
         tile.Stale = !ReferenceEquals(data.Shape.Ground, Shape.Ground) && (data.Shape.OceanLevel != Shape.OceanLevel || data.Shape.Ground is null || Shape.Ground?.ChangesSince(data.Shape.Ground) is not { } changes || Touches(tile, changes));
         return tile;
+    }
+
+    private void Measure(TileData root)
+    {
+        const int count = TerrainTile.Row * TerrainTile.Row; double sum = 0, squares = 0; for (int i = 0; i < count; i++) { double h = root.Vertices[i * TerrainTile.FloatsPerVertex + 3]; sum += h; squares += h * h; }
+        _heights[root.Id.Face] = (sum / count, squares / count); sum = squares = 0; foreach (var (s, q) in _heights) { sum += s / 6; squares += q / 6; }
+        Typical = (sum, Math.Max(1, Math.Sqrt(Math.Max(0, squares - sum * sum))));
     }
 
     /// <summary>Forgets a leaf of the tree. The caller owns its slot afterwards.</summary>
