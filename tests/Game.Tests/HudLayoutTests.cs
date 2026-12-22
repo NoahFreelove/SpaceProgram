@@ -9,6 +9,7 @@ using Engine.Sim;
 using Game.Client;
 using Game.Client.Audio;
 using Game.Client.Flight;
+using Game.Client.Screens;
 using Game.Client.Ui;
 using Game.Core.Flight;
 using Game.Core.World;
@@ -129,6 +130,22 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
                         }
                     }
         foreach (string w in wrong.Values) output.WriteLine(w); output.WriteLine($"{looked} pictures"); Assert.Empty(wrong.Values);
+    }
+
+    /// <summary>The page after a failure has every way on it can have, the longest words, and a way on that failed as well.</summary>
+    [Theory, MemberData(nameof(Windows))]
+    public void ThePageAfterAFailureFitsTheWindow(int width, int height, float preference)
+    {
+        var room = Open(width, height, preference); var kept = new Kept(false, "The disk is full. Nothing could be written to /home/player/.local/share/SpaceProgram/careers");
+        string[] names = ["Go on from the last save", "Back to the launch", "Back to the space centre, before the launch", "Title screen", "Quit"];
+        var page = new TroubleScreen(Services(), new("you were flying", null, kept, false, false), [.. names.Select(n => new WayOn(n, "Today, 17:30 · Kestrel 4 is flying", () => null))],
+            _ => "The save could not be read, because it was written by a newer version of the game.");
+        try
+        {
+            Kit.Seen = []; for (int i = 0; i < 3; i++) Frame(() => page.DrawUi(1.0 / 60));
+            foreach (string name in names) { var (min, size) = Kit.Seen[name]; Assert.True(min.X >= 0 && min.Y >= 0 && min.X + size.X <= room.X && min.Y + size.Y + 80 <= room.Y, $"{name} at {min} in {room}"); }
+        }
+        finally { Kit.Seen = null; }
     }
 
     /// <summary>In a small window a message that has no room waits. It is still read in the end, in its turn and for as long as any other.</summary>
