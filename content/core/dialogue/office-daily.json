@@ -13,7 +13,10 @@
     "New parts! The crates are in the yard, nobody is to open them without me. I have opened them.", "I have read the drawings, I have shouted at the drawings, and we understand each other.",
       "There is a new crate. It says 'this way up' on every side. I like these people already." ] },
   { "id": "tech-ash", "on": "techUnlocked", "when": { "min": { "act": 2 } }, "speaker": "pemberton-ash", "priority": 1, "say": [ "A larger one. I had wondered what we would do about the smaller one being merely enormous.",
-      "I have seen the drawing. I should like it recorded that I asked whether it came in a smaller size, and that there was laughter." ] },
+      "I have seen the drawing. I should like it recorded that I asked whether it came in a smaller size, and that there was laughter.",
+      "I am told that this one is 'only a drawing'. I have been told that before, and then I have been shown where it will stand.",
+      "Mr Varga says it pays for itself. I have asked it to do so by Thursday.",
+      "It is a very good drawing. There is a small man in the corner, for scale, and he looks worried. I believe he is me." ] },
   { "id": "tech-one", "on": "techUnlocked", "when": { "subject": "room-for-one" }, "priority": 2, "once": true, "exchange": [
     { "speaker": "varga", "text": "One seat. I sat in it all afternoon, making the noises." },
     { "speaker": "rendell", "text": "Budge up." } ] },

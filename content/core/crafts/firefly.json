@@ -2,7 +2,7 @@
   "id": "firefly",
   "name": "Firefly",
   "author": "Tomasz Varga",
-  "description": "A sounding rocket: two solid motors, seven fins, two instruments and a parachute. Goes straight up past the edge of space, has a look round and comes home. Everyone should start here.",
+  "description": "A sounding rocket: two solid motors, seven fins, two instruments and a parachute. Goes straight up past the edge of space, has a look round and comes home.",
   "parts": [
     {"id": "pod", "part": "command-XS"},
     {"id": "chute", "part": "chute-XS", "parent": "pod", "at": "Top"},

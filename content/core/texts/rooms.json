@@ -7,7 +7,8 @@
     { "when": { "min": { "contractsCompleted": 2 } }, "text": "Paid work in green, please, so that Mr Pemberton-Ash can find it from the door." },
     { "when": { "min": { "act": 3 } }, "text": "There are flights on this board that will land after somebody here has retired. I have written them small, to leave room." } ] },
   { "id": "room-hangar", "title": "Hangar", "passages": [
-    { "when": { "max": { "flights": 0 } }, "text": "Welcome, welcome! Mind the paint. Mind the other paint. If you do not know what to build, take the Firefly. It is small, it is honest, and it has gone up every time but one." },
+    { "when": { "max": { "flights": 0 } }, "text": "Welcome, welcome! Mind the paint. Mind the other paint. The first one is ready, you do not have to build anything: take the Shuttlecock. It is small, it is honest, and it has gone up every time but one." },
+    { "when": { "min": { "flights": 1 }, "max": { "flights": 2 } }, "text": "Now the Firefly. Two fireworks and a parachute. No throttle, no brakes, no discussion." },
     { "when": { "min": { "flights": 1 } }, "text": "Heavy at the top, feathers at the bottom, fire at the very bottom. The rest is only decoration." },
     { "when": { "min": { "flights": 2 } }, "text": "You draw it, I build it, Rendell looks at it and says nothing. It is a good system." },
     { "when": { "min": { "vesselsLost": 1 } }, "text": "I have the bolt that did it. It goes in the drawer. The next one will be a different bolt, I promise you that." },

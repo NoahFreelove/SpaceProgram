@@ -10,7 +10,7 @@
     "advance": { "funds": 6000 }, "reward": { "funds": 14000, "science": 45, "reputation": 8 },
     "objectives": [ { "type": "reach", "body": "Luna", "within": 500000 } ],
     "bonus": [ { "objective": { "type": "sequence", "of": [ { "type": "reach", "body": "Luna" }, { "type": "return" } ], "text": "Swing round and bring it home" }, "reward": { "funds": 8000, "science": 12 } } ],
-    "estimate": { "deltaV": 4500, "hint": "On the map (M), click your orbit to place a burn, and pull it forwards until the dashed line reaches Luna's path: about 860 m/s. Then slide it round your orbit until Luna is there to be met. She should be some 110 degrees ahead when you leave." }
+    "estimate": { "deltaV": 4500, "hint": "Get into orbit, open the map (M), press ; and pick Luna. The planner finds the moment, sets the burn, about 860 m/s, and says whether this craft can make it. You hold the mark and light the engine. It will ask for one small push on the way." }
   },
   {
     "id": "the-long-look", "title": "The Long Look", "kind": "Story", "act": 2, "order": 20, "giver": "adeyemi",
@@ -24,7 +24,7 @@
     "advance": { "funds": 6000 }, "reward": { "funds": 15000, "science": 55, "reputation": 7 },
     "objectives": [ { "type": "hold", "seconds": 14400, "condition": { "type": "orbit", "body": "Luna", "maxApoapsis": 200000, "minInclination": 60, "maxInclination": 120 }, "text": "Hold a steep orbit of Luna below 200 km for 4 hours" } ],
     "bonus": [ { "objective": { "type": "science", "experiment": "imaging", "body": "Luna", "situation": "lowSpace", "text": "Photograph her with the survey camera" }, "reward": { "science": 10 } } ],
-    "estimate": { "deltaV": 5000, "hint": "Halfway there, place a small burn on the map (M) and pull it sideways until the path crosses near one of Luna's poles. A few metres per second there saves hundreds on arrival. To stay, burn against your motion at Pe." }
+    "estimate": { "deltaV": 5000, "hint": "The planner (; on the map) gets you to Luna, but not over her poles. Halfway there, click your path to place a small burn of your own and pull it sideways until it crosses near one of them. A few metres per second there saves hundreds on arrival. To stay, burn against your motion at Pe." }
   },
   {
     "id": "ring-the-bell", "title": "Ring the Bell", "kind": "Program", "act": 2, "order": 30, "giver": "halloran",
@@ -72,7 +72,7 @@
     ],
     "bonus": [ { "objective": { "type": "science", "experiment": "surface-sample", "body": "Luna", "recovered": true, "text": "Bring home a piece of Luna" }, "reward": { "science": 25, "reputation": 4 } } ],
     "onComplete": [ { "type": "setFlag", "name": "walked-on-luna" } ],
-    "estimate": { "deltaV": 6700, "crew": 1, "hint": "Getting off Luna takes about 650 m/s and coming home another 300, so work out the ascent first and build downwards from there. The sample kit is in the parts list (F). The stock craft Lunar Ferry has made the trip." }
+    "estimate": { "deltaV": 6700, "crew": 1, "hint": "Getting off Luna takes about 650 m/s and coming home another 300, so work out the ascent first and build downwards from there. The sample kit is in the science panel (B). The stock craft Lunar Ferry has made the trip." }
   },
   {
     "id": "a-cup-of-sugar", "title": "A Cup of Sugar", "kind": "Program", "act": 2, "order": 55, "giver": "varga",
@@ -113,7 +113,7 @@
       { "type": "witness", "events": "strays", "event": "stray-5-strike", "text": "Stay up until all five strays are down" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "strays-tracked" } ],
-    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high: burn at Pe until Ap reads 4,000 km, and leave Pe just clear of the air. Then hurry the clock with the full stop key. It stops by itself when one comes in. The last is about three months out." }
+    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high: burn at Pe until Ap reads 4,000 km, and leave Pe just clear of the air. Then hurry the clock with the full stop key. It stops by itself when one comes in, and Y shows you where. The last is about three months out." }
   },
   {
     "id": "somewhere-to-put-the-kettle", "title": "Somewhere to Put the Kettle", "kind": "Story", "act": 2, "order": 70, "giver": "varga",
@@ -151,7 +151,7 @@
       { "type": "science", "experiment": "long-exposure", "body": "Luna", "situation": "landed", "text": "Take the long exposure" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-found" } ],
-    "estimate": { "deltaV": 5800, "hint": "The far side is out of radio sight, so open the panels (O) and lower the legs (G) before you go round. Once it is standing, start the camera from the parts list (F)." }
+    "estimate": { "deltaV": 5800, "hint": "The far side is out of radio sight, so open the panels (O) and lower the legs (G) before you go round. Once it is standing, take the long exposure from the science panel (B)." }
   },
   {
     "id": "what-to-say", "title": "What to Say, and When", "kind": "Story", "act": 2, "order": 90, "giver": "okafor", "autoAccept": true,

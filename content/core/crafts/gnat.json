@@ -1,0 +1,21 @@
+{
+  "id": "gnat",
+  "name": "Gnat",
+  "author": "Yuki Halloran",
+  "description": "To Luna on an engine that fits in a bucket. It has a camera, four small panels and a great deal of patience. It can go round, or it can go in; it was not built to come back.",
+  "parts": [
+    {"id": "pod", "part": "command-XS"},
+    {"id": "nose", "part": "nose-XS", "parent": "pod", "at": "Top"},
+    {"id": "tank", "part": "tank-XS-long", "parent": "pod"},
+    {"id": "engine", "part": "vacuum-XS", "parent": "tank"},
+    {"id": "split", "part": "decoupler-XS", "parent": "engine"},
+    {"id": "neck", "part": "adapter-XS-S", "parent": "split"},
+    {"id": "booster-tank", "part": "tank-S-long", "parent": "neck"},
+    {"id": "booster-engine", "part": "starter-S", "parent": "booster-tank"},
+    {"id": "panels", "part": "solar-flat", "parent": "tank", "at": "Side", "height": 1.2, "symmetry": 4},
+    {"id": "camera", "part": "camera", "parent": "tank", "at": "Side", "angle": 45, "height": 0.9},
+    {"id": "whip", "part": "antenna-whip", "parent": "pod", "at": "Side", "angle": 45, "height": 0.2},
+    {"id": "fins", "part": "fin-S", "parent": "booster-tank", "at": "Side", "height": 0.5, "symmetry": 4},
+    {"id": "more-fins", "part": "fin-S", "parent": "booster-tank", "at": "Side", "angle": 45, "height": 1.4, "symmetry": 4}
+  ]
+}

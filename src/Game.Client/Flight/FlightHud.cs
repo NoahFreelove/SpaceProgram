@@ -57,7 +57,7 @@ internal sealed partial class FlightHud(GameServices services)
 
     internal Calendar CalendarOf(FlightSession session)
     { if (_calendar is null || _calendarOf != session) { _calendar = Calendar.For(session.System, session.World); _calendarOf = session; } return _calendar; }
-    private string KeyOf(GameAction action) => services.Keys.NameOf(action);
+    internal string KeyOf(GameAction action) => services.Keys.NameOf(action);
 
     /// <summary>Drops whatever belonged to another flight: a different session means a revert or a loaded save.</summary>
     private void Meet(FlightSession session)

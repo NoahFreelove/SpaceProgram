@@ -37,7 +37,13 @@ internal static class Goals
             goals.Add(new(work == 1 ? "There is paid work on the board" : $"{work} pieces of paid work on the board",
                 string.Join(", ", offers.Where(m => m.Kind != MissionKind.Story).Take(3).Select(m => m.Title)), Place.Missions, "okafor",
                 offers.First(m => m.Kind != MissionKind.Story).Id, "Look"));
-        if (campaign.Content.Tech.Values.Where(t => campaign.StatusOf(t) == TechStatus.Affordable).OrderByDescending(t => t.Cost)
+        if (campaign.NextDrawing() is { } next)
+        {
+            string what = $"A step to the {next.Craft}, which is what {next.Mission.Title} needs."; double shortBy = next.Tech.Cost - campaign.State.Science;
+            goals.Add(new(shortBy <= 0 ? $"Enough science for {next.Tech.Name}" : $"{Units.Count(Math.Ceiling(shortBy))} more science for {next.Tech.Name}", what,
+                Place.Research, "varga", null, "Look"));
+        }
+        else if (campaign.Content.Tech.Values.Where(t => campaign.StatusOf(t) == TechStatus.Affordable).OrderByDescending(t => t.Cost)
             .FirstOrDefault() is { } tech)
             goals.Add(new($"Enough science for {tech.Name}", tech.Description, Place.Research, "varga", null, "Look"));
         if (goals.Count == 0)
@@ -53,11 +59,11 @@ internal static class Goals
         int crew = mission.Estimate.Crew;
         if (mission.ComesByItself && campaign.Agenda.FirstOrDefault(e => e.Kind == AgendaKind.Story) is { } day)
             return new(mission.Title, $"{day.Text} in {Units.Count(Math.Ceiling((day.AtSeconds - campaign.State.TimeSeconds) / Units.DaySeconds))} days. Go up and watch, or wait for it here.",
-                Place.Hangar, mission.Giver, mission.Id, "Build something");
+                Place.Hangar, mission.Giver, mission.Id, "To the hangar");
         if (crew > campaign.Roster.Count(c => c.Status == CrewStatus.Ready))
             return new(mission.Title, crew == 1 ? "Somebody has to be in it, and nobody is free."
                 : $"It needs {crew} people, and there are not enough free.", Place.Crew, "rendell", mission.Id, "See who there is");
         string out_ = campaign.State.Vessels.Count > 0 && mission.AcrossFlights ? " Craft already up there may count." : "";
-        return new(mission.Title, (next?.Text ?? mission.Summary) + "." + out_, Place.Hangar, mission.Giver, mission.Id, "Build something");
+        return new(mission.Title, (next?.Text ?? mission.Summary) + "." + out_, Place.Hangar, mission.Giver, mission.Id, "To the hangar");
     }
 }

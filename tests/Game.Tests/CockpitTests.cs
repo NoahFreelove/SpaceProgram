@@ -288,6 +288,51 @@ public class CockpitTests
         Assert.Superset(new HashSet<string> { "throttle", "ignition" }, learned.ToHashSet());
     }
 
+    /// <summary>Somebody who has never flown anything does what the coach says and nothing else.</summary>
+    [Theory, InlineData("shuttlecock", "throttle ignition parachute"), InlineData("firefly", "ignition stage parachute-wait parachute")]
+    public void WhoeverDoesOnlyWhatTheCoachSaysGetsTheFirstRocketsHome(string craft, string lessons)
+    {
+        var (f, _, _) = Fly(craft); var coach = new FlightCoach(TestWorld.Content, []); f.EventRaised += coach.On; var heard = new List<string>();
+        for (int i = 0; i < 50 * 900 && !(f.Vessel.Mode == VesselMode.Landed && heard.Contains("parachute")); i++)
+        {
+            string? now = Lesson(coach, f); if (now is not null && !heard.Contains(now)) heard.Add(now);
+            // Two seconds to read it, then the key it names. A lesson that names none here is not one for this rocket.
+            if (now is not null && i % 100 == 99)
+                switch (now)
+                {
+                    case "throttle": f.Controls.Throttle = 1; break;
+                    case "ignition" or "stage": f.Stage(); break;
+                    case "parachute": f.DeployParachutes(); break;
+                    default: Assert.Equal("parachute-wait", now); break;
+                }
+            f.Tick();
+        }
+        Assert.Equal(lessons.Split(' '), heard); Assert.Equal(HullCondition.Intact, f.Active.Condition); Assert.Equal(VesselMode.Landed, f.Vessel.Mode);
+        Assert.InRange(f.History.Stats.LastTouchdownSpeed, .5, 8);
+    }
+
+    /// <summary>With the throttle still open, a rocket that had done exactly what it was built for was warned about it all the way to the ground.</summary>
+    [Fact]
+    public void ComingDownUnderAParachuteWithDryTanksIsNoCauseForAlarm()
+    {
+        var (f, _, _) = Fly("shuttlecock"); f.Controls.Throttle = 1; f.Stage(); while (f.Telemetry.StageFuelKg > 0) f.Tick(); f.Tick(); Assert.True(Warns(f, AdvisoryKind.OutOfPropellant));
+        while (f.Vessel.Mode != VesselMode.Landed)
+        {
+            f.Tick(); if (f.Telemetry is { VerticalSpeed: < -20, AltitudeTerrain: < 2000 }) f.DeployParachutes();
+            if (f.Telemetry.VerticalSpeed < -1) Assert.False(Warns(f, AdvisoryKind.OutOfPropellant));
+        }
+        for (int i = 0; i < 50; i++) f.Tick(); Assert.Empty(Warnings(f));
+    }
+
+    [Fact]
+    public void TheCoachPointsAtAnInstrumentOnceThereIsTimeToUseIt()
+    {
+        var (f, _, _) = Fly("firefly"); var learned = new List<string>(); var coach = new FlightCoach(TestWorld.Content, learned) { Measurable = true }; f.EventRaised += coach.On;
+        Assert.Equal("ignition", Lesson(coach, f)); f.Stage(); for (int i = 0; i < 100; i++) f.Tick(); Assert.Null(Lesson(coach, f));
+        while (f.Telemetry.ThrustNewtons > 0) f.Tick(); f.Stage(); f.Tick(); while (f.Telemetry.ThrustNewtons > 0) f.Tick();
+        Assert.Equal("measure", Lesson(coach, f)); Assert.True(f.CollectScience("thermometer")); f.Tick(); Lesson(coach, f); Assert.Contains("measure", learned);
+    }
+
     // ---- light pieces under a canopy ------------------------------------
 
     /// <summary>Opening Firefly's parachute at 1,100 m/s tears it apart; the shreds used to end up faster than light.</summary>

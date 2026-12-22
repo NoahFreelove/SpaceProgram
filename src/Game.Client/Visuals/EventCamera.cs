@@ -35,6 +35,7 @@ internal sealed class EventCamera
     private const double HeadingUp = 9000, HeadingBack = 30000;
     private readonly FlightCamera _camera = new() { MinDistance = 3 };
     private EventShot _shot; private int _cut; private double _yaw, _pitch, _zoom = 1, _seconds, _bars, _captionAge = 99; private string _title = "", _where = "";
+    private string? _offered; private double _offerAge;
 
     internal bool Active { get; private set; }
     internal FlightCamera Camera => _camera;
@@ -166,12 +167,16 @@ internal sealed class EventCamera
             over.TextOver(Fonts.Small, new(28, y + 10), _where, Theme.Color(Theme.Dim), new(0, .5f));
             over.TextOver(Fonts.Small, new(screen.X - 28, y), $"{key} returns to the craft", Theme.Color(Theme.Dim), new(1, .5f)); return 0;
         }
-        float width = Math.Max(Fonts.Strong.Width(_title), Fonts.Small.Width(_where)) + 70;
+        // Offered once per event, and most of them last a minute: it says what the key does, and beats until it has been read.
+        string offer = $"Press {key} to watch · {_where}"; if (s.Title != _offered) { _offered = s.Title; _offerAge = 0; } _offerAge += frameSeconds;
+        float width = Math.Max(Fonts.Strong.Width(_title), Fonts.Small.Width(offer)) + 70;
         Vector2 min = Canvas.Snap(new((screen.X - width) / 2, 14)), size = new(width, 44); var canvas = Kit.BeginPanel("watch-event", min, size);
         if (Kit.Hit("watch", min, size, out _, out float glow, "Look at it; the craft stays under control")) Toggle(session);
         Kit.KeyCap(canvas, min + new Vector2(14, 22), key);
         canvas.Text(Fonts.Strong, min + new Vector2(50, 14), _title, Theme.Color(Theme.Mix(Theme.Accent, Theme.Text, glow)), new(0, .5f));
-        canvas.Text(Fonts.Small, min + new Vector2(50, 31), _where, Theme.Color(Theme.Dim), new(0, .5f)); Kit.EndPanel(); return size.Y + 8;
+        canvas.Text(Fonts.Small, min + new Vector2(50, 31), offer, Theme.Color(Theme.Text), new(0, .5f));
+        canvas.Outline(min + Vector2.One, min + size - Vector2.One, Theme.Color(Theme.Accent, _offerAge < 12 ? .55f + .45f * MathF.Cos((float)_offerAge * 4) : .5f), 6, 1.6f);
+        Kit.EndPanel(); return size.Y + 8;
     }
 
     /// <summary>How far off, and on the same body which way.</summary>

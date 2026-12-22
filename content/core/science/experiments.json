@@ -89,7 +89,7 @@
       { "body": "Sable", "text": ["A steady pull towards an empty direction. It took nine hours to record and nobody in the room sat down."] },
       { "text": ["A small residual, out of plane. Halloran has asked for the raw tape.", "Agrees with theory to four figures. The fifth figure is leaning on something."] }
     ] },
-  { "id": "long-exposure", "name": "Long Exposure", "baseValue": 10, "transmit": 0.6, "situations": ["landed", "highSpace"], "perBiome": false,
+  { "id": "long-exposure", "name": "Long Exposure", "baseValue": 10, "transmit": 0.6, "situations": ["landed", "highSpace"], "perBiome": false, "instrument": { "is": { "id": "camera" } },
     "description": "Open the shutter, and be patient.",
     "results": [
       { "body": "Terra", "situation": "landed", "text": ["Streetlights."] },

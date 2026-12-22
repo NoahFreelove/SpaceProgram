@@ -37,7 +37,9 @@ public class WorldAtlasTests
     {
         foreach (var body in System.Bodies.Where(b => b.Parent is not null))
         {
-            Assert.True(body.PhysicsExitRadius < body.SoiRadius * .6, body.Name); Assert.True(body.PhysicsAltitude >= (body.Atmosphere?.TopAltitude ?? 0), body.Name);
+            Assert.True(body.PhysicsExitRadius < body.SoiRadius * .6, body.Name);
+            // A craft parked just above the air must be able to coast: one that cannot holds time at 100x for every later flight.
+            if (body.Atmosphere is { } air) Assert.Equal(air.TopAltitude, body.PhysicsAltitude);
             if (body.Parent!.Parent is not null) Assert.True(body.Orbit!.Value.ApoapsisRadius + body.SoiRadius < body.Parent.SoiRadius, body.Name);
             foreach (var other in body.Parent.Children.Where(o => o != body)) Assert.True(Math.Max(other.Orbit!.Value.PeriapsisRadius - body.Orbit!.Value.ApoapsisRadius,
                 body.Orbit.Value.PeriapsisRadius - other.Orbit.Value.ApoapsisRadius) > body.SoiRadius + other.SoiRadius, $"{body.Name} and {other.Name} can meet");

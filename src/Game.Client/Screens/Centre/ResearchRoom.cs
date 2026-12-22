@@ -16,6 +16,7 @@ internal sealed class ResearchRoom : Room
     private const float DetailWidth = 304, Across = 172, Down = 104; private static readonly Vector2 Node = new(134, 72);
     private readonly Dictionary<string, PartDefinition[]> _parts = []; private readonly TechDefinition[] _tech; private string? _selected,
         _fresh; private double _freshAge = 10; private Vector2 _pan, _to; private bool _placed, _dragging;
+    private DrawingAdvice? _advice;
     internal override Place Place => Place.Research;
     internal override string Host => "varga";
 
@@ -25,9 +26,9 @@ internal sealed class ResearchRoom : Room
         foreach (var t in _tech) _parts[t.Id] = (t.Unlocks ?? []).SelectMany(Campaign.Content.Parts.Select).DistinctBy(p => p.Id).ToArray();
         _selected = Best()?.Id ?? _tech.FirstOrDefault()?.Id;
     }
-    /// <summary>What a sensible person would look at first: the dearest thing affordable, or the cheapest that is not.</summary>
-    private TechDefinition? Best() =>
-        _tech.Where(t => Campaign.StatusOf(t) == TechStatus.Affordable).MaxBy(t => t.Cost)
+    /// <summary>What a sensible person would look at first: what the next job needs, then the dearest thing affordable, or the cheapest that is not.</summary>
+    private TechDefinition? Best() => (_advice = Campaign.NextDrawing())?.Tech
+        ?? _tech.Where(t => Campaign.StatusOf(t) == TechStatus.Affordable).MaxBy(t => t.Cost)
         ?? _tech.Where(t => Campaign.StatusOf(t) == TechStatus.TooExpensive).MinBy(t => t.Cost);
     internal override void Update(double seconds) { _freshAge += seconds; _pan += (_to - _pan) * (float)Math.Min(1, seconds * 9); }
 
@@ -118,6 +119,7 @@ internal sealed class ResearchRoom : Room
         var parts = _parts[t.Id].DistinctBy(p => p.Kind).Take(4).ToArray();
         for (int i = 0; i < parts.Length; i++)
             PartIcons.Draw(canvas, parts[i].Kind, new(min.X + 17 + i * 18, max.Y - 16), 6.5f, Theme.Color(ink with { W = ink.W * .8f }));
+        if (_advice?.Tech.Id == t.Id) Marks.Draw(canvas, Mark.Flag, new(max.X - 12, min.Y + 12), 6, Theme.Color(Theme.Accent), 1.4f);
         if (mine) canvas.Path([new(max.X - 23, max.Y - 16), new(max.X - 18, max.Y - 11), new(max.X - 9, max.Y - 23)], Theme.Color(Theme.Good), 2);
         else
         {
@@ -138,6 +140,8 @@ internal sealed class ResearchRoom : Room
         y += 18;
         foreach (string l in Fonts.Number.Wrap(t.Name, width)) { canvas.Text(Fonts.Number, new(x, y), l, Theme.Color(Theme.Text)); y += 25; }
         y = Paper.Write(canvas, Fonts.Body, new(x, y + 4), width, t.Description, Theme.Mix(Theme.Dim, Theme.Text, .4f), 20) + 10;
+        if (_advice is { } advice && advice.Tech.Id == t.Id && status != TechStatus.Unlocked)
+            y = Paper.Write(canvas, Fonts.Strong, new(x, y - 4), width, $"A step to the {advice.Craft}, for {advice.Mission.Title}.", Theme.Accent, 20) + 8;
         canvas.Rule(new(x, y), width, Theme.Color(Theme.Line)); y += 14;
         var parts = _parts[t.Id];
         canvas.Label(new(x, y), parts.Length == 1 ? "One new part" : $"{parts.Length} new parts", Theme.Color(Theme.Dim));
@@ -179,7 +183,7 @@ internal sealed class ResearchRoom : Room
     }
     private void Unlock(TechDefinition t)
     {
-        if (!Centre.Do(t.Name, () => Campaign.Unlock(t.Id))) return; _fresh = t.Id; _freshAge = 0; Services.Audio.PlayUi(UiSound.Confirm);
+        if (!Centre.Do(t.Name, () => Campaign.Unlock(t.Id))) return; _fresh = t.Id; _freshAge = 0; _advice = Campaign.NextDrawing(); Services.Audio.PlayUi(UiSound.Confirm);
     }
 
     /// <summary>The one number that matters about a part.</summary>
