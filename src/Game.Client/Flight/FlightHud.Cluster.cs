@@ -18,10 +18,10 @@ internal sealed partial class FlightHud
     private static Vector2 Polar(float degrees) => new(MathF.Cos(Rad(degrees)), MathF.Sin(Rad(degrees)));
 
     /// <summary>Attitude ball with speed on its left and altitude on its right. Returns its top edge and how far
-    /// right warnings above it may reach.</summary>
-    private (float Top, float Limit) DrawCluster(FlightSession session, FlightTelemetry t, TargetReadout? target, bool map)
+    /// right warnings above it may reach, and the landing panel if there is one.</summary>
+    private (float Top, float Limit, (Vector2 Min, Vector2 Max)? Landing) DrawCluster(FlightSession session, FlightTelemetry t, TargetReadout? target, bool map)
     {
-        float radius = map ? 60 : 88, shell = radius + 58, bottom = _screen.Y - Margin, reach = shell - 8, limit = float.PositiveInfinity;
+        float radius = map ? 60 : 88, shell = radius + 58, bottom = _screen.Y - Margin, reach = shell - 8, limit = float.PositiveInfinity; (Vector2, Vector2)? landing = null;
         Vector2 center = new(_screen.X / 2, _screen.Y - radius - 28), wing = new(204, 172);
         var back = Canvas.Background; back.Disc(center, shell, Theme.Color(new Vector4(.03f, .047f, .078f, .86f)));
         back.Ring(center, shell, Theme.Color(Theme.Line), 1);
@@ -30,18 +30,18 @@ internal sealed partial class FlightHud
             var right = new Vector2(center.X + reach, bottom - wing.Y);
             DrawSpeed(session, t, target, new(center.X - reach - wing.X, bottom - wing.Y), wing);
             DrawAltitude(session, t, right, wing);
-            if (DrawLanding(session, t, right - new Vector2(0, 8), wing.X)) limit = right.X - 8;
+            if (DrawLanding(session, t, right - new Vector2(0, 8), wing.X) is { } top) { limit = right.X - 8; landing = (new(right.X, top), right + new Vector2(wing.X, -8)); }
         }
         var min = center - new Vector2(shell); var canvas = Kit.BeginArea("ball", min, new(shell * 2, Math.Min(shell * 2, _screen.Y - min.Y)));
         DrawBall(canvas, session, t, target, center, radius); DrawDials(canvas, t, center, radius + 13);
         DrawModes(canvas, session, t, target, center, radius + 39);
-        Kit.EndPanel(); return (min.Y, limit);
+        Kit.EndPanel(); return (min.Y, limit, landing);
     }
 
     private void DrawBall(Canvas canvas, FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 center, float radius)
     {
         var frame = NavballFrame.From(t.Orientation, t.East, t.North, t.Up);
-        canvas.Disc(center, radius + 5, Theme.Color(Well)); services.Ui.Navball.Draw(canvas, frame, center, radius);
+        canvas.Disc(center, radius + 5, Theme.Color(Well)); services.Ui?.Navball.Draw(canvas, frame, center, radius);
         canvas.Ring(center, radius + 2.5f, Theme.Color(new Vector4(.33f, .4f, .48f, 1)), 3);
         canvas.Ring(center, radius + 4.5f, Theme.Color(new Vector4(.1f, .13f, .17f, 1)), 1.5f);
         DrawBallMarks(canvas, frame, session, t, target, center, radius);

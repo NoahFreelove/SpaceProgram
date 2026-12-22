@@ -74,15 +74,16 @@ internal sealed class UiHost : IDisposable
     internal UiHost(GL gl, IView view, IInputContext input, ContentDatabase content, GameSettings settings)
     {
         _gl = gl; _view = view; _input = input; _settings = settings;
-        _context = ImGui.CreateContext(); ImGui.SetCurrentContext(_context);
-        var io = ImGui.GetIO();
-        unsafe { io.NativePtr->IniFilename = null; }
+        _context = NewContext(); var io = ImGui.GetIO();
         io.BackendFlags |= ImGuiBackendFlags.RendererHasVtxOffset | ImGuiBackendFlags.HasMouseCursors;
         Fonts.Load(content);
         _program = GlProgram.Create(gl, VertexSource, FragmentSource); _projectionLocation = gl.GetUniformLocation(_program, "uProjection");
         _vao = gl.GenVertexArray(); _vbo = gl.GenBuffer(); _ebo = gl.GenBuffer();
         Listen(); Measure(); Theme.Apply();
     }
+
+    /// <summary>A context that leaves no settings file behind, made current.</summary>
+    internal static unsafe nint NewContext() { nint context = ImGui.CreateContext(); ImGui.SetCurrentContext(context); ImGui.GetIO().NativePtr->IniFilename = null; return context; }
 
     /// <summary>The attitude ball, shared by every screen that shows one.</summary>
     internal Navball Navball => _navball ??= new(_gl, this);

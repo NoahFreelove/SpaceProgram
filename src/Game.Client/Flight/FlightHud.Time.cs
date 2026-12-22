@@ -9,7 +9,9 @@ namespace Game.Client.Flight;
 // Mission time and warp, top left; the strip that guides the next burn.
 internal sealed partial class FlightHud
 {
-    private void DrawTime(FlightSession session)
+    private double _explained = 10;
+    /// <summary>Returns where the next panel below may start.</summary>
+    private float DrawTime(FlightSession session, double frameSeconds)
     {
         var size = new Vector2(272, 66); var canvas = Kit.BeginPanel("time", new(Margin, Margin), size); var at = new Vector2(Margin + 14, Margin + 13);
         canvas.Text(Fonts.Number, at, CalendarOf(session).Elapsed(session.MissionSeconds), Theme.Color(session.Paused ? Theme.Dim : Theme.Text));
@@ -23,7 +25,8 @@ internal sealed partial class FlightHud
         canvas.Text(Fonts.Strong, new(right - 14, y + 1), WarpState(session, actual),
             Theme.Color(session.Paused || actual > 1 ? Theme.Accent : Theme.Dim), new(1, .5f));
         Kit.EndPanel();
-        ExplainWarp(session, actual, new(Margin, Margin + size.Y + 4));
+        // Room for the explanation stays a moment longer than it does, so that what is below does not jump about.
+        _explained = ExplainWarp(session, actual, new(Margin, Margin + size.Y + 4)) ? 0 : _explained + frameSeconds; return Margin + size.Y + (_explained < 2 ? 36 : 12);
     }
 
     private static void DrawWarpSteps(Canvas canvas, FlightSession session, Vector2 at, long actual)
@@ -49,13 +52,13 @@ internal sealed partial class FlightHud
         end ? $"{factor} · {CalendarOf(session).Duration(session.Clock.ToSeconds(new(end)) - session.Clock.CurrentSeconds)}" : factor;
     }
 
-    private static void ExplainWarp(FlightSession session, long actual, Vector2 min)
+    private static bool ExplainWarp(FlightSession session, long actual, Vector2 min)
     {
-        long wanted = session.RequestedWarp; var (limit, reason) = session.WarpLimit; if (wanted <= 1) return;
-        if (!(reason is not null && wanted >= limit) && !(actual > 0 && actual < wanted)) return;
+        long wanted = session.RequestedWarp; var (limit, reason) = session.WarpLimit; if (wanted <= 1) return false;
+        if (!(reason is not null && wanted >= limit) && !(actual > 0 && actual < wanted)) return false;
         string why = $"Warp limited to {Format.Warp(Math.Min(limit, Math.Max(1, actual)))} while {Because(reason)}"; var background = Canvas.Background;
-        Kit.Glass(background, min, min + new Vector2(Fonts.Small.Width(why) + 24, 24), 1, 4);
-        background.Text(Fonts.Small, min + new Vector2(12, 12), why, Theme.Color(Theme.Warning), new(0, .5f));
+        Kit.Glass(background, min, min + new Vector2(Fonts.Small.Width(why) + 24, 24), 1, 4, "warp");
+        background.Text(Fonts.Small, min + new Vector2(12, 12), why, Theme.Color(Theme.Warning), new(0, .5f)); return true;
     }
     private static string Because(string? reason) => reason ?? "the simulation catches up";
 

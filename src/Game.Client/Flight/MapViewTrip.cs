@@ -13,7 +13,7 @@ namespace Game.Client.Flight;
 // Going to another world: a panel that says one thing to do at a time, and does the arithmetic. The searching is TripDesk's.
 internal sealed partial class MapView : IDisposable
 {
-    private const float TripWidth = 336, TripTop = 92;
+    private const float TripWidth = 336;
     private readonly TripDesk _desk = new(); private bool _tripOpen, _choosing; private float _tripHeight = 200; private double _chosen = double.NaN;
     private FlightSession? _tripOf; private string? _askedFrom, _around; private readonly List<Goal> _places = [];
     /// <summary>One line of the list of destinations.</summary>
@@ -58,7 +58,7 @@ internal sealed partial class MapView : IDisposable
         string around = session.Vessel.Parent.Name; if (_around is not null && _around != around && around == _desk.Destination) { FocusOn(session, around); _goal = session.Vessel.Parent.Radius * 9; } _around = around;
         if (hud.DrawerOpen) _tripOpen = false;
         hud.MapSide = _tripOpen ? TripWidth : 0; if (_tripOpen || _desk.Preparing) { _desk.Due = DueAt(_desk.Destination); _desk.Update(session); }
-        var min = new Vector2(14, TripTop);
+        var min = new Vector2(14, hud.SideTop);
         if (!_tripOpen)
         {
             if (hud.DrawerOpen || !hud.Visible) return;
@@ -66,7 +66,7 @@ internal sealed partial class MapView : IDisposable
             if (Kit.Button("Plan a trip", new(140, 30), tip: $"Pick a world and see when to leave and what it takes ({services.Keys.NameOf(GameAction.PlanTrip)})")) ShowTrip(true);
             Kit.EndPanel(); return;
         }
-        float room = hud.MapSideBottom - TripTop, height = Math.Clamp(_tripHeight, 90, Math.Max(200, room));
+        float room = hud.MapSideBottom - min.Y, height = Math.Clamp(_tripHeight, 90, Math.Max(200, room));
         var canvas = Kit.BeginPanel("trip", min, new(TripWidth, height)); float x = min.X + 14, w = TripWidth - 28;
         bool list = _choosing || _desk.Destination is null; string title = list ? "Where to?" : $"{session.Vessel.Parent.Name} → {_desk.Destination}";
         if (!list && _desk.Destination == session.Vessel.Parent.Name) title = _desk.Destination!; else if (!list && _desk.Plan?.Meeting is not null) title = $"Meet {_desk.Destination}";
@@ -367,7 +367,7 @@ internal sealed partial class MapView : IDisposable
         {
             rows.Add(("Nearest", Format.Distance(a.Distance), Theme.Target)); rows.Add(("That is in", calendar.Duration(a.TimeSeconds - now), null)); rows.Add(("Speed past it", $"{Format.Speed(a.RelativeSpeed)} m/s", null));
         }
-        var size = new Vector2(252, 38 + rows.Count * 20); var min = new Vector2(ImGui.GetIO().DisplaySize.X - 14 - size.X, floor - 10 - size.Y); var canvas = Kit.BeginPanel("map-target", min, size); float x = min.X + 14, y = min.Y + 32;
+        var size = new Vector2(252, 38 + rows.Count * 20); var min = new Vector2(ImGui.GetIO().DisplaySize.X - 14 - size.X, floor - 10 - size.Y); hud.MapStackTop = min.Y; var canvas = Kit.BeginPanel("map-target", min, size); float x = min.X + 14, y = min.Y + 32;
         Icons.Draw(canvas, Icon.Target, new(x + 7, min.Y + 16), 7, Theme.Color(Theme.Target)); canvas.Text(Fonts.Strong, new(x + 22, min.Y + 16), Fonts.Strong.Fit(target.Name, 170), Theme.Color(Theme.Target), new(0, .5f));
         if (Kit.Hit("map-untarget", new(min.X + size.X - 30, min.Y + 5), new(22, 22), out _, out float glow, "Clear the target")) session.Target = null;
         Icons.Draw(canvas, Icon.Close, new(min.X + size.X - 19, min.Y + 16), 5.5f, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));

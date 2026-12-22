@@ -117,6 +117,15 @@ internal static partial class CaptureScenes
         // The errand that asks for all this, and the room that says where a docked craft is.
         yield return Visit("meet-errand", s => AtHome(s, Errand(s)), 190, "click door1", "wait 60");
         yield return Visit("docked-room", s => AtHome(s, Moored(s)), 160, "click door5", "wait 60");
+        // Everything at once: the science page, somebody talking, five messages, a lesson and warnings. Best looked at in a small window.
+        yield return new("hud-crowded", s =>
+        {
+            var f = Neighbours(s, 140000, 1.3); f.Hud.ToggleDrawer(Flight.Drawer.Programme); f.Hud.Coach!.Enabled = true;
+            f.Hud.Say(new("Ines Okafor", "Take your time up there. The instruments want a quiet craft, and we would all like to hear what the gravimeter has to say about that basin before you move on.", "Flight Director"));
+            foreach (string text in new[] { "The gravimeter can be taken here. Press B", "A piece the size of a hill has come down on the far side of Luna. The observatory is still counting the craters",
+                "+14.2 science", "Close to it: 3,000 km or less", "Quicksaved" }) f.Hud.Notify(text, seconds: 30);
+            f.Session.RequestedWarp = 1000; return f;
+        });
         yield return new("meet-list", s => { var f = Neighbours(s, 140000, 1.3); f.PlanTrip(); return f; });
         yield return new("dock-far", s => Near(s, "door", 38, 9, -6, .5, .6, .4, f => { f.Session.Controls.Sas = SasMode.Hold; Look(f, 60, 1.2, .2); }));
         yield return new("dock-near", s => Near(s, "door", 9, 1.6, .8, .06, .3, .25));
