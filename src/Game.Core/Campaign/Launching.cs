@@ -76,18 +76,25 @@ internal static class Universe
 
     /// <summary>Lets time go by in a stored world with nobody at any controls.</summary>
     /// <param name="flags">Raised first: what the story has said by the time the wait begins.</param>
-    internal static (string World, SaveGame.LoadResult After, IReadOnlyList<string> Started) Pass(string world, double elapsed, IEnumerable<string> flags,
-        IEnumerable<string> due, ContentDatabase content, WorldDefinition definition)
+    /// <param name="last">What the previous call returned. Late in a career a world takes the better part of a second to open,
+    /// and time at the desk goes by in small steps, so one that nobody has touched since is not put away and taken out again.</param>
+    internal static (Passed World, IReadOnlyList<string> Started) Pass(string world, double elapsed, IEnumerable<string> flags,
+        IEnumerable<string> due, ContentDatabase content, WorldDefinition definition, Passed? last)
     {
-        var (root, universe) = Open(world); var sim = Advance(universe, elapsed, flags); var started = Join(sim, due, content, definition);
+        JsonObject root; SaveGame.LoadResult sim;
+        if (last is not null && ReferenceEquals(last.Text, world)) (root, sim) = (last.Root, last.Sim);
+        else { (root, var universe) = Open(world); sim = Opened(universe); }
+        sim = Advance(sim, elapsed, flags); var started = Join(sim, due, content, definition);
         // What a set does on its first day has happened by the time anybody asks.
         if (started.Count > 0) sim.Controller.Advance(1);
-        return (Close(root, Written(sim)), sim, started);
+        return (new(Close(root, Written(sim)), root, sim), started);
     }
+    /// <summary>A stored world together with the running one it was written from.</summary>
+    internal sealed record Passed(string Text, JsonObject Root, SaveGame.LoadResult Sim);
 
-    private static SaveGame.LoadResult Advance(JsonObject world, double seconds, IEnumerable<string>? flags = null)
+    private static SaveGame.LoadResult Advance(JsonObject world, double seconds) => Advance(Opened(world), seconds);
+    private static SaveGame.LoadResult Advance(SaveGame.LoadResult sim, double seconds, IEnumerable<string>? flags = null)
     {
-        var sim = Opened(world);
         if (sim.BodyController.Events is { } events) foreach (string flag in flags ?? []) if (!events.HasFlag(flag)) events.SetFlag(flag);
         long target = sim.Clock.TickCount + (long)Math.Round(seconds / sim.Clock.FixedDeltaTime);
         if (sim.Clock.TickCount < target && sim.BodyController.NBodyWindows.Count > 0) sim = Through(Text(sim), target);

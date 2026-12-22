@@ -114,6 +114,15 @@ public sealed class CampaignUniverseTests
         var (a, b) = (Parked(whole), Parked(pieces)); Assert.Equal(VesselMode.Rails, b.Mode); Assert.Equal(a.Orbit, b.Orbit);
     }
 
+    /// <summary>A world late in a career takes most of a second to open, and the yard used to open it again for every tick of the clock on the wall.</summary>
+    [Fact]
+    public void WaitingAtTheDeskIsTheSameWithTheWorldLeftOpenBetweenSteps()
+    {
+        string eve = Eve().Save(); var open = Campaign.Load(Content, eve, out _); var shut = Campaign.Load(Content, eve, out _);
+        foreach (double days in new[] { .1, .001, .3, .2, .5, .001, .4, .5 }) { open.AdvanceTime(days * Day); shut.AdvanceTime(days * Day); shut = Campaign.Load(Content, shut.Save(), out _); }
+        Assert.Contains("lost.Luna", open.State.Flags.Keys); Assert.Equal(shut.Save(), open.Save());
+    }
+
     [Fact]
     public void AFlightLeftInTheMiddleOfAnEncounterCoastsOutOfIt()
     {

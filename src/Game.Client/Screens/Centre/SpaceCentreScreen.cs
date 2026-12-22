@@ -182,7 +182,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
         }
         // The clock on the wall runs while nobody is deep in anything; otherwise the day waits.
         if (Services.IsCapture || _room is not null || Overlays.Any || Opening) return;
-        _idleSeconds += seconds; if (_idleSeconds < 1) return; Career.Wait(_idleSeconds); _idleSeconds = 0; _scene.ShowTime(Career.State.TimeSeconds);
+        _idleSeconds += seconds; if (_idleSeconds < 10) return; Career.Wait(_idleSeconds); _idleSeconds = 0; _scene.ShowTime(Career.State.TimeSeconds);
     }
     internal double NextMorning => _scene.NextMorning(Career.State.TimeSeconds, Career.Calendar.DaySeconds);
 
