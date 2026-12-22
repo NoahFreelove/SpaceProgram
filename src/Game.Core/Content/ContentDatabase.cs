@@ -50,6 +50,8 @@ public sealed record ContentIssue(string PackId, string Path, string Message);
 public sealed class ContentDatabase
 {
     public const string CorePackId = "core";
+    /// <summary>Among the mods not to use, this stands for all of them.</summary>
+    public const string EveryMod = "*";
     private readonly Dictionary<string, SortedDictionary<string, ContentEntry>> _entries = new(StringComparer.Ordinal);
     private readonly List<ContentIssue> _issues = []; // sounds are read, and complained about, on other threads
     private readonly ConcurrentDictionary<(Type, string, string), object> _typed = new(); // read by parallel flights (tests, tools)
@@ -94,7 +96,7 @@ public sealed class ContentDatabase
         foreach (string root in modRoots.Where(Directory.Exists)) database.FindMods(root, found);
         var idle = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (id, why) in leftOut ?? new Dictionary<string, string>()) if (found.ContainsKey(id)) { idle[id] = "did not work"; database.Report(id, found[id].Directory, why); }
-        foreach (string id in off ?? []) if (id != CorePackId && found.ContainsKey(id)) idle[id] = "is switched off";
+        foreach (string id in found.Keys) if (id != CorePackId && off is not null && (off.Contains(id) || off.Contains(EveryMod))) idle[id] = "is switched off";
         database.Packs = database.Order(found, idle); database.Idle = found.Values.Except(database.Packs).ToArray();
         foreach (var pack in database.Packs) database.LoadPack(pack);
         foreach (var ((category, id), why) in restore ?? new Dictionary<(string, string), string>())

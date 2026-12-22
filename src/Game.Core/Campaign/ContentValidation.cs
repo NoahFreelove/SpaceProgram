@@ -27,6 +27,27 @@ public static class ContentValidation
         return content.Issues.Concat(check.Found).Distinct().OrderBy(i => i.PackId, StringComparer.Ordinal).ThenBy(i => i.Path, StringComparer.Ordinal).ToArray();
     }
 
+    /// <summary>Files of mods that the game never looks at, usually because of a misspelt folder.</summary>
+    /// <param name="categories">Every kind of content there is.</param>
+    public static IReadOnlyList<ContentIssue> Strays(ContentDatabase content, IReadOnlyCollection<string> categories)
+    {
+        var found = new List<ContentIssue>();
+        foreach (var pack in content.Packs.Skip(1))
+        {
+            var said = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string name in pack.Files.Names)
+            {
+                string[] at = name.Split('/'); if (at.Length == 1) continue; bool sound = at is [PackFiles.Assets, "sounds", _];
+                string? why = at[0] != PackFiles.Assets ? !at[^1].EndsWith(".json", StringComparison.Ordinal) || categories.Contains(at[0]) ? null : $"\"{at[0]}\" is not a kind of content the game knows{Fields.Guess(at[0], categories)}."
+                    : at[1] is not ("sounds" or "fonts") || at.Length == 2 ? "This file is not used: only assets/sounds and assets/fonts are used so far."
+                    : at[1] == "sounds" && !(sound && at[2].EndsWith(".wav", StringComparison.Ordinal)) ? "This file is not used. Only .wav files right inside assets/sounds are, each named after the sound it replaces." : null;
+                // Once for a folder is enough.
+                if (why is not null && said.Add(at[0] == PackFiles.Assets && at.Length > 2 && !sound ? at[0] + "/" + at[1] : sound ? name : at[0])) found.Add(new(pack.Manifest.Id, pack.Files.Find(name)!, why));
+            }
+        }
+        return found;
+    }
+
     private sealed class Checker(ContentDatabase content, CampaignContent campaign)
     {
         internal readonly List<ContentIssue> Found = [];

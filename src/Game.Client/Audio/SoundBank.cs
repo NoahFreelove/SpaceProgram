@@ -39,13 +39,15 @@ internal sealed class SoundBank(ContentDatabase content)
 
     /// <summary>Queues every sound. File lookups happen here, on the caller's thread, because the
     /// content database is not thread-safe; decoding, parsing and synthesis do not.</summary>
-    internal void Start()
+    /// <param name="modsOnly">Leaves out what is the base game's own, for looking over mods.</param>
+    internal void Start(bool modsOnly = false)
     {
         if (_loading != Task.CompletedTask) return;
         var recordings = content.Assets("sounds").Where(a => a.Key.EndsWith(".wav", StringComparison.Ordinal) && !a.Key.Contains('/')).ToDictionary(a => a.Key[..^4], a => a.Value, StringComparer.Ordinal);
         var jobs = content.Entries("sounds").Select(e => new Job(e, e.Id, recordings.Remove(e.Id, out var wav) ? wav : null)).ToList();
         // A pack may also ship a sound with no recipe at all.
         jobs.AddRange(recordings.Select(r => new Job(null, r.Key, r.Value)));
+        if (modsOnly) jobs.RemoveAll(j => (j.Wav?.PackId ?? j.Entry!.PackId) == ContentDatabase.CorePackId);
         // Buttons are heard first, and leaving cores free keeps the first frames smooth.
         var ordered = jobs.OrderBy(j => j.Id.StartsWith("ui.", StringComparison.Ordinal) ? 0 : 1).ToArray();
         _loading = Task.Run(() => Parallel.ForEach(Partitioner.Create(ordered, EnumerablePartitionerOptions.NoBuffering),
