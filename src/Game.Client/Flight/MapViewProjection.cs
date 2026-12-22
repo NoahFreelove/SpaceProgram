@@ -22,6 +22,9 @@ internal readonly struct MapProjection(CameraState camera, Vector2 size)
     internal Vector2 ToScreen(in Vec3d inCamera) => new((float)(size.X / 2 + inCamera.X / inCamera.Z * _focal), (float)(size.Y / 2 - inCamera.Y / inCamera.Z * _focal));
     internal bool TryProject(in Vec3d world, out Vector2 screen)
     { var c = ToCamera(world); if (c.Z <= 1e-6) { screen = default; return false; } screen = ToScreen(c); return true; }
+    /// <summary>Unit world direction from the eye through a point on the screen.</summary>
+    internal Vec3d Ray(Vector2 screen) =>
+        camera.WorldOrientation.Rotate(new Vec3d((screen.X - size.X / 2) / _focal, (size.Y / 2 - screen.Y) / _focal, -1)).Normalized();
     /// <summary>Size on screen of a length at a distance in front of the camera.</summary>
     internal float Extent(double metres, double depth) => depth <= 0 ? float.PositiveInfinity : (float)(metres / depth * _focal);
     internal bool OnScreen(Vector2 p, float margin = 0) => p.X >= -margin && p.Y >= -margin && p.X <= size.X + margin && p.Y <= size.Y + margin;

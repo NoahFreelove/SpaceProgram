@@ -244,13 +244,15 @@ internal static class Kit
 /// <summary>Short notices that stack under the top edge and fade by themselves.</summary>
 internal sealed class Toasts
 {
-    private sealed record Toast(string Text, Vector4 Color, double Lifetime) { internal double Age; }
+    private sealed record Toast(string Text, Vector4 Color, double Lifetime, string? Key) { internal double Age; }
     private readonly List<Toast> _items = [];
-    internal void Add(string text, Vector4? color = null, double seconds = 4)
+    /// <param name="key">A later toast with the same key takes this one's place.</param>
+    internal void Add(string text, Vector4? color = null, double seconds = 4, string? key = null)
     {
         // A repeated notice refreshes the one on screen instead of piling up.
-        int same = _items.FindIndex(t => t.Text == text); if (same >= 0) { _items[same].Age = Math.Min(_items[same].Age, .3); return; }
-        _items.Add(new(text, color ?? Theme.Text, seconds)); if (_items.Count > 5) _items.RemoveAt(0);
+        int same = _items.FindIndex(t => t.Text == text || key is not null && t.Key == key); var toast = new Toast(text, color ?? Theme.Text, seconds, key);
+        if (same >= 0) { toast.Age = Math.Min(_items[same].Age, .3); _items[same] = toast; return; }
+        _items.Add(toast); if (_items.Count > 5) _items.RemoveAt(0);
     }
     internal void Clear() => _items.Clear();
 

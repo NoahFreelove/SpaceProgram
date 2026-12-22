@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Engine.Core;
+using Engine.Sim;
 using Game.Client.Flight;
 using Game.Client.Ui;
 using Game.Core.Flight;
 using Game.Craft;
+using ImGuiNET;
 using Silk.NET.Input;
 
 namespace Game.Client.Screens;
@@ -12,6 +16,7 @@ namespace Game.Client.Screens;
 /// <summary>Flying: owns the session and wires it to view, HUD, map and audio.</summary>
 internal sealed class FlightScreen : IScreen
 {
+    private const double FineShare = 1.0 / 3, ThrottlePerSecond = .6;
     private readonly GameServices _services;
     private readonly FlightView _view;
     private readonly IMouse? _mouse; private double _frameSeconds;
@@ -21,44 +26,51 @@ internal sealed class FlightScreen : IScreen
     internal FlightHud Hud { get; }
     internal OverlayStack Overlays { get; }
     internal bool MapOpen { get; private set; }
+    /// <summary>Where the summary's last button leads, with the finished flight. Null goes to the title screen.</summary>
+    internal Action<FlightSummary>? ReturnToCentre { get; set; }
 
     internal FlightScreen(GameServices services, FlightSession session)
     {
         _services = services; _view = new(services); Map = new(services); Hud = new(services); Overlays = new(services); Session = session; Map.Attach(Hud);
         Hud.Coach = new(services.Content, services.Settings.LearnedHints) { Enabled = services.Settings.ShowHints && !services.IsCapture };
         Hud.Coach.Learned += _ => { if (!_services.IsCapture) _services.Settings.Save(); };
-        Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); Subscribe();
-        if (!services.IsCapture && session.Vessel.Mode == Engine.Sim.VesselMode.Landed && session.MissionSeconds < 1) _launch = session.Save();
+        Hud.Commands = new(() => ShowSummary(), () => ShowSummary(), AskToRemove);
+        Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); session.EventRaised += OnEvent;
+        if (session.Vessel.Mode == VesselMode.Landed && session.MissionSeconds < 1) _launch = session.Save();
         _mouse = services.Input.Mice.Count > 0 ? services.Input.Mice[0] : null;
         if (_mouse is not null) _mouse.Scroll += OnScroll;
     }
     internal static FlightSession StockFlight(GameServices s, LaunchKind launch) =>
         new(s.Content, s.Content.Get<WorldDefinition>("systems", "sol"), s.Parts.Assemble(PartSize.S, "starter", 3, true, PartSize.M, "heavy", 2), launch);
 
-    private void Subscribe() => Session.EventRaised += e => { Hud.On(e); _services.Audio.On(e); };
+    private void OnEvent(FlightEvent e) { Hud.On(e); _services.Audio.On(e); }
     private void OnScroll(IMouse mouse, ScrollWheel wheel) { if (!_services.PointerFree) return; if (MapOpen) Map.Scroll(wheel.Y); else Camera.Scroll(wheel.Y); }
     internal void ToggleMap() => MapOpen = !MapOpen;
 
+    // ---- per tick and per frame -----------------------------------------
+
     public void FixedTick()
     {
-        if (!_services.IsCapture)
-        {
-            if (Overlays.Any) return;
-            double Axis(GameAction plus, GameAction minus) => (_services.Held(plus) ? 1 : 0) - (_services.Held(minus) ? 1 : 0);
-            var c = Session.Controls;
-            c.Pitch = Axis(GameAction.PitchUp, GameAction.PitchDown); c.Yaw = Axis(GameAction.YawLeft, GameAction.YawRight); c.Roll = Axis(GameAction.RollLeft, GameAction.RollRight);
-            c.Translate = new(Axis(GameAction.TranslateRight, GameAction.TranslateLeft), Axis(GameAction.TranslateForward, GameAction.TranslateBack), Axis(GameAction.TranslateUp, GameAction.TranslateDown));
-            double throttle = Axis(GameAction.ThrottleUp, GameAction.ThrottleDown);
-            if (throttle != 0) c.Throttle = Math.Clamp(c.Throttle + throttle * .6 * FlightSession.TickSeconds, 0, 1);
-        }
+        if (!_services.IsCapture) { if (Overlays.Any) return; ReadStick(); }
         Session.Tick(); _view.Tick(Session);
+    }
+
+    private void ReadStick()
+    {
+        double fine = Hud.FineControl ? FineShare : 1; var c = Session.Controls;
+        double Axis(GameAction plus, GameAction minus) => ((_services.Held(plus) ? 1 : 0) - (_services.Held(minus) ? 1 : 0)) * fine;
+        c.Pitch = Axis(GameAction.PitchUp, GameAction.PitchDown); c.Yaw = Axis(GameAction.YawLeft, GameAction.YawRight); c.Roll = Axis(GameAction.RollLeft, GameAction.RollRight);
+        c.Translate = new(Axis(GameAction.TranslateRight, GameAction.TranslateLeft), Axis(GameAction.TranslateForward, GameAction.TranslateBack), Axis(GameAction.TranslateUp, GameAction.TranslateDown));
+        double throttle = Axis(GameAction.ThrottleUp, GameAction.ThrottleDown);
+        if (throttle != 0) c.Throttle = Math.Clamp(c.Throttle + throttle * ThrottlePerSecond * FlightSession.TickSeconds, 0, 1);
     }
 
     public void Update(double frameSeconds)
     {
-        _frameSeconds = frameSeconds; if (_mouse is not null) { if (MapOpen) Map.Turn(_mouse, _services.PointerFree); else Camera.Update(_mouse, _services.PointerFree, _services.Settings); }
+        _frameSeconds = frameSeconds;
+        if (_mouse is not null) { if (MapOpen) Map.Turn(_mouse, _services.PointerFree); else Camera.Update(_mouse, _services.PointerFree, _services.Settings); }
         if (Hud.Coach is { } coach) { if (!_services.IsCapture) coach.Enabled = _services.Settings.ShowHints; coach.Update(Session, MapOpen); }
-        _services.Audio.Flight(Session, Session.Paused || Overlays.Any, cameraDistance: Camera.Distance);
+        _services.Audio.Flight(Session, Session.Paused || Overlays.Any, cameraDistance: Camera.Distance); if (!_services.IsCapture) WatchForTheEnd(frameSeconds);
     }
 
     public void Render(double alpha)
@@ -79,33 +91,64 @@ internal sealed class FlightScreen : IScreen
         if (local.Length < floor) Camera.Focus += local.Normalized() * (floor - local.Length);
     }
 
-    public void DrawUi(double frameSeconds) { if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds); Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.Draw(Session, MapOpen, frameSeconds); Overlays.Draw(frameSeconds); }
+    public void DrawUi(double frameSeconds)
+    {
+        if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds);
+        Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.World = MapOpen ? null : new MapProjection(Camera.State, ImGui.GetIO().DisplaySize);
+        Hud.Covered = Overlays.Any; Hud.Draw(Session, MapOpen, frameSeconds); Overlays.Draw(frameSeconds);
+    }
+
+    // ---- keys -----------------------------------------------------------
 
     public void KeyDown(Key key)
     {
         if (Overlays.KeyDown(key)) return;
-        if (key == Key.Escape) { Overlays.Push(new PauseMenu(this)); return; }
-        var c = Session.Controls;
-        switch (_services.Keys.ActionFor(key))
+        if (key == Key.Escape) { if (Hud.PartOpen) Hud.ClosePart(); else Overlays.Push(new PauseMenu(this)); return; }
+        if (_services.Keys.ActionFor(key) is not { } action || FlyKey(action) || DeviceKey(action)) return;
+        switch (action)
         {
             case GameAction.Help: Overlays.Push(new HelpOverlay()); break;
             case GameAction.ToggleMap: ToggleMap(); break;
             case GameAction.NextFocus when MapOpen: Map.NextFocus(Session); break;
-            case GameAction.Stage: Session.Stage(); break;
-            case GameAction.ThrottleFull: c.Throttle = 1; break;
-            case GameAction.ThrottleCut: c.Throttle = 0; break;
-            case GameAction.ToggleGear: Session.ToggleGear(); break;
-            case GameAction.ToggleSas: c.Sas = c.Sas == SasMode.Off ? SasMode.Hold : SasMode.Off; break;
-            case GameAction.ToggleRcs: c.Rcs = !c.Rcs; break;
-            case GameAction.ToggleLights: c.Lights = !c.Lights; break;
-            case GameAction.CycleSpeedFrame: FlightHud.CycleFrame(Session); break;
             case GameAction.Pause: Session.Paused = !Session.Paused; break;
             case GameAction.WarpUp: Session.CancelWarp(); Session.ChangeWarp(1); break;
             case GameAction.WarpDown: Session.CancelWarp(); Session.ChangeWarp(-1); break;
             case GameAction.WarpStop: Session.CancelWarp(); Session.RequestedWarp = 1; break;
+            case GameAction.PreviousCraft: Session.SwitchCraft(-1); break;
+            case GameAction.NextCraft: Session.SwitchCraft(1); break;
+            case GameAction.PartList: Hud.ToggleDrawer(Drawer.Parts); break;
+            case GameAction.FlightLog: ShowSummary(); break;
             case GameAction.ToggleHud: Hud.Visible = !Hud.Visible; break;
             case GameAction.QuickSave: QuickSave(); break;
             case GameAction.QuickLoad: QuickLoad(); break;
+        }
+    }
+
+    private bool FlyKey(GameAction action)
+    {
+        var c = Session.Controls;
+        switch (action)
+        {
+            case GameAction.Stage: Session.Stage(); return true;
+            case GameAction.ThrottleFull: c.Throttle = 1; return true;
+            case GameAction.ThrottleCut: c.Throttle = 0; return true;
+            case GameAction.ToggleSas: c.Sas = c.Sas == SasMode.Off ? SasMode.Hold : SasMode.Off; return true;
+            case GameAction.FineControl: Hud.FineControl = !Hud.FineControl; return true;
+            case GameAction.CycleSpeedFrame: FlightHud.CycleFrame(Session); return true;
+            default: return false;
+        }
+    }
+
+    private bool DeviceKey(GameAction action)
+    {
+        switch (action)
+        {
+            case GameAction.ToggleGear: Session.ToggleGear(); return true;
+            case GameAction.ToggleRcs: Session.ToggleThrusters(); return true;
+            case GameAction.ToggleLights: Session.ToggleLights(); return true;
+            case GameAction.DeployParachutes: Session.DeployParachutes(); return true;
+            case GameAction.ToggleSolarPanels: Session.ToggleSolarPanels(); return true;
+            default: return false;
         }
     }
 
@@ -117,14 +160,59 @@ internal sealed class FlightScreen : IScreen
     private void QuickLoad()
     {
         if (GameFlow.Saves.Find(SaveStore.QuickSave) is not { } entry) { Hud.Notify("There is no quicksave yet", Theme.Warning); return; }
-        if (GameFlow.TryRead(_services, GameFlow.Saves, entry, out var session) is { } problem) Hud.Notify(problem, Theme.Danger); else { Resume(session!); Hud.Notify("Quicksave loaded", Theme.Good); }
+        if (GameFlow.TryRead(_services, GameFlow.Saves, entry, out var session) is { } problem) { Hud.Notify(problem, Theme.Danger); return; }
+        Resume(session!); Hud.Notify("Quicksave loaded", Theme.Good);
+    }
+
+    // ---- ending a flight ------------------------------------------------
+
+    private const double SettleBeforeSummary = 3, LongEnoughToMention = 1000;
+    private double _ended; private bool _summarised; private readonly HashSet<FlightRecordKind> _records = [];
+
+    /// <summary>Brings the summary up by itself after a crash or a landing at home, once the dust has settled.</summary>
+    private void WatchForTheEnd(double seconds)
+    {
+        if (_summarised || Overlays.Any || Session.Paused) return;
+        bool lost = Session.Active.Condition == HullCondition.Destroyed, home = Session.RecoveryProblem(Session.Active) is null && Session.History.Stats.MaxAltitude > LongEnoughToMention;
+        _ended = lost || home ? _ended + seconds : 0; if (_ended >= SettleBeforeSummary) ShowSummary();
+    }
+
+    internal void ShowSummary()
+    {
+        bool lost = Session.Active.Condition == HullCondition.Destroyed, recoverable = Session.RecoveryProblem(Session.Active) is null && Session.MissionSeconds > 0; var summary = FlightSummary.Of(Session);
+        _summarised |= lost || recoverable; if (summary.Ending != FlightEnding.UnderWay && Session.MissionSeconds > 0) _records.UnionWith(FlightRecordBook.Enter(_services, summary));
+        var next = lost ? Session.Flyable.FirstOrDefault() : null; Action carryOn = next is null ? () => { } : () => Session.SwitchTo(next.VesselName);
+        var choices = new SummaryChoices(CanRevert ? Revert : null, () => Leave(recoverable), recoverable ? "Recover craft" : "Space centre", carryOn, lost ? next is null ? "Keep watching" : $"Fly {next.VesselName}" : "Keep flying");
+        Overlays.Push(new FlightSummaryOverlay(summary, choices, Hud.CalendarOf(Session), _records));
+    }
+    private void Leave(bool recovered)
+    {
+        var summary = FlightSummary.Of(Session, recovered);
+        if (ReturnToCentre is { } home) home(summary); else GameFlow.QuitToMenu(_services);
+    }
+
+    private void AskToRemove(string craft)
+    {
+        if (Session.Crafts.FirstOrDefault(c => c.VesselName == craft) is not { } found) return; bool home = Session.RecoveryProblem(found) is null;
+        Overlays.Push(new ConfirmOverlay(home ? $"Recover {craft}?" : $"Terminate {craft}?", home ? "A truck drives out and brings it back to the shed." : "It is struck from the register, and so is anyone aboard. There is no undo.",
+            home ? "Recover" : "Terminate", () => Session.RemoveCraft(craft)));
     }
 
     /// <summary>State before liftoff, kept so the flight can be flown again.</summary>
     private string? _launch;
     internal bool CanRevert => _launch is not null && Session.MissionSeconds > 0;
     internal void Revert() { if (_launch is null) return; Resume(FlightSession.Load(_services.Content, _launch)); Hud.Notify("Back on the pad"); }
-    private void Resume(FlightSession session) { Session = session; Subscribe(); }
 
-    public void Dispose() { Overlays.Clear(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll; _services.Audio.StopFlight(); _view.Dispose(); }
+    /// <summary>Carries on with another session: the old one is let go of completely, along with its sounds and effects.</summary>
+    internal void Resume(FlightSession session)
+    {
+        Session.EventRaised -= OnEvent; Session = session; session.EventRaised += OnEvent;
+        _services.Audio.StopFlight(); _view.Tick(session); _ended = 0; _summarised = false; _records.Clear();
+    }
+
+    public void Dispose()
+    {
+        Session.EventRaised -= OnEvent; Overlays.Clear(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll;
+        _services.Audio.StopFlight(); _view.Dispose();
+    }
 }
