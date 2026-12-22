@@ -43,6 +43,9 @@ internal readonly unsafe struct Canvas
             vertices[i].col = Theme.Color(c with { W = c.W * coverage });
         }
     }
+    /// <summary>Blend from left to right; neighbours that share an edge show no seam.</summary>
+    internal void Across(Vector2 min, Vector2 max, Vector4 left, Vector4 right)
+    { uint a = Theme.Color(left), b = Theme.Color(right); _list.AddRectFilledMultiColor(min, max, a, b, b, a); }
     internal void Line(Vector2 a, Vector2 b, uint color, float thickness = 1) => _list.AddLine(a, b, color, Weight(thickness));
     /// <summary>Pixel-exact horizontal rule.</summary>
     internal void Rule(Vector2 from, float length, uint color) { var p = Snap(from); _list.AddRectFilled(p, p + new Vector2(length, Math.Max(1, MathF.Round(_scale * .75f)) * Pixel), color); }

@@ -5,29 +5,40 @@ using Game.Core.Campaigns;
 
 namespace Game.Client.Screens.Centre;
 
-/// <summary>A dark page that asks for a moment of quiet before anything else goes on.</summary>
+/// <summary>A page that asks for a moment of quiet before anything else goes on. Most are dark; one may bring a picture.</summary>
 internal abstract class Page(Action read)
 {
     private double _leaving = -1; protected double Age { get; set; }
-    protected float Leave => _leaving < 0 ? 1 : (float)Math.Clamp(1 - _leaving / .5, 0, 1);
-    internal bool Finished => _leaving > .5;
+    /// <summary>Seconds it takes to fade.</summary>
+    protected virtual double Parting => .5;
+    protected float Leave => _leaving < 0 ? 1 : (float)Math.Clamp(1 - _leaving / Parting, 0, 1);
+    internal bool Finished => _leaving > Parting;
     internal void Finish() => read();
     /// <summary>Turns the page.</summary>
     internal void Next() { if (_leaving < 0 && Age >= .35 && !Turn()) _leaving = 0; }
+    /// <summary>Passes over whatever is left of it.</summary>
+    internal virtual void Skip() => Next();
+    protected void Close() { if (_leaving < 0) _leaving = 0; }
     /// <summary>Goes on to more of the same; false when there is no more.</summary>
     protected virtual bool Turn() => false;
     internal virtual void Update(double seconds, GameServices services) { Age += seconds; if (_leaving >= 0) _leaving += seconds; }
     protected float In(double from) => (float)Math.Clamp((Age - from) / .7, 0, 1) * Leave;
     protected abstract void Write(Canvas canvas, Vector2 screen, double clock);
+    /// <summary>True when the page draws a scene of its own instead of the yard.</summary>
+    internal virtual bool HasScene => false;
+    internal virtual void DrawScene() { }
+    protected virtual void Backdrop(Canvas canvas, Vector2 screen) =>
+        canvas.Fill(Vector2.Zero, screen, Theme.Color(new Vector4(.014f, .02f, .034f, Leave)));
+    protected virtual string? Hint => Age > 2 ? "Click or press Space" : null;
 
     internal void Draw(Vector2 screen, double clock)
     {
         var canvas = Kit.BeginArea("chapter", Vector2.Zero, screen);
-        canvas.Fill(Vector2.Zero, screen, Theme.Color(new Vector4(.014f, .02f, .034f, Leave)));
+        Backdrop(canvas, screen);
         if (Kit.Hit("turn", Vector2.Zero, screen, out _, out _)) Next();
         Write(canvas, screen, clock);
-        if (Age > 2)
-            canvas.Text(Fonts.Small, new(screen.X - 40, screen.Y - 44), "Click or press Space", Theme.Color(Theme.Faint, In(2)), new(1, .5f));
+        if (Hint is { } hint)
+            canvas.TextOver(Fonts.Small, new(screen.X - 40, screen.Y - 44), hint, Theme.Color(Theme.Faint, In(2)), new(1, .5f));
         Kit.EndPanel();
     }
 }

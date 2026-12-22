@@ -238,6 +238,28 @@ internal static partial class CaptureScenes
             for (int i = 0; i < 20000 && !down; i++) f.FixedTick(); f.Camera.Distance = 16; f.Camera.Yaw = -.6; f.Camera.Pitch = .12; f.Hud.Visible = false;
         }), Hold, 28);
         yield return new("plume-close", s => StageFlight(s, LaunchKind.Pad, 420, Ascend, f => { f.Camera.Distance = 62; f.Camera.Yaw = -.6; f.Camera.Pitch = .1; f.Hud.Visible = false; }), Fly, 14);
+        // Exhaust in every state that matters: how thick the air is, how the engines are throttled and where the camera stands.
+        CaptureScene Plume(string name, string craft, double altitude, double distance, double yaw, double pitch, double throttle = 1, bool night = false, bool astern = false) =>
+            new("plume-" + name, s => StageCraft(s, craft, LaunchKind.Pad, 0, null, f =>
+            {
+                if (night) WaitForSun(f.Session, -.35, false); f.Session.Stage();
+                for (int i = 0; i < 30000 && f.Session.Telemetry.AltitudeDatum < altitude; i++) { Ascend(f.Session); f.FixedTick(); }
+                f.Session.Controls.Throttle = throttle; for (int i = 0; i < 40; i++) f.FixedTick();
+                f.Camera.Distance = distance; f.Camera.Yaw = yaw; f.Camera.Pitch = pitch; f.Hud.Visible = false; if (!astern) return;
+                // Straight behind the craft, with the angles given as an offset.
+                var t = f.Session.Telemetry; Vec3d back = -t.Orientation.Rotate(Vec3d.UnitY), north = Vec3d.Cross(t.Up, t.East);
+                f.Camera.Yaw = Math.Atan2(Vec3d.Dot(back, t.East), -Vec3d.Dot(back, north)) + yaw; f.Camera.Pitch = Math.Asin(Vec3d.Dot(back, t.Up)) + pitch;
+            }), Hold, 6);
+        yield return Plume("low", "dray-horse", 700, 34, -.6, .05);
+        yield return Plume("throttled", "dray-horse", 700, 34, -.6, .05, .25);
+        yield return Plume("mid", "dray-horse", 12000, 60, .9, .1);
+        yield return Plume("high", "dray-horse", 32000, 60, .9, .1);
+        yield return Plume("below", "dray-horse", 900, 45, .5, -1.1);
+        yield return Plume("inside", "dray-horse", 5000, 34, .02, .02, astern: true);
+        yield return Plume("inside-high", "dray-horse", 34000, 22, .1, .1, astern: true);
+        yield return Plume("far", "dray-horse", 12000, 900, .9, .1);
+        yield return Plume("night", "dray-horse", 1500, 70, -.6, .1, night: true);
+        yield return Plume("night-high", "dray-horse", 40000, 60, .9, .1, night: true);
         yield return new("parachutes", s => StageCraft(s, DropTest, LaunchKind.Descent, 1, t => t.Stage(), f => { for (int i = 0; i < 1100; i++) f.FixedTick(); f.Camera.Distance = 34; f.Camera.Yaw = -.6; f.Camera.Pitch = -.05; f.Hud.Visible = false; }), Hold, 14);
     }
 }

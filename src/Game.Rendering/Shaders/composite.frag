@@ -8,6 +8,7 @@ layout(binding = 1) uniform sampler2D uBloom;
 layout(binding = 2) uniform sampler2D uExposure;
 uniform float uBloomAmount;
 uniform float uManualExposure;
+uniform float uSharpen;   // set when the picture was drawn smaller than the window
 
 // ACES film response, fit by Stephen Hill: strong blacks, clean highlights.
 vec3 aces(vec3 v) {
@@ -18,8 +19,16 @@ vec3 aces(vec3 v) {
 }
 float triangular(vec2 p) { float n = gradientNoise(p) * 2.0 - 1.0; return sign(n) * (1.0 - sqrt(1.0 - abs(n))); }
 
+// Enlarging blurs; this gives edges their contrast back, less where there is plenty, and never beyond what stands next to them.
+vec3 sharpened(vec3 c, float exposure) {
+    vec2 t = 0.75 / vec2(textureSize(uScene, 0)); vec3 e = c * exposure; e /= 1.0 + luminance(e); vec3 sum = vec3(0.0); float low = luminance(e), high = low;
+    for (int i = 0; i < 4; i++) { vec3 n = texture(uScene, vUv + (i < 2 ? vec2(float(i * 2 - 1), 0.0) : vec2(0.0, float(i * 2 - 5))) * t).rgb * exposure; n /= 1.0 + luminance(n); float l = luminance(n); sum += n; low = min(low, l); high = max(high, l); }
+    float strength = 0.42 * uSharpen * sqrt(saturate(min(low, 1.0 - high) / max(high, 1e-4))), own = luminance(e), wanted = clamp(own + strength * (4.0 * own - luminance(sum)), low * 0.92, min(0.995, high * 1.05));
+    e *= wanted / max(own, 1e-5); return e / max(1e-3, 1.0 - luminance(e)) / exposure;
+}
+
 void main() {
-    vec3 color = mix(texture(uScene, vUv).rgb, texture(uBloom, vUv).rgb, uBloomAmount); float exposure = texelFetch(uExposure, ivec2(0), 0).r * uManualExposure;
+    float exposure = texelFetch(uExposure, ivec2(0), 0).r * uManualExposure; vec3 color = texture(uScene, vUv).rgb; if (uSharpen > 0.0) color = sharpened(color, max(1e-6, exposure)); color = mix(color, texture(uBloom, vUv).rgb, uBloomAmount);
     float strength = max(vGlare.r, max(vGlare.g, vGlare.b));
     if (strength > 1e-4) {
         vec2 o = (vUv - vSunAt) * vec2(uViewport.x * uViewport.w, 1.0); float r = length(o) + 1e-4, a = atan(o.y, o.x);

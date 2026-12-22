@@ -22,6 +22,8 @@ internal sealed class GameSettings
     public bool InvertCameraY { get; set; }
     /// <summary>How much blasts shake the picture; 0 for none.</summary>
     public float CameraShake { get; set; } = 1;
+    /// <summary>How much of the light of an explosion reaches the picture.</summary>
+    public float BrightFlashes { get; set; } = 1;
     public GraphicsQuality Graphics { get; set; }
     /// <summary>False leaves the choice of GPU to the desktop. See <see cref="GpuSelection"/>.</summary>
     public bool PreferFastGpu { get; set; } = true;

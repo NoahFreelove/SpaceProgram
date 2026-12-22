@@ -240,6 +240,15 @@ internal static partial class CaptureScenes
         yield return Visit("act4-passed", s => AtHome(s, Decided(s, "empty-the-hut", 850)), 190, "click door1", "wait 60");
         yield return Visit("epilogue-title", s => AtHome(s, Told(s)), 150);
         yield return Visit("epilogue-page", s => AtHome(s, Told(s)), 330, "wait 120", "key Space", "wait 150");
+        var endings = new List<(string, Func<GameServices, Career>)> { ("lost", Told), ("saved", Pushed), ("old", Forgotten) };
+        // Real careers too, such as those a played-through career leaves behind: a folder of saves that have reached the epilogue.
+        if (Environment.GetEnvironmentVariable("SPACE_ENDING_SAVES") is { Length: > 0 } saves)
+            foreach (string file in Directory.EnumerateFiles(saves, "*.json").Order(StringComparer.Ordinal))
+                endings.Add((Path.GetFileNameWithoutExtension(file), s => Played(s, file)));
+        foreach (var (ending, career) in endings)
+            foreach (string part in new[] { "title", "luna", "hut", "record", "known", "credit", "lost", "relief", "closing", "credits" })
+                yield return Visit($"ending-{ending}-{part}", s => Ended(AtHome(s, career(s)), part), part == "credits" ? 700 : 330);
+        yield return Visit("ending-over", s => AtHome(s, Told(s)), 9000, Enumerable.Range(0, 24).SelectMany(_ => new[] { "wait 230", "key Space" }).ToArray());
         yield return Visit("career-hangar", s => AtHome(s, Fresh(s)), 220, "click door2", "wait 40", "click Change it in the hall", "wait 100");
         yield return Visit("career-poll", s => AtHome(s, Fresh(s)), 330, "click door2", "wait 40", "click Change it in the hall", "wait 90",
             "click Launch", "wait 80");
@@ -282,6 +291,32 @@ internal static partial class CaptureScenes
     {
         var career = Decided(s, "empty-the-hut", 850); var c = career.Campaign; career.State.Flags["epilogue"] = "true"; career.State.Act = 4;
         career.Journal.Seen.Remove("epilogue"); career.Waiting.Clear(); return career;
+    }
+
+    /// <summary>Luna got out of the way in time.</summary>
+    private static Career Pushed(GameServices s)
+    {
+        var career = Decided(s, "push-luna", 45, 900_000); var c = career.Campaign;
+        foreach (var (flag, value) in new[] { ("luna-pushed", "true"), ("push", "early"), ("arms", "two") }) c.State.Flags[flag] = value;
+        career.Wait(806 * career.Calendar.DaySeconds); c.State.Flags["epilogue"] = "true"; career.Journal.Seen.Remove("epilogue"); career.Waiting.Clear(); return career;
+    }
+    /// <summary>A save that says the story is over and hardly anything else.</summary>
+    private static Career Forgotten(GameServices s)
+    {
+        var career = Fresh(s); var state = career.Campaign.State; state.Flags.Clear(); state.Flags["epilogue"] = "true"; state.World = null; state.Act = 4; return career;
+    }
+    private static Career Played(GameServices s, string file)
+    {
+        var campaign = Campaign.Load(s.Content, File.ReadAllText(file), out _);
+        if (!campaign.State.Flags.ContainsKey("epilogue")) throw new InvalidDataException($"{file} has not reached the epilogue.");
+        var career = new Career(ScratchCareers(), "played", "Meridian", campaign, new()); career.Waiting.Clear();
+        career.MarkSeen("opening"); for (int act = 1; act <= campaign.State.Act; act++) career.MarkSeen($"act-{act}");
+        return career;
+    }
+    private static SpaceCentreScreen Ended(SpaceCentreScreen centre, string part)
+    {
+        if (centre.Chapter is not Epilogue end) throw new InvalidOperationException("The yard did not open the epilogue.");
+        if (part != "title") end.OpenAt(part); return centre;
     }
 
     /// <summary>The first mission, flown for real by a script.</summary>

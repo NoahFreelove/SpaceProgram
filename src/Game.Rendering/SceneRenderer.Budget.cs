@@ -69,6 +69,12 @@ public sealed partial class SceneRenderer
         return (columns, (int)Math.Ceiling(height / Math.Max(1.0, Math.Floor((double)most / widest))));
     }
 
+    /// <summary>End of the run of instances, starting at <paramref name="first"/>, that one draw may hold: always one, and more as long as they cover no more pixels than allowed.</summary>
+    internal static int Together(ReadOnlySpan<float> pixels, int first, double most)
+    {
+        double covered = pixels[first]; int next = first + 1; while (next < pixels.Length && (covered += pixels[next]) <= most) next++; return next;
+    }
+
     /// <summary>Draws over the whole of a target, in parts small enough for the GPU.</summary>
     private void DrawFullscreen(ShaderProgram program, int width, int height, int readsEach, float depth = 0)
     {
@@ -84,14 +90,14 @@ public sealed partial class SceneRenderer
     private void DrawFullscreen(ShaderProgram program, RenderTarget target, int readsEach, float depth = 0) => DrawFullscreen(program, target.Width, target.Height, readsEach, depth);
 
     /// <summary>Runs a compute shader over a block of cells, in parts. The shader adds uFirstCell to its cell.</summary>
-    private void Dispatch(ShaderProgram program, int group, int width, int height, int depth, int readsEach, int groupDepth = 1)
+    private void Dispatch(ShaderProgram program, int group, int width, int height, int depth, int readsEach, int groupDepth = 1, int first = 0)
     {
         program.Use(); int across = (width + group - 1) / group, down = (height + group - 1) / group, layers = (depth + groupDepth - 1) / groupDepth;
         // Whole groups only, so the parts are chosen in groups, each worth all of its cells.
         var (columns, rows) = Cut(across, down, checked(readsEach * group * group * groupDepth), Careful);
         for (int z = 0; z < layers; z++) for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++)
         {
-            int left = across * x / columns, low = down * y / rows; program.Set("uFirstCell", left * group, low * group, z * groupDepth);
+            int left = across * x / columns, low = down * y / rows; program.Set("uFirstCell", left * group, low * group, first + z * groupDepth);
             NextPiece(); _gl.DispatchCompute((uint)(across * (x + 1) / columns - left), (uint)(down * (y + 1) / rows - low), 1);
         }
     }

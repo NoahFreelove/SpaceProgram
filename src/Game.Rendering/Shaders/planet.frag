@@ -29,6 +29,7 @@ uniform vec4 uCover;      // has a climate, rock layers, distance to which trees
 uniform vec3 uSeedOffset;
 uniform float uWaveClock;
 uniform vec2 uTypical;    // mean height and usual distance from it, m
+uniform float uGrain;     // places along a pixel's strip of ground that are read
 uniform int uSheltered;   // terrain shadows are known for this body
 
 // Must match DetailBase, DetailRatio and Turns in TerrainTile; a test compares them.
@@ -57,13 +58,14 @@ Ground ground() {
 struct Detail { vec3 slope; float value; float patchy; };
 
 #ifdef LOW
-const int LAYERS = 3;
+const int LAYERS = 3, TAPS = 1;
 #else
-const int LAYERS = 4;
+const int LAYERS = 4, TAPS = 4;
 #endif
 // Neighbouring octaves chosen from the pixel footprint: the same visual density at
 // 2 m and at 200 km, for a constant cost. Octaves shorter than `gentle` metres lose relief.
-Detail detail(sampler3D volume, float footprint, float finest, float gentle) {
+// A pixel that looks along the ground covers a long strip of it: `strip` is that strip, read in `taps` places.
+Detail detail(sampler3D volume, float footprint, float finest, float gentle, vec3 strip, float finer) {
     Detail d = Detail(vec3(0.0), 0.0, 0.0);
     float level = max(finest, log(max(footprint, 1e-4) * 56.0 / BASE) / log(RATIO)), whole = floor(level), part = level - whole;
     const int count = LAYERS;
@@ -71,7 +73,10 @@ Detail detail(sampler3D volume, float footprint, float finest, float gentle) {
         int k = int(whole) + i; if (k >= OCTAVES) break;
         float weight = i == 0 ? 1.0 - part : i == count - 1 ? part : 1.0, period = BASE * pow(RATIO, float(k));
         mat3 turn = TURN[k % 3]; vec3 at = turn * vLocal / period + uTiles[uDraws[vDraw].slot.x].detail[k].xyz;
-        vec4 s = textureLod(volume, at, log2(footprint * 128.0 / period)); s.xyz *= smoothstep(gentle * 0.02, gentle, period);
+        // Only the finer half is small enough to be smeared.
+        int taps = i < 2 ? int(ceil(finer)) : 1; vec3 along = turn * strip / period; vec4 s = vec4(0.0); float lod = log2(footprint * (i < 2 ? 1.0 : finer) * 128.0 / period);
+        for (int j = 0; j < min(taps, TAPS); j++) s += textureLod(volume, at + along * ((float(j) + 0.5) / float(taps) - 0.5), lod) / float(taps);
+        s.xyz *= smoothstep(gentle * 0.02, gentle, period);
         d.slope += weight * (transpose(turn) * s.xyz); d.value += weight * s.w; d.patchy += weight * smoothstep(-0.22, 0.26, s.w) / float(count - 1);
     }
     return d;
@@ -138,7 +143,9 @@ void main() {
     float metres = length(vRelative), radius = uCenter.w;
     vec3 dx = dFdx(vLocal), dy = dFdy(vLocal); float a = length(dx), b = length(dy), stretch = max(a, b) / (min(a, b) + 1e-5), footprint = pow(max(a, b), 0.8) * pow(min(a, b) + 1e-5, 0.2) * mix(1.0, 2.6, smoothstep(1.5, 14.0, stretch));
     // Seen edge-on, every bump becomes a one-pixel-high dash; real ground blends into its mean there instead.
-    float calm = 1.0 / (1.0 + 0.016 * stretch * stretch), dusty = saturate(uFeatures.x * 1.6);
+    // Reading along the strip needs less of either: what is left can be as fine as the ground at one's feet.
+    float finer = clamp(stretch * 0.7, 1.0, uGrain), fine = footprint / pow(finer, 0.9); vec3 strip = a > b ? dx : dy;
+    float calm = 1.0 / (1.0 + 0.016 * stretch * stretch / finer), dusty = saturate(uFeatures.x * 1.6);
     Ground g = Ground(d, vec4(0.5, 0.7, 0.0, 1.0), vec4(0.0)); if (uTerrain.w == 0.0) { g = ground(); body = g.normal; }
 #ifdef PLAIN
     vec3 toSky = mat3(uBodyToWorld) * d; bool wet = uOcean.x > 0.0 && vHeight < uOcean.y; float lift = saturate(vHeight / max(1.0, uTerrain.x)); if (wet) body = d;
@@ -155,7 +162,7 @@ void main() {
     float level = uOcean.x > 0.0 ? uOcean.y : -range, above = height - level;
     vec4 n1 = broad(d, 0.83), n2 = broad(d, 3.7), n3 = broad(d, 17.0);
     float latitude = asin(clamp(abs(d.y), 0.0, 1.0));
-    Detail soil = detail(uGroundNoise, footprint, 0.0, mix(1.0, 160.0, dusty)); soil.slope *= calm; soil.value *= sqrt(calm); soil.patchy = mix(0.55, soil.patchy, sqrt(calm));
+    Detail soil = detail(uGroundNoise, fine, 0.0, mix(1.0, 160.0, dusty), strip, finer); soil.slope *= calm; soil.value *= sqrt(calm); soil.patchy = mix(0.55, soil.patchy, sqrt(calm));
     // Ragged shorelines, scaled to what a pixel can show.
     float share = uOcean.x > 0.0 ? saturate(above / max(1.0, range * 0.8)) : height / max(1.0, range * (uTerrain.w > 0.0 ? 1.0 : 0.7));
     bool sea = uOcean.x > 0.0 && above + (n3.w * 0.6 + soil.value * 0.35) * min(footprint * 2.0, 60.0) < 0.05;
@@ -199,7 +206,7 @@ void main() {
         float smoothness = max(land.snow * 0.55, g.rock.x * 0.45 * max(uSand.w, uCover.x));
         n = bend(n, soil.slope, 0.030 * relief * (1.0 - smoothness) * (1.0 - 0.5 * dusty) * (hasAir() ? mix(0.3, 1.0, smoothstep(0.0, 0.40, sunCos)) : 1.0) * mix(1.0, 0.4, smoothstep(60.0, 1500.0, footprint) * (1.0 - uTerrain.w)) * mix(1.0, 1.8, smoothstep(0.02, 0.2, slope)) * (uCover.x > 0.0 ? 0.62 + 0.9 * land.wood : 1.0));
         Detail pits = Detail(vec3(0.0), 0.0, 0.0);
-        if (uFeatures.x > 0.0) { float fresh = uFeatures.x * (1.0 - 0.5 * g.rock.x * uSand.w); pits = detail(uCraterNoise, footprint, 1.0, 420.0); pits.slope *= calm; pits.value *= sqrt(calm); n = bend(n, pits.slope, 0.115 * fresh * mix(1.0, 0.6, smoothstep(60.0, 1500.0, footprint))); }
+        if (uFeatures.x > 0.0) { float fresh = uFeatures.x * (1.0 - 0.5 * g.rock.x * uSand.w); pits = detail(uCraterNoise, fine, 1.0, 420.0, strip, finer); pits.slope *= calm; pits.value *= sqrt(calm); n = bend(n, pits.slope, 0.115 * fresh * mix(1.0, 0.6, smoothstep(60.0, 1500.0, footprint))); }
 
         vec3 albedo = land.albedo; float vary = uCover.x > 0.0 ? 0.28 : 1.0;
         albedo *= clamp(1.0 + vary * (soil.patchy * 0.55 - 0.28 + soil.value * 0.35 + n3.w * 0.22 + n2.w * 0.18), 0.25, 1.5);
@@ -220,6 +227,9 @@ void main() {
             } else albedo = mix(albedo, uCliff, crack * 0.85 * uFeatures.y * (uCrack.w > 0.0 ? 0.35 : 1.0));
         }
         // A pixel holds many facets, so light fades out over a range of slopes rather than at one edge.
+#ifdef LOW
+        n = normalize(n + (body - d) * 0.25);   // coarser maps have averaged steep slopes away
+#endif
         vec3 normal = toWorld * n; float raw = dot(normal, uToSun.xyz), spread = mix(0.05, 0.16, dusty), nl = 0.5 * (raw + sqrt(raw * raw + spread * spread)) * smoothstep(-0.45, 0.10, raw), nv = saturate(dot(normal, v));
         // Dust without air scatters straight back, which is why a full moon looks flat and shadows
         // vanish around the point opposite the sun.
