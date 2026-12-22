@@ -44,6 +44,14 @@ public class InterfaceTests
     public void InterfaceGrowsMoreSlowlyThanTheWindow(int width, int height, float scale) => Assert.Equal(scale, UiHost.AutomaticScale(new Vector2(width, height)), 2);
 
     [Fact]
+    public void LargeTextNeverPushesPanelsIntoEachOther()
+    {
+        foreach (var window in new Vector2[] { new(1024, 768), new(1280, 720), new(1600, 900), new(1920, 1200), new(3440, 1440), new(3840, 2160) })
+            foreach (float preference in new[] { .8f, 1, 1.5f }) { var room = window / UiHost.FittedScale(window, preference); Assert.True(room.X >= UiHost.MinimumSize.X - .01f && room.Y >= UiHost.MinimumSize.Y - .01f, $"{window} at {preference}: {room}"); }
+        Assert.Equal(1, UiHost.FittedScale(new(1600, 900), 1), 3); Assert.True(UiHost.FittedScale(new(1600, 900), 1.5f) > 1.25f);
+    }
+
+    [Fact]
     public void EveryActionHasOneDefaultKeyAndNoDefaultsClash()
     {
         Assert.Equal(Enum.GetValues<GameAction>().Order(), KeyMap.Actions.Select(a => a.Action).Order()); var map = new KeyMap(new()); Assert.False(map.HasConflicts);

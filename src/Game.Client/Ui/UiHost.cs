@@ -84,6 +84,12 @@ internal sealed class UiHost : IDisposable
         return fit <= 0 ? 1 : (float)(Math.Round(Math.Clamp(Math.Pow(fit, .8), .8, 4) * 20) / 20);
     }
 
+    /// <summary>Smallest space, in design units, that every screen may count on.</summary>
+    internal static readonly Vector2 MinimumSize = new(1230, 680);
+    /// <summary>The player's interface size, held back when a large one would push panels into each other.</summary>
+    internal static float FittedScale(Vector2 window, float preference) =>
+        Math.Max(.4f, Math.Min(Math.Clamp(preference, .5f, 3) * AutomaticScale(window), Math.Min(window.X / MinimumSize.X, window.Y / MinimumSize.Y)));
+
     /// <summary>Converts a renderer pixel (see <see cref="Game.Rendering.SceneRenderer.TryProject"/>) to design units.</summary>
     internal Vector2 FramebufferToOverlay(Vector2 framebufferPixels) => framebufferPixels / Scale;
 
@@ -91,7 +97,7 @@ internal sealed class UiHost : IDisposable
     {
         var window = new Vector2(Math.Max(1, _view.Size.X), Math.Max(1, _view.Size.Y));
         float density = ImGuiOverlay.ComputeDisplayFramebufferScale(_view.FramebufferSize, _view.Size).X;
-        Scale = density * Math.Clamp(_settings.UiScale, .5f, 3) * AutomaticScale(window);
+        Scale = density * FittedScale(window, _settings.UiScale);
         Size = new Vector2(Math.Max(1, _view.FramebufferSize.X), Math.Max(1, _view.FramebufferSize.Y)) / Scale;
     }
 
