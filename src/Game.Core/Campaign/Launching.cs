@@ -53,7 +53,7 @@ internal static class Universe
     {
         string own = pad.Save(), name = pad.Active.VesselName; var content = pad.Content;
         var (root, padWorld) = Open(own); var (before, universe) = Open(Keep(world ?? own, world is null ? [] : Names(JsonNode.Parse(world)!.AsObject()).Except([name]).ToArray()));
-        var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, pad.World); universe = Written(sim);
+        var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, pad.World); universe = Written(sim); Forget(before, sim);
         // It arrives exactly as its own world had it: the same place on its path, at a later date.
         var craft = Take(padWorld, "Vessels", "Name", name); var orbit = craft["Orbit"]!; orbit["Epoch"] = (double)orbit["Epoch"]! + (tick - pad.Clock.TickCount) * FlightSession.TickSeconds;
         Array(universe, "Vessels").Add(craft); var crafts = Array(before, "crafts"); crafts.Add(Take(root, "crafts", "vesselName", name));
@@ -66,7 +66,7 @@ internal static class Universe
     internal static FlightSession Resume(ContentDatabase content, WorldDefinition definition, string world, string name, double elapsed, double flownSeconds, IEnumerable<string> due,
         out IReadOnlyList<string> started)
     {
-        var (root, universe) = Open(world); var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, definition); universe = Written(sim);
+        var (root, universe) = Open(world); var sim = Advance(universe, elapsed); long tick = sim.Clock.TickCount; started = Join(sim, due, content, definition); universe = Written(sim); Forget(root, sim);
         var craft = Array(root, "crafts").First(c => (string?)c!["vesselName"] == name)!;
         root["active"] = name; root["plan"] = craft["plan"]?.DeepClone() ?? new JsonArray(); root["target"] = null; root["throttle"] = 0; root["requestedWarp"] = 1; root["paused"] = false;
         root["startTick"] = Math.Max(0, tick - (long)(flownSeconds / FlightSession.TickSeconds));
@@ -87,7 +87,7 @@ internal static class Universe
         sim = Advance(sim, elapsed, flags); var started = Join(sim, due, content, definition);
         // What a set does on its first day has happened by the time anybody asks.
         if (started.Count > 0) sim.Controller.Advance(1);
-        return (new(Close(root, Written(sim)), root, sim), started);
+        Forget(root, sim); return (new(Close(root, Written(sim)), root, sim), started);
     }
     /// <summary>A stored world together with the running one it was written from.</summary>
     internal sealed record Passed(string Text, JsonObject Root, SaveGame.LoadResult Sim);
@@ -156,6 +156,9 @@ internal static class Universe
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return null; } // straight up or exactly parabolic
     }
     private static JsonObject Vector(Vec3d v) => new() { ["X"] = v.X, ["Y"] = v.Y, ["Z"] = v.Z };
+    /// <summary>Takes craft off the flight's list that did not live to see the present, such as those that were on a moon when it was lost.</summary>
+    private static void Forget(JsonObject root, SaveGame.LoadResult sim)
+    { var left = sim.Controller.Vessels.Select(v => v.Name).ToHashSet(StringComparer.Ordinal); Remove(root, "crafts", "vesselName", name => !left.Contains(name)); }
     private static string Text(SaveGame.LoadResult sim) => SaveGame.Save(sim.System, sim.Clock, sim.Controller, sim.BodyController);
     private static JsonObject Written(SaveGame.LoadResult sim) => JsonNode.Parse(Text(sim))!.AsObject();
 

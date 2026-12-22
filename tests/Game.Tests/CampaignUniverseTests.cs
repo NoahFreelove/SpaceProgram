@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using Engine.Sim;
 using Game.Core.Campaigns;
 using Game.Core.Content;
@@ -121,6 +122,16 @@ public sealed class CampaignUniverseTests
         string eve = Eve().Save(); var open = Campaign.Load(Content, eve, out _); var shut = Campaign.Load(Content, eve, out _);
         foreach (double days in new[] { .1, .001, .3, .2, .5, .001, .4, .5 }) { open.AdvanceTime(days * Day); shut.AdvanceTime(days * Day); shut = Campaign.Load(Content, shut.Save(), out _); }
         Assert.Contains("lost.Luna", open.State.Flags.Keys); Assert.Equal(shut.Save(), open.Save());
+    }
+
+    /// <summary>Every career that let Luna go ended here: the first launch afterwards asked for the craft that had been going round her.</summary>
+    [Fact]
+    public void ACraftThatIsLostWithItsMoonDoesNotStandInTheWayOfTheNextLaunch()
+    {
+        var c = Eve(); var root = JsonNode.Parse(c.State.World!)!; var world = JsonNode.Parse((string)root["simulation"]!)!; var parked = world["Vessels"]!.AsArray().Single(v => (string)v!["Name"]! == "Parked")!;
+        parked["Parent"] = "Luna"; parked["Orbit"]!["SemiMajorAxis"] = 300000; root["simulation"] = world.ToJsonString(); c.State.World = root.ToJsonString();
+        c.AdvanceTime(2 * Day); Assert.Contains("lost.Luna", c.State.Flags.Keys); Assert.Empty(c.State.Vessels);
+        Assert.Equal(["Next"], Fly(c, "Next", LaunchKind.Pad).Controller.Vessels.Select(v => v.Name));
     }
 
     [Fact]
