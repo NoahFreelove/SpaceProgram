@@ -168,18 +168,29 @@ public sealed partial class FlightSession
 
     // ---- consequences --------------------------------------------------
 
+    /// <summary>Centrifugal load on the part furthest from the spin axis, in g.</summary>
+    private static double SpinLoad(Vessel vessel, CraftLoadout loadout)
+    {
+        Vec3d w = vessel.AngularVelocityBody, com = vessel.CenterOfMass; if (w.LengthSquared < 1) return 0;
+        double worst = 0;
+        foreach (var part in loadout.Parts) worst = Math.Max(worst, Vec3d.Cross(w, Vec3d.Cross(w, part.Pose.Position - com)).LengthSquared);
+        return Math.Sqrt(worst) / StandardGravity;
+    }
+
     /// <summary>Heat, canopies and structural load on the active craft after a tick in flight.</summary>
     private void Endure(FlightCraft craft, double dt)
     {
         var vessel = craft.Vessel; var loadout = craft.Loadout; var flow = FlowPast(vessel); double q = flow.DynamicPressure;
-        if (flow.Density <= 0 && !loadout.Warm && craft.Engines.Count == 0) { _stress = 0; return; }
+        double fling = SpinLoad(vessel, loadout);
+        if (fling > AccelerationLimit && Snap(craft, $"Spun apart at {fling:N0} g", fling / AccelerationLimit)) return;
+        if (flow.Density <= 0 && !loadout.Warm && craft.Engines.Count == 0) { _stress = fling / AccelerationLimit; return; }
         Canopies(craft, flow, dt); Panels(craft, q);
 
         Vec3d thrust = Vec3d.Zero; foreach (var e in craft.Engines) thrust += e.Direction * e.ThrustNewtons;
         double g = (thrust + _airForce).Length / vessel.MassKg / StandardGravity, sideways = Math.Sqrt(Math.Max(0, 1 - flow.Direction.Y * flow.Direction.Y));
         double bending = q * sideways * loadout.Slenderness * loadout.Slenderness / BendingLimit;
-        _stress = Math.Max(bending, g / AccelerationLimit);
-        if (_stress > 1 && Snap(craft, bending >= g / AccelerationLimit ? "Broke up in the airflow" : $"Broke up at {g:N0} g", _stress)) return;
+        _stress = Math.Max(bending, Math.Max(g, fling) / AccelerationLimit);
+        if (Math.Max(bending, g / AccelerationLimit) > 1 && Snap(craft, bending >= g / AccelerationLimit ? "Broke up in the airflow" : $"Broke up at {g:N0} g", _stress)) return;
         if (_stress > .6 && !craft.StressWarned)
         { craft.StressWarned = true; Raise(FlightEventKind.Overstressed, craft.VesselName, bending >= g / AccelerationLimit ? "The airframe is bending. Point back into the airflow" : $"The airframe is straining at {g:N0} g", _stress); }
         else if (_stress < .4) craft.StressWarned = false;
