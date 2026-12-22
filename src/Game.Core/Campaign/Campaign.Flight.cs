@@ -90,8 +90,10 @@ public sealed partial class Campaign
         if (crew.Count > seats) problems.Add(seats == 0 ? "This craft has no seats." : $"Only {seats} of {crew.Count} crew fit.");
         foreach (string id in crew) if (!State.Crew.TryGetValue(id, out var c)) problems.Add($"Nobody called \"{id}\" works here."); else if (c.Status != CrewStatus.Ready) problems.Add($"{c.Name} is not available.");
         var (_, deltaV) = FlightSession.ComputeDeltaV(craft, 1);
-        foreach (var m in ActiveMissions.Where(m => m.Estimate.DeltaV > deltaV)) warnings.Add($"{m.Title}: about {Units.Speed(m.Estimate.DeltaV)} needed, {Units.Speed(deltaV)} aboard.");
-        foreach (var m in ActiveMissions.Where(m => m.Estimate.Crew > crew.Count)) warnings.Add($"{m.Title}: needs {m.Estimate.Crew} aboard.");
+        // A craft is built for one job. It is only worth a word when it is no use for any, or when a seat it has is empty.
+        bool useful = ActiveMissions.Any(m => m.Choices.Count == 0 && m.Estimate.DeltaV <= deltaV && m.Estimate.Crew <= crew.Count);
+        foreach (var m in ActiveMissions.Where(m => !useful && m.Estimate.DeltaV > deltaV)) warnings.Add($"{m.Title}: about {Units.Speed(m.Estimate.DeltaV)} needed, {Units.Speed(deltaV)} aboard.");
+        foreach (var m in ActiveMissions.Where(m => m.Estimate.Crew > crew.Count && (!useful || m.Estimate.Crew <= seats))) warnings.Add($"{m.Title}: needs {m.Estimate.Crew} aboard.");
         return new(cost, craft.DryMassKg + craft.FuelKg, deltaV, craft.Assembly.Blueprint.Stages.Count + 1, seats, problems, warnings);
     }
 

@@ -24,7 +24,7 @@
     "advance": { "funds": 1000 }, "reward": { "funds": 5000, "science": 10, "reputation": 3 },
     "objectives": [ { "type": "mach", "min": 1, "body": "Terra" } ],
     "bonus": [ { "objective": { "type": "together", "of": [ { "type": "mach", "min": 1 }, { "type": "altitude", "max": 6000 } ], "text": "Do it below 6 km, where the band can hear" }, "reward": { "funds": 1500, "reputation": 1 } } ],
-    "estimate": { "deltaV": 700, "hint": "The Firefly burns solid fuel: no throttle, no off switch. Space lights the first motor. When it burns out, Space again drops it and lights the second. Mach one is a little over 340 on the speed dial." }
+    "estimate": { "deltaV": 1500, "hint": "The Firefly burns solid fuel: no throttle, no off switch. Space lights the first motor. When it burns out, Space again drops it and lights the second. Mach one is a little over 340 on the speed dial." }
   },
   {
     "id": "seventy-kilometres", "title": "Seventy Kilometres", "kind": "Story", "act": 1, "order": 30, "giver": "okafor",

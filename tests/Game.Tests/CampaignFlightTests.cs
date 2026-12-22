@@ -59,6 +59,17 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
         campaign.Accept("sound-barrier"); campaign.Accept("seventy-kilometres"); Assert.Empty(Plan("firefly").Warnings);
     }
 
+    /// <summary>Every launch used to be greeted with a list of all the other work on the board that this craft was never meant for.</summary>
+    [Fact]
+    public void TheRoomOnlyDoubtsACraftThatIsNoUseForAnythingOnTheBoard()
+    {
+        var campaign = CampaignWorld.New(); campaign.Played("first-hop", "seventy-kilometres"); campaign.Accept("sound-barrier"); campaign.Accept("sideways");
+        IReadOnlyList<string> Doubts(string id) => campaign.PlanFlight(new(CampaignWorld.Stock(id), "Trial")).Warnings;
+        Assert.Empty(Doubts("firefly")); Assert.Empty(Doubts("postcard")); Assert.Equal(2, Doubts("shuttlecock").Count);
+        campaign.Played("sideways", "bring-it-back"); campaign.Accept("somebody-in-it"); foreach (var t in campaign.Content.Tech.Keys) campaign.State.Tech.Add(t);
+        Assert.Empty(Doubts("postcard")); Assert.Contains("aboard", Assert.Single(Doubts("perch")));
+    }
+
     [Fact]
     public void OneRocketCanBreakTheSoundBarrierAndReachSpace()
     {
