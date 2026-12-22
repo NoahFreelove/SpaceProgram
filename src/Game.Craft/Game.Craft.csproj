@@ -1,1 +1,9 @@
-<Project Sdk="Microsoft.NET.Sdk"><ItemGroup><ProjectReference Include="../Engine.Core/Engine.Core.csproj" /><InternalsVisibleTo Include="Demo.Sandbox" /><InternalsVisibleTo Include="Engine.Platform.Tests" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Engine.Core/Engine.Core.csproj" />
+    <InternalsVisibleTo Include="Demo.Sandbox" />
+    <InternalsVisibleTo Include="Engine.Platform.Tests" />
+    <InternalsVisibleTo Include="Game.Core" />
+    <InternalsVisibleTo Include="Game.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Core;
+
+namespace Game.Craft;
+
+/// <summary>Where the player wants to put something. Angle in degrees and height in metres matter only for side mounts.</summary>
+public sealed record Placement(string? Parent, DesignSocket At = DesignSocket.Bottom, double Angle = 0, double Height = 0, int Symmetry = 1);
+
+/// <param name="Id">The node added or changed, for selecting it.</param>
+/// <param name="Message">Why it was refused, in words for the player; empty on success.</param>
+public sealed record EditResult(bool Ok, string Message = "", string? Id = null);
+
+/// <summary>A free stack end, for snapping: position and direction are in craft metres.</summary>
+public sealed record OpenPort(string PartId, string InstanceId, DesignSocket Socket, PartSize Size, Vec3d Position, Vec3d Outward);
+
+/// <summary>Summary for the hangar's side panel.</summary>
+public sealed record CraftStats(double MassKg, double DryMassKg, double Cost, int PartCount, double HeightMeters, double WidthMeters,
+    int Crew, double ChargeJoules, double MonopropellantKg, Vec3d CenterOfMass, Vec3d CenterOfPressure, double StabilityMarginMeters,
+    double LaunchTwr, double DeltaVSeaLevel, double DeltaVVacuum, IReadOnlyList<StageStats> Stages);
+
+/// <summary>
+/// An editing session on one <see cref="CraftDesign"/>. Every operation either replaces <see cref="Design"/> and
+/// can be undone, or leaves it alone and says why. Nothing here throws for ordinary mistakes.
+/// </summary>
+public sealed class CraftEditor
+{
+    private readonly IPartSource _parts; private readonly List<CraftDesign> _undo = [], _redo = [];
+    private CompiledDesign? _compiled; private CraftStats? _stats;
+
+    public CraftEditor(IPartSource parts, CraftDesign? design = null, double surfaceGravity = 9.80665)
+    { _parts = parts; Design = design ?? CraftDesign.Empty(); SurfaceGravity = surfaceGravity; }
+
+    public CraftDesign Design { get; private set; }
+    public double SurfaceGravity { get; }
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+    /// <summary>Checked and expanded form of the current design, computed when first asked for.</summary>
+    public CompiledDesign Compiled => _compiled ??= DesignCompiler.Compile(Design, _parts, SurfaceGravity);
+    public IReadOnlyList<DesignIssue> Issues => Compiled.Issues;
+    /// <summary>Null until there is something that can be measured.</summary>
+    public CraftStats? Stats => _stats ??= Compiled.Assembly is { } a ? Measure(a, SurfaceGravity) : null;
+
+    private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; }
+    private EditResult Commit(CraftDesign design, string? id = null) { _undo.Add(Design); _redo.Clear(); Set(design); return new(true, "", id); }
+    private static EditResult Refuse(string why) => new(false, why);
+    public bool Undo() { if (_undo.Count == 0) return false; _redo.Add(Design); Set(_undo[^1]); _undo.RemoveAt(_undo.Count - 1); return true; }
+    public bool Redo() { if (_redo.Count == 0) return false; _undo.Add(Design); Set(_redo[^1]); _redo.RemoveAt(_redo.Count - 1); return true; }
+
+    // ---- parts ---------------------------------------------------------
+
+    /// <summary>Adds one catalog part. The first part of a craft needs no parent.</summary>
+    public EditResult Add(string partId, Placement? where = null) => Attach([new(partId, partId)], where ?? new(null));
+
+    /// <summary>Attaches a branch taken from <see cref="CraftDesign.Branch"/> (a copy, a saved subassembly, or
+    /// something just removed). Ids that are already in use are renamed.</summary>
+    public EditResult Attach(IReadOnlyList<DesignPart> branch, Placement where)
+    {
+        if (branch.Count == 0) return Refuse("There is nothing to attach.");
+        if (Check(branch[0].Part, where, null) is { } why) return Refuse(why);
+        var names = new Dictionary<string, string>(StringComparer.Ordinal); var used = Design.Parts.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var p in branch) { string name = Unused(p.Id, used); used.Add(name); names[p.Id] = name; }
+        var added = branch.Select((p, i) => i == 0 ? Placed(p with { Id = names[p.Id] }, where) : p with { Id = names[p.Id], Parent = p.Parent is not null && names.TryGetValue(p.Parent, out var q) ? q : names[branch[0].Id] }).ToArray();
+        var design = Design with { Parts = [.. Design.Parts, .. added] };
+        foreach (var p in added) design = Restage(design, p.Id);
+        return Commit(design, added[0].Id);
+    }
+
+    /// <summary>Removes a part and everything attached to it.</summary>
+    public EditResult Remove(string id)
+    {
+        if (Design.Find(id) is null) return Refuse("That part is not on this craft.");
+        var branch = Design.Branch(id).Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        return Commit(Design with
+        {
+            Parts = Design.Parts.Where(p => !branch.Contains(p.Id)).ToArray(),
+            Stages = Design.Stages?.Select(s => (IReadOnlyList<string>)s.Where(p => !branch.Contains(p)).ToArray()).Where(s => s.Count > 0).ToArray(),
+        });
+    }
+
+    /// <summary>Moves a part, with everything attached to it, to a new place. Also how angle, height and symmetry are changed.</summary>
+    public EditResult Move(string id, Placement where)
+    {
+        if (Design.Find(id) is not { } part) return Refuse("That part is not on this craft.");
+        if (part.Parent is null) return Refuse("Everything hangs from this part. Choose another root first, then move it.");
+        if (where.Parent is not null && Design.Branch(id).Any(p => p.Id == where.Parent)) return Refuse("A part cannot be attached to itself.");
+        if (Check(part.Part, where, id) is { } why) return Refuse(why);
+        return Commit(Design with { Parts = Design.Parts.Select(p => p.Id == id ? Placed(p, where) : p).ToArray() }, id);
+    }
+
+    public EditResult SetSymmetry(string id, int copies) => Design.Find(id) is { } p ? Move(id, new(p.Parent, p.At, p.Angle, p.Height, copies)) : Refuse("That part is not on this craft.");
+
+    /// <summary>Exchanges a part for another that fits the same connections, keeping what is attached to it.</summary>
+    public EditResult Replace(string id, string partId)
+    {
+        if (Design.Find(id) is not { } part) return Refuse("That part is not on this craft.");
+        if (_parts.Find(partId) is not { } next) return Refuse($"\"{partId}\" is not installed.");
+        if (part.Parent is not null && Definition(part.Parent) is { } parent && DesignCompiler.WhyNot(next, parent, part.At, part.Height) is { } a) return Refuse(a);
+        foreach (var child in Design.Parts.Where(p => p.Parent == id))
+            if (Definition(child.Id) is { } c && DesignCompiler.WhyNot(c, next, child.At, child.Height) is { } b) return Refuse(b);
+        return Commit(Restage(Design with { Parts = Design.Parts.Select(p => p.Id == id ? p with { Part = partId } : p).ToArray() }, id), id);
+    }
+
+    /// <summary>Makes another part of the main stack the one everything hangs from. The craft does not change shape.</summary>
+    public EditResult Reroot(string id)
+    {
+        if (Design.Find(id) is null) return Refuse("That part is not on this craft.");
+        return DesignCompiler.Reroot(Design.Parts, id) is { } parts ? Commit(Design with { Parts = parts }, id) : Refuse("Only a part of the main stack can be the root.");
+    }
+
+    public void Rename(string name, string? description = null) => Commit(Design with { Name = string.IsNullOrWhiteSpace(name) ? Design.Name : name.Trim(), Description = description ?? Design.Description });
+
+    /// <summary>Why a part cannot go somewhere, or null when it can. Cheap enough to call while dragging.</summary>
+    public string? Check(string partId, Placement where, string? moving = null)
+    {
+        if (_parts.Find(partId) is not { } part) return $"\"{partId}\" is not installed.";
+        if (where.Parent is null) return Design.Parts.Count == 0 ? null : "Attach it to something on the craft.";
+        if (Design.Find(where.Parent) is not { } parent || Definition(parent.Id) is not { } onto) return "That part is not on this craft.";
+        if (where.At == DesignSocket.Side)
+        {
+            if (where.Symmetry is not (1 or 2 or 3 or 4 or 6 or 8)) return "Choose 1, 2, 3, 4, 6 or 8 copies.";
+            return DesignCompiler.WhyNot(part, onto, where.At, where.Height);
+        }
+        if (Design.Parts.Any(p => p.Id != moving && p.Parent == parent.Id && p.At == where.At) || (parent.Parent is not null && parent.At != DesignSocket.Side && parent.At != where.At))
+            return $"Something is already attached to the {(where.At == DesignSocket.Top ? "top" : "bottom")} of {onto.Name}.";
+        return DesignCompiler.WhyNot(part, onto, where.At);
+    }
+
+    private PartDefinition? Definition(string id) => Design.Find(id) is { } p ? _parts.Find(p.Part) : null;
+    private DesignPart Placed(DesignPart p, Placement w)
+    {
+        bool side = w.At == DesignSocket.Side && w.Parent is not null; double angle = side ? (w.Angle % 360 + 360) % 360 : 0;
+        // A side separator has one outward face, so symmetry belongs to the separator and not to what it holds.
+        bool single = side && Definition(w.Parent!)?.Kind == PartKind.RadialDecoupler;
+        return p with { Parent = w.Parent, At = w.Parent is null ? DesignSocket.Bottom : w.At, Angle = single ? 0 : angle, Height = side ? w.Height : 0, Symmetry = side && !single ? w.Symmetry : 1 };
+    }
+    private static string Unused(string wanted, HashSet<string> used)
+    {
+        if (!used.Contains(wanted)) return wanted;
+        int dash = wanted.LastIndexOf('~'); string stem = dash > 0 && int.TryParse(wanted[(dash + 1)..], out _) ? wanted[..dash] : wanted;
+        for (int n = 2; ; n++) if (!used.Contains($"{stem}~{n}")) return $"{stem}~{n}";
+    }
+
+    /// <summary>Free stack ends of the current craft. Copies made by symmetry each report their own.</summary>
+    public IReadOnlyList<OpenPort> OpenPorts()
+    {
+        if (Compiled.Assembly is not { } a) return [];
+        var taken = new HashSet<(string, AttachmentSocket)>();
+        foreach (var p in a.Blueprint.Parts) if (p.Attachment is { ParentSocket: AttachmentSocket.Top or AttachmentSocket.Bottom } at) { taken.Add((at.ParentInstanceId, at.ParentSocket)); taken.Add((p.Id, at.ChildSocket)); }
+        var ports = new List<OpenPort>();
+        for (int i = 0; i < a.Blueprint.Parts.Count; i++)
+        {
+            var d = a.DefinitionAt(i); string id = a.Blueprint.Parts[i].Id; var pose = a.Poses[i];
+            if (PartRules.HasPort(d, true) && !taken.Contains((id, AttachmentSocket.Top)))
+                ports.Add(new(Compiled.NodeOf[id], id, DesignSocket.Top, d.Top, pose.Position + Vec3d.UnitY * PartDimensions.Height(d), Vec3d.UnitY));
+            if (PartRules.HasPort(d, false) && !taken.Contains((id, AttachmentSocket.Bottom)))
+                ports.Add(new(Compiled.NodeOf[id], id, DesignSocket.Bottom, d.Bottom, pose.Position, -Vec3d.UnitY));
+        }
+        return ports;
+    }
+
+    // ---- staging -------------------------------------------------------
+
+    /// <summary>The staging in effect, whether typed in or automatic.</summary>
+    public IReadOnlyList<IReadOnlyList<string>> Stages => Design.Stages ?? Compiled.Stages;
+
+    public EditResult SetStages(IReadOnlyList<IReadOnlyList<string>> stages) =>
+        Commit(Design with { Stages = stages.Select(s => (IReadOnlyList<string>)s.ToArray()).ToArray() });
+    /// <summary>Goes back to automatic staging, which follows the craft as it changes.</summary>
+    public EditResult AutoStage() => Commit(Design with { Stages = null });
+
+    /// <summary>Moves one item into a stage. Index equal to the stage count makes a new last stage.</summary>
+    public EditResult MoveToStage(string id, int index)
+    {
+        if (Definition(id) is not { } d) return Refuse("That part is not on this craft.");
+        if (!DesignCompiler.CanStage(d)) return Refuse($"{d.Name} does nothing when staged.");
+        var stages = Stages.Select(s => s.Where(x => x != id).ToList()).ToList(); index = Math.Clamp(index, 0, stages.Count);
+        if (index == stages.Count) stages.Add([id]); else stages[index].Add(id);
+        return Commit(Design with { Stages = stages.Where(s => s.Count > 0).Select(s => (IReadOnlyList<string>)s).ToArray() }, id);
+    }
+
+    /// <summary>Gives an item a stage of its own before the one at <paramref name="index"/>.</summary>
+    public EditResult InsertStage(string id, int index)
+    {
+        if (Definition(id) is not { } d) return Refuse("That part is not on this craft.");
+        if (!DesignCompiler.CanStage(d)) return Refuse($"{d.Name} does nothing when staged.");
+        var stages = Stages.Select(s => s.Where(x => x != id).ToList()).ToList(); stages.Insert(Math.Clamp(index, 0, stages.Count), [id]);
+        return Commit(Design with { Stages = stages.Where(s => s.Count > 0).Select(s => (IReadOnlyList<string>)s).ToArray() }, id);
+    }
+
+    public EditResult MoveStage(int from, int to)
+    {
+        var stages = Stages.ToList(); if (from < 0 || from >= stages.Count) return Refuse("There is no such stage.");
+        var moved = stages[from]; stages.RemoveAt(from); stages.Insert(Math.Clamp(to, 0, stages.Count), moved);
+        return Commit(Design with { Stages = stages });
+    }
+
+    /// <summary>Hand-made staging keeps its order; a new item joins the stage automatic staging would give it.</summary>
+    private CraftDesign Restage(CraftDesign design, string id)
+    {
+        if (design.Stages is null || design.Find(id) is not { } p || _parts.Find(p.Part) is not { } d || !DesignCompiler.CanStage(d) || design.Stages.Any(s => s.Contains(id))) return design;
+        var known = design.Parts.Where(x => _parts.Find(x.Part) is not null).ToArray();
+        if (known.Count(x => x.Parent is null) != 1) return design;
+        var automatic = DesignCompiler.AutoStage(known, known.ToDictionary(x => x.Id, x => _parts.Find(x.Part)!, StringComparer.Ordinal));
+        int at = automatic.ToList().FindIndex(s => s.Contains(id)); var stages = design.Stages.Select(s => s.ToList()).ToList();
+        int join = at < 0 ? -1 : stages.FindIndex(s => s.Any(automatic[at].Contains));
+        if (join >= 0) stages[join].Add(id);
+        else
+        {
+            int after = -1; for (int i = 0; i < at; i++) after = Math.Max(after, stages.FindLastIndex(s => s.Any(automatic[i].Contains)));
+            stages.Insert(at < 0 ? stages.Count : after + 1, [id]);
+        }
+        return design with { Stages = stages.Select(s => (IReadOnlyList<string>)s).ToArray() };
+    }
+
+    // ---- numbers -------------------------------------------------------
+
+    public static CraftStats Measure(CraftAssembly a, double gravity = 9.80665)
+    {
+        int n = a.Blueprint.Parts.Count; double dry = 0, wet = 0, cost = 0, charge = 0, mono = 0; int crew = 0; var masses = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            var d = a.DefinitionAt(i); double loaded = PartRules.LoadedMass(d);
+            masses[i] = loaded + d.FuelKg; dry += loaded - d.MonopropellantKg; wet += masses[i]; cost += d.Cost; charge += d.ChargeJoules; mono += d.MonopropellantKg; crew += PartRules.Crew(d);
+        }
+        var stages = StagePlanner.Plan(a, gravity); var aero = new AeroGeometry(a); Vec3d com = a.ComputeMass(masses).CenterOfMass;
+        return new(wet, dry, cost, n, aero.Length, aero.MaxRadius * 2, crew, charge, mono, com, aero.LiftCenter, aero.StabilityMargin(com.Y),
+            stages.FirstOrDefault(s => s.ThrustSeaLevel > 0)?.TwrSeaLevel ?? 0, stages.Sum(s => s.DeltaVSeaLevel), stages.Sum(s => s.DeltaVVacuum), stages);
+    }
+}

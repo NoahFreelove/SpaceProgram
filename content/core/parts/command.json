@@ -1,0 +1,42 @@
+[
+  {
+    "id": "command-XS", "name": "Acorn Instrument Capsule", "manufacturer": "Kettle Street Boilerworks", "cost": 600,
+    "description": "A pointed little capsule with a mind of its own and no room for yours. Flies itself while the battery lasts.",
+    "kind": "Command", "top": "XS", "bottom": "XS", "dryMassKg": 80, "command": { "crew": 0, "idleWatts": 8 }, "wheel": { "torqueNewtonMeters": 250, "watts": 40 }, "chargeJoules": 400000
+  },
+  {
+    "id": "command-S", "name": "Periwinkle Capsule", "manufacturer": "Kettle Street Boilerworks", "cost": 2400,
+    "description": "Seats one. The window is small, the view is not. Tomasz insists the creaking is structural reassurance.",
+    "kind": "Command", "top": "S", "bottom": "S", "dryMassKg": 700, "command": { "crew": 1 }, "wheel": { "torqueNewtonMeters": 5000, "watts": 300 }, "chargeJoules": 2000000, "monopropellantKg": 15
+  },
+  {
+    "id": "command-M", "name": "Conservatory Capsule", "manufacturer": "Kettle Street Boilerworks", "cost": 8200,
+    "description": "Three seats, three windows and one kettle bracket that nobody will admit to approving.",
+    "kind": "Command", "top": "M", "bottom": "M", "dryMassKg": 2500, "command": { "crew": 3 }, "wheel": { "torqueNewtonMeters": 16000, "watts": 900 }, "chargeJoules": 6000000, "monopropellantKg": 60
+  },
+  {
+    "id": "command-L", "name": "Drawing Room Capsule", "manufacturer": "Kettle Street Boilerworks", "cost": 17500,
+    "description": "Five seats and enough elbow room for a disagreement. Bring a big rocket.",
+    "kind": "Command", "top": "L", "bottom": "L", "dryMassKg": 4800, "command": { "crew": 5 }, "wheel": { "torqueNewtonMeters": 36000, "watts": 1800 }, "chargeJoules": 12000000, "monopropellantKg": 140
+  },
+  {
+    "id": "command-XL", "name": "Town Hall Capsule", "manufacturer": "Kettle Street Boilerworks", "cost": 31000,
+    "description": "Eight seats. At this size it is less a capsule than a building with ambitions.",
+    "kind": "Command", "top": "XL", "bottom": "XL", "dryMassKg": 8200, "command": { "crew": 8 }, "wheel": { "torqueNewtonMeters": 70000, "watts": 3200 }, "chargeJoules": 20000000, "monopropellantKg": 280
+  },
+  {
+    "id": "probe-XS", "name": "Abacus Probe Core", "manufacturer": "Second Shift Electric", "cost": 480,
+    "description": "Counts, listens and does as it is told. Forgets everything the moment the power goes.",
+    "kind": "Command", "top": "XS", "bottom": "XS", "dryMassKg": 35, "command": { "crew": 0, "idleWatts": 6 }, "wheel": { "torqueNewtonMeters": 120, "watts": 20 }, "chargeJoules": 200000, "lengthMeters": 0.2, "topDrag": 0.85, "maxTemperatureK": 1200
+  },
+  {
+    "id": "probe-S", "name": "Clerk Probe Core", "manufacturer": "Second Shift Electric", "cost": 1150,
+    "description": "Reliable, thorough and entirely without small talk. Holds an attitude better than most pilots, who resent it.",
+    "kind": "Command", "top": "S", "bottom": "S", "dryMassKg": 90, "command": { "crew": 0, "idleWatts": 15 }, "wheel": { "torqueNewtonMeters": 1200, "watts": 90 }, "chargeJoules": 800000, "lengthMeters": 0.3, "topDrag": 0.85, "maxTemperatureK": 1200
+  },
+  {
+    "id": "probe-M", "name": "Registrar Probe Core", "manufacturer": "Second Shift Electric", "cost": 2900,
+    "description": "Runs a whole launcher from a ring of cold electronics. Files a report whether or not you want one.",
+    "kind": "Command", "top": "M", "bottom": "M", "dryMassKg": 260, "command": { "crew": 0, "idleWatts": 40 }, "wheel": { "torqueNewtonMeters": 8000, "watts": 400 }, "chargeJoules": 3000000, "lengthMeters": 0.4, "topDrag": 0.85, "maxTemperatureK": 1200
+  }
+]

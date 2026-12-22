@@ -1,0 +1,57 @@
+[
+  {
+    "id": "adapter-XS-S", "name": "Funnel Adapter", "manufacturer": "Cape Meridian Workshop", "cost": 60,
+    "description": "Introduces a small thing to a medium-sized thing.",
+    "kind": "Adapter", "top": "XS", "bottom": "S", "dryMassKg": 30
+  },
+  {
+    "id": "adapter-S-XS", "name": "Inverted Funnel Adapter", "manufacturer": "Cape Meridian Workshop", "cost": 60,
+    "description": "The same cone the other way up. The paperwork is also the other way up.",
+    "kind": "Adapter", "top": "S", "bottom": "XS", "dryMassKg": 30
+  },
+  {
+    "id": "adapter-S-M", "name": "Lampshade Adapter", "manufacturer": "Cape Meridian Workshop", "cost": 210,
+    "description": "A cone with a job.",
+    "kind": "Adapter", "top": "S", "bottom": "M", "dryMassKg": 120
+  },
+  {
+    "id": "adapter-M-S", "name": "Inverted Lampshade Adapter", "manufacturer": "Cape Meridian Workshop", "cost": 210,
+    "description": "For hanging something slim beneath something stout.",
+    "kind": "Adapter", "top": "M", "bottom": "S", "dryMassKg": 120
+  },
+  {
+    "id": "adapter-M-L", "name": "Bell Skirt Adapter", "manufacturer": "Cape Meridian Workshop", "cost": 520,
+    "description": "Where the rocket admits how big it really is.",
+    "kind": "Adapter", "top": "M", "bottom": "L", "dryMassKg": 280
+  },
+  {
+    "id": "adapter-L-M", "name": "Inverted Bell Skirt Adapter", "manufacturer": "Cape Meridian Workshop", "cost": 520,
+    "description": "Tapers downward. Draughty, but it holds.",
+    "kind": "Adapter", "top": "L", "bottom": "M", "dryMassKg": 280
+  },
+  {
+    "id": "adapter-L-XL", "name": "Kiln Adapter", "manufacturer": "Cape Meridian Workshop", "cost": 950,
+    "description": "Wider at the bottom, like all sensible structures.",
+    "kind": "Adapter", "top": "L", "bottom": "XL", "dryMassKg": 500
+  },
+  {
+    "id": "adapter-XL-L", "name": "Inverted Kiln Adapter", "manufacturer": "Cape Meridian Workshop", "cost": 950,
+    "description": "An upside-down cone for right-way-up people.",
+    "kind": "Adapter", "top": "XL", "bottom": "L", "dryMassKg": 500
+  },
+  {
+    "id": "truss-XS", "name": "Ladder Truss", "manufacturer": "Cape Meridian Workshop", "cost": 45,
+    "description": "Mostly holes, very well arranged.",
+    "kind": "Structural", "top": "XS", "bottom": "XS", "dryMassKg": 14, "mount": "Stack", "lengthMeters": 1.2
+  },
+  {
+    "id": "truss-S", "name": "Gantry Truss", "manufacturer": "Cape Meridian Workshop", "cost": 120,
+    "description": "Puts distance between things that should not touch.",
+    "kind": "Structural", "top": "S", "bottom": "S", "dryMassKg": 55, "mount": "Stack", "lengthMeters": 2.4
+  },
+  {
+    "id": "light", "name": "Porch Light", "manufacturer": "Second Shift Electric", "cost": 60,
+    "description": "For landing after dark, and for letting them know somebody is home.",
+    "kind": "Light", "top": "XS", "bottom": "XS", "dryMassKg": 3, "light": { "rangeMeters": 250, "watts": 60 }, "lengthMeters": 0.18, "depthMeters": 0.15
+  }
+]

@@ -1,0 +1,57 @@
+[
+  {
+    "id": "nose-XS", "name": "Thimble Nose Cone", "manufacturer": "Tern & Daughters", "cost": 40,
+    "description": "Pointy end up. That is most of what we know about aerodynamics.",
+    "kind": "NoseCone", "top": "XS", "bottom": "XS", "dryMassKg": 6
+  },
+  {
+    "id": "nose-S", "name": "Candle Nose Cone", "manufacturer": "Tern & Daughters", "cost": 130,
+    "description": "Halves the drag of whatever is under it, and doubles the confidence.",
+    "kind": "NoseCone", "top": "S", "bottom": "S", "dryMassKg": 30
+  },
+  {
+    "id": "nose-M", "name": "Steeple Nose Cone", "manufacturer": "Tern & Daughters", "cost": 380,
+    "description": "Spun from a single sheet by a man who will not discuss his methods.",
+    "kind": "NoseCone", "top": "M", "bottom": "M", "dryMassKg": 130
+  },
+  {
+    "id": "nose-L", "name": "Belfry Nose Cone", "manufacturer": "Tern & Daughters", "cost": 850,
+    "description": "The air parts for it. Most things do.",
+    "kind": "NoseCone", "top": "L", "bottom": "L", "dryMassKg": 320
+  },
+  {
+    "id": "nose-XL", "name": "Cathedral Nose Cone", "manufacturer": "Tern & Daughters", "cost": 1500,
+    "description": "Large enough to have its own acoustics.",
+    "kind": "NoseCone", "top": "XL", "bottom": "XL", "dryMassKg": 620
+  },
+  {
+    "id": "fin-XS", "name": "Dart Fin", "manufacturer": "Tern & Daughters", "cost": 25,
+    "description": "A small flat plate with one good idea: point the other way.",
+    "kind": "Fins", "top": "XS", "bottom": "XS", "dryMassKg": 2, "fin": { "areaSquareMeters": 0.16, "spanMeters": 0.36 }, "lengthMeters": 0.4
+  },
+  {
+    "id": "fin-S", "name": "Tail Fin", "manufacturer": "Tern & Daughters", "cost": 90,
+    "description": "Put three or more at the bottom. Rockets with fins at the top are called boomerangs.",
+    "kind": "Fins", "top": "S", "bottom": "S", "dryMassKg": 14, "fin": { "areaSquareMeters": 0.65, "spanMeters": 0.75 }, "lengthMeters": 1.1
+  },
+  {
+    "id": "fin-M", "name": "Barn Door Fin", "manufacturer": "Tern & Daughters", "cost": 340,
+    "description": "Keeps heavy, badly balanced things pointed roughly where they are going.",
+    "kind": "Fins", "top": "M", "bottom": "M", "dryMassKg": 75, "fin": { "areaSquareMeters": 2.8, "spanMeters": 1.6 }, "lengthMeters": 2.3
+  },
+  {
+    "id": "fin-L", "name": "Weathervane Fin", "manufacturer": "Tern & Daughters", "cost": 900,
+    "description": "Seven square metres of restraint.",
+    "kind": "Fins", "top": "L", "bottom": "L", "dryMassKg": 240, "fin": { "areaSquareMeters": 7, "spanMeters": 2.6 }, "lengthMeters": 3.6
+  },
+  {
+    "id": "winglet-S", "name": "Rudder Winglet", "manufacturer": "Tern & Daughters", "cost": 260,
+    "description": "A fin that takes instructions. Good authority in thick air, none whatsoever in space.",
+    "kind": "Fins", "top": "S", "bottom": "S", "dryMassKg": 22, "fin": { "areaSquareMeters": 0.5, "spanMeters": 0.7, "controlRadians": 0.26 }, "lengthMeters": 0.9
+  },
+  {
+    "id": "winglet-M", "name": "Tiller Winglet", "manufacturer": "Tern & Daughters", "cost": 820,
+    "description": "Steers a booster by leaning on the wind.",
+    "kind": "Fins", "top": "M", "bottom": "M", "dryMassKg": 110, "fin": { "areaSquareMeters": 2.1, "spanMeters": 1.5, "controlRadians": 0.26 }, "lengthMeters": 1.9
+  }
+]
