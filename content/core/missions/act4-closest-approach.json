@@ -7,46 +7,48 @@
       "Take a long exposure from high up, clear of Terra's glare. I've spent six years on this and I'd like to have seen it once before everybody else does."
     ],
     "debrief": [ "There. That. Where there aren't any. I had it printed the size of the wall and it's just black, and I've had to ask people to stop touching it." ],
-    "advance": { "funds": 15000 }, "reward": { "funds": 30000, "science": 90, "reputation": 8 },
+    "advance": { "funds": 5000 }, "reward": { "funds": 14000, "science": 90, "reputation": 8 },
     "objectives": [ { "type": "science", "experiment": "long-exposure", "situation": "highSpace", "text": "Take a long exposure from high space" } ],
-    "estimate": { "deltaV": 4300, "hint": "Anywhere well above Terra will do. Higher is darker." }
+    "estimate": { "deltaV": 4000, "hint": "Anywhere well above Terra will do. Higher is darker." }
   },
   {
     "id": "the-last-window", "title": "The Last Window", "kind": "Story", "act": 4, "order": 20, "giver": "okafor", "autoAccept": true,
     "requires": { "missions": ["first-sight"] },
-    "summary": "One heavy launch before closest approach. Two places it is needed.",
+    "onAccept": [ { "type": "startEvents", "id": "visitor" } ],
+    "summary": "There are three people on Luna, and something is on its way to Luna.",
     "briefing": [
-      "Here is where we are. The Visitor passes Luna in weeks. The tide it raises will crack her crust, and may do a good deal more than that. There are three people in the hut.",
-      "Varga can have one heavy vehicle ready in the time. We can send it to fetch them. Or we can send it through the closest approach with every instrument we own, and learn what this is, whether it is bound to the Sun, and whether our grandchildren will be having this meeting.",
-      "I called the hut before I called you. They said to send the probe. I told them that it was not their decision, and they said that it was not mine either."
+      "Here is where we are. In two years the Visitor passes Luna. The tide it raises will crack her crust, and may do a good deal more than that. There are three people in the hut.",
+      "Dr. Halloran can find out what this is, whether it is bound to the Sun, and whether our grandchildren will be having this meeting. She needs two ends to the ruler: a probe out past Luna, and somebody on Luna to take its bearings until the ground moves. Without the hut there is no measurement.",
+      "I called the hut before I called you. They said that they would stay. I told them that it was not their decision, and they said that it was not mine either."
     ],
     "debrief": [ "Understood. Everybody in this building has a job as of now. Go and do yours." ],
     "choices": [
-      { "id": "bring-them-home", "label": "Fetch the crew", "text": "The vehicle goes to Luna. The Visitor passes unmeasured. If it is coming back, somebody will find out the way we did.",
+      { "id": "bring-them-home", "label": "Bring them home", "text": "Fetch them now, while it is only a flight. The hut goes dark and the Visitor passes unmeasured. If it is coming back, somebody will find out the way we did.",
         "result": "The hut has been told to pack. They have been told the kettle is excess mass.",
         "actions": [ { "type": "setFlag", "name": "last-window", "value": "crew" }, { "type": "unlockMission", "id": "three-seats" } ] },
-      { "id": "send-the-probe", "label": "Send the probe", "text": "The vehicle goes to the Visitor. The hut keeps its own ascent stage fuelled, and rides it out as well as three people can.",
+      { "id": "send-the-probe", "label": "Let them stay", "text": "The probe goes, and the hut takes its bearings to the last minute. They keep their ascent stage fuelled, and leave when Luna does.",
         "result": "The hut acknowledged in two words. One of the words was 'good'.",
         "actions": [ { "type": "setFlag", "name": "last-window", "value": "probe" }, { "type": "unlockMission", "id": "through-the-gap" } ] },
-      { "id": "do-both", "label": "Build a second one", "text": "Pemberton-Ash has asked for the floor. He has brought a folder.",
+      { "id": "do-both", "label": "Buy a machine that can stay", "text": "Pemberton-Ash has asked for the floor. He has brought a folder.",
         "locked": "Pemberton-Ash has the sums on his desk. He has been through them all night and they do not reach.",
         "when": { "min": { "reputation": 220 }, "max": { "reliefs": 1 } },
-        "result": "I have sold the east car park, the west car park and, subject to survey, this building. I should be obliged if we did not discuss it.",
+        "result": "There is an automatic station that will do it. It costs what a building costs. I have sold the east car park, the west car park and, subject to survey, this building. I should be obliged if we did not discuss it.",
         "actions": [ { "type": "setFlag", "name": "last-window", "value": "both" }, { "type": "setFlag", "name": "sold-the-building" }, { "type": "addFunds", "amount": 60000 }, { "type": "unlockMission", "id": "three-seats" }, { "type": "unlockMission", "id": "through-the-gap" } ] }
     ]
   },
   {
     "id": "three-seats", "title": "Three Seats", "kind": "Story", "act": 4, "order": 30, "hidden": true, "giver": "okafor",
+    "deadlineDays": 700, "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
     "summary": "Fetch the crew of the hut.",
     "briefing": [
-      "Three people are standing at a window on Luna with their boots on. Land beside them, load them, and leave. There will be tremors. If something falls over, let it.",
+      "Three people are standing at a window on Luna with their boots on. Land beside them, load them, and leave. She is shaking already. If something falls over, let it.",
       "Fly it with a pilot aboard; I want someone there who can change the plan without asking me."
     ],
     "debrief": [
       "All three. Dehydrated, filthy, and arguing about who left the stove on.",
       "One of them had the kettle inside her suit. I have decided that I did not see it."
     ],
-    "advance": { "funds": 45000 }, "reward": { "funds": 50000, "science": 40, "reputation": 40 },
+    "advance": { "funds": 40000 }, "reward": { "funds": 30000, "science": 40, "reputation": 40 },
     "objectives": [
       { "type": "crew", "min": 1, "role": "pilot" },
       { "type": "sequence", "text": "Down, up, home", "of": [ { "type": "land", "body": "Luna" }, { "type": "return" } ] }
@@ -56,13 +58,14 @@
   },
   {
     "id": "through-the-gap", "title": "Through the Gap", "kind": "Story", "act": 4, "order": 40, "hidden": true, "giver": "halloran",
+    "deadlineDays": 700, "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
     "summary": "Send a probe out to meet the Visitor's path.",
     "briefing": [
       "It has to be on station before the Visitor gets here, out past Luna, moving quickly, with the instruments warm. Then the Visitor comes to us. That's the only kindness in the whole geometry.",
       "I need the gravity trace. If the curve closes, it's bound, and it'll be back. If it doesn't, it's just passing, and it was never about us at all. I honestly don't know which I'm hoping for."
     ],
-    "debrief": [ "It's open. The curve's open. It isn't coming back. It came from nowhere, it's going nowhere, it went past us once, and we were looking." ],
-    "advance": { "funds": 35000 }, "reward": { "funds": 40000, "science": 200, "reputation": 20 },
+    "debrief": [ "It closes. The curve closes. It goes out past Hush, turns round and comes back, every twenty-six years. So I looked up twenty-six years ago, and there's a harbour-master's log that says the tide came in twice that night. They'd retired him for it." ],
+    "advance": { "funds": 22000 }, "reward": { "funds": 28000, "science": 200, "reputation": 20 },
     "objectives": [
       { "type": "crew", "max": 0 },
       { "type": "sequence", "text": "On station", "of": [
@@ -77,19 +80,18 @@
     "requires": { "missions": ["the-last-window"], "flags": { "window-flown": true } },
     "summary": "Be up there when it goes by.",
     "briefing": [
-      "It arrives tonight. There is nothing left to build and nothing left to send. The pads are cold, and I have told the day shift to go home, and none of them have.",
-      "Somebody should be up there with their eyes open. That is all. For once the mission is to look."
+      "There is nothing left to build and nothing left to send. The Visitor is keeping its own timeline, and I have stopped trying to improve it.",
+      "Somebody should be up there with their eyes open when it comes. That is all. For once the mission is to look. Take a book; it will not be tonight."
     ],
     "debrief": [
       "Control, for the record. At closest approach nobody in the room spoke for four minutes. I have listened to the tape. You can hear the clock, and somebody's chair.",
       "Then Rendell said 'Still here,' and it got quite loud."
     ],
-    "advance": { "funds": 20000 }, "reward": { "funds": 45000, "science": 150, "reputation": 40 },
-    "onAccept": [ { "type": "startEvents", "id": "visitor" } ],
-    "objectives": [ { "type": "witness", "events": "visitor", "what": "all", "text": "Be in flight when the Visitor passes" } ],
-    "bonus": [ { "objective": { "type": "together", "of": [ { "type": "witness", "events": "visitor" }, { "type": "crew", "min": 1 }, { "type": "orbit", "body": "Terra" } ], "text": "Have somebody in orbit to see it" }, "reward": { "reputation": 10 } } ],
+    "advance": { "funds": 15000 }, "reward": { "funds": 28000, "science": 150, "reputation": 40 },
+    "objectives": [ { "type": "witness", "events": "visitor", "event": "visitor-gone", "text": "Be in flight when the Visitor passes" } ],
+    "bonus": [ { "objective": { "type": "together", "of": [ { "type": "witness", "events": "visitor", "event": "visitor-passes" }, { "type": "crew", "min": 1 }, { "type": "orbit", "body": "Terra" } ], "text": "Have somebody in orbit to see it" }, "reward": { "reputation": 10 } } ],
     "onComplete": [ { "type": "setFlag", "name": "visitor-passed" }, { "type": "cancelMission", "id": "three-seats" }, { "type": "cancelMission", "id": "through-the-gap" }, { "type": "bringHome", "id": "Luna" } ],
-    "estimate": { "deltaV": 3600, "crew": 1, "hint": "Any orbit with a view." }
+    "estimate": { "deltaV": 3600, "crew": 1, "hint": "Any orbit with a view. Keep it low; Luna is going to be everywhere else." }
   },
   {
     "id": "still-a-direction", "title": "Up Is Still a Direction", "kind": "Story", "act": 4, "order": 60, "giver": "okafor",

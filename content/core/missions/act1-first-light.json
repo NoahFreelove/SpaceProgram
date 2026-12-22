@@ -10,7 +10,7 @@
     "reward": { "funds": 5000, "science": 8, "reputation": 2 },
     "objectives": [ { "type": "altitude", "min": 500, "body": "Terra" } ],
     "bonus": [ { "objective": { "type": "return", "maxSpeed": 8, "text": "Set it down again at 8 m/s or less" }, "reward": { "funds": 2000, "science": 3 } } ],
-    "estimate": { "deltaV": 300, "hint": "Any engine that can lift the stack will do. Check that thrust-to-weight is above 1.2 before you light it." }
+    "estimate": { "deltaV": 300, "hint": "Any engine that can lift the stack will do. Fins go at the bottom, where the feathers are on an arrow. Check that thrust-to-weight is above 1.2 before you light it." }
   },
   {
     "id": "sound-barrier", "title": "Louder Than the Band", "kind": "Story", "act": 1, "order": 20, "giver": "varga",
@@ -37,7 +37,7 @@
     "debrief": [ "Seventy kilometres. For about a minute the highest object ever built by anyone was ours. Then it was falling, which is also a kind of flying." ],
     "advance": { "funds": 1500 }, "reward": { "funds": 6000, "science": 15, "reputation": 4 },
     "objectives": [ { "type": "altitude", "min": 70000, "body": "Terra" } ],
-    "bonus": [ { "objective": { "type": "science", "experiment": "thermometer", "situation": "highAir", "text": "Take a temperature reading in the upper air" }, "reward": { "science": 5 } } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "temperature", "situation": "highAir", "text": "Take a temperature reading in the upper air" }, "reward": { "science": 5 } } ],
     "estimate": { "deltaV": 1700, "hint": "Watch the apoapsis, not the altitude. Once it reads 75 km you can stop paying for propellant." }
   },
   {
@@ -117,7 +117,7 @@
     "requires": { "missions": ["somebody-in-it"] },
     "summary": "Be in flight when it comes in.",
     "briefing": [
-      "Hello, sorry, we haven't met. I'm down the corridor, past the boiler. I have a rock. It's about ninety metres across and it's going to hit Terra, and I'd like someone to be looking when it does.",
+      "Hello, sorry, we haven't met. I'm down the corridor, past the boiler. I have a rock. It's about a hundred metres across and it's going to hit Terra, and I'd like someone to be looking when it does.",
       "It's safe! It's coming down in the empty quarter, I've checked, plus or minus a county. What bothers me is where it's from. It's coming in at forty-one degrees to the plane of the planets, and nothing we've ever catalogued lives up there. Not one thing."
     ],
     "debrief": [
@@ -126,12 +126,12 @@
     ],
     "advance": { "funds": 4000 }, "reward": { "funds": 11000, "science": 40, "reputation": 8 },
     "onAccept": [ { "type": "startEvents", "id": "first-light" } ],
-    "objectives": [ { "type": "witness", "events": "first-light", "what": "all", "text": "Be in flight when it comes down" } ],
+    "objectives": [ { "type": "witness", "events": "first-light", "event": "first-light-strike", "text": "Be in flight when it comes down" } ],
     "bonus": [
-      { "objective": { "type": "together", "of": [ { "type": "witness", "events": "first-light", "what": "impact" }, { "type": "orbit", "body": "Terra" } ], "text": "Watch the impact from orbit" }, "reward": { "science": 12, "reputation": 3 } },
+      { "objective": { "type": "together", "of": [ { "type": "witness", "events": "first-light", "event": "first-light-strike" }, { "type": "orbit", "body": "Terra" } ], "text": "Watch the impact from orbit" }, "reward": { "science": 12, "reputation": 3 } },
       { "objective": { "type": "land", "body": "Terra", "place": { "crater": true, "radius": 60000 }, "text": "Land within 60 km of a crater" }, "reward": { "funds": 6000, "science": 15 } }
     ],
     "onComplete": [ { "type": "setFlag", "name": "saw-first-light" }, { "type": "setAct", "amount": 2 } ],
-    "estimate": { "deltaV": 3500, "hint": "Launch as soon as you are ready. The sky is keeping its own schedule." }
+    "estimate": { "deltaV": 3500, "hint": "It comes down a few hours after you launch. Orbit is a good place to wait." }
   }
 ]

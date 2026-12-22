@@ -10,18 +10,19 @@
 
   // Used only for parts whose own JSON has no "cost". Crowns per kilogram of dry mass, by kind or engine role.
   "pricing": {
-    "fixed": 450,
+    "fixed": 40,
     "perFuelKg": 0.2,
-    "perDryKg": { "Command": 20, "Tank": 3, "Starter": 15, "Vacuum": 40, "HeavyLift": 10, "Decoupler": 10, "RadialDecoupler": 12, "Adapter": 3, "LandingGear": 8, "Other": 10 }
+    "perDryKg": { "Command": 3.4, "Tank": 1.2, "Starter": 2.7, "Vacuum": 6, "HeavyLift": 2.5, "Decoupler": 3, "RadialDecoupler": 4, "Adapter": 1.8, "LandingGear": 5, "Other": 5 }
   },
   // Used only for command parts whose own JSON has no "seats".
   "crewSeats": { "XS": 0, "S": 1, "M": 3, "L": 5, "XL": 7 },
-  "bodyScience": { "Terra": 1, "Luna": 3, "Veil": 5, "Rust": 5, "Cinder": 7, "Goliath": 7, "Rime": 8, "Forge": 8, "Murk": 8, "Sable": 10, "Sun": 4, "Visitor": 15 },
+  "bodyScience": { "Terra": 1, "Luna": 3, "Veil": 5, "Rust": 5, "Cinder": 7, "Goliath": 7, "Rime": 8, "Forge": 8, "Murk": 8, "Sable": 10, "Pebble": 6, "Dray": 6, "Anvil": 7, "Morsel": 8, "Waif": 11, "Hush": 13, "Sun": 4, "Visitor": 15 },
 
-  "monthDays": 122,
+  "monthDays": 36,
   "grantBase": 2000,
   "grantPerReputation": 8,
   "grantMonths": 6,
+  "quietGrant": 0.1,
   "reliefBelow": 5000,
   "reliefTo": 14000,
   "reliefReputation": 5,

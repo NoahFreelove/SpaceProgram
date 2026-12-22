@@ -65,6 +65,8 @@
   { "id": "flameout", "on": "flameout", "speaker": "varga", "priority": 1, "cooldown": 60, "say": [ "Tanks dry. It gave you everything, thank it and drop it.", "Out. If there is another stage, now is when it earns its ticket." ] },
   { "id": "lowfuel", "on": "lowFuel", "speaker": "okafor", "priority": 1, "cooldown": 300, "say": [ "You are nearly out. Decide now what the last of it is for." ] },
   { "id": "lowfuel-cass", "on": "lowFuel", "when": { "aboard": "rendell" }, "speaker": "rendell", "priority": 1, "cooldown": 300, "say": [ "Gauge says no." ] },
+  { "id": "structural", "on": "structuralFailure", "priority": 2, "speaker": "varga", "say": [ "That was a joint. It wished to go left and the rest of you did not." ] },
+  { "id": "fairing", "on": "fairingJettisoned", "priority": 1, "speaker": "varga", "say": [ "Coat off. Now it can see where it is going." ] },
   { "id": "partfailed", "on": "partFailed", "speaker": "varga", "priority": 2, "cooldown": 60, "say": [ "Something has let go. I know which one, I knew on Tuesday.", "A part is gone. Fly what you have left; I will be angry later." ] },
   { "id": "gear", "on": "gearDeployed", "when": { "min": { "altitude": 200 } }, "speaker": "varga", "priority": 0, "cooldown": 300, "say": [ "Good. A rocket without legs is a dart." ] }
 ]

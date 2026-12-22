@@ -12,19 +12,19 @@
       { "body": "Rust", "situation": "landed", "text": ["'Sunset's blue here. Nobody mentioned that.'"] },
       { "text": ["'Quiet here. Good quiet.'", "'Long way from anything. Would come again.'"] }
     ] },
-  { "id": "thermometer", "name": "Thermometer", "baseValue": 3, "transmit": 0.6,
+  { "id": "temperature", "name": "Temperature Reading", "baseValue": 3, "transmit": 0.6,
     "description": "A number, with a degree sign after it.",
     "results": [
       { "body": "Terra", "situation": "highAir", "text": ["It gets colder, and then, against all reason, warmer. The instrument was checked. The atmosphere was not wrong."] },
       { "body": "Terra", "text": ["Nineteen degrees, falling. Varga says that is also the workshop."] },
-      { "body": "Luna", "situation": "landed", "text": ["A hundred and twelve in the sun. Minus a hundred and forty behind the leg. The thermometer has been moved back and forth nine times, for the enjoyment of it."] },
+      { "body": "Luna", "situation": "landed", "text": ["A hundred and twelve in the sun. Minus a hundred and forty behind the leg. The instrument has been moved back and forth nine times, for the enjoyment of it."] },
       { "body": "Veil", "text": ["The needle went to the end of the scale and stayed there, pressing."] },
       { "body": "Cinder", "text": ["Hot enough to melt lead on this side. Hot enough to melt optimism on both."] },
       { "body": "Forge", "text": ["Highly variable. The variable part is moving towards the probe."] },
       { "body": "Sable", "text": ["Thirty-eight degrees above nothing at all."] },
       { "text": ["Cold. To two decimal places.", "Consistent with there being very little here to be warm."] }
     ] },
-  { "id": "barometer", "name": "Barometer", "baseValue": 3, "transmit": 0.6, "situations": ["landed", "lowAir", "highAir"],
+  { "id": "pressure", "name": "Pressure Reading", "baseValue": 3, "transmit": 0.6, "situations": ["landed", "lowAir", "highAir"],
     "description": "Weighs the sky.",
     "results": [
       { "body": "Terra", "situation": "landed", "text": ["One atmosphere. Reassuring, as this is where the unit comes from."] },
@@ -33,7 +33,7 @@
       { "body": "Rust", "text": ["Six thousandths of an atmosphere. Enough to move sand. Not enough to hear it."] },
       { "text": ["Zero. Tapped it. Zero."] }
     ] },
-  { "id": "survey-camera", "name": "Survey Camera", "baseValue": 5, "transmit": 0.7, "situations": ["landed", "lowSpace", "highSpace"],
+  { "id": "imaging", "name": "Survey Photograph", "baseValue": 5, "transmit": 0.7, "situations": ["landed", "lowSpace", "highSpace"],
     "description": "Large plates, slow shutter, no flash.",
     "results": [
       { "body": "Terra", "situation": "lowSpace", "text": ["Four hundred kilometres of coast in one frame. Adeyemi has found three islands and lost one.", "Clouds, mostly. The Tropics decline to be photographed before noon."] },
@@ -47,14 +47,30 @@
       { "body": "Murk", "text": ["An orange blur. This is not a fault with the camera."] },
       { "text": ["Sharp to the corners. Filed.", "Good contrast. The dark parts are really very dark."] }
     ] },
-  { "id": "particle-counter", "name": "Particle Counter", "baseValue": 5, "transmit": 0.6, "situations": ["lowSpace", "highSpace"], "perBiome": false,
-    "description": "Clicks when something goes through it. Things go through it.",
+  { "id": "magnetic-field", "name": "Magnetic Field", "baseValue": 5, "transmit": 0.6, "situations": ["lowSpace", "highSpace"], "perBiome": false,
+    "description": "A compass on a long arm, held away from everything it might agree with.",
     "results": [
-      { "body": "Terra", "situation": "highSpace", "text": ["There is a belt of it, thick as soup, between two thousand and nine thousand kilometres. It was not on any chart. It is now."] },
-      { "body": "Goliath", "text": ["The counter sounded like rain on a tin roof, and then like one continuous note, and then we turned the speaker down."] },
-      { "text": ["Forty clicks a minute. Tape labelled and boxed.", "Quiet. The sort of quiet with a lot of small things in it."] }
+      { "body": "Terra", "situation": "highSpace", "text": ["The field is holding on to something, a belt of it, thick as soup, between two thousand and nine thousand kilometres. It was not on any chart. It is now."] },
+      { "body": "Goliath", "text": ["The needle reached the edge of the paper while the probe was still days out. This may be the largest thing in the sky, and nobody can see it."] },
+      { "body": "Luna", "text": ["No field. A few patches of ground that remember having one."] },
+      { "body": "Rust", "text": ["None now. The old rocks are magnetised, so there was once."] },
+      { "text": ["A faint field with a kink in it. Tape labelled and boxed.", "Quiet. The sort of quiet with a lot of small things in it."] }
     ] },
-  { "id": "seismometer", "name": "Seismometer", "baseValue": 8, "transmit": 0.6, "situations": ["landed"],
+  { "id": "composition", "name": "Composition", "baseValue": 8, "transmit": 0.6, "situations": ["landed", "lowAir", "lowSpace"],
+    "description": "Burns a little of whatever it is given and reports the colour.",
+    "results": [
+      { "body": "Terra", "text": ["Salt, soot and toast. The instrument was downwind of the canteen."] },
+      { "body": "Luna", "text": ["Oxygen, silicon, iron, and a great deal of glass. Everything here has been hit by everything else."] },
+      { "body": "Rust", "text": ["Iron, rusted right through. There was water here once, and it stayed long enough to do the job properly."] },
+      { "body": "Veil", "text": ["Carbon dioxide and sulphuric acid. It sent that, and then a second reading, and then nothing."] },
+      { "body": "Cinder", "text": ["Iron. Under that, more iron."] },
+      { "body": "Rime", "text": ["Water, salt, and something brown along the edges of the cracks that the instrument declines to name."] },
+      { "body": "Forge", "text": ["Sulphur, in nine colours."] },
+      { "body": "Murk", "text": ["Methane, in the part normally played by water. Tar, in the part normally played by sand."] },
+      { "body": "Goliath", "text": ["Hydrogen, helium, and a smell we are inferring."] },
+      { "text": ["A clean spectrum with one line nobody recognises. There is always one."] }
+    ] },
+  { "id": "seismic", "name": "Seismic Recording", "baseValue": 8, "transmit": 0.6, "situations": ["landed"],
     "description": "Listens to the ground. Requires ground.",
     "results": [
       { "body": "Terra", "text": ["Lorries. A door. Varga, dropping something, and the pause afterwards."] },

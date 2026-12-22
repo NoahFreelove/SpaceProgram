@@ -26,8 +26,13 @@
     { "speaker": "rendell", "text": "Mind the step." } ] },
   { "id": "land-luna", "on": "landed", "when": { "body": "Luna" }, "speaker": "okafor", "priority": 2, "cooldown": 20, "say": [ "Landed on Luna. Contact lights are all on; I counted from here.", "You are down. The dust will hang about for a while, there is nothing to settle it but her." ] },
   { "id": "land-rust-first", "on": "landed", "when": { "body": "Rust" }, "once": true, "priority": 3, "exchange": [
-    { "speaker": "okafor", "text": "It landed eleven minutes ago. The signal has only just got here to tell us." },
-    { "speaker": "varga", "text": "For eleven minutes it was fine and I was in agony for nothing. This is a terrible way to run a family." } ] },
+    { "speaker": "okafor", "text": "It landed over a minute ago. The signal has only just got here to tell us." },
+    { "speaker": "varga", "text": "For a whole minute it was fine and I was in agony for nothing. This is a terrible way to run a family." } ] },
+  { "id": "splashdown", "on": "splashdown", "priority": 2, "speaker": "okafor", "say": [ "You are in the sea. The boat left when you did; it usually does.", "Down, and afloat. Please keep the hatch shut until somebody waves." ] },
+  { "id": "splashdown-varga", "on": "splashdown", "priority": 2, "speaker": "varga", "say": [ "Water! Everybody thinks water is soft." ] },
+  { "id": "splashdown-cass", "on": "splashdown", "when": { "aboard": "rendell" }, "priority": 3, "speaker": "rendell", "say": [ "Floating. Seen a seal.", "Wet." ] },
+  { "id": "tipped-over", "on": "tippedOver", "priority": 2, "speaker": "varga", "say": [ "It has lain down. I would like to lie down also.", "On its side, but in one piece. We will call it resting." ] },
+  { "id": "chute-torn", "on": "chuteTorn", "priority": 2, "speaker": "varga", "say": [ "The cloth has gone. Too fast, too soon, and my aunt will ask me about it on Sunday." ] },
   { "id": "land-other", "on": "landed", "speaker": "okafor", "priority": 2, "cooldown": 20, "say": [ "Down, on ground nobody has ever stood on. Do look round.", "Landed. I will need to order a longer map." ] },
 
   // ---- when it goes wrong ----
@@ -66,7 +71,7 @@
   { "id": "visitor-near", "on": "enteredBody", "when": { "subject": "Visitor" }, "once": true, "priority": 3, "exchange": [
     { "speaker": "halloran", "text": "You're falling towards it, and you can't see it, nobody can. It's just where the stars stop." },
     { "speaker": "okafor", "text": "Do not go closer than you need to in order to be able to say that you went." } ] },
-  { "id": "visitor-pass", "on": "eventsOver", "when": { "active": ["closest-approach"] }, "once": true, "priority": 3, "exchange": [
+  { "id": "visitor-pass", "on": "worldEvent", "when": { "subject": "visitor-gone" }, "once": true, "priority": 3, "exchange": [
     { "speaker": "halloran", "text": "That's closest approach. As of now, it's going away." },
     { "speaker": "okafor", "text": "Stations, report." },
     { "speaker": "varga", "text": "Engineering. Here." },

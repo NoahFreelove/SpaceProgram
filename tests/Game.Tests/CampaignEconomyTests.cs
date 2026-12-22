@@ -16,6 +16,14 @@ namespace Game.Tests;
 [Collection(CampaignWorld.Serial)]
 public sealed class CampaignEconomyTests(ITestOutputHelper output)
 {
+    /// <summary>The search finds bare stacks. Stock craft that do the same jobs carry fins, parachutes, shields,
+    /// power and comfort, and cost two to three times as much, so that is what a flight is charged.</summary>
+    private const double Fittings = 2.5;
+    /// <summary>A generator, a dish that reaches home, instruments, and the extra rocket to lift them.</summary>
+    private const double DeepSpaceKit = 20000;
+    /// <summary>Days one way. Grants keep arriving during a flight, so leaving time out would flatter the prices.</summary>
+    private static readonly Dictionary<string, double> Journeys = new(StringComparer.OrdinalIgnoreCase)
+    { ["Luna"] = 2, ["Rust"] = 313, ["Veil"] = 168, ["Cinder"] = 126, ["Goliath"] = 1068, ["Rime"] = 1068, ["Forge"] = 1068, ["Murk"] = 1068, ["Sable"] = 1772 };
     private sealed record Design(double Cost, string[] Parts);
 
     /// <summary>Cheapest stack of up to three stages that has the delta-v and can lift itself.</summary>
@@ -73,13 +81,14 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
                 campaign.Hire(next.Id);
             }
             var design = Cheapest(campaign, need.DeltaV * 1.05 + spare, need.Crew, legs) ?? Cheapest(campaign, need.DeltaV * 1.05 + spare, need.Crew, false);
-            if (design is null || design.Cost > campaign.State.Funds) return false;
+            double days = mission.Bodies.Select(b => Journeys.GetValueOrDefault(b)).DefaultIfEmpty(0).Max(), cost = design is null ? 0 : design.Cost * Fittings + (days > 100 ? DeepSpaceKit : 0);
+            if (design is null || cost > campaign.State.Funds) return false;
             var catalog = campaign.Content.Parts.Catalog; var crew = campaign.Roster.Where(c => c.Status == CrewStatus.Ready).OrderBy(c => c.Role).Take(need.Crew).Select(c => c.Id).ToArray();
             var craft = CraftLoadout.FromStack(design.Parts.Select(id => catalog[id]).ToArray());
             Assert.True(FlightSession.ComputeDeltaV(craft, 0).Total >= need.DeltaV, $"{mission.Id}: {string.Join(' ', design.Parts)}");
             _success = dice.NextDouble() < skill;
             campaign.Launcher = o => new(o.Content, o.World, o.Craft, _success ? LaunchKind.Orbit : LaunchKind.Descent, o.VesselName);
-            var session = campaign.BeginFlight(new(craft, campaign.UnusedName("Test"), crew)); Flights++;
+            var session = campaign.BeginFlight(new(craft, campaign.UnusedName("Test"), crew)); Flights++; campaign.State.Funds = Math.Max(0, campaign.State.Funds - (cost - design.Cost));
             session.Tick(); campaign.Observe(session);
             Lowest = Math.Min(Lowest, campaign.State.Funds);
             if (_success)
@@ -91,8 +100,8 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             else Failures++;
             campaign.EndFlight(session);
             foreach (var c in campaign.State.Crew.Values) if (c.Status == CrewStatus.Away) { c.Status = CrewStatus.Ready; c.Vessel = null; }
-            campaign.AdvanceTime(4 * Units.DaySeconds);
-            Diary.Add($"{Flights,3} act {campaign.State.Act} {(_success ? "ok  " : "FAIL")} {mission.Id,-28} cost {design.Cost,8:N0} funds {campaign.State.Funds,9:N0} sci {campaign.State.Science,5:N0} rep {campaign.State.Reputation,4:N0} tech {campaign.State.Tech.Count}");
+            campaign.AdvanceTime((4 + (_success ? days : days / 3)) * Units.DaySeconds);
+            Diary.Add($"{Flights,3} act {campaign.State.Act} {(_success ? "ok  " : "FAIL")} {mission.Id,-28} cost {cost,8:N0} funds {campaign.State.Funds,9:N0} sci {campaign.State.Science,5:N0} rep {campaign.State.Reputation,4:N0} tech {campaign.State.Tech.Count}");
             return true;
         }
 

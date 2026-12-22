@@ -13,5 +13,5 @@
   { "id": "forge-lakes", "body": "Forge", "name": "Lava Lakes", "minLatitude": -35, "maxLatitude": 35, "order": 50 },
   { "id": "forge-frost", "body": "Forge", "name": "Sulphur Frost", "order": 90 },
   { "id": "murk-all", "body": "Murk", "name": "Under the Haze", "order": 90 },
-  { "id": "sable-all", "body": "Sable", "name": "Night Plains", "order": 90 }
+  { "id": "sable-all", "body": "Sable", "name": "Blue Haze", "order": 90 }
 ]

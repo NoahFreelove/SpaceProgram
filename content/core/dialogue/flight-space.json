@@ -44,14 +44,14 @@
     { "speaker": "varga", "text": "Whatever we drop in there, I want to say goodbye to it first." } ] },
   { "id": "cinder-arrive", "on": "enteredBody", "when": { "subject": "Cinder" }, "once": true, "priority": 3, "speaker": "halloran", "say": [ "Got it, got it, position's good to four metres. And it's early, it's definitely, horribly early." ] },
   { "id": "goliath-arrive", "on": "enteredBody", "when": { "subject": "Goliath" }, "once": true, "priority": 3, "exchange": [
-    { "speaker": "okafor", "text": "Goliath has you, from forty-eight million kilometres out. He is not subtle." },
+    { "speaker": "okafor", "text": "Goliath has you, from two million kilometres out. He is not subtle." },
     { "speaker": "halloran", "text": "Every one of those stripes is wider than Terra. I keep doing the sum again." },
     { "speaker": "pemberton-ash", "text": "I had come down to ask about the travel budget. I will come back." } ] },
   { "id": "rime-arrive", "on": "enteredBody", "when": { "subject": "Rime" }, "once": true, "priority": 2, "speaker": "halloran", "say": [ "All that ice, and those cracks are fresh, so it's moving, so there's water. I'm going to need to sit on my hands." ] },
   { "id": "forge-arrive", "on": "enteredBody", "when": { "subject": "Forge" }, "once": true, "priority": 2, "speaker": "varga", "say": [ "Forge. Finally, a world that looks like the inside of my workshop." ] },
   { "id": "murk-arrive", "on": "enteredBody", "when": { "subject": "Murk" }, "once": true, "priority": 2, "speaker": "okafor", "say": [ "Murk. Visibility is nil, which makes us the first people to know that at first hand." ] },
   { "id": "sable-arrive", "on": "enteredBody", "when": { "subject": "Sable" }, "once": true, "priority": 3, "exchange": [
-    { "speaker": "halloran", "text": "That's Sable, and the Sun's the bright one behind you. There's nothing after this that has a name." },
+    { "speaker": "halloran", "text": "That's Sable, and the Sun's the bright one behind you. There's one more name after this, and then there aren't any." },
     { "speaker": "okafor", "text": "Then take the reading, please, and we will see about that." } ] },
   { "id": "arrive-other", "on": "enteredBody", "speaker": "okafor", "priority": 1, "cooldown": 600, "say": [ "New body on the plot. Slow down if you are staying." ] },
 
@@ -81,6 +81,8 @@
   { "id": "quiet-luna", "on": "quiet", "when": { "body": "Luna" }, "speaker": "halloran", "priority": 0, "cooldown": 900, "say": [ "You're over the plain that used to be a lake. On paper, I mean.", "She's four and a half billion years old and we've known her back for about a week." ] },
 
   // ---- doing the work ----
+  { "id": "power-lost", "on": "powerLost", "priority": 2, "speaker": "okafor", "say": [ "We have lost the signal. Either the battery is flat, or it has nothing left to say to us." ] },
+  { "id": "power-back", "on": "powerRestored", "priority": 2, "speaker": "varga", "say": [ "It is awake! It is embarrassed, but it is awake." ] },
   { "id": "science", "on": "science", "speaker": "halloran", "priority": 0, "cooldown": 150, "say": [
     "Oh, that's good. That's really clean.", "Hm! That's either interesting or a loose wire.", "Lovely. Could you do that again somewhere completely different?", "That's going straight on the wall, next to the other one I don't understand." ] },
   { "id": "science-first", "on": "science", "once": true, "priority": 2, "speaker": "halloran", "say": [ "That's our first actual data! You can radio some of it home now, or carry it back and I get all of it." ] },

@@ -7,7 +7,7 @@
       "Burn prograde in low orbit until the far end of your path meets her. Aim for where she will be, not where she is. Pass inside five hundred kilometres."
     ],
     "debrief": [ "The far side has more craters than the near side. Dr. Halloran has pinned the photograph up in the canteen and people keep going quiet in front of it with their trays." ],
-    "advance": { "funds": 7000 }, "reward": { "funds": 16000, "science": 45, "reputation": 8 },
+    "advance": { "funds": 6000 }, "reward": { "funds": 14000, "science": 45, "reputation": 8 },
     "objectives": [ { "type": "reach", "body": "Luna", "within": 500000 } ],
     "bonus": [ { "objective": { "type": "sequence", "of": [ { "type": "reach", "body": "Luna" }, { "type": "return" } ], "text": "Swing round and bring it home" }, "reward": { "funds": 8000, "science": 12 } } ],
     "estimate": { "deltaV": 4500, "hint": "Leave when Luna is about 110 degrees ahead of you. The burn is roughly 860 m/s." }
@@ -21,9 +21,9 @@
       "A steep, low orbit, please: over sixty degrees, so that she turns beneath you and we get the poles. Four hours of it. I will be here with fresh ink."
     ],
     "debrief": [ "There is no lake. I have written to the clergyman's descendants, as tactfully as I could. In its place there is a plain, very flat, and I have asked whether they would like it named after him." ],
-    "advance": { "funds": 7000 }, "reward": { "funds": 18000, "science": 55, "reputation": 7 },
+    "advance": { "funds": 6000 }, "reward": { "funds": 15000, "science": 55, "reputation": 7 },
     "objectives": [ { "type": "hold", "seconds": 14400, "condition": { "type": "orbit", "body": "Luna", "maxApoapsis": 200000, "minInclination": 60, "maxInclination": 120 }, "text": "Hold a steep orbit of Luna below 200 km for 4 hours" } ],
-    "bonus": [ { "objective": { "type": "science", "experiment": "survey-camera", "body": "Luna", "situation": "lowSpace", "text": "Photograph her with the survey camera" }, "reward": { "science": 10 } } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "imaging", "body": "Luna", "situation": "lowSpace", "text": "Photograph her with the survey camera" }, "reward": { "science": 10 } } ],
     "estimate": { "deltaV": 5000, "hint": "Set the inclination up on the way there. A few metres per second halfway saves hundreds on arrival." }
   },
   {
@@ -48,9 +48,9 @@
       "Nobody aboard this time. Kill the sideways speed first, all of it, then come down slowly like you are putting a sleeping child to bed. Eight metres per second or I do not want to see the telemetry."
     ],
     "debrief": [ "It is standing on Luna. My legs. My weld on the left one, I did that on a Tuesday. If you need me I am on the roof with the good binoculars." ],
-    "advance": { "funds": 9000 }, "reward": { "funds": 24000, "science": 60, "reputation": 12 },
+    "advance": { "funds": 8000 }, "reward": { "funds": 20000, "science": 60, "reputation": 12 },
     "objectives": [ { "type": "crew", "max": 0 }, { "type": "land", "body": "Luna", "maxSpeed": 8 } ],
-    "bonus": [ { "objective": { "type": "science", "experiment": "seismometer", "body": "Luna", "situation": "landed", "text": "Leave a seismometer listening" }, "reward": { "science": 15 } } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "seismic", "body": "Luna", "situation": "landed", "text": "Leave a seismometer listening" }, "reward": { "science": 15 } } ],
     "estimate": { "deltaV": 5700, "hint": "Carry legs. From low orbit the descent costs about 600 m/s, and hesitation costs extra." }
   },
   {
@@ -80,17 +80,17 @@
     "summary": "Park a lookout high above Terra and count what comes in.",
     "briefing": [
       "There have been more of them. Four since the spring. Small ones, they burn up, nobody notices except me and a man in Port Sorrow who keeps goats.",
-      "I need eyes up high, out of the glare. Get something above four thousand kilometres and keep it there through the next swarm. If they're random I'll buy everyone dinner. I've, um, already looked at my savings, and I don't think I'll have to."
+      "There are five bigger ones coming, strung out over three months, and I need eyes up high, out of the glare. Get something above four thousand kilometres and leave it there. If they're random I'll buy everyone dinner. I've, um, already looked at my savings, and I don't think I'll have to."
     ],
-    "debrief": [ "Eleven tracks. I've drawn them all backwards on the big chart and they cross. All of them. It's a region about the width of my thumb, off the foot of the Heron, and there is nothing there. I pointed everything we have at it. It's just dark." ],
+    "debrief": [ "Five tracks. I've drawn them all backwards on the big chart and they cross. All of them. It's a region about the width of my thumb, off the foot of the Heron, and there is nothing there. I pointed everything we have at it. It's just dark." ],
     "advance": { "funds": 7000 }, "reward": { "funds": 16000, "science": 55, "reputation": 6 },
     "onAccept": [ { "type": "startEvents", "id": "strays" } ],
     "objectives": [
       { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "minApoapsis": 4000000, "text": "Reach an orbit of Terra climbing above 4,000 km" },
-      { "type": "witness", "events": "strays", "what": "all", "text": "Watch the strays come in" }
+      { "type": "witness", "events": "strays", "event": "stray-5-strike", "text": "Stay up until all five strays are down" }
     ],
     "onComplete": [ { "type": "setFlag", "name": "strays-tracked" } ],
-    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high. Leave the low end just clear of the air." }
+    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high. Leave the low end just clear of the air. The last stray is about three months out." }
   },
   {
     "id": "somewhere-to-put-the-kettle", "title": "Somewhere to Put the Kettle", "kind": "Program", "act": 2, "order": 70, "giver": "varga",
@@ -122,7 +122,7 @@
       "Fourteen stars. They're out of place by a fifth of an arc-second, and they're all pushed outward from the same point.",
       "It's real. It's about the mass of a small planet, and it gives off nothing at all, and it's coming this way. I'd like to sit down now, if that's all right."
     ],
-    "advance": { "funds": 10000 }, "reward": { "funds": 24000, "science": 85, "reputation": 10 },
+    "advance": { "funds": 8000 }, "reward": { "funds": 18000, "science": 85, "reputation": 10 },
     "objectives": [
       { "type": "land", "body": "Luna", "place": { "name": "the middle of the far side", "latitude": 0, "longitude": 180, "radius": 200000 } },
       { "type": "science", "experiment": "long-exposure", "body": "Luna", "situation": "landed", "text": "Take the long exposure" }

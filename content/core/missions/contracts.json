@@ -9,7 +9,7 @@
     "summary": "Fly high and loud, then land politely.",
     "briefing": [ "{town.name} would like a rocket for the summer fair. Up to {altitude:distance}, visible from the car park, and down again without landing on anyone. {town.line}" ],
     "debrief": [ "Standing ovation. A child has written to ask if you do birthdays. I said I would ask." ],
-    "advance": { "funds": 800 }, "reward": { "funds": 4200, "reputation": 2 }, "penalty": { "funds": 800, "reputation": 1 },
+    "advance": { "funds": 800 }, "reward": { "funds": 3500, "reputation": 2 }, "penalty": { "funds": 800, "reputation": 1 },
     "objectives": [ { "type": "sequence", "of": [ { "type": "altitude", "min": "{altitude}", "body": "Terra" }, { "type": "return" } ], "text": "Up to {altitude:distance} and back in one piece" } ],
     "estimate": { "deltaV": 700, "hint": "The crowd is close. So is the fence." }
   },
@@ -20,7 +20,7 @@
     "summary": "Carry instruments up for the Ostrander Institute.",
     "briefing": [ "The Institute requires readings at {altitude:distance}. My assistant has drawn up a list of precautions, nineteen pages, which I trust you will read more carefully than you read the last one." ],
     "debrief": [ "The readings are adequate. I shall be presenting them as mine, which is customary." ],
-    "advance": { "funds": 1200 }, "reward": { "funds": 4800, "science": 4, "reputation": 1 }, "penalty": { "funds": 1500, "reputation": 2 },
+    "advance": { "funds": 1200 }, "reward": { "funds": 4000, "science": 4, "reputation": 1 }, "penalty": { "funds": 1500, "reputation": 2 },
     "objectives": [ { "type": "crew", "max": 0 }, { "type": "altitude", "min": "{altitude}", "body": "Terra" } ],
     "estimate": { "deltaV": 1900, "hint": "Straight up. Nothing about this one needs to be clever." }
   },
@@ -39,7 +39,7 @@
     "summary": "Point-to-point freight, by rocket.",
     "briefing": [ "Got {goods}. Wants to be in {town.name} by the weekend. Road's out, rail's a joke. You go up and you come down; seems to me you could come down there. Forty kilometres either side is fine, I'll send my eldest with the van." ],
     "debrief": [ "Signed for. Customer says it was warm. I said that's extra." ],
-    "advance": { "funds": 2000 }, "reward": { "funds": 9000, "reputation": 2 }, "penalty": { "funds": 3000, "reputation": 2 },
+    "advance": { "funds": 2000 }, "reward": { "funds": 7000, "reputation": 2 }, "penalty": { "funds": 3000, "reputation": 2 },
     "objectives": [ { "type": "land", "body": "Terra", "maxSpeed": 12, "place": { "name": "{town.name}", "latitude": "{town.latitude}", "longitude": "{town.longitude}", "radius": 40000 } } ],
     "estimate": { "deltaV": 2600, "hint": "A lob, not an orbit. Pick the angle, then trim the landing point with the engine while you coast." }
   },
@@ -50,7 +50,7 @@
     "summary": "Put a relay satellite in a circular orbit.",
     "briefing": [ "Darling, I need a transmitter at {altitude:distance}, in a nice round orbit, before the autumn schedule. It is carrying {show}. If it wobbles, the picture wobbles, and then my telephone rings, and then yours does." ],
     "debrief": [ "Crystal clear. I can see the dandruff. Same again next season." ],
-    "advance": { "funds": 3000 }, "reward": { "funds": 11000, "reputation": 3 }, "penalty": { "funds": 3000, "reputation": 3 },
+    "advance": { "funds": 3000 }, "reward": { "funds": 9000, "reputation": 3 }, "penalty": { "funds": 3000, "reputation": 3 },
     "objectives": [ { "type": "crew", "max": 0 }, { "type": "orbit", "body": "Terra", "minPeriapsis": "{altitude}", "maxEccentricity": 0.03, "text": "A circular orbit of Terra, all of it above {altitude:distance} (eccentricity 0.03 or less)" } ],
     "estimate": { "deltaV": 3900, "hint": "Raise the high point first, then burn there until the low point meets it." }
   },
@@ -61,7 +61,7 @@
     "summary": "A steep survey orbit over the parts nobody has measured.",
     "briefing": [ "Sheet {sheet} still says 'here the coast is believed to continue'. I inherited that. I would rather not pass it on. An orbit inclined at least {inclination} degrees will cross it several times a day." ],
     "debrief": [ "The coast does continue, but in the other direction. There is a village on it. They were surprised to hear about us, too." ],
-    "advance": { "funds": 3000 }, "reward": { "funds": 12000, "science": 8, "reputation": 3 }, "penalty": { "funds": 3000, "reputation": 2 },
+    "advance": { "funds": 3000 }, "reward": { "funds": 9500, "science": 8, "reputation": 3 }, "penalty": { "funds": 3000, "reputation": 2 },
     "objectives": [ { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "minInclination": "{inclination}", "maxInclination": 130 } ],
     "estimate": { "deltaV": 3900, "hint": "Set the heading at launch. Turning an orbit afterwards costs more than the rocket did." }
   },
@@ -80,24 +80,24 @@
     "summary": "A comfortable crewed orbit, and a gentle ride home.",
     "briefing": [ "I have {guest.name} for lunch in orbit, {seconds:duration} at least, and home for tea. {guest.note} One of your people must fly it. Not too rough on the way, if it can be managed." ],
     "debrief": [ "They cried. They all cry. I have the photographs, and I look at them more than I ought to, for a man who sells the tickets." ],
-    "advance": { "funds": 6000 }, "reward": { "funds": 17000, "reputation": 4 }, "penalty": { "funds": 6000, "reputation": 5 },
+    "advance": { "funds": 6000 }, "reward": { "funds": 13500, "reputation": 4 }, "penalty": { "funds": 6000, "reputation": 5 },
     "objectives": [
       { "type": "crew", "min": 1 },
       { "type": "sequence", "text": "Lunch, then home", "of": [
         { "type": "hold", "seconds": "{seconds}", "condition": { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 }, "text": "Stay in orbit for {seconds:duration}" },
         { "type": "return", "maxSpeed": 10 } ] }
     ],
-    "bonus": [ { "objective": { "type": "never", "condition": { "type": "measure", "field": "gForce", "min": 6 }, "text": "Never pull more than 6 g" }, "reward": { "funds": 3000, "reputation": 1 } } ],
+    "bonus": [ { "objective": { "type": "never", "condition": { "type": "measure", "field": "gForce", "min": 6 }, "text": "Never pull more than 6 g" }, "reward": { "funds": 2500, "reputation": 1 } } ],
     "estimate": { "deltaV": 3900, "crew": 1, "hint": "They will remember the landing. So will their solicitors." }
   },
   {
     "id": "thrift", "title": "An Exercise in Thrift", "kind": "Contract", "giver": "pemberton-ash", "act": 1, "offerDays": 40, "deadlineDays": 80, "weight": 0.7,
     "requires": { "missions": ["sideways"] },
-    "vary": { "cost": { "min": 6500, "max": 9000, "step": 500, "funds": -400 } },
+    "vary": { "cost": { "min": 5500, "max": 8500, "step": 500, "funds": -400 } },
     "summary": "Reach orbit on a budget.",
     "briefing": [ "Administrator, I have been going through the invoices. I put it to you, as a purely intellectual matter, that an object could be placed in orbit for {cost} crowns or less. The Treasury will match my curiosity with money. I would enjoy being right." ],
     "debrief": [ "I have had the receipt framed. It hangs beside my certificate, slightly higher." ],
-    "advance": { "funds": 1500 }, "reward": { "funds": 10000, "reputation": 4 }, "penalty": { "funds": 1000, "reputation": 1 },
+    "advance": { "funds": 1500 }, "reward": { "funds": 8000, "reputation": 4 }, "penalty": { "funds": 1000, "reputation": 1 },
     "objectives": [ { "type": "limit", "cost": "{cost}" }, { "type": "orbit", "body": "Terra", "minPeriapsis": 71000 } ],
     "estimate": { "deltaV": 3500, "hint": "Small things go to orbit cheaply. Leave out everything that is not propellant." }
   },
@@ -108,7 +108,7 @@
     "summary": "Run an engine in exact conditions.",
     "briefing": [ "There is a note in this engine I do not like. A sort of B flat. On the bench it goes away, naturally, because it is a coward. I need it burning above {low:distance}, still inside the air, at {speed:speed} or more, throttle at least half." ],
     "debrief": [ "B flat, clear as day. It is the turbopump, it is lonely, I have added a bracket. No charge for the bracket." ],
-    "advance": { "funds": 2000 }, "reward": { "funds": 7000, "science": 6, "reputation": 1 }, "penalty": { "funds": 1000 },
+    "advance": { "funds": 2000 }, "reward": { "funds": 5500, "science": 6, "reputation": 1 }, "penalty": { "funds": 1000 },
     "objectives": [ { "type": "together", "text": "Burn at half throttle or more between {low:distance} and 70 km, at {speed:speed} or faster", "of": [
       { "type": "altitude", "min": "{low}", "max": 70000, "body": "Terra" }, { "type": "speed", "min": "{speed}" }, { "type": "measure", "field": "throttle", "min": 0.5 }, { "type": "measure", "field": "thrust", "min": 1 } ] } ],
     "estimate": { "deltaV": 1900, "hint": "Straight up at full throttle passes through these conditions on its own, if it is quick enough." }
@@ -152,16 +152,16 @@
       "world": [
         { "value": "Rust", "line": "Orange, they tell me. So was my first van." },
         { "value": "Veil", "line": "I'm told it'll melt. It's insured. That's rather the point.", "funds": 5000 },
-        { "value": "Cinder", "line": "Pack it in something shiny.", "funds": 30000, "when": { "missions": ["into-the-kettle"] } },
-        { "value": "Goliath", "line": "No rush. I've told him my granddaughter will sign for it.", "funds": 45000, "when": { "missions": ["the-big-one"] } }
+        { "value": "Cinder", "line": "Pack it in something shiny.", "funds": 10000, "when": { "missions": ["into-the-kettle"] } },
+        { "value": "Goliath", "line": "No rush. I've told him my granddaughter will sign for it.", "funds": 18000, "when": { "missions": ["the-big-one"] } }
       ],
       "sender": [ "a man who won't give his name", "a primary school", "the Guild of Clockmakers", "my sister, who owes somebody" ]
     },
     "summary": "Put a small package in orbit around another world.",
     "briefing": [ "Parcel from {sender}. Addressed to {world.value}, and nothing else on the label but the word 'please'. Into orbit will do; I'm not a monster. {world.line}" ],
     "debrief": [ "That's the furthest anything of ours has ever gone. I didn't put it on the invoice, but I've been out to look at the sky a couple of times." ],
-    "advance": { "funds": 20000 }, "reward": { "funds": 48000, "science": 20, "reputation": 8 }, "penalty": { "funds": 15000, "reputation": 5 },
+    "advance": { "funds": 14000 }, "reward": { "funds": 34000, "science": 20, "reputation": 8 }, "penalty": { "funds": 15000, "reputation": 5 },
     "objectives": [ { "type": "orbit", "body": "{world.value}" } ],
-    "estimate": { "deltaV": 7000, "hint": "Save something for the far end. Arriving and stopping are separate purchases." }
+    "estimate": { "deltaV": 6200, "hint": "Save something for the far end. Arriving and stopping are separate purchases." }
   }
 ]
