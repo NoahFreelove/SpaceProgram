@@ -82,13 +82,35 @@ in degrees, and anything with `days` in its name, which counts Terra days of six
 | `"$remove": true` | The entry is gone |
 
 Prefer `$patch` to replacing: two mods can patch different properties of one entry and both work.
-Lists are the exception. A patch replaces a whole list, so to change one item you must repeat the
-others, and two mods that patch the same list do not combine.
 
 ```json
 // parts/cheaper-capsule.json
 { "id": "command-S", "$patch": true, "cost": 1900, "wheel": { "watts": 250 } }
 ```
+
+A list written in a patch replaces the whole list, and with it whatever other mods put there. To work
+on a list and leave the rest of it alone, give an object of edits in its place. Any number of mods can
+do this to the same list.
+
+| Edit | What it does |
+| --- | --- |
+| `"$append": [ ... ]` | Adds to the end. If there was no list, there is now |
+| `"$prepend": [ ... ]` | Adds to the front, for lists where the first match wins |
+| `"$items": { "key": { ... } }` | Patches single items. The key is an item's `id`, or its `name`, or its `label` |
+| `"$remove": [ "key" ]` | Takes items out, by the same key, or by value in a list of words |
+
+```json
+// systems/sol.json: a planet beyond the last one, and a second moon for Terra
+{ "id": "sol", "$patch": true, "root": { "children": {
+  "$append": [ { "name": "Crouton", "mu": 1e9, "radius": 40000,
+    "orbit": { "a": 1.9e11, "e": 0.01, "i": 0.1, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 2, "epoch": 0 } } ],
+  "$items": { "Terra": { "children": { "$append": [ { "name": "Sock", "mu": 4e7, "radius": 11000,
+    "orbit": { "a": 4.5e6, "e": 0, "i": 0.2, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 1, "epoch": 0 } } ] } } }
+} } }
+```
+
+They are done in the order removals, items, front, end. Naming an item that is not there is an error,
+so a mod finds out when the thing it was changing has gone.
 
 Files in `assets` replace each other by path: `assets/sounds/ui.click.wav` in your mod is used
 instead of the core sound with that id.
@@ -560,9 +582,10 @@ A star system is a tree of bodies and a list of launch sites. The game plays `so
 }
 ```
 
-`children` is a list, so adding a planet to `sol` with `$patch` means repeating the whole tree, and
-undoes any other mod that does the same. If a new body may arrive after the game has begun, let an
-event bring it, as `examples/mods/second-moon` does. That works with every other mod.
+To add to `sol` rather than replace it, use `$append` as shown under
+[Load order and overriding](#load-order-and-overriding). A new system is only read when a career
+begins; to give an existing career a new body, let an event bring it, as `examples/mods/second-moon`
+does.
 
 ### `planets`
 

@@ -32,7 +32,8 @@ public sealed record ContentIssue(string PackId, string Path, string Message);
 /// array of them. A category is just a directory name: adding a new kind of
 /// content needs no change here.
 /// <para>Later packs win. An object with an existing id replaces it; with
-/// <c>"$patch": true</c> it is applied as an RFC 7396 merge patch instead; with
+/// <c>"$patch": true</c> it is applied as an RFC 7396 merge patch instead, in which
+/// <c>{ "$append": [ ... ] }</c> adds to a list rather than replacing it; with
 /// <c>"$remove": true</c> it deletes the entry.</para>
 /// <para>Errors in the core pack throw. Errors in any other pack are recorded in
 /// <see cref="Issues"/> and only that file is skipped.</para>
@@ -169,10 +170,12 @@ public sealed class ContentDatabase
         entries[id] = new(category, id, pack, path, json);
     }
 
-    /// <summary>RFC 7396: objects merge recursively, null deletes, everything else replaces.</summary>
+    /// <summary>RFC 7396 (objects merge recursively, null deletes, everything else replaces) plus one
+    /// extension: an object whose keys start with <c>$</c> edits a list instead of replacing it.</summary>
     internal static JsonNode? MergePatch(JsonNode? target, JsonNode? patch)
     {
         if (patch is not JsonObject changes) return patch?.DeepClone();
+        if (changes.Any(c => c.Key.StartsWith('$'))) return EditList(target, changes);
         var result = target as JsonObject ?? [];
         foreach (var (name, value) in changes.ToArray())
         {
@@ -181,6 +184,30 @@ public sealed class ContentDatabase
             result[name] = MergePatch(existing, value);
         }
         return result;
+    }
+
+    /// <summary>Removes, patches, then adds, so that several mods can work on one list without repeating it.</summary>
+    private static JsonArray EditList(JsonNode? target, JsonObject edits)
+    {
+        if (target is not (null or JsonArray)) throw new InvalidDataException($"{string.Join(", ", edits.Select(e => e.Key))} needs a list to work on.");
+        var list = target as JsonArray ?? [];
+        static string? Key(JsonNode? item) => item switch
+        {
+            JsonObject o => (o["id"] ?? o["name"] ?? o["label"])?.ToString(),
+            JsonValue v => v.ToString(),
+            _ => null
+        };
+        int Find(string key) => list.Select(Key).ToList().IndexOf(key) is >= 0 and var at ? at : throw new InvalidDataException($"The list has no item \"{key}\".");
+        JsonArray Items(string edit) => edits[edit] switch { null => [], JsonArray a => a, _ => throw new InvalidDataException($"{edit} needs a list.") };
+        if (edits.FirstOrDefault(e => e.Key is not ("$remove" or "$items" or "$prepend" or "$append")).Key is { } odd)
+            throw new InvalidDataException($"A list is edited with $append, $prepend, $items and $remove; \"{odd}\" is not one of them.");
+        foreach (var item in Items("$remove")) list.RemoveAt(Find(item?.ToString() ?? ""));
+        if (edits["$items"] is { } items)
+            foreach (var (key, change) in items as JsonObject ?? throw new InvalidDataException("$items needs an object of changes by id or name."))
+            { int at = Find(key); var item = list[at]; list[at] = null; list[at] = MergePatch(item, change); }
+        int first = 0; foreach (var item in Items("$prepend")) list.Insert(first++, item?.DeepClone());
+        foreach (var item in Items("$append")) list.Add(item?.DeepClone());
+        return list;
     }
 
     /// <summary>Entries of a category in id order; empty when no pack defines any.</summary>
