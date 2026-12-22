@@ -111,9 +111,13 @@ public sealed partial class SceneRenderer
         _tileDraws.Add(new() { Origin = new(CameraRelative.ToRenderPosition(planet.Position + planet.Orientation.Rotate(tile.Origin), _view.Camera.WorldPosition), tile.Parent is null ? 1 : tile.Morph), Slot = tile.Slot, Parent = tile.Parent?.Slot ?? -1, ChildX = tile.Id.X & 1, ChildY = tile.Id.Y & 1 });
     }
     private void BindTiles() { _pool.Bind(); _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 5, _drawBuffer); _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _commandBuffer); }
+    /// <summary>Commands per multi-draw call. Mesa's Intel driver rewrites long lists on the GPU, a path suspected of
+    /// locking up integrated graphics; short lists do not take it.</summary>
+    private const int MostDrawsAtOnce = 64;
     private unsafe void DrawTiles(int first, int count)
     {
-        if (count == 0) return; _gl.MultiDrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedShort, (void*)(first * sizeof(IndirectCommand)), (uint)count, 0); _drawCalls++; _triangles += count * TerrainTile.IndexCount / 3;
+        for (int done = 0; done < count; done += MostDrawsAtOnce) { _gl.MultiDrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedShort, (void*)((first + done) * sizeof(IndirectCommand)), (uint)Math.Min(MostDrawsAtOnce, count - done), 0); _drawCalls++; }
+        _triangles += count * TerrainTile.IndexCount / 3;
     }
 
     private void RenderSurfaces()

@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Engine.Core;
+using Engine.Rendering;
+using Engine.Sim;
+using Game.Client.Visuals;
+using Game.Core.Content;
+using Game.Core.Flight;
+using Game.Rendering;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>What the ground looks like must follow what the simulation says it is.</summary>
+public sealed class LandscapeTests
+{
+    private static readonly ContentDatabase Content = ContentDatabase.LoadDefault();
+    private static readonly WorldDefinition World = Content.Get<WorldDefinition>("systems", "sol");
+    private static readonly StarSystem System = World.Build();
+    private static PlanetAppearance Look(string body) => Content.Get<PlanetAppearance>("planets", body.ToLowerInvariant());
+    private static SurfaceShape Shape(string body, WorldDefinition? world = null) => new(System[body].Radius, BodyGround.Of(System[body], Look(body), world, null), System[body].SeaLevelAltitude);
+
+    private static IEnumerable<Vec3d> Directions(int count)
+    {
+        for (int i = 0; i < count; i++) { double y = 1 - 2 * (i + .5) / count, a = i * 2.399963229728653, r = Math.Sqrt(1 - y * y); yield return new(r * Math.Cos(a), y, r * Math.Sin(a)); }
+    }
+
+    // ---- ground ---------------------------------------------------------
+
+    [Theory]
+    [InlineData("Terra")]
+    [InlineData("Luna")]
+    [InlineData("Rust")]
+    [InlineData("Pebble")]
+    public void TheDrawnGroundIsTheGroundCraftLandOn(string name)
+    {
+        var body = System[name]; var ground = BodyGround.Of(body, Look(name), null, null)!;
+        foreach (var direction in Directions(400))
+        {
+            double drawn = body.Radius + Math.Max(ground.Sample(direction, 0).Height, body.SeaLevelAltitude ?? double.NegativeInfinity);
+            Assert.Equal(body.SurfaceRadiusAt(direction), drawn, 6);
+        }
+    }
+
+    [Fact]
+    public void LandformsWithNothingLeftOutAreTheLandformsThemselves()
+    {
+        foreach (var body in System.Bodies.Where(b => b.Terrain is not null)) foreach (var direction in Directions(60)) Assert.Equal(body.Terrain!.Value.TraitsAt(direction), body.Terrain.Value.TraitsAt(direction, 0));
+    }
+
+    [Fact]
+    public void PolesAreColdMountainsAreColderAndForestsNeedRain()
+    {
+        var ground = Shape("Terra").Ground!; double sea = System["Terra"].SeaLevelAltitude!.Value; var land = Directions(6000).Select(d => (Direction: d, Sample: ground.Sample(d, 0))).Where(p => p.Sample.Height > sea + 20).ToArray();
+        Assert.True(land.Where(p => Math.Abs(p.Direction.Y) < .2).Average(p => p.Sample.Temperature) > land.Where(p => Math.Abs(p.Direction.Y) > .9).Average(p => p.Sample.Temperature) + 25);
+        var tropics = land.Where(p => Math.Abs(p.Direction.Y) < .3).ToArray(); Assert.True(tropics.Where(p => p.Sample.Height < sea + 400).Average(p => p.Sample.Temperature) > tropics.Where(p => p.Sample.Height > sea + 2000).Average(p => p.Sample.Temperature) + 8);
+        Assert.All(land, p => Assert.True(p.Sample.Wood == 0 || p.Sample.Moisture > .3 && p.Sample.Temperature > 0));
+        Assert.InRange(land.Average(p => p.Sample.Wood), .05, .5); Assert.All(land, p => Assert.InRange(p.Sample.Moisture, 0, 1));
+    }
+
+    [Fact]
+    public void ANewCraterIsReportedWithItsPlaceAndDepth()
+    {
+        var system = World.Build(); var luna = system["Luna"]; var look = Look("Luna"); var before = BodyGround.Of(luna, look, null, null)!; Assert.Same(before, BodyGround.Of(luna, look, null, before));
+        var clock = new SimClock(.02); var modes = new SimulationModeController(clock); var crater = new Crater(Geography.Direction(12, 40), 3000, 400, 60); new BodyStateController(system, clock, modes, 0).AddCrater(luna, crater);
+        var after = BodyGround.Of(luna, look, null, before)!; Assert.NotSame(before, after); var (direction, radius) = Assert.Single(after.ChangesSince(before)!); Assert.Equal(crater.BodyFixedDirection, direction); Assert.Equal(3000, radius);
+        Assert.Equal(luna.SurfaceRadiusAt(direction), luna.Radius + after.Sample(direction, 0).Height, 6); Assert.True(after.Sample(direction, 0).Height < before.Sample(direction, 0).Height - 300);
+    }
+
+    // ---- plants and stones ----------------------------------------------
+
+    [Fact]
+    public void PadAndRoadsAreClearAndTheForestReturnsOutside()
+    {
+        foreach (var (x, z) in new[] { (0.0, 0.0), (0, -300), (70, -500), (-600, -1080), (-400, -600) }) Assert.Equal((0, 0), LaunchSiteClearing.At(x, z));
+        Assert.Equal((1, 1), LaunchSiteClearing.At(3000, 2500)); var (wild, planted) = LaunchSiteClearing.At(700, 100); Assert.Equal(1, wild); Assert.InRange(planted, .1, .9);
+    }
+
+    [Fact]
+    public void NothingGrowsOnTheLaunchSite()
+    {
+        var site = World.LaunchSites[0]; var shape = Shape(site.Body, World); Vec3d up = site.BodyFixedDirection; var (east, south) = LaunchComplexVisuals.Horizon(up); var patch = new ScatterPatchData(); var ids = new List<LodPatchId>(); int trees = 0, grass = 0;
+        foreach (var layer in ScatterLayer.All)
+        {
+            ids.Clear(); ScatterPatchData.Near(layer, shape.Radius, shape.Radius, up * shape.Radius, layer.Index == 0 ? 2500 : 700, ids);
+            foreach (var id in ids)
+            {
+                patch.Build(layer, shape, Look(site.Body), id); trees += patch.Counts[(int)ScatterKind.Broadleaf]; grass += patch.Counts[(int)ScatterKind.Grass];
+                for (int i = 0; i < patch.Total; i++)
+                {
+                    var t = patch.Things[i].Offset; Vec3d at = patch.Origin + new Vec3d(t.X, t.Y, t.Z) - up * shape.Radius;
+                    // Small things read the clearing off a grid of about 5 m, so they may enter the 14 m margin, but never come near the paving.
+                    Assert.True(LaunchSiteClearing.At(Vec3d.Dot(at, east), Vec3d.Dot(at, south)).Wild > (layer.Exact ? .99 : .4), $"{layer.Index} at {Vec3d.Dot(at, east):0}, {Vec3d.Dot(at, south):0}");
+                }
+            }
+        }
+        Assert.True(trees > 200, $"{trees} trees"); Assert.True(grass > 1000, $"{grass} tufts");
+    }
+
+    [Theory]
+    [InlineData("Terra")]
+    [InlineData("Luna")]
+    [InlineData("Rust")]
+    public void APatchAlwaysHoldsTheSameThingsStandingOnTheGround(string name)
+    {
+        var shape = Shape(name); double sea = shape.OceanLevel ?? double.NegativeInfinity; int found = 0;
+        foreach (var layer in ScatterLayer.All) foreach (var direction in Directions(40))
+        {
+            var ids = new List<LodPatchId>(); ScatterPatchData.Near(layer, shape.Radius, shape.Radius, direction * shape.Radius, 1, ids); var id = ids[0]; ScatterPatchData first = new(), second = new(); first.Build(layer, shape, Look(name), id);
+            second.Build(layer, shape, Look(name), id with { X = id.X ^ 1 }); second.Build(layer, shape, Look(name), id); Assert.Equal(first.Total, second.Total); Assert.Equal(first.Things[..first.Total], second.Things[..second.Total]); found += first.Total;
+            for (int kind = 0, at = 0; kind < first.Counts.Length; at += first.Counts[kind++]) for (int i = at + 1; i < at + first.Counts[kind]; i++) Assert.True(first.Things[i - 1].Rank <= first.Things[i].Rank);
+            for (int i = 0; i < first.Total; i++)
+            {
+                var thing = first.Things[i]; Vec3d place = first.Origin + new Vec3d(thing.Offset.X, thing.Offset.Y, thing.Offset.Z); double height = shape.Ground!.Sample(place.Normalized(), 0).Height;
+                Assert.True(height > sea); Assert.InRange(place.Length - shape.Radius - height, -4 - thing.Size, layer.Exact ? .1 : 6); Assert.True(thing.Offset.Length() <= first.Bound);
+            }
+        }
+        Assert.True(found > 100, $"{found}");
+    }
+
+    [Theory]
+    [InlineData(600000)]
+    [InlineData(12000)]
+    public void PatchesReachAsFarAsAsked(double radius)
+    {
+        var random = new Random(4); var ids = new List<LodPatchId>();
+        foreach (var layer in ScatterLayer.All) foreach (var up in Directions(12))
+        {
+            ids.Clear(); ScatterPatchData.Near(layer, radius, radius, up * (radius + 20), layer.Reach, ids); Assert.Equal(ids.Count, ids.Distinct().Count()); Assert.All(ids, id => Assert.Equal(layer.Depth(radius), id.Depth)); double edge = TerrainTile.EdgeMeters(radius, layer.Depth(radius));
+            Assert.InRange(ids.Count, 1, (int)(Math.PI * Math.Pow(layer.Reach / edge * 1.6 + 2, 2) * 2.2) + 8);
+            for (int i = 0; i < 40; i++)
+            {
+                Vec3d side = Vec3d.Cross(up, new(random.NextDouble() - .5, random.NextDouble() - .5, random.NextDouble() - .5)).Normalized(); double angle = layer.Reach * .98 / radius * random.NextDouble(); Vec3d at = up * Math.Cos(angle) + side * Math.Sin(angle); if ((at * radius - up * (radius + 20)).Length > layer.Reach) continue;
+                var home = new List<LodPatchId>(); ScatterPatchData.Near(layer, radius, radius, at * radius, .01, home); Assert.Contains(home, ids.Contains);
+            }
+        }
+    }
+
+    [Fact]
+    public void EveryShapeIsClosedOverItsOwnPointsAndFitsItsUnit()
+    {
+        var (vertices, indices, near, far) = ScatterMeshes.Create(); int points = vertices.Length / ScatterMeshes.FloatsPerVertex; Assert.All(vertices, v => Assert.True(float.IsFinite(v)));
+        foreach (var shape in near.Concat(far))
+        {
+            Assert.True(shape.IndexCount > 0 && shape.IndexCount % 3 == 0);
+            for (int i = 0; i < shape.IndexCount; i++)
+            {
+                int v = shape.BaseVertex + indices[shape.FirstIndex + i]; Assert.InRange(v, shape.BaseVertex, points - 1); int at = v * ScatterMeshes.FloatsPerVertex;
+                Assert.InRange(new Vector3(vertices[at], vertices[at + 1], vertices[at + 2]).Length(), 0, 1.5f); Assert.Equal(1, new Vector3(vertices[at + 3], vertices[at + 4], vertices[at + 5]).Length(), 3);
+            }
+        }
+        for (int kind = 0; kind < near.Length; kind++) Assert.True(far[kind].IndexCount <= near[kind].IndexCount);
+    }
+
+    // ---- light ----------------------------------------------------------
+
+    [Fact]
+    public void ShadowMapsGrowWithAltitudeAndTheFinestCoversALanding()
+    {
+        Assert.Equal(0, SceneRenderer.ReliefExponent(2)); int last = 0; for (double h = 1; h < 1e6; h *= 1.2) { int now = SceneRenderer.ReliefExponent(h); Assert.InRange(now, last, last + 1); last = now; }
+        for (int i = 0; i < 8; i++) Assert.Equal(4, SceneRenderer.ReliefWidth(i + 1) / SceneRenderer.ReliefWidth(i), 9);
+    }
+
+    [Fact]
+    public void MoonlightGrowsWithSizeAndPhaseButNeverTurnsNightIntoDay()
+    {
+        Assert.Equal(0, SceneRenderer.Moonlight(.02, -1)); Assert.True(SceneRenderer.Moonlight(.02, 1) > 1.8 * SceneRenderer.Moonlight(.02, 0)); Assert.True(SceneRenderer.Moonlight(.05, 1) > SceneRenderer.Moonlight(.02, 1)); Assert.InRange(SceneRenderer.Moonlight(1, 1), 0, .05);
+    }
+
+    [Fact]
+    public void SunsetDepthReddensALowSunAndLeavesNoonAlone()
+    {
+        var air = Look("Terra").Atmosphere!; Assert.True(air.SunsetDepth > 0); var plain = AtmosphereMedium.From(air with { SunsetDepth = 0 }, 600000); var deep = AtmosphereMedium.From(air, 600000);
+        double[] Seen(AtmosphereMedium m, double mu) => AtmosphereTables.IntegrateTransmittance(m, m.GroundRadius, mu, 64);
+        for (int c = 0; c < 3; c++) Assert.Equal(Seen(plain, 1)[c], Seen(deep, 1)[c], 3); double Red(AtmosphereMedium m) => Seen(m, .03)[0] / Math.Max(1e-12, Seen(m, .03)[2]); Assert.True(Red(deep) > 3 * Red(plain));
+    }
+
+    // ---- launch site ----------------------------------------------------
+
+    [Fact]
+    public void CuttingASiteIntoPiecesKeepsEveryTriangle()
+    {
+        var random = new Random(9); var points = Enumerable.Range(0, 900).Select(_ => new Vector3(random.NextSingle(), random.NextSingle(), random.NextSingle())).ToArray(); var indices = Enumerable.Range(0, 3000).Select(_ => (uint)random.Next(900)).ToArray();
+        var model = new PartModel([new(new(points, points, [.. points.Select(p => new Vector2(p.X, p.Y))], indices), default!)], []); var pieces = LaunchComplexVisuals.InPieces(model, 700); Assert.True(pieces.Sections.Count >= 5);
+        Assert.All(pieces.Sections, s => Assert.InRange(s.Mesh.Indices.Length, 3, 700)); Assert.Equal(indices.Select(i => points[i]), pieces.Sections.SelectMany(s => s.Mesh.Indices.Select(i => s.Mesh.Positions[i])));
+    }
+}

@@ -107,8 +107,12 @@ public sealed partial class SceneRenderer
     }
     private unsafe void DrawScatter(ShaderProgram program, int first, int count)
     {
-        if (count <= 0) return; program.Set("uFirstBatch", first); program.Use(); _gl.BindVertexArray(_scatterVao); _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 6, _things); _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 7, _batchBuffer); _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _scatterCommandBuffer);
-        _gl.MultiDrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedShort, (void*)(first * sizeof(IndirectCommand)), (uint)count, 0); _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0); _drawCalls++; for (int i = first; i < first + count; i++) _triangles += (int)(_scatterCommands[i].Count / 3 * _scatterCommands[i].Instances);
+        if (count <= 0) return; program.Use(); _gl.BindVertexArray(_scatterVao); _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 6, _things); _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 7, _batchBuffer); _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, _scatterCommandBuffer);
+        for (int done = 0; done < count; done += MostDrawsAtOnce)
+        {
+            program.Set("uFirstBatch", first + done); _gl.MultiDrawElementsIndirect(PrimitiveType.Triangles, DrawElementsType.UnsignedShort, (void*)((first + done) * sizeof(IndirectCommand)), (uint)Math.Min(MostDrawsAtOnce, count - done), 0); _drawCalls++;
+        }
+        _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0); for (int i = first; i < first + count; i++) _triangles += (int)(_scatterCommands[i].Count / 3 * _scatterCommands[i].Instances);
     }
 
     private void RenderScatter()

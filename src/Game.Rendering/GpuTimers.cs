@@ -24,6 +24,8 @@ internal sealed class GpuTimers(GL gl) : IDisposable
         foreach (var pass in _passes)
         {
             if (!pass.Pending[_frame]) { pass.Milliseconds *= .8; continue; }
+            // Never wait: after a driver reset the answer does not come, and the game would stand still for it.
+            gl.GetQueryObject(pass.Queries[_frame], QueryObjectParameterName.ResultAvailable, out int ready); if (ready == 0) continue;
             gl.GetQueryObject(pass.Queries[_frame], QueryObjectParameterName.Result, out ulong nanoseconds);
             double ms = nanoseconds / 1e6; sum += ms; pass.Milliseconds = pass.Seen ? pass.Milliseconds * .8 + ms * .2 : ms; pass.Seen = true; pass.Pending[_frame] = false;
         }
