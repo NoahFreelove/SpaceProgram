@@ -234,7 +234,7 @@ public sealed partial class EventScenario
         ["spawnImpactor"] = "name target massKg radiusMeters approachSpeed impactLatitude impactLongitude startAltitude dragArea entryAngleDegrees headingDegrees",
         ["spawnIntruder"] = "name parent mu radiusMeters position velocity encounter mode bodies options resolution blackHole",
         ["promoteNBody"] = "bodies options resolution",
-        ["disrupt"] = "target fragments debrisParticles seed bandHalfWidthFraction",
+        ["disrupt"] = "target fragments debrisParticles seed bandHalfWidthFraction settled",
         ["addCrater"] = "target direction radiusMeters depthMeters rimHeightMeters impactor",
         ["nudgeBody"] = "target deltaV",
         ["setAtmosphere"] = "target atmosphere",

@@ -176,7 +176,8 @@ public sealed partial class ScenarioEventController
     {
         var target = _system[EventScenario.Text(effect, "target")];
         if (target.Parent is null) throw new InvalidOperationException("Root cannot be disrupted.");
-        var plan = DisruptionPlanner.PlanRing(target, checked((int)EventScenario.Number(effect, "debrisParticles")), Seed(effect, eventId), EventScenario.Number(effect, "bandHalfWidthFraction", .3), _clock.CurrentSeconds);
+        var plan = DisruptionPlanner.PlanRing(target, checked((int)EventScenario.Number(effect, "debrisParticles")), Seed(effect, eventId), EventScenario.Number(effect, "bandHalfWidthFraction", .3), _clock.CurrentSeconds,
+            effect.TryGetProperty("settled", out var settled) && settled.GetBoolean());
         var source = target.ParentRelativeState(_clock.CurrentSeconds);
         var fragments = effect.GetProperty("fragments");
         int count = fragments.ValueKind == JsonValueKind.Array ? fragments.GetArrayLength() : fragments.GetInt32();

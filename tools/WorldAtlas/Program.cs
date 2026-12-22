@@ -12,6 +12,7 @@ using Game.Client.Capture;
 using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Core.World;
+using Game.Craft;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var content = ContentDatabase.LoadDefault();
@@ -31,11 +32,97 @@ switch (args.FirstOrDefault())
     case "lod": Atlas.Lod(system[args[1]], Arg(2, 5), Arg(3, -30)); break;
     // check                                             validator findings, physical data and transfer costs
     case "check": Atlas.Check(world, system); break;
-    default: Console.WriteLine("map | area | bench | stats | lod | check"); break;
+    // events <set> [days] [flag@day ...]                play an event set headlessly and report what it did
+    case "events": Atlas.Events(system, content.Get<WorldEventSet>("events", args[1]), Arg(2, 1000), args.Skip(3).ToArray()); break;
+    // dates <set> <days> [count]                       the same set begun on different dates: does it always finish?
+    case "dates": Atlas.Dates(world, content.Get<WorldEventSet>("events", args[1]), Arg(2, 100), (int)Arg(3, 40)); break;
+    // flight <set> <days>                               a craft in orbit through a set: news heard and cost per frame
+    case "flight": Atlas.Flight(content, world, args[1], Arg(2, 100), args.Skip(3).ToArray()); break;
+    // site <lat> <lon> [day]                            ground and sun at a spot on Terra
+    case "site": Atlas.Site(system["Terra"], Arg(1, 0), Arg(2, 0), Arg(3, 0)); break;
+    default: Console.WriteLine("map | area | bench | stats | lod | check | events | dates | flight | site"); break;
 }
 
 internal static class Atlas
 {
+    private const double Day = 21600;
+    internal static void Site(CelestialBody body, double latitude, double longitude, double day)
+    {
+        Vec3d spot = Geography.Direction(latitude, longitude);
+        Console.WriteLine($"ground {body.SurfaceRadiusAt(spot) - body.Radius:F0} m, bare rock {body.Terrain!.Value.HeightAt(spot):F0} m, slope {Ground.SlopeDegrees(body, spot):F1} deg");
+        for (int i = 0; i < 24; i++) { double t = (day + i / 24.0) * Day; Console.Write($"{day + i / 24.0:F2}:{SunElevation(body, spot, t):F0} "); }
+        Console.WriteLine();
+    }
+    internal static void Dates(WorldDefinition world, WorldEventSet set, double days, int count)
+    {
+        var outcomes = new string[count];
+        Parallel.For(0, count, i =>
+        {
+            var system = world.Build(); var clock = new SimClock(.02); var vessels = new SimulationModeController(clock); var bodies = new BodyStateController(system, clock, vessels, 0x14);
+            double start = i * 37.31 * Day; while (clock.CurrentSeconds < start) vessels.Advance(Math.Min(1000000, (long)((start - clock.CurrentSeconds) * 50) + 1));
+            var events = bodies.AddEvents(set.Build(system, start)); double end = start + days * Day;
+            try { while (clock.CurrentSeconds < end) vessels.Advance(1000000); } catch (InvalidOperationException ex) { outcomes[i] = ex.Message; return; }
+            outcomes[i] = string.Join(" ", events.States.GroupBy(e => e.Phase).Select(g => $"{g.Key}:{(g.Key is ScenarioEventPhase.Resolved ? g.Count().ToString() : string.Join(',', g.Select(e => $"{e.Id}({e.Detail})")))}"));
+        });
+        foreach (var g in outcomes.Select((o, i) => (o, i)).GroupBy(o => o.o)) Console.WriteLine($"{g.Count()} of {count}: {g.Key}  [starts {string.Join(',', g.Take(6).Select(o => (o.i * 37.31).ToString("F0")))}]");
+    }
+    internal static void Flight(ContentDatabase content, WorldDefinition world, string set, double days, string[] flags)
+    {
+        var session = new FlightSession(content, world, new Game.Core.Vehicles.PartCatalog(content).Assemble(PartSize.S, "starter", 2, true), LaunchKind.Orbit);
+        session.EventRaised += e => { if (e.Kind is FlightEventKind.WorldEvent or FlightEventKind.BodyImpact) Console.WriteLine($"  day {e.TimeSeconds / Day,8:F2} [{e.Kind}] {e.Message}"); };
+        session.AddEvents(set); foreach (string flag in flags) session.RaiseStoryFlag(flag);
+        string Stage() => $"{session.Bodies.NBodyWindows.Count} windows, {session.Bodies.DebrisFields.Sum(f => f.Particles.Count)} debris, craft {session.Vessel.Mode} round {session.Vessel.Parent.Name}";
+        string stage = ""; var costs = new List<double>(); long from = 0; double end = days * Day;
+        void Close() { if (costs.Count > 0) { costs.Sort(); Console.WriteLine($"  {stage}: {session.Clock.TickCount - from} ticks in {costs.Count} frames, median {costs[costs.Count / 2]:F3} ms, 99% {costs[costs.Count * 99 / 100]:F2} ms, worst {costs[^1]:F1} ms"); } }
+        while (session.Clock.CurrentSeconds < end)
+        {
+            if (Stage() is var now && now != stage) { Close(); stage = now; costs.Clear(); from = session.Clock.TickCount; }
+            if (costs.Count % 60 == 0) session.RequestedWarp = costs.Count / 60 % 2 == 1 && session.Bodies.NBodyWindows.Count == 0 && costs.Count < 300 ? 1 : 1000000;
+            long at = Stopwatch.GetTimestamp(); session.Tick(); costs.Add(Stopwatch.GetElapsedTime(at).TotalMilliseconds);
+        }
+        Close();
+    }
+    private static double SunElevation(CelestialBody body, Vec3d spot, double t) =>
+        Math.Asin(Vec3d.Dot(body.Rotation!.Value.ToParentRelative(spot, t), -body.AbsolutePosition(t).Normalized())) * 180 / Math.PI;
+
+    internal static void Events(StarSystem system, WorldEventSet set, double days, string[] flags)
+    {
+        set.Validate();
+        var clock = new SimClock(.02); var vessels = new SimulationModeController(clock); var bodies = new BodyStateController(system, clock, vessels, 0x14);
+        var events = bodies.AddEvents(set.Build(system)); var before = system.Bodies.ToDictionary(b => b.Name, b => (b.Orbit, Craters: b.Craters.Count));
+        var raise = flags.Select(f => f.Split('@')).Select(f => (Flag: f[0], Tick: (long)(double.Parse(f[1]) * Day * 50))).OrderBy(f => f.Tick).ToList();
+        string Date(long tick) => $"day {tick / 50.0 / Day,8:F2}"; Vec3d cape = Geography.Direction(0, 136.6);
+        events.StateChanged += e =>
+        {
+            Console.WriteLine($"{Date(clock.TickCount)}  {e.Id,-22} {e.Phase} {e.Rule} {e.Detail}");
+            if (set.Headlines?.GetValueOrDefault(e.Id) is { } headline && e.Phase is ScenarioEventPhase.Resolved) Console.WriteLine($"              \"{headline.Text}\"");
+        };
+        vessels.Touchdown += hit =>
+        {
+            var (lat, lon) = Geography.FromDirection(hit.Vessel.LandedBodyFixedPosition); var body = hit.Vessel.Parent;
+            Console.WriteLine($"{Date(clock.TickCount)}  {hit.Vessel.Name} strikes {body.Name} at {hit.TouchdownSpeed:F0} m/s, lat {lat:F1} lon {lon:F1}, {(hit.Vessel.LandedBodyFixedPosition.Normalized() - cape).Length * 600:F0} km from the Cape{(body.Name != "Terra" ? $", {Math.Acos(-Vec3d.Dot(body.Rotation!.Value.ToBodyFixed(body.ParentRelativeState(clock.CurrentSeconds).Position, clock.CurrentSeconds).Normalized(), hit.Vessel.LandedBodyFixedPosition.Normalized())) * 180 / Math.PI:F0} deg from facing {body.Parent!.Name}" : $", sun there at the Cape {SunElevation(body, cape, clock.CurrentSeconds):F0} deg")}");
+        };
+        long end = (long)(days * Day * 50), steps = 0; var cpu = Stopwatch.StartNew(); double worst = 0, windowMs = 0; long windowTicks = 0;
+        while (clock.TickCount < end)
+        {
+            while (raise.Count > 0 && raise[0].Tick <= clock.TickCount) { Console.WriteLine($"{Date(clock.TickCount)}  flag {raise[0].Flag}"); events.SetFlag(raise[0].Flag); raise.RemoveAt(0); }
+            long wanted = Math.Min(1000000, (raise.Count > 0 ? raise[0].Tick : end) - clock.TickCount); bool window = bodies.NBodyWindows.Count > 0; double at = cpu.Elapsed.TotalMilliseconds;
+            long done = vessels.Advance(wanted); double ms = cpu.Elapsed.TotalMilliseconds - at; worst = Math.Max(worst, ms); steps++;
+            if (window) { windowMs += ms; windowTicks += done; }
+        }
+        Console.WriteLine($"{days:F0} days in {cpu.Elapsed.TotalMilliseconds:F0} ms, {steps} advances, worst {worst:F1} ms; n-body {windowTicks / 50} s took {windowMs:F0} ms");
+        foreach (var body in system.Bodies)
+        {
+            if (!before.Remove(body.Name, out var old)) { var o = body.Orbit!.Value; Console.WriteLine($"  new {body.Name,-14} round {body.Parent!.Name}: a {o.SemiMajorAxis / 1e6:N0} Mm e {o.Eccentricity:F3} R {body.Radius / 1000:F0} km SOI {body.SoiRadius / 1e6:F1} Mm"); continue; }
+            if (body.Orbit is { } now && now != old.Orbit) Console.WriteLine($"  {body.Name,-10} a {old.Orbit!.Value.SemiMajorAxis / 1e6:N2} -> {now.SemiMajorAxis / 1e6:N2} Mm, e {old.Orbit.Value.Eccentricity:F4} -> {now.Eccentricity:F4}, i {old.Orbit.Value.Inclination * 180 / Math.PI:F2} -> {now.Inclination * 180 / Math.PI:F2}, year {now.Period / old.Orbit.Value.Period - 1:P2}");
+            foreach (var c in body.Craters.Skip(old.Craters)) { var (lat, lon) = Geography.FromDirection(c.BodyFixedDirection); Console.WriteLine($"  crater on {body.Name}: {c.RadiusMeters:F0} m radius, {c.DepthMeters:F0} m deep at lat {lat:F1} lon {lon:F1}"); }
+        }
+        foreach (string gone in before.Keys) Console.WriteLine($"  {gone} no longer exists");
+        foreach (var field in bodies.DebrisFields) { var r = field.Particles.Select(p => p.Orbit.SemiMajorAxis / 1e6).Order().ToArray(); Console.WriteLine($"  ring round {field.Parent.Name}: {r.Length} pieces, {r[0]:F1} to {r[^1]:F1} Mm, {field.Particles.Count(p => p.Mode == DebrisMode.Physics)} in physics"); }
+        string save = SaveGame.Save(system, clock, vessels, bodies); var loaded = SaveGame.Load(save);
+        Console.WriteLine($"  save {save.Length / 1024} KB, round trip {(SaveGame.Save(loaded.System, loaded.Clock, loaded.Controller, loaded.BodyController) == save ? "exact" : "DIFFERS")}, {vessels.Vessels.Count} vessels left");
+    }
+
     /// <summary>Follows an approach at 60 frames a second and times what the planet renderer would do on the CPU.</summary>
     internal static void Lod(CelestialBody body, double latitude, double longitude)
     {

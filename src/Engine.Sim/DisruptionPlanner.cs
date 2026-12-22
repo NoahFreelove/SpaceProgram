@@ -367,7 +367,18 @@ public static class DisruptionPlanner
     /// </exception>
     public static DisruptionPlan PlanRing(
         CelestialBody target, int particleCount, ulong seed,
-        double bandHalfWidthFraction, double timeSeconds)
+        double bandHalfWidthFraction, double timeSeconds) =>
+        PlanRing(target, particleCount, seed, bandHalfWidthFraction, timeSeconds, settled: false);
+
+    /// <summary>As above; with <paramref name="settled"/> the band is centred on the circular orbit that has the
+    /// target's angular momentum instead of on its distance at this moment, and the particles are tilted evenly
+    /// about the target's own orbital plane instead of within a band of node longitudes. For a round, level
+    /// orbit the two are much the same. A moon knocked onto an eccentric, tilted one is almost never at the
+    /// distance or in the band its debris must settle to, and then no positive masses conserve its angular
+    /// momentum.</summary>
+    public static DisruptionPlan PlanRing(
+        CelestialBody target, int particleCount, ulong seed,
+        double bandHalfWidthFraction, double timeSeconds, bool settled)
     {
         ArgumentNullException.ThrowIfNull(target);
         if (particleCount < MinimumParticleCount)
@@ -416,8 +427,8 @@ public static class DisruptionPlanner
         };
 
         OrbitalState targetState = OrbitalMechanics.ToStateVectors(canonicalTargetOrbit, timeSeconds);
-        double r = targetState.Position.Length;
         Vec3d angularMomentum = massTotal * Vec3d.Cross(targetState.Position, targetState.Velocity);
+        double r = settled ? Vec3d.Cross(targetState.Position, targetState.Velocity).LengthSquared / parentMu : targetState.Position.Length;
 
         double bandLow = r * (1.0 - bandHalfWidthFraction);
         double bandHigh = r * (1.0 + bandHalfWidthFraction);
@@ -461,6 +472,7 @@ public static class DisruptionPlanner
         var rng = new SplitMix64(seed);
         var orbits = new List<OrbitalElements>(particleCount);
         var ells = new List<Vec3d>(particleCount);
+        QuatD ownPlane = QuatD.FromToRotation(Vec3d.UnitY, angularMomentum.Normalized());
         for (int i = 0; i < particleCount; i++)
         {
             double periapsis = rng.NextInRange(bandLow, bandHigh);
@@ -469,8 +481,8 @@ public static class DisruptionPlanner
                 (periapsis, apoapsis) = (apoapsis, periapsis);
             double semiMajorAxis = (periapsis + apoapsis) / 2.0;
             double eccentricity = (apoapsis - periapsis) / (apoapsis + periapsis);
-            double inclination = rng.NextInRange(inclLow, inclHigh);
-            double raan = inclinationTouchesDegeneratePole
+            double inclination = settled ? rng.NextInRange(0.0, deltaIncl) : rng.NextInRange(inclLow, inclHigh);
+            double raan = settled || inclinationTouchesDegeneratePole
                 ? rng.NextInRange(0.0, twoPi)
                 : NormalizeAngleToTwoPi(rng.NextInRange(raanLow, raanHigh));
             double argPe = rng.NextInRange(0.0, 2.0 * Math.PI);
@@ -479,6 +491,11 @@ public static class DisruptionPlanner
             var elements = new OrbitalElements(
                 semiMajorAxis, eccentricity, inclination, raan, argPe, meanAnomaly,
                 timeSeconds, parentMu);
+            if (settled)
+            {
+                OrbitalState level = OrbitalMechanics.ToStateVectors(elements, timeSeconds);
+                elements = OrbitalMechanics.FromStateVectors(ownPlane.Rotate(level.Position), ownPlane.Rotate(level.Velocity), parentMu, timeSeconds);
+            }
             orbits.Add(elements);
 
             OrbitalState state = OrbitalMechanics.ToStateVectors(elements, timeSeconds);

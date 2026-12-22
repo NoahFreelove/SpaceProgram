@@ -101,6 +101,7 @@ public sealed partial class FlightSession
 
     private void Attach()
     {
+        ListenForWorldEvents();
         Controller.Touchdown += e =>
         {
             var craft = _crafts.FirstOrDefault(c => c.VesselName == e.Vessel.Name);
@@ -130,6 +131,7 @@ public sealed partial class FlightSession
         string body = Vessel.Parent.Name;
         AppliedWarp = Advance();
         if (Vessel.Parent.Name != body) Raise(FlightEventKind.BodyChanged, Active.VesselName, $"Entered the influence of {Vessel.Parent.Name}");
+        ReportWorldEvents();
         UpdateTelemetry();
         return AppliedWarp;
     }
@@ -175,7 +177,7 @@ public sealed partial class FlightSession
     private void TryReturnToRails()
     {
         try { Controller.SetAttitude(Vessel, Vessel.Orientation, Vec3d.Zero); Vessel.ControlTorque = Vec3d.Zero; Controller.SwitchToRails(Vessel); }
-        catch (InvalidOperationException) { RequestedWarp = Math.Min(RequestedWarp, PhysicsWarpLimit); }
+        catch (InvalidOperationException) { RequestedWarp = Math.Min(RequestedWarp, Bodies.NBodyWindows.Count > 0 ? SimulationModeController.MaxPhysicsWarpFactor : PhysicsWarpLimit); }
     }
 
     private bool CanLiftOff()

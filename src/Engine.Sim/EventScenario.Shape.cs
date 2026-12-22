@@ -78,6 +78,7 @@ public sealed partial class EventScenario
         if (node.TryGetProperty("removeDebrisFields", out var fields) && (fields.ValueKind != JsonValueKind.Array || fields.GetArrayLength() > 32 || fields.EnumerateArray().Any(v => v.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(v.GetString())))) Fail("removeDebrisFields must list at most 32 field names.");
         if (type == "disrupt")
         {
+            if (node.TryGetProperty("settled", out var settled) && settled.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) Fail("settled must be boolean.");
             Num(node, "debrisParticles", 4, BodyStateController.MaxDebrisParticles, true);
             if (node.TryGetProperty("bandHalfWidthFraction", out _)) Num(node, "bandHalfWidthFraction", double.Epsilon, 1 - 1e-15);
             if (!node.TryGetProperty("fragments", out var fragments)) return;
