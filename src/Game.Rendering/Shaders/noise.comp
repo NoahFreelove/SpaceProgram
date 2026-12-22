@@ -1,0 +1,70 @@
+#include "common.glsl"
+// Builds the tiling 3D noise volumes once at start-up. MODE picks which one.
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 8) in;
+#if MODE == 2
+layout(rgba8, binding = 0) writeonly uniform image3D uTarget;
+#else
+layout(rgba16f, binding = 0) writeonly uniform image3D uTarget;
+#endif
+
+vec3 cellHash(ivec3 p, int period, int salt) { return hash3(((p % period) + period) % period + ivec3(salt * 131, salt * 57, salt * 211)); }
+
+float gradientAt(ivec3 cell, vec3 f, int period, int salt) { return dot(normalize(cellHash(cell, period, salt) * 2.0 - 1.0 + 1e-4), f); }
+float perlin(vec3 p, int period, int salt) {
+    p *= float(period); ivec3 i = ivec3(floor(p)); vec3 f = fract(p), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float r[8]; for (int k = 0; k < 8; k++) { ivec3 o = ivec3(k & 1, (k >> 1) & 1, k >> 2); r[k] = gradientAt(i + o, f - vec3(o), period, salt); }
+    return mix(mix(mix(r[0], r[1], u.x), mix(r[2], r[3], u.x), u.y), mix(mix(r[4], r[5], u.x), mix(r[6], r[7], u.x), u.y), u.z) * 1.5;
+}
+float worley(vec3 p, int period, int salt) {
+    p *= float(period); ivec3 i = ivec3(floor(p)); vec3 f = fract(p); float best = 9.0;
+    for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        ivec3 o = ivec3(x, y, z); vec3 d = vec3(o) + cellHash(i + o, period, salt) - f; best = min(best, dot(d, d));
+    }
+    return sqrt(best);
+}
+
+// Rock and soil: billowed fractal with a hint of cells, roughly -1..1.
+float ground(vec3 p) {
+    float sum = 0.0, a = 0.5; int period = 6;
+    for (int i = 0; i < 4; i++) { float n = perlin(p, period, i); sum += a * mix(n, 1.0 - 2.0 * abs(n), 0.35); a *= 0.62; period *= 2; }
+    float pebble = worley(p, 26, 9), stone = worley(p, 13, 11);
+    return sum + 0.28 * (worley(p, 9, 7) - 0.5) - 0.05 + 0.20 * smoothstep(0.42, 0.10, pebble) * step(0.1, sum) + 0.26 * smoothstep(0.30, 0.12, stone);
+}
+
+// Spheres of influence cut by the surface give round craters at any orientation.
+float craters(vec3 p) {
+    float height = 0.0;
+    for (int layer = 0; layer < 3; layer++) {
+        int period = 4 << layer; vec3 q = p * float(period); ivec3 i = ivec3(floor(q)); vec3 f = fract(q); float scale = 1.0 / float(period);
+        for (int z = -1; z <= 1; z++) for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            ivec3 o = ivec3(x, y, z); vec3 h = cellHash(i + o, period, 20 + layer), g = cellHash(i + o, period, 40 + layer);
+            float radius = mix(0.14, 0.46, g.x * g.x), d = length(vec3(o) + h - f) / radius; if (d > 2.2 || g.z < 0.25) continue;
+            float bowl = d < 1.0 ? mix(-1.0, 0.42, smoothstep(0.25, 1.0, d)) : 0.42 * exp(-(d - 1.0) * 3.8) * smoothstep(2.2, 1.6, d);
+            height += bowl * radius * scale * mix(0.35, 1.0, g.y);
+        }
+    }
+    return height * 8.0;
+}
+
+#if MODE == 0
+float field(vec3 p) { return ground(p); }
+#else
+float field(vec3 p) { return craters(p); }
+#endif
+
+void main() {
+    ivec3 cell = ivec3(gl_GlobalInvocationID); vec3 size = vec3(imageSize(uTarget)), p = (vec3(cell) + 0.5) / size;
+#if MODE == 2
+    float base = 0.0, a = 0.5; int period = 4;
+    for (int i = 0; i < 4; i++) { base += a * perlin(p, period, 60 + i); a *= 0.5; period *= 2; }
+    float w0 = 1.0 - worley(p, 5, 70), w1 = 1.0 - worley(p, 10, 71), w2 = 1.0 - worley(p, 20, 72), w3 = 1.0 - worley(p, 40, 73);
+    float cells = saturate(w0 * 0.625 + w1 * 0.25 + w2 * 0.125);
+    float blend = saturate(remap(base * 0.75 + 0.5, -(1.0 - cells) * 0.9, 1.0, 0.0, 1.0));
+    imageStore(uTarget, cell, vec4(blend, saturate(w1 * 0.625 + w2 * 0.25 + w3 * 0.125), saturate(w2 * 0.7 + w3 * 0.3), saturate(base + 0.5)));
+#else
+    // Gradient is per tile, so a surface can turn it into a slope at any scale it samples at.
+    vec3 e = vec3(0.75 / size.x, 0.0, 0.0);
+    vec3 gradient = vec3(field(p + e.xyy) - field(p - e.xyy), field(p + e.yxy) - field(p - e.yxy), field(p + e.yyx) - field(p - e.yyx)) / (2.0 * e.x);
+    imageStore(uTarget, cell, vec4(gradient, field(p)));
+#endif
+}

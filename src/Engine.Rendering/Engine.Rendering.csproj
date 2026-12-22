@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../Engine.Core/Engine.Core.csproj" />
+    <!-- The game's renderer owns its own pipeline but shares Mesh and Texture2D. -->
+    <InternalsVisibleTo Include="Game.Rendering" />
   </ItemGroup>
 
   <ItemGroup>
