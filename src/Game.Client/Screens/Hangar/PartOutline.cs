@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
@@ -12,13 +13,15 @@ namespace Game.Client.Screens.Hangar;
 internal static class PartOutline
 {
     private const int Directions = 220;
-    private static readonly Dictionary<PartDefinition, Vec3d[]> Known = [];
+    private static readonly ConcurrentDictionary<PartDefinition, Vec3d[]> Known = new();
+
+    /// <summary>Works a part out ahead of time; going through its model takes longer than a frame should.</summary>
+    internal static void Prepare(PartDefinition part) => Known.GetOrAdd(part, Corners);
 
     /// <summary>Outline on the screen, in order; empty when part of it is behind the viewer.</summary>
     internal static Vector2[] Of(PlacedPart part, in HangarLens lens)
     {
-        if (!Known.TryGetValue(part.Part, out var corners)) Known[part.Part] = corners = Corners(part.Part);
-        var points = new Vector2[corners.Length];
+        var corners = Known.GetOrAdd(part.Part, Corners); var points = new Vector2[corners.Length];
         for (int i = 0; i < corners.Length; i++) if (!lens.TryProject(part.ToHall(corners[i]), out points[i])) return [];
         return Hull(points);
     }
@@ -29,7 +32,8 @@ internal static class PartOutline
         var vertices = PartModels.Create(part).Flatten(0).Sections.SelectMany(s => s.Mesh.Positions).ToArray(); var chosen = new HashSet<Vector3>();
         for (int i = 0; i < Directions; i++)
         {
-            float y = 1 - 2 * (i + .5f) / Directions, r = MathF.Sqrt(1 - y * y), a = i * 2.39996323f; var direction = new Vector3(MathF.Cos(a) * r, y, MathF.Sin(a) * r);
+            float y = 1 - 2 * (i + .5f) / Directions, r = MathF.Sqrt(1 - y * y), a = i * 2.39996323f;
+            var direction = new Vector3(MathF.Cos(a) * r, y, MathF.Sin(a) * r);
             float best = float.MinValue; Vector3 furthest = default;
             foreach (var v in vertices) { float d = Vector3.Dot(v, direction); if (d > best) { best = d; furthest = v; } }
             chosen.Add(furthest);

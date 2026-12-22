@@ -55,12 +55,15 @@ internal sealed partial class HangarScreen
 
     private static void Ring(Canvas canvas, in HangarLens lens, SnapPort port, Vector4 color, float strength, float weight)
     {
-        Span<Vector2> points = stackalloc Vector2[RingPoints]; Vec3d n = port.Outward, u = Vec3d.Cross(n, Math.Abs(n.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized(), v = Vec3d.Cross(n, u);
+        Span<Vector2> points = stackalloc Vector2[RingPoints];
+        Vec3d n = port.Outward, u = Vec3d.Cross(n, Math.Abs(n.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized(), v = Vec3d.Cross(n, u);
         for (int i = 0; i < RingPoints; i++)
         {
-            double a = i * Math.Tau / RingPoints; if (!lens.TryProject(port.Position + (u * Math.Cos(a) + v * Math.Sin(a)) * port.Radius, out points[i])) return;
+            double a = i * Math.Tau / RingPoints;
+            if (!lens.TryProject(port.Position + (u * Math.Cos(a) + v * Math.Sin(a)) * port.Radius, out points[i])) return;
         }
-        canvas.FillConvex(points, Theme.Color(color, strength * .16f)); canvas.Path(points, Theme.Color(color, strength * .22f), weight * 3.5f, true); canvas.Path(points, Theme.Color(color, strength), weight, true);
+        canvas.FillConvex(points, Theme.Color(color, strength * .16f)); canvas.Path(points, Theme.Color(color, strength * .22f), weight * 3.5f, true);
+        canvas.Path(points, Theme.Color(color, strength), weight, true);
     }
 
     /// <summary>A chevron just outside a joint, because a ring seen edge-on is only a line.</summary>
@@ -81,16 +84,19 @@ internal sealed partial class HangarScreen
         if (Bench.Snap.Refusal is { } why) { Tag(canvas, at, Fonts.Small.Wrap(why, 280), Theme.Danger, Icon.Warning); return; }
         if (Bench.Snap.Where is not { At: DesignSocket.Side, Parent: not null } where) return;
         if (Bench.Editor.Design.Find(where.Parent) is { } on && _services.Parts.Find(on.Part)?.Kind == PartKind.RadialDecoupler) return;
-        string text = string.Create(CultureInfo.InvariantCulture, $"{where.Angle:0}°, {where.Height:0.0#} m up{(where.Symmetry > 1 ? $", ×{where.Symmetry}" : "")}");
+        string text = string.Create(CultureInfo.InvariantCulture,
+            $"{where.Angle:0}°, {where.Height:0.0#} m up{(where.Symmetry > 1 ? $", ×{where.Symmetry}" : "")}");
         Tag(canvas, at, [text], Theme.Good, null);
     }
 
     private static void Tag(Canvas canvas, Vector2 pointer, IReadOnlyList<string> lines, Vector4 color, Icon? icon)
     {
-        float left = icon is null ? 10 : 30, width = lines.Max(l => Fonts.Small.Width(l)) + left + 10, height = lines.Count * 17 + 11; var min = pointer + new Vector2(20, 22); var screen = ImGui.GetIO().DisplaySize;
+        float left = icon is null ? 10 : 30, width = lines.Max(l => Fonts.Small.Width(l)) + left + 10, height = lines.Count * 17 + 11;
+        var min = pointer + new Vector2(20, 22); var screen = ImGui.GetIO().DisplaySize;
         if (min.X + width > screen.X - CraftPanel.Width - 20) min.X = pointer.X - width - 16;
         if (min.Y + height > screen.Y - 112) min.Y = pointer.Y - height - 16;
-        var max = min + new Vector2(width, height); canvas.Fill(min, max, Theme.Color(new Vector4(.03f, .046f, .075f, .94f)), 4); canvas.Outline(min, max, Theme.Color(color, .7f), 4);
+        var max = min + new Vector2(width, height); canvas.Fill(min, max, Theme.Color(new Vector4(.03f, .046f, .075f, .94f)), 4);
+        canvas.Outline(min, max, Theme.Color(color, .7f), 4);
         if (icon is { } symbol) Icons.Draw(canvas, symbol, min + new Vector2(16, height / 2), 7, Theme.Color(color), 1.4f);
         for (int i = 0; i < lines.Count; i++) canvas.Text(Fonts.Small, min + new Vector2(left, 14 + i * 17), lines[i], Theme.Color(Theme.Text), new(0, .5f));
     }
@@ -99,12 +105,18 @@ internal sealed partial class HangarScreen
     private void DrawName(Canvas canvas)
     {
         string? node = Bench.Hovered; if (_resting.Node != node) _resting = (node, _time);
-        if (node is null || _menu is not null || _time - _resting.Since < .25 || Bench.Editor.Design.Find(node) is not { } placed || _services.Parts.Find(placed.Part) is not { } part) return;
-        int more = Bench.Editor.Design.Branch(node).Count - 1; float opacity = (float)Math.Min(1, (_time - _resting.Since - .25) * 8); var at = _services.Ui.Pointer + new Vector2(20, 22);
-        string detail = PartFacts.KeyFigure(part) + (more > 0 ? $", carries {more} more" : ""); var size = new Vector2(Math.Max(Fonts.Strong.Width(part.Name), Fonts.Small.Width(detail)) + 22, 46);
+        if (node is null || _menu is not null || _time - _resting.Since < .25 || Bench.Editor.Design.Find(node) is not { } placed
+            || _services.Parts.Find(placed.Part) is not { } part)
+            return;
+        int more = Bench.Editor.Design.Branch(node).Count - 1;
+        float opacity = (float)Math.Min(1, (_time - _resting.Since - .25) * 8); var at = _services.Ui.Pointer + new Vector2(20, 22);
+        string detail = PartFacts.KeyFigure(part) + (more > 0 ? $", carries {more} more" : "");
+        var size = new Vector2(Math.Max(Fonts.Strong.Width(part.Name), Fonts.Small.Width(detail)) + 22, 46);
         if (at.X + size.X > _services.Ui.Size.X - CraftPanel.Width - 20) at.X -= size.X + 34;
-        canvas.Fill(at, at + size, Theme.Color(new Vector4(.03f, .046f, .075f, .9f), opacity), 4); canvas.Outline(at, at + size, Theme.Color(Theme.Line, opacity), 4);
-        canvas.Text(Fonts.Strong, at + new Vector2(11, 15), part.Name, Theme.Color(Theme.Text, opacity), new(0, .5f)); canvas.Text(Fonts.Small, at + new Vector2(11, 32), detail, Theme.Color(Theme.Dim, opacity), new(0, .5f));
+        canvas.Fill(at, at + size, Theme.Color(new Vector4(.03f, .046f, .075f, .9f), opacity), 4);
+        canvas.Outline(at, at + size, Theme.Color(Theme.Line, opacity), 4);
+        canvas.Text(Fonts.Strong, at + new Vector2(11, 15), part.Name, Theme.Color(Theme.Text, opacity), new(0, .5f));
+        canvas.Text(Fonts.Small, at + new Vector2(11, 32), detail, Theme.Color(Theme.Dim, opacity), new(0, .5f));
     }
 
     // ---- balance -----------------------------------------------------------------
@@ -114,7 +126,8 @@ internal sealed partial class HangarScreen
         if (!(ShowMass || ShowThrust || ShowPressure) || Bench.Editor.Stats is not { } stats) return;
         Vec3d lift = Vec3d.UnitY * Bench.Lift; float edge = float.MaxValue;
         // Labels stand clear of the craft on its right-hand side.
-        if (lens.TryProject(stats.CenterOfMass + lift, out var centre)) edge = centre.X + (float)((Bench.RadiusOfCraft + .35) * lens.UnitsPerMetre(stats.CenterOfMass + lift));
+        if (lens.TryProject(stats.CenterOfMass + lift, out var centre))
+            edge = centre.X + (float)((Bench.RadiusOfCraft + .35) * lens.UnitsPerMetre(stats.CenterOfMass + lift));
         void Label(Vector2 at, string text, Vector4 color)
         {
             float x = Math.Max(edge, at.X + 26); canvas.Line(at + new Vector2(13, 0), new(x - 6, at.Y), Theme.Color(color, .55f), 1.2f);
@@ -125,15 +138,21 @@ internal sealed partial class HangarScreen
             // Backwards along the push, the way the exhaust goes.
             if (lens.TryProject(thrust.At + lift - thrust.Push * Math.Max(.7, stats.HeightMeters * .07), out var to))
             {
-                canvas.Line(from, to, Theme.Color(new Vector4(.03f, .04f, .06f, .8f)), 5); canvas.Line(from, to, Theme.Color(new Vector4(.93f, .42f, .95f, 1)), 2.5f);
-                var way = Vector2.Normalize(to - from); var side = new Vector2(-way.Y, way.X); canvas.Triangle(to + way * 9, to + side * 6, to - side * 6, Theme.Color(new Vector4(.93f, .42f, .95f, 1)));
+                canvas.Line(from, to, Theme.Color(new Vector4(.03f, .04f, .06f, .8f)), 5);
+                canvas.Line(from, to, Theme.Color(new Vector4(.93f, .42f, .95f, 1)), 2.5f);
+                var way = Vector2.Normalize(to - from); var side = new Vector2(-way.Y, way.X);
+                canvas.Triangle(to + way * 9, to + side * 6, to - side * 6, Theme.Color(new Vector4(.93f, .42f, .95f, 1)));
             }
             canvas.Disc(from, 6, Theme.Color(new Vector4(.93f, .42f, .95f, 1))); Label(from, "Thrust", new(.95f, .62f, .97f, 1));
         }
         if (ShowPressure && stats.CenterOfPressure is { } pressure && lens.TryProject(pressure + lift, out var drag))
         {
-            canvas.Disc(drag, 9, Theme.Color(new Vector4(.03f, .04f, .06f, .8f))); canvas.Ring(drag, 8, Theme.Color(Theme.Radial), 2.5f); canvas.Disc(drag, 2.5f, Theme.Color(Theme.Radial)); Label(drag, "Pressure", Theme.Radial);
+            canvas.Disc(drag, 9, Theme.Color(new Vector4(.03f, .04f, .06f, .8f))); canvas.Ring(drag, 8, Theme.Color(Theme.Radial), 2.5f);
+            canvas.Disc(drag, 2.5f, Theme.Color(Theme.Radial)); Label(drag, "Pressure", Theme.Radial);
         }
-        if (ShowMass && lens.TryProject(stats.CenterOfMass + lift, out var mass)) { HangarGlyphs.MassMark(canvas, mass, 10); Label(mass, "Mass", new(1, .84f, .4f, 1)); }
+        if (ShowMass && lens.TryProject(stats.CenterOfMass + lift, out var mass))
+        {
+            HangarGlyphs.MassMark(canvas, mass, 10); Label(mass, "Mass", new(1, .84f, .4f, 1));
+        }
     }
 }

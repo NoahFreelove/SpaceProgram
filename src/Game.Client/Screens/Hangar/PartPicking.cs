@@ -36,9 +36,11 @@ internal static class PartBounds
     }
 
     /// <summary>Skin radius at both ends of a stack part, as drawn.</summary>
-    internal static (double Bottom, double Top) Radii(PartDefinition p) => (PartDimensions.SkinRadius(p, 0), PartDimensions.SkinRadius(p, PartDimensions.Height(p)));
+    internal static (double Bottom, double Top) Radii(PartDefinition p) =>
+        (PartDimensions.SkinRadius(p, 0), PartDimensions.SkinRadius(p, PartDimensions.Height(p)));
 
-    internal static Vec3d Middle(PartDefinition p) => new(PartDimensions.IsSurfacePart(p) ? PartDimensions.FoldedDepth(p) / 2 : 0, PartDimensions.Height(p) / 2, 0);
+    internal static Vec3d Middle(PartDefinition p) => new(PartDimensions.IsSurfacePart(p) ? PartDimensions.FoldedDepth(p) / 2 : 0,
+        PartDimensions.Height(p) / 2, 0);
 
     /// <summary>Radius of a sphere about <see cref="Middle"/> that holds the part.</summary>
     internal static double Reach(PartDefinition p)

@@ -26,7 +26,11 @@ internal sealed class PartPictures : IDisposable
         var options = new ParallelOptions { MaxDegreeOfParallelism = workers, CancellationToken = token };
         var work = Task.Run(() =>
         {
-            try { Parallel.ForEach(parts.Where(p => !Painted.ContainsKey(p)), options, p => Painted[p] = PartPainter.Paint(p, Size)); }
+            try
+            {
+                Parallel.ForEach(parts.Where(p => !Painted.ContainsKey(p)), options, p => Painted[p] = PartPainter.Paint(p, Size));
+                Parallel.ForEach(parts, options, PartOutline.Prepare);
+            }
             catch (OperationCanceledException) { }
         });
         if (wait) work.Wait();
@@ -47,7 +51,8 @@ internal sealed class PartPictures : IDisposable
     {
         if (!_craft.TryGetValue(design, out var known))
         {
-            var work = Task.Run(() => HeldModel.PlacedParts(DesignCompiler.Compile(design, parts)) is { Count: > 0 } placed ? PartPainter.Paint(placed, CraftSize) : null);
+            var work = Task.Run(() => HeldModel.PlacedParts(DesignCompiler.Compile(design, parts)) is { Count: > 0 } placed
+                ? PartPainter.Paint(placed, CraftSize) : null);
             if (_wait) work.Wait();
             _craft[design] = known = (work, 0);
         }

@@ -25,7 +25,8 @@ internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyLi
     {
         // Without air there is no sea level to speak of.
         bool thin = vacuum || !ground.HasAir; var plan = StagePlanner.Plan(craft, ground.Gravity);
-        var stages = plan.Select(s => new StageFigures(DesignIndex(craft, s.Index), thin ? s.DeltaVVacuum : s.DeltaVSeaLevel, ground.HasAir && !vacuum ? s.TwrSeaLevel : s.TwrVacuum, s.BurnSeconds)).ToArray();
+        var stages = plan.Select(s => new StageFigures(DesignIndex(craft, s.Index), thin ? s.DeltaVVacuum : s.DeltaVSeaLevel, ground.HasAir && !vacuum
+            ? s.TwrSeaLevel : s.TwrVacuum, s.BurnSeconds)).ToArray();
         var first = plan.FirstOrDefault(s => s.ThrustVacuum > 0);
         double launch = first is null ? 0 : ground.HasAir ? first.TwrSeaLevel : first.TwrVacuum;
         // The first engines to burn do so on the ground, whatever air the rest is reckoned for.
@@ -33,7 +34,8 @@ internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyLi
         return new(stages.Sum(s => s.DeltaV), launch, stages);
     }
     private static int DesignIndex(CraftAssembly craft, int stage) =>
-        stage < 0 ? -1 : int.TryParse(craft.Blueprint.Stages[stage].Id.AsSpan(craft.Blueprint.Stages[stage].Id.LastIndexOf('-') + 1), CultureInfo.InvariantCulture, out int n) ? n - 1 : stage;
+        stage < 0 ? -1 : int.TryParse(craft.Blueprint.Stages[stage].Id.AsSpan(craft.Blueprint.Stages[stage].Id.LastIndexOf('-') + 1),
+            CultureInfo.InvariantCulture, out int n) ? n - 1 : stage;
 
     /// <summary>Line of thrust of the engines that lift the craft off the pad: where it acts and which way it pushes, craft metres.</summary>
     internal static (Vec3d At, Vec3d Push)? LiftOff(CompiledDesign compiled)
@@ -44,8 +46,10 @@ internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyLi
         double total = 0; Vec3d at = Vec3d.Zero, push = Vec3d.Zero;
         for (int i = 0; i < craft.Blueprint.Parts.Count; i++)
         {
-            var part = definitions[craft.Blueprint.Parts[i].DefinitionId]; if (!part.HasEngine || first?.ArmEngineGroupIds.Contains(craft.Blueprint.Parts[i].Id) == false) continue;
-            total += part.ThrustNewtons; at += craft.Poses[i].Position * part.ThrustNewtons; push += craft.Poses[i].Orientation.Rotate(Vec3d.UnitY) * part.ThrustNewtons;
+            var part = definitions[craft.Blueprint.Parts[i].DefinitionId];
+            if (!part.HasEngine || first?.ArmEngineGroupIds.Contains(craft.Blueprint.Parts[i].Id) == false) continue;
+            total += part.ThrustNewtons; at += craft.Poses[i].Position * part.ThrustNewtons;
+            push += craft.Poses[i].Orientation.Rotate(Vec3d.UnitY) * part.ThrustNewtons;
         }
         return total <= 0 ? null : (at / total, push.Normalized());
     }

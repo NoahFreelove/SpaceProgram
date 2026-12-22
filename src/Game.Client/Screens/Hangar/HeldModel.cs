@@ -22,7 +22,8 @@ internal sealed class HeldModel
     internal HeldModel(HeldBranch branch, IPartSource source)
     {
         Branch = branch; First = source.Find(branch.First.Part)!;
-        Parts = Relative(PlacedParts(DesignCompiler.Compile(new("held", "held", branch.Parts), source)), branch.First.Id) ?? [new(branch.First.Id, branch.First.Id, First, Vec3d.Zero, QuatD.Identity)];
+        Parts = Relative(PlacedParts(DesignCompiler.Compile(new("held", "held", branch.Parts), source)), branch.First.Id)
+            ?? [new(branch.First.Id, branch.First.Id, First, Vec3d.Zero, QuatD.Identity)];
         Low = Parts.Min(p => p.Position.Y); High = Parts.Max(p => p.Position.Y + PartDimensions.Height(p.Part));
         Radius = Parts.Max(p => Math.Sqrt(p.Middle.X * p.Middle.X + p.Middle.Z * p.Middle.Z) + (PartBounds.IsBox(p.Part) ? 0 : PartDimensions.Radius(p.Part)));
         Middle = Parts.Count == 1 ? PartBounds.Middle(First) : new(0, (Low + High) / 2, 0);
@@ -47,8 +48,10 @@ internal sealed class HeldModel
             int copies = where.At == DesignSocket.Side && parent.Part.Kind != PartKind.RadialDecoupler ? Math.Max(1, where.Symmetry) : 1;
             for (int k = 0; k < copies; k++)
             {
-                var socket = where.At switch { DesignSocket.Top => AttachmentSocket.Top, DesignSocket.Bottom => AttachmentSocket.Bottom, _ => AttachmentSocket.Surface };
-                var joint = new PartAttachment(parent.Instance, socket, socket) { Angle = (where.Angle + 360.0 * k / copies) * Math.PI / 180, Height = where.Height };
+                var socket = where.At switch { DesignSocket.Top => AttachmentSocket.Top, DesignSocket.Bottom => AttachmentSocket.Bottom, _ =>
+                    AttachmentSocket.Surface };
+                var joint = new PartAttachment(parent.Instance, socket, socket) { Angle = (where.Angle + 360.0 * k / copies) * Math.PI / 180, Height =
+                    where.Height };
                 joints.Add(CraftAssembly.PoseOn(new(parent.Instance, parent.Position, parent.Orientation), parent.Part, First.Id, First, joint));
             }
         }
@@ -59,7 +62,8 @@ internal sealed class HeldModel
     {
         if (compiled.Assembly is not { } craft) return [];
         var definitions = craft.Blueprint.Definitions.ToDictionary(d => d.Id, StringComparer.Ordinal);
-        return craft.Blueprint.Parts.Select((p, i) => new PlacedPart(p.Id, compiled.NodeOf[p.Id], definitions[p.DefinitionId], craft.Poses[i].Position, craft.Poses[i].Orientation)).ToArray();
+        return craft.Blueprint.Parts.Select((p, i) => new PlacedPart(p.Id, compiled.NodeOf[p.Id], definitions[p.DefinitionId],
+            craft.Poses[i].Position, craft.Poses[i].Orientation)).ToArray();
     }
     private static IReadOnlyList<PlacedPart>? Relative(IReadOnlyList<PlacedPart> parts, string first)
     {

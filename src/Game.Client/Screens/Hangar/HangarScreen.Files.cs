@@ -18,7 +18,10 @@ internal sealed partial class HangarScreen
     internal bool Changed => _saved is null ? Design.Parts.Count > 0 : !ReferenceEquals(Design, _saved);
     internal CraftWork Work => new(Design, _file, Changed);
 
-    private void Remember(CraftWork work) { _file = work.File; _saved = work.Changed || work.Design.Parts.Count == 0 ? null : work.Design; _drafted = work.Design; }
+    private void Remember(CraftWork work)
+    {
+        _file = work.File; _saved = work.Changed || work.Design.Parts.Count == 0 ? null : work.Design; _drafted = work.Design;
+    }
 
     /// <summary>Puts another design on the floor. Asks first when that would lose something.</summary>
     private void Replace(CraftWork work, bool asked = false)
@@ -27,7 +30,8 @@ internal sealed partial class HangarScreen
         {
             Overlays.Push(new UnsavedOverlay(Design.Name, save: () => Save(() => Replace(work, true)), discard: () => Replace(work, true))); return;
         }
-        Overlays.Clear(); _menu = null; Bench.Load(work.Design); Remember(work); _drafted = null; Shelf.Query = new(work.Design.Parts.Count == 0 ? PartCategory.Command : null);
+        Overlays.Clear(); _menu = null; Bench.Load(work.Design); Remember(work); _drafted = null;
+        Shelf.Query = new(work.Design.Parts.Count == 0 ? PartCategory.Command : null);
     }
     internal void StartNew() => Replace(new(CraftDesign.Empty()));
     internal void Open() => Overlays.Push(new CraftBrowser(Library, _pictures, _services.Parts, Request, entry =>
@@ -42,7 +46,9 @@ internal sealed partial class HangarScreen
         if (_file is null && Design.Name == CraftDesign.Empty().Name) { Rename(() => Save(then)); return; }
         string file = CraftLibrary.FileFor(Design.Name);
         if (file == _file || !Library.Exists(file)) Write(then);
-        else Overlays.Push(new ConfirmOverlay("Replace that craft?", $"There is already a craft called \"{Design.Name}\". Saving replaces it.", "Replace", () => Write(then)));
+        else
+            Overlays.Push(new ConfirmOverlay("Replace that craft?", $"There is already a craft called \"{Design.Name}\". Saving replaces it.",
+                "Replace", () => Write(then)));
     }
     /// <summary>Asks for a name and a description.</summary>
     internal void Rename(Action? then = null) => Overlays.Push(new CraftNameOverlay(Design, then is null ? "Done" : "Save", (name, about) =>
@@ -70,7 +76,10 @@ internal sealed partial class HangarScreen
         if (ReferenceEquals(Design, _drafted)) return;
         _drafted = Design; _sinceChange = 0;
         try { Library.SaveDraft(Request.Workspace, Work); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _toasts.Add($"Your work cannot be kept: {ex.Message}", Theme.Danger, 8); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _toasts.Add($"Your work cannot be kept: {ex.Message}", Theme.Danger, 8);
+        }
     }
 
     // ---- the way out -------------------------------------------------------------
@@ -84,14 +93,15 @@ internal sealed partial class HangarScreen
         else Overlays.Push(new PreflightOverlay(Design.Name, notes, Request.Launch is null, RollOut, node => { Overlays.Clear(); Show(node); }));
     }
 
-    private void RollOut(LaunchKind start)
+    internal void RollOut(LaunchKind start)
     {
         var work = Work; CraftLoadout loadout;
         try { loadout = _services.Parts.Build(work.Design); }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException) { Overlays.Clear(); _toasts.Add(ex.Message, Theme.Danger, 8); return; }
         if (Request.Launch is { } launch) { launch(work.Design, loadout); return; }
         var session = new FlightSession(_services.Content, _services.Content.Get<WorldDefinition>("systems", "sol"), loadout, start, work.Design.Name);
-        _services.App.Show(new FlightScreen(_services, session) { ReturnToHangar = () => _services.App.Show(new HangarScreen(_services, Request, work, Library)) });
+        _services.App.Show(new FlightScreen(_services, session) { ReturnToHangar = () =>
+            _services.App.Show(new HangarScreen(_services, Request, work, Library)) });
     }
 
     internal void Leave() { if (Request.Leave is { } leave) leave(); else GameFlow.QuitToMenu(_services); }

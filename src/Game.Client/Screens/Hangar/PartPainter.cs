@@ -110,7 +110,8 @@ internal static class PartPainter
 
     private static Vector3 Shade(in Piece piece, Vector2 uv, Vector3 n)
     {
-        var m = piece.Section.Material; var albedo = new Vector3(m.BaseColor.X, m.BaseColor.Y, m.BaseColor.Z); if (piece.Skin is { } skin) albedo *= skin.At(uv);
+        var m = piece.Section.Material; var albedo = new Vector3(m.BaseColor.X, m.BaseColor.Y, m.BaseColor.Z);
+        if (piece.Skin is { } skin) albedo *= skin.At(uv);
         float key = Math.Max(0, Vector3.Dot(n, Key)), fill = Math.Max(0, Vector3.Dot(n, Fill)), rim = Math.Max(0, Vector3.Dot(n, Rim)), sky = .5f + .5f * n.Y;
         var light = new Vector3(1.25f, 1.17f, 1.05f) * key + new Vector3(.22f, .28f, .38f) * fill + new Vector3(.30f, .34f, .40f) * rim;
         light += Vector3.Lerp(new(.12f, .115f, .11f), new(.34f, .37f, .42f), sky);
@@ -124,14 +125,18 @@ internal static class PartPainter
     private static Skin SkinOf(string key) => Skins.GetOrAdd(key, k => new(() => Shrink(PartSkins.Create(k)))).Value;
     private static Skin Shrink(TextureData full)
     {
-        int step = Math.Max(1, Math.Max(full.Width, full.Height) / SkinSize), width = full.Width / step, height = full.Height / step; var texels = new Vector3[width * height];
+        int step = Math.Max(1, Math.Max(full.Width, full.Height) / SkinSize), width = full.Width / step, height = full.Height / step;
+        var texels = new Vector3[width * height];
         for (int y = 0; y < height; y++)
             for (int x = 0; x < width; x++)
             {
                 var sum = Vector3.Zero;
                 for (int j = 0; j < step; j++)
                     for (int i = 0; i < step; i++)
-                    { int at = ((y * step + j) * full.Width + x * step + i) * 4; sum += new Vector3(Linear[full.Pixels[at]], Linear[full.Pixels[at + 1]], Linear[full.Pixels[at + 2]]); }
+                    {
+                        int at = ((y * step + j) * full.Width + x * step + i) * 4;
+                        sum += new Vector3(Linear[full.Pixels[at]], Linear[full.Pixels[at + 1]], Linear[full.Pixels[at + 2]]);
+                    }
                 texels[y * width + x] = sum / (step * step);
             }
         return new(width, height, texels);
@@ -155,7 +160,10 @@ internal static class PartPainter
     }
     private static Vector4 Encode(Vector4 c)
     {
-        static float Curve(float v) { v *= .74f; v = v * (2.51f * v + .03f) / (v * (2.43f * v + .59f) + .14f); return MathF.Pow(Math.Clamp(v, 0, 1), 1 / 2.2f); }
+        static float Curve(float v)
+        {
+            v *= .74f; v = v * (2.51f * v + .03f) / (v * (2.43f * v + .59f) + .14f); return MathF.Pow(Math.Clamp(v, 0, 1), 1 / 2.2f);
+        }
         return c.W == 0 ? default : new(Curve(c.X), Curve(c.Y), Curve(c.Z), 1);
     }
 }

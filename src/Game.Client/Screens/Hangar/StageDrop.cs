@@ -28,5 +28,8 @@ internal readonly record struct StageDrop(int Index, bool Between)
 
     internal EditResult Apply(CraftEditor editor, string part) => Between ? editor.InsertStage(part, Index) : editor.MoveToStage(part, Index);
     /// <summary>Null when the stage would stay where it is.</summary>
-    internal EditResult? Apply(CraftEditor editor, int stage) { int to = Index > stage ? Index - 1 : Index; return to == stage ? null : editor.MoveStage(stage, to); }
+    internal EditResult? Apply(CraftEditor editor, int stage)
+    {
+        int to = Index > stage ? Index - 1 : Index; return to == stage ? null : editor.MoveStage(stage, to);
+    }
 }

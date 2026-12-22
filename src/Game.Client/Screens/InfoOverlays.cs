@@ -22,7 +22,7 @@ internal sealed class HelpOverlay : Overlay
         foreach (var (groups, column) in SettingsOverlay.Columns())
         {
             float x = origin.X + column * (width + 48), y = origin.Y;
-            foreach (var group in groups) { Kit.Caption(list, new(x, y + 6), width, group.Key); y += 26; foreach (var a in group) { Kit.KeyCap(list, new(x, y + 11), keys.NameOf(a.Action)); list.Text(Fonts.Body, new(x + cap, y + 11), a.Name, Theme.Color(Theme.Text), new(0, .5f)); y += line; } y += 10; }
+            foreach (var group in groups.Where(g => g.Key != KeyMap.HangarGroup)) { Kit.Caption(list, new(x, y + 6), width, group.Key); y += 26; foreach (var a in group) { Kit.KeyCap(list, new(x, y + 11), keys.NameOf(a.Action)); list.Text(Fonts.Body, new(x + cap, y + 11), a.Name, Theme.Color(Theme.Text), new(0, .5f)); y += line; } y += 10; }
             if (column == 1) { Kit.Caption(list, new(x, y + 6), width, "Mouse"); y += 26; foreach (var (input, does) in Mouse) { list.Text(Fonts.Small, new(x, y + 11), input, Theme.Color(Theme.Accent), new(0, .5f)); list.Text(Fonts.Body, new(x + cap, y + 11), does, Theme.Color(Theme.Text), new(0, .5f)); y += line - 3; } }
             lowest = Math.Max(lowest, y - origin.Y);
         }

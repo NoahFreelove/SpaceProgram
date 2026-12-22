@@ -20,7 +20,8 @@ internal readonly record struct HangarLens(Vec3d Position, QuatD Orientation, do
         Vec3d local = Orientation.Conjugate().Rotate(point - Position); at = default; if (local.Z > -.05) return false;
         at = new((float)(Screen.X / 2 - local.X / local.Z * Focal), (float)(Screen.Y / 2 + local.Y / local.Z * Focal)); return true;
     }
-    internal Ray Through(Vector2 at) => new(Position, Orientation.Rotate(new Vec3d((at.X - Screen.X / 2) / Focal, (Screen.Y / 2 - at.Y) / Focal, -1)).Normalized());
+    internal Ray Through(Vector2 at) => new(Position,
+        Orientation.Rotate(new Vec3d((at.X - Screen.X / 2) / Focal, (Screen.Y / 2 - at.Y) / Focal, -1)).Normalized());
     /// <summary>Design units covered by a metre at some point's depth.</summary>
     internal double UnitsPerMetre(in Vec3d point) => Focal / Math.Max(.05, -Orientation.Conjugate().Rotate(point - Position).Z);
     internal Vec3d Forward => Orientation.Rotate(-Vec3d.UnitZ);

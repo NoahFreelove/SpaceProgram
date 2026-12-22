@@ -35,7 +35,8 @@ internal static class PartSnapping
     /// <summary>Nearest port to the pointer. The whole space the held stack would fill counts as the target, so aiming
     /// at the joint and aiming at where the part should end up both work.</summary>
     /// <param name="reach">Distance from a port to the middle of the held stack once it is joined there.</param>
-    internal static (SnapPort? Port, float Distance) NearestPort(IReadOnlyList<SnapPort> ports, bool fitting, Func<SnapPort, double> reach, in HangarLens lens, Vector2 pointer)
+    internal static (SnapPort? Port, float Distance) NearestPort(IReadOnlyList<SnapPort> ports, bool fitting, Func<SnapPort, double> reach,
+        in HangarLens lens, Vector2 pointer)
     {
         SnapPort? best = null; float closest = float.PositiveInfinity;
         foreach (var port in ports)
@@ -71,7 +72,8 @@ internal static class PartSnapping
     internal static Placement OnWall(in PlacedPart body, in Vec3d point, PartDefinition held, int symmetry, bool snap, double pull)
     {
         Vec3d local = body.ToLocal(point); double angle = Math.Atan2(local.Z, local.X) * 180 / Math.PI;
-        return new(body.Node, DesignSocket.Side, Angle(angle, snap), Height(local.Y, PartDimensions.Height(held), PartDimensions.Height(body.Part), snap, pull), symmetry);
+        return new(body.Node, DesignSocket.Side, Angle(angle, snap),
+            Height(local.Y, PartDimensions.Height(held), PartDimensions.Height(body.Part), snap, pull), symmetry);
     }
 
     /// <summary>Placement on the outer face of a side separator. It may sit anywhere along the load, so the pointer
@@ -79,7 +81,8 @@ internal static class PartSnapping
     internal static Placement OnSeparator(in PlacedPart separator, in Vec3d pointer, PartDefinition held, double floor, bool snap, double pull)
     {
         double own = PartDimensions.Height(separator.Part), load = PartDimensions.Height(held), reach = Math.Max(0, load / 2 - own * .6);
-        double wanted = Math.Clamp(separator.ToLocal(pointer).Y, own / 2 - reach, own / 2 + reach); if (!snap) return new(separator.Node, DesignSocket.Side, 0, Math.Round(wanted, 3));
+        double wanted = Math.Clamp(separator.ToLocal(pointer).Y, own / 2 - reach, own / 2 + reach);
+        if (!snap) return new(separator.Node, DesignSocket.Side, 0, Math.Round(wanted, 3));
         // Notches: centred on the separator, and standing level with the bottom of the craft.
         double level = floor - separator.Position.Y + load / 2, best = Math.Round(wanted / HeightStep) * HeightStep, nearest = pull;
         foreach (double notch in stackalloc[] { own / 2, level })
@@ -97,7 +100,9 @@ internal static class PartSnapping
         {
             if (HasWall(hit.Part)) return (hit.Part, ray.At(hit.Distance));
             // Something small is in the way, or an engine: look through it, but not through to the far booster.
-            if (PartPicking.Nearest(parts, ray, only: HasWall) is { } behind && (behind.Distance - hit.Distance) < 2 * PartDimensions.Radius(behind.Part.Part)) return (behind.Part, ray.At(behind.Distance));
+            if (PartPicking.Nearest(parts, ray, only: HasWall) is { } behind
+                && (behind.Distance - hit.Distance) < 2 * PartDimensions.Radius(behind.Part.Part))
+                return (behind.Part, ray.At(behind.Distance));
         }
         (PlacedPart, Vec3d)? best = null; double nearest = reach;
         foreach (var part in parts)

@@ -21,8 +21,10 @@ internal static class PartFacts
     };
 
     internal static double SpecificImpulse(double exhaustVelocity) => exhaustVelocity / StandardGravity;
-    internal static string Force(double newtons) => newtons >= 999_500 ? (newtons / 1e6).ToString("0.00", Culture) + " MN" : (newtons / 1000).ToString(newtons < 9950 ? "0.0" : "N0", Culture) + " kN";
-    internal static string Energy(double joules) => joules >= 999_500 ? (joules / 1e6).ToString("0.#", Culture) + " MJ" : (joules / 1000).ToString("N0", Culture) + " kJ";
+    internal static string Force(double newtons) => newtons >= 999_500 ? (newtons / 1e6).ToString("0.00", Culture) + " MN"
+        : (newtons / 1000).ToString(newtons < 9950 ? "0.0" : "N0", Culture) + " kN";
+    internal static string Energy(double joules) => joules >= 999_500 ? (joules / 1e6).ToString("0.#", Culture) + " MJ"
+        : (joules / 1000).ToString("N0", Culture) + " kJ";
     internal static string Power(double watts) => watts >= 999.5 ? (watts / 1000).ToString("0.#", Culture) + " kW" : watts.ToString("0.#", Culture) + " W";
     internal static string Money(double amount) => amount.ToString("N0", Culture);
     internal static string Metres(double m) => m.ToString(m < 9.995 ? "0.0#" : "0.0", Culture) + " m";
@@ -60,21 +62,30 @@ internal static class PartFacts
         var rows = new List<(string, string)>(); void Add(string label, string value) => rows.Add((label, value));
         double wet = WetMass(p); Add("Mass", wet - p.DryMassKg > 1 ? $"{Format.Mass(wet)} full, {Format.Mass(p.DryMassKg)} empty" : Format.Mass(wet));
         bool side = PartDimensions.IsSurfacePart(p); double height = PartDimensions.Height(p), width = PartDimensions.Radius(p) * 2;
-        Add("Size", side ? $"{Metres(height)} tall, sticks out {Metres(PartDimensions.FoldedDepth(p))}" : p.Top == p.Bottom ? $"{Metres(height)} by {Metres(width)}, size {p.Top}" : $"{Metres(height)}, {p.Top} on top and {p.Bottom} below");
+        Add("Size", side ? $"{Metres(height)} tall, sticks out {Metres(PartDimensions.FoldedDepth(p))}" : p.Top == p.Bottom
+            ? $"{Metres(height)} by {Metres(width)}, size {p.Top}" : $"{Metres(height)}, {p.Top} on top and {p.Bottom} below");
         if (p.HasEngine)
         {
             Add("Thrust", $"{Force(p.ThrustNewtons * p.SeaLevelThrustFactor)} at sea level, {Force(p.ThrustNewtons)} in vacuum");
             Add("Efficiency", $"{SpecificImpulse(p.ExhaustVelocity * p.SeaLevelExhaustFactor):N0} s at sea level, {SpecificImpulse(p.ExhaustVelocity):N0} s in vacuum");
-            double flow = p.ThrustNewtons / Math.Max(1, p.ExhaustVelocity); Add(p.IsSolid ? "Burns for" : "Fuel flow", p.IsSolid ? $"{p.FuelKg / flow:N0} s, and cannot be stopped" : $"{flow:N0} kg/s");
+            double flow = p.ThrustNewtons / Math.Max(1, p.ExhaustVelocity);
+            Add(p.IsSolid ? "Burns for" : "Fuel flow", p.IsSolid ? $"{p.FuelKg / flow:N0} s, and cannot be stopped" : $"{flow:N0} kg/s");
         }
-        if (p.Command is { } command) { Add("Seats", command.Crew == 0 ? "None" : command.Crew.ToString(Culture)); if (command.IdleWatts > 0) Add("Needs", Power(command.IdleWatts) + " to stay awake"); }
+        if (p.Command is { } command)
+        {
+            Add("Seats", command.Crew == 0 ? "None" : command.Crew.ToString(Culture));
+            if (command.IdleWatts > 0) Add("Needs", Power(command.IdleWatts) + " to stay awake");
+        }
         if (p.Wheel is { } wheel) Add("Turning force", $"{wheel.TorqueNewtonMeters / 1000:0.##} kN·m");
         if (p.Rcs is { } rcs) Add("Jets", $"{Force(rcs.ThrustNewtons)}, {SpecificImpulse(rcs.ExhaustVelocity):N0} s");
         if (p.MonopropellantKg > 0) Add("Monopropellant", Format.Mass(p.MonopropellantKg)); if (p.ChargeJoules > 0) Add("Battery", Energy(p.ChargeJoules));
-        if (p.Solar is { } solar) Add("Makes", $"{Power(solar.Watts)} in full sun{(solar.Tracking ? ", follows it" : "")}"); if (p.GeneratorWatts > 0) Add("Makes", Power(p.GeneratorWatts) + " day and night");
-        if (p.Parachute is { } chute) Add("Opens fully", $"below {Format.Distance(chute.FullAltitude)}"); if (p.Fin is { ControlRadians: > 0 } fin) Add("Steers", $"±{fin.ControlRadians * 180 / Math.PI:0}°");
+        if (p.Solar is { } solar) Add("Makes", $"{Power(solar.Watts)} in full sun{(solar.Tracking ? ", follows it" : "")}");
+        if (p.GeneratorWatts > 0) Add("Makes", Power(p.GeneratorWatts) + " day and night");
+        if (p.Parachute is { } chute) Add("Opens fully", $"below {Format.Distance(chute.FullAltitude)}");
+        if (p.Fin is { ControlRadians: > 0 } fin) Add("Steers", $"±{fin.ControlRadians * 180 / Math.PI:0}°");
         if (p.Fairing is { } fairing) Add("Room inside", $"{Metres(fairing.LengthMeters)} by {Metres(PartDimensions.ShellRadius(p) * 2)}");
-        if (p.Antenna is { } antenna) Add("Reaches", Format.Distance(antenna.RangeMeters)); if (p.Ablator is { } ablator) Add("Ablator", Format.Mass(ablator.MassKg));
+        if (p.Antenna is { } antenna) Add("Reaches", Format.Distance(antenna.RangeMeters));
+        if (p.Ablator is { } ablator) Add("Ablator", Format.Mass(ablator.MassKg));
         Add("Survives", $"{PartRules.MaxTemperature(p):N0} K, and a bump of {PartRules.ImpactSpeed(p):0.#} m/s"); return rows;
     }
 
@@ -85,19 +96,32 @@ internal static class PartFacts
         if (p.Role == EngineRole.HeavyLift) yield return "Heavy";
         if (p.Command is { } command) yield return command.Crew > 0 ? "Crewed" : "Robotic";
         if (p.Kind == PartKind.NoseCone) yield return "Nose"; if (p.Fin is { } fin) yield return fin.ControlRadians > 0 ? "Steers" : "Fins";
-        if (p.Parachute is not null) yield return "Parachute"; if (p.Kind == PartKind.HeatShield) yield return "Heat"; if (p.Kind is PartKind.LandingGear or PartKind.LandingLeg) yield return "Legs";
-        if (p.Kind == PartKind.Decoupler) yield return "Stack"; if (p.Kind == PartKind.RadialDecoupler) yield return "Side"; if (p.Fairing is not null) yield return "Fairing";
+        if (p.Parachute is not null) yield return "Parachute";
+        if (p.Kind == PartKind.HeatShield) yield return "Heat";
+        if (p.Kind is PartKind.LandingGear or PartKind.LandingLeg) yield return "Legs";
+        if (p.Kind == PartKind.Decoupler) yield return "Stack";
+        if (p.Kind == PartKind.RadialDecoupler) yield return "Side";
+        if (p.Fairing is not null) yield return "Fairing";
         if (p.Solar is not null) yield return "Solar"; if (p.Kind == PartKind.Battery) yield return "Battery";
-        if (p.Rcs is not null) yield return "Jets"; if (p.Kind == PartKind.ReactionWheel) yield return "Wheel"; if (p.MonopropellantKg > 0 && p.Command is null) yield return "Monoprop";
-        if (p.Science is not null) yield return "Experiment"; if (p.Antenna is not null) yield return "Radio"; if (p.Kind == PartKind.Adapter) yield return "Adapter"; if (p.Kind == PartKind.Structural && p.MonopropellantKg == 0 && p.GeneratorWatts == 0) yield return "Truss";
+        if (p.Rcs is not null) yield return "Jets";
+        if (p.Kind == PartKind.ReactionWheel) yield return "Wheel";
+        if (p.MonopropellantKg > 0 && p.Command is null) yield return "Monoprop";
+        if (p.Science is not null) yield return "Experiment";
+        if (p.Antenna is not null) yield return "Radio";
+        if (p.Kind == PartKind.Adapter) yield return "Adapter";
+        if (p.Kind == PartKind.Structural && p.MonopropellantKg == 0 && p.GeneratorWatts == 0) yield return "Truss";
     }
 
     /// <summary>Words people type that are printed nowhere on the part.</summary>
     internal static string Synonyms(PartDefinition p) => p.Kind switch
     {
-        PartKind.Command => p.Command?.Crew > 0 ? "pod cockpit capsule crew" : "probe core computer unmanned", PartKind.Tank => "fuel propellant", PartKind.Engine => "rocket motor engine", PartKind.SolidBooster => "booster srb strap-on",
-        PartKind.Decoupler or PartKind.RadialDecoupler => "decoupler separator stage staging", PartKind.Fairing => "shroud payload", PartKind.NoseCone => "cone aero", PartKind.Fins => "wing stability aero",
-        PartKind.LandingGear or PartKind.LandingLeg => "leg gear lander", PartKind.Parachute => "chute recovery drogue", PartKind.HeatShield => "ablator reentry entry shield", PartKind.SolarPanel => "electricity charge panel",
-        PartKind.Battery => "electricity charge", PartKind.Rcs => "thruster monopropellant attitude", PartKind.ReactionWheel => "gyro sas torque", PartKind.Antenna => "communication signal", PartKind.Adapter => "coupler size change", PartKind.Light => "lamp", _ => "",
+        PartKind.Command => p.Command?.Crew > 0 ? "pod cockpit capsule crew" : "probe core computer unmanned", PartKind.Tank => "fuel propellant",
+            PartKind.Engine => "rocket motor engine", PartKind.SolidBooster => "booster srb strap-on",
+        PartKind.Decoupler or PartKind.RadialDecoupler => "decoupler separator stage staging", PartKind.Fairing => "shroud payload",
+            PartKind.NoseCone => "cone aero", PartKind.Fins => "wing stability aero",
+        PartKind.LandingGear or PartKind.LandingLeg => "leg gear lander", PartKind.Parachute => "chute recovery drogue", PartKind.HeatShield =>
+            "ablator reentry entry shield", PartKind.SolarPanel => "electricity charge panel",
+        PartKind.Battery => "electricity charge", PartKind.Rcs => "thruster monopropellant attitude", PartKind.ReactionWheel => "gyro sas torque",
+            PartKind.Antenna => "communication signal", PartKind.Adapter => "coupler size change", PartKind.Light => "lamp", _ => "",
     };
 }

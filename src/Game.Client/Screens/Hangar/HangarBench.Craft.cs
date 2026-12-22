@@ -21,7 +21,9 @@ internal sealed partial class HangarBench
     /// <summary>How far the craft hangs above its resting height, metres. It is hoisted to make room for something to go underneath.</summary>
     internal double Lift { get => _lift; private set => _lift = value; }
     internal double TopOfCraft => Placed.Count == 0 ? 0 : Placed.Max(p => p.Position.Y + PartDimensions.Height(p.Part));
-    internal double RadiusOfCraft => Placed.Count == 0 ? 0 : Placed.Max(p => Math.Sqrt(p.Middle.X * p.Middle.X + p.Middle.Z * p.Middle.Z) + PartBounds.Reach(p.Part) * (PartBounds.IsBox(p.Part) ? 1 : 0) + (PartBounds.IsBox(p.Part) ? 0 : PartDimensions.Radius(p.Part)));
+    internal double RadiusOfCraft => Placed.Count == 0 ? 0 : Placed
+        .Max(p => Math.Sqrt(p.Middle.X * p.Middle.X + p.Middle.Z * p.Middle.Z) + PartBounds.Reach(p.Part) * (PartBounds.IsBox(p.Part) ? 1 : 0)
+        + (PartBounds.IsBox(p.Part) ? 0 : PartDimensions.Radius(p.Part)));
     private double Ceiling => TopOfCraft + 4;
 
     /// <summary>Reads the poses again after an edit. Parts that were there before do not move; the hoist then lowers the craft.</summary>
@@ -49,7 +51,8 @@ internal sealed partial class HangarBench
 
     private void Rise(double seconds)
     {
-        foreach (var (node, s) in _settling.ToArray()) if (s.Age + seconds > SettleSeconds) _settling.Remove(node); else _settling[node] = s with { Age = s.Age + seconds };
+        foreach (var (node, s) in _settling.ToArray()) if (s.Age + seconds > SettleSeconds) _settling.Remove(node);
+        else _settling[node] = s with { Age = s.Age + seconds };
         if (Placed.Count == 0) { Lift = 0; return; }
         double target = Clearance(), step = (target - Lift) * (1 - Math.Exp(-seconds * 11)); if (Math.Abs(target - Lift) < 1e-4) step = target - Lift;
         if (step == 0) return;
@@ -80,7 +83,8 @@ internal sealed partial class HangarBench
     private void Follow(in HangarPointer pointer, in HangarLens lens, double seconds)
     {
         if (Held is null) { HeldParts = []; return; }
-        var model = Model(Snap.Where?.At ?? DesignSocket.Side); IReadOnlyList<PartPose> joints = Snap.Where is { } where ? model.Joints(Placed, where, Snap.Instance) : [];
+        var model = Model(Snap.Where?.At ?? DesignSocket.Side);
+        IReadOnlyList<PartPose> joints = Snap.Where is { } where ? model.Joints(Placed, where, Snap.Instance) : [];
         // Nothing makes room below the floor for a part that does not fit there; it stays in the hand, where it can be seen.
         if (joints.Count > 0 && !Snap.Fits && joints[0].Position.Y + model.Low < -.05) joints = [];
         var (position, orientation) = joints.Count > 0 ? (joints[0].Position, joints[0].Orientation) : Floating(model, pointer.At, lens);
@@ -97,7 +101,8 @@ internal sealed partial class HangarBench
         Vec3d flat = (lens.Forward with { Y = 0 }).Normalized(), plane = Vec3d.UnitY * Camera.Height - flat * front;
         Vec3d centre = PartPicking.OnFacingPlane(lens.Through(at), plane, lens.Forward);
         // Things that hang on a wall show their profile rather than their back.
-        var turn = PartBounds.IsBox(model.First) ? QuatD.FromAxisAngle(Vec3d.UnitY, Math.Atan2(-(lens.Right.Z - flat.Z * .7), lens.Right.X - flat.X * .7)) : QuatD.Identity;
+        var turn = PartBounds.IsBox(model.First) ? QuatD.FromAxisAngle(Vec3d.UnitY,
+            Math.Atan2(-(lens.Right.Z - flat.Z * .7), lens.Right.X - flat.X * .7)) : QuatD.Identity;
         centre = centre with { Y = Math.Max(centre.Y, (model.High - model.Low) / 2 + .02) };
         return (centre - turn.Rotate(model.Middle), turn);
     }
@@ -111,7 +116,9 @@ internal sealed partial class HangarBench
             // Turning a part around its parent changes nothing worth recomputing.
             var where = Snap.Where! with { Angle = 0, Height = Math.Round(Snap.Where!.Height, 1) };
             if (_preview is not { } known || known.Where != where || !ReferenceEquals(known.Design, Editor.Design))
-                _preview = known = (where, Editor.Design, Editor.Preview(Held, Snap.Where!) is { } design && DesignCompiler.Compile(design, _parts, Editor.SurfaceGravity).Assembly is { } craft ? CraftEditor.Measure(craft, Editor.SurfaceGravity) : null);
+                _preview = known = (where, Editor.Design, Editor.Preview(Held, Snap.Where!) is { } design
+                    && DesignCompiler.Compile(design, _parts, Editor.SurfaceGravity).Assembly is { } craft
+                        ? CraftEditor.Measure(craft, Editor.SurfaceGravity) : null);
             return known.Stats;
         }
     }
@@ -138,7 +145,8 @@ internal sealed partial class HangarBench
     {
         if (Placed.FirstOrDefault(p => p.Node == node) is not { Part: { } part } placed) return;
         double size = Math.Max(1.5, PartBounds.Reach(part) * 4 + RadiusOfCraft); Vec3d middle = placed.Middle - Vec3d.UnitY * Lift;
-        double tan = Math.Tan(HangarCamera.FieldOfView / 2); Camera.Distance = Math.Min(Camera.Distance, size / tan); Camera.Height = middle.Y; _viewChosen = true;
+        double tan = Math.Tan(HangarCamera.FieldOfView / 2); Camera.Distance = Math.Min(Camera.Distance, size / tan); Camera.Height = middle.Y;
+        _viewChosen = true;
         // Something on the far side is brought round to the front.
         if (Math.Sqrt(middle.X * middle.X + middle.Z * middle.Z) > .3) Camera.FaceTowards(Math.Atan2(middle.X, middle.Z));
     }

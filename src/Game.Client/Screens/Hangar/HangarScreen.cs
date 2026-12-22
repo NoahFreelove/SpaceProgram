@@ -16,7 +16,10 @@ namespace Game.Client.Screens.Hangar;
 internal sealed partial class HangarScreen : IScreen
 {
     private const float Margin = 10, BarHeight = 50;
-    private readonly GameServices _services; private readonly HangarView _view; private readonly PartPictures _pictures; private readonly Toasts _toasts = new();
+    private readonly GameServices _services;
+    private readonly HangarView _view;
+    private readonly PartPictures _pictures;
+    private readonly Toasts _toasts = new();
     private readonly IMouse? _mouse; private double _seconds; private bool _framed;
     // A press and release between two frames would otherwise go unnoticed.
     private bool _leftDown, _rightDown; private float _wheel;
@@ -33,7 +36,8 @@ internal sealed partial class HangarScreen : IScreen
     internal HangarScreen(GameServices services, HangarRequest? request = null, CraftWork? work = null, CraftLibrary? library = null)
     {
         _services = services; Request = request ?? new();
-        Library = library ?? new(services.IsCapture ? Path.Combine(Path.GetTempPath(), $"space-program-capture-{Environment.ProcessId}") : UserPaths.Crafts, services.Content);
+        Library = library ?? new(services.IsCapture ? Path.Combine(Path.GetTempPath(), $"space-program-capture-{Environment.ProcessId}")
+            : UserPaths.Crafts, services.Content);
         work ??= Request.Design is { } asked ? new(asked) : Library.LoadDraft(Request.Workspace) ?? new(CraftDesign.Empty());
         Bench = new(services.Parts, work.Design); Remember(work); Overlays = new(services); _view = new(services);
         _pictures = new(services.Ui, services.Parts.Parts, services.IsCapture); Shelf = new(services, _pictures, Request);
@@ -51,7 +55,8 @@ internal sealed partial class HangarScreen : IScreen
 
     public void Update(double seconds)
     {
-        _seconds = seconds; var ui = _services.Ui; Bench.Screen = ui.Size; Bench.Sensitivity = _services.Settings.CameraSensitivity; Bench.InvertCamera = _services.Settings.InvertCameraY;
+        _seconds = seconds; var ui = _services.Ui; Bench.Screen = ui.Size; Bench.Sensitivity = _services.Settings.CameraSensitivity;
+        Bench.InvertCamera = _services.Settings.InvertCameraY;
         Bench.Camera.Margins = (Margin + ShelfPanel.Width, Margin + CraftPanel.Width, BarHeight, StripHeight + Margin * 2);
         if (!_framed) { Bench.FrameAll(); Bench.Camera.Settle(Bench.Screen); _framed = true; }
 
@@ -67,7 +72,8 @@ internal sealed partial class HangarScreen : IScreen
     {
         var ui = _services.Ui; var at = ui.Pointer; bool scripted = ui.ScriptedPointer is not null, covered = Covered(at);
         bool left = scripted ? ui.ScriptedPress : _leftDown || _mouse?.IsButtonPressed(MouseButton.Left) == true;
-        bool right = !scripted && (_rightDown || _mouse?.IsButtonPressed(MouseButton.Right) == true), middle = !scripted && _mouse?.IsButtonPressed(MouseButton.Middle) == true;
+        bool right = !scripted && (_rightDown || _mouse?.IsButtonPressed(MouseButton.Right) == true), middle = !scripted
+            && _mouse?.IsButtonPressed(MouseButton.Middle) == true;
         float wheel = scripted ? ui.ScriptedWheel : _wheel; _leftDown = _rightDown = false; _wheel = 0;
         if (Overlays.Any) return new(at, OverPanel: true);
         return new(at, left, right, middle, wheel, KeyDown(Key.ShiftLeft, Key.ShiftRight), KeyDown(Key.AltLeft, Key.AltRight), covered, Shelf.Contains(at));
@@ -88,13 +94,16 @@ internal sealed partial class HangarScreen : IScreen
     public void Render(double alpha)
     {
         string? pointed = Bench.Held is null ? Bench.Hovered : null;
-        _view.Highlight = pointed ?? Panel.Hovered ?? _shown?.Node ?? _menu?.Node; _view.HighlightAlone = pointed is null && _menu is null; _view.Draw(Bench, _seconds);
+        _view.Highlight = pointed ?? Panel.Hovered ?? _shown?.Node ?? _menu?.Node; _view.HighlightAlone = pointed is null && _menu is null;
+        _view.Draw(Bench, _seconds);
     }
 
     public void DrawUi(double seconds)
     {
         var screen = _services.Ui.Size; DrawOverlay();
-        if (Shelf.Draw(new(Margin, BarHeight + Margin), screen.Y - BarHeight - Margin * 2, Bench.Held) is { } taken && !_shelfBlocked && !Overlays.Any) Bench.Take(taken.Id);
+        if (Shelf.Draw(new(Margin, BarHeight + Margin), screen.Y - BarHeight - Margin * 2, Bench.Held) is { } taken && !_shelfBlocked
+            && !Overlays.Any)
+            Bench.Take(taken.Id);
         Panel.Draw(new(screen.X - Margin - CraftPanel.Width, BarHeight + Margin), screen.Y - BarHeight - Margin * 2, Bench.Hovered);
         DrawBar(screen); DrawStrip(screen); DrawWelcome(screen); DrawMenu(screen);
         _toasts.Draw(Canvas.Foreground, new(Middle(screen), BarHeight + 16), seconds); Overlays.Draw(seconds);
@@ -108,7 +117,8 @@ internal sealed partial class HangarScreen : IScreen
     private bool Covered(Vector2 at)
     {
         var screen = _services.Ui.Size; if (at.Y < BarHeight || Shelf.Contains(at) || at.X > screen.X - Margin - CraftPanel.Width) return true;
-        return Kit.Inside(at, _strip.Min, _strip.Max) || _welcome is { } w && Kit.Inside(at, w.Min, w.Max) || _menu is not null && Kit.Inside(at, _menuArea.Min, _menuArea.Max);
+        return Kit.Inside(at, _strip.Min, _strip.Max) || _welcome is { } w && Kit.Inside(at, w.Min, w.Max) || _menu is not null
+            && Kit.Inside(at, _menuArea.Min, _menuArea.Max);
     }
 
     // ---- keys ----------------------------------------------------------------
@@ -156,7 +166,8 @@ internal sealed partial class HangarScreen : IScreen
     {
         var (sound, rate) = cue switch
         {
-            HangarCue.Pick => ("hangar.pick", 1.0), HangarCue.Snap => ("hangar.snap", 1), HangarCue.Reject => ("hangar.reject", 1), HangarCue.Discard => ("hangar.discard", 1),
+            HangarCue.Pick => ("hangar.pick", 1.0), HangarCue.Snap => ("hangar.snap", 1), HangarCue.Reject => ("hangar.reject", 1),
+                HangarCue.Discard => ("hangar.discard", 1),
             // A big stage lands with more weight than a thermometer.
             HangarCue.Place => ("hangar.place", Math.Clamp(1.25 - Bench.LastPlacedSize * .07, .75, 1.25)),
             HangarCue.PutBack or HangarCue.Undo => ("hangar.back", 1), _ => ("switch.mode", 1),

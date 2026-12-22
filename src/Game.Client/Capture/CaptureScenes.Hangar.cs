@@ -4,8 +4,11 @@ using System.IO;
 using System.Linq;
 using System.Numerics;
 using Engine.Core;
+using Game.Client.Screens;
 using Game.Client.Screens.Hangar;
+using Game.Core.Flight;
 using Game.Craft;
+using Silk.NET.Input;
 
 namespace Game.Client.Capture;
 
@@ -14,6 +17,8 @@ namespace Game.Client.Capture;
 internal sealed class HangarRehearsal(GameServices services, HangarScreen hangar)
 {
     internal HangarScreen Hangar => hangar;
+    /// <summary>What is showing now, which after a launch is no longer the hangar.</summary>
+    internal IScreen Current { get; set; } = hangar;
     private HangarBench Bench => hangar.Bench;
 
     internal IEnumerable<int> Do(Action act, int wait = 2) { act(); yield return wait; }
@@ -32,7 +37,10 @@ internal sealed class HangarRehearsal(GameServices services, HangarScreen hangar
     private IEnumerable<int> Glide(Func<Vector2> to, int frames = 10)
     {
         Vector2 from = services.Ui.ScriptedPointer ?? new(services.Ui.Size.X / 2, services.Ui.Size.Y * .8f);
-        for (int i = 1; i <= frames; i++) { float f = i / (float)frames; services.Ui.ScriptedPointer = Vector2.Lerp(from, to(), f * f * (3 - 2 * f)); yield return 1; }
+        for (int i = 1; i <= frames; i++)
+        {
+            float f = i / (float)frames; services.Ui.ScriptedPointer = Vector2.Lerp(from, to(), f * f * (3 - 2 * f)); yield return 1;
+        }
     }
     internal IEnumerable<int> To(Func<Vector2> to, int frames = 10) => Glide(to, frames);
     internal IEnumerable<int> Click(int hold = 2)
@@ -42,7 +50,8 @@ internal sealed class HangarRehearsal(GameServices services, HangarScreen hangar
     internal IEnumerable<int> Take(string part)
     {
         var definition = services.Parts[part];
-        hangar.Shelf.Query = new(PartRules.CategoryOf(definition), PartDimensions.IsSurfacePart(definition) ? null : PartFacts.Size(definition)); yield return 3;
+        hangar.Shelf.Query = new(PartRules.CategoryOf(definition), PartDimensions.IsSurfacePart(definition) ? null : PartFacts.Size(definition));
+        yield return 3;
         if (hangar.Shelf.CardOf(part) is null) { hangar.Shelf.Query = new(Search: definition.Name); yield return 3; }
         foreach (int w in Glide(() => hangar.Shelf.CardOf(part) ?? throw new InvalidOperationException($"No card for {part}"))) yield return w;
         foreach (int w in Click()) yield return w;
@@ -54,7 +63,8 @@ internal sealed class HangarRehearsal(GameServices services, HangarScreen hangar
 
     internal Vector2 See(Vec3d hall) => Bench.Lens.TryProject(hall, out var at) ? at : throw new InvalidOperationException("Not in view");
     internal PlacedPart Part(string node, int copy = 0) => Bench.Placed.Where(p => p.Node == node).ElementAt(copy);
-    internal IEnumerable<int> ToJoint(string node, DesignSocket socket = DesignSocket.Bottom) => Glide(() => See(Bench.Ports.First(p => p.Node == node && p.Socket == socket).Position));
+    internal IEnumerable<int> ToJoint(string node, DesignSocket socket = DesignSocket.Bottom) =>
+        Glide(() => See(Bench.Ports.First(p => p.Node == node && p.Socket == socket).Position));
     /// <summary>Points at the side of a part that faces the viewer.</summary>
     internal IEnumerable<int> ToSide(string node, double height, double across = 0) => Glide(() =>
     {
@@ -74,18 +84,24 @@ internal sealed class HangarRehearsal(GameServices services, HangarScreen hangar
 
 internal static partial class CaptureScenes
 {
-    private static CaptureScene InHangar(string name, int frames, Func<GameServices, HangarScreen> create, Func<HangarRehearsal, IEnumerable<int>[]>? script = null)
+    private static CaptureScene InHangar(string name, int frames, Func<GameServices, HangarScreen> create, Func<HangarRehearsal,
+        IEnumerable<int>[]>? script = null)
     {
-        IEnumerator<int>? steps = null; int wait = 0;
+        IEnumerator<int>? steps = null; HangarRehearsal? hand = null; int wait = 0;
         return new("hangar-" + name, s =>
         {
-            s.Ui.ScriptedPointer = new(s.Ui.Size.X * .5f, s.Ui.Size.Y * .86f); var hangar = create(s);
-            steps = (script?.Invoke(new(s, hangar)) ?? []).SelectMany(x => x).GetEnumerator(); return hangar;
+            s.Ui.ScriptedPointer = new(s.Ui.Size.X * .5f, s.Ui.Size.Y * .86f); var hangar = create(s); hand = new(s, hangar);
+            steps = (script?.Invoke(hand) ?? []).SelectMany(x => x).GetEnumerator(); return hangar;
         },
-        (_, frame) =>
+        (screen, frame) =>
         {
+            hand!.Current = screen;
             if (wait > 0) { wait--; return; }
-            if (steps is not null) { if (steps.MoveNext()) wait = steps.Current - 1; else { Console.WriteLine($"hangar-{name}: script done at frame {frame} of {frames}"); steps = null; } }
+            if (steps is not null)
+            {
+                if (steps.MoveNext()) wait = steps.Current - 1;
+                else { Console.WriteLine($"hangar-{name}: script done at frame {frame} of {frames}"); steps = null; }
+            }
         }, frames);
     }
 
@@ -95,10 +111,12 @@ internal static partial class CaptureScenes
     /// <summary>The first rocket anybody builds, from nothing.</summary>
     private static IEnumerable<int>[] FirstRocket(HangarRehearsal r) =>
     [
-        r.Stack("command-S"), r.Stack("chute-S", "command-S", DesignSocket.Top), r.Stack("decoupler-S", "command-S"), r.Stack("tank-S-long", "decoupler-S"), r.Stack("starter-S", "tank-S-long"),
+        r.Stack("command-S"), r.Stack("chute-S", "command-S", DesignSocket.Top), r.Stack("decoupler-S", "command-S"),
+            r.Stack("tank-S-long", "decoupler-S"), r.Stack("starter-S", "tank-S-long"),
     ];
 
-    private static string Core(HangarRehearsal r) => r.Hangar.Bench.Placed.Where(p => p.Part.Kind == PartKind.Tank && p.Part.Bottom >= PartSize.S).MinBy(p => p.Position.Y).Node;
+    private static string Core(HangarRehearsal r) => r.Hangar.Bench.Placed
+        .Where(p => p.Part.Kind == PartKind.Tank && p.Part.Bottom >= PartSize.S).MinBy(p => p.Position.Y).Node;
 
     private static string Fin(HangarRehearsal r) => r.Hangar.Bench.Placed.First(p => p.Part.Kind == PartKind.Fins).Node;
 
@@ -112,8 +130,10 @@ internal static partial class CaptureScenes
     private static HangarScreen WithOwnCraft(GameServices s)
     {
         string folder = Path.Combine(Path.GetTempPath(), "space-program-capture", "load-scene"); if (Directory.Exists(folder)) Directory.Delete(folder, true);
-        var library = new CraftLibrary(folder, s.Content); library.Save(Stock(s, "postcard") with { Name = "Postcard, but taller", Description = "Same trip, more window." });
-        library.Save(Stock(s, "charabanc") with { Name = "Sunday Charabanc", Description = "For when the whole department wants to come." }); library.Save(Troubled);
+        var library = new CraftLibrary(folder, s.Content);
+        library.Save(Stock(s, "postcard") with { Name = "Postcard, but taller", Description = "Same trip, more window." });
+        library.Save(Stock(s, "charabanc") with { Name = "Sunday Charabanc", Description = "For when the whole department wants to come." });
+        library.Save(Troubled);
         File.WriteAllText(Path.Combine(folder, "half-a-rocket.json"), "{ \"name\": "); return new(s, new(), new(Stock(s, "lunar-ferry")), library);
     }
 
@@ -125,7 +145,8 @@ internal static partial class CaptureScenes
         yield return InHangar("small", 40, s => OpenHangar(s, "firefly"));
         yield return InHangar("build", 680, s => OpenHangar(s), r =>
         [
-            .. FirstRocket(r), r.Do(() => r.Hangar.Bench.PickUp("starter-S")), r.Do(() => r.Hangar.Bench.Discard()), r.Take("vacuum-S"), r.ToJoint("tank-S-long"), r.Wait(30),
+            .. FirstRocket(r), r.Do(() => r.Hangar.Bench.PickUp("starter-S")), r.Do(() => r.Hangar.Bench.Discard()), r.Take("vacuum-S"),
+                r.ToJoint("tank-S-long"), r.Wait(30),
         ]);
         yield return InHangar("refused", 560, s => OpenHangar(s), r => [.. FirstRocket(r), r.Take("tank-S"), r.ToJoint("starter-S"), r.Wait(30)]);
         yield return InHangar("radial", 330, s => OpenHangar(s, "postcard"), r =>
@@ -133,21 +154,40 @@ internal static partial class CaptureScenes
             r.Do(() => r.Hangar.Bench.SetSymmetry(4)), r.Take("radial-S"), r.ToSide(Core(r), 1.5, -.5), r.Wait(4), r.Click(), r.Wait(30),
             r.Take("solid-S"), r.ToJoint("radial-S", DesignSocket.Side), r.Wait(30),
         ]);
-        yield return InHangar("fins", 200, s => OpenHangar(s, "postcard"), r => [r.Do(() => r.Hangar.Bench.SetSymmetry(3)), r.Take("fin-S"), r.ToSide(Core(r), .5, .4), r.Wait(30)]);
-        yield return InHangar("details", 90, s => OpenHangar(s, "firefly"), r => [r.Do(() => r.Hangar.Shelf.Query = new(PartCategory.Engines)), r.Wait(3), r.To(() => r.Hangar.Shelf.CardOf("starter-M")!.Value), r.Wait(30)]);
+        yield return InHangar("fins", 200, s => OpenHangar(s, "postcard"), r =>
+            [r.Do(() => r.Hangar.Bench.SetSymmetry(3)), r.Take("fin-S"), r.ToSide(Core(r), .5, .4), r.Wait(30)]);
+        yield return InHangar("details", 90, s => OpenHangar(s, "firefly"), r =>
+            [r.Do(() => r.Hangar.Shelf.Query = new(PartCategory.Engines)), r.Wait(3), r.To(() => r.Hangar.Shelf.CardOf("starter-M")!.Value),
+            r.Wait(30)]);
         yield return InHangar("search", 60, s => OpenHangar(s, "firefly"), r => [r.Do(() => r.Hangar.Shelf.Query = new(Search: "lander leg"))]);
-        yield return InHangar("balance", 60, s => OpenHangar(s, "charabanc"), r => [r.Do(() => r.Hangar.ShowMass = r.Hangar.ShowPressure = r.Hangar.ShowThrust = true)]);
+        yield return InHangar("balance", 60, s => OpenHangar(s, "charabanc"), r =>
+            [r.Do(() => r.Hangar.ShowMass = r.Hangar.ShowPressure = r.Hangar.ShowThrust = true)]);
         yield return InHangar("staging", 160, s => OpenHangar(s, "charabanc"), r => [r.Wait(4), r.DragStage(0, 2), r.Wait(40)]);
-        yield return InHangar("problems", 90, s => new(s, new(), new(Troubled)), r => [r.Wait(4), r.To(() => new(r.Screen.X - 160, r.Screen.Y - 130)), r.Wait(30)]);
-        yield return InHangar("preflight", 60, s => new(s, new(), new(Troubled with { Parts = Troubled.Parts.Take(3).ToArray(), Stages = null })), r => [r.Wait(4), r.Do(() => r.Hangar.Launch())]);
+        yield return InHangar("problems", 90, s => new(s, new(), new(Troubled)), r =>
+            [r.Wait(4), r.To(() => new(r.Screen.X - 160, r.Screen.Y - 130)), r.Wait(30)]);
+        yield return InHangar("preflight", 60, s => new(s, new(), new(Troubled with { Parts = Troubled.Parts.Take(3).ToArray(), Stages = null })),
+            r => [r.Wait(4), r.Do(() => r.Hangar.Launch())]);
         yield return InHangar("load", 60, s => WithOwnCraft(s), r => [r.Wait(4), r.Do(() => r.Hangar.Open())]);
         yield return InHangar("stock-list", 60, s => OpenHangar(s, "firefly"), r => [r.Wait(4), r.Do(() => r.Hangar.Open())]);
-        yield return InHangar("menu", 60, s => OpenHangar(s, "dray-horse"), r => [r.Wait(4), r.To(() => r.See(r.Part(Fin(r)).Middle)), r.Wait(30), r.Do(() => r.Hangar.OpenMenu(Fin(r))), r.Wait(20)]);
+        yield return InHangar("menu", 60, s => OpenHangar(s, "dray-horse"), r =>
+            [r.Wait(4), r.To(() => r.See(r.Part(Fin(r)).Middle)), r.Wait(30), r.Do(() => r.Hangar.OpenMenu(Fin(r))), r.Wait(20)]);
+        yield return InHangar("pause", 60, s => OpenHangar(s, "charabanc"), r =>
+            [r.Wait(4), r.Do(() => r.Hangar.Launch(), 6), r.Do(() => r.Current.KeyDown(Key.Escape))]);
+        // There and back: what comes home is what left.
+        yield return InHangar("return", 120, s => OpenHangar(s, "charabanc"), r =>
+        [
+            r.Wait(4), r.Do(() => r.Hangar.Bench.Remove(Fin(r)), 40), r.Do(() => r.Hangar.Launch()), r.Do(() => (r.Current as HangarScreen)?.Overlays.Clear()),
+            r.Do(() => r.Hangar.RollOut(LaunchKind.Pad), 6), r.Do(() => ((FlightScreen)r.Current).ReturnToHangar!(), 6),
+            r.Do(() => Console.WriteLine($"returned with {((HangarScreen)r.Current).Bench.Placed.Count} parts, changed: {((HangarScreen)r.Current).Changed}")),
+        ]);
+        yield return InHangar("esc", 60, s => OpenHangar(s, "charabanc"), r => [r.Wait(4), r.Do(() => r.Current.KeyDown(Key.Escape))]);
+        yield return InHangar("help", 60, s => OpenHangar(s, "charabanc"), r => [r.Wait(4), r.Do(() => r.Hangar.Overlays.Push(new HangarHelpOverlay()))]);
         yield return InHangar("hover", 60, s => OpenHangar(s, "postcard"), r => [r.Wait(4), r.To(() => r.See(r.Part(Core(r)).Middle)), r.Wait(30)]);
         yield return InHangar("campaign", 90, s => new(s, new()
         {
             Title = "First Light", Design = Stock(s, "first-light"), Funds = 12500,
-            Availability = p => p.Bottom >= PartSize.M || p.Top >= PartSize.M ? (false, "The larger tooling arrives once somebody has been to orbit.") : (true, null),
+            Availability = p => p.Bottom >= PartSize.M || p.Top >= PartSize.M ? (false, "The larger tooling arrives once somebody has been to orbit.")
+                : (true, null),
         }), r => [r.Do(() => r.Hangar.Shelf.Query = new(PartCategory.Engines)), r.Wait(3), r.To(() => r.Hangar.Shelf.CardOf("starter-M")!.Value), r.Wait(30)]);
     }
 }

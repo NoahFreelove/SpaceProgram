@@ -59,7 +59,8 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
         try
         {
             string path = DraftPath(slot); if (!File.Exists(path)) return null;
-            return JsonSerializer.Deserialize<CraftWork>(File.ReadAllText(path), GameJson.Options) is { Design: { Parts: not null, Name: not null } } work ? work : null;
+            return JsonSerializer.Deserialize<CraftWork>(File.ReadAllText(path),
+                GameJson.Options) is { Design: { Parts: not null, Name: not null } } work ? work : null;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return null; }
     }
@@ -73,6 +74,9 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
             var design = JsonSerializer.Deserialize<CraftDesign>(File.ReadAllText(path), GameJson.Options);
             return design?.Parts is null || design.Name is null ? new(file, null, file, written, "Not a craft file") : new(design.Name, design, file, written);
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return new(file, null, file, written, "This file is damaged"); }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            return new(file, null, file, written, "This file is damaged");
+        }
     }
 }
