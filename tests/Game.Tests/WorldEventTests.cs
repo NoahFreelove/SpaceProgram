@@ -116,7 +116,7 @@ public class WorldEventTests
         sky.Bodies.AddEvents(Set("visitor").Build(sky.System, start));
         sky.RunTo(start + pushedAfterDays * Day); sky.Bodies.Events!.SetFlag("luna-pushed"); sky.RunTo(start + 850 * Day);
         var luna = sky.System["Luna"]; Assert.Equal("Terra", luna.Parent!.Name); Assert.InRange(luna.Orbit!.Value.Eccentricity, 0, .6);
-        Assert.Equal(ScenarioEventPhase.Armed, sky.Bodies.Events.States.Single(s => s.Id == "luna-breaks").Phase);
+        Assert.Equal("event-expired", sky.Bodies.Events.States.Single(s => s.Id == "luna-breaks").Rule);
         Assert.InRange(luna.Orbit.Value.PeriapsisRadius, 2e6, 2e7); Assert.Empty(sky.Bodies.DebrisFields);
     }
 

@@ -11,7 +11,7 @@ namespace Engine.Sim;
 /// <summary>Immutable, validated fixed-vocabulary event definitions.</summary>
 public sealed partial class EventScenario
 {
-    internal sealed record Definition(string Id, JsonElement[] Triggers, JsonElement[] Effects, string UnlessFlag);
+    internal sealed record Definition(string Id, JsonElement[] Triggers, JsonElement[] Effects, string UnlessFlag, string ExpiresWith);
     internal Definition[] Definitions { get; }
     /// <summary>Stable identities in document order.</summary>
     public IReadOnlyList<string> EventIds { get; }
@@ -22,7 +22,7 @@ public sealed partial class EventScenario
         DefinitionJson = JsonSerializer.Serialize(root);
         Definitions = root.GetProperty("events").EnumerateArray().Select(e => new Definition(Text(e, "id"),
             e.TryGetProperty("trigger", out var trigger) ? [trigger.Clone()] : e.GetProperty("triggers").EnumerateArray().Select(t => t.Clone()).ToArray(),
-            e.GetProperty("effects").EnumerateArray().Select(t => t.Clone()).ToArray(), Text(e, "unlessFlag"))).ToArray();
+            e.GetProperty("effects").EnumerateArray().Select(t => t.Clone()).ToArray(), Text(e, "unlessFlag"), Text(e, "expiresWith"))).ToArray();
         EventIds = Array.AsReadOnly(Definitions.Select(e => e.Id).ToArray());
     }
     /// <summary>Validates all independent issues without mutating the world.</summary>
@@ -125,8 +125,10 @@ public sealed partial class EventScenario
         {
             if (e.ValueKind != JsonValueKind.Object) continue;
             string id = Text(e, "id"), path = $"events/{id}";
-            Properties(e, "id trigger triggers effects unlessFlag", path, Error);
+            Properties(e, "id trigger triggers effects unlessFlag expiresWith", path, Error);
             if (e.TryGetProperty("unlessFlag", out var unless) && (unless.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(unless.GetString()))) Error(path, "event-schema", "'unlessFlag' must be nonempty text.");
+            if (e.TryGetProperty("expiresWith", out var expiry) && (expiry.ValueKind != JsonValueKind.String || expiry.GetString() == id || !ids.ContainsKey(expiry.GetString()!)))
+                Error(path, "event-missing-dependency", $"'expiresWith' must name another event, not '{expiry}'.");
             bool single = e.TryGetProperty("trigger", out var one), multiple = e.TryGetProperty("triggers", out var many);
             if (single == multiple || single && one.ValueKind != JsonValueKind.Object || multiple && many.ValueKind != JsonValueKind.Array)
                 Error(path, "event-schema", "Specify one trigger object or a triggers array.");

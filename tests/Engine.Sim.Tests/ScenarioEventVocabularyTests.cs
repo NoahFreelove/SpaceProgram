@@ -57,6 +57,22 @@ public class ScenarioEventVocabularyTests
     }
 
     [Fact]
+    public void An_event_whose_moment_has_passed_is_skipped_rather_than_armed_forever()
+    {
+        var w = New();
+        w.Bodies.InstallEvents(w.Load($$"""
+            { "id": "chance", "trigger": { "type": "onFlag", "flag": "now" }, "expiresWith": "over", "effects": [{{Pit}}] },
+            { "id": "taken", "trigger": { "type": "atTime", "seconds": 1 }, "expiresWith": "over", "effects": [{{Pit}}] },
+            { "id": "over", "trigger": { "type": "atTime", "seconds": 3 }, "effects": [{{Pit}}] }
+            """));
+        w.Run(2); Assert.Equal(ScenarioEventPhase.Armed, w.State("chance").Phase);
+        w.Run(2); Assert.Equal((ScenarioEventPhase.Skipped, "event-expired"), (w.State("chance").Phase, w.State("chance").Rule));
+        Assert.Equal(ScenarioEventPhase.Resolved, w.State("taken").Phase);
+        w.Bodies.Events!.SetFlag("now"); w.Run(2); Assert.Equal(2, w.System["Luna"].Craters.Count);
+        Assert.Contains(EventScenario.Validate($$"""{"events":[{ "id": "a", "trigger": { "type": "atTime", "seconds": 1 }, "expiresWith": "a", "effects": [{{Pit}}] }]}""", w.System).Errors, e => e.Rule == "event-missing-dependency");
+    }
+
+    [Fact]
     public void Worlds_without_flags_save_as_they_did_before()
     {
         var w = New(); w.Bodies.InstallEvents(w.Load($$"""{ "id": "a", "trigger": { "type": "atTime", "seconds": 1 }, "effects": [{{Pit}}] }"""));

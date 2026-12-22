@@ -138,7 +138,12 @@ public sealed partial class ScenarioEventController
                     { SetState(i, ScenarioEventPhase.Skipped, "event-target-unavailable", "A referenced body or prerequisite outcome is unavailable."); changed = true; continue; }
                     for (int t = 0; t < _latched[i].Length; t++)
                         if (_latched[i][t] is null && TriggerNow(Scenario.Definitions[i].Triggers[t])) _latched[i][t] = _clock.TickCount;
-                    if (_latched[i].Any(t => t is null)) continue;
+                    if (_latched[i].Any(t => t is null))
+                    {
+                        if (Scenario.Definitions[i].ExpiresWith is { Length: > 0 } closing && _states.First(s => s.Id == closing).FinishedTick is not null)
+                        { SetState(i, ScenarioEventPhase.Skipped, "event-expired", $"'{closing}' is over."); changed = true; }
+                        continue;
+                    }
                     if (Scenario.Definitions[i].UnlessFlag is { Length: > 0 } unless && _flags.Contains(unless))
                     { SetState(i, ScenarioEventPhase.Skipped, "event-flag-suppressed", $"Flag '{unless}' was raised."); changed = true; continue; }
                     if (_bodies.NBodyWindows.Count != 0) continue;

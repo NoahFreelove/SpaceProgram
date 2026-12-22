@@ -43,6 +43,7 @@
           "flag": "luna-pushed"
         }
       ],
+      "expiresWith": "visitor-passes",
       "effects": [
         {
           "type": "nudgeBody",
@@ -104,6 +105,7 @@
           "delaySeconds": 0
         }
       ],
+      "expiresWith": "visitor-gone",
       "effects": [
         {
           "type": "disrupt",
