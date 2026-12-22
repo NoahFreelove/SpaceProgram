@@ -11,7 +11,8 @@ namespace Game.Client.Screens.Hangar;
 /// <summary>A place to be heavy on.</summary>
 internal sealed record Ground(string Name, double Gravity, bool HasAir)
 {
-    internal static IReadOnlyList<Ground> Of(StarSystem system) => system.Bodies.Where(b => b.Parent is not null)
+    /// <param name="home">The world the craft is launched from, which comes first.</param>
+    internal static IReadOnlyList<Ground> Of(StarSystem system, string home) => system.Bodies.Where(b => b.Parent is not null).OrderByDescending(b => b.Name == home)
         .Select(b => new Ground(b.Name, b.GravitationalParameter / (b.Radius * b.Radius), b.Atmosphere is not null)).ToArray();
 }
 
@@ -55,6 +56,6 @@ internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyLi
     }
 
     /// <summary>In words, whether it will fly pointy end first.</summary>
-    internal static string Stability(CraftStats stats) => (stats.StabilityMarginMeters / Math.Max(1, stats.HeightMeters)) switch
-    { < -.02 => "Wants to flip", < .03 => "Balanced", < .16 => "Steady", _ => "Very steady" };
+    internal static string Words(AscentManner manner) => manner switch
+    { AscentManner.Steady => "Steady", AscentManner.Steered => "Needs steering", _ => "Unstable" };
 }

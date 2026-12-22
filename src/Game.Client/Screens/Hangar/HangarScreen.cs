@@ -42,7 +42,8 @@ internal sealed partial class HangarScreen : IScreen
         Bench = new(services.Parts, work.Design); Remember(work); Overlays = new(services); _view = new(services);
         _pictures = new(services.Ui, services.Parts.Parts, services.IsCapture); Shelf = new(services, _pictures, Request);
         if (work.Design.Parts.Count > 0) Shelf.Query = Shelf.Query with { Category = null };
-        Panel = new(Bench, _pictures, services.Parts, Ground.Of(services.Content.Get<WorldDefinition>("systems", "sol").Build())) { Show = Show };
+        var world = services.Content.Get<WorldDefinition>("systems", "sol");
+        Panel = new(Bench, _pictures, services.Parts, Ground.Of(world.Build(), world.Site().Body)) { Show = Show };
         Bench.Cue += Play; Bench.Said += (text, complaint) => _toasts.Add(text, complaint ? Theme.Warning : Theme.Accent); Bench.MenuRequested += OpenMenu;
         _mouse = services.Input.Mice.Count > 0 ? services.Input.Mice[0] : null;
         if (_mouse is not null) { _mouse.MouseDown += OnMouseDown; _mouse.Scroll += OnScroll; }

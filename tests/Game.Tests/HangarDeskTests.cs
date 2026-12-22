@@ -141,6 +141,37 @@ public sealed class HangarDeskTests : IDisposable
         Assert.Equal(["split", "chute"], editor.Stages[1].Order(StringComparer.Ordinal).Reverse());
     }
 
+    [Fact]
+    public void StagesCarryTheNumbersOfTheFlightDisplay()
+    {
+        foreach (var design in PartCatalog.StockCrafts(TestWorld.Content))
+        {
+            var editor = new CraftEditor(Parts, design); int presses = editor.Compiled.Blueprint!.Stages.Count;
+            // The first press has the highest number and the last one is 0, with one entry for every stage that does something.
+            Assert.Equal(Enumerable.Range(0, presses).Reverse(), Enumerable.Range(0, editor.Stages.Count).Select(editor.StageNumber).OfType<int>());
+        }
+        var gap = new CraftEditor(Parts, Rocket); Assert.True(gap.SetStages([["engine"], [], ["split"], ["chute"]]).Ok);
+        Assert.Equal([2, null, 1, 0], Enumerable.Range(0, 4).Select(gap.StageNumber));
+    }
+
+    [Fact]
+    public void AStageIsDescribedByWhatItDoes()
+    {
+        IReadOnlyList<StageMark> Of(params (string Part, int Copies)[] items) => StageMarks.Of(items.Select(i => (Parts[i.Part], i.Copies)));
+        var release = Of(("starter-M", 1), ("radial-M", 2)); Assert.Equal([new(PartKind.RadialDecoupler, 2), new(PartKind.Engine, 1)], release);
+        Assert.Equal("Release boosters", StageMarks.Name(release)); Assert.Equal("Separate", StageMarks.Name(Of(("starter-S", 1), ("decoupler-S", 1))));
+        Assert.Equal([new StageMark(PartKind.SolidBooster, 4)], Of(("solid-M", 4))); Assert.Equal([new StageMark(PartKind.Engine, 3)], Of(("solid-M", 2), ("heavy-L", 1)));
+        Assert.Equal("Ignition", StageMarks.Name(Of(("solid-M", 4)))); Assert.Equal("Open parachutes", StageMarks.Name(Of(("chute-S", 1))));
+        Assert.Equal("Jettison fairing", StageMarks.Name(Of(("fairing-M", 1)))); Assert.Equal("Empty", StageMarks.Name([]));
+    }
+
+    [Fact]
+    public void WeightIsReckonedAtTheLaunchSiteUnlessAskedOtherwise()
+    {
+        var grounds = Ground.Of(TestWorld.World.Build(), TestWorld.World.Site().Body); Assert.Equal("Terra", grounds[0].Name); Assert.Equal(9.8, grounds[0].Gravity, 1);
+        Assert.Contains(grounds, g => g.Name == "Luna" && !g.HasAir); Assert.Equal(grounds.Count, grounds.Select(g => g.Name).Distinct().Count());
+    }
+
     // ---- files -------------------------------------------------------------------------
 
     [Fact]

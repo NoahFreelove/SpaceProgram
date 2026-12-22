@@ -18,7 +18,7 @@ internal sealed class HangarScene : IDisposable
     /// <summary>Late morning, square enough to the door that sunlight reaches the build stand.</summary>
     private static readonly Vec3d Sun = new Vec3d(.27, .60, -.83).Normalized();
     /// <summary>The floor is a slab: ground at the same level would show through it.</summary>
-    private const double PadDistance = 716, FloorAboveGround = .3, DryLand = 4;
+    private const double PadDistance = 716, FloorAboveGround = .3;
     private static readonly RoomLight Room = new(new(.06f, .06f, .062f), new(.13f, .128f, .122f), new(.05f, .05f, .052f), new(1.9f, 1.6f, 1.2f),
         new(1.0f, 1.1f, 1.25f), -Vector3.UnitZ, .43f);
 
@@ -59,26 +59,19 @@ internal sealed class HangarScene : IDisposable
         var world = services.Content.Get<WorldDefinition>("systems", "sol"); var site = world.Site(); var body = world.Build()[site.Body];
         Vec3d up = site.BodyFixedDirection, east = Vec3d.Cross(Vec3d.UnitY, up).Normalized(), south = Vec3d.Cross(east, up);
         double ground = body.SurfaceRadiusAt(up);
-        var look = services.Content.Get<PlanetAppearance>("planets", body.Name.ToLowerInvariant()); double sea = look.Ocean?.LevelMeters ?? -1e9;
-        // Whatever the map says, nobody builds this below the high-water mark.
-        double Shore(Vec3d d) => sea + DryLand * Math.Clamp(3 - (d - up).Length * body.Radius / 4000, 0, 1);
-        ground = Math.Max(ground, body.Radius + sea + DryLand);
         double Height(double x, double z)
-        {
-            Vec3d d = (up * ground + east * x + south * z).Normalized();
-            return Vec3d.Dot(d * Math.Max(body.SurfaceRadiusAt(d), body.Radius + Shore(d)), up) - ground;
-        }
+        { Vec3d d = (up * ground + east * x + south * z).Normalized(); return Vec3d.Dot(d * body.SurfaceRadiusAt(d), up) - ground; }
         var plan = new SitePlan(Height); plan.Compose(); pad = plan.Core.Build().Sections;
         // Hall +X is west and +Z is north, so that the door in the -Z wall looks south.
         QuatD turn = (FlightCameraFrame.Upright(up, Vec3d.UnitY) * QuatD.FromAxisAngle(Vec3d.UnitY, Math.PI)).Conjugate();
         double floor = Height(0, -PadDistance) + FloorAboveGround; padLevel = -floor;
         Vec3d centre = turn.Rotate(up * -(ground + floor) + south * PadDistance);
-        string name = body.Name;
-        double radius = body.Radius, bound = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0)
-            + LaunchComplexVisuals.TerrainOffsetBound;
-        return new(name, centre, turn, radius, look, d => Math.Max(body.SurfaceRadiusAt(d) - radius, Shore(d))
-            + LaunchComplexVisuals.TerrainOffset(world, name, d, radius), bound + DryLand);
+        string name = body.Name; double radius = body.Radius;
+        double bound = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0) + LaunchComplexVisuals.TerrainOffsetBound;
+        return new(name, centre, turn, radius, services.Content.Get<PlanetAppearance>("planets", name.ToLowerInvariant()),
+            d => body.SurfaceRadiusAt(d) - radius + LaunchComplexVisuals.TerrainOffset(world, name, d, radius), bound);
     }
+
     /// <summary>Starts the frame and draws the surroundings. The caller adds the craft and ends the frame.</summary>
     /// <param name="standBack">Radius of what is on the stand, so that people and lights keep clear of it.</param>
     internal void Begin(in HangarLens lens, double seconds, double standBack, double top, CraftVisuals parts)

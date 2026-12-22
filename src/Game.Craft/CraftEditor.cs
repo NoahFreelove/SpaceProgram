@@ -27,7 +27,7 @@ public sealed record CraftStats(double MassKg, double DryMassKg, double Cost, in
 public sealed partial class CraftEditor
 {
     private readonly IPartSource _parts; private readonly List<CraftDesign> _undo = [], _redo = [];
-    private CompiledDesign? _compiled; private CraftStats? _stats;
+    private CompiledDesign? _compiled; private CraftStats? _stats; private AscentStability? _ascent;
 
     public CraftEditor(IPartSource parts, CraftDesign? design = null, double surfaceGravity = 9.80665)
     { _parts = parts; Design = design ?? CraftDesign.Empty(); SurfaceGravity = surfaceGravity; }
@@ -42,7 +42,13 @@ public sealed partial class CraftEditor
     /// <summary>Null until there is something that can be measured.</summary>
     public CraftStats? Stats => _stats ??= Compiled.Assembly is { } a ? Measure(a, SurfaceGravity) : null;
 
-    private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; }
+    /// <summary>The number the flight display gives a stage: it counts down to 0 for the last one. Null for an empty stage, which flight leaves out.</summary>
+    public int? StageNumber(int index) => Stages[index].Count == 0 ? null : Stages.Skip(index + 1).Count(s => s.Count > 0);
+
+    /// <summary>How it keeps its nose forward in the air; null when it does not get that far.</summary>
+    public AscentStability? Ascent => _ascent ??= Compiled.Assembly is { } a ? AscentStability.Of(a, SurfaceGravity) : null;
+
+    private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; _ascent = null; }
     private EditResult Commit(CraftDesign design, string? id = null) { _undo.Add(Design); _redo.Clear(); Set(design); return new(true, "", id); }
     private static EditResult Refuse(string why) => new(false, why);
     public bool Undo() { if (_undo.Count == 0) return false; _redo.Add(Design); Set(_undo[^1]); _undo.RemoveAt(_undo.Count - 1); return true; }

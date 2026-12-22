@@ -87,10 +87,11 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         float right = x + width;
         canvas.Text(Fonts.Number, new(right, y + 13), twr.ToString("0.00", CultureInfo.InvariantCulture), Theme.Color(TwrColor(twr)), new(1, .5f));
         canvas.Text(Fonts.Small, new(right - 46, y + 13), "Thrust to weight", Theme.Color(Theme.Dim), new(1, .5f)); y += 28;
-        if (stats is not null && stats.LaunchTwr > 0)
+        if (Ground.HasAir && bench.Editor.Ascent is { Manner: var manner })
         {
-            string word = CraftFigures.Stability(stats); canvas.Text(Fonts.Small, new(x, y + 7), "In the air", Theme.Color(Theme.Dim), new(0, .5f));
-            canvas.Text(Fonts.Strong, new(right, y + 7), word, Theme.Color(word == "Wants to flip" ? Theme.Warning : Theme.Text), new(1, .5f));
+            canvas.Text(Fonts.Small, new(x, y + 7), "In the air", Theme.Color(Theme.Dim), new(0, .5f));
+            var color = manner switch { AscentManner.Steady => Theme.Good, AscentManner.Steered => Theme.Text, _ => Theme.Warning };
+            canvas.Text(Fonts.Strong, new(right, y + 7), CraftFigures.Words(manner), Theme.Color(color), new(1, .5f));
             y += 20;
         }
         return y + 8;
@@ -186,26 +187,33 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         float glow = Kit.Hover(over && !_dragging);
         canvas.Fill(min, max, Theme.Color(Theme.Mix(new(.075f, .108f, .158f, .8f), new(.11f, .155f, .22f, .95f), glow), strength), 5);
         canvas.Outline(min, max, Theme.Color(target ? Theme.Accent : Theme.Line, strength), 5, target ? 2 : 1);
-        canvas.Disc(min + new Vector2(16, 15), 9, Theme.Color(new Vector4(.2f, .27f, .36f, 1), strength));
-        canvas.Text(Fonts.Label, min + new Vector2(16, 15), (index + 1).ToString(CultureInfo.InvariantCulture), Theme.Color(Theme.Text, strength),
-            new(.5f, .5f));
+        if (bench.Editor.StageNumber(index) is { } number)
+            canvas.Text(Fonts.Strong, min + new Vector2(14, 15), number.ToString(CultureInfo.InvariantCulture),
+                Theme.Color(index == 0 ? Theme.Accent : Theme.Text, strength), new(.5f, .5f));
+        // The button takes the place of the burn time while the pointer is there, so the row stays readable.
+        bool near = !_dragging && Kit.Inside(ImGui.GetIO().MousePos, min, max) , removes = near || items.Count == 0;
+        float right = max.X - 10, marks = min.X + 26;
         if (Figures?.Stages.FirstOrDefault(s => s.Index == index) is { DeltaV: > .5 } f)
         {
-            canvas.Text(Fonts.Strong, min + new Vector2(32, 15), Format.DeltaV(f.DeltaV), Theme.Color(Theme.Text, strength), new(0, .5f));
-            float right = max.X - 32;
             string burn = f.BurnSeconds >= 99.5 ? $"{(int)f.BurnSeconds / 60}:{(int)f.BurnSeconds % 60:00}" : $"{f.BurnSeconds:0} s";
-            canvas.Text(Fonts.Small, new(right, min.Y + 15), burn, Theme.Color(Theme.Dim, strength), new(1, .5f));
+            if (!removes) canvas.Text(Fonts.Small, new(right, min.Y + 15), burn, Theme.Color(Theme.Dim, strength), new(1, .5f));
             canvas.Text(Fonts.Strong, new(right - 44, min.Y + 15), f.Twr.ToString("0.00", CultureInfo.InvariantCulture),
                 Theme.Color(index == 0 ? TwrColor(f.Twr) : Theme.Text, strength), new(1, .5f));
             canvas.Label(new(right - 44 - 32, min.Y + 11), "TWR", Theme.Color(Theme.Faint, strength), new(1, 0));
+            string speed = Format.DeltaV(f.DeltaV); float start = right - 44 - 62 - Fonts.Strong.Width(speed);
+            canvas.Text(Fonts.Strong, new(start, min.Y + 15), speed, Theme.Color(Theme.Text, strength), new(0, .5f)); right = start - 4;
         }
-        else canvas.Text(Fonts.Small, min + new Vector2(32, 15), Purpose(items), Theme.Color(Theme.Dim, strength), new(0, .5f));
-        if (bench.Editor.Stages.Count > 1 && Kit.Hit("merge", new(max.X - 26, min.Y + 4), new(22, 22), out _, out float hot, items.Count == 0
-            ? "Remove this stage" : index == 0 ? "Fire together with the stage above" : "Fire together with the stage below"))
-            Merge(index);
-        else hot = over ? .4f : 0;
-        HangarGlyphs.Draw(canvas, items.Count == 0 ? Glyph.Bin : Glyph.Merge, new(max.X - 15, min.Y + 15), 5.5f,
-            Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, hot), strength), 1.3f);
+        var acts = Acts(items);
+        float end = StageMarks.Draw(canvas, acts, new(marks, min.Y + 15), right, Theme.Color(Theme.Text, strength), Theme.Color(Theme.Dim, strength));
+        if (Figures?.Stages.Any(s => s.Index == index && s.DeltaV > .5) != true)
+            canvas.Text(Fonts.Small, new(acts.Count == 0 ? marks : end + 6, min.Y + 15), StageMarks.Name(acts), Theme.Color(Theme.Dim, strength), new(0, .5f));
+        if (removes && bench.Editor.Stages.Count > 1)
+        {
+            string tip = items.Count == 0 ? "Remove this stage" : index == 0 ? "Fire together with the stage above" : "Fire together with the stage below";
+            if (Kit.Hit("merge", new(max.X - 26, min.Y + 4), new(22, 22), out _, out float hot, tip)) Merge(index);
+            HangarGlyphs.Draw(canvas, items.Count == 0 ? Glyph.Bin : Glyph.Merge, new(max.X - 15, min.Y + 15), 5.5f,
+                Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, hot), strength), 1.3f);
+        }
         if (items.Count == 0)
             canvas.Text(Fonts.Small, new((min.X + max.X) / 2, min.Y + 30 + Cell / 2), "Drag something here", Theme.Color(Theme.Faint), new(.5f, .5f));
         for (int i = 0; i < items.Count; i++)
@@ -240,15 +248,9 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     }
     private int Copies(string node) { int n = 0; foreach (var p in bench.Placed) if (p.Node == node) n++; return n; }
 
-    /// <summary>What a stage without thrust is for.</summary>
-    private string Purpose(IReadOnlyList<string> items)
-    {
-        var kinds = items.Select(i => bench.Editor.Design.Find(i) is { } n ? parts.Find(n.Part) : null).OfType<PartDefinition>().ToArray();
-        if (kinds.Length == 0) return "Empty";
-        if (kinds.Any(k => k.HasEngine)) return "Lights an engine";
-        if (kinds.Any(k => k.Parachute is not null)) return "Opens parachutes";
-        return kinds.Any(k => k.Fairing is not null) ? "Drops the fairing" : "Separates";
-    }
+    private IReadOnlyList<StageMark> Acts(IReadOnlyList<string> items) => StageMarks.Of(items
+        .Select(id => (Part: bench.Editor.Design.Find(id) is { } node ? parts.Find(node.Part) : null, Copies: Copies(id)))
+        .Where(i => i.Part is not null).Select(i => (i.Part!, i.Copies)));
 
     private void Merge(int index) => bench.Edit(e =>
     {
@@ -287,7 +289,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         {
             canvas.Fill(at - new Vector2(44, 13), at + new Vector2(44, 13), Theme.Color(new Vector4(.16f, .22f, .3f, .95f)), 5);
             canvas.Outline(at - new Vector2(44, 13), at + new Vector2(44, 13), Theme.Color(Theme.Accent), 5, 1.5f);
-            canvas.Text(Fonts.Strong, at, $"Stage {stage + 1}", Theme.Color(Theme.Text), new(.5f, .5f));
+            canvas.Text(Fonts.Strong, at, bench.Editor.StageNumber(stage) is { } number ? $"Stage {number}" : "Empty stage", Theme.Color(Theme.Text), new(.5f, .5f));
         }
     }
 
