@@ -12,7 +12,7 @@ public sealed partial class SceneRenderer
 {
     private const double ShadowReach = 6000;
     private ShaderProgram _mesh = null!, _shadow = null!, _surroundings = null!;
-    private GpuTexture _environment = null!;
+    private GpuTexture _environment = null!; private int _environmentTurn; private bool _wasInside;
     private uint _shadowCompare, _shadowPlain;
     private Matrix4x4 _shadowMatrix;
     private readonly List<int> _casters = [], _sorted = [];
@@ -67,7 +67,9 @@ public sealed partial class SceneRenderer
             _surroundings.Set("uRoomDaylight", room.Daylight); _surroundings.Set("uRoomOpening", new Vector4(room.Opening, room.OpeningHalfWidth));
         }
         BindBody(_host); _surroundings.Set("uGroundReflect", _host is null ? Vector3.Zero : MeanColor(_host.Look, _host.Altitude)); _environment.BindImage(0);
-        Dispatch(_surroundings, 8, _environment.Width, _environment.Width, 6, 80); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.TextureUpdateBarrierBit | MemoryBarrierMask.FramebufferBarrierBit); _environment.GenerateMipmaps();
+        // Surroundings change slowly, so at the lowest quality each frame renews half of them.
+        bool all = _quality != RenderQuality.Low || _framesSinceCut < 4 || WaitForTerrain || room is not null != _wasInside; _wasInside = room is not null; int half = _environmentTurn++ & 1;
+        Dispatch(_surroundings, 8, _environment.Width, _environment.Width, all ? 6 : 3, 80, first: all ? 0 : half * 3); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.TextureUpdateBarrierBit | MemoryBarrierMask.FramebufferBarrierBit); _environment.GenerateMipmaps();
     }
 
     private void BindLighting() { _shadowTarget.Depth!.Bind(4); _gl.BindSampler(4, _shadowCompare); _shadowTarget.Depth!.Bind(5); _gl.BindSampler(5, _shadowPlain); _environment.Bind(6); BindRelief(); }

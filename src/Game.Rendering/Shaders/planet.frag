@@ -220,6 +220,9 @@ void main() {
             } else albedo = mix(albedo, uCliff, crack * 0.85 * uFeatures.y * (uCrack.w > 0.0 ? 0.35 : 1.0));
         }
         // A pixel holds many facets, so light fades out over a range of slopes rather than at one edge.
+#ifdef LOW
+        n = normalize(n + (body - d) * 0.25);   // coarser maps have averaged steep slopes away
+#endif
         vec3 normal = toWorld * n; float raw = dot(normal, uToSun.xyz), spread = mix(0.05, 0.16, dusty), nl = 0.5 * (raw + sqrt(raw * raw + spread * spread)) * smoothstep(-0.45, 0.10, raw), nv = saturate(dot(normal, v));
         // Dust without air scatters straight back, which is why a full moon looks flat and shadows
         // vanish around the point opposite the sun.

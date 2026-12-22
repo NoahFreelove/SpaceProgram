@@ -11,13 +11,13 @@ public sealed partial class SceneRenderer
     private readonly record struct QualitySettings(int Samples, double Scale, int SkySteps, int HazeSteps, int CloudSteps, int CloudDivisor, int ShadowSize, double CellPixels, int BloomLevels, int TileSlots, int TileMaps, int ReliefSize, int ReliefLevels, (int Sun, int Around, int Out) ReliefEffort, double Scatter, bool TreeShadows, int ScatterTriangles, int PlumeSteps, long PlumePixels);
     private static QualitySettings SettingsOf(RenderQuality quality) => quality switch
     {
-        RenderQuality.Low => new(2, .62, 12, 5, 20, 3, 1024, 16, 5, 640, 33, 256, 3, (36, 4, 5), .35, false, 400_000, 22, 60_000),
+        RenderQuality.Low => new(2, .62, 12, 5, 20, 3, 1024, 16, 5, 640, 65, 256, 3, (36, 4, 5), .35, false, 400_000, 22, 60_000),
         RenderQuality.Medium => new(2, 1, 18, 7, 34, 2, 2048, 12, 6, 1024, 65, 512, 4, (56, 8, 7), .7, true, 2_000_000, 28, 400_000),
         _ => new(4, 1, 28, 10, 56, 2, 4096, 9, 7, 2048, 65, 768, 4, (80, 12, 8), 1, true, 6_000_000, 36, 900_000),
     };
     private QualitySettings Settings => SettingsOf(_quality);
 
-    private RenderTarget _scene = null!, _resolved = null!, _clouds = null!, _cloudsSmooth = null!, _shadowTarget = null!;
+    private RenderTarget _scene = null!, _resolved = null!, _clouds = null!, _cloudsSmooth = null!, _cloudsFar = null!, _cloudsFarSmooth = null!, _shadowTarget = null!;
     private RenderTarget[] _bloom = [];
     private GpuTexture _exposure = null!;
     private ShaderProgram _resolve = null!, _bloomDown = null!, _bloomUp = null!, _histogram = null!, _expose = null!, _composite = null!;
@@ -40,12 +40,13 @@ public sealed partial class SceneRenderer
         _scene = new(_gl, w, h, SizedInternalFormat.Rgba16f, SizedInternalFormat.DepthComponent32f, Math.Max(2, Math.Min(most, s.Samples))); _resolved = new(_gl, w, h, SizedInternalFormat.Rgba16f);
         // Clouds are soft, so past about 1080 lines extra rays buy nothing.
         int divisor = _quality == RenderQuality.High && h <= 1100 ? 1 : s.CloudDivisor;
-        RenderTarget CloudTarget() => new(_gl, Math.Max(1, w / divisor), Math.Max(1, h / divisor), SizedInternalFormat.Rgba16f, second: SizedInternalFormat.R32f); _clouds = CloudTarget(); _cloudsSmooth = CloudTarget();
+        RenderTarget CloudTarget(int divisor) => new(_gl, Math.Max(1, w / divisor), Math.Max(1, h / divisor), SizedInternalFormat.Rgba16f, second: SizedInternalFormat.R32f);
+        _clouds = CloudTarget(divisor); _cloudsSmooth = CloudTarget(divisor); (_cloudsFar, _cloudsFarSmooth) = divisor > 2 ? (CloudTarget(2), CloudTarget(2)) : (_clouds, _cloudsSmooth);
         _shadowTarget = new(_gl, s.ShadowSize, s.ShadowSize, null, SizedInternalFormat.DepthComponent32f);
         _bloom = new RenderTarget[s.BloomLevels]; for (int i = 0; i < _bloom.Length; i++) _bloom[i] = new(_gl, Math.Max(1, w >> i + 1), Math.Max(1, h >> i + 1), SizedInternalFormat.R11fG11fB10f);
         _framesSinceCut = 0;
     }
-    private void DisposeSizedTargets() { _scene?.Dispose(); _resolved?.Dispose(); _clouds?.Dispose(); _cloudsSmooth?.Dispose(); _shadowTarget?.Dispose(); foreach (var level in _bloom) level.Dispose(); }
+    private void DisposeSizedTargets() { _scene?.Dispose(); _resolved?.Dispose(); _clouds?.Dispose(); _cloudsSmooth?.Dispose(); if (_cloudsFar != _clouds) { _cloudsFar?.Dispose(); _cloudsFarSmooth?.Dispose(); } _shadowTarget?.Dispose(); foreach (var level in _bloom) level.Dispose(); }
 
     private void RenderPost()
     {
@@ -62,7 +63,7 @@ public sealed partial class SceneRenderer
         _gl.Disable(EnableCap.Blend);
 
         _timers.Begin("composite"); _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0); _gl.Viewport(0, 0, (uint)Width, (uint)Height);
-        _resolved.Color!.Bind(0); _bloom[0].Color!.Bind(1); _exposure.Bind(2); _composite.Set("uDisc", SunDisc); _composite.Set("uBloomAmount", .055f); _composite.Set("uManualExposure", _view.Exposure); DrawFullscreen(_composite, Width, Height, 12);
+        _resolved.Color!.Bind(0); _bloom[0].Color!.Bind(1); _exposure.Bind(2); _composite.Set("uDisc", SunDisc); _composite.Set("uBloomAmount", .055f); _composite.Set("uManualExposure", _view.Exposure); _composite.Set("uSharpen", Settings.Scale < 1 ? 1f : 0f); DrawFullscreen(_composite, Width, Height, 16);
     }
 
     private void Meter(RenderTarget source)
