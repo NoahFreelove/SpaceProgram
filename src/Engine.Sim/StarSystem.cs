@@ -152,6 +152,9 @@ public sealed class StarSystem
         return new StarSystem(rootBody, byName);
     }
 
+    /// <summary>Most bodies in one system, those that events add included.</summary>
+    public const int MaxBodies = 500;
+
     /// <summary>Loads a system definition from a file path.</summary>
     public static StarSystem LoadFromJsonFile(string path) =>
         LoadFromJson(File.ReadAllText(path));

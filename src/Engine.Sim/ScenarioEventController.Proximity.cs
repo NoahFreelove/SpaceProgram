@@ -11,7 +11,7 @@ public sealed partial class ScenarioEventController
     private readonly List<(int Event, int Trigger, Vessel Vessel, CelestialBody Target, Vec3d Relative, double Radius)> _segments = [];
     internal long PlanStep(long requested)
     {
-        _predicted.Clear(); _segments.Clear();
+        _predicted.Clear(); _segments.Clear(); _work = 0;
         long end = checked(_clock.TickCount + requested);
         if (_bodies.NBodyWindows.Count != 0) end = Math.Min(end, _bodies.NBodyWindows[0].DeadlineTick);
         // Integrated vessel proximity is tested on each settled fixed-tick
@@ -20,6 +20,12 @@ public sealed partial class ScenarioEventController
         for (int i = 0; i < _states.Length; i++)
         {
             if (_states[i].Phase != ScenarioEventPhase.Armed) continue;
+            // One event whose meeting cannot be timed must not hold up the world.
+            try { Plan(i); } catch (TooMuchWork ex) { SetState(i, ScenarioEventPhase.Failed, "event-proximity-work-limit", ex.Message); }
+        }
+        return Math.Max(1, end - _clock.TickCount);
+        void Plan(int i)
+        {
             for (int t = 0; t < _latched[i].Length; t++)
             {
                 if (_latched[i][t] is not null) continue;
@@ -62,8 +68,10 @@ public sealed partial class ScenarioEventController
                 if (due > _clock.TickCount && due <= end) { end = due.Value; _predicted.Add((i, t, due.Value)); }
             }
         }
-        return Math.Max(1, end - _clock.TickCount);
     }
+    private sealed class TooMuchWork(string message) : Exception(message);
+    /// <summary>Interval checks in one advance, for one trigger and for all of them.</summary>
+    private const int MostWork = 65536; private int _work;
     private void LatchPredictions()
     {
         foreach (var predicted in _predicted)
@@ -113,7 +121,7 @@ public sealed partial class ScenarioEventController
         void Search(double lo, double hi, int depth)
         {
             if (best is { } known && ToTick(lo) >= known) return;
-            if (++work > 65536 || depth > 60) throw new InvalidOperationException("event-proximity-work-limit: uncertain interval requires smaller advance.");
+            if (++work > MostWork || ++_work > 4 * MostWork || depth > 60) throw new TooMuchWork("The moment of this meeting cannot be worked out: the distance is too close to the one the bodies keep.");
             double mid = lo + (hi - lo) * .5;
             if (outOfReach is not null ? outOfReach(mid, (hi - lo) * .5) : relative(mid).Length - speed * (hi - lo) * .5 > radius) return;
             Sample(lo); Sample(mid); Sample(hi);
@@ -125,7 +133,7 @@ public sealed partial class ScenarioEventController
             }
             if (best is { } bound && Math.Max(_clock.TickCount + 1, ToTick(lo)) >= bound) return;
             if (mid == lo || mid == hi)
-                throw new InvalidOperationException("event-proximity-work-limit: unresolved grazing contact; interval was not discarded.");
+                throw new TooMuchWork("The moment of this meeting cannot be worked out: the bodies only graze the distance asked for.");
             Search(lo, mid, depth + 1); Search(mid, hi, depth + 1);
         }
     }

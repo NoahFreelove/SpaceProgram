@@ -151,7 +151,18 @@ window. Unknown properties, duplicate properties and dependency cycles fail
 validation. Existing hierarchy, transaction, crater and n-body limits apply
 again at execution. Refused effects record `Failed` without partial mutation.
 A failed window resolution remains available for explicit game policy;
-further integration refuses until the window is resolved.
+further integration refuses until the window is resolved. The game sets
+`BodyStateController.GivesUpHopelessWindows`: a window nobody has resolved by
+the next advance, or one the solver cannot carry further, then ends with its
+event as `Failed`. Its bodies stay on the paths they are on, or return to the
+orbits they had before when the hierarchy cannot hold those. A window opened
+by code rather than by an event is never given up.
+
+Numbers have ceilings as well as floors: dates 1e13 s, speeds 1e9 m/s,
+positions 1e20 m, sizes 1e12 m, masses and `mu` 1e35. Window tolerances may
+not go below 1e-13 (relative), 1e-6 m and 1e-9 m/s, where rounding is larger
+than the error asked for. A system holds at most 500 bodies, counting those
+that events add.
 
 Stable validation rules include `event-syntax`, `event-schema`, `event-limit`,
 `event-invalid-number`, `event-unknown-parameter`, `event-unknown-trigger`,
@@ -162,8 +173,10 @@ Stable validation rules include `event-syntax`, `event-schema`, `event-limit`,
 orbital radial ranges. Window scope preserves `nbody-root-participant` and
 `nbody-duplicate-body`. `intruder-mass-exceeds-root` is a warning about the
 fixed-root approximation. Runtime refusals include `event-effect-refused`,
-`event-resolution-refused`, `event-target-unavailable` and the explicit
-`event-proximity-work-limit` (retry the advance with a smaller interval).
+`event-resolution-refused`, `event-window-abandoned`,
+`event-target-unavailable` and `event-proximity-work-limit`: the moment of an
+`onProximity` or `onVesselProximity` trigger could not be worked out, because
+the distance asked for is the one the bodies keep. Only that event fails.
 
 Save v10 embeds definitions, original authoring hierarchy, latched ticks,
 states, field identities and window ownership; body outputs retain their

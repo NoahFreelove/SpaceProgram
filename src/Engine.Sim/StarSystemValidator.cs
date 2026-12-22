@@ -44,6 +44,14 @@ internal static class StarSystemValidator
             issues.Add(new(ValidationSeverity.Error, DisplayName(root), "root-has-orbit",
                 "the root body must not have an orbit; it is the fixed origin of the hierarchy"));
 
+        // Every body is propagated on every tick, and siblings are compared with each other.
+        if (Count(root) > StarSystem.MaxBodies)
+        {
+            issues.Add(new(ValidationSeverity.Error, DisplayName(root), "body-limit",
+                $"a system may have at most {StarSystem.MaxBodies} bodies"));
+            return new SystemValidationReport(issues);
+        }
+
         var seen = new HashSet<string>(StringComparer.Ordinal);
         // The root has no parent, so nothing about "the parent" is
         // computable for it — every field starts null (cascade suppression
@@ -51,6 +59,13 @@ internal static class StarSystemValidator
         // has one; root-has-orbit above already flags that).
         WalkBody(root, parentPath: null, parentName: null, isRoot: true, seen, issues, default);
         return new SystemValidationReport(issues);
+    }
+
+    private static int Count(StarSystem.BodyDto body)
+    {
+        int count = 1;
+        foreach (var child in body.Children ?? []) if (child is not null) count += Count(child);
+        return count;
     }
 
     private static string DisplayName(StarSystem.BodyDto dto) =>

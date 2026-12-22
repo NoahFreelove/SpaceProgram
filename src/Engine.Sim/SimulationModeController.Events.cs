@@ -8,8 +8,9 @@ public sealed partial class SimulationModeController
     private Func<long, long>? _scenarioPlan;
     private Action? _scenarioSettle;
     private Action<CelestialBody, SimTime>? _scenarioImpact;
-    internal void AttachScenario(Func<long, long> plan, Action settle, Action<CelestialBody, SimTime> impact)
-    { _scenarioPlan = plan; _scenarioSettle = settle; _scenarioImpact = impact; }
+    private Func<NBodyWindow, string, bool>? _scenarioAbandon;
+    internal void AttachScenario(Func<long, long> plan, Action settle, Action<CelestialBody, SimTime> impact, Func<NBodyWindow, string, bool> abandon)
+    { _scenarioPlan = plan; _scenarioSettle = settle; _scenarioImpact = impact; _scenarioAbandon = abandon; }
 
     internal Vessel SpawnScenarioImpactor(string name, CelestialBody parent, OrbitalState state,
         double mass, double radius, double dragArea)

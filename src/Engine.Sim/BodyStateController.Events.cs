@@ -20,6 +20,11 @@ public sealed partial class BodyStateController
         if (_scenarioNotifications is { } pending) pending.Add(notification);
         else notification();
     }
+    /// <summary>What becomes of an event's n-body window that has no possible ending, or that the solver cannot
+    /// carry further. False (the default) refuses to advance until somebody resolves it. True gives it up: the
+    /// event fails, and its bodies stay on the paths they are on, or return to the orbits they had before when the
+    /// hierarchy cannot hold those. A policy of the host, not part of a save.</summary>
+    public bool GivesUpHopelessWindows { get; set; }
     /// <summary>Installed fixed-vocabulary event runtime, or null.</summary>
     public ScenarioEventController? Events { get; private set; }
     /// <summary>Revalidates and installs one definition. Invalid installation
@@ -47,7 +52,7 @@ public sealed partial class BodyStateController
     }
     private void AttachEvents(ScenarioEventController runtime)
     {
-        _vessels.AttachScenario(runtime.PlanStep, runtime.Settle, (body, tick) => runtime.RecordImpact(body, tick));
+        _vessels.AttachScenario(runtime.PlanStep, runtime.Settle, (body, tick) => runtime.RecordImpact(body, tick), (window, why) => GivesUpHopelessWindows && runtime.Abandon(window, why));
         _vessels.Touchdown += hit => runtime.RecordImpact(hit.Vessel.Parent, _clock.Now, hit.Vessel.Name);
     }
     internal void RestoreEvents(ScenarioEventController.Snapshot? saved)

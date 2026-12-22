@@ -120,6 +120,32 @@ public sealed partial class ScenarioEventController
         // Failure leaves the window/contact available to explicit game policy;
         // no half-applied transaction and no automatic per-tick retry.
     }
+    /// <summary>Ends an event's window that cannot go on and that nobody has resolved: an authored event may fail,
+    /// but it may not stop the clock. Its bodies keep the paths they are on; where the hierarchy cannot hold those,
+    /// they go back to the orbits they had before.</summary>
+    /// <returns>False when the window is not an event's, or neither way is possible.</returns>
+    internal bool Abandon(NBodyWindow window, string why)
+    {
+        var owner = _windowOwners.FirstOrDefault(p => p.Value == window.Id);
+        if (owner.Key is null || window.IsResolved) return false;
+        window.DiscardPrepared();
+        _bodies.DeferScenarioNotifications();
+        try
+        {
+            try { _bodies.ResolveWindow(window); }
+            catch (Exception ex) when (IsRefusal(ex))
+            {
+                var before = _bodies.BeginTransaction();
+                foreach (var body in window.Bodies) before.SetState(body, OrbitalMechanics.ToStateVectors(body.Orbit!.Value, _clock.CurrentSeconds));
+                try { _bodies.ResolveWindow(window, before); } catch (Exception last) when (IsRefusal(last)) { return false; }
+            }
+            _windowOwners.Remove(owner.Key);
+            int index = Array.FindIndex(_states, s => s.Id == owner.Key);
+            if (_states[index].Phase == ScenarioEventPhase.Running) SetState(index, ScenarioEventPhase.Failed, "event-window-abandoned", why);
+            return true;
+        }
+        finally { _bodies.FlushScenarioNotifications(); }
+    }
     internal void Settle()
     {
         if (_settling) return;
