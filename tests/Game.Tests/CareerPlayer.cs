@@ -137,7 +137,7 @@ internal sealed partial class CareerPlayer
     {
         foreach (var s in Sorties)
         {
-            if (!s.Wants(this) || s.Draw(this) is not { } design) continue;
+            if (!s.Wants(this) || s.From(this) > C.State.TimeSeconds || s.Draw(this) is not { } design) continue;
             if (C.State.Vessels.Values.Any(s.Waiting)) return (s, design);
             if (!Buildable(design) || !Affordable(design) || !Staffed(s) || !Affordable(design)) continue;
             return (s, design);
@@ -172,7 +172,8 @@ internal sealed partial class CareerPlayer
     private bool Wait()
     {
         if (C.CanRequestRelief && Next() is null) { Reliefs++; Write($"  BROKE: asks Pemberton-Ash for money, gets {C.RequestRelief():N0}"); Listen(); return true; }
-        var story = C.Agenda.Where(a => a.Kind is AgendaKind.Story or AgendaKind.Opening).Select(a => a.AtSeconds).Where(a => a > C.State.TimeSeconds).DefaultIfEmpty(double.MaxValue).Min();
+        var story = C.Agenda.Where(a => a.Kind is AgendaKind.Story or AgendaKind.Opening).Select(a => a.AtSeconds)
+            .Concat(Sorties.Where(s => s.Wants(this)).Select(s => s.From(this))).Where(a => a > C.State.TimeSeconds).DefaultIfEmpty(double.MaxValue).Min();
         // Whoever is short of nothing waits for the day in one piece, as the wait list offers it.
         bool short_ = C.State.Funds < 60000 || Wanted().Count > 0; double until = short_ ? Math.Min(story, Math.Min(C.State.NextGrantAt, C.State.NextContractsAt)) : Math.Min(story, C.State.TimeSeconds + 36 * Day), by = Math.Max(60, until - C.State.TimeSeconds + 60);
         var wanted = Wanted(); string why = wanted.Count > 0 ? $"needs {string.Join(", ", wanted.OrderBy(w => C.Content.Tech[w].Cost))} ({wanted.Sum(w => C.Content.Tech[w].Cost):0} science, has {C.State.Science:0})" : "needs money or a date";

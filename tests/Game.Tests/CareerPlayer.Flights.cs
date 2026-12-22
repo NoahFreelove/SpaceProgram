@@ -29,6 +29,8 @@ internal sealed partial class CareerPlayer
         /// <summary>A craft of ours that is already out there and will do.</summary>
         internal Func<VesselRecord, bool> Waiting { get; init; } = _ => false;
         internal Func<CareerPlayer, bool> Unless { get; init; } = _ => false;
+        /// <summary>When it can leave, in campaign seconds.</summary>
+        internal Func<CareerPlayer, double> From { get; init; } = _ => 0;
     }
 
     private static readonly Sortie[] Sorties =
@@ -66,6 +68,7 @@ internal sealed partial class CareerPlayer
         new("album", ["on-paper"], p => p.Stock("sandpiper"), p => p.Album()) { Unless = p => p.Checked("on-paper", 0) },
         new("a stone", ["on-paper"], p => p.Stock("lunar-ferry"), p => p.LandOnLuna(40) && p.Sample() && p.HomeFromLuna(), Crew: 1, Returns: true) { Unless = p => !p.Checked("on-paper", 0) },
         new("listening post", ["through-the-gap"], p => p.Stock("gnat"), p => p.Orbit() && p.P.Burn(SasMode.Prograde, () => p.P.Apoapsis > 1.5e7) && p.P.Coast(() => p.T.AltitudeDatum > 1.42e7, 1000) && p.Settled("through-the-gap")),
+        new("to the Visitor", ["alongside"], p => p.Stock("long-letter"), p => p.Alongside()) { From = p => p.VisitorDay(225) },
         new("the last hop", ["still-a-direction"], p => p.Stock("perch"), p => p.LastHop(), Crew: 1, Returns: true),
     ];
     /// <summary>Paid work this player knows how to do with what is in the shed anyway.</summary>
@@ -206,6 +209,11 @@ internal sealed partial class CareerPlayer
         if (!Orbit(97000) || !P.ToMoon("Luna") || !P.Tilt(65)) return false;
         Settled("on-paper"); return P.LandWithin(0, 180, 150000) && Settled("on-paper");
     }
+    /// <summary>Campaign time of a day counted from when the Visitor was found.</summary>
+    private double VisitorDay(double day) => C.State.Events.FirstOrDefault(e => e.Id == "visitor")?.StartedAt is { } found ? found + day * Day : double.MaxValue;
+    /// <summary>Leaves six hundred days ahead of it, stands in the road, and measures as it goes by.</summary>
+    private bool Alongside() => Orbit(97000) && P.Voyage("Visitor", 3e6, F!.Clock.CurrentSeconds + VisitorDay(790) - C.State.TimeSeconds)
+        && P.Coast(() => T.AltitudeDatum < 4.8e6, 50) && Settled("alongside");
     private bool Relay()
     {
         double height = Convert.ToDouble(C.State.Contracts[_offer!.Id].Values["altitude"].GetDouble()) + 6000;
