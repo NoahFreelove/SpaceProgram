@@ -12,9 +12,10 @@ float value(vec3 p) {
     for (int k = 0; k < 8; k++) r[k] = hash3(i + ivec3(k & 1, (k >> 1) & 1, k >> 2)).x;
     return mix(mix(mix(r[0], r[1], u.x), mix(r[2], r[3], u.x), u.y), mix(mix(r[4], r[5], u.x), mix(r[6], r[7], u.x), u.y), u.z);
 }
-float fractal(vec3 p, int octaves) { float s = 0.0, a = 0.5; for (int i = 0; i < octaves; i++) { s += a * value(p); p = p * 2.07 + 11.3; a *= 0.53; } return s; }
+float fractal(vec3 p, int octaves) { float s = 0.0, a = 0.5; for (int i = 0; i < min(octaves, 8); i++) { s += a * value(p); p = p * 2.07 + 11.3; a *= 0.53; } return s; }
+uniform ivec3 uFirstCell;   // large textures are filled in several parts
 void main() {
-    ivec3 cell = ivec3(gl_GlobalInvocationID); vec3 d = faceDirection(cell, float(imageSize(uTarget).x));
+    ivec3 cell = ivec3(gl_GlobalInvocationID) + uFirstCell; vec3 d = faceDirection(cell, float(imageSize(uTarget).x));
     vec3 pole = normalize(vec3(0.42, 0.62, -0.66)), centre = normalize(cross(pole, vec3(0.3, -0.4, 0.8))); float lat = asin(clamp(dot(d, pole), -1.0, 1.0)), toCentre = dot(d, centre);
     vec3 warp = vec3(fractal(d * 3.0, 4), fractal(d * 3.0 + 40.0, 4), fractal(d * 3.0 + 80.0, 4)) - 0.5; float bent = lat + warp.x * 0.10;
     float width = mix(0.10, 0.21, smoothstep(0.1, 1.0, toCentre)), band = exp(-bent * bent / (width * width)), bulge = exp(-(1.0 - toCentre) * 7.0 - lat * lat * 14.0);

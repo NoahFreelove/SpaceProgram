@@ -1,0 +1,131 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading;
+using Engine.Core;
+using Engine.Sim;
+using Game.Client.Flight;
+using Game.Client.Screens;
+using Game.Core.Flight;
+using Game.Rendering;
+
+namespace Game.Client.Capture;
+
+/// <summary>One scripted route. <paramref name="Step"/> runs before each frame, as in a capture scene.</summary>
+/// <param name="WarmUp">Frames at the start that are reported apart: loading a view from nothing is not a hitch.</param>
+internal sealed record BenchmarkRoute(string Name, Func<GameServices, IScreen> Create, Action<IScreen, int> Step, int Frames, int WarmUp = 60);
+
+/// <summary>Flies scripted routes in a hidden window at 60 frames a second and reports what each frame cost.</summary>
+/// <remarks>Frames are paced like on a real display, so background work gets the time it would get in play,
+/// but the wait is not counted: a frame's time runs from the start of its update until its picture is handed over.</remarks>
+internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
+{
+    private const double FrameSeconds = 1.0 / 60;
+    private readonly record struct Sample(double Total, double Update, double Render, double Ui, double Gpu, long Allocated, int Tiles, int Missing);
+    private readonly List<Sample> _samples = [];
+    private readonly Dictionary<string, double> _passes = [];
+    private readonly Dictionary<string, List<double>> _longest = [];
+    private int _route = -1, _frame, _tiles; private long _start, _updated, _rendered, _drawn, _allocated; private (int, int, int) _collections; private TimeSpan _paused;
+    private double _ready; private bool _started, _finished;
+
+    internal static readonly IReadOnlyList<BenchmarkRoute> All =
+    [
+        new("menu", s => new MainMenuScreen(s), (screen, _) => screen.FixedTick(), 240), new("launch", s => CaptureScenes.StageFlight(s, LaunchKind.Pad, 0), Launch, 3400), new("luna-low", s => new RouteScreen(s, LunaLow), RouteScreen.Advance, 1800), new("luna-landing", s => new RouteScreen(s, LunaLanding), RouteScreen.Advance, 1800),
+        new("terra-low", s => new RouteScreen(s, TerraLow), RouteScreen.Advance, 1500), new("map-switch", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), MapSwitch, 960), new("warp", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), Warp, 1200),
+    ];
+    internal static Benchmark? Named(string name) => name == "all" ? new(All) : All.Where(r => r.Name == name).ToArray() is { Length: > 0 } some ? new(some) : null;
+
+    private BenchmarkRoute Route => routes[_route];
+    private static double Milliseconds(long from, long to) => (to - from) * 1000.0 / Stopwatch.Frequency;
+
+    /// <summary>Call first thing every frame. Returns the next screen when a route begins; sets <paramref name="done"/> after the last.</summary>
+    internal IScreen? BeginFrame(GameServices services, out bool done)
+    {
+        long now = Stopwatch.GetTimestamp(); done = _finished; if (done) return null; IScreen? next = null; var renderer = services.Renderer;
+        if (_started)
+        {
+            _samples.Add(new(Milliseconds(_start, now), Milliseconds(_start, _updated), Milliseconds(_updated, _rendered), Milliseconds(_rendered, _drawn), renderer.LastGpuMilliseconds, GC.GetTotalAllocatedBytes() - _allocated, renderer.TilesBuilt - _tiles, renderer.TilesMissing));
+            if (_samples.Count == 1) _ready = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds;
+            if (_frame > Route.WarmUp) foreach (var pass in renderer.Timings)
+            {
+                _passes[pass.Name] = _passes.GetValueOrDefault(pass.Name) + pass.Milliseconds; if (!renderer.TimePieces || pass.Longest <= 0) continue;
+                if (!_longest.TryGetValue(pass.Name, out var times)) _longest[pass.Name] = times = []; times.Add(pass.Longest);
+            }
+            // Single draws are timed at full speed, or the GPU lowers its clock and everything looks several times longer.
+            double left = renderer.TimePieces ? 0 : FrameSeconds * 1000 - Milliseconds(_start, Stopwatch.GetTimestamp()); if (left > 1) Thread.Sleep((int)left); while (!renderer.TimePieces && Milliseconds(_start, Stopwatch.GetTimestamp()) < FrameSeconds * 1000) Thread.SpinWait(50);
+        }
+        if (!_started || _frame >= Route.Frames)
+        {
+            if (_started) Report(renderer); if (++_route >= routes.Count) { _route--; _started = false; _finished = done = true; return null; }
+            renderer.TimingsEnabled = true; long loading = Stopwatch.GetTimestamp(); next = Route.Create(services); Console.WriteLine($"{Route.Name}: screen built in {Milliseconds(loading, Stopwatch.GetTimestamp()):N0} ms");
+            _samples.Clear(); _passes.Clear(); _longest.Clear(); _frame = 0; _started = true; _collections = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)); _paused = GC.GetTotalPauseDuration();
+        }
+        _start = Stopwatch.GetTimestamp(); _allocated = GC.GetTotalAllocatedBytes(); _tiles = renderer.TilesBuilt; return next;
+    }
+    internal void Step(IScreen screen) => Route.Step(screen, _frame++);
+    internal void Updated() => _updated = Stopwatch.GetTimestamp();
+    internal void Rendered() => _rendered = Stopwatch.GetTimestamp();
+    internal void Drawn() => _drawn = Stopwatch.GetTimestamp();
+
+    private void Report(SceneRenderer renderer)
+    {
+        if (_route == 0) Console.WriteLine($"{renderer.DeviceName}, {renderer.Width}x{renderer.Height}, {renderer.Quality}; first frame shown {_ready:N2} s after the process started");
+        var warm = _samples.Take(Route.WarmUp).ToArray(); var steady = _samples.Skip(Route.WarmUp).ToArray(); int n = steady.Length;
+        string Spread(Func<Sample, double> of) { var v = steady.Select(of).Order().ToArray(); double At(double p) => v[Math.Min(n - 1, (int)(p * n))]; return $"p50 {At(.5),6:N2}  p95 {At(.95),6:N2}  p99 {At(.99),6:N2}  max {v[^1],7:N2}"; }
+        Console.WriteLine($"== {Route.Name}: {n} frames\n   CPU ms   {Spread(s => s.Total)}   over 16.7 ms: {steady.Count(s => s.Total > 16.7)}, over 25 ms: {steady.Count(s => s.Total > 25)}");
+        Console.WriteLine($"   GPU ms   {Spread(s => s.Gpu)}\n   by pass  " + string.Join("  ", _passes.OrderByDescending(p => p.Value).Take(9).Select(p => $"{p.Key} {p.Value / n:N2}")));
+        foreach (var (name, times) in _longest.OrderByDescending(p => p.Value.Max()))
+        {
+            times.Sort(); Console.WriteLine($"   longest  {name,-12} p50 {times[times.Count / 2],6:N3}  p99 {times[times.Count * 99 / 100],6:N3}  max {times[^1],6:N3} ms for a single draw");
+        }
+        Console.WriteLine($"   memory   {steady.Average(s => s.Allocated) / 1024:N0} KB a frame (worst {steady.Max(s => s.Allocated) / 1048576.0:N1} MB); collections {GC.CollectionCount(0) - _collections.Item1}/{GC.CollectionCount(1) - _collections.Item2}/{GC.CollectionCount(2) - _collections.Item3}, paused {(GC.GetTotalPauseDuration() - _paused).TotalMilliseconds:N0} ms");
+        Console.WriteLine($"   tiles    {steady.Sum(s => (long)s.Tiles):N0} built, worst frame {steady.Max(s => s.Tiles)}, {renderer.ResidentTiles} resident, missing {steady.Average(s => s.Missing):N0} a frame (worst {steady.Max(s => s.Missing)}); {renderer.Stats.DrawCalls} draws, {renderer.Stats.Triangles / 1000:N0}k triangles");
+        Console.WriteLine($"   warm-up  first frame {warm[0].Total:N0} ms, worst after {warm.Skip(1).Max(s => s.Total):N1} ms");
+        foreach (var (s, i) in _samples.Select((s, i) => (s, i)).Skip(Route.WarmUp).OrderByDescending(x => x.s.Total).Take(4))
+            Console.WriteLine($"   slow     frame {i}: {s.Total:N1} ms = update {s.Update:N1}, scene {s.Render:N1}, interface {s.Ui:N1}, present {s.Total - s.Update - s.Render - s.Ui:N1}; {s.Tiles} tiles, {s.Allocated / 1024} KB");
+    }
+
+    // ---- routes ---------------------------------------------------------
+
+    private static void Launch(IScreen screen, int frame)
+    {
+        var s = (FlightScreen)screen; for (int i = 0; i < (frame < 1200 ? 1 : 4); i++) { CaptureScenes.Ascend(s.Session); s.FixedTick(); }
+        s.Camera.Distance = 40 + Math.Min(60, frame * .02); s.Camera.Yaw = frame * .002; s.Camera.Pitch = .25;
+    }
+    private static void MapSwitch(IScreen screen, int frame) { var s = (FlightScreen)screen; s.FixedTick(); if (frame % 120 == 119) s.ToggleMap(); }
+    private static void Warp(IScreen screen, int frame) { var s = (FlightScreen)screen; s.Session.RequestedWarp = frame < 600 ? 100 : 1000; s.Camera.Pitch = .3; s.Camera.Distance = 40; s.FixedTick(); }
+
+    /// <summary>Where the camera is after some seconds: body, body-fixed position, and where it looks.</summary>
+    private static Pose LunaLow(StarSystem system, double t) => Along(system["Luna"], 5, -30, 70, 1500 * t, _ => 2000, 14);
+    private static Pose TerraLow(StarSystem system, double t) => Along(system["Terra"], -1.2, 137.2, -76, 700 * t, _ => 900, 12);
+    private static Pose LunaLanding(StarSystem system, double t)
+    {
+        double left = Math.Max(0, 1 - t / 27), ahead = 24000 * left * left; return Along(system["Luna"], 5, -30, 70, 24000 - ahead, _ => 4 + 11000 * left * left * left, 10 + 22 * left);
+    }
+    private readonly record struct Pose(CelestialBody Body, Vec3d Local, Vec3d Forward, Vec3d Up);
+    private static Pose Along(CelestialBody body, double latitude, double longitude, double heading, double metres, Func<double, double> height, double down)
+    {
+        Vec3d start = Geography.Direction(latitude, longitude), east = Vec3d.Cross(Vec3d.UnitY, start).Normalized(), north = Vec3d.Cross(start, east); double h = heading * Math.PI / 180, a = metres / body.Radius, pitch = down * Math.PI / 180;
+        Vec3d way = east * Math.Sin(h) + north * Math.Cos(h), up = start * Math.Cos(a) + way * Math.Sin(a), forward = way * Math.Cos(a) - start * Math.Sin(a);
+        // Held over the smoothed ground, as an autopilot would, so the route itself does not jump.
+        double ground = 0; for (int i = -4; i <= 4; i++) ground = Math.Max(ground, body.SurfaceRadiusAt((up + forward * (i * 700 / body.Radius)).Normalized()));
+        return new(body, up * (ground + height(metres)), forward * Math.Cos(pitch) - up * Math.Sin(pitch), up);
+    }
+
+    /// <summary>A flight in orbit elsewhere, seen by a camera that follows a route of its own.</summary>
+    private sealed class RouteScreen(GameServices services, Func<StarSystem, double, Pose> route) : IScreen
+    {
+        private readonly FlightView _view = new(services); private readonly FlightSession _session = FlightScreen.StockFlight(services, LaunchKind.Orbit); private double _seconds; private Vec3d _smooth;
+        internal static void Advance(IScreen screen, int frame) { var s = (RouteScreen)screen; s._session.Tick(); s._view.Tick(s._session); s._seconds = frame / 60.0; }
+        public void Render(double alpha)
+        {
+            var pose = route(_session.System, _seconds); double time = _session.Clock.CurrentSeconds, height = pose.Local.Length; if (_smooth == default) _smooth = pose.Local;
+            Vec3d local = pose.Up * Math.Max(pose.Body.SurfaceRadiusAt(pose.Up) + 3, _smooth.Length + (height - _smooth.Length) * .04); _smooth = local;
+            Vec3d centre = pose.Body.AbsolutePosition(time); var turn = pose.Body.Rotation?.OrientationAt(time) ?? QuatD.Identity;
+            var camera = new FlightCamera { Up = turn.Rotate(pose.Up), Axis = turn.Rotate(Vec3d.UnitY), Distance = .01, MinDistance = .001 }; Vec3d forward = turn.Rotate(pose.Forward); var frame = FlightCameraFrame.Upright(camera.Up, camera.Axis).Conjugate().Rotate(forward);
+            camera.Yaw = Math.Atan2(-frame.X, -frame.Z); camera.Pitch = Math.Asin(-frame.Y); camera.Focus = centre + turn.Rotate(local); _view.Draw(_session, camera, alpha, false); _view.Finish();
+        }
+        public void Dispose() => _view.Dispose();
+    }
+}

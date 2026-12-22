@@ -17,7 +17,7 @@ internal static partial class CaptureScenes
         return screen;
     }
 
-    private static void Ascend(FlightSession flight)
+    internal static void Ascend(FlightSession flight)
     {
         var t = flight.Telemetry; flight.Controls.Throttle = 1;
         double pitch = t.AltitudeDatum < 800 ? 90 : Math.Max(2, 90 - 88 * Math.Pow((t.AltitudeDatum - 800) / 45000, .55)), rad = pitch * Math.PI / 180;

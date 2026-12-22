@@ -11,7 +11,7 @@ void main() {
     // Stars drown in a bright sky; found by actually looking through the air.
     if (hasAir()) {
         vec3 origin = -uCenter.xyz; vec2 air = hitSphere(origin, aStar.xyz, uLight.w);
-        if (air.y > max(0.0, air.x)) { Haze h = integrateAir(origin, aStar.xyz, max(0.0, air.x), air.y, 5, 0.0); vColor *= exp(-luminance(h.light) * 260.0); }
+        if (air.y > max(0.0, air.x)) { Haze h = integrateAir(origin, aStar.xyz, max(0.0, air.x), air.y, 5, 0.0, 1.0); vColor *= exp(-luminance(h.light) * 260.0); }
     }
     if (luminance(vColor) < 1e-6) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }

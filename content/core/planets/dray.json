@@ -6,5 +6,7 @@
   "cliffColor": [0.07, 0.052, 0.042],
   "craters": 0.6,
   "fractures": 0.55,
-  "relief": 0.9
+  "relief": 0.9,
+  "crackColor": [0.075, 0.058, 0.047],
+  "boulders": 0.9
 }
