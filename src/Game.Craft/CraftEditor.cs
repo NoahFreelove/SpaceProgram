@@ -24,7 +24,7 @@ public sealed record CraftStats(double MassKg, double DryMassKg, double Cost, in
 /// An editing session on one <see cref="CraftDesign"/>. Every operation either replaces <see cref="Design"/> and
 /// can be undone, or leaves it alone and says why. Nothing here throws for ordinary mistakes.
 /// </summary>
-public sealed class CraftEditor
+public sealed partial class CraftEditor
 {
     private readonly IPartSource _parts; private readonly List<CraftDesign> _undo = [], _redo = [];
     private CompiledDesign? _compiled; private CraftStats? _stats;
@@ -59,12 +59,18 @@ public sealed class CraftEditor
     {
         if (branch.Count == 0) return Refuse("There is nothing to attach.");
         if (Check(branch[0].Part, where, null) is { } why) return Refuse(why);
+        var design = Joined(branch, where, out string id);
+        return Commit(design, id);
+    }
+
+    private CraftDesign Joined(IReadOnlyList<DesignPart> branch, Placement where, out string id)
+    {
         var names = new Dictionary<string, string>(StringComparer.Ordinal); var used = Design.Parts.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var p in branch) { string name = Unused(p.Id, used); used.Add(name); names[p.Id] = name; }
         var added = branch.Select((p, i) => i == 0 ? Placed(p with { Id = names[p.Id] }, where) : p with { Id = names[p.Id], Parent = p.Parent is not null && names.TryGetValue(p.Parent, out var q) ? q : names[branch[0].Id] }).ToArray();
         var design = Design with { Parts = [.. Design.Parts, .. added] };
         foreach (var p in added) design = Restage(design, p.Id);
-        return Commit(design, added[0].Id);
+        id = added[0].Id; return design;
     }
 
     /// <summary>Removes a part and everything attached to it.</summary>

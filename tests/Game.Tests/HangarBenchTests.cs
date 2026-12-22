@@ -1,0 +1,182 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Numerics;
+using Engine.Core;
+using Game.Client.Screens.Hangar;
+using Game.Craft;
+using Xunit;
+
+namespace Game.Tests;
+
+/// <summary>Moves a made-up mouse over the bench, frame by frame, the way a hand would.</summary>
+internal sealed class HangarHand
+{
+    internal readonly HangarBench Bench; internal readonly List<HangarCue> Cues = []; internal readonly List<string> Said = [];
+    private HangarPointer _pointer = new(new(20, 20), OverPanel: true, OverBin: true);
+
+    internal HangarHand(CraftDesign? design = null)
+    {
+        Bench = new(CraftDesignTests.Catalog, design) { Screen = new(1600, 900) }; Bench.FrameAll(); Bench.Camera.Settle(Bench.Screen);
+        Bench.Cue += Cues.Add; Bench.Said += (text, _) => Said.Add(text);
+    }
+    internal void Wait(int frames = 1) { for (int i = 0; i < frames; i++) Bench.Update(_pointer, 1 / 60.0); }
+    internal HangarHand To(Vector2 at) { _pointer = new(at, _pointer.Left, _pointer.Right); Wait(); return this; }
+    internal HangarHand To(Vec3d hall) { Assert.True(Bench.Lens.TryProject(hall, out var at)); return To(at); }
+    internal HangarHand OverBin() { _pointer = new(new(30, 400), _pointer.Left, OverPanel: true, OverBin: true); Wait(); return this; }
+    internal HangarHand Press(bool shift = false) { _pointer = _pointer with { Left = true, Shift = shift }; Wait(); return this; }
+    internal HangarHand Release() { _pointer = _pointer with { Left = false }; Wait(); _pointer = _pointer with { Shift = false }; return this; }
+    internal HangarHand Click(bool shift = false) => Press(shift).Release();
+    internal HangarHand RightClick() { _pointer = _pointer with { Right = true }; Wait(); _pointer = _pointer with { Right = false }; Wait(); return this; }
+
+    /// <summary>Picks a card and clicks the free end the part should join.</summary>
+    internal HangarHand Stack(string part, string? onto = null, DesignSocket at = DesignSocket.Bottom)
+    {
+        Bench.Take(part); Release(); To(new Vector2(700, 300)); Wait(60);
+        if (onto is not null) To(Bench.Ports.First(p => p.Node == onto && p.Socket == at).Position); return Click();
+    }
+    internal PlacedPart Part(string node, int copy = 0) => Bench.Placed.Where(p => p.Node == node).ElementAt(copy);
+    internal DesignPart Node(string id) => Bench.Editor.Design.Find(id)!;
+}
+
+public class HangarBenchTests
+{
+    private static HangarHand Rocket() => new HangarHand().Stack("command-S").Stack("tank-S-long", "command-S").Stack("starter-S", "tank-S-long");
+
+    [Fact]
+    public void ARocketCanBeBuiltFromNothingWithTheMouse()
+    {
+        var hand = Rocket(); hand.Stack("chute-S", "command-S", DesignSocket.Top);
+        // Four fins low on the tank, placed by pointing at its wall.
+        hand.Bench.Symmetry = 4; hand.Bench.Take("fin-S"); hand.Release(); hand.Wait(60); var tank = hand.Part("tank-S-long");
+        hand.To(tank.ToHall(new(0, .6, .625))); Assert.True(hand.Bench.Snap.Fits, hand.Bench.Snap.Refusal); hand.Click();
+
+        var editor = hand.Bench.Editor; Assert.True(editor.Compiled.CanFly, string.Join(" ", editor.Issues.Select(i => i.Message)));
+        Assert.Equal(["command-S", "tank-S-long", "starter-S", "chute-S", "fin-S"], editor.Design.Parts.Select(p => p.Part)); Assert.Equal(8, hand.Bench.Placed.Count);
+        Assert.Equal((DesignSocket.Side, 4, .55), (hand.Node("fin-S").At, hand.Node("fin-S").Symmetry, hand.Node("fin-S").Height));
+        Assert.Equal(5, hand.Cues.Count(c => c == HangarCue.Place)); Assert.DoesNotContain(HangarCue.Reject, hand.Cues); Assert.Empty(hand.Said);
+        new Game.Core.Vehicles.PartCatalog(TestWorld.Content).Build(editor.Design);
+    }
+
+    [Fact]
+    public void AimingWhereThePartShouldEndUpWorksAsWellAsAimingAtTheJoint()
+    {
+        var hand = Rocket(); hand.Bench.Cancel(); hand.Bench.PickUp("starter-S"); hand.Wait(60);
+        var joint = hand.Bench.Ports.Single(p => p.Socket == DesignSocket.Bottom); double reach = PartDimensions.Height(CraftDesignTests.Catalog["starter-S"]);
+        foreach (double down in new[] { 0, reach * .5, reach * .9 }) { hand.To(joint.Position - Vec3d.UnitY * down); Assert.True(hand.Bench.Snap.Fits); Assert.Equal("tank-S-long", hand.Bench.Snap.Where!.Parent); }
+        // What is shown is exactly what is built.
+        hand.Wait(40); var shown = hand.Bench.HeldParts.Single().Position - hand.Part("tank-S-long").Position; hand.Click();
+        Assert.True((hand.Part("starter-S").Position - hand.Part("tank-S-long").Position - shown).Length < 1e-3);
+    }
+
+    [Fact]
+    public void PlacingAndPickingUpNeverMakesTheRestOfTheCraftJump()
+    {
+        var hand = Rocket(); hand.Wait(90); Assert.Equal(0, hand.Bench.Placed.Min(p => p.Position.Y), 6);
+        void Steady(Action act) { double before = hand.Part("command-S").Position.Y; act(); Assert.InRange(hand.Part("command-S").Position.Y - before, -.4, .4); }
+        Steady(() => hand.Bench.PickUp("starter-S")); hand.Wait(90);
+        // With an engine in hand the craft is hoisted so that there is room underneath.
+        Assert.True(hand.Bench.Ports.Single(p => p.Socket == DesignSocket.Bottom).Position.Y > PartDimensions.Height(CraftDesignTests.Catalog["starter-S"]));
+        hand.To(hand.Bench.Ports.Single(p => p.Socket == DesignSocket.Bottom).Position); Steady(() => hand.Click()); hand.Wait(120);
+        Assert.Equal(0, hand.Bench.Placed.Min(p => p.Position.Y), 3);
+    }
+
+    [Fact]
+    public void ABranchComesAwayWholeAndCancellingLeavesNoTrace()
+    {
+        var hand = Rocket(); var before = hand.Bench.Editor.Design; hand.Wait(90);
+        hand.To(hand.Part("tank-S-long").Middle).Click(); Assert.Equal(["tank-S-long", "starter-S"], hand.Bench.Held!.Parts.Select(p => p.Id)); Assert.Single(hand.Bench.Placed);
+        hand.RightClick(); Assert.Null(hand.Bench.Held); Assert.Same(before, hand.Bench.Editor.Design); Assert.Equal(3, hand.Bench.Placed.Count);
+        // Undo while holding means put it back, too.
+        hand.Bench.PickUp("starter-S"); Assert.True(hand.Bench.Undo()); Assert.Same(before, hand.Bench.Editor.Design); Assert.Null(hand.Bench.Held);
+        Assert.True(hand.Bench.Undo()); Assert.Equal(2, hand.Bench.Editor.Design.Parts.Count); Assert.True(hand.Bench.Redo()); Assert.Equal(3, hand.Bench.Editor.Design.Parts.Count);
+    }
+
+    [Fact]
+    public void DroppingAPartAwayFromTheCraftOrOnTheShelfThrowsItAwayButUndoBringsItBack()
+    {
+        var hand = Rocket(); hand.Wait(90); hand.Bench.PickUp("starter-S"); hand.To(new Vector2(1500, 120)).Click();
+        Assert.Null(hand.Bench.Held); Assert.Equal(2, hand.Bench.Editor.Design.Parts.Count); Assert.Contains("Undo", hand.Said.Single());
+        Assert.True(hand.Bench.Undo()); Assert.Equal(3, hand.Bench.Editor.Design.Parts.Count);
+        hand.Bench.PickUp("tank-S-long"); hand.OverBin().Click(); Assert.Single(hand.Bench.Editor.Design.Parts); hand.Bench.Undo();
+        // A near miss is not a throw.
+        hand.Bench.Take("fin-S"); hand.Release(); hand.Bench.Symmetry = 1; hand.Wait(60); var engine = hand.Part("starter-S").Middle; hand.To(engine).Click();
+        Assert.NotNull(hand.Bench.Held); Assert.Equal(HangarCue.Reject, hand.Cues[^1]);
+        // Delete with an empty hand removes what the pointer is on.
+        hand.Bench.Cancel(); hand.To(hand.Part("starter-S").Middle); Assert.Equal("starter-S", hand.Bench.Hovered); hand.Bench.Discard(); Assert.Equal(2, hand.Bench.Editor.Design.Parts.Count);
+    }
+
+    [Fact]
+    public void DraggingWorksAsWellAsClicking()
+    {
+        var hand = Rocket(); hand.Wait(90);
+        // Straight off the shelf with the button held.
+        hand.OverBin(); hand.Press(); hand.Bench.Take("chute-S"); hand.Wait(); hand.To(new Vector2(700, 300)); hand.To(hand.Bench.Ports.Single(p => p.Socket == DesignSocket.Top).Position).Release();
+        Assert.Null(hand.Bench.Held); Assert.Equal("command-S", hand.Node("chute-S").Parent);
+        // And off the craft: the drag starts only after a few units, then ends where the button is let go.
+        hand.Wait(90); var at = hand.Part("chute-S").Middle; hand.To(at).Press(); Assert.Null(hand.Bench.Held); hand.OverBin(); Assert.NotNull(hand.Bench.Held); hand.Release(); Assert.Null(hand.Bench.Editor.Design.Find("chute-S"));
+    }
+
+    [Fact]
+    public void ShiftClickCopiesABranchAndKeepsHandingOutMore()
+    {
+        var hand = new HangarHand().Stack("command-M").Stack("tank-M-long", "command-M"); hand.Bench.Symmetry = 2;
+        hand.Bench.Take("radial-S"); hand.Release(); hand.Wait(60); hand.To(hand.Part("tank-M-long").ToHall(new(0, 4, 1.25))).Click();
+        hand.Bench.Take("solid-S"); hand.Release(); hand.Wait(60); hand.To(hand.Bench.Ports.First(p => p.Socket == DesignSocket.Side).Position).Click();
+        Assert.Equal(2, hand.Bench.Placed.Count(p => p.Part.Id == "solid-S")); Assert.Equal("radial-S", hand.Node("solid-S").Parent);
+        // The booster stands level with the tank it is strapped to, not dangling at an odd height.
+        hand.Wait(90); hand.To(hand.Part("radial-S").ToHall(new(.05, .1, 0))); hand.Bench.PickUp("radial-S", copy: true); Assert.Equal(2, hand.Bench.Held!.Parts.Count); Assert.Equal(6, hand.Bench.Placed.Count);
+        hand.Wait(60); hand.To(hand.Part("tank-M-long").ToHall(new(1.25 * Math.Cos(1.2), 4, 1.25 * Math.Sin(1.2)))); Assert.True(hand.Bench.Snap.Fits); hand.Press(shift: true).Release();
+        Assert.NotNull(hand.Bench.Held); Assert.Equal(10, hand.Bench.Placed.Count); Assert.Equal(["radial-S", "solid-S", "radial-S~2", "solid-S~2"], hand.Bench.Editor.Design.Parts.Skip(2).Select(p => p.Id));
+    }
+
+    [Fact]
+    public void RefusalsAreExplainedAtThePointer()
+    {
+        var hand = Rocket(); hand.Wait(90); hand.Bench.Take("tank-M"); hand.Release(); hand.Wait(60); hand.To(hand.Bench.Ports.Single(p => p.Socket == DesignSocket.Top).Position);
+        // The wall next to the joint would take it, so ask at the joint of something that never goes on a wall.
+        hand.Bench.Cancel(); hand.Bench.Take("starter-M"); hand.Release(); hand.Wait(60); hand.To(hand.Bench.Ports.Single(p => p.Socket == DesignSocket.Bottom).Position);
+        Assert.False(hand.Bench.Snap.Fits); Assert.Contains("adapter", hand.Bench.Snap.Refusal, StringComparison.OrdinalIgnoreCase); hand.Click(); Assert.NotNull(hand.Bench.Held); Assert.Contains("adapter", hand.Said[^1], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void HeldStacksJoinWithWhicheverEndFits()
+    {
+        // A capsule on a tank, picked up by the capsule, still stands on an adapter by its lower end.
+        var editor = new CraftEditor(CraftDesignTests.Catalog); foreach (var r in new[] { editor.Add("tank-M"), editor.Add("adapter-S-M", new("tank-M", DesignSocket.Top)) }) Assert.True(r.Ok, r.Message);
+        DesignPart[] upper = [new("pod", "command-S"), new("drum", "tank-S", "pod"), new("gear", "gear-S", "drum")]; var held = new HeldBranch(upper);
+        Assert.Null(editor.Check(held, new("adapter-S-M", DesignSocket.Top))); var placed = editor.SetDown(held, new("adapter-S-M", DesignSocket.Top)); Assert.True(placed.Ok, placed.Message);
+        Assert.Equal("adapter-S-M", editor.Design.Find("gear")!.Parent); Assert.Equal((string?)"gear", editor.Design.Find("drum")!.Parent); Assert.True(editor.Compiled.CanFly, string.Join(" ", editor.Issues.Select(i => i.Message)));
+        Assert.NotNull(editor.Check(held, new("tank-M", DesignSocket.Bottom)));
+    }
+
+    [Fact]
+    public void MovingAPartKeepsHandMadeStaging()
+    {
+        var hand = Rocket(); hand.Stack("chute-S", "command-S", DesignSocket.Top); var editor = hand.Bench.Editor; Assert.True(editor.SetStages([["chute-S"], ["starter-S"]]).Ok);
+        var held = editor.Lift("starter-S")!; Assert.Single(editor.Stages); Assert.True(editor.SetDown(held, new("tank-S-long")).Ok); Assert.Equal([["chute-S"], ["starter-S"]], editor.Stages.Select(s => s.ToArray()));
+        Assert.True(editor.Undo()); Assert.Null(editor.Design.Stages);
+    }
+
+    [Fact]
+    public void KeysNudgeAPlacementUntilThePointerMovesOn()
+    {
+        var hand = Rocket(); hand.Bench.Symmetry = 1; hand.Bench.Take("fin-S"); hand.Release(); hand.Wait(60); hand.To(hand.Part("tank-S-long").ToHall(new(0, 2, .625))); var first = hand.Bench.Snap.Where!;
+        Assert.True(hand.Bench.Nudge(1, 0)); hand.Wait(3); Assert.Equal((first.Angle + 15) % 360, hand.Bench.Snap.Where!.Angle, 6); Assert.True(hand.Bench.Nudge(0, 2)); hand.Wait(3); Assert.Equal(first.Height + .2, hand.Bench.Snap.Where!.Height, 6);
+        hand.To(hand.Part("tank-S-long").ToHall(new(0, 1, .625))); Assert.NotEqual(first.Height + .2, hand.Bench.Snap.Where!.Height, 3);
+        hand.Bench.Cancel(); Assert.False(hand.Bench.Nudge(1, 0));
+    }
+
+    [Theory, InlineData("charabanc"), InlineData("lunar-ferry"), InlineData("dray-horse"), InlineData("switchboard"), InlineData("long-letter")]
+    public void EveryPartOfAStockCraftCanBeLiftedAndPutBackWhereItWas(string id)
+    {
+        var design = TestWorld.Content.Get<CraftDesign>("crafts", id); var hand = new HangarHand(design); hand.Wait(30);
+        foreach (var part in design.Parts)
+        {
+            hand.Bench.PickUp(part.Id); hand.Wait(3); hand.Bench.Cancel(); hand.Wait(2); Assert.Same(design, hand.Bench.Editor.Design);
+            if (part.Parent is null) continue;
+            var held = hand.Bench.Editor.Lift(part.Id)!; var back = hand.Bench.Editor.SetDown(held, new(part.Parent, part.At, part.Angle, part.Height, part.Symmetry)); Assert.True(back.Ok, back.Message);
+            Assert.Equal(design.Parts.ToHashSet(), hand.Bench.Editor.Design.Parts.ToHashSet());
+        }
+    }
+}
