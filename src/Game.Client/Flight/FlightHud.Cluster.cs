@@ -139,11 +139,8 @@ internal sealed partial class FlightHud
         float cell = (width - 12) / 3; y = min.Y + size.Y - 31; bool gear = session.Active.Loadout.HasLandingGear;
         if (Lamp(canvas, "gear", new(x, y), new(cell, 20), "Gear", gear && session.Active.GearDeployed, gear ? $"Landing gear ({services.Keys.NameOf(GameAction.ToggleGear)})" : "No landing gear fitted")) session.ToggleGear();
         if (Lamp(canvas, "light", new(x + cell + 6, y), new(cell, 20), "Light", session.Controls.Lights, $"Lights ({services.Keys.NameOf(GameAction.ToggleLights)})")) session.Controls.Lights = !session.Controls.Lights;
-        if (Lamp(canvas, "brake", new(x + 2 * (cell + 6), y), new(cell, 20), "Brake", Brakes, $"Brakes ({services.Keys.NameOf(GameAction.ToggleBrakes)})")) Brakes = !Brakes;
         Kit.EndPanel();
     }
-    /// <summary>Held here until the flight model has brakes to apply.</summary>
-    internal bool Brakes { get; set; }
 
     private static bool Lamp(Canvas canvas, string id, Vector2 min, Vector2 size, string label, bool on, string tip)
     { bool clicked = Kit.Hit(id, min, size, out _, out float glow, tip); Kit.Lamp(canvas, min, size, label, on ? LampState.On : LampState.Off, glow); return clicked; }

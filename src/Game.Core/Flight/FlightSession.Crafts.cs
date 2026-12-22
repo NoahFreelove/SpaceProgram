@@ -32,7 +32,7 @@ public sealed partial class FlightSession
             Raise(FlightEventKind.StageSeparated, craft.VesselName, "Stage separated", dropped);
         }
         else loadout.AdvanceStage(stage);
-        _planTick = long.MinValue;
+        PlanChanged();
         Raise(FlightEventKind.StageActivated, craft.VesselName, stage.ArmEngineGroupIds.Count > 0 ? "Engines armed" : "Stage activated", stage.ArmEngineGroupIds.Count, stage.Id);
         UpdateTelemetry(true); return true;
     }
@@ -50,7 +50,7 @@ public sealed partial class FlightSession
         if (s.Broken || s.Phase != PartPhase.Stowed) return false;
         if (part.Definition.Parachute is not null) { s.Phase = PartPhase.Armed; return true; }
         if (part.Definition.Fairing is null) return false;
-        s.Phase = PartPhase.Deployed; craft.Loadout.LayoutChanged(); _planTick = long.MinValue;
+        s.Phase = PartPhase.Deployed; craft.Loadout.LayoutChanged(); PlanChanged();
         Controller.SetMassProperties(craft.Vessel, craft.Loadout.Mass());
         Raise(FlightEventKind.FairingJettisoned, craft.VesselName, "Fairing away", part.Definition.Fairing.ShellMassKg, part.Id);
         return true;
@@ -93,7 +93,7 @@ public sealed partial class FlightSession
         Controller.ShiftTrackedPoint(ship, kept.ToSource(properties.CenterOfMass) - center);
         Controller.SetMassProperties(ship, properties, craft.Loadout.NominalExhaustVelocity);
         Controller.SetAttitude(ship, (orientation * kept.FrameOrientation).Normalized(), kept.FrameOrientation.Conjugate().Rotate(spin));
-        ship.DragArea = craft.Loadout.DragArea; craft.HasControl = Controllable(craft.Loadout); _hold = null; _planTick = long.MinValue;
+        ship.DragArea = craft.Loadout.DragArea; craft.HasControl = Controllable(craft.Loadout); _hold = null; PlanChanged();
         Controller.SetGroundContactPoints(ship, craft.Loadout.ContactPoints(craft.GearDeployed)); Shape(craft, 0);
     }
 
@@ -199,7 +199,7 @@ public sealed partial class FlightSession
         if (next.IsDebris || next.Condition == HullCondition.Destroyed) { Refuse($"{vesselName} cannot be flown"); return false; }
         if (Vessel.Mode == VesselMode.Physics && PressureAtm(Vessel) > 0 && Active.Condition != HullCondition.Destroyed) { Refuse("Finish flying through the atmosphere first"); return false; }
         SetIgnited(false); Quiet(Active); Active.StoredPlan = Plan.Nodes.ToArray();
-        string left = Active.VesselName; Active = next; _hold = null; _stress = 0; _planTick = long.MinValue; RequestedWarp = 1;
+        string left = Active.VesselName; Active = next; _hold = null; _stress = 0; PlanChanged(); RequestedWarp = 1;
         Controls.Throttle = Controls.Pitch = Controls.Yaw = Controls.Roll = 0; Controls.Translate = Vec3d.Zero; Controls.Sas = SasMode.Hold; Controls.Gear = next.GearDeployed;
         Plan.Set(next.StoredPlan); if (Target == vesselName) Target = left;
         Look(next); _connected = Reaches(next, out _antennaWatts); UpdateTelemetry(true);

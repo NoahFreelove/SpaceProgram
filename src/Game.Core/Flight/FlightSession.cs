@@ -43,6 +43,8 @@ public sealed partial class FlightSession
     public Vessel Vessel => Active.Vessel;
     public FlightControls Controls { get; } = new();
     public ManeuverPlan Plan { get; } = new();
+    /// <summary>Log, extremes and failures of this flight.</summary>
+    public FlightHistory History { get; private init; } = new();
     /// <summary>Name of the targeted body or vessel, or null.</summary>
     public string? Target { get; set; }
     public FlightTelemetry Telemetry { get; private set; } = new();
@@ -106,10 +108,10 @@ public sealed partial class FlightSession
 
     internal void Raise(FlightEventKind kind, string subject, string message, double magnitude = 0, string? data = null)
     {
-        if (EventRaised is not { } handler) return;
-        Vec3d? position = null; double time = Clock.CurrentSeconds;
-        foreach (var c in _crafts) if (c.VesselName == subject) { position = c.Vessel.ParentRelativeState(time).Position; break; }
-        handler(new(kind, time, subject, message, magnitude, position, data));
+        FlightCraft? about = null; foreach (var c in _crafts) if (c.VesselName == subject) { about = c; break; }
+        double time = Clock.CurrentSeconds; var e = new FlightEvent(kind, time, subject, message, magnitude, about?.Vessel.ParentRelativeState(time).Position, data);
+        History.On(e, MissionSeconds, Telemetry, about == Active, about?.Vessel.Mode == VesselMode.Landed, _packedChutes);
+        EventRaised?.Invoke(e);
     }
     private void Refuse(string why) => Raise(FlightEventKind.Message, Active.VesselName, why);
 
@@ -120,9 +122,13 @@ public sealed partial class FlightSession
         string body = Vessel.Parent.Name; SteerWarp(); var motion = BeforeManeuverTick();
         AppliedWarp = Advance();
         if (Vessel.Parent.Name != body) Raise(FlightEventKind.BodyChanged, Active.VesselName, $"Entered the influence of {Vessel.Parent.Name}", data: Vessel.Parent.Name);
-        CleanUp(AppliedWarp); UpdateTelemetry(); AfterManeuverTick(motion); Milestones();
+        CleanUp(AppliedWarp); UpdateTelemetry(); History.Sample(Telemetry, DistanceHome()); AfterManeuverTick(motion); Milestones();
         return AppliedWarp;
     }
+
+    /// <summary>Metres from the active craft to the surface of the world its flight programme lives on.</summary>
+    private double DistanceHome() => Vessel.Parent == Home ? Telemetry.AltitudeDatum
+        : (Vessel.AbsolutePosition(Clock.CurrentSeconds) - Home.AbsolutePosition(Clock.CurrentSeconds)).Length - Home.Radius;
 
     /// <summary>Whether the active craft obeys commands right now.</summary>
     private bool Operable => Active.HasControl && Active.Condition != HullCondition.Destroyed;

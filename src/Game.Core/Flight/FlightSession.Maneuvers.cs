@@ -20,19 +20,18 @@ public sealed record ManeuverReadout(PlannedManeuver Node, Vec3d Remaining, doub
 
 public sealed partial class FlightSession
 {
-    private IReadOnlyList<StageReadout>? _stages; private long _stagesTick; private CraftLoadout? _stagesOf;
+    private IReadOnlyList<StageReadout>? _stages;
     private long _autoWarp;
 
-    /// <summary>Remaining stages, the active one first; refreshed twice a second.</summary>
+    /// <summary>Remaining stages, the active one first; the same plan and refresh rate as <see cref="FlightTelemetry.Stages"/>.</summary>
     public IReadOnlyList<StageReadout> Stages
     {
-        get
-        {
-            if (_stages is null || _stagesOf != Active.Loadout || Math.Abs(Clock.TickCount - _stagesTick) >= 25)
-            { _stages = StageAnalysis.Stages(Active.Loadout, Telemetry.PressureAtm); _stagesOf = Active.Loadout; _stagesTick = Clock.TickCount; }
-            return _stages;
-        }
+        get { if (_planTick == Stale) Replan(Telemetry.PressureAtm); return _stages ??= StageAnalysis.Describe(Active.Loadout, Telemetry.PressureAtm, _stagePlan); }
     }
+
+    /// <summary>Whether the engines the next press would replace have burned out, so that pressing it costs nothing.</summary>
+    public bool StageSpent => Active.Loadout.HasNextStage && Stages[0] is { DeltaV: <= 0, Engines.Count: > 0 }
+        && (Stages.Skip(1).Any(s => s.DeltaV > 0) || Stages[1].Command == StageCommand.Release);
 
     /// <summary>Guidance for the next node, or null without one.</summary>
     public ManeuverReadout? Maneuver

@@ -98,7 +98,6 @@ internal sealed class FlightScreen : IScreen
             case GameAction.ToggleSas: c.Sas = c.Sas == SasMode.Off ? SasMode.Hold : SasMode.Off; break;
             case GameAction.ToggleRcs: c.Rcs = !c.Rcs; break;
             case GameAction.ToggleLights: c.Lights = !c.Lights; break;
-            case GameAction.ToggleBrakes: Hud.Brakes = !Hud.Brakes; break;
             case GameAction.CycleSpeedFrame: FlightHud.CycleFrame(Session); break;
             case GameAction.Pause: Session.Paused = !Session.Paused; break;
             case GameAction.WarpUp: Session.CancelWarp(); Session.ChangeWarp(1); break;
