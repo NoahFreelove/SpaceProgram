@@ -98,9 +98,9 @@ internal static partial class CaptureScenes
         }
         void Look(FlightScreen f, double distance, double yaw, double pitch) { f.Camera.Distance = distance; f.Camera.Yaw = yaw; f.Camera.Pitch = pitch; }
         FlightScreen Near(GameServices s, string port, double gap, double right, double up, double tilt, double roll, double closing,
-            Action<FlightScreen>? set = null)
+            Action<FlightScreen>? set = null, double where = 1.3)
         {
-            var f = Neighbours(s, 140000, 1.3); Beside(f, "Pantry", port, gap, right, up, tilt, roll, closing); f.Session.Controls.Rcs = true;
+            var f = Neighbours(s, 140000, where); Beside(f, "Pantry", port, gap, right, up, tilt, roll, closing); f.Session.Controls.Rcs = true;
             for (int i = 0; i < 4; i++) f.FixedTick(); f.Session.Controls.Sas = SasMode.Dock; Look(f, 26, .9, .25); set?.Invoke(f);
             for (int i = 0; i < 40; i++) f.FixedTick(); return f;
         }
@@ -120,6 +120,7 @@ internal static partial class CaptureScenes
         yield return new("meet-list", s => { var f = Neighbours(s, 140000, 1.3); f.PlanTrip(); return f; });
         yield return new("dock-far", s => Near(s, "door", 38, 9, -6, .5, .6, .4, f => { f.Session.Controls.Sas = SasMode.Hold; Look(f, 60, 1.2, .2); }));
         yield return new("dock-near", s => Near(s, "door", 9, 1.6, .8, .06, .3, .25));
+        yield return new("dock-night", s => Near(s, "door", 9, 1.6, .8, .06, .3, .25, where: 4.2));
         yield return new("dock-line", s => Near(s, "door", 3.4, .05, -.04, .01, .02, .22, f => Look(f, 18, 1.1, .15)));
         yield return new("dock-side", s => Near(s, "side-doors#1", 6, -.7, .3, .04, .1, .2, f => Look(f, 22, 2.2, .3)));
         yield return new("dock-caught", s => Near(s, "door", .16, .02, .03, .03, .05, .1, f => Look(f, 14, 1.1, .1)));
