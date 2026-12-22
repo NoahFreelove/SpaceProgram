@@ -85,9 +85,14 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     /// <summary>Replaces the current screen before the next frame.</summary>
     internal void Show(IScreen screen) { _next?.Dispose(); _next = screen; }
     internal void Exit() => loop.RequestExit();
-    /// <summary>Applies the window part of the settings.</summary>
+    /// <summary>Applies the window and graphics quality settings.</summary>
     internal void ApplyDisplay()
     {
+        _services.Renderer.Quality = settings.Graphics switch
+        {
+            GraphicsQuality.Low => RenderQuality.Low, GraphicsQuality.Medium => RenderQuality.Medium, GraphicsQuality.High => RenderQuality.High,
+            _ => _services.Renderer.SuggestedQuality,
+        };
         var window = _context.Window!; window.VSync = settings.VSync; var state = settings.Fullscreen ? WindowState.Fullscreen : WindowState.Normal;
         if (window.WindowState != state && (settings.Fullscreen || window.WindowState == WindowState.Fullscreen)) window.WindowState = state;
     }

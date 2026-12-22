@@ -1,0 +1,31 @@
+#include "common.glsl"
+// The Milky Way: a bright bulge and disc, broken by dust lanes, over faint unresolved star clouds.
+layout(local_size_x = 16, local_size_y = 16) in;
+layout(r11f_g11f_b10f, binding = 0) writeonly uniform imageCube uTarget;
+vec3 faceDirection(ivec3 p, float size) {
+    vec2 c = (vec2(p.xy) + 0.5) / size * 2.0 - 1.0;
+    switch (p.z) { case 0: return normalize(vec3(1, -c.y, -c.x)); case 1: return normalize(vec3(-1, -c.y, c.x)); case 2: return normalize(vec3(c.x, 1, c.y));
+        case 3: return normalize(vec3(c.x, -1, -c.y)); case 4: return normalize(vec3(c.x, -c.y, 1)); default: return normalize(vec3(-c.x, -c.y, -1)); }
+}
+float value(vec3 p) {
+    ivec3 i = ivec3(floor(p)); vec3 f = fract(p), u = f * f * (3.0 - 2.0 * f); float r[8];
+    for (int k = 0; k < 8; k++) r[k] = hash3(i + ivec3(k & 1, (k >> 1) & 1, k >> 2)).x;
+    return mix(mix(mix(r[0], r[1], u.x), mix(r[2], r[3], u.x), u.y), mix(mix(r[4], r[5], u.x), mix(r[6], r[7], u.x), u.y), u.z);
+}
+float fractal(vec3 p, int octaves) { float s = 0.0, a = 0.5; for (int i = 0; i < octaves; i++) { s += a * value(p); p = p * 2.07 + 11.3; a *= 0.53; } return s; }
+void main() {
+    ivec3 cell = ivec3(gl_GlobalInvocationID); vec3 d = faceDirection(cell, float(imageSize(uTarget).x));
+    vec3 pole = normalize(vec3(0.42, 0.62, -0.66)), centre = normalize(cross(pole, vec3(0.3, -0.4, 0.8))); float lat = asin(clamp(dot(d, pole), -1.0, 1.0)), toCentre = dot(d, centre);
+    vec3 warp = vec3(fractal(d * 3.0, 4), fractal(d * 3.0 + 40.0, 4), fractal(d * 3.0 + 80.0, 4)) - 0.5; float bent = lat + warp.x * 0.10;
+    float width = mix(0.10, 0.21, smoothstep(0.1, 1.0, toCentre)), band = exp(-bent * bent / (width * width)), bulge = exp(-(1.0 - toCentre) * 7.0 - lat * lat * 14.0);
+    float clouds = fractal(d * 7.0 + warp * 1.5, 7), knots = fractal(d * 24.0, 5);
+    float dust = smoothstep(0.44, 0.66, fractal(d * vec3(5.5) + warp * 2.6 + 9.0, 7)) * exp(-bent * bent / 0.010) * 1.25 + 0.55 * smoothstep(0.5, 0.75, fractal(d * 13.0 + 50.0, 6)) * band;
+    float light = band * (0.30 + 1.25 * clouds * clouds) * mix(0.35, 1.0, smoothstep(-1.0, 0.9, toCentre)) + bulge * 1.15;
+    light *= 0.75 + 0.6 * knots; vec3 color = mix(vec3(0.62, 0.74, 1.0), vec3(1.0, 0.80, 0.58), saturate(bulge * 1.2 + 0.35 * smoothstep(0.2, 0.9, toCentre)));
+    color *= light * exp(-dust * vec3(1.7, 2.3, 3.0));
+    // Rare pink emission nebulae hugging the plane.
+    float nebula = smoothstep(0.70, 0.86, fractal(d * 9.0 + 21.0, 4)) * band; color += vec3(0.75, 0.16, 0.26) * nebula * 0.35;
+    // Grain of stars too faint to resolve.
+    color *= 0.82 + 0.5 * hash3(cell).x; color += vec3(0.007, 0.008, 0.010) * fractal(d * 2.0, 3);
+    imageStore(uTarget, cell, vec4(color, 1.0));
+}

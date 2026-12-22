@@ -47,12 +47,28 @@ public sealed record PlanetAppearance
     /// <summary>Linear radiance of self-lit surfaces (stars, lava).</summary>
     public float[] Glow { get; init; } = [0, 0, 0];
     public float CityLights { get; init; }
+    /// <summary>0..1 amount of small impact craters added by shading, below the scale of real terrain.</summary>
+    public float Craters { get; init; }
+    /// <summary>0..1 strength of long surface cracks: ice lineae, or glowing fissures on a lava world.</summary>
+    public float Fractures { get; init; }
+    /// <summary>Strength of the shaded small-scale relief; 1 suits ordinary rock.</summary>
+    public float Relief { get; init; } = 1;
+    /// <summary>Gas giants: contrast of the cloud bands, and how strongly storms disturb them.</summary>
+    public float Bands { get; init; } = 1;
+    public float Storms { get; init; } = .5f;
 }
 public enum PlanetKind { Rocky, GasGiant, Star, Ice, Lava, Asteroid }
 public sealed record OceanAppearance(float[] ShallowColor, float[] DeepColor, float LevelMeters = 0, float Roughness = .15f);
 /// <param name="Rayleigh">Sea-level scattering coefficients per metre for R, G, B.</param>
-public sealed record AtmosphereAppearance(float[] Rayleigh, float Mie = 4e-6f, float HeightMeters = 70000, float ScaleHeightMeters = 8000, float MieScaleHeightMeters = 1200, float MieAnisotropy = .76f);
+public sealed record AtmosphereAppearance(float[] Rayleigh, float Mie = 4e-6f, float HeightMeters = 70000, float ScaleHeightMeters = 8000, float MieScaleHeightMeters = 1200, float MieAnisotropy = .76f)
+{
+    /// <summary>Tint of light scattered by haze; the remainder is absorbed. White for clean haze, rusty for dust.</summary>
+    public float[] MieColor { get; init; } = [1, 1, 1];
+    /// <summary>Absorption per metre at the centre of a high ozone-like layer, for blue twilight.</summary>
+    public float[] Absorption { get; init; } = [0, 0, 0];
+}
 public sealed record CloudAppearance(float Coverage = .5f, float AltitudeMeters = 6000, float[]? Color = null, float WindSpeed = 20);
+/// <param name="InnerRadius">In multiples of the body radius, like <paramref name="OuterRadius"/>.</param>
 public sealed record RingAppearance(float InnerRadius, float OuterRadius, float[] Color, float Opacity = .7f);
 
 /// <summary>One frame's pose and shape of a celestial body.</summary>
@@ -60,7 +76,15 @@ public sealed record RingAppearance(float InnerRadius, float OuterRadius, float[
 /// <param name="HeightAmplitude">Hard bound on |HeightAt|.</param>
 /// <param name="SurfaceGeneration">Change this whenever HeightAt changes (new crater) to rebuild cached terrain.</param>
 public readonly record struct PlanetInstance(string Name, Vec3d Position, QuatD Orientation, double Radius, PlanetAppearance Appearance,
-    Func<Vec3d, double>? HeightAt = null, double HeightAmplitude = 0, long SurfaceGeneration = 0);
+    Func<Vec3d, double>? HeightAt = null, double HeightAmplitude = 0, long SurfaceGeneration = 0)
+{
+    /// <summary>Height including the sea floor, when <paramref name="HeightAt"/> is clamped to the water
+    /// surface. Lets the ocean show its depth; null treats all water as deep.</summary>
+    public Func<Vec3d, double>? SolidHeightAt { get; init; }
+}
+
+/// <summary>Render cost against looks. High targets a desktop GPU at high resolution, Low an integrated one.</summary>
+public enum RenderQuality { Low, Medium, High }
 
 /// <summary>Camera-facing soft particle. Size is a world radius in metres, clamped to <see cref="MinPixels"/>.</summary>
 public readonly record struct Sprite(Vec3d Position, float Radius, Vector4 Color, float MinPixels = 0, float Rotation = 0, SpriteShape Shape = SpriteShape.Soft);

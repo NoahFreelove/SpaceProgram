@@ -1,0 +1,26 @@
+{
+  "id": "goliath",
+  "kind": "gasGiant",
+  "lowColor": [0.36, 0.17, 0.085],
+  "midColor": [0.66, 0.46, 0.29],
+  "highColor": [0.88, 0.8, 0.67],
+  "poleColor": [0.36, 0.31, 0.29],
+  "poleLatitude": 68,
+  "bands": 1,
+  "storms": 0.8,
+  "atmosphere": {
+    "rayleigh": [3.5e-07, 6e-07, 1.1e-06],
+    "mie": 1.2e-06,
+    "heightMeters": 220000,
+    "scaleHeightMeters": 32000,
+    "mieScaleHeightMeters": 24000,
+    "mieAnisotropy": 0.6,
+    "mieColor": [1, 0.92, 0.8]
+  },
+  "rings": {
+    "innerRadius": 1.32,
+    "outerRadius": 2.35,
+    "color": [0.8, 0.7, 0.56],
+    "opacity": 0.95
+  }
+}

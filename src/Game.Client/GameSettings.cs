@@ -6,7 +6,8 @@ using Game.Core.Content;
 
 namespace Game.Client;
 
-internal enum GraphicsQuality { Low, Medium, High, Ultra }
+/// <summary>Auto follows what the renderer suggests for the GPU it finds.</summary>
+internal enum GraphicsQuality { Auto, Low, Medium, High }
 
 /// <summary>Player preferences. New fields need only a default value.</summary>
 internal sealed class GameSettings
@@ -19,8 +20,9 @@ internal sealed class GameSettings
     public float UiScale { get; set; } = 1;
     public float CameraSensitivity { get; set; } = 1;
     public bool InvertCameraY { get; set; }
-    /// <summary>Read by the renderer; the interface only stores it.</summary>
-    public GraphicsQuality Graphics { get; set; } = GraphicsQuality.High;
+    public GraphicsQuality Graphics { get; set; }
+    /// <summary>False leaves the choice of GPU to the desktop. See <see cref="GpuSelection"/>.</summary>
+    public bool PreferFastGpu { get; set; } = true;
     public bool Fullscreen { get; set; }
     public bool VSync { get; set; } = true;
     /// <summary>First-flight coaching, and the lessons already learned.</summary>

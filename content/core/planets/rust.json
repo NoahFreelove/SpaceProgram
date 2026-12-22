@@ -1,0 +1,20 @@
+{
+  "id": "rust",
+  "lowColor": [0.24, 0.085, 0.038],
+  "midColor": [0.42, 0.175, 0.075],
+  "highColor": [0.27, 0.125, 0.075],
+  "cliffColor": [0.17, 0.07, 0.045],
+  "poleColor": [0.8, 0.82, 0.84],
+  "poleLatitude": 76,
+  "craters": 0.4,
+  "relief": 1.0,
+  "atmosphere": {
+    "rayleigh": [6e-07, 1.1e-06, 1.9e-06],
+    "mie": 4.0e-05,
+    "heightMeters": 40000,
+    "scaleHeightMeters": 4500,
+    "mieScaleHeightMeters": 2600,
+    "mieAnisotropy": 0.66,
+    "mieColor": [1, 0.72, 0.44]
+  }
+}

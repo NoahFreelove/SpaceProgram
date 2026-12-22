@@ -12,7 +12,7 @@ namespace Game.Client.Screens;
 internal sealed class SettingsOverlay(GameServices services) : Overlay
 {
     internal enum Page { Sound, Display, Flight, Keys }
-    private static readonly string[] Pages = ["Sound", "Display", "Flight", "Keys"], Qualities = ["Low", "Medium", "High", "Ultra"], ScaleNames = ["80%", "90%", "100%", "115%", "130%", "150%"];
+    private static readonly string[] Pages = ["Sound", "Display", "Flight", "Keys"], Qualities = ["Auto", "Low", "Medium", "High"], ScaleNames = ["80%", "90%", "100%", "115%", "130%", "150%"];
     private static readonly float[] Scales = [.8f, .9f, 1, 1.15f, 1.3f, 1.5f];
     private GameAction? _binding; private double _settled;
     internal Page Current { get; set; }
@@ -49,7 +49,7 @@ internal sealed class SettingsOverlay(GameServices services) : Overlay
                 Volume("Interface", "Clicks, confirmations and notices", s.UiVolume, v => s.UiVolume = v); break;
             case Page.Display:
                 Row("Interface size", "Text and instruments; the picture is unaffected", () => { int now = Nearest(s.UiScale), next = Kit.Segmented("scale", ScaleNames, now, control); if (next != now) s.UiScale = Scales[next]; });
-                Row("Graphics quality", "Lower this if the game stutters", () => s.Graphics = (GraphicsQuality)Kit.Segmented("quality", Qualities, (int)s.Graphics, control));
+                Row("Graphics quality", services.Renderer.DeviceName, () => { var picked = (GraphicsQuality)Kit.Segmented("quality", Qualities, (int)s.Graphics, control); if (picked != s.Graphics) { s.Graphics = picked; services.App.ApplyDisplay(); } });
                 Switch("Fullscreen", $"Also {services.Keys.NameOf(GameAction.Fullscreen)} at any time", s.Fullscreen, v => { s.Fullscreen = v; services.App.ApplyDisplay(); }); Switch("Vertical sync", "Prevents tearing; turn off for the lowest delay", s.VSync, v => { s.VSync = v; services.App.ApplyDisplay(); }); break;
             case Page.Flight:
                 Row("Camera speed", "How far the view turns as you drag", () => { float v = s.CameraSensitivity; if (Kit.Slider("camera", ref v, .2f, 3, control, x => $"{x:0.0}×", .1f)) s.CameraSensitivity = v; }); Switch("Invert vertical camera", "", s.InvertCameraY, v => s.InvertCameraY = v);

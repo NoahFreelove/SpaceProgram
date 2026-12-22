@@ -1,0 +1,19 @@
+#include "body.glsl"
+// What the camera's surroundings look like, without the sun's disc: reflections and ambient light for vessels and water.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba16f, binding = 0) writeonly uniform imageCube uTarget;
+uniform vec3 uGroundReflect;   // brightness of the surface below including cloud
+vec3 faceDirection(ivec3 p, float size) {
+    vec2 c = (vec2(p.xy) + 0.5) / size * 2.0 - 1.0;
+    switch (p.z) { case 0: return normalize(vec3(1, -c.y, -c.x)); case 1: return normalize(vec3(-1, -c.y, c.x)); case 2: return normalize(vec3(c.x, 1, c.y));
+        case 3: return normalize(vec3(c.x, -1, -c.y)); case 4: return normalize(vec3(c.x, -c.y, 1)); default: return normalize(vec3(-c.x, -c.y, -1)); }
+}
+void main() {
+    ivec3 cell = ivec3(gl_GlobalInvocationID); vec3 d = faceDirection(cell, float(imageSize(uTarget).x)), origin = -uCenter.xyz, color = uAmbient.rgb * 0.5;
+    // Never below ground, or the whole lower hemisphere would vanish.
+    float r = length(origin); if (r < uCenter.w + 0.002) origin *= (uCenter.w + 0.002) / max(r, 1e-6);
+    vec2 ground = hitSphere(origin, d, uCenter.w), air = hasAir() ? hitSphere(origin, d, uLight.w) : vec2(0.0); bool hit = uCenter.w > 0.0 && ground.y >= ground.x && ground.x > 0.0;
+    if (hit) { vec3 p = origin + d * ground.x, n = p / uCenter.w; float mu = dot(n, uToSun.xyz), shade = r < uClouds.x ? cloudShadow(p) : 1.0; color = uGroundReflect * (uLight.rgb * (sunlightAt(p, 2.0) * shade * max(0.0, mu) + skyIrradiance(mu)) + uAmbient.rgb); }
+    if (hasAir()) { Haze h = integrateAir(origin, d, max(0.0, air.x), hit ? ground.x : air.y, 12, 0.0); color = color * h.through + h.light; }
+    imageStore(uTarget, cell, vec4(min(color, vec3(20.0)), 1.0));
+}

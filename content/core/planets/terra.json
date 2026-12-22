@@ -1,0 +1,31 @@
+{
+  "id": "terra",
+  "lowColor": [0.105, 0.130, 0.045],
+  "midColor": [0.27, 0.24, 0.13],
+  "highColor": [0.2, 0.185, 0.17],
+  "cliffColor": [0.15, 0.13, 0.11],
+  "poleColor": [0.78, 0.84, 0.9],
+  "poleLatitude": 66,
+  "ocean": {
+    "shallowColor": [0.045, 0.22, 0.24],
+    "deepColor": [0.005, 0.026, 0.062],
+    "levelMeters": 0,
+    "roughness": 0.12
+  },
+  "atmosphere": {
+    "rayleigh": [6.3e-06, 1.50e-05, 3.4e-05],
+    "mie": 4.5e-06,
+    "mieColor": [1, 0.92, 0.82],
+    "heightMeters": 70000,
+    "scaleHeightMeters": 8000,
+    "mieScaleHeightMeters": 1600,
+    "mieAnisotropy": 0.78,
+    "absorption": [1.4e-06, 3.6e-06, 2e-07]
+  },
+  "clouds": {
+    "coverage": 0.46,
+    "altitudeMeters": 4500,
+    "windSpeed": 20
+  },
+  "cityLights": 1
+}
