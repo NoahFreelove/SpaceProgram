@@ -583,6 +583,14 @@ public sealed class Vessel
         MassKg = massKg;
     }
 
+    /// <summary>Moves the tracked point of a rigid body; both interpolation ends move so the craft does not appear to jump.</summary>
+    internal void ShiftInternal(in Vec3d offset, in Vec3d previousOffset, in Vec3d velocity)
+    {
+        PhysicsPosition += offset;
+        PreviousPhysicsPosition += previousOffset;
+        PhysicsVelocity += velocity;
+    }
+
     internal void SetMassPropertiesInternal(double massKg, double? exhaustVelocity)
     {
         MassKg = massKg;
