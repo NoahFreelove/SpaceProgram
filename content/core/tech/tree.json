@@ -1,7 +1,7 @@
 [
   { "id": "workshop", "name": "The Workshop", "cost": 0, "column": 0, "row": 3,
     "description": "A lathe, a kettle, and sixty-two centimetres of rocket. Everything starts somewhere, and this has a draught.",
-    "unlocks": [ { "is": { "kind": ["Command", "Tank", "Fins", "NoseCone", "Decoupler", "SolidBooster", "Parachute"], "size": "XS" } }, { "is": { "role": "Starter", "size": "XS" } } ] },
+    "unlocks": [ { "is": { "kind": ["Command", "Tank", "Fins", "NoseCone", "Decoupler", "SolidBooster", "Parachute"], "size": "XS" } }, { "is": { "role": "Starter", "size": "XS" } }, { "is": { "id": ["adapter-XS-S", "adapter-S-XS"] } } ] },
   { "id": "matches", "name": "Large Matches", "cost": 9, "requires": ["workshop"], "column": 1, "row": 1,
     "description": "Light it and stand back. It cannot be turned down, it cannot be turned off, and it cannot be reasoned with.",
     "unlocks": [ { "is": { "kind": "SolidBooster", "size": "S" } } ] },

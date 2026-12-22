@@ -2,7 +2,7 @@
   {
     "id": "starter-XS", "name": "Tinker Engine", "manufacturer": "Ostrander & Pike", "cost": 420,
     "description": "Small, willing and not fussy about altitude. Every program starts with one of these and a fire extinguisher.",
-    "kind": "Engine", "top": "XS", "bottom": "XS", "dryMassKg": 55, "role": "Starter", "thrustNewtons": 12000, "exhaustVelocity": 2800, "seaLevelThrustFactor": 0.88, "seaLevelExhaustFactor": 0.88
+    "kind": "Engine", "top": "XS", "bottom": "XS", "dryMassKg": 55, "role": "Starter", "impactSpeed": 8, "thrustNewtons": 12000, "exhaustVelocity": 2800, "seaLevelThrustFactor": 0.88, "seaLevelExhaustFactor": 0.88
   },
   {
     "id": "starter-S", "name": "Journeyman Engine", "manufacturer": "Ostrander & Pike", "cost": 1500,

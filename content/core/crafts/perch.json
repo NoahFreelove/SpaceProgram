@@ -1,0 +1,19 @@
+{
+  "id": "perch",
+  "name": "Perch",
+  "author": "Tomasz Varga",
+  "description": "One seat, one window, two short stages. It goes round Terra a few times and comes home on its shield and a blanket. Rendell calls it cosy. It is not a compliment, but it is not a complaint.",
+  "parts": [
+    {"id": "pod", "part": "command-S"},
+    {"id": "chute", "part": "chute-S", "parent": "pod", "at": "Top"},
+    {"id": "shield", "part": "shield-S", "parent": "pod"},
+    {"id": "split", "part": "decoupler-S", "parent": "shield"},
+    {"id": "tank", "part": "tank-S", "parent": "split"},
+    {"id": "engine", "part": "starter-S", "parent": "tank"},
+    {"id": "drop", "part": "decoupler-S", "parent": "engine"},
+    {"id": "booster-top", "part": "tank-S", "parent": "drop"},
+    {"id": "booster-tank", "part": "tank-S-long", "parent": "booster-top"},
+    {"id": "booster-engine", "part": "heavy-S", "parent": "booster-tank"},
+    {"id": "fins", "part": "fin-S", "parent": "booster-tank", "at": "Side", "angle": 45, "height": 0.05, "symmetry": 4}
+  ]
+}

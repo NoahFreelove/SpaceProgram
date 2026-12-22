@@ -43,6 +43,22 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
         Assert.Contains(campaign.AvailableMissions, m => m.Id == "sound-barrier");
     }
 
+    /// <summary>Nobody should have to build, research or read anything before the first launch.</summary>
+    [Fact]
+    public void OnTheFirstMorningVargasSmallestRocketIsReadyAndDoesTheFirstJob()
+    {
+        var campaign = CampaignWorld.New(); FlightPlan Plan(string id) => campaign.PlanFlight(new(CampaignWorld.Stock(id), "Trial"));
+        var ready = Game.Core.Vehicles.PartCatalog.StockCrafts(CampaignWorld.Content).Where(d => Plan(d.Id).CanLaunch).OrderBy(d => Plan(d.Id).Cost).Select(d => d.Id);
+        Assert.Equal(["shuttlecock", "firefly"], ready); Assert.Empty(Plan("shuttlecock").Warnings);
+        var flight = campaign.BeginFlight(new(CampaignWorld.Stock("shuttlecock"), "Shuttlecock")); var pilot = new TestPilot(campaign, flight); flight.Controls.Throttle = 1; flight.Stage();
+        Assert.True(pilot.Until(() => pilot.T.VerticalSpeed < -30 && pilot.T.AltitudeTerrain < 2000, 300, () => { })); flight.DeployParachutes();
+        Assert.True(pilot.Until(() => flight.Vessel.Mode == Engine.Sim.VesselMode.Landed, 300, () => { }));
+        Assert.Contains("first-hop", campaign.State.Completed.Keys); Assert.Equal(1, campaign.State.Completed["first-hop"].BonusesMet);
+        campaign.EndFlight(flight); Assert.Superset(new HashSet<string> { "sound-barrier", "seventy-kilometres" }, campaign.AvailableMissions.Select(m => m.Id).ToHashSet());
+        // With both jobs in hand the next rocket up earns enough to learn something.
+        campaign.Accept("sound-barrier"); campaign.Accept("seventy-kilometres"); Assert.Empty(Plan("firefly").Warnings);
+    }
+
     [Fact]
     public void OneRocketCanBreakTheSoundBarrierAndReachSpace()
     {
