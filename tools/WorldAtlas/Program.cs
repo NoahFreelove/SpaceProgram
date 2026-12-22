@@ -38,14 +38,37 @@ switch (args.FirstOrDefault())
     case "dates": Atlas.Dates(world, content.Get<WorldEventSet>("events", args[1]), Arg(2, 100), (int)Arg(3, 40)); break;
     // flight <set> <days>                               a craft in orbit through a set: news heard and cost per frame
     case "flight": Atlas.Flight(content, world, args[1], Arg(2, 100), args.Skip(3).ToArray()); break;
+    // ground                                            every named place and how much of each body each biome covers
+    case "ground": Atlas.GroundReport(content, system); break;
     // site <lat> <lon> [day]                            ground and sun at a spot on Terra
     case "site": Atlas.Site(system["Terra"], Arg(1, 0), Arg(2, 0), Arg(3, 0)); break;
-    default: Console.WriteLine("map | area | bench | stats | lod | check | events | dates | flight | site"); break;
+    default: Console.WriteLine("map | area | bench | stats | lod | check | events | dates | flight | ground | site"); break;
 }
 
 internal static class Atlas
 {
     private const double Day = 21600;
+    internal static void GroundReport(ContentDatabase content, StarSystem system)
+    {
+        foreach (var body in system.Bodies)
+        {
+            const int count = 20000; var share = new Dictionary<string, int>();
+            for (int i = 0; i < count; i++)
+            {
+                double y = 1 - (2 * i + 1.0) / count, r = Math.Sqrt(1 - y * y), a = i * 2.399963229728653;
+                var biome = Biomes.At(content, body, new Vec3d(r * Math.Cos(a), y, r * Math.Sin(a))); share[biome.Name] = share.GetValueOrDefault(biome.Name) + 1;
+            }
+            Console.WriteLine($"{body.Name}: {string.Join(", ", Biomes.On(content, body).Select(r => $"{r.Name} {share.GetValueOrDefault(r.Name) * 100.0 / count:F1}%"))}");
+            if (body.Terrain is null) continue;
+            foreach (var place in Place.On(content, body))
+            {
+                var traits = body.Terrain.Value.TraitsAt(place.BodyFixedDirection);
+                double low = double.MaxValue, high = double.MinValue; Vec3d mid = place.BodyFixedDirection, east = Vec3d.Cross(Vec3d.UnitY, mid).Normalized(), north = Vec3d.Cross(mid, east);
+                for (int i = 0; i < 400; i++) { double d = place.Radius / body.Radius * Math.Sqrt(i / 400.0), a = i * 2.4; double h = body.Terrain.Value.HeightAt((mid + (east * Math.Cos(a) + north * Math.Sin(a)) * d).Normalized()) - (body.SeaLevelAltitude ?? 0); low = Math.Min(low, h); high = Math.Max(high, h); }
+                Console.WriteLine($"  {place.Id,-17} {place.Kind,-7} height {traits.Height - (body.SeaLevelAltitude ?? 0),6:F0} ({low,6:F0}..{high,6:F0}) mtn {traits.Mountains:F1} rug {traits.Rugged:F1} flood {traits.Flooded:F1} crat {traits.Crater:F1} can {traits.Canyon:F1} dune {traits.Dunes:F1} crk {traits.Cracks:F1} ice {traits.Ice:F1} vol {traits.Volcano:F1}  {Biomes.At(content, body, mid).Name}");
+            }
+        }
+    }
     internal static void Site(CelestialBody body, double latitude, double longitude, double day)
     {
         Vec3d spot = Geography.Direction(latitude, longitude);
