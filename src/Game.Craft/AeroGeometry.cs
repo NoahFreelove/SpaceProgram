@@ -10,7 +10,8 @@ namespace Game.Craft;
 /// readout and by flight for forces and heating.
 /// </summary>
 /// <remarks>Slender-body bookkeeping, not CFD: exposed faces carry a form drag coefficient, cylinders carry
-/// crossflow drag, every widening of the hull carries lift slope 2·ΔA, and fins carry their own.</remarks>
+/// crossflow drag, every widening of the hull carries lift slope 2·ΔA, and fins carry their own. A docked craft that lies
+/// across the axis counts as an upright cylinder of the same length and frontal area.</remarks>
 public sealed class AeroGeometry
 {
     private const double SkinFriction = .0025, BaseDrag = .13, CylinderDrag = .9;
@@ -46,9 +47,15 @@ public sealed class AeroGeometry
         _craft = craft; int n = craft.Blueprint.Parts.Count;
         _top = new double[n]; _bottom = new double[n]; _enclosed = new bool[n];
         double Depth(int i) => open?.Invoke(i) == true ? PartDimensions.Depth(craft.DefinitionAt(i)) : PartDimensions.FoldedDepth(craft.DefinitionAt(i));
-        double Radius(int i) => PartDimensions.IsSurfacePart(craft.DefinitionAt(i)) ? Depth(i) / 2 : PartDimensions.Radius(craft.DefinitionAt(i));
-        Vec3d Axis(int i) => craft.Poses[i].Position + (PartDimensions.IsSurfacePart(craft.DefinitionAt(i)) ? craft.Poses[i].Orientation.Rotate(Vec3d.UnitX) * Radius(i) : Vec3d.Zero);
-        double Low(int i) => craft.Poses[i].Position.Y; double High(int i) => Low(i) + PartDimensions.Height(craft.DefinitionAt(i));
+        double Radius(int i)
+        {
+            var d = craft.DefinitionAt(i); if (PartDimensions.IsSurfacePart(d)) return Depth(i) / 2;
+            double r = PartDimensions.Radius(d); if (craft.IsUpright(i)) return r;
+            double lean = craft.AxisOf(i).Y; return Math.Sqrt(lean * lean * r * r + (1 - lean * lean) * 2 * r * PartDimensions.Height(d) / Math.PI);
+        }
+        Vec3d Axis(int i) => craft.Poses[i].Position + (craft.IsUpright(i) ? Vec3d.Zero : craft.AxisOf(i) * (PartDimensions.Height(craft.DefinitionAt(i)) / 2)) + (PartDimensions.IsSurfacePart(craft.DefinitionAt(i)) ? craft.Poses[i].Orientation.Rotate(Vec3d.UnitX) * Radius(i) : Vec3d.Zero);
+        double Low(int i) => craft.SpanOf(i).Low; double High(int i) => craft.SpanOf(i).High;
+        double Tall(int i) => craft.IsUpright(i) ? PartDimensions.Height(craft.DefinitionAt(i)) : High(i) - Low(i);
         for (int f = 0; f < n; f++)
             if (craft.DefinitionAt(f).Fairing is { } shell && open?.Invoke(f) != true)
                 for (int i = 0; i < n; i++) if (i != f && Within(f, i, shell.LengthMeters, 0)) _enclosed[i] = true;
@@ -58,7 +65,7 @@ public sealed class AeroGeometry
         void Lift(double slope, double y) { slopeX += slope; slopeZ += slope; liftAt += Vec3d.UnitY * (2 * slope * y); }
         for (int i = 0; i < n; i++)
         {
-            var d = craft.DefinitionAt(i); double r = Radius(i), h = PartDimensions.Height(d), y = Low(i) + h / 2; Vec3d at = Axis(i) with { Y = y };
+            var d = craft.DefinitionAt(i); double r = Radius(i), h = Tall(i), y = Low(i) + h / 2; Vec3d at = Axis(i) with { Y = y };
             length = Math.Max(length, High(i)); widest = Math.Max(widest, Math.Sqrt(at.X * at.X + at.Z * at.Z) + r);
             double above = 0, below = 0;
             for (int j = 0; j < n; j++)
@@ -91,9 +98,12 @@ public sealed class AeroGeometry
             }
 
             double area = Math.PI * r * r, topR = PartRules.Diameter(d.Top) / 2, bottomR = PartRules.Diameter(d.Bottom) / 2;
+            bool over = craft.AxisOf(i).Y < 0; if (over) (topR, bottomR) = (bottomR, topR);
+            if (!craft.IsUpright(i) && Math.Abs(craft.AxisOf(i).Y) < .9) topR = bottomR = r;
             double topArea = Math.PI * topR * topR * _top[i], bottomArea = Math.PI * bottomR * bottomR * _bottom[i];
             double nose = d.TopDrag ?? d.Kind switch { PartKind.NoseCone => .1, PartKind.Command => .2, PartKind.Parachute => .18, _ => .85 };
             double tail = d.BottomDrag ?? d.Kind switch { PartKind.HeatShield => 1.3, PartKind.Command => 1.1, _ => .9 };
+            if (over) (nose, tail) = (tail, nose);
             double ahead = topArea * nose + bottomArea * BaseDrag, behind = bottomArea * tail + topArea * BaseDrag;
             // Conical flanks: area seen by the flow, at a drag coefficient that falls with the slope.
             double flare = Math.PI * (bottomR * bottomR - topR * topR), steep = Math.Abs(bottomR - topR) / Math.Max(1e-9, Math.Sqrt((bottomR - topR) * (bottomR - topR) + h * h));
@@ -120,9 +130,9 @@ public sealed class AeroGeometry
         for (int i = 0; i < n; i++)
         {
             if (_enclosed[i]) continue;
-            var d = craft.DefinitionAt(i); double y = Low(i) + PartDimensions.Height(d) / 2;
-            double slope = d.Fin is { } fin && gone?.Invoke(i) != true ? fin.LiftSlope * fin.AreaSquareMeters / 2 : PartDimensions.IsSurfacePart(d) ? 0 : .35 * 2 * Radius(i) * PartDimensions.Height(d);
-            _slope0 += slope; _slope1 += slope * y; _slope2 += slope * (y * y + PartDimensions.Height(d) * PartDimensions.Height(d) / 12);
+            var d = craft.DefinitionAt(i); double h = Tall(i), y = Low(i) + h / 2;
+            double slope = d.Fin is { } fin && gone?.Invoke(i) != true ? fin.LiftSlope * fin.AreaSquareMeters / 2 : PartDimensions.IsSurfacePart(d) ? 0 : .35 * 2 * Radius(i) * h;
+            _slope0 += slope; _slope1 += slope * y; _slope2 += slope * (y * y + h * h / 12);
         }
     }
 

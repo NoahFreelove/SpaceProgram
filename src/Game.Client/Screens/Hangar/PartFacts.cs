@@ -49,6 +49,7 @@ internal static class PartFacts
         if (p.Ablator is { } ablator) return Format.Mass(ablator.MassKg) + " ablator";
         if (p.Antenna is { } antenna) return "Reaches " + Format.Distance(antenna.RangeMeters);
         if (p.Light is { } light) return "Lights " + Metres(light.RangeMeters);
+        if (p.Docking is not null) return $"Takes size {p.Top}";
         if (p.Kind == PartKind.Adapter) return $"{p.Top} to {p.Bottom}";
         if (p.IsSeparator) return p.Kind == PartKind.RadialDecoupler ? "Drops sideways" : "Splits the stack";
         if (p.Kind is PartKind.LandingLeg or PartKind.LandingGear) return $"Lands at {PartRules.ImpactSpeed(p):0} m/s";
@@ -85,6 +86,7 @@ internal static class PartFacts
         if (p.Fin is { ControlRadians: > 0 } fin) Add("Steers", $"±{fin.ControlRadians * 180 / Math.PI:0}°");
         if (p.Fairing is { } fairing) Add("Room inside", $"{Metres(fairing.LengthMeters)} by {Metres(PartDimensions.ShellRadius(p) * 2)}");
         if (p.Antenna is { } antenna) Add("Reaches", Format.Distance(antenna.RangeMeters));
+        if (p.Docking is { } door) { Add("Holds on to", $"Any port of size {p.Top}"); Add("Arrive at", $"{door.CaptureSpeed:0.0#} m/s or less"); }
         if (p.Ablator is { } ablator) Add("Ablator", Format.Mass(ablator.MassKg));
         Add("Survives", $"{PartRules.MaxTemperature(p):N0} K, and a bump of {PartRules.ImpactSpeed(p):0.#} m/s"); return rows;
     }
@@ -105,6 +107,7 @@ internal static class PartFacts
         if (p.Solar is not null) yield return "Solar"; if (p.Kind == PartKind.Battery) yield return "Battery";
         if (p.Rcs is not null) yield return "Jets";
         if (p.Kind == PartKind.ReactionWheel) yield return "Wheel";
+        if (p.Docking is not null) yield return "Docking";
         if (p.MonopropellantKg > 0 && p.Command is null) yield return "Monoprop";
         if (p.Science is not null) yield return "Experiment";
         if (p.Antenna is not null) yield return "Radio";
@@ -122,6 +125,7 @@ internal static class PartFacts
         PartKind.LandingGear or PartKind.LandingLeg => "leg gear lander", PartKind.Parachute => "chute recovery drogue", PartKind.HeatShield =>
             "ablator reentry entry shield", PartKind.SolarPanel => "electricity charge panel",
         PartKind.Battery => "electricity charge", PartKind.Rcs => "thruster monopropellant attitude", PartKind.ReactionWheel => "gyro sas torque",
-            PartKind.Antenna => "communication signal", PartKind.Adapter => "coupler size change", PartKind.Light => "lamp", _ => "",
+            PartKind.Antenna => "communication signal", PartKind.Adapter => "coupler size change", PartKind.Light => "lamp",
+            PartKind.DockingPort => "dock port rendezvous station join", _ => "",
     };
 }

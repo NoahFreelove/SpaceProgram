@@ -1,0 +1,22 @@
+[
+  {
+    "id": "dock-XS", "name": "Curtsey Docking Ring", "manufacturer": "Cape Meridian Workshop", "cost": 170,
+    "description": "Two probes meet, bob once and hold hands. The magnets do the talking.",
+    "kind": "DockingPort", "top": "XS", "bottom": "XS", "dryMassKg": 14, "docking": { "reachMeters": 0.15, "captureSpeed": 0.5 }, "lengthMeters": 0.2, "topDrag": 0.7
+  },
+  {
+    "id": "dock-S", "name": "Handshake Docking Port", "manufacturer": "Cape Meridian Workshop", "cost": 460,
+    "description": "Takes hold of another of its kind and does not let go until told. Arrive slowly, look it in the eye.",
+    "kind": "DockingPort", "top": "S", "bottom": "S", "dryMassKg": 60, "docking": { "reachMeters": 0.25, "captureSpeed": 0.6 }, "lengthMeters": 0.3, "topDrag": 0.7
+  },
+  {
+    "id": "dock-M", "name": "Front Door Docking Port", "manufacturer": "Cape Meridian Workshop", "cost": 1450,
+    "description": "Wide enough to carry a piano through. Cass has asked. The answer is still no.",
+    "kind": "DockingPort", "top": "M", "bottom": "M", "dryMassKg": 260, "docking": { "reachMeters": 0.35, "captureSpeed": 0.6 }, "lengthMeters": 0.45, "topDrag": 0.7
+  },
+  {
+    "id": "dock-side", "name": "Tradesmen's Entrance", "manufacturer": "Cape Meridian Workshop", "cost": 520,
+    "description": "A docking port for the side of a hull, for visitors who were not invited to use the front. Holds on to anything a Handshake does.",
+    "kind": "DockingPort", "mount": "Side", "top": "S", "bottom": "S", "dryMassKg": 75, "docking": { "reachMeters": 0.25, "captureSpeed": 0.6 }, "lengthMeters": 1.25, "depthMeters": 0.4
+  }
+]

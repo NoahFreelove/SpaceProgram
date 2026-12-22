@@ -28,7 +28,7 @@ public sealed class CraftLoadout
     private readonly Dictionary<string, InstalledPart> _byId;
 
     internal readonly double[] Fuel; internal readonly bool[] Armed; internal readonly double[] Throttles; internal readonly EngineOutput[] Outputs;
-    private readonly double[] _dry, _masses; private double _throttle; private int _nextStage; private CraftState? _state; private AeroGeometry? _aero;
+    private readonly double[] _dry, _masses; private readonly bool[] _resting; private double _throttle; private int _nextStage; private CraftState? _state; private AeroGeometry? _aero;
 
     public CraftLoadout(CraftBlueprint blueprint, CraftState? state = null, IReadOnlyList<PartStatus>? status = null)
     {
@@ -39,7 +39,7 @@ public sealed class CraftLoadout
         if (status is not null && status.Count != Parts.Count) throw new InvalidDataException("Part condition does not match the craft.");
         Status = status?.ToArray() ?? Parts.Select(p => new PartStatus { MonopropellantKg = p.Definition.MonopropellantKg, ChargeJoules = p.Definition.ChargeJoules, AblatorKg = p.Definition.Ablator?.MassKg ?? 0 }).ToArray();
         for (int i = 0; i < Status.Length; i++) Check(Parts[i].Definition, Status[i]);
-        Fuel = new double[Assembly.TankParts.Length]; Armed = new bool[Assembly.Blueprint.EngineGroups.Count];
+        Fuel = new double[Assembly.TankParts.Length]; Armed = new bool[Assembly.Blueprint.EngineGroups.Count]; _resting = new bool[Armed.Length];
         Throttles = new double[Assembly.EngineSlots.Length]; Outputs = new EngineOutput[Throttles.Length];
         _dry = Parts.Select(p => p.Definition.DryMassKg).ToArray(); _masses = new double[_dry.Length];
         State = state ?? Assembly.CreateInitialState();
@@ -47,7 +47,7 @@ public sealed class CraftLoadout
         DryMassKg = _dry.Sum(); FuelCapacityKg = Parts.Sum(p => p.Definition.FuelKg);
         MonopropellantCapacityKg = Parts.Sum(p => p.Definition.MonopropellantKg); ChargeCapacityJoules = Parts.Sum(p => p.Definition.ChargeJoules);
         AblatorCapacityKg = Parts.Sum(p => p.Definition.Ablator?.MassKg ?? 0); CrewCapacity = Parts.Sum(p => PartRules.Crew(p.Definition));
-        HeightMeters = Parts.Max(p => p.Pose.Position.Y + PartDimensions.Height(p.Definition));
+        HeightMeters = Parts.Max(p => Assembly.SpanOf(p.Index).High); LowestMeters = Math.Min(0, Parts.Min(p => Assembly.SpanOf(p.Index).Low));
         RadiusMeters = Aero.MaxRadius;
         HasLandingGear = Parts.Any(p => p.Definition.Kind is PartKind.LandingGear or PartKind.LandingLeg);
         HasCommand = Parts.Any(p => p.Definition.IsCommand);
@@ -57,7 +57,7 @@ public sealed class CraftLoadout
         _batteries = Where(d => d.ChargeJoules > 0); _bottles = Where(d => d.MonopropellantKg > 0);
         IdleWatts = Parts.Sum(p => p.Definition.Command?.IdleWatts ?? 0); LightWatts = Parts.Sum(p => p.Definition.Light?.Watts ?? 0);
         double hull = Parts.Where(p => !PartDimensions.IsSurfacePart(p.Definition)).Select(p => PartDimensions.Radius(p.Definition)).DefaultIfEmpty(.3).Max();
-        Slenderness = HeightMeters / (2 * hull); _heatLimits = Parts.Select(p => PartRules.MaxTemperature(p.Definition)).ToArray();
+        Slenderness = (HeightMeters - LowestMeters) / (2 * hull); _heatLimits = Parts.Select(p => PartRules.MaxTemperature(p.Definition)).ToArray();
         _faceAreas = Parts.Select(p => Math.PI * PartDimensions.Radius(p.Definition) * PartDimensions.Radius(p.Definition)).ToArray();
         Warm = Status.Any(s => s.TemperatureK > 295);
     }
@@ -119,6 +119,8 @@ public sealed class CraftLoadout
     public double AblatorCapacityKg { get; }
     public int CrewCapacity { get; }
     public double HeightMeters { get; }
+    /// <summary>How far anything docked reaches below the craft's own lowest part; zero or negative.</summary>
+    public double LowestMeters { get; }
     public double RadiusMeters { get; }
     public bool HasLandingGear { get; }
     public bool HasThrusters => RcsParts.Length > 0;
@@ -143,12 +145,12 @@ public sealed class CraftLoadout
     public CraftState State
     {
         get => _state ??= new(Fuel.Select((m, t) => new TankFuel(Parts[Assembly.TankParts[t]].Id, m)).ToArray(),
-            Armed.Select((a, g) => new EngineGroupState(Assembly.Blueprint.EngineGroups[g].Id, a, a ? _throttle : 0)).ToArray(), _nextStage);
+            Armed.Select((a, g) => new EngineGroupState(Assembly.Blueprint.EngineGroups[g].Id, a, a ? _throttle : 0) { Resting = _resting[g] }).ToArray(), _nextStage);
         set
         {
             Assembly.ValidateState(value); _state = value; _nextStage = value.NextStage;
             for (int i = 0; i < Fuel.Length; i++) Fuel[i] = value.Tanks[i].MassKg;
-            for (int i = 0; i < Armed.Length; i++) Armed[i] = value.Engines[i].Armed;
+            for (int i = 0; i < Armed.Length; i++) { Armed[i] = value.Engines[i].Armed; _resting[i] = value.Engines[i].Resting; }
             _throttle = value.Engines.Where(e => e.Armed).Select(e => e.Throttle).DefaultIfEmpty(0).Max(); _active = null;
         }
     }
@@ -274,7 +276,8 @@ public sealed class CraftLoadout
     }
     private bool Exposed(InstalledPart part, bool top)
     {
-        double y = part.Pose.Position.Y + (top ? PartDimensions.Height(part.Definition) : 0), r = PartDimensions.Radius(part.Definition);
+        double r = PartDimensions.Radius(part.Definition); if (Assembly.Blueprint.Docks is not null) return ExposedAnyhow(part, top, r);
+        double y = part.Pose.Position.Y + (top ? PartDimensions.Height(part.Definition) : 0);
         foreach (var other in Parts)
         {
             if (other.Index == part.Index || PartDimensions.IsSurfacePart(other.Definition) || PartDimensions.Radius(other.Definition) < r - .01) continue;
@@ -282,6 +285,23 @@ public sealed class CraftLoadout
             if (x * x + z * z > .01) continue;
             double low = other.Pose.Position.Y, high = low + PartDimensions.Height(other.Definition);
             if (top ? Math.Abs(low - y) < .02 : Math.Abs(high - y) < .02) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The same for craft whose parts do not all stand upright.</summary>
+    private bool ExposedAnyhow(InstalledPart part, bool top, double r)
+    {
+        Vec3d axis = Assembly.AxisOf(part.Index), face = part.Pose.Position + axis * (top ? PartDimensions.Height(part.Definition) : 0);
+        foreach (var other in Parts)
+        {
+            if (other.Index == part.Index || PartDimensions.IsSurfacePart(other.Definition) || PartDimensions.Radius(other.Definition) < r - .01) continue;
+            Vec3d along = Assembly.AxisOf(other.Index); if (Math.Abs(Vec3d.Dot(along, axis)) < .99) continue;
+            for (int end = 0; end < 2; end++)
+            {
+                Vec3d gap = other.Pose.Position + along * (end * PartDimensions.Height(other.Definition)) - face; double off = Vec3d.Dot(gap, axis);
+                if (Math.Abs(off) < .02 && (gap - axis * off).LengthSquared <= .01 && Vec3d.Dot(along, axis) * (end == 0 ? 1 : -1) * (top ? 1 : -1) > 0) return false;
+            }
         }
         return true;
     }

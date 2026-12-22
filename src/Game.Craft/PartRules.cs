@@ -31,7 +31,7 @@ public static class PartRules
         PartKind.Engine or PartKind.SolidBooster => PartCategory.Engines,
         PartKind.Decoupler or PartKind.RadialDecoupler or PartKind.Fairing => PartCategory.Staging,
         PartKind.NoseCone or PartKind.Fins => PartCategory.Aerodynamics,
-        PartKind.Rcs or PartKind.ReactionWheel => PartCategory.Control,
+        PartKind.Rcs or PartKind.ReactionWheel or PartKind.DockingPort => PartCategory.Control,
         PartKind.Battery or PartKind.SolarPanel => PartCategory.Power,
         PartKind.Parachute or PartKind.HeatShield or PartKind.LandingGear or PartKind.LandingLeg => PartCategory.Recovery,
         PartKind.Antenna or PartKind.Science => PartCategory.Science,
@@ -48,7 +48,7 @@ public static class PartRules
     public static double ImpactSpeed(PartDefinition p) => p.ImpactSpeed ?? p.Kind switch
     {
         PartKind.LandingGear or PartKind.LandingLeg => 10, PartKind.Command or PartKind.HeatShield => 9,
-        PartKind.Structural or PartKind.Decoupler or PartKind.Adapter => 7,
+        PartKind.Structural or PartKind.Decoupler or PartKind.Adapter or PartKind.DockingPort => 7,
         PartKind.SolidBooster => 7, PartKind.Engine => 5, PartKind.SolarPanel or PartKind.Science or PartKind.Antenna => 4, _ => 5,
     };
 
@@ -120,6 +120,12 @@ public static class PartRules
             Check(p, "fairing.radiusMeters", g.RadiusMeters, Largest);
         }
         if (p.Leg is { } j) { Size(p, "leg.reachMeters", j.ReachMeters); Size(p, "leg.dropMeters", j.DropMeters); }
+        if (p.Docking is { } o)
+        {
+            Size(p, "docking.reachMeters", o.ReachMeters); Positive(p, "docking.captureSpeed", o.CaptureSpeed, 1e3);
+            if (p.Kind != PartKind.DockingPort) Fail(p, "only a DockingPort part can have \"docking\"");
+        }
+        if (p.Kind == PartKind.DockingPort && p.Docking is null) Fail(p, "a DockingPort part needs \"docking\"");
         if (p.Kind == PartKind.LandingLeg && p.Leg is null) Fail(p, "a LandingLeg part needs \"leg\"");
         if (p.Kind == PartKind.Fins && p.Fin is null) Fail(p, "a Fins part needs \"fin\"");
         if (p.Kind == PartKind.Parachute && p.Parachute is null) Fail(p, "a Parachute part needs \"parachute\"");
