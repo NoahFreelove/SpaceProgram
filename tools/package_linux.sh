@@ -8,11 +8,13 @@ rid="${2:-linux-x64}"
 version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$root/content/core/pack.json")"
 name="SpaceProgram-$version-$rid"
 stage="$out/$name"
+appid="io.github.noahfreelove.SpaceProgram"
 
 rm -rf "$stage"
 mkdir -p "$stage"
+# Line numbers for crash reports, without the folder this was built in.
 dotnet publish "$root/src/Game.Client/Game.Client.csproj" -c Release -r "$rid" --self-contained true \
-  -p:DebugType=none -p:GenerateDocumentationFile=false -o "$stage/game" -v quiet --nologo -clp:ErrorsOnly
+  -p:DebugType=embedded "-p:PathMap=$root=/" -p:GenerateDocumentationFile=false -o "$stage/game" -v quiet --nologo -clp:ErrorsOnly
 
 cat > "$stage/spaceprogram" <<'LAUNCH'
 #!/usr/bin/env bash
@@ -20,6 +22,16 @@ exec "$(dirname "$(readlink -f "$0")")/game/SpaceProgram" "$@"
 LAUNCH
 chmod +x "$stage/spaceprogram"
 cp "$root/packaging/linux/spaceprogram.svg" "$stage/"
+sed -e "s/@VERSION@/$version/" -e "s/@DATE@/$(git -C "$root" log -1 --format=%cs)/" "$root/packaging/linux/$appid.metainfo.xml" > "$stage/$appid.metainfo.xml"
+
+# Everything that was made by somebody else, with its licence. The runtime's own come from the package it was published from.
+mkdir -p "$stage/licenses"
+cp "$root"/packaging/licenses/* "$stage/licenses/"
+cp "$root/content/core/assets/fonts/OFL.txt" "$stage/licenses/Inter.txt"
+runtime="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["runtimeOptions"]["includedFrameworks"][0]["version"])' "$stage/game/SpaceProgram.runtimeconfig.json")"
+pack="$(dotnet nuget locals global-packages -l | sed 's/^global-packages: //')/microsoft.netcore.app.runtime.$rid/$runtime"
+cp "$pack/LICENSE.TXT" "$stage/licenses/dotnet.txt"
+cp "$pack/THIRD-PARTY-NOTICES.TXT" "$stage/licenses/dotnet-third-party.txt"
 
 cat > "$stage/install.sh" <<'INSTALL'
 #!/usr/bin/env bash
@@ -29,18 +41,20 @@ here="$(dirname "$(readlink -f "$0")")"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 app="$data/spaceprogram-app"; bin="$HOME/.local/bin/spaceprogram"
 desktop="$data/applications/spaceprogram.desktop"; icon="$data/icons/hicolor/scalable/apps/spaceprogram.svg"
+about="io.github.noahfreelove.SpaceProgram.metainfo.xml"; metainfo="$data/metainfo/$about"
 if [[ "${1:-}" == "--remove" ]]; then
-  rm -rf "$app"; rm -f "$bin" "$desktop" "$icon"
+  rm -rf "$app"; rm -f "$bin" "$desktop" "$icon" "$metainfo"
   echo "Removed. Saves and mods are kept in $data/SpaceProgram."
   exit 0
 fi
 [[ "$here" == "$app" ]] && { echo "Already installed at $app."; exit 0; }
 rm -rf "$app"
-mkdir -p "$app" "$(dirname "$bin")" "$(dirname "$desktop")" "$(dirname "$icon")" "$data/SpaceProgram/mods"
+mkdir -p "$app" "$(dirname "$bin")" "$(dirname "$desktop")" "$(dirname "$icon")" "$(dirname "$metainfo")" "$data/SpaceProgram/mods"
 cp -r "$here/." "$app/"
 ln -sf "$app/spaceprogram" "$bin"
 cp "$here/spaceprogram.svg" "$icon"
-sed "s|^Exec=.*|Exec=$app/spaceprogram|" "$here/spaceprogram.desktop" > "$desktop"
+cp "$here/$about" "$metainfo"
+sed "s|^Exec=.*|Exec=\"${app//&/\\&}/spaceprogram\"|" "$here/spaceprogram.desktop" > "$desktop"
 echo "Installed. Run 'spaceprogram' or start Space Program from your menu."
 echo "Mods go in $data/SpaceProgram/mods."
 INSTALL

@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.noahfreelove.SpaceProgram</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>Space Program</name>
+  <summary>Build rockets and fly them through a solar system that does not hold still</summary>
+  <developer id="io.github.noahfreelove">
+    <name>Noah Freelove</name>
+  </developer>
+  <description>
+    <p>
+      Design rockets from parts, fly them with real orbital mechanics, and run a small, underfunded space program.
+      Impacts leave craters that stay, moons can break into rings, and something massive and dark is on its way in.
+    </p>
+    <ul>
+      <li>A career with a story in four acts, or a sandbox with every part</li>
+      <li>A hangar to build in, with stages, boosters and numbers that matter</li>
+      <li>Orbits, burns and encounters planned on a map</li>
+      <li>Everything in the base game is a content pack, and mods can change all of it</li>
+    </ul>
+    <p>This is an early version and not finished.</p>
+  </description>
+  <launchable type="desktop-id">spaceprogram.desktop</launchable>
+  <icon type="stock">spaceprogram</icon>
+  <categories>
+    <category>Game</category>
+    <category>Simulation</category>
+  </categories>
+  <keywords>
+    <keyword>space</keyword>
+    <keyword>rocket</keyword>
+    <keyword>orbit</keyword>
+  </keywords>
+  <provides>
+    <binary>spaceprogram</binary>
+  </provides>
+  <requires>
+    <display_length compare="ge">768</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+  </supports>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-cartoon">mild</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>
