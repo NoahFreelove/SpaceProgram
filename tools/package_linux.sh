@@ -54,7 +54,12 @@ cp -r "$here/." "$app/"
 ln -sf "$app/spaceprogram" "$bin"
 cp "$here/spaceprogram.svg" "$icon"
 cp "$here/$about" "$metainfo"
-sed "s|^Exec=.*|Exec=\"${app//&/\\&}/spaceprogram\"|" "$here/spaceprogram.desktop" > "$desktop"
+# Quoted the way desktop entries want it, whatever the home folder is called.
+command="$(printf '%s' "$app/spaceprogram" | sed -e 's/[\\"`$]/\\\\&/g' -e 's/%/%%/g')"
+while IFS= read -r line; do
+  [[ "$line" == Exec=* ]] && line="Exec=\"$command\""
+  printf '%s\n' "$line"
+done < "$here/spaceprogram.desktop" > "$desktop"
 echo "Installed. Run 'spaceprogram' or start Space Program from your menu."
 echo "Mods go in $data/SpaceProgram/mods."
 INSTALL
