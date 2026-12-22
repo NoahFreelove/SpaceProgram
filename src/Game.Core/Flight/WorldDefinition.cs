@@ -39,10 +39,3 @@ public sealed record WorldDefinition(string Id, string Name, JsonObject Root, La
     public LaunchSite Site(string? id = null) => id is null ? LaunchSites[0]
         : LaunchSites.FirstOrDefault(s => s.Id == id) ?? throw new InvalidDataException($"Unknown launch site: {id}.");
 }
-
-/// <summary>A set of authored universe events from the <c>events</c> category (docs/EVENT-AUTHORING.md).</summary>
-public sealed record WorldEventSet(string Id, string Name, JsonArray Events, string Description = "", string? World = null)
-{
-    public EventScenario Build(StarSystem system) =>
-        EventScenario.LoadFromJson(new JsonObject { ["events"] = Events.DeepClone() }.ToJsonString(), system);
-}

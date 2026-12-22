@@ -168,7 +168,8 @@ public class FlightRulesTests
     [Fact]
     public void OnRoughGroundALowLanderStandsWithTheSlopeAndATallOneFallsOver()
     {
-        var root = JsonNode.Parse(TestWorld.World.Root.ToJsonString())!.AsObject(); root["children"]![0]!["terrain"] = JsonNode.Parse("""{ "seed": 3, "amplitude": 4000, "featureScale": 0.02, "octaves": 6 }""");
+        var root = JsonNode.Parse(TestWorld.World.Root.ToJsonString())!.AsObject(); var terra = root["children"]!.AsArray().Single(b => (string?)b!["name"] == "Terra")!.AsObject();
+        terra.Remove("seaLevel"); terra["terrain"] = JsonNode.Parse("""{ "seed": 3, "amplitude": 4000, "featureScale": 0.02, "octaves": 6 }""");
         int Upright(params DesignPart[] parts)
         {
             int standing = 0;
@@ -194,8 +195,9 @@ public class FlightRulesTests
     [Fact]
     public void WaterIsASplashdown()
     {
-        var root = JsonNode.Parse(TestWorld.World.Root.ToJsonString())!.AsObject(); root["children"]![0]!["seaLevel"] = 20;
-        var (f, log) = Fly(Build(new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top)), LaunchKind.Descent, TestWorld.World with { Root = root });
+        var sea = TestWorld.World with { LaunchSites = [new("sea", "East of the Cape", "Terra", 0, 150)] };
+        var (f, log) = Fly(Build(new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top)), LaunchKind.Descent, sea);
+        var terra = f.Vessel.Parent; Assert.Equal(terra.Radius + terra.SeaLevelAltitude!.Value, terra.SurfaceRadiusAt(terra.Rotation!.Value.ToBodyFixed(f.Telemetry.Position, f.Clock.CurrentSeconds)), 6);
         f.Deploy("chute"); for (int i = 0; i < 20000 && f.Vessel.Mode != VesselMode.Landed; i++) f.Tick();
         Assert.True(Has(log, FlightEventKind.Splashdown)); Assert.False(Has(log, FlightEventKind.Touchdown)); Assert.Equal(FlightSituation.Splashed, f.Telemetry.Situation); Assert.Equal(HullCondition.Intact, f.Active.Condition);
     }

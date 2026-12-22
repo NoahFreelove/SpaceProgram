@@ -20,8 +20,9 @@ public sealed partial class ScenarioEventController
     private readonly StarSystem _system;
     private readonly SimClock _clock;
     private readonly SimulationModeController _vessels;
-    private readonly ScenarioEventState[] _states;
-    private readonly long?[][] _latched;
+    private ScenarioEventState[] _states;
+    private long?[][] _latched;
+    private readonly SortedSet<string> _flags = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _fieldOutputs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _windowOwners = new(StringComparer.Ordinal);
     private readonly string _initialSystem;
@@ -29,19 +30,27 @@ public sealed partial class ScenarioEventController
     private readonly Dictionary<string, int> _bodyOutputOwners = new(StringComparer.Ordinal);
     private readonly List<ScenarioEventState> _notifications = [];
     private bool _settling;
-    /// <summary>Immutable source definition.</summary>
-    public EventScenario Scenario { get; }
+    /// <summary>Source definition; <see cref="BodyStateController.AddEvents"/> replaces it with a longer one.</summary>
+    public EventScenario Scenario { get; private set; }
     /// <summary>Current states in source order.</summary>
-    public IReadOnlyList<ScenarioEventState> States { get; }
+    public IReadOnlyList<ScenarioEventState> States { get; private set; }
+    /// <summary>Flags raised so far, in ordinal order.</summary>
+    public IReadOnlyCollection<string> Flags => _flags;
     /// <summary>Post-settlement notification; terminal status is stored first.</summary>
     public event Action<ScenarioEventState>? StateChanged;
     internal ScenarioEventController(EventScenario scenario, BodyStateController bodies, StarSystem system,
         SimClock clock, SimulationModeController vessels, string initialSystem)
     {
         Scenario = scenario; _bodies = bodies; _system = system; _clock = clock; _vessels = vessels; _initialSystem = initialSystem;
-        _states = scenario.EventIds.Select(id => new ScenarioEventState(id, ScenarioEventPhase.Armed, null, null, null, null)).ToArray();
+        _states = []; _latched = []; States = [];
         _initialBodies = StarSystem.LoadFromJson(initialSystem).Bodies.Select(b => b.Name).ToHashSet(StringComparer.Ordinal);
-        for (int i = 0; i < scenario.Definitions.Length; i++)
+        Extend(scenario);
+    }
+    /// <summary>Adopts a definition whose leading events are the ones already here.</summary>
+    private void Extend(EventScenario scenario)
+    {
+        int from = _states.Length; Scenario = scenario;
+        for (int i = from; i < scenario.Definitions.Length; i++)
             foreach (var effect in scenario.Definitions[i].Effects.Concat(scenario.Definitions[i].Effects.SelectMany(EventScenario.Resolution)))
             {
                 string type = EventScenario.Text(effect, "type");
@@ -55,17 +64,36 @@ public sealed partial class ScenarioEventController
                     foreach (string name in names) _bodyOutputOwners.Add(name, i);
                 }
             }
+        _states = [.. _states, .. scenario.EventIds.Skip(from).Select(id => new ScenarioEventState(id, ScenarioEventPhase.Armed, null, null, null, null))];
         States = Array.AsReadOnly(_states);
-        _latched = scenario.Definitions.Select(d => new long?[d.Triggers.Length]).ToArray();
+        _latched = [.. _latched, .. scenario.Definitions.Skip(from).Select(d => new long?[d.Triggers.Length])];
+        _predicted.Clear(); _segments.Clear();
     }
-    internal void RecordImpact(CelestialBody body, SimTime tick)
+    internal void Append(EventScenario more)
+    {
+        if (_settling) throw new InvalidOperationException("event-install-conflict: events are being settled.");
+        // Judged against the world as it was first installed, exactly as loading a save does.
+        Extend(EventScenario.LoadFromJson(EventScenario.Merge(Scenario, more), StarSystem.LoadFromJson(_initialSystem)));
+    }
+
+    /// <summary>Raises a named flag for <c>onFlag</c> triggers and <c>unlessFlag</c>. This is how game rules
+    /// talk to authored events. Raising it again does nothing; flags are saved and never lowered.</summary>
+    public void SetFlag(string flag)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(flag);
+        _flags.Add(flag);
+    }
+    public bool HasFlag(string flag) => _flags.Contains(flag);
+
+    internal void RecordImpact(CelestialBody body, SimTime tick, string? impactor = null)
     {
         for (int i = 0; i < _states.Length; i++)
             if (_states[i].Phase == ScenarioEventPhase.Armed)
                 for (int t = 0; t < _latched[i].Length; t++)
                 {
                     var trigger = Scenario.Definitions[i].Triggers[t];
-                    if (EventScenario.Text(trigger, "type") == "onImpact" && EventScenario.Text(trigger, "target") == body.Name)
+                    if (EventScenario.Text(trigger, "type") == "onImpact" && EventScenario.Text(trigger, "target") == body.Name
+                        && EventScenario.Text(trigger, "impactor") is var by && (by.Length == 0 || by == impactor))
                         _latched[i][t] ??= tick.Ticks;
                 }
     }
@@ -110,7 +138,14 @@ public sealed partial class ScenarioEventController
                     { SetState(i, ScenarioEventPhase.Skipped, "event-target-unavailable", "A referenced body or prerequisite outcome is unavailable."); changed = true; continue; }
                     for (int t = 0; t < _latched[i].Length; t++)
                         if (_latched[i][t] is null && TriggerNow(Scenario.Definitions[i].Triggers[t])) _latched[i][t] = _clock.TickCount;
-                    if (_latched[i].Any(t => t is null)) continue;
+                    if (_latched[i].Any(t => t is null))
+                    {
+                        if (Scenario.Definitions[i].ExpiresWith is { Length: > 0 } closing && _states.First(s => s.Id == closing).FinishedTick is not null)
+                        { SetState(i, ScenarioEventPhase.Skipped, "event-expired", $"'{closing}' is over."); changed = true; }
+                        continue;
+                    }
+                    if (Scenario.Definitions[i].UnlessFlag is { Length: > 0 } unless && _flags.Contains(unless))
+                    { SetState(i, ScenarioEventPhase.Skipped, "event-flag-suppressed", $"Flag '{unless}' was raised."); changed = true; continue; }
                     if (_bodies.NBodyWindows.Count != 0) continue;
                     changed = true;
                     try
@@ -151,6 +186,7 @@ public sealed partial class ScenarioEventController
     private bool TriggerNow(JsonElement trigger)
     {
         string type = EventScenario.Text(trigger, "type");
+        if (type == "onFlag") return _flags.Contains(EventScenario.Text(trigger, "flag"));
         if (type == "atTime") return _clock.TickCount >= ToTick(EventScenario.Number(trigger, "seconds"));
         if (type == "afterEvent")
         {
@@ -182,9 +218,10 @@ public sealed partial class ScenarioEventController
     private static bool IsOpener(JsonElement e) => EventScenario.Text(e, "type") == "promoteNBody" || EventScenario.Text(e, "type") == "spawnIntruder" && EventScenario.Text(e, "mode") == "nbody";
 
     internal sealed record Snapshot(string Definition, string InitialSystem, ScenarioEventState[] States,
-        long?[][] Latched, Dictionary<string, int> Fields, Dictionary<string, int> Windows);
+        long?[][] Latched, Dictionary<string, int> Fields, Dictionary<string, int> Windows,
+        [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string[]? Flags = null);
     internal Snapshot Capture() => new(Scenario.DefinitionJson, _initialSystem, (ScenarioEventState[])_states.Clone(),
-        _latched.Select(a => (long?[])a.Clone()).ToArray(), new(_fieldOutputs), new(_windowOwners));
+        _latched.Select(a => (long?[])a.Clone()).ToArray(), new(_fieldOutputs), new(_windowOwners), _flags.Count == 0 ? null : [.. _flags]);
     internal static ScenarioEventController Restore(Snapshot s, BodyStateController bodies, StarSystem system, SimClock clock, SimulationModeController vessels)
     {
         try
@@ -207,6 +244,7 @@ public sealed partial class ScenarioEventController
                     throw new InvalidDataException("event-invalid-save: inconsistent lifecycle.");
                 result._states[i] = state; result._latched[i] = (long?[])s.Latched[i].Clone();
             }
+            foreach (string flag in s.Flags ?? []) result.SetFlag(flag);
             var fieldNames = scenario.Definitions.SelectMany(d => d.Effects.Concat(d.Effects.SelectMany(EventScenario.Resolution)))
                 .Where(e => EventScenario.Text(e, "type") == "spawnDebris").Select(e => EventScenario.Text(e, "name")).ToHashSet(StringComparer.Ordinal);
             if (s.Fields.Keys.Any(name => !fieldNames.Contains(name)) || s.Windows.Values.Distinct().Count() != s.Windows.Count || s.Windows.Count > 1)

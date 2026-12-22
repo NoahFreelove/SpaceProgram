@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Game.Client.Flight;
+using Game.Core.Flight;
+using Game.Rendering;
+
+namespace Game.Client.Capture;
+
+/// <summary>Bodies as seen from a camera near the ground or in space, with no vehicle in the way.</summary>
+internal static partial class CaptureScenes
+{
+    /// <summary>Looks at a place on a body at a moment when the sun stands at the requested height.</summary>
+    internal sealed class SurveyScreen : IScreen
+    {
+        private readonly GameServices _services; private readonly FlightView _view; private readonly StarSystem _system; private readonly CelestialBody _body;
+        private readonly Vec3d _place; private readonly double _time;
+        internal FlightCamera Camera { get; }
+
+        internal SurveyScreen(GameServices services, string body, double latitude, double longitude, double distance, double yaw, double pitch, double sunElevation, double heightAboveGround = 0)
+        {
+            _services = services; _view = new(services); _system = services.Content.Get<WorldDefinition>("systems", "sol").Build(); _body = _system[body];
+            Vec3d direction = Geography.Direction(latitude, longitude); _place = direction * (_body.SurfaceRadiusAt(direction) + heightAboveGround);
+            Camera = new() { Distance = distance, Yaw = yaw * Math.PI / 180, Pitch = pitch * Math.PI / 180, MinDistance = .1 };
+            _time = TimeOfDay(sunElevation * Math.PI / 180);
+        }
+
+        private Vec3d Place(double time) => _body.Rotation?.ToParentRelative(_place, time) ?? _place;
+        private double TimeOfDay(double elevation)
+        {
+            double Miss(double t) => Math.Asin(Vec3d.Dot(Place(t).Normalized(), -_body.AbsolutePosition(t).Normalized())) - elevation;
+            double day = Math.Abs(_body.Rotation?.SiderealPeriodSeconds ?? 0) * 1.5, best = 0;
+            for (int i = 0; i < 1440; i++)
+            {
+                double t = day * i / 1440, next = day * (i + 1) / 1440;
+                if (Miss(t) < 0 && Miss(next) >= 0) return next;
+                if (Miss(t) > Miss(best)) best = t;
+            }
+            return best;
+        }
+
+        public void Render(double alpha)
+        {
+            Vec3d centre = _body.AbsolutePosition(_time), up = Place(_time).Normalized();
+            Camera.Focus = centre + Place(_time); Camera.Up = up; Camera.Axis = _body.Rotation?.SpinAxis ?? Vec3d.UnitY;
+            Vec3d local = Camera.Position - centre, under = (_body.Rotation?.ToBodyFixed(local, _time) ?? local).Normalized(); double floor = _body.SurfaceRadiusAt(under) + 1.8;
+            if (local.Length < floor) Camera.Focus += local.Normalized() * (floor - local.Length);
+            _services.Renderer.BeginFrame(new SceneView(Camera.State, _system.Root.AbsolutePosition(_time), _system.Root.Radius, _time));
+            foreach (var body in _system.Bodies)
+            {
+                double amplitude = (body.Terrain?.AmplitudeMeters ?? 0) + Math.Abs(body.SeaLevelAltitude ?? 0);
+                _services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(_time), body.Rotation?.OrientationAt(_time) ?? QuatD.Identity, body.Radius,
+                    Look(body), amplitude == 0 ? null : d => body.SurfaceRadiusAt(d) - body.Radius, amplitude, 0));
+            }
+            _services.Renderer.EndFrame();
+        }
+        /// <summary>Bodies without an authored look are shown as grey clay, which hides nothing.</summary>
+        private PlanetAppearance Look(CelestialBody body) => body.Parent is null || _services.Content.Find("planets", body.Name.ToLowerInvariant()) is not null
+            ? _view.AppearanceOf(body) : new() { Id = body.Name, MidColor = [.8f, .78f, .74f] };
+        public void Dispose() => _view.Dispose();
+    }
+
+    [CaptureGroup]
+    private static IEnumerable<CaptureScene> WorldScenes()
+    {
+        CaptureScene Globe(string body, double latitude, double longitude, double sun = 38) => new($"globe-{body.ToLowerInvariant()}", s =>
+        {
+            var screen = new SurveyScreen(s, body, latitude, longitude, 1, 0, 89.9, sun);
+            double radius = s.Content.Get<WorldDefinition>("systems", "sol").Build()[body].Radius; screen.Camera.Distance = radius * 1.6; return screen;
+        });
+        CaptureScene Ground(string name, string body, double latitude, double longitude, double distance, double yaw, double pitch, double sun = 22, double height = 0) =>
+            new($"land-{name}", s => new SurveyScreen(s, body, latitude, longitude, distance, yaw, pitch, sun, height));
+
+        yield return Globe("Cinder", 15, 170); yield return Globe("Veil", 5, -30); yield return Globe("Terra", 10, 125); yield return Globe("Luna", 8, -20);
+        yield return Globe("Rust", 5, -95); yield return Globe("Pebble", 0, -90); yield return Globe("Dray", 0, 0); yield return Globe("Anvil", -15, 40);
+        yield return Globe("Morsel", 0, 20); yield return Globe("Forge", 10, 40); yield return Globe("Rime", 10, 10); yield return Globe("Murk", 35, -20);
+        yield return Globe("Waif", -10, 150); yield return Globe("Hush", 10, -170);
+        yield return Ground("cape", "Terra", 0, 136.6, 9000, 60, 14);
+        yield return Ground("cape-pad", "Terra", 0, 136.6, 120, 90, 4);
+        yield return Ground("cape-coast", "Terra", 0, 136.6, 3500, -90, 12);
+        yield return Ground("luna-crater", "Luna", 5, -30, 9000, 20, 16, 14);
+        yield return Ground("luna-low", "Luna", 5, -30, 120, 20, 8, 12);
+    }
+}

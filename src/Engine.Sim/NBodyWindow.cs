@@ -110,6 +110,8 @@ public sealed class NBodyWindow
         if (time == _clock.ToSeconds(CurrentTick)) return _states[index].RootFrameState;
         if (time < _clock.ToSeconds(StartTick)) return RailsState(body, time);
         double tick = (time - _clock.EpochSeconds) / _clock.FixedDeltaTime;
+        // Far from the epoch, the deadline's own time converts back to a hair past the deadline.
+        if (tick > DeadlineTick && tick < DeadlineTick + 1e-3) tick = DeadlineTick;
         if (!double.IsFinite(tick) || tick > DeadlineTick)
             throw new ArgumentOutOfRangeException(nameof(time), "Query exceeds the bounded window lifetime.");
         // Predictions own their scratch solver, including fractional-stage

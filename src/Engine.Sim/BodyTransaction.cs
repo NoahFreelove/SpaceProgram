@@ -682,8 +682,8 @@ internal sealed class StagedHierarchy
             node.Orbit = reDerive
                 ? Derive(node, node.Parent.Mu, timeSeconds)
                 : node.Body.Orbit!.Value;
-            node.SoiRadius = CelestialBody.LaplaceSoiRadius(
-                node.Orbit.Value.SemiMajorAxis, node.Mu, node.Parent.Mu);
+            node.SoiRadius = CelestialBody.SoiRadiusFor(
+                node.Orbit.Value.SemiMajorAxis, node.Orbit.Value.Eccentricity, node.Mu, node.Parent.Mu, node.Parent.Parent is null);
         }
     }
 
@@ -767,8 +767,8 @@ internal sealed class StagedHierarchy
                 node.AbsolutePosition - parent.AbsolutePosition,
                 node.AbsoluteVelocity - parent.AbsoluteVelocity);
             node.Orbit = Derive(node, parent.Mu, timeSeconds);
-            node.SoiRadius = CelestialBody.LaplaceSoiRadius(
-                node.Orbit.Value.SemiMajorAxis, node.Mu, parent.Mu);
+            node.SoiRadius = CelestialBody.SoiRadiusFor(
+                node.Orbit.Value.SemiMajorAxis, node.Orbit.Value.Eccentricity, node.Mu, parent.Mu, parent.Parent is null);
             rewired = true;
         }
         if (rewired)
@@ -960,8 +960,7 @@ internal sealed class StagedHierarchy
                     null, null, null)
                 : null,
             body.Terrain is { } terrain
-                ? new StarSystem.TerrainDto(
-                    terrain.Seed, terrain.AmplitudeMeters, terrain.FeatureScale, terrain.Octaves)
+                ? StarSystem.TerrainDto.From(terrain)
                 : null,
             body.SeaLevelAltitude,
             body.PhysicsAltitude,

@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using Engine.Core;
 
 namespace Engine.Rendering;
@@ -32,6 +33,8 @@ public sealed class LodSphereRenderer : IDisposable
     private readonly List<LodPatchId> _planToBuild = [];
     private readonly Dictionary<LodPatchId, LodPatchId> _planRenderAs = [];
     private readonly HashSet<LodPatchId> _planResident = [];
+    private readonly Action<int> _build;
+    private LodPatch[] _built = new LodPatch[16];
 
     /// <param name="renderer">The GL-side draw target.</param>
     /// <param name="geometry">The selection/build math.</param>
@@ -63,6 +66,7 @@ public sealed class LodSphereRenderer : IDisposable
         // it is written — `_patches` itself never gets reassigned, so
         // caching this once for the renderer's lifetime is sound.
         _isPatchCached = _patches.ContainsKey;
+        _build = i => _built[i] = _geometry.BuildPatch(_planToBuild[i]);
     }
 
     /// <summary>The selection/build math (exposed for readouts).</summary>
@@ -122,8 +126,10 @@ public sealed class LodSphereRenderer : IDisposable
         double selectionMs = Stopwatch.GetElapsedTime(selectionStart).TotalMilliseconds;
         IReadOnlyList<LodPatchId> selected = _geometry.Selected;
 
+        // The very first frame may as well build everything: there is nothing to show yet, and workers
+        // finish a whole view in a few tens of milliseconds.
         PlanPatchBuilds(
-            selected, _isPatchCached, _patchBuildBudgetPerFrame,
+            selected, _isPatchCached, _patches.Count == 0 ? int.MaxValue : _patchBuildBudgetPerFrame,
             _planToBuild, _planRenderAs, _planResident);
 
         _evictScratch.Clear();
@@ -133,14 +139,18 @@ public sealed class LodSphereRenderer : IDisposable
         DisposeScratchedPatches();
 
         long buildStart = Stopwatch.GetTimestamp();
-        int built = 0;
-        foreach (LodPatchId id in _planToBuild)
-            if (!_patches.ContainsKey(id))
-            {
-                built++;
-                LodPatch patch = _geometry.BuildPatch(id);
-                _patches[id] = (_renderer.CreateMesh(patch.Mesh), patch.OriginBodyFixed);
-            }
+        // Geometry is pure and dominates the cost, so it runs on workers while this thread waits;
+        // only the uploads need the GL context.
+        int built = _planToBuild.Count;
+        if (_built.Length < built) _built = new LodPatch[Math.Max(built, 2 * _built.Length)];
+        if (built > 1) Parallel.For(0, built, _build); else if (built == 1) _build(0);
+        for (int i = 0; i < built; i++)
+        {
+            LodPatch patch = _built[i];
+            _patches[patch.Id] = (_renderer.CreateMesh(patch.Mesh), patch.OriginBodyFixed);
+            _geometry.Learn(patch);
+            _built[i] = null!;
+        }
 
         LastFrameWork = (selected.Count, built, selectionMs, Stopwatch.GetElapsedTime(buildStart).TotalMilliseconds);
 

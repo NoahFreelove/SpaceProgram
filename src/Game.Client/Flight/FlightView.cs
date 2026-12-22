@@ -14,6 +14,7 @@ namespace Game.Client.Flight;
 internal sealed class FlightView(GameServices services) : IDisposable
 {
     private readonly FlightVisuals _visuals = new(services);
+    private readonly WorldEventVisuals _events = new(services);
     private readonly Dictionary<string, PlanetAppearance> _appearance = new(StringComparer.Ordinal);
 
     internal void Draw(FlightSession session, FlightCamera camera, double alpha, bool map)
@@ -21,7 +22,8 @@ internal sealed class FlightView(GameServices services) : IDisposable
         double time = session.Clock.CurrentSeconds; var renderer = services.Renderer;
         var sun = session.System.Root;
         renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time, ExposureCeiling: map ? 1.6f : 12));
-        foreach (var body in session.System.Bodies) DrawBody(session, body, time);
+        foreach (var body in session.System.Bodies) if (!WorldEventVisuals.IsDark(body)) DrawBody(session, body, time);
+        _events.Draw(session, camera);
         if (!map) _visuals.Draw(session, camera, alpha);
     }
     /// <summary>Call after each simulation tick so effects keep pace.</summary>

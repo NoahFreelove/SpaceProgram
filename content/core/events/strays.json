@@ -1,0 +1,250 @@
+{
+  "id": "strays",
+  "name": "The Strays",
+  "world": "sol",
+  "description": "Five pieces of something larger arrive over three months: three for Luna, two for Terra. The last can be called off by raising the flag stray-five-deflected before day 88.",
+  "events": [
+    {
+      "id": "stray-1",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 129600
+      },
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Stray One",
+          "target": "Luna",
+          "massKg": 130000000000.0,
+          "radiusMeters": 220,
+          "approachSpeed": 8000,
+          "impactLatitude": -14,
+          "impactLongitude": -38,
+          "startAltitude": 400000,
+          "entryAngleDegrees": 40,
+          "headingDegrees": 75
+        }
+      ]
+    },
+    {
+      "id": "stray-1-strike",
+      "triggers": [
+        {
+          "type": "afterEvent",
+          "eventId": "stray-1",
+          "delaySeconds": 0
+        },
+        {
+          "type": "onImpact",
+          "target": "Luna",
+          "impactor": "Stray One"
+        }
+      ],
+      "effects": [
+        {
+          "type": "addCrater",
+          "target": "Luna",
+          "impactor": "Stray One"
+        }
+      ]
+    },
+    {
+      "id": "stray-2",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 410400
+      },
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Stray Two",
+          "target": "Terra",
+          "massKg": 50000000000.0,
+          "radiusMeters": 160,
+          "approachSpeed": 12000,
+          "impactLatitude": -15,
+          "impactLongitude": 60,
+          "startAltitude": 500000,
+          "entryAngleDegrees": 35,
+          "headingDegrees": 200
+        }
+      ]
+    },
+    {
+      "id": "stray-2-strike",
+      "triggers": [
+        {
+          "type": "afterEvent",
+          "eventId": "stray-2",
+          "delaySeconds": 0
+        },
+        {
+          "type": "onImpact",
+          "target": "Terra",
+          "impactor": "Stray Two"
+        }
+      ],
+      "effects": [
+        {
+          "type": "addCrater",
+          "target": "Terra",
+          "impactor": "Stray Two"
+        }
+      ]
+    },
+    {
+      "id": "stray-3",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 712800
+      },
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Stray Three",
+          "target": "Luna",
+          "massKg": 40000000000.0,
+          "radiusMeters": 150,
+          "approachSpeed": 9000,
+          "impactLatitude": 27,
+          "impactLongitude": 22,
+          "startAltitude": 400000,
+          "entryAngleDegrees": 30,
+          "headingDegrees": 310
+        }
+      ]
+    },
+    {
+      "id": "stray-3-strike",
+      "triggers": [
+        {
+          "type": "afterEvent",
+          "eventId": "stray-3",
+          "delaySeconds": 0
+        },
+        {
+          "type": "onImpact",
+          "target": "Luna",
+          "impactor": "Stray Three"
+        }
+      ],
+      "effects": [
+        {
+          "type": "addCrater",
+          "target": "Luna",
+          "impactor": "Stray Three"
+        }
+      ]
+    },
+    {
+      "id": "stray-4",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 1123200
+      },
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Stray Four",
+          "target": "Luna",
+          "massKg": 2100000000000.0,
+          "radiusMeters": 550,
+          "approachSpeed": 10000,
+          "impactLatitude": -6,
+          "impactLongitude": 27,
+          "startAltitude": 400000,
+          "entryAngleDegrees": 50,
+          "headingDegrees": 120
+        }
+      ]
+    },
+    {
+      "id": "stray-4-strike",
+      "triggers": [
+        {
+          "type": "afterEvent",
+          "eventId": "stray-4",
+          "delaySeconds": 0
+        },
+        {
+          "type": "onImpact",
+          "target": "Luna",
+          "impactor": "Stray Four"
+        }
+      ],
+      "effects": [
+        {
+          "type": "addCrater",
+          "target": "Luna",
+          "impactor": "Stray Four"
+        }
+      ]
+    },
+    {
+      "id": "stray-5",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 1900800
+      },
+      "unlessFlag": "stray-five-deflected",
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Stray Five",
+          "target": "Terra",
+          "massKg": 600000000000.0,
+          "radiusMeters": 360,
+          "approachSpeed": 13000,
+          "impactLatitude": 38,
+          "impactLongitude": -20,
+          "startAltitude": 500000,
+          "entryAngleDegrees": 45,
+          "headingDegrees": 260
+        }
+      ]
+    },
+    {
+      "id": "stray-5-strike",
+      "triggers": [
+        {
+          "type": "afterEvent",
+          "eventId": "stray-5",
+          "delaySeconds": 0
+        },
+        {
+          "type": "onImpact",
+          "target": "Terra",
+          "impactor": "Stray Five"
+        }
+      ],
+      "effects": [
+        {
+          "type": "addCrater",
+          "target": "Terra",
+          "impactor": "Stray Five"
+        }
+      ]
+    }
+  ],
+  "headlines": {
+    "stray-1-strike": {
+      "text": "Observers report a flash on Luna. There is a new crater eight kilometres across, and it was not on the schedule."
+    },
+    "stray-2-strike": {
+      "text": "A second object has come down on Terra, far from anyone. The two orbits match."
+    },
+    "stray-3-strike": {
+      "text": "A third strike, on Luna again. Five objects are now being tracked on the same path."
+    },
+    "stray-4-strike": {
+      "text": "Luna took the largest one yet. The crater can be seen from the Cape without a telescope."
+    },
+    "stray-5": {
+      "text": "Stray Five is inside Luna's orbit and has not been turned aside.",
+      "stopWarp": true
+    },
+    "stray-5-strike": {
+      "text": "Stray Five has struck Terra. The dust will be red at sunset for a year."
+    }
+  }
+}

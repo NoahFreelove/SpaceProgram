@@ -95,8 +95,8 @@ public sealed class CelestialBody
         ValidateAtmospherePhysicsAltitudeAgainst(name, atmosphere, PhysicsAltitude);
         SoiRadius = parent is null
             ? double.PositiveInfinity
-            : LaplaceSoiRadius(orbit!.Value.SemiMajorAxis,
-                               gravitationalParameter, parent.GravitationalParameter);
+            : SoiRadiusFor(orbit!.Value.SemiMajorAxis, orbit.Value.Eccentricity,
+                           gravitationalParameter, parent.GravitationalParameter, parent.Parent is null);
 
         // An explicit physics altitude at or beyond the SOI is quietly
         // meaningless (review wf_a03022bb): the vessel would be stuck at the
@@ -175,6 +175,14 @@ public sealed class CelestialBody
     /// are bit-identical by construction.</summary>
     internal static double LaplaceSoiRadius(double semiMajorAxis, double mu, double parentMu) =>
         semiMajorAxis * Math.Pow(mu / parentMu, 0.4);
+
+    /// <summary>The sphere of influence a body on a given orbit gets. Laplace's radius scales with distance
+    /// from the parent, and the semi-major axis stands in for that distance; on a comet's orbit it is tens of
+    /// times the distance at which the body actually meets planets, so a comet round the star uses its
+    /// periapsis distance instead. Otherwise a massive one would adopt whole planets as it passed.</summary>
+    internal static double SoiRadiusFor(double semiMajorAxis, double eccentricity, double mu, double parentMu, bool orbitsRoot) =>
+        LaplaceSoiRadius(orbitsRoot && eccentricity is >= CometEccentricity and < 1 ? semiMajorAxis * (1 - eccentricity) : semiMajorAxis, mu, parentMu);
+    internal const double CometEccentricity = 0.95;
 
     /// <summary>
     /// Sphere-of-influence radius, meters: a·(μ/μ_parent)^(2/5), the classic
