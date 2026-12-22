@@ -162,7 +162,7 @@ public sealed partial class SceneRenderer
     private void DrawSurface(BodyFrame body, int first, int count, bool inBands)
     {
         var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : !Has(LandscapeFeatures.GroundDetail) ? _planetPlain ??= ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "LOW", "PLAIN")
-            : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uStretch", StretchOf(body.Instance.Name)); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
+            : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uStretch", StretchOf(body.Instance.Name)); program.Set("uGrain", _quality switch { RenderQuality.High => 4f, RenderQuality.Medium => 2f, _ => 1f }); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
         if (inBands) DrawTilesInBands(first, count); else DrawTiles(first, count);
     }
 

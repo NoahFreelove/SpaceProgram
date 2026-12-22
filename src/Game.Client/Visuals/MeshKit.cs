@@ -36,6 +36,26 @@ internal sealed class MeshKit
         if (Vector3.Cross(pb - pa, pc - pa).LengthSquared() > 1e-16f) _indices.AddRange([a, b, c]);
     }
 
+    /// <summary>A curved sheet seen from both sides, smooth all over. <paramref name="at"/> takes shares of the way across and along;
+    /// the outside is where a turn from across to along runs counter-clockwise.</summary>
+    internal void Sheet(Func<double, double, Vector3> at, int across, int along)
+    {
+        for (int side = 0; side < 2; side++)
+        {
+            uint first = (uint)_positions.Count; const double e = 1e-3;
+            for (int j = 0; j <= along; j++) for (int i = 0; i <= across; i++)
+            {
+                double u = i / (double)across, v = j / (double)along; double u0 = Math.Max(0, u - e), u1 = Math.Min(1, u + e), v0 = Math.Max(0, v - e), v1 = Math.Min(1, v + e);
+                var n = Vector3.Normalize(Vector3.Cross(at(u1, v) - at(u0, v), at(u, v1) - at(u, v0))); Vertex(at(u, v), side == 0 ? n : -n, new((float)u, (float)v + side * 2));
+            }
+            for (uint j = 0; j < along; j++) for (uint i = 0; i < across; i++)
+            {
+                uint row = (uint)across + 1, a = first + j * row + i, b = a + 1, c = b + row, d = a + row;
+                if (side == 0) { Face(a, b, c); Face(a, c, d); } else { Face(a, c, b); Face(a, d, c); }
+            }
+        }
+    }
+
     /// <summary>Flat quad, counter-clockwise seen from outside.</summary>
     internal void Quad(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float u0 = 0, float v0 = 0, float u1 = -1, float v1 = -1)
     {

@@ -58,6 +58,10 @@ Look finish(int kind, float pixel) {
         vec2 q = abs(vLocalNormal.y) > 0.6 ? vLocal.xz / 6.0 : vec2(vLocal.x + vLocal.z, vLocal.y) / 6.0; float joint = max(line(q.x, 0.006, pixel / 6.0), line(q.y, 0.006, pixel / 6.0));
         vec4 wide = texture(uGroundNoise, vLocal / 41.0); s.albedo *= (1.0 + 0.35 * wide.w + 0.18 * coarse.w + 0.16 * fine.w) * (1.0 - 0.45 * joint); s.rough = 0.88; s.metal = 0.0; s.slope += fine.xyz * 0.005 + coarse.xyz * 0.002;
     } else if (kind == 8) { s.metal = 0.0; s.rough = 0.8; s.albedo *= 1.0 + 0.3 * fine.w; s.slope += fine.xyz * 0.004; }
+    else if (kind == 9) {                  // sewn fabric: seams between the gores, tapes across them, slack ripples
+        float w = max(fwidth(vUv.x), 0.012), seam = smoothstep(w * 2.0, w, min(vUv.x, 1.0 - vUv.x)), t = fract(vUv.y) * 9.0, tape = line(t, 0.03, max(fwidth(vUv.y), 1e-4) * 9.0);
+        s.albedo *= (1.0 - 0.40 * seam) * (1.0 - 0.22 * tape); s.slope += coarse.xyz * 0.007; s.metal = 0.0; s.rough = 0.85;
+    }
     return s;
 }
 
@@ -71,9 +75,12 @@ void main() {
     float fade = smoothstep(0.35, 0.05, pixel); vec3 slope = model * s.slope * fade * 0.8; n = normalize(n - (slope - n * dot(n, slope))); if (dot(n, v) < 0.0) n = normalize(n - 1.02 * v * dot(n, v));
 
     vec3 p = vRelative * 0.001 - uCenter.xyz, f0 = mix(vec3(0.04), s.albedo, s.metal), diffuse = s.albedo * (1.0 - s.metal);
-    vec3 l = uMeshSun.xyz, sun = uLight.rgb * uMeshSun.w * sunlightAt(p, 1.0); vec2 shelter = terrainLight(vRelative); if (luminance(sun) > 0.0) sun *= craftShadow(vRelative, normalize(vNormal)) * cloudShadow(p) * shelter.x;
+    vec3 l = uMeshSun.xyz, sun = uLight.rgb * uMeshSun.w * sunlightAt(p, 1.0); vec2 shelter = terrainLight(vRelative); bool cloth = int(uSurface.x) == 9;
+    // Thin cloth is lit from both sides, and would only show the grain of the shadow map if it shaded itself.
+    if (luminance(sun) > 0.0) sun *= (cloth ? 1.0 : craftShadow(vRelative, normalize(vNormal))) * cloudShadow(p) * shelter.x;
     float nl = saturate(dot(n, l)), nv = saturate(dot(n, v)), rough = max(0.045, s.rough);
     vec3 color = sun * (diffuse * nl + specular(n, v, l, f0, rough));
+    if (cloth) color = sun * diffuse * (nl * (vUv.y > 1.5 ? 0.35 : 1.0) + 0.45 * sqrt(diffuse) * saturate(dot(-n, l)));
     vec3 mirror = reflect(view, n), grazing = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
     float around = shelter.y * (hasAir() ? 1.0 : mix(0.3, 1.0, shelter.x)); vec3 ambient = environmentDiffuse(n) * around + uAmbient.rgb; float horizon = saturate(1.0 + dot(mirror, normalize(vNormal))); horizon *= horizon;
     color += diffuse * ambient * s.shade + environmentSpecular(mirror, rough) * around * mix(grazing, grazing * 0.75, rough) * horizon * s.shade;
