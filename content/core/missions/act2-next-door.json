@@ -98,8 +98,8 @@
     "estimate": { "deltaV": 3900, "crew": 1, "hint": "Docking ports come with First Handshake. The stock craft Pantry goes up first and stays; Calling Card pays the visit, with a seat, a door and thrusters. On the map, pick the other craft under Plan a trip and take the burns it suggests. For the last hundred metres turn the thrusters on (R), face the port, and follow the instrument at the bottom right." }
   },
   {
-    "id": "a-good-year", "title": "A Good Year", "kind": "Story", "act": 2, "order": 57, "giver": "pemberton-ash", "autoAccept": true,
-    "requires": { "missions": ["cass-down-there"], "flags": { "last-window": false } },
+    "id": "a-good-year", "title": "A Good Year", "kind": "Story", "act": 2, "order": 45, "giver": "pemberton-ash", "autoAccept": true,
+    "requires": { "missions": ["soft-hands"], "flags": { "last-window": false } },
     "summary": "There is money in the account. He would like to talk about it.",
     "briefing": [
       "Administrator. I closed the books on Thursday and there was something left in them. I opened them and closed them again, to be sure. I have been a comptroller for nineteen years and I have no procedure for this.",
@@ -119,8 +119,8 @@
         "result": "Twelve places. A hundred and forty people have written in. Mr Varga is reading the letters aloud in the canteen, and doing the voices.",
         "actions": [ { "type": "addFunds", "amount": -60000 }, { "type": "setFlag", "name": "good-year", "value": "school" } ] },
       { "id": "second-stove", "label": "A second hut", "speaker": "rendell", "when": { "min": { "funds": 50000 } },
-        "text": "Varga's hut. One stove in it. One's none, if it goes out. In the mail we flew two of everything. Build two. 50,000.",
-        "locked": "Rendell would like Varga's hut to have a second hut inside it. It would take 50,000 crowns, and the account does not hold them.",
+        "text": "Varga's drawing a hut. For Luna. One stove in it. One's none, if it goes out. In the mail we flew two of everything. Build two. 50,000.",
+        "locked": "Mr Varga is drawing a hut for Luna. Rendell would like it to have a second hut inside it. It would take 50,000 crowns, and the account does not hold them.",
         "result": "Two huts, then, one folded up inside the other's crate. Rendell said 'good' and went away. I believe that she was moved.",
         "actions": [ { "type": "addFunds", "amount": -50000 }, { "type": "setFlag", "name": "good-year", "value": "stove" }, { "type": "openFacility", "id": "second-stove", "when": { "flags": { "luna-hut": true } } } ] },
       { "id": "umbrellas", "label": "Mislay it", "speaker": "pemberton-ash", "when": { "min": { "funds": 50000 } },
