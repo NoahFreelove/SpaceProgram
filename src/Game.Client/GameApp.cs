@@ -52,14 +52,15 @@ internal sealed class GameServices
     public bool PointerFree => !ImGui.GetIO().WantCaptureMouse;
 }
 
-internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture, Benchmark? benchmark = null, RenderOptions? options = null) : IEngineApp
+internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture, Benchmark? benchmark = null, RenderOptions? options = null,
+    StartGuard? guard = null) : IEngineApp
 {
     private GameServices _services = null!;
     private IPlatformContext _context = null!;
     private IScreen _screen = null!;
     private IScreen? _next;
     private double _delta = 1.0 / 60;
-    private int _captureFrame;
+    private int _captureFrame, _frames;
     /// <summary>Scenes and routes drive themselves: no audio, no settings written, a fixed frame time.</summary>
     private bool Scripted => capture is not null || benchmark is not null;
     internal int ExitCode { get; private set; }
@@ -87,6 +88,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         foreach (var keyboard in context.Input!.Keyboards)
             keyboard.KeyDown += (_, key, _) => { if (!ImGui.GetIO().WantTextInput) _screen.KeyDown(key); };
         _screen = benchmark is not null ? new Blank() : capture is null ? new MainMenuScreen(_services) : capture.Scene.Create(_services);
+        if (guard is { LeftOut: true } && _screen is MainMenuScreen menu) menu.Overlays.Push(new LeftOutOverlay(_services, listed: content.Idle.Count > 0));
     }
 
     /// <summary>Replaces the current screen before the next frame.</summary>
@@ -123,7 +125,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         _screen.Render(Scripted ? 1 : alpha); benchmark?.Rendered();
         _services.Ui.BeginFrame(_delta);
         _screen.DrawUi(_delta);
-        _services.Ui.Render(); if (benchmark is not null) { _context.Gl!.Flush(); benchmark.Drawn(); }
+        _services.Ui.Render(); if (++_frames == 3) guard?.Reached(); if (benchmark is not null) { _context.Gl!.Flush(); benchmark.Drawn(); }
         if (capture is not null && ++_captureFrame >= capture.Scene.Frames) { SaveCapture(capture.Output); Exit(); }
     }
 

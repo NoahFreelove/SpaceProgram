@@ -43,7 +43,7 @@ public static class KeplerSolver
             if (Math.Abs(step) <= StepTolerance * Math.Max(1.0, Math.Abs(anomaly)))
                 return anomaly;
         }
-        throw new InvalidOperationException(
+        return SolveNearParabola(m, 1.0 - e, hyperbolic: false) ?? throw new InvalidOperationException(
             $"Kepler (elliptic) failed to converge: M={meanAnomalyRadians}, e={eccentricity}.");
     }
 
@@ -72,7 +72,47 @@ public static class KeplerSolver
             if (Math.Abs(step) <= StepTolerance * Math.Max(1.0, Math.Abs(anomaly)))
                 return anomaly;
         }
-        throw new InvalidOperationException(
+        return SolveNearParabola(meanAnomalyRadians, e - 1.0, hyperbolic: true) ?? throw new InvalidOperationException(
             $"Kepler (hyperbolic) failed to converge: M={meanAnomalyRadians}, e={eccentricity}.");
+    }
+
+    /// <summary>
+    /// Second attempt close to e = 1, reached only where the loops above give
+    /// up, so that whatever they do solve keeps its exact bits. There the
+    /// usual guess can throw Newton dozens of radians out, and near periapsis
+    /// E − e·sin(E) loses to rounding what it needs to settle. Here d = |1 − e|:
+    /// f = d·sin(E) + (E − sin E) − M, the bracket by series when small, from the
+    /// root of the cubic d·E + E³/6 = M (Barker's equation in this scaling).
+    /// </summary>
+    private static double? SolveNearParabola(double meanAnomaly, double d, bool hyperbolic)
+    {
+        double m = Math.Abs(meanAnomaly);
+        double u = Math.Cbrt(3.0 * m + Math.Sqrt(9.0 * m * m + 8.0 * d * d * d));
+        double anomaly = Math.Max(0.0, u - 2.0 * d / u);
+        for (int i = 0; i < MaxIterations; i++)
+        {
+            double half = hyperbolic ? Math.Sinh(anomaly / 2.0) : Math.Sin(anomaly / 2.0);
+            double sine = hyperbolic ? Math.Sinh(anomaly) : Math.Sin(anomaly);
+            double cosine = hyperbolic ? Math.Cosh(anomaly) : Math.Cos(anomaly);
+            double f = d * sine + SineRemainder(anomaly, sine, hyperbolic) - m;
+            double step = f / (d * cosine + 2.0 * half * half);
+            anomaly -= step;
+            if (Math.Abs(step) <= StepTolerance * Math.Max(1.0, Math.Abs(anomaly)))
+                return meanAnomaly < 0.0 ? -anomaly : anomaly;
+        }
+        return null;
+    }
+
+    /// <summary>|x − sin x| or |x − sinh x| for x ≥ 0 without cancellation.</summary>
+    private static double SineRemainder(double x, double sine, bool hyperbolic)
+    {
+        if (Math.Abs(x) >= 1.0) return hyperbolic ? sine - x : x - sine;
+        double square = hyperbolic ? x * x : -x * x, term = x * x * x / 6.0, sum = term;
+        for (int n = 2; n < 12; n++)
+        {
+            term *= square / (2 * n * (2 * n + 1));
+            sum += term;
+        }
+        return sum;
     }
 }

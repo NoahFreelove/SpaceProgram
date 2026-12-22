@@ -496,6 +496,10 @@ internal sealed class StagedHierarchy
         var staged = new StagedHierarchy();
         staged.StageRemovals(transaction);
         staged.CheckOperationConflicts(transaction);
+        if (transaction.Additions.Count > 0 &&
+            system.Bodies.Count() - transaction.Removals.Count + transaction.Additions.Count > StarSystem.MaxBodies)
+            throw BodyTransaction.Refused(
+                $"the system would have more than {StarSystem.MaxBodies} bodies, and could not be loaded again");
         staged.StageStateMarks(transaction);
         staged.StageSurvivors(system, transaction, timeSeconds);
         staged.StageAdditions(transaction);

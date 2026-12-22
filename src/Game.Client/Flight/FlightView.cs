@@ -40,8 +40,14 @@ internal sealed class FlightView(GameServices services) : IDisposable
     internal PlanetAppearance AppearanceOf(CelestialBody body)
     {
         if (_appearance.TryGetValue(body.Name, out var known)) return known;
-        string id = (_events.OriginOf(body.Name) ?? body.Name).ToLowerInvariant();
-        return _appearance[body.Name] = services.Content.Find("planets", id) is not null ? services.Content.Get<PlanetAppearance>("planets", id)
+        return _appearance[body.Name] = AppearanceOf(services.Content, body, _events.OriginOf(body.Name));
+    }
+    /// <summary>How a body looks, whether or not anybody has described it.</summary>
+    /// <param name="origin">Name of the body this one was a piece of, whose looks it keeps.</param>
+    internal static PlanetAppearance AppearanceOf(Game.Core.Content.ContentDatabase content, CelestialBody body, string? origin = null)
+    {
+        string id = (origin ?? body.Name).ToLowerInvariant();
+        return content.Find("planets", id) is not null ? content.Get<PlanetAppearance>("planets", id)
             : body.Parent is null ? new() { Id = id, Kind = PlanetKind.Star }
             : body.Atmosphere is not null ? new() { Id = id, Ocean = new([.1f, .35f, .45f], [.03f, .12f, .28f]) } : new() { Id = id, MidColor = [.42f, .41f, .4f] };
     }
