@@ -145,5 +145,5 @@ float cloudShadow(vec3 p) {
     if (uClouds.w == 0.0) return 1.0;
     float middle = mix(uClouds.x, uClouds.y, 0.35); vec2 hit = hitSphere(p, uToSun.xyz, middle);
     if (hit.y <= 0.0 || length(p) > middle) return 1.0;
-    return mix(1.0, 0.22, cloudColumn(p + uToSun.xyz * min(hit.y, 60.0), 0.0));
+    return mix(1.0, 0.32, cloudColumn(p + uToSun.xyz * min(hit.y, 60.0), 0.0));
 }

@@ -83,7 +83,8 @@ internal sealed class PlanetSurface(GL gl, uint indexBuffer, SurfaceShape shape)
         inView = inView && InView(tile, unseen);
         double near = Math.Max(1, distance - tile.BoundRadius), cell = edge / Grid, pixels;
         if (_shape.Height is null) pixels = cell * cell / (8 * _shape.Radius) / near * _pixelsPerRadian / .4 * _cellPixels; else pixels = cell / near * _pixelsPerRadian;
-        bool split = id.Depth < MaxDepth && cell > SmallestCell * 2 && pixels > _cellPixels * (_split.Contains(id) ? .85 : 1);
+        // Ground outside the view stays one step coarser: cheap to keep, and a turning camera finds something there.
+        bool split = id.Depth < MaxDepth && cell > SmallestCell * 2 && pixels > _cellPixels * (inView ? 1 : 2.4) * (_split.Contains(id) ? .85 : 1);
         if (split)
         {
             bool ready = true;

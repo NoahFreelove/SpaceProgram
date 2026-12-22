@@ -113,7 +113,7 @@ public sealed partial class SceneRenderer
             block.Occluder[count++] = new(CameraRelative.ToRenderDirection(to), (float)radius);
         }
         Vector3 mean = MeanColor(look, body.Altitude); block.Ground = new(mean, count);
-        if (look.Clouds is { } clouds && _quality >= RenderQuality.Low)
+        if (look.Clouds is { } clouds)
         {
             double bottom = km + clouds.AltitudeMeters / 1000, thickness = Math.Clamp(clouds.AltitudeMeters / 1000 * .55, .8, 6); block.Clouds = new((float)bottom, (float)(bottom + thickness), clouds.Coverage, 26);
             // Whole turns are dropped in double precision; warp can make the clock very large.
@@ -130,7 +130,7 @@ public sealed partial class SceneRenderer
     /// <summary>Average colour a body throws back at things above it.</summary>
     internal static Vector3 MeanColor(PlanetAppearance look, double altitude)
     {
-        var land = Color(look.LowColor) * .5f + Color(look.MidColor) * .5f; if (look.Ocean is { } sea) land = Vector3.Lerp(land, Color(sea.DeepColor) + new Vector3(.02f), .6f * (float)Math.Clamp(altitude / 40000, 0, 1));
+        var land = Vector3.Lerp(Color(look.LowColor), Color(look.MidColor), look.Ocean is null ? .5f : .3f); if (look.Ocean is { } sea) land = Vector3.Lerp(land, Color(sea.DeepColor) + new Vector3(.02f), .6f * (float)Math.Clamp(altitude / 40000, 0, 1));
         return look.Clouds is { } clouds ? Vector3.Lerp(land, Color(clouds.Color ?? [1, 1, 1]) * .7f, .6f * clouds.Coverage * (float)Math.Clamp(altitude / clouds.AltitudeMeters - .5, 0, 1)) : land;
     }
 

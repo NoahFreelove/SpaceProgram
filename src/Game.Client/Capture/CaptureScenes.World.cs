@@ -48,7 +48,7 @@ internal static partial class CaptureScenes
         public void Update(double frameSeconds) => Time += frameSeconds;
         public void Render(double alpha)
         {
-            var r = Services.Renderer; r.TimingsEnabled = true; r.BeginFrame(new SceneView(new CameraState(Eye, Look, Fov, .05), Sun, 6.96e8, Time)); foreach (var planet in Planets) r.DrawPlanet(planet); Extra?.Invoke(r); r.EndFrame();
+            var r = Services.Renderer; r.TimingsEnabled = true; if (Enum.TryParse<RenderQuality>(Environment.GetEnvironmentVariable("SPACE_WORLD_QUALITY"), true, out var quality)) r.Quality = quality; r.BeginFrame(new SceneView(new CameraState(Eye, Look, Fov, .05), Sun, 6.96e8, Time)); foreach (var planet in Planets) r.DrawPlanet(planet); Extra?.Invoke(r); r.EndFrame();
         }
         internal static void Report(IScreen screen, int frame)
         {
@@ -61,6 +61,31 @@ internal static partial class CaptureScenes
     // GPU clocks only ramp up under sustained load, so raise this when reading the printed timings.
     private static int WorldFrames => int.TryParse(Environment.GetEnvironmentVariable("SPACE_WORLD_FRAMES"), out int frames) ? frames : 60;
     private static readonly TerrainModel TerraGround = new(11, 5200, .42, 12);
+
+    /// <summary>A row of every finish on a slab; at night a row of rising heat under coloured lamps instead.</summary>
+    private static WorldStage Showroom(WorldStage stage, bool night)
+    {
+        var r = stage.Services.Renderer; Mesh ball = r.CreateMesh(MeshGenerators.UvSphere(96, 48)), cube = r.CreateMesh(MeshGenerators.Cube());
+        Vec3d up = stage.Eye.Normalized(), ahead = stage.Look.Rotate(-Vec3d.UnitZ); ahead = (ahead - up * Vec3d.Dot(ahead, up)).Normalized(); var side = Vec3d.Cross(ahead, up); var level = QuatD.FromToRotation(Vec3d.UnitY, up); Vec3d floor = stage.Eye - up * 4.2;
+        (SurfaceFinish Finish, Vector4 Color, float Metal, float Rough)[] looks =
+        [
+            (SurfaceFinish.Plain, new(.6f, .6f, .6f, 1), 0, .6f), (SurfaceFinish.PaintedPanels, new(.75f, .75f, .72f, 1), 0, .45f), (SurfaceFinish.BareMetal, new(.62f, .6f, .58f, 1), 1, .35f), (SurfaceFinish.Insulation, new(.85f, .58f, .2f, 1), 1, .3f), (SurfaceFinish.Glass, new(.1f, .14f, .16f, 1), 0, .05f),
+            (SurfaceFinish.SolarCells, new(.02f, .035f, .11f, 1), 0, .2f), (SurfaceFinish.Ablator, new(.13f, .09f, .06f, 1), 0, .9f), (SurfaceFinish.Concrete, new(.4f, .39f, .37f, 1), 0, .9f), (SurfaceFinish.Rubber, new(.03f, .03f, .03f, 1), 0, .8f),
+        ];
+        stage.Extra = scene =>
+        {
+            void Put(Mesh mesh, double x, double z, double y, double size, SurfaceMaterial material) => scene.DrawMesh(mesh, material, new WorldTransform(floor + side * x + ahead * z + up * y, level, size));
+            Put(cube, 0, 15, -11.4, 24, new(new(.4f, .39f, .37f, 1)) { Finish = SurfaceFinish.Concrete });
+            for (int i = 0; i < looks.Length; i++)
+            {
+                var look = looks[i]; var material = new SurfaceMaterial(look.Color) { Finish = look.Finish, Metallic = look.Metal, Roughness = look.Rough, Heat = night ? i / 8f : 0 }; double x = (i - 4) * 2.3;
+                Put(ball, x, 11, 1.5, .9, material); Put(cube, x, 14.5, 1.35, 1.5, material);
+            }
+            if (!night) return;
+            scene.AddLight(floor + side * -7 + ahead * 9 + up * 3, new(9, 2.2f, .8f), 14); scene.AddLight(floor + side * 1 + ahead * 9 + up * 3, new(1, 5, 9), 14); scene.AddLight(floor + side * 8 + ahead * 9 + up * 3, new(6, 6, 5), 14);
+        };
+        return stage;
+    }
 
     // A cratered test surface: rolling highlands plus a fixed scatter of bowls with raised rims.
     private static Func<Vec3d, double> Cratered(int seed, double amplitude, int count, double largest)
@@ -105,6 +130,8 @@ internal static partial class CaptureScenes
         yield return Scene("luna-ground", s => Luna(s).Stand(10, 40, 30, 60, -3, 14, 110));
         yield return Scene("goliath", s => s.Add("goliath", Vec3d.Zero, 6e6, QuatD.FromAxisAngle(Vec3d.UnitX, .42)).Aim(Vec3d.Zero, new(4e6, 7e6, 2.3e7), 55, 5, 4.2 * SceneAu));
         yield return Scene("rings", s => s.Add("goliath", Vec3d.Zero, 6e6, QuatD.FromAxisAngle(Vec3d.UnitX, .3)).Aim(new(5e6, 0, 0), new(1.15e7, 3.2e6, 8.5e6), 130, 20, 4.2 * SceneAu));
+        yield return Scene("finishes", s => Showroom(Terra(s).Stand(lat, lon, 4.2, 30, -8, 34, 160), false));
+        yield return Scene("glow", s => Showroom(Terra(s).Stand(lat, lon, 4.2, 30, -8, -14, 160), true));
         yield return Scene("eclipse", s => { var t = Terra(s).Aim(Vec3d.Zero, new(3e5, 3e5, 1.7e6), 20, 30); t.Planets[1] = t.Planets[1] with { Position = t.Sun.Normalized() * 1.19e7 }; return t; });
         yield return Scene("totality", s => { var t = Terra(s).Stand(lat, lon, 60, 80, 22, 24, 88); t.Planets[1] = t.Planets[1] with { Position = t.Eye + (t.Sun - t.Eye).Normalized() * 1.2e7, Radius = 60000 }; return t; });
         yield return Scene("space", s => s.Add("goliath", new(-2e10, 1e9, -6e10), 6e6).Add("terra", new(3e9, -6e8, -7e9), 600000).Aim(new(0, 0, -1), Vec3d.Zero, 140, 20));

@@ -18,7 +18,7 @@ void main() {
     float target = REST;
     if (weight > 0.0) {
         // Daylight lands on middle grey; every stop darker recovers only part of a stop, so night stays night.
-        float over = sum / weight + 2.2, metered = exp2(0.62 - max(-3.0, min(0.0, over)) * 0.50 - min(0.0, over + 3.0) * 0.75 - max(0.0, over) * 0.95);
+        float over = sum / weight + 2.2, metered = exp2(0.74 - max(-3.0, min(0.0, over)) * 0.50 - min(0.0, over + 3.0) * 0.75 - max(0.0, over) * 0.95);
         target = mix(REST, metered, saturate(covered / uPixels * 60.0));
     }
     target = clamp(target, uRange.x, uRange.y);

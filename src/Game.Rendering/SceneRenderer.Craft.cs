@@ -33,7 +33,7 @@ public sealed partial class SceneRenderer
     /// <summary>One sun-aligned box around everything near enough to cast a visible shadow.</summary>
     private void FitCraftShadow(in Vec3d eye, in Vec3d toSun)
     {
-        _casters.Clear(); _frame.ShadowParameters = default; if (_quality < RenderQuality.Low) return;
+        _casters.Clear(); _frame.ShadowParameters = default;
         Vector3 light = CameraRelative.ToRenderDirection(toSun), side = Vector3.Normalize(Vector3.Cross(MathF.Abs(light.Y) < .9f ? Vector3.UnitY : Vector3.UnitX, light)), up = Vector3.Cross(light, side);
         Vector3 min = new(float.MaxValue), max = new(float.MinValue);
         for (int i = 0; i < _meshes.Count; i++)
