@@ -148,7 +148,11 @@ public sealed partial class FlightSession
         if (!close)
         {
             SetIgnited(false); Quiet(Active);
-            if (RequestedWarp > room) HoldWarp(WarpSteps.Last(w => w <= room), $"this close to {_beside}");
+            if (RequestedWarp > room)
+            {
+                HoldWarp(WarpSteps.Last(w => w <= room), $"this close to {_beside}");
+                if (WarpTarget is not null) _autoWarp = RequestedWarp; // over in a moment, and not a command from the pilot
+            }
             foreach (var craft in _crafts) craft.Vessel.Unattended = craft != Active; // left in a ring of debris, it would hold every later voyage to 100x
             long coasted = Controller.Advance(ClearTheWay(RequestedWarp));
             Coast(coasted);

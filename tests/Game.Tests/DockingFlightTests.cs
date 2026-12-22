@@ -212,6 +212,16 @@ public class DockingFlightTests(ITestOutputHelper output)
         Assert.True(s.SwitchTo("Ship")); Assert.Equal(engines, s.Active.Loadout.ActiveEngines.Select(e => e.Id)); Assert.Equal(["Store"], s.DockedHere);
     }
 
+    /// <summary>Old craft drift past a parking orbit all the time. Whoever asked to be woken for a burn in two days still wants to be.</summary>
+    [Fact]
+    public void PassingAnotherCraftDoesNotCancelTheWayToADate()
+    {
+        var s = Meet("top", 3000, 150, 40); var heard = Listen(s); s.Tick(); double goal = s.Clock.CurrentSeconds + 40000; Assert.True(s.WarpTo(goal)); int calls = 0;
+        while (s.WarpTarget is not null) { s.Tick(); Assert.True(++calls < 5000); }
+        Assert.Contains(heard, e => e.Kind == FlightEventKind.WarpLimited && e.Message.Contains("Store")); Assert.Equal(goal, s.Clock.CurrentSeconds, 6); Assert.Equal(1, s.RequestedWarp);
+        s.WarpTo(goal + 40000); s.Tick(); s.ChangeWarp(-1); s.Tick(); Assert.Null(s.WarpTarget);
+    }
+
     [Fact]
     public void WarpStopsShortOfAnotherCraft()
     {
