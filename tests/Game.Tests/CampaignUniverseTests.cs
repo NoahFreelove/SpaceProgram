@@ -130,7 +130,8 @@ public sealed class CampaignUniverseTests
     {
         var c = Eve(); var root = JsonNode.Parse(c.State.World!)!; var world = JsonNode.Parse((string)root["simulation"]!)!; var parked = world["Vessels"]!.AsArray().Single(v => (string)v!["Name"]! == "Parked")!;
         parked["Parent"] = "Luna"; parked["Orbit"]!["SemiMajorAxis"] = 300000; root["simulation"] = world.ToJsonString(); c.State.World = root.ToJsonString();
-        c.AdvanceTime(2 * Day); Assert.Contains("lost.Luna", c.State.Flags.Keys); Assert.Empty(c.State.Vessels);
+        var told = new List<string>(); c.Noticed += n => { if (n is { Kind: NoticeKind.Events, Subject: "Parked" }) told.Add(n.Text); };
+        c.AdvanceTime(2 * Day); Assert.Contains("lost.Luna", c.State.Flags.Keys); Assert.Empty(c.State.Vessels); Assert.Single(told);
         Assert.Equal(["Next"], Fly(c, "Next", LaunchKind.Pad).Controller.Vessels.Select(v => v.Name));
     }
 

@@ -108,6 +108,8 @@ internal sealed partial class SpaceCentreScreen : IScreen
             case NoticeKind.Tech: _toasts.Add($"New drawings: {n.Text}", Theme.Good, 5); break;
             case NoticeKind.Crew when n.Amount < 0: Interrupt(null); break;
             case NoticeKind.Crew: _toasts.Add($"{n.Text} has joined the programme", Theme.Good, 5); break;
+            // A set that has only just begun has no headline yet, only its id.
+            case NoticeKind.Events when n.Text != n.Subject: _toasts.Add(n.Text, Theme.Warning, 9); Interrupt(n.Text); break;
             case NoticeKind.Events: Interrupt("Something is happening. The observatory has the details"); break;
             case NoticeKind.Funds when n.Amount == 0: _toasts.Add(n.Text, Theme.Warning, 8); Interrupt(n.Text); break;
             case NoticeKind.Funds when Waiting:
