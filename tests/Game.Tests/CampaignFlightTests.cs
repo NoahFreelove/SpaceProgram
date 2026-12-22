@@ -47,13 +47,14 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
     public void OneRocketCanBreakTheSoundBarrierAndReachSpace()
     {
         var campaign = CampaignWorld.New(); campaign.Played("first-hop"); campaign.Accept("sound-barrier");
-        var flight = campaign.BeginFlight(new(CampaignWorld.Stock("firefly", Probe), "Louder")); var pilot = new TestPilot(campaign, flight); Say(campaign);
+        var flight = campaign.BeginFlight(new(CampaignWorld.Stock("firefly"), "Louder")); var pilot = new TestPilot(campaign, flight); Say(campaign);
         flight.Controls.Throttle = 1;
         Assert.True(pilot.Until(() => !campaign.State.Active.TryGetValue("sound-barrier", out var m) || m.Fulfilled, 90, pilot.Climb), $"{pilot.T.AltitudeDatum:N0} m, mach {pilot.T.Mach:0.00}, fuel {pilot.T.FuelKg:0}");
         if (campaign.State.Active.ContainsKey("sound-barrier")) campaign.Claim("sound-barrier"); // too high for the bonus, so take the pay now
         campaign.Accept("seventy-kilometres"); // while already on the way up
         Assert.True(pilot.Until(() => pilot.T.AltitudeDatum > 20000, 60, pilot.Climb));
-        var data = campaign.PerformScience(flight, "temperature"); Assert.Equal(Situations.HighAir, data.Situation);
+        Assert.True(flight.CollectScience("thermometer")); pilot.Step(); // the player clicks the instrument; the campaign files the result
+        var data = Assert.Single(campaign.State.Flight!.Data); Assert.Equal(("temperature", Situations.HighAir), (data.Experiment, data.Situation));
         Assert.Contains(campaign.Experiments(flight), e => e.Experiment.Id == "crew-report" && e.Blocked != "");
         Assert.True(pilot.Until(() => campaign.State.Completed.ContainsKey("seventy-kilometres"), 300, () =>
         { pilot.Climb(); flight.Controls.Throttle = pilot.T.Orbit is { ApoapsisAltitude: > 76000 } ? 0 : 1; }));
@@ -72,7 +73,7 @@ public sealed class CampaignFlightTests(ITestOutputHelper output)
     {
         var campaign = CampaignWorld.Rich(); campaign.Played("first-hop", "sound-barrier", "seventy-kilometres", "bring-it-back");
         campaign.Accept("sideways"); campaign.TakeLines();
-        var flight = campaign.BeginFlight(new(CampaignWorld.Stock("first-light", Launcher), "Marmalade", ["rendell"])); var pilot = new TestPilot(campaign, flight);
+        var flight = campaign.BeginFlight(new(CampaignWorld.Stock("first-light"), "Marmalade", ["rendell"])); var pilot = new TestPilot(campaign, flight);
         Assert.True(pilot.ToOrbit(), $"{flight.Telemetry.Orbit}"); pilot.HandsOff(); pilot.Step();
         Assert.True(campaign.State.Completed.ContainsKey("sideways") || campaign.State.Active["sideways"].Fulfilled, string.Join(',', campaign.State.Active.Keys));
         // Complete the other half of the prerequisites in flight, then take on the crewed mission mid-orbit.

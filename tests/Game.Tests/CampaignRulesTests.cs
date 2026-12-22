@@ -36,6 +36,9 @@ public sealed class CampaignRulesTests
     { c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Orbit, o.VesselName); return c.BeginFlight(new(craft, c.UnusedName("Test"), crew)); }
     private static void Run(Campaign c, FlightSession s, double seconds) { double end = s.Clock.CurrentSeconds + seconds; while (s.Clock.CurrentSeconds < end) { s.Tick(); c.Observe(s); } }
 
+    [Fact]
+    public void EveryFlightEventCanBeAnsweredByDialogue() => Assert.All(Campaign.SignalNames.Values, n => Assert.Contains(n, Triggers.Flight));
+
     // ---- state ------------------------------------------------------------
 
     [Fact]
@@ -184,7 +187,7 @@ public sealed class CampaignRulesTests
     [Fact]
     public void RepeatedMeasurementsAreWorthLessAndRadioLosesSome()
     {
-        var c = CampaignWorld.Rich(); var s = Launch(c, CampaignWorld.Stock("firefly", Capsule)); s.Tick(); c.Observe(s);
+        var c = CampaignWorld.Rich(); var s = Launch(c, CampaignWorld.Stock("firefly")); s.Tick(); c.Observe(s);
         double Worth() => c.Experiments(s).First(e => e.Experiment.Id == "temperature").Value;
         double full = Worth(); Assert.True(full > 0);
         var first = c.PerformScience(s, "temperature"); Assert.Equal("Already aboard.", c.Experiments(s).First(e => e.Experiment.Id == "temperature").Blocked);

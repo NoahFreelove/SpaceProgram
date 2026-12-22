@@ -65,13 +65,7 @@ internal static class CampaignWorld
     internal static Campaign New(ulong seed = 1) => Campaign.New(Content, seed);
     internal static CraftLoadout Stack(params string[] parts) { var catalog = new PartCatalog(Content); return CraftLoadout.FromStack(parts.Select(id => catalog[id]).ToArray()); }
 
-    /// <summary>A stock craft when the installed parts include any, or a plain stack that does the same job.</summary>
-    internal static CraftLoadout Stock(string id, params string[] otherwise)
-    {
-        if (Content.Find("crafts", id) is not { } entry) return Stack(otherwise);
-        var build = typeof(PartCatalog).GetMethods().First(m => m.Name == "Build" && m.GetParameters().Length == 1); var design = build.GetParameters()[0].ParameterType;
-        return (CraftLoadout)build.Invoke(new PartCatalog(Content), [typeof(ContentDatabase).GetMethod("Get")!.MakeGenericMethod(design).Invoke(Content, ["crafts", id])])!;
-    }
+    internal static CraftLoadout Stock(string id) => new PartCatalog(Content).Build(Content.Get<CraftDesign>("crafts", id));
 
     /// <summary>Skips the ladder: everything researched, plenty of money.</summary>
     internal static Campaign Rich(ulong seed = 1)

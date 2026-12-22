@@ -82,7 +82,7 @@ public static class Triggers
     { "flightBegan", "ignition", "shutdown", "flameout", "stageSeparated", "liftoff", "touchdown", "damaged", "destroyed", "gearDeployed", "gearRetracted",
       "parachuteDeployed", "overheating", "maneuverComplete", "partFailed", "supersonic", "space", "orbit", "escape", "reentry", "enteredBody", "landed",
       "worldEvent", "impact", "bodyLost", "eventsOver", "science", "objectiveMet", "objectiveFailed", "objectivesComplete", "highG", "lowFuel", "tumbling", "waiting", "quiet",
-      "splashdown", "chuteTorn", "powerLost", "powerRestored", "stageActivated", "tippedOver", "structuralFailure", "fairingJettisoned", "panelsDeployed", "panelsRetracted" };
+      "splashdown", "chuteTorn", "powerLost", "powerRestored", "stageActivated", "tippedOver", "structuralFailure", "fairingJettisoned", "panelsDeployed", "panelsRetracted", "overstressed" };
 
     public static bool IsKnown(string name) => Office.Contains(name) || Flight.Contains(name);
 }

@@ -31,8 +31,9 @@ public sealed record ExperimentOption(ExperimentDefinition Experiment, string Si
 public sealed partial class Campaign
 {
     private static readonly HashSet<FlightEventKind> DerivedHere = [FlightEventKind.OrbitReached, FlightEventKind.EnteredAtmosphere, FlightEventKind.LeftAtmosphere,
-        FlightEventKind.BodyChanged, FlightEventKind.BodyImpact, FlightEventKind.WorldEvent, FlightEventKind.ScienceCollected, FlightEventKind.WarpChanged, FlightEventKind.Message];
-    private static readonly Dictionary<FlightEventKind, string> SignalNames = Enum.GetValues<FlightEventKind>().Where(k => !DerivedHere.Contains(k))
+        FlightEventKind.BodyChanged, FlightEventKind.BodyImpact, FlightEventKind.WorldEvent, FlightEventKind.ScienceCollected, FlightEventKind.WarpChanged, FlightEventKind.WarpLimited, FlightEventKind.Message,
+        FlightEventKind.PropellantLow, FlightEventKind.CraftSwitched, FlightEventKind.CraftRemoved, FlightEventKind.DebrisRemoved];
+    internal static readonly Dictionary<FlightEventKind, string> SignalNames = Enum.GetValues<FlightEventKind>().Where(k => !DerivedHere.Contains(k))
         .ToDictionary(k => k, k => char.ToLowerInvariant(k.ToString()[0]) + k.ToString()[1..]);
 
     private FlightSession? _session;
@@ -153,8 +154,9 @@ public sealed partial class Campaign
 
         foreach (var e in _incoming)
         {
+            if (e is { Kind: FlightEventKind.ScienceCollected, Data: { } experiment } && e.Subject == session.Active.VesselName) Measure(session, experiment);
             if (!SignalNames.TryGetValue(e.Kind, out var name) || session.Crafts.Any(c => c != session.Active && c.VesselName == e.Subject)) continue;
-            if (e.Kind == FlightEventKind.Touchdown) record.TouchdownSpeed = e.Magnitude;
+            if (e.Kind is FlightEventKind.Touchdown or FlightEventKind.Splashdown) record.TouchdownSpeed = e.Magnitude;
             if (e.Kind == FlightEventKind.Destroyed) record.DestroyedAt = Math.Max(e.Magnitude, record.TouchdownSpeed);
             Signal(name, e.Subject, e.Magnitude);
         }
@@ -345,6 +347,14 @@ public sealed partial class Campaign
         Record.Data.Add(data); Attached(session).Signals.Add(new("science", experimentId, data.Value, body));
         return data;
     }
+    /// <summary>An instrument was used in flight: keep the result, or say why there is nothing to keep.</summary>
+    private void Measure(FlightSession session, string experiment)
+    {
+        var option = Experiments(session).FirstOrDefault(e => e.Experiment.Id == experiment);
+        if (option is { Blocked: "" }) PerformScience(session, experiment);
+        else if (option is not null) Notice(new(NoticeKind.Science, $"{option.Experiment.Name}: {option.Blocked}", 0, experiment));
+    }
+
     private FlightFacts Attached(FlightSession session) { if (!ReferenceEquals(session, _session)) Attach(session); return _facts!; }
 
     /// <summary>Radios a result home for part of its value. Samples cannot be radioed.</summary>
