@@ -1,4 +1,5 @@
 using System;
+using System.Runtime;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
@@ -23,11 +24,12 @@ internal sealed record BenchmarkRoute(string Name, Func<GameServices, IScreen> C
 internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
 {
     private const double FrameSeconds = 1.0 / 60;
-    private readonly record struct Sample(double Total, double Update, double Render, double Ui, double Gpu, long Allocated, int Tiles, int Missing);
+    private readonly record struct Sample(double Total, double Update, double Render, double Ui, double Gpu, long Allocated, int Tiles, int Missing, double Compiling, long Methods);
     private readonly List<Sample> _samples = [];
     private readonly Dictionary<string, double> _passes = [];
     private readonly Dictionary<string, List<(double Milliseconds, int Frame)>> _longest = [];
     private int _route = -1, _frame, _tiles; private long _start, _updated, _rendered, _drawn, _allocated; private (int, int, int) _collections; private TimeSpan _paused;
+    private TimeSpan _compiling; private long _methods;
     private double _ready; private bool _started, _finished;
 
     internal static readonly IReadOnlyList<BenchmarkRoute> All =
@@ -48,7 +50,8 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
         long now = Stopwatch.GetTimestamp(); done = _finished; if (done) return null; IScreen? next = null; var renderer = services.Renderer;
         if (_started)
         {
-            _samples.Add(new(Milliseconds(_start, now), Milliseconds(_start, _updated), Milliseconds(_updated, _rendered), Milliseconds(_rendered, _drawn), renderer.LastGpuMilliseconds, GC.GetTotalAllocatedBytes() - _allocated, renderer.TilesBuilt - _tiles, renderer.TilesMissing));
+            _samples.Add(new(Milliseconds(_start, now), Milliseconds(_start, _updated), Milliseconds(_updated, _rendered), Milliseconds(_rendered, _drawn), renderer.LastGpuMilliseconds, GC.GetTotalAllocatedBytes() - _allocated, renderer.TilesBuilt - _tiles, renderer.TilesMissing,
+                (JitInfo.GetCompilationTime(true) - _compiling).TotalMilliseconds, JitInfo.GetCompiledMethodCount(true) - _methods));
             if (_samples.Count == 1) _ready = (DateTime.Now - Process.GetCurrentProcess().StartTime).TotalSeconds;
             if (_frame > Route.WarmUp) foreach (var pass in renderer.Timings)
             {
@@ -64,7 +67,8 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
             renderer.TimingsEnabled = true; long loading = Stopwatch.GetTimestamp(); next = Route.Create(services); Console.WriteLine($"{Route.Name}: screen built in {Milliseconds(loading, Stopwatch.GetTimestamp()):N0} ms");
             _samples.Clear(); _passes.Clear(); _longest.Clear(); _frame = 0; _started = true; _collections = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)); _paused = GC.GetTotalPauseDuration();
         }
-        _start = Stopwatch.GetTimestamp(); _allocated = GC.GetTotalAllocatedBytes(); _tiles = renderer.TilesBuilt; return next;
+        _start = Stopwatch.GetTimestamp(); _allocated = GC.GetTotalAllocatedBytes(); _tiles = renderer.TilesBuilt;
+        _compiling = JitInfo.GetCompilationTime(true); _methods = JitInfo.GetCompiledMethodCount(true); return next;
     }
     internal void Step(IScreen screen) => Route.Step(screen, _frame++);
     internal void Updated() => _updated = Stopwatch.GetTimestamp();
@@ -93,7 +97,7 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
         Console.WriteLine($"   tiles    {steady.Sum(s => (long)s.Tiles):N0} built, worst frame {steady.Max(s => s.Tiles)}, {renderer.ResidentTiles} resident, missing {steady.Average(s => s.Missing):N0} a frame (worst {steady.Max(s => s.Missing)}); {renderer.Stats.DrawCalls} draws, {renderer.Stats.Triangles / 1000:N0}k triangles");
         Console.WriteLine($"   warm-up  first frame {warm[0].Total:N0} ms, worst after {warm.Skip(1).Max(s => s.Total):N1} ms");
         foreach (var (s, i) in _samples.Select((s, i) => (s, i)).Skip(Route.WarmUp).OrderByDescending(x => x.s.Total).Take(4))
-            Console.WriteLine($"   slow     frame {i}: {s.Total:N1} ms = update {s.Update:N1}, scene {s.Render:N1}, interface {s.Ui:N1}, present {s.Total - s.Update - s.Render - s.Ui:N1}; {s.Tiles} tiles, {s.Allocated / 1024} KB");
+            Console.WriteLine($"   slow     frame {i}: {s.Total:N1} ms = update {s.Update:N1}, scene {s.Render:N1}, interface {s.Ui:N1}, present {s.Total - s.Update - s.Render - s.Ui:N1}; {s.Tiles} tiles, {s.Allocated / 1024} KB, {s.Compiling:N1} ms compiling {s.Methods} methods");
     }
 
     // ---- routes ---------------------------------------------------------
