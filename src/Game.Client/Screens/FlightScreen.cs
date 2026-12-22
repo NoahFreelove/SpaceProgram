@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Engine.Core;
 using Game.Client.Flight;
+using Game.Client.Ui;
 using Game.Core.Flight;
 using Game.Craft;
 using Silk.NET.Input;
@@ -18,14 +19,16 @@ internal sealed class FlightScreen : IScreen
     internal FlightCamera Camera { get; } = new();
     internal MapView Map { get; }
     internal FlightHud Hud { get; }
+    internal OverlayStack Overlays { get; }
     internal bool MapOpen { get; private set; }
 
     internal FlightScreen(GameServices services, FlightSession session)
     {
-        _services = services; _view = new(services); Map = new(services); Hud = new(services); Session = session; Map.Attach(Hud);
+        _services = services; _view = new(services); Map = new(services); Hud = new(services); Overlays = new(services); Session = session; Map.Attach(Hud);
         Hud.Coach = new(services.Content, services.Settings.LearnedHints) { Enabled = services.Settings.ShowHints && !services.IsCapture };
         Hud.Coach.Learned += _ => { if (!_services.IsCapture) _services.Settings.Save(); };
         Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); Subscribe();
+        if (!services.IsCapture && session.Vessel.Mode == Engine.Sim.VesselMode.Landed && session.MissionSeconds < 1) _launch = session.Save();
         _mouse = services.Input.Mice.Count > 0 ? services.Input.Mice[0] : null;
         if (_mouse is not null) _mouse.Scroll += OnScroll;
     }
@@ -40,10 +43,12 @@ internal sealed class FlightScreen : IScreen
     {
         if (!_services.IsCapture)
         {
-            double Axis(Key plus, Key minus) => (_services.KeyHeld(plus) ? 1 : 0) - (_services.KeyHeld(minus) ? 1 : 0);
+            if (Overlays.Any) return;
+            double Axis(GameAction plus, GameAction minus) => (_services.Held(plus) ? 1 : 0) - (_services.Held(minus) ? 1 : 0);
             var c = Session.Controls;
-            c.Pitch = Axis(Key.S, Key.W); c.Yaw = Axis(Key.A, Key.D); c.Roll = Axis(Key.Q, Key.E);
-            double throttle = Axis(Key.ShiftLeft, Key.ControlLeft);
+            c.Pitch = Axis(GameAction.PitchUp, GameAction.PitchDown); c.Yaw = Axis(GameAction.YawLeft, GameAction.YawRight); c.Roll = Axis(GameAction.RollLeft, GameAction.RollRight);
+            c.Translate = new(Axis(GameAction.TranslateRight, GameAction.TranslateLeft), Axis(GameAction.TranslateForward, GameAction.TranslateBack), Axis(GameAction.TranslateUp, GameAction.TranslateDown));
+            double throttle = Axis(GameAction.ThrottleUp, GameAction.ThrottleDown);
             if (throttle != 0) c.Throttle = Math.Clamp(c.Throttle + throttle * .6 * FlightSession.TickSeconds, 0, 1);
         }
         Session.Tick();
@@ -52,8 +57,8 @@ internal sealed class FlightScreen : IScreen
     public void Update(double frameSeconds)
     {
         _frameSeconds = frameSeconds; if (_mouse is not null) { if (MapOpen) Map.Turn(_mouse, _services.PointerFree); else Camera.Update(_mouse, _services.PointerFree, _services.Settings); }
-        Hud.Coach?.Update(Session, MapOpen);
-        _services.Audio.Flight(Session, Session.Paused);
+        if (Hud.Coach is { } coach) { if (!_services.IsCapture) coach.Enabled = _services.Settings.ShowHints; coach.Update(Session, MapOpen); }
+        _services.Audio.Flight(Session, Session.Paused || Overlays.Any);
     }
 
     public void Render(double alpha)
@@ -74,31 +79,53 @@ internal sealed class FlightScreen : IScreen
         if (local.Length < floor) Camera.Focus += local.Normalized() * (floor - local.Length);
     }
 
-    public void DrawUi(double frameSeconds) { if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds); Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.Draw(Session, MapOpen, frameSeconds); }
+    public void DrawUi(double frameSeconds) { if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds); Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.Draw(Session, MapOpen, frameSeconds); Overlays.Draw(frameSeconds); }
 
     public void KeyDown(Key key)
     {
-        var c = Session.Controls; string quicksave = Path.Combine(UserPaths.Saves, "quicksave.json");
-        switch (key)
+        if (Overlays.KeyDown(key)) return;
+        if (key == Key.Escape) { Overlays.Push(new PauseMenu(this)); return; }
+        var c = Session.Controls;
+        switch (_services.Keys.ActionFor(key))
         {
-            case Key.Escape: _services.App.Show(new MainMenuScreen(_services)); break;
-            case Key.M: ToggleMap(); break;
-            case Key.Space: Session.Stage(); break;
-            case Key.Z: c.Throttle = 1; break;
-            case Key.X: c.Throttle = 0; break;
-            case Key.G: Session.ToggleGear(); break;
-            case Key.T: c.Sas = c.Sas == SasMode.Off ? SasMode.Hold : SasMode.Off; break;
-            case Key.R: c.Rcs = !c.Rcs; break;
-            case Key.U: c.Lights = !c.Lights; break;
-            case Key.P: Session.Paused = !Session.Paused; break;
-            case Key.Period: Session.ChangeWarp(1); break;
-            case Key.Comma: Session.ChangeWarp(-1); break;
-            case Key.Slash: Session.RequestedWarp = 1; break;
-            case Key.F2: Hud.Visible = !Hud.Visible; break;
-            case Key.F5: UserPaths.WriteAtomically(quicksave, Session.Save()); break;
-            case Key.F9 when File.Exists(quicksave): Session = FlightSession.Load(_services.Content, File.ReadAllText(quicksave)); Subscribe(); break;
+            case GameAction.Help: Overlays.Push(new HelpOverlay()); break;
+            case GameAction.ToggleMap: ToggleMap(); break;
+            case GameAction.NextFocus when MapOpen: Map.NextFocus(Session); break;
+            case GameAction.Stage: Session.Stage(); break;
+            case GameAction.ThrottleFull: c.Throttle = 1; break;
+            case GameAction.ThrottleCut: c.Throttle = 0; break;
+            case GameAction.ToggleGear: Session.ToggleGear(); break;
+            case GameAction.ToggleSas: c.Sas = c.Sas == SasMode.Off ? SasMode.Hold : SasMode.Off; break;
+            case GameAction.ToggleRcs: c.Rcs = !c.Rcs; break;
+            case GameAction.ToggleLights: c.Lights = !c.Lights; break;
+            case GameAction.ToggleBrakes: Hud.Brakes = !Hud.Brakes; break;
+            case GameAction.CycleSpeedFrame: FlightHud.CycleFrame(Session); break;
+            case GameAction.Pause: Session.Paused = !Session.Paused; break;
+            case GameAction.WarpUp: Session.CancelWarp(); Session.ChangeWarp(1); break;
+            case GameAction.WarpDown: Session.CancelWarp(); Session.ChangeWarp(-1); break;
+            case GameAction.WarpStop: Session.CancelWarp(); Session.RequestedWarp = 1; break;
+            case GameAction.ToggleHud: Hud.Visible = !Hud.Visible; break;
+            case GameAction.QuickSave: QuickSave(); break;
+            case GameAction.QuickLoad: QuickLoad(); break;
         }
     }
 
-    public void Dispose() { if (_mouse is not null) _mouse.Scroll -= OnScroll; _services.Audio.StopFlight(); _view.Dispose(); }
+    private void QuickSave()
+    {
+        try { GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave); Hud.Notify("Quicksaved", Theme.Good); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Hud.Notify($"Could not save: {ex.Message}", Theme.Danger); }
+    }
+    private void QuickLoad()
+    {
+        if (GameFlow.Saves.Find(SaveStore.QuickSave) is not { } entry) { Hud.Notify("There is no quicksave yet", Theme.Warning); return; }
+        if (GameFlow.TryRead(_services, GameFlow.Saves, entry, out var session) is { } problem) Hud.Notify(problem, Theme.Danger); else { Resume(session!); Hud.Notify("Quicksave loaded", Theme.Good); }
+    }
+
+    /// <summary>State before liftoff, kept so the flight can be flown again.</summary>
+    private string? _launch;
+    internal bool CanRevert => _launch is not null && Session.MissionSeconds > 0;
+    internal void Revert() { if (_launch is null) return; Resume(FlightSession.Load(_services.Content, _launch)); Hud.Notify("Back on the pad"); }
+    private void Resume(FlightSession session) { Session = session; Subscribe(); }
+
+    public void Dispose() { Overlays.Clear(); Kit.KeyboardNavigation(false); if (_mouse is not null) _mouse.Scroll -= OnScroll; _services.Audio.StopFlight(); _view.Dispose(); }
 }

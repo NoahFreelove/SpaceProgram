@@ -113,7 +113,8 @@ internal sealed partial class FlightHud
         end = canvas.Text(Fonts.Big, new(x, min.Y + 33), Format.Speed(speed), Theme.Color(Theme.Text)); canvas.Text(Fonts.Small, new(end + 6, min.Y + 33 + Fonts.Big.CapHeight), "m/s", Theme.Color(Theme.Dim), new(0, 1));
         canvas.Rule(new(x, min.Y + 67), width, Theme.Color(Theme.Line)); float y = min.Y + 73;
         y = Kit.Row(canvas, new(x, y), width, "Thrust / weight", t.MaxThrustNewtons > 0 ? $"{t.ThrustToWeight:0.00}" : "—", t.MaxThrustNewtons > 0 && t.ThrustToWeight < 1 && t.Mode == VesselMode.Landed ? Theme.Warning : null);
-        y = Kit.Row(canvas, new(x, y), width, "Stage Δv", Format.DeltaV(t.StageDeltaV)); Kit.Row(canvas, new(x, y), width, "Total Δv", Format.DeltaV(t.TotalDeltaV));
+        double stage = 0, total = 0; foreach (var s in session.Stages) { if (stage == 0) stage = s.DeltaV; total += s.DeltaV; }
+        y = Kit.Row(canvas, new(x, y), width, "Stage Δv", Format.DeltaV(stage)); Kit.Row(canvas, new(x, y), width, "Total Δv", Format.DeltaV(total));
         float cell = (width - 6) / 2; y = min.Y + size.Y - 31;
         if (Lamp(canvas, "sas", new(x, y), new(cell, 20), "SAS", c.Sas != SasMode.Off, $"Stability assist ({services.Keys.NameOf(GameAction.ToggleSas)})")) c.Sas = c.Sas == SasMode.Off ? SasMode.Hold : SasMode.Off;
         if (Lamp(canvas, "rcs", new(x + cell + 6, y), new(cell, 20), "RCS", c.Rcs, $"Thrusters ({services.Keys.NameOf(GameAction.ToggleRcs)})")) c.Rcs = !c.Rcs;

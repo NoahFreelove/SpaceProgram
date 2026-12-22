@@ -111,7 +111,7 @@ internal sealed partial class MapView(GameServices services)
         foreach (var m in _marks) { float d = (m.At - mouse).Length() - (m.Object is null ? 0 : 2); if (d < best) { best = d; hit = m; } }
         if (hit is not null)
         {
-            ImGui.SetNextFrameWantCaptureMouse(true); ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); canvas.Ring(hit.At, 11, Theme.Color(hit.Color, .8f), 1.4f); if (_picked != hit.Key) Kit.Tooltip(hit.Detail, hit.Title);
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); canvas.Ring(hit.At, 11, Theme.Color(hit.Color, .8f), 1.4f); if (_picked != hit.Key) Kit.Tooltip(hit.Detail, hit.Title);
             if (hit.Object is not null && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) { FocusOn(session, hit.Object); _picked = null; services.Audio.PlayUi(UiSound.Confirm); }
             else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _picked = _picked == hit.Key ? null : hit.Key; services.Audio.PlayUi(UiSound.Click); }
             return;
@@ -122,7 +122,7 @@ internal sealed partial class MapView(GameServices services)
             if (distance < PickDistance - 2 && _editable is { } leg)
             {
                 var path = new ConicPath(leg.Leg.Elements); long first = Math.Max(session.Clock.TickCount + 1, leg.StartTick + 1), tick = ManeuverGizmo.TickAt(path, anomaly, first, first, leg.EndTick - 1, session.Clock); double time = session.Clock.ToSeconds(new(tick));
-                canvas.Disc(at, 5, Theme.Color(Theme.Accent)); canvas.Ring(at, 9, Theme.Color(Theme.Accent, .7f), 1.4f); ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); ImGui.SetNextFrameWantCaptureMouse(true);
+                canvas.Disc(at, 5, Theme.Color(Theme.Accent)); canvas.Ring(at, 9, Theme.Color(Theme.Accent, .7f), 1.4f); ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 Kit.Tooltip($"{Format.Distance(path.At(path.AnomalyAt(time)).Length - leg.Body.Radius)} up, in {_hud?.CalendarOf(session).Duration(time - now)}", "Click to plan a burn here");
                 if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { var node = new PlannedManeuver(tick, Vec3d.Zero); session.Plan.Add(node); _node = session.Plan.Nodes.ToList().IndexOf(node); _picked = null; services.Audio.PlayUi(UiSound.Confirm); }
                 return;

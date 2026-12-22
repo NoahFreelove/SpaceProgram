@@ -36,12 +36,38 @@ internal static partial class CaptureScenes
         {
             var flight = f.Session; flight.Plan.Add(new(flight.Clock.TickCount + 30000, new(180, 60, 0))); f.ToggleMap(); f.Map.SelectedNode = 0; f.Map.Frame(flight); f.Map.Camera.Pitch = .8; f.Map.Settle(5.2e6);
         }));
+        yield return new("map-card", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.Session.Plan.Add(LunarTransfer(f.Session)); f.ToggleMap(); f.Map.FocusOn(f.Session, "Luna"); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .6; f.Map.Settle(5e6); f.Map.Pick("0:1:Pe"); }));
+        yield return new("map-hover", s => { s.Ui.ScriptedPointer = new(585, 470); return StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.ToggleMap(); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .8; f.Map.Settle(2.6e6); }); });
         yield return new("map-system", s => StageFlight(s, LaunchKind.Orbit, 1, null, f =>
         {
             f.ToggleMap(); f.Map.FocusOn(f.Session, f.Session.System.Bodies.First(b => b.Parent is null).Name); f.Map.Frame(f.Session); f.Map.Camera.Pitch = .9; f.Map.Settle(f.Session.System.Bodies.Where(b => b.Orbit is not null && b.Parent!.Parent is null).Max(b => b.Orbit!.Value.SemiMajorAxis) * 2.1);
         }));
+        yield return new("menu", s => new MainMenuScreen(s, SampleSaves(s)));
+        yield return new("load", s => Over(s, (_, saves) => new SavesOverlay(saves)));
+        yield return new("mods", s => Over(s, (_, _) => new ModsOverlay(s.Content)));
+        yield return new("credits", s => Over(s, (_, _) => new CreditsOverlay(s.Content)));
+        yield return new("sandbox", s => Over(s, (_, _) => new SandboxOverlay()));
+        foreach (var page in Enum.GetValues<SettingsOverlay.Page>())
+            yield return new("settings" + (page == SettingsOverlay.Page.Sound ? "" : "-" + page.ToString().ToLowerInvariant()), s => Over(s, (_, _) =>
+            {
+                var settings = new SettingsOverlay(s) { Current = page }; if (page == SettingsOverlay.Page.Keys) { s.Keys.Bind(GameAction.ToggleLights, Silk.NET.Input.Key.G); settings.Listen(GameAction.Stage); } return settings;
+            }));
+        yield return new("pause", s => StageFlight(s, LaunchKind.Pad, 2600, Ascend, f => { f.Camera.Distance = 40; f.Overlays.Push(new PauseMenu(f)); }));
+        yield return new("confirm", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.Overlays.Push(new PauseMenu(f)); f.Overlays.Push(new ConfirmOverlay("Quit to title?", "Anything since your last save is lost.", "Quit", () => { })); }));
+        yield return new("save", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => f.Overlays.Push(new SavesOverlay(SampleSaves(s), f))));
+        yield return new("help", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => f.Overlays.Push(new HelpOverlay())));
         foreach (var (name, heading, pitch, roll) in new[] { ("level-east", 90, 5, 0), ("banked", 40, 25, 35), ("inverted", 200, -20, 170), ("zenith", 0, 88, 0), ("dive", 300, -62, -60) })
             yield return new("navball-" + name, s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.Session.Controls.Sas = SasMode.Off; f.Session.Target = "Luna"; Turn(f.Session, heading, pitch, roll); f.Camera.Distance = 30; f.Camera.Pitch = .4; }), (screen, _) => ((FlightScreen)screen).FixedTick());
+    }
+
+    private static MainMenuScreen Over(GameServices services, Func<MainMenuScreen, SaveStore, Overlay> overlay) { var saves = SampleSaves(services); var menu = new MainMenuScreen(services, saves); menu.Overlays.Push(overlay(menu, saves)); return menu; }
+
+    /// <summary>Invented saves in a scratch folder: pictures never show or touch the player's own.</summary>
+    private static SaveStore SampleSaves(GameServices services)
+    {
+        string folder = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"spaceprogram-capture-{Environment.ProcessId}"); AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { System.IO.Directory.Delete(folder, true); } catch (System.IO.IOException) { } };
+        var store = new SaveStore(folder); System.IO.Directory.CreateDirectory(folder); System.IO.File.WriteAllText(System.IO.Path.Combine(folder, "old-test.json"), "{ half a file");
+        store.Write(FlightScreen.StockFlight(services, LaunchKind.Pad), "Before first launch"); var descent = FlightScreen.StockFlight(services, LaunchKind.Descent); for (int i = 0; i < 40; i++) descent.Tick(); store.Write(descent, "Landing practice"); var orbit = FlightScreen.StockFlight(services, LaunchKind.Orbit); for (int i = 0; i < 900; i++) orbit.Tick(); store.Write(orbit, "Quicksave", SaveStore.QuickSave); return store;
     }
 
     /// <summary>A burn in the next hour that reaches Luna, found by trying departure times with the game's own predictor.</summary>

@@ -1,0 +1,6 @@
+// Sections are merged across packs, so a mod can credit its own authors by adding a file here.
+[
+  { "id": "game", "order": 0, "title": "Space Program", "lines": ["Directed by Noah Freelove", "Built with Claude"] },
+  { "id": "type", "order": 50, "title": "Typeface", "lines": ["Inter by Rasmus Andersson and the Inter Project Authors", "SIL Open Font License 1.1"] },
+  { "id": "software", "order": 60, "title": "Software", "lines": ["Silk.NET", "Dear ImGui by Omar Cornut, with ImGui.NET", ".NET"] }
+]
