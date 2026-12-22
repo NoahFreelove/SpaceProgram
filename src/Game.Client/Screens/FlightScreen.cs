@@ -13,7 +13,7 @@ internal sealed class FlightScreen : IScreen
 {
     private readonly GameServices _services;
     private readonly FlightView _view;
-    private readonly IMouse? _mouse;
+    private readonly IMouse? _mouse; private double _frameSeconds;
     internal FlightSession Session { get; private set; }
     internal FlightCamera Camera { get; } = new();
     internal MapView Map { get; }
@@ -22,7 +22,7 @@ internal sealed class FlightScreen : IScreen
 
     internal FlightScreen(GameServices services, FlightSession session)
     {
-        _services = services; _view = new(services); Map = new(services); Hud = new(services); Session = session;
+        _services = services; _view = new(services); Map = new(services); Hud = new(services); Session = session; Map.Attach(Hud);
         Hud.Coach = new(services.Content, services.Settings.LearnedHints) { Enabled = services.Settings.ShowHints && !services.IsCapture };
         Hud.Coach.Learned += _ => { if (!_services.IsCapture) _services.Settings.Save(); };
         Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); Subscribe();
@@ -33,7 +33,7 @@ internal sealed class FlightScreen : IScreen
         new(s.Content, s.Content.Get<WorldDefinition>("systems", "sol"), s.Parts.Assemble(PartSize.S, "starter", 3, true, PartSize.M, "heavy", 2), launch);
 
     private void Subscribe() => Session.EventRaised += e => { Hud.On(e); _services.Audio.On(e); };
-    private void OnScroll(IMouse mouse, ScrollWheel wheel) { if (_services.PointerFree) (MapOpen ? Map.Camera : Camera).Scroll(wheel.Y); }
+    private void OnScroll(IMouse mouse, ScrollWheel wheel) { if (!_services.PointerFree) return; if (MapOpen) Map.Scroll(wheel.Y); else Camera.Scroll(wheel.Y); }
     internal void ToggleMap() => MapOpen = !MapOpen;
 
     public void FixedTick()
@@ -51,7 +51,8 @@ internal sealed class FlightScreen : IScreen
 
     public void Update(double frameSeconds)
     {
-        if (_mouse is not null) (MapOpen ? Map.Camera : Camera).Update(_mouse, _services.PointerFree, _services.Settings);
+        _frameSeconds = frameSeconds; if (_mouse is not null) { if (MapOpen) Map.Turn(_mouse, _services.PointerFree); else Camera.Update(_mouse, _services.PointerFree, _services.Settings); }
+        Hud.Coach?.Update(Session, MapOpen);
         _services.Audio.Flight(Session, Session.Paused);
     }
 
@@ -60,9 +61,8 @@ internal sealed class FlightScreen : IScreen
         var vessel = Session.Vessel;
         Camera.Focus = FlightView.RenderPosition(Session, vessel, alpha); Camera.Up = Session.Telemetry.Up; Camera.Axis = vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY;
         KeepAboveGround();
-        if (MapOpen) Map.Frame(Session);
+        if (MapOpen) Map.Frame(Session, _frameSeconds);
         _view.Draw(Session, MapOpen ? Map.Camera : Camera, alpha, MapOpen);
-        if (MapOpen) Map.DrawScene(Session);
         _view.Finish();
     }
 
@@ -74,7 +74,7 @@ internal sealed class FlightScreen : IScreen
         if (local.Length < floor) Camera.Focus += local.Normalized() * (floor - local.Length);
     }
 
-    public void DrawUi(double frameSeconds) { if (MapOpen) Map.DrawUi(Session); Hud.Draw(Session, MapOpen, frameSeconds); }
+    public void DrawUi(double frameSeconds) { if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds); Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.Draw(Session, MapOpen, frameSeconds); }
 
     public void KeyDown(Key key)
     {

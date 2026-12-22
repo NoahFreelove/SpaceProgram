@@ -16,7 +16,7 @@ internal sealed partial class FlightHud
     /// <summary>Attitude ball with speed on its left and altitude on its right. Returns the top edge.</summary>
     private float DrawCluster(FlightSession session, FlightTelemetry t, TargetReadout? target, bool map)
     {
-        const float radius = 88, shell = radius + 58; Vector2 center = new(_screen.X / 2, _screen.Y - 116), wing = new(204, 172); float reach = shell - 8, bottom = _screen.Y - Margin;
+        float radius = map ? 60 : 88, shell = radius + 58; Vector2 center = new(_screen.X / 2, _screen.Y - radius - 28), wing = new(204, 172); float reach = shell - 8, bottom = _screen.Y - Margin;
         var back = Canvas.Background;
         back.Disc(center, shell, Theme.Color(new Vector4(.03f, .047f, .078f, .86f))); back.Ring(center, shell, Theme.Color(Theme.Line), 1);
         if (!map) { DrawSpeed(session, t, target, new(center.X - reach - wing.X, bottom - wing.Y), wing); DrawAltitude(session, t, new(center.X + reach, bottom - wing.Y), wing); }
@@ -89,7 +89,7 @@ internal sealed partial class FlightHud
             var color = Icons.ColorOf(Icons.Of(mode)); canvas.Disc(at, r, Theme.Color(on ? Theme.Mix(new(.06f, .085f, .13f, 1), color, .3f) : new Vector4(.075f, .11f, .16f, 1))); canvas.Ring(at, r, Theme.Color(on ? color : Theme.Mix(Theme.Line, color, usable ? glow : 0)), on ? 1.6f : 1);
             Icons.Draw(canvas, Icons.Of(mode), at, 8, Theme.Color(color, usable ? on ? 1 : .62f + glow * .38f : .2f), 1.4f);
         }
-        for (int i = 0; i < 5; i++) { Button(LeftModes[i], 229 - i * 15.5f - 18); Button(RightModes[i], -49 + i * 15.5f + 18); }
+        for (int i = 0; i < 5; i++) { float step = MathF.Max(15.5f, 28 / radius * 180 / MathF.PI); Button(LeftModes[i], 180 + (2 - i) * step); Button(RightModes[i], (i - 2) * step); }
     }
 
     private static string Title(SasMode mode) => mode switch { SasMode.Hold => "Hold attitude", SasMode.AntiNormal => "Anti-normal", SasMode.RadialOut => "Radial out", SasMode.RadialIn => "Radial in", SasMode.Maneuver => "Follow burn", SasMode.AntiTarget => "Away from target", _ => mode.ToString() };

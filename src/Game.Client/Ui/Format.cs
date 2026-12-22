@@ -10,18 +10,15 @@ internal static class Format
     private const string Minus = "−";
     private static string Signed(double value, string digits) => value < 0 ? Minus + digits : digits;
 
-    /// <summary>Metres to 100 km, then km, Mm and Gm with four significant figures.</summary>
-    internal static string Distance(double metres)
-    {
-        var (number, unit) = Split(metres); return $"{number} {unit}";
-    }
-    internal static (string Number, string Unit) Split(double metres)
+    /// <summary>Metres below 10 km, kilometres up to ten million, then millions of kilometres (Gm).</summary>
+    internal static string Distance(double metres) { var (number, unit) = Split(metres, 9999.5); return unit.Length == 0 ? number : $"{number} {unit}"; }
+
+    /// <summary>Number and unit apart. The altimeter keeps metres up to 100 km so its last digits show motion.</summary>
+    internal static (string Number, string Unit) Split(double metres, double metresBelow = 99999.5)
     {
         if (!double.IsFinite(metres)) return ("—", "");
-        double size = Math.Abs(metres);
-        if (size < 99999.5) return (Signed(metres, size.ToString(size < 99.95 ? "0.0" : "N0", Culture)), "m");
-        var (value, unit) = size < 9999500 ? (size / 1e3, "km") : size < 9999.5e6 ? (size / 1e6, "Mm") : (size / 1e9, "Gm");
-        return (Signed(metres, value.ToString(value < 99.995 ? "0.00" : value < 999.95 ? "0.0" : "N0", Culture)), unit);
+        double size = Math.Abs(metres); if (size < metresBelow) return (Signed(metres, size.ToString(size < 99.95 ? "0.0" : "N0", Culture)), "m");
+        var (value, unit) = size < 1e10 ? (size / 1e3, "km") : (size / 1e9, "Gm"); return (Signed(metres, value.ToString(value < 999.95 ? "0.0" : "N0", Culture)), unit);
     }
     internal static string Speed(double metresPerSecond) => Signed(metresPerSecond, Math.Abs(metresPerSecond).ToString(Math.Abs(metresPerSecond) < 9999.5 ? "N1" : "N0", Culture));
     internal static string SignedSpeed(double metresPerSecond) => Math.Abs(metresPerSecond) < .05 ? "0.0" : (metresPerSecond < 0 ? Minus : "+") + Math.Abs(metresPerSecond).ToString("N1", Culture);

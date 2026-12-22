@@ -31,6 +31,9 @@ internal sealed partial class FlightHud(GameServices services)
     internal string ObjectivesTitle { get; set; } = "Objectives";
     internal FlightCoach? Coach { get; set; }
 
+    /// <summary>Set while the map's burn editor is open; it shows the same numbers as the burn strip.</summary>
+    internal bool Planning { get; set; }
+
     /// <summary>Queues dialogue. Lines play one after another and never cover the instruments.</summary>
     internal void Say(CommsMessage message) => _comms.Enqueue(message);
     internal void Notify(string text, Vector4? color = null, double seconds = 4) => _toasts.Add(text, color, seconds);
@@ -57,10 +60,10 @@ internal sealed partial class FlightHud(GameServices services)
         if (!Visible) return;
         var t = session.Telemetry; var target = session.TargetInfo;
         DrawTime(session); const float left = Margin + 66 + 12; DrawComms(new(Margin, left));
-        DrawObjectives(new(_screen.X - Margin, DrawResources(session, t) + 10));
+        DrawObjectives(new(_screen.X - Margin, map ? Margin : DrawResources(session, t) + 10));
         DrawStages(session, t); float top = DrawOrbit(session, t); if (map) MapPanelsBottom = top;
         float ball = DrawCluster(session, t, target, map); float y = DrawBurn(session, new(_screen.X / 2, ball - 12)); y = DrawAlerts(session, t, new(_screen.X / 2, y)); DrawHint(session, new(_screen.X / 2, y));
-        _toasts.Draw(Canvas.Foreground, new(_screen.X / 2, 16), frameSeconds);
+        _toasts.Draw(Canvas.Foreground, new(_screen.X / 2, map ? 56 : 16), frameSeconds);
     }
     /// <summary>Top edge of the orbit panel; the map stacks its own panels above it.</summary>
     internal float MapPanelsBottom { get; private set; } = 700;
@@ -105,7 +108,7 @@ internal sealed partial class FlightHud(GameServices services)
 
     private float DrawBurn(FlightSession session, Vector2 bottom)
     {
-        if (session.Maneuver is not { } m) return bottom.Y;
+        if (Planning || session.Maneuver is not { } m) return bottom.Y;
         var size = new Vector2(452, 50); var min = Canvas.Snap(bottom - new Vector2(size.X / 2, size.Y)); var canvas = Kit.BeginPanel("burn", min, size); var calendar = CalendarOf(session);
         bool late = m.TimeToIgnition < 0, burning = session.Active.Engines.Count > 0; double total = Math.Max(m.TotalDeltaV, 1e-6), left = m.RemainingDeltaV; var color = late && !burning && !m.Started ? Theme.Warning : Theme.Accent;
         Icons.Draw(canvas, Icon.Maneuver, min + new Vector2(26, 25), 11, Theme.Color(Theme.Plan)); float x = min.X + 48;
