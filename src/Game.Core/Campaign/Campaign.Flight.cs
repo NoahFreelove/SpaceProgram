@@ -22,7 +22,11 @@ public sealed record CrewReport(string Id, string Name, CrewStatus Status, doubl
 
 /// <summary>The debrief of a finished flight.</summary>
 public sealed record FlightReport(FlightLogEntry Entry, double Refund, double Fraction, double DistanceHome, double ScienceRecovered,
-    IReadOnlyList<CrewReport> Crew, IReadOnlyList<Mission> Missions);
+    IReadOnlyList<CrewReport> Crew, IReadOnlyList<Mission> Missions)
+{
+    /// <summary>Science got out of the wreckage.</summary>
+    public double Lessons { get; init; }
+}
 
 /// <summary>An experiment and what running it here and now would bring.</summary>
 /// <param name="Blocked">Why it cannot be run, or empty.</param>
@@ -417,7 +421,14 @@ public sealed partial class Campaign
         PutAway(session);
         State.Record("maxAltitude", record.MaxAltitude); State.Record("maxSpeed", record.MaxSpeed); State.Count("flightSeconds", f.MissionSeconds); State.Count("landings", record.Landings.Count);
         if (preview.Outcome == FlightOutcome.Recovered) State.Count("recoveries");
-        if (preview.Outcome == FlightOutcome.Destroyed) State.Count("vesselsLost");
+        double lessons = 0;
+        if (preview.Outcome == FlightOutcome.Destroyed)
+        {
+            // Somebody who is learning to fly by crashing should still be getting somewhere.
+            if (record.Completed.Count == 0) lessons = Content.Rules.WreckScience * Math.Pow(Content.Rules.WreckRepeat, State.Statistics.GetValueOrDefault("vesselsLost"));
+            if (lessons < .1) lessons = 0; else AddScience(lessons);
+            State.Count("vesselsLost");
+        }
         var entry = new FlightLogEntry(record.Vessel, record.LaunchedAt, State.TimeSeconds, preview.Outcome, at, record.Crew, record.Cost, preview.Refund, science + record.ScienceSent, record.MaxAltitude, record.MaxSpeed, record.Completed.ToArray());
         State.Log.Add(entry);
         var context = f.Context(new("flightEnded", char.ToLowerInvariant(preview.Outcome.ToString()[0]) + preview.Outcome.ToString()[1..], preview.Fraction, at));
@@ -425,7 +436,7 @@ public sealed partial class Campaign
         Trigger("flightEnded", context); CatchUp();
         DealContracts(); Settle();
         if (CanRequestRelief) Trigger("fundsLow", TriggerContext.About("", State.Funds));
-        return new(entry, preview.Refund, preview.Fraction, distance, science, crew, completed);
+        return new(entry, preview.Refund, preview.Fraction, distance, science, crew, completed) { Lessons = lessons };
     }
 
     /// <summary>The player has switched to another of our craft in the same world: its flight goes on, the other one waits.</summary>

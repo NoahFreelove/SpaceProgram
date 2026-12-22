@@ -45,7 +45,8 @@ public sealed partial class Campaign
             if (Content.Headlines.TryGetValue(e.Id, out var text)) Notice(new(NoticeKind.Events, text, 0, e.Id));
             news.Add(("worldEvent", e.Id));
         }
-        foreach (string gone in Content.BodyNames.Where(n => !bodies.Contains(n) && State.Flag("lost." + n) != "true").ToArray()) { Lose(gone); news.Add(("bodyLost", gone)); }
+        // What was lost comes first: the last event of a set is usually somebody saying that it is over.
+        foreach (string gone in Content.BodyNames.Where(n => !bodies.Contains(n) && State.Flag("lost." + n) != "true").ToArray()) { Lose(gone); news.Insert(0, ("bodyLost", gone)); }
         Find(bodies); foreach (string set in CloseEventSets(events)) news.Add(("eventsOver", set));
         if (news.Count > 0) Changed();
         foreach (var (trigger, subject) in news) Trigger(trigger, TriggerContext.About(subject));

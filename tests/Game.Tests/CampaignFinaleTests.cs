@@ -31,10 +31,10 @@ public sealed class CampaignFinaleTests(ITestOutputHelper output)
     }
 
     /// <summary>The world has to have been flown in once: a career starts with its first launch.</summary>
-    private void Decide(string choice)
+    private void Decide(string choice, string roof = "keep-it")
     {
         _c.EndFlight(_c.BeginFlight(new(_c.Content.Parts.Catalog.Build(Content.Get<CraftDesign>("crafts", "firefly")), "Weathercock")));
-        _c.Played("somewhere-to-put-the-kettle", "first-sight"); Say(); _c.Choose("the-last-window", choice); _c.Choose("the-roof", "keep-it"); Say();
+        _c.Played("somewhere-to-put-the-kettle", "first-sight"); Say(); _c.Choose("the-last-window", choice); _c.Choose("the-roof", roof); Say();
         Assert.Contains(_c.State.Flags.Keys, k => k == "found.Visitor");
     }
 
@@ -54,6 +54,32 @@ public sealed class CampaignFinaleTests(ITestOutputHelper output)
         _c.AdvanceTime((845 - Today) * Day); Say(); output.WriteLine($"-- the day after, {_watch.Elapsed.TotalSeconds:0.0} s"); Assert.Contains("closest-approach", _c.State.Completed.Keys); Assert.Equal(!luna, _c.State.Flags.ContainsKey("lost.Luna"));
         var pad = Launch("firefly", "Fence", out var flight); Assert.Equal(luna, flight.System.Bodies.Any(b => b.Name == "Luna")); Assert.Equal(luna ? 0 : 1, flight.Bodies.DebrisFields.Count); Done(pad, flight);
         var text = _c.Compose("epilogue").Paragraphs.Select(p => p.Text).ToArray(); foreach (string p in text) output.WriteLine("  | " + p); return text;
+    }
+
+    /// <summary>On paper, as the economy tests do it: what is asked here is what the day and the epilogue make of it.</summary>
+    [Fact]
+    public void AMetrePerSecondThatComesLateLeavesHerLimping()
+    {
+        Decide("push-luna"); foreach (string id in new[] { "the-heel", "one-arm" }) { _c.AdvanceTime(Math.Max(0, 41 - Today) * Day); Fulfil(id); }
+        _c.AdvanceTime((715 - Today) * Day); Fulfil("one-metre-per-second"); Assert.Equal("late", _c.State.Flag("push"));
+        var text = Epilogue(luna: true); Assert.Contains(text, p => p.Contains("she is limping", StringComparison.Ordinal)); Assert.Contains(text, p => p.StartsWith("Item: one hut, written off.", StringComparison.Ordinal));
+    }
+
+    private void Fulfil(string mission) { _c.Accept(mission); var flight = _c.BeginFlight(new(CampaignWorld.Stock("firefly"), _c.UnusedName("Paper"))); _c.MarkFulfilled(mission); _c.EndFlight(flight); Assert.Contains(mission, _c.State.Completed.Keys); }
+
+    [Fact]
+    public void TheRentIsDueEveryMonthAndNobodyCanStopPayingIt()
+    {
+        double funds = _c.State.Funds; Decide("empty-the-hut", "sell-it"); Assert.InRange(_c.State.Funds, funds + 85000, funds + 90000);
+        double rent = _c.Facilities.Single(f => f.Definition.Id == "the-rent").Definition.Upkeep; Assert.True(rent > 0); Assert.Equal(rent, _c.MonthlyUpkeep); Assert.Throws<InvalidOperationException>(() => _c.CloseFacility("the-rent"));
+        // It takes what there is and never puts the account in the red.
+        _c.State.Funds = 0; _c.State.Reputation = 0; _c.State.QuietMonths = 99; _c.AdvanceTime(_c.Content.Rules.MonthDays * Day * 3); Assert.Equal(0, _c.State.Funds); Assert.True(_c.State.Facilities["the-rent"]);
+    }
+
+    [Fact]
+    public void AnswersThatNeverArriveAreAnswersToo()
+    {
+        Decide("push-luna"); var text = Epilogue(luna: false); Assert.Contains(text, p => p.StartsWith("Item: one scheme to move the moon.", StringComparison.Ordinal)); Assert.Contains("still-a-direction", _c.State.Active.Keys.Concat(_c.AvailableMissions.Select(m => m.Id)));
     }
 
     [Fact]

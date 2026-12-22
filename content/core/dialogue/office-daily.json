@@ -133,5 +133,70 @@
       "They have been, and they have taken what we did not spend. I was once the man with the bag. I should like to apologise to a number of people." ] },
   { "id": "year-spent", "on": "yearEnd", "when": { "max": { "magnitude": 3999 } }, "priority": 2, "speaker": "pemberton-ash", "say": [
       "The Treasury came for its change this morning, and there was none. I gave them tea instead. I have seldom been prouder of a ledger.",
-      "Year end. They looked in the account, and then they looked at me, and I looked out of the window at what we had spent it on." ] }
+      "Year end. They looked in the account, and then they looked at me, and I looked out of the window at what we had spent it on." ] },
+  { "id": "wreck-1", "on": "flightEnded", "when": { "subject": "destroyed", "crewed": false }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "varga", "text": "I have laid it out on the workshop floor in the order that it came apart. It is very educational. I have learned three things, and one of them is my fault." } ] },
+  { "id": "wreck-2", "on": "flightEnded", "when": { "subject": "destroyed", "crewed": false }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "varga", "text": "I found the tank in a tree. Do you know what was still in it? Propellant! When there is some left at the end, spend it on going slower." } ] },
+  { "id": "wreck-3", "on": "flightEnded", "when": { "subject": "destroyed", "crewed": false }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "okafor", "text": "A farmer has returned a piece of it, with a note." },
+      { "speaker": "varga", "text": "What does it say?" },
+      { "speaker": "okafor", "text": "'Yours.'" } ] },
+  { "id": "wreck-4", "on": "flightEnded", "when": { "subject": "destroyed", "crewed": false }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "rendell", "text": "Watched the film. Pulls too hard. Everyone does." },
+      { "speaker": "varga", "text": "So what do they do?" },
+      { "speaker": "rendell", "text": "Small taps. Wait. Small taps." } ] },
+  { "id": "wreck-5", "on": "flightEnded", "when": { "subject": "destroyed", "crewed": false }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "varga", "text": "If it falls over on the way up, it wants fins at the bottom, or a slower turn. If it falls over on the way down, it wants to be shorter. In the end they all want to be shorter." } ] },
+  { "id": "wreck-6", "on": "flightEnded", "when": { "subject": "destroyed", "crewed": false }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "pemberton-ash", "text": "I asked Mr. Varga what we had learned from it, and he said 'humility'. I have entered it under science." } ] },
+  { "id": "wreck-7", "on": "flightEnded", "when": { "subject": "destroyed", "crewed": false }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "halloran", "text": "I know it isn't a good day. But it went right past the telescope when it, um, when it stopped, and the spectrum's gorgeous. There's barium in your paint." },
+      { "speaker": "varga", "text": "There is barium in my paint?" },
+      { "speaker": "halloran", "text": "Not any more." } ] },
+  { "id": "wreck-8", "on": "flightEnded", "when": { "subject": "destroyed", "crewed": false }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "okafor", "text": "When Rendell joined the mail service they had lost eleven aircraft over the Sorrow Range. She has the list. I mention it because the letters come on time now. Go again when you are ready." } ] },
+  { "id": "corridor-1", "on": "flightEnded", "when": { "min": { "flights": 3 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "varga", "text": "The tuba player started today. I gave him a spanner." },
+      { "speaker": "okafor", "text": "Is he any good?" },
+      { "speaker": "varga", "text": "No. But when something is wrong he hums, and it is always the right note." } ] },
+  { "id": "corridor-2", "on": "flightEnded", "when": { "min": { "flights": 5 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "pemberton-ash", "text": "I have costed the east fence by the metre, by the year and by the launch. By the launch it is cheaper than the biscuits." },
+      { "speaker": "okafor", "text": "Then we shall go on burning it." } ] },
+  { "id": "corridor-3", "on": "flightEnded", "when": { "missions": ["somebody-in-it"], "min": { "flights": 7 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "halloran", "text": "Does anybody else's office hum?" },
+      { "speaker": "varga", "text": "That is the boiler." },
+      { "speaker": "halloran", "text": "It's nearly a G." },
+      { "speaker": "varga", "text": "It is exactly a G. I was not going to say anything." } ] },
+  { "id": "corridor-4", "on": "flightEnded", "when": { "min": { "flights": 7 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "rendell", "text": "Goat on the crawlerway." },
+      { "speaker": "okafor", "text": "Move it along, please." },
+      { "speaker": "rendell", "text": "It's moving me along." } ] },
+  { "id": "corridor-5", "on": "flightEnded", "when": { "min": { "flights": 10 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "pemberton-ash", "text": "Miss Okafor, there is an item here for spare chalk." },
+      { "speaker": "okafor", "text": "That is correct." },
+      { "speaker": "pemberton-ash", "text": "It is eleven years of chalk." },
+      { "speaker": "okafor", "text": "I intend to be here." } ] },
+  { "id": "corridor-6", "on": "flightEnded", "when": { "min": { "flights": 13 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "varga", "text": "My mother has seen us in the newspaper. She says that the boilers have become very tall." },
+      { "speaker": "okafor", "text": "What did you tell her?" },
+      { "speaker": "varga", "text": "That it is the fashion." } ] },
+  { "id": "corridor-7", "on": "flightEnded", "when": { "missions": ["somebody-in-it"], "min": { "flights": 16 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "okafor", "text": "Gerald has been retired from flying. He has the chair by the door." },
+      { "speaker": "rendell", "text": "Good man." },
+      { "speaker": "okafor", "text": "He is sand, Cass." },
+      { "speaker": "rendell", "text": "Said what I said." } ] },
+  { "id": "corridor-8", "on": "flightEnded", "when": { "min": { "flights": 19 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "pemberton-ash", "text": "The form for closing the programme has a box marked 'reason'. It is a small box. I have been looking at it since the spring." },
+      { "speaker": "varga", "text": "Write 'no'." },
+      { "speaker": "pemberton-ash", "text": "It asks for at least ten words, Mr. Varga." } ] },
+  { "id": "corridor-9", "on": "flightEnded", "when": { "missions": ["first-light"], "min": { "flights": 23 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "halloran", "text": "Somebody's cleaned my telescope. The whole mirror. That takes a day." },
+      { "speaker": "varga", "text": "I was passing." },
+      { "speaker": "halloran", "text": "It's on the roof, Tomasz." },
+      { "speaker": "varga", "text": "I was passing with a ladder." } ] },
+  { "id": "corridor-10", "on": "flightEnded", "when": { "min": { "flights": 27 } }, "priority": 2, "once": true, "exchange": [
+      { "speaker": "okafor", "text": "There is a letter for you, Cass. It is from somebody you delivered to, eleven winters ago." },
+      { "speaker": "rendell", "text": "What's it say?" },
+      { "speaker": "okafor", "text": "'Thank you. It arrived.'" } ] }
 ]

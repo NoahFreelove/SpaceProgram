@@ -134,6 +134,16 @@ public sealed class CampaignOfficeTests
         var end = Assert.Single(c.Agenda, e => e.Kind == AgendaKind.YearEnd); Assert.Equal(c.State.NextGrantAt, end.AtSeconds); Assert.Equal(-50000 * rules.Reclaim, end.Amount, 6);
         double expected = c.CarryOver + (50000 + c.MonthlyGrant) * (1 - rules.Reclaim); c.AdvanceTime(month); Assert.InRange(c.State.Funds, expected - 1, expected + 1);
         c.State.Funds = c.CarryOver - 1; Assert.Equal(0, c.Reclaimed);
-        c.AdvanceTime((rules.YearMonths - 1) * month); Assert.True(c.State.Funds >= c.CarryOver - 1);
+        c.TakeLines(); c.AdvanceTime((rules.YearMonths - 1) * month); Assert.True(c.State.Funds >= c.CarryOver - 1);
+        c.State.Funds = c.CarryOver + 50000; c.State.Months = rules.YearMonths - 2; c.AdvanceTime(month); Assert.Contains(c.TakeLines(), l => l.Speaker == "pemberton-ash" && l.Text.Contains("next month", StringComparison.Ordinal) || l.Text.Contains("in a month", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EveryWreckTeachesALittleLessThanTheLast()
+    {
+        var c = CampaignWorld.New(); var rules = c.Content.Rules; c.Played("first-hop"); Assert.True(rules.WreckScience > 0); c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Descent, o.VesselName); c.State.Funds = 1e5;
+        double Lose() { var s = c.BeginFlight(new(CampaignWorld.Stock("firefly"), c.UnusedName("Brick"))); s.Tick(); c.Observe(s); double before = c.State.Science; var report = c.EndFlight(s); Assert.Equal(report.Lessons, c.State.Science - before, 9); return report.Lessons; }
+        Assert.Equal(rules.WreckScience, Lose(), 9); Assert.Equal(rules.WreckScience * rules.WreckRepeat, Lose(), 9);
+        for (int i = 0; i < 30; i++) c.State.Count("vesselsLost"); Assert.Equal(0, Lose());
     }
 }

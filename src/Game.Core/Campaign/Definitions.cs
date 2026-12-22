@@ -109,6 +109,8 @@ public sealed record PartPricing(Dictionary<string, double> PerDryKg, double Per
 /// <param name="YearMonths">Every so many grants the books are closed.</param>
 /// <param name="CarryOver">Money that may be kept past the end of the year, times the act.</param>
 /// <param name="Reclaim">Share of anything above that which goes back to the Treasury.</param>
+/// <param name="WreckScience">Science from picking through the first craft lost for nothing.</param>
+/// <param name="WreckRepeat">Share of that which each further wreck still teaches.</param>
 /// <param name="CrewSurvivalSpeed">Impact speed in m/s that a strapped-in crew survives.</param>
 /// <param name="BodyScience">Science multiplier per body.</param>
 /// <param name="CrewSeats">Seats of command parts that do not state their own, by size.</param>
@@ -118,7 +120,7 @@ public sealed record CampaignRules(string Id, string Name, string System, string
     double GrantBase = 2000, double GrantPerReputation = 8, int GrantMonths = 6, double QuietGrant = .1, double ReliefBelow = 5000, double ReliefTo = 12000, double ReliefReputation = 5,
     double CrewSurvivalSpeed = 60, double InjuryDays = 30, double RecoveryNear = .95, double RecoveryFar = .4, double DamagedRecovery = .5,
     int MaxContracts = 4, double ContractRefreshDays = 6, int MaxStrategies = 1, double AbandonReputation = 2,
-    int YearMonths = 12, double CarryOver = double.PositiveInfinity, double Reclaim = .5);
+    int YearMonths = 12, double CarryOver = double.PositiveInfinity, double Reclaim = .5, double WreckScience = 0, double WreckRepeat = .8);
 
 /// <summary>Something the story does. Which fields apply depends on <paramref name="Type"/>:
 /// <c>setFlag</c> (name, value), <c>addFunds|addScience|addReputation|advanceDays</c> (amount), <c>setAct</c> (amount),

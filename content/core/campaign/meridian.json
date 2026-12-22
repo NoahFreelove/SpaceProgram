@@ -30,6 +30,9 @@
   "reliefBelow": 5000,
   "reliefTo": 14000,
   "reliefReputation": 5,
+  // What the wreckage teaches: this for the first craft lost for nothing, and 0.8 of it for each one after.
+  "wreckScience": 5,
+  "wreckRepeat": 0.8,
   "crewSurvivalSpeed": 60,
   "injuryDays": 30,
   "recoveryNear": 0.95,
