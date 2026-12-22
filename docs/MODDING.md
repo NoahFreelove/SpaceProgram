@@ -148,6 +148,10 @@ first months of a career without showing them. If that fails, it takes back the 
 or leaves out the mod that does. Sounds and recordings are made after the menu appears, so their
 problems reach the Mods screen a moment later.
 
+If a mod makes the game fail later on, in the middle of a flight, the player is taken to a page with ways on, and a report
+is written to `~/.local/share/SpaceProgram/crash-reports`. It names the mods in use and their versions, so ask for it when
+somebody tells you that your mod broke their game.
+
 An event whose encounter cannot be calculated is given up during the flight, and the clock goes on.
 
 One gap is known: a damaged font in `assets/fonts` can still crash the game as it starts.

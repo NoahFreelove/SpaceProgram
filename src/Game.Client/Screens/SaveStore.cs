@@ -19,26 +19,66 @@ internal sealed record SaveEntry(string Path, string Title, DateTime Written, st
 /// shows, so listing never has to build a flight.</summary>
 internal sealed class SaveStore(string directory)
 {
-    internal const string QuickSave = "quicksave";
-    private sealed record Envelope(int Format, string Title, DateTime SavedUtc, string Craft, string Situation, string Clock, string Flight);
+    /// <remarks>The autosave is written by the game itself, every few minutes and when it has to stop.</remarks>
+    internal const string QuickSave = "quicksave", AutoSave = "autosave";
+    private const string Newer = "Made by a newer version of the game";
+    /// <summary>Format 2 added the mods in use; format 1 differs in nothing else and is still read.</summary>
+    private const int Shape = 2;
+    private sealed record Envelope(int Format, string Title, DateTime SavedUtc, string Craft, string Situation, string Clock, string Flight, string[]? Mods = null);
 
-    internal IReadOnlyList<SaveEntry> List() => !Directory.Exists(directory) ? [] : Directory.EnumerateFiles(directory, "*.json").Select(Describe).OrderByDescending(e => e.Written).ToArray();
+    internal IReadOnlyList<SaveEntry> List()
+    {
+        try { return !Directory.Exists(directory) ? [] : Directory.EnumerateFiles(directory, "*.json").Select(Describe).OrderByDescending(e => e.Written).ToArray(); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"{directory}: {ex.Message}"); return []; }
+    }
     /// <summary>Most recent save that can be opened.</summary>
     internal SaveEntry? Latest => List().FirstOrDefault(e => e.Problem is null);
     internal SaveEntry? Find(string file) { string path = PathOf(file); return File.Exists(path) ? Describe(path) : null; }
 
     /// <summary>Stores a flight. Without a file name a new one is derived from the title.</summary>
-    internal SaveEntry Write(FlightSession session, string title, string? file = null)
+    /// <param name="proven">Reads the flight back before anything is replaced, for when the game has reason to doubt itself.</param>
+    internal SaveEntry Write(FlightSession session, string title, string? file = null, bool proven = false)
     {
-        title = title.Trim() is { Length: > 0 } given ? given : session.Active.VesselName; file ??= Unused(title); string path = PathOf(file);
-        UserPaths.WriteAtomically(path, JsonSerializer.Serialize(new Envelope(1, title, DateTime.UtcNow, session.Active.VesselName, SituationOf(session), Calendar.For(session.System, session.World).Elapsed(session.MissionSeconds), session.Save()), GameJson.Indented)); return Describe(path);
+        var (path, text) = Compose(session, title, file, proven); Put(path, text); return Describe(path);
     }
+    internal (string Path, string Text) Compose(FlightSession session, string title, string? file = null, bool proven = false)
+    {
+        title = title.Trim() is { Length: > 0 } given ? given : session.Active.VesselName; file ??= Unused(title); string path = PathOf(file), flight = session.Save();
+        if (proven) FlightSession.Load(session.Content, flight);
+        string text = JsonSerializer.Serialize(new Envelope(Shape, title, DateTime.UtcNow, session.Active.VesselName, SituationOf(session),
+            Calendar.For(session.System, session.World).Elapsed(session.MissionSeconds), flight, Centre.CareerStore.ModsOf(session.Content)), GameJson.Indented);
+        return (path, text);
+    }
+    /// <summary>A file nobody can read is moved, not replaced: a newer version of the game may still want it.</summary>
+    internal static void Put(string path, string text) =>
+        UserPaths.WriteAtomically(path, text, () => { if (File.Exists(path) && Describe(path).Problem is { } bad) SafeFile.SetAside(path, bad == Newer ? "newer" : "unreadable"); });
 
+    /// <exception cref="InvalidDataException">The file is not a flight this game can read; the message is meant for the player.</exception>
     internal FlightSession Read(ContentDatabase content, SaveEntry entry)
     {
-        string text = File.ReadAllText(entry.Path); return FlightSession.Load(content, JsonNode.Parse(text) is JsonObject json && json["flight"] is JsonValue flight ? flight.GetValue<string>() : text);
+        string[]? mods = null;
+        try
+        {
+            string text = File.ReadAllText(entry.Path); if (JsonNode.Parse(text) is JsonObject json && json["flight"] is JsonValue flight)
+            {
+                text = flight.GetValue<string>(); mods = (json["mods"] as JsonArray)?.Select(m => (string?)m).OfType<string>().ToArray();
+            }
+            return FlightSession.Load(content, text);
+        }
+        // Whatever the file holds, it must not stop the game that reads it.
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.Error.WriteLine($"{entry.Path}: {ex}"); if (Centre.CareerStore.Missing(content, mods) is { } missing) throw new InvalidDataException($"This flight {missing}", ex);
+            throw new InvalidDataException(ex is InvalidDataException ? ex.Message : SafeFile.IsFileError(ex) ? "This file cannot be read." : ex is JsonException
+                ? "This file is damaged." : "This save could not be opened. It may need a mod that is not installed.", ex);
+        }
     }
-    internal void Delete(SaveEntry entry) => File.Delete(entry.Path);
+    /// <returns>Why it is still there, or null.</returns>
+    internal string? Delete(SaveEntry entry)
+    {
+        try { File.Delete(entry.Path); return null; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { return $"It could not be deleted, because {SafeFile.Say(ex)}."; }
+    }
 
     private static SaveEntry Describe(string path)
     {
@@ -46,18 +86,20 @@ internal sealed class SaveStore(string directory)
         try
         {
             string text = File.ReadAllText(path); if (JsonNode.Parse(text) is not JsonObject json) return new(path, name, written, "", "", "", "Not a save file");
+            if ((int?)json["format"] > Shape) return new(path, (string?)json["title"] ?? name, written, "", "", "", Newer);
             // Saves from before the browser existed are the bare simulation state.
             if (json["flight"] is null) return json["simulation"] is null ? new(path, name, written, "", "", "", "Not a save file") : new(path, name, written, "", "Older save", "");
-            var e = json.Deserialize<Envelope>(GameJson.Options)!; return e.Format == 1 ? new(path, e.Title, e.SavedUtc, e.Craft, e.Situation, e.Clock) : new(path, e.Title, e.SavedUtc, "", "", "", "Made by a newer version of the game");
+            var e = json.Deserialize<Envelope>(GameJson.Options)!; return new(path, e.Title ?? name, e.SavedUtc, e.Craft ?? "", e.Situation ?? "", e.Clock ?? "");
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException) { return new(path, name, written, "", "", "", "This file is damaged"); }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { return new(path, name, written, "", "", "", "This file cannot be read"); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return new(path, name, written, "", "", "", "This file is damaged"); }
     }
 
     private string PathOf(string file) => Path.Combine(directory, file + ".json");
     private string Unused(string title)
     {
         var slug = new StringBuilder(); foreach (char c in title.ToLowerInvariant()) if (char.IsAsciiLetterOrDigit(c)) slug.Append(c); else if (slug.Length > 0 && slug[^1] != '-') slug.Append('-');
-        string stem = slug.ToString().Trim('-') is { Length: > 0 } text ? text[..Math.Min(text.Length, 48)] : "flight"; if (stem == QuickSave) stem += "-1"; string file = stem; for (int i = 2; File.Exists(PathOf(file)); i++) file = $"{stem}-{i}"; return file;
+        string stem = slug.ToString().Trim('-') is { Length: > 0 } text ? text[..Math.Min(text.Length, 48)] : "flight"; if (stem is QuickSave or AutoSave) stem += "-1"; string file = stem; for (int i = 2; File.Exists(PathOf(file)); i++) file = $"{stem}-{i}"; return file;
     }
 
     /// <summary>One line on where a craft is and what it is doing.</summary>

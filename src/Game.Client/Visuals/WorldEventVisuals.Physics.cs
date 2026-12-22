@@ -42,6 +42,14 @@ internal static class EventPhysics
     /// <summary>Largest radius of the fireball: Glasstone's scaling, stretched for ground bursts far beyond bomb size.</summary>
     internal static double FireballRadius(double energy) => Math.Min(14000, 55 * Math.Pow(energy / KilotonJoules, .4));
 
+    /// <summary>Light given off by an explosion in air, 1 at the height of its second, long pulse. The first, a tenth of a second long, is choked by the
+    /// shock front it drives; as the front thins the heat behind it shows, swelling for seconds. Glasstone's scaling for both.</summary>
+    internal static double ThermalPulse(double energy, double seconds)
+    {
+        if (seconds < 0) return 0; double peak = BrightestAt(energy), x = seconds / peak; return 3 * Math.Exp(-x / .05) + 2 * x * x / (1 + x * x * x * x);
+    }
+    internal static double BrightestAt(double energy) => Math.Clamp(.0417 * Math.Pow(energy / KilotonJoules, .44), .2, 6);
+
     /// <summary>Height at which the cloud stops rising. The thin upper air limits even the largest.</summary>
     internal static double CloudTop(double energy) => Math.Min(45000, 1900 * Math.Pow(energy / KilotonJoules, .25));
 

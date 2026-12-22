@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Core;
 using Game.Client.Screens;
+using Game.Client.Screens.Centre;
 using Game.Core.Content;
 using Game.Core.Flight;
 
@@ -61,6 +62,17 @@ internal static partial class CaptureScenes
             return new ModsOverlay(s, PlayableContent.Load([System.IO.Path.GetDirectoryName(s.Content.Packs[^1].Directory)!], GameRules.Create(), [mods[^1]]));
         }));
         yield return new("mods-left-out", s => Over(s, (_, _) => new LeftOutOverlay(s, true)));
+        // What a player sees after something has gone wrong; --drill makes it happen for real.
+        yield return new("trouble", s => new TroubleScreen(s,
+            new("you were flying", "/home/player/.local/share/SpaceProgram/crash-reports/2026-12-22-173140-InvalidOperationException.txt", default, false, false),
+            [new("Go on from the last save", "Today, 17:30 · Kestrel 4 is flying", () => null, "a"),
+                new("Back to the space centre, before the launch", "Today, 17:12 · Up Is a Direction", () => null, "b"),
+                new("Title screen", "Start from the menu", () => null), new("Quit", "Close the game", () => null)], way => way.Go()));
+        yield return new("cut-short", s => Over(s, (_, _) => new CutShortOverlay("")));
+        yield return new("cut-short-told", s => Over(s, (_, _) => new CutShortOverlay(string.Join('\n', StartProblem.LostGraphics(
+            "/home/player/.local/share/SpaceProgram/crash-reports/2026-12-22-174216-InvalidOperationException.txt", true) is var p ? [p.Title + ".", p.Text]
+                : []))));
+        yield return new("earlier-saves", s => Over(s, (_, _) => { var store = SampleCareers(s); return new EarlierSavesOverlay(store, store.Latest!); }));
         yield return new("credits", s => Over(s, (_, _) => new CreditsOverlay(s.Content)));
         yield return new("sandbox", s => Over(s, (_, _) => new SandboxOverlay()));
         foreach (var page in Enum.GetValues<SettingsOverlay.Page>())

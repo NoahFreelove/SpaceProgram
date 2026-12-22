@@ -47,19 +47,21 @@ internal static partial class PartModels
         const int rows = 10;
         for (int g = 0; g < gores; g++)
         {
-            double a0 = Math.PI * 2 * g / gores, a1 = Math.PI * 2 * (g + 1) / gores, mid = (a0 + a1) / 2;
-            for (int i = 1; i < rows; i++)
+            double from = Math.PI * 2 * g / gores, wide = Math.PI * 2 / gores;
+            // Each gore billows between its seams and arches at the hem, where only the seams are held; a vent stays open at the crown.
+            Vector3 Cloth(double across, double t)
             {
-                if (drogue && i % 3 == 0) continue; // ribbon drogues let air through slots
-                var cloth = kit[drogue ? i < 4 ? Finishes.Red : Finishes.White : g % 4 < 2 ? Finishes.Orange : Finishes.White];
-                double t0 = i / (double)rows, t1 = (i + 1) / (double)rows;
-                // Each gore billows between its seams; a vent stays open at the crown.
-                double Bulge(double t) => 1 + .055 * Math.Sin(t * Math.PI * .5);
-                Vector3 a = Polar(Radius(t1), Rise(t1), a0), b = Polar(Radius(t1) * Bulge(t1), Rise(t1) + canopy * .015, mid), c = Polar(Radius(t1), Rise(t1), a1);
-                Vector3 e = Polar(Radius(t0), Rise(t0), a0), f = Polar(Radius(t0) * Bulge(t0), Rise(t0) + canopy * .015, mid), k = Polar(Radius(t0), Rise(t0), a1);
-                cloth.Quad(a, e, f, b); cloth.Quad(b, f, k, c); cloth.Quad(b, f, e, a); cloth.Quad(c, k, f, b);
+                double free = 4 * across * (1 - across), taut = Math.Sin(t * Math.PI * .5);
+                return Polar(Radius(t) * (1 + .075 * taut * free), Rise(t) + canopy * free * (.015 + .055 * Math.Pow(t, 7)), from + wide * across);
             }
-            kit[Finishes.Rubber].Rod(V(0, 0, 0), Polar(Radius(1), Rise(1), a0), canopy * .0016, 3);
+            if (drogue)
+            {
+                // Ribbons, with slots between that let air through.
+                for (int i = 1; i < rows; i++)
+                    if (i % 3 != 0) { double t0 = i / (double)rows; kit[i < 4 ? Finishes.RedCloth : Finishes.WhiteCloth].Sheet((s, v) => Cloth(s, t0 + v / rows), 4, 2); }
+            }
+            else kit[g % 4 < 2 ? Finishes.OrangeCloth : Finishes.WhiteCloth].Sheet((s, v) => Cloth(s, .07 + .93 * v), 6, 18);
+            kit[Finishes.Rubber].Rod(V(0, 0, 0), Polar(Radius(1), Rise(1), from), canopy * .0016, 3);
         }
         kit.Node = 0;
     }

@@ -48,6 +48,7 @@ internal sealed class GpuTexture : IDisposable
 internal sealed class RenderTarget : IDisposable
 {
     private readonly GL _gl;
+    private uint _colorOnly;
     internal uint Handle { get; }
     internal GpuTexture? Color { get; }
     internal GpuTexture? Second { get; }
@@ -71,5 +72,11 @@ internal sealed class RenderTarget : IDisposable
         if (status != GLEnum.FramebufferComplete) throw new InvalidOperationException($"Framebuffer {width}x{height} {color} {depth} x{samples}: {status}.");
     }
     internal void Bind() { _gl.BindFramebuffer(FramebufferTarget.Framebuffer, Handle); _gl.Viewport(0, 0, (uint)Width, (uint)Height); }
-    public void Dispose() { _gl.DeleteFramebuffer(Handle); Color?.Dispose(); Second?.Dispose(); Depth?.Dispose(); }
+    /// <summary>Binds the colour alone, so that a shader may read the depth while drawing.</summary>
+    internal void BindColor()
+    {
+        if (_colorOnly == 0) { _gl.CreateFramebuffers(1, out _colorOnly); _gl.NamedFramebufferTexture(_colorOnly, FramebufferAttachment.ColorAttachment0, Color!.Handle, 0); }
+        _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _colorOnly); _gl.Viewport(0, 0, (uint)Width, (uint)Height);
+    }
+    public void Dispose() { _gl.DeleteFramebuffer(Handle); if (_colorOnly != 0) _gl.DeleteFramebuffer(_colorOnly); Color?.Dispose(); Second?.Dispose(); Depth?.Dispose(); }
 }

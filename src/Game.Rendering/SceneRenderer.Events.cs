@@ -102,7 +102,7 @@ public sealed partial class SceneRenderer
 
     private void RenderEventsSolid() => RenderRocks();
     private void RenderEventsOnGround() => RenderGroundMarks();
-    private void RenderEventsInAir() { RenderBursts(); RenderTrails(); }
+    private void RenderEventsInAir() { RenderFlashes(); RenderBursts(); RenderTrails(); }
 
     /// <summary>Everything between the camera's own surroundings and the body about to be drawn; null once all bodies are done.</summary>
     private void RenderEventsBehind(BodyFrame? next) => RenderDarkMasses(next?.Distance ?? 0);

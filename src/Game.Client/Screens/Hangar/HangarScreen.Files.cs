@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Game.Client.Ui;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
@@ -60,7 +62,7 @@ internal sealed partial class HangarScreen
     private void Write(Action? then)
     {
         try { _file = Library.Save(Design); _saved = Design; _toasts.Add($"{Design.Name} saved", Theme.Good); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _toasts.Add($"Could not save: {ex.Message}", Theme.Danger, 8); return; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { _toasts.Add($"Could not save, because {SafeFile.Say(ex)}", Theme.Danger, 8); return; }
         then?.Invoke();
     }
 
@@ -78,8 +80,23 @@ internal sealed partial class HangarScreen
         try { Library.SaveDraft(Request.Workspace, Work); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _toasts.Add($"Your work cannot be kept: {ex.Message}", Theme.Danger, 8);
+            _toasts.Add($"Your work cannot be kept, because {SafeFile.Say(ex)}", Theme.Danger, 8);
         }
+    }
+
+    public string Called => "you were in the hangar";
+    public string Details => $"{Design.Parts.Count} parts on the floor{(Bench.Held is null ? "" : ", one in hand")}{(Overlays.Top is { } top ? $", {top.GetType().Name}" : "")}";
+    public Kept Keep(bool proven) { WriteDraft(); return new(Design.Parts.Count > 0, null); }
+    /// <summary>The craft on the floor may be what the hangar cannot cope with, and it would be there again the next time.</summary>
+    public IEnumerable<WayOn> WaysOn()
+    {
+        foreach (var way in Request.WaysOn?.Invoke() ?? [new WayOn("Back into the hangar", "With the craft as it was last kept", () => Again(false), "hangar")]) yield return way;
+        yield return new("Go on with an empty hangar", "The craft is put aside as a file in the crafts folder", () => Again(true));
+    }
+    private string? Again(bool empty)
+    {
+        if (empty) Library.PutDraftAside(Request.Workspace);
+        if (Request.WaysOn?.Invoke().FirstOrDefault() is { } way) return way.Go(); GameFlow.Hangar(_services); return null;
     }
 
     // ---- the way out -------------------------------------------------------------

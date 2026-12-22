@@ -8,6 +8,7 @@ using Game.Client;
 using Game.Client.Capture;
 using Game.Client.Flight;
 using Game.Client.Ui;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Silk.NET.Input;
 using Xunit;
@@ -87,6 +88,15 @@ public class InterfaceTests
     public void CaptureHelperTurnsTheCraftWhereItSays()
     {
         var flight = TestWorld.Flight(LaunchKind.Orbit); CaptureScenes.Turn(flight, 40, 25, 0); flight.Tick(); Assert.Equal(40, flight.Telemetry.HeadingDegrees, 1); Assert.Equal(25, flight.Telemetry.PitchDegrees, 1);
+    }
+
+    [Fact]
+    public void TheReadmeNamesTheKeysTheGameUses()
+    {
+        string readme = System.IO.File.ReadAllText(System.IO.Path.Combine(ContentDatabase.FindShippedContent(), "..", "README.md"));
+        string table = readme[readme.IndexOf("| Keys |", StringComparison.Ordinal)..readme.IndexOf("Everything can be changed", StringComparison.Ordinal)];
+        Assert.Equal(KeyMap.Actions.Where(a => !a.Hangar).Select(a => KeyMap.NameOf(a.Default)).Order(StringComparer.Ordinal),
+            System.Text.RegularExpressions.Regex.Matches(table, "`([^`]+)`").Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal));
     }
 
     [Theory, InlineData("Ines Okafor", "IO"), InlineData("Dr. Ana-Maria Voss", "AM"), InlineData("KESTREL", "K")]

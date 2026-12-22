@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Game.Core.Vehicles;
 using Game.Craft;
 
@@ -25,6 +26,9 @@ internal sealed record HangarRequest
     internal Action? Leave { get; init; }
     /// <summary>Name of that place, for the menu.</summary>
     internal string LeaveLabel { get; init; } = "Quit to title";
+
+    /// <summary>Ways to carry on when the hangar fails. Null offers the sandbox's own.</summary>
+    internal Func<IEnumerable<WayOn>>? WaysOn { get; init; }
 
     internal double CostOf(CraftStats? craft) => craft is null ? 0 : Price?.Invoke(craft) ?? craft.Cost;
     internal (bool Available, string? Why) Allows(PartDefinition part) => Availability?.Invoke(part) ?? (true, null);

@@ -204,6 +204,29 @@ public sealed class LandscapeTests
 
     // ---- short pieces of GPU work ---------------------------------------
 
+    [Fact]
+    public void InstancesShareADrawOnlyWhileTheyCoverLittle()
+    {
+        var random = new Random(5); var pixels = Enumerable.Range(0, 400).Select(_ => (float)(random.NextDouble() < .1 ? 900 : random.NextDouble() * 90)).ToArray(); int draws = 0;
+        for (int first = 0; first < pixels.Length; draws++)
+        {
+            int next = SceneRenderer.Together(pixels, first, 500); float covered = pixels[first..next].Sum(); Assert.True(next > first); Assert.True(covered <= 500 || next == first + 1);
+            Assert.True(next == pixels.Length || covered + pixels[next] > 500, "a draw could have held more"); first = next;
+        }
+        Assert.InRange(draws, 40, 200);
+    }
+
+    /// <summary>In vacuum the volume that was marched grew with the square of a length at which nothing had been visible for a long time.</summary>
+    [Fact]
+    public void APlumeIsMarchedNoFartherThanItShines()
+    {
+        Assert.Equal(60, SceneRenderer.PlumeReach(40, 0, 6), 3); Assert.InRange(SceneRenderer.PlumeReach(40, 1, 6), 48, 80);
+        foreach (float open in new[] { 0, .2f, .5f, .8f, 1 }) foreach (float burning in new[] { 4f, 14, 40, 60 })
+        {
+            float dim = SceneRenderer.PlumeReach(burning, open, .5f), bright = SceneRenderer.PlumeReach(burning, open, 8); Assert.InRange(dim, burning, bright); Assert.True(bright <= burning * (1.5f + 2.6f * open) + .001f);
+        }
+    }
+
     [Theory]
     [InlineData(RenderQuality.Low), InlineData(RenderQuality.Medium), InlineData(RenderQuality.High)]
     public void NoPartOfAScreenPassExceedsItsLimit(RenderQuality quality)

@@ -46,7 +46,12 @@ internal sealed class SettingsOverlay(GameServices services) : Overlay
         {
             case Page.Sound:
                 Volume("Overall", "", s.MasterVolume, v => s.MasterVolume = v); Volume("Music", "", s.MusicVolume, v => s.MusicVolume = v); Volume("Effects", "Engines, staging and wind", s.EffectsVolume, v => s.EffectsVolume = v); Volume("Voices", "Radio and mission control", s.VoiceVolume, v => s.VoiceVolume = v);
-                Volume("Interface", "Clicks, confirmations and notices", s.UiVolume, v => s.UiVolume = v); break;
+                Volume("Interface", "Clicks, confirmations and notices", s.UiVolume, v => s.UiVolume = v);
+                canvas.Text(Fonts.Small, new(min.X, y + 4),
+                    services.Audio.Broken ? $"{services.Audio.State}. The game goes on without; start it again to try once more."
+                    : $"Device: {services.Audio.State}",
+                    Theme.Color(services.Audio.Broken ? Theme.Warning : Theme.Dim));
+                break;
             case Page.Display:
                 Row("Interface size", "Text and instruments; the picture is unaffected", () => { int now = Nearest(s.UiScale), next = Kit.Segmented("scale", ScaleNames, now, control); if (next != now) s.UiScale = Scales[next]; });
                 Row("Graphics quality", services.Renderer.DeviceName, () => { var picked = (GraphicsQuality)Kit.Segmented("quality", Qualities, (int)s.Graphics, control); if (picked != s.Graphics) { s.Graphics = picked; services.App.ApplyDisplay(); } });
@@ -54,6 +59,7 @@ internal sealed class SettingsOverlay(GameServices services) : Overlay
             case Page.Flight:
                 Row("Camera speed", "How far the view turns as you drag", () => { float v = s.CameraSensitivity; if (Kit.Slider("camera", ref v, .2f, 3, control, x => $"{x:0.0}×", .1f)) s.CameraSensitivity = v; }); Switch("Invert vertical camera", "", s.InvertCameraY, v => s.InvertCameraY = v);
                 Row("Camera shake", "When something large strikes nearby; zero keeps the picture still", () => { float v = s.CameraShake; if (Kit.Slider("shake", ref v, 0, 1, control, x => $"{x * 100:0}%")) s.CameraShake = v; });
+                Row("Bright flashes", "Turn down if sudden light is hard on your eyes", () => { float v = s.BrightFlashes; if (Kit.Slider("flashes", ref v, 0, 1, control, x => $"{x * 100:0}%")) s.BrightFlashes = v; });
                 Switch("Flight coaching", "Short hints that appear until you have done what they teach", s.ShowHints, v => s.ShowHints = v);
                 Row("Start coaching over", s.LearnedHints.Count == 0 ? "No hints learned yet" : $"{s.LearnedHints.Count} learned so far", () => { ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(control - 100, 0)); if (Kit.Button("Reset", new(100, 32), enabled: s.LearnedHints.Count > 0)) s.LearnedHints.Clear(); }); break;
         }

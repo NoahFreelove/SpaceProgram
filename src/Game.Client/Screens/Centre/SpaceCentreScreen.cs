@@ -29,6 +29,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
     internal CentreScene Scene => _scene;
     internal double Clock { get; private set; }
     internal Place? Inside => _room?.Place;
+    internal Page? Chapter => _chapter;
     internal bool Opening => _opening || _chapter is not null;
     /// <summary>Seconds at the career's clock while time is being skipped, otherwise null.</summary>
     internal bool Waiting => _wait is not null;
@@ -41,8 +42,14 @@ internal sealed partial class SpaceCentreScreen : IScreen
         Speech.Began += line => { if (_opening && StageOf(line.Speaker) is { } place) _scene.Visit(place); };
         if (career.IsNew("opening")) Begin();
         else { if (report is not null) Arrive(report); Tell(); }
-        if (career.SaveProblem is { } problem) _toasts.Add(problem, Theme.Danger, 8);
     }
+
+    public string Called => "you were at the space centre";
+    public string Details => $"career, act {Career.State.Act}, {Career.Day(Career.State.TimeSeconds)}, {(_room is { } room ? $"in {room.Place}" : "outside")}{(Overlays.Top is { } top ? $", {top.GetType().Name}" : "")}";
+    public Kept Keep(bool proven) => Career.Keep(proven);
+    public IEnumerable<WayOn> WaysOn() => CareerFlow.WaysOn(Services, Career);
+
+    private int _failedSaves;
 
     // ---- telling the story ----------------------------------------------
 
@@ -66,7 +73,10 @@ internal sealed partial class SpaceCentreScreen : IScreen
     {
         string act = $"act-{Career.State.Act}"; var texts = Career.Campaign.Content.Texts;
         if (Career.State.Flags.ContainsKey("epilogue") && Career.IsNew("epilogue") && texts.ContainsKey("epilogue"))
-            Show("epilogue", "Some time later");
+        {
+            Career.MarkSeen("epilogue"); Career.Save(); _scene.Settle();
+            Open(new Epilogue(Services, Career, _scene, Career.Campaign.Compose("epilogue"), () => { _scene.Return(); _cinema = 1; }));
+        }
         else if (Career.IsNew(act) && texts.ContainsKey(act)) Show(act, Career.Day(Career.State.TimeSeconds));
         void Show(string id, string kicker) { Career.MarkSeen(id); Career.Save(); Open(new Chapter(Career.Campaign.Compose(id), kicker, () => { })); }
     }
@@ -122,7 +132,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
     internal bool Do(string what, Action action)
     {
         if (Career.Do(what, action) is { } refused) { Services.Audio.PlayUi(UiSound.Error); _toasts.Add(refused, Theme.Warning, 6); return false; }
-        if (Career.SaveProblem is { } problem) _toasts.Add(problem, Theme.Danger, 8); Tell(); return true;
+        Tell(); return true;
     }
 
     // ---- going places ---------------------------------------------------
@@ -192,6 +202,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
 
     public void Update(double seconds)
     {
+        if (Career.FailedSaves != _failedSaves && Career.SaveProblem is { } problem) _toasts.Add(problem, Theme.Danger, 10); _failedSaves = Career.FailedSaves;
         Clock += seconds; PassTime(seconds); _scene.Update(seconds); _chapter?.Update(seconds, Services);
         Speech.Update(seconds); _room?.Update(seconds);
         if (_chapter is { Finished: true })
@@ -202,19 +213,22 @@ internal sealed partial class SpaceCentreScreen : IScreen
         float step = (float)seconds; _cinema = Approach(_cinema, _opening ? 1 : 0, step * 1.8f);
         _shade = Approach(_shade, _room is not null ? 1 : 0, step * 2.4f);
         _entered = Math.Min(1, _entered + step * 3);
-        Services.Audio.SetMood(_chapter is not null ? "meridian" : _room?.Mood ?? "meridian", _room is null ? .35 : .25);
+        Services.Audio.SetMood(_chapter is not null ? "meridian" : _room?.Mood ?? "meridian", _chapter?.HasScene == true ? .55 : _room is null ? .35 : .25);
         _funds.Update(Career.State.Funds, seconds); _science.Update(Career.State.Science, seconds);
         _reputation.Update(Career.State.Reputation, seconds);
     }
     private static float Approach(float value, float target, float step) =>
         value < target ? Math.Min(target, value + step) : Math.Max(target, value - step);
 
-    public void Render(double alpha) { if (_room is { HasScene: true } own && _shade > .5f) own.DrawScene(0); else _scene.Draw(); }
+    public void Render(double alpha)
+    {
+        if (_chapter is { HasScene: true }) _chapter.DrawScene(); else if (_room is { HasScene: true } own && _shade > .5f) own.DrawScene(0); else _scene.Draw();
+    }
 
     public void KeyDown(Key key)
     {
         if (Overlays.KeyDown(key)) return;
-        if (_chapter is not null) { if (key is Key.Space or Key.Enter or Key.KeypadEnter or Key.Escape) _chapter.Next(); return; }
+        if (_chapter is not null) { if (key is Key.Escape) _chapter.Skip(); else if (key is Key.Space or Key.Enter or Key.KeypadEnter) _chapter.Next(); return; }
         if (key is Key.Space && Speech.Current is not null) { Speech.Next(); return; }
         if (_opening) { if (key is Key.Escape or Key.Enter) Speech.SkipAll(); return; }
         if (_wait is not null) { if (key is Key.Escape or Key.Space) Interrupt(null); return; }

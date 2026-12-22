@@ -14,7 +14,7 @@ namespace Game.Client.Flight;
 internal sealed partial class MapView : IDisposable
 {
     private const float TripWidth = 336, TripTop = 92;
-    private readonly TripDesk _desk = new(); private bool _tripOpen, _choosing; private float _tripHeight = 200; private double _chosen = double.NaN;
+    private readonly TripDesk _desk = Desked(); private bool _tripOpen, _choosing; private float _tripHeight = 200; private double _chosen = double.NaN;
     private FlightSession? _tripOf; private string? _askedFrom, _around; private readonly List<Goal> _places = [];
     /// <summary>One line of the list of destinations.</summary>
     /// <param name="Cost">From a low orbit here to a low orbit there, roughly; NaN when it takes more than one trip to tell.</param>
@@ -24,6 +24,7 @@ internal sealed partial class MapView : IDisposable
     internal IReadOnlyList<(string Body, string Mission)> Wanted { get; set; } = [];
     internal bool TripOpen => _tripOpen;
     internal TripDesk Desk => _desk;
+    private static TripDesk Desked() { var desk = new TripDesk(); desk.Failed += Watchman.Report; return desk; }
     public void Dispose() => _desk.Dispose();
 
     internal void ShowTrip(bool open) { _tripOpen = open; _choosing = _desk.Destination is null; _askedFrom = null; if (open) _hud?.CloseDrawer(); }

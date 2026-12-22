@@ -8,6 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Engine.Platform.Tests" />
     <ProjectReference Include="../Engine.Core/Engine.Core.csproj" />
   </ItemGroup>
 
