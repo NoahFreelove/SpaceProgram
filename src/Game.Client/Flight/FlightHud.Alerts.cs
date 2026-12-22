@@ -15,16 +15,16 @@ internal sealed partial class FlightHud
     /// <summary>Lets a still picture show warnings that need a moment to appear.</summary>
     internal void SettleAdvice(FlightSession session) { Meet(session); _advisor.Update(session, 1); }
 
-    internal void On(FlightEvent e)
+    internal void On(FlightEvent e, FlightSession session)
     {
-        Coach?.On(e); if (string.IsNullOrEmpty(e.Message)) return;
-        if (e.Kind == FlightEventKind.PartFailed) { PartLost(e); return; }
+        Coach?.On(e); if (session.Announcement(e) is not { } text) return;
+        if (e.Kind == FlightEventKind.PartFailed) { PartLost(text); return; }
         if (e.Kind is FlightEventKind.WorldEvent or FlightEventKind.BodyImpact)
         {
-            _toasts.Add(e.Message, Theme.Accent, Math.Max(7, 3 + e.Message.Length * .065), caption: "News"); return;
+            _toasts.Add(text, Theme.Accent, Math.Max(7, 3 + text.Length * .065), caption: "News"); return;
         }
-        if (e.Kind is FlightEventKind.Touchdown or FlightEventKind.Splashdown && e.Magnitude > 12) { _toasts.Add(e.Message, Theme.Danger, 5); return; }
-        if (Shown(e.Kind) is { } color) _toasts.Add(e.Message, color, color == Theme.Dim ? 3 : 5);
+        if (e.Kind is FlightEventKind.Touchdown or FlightEventKind.Splashdown && e.Magnitude > 12) { _toasts.Add(text, Theme.Danger, 5); return; }
+        if (Shown(e.Kind) is { } color) _toasts.Add(text, color, color == Theme.Dim ? 3 : 5);
     }
 
     /// <summary>Colour of the toast, or null for events that another instrument already shows.</summary>
@@ -41,10 +41,10 @@ internal sealed partial class FlightHud
     };
 
     /// <summary>A crash breaks many parts within a moment; they share one line.</summary>
-    private void PartLost(FlightEvent e)
+    private void PartLost(string text)
     {
         _lost = _clock - _lostAt < 2 ? _lost + 1 : 1; _lostAt = _clock;
-        _toasts.Add(_lost == 1 ? e.Message : $"{_lost} parts lost", Theme.Danger, 5, "parts");
+        _toasts.Add(_lost == 1 ? text : $"{_lost} parts lost", Theme.Danger, 5, "parts");
     }
 
     /// <summary>The most urgent warning in full, the rest as lamps under it. Returns the top edge.</summary>

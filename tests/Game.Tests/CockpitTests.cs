@@ -425,4 +425,14 @@ public class CockpitTests
         }
         Assert.True(warned);
     }
+
+    [Fact]
+    public void LitterIsNotAnnouncedAndOtherCraftAreNamed()
+    {
+        var (f, _, log) = Fly("lunar-ferry", LaunchKind.Orbit); f.Stage(); f.Stage(); f.Tick(); var debris = f.Crafts.First(c => c.IsDebris);
+        FlightEvent About(string subject) => new(FlightEventKind.Touchdown, 0, subject, "Touchdown at 3.0 m/s", 3);
+        Assert.Null(f.Announcement(About(debris.VesselName))); Assert.Equal("Touchdown at 3.0 m/s", f.Announcement(About(f.Active.VesselName)));
+        debris.IsDebris = false; Assert.Equal($"{debris.VesselName}: Touchdown at 3.0 m/s", f.Announcement(About(debris.VesselName)));
+        Assert.Equal("A flash on Luna.", f.Announcement(new(FlightEventKind.WorldEvent, 0, "stray-1", "A flash on Luna.")));
+    }
 }

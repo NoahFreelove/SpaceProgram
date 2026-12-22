@@ -223,4 +223,12 @@ public sealed partial class FlightSession
         Raise(FlightEventKind.ScienceCollected, Active.VesselName, $"{part.Definition.Name}: reading taken", data: science.Experiment);
         return true;
     }
+
+    /// <summary>What the pilot should be told about an event. Null for litter: a spent booster hitting the sea is not news.</summary>
+    public string? Announcement(FlightEvent e)
+    {
+        if (e.Message.Length == 0) return null;
+        var about = _crafts.Find(c => c.VesselName == e.Subject); if (about is null || about == Active) return e.Message;
+        return about.IsDebris ? null : $"{e.Subject}: {e.Message}";
+    }
 }

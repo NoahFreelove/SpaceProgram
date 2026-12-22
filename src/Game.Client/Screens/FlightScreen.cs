@@ -43,7 +43,7 @@ internal sealed class FlightScreen : IScreen
     internal static FlightSession StockFlight(GameServices s, LaunchKind launch) =>
         new(s.Content, s.Content.Get<WorldDefinition>("systems", "sol"), s.Parts.Assemble(PartSize.S, "starter", 3, true, PartSize.M, "heavy", 2), launch);
 
-    private void OnEvent(FlightEvent e) { Hud.On(e); _services.Audio.On(e); }
+    private void OnEvent(FlightEvent e) { Hud.On(e, Session); _services.Audio.On(e); }
     private void OnScroll(IMouse mouse, ScrollWheel wheel)
     {
         if (!_services.PointerFree) return; if (MapOpen) Map.Scroll(wheel.Y); else Camera.Scroll(wheel.Y);

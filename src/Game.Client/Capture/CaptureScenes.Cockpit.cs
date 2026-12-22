@@ -93,6 +93,7 @@ internal static partial class CaptureScenes
         yield return new("summary-success", s => Cockpit(s, "firefly", LaunchKind.Pad, f =>
         {
             f.Session.Stage(); Until(f, t => t.VerticalSpeed > 50); Until(f, t => t.StageFuelKg < 1e-6); f.Session.Stage(); Until(f, t => t.VerticalSpeed < 0);
+            f.Session.Controls.Frame = SpeedFrame.Surface; f.Session.Controls.Sas = SasMode.Retrograde;
             Until(f, t => t.Chutes == ChuteSafety.Safe && t.AltitudeDatum < 5000); f.Session.DeployParachutes();
             Until(f, t => t.Mode == VesselMode.Landed); for (int i = 0; i < 200; i++) f.FixedTick(); f.ShowSummary();
         }), Hold);
