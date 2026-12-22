@@ -9,6 +9,7 @@ using Game.Client.Flight;
 using Game.Client.Screens;
 using Game.Client.Visuals;
 using Game.Core.Flight;
+using Game.Core.Vehicles;
 using Game.Craft;
 using Game.Rendering;
 using ImGuiNET;
@@ -105,6 +106,27 @@ internal static partial class CaptureScenes
         ("thermometer", Shape("Science", PartSize.XS, .3, .06, detail: "temperature")), ("barometer", Shape("Science", PartSize.XS, .25, .12, detail: "pressure")), ("camera", Shape("Science", PartSize.XS, .35, .3, detail: "imaging")), ("magnetometer", Shape("Science", PartSize.XS, .3, 1.4, .2, "magnetic-field")), ("seismometer", Shape("Science", PartSize.XS, .4, .35, detail: "seismic")), ("spectrometer", Shape("Science", PartSize.XS, .4, .3, detail: "composition")), ("sample kit", Shape("Science", PartSize.XS, .45, .25, detail: "surface-sample")),
     ];
 
+    /// <summary>The stock fleet, side by side.</summary>
+    private static StudioScreen Fleet(GameServices services, params string[] only)
+    {
+        var crafts = PartCatalog.StockCrafts(services.Content).Where(d => only.Length == 0 || only.Contains(d.Id)).Select(d => (d.Name, Loadout: services.Parts.Build(d))).ToArray();
+        double wide = 0; var at = new List<double>(); double tall = crafts.Max(c => c.Loadout.HeightMeters); foreach (var c in crafts) { double half = Math.Max(c.Loadout.RadiusMeters * 1.7, 2.2); at.Add(wide + half); wide += half * 2; }
+        double extent = Math.Max(tall * 1.15, wide * 9 / 16 * 1.05); var middle = new Vec3d(wide / 2, tall / 2, 0);
+        return new(services, Look(middle + new Vec3d(0, extent * .1, extent / 2 / Math.Tan(14 * Math.PI / 180)), middle, 28), new(.075f, .082f, .092f), studio =>
+        { for (int i = 0; i < crafts.Length; i++) { studio.Craft.DrawLoadout(crafts[i].Loadout, new Vec3d(at[i], 0, 0), QuatD.FromAxisAngle(Vec3d.UnitY, -.4), false); studio.Label(new Vec3d(at[i], -tall * .03, 0), crafts[i].Name); } });
+    }
+
+    /// <summary>A stock design in flight instead of the default rocket.</summary>
+    private static FlightScreen StageCraft(GameServices services, string design, LaunchKind launch, int ticks, Action<FlightSession>? pilot, Action<FlightScreen> frame) =>
+        StageCraft(services, PartCatalog.StockCrafts(services.Content).First(d => d.Id == design), launch, ticks, pilot, frame);
+    private static FlightScreen StageCraft(GameServices services, CraftDesign design, LaunchKind launch, int ticks, Action<FlightSession>? pilot, Action<FlightScreen> frame)
+    {
+        var screen = new FlightScreen(services, new FlightSession(services.Content, services.Content.Get<WorldDefinition>("systems", "sol"), services.Parts.Build(design), launch, design.Name));
+        for (int i = 0; i < ticks; i++) { pilot?.Invoke(screen.Session); screen.FixedTick(); }
+        frame(screen); return screen;
+    }
+    private static readonly CraftDesign DropTest = new("drop-test", "Drop Test", [new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("shield", "shield-S", "pod")]);
+
     private static StudioScreen Plumes(GameServices services)
     {
         (string Id, PlumeStyle? Style)[] engines = [("starter-S", null), ("vacuum-S", null), ("heavy-S", null), ("heavy-S", PlumeStyle.Solid)]; double[] pressures = [1, .05, 1e-5];
@@ -124,7 +146,7 @@ internal static partial class CaptureScenes
     {
         var s = flight.Session; s.Controls.Sas = SasMode.Retrograde; for (int i = 0; i < 1500; i++) flight.FixedTick();
         s.Controls.Throttle = 1; for (int i = 0; i < 6000 && s.Telemetry.Orbit is { PeriapsisAltitude: > 12000 } && s.Telemetry.StageFuelKg > 1; i++) flight.FixedTick(); s.Controls.Throttle = 0;
-        for (int i = 0; i < 60000 && EffectLight.HeatLevel(s.Telemetry.HeatFlux) < .8 && s.Active.Condition != HullCondition.Destroyed; i++) { s.RequestedWarp = s.Telemetry.AltitudeDatum > 72000 ? 50 : 1; flight.FixedTick(); }
+        for (int i = 0; i < 60000 && EffectLight.HeatLevel(s.Telemetry.HeatFlux, s.Telemetry.SurfaceSpeed) < .8 && s.Active.Condition != HullCondition.Destroyed; i++) { s.RequestedWarp = s.Telemetry.AltitudeDatum > 72000 ? 50 : 1; flight.FixedTick(); }
         Console.WriteLine($"reentry alt {s.Telemetry.AltitudeDatum:F0} speed {s.Telemetry.SurfaceSpeed:F0} flux {s.Telemetry.HeatFlux:E2} {s.Active.Condition}");
     }
 
@@ -183,5 +205,21 @@ internal static partial class CaptureScenes
             for (int i = 0; i < 6000 && f.Session.Active.Condition != HullCondition.Destroyed; i++) f.FixedTick();
             for (int i = 0; i < 150; i++) f.FixedTick(); f.Camera.Distance = 80; f.Camera.Yaw = -.75; f.Camera.Pitch = .1; f.Hud.Visible = false;
         }), Hold, 6);
+        yield return new("fleet", s => Fleet(s), Frames: 3);
+        yield return new("pad-heavy", s => StageCraft(s, "dray-horse", LaunchKind.Pad, 0, null, f => { f.Camera.Distance = 66; f.Camera.Yaw = -.62; f.Camera.Pitch = .0; f.Hud.Visible = false; }), Hold, 6);
+        yield return new("liftoff-heavy", s => StageCraft(s, "dray-horse", LaunchKind.Pad, 1, t => t.Stage(), f => { for (int i = 0; i < 230; i++) { Ascend(f.Session); f.FixedTick(); } f.Camera.Distance = 190; f.Camera.Yaw = -.5; f.Camera.Pitch = -.12; f.Hud.Visible = false; }), Fly, 14);
+        yield return new("boosters-away", s => StageCraft(s, "dray-horse", LaunchKind.Pad, 1, t => t.Stage(), f =>
+        {
+            var session = f.Session; bool spent = false; session.EventRaised += e => spent |= e.Kind == FlightEventKind.StageSeparated;
+            for (int i = 0; i < 9000 && !spent; i++) { Ascend(session); if (i > 200 && !session.Active.Engines.Any(e => e.Part.Definition.IsSolid)) session.Stage(); f.FixedTick(); }
+            f.Camera.Distance = 62; f.Camera.Yaw = -.5; f.Camera.Pitch = .25; f.Hud.Visible = false;
+        }), Fly, 14);
+        yield return new("splashdown", s => StageCraft(s, DropTest, LaunchKind.Descent, 1, t => t.Stage(), f =>
+        {
+            bool down = false; f.Session.EventRaised += e => down |= e.Kind is FlightEventKind.Splashdown or FlightEventKind.Touchdown;
+            for (int i = 0; i < 20000 && !down; i++) f.FixedTick(); f.Camera.Distance = 16; f.Camera.Yaw = -.6; f.Camera.Pitch = .12; f.Hud.Visible = false;
+        }), Hold, 28);
+        yield return new("plume-close", s => StageFlight(s, LaunchKind.Pad, 420, Ascend, f => { f.Camera.Distance = 62; f.Camera.Yaw = -.6; f.Camera.Pitch = .1; f.Hud.Visible = false; }), Fly, 14);
+        yield return new("parachutes", s => StageCraft(s, DropTest, LaunchKind.Descent, 1, t => t.Stage(), f => { for (int i = 0; i < 1100; i++) f.FixedTick(); f.Camera.Distance = 34; f.Camera.Yaw = -.6; f.Camera.Pitch = -.05; f.Hud.Visible = false; }), Hold, 14);
     }
 }
