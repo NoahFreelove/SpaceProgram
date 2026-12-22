@@ -19,7 +19,7 @@ internal sealed record TroubleNotice(string While, string? Report, Kept Kept, bo
 
 /// <summary>Takes the place of a screen that failed: says so plainly and offers ways on. It draws with as little as it can,
 /// because nobody knows what else is broken.</summary>
-internal sealed class TroubleScreen(GameServices services, GL gl, TroubleNotice notice, IReadOnlyList<WayOn> ways, Func<WayOn, string?> take) : IScreen
+internal sealed class TroubleScreen(GameServices services, TroubleNotice notice, IReadOnlyList<WayOn> ways, Func<WayOn, string?> take) : IScreen
 {
     private const float Width = 620, Row = 54; private readonly List<WayOn> _ways = [.. ways]; private string? _problem; private bool _copied; private int _frames;
     public string Called => "this message was on the screen";
@@ -36,6 +36,7 @@ internal sealed class TroubleScreen(GameServices services, GL gl, TroubleNotice 
     public void Render(double alpha)
     {
         // Whatever was being drawn may have been left halfway.
+        var gl = services.App.Gl;
         gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0); gl.UseProgram(0); gl.BindVertexArray(0); gl.Disable(EnableCap.ScissorTest); gl.ColorMask(true, true, true, true);
         gl.DepthMask(true); for (int i = 0; i < 16 && gl.GetError() is not (GLEnum.NoError or GLEnum.ContextLost); i++) { }
         gl.ClearColor(.018f, .028f, .046f, 1); gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit); _frames++;

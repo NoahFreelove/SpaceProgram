@@ -205,7 +205,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         ways.Add(new("Title screen", "Start from the menu", () => { GameFlow.QuitToMenu(_services); return null; })); ways.Add(new("Quit", "Close the game", () => { Exit(); return null; }));
         var notice = new TroubleNotice(screen.Called, report, kept, again, screen is MainMenuScreen || trusted && !again);
         Try(() => { screen.Dispose(); return default; }); if (_next is { } next) { _next = null; Try(() => { next.Dispose(); return default; }); }
-        _keys.Clear(); _services.Ui.Mend(); _services.Audio.SetMood(null); _screen = new TroubleScreen(_services, _context.Gl!, notice, _trouble.Untried(ways), Take);
+        _keys.Clear(); _services.Ui.Mend(); _services.Audio.SetMood(null); _screen = new TroubleScreen(_services, notice, _trouble.Untried(ways), Take);
     }
 
     /// <summary>Follows one of the ways on. A way that fails too is one less, not the end.</summary>
@@ -230,6 +230,8 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         try { details = screen.Details; } catch (Exception ex) { details = $"unknown ({ex.GetType().Name})"; }
         if (details.Length > 0) yield return ("State", details);
     }
+
+    internal GL Gl => _context.Gl!;
 
     /// <summary>What to tell the player once the window is gone, or null when there is nothing to say.</summary>
     internal StartProblem? Farewell { get; private set; }

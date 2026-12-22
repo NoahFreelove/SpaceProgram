@@ -70,7 +70,8 @@ internal sealed class GameAudio : IDisposable
     /// <summary>Starts the stream once the device is open, and again after it has failed.</summary>
     private void KeepPlaying(double seconds)
     {
-        if (_opening is not { IsCompletedSuccessfully: true } open || Broken) return;
+        if (_opening is not { IsCompleted: true } open || Broken) return;
+        if (open.Exception is { InnerException: { } refusal }) { Failed?.Invoke(refusal); Silence("The sound device could not be opened", refusal.Message); return; }
         var system = open.Result;
         if (!system.IsAvailable) { Silence("There is no sound device the game can use", system.UnavailableReason); return; }
         if (_stream?.Fault is { } fault)
