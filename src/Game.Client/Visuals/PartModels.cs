@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Engine.Core;
@@ -52,6 +53,20 @@ internal sealed record PartModel(IReadOnlyList<PartModelSection> Sections, IRead
 internal readonly record struct PartShape(string Archetype, double Bottom, double Top, double Height, PartSize Size, EngineRole Role)
 {
     internal double Diameter => Math.Max(Bottom, Top);
+    /// <summary>How far a part on the side of a hull sticks out when open; 0 for parts in the stack.</summary>
+    internal double Depth { get; init; }
+    /// <summary>The same before it opens.</summary>
+    internal double Folded { get; init; }
+    /// <summary>Where an extended landing leg puts its foot: out from, and below, the part's bottom inner corner.</summary>
+    internal (double Reach, double Drop) Foot { get; init; }
+    /// <summary>Fairing shell standing on the top port.</summary>
+    internal (double Length, double Radius) Shell { get; init; }
+    /// <summary>Radius of a fully open parachute; 0 picks one that suits the size.</summary>
+    internal double Canopy { get; init; }
+    /// <summary>Tells apart parts of one kind: an experiment id, "generator", "propellant", "truss", "control" or "drogue".</summary>
+    internal string Detail { get; init; } = "";
+
+    public PartShape() : this("", 0, 0, 0, PartSize.S, EngineRole.None) { }
     internal static PartShape Of(PartDefinition part) =>
         new(part.Kind.ToString(), PartRules.Diameter(part.Bottom), PartRules.Diameter(part.Top), PartDimensions.Height(part), part.Bottom > part.Top ? part.Bottom : part.Top, part.Role);
 }
@@ -91,12 +106,12 @@ internal static partial class PartModels
         ["Adapter"] = Adapter, ["LandingGear"] = LandingGear,
         ["Parachute"] = Parachute, ["HeatShield"] = HeatShield, ["NoseCone"] = NoseCone, ["Fins"] = Fins, ["SolarPanel"] = SolarPanel, ["Battery"] = Battery,
         ["Rcs"] = Rcs, ["ReactionWheel"] = ReactionWheel, ["Science"] = Science, ["Antenna"] = Antenna, ["Light"] = Light, ["Fairing"] = Fairing,
-        ["SolidBooster"] = SolidBooster, ["Strut"] = Strut,
+        ["SolidBooster"] = SolidBooster, ["Strut"] = Strut, ["LandingLeg"] = LandingLeg, ["Structural"] = Structural,
     };
     internal static IEnumerable<string> Archetypes => Builders.Keys;
 
     /// <summary>Kinds that stick out from a side socket: +X points away from the hull, the mount plane is x = 0.</summary>
-    internal static bool IsRadial(string archetype) => archetype is "RadialDecoupler" or "Fins" or "SolarPanel" or "Antenna" or "Light" or "Strut" or "Science";
+    internal static bool IsRadial(string archetype) => archetype is "RadialDecoupler" or "Fins" or "SolarPanel" or "Antenna" or "Light" or "Strut" or "Science" or "LandingLeg";
 
     internal static PartModel Create(PartDefinition part) => Create(PartShape.Of(part));
     internal static PartModel Create(in PartShape shape)
@@ -130,6 +145,10 @@ internal static partial class PartModels
             .Select(k => new PartModelSection(k.Value.Build(), k.Key.Item1, k.Key.Item2, k.Key.Item3, k.Key.Item4)).ToArray(), _nodes);
     }
 
+    /// <summary>Skin for a hull of a given size class and real length, so lettering never stretches.</summary>
+    private static string Livery(string name, in PartShape s, bool varied = false) =>
+        string.Create(CultureInfo.InvariantCulture, $"{name}:{s.Size}:{(varied ? "{v}" : "0")}:{s.Height:0.###}");
+
     private static Vector3 V(double x, double y, double z) => new((float)x, (float)y, (float)z);
     private static Vector3 Polar(double r, double y, double a) => V(r * Math.Cos(a), y, r * Math.Sin(a));
     private const double Front = Math.PI / 2;
@@ -155,7 +174,7 @@ internal static partial class PartModels
     private static void Tank(Kit kit, PartShape s)
     {
         double d = s.Diameter, h = s.Height, r = d / 2, shell = r * .985, ring = Math.Min(.045 * h, .16); int seg = Segments(d);
-        kit.Skinned($"tank:{s.Size}:{{v}}", h).Lathe([(ring, shell * .97), (ring, shell), (h - ring, shell), (h - ring, shell * .97)], seg);
+        kit.Skinned(Livery("tank", s, true), h).Lathe([(ring, shell * .97), (ring, shell), (h - ring, shell), (h - ring, shell * .97)], seg);
         Flange(kit, 0, ring, r); Flange(kit, h - ring, ring, r);
         // Closed ends; the dome stays below the port plane so a stacked part never meets it.
         kit[Finishes.DarkSteel].Lathe([(.004, 0), (.004, r * .91)], seg);
@@ -213,7 +232,7 @@ internal static partial class PartModels
         double Radius(double y)
         { double t = Math.Clamp((y - ring) / (h - 2 * ring), 0, 1), k = s.Bottom > s.Top ? 1 - Math.Pow(t, 1.35) : Math.Pow(1 - t, 1.35); return (rt + (rb - rt) * k) * .985; }
         var outline = new (double, double)[15]; for (int i = 0; i < 15; i++) { double y = ring + (h - 2 * ring) * i / 14; outline[i] = (y, Radius(y)); }
-        kit.Skinned($"adapter:{s.Size}", h).Lathe(outline, seg);
+        kit.Skinned(Livery("adapter", s), h).Lathe(outline, seg);
         Flange(kit, 0, ring, rb); Flange(kit, h - ring, ring, rt);
         kit[Finishes.DarkSteel].Lathe([(.004, 0), (.004, rb * .92)], seg); kit[Finishes.Titanium].Lathe([(h - .012, rt * .92), (h - .012, 0)], seg);
         int ribs = Math.Clamp((int)(Math.PI * s.Diameter / .32), 10, 40);
@@ -275,6 +294,7 @@ internal static partial class PartModels
 
     private static void Command(Kit kit, PartShape s)
     {
+        if (s.Height < .6 * s.Diameter) { ProbeCore(kit, s); return; }
         double d = s.Diameter, h = s.Height, r = d / 2; int seg = Segments(d);
         double Hull(double y)
         {
@@ -284,7 +304,7 @@ internal static partial class PartModels
         var outline = new List<(double, double)> { (.085 * h, r * .97) };
         for (int i = 0; i <= 14; i++) { double y = h * (.11 + .62 * i / 14); outline.Add((y, Hull(y))); }
         outline.AddRange([(.765 * h, .222 * d), (.785 * h, .19 * d)]);
-        kit.Skinned($"pod:{s.Size}", h).Lathe(outline.ToArray(), seg);
+        kit.Skinned(Livery("pod", s), h).Lathe(outline.ToArray(), seg);
         // Heat shield rim and the bolted ring that ties it to the service module.
         kit[Finishes.Ablator].Lathe([(.002, 0), (.002, r * .94), (.012 * h, r * .985), (.045 * h, r), (.07 * h, r * .995), (.085 * h, r * .97)], seg);
         kit[Finishes.DarkSteel].Bolts(Math.Clamp((int)(Math.PI * d / .3), 8, 40), .058 * h, r * .998, .012);
@@ -370,55 +390,63 @@ internal static partial class PartModels
     private static void LandingGear(Kit kit, PartShape s)
     {
         double d = s.Diameter, h = s.Height, r = d / 2, ring = Math.Min(.09 * h, .07); int seg = Segments(d);
-        kit.Skinned($"gear:{s.Size}", h).Lathe([(ring, r * .94), (ring, r * .965), (h - ring, r * .965), (h - ring, r * .94)], seg);
+        kit.Skinned(Livery("gear", s), h).Lathe([(ring, r * .94), (ring, r * .965), (h - ring, r * .965), (h - ring, r * .94)], seg);
         Flange(kit, 0, ring, r); Flange(kit, h - ring, ring, r);
         kit[Finishes.DarkSteel].Lathe([(.004, 0), (.004, r * .92)], seg); kit[Finishes.Titanium].Lathe([(h - .012, r * .92), (h - .012, 0)], seg);
 
         // Feet land exactly on the contact points used by the simulation.
-        const int stages = 4; const double footRadius = .82, footDrop = 1.4, ankleHeight = .055;
-        double stowed = .50 * d; var hip = new Vec3d(.455 * d, .88 * h, 0); var end = new Vec3d(footRadius * d, (ankleHeight - footDrop) * d, 0);
-        double fullLength = (end - hip).Length, fullAngle = Math.Atan2(end.X - hip.X, hip.Y - end.Y);
-        static double Smooth(double t) { t = Math.Clamp(t, 0, 1); return t * t * (3 - 2 * t); }
-        (double Angle, double Length) Leg(double p) => (fullAngle * Smooth(p * 1.7) - .02 * (1 - p), stowed + (fullLength - stowed) * Smooth((p - .3) / .7));
+        var hip = new Vec3d(.455 * d, .88 * h, 0);
         for (int i = 0; i < 4; i++)
-        {
-            var turn = QuatD.FromAxisAngle(Vec3d.UnitY, -i * Math.PI / 2);
-            for (int k = 0; k < stages; k++)
+            TelescopicLeg(kit, QuatD.FromAxisAngle(Vec3d.UnitY, -i * Math.PI / 2), hip, new Vec3d(.82 * d, -1.4 * d, 0), .50 * d, new Vec3d(.44 * d, .12 * h, .16 * d), .27 * d, d, sleeve =>
             {
-                int stage = k;
-                kit.AddNode(p =>
-                {
-                    var (angle, length) = Leg(p); var along = new Vec3d(Math.Sin(angle), -Math.Cos(angle), 0);
-                    return (turn.Rotate(hip + along * ((length - stowed) * stage / (stages - 1))), turn * QuatD.FromAxisAngle(Vec3d.UnitZ, angle), 1);
-                });
-                double tube = d * (.034 - .006 * k);
-                kit[k == 0 ? Finishes.White : k == stages - 1 ? Finishes.Steel : Finishes.Titanium].Rod(V(0, 0, 0), V(0, -stowed, 0), tube, 16);
-                kit[Finishes.DarkSteel].Rod(V(0, -stowed + .035 * d, 0), V(0, -stowed, 0), tube * 1.22, 16);
-                if (k != 0) continue;
                 // The outer sleeve carries the fairing that closes the bay when the leg is folded.
                 foreach (var (finish, y0, y1, lift) in new[] { (Finishes.White, -.80 * h, .02 * h, .016 * d), (Finishes.Orange, -.78 * h, -.72 * h, .019 * d) })
-                { var door = kit[finish]; var saved = door.Frame; door.Frame = Matrix4x4.CreateTranslation(V(-hip.X, 0, 0)); door.Patch(_ => r * .965, y0, y1, -.36, .36, lift, 6); door.Frame = saved; }
-                kit[Finishes.DarkSteel].Rod(V(0, 0, -.07 * d), V(0, 0, .07 * d), .022 * d, 12);
-            }
-            kit.AddNode(p => { var (angle, length) = Leg(p); return (turn.Rotate(hip + new Vec3d(Math.Sin(angle), -Math.Cos(angle), 0) * length), turn * QuatD.FromAxisAngle(Vec3d.UnitZ, (1 - Smooth(p)) * .5), .55 + .45 * Smooth(p * 1.5)); });
-            double pad = .105 * d, sole = -ankleHeight * d;
-            kit[Finishes.Steel].Lathe([(sole, 0), (sole, pad * .82), (sole + .012 * d, pad), (sole + .02 * d, pad), (sole + .022 * d, pad * .7), (sole + .030 * d, pad * .3), (sole + .030 * d, 0)], 28);
-            kit[Finishes.DarkSteel].Sphere(V(0, 0, 0), .034 * d, 14);
-            for (int k = 0; k < 6; k++) kit[Finishes.DarkSteel].Beam(Polar(pad * .26, sole + .028 * d, k * Math.PI / 3), Polar(pad * .92, sole + .02 * d, k * Math.PI / 3), .008 * d, .014 * d);
+                { var door = sleeve[finish]; var saved = door.Frame; door.Frame = Matrix4x4.CreateTranslation(V(-hip.X, 0, 0)); door.Patch(_ => r * .965, y0, y1, -.36, .36, lift, 6); door.Frame = saved; }
+            });
+    }
 
-            foreach (int side in new[] { -1, 1 })
-                for (int k = 0; k < 3; k++)
-                {
-                    int stage = k; var root = new Vec3d(.44 * d, .12 * h, side * .16 * d); double rest = .27 * d;
-                    kit.AddNode(p =>
-                    {
-                        var (angle, length) = Leg(p); Vec3d knee = hip + new Vec3d(Math.Sin(angle), -Math.Cos(angle), 0) * (length * .56), span = knee - root;
-                        double l = Math.Max(rest, span.Length); Vec3d along = span.Normalized();
-                        return (turn.Rotate(root + along * ((l - rest) * stage / 2)), turn * QuatD.FromToRotation(-Vec3d.UnitY, along), 1);
-                    });
-                    kit[k == 0 ? Finishes.DarkSteel : Finishes.Steel].Rod(V(0, 0, 0), V(0, -rest, 0), d * (.018 - .0035 * k), 12);
-                }
+    /// <summary>One folding leg with side braces: straight down from its hip when stowed, foot on <paramref name="ground"/> when deployed.</summary>
+    /// <param name="stowed">Folded length; the tubes extend by telescoping.</param>
+    /// <param name="brace">Hull socket of the brace on the +Z side.</param>
+    /// <param name="rest">Folded brace length.</param>
+    /// <param name="d">Size class diameter, which sets tube and foot sizes.</param>
+    /// <param name="cover">Adds whatever moves with the outer tube, in its frame.</param>
+    private static void TelescopicLeg(Kit kit, QuatD turn, Vec3d hip, Vec3d ground, double stowed, Vec3d brace, double rest, double d, Action<Kit>? cover)
+    {
+        const int stages = 4; const double ankleHeight = .055; var end = ground + Vec3d.UnitY * (ankleHeight * d);
+        double fullLength = (end - hip).Length, fullAngle = Math.Atan2(end.X - hip.X, hip.Y - end.Y);
+        (double Angle, double Length) Leg(double p) => (fullAngle * Ease(p * 1.7) - .02 * (1 - p), stowed + (fullLength - stowed) * Ease((p - .3) / .7));
+        for (int k = 0; k < stages; k++)
+        {
+            int stage = k;
+            kit.AddNode(p =>
+            {
+                var (angle, length) = Leg(p); var along = new Vec3d(Math.Sin(angle), -Math.Cos(angle), 0);
+                return (turn.Rotate(hip + along * ((length - stowed) * stage / (stages - 1))), turn * QuatD.FromAxisAngle(Vec3d.UnitZ, angle), 1);
+            });
+            double tube = d * (.034 - .006 * k);
+            kit[k == 0 ? Finishes.White : k == stages - 1 ? Finishes.Steel : Finishes.Titanium].Rod(V(0, 0, 0), V(0, -stowed, 0), tube, 16);
+            kit[Finishes.DarkSteel].Rod(V(0, -stowed + .035 * d, 0), V(0, -stowed, 0), tube * 1.22, 16);
+            if (k != 0) continue;
+            cover?.Invoke(kit); kit[Finishes.DarkSteel].Rod(V(0, 0, -.07 * d), V(0, 0, .07 * d), .022 * d, 12);
         }
+        kit.AddNode(p => { var (angle, length) = Leg(p); return (turn.Rotate(hip + new Vec3d(Math.Sin(angle), -Math.Cos(angle), 0) * length), turn * QuatD.FromAxisAngle(Vec3d.UnitZ, (1 - Ease(p)) * .5), .55 + .45 * Ease(p * 1.5)); });
+        double pad = .105 * d, sole = -ankleHeight * d;
+        kit[Finishes.Steel].Lathe([(sole, 0), (sole, pad * .82), (sole + .012 * d, pad), (sole + .02 * d, pad), (sole + .022 * d, pad * .7), (sole + .030 * d, pad * .3), (sole + .030 * d, 0)], 28);
+        kit[Finishes.DarkSteel].Sphere(V(0, 0, 0), .034 * d, 14);
+        for (int k = 0; k < 6; k++) kit[Finishes.DarkSteel].Beam(Polar(pad * .26, sole + .028 * d, k * Math.PI / 3), Polar(pad * .92, sole + .02 * d, k * Math.PI / 3), .008 * d, .014 * d);
+        foreach (int side in new[] { -1, 1 })
+            for (int k = 0; k < 3; k++)
+            {
+                int stage = k; var root = new Vec3d(brace.X, brace.Y, side * brace.Z);
+                kit.AddNode(p =>
+                {
+                    var (angle, length) = Leg(p); Vec3d knee = hip + new Vec3d(Math.Sin(angle), -Math.Cos(angle), 0) * (length * .56), span = knee - root;
+                    double l = Math.Max(rest, span.Length); Vec3d along = span.Normalized();
+                    return (turn.Rotate(root + along * ((l - rest) * stage / 2)), turn * QuatD.FromToRotation(-Vec3d.UnitY, along), 1);
+                });
+                kit[k == 0 ? Finishes.DarkSteel : Finishes.Steel].Rod(V(0, 0, 0), V(0, -rest, 0), d * (.018 - .0035 * k), 12);
+            }
         kit.Node = 0;
     }
 }

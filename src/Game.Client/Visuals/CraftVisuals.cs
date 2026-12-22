@@ -28,7 +28,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     private readonly record struct GpuSection(Mesh Mesh, SurfaceMaterial Material, string? Skin, int Node, SectionGlow Glow);
     private sealed class GpuModel(PartModel source) { internal readonly PartModel Source = source; internal GpuSection[]? Stowed, Deployed, Moving; }
     private sealed class EngineState { internal float Throttle, Heat, Spark, Expansion; internal double Floor; internal EngineReadout Last; internal bool Seen; }
-    private sealed class CraftState { internal double Gear = -1; internal float SkinHeat; internal readonly Dictionary<string, EngineState> Engines = new(StringComparer.Ordinal); }
+    private sealed class CraftState { internal float SkinHeat; internal readonly Dictionary<string, EngineState> Engines = new(StringComparer.Ordinal); internal readonly Dictionary<string, double> Open = new(StringComparer.Ordinal); }
 
     private readonly Dictionary<PartDefinition, GpuModel> _models = [];
     private readonly Dictionary<PartShape, GpuModel> _shapes = [];
@@ -116,8 +116,11 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         foreach (var craft in session.Crafts)
         {
             if (!_states.TryGetValue(craft.VesselName, out var state)) _states[craft.VesselName] = state = new();
-            double gear = craft.GearDeployed ? 1 : 0;
-            state.Gear = state.Gear < 0 || dt > 5 ? gear : state.Gear + Math.Clamp(gear - state.Gear, -dt / 2.2, dt / 2.2);
+            for (int i = 0; i < craft.Loadout.Parts.Count; i++)
+            {
+                var part = craft.Loadout.Parts[i]; var (open, seconds) = Opening(session, craft, i); bool known = state.Open.TryGetValue(part.Id, out double shown);
+                if (!known || shown != open) state.Open[part.Id] = known && seconds > 0 && dt < 5 ? shown + Math.Clamp(open - shown, -dt / seconds, dt / seconds) : open;
+            }
             float flux = craft == session.Active ? (float)EffectLight.HeatLevel(session.Telemetry.HeatFlux) : 0;
             state.SkinHeat += (flux - state.SkinHeat) * (1 - MathF.Exp(-step * (flux > state.SkinHeat ? .9f : .35f)));
             foreach (var engine in state.Engines.Values) engine.Seen = false;
@@ -138,6 +141,13 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         }
     }
 
+    /// <summary>How far open a part is according to the simulation, and how long the model takes to get there; 0 seconds follows at once.</summary>
+    private static (double Open, double Seconds) Opening(FlightSession session, FlightCraft craft, int index) => craft.Loadout.Parts[index].Definition.Kind switch
+    {
+        PartKind.LandingGear => (craft.GearDeployed ? 1 : 0, 2.2),
+        _ => (0, 0),
+    };
+
     /// <summary>0..1 throttle actually shown for an engine, including spool-up and tail-off.</summary>
     internal float ShownThrottle(string vessel, string part) => _states.TryGetValue(vessel, out var s) && s.Engines.TryGetValue(part, out var e) ? e.Throttle : 0;
 
@@ -152,7 +162,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         _states.TryGetValue(craft.VesselName, out var state);
         float daylight = EffectLight.Daylight(session, body, relative, time), cabin = craft.IsDebris ? 0 : Math.Max(session.Controls.Lights ? 1 : 0, (1 - daylight) * .8f);
         double pressure = body.Atmosphere is { } air ? air.DensityAt(relative.Length - body.Radius) / 1.225 : 0;
-        var look = new PartPresentation(state is null || state.Gear < 0 ? craft.GearDeployed ? 1 : 0 : state.Gear, 0, 0, cabin);
+        var look = new PartPresentation(0, 0, 0, cabin);
         Vec3d wind = craft == session.Active && session.Telemetry.SurfaceSpeed > 1 ? orientation.Conjugate().Rotate(session.Telemetry.SurfaceVelocity).Normalized() : Vec3d.UnitY;
         double low = double.MaxValue, high = double.MinValue;
         foreach (var part in craft.Loadout.Parts) { double along = Vec3d.Dot(part.Pose.Position, wind); low = Math.Min(low, along); high = Math.Max(high, along); }
@@ -162,7 +172,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
             if (state is not null && state.Engines.TryGetValue(part.Id, out var engine)) heat = engine.Heat;
             // Windward parts take the brunt; the ones in the wake stay dark.
             if (state is { SkinHeat: > .01f }) skin = state.SkinHeat * (float)Math.Pow(high - low < .1 ? 1 : (Vec3d.Dot(part.Pose.Position, wind) - low) / (high - low), 1.6) * .5f;
-            DrawPart(part.Definition, new WorldTransform(origin + orientation.Rotate(part.Pose.Position), orientation * part.Pose.Orientation, 1), look with { EngineHeat = heat, SkinHeat = skin, Variant = Variant(craft.Loadout, i) });
+            DrawPart(part.Definition, new WorldTransform(origin + orientation.Rotate(part.Pose.Position), orientation * part.Pose.Orientation, 1), look with { Deploy = state is not null && state.Open.TryGetValue(part.Id, out double open) ? open : Opening(session, craft, i).Open, EngineHeat = heat, SkinHeat = skin, Variant = Variant(craft.Loadout, i) });
         }
         if (state is not null) DrawExhaust(session, craft, state, origin, orientation, pressure, body, relative, time);
         if (!craft.IsDebris && session.Controls.Rcs) DrawThrusters(session, craft, vessel, origin, orientation);

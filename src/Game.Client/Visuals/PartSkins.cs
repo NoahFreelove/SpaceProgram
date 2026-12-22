@@ -6,23 +6,25 @@ using Game.Craft;
 
 namespace Game.Client.Visuals;
 
-/// <summary>Painted liveries, generated on first use. Keys look like <c>tank:M:0</c>; colours are linear.</summary>
+/// <summary>Painted liveries, generated on first use. Keys look like <c>tank:M:0:4</c>: finish, size class, variant and length in metres. Colours are linear.</summary>
 /// <remarks>U = 0.75 faces the default camera, so markings are centred there and repeated on the far side.</remarks>
 internal static class PartSkins
 {
     private static readonly Vector3 White = new(.80f, .80f, .785f), Black = new(.032f, .034f, .038f), Orange = new(.80f, .25f, .035f), Foam = new(.56f, .215f, .055f),
         Grey = new(.42f, .43f, .44f), Dark = new(.12f, .125f, .135f), Metal = new(.55f, .56f, .575f), Yellow = new(.80f, .52f, .04f), Red = new(.55f, .05f, .035f), Navy = new(.02f, .05f, .12f);
-    private const double Near = .75, Far = .25; private const double Port = .43, Starboard = .07;
+    private const double Near = .75, Far = .25;
+    private static readonly double[] Quarters = [Near, .52, .02, .295], Thirds = [Near, .42, .08];
 
     internal static TextureData Create(string key)
     {
         string[] part = key.Split(':'); var size = part.Length > 1 && Enum.TryParse(part[1], out PartSize parsed) ? parsed : PartSize.M;
         int variant = part.Length > 2 ? int.Parse(part[2], CultureInfo.InvariantCulture) : 0;
+        double h = part.Length > 3 ? double.Parse(part[3], CultureInfo.InvariantCulture) : PartRules.Diameter(size);
         return part[0] switch
         {
-            "tank" => Tank(size, variant), "pod" => Pod(size), "adapter" => Adapter(size), "gear" => Gear(size), "skirt" => Skirt(size),
+            "tank" => Tank(size, variant, h), "pod" => Pod(size, h), "adapter" => Adapter(size, h), "gear" => Gear(size, h), "skirt" => Skirt(size, h),
             "bell" => part[1] == "vacuum" ? VacuumBell() : RegenBell(), "ring" => part[1] == "hazard" ? HazardRing() : ServiceRing(),
-            "nose" => Nose(size), "fairing" => Fairing(size), "srb" => Booster(size), "chute" => Canister(), _ => new(1, 1, [255, 255, 255, 255]),
+            "nose" => Nose(size, h), "fairing" => Fairing(part.Length > 4 ? double.Parse(part[4], CultureInfo.InvariantCulture) : PartRules.Diameter(size), h), "srb" => Booster(size, h), "chute" => Canister(), _ => new(1, 1, [255, 255, 255, 255]),
         };
     }
 
@@ -58,9 +60,9 @@ internal static class PartSkins
     private static void Checker(SkinCanvas c, double y0, double y1, int columns, Vector3 a, Vector3 b)
     { for (int j = 0; j < 2; j++) for (int i = 0; i < columns; i++) c.Rect(c.Width * i / columns, y0 + (y1 - y0) * j / 2, c.Width * (i + 1) / columns, y0 + (y1 - y0) * (j + 1) / 2, (i + j) % 2 == 0 ? a : b); }
 
-    private static TextureData Tank(PartSize size, int variant)
+    private static TextureData Tank(PartSize size, int variant, double h)
     {
-        double d = PartRules.Diameter(size), h = d * 1.6; var c = Hull(size, h, size == PartSize.L ? Foam : White, out double w); double text = Math.Min(.42, d * .17);
+        double d = PartRules.Diameter(size); var c = Hull(size, h, size == PartSize.L ? Foam : White, out double w); double fit = Math.Min(1, h / (d * 1.6)), text = Math.Min(.42, d * .17) * fit;
         switch (size)
         {
             case PartSize.XS: c.Rect(0, h * .80, w, h * .93, Orange); c.Rect(0, h * .78, w, h * .795, Black); c.Rect(0, 0, w, h * .14, Grey); Panels(c, 0, h, .36, .34); break;
@@ -70,7 +72,8 @@ internal static class PartSkins
                 c.Rect(0, 0, w, h * .10, Dark); Panels(c, 0, h, .62, .5); break;
             case PartSize.M:
                 c.Rect(0, h * .88, w, h, Grey); c.Rect(0, h * .855, w, h * .88, Orange); c.Rect(0, 0, w, h * .13, Black);
-                for (int i = 0; i < 4; i += 2) c.Rect(w * (i + .5) / 4, h * (variant % 2 == 0 ? .13 : .50), w * (i + 1.5) / 4, h * (variant % 2 == 0 ? .50 : .855), Black);
+                // Roll-pattern panels sit between the lettered faces.
+                foreach (double u in new[] { .325, .795 }) c.Rect(w * u, h * (variant % 2 == 0 ? .13 : .50), w * (u + .145), h * (variant % 2 == 0 ? .50 : .855), Black);
                 Panels(c, 0, h, 1.0, .72); break;
             case PartSize.L:
                 c.Rect(0, h * .40, w, h * .60, White); c.Rect(0, h * .885, w, h, White); c.Rect(0, 0, w, h * .09, White);
@@ -85,22 +88,24 @@ internal static class PartSkins
                 Panels(c, 0, h, 1.55, 1.0, .9, false); break;
         }
         // Lettering repeats around the hull, clear of the cable tunnel at the back, so one copy reads from any side.
+        // Slim hulls stack the letters: a word along the curve would run out of sight.
         Vector3 ink = size == PartSize.L ? White : Navy;
-        foreach (double u in new[] { Near, Port, Starboard })
+        foreach (double u in size >= PartSize.L || variant % 3 == 1 ? Thirds : Quarters)
         {
             double x = w * u; bool front = u == Near;
             if (variant % 3 == 0)
             {
-                if (size == PartSize.L) c.Text("MERIDIAN", x, h * .735, .50, White, .17);
-                else if (size == PartSize.S && front || size == PartSize.XS) c.Text("MSP", x, h * .50, text, ink, .17);
-                else if (front) c.Text("MERIDIAN", x, h * (size == PartSize.XL ? .505 : .60), size == PartSize.XL ? .62 : .34, ink, .17);
-                else c.Text("MERIDIAN", x, h * (size == PartSize.S ? .42 : .475), h * (size == PartSize.S ? .052 : .061), ink, .18, vertical: true);
-                if (size >= PartSize.M && (front || size == PartSize.L)) c.Emblem(x, h * (size == PartSize.L ? .245 : size == PartSize.XL ? .70 : .755), d * .085, Navy, White, Orange);
+                if (size == PartSize.XS) c.Text("MSP", x, h * .50, text, ink, .17);
+                else if (size == PartSize.L) c.Text("MERIDIAN", x, h * .735, .38 * fit, ink, .17);
+                else if (size == PartSize.XL) c.Text("MERIDIAN", x, h * .632, .50 * fit, ink, .17);
+                else c.Text("MERIDIAN", x, h * (size == PartSize.S ? .42 : .49), size == PartSize.S ? Math.Min(.15, h * .056) : Math.Min(.36, h * .0655), ink, .18, vertical: true);
+                if (size >= PartSize.L) c.Emblem(x, h * (size == PartSize.L ? .245 : .757), d * .085 * fit, Navy, White, Orange);
             }
             else if (variant % 3 == 1)
             {
                 double y = h * (size == PartSize.L ? .22 : .30); c.Text($"MSP-{4 + (int)size:00}", x, y, text * .8, ink, .16);
-                if (size >= PartSize.S) { c.Rect(x - text * 1.5, y - text * .55, x + text * 1.5, y - text * .43, Orange); }
+                if (size >= PartSize.S) c.Rect(x - text * 1.5, y - text * .55, x + text * 1.5, y - text * .43, Orange);
+                if (size == PartSize.M) c.Emblem(x, h * .66, d * .10 * fit, Navy, White, Orange);
             }
             else c.Text("LOX", x, h * .28, text * .7, ink, .15);
             // Handling marks around the fill valves.
@@ -110,9 +115,9 @@ internal static class PartSkins
         Occlusion(c, 0, h * .05, .5); Occlusion(c, h, -h * .04, .45); return c.Build();
     }
 
-    private static TextureData Pod(PartSize size)
+    private static TextureData Pod(PartSize size, double h)
     {
-        double d = PartRules.Diameter(size), h = d * .9; var c = Hull(size, h, size == PartSize.XS ? Dark : White, out double w);
+        double d = PartRules.Diameter(size); var c = Hull(size, h, size == PartSize.XS ? Dark : White, out double w);
         c.Rect(0, h * .62, w, h, size >= PartSize.M ? Dark : Black); c.Rect(0, h * .605, w, h * .62, Orange); c.Rect(0, 0, w, h * .125, Dark);
         if (size == PartSize.XS) { for (double y = h * .16; y < h * .6; y += .022) c.Rect(0, y, w, y + .009, Vector3.Zero, .35); c.Rect(0, h * .125, w, h * .15, Orange); }
         Panels(c, h * .125, h * .73, size < PartSize.M ? .42 : .8, size < PartSize.M ? .26 : .55, .9);
@@ -131,22 +136,22 @@ internal static class PartSkins
         Occlusion(c, h * .085, h * .05, .4); return c.Build();
     }
 
-    private static TextureData Adapter(PartSize size)
+    private static TextureData Adapter(PartSize size, double h)
     {
-        double d = PartRules.Diameter(size), h = d * .6; var c = Hull(size, h, White, out double w);
+        double d = PartRules.Diameter(size); var c = Hull(size, h, White, out double w);
         for (int i = 0; i < 4; i += 2) c.Rect(w * (i + .5) / 4, h * .10, w * (i + 1.5) / 4, h * .88, Black);
         c.Rect(0, h * .84, w, h, Dark); c.Rect(0, h * .80, w, h * .84, Orange); c.Rect(0, 0, w, h * .12, Grey); Panels(c, 0, h, .9, .5, .9); c.Weather(.15, 130 + (int)size, .6); Occlusion(c, 0, h * .08, .4); Occlusion(c, h, -h * .06, .4); return c.Build();
     }
-    private static TextureData Gear(PartSize size)
+    private static TextureData Gear(PartSize size, double h)
     {
-        double d = PartRules.Diameter(size), h = d * .6; var c = Hull(size, h, White, out double w); c.Rect(0, h * .84, w, h, Orange); c.Rect(0, h * .815, w, h * .84, Black); c.Rect(0, 0, w, h * .12, Dark);
+        double d = PartRules.Diameter(size); var c = Hull(size, h, White, out double w); c.Rect(0, h * .84, w, h, Orange); c.Rect(0, h * .815, w, h * .84, Black); c.Rect(0, 0, w, h * .12, Dark);
         for (int i = 0; i < 4; i++) { double x = w * i / 4; c.Rect(x - w * .062, h * .08, x + w * .062, h * .90, Dark); }
         foreach (double u in new[] { .625, .125 }) { c.Text("NO STEP", w * u, h * .42, Math.Min(.10, d * .055), Red, .16); Placard(c, w * u - d * .08, h * .32, Math.Min(.09, d * .06), Navy); }
         Panels(c, 0, h, .7, .4, .9); c.Weather(.15, 170 + (int)size, .6); Occlusion(c, 0, h * .09, .45); Occlusion(c, h, -h * .08, .45); return c.Build();
     }
-    private static TextureData Skirt(PartSize size)
+    private static TextureData Skirt(PartSize size, double h)
     {
-        double d = PartRules.Diameter(size), h = d * .85; var c = Hull(size, h, size >= PartSize.M ? White : Grey, out double w); c.Rect(0, h * .85, w, h, Dark); Panels(c, h * .28, h, .8, .3, .9);
+        double d = PartRules.Diameter(size); var c = Hull(size, h, size >= PartSize.M ? White : Grey, out double w); c.Rect(0, h * .85, w, h, Dark); Panels(c, h * .28, h, .8, .3, .9);
         // Lettering sits on bare hull between the engine bay doors.
         double gap = size switch { PartSize.XL => .6875, PartSize.L => .6667, _ => .875 };
         foreach (double u in new[] { gap, gap - .5 }) c.Text("ATLAS", w * u, h * .60, Math.Min(.20, d * .08), size >= PartSize.M ? Navy : White, .17);
@@ -179,18 +184,19 @@ internal static class PartSkins
         for (int i = 0; i < 8; i++) { c.Rect(i + .3, .18, i + .7, .46, Grey); c.Rect(i + .31, .19, i + .69, .45, White); Placard(c, i + .36, .38, .10, Navy); c.Disc(i + .12, .32, .035, Red, .9, .025); }
         c.Weather(.15, 5, .5); return c.Build();
     }
-    private static TextureData Nose(PartSize size)
-    { double d = PartRules.Diameter(size), h = d * 1.2; var c = Hull(size, h, White, out double w); c.Rect(0, h * .62, w, h, Orange); c.Rect(0, h * .59, w, h * .62, Black); Panels(c, 0, h * .6, .8, .55); c.Weather(.12, 250, .5); Occlusion(c, 0, h * .06, .4); return c.Build(); }
-    private static TextureData Fairing(PartSize size)
+    private static TextureData Nose(PartSize size, double h)
+    { double d = PartRules.Diameter(size); var c = Hull(size, h, White, out double w); c.Rect(0, h * .62, w, h, Orange); c.Rect(0, h * .59, w, h * .62, Black); Panels(c, 0, h * .6, .8, .55); c.Weather(.12, 250, .5); Occlusion(c, 0, h * .06, .4); return c.Build(); }
+    private static TextureData Fairing(double d, double h)
     {
-        double d = PartRules.Diameter(size), h = d * 2; var c = Hull(size, h, White, out double w); foreach (double u in new[] { Near, Far }) { c.Emblem(w * u, h * .36, d * .16, Navy, White, Orange); c.Text("MERIDIAN", w * u, h * .15, Math.Min(.4, d * .12), Navy, .17); }
+        double w = Math.PI * d; var c = new SkinCanvas(w, h, 1024, Math.Clamp((int)(1024 * h / w / 64 + 1) * 64, 128, 2048), White);
+        foreach (double u in new[] { Near, Far }) { c.Emblem(w * u, h * .36, d * .16, Navy, White, Orange); c.Text("MERIDIAN", w * u, h * .20, Math.Min(.4, d * .10), Navy, .17); }
         Panels(c, 0, h, 1.4, 1.1, .6, false); c.Rect(-.01, 0, .01, h, Black); c.Rect(w / 2 - .01, 0, w / 2 + .01, h, Black); c.Weather(.10, 270, .4); Occlusion(c, 0, h * .04, .4); return c.Build();
     }
-    private static TextureData Booster(PartSize size)
+    private static TextureData Booster(PartSize size, double h)
     {
-        double d = PartRules.Diameter(size), h = d * 5; var c = Hull(size, h, White, out double w); c.Rect(0, h * .90, w, h, Orange); c.Rect(0, h * .885, w, h * .90, Black); c.Rect(0, 0, w, h * .10, Dark); Checker(c, h * .46, h * .52, 12, Black, White);
-        foreach (double u in new[] { Near, Far }) c.Text("MERIDIAN", w * u, h * .70, Math.Min(.5, d * .2), Navy, .17, vertical: true); Panels(c, 0, h, 1.6, 1.5, .5, false); c.Weather(.16, 290, .8); return c.Build();
+        double d = PartRules.Diameter(size); var c = Hull(size, h, White, out double w); c.Rect(0, h * .90, w, h, Orange); c.Rect(0, h * .885, w, h * .90, Black); c.Rect(0, 0, w, h * .10, Dark); Checker(c, h * .46, h * .52, 12, Black, White);
+        foreach (double u in new[] { Near, .5, Far }) c.Text("MERIDIAN", w * u, h * .70, Math.Min(.42, h * .033), Navy, .17, vertical: true); Panels(c, 0, h, 1.6, 1.5, .5, false); c.Weather(.16, 290, .8); return c.Build();
     }
     private static TextureData Canister()
-    { var c = new SkinCanvas(4, .8, 1024, 256, White); c.Rect(0, .06, 4, .16, Orange); Panels(c, 0, .8, .5, .4); for (int i = 0; i < 4; i++) c.Text("CHUTE", i + .5, .30, .13, Red, .16); c.Weather(.12, 310, .5); return c.Build(); }
+    { var c = new SkinCanvas(2, .8, 1024, 256, White); c.Rect(0, .10, 2, .16, Orange); Panels(c, 0, .8, .5, .4); for (int i = 0; i < 3; i++) c.Text("CHUTE", (i + .25) * 2 / 3.0, .30, .11, Red, .16); c.Weather(.12, 310, .5); return c.Build(); }
 }

@@ -105,7 +105,7 @@ internal static partial class PartModels
     private static void PioneerEngine(Kit kit, PartShape s, IReadOnlyList<EngineBell> bells, double ring, int seg)
     {
         double d = s.Diameter, h = s.Height, r = d / 2, plate = .80 * h;
-        kit.Skinned($"skirt:{s.Size}", h).Lathe([(plate, r * .955), (h - ring, r * .985)], seg);
+        kit.Skinned(Livery("skirt", s), h).Lathe([(plate, r * .955), (h - ring, r * .985)], seg);
         kit[Finishes.DarkSteel].Lathe([(plate, 0), (plate, r * .90), (plate - .012, r * .93), (plate, r * .955)], seg);
         int ribs = Math.Clamp((int)(Math.PI * d / .3), 8, 36);
         for (int i = 0; i < ribs; i++) { double a = Math.PI * 2 * i / ribs, w = .012 / r; kit[Finishes.White].Patch(y => r * (.955 + .03 * (y - plate) / (h - ring - plate)), plate, h - ring, a - w, a + w, .012, 1); }
@@ -182,7 +182,7 @@ internal static partial class PartModels
     {
         double d = s.Diameter, h = s.Height, r = d / 2, l = bells[0].Length, e = bells[0].ExitRadius, floor = l * .72 + .02 * h;
         // Skirt with a flared lower edge, and the heat shield the bells poke through.
-        kit.Skinned($"skirt:{s.Size}", h).Lathe([(floor, r * .985), (floor + .02 * h, r), (floor + .10 * h, r * .985), (h - ring, r * .985)], seg);
+        kit.Skinned(Livery("skirt", s), h).Lathe([(floor, r * .985), (floor + .02 * h, r), (floor + .10 * h, r * .985), (h - ring, r * .985)], seg);
         kit[Finishes.DarkSteel].Lathe([(floor + .03 * h, 0), (floor + .03 * h, r * .90), (floor, r * .93), (floor, r * .985)], seg);
         int panels = bells.Count > 1 ? Math.Max(4, bells.Count - 1) : 4;
         for (int i = 0; i < panels; i++)
