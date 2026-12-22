@@ -33,7 +33,8 @@ internal static class StageMarks
     internal static string Name(IReadOnlyList<StageMark> marks)
     {
         bool Does(params PartKind[] kinds) => marks.Any(m => kinds.Contains(m.Kind));
-        return Does(PartKind.Decoupler) ? "Separate" : Does(PartKind.RadialDecoupler) ? "Release boosters" : Does(PartKind.Engine, PartKind.SolidBooster) ? "Ignition"
+        return Does(PartKind.Decoupler) ? "Separate" : Does(PartKind.RadialDecoupler) ? "Release boosters"
+            : Does(PartKind.Engine, PartKind.SolidBooster) ? "Ignition"
             : Does(PartKind.Fairing) ? "Jettison fairing" : Does(PartKind.Parachute) ? "Open parachutes" : "Empty";
     }
 

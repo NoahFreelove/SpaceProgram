@@ -14,7 +14,8 @@ public class AscentStabilityTests
 {
     private static PartCatalog Parts => CraftDesignTests.Catalog;
     private static CraftDesign Stock(string id) => TestWorld.Content.Get<CraftDesign>("crafts", id);
-    private static CraftDesign Without(string id, params string[] nodes) => Stock(id) is var d ? d with { Parts = d.Parts.Where(p => !nodes.Contains(p.Id)).ToArray() } : d;
+    private static CraftDesign Without(string id, params string[] nodes) => Stock(id) is var d
+        ? d with { Parts = d.Parts.Where(p => !nodes.Contains(p.Id)).ToArray() } : d;
     private static AscentStability Judge(CraftDesign design) => new CraftEditor(Parts, design).Ascent!;
 
     /// <summary>Flies up at full throttle, the way people do, and returns the largest angle to the airflow while the air was thick.</summary>
@@ -82,7 +83,10 @@ public class AscentStabilityTests
     public void ItUsesTheAirAndTheEnginesOfTheRealFlight()
     {
         for (double mach = 0; mach < 6; mach += .05)
-        { Assert.Equal(FlightSession.DragRise(mach), AscentStability.DragRise(mach)); Assert.Equal(FlightSession.LiftRise(mach), AscentStability.LiftRise(mach)); }
+        {
+            Assert.Equal(FlightSession.DragRise(mach), AscentStability.DragRise(mach));
+            Assert.Equal(FlightSession.LiftRise(mach), AscentStability.LiftRise(mach));
+        }
         var gimbal = typeof(FlightSession).GetField("Gimbal", BindingFlags.NonPublic | BindingFlags.Static)!;
         Assert.Equal(AscentStability.GimbalRadians, (double)gimbal.GetRawConstantValue()!);
     }

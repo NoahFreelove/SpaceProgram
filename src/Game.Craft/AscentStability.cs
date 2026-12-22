@@ -27,7 +27,8 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
 {
     /// <summary>Largest deflection of a steerable engine, as in flight.</summary>
     internal const double GimbalRadians = .06;
-    private const double SeaLevelDensity = 1.225, ScaleHeight = 5000, SpeedOfSound = 340, SpaceHeight = 80000, StepSeconds = .5, MostSlip = .08, ThinAir = 2000, Slack = .01;
+    private const double SeaLevelDensity = 1.225, ScaleHeight = 5000, SpeedOfSound = 340, SpaceHeight = 80000, StepSeconds = .5, MostSlip = .08,
+        ThinAir = 2000, Slack = .01;
     /// <summary>Full-throttle figures. Craft that hold less than some twenty degrees swap ends as soon as the pilot throttles
     /// back or a stage separates untidily.</summary>
     private const double NeedsAtLeast = 25, NeedsNoHelp = 60;

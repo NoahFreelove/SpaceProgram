@@ -168,7 +168,8 @@ public sealed class HangarDeskTests : IDisposable
         IReadOnlyList<StageMark> Of(params (string Part, int Copies)[] items) => StageMarks.Of(items.Select(i => (Parts[i.Part], i.Copies)));
         var release = Of(("starter-M", 1), ("radial-M", 2)); Assert.Equal([new(PartKind.RadialDecoupler, 2), new(PartKind.Engine, 1)], release);
         Assert.Equal("Release boosters", StageMarks.Name(release)); Assert.Equal("Separate", StageMarks.Name(Of(("starter-S", 1), ("decoupler-S", 1))));
-        Assert.Equal([new StageMark(PartKind.SolidBooster, 4)], Of(("solid-M", 4))); Assert.Equal([new StageMark(PartKind.Engine, 3)], Of(("solid-M", 2), ("heavy-L", 1)));
+        Assert.Equal([new StageMark(PartKind.SolidBooster, 4)], Of(("solid-M", 4)));
+        Assert.Equal([new StageMark(PartKind.Engine, 3)], Of(("solid-M", 2), ("heavy-L", 1)));
         Assert.Equal("Ignition", StageMarks.Name(Of(("solid-M", 4)))); Assert.Equal("Open parachutes", StageMarks.Name(Of(("chute-S", 1))));
         Assert.Equal("Jettison fairing", StageMarks.Name(Of(("fairing-M", 1)))); Assert.Equal("Empty", StageMarks.Name([]));
     }
@@ -176,7 +177,8 @@ public sealed class HangarDeskTests : IDisposable
     [Fact]
     public void WeightIsReckonedAtTheLaunchSiteUnlessAskedOtherwise()
     {
-        var grounds = Ground.Of(TestWorld.World.Build(), TestWorld.World.Site().Body); Assert.Equal("Terra", grounds[0].Name); Assert.Equal(9.8, grounds[0].Gravity, 1);
+        var grounds = Ground.Of(TestWorld.World.Build(), TestWorld.World.Site().Body); Assert.Equal("Terra", grounds[0].Name);
+        Assert.Equal(9.8, grounds[0].Gravity, 1);
         Assert.Contains(grounds, g => g.Name == "Luna" && !g.HasAir); Assert.Equal(grounds.Count, grounds.Select(g => g.Name).Distinct().Count());
     }
 

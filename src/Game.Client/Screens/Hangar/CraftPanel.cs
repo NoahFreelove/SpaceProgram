@@ -299,7 +299,8 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         {
             canvas.Fill(at - new Vector2(44, 13), at + new Vector2(44, 13), Theme.Color(new Vector4(.16f, .22f, .3f, .95f)), 5);
             canvas.Outline(at - new Vector2(44, 13), at + new Vector2(44, 13), Theme.Color(Theme.Accent), 5, 1.5f);
-            canvas.Text(Fonts.Strong, at, bench.Editor.StageNumber(stage) is { } number ? $"Stage {number}" : "Empty stage", Theme.Color(Theme.Text), new(.5f, .5f));
+            canvas.Text(Fonts.Strong, at, bench.Editor.StageNumber(stage) is { } number ? $"Stage {number}" : "Empty stage", Theme.Color(Theme.Text),
+                new(.5f, .5f));
         }
     }
 

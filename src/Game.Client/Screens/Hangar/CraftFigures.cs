@@ -12,7 +12,8 @@ namespace Game.Client.Screens.Hangar;
 internal sealed record Ground(string Name, double Gravity, bool HasAir)
 {
     /// <param name="home">The world the craft is launched from, which comes first.</param>
-    internal static IReadOnlyList<Ground> Of(StarSystem system, string home) => system.Bodies.Where(b => b.Parent is not null).OrderByDescending(b => b.Name == home)
+    internal static IReadOnlyList<Ground> Of(StarSystem system, string home) => system.Bodies.Where(b => b.Parent is not null)
+        .OrderByDescending(b => b.Name == home)
         .Select(b => new Ground(b.Name, b.GravitationalParameter / (b.Radius * b.Radius), b.Atmosphere is not null)).ToArray();
 }
 

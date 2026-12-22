@@ -61,7 +61,7 @@ internal sealed class HangarScene : IDisposable
         double ground = body.SurfaceRadiusAt(up);
         double Height(double x, double z)
         { Vec3d d = (up * ground + east * x + south * z).Normalized(); return Vec3d.Dot(d * body.SurfaceRadiusAt(d), up) - ground; }
-        var plan = new SitePlan(Height); plan.Compose(); pad = plan.Core.Build().Sections;
+        var plan = new SitePlan(Height); plan.Compose(fromAssemblyHall: true); pad = [.. plan.Core.Build().Sections, .. plan.Campus.Build().Sections];
         // Hall +X is west and +Z is north, so that the door in the -Z wall looks south.
         QuatD turn = (FlightCameraFrame.Upright(up, Vec3d.UnitY) * QuatD.FromAxisAngle(Vec3d.UnitY, Math.PI)).Conjugate();
         double floor = Height(0, -PadDistance) + FloorAboveGround; padLevel = -floor;
