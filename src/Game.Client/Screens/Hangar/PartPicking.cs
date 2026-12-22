@@ -10,14 +10,14 @@ internal readonly record struct PlacedPart(string Instance, string Node, PartDef
 {
     internal Vec3d ToHall(in Vec3d local) => Position + Orientation.Rotate(local);
     internal Vec3d ToLocal(in Vec3d hall) => Orientation.Conjugate().Rotate(hall - Position);
-    internal Vec3d Middle => ToHall(PartShape.Middle(Part));
+    internal Vec3d Middle => ToHall(PartBounds.Middle(Part));
 }
 
 /// <param name="Local">Where the line enters the part, in the part's own axes.</param>
 internal readonly record struct PartHit(PlacedPart Part, double Distance, Vec3d Local);
 
 /// <summary>The simple solid a part is picked by: a cone frustum for stack parts, a box for things on a wall.</summary>
-internal static class PartShape
+internal static class PartBounds
 {
     internal static bool IsBox(PartDefinition p) => PartDimensions.IsSurfacePart(p) || p.Kind == PartKind.RadialDecoupler;
 
@@ -64,14 +64,14 @@ internal static class PartPicking
     internal static PartHit? Hit(in PlacedPart part, in Ray ray, double slack = 0)
     {
         var local = new Ray(part.ToLocal(ray.Origin), part.Orientation.Conjugate().Rotate(ray.Direction)); double distance;
-        if (PartShape.IsBox(part.Part))
+        if (PartBounds.IsBox(part.Part))
         {
-            var (min, max) = PartShape.Box(part.Part); var grow = new Vec3d(slack, slack, slack);
+            var (min, max) = PartBounds.Box(part.Part); var grow = new Vec3d(slack, slack, slack);
             if (!Box(local, min - grow, max + grow, out distance)) return null;
         }
         else
         {
-            var (bottom, top) = PartShape.Radii(part.Part);
+            var (bottom, top) = PartBounds.Radii(part.Part);
             if (!Frustum(local, PartDimensions.Height(part.Part), bottom, top, out distance)) return null;
         }
         return new(part, distance, local.At(distance));

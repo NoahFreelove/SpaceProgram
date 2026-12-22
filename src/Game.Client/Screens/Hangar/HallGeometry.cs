@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Engine.Rendering;
+using Game.Client.Visuals;
 using Game.Rendering;
 
 namespace Game.Client.Screens.Hangar;
@@ -70,23 +71,24 @@ internal sealed class HallMesh
 internal enum HallSide { Everywhere, Left, Right, Front, Back }
 internal sealed record HallPiece(MeshData Mesh, SurfaceMaterial Material, HallSide Side = HallSide.Everywhere, string? Texture = null);
 
-/// <summary>The assembly hall of the Meridian Space Program: a tall steel shed with one very large door.</summary>
-/// <remarks>The build stand is at the origin. The door is in the -Z wall. Walls face inwards only, so a camera that has
-/// backed out of the building still sees in.</remarks>
+/// <summary>The inside of the assembly building that stands at every launch site: white and navy cladding, orange
+/// steelwork and one very tall door.</summary>
+/// <remarks>Sizes follow the exterior in SitePlan.AssemblyBuilding. The build stand is at the origin and the door is in the
+/// -Z wall, looking out at the pad. Walls face inwards only, so a camera that has backed out of the building sees in.</remarks>
 internal static class HallGeometry
 {
-    internal const float HalfWidth = 32, Front = -21, Back = 42, Height = 82, DoorHalfWidth = 14.5f, DoorHeight = 66;
+    internal const float HalfWidth = 35.5f, Front = -30, Back = 45, Height = 86, DoorHalfWidth = 13.5f, DoorHeight = 73;
     private const float Bay = 10.5f;
 
     private static Vector4 C(float r, float g, float b) => new(r, g, b, 1);
     private static readonly SurfaceMaterial
-        Floor = new(C(1, 1, 1)) { Roughness = .55f }, Wall = new(C(.40f, .425f, .44f)) { Roughness = .75f }, LowWall = new(C(.035f, .075f, .15f)) { Roughness = .5f },
-        Steel = new(C(.30f, .315f, .33f)) { Roughness = .55f }, Yellow = new(C(.70f, .42f, .045f)) { Roughness = .5f }, Grating = new(C(.12f, .125f, .13f)) { Roughness = .7f },
-        Leaf = new(C(.52f, .54f, .55f)) { Roughness = .6f }, Lamp = new(C(.9f, .9f, .85f)) { Roughness = .4f, Emissive = new(4.6f, 3.9f, 2.9f), CastsShadow = false },
-        Apron = new(C(.40f, .39f, .37f)) { Finish = SurfaceFinish.Concrete, Roughness = .92f }, Orange = new(C(.72f, .22f, .035f)) { Roughness = .5f }, Dark = new(C(.05f, .053f, .06f)) { Roughness = .6f };
+        Floor = new(C(1, 1, 1)) { Roughness = .55f }, Cladding = new(C(1, 1, 1)) { Roughness = .75f }, Steel = SiteFinishes.Orange, Navy = SiteFinishes.Navy,
+        Rail = SiteFinishes.YellowPaint, Grating = new(C(.12f, .125f, .13f)) { Roughness = .7f }, Leaf = new(C(.46f, .475f, .485f)) { Roughness = .6f },
+        Lamp = new(C(.9f, .9f, .85f)) { Roughness = .4f, Emissive = new(4.6f, 3.9f, 2.9f), CastsShadow = false },
+        Apron = new(C(.40f, .39f, .37f)) { Finish = SurfaceFinish.Concrete, Roughness = .92f }, Dark = new(C(.05f, .053f, .06f)) { Roughness = .6f };
 
     /// <summary>Work lights on the gantries: where they hang, for the lamps' real light.</summary>
-    internal static readonly Vector3[] WorkLights = [new(-24, 11, 16), new(24, 11, 16), new(-24, 32, 16), new(24, 32, 16), new(-24, 54, 16), new(24, 54, 16), new(0, 14, 34), new(0, 44, 34)];
+    internal static readonly Vector3[] WorkLights = [new(-26, 11, 14), new(26, 11, 14), new(-26, 32, 14), new(26, 32, 14), new(-26, 54, 14), new(26, 54, 14), new(0, 14, 36), new(0, 44, 36)];
     private static readonly float[] Decks = [9.5f, 20, 30.5f, 41, 51.5f, 62];
 
     internal static IEnumerable<HallPiece> Create()
@@ -94,40 +96,47 @@ internal static class HallGeometry
         yield return Piece(m => m.Quad(new(-HalfWidth, 0, Back), new(HalfWidth, 0, Back), new(HalfWidth, 0, Front), new(-HalfWidth, 0, Front)), Floor, texture: "floor", tile: 10);
         yield return Piece(m => m.Quad(new(-9, .012f, 9), new(9, .012f, 9), new(9, .012f, -9), new(-9, .012f, -9), Vector2.Zero, Vector2.One), Floor with { CastsShadow = false }, texture: "stand");
         yield return Piece(m => { m.Quad(new(-60, -.02f, Front), new(60, -.02f, Front), new(60, -.02f, -170), new(-60, -.02f, -170)); m.Quad(new(60, -.02f, -170), new(-60, -.02f, -170), new(-60, -6, -170), new(60, -6, -170)); }, Apron with { CastsShadow = false });
-        yield return Piece(Shell, Wall); yield return Piece(Skirting, LowWall); yield return Piece(DoorLeaves, Leaf, HallSide.Front); yield return Piece(DoorTrim, Orange, HallSide.Front);
+        yield return Piece(Walls, Cladding, texture: "cladding", tile: CladdingWidth); yield return Piece(DoorWall, Cladding, texture: "door-wall"); yield return Piece(Ceiling, SiteFinishes.Wall);
+        yield return Piece(DoorLeaves, Leaf, HallSide.Front); yield return Piece(DoorTrim, Navy, HallSide.Front);
         foreach (var side in new[] { HallSide.Left, HallSide.Right, HallSide.Back })
         {
             var (frame, decks, rails, lamps) = (new HallMesh(), new HallMesh(), new HallMesh(), new HallMesh()); Side(side, frame, decks, rails, lamps);
-            yield return new(frame.Build(), Steel, side); yield return new(decks.Build(), Grating, side); yield return new(rails.Build(), Yellow, side); yield return new(lamps.Build(), Lamp, side);
+            yield return new(frame.Build(), Steel, side); yield return new(decks.Build(), Grating, side); yield return new(rails.Build(), Rail, side); yield return new(lamps.Build(), Lamp, side);
         }
-        yield return Piece(Roof, Steel); yield return Piece(RoofLamps, Lamp); yield return Piece(Crane, Yellow); yield return Piece(Clutter, Orange with { BaseColor = C(.09f, .16f, .26f) }); yield return Piece(Barriers, Yellow);
+        yield return Piece(Roof, Steel); yield return Piece(RoofLamps, Lamp); yield return Piece(Crane, Rail);
+        yield return Piece(Clutter, Navy); yield return Piece(Barriers, Rail);
     }
 
     private static HallPiece Piece(Action<HallMesh> build, SurfaceMaterial material, HallSide side = HallSide.Everywhere, string? texture = null, float tile = 1)
     { var mesh = new HallMesh { Tile = tile }; build(mesh); return new(mesh.Build(), material, side, texture); }
 
-    private static void Shell(HallMesh m)
+    /// <summary>Width of the wall covered by one repeat of the cladding, which runs once from floor to roof.</summary>
+    private const float CladdingWidth = 12;
+    private static void Walls(HallMesh m)
     {
-        const float w = HalfWidth, d = DoorHalfWidth;
-        m.Quad(new(-w, 0, Back), new(-w, 0, Front), new(-w, Height, Front), new(-w, Height, Back)); m.Quad(new(w, 0, Front), new(w, 0, Back), new(w, Height, Back), new(w, Height, Front));
-        m.Quad(new(w, 0, Back), new(-w, 0, Back), new(-w, Height, Back), new(w, Height, Back)); m.Quad(new(-w, Height, Front), new(w, Height, Front), new(w, Height, Back), new(-w, Height, Back));
-        m.Quad(new(-w, 0, Front), new(-d, 0, Front), new(-d, Height, Front), new(-w, Height, Front)); m.Quad(new(d, 0, Front), new(w, 0, Front), new(w, Height, Front), new(d, Height, Front));
-        m.Quad(new(-d, DoorHeight, Front), new(d, DoorHeight, Front), new(d, Height, Front), new(-d, Height, Front));
+        const float w = HalfWidth; float across = 2 * w / CladdingWidth, along = (Back - Front) / CladdingWidth; var one = Vector2.One;
+        m.Quad(new(-w, 0, Back), new(-w, 0, Front), new(-w, Height, Front), new(-w, Height, Back), Vector2.Zero, one with { X = along });
+        m.Quad(new(w, 0, Front), new(w, 0, Back), new(w, Height, Back), new(w, Height, Front), Vector2.Zero, one with { X = along });
+        m.Quad(new(w, 0, Back), new(-w, 0, Back), new(-w, Height, Back), new(w, Height, Back), Vector2.Zero, one with { X = across });
     }
-    private static void Skirting(HallMesh m)
+    private static void Ceiling(HallMesh m) => m.Quad(new(-HalfWidth, Height, Front), new(HalfWidth, Height, Front), new(HalfWidth, Height, Back), new(-HalfWidth, Height, Back));
+    private static void DoorWall(HallMesh m)
     {
-        const float h = 3.2f, w = HalfWidth - .04f;
-        m.Quad(new(-w, 0, Back), new(-w, 0, Front), new(-w, h, Front), new(-w, h, Back)); m.Quad(new(w, 0, Front), new(w, 0, Back), new(w, h, Back), new(w, h, Front)); m.Quad(new(w, 0, Back - .04f), new(-w, 0, Back - .04f), new(-w, h, Back - .04f), new(w, h, Back - .04f));
+        const float w = HalfWidth, d = DoorHalfWidth; float U(float x) => (x + w) / (2 * w);
+        void Panel(float x0, float x1, float y0) => m.Quad(new(x0, y0, Front), new(x1, y0, Front), new(x1, Height, Front), new(x0, Height, Front), new(U(x0), 0), new(U(x1), 1 - y0 / Height));
+        Panel(-w, -d, 0); Panel(d, w, 0); Panel(-d, d, DoorHeight);
     }
 
+    /// <summary>Two stacks of telescoping leaves, slid open, with stiffening ribs like the outside.</summary>
     private static void DoorLeaves(HallMesh m)
     {
-        // Two stacks of telescoping leaves, slid open.
         for (int side = -1; side <= 1; side += 2)
             for (int i = 0; i < 3; i++)
             {
-                float a = side * (DoorHalfWidth + .2f - i * .55f), b = side * (DoorHalfWidth + 9.5f), z = Front + .7f + i * .75f; m.Box(Math.Min(a, b), .1f, z, Math.Max(a, b), DoorHeight - .5f, z + .5f);
-                for (float y = 5; y < DoorHeight - 3; y += 6) m.Box(Math.Min(a, b), y, z + .5f, Math.Max(a, b), y + .35f, z + .66f);
+                float a = side * (DoorHalfWidth + .2f + i * .55f), b = side * (DoorHalfWidth + 10.5f), x0 = Math.Min(a, b), x1 = Math.Max(a, b), z = Front + .7f + i * .75f;
+                m.Box(x0, .1f, z, x1, DoorHeight - .5f, z + .5f); if (i < 2) continue;
+                for (float y = 1; y < DoorHeight - 3; y += 6) m.Box(x0, y, z + .5f, x1, y + .45f, z + .78f);
+                for (int k = 0; k <= 4; k++) { float x = x0 + .2f + (x1 - x0 - .4f) * k / 4; m.Box(x - .16f, .1f, z + .5f, x + .16f, DoorHeight - .5f, z + .7f); }
             }
         m.Box(-DoorHalfWidth - 11, DoorHeight - .5f, Front + .2f, DoorHalfWidth + 11, DoorHeight + 2.4f, Front + 3.2f);
     }
@@ -169,24 +178,32 @@ internal static class HallGeometry
     private static void Roof(HallMesh m)
     {
         for (float z = Front + 5; z < Back; z += Bay) m.Truss(new(-HalfWidth, Height - 2.2f, z), new(HalfWidth, Height - 2.2f, z), 2.8f, .3f);
-        for (int side = -1; side <= 1; side += 2) m.Box(side * 27 - .5f, 72, Front, side * 27 + .5f, 73.4f, Back);
+        for (int side = -1; side <= 1; side += 2) m.Box(side * 30 - .5f, CraneHeight - .6f, Front, side * 30 + .5f, CraneHeight + .8f, Back);
     }
     private static void RoofLamps(HallMesh m)
     { for (float x = -24; x <= 24; x += 9.6f) for (float z = Front + 9; z < Back - 4; z += Bay) m.Box(x - .5f, Height - 4.4f, z, x + .5f, Height - 4.2f, z + 5); }
 
     /// <summary>Height at which the hoist's cables leave the bridge crane.</summary>
-    internal const float CraneHeight = 72.6f;
+    internal const float CraneHeight = 77;
     private static void Crane(HallMesh m)
     {
-        for (int side = -1; side <= 1; side += 2) { m.Box(-27, 73.4f, side * 1.6f - .5f, 27, 75.6f, side * 1.6f + .5f); m.Box(side * 27 - .8f, 73.4f, -3.2f, side * 27 + .8f, 74.4f, 3.2f); }
-        m.Box(-2.1f, 74.2f, -2.4f, 2.1f, 76.8f, 2.4f); m.Box(-.7f, CraneHeight, -.7f, .7f, 74.2f, .7f);
+        const float y = CraneHeight + .8f, reach = 30;
+        for (int side = -1; side <= 1; side += 2)
+        {
+            m.Box(-reach, y, side * 1.6f - .5f, reach, y + 2.2f, side * 1.6f + .5f); m.Box(side * reach - .8f, y, -3.2f, side * reach + .8f, y + 1, 3.2f);
+        }
+        m.Box(-2.1f, y + .8f, -2.4f, 2.1f, y + 3.4f, 2.4f); m.Box(-.7f, CraneHeight, -.7f, .7f, y + .8f, .7f);
     }
 
+    /// <summary>Cradles under the stock that lies along the walls, tool cabinets and a workbench.</summary>
     private static void Clutter(HallMesh m)
     {
-        // Crates, cabinets and a tool trolley: enough to say that people work here.
-        foreach (var (x, z, w, h, d) in new[] { (-19f, -9f, 2.4f, 1.7f, 1.6f), (-19.3f, -9.2f, 1.2f, 2.8f, 1.1f), (-21.8f, -8.4f, 1.8f, 1.2f, 1.8f), (18.5f, -12.5f, 3.2f, 2.2f, 2.2f), (21.6f, -12, 2, 1.4f, 2), (-20, 19, 1, 2, 6), (20, 22, 4.5f, 2.4f, 2.6f), (15.5f, 27, 1.2f, 1, 2.2f), (-14, 31, 6, 2.1f, 1.1f) })
-            m.Box(x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2);
+        foreach (var (x, z, r) in new[] { (-29f, 11f, 2.5f), (-29f, 17f, 2.5f), (27f, 32.5f, 1.875f), (27f, 37f, 1.875f) })
+        {
+            m.Box(x - r - .4f, 0, z - .25f, x + r + .4f, .5f, z + .25f);
+            for (int side = -1; side <= 1; side += 2) m.Beam(new(x + side * (r + .2f), .3f, z), new(x + side * r * .82f, r * .55f + .6f, z), .5f, .35f);
+        }
+        foreach (var (x, z, w, h, d) in new[] { (-17.5f, -26f, 5f, 1.05f, 1.1f), (-13.2f, 33.5f, 5f, 1.05f, 1.1f), (17.2f, 25f, .8f, 1.9f, 4.8f), (-30f, 26f, .8f, 1.9f, 3.6f) }) m.Box(x - w / 2, 0, z - d / 2, x + w / 2, h, z + d / 2);
     }
     private static void Barriers(HallMesh m)
     {
@@ -214,7 +231,19 @@ internal static class HallGeometry
 
     // ---- painted floors ----------------------------------------------------
 
-    internal static TextureData Texture(string name) => name == "stand" ? Paint(1024, 18, Stand) : Paint(1024, 10, Grid);
+    internal static TextureData Texture(string name) => name switch
+    { "stand" => Paint(1024, 18, Stand), "cladding" => Sheeting(CladdingWidth, 256, false), "door-wall" => Sheeting(2 * HalfWidth, 1024, true), _ => Paint(1024, 10, Grid) };
+
+    /// <summary>White corrugated sheeting over a navy base with the programme's orange line, as on the outside.</summary>
+    private static TextureData Sheeting(double width, int pixels, bool lettered)
+    {
+        Vector3 white = new(.60f, .605f, .595f), navy = new(.022f, .06f, .145f), orange = new(.78f, .24f, .035f); var c = new SkinCanvas(width, Height, pixels, 1024, white);
+        for (double x = 0; x < width - .1; x += .75) c.Rect(x, 0, x + .24, Height, Vector3.Zero, .10);
+        for (double y = 10; y < Height; y += 7.9) c.Rect(0, y, width, y + .24, new(.12f), .4);
+        c.Rect(0, 0, width, 5.4, navy); c.Rect(0, 5.4, width, 6.1, orange); c.Rect(0, Height - 6, width, Height, navy, .9);
+        if (lettered) { c.Emblem(5.9, 54, 4.6, navy, new(.8f), orange); c.Text("MERIDIAN", width - 7.4, 42, 5, navy, .17, vertical: true); }
+        c.Weather(.14, 91, .8); return c.Build();
+    }
 
     /// <summary>Colours are linear in, stored the way the mesh shader expects.</summary>
     private static TextureData Paint(int size, float metres, Func<float, float, float, Vector3> color)

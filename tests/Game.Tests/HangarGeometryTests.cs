@@ -100,7 +100,7 @@ public class HangarGeometryTests
         foreach (var part in CraftDesignTests.Catalog.Parts)
         {
             var placed = new PlacedPart("x", "x", part, new(3, 2, 1), QuatD.FromAxisAngle(Vec3d.UnitY, .7)); var eye = placed.Middle + new Vec3d(9, 6, 30);
-            Assert.True(PartPicking.Hit(placed, new(eye, (placed.Middle - eye).Normalized())) is { } hit && Math.Abs(hit.Distance - (placed.Middle - eye).Length) <= PartShape.Reach(part) + 1e-6, part.Id);
+            Assert.True(PartPicking.Hit(placed, new(eye, (placed.Middle - eye).Normalized())) is { } hit && Math.Abs(hit.Distance - (placed.Middle - eye).Length) <= PartBounds.Reach(part) + 1e-6, part.Id);
         }
         Assert.Equal(CraftDesignTests.Catalog.Parts.Count, CraftDesignTests.Catalog.Parts.Select(p => p.Id).Distinct().Count());
     }

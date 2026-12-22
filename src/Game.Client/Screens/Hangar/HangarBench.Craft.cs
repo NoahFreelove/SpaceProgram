@@ -21,7 +21,7 @@ internal sealed partial class HangarBench
     /// <summary>How far the craft hangs above its resting height, metres. It is hoisted to make room for something to go underneath.</summary>
     internal double Lift { get => _lift; private set => _lift = value; }
     internal double TopOfCraft => Placed.Count == 0 ? 0 : Placed.Max(p => p.Position.Y + PartDimensions.Height(p.Part));
-    internal double RadiusOfCraft => Placed.Count == 0 ? 0 : Placed.Max(p => Math.Sqrt(p.Middle.X * p.Middle.X + p.Middle.Z * p.Middle.Z) + PartShape.Reach(p.Part) * (PartShape.IsBox(p.Part) ? 1 : 0) + (PartShape.IsBox(p.Part) ? 0 : PartDimensions.Radius(p.Part)));
+    internal double RadiusOfCraft => Placed.Count == 0 ? 0 : Placed.Max(p => Math.Sqrt(p.Middle.X * p.Middle.X + p.Middle.Z * p.Middle.Z) + PartBounds.Reach(p.Part) * (PartBounds.IsBox(p.Part) ? 1 : 0) + (PartBounds.IsBox(p.Part) ? 0 : PartDimensions.Radius(p.Part)));
     private double Ceiling => TopOfCraft + 4;
 
     /// <summary>Reads the poses again after an edit. Parts that were there before do not move; the hoist then lowers the craft.</summary>
@@ -65,7 +65,7 @@ internal sealed partial class HangarBench
         for (var p = Editor.Design.Find(part.Node); p is not null; p = Editor.Design.Find(p.Parent))
             if (_settling.TryGetValue(p.Id, out var s))
             {
-                double size = Math.Min(.16, .05 + .02 * PartShape.Reach(part.Part)); glow = (float)Math.Pow(1 - s.Age / SettleSeconds, 2);
+                double size = Math.Min(.16, .05 + .02 * PartBounds.Reach(part.Part)); glow = (float)Math.Pow(1 - s.Age / SettleSeconds, 2);
                 Vec3d axis = s.From == Vec3d.UnitX ? part.Orientation.Rotate(s.From) : s.From;
                 return axis * (size * Math.Exp(-s.Age * 13) * Math.Cos(s.Age * 34));
             }
@@ -95,7 +95,7 @@ internal sealed partial class HangarBench
         Vec3d flat = (lens.Forward with { Y = 0 }).Normalized(), plane = Vec3d.UnitY * Camera.Height - flat * front;
         Vec3d centre = PartPicking.OnFacingPlane(lens.Through(at), plane, lens.Forward);
         // Things that hang on a wall show their profile rather than their back.
-        var turn = PartShape.IsBox(model.First) ? QuatD.FromAxisAngle(Vec3d.UnitY, Math.Atan2(-(lens.Right.Z - flat.Z * .7), lens.Right.X - flat.X * .7)) : QuatD.Identity;
+        var turn = PartBounds.IsBox(model.First) ? QuatD.FromAxisAngle(Vec3d.UnitY, Math.Atan2(-(lens.Right.Z - flat.Z * .7), lens.Right.X - flat.X * .7)) : QuatD.Identity;
         centre = centre with { Y = Math.Max(centre.Y, (model.High - model.Low) / 2 + .02) };
         return (centre - turn.Rotate(model.Middle), turn);
     }

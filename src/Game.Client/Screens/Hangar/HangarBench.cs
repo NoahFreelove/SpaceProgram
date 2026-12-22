@@ -248,7 +248,7 @@ internal sealed partial class HangarBench
         if (port is not null && distance < (hangs && stacks && port.Socket != DesignSocket.Side ? Math.Min(near, 34) : near + 14))
             return port.Socket != DesignSocket.Side ? Result(new(port.Node, port.Socket), port.Instance) : OnSeparator(port, ray, view, Result);
 
-        if (hangs && PartSnapping.Wall(Placed, ray, PartDimensions.StandOff(first) + PartDimensions.FoldedDepth(first) * (PartShape.IsBox(first) ? 1 : 0) + 24 / lens.UnitsPerMetre(Vec3d.UnitY * Camera.Height)) is { } wall)
+        if (hangs && PartSnapping.Wall(Placed, ray, PartDimensions.StandOff(first) + PartDimensions.FoldedDepth(first) * (PartBounds.IsBox(first) ? 1 : 0) + 24 / lens.UnitsPerMetre(Vec3d.UnitY * Camera.Height)) is { } wall)
             return Result(PartSnapping.OnWall(wall.Body, wall.Point, first, Symmetry, AngleSnap, Pull(view, wall.Point)), wall.Body.Instance);
 
         var (wrong, off) = PartSnapping.NearestPort(Ports, false, Reach, lens, at);
@@ -263,7 +263,7 @@ internal sealed partial class HangarBench
     {
         var separator = Placed.First(p => p.Instance == port.Instance); var model = Model(DesignSocket.Side);
         Vec3d pointer = PartPicking.OnFacingPlane(ray, port.Position + port.Outward * model.Reach(DesignSocket.Side), lens.Forward);
-        double floor = Placed.Where(p => !PartShape.IsBox(p.Part)).Min(p => p.Position.Y);
+        double floor = Placed.Where(p => !PartBounds.IsBox(p.Part)).Min(p => p.Position.Y);
         return result(PartSnapping.OnSeparator(separator, pointer, model.First, floor, AngleSnap, Pull(lens, pointer)), port.Instance);
     }
 
@@ -274,7 +274,7 @@ internal sealed partial class HangarBench
         foreach (var part in Placed)
         {
             if (!lens.TryProject(part.Position, out var a) || !lens.TryProject(part.ToHall(Vec3d.UnitY * PartDimensions.Height(part.Part)), out var b)) continue;
-            if (PartSnapping.DistanceToSegment(at, a, b) < 70 + PartShape.Reach(part.Part) * .5 * lens.UnitsPerMetre(part.Position)) return true;
+            if (PartSnapping.DistanceToSegment(at, a, b) < 70 + PartBounds.Reach(part.Part) * .5 * lens.UnitsPerMetre(part.Position)) return true;
         }
         return false;
     }

@@ -35,7 +35,7 @@ internal sealed class HangarCamera
     internal const double FieldOfView = 42 * Math.PI / 180, Nearest = 2.2, Farthest = 150, Clearance = .35;
     private double _yaw = StartYaw, _pitch = StartPitch, _distance = 14, _height = 3, _shift;
 
-    internal const double StartYaw = .62, StartPitch = .10;
+    internal const double StartYaw = .95, StartPitch = .07;
     /// <summary>Where the view is heading. Yaw 0 looks from +Z; pitch is how far the camera looks down.</summary>
     internal double Yaw { get; set; } = StartYaw;
     internal double Pitch { get; set; } = StartPitch;

@@ -56,6 +56,20 @@ internal sealed class UiHost : IDisposable
     /// <summary>Left button and wheel to go with <see cref="ScriptedPointer"/>, so a scene can rehearse a real drag.</summary>
     internal bool ScriptedPress { get; set; }
     internal float ScriptedWheel { get; set; }
+    /// <summary>Where the pointer is this instant, in design units. ImGui's own copy is a frame old while a scene is drawn.</summary>
+    internal Vector2 Pointer => ScriptedPointer ?? (_input.Mice.Count > 0 ? _input.Mice[0].Position * (Size.X / Math.Max(1, _view.Size.X)) : Vector2.Zero);
+
+    /// <summary>Uploads a picture for <see cref="Canvas.Image"/>. Colours are display-ready with straight alpha.</summary>
+    internal unsafe nint CreateImage(int width, int height, ReadOnlySpan<byte> rgba)
+    {
+        uint image = _gl.GenTexture(); _gl.BindTexture(TextureTarget.Texture2D, image); _gl.PixelStore(PixelStoreParameter.UnpackAlignment, 4);
+        fixed (byte* pixels = rgba) _gl.TexImage2D(TextureTarget.Texture2D, 0, InternalFormat.Rgba8, (uint)width, (uint)height, 0, PixelFormat.Rgba, PixelType.UnsignedByte, pixels);
+        _gl.GenerateMipmap(TextureTarget.Texture2D);
+        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)GLEnum.LinearMipmapLinear); _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)GLEnum.Linear);
+        _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)GLEnum.ClampToEdge); _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)GLEnum.ClampToEdge);
+        _gl.BindTexture(TextureTarget.Texture2D, 0); return (nint)image;
+    }
+    internal void DeleteImage(nint image) => _gl.DeleteTexture((uint)image);
 
     internal UiHost(GL gl, IView view, IInputContext input, ContentDatabase content, GameSettings settings)
     {

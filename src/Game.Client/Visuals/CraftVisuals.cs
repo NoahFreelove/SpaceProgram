@@ -37,6 +37,9 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
     private readonly Dictionary<(string, int), string> _skinNames = [];
     private readonly Dictionary<string, CraftState> _states = new(StringComparer.Ordinal);
 
+    /// <summary>Last word on the look of every surface drawn while it is set: a tint for ghosts and highlights.</summary>
+    internal Func<SurfaceMaterial, SurfaceMaterial>? Restyle { get; set; }
+
     /// <summary>Forgets smoothing state, e.g. after loading a save.</summary>
     internal void Reset() => _states.Clear();
 
@@ -89,7 +92,7 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
             if (heat > .004f) material = material with { Heat = Math.Min(heat, 1) };
             if (section.Glow is SectionGlow.Window && state.Cabin > 0) material = material with { Emissive = new Vector3(1.7f, 1.15f, .62f) * state.Cabin };
             else if (section.Glow is SectionGlow.Lamp && state.Cabin > 0) material = material with { Emissive = new Vector3(7, 6.6f, 5.8f) * state.Cabin };
-            services.Renderer.DrawMesh(section.Mesh, material, place);
+            services.Renderer.DrawMesh(section.Mesh, Restyle?.Invoke(material) ?? material, place);
         }
     }
 

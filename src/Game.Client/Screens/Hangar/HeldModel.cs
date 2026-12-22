@@ -24,8 +24,8 @@ internal sealed class HeldModel
         Branch = branch; First = source.Find(branch.First.Part)!;
         Parts = Relative(PlacedParts(DesignCompiler.Compile(new("held", "held", branch.Parts), source)), branch.First.Id) ?? [new(branch.First.Id, branch.First.Id, First, Vec3d.Zero, QuatD.Identity)];
         Low = Parts.Min(p => p.Position.Y); High = Parts.Max(p => p.Position.Y + PartDimensions.Height(p.Part));
-        Radius = Parts.Max(p => Math.Sqrt(p.Middle.X * p.Middle.X + p.Middle.Z * p.Middle.Z) + (PartShape.IsBox(p.Part) ? 0 : PartDimensions.Radius(p.Part)));
-        Middle = Parts.Count == 1 ? PartShape.Middle(First) : new(0, (Low + High) / 2, 0);
+        Radius = Parts.Max(p => Math.Sqrt(p.Middle.X * p.Middle.X + p.Middle.Z * p.Middle.Z) + (PartBounds.IsBox(p.Part) ? 0 : PartDimensions.Radius(p.Part)));
+        Middle = Parts.Count == 1 ? PartBounds.Middle(First) : new(0, (Low + High) / 2, 0);
     }
 
     /// <summary>Distance from a joint to the middle of the branch when it hangs there.</summary>
