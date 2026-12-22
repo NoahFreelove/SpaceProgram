@@ -130,7 +130,8 @@ internal sealed class MusicPlayer : IStreamSource
             {
                 var part = Definition.Parts[index]; var random = new SplitMix64(Definition.Seed * 1_000_003 + _passage * 7919 + (ulong)index * 131);
                 float gain = (float)Dsp.Gain(part.GainDb), send = (float)Dsp.Gain(part.SendDb);
-                double Hz(int semitones) => 440 * Math.Pow(2, (Definition.Root + 12 * part.Octave + semitones - 69) / 12.0);
+                // Beyond hearing there is nothing to play, and some instruments would be asked for a string of no length.
+                double Hz(int semitones) => Math.Clamp(440 * Math.Pow(2, (Definition.Root + 12 * part.Octave + semitones - 69) / 12.0), 10, 16000);
                 double Of(Scale.Pitch p, int octave = 0) => Hz(Scale.Semitones(Definition.Mode, p.Step, p.Octave + octave, p.Alter));
                 void Add(double beats, double length, double hz, double accent)
                 {
