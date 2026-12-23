@@ -29,6 +29,10 @@ public static class StartPlan
         var start = asked.At(spot.Latitude, spot.Longitude);
         return (start with { FieldPad = asked.Way == StartWay.Pad ? new("field", Named(content, body, spot), body.Name, spot.Latitude, spot.Longitude) : null }, spot);
     }
+    /// <summary>The system a new game plays in, for whoever has not chosen one.</summary>
+    public static WorldDefinition Home(ContentDatabase content) => content.Get<WorldDefinition>("systems", CoreRules.HomeSystem);
+    /// <summary>What it takes from the ground into a low orbit, m/s, flying east.</summary>
+    public static double WayUp(CelestialBody body) => TransferEstimates.Ascent(body);
     public static LaunchSite? Site(WorldDefinition world, string body) => world.LaunchSites.FirstOrDefault(s => s.Body == body);
     private static string Named(ContentDatabase content, CelestialBody body, StartSpot spot) => Place.At(content, body, spot.Direction)?.Name ?? body.Name;
 

@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Engine.Sim;
+using Game.Client.Screens.Hangar;
+using Game.Client.Ui;
+using Ground = Game.Client.Screens.Hangar.Ground;
+using Game.Core.Content;
+using Game.Core.Flight;
+using Game.Core.Vehicles;
+using Game.Core.World;
+using Game.Craft;
+
+namespace Game.Client.Screens.Start;
+
+/// <summary>A planet and everything that goes round it, or a star by itself.</summary>
+internal sealed record WorldGroup(IReadOnlyList<CelestialBody> Worlds);
+/// <summary>One star system as the list shows it.</summary>
+internal sealed record SystemWorlds(WorldDefinition Definition, StarSystem System, IReadOnlyList<WorldGroup> Groups);
+
+/// <summary>Where and how a flight of the sandbox shall begin, as far as it has been chosen, and what there is to say about it. No drawing.</summary>
+internal sealed class StartChoice
+{
+    private readonly ContentDatabase _content;
+    private readonly Dictionary<(string, string, StartWay, double?, double?), StartSpot> _spots = [];
+
+    /// <summary>What is going to fly; null when only the worlds are of interest.</summary>
+    internal CraftLoadout? Craft { get; set; }
+    internal IReadOnlyList<SystemWorlds> Systems { get; }
+    internal SystemWorlds System { get; private set; }
+    internal CelestialBody Body { get; private set; }
+    /// <summary>The way that was flown last, which stands out a little.</summary>
+    internal StartWay Way { get; set; }
+    /// <summary>Metres; null for a low orbit.</summary>
+    internal double? Altitude { get; set; }
+    internal double Inclination { get; set; }
+    /// <summary>The spot that was pointed at, good or bad; null for the usual one.</summary>
+    internal (double Latitude, double Longitude)? Asked { get; private set; }
+    internal StartHour Hour { get; set; }
+    internal HashSet<string> Events { get; } = new(StringComparer.Ordinal);
+
+    internal StartChoice(ContentDatabase content, CraftLoadout? craft, FlightStart? last)
+    {
+        _content = content; Craft = craft;
+        Systems = content.All<WorldDefinition>("systems").OrderBy(w => w.Id != StartPlan.Home(content).Id).ThenBy(w => w.Name, StringComparer.Ordinal).Select(Worlds).ToArray();
+        System = Systems.FirstOrDefault(s => s.Definition.Id == last?.System) ?? Systems[0];
+        Body = System.System.Bodies.FirstOrDefault(b => b.Name == last?.Body) ?? System.System.Bodies.FirstOrDefault(b => StartPlan.Site(System.Definition, b.Name) is not null) ?? System.System.Bodies.FirstOrDefault(FlightStart.HasGround) ?? System.System.Root; Way = FlightStart.HasGround(Body) ? StartWay.Pad : StartWay.Orbit;
+        if (last is null || Body.Name != last.Body || !FlightStart.Allows(Body, last.Way)) return;
+        Way = last.Way; Altitude = last.Altitude; Inclination = last.Inclination; Hour = last.Hour; if (last is { Latitude: { } lat, Longitude: { } lon }) Asked = (lat, lon);
+    }
+
+    private static SystemWorlds Worlds(WorldDefinition world)
+    {
+        var system = world.Build(); var groups = new List<WorldGroup> { new([system.Root]) };
+        // Nearest the star first. What goes round a planet stands beside it, and so does what goes round that.
+        IEnumerable<CelestialBody> With(CelestialBody body) => new[] { body }.Concat(body.Children.OrderBy(c => c.Orbit!.Value.SemiMajorAxis).SelectMany(With));
+        groups.AddRange(system.Root.Children.OrderBy(c => c.Orbit!.Value.SemiMajorAxis).Select(c => new WorldGroup([.. With(c)])));
+        return new(world, system, groups);
+    }
+
+    internal void Pick(SystemWorlds system, CelestialBody body)
+    {
+        if (Body == body) return;
+        if (System != system) Events.RemoveWhere(id => !Sets(system).Any(s => s.Id == id)); System = system; Body = body; Altitude = null; Asked = null;
+    }
+    internal void PointAt(double latitude, double longitude) => Asked = (latitude, longitude);
+    internal void UsualSpot() => Asked = null;
+
+    internal bool Allows(StartWay way) => FlightStart.Allows(Body, way);
+    /// <summary>Why there is only the orbit, or null.</summary>
+    internal string? WhyOnlyOrbit => FlightStart.HasGround(Body) ? null : Body.Parent is null ? "A star has no ground, and nothing that lands on one comes back." : "There is no ground here, only gas that gets thicker all the way down.";
+
+    internal FlightStart For(StartWay way)
+    {
+        var start = new FlightStart(System.Definition.Id, Body.Name, way) { Hour = way == StartWay.Orbit ? StartHour.Daylight : Hour };
+        return way == StartWay.Orbit ? start with { Altitude = Altitude, Inclination = Inclination } : Asked is { } at ? start.At(at.Latitude, at.Longitude) : start;
+    }
+    /// <summary>The ground a way comes down to or stands on.</summary>
+    internal StartSpot SpotFor(StartWay way)
+    {
+        var key = (System.Definition.Id, Body.Name, way == StartWay.Pad ? way : StartWay.Ground, Asked?.Latitude, Asked?.Longitude);
+        return _spots.TryGetValue(key, out var known) ? known : _spots[key] = StartPlan.Settle(_content, System.Definition, System.System, For(way)).Spot!;
+    }
+    /// <summary>Name of the place a spot is in, or its coordinates.</summary>
+    internal string NameOf(StartSpot spot) => StartPlan.Site(System.Definition, Body.Name) is { } site && Geography.Direction(site.Latitude, site.Longitude) is var there && (there - spot.Direction).Length * Body.Radius < 3000 ? site.Name
+        : Place.At(_content, Body, spot.Direction)?.Name ?? Coordinates(spot.Latitude, spot.Longitude);
+    internal static string Coordinates(double latitude, double longitude) => $"{Math.Abs(latitude):0.0}° {(latitude < 0 ? 'S' : 'N')}, {Math.Abs(longitude):0.0}° {(longitude < 0 ? 'W' : 'E')}";
+    /// <summary>The longitude to show a world from at first: over its launch site or a place that somebody has named.</summary>
+    internal static double BestSide(ContentDatabase content, CelestialBody body) => FlightStart.HasGround(body) ? StartSpots.Default(content, body).Longitude : 0;
+    internal IReadOnlyList<Place> Places => Place.On(_content, Body).OrderBy(p => p.Name, StringComparer.Ordinal).ToArray();
+
+    /// <summary>What was wrong with the spot that was asked for, and where the craft goes instead; null when nothing was.</summary>
+    internal string? AboutSpot(StartWay way)
+    {
+        var spot = SpotFor(way); if (Asked is null || spot.Trouble == SpotTrouble.None) return null;
+        string wrong = spot.Trouble == SpotTrouble.Water ? "That is water." : "That ground is too steep.";
+        return spot.Level ? $"{wrong} The nearest good ground is {Format.Distance(spot.MovedMeters)} away." : $"{wrong} Nothing here is level, so this is the best of it.";
+    }
+
+    // ---- in words ---------------------------------------------------------
+
+    internal static string Name(StartWay way) => way switch { StartWay.Orbit => "In orbit", StartWay.Descent => "Coming down", StartWay.Ground => "On the ground", _ => "On a launch pad" };
+    /// <summary>For a button that goes there at once.</summary>
+    internal static string Say(FlightStart start) => start.Way switch { StartWay.Orbit => $"in orbit round {start.Body}", StartWay.Descent => $"coming down on {start.Body}", StartWay.Ground => $"on the ground on {start.Body}", _ => $"on a launch pad on {start.Body}" };
+    internal double OrbitAltitude => Math.Clamp(Altitude ?? FlightStart.LowestAltitude(Body), FlightStart.LowestAltitude(Body), FlightStart.HighestAltitude(Body));
+    internal string About(StartWay way)
+    {
+        if (way == StartWay.Orbit)
+        {
+            double radius = Body.Radius + OrbitAltitude, period = 2 * Math.PI * Math.Sqrt(radius * radius * radius / Body.GravitationalParameter); return $"{Format.Distance(OrbitAltitude)} up, once round in {Span(period)}";
+        }
+        var spot = SpotFor(way); string where = NameOf(spot); if (Asked is null && Hour != StartHour.Daylight) where += $", {InWords(Hour)}";
+        if (way == StartWay.Descent && Craft is { } craft) return $"{Format.Distance(StartPlan.ApproachTo(Body, Body.SurfaceRadiusAt(spot.Direction) - Body.Radius, craft.MassKg, craft.DragArea).Height)} above {where}";
+        return where;
+    }
+    internal static string InWords(StartHour hour) => hour switch { StartHour.Dawn => "at dawn", StartHour.Noon => "at noon", StartHour.Dusk => "at dusk", StartHour.Night => "at night", _ => "by day" };
+    internal static string Span(double seconds) => seconds < 5400 ? $"{seconds / 60:0} minutes" : seconds < 48 * 3600 ? $"{seconds / 3600:0.0} hours" : $"{seconds / 86400:0} days";
+
+    internal string Kind => Body.Parent is null ? "Star" : !FlightStart.HasGround(Body) ? "Gas giant" : Body.Parent.Parent is null ? "Planet" : $"Moon of {Body.Parent.Name}";
+    /// <summary>The first thing the planetarium says about the world. "Home." alone would be a little short.</summary>
+    internal string Sentence
+    {
+        get
+        {
+            if (BodyInfo.For(_content, Body)?.Description is not { Length: > 0 } text) return "Nobody has written anything about this world yet.";
+            for (int end = text.IndexOf(". ", StringComparison.Ordinal); end > 0; end = text.IndexOf(". ", end + 1, StringComparison.Ordinal)) if (end >= 40) return text[..(end + 1)];
+            return text;
+        }
+    }
+    internal IReadOnlyList<(string Label, string Value)> Figures
+    {
+        get
+        {
+            double air = BodyInfo.SurfacePressureAtm(Body); var list = new List<(string, string)> { ("Gravity", $"{BodyInfo.SurfaceGravity(Body) / 9.80665:0.00} g"), ("Air", air <= 0 ? "None" : !FlightStart.HasGround(Body) ? "Bottomless" : $"{air.ToString(air < 10 ? "0.##" : "0", global::System.Globalization.CultureInfo.InvariantCulture)} atm") };
+            list.Add(("Across", $"{Body.Radius / 500:N0} km")); return list;
+        }
+    }
+
+    // ---- will it fly? -------------------------------------------------------
+
+    /// <summary>What the craft can do here, from the hangar's own figures: thrust against its weight, and what is in the tanks against the way up.</summary>
+    internal (string Text, bool Bad)? Verdict(StartWay way)
+    {
+        if (Craft is null || way == StartWay.Orbit || !FlightStart.HasGround(Body)) return null; var here = Ground.Of(System.System, Body.Name)[0]; var figures = CraftFigures.Of(Craft.Assembly, here, false); double lift = figures.LaunchTwr;
+        if (way == StartWay.Descent)
+        {
+            bool chute = Craft.Parts.Any(p => p.Definition.Parachute is not null) && Body.Atmosphere is not null;
+            return lift >= 1.05 || chute ? null : lift <= 0 ? ("Nothing aboard can slow it down.", true) : ($"Its engines push with {lift * 100:0}% of its weight here. That will not stop it.", true);
+        }
+        if (lift <= 0) return ("It has no engine to leave with.", true);
+        if (lift < 1.02) return ($"It cannot lift off here. Its engines push with {Math.Min(99, lift * 100):0}% of its weight.", true);
+        double has = CraftFigures.Of(Craft.Assembly, here, true).DeltaV, takes = StartPlan.WayUp(Body);
+        return has < takes ? ($"It can lift off, but not reach orbit. That takes about {Round(takes):N0} m/s, and it has {Round(has):N0}.", false) : null;
+    }
+    private static double Round(double speed) => Math.Round(speed / 50) * 50;
+
+    // ---- what else happens ---------------------------------------------------
+
+    /// <summary>Events that can happen in this system.</summary>
+    internal IReadOnlyList<WorldEventSet> Sets() => Sets(System);
+    private readonly Dictionary<string, IReadOnlyList<WorldEventSet>> _sets = new(StringComparer.Ordinal);
+    private IReadOnlyList<WorldEventSet> Sets(SystemWorlds system)
+    {
+        if (_sets.TryGetValue(system.Definition.Id, out var known)) return known;
+        return _sets[system.Definition.Id] = _content.All<WorldEventSet>("events").Where(s => s.World is null || s.World == system.Definition.Id).Where(Fits).OrderBy(s => s.Name, StringComparer.Ordinal).ToArray();
+        // One without a world of its own may still be about a planet that is not here.
+        bool Fits(WorldEventSet set) { try { set.Build(system.System); return true; } catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException or KeyNotFoundException) { return false; } }
+    }
+}

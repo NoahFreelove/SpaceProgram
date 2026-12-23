@@ -58,6 +58,9 @@ internal sealed class GameSettings
     internal bool Uses(string mod) => !DisabledMods.Contains(mod);
     internal void Use(string mod, bool on) { DisabledMods.RemoveAll(m => m == mod); if (!on) DisabledMods.Add(mod); }
 
+    /// <summary>World and way of the last flight of the sandbox; null before the first.</summary>
+    public Game.Core.Flight.FlightStart? LastStart { get; set; }
+
     /// <param name="path">Where the settings are kept; the player's own file when left out.</param>
     internal static GameSettings Load(string? path = null)
     {

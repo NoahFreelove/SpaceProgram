@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Game.Client.Screens.Start;
 using Game.Client.Ui;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
@@ -102,25 +103,28 @@ internal sealed partial class HangarScreen
 
     // ---- the way out -------------------------------------------------------------
 
-    /// <summary>Goes straight to the pad when there is nothing to say about the craft.</summary>
-    internal void Launch(bool choose = false)
+    /// <summary>Goes straight on when there is nothing to say about the craft.</summary>
+    /// <param name="again">From where the last flight of the sandbox began, without asking.</param>
+    internal void Launch(bool again = false)
     {
         if (Bench.Held is not null) Bench.Cancel();
         var notes = Preflight.Check(Design, Bench.Editor.Compiled, Bench.Editor.Stats, _services.Parts, Request);
-        if (notes.Count == 0 && !choose) RollOut(LaunchKind.Pad);
-        else Overlays.Push(new PreflightOverlay(Design.Name, notes, Request.Launch is null, RollOut, node => { Overlays.Clear(); Show(node); }));
+        if (notes.Count == 0) RollOut(again);
+        else Overlays.Push(new PreflightOverlay(Design.Name, notes, () => RollOut(again), node => { Overlays.Clear(); Show(node); }));
     }
 
-    internal void RollOut(LaunchKind start)
+    /// <summary>Hands the craft to whoever ordered it, or in the sandbox asks where to.</summary>
+    internal void RollOut(bool again = false)
     {
         var work = Work; CraftLoadout loadout;
         try { loadout = _services.Parts.Build(work.Design); }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException) { Overlays.Clear(); _toasts.Add(ex.Message, Theme.Danger, 8); return; }
         if (Request.Launch is { } launch) { launch(work.Design, loadout); return; }
-        var session = new FlightSession(_services.Content, _services.Content.Get<WorldDefinition>("systems", "sol"), loadout, start, work.Design.Name);
         void Back() => _services.App.Show(new HangarScreen(_services, Request, work, Library));
         // A sandbox flight has no other home, however it ends.
-        _services.App.Show(new FlightScreen(_services, session) { ReturnToHangar = Back, ReturnToCentre = _ => Back() });
+        var start = new StartRequest(loadout, work.Design.Name, Back, "Back to the hangar", (session, note) => GameFlow.Fly(_services, session, note, Back, Back, "Hangar"));
+        if (again && _services.Settings.LastStart is not null) { var choice = StartScreen.Remembered(_services, start); if (StartScreen.Begin(_services, start, choice, choice.Way) is null) return; }
+        _services.App.Show(new StartScreen(_services, start));
     }
 
     internal void Leave() { if (Request.Leave is { } leave) leave(); else GameFlow.QuitToMenu(_services); }

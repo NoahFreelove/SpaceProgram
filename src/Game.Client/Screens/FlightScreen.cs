@@ -59,6 +59,8 @@ internal sealed partial class FlightScreen : IScreen
     internal bool IsAnotherFlight { get; private set; }
     /// <summary>Where the summary's last button leads, with the finished flight. Null goes to the title screen.</summary>
     internal Action<FlightSummary>? ReturnToCentre { get; set; }
+    /// <summary>What the sandbox calls that place.</summary>
+    internal string ReturnLabel { get; init; } = "Hangar";
     /// <summary>Set for flights that belong to a campaign.</summary>
     internal IFlightCompanion? Companion { get; set; }
     /// <summary>A stray the craft is going by, for whoever draws it or looks at it.</summary>
@@ -76,7 +78,7 @@ internal sealed partial class FlightScreen : IScreen
         if (_mouse is not null) _mouse.Scroll += OnScroll;
     }
     internal static FlightSession StockFlight(GameServices s, LaunchKind launch) =>
-        new(s.Content, s.Content.Get<WorldDefinition>("systems", "sol"), s.Parts.Assemble(PartSize.S, "starter", 3, true, PartSize.M, "heavy", 2), launch);
+        new(s.Content, StartPlan.Home(s.Content), s.Parts.Assemble(PartSize.S, "starter", 3, true, PartSize.M, "heavy", 2), launch);
 
     private void OnEvent(FlightEvent e)
     {
@@ -180,7 +182,7 @@ internal sealed partial class FlightScreen : IScreen
         if (Companion is { } companion) return companion.WaysOn();
         var ways = GameFlow.Saves.WaysOn(_services).ToList();
         if (_launch is { } start) ways.Add(new(FromTheGround ? "Back to the launch" : "Back to the start", FromTheGround ? "The flight as it was before liftoff" : "The flight as it began",
-            () => { _services.App.Show(new FlightScreen(_services, FlightSession.Load(_services.Content, start)) { ReturnToHangar = ReturnToHangar, ReturnToCentre = ReturnToCentre }); return null; }, "launch"));
+            () => { _services.App.Show(new FlightScreen(_services, FlightSession.Load(_services.Content, start)) { ReturnToHangar = ReturnToHangar, ReturnToCentre = ReturnToCentre, ReturnLabel = ReturnLabel }); return null; }, "launch"));
         if (ReturnToHangar is { } back) ways.Add(new("Back to the hangar", IsAnotherFlight ? "The craft you built last" : "The craft as it was before the launch", () => { back(); return null; }));
         return ways;
     }
@@ -319,7 +321,7 @@ internal sealed partial class FlightScreen : IScreen
         _summarised |= lost || recoverable;
         if (summary.Ending != FlightEnding.UnderWay && Session.MissionSeconds > 0 && Session.CountsForRecords) _records.UnionWith(FlightRecordBook.Enter(_services, summary));
         var next = lost ? Session.Flyable.FirstOrDefault() : null; Action carryOn = next is null ? () => { } : () => Session.SwitchTo(next.VesselName);
-        string way = Companion is not null ? "Space centre" : ReturnToCentre is not null ? "Hangar" : "Title screen"; Action leave = () => Leave(recoverable);
+        string way = Companion is not null ? "Space centre" : ReturnToCentre is not null ? ReturnLabel : "Title screen"; Action leave = () => Leave(recoverable);
         // A career keeps what is still out there. The sandbox does not.
         if (Companion is null && !lost && !recoverable && Session.MissionSeconds > 0) leave = () => Overlays.Push(new ConfirmOverlay("Leave the flight?", "Anything since your last save is lost.", "Leave", () => Leave(false)));
         var choices = new SummaryChoices(CanRevert ? Revert : null, leave, recoverable ? "Recover craft" : way, carryOn,
