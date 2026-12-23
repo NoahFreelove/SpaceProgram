@@ -76,7 +76,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
     /// <param name="origin">Name of the body this one was a piece of, whose looks it keeps.</param>
     internal static PlanetAppearance AppearanceOf(Game.Core.Content.ContentDatabase content, CelestialBody body, string? origin = null)
     {
-        string id = (origin ?? body.Name).ToLowerInvariant();
+        string id = Game.Core.World.BodyInfo.IdOf(origin ?? body.Name);
         return content.Find("planets", id) is not null ? content.Get<PlanetAppearance>("planets", id)
             : body.IsCentre ? new() { Id = id, Kind = PlanetKind.Star }
             : body.Atmosphere is not null ? new() { Id = id, Ocean = new([.1f, .35f, .45f], [.03f, .12f, .28f]) } : new() { Id = id, MidColor = [.42f, .41f, .4f] };

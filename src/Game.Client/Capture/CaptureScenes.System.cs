@@ -13,6 +13,12 @@ namespace Game.Client.Capture;
 /// <summary>Bodies as seen from a camera near the ground or in space, with no vehicle in the way.</summary>
 internal static partial class CaptureScenes
 {
+    /// <summary>The system a body belongs to, `sol` before all others.</summary>
+    internal static WorldDefinition WorldWith(GameServices services, string body) =>
+        services.Content.All<WorldDefinition>("systems").OrderBy(w => w.Id == "sol" ? 0 : 1).First(w => w.Build().Bodies.Any(b => b.Name == body));
+    /// <summary>Which way the sun is that gives a body most of its light.</summary>
+    internal static Vec3d ToSun(StarSystem system, CelestialBody body, double t) { Vec3d here = body.AbsolutePosition(t); return (system.SunOver(here, t).AbsolutePosition(t) - here).Normalized(); }
+
     /// <summary>Looks at a place on a body at a moment when the sun stands at the requested height.</summary>
     internal sealed class SurveyScreen : IScreen
     {
@@ -23,7 +29,7 @@ internal static partial class CaptureScenes
 
         internal SurveyScreen(GameServices services, string body, double latitude, double longitude, double distance, double yaw, double pitch, double sunElevation, double heightAboveGround = 0)
         {
-            _services = services; _view = new(services); _system = services.Content.Get<WorldDefinition>("systems", "sol").Build(); _body = _system[body];
+            _services = services; _view = new(services); _system = WorldWith(services, body).Build(); _body = _system[body];
             Vec3d direction = Geography.Direction(latitude, longitude); _place = direction * (_body.SurfaceRadiusAt(direction) + heightAboveGround);
             Camera = new() { Distance = distance, Yaw = yaw * Math.PI / 180, Pitch = pitch * Math.PI / 180, MinDistance = .1 };
             _time = TimeOfDay(sunElevation * Math.PI / 180);
@@ -32,7 +38,7 @@ internal static partial class CaptureScenes
         private Vec3d Place(double time) => _body.Rotation?.ToParentRelative(_place, time) ?? _place;
         private double TimeOfDay(double elevation)
         {
-            double Miss(double t) => Math.Asin(Vec3d.Dot(Place(t).Normalized(), -_body.AbsolutePosition(t).Normalized())) - elevation;
+            double Miss(double t) => Math.Asin(Vec3d.Dot(Place(t).Normalized(), ToSun(_system, _body, t))) - elevation;
             double day = Math.Abs(_body.Rotation?.SiderealPeriodSeconds ?? 0) * 1.5, best = 0;
             for (int i = 0; i < 1440; i++)
             {
@@ -59,7 +65,7 @@ internal static partial class CaptureScenes
             _services.Renderer.EndFrame();
         }
         /// <summary>Bodies without an authored look are shown as grey clay, which hides nothing.</summary>
-        private PlanetAppearance Look(CelestialBody body) => body.IsCentre || _services.Content.Find("planets", body.Name.ToLowerInvariant()) is not null
+        private PlanetAppearance Look(CelestialBody body) => body.IsCentre || _services.Content.Find("planets", Game.Core.World.BodyInfo.IdOf(body.Name)) is not null
             ? _view.AppearanceOf(body) : new() { Id = body.Name, MidColor = [.8f, .78f, .74f] };
         public void Dispose() => _view.Dispose();
     }
@@ -70,7 +76,7 @@ internal static partial class CaptureScenes
         CaptureScene Globe(string body, double latitude, double longitude, double sun = 38, string side = "") => new($"globe-{body.ToLowerInvariant()}{side}", s =>
         {
             var screen = new SurveyScreen(s, body, latitude, longitude, 1, 0, 89.9, sun);
-            double radius = s.Content.Get<WorldDefinition>("systems", "sol").Build()[body].Radius; screen.Camera.Distance = radius * 1.6; return screen;
+            double radius = WorldWith(s, body).Build()[body].Radius; screen.Camera.Distance = radius * 1.6; return screen;
         });
         CaptureScene Ground(string name, string body, double latitude, double longitude, double distance, double yaw, double pitch, double sun = 22, double height = 0) =>
             new($"land-{name}", s => new SurveyScreen(s, body, latitude, longitude, distance, yaw, pitch, sun, height));

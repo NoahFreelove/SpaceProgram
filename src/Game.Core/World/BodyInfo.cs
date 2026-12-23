@@ -9,10 +9,13 @@ namespace Game.Core.World;
 /// name in lower case; numbers come from the simulation so the two cannot disagree.</summary>
 public sealed record BodyInfo(string Id, string Name, string Kind, string Description, string Atmosphere = "", string[]? Hazards = null, string Remark = "")
 {
+    /// <summary>What the pages, looks and grounds of a body are filed under: its name in lower case, with hyphens for spaces.</summary>
+    public static string IdOf(string body) => body.ToLowerInvariant().Replace(' ', '-');
+
     public static BodyInfo? For(ContentDatabase content, CelestialBody body)
     {
         ArgumentNullException.ThrowIfNull(content); ArgumentNullException.ThrowIfNull(body);
-        string id = body.Name.ToLowerInvariant();
+        string id = IdOf(body.Name);
         return content.Find("bodies", id) is null ? null : content.Get<BodyInfo>("bodies", id);
     }
 

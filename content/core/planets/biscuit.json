@@ -1,0 +1,14 @@
+{
+  "id": "biscuit",
+  "lowColor": [0.3, 0.215, 0.125],
+  "midColor": [0.47, 0.355, 0.22],
+  "highColor": [0.62, 0.5, 0.34],
+  "cliffColor": [0.26, 0.17, 0.09],
+  "craters": 0.9,
+  "relief": 1.1,
+  "boulders": 0.6,
+  "stones": { "shape": "blocks", "largest": 4, "clusters": 0.8, "dust": 0.55 },
+  "ground": [
+    { "pattern": "pebbles", "size": 0.2, "strength": 0.6, "on": "open", "bare": 0.5, "tone": 0.2, "echoes": 1 }
+  ]
+}

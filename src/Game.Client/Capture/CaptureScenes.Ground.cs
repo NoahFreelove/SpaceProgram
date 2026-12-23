@@ -25,7 +25,7 @@ internal static partial class CaptureScenes
     /// <summary>A craft at a place on any world, with the sun at the wanted height in the morning. Nobody has built anything there.</summary>
     private static FlightSession Visiting(GameServices services, CraftDesign design, string body, double latitude, double longitude, double sun, double height = 0)
     {
-        var world = services.Content.Get<WorldDefinition>("systems", "sol"); var there = world with { LaunchSites = [new("here", "Here", body, latitude, longitude)] };
+        var world = WorldWith(services, body); var there = world with { LaunchSites = [new("here", "Here", body, latitude, longitude)] };
         var flight = new FlightSession(services.Content, there, services.Parts.Build(design), height > 0 ? LaunchKind.Descent : LaunchKind.Pad, design.Name);
         // A save names its world and not the site, so what is loaded stands on untouched ground.
         var save = JsonNode.Parse(flight.Save())!; var simulation = JsonNode.Parse((string)save["simulation"]!)!; var vessel = simulation["Vessels"]![0]!;
@@ -35,22 +35,22 @@ internal static partial class CaptureScenes
             foreach (var (name, value) in new[] { ("A", orbit.SemiMajorAxis), ("E", orbit.Eccentricity), ("I", orbit.Inclination), ("Raan", orbit.LongitudeOfAscendingNode), ("ArgPe", orbit.ArgumentOfPeriapsis), ("MeanAnomalyAtEpoch", orbit.MeanAnomalyAtEpoch), ("Epoch", orbit.EpochSeconds) }) vessel["Orbit"]![name] = value;
             foreach (var (name, value) in new[] { ("Position", position), ("Velocity", velocity) }) if (vessel[name] is JsonObject v) { v["X"] = value.X; v["Y"] = value.Y; v["Z"] = value.Z; }
         }
-        else { long tick = (long)(Morning(flight.System[body], Geography.Direction(latitude, longitude), sun * Math.PI / 180) / FlightSession.TickSeconds); simulation["Clock"]!["TickCount"] = tick; save["startTick"] = tick; }
+        else { long tick = (long)(Morning(flight.System, flight.System[body], Geography.Direction(latitude, longitude), sun * Math.PI / 180) / FlightSession.TickSeconds); simulation["Clock"]!["TickCount"] = tick; save["startTick"] = tick; }
         save["simulation"] = simulation.ToJsonString(); return FlightSession.Load(services.Content, save.ToJsonString());
     }
     /// <summary>First time at which the sun climbs past a height, or sinks past it when that is given as a negative number; when it never does, the time at which it stands highest.</summary>
-    private static double Morning(CelestialBody body, Vec3d place, double elevation)
+    private static double Morning(StarSystem system, CelestialBody body, Vec3d place, double elevation)
     {
-        double way = elevation < 0 ? -1 : 1; double Miss(double t) => way * (SunHeight(body, place, t) - Math.Abs(elevation)); double day = Math.Abs(body.Rotation?.SiderealPeriodSeconds ?? 0) * 4, best = 0; const int steps = 7680;   // a world may turn several times between two sunrises
+        double way = elevation < 0 ? -1 : 1; double Miss(double t) => way * (SunHeight(system, body, place, t) - Math.Abs(elevation)); double day = Math.Abs(body.Rotation?.SiderealPeriodSeconds ?? 0) * 4, best = 0; const int steps = 7680;   // a world may turn several times between two sunrises
         for (int i = 1; i < steps; i++) { double t = day * i / steps; if (Miss(t - day / steps) < 0 && Miss(t) >= 0) return t; if (way * Miss(t) > way * Miss(best)) best = t; }
         return best;
     }
-    private static double SunHeight(CelestialBody body, Vec3d place, double t) => Math.Asin(Vec3d.Dot(body.Rotation?.ToParentRelative(place, t) ?? place, -body.AbsolutePosition(t).Normalized()));
+    private static double SunHeight(StarSystem system, CelestialBody body, Vec3d place, double t) => Math.Asin(Vec3d.Dot(body.Rotation?.ToParentRelative(place, t) ?? place, ToSun(system, body, t)));
 
     /// <summary>Turns the camera so many degrees to the right of the sun, or of north.</summary>
     private static void FromSun(FlightScreen screen, double degrees, double distance, double pitch, bool north0 = false)
     {
-        var flight = screen.Session; double t = flight.Clock.CurrentSeconds; Vec3d up = flight.Telemetry.Up, sun = -flight.Vessel.Parent.AbsolutePosition(t).Normalized(), east = Vec3d.Cross(flight.Vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY, up).Normalized(), north = Vec3d.Cross(up, east);
+        var flight = screen.Session; double t = flight.Clock.CurrentSeconds; Vec3d up = flight.Telemetry.Up, sun = ToSun(flight.System, flight.Vessel.Parent, t), east = Vec3d.Cross(flight.Vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY, up).Normalized(), north = Vec3d.Cross(up, east);
         screen.Camera.Yaw = (north0 ? 0 : -Math.Atan2(Vec3d.Dot(sun, east), Vec3d.Dot(sun, north))) - degrees * Math.PI / 180; screen.Camera.Distance = distance; screen.Camera.Pitch = pitch * Math.PI / 180; screen.Hud.Visible = false;
     }
     /// <summary>Comes down on throttle alone, as the coach in the cockpit would have it.</summary>
@@ -107,8 +107,8 @@ internal static partial class CaptureScenes
         foreach (int height in new[] { 2000, 1000, 500, 250, 120, 60, 30, 12, 0 })
             yield return new($"descent-luna-{height}", s =>
             {
-                double longitude = 0; var luna = s.Content.Get<WorldDefinition>("systems", "sol").Build()["Luna"]; const double latitude = 6; double best = double.PositiveInfinity;
-                for (double at = -180; at < 180; at += .25) { double h = SunHeight(luna, Geography.Direction(latitude, at), 0), miss = Math.Abs(h - .30); if (miss < best && SunHeight(luna, Geography.Direction(latitude, at), 3000) > h) { best = miss; longitude = at; } }
+                double longitude = 0; var system = s.Content.Get<WorldDefinition>("systems", "sol").Build(); var luna = system["Luna"]; const double latitude = 6; double best = double.PositiveInfinity;
+                for (double at = -180; at < 180; at += .25) { double h = SunHeight(system, luna, Geography.Direction(latitude, at), 0), miss = Math.Abs(h - .30); if (miss < best && SunHeight(system, luna, Geography.Direction(latitude, at), 3000) > h) { best = miss; longitude = at; } }
                 var screen = new FlightScreen(s, Visiting(s, Ferry(s), "Luna", latitude, longitude, 0, 2000)); screen.Session.Stage(); Settle(screen.Session, height + 2); if (height == 0) for (int i = 0; i < 200; i++) screen.FixedTick(); FromSun(screen, 130, 20, height > 100 ? 24 : 16); return screen;
             }, Hold, 6);
     }
