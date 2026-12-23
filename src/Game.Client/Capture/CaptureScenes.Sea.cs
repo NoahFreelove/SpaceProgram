@@ -1,0 +1,41 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Game.Client.Screens;
+using Game.Core.Flight;
+using Game.Craft;
+
+namespace Game.Client.Capture;
+
+/// <summary>The sea from beside a hull up to orbit, on every world that has one.</summary>
+internal static partial class CaptureScenes
+{
+    private static readonly DesignPart[] Capsule = [new("pod", "command-S"), new("shield", "shield-S", "pod"), new("chute", "chute-S", "pod", DesignSocket.Top)];
+    private static readonly DesignPart[] SpentRocket = [new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("t", "tank-S-long", "pod"), new("t2", "tank-S-long", "t"), new("e", "vacuum-S", "t2")];
+
+    /// <summary>A craft in the water, with the camera so many degrees to the right of the sun.</summary>
+    /// <param name="hours">How much later than the first such morning: other weather.</param>
+    private static FlightScreen AtSea(GameServices s, string body, double latitude, double longitude, double sun, double turn, double distance, double pitch, DesignPart[]? parts = null, double seconds = 0, double hours = 0)
+    {
+        var flight = Visiting(s, new("swimmer", "Swimmer", parts ?? Capsule), body, latitude, longitude, sun, 0, hours == 0 ? null : f => Morning(f.System, f.System[body], Geography.Direction(latitude, longitude), sun * Math.PI / 180) + hours * 3600);
+        for (int i = 0; i < seconds / FlightSession.TickSeconds; i++) flight.Tick(); var screen = new FlightScreen(s, flight); FromSun(screen, turn, distance, pitch); return screen;
+    }
+
+    [CaptureGroup]
+    private static IEnumerable<CaptureScene> SeaScenes()
+    {
+        void Hold(IScreen screen, int _) => ((FlightScreen)screen).FixedTick();
+        // One place from two metres up to orbit: every picture has to go on where the one before it ends.
+        foreach (var (name, distance, pitch) in new[] { ("2", 6.0, 12.0), ("10", 26, 20), ("50", 110, 27), ("200", 400, 30), ("1000", 2000, 30), ("3000", 6000, 30), ("8000", 16000, 30), ("30000", 60000, 30), ("120000", 200000, 37) })
+            yield return new("sea-rise-" + name, s => AtSea(s, "Terra", 0, 139.2, 34, 60, distance, pitch), Hold, 12);
+        // Any sea at all: world, latitude, longitude, height of the sun, turn from it, distance, pitch, craft, seconds later, hours later.
+        yield return new("sea", s =>
+        {
+            var w = (Environment.GetEnvironmentVariable("SPACE_SEA") ?? "Terra,0,139.2,24,130,7,8").Split(','); double N(int i, double none = 0) => i < w.Length ? double.Parse(w[i], CultureInfo.InvariantCulture) : none;
+            return AtSea(s, w[0], N(1), N(2), N(3), N(4), N(5), N(6), w.Length > 7 && w[7] == "rocket" ? SpentRocket : Capsule, N(8), N(9));
+        }, Hold, 12);
+    }
+}
