@@ -76,6 +76,34 @@ public class PadMapTests
         _settings.PadBindings["ToggleMap"] = "Left+Right+Banana"; _settings.PadBindings["Stage"] = "East"; again = new(_settings); Assert.Equal((new PadChord(PadButton.North), new PadChord(PadButton.South)), (again[GameAction.ToggleMap]!.Value, again[GameAction.Stage]!.Value));
     }
 
+    /// <summary>The first action that no button leads to any more, in any of the places it is for.</summary>
+    private static string? OutOfReach(PadMap map) => PadMap.Actions.Where(a => a.Default is not null).SelectMany(a => new[] { PadPlace.Cockpit, PadPlace.Map, PadPlace.Hangar }.Where(p => (a.Place & p) != 0).Select(p => (a.Action, Place: p)))
+        .Where(a => map.ActionFor(map[a.Action]!.Value, a.Place)?.Action != a.Action).Select(a => $"{a.Action} ({a.Place})").FirstOrDefault();
+
+    /// <summary>The cockpit and the map share some buttons and not others, so one change can push along more than one action.</summary>
+    [Fact]
+    public void WhateverIsRebound_EveryActionKeepsAButton()
+    {
+        var some = PadMap.Actions.Where(a => a.Default is not null).Select(a => a.Action).ToArray(); var chords = Enum.GetValues<PadButton>().SelectMany(b => Enum.GetValues<PadLayer>().Select(l => new PadChord(b, l))).ToArray();
+        foreach (var action in some)
+            foreach (var chord in chords)
+            {
+                var map = new PadMap(new()); bool done = map.Bind(action, chord); Assert.Equal(done ? chord : PadMap.Info(action)!.Default, map[action]); Assert.True(OutOfReach(map) is null, $"{action} on {chord}: {OutOfReach(map)}");
+            }
+        for (int seed = 0; seed < 100; seed++)
+        {
+            var random = new Random(seed); var settings = new GameSettings(); var map = new PadMap(settings); for (int i = 0; i < 40; i++) map.Bind(some[random.Next(some.Length)], chords[random.Next(chords.Length)]);
+            Assert.Null(OutOfReach(map)); var read = new PadMap(settings); Assert.All(some, a => Assert.Equal(map[a], read[a]));
+        }
+    }
+
+    /// <summary>Written by hand, or by a version that had other buttons.</summary>
+    [Theory, InlineData("ToggleSas", "North", "ToggleSas"), InlineData("CycleSpeedFrame", "West", "CycleSpeedFrame"), InlineData("ToggleSas", null, null), InlineData("Stage", "", null)]
+    public void AStrangeListOfButtonsLeavesNothingOutOfReach(string action, string? button, string? kept)
+    {
+        _settings.PadBindings[action] = button!; var map = new PadMap(_settings); Assert.Null(OutOfReach(map)); if (kept is not null) Assert.Equal(PadChord.Parse(button!), map[Enum.Parse<GameAction>(kept)]);
+    }
+
     [Fact]
     public void TheSettingsFileKeepsThePadAndAnOlderOneDoesWithout()
     {
