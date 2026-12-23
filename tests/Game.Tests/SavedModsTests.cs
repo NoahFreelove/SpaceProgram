@@ -17,6 +17,7 @@ using Xunit;
 namespace Game.Tests;
 
 /// <summary>What was saved with a mod, when the mod is gone, off, or another one.</summary>
+[Collection(nameof(HudLayoutTests))]
 public sealed class SavedModsTests : HostileMods
 {
     private readonly CareerStore _careers; private readonly SaveStore _flights;

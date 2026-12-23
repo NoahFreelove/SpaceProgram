@@ -12,6 +12,7 @@ using Xunit;
 namespace Game.Tests;
 
 /// <summary>Starting the game again from within, and what is there afterwards.</summary>
+[Collection(nameof(HudLayoutTests))]
 public sealed class RestartTests : HostileMods
 {
     private string Home => Path.Combine(Mods, "mods"); private string Choices => Path.Combine(Mods, "state", "mods.json");

@@ -71,6 +71,7 @@ internal static partial class CaptureScenes
         // Before it is switched on, and after.
         MainMenuScreen Beside(GameServices s) => AfterMods(s, [Capsules, Seas], (_, _, _) => { }, (folder, _) => Install(folder, Trolley));
         yield return Visit("mods-clash", Beside, 300, "click Mods", "wait 240"); yield return Visit("mods-restart", Beside, 200, "click Mods", "wait 30", "click Switch it on", "wait 120");
+        yield return Visit("mods-stuck", s => { s.App.Again = _ => Restart.Failed; return Beside(s); }, 200, "click Mods", "wait 30", "click Switch it on", "wait 20", "click Restart now", "wait 60");
         yield return Visit("mods-back", s => AfterMods(s, [Trolley, Seas], (content, _, careers) => Days(content, careers), (_, care) => SwitchOff(care, "tea-trolley")), 200, "click Continue", "wait 20", "click Choose mods", "wait 20", "click use", "wait 90");
         yield return ModPage("mods-needs", [Capsules, Seas, Moths], (folder, care) => { SwitchOff(care, "moth-lamps"); Install(folder, Trolley with { Needs = [new("moth-lamps"), new("better-capsules", "2.4"), new("sugar", "1.2", "Sugar Bowl")] }); }, pick: "tea-trolley");
         yield return Visit("mods-before", s => AfterMods(s, [Seas, Moths], (content, _, careers) =>

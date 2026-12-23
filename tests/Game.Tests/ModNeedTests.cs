@@ -11,6 +11,7 @@ using Xunit;
 namespace Game.Tests;
 
 /// <summary>Mods that need other mods, and what is said about it before and after they are switched on.</summary>
+[Collection(nameof(HudLayoutTests))]
 public sealed class ModNeedTests : HostileMods
 {
     private void Pack(string id, string version, string needs = "", int? cost = null)

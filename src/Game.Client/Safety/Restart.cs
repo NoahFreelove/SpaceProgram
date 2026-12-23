@@ -22,6 +22,7 @@ internal sealed record Resume(bool IsCareer, string Name, DateTime Written)
 /// that it is up, and then waits until the old one has saved everything and is gone. It notices that by its input ending, which happens however a process ends.</remarks>
 internal static class Restart
 {
+    internal const string Failed = "The game could not start itself again. Close it and start it by hand when it suits you; what you chose is kept.";
     internal const string Option = "--again"; private const string Up = "up"; private const string Program = "SpaceProgram";
     private static readonly TimeSpan Longest = TimeSpan.FromSeconds(30);
     /// <summary>Kept until the end: letting go of it would end its input.</summary>
@@ -57,6 +58,6 @@ internal static class Restart
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or AggregateException) { Console.Error.WriteLine($"{program} could not be started again: {ex.Message}"); }
         try { next?.Kill(entireProcessTree: true); } catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
-        next?.Dispose(); return "The game could not start itself again. Close it and start it by hand when it suits you; what you chose is kept.";
+        next?.Dispose(); return Failed;
     }
 }

@@ -204,15 +204,17 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
             Say(mod.IsArchive ? $"In the file {Path.GetFileName(mod.Directory)}" : $"In the folder {Path.GetFileName(mod.Directory)}", Theme.Dim);
             Needs(mod); Clashes(mod);
         }
-        if (entry.Problems.Count > 0)
+        // That it was left out for want of another mod stands under what it needs already.
+        var problems = entry.Mod is { } one && !entry.Running && Lacks(entry).Any() ? entry.Problems.Where(p => p.Path != one.Directory).ToArray() : entry.Problems;
+        if (problems.Count > 0)
         {
             Heading(entry.Mod is null ? "Why" : "Problems", entry.Mod is null ? null : Theme.Warning);
             if (entry.Mod is not null && entry.Running) { Say("What is listed here was left out. The game uses its own version instead, or goes without.", Theme.Dim); at.Y += 6; }
-            foreach (var issue in entry.Problems.Take(MostProblems))
+            foreach (var issue in problems.Take(MostProblems))
             {
                 if (Inside(entry, issue) is { } file) Say(file, Theme.Text, Fonts.Strong, 19); Say(issue.Message, entry.Mod is null ? Theme.Text : Theme.Dim, line: 17); at.Y += 8;
             }
-            if (entry.Problems.Count > MostProblems) Say($"and {entry.Problems.Count - MostProblems:N0} more", Theme.Dim);
+            if (problems.Count > MostProblems) Say($"and {problems.Count - MostProblems:N0} more", Theme.Dim);
         }
         ImGui.SetCursorScreenPos(at); ImGui.Dummy(new(1, 1)); ImGui.EndChild();
 
