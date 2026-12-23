@@ -162,7 +162,9 @@ public sealed class SeaSwell
         }
     }
     internal ReadOnlySpan<Vector4> Gusts => _gusts;
-    /// <summary>Where a place lies in the square of each group, as a share of its side. One number per body axis.</summary>
+    /// <summary>After so many squares both a square and the same one turned (TURN in waves.glsl) have repeated a whole number of times.</summary>
+    internal const int Round = 13;
+    /// <summary>Where a place lies among the squares of each group, in sides of one, 0 to <see cref="Round"/>. One number per body axis.</summary>
     internal static void Origins(in Vec3d place, Span<Vector4> result)
-    { for (int g = 0; g < Groups; g++) { double side = Period(g); static double Part(double x) => x - Math.Floor(x); result[g] = new(CameraRelative.ToRenderDirection(new(Part(place.X / side), Part(place.Y / side), Part(place.Z / side))), 0); } }
+    { for (int g = 0; g < Groups; g++) { double side = Period(g); static double Part(double x) => x - Math.Floor(x / Round) * Round; result[g] = new(CameraRelative.ToRenderDirection(new(Part(place.X / side), Part(place.Y / side), Part(place.Z / side))), 0); } }
 }

@@ -50,7 +50,7 @@ void main() {
     vec3 d = normalize(vDirection), view = normalize(vRelative), v = -view; mat3 toWorld = mat3(uBodyToWorld); vec3 up = toWorld * d, dx = dFdx(vLocal), dy = dFdy(vLocal); float metres = length(vRelative), radius = uCenter.w * 1000.0;
     float a = length(dx), b = length(dy), footprint = pow(max(a, b), 0.8) * pow(min(a, b) + 1e-5, 0.2), fine = max(min(a, b), max(a, b) / uReads) + 1e-6, charted = seaDepth(vRelative, uOcean.y);
     vec4 n1 = textureLod(uGroundNoise, d * 0.83 + uSeedOffset, 0.0), n3 = textureLod(uGroundNoise, d * 17.0 + uSeedOffset, 0.0); vec3 base[GROUPS]; for (int i = 0; i < GROUPS; i++) base[i] = uSeaBase[i].xyz;
-    Swell w = swellAt(base, vLocal, d, dx, dy, fine, radius, patchAt(d, fine, radius)); float calm = shoal(charted), wind = windOver(d) * (1.0 + 0.8 * ruffled(d, footprint, radius));
+    Swell w = swellAt(base, vLocal, d, dx, dy, fine, radius); float calm = shoal(charted), wind = windOver(d) * (1.0 + 0.8 * ruffled(d, footprint, radius));
 
     // What is behind the surface: the bed where it is shallow, a hull, or nothing for a long way. Light is bent at the surface, so ripples shake the picture;
     // nothing that stands out of the water may get into it that way.

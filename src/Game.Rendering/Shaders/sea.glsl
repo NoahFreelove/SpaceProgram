@@ -12,13 +12,6 @@ float surf(float depth, float footprint, float ragged, float broadly) {
 // Patches of ruffled and of smooth water, from hundreds of metres to kilometres wide.
 float ruffled(vec3 d, float footprint, float radius) { float metre = radius / 128.0; return textureLod(uGroundNoise, d * 210.0 + uSeedOffset, max(0.0, log2(footprint * 210.0 / metre))).w; }
 
-// Which of two parts of its square each group of waves shows at a place, 0..1: patches that are some squares wide.
-vec3 patchAt(vec3 d, float footprint, float radius) {
-    const vec3 WIDE = vec3(2100.0, 640.0, 170.0); vec3 from = vec3(0.10, 0.035, 0.010), some = smoothstep(from, from * 3.0, vec3(footprint)), sum = vec3(0.0);
-    for (int g = 0; g < 3; g++) if (some[g] > 0.0 && footprint < WIDE[g] * 0.02) sum[g] = some[g] * smoothstep(-0.07, 0.07, textureLod(uGroundNoise, d * (radius / WIDE[g]) + vec3(0.37, 0.11, 0.73) * float(g + 1), max(0.0, log2(footprint * 128.0 / WIDE[g]))).w);
-    return sum;
-}
-
 // ---- what lies in it --------------------------------------------------------
 
 struct Stir { vec3 slope; float foam, shelter; };   // world axes; shelter: share of the sky that a hull does not hide
