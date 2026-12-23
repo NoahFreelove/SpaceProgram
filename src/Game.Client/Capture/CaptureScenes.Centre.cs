@@ -160,6 +160,7 @@ internal static partial class CaptureScenes
                 case "key": screen.KeyDown(Enum.Parse<Silk.NET.Input.Key>(parts[1])); Done(); return;
                 case "at": var xy = parts[1].Split(',').Select(float.Parse).ToArray(); ui.ScriptedPointer = new(xy[0], xy[1]); Done(); return;
             }
+            if (_services.Pad.InUse) { if (Walk(_services, parts[1], _since, press: parts[0] == "click")) Done(); return; }
             // A few quiet frames let panels settle, then point, press and release on frames of their own.
             if (_since < 8) return; if (_since == 8)
             {

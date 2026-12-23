@@ -41,7 +41,7 @@ public class InterfaceTests
     [Fact]
     public void AltimeterKeepsMetresToAHundredKilometres() { Assert.Equal(("61,488", "m"), Format.Split(61488)); Assert.Equal(("100.0", "km"), Format.Split(100000)); Assert.Equal("+12.0", Format.SignedSpeed(12)); Assert.Equal("0.0", Format.SignedSpeed(-.01)); Assert.Equal("100k×", Format.Warp(100000)); }
 
-    [Theory, InlineData(1600, 900, 1), InlineData(1280, 720, .85), InlineData(2560, 1080, 1.15), InlineData(3840, 2160, 2)]
+    [Theory, InlineData(1600, 900, 1), InlineData(1280, 720, 1.05), InlineData(1440, 810, 1.025), InlineData(2560, 1080, 1.15), InlineData(3840, 2160, 2)]
     public void InterfaceGrowsMoreSlowlyThanTheWindow(int width, int height, float scale) => Assert.Equal(scale, UiHost.AutomaticScale(new Vector2(width, height)), 2);
 
     [Fact]
@@ -49,7 +49,7 @@ public class InterfaceTests
     {
         foreach (var window in new Vector2[] { new(1024, 768), new(1280, 720), new(1600, 900), new(1920, 1200), new(3440, 1440), new(3840, 2160) })
             foreach (float preference in new[] { .8f, 1, 1.5f }) { var room = window / UiHost.FittedScale(window, preference); Assert.True(room.X >= UiHost.MinimumSize.X - .01f && room.Y >= UiHost.MinimumSize.Y - .01f, $"{window} at {preference}: {room}"); }
-        Assert.Equal(1, UiHost.FittedScale(new(1600, 900), 1), 3); Assert.True(UiHost.FittedScale(new(1600, 900), 1.5f) > 1.25f);
+        Assert.True(UiHost.FittedScale(new(1280, 800), 1) > 1.03f); Assert.Equal(1, UiHost.FittedScale(new(1600, 900), 1), 3); Assert.True(UiHost.FittedScale(new(1600, 900), 1.5f) > 1.25f);
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public class InterfaceTests
     [Fact]
     public void HintsNameRealActions()
     {
-        foreach (var hint in TestWorld.Content.All<CoachHint>("hints")) foreach (Match token in Regex.Matches(hint.Text, @"\{(\w+)\}")) Assert.True(Enum.TryParse<GameAction>(token.Groups[1].Value, out _), $"{hint.Id}: {token.Value}");
+        foreach (var hint in TestWorld.Content.All<CoachHint>("hints")) foreach (Match token in Regex.Matches(hint.Text, @"\{(\w+)\}")) Assert.True(Enum.TryParse<GameAction>(token.Groups[1].Value, out _) || KeyMap.Gestures.ContainsKey(token.Groups[1].Value), $"{hint.Id}: {token.Value}");
     }
 
     [Fact]

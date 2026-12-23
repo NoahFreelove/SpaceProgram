@@ -78,7 +78,9 @@ internal sealed partial class FlightHud
     private float DrawScope(FlightSession session, FlightTelemetry t, DockingReadout d)
     {
         bool facing = session.Controls.Sas == SasMode.Dock; var advice = Advise(d, session.Controls.Rcs, t.MonopropellantKg, facing, KeyOf);
-        var text = Fonts.Small.Wrap(advice.Text, DockWidth - 28);
+        // The keys stand round the picture; with a pad one stick does it, and it is enough to say so once.
+        string how = Focus.Shown && (advice.Push.X != 0 || advice.Push.Z != 0) ? $" {KeyOf(GameAction.TranslateRight)} pushes that way." : "";
+        var text = Fonts.Small.Wrap(advice.Text + how, DockWidth - 28);
         float height = 46 + ScopeSize + 14 + 3 * 16 + 38; var min = new Vector2(_screen.X - Margin - DockWidth, _screen.Y - Margin - height);
         var canvas = Kit.BeginPanel("docking", min, new(DockWidth, height));
         Icons.Draw(canvas, Icon.Dock, min + new Vector2(21, 17), 7, Theme.Color(Theme.Target));
@@ -107,7 +109,7 @@ internal sealed partial class FlightHud
             "Turns this craft so that the two ports look at each other, and keeps it so")) session.Controls.Sas = facing ? SasMode.Hold : SasMode.Dock;
         if (others)
         {
-            ImGui.SetCursorScreenPos(new(min.X + 20 + w, y)); string tip = $"Another door of {d.Craft} ({KeyOf(GameAction.NextPort)}). You can also click the port itself";
+            ImGui.SetCursorScreenPos(new(min.X + 20 + w, y)); string tip = $"Another door of {d.Craft} ({KeyOf(GameAction.NextPort)}).{(Focus.Shown ? "" : " You can also click the port itself")}";
             if (Kit.Button("Next port", new(w, 27), tip: tip)) session.NextTargetPort();
         }
         Kit.EndPanel(); return min.Y;
@@ -160,6 +162,11 @@ internal sealed partial class FlightHud
     /// <summary>The key that pushes this way, lit when it is the one to press.</summary>
     private void Push(Canvas canvas, Vector2 at, GameAction action, bool lit)
     {
+        if (Focus.Shown)
+        {
+            var way = action switch { GameAction.TranslateRight => Vector2.UnitX, GameAction.TranslateLeft => -Vector2.UnitX, GameAction.TranslateDown => Vector2.UnitY, _ => -Vector2.UnitY }; var side = new Vector2(-way.Y, way.X);
+            float big = lit ? 8 : 5.5f; canvas.Triangle(at + way * big, at - way * big * .55f + side * big * .9f, at - way * big * .55f - side * big * .9f, Theme.Color(lit ? Theme.Accent : Theme.Faint)); return;
+        }
         string key = KeyOf(action); float half = Math.Max(8, Fonts.Small.Width(key) / 2 + 4); var size = new Vector2(half, 8);
         canvas.Fill(at - size, at + size, Theme.Color(lit ? Theme.Accent : new Vector4(.06f, .085f, .13f, .85f)), 3);
         if (!lit) canvas.Outline(at - size, at + size, Theme.Color(Theme.Line), 3);
@@ -295,7 +302,7 @@ internal sealed partial class FlightHud
         var (at, facing) = FrameOf(session, whose, now);
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         Outline(canvas, view, whose.Loadout, under, at, facing, fits ? Theme.Target : Theme.Text with { W = .45f });
-        Kit.Tooltip(port ? fits ? "Click to dock here" : "Nothing aboard fits this one" : $"Click to target {whose.VesselName}", port ? under.Definition.Name
+        Kit.Tooltip(port ? fits ? "Dock here" : "Nothing aboard fits this one" : $"Make {whose.VesselName} the target", port ? under.Definition.Name
             : whose.VesselName);
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) session.SelectTarget(whose.VesselName, fits ? under.Id : null);
         return true;

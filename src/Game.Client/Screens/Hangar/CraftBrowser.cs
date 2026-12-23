@@ -29,12 +29,12 @@ internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, 
         // Somebody without a craft of their own is here for the ready-made ones.
         if (_shelf < 0) _shelf = _own.Count > 0 ? 0 : 1;
         const float detail = 320;
-        float width = size.X - detail - 24; ImGui.SetCursorScreenPos(min); int shelf = Kit.Segmented("shelf", Shelves, _shelf, 260, 30);
+        float width = size.X - detail - 24; ImGui.SetCursorScreenPos(min); int shelf = Kit.Segmented("shelf", Shelves, _shelf, 300, 30, true);
         if (shelf != _shelf) { _shelf = shelf; _chosen = null; }
         var shown = _shelf == 0 ? _own : _stock;
         if (_chosen is null || !shown.Contains(_chosen)) _chosen = shown.FirstOrDefault(e => e.Problem is null) ?? shown.FirstOrDefault();
         ImGui.SetCursorScreenPos(new(min.X, min.Y + 42)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.BeginChild("craft" + _shelf, new(width + 8, size.Y - 42)); ImGui.PopStyleVar();
+        ImGui.BeginChild("craft" + _shelf, new(width + 8, size.Y - 42)); ImGui.PopStyleVar(); Focus.Region();
         var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); bool opened = false;
         for (int i = 0; i < shown.Count; i++) opened |= Row(list, shown[i], origin + new Vector2(0, i * (RowHeight + 6)), new(width - 4, RowHeight));
         if (shown.Count == 0)
@@ -64,7 +64,7 @@ internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, 
     {
         ImGui.PushID(entry.File ?? "stock:" + entry.Design!.Id);
         bool clicked = Kit.Hit("row", min, size, out bool hovered, out float glow), on = ReferenceEquals(entry, _chosen);
-        if (clicked) { _chosen = entry; _problem = null; }
+        if (clicked || hovered && Focus.On && !on) { _chosen = entry; _problem = null; }
         ImGui.PopID();
         var max = min + size;
         canvas.Fill(min, max, Theme.Color(on ? new(.15f, .205f, .28f, 1) : Theme.Mix(new(.075f, .108f, .158f, .8f), new(.12f, .165f, .23f, 1), glow)),
@@ -85,7 +85,7 @@ internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, 
         if (!string.IsNullOrEmpty(line))
             canvas.Text(Fonts.Small, new(x, min.Y + 59), Fonts.Small.Fit(line, right - x), Theme.Color(problem is null ? Theme.Faint : Theme.Warning),
                 new(0, .5f));
-        return hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left);
+        return hovered && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left) || clicked && Focus.On;
     }
 
     /// <returns>True when the craft should be opened.</returns>

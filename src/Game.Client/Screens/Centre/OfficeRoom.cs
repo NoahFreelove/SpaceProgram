@@ -237,7 +237,7 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
             {
                 var m = Campaign.Find(id)!;
                 letters.Add(new(id, m.Title, Career.Day(done.TimeSeconds), m.Giver,
-                    [.. m.Briefing.Select(b => ((string?)null, b)), .. m.Debrief.Select(d => ((string?)m.Giver, d))]));
+                    [.. m.Briefing.Select(b => ((string?)null, Services.Keys.Expand(b))), .. m.Debrief.Select(d => ((string?)m.Giver, d))]));
             }
             if (Campaign.Content.Texts.ContainsKey($"act-{act}"))
             {
@@ -258,7 +258,7 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
         {
             bool chapter = l.From is null; float row = chapter ? 38 : 48; var a = new Vector2(origin.X, y);
             bool on = l == shown;
-            if (Kit.Hit("l" + l.Id, a, new(listWidth - 24, row - 2), out _, out float glow)) _letter = l.Id;
+            if (Kit.Pick("l" + l.Id, a, new(listWidth - 24, row - 2), out float glow)) _letter = l.Id;
             if (on || glow > 0)
                 list.Fill(a, a + new Vector2(listWidth - 24, row - 2),
                     Theme.Color(on ? new(.16f, .22f, .3f, 1) : Theme.Raised, on ? 1 : glow * .8f), 4);
@@ -285,7 +285,7 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
             ty += 22;
         }
         area.Rule(new(x, ty), w, Theme.Color(Paper.Rule)); ty += 18;
-        origin = BeginScroll("body" + shown.Id, new(x, ty), new(w + 14, min.Y + size.Y - ty - 20));
+        origin = BeginScroll("body" + shown.Id, new(x, ty), new(w + 14, min.Y + size.Y - ty - 20), true);
         var page = Canvas.Window; y = origin.Y;
         foreach (var (speaker, text) in shown.Body)
         {

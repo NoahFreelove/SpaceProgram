@@ -38,6 +38,20 @@ internal sealed class GameSettings
     public bool GuideMarks { get; set; } = true;
     /// <summary>Key bindings that differ from the defaults: action name to key name. See <see cref="KeyMap"/>.</summary>
     public Dictionary<string, string> Bindings { get; set; } = [];
+    /// <summary>The same for a pad: action name to button, with "Left+" or "Right+" in front for a shoulder. See <see cref="Pads.PadMap"/>.</summary>
+    public Dictionary<string, string> PadBindings { get; set; } = [];
+    /// <summary>How fast the right stick turns the view.</summary>
+    public float PadCameraSpeed { get; set; } = 1;
+    public bool PadInvertCamera { get; set; }
+    /// <summary>Pulling the stick back puts the nose down.</summary>
+    public bool PadInvertPitch { get; set; }
+    public bool PadSwapSticks { get; set; }
+    /// <summary>The stick rolls from side to side, as in an aeroplane, and turns with a shoulder held.</summary>
+    public bool PadRollFirst { get; set; }
+    /// <summary>How much of the middle of a stick does nothing.</summary>
+    public float PadDeadZone { get; set; } = .14f;
+    /// <summary>1 is even; more makes small movements of a stick finer.</summary>
+    public float PadCurve { get; set; } = 1.6f;
 
     /// <summary>Ids of mods that are installed but not to be used. Read when the game starts.</summary>
     public List<string> DisabledMods { get; set; } = [];
@@ -64,7 +78,7 @@ internal sealed class GameSettings
     }
     private static GameSettings Read(string text)
     {
-        var read = JsonSerializer.Deserialize<GameSettings>(text, Lenient) ?? new(); read.LearnedHints ??= []; read.Bindings ??= []; read.DisabledMods ??= []; return read;
+        var read = JsonSerializer.Deserialize<GameSettings>(text, Lenient) ?? new(); read.LearnedHints ??= []; read.Bindings ??= []; read.PadBindings ??= []; read.DisabledMods ??= []; return read;
     }
     /// <summary>The same text without the settings that mean nothing to this version.</summary>
     private static string WithoutWhatIsWrong(string text)

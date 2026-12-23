@@ -33,7 +33,8 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
     private bool _continued;
     internal override string Title => summary.Title;
     internal override Vector2 Size => new(page is null ? 900 : 1010, Math.Max(summary.Cause is null ? 450 : 520, page is null ? 0 : page.Height + 196));
-    internal override bool CloseButton => choices.Continue is not null;
+    internal override bool CloseButton => HasBack;
+    internal override bool HasBack => choices.Continue is not null;
     internal override void Closed() { if (!_continued) { _continued = true; choices.Continue?.Invoke(); } }
     internal override bool KeyDown(OverlayStack stack, Key key)
     {
@@ -44,7 +45,8 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         float left = size.X - LogWidth - 28, foot = 52, y = min.Y;
-        canvas.Text(Fonts.Small, new(min.X + size.X - 36, y - 43), summary.Where, Theme.Color(Theme.Dim), new(1, .5f));
+        // With a pad its buttons are on the right.
+        bool beside = Focus.Shown; canvas.Text(Fonts.Small, new(beside ? min.X + Fonts.Number.Width(Title) + 18 : min.X + size.X - 36, y - 43), summary.Where, Theme.Color(Theme.Dim), new(beside ? 0 : 1, .5f));
         y = DrawCause(canvas, new(min.X, y), left); y = DrawFigures(canvas, new(min.X, y), left); DrawTravels(canvas, new(min.X, y + 6), left);
         DrawLog(canvas, new(min.X + left + 28, min.Y), new(LogWidth, size.Y - foot)); DrawChoices(stack, new(min.X, min.Y + size.Y - 34), size.X);
     }
@@ -107,11 +109,11 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
         if (page is null) Kit.Caption(canvas, at + new Vector2(12, 12), size.X - 24, "Flight log");
         else
         {
-            ImGui.SetCursorScreenPos(at + new Vector2(10, 10)); _log = Kit.Segmented("page", [page.Title, "Flight log"], _log ? 1 : 0, size.X - 20, 28) == 1;
+            ImGui.SetCursorScreenPos(at + new Vector2(10, 10)); _log = Kit.Segmented("page", [page.Title, "Flight log"], _log ? 1 : 0, size.X - 20, 28, true) == 1;
             at.Y += 18; size.Y -= 18; if (!_log) { page.Draw(canvas, at + new Vector2(14, 32), size - new Vector2(28, 40)); return; }
         }
         ImGui.SetCursorScreenPos(at + new Vector2(6, 32)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero); ImGui.BeginChild("log", size - new Vector2(10, 38));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero); ImGui.BeginChild("log", size - new Vector2(10, 38)); Focus.Region();
         var list = Canvas.Window;
         if (summary.Log.Count == 0)
             list.Text(Fonts.Small, ImGui.GetCursorScreenPos() + new Vector2(6, 8), "Nothing has happened yet.", Theme.Color(Theme.Dim), new(0, .5f));

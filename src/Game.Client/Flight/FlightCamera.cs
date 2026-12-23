@@ -27,6 +27,8 @@ internal sealed class FlightCamera
     internal CameraState State => new(Position, Orientation * QuatD.FromYawPitchRoll(Shake.X, Shake.Y, Shake.Z), FieldOfView, .05);
 
     internal void Scroll(float amount) => Distance = Math.Clamp(Distance * Math.Pow(1.2, -amount), MinDistance, MaxDistance);
+    /// <summary>Radians to the right and up, as pushed on a stick.</summary>
+    internal void Turn(double right, double up) { Yaw -= right; Pitch = Math.Clamp(Pitch - up, -1.55, 1.55); }
     internal void Update(IMouse mouse, bool allowed, GameSettings settings)
     {
         bool drag = mouse.IsButtonPressed(MouseButton.Right) && (allowed || _dragging); var p = mouse.Position;

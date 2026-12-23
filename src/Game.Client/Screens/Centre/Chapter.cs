@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using Engine.Platform;
 using Game.Client.Ui;
 using Game.Core.Campaigns;
 
@@ -29,7 +30,7 @@ internal abstract class Page(Action read)
     internal virtual void DrawScene() { }
     protected virtual void Backdrop(Canvas canvas, Vector2 screen) =>
         canvas.Fill(Vector2.Zero, screen, Theme.Color(new Vector4(.014f, .02f, .034f, Leave)));
-    protected virtual string? Hint => Age > 2 ? "Click or press Space" : null;
+    protected virtual string? Hint => Age > 2 ? Focus.Shown ? $"{PadGlyphs.Of(PadButton.South)} goes on" : "Click or press Space" : null;
 
     internal void Draw(Vector2 screen, double clock)
     {
@@ -38,7 +39,7 @@ internal abstract class Page(Action read)
         if (Kit.Hit("turn", Vector2.Zero, screen, out _, out _)) Next();
         Write(canvas, screen, clock);
         if (Hint is { } hint)
-            canvas.TextOver(Fonts.Small, new(screen.X - 40, screen.Y - 44), hint, Theme.Color(Theme.Faint, In(2)), new(1, .5f));
+            canvas.TextOver(Focus.Shown ? Fonts.Body : Fonts.Small, new(screen.X - 40, screen.Y - 44), hint, Theme.Color(Theme.Faint, In(2)), new(1, .5f));
         Kit.EndPanel();
     }
 }

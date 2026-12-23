@@ -61,11 +61,10 @@ internal sealed class CraftNameOverlay(CraftDesign design, string action, Action
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         canvas.Label(min + new Vector2(0, 2), "Name", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(min + new Vector2(0, 18));
-        ImGui.SetNextItemWidth(size.X); ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(12, 10));
-        if (_focus) { ImGui.SetKeyboardFocusHere(); _focus = false; }
-        bool enter = ImGui.InputTextWithHint("##name", "Something you would say on the radio", ref _name, 48, ImGuiInputTextFlags.EnterReturnsTrue);
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(12, 10));
+        bool enter = Kit.Field("##name", ref _name, 48, size.X, "Name of the craft", "Something you would say on the radio", ImGuiInputTextFlags.EnterReturnsTrue, _focus); _focus = false;
         canvas.Label(min + new Vector2(0, 70), "Description", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(min + new Vector2(0, 86));
-        ImGui.InputTextMultiline("##about", ref _about, 400, new(size.X, 104)); ImGui.PopStyleVar();
+        Kit.Field("##about", ref _about, 400, size.X, "Description", tall: 104); ImGui.PopStyleVar();
         ImGui.SetCursorScreenPos(new(min.X + size.X - 130, min.Y + size.Y - 36)); bool named = _name.Trim().Length > 0;
         if (Kit.Button(action, new(130, 36), ButtonKind.Primary, named) || enter && named) { stack.Pop(); done(_name.Trim(), _about.Trim()); }
     }
@@ -110,7 +109,7 @@ internal sealed class PreflightOverlay(string name, IReadOnlyList<PreflightNote>
     {
         if (notes.Count == 0) return;
         ImGui.SetCursorScreenPos(min - new Vector2(8, 0)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.BeginChild("notes", new(width + 16, ListHeight)); ImGui.PopStyleVar();
+        ImGui.BeginChild("notes", new(width + 16, ListHeight)); ImGui.PopStyleVar(); Focus.Region();
         var canvas = Canvas.Window; var at = ImGui.GetCursorScreenPos();
         for (int i = 0; i < notes.Count; i++)
         {
@@ -134,7 +133,7 @@ internal sealed class PreflightOverlay(string name, IReadOnlyList<PreflightNote>
     }
 }
 
-/// <summary>Keys and mouse in the hangar.</summary>
+/// <summary>Keys and mouse in the hangar, or the buttons of a pad.</summary>
 internal sealed class HangarHelpOverlay : Overlay
 {
     private static readonly (string Input, string Does)[] Mouse =
@@ -145,14 +144,16 @@ internal sealed class HangarHelpOverlay : Overlay
             ("Shift + right drag", "Move the view up and down"), ("Scroll", "Zoom to the pointer"),
         ("Esc", "Let go, or open the menu"),
     ];
+    private static readonly PadPage[] Pages = [PadPage.Hangar, PadPage.HangarLeft, PadPage.Menus]; private int _page;
     internal override string Title => "Working in the hangar";
-    internal override Vector2 Size => new(860, 500);
+    internal override Vector2 Size => new(860, Focus.Shown ? 700 : 500);
     internal override bool KeyDown(OverlayStack stack, Key key)
     {
         if (stack.Services.Keys.ActionFor(key) != GameAction.Help) return false; stack.Pop(); return true;
     }
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
+        if (Focus.Shown) { PadPicture.DrawPages(stack.Services.Pad, canvas, min, size, Pages, ref _page); return; }
         float half = (size.X - 48) / 2, y = min.Y; Kit.Caption(canvas, new(min.X, y + 6), half, "Mouse"); y += 28;
         foreach (var (input, does) in Mouse)
         {

@@ -87,7 +87,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         for (int i = 0; i < cards.Count; i++)
         {
             var c = cards[i]; var a = origin + new Vector2(0, i * (row + 4)); var b = a + new Vector2(width, row);
-            if (Kit.Hit("card" + c.Id, a, new(width, row), out _, out float glow)) _selected = c.Id;
+            if (Kit.Pick("card" + c.Id, a, new(width, row), out float glow)) _selected = c.Id;
             bool on = c.Id == shown; var color = ColorOf(c.Kind);
             list.Fill(a, b, Theme.Color(on ? new(.16f, .22f, .3f, 1) : Theme.Mix(new(.075f, .108f, .158f, .7f), new(.12f, .17f, .235f, 1), glow)), 4);
             list.Fill(a, new(a.X + 3, b.Y), Theme.Color(color, on ? 1 : .6f + glow * .4f), 1.5f);
@@ -133,11 +133,11 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         }
         y = Math.Max(y + 30, min.Y + 64 + 72 + 14);
 
-        var origin = BeginScroll("paper" + card.Id + _tab, new(left, y), new(width + 14, min.Y + sheet.Y - y - 10));
+        var origin = BeginScroll("paper" + card.Id + _tab, new(left, y), new(width + 14, min.Y + sheet.Y - y - 10), true);
         var paper = Canvas.Window; float at = origin.Y; float text = Math.Min(width, 720);
         if (done is not null && m is not null && m.Debrief.Count > 0)
         {
-            foreach (string p in m.Debrief) at = Paper.Write(paper, Fonts.Body, new(origin.X, at), text, p, Paper.Ink, 21) + 10;
+            foreach (string p in m.Debrief) at = Paper.Write(paper, Fonts.Body, new(origin.X, at), text, Services.Keys.Expand(p), Paper.Ink, 21) + 10;
             at += 6; paper.Rule(new(origin.X, at), text, Theme.Color(Paper.Rule)); at += 16;
         }
         if (done is not null) at = DrawSettled(paper, new(origin.X, at), text, done, m); else if (m is not null)
@@ -184,7 +184,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         }
         if (m.Estimate.Hint.Length == 0) return y;
         y += 10; canvas.Label(new(at.X, y), "Pencilled in the margin", Theme.Color(Paper.Faded));
-        return Paper.Write(canvas, Fonts.Body, new(at.X, y + 20), width, m.Estimate.Hint, Paper.Faded, 20);
+        return Paper.Write(canvas, Fonts.Body, new(at.X, y + 20), width, Services.Keys.Expand(m.Estimate.Hint), Paper.Faded, 20);
     }
     private static void Box(Canvas canvas, Vector2 c, ObjectiveState state, bool bonus)
     {
@@ -327,7 +327,7 @@ internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission)
         canvas.Fill(min + new Vector2(0, face), min + new Vector2(face, face + 3), Theme.Color(color));
         float y = min.Y + face + 18; canvas.Text(Fonts.Strong, new(min.X, y), who?.Name ?? "", Theme.Color(color));
         y += 24;
-        foreach (string l in Fonts.Small.Wrap(speaker == mission.Giver ? mission.Briefing[^1] : who?.Role ?? "", side))
+        foreach (string l in Fonts.Small.Wrap(speaker == mission.Giver ? centre.Services.Keys.Expand(mission.Briefing[^1]) : who?.Role ?? "", side))
         {
             if (y > min.Y + size.Y - 12) break; canvas.Text(Fonts.Small, new(min.X, y), l, Theme.Color(Theme.Dim)); y += 17;
         }
@@ -338,8 +338,8 @@ internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission)
         {
             var c = mission.Choices[i]; bool open = centre.Career.Campaign.IsOpen(c), on = _picked == c.Id;
             var a = new Vector2(x, y); var b = a + new Vector2(width, height); ImGui.BeginDisabled(!open);
-            if (Kit.Hit("choice" + i, a, new(width, height), out _, out float glow) && open) _picked = c.Id;
-            if (ImGui.IsItemHovered()) _over = c.Id;
+            if (Kit.Hit("choice" + i, a, new(width, height), out bool over, out float glow) && open) _picked = c.Id;
+            if (over) _over = c.Id;
             ImGui.EndDisabled();
             if (!open) glow = 0;
             canvas.Fill(a, b, Theme.Color(on ? new(.2f, .155f, .09f, 1)

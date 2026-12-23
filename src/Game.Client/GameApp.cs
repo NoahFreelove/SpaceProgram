@@ -7,6 +7,7 @@ using System.Threading;
 using Engine.Platform;
 using Game.Client.Audio;
 using Game.Client.Capture;
+using Game.Client.Pads;
 using Game.Client.Screens;
 using Game.Client.Ui;
 using Game.Core.Content;
@@ -31,6 +32,12 @@ internal interface IScreen : IDisposable
     /// <summary>Builds ImGui windows and overlay drawing on top of the scene.</summary>
     void DrawUi(double frameSeconds) { }
     void KeyDown(Key key) { }
+    /// <summary>A button of the pad. Unless a screen knows better it walks through what is on screen, and goes back where Escape would.</summary>
+    void PadDown(PadPress press) { if (!Focus.Take(press) && press is { Tap: false, Repeat: false, Button: PadButton.East or PadButton.Start }) KeyDown(Key.Escape); }
+    /// <summary>Whether the stick that looks around moves lists instead, because there is nothing to look around at.</summary>
+    bool PadScrolls => true;
+    /// <summary>The pad that was being used is gone.</summary>
+    void PadLost() { }
     /// <summary>What the player is doing here, to follow "while": "you were flying".</summary>
     string Called => "the menu was open";
     /// <summary>One line for a crash report on what is going on. No names a player has given.</summary>
@@ -56,6 +63,7 @@ internal sealed class GameServices
     public required KeyMap Keys { get; init; }
     public required GameAudio Audio { get; init; }
     public required IInputContext Input { get; init; }
+    public PadInput Pad { get; init; } = new(new NoPads(), new());
     public bool IsCapture { get; init; }
     /// <summary>True when ImGui is not using the keyboard, so held keys mean flight input.</summary>
     public bool KeyHeld(Key key) => !ImGui.GetIO().WantTextInput && Input.Keyboards.Count > 0 && Input.Keyboards[0].IsKeyPressed(key);
@@ -74,6 +82,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     private IScreen? _next;
     private double _delta = 1.0 / 60;
     private int _captureFrame, _frames;
+    private readonly Toasts _notices = new(); private Vector2 _mouseAt; private bool _hidden;
     private readonly Queue<Key> _keys = new(); private Vector2? _resized; private readonly Trouble _trouble = new(); private bool _over;
     /// <summary>Held while screens run. Whoever else gets hold of it may touch them, because the loop is between two frames.</summary>
     private readonly object _busy = new();
@@ -95,11 +104,15 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         context.Window.FramebufferResize += s => { if (s.X > 0 && s.Y > 0) _resized = new(s.X, s.Y); };
         renderer.WaitForTerrain = capture is not null;
         var ui = new UiHost(context.Gl!, context.Window, context.Input!, content, settings);
+        // Steam describes its own pads this way. A scripted run must not depend on what is plugged in.
+        if (!Scripted) SilkPads.Learn(Environment.GetEnvironmentVariable("SDL_GAMECONTROLLERCONFIG"));
+        var pad = new PadInput(Scripted ? Thumbs : new SilkPads(context.Input!), settings);
         _services = new()
         {
-            App = this, Content = content, Settings = settings, Parts = new(content), Renderer = renderer, Ui = ui, Keys = new(settings),
-            Audio = new(content, settings, silent: Scripted), Input = context.Input!, IsCapture = Scripted,
+            App = this, Content = content, Settings = settings, Parts = new(content), Renderer = renderer, Ui = ui, Keys = new(settings) { Pad = pad },
+            Audio = new(content, settings, silent: Scripted), Input = context.Input!, Pad = pad, IsCapture = Scripted,
         };
+        if (!Scripted) { context.Window.FocusChanged += on => pad.Deck.Listening = on; pad.Deck.Changed += PadChanged; Follow(context.Input!); }
         Kit.Sound = sound => _services.Audio.PlayUi(sound); if (Scripted) renderer.Quality = QualityOf(settings.Graphics, renderer); else ApplyDisplay();
         foreach (var keyboard in context.Input!.Keyboards)
             keyboard.KeyDown += (_, key, _) => { if (key == Key.Pause) Drill.Arm(); else if (!ImGui.GetIO().WantTextInput) _keys.Enqueue(key); };
@@ -112,6 +125,28 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
             else if (watch?.Left is { } left) menu.Overlays.Push(new CutShortOverlay(left));
         }
         if (watch is not null) { BackgroundWork.Failed = Watchman.Report; _services.Audio.Failed = Watchman.Report; }
+    }
+
+    /// <summary>The pad of a scripted run. Nobody holds it until the script plugs it in.</summary>
+    internal ScriptedPad Thumbs { get; } = new() { Plugged = false };
+    private bool _padLost;
+    private void PadChanged(string name, bool here)
+    {
+        // Pads that are there from the start are nothing new.
+        if (_frames > 3 || !here) _notices.Add(here ? $"{name} connected" : $"{name} disconnected", here ? Theme.Good : Theme.Warning, key: "pad");
+        if (!here && _services.Pad.Deck.Lost) _padLost = true;
+    }
+    /// <summary>Keyboard and mouse take over from the pad as soon as they are touched.</summary>
+    private void Follow(IInputContext input)
+    {
+        foreach (var keyboard in input.Keyboards) keyboard.KeyDown += (_, _, _) => _services.Pad.InUse = false;
+        foreach (var mouse in input.Mice) { mouse.MouseDown += (_, _) => _services.Pad.InUse = false; mouse.Scroll += (_, _) => _services.Pad.InUse = false; }
+    }
+    private void WatchMouse()
+    {
+        if (Scripted || _services.Input.Mice.Count == 0) return;
+        var mouse = _services.Input.Mice[0]; if (Vector2.DistanceSquared(mouse.Position, _mouseAt) > 36) { if (_frames > 3) _services.Pad.InUse = false; _mouseAt = mouse.Position; }
+        if (_hidden != _services.Pad.InUse) { _hidden = _services.Pad.InUse; mouse.Cursor.CursorMode = _hidden ? CursorMode.Hidden : CursorMode.Normal; }
     }
 
     /// <summary>Replaces the current screen before the next frame.</summary>
@@ -153,10 +188,14 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     private void Advance(double delta)
     {
         if (benchmark is not null) { if (benchmark.BeginFrame(_services, out bool done) is { } route) Show(route); if (done) { Exit(); return; } }
-        if (_next is not null) { var next = _next; _next = null; var last = _screen; _screen = next; last.Dispose(); }
-        TakeInput(); _delta = Scripted ? 1.0 / 60 : Math.Min(delta, .1); if (_screen is Blank) return; benchmark?.Step(_screen);
-        if (capture is not null) capture.Scene.Step?.Invoke(_screen, _captureFrame);
-        _screen.Update(_delta);
+        if (_next is not null) { var next = _next; _next = null; var last = _screen; _screen = next; last.Dispose(); Focus.Clear(); Typing.Close(false); }
+        WatchMouse(); TakeInput(); _services.Pad.Advance(Scripted ? 1.0 / 60 : Math.Min(delta, .1)); _delta = Scripted ? 1.0 / 60 : Math.Min(delta, .1); if (_screen is Blank) return; benchmark?.Step(_screen);
+        if (capture is not null)
+        {
+            if (capture.Pad) { _services.Ui.ScriptedPointer = null; Thumbs.Plugged = _services.Pad.InUse = true; }
+            capture.Scene.Step?.Invoke(_screen, _captureFrame);
+        }
+        _screen.Update(_delta); if (Focus.Shown && _screen.PadScrolls) Focus.Scroll(-_services.Pad.View.Y * (float)_delta * 1100);
         _services.Audio.Update(_delta); benchmark?.Updated();
     }
 
@@ -164,6 +203,9 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     {
         if (_resized is { } size) { _resized = null; _services.Renderer.Resize((int)size.X, (int)size.Y); }
         while (_keys.TryDequeue(out var key)) { Drill.Fail("key"); _screen.KeyDown(key); }
+        _services.Pad.Poll(); Focus.Shown = _services.Pad.InUse;
+        while (_services.Pad.Next(out var press)) if (Typing.On) Typing.PadDown(press); else _screen.PadDown(press);
+        if (_padLost) { _padLost = false; _screen.PadLost(); }
     }
 
     public void Render(double alpha)
@@ -176,7 +218,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
                 Drill.Fail("draw"); _screen.Render(Scripted ? 1 : alpha); benchmark?.Rendered(); drawn = true;
                 _services.Ui.BeginFrame(_delta);
                 if (Drill.At("ui")) { Kit.BeginArea("drill", Vector2.Zero, new(9, 9)); ImGui.PushID(1); throw new InvalidOperationException("This is a drill: ui."); }
-                _screen.DrawUi(_delta);
+                _screen.DrawUi(_delta); Typing.Draw(_delta); _notices.Draw(Canvas.Foreground, new(_services.Ui.Size.X / 2, 8), _delta);
                 _services.Ui.Render(); if (++_frames == 3) { guard?.Reached(); watch?.Reached(); } if (benchmark is not null) { _context.Gl!.Flush(); benchmark.Drawn(); }
             }
             // Drawing changes nothing, so what was drawn can still be trusted. The interface may have stopped in the middle of an order.
@@ -184,7 +226,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
             if (watch is not null && GraphicsLost()) return;
             if (capture is null) return;
             if (Snap is { } tag) { Snap = null; SaveCapture(Path.ChangeExtension(capture.Output, null) + $"-{tag}.png"); }
-            if (++_captureFrame >= capture.Scene.Frames || SceneOver) { SaveCapture(capture.Output); Exit(); }
+            if (++_captureFrame >= capture.Scene.Frames * (capture.Pad ? 3 : 1) || SceneOver) { SaveCapture(capture.Output); Exit(); }
         }
     }
 
@@ -206,7 +248,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         ways.Add(new("Quit", "Close the game", () => { Exit(); return null; }));
         var notice = new TroubleNotice(screen.Called, report, kept, again, screen is MainMenuScreen || trusted && !again);
         Try(() => { screen.Dispose(); return default; }); if (_next is { } next) { _next = null; Try(() => { next.Dispose(); return default; }); }
-        _keys.Clear(); _services.Ui.Mend(); _services.Audio.SetMood(null); _screen = new TroubleScreen(_services, notice, _trouble.Untried(ways), Take);
+        _keys.Clear(); _services.Pad.Forget(); Focus.Clear(); _services.Ui.Mend(); _services.Audio.SetMood(null); _screen = new TroubleScreen(_services, notice, _trouble.Untried(ways), Take);
     }
 
     /// <summary>Follows one of the ways on. A way that fails too is one less, not the end.</summary>

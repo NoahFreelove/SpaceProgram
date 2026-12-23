@@ -70,5 +70,6 @@ internal sealed class MainMenuScreen : IScreen
     }
     private void Report(string? problem) { if (problem is not null) Overlays.Push(new LoadOverlay(_careers, _saves, problem: problem)); }
     public void KeyDown(Key key) => Overlays.KeyDown(key);
+    public void PadDown(Pads.PadPress press) { if (!Overlays.PadDown(press)) Focus.Take(press); }
     public void Dispose() { Overlays.Clear(); Kit.KeyboardNavigation(false); _view.Dispose(); }
 }
