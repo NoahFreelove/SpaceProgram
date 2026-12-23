@@ -25,6 +25,25 @@ public sealed class CraftEditingTests(ITestOutputHelper output)
         Assert.True(editor.Undo()); Assert.Null(editor.Design.Find(result.Id!));
     }
 
+    /// <summary>What is not installed is not in the hall either, so nobody could take it off, and a craft that began with it did not show at all.</summary>
+    [Theory]
+    [InlineData("the pod of a rocket", "ring:-,drum:ring,engine:drum,nose:ring^", "drum,engine,nose", "drum")]
+    [InlineData("a pod with a load above it", "ring:-,core:ring^,drum:ring,engine:drum", "core,drum,engine", "core")]
+    [InlineData("in the middle of a stack", "pod:-,ring:pod,ring2:ring,drum:ring2,engine:drum,fin:drum>", "pod,drum,engine,fin", "pod")]
+    [InlineData("where the ends do not fit", "pod:-,ring:pod,wide:ring,fin:wide>", "pod", "pod")]
+    [InlineData("on a wall, with a load", "pod:-,drum:pod,ring:drum>,wide:ring", "pod,drum", "pod")]
+    [InlineData("everything", "ring:-,ring2:ring,ring3:ring>", "", "")]
+    public void WhatIsNotInstalledCanBeTakenOut(string where, string parts, string left, string root)
+    {
+        string Kind(string id) => id switch { "pod" => "command-S", "core" => "probe-S", "drum" => "tank-S", "engine" => "starter-S", "nose" => "chute-S", "fin" => "fin-S", "wide" => "tank-M", _ => "warp-" + id };
+        var design = new CraftDesign("old", "Old", parts.Split(',').Select(p => p.Split(':')).Select(p => new DesignPart(p[0], Kind(p[0]), p[1] == "-" ? null : p[1].TrimEnd('^', '>'), p[1][^1] switch { '^' => DesignSocket.Top, '>' => DesignSocket.Side, _ => DesignSocket.Bottom }, 0, p[1][^1] == '>' ? .5 : 0)).ToArray());
+        design = design with { Stages = [[.. design.Parts.Where(p => p.Id is "engine" or "ring").Select(p => p.Id)], [.. design.Parts.Where(p => p.Id == "nose").Select(p => p.Id)]] }; var editor = new CraftEditor(Catalog, design);
+        Assert.Equal(design.Parts.Where(p => p.Id.StartsWith("ring")), editor.Missing); var result = editor.TakeOutMissing(); Assert.True(result.Ok, $"{where}: {result.Message}"); Assert.Empty(editor.Missing);
+        Assert.Equal(left.Split(',', StringSplitOptions.RemoveEmptyEntries).Order(), editor.Design.Parts.Select(p => p.Id).Order()); Assert.Equal(root, editor.Design.Root?.Id ?? "");
+        Assert.DoesNotContain(editor.Issues, i => i.Code is "missing-part" or "loose" or "no-root" or "attachment" or "occupied" or "symmetry" or "stage-unknown"); Assert.Equal(editor.Design.Parts.Count, editor.Compiled.NodeOf.Values.Distinct().Count());
+        Assert.False(editor.TakeOutMissing().Ok); Assert.True(editor.Undo()); Assert.Same(design, editor.Design);
+    }
+
     /// <summary>Which stage a new engine joins must not depend on which end of the craft was built first.</summary>
     [Theory, InlineData("starter-S"), InlineData("starter-S~2")]
     public void HandMadeStagingTakesANewEngineWhereAutomaticStagingWould(string engine)
@@ -57,6 +76,35 @@ public sealed class CraftEditingTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>What hung below a side booster was forgotten: its separators never fired, and the engine above one was lit on the pad, through the stage below it.</summary>
+    [Theory]
+    // A booster of two stages: the lower one goes first, and only then does the upper engine light.
+    [InlineData("hold:core>,upper:hold>,motor:upper,ring:motor,first:ring", "engine first|ring motor|hold")]
+    // A booster that carries a booster, whichever of them burns longer.
+    [InlineData("hold:core>,upper:hold>,motor:upper,hold2:upper>,first:hold2>", "engine motor first|hold2|hold")]
+    [InlineData("hold:core>,first:hold>,hold2:first>,upper:hold2>,motor:upper", "engine first motor|hold2|hold")]
+    // Two stages, with a booster on the upper one that lights and leaves with it.
+    [InlineData("hold:core>,upper:hold>,motor:upper,hold2:upper>,solid:hold2>,ring:motor,first:ring", "engine first|ring motor solid|hold2|hold")]
+    // A ring without an engine of its own carries the engines of others.
+    [InlineData("hold:core>,drum:hold>,hold2:drum>,first:hold2>", "engine first|hold2|hold")]
+    // The fairing around the rings opens before they part, and once.
+    [InlineData("hold:core>,upper:hold>,motor:upper,ring:motor,shroud:ring,drum:shroud,motor2:drum,ring2:motor2,first:ring2", "engine first|shroud|ring2 motor2|ring motor|hold")]
+    // Nothing burns out there, so it leaves with the booster that carries it.
+    [InlineData("hold:core>,first:hold>,hold2:first>,drum:hold2>", "engine first|hold hold2")]
+    // What is let go without an engine is let go from the outside in.
+    [InlineData("ring:engine,drum:ring,ring2:drum,drum2:ring2", "engine|ring2|ring")]
+    public void AutomaticStagingReachesWhatHangsBelowABoosterToo(string parts, string stages)
+    {
+        var made = "pod:-,core:pod,engine:core,".Split(',', StringSplitOptions.RemoveEmptyEntries).Concat(parts.Split(',')).Select(text =>
+        {
+            string[] both = text.Split(':'); string id = both[0], parent = both[1].TrimEnd('>'); bool side = both[1].EndsWith('>');
+            string part = id.TrimEnd('2') switch { "pod" => "command-S", "core" => "tank-S-long", "upper" => "tank-S", "drum" => "tank-S", "engine" or "motor" => "starter-S", "ring" => "decoupler-S", "shroud" => "fairing-S", "hold" => "radial-S", _ => "solid-S" };
+            return new DesignPart(id, part, parent == "-" ? null : parent, side ? DesignSocket.Side : DesignSocket.Bottom, 0, side && parent != "hold" && parent != "hold2" ? .5 : 0, side && parent == "core" ? 2 : 1);
+        }).ToArray();
+        var editor = new CraftEditor(Catalog, new("nested", "Nested", made)); output.WriteLine(string.Join("; ", editor.Issues.Select(i => i.Message)));
+        Assert.Equal(stages, string.Join("|", editor.Stages.Select(s => string.Join(' ', s)))); Assert.DoesNotContain(editor.Issues, i => i.Code is "not-staged" or "stage-order" or "stage-duplicate");
+    }
+
     /// <summary>A satellite under a fairing on two stages: the plainest launcher there is.</summary>
     [Fact]
     public void AutomaticStagingShedsAFairingOnce()
@@ -75,7 +123,7 @@ public sealed class CraftEditingTests(ITestOutputHelper output)
     [Fact]
     public void NonsenseIsExplainedAndNeverThrown()
     {
-        var random = new Random(20261222); double[] odd = [0, 1, -1, .5, 1e9, -1e300, 1e300, double.MaxValue]; int built = 0;
+        var random = new Random(20261222); double[] odd = [0, 1, -1, .5, 1e9, -1e300, 1e300, double.MaxValue]; int built = 0, mended = 0;
         for (int n = 0; n < 4000; n++)
         {
             int count = random.Next(1, 14); string Name() => $"p{random.Next(count + (n % 5 == 0 ? 1 : 0))}"; string few = Shelf[random.Next(Shelf.Length)][^1..];
@@ -90,11 +138,12 @@ public sealed class CraftEditingTests(ITestOutputHelper output)
                 _ = Preflight.Check(editor.Design, compiled, editor.Stats, Catalog, new()); if (compiled.CanFly) Catalog.Build(editor.Design);
                 Assert.True(compiled.CanFly || compiled.Issues.Any(i => i.Severity == IssueSeverity.Error));
                 if (editor.Stats is { } s) Assert.True(double.IsFinite(s.MassKg + s.DeltaVVacuum + s.DeltaVSeaLevel + s.LaunchTwr + s.StabilityMarginMeters + s.HeightMeters), s.ToString());
+                if (editor.Missing.Count > 0) { Assert.True(editor.TakeOutMissing().Ok); Assert.Empty(editor.Missing); if (editor.Design.Parts.Count > 0) { Assert.NotNull(editor.Design.Root); Assert.DoesNotContain(editor.Issues, i => i.Code is "missing-part" or "no-root"); } Assert.True(editor.Undo()); mended++; }
                 foreach (var p in parts) { editor.Lift(p.Id); editor.Undo(); editor.Reroot(p.Id); editor.Add("starter-S", new(p.Id)); editor.Add("fin-S", new(p.Id, DesignSocket.Side, 0, .2, 3)); editor.SetSymmetry(p.Id, 2); editor.Replace(p.Id, "tank-S"); }
             }
             catch (Exception ex) when (ex is not Xunit.Sdk.XunitException) { output.WriteLine(System.Text.Json.JsonSerializer.Serialize(editor.Design)); throw; }
         }
-        output.WriteLine($"{built} could be built"); Assert.True(built > 1000);
+        output.WriteLine($"{built} could be built, {mended} had parts that are not installed"); Assert.True(built > 1000 && mended > 100);
     }
 
     // ---- long runs of edits ----------------------------------------------------------------

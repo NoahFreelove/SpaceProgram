@@ -219,6 +219,25 @@ public class FlightRulesTests
         Assert.True(f.Telemetry.HasControl); Assert.True(Has(log, FlightEventKind.PowerRestored)); Assert.True(f.Telemetry.PowerWatts > 0);
     }
 
+    /// <summary>A craft without a panel was told to turn one to the sun, and to wait for the sunrise that would bring it back.</summary>
+    [Theory]
+    [InlineData(null, "Switch something off.", "The batteries are flat, and nothing aboard can charge them.")]
+    [InlineData("solar-flat", "Turn a panel to the sun, or switch something off.", "The batteries are flat and no panel is catching the sun.")]
+    [InlineData("solar-wing", "Open the solar panels with {ToggleSolarPanels}, or switch something off.", "The batteries are flat and the solar panels are folded.")]
+    public void AdviceAboutPowerIsAboutWhatIsAboard(string? panel, string low, string flat)
+    {
+        // Of four sides, one at least looks away from the sun.
+        var sides = Enumerable.Range(0, 4).Select(i =>
+        {
+            var parts = new List<DesignPart> { new("core", "probe-S"), new("t", "tank-S", "core"), new("e", "vacuum-S", "t") }; if (panel is not null) parts.Add(new("p", panel, "t", DesignSocket.Side, i * 90, 1));
+            var (f, _) = Fly(Build([.. parts]), LaunchKind.Orbit); while (f.Telemetry.Sunlight == 0) { f.RequestedWarp = 100; f.Tick(); } f.RequestedWarp = 1;
+            f.Active.Loadout.SetCharge(.05 * f.Telemetry.ChargeCapacityJoules); for (int k = 0; k < 30; k++) f.Tick(); return f;
+        });
+        var flight = sides.First(f => f.Telemetry.PowerWatts < 0); string Said(AdvisoryKind kind) { var found = new List<Advisory>(); FlightAdvisor.Examine(flight, found); return Assert.Single(found, a => a.Kind == kind).Detail; }
+        Assert.EndsWith(" left. " + low, Said(AdvisoryKind.PowerLow)); flight.Active.Loadout.SetCharge(0); for (int i = 0; i < 30; i++) flight.Tick();
+        Assert.False(flight.Telemetry.HasControl); Assert.Equal(flat, Said(AdvisoryKind.NoControl));
+    }
+
     [Theory]
     [InlineData(10)] [InlineData(50)] [InlineData(100)] [InlineData(1000)]
     public void NightFallsUnderEveryWarpWhateverTheTickItBeganOn(long warp)

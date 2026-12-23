@@ -224,6 +224,24 @@ internal sealed class DrawingOffice : Room
             Centre.Overlays.Push(new LaunchOverlay(Services, Career, s.Design, s.Craft!));
         ImGui.SetCursorScreenPos(new(at.X + width - 410, at.Y));
         if (Kit.Button("Change it in the hall", new(200, 38), enabled: s.Craft is not null, tip: "Put it on the assembly floor"))
-            CareerFlow.Hangar(Services, Career, s.Design);
+            Change(s.Design);
+    }
+
+    /// <summary>Takes a drawing to the hall, where it takes the place of whatever was left there. Asks first when that would lose something.</summary>
+    private void Change(CraftDesign design)
+    {
+        void Go() => CareerFlow.Hangar(Services, Career, design);
+        if (_unfinished is not { Changed: true } work || work.Design.Parts.SequenceEqual(design.Parts)) { Go(); return; }
+        Centre.Overlays.Push(new UnsavedOverlay(work.Design.Name, save: () =>
+        {
+            string file = CraftLibrary.FileFor(work.Design.Name);
+            if (file == work.File || !_library.Exists(file)) Save();
+            else Centre.Overlays.Push(new ConfirmOverlay("Replace that craft?", $"There is already a craft called \"{work.Design.Name}\". Saving replaces it.", "Replace", Save));
+        }, discard: Go));
+        void Save()
+        {
+            try { _library.Save(work.Design); } catch (Exception ex) when (SafeFile.IsFileError(ex)) { Centre.Toast($"Could not save, because {SafeFile.Say(ex)}", Theme.Danger, 8); return; }
+            Go();
+        }
     }
 }

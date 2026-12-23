@@ -154,10 +154,9 @@ internal sealed partial class MapView
             orbit = o.IsHyperbolic ? $"Escape / {Format.Distance(o.PeriapsisRadius - after.Body.Radius)}"
                 : $"{Format.Distance(o.ApoapsisRadius - after.Body.Radius)} / {Format.Distance(o.PeriapsisRadius - after.Body.Radius)}";
         y = Kit.Row(canvas, new(x, y), w, "New Ap / Pe", orbit);
-        var meets = _plan?.Legs.FirstOrDefault(l => l.AfterNode == _node && l.Leg.Transition == TrajectoryTransition.SoiEntry);
-        if (meets?.Leg.NextBody is { } next)
+        var there = _plan?.Legs.SkipWhile(l => l.AfterNode != _node || l.Leg.Transition != TrajectoryTransition.SoiEntry).Skip(1).FirstOrDefault();
+        if (there?.AfterNode == _node && there.Body is { } next)
         {
-            var there = _plan!.Legs.SkipWhile(l => l != meets).Skip(1).First();
             double low = there.Leg.Elements.PeriapsisRadius - next.Radius;
             y = Kit.Row(canvas, new(x, y), w, $"{next.Name} periapsis", low < 0 ? "Impact" : Format.Distance(low), low < 0 ? Theme.Danger
                 : Theme.Encounter);
@@ -167,7 +166,7 @@ internal sealed partial class MapView
 
         ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 42));
         if (Kit.Button("Delete", new(82, 30), ButtonKind.Danger)) { session.Plan.Remove(node); _node = -1; Kit.EndPanel(); return; }
-        double half = StageAnalysis.BurnSeconds(session.Stages, total / 2), early = double.IsFinite(half) ? half : 0;
+        double half = StageAnalysis.BurnSeconds(session.StagesForBurn, total / 2), early = double.IsFinite(half) ? half : 0;
         ImGui.SetCursorScreenPos(new(x + 90, min.Y + size.Y - 42));
         if (Kit.Button("Warp to burn", new(w - 90, 30), ButtonKind.Primary, until - early > 25 && _node == 0))
             session.WarpTo(session.Clock.CurrentSeconds + until - early - 20);

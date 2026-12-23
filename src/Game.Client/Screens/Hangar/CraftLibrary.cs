@@ -60,7 +60,12 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
         string file = FileFor(design.Name);
         UserPaths.WriteAtomically(PathOf(file), JsonSerializer.Serialize(design with { Id = file }, GameJson.Indented)); return file;
     }
-    internal void Delete(CraftEntry entry) { if (entry.File is not null) File.Delete(PathOf(entry.File)); }
+    /// <returns>Why it is still there, or null.</returns>
+    internal string? Delete(CraftEntry entry)
+    {
+        try { if (entry.File is not null) File.Delete(PathOf(entry.File)); return null; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { return $"It could not be deleted, because {SafeFile.Say(ex)}."; }
+    }
 
     /// <summary>Keeps the current work so that a crash, a launch or a change of mind loses nothing.</summary>
     internal void SaveDraft(string slot, CraftWork work) => UserPaths.WriteAtomically(DraftPath(slot), JsonSerializer.Serialize(work, GameJson.Options));

@@ -67,6 +67,8 @@ internal sealed class CareerStore(string directory)
 
     private readonly ConcurrentDictionary<string, (DateTime Written, bool Good)> _known = new(StringComparer.Ordinal);
     private (string Folder, FileStream Claim)? _held;
+    /// <summary>The career whose present state should have been kept for longer and could not be.</summary>
+    private string? _owed;
     /// <summary>The clock by which copies are spaced; tests turn it.</summary>
     internal Func<DateTime> Now { get; set; } = () => DateTime.UtcNow;
 
@@ -142,7 +144,7 @@ internal sealed class CareerStore(string directory)
         bool fine = _known.TryGetValue(PathOf(folder, file), out var known) && known == (File.GetLastWriteTimeUtc(PathOf(folder, file)), true);
         if (!fine && Describe(folder, file).Problem is { } problem) { SafeFile.SetAside(PathOf(folder, file), problem == Newer ? "newer" : "unreadable"); return; }
         if (file != Current) return;
-        try { SafeFile.Keep(PathOf(folder, Current), PathOf(folder, Backup)); KeepForLong(folder, false); }
+        try { SafeFile.Keep(PathOf(folder, Current), PathOf(folder, Backup)); KeepForLong(folder, _owed == folder); if (_owed == folder) _owed = null; }
         // The state itself still has a chance.
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"{folder}: no backup: {ex.Message}"); }
     }
@@ -187,7 +189,10 @@ internal sealed class CareerStore(string directory)
     /// <exception cref="InvalidDataException">See <see cref="Read"/>.</exception>
     internal Career GoBack(ContentDatabase content, string folder, string file)
     {
-        var career = Read(content, folder, file); KeepForLong(folder);
+        var career = Read(content, folder, file);
+        try { KeepForLong(folder); }
+        // As long as nothing can be written, nothing is written over either. When it can be, this state is kept before another takes its place.
+        catch (Exception ex) when (SafeFile.IsFileError(ex)) { _owed = folder; Console.Error.WriteLine($"{folder}: not kept yet: {ex.Message}"); }
         // What belongs to another flight would lead into that one.
         if (career.State.Flight is { } flight) foreach (string other in new[] { Quick, Launch }) if (other != file && Has(folder, other) && !IsOf(flight, folder, other)) FileAway(folder, other);
         return career;

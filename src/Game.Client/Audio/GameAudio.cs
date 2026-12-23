@@ -35,8 +35,8 @@ internal sealed class GameAudio : IDisposable
     private readonly SoundBank _bank;
     private readonly FlightSoundscape _flight;
     private readonly MoodDirector _moods;
-    private const int MostRestarts = 3; private const double RestartDelay = 2;
-    private readonly Task<AudioSystem>? _opening; private AudioStream? _stream; private int _restarts; private double _restartIn;
+    private const int MostRestarts = 3; private const double RestartDelay = 2, LongestLook = 15;
+    private Task<AudioSystem>? _opening; private AudioStream? _stream; private int _restarts; private double _restartIn, _look = RestartDelay; private bool _gone, _again, _over;
     private readonly float[] _left = new float[Mixer.MaxBlock], _right = new float[Mixer.MaxBlock];
     private bool _active, _offline, _problemsReported;
     private string? _screenMood = TitleMood;
@@ -56,6 +56,8 @@ internal sealed class GameAudio : IDisposable
     internal string State { get; private set; } = "Not in use";
     /// <summary>True when the player cannot hear anything whatever the volume.</summary>
     internal bool Broken { get; private set; }
+    /// <summary>True when sound comes back by itself as soon as there is a device to play on.</summary>
+    internal bool Looking => Broken && !_over;
     /// <summary>Told when making sound has failed. Sound starts again by itself a few times.</summary>
     internal Action<Exception>? Failed { get; set; }
 
@@ -67,24 +69,36 @@ internal sealed class GameAudio : IDisposable
         State = "Being opened"; _opening = Task.Run(AudioSystem.Create);
     }
 
-    /// <summary>Starts the stream once the device is open, and again after it has failed.</summary>
+    /// <summary>Starts the stream once the device is open, and again after it has failed or the device has gone.</summary>
     private void KeepPlaying(double seconds)
     {
-        if (_opening is not { IsCompleted: true } open || Broken) return;
-        if (open.Exception is { InnerException: { } refusal }) { Failed?.Invoke(refusal); Silence("The sound device could not be opened", refusal.Message); return; }
+        if (_opening is not { IsCompleted: true } open || _over) return;
+        if (open.Exception is { InnerException: { } refusal }) { Failed?.Invoke(refusal); _over = true; Silence("The sound device could not be opened", refusal.Message); return; }
         var system = open.Result;
-        if (!system.IsAvailable) { Silence("There is no sound device the game can use", system.UnavailableReason); return; }
+        if (_stream is not null && (!system.IsConnected || _stream.IsStalled))
+        {
+            // Unplugged, or its sound server has ended. What this device is told from now on is lost, so another is opened.
+            _stream.Dispose(); _stream = null; Silence("The sound device is gone", system.DeviceName); _restartIn = _look = RestartDelay; _gone = true;
+        }
+        if (_stream is null && (!system.IsConnected || _gone))
+        {
+            if (!Broken) { Silence("There is no sound device the game can use", system.UnavailableReason); _restartIn = _look; }
+            if ((_restartIn -= seconds) > 0) return;
+            _restartIn = _look = Math.Min(_look * 2, LongestLook); _gone = false; _opening = Task.Run(() => { system.Dispose(); return AudioSystem.Create(); }); return;
+        }
         if (_stream?.Fault is { } fault)
         {
             _stream.Dispose(); _stream = null; Failed?.Invoke(fault);
-            if (++_restarts > MostRestarts) { Silence("Sound was switched off because it kept failing", fault.Message); return; }
-            Console.Error.WriteLine($"Sound stopped, trying again: {fault}"); _flight.Stop(); _mixer.Clear(); _restartIn = RestartDelay;
+            if (++_restarts > MostRestarts) { _over = true; Silence("Sound was switched off because it kept failing", fault.Message); return; }
+            Console.Error.WriteLine($"Sound stopped, trying again: {fault}"); _again = true; _restartIn = RestartDelay;
         }
-        if (_stream is not null || (_restartIn -= seconds) > 0) return;
-        try { _stream = system.CreateStream(Dsp.SampleRate, 2, Fill); State = system.DeviceName; }
-        catch (InvalidOperationException ex) { Silence("The sound device refused to play", ex.Message); }
+        if (_stream is not null || !Broken && (_restartIn -= seconds) > 0) return;
+        // Whatever was asked for in the meantime is over and must not sound all at once.
+        if (_again) { _again = false; _flight.Stop(); _mixer.Clear(); }
+        try { _stream = system.CreateStream(Dsp.SampleRate, 2, Fill); State = system.DeviceName; Broken = false; }
+        catch (InvalidOperationException ex) { _over = true; Silence("The sound device refused to play", ex.Message); }
     }
-    private void Silence(string why, string? detail) { Broken = true; State = why; Console.Error.WriteLine($"No sound. {why}: {detail}"); }
+    private void Silence(string why, string? detail) { Broken = _again = true; State = why; Console.Error.WriteLine($"No sound. {why}: {detail}"); }
 
     private void Start() { _active = true; LoadMusic(); ApplyVolumes(); _bank.Start(); }
 

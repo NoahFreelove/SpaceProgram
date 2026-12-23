@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using Game.Client;
 using Game.Client.Audio;
 using Game.Client.Flight;
 using Game.Client.Screens;
@@ -31,6 +33,18 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         screen.Revert(); probe.Frame(screen, 30); output.WriteLine(string.Join(" | ", probe.Toasts)); Assert.Equal(["Back on the pad"], probe.Toasts);
     }
 
+    /// <summary>"Revert to hangar" promised the craft as it was before launch, and brought whatever had been built last.</summary>
+    [Fact]
+    public void TheHangarIsNotPromisedForAFlightThatDidNotStartThere()
+    {
+        using var probe = new ScreenProbe(); int back = 0; using var screen = new FlightScreen(probe.Services, TestWorld.Flight()) { ReturnToHangar = () => back++ };
+        IReadOnlyList<string> Paused() { screen.Overlays.Clear(); screen.Overlays.Push(new PauseMenu(screen)); probe.Frame(screen, 3); return probe.Said; }
+        FlyFor(screen.Session, 1); Assert.Contains("Revert to hangar", Paused()); screen.Overlays.Clear(); screen.QuickSave(); screen.QuickLoad(); Assert.Contains("Revert to hangar", Paused());
+        var other = DockingFlightTests.Meet("top", 40, 0); GameFlow.Saves.Write(other, "Quicksave", SaveStore.QuickSave); screen.Overlays.Clear(); screen.QuickLoad(); Assert.Equal(other.Active.VesselName, screen.Session.Active.VesselName);
+        Assert.DoesNotContain("Revert to hangar", Paused()); Assert.Contains("Back to the hangar", probe.Said); Assert.True(probe.Click(screen, "Back to the hangar")); probe.Frame(screen, 3);
+        output.WriteLine(string.Join(" | ", probe.Said)); Assert.DoesNotContain(probe.Said, t => t.Contains("before launch")); Assert.Contains(probe.Said, t => t.Contains("built last")); Assert.True(probe.Click(screen, "Go back")); Assert.Equal(1, back);
+    }
+
     /// <summary>Loudness of the next stretch of sound.</summary>
     private static double Loud(GameAudio audio, double seconds)
     {
@@ -47,6 +61,20 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         probe.Frame(screen, 3); double talking = Loud(audio, .6); Assert.True(talking > 1e-3);
         if (end == "a click") Assert.True(probe.Click(screen, "skip")); else if (end == "a loaded save") screen.Resume(TestWorld.Flight()); else screen.Dispose();
         Loud(audio, .5); double after = Loud(audio, 1); output.WriteLine($"{talking:G3}, then {after:G3}"); Assert.True(after < talking * 1e-2);
+    }
+
+    /// <summary>Every slider pulled what it was shown to its nearest step, so a volume of 33% written by hand or by an older version was 35% once somebody had looked at it.</summary>
+    [Fact]
+    public void LookingAtTheSettingsChangesNoneOfThem()
+    {
+        var settings = new GameSettings(); var numbers = typeof(GameSettings).GetProperties().Where(p => p.PropertyType == typeof(float) && p.Name != nameof(GameSettings.UiScale)).ToArray();
+        Assert.True(numbers.Length > 9); foreach (var p in numbers) p.SetValue(settings, (float)p.GetValue(settings)! * .87f + .013f); string before = JsonSerializer.Serialize(settings);
+        using var probe = new ScreenProbe(settings: settings); var stack = new OverlayStack(probe.Services); var page = new SettingsOverlay(probe.Services); stack.Push(page);
+        foreach (var which in Enum.GetValues<SettingsOverlay.Page>()) { page.Current = which; for (int i = 0; i < 5; i++) probe.Frame(() => stack.Draw(1 / 60.0)); Assert.Equal(before, JsonSerializer.Serialize(settings)); }
+        // Somebody who moves one still lands on a step.
+        page.Current = SettingsOverlay.Page.Sound; probe.Frame(() => stack.Draw(1 / 60.0)); var slider = Kit.Seen!["Music"]; var io = ImGuiNET.ImGui.GetIO(); io.AddMousePosEvent(slider.Min.X + slider.Size.X * .42f, slider.Min.Y + slider.Size.Y / 2);
+        for (int i = 0; i < 2; i++) probe.Frame(() => stack.Draw(1 / 60.0)); io.AddMouseWheelEvent(0, 1); for (int i = 0; i < 3; i++) probe.Frame(() => stack.Draw(1 / 60.0));
+        Assert.Equal(.5f, settings.MusicVolume, 1e-5f);
     }
 
     /// <summary>The title menu offered to go on with a flight that had just been deleted.</summary>

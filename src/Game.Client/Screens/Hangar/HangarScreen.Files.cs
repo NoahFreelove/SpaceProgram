@@ -61,7 +61,8 @@ internal sealed partial class HangarScreen
 
     private void Write(Action? then)
     {
-        try { _file = Library.Save(Design); _saved = Design; _toasts.Add($"{Design.Name} saved", Theme.Good); }
+        // What was kept of it so far does not know that it is safe now.
+        try { _file = Library.Save(Design); _saved = Design; _drafted = null; _toasts.Add($"{Design.Name} saved", Theme.Good); }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { _toasts.Add($"Could not save, because {SafeFile.Say(ex)}", Theme.Danger, 8); return; }
         then?.Invoke();
     }

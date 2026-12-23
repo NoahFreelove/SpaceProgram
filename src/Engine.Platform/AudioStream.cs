@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using Silk.NET.OpenAL;
 
@@ -39,7 +40,7 @@ public sealed unsafe class AudioStream : IDisposable
     private readonly uint[] _buffers = [];
     private readonly uint _source;
     private readonly Thread? _thread;
-    private volatile bool _stop;
+    private volatile bool _stop, _stalled;
     private bool _disposed;
     private long _underruns;
 
@@ -63,6 +64,15 @@ public sealed unsafe class AudioStream : IDisposable
     /// <summary>True while the refill thread is feeding the device.</summary>
     public bool IsRunning => _thread is { IsAlive: true } && !_stop;
 
+    /// <summary>True while the device has taken nothing for <see cref="StallSeconds"/>. A sound
+    /// server that ends is not always reported as a lost device
+    /// (<see cref="AudioSystem.IsConnected"/>); some only stop asking for samples.</summary>
+    public bool IsStalled => _stalled;
+
+    /// <summary>How long a device may take nothing before it counts as standing still. Far
+    /// longer than any queue, so a busy machine is not mistaken for a dead device.</summary>
+    public const double StallSeconds = 3;
+
     /// <summary>What the callback threw, or null.</summary>
     public Exception? Fault { get; private set; }
 
@@ -76,9 +86,12 @@ public sealed unsafe class AudioStream : IDisposable
             foreach (uint buffer in _buffers) Refill(al, buffer);
             al.SourcePlay(_source);
             int pause = Math.Max(1, _block.Length * 1000 / (_format == BufferFormat.Mono16 ? 1 : 2) / _sampleRate / 3);
+            long moved = Stopwatch.GetTimestamp();
             while (!_stop)
             {
                 al.GetSourceProperty(_source, GetSourceInteger.BuffersProcessed, out int processed);
+                _stalled = processed == 0 && Stopwatch.GetElapsedTime(moved).TotalSeconds > StallSeconds;
+                bool moving = processed > 0;
                 for (; processed > 0 && !_stop; processed--)
                 {
                     uint buffer = 0;
@@ -86,6 +99,7 @@ public sealed unsafe class AudioStream : IDisposable
                     if (buffer == 0) break;
                     Refill(al, buffer);
                 }
+                if (moving) moved = Stopwatch.GetTimestamp();
                 al.GetSourceProperty(_source, GetSourceInteger.SourceState, out int state);
                 if ((SourceState)state != SourceState.Playing && !_stop) { Interlocked.Increment(ref _underruns); al.SourcePlay(_source); }
                 Thread.Sleep(pause);

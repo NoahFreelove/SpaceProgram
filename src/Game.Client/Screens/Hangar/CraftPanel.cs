@@ -16,6 +16,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
 {
     internal const float Width = 300;
     private const float Pad = 14, Cell = 38;
+    internal const string TakeOut = "Take out what is missing";
     private static readonly string[] Airs = ["Vacuum", "Sea level"];
 
     private (CraftDesign Design, Ground Ground, bool Vacuum, CraftFigures? Figures)? _known; private bool _vacuum = true, _places;
@@ -142,7 +143,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         float right = x + width;
         canvas.Text(Fonts.Number, new(right, y + 13), twr.ToString("0.00", CultureInfo.InvariantCulture), Theme.Color(TwrColor(twr)), new(1, .5f));
         canvas.Text(Fonts.Small, new(right - 46, y + 13), "Thrust to weight", Theme.Color(Theme.Dim), new(1, .5f)); y += 28;
-        var flown = bench.Editor.Ascent?.Manner; var wouldFly = next is null ? flown : bench.ForeseenAscent?.Manner;
+        var flown = figures?.Manner; var wouldFly = next is null ? flown : Would?.Manner;
         if (Ground.HasAir && (flown ?? wouldFly) is { } manner)
         {
             canvas.Text(Fonts.Small, new(x, y + 7), "In the air", Theme.Color(Theme.Dim), new(0, .5f));
@@ -209,7 +210,8 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         else if (!own && stages.Count > 0) canvas.Text(Fonts.Small, new(x + width - 30, y + 10), "Automatic", Theme.Color(Theme.Faint), new(1, .5f));
         if (HangarGlyphs.Button("add", Glyph.Plus, new(x + width - 24, y - 2), 24, "Add a stage at the end", enabled: stages.Count > 0))
             bench.Edit(e => e.SetStages([.. e.Stages, []]));
-        y += 26; if (bottom - y < 40) return;
+        // Either button may have changed how many there are.
+        stages = editor.Stages; y += 26; if (bottom - y < 40) return;
         ImGui.SetCursorScreenPos(new(x - 4, y)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.BeginChild("stages", new(width + 12, bottom - y)); ImGui.PopStyleVar(); Focus.Region();
         var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos() + new Vector2(4, 4); float at = origin.Y; _cards.Clear();
@@ -374,7 +376,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     {
         var notes = Notes;
         if (notes.Count == 0) return 0;
-        float sum = 36;
+        float sum = bench.Editor.Missing.Count > 0 ? 74 : 36;
         foreach (var n in notes) sum += Lines(n, width).Count * 16 + 9;
         return Math.Min(sum, height * .30f);
     }
@@ -388,6 +390,11 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         ImGui.SetCursorScreenPos(new(x - 4, y + 20)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.BeginChild("notes", new(width + 12, height - 20)); ImGui.PopStyleVar(); Focus.Region(); var list = Canvas.Window;
         var at = ImGui.GetCursorScreenPos() + new Vector2(4, 0);
+        if (bench.Editor.Missing.Count > 0)
+        {
+            ImGui.SetCursorScreenPos(at); if (Kit.Button(TakeOut, new(width, 30), tip: "What is not installed comes off the craft, and the rest closes up where the ends fit")) bench.TakeOutMissing();
+            at.Y += 38;
+        }
         for (int i = 0; i < notes.Count; i++)
         {
             var note = notes[i]; var lines = Lines(note, width);

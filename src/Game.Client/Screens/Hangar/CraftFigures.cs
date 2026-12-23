@@ -11,21 +11,23 @@ namespace Game.Client.Screens.Hangar;
 
 /// <summary>A place to be heavy on.</summary>
 /// <param name="Pressure">Air at the datum, atm; 0 where there is none.</param>
-internal sealed record Ground(string Name, double Gravity, double Pressure)
+/// <param name="Air">The same air, for flying through it; Terra's when not given.</param>
+internal sealed record Ground(string Name, double Gravity, double Pressure, AscentAir? Air = null)
 {
     internal bool HasAir => Pressure > 0;
 
     /// <param name="home">The world the craft is launched from, which comes first.</param>
     internal static IReadOnlyList<Ground> Of(StarSystem system, string home) => system.Bodies.Where(b => b.Parent is not null)
         .OrderByDescending(b => b.Name == home)
-        .Select(b => new Ground(b.Name, b.GravitationalParameter / (b.Radius * b.Radius), BodyInfo.SurfacePressureAtm(b))).ToArray();
+        .Select(b => new Ground(b.Name, b.GravitationalParameter / (b.Radius * b.Radius), BodyInfo.SurfacePressureAtm(b), b.Atmosphere is { } air ? new(air.SeaLevelDensity, air.ScaleHeight, air.TopAltitude) : null)).ToArray();
 }
 
 /// <summary>One stage of the list, by its place in the design rather than in the blueprint, which leaves empty ones out.</summary>
 internal sealed record StageFigures(int Index, double DeltaV, double Twr, double BurnSeconds);
 
 /// <summary>The craft's numbers for one place and one kind of air.</summary>
-internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyList<StageFigures> Stages)
+/// <param name="Manner">How it keeps its nose forward on the way up; null where there is no air, or for a craft that stays on the ground.</param>
+internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyList<StageFigures> Stages, AscentManner? Manner)
 {
     internal static CraftFigures Of(CraftAssembly craft, Ground ground, bool vacuum)
     {
@@ -37,7 +39,7 @@ internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyLi
         double launch = first is null ? 0 : ground.HasAir ? first.TwrSeaLevel : first.TwrVacuum;
         // The first engines to burn do so on the ground, whatever air the rest is reckoned for.
         if (first is not null) stages = stages.Select(s => s.Index == DesignIndex(craft, first.Index) ? s with { Twr = launch } : s).ToArray();
-        return new(stages.Sum(s => s.DeltaV), launch, stages);
+        return new(stages.Sum(s => s.DeltaV), launch, stages, ground.HasAir ? AscentStability.Of(craft, ground.Gravity, ground.Air)?.Manner : null);
     }
     private static int DesignIndex(CraftAssembly craft, int stage) =>
         stage < 0 ? -1 : int.TryParse(craft.Blueprint.Stages[stage].Id.AsSpan(craft.Blueprint.Stages[stage].Id.LastIndexOf('-') + 1),

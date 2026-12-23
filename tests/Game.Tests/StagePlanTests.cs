@@ -86,6 +86,7 @@ public sealed class StagePlanTests(ITestOutputHelper output)
                 else { var onto = editor.Design.Parts[random.Next(editor.Design.Parts.Count)]; editor.Add(part, new(onto.Id, DesignSocket.Side, random.Next(360), random.NextDouble() * PartDimensions.Height(Catalog[onto.Part]), random.Next(1, 5))); }
                 if (editor.Stats?.PartCount > 60) editor.Undo();
             }
+            Assert.DoesNotContain(editor.Issues, i => i.Code is "not-staged" or "stage-order" or "stage-duplicate");
             if (random.Next(3) == 0) for (int i = 0; i < 6; i++) editor.MoveStage(random.Next(6), random.Next(6));
             if (!editor.Compiled.CanFly) continue; Compare($"run {run}", editor.Design); flew++;
         }

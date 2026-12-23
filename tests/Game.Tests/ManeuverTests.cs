@@ -171,6 +171,17 @@ public class ManeuverTests
         Assert.Equal(have - first, two.AvailableDeltaV, 6); Assert.Equal(have - first - second, three.AvailableDeltaV, 6); Assert.Equal(double.PositiveInfinity, three.Seconds);
     }
 
+    /// <summary>With the engine shut down by hand the stage counted as empty, so the burn was timed with the engine of the next one, which is still under it.</summary>
+    [Fact]
+    public void ABurnIsTimedWithTheEngineThatWillDoItAlsoWhileThatIsShutDown()
+    {
+        var f = TestWorld.Flight(LaunchKind.Orbit); var both = f.Stages.Count(s => s.DeltaV > 0);
+        f.Plan.Add(new(f.Clock.TickCount + 60000, new(f.Stages[0].DeltaV * 1.2, 0, 0))); f.Tick(); var before = f.Maneuver!; var planned = f.PlannedBurn(0); Assert.True(both > 1 && double.IsFinite(before.BurnSeconds), $"{both} stages, {before.BurnSeconds} s");
+        foreach (var engine in f.Stages[0].Engines.ToArray()) Assert.True(f.SetThrustLimit(engine.Id, 0)); f.Tick(); Assert.True(f.EnginesOff);
+        Assert.Equal(before.BurnSeconds, f.Maneuver!.BurnSeconds, 6); Assert.Equal(before.TimeToNode - before.TimeToIgnition, f.Maneuver.TimeToNode - f.Maneuver.TimeToIgnition, 6);
+        Assert.Equal(planned.Seconds, f.PlannedBurn(0).Seconds, 6); Assert.Equal(planned.AvailableDeltaV, f.PlannedBurn(0).AvailableDeltaV, 6);
+    }
+
     [Fact]
     public void ClosestApproachFindsTheTrueMinimum()
     {

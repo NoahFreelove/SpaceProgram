@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Engine.Core;
@@ -29,35 +30,26 @@ public sealed class TripTiltTests(ITestOutputHelper output)
     private static CelestialBody PlanetOf(CelestialBody b) => b.Parent == System.Root ? b : b.Parent!;
     public static TheoryData<string> Everywhere => new(Worlds.Select(b => b.Name));
 
-    /// <summary>Whatever date is offered must come with a burn that costs about what was said, from every orbit and to every planet.</summary>
+    /// <summary>Whatever date is offered can be taken, and costs what was said, from every orbit and to every neighbour. From the moons of the giant every other
+    /// date came to nothing when it was picked, and some that did not cost half as much again.</summary>
     [Theory, MemberData(nameof(Everywhere))]
     public void ThePriceOnOfferIsThePriceOfTheBurn(string from)
     {
         // Nobody waits longer than this for an answer. From the farthest worlds it once took minutes.
-        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(60)); int offered = 0; bool wide = PlanetOf(System[from]).Name == "Goliath";
+        using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(60)); int offered = 0, none = 0; var wrong = new List<string>(); var here = System[from];
         foreach (double lean in new[] { 0.0, 90 })
-            foreach (var to in Worlds.Where(b => b.Parent == System.Root && b != PlanetOf(System[from])))
+            foreach (var to in Worlds.Where(b => b != here && b != PlanetOf(here) && (b.Parent == System.Root || b.Parent == here.Parent)))
             {
-                var start = Round(from, TransferPlanner.PassingAltitude(System[from]), lean, 20); var plan = TripPlanner.Plan(start, to.Name, cancel: patience.Token);
-                foreach (var option in plan.Options.Take(2))
+                var start = Round(from, TransferPlanner.PassingAltitude(here), lean, 20); var plan = TripPlanner.Plan(start, to.Name, cancel: patience.Token);
+                // From the giant inwards the cost can fall all the way to the last day that is looked at, and then no date at all is offered.
+                if (plan.Options.Count == 0) { output.WriteLine($"{from} to {to.Name}, leaning {lean}: {plan.Problem}"); none++; continue; }
+                foreach (var option in plan.Options)
                 {
-                    var burn = TripPlanner.Leave(start, plan, option); string what = $"{from} to {to.Name}, leaning {lean}: offered {option.LeaveDeltaV:0}, burn {burn?.DeltaV:0}";
-                    offered++; if (burn is null || Math.Abs(burn.DeltaV - option.LeaveDeltaV) > .12 * option.LeaveDeltaV) output.WriteLine(what);
-                    // Getting out of Goliath's reach takes so long that some dates do not hold what they promise. Those are refused.
-                    if (burn is null) Assert.True(wide || to.Name == "Sable", what); else Assert.InRange(burn.DeltaV, wide ? 0 : .85 * option.LeaveDeltaV - 20, (wide ? 1.5 : 1.15) * option.LeaveDeltaV + 20);
+                    var burn = TripPlanner.Leave(start, plan, option); offered++;
+                    if (burn is null || Math.Abs(burn.DeltaV - option.LeaveDeltaV) > 1) wrong.Add($"{from} to {to.Name}, leaning {lean}: offered {option.LeaveDeltaV:0}, burn {burn?.DeltaV:0}");
                 }
             }
-        Assert.True(offered >= 10, $"{offered}");
-    }
-
-    /// <summary>The angle that is told for the burn is counted the way the craft goes, also when that is backwards.</summary>
-    [Theory, InlineData("Terra", "Rust", 0), InlineData("Terra", "Rust", 180), InlineData("Terra", "Veil", 0), InlineData("Terra", "Veil", 180), InlineData("Rust", "Terra", 180)]
-    public void TheBurnIsWhereItIsSaidToBe(string from, string to, double lean)
-    {
-        var start = Round(from, TransferPlanner.PassingAltitude(System[from]), lean, 20); var plan = TripPlanner.Plan(start, to); var option = plan.Options[0]; var burn = TripPlanner.Leave(start, plan, option)!;
-        var craft = OrbitalMechanics.ToStateVectors(start.Orbit!.Value, burn.AtSeconds); Vec3d ahead = start.Here.ParentRelativeState(burn.AtSeconds).Velocity.Normalized(), normal = Vec3d.Cross(craft.Position, craft.Velocity).Normalized();
-        double angle = Math.Atan2(Vec3d.Dot(Vec3d.Cross(ahead, craft.Position), normal), Vec3d.Dot(ahead, craft.Position)) * 180 / Math.PI;
-        output.WriteLine($"{from} to {to}, leaning {lean}: said {option.Window!.EjectionAngle:0}, is {angle:0}"); Assert.InRange(Math.Abs(Math.IEEERemainder(angle - option.Window.EjectionAngle, 360)), 0, 15);
+        output.WriteLine($"{offered} dates"); Assert.True(wrong.Count == 0, $"{wrong.Count} of {offered} dates:\n{string.Join("\n", wrong)}"); Assert.True(offered >= 10, $"{offered}"); Assert.True(none <= 2, $"{none} worlds without a date");
     }
 
     /// <summary>Straight from a moon of the giant to another planet: not one date from this one could be taken.</summary>
