@@ -32,6 +32,9 @@ Cloud cloudAt(vec3 p, float lod, bool cheap) {
     return Cloud(d.y >= 1.0 ? inside : partly(d.y, depth) / km, depth, h / highest, w.tint * hang);
 }
 
+#ifdef TWIN
+vec3 lesser2 = lesser();   // the second sun beside the first
+#endif
 float hg(float c, float g) { return 0.25 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
 
 // Ice crystals drawn out into streaks by the high winds, thin enough to need no marching.
@@ -44,8 +47,30 @@ vec4 cirrus(vec3 origin, vec3 d, bool blocked, float r, out float km) {
     // Where there is much of it, it closes into a milky veil; the rest is combed into fibres.
     float much = region + sheet * 0.7 - 0.12, amount = smoothstep(0.0, 1.1, much) * max(0.0, 1.0 + (fibre * 1.9 + hair * 1.6) * mix(1.0, 0.35, saturate(much))); amount *= smoothstep(170.0, 70.0, r < shell ? km : 0.0); if (amount <= 0.002) return vec4(0.0);
     float alpha = 1.0 - exp(-amount * 0.52 / max(0.38, slant)), mu = dot(p, uToSun.xyz) / shell, cosSun = dot(d, uToSun.xyz);
-    vec3 light = sunlightAt(p, 3.0) * (mix(hg(cosSun, 0.68), 0.25, 0.55) * 1.7) + skyIrradiance(mu) * 0.55 * eclipse(p) + uAmbient.rgb * 0.4 + moonOn(p / shell, p / shell) * 0.4; Haze haze = airTo(d, km, 6, 1.0);
+    vec3 light = sunlightAt(p, 3.0) * (mix(hg(cosSun, 0.68), 0.25, 0.55) * 1.7) + skyIrradiance(mu) * 0.55 * eclipse(p);
+#ifdef TWIN
+    turnTo(1); light += (sunlightAt(p, 3.0) * (mix(hg(dot(d, uToSun.xyz), 0.68), 0.25, 0.55) * 1.7) + skyIrradiance(dot(p, uToSun.xyz) / shell) * 0.55 * eclipse(p)) * lesser2; turnTo(0);
+#endif
+    light += uAmbient.rgb * 0.4 + moonOn(p / shell, p / shell) * 0.4; Haze haze = airTo(d, km, 6, 1.0);
     return vec4(light * uLight.rgb * uCloudColor.rgb * haze.through * alpha + haze.light * alpha, alpha);
+}
+
+// The current sun and its sky over one place in the clouds, looked up afresh every few steps.
+struct Over { vec3 sun, sky; };
+Over overhead(vec3 p, float mu) { return Over(sunlightAt(p, 3.0), skyIrradiance(mu) * mix(0.015, 1.0, eclipse(p))); }
+// How the droplets throw it on: forward first, then evenly after many turns.
+vec2 phases(vec3 d) { float cosSun = dot(d, uToSun.xyz); return vec2(mix(hg(cosSun, 0.78), hg(cosSun, -0.25), 0.35), mix(hg(cosSun, 0.42), hg(cosSun, -0.1), 0.35)); }
+// How much of what a cloud scatters within finds its way out again. A thin one has too little in it to throw much back, and little gets
+// out of the hollows between towers.
+float outward(Cloud c) { return 1.2 * c.depth / (c.depth + 10.0) * mix(0.56, 1.0, smoothstep(0.15, 0.85, c.up)); }
+vec3 throughCloud(vec3 p, float pr, float h, float mu, Cloud c, float lod, int taps, float out_, vec2 phase, Over o) {
+    // Towards the sun as far as the top of the layer, which is a long way when it stands low.
+    float tau = 0.0, reach = clamp((uClouds.y - pr) / max(mu, 0.08), 1.2, 16.0), begin = 0.0;
+    for (int j = 0; j < min(taps, 4); j++) { float end = reach * pow(float(j + 1) / float(taps), 2.4); tau += cloudAt(p + uToSun.xyz * (begin + end) * 0.5, lod + 0.7, j > 1).extinct * (end - begin); begin = end; }
+    // Successive orders of scattering, each dimmer, softer and deeper reaching.
+    vec3 direct = o.sun * (phase.x * exp(-tau) + (phase.y * 0.75 * exp(-tau * 0.30) + 0.25 * 0.62 * exp(-tau * 0.08)) * out_) * 2.05;
+    vec3 bounce = uGround.rgb * (o.sun * max(0.0, mu) + o.sky) * 0.35 * (1.0 - h);
+    return direct + o.sky * mix(mix(0.72, 0.34, saturate(c.depth / 45.0)), 1.0, h) * 0.8 * mix(0.35, 1.0, out_) + bounce;
 }
 
 uniform int uCirrus;
@@ -67,20 +92,21 @@ void main() {
         // those far off make up for it, or the steps would run out before the end.
         float most = max(least, even * (1.0 + 0.6 * saturate(1.0 - from * grow / even))), walk = clamp(from * grow, least, most);
         ivec2 px = ivec2(gl_FragCoord.xy) % uPattern; int bayer[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5); float jitter = (float(bayer[px.y * 4 + px.x]) * float(uPattern * uPattern) / 16.0 + 0.5) / float(uPattern * uPattern);
-        float cosSun = dot(d, uToSun.xyz), phase0 = mix(hg(cosSun, 0.78), hg(cosSun, -0.25), 0.35), phase1 = mix(hg(cosSun, 0.42), hg(cosSun, -0.1), 0.35), km = from + walk * jitter; vec3 sun = vec3(0.0), sky = vec3(0.0); int lit = 0, empty = 9; bool strode = false;
+        float km = from + walk * jitter; vec2 phase = phases(d); Over over = Over(vec3(0.0), vec3(0.0)); int lit = 0, empty = 9; bool strode = false;
+#ifdef TWIN
+        turnTo(1); vec2 phase2 = phases(d); turnTo(0); Over over2 = over;
+#endif
         for (int i = 0; i < min(budget * 2, 128) && km < to && through > 0.012; i++) {
             vec3 p = origin + d * km; float lod = log2(max(km, 0.05) * uQuality.w * 2.0 / 0.088); walk = clamp(km * grow, least, most);
             if (empty > 5) { lookDown(p); if (weatherAt(p, mat3(uWorldToCloud) * p, max(0.0, lod)).cover <= 0.0) { km += walk * 3.0; strode = true; continue; } empty = 0; if (strode) { strode = false; km -= walk * 2.0; continue; } }
             Cloud c = cloudAt(p, lod, false); if (c.extinct <= 0.0) { empty++; km += walk; continue; } empty = 0;
             float pr = length(p), mu = dot(p, uToSun.xyz) / pr, h = (pr - uClouds.x) / thickness();
-            if ((lit++ & 3) == 0) { sun = sunlightAt(p, 3.0); sky = skyIrradiance(mu) * mix(0.015, 1.0, eclipse(p)); }
-            // Towards the sun as far as the top of the layer, which is a long way when it stands low.
-            float tau = 0.0, reach = clamp((uClouds.y - pr) / max(mu, 0.08), 1.2, 16.0), begin = 0.0;
-            for (int j = 0; j < min(taps, 4); j++) { float end = reach * pow(float(j + 1) / float(taps), 2.4); tau += cloudAt(p + uToSun.xyz * (begin + end) * 0.5, lod + 0.7, j > 1).extinct * (end - begin); begin = end; }
-            // Successive orders of scattering, each dimmer, softer and deeper reaching. A thin cloud has too little in it to throw much
-            // back, and little gets out of the hollows between towers.
-            float bulk = 1.2 * c.depth / (c.depth + 10.0), out_ = bulk * mix(0.56, 1.0, smoothstep(0.15, 0.85, c.up)); vec3 direct = sun * (phase0 * exp(-tau) + (phase1 * 0.75 * exp(-tau * 0.30) + 0.25 * 0.62 * exp(-tau * 0.08)) * out_) * 2.05;
-            vec3 bounce = uGround.rgb * (sun * max(0.0, mu) + sky) * 0.35 * (1.0 - h), source = (direct + (sky * mix(mix(0.72, 0.34, saturate(c.depth / 45.0)), 1.0, h) + uAmbient.rgb * 0.4) * 0.8 * mix(0.35, 1.0, out_) + moonOn(p / pr, p / pr) * mix(0.10, 0.45, h) + bounce) * uCloudColor.rgb * c.tint + blastGlow(p) / max(uLight.rgb, vec3(1e-3));
+            bool look = (lit++ & 3) == 0; if (look) over = overhead(p, mu);
+            float out_ = outward(c); vec3 source = throughCloud(p, pr, h, mu, c, lod, taps, out_, phase, over);
+#ifdef TWIN
+            turnTo(1); mu = dot(p, uToSun.xyz) / pr; if (look) over2 = overhead(p, mu); source += throughCloud(p, pr, h, mu, c, lod, taps, out_, phase2, over2) * lesser2; turnTo(0);
+#endif
+            source = (source + uAmbient.rgb * 0.4 * 0.8 * mix(0.35, 1.0, out_) + moonOn(p / pr, p / pr) * mix(0.10, 0.45, h)) * uCloudColor.rgb * c.tint + blastGlow(p) / max(uLight.rgb, vec3(1e-3));
             float pass = exp(-c.extinct * walk); light += through * source * (1.0 - pass); weighted += through * (1.0 - pass) * km; weight += through * (1.0 - pass); through *= pass; km += walk;
         }
         if (weight > 0.0) {

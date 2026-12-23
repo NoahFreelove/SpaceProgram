@@ -32,7 +32,7 @@ public static class TransferEstimates
         ArgumentNullException.ThrowIfNull(system); ArgumentNullException.ThrowIfNull(home);
         var result = new List<TransferEstimate>();
         foreach (var body in system.Bodies)
-            if (body != home && body.Orbit is not null && (body.Parent == home || (home.Parent is not null && (body.Parent == home.Parent || body.Parent?.Parent == home.Parent) && body.Parent != home.Parent!.Parent)))
+            if (body != home && !body.IsCentre && (body.Parent == home || (home.Parent is not null && (body.Parent == home.Parent || body.Parent is { IsCentre: false } planet && planet.Parent == home.Parent) && body.Parent != home.Parent!.Parent)))
                 result.Add(Estimate(home, body, parkingAltitude, now));
         return result;
     }
@@ -72,7 +72,7 @@ public static class TransferEstimates
     /// <summary>From a low orbit to the surface; NaN where there is none. Air does nearly all of it.</summary>
     internal static double Landing(CelestialBody target)
     {
-        if (target.Parent is null || target.Parent.Parent is null && target.Terrain is null) return double.NaN;
+        if (target.IsCentre || target.Parent!.IsCentre && target.Terrain is null) return double.NaN;
         double low = LowOrbitRadius(target); if (target.Atmosphere is not null) return .1 * Circular(target, low);
         return 1.1 * (Circular(target, low) - Burn(target.GravitationalParameter, low, target.Radius) + Speed(target.GravitationalParameter, target.Radius, (low + target.Radius) / 2));
     }
@@ -93,6 +93,7 @@ public static class TransferEstimates
     /// <summary>The same for a craft reaching the neighbourhood of the target's planet with this much to spare, when the target is a moon.</summary>
     internal static double Arriving(CelestialBody target, double excess)
     {
+        // Another sun is like a planet in this: whoever comes from outside falls towards it first.
         if (target.Parent is not { Parent: not null } planet) return StopFrom(target, excess);
         double r = target.Orbit!.Value.SemiMajorAxis;
         return StopFrom(target, Math.Sqrt(excess * excess + 2 * planet.GravitationalParameter / r) - Circular(planet, r) * Math.Cos(target.Orbit.Value.Inclination));
@@ -113,10 +114,16 @@ public static class TransferEstimates
         {
             double r = target.Orbit!.Value.SemiMajorAxis; return into + Hyperbolic(target, low, Circular(home, r) - Speed(home.GravitationalParameter, r, (r + home.Radius) / 2));
         }
+        if (target.Centre != home.Centre && !target.IsCentre)
+        {
+            // From another sun: out of its reach first, and all but nothing after that.
+            var world = target; while (world.Parent != target.Centre) world = world.Parent!; double from = world.Orbit!.Value.SemiMajorAxis, away = Math.Sqrt(2) * Circular(target.Centre, from) - Circular(target.Centre, from);
+            return into + (target == world ? Hyperbolic(target, low, away) : Arriving(target, away));
+        }
         var planet = target.Parent == home.Parent ? target : target.Parent; if (planet is null || planet.Parent != home.Parent || home.Parent is not { } centre)
         {
             // From a moon of a moon the way leads round the moon first.
-            if (planet is not { Parent.Parent: not null } || target.Parent != planet) return double.NaN;
+            if (planet is not { Parent.IsCentre: false } || target.Parent != planet) return double.NaN;
             double r = target.Orbit!.Value.SemiMajorAxis; return Hyperbolic(target, low, Circular(planet, r) - Speed(planet.GravitationalParameter, r, (r + LowOrbitRadius(planet)) / 2)) + StopAfterFall(planet, target) + HomeFrom(planet, home);
         }
         double r1 = planet.Orbit!.Value.SemiMajorAxis, r2 = home.Orbit!.Value.SemiMajorAxis, leave = Math.Abs(Speed(centre.GravitationalParameter, r1, (r1 + r2) / 2) - Circular(centre, r1));

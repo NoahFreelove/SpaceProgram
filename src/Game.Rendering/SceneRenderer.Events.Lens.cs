@@ -67,9 +67,9 @@ public sealed partial class SceneRenderer
         {
             if (count == _budget.LensedBodies || !Bent(hole, distance, body)) continue; if (ReferenceEquals(body, _sitter)) sitter = count;
             Vec3d to = body.Instance.Position - eye; double radius = body.Instance.Radius;
-            Vec3d toSun = (_view.SunPosition - body.Instance.Position).Normalized(); double size = radius, halo = 1.02;
+            Vec3d toSun = body.Sun.Way; double size = radius, halo = 1.02;
             if (body.Resources.Tables is { } tables) halo = tables.Medium.TopRadius * 1000 / radius;
-            var look = new Vector4(MeanColor(body.Look, 1e9) * (float)SunStrength((_view.SunPosition - body.Instance.Position).Length), 0);
+            var look = new Vector4(MeanColor(body.Look, 1e9) * (float)body.Sun.Strength, 0);
             if (body.IsStar) { var glow = Color(body.Look.Glow); look = new(glow / Math.Max(.01f, Math.Max(glow.X, Math.Max(glow.Y, glow.Z))) * SunDisc, 2); }
             else if (body.AsPoint) { size = body.Distance * pixel * 1.4; look = new(PointColor(body), 1); }
             _lensedAt[count] = new(CameraRelative.ToRenderDirection(to / rs), (float)(size / rs)); _lensedLook[count] = look;
@@ -108,9 +108,8 @@ public sealed partial class SceneRenderer
     /// <summary>Colour with which a body too small to resolve is drawn.</summary>
     private Vector3 PointColor(BodyFrame body)
     {
-        Vec3d toEye = (_view.Camera.WorldPosition - body.Instance.Position).Normalized(), toSun = _view.SunPosition - body.Instance.Position;
-        double sunDistance = Math.Max(1, toSun.Length), phase = .5 + .5 * Vec3d.Dot(toEye, toSun / sunDistance);
-        double strength = Math.Pow(body.AngularPixels * body.AngularPixels, .30) * .9 * phase * SunStrength(sunDistance); var color = MeanColor(body.Look, 1e9);
+        Vec3d toEye = (_view.Camera.WorldPosition - body.Instance.Position).Normalized(); double phase = .5 + .5 * Vec3d.Dot(toEye, body.Sun.Way);
+        double strength = Math.Pow(body.AngularPixels * body.AngularPixels, .30) * .9 * phase * body.Sun.Strength; var color = MeanColor(body.Look, 1e9);
         return Vector3.Lerp(color / Math.Max(.05f, Math.Max(color.X, Math.Max(color.Y, color.Z))), Vector3.One, .3f) * (float)strength;
     }
 }

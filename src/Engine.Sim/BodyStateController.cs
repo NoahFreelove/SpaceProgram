@@ -629,6 +629,7 @@ public sealed partial class BodyStateController
     /// <see cref="Generation"/> does not move.</exception>
     public void SetMass(CelestialBody body, double gravitationalParameter)
     {
+        RefusePairs();
         RefuseMassOrStructureDuringWindow();
         RequireMember(body);
         RequireValidMu(body, gravitationalParameter);
@@ -1875,6 +1876,7 @@ public sealed partial class BodyStateController
         // Consumed by the ATTEMPT, so a refused transaction cannot be
         // amended and retried (see BodyTransaction's own remarks).
         transaction.MarkConsumedInternal();
+        RefusePairs();
         RefuseMassOrStructureDuringWindow();
         if (transaction.IsEmpty)
             throw BodyTransaction.Refused(

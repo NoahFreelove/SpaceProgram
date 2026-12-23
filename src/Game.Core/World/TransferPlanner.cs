@@ -100,6 +100,7 @@ public static partial class TransferPlanner
     private static double Stopping(CelestialBody body, double excess) => Leaving(body, TransferEstimates.LowOrbitRadius(body), excess);
     private static (Vec3d Out, Vec3d In)? Excess(CelestialBody from, CelestialBody to, double leave, double flight)
     {
+        if (Facing(from, to)) return Crossing(from, to, leave, flight);
         var a = from.ParentRelativeState(leave); var b = to.ParentRelativeState(leave + flight);
         return Lambert.Solve(a.Position, b.Position, flight, from.Parent!.GravitationalParameter, Vec3d.Cross(a.Position, a.Velocity)) is { } path
             ? (path.Departure - a.Velocity, path.Arrival - b.Velocity) : null;
@@ -200,7 +201,7 @@ public static partial class TransferPlanner
             node = Node(path, clock, tick, way.Push);
             if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } there || there.Body != target) { node = Inside() ?? node; break; }
             double error = there.Orbit.PeriapsisRadius - target.Radius - pass; if (Math.Abs(error) < 500) break;
-            aim = Math.Max(aim - error, pass - 5 * target.Radius); if (aim < -.95 * target.Radius) break;
+            aim = Math.Max(aim - error, OfPair(target) ? -.9 * target.Radius : pass - 5 * target.Radius); if (aim < -.95 * target.Radius) break;
         }
         return node is null ? null : Burn(node, $"Aim for {target.Name}", clock, when);
 
@@ -260,7 +261,7 @@ public static partial class TransferPlanner
     /// <summary>From orbit round a moon back to the planet it circles, passing it at a chosen height. For a craft with a heat shield that means a little inside the air.</summary>
     public static PlannedBurn? FromMoon(CelestialBody moon, in OrbitalElements orbit, SimClock clock, double passAltitude)
     {
-        ArgumentNullException.ThrowIfNull(moon); ArgumentNullException.ThrowIfNull(clock); if (moon.Parent is not { Parent: not null } planet || orbit.IsHyperbolic) return null;
+        ArgumentNullException.ThrowIfNull(moon); ArgumentNullException.ThrowIfNull(clock); if (moon.Parent is not { IsCentre: false } planet || orbit.IsHyperbolic) return null;
         PlannedManeuver? best = null; double least = double.PositiveInfinity, near = planet.Radius + passAltitude, mu = planet.GravitationalParameter; var path = orbit;
         for (int lap = 0; lap < 2; lap++)
         {
@@ -317,9 +318,9 @@ public static partial class TransferPlanner
         }
         if (to.Parent == here)
         {
-            var fix = here.Parent is null || !settled || orbit.Eccentricity > .5 ? Correct(here, orbit, flight.Clock, to, now + 600, passAltitude) : null;
+            var fix = here.IsCentre || !settled || orbit.Eccentricity > .5 ? Correct(here, orbit, flight.Clock, to, now + 600, passAltitude) : null;
             // From a long orbit the next few minutes may be the worst moment there is.
-            return here.Parent is null || !settled || fix is { DeltaV: < 50 } || ToMoon(here, orbit, flight.Clock, to, passAltitude) is not { } leave || fix is not null && fix.DeltaV <= leave.DeltaV ? fix : leave;
+            return here.IsCentre || !settled || fix is { DeltaV: < 50 } || ToMoon(here, orbit, flight.Clock, to, passAltitude) is not { } leave || fix is not null && fix.DeltaV <= leave.DeltaV ? fix : leave;
         }
         if (!settled) return null;
         if (to == here.Parent) return FromMoon(here, orbit, flight.Clock, passAltitude ?? (to.Atmosphere is { } air ? air.TopAltitude * .5 : PassingAltitude(to)));

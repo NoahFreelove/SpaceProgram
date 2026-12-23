@@ -24,7 +24,25 @@ layout(std140, binding = 1) uniform Body {
     vec4 uBeltSide;      // where its map starts; w = half thickness
     vec4 uBlast;         // an explosion or falling star, from the centre; w = radius of the blast front
     vec4 uBlastLook;     // mist raised at the front, how far clouds behind it have cleared, light it throws, reach of that light
+    vec4 uToSun2;        // the lesser of two suns, from the centre; w = its angular radius
+    vec4 uLight2;        // sunlight arriving from it; w = occluder count
+    vec4 uOccluder2[4];  // bodies that can hide it
 };
+#ifdef TWIN
+// For worlds under two suns every program has a second form. Whatever is written about "the sun" then means the one that
+// was turned to last; the brighter one is number 0 and the usual state.
+int sunTurn = 0; vec4 sunWay = uToSun, sunLight = uLight;
+void turnTo(int sun) { sunTurn = sun; sunWay = sun == 0 ? uToSun : uToSun2; sunLight = vec4(sun == 0 ? uLight.rgb : uLight2.rgb, uLight.w); }
+int hiders() { return int(sunTurn == 0 ? uGround.w : uLight2.w); }
+vec4 hider(int i) { return sunTurn == 0 ? uOccluder[i] : uOccluder2[i]; }
+// Light of the lesser sun in units of the brighter one, for sums that are scaled by that in the end.
+vec3 lesser() { return uLight2.rgb / max(uLight.rgb, vec3(1e-3)); }
+#define uToSun sunWay
+#define uLight sunLight
+#else
+int hiders() { return int(uGround.w); }
+vec4 hider(int i) { return uOccluder[i]; }
+#endif
 layout(binding = 8) uniform sampler2D uTransmittance;
 layout(binding = 9) uniform sampler2D uMultiScatter;
 layout(binding = 10) uniform sampler2D uSkyIrradiance;
@@ -63,9 +81,9 @@ float aboveHorizon(vec3 p, float softness) {
 }
 
 float eclipse(vec3 p) {
-    float light = 1.0; int count = int(uGround.w);
+    float light = 1.0; int count = hiders();
     for (int i = 0; i < min(count, 4); i++) {
-        vec3 to = uOccluder[i].xyz - p; float d = length(to), a = asin(min(1.0, uOccluder[i].w / d)), s = uToSun.w;
+        vec4 body = hider(i); vec3 to = body.xyz - p; float d = length(to), a = asin(min(1.0, body.w / d)), s = uToSun.w;
         float along = dot(to, uToSun.xyz); if (along <= 0.0) continue;
         float apart = atan(length(cross(to, uToSun.xyz)), along), least = a >= s ? 0.0 : 1.0 - a * a / (s * s);
         light *= mix(least, 1.0, smoothstep(abs(a - s), a + s, apart));
@@ -107,26 +125,42 @@ float warpStep(float s, float lowest) {
     return lowest + (1.0 - lowest) * pow((s - lowest) / max(1e-5, 1.0 - lowest), k);
 }
 
+// How strongly air and haze throw the sun's light into a direction.
+struct Phase { float rayleigh; vec3 mie; };
+Phase phaseOf(vec3 direction) {
+    float cosSun = dot(direction, uToSun.xyz), g = uMieExtinct.w; vec3 gs = min(vec3(g) + uMoon.w * vec3(-1.0, -0.5, 1.0), 0.95);
+    return Phase(3.0 / 16.0 * (1.0 + cosSun * cosSun), 0.25 * mix((1.0 - gs * gs) / pow(max(vec3(1e-4), 1.0 + gs * gs - 2.0 * gs * cosSun), vec3(1.5)), vec3(1.0), uMoonLight.w));
+}
+// What one place in the air throws on, of one sun: per km, sunlight taken as 1.
+vec3 scattered(vec3 p, float r, float h, vec3 sr, vec3 sm, Phase phase, float multiSize) {
+    float mu = dot(p, uToSun.xyz) / r; vec3 sun = transmittanceToTop(r, mu) * aboveHorizon(p, 5.0);
+    vec3 multi = textureLod(uMultiScatter, (saturate(vec3(mu * 0.5 + 0.5, h / (uLight.w - uCenter.w), 0)).xy * (multiSize - 1.0) + 0.5) / multiSize, 0.0).rgb;
+    vec3 source = sun * (sr * phase.rayleigh + sm * phase.mie) + multi * (sr + sm); if (hiders() > 0) source *= eclipse(p);
+    return source;
+}
+
 // Light scattered towards the ray origin between two distances, and what survives of the background.
 // `thin` scales the air along the ray only, not the light that feeds it.
 const int MAX_STEPS = 32;
 Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, float jitter, float thin) {
     Haze haze = Haze(vec3(0.0), vec3(1.0));
     if (!hasAir() || to <= from) return haze;
-    float ground = uCenter.w, cosSun = dot(direction, uToSun.xyz), g = uMieExtinct.w;
-    float rayleigh = 3.0 / 16.0 * (1.0 + cosSun * cosSun); vec3 gs = min(vec3(g) + uMoon.w * vec3(-1.0, -0.5, 1.0), 0.95), mie = 0.25 * mix((1.0 - gs * gs) / pow(max(vec3(1e-4), 1.0 + gs * gs - 2.0 * gs * cosSun), vec3(1.5)), vec3(1.0), uMoonLight.w);
+    float ground = uCenter.w; Phase phase = phaseOf(direction);
+#ifdef TWIN
+    turnTo(1); Phase phase2 = phaseOf(direction); turnTo(0); vec3 ratio = lesser();
+#endif
     float lowest = clamp((-dot(origin, direction) - from) / (to - from), 0.0, 1.0), previous = 0.0;
-    bool eclipsed = uGround.w > 0.0; float multiSize = float(textureSize(uMultiScatter, 0).x);
+    float multiSize = float(textureSize(uMultiScatter, 0).x);
     for (int i = 0; i < min(steps, MAX_STEPS); i++) {
         float next = warpStep(float(i + 1) / float(steps), lowest), middle = warpStep((float(i) + 0.5 + jitter) / float(steps), lowest);
         float dt = (next - previous) * (to - from); previous = next;
-        vec3 p = origin + direction * mix(from, to, middle); float r = length(p), h = max(0.0, r - ground), mu = dot(p, uToSun.xyz) / r;
+        vec3 p = origin + direction * mix(from, to, middle); float r = length(p), h = max(0.0, r - ground);
         float dr = exp(-h * uRayleigh.w) * thin, dm = exp(-h * uMieScatter.w) * thin, da = max(0.0, 1.0 - abs(h - uAbsorb.w) * uAmbient.w) * thin;
         vec3 sr = uRayleigh.rgb * dr, sm = uMieScatter.rgb * dm, extinct = max(vec3(1e-8), sr + uMieExtinct.rgb * dm + uAbsorb.rgb * da);
-        vec3 sun = transmittanceToTop(r, mu) * aboveHorizon(p, 5.0);
-        vec3 multi = textureLod(uMultiScatter, (saturate(vec3(mu * 0.5 + 0.5, h / (uLight.w - ground), 0)).xy * (multiSize - 1.0) + 0.5) / multiSize, 0.0).rgb;
-        vec3 source = sun * (sr * rayleigh + sm * mie) + multi * (sr + sm);
-        if (eclipsed) source *= eclipse(p);
+        vec3 source = scattered(p, r, h, sr, sm, phase, multiSize);
+#ifdef TWIN
+        turnTo(1); source += scattered(p, r, h, sr, sm, phase2, multiSize) * ratio; turnTo(0);
+#endif
         vec3 pass = exp(-extinct * dt);
         haze.light += haze.through * source * (1.0 - pass) / extinct; haze.through *= pass;
     }

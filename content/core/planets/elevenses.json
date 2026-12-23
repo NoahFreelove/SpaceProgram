@@ -1,0 +1,28 @@
+{
+  "id": "elevenses",
+  "lowColor": [0.13, 0.12, 0.05],
+  "midColor": [0.3, 0.24, 0.14],
+  "highColor": [0.23, 0.2, 0.19],
+  "cliffColor": [0.21, 0.155, 0.12],
+  "poleColor": [0.8, 0.84, 0.88],
+  "poleLatitude": 72,
+  "ocean": { "shallowColor": [0.05, 0.27, 0.25], "deepColor": [0.006, 0.036, 0.058], "levelMeters": 0, "roughness": 0.11 },
+  "atmosphere": {
+    "rayleigh": [6.6e-06, 1.45e-05, 3.1e-05],
+    "mie": 5.5e-06,
+    "mieColor": [1, 0.9, 0.78],
+    "heightMeters": 64000,
+    "scaleHeightMeters": 7800,
+    "mieScaleHeightMeters": 1700,
+    "mieAnisotropy": 0.78,
+    "groundHaze": 0.5,
+    "sunsetDepth": 2.8,
+    "absorption": [1.4e-06, 3.4e-06, 2e-07]
+  },
+  "clouds": { "coverage": 0.4, "altitudeMeters": 4200, "color": [1.0, 0.98, 0.93], "windSpeed": 16 },
+  "strata": 0.45,
+  "climate": {
+    "equatorCelsius": 27, "poleCelsius": -12, "lapsePerKilometre": 9.2, "moistureScale": 240000, "moistureBias": 0.1, "seed": 11,
+    "forest": [0.05, 0.016, 0.022], "grass": [0.125, 0.092, 0.034], "steppe": [0.34, 0.225, 0.075], "desert": [0.5, 0.36, 0.2], "beach": [0.62, 0.54, 0.42], "tundra": [0.17, 0.11, 0.08]
+  }
+}

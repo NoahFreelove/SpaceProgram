@@ -15,7 +15,7 @@ public sealed partial class SceneRenderer
     private const double FinestRelief = 2048;
     [InlineArray(MaxRelief)] private struct ReliefLevels { private Vector4 _first; }
     [StructLayout(LayoutKind.Sequential)]
-    private struct ReliefBlock { internal Vector4 U, V, Z; internal ReliefLevels Level; internal Vector4 Sun; internal int Count, Size, Pad0, Pad1; }
+    private struct ReliefBlock { internal Vector4 U, V, Z; internal ReliefLevels Level; internal Vector4 Sun; internal int Count, Size, Pad0, Pad1; internal Vector4 Sun2; }
 
     /// <summary>One square map. <see cref="Exponent"/> gives its size: each step is four times wider.</summary>
     private struct ReliefMap { internal int Exponent; internal double X, Y; internal bool Made; }
@@ -53,8 +53,12 @@ public sealed partial class SceneRenderer
             }
             double x = Vec3d.Dot(eye, _reliefEast), y = Vec3d.Dot(eye, _reliefNorth), z = Vec3d.Dot(eye, _reliefAnchor) - radius; Vector4 Axis(Vec3d axis, double offset) => new(CameraRelative.ToRenderDirection(planet.Orientation.Rotate(axis)), (float)offset);
             _reliefBlock.U = Axis(_reliefEast, x); _reliefBlock.V = Axis(_reliefNorth, y); _reliefBlock.Z = Axis(_reliefAnchor, z);
-            Vec3d sun = planet.Orientation.Conjugate().Rotate((_view.SunPosition - planet.Position).Normalized()); double blur = 2.2 * _view.SunRadius / Math.Max(1, (_view.SunPosition - planet.Position).Length);
-            _reliefBlock.Sun = new((float)Vec3d.Dot(sun, _reliefEast), (float)Vec3d.Dot(sun, _reliefNorth), (float)Vec3d.Dot(sun, _reliefAnchor), (float)Math.Max(.004, blur));
+            Vector4 Sun(Vec3d position, double size)
+            {
+                Vec3d sun = planet.Orientation.Conjugate().Rotate((position - planet.Position).Normalized()); double blur = 2.2 * size / Math.Max(1, (position - planet.Position).Length);
+                return new((float)Vec3d.Dot(sun, _reliefEast), (float)Vec3d.Dot(sun, _reliefNorth), (float)Vec3d.Dot(sun, _reliefAnchor), (float)Math.Max(.004, blur));
+            }
+            _reliefBlock.Sun = Sun(_view.SunPosition, _view.SunRadius); if (host.Twin) { var second = _view.Suns[host.Sun2.Index]; _reliefBlock.Sun2 = Sun(second.Position, second.Radius); }
 
             int n = _relief.Length, first = ReliefExponent(host.Altitude); while (first > 0 && ReliefWidth(first) > radius) first--;
             int levels = 1; while (levels < n && ReliefWidth(first + levels - 1) < radius * 1.1) levels++; _reliefBlock.Count = levels; bool planned = false; _reliefTurn++;
@@ -94,8 +98,8 @@ public sealed partial class SceneRenderer
             if (at.Z >= .9 / FinestRelief && _shadowBatches > 0) { _scatterTop.Set("uTarget", at); DrawScatter(_scatterTop, 0, _shadowBatches); }
         }
         _gl.BlendEquation(BlendEquationModeEXT.FuncAdd); _gl.Disable(EnableCap.Blend); _gl.ClearColor(0, 0, 0, 1); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit); _gl.TextureBarrier();
-        _reliefHeight.Bind(17); _reliefShade.BindImage(0); var effort = Settings.ReliefEffort; _reliefLight.Set("uEffort", effort.Sun, effort.Around, effort.Out); int size = _reliefHeight.Width;
-        foreach (var (level, _, _) in _reliefDraws) { _reliefLight.Set("uLevel", level); Dispatch(_reliefLight, 8, size, size, 1, ReliefReads(_quality)); }
+        _reliefHeight.Bind(17); _reliefShade.BindImage(0); var effort = Settings.ReliefEffort; var light = For(_reliefLight, _host); light.Set("uEffort", effort.Sun, effort.Around, effort.Out); int size = _reliefHeight.Width;
+        foreach (var (level, _, _) in _reliefDraws) { light.Set("uLevel", level); Dispatch(light, 8, size, size, 1, ReliefReads(_quality) + (light == _reliefLight ? 0 : effort.Sun)); }
         _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit); ResetState();
     }
     private void BindRelief() { _reliefHeight.Bind(17); _reliefShade.Bind(18); }

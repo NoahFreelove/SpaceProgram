@@ -1,0 +1,194 @@
+{
+  "id": "kitchen",
+  "name": "The Kitchen",
+  "description": "Salt and Pepper go round each other every eight days, with a second breakfast of worlds about them. One warm red lamp is always on at the far end of the room.",
+  "root": {
+    "name": "The Kitchen",
+    "barycentre": { "a": 400000000000.0, "e": 0.04, "i": 0.1396263, "raan": 0.9, "argPe": 0.4, "meanAnomalyAtEpoch": 0.6, "epoch": 0 },
+    "children": [
+      {
+        "name": "The Cruet",
+        "barycentre": { "a": 3000000000.0, "e": 0.1, "i": 0.0, "raan": 0.0, "argPe": 0.0, "meanAnomalyAtEpoch": 1.9, "epoch": 0 },
+        "children": [
+          { "name": "Salt", "mu": 1.25e+18, "radius": 262000000.0, "luminosity": 1.5, "rotation": { "period": 980000, "epochAngle": 0, "epoch": 0 } },
+          { "name": "Pepper", "mu": 1.32e+18, "radius": 386000000.0, "luminosity": 0.8, "rotation": { "period": 1290000, "epochAngle": 0, "epoch": 0 } },
+          {
+            "name": "Crumb",
+            "mu": 161280000000.0,
+            "radius": 240000,
+            "physicsAltitude": 12000,
+            "rotation": { "period": 190000, "epochAngle": 0.4, "epoch": 0 },
+            "terrain": {
+              "seed": 3307,
+              "amplitude": 7000,
+              "shape": {
+                "warp": { "scaleMeters": 60000, "amountMeters": 9000 },
+                "continents": { "scaleMeters": 210000, "octaves": 7, "profile": [[-1.2, -2600], [-0.4, -1500], [-0.1, -900], [0.1, 200], [0.5, 900], [1.2, 2400]] },
+                "landforms": [
+                  { "kind": "basin", "direction": [0.852868532, 0.173648178, -0.492403877], "radiusMeters": 74000, "height": 2900 },
+                  { "kind": "basin", "direction": [-0.627506872, 0.573576436, -0.526540785], "radiusMeters": 41000, "height": 2300 },
+                  { "kind": "rise", "direction": [0.46984631, -0.342020143, 0.813797681], "radiusMeters": 80000, "height": 1500 }
+                ],
+                "terraces": { "stepMeters": 180, "riserFraction": 0.3, "strength": 0.6 },
+                "cracks": { "scaleMeters": 52000, "widthMeters": 1500, "depthMeters": 420, "ridgeMeters": 40, "coverage": 0.55 },
+                "craters": { "largestMeters": 11000, "smallestMeters": 3.5, "density": 0.6, "depthRatio": 0.12, "complexMeters": 3000, "floodedDensity": 0.3 },
+                "flood": { "levelMeters": -1500, "shoreMeters": 160, "buriesCratersAbove": 3000 },
+                "hills": { "scaleMeters": 9000, "heightMeters": 160, "smallestMeters": 1.5, "plains": 0.35, "gain": 0.5, "erosion": 7 }
+              }
+            },
+            "orbit": { "a": 11500000000.0, "e": 0.02, "i": 0.0261799, "raan": 0.7, "argPe": 0.2, "meanAnomalyAtEpoch": 4.1, "epoch": 0 }
+          },
+          {
+            "name": "Elevenses",
+            "mu": 2683000000000.0,
+            "radius": 540000,
+            "physicsAltitude": 64000,
+            "rotation": { "period": 25200, "epochAngle": 0.0, "epoch": 0, "axis": [0.190808995098, 0.981627183502, 0] },
+            "atmosphere": { "seaLevelDensity": 1.31, "scaleHeight": 5100, "topAltitude": 64000, "composition": "N2/O2" },
+            "seaLevel": 0,
+            "terrain": {
+              "seed": 1111,
+              "amplitude": 7500,
+              "shape": {
+                "warp": { "scaleMeters": 120000, "amountMeters": 26000 },
+                "continents": { "scaleMeters": 520000, "octaves": 10, "seaLevelMeters": 0, "profile": [[-1.2, -4600], [-0.4, -3600], [-0.1, -2300], [0.02, -160], [0.07, 0], [0.12, 60], [0.3, 320], [0.55, 900], [0.9, 1900], [1.4, 2800]] },
+                "landforms": [
+                  { "kind": "bias", "direction": [0.069491029, 0.087155743, -0.993768018], "radiusMeters": 190000, "height": 0.16 },
+                  { "kind": "range", "direction": [0.139173101, 0.121869343, -0.982741015], "radiusMeters": 52000, "height": 1 }
+                ],
+                "mountains": { "beltScaleMeters": 380000, "coverage": 0.24, "scaleMeters": 30000, "heightMeters": 3900, "smallestMeters": 20 },
+                "canyons": { "scaleMeters": 160000, "widthMeters": 4200, "depthMeters": 700, "coverage": 0.14 },
+                "terraces": { "stepMeters": 130, "riserFraction": 0.35, "strength": 0.35 },
+                "dunes": { "spacingMeters": 1300, "heightMeters": 60, "regionMeters": 220000, "coverage": 0.25, "minLatitude": 14, "maxLatitude": 36 },
+                "hills": { "scaleMeters": 12000, "heightMeters": 240, "smallestMeters": 1.5, "plains": 0.25, "gain": 0.5, "erosion": 10 },
+                "polarCaps": { "latitude": 76, "thicknessMeters": 260 },
+                "plateaus": [ { "direction": [0.093521822702, -0.111468932206, -0.989357541959], "radiusMeters": 1400, "blendMeters": 2600, "heightMeters": 34 } ]
+              }
+            },
+            "orbit": { "a": 20000000000.0, "e": 0.01, "i": 0.0, "raan": 0.0, "argPe": 0.0, "meanAnomalyAtEpoch": 1.2, "epoch": 0 },
+            "children": [
+              {
+                "name": "Biscuit",
+                "mu": 10900000000.0,
+                "radius": 92000,
+                "physicsAltitude": 9000,
+                "rotation": { "period": 236350.44784387143, "epochAngle": 5.341592653589793, "epoch": 0 },
+                "terrain": {
+                  "seed": 2218,
+                  "amplitude": 4200,
+                  "shape": {
+                    "warp": { "scaleMeters": 24000, "amountMeters": 3000 },
+                    "continents": { "scaleMeters": 95000, "octaves": 6, "profile": [[-1.2, -1500], [-0.3, -500], [0, 0], [0.4, 260], [1.2, 1100]] },
+                    "landforms": [ { "kind": "basin", "direction": [0.819152044, 0.573576436, 0.0], "radiusMeters": 44000, "height": 2500 } ],
+                    "craters": { "largestMeters": 5400, "smallestMeters": 3, "density": 0.9, "depthRatio": 0.16, "complexMeters": 100000.0 },
+                    "hills": { "scaleMeters": 5000, "heightMeters": 70, "smallestMeters": 1.2, "plains": 0.35, "gain": 0.5, "erosion": 6 }
+                  }
+                },
+                "orbit": { "a": 15600000.0, "e": 0.004, "i": 0.06, "raan": 0.5, "argPe": 0.0, "meanAnomalyAtEpoch": 2.2, "epoch": 0 }
+              }
+            ]
+          },
+          {
+            "name": "Tureen",
+            "mu": 164000000000000.0,
+            "radius": 4900000,
+            "physicsAltitude": 180000,
+            "rotation": { "period": 32000, "epochAngle": 0, "epoch": 0, "axis": [-0.309077560396, 0.891181154583, 0.332065070996] },
+            "atmosphere": { "seaLevelDensity": 1.4, "scaleHeight": 17000, "topAltitude": 180000, "composition": "H2/He/CH4" },
+            "orbit": { "a": 62000000000.0, "e": 0.03, "i": 0.0349066, "raan": 2.1, "argPe": 1.4, "meanAnomalyAtEpoch": 2.6, "epoch": 0 },
+            "children": [
+              {
+                "name": "Ladle",
+                "mu": 64000000000.0,
+                "radius": 205000,
+                "physicsAltitude": 9000,
+                "rotation": { "period": 447146.38575037103, "epochAngle": 3.8415926535897933, "epoch": 0 },
+                "terrain": {
+                  "seed": 6603,
+                  "amplitude": 4200,
+                  "shape": {
+                    "warp": { "scaleMeters": 60000, "amountMeters": 12000 },
+                    "continents": { "scaleMeters": 190000, "octaves": 7, "profile": [[-1.2, -1500], [-0.3, -500], [0.1, 60], [0.5, 460], [1.2, 1500]] },
+                    "landforms": [ { "kind": "basin", "direction": [0.939815500504, -0.258852889637, 0.223029160737], "radiusMeters": 96000, "height": 2300 } ],
+                    "cracks": { "scaleMeters": 80000, "widthMeters": 2600, "depthMeters": 420, "ridgeMeters": 260, "coverage": 0.6 },
+                    "mountains": { "beltScaleMeters": 170000, "coverage": 0.12, "scaleMeters": 7000, "heightMeters": 1300, "smallestMeters": 8 },
+                    "craters": { "largestMeters": 7000, "smallestMeters": 4, "density": 0.2, "depthRatio": 0.08, "complexMeters": 1500 },
+                    "hills": { "scaleMeters": 6000, "heightMeters": 70, "smallestMeters": 1.5, "plains": 0.25, "gain": 0.5, "erosion": 8 }
+                  }
+                },
+                "orbit": { "a": 94000000.0, "e": 0.006, "i": 0.35, "raan": 1.0, "argPe": 0.0, "meanAnomalyAtEpoch": 0.7, "epoch": 0 }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Pilot Light",
+        "mu": 2.3e+17,
+        "radius": 70000000.0,
+        "luminosity": 0.006,
+        "rotation": { "period": 260000, "epochAngle": 0, "epoch": 0 },
+        "children": [
+          {
+            "name": "Teatime",
+            "mu": 2692000000000.0,
+            "radius": 550000,
+            "physicsAltitude": 56000,
+            "rotation": { "period": 445758.77264280344, "epochAngle": 3.141592653589793, "epoch": 0 },
+            "atmosphere": { "seaLevelDensity": 1.12, "scaleHeight": 4700, "topAltitude": 56000, "composition": "N2/O2/CO2" },
+            "seaLevel": 0,
+            "terrain": {
+              "seed": 1551,
+              "amplitude": 8200,
+              "shape": {
+                "warp": { "scaleMeters": 130000, "amountMeters": 24000 },
+                "continents": { "scaleMeters": 460000, "octaves": 10, "seaLevelMeters": 0, "profile": [[-1.2, -4200], [-0.45, -3300], [-0.18, -1900], [-0.08, -140], [-0.03, 0], [0.03, 60], [0.25, 420], [0.55, 1100], [0.9, 2100], [1.4, 3000]] },
+                "landforms": [
+                  { "kind": "bias", "direction": [1.0, 0.0, 0.0], "radiusMeters": 760000, "height": 0.62 },
+                  { "kind": "bias", "direction": [-1.0, 0.0, 0.0], "radiusMeters": 520000, "height": -0.3 },
+                  { "kind": "bias", "direction": [0.052335956, 0.0, -0.998629535], "radiusMeters": 170000, "height": 0.4 },
+                  { "kind": "range", "direction": [0.121869304302, 0.104528429809, -0.987026686585], "radiusMeters": 56000, "height": 1.1 },
+                  { "kind": "volcano", "direction": [0.819403940218, 0.422748220708, 0.38711900579], "radiusMeters": 90000, "height": 4200 }
+                ],
+                "mountains": { "beltScaleMeters": 360000, "coverage": 0.26, "scaleMeters": 28000, "heightMeters": 4200, "smallestMeters": 20 },
+                "canyons": { "scaleMeters": 150000, "widthMeters": 5000, "depthMeters": 1100, "coverage": 0.2 },
+                "dunes": { "spacingMeters": 1500, "heightMeters": 75, "regionMeters": 240000, "coverage": 0.45, "minLatitude": 0, "maxLatitude": 60 },
+                "hills": { "scaleMeters": 12000, "heightMeters": 230, "smallestMeters": 1.5, "plains": 0.25, "gain": 0.5, "erosion": 10 },
+                "plateaus": [ { "direction": [0.086768942476, -0.094108313319, -0.991773550759], "radiusMeters": 1400, "blendMeters": 2600, "heightMeters": 40 } ]
+              }
+            },
+            "orbit": { "a": 1050000000.0, "e": 0, "i": 0.0, "raan": 0.0, "argPe": 0.0, "meanAnomalyAtEpoch": 0.0, "epoch": 0 }
+          },
+          {
+            "name": "Leftovers",
+            "mu": 32368000000.0,
+            "radius": 170000,
+            "physicsAltitude": 10000,
+            "rotation": { "period": 143000, "epochAngle": 0.6, "epoch": 0, "axis": [0.42261826174, 0.90630778704, 0] },
+            "terrain": {
+              "seed": 4477,
+              "amplitude": 6500,
+              "shape": {
+                "warp": { "scaleMeters": 52000, "amountMeters": 11000 },
+                "continents": { "scaleMeters": 140000, "octaves": 6, "profile": [ [-1.2, -2800], [-0.3, -1300], [0.0, -100], [0.4, 900], [1.2, 2600] ] },
+                "landforms": [
+                  { "kind": "basin", "direction": [0.813797681, 0.342020143, 0.46984631], "radiusMeters": 62000, "height": 3100 },
+                  { "kind": "rise", "direction": [-0.663413948, -0.258819045, 0.702052], "radiusMeters": 70000, "height": 1700 }
+                ],
+                "mountains": { "beltScaleMeters": 150000, "coverage": 0.1, "scaleMeters": 7000, "heightMeters": 1700, "smallestMeters": 8 },
+                "craters": { "largestMeters": 10000, "smallestMeters": 3.5, "density": 0.3, "depthRatio": 0.1, "complexMeters": 2200, "floodedDensity": 0.02 },
+                "flood": { "levelMeters": -1250, "shoreMeters": 120, "buriesCratersAbove": 30 },
+                "hills": { "scaleMeters": 6000, "heightMeters": 120, "smallestMeters": 1.5, "plains": 0.2, "gain": 0.5, "erosion": 8 }
+              }
+            },
+            "orbit": { "a": 24000000000.0, "e": 0.05, "i": 0.0523599, "raan": 1.2, "argPe": 0.5, "meanAnomalyAtEpoch": 3.3, "epoch": 0 }
+          }
+        ]
+      }
+    ]
+  },
+  "launchSites": [
+    { "id": "elevenses", "name": "The Sideboard", "body": "Elevenses", "latitude": -6.4, "longitude": 84.6 },
+    { "id": "teatime", "name": "Ten to Four", "body": "Teatime", "latitude": -5.4, "longitude": 85 }
+  ]
+}

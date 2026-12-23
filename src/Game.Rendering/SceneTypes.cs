@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Engine.Core;
 using Engine.Rendering;
@@ -14,9 +15,17 @@ public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, d
 {
     /// <summary>Set while the camera is indoors: meshes are then filled by, and reflect, this room instead of the sky.</summary>
     public RoomLight? Room { get; init; }
+    /// <summary>Every sun that gives light here. Empty means one like our own, at <see cref="SunPosition"/>. Worlds and craft are lit by the two that
+    /// are brightest where they stand.</summary>
+    public IReadOnlyList<SunView> Suns { get; init; } = [];
     /// <summary>A place to keep free of loose stones, and its radius: where a craft stands or is about to.</summary>
     public (Vec3d Position, double Radius) Clearing { get; init; }
 }
+
+/// <summary>A sun as a source of light.</summary>
+/// <param name="Luminosity">Light given off; 1 is our own Sun.</param>
+/// <param name="Color">Colour of its light, as bright as white (luminance 1).</param>
+public readonly record struct SunView(Vec3d Position, double Radius, double Luminosity, Vector3 Color);
 
 /// <summary>Soft light of an enclosed hall in world axes with +Y up: glowing ceiling strips, walls, floor and one tall
 /// opening to daylight. Radiances are linear; 1 is a white matte surface in full sun.</summary>
@@ -90,8 +99,22 @@ public sealed record PlanetAppearance
     /// <summary>What the ground is made of up close, at most <see cref="MostPatterns"/>; later ones lie on top.</summary>
     public GroundAppearance[] Ground { get; init; } = [];
     public const int MostPatterns = 4;
+    /// <summary>What kind of star it is; null is one like our own Sun.</summary>
+    public StarAppearance? Star { get; init; }
     /// <summary>0..1 sheen of the ground: ice, glass, wet sand.</summary>
     public float Gloss { get; init; }
+}
+
+/// <summary>What kind of star it is.</summary>
+/// <param name="Temperature">Of its surface, kelvin. Decides the colour of the star and of its light: 3000 is a red dwarf, 5800 the Sun, 20000 a blue giant.</param>
+/// <param name="Spots">0..1 how much of it is covered in dark spots.</param>
+/// <param name="Grain">Size of the seething cells of its surface; 1 is the Sun.</param>
+/// <param name="Prominences">0..1 how much fire stands up from its edge.</param>
+/// <param name="Corona">Strength of the pale crown round it; 1 is the Sun.</param>
+public sealed record StarAppearance(float Temperature = 5800, float Spots = .4f, float Grain = 1, float Prominences = .35f, float Corona = 1)
+{
+    /// <summary>Colour of its light, white for the Sun, luminance 1.</summary>
+    public Vector3 Light => StarCatalog.LightOf(Temperature);
 }
 
 /// <summary>How a stone broke or wore: angular blocks, rounded cobbles, flat slabs, upright splinters, rough lumps of lava.</summary>
@@ -138,7 +161,8 @@ public sealed record ClimateAppearance(float EquatorCelsius = 29, float PoleCels
     public float[] Tundra { get; init; } = [.15f, .13f, .08f];
 }
 public enum PlanetKind { Rocky, GasGiant, Star, Ice, Lava, Asteroid }
-public sealed record OceanAppearance(float[] ShallowColor, float[] DeepColor, float LevelMeters = 0, float Roughness = .15f);
+/// <param name="FreezesBelow">Celsius of the air, on a world with a climate. Colder seas are covered in ice and snow. Null never freezes.</param>
+public sealed record OceanAppearance(float[] ShallowColor, float[] DeepColor, float LevelMeters = 0, float Roughness = .15f, float? FreezesBelow = null);
 /// <param name="Rayleigh">Sea-level scattering coefficients per metre for R, G, B.</param>
 public sealed record AtmosphereAppearance(float[] Rayleigh, float Mie = 4e-6f, float HeightMeters = 70000, float ScaleHeightMeters = 8000, float MieScaleHeightMeters = 1200, float MieAnisotropy = .76f)
 {

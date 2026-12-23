@@ -16,7 +16,10 @@ internal static class StarSystemValidator
     /// means "not computable — its own rule already fired", and every rule
     /// consuming it is suppressed (cascade suppression, design record §5).
     private readonly record struct ParentContext(
-        double? Mu, double? Radius, double? SoiRadius, double? AtmosphereTop);
+        double? Mu, double? Radius, double? SoiRadius, double? AtmosphereTop, double FromRoot = 0);
+
+    /// <summary>Metres from the root up to which two neighbouring positions are at most a millimetre apart (2^43; PRECISION.md §87).</summary>
+    internal const double FarthestSteady = 8796093022208;
 
     /// A body's summary for its parent's sibling-overlap check: null when
     /// not computable (own SOI unknown, or orbit not closed/domain-valid).
@@ -77,7 +80,7 @@ internal static class StarSystemValidator
     /// that isn't closed and domain-valid).
     private static SiblingSummary? WalkBody(StarSystem.BodyDto dto, string? parentPath,
         string? parentName, bool isRoot, HashSet<string> seen, List<ValidationIssue> issues,
-        ParentContext ctx)
+        ParentContext ctx, double? pairSoi = null)
     {
         string path = parentPath is null ? DisplayName(dto) : $"{parentPath}/{DisplayName(dto)}";
 
@@ -91,6 +94,12 @@ internal static class StarSystemValidator
         if (!isRoot && dto.Orbit is null)
             issues.Add(new(ValidationSeverity.Error, path, "child-missing-orbit",
                 "non-root body has no orbit; every child orbits its parent"));
+
+        double? pairReach = null, pairStable = null;
+        if (dto.Barycentre is not null) dto = CheckPair(dto, path, issues, out pairReach, out pairStable);
+        if (dto.Luminosity is { } light && (!double.IsFinite(light) || light < 0))
+            issues.Add(new(ValidationSeverity.Error, path, "luminosity-invalid",
+                $"luminosity {light} must be finite and >= 0; the Sun has 1"));
 
         // Rule order below = §5 table order: mu, radius, (orbit — Task 5),
         // atmosphere, rotation, terrain, sea-level, physics-altitude. Each
@@ -163,13 +172,18 @@ internal static class StarSystemValidator
             }
         }
 
+        double fromRoot = ctx.FromRoot + (apoapsis ?? 0);
+        if (fromRoot > FarthestSteady && ctx.FromRoot <= FarthestSteady)
+            issues.Add(new(ValidationSeverity.Warning, path, "far-from-root",
+                $"it goes out to {fromRoot} m from the root of the system; beyond {FarthestSteady} m a craft seen up close would tremble"));
+
         // Own SOI, used both for the physics-altitude SOI clause below and
         // for the context handed down to this body's own children.
         double? ownSoi = isRoot
             ? double.PositiveInfinity
-            : muValid && ctx.Mu is { } parentMu && orbitDomainValid && orbitClosed
+            : pairSoi ?? (muValid && ctx.Mu is { } parentMu && orbitDomainValid && orbitClosed
                 ? CelestialBody.SoiRadiusFor(dto.Orbit!.A, dto.Orbit.E, dto.Mu, parentMu, ctx.SoiRadius is double.PositiveInfinity)
-                : null;
+                : null);
 
         // !IsPositiveInfinity keeps this from ever firing against the root's
         // own children, whose ctx.SoiRadius is the root's +∞ "SOI".
@@ -471,7 +485,7 @@ internal static class StarSystemValidator
         }
 
         var childCtx = new ParentContext(
-            muValid ? dto.Mu : null, radiusValid ? dto.Radius : null, ownSoi, atmosphereTop);
+            muValid ? dto.Mu : null, radiusValid ? dto.Radius : null, ownSoi, atmosphereTop, fromRoot);
 
         // sibling-soi-overlap: pairwise over this body's children, in document
         // order, among those with a computable summary. Deliberately radial-only
@@ -480,8 +494,10 @@ internal static class StarSystemValidator
         // right after that sibling's own subtree walk completes, so it lands
         // grouped with that body's other issues.
         var priorSiblings = new List<SiblingSummary>();
+        int place = -1; var members = PairSpheres(dto);
         foreach (StarSystem.BodyDto? child in dto.Children ?? [])
         {
+            place++;
             // A JSON `null` array element deserializes to a null DTO —
             // System.Text.Json does not enforce the non-nullable element
             // annotation. It is a report line, never a dereference: Validate
@@ -494,9 +510,17 @@ internal static class StarSystemValidator
             }
 
             SiblingSummary? summary = WalkBody(
-                child, path, DisplayName(dto), isRoot: false, seen, issues, childCtx);
+                child, path, DisplayName(dto), isRoot: false, seen, issues, childCtx, members is { } spheres && place < 2 ? spheres[place] : null);
+            // The two of a pair share the space between them by a rule of their own.
+            if (pairReach is { } reach && place < 2) continue;
             if (summary is { } cur)
             {
+                if (pairReach is { } wide && cur.Periapsis - cur.OwnSoi <= wide)
+                    issues.Add(new(ValidationSeverity.Error, $"{path}/{cur.Name}", "pair-overlap",
+                        $"{cur.Name} comes within {cur.Periapsis - cur.OwnSoi} m of the point its suns go round, and they hold on to things out to {wide} m"));
+                else if (pairStable is { } stable && child.Orbit!.A < stable)
+                    issues.Add(new(ValidationSeverity.Warning, $"{path}/{cur.Name}", "pair-unstable",
+                        $"an orbit round two bodies lasts from about {stable} m outwards (Holman and Wiegert 1999); in nature {cur.Name} would be thrown out"));
                 double curStart = cur.Periapsis - cur.OwnSoi;
                 double curEnd = cur.Apoapsis + cur.OwnSoi;
                 foreach (SiblingSummary prev in priorSiblings)
@@ -516,5 +540,51 @@ internal static class StarSystemValidator
         return periapsis is { } peri && apoapsis is { } apo && ownSoi is { } ownSoiForSummary
             ? new SiblingSummary(DisplayName(dto), peri, apo, ownSoiForSummary)
             : null;
+    }
+
+    /// <summary>What a barycentre must and must not say. Returns it with mass, radius and the orbits of its pair filled in, so that
+    /// the ordinary rules apply to the rest.</summary>
+    /// <param name="reach">How far from the point the spheres of the pair reach.</param>
+    /// <param name="stable">Where lasting orbits round both begin.</param>
+    private static StarSystem.BodyDto CheckPair(StarSystem.BodyDto dto, string path, List<ValidationIssue> issues, out double? reach, out double? stable)
+    {
+        reach = stable = null; var relative = dto.Barycentre!;
+        void Wrong(string why) => issues.Add(new(ValidationSeverity.Error, path, "pair-invalid", why));
+        if (dto.Children is not { Length: >= 2 } children || children[0] is null || children[1] is null)
+        { Wrong("a barycentre needs two bodies to go round it, the first two of its children"); return dto with { Mu = 1, Radius = PairOrbit.PointRadius, Children = [] }; }
+        double sum = dto.Together, first = children[0].Together, second = children[1].Together;
+        if (dto.Mu != 0 && dto.Mu != sum || dto.Radius != 0 && dto.Radius != PairOrbit.PointRadius)
+            Wrong("a barycentre is an empty point: leave out mu and radius, which follow from the two that go round it");
+        if (dto.Atmosphere is not null || dto.Terrain is not null || dto.Rotation is not null || dto.SeaLevel is not null || dto.PhysicsAltitude is not null || dto.Luminosity is not null)
+            Wrong("a barycentre is an empty point and cannot have air, ground, a rotation or light");
+        if (children[0].Orbit is not null || children[1].Orbit is not null)
+            Wrong("the first two bodies of a barycentre go round each other on the orbit given there, and must not have one of their own");
+        dto = dto with { Mu = sum, Radius = PairOrbit.PointRadius };
+        bool masses = double.IsFinite(first) && first > 0 && double.IsFinite(second) && second > 0;
+        bool shape = double.IsFinite(relative.A) && relative.A > 0 && relative.E is >= 0 and < 1 && double.IsFinite(relative.I) && double.IsFinite(relative.Raan)
+            && double.IsFinite(relative.ArgPe) && double.IsFinite(relative.MeanAnomalyAtEpoch) && double.IsFinite(relative.Epoch);
+        if (!shape) Wrong("the orbit of a pair needs a > 0, e from 0 to below 1, and finite angles");
+        if (!shape || !masses) return dto with { Mu = masses ? sum : 1, Children = children[2..] };
+        var orbit = relative.ToElements(sum); double most = PairOrbit.GreatestEccentricity(first, second), nearest = relative.A * (1 - relative.E);
+        if (relative.E > most)
+            Wrong($"with these two masses the orbit can have an eccentricity of at most {most:0.###}; beyond it the empty point would lie bare");
+        double a = PairOrbit.SphereOfInfluence(orbit, first, second), b = PairOrbit.SphereOfInfluence(orbit, second, first);
+        double Size(StarSystem.BodyDto body) => body.Barycentre is null ? body.Radius : PairOrbit.PointRadius;
+        if (Math.Max(a, b) + Math.Max(Size(children[0]), Size(children[1])) >= nearest)
+            Wrong($"the two come within {nearest} m of each other, which is too close for bodies of their size");
+        double far = relative.A * (1 + relative.E); reach = Math.Max(far * second / sum + a, far * first / sum + b); stable = PairOrbit.StableFrom(orbit, first, second);
+        StarSystem.BodyDto On(StarSystem.BodyDto body, double own, double other, bool later)
+        {
+            var o = PairOrbit.Member(orbit, own, other, later); return body with { Orbit = new(o.SemiMajorAxis, o.Eccentricity, o.Inclination, o.LongitudeOfAscendingNode, o.ArgumentOfPeriapsis, o.MeanAnomalyAtEpoch, o.EpochSeconds) };
+        }
+        return dto with { Children = [On(children[0], first, second, false), On(children[1], second, first, true), .. children[2..]] };
+    }
+
+    /// <summary>The spheres of influence of a pair that <see cref="CheckPair"/> found in order; null for anything else.</summary>
+    private static double[]? PairSpheres(StarSystem.BodyDto dto)
+    {
+        if (dto.Barycentre is not { } relative || dto.Children is not { Length: >= 2 } children || children[0]?.Orbit is null || children[1]?.Orbit is null) return null;
+        double first = children[0].Together, second = children[1].Together; var orbit = relative.ToElements(first + second);
+        return [PairOrbit.SphereOfInfluence(orbit, first, second), PairOrbit.SphereOfInfluence(orbit, second, first)];
     }
 }

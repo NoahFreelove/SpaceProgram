@@ -19,7 +19,7 @@ public static class StartPlan
     public static (FlightStart Start, StartSpot? Spot) Settle(ContentDatabase content, WorldDefinition world, StarSystem system, FlightStart asked)
     {
         ArgumentNullException.ThrowIfNull(asked); ArgumentNullException.ThrowIfNull(world); var body = system[asked.Body];
-        if (!FlightStart.Allows(body, asked.Way)) throw new InvalidOperationException($"{body.Name} has no ground.");
+        if (!FlightStart.Allows(body, asked.Way)) throw new InvalidOperationException(body.IsBarycentre ? $"There is nothing at {body.Name} but the middle between two others." : $"{body.Name} has no ground.");
         if (asked.Way == StartWay.Orbit)
             return (asked with { Altitude = Math.Clamp(asked.Altitude ?? FlightStart.LowestAltitude(body), FlightStart.LowestAltitude(body), FlightStart.HighestAltitude(body)), Latitude = null, Longitude = null, FieldPad = null }, null);
         if (asked is { Way: StartWay.Pad, HasSpot: false } && Site(world, body.Name) is { } real) return (asked.At(real.Latitude, real.Longitude) with { FieldPad = null }, new(real.Latitude, real.Longitude, 0, 0, SpotTrouble.None));
@@ -58,7 +58,7 @@ public static class StartPlan
     /// <summary>How high the star stands over a spot, in degrees.</summary>
     public static double SunHeight(CelestialBody body, in Vec3d direction, double time)
     {
-        var star = FlightStart.SunOf(body); if (star == body) return 90;
+        var star = FlightStart.SunOf(body, time); if (star == body) return 90;
         Vec3d up = body.Rotation?.ToParentRelative(direction, time) ?? direction, sun = (star.AbsolutePosition(time) - body.AbsolutePosition(time)).Normalized();
         return Math.Asin(Math.Clamp(Vec3d.Dot(up, sun), -1, 1)) * 180 / Math.PI;
     }
@@ -68,7 +68,7 @@ public static class StartPlan
     {
         if (body.Rotation is not { } spin || FlightStart.IsStar(body)) return 0;
         if (hour == StartHour.Daylight && SunHeight(body, direction, 0) >= 12) return 0;
-        var planet = body; while (!FlightStart.IsStar(planet.Parent!)) planet = planet.Parent!;
+        var planet = body; while (!planet.Parent!.IsCentre) planet = planet.Parent!;
         // A day as the sun counts it, which goes round once a year more or less often than the stars do.
         double turns = 1 / spin.SiderealPeriodSeconds - (planet.Orbit is { IsHyperbolic: false } o ? 1 / o.Period : 0), day = Math.Min(Math.Abs(1 / turns), 4 * Math.Abs(spin.SiderealPeriodSeconds));
         const int steps = 288; double best = 0, found = double.NegativeInfinity, before = SunHeight(body, direction, -day / steps);
@@ -95,7 +95,7 @@ public static class StartPlan
         double radius = body.Radius + start.Altitude!.Value, tilt = start.Inclination * Math.PI / 180;
         OrbitalElements At(double node) => new(radius, 0, tilt, node, 0, 0, time, body.GravitationalParameter);
         if (FlightStart.IsStar(body)) return At(0);
-        Vec3d sun = FlightStart.SunOf(body).AbsolutePosition(time) - body.AbsolutePosition(time); var first = OrbitalMechanics.ToStateVectors(At(0) with { Inclination = 0 }, time);
+        Vec3d sun = FlightStart.SunOf(body, time).AbsolutePosition(time) - body.AbsolutePosition(time); var first = OrbitalMechanics.ToStateVectors(At(0) with { Inclination = 0 }, time);
         double noon = Math.Atan2(Vec3d.Dot(sun, first.Velocity.Normalized()), Vec3d.Dot(sun, first.Position.Normalized()));
         return At(OrbitalMechanics.Wrap2Pi(noon - Math.PI / 4));
     }

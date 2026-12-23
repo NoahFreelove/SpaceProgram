@@ -29,6 +29,8 @@ internal static partial class CaptureScenes
         yield return Page("spot-pad", "Luna", StartWay.Pad, (_, screen) => screen.Open(StartWay.Pad));
         yield return Page("height", "Rust", StartWay.Orbit, (_, screen) => { screen.Choice.Altitude = 1.2e6; screen.Choice.Inclination = 60; screen.Open(StartWay.Orbit); });
         yield return Page("events", "Terra", StartWay.Pad, (_, screen) => { screen.Choice.Events.Add(screen.Choice.Sets()[0].Id); screen.Overlays.Push(new StartEventsOverlay(screen.Choice)); });
+        // A world, or a sun, of any other system: SPACE_START=kitchen,Elevenses,Orbit.
+        yield return new("start-any", s => { string[] asked = (Environment.GetEnvironmentVariable("SPACE_START") ?? "kitchen,Elevenses,Pad").Split(','); return Choosing(s, new(asked[0], asked[1], Enum.Parse<StartWay>(asked[2]))); });
         yield return new("start-stock", s => Choosing(s, On(s, "Murk", StartWay.Descent), own: false));
 
         void Fly(IScreen screen, int _) => ((FlightScreen)screen).FixedTick();

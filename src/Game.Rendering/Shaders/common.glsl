@@ -17,6 +17,10 @@ layout(std140, binding = 0) uniform Frame {
     vec4 uLightPosition[MAX_LIGHTS]; // w = radius
     vec4 uLightColor[MAX_LIGHTS];
     ivec4 uCounts;                   // lights; number of the light that owns the shadow map, 0 for the sun
+    mat4 uShadowMatrix2;             // the same four for the lesser of two suns; zero when there is one
+    vec4 uSun2;
+    vec4 uSunLight2;
+    vec4 uShadow2;
 };
 
 vec3 viewRay(vec2 uv) { vec2 n = uv * 2.0 - 1.0; return normalize(uForward.xyz + n.x * uRight.xyz + n.y * uUp.xyz); }

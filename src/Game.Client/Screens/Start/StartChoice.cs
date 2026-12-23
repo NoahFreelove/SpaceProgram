@@ -15,7 +15,8 @@ using Game.Craft;
 namespace Game.Client.Screens.Start;
 
 /// <summary>A planet and everything that goes round it, or a star by itself.</summary>
-internal sealed record WorldGroup(IReadOnlyList<CelestialBody> Worlds);
+/// <param name="Apart">Another sun, after the worlds of the one before it: it begins a row of its own.</param>
+internal sealed record WorldGroup(IReadOnlyList<CelestialBody> Worlds, bool Apart = false);
 /// <summary>One star system as the list shows it.</summary>
 internal sealed record SystemWorlds(WorldDefinition Definition, StarSystem System, IReadOnlyList<WorldGroup> Groups);
 
@@ -45,7 +46,7 @@ internal sealed class StartChoice
         _content = content; Craft = craft;
         Systems = content.All<WorldDefinition>("systems").OrderBy(w => w.Id != StartPlan.Home(content).Id).ThenBy(w => w.Name, StringComparer.Ordinal).Select(Worlds).ToArray();
         System = Systems.FirstOrDefault(s => s.Definition.Id == last?.System) ?? Systems[0];
-        Body = System.System.Bodies.FirstOrDefault(b => b.Name == last?.Body) ?? System.System.Bodies.FirstOrDefault(b => StartPlan.Site(System.Definition, b.Name) is not null) ?? System.System.Bodies.FirstOrDefault(FlightStart.HasGround) ?? System.System.Root; Way = FlightStart.HasGround(Body) ? StartWay.Pad : StartWay.Orbit;
+        Body = System.System.Bodies.FirstOrDefault(b => b.Name == last?.Body && !b.IsBarycentre) ?? System.System.Bodies.FirstOrDefault(b => StartPlan.Site(System.Definition, b.Name) is not null) ?? System.System.Bodies.FirstOrDefault(FlightStart.HasGround) ?? System.Groups[0].Worlds[0]; Way = FlightStart.HasGround(Body) ? StartWay.Pad : StartWay.Orbit;
         if (last is null || Body.Name != last.Body || !FlightStart.Allows(Body, last.Way)) return;
         Way = last.Way; Altitude = last.Altitude; Inclination = last.Inclination; Hour = last.Hour; if (last is { Latitude: { } lat, Longitude: { } lon }) Asked = (lat, lon);
     }
@@ -58,8 +59,10 @@ internal sealed class StartChoice
         IEnumerable<CelestialBody> With(CelestialBody body) => Outwards(body).SelectMany(With).Prepend(body);
         void Add(CelestialBody body)
         {
-            if (!FlightStart.IsStar(body)) { groups.Add(new([.. With(body)])); return; }
-            groups.Add(new([body])); foreach (var child in Outwards(body)) Add(child);
+            if (!body.IsCentre) { groups.Add(new([.. With(body)])); return; }
+            // The point between two suns is no place to go to. The suns come first, then what goes round both.
+            if (!body.IsBarycentre) groups.Add(new([body], groups.Count > 0 && !FlightStart.IsStar(groups[^1].Worlds[0]))); var children = body.IsBarycentre ? body.Children.Take(2).Concat(Outwards(body).Where(c => !body.Children.Take(2).Contains(c))) : Outwards(body);
+            foreach (var child in children) Add(child);
         }
     }
 
@@ -122,7 +125,7 @@ internal sealed class StartChoice
     internal static string InWords(StartHour hour) => hour switch { StartHour.Dawn => "at dawn", StartHour.Noon => "at noon", StartHour.Dusk => "at dusk", StartHour.Night => "at night", _ => "by day" };
     internal static string Span(double seconds) => seconds < 5400 ? $"{seconds / 60:0} minutes" : seconds < 48 * 3600 ? $"{seconds / 3600:0.0} hours" : $"{seconds / 86400:0} days";
 
-    internal string Kind => FlightStart.IsStar(Body) ? "Star" : !FlightStart.HasGround(Body) ? "Gas giant" : FlightStart.IsStar(Body.Parent!) ? "Planet" : $"Moon of {Body.Parent!.Name}";
+    internal string Kind => FlightStart.IsStar(Body) ? "Star" : !FlightStart.HasGround(Body) ? "Gas giant" : Body.Parent!.IsCentre ? "Planet" : $"Moon of {Body.Parent!.Name}";
     /// <summary>The first thing the planetarium says about the world. "Home." alone would be a little short.</summary>
     internal string Sentence
     {

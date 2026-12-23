@@ -20,16 +20,19 @@ public class WorldAtlasTests
     [Fact]
     public void The_system_has_nothing_to_warn_about() => Assert.Empty(StarSystem.Validate(Sol.Root.ToJsonString()).Issues);
 
+    private static readonly StarSystem[] All = [.. Content.All<WorldDefinition>("systems").Select(w => w.Build())];
+
     [Fact]
     public void Every_body_is_described_and_has_a_biome_everywhere()
     {
-        foreach (var body in System.Bodies)
+        var bodies = All.SelectMany(s => s.Bodies).Where(b => !b.IsBarycentre).ToArray();
+        foreach (var body in bodies)
         {
             var info = BodyInfo.For(Content, body); Assert.NotNull(info); Assert.Equal(body.Name, info.Name);
             Assert.False(string.IsNullOrWhiteSpace(info.Description) || string.IsNullOrWhiteSpace(info.Remark), body.Name);
             for (int lat = -90; lat <= 90; lat += 15) for (int lon = -180; lon < 180; lon += 24) Assert.NotEqual("unknown", Biomes.At(Content, body, lat, lon).Id);
         }
-        Assert.Equal(System.Bodies.Count, Content.Entries("bodies").Count); Assert.Equal(System.Bodies.Count, Content.Entries("ground").Count);
+        Assert.Equal(bodies.Length, Content.Entries("bodies").Count); Assert.Equal(bodies.Length, Content.Entries("ground").Count);
     }
 
     [Fact]
@@ -64,7 +67,7 @@ public class WorldAtlasTests
         var places = Content.All<Place>("places"); Assert.True(places.Count >= 40); Assert.Empty(Content.Issues);
         foreach (var place in places)
         {
-            var body = System[place.Body]; Assert.InRange(place.Latitude, -90, 90); Assert.InRange(place.Longitude, -180, 180); Assert.InRange(place.Radius, 100, body.Radius);
+            var body = All.SelectMany(s => s.Bodies).Single(b => b.Name == place.Body); Assert.InRange(place.Latitude, -90, 90); Assert.InRange(place.Longitude, -180, 180); Assert.InRange(place.Radius, 100, body.Radius);
             Assert.Contains(place.Kind, (string[])["site", "sea", "plain", "range", "peak", "crater", "canyon", "region"]); Assert.False(string.IsNullOrWhiteSpace(place.Description));
             double height = body.Terrain!.Value.HeightAt(place.BodyFixedDirection) - (body.SeaLevelAltitude ?? 0);
             if (place.Kind == "sea") Assert.True(height < 0, place.Id);

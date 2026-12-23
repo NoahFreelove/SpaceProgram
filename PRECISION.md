@@ -3725,6 +3725,61 @@ else moved in steps of 20 ms whatever the screen could show. All drawing now tak
   each), on the map and while an event is watched. The picture is then that of the tick, for everything in it.
 - Presentation only: nothing here is read by the simulation, and captures (alpha 1) are unchanged.
 
+## §86 — Two suns that go round each other (2026-12-23)
+
+A body may be a **barycentre**: a point that has no mass of its own and holds the relative orbit of its first two children (`PairOrbit`).
+With m1, m2 the two gravitational parameters and M their sum, member k follows the relative ellipse scaled by `other / M`, the first one
+half a turn ahead in its argument of periapsis.
+
+- **The elements' mu.** Mean motion is `sqrt(mu / a^3)`. For both to keep the period of the pair, `mu_k = other^3 / M^2`. That is the
+  mass which, standing in the point, would hold this ellipse; it is not the mu of the parent (M), and `CelestialBody` lets a member of a
+  pair, and only that, differ. State vectors, periods and speeds then come out of the ordinary conversions. The mu is derived again on
+  every load from the one stored orbit, so nothing can drift apart. All other children of a barycentre feel M.
+- **Checked** against a separate Forest-Ruth n-body run in the tests (`Newton`, 6,000 steps for 0.77 turns): after nine turns at 4e9 m
+  separation both suns are within 40 m of their rails, for mass ratios from 1 : 1 to 20 : 1 and e up to 0.6. The centre of mass moves less than 1e-5 m.
+- **Spheres.** With s = m_light / M, q and Q the least and greatest separation, the heavier one's sphere is `(q + Q s) / 2`: half way
+  between where the point can be at most (`Q s`) and where the other can be at least (`q`). The lighter one gets that times
+  `(m_light / m_heavy)^0.4`. So the point always lies inside the heavier sphere and neither holds the other sun. The two overlap a
+  little; the scan takes the first child that contains the craft and leaves only when outside, so nothing flickers. This
+  needs `e <= (0.8 - s) / (1 + s)`, which leaves a tenth of the separation on both sides; more is refused (`pair-invalid`).
+- **What an empty point leaves out.** A pair pulls a third body as if it were one mass, up to (separation / distance)^2. A world at six separations
+  strays up to 7 % from its circle in the n-body run over fifty turns and does not wander off. Rails do not show that. Closer than the empirical limit
+  of Holman and Wiegert (1999, eq. 3), about 2.4 separations on a circle, a real planet would be thrown out: the loader warns (`pair-unstable`).
+- Events that change masses or open n-body windows refuse a system that has a pair (`pair-in-system`).
+- **Every shipped system but `sol` is run by itself** (`FarSystemsTests`): all bodies pull at each other for twenty turns of the outermost world, 1.2e9 s. In
+  the Kitchen the worlds stay within 1.8 % of their rails' distances, Biscuit and Ladle within 0.5 % over 5,120 and 2,706 turns. Moons lie inside 0.4 of the Hill radius,
+  worlds of one of two suns inside Holman and Wiegert's limit (eq. 1).
+
+### From one sun of a pair to the other
+
+`TransferPlanner.Crossing` cannot take the orbit through both worlds, as between planets: the two stand opposite each other for good, and that orbit
+leads through the point between them. Their spheres also cover most of the way. The path is therefore put together from the climb to the edge of the first sphere (straight up,
+integrated in 32 steps), a Lambert arc from edge to edge about the point with M, always the short way round, and the fall inside the second.
+
+- The three depend on one speed. Repeating them converges only when each change is divided by `1 + L/D`, with L the way inside a sphere and D the
+  way outside, since a little more speed shortens L's time and with it the speed that D asks for. It ends when the change is below 0.02 m/s, after 4 to 11 rounds.
+- This is a first guess like every window. The burn is then corrected against `TrajectoryPredictor` (`Homing`), as for planets.
+- Checked by flying it: Elevenses to Leftovers with the Sandpiper took 6,896 m/s, and the map had said 6,866.
+
+## §87 — How far apart suns may be (2026-12-23)
+
+Positions are composed from the root in doubles and pass the one conversion (§1, invariant 2). What counts is the spacing of doubles there.
+
+| distance from the root | spacing | on a craft 5 m away, 1080 lines at 60 degrees |
+| --- | --- | --- |
+| 1.3e11 m, the size of `sol` | 0.015 mm | 0.003 pixels |
+| 1.2e12 m, a second sun | 0.24 mm | 0.03 pixels |
+| 8.8e12 m = 2^43 | 1 mm at the step above it | 0.2 pixels |
+| 1e14 m | 16 mm | 3 pixels: shakes |
+
+- Flight, contact, power and docking are computed relative to the parent and do not see this at all; only pictures do.
+- The cube of Phase 1 is repeated at the farthest sun of a pair at 1.2e12 m (`ACubeFiveMetresAwayStandsStillAtTheFarthestSun`): camera and cube each composed
+  from the root, against the same offset taken directly. Largest error over 20,000 steps of a flight: 0.13 mm, a fortieth of a pixel.
+  Composing relative to the nearest common parent would remove even that, and would change every caller of the conversion. It is not needed below 2^43 m,
+  so the loader warns there (`far-from-root`) rather than the engine getting a second path.
+- The other sun of the Kitchen is 4e11 m away (spacing 0.06 mm), not 1.2e12 m, because of the time a flight takes: about `pi sqrt(a^3 / 8M)`, 1.2e8 s from low
+  orbit to low orbit in the test, two minutes at 1e6x. True light years (1e16 m, spacing 2 m) stay light on the sky.
+
 ## §88 — Starting a sandbox flight on any world (2026-12-23)
 
 `StartPlan` and `StartSpots` turn a choice into a place, a time and a motion. There is no randomness in them, and the save holds

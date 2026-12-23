@@ -16,6 +16,10 @@ internal sealed class ShaderProgram : IDisposable
     private readonly Dictionary<string, int> _locations = new(StringComparer.Ordinal);
     internal string Name { get; }
 
+    private Func<ShaderProgram>? _second; private ShaderProgram? _twin;
+    /// <summary>The same program for a world under two suns (TWIN in body.glsl). Made when first asked for, so a system with one sun never pays for it.</summary>
+    internal ShaderProgram Twin => _twin ??= _second!();
+
     private ShaderProgram(GL gl, string name, params (ShaderType Type, string Source)[] stages)
     {
         _gl = gl; Name = name; _handle = gl.CreateProgram();
@@ -33,9 +37,9 @@ internal sealed class ShaderProgram : IDisposable
     }
 
     internal static ShaderProgram Graphics(GL gl, string vertex, string fragment, params string[] defines) =>
-        new(gl, $"{vertex}+{fragment}", (ShaderType.VertexShader, Load(vertex, defines)), (ShaderType.FragmentShader, Load(fragment, defines)));
+        new(gl, $"{vertex}+{fragment}", (ShaderType.VertexShader, Load(vertex, defines)), (ShaderType.FragmentShader, Load(fragment, defines))) { _second = () => Graphics(gl, vertex, fragment, [.. defines, "TWIN"]) };
     internal static ShaderProgram Fullscreen(GL gl, string fragment, params string[] defines) => Graphics(gl, "fullscreen.vert", fragment, defines);
-    internal static ShaderProgram Compute(GL gl, string file, params string[] defines) => new(gl, file, (ShaderType.ComputeShader, Load(file, defines)));
+    internal static ShaderProgram Compute(GL gl, string file, params string[] defines) => new(gl, file, (ShaderType.ComputeShader, Load(file, defines))) { _second = () => Compute(gl, file, [.. defines, "TWIN"]) };
 
     /// <summary>Full GLSL text of a stage with includes and defines expanded.</summary>
     internal static string Load(string file, params string[] defines)
@@ -81,5 +85,5 @@ internal sealed class ShaderProgram : IDisposable
     internal unsafe void Set(string name, ReadOnlySpan<Vector4> values)
     { fixed (Vector4* p = values) _gl.ProgramUniform4(_handle, At(name), (uint)values.Length, (float*)p); }
 
-    public void Dispose() => _gl.DeleteProgram(_handle);
+    public void Dispose() { _twin?.Dispose(); _twin = null; _gl.DeleteProgram(_handle); }
 }

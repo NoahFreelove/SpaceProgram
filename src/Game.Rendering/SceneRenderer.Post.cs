@@ -42,7 +42,7 @@ public sealed partial class SceneRenderer
         int divisor = _quality == RenderQuality.High && h <= 1100 ? 1 : s.CloudDivisor;
         RenderTarget CloudTarget(int divisor) => new(_gl, Math.Max(1, w / divisor), Math.Max(1, h / divisor), SizedInternalFormat.Rgba16f, second: SizedInternalFormat.R32f);
         _clouds = CloudTarget(divisor); _cloudsSmooth = CloudTarget(divisor); (_cloudsFar, _cloudsFarSmooth) = divisor > 2 ? (CloudTarget(2), CloudTarget(2)) : (_clouds, _cloudsSmooth); _cloudsShown = _cloudsSmooth;
-        _shadowTarget = new(_gl, s.ShadowSize, s.ShadowSize, null, SizedInternalFormat.DepthComponent32f);
+        _shadowTarget2?.Dispose(); _shadowTarget2 = null; _shadowTarget = new(_gl, s.ShadowSize, s.ShadowSize, null, SizedInternalFormat.DepthComponent32f);
         _bloom = new RenderTarget[s.BloomLevels]; for (int i = 0; i < _bloom.Length; i++) _bloom[i] = new(_gl, Math.Max(1, w >> i + 1), Math.Max(1, h >> i + 1), SizedInternalFormat.R11fG11fB10f);
         _framesSinceCut = 0;
     }
@@ -63,7 +63,7 @@ public sealed partial class SceneRenderer
         _gl.Disable(EnableCap.Blend);
 
         _timers.Begin("composite"); _gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0); _gl.Viewport(0, 0, (uint)Width, (uint)Height);
-        _resolved.Color!.Bind(0); _bloom[0].Color!.Bind(1); _exposure.Bind(2); _composite.Set("uDisc", SunDisc); _composite.Set("uBloomAmount", .055f); _composite.Set("uManualExposure", _view.Exposure); _composite.Set("uSharpen", Settings.Scale < 1 ? 1f : 0f); DrawFullscreen(_composite, Width, Height, 16);
+        _resolved.Color!.Bind(0); _bloom[0].Color!.Bind(1); _exposure.Bind(2); var composite = For(_composite, null); composite.Set("uDisc", SunDisc); composite.Set("uBloomAmount", .055f); composite.Set("uManualExposure", _view.Exposure); composite.Set("uSharpen", Settings.Scale < 1 ? 1f : 0f); DrawFullscreen(composite, Width, Height, 16);
     }
 
     private void Meter(RenderTarget source)

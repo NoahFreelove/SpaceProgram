@@ -15,24 +15,29 @@ float groundAt(vec2 xy, int from, float reach) {
     }
     return NOTHING;
 }
+// Height of the shadow above the ground on the side away from a sun, and how soft its edge is.
+void towards(vec4 sun, vec2 xy, float ground, float texel, float width, float jitter, inout float top, inout float blur) {
+    float flatness = length(sun.xy), rise = sun.z / max(1e-4, flatness); if (flatness <= 0.02 || rise >= 12.0) return;
+    vec2 way = sun.xy / flatness; float t = texel * (1.0 + 0.5 * jitter), grow = pow(width * 5.0 / texel, 1.0 / float(uEffort.x));
+    for (int i = 0; i < min(uEffort.x, 96); i++) {
+        float h = groundAt(xy + way * t, uLevel, 0.0), over = h - t * rise - ground;
+        if (over > top) { top = over; blur = max(texel * 0.35, t * sun.w * (1.0 + rise * rise)); }
+        t += max(texel, t * (grow - 1.0));
+    }
+}
 uniform ivec3 uFirstCell;   // a map is filled in several parts
 void main() {
     ivec2 cell = ivec2(gl_GlobalInvocationID.xy) + uFirstCell.xy; vec4 level = uReliefLevel[uLevel]; float width = 1.0 / level.z, size = float(uReliefInfo.y), texel = width / size; vec2 xy = level.xy + ((vec2(cell) + 0.5) / size - 0.5) * width;
     float ground = texelFetch(uReliefHeight, ivec3(cell, int(level.w)), 0).r; if (ground < NOTHING * 0.5) { imageStore(uTarget, ivec3(cell, int(level.w)), vec4(0.0, 1.0, 1.0, 0.0)); return; }
-    float jitter = gradientNoise(vec2(cell)), flatness = length(uReliefSun.xy), rise = uReliefSun.z / max(1e-4, flatness), top = 0.0, blur = texel * 0.35;
-    if (flatness > 0.02 && rise < 12.0) {
-        vec2 way = uReliefSun.xy / flatness; float t = texel * (1.0 + 0.5 * jitter), grow = pow(width * 5.0 / texel, 1.0 / float(uEffort.x));
-        for (int i = 0; i < min(uEffort.x, 96); i++) {
-            float h = groundAt(xy + way * t, uLevel, 0.0), over = h - t * rise - ground;
-            if (over > top) { top = over; blur = max(texel * 0.35, t * uReliefSun.w * (1.0 + rise * rise)); }
-            t += max(texel, t * (grow - 1.0));
-        }
-    }
+    float jitter = gradientNoise(vec2(cell)), top = 0.0, blur = texel * 0.35, top2 = 0.0; towards(uReliefSun, xy, ground, texel, width, jitter, top, blur);
+#ifdef TWIN
+    float blur2 = blur; towards(uReliefSun2, xy, ground, texel, width, jitter, top2, blur2);
+#endif
     float open = 0.0;
     for (int a = 0; a < min(uEffort.y, 16); a++) {
         float angle = (float(a) + jitter) * 2.0 * PI / float(uEffort.y), t = texel * 1.5, steepest = 0.0; vec2 way = vec2(cos(angle), sin(angle));
         for (int i = 0; i < min(uEffort.z, 12); i++) { steepest = max(steepest, (groundAt(xy + way * t, uLevel, 0.0) - ground) / t); t *= 2.1; }
         open += 1.0 / (1.0 + steepest * steepest);
     }
-    imageStore(uTarget, ivec3(cell, int(level.w)), vec4(top, blur, open / float(uEffort.y), 0.0));
+    imageStore(uTarget, ivec3(cell, int(level.w)), vec4(top, blur, open / float(uEffort.y), top2));
 }

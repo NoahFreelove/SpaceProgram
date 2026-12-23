@@ -34,7 +34,7 @@ internal sealed partial class WorldEventVisuals(GameServices services)
 
     internal void Draw(FlightSession session, FlightCamera camera, bool map = false, double alpha = 1)
     {
-        double now = FlightView.TimeAt(session, alpha); _eye = camera.Position; _lead = FlightView.Lead(session, alpha); _sun = session.System.Root.AbsolutePosition(now);
+        double now = FlightView.TimeAt(session, alpha); _eye = camera.Position; _lead = FlightView.Lead(session, alpha); _sun = session.System.SunOver(_eye, now).AbsolutePosition(now);
         // The gas turns at its own pace but never faster than an eye can follow, whatever the warp.
         if (now > _last) _gasClock += Math.Min(now - _last, .12); _last = now;
         foreach (var body in _chronicle.Bodies) if (IsDark(body)) DrawHole(body, now, map);
@@ -49,7 +49,7 @@ internal sealed partial class WorldEventVisuals(GameServices services)
         double distance = (at - _eye).Length, horizon = Lensing.HorizonRadius(hole.GravitationalParameter), nearest = double.MaxValue;
         // On the map it is a symbol first: its shadow never shrinks below a few pixels.
         if (map) horizon = Math.Max(horizon, distance * .0011 * 4.5 / Lensing.CriticalImpact);
-        foreach (var body in _chronicle.Bodies) if (!IsDark(body) && body.Parent is not null) nearest = Math.Min(nearest,
+        foreach (var body in _chronicle.Bodies) if (!IsDark(body) && !body.IsCentre) nearest = Math.Min(nearest,
             (body.AbsolutePosition(now) - at).Length - body.Radius);
         double fed = Smooth((4.5e6 - nearest) / 3.6e6);
         services.Renderer.DrawDarkMass(new(at, horizon, new Vec3d(.35, .90, .25).Normalized(), (float)(.055 + .32 * fed), (float)(.55 * fed), _gasClock / 420));

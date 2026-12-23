@@ -76,7 +76,7 @@ public static class Biomes
 
     private static Loaded? Find(ContentDatabase content, CelestialBody body)
     {
-        var sets = Cache.GetValue(content, static _ => new(StringComparer.Ordinal)); string id = body.Name.ToLowerInvariant();
+        var sets = Cache.GetValue(content, static _ => new(StringComparer.Ordinal)); string id = BodyInfo.IdOf(body.Name);
         if (sets.TryGetValue(id, out var known)) return known;
         return content.Find("ground", id) is null ? null : sets.GetOrAdd(id, Prepare(content, content.Get<BiomeSet>("ground", id)));
     }
