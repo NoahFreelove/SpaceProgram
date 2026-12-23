@@ -33,6 +33,18 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         screen.Revert(); probe.Frame(screen, 30); output.WriteLine(string.Join(" | ", probe.Toasts)); Assert.Equal(["Back on the pad"], probe.Toasts);
     }
 
+    /// <summary>"Revert to hangar" promised the craft as it was before launch, and brought whatever had been built last.</summary>
+    [Fact]
+    public void TheHangarIsNotPromisedForAFlightThatDidNotStartThere()
+    {
+        using var probe = new ScreenProbe(); int back = 0; using var screen = new FlightScreen(probe.Services, TestWorld.Flight()) { ReturnToHangar = () => back++ };
+        IReadOnlyList<string> Paused() { screen.Overlays.Clear(); screen.Overlays.Push(new PauseMenu(screen)); probe.Frame(screen, 3); return probe.Said; }
+        FlyFor(screen.Session, 1); Assert.Contains("Revert to hangar", Paused()); screen.Overlays.Clear(); screen.QuickSave(); screen.QuickLoad(); Assert.Contains("Revert to hangar", Paused());
+        var other = DockingFlightTests.Meet("top", 40, 0); GameFlow.Saves.Write(other, "Quicksave", SaveStore.QuickSave); screen.Overlays.Clear(); screen.QuickLoad(); Assert.Equal(other.Active.VesselName, screen.Session.Active.VesselName);
+        Assert.DoesNotContain("Revert to hangar", Paused()); Assert.Contains("Back to the hangar", probe.Said); Assert.True(probe.Click(screen, "Back to the hangar")); probe.Frame(screen, 3);
+        output.WriteLine(string.Join(" | ", probe.Said)); Assert.DoesNotContain(probe.Said, t => t.Contains("before launch")); Assert.Contains(probe.Said, t => t.Contains("built last")); Assert.True(probe.Click(screen, "Go back")); Assert.Equal(1, back);
+    }
+
     /// <summary>Loudness of the next stretch of sound.</summary>
     private static double Loud(GameAudio audio, double seconds)
     {

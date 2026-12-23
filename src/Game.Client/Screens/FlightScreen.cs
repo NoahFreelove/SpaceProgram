@@ -54,6 +54,8 @@ internal sealed partial class FlightScreen : IScreen
     internal bool MapOpen { get; private set; }
     /// <summary>Takes the craft back to where it was built; null when it did not come from there.</summary>
     internal Action? ReturnToHangar { get; init; }
+    /// <summary>Whether another flight was loaded since. The hangar then still has the craft that was built last, which is not this one.</summary>
+    internal bool IsAnotherFlight { get; private set; }
     /// <summary>Where the summary's last button leads, with the finished flight. Null goes to the title screen.</summary>
     internal Action<FlightSummary>? ReturnToCentre { get; set; }
     /// <summary>Set for flights that belong to a campaign.</summary>
@@ -175,8 +177,8 @@ internal sealed partial class FlightScreen : IScreen
         if (Companion is { } companion) return companion.WaysOn();
         var ways = GameFlow.Saves.WaysOn(_services).ToList();
         if (_launch is { } start) ways.Add(new("Back to the launch", "The flight as it was before liftoff",
-            () => { _services.App.Show(new FlightScreen(_services, FlightSession.Load(_services.Content, start))); return null; }, "launch"));
-        if (ReturnToHangar is { } back) ways.Add(new("Back to the hangar", "The craft as it was before the launch", () => { back(); return null; }));
+            () => { _services.App.Show(new FlightScreen(_services, FlightSession.Load(_services.Content, start)) { ReturnToHangar = ReturnToHangar, ReturnToCentre = ReturnToCentre }); return null; }, "launch"));
+        if (ReturnToHangar is { } back) ways.Add(new("Back to the hangar", IsAnotherFlight ? "The craft you built last" : "The craft as it was before the launch", () => { back(); return null; }));
         return ways;
     }
 
@@ -286,7 +288,7 @@ internal sealed partial class FlightScreen : IScreen
         if (GameFlow.Saves.Find(SaveStore.QuickSave) is not { } entry) { Hud.Notify("There is no quicksave yet", Theme.Warning); return; }
         if (GameFlow.TryRead(_services, GameFlow.Saves, entry, out var session) is { } problem) { Hud.Notify(problem, Theme.Danger); return; }
         // The launch of this flight is not the launch of that one.
-        if (entry.Written != _quicksaved) _launch = null;
+        if (entry.Written != _quicksaved) { _launch = null; IsAnotherFlight = true; }
         Resume(session!); Hud.Notify("Quicksave loaded", Theme.Good);
     }
 
