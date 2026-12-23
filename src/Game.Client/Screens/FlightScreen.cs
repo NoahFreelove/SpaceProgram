@@ -8,6 +8,7 @@ using Engine.Sim;
 using Game.Client.Flight;
 using Game.Client.Ui;
 using Game.Client.Visuals;
+using Game.Core.Campaigns;
 using Game.Core.Flight;
 using Game.Craft;
 using ImGuiNET;
@@ -58,13 +59,15 @@ internal sealed partial class FlightScreen : IScreen
     internal Action<FlightSummary>? ReturnToCentre { get; set; }
     /// <summary>Set for flights that belong to a campaign.</summary>
     internal IFlightCompanion? Companion { get; set; }
+    /// <summary>A stray the craft is going by, for whoever draws it or looks at it.</summary>
+    internal StrayBeside? Passing { set { _view.Passing = value; Watch.Passing = value; } }
 
     internal FlightScreen(GameServices services, FlightSession session)
     {
         _services = services; _view = new(services); Map = new(services); Hud = new(services); Overlays = new(services); Session = session; Map.Attach(Hud);
         Hud.Coach = new(services.Content, services.Settings.LearnedHints) { Enabled = services.Settings.ShowHints && !services.IsCapture };
         Hud.Coach.Learned += _ => { if (!_services.IsCapture) _services.Settings.Save(); };
-        Hud.MeetWith = MeetWith; Map.TakeOver = Dock; Hud.Commands = new(() => ShowSummary(), () => ShowSummary(), AskToRemove);
+        Hud.MeetWith = MeetWith; Map.TakeOver = Dock; Map.LookAt = WatchEvent; Hud.Commands = new(() => ShowSummary(), () => ShowSummary(), AskToRemove);
         Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); session.EventRaised += OnEvent;
         if (session.Vessel.Mode == VesselMode.Landed && session.MissionSeconds < 1) _launch = session.Save();
         _mouse = services.Input.Mice.Count > 0 ? services.Input.Mice[0] : null;

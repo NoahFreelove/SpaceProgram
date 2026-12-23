@@ -49,6 +49,8 @@ internal sealed partial class FlightHud(GameServices services)
     internal float TopInset { get; set; }
     /// <summary>Width the map's own panel takes on the left below the clock; staging folds up to make room for it.</summary>
     internal float MapSide { get; set; }
+    /// <summary>Height of what the map has under its first button while the panel is closed.</summary>
+    internal float MapButtons { get; set; }
     /// <summary>Gentle controls for docking and landing: the screen scales stick input by this.</summary>
     internal bool FineControl { get; set; }
 
@@ -81,7 +83,7 @@ internal sealed partial class FlightHud(GameServices services)
         float below = SideTop = DrawTime(session, frameSeconds);
         float stack = DrawStages(session, t, below + (_drawer == Drawer.None ? 0 : DrawerNeeds), Side(map) > 0 ? 0 : 1);
         float side = Math.Max(DrawDrawer(session, t, new(Margin, below), stack - 10), Side(map) + Margin); if (map) MapSideBottom = stack - 10;
-        DrawComms(new(side, map && side <= Margin ? below + 24 : below)); float right;
+        DrawComms(new(side, map && side <= Margin ? below + 24 + MapButtons : below)); float right;
         if (map) { right = DrawOrbit(session, t); MapPanelsBottom = right; if (MapStackTop is { } top) right = top; }
         else right = DrawDocking(session, t) ?? DrawTarget(session, target, DrawOrbit(session, t) - 10);
         var (ball, limit, landing) = DrawCluster(session, t, target, map); float centre = _screen.X / 2;

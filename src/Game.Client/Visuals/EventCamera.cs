@@ -4,13 +4,14 @@ using Engine.Core;
 using Engine.Sim;
 using Game.Client.Flight;
 using Game.Client.Ui;
+using Game.Core.Campaigns;
 using Game.Core.Flight;
 using Game.Rendering;
 using Silk.NET.Input;
 
 namespace Game.Client.Visuals;
 
-internal enum EventView { Approach, Fireball, Impact, DarkMass, Tide, Breakup, Ring }
+internal enum EventView { Approach, Fireball, Impact, DarkMass, Tide, Breakup, Ring, Stray }
 
 /// <summary>A place to stand for something the universe is doing. Changing <see cref="Cut"/> means the camera jumps.</summary>
 /// <param name="Subject">Name of the body it happens to.</param>
@@ -25,7 +26,7 @@ internal readonly record struct EventShot(EventView View, int Cut, string Subjec
     {
         EventView.Approach => $"Object approaching {Subject}", EventView.Fireball => $"Fireball over {Subject}", EventView.Impact
             => $"Impact on {Subject}", EventView.DarkMass => $"Dark mass near {Subject}",
-        EventView.Tide => $"{Subject} is coming apart", EventView.Breakup => $"Break-up of {Subject}", _ => $"Ring of {Subject}",
+        EventView.Stray => $"Passing {Subject}", EventView.Tide => $"{Subject} is coming apart", EventView.Breakup => $"Break-up of {Subject}", _ => $"Ring of {Subject}",
     };
 }
 
@@ -39,6 +40,20 @@ internal sealed class EventCamera
 
     internal bool Active { get; private set; }
     internal FlightCamera Camera => _camera;
+
+    /// <summary>A stray the craft is going by right now.</summary>
+    internal StrayBeside? Passing { get; set; }
+    /// <summary>What there is to look at from this craft: whatever the universe is doing, or else something small going by.</summary>
+    internal EventShot? See(FlightSession session) => Suggest(session) is { } shot && (shot.Live || Passing is null) ? shot : Passing is { } p ? Beside(session, p) : null;
+
+    /// <summary>As through the telescope of the Survey Camera: close up, lit from the side, with the tail running out of the picture.</summary>
+    private static EventShot Beside(FlightSession session, StrayBeside p)
+    {
+        double now = session.Clock.CurrentSeconds; var sun = session.Vessel.Parent; Vec3d out_ = p.Stray.At(now).Position, at = sun.AbsolutePosition(now) + out_, light = -out_.Normalized(), own = session.Vessel.AbsolutePosition(now);
+        // From the side the craft is on, but never so far round that the lit half is out of sight.
+        Vec3d mine = (own - at).Normalized(), side = mine - light * Vec3d.Dot(mine, light); side = side.LengthSquared < .01 ? Vec3d.Cross(light, Vec3d.UnitY).Normalized() : side.Normalized();
+        return new(EventView.Stray, 70, p.Name, at, at, (light * .55 + side * .8 + Vec3d.UnitY * .2).Normalized(), p.Stray.Radius * 5.2, Vec3d.UnitY, true, true);
+    }
 
     /// <summary>The event most worth seeing now, framed, or null. Allocates nothing, so it can be asked every frame.</summary>
     internal static EventShot? Suggest(FlightSession session)
@@ -128,7 +143,7 @@ internal sealed class EventCamera
         look = look.Normalized() + up * .10; return shot with { Focus = eye + look.Normalized() * back, Toward = -look.Normalized(), Distance = back, Up = up };
     }
 
-    internal void Toggle(FlightSession session) { if (Active) { Stop(); return; } if (Suggest(session) is not { } shot) return; Active = true;
+    internal void Toggle(FlightSession session) { if (Active) { Stop(); return; } if (See(session) is not { } shot) return; Active = true;
         _shot = shot; _cut = 0; }
     internal void Stop() => Active = false;
     internal void Scroll(float amount) => _zoom = Math.Clamp(_zoom * Math.Pow(1.2, -amount), .15, 8);
@@ -142,7 +157,7 @@ internal sealed class EventCamera
 
     internal void Frame(FlightSession session, double frameSeconds)
     {
-        if (!Active) return; if (Suggest(session) is not { } shot) { Stop(); return; }
+        if (!Active) return; if (See(session) is not { } shot) { Stop(); return; }
         if (shot.Cut != _cut) { _cut = shot.Cut; _seconds = _yaw = _pitch = 0; _zoom = 1; _captionAge = 99; }
         _shot = shot; if (!session.Paused) _seconds += Math.Min(frameSeconds, .1);
         Vec3d axis = Math.Abs(Vec3d.Dot(shot.Up, Vec3d.UnitY)) < .95 ? Vec3d.UnitY
@@ -156,7 +171,7 @@ internal sealed class EventCamera
     /// <summary>The bars and caption while watching, or the offer to watch. Returns the height it takes at the top of the screen.</summary>
     internal float DrawUi(GameServices services, FlightSession session, Vector2 screen, bool instruments, double frameSeconds)
     {
-        var shot = Active ? _shot : Suggest(session); double open = Active && _shot.Grand ? 1 : 0;
+        var shot = Active ? _shot : See(session); double open = Active && _shot.Grand ? 1 : 0;
         _bars += (open - _bars) * (1 - Math.Exp(-frameSeconds / .35)); float bar = (float)(screen.Y * .105 * _bars); var over = Canvas.Foreground;
         if (bar > .5f) { uint black = Theme.Color(new Vector4(0, 0, 0, 1)); over.Fill(Vector2.Zero, new(screen.X, bar), black);
             over.Fill(new(0, screen.Y - bar), screen, black); }

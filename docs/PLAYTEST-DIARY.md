@@ -9,11 +9,11 @@ costs and what is said along the way. It does not hesitate, misread or get bored
 pictures of the real screens (`--capture first-days` presses the real buttons through the first three flights). Nobody has played it with
 hands yet. "At the controls" is an autopilot's time: a person will need more, on the Luna landings perhaps twice as much.
 
-Play it again (five careers, five minutes in all; logs and a loadable save per flight end up in the folder):
+Play it again (six careers, six minutes in all; logs and a loadable save per flight end up in the folder):
 
     SPACE_PLAY_CAREER=/some/folder dotnet test tests/Game.Tests -c Release --filter "FullyQualifiedName~CareerPlaythrough"
 
-`SPACE_PLAY_FROM=<save>` with the test `ASavedCareer…` plays on from any of those saves, and `SPACE_SURVEY=<number>` with the test
+`SPACE_PLAY_SEED=<number>` deals another sky and other luck. `SPACE_PLAY_FROM=<save>` with the test `ASavedCareer…` plays on from any of those saves, and `SPACE_SURVEY=<number>` with the test
 `MoneyAndScience…` plays that many careers of each kind on paper, by dice, and prints how the prices sit. Without the variables only the
 first act is played, clean and clumsy, as part of the normal tests.
 
@@ -145,8 +145,8 @@ heavy for one rocket. They go up first; a tug comes after, takes them on the nos
 first that does something no single launch could. *For whoever cannot dock, a Long Letter alone still reaches Sable*, without the scales, and
 without "weighed well", which makes Act IV cheaper and one of its dates earlier.
 
-So the act is now a drop, a swing, a stop, a seat in the front row and an assembly. **Still B: the getting there.** Depart, correct,
-wait, arrive is in every one of them, and no amount of cargo changes that.
+So the act is now a drop, a swing, a stop, a seat in the front row and an assembly. **(B): the getting there.** Depart, correct,
+wait, arrive was in every one of them, and no amount of cargo changed that. See *The way there* below.
 
 ### Act IV, nine hundred days
 
@@ -199,6 +199,41 @@ dates, what each costs, "Enough to go there and come home, with 3,097 m/s to spa
 What was missing was the briefing table: every hint about another world still taught the old way. Those for Luna, Rust, Veil, Cinder, Goliath
 and Sable now name the planner. The Visitor is not going round anything, so for *Alongside* the panel offers dates that put a craft in its way in
 time for the job, says how fast it will go by, and says when it is too late. The mission is flown in the tests by that panel alone.
+
+## The way there
+
+Added after the second edition: strays, small bodies that a craft with a camera notices on the way and can go by for some fuel. The design is in
+[GAME-DIRECTION](GAME-DIRECTION.md#the-way-there-strays). Six careers each were flown under three skies (seeds 7, 21 and 104). All 18 reach the
+epilogue. The three careful ones under one sky fly the same Act III, so for this question they are three samples and not nine.
+
+| Act III and IV, by sky | Clock stopped | Gone by | Price | Science read | Regretted |
+|---|---|---|---|---|---|
+| careful, 7 | 7 | 4 | 549 m/s | 235 | 1 |
+| careful, 21 | 9 to 11 | 3 | 478 m/s | 231 | 0 |
+| careful, 104 | 5 to 6 | 4 | 452 m/s | 168 | 0 |
+| clumsy, two careers under each | 20 in all | 9 in all | 151 to 229 m/s each | 0 to 183 a career | 1 |
+| takes no notice | 1 to 6 | 0 | 0 | 0 | 0 |
+
+**Is it another crossing each time?** On the way to Rust there were two under the first sky, one under the second, none under the third. The long
+way to Sable brought between three and six. The careful player went by about half of what it was asked about. All of these stopped the clock; the ones that did
+not are only in the list on the map.
+
+**What was regretted.** A second stray on the way to Rust was 42 science and cost the extra for arriving with full tanks, 6,000 crowns. And a clumsy player
+spent 226 m/s on the way to Veil; the ship then ran dry in its last seconds of burning for Cinder, and another had to be sent, for 49,470. That is the
+choice as it was meant. A person who is told the price will want to know what it is a price *of*, and only the fuel left and the cost of stopping are said.
+
+**What it opens.** Of the six careful careers that kept the table, four asked it both questions. The other two signed for one as soon as they were back from
+Veil, and met their third stray only on the way to Sable. Under the same two skies the career that let the table wait until Act IV got both.
+
+**Whoever takes no notice** ends within a day and within ten crowns of the same books under each sky (116,250 crowns, 722 science). The clock does stop for them,
+up to six times in a career, and one press of the warp key goes on.
+
+**Old saves.** Five saves from before the strays, taken between flight 14 and flight 27, were played on to the epilogue.
+
+**What the other skies showed besides.** A clumsy career hangs on luck. Under the third sky the two took 104 flights each and asked for emergency money three
+and seven times, where twice is what the test allows. No stray had a part in it: all but one of 68 flights for nothing were a stage lit too early, a nose pushed over in thick
+air or one press of Space too many, and an Omnibus lost costs 166,000. The program was also mended twice: it flew one contract for ever that its rocket was 80 crowns
+too dear for, and stopped earning while it saved for an Omnibus.
 
 ## Money and science
 
@@ -267,9 +302,12 @@ Found on the second round, flying the new voyages:
 
 ## Still open
 
-- **The way there is always the same.** Leave, correct, wait, arrive, by the same panel, on every voyage of Act III.
-- **Money decides nothing in Act I**, and a careful player who goes out to meet the Visitor ends with 223,000 crowns and nothing to buy.
-- **Science piles up on that path and on "Bring them home"**: 1,300 and 1,900 at the end. The tree is bought out by flight 22.
+- **A crossing with nothing on it is still one press of a key.** One in twelve to Rust and nearly half of those to Goliath are like that.
+- **Clumsy careers under another sky go broke more often** than the ones that were balanced for.
+- **Money decides nothing in Act I**, and a careful player who goes out to meet the Visitor ends with 179,000 to 214,000 crowns and nothing to buy.
+  It was 221,000 before the strays. The Lost Property Office takes 39,600 of it and 1,600 a month, and Lost Property gives 28,000 back.
+- **Science piles up on that path and on "Bring them home"**: 1,400 and 2,000 at the end. The tree is bought out by flight 22. Strays
+  made it 50 to 220 more, although asking the table both questions takes 100 more than asking one.
 - **It is longer.** Two or three more flights, six more questions, three more craft in the drawer, and a third more text in the game than before
   (26,600 words where there were 19,700; one career shows a part of it).
 - **Plumb Line costs 58,984**, more than anything before it but the Ferry and the Omnibus, and a beginner's first one may well be lost.
@@ -278,5 +316,6 @@ Found on the second round, flying the new voyages:
 
 Watch a person who has never flown to orbit, and say nothing. Do they find the hangar? Is flight 4 fun or a wall? Do they press Y at first
 light? Do they land on Luna the first evening, or put it down? Do they let the stone go at the right moment, and do they know why it went
-quiet if not? Do they dock at all, and if not, do they find the other way to Sable? Does anybody regret the umbrellas? Does the last wait
+quiet if not? Do they dock at all, and if not, do they find the other way to Sable? Does anybody regret the umbrellas? Does anybody turn
+for the first stray, do they know afterwards what it cost them, and is the fifth still a choice or already a habit? Does the last wait
 feel like waiting for something?

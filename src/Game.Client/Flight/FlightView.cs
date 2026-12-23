@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using Engine.Core;
 using Engine.Sim;
+using Game.Core.Campaigns;
 using Game.Core.Flight;
 using Game.Client.Visuals;
 using Game.Rendering;
@@ -17,13 +18,16 @@ internal sealed class FlightView(GameServices services) : IDisposable
     private readonly WorldEventVisuals _events = new(services);
     private readonly Dictionary<string, PlanetAppearance> _appearance = new(StringComparer.Ordinal);
 
+    /// <summary>A stray the craft is going by.</summary>
+    internal StrayBeside? Passing { get; set; }
+
     internal void Draw(FlightSession session, FlightCamera camera, double alpha, bool map)
     {
         double time = TimeAt(session, alpha); var renderer = services.Renderer;
         var sun = session.System.Root; _events.Watch(session); camera.Shake = map ? Vec3d.Zero : _events.Shake(session, camera.Position) * services.Settings.CameraShake;
         renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time, ExposureCeiling: map ? 1.6f : 12) { Clearing = map ? default : ClearingOf(session, alpha) });
         foreach (var body in session.System.Bodies) if (!WorldEventVisuals.IsDark(body)) DrawBody(session, body, time);
-        _events.Draw(session, camera, map, alpha);
+        _events.Passing = Passing; _events.Draw(session, camera, map, alpha);
         if (!map) _visuals.Draw(session, camera, alpha);
     }
     /// <summary>The ground between the feet of the craft. A stone that is only scenery must not stick through them.</summary>

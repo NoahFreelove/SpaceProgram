@@ -32,7 +32,7 @@ internal sealed partial class CareerPlayer
     /// <param name="clumsiness">Share of flights on which something goes wrong at the controls. Whoever makes mistakes does not try to dock, either.</param>
     internal CareerPlayer(ContentDatabase content, string answer = "push-luna", ulong seed = 7, double clumsiness = 0, string? saved = null)
     {
-        _content = content; _answers = answer.Split(' '); _clumsiness = clumsiness; _dice = new((int)seed * 31 + 5); C = saved is null ? Campaign.New(content, seed) : Campaign.Load(content, saved, out _); C.Noticed += OnNotice; Listen();
+        _content = content; _answers = answer.Split(' '); _clumsiness = clumsiness; _dice = new((int)seed * 31 + 5); C = saved is null ? Campaign.New(content, seed) : Campaign.Load(content, saved, out _); C.Noticed += OnNotice; C.Strays.AtOnce = true; Listen();
     }
 
     internal double Today => C.State.TimeSeconds / Day;
@@ -43,6 +43,7 @@ internal sealed partial class CareerPlayer
         if (n.Kind is NoticeKind.MissionAccepted or NoticeKind.MissionCompleted or NoticeKind.MissionFailed or NoticeKind.Act or NoticeKind.Tech or NoticeKind.Crew)
             Write($"        [{n.Kind}] {n.Text}{(n.Amount != 0 ? $" {n.Amount:+#,0;-#,0}" : "")}");
         else if (n.Kind == NoticeKind.Science && n.Text.Length > 0) Write($"        [Science] {n.Text}");
+        else if (n.Kind is NoticeKind.StrayFound or NoticeKind.StrayPassed) Meets(n);
     }
     private void Listen()
     {
@@ -52,7 +53,7 @@ internal sealed partial class CareerPlayer
     /// <summary>Puts the career away and takes it out again, as closing the game does.</summary>
     private void Reload()
     {
-        Listen(); string saved = C.Save(F); C.Noticed -= OnNotice; C = Campaign.Load(_content, saved, out var flight); C.Noticed += OnNotice; Reloads++;
+        Listen(); string saved = C.Save(F); C.Noticed -= OnNotice; C = Campaign.Load(_content, saved, out var flight); C.Noticed += OnNotice; C.Strays.AtOnce = true; Reloads++;
         if (F is not null) { F = flight!; P = Pilot(F); }
         string again = C.Save(F); if (again != saved) throw new InvalidOperationException("The career changed when it was saved and read back.");
     }
@@ -65,7 +66,7 @@ internal sealed partial class CareerPlayer
         for (int turn = 0; turn < turns; turn++)
         {
             Listen(); if (until(C)) return true;
-            Decide(); TakeWork(); Research(); if (until(C)) return true;
+            Decide(); TakeWork(); Research(); Build(); if (until(C)) return true;
             if (Next() is { } next) Fly(next.Sortie, next.Design); else if (!Wait()) { Write("  STUCK: nothing to fly, nothing to wait for"); return false; }
             Poorest = Math.Min(Poorest, C.State.Funds);
         }
@@ -80,6 +81,7 @@ internal sealed partial class CareerPlayer
             if (m.Id == "the-roof" && wish is null) wish = m.Choices.First(c => c.Id == (C.State.Funds < 150000 ? "sell-it" : "keep-it"));
             // What has no date on it is left until it can be had without going short of the next rocket. The rest is settled with what there is.
             if (wish is null || !open.Contains(wish) || keeps && !Spare(wish)) { if (keeps && m.Choices.Any(c => c.When is not null)) continue; wish = open.LastOrDefault(Spare) ?? open[^1]; }
+            if (wish.Id is "ask-luna" or "ask-path" && m.Choices.First(c => c.Id == "ask-both") is var both && C.IsOpen(both) && Spare(both)) wish = both;
             Write($"  DECIDES {m.Title}: {wish.Label}"); C.Choose(m.Id, wish.Id); Listen();
         }
     }
@@ -102,6 +104,7 @@ internal sealed partial class CareerPlayer
     /// <summary>What starts something that will not wait is left until it can be answered.</summary>
     private bool Ready(Mission m) => m.Id switch
     {
+        "lost-property" => !StraightOn,
         "first-light" or "weather-station" or "weather-at-goliath" => Sorties.Any(s => s.Missions.Contains(m.Id) && s.Draw(this) is { } d && Buildable(d) && Affordable(d)),
         _ => true,
     };
@@ -143,18 +146,21 @@ internal sealed partial class CareerPlayer
     /// <summary>The first job on the board that there is a craft, a crew and the money for.</summary>
     private (Sortie Sortie, CraftDesign Design)? Next()
     {
+        bool saving = false;
         foreach (var s in Sorties)
         {
             if (!s.Wants(this) || s.From(this) > C.State.TimeSeconds || s.Draw(this) is not { } design) continue;
             if (Ready(s) is not null) return (s, design);
+            if (Buildable(design) && !Affordable(design)) saving = true;
             if (!Buildable(design) || !Affordable(design) || !Staffed(s) || !Affordable(design)) continue;
             return (s, design);
         }
         // Nothing of the story can be flown yet. Contracts bring money and a little science, and are left alone while neither is short.
-        if (C.State.Funds > 60000 && Wanted().Count == 0) return null;
+        if (C.State.Funds > 60000 && !saving && Wanted().Count == 0) return null;
         foreach (var s in Contracts)
         {
             var offer = C.ActiveMissions.Concat(C.AvailableMissions).FirstOrDefault(m => m.TemplateId == s.Id && s.Suits(m)); if (offer is null || s.Draw(this) is not { } design || !Buildable(design) || !Staffed(s)) continue;
+            if (C.State.Contracts.TryGetValue(offer.Id, out var terms) && terms.Values.TryGetValue("cost", out var most) && PriceOf(design) > most.GetDouble()) continue;
             if (!Affordable(design) || offer.Advance.Funds + C.PayFor(offer, offer.Reward).Funds < PriceOf(design)) continue;
             if (!C.State.Active.ContainsKey(offer.Id)) { Write($"  ACCEPTS {offer.Title} ({C.PayFor(offer, offer.Reward).Funds + offer.Advance.Funds:N0} cr)"); C.Accept(offer.Id); Listen(); }
             _offer = offer; return (s, design);

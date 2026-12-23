@@ -40,7 +40,7 @@ internal sealed partial class WorldEventVisuals(GameServices services)
         foreach (var body in _chronicle.Bodies) if (IsDark(body)) DrawHole(body, now, map);
         foreach (var strike in _chronicle.Strikes) DrawStrike(strike, now, map);
         if (!map) foreach (var strike in _chronicle.Strikes) DrawFront(session, strike, now);
-        DrawTides(session, now); DrawDebris(session, now, map); if (!map) DrawMeteors(now);
+        if (!map && Passing is { } p) DrawStray(session, p, now); DrawTides(session, now); DrawDebris(session, now, map); if (!map) DrawMeteors(now);
     }
 
     private void DrawHole(CelestialBody hole, double now, bool map)
