@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
+using Game.Core.World;
 using Game.Craft;
 
 namespace Game.Core.Campaigns;
@@ -70,6 +71,7 @@ public sealed class CampaignContent
         Headlines = Load<WorldEventSet>("events").SelectMany(s => s.Headlines ?? []).GroupBy(h => h.Key).ToDictionary(g => g.Key, g => g.First().Value.Text, StringComparer.Ordinal);
         TakenNames = Load<WorldEventSet>("events").SelectMany(s => s.Events.OfType<JsonObject>()).SelectMany(e => (e["effects"] as JsonArray ?? []).OfType<JsonObject>()
             .Where(f => (string?)f["type"] == "spawnImpactor").Select(f => (string?)f["name"] ?? $"{e["id"]}-impactor")).ToHashSet(StringComparer.Ordinal);
+        StrayKinds = Load<StrayFamily>("strays").SelectMany(f => f.Kinds).GroupBy(k => k.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         Facilities = Index(Load<FacilityDefinition>("facilities").OrderBy(f => f.Order), f => f.Id);
         Dialogue = Load<DialogueDefinition>("dialogue", WhyNot);
         DialogueByTrigger = Dialogue.GroupBy(d => d.On).ToDictionary(g => g.Key, g => g.OrderByDescending(d => d.Priority).ToArray(), StringComparer.Ordinal);
@@ -124,6 +126,10 @@ public sealed class CampaignContent
     internal Mission Sample(MissionJson template) =>
         Expand(ContractTemplates.Deal(template, template.Id, new CampaignState { Random = 1, Act = 4, Reputation = 1000 }, 0));
 
-    public bool HasBody(string name) => _bodies.Contains(name);
+    /// <summary>Kinds of stray by the name their readings are filed under. A mission may ask for one as it would for a world.</summary>
+    public IReadOnlyDictionary<string, StrayKind> StrayKinds { get; }
+    /// <summary>Worth of a place to an experiment, as a multiplier.</summary>
+    internal double ScienceAt(string body, string experiment) => StrayKinds.TryGetValue(body, out var kind) ? kind.Science * (kind.Favours == experiment ? 2 : 1) : Rules.BodyScience.GetValueOrDefault(body, 1);
+    public bool HasBody(string name) => _bodies.Contains(name) || StrayKinds.ContainsKey(name);
     internal string Name(string character) => Characters.TryGetValue(character, out var c) ? c.Name : character;
 }

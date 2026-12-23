@@ -44,6 +44,7 @@ public static class CoreRules
             .Add<StrategyDefinition>("strategies", s => { Range("reputationCost", s.ReputationCost, 0, 1000); Effects(s); })
             .Add<FacilityDefinition>("facilities",
                 f => { Range("cost", f.Cost, 0, Money); Range("upkeep", f.Upkeep, 0, Money); Pay("yield", f.Yield); Effects(f); })
+            .Add<StrayFamily>("strays", CheckStrays, FitStrays)
             .Add<TextDefinition>("texts").Add<DialogueDefinition>("dialogue", CheckDialogue)
             .Add<CampaignRules>("campaign", CheckCampaign, FitCampaign)
             .Add<MissionJson>("missions", CheckMission, (content, m) => FitMission(CareerOf(content), content, m))
@@ -154,10 +155,26 @@ public static class CoreRules
         foreach (var result in e.Results) Count("results: text", result.Text.Length, 1000, 1);
     }
 
+    private static void CheckStrays(StrayFamily f)
+    {
+        Count("belts", f.Belts.Length, 20, 1); Count("kinds", f.Kinds.Length, 50, 1); Range("sight", f.Sight, 0, 1e9); Range("pass", f.Pass, 1, 1e9); Range("limit", f.Limit, 1, 2000);
+        foreach (var b in f.Belts)
+        {
+            Range("count", b.Count, 1, 100_000); Range("from", b.From, 1, 1e15); Range("to", b.To, b.From, 1e15); Range("eccentricity", b.Eccentricity, 0, .9); Range("inclination", b.Inclination, 0, 180);
+            Range("smallest", b.Smallest, 1, 1e6); Range("largest", b.Largest, b.Smallest, 1e6);
+        }
+        Range("count", f.Belts.Sum(b => (double)b.Count), 1, 100_000);
+        foreach (var k in f.Kinds) { Range("share", k.Share, 1e-6, 1e6); Range("science", k.Science, 0, 1000); Range("tail", k.Tail, 0, 1e12); Require(!string.IsNullOrWhiteSpace(k.Name), "Every kind needs a \"name\"."); }
+    }
+    private static void FitStrays(ContentDatabase content, StrayFamily f)
+    {
+        foreach (string e in f.Kinds.Select(k => k.Favours).Append(f.Watch).OfType<string>()) Require(content.Find("science", e) is not null, $"unknown experiment \"{e}\".");
+    }
+
     private static void Effects(IStandingEffects e)
     {
         Range("funds", e.Funds, 0, 100); Range("science", e.Science, 0, 100); Range("reputation", e.Reputation, 0, 100);
-        Range("craftCost", e.CraftCost, 0, 100); Range("recovery", e.Recovery, 0, 100);
+        Range("craftCost", e.CraftCost, 0, 100); Range("recovery", e.Recovery, 0, 100); Range("sight", e.Sight, 0, 10);
     }
     private static void Pay(string name, Reward? r)
     {

@@ -65,11 +65,13 @@ public sealed partial class Campaign
         State.Dialogue[d.Id] = new(count + 1, State.PlayedSeconds); _lastSpoke = State.PlayedSeconds;
     }
 
-    /// <summary>Fills <c>{statistic}</c>, <c>{flag.name}</c>, <c>{lost}</c>, <c>{vessel}</c>, <c>{days}</c> and <c>{until.date}</c>.</summary>
+    /// <summary>Fills <c>{statistic}</c>, <c>{flag.name}</c>, <c>{lost}</c>, <c>{vessel}</c>, <c>{days}</c>, <c>{until.date}</c> and, when one has just been
+    /// found or passed, <c>{stray}</c>, <c>{strayAbout}</c>, <c>{straySize}</c> and <c>{strayCost}</c>.</summary>
     private string Insert(string text) => text.Contains('{') ? ContractTemplates.Replace(text, key => key switch
     {
         "lost" => string.Join(", ", Memorial.Select(c => c.Name)), "vessel" => State.Flight?.Vessel ?? State.Log.LastOrDefault()?.Vessel ?? "the craft",
         "days" => Units.Count(Math.Floor(State.TimeSeconds / Units.DaySeconds)), "years" => Units.Count(Math.Max(1, Math.Round(State.TimeSeconds / HomeYear))),
+        "stray" => _strayName, "strayAbout" => _strayAbout, "straySize" => _straySize, "strayCost" => Units.Speed(Math.Ceiling(_strayCost)),
         "maxAltitude" => Units.Distance(State.Statistics.GetValueOrDefault(key)), "flightSeconds" => Units.Duration(State.Statistics.GetValueOrDefault(key)),
         _ when key.StartsWith("flag.", StringComparison.Ordinal) => State.Flag(key[5..]),
         _ when key.StartsWith(Condition.Until, StringComparison.Ordinal) => State.DaysUntil(key[Condition.Until.Length..]) is var left && double.IsFinite(left) ? Units.Count(Math.Max(0, Math.Floor(left))) : "?",

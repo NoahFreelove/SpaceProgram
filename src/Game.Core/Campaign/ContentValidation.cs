@@ -60,7 +60,7 @@ public static class ContentValidation
         private readonly HashSet<string> _eventBodies = new(StringComparer.OrdinalIgnoreCase), _events = new(StringComparer.Ordinal);
         private static readonly HashSet<string> Statistics = new(StringComparer.Ordinal)
         { "flights", "fundsEarned", "fundsSpent", "scienceEarned", "missionsCompleted", "contractsCompleted", "missionsFailed", "bonusesMet", "reliefs", "crewLost", "vesselsLost",
-          "recoveries", "landings", "maxAltitude", "maxSpeed", "flightSeconds", "experiments" };
+          "recoveries", "landings", "maxAltitude", "maxSpeed", "flightSeconds", "experiments", "straysFound", "straysPassed" };
         private static readonly HashSet<string> Outcomes = Enum.GetNames<FlightOutcome>().Select(n => char.ToLowerInvariant(n[0]) + n[1..]).ToHashSet(StringComparer.Ordinal);
 
         private void Report(string category, string id, string message)
@@ -213,7 +213,7 @@ public static class ContentValidation
         private void Placeholders(string category, string id, string text)
         {
             if (string.IsNullOrWhiteSpace(text)) { Report(category, id, "has an empty line."); return; }
-            try { ContractTemplates.Replace(text, key => key is "lost" or "vessel" or "days" or "years" || key.StartsWith("flag.", StringComparison.Ordinal)
+            try { ContractTemplates.Replace(text, key => key is "lost" or "vessel" or "days" or "years" or "stray" or "strayAbout" or "straySize" or "strayCost" || key.StartsWith("flag.", StringComparison.Ordinal)
                 || key.StartsWith(Condition.Until, StringComparison.Ordinal) && _dates.Contains(key[Condition.Until.Length..]) || Statistics.Contains(key) ? "" : null); }
             catch (InvalidDataException ex) { Report(category, id, ex.Message); }
         }

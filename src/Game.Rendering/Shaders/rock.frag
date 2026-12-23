@@ -6,10 +6,10 @@ in vec3 vStone;
 in vec3 vAxes;
 flat in vec4 vLook;
 flat in vec4 vTurn;
+flat in vec3 vTint;
 out vec4 oColor;
 layout(binding = 2) uniform sampler3D uGroundNoise;
 layout(binding = 3) uniform sampler3D uCraterNoise;
-uniform vec3 uTint;
 vec3 turn(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 void main() {
     vec3 v = normalize(vPoint), n = normalize(vNormal), at = vPoint - uCenter.xyz; float km = length(vPoint), px = fwidth(length(vStone)) * 128.0;
@@ -22,7 +22,7 @@ void main() {
     vec3 home = at / max(1e-3, length(at)); float bounce = uGround.r + uGround.g;
     light += uGround.rgb * uLight.rgb * saturate(dot(home, uToSun.xyz)) * saturate(0.5 - 0.5 * dot(n, home)) * pow(uCenter.w / max(uCenter.w,
         length(at)), 2.0) * 0.8;
-    vec3 color = uTint * albedo * (light + uAmbient.rgb) * vLook.z;
+    vec3 color = vTint * albedo * (light + uAmbient.rgb) * vLook.z;
     if (vLook.x > 700.0) {
         // Skin goes dark first; the inside stays bright in the cracks.
         float crack = 1.0 - smoothstep(0.0, 0.10, abs(textureLod(uGroundNoise, vStone * 1.7 + 0.13, 0.0).w + 0.3 * grit.w));

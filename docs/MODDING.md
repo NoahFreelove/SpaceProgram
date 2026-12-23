@@ -181,6 +181,7 @@ before you start:
 | A craft | 500 parts, 200 stages |
 | A system | 500 bodies, 100 launch sites |
 | An event set | 256 events |
+| A family of strays | 100,000 bodies, 20 belts, 50 kinds |
 | A sound | 30 seconds, 8 variants, 16 layers; a layer has 1,000 repeats, 64 partials and 16 filters |
 | A recording | 10 minutes, 8,000 to 192,000 samples a second |
 | All sounds of a mod | 256 MiB once made |
@@ -602,7 +603,8 @@ Any action takes a `when` condition and is skipped unless it holds at that momen
 | `once`, `chance` | Only ever once; a probability from 0 to 1 |
 
 Lines may contain `{vessel}`, `{days}`, `{years}`, `{lost}` (names on the wall), `{flag.<name>}`,
-`{until.<date>}` (days left) and any [statistic](#quantities). Keep flight lines to two sentences: the player is busy.
+`{until.<date>}` (days left) and any [statistic](#quantities). In lines about a [stray](#strays) there
+are also `{stray}` (its name), `{strayAbout}`, `{straySize}` and `{strayCost}`. Keep flight lines to two sentences: the player is busy.
 
 ### `characters`
 
@@ -667,7 +669,7 @@ and `recruit-bios`. Several mods can add to those at once:
 
 Standing policies. `name`, `description`, `reputationCost`, the `speaker` who proposes it, a `when`
 condition, and multipliers that default to 1: `funds` (contract pay), `science`, `reputation`,
-`craftCost`, `recovery`.
+`craftCost`, `recovery`, and `sight`, how far craft see [strays](#strays) (0 to 10).
 
 ```json
 // strategies/guide.json
@@ -806,6 +808,41 @@ science objective or result may be either. [WORLD-AUTHORING.md](WORLD-AUTHORING.
 { "id": "penny", "body": "Penny", "rules": [ { "id": "ice", "name": "Ice", "minLatitude": 70 }, { "id": "field", "name": "Field" } ] }
 ```
 
+### `strays`
+
+Small bodies on orbits of their own, too small and too many for a system file, that a craft may find
+on its way and go by way of. They are dealt from the career's seed, so every career has its own, and
+none of them pulls at anything or can be hit. While a craft is on its way round `around`, whatever will
+come into view along its course is worked out ahead of time. When one that the craft has the fuel for
+is seen, the clock stops, and the map names its price with everything counted: the burn there, the
+burn back, and what it adds to the stop at the end.
+
+| Property | Meaning |
+| --- | --- |
+| `name`, `around` | Required. The family, and the body its members go round. That should be a star: the sky is looked over every four days, which is too slow for trips between moons |
+| `belts` | Required. Rings of space: `count`, `from` and `to` (metres from the centre), and optionally `eccentricity` (the most any orbit has, 0.15), `inclination` (degrees, 1.5), `smallest` and `largest` (radius in metres, 300 and 6,000). Small ones are more common |
+| `kinds` | Required. `id`, `name` (what readings are filed under), `about` (a word for sentences: "iron"), and optionally `share` (how common, 1), `science` (the multiplier that `bodyScience` is for worlds, 5), `favours` (an experiment that is worth twice as much here), `color`, `tail` (metres of it, for things that melt in the sun) |
+| `names` | Given out as they are found, in an order of the career's own. When they run out they start again with a number |
+| `sight` | How far off one is noticed, in metres for each metre of its radius, in the light at the home world. 5,000,000 unless given |
+| `watch` | The experiment whose instrument has to be aboard to notice any, `imaging` unless given; `null` for none |
+| `pass` | Near enough to measure, in metres, 5,000,000 unless given |
+| `limit` | Dearer than this is never mentioned, m/s, 250 unless given |
+
+The `name` of a kind can stand wherever a mission or a condition takes a `body`: a `science` objective
+with `"body": "Iron stray"` wants a reading of one. The triggers are `strayFound` and `strayPassed`,
+the statistics `straysFound` and `straysPassed`. How many turn up on a trip depends on `count` and
+`sight` together; about two or three a crossing is a choice, and ten is a nuisance.
+
+```json
+// strays/guide.json
+{
+  "id": "guide-goats", "name": "Goat", "around": "Sun", "watch": null, "limit": 120,
+  "belts": [ { "count": 1500, "from": 9e9, "to": 14e9, "smallest": 400, "largest": 900 } ],
+  "kinds": [ { "id": "goat", "name": "Goat-shaped stray", "about": "rock, in the shape of a goat", "science": 2, "favours": "imaging" } ],
+  "names": [ "Doris", "Mabel", "The Other Doris" ]
+}
+```
+
 ### `events`
 
 Things the universe does: impacts, breakups, visitors, new moons. A set has an `id`, a `name`, an
@@ -935,6 +972,8 @@ In flight, and for `event` objectives:
 - Trouble: `lowFuel`, `highG`, `tumbling`, `overheating`, `overstressed`, `chuteTorn`, `powerLost`,
   `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`
 - The job: `science` (experiment), `objectiveMet`, `objectiveFailed`, `objectivesComplete` (mission)
+- On the way: `strayFound` (kind; the magnitude is the price in m/s), `strayPassed` (kind; the magnitude
+  is how close, in metres). The body is the `name` of the kind. `strayFound` comes only for those that stop the clock
 - The universe: `worldEvent` (event), `impact`, `bodyLost` (body), `eventsOver` (set). These also reach
   the office when nobody is flying; `missionSeconds` is then 0
 
@@ -950,7 +989,7 @@ alive), `until.<date>` (days left to a marked date, negative once it has passed)
 
 Statistics, which also work in braces in dialogue and texts: `flights`, `recoveries`, `landings`,
 `vesselsLost`, `crewLost`, `missionsCompleted`, `contractsCompleted`, `missionsFailed`, `bonusesMet`,
-`experiments`, `fundsEarned`, `fundsSpent`, `scienceEarned`, `reliefs`, `maxAltitude`, `maxSpeed`,
+`experiments`, `straysFound`, `straysPassed`, `fundsEarned`, `fundsSpent`, `scienceEarned`, `reliefs`, `maxAltitude`, `maxSpeed`,
 `flightSeconds`.
 
 ### Flight numbers

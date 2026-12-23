@@ -50,15 +50,21 @@ internal sealed partial class Autopilot
         string home = T.BodyName; if (!Fly(TransferPlanner.Next(flight, planet, pass, arriveBy)) || !Until(flight.System[home].Parent!.Name)) return false;
         return Steer(planet, pass);
     }
+    /// <summary>Whether something has turned up that wants an answer, and the answer: true when the craft has been somewhere else in the meantime.</summary>
+    internal Func<bool>? Called, Detour;
     /// <summary>The rest of the way, once the craft is on its own round the Sun.</summary>
     internal bool Steer(string planet, double pass)
     {
+        flight.Target = planet; double late = 0;
         for (int n = 0; n < 2; n++)
         {
+            // Whoever goes by way of something sets the course for the planet again afterwards.
+            if (Detour?.Invoke() == true) n = 0;
             // The first correction early, while it is cheap; the second late, when it is exact.
-            double left = Remaining(planet); if (n == 1 && !Coast(() => Remaining(planet) < left * .15, 1000000)) return false;
+            if (n == 1) { bool called = false; if (!Coast(() => (called = Called?.Invoke() == true) || Remaining(planet) < late, 1000000)) return false; if (called) { n--; continue; } }
             if (T.BodyName == planet) break;
             if (TransferPlanner.Next(flight, planet, pass) is { DeltaV: > .3 } trim && !Fly(trim)) return false;
+            if (n == 0) late = Remaining(planet) * .15;
         }
         return Until(planet);
     }
