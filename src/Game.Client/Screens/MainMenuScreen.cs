@@ -34,7 +34,7 @@ internal sealed class MainMenuScreen : IScreen
         double now = _scene.Clock.CurrentSeconds, best = -1; Vec3d light = (_scene.System.Root.AbsolutePosition(now) - _scene.Vessel.AbsolutePosition(now)).Normalized(); Aim(1);
         for (double yaw = 0; yaw < 2 * Math.PI; yaw += .05) { _camera.Yaw = yaw; double facing = Vec3d.Dot(_camera.Orientation.Rotate(Vec3d.UnitZ), light); if (facing > best) { best = facing; _yaw = yaw + .9; } }
     }
-    private void Aim(double alpha) { _camera.Up = _scene.Telemetry.Up; _camera.Axis = _scene.Vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY; _camera.Focus = FlightView.RenderPosition(_scene, _scene.Vessel, alpha); }
+    private void Aim(double alpha) { _camera.Up = _scene.Telemetry.Up; _camera.Axis = _scene.Vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY; _camera.Focus = FlightView.FocusPosition(_scene, _scene.Vessel, alpha); }
 
     public void FixedTick() => _scene.Tick();
     public void Update(double frameSeconds) { _time += frameSeconds; _camera.Yaw = _yaw + Math.Sin(_time * .021) * .5; _camera.Pitch = .33 + Math.Sin(_time * .034) * .07; }

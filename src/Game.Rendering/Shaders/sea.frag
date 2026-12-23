@@ -23,10 +23,22 @@ uniform vec3 uSink;
 #include "sea.glsl"
 
 float distanceAt(vec2 uv, vec3 ray) { float z = textureLod(uBehindDepth, uv, 0.0).r; return z <= 0.0 ? 1e9 : uForward.w / (z * max(1e-4, dot(ray, uForward.xyz))); }
+// The same of whatever is closest to the eye around a place in the picture.
+float nearest(vec2 uv, vec3 ray) { vec4 z = textureGather(uBehindDepth, uv); float most = max(max(z.x, z.y), max(z.z, z.w)); return most <= 0.0 ? 1e9 : uForward.w / (most * max(1e-4, dot(ray, uForward.xyz))); }
 vec3 arriving(vec3 sun, vec3 up, float metres, float footprint) {
     if (metres < 20000.0) sun *= craftShadow(vRelative, up);
     if (dot(sun, vec3(1.0)) > 0.0) sun *= cloudShadow(vRelative * 0.001 - uCenter.xyz, log2(max(footprint, 88.0) / 88.0));
     return sun;
+}
+// A hull next to this water, seen in it: a few looks along the mirrored ray at what is in the picture.
+vec4 mirrorOf(vec3 from, vec3 way, vec3 up, float metres) {
+    float close = 0.0; for (int i = 0; i < min(uSeaCount.x, HULLS); i++) close = max(close, 1.0 - smoothstep(6.0, 14.0, length(from - uHull[i].xyz) - length(uHullAlong[i].xyz) - uHull[i].w)); if (close <= 0.0) return vec4(0.0);
+    way = normalize(way + up * max(0.0, 0.12 - dot(way, up))); float t = 0.12 + 0.12 * gradientNoise(gl_FragCoord.xy);
+    for (int i = 0; i < 18; i++) {
+        vec3 at = from + way * t; vec4 p = uViewProj * vec4(at, 1.0); if (p.w <= 0.0) break; vec2 uv = p.xy / p.w * 0.5 + 0.5; if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) break;
+        float there = distanceAt(uv, normalize(at)), behind = length(at) - there; if (behind > 0.0 && behind < 0.35 + t * 0.35) return vec4(textureLod(uBehind, uv, 0.0).rgb, close * smoothstep(9.0, 4.0, t)); t = t * 1.22 + 0.10;
+    }
+    return vec4(0.0);
 }
 void main() {
     vec3 d = normalize(vDirection), view = normalize(vRelative), v = -view; mat3 toWorld = mat3(uBodyToWorld); vec3 up = toWorld * d, dx = dFdx(vLocal), dy = dFdy(vLocal); float metres = length(vRelative), radius = uCenter.w * 1000.0;
@@ -34,15 +46,17 @@ void main() {
     vec4 n1 = textureLod(uGroundNoise, d * 0.83 + uSeedOffset, 0.0), n3 = textureLod(uGroundNoise, d * 17.0 + uSeedOffset, 0.0); vec3 base[GROUPS]; for (int i = 0; i < GROUPS; i++) base[i] = uSeaBase[i].xyz;
     Swell w = swellAt(base, vLocal, d, dx, dy, fine, radius, smoothstep(-0.2, 0.2, n3.w)); float calm = shoal(charted), wind = windOver(d) * (1.0 + 0.8 * ruffled(d, footprint, radius));
 
-    // What is behind the surface: the bed where it is shallow, a hull, or nothing for a long way.
-    vec2 uv = gl_FragCoord.xy * uViewport.zw; float c = max(dot(up, v), 0.02), path = max(0.0, distanceAt(uv, view) - metres), below = path * c; vec3 behind;
-    vec2 bent = vec2(dot(toWorld * w.slope, normalize(uRight.xyz)), dot(toWorld * w.slope, normalize(uUp.xyz))) * calm * min(1.0, below * 0.5) * 0.10 / (1.0 + metres * 0.05); float path2 = distanceAt(uv - bent, view) - metres; if (path2 > 0.05) { path = path2; below = path * c; } else bent = vec2(0.0);
-    behind = max(vec3(0.0), textureLod(uBehind, uv - bent, 0.0).rgb - vHaze) / max(vThrough, vec3(0.02)); float bottom = min(charted, uSink.x); bool thing = below < bottom * 0.8 - 0.15; float depth = thing ? max(charted, below) : max(below, charted > uSink.x * 0.8 ? charted : 0.0); if (!thing) path = max(path, pathFrom(depth, c));
+    // What is behind the surface: the bed where it is shallow, a hull, or nothing for a long way. Light is bent at the surface, so ripples shake the picture;
+    // nothing that stands out of the water may get into it that way.
+    vec2 uv = gl_FragCoord.xy * uViewport.zw; float c = max(dot(up, v), 0.02), path = distanceAt(uv, view) - metres; vec3 lean = toWorld * w.slope * calm;
+    vec2 bent = uv - vec2(dot(lean, normalize(uRight.xyz)), dot(lean, normalize(uUp.xyz))) * saturate(path * c) * 0.12 / (1.5 + metres * 0.1); float path2 = nearest(bent, view) - metres; bool shaken = path > 0.0 && path2 > 0.02; if (shaken) path = path2; else bent = uv;
+    vec3 behind = path > 0.0 ? max(vec3(0.0), textureLod(uBehind, bent, 0.0).rgb - vHaze) / max(vThrough, vec3(0.02)) : vec3(0.0); if (path <= 0.0) path = 1e6;
+    float below = path * c, bottom = min(charted, uSink.x); bool thing = below < bottom * 0.8 - 0.15; float depth = thing ? charted : max(min(below, 300.0), charted > uSink.x * 0.8 ? charted : 0.0); if (!thing) path = max(min(path, 300.0), pathFrom(depth, c));
 
-    vec4 net = textureGrad(uPatterns, vec3(0.0), vec2(0.0), vec2(0.0));
-    SeaPoint s; s.up = up; s.view = v; s.slope = toWorld * w.slope * calm; s.unseen = max(1e-5, slopes(wind) - w.seen) * mix(0.3, 1.0, calm); s.lift = w.height / max(0.3, uSeaNow.z) * calm; s.depth = depth; s.path = path; s.behind = behind; s.tint = n1.w; s.mirrored = vec3(0.0); s.mirrors = 0.0;
-    s.foam = 0.8 * whitecaps(w, wind);
-    vec3 ambient = vSky + uAmbient.rgb, sun = arriving(vSun, up, metres, footprint), second = vec3(0.0);
+    float wild = n3.w + w.height * 0.3 + dot(w.slope, vec3(3.0)); Stir stir = stirred(vRelative, up, footprint, wild); lean += stir.slope;
+    SeaPoint s; s.up = up; s.view = v; s.slope = lean; s.unseen = max(1e-5, slopes(wind) - w.seen) * mix(0.3, 1.0, calm); s.lift = w.height / max(0.3, uSeaNow.z) * calm; s.depth = depth; s.path = path; s.sunken = thing ? below : 0.0; s.behind = behind; s.tint = n1.w; vec3 bright = normalize(up - lean * 0.4); vec4 image = mirrorOf(vRelative, reflect(view, dot(bright, v) < 0.02 ? up : bright), up, metres); s.mirrored = image.rgb; s.mirrors = image.a;
+    s.foam = netted(max(whitecaps(w, wind), stir.foam * min(1.0, uWater.y * 1.2)), footprint > 0.6 ? 0.5 : laceAt(base, vLocal, d, dx, dy), footprint);
+    vec3 ambient = (vSky + uAmbient.rgb) * stir.shelter, sun = arriving(vSun, up, metres, footprint), second = vec3(0.0);
 #ifdef TWIN
     turnTo(1); second = arriving(vSun2, up, metres, footprint); turnTo(0);
 #endif

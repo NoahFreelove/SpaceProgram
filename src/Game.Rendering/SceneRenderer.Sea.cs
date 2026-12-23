@@ -13,7 +13,13 @@ namespace Game.Rendering;
 /// <param name="Along">From there to its end along the surface; zero for something round.</param>
 /// <param name="HalfWidth">Metres from its middle line to its side, at the surface.</param>
 /// <param name="Stir">0 for one that lies still for long, 1 for one that has just come down.</param>
-public readonly record struct HullInSea(Vec3d Position, Vec3d Along, float HalfWidth, float Stir);
+public readonly record struct HullInSea(Vec3d Position, Vec3d Along, float HalfWidth, float Stir)
+{
+    /// <summary>Away from the water it lies in, as it is drawn: hulls lean with the waves.</summary>
+    public Vec3d Up { get; init; } = Vec3d.UnitY;
+    /// <summary>Metres above its waterline up to which it is wet.</summary>
+    public float Wet { get; init; } = .2f;
+}
 
 /// <summary>What something has done to the sea: a ring of waves that runs out, and foam that stays.</summary>
 /// <param name="Foam">0..1, how thick the foam is within <paramref name="FoamRadius"/>.</param>
@@ -34,7 +40,7 @@ public sealed partial class SceneRenderer
     [InlineArray(MostHulls)] private struct HullArray { private Vector4 _first; }
     [InlineArray(MostMarks)] private struct MarkArray { private Vector4 _first; }
     [StructLayout(LayoutKind.Sequential)]
-    private struct SeaBlock { internal Vector4 Now, Per; internal SeenArray Seen; internal FourArray Gust, Base; internal HullArray Hull, HullAlong; internal MarkArray Mark, MarkRing; internal int Hulls, Marks, Pad0, Pad1; }
+    private struct SeaBlock { internal Vector4 Now, Per; internal SeenArray Seen; internal FourArray Gust, Base; internal HullArray Hull, HullAlong, HullUp; internal MarkArray Mark, MarkRing; internal int Hulls, Marks, Pad0, Pad1; }
 
     private ShaderProgram? _seaSurface; private ShaderProgram _waves = null!; private GpuTexture _waveShift = null!, _waveSlope = null!; private uint _seaBuffer, _waveBuffer, _seaVao, _seaIndices;
     private SeaBlock _seaBlock; private readonly Dictionary<string, (OceanAppearance Look, double Radius, double Gravity, SeaSwell Swell)> _swells = new(StringComparer.Ordinal);
@@ -78,7 +84,7 @@ public sealed partial class SceneRenderer
             _seaBlock.Now = new((float)swell.Wind, (float)Math.Max(1e-3, swell.Strength), (float)swell.Height, (float)(_view.TimeSeconds * .1838 % 1)); _seaBlock.Per = new((float)(1 / SeaSwell.Period(0)), (float)(1 / SeaSwell.Period(1)), (float)(1 / SeaSwell.Period(2)), (float)(1 / SeaSwell.Period(3)));
             swell.WriteSeen(_seaBlock.Seen); swell.Gusts.CopyTo(_seaBlock.Gust); SeaSwell.Origins(_seaFoot * radius, _seaBlock.Base);
             Nearest(_hulls, h => h.Position, MostHulls); Nearest(_marks, m => m.Position, MostMarks); var camera = _view.Camera.WorldPosition;
-            for (int i = 0; i < _hulls.Count; i++) { var h = _hulls[i]; _seaBlock.Hull[i] = new(CameraRelative.ToRenderPosition(h.Position, camera), h.HalfWidth); _seaBlock.HullAlong[i] = new(CameraRelative.ToRenderDirection(h.Along), h.Stir); }
+            for (int i = 0; i < _hulls.Count; i++) { var h = _hulls[i]; _seaBlock.Hull[i] = new(CameraRelative.ToRenderPosition(h.Position, camera), h.HalfWidth); _seaBlock.HullAlong[i] = new(CameraRelative.ToRenderDirection(h.Along), h.Stir); _seaBlock.HullUp[i] = new(CameraRelative.ToRenderDirection(h.Up), h.Wet); }
             for (int i = 0; i < _marks.Count; i++) { var m = _marks[i]; _seaBlock.Mark[i] = new(CameraRelative.ToRenderPosition(m.Position, camera), m.FoamRadius); _seaBlock.MarkRing[i] = new(m.Ring, m.Steepness, Math.Max(.05f, m.Width), m.Foam); }
             (_seaBlock.Hulls, _seaBlock.Marks) = (_hulls.Count, _marks.Count);
         }
@@ -87,9 +93,11 @@ public sealed partial class SceneRenderer
         Span<Vector4> waves = stackalloc Vector4[SeaSwell.Groups * SeaSwell.Each]; _swellNow.Write(waves); fixed (Vector4* p = waves) _gl.NamedBufferSubData(_waveBuffer, 0, (nuint)(waves.Length * sizeof(Vector4)), p);
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 8, _waveBuffer); _waveShift.BindImage(0); _waveSlope.BindImage(1); _waves.Set("uSides", new Vector4((float)SeaSwell.Period(0), (float)SeaSwell.Period(1), (float)SeaSwell.Period(2), (float)SeaSwell.Period(3)));
         Dispatch(_waves, 8, SeaSwell.Texels, SeaSwell.Texels, SeaSwell.Groups, SeaSwell.Each * 4); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.TextureUpdateBarrierBit);
-        _waveShift.GenerateMipmaps(); _waveSlope.GenerateMipmaps(); float reads = GrainReads(_quality); if (reads != _waveReads) _waveSlope.SetAnisotropy(_waveReads = reads);
+        _waveShift.GenerateMipmaps(); _waveSlope.GenerateMipmaps(); float reads = WaveReads(_quality); if (reads != _waveReads) _waveSlope.SetAnisotropy(_waveReads = reads);
     }
     private float _waveReads;
+    /// <summary>Most places along a pixel's strip of water that are read. More would keep only those waves that run across the view, and weave the glitter into a cloth.</summary>
+    private static float WaveReads(RenderQuality quality) => quality switch { RenderQuality.High => 4, RenderQuality.Medium => 3, _ => 2 };
     private void Nearest<T>(List<T> things, Func<T, Vec3d> where, int most)
     {
         if (things.Count <= most) return; var eye = _view.Camera.WorldPosition; things.Sort((a, b) => (where(a) - eye).Length.CompareTo((where(b) - eye).Length)); things.RemoveRange(most, things.Count - most);
@@ -98,7 +106,7 @@ public sealed partial class SceneRenderer
     /// <summary>What every surface with water on it needs to know.</summary>
     private void SetSea(ShaderProgram p, BodyFrame body)
     {
-        var look = body.Look.Ocean; bool here = ReferenceEquals(body, _sea); _waveShift.Bind(26); _waveSlope.Bind(27); p.Set("uReads", GrainReads(_quality));
+        var look = body.Look.Ocean; bool here = ReferenceEquals(body, _sea); _waveShift.Bind(26); _waveSlope.Bind(27); p.Set("uReads", WaveReads(_quality));
         p.Set("uWater", new Vector4(look?.Wind ?? 0, look?.Foam ?? 0, look?.Clarity ?? 12, here ? 1 : 0)); p.Set("uSink", here && _seaStands ? new Vector3((float)Math.Max(SeaRoom, _swellNow!.Deepest * 2), look!.LevelMeters, FreezesBelow(body)) : new Vector3(0, 0, -1000));
     }
     private static float FreezesBelow(BodyFrame body) => body.Look.Climate is null || body.Shape.Ground is null ? -1000 : body.Look.Ocean?.FreezesBelow ?? -1000;

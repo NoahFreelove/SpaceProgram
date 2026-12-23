@@ -103,6 +103,14 @@ public sealed class SeaSwell
     }
     private double WindOf(double gust) => _look.Wind * (.30 + 1.45 * Math.Pow(.5 + .5 * Math.Clamp(gust / 2.6, -1, 1), 1.25));
 
+    /// <summary>How much of the waves is left over shallow water: they lie down where it is not as deep as they are high.</summary>
+    public double Shoal(double depth) => 1 - Math.Exp(-Math.Max(0, depth) / (1.2 + .9 * Height));
+    /// <summary>Metres of water that waves are taken to have below them, where the sea may be frozen: none under ice, all of it where the air is some degrees too warm for that.</summary>
+    public static double Thawed(double depth, double celsius, float? freezesBelow)
+    {
+        if (freezesBelow is not { } cold) return depth; double t = Math.Clamp((celsius - cold - 9) / 5, 0, 1); t *= t * (3 - 2 * t); return t >= 1 ? depth : t <= 0 ? -1 : Math.Min(depth, 9) * t;
+    }
+
     // ---- what a hull asks ------------------------------------------------
 
     /// <summary>Which side of a cube a place is on, which way east and north run there, and the same of the next side with its share.</summary>

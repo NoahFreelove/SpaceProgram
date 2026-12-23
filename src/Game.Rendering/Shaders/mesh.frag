@@ -1,6 +1,7 @@
 #include "body.glsl"
 #include "lighting.glsl"
 #include "relief.glsl"
+#include "seablock.glsl"
 in vec3 vRelative;
 in vec3 vNormal;
 in vec3 vLocal;
@@ -81,9 +82,20 @@ vec3 thrownBack(vec3 sun, vec3 l, vec3 n, vec3 v, vec3 diffuse, vec3 f0, float r
     float nl = saturate(dot(n, l)); return cloth ? sun * diffuse * (nl * (vUv.y > 1.5 ? 0.35 : 1.0) + 0.45 * sqrt(diffuse) * saturate(dot(-n, l))) : sun * (diffuse * nl + specular(n, v, l, f0, rough));
 }
 
+// How wet a hull is here that lies in water: all of it below its waterline, and some way above that.
+float wetness(vec3 rel) {
+    float wet = 0.0;
+    for (int i = 0; i < min(uSeaCount.x, HULLS); i++) {
+        vec3 to = rel - uHull[i].xyz; float high = dot(to, uHullUp[i].xyz); vec3 flat_ = to - uHullUp[i].xyz * high; if (high > uHullUp[i].w * 2.0 || length(flat_) > length(uHullAlong[i].xyz) + uHull[i].w + 1.5) continue;
+        wet = max(wet, smoothstep(1.35, 0.75, high / max(0.01, uHullUp[i].w) + 0.35 * texture(uGroundNoise, vec3(vLocal.x, vLocal.y * 0.25, vLocal.z) / 1.1).w));
+    }
+    return wet;
+}
+
 void main() {
     vec3 view = normalize(vRelative), v = -view, n = normalize(vNormal); float metres = length(vRelative), pixel = metres * uQuality.w / max(0.2, abs(dot(n, v)));
     Look s = finish(int(uSurface.x), pixel); if (uHasAlbedo == 1) s.albedo *= pow(texture(uAlbedoMap, vUv).rgb, vec3(2.2));
+    if (uSeaCount.x > 0 && int(uSurface.x) != 9) { float wet = wetness(vRelative); s.albedo *= 1.0 - 0.38 * wet * (1.0 - s.metal); s.rough = mix(s.rough, 0.14, wet * 0.8); s.coat = max(s.coat, 0.9 * wet); s.slope *= 1.0 - 0.6 * wet; }
     mat3 model = mat3(normalize(uModel[0].xyz), normalize(uModel[1].xyz), normalize(uModel[2].xyz));
     float fade = smoothstep(0.35, 0.05, pixel); vec3 slope = model * s.slope * fade * 0.8; n = normalize(n - (slope - n * dot(n, slope))); if (dot(n, v) < 0.0) n = normalize(n - 1.02 * v * dot(n, v));
 

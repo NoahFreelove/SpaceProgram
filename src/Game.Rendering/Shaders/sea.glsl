@@ -1,6 +1,6 @@
 // Water, from beside a hull up to orbit. The near sea is a mesh of its own that rises and falls (sea.vert, sea.frag), everything else
 // belongs to the terrain (planet.frag). Both get their colour here, so nobody can tell where one ends.
-// Needs body.glsl, lighting.glsl, relief.glsl, uGroundNoise, uSeedOffset, uShallow, uDeep and uOcean.
+// Needs body.glsl, lighting.glsl, relief.glsl, uGroundNoise, uPatterns, uSeedOffset, uShallow, uDeep and uOcean.
 #include "waves.glsl"
 // Light comes up steeper than it is seen, because it is bent at the surface.
 float pathFrom(float depth, float c) { return depth / sqrt(1.0 - (1.0 - c * c) / 1.77); }
@@ -23,7 +23,7 @@ Stir stirred(vec3 rel, vec3 up, float footprint, float ragged) {
         vec3 way = to / max(far, 0.01); float stir = uHullAlong[i].w, out_ = max(off, 0.0), fade = stir * exp(-out_ * 0.42) * smoothstep(14.0, 8.0, off);
         // Two trains of small waves that run outwards; neither is a perfect ring.
         float bent = off + ragged * 0.35; s.slope += way * fade * (0.13 * cos(bent * 5.2 - clock * 6.0) * smoothstep(0.5, 0.1, footprint) + 0.09 * cos(bent * 9.4 - clock * 9.6 + 1.3) * smoothstep(0.28, 0.06, footprint));
-        s.foam = max(s.foam, exp(-out_ * out_ * 5.0) * (0.55 + 0.4 * stir) + 0.30 * stir * exp(-out_ * 0.9)); s.shelter *= 1.0 - 0.55 * exp(-out_ / max(0.4, uHull[i].w * 0.7));
+        s.foam = max(s.foam, exp(-out_ * out_ * 7.0) * (0.45 + 0.4 * stir) + 0.30 * stir * stir * exp(-out_ * 0.9)); s.shelter *= 1.0 - 0.55 * exp(-out_ / max(0.4, uHull[i].w * 0.7));
     }
     for (int i = 0; i < min(uSeaCount.y, MARKS); i++) {
         vec3 to = rel - uMark[i].xyz; to -= up * dot(to, up); float far = length(to); vec4 ring = uMarkRing[i]; vec3 way = to / max(far, 0.01);
@@ -45,6 +45,7 @@ struct SeaPoint {
     float foam;          // share of the pixel under foam
     float depth;         // metres of water below
     float path;          // metres that light comes up through it to the eye
+    float sunken;        // metres below the surface of something that is not the bed; 0 for the bed
     vec3 behind;         // what lies down there, lit as if there were no water
     float tint;          // -1..1, uneven colour of the open sea
     vec3 mirrored; float mirrors;   // a hull seen in the water, and how much of it
@@ -61,7 +62,7 @@ SeaLook lookOf(SeaPoint s) {
     // Mean mirror of a rough sea (Bruneton 2010).
     float f = 0.02 + 0.98 * pow(1.0 - nv, 5.0 * exp(-2.69 * spread)) / (1.0 + 22.7 * pow(spread, 1.5));
     vec3 through = exp(-clearness() * max(0.0, s.path)); vec3 water = mix(uShallow, uDeep * (1.0 + 0.35 * s.tint), smoothstep(4.0, 70.0, s.depth)) * (1.0 - through.g);
-    return SeaLook(n, nv, f, pow(max(s.unseen, pow(uOcean.z, 4.0)), 0.25), water, through);
+    return SeaLook(n, nv, f, pow(max(s.unseen, pow(uOcean.z, 4.0)), 0.25), water, s.sunken > 0.0 ? exp(-clearness() * (s.path * 1.5 + s.sunken * 2.5)) * 0.62 : through);   // light has had to get down to a hull, too
 }
 // Light of the current sun: into the water, through the crests, and thrown back by the surface.
 vec3 sunOnWater(SeaPoint s, SeaLook k, vec3 sun) {
@@ -73,15 +74,22 @@ vec3 sunOnWater(SeaPoint s, SeaLook k, vec3 sun) {
 }
 // Whitecaps: the share of the sea that is white in a wind (Monahan 1980), and where the water is pushed together most.
 float whitecaps(Swell w, float wind) {
-    float share = min(0.25, 3.84e-6 * pow(max(wind, 0.1), 3.41) * 1.6) * uWater.y; if (share < 1e-6) return 0.0;
-    float all = uSeaSeen[0].x + uSeaSeen[0].y + uSeaSeen[0].z, a = -log(share), over = 1.42 * sqrt(max(0.0, a)) - 0.55;   // so many standard deviations above the mean
-    if (uWater.w == 0.0 || uSeaNow.y <= 0.0 || all < 1e-7) return share; float left = max(0.02 * all, all - min(all, w.seen)), x = (w.crest - over * sqrt(all)) / sqrt(left); return 1.0 / (1.0 + exp(-1.7 * clamp(x, -30.0, 30.0)));
+    float share = min(0.25, 3.84e-6 * pow(max(wind, 0.1), 3.41) * 2.0) * uWater.y; if (share < 1e-6) return 0.0;
+    float all = uSeaSeen[0].x + uSeaSeen[0].y + uSeaSeen[0].z * CAP * CAP, a = -log(share), over = 1.42 * sqrt(max(0.0, a)) - 0.75;   // so many standard deviations above the mean
+    if (uWater.w == 0.0 || uSeaNow.y <= 0.0 || all < 1e-7) return share; float left = max(0.0, all - w.capped), x = (w.crest - over * sqrt(all)) / sqrt(left + 0.10 * all); return 1.0 / (1.0 + exp(-1.7 * clamp(x, -30.0, 30.0)));
 }
 // Mean square slope of the whole sea in a wind (Cox and Munk 1954).
 float slopes(float wind) { return pow(uOcean.z, 4.0) + 0.003 + 0.00512 * wind; }
 
-// Foam is a net of bubbles where it is thin and white where it is thick. `net`: 0..1, high on its threads.
-float netted(float foam, float net, float footprint) { float seen = smoothstep(0.35, 0.03, footprint); return mix(foam, smoothstep(1.0 - foam, 1.35 - foam, net * 0.75 + 0.25), seen); }
+// Foam is a net of bubbles where it is thin, and white where it is thick. `lace`: 0..1, high on its threads. Too small to see, it only whitens.
+const float FOAM = 8.0;   // layer of uPatterns; a test compares it
+float netted(float foam, float lace, float footprint) { float there = smoothstep(1.05 - foam, 1.70 - foam, lace) * mix(0.55, 1.0, foam); return mix(there, foam * 0.65, smoothstep(0.10, 0.6, footprint)); }
+// `at`: where the origin of `local` lies in the smallest group's square.
+float laceAt(vec3 base[GROUPS], vec3 local, vec3 d, vec3 dx, vec3 dy) {
+    vec3 m = abs(d), e, n; int axis = m.x >= m.y && m.x >= m.z ? 0 : m.y >= m.z ? 1 : 2; seaAxes(d, axis, e, n); float per = uSeaPer.z * 2.0; vec3 at = base[2] * 2.0 + local * per; vec2 uv = vec2(dot(e, at), dot(n, at)), ux = vec2(dot(e, dx), dot(n, dx)) * per, uy = vec2(dot(e, dy), dot(n, dy)) * per;
+    // Meshes as wide as an arm, a hand and a finger. Only together do they look like bubbles and not like scraps of paper.
+    const mat2 turn = mat2(2.0, 1.0, -1.0, 2.0), third = mat2(6.0, 5.0, -5.0, 6.0); return textureGrad(uPatterns, vec3(uv, FOAM), ux, uy).a * 0.50 + textureGrad(uPatterns, vec3(turn * uv + 0.3, FOAM), turn * ux, turn * uy).a * 0.38 + textureGrad(uPatterns, vec3(third * uv + 0.7, FOAM), third * ux, third * uy).a * 0.32;
+}
 
 vec3 seaColor(SeaPoint s, Bright one, Bright two, vec3 ambient, vec3 sky, float altitude, out SeaLook k) {
     k = lookOf(s); vec3 mirror = reflect(-s.view, k.n); float low = dot(mirror, s.up); mirror = normalize(mirror + s.up * max(0.0, 0.03 - low));
@@ -91,5 +99,5 @@ vec3 seaColor(SeaPoint s, Bright one, Bright two, vec3 ambient, vec3 sky, float 
     turnTo(1); color += sunOnWater(s, k, two.sun); light += two.sun * saturate(dot(s.up, uToSun.xyz)); turnTo(0);
 #endif
     color += k.water * moonOn(s.up, k.n) + uMoonLight.rgb * smoothstep(0.0, 0.1, dot(s.up, uMoon.xyz)) * min(vec3(12.0), specular(k.n, s.view, uMoon.xyz, vec3(0.02), max(k.rough, 0.13)));
-    return mix(color, vec3(0.72, 0.76, 0.78) * (light + moonOn(s.up, s.up)), s.foam);
+    return mix(color, vec3(0.72, 0.76, 0.78) * (0.72 + 0.28 * s.foam) * (light + moonOn(s.up, s.up)), s.foam);
 }

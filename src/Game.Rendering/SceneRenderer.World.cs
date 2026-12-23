@@ -45,9 +45,9 @@ public sealed partial class SceneRenderer
         _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); volume.GenerateMipmaps(); return volume;
     }
 
-    /// <summary>Side of a repeating ground pattern in texels, and how many there are: soil, craters, then every <see cref="GroundPattern"/>.</summary>
+    /// <summary>Side of a repeating ground pattern in texels, and how many there are: soil, craters, then every <see cref="GroundPattern"/>, and foam on water.</summary>
     internal const int PatternTexels = 512;
-    internal static readonly int PatternLayers = 2 + Enum.GetValues<GroundPattern>().Length;
+    internal static readonly int PatternLayers = 3 + Enum.GetValues<GroundPattern>().Length;
     private GpuTexture GroundPatterns()
     {
         var patterns = new GpuTexture(_gl, TextureTarget.Texture2DArray, SizedInternalFormat.Rgba8, PatternTexels, PatternTexels, PatternLayers, 10, repeat: true);
