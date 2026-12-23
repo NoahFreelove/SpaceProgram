@@ -55,7 +55,7 @@ internal sealed partial class FlightEffects
             // Around a hull that lies down the crown is as long as the hull.
             double a = Math.PI * 2 * (i + _pool.Next()) / count; Vec3d out_ = side * Math.Cos(a) + other * Math.Sin(a), end = length > .01 ? lying * Math.Clamp(Vec3d.Dot(out_, lying) / length * 1.6 + _pool.Range(-.35f, .35f), -1, 1) : Vec3d.Zero;
             Vec3d from = up * (sea + .05) + end + out_ * (radius * _pool.Range(.85f, 1.15f)); float rise = fast * _pool.Range(.25f, 1) * _pool.Range(.7f, 1), wide = fast * _pool.Range(.18f, .5f), life = (float)Math.Min(2.1 * rise / pull + .25, 9), thick = _pool.Range(.6f, 1);
-            _pool.Add(new() { Position = from, Velocity = out_ * wide + up * rise, Wind = Wind(place, 0) * .5, Drag = air ? .22f : 0, Lift = -(float)pull, Turbulence = .5f, Floor = sea, Start = new(white, thick), End = new(white * .95f, .12f), Life = life, StartSize = .12f * size + .05f, EndSize = (.34f + .12f * force) * size + .15f, Rotation = _pool.Next() * 40, FadeIn = .02f, Shape = SpriteShape.Spray });
+            _pool.Add(new() { Position = from, Velocity = out_ * wide + up * rise, Wind = Wind(place, 0) * .5, Drag = air ? .22f + .05f * force : 0, Lift = -(float)pull, Turbulence = .5f, Floor = sea, Start = new(white, thick), End = new(white * .95f, .04f), Life = life, StartSize = .12f * size + .05f, EndSize = (.40f + .05f * force) * size + .15f, Rotation = _pool.Next() * 40, FadeIn = .02f, Shape = SpriteShape.Spray });
             // Single drops, which glint.
             if (i % 2 == 0) _pool.Add(new() { Position = from, Velocity = out_ * (wide * 1.5) + up * (rise * 1.15), Drag = air ? .12f : 0, Lift = -(float)pull, Floor = sea - .3, Start = new(white * .30f, .8f), End = new(white * .16f, .4f), Life = life * 1.1f, StartSize = .018f + .006f * size, EndSize = .012f, Streak = .03f });
             if (air && i % 6 == 0) _pool.Add(new() { Position = from + up * (.2 * size), Velocity = out_ * (_pool.Range(1, 3) * MathF.Sqrt(force)) + up * _pool.Range(.5f, 2.2f), Wind = Wind(place, 0) * .8, Drag = .9f, Lift = .05f, Turbulence = .8f, Floor = sea, Start = new(white, .08f), End = new(white, .01f), Life = _pool.Range(3, 7), StartSize = .5f * size, EndSize = size * _pool.Range(1.6f, 3), Rotation = _pool.Next() * 40, FadeIn = .12f, Shape = SpriteShape.Smoke });
@@ -106,9 +106,9 @@ internal sealed partial class FlightEffects
     /// <summary>An engine blowing on water: it presses a hollow into it, tears spray off the edge and drives waves outwards.</summary>
     private void Wash(FlightSession session, in Vec3d below, double height, float strength, float scale, double dt)
     {
-        double sea = WaterLine(session, below); Vec3d hit = below * sea, side = Side(below), other = Vec3d.Cross(below, side); float size = scale * (1.3f + 1.7f * strength + .05f * (float)Math.Max(0, height)); bool air = _body!.Atmosphere is not null; Vector3 white = SprayColor();
+        strength = MathF.Sqrt(strength); double sea = WaterLine(session, below); Vec3d hit = below * sea, side = Side(below), other = Vec3d.Cross(below, side); float size = scale * (1.3f + 1.7f * strength + .05f * (float)Math.Max(0, height)); bool air = _body!.Atmosphere is not null; Vector3 white = SprayColor();
         if (_wash.Level <= 0) _washLeft = below * SeaRadius; _wash.Place = below * SeaRadius; _wash.Level += (Math.Max(strength, .25f) - _wash.Level) * (float)(1 - Math.Exp(-dt * 4)); _wash.Size += (size - _wash.Size) * (float)(1 - Math.Exp(-dt * 3)); _washSeen = _time;
-        for (_wash.Carry += (float)(dt * 150 * strength); _wash.Carry >= 1; _wash.Carry--)
+        for (_wash.Carry += (float)(dt * 170 * strength); _wash.Carry >= 1; _wash.Carry--)
         {
             double a = _pool.Next() * Math.PI * 2; Vec3d out_ = side * Math.Cos(a) + other * Math.Sin(a); float speed = _pool.Range(9, 26) * MathF.Sqrt(scale) * (.4f + .6f * strength);
             _pool.Add(new() { Position = hit + out_ * (size * _pool.Range(.5f, .9f)) + below * .1, Velocity = out_ * speed + below * _pool.Range(1, 6.5f), Wind = Wind(hit, 0), Drag = air ? 1.1f : 0, Lift = -(float)Pull * .45f, Turbulence = 1.4f, Floor = sea + .05, Start = new(white, .9f * strength), End = new(white, .08f), Life = _pool.Range(1, 2.6f), StartSize = .4f * scale, EndSize = _pool.Range(1.6f, 3.2f) * scale, Rotation = _pool.Next() * 40, FadeIn = .04f, Shape = SpriteShape.Spray });
@@ -141,6 +141,6 @@ internal sealed partial class FlightEffects
         }
         if (_wash.Level <= 0) return; float level = _wash.Level, size = _wash.Size;
         for (int k = 0; k < 2; k++)
-        { float part = (float)((now * 1.1 + k * .5) % 1); renderer.AddSeaMark(new(centre + orientation.Rotate(_wash.Place), size * 1.5f, k == 0 ? .95f * Math.Min(1, level * 1.6f) : 0, size * (1 + 2.2f * part), .30f * level * 4 * part * (1 - part), .25f * size + .2f)); }
+        { float part = (float)((now * 1.1 + k * .5) % 1); renderer.AddSeaMark(new(centre + orientation.Rotate(_wash.Place), size * 1.5f, k == 0 ? Math.Min(1, .35f + level) : 0, size * (1 + 2.2f * part), .30f * level * 4 * part * (1 - part), .25f * size + .2f)); }
     }
 }

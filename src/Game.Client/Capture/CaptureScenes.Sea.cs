@@ -48,7 +48,7 @@ internal static partial class CaptureScenes
         }
         return new(s, Visiting(s, new("swimmer", "Swimmer", parts), body, latitude, best, 0, height));
     }
-    private static readonly DesignPart[] Hopper = [new("pod", "command-S"), new("t", "tank-S-medium", "pod"), new("e", "starter-S", "t")];
+    private static readonly DesignPart[] Hopper = [new("pod", "command-S"), new("t", "tank-S", "pod"), new("e", "starter-S", "t")];
     /// <summary>Keeps a craft at a height over the water on throttle alone.</summary>
     private static void Hover(FlightSession flight, double height)
     {
