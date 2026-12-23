@@ -327,7 +327,7 @@ public sealed partial class Campaign
         return null;
     }
     internal void Changed() => _available = null;
-    private void Notice(CampaignNotice n) => Noticed?.Invoke(n);
+    private void Notice(CampaignNotice n) { TellScripts(n); Noticed?.Invoke(n); }
 
     // ---- time and money -------------------------------------------------
 

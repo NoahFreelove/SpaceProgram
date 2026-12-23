@@ -1,0 +1,6 @@
+{
+  "id": "burn",
+  "name": "Carry out the burn",
+  "description": "Flies the next burn on the map.",
+  "may": ["Fly"]
+}

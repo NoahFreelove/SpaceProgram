@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Game.Core.Content;
+using Game.Core.Scripts;
 using Game.Core.Flight;
 using Game.Core.World;
 
@@ -57,6 +58,7 @@ public static class ContentValidation
         internal readonly List<ContentIssue> Found = [];
         private readonly HashSet<string> _missionIds = content.Entries("missions").Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         private readonly HashSet<string> _setFlags = new(StringComparer.Ordinal);
+        private HashSet<string> _scripted = [];
         private readonly HashSet<string> _dates = new(StringComparer.Ordinal);
         private readonly HashSet<string> _eventBodies = new(StringComparer.OrdinalIgnoreCase), _events = new(StringComparer.Ordinal);
         private static readonly HashSet<string> Statistics = new(StringComparer.Ordinal)
@@ -71,7 +73,7 @@ public static class ContentValidation
         internal void All()
         {
             foreach (var set in content.All<WorldEventSet>("events")) { CollectNames(JsonSerializer.SerializeToElement(set.Events)); foreach (var e in set.Events) if ((string?)e?["id"] is { } name) _events.Add(name); }
-            foreach (string e in _events) _setFlags.Add("seen." + e);
+            foreach (string e in _events) _setFlags.Add("seen." + e); var notes = ScriptLibrary.Notes(content); _setFlags.UnionWith(notes.Names); _scripted = notes.Beginnings;
             foreach (var action in campaign.Missions.Values.Select(m => m.Json).Concat(campaign.Templates.Values).SelectMany(Actions)) if (action.Type == "setFlag") _setFlags.Add(action.Name!); else if (action.Type == "markDate") _dates.Add(action.Id!);
             CheckEvents(); CheckMissions(); CheckTech(); CheckDialogue(); CheckTexts(); CheckOthers();
         }
@@ -170,7 +172,7 @@ public static class ContentValidation
                 if (q.StartsWith(Condition.Until, StringComparison.Ordinal)) { if (!_dates.Contains(q[Condition.Until.Length..])) Report(category, id, Missing("date", q[Condition.Until.Length..], _dates)); }
                 else if (!Condition.Quantities.Contains(q) && !Statistics.Contains(q)) Report(category, id, Missing("quantity", q, Condition.Quantities.Concat(Statistics)));
             foreach (string f in when.Flags?.Keys ?? Enumerable.Empty<string>())
-                if (!_setFlags.Contains(f) && !((f.StartsWith("lost.", StringComparison.Ordinal) || f.StartsWith("found.", StringComparison.Ordinal)) && KnownBody(f[(f.IndexOf('.') + 1)..]))) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
+                if (!_setFlags.Contains(f) && !((f.StartsWith("lost.", StringComparison.Ordinal) || f.StartsWith("found.", StringComparison.Ordinal)) && KnownBody(f[(f.IndexOf('.') + 1)..])) && !_scripted.Any(s => f.StartsWith(s, StringComparison.Ordinal))) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
             if (when.Aboard is { } person && !campaign.Crew.ContainsKey(person)) Report(category, id, Missing("crew member", person, campaign.Crew.Keys));
             if (when.Subject is not { } subject || trigger is null) return;
             IEnumerable<string>? known = trigger switch

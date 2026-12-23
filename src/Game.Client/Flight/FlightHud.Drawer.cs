@@ -8,7 +8,7 @@ using ImGuiNET;
 
 namespace Game.Client.Flight;
 
-internal enum Drawer { None, Parts, Craft, Log, Programme }
+internal enum Drawer { None, Parts, Craft, Log, Computer, Programme }
 
 /// <summary>A tab a campaign adds to the drawer. <paramref name="Draw"/> gets the width to use and leaves the cursor below what it drew.</summary>
 internal sealed record DrawerPage(string Title, Func<float> Height, Action<Canvas, float> Draw);
@@ -17,9 +17,9 @@ internal sealed record DrawerPage(string Title, Func<float> Height, Action<Canva
 internal sealed partial class FlightHud
 {
     private const float DrawerWidth = 292, DrawerNeeds = 260;
-    private static readonly string[] DrawerTabs = ["Parts", "Craft", "Log"];
+    private static readonly string[] DrawerTabs = ["Parts", "Craft", "Log", "Computer"];
     private Drawer _drawer;
-    /// <summary>Fourth tab, for flights that belong to a campaign.</summary>
+    /// <summary>One more tab, for flights that belong to a campaign.</summary>
     internal DrawerPage? Programme { get; set; }
     /// <summary>Instruments that would find something new if they were used here and now.</summary>
     internal int Readings { get; set; }
@@ -30,15 +30,19 @@ internal sealed partial class FlightHud
     /// <summary>With a pad: the next thing in focus is the first one in the drawer.</summary>
     internal bool LeadsToDrawer { get; set; }
     internal void CloseDrawer() => _drawer = Drawer.None;
-    internal void ToggleDrawer(Drawer tab) => _drawer = _drawer == tab ? Drawer.None : tab;
+    internal void ToggleDrawer(Drawer tab) { _drawer = _drawer == tab ? Drawer.None : tab; _own = null; }
 
     private void DrawDrawer(FlightSession session, FlightTelemetry t, Vector2 min, float bottom)
     {
         if (_drawer == Drawer.None) return;
         float height = Math.Clamp(DrawerContent(session), 120, bottom - min.Y); var canvas = Kit.BeginPanel("drawer", min, new(DrawerWidth, height));
-        ImGui.SetCursorScreenPos(min + new Vector2(10, 9)); _drawer = (Drawer)(1 + Kit.Segmented("tabs", Programme is null ? DrawerTabs : [.. DrawerTabs, Programme.Title], (int)_drawer - 1, DrawerWidth - 50, 26, true));
-        if (Kit.Hit("close-drawer", min + new Vector2(DrawerWidth - 32, 11), new(22, 22), out _, out float glow)) _drawer = Drawer.None;
-        Icons.Draw(canvas, Icon.Close, min + new Vector2(DrawerWidth - 21, 22), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));
+        ImGui.SetCursorScreenPos(min + new Vector2(10, 9)); _drawer = (Drawer)(1 + Kit.Segmented("tabs", Programme is null ? DrawerTabs : [.. DrawerTabs, Programme.Title], (int)_drawer - 1, DrawerWidth - (Focus.On ? 20 : 50), 26, true));
+        // With a pad there is a button for going back, and the names of the pages can use the room.
+        if (!Focus.On)
+        {
+            if (Kit.Hit("close-drawer", min + new Vector2(DrawerWidth - 32, 11), new(22, 22), out _, out float glow)) _drawer = Drawer.None;
+            Icons.Draw(canvas, Icon.Close, min + new Vector2(DrawerWidth - 21, 22), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));
+        }
         ImGui.SetCursorScreenPos(min + new Vector2(8, 44)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
         ImGui.BeginChild("list", new(DrawerWidth - 12, height - 52)); var list = Canvas.Window; Focus.Region(); int first = Focus.Mark();
@@ -47,6 +51,7 @@ internal sealed partial class FlightHud
             case Drawer.Parts: ListParts(list, session); break;
             case Drawer.Craft: ListCraft(list, session, t); break;
             case Drawer.Log: ListLog(list, session); break;
+            case Drawer.Computer: ListPrograms(list, session); break;
             case Drawer.Programme: Programme?.Draw(list, DrawerWidth - 20); break;
         }
         if (LeadsToDrawer) LeadsToDrawer = !Focus.Enter(first);
@@ -56,7 +61,7 @@ internal sealed partial class FlightHud
     private float DrawerContent(FlightSession session) => 56 + _drawer switch
     {
         Drawer.Parts => session.Active.Loadout.Parts.Count(p => Operable(p.Definition)) * 30,
-        Drawer.Craft => 44 + session.Flyable.Count * 62 + 36, Drawer.Log => 44 + Math.Max(1, session.History.Log.Count + _notes.Count) * 38, Drawer.Programme => Programme?.Height() ?? 0, _ => 0,
+        Drawer.Craft => 44 + session.Flyable.Count * 62 + 36, Drawer.Log => 44 + Math.Max(1, session.History.Log.Count + _notes.Count) * 38, Drawer.Computer => _computerUsed, Drawer.Programme => Programme?.Height() ?? 0, _ => 0,
     };
 
     // ---- parts ----------------------------------------------------------

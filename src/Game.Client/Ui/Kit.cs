@@ -213,16 +213,18 @@ internal static class Kit
     /// <param name="tabs">They are pages, which the shoulder buttons of a pad turn.</param>
     internal static int Segmented(string id, IReadOnlyList<string> options, int selected, float width, float height = 30, bool tabs = false)
     {
-        var at = ImGui.GetCursorScreenPos(); var canvas = Canvas.Window; float side = tabs && Focus.On ? 27 : 0, cell = (width - side * 2) / options.Count; ImGui.PushID(id);
+        var at = ImGui.GetCursorScreenPos(); var canvas = Canvas.Window; float side = tabs && Focus.On ? 27 : 0, room = width - side * 2, cell = room / options.Count, x = side; ImGui.PushID(id);
+        // Words that do not fit into equal shares get as much as they need, and a smaller hand.
+        var font = Fonts.Strong; float words = 0; bool tight = options.Any(o => Fonts.Strong.Width(o) > cell - 6); if (tight) { font = Fonts.Small; foreach (string o in options) words += font.Width(o); }
         if (tabs && Focus.Tabs() is var by and not 0) { selected = (selected + by + options.Count) % options.Count; Sound?.Invoke(UiSound.Click); }
         canvas.Fill(at, at + new Vector2(width, height), Theme.Color(new Vector4(.045f, .068f, .105f, .95f)), 4);
         for (int i = 0; i < options.Count; i++)
         {
-            var min = at + new Vector2(side + cell * i, 0); if (Hit(options[i], min, new(cell, height), out _, out float glow, minor: tabs || i != selected)) selected = i;
+            if (tight) cell = font.Width(options[i]) + (room - words) / options.Count; var min = at + new Vector2(x, 0); x += cell; if (Hit(options[i], min, new(cell, height), out _, out float glow, minor: tabs || i != selected)) selected = i;
             float on = Ease(ImGui.GetItemID() ^ 0x5bd1e995, i == selected);
             if (on > 0 || glow > 0) canvas.Fill(min + new Vector2(2, 2), min + new Vector2(cell - 2, height - 2), Theme.Color(Theme.Mix(new(.15f, .21f, .29f, glow), new(.2f, .27f, .36f, 1), on)), 3);
             if (on > 0) canvas.Fill(min + new Vector2(cell / 2 - 10 * on, height - 4), min + new Vector2(cell / 2 + 10 * on, height - 2), Theme.Color(Theme.Accent, on));
-            canvas.Text(Fonts.Strong, min + new Vector2(cell / 2, height / 2), options[i], Theme.Color(Theme.Mix(Theme.Dim, Theme.Text, Math.Max(on, glow))), new(.5f, .5f));
+            canvas.Text(font, min + new Vector2(cell / 2, height / 2), options[i], Theme.Color(Theme.Mix(Theme.Dim, Theme.Text, Math.Max(on, glow))), new(.5f, .5f));
         }
         if (tabs && Focus.On)
         {

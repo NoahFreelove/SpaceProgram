@@ -120,7 +120,7 @@ internal sealed record MusicDefinition
                     if (!Scale.IsRest(token, out _) && phrase is not null && phrase(token) is null)
                         throw new InvalidDataException($"Unknown phrase '{token}'.");
                 }
-                else if (token != "." && Scale.Degree(token).Step < 1) throw new InvalidDataException($"Bad chord tone '{token}'.");
+                else if (token == "." && part.Play != PartPlay.Pattern || token != "." && Scale.Degree(token).Step < 1) throw new InvalidDataException($"Bad chord tone '{token}'.");
             Range("stretch", part.Stretch, .05, 32); Range("steps", part.Steps, .05, 32); Range("length", part.Length, .01, 32);
             Range("octave", part.Octave, -8, 8); Range("gainDb", part.GainDb, -200, 24); Range("sendDb", part.SendDb, -200, 24);
             Range("brightness", part.Brightness, 0, 1); Range("humanize", part.Humanize, 0, 1); Range("chance", part.Chance, 0, 1);

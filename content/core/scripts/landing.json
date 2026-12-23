@@ -1,0 +1,6 @@
+{
+  "id": "landing",
+  "name": "Landing without air",
+  "description": "From a low orbit to the ground.",
+  "may": ["Fly"]
+}

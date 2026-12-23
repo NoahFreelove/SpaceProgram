@@ -1,0 +1,221 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json.Serialization;
+using Engine.Core;
+using Game.Core.Campaigns;
+using Game.Core.Flight;
+using Game.Scripting;
+
+namespace Game.Core.Scripts;
+
+public enum ScriptNewsKind
+{
+    /// <summary>It flies the craft from now on.</summary>
+    TookControls,
+    /// <summary>The pilot has put a hand on the controls, and has them.</summary>
+    HandedOver,
+    Finished, Failed
+}
+/// <summary>Something about a script that whoever sits at the controls should be told.</summary>
+public sealed record ScriptNews(ScriptNewsKind Kind, RunningScript Script);
+
+/// <summary>A script in a save. What has been written by the player is in there with it, so a flight goes on the same after the file was changed.</summary>
+internal sealed record ScriptSave(string Id, string? Pack, string Name, string? Craft, ScriptState State, byte[]? Machine, long[]? Turns, string[] Lines, string? Problem, string? Details,
+    bool IsOffControls, Grip? Had, long SpeaksUntil, SortedDictionary<string, string>? Texts);
+/// <param name="Pilot">Which of them has the controls.</param>
+internal sealed record ComputerSave(ScriptSave[] Scripts, int? Pilot, Grip? Grip, string Active, ScriptEvent[]? Events);
+
+/// <summary>Runs scripts beside a flight: the programs that the player has started on the computer of the craft, and those of mods that watch every flight.</summary>
+/// <remarks>
+/// Scripts live in ticks. They have their turns between two ticks of the world, at any warp, and a coast is cut short so that a wait ends at its very
+/// tick. What they take is counted in instructions and never measured with a clock, so that a flight is the same on every computer:
+/// <list type="bullet">
+/// <item>A wait takes at least <see cref="ShortestWait"/> ticks. Ten turns a second are plenty for flying, with a stability system that works every tick.</item>
+/// <item>All scripts together get <see cref="Instructions"/> in one turn. Who needs more goes on in the next tick at the same instruction.</item>
+/// <item>One script gets at most <see cref="TurnsPerStep"/> turns in one step of the game, however fast time runs, and all of them together
+/// <see cref="StopsPerStep"/>. A step at 10x is ten ticks long, so nothing changes while flying; at 1,000x a script that always wants to be asked is asked every two seconds.
+/// Whoever waits for longer than that is still woken at the right tick.</item>
+/// </list>
+/// A step has 20 ms. Measured on a desktop computer of 2021, scripts that never rest take 0.5 ms of it at the most, at 10x and above, and 0.05 ms at 1x;
+/// one that flies a craft takes a hundredth of a millisecond at 1x and 0.3 ms at 1,000x. A computer four times as slow still has nine tenths of the step for the world.
+/// </remarks>
+public sealed partial class FlightComputer
+{
+    internal const long ShortestWait = 5, Instructions = 4000, TurnsPerStep = 10, StopsPerStep = 40; internal const double LongestWait = 1e10;
+    private const int MostPrograms = 8; private const double MostToSay = 60;
+    internal static readonly ScriptLimits Limits = new() { Memory = 2 << 20, TextLength = 64 << 10, Coroutines = 64, SourceLength = 256 << 10 };
+
+    private readonly List<RunningScript> _scripts = []; private readonly List<ScriptEvent> _events = []; private Grip? _grip; private string _active; private bool _isLookedFor;
+
+    internal FlightSession Session { get; }
+    internal IScriptCareer? Career { get; set; }
+    /// <summary>All there are, also those that are over and those of other craft.</summary>
+    public IReadOnlyList<RunningScript> Scripts => _scripts;
+    /// <summary>The ones that concern the craft being flown: its own programs, and those of mods.</summary>
+    public IEnumerable<RunningScript> Here => _scripts.Where(s => s.Craft is null || s.Craft == Session.Active.VesselName);
+    /// <summary>Who flies the craft, if it is a script.</summary>
+    public RunningScript? Pilot { get; private set; }
+    /// <summary>Where a script holds the stick: pitch, roll and yaw.</summary>
+    internal Vec3d Stick { get; set; }
+
+    /// <summary>Raised between two ticks.</summary>
+    public event Action<ScriptNews>? Told;
+    /// <summary>Somebody speaks, outside of a career: who, and what.</summary>
+    public event Action<string, string>? Spoke;
+
+    internal FlightComputer(FlightSession session) { Session = session; _active = session.Active.VesselName; }
+
+    private long Now => Session.Clock.TickCount;
+    private bool CanRun(RunningScript s) => s.Machine is not null && s.State == ScriptState.Running && (s.Craft is null || s.Craft == Session.Active.VesselName && Session.Answers);
+
+    // ---- by hand
+
+    /// <summary>Starts a program on the computer of the craft being flown. One that is running already begins again from the top.
+    /// If its text is no program, it is listed as failed, and says why.</summary>
+    public RunningScript Start(ScriptProgram program) => Start(program, Session.Active.VesselName);
+    private RunningScript Start(ScriptProgram program, string? craft)
+    {
+        foreach (var same in _scripts.Where(s => s.Program.Id == program.Id && s.Program.Pack == program.Pack && s.Craft == craft).ToArray()) { Stop(same); _scripts.Remove(same); }
+        // The texts are read once. What the player does to the file afterwards is for the next start.
+        var texts = new Dictionary<string, string?>(StringComparer.Ordinal); var read = program.Read;
+        var script = new RunningScript(this, program with { Read = file => texts.TryGetValue(file, out string? known) ? known : texts[file] = read(file) }, craft) { Texts = texts }; _scripts.Add(script);
+        if (craft is not null && _scripts.Count(s => s.Craft == craft && s.Machine is not null) >= MostPrograms) { Fail(script, $"{MostPrograms} programs are running already"); return script; }
+        try { script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script.Program)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
+        return script;
+    }
+    /// <summary>One of a mod that watches every flight, from the top.</summary>
+    public void StartAgain(RunningScript script) { if (script.Craft is null && ScriptLibrary.Find(Session.Content, script.Program.Pack!, script.Program.Id) is { } program) Start(program, null); }
+    public void Stop(RunningScript script)
+    {
+        if (script.Machine is null) return; if (Pilot == script) Release(); script.End(ScriptState.Stopped);
+    }
+    /// <summary>Takes one that is over off the list.</summary>
+    public void Dismiss(RunningScript script) { if (script.Machine is null && script.State != ScriptState.Away) _scripts.Remove(script); }
+    /// <summary>The pilot gives the controls back, and it goes on where it was, with the throttle and the nose as it had them.</summary>
+    public void GoOn(RunningScript script)
+    {
+        if (script.Machine is null) return; script.State = ScriptState.Running; script.IsOffControls = false; var had = script.Had; script.Had = null;
+        if (had is null || Pilot is not null || !Session.Answers) return; var c = Session.Controls;
+        c.Throttle = had.Throttle; c.Sas = had.Sas; c.Frame = had.Frame; c.CoursePitch = had.CoursePitch; c.CourseHeading = had.CourseHeading; Stick = new(had.Pitch, had.Roll, had.Yaw); Pilot = script; Look();
+    }
+    /// <summary>Nobody has been at the controls for a while, or they are those of another craft now. Programs of crafts wait for somebody's word.</summary>
+    /// <param name="but">One whose programs run on.</param>
+    internal void Rest(string? but = null)
+    {
+        if (Pilot is { } pilot) { pilot.Had = _grip; Pilot = null; Stick = Vec3d.Zero; _grip = null; }
+        foreach (var s in _scripts) if (s is { Craft: not null, State: ScriptState.Running } && s.Craft != but) s.State = ScriptState.Aside;
+    }
+    /// <summary>A craft has another name from now on.</summary>
+    internal void Rename(string was, string now) { foreach (var s in _scripts) if (s.Craft == was) s.Craft = now; if (_active == was) _active = now; }
+
+    private long SeedOf(ScriptProgram program)
+    {
+        ulong hash = 14695981039346656037; foreach (char c in $"{program.Pack}/{program.Id}/{Session.World.Id}/{Session.Active.VesselName}/{Now}/{Career?.Seed}") hash = (hash ^ c) * 1099511628211; return (long)hash;
+    }
+    private static Func<string, string?> FindModule(ScriptProgram program) => name => { try { return program.Read(name.Replace('.', '/') + ScriptLibrary.Extension); } catch (InvalidDataException) { return null; } };
+
+    // ---- the controls
+
+    private Grip Hold() { var c = Session.Controls; return new(c.Throttle, c.Sas, c.Frame, c.CoursePitch, c.CourseHeading, Stick.X, Stick.Y, Stick.Z); }
+    private void Look() => _grip = Pilot is null ? null : Hold();
+    /// <summary>Whether somebody has touched the controls since the last tick.</summary>
+    private bool IsHandOn()
+    {
+        var c = Session.Controls; if (c.HasRotationInput || c.Translate != Vec3d.Zero) return true; if (_grip is not { } was) return false;
+        return c.Throttle != was.Throttle || c.Sas != was.Sas || c.Frame != was.Frame && c.Sas is SasMode.Prograde or SasMode.Retrograde;
+    }
+    private void HandOver()
+    {
+        var script = Pilot!; script.Had = _grip; script.IsOffControls = true; if (script.Craft is not null) script.State = ScriptState.Aside; Release(); Told?.Invoke(new(ScriptNewsKind.HandedOver, script));
+    }
+    /// <summary>Lets go of everything. The throttle and the nose stay as they are.</summary>
+    private void Release() { Pilot = null; Stick = Vec3d.Zero; _grip = null; if (Session.Controls.Sas == SasMode.Course) Session.Controls.Sas = SasMode.Hold; }
+    internal void LetGo(RunningScript script) { if (Pilot == script) Release(); }
+
+    /// <summary>Gives a script the controls if they are free. Otherwise says why not, and writes it down for whoever wonders why nothing happens.</summary>
+    internal string? TakeControls(RunningScript script)
+    {
+        string? why = !Session.Answers ? "the craft does not answer" : script.IsOffControls ? "the pilot has the controls" : Pilot is { } other && other != script ? $"{other.Program.Name} has the controls" : null;
+        if (why is not null) { string line = $"No controls: {why}"; if (script.Lines.LastOrDefault() != line) script.Print(line); return why; }
+        if (Pilot is null) { Pilot = script; Told?.Invoke(new(ScriptNewsKind.TookControls, script)); } return null;
+    }
+
+    // ---- what happens
+
+    internal void Hear(FlightEvent e, bool isOther) { if (!isOther && GameInterface.EventNames.TryGetValue(e.Kind, out string? name)) Hear(name, e.Subject, e.Message, e.Magnitude); }
+    internal void Hear(string name, string subject, string text, double amount) { if (_scripts.Exists(s => Listens(s) && s.Hears(name))) _events.Add(new(name, Session.MissionSeconds, subject, text, amount, Session.Vessel.Parent.Name)); }
+    private bool Listens(RunningScript s) => s.Machine is not null && (s.Craft is null || s.Craft == Session.Active.VesselName);
+
+    /// <returns>Seconds until this has been said, or null if the script talks too much.</returns>
+    internal double? Say(RunningScript script, string who, string text)
+    {
+        if (who.Length == 0 || text.Length == 0) return 0; long begins = Math.Max(Now, script.SpeaksUntil); if ((begins - Now) * FlightSession.TickSeconds > MostToSay) return null;
+        script.SpeaksUntil = begins + (long)Math.Ceiling(Campaign.ReadingSeconds(text) / FlightSession.TickSeconds); if (Career is { } career) career.Say(who, text); else Spoke?.Invoke(who, text);
+        return (script.SpeaksUntil - Now) * FlightSession.TickSeconds;
+    }
+
+    // ---- turns
+
+    internal long WakeAfter(double seconds) => Now + Math.Max(ShortestWait, (long)Math.Ceiling(seconds / FlightSession.TickSeconds - 1e-6));
+    /// <summary>Ticks between two turns of one script at a warp.</summary>
+    private static long Gap(long warp) => Math.Max(1, warp / TurnsPerStep);
+    internal bool IsIdle => _scripts.Count == 0;
+    /// <summary>The next tick at which somebody wants a turn.</summary>
+    internal long Next(long warp)
+    {
+        if (_events.Count > 0) return Now + 1; long next = long.MaxValue, gap = Gap(warp);
+        foreach (var s in _scripts) if (CanRun(s)) foreach (var job in s.Jobs) next = Math.Min(next, job.Due(gap)); return Math.Max(next, Now + 1);
+    }
+
+    private bool IsDue(long now, long gap)
+    {
+        if (_events.Count > 0) return true; foreach (var s in _scripts) if (CanRun(s)) foreach (var job in s.Jobs) if (job.Due(gap) <= now) return true; return false;
+    }
+
+    /// <summary>Before each step of the game: whether a hand is on the controls, and whether this is still the same craft.</summary>
+    internal void Begin()
+    {
+        if (!_isLookedFor) { _isLookedFor = true; foreach (var p in ScriptLibrary.Always(Session.Content)) if (!_scripts.Exists(s => s.Program.Pack == p.Pack && s.Program.Id == p.Id)) Start(p, null); }
+        if (_scripts.Count == 0) return; string active = Session.Active.VesselName;
+        if (_active != active) { Rest(active); _active = active; }
+        if (Session.Active.Condition == HullCondition.Destroyed) foreach (var s in _scripts) if (s.Craft == active && s.Machine is not null) { Stop(s); s.Problem = "The craft was lost"; }
+        if (Pilot is not null && IsHandOn()) HandOver();
+    }
+    /// <summary>After each step of the game.</summary>
+    internal void End() => Look();
+
+    /// <summary>Lets everybody have a turn whose time has come. The world stands still meanwhile, at the end of a tick.</summary>
+    internal void Turn(long warp)
+    {
+        long now = Now, gap = Gap(warp); if (!IsDue(now, gap)) return;
+        if (_events.Count > 0) { var heard = _events.ToArray(); _events.Clear(); foreach (var s in _scripts) if (Listens(s)) foreach (var e in heard) if (s.Hears(e.Name)) s.Hear(e); }
+        var due = _scripts.Where(s => CanRun(s) && s.Jobs.Exists(j => j.Due(gap) <= now)).ToArray(); if (due.Length == 0) return;
+        var moment = Session.LookAtInstruments(); long left = Instructions;
+        for (int i = 0; i < due.Length; i++) left -= Run(due[i], moment, left / (due.Length - i), now, gap);
+    }
+
+    private long Run(RunningScript script, GameInterface.Moment moment, long share, long now, long gap)
+    {
+        GameInterface.Show(moment, script.Machine!); long used = 0; var jobs = script.Jobs.Where(j => j.Due(gap) <= now).ToArray();
+        for (int i = 0; i < jobs.Length && CanRun(script); i++)
+        {
+            var task = jobs[i].Task; if (task.Status == ScriptStatus.Waiting) { if (task.WaitingFor == "wait_for") task.Answer(ScriptValue.Nil); else task.Answer(); }
+            jobs[i].Last = now; try { task.Run((share - used) / (jobs.Length - i), goesOn: true); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Console.Error.WriteLine($"Script {script.Program.Id}: {ex}"); Fail(script, "something went wrong in the game while it did what the script asked for"); return used; }
+            used += task.Used; if (task.Status == ScriptStatus.Failed) { Fail(script, task.Problem!); return used; }
+            if (task.Status == ScriptStatus.Finished && script.Machine!.Tasks.Count > 1) { script.Machine.Remove(task); script.Jobs.Remove(jobs[i]); }
+        }
+        if (script.Machine is not null && script.IsDone) { if (Pilot == script) Release(); script.End(ScriptState.Finished); if (script.Craft is not null) Told?.Invoke(new(ScriptNewsKind.Finished, script)); }
+        return used;
+    }
+
+    private void Fail(RunningScript script, ScriptProblem problem)
+    { Fail(script, problem.File is null ? problem.Message : problem.Line > 0 ? $"{problem.File}, line {problem.Line}: {problem.Message}" : $"{problem.File}: {problem.Message}"); script.Details = problem.ToString(); }
+    /// <summary>The flight goes on without it.</summary>
+    private void Fail(RunningScript script, string problem)
+    {
+        if (Pilot == script) Release(); script.End(ScriptState.Failed); script.Problem = script.Details = problem; Told?.Invoke(new(ScriptNewsKind.Failed, script));
+    }
+}
