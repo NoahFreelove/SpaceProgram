@@ -50,7 +50,7 @@ public sealed partial class BodyStateController
     /// <summary>No world spins faster than this part of the speed at which its equator would come off.</summary>
     private const double FastestSpin = .5;
 
-    internal sealed record CollisionPlan(WorldCollision Record, List<(Vessel, string)> OnTheGround, CelestialBody[]? Parting, double PartingSeconds, (CelestialBody Body, OrbitalElements Orbit)[] Before);
+    internal sealed record CollisionPlan(WorldCollision Record, List<(Vessel, string)> OnTheGround, CelestialBody[]? Parting, double PartingSeconds, (CelestialBody Body, OrbitalElements Orbit)[] Before, List<(CelestialBody Body, QuatD Turn)> Turned);
 
     /// <summary>Works out what a contact does, and stages all of it. Nothing is changed yet.</summary>
     internal CollisionPlan StageCollision(BodyTransaction tx, in BodyImpactEventArgs hit, ulong seed, int pieces)
@@ -118,10 +118,13 @@ public sealed partial class BodyStateController
 
         var standing = _vessels.Vessels.Where(v => v.Mode == VesselMode.Landed && (ReferenceEquals(v.Parent, large) || ReferenceEquals(v.Parent, small))).Select(v => (v, v.Parent.Name)).ToList();
         Vec3d site = Fixed(large, normal), farSite = Fixed(small, -normal); double dug = 0;
+        // Whatever turned about the middle before still does: in the ring, in the way the two part, and for the rest in how they spin. Each keeps its own and takes its part of what is over.
+        var turned = new List<(CelestialBody, QuatD)>(); double across1 = newOne ? wide : large.Radius, across2 = newTwo ? narrow : small.Radius, load = largest * across1 * across1, extra = second * across2 * across2;
+        Vec3d over = spinning + Spin(large, m1) + Spin(small, m2) - (held is null ? Vec3d.Zero : Turning(held, time)) - (second > 0 ? Vec3d.Cross(parting, leaving) * (largest * second / left) : Vec3d.Zero);
+        Vec3d Share(CelestialBody body, double mass, double part) => second > 0 ? Spin(body, mass) + (over - Spin(large, m1) - Spin(small, m2)) * (part / (load + extra)) : over;
         if (largest > 0)
         {
-            Vec3d turning = Spin(large, m1) + (second > 0 ? spinning * .1 : spinning + Spin(small, m2));
-            Stage(large, largest, wide, endOne, newOne, turning, m1 / total, seed);
+            Stage(large, largest, wide, endOne, newOne, Share(large, m1, load), seed);
             if (!newOne && large.Terrain is { } ground)
             {
                 var crater = CraterScaling.FromImpact(site, m2, speed, large.GravitationalParameter / (large.Radius * large.Radius)); double depth = Math.Min(crater.DepthMeters, .03 * large.Radius);
@@ -132,7 +135,7 @@ public sealed partial class BodyStateController
             if (held is not null) tx.SpawnDebrisFromPlan(held);
         }
         else Drop(large);
-        if (second > 0) Stage(small, second, narrow, endTwo, newTwo, Spin(small, m2) + spinning * (.1 * second / total), m2 / total, seed + 1); else Drop(small);
+        if (second > 0) Stage(small, second, narrow, endTwo, newTwo, Share(small, m2, extra), seed + 1); else Drop(small);
         if (thrown is not null) tx.SpawnDebrisFromPlan(thrown);
 
         // Two that part, and one that is left on its way down or out, go on in a window of their own until they are somewhere.
@@ -145,18 +148,29 @@ public sealed partial class BodyStateController
 
         var record = new WorldCollision(_clock.TickCount, o.Kind, large.Name, small.Name, around.Name, Numbers(site), Numbers(farSite), Numbers(normal), Numbers(motion), b, o.Energy, heat, ring, lost,
             large.Radius, small.Radius, largest > 0 ? newOne ? wide : large.Radius : 0, dug, newOne, newTwo);
-        return new(record, standing, onward, closing, onward is null ? [] : [.. onward.Select(b => (b, b.Orbit!.Value))]);
+        return new(record, standing, onward, closing, onward is null ? [] : [.. onward.Select(b => (b, b.Orbit!.Value))], turned);
 
         Vec3d Fixed(CelestialBody body, in Vec3d direction) => (body.Rotation?.ToBodyFixed(direction, time) ?? direction).Normalized();
         static Vec3d Spin(CelestialBody body, double mass) => (body.Rotation?.AngularVelocity ?? Vec3d.Zero) * (.4 * mass * body.Radius * body.Radius);
-        void Stage(CelestialBody body, double mass, double radius, in OrbitalState state, bool melted, in Vec3d turning, double share, ulong ground)
+        void Stage(CelestialBody body, double mass, double radius, in OrbitalState state, bool melted, in Vec3d turning, ulong ground)
         {
             tx.SetMass(body, mass * g); CelestialBody parent = ReferenceEquals(body.Parent, large) && !ReferenceEquals(body, large) ? large : body.Parent!;
             OrbitalState frame = ReferenceEquals(parent, large) ? endOne : parent.AbsoluteState(time); tx.SetState(body, new(state.Position - frame.Position, state.Velocity - frame.Velocity));
-            if (!melted) return;
-            Vec3d rate = turning / (.4 * mass * radius * radius); double fastest = FastestSpin * Math.Sqrt(mass * g / (radius * radius * radius)); if (rate.Length > fastest) rate *= fastest / rate.Length;
-            // The new ground starts under the old sky, so the wound stays where it was made.
-            BodyRotation? spin = rate.Length < 1e-7 ? body.Rotation : new BodyRotation(2 * Math.PI / rate.Length, body.Rotation?.AngleAt(time) % (2 * Math.PI) ?? 0, rate.Normalized(), time);
+            if (!melted) radius = body.Radius; Vec3d rate = turning / (.4 * mass * radius * radius); double fastest = FastestSpin * Math.Sqrt(mass * g / (radius * radius * radius)); if (rate.Length > fastest) rate *= fastest / rate.Length;
+            if (!melted)
+            {
+                // Ground that stays keeps its poles, and with them every place that has a name. Its days get longer or shorter.
+                if (body.Rotation is not { } kept || Vec3d.Dot(rate, kept.SpinAxis) is var pace && (Math.Abs(pace) < 1e-9 || Math.Abs(pace - 2 * Math.PI / kept.SiderealPeriodSeconds) < 1e-12)) return;
+                tx.Reshape(body, body.Shape with { Rotation = new BodyRotation(2 * Math.PI / pace, kept.AngleAt(time) % (2 * Math.PI), kept.SpinAxis, time) }); return;
+            }
+            // Its axis may point elsewhere now. The new ground starts out as nearly as it was lying as that allows, and what is left of the difference goes to whoever stands on it.
+            BodyRotation? spin = body.Rotation;
+            if (rate.Length >= 1e-9)
+            {
+                Vec3d pole = rate.Normalized(); QuatD was = body.Rotation?.OrientationAt(time) ?? QuatD.Identity, twist = was * QuatD.FromToRotation(Vec3d.UnitY, pole).Conjugate();
+                var next = new BodyRotation(2 * Math.PI / rate.Length, 2 * Math.Atan2(Vec3d.Dot(new(twist.X, twist.Y, twist.Z), pole), twist.W), pole, time); spin = next;
+                QuatD turn = next.OrientationAt(time).Conjugate() * was; turned.Add((body, turn)); if (ReferenceEquals(body, large)) site = turn.Rotate(site).Normalized(); else farSite = turn.Rotate(farSite).Normalized();
+            }
             var old = body.Terrain!.Value; double relief = .45 * old.AmplitudeMeters * Math.Min(1, radius / body.Radius); tx.Reshape(body, new(radius, spin, Cooled(old, radius, relief, unchecked((int)(ground ^ ground >> 32))), null, body.Atmosphere is null ? body.PhysicsAltitude * Math.Min(1, radius / body.Radius) : body.PhysicsAltitude, true));
         }
         bool Holding(CelestialBody body, double share)
@@ -258,9 +272,17 @@ public sealed partial class BodyStateController
         return new(new DebrisFieldSpec(around, seed, orbits.Count, mass, orbits.Min(o => o.PeriapsisRadius), orbits.Max(o => o.ApoapsisRadius), orbits.Max(o => o.Inclination), size, Math.PI * size * size, around.IsCentre), masses, orbits, mass, axis);
     }
 
+    /// <summary>How much some pieces turn about the middle of the body they go round, kg m²/s.</summary>
+    private static Vec3d Turning(DisruptionPlan plan, double time)
+    {
+        Vec3d sum = Vec3d.Zero; for (int i = 0; i < plan.ParticleOrbits.Count; i++) { var s = OrbitalMechanics.ToStateVectors(plan.ParticleOrbits[i], time); sum += Vec3d.Cross(s.Position, s.Velocity) * plan.ParticleMasses[i]; }
+        return sum;
+    }
+
     /// <summary>What is left to do once the staged collision has been committed.</summary>
     internal void FinishCollision(CollisionPlan plan)
     {
+        foreach (var (body, turn) in plan.Turned) _vessels.TurnLandedVessels(body, turn);
         _collisions.Add(plan.Record); if (_collisions.Count > MostCollisions) _collisions.RemoveAt(0);
         if (plan.Parting is { } two)
         {

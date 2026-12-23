@@ -15,11 +15,11 @@ public sealed class WorldCollisionTests(ITestOutputHelper output)
     {"name":"Sun","mu":1.17e18,"radius":2.6e8,"children":[
       {"name":"Terra","mu":3.5316e12,"radius":600000,"orbit":{"a":1.36e10,"e":0,"i":0,"raan":0,"argPe":0,"meanAnomalyAtEpoch":0,"epoch":0},"rotation":{"period":21600,"epochAngle":5.9,"epoch":0},
        "terrain":{"seed":1969,"amplitude":7500,"featureScale":0.4,"octaves":6},"seaLevel":100,"atmosphere":{"seaLevelDensity":1.225,"scaleHeight":5000,"topAltitude":70000,"composition":"N2/O2"},"children":[
-        {"name":"Luna","mu":6.5138398e10,"radius":200000,"orbit":{"a":1.2e7,"e":0.01,"i":0.05,"raan":0,"argPe":0,"meanAnomalyAtEpoch":1,"epoch":0},"terrain":{"seed":711,"amplitude":7000,"featureScale":0.4,"octaves":6}}]},
+        {"name":"Luna","mu":6.5138398e10,"radius":200000,"orbit":{"a":1.2e7,"e":0.01,"i":0.05,"raan":0,"argPe":0,"meanAnomalyAtEpoch":1,"epoch":0},"rotation":{"period":138000,"epochAngle":0,"epoch":0},"terrain":{"seed":711,"amplitude":7000,"featureScale":0.4,"octaves":6}}]},
       {"name":"Rust","mu":3.267e11,"radius":330000,"orbit":{"a":2.15e10,"e":0.062,"i":0.0279,"raan":0.84,"argPe":3.58,"meanAnomalyAtEpoch":3.456,"epoch":0},"rotation":{"period":66000,"epochAngle":0.7,"epoch":0},
        "terrain":{"seed":7703,"amplitude":13500,"featureScale":0.4,"octaves":6},"atmosphere":{"seaLevelDensity":0.09,"scaleHeight":6800,"topAltitude":52000,"composition":"CO2/Ar"},"children":[
-        {"name":"Pebble","mu":7.2e6,"radius":12000,"orbit":{"a":2.4e6,"e":0.015,"i":0.02,"raan":0.35,"argPe":0,"meanAnomalyAtEpoch":0.7,"epoch":0},"terrain":{"seed":6611,"amplitude":3400,"featureScale":0.4,"octaves":6},"physicsAltitude":4200},
-        {"name":"Dray","mu":1.8496e8,"radius":34000,"orbit":{"a":6.4e6,"e":0.04,"i":0.209,"raan":3.49,"argPe":1.22,"meanAnomalyAtEpoch":4.36,"epoch":0},"terrain":{"seed":6612,"amplitude":5200,"featureScale":0.4,"octaves":6},"physicsAltitude":7000}]}]}
+        {"name":"Pebble","mu":7.2e6,"radius":12000,"orbit":{"a":2.4e6,"e":0.015,"i":0.02,"raan":0.35,"argPe":0,"meanAnomalyAtEpoch":0.7,"epoch":0},"rotation":{"period":40867,"epochAngle":0,"epoch":0},"terrain":{"seed":6611,"amplitude":3400,"featureScale":0.4,"octaves":6},"physicsAltitude":4200},
+        {"name":"Dray","mu":1.8496e8,"radius":34000,"orbit":{"a":6.4e6,"e":0.04,"i":0.209,"raan":3.49,"argPe":1.22,"meanAnomalyAtEpoch":4.36,"epoch":0},"rotation":{"period":177981,"epochAngle":0,"epoch":0},"terrain":{"seed":6612,"amplitude":5200,"featureScale":0.4,"octaves":6},"physicsAltitude":7000}]}]}
     """;
 
     private sealed record World(StarSystem System, SimClock Clock, SimulationModeController Vessels, BodyStateController Bodies)
@@ -48,11 +48,21 @@ public sealed class WorldCollisionTests(ITestOutputHelper output)
         foreach (var f in w.Bodies.DebrisFields) { var c = f.Parent.AbsoluteState(t); foreach (var p in f.Particles) { var s = p.Mode == DebrisMode.Rails ? OrbitalMechanics.ToStateVectors(p.Orbit, t) : new(p.PhysicsPosition, p.PhysicsVelocity); Add(p.MassKg, c.Position + s.Position, c.Velocity + s.Velocity); } }
         return new(mass, middle / mass, momentum);
     }
+    /// <summary>All turning about a middle that moves: of some bodies round it, of each round itself, and of every piece.</summary>
+    private static Vec3d Turning(World w, in Vec3d middle, in Vec3d drift, params string[] names)
+    {
+        double t = w.Clock.CurrentSeconds; Vec3d sum = Vec3d.Zero, at = middle, moving = drift;
+        void Add(double m, in Vec3d x, in Vec3d v) => sum += Vec3d.Cross(x - at, v - moving) * m;
+        foreach (var b in w.System.Bodies.Where(b => names.Contains(b.Name))) { var s = b.AbsoluteState(t); Add(b.GravitationalParameter / G, s.Position, s.Velocity); sum += Spin(b); }
+        foreach (var f in w.Bodies.DebrisFields) { var c = f.Parent.AbsoluteState(t); foreach (var p in f.Particles) { var s = OrbitalMechanics.ToStateVectors(p.Orbit, t); Add(p.MassKg, c.Position + s.Position, c.Velocity + s.Velocity); } }
+        return sum;
+    }
+    private static Vec3d Spin(CelestialBody b) => (b.Rotation?.AngularVelocity ?? Vec3d.Zero) * (.4 * b.GravitationalParameter / G * b.Radius * b.Radius);
 
     /// <summary>Runs until two worlds have met, and asks of that very tick that nothing went missing.</summary>
-    private WorldCollision Meet(World w, double most = 1e-11)
+    private WorldCollision Meet(World w, double most = 1e-11, double offBalance = 1e-6)
     {
-        var mass = w.System.Bodies.ToDictionary(b => b.Name, b => b.GravitationalParameter / G); WorldCollision? what = null;
+        var mass = w.System.Bodies.ToDictionary(b => b.Name, b => b.GravitationalParameter / G); var spins = w.System.Bodies.ToDictionary(b => b.Name, Spin); var ways = w.System.Bodies.ToDictionary(b => b.Name, b => b.Rotation); WorldCollision? what = null;
         w.Bodies.BodyImpact += hit =>
         {
             Assert.True(w.Bodies.Collisions.Count > 0, string.Join("; ", w.Bodies.Events!.States.Select(e => e.Detail))); what = w.Bodies.Collisions[^1]; double a = mass[hit.BodyA.Name], b = mass[hit.BodyB.Name], total = a + b; Vec3d middle = (hit.StateA.Position * a + hit.StateB.Position * b) / total, motion = (hit.StateA.Velocity * a + hit.StateB.Velocity * b) / total;
@@ -63,6 +73,17 @@ public sealed class WorldCollisionTests(ITestOutputHelper output)
             foreach (var n in new[] { what.Larger, what.Smaller }.Where(w.Has)) { var x = w.System[n]; output.WriteLine($"  {n}: {x.Radius:N0} m, mu {x.GravitationalParameter:E4}, day {x.Rotation?.SiderealPeriodSeconds:N0} s, terrain {x.Terrain?.AmplitudeMeters:N0} m"); }
             Assert.InRange(dm, 0, 1e-13); Assert.InRange(dx, 0, most); Assert.InRange(dv, 0, most); Assert.True(what.Heat > 0);
             Assert.InRange(w.Bodies.DebrisFields.Sum(f => f.Particles.Count), 0, BodyStateController.CollisionDebris);
+            Vec3d whole = Vec3d.Cross(hit.StateB.Position - hit.StateA.Position, hit.StateB.Velocity - hit.StateA.Velocity) * (a * b / total) + spins[hit.BodyA.Name] + spins[hit.BodyB.Name], left = Turning(w, middle, motion, what.Larger, what.Smaller);
+            output.WriteLine($"  turning: {whole.Length:E3} before, {left.Length:E3} after, off by {(left - whole).Length / whole.Length:P4}"); Vec3d off = left - whole;
+            // Ground that stays keeps its poles, so only what turns about them can be handed on.
+            bool allNew = what.NewGround && (what.SmallerIsGone || what.FarNewGround); if (!allNew && w.Has(what.Larger)) off = w.System[what.Larger].Rotation!.Value.SpinAxis * Vec3d.Dot(off, w.System[what.Larger].Rotation!.Value.SpinAxis);
+            Assert.InRange(off.Length / whole.Length, 0, offBalance);
+            // The wound is where the blow fell, and the sky does not jump over whoever stands there.
+            double t = w.Clock.CurrentSeconds; Vec3d normal = new(what.Normal[0], what.Normal[1], what.Normal[2]); if (w.Has(what.Larger) && w.System[what.Larger].Rotation is { } now)
+            {
+                Assert.InRange((now.ToParentRelative(new(what.Site[0], what.Site[1], what.Site[2]), t) - normal).Length, 0, 1e-9);
+                if (!what.NewGround && ways[what.Larger] is { } was) Assert.InRange((now.ToParentRelative(Vec3d.UnitX, t) - was.ToParentRelative(Vec3d.UnitX, t)).Length, 0, 1e-9);
+            }
         };
         w.Vessels.Advance(51); Assert.Single(w.Bodies.NBodyWindows); for (int i = 0; i < 2000 && what is null; i++) w.Vessels.Advance(1000000);
         Assert.True(what is not null, string.Join("; ", w.Bodies.Events!.States.Select(e => e.Detail))); return what!;

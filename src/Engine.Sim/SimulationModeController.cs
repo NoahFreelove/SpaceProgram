@@ -2461,6 +2461,14 @@ public sealed partial class SimulationModeController
             RescheduleDebrisCrossing(vessel);
     }
 
+    /// <summary>The ground of a body has been given other axes. Craft that stand on it stay where they are and point where they pointed.</summary>
+    internal void TurnLandedVessels(CelestialBody body, in QuatD turn)
+    {
+        foreach (Vessel vessel in _vessels)
+            if (vessel.Mode == VesselMode.Landed && ReferenceEquals(vessel.Parent, body)) vessel.EnterLanded(turn.Rotate(vessel.LandedBodyFixedPosition), vessel.TouchdownSpeed, (turn * vessel.LandedBodyFixedOrientation).Normalized());
+        ReseatLandedVessels(body);
+    }
+
     /// <summary>
     /// Puts every registered LANDED vessel parented to <paramref name="body"/>
     /// back ON that body's surface of record, and returns how many actually

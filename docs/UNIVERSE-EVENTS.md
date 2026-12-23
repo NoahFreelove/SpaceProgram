@@ -94,7 +94,7 @@ Three sets for the sandbox only. No story uses them. Each begins two minutes aft
 | --- | --- | --- | --- |
 | `luna-falls` | Luna into Terra | 4 h, 2.9 km/s, sine 0.65 | Terra melts and grows by 3.6 km, its day gets shorter, a ring of 1.9e19 kg from 750 to 1740 km from the middle |
 | `pebble-falls` | Pebble into Rust | 1.5 h, sine 0.4 | A basin 83 km across. Rust keeps its name, ground and air |
-| `moons-meet` | Dray into Pebble | about 4 h, 0.4 km/s, sine 0.2 | Pebble is gone, Dray melts and goes on along a long ellipse, and the pieces go round Rust |
+| `moons-meet` | Pebble into Dray | 3 h, about 0.5 km/s, sine 0.2 | Pebble is gone, Dray melts and stays about where it was, and the pieces go round Rust |
 
 Good seats: 6,000 km over Terra or on the way to it, 900 km over Rust. The glow of molten Terra destroys a lander of 20 parts at 1,500 km and below, takes
 parts off it at 2,000 km, and leaves it whole from 3,000 km.
