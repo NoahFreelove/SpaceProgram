@@ -14,13 +14,14 @@ namespace Game.Rendering;
 /// <param name="Edge">Angle beyond which the ground stays what it was; half a turn or more if there is no such place.</param>
 /// <param name="Other">From the middle of this world to that of the other while both can be seen, world axes, metres.</param>
 /// <param name="OtherRadius">Its radius; 0 once it has gone under.</param>
+/// <param name="Touch">0..1, how fiercely they still grind on each other.</param>
 /// <param name="Heave">Metres by which the front lifts the ground.</param>
 /// <param name="Dent">Metres by which the ground is still pressed down where they met; less than 0 while it swings back.</param>
 /// <param name="DentAngle">How wide that is, radians.</param>
 /// <param name="Glow">0..1, how much light the ground sends into the air above it.</param>
 /// <param name="Flow">Clock of the currents in the melt.</param>
 /// <param name="Turn">From the axes of the ground that is drawn to those the melt is painted in. The old ground and the new one lie differently, and the melt goes over from one to the other.</param>
-public readonly record struct MoltenWorld(string Body, Vec3d Site, double Front, float Kelvin, double Edge, Vec3d Other, double OtherRadius, double Heave, double Dent, double DentAngle, float Glow, float Flow, float Seed, QuatD Turn);
+public readonly record struct MoltenWorld(string Body, Vec3d Site, double Front, float Kelvin, double Edge, Vec3d Other, double OtherRadius, float Touch, double Heave, double Dent, double DentAngle, float Glow, float Flow, float Seed, QuatD Turn);
 
 /// <summary>Rock on its way out of the wound, a sheet for every moment at which some was thrown.</summary>
 /// <param name="Body">The world it leaves and falls back to.</param>
@@ -75,7 +76,7 @@ public sealed partial class SceneRenderer
     {
         p.Set("uMeltSite", new Vector4(CameraRelative.ToRenderDirection(m.Site), (float)Math.Min(m.Front, 9))); p.Set("uMelt", new Vector4(m.Kelvin, (float)m.Edge, m.Seed, m.Flow));
         p.Set("uMeltOther", new Vector4(CameraRelative.ToRenderDirection(m.Other / 1000), (float)(m.OtherRadius / 1000))); p.Set("uHeave", new Vector4((float)m.Heave, .045f, (float)m.Dent, (float)Math.Max(.01, m.DentAngle)));
-        p.Set("uMeltTurn", Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(m.Turn)));
+        p.Set("uTouch", m.Touch); p.Set("uMeltTurn", Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(m.Turn)));
     }
     /// <summary>Light that glowing ground sends into the air over it.</summary>
     private void DescribeMelt(in PlanetInstance planet, ref BodyBlock block)
@@ -85,7 +86,7 @@ public sealed partial class SceneRenderer
             if (m.Body != planet.Name || m.Glow <= 0) continue;
             block.Hot = new(new Vector3(1.0f, .30f, .07f) * m.Glow, (float)m.Edge); block.HotSite = new(CameraRelative.ToRenderDirection(planet.Orientation.Rotate(m.Turn.Conjugate().Rotate(m.Site))), (float)Math.Min(m.Front, 9));
             // What clouds there were are gone behind the front.
-            if (block.Clouds.W != 0) { block.Blast = new(CameraRelative.ToRenderDirection(planet.Orientation.Rotate(m.Turn.Conjugate().Rotate(m.Site)) * (planet.Radius / 1000)), m.Front >= Math.PI ? 1e6f : (float)(2 * planet.Radius / 1000 * Math.Sin(m.Front / 2))); block.BlastLook = new(0, 1, 7 * m.Glow, Math.Min(block.Blast.W * 1.4f, 3000) + 260); }
+            if (block.Clouds.W != 0) { block.Blast = new(CameraRelative.ToRenderDirection(planet.Orientation.Rotate(m.Turn.Conjugate().Rotate(m.Site)) * (planet.Radius / 1000)), m.Front >= Math.PI ? 1e6f : (float)(2 * planet.Radius / 1000 * Math.Sin(m.Front / 2)) + 24); block.BlastLook = new(0, 1, 7 * m.Glow, Math.Min(block.Blast.W * 1.4f, 3000) + 260); }
         }
     }
 

@@ -4,6 +4,7 @@
 uniform mat4 uMeltTurn;    // from the axes of the ground to those the melt is painted in
 uniform vec4 uMeltSite;    // where it was struck, in those; w = angle the front has come from there, rad
 uniform vec4 uMelt;        // kelvin, angle beyond which the ground stays what it is, seed, clock of the currents
+uniform float uTouch;      // how fiercely the two still grind on each other
 uniform vec4 uMeltOther;   // the other world, km from the middle of this one, world axes; w = its radius, 0 once it is gone
 #ifdef LOW
 const int PLATE_SIZES = 1;
@@ -12,6 +13,9 @@ const int PLATE_SIZES = 2;
 #endif
 
 vec4 current(vec3 d, float scale, float footprint) { return textureLod(uGroundNoise, d * scale + uMelt.z, max(0.0, log2(footprint * scale * 0.128 / uCenter.w) + 1.3)); }
+
+// A slow push sideways, without the grit that the noise itself has.
+vec3 push(vec3 d, float scale) { return textureLod(uGroundNoise, d * scale + uMelt.z + 0.31, 4.0).xyz; }
 
 // Plates grow around seeds. x = how far it is to the next plate, in cells; y and z tell plates apart.
 vec3 plateAt(vec3 p) {
@@ -34,26 +38,26 @@ Melt meltAt(vec3 d, vec3 fromCentre, Lie lie, float footprint) {
     ahead += vec3(1.0, 0.42, 0.13) * 0.55 * young * exp(min(0.0, behind) / 0.07) * step(uMeltSite.w, 3.6) * (1.0 - m.share) * reach;   // it lights the land before it
     if (uMeltOther.w > 0.0) {
         // Where the two touch, rock turns to gas.
-        float gap = abs(length(fromCentre - uMeltOther.xyz) - uMeltOther.w) / min(uMeltOther.w, uCenter.w), ragged = 1.0 + 1.4 * middle.w; ahead += vec3(1.0, 0.84, 0.62) * 30.0 * exp(-pow(gap / (0.045 * ragged), 2.0)) + vec3(1.0, 0.50, 0.17) * 3.0 * exp(-gap / 0.20);
+        float gap = abs(length(fromCentre - uMeltOther.xyz) - uMeltOther.w) / min(uMeltOther.w, uCenter.w), ragged = 1.0 + 1.4 * middle.w; ahead += uTouch * (vec3(1.0, 0.84, 0.62) * 30.0 * exp(-pow(gap / (0.045 * ragged), 2.0)) + vec3(1.0, 0.50, 0.17) * 3.0 * exp(-gap / 0.20));
     }
     if (m.share > 0.0) {
-        float cool = smoothstep(2290.0, 1450.0, kelvin), drift = uMelt.w; vec3 q = d + 0.075 * wide.xyz + 0.022 * middle.xyz + 0.05 * drift * vec3(wide.y, wide.z, -wide.x);
-        float grit = smoothstep(2600.0, 500.0, footprint); vec4 s1 = current(q, 1.3, footprint), s2 = current(q.zxy, 4.3, footprint), s3 = current(q.yzx + 0.010 * s2.xyz, 14.0, footprint), s4 = current(q + 0.003 * s3.xyz, 47.0, footprint);
+        float cool = smoothstep(2290.0, 1450.0, kelvin), drift = uMelt.w; vec3 far = push(d, 0.7), q = d + 0.030 * far + 0.009 * push(d, 2.7) + 0.05 * drift * vec3(far.y, far.z, -far.x);
+        float grit = smoothstep(2600.0, 500.0, footprint); vec4 s1 = current(q, 1.3, footprint), s2 = current(q.zxy, 4.3, footprint), s3 = current(q.yzx + 0.0040 * push(q, 6.0), 14.0, footprint), s4 = current(q + 0.0014 * push(q.zxy, 19.0), 47.0, footprint);
         // Bright where it wells up, darker where it has lain in the open for a while; fine bright threads where two currents part.
-        float swirl = 1.3 * s1.w + 1.1 * s2.w + 0.60 * s3.w + 0.40 * grit * s4.w, thread = pow(saturate(1.0 - abs(s2.w + 0.45 * s3.w + 0.2 * grit * s4.w) * 5.0), 2.0) + 0.7 * grit * pow(saturate(1.0 - abs(s3.w + 0.6 * s4.w) * 5.0), 2.0);
+        float swirl = 1.3 * wide.w + 1.9 * s1.w + 1.2 * s2.w + 0.60 * s3.w + 0.40 * grit * s4.w, thread = pow(saturate(1.0 - abs(s2.w + 0.45 * s3.w + 0.2 * grit * s4.w) * 5.0), 2.0) + 0.7 * grit * pow(saturate(1.0 - abs(s3.w + 0.6 * s4.w) * 5.0), 2.0);
         float open = kelvin * (0.83 + 0.30 * clamp(swirl, -0.9, 0.9)) + kelvin * 0.13 * thread, hot = max(open, kelvin * mix(1.0, 1.42, cool)), solid = 0.0, crack = 0.0, tone = 0.0;
-        Grain rough = grain(lie, CRUST, 22.0, 12.0, 3, 0); float cell = 6.2, edge = 1.0; vec3 warped = q + 0.020 * s2.xyz + 0.006 * s3.xyz;
+        Grain rough = grain(lie, CRUST, 22.0, 12.0, 3, 0); float cell = 6.2, edge = 1.0; vec3 warped = q + 0.010 * push(q, 4.0);
         for (int i = 0; i < PLATE_SIZES; i++) {
             vec3 plate = plateAt(warped * cell + uMelt.z); float size = i == 0 ? 1.0 : 0.62, pixel = footprint * cell * 0.001 / uCenter.w, width = max(mix(0.20, 0.030, cool) * size, pixel * 0.9);
-            float set = smoothstep(plate.y * 0.80, plate.y * 0.80 + 0.12, cool + 0.10 * s2.w - (i == 1 ? 0.05 : 0.0)), here = smoothstep(width * 0.35, width * 1.1, plate.x + 0.05 * s3.w * size);
+            float set = smoothstep(plate.y * 0.80, plate.y * 0.80 + 0.12, cool + 0.10 * s2.w - (i == 1 ? 0.05 : 0.0)), here = smoothstep(width * 0.35, width * 1.1, plate.x + 0.03 * s3.w * size);
             if (i == 0) { solid = set * here; crack = 1.0 - here; edge = plate.x; tone = plate.z; } else { solid *= mix(1.0, here, 0.75 * set); crack = max(crack, (1.0 - here) * 0.7); }
-            cell *= 4.3;
+            cell *= 4.3; warped += 0.0026 * push(q.yzx, 17.0);
         }
         float close = smoothstep(900.0, 60.0, footprint), seam = rough.mark * rough.mark * close, skin = kelvin * mix(0.76, 0.50, cool) * (1.0 + 0.10 * swirl + 0.07 * (tone - 0.5)) + kelvin * 0.26 * exp(-edge / mix(0.16, 0.05, cool)) * (1.0 - 0.4 * cool);
         skin += kelvin * seam * mix(0.22, 0.30, cool) * smoothstep(-0.15, 0.4, swirl); open += kelvin * 0.10 * (seam - 0.3 * close); float fading = smoothstep(640.0, 800.0, kelvin);
         m.light = mix(embers(mix(open, hot, crack * cool)), embers(skin), solid) * mix(1.0, fading, solid * cool) * mix(fading, 1.0, step(800.0, kelvin));
         m.light += vec3(1.0, 0.50, 0.17) * (2.6 * exp(-max(behind, 0.0) / 0.035) + 0.7 * exp(-max(behind, 0.0) / 0.16)) * young * step(uMeltSite.w, 4.0);
-        m.albedo = mix(vec3(0.050, 0.042, 0.038), vec3(0.082, 0.070, 0.062), tone) * (0.72 + 0.5 * rough.height) * (1.0 + 0.7 * s3.w); m.slope = rough.slope * solid + s3.xyz * 0.25 * solid;
+        m.albedo = mix(vec3(0.050, 0.042, 0.038), vec3(0.082, 0.070, 0.062), tone) * (0.72 + 0.5 * rough.height) * (1.0 + 0.7 * s3.w); m.slope = rough.slope * solid * close;
     }
     m.light = m.light * m.share + ahead; return m;
 }

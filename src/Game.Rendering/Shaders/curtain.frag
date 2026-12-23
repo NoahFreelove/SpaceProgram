@@ -11,6 +11,7 @@ layout(binding = 1) uniform sampler2D uDepth;
 layout(binding = 2) uniform sampler3D uGroundNoise;
 uniform vec3 uStuff;
 uniform vec4 uOnward;
+uniform vec4 uThrown;
 void main() {
     if (vLight.w < 0.002) discard;
     // Drawn out along the way it flies: many threads side by side, few changes along each.
@@ -20,6 +21,6 @@ void main() {
     vec3 face = normalize(cross(dFdx(vAt), dFdy(vAt))); float edge = max(0.16, abs(dot(face, normalize(vAt)))), depth = vLight.w * cover * 1.5 / edge * smoothstep(0.0, 0.06, s) * smoothstep(1.0, 0.86, s + 0.10 * threads), alpha = 1.0 - exp(-depth);
     if (alpha < 0.003) discard;
     // Thick parts keep their heat.
-    float kelvin = vKelvin * (0.70 + 0.34 * saturate(cover * vLight.w * 1.3) + 0.10 * fine); vec3 light = uStuff * vLight.rgb * (0.7 + 0.5 * lumps) + embers(kelvin) * (0.35 + 0.75 * cover);
+    float jet = step(vPlace.w, 0.5) * step(1.2, uThrown.x), kelvin = vKelvin * (1.0 + 0.18 * jet) * (0.80 + 0.26 * saturate(cover * vLight.w * 1.3) + 0.12 * fine); vec3 light = uStuff * vLight.rgb * (0.7 + 0.5 * lumps) + embers(kelvin) * (0.35 + 0.75 * cover);
     oColor = vec4(min(light * vThrough + vHaze, vec3(300.0)), 1.0) * alpha;
 }
