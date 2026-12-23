@@ -84,7 +84,7 @@ let what is not needed step back, and never let a panel or the navball cover a h
 
 Then real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)). Since 2026-12-23 the plan is an interpreter
 of our own for a subset of Lua, in safe C#, in place of WebAssembly: authors write text and need no compiler, and we ship no native engine
-that somebody has to patch within days. Before scripts run anywhere, players decide which mods do: new ones start switched off.
+that somebody has to patch within days. Players decide which mods run: new and changed ones wait until they are switched on, and saves know their mods.
 
 And a test on Intel graphics with Noah at the machine.
 
