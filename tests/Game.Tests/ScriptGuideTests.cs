@@ -66,7 +66,7 @@ public sealed class ScriptGuideTests(ITestOutputHelper output)
         string commands = Table("| | What it does | Needs |\n| --- | --- | --- |", GameInterface.Commands.Select(c => $"| `{c.Call}` | {c.Meaning} | {c.Needs} |"))
             + $"\nDirections for `ship.hold`: {string.Join(", ", GameInterface.DirectionNames.Select(d => $"`{d}`"))}. *Up* is away from the world, *surface* counts the speed over the ground, and *burn* is the next planned one.\n"
             + $"\nEvents for `on` and `wait_for`, explained in [the modding guide](MODDING.md#triggers): {string.Join(", ", GameInterface.Events.Select(e => $"`{e}`"))}.\n"
-            + "\nThey come every time and not only the first. Two are known to scripts alone: `craftSwitched`, when you fly another craft from now on, and `monopropellantGone`.\n";
+            + "\nThey come every time, except `orbit`, which comes once for each craft. Two are known to scripts alone: `craftSwitched`, when you fly another craft from now on, and `monopropellantGone`.\n";
         // Whoever writes a mission and a script should need one word for one thing.
         Assert.Equal(["craftSwitched", "monopropellantGone"], GameInterface.Events.Where(e => !Triggers.IsKnown(e)).Order());
         foreach (var (name, table) in new[] { ("readings", readings), ("commands", commands) })

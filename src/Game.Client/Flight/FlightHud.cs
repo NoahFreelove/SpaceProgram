@@ -75,7 +75,7 @@ internal sealed partial class FlightHud(GameServices services)
 
     internal void Draw(FlightSession session, bool map, double frameSeconds)
     {
-        Meet(session); Listen(session); _clock += frameSeconds; _screen = ImGui.GetIO().DisplaySize; Speak(frameSeconds);
+        Meet(session); _clock += frameSeconds; _screen = ImGui.GetIO().DisplaySize; Speak(frameSeconds);
         _advisor.Update(session, session.Paused ? 0 : frameSeconds);
         if (!Visible) return;
         Teach(frameSeconds); _voice.Update(frameSeconds, Standing(), Covered || GiveWay.Held); _seconds = (float)frameSeconds;

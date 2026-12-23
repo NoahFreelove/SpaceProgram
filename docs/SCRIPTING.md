@@ -241,7 +241,7 @@ Directions for `ship.hold`: `attitude`, `prograde`, `retrograde`, `surface_progr
 
 Events for `on` and `wait_for`, explained in [the modding guide](MODDING.md#triggers): `ignition`, `shutdown`, `flameout`, `stageSeparated`, `liftoff`, `touchdown`, `damaged`, `destroyed`, `gearDeployed`, `gearRetracted`, `parachuteDeployed`, `overheating`, `reentry`, `space`, `enteredBody`, `orbit`, `impact`, `worldEvent`, `maneuverComplete`, `science`, `partFailed`, `splashdown`, `chuteTorn`, `powerLost`, `powerRestored`, `stageActivated`, `craftSwitched`, `tippedOver`, `structuralFailure`, `fairingJettisoned`, `panelsDeployed`, `panelsRetracted`, `monopropellantGone`, `overstressed`, `collision`, `portsCaught`, `docked`, `undocked`, `storesMoved`, `missionAccepted`, `missionCompleted`, `missionFailed`, `objectiveMet`.
 
-They come every time and not only the first. Two are known to scripts alone: `craftSwitched`, when you fly another craft from now on, and `monopropellantGone`.
+They come every time, except `orbit`, which comes once for each craft. Two are known to scripts alone: `craftSwitched`, when you fly another craft from now on, and `monopropellantGone`.
 <!-- end -->
 
 ## Scripts in a mod

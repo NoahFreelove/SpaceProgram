@@ -18,10 +18,11 @@ internal sealed partial class FlightHud
     private const int LinesShown = 10; private const float ComputerRow = 44, ComputerButton = 66;
     private OwnPrograms? _ownPrograms; private IReadOnlyList<ScriptProgram>? _own; private float _computerUsed = 300; private (string? Pack, string Id)? _openProgram;
 
-    private void Listen(FlightSession session)
+    /// <summary>Hears what the scripts of this flight have to say, from its first tick; null when the screen closes.</summary>
+    internal void Listen(FlightSession? session)
     {
-        if (_heard == session) return; if (_heard is { } before) { before.Computer.Told -= OnScript; before.Computer.Spoke -= OnSpoken; }
-        _heard = session; session.Computer.Told += OnScript; session.Computer.Spoke += OnSpoken;
+        if (_heard is { } before) { before.Computer.Told -= OnScript; before.Computer.Spoke -= OnSpoken; }
+        _heard = session; if (session is null) return; session.Computer.Told += OnScript; session.Computer.Spoke += OnSpoken;
     }
     private FlightSession? _heard;
 
@@ -78,7 +79,7 @@ internal sealed partial class FlightHud
 
         void Row(ScriptProgram p, RunningScript? s, bool isThere = true)
         {
-            ImGui.PushID($"{p.Pack}/{p.Id}"); var min = new Vector2(top.X, y); bool open = _openProgram == (p.Pack, p.Id), runs = s?.State is ScriptState.Running or ScriptState.Aside, always = s is { Craft: null }; var (state, color) = Told(session, p, s); if (open && s?.State == ScriptState.Failed) state = "Stopped, because of this";
+            ImGui.PushID($"{p.Pack}/{p.Id}"); var min = new Vector2(top.X, y); bool open = _openProgram == (p.Pack, p.Id), runs = s?.State is ScriptState.Running or ScriptState.Aside, always = s is { Craft: null }; var (state, color) = Told(session, p, s); if (open && s?.State == ScriptState.Failed) state = "Stopped";
             if (Kit.Hit("row", min, new(width - ComputerButton - 8, ComputerRow - 2), out _, out float glow)) { _openProgram = open ? null : (p.Pack, p.Id); open = !open; }
             if (glow > 0 || open) canvas.Fill(min, min + new Vector2(width, ComputerRow - 2), Theme.Color(Theme.Raised, open ? 1 : glow * .8f), 4);
             if (session.Computer.Pilot is { } pilot && pilot == s) canvas.Fill(min + new Vector2(0, 6), min + new Vector2(3, ComputerRow - 8), Theme.Color(Theme.Guide), 1.5f);

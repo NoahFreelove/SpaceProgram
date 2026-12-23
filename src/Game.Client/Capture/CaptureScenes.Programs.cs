@@ -26,7 +26,12 @@ internal static partial class CaptureScenes
         yield return new("programs-flying", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 14000); f.Hud.ToggleDrawer(Drawer.Computer); }), Hold);
         // Nothing but the sign, which is how most of a flight like this looks.
         yield return new("programs-sign", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 9000); }), Hold);
-        yield return new("programs-hand", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 14000); f.Hud.ToggleDrawer(Drawer.Computer); }), (screen, i) => { if (i == 10) ((FlightScreen)screen).Session.Controls.Throttle *= .9; Hold(screen, i); });
+        yield return new("programs-hand", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 14000); f.Hud.ToggleDrawer(Drawer.Computer); }), (screen, i) => { if (i == 240) ((FlightScreen)screen).Session.Controls.Throttle *= .9; Hold(screen, i); }, 300);
+        // The program has a mistake that shows on the way up.
+        yield return new("programs-failed", s => { Own(s, "up.lua", "ship.point(88, 90)\nship.throttle(1)\nship.stage()\nwait(24)\nif flight.altitde > 1000 then ship.throttle(0) end\n"); return Cockpit(s, "first-light", LaunchKind.Pad, f => { f.Hud.OpenProgram(f.Session, "up.lua"); Until(f, t => f.Session.MissionSeconds > 20); }); }, Hold, 300);
+        // In a career there is one page more.
+        yield return new("programs-career", s => { var f = Hopping(s, false); f.Hud.ToggleDrawer(Drawer.Computer); return f; }, Hold);
+        yield return new("programs-speech", s => { Own(s, "talk.lua", "say(\"varga\", \"It is flying itself. I have nothing to do. I do not like it.\")\nwait(60)"); return Cockpit(s, "first-light", LaunchKind.Orbit, f => f.Hud.OpenProgram(f.Session, "talk.lua")); }, Hold, 120);
         yield return new("programs-wrong", s =>
         {
             Own(s, "hover.lua", Hover); Own(s, "burn-later.lua", "-- Burns in ten minutes, when nobody is looking.\n");
