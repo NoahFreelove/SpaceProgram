@@ -1,0 +1,6 @@
+{
+  "id": "reentry",
+  "name": "Landing with parachutes",
+  "description": "From a low orbit, through thick air.",
+  "may": ["Fly"]
+}

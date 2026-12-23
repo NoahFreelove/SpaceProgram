@@ -24,7 +24,7 @@ public sealed partial class FlightSession
         var vessel = craft.Vessel; double time = Clock.CurrentSeconds; Vec3d up = vessel.ParentRelativeState(time).Position.Normalized();
         craft.Afloat = IsOpenWater(vessel.Parent, e.BodyFixedDirection); if (!craft.Afloat && IsHeldByWater(vessel)) Controller.SetGroundContactPoints(vessel, craft.Loadout.ContactPoints(craft.GearDeployed));
         craft.Clamped = false; craft.Settled = false; craft.SettleTicks = 0;
-        foreach (int i in craft.Loadout.ChuteParts) if (craft.Loadout.Status[i].Phase is PartPhase.Armed or PartPhase.Reefed or PartPhase.Deployed) { craft.Loadout.Status[i].Phase = PartPhase.Spent; craft.Loadout.Status[i].Opening = 0; }
+        craft.Touch = null; Furl(craft);
 
         // The feet stop dead; whatever was moving above them carries on.
         Vec3d drift = vessel.PhysicsVelocity - Vec3d.Cross(vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero, vessel.PhysicsPosition); drift -= up * Vec3d.Dot(drift, up);
@@ -85,7 +85,7 @@ public sealed partial class FlightSession
     private void Broken(FlightCraft craft, List<InstalledPart> broken, double speed, string how)
     {
         if (broken.Count == 0) return; var vessel = craft.Vessel; var loadout = craft.Loadout;
-        Controller.SetMassProperties(vessel, loadout.Mass()); Touch(craft);
+        Controller.SetMassProperties(vessel, loadout.Mass()); Touch(craft); Stir(craft);
         foreach (var part in broken.Take(4)) Raise(FlightEventKind.PartFailed, craft.VesselName, $"{part.Definition.Name} {how}", speed, part.Id);
         if (loadout.CommandParts.Length > 0 && loadout.CommandParts.All(i => loadout.Status[i].Broken)) Destroy(craft, "Craft destroyed", speed);
         else if (craft.Condition == HullCondition.Intact) { craft.Condition = HullCondition.Damaged; Raise(FlightEventKind.Damaged, craft.VesselName, broken.Count == 1 ? $"{broken[0].Definition.Name} broken" : $"{broken.Count} parts broken", speed); }
@@ -175,7 +175,7 @@ public sealed partial class FlightSession
         var craft = Active;
         if (!craft.Loadout.HasLandingGear || !Operable) { Refuse(Operable ? "No landing gear aboard" : "The craft does not answer"); return; }
         craft.GearDeployed = Controls.Gear = !craft.GearDeployed;
-        craft.Settled = craft.Clamped; craft.SettleTicks = 0; Touch(craft);
+        craft.Settled = craft.Clamped; craft.SettleTicks = 0; Touch(craft); Stir(craft);
         Raise(craft.GearDeployed ? FlightEventKind.GearDeployed : FlightEventKind.GearRetracted, craft.VesselName, craft.GearDeployed ? "Gear down" : "Gear up");
     }
 }

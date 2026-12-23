@@ -52,6 +52,7 @@ internal sealed partial class FlightHud
     private Dictionary<string, CharacterDefinition>? _characters;
 
     /// <summary>Starts one of the player's own, as if its button had been pressed.</summary>
+    internal void ShowProgram(string pack, string id) => _openProgram = (pack, id);
     internal void OpenProgram(FlightSession session, string file) { if (OwnPrograms.For(services).Look().FirstOrDefault(p => p.Id == file) is { } own) { session.Computer.Start(own); _openProgram = (null, file); } }
 
     // ---- the page -------------------------------------------------------
@@ -109,6 +110,7 @@ internal sealed partial class FlightHud
             float x = top.X + 10; y += 6;
             void Action(string label, float w, string tip, Action act) { ImGui.SetCursorScreenPos(new(x, y)); if (Kit.Button(label, new(w, 25), tip: tip)) act(); x += w + 6; }
             bool any = false; if (s is { State: ScriptState.Aside, Craft: not null }) { Action("Stop", 60, "It does nothing more", () => computer.Stop(s)); any = true; }
+            if (s is { Craft: null, State: ScriptState.Failed, HasStored: true }) { Action("Start from nothing", 140, "Start goes on with what it has kept from earlier flights. This forgets that too", () => computer.StartAgain(s, fromNothing: true)); any = true; }
             if (p.Pack is not null && s?.Craft is not null | s is null) { Action("Make a copy", 104, "Puts a copy among your own programs, for you to change", () => Copy(p)); any = true; }
             if (s is { Craft: not null, IsOver: true } && !isThere) { Action("Take it off", 90, "The file is gone. This takes it off the list too", () => computer.Dismiss(s)); any = true; }
             y += any ? 32 : 0; canvas.Fill(new(top.X, begins), new(top.X + 2, y - 4), Theme.Color(Theme.Line), 1); y += 4;

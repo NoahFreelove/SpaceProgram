@@ -159,6 +159,8 @@ public sealed partial class FlightSession
         // A nudge that cannot lift the craft over its own feet would only make it twitch.
         double gyration = Gyration(vessel); if (speed * speed * height * height / (gyration + height * height) < 2 * gravity * (Math.Sqrt(foot * foot + height * height) - height)) return false;
         Vec3d topple = Vec3d.Cross(up, drift.Normalized()) * (speed * height / (gyration + height * height));
+        // One that lies on another craft has no feet of its own to rock on: it slides.
+        if (vessel.RestsOn.Count > 0) { Controller.SwitchToPhysics(vessel); Controller.Push(vessel, null, drift.Normalized() * (speed * vessel.MassKg), position); return true; }
         craft.Topple += body.Rotation?.ToBodyFixed(topple, time) ?? topple; craft.Settled = false; craft.SettleTicks = 0; return true;
     }
 

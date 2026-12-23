@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Core;
 using Engine.Sim;
 using Game.Core.Content;
 using Game.Core.Flight;
@@ -38,6 +39,8 @@ public static class GameInterface
     private const string M = "m", S = "s", Speed = "m/s", Kg = "kg", N = "N", Degrees = "degrees", Share = "0 to 1", YesNo = "true or false", Word = "text", None = "";
     private static ScriptValue Orbit(Moment m, Func<OrbitSummary, double> value) => m.T.Orbit is { } o ? value(o) : ScriptValue.Nil;
     private static ScriptValue Career(Moment m, Func<IScriptCareer, double> value) => m.Session.Computer.Career is { } c ? value(c) : ScriptValue.Nil;
+    private static double Over(Moment m, in Vec3d way) => Vec3d.Dot(m.T.SurfaceVelocity, way);
+    private static string Doing(StageCommand command) => command == StageCommand.DeployParachutes ? "parachutes" : command.ToString().ToLowerInvariant();
     private static double Part(double some, double all) => all > 0 ? some / all : 0;
 
     private static readonly (string Name, Reading[] Fields)[] Tables =
@@ -47,9 +50,11 @@ public static class GameInterface
             new("time", S, "since the start of the flight", m => m.Session.MissionSeconds),
             new("clock", S, "the clock of the whole world, for `ship.plan` and `ship.warp_to`", m => m.Session.Clock.CurrentSeconds),
             new("altitude", M, "above sea level", m => m.T.AltitudeDatum),
-            new("height", M, "from the lowest part of the craft down to the ground or the water", m => m.T.AltitudeTerrain),
+            new("height", M, "from the lowest part of the craft down to the ground or the water; 0 for one that swims", m => Math.Abs(m.T.AltitudeTerrain) < 1e-3 ? 0 : m.T.AltitudeTerrain),
             new("vertical_speed", Speed, "upwards; less than 0 on the way down", m => m.T.VerticalSpeed),
             new("horizontal_speed", Speed, "over the ground", m => m.T.HorizontalSpeed),
+            new("speed_east", Speed, "over the ground; less than 0 towards the west", m => Over(m, m.T.East)),
+            new("speed_north", Speed, "over the ground; less than 0 towards the south", m => Over(m, m.T.North)),
             new("surface_speed", Speed, "past the ground and the air, in all directions together", m => m.T.SurfaceSpeed),
             new("orbital_speed", Speed, "as orbits count it, without the turning of the world", m => m.T.OrbitalSpeed),
             new("pitch", Degrees, "of the nose above the horizon: 90 is straight up", m => m.T.PitchDegrees),
@@ -58,8 +63,8 @@ public static class GameInterface
             new("roll", Degrees, "about the long axis", m => m.T.RollDegrees),
             new("latitude", Degrees, "north of the equator", m => m.T.LatitudeDegrees),
             new("longitude", Degrees, "east", m => m.T.LongitudeDegrees),
-            new("situation", Word, "prelaunch, landed, splashed, flying, suborbital, orbiting or escaping", m => m.Text(m.T.Situation.ToString().ToLowerInvariant())),
-            new("landed", YesNo, "standing on the ground, or afloat", m => m.T.Mode == VesselMode.Landed),
+            new("situation", Word, "prelaunch, landed, splashed (in the water), flying, suborbital, orbiting or escaping", m => m.Text(m.T.Situation.ToString().ToLowerInvariant())),
+            new("landed", YesNo, "standing on the ground, lying on another craft or in the water. A craft that has just come down on water rolls about for some seconds", m => m.T.Mode == VesselMode.Landed),
             new("pressure", None, "of the air; 1 is Terra at sea level", m => m.T.PressureAtm),
             new("air_density", "kg/m3", "", m => m.T.AirDensity),
             new("dynamic_pressure", "Pa", "the push of the air", m => m.T.DynamicPressure),
@@ -93,6 +98,7 @@ public static class GameInterface
             new("stage_burn_time", S, "how long the burning stage lasts at full throttle", m => m.T.StageBurnSeconds),
             new("stages", None, "how often `ship.stage` can still be called", m => m.Craft.RemainingStages.Count),
             new("stage_spent", YesNo, "time for `ship.stage`: no engine is lit yet, or those that are have burned out, and there are more to come", m => m.Session.StageSpent || m.Craft.ActiveFuelKg <= 0 && m.T.MaxThrustNewtons <= 0 && m.Craft.RemainingStages.Any(s => s.ArmEngineGroupIds.Count > 0)),
+            new("next_stage", Word, "what `ship.stage` would do: ignition, separate, release, jettison or parachutes; none if there is no other", m => m.Text(Doing(StageAnalysis.CommandOf(StageAnalysis.NextSteps(m.Craft))))),
             new("fuel", Kg, "in all tanks", m => m.T.FuelKg),
             new("stage_fuel", Kg, "for the engines of the burning stage", m => m.T.StageFuelKg),
             new("monopropellant", Kg, "for the small thrusters", m => m.T.MonopropellantKg),
@@ -103,6 +109,9 @@ public static class GameInterface
             new("lights", YesNo, "they are on", m => m.Session.Controls.Lights && m.Craft.HasLights),
             new("seats", None, "for people", m => m.Craft.CrewCapacity),
             new("gear_down", YesNo, "", m => m.Session.Active.GearDeployed && m.Craft.HasLandingGear),
+            new("parachutes", None, "still packed", m => m.Session.Parachutes?.Packed ?? 0),
+            new("parachutes_open", None, "", m => m.Session.Parachutes?.Open ?? 0),
+            new("parachute_state", Word, "what would become of a packed one here: waiting in thin air, safe, risky or unsafe; none if there is none", m => m.Text(m.T.Chutes.ToString().ToLowerInvariant())),
             new("damaged", YesNo, "something has been lost already", m => m.T.Condition != HullCondition.Intact),
             new("has_control", YesNo, "somebody or something aboard obeys", m => m.T.HasControl),
             new("connected", YesNo, "an antenna reaches home", m => m.T.Connected),
@@ -114,6 +123,7 @@ public static class GameInterface
             new("mu", "m3/s2", "strength of its pull: a circle at the distance r from the middle takes the speed `math.sqrt(body.mu / r)`", m => m.Body.GravitationalParameter),
             new("gravity", "m/s2", "here", m => m.Body.GravitationalParameter / m.T.Position.LengthSquared),
             new("air_height", M, "where the air ends; 0 without any", m => m.Body.Atmosphere?.TopAltitude ?? 0),
+            new("air_density", "kg/m3", "at sea level; 0 without any", m => m.Body.Atmosphere?.SeaLevelDensity ?? 0),
             new("day", S, "once round itself; `math.huge` if it does not turn", m => m.Body.Rotation?.SiderealPeriodSeconds ?? double.PositiveInfinity),
         ]),
         ("target",
@@ -208,6 +218,12 @@ public static class GameInterface
             string name = c.Text(0); if (Events.Contains(name)) return;
             string? near = Events.FirstOrDefault(e => string.Equals(e, name.Replace("_", "").Replace(" ", ""), StringComparison.OrdinalIgnoreCase)); throw c.Fail(near is null ? $"there is no event called '{name}'" : $"there is no event called '{name}'; it is '{near}'");
         }
+
+        // What can be seen. Looking costs far more than counting does: the shape of the ground is worked out anew for every place.
+        _commands.Add(new("ground.look", "ground.look(east, north)", null, "Looks at the ground so many metres east and north of the place right below the craft. Gives its slope in degrees, as the landing panel shows it, how many metres higher it is there, and its latitude and longitude. "
+            + "Nil over water, and more than 5 km from the craft. Four looks fill a turn."));
+        host.Function("ground.look", 1000, c => { if (Script(c).Computer.Session.LookAt(c.Number(0), c.Number(1)) is { } seen) { c.Return(seen.SlopeDegrees); c.Return(seen.Rise); c.Return(seen.Latitude); c.Return(seen.Longitude); } else c.Return(ScriptValue.Nil); },
+            ScriptParameter.Number("east"), ScriptParameter.Number("north"));
 
         // The controls. Each of these gives true, or false and why the craft does not obey.
         void Ship(string name, string call, string meaning, Func<ScriptCall, FlightSession, string?> body, params ScriptParameter[] parameters)

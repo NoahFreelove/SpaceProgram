@@ -84,6 +84,24 @@ public sealed class NewGroundTests(ITestOutputHelper output)
         Assert.True(g.Telemetry.PitchDegrees > 75); Assert.Equal(HullCondition.Intact, g.Active.Condition); Assert.InRange(Feet(g, g.Active), -.05, .05);
     }
 
+    /// <summary>What lies on another craft is turned with it and goes on lying there, on a dune that rose and leans under both.</summary>
+    [Fact]
+    public void ACraftOnACraftStaysOnIt()
+    {
+        var before = Yesterday(); var old = before.Build()["Rust"]; var now = TestWorld.World.Build()["Rust"]; var parts = new PartCatalog(TestWorld.Content);
+        var spot = (from i in Enumerable.Range(0, 60000) let d = Geography.Direction(-40 + i / 300 * .4, -170 + i % 300 * 1.1) let s = Ground.SlopeDegrees(now, d) where s is > 6 and < 12 && Ground.SlopeDegrees(old, d) < 1 orderby Math.Abs(now.SurfaceRadiusAt(d) - old.SurfaceRadiusAt(d)) descending select d).First();
+        var start = new FlightStart("sol", "Rust", StartWay.Ground).At(Geography.FromDirection(spot).Latitude, Geography.FromDirection(spot).Longitude);
+        var below = FlightSession.Begin(TestWorld.Content, before, parts.Build(new("cabin", "Cabin", [new("pod", "command-L")])), start).Session; below.Controller.Rename(below.Vessel, "Below"); below.Active.VesselName = "Below";
+        var above = FlightSession.Begin(TestWorld.Content, before, parts.Build(new("capsule", "Capsule", [new("pod", "command-S"), new("shield", "shield-S", "pod")])), start).Session; above.Controller.SwitchToPhysics(above.Vessel);
+        var f = Universe.Launch(above, below.Save(), 0, [], out _); Assert.False(IsNew(f.System["Rust"]));
+        double t = f.Clock.CurrentSeconds; Vec3d under = f.Crafts.Single(c => c != f.Active).Vessel.ParentRelativeState(t).Position; f.Controller.MoveApart(f.Vessel, null, under + under.Normalized() * 4 - f.Vessel.PhysicsPosition); for (int i = 0; i < 3000 && f.Vessel.Mode != VesselMode.Landed; i++) f.Tick();
+        var on = Assert.Single(f.Vessel.RestsOn); t = f.Clock.CurrentSeconds; (double, double) Lie(FlightSession s) { double u = s.Clock.CurrentSeconds; var v = s.Vessel; var o = v.RestsOn.Single(); var back = o.ParentRelativeAttitude(u).Orientation.Conjugate(); return ((v.ParentRelativeState(u).Position - o.ParentRelativeState(u).Position).Length, Vec3d.Dot(back.Rotate(v.ParentRelativeAttitude(u).Orientation.Rotate(Vec3d.UnitY)), Vec3d.UnitY)); }
+        var g = FlightSession.Load(TestWorld.Content, f.Save()); Assert.True(IsNew(g.System["Rust"]), "the save kept its old ground"); Assert.Equal(VesselMode.Landed, g.Vessel.Mode); Assert.Equal(on.Name, Assert.Single(g.Vessel.RestsOn).Name);
+        output.WriteLine($"the ground moved by {now.SurfaceRadiusAt(spot) - old.SurfaceRadiusAt(spot):N1} m and leans {Ground.SlopeDegrees(now, spot):N1} degrees; leaning {Lean(f.Active, t):N1} before, {Lean(g.Active, t):N1} now");
+        var (far, along) = Lie(f); var (farNow, alongNow) = Lie(g); Assert.Equal(far, farNow, 6); Assert.Equal(along, alongNow, 9); Assert.True(Lean(g.Active, t) > 4); Assert.InRange(Feet(g, g.Crafts.Single(c => c != g.Active)), -.05, .05);
+        string save = g.Save(); Assert.Equal(save, FlightSession.Load(TestWorld.Content, save).Save()); for (int i = 0; i < 500; i++) g.Tick(); Assert.Equal(VesselMode.Landed, g.Vessel.Mode); Assert.Single(g.Vessel.RestsOn);
+    }
+
     /// <summary>A career goes on in the world it was in, and that is an old save too.</summary>
     [Fact]
     public void ACraftLeftOnADuneByACareerStandsThereAtTheNextLaunch()

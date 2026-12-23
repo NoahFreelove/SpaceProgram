@@ -4,8 +4,8 @@ You can write programs for the computer of your craft, and mods can bring some. 
 
 There are two kinds, and they speak the same language:
 
-- **Programs** are started by hand, on the **Computer** page of a flight (F6, or the last pages of the drawer with a pad). Three come with the game:
-  one flies into orbit, one carries out a planned burn, one lands on a world without air. The rest are yours to write.
+- **Programs** are started by hand, on the **Computer** page of a flight (F6, or the last pages of the drawer with a pad). Four come with the game:
+  one flies into orbit, one carries out a planned burn, and two come down again. The rest are yours to write.
 - **Scripts of a mod** can also run by themselves in every flight. That is how a mod tells a story.
 
 A script flies the way you do: with the throttle, the stick, the stages and the map. It cannot move a craft, fill a tank or
@@ -83,6 +83,13 @@ ship.throttle(0)
 - **Only one program flies at a time.** Others can run beside it and watch.
 - **When a program ends or fails**, it lets go: the throttle stays where it is and the nose stays where it points.
 - **A program belongs to the craft it was started on.** When you fly another craft, or come back later, it waits until you press Go on.
+- **Two ways down.** Both begin in a low orbit. *Landing with engines* is for worlds with little air or none, such as Luna and Rust. It looks for level ground, goes there if the tanks
+  allow it, and opens parachutes if there are any. *Landing with parachutes* is for thick air, as on Terra. It leaves everything but the capsule behind, so start it when you need nothing else any more;
+  it takes the ground as it comes, and the water.
+- **Water.** Coming down on a sea is a landing too. From the first touch `flight.landed` is true, `flight.situation` is `"splashed"` and `flight.height` is 0. The craft sinks in and may roll over;
+  after 40 seconds at the latest it lies still, and time can run fast again. Over water `ground.look` gives `nil`, so ask `if slope then` before you reckon with it. A frozen sea is ground like any other.
+- **The ground can be looked at**, up to 5 km from the craft: `local slope, rise = ground.look(100, 0)` is the place 100 m to the east. The landing panel shows the same slope, and where it is too steep ahead,
+  a green ring lies on the nearest level place. Most landers stand on 7 degrees; tall ones fall over.
 - **Stages run dry.** In that moment `craft.max_thrust` is 0, and dividing by it gives infinity. The throttle takes that as "all the way"; in your
   own sums, look at `craft.stage_spent` first. The game's own programs show how.
 
@@ -116,9 +123,11 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `flight.time` | s | since the start of the flight |
 | `flight.clock` | s | the clock of the whole world, for `ship.plan` and `ship.warp_to` |
 | `flight.altitude` | m | above sea level |
-| `flight.height` | m | from the lowest part of the craft down to the ground or the water |
+| `flight.height` | m | from the lowest part of the craft down to the ground or the water; 0 for one that swims |
 | `flight.vertical_speed` | m/s | upwards; less than 0 on the way down |
 | `flight.horizontal_speed` | m/s | over the ground |
+| `flight.speed_east` | m/s | over the ground; less than 0 towards the west |
+| `flight.speed_north` | m/s | over the ground; less than 0 towards the south |
 | `flight.surface_speed` | m/s | past the ground and the air, in all directions together |
 | `flight.orbital_speed` | m/s | as orbits count it, without the turning of the world |
 | `flight.pitch` | degrees | of the nose above the horizon: 90 is straight up |
@@ -127,8 +136,8 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `flight.roll` | degrees | about the long axis |
 | `flight.latitude` | degrees | north of the equator |
 | `flight.longitude` | degrees | east |
-| `flight.situation` | text | prelaunch, landed, splashed, flying, suborbital, orbiting or escaping |
-| `flight.landed` | true or false | standing on the ground, or afloat |
+| `flight.situation` | text | prelaunch, landed, splashed (in the water), flying, suborbital, orbiting or escaping |
+| `flight.landed` | true or false | standing on the ground, lying on another craft or in the water. A craft that has just come down on water rolls about for some seconds |
 | `flight.pressure` |  | of the air; 1 is Terra at sea level |
 | `flight.air_density` | kg/m3 |  |
 | `flight.dynamic_pressure` | Pa | the push of the air |
@@ -162,6 +171,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `craft.stage_burn_time` | s | how long the burning stage lasts at full throttle |
 | `craft.stages` |  | how often `ship.stage` can still be called |
 | `craft.stage_spent` | true or false | time for `ship.stage`: no engine is lit yet, or those that are have burned out, and there are more to come |
+| `craft.next_stage` | text | what `ship.stage` would do: ignition, separate, release, jettison or parachutes; none if there is no other |
 | `craft.fuel` | kg | in all tanks |
 | `craft.stage_fuel` | kg | for the engines of the burning stage |
 | `craft.monopropellant` | kg | for the small thrusters |
@@ -172,6 +182,9 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `craft.lights` | true or false | they are on |
 | `craft.seats` |  | for people |
 | `craft.gear_down` | true or false |  |
+| `craft.parachutes` |  | still packed |
+| `craft.parachutes_open` |  |  |
+| `craft.parachute_state` | text | what would become of a packed one here: waiting in thin air, safe, risky or unsafe; none if there is none |
 | `craft.damaged` | true or false | something has been lost already |
 | `craft.has_control` | true or false | somebody or something aboard obeys |
 | `craft.connected` | true or false | an antenna reaches home |
@@ -183,6 +196,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `body.mu` | m3/s2 | strength of its pull: a circle at the distance r from the middle takes the speed `math.sqrt(body.mu / r)` |
 | `body.gravity` | m/s2 | here |
 | `body.air_height` | m | where the air ends; 0 without any |
+| `body.air_density` | kg/m3 | at sea level; 0 without any |
 | `body.day` | s | once round itself; `math.huge` if it does not turn |
 
 | `target` | | |
@@ -221,6 +235,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `wait_until(function, seconds)` | Waits until the function gives true. Gives false if the seconds are over before that; they can be left out. |  |
 | `wait_for(event, seconds)` | Waits for something to happen, and gives what is known about it: a table with `name`, `time`, `subject`, `text`, `amount` and `body`. Nil if the seconds are over before that. |  |
 | `on(event, function)` | Calls the function each time this happens, with the same table. The program goes on in the meantime. |  |
+| `ground.look(east, north)` | Looks at the ground so many metres east and north of the place right below the craft. Gives its slope in degrees, as the landing panel shows it, how many metres higher it is there, and its latitude and longitude. Nil over water, and more than 5 km from the craft. Four looks fill a turn. |  |
 | `ship.throttle(share)` | 0 is off, 1 is full, and the lever stops there. | Fly |
 | `ship.point(pitch, heading)` | Turns the nose there and keeps it there, as the world turns below: degrees above the horizon, and on the compass. | Fly |
 | `ship.hold(direction)` | Turns the nose there and keeps it there: one of the directions below. | Fly |
@@ -282,7 +297,7 @@ end
 ```
 
 - **From flight to flight.** In a career, a script that runs in every flight goes on where it was when the last one ended. Between flights it stands still.
-- **`storage` or `career.note`?** Variables are the script's own, and gone when it is started again. What the story must not forget, and what missions, conversations and
+- **`storage` or `career.note`?** Variables are the script's own, and gone when it is started again; only what is in [`storage`](#saving) stays. What the story must not forget, and what missions, conversations and
   events should know, belongs in `career.note`. The flag is called after the mod: `career.note("heard", true)` in the mod `knocking` sets `knocking.heard`.
   A note is called by letters, digits, `-` and `_`. The game keeps notes of its own that begin with `lost.`, `found.` and `seen.`, so a mod with one of these ids cannot write any.
 - **The people of the game** may speak for you: `okafor`, `varga` and the others in `characters`. What scripts say waits until those of the game have finished,
@@ -414,9 +429,9 @@ stands still, with everything it was doing kept, until you press Start on the Co
 folder with the very same text, and whatever you have started here before. For the last, the game keeps a list of fingerprints beside your saves, in
 `known-programs`. Nothing in a save says on which computer it was made.
 
-One case needs your help. When a new version of your mod has a different script, the old one cannot go on in the middle. The new one then
-starts from its beginning, and of all its variables only the global table `storage` still has what was in it. So keep there what has to
-survive an update:
+Two cases need your help. When a new version of your mod has a different script, the old one cannot go on in the middle. And a script that
+stopped with an error, or that the player stopped, can only be started again. A script that runs in every flight then starts from its
+beginning, and of all its variables only the global table `storage` still has what was in it. So keep there what has to survive:
 
 ```lua
 storage.flights = (storage.flights or 0) + 1
@@ -425,7 +440,8 @@ print(storage.flights, storage.best.altitude)   --> 1	0
 ```
 
 `storage` is always there and begins empty. It may hold numbers, texts, `true`, `false` and tables of these. Functions and coroutines in it
-are dropped when the script has changed, because they belong to the old one; metatables too.
+are dropped when the script begins again, because they belong to the one before; metatables too. If it was the storage that made your script fail,
+the player can also start it from nothing. A program that is started by hand always begins with an empty one.
 
 ## When something goes wrong
 

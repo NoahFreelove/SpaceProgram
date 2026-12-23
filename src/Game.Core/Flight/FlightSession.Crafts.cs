@@ -239,9 +239,9 @@ public sealed partial class FlightSession
         {
             var craft = _crafts[n]; if (craft == Active || !craft.IsDebris) continue;
             double away = (craft.Vessel.AbsolutePosition(time) - here).Length;
-            if ((craft.Vessel.Mode == VesselMode.Landed && away > LitterDistance) || (craft.Vessel.Mode == VesselMode.Physics && away > FallingDistance)) Forget(craft, $"{craft.VesselName} is no longer tracked");
+            if ((craft.Vessel.Mode == VesselMode.Landed && away > LitterDistance && !Carries(craft)) || (craft.Vessel.Mode == VesselMode.Physics && away > FallingDistance)) Forget(craft, $"{craft.VesselName} is no longer tracked");
         }
-        while (_crafts.Count(c => c.IsDebris && c != Active) > MaxDebris) Forget(_crafts.First(c => c.IsDebris && c != Active), "Oldest debris dropped from tracking");
+        while (_crafts.Count(c => c.IsDebris && c != Active) > MaxDebris && _crafts.FirstOrDefault(c => c.IsDebris && c != Active && !Carries(c)) is { } oldest) Forget(oldest, "Oldest debris dropped from tracking");
     }
 
     private void Forget(FlightCraft craft, string message)

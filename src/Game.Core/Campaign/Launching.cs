@@ -44,7 +44,12 @@ internal static class Universe
     /// about up there without being on that list was put there by the world, a rock on its way down for one, and stays.</remarks>
     internal static string Keep(string save, ICollection<string> vessels)
     {
-        var (root, world) = Open(save); Sweep(root, world, Names(root).Except(vessels)); return Close(root, world);
+        var (root, world) = Open(save); var kept = vessels.ToHashSet(StringComparer.Ordinal); var below = Array(world, "Vessels").Where(v => v!["RestsOn"] is JsonArray)
+            .ToLookup(v => (string)v!["Name"]!, v => v!["RestsOn"]!.AsArray().Select(n => (string)n!));
+        // A spent stage that one of ours lies on is not litter.
+        void Hold(string name) { foreach (string under in below[name].SelectMany(n => n)) if (kept.Add(under)) Hold(under); }
+        foreach (string name in vessels) Hold(name);
+        Sweep(root, world, Names(root).Except(kept)); return Close(root, world);
     }
     private static void Sweep(JsonObject root, JsonObject world, IEnumerable<string> vessels)
     {
@@ -82,6 +87,29 @@ internal static class Universe
         root["startTick"] = Math.Max(0, tick - (long)(flownSeconds / FlightSession.TickSeconds));
         if (root.ContainsKey("hold")) root["hold"] = null; root.Remove("warpTarget");
         return FlightSession.Load(content, Close(root, universe));
+    }
+
+    /// <summary>Takes a craft out of one stored world and puts it into that of another system, where it comes in from outside.</summary>
+    /// <param name="there">The world it goes to, or null when it is the first to get there.</param>
+    /// <returns>Both worlds, how long that one had to wait for it, and the path it comes in on.</returns>
+    internal static (string Left, string World, double Waited, OrbitalElements Path) Carry(ContentDatabase content, WorldDefinition definition, string from, string? there, CraftLoadout design, string name, Arrival arrival)
+    {
+        var (root, home) = Open(from); var craft = Take(root, "crafts", "vesselName", name); var vessel = Take(home, "Vessels", "Name", name); long tick = (long)Math.Round(arrival.AtSeconds / FlightSession.TickSeconds);
+        JsonObject flight, world; double waited = 0;
+        if (there is null)
+        {
+            // Every world goes by its own clock from the first day on, so on whatever day this begins they are where they ought to be.
+            (flight, world) = Open(new FlightSession(content, definition, new(design.Assembly.Blueprint), LaunchKind.Orbit, name).Save()); Sweep(flight, world, [name]); world["Clock"]!["TickCount"] = tick;
+        }
+        else
+        {
+            (flight, world) = Open(there); long since = (long)world["Clock"]!["TickCount"]!; if (tick < since) throw new ArgumentException("It would arrive before others that are there already.", nameof(arrival));
+            waited = (tick - since) * FlightSession.TickSeconds; var sim = Advance(world, waited); world = Written(sim); Forget(flight, sim);
+        }
+        double now = tick * FlightSession.TickSeconds; var middle = Opened(world).System.Root; var path = OrbitalMechanics.FromStateVectors(arrival.Coming.Position, arrival.Coming.Velocity, middle.GravitationalParameter, now);
+        vessel["Parent"] = middle.Name; vessel["Mode"] = nameof(VesselMode.Rails); vessel["Orbit"] = Elements(path); foreach (string gone in (string[])["Position", "Velocity", "LandedBodyFixed", "LandedOrientation", "TouchdownSpeed"]) vessel[gone] = null;
+        vessel["AngularVelocity"] = Vector(Vec3d.Zero); vessel["ThrustNewtons"] = 0; craft["plan"] = new JsonArray(); Array(world, "Vessels").Add(vessel); Array(flight, "crafts").Add(craft); flight["active"] = name; flight["startTick"] = tick;
+        return (Close(root, home), Close(flight, world), waited, path);
     }
 
     /// <summary>Lets time go by in a stored world with nobody at any controls.</summary>

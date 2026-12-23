@@ -56,6 +56,12 @@ internal static partial class CaptureScenes
         }), Hold);
         yield return new("powered-landing", s => LunarDescent(s, 900, 48, 9, t => t.AltitudeTerrain < 560), Hold);
         yield return new("landing-late", s => LunarDescent(s, 2600, 70, 4, t => t.AltitudeTerrain < 330), Hold);
+        yield return new("landing-steep", s =>
+        {
+            FlightScreen f; double turn = 1;
+            do f = LunarDescent(s, 260, 9, .1, t => t.AltitudeTerrain < 240, turn += .05, 13); while (f.Session.Flatter is not { AwayMeters: > 30 and < 100 } && turn < 3);
+            f.Camera.Distance = 45; f.Camera.Pitch = 1.42; return f;
+        }, Hold);
         // Flown by the marks: the nose follows by itself, the throttle is put where the mark is.
         void ByTheMarks(FlightScreen f) { if (f.Session.Guide is { } cue) f.Session.Controls.Throttle = cue.Throttle; f.FixedTick(); }
         yield return new("guide-landing", s =>
@@ -157,7 +163,7 @@ internal static partial class CaptureScenes
     }
 
     /// <summary>The ferry's lander falling towards Luna in the morning.</summary>
-    private static FlightScreen LunarDescent(GameServices services, double altitude, double down, double across, Func<FlightTelemetry, bool> until)
+    private static FlightScreen LunarDescent(GameServices services, double altitude, double down, double across, Func<FlightTelemetry, bool> until, double turn = 1, double slope = 0)
     {
         var world = services.Content.Get<WorldDefinition>("systems", "sol");
         world = world with { LaunchSites = [.. world.LaunchSites, new LaunchSite("sea", "Sea", "Luna", 5, 20)] };
@@ -165,7 +171,8 @@ internal static partial class CaptureScenes
         var flight = new FlightSession(services.Content, world, ferry, LaunchKind.Orbit, "Lunar Ferry", "sea");
         var body = flight.Vessel.Parent; StageAll(flight, 2); GoOnRails(flight);
         double now = flight.Clock.CurrentSeconds;
-        Vec3d axis = body.Rotation?.SpinAxis ?? Vec3d.UnitY, up = QuatD.FromAxisAngle(axis, 1).Rotate(TowardsSun(flight));
+        Vec3d axis = body.Rotation?.SpinAxis ?? Vec3d.UnitY, sun = TowardsSun(flight), up = QuatD.FromAxisAngle(axis, turn).Rotate(sun);
+        while (StartSpots.Slope(body, body.Rotation?.ToBodyFixed(up, now) ?? up) < slope) up = QuatD.FromAxisAngle(axis, turn += .003).Rotate(sun);
         Vec3d east = Vec3d.Cross(axis, up).Normalized(), north = Vec3d.Cross(up, east), slide = east * across + north * (across * .4);
         Vec3d position = up * (body.SurfaceRadiusAt(body.Rotation?.ToBodyFixed(up, now) ?? up) + altitude + 6);
         flight.Controller.SetRailsOrbit(flight.Vessel,
