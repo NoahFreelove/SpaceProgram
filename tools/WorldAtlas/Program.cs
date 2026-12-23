@@ -16,7 +16,9 @@ using Game.Craft;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var content = ContentDatabase.LoadDefault();
-var world = content.Get<WorldDefinition>("systems", "sol");
+// in <system> <the rest>                            anything below, for another system than sol
+string home = "sol"; if (args is ["in", var other, ..]) { home = other; args = args[2..]; }
+var world = content.Get<WorldDefinition>("systems", home);
 var system = world.Build();
 double Arg(int i, double fallback) => args.Length > i ? double.Parse(args[i]) : fallback;
 
@@ -42,6 +44,8 @@ switch (args.FirstOrDefault())
     case "ground": Atlas.GroundReport(content, system); break;
     // site <lat> <lon> [day]                            ground and sun at a spot on Terra
     case "site": Atlas.Site(system["Terra"], Arg(1, 0), Arg(2, 0), Arg(3, 0)); break;
+    // west <body> <lat> <lon> <lon>                    heights along a parallel, to find a shore
+    case "west": for (double at = Arg(3, 0); at <= Arg(4, 0); at += (Arg(4, 0) - Arg(3, 0)) / 24) Console.WriteLine($"{at:F3} {system[args[1]].SurfaceRadiusAt(Geography.Direction(Arg(2, 0), at)) - system[args[1]].Radius:F1}"); break;
     default: Console.WriteLine("map | area | bench | stats | lod | check | events | dates | flight | ground | site"); break;
 }
 
@@ -184,7 +188,7 @@ internal static class Atlas
                 + $"{(double.IsInfinity(b.SoiRadius) ? 0 : b.SoiRadius / 1000),12:N0}{b.Orbit?.Period / day,9:F1}{b.Rotation?.SiderealPeriodSeconds / 3600,9:F1}{b.PhysicsAltitude / 1000,8:F1}"
                 + $"{(b.Atmosphere is { } air ? air.SeaLevelDensity * air.ScaleHeight * b.GravitationalParameter / b.Radius / b.Radius : 0),9:N0}");
         Console.WriteLine($"{"to",-9}{"depart",8}{"plane",8}{"capture",8}{"land",8}{"total",8}  {"flight d",9}{"first d",9}{"every d",9}");
-        foreach (var t in TransferEstimates.From(system, system["Terra"], 80_000))
+        foreach (var t in TransferEstimates.From(system, system[world.LaunchSites[0].Body], 80_000))
             Console.WriteLine($"{t.Body,-9}{t.Departure,8:N0}{t.PlaneChange,8:N0}{t.Capture,8:N0}{t.Landing,8:N0}{t.Total,8:N0}{(t.Aerobraking ? "*" : " ")} {t.FlightSeconds / day,9:N0}{t.WindowSeconds / day,9:N0}{t.WindowPeriodSeconds / day,9:N0}");
     }
 

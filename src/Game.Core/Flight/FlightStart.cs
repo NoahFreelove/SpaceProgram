@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.Json.Serialization;
 using Engine.Core;
 using Engine.Sim;
@@ -45,12 +46,21 @@ public sealed record FlightStart(string System, string Body, StartWay Way)
 
     /// <summary>Whether there is ground to stand on. Gas giants and stars have none.</summary>
     public static bool HasGround(CelestialBody body) => body.Terrain is not null;
-    public static bool Allows(CelestialBody body, StartWay way) => way == StartWay.Orbit || HasGround(body);
+    public static bool Allows(CelestialBody body, StartWay way) => !body.IsBarycentre && (way == StartWay.Orbit || HasGround(body));
 
-    /// <summary>Whether this is a star, which everything else goes round.</summary>
-    public static bool IsStar(CelestialBody body) => body.Parent is null;
-    /// <summary>The star that makes a world's days; the star itself for a star.</summary>
-    public static CelestialBody SunOf(CelestialBody body) { while (!IsStar(body)) body = body.Parent!; return body; }
+    /// <summary>Whether this is a star. The empty point that two of them go round is none.</summary>
+    public static bool IsStar(CelestialBody body) => body.IsCentre && !body.IsBarycentre;
+    /// <summary>The star that makes a world's days: the brightest one there, where there are several. The star itself for a star.</summary>
+    public static CelestialBody SunOf(CelestialBody body, double time)
+    {
+        if (IsStar(body)) return body; var root = body; while (root.Parent is { } up) root = up; if (!root.IsBarycentre && !root.Children.Any(c => c.IsCentre)) return root;
+        Vec3d here = body.AbsolutePosition(time); CelestialBody best = root; double most = -1; Look(root); return best;
+        void Look(CelestialBody at)
+        {
+            if (IsStar(at) && at.Luminosity / Math.Max(1, (at.AbsolutePosition(time) - here).LengthSquared) is var light && light > most) (best, most) = (at, light);
+            foreach (var child in at.Children) if (child.IsCentre) Look(child);
+        }
+    }
 
     // ---- in orbit --------------------------------------------------------
 

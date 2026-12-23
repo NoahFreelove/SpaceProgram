@@ -28,6 +28,7 @@ public static partial class TransferPlanner
     {
         ArgumentNullException.ThrowIfNull(from); ArgumentNullException.ThrowIfNull(to);
         if (from == to || from.Parent is not { } centre || to.Parent != centre || from.Orbit is not { } home || to.Orbit is not { } away) return null;
+        if (Facing(from, to)) return Crossings(from, to, now, parkingRadius, parkingNormal);
         double parking = parkingRadius ?? TransferEstimates.LowOrbitRadius(from); Vec3d up = parkingNormal ?? Vec3d.UnitY;
         bool comet = Passage.IsPassing(to); double cycle = comet ? home.Period : 1 / Math.Abs(1 / home.Period - 1 / away.Period);
         // Something that comes by once is worth looking for until it has: that is the end of the calendar.
@@ -201,6 +202,7 @@ public static partial class TransferPlanner
     private static Vec3d? Missing(CelestialBody target, in OrbitalElements away, double left, double arrival, CelestialBody centre, double? passAltitude)
     {
         var now = OrbitalMechanics.ToStateVectors(away, left); double day = Math.Max(arrival, left + 1);
+        if (OfPair(target)) return Into(target, now.Position, left, day, target.Radius + (passAltitude ?? PassingAltitude(target))) is { } fall ? fall.Departure - now.Velocity : null;
         return Lambert.Solve(now.Position, Aim(target, now, left, day, centre, passAltitude), day - left, centre.GravitationalParameter, Vec3d.Cross(now.Position, now.Velocity)) is { } path ? path.Departure - now.Velocity : null;
     }
 
@@ -257,8 +259,8 @@ public static partial class TransferPlanner
             node = Node(path, clock, tick, push); if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } out_ || out_.Body != centre) return null;
             if (arrived) return Burn(node, $"Steer for {target.Name}", clock, arrival);
             double left = clock.ToSeconds(new(out_.Tick)); var now = OrbitalMechanics.ToStateVectors(out_.Orbit, left); if (arrival <= left) return null;
-            if (Lambert.Solve(now.Position, Aim(target, now, left, arrival, centre, passAltitude), arrival - left, centre.GravitationalParameter, Vec3d.Cross(now.Position, now.Velocity)) is not { } wanted) return null;
-            Vec3d error = wanted.Departure - now.Velocity; want += error; arrived = error.Length < .5;
+            if (Missing(target, out_.Orbit, left, arrival, centre, passAltitude) is not { } error) return null;
+            want += error; arrived = error.Length < .5;
         }
         return null;
     }

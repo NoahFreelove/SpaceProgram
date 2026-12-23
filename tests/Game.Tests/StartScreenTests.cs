@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json.Nodes;
 using Engine.Platform;
+using Engine.Core;
 using Engine.Sim;
 using Game.Client;
 using Game.Client.Screens;
@@ -60,13 +61,22 @@ public sealed class StartScreenTests(ITestOutputHelper output)
     public void WorldsWithoutGroundOfferAnOrbitAndSayWhy()
     {
         using var probe = new ScreenProbe(capture: true); var (screen, flown) = Open(probe); using var _ = screen;
-        foreach (var system in screen.Choice.Systems) foreach (var body in system.System.Bodies)
+        foreach (var system in screen.Choice.Systems) foreach (var body in system.Groups.SelectMany(g => g.Worlds))
         {
             screen.Choice.Pick(system, body); probe.Frame(screen, 2); bool ground = body.Terrain is not null;
             foreach (var way in Enum.GetValues<StartWay>()) Assert.Equal(ground || way == StartWay.Orbit, Kit.Seen!.ContainsKey(StartChoice.Name(way)));
             Assert.Equal(ground, screen.Choice.WhyOnlyOrbit is null); if (ground) continue;
             screen.KeyDown(Silk.NET.Input.Key.Number3); Assert.Empty(flown);
         }
+    }
+
+    /// <summary>The point between two suns is no place to go to; everything else can be found under the sun it belongs to.</summary>
+    [Fact]
+    public void EverySunIsFollowedByItsWorlds()
+    {
+        var kitchen = new StartChoice(TestWorld.Content, null, null).Systems.Single(s => s.Definition.Id == "kitchen"); var list = kitchen.Groups.SelectMany(g => g.Worlds).ToArray();
+        Assert.Equal(["Salt", "Pepper", "Crumb", "Elevenses", "Biscuit", "Tureen", "Ladle", "Pilot Light", "Teatime", "Leftovers"], list.Select(b => b.Name)); Assert.Equal("Pilot Light", kitchen.Groups.Single(g => g.Apart).Worlds[0].Name);
+        var noon = StartPlan.TimeFor(list[3], Vec3d.UnitX, StartHour.Noon); Assert.True(StartPlan.SunHeight(list[3], Vec3d.UnitX, noon) > 50); Assert.Equal("Salt", FlightStart.SunOf(list[3], noon).Name); Assert.Equal("Pilot Light", FlightStart.SunOf(list[8], noon).Name);
     }
 
     [Fact]
@@ -79,7 +89,7 @@ public sealed class StartScreenTests(ITestOutputHelper output)
             File.WriteAllText(Path.Combine(mod, "pack.json"), """{ "id": "elsewhere", "name": "Elsewhere", "version": "1.0", "dependencies": ["core"] }""");
             var other = JsonNode.Parse(File.ReadAllText(Path.Combine(core, "systems", "sol.json")))!; other["id"] = "elsewhere"; other["name"] = "Elsewhere"; other["launchSites"] = JsonNode.Parse("""[{ "id": "first", "name": "First Step", "body": "Luna", "latitude": 4, "longitude": 20 }]"""); File.WriteAllText(Path.Combine(systems, "elsewhere.json"), other.ToJsonString());
             var content = PlayableContent.Load([folder], GameRules.Create()); Assert.Empty(content.Issues); var choice = new StartChoice(content, Craft("lunar-ferry"), new("elsewhere", "Rust", StartWay.Pad));
-            Assert.Equal(2, choice.Systems.Count); Assert.Equal(StartPlan.Home(content).Id, choice.Systems[0].Definition.Id); Assert.Equal(("elsewhere", "Rust"), (choice.System.Definition.Id, choice.Body.Name));
+            Assert.Equal(TestWorld.Content.All<WorldDefinition>("systems").Count() + 1, choice.Systems.Count); Assert.Equal(StartPlan.Home(content).Id, choice.Systems[0].Definition.Id); Assert.Equal(("elsewhere", "Rust"), (choice.System.Definition.Id, choice.Body.Name));
             using var probe = new ScreenProbe(content, new() { LastStart = new("elsewhere", "Rust", StartWay.Pad) }, capture: true); var (screen, flown) = Open(probe); using var _ = screen; probe.Frame(screen); Assert.Contains(probe.Said, s => s.Equals("Elsewhere", StringComparison.OrdinalIgnoreCase));
             screen.Go(StartWay.Pad); var flight = Assert.Single(flown).Flight; Assert.Equal(("elsewhere", "Rust"), (flight.World.Id, flight.Vessel.Parent.Name));
             // Not one of the events of the first system belongs here, except those that say so.

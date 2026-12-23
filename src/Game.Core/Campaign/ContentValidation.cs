@@ -94,7 +94,7 @@ public static class ContentValidation
         {
             foreach (var (part, experiment) in campaign.Parts.Instruments) if (!campaign.Experiments.ContainsKey(experiment)) Report("parts", part, Missing("experiment", experiment, campaign.Experiments.Keys));
             foreach (var body in campaign.World.Build().Bodies)
-                try { Biomes.On(content, body); } catch (InvalidDataException ex) { Report("ground", body.Name.ToLowerInvariant(), ex.Message); }
+                try { Biomes.On(content, body); } catch (InvalidDataException ex) { Report("ground", BodyInfo.IdOf(body.Name), ex.Message); }
             foreach (var set in content.All<WorldEventSet>("events"))
                 try { set.Validate(); set.Build((set.World is null ? campaign.World : content.Get<WorldDefinition>("systems", set.World)).Build()); }
                 catch (Exception ex) when (ex is InvalidDataException or KeyNotFoundException or JsonException or ArgumentException) { Report("events", set.Id, ex.Message); }

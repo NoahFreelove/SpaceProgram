@@ -140,7 +140,7 @@ internal sealed partial class MapView
     private void DrawObjectActions(FlightSession session, string name, Vector2 at, float width)
     {
         bool target = session.Target == name, active = name == session.Active.VesselName, own = active || name == session.Vessel.Parent.Name;
-        bool fly = !active && session.Flyable.Any(c => c.VesselName == name), world = !own && session.System.Bodies.Any(b => b.Name == name && b.Parent is not null); float gap = 6, cell = (width - gap * (fly || world ? 2 : 1)) / (fly || world ? 3 : 2);
+        bool fly = !active && session.Flyable.Any(c => c.VesselName == name), world = !own && session.System.Bodies.Any(b => b.Name == name && !b.IsCentre); float gap = 6, cell = (width - gap * (fly || world ? 2 : 1)) / (fly || world ? 3 : 2);
         ImGui.SetCursorScreenPos(at); if (Kit.Button("Focus", new(cell, 28))) { FocusOn(session, name); _picked = null; }
         ImGui.SetCursorScreenPos(at + new Vector2(cell + gap, 0));
         if (Kit.Button(target ? "Clear" : "Target", new(cell, 28), target || fly || world ? ButtonKind.Normal : ButtonKind.Primary, !own))

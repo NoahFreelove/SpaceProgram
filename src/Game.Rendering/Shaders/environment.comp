@@ -25,6 +25,9 @@ vec3 faceDirection(ivec3 p, float size) {
     switch (p.z) { case 0: return normalize(vec3(1, -c.y, -c.x)); case 1: return normalize(vec3(-1, -c.y, c.x)); case 2: return normalize(vec3(c.x, 1, c.y));
         case 3: return normalize(vec3(c.x, -1, -c.y)); case 4: return normalize(vec3(c.x, -c.y, 1)); default: return normalize(vec3(-c.x, -c.y, -1)); }
 }
+vec3 lightOn(vec3 p, vec3 n, float r) {
+    float mu = dot(n, uToSun.xyz), shade = r < uClouds.x ? cloudShadow(p) : 1.0; return uLight.rgb * (sunlightAt(p, 2.0) * shade * max(0.0, mu) + skyIrradiance(mu));
+}
 uniform ivec3 uFirstCell;   // large textures are filled in several parts
 void main() {
     ivec3 cell = ivec3(gl_GlobalInvocationID) + uFirstCell; vec3 d = faceDirection(cell, float(imageSize(uTarget).x)), origin = -uCenter.xyz, color = uAmbient.rgb * 0.5 + uMoonLight.rgb * 0.10;
@@ -32,7 +35,11 @@ void main() {
     // Never below ground, or the whole lower hemisphere would vanish.
     float r = length(origin); if (r < uCenter.w + 0.002) origin *= (uCenter.w + 0.002) / max(r, 1e-6);
     vec2 ground = hitSphere(origin, d, uCenter.w), air = hasAir() ? hitSphere(origin, d, uLight.w) : vec2(0.0); bool hit = uCenter.w > 0.0 && ground.y >= ground.x && ground.x > 0.0;
-    if (hit) { vec3 p = origin + d * ground.x, n = p / uCenter.w; float mu = dot(n, uToSun.xyz), shade = r < uClouds.x ? cloudShadow(p) : 1.0; color = uGroundReflect * (uLight.rgb * (sunlightAt(p, 2.0) * shade * max(0.0, mu) + skyIrradiance(mu)) + uAmbient.rgb); }
+    if (hit) { vec3 p = origin + d * ground.x, n = p / uCenter.w, light = lightOn(p, n, r);
+#ifdef TWIN
+        turnTo(1); light += lightOn(p, n, r); turnTo(0);
+#endif
+        color = uGroundReflect * (light + uAmbient.rgb); }
     if (hasAir()) { Haze h = integrateAir(origin, d, max(0.0, air.x), hit ? ground.x : air.y, 12, 0.0, 1.0); color = color * h.through + h.light; }
     imageStore(uTarget, cell, vec4(min(color, vec3(20.0)), 1.0));
 }

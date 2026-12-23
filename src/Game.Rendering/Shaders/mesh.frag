@@ -14,6 +14,9 @@ uniform vec4 uBase;
 uniform vec4 uSurface;    // finish, metallic, roughness, heat
 uniform vec3 uEmissive;
 uniform vec4 uMeshSun;    // toward the sun at this mesh; w = fraction not hidden by bodies
+#ifdef TWIN
+uniform vec4 uMeshSun2;
+#endif
 uniform int uHasAlbedo;
 
 struct Look { vec3 albedo; float metal; float rough; vec3 slope; float shade; float coat; vec3 emission; };
@@ -68,6 +71,16 @@ Look finish(int kind, float pixel) {
 // Incandescence: dull red, orange, then yellow-white.
 vec3 glow(float heat) { float h = saturate(heat); return vec3(1.0, 0.0, 0.0) * smoothstep(0.08, 0.5, h) * 0.55 + vec3(2.6, 0.75, 0.10) * smoothstep(0.35, 0.8, h) * h + vec3(5.0, 3.4, 1.8) * smoothstep(0.7, 1.0, h); }
 
+// Light of the current sun on the hull. Thin cloth is lit from both sides, and would only show the grain of the shadow map if it shaded itself.
+vec3 arriving(vec3 p, float fraction, float shelter, bool cloth) {
+    vec3 sun = uLight.rgb * fraction * sunlightAt(p, 1.0);
+    if (luminance(sun) > 0.0) sun *= (cloth ? 1.0 : craftShadow(vRelative, normalize(vNormal))) * cloudShadow(p) * shelter;
+    return sun;
+}
+vec3 thrownBack(vec3 sun, vec3 l, vec3 n, vec3 v, vec3 diffuse, vec3 f0, float rough, bool cloth) {
+    float nl = saturate(dot(n, l)); return cloth ? sun * diffuse * (nl * (vUv.y > 1.5 ? 0.35 : 1.0) + 0.45 * sqrt(diffuse) * saturate(dot(-n, l))) : sun * (diffuse * nl + specular(n, v, l, f0, rough));
+}
+
 void main() {
     vec3 view = normalize(vRelative), v = -view, n = normalize(vNormal); float metres = length(vRelative), pixel = metres * uQuality.w / max(0.2, abs(dot(n, v)));
     Look s = finish(int(uSurface.x), pixel); if (uHasAlbedo == 1) s.albedo *= pow(texture(uAlbedoMap, vUv).rgb, vec3(2.2));
@@ -75,16 +88,19 @@ void main() {
     float fade = smoothstep(0.35, 0.05, pixel); vec3 slope = model * s.slope * fade * 0.8; n = normalize(n - (slope - n * dot(n, slope))); if (dot(n, v) < 0.0) n = normalize(n - 1.02 * v * dot(n, v));
 
     vec3 p = vRelative * 0.001 - uCenter.xyz, f0 = mix(vec3(0.04), s.albedo, s.metal), diffuse = s.albedo * (1.0 - s.metal);
-    vec3 l = uMeshSun.xyz, sun = uLight.rgb * uMeshSun.w * sunlightAt(p, 1.0); vec2 shelter = terrainLight(vRelative); bool cloth = int(uSurface.x) == 9;
-    // Thin cloth is lit from both sides, and would only show the grain of the shadow map if it shaded itself.
-    if (luminance(sun) > 0.0) sun *= (cloth ? 1.0 : craftShadow(vRelative, normalize(vNormal))) * cloudShadow(p) * shelter.x;
-    float nl = saturate(dot(n, l)), nv = saturate(dot(n, v)), rough = max(0.045, s.rough);
-    vec3 color = sun * (diffuse * nl + specular(n, v, l, f0, rough));
-    if (cloth) color = sun * diffuse * (nl * (vUv.y > 1.5 ? 0.35 : 1.0) + 0.45 * sqrt(diffuse) * saturate(dot(-n, l)));
+    vec2 shelter = terrainLight(vRelative); bool cloth = int(uSurface.x) == 9; float nv = saturate(dot(n, v)), rough = max(0.045, s.rough);
+    vec3 l = uMeshSun.xyz, sun = arriving(p, uMeshSun.w, shelter.x, cloth), color = thrownBack(sun, l, n, v, diffuse, f0, rough, cloth);
+#ifdef TWIN
+    turnTo(1); vec3 l2 = uMeshSun2.xyz, sun2 = arriving(p, uMeshSun2.w, terrainSun2, cloth); turnTo(0); color += thrownBack(sun2, l2, n, v, diffuse, f0, rough, cloth); shelter.x = max(shelter.x, terrainSun2);
+#endif
     vec3 mirror = reflect(view, n), grazing = f0 + (max(vec3(1.0 - rough), f0) - f0) * pow(1.0 - nv, 5.0);
     float around = shelter.y * (hasAir() ? 1.0 : mix(0.3, 1.0, shelter.x)); vec3 ambient = environmentDiffuse(n) * around + uAmbient.rgb; float horizon = saturate(1.0 + dot(mirror, normalize(vNormal))); horizon *= horizon;
     color += diffuse * ambient * s.shade + environmentSpecular(mirror, rough) * around * mix(grazing, grazing * 0.75, rough) * horizon * s.shade;
-    if (s.coat > 0.0) { float c = (0.04 + 0.96 * pow(1.0 - nv, 5.0)) * s.coat; color = color * (1.0 - c) + environmentSpecular(mirror, 0.12) * c + sun * specular(n, v, l, vec3(0.04), 0.16) * s.coat; }
+    if (s.coat > 0.0) { float c = (0.04 + 0.96 * pow(1.0 - nv, 5.0)) * s.coat; color = color * (1.0 - c) + environmentSpecular(mirror, 0.12) * c + sun * specular(n, v, l, vec3(0.04), 0.16) * s.coat;
+#ifdef TWIN
+        color += sun2 * specular(n, v, l2, vec3(0.04), 0.16) * s.coat;
+#endif
+    }
     vec3 overhead = normalize(p); color += diffuse * moonOn(overhead, n) + uMoonLight.rgb * smoothstep(0.0, 0.1, dot(overhead, uMoon.xyz)) * specular(n, v, uMoon.xyz, f0, max(rough, 0.2));
     pointLights(vRelative, n, v, diffuse, f0, rough, color);
     color += uEmissive + s.emission + glow(uSurface.w * (1.0 + 0.12 * texture(uGroundNoise, vLocal / 2.1).w));

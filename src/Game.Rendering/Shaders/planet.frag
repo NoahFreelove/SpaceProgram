@@ -14,6 +14,9 @@ in vec3 vSun;
 in vec3 vSky;
 in vec3 vHaze;
 in vec3 vThrough;
+#ifdef TWIN
+in vec3 vSun2;
+#endif
 out vec4 oColor;
 
 layout(binding = 14) uniform sampler2DArray uSlopeMap;
@@ -25,7 +28,7 @@ uniform vec4 uPlain, uSand, uCrack, uVolcano;                            // colo
 uniform vec3 uForest, uGrass, uSteppe, uDesert, uBeach, uTundra;
 uniform vec4 uTerrain;    // height range m, polar latitude rad, relief, painted heights
 uniform vec4 uFeatures;   // craters, fractures, city lights, kind
-uniform vec4 uOcean;      // present, level m, roughness, sea floor known
+uniform vec4 uOcean;      // present, level m, roughness, Celsius below which it freezes
 uniform vec4 uCover;      // has a climate, rock layers, distance to which trees are drawn, unused
 uniform vec3 uSeedOffset;
 uniform float uWaveClock;
@@ -132,6 +135,37 @@ float shareOf(int place, Land land) {
     }
 }
 
+// What is left of the current sun's light on the ground after craft, clouds, hills and stones. What the surroundings throw back is dimmed
+// by a stone only where the sun shines: a hollow in the shade has one shadow, not two.
+struct Shine { vec3 sun, open; float shelter; };
+Shine arriving(vec3 sun, vec3 geometric, float metres, float footprint) {
+    if (metres < 20000.0) sun *= craftShadow(vRelative, geometric);
+#ifndef LOW
+    if (dot(sun, vec3(1.0)) > 0.0) sun *= cloudShadow(vRelative * 0.001 - uCenter.xyz, log2(max(footprint, 88.0) / 88.0));   // clouds have finer edges than the mesh has cells
+#endif
+    return Shine(sun, sun, 1.0);
+}
+Shine sheltered(Shine s, float shelter, float stones) { return Shine(s.sun * (shelter * stones), s.sun * mix(1.0, stones, shelter), shelter); }
+vec3 sunOnSea(Shine s, vec3 water, vec3 geometric, vec3 n, vec3 v, float f, float rough) {
+    return water * s.sun * saturate(dot(geometric, uToSun.xyz)) * (1.0 - f) + s.sun * min(vec3(60.0), specular(n, v, uToSun.xyz, vec3(0.02), rough));
+}
+vec3 sunOnLand(Shine s, vec3 albedo, vec3 normal, vec3 geometric, vec3 up, vec3 v, float nv, float dusty, float wood, float openSky) {
+    // A pixel holds many facets, so light fades out over a range of slopes rather than at one edge.
+    float raw = dot(normal, uToSun.xyz), spread = mix(0.05, 0.16, dusty), nl = 0.5 * (raw + sqrt(raw * raw + spread * spread)) * smoothstep(-0.45, 0.10, raw), sunCos = dot(up, uToSun.xyz);
+    // Dust without air scatters straight back, which is why a full moon looks flat and shadows
+    // vanish around the point opposite the sun.
+    float powder = mix(nl, 1.35 * nl / (nl + nv + 0.1), hasAir() ? 0.15 : 0.55);
+    if (!hasAir()) { float opposite = acos(clamp(dot(v, uToSun.xyz), -1.0, 1.0)); powder *= 0.92 + 0.55 / (1.0 + tan(opposite * 0.5) * 14.0); }
+    // Bumps must not light up ground the sun has already left.
+    powder *= smoothstep(-0.03, 0.05, dot(geometric, uToSun.xyz)) * (1.0 - 0.25 * wood);
+    vec3 color = albedo * s.sun * powder;
+    // Sky and lit ground near the camera also reach shaded faces.
+    vec3 lit = normalize(up * 0.35 - uToSun.xyz + up * sunCos); float facing = 0.35 + 0.65 * (0.5 + 0.5 * dot(normal, lit));   // it comes from ground that faces the sun
+    color += albedo * (hasAir() ? uGround.rgb * 0.60 : vec3(luminance(uGround.rgb) * 0.75 + 0.05)) * s.open * mix(0.45, 1.0, s.shelter) * sqrt(saturate(sunCos)) * (1.0 - 0.7 * nl) * facing * mix(0.75, 1.3, openSky);
+    if (uGloss > 0.0) color += uGloss * s.sun * min(vec3(6.0), specular(normal, v, uToSun.xyz, vec3(0.045), 0.42));
+    return color;
+}
+
 void main() {
     vec3 d = normalize(vDirection), view = normalize(vRelative), body = d;
     float metres = length(vRelative), radius = uCenter.w;
@@ -140,7 +174,11 @@ void main() {
 #ifdef PLAIN
     vec3 toSky = mat3(uBodyToWorld) * d; bool wet = uOcean.x > 0.0 && vHeight < uOcean.y; float lift = saturate(vHeight / max(1.0, uTerrain.x)); if (wet) body = d;
     vec3 paint = wet ? uDeep : uCover.x > 0.0 ? mix(uGrass, uHigh, lift) : mix(uMid, uHigh, lift);
-    oColor = vec4(min(paint * (vSun * saturate(dot(mat3(uBodyToWorld) * body, uToSun.xyz)) + vSky + uAmbient.rgb + moonOn(toSky, toSky)) * vThrough + vHaze, vec3(400.0)), 1.0); return;
+    vec3 straight = vSun * saturate(dot(mat3(uBodyToWorld) * body, uToSun.xyz));
+#ifdef TWIN
+    straight += vSun2 * saturate(dot(mat3(uBodyToWorld) * body, uToSun2.xyz));
+#endif
+    oColor = vec4(min(paint * (straight + vSky + uAmbient.rgb + moonOn(toSky, toSky)) * vThrough + vHaze, vec3(400.0)), 1.0); return;
 #endif
     float height = vHeight, range = uTerrain.x; vec3 broadSlope = vec3(0.0);
     if (uTerrain.w > 0.0) {
@@ -166,14 +204,14 @@ void main() {
     float inlets = 0.0; if (uOcean.x > 0.0 && abs(above) < 40.0) { float metre = radius * 1000.0 / 128.0; inlets = textureLod(uGroundNoise, d * 210.0 + uSeedOffset, max(0.0, log2(footprint * 210.0 / metre))).w + 0.6 * textureLod(uGroundNoise, d.zxy * 870.0 + uSeedOffset, max(0.0, log2(footprint * 870.0 / metre))).w - 0.25; }
     bool sea = uOcean.x > 0.0 && above < 2.5 && above + (n3.w * 0.6 + soil.value * 0.35 + inlets * 0.45) * min(footprint * 2.0, 60.0) < 0.05;
     if (sea) body = d;
+    // A frozen sea is flat land with snow on it, and open water between the floes at its edge.
+    if (sea && uOcean.w > -300.0 && mix(COLDEST, WARMEST, g.cover.y) + n3.w * 4.0 + n2.w * 3.0 + soil.value * 0.8 < uOcean.w) { sea = false; above = 0.0; height = level; }
 
-    mat3 toWorld = mat3(uBodyToWorld); vec3 up = toWorld * d, geometric = toWorld * body, sun = vSun, sky = vSky, v = -view, color; float sunCos = dot(up, uToSun.xyz);
-    if (metres < 20000.0) sun *= craftShadow(vRelative, geometric);
-#ifndef LOW
-    if (dot(sun, vec3(1.0)) > 0.0) sun *= cloudShadow(vRelative * 0.001 - uCenter.xyz, log2(max(footprint, 88.0) / 88.0));   // clouds have finer edges than the mesh has cells
+    mat3 toWorld = mat3(uBodyToWorld); vec3 up = toWorld * d, geometric = toWorld * body, sky = vSky, v = -view, color; float sunCos = dot(up, uToSun.xyz); Shine sun = arriving(vSun, geometric, metres, footprint);
+    vec2 shelter = uSheltered == 1 && !sea ? terrainLight(vRelative) : vec2(1.0); float stones = metres < 700.0 && !sea ? stoneShadow(vRelative) : 1.0; sun = sheltered(sun, shelter.x, stones);
+#ifdef TWIN
+    turnTo(1); Shine sun2 = sheltered(arriving(vSun2, geometric, metres, footprint), uSheltered == 1 && !sea ? terrainSun2 : 1.0, 1.0); sunCos = max(sunCos, dot(up, uToSun.xyz)); turnTo(0);
 #endif
-    // What the surroundings throw back is dimmed by a stone only where the sun shines: a hollow in the shade has one shadow, not two.
-    vec2 shelter = uSheltered == 1 && !sea ? terrainLight(vRelative) : vec2(1.0); float stones = metres < 700.0 && !sea ? stoneShadow(vRelative) : 1.0; vec3 open = sun * mix(1.0, stones, shelter.x); sun *= shelter.x * stones;
     vec3 ambient = (sky + uAmbient.rgb) * shelter.y;
 
     if (sea) {
@@ -194,11 +232,14 @@ void main() {
         float nv = max(0.02, dot(n, v)), f = 0.02 + 0.98 * pow(1.0 - nv, 3.2) / 2.6;   // averaged over waves (Bruneton 2010) for a moderate sea
         vec3 mirror = reflect(view, n); mirror = normalize(mirror + up * (0.16 + max(0.0, -dot(mirror, up))));
         vec3 reflected = mix(environmentSpecular(mirror, rough), sky * vec3(0.75, 0.95, 1.15), smoothstep(4.0, 30.0, length(uCenter.xyz) - radius));
-        color = water * (sun * saturate(dot(geometric, uToSun.xyz)) + ambient) * (1.0 - f) + reflected * f + sun * min(vec3(60.0), specular(n, v, uToSun.xyz, vec3(0.02), rough));
+        color = water * ambient * (1.0 - f) + reflected * f + sunOnSea(sun, water, geometric, n, v, f, rough); vec3 level = sun.sun * max(0.0, dot(up, uToSun.xyz));
+#ifdef TWIN
+        turnTo(1); color += sunOnSea(sun2, water, geometric, n, v, f, rough); level += sun2.sun * max(0.0, dot(up, uToSun.xyz)); turnTo(0);
+#endif
         // Breakers roll in along lines of equal depth.
         float roll = sin(shore * 3.4 + uWaveClock * 21.0 + n3.w * 30.0 + soil.value * 4.0), surf = smoothstep(2.4, 0.2, shore) * smoothstep(0.35, 0.95, roll) + smoothstep(0.35, 0.0, shore);
         float foam = saturate(surf) * smoothstep(0.0, 0.45, soil.value + 0.30) * smoothstep(30.0, 3.0, footprint);
-        color = mix(color, vec3(0.75) * (sun * max(0.0, sunCos) + ambient), foam * 0.8);
+        color = mix(color, vec3(0.75) * (level + ambient), foam * 0.8);
         color += water * moonOn(up, n) + uMoonLight.rgb * smoothstep(0.0, 0.1, dot(up, uMoon.xyz)) * min(vec3(12.0), specular(n, v, uMoon.xyz, vec3(0.02), max(rough, 0.13)));
         pointLights(vRelative, n, v, water, vec3(0.02), max(rough, 0.2), color);
     } else {
@@ -252,28 +293,20 @@ void main() {
         if (near > 0.01) { albedo = mix(albedo, uCliff * 0.45, near * 0.9); emission = uGlow * (hot * hot * (0.012 + 0.030 * soil.patchy + 0.9 * seam) + near * near * (0.08 * seam + 0.5 * min(shine, 1.0))); }
         n = normalize(n + d * clamp(land.ledge, -0.45, 0.45));
         n = bend(n, bumps, hasAir() ? mix(0.4, 1.0, smoothstep(0.0, 0.40, sunCos)) : 1.0);
-        // A pixel holds many facets, so light fades out over a range of slopes rather than at one edge.
 #ifdef LOW
         n = normalize(n + (body - d) * 0.25);   // coarser maps have averaged steep slopes away
 #endif
-        vec3 normal = toWorld * n; float raw = dot(normal, uToSun.xyz), spread = mix(0.05, 0.16, dusty), nl = 0.5 * (raw + sqrt(raw * raw + spread * spread)) * smoothstep(-0.45, 0.10, raw), nv = saturate(dot(normal, v));
-        // Dust without air scatters straight back, which is why a full moon looks flat and shadows
-        // vanish around the point opposite the sun.
-        float powder = mix(nl, 1.35 * nl / (nl + nv + 0.1), hasAir() ? 0.15 : 0.55);
-        if (!hasAir()) { float opposite = acos(clamp(dot(v, uToSun.xyz), -1.0, 1.0)); powder *= 0.92 + 0.55 / (1.0 + tan(opposite * 0.5) * 14.0); }
-        // Bumps must not light up ground the sun has already left.
-        powder *= smoothstep(-0.03, 0.05, dot(geometric, uToSun.xyz)) * (1.0 - 0.25 * land.wood);
-        float cavity = saturate(1.0 + soil.value * 0.25 + dents * 0.8);
-        color = albedo * (sun * powder + ambient * cavity) + emission;
-        // Sky and lit ground near the camera also reach shaded faces.
-        vec3 lit = normalize(up * 0.35 - uToSun.xyz + up * sunCos); float facing = 0.35 + 0.65 * (0.5 + 0.5 * dot(normal, lit));   // it comes from ground that faces the sun
-        color += albedo * (hasAir() ? uGround.rgb * 0.60 : vec3(luminance(uGround.rgb) * 0.75 + 0.05)) * open * mix(0.45, 1.0, shelter.x) * sqrt(saturate(sunCos)) * (1.0 - 0.7 * nl) * facing * mix(0.75, 1.3, shelter.y);
+        vec3 normal = toWorld * n; float nv = saturate(dot(normal, v)), cavity = saturate(1.0 + soil.value * 0.25 + dents * 0.8);
+        color = albedo * ambient * cavity + emission + sunOnLand(sun, albedo, normal, geometric, up, v, nv, dusty, land.wood, shelter.y);
+#ifdef TWIN
+        turnTo(1); color += sunOnLand(sun2, albedo, normal, geometric, up, v, nv, dusty, land.wood, shelter.y); turnTo(0);
+#endif
         if (uFeatures.z > 0.0) {
             float night = smoothstep(0.05, -0.12, sunCos), people = smoothstep(0.02, 0.30, n2.w + n1.w * 0.6) * smoothstep(0.5, 0.1, share) * smoothstep(1.15, 0.85, latitude) * (1.0 - land.snow) * smoothstep(0.22, 0.45, g.cover.x);
             if (night * people > 0.0) color += cityLights(d, footprint, n3.w) * uFeatures.z * night * people;
         }
         color += albedo * moonOn(up, normal) * shelter.y;
-        if (uGloss > 0.0) color += uGloss * (sun * min(vec3(6.0), specular(normal, v, uToSun.xyz, vec3(0.045), 0.42)) + ambient * 0.05 * pow(1.0 - nv, 4.0));
+        if (uGloss > 0.0) color += uGloss * ambient * 0.05 * pow(1.0 - nv, 4.0);
         pointLights(vRelative, normal, v, albedo, vec3(0.03), 0.8, color);
     }
     oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), 1.0);

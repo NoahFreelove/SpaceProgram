@@ -21,18 +21,18 @@ public sealed partial class SceneRenderer
     [StructLayout(LayoutKind.Sequential)]
     private struct FrameBlock
     {
-        internal Matrix4x4 ViewProjection, Shadow; internal Vector4 Viewport, Right, Up, Forward, Sun, SunLight, ShadowParameters, Quality; internal LightArray LightPosition, LightColor; internal int LightCount, Pad0, Pad1, Pad2;
+        internal Matrix4x4 ViewProjection, Shadow; internal Vector4 Viewport, Right, Up, Forward, Sun, SunLight, ShadowParameters, Quality; internal LightArray LightPosition, LightColor; internal int LightCount, Pad0, Pad1, Pad2; internal Matrix4x4 Shadow2; internal Vector4 Sun2, SunLight2, ShadowParameters2;
     }
     [StructLayout(LayoutKind.Sequential)]
     private struct BodyBlock
     {
-        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Moon, MoonLight, Belt, BeltAxis, BeltSide, Blast, BlastLook;
+        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Moon, MoonLight, Belt, BeltAxis, BeltSide, Blast, BlastLook, ToSun2, Light2; internal OccluderArray Occluder2;
     }
 
     /// <summary>A submitted body with everything the passes need to know about it this frame.</summary>
     private sealed class BodyFrame
     {
-        internal required PlanetInstance Instance; internal required PlanetResources Resources; internal required SurfaceShape Shape; internal int Slot; internal double Distance, Altitude, AngularPixels; internal bool AsPoint, IsStar;
+        internal required PlanetInstance Instance; internal required PlanetResources Resources; internal required SurfaceShape Shape; internal int Slot; internal double Distance, Altitude, AngularPixels; internal bool AsPoint, IsStar, Twin; internal Lamp Sun, Sun2;
         internal PlanetAppearance Look => Instance.Appearance;
     }
 
@@ -56,15 +56,15 @@ public sealed partial class SceneRenderer
 
     private unsafe void PrepareFrame()
     {
-        var camera = _view.Camera; var eye = camera.WorldPosition; double tan = Math.Tan(camera.VerticalFovRadians / 2); Vec3d toSun = _view.SunPosition - eye; double sunDistance = Math.Max(1, toSun.Length);
+        var camera = _view.Camera; var eye = camera.WorldPosition; double tan = Math.Tan(camera.VerticalFovRadians / 2); ChooseSuns(eye); var (sun, sun2) = (_sun1, _sun2);
         Vector3 Axis(Vec3d v, double scale = 1) => CameraRelative.ToRenderDirection(camera.WorldOrientation.Rotate(v) * scale);
         _frame.ViewProjection = _viewProjection; _frame.Viewport = new(_scene.Width, _scene.Height, 1f / _scene.Width, 1f / _scene.Height);
         _frame.Right = new(Axis(Vec3d.UnitX, tan * Width / Height), 0); _frame.Up = new(Axis(Vec3d.UnitY, tan), 0); _frame.Forward = new(Axis(-Vec3d.UnitZ), (float)camera.NearPlaneMeters);
-        _frame.Sun = new(CameraRelative.ToRenderDirection(toSun / sunDistance), (float)Math.Asin(Math.Min(1, _view.SunRadius / sunDistance))); _frame.SunLight = new(new Vector3((float)SunStrength(sunDistance)), (float)(_view.TimeSeconds % 3600));
+        _frame.Sun = sun.Block; _frame.SunLight = new(sun.Light, (float)(_view.TimeSeconds % 3600)); _frame.Sun2 = sun2.Block; _frame.SunLight2 = new(sun2.Light, 0);
         _frame.Quality = new(Settings.SkySteps, Settings.HazeSteps, Settings.CloudSteps, (float)(2 * tan / _scene.Height));
         _lights.Sort((a, b) => ((a.Position - eye).Length - a.Radius).CompareTo((b.Position - eye).Length - b.Radius)); _frame.LightCount = Math.Min(MaxLights, _lights.Count);
         for (int i = 0; i < _frame.LightCount; i++) { _frame.LightPosition[i] = new(CameraRelative.ToRenderPosition(_lights[i].Position, eye), _lights[i].Radius); _frame.LightColor[i] = new(_lights[i].Color, 0); }
-        FitCraftShadow(eye, ShadowCaster(eye, toSun / sunDistance));
+        (_frame.Shadow, _frame.ShadowParameters) = FitCraftShadow(eye, ShadowCaster(eye, sun.Way), Settings.ShadowSize); (_frame.Shadow2, _frame.ShadowParameters2) = TwoShadows ? FitCraftShadow(eye, sun2.Way, SecondShadowSize) : default;
         CollectBodies(eye);
         fixed (FrameBlock* p = &_frame) _gl.NamedBufferSubData(_frameBuffer, 0, (nuint)sizeof(FrameBlock), p);
         fixed (byte* p = _bodyData) _gl.NamedBufferSubData(_bodyBuffer, 0, (nuint)(_bodyStride * Math.Min(MaxBodies, _bodies.Count + 1)), p);
@@ -83,8 +83,13 @@ public sealed partial class SceneRenderer
             if (!star && body.Altitude / planet.Radius < closest) { closest = body.Altitude / planet.Radius; _host = body; }
         }
         // Slot 0 describes empty space for scenes without a nearby body.
-        var empty = new BodyBlock { Center = new(0, 0, 1e9f, 0), ToSun = _frame.Sun, Light = new(_frame.SunLight.AsVector3(), 0), Ambient = new(.0016f, .0019f, .0026f, 0), WorldToCloud = Matrix4x4.Identity, BodyToWorld = Matrix4x4.Identity };
+        var empty = new BodyBlock { Center = new(0, 0, 1e9f, 0), ToSun = _frame.Sun, Light = new(_frame.SunLight.AsVector3(), 0), Ambient = new(.0016f, .0019f, .0026f, 0), WorldToCloud = Matrix4x4.Identity, BodyToWorld = Matrix4x4.Identity, ToSun2 = _frame.Sun2, Light2 = new(_frame.SunLight2.AsVector3(), 0) };
         Store(0, empty);
+        foreach (var body in _bodies)
+        {
+            // The world below shares the camera's idea of which sun is the brighter one, or shadows would belong to the wrong one.
+            bool near = ReferenceEquals(body, _host); (body.Sun, body.Sun2) = LampsAt(body.Instance.Position, near ? _sun1.Index : -1, near ? _sun2.Index : -1, near); body.Twin = body.Sun2.Index >= 0;
+        }
         foreach (var body in _bodies) Store(body.Slot, Describe(body, eye));
     }
     /// <summary>Drops what there is no room for. A system may hold hundreds of bodies, and the order they are listed in says nothing about which of them is in front of the camera.</summary>
@@ -99,11 +104,11 @@ public sealed partial class SceneRenderer
 
     private BodyBlock Describe(BodyFrame body, in Vec3d eye)
     {
-        var planet = body.Instance; var look = planet.Appearance; double km = planet.Radius / 1000; Vec3d toSun = _view.SunPosition - planet.Position; double sunDistance = Math.Max(1, toSun.Length); toSun /= sunDistance;
+        var planet = body.Instance; var look = planet.Appearance; double km = planet.Radius / 1000;
         var block = new BodyBlock
         {
-            Center = new(CameraRelative.ToRenderPosition(planet.Position / 1000, eye / 1000), (float)km), ToSun = new(CameraRelative.ToRenderDirection(toSun), (float)Math.Asin(Math.Min(1, _view.SunRadius / sunDistance))),
-            Light = new(new Vector3((float)SunStrength(sunDistance)), 0), Ambient = new(.0016f, .0019f, .0026f, 0), BodyToWorld = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(planet.Orientation)), WorldToCloud = Matrix4x4.Identity,
+            Center = new(CameraRelative.ToRenderPosition(planet.Position / 1000, eye / 1000), (float)km), ToSun = body.Sun.Block,
+            Light = new(body.Sun.Light, 0), ToSun2 = body.Sun2.Block, Light2 = new(body.Sun2.Light, 0), Ambient = new(.0016f, .0019f, .0026f, 0), BodyToWorld = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(planet.Orientation)), WorldToCloud = Matrix4x4.Identity,
         };
         // Planet-relative kilometres lose too much if both ends are rounded first, so subtract in metres.
         var offset = CameraRelative.ToRenderDirection((planet.Position - eye) / 1000); block.Center = new(offset, (float)km); double reach = km;
@@ -112,14 +117,7 @@ public sealed partial class SceneRenderer
             var m = tables.Medium; reach = m.TopRadius; block.Light.W = (float)m.TopRadius; block.Rayleigh = Pack(m.Rayleigh, 1 / m.RayleighHeight); block.MieScatter = Pack(m.MieScatter, 1 / m.MieHeight); block.MieExtinct = Pack(m.MieExtinct, m.Anisotropy);
             block.Absorb = Pack(m.Absorb, m.AbsorbCentre); block.Ambient.W = (float)(1 / m.AbsorbHalfWidth);
         }
-        int count = 0; double region = Math.Max(reach, Math.Min(km * 4, body.Distance / 1000));
-        foreach (var other in _bodies)
-        {
-            if (ReferenceEquals(other, body) || other.IsStar || count == MaxOccluders) continue;
-            Vec3d to = (other.Instance.Position - planet.Position) / 1000; double along = Vec3d.Dot(to, toSun), radius = other.Instance.Radius / 1000;
-            if (along <= 0 || (to - toSun * along).Length > radius + region + along * block.ToSun.W) continue;
-            block.Occluder[count++] = new(CameraRelative.ToRenderDirection(to), (float)radius);
-        }
+        double region = Math.Max(reach, Math.Min(km * 4, body.Distance / 1000)); int count = FindOccluders(body, body.Sun, region, ref block.Occluder); if (body.Twin) block.Light2.W = FindOccluders(body, body.Sun2, region, ref block.Occluder2);
         if (Has(LandscapeFeatures.Moonlight)) (block.Moon, block.MoonLight) = Moonlight(body); block.Moon.W = look.Atmosphere?.Aureole ?? 0; block.MoonLight.W = look.Atmosphere?.Evenness ?? 0;
         Vector3 mean = MeanColor(look, body.Altitude); block.Ground = new(mean, count);
         if (look.Clouds is { } clouds && Has(LandscapeFeatures.Clouds))
@@ -134,6 +132,20 @@ public sealed partial class SceneRenderer
         DescribeRubble(planet.Name, ref block); DescribeBlast(planet, ref block); return block;
     }
 
+    /// <summary>Bodies that can stand between a body and one of its suns. Suns that hide each other are dealt with in <see cref="LampsAt"/>.</summary>
+    private int FindOccluders(BodyFrame body, in Lamp sun, double region, ref OccluderArray found)
+    {
+        int count = 0; Vec3d toSun = sun.Way;
+        foreach (var other in _bodies)
+        {
+            if (ReferenceEquals(other, body) || other.IsStar || count == MaxOccluders) continue;
+            Vec3d to = (other.Instance.Position - body.Instance.Position) / 1000; double along = Vec3d.Dot(to, toSun), radius = other.Instance.Radius / 1000;
+            if (along <= 0 || (to - toSun * along).Length > radius + region + along * sun.Block.W) continue;
+            found[count++] = new(CameraRelative.ToRenderDirection(to), (float)radius);
+        }
+        return count;
+    }
+
     /// <summary>Direction and strength of the light the brightest neighbour throws at a body.</summary>
     private (Vector4 Direction, Vector4 Light) Moonlight(BodyFrame body)
     {
@@ -141,9 +153,9 @@ public sealed partial class SceneRenderer
         foreach (var other in _bodies)
         {
             if (ReferenceEquals(other, body) || other.IsStar) continue;
-            Vec3d to = other.Instance.Position - body.Instance.Position, sun = _view.SunPosition - other.Instance.Position; double distance = to.Length; to /= distance;
-            double glow = Moonlight(other.Instance.Radius / distance, Vec3d.Dot(sun.Normalized(), -to)) * SunStrength(sun.Length); if (glow <= best) continue;
-            best = glow; var color = MeanColor(other.Look, 1e9); direction = new(CameraRelative.ToRenderDirection(to), 0); light = new((Vector3.One * .7f + color / Math.Max(.02f, Math.Max(color.X, Math.Max(color.Y, color.Z))) * .3f) * new Vector3(.80f, .92f, 1.12f) * (float)glow, 0);
+            Vec3d to = other.Instance.Position - body.Instance.Position; double distance = to.Length, size = other.Instance.Radius / distance; to /= distance; var sun = other.Sun;
+            double glow = Moonlight(size, Vec3d.Dot(sun.Way, -to)) * sun.Strength; if (other.Twin) glow += Moonlight(size, Vec3d.Dot(other.Sun2.Way, -to)) * other.Sun2.Strength; if (glow <= best) continue;
+            best = glow; var color = MeanColor(other.Look, 1e9) * sun.Tint; direction = new(CameraRelative.ToRenderDirection(to), 0); light = new((Vector3.One * .7f + color / Math.Max(.02f, Math.Max(color.X, Math.Max(color.Y, color.Z))) * .3f) * new Vector3(.80f, .92f, 1.12f) * (float)glow, 0);
         }
         return (direction, light);
     }

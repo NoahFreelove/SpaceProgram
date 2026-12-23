@@ -92,7 +92,7 @@ internal sealed partial class StartScreen : IScreen
             float x = 0;
             foreach (var group in system.Groups)
             {
-                if (x > 0 && x + group.Worlds.Count * tile > width + 1) { x = 0; y += tall + 4; }
+                if (x > 0 && (group.Apart || x + group.Worlds.Count * tile > width + 1)) { x = 0; y += tall + 4; }
                 // A planet and its moons share a tray.
                 if (group.Worlds.Count > 1) list.Fill(new(origin.X + x + 1, y), new(origin.X + Math.Min(width, x + group.Worlds.Count * tile) - 1, y + tall), Theme.Color(new Vector4(.5f, .7f, .9f, .05f)), 6);
                 for (int i = 0; i < group.Worlds.Count; i++)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Engine.Core;
 using Engine.Sim;
@@ -25,33 +26,56 @@ public sealed partial class FlightSession
             return _homeDistance = body.Orbit?.SemiMajorAxis ?? 1.496e11;
         }
     }
+    /// <summary>Metres from a star like the Sun at which a panel makes its rated power, wherever a system says how bright its stars are: Terra's distance.</summary>
+    public const double RatedDistance = 1.36e10;
+    /// <summary>One sun, and nothing said about how bright it is.</summary>
+    private bool PlainSun => System.Suns is [{ Luminosity: 1 } only] && only == System.Root;
+    /// <summary>Light a sun would give at one metre, in units of what a panel is rated for.</summary>
+    private double Strength(CelestialBody sun) => PlainSun ? HomeDistance * HomeDistance : RatedDistance * RatedDistance * sun.Luminosity;
 
-    /// <summary>Finds the star and whether anything stands in front of it.</summary>
+    /// <summary>Finds the suns and whether anything stands in front of them.</summary>
     private void Look(FlightCraft craft)
     {
-        double time = Clock.CurrentSeconds; var parent = craft.Vessel.Parent;
-        if (parent == System.Root) { var p = craft.Vessel.ParentRelativeState(time).Position; craft.SunDirection = -p.Normalized(); craft.Sunlight = HomeDistance * HomeDistance / p.LengthSquared; return; }
-        Vec3d local = craft.Vessel.ParentRelativeState(time).Position, center = parent.AbsolutePosition(time);
-        Vec3d star = System.Root.AbsolutePosition(time) - center - local; double distance = star.Length; Vec3d direction = star / distance;
-        bool Hides(in Vec3d body, double radius) { double along = Vec3d.Dot(body, direction); return along > 0 && along < distance && (body - direction * along).LengthSquared < radius * radius; }
-        // The world we stand on hides the star only once it is properly below the horizon.
-        bool dark = Hides(-local, parent.Radius * .9999);
-        foreach (var moon in parent.Children) { if (dark) break; dark = Hides(moon.AbsolutePosition(time) - center - local, moon.Radius); }
-        for (var planet = parent.Parent; !dark && planet is not null && planet != System.Root; planet = planet.Parent) dark = Hides(planet.AbsolutePosition(time) - center - local, planet.Radius);
-        craft.SunDirection = direction; craft.Sunlight = dark ? 0 : HomeDistance * HomeDistance / (distance * distance);
+        double time = Clock.CurrentSeconds; var parent = craft.Vessel.Parent; craft.MoreSuns = [];
+        if (PlainSun && parent == System.Root) { var p = craft.Vessel.ParentRelativeState(time).Position; craft.SunDirection = -p.Normalized(); craft.Sunlight = HomeDistance * HomeDistance / p.LengthSquared; return; }
+        Vec3d local = craft.Vessel.ParentRelativeState(time).Position, center = parent.AbsolutePosition(time); craft.Sunlight = 0; double greatest = -1; List<SunSeen>? more = null;
+        foreach (var sun in System.Suns)
+        {
+            Vec3d star = sun.AbsolutePosition(time) - center - local; double distance = star.Length; Vec3d direction = star / distance;
+            bool Hides(in Vec3d body, double radius) { double along = Vec3d.Dot(body, direction); return along > 0 && along < distance && (body - direction * along).LengthSquared < radius * radius; }
+            // The world we stand on hides the star only once it is properly below the horizon.
+            bool dark = parent != sun && Hides(-local, parent.Radius * .9999);
+            foreach (var moon in parent.Children) { if (dark) break; dark = moon != sun && Hides(moon.AbsolutePosition(time) - center - local, moon.Radius); }
+            for (var planet = parent.Parent; !dark && planet is not null; planet = planet.Parent) dark = planet.Luminosity == 0 && !planet.IsBarycentre && Hides(planet.AbsolutePosition(time) - center - local, planet.Radius);
+            foreach (var other in System.Suns) { if (dark) break; dark = other != sun && other != parent && Hides(other.AbsolutePosition(time) - center - local, other.Radius); }
+            double bright = Strength(sun) / (distance * distance), light = dark ? 0 : bright;
+            if (greatest < 0) { greatest = bright; craft.SunDirection = direction; craft.Sunlight = light; continue; }
+            // The brightest that can be seen comes first: panels that turn follow that one.
+            if (light > craft.Sunlight) { if (craft.Sunlight > 0) (more ??= []).Add(new(craft.SunDirection, craft.Sunlight)); craft.SunDirection = direction; craft.Sunlight = light; }
+            else if (light > 0) (more ??= []).Add(new(direction, light));
+        }
+        if (more is not null) craft.MoreSuns = [.. more];
+    }
+    /// <summary>Light of all suns together, were nothing in the way.</summary>
+    private double OpenLight(FlightCraft craft)
+    {
+        Vec3d here = craft.Vessel.AbsolutePosition(Clock.CurrentSeconds); double sum = 0;
+        foreach (var sun in System.Suns) { var star = sun.AbsolutePosition(Clock.CurrentSeconds) - here; sum += Strength(sun) / star.LengthSquared; }
+        return sum;
     }
 
     /// <param name="average">What panels earn over many turns, day and night, rather than as they stand now. Generators do not care.</param>
     private double Generated(FlightCraft craft, bool average)
     {
-        var loadout = craft.Loadout; double watts = 0; Vec3d sun = average ? Vec3d.Zero : craft.Vessel.ParentRelativeAttitude(Clock.CurrentSeconds).Orientation.Conjugate().Rotate(craft.SunDirection);
+        var loadout = craft.Loadout; double watts = 0; var toBody = average || craft.MoreSuns.Length == 0 ? QuatD.Identity : craft.Vessel.ParentRelativeAttitude(Clock.CurrentSeconds).Orientation.Conjugate(); Vec3d sun = average ? Vec3d.Zero : craft.Vessel.ParentRelativeAttitude(Clock.CurrentSeconds).Orientation.Conjugate().Rotate(craft.SunDirection);
         foreach (int i in loadout.PowerParts)
         {
             var part = loadout.Parts[i]; ref readonly var s = ref loadout.Status[i]; if (s.Broken || s.Phase == PartPhase.Lost) continue;
             watts += part.Definition.GeneratorWatts;
             if (part.Definition.Solar is not { } panel || (panel.Deployable && s.Phase != PartPhase.Deployed)) continue;
-            if (average) { watts += AverageLight * panel.Watts * craft.Sunlight * (panel.Tracking ? 1 : .4); continue; }
+            if (average) { watts += AverageLight * panel.Watts * craft.Sunlight * (panel.Tracking ? 1 : .4); foreach (var more in craft.MoreSuns) watts += AverageLight * panel.Watts * more.Light * .4; continue; }
             watts += panel.Watts * craft.Sunlight * (panel.Tracking ? 1 : Math.Max(0, Vec3d.Dot(part.Pose.Orientation.Rotate(Vec3d.UnitX), sun)));
+            foreach (var more in craft.MoreSuns) watts += panel.Watts * more.Light * Math.Max(0, panel.Tracking ? Vec3d.Dot(more.Direction, craft.SunDirection) : Vec3d.Dot(part.Pose.Orientation.Rotate(Vec3d.UnitX), toBody.Rotate(more.Direction)));
         }
         return watts;
     }
@@ -65,8 +89,7 @@ public sealed partial class FlightSession
         if (look) { Look(craft); _connected = Reaches(craft, out _antennaWatts); }
         double made = Generated(craft, longCoast);
         // Without an orbit to average over, a sunlit surface has day and night in the same proportion.
-        if (longCoast && craft.Sunlight == 0)
-        { var star = System.Root.AbsolutePosition(Clock.CurrentSeconds) - craft.Vessel.AbsolutePosition(Clock.CurrentSeconds); craft.Sunlight = HomeDistance * HomeDistance / star.LengthSquared; made = Generated(craft, true); craft.Sunlight = 0; }
+        if (longCoast && craft.Sunlight == 0) { craft.Sunlight = OpenLight(craft); made = Generated(craft, true); craft.Sunlight = 0; }
         double charge = loadout.ChargeJoules, used = loadout.IdleWatts + wheelWatts + (Controls.Lights ? loadout.LightWatts : 0) + (_connected ? _antennaWatts : 0);
         _watts = made - (charge > 0 || made > 0 ? used : 0);
         if (_watts != 0 && loadout.ChargeCapacityJoules > 0) loadout.SetCharge(Math.Clamp(charge + _watts * dt, 0, loadout.ChargeCapacityJoules));

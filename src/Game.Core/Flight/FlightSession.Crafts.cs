@@ -91,7 +91,7 @@ public sealed partial class FlightSession
             var vessel = Controller.Separate(ship, name, mass.MassKg, push, section.DragArea, section.NominalExhaustVelocity, mass);
             Controller.ShiftTrackedPoint(vessel, piece.ToSource(mass.CenterOfMass) - center);
             Controller.SetAttitude(vessel, (orientation * piece.FrameOrientation).Normalized(), piece.FrameOrientation.Conjugate().Rotate(spin));
-            var part = new FlightCraft(name, section, !flies) { Vessel = vessel, GearDeployed = section.HasLandingGear && craft.GearDeployed, WasInAir = craft.WasInAir, ReachedOrbit = craft.ReachedOrbit, SunDirection = craft.SunDirection, Sunlight = craft.Sunlight };
+            var part = new FlightCraft(name, section, !flies) { Vessel = vessel, GearDeployed = section.HasLandingGear && craft.GearDeployed, WasInAir = craft.WasInAir, ReachedOrbit = craft.ReachedOrbit, SunDirection = craft.SunDirection, Sunlight = craft.Sunlight, MoreSuns = craft.MoreSuns };
             Controller.SetGroundContactPoints(vessel, section.ContactPoints(part.GearDeployed));
             part.HasControl = Controllable(section); foreach (var other in parted) Untangle(other, part, StagingClearance); parted.Add(part); _crafts.Add(part); Shape(part, 0);
         }

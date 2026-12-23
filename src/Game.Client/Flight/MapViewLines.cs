@@ -18,6 +18,7 @@ internal sealed partial class MapView
 
     private void DrawBodyOrbit(Canvas canvas, in MapProjection view, FlightSession session, CelestialBody body, in OrbitalElements orbit, CelestialBody parent, double now)
     {
+        if (body.IsBarycentre) return;   // the small round of an empty point says nothing
         Vec3d anchor = parent.AbsolutePosition(now); var c = view.ToCamera(anchor); double reach = orbit.IsHyperbolic ? orbit.PeriapsisRadius * 4 : orbit.ApoapsisRadius;
         float size = c.Z > reach ? view.Extent(reach, c.Z) : 1e6f; if (size < 14) return;
         bool target = body.Name == session.Target, near = body.Name == (Focus ?? session.Vessel.Parent.Name); var color = target ? Theme.Target with { W = .75f } : new Vector4(.52f, .64f, .8f, near ? .6f : .42f); color.W *= Math.Clamp((size - 14) / 20, 0, 1);

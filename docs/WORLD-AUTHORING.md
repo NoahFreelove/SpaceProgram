@@ -48,6 +48,7 @@ tools/WorldAtlas/bin/Release/net10.0/WorldAtlas stats                     # heig
 tools/WorldAtlas/bin/Release/net10.0/WorldAtlas bench                     # cost per height lookup
 tools/WorldAtlas/bin/Release/net10.0/WorldAtlas check                     # validation, bodies, delta-v
 tools/WorldAtlas/bin/Release/net10.0/WorldAtlas ground                    # places and biome shares
+tools/WorldAtlas/bin/Release/net10.0/WorldAtlas in kitchen ground         # any of these for another system
 ```
 
 ## Names

@@ -1,0 +1,13 @@
+{
+  "id": "tureen",
+  "kind": "gasGiant",
+  "lowColor": [0.17, 0.2, 0.075],
+  "midColor": [0.42, 0.44, 0.2],
+  "highColor": [0.78, 0.76, 0.52],
+  "poleColor": [0.2, 0.25, 0.14],
+  "poleLatitude": 66,
+  "bands": 0.75,
+  "storms": 0.6,
+  "atmosphere": { "rayleigh": [5e-07, 9e-07, 1.2e-06], "mie": 1.1e-06, "heightMeters": 180000, "scaleHeightMeters": 27000, "mieScaleHeightMeters": 21000, "mieAnisotropy": 0.6, "mieColor": [0.95, 1, 0.8] },
+  "rings": { "innerRadius": 1.42, "outerRadius": 2.6, "color": [0.88, 0.9, 0.92], "opacity": 0.9 }
+}
