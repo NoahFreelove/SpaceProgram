@@ -67,7 +67,7 @@ public sealed partial class ScenarioEventController
         _states = [.. _states, .. scenario.EventIds.Skip(from).Select(id => new ScenarioEventState(id, ScenarioEventPhase.Armed, null, null, null, null))];
         States = Array.AsReadOnly(_states);
         _latched = [.. _latched, .. scenario.Definitions.Skip(from).Select(d => new long?[d.Triggers.Length])];
-        _predicted.Clear(); _segments.Clear();
+        _predicted.Clear(); _segments.Clear(); _lookedAhead = false;
     }
     internal void Append(EventScenario more)
     {
@@ -186,7 +186,7 @@ public sealed partial class ScenarioEventController
             }
         }
         finally { _settling = false; }
-        var pending = _notifications.ToArray(); _notifications.Clear();
+        var pending = _notifications.ToArray(); _notifications.Clear(); if (pending.Length > 0) _lookedAhead = false;
         _bodies.FlushScenarioNotifications();
         foreach (var state in pending) StateChanged?.Invoke(state);
     }

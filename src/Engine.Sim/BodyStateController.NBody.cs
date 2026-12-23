@@ -123,13 +123,6 @@ public sealed partial class BodyStateController
         }
     }
 
-    /// <summary>A window that is only thought of: place and motion of <paramref name="body"/> as seen from <paramref name="at"/> later on.</summary>
-    internal Func<OrbitalState, double, OrbitalState> Rehearse(IReadOnlyList<CelestialBody> bodies, NBodyWindowOptions options, CelestialBody body, CelestialBody at) => (sent, time) =>
-    {
-        var window = new NBodyWindow(-1, _system, _clock, [.. _system.Bodies.Where(bodies.Contains)], options, _ => { }, sent: (body, sent));
-        OrbitalState one = window.RootState(body, time), two = window.RootState(at, time); return new(one.Position - two.Position, one.Velocity - two.Velocity);
-    };
-
     private CelestialBody ResolveWindowParent(CelestialBody initial, Vec3d position,
         Dictionary<CelestialBody, double> radii)
     {

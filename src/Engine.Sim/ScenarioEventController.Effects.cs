@@ -23,12 +23,12 @@ public sealed partial class ScenarioEventController
             {
                 var clone = SaveGame.CloneForPreflight(_system, _clock, _vessels, _bodies);
                 var preview = clone.BodyController.Events!;
-                preview._preflight = true; preview.Start(index);
+                preview._preflight = true; preview._courses = _courses; preview.Start(index);
             }
             if (EventScenario.Text(opener, "type") == "spawnIntruder") ApplyBodyEffects(index, [opener], null);
             var names = opener.TryGetProperty("bodies", out var list) ? list.EnumerateArray().Select(x => x.GetString()!).ToList() : [];
             if (EventScenario.Text(opener, "type") == "spawnIntruder" && !names.Contains(EventScenario.Text(opener, "name"))) names.Add(EventScenario.Text(opener, "name"));
-            var bodies = names.Select(n => _system[n]).ToArray(); var window = _bodies.PromoteToNBody(bodies, Options(opener), Course(opener, bodies));
+            var bodies = names.Select(n => _system[n]).ToArray(); var window = _bodies.PromoteToNBody(bodies, Options(opener), Course(index, opener, bodies));
             _windowOwners.Add(_states[index].Id, window.Id);
             SetState(index, ScenarioEventPhase.Running); return;
         }
@@ -56,17 +56,6 @@ public sealed partial class ScenarioEventController
         }
         else ApplyBodyEffects(index, effects, null);
         SetState(index, ScenarioEventPhase.Resolved, detail: _outcomeDetail);
-    }
-    /// <summary>In how many steps an aimed event may be put off, up to twice the time it asked for.</summary>
-    private const int Delays = 16;
-    private (CelestialBody, OrbitalState)? Course(JsonElement opener, CelestialBody[] bodies)
-    {
-        if (!opener.TryGetProperty("aim", out var a)) return null; CelestialBody body = _system[EventScenario.Text(a, "body")], at = _system[EventScenario.Text(a, "at")];
-        // Where two moons stand is a matter of the date, and from some places the way in that time would lead through their planet. Then it takes a little longer.
-        double after = EventScenario.Number(a, "afterSeconds"), sine = EventScenario.Number(a, "impactParameter", 0); var rehearse = _bodies.Rehearse(bodies, Options(opener), body, at);
-        for (int later = 0; ; later++)
-            try { return (body, new CollisionCourse(after * (1 + later / (double)Delays), sine).Aim(body, at, _clock.CurrentSeconds, rehearse)); }
-            catch (InvalidOperationException) when (later < Delays) { }
     }
     private static NBodyWindowOptions Options(JsonElement e)
     {

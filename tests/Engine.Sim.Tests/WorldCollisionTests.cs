@@ -140,6 +140,21 @@ public sealed class WorldCollisionTests(ITestOutputHelper output)
         Assert.Equal(w.Save(), w.Reloaded().Save());
     }
 
+    /// <summary>A date that is known is prepared for on another thread. One that comes as a surprise is not. Nobody may be able to tell.</summary>
+    [Fact]
+    public void ACourseThatWasWorkedOutAheadIsTheSameToTheLastBit()
+    {
+        const string bodies = "\"Rust\",\"Pebble\",\"Dray\""; string Way(World w) => string.Join(" ", new[] { "Rust", "Pebble", "Dray" }.Select(n => w.System[n].AbsoluteState(w.Clock.CurrentSeconds)).Select(s => $"{s.Position.X:R} {s.Position.Y:R} {s.Position.Z:R} {s.Velocity.X:R} {s.Velocity.Y:R} {s.Velocity.Z:R}"));
+        void Heavier(World w) { var tx = w.Bodies.BeginTransaction(); tx.SetMass(w.System["Rust"], 3.3e11); w.Bodies.Commit(tx); }
+        // In the second round Rust changes after the course has been laid. Nobody may follow the old one.
+        foreach (bool changes in new[] { false, true })
+        {
+            var known = Doomed(bodies, "Pebble", "Dray", 12000, .2); known.Vessels.Advance(10); if (changes) Heavier(known); known.Vessels.Advance(60);
+            var surprised = Open(); surprised.Vessels.Advance(10); if (changes) Heavier(surprised); surprised.Vessels.Advance(40); surprised.Bodies.InstallEvents(EventScenario.LoadFromJson(Event(bodies, "Pebble", "Dray", 12000, .2), surprised.System)); surprised.Vessels.Advance(20);
+            Assert.Equal((ScenarioEventPhase.Running, new SimTime(50)), (known.Bodies.Events!.States[0].Phase, known.Bodies.Events.States[0].StartedTick!.Value)); Assert.Equal(known.Bodies.Events.States[0], surprised.Bodies.Events!.States[0]); Assert.Equal(Way(known), Way(surprised));
+        }
+    }
+
     [Theory] [InlineData("\"Terra\",\"Luna\"", "Luna", "Terra", 14400, .65)] [InlineData("\"Rust\",\"Pebble\",\"Dray\"", "Dray", "Pebble", 22000, .96)] [InlineData("\"Rust\",\"Pebble\",\"Dray\"", "Dray", "Pebble", 12000, .2)]
     public void WarpAndSavesMakeNoDifference(string bodies, string body, string at, double after, double b)
     {
