@@ -59,6 +59,18 @@ public class InterfaceTests
         Assert.Equal((Key.W, Key.Space, Key.T, Key.M, Key.F5, Key.F9), (map[GameAction.PitchDown], map[GameAction.Stage], map[GameAction.ToggleSas], map[GameAction.ToggleMap], map[GameAction.QuickSave], map[GameAction.QuickLoad]));
     }
 
+    /// <summary>Full screen and help work in the hangar as well, so a key they share with something there does only one of the two.</summary>
+    [Fact]
+    public void AKeyThatWorksEverywhereIsMissedInTheHangar()
+    {
+        foreach (var (hangar, key, everywhere) in new[] { (GameAction.HangarSymmetry, Key.F11, GameAction.Fullscreen), (GameAction.HangarUndo, Key.F11, GameAction.Fullscreen), (GameAction.HangarFrame, Key.F1, GameAction.Help) })
+        {
+            var map = new KeyMap(new GameSettings()); Assert.False(map.HasConflicts); map.Bind(hangar, key);
+            Assert.True(map.HasConflicts); Assert.Equal([everywhere], map.ConflictsWith(hangar).Select(a => a.Action)); Assert.Equal([hangar], map.ConflictsWith(everywhere).Select(a => a.Action));
+            map.Bind(hangar, Key.W); Assert.DoesNotContain(map.ConflictsWith(hangar), a => !a.Hangar);
+        }
+    }
+
     [Fact]
     public void RebindingReportsConflictsAndSurvivesARestart()
     {

@@ -79,11 +79,12 @@ public static class TransferEstimates
 
     /// <summary>From the surface to a low orbit: going sideways fast enough, on top of the climb out of the air. Within a
     /// tenth of what the stock craft spend at Terra; too low where the air is much thicker.</summary>
-    internal static double Ascent(CelestialBody body)
+    /// <param name="help">How much of the turning ground's speed goes the right way: 1 due east from the equator, 0 over the poles, -1 due west.</param>
+    internal static double Ascent(CelestialBody body, double help = 1)
     {
         double low = LowOrbitRadius(body), gravity = body.GravitationalParameter / (body.Radius * body.Radius);
         double turning = body.Rotation is { } spin ? Math.Abs(spin.AngularVelocity.Length) * body.Radius : 0;
-        return body.Atmosphere is { } air ? Circular(body, low) - turning + Math.Sqrt(2 * gravity * air.TopAltitude) : Landing(body);
+        return body.Atmosphere is { } air ? Circular(body, low) - turning * help + Math.Sqrt(2 * gravity * air.TopAltitude) : Landing(body);
     }
 
     /// <summary>Into a low orbit from a hyperbolic pass with this much speed to spare.</summary>

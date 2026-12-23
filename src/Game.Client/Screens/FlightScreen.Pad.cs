@@ -97,7 +97,7 @@ internal sealed partial class FlightScreen
 
     private void UpdatePad(double seconds)
     {
-        var pad = _services.Pad; _clock += seconds; PadGlyphs.Swapped = _services.Settings.PadSwapSticks;
+        var pad = _services.Pad; _clock += seconds;
         if (!pad.InUse || Overlays.Any) { _charging = false; PadGlyphs.Progress = 0; _services.Ui.PadPointer = null; _shoulder = 0; if (!pad.InUse) _hands = false; return; }
         _shoulder = pad.Layer == PadLayer.None || _hands && Hud.DrawerOpen ? 0 : _shoulder + seconds;
         Charge(pad, seconds);

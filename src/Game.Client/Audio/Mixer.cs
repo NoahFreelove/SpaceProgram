@@ -19,6 +19,8 @@ internal sealed class Voice(SoundClip clip, Bus bus, float gain = 1, double dela
     /// <summary>Time constants for getting louder and quieter.</summary>
     internal float Rise = .06f, Fall = .12f;
     private volatile bool _release;
+    /// <summary>Which flight a world sound belongs to; see <see cref="Mixer.EndFlight"/>.</summary>
+    internal int Flight { get; set; }
     private int _delay = Dsp.Frames(delaySeconds);
     private double _position;
     private float _gain, _pan, _rate, _cutoff, _send;
@@ -35,6 +37,8 @@ internal sealed class Voice(SoundClip clip, Bus bus, float gain = 1, double dela
     internal void Render(Span<float> left, Span<float> right, Span<float> sendLeft, Span<float> sendRight)
     {
         if (Finished) return;
+        // Whatever has not begun is not missed.
+        if (_release && !_started) { Finished = true; return; }
         int begin = 0;
         if (_delay > 0) { begin = Math.Min(_delay, left.Length); _delay -= begin; if (begin == left.Length) return; }
         if (!_started)
@@ -118,7 +122,10 @@ internal sealed class Mixer(IStreamSource? music = null)
     internal float LimiterGain => _limiter.CurrentGain;
     internal int VoiceCount => _voices.Count;
 
-    internal void Add(Voice voice) => _incoming.Enqueue(voice);
+    private volatile int _flights;
+    internal void Add(Voice voice) { voice.Flight = _flights; _incoming.Enqueue(voice); }
+    /// <summary>Everything in the world that sounds now, or is still on its way through the air, ends. What is added later stays.</summary>
+    internal void EndFlight() => _flights++;
     /// <summary>Forgets every voice, for a fresh start. Only while nothing renders.</summary>
     internal void Clear() { _voices.Clear(); _incoming.Clear(); }
 
@@ -138,6 +145,12 @@ internal sealed class Mixer(IStreamSource? music = null)
         for (int i = _voices.Count - 1; i >= 0; i--)
         {
             var voice = _voices[i]; int b = (int)voice.Bus;
+            if (voice.Bus == Bus.Flight && voice.Flight != _flights)
+            {
+                // Held back by a pause it has already faded, and would come back only to fade again.
+                if (_busGain[0] < 1e-4f) { _voices[i] = _voices[^1]; _voices.RemoveAt(_voices.Count - 1); continue; }
+                voice.Release();
+            }
             if (frozen && voice.Bus == Bus.Flight) continue;
             voice.Render(_left[b].AsSpan(0, n), _right[b].AsSpan(0, n), sendLeft, sendRight);
             if (voice.Finished) { _voices[i] = _voices[^1]; _voices.RemoveAt(_voices.Count - 1); }

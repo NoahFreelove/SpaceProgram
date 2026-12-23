@@ -58,10 +58,10 @@ public sealed partial class CraftEditor
     /// <summary>Why the held branch cannot go somewhere, or null when it can. Cheap enough to call while dragging.</summary>
     public string? Check(HeldBranch held, Placement where)
     {
-        string part = Facing(held, where).First.Part;
+        var facing = Facing(held, where).Parts; string part = facing[0].Part;
         if (where.Parent is null && Design.Parts.Count == 0 && _parts.Find(part) is { } first && PartDimensions.IsSurfacePart(first))
             return $"{first.Name} needs something to hold on to. Start with a capsule, a probe core or a tank.";
-        return Check(part, where);
+        return Check(part, where) ?? TooMany(facing, where, held.Before is { } before ? Built(before.Parts) : 0);
     }
 
     /// <summary>The craft as it would be with the held branch put down, for showing what the numbers would become.</summary>
@@ -73,10 +73,11 @@ public sealed partial class CraftEditor
     {
         if (Check(held, where) is { } why) return Refuse(why);
         if (!StillOff(held)) return Attach(Facing(held, where).Parts, where);
-        var design = Rejoined(held, where);
-        if (design.Parts.ToHashSet().SetEquals(held.Before!.Parts)) { PutBack(held); return new(true, "", held.First.Id); }
+        // Turned round, it hangs from its other end, which is not the part it was picked up by.
+        var design = Rejoined(held, where); string id = Facing(held, where).First.Id;
+        if (design.Parts.ToHashSet().SetEquals(held.Before!.Parts)) { PutBack(held); return new(true, "", id); }
         _redo.Clear(); _redoBeforeLift = []; Set(design);
-        return new(true, "", held.First.Id);
+        return new(true, "", id);
     }
 
     private bool StillOff(HeldBranch held) => held.Before is not null && _undo.Count > 0 && ReferenceEquals(_undo[^1], held.Before);

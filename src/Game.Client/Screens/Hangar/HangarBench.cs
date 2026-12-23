@@ -86,7 +86,7 @@ internal sealed partial class HangarBench
     private void Press(in HangarPointer pointer, in HangarLens lens)
     {
         _left = Grip.None; if (pointer.OverPanel && !(Held is not null && pointer.OverBin)) return;
-        if (Held is not null) { Find(pointer, lens); PutDown(pointer); return; }
+        if (Held is not null) { _carriedByDrag = false; Find(pointer, lens); PutDown(pointer); return; }
         _pressedAt = pointer.At; _pressedOn = pointer.On ?? Pick(pointer.At, lens); _left = _pressedOn is null ? Grip.Turning : Grip.Pressed;
     }
     private void StartDrag(in HangarPointer pointer)

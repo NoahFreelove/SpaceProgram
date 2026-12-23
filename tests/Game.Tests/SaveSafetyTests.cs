@@ -176,6 +176,42 @@ public sealed class SaveSafetyTests : IDisposable
         Assert.Contains("0.2", File.ReadAllText(Path.Combine(_folder, "settings-unreadable.json")));
     }
 
+    /// <summary>One word this version does not know once cost the player every other setting and key.</summary>
+    [Theory]
+    [InlineData("\"graphics\": \"ultra\"")] [InlineData("\"cameraShake\": \"a little\"")] [InlineData("\"learnedHints\": { \"first\": true }")] [InlineData("\"bindings\": { \"Stage\": \"Enter\", \"Pause\": 7 }")]
+    public void OneSettingNobodyUnderstandsCostsNoOther(string strange)
+    {
+        string file = Path.Combine(_folder, "settings.json"), text = $$"""{ "musicVolume": 0.25, {{strange}}, "disabledMods": [ "moths" ] }"""; File.WriteAllText(file, text);
+        var read = GameSettings.Load(file); Assert.Equal(.25f, read.MusicVolume); Assert.Equal(["moths"], read.DisabledMods); Assert.Equal(new GameSettings().Graphics, read.Graphics); Assert.Equal(text, File.ReadAllText(Path.Combine(_folder, "settings-unreadable.json")));
+        Assert.Equal((.25f, 1), (GameSettings.Load(file).MusicVolume, Directory.GetFiles(_folder, "settings-unreadable*").Length));
+    }
+
+    /// <summary>"Interface size for this run" was kept for every run after it, by the first setting or lesson that was saved.</summary>
+    [Fact]
+    public void ASizeForOneRunIsNotWrittenDown()
+    {
+        string file = Path.Combine(_folder, "settings.json"); var settings = new GameSettings { UiScale = 1.25f, UiScaleForNow = 2 }; settings.Save(file); Assert.DoesNotContain("orNow", File.ReadAllText(file)); Assert.Equal((1.25f, null), (GameSettings.Load(file).UiScale, GameSettings.Load(file).UiScaleForNow));
+    }
+
+    [Fact]
+    public void AKeyThatDoesNotExistIsNotBound()
+    {
+        var keys = new KeyMap(new() { Bindings = { ["Stage"] = "9999", ["Pause"] = "Q", ["Help"] = "nonsense" } });
+        Assert.Equal((Silk.NET.Input.Key.Space, Silk.NET.Input.Key.Q, Silk.NET.Input.Key.F1), (keys[GameAction.Stage], keys[GameAction.Pause], keys[GameAction.Help]));
+    }
+
+    /// <summary>The title screen lists every save, so a file that made listing fail kept the game from starting.</summary>
+    [Theory]
+    [InlineData("")] [InlineData("null")] [InlineData("7")] [InlineData("{}")] [InlineData("{ \"format\": 1, \"format\": 2 }")] [InlineData("{ \"format\": \"two\" }")] [InlineData("{ \"format\": 2.5 }")] [InlineData("{ \"title\": 5, \"campaign\": 5, \"flight\": 5 }")]
+    [InlineData("{ \"title\": \"a\", \"campaign\": \"\", \"flight\": \"\", \"savedUtc\": \"yesterday\", \"funds\": \"many\" }")] [InlineData("{ \"title\": \"a\", \"campaign\": \"b\", \"flight\": \"b\", \"savedUtc\": \"0001-01-01T00:00:00Z\", \"funds\": 1e999 }")]
+    public void NoFileKeepsTheOthersFromBeingListed(string text)
+    {
+        var career = Begin(); string careers = Path.Combine(_folder, "careers"); Directory.CreateDirectory(Path.Combine(careers, "strange")); File.WriteAllText(Path.Combine(careers, "strange", "career.json"), text);
+        Assert.Contains(_store.List(), e => e.Folder == career.Folder && e.Problem is null); Assert.Contains(_store.List(), e => e.Folder == "strange");
+        var saves = new SaveStore(Path.Combine(_folder, "saves")); saves.Write(TestWorld.Flight(), "Fine"); File.WriteAllText(Path.Combine(_folder, "saves", "strange.json"), text); Assert.Equal(2, saves.List().Count); Assert.Contains(saves.List(), e => e.Title == "Fine" && e.Problem is null);
+        foreach (var e in saves.List()) _ = SaveStore.When(e.Written, DateTime.Now); foreach (var e in _store.List()) _ = SaveStore.When(e.Written, DateTime.Now);
+    }
+
     // ---- two copies of the game --------------------------------------------
 
     [Fact]

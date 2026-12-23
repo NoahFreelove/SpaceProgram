@@ -49,7 +49,20 @@ public sealed partial class CraftEditor
     public AscentStability? Ascent => _ascent ??= Compiled.Assembly is { } a ? AscentStability.Of(a, SurfaceGravity) : null;
 
     private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; _ascent = null; }
-    private EditResult Commit(CraftDesign design, string? id = null) { _undo.Add(Design); _redo.Clear(); Set(design); return new(true, "", id); }
+    /// <summary>What changes nothing is no step to undo, and leaves what can be redone alone.</summary>
+    private EditResult Commit(CraftDesign design, string? id = null)
+    {
+        bool same = design.Name == Design.Name && design.Description == Design.Description && (ReferenceEquals(design.Parts, Design.Parts) || design.Parts.SequenceEqual(Design.Parts))
+            && (design.Stages is null ? Design.Stages is null : Design.Stages is not null && Alike(design.Stages, Design.Stages));
+        if (!same) { _undo.Add(Design); _redo.Clear(); Set(design); }
+        return new(true, "", id);
+    }
+    private static bool Alike(IReadOnlyList<IReadOnlyList<string>> a, IReadOnlyList<IReadOnlyList<string>> b) => a.Count == b.Count && a.Zip(b).All(s => s.First.SequenceEqual(s.Second));
+    /// <summary>Stages in a new order. If it is the order there is, automatic staging stays automatic.</summary>
+    private EditResult Restaged(IEnumerable<IReadOnlyList<string>> stages, string? id = null)
+    {
+        var next = stages.ToArray(); return Alike(next, Stages) ? new(true, "", id) : Commit(Design with { Stages = next }, id);
+    }
     private static EditResult Refuse(string why) => new(false, why);
     public bool Undo() { if (_undo.Count == 0) return false; _redo.Add(Design); Set(_undo[^1]); _undo.RemoveAt(_undo.Count - 1); return true; }
     public bool Redo() { if (_redo.Count == 0) return false; _undo.Add(Design); Set(_redo[^1]); _redo.RemoveAt(_redo.Count - 1); return true; }
@@ -64,7 +77,7 @@ public sealed partial class CraftEditor
     public EditResult Attach(IReadOnlyList<DesignPart> branch, Placement where)
     {
         if (branch.Count == 0) return Refuse("There is nothing to attach.");
-        if (Check(branch[0].Part, where, null) is { } why) return Refuse(why);
+        if ((Check(branch[0].Part, where, null) ?? TooMany(branch, where)) is { } why) return Refuse(why);
         var design = Joined(branch, where, out string id);
         return Commit(design, id);
     }
@@ -98,7 +111,8 @@ public sealed partial class CraftEditor
         if (part.Parent is null) return Refuse("Everything hangs from this part. Choose another root first, then move it.");
         if (where.Parent is not null && Design.Branch(id).Any(p => p.Id == where.Parent)) return Refuse("A part cannot be attached to itself.");
         if (Check(part.Part, where, id) is { } why) return Refuse(why);
-        return Commit(Design with { Parts = Design.Parts.Select(p => p.Id == id ? Placed(p, where) : p).ToArray() }, id);
+        var moved = Design.Parts.Select(p => p.Id == id ? Placed(p, where) : p).ToArray();
+        return TooMany(Built(moved), Built(Design.Parts)) is { } many ? Refuse(many) : Commit(Design with { Parts = moved }, id);
     }
 
     public EditResult SetSymmetry(string id, int copies) => Design.Find(id) is { } p ? Move(id, new(p.Parent, p.At, p.Angle, p.Height, copies)) : Refuse("That part is not on this craft.");
@@ -137,6 +151,32 @@ public sealed partial class CraftEditor
         if (Design.Parts.Any(p => p.Id != moving && p.Parent == parent.Id && p.At == where.At) || (parent.Parent is not null && parent.At != DesignSocket.Side && parent.At != where.At))
             return $"Something is already attached to the {(where.At == DesignSocket.Top ? "top" : "bottom")} of {onto.Name}.";
         return DesignCompiler.WhyNot(part, onto, where.At);
+    }
+
+    /// <summary>Why a branch is more than the craft can take, or null. A craft that cannot be built is not shown either, so it must not come to that.</summary>
+    private string? TooMany(IReadOnlyList<DesignPart> branch, Placement where, int before = 0)
+    {
+        int here = Built(Design.Parts); var first = Placed(branch[0], where); int times = first.At == DesignSocket.Side && first.Parent is not null ? first.Symmetry : 1;
+        if (first.Parent is not null) times *= Copies(Design.Parts.ToLookup(p => p.Id, StringComparer.Ordinal), first.Parent);
+        return TooMany(here + Built(branch) * times, Math.Max(here, before));
+    }
+    /// <summary>One that has too many already may still get smaller.</summary>
+    private static string? TooMany(int after, int before) => after <= CraftAssembly.MaxParts || after <= before ? null
+        : $"That would make more than {CraftAssembly.MaxParts} parts, which is all that one craft can have.";
+
+    /// <summary>How many parts there are once the copies around the middle are counted.</summary>
+    private static int Built(IReadOnlyList<DesignPart> parts)
+    {
+        var known = parts.ToLookup(p => p.Id, StringComparer.Ordinal); int all = 0;
+        foreach (var p in parts) all += Copies(known, p.Id); return all;
+    }
+    /// <summary>How often a part is there: its own copies, times those of everything it hangs from.</summary>
+    private static int Copies(ILookup<string, DesignPart> parts, string id)
+    {
+        int times = 1, steps = parts.Count;
+        for (var p = parts[id].FirstOrDefault(); p?.Parent is not null && steps-- > 0; p = parts[p.Parent].FirstOrDefault())
+            if (p.At == DesignSocket.Side) times = Math.Min(times * Math.Max(1, p.Symmetry), 10 * CraftAssembly.MaxParts);
+        return times;
     }
 
     private PartDefinition? Definition(string id) => Design.Find(id) is { } p ? _parts.Find(p.Part) : null;
@@ -187,9 +227,10 @@ public sealed partial class CraftEditor
     {
         if (Definition(id) is not { } d) return Refuse("That part is not on this craft.");
         if (!DesignCompiler.CanStage(d)) return Refuse($"{d.Name} does nothing when staged.");
+        if (index >= 0 && index < Stages.Count && Stages[index].Contains(id) && Stages.Count(s => s.Contains(id)) == 1) return new(true, "", id);
         var stages = Stages.Select(s => s.Where(x => x != id).ToList()).ToList(); index = Math.Clamp(index, 0, stages.Count);
         if (index == stages.Count) stages.Add([id]); else stages[index].Add(id);
-        return Commit(Design with { Stages = stages.Where(s => s.Count > 0).Select(s => (IReadOnlyList<string>)s).ToArray() }, id);
+        return Restaged(stages.Where(s => s.Count > 0), id);
     }
 
     /// <summary>Gives an item a stage of its own before the one at <paramref name="index"/>.</summary>
@@ -198,23 +239,21 @@ public sealed partial class CraftEditor
         if (Definition(id) is not { } d) return Refuse("That part is not on this craft.");
         if (!DesignCompiler.CanStage(d)) return Refuse($"{d.Name} does nothing when staged.");
         var stages = Stages.Select(s => s.Where(x => x != id).ToList()).ToList(); stages.Insert(Math.Clamp(index, 0, stages.Count), [id]);
-        return Commit(Design with { Stages = stages.Where(s => s.Count > 0).Select(s => (IReadOnlyList<string>)s).ToArray() }, id);
+        return Restaged(stages.Where(s => s.Count > 0), id);
     }
 
     public EditResult MoveStage(int from, int to)
     {
         var stages = Stages.ToList(); if (from < 0 || from >= stages.Count) return Refuse("There is no such stage.");
         var moved = stages[from]; stages.RemoveAt(from); stages.Insert(Math.Clamp(to, 0, stages.Count), moved);
-        return Commit(Design with { Stages = stages });
+        return Restaged(stages);
     }
 
     /// <summary>Hand-made staging keeps its order; a new item joins the stage automatic staging would give it.</summary>
     private CraftDesign Restage(CraftDesign design, string id)
     {
         if (design.Stages is null || design.Find(id) is not { } p || _parts.Find(p.Part) is not { } d || !DesignCompiler.CanStage(d) || design.Stages.Any(s => s.Contains(id))) return design;
-        var known = design.Parts.Where(x => _parts.Find(x.Part) is not null).ToArray();
-        if (known.Count(x => x.Parent is null) != 1) return design;
-        var automatic = DesignCompiler.AutoStage(known, known.ToDictionary(x => x.Id, x => _parts.Find(x.Part)!, StringComparer.Ordinal));
+        var automatic = DesignCompiler.AutoStage(design, _parts);
         int at = automatic.ToList().FindIndex(s => s.Contains(id)); var stages = design.Stages.Select(s => s.ToList()).ToList();
         int join = at < 0 ? -1 : stages.FindIndex(s => s.Any(automatic[at].Contains));
         if (join >= 0) stages[join].Add(id);

@@ -60,7 +60,7 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
         y = min.Y + 22; var rules = Campaign.Content.Rules;
         canvas.Label(new(x, y), "In the account", Theme.Color(Theme.Dim));
         canvas.Text(Fonts.Big, new(x, y + 18), Career.Money(Campaign.State.Funds),
-            Theme.Color(Campaign.State.Funds < rules.ReliefBelow ? Theme.Warning : Theme.Text));
+            Theme.Color(Campaign.CanRequestRelief ? Theme.Warning : Theme.Text));
         y += 66;
         void Row(string label, string value, Vector4? color = null) => y = Kit.Row(canvas, new(x, y), width, label, value, color);
         Row("Monthly grant", Career.Money(Campaign.MonthlyGrant)); double bills = Campaign.MonthlyUpkeep;

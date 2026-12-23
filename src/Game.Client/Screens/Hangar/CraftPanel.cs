@@ -19,6 +19,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     private static readonly string[] Airs = ["Vacuum", "Sea level"];
 
     private (CraftDesign Design, Ground Ground, bool Vacuum, CraftFigures? Figures)? _known; private bool _vacuum = true, _places;
+    private (CraftAssembly Craft, Ground Ground, bool Vacuum, CraftFigures Figures)? _foreseen;
     private string? _part; private int? _stage; private Vector2 _grabbed; private bool _dragging; private readonly List<StageCard> _cards = [];
 
     internal Ground Ground { get; set; } = grounds[0];
@@ -40,6 +41,17 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
             var figures = bench.Editor.Compiled.Assembly is { } craft ? CraftFigures.Of(craft, Ground, _vacuum) : null;
             _known = (design, Ground, _vacuum, figures);
             return figures;
+        }
+    }
+
+    /// <summary>The same with the held part put down where it is aimed; null when there is nothing to foresee.</summary>
+    internal CraftFigures? Would
+    {
+        get
+        {
+            if (bench.ForeseenCraft is not { } craft) return null;
+            if (_foreseen is not { } k || k.Craft != craft || k.Ground != Ground || k.Vacuum != _vacuum) _foreseen = k = (craft, Ground, _vacuum, CraftFigures.Of(craft, Ground, _vacuum));
+            return k.Figures;
         }
     }
 
@@ -100,8 +112,8 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         string total = figures is null ? "0" : figures.DeltaV.ToString("N0", CultureInfo.InvariantCulture);
         float end = canvas.Text(Fonts.Big, new(x, y + 39), total, Theme.Color(Theme.Text), new(0, .5f));
         canvas.Text(Fonts.Small, new(end + 6, y + 44), "m/s", Theme.Color(Theme.Dim), new(0, .5f));
-        if (stats is not null && next is not null)
-            Change(canvas, new(x + width, y + 41), (_vacuum ? next.DeltaVVacuum - stats.DeltaVVacuum : next.DeltaVSeaLevel - stats.DeltaVSeaLevel));
+        if (stats is not null && Would is { } would)
+            Change(canvas, new(x + width, y + 41), would.DeltaV - (figures?.DeltaV ?? 0));
         y += 64; float cell = width / 4;
         void Figure(int i, string label, string value, double change, Func<double, string> say)
         {
@@ -130,13 +142,13 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         float right = x + width;
         canvas.Text(Fonts.Number, new(right, y + 13), twr.ToString("0.00", CultureInfo.InvariantCulture), Theme.Color(TwrColor(twr)), new(1, .5f));
         canvas.Text(Fonts.Small, new(right - 46, y + 13), "Thrust to weight", Theme.Color(Theme.Dim), new(1, .5f)); y += 28;
-        var flown = bench.Editor.Ascent?.Manner; var would = next is null ? flown : bench.ForeseenAscent?.Manner;
-        if (Ground.HasAir && (flown ?? would) is { } manner)
+        var flown = bench.Editor.Ascent?.Manner; var wouldFly = next is null ? flown : bench.ForeseenAscent?.Manner;
+        if (Ground.HasAir && (flown ?? wouldFly) is { } manner)
         {
             canvas.Text(Fonts.Small, new(x, y + 7), "In the air", Theme.Color(Theme.Dim), new(0, .5f));
             static Vector4 Tone(AscentManner m) => m switch { AscentManner.Steady => Theme.Good, AscentManner.Steered => Theme.Text, _ => Theme.Warning };
             float now = right;
-            if (flown is not null && would is { } then && then != manner)
+            if (flown is not null && wouldFly is { } then && then != manner)
             {
                 // What the part in the hand would make of it.
                 canvas.Text(Fonts.Strong, new(right, y + 7), CraftFigures.Words(then), Theme.Color(Tone(then)), new(1, .5f));

@@ -71,7 +71,7 @@ internal sealed partial class FlightHud
     // ---- what there is to say about a part ------------------------------
 
     /// <summary>Two or three words on how it is doing.</summary>
-    private static (string Text, Vector4 Color) StateOf(FlightSession session, InstalledPart part)
+    private (string Text, Vector4 Color) StateOf(FlightSession session, InstalledPart part)
     {
         var craft = session.Active; var d = part.Definition; ref readonly var s = ref craft.Loadout.Status[part.Index];
         if (s.Broken) return ("Broken", Theme.Danger);
@@ -91,7 +91,7 @@ internal sealed partial class FlightHud
         if (d.Docking is not null) return craft.Loadout.Assembly.HeldAt(part.Id) is not null ? ("Holding on", Theme.Good) : session.Telemetry.Docking?.PortId == part.Id ? ("In use", Theme.Accent) : ("Free", Theme.Dim);
         if (d.Antenna is not null) return session.Telemetry.Connected ? ("In touch with home", Theme.Good) : ("Nobody answers", Theme.Dim);
         if (d.Light is not null) return session.Telemetry.LightsOn ? ("On", Theme.Good) : ("Off", Theme.Dim);
-        if (d.IsCommand) return craft.HasControl ? (d.Command?.Crew > 0 ? "Crew aboard" : "Running", Theme.Good) : ("Not answering", Theme.Danger);
+        if (d.IsCommand) return craft.HasControl ? d.Command?.Crew > 0 && Aboard(session, part.Index) == 0 ? ("Nobody aboard", Theme.Dim) : (d.Command?.Crew > 0 ? "Crew aboard" : "Running", Theme.Good) : ("Not answering", Theme.Danger);
         return s.TemperatureK > 700 ? ("Hot", Theme.Warning) : ("In order", Theme.Dim);
     }
 

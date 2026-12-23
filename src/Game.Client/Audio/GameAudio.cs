@@ -172,8 +172,8 @@ internal sealed class GameAudio : IDisposable
         _moods.On(flightEvent, _flight.IsOwn(flightEvent.Subject), flightEvent.Kind is not (FlightEventKind.Touchdown or FlightEventKind.Splashdown) || flightEvent.Magnitude <= 12);
     }
 
-    /// <summary>Leaves flight: fades loops out.</summary>
-    internal void StopFlight() { if (!_active) return; _flight.Stop(); _moods.Reset(); _mixer.FlightLevel = 1; _mixer.FlightFrozen = false; }
+    /// <summary>Leaves flight: its sounds fade out and its radio falls silent.</summary>
+    internal void StopFlight() { if (!_active) return; StopComms(); _flight.Stop(); _moods.Reset(); _mixer.FlightLevel = 1; _mixer.FlightFrozen = false; }
 
     /// <summary>Music for everything that is not a flight (<c>title</c>, <c>hangar</c>, ...); null is silence. In flight the score follows the craft.</summary>
     internal void SetMood(string? mood, double intensity = .3) { _screenMood = mood; _screenIntensity = intensity; }

@@ -6,6 +6,7 @@ using System.Numerics;
 using Engine.Platform;
 using Game.Client;
 using Game.Client.Pads;
+using Game.Client.Ui;
 using Xunit;
 
 namespace Game.Tests;
@@ -76,6 +77,34 @@ public class PadMapTests
         _settings.PadBindings["ToggleMap"] = "Left+Right+Banana"; _settings.PadBindings["Stage"] = "East"; again = new(_settings); Assert.Equal((new PadChord(PadButton.North), new PadChord(PadButton.South)), (again[GameAction.ToggleMap]!.Value, again[GameAction.Stage]!.Value));
     }
 
+    /// <summary>The first action that no button leads to any more, in any of the places it is for.</summary>
+    private static string? OutOfReach(PadMap map) => PadMap.Actions.Where(a => a.Default is not null).SelectMany(a => new[] { PadPlace.Cockpit, PadPlace.Map, PadPlace.Hangar }.Where(p => (a.Place & p) != 0).Select(p => (a.Action, Place: p)))
+        .Where(a => map.ActionFor(map[a.Action]!.Value, a.Place)?.Action != a.Action).Select(a => $"{a.Action} ({a.Place})").FirstOrDefault();
+
+    /// <summary>The cockpit and the map share some buttons and not others, so one change can push along more than one action.</summary>
+    [Fact]
+    public void WhateverIsRebound_EveryActionKeepsAButton()
+    {
+        var some = PadMap.Actions.Where(a => a.Default is not null).Select(a => a.Action).ToArray(); var chords = Enum.GetValues<PadButton>().SelectMany(b => Enum.GetValues<PadLayer>().Select(l => new PadChord(b, l))).ToArray();
+        foreach (var action in some)
+            foreach (var chord in chords)
+            {
+                var map = new PadMap(new()); bool done = map.Bind(action, chord); Assert.Equal(done ? chord : PadMap.Info(action)!.Default, map[action]); Assert.True(OutOfReach(map) is null, $"{action} on {chord}: {OutOfReach(map)}");
+            }
+        for (int seed = 0; seed < 100; seed++)
+        {
+            var random = new Random(seed); var settings = new GameSettings(); var map = new PadMap(settings); for (int i = 0; i < 40; i++) map.Bind(some[random.Next(some.Length)], chords[random.Next(chords.Length)]);
+            Assert.Null(OutOfReach(map)); var read = new PadMap(settings); Assert.All(some, a => Assert.Equal(map[a], read[a]));
+        }
+    }
+
+    /// <summary>Written by hand, or by a version that had other buttons.</summary>
+    [Theory, InlineData("ToggleSas", "North", "ToggleSas"), InlineData("CycleSpeedFrame", "West", "CycleSpeedFrame"), InlineData("ToggleSas", null, null), InlineData("Stage", "", null)]
+    public void AStrangeListOfButtonsLeavesNothingOutOfReach(string action, string? button, string? kept)
+    {
+        _settings.PadBindings[action] = button!; var map = new PadMap(_settings); Assert.Null(OutOfReach(map)); if (kept is not null) Assert.Equal(PadChord.Parse(button!), map[Enum.Parse<GameAction>(kept)]);
+    }
+
     [Fact]
     public void TheSettingsFileKeepsThePadAndAnOlderOneDoesWithout()
     {
@@ -88,5 +117,20 @@ public class PadMapTests
     {
         Press(PadButton.RightTrigger); Assert.Equal(1, _pad.Triggers, 4); Press(PadButton.LeftTrigger); Assert.Equal(0, _pad.Triggers, 4); Release(PadButton.RightTrigger); Assert.Equal(-1, _pad.Triggers, 4);
         _hands.Right = new(1, 0); Now(); Assert.Equal((Vector2.Zero, Vector2.UnitX), (_pad.Main, _pad.View)); _settings.PadSwapSticks = true; Assert.Equal((Vector2.UnitX, Vector2.Zero), (_pad.Main, _pad.View));
+    }
+
+    /// <summary>A pad that switches itself off on the desk must not stop somebody who flies with the keyboard.</summary>
+    [Fact]
+    public void OnlyThePadInUseIsMissed()
+    {
+        Press(PadButton.South); Release(PadButton.South); _hands.Plugged = false; Now(); Assert.True(_pad.TakeLost()); Assert.False(_pad.TakeLost());
+        _hands.Plugged = true; Now(); Press(PadButton.South); Release(PadButton.South); _pad.InUse = false; _hands.Plugged = false; Now(); Assert.False(_pad.TakeLost());
+    }
+
+    /// <summary>The signs in the menus and in the hangar have to be right before anybody has flown.</summary>
+    [Fact]
+    public void TheSignsFollowTheSwappedSticks()
+    {
+        Assert.False(PadGlyphs.Swapped); try { _settings.PadSwapSticks = true; Now(.01); Assert.True(PadGlyphs.Swapped); } finally { PadGlyphs.Swapped = false; }
     }
 }

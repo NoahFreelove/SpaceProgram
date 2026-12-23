@@ -23,22 +23,41 @@ internal sealed class FlightView(GameServices services) : IDisposable
 
     internal void Draw(FlightSession session, FlightCamera camera, double alpha, bool map)
     {
-        double time = session.Clock.CurrentSeconds; var renderer = services.Renderer;
+        double time = TimeAt(session, alpha); var renderer = services.Renderer;
         var sun = session.System.Root; _events.Watch(session); camera.Shake = map ? Vec3d.Zero : _events.Shake(session, camera.Position) * services.Settings.CameraShake;
         renderer.BeginFrame(new SceneView(camera.State, sun.AbsolutePosition(time), sun.Radius, time, ExposureCeiling: map ? 1.6f : 12));
         foreach (var body in session.System.Bodies) if (!WorldEventVisuals.IsDark(body)) DrawBody(session, body, time);
-        _events.Passing = Passing; _events.Draw(session, camera, map);
+        _events.Passing = Passing; _events.Draw(session, camera, map, alpha);
         if (!map) _visuals.Draw(session, camera, alpha);
     }
     /// <summary>Call after each simulation tick so effects keep pace.</summary>
     internal void Tick(FlightSession session) { _visuals.Update(session); _events.Watch(session); _events.Listen(session); }
     internal void Finish() => services.Renderer.EndFrame();
 
-    /// <summary>Craft centre of mass for rendering: interpolated between ticks while integrating.</summary>
+    // ---- between two ticks ----------------------------------------------
+    // The world is worked out fifty times a second and drawn as often as the screen likes, so a picture shows a moment between the
+    // last two ticks. Everything in it has to be of that same moment: in orbit a craft covers forty-five metres from one to the next.
+
+    /// <summary>Seconds from the last tick back to the moment that is drawn; zero or less.</summary>
+    /// <param name="alpha">Fraction of a tick elapsed since the last one.</param>
+    /// <remarks>Nothing while the game is paused. Nothing either at high warp, where a step is too long to be a straight line, nor while
+    /// worlds pull each other about, whose places between ticks would have to be integrated anew for every picture.</remarks>
+    internal static double Lead(FlightSession session, double alpha) =>
+        session.Paused || session.AppliedWarp > 4 || session.Bodies.NBodyWindows.Count > 0 ? 0 : (alpha - 1) * session.AppliedWarp * session.Clock.FixedDeltaTime;
+    /// <summary>The moment that is drawn, in seconds on the clock of the simulation.</summary>
+    internal static double TimeAt(FlightSession session, double alpha) => session.Clock.CurrentSeconds + Lead(session, alpha);
+
+    /// <summary>Craft centre of mass at the moment that is drawn.</summary>
     internal static Vec3d RenderPosition(FlightSession session, Vessel vessel, double alpha)
     {
-        double time = session.Clock.CurrentSeconds;
-        return vessel.Mode == VesselMode.Physics ? vessel.Parent.AbsolutePosition(time) + vessel.PhysicsPosition : vessel.AbsolutePosition(time);
+        double lead = Lead(session, alpha), time = session.Clock.CurrentSeconds + lead;
+        return vessel.Mode == VesselMode.Physics ? vessel.Parent.AbsolutePosition(time) + vessel.PhysicsPosition + vessel.PhysicsVelocity * lead : vessel.AbsolutePosition(time);
+    }
+    /// <summary>Which way a craft points at the moment that is drawn.</summary>
+    internal static QuatD RenderAttitude(FlightSession session, Vessel vessel, double alpha)
+    {
+        double lead = Lead(session, alpha); var attitude = vessel.ParentRelativeAttitude(session.Clock.CurrentSeconds + lead); double rate = attitude.AngularVelocityBody.Length;
+        return vessel.Mode != VesselMode.Physics || lead == 0 || rate < 1e-9 ? attitude.Orientation : attitude.Orientation * QuatD.FromAxisAngle(attitude.AngularVelocityBody / rate, rate * lead);
     }
 
     internal PlanetAppearance AppearanceOf(CelestialBody body)

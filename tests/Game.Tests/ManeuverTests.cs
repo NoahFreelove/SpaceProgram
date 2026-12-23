@@ -155,6 +155,22 @@ public class ManeuverTests
         }
     }
 
+    /// <summary>A craft that has made the first burn is lighter for the second, and has less left for it.</summary>
+    [Fact]
+    public void ALaterBurnIsReckonedWithWhatTheEarlierOnesLeave()
+    {
+        var f = TestWorld.Flight(LaunchKind.Orbit); for (int i = 0; i < 3 && f.Telemetry.MaxThrustNewtons <= 0; i++) { f.Stage(); f.Tick(); } double have = f.Telemetry.TotalDeltaV, first = f.Stages[0].DeltaV * .6, second = f.Stages[0].DeltaV * .3;
+        long ahead = (long)(600 / f.Clock.FixedDeltaTime); f.Plan.Set([new(f.Clock.TickCount + ahead, new(first, 0, 0)), new(f.Clock.TickCount + 3 * ahead, new(0, second, 0)), new(f.Clock.TickCount + 5 * ahead, new(have, 0, 0))]);
+        var one = f.PlannedBurn(0); var two = f.PlannedBurn(1); var three = f.PlannedBurn(2); var craft = f.Active.Loadout; double Burn(double deltaV)
+        {
+            double seconds = 0; const double dt = .01;
+            for (double got = 0; got < deltaV; seconds += dt) { double before = craft.MassKg; craft.Burn(1, dt, 0); got += craft.Outputs.Sum(o => o.MaxThrustNewtons * o.Throttle) * dt / ((before + craft.MassKg) / 2); Assert.True(seconds < 1000); }
+            return seconds;
+        }
+        Assert.Equal(have, one.AvailableDeltaV, 6); Assert.Equal(Burn(first), one.Seconds, .1); Assert.Equal(Burn(second), two.Seconds, .1);
+        Assert.Equal(have - first, two.AvailableDeltaV, 6); Assert.Equal(have - first - second, three.AvailableDeltaV, 6); Assert.Equal(double.PositiveInfinity, three.Seconds);
+    }
+
     [Fact]
     public void ClosestApproachFindsTheTrueMinimum()
     {
@@ -162,6 +178,15 @@ public class ManeuverTests
         var found = TrajectoryPlan.Closest(body, own, t => OrbitalMechanics.ToStateVectors(other, t), 0, own.Period * 3); double brute = double.PositiveInfinity;
         for (double t = 0; t < own.Period * 3; t += .5) brute = Math.Min(brute, (OrbitalMechanics.ToStateVectors(own, t).Position - OrbitalMechanics.ToStateVectors(other, t).Position).Length);
         Assert.InRange(found.Distance, brute - 200, brute + 1e-3);
+    }
+
+    /// <summary>A mod may make its home on a world that turns backwards, or in a day that is no whole number of seconds.</summary>
+    [Theory, InlineData("Veil", 0), InlineData("Terra", 86164.5)]
+    public void AnyWorldHasACalendar(string home, double period)
+    {
+        var calendar = Calendar.For(TestWorld.World.Build(), TestWorld.World with { LaunchSites = [new("there", "There", home, 0, 0)] }); if (period > 0) calendar = calendar with { DaySeconds = period };
+        double day = calendar.DaySeconds, year = calendar.DaysPerYear; Assert.True(day > 0 && year > 1); Assert.Equal("2d 01:00", calendar.Clock(2 * day + 3600.6));
+        for (int n = 1; n < 6000; n += 7) Assert.Equal($"Year {Math.Floor(n / year) + 1}, day {n % year + 1}, 0:01", calendar.Date(n * day + 61));
     }
 
     [Fact]

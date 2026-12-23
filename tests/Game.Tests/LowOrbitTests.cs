@@ -50,6 +50,16 @@ public sealed class LowOrbitTests
         Assert.Contains(heard, e => e.Kind == FlightEventKind.WarpLimited && e.Message.Contains("flying low")); Assert.Contains(heard, e => e.Kind == FlightEventKind.Destroyed && e.Subject == other.VesselName);
     }
 
+    /// <summary>A wreck on the same way down is nobody's flight any more. It is written off like any other debris when the player wants to get on.</summary>
+    [Fact]
+    public void AWreckOnItsWayIntoTheGroundHoldsNobodysTime()
+    {
+        var s = Pair(-4000); var other = s.Crafts.Single(c => c != s.Active); s.RequestedWarp = 1000; s.Tick(); Assert.Equal(VesselMode.Physics, other.Vessel.Mode); Assert.Equal(100, s.AppliedWarp);
+        s.Crush(other, 300, new double[other.Loadout.Parts.Count], 1); Assert.Equal(HullCondition.Destroyed, other.Condition);
+        var heard = new List<FlightEvent>(); s.EventRaised += heard.Add; s.RequestedWarp = 1000; s.Tick();
+        Assert.DoesNotContain(heard, e => e.Kind == FlightEventKind.WarpLimited); Assert.Equal(1000, s.AppliedWarp); Assert.DoesNotContain(other, s.Crafts);
+    }
+
     /// <summary>The planner knows that such an orbit is one.</summary>
     [Fact]
     public void ThePlannerTakesALowOrbitForAnOrbit()

@@ -21,10 +21,10 @@ internal sealed partial class SettingsOverlay
         if (_giving is not { } action) return false;
         if (press.Repeat || press.Stick || press.Tap || press.Button is PadButton.LeftBumper or PadButton.RightBumper) return true;
         if (press.Chord == new PadChord(PadButton.East)) { _giving = null; _answer = null; return true; }
-        var before = services.Pad.Map[action]!.Value; var had = PadMap.Actions.FirstOrDefault(a => a.Action != action && (a.Place & PadMap.Info(action)!.Place) != 0 && services.Pad.Map[a.Action] == press.Chord);
+        var before = PadMap.Actions.Where(a => a.Action != action && a.Default is not null).ToDictionary(a => a.Action, a => services.Pad.Map[a.Action]);
         if (!services.Pad.Map.Bind(action, press.Chord))
         { _refused = true; _answer = $"{press.Chord.Sign()} always does the same thing here. Try another, or keep the old one with {PadGlyphs.Of(PadButton.East)}"; services.Audio.PlayUi(Audio.UiSound.Error); return true; }
-        _giving = null; _refused = false; _answer = had is null || before == press.Chord ? null : $"{PadLegend.Short(had.Action)} has moved to {before.Sign()}"; services.Audio.PlayUi(Audio.UiSound.Confirm); return true;
+        _giving = null; _refused = false; string moved = string.Join(", ", before.Where(b => services.Pad.Map[b.Key] != b.Value).Select(b => $"{PadLegend.Short(b.Key)} has moved to {services.Pad.Map[b.Key]!.Value.Sign()}")); _answer = moved.Length > 0 ? moved : null; services.Audio.PlayUi(Audio.UiSound.Confirm); return true;
     }
 
     private void DrawPad(Canvas canvas, Vector2 min, Vector2 size)

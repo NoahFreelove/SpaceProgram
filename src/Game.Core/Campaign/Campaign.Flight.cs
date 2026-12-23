@@ -497,7 +497,9 @@ public sealed partial class Campaign
         State.Flight = next.Flight with { Crew = next.Crew, StartedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds };
         foreach (string id in next.Crew) if (State.Crew.TryGetValue(id, out var c)) c.Status = CrewStatus.Flying;
         foreach (string id in last.Crew) if (State.Crew.TryGetValue(id, out var c) && c.Status == CrewStatus.Flying && !next.Crew.Contains(id)) c.Status = CrewStatus.Away;
-        Attach(session); Changed(); return true;
+        // What else happened in the same tick is still to be entered: the blow that cost us the seat may have cost us another craft too.
+        var rest = _incoming.Where(e => e.Subject != last.Vessel).ToArray();
+        Attach(session); _incoming.AddRange(rest); Changed(); return true;
     }
 
     /// <summary>Notes where a craft of ours stays behind.</summary>

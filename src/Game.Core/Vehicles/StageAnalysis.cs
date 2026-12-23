@@ -75,7 +75,7 @@ public static class StageAnalysis
         if (stats is not { FuelKg: > 0 })
         {
             double mass = now ? loadout.MassKg : stats?.StartMassKg ?? 0;
-            return new(index, steps, now ? engines : [], left, mass, mass, 0, now ? capacity : 0, 0, 0, 0);
+            return new(index, steps, now ? engines : [], left, mass, mass, now ? loadout.ActiveFuelKg : 0, now ? capacity : 0, 0, 0, 0);
         }
         return new(index, steps, engines, left, stats.StartMassKg, stats.EndMassKg, now ? loadout.ActiveFuelKg : stats.FuelKg, capacity,
             inAir ? stats.ThrustSeaLevel : stats.ThrustVacuum, inAir ? stats.DeltaVSeaLevel : stats.DeltaVVacuum, stats.BurnSeconds);

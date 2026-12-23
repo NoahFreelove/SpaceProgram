@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Game.Client.Audio;
+using Game.Client.Flight;
+using Game.Client.Screens;
+using Game.Client.Screens.Centre;
+using Game.Client.Ui;
+using Game.Core.Flight;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Game.Tests;
+
+/// <summary>Real screens in the odd orders people go through them.</summary>
+[Collection(nameof(HudLayoutTests))]
+public sealed class ScreenFlowTests(ITestOutputHelper output)
+{
+    /// <summary>Lifts off and flies for some seconds.</summary>
+    private static void FlyFor(FlightSession session, double seconds)
+    {
+        session.Controls.Throttle = 1; session.Stage(); for (int i = 0; i < seconds / FlightSession.TickSeconds; i++) session.Tick(); Assert.True(session.MissionSeconds > 0);
+    }
+
+    [Fact]
+    public void GoingBackToTheLaunchSaysSo()
+    {
+        using var probe = new ScreenProbe(); using var screen = new FlightScreen(probe.Services, TestWorld.Flight()); FlyFor(screen.Session, 3); screen.Hud.Notify("From the flight before", seconds: 60);
+        probe.Frame(screen, 30); Assert.Contains("From the flight before", probe.Toasts);
+        screen.Revert(); probe.Frame(screen, 30); output.WriteLine(string.Join(" | ", probe.Toasts)); Assert.Equal(["Back on the pad"], probe.Toasts);
+    }
+
+    /// <summary>Loudness of the next stretch of sound.</summary>
+    private static double Loud(GameAudio audio, double seconds)
+    {
+        var left = new float[960]; var right = new float[960]; double sum = 0; int n = 0;
+        for (double t = 0; t < seconds; t += .02) { audio.Update(.02); audio.Render(left, right); foreach (float s in left) sum += s * s; n += left.Length; }
+        return Math.Sqrt(sum / n);
+    }
+
+    [Theory, InlineData("the flight"), InlineData("a click"), InlineData("a loaded save")]
+    public void TheRadioStopsWith(string end)
+    {
+        var audio = new GameAudio(TestWorld.Content, new(), silent: true); audio.BeginOffline(); audio.SetMood(null); using var probe = new ScreenProbe(audio: audio);
+        var screen = new FlightScreen(probe.Services, TestWorld.Flight()); screen.Hud.Say(new("Ines Okafor", "Pathfinder, you are go for launch. Please bring it back this time.", Character: "okafor"));
+        probe.Frame(screen, 3); double talking = Loud(audio, .6); Assert.True(talking > 1e-3);
+        if (end == "a click") Assert.True(probe.Click(screen, "skip")); else if (end == "a loaded save") screen.Resume(TestWorld.Flight()); else screen.Dispose();
+        Loud(audio, .5); double after = Loud(audio, 1); output.WriteLine($"{talking:G3}, then {after:G3}"); Assert.True(after < talking * 1e-2);
+    }
+
+    /// <summary>The title menu offered to go on with a flight that had just been deleted.</summary>
+    [Fact]
+    public void TheTitleMenuKnowsWhatHasBeenDeleted()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-menu-").FullName;
+        try
+        {
+            var saves = new SaveStore(Path.Combine(folder, "saves")); saves.Write(TestWorld.Flight(), "Older"); System.Threading.Thread.Sleep(20); saves.Write(TestWorld.Flight(LaunchKind.Orbit), "Newer");
+            using var probe = new ScreenProbe(); using var menu = new MainMenuScreen(probe.Services, saves, new(Path.Combine(folder, "careers"))); probe.Frame(menu, 2); Assert.Contains(probe.Said, t => t.StartsWith("Newer", StringComparison.Ordinal));
+            menu.Overlays.Push(new SavesOverlay(saves)); probe.Frame(menu, 2); saves.Delete(saves.Find("newer")!); menu.Overlays.Pop(); probe.Frame(menu, 40); output.WriteLine(string.Join(" | ", probe.Said));
+            Assert.Contains(probe.Said, t => t.StartsWith("Older", StringComparison.Ordinal)); Assert.DoesNotContain(probe.Said, t => t.StartsWith("Newer", StringComparison.Ordinal));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    private static void Wreck(FlightSession flight) { typeof(FlightCraft).GetProperty(nameof(FlightCraft.Condition))!.SetValue(flight.Active, HullCondition.Destroyed); flight.Tick(); }
+    private static void Watch(FlightScreen screen, double seconds) { for (int i = 0; i < seconds * 60; i++) screen.Update(1 / 60.0); }
+
+    /// <summary>The summary came up by itself once in a flight and never again, whatever happened to the craft flown after that.</summary>
+    [Fact]
+    public void EveryCraftThatIsLostIsSummedUp()
+    {
+        using var probe = new ScreenProbe(); var flight = DockingFlightTests.Meet("top", 40, 0); using var screen = new FlightScreen(probe.Services, flight); Watch(screen, 5); Assert.False(screen.Overlays.Any);
+        string first = flight.Active.VesselName; Wreck(flight); Watch(screen, 5); Assert.IsType<FlightSummaryOverlay>(screen.Overlays.Top);
+        screen.Overlays.Pop(); Assert.NotEqual(first, flight.Active.VesselName); flight.Tick(); Watch(screen, 5); Assert.False(screen.Overlays.Any);
+        Wreck(flight); Watch(screen, 5); Assert.IsType<FlightSummaryOverlay>(screen.Overlays.Top);
+        // Whoever goes on watching a wreck has seen it.
+        screen.Overlays.Pop(); Watch(screen, 10); Assert.False(screen.Overlays.Any);
+    }
+
+    /// <summary>Loading the quicksave of one craft while flying another offered to go back to the launch of the wrong one.</summary>
+    [Fact]
+    public void ALoadedFlightDoesNotGoBackToTheLaunchOfAnother()
+    {
+        using var probe = new ScreenProbe(); FlightSession Named(string name) => new(TestWorld.Content, TestWorld.World, TestWorld.Launcher(), LaunchKind.Pad, name);
+        using (var alpha = new FlightScreen(probe.Services, Named("Alpha")))
+        {
+            FlyFor(alpha.Session, 3); alpha.QuickSave(); FlyFor(alpha.Session, 1); alpha.QuickLoad(); Assert.Equal("Alpha", alpha.Session.Active.VesselName); Assert.True(alpha.CanRevert);
+            alpha.Revert(); alpha.QuickLoad(); Assert.True(alpha.CanRevert); alpha.Revert(); Assert.Equal(("Alpha", 0), (alpha.Session.Active.VesselName, alpha.Session.MissionSeconds));
+        }
+        using var beta = new FlightScreen(probe.Services, Named("Beta")); FlyFor(beta.Session, 3); Assert.True(beta.CanRevert); beta.QuickLoad(); Assert.Equal("Alpha", beta.Session.Active.VesselName); Assert.False(beta.CanRevert);
+    }
+
+    /// <summary>In the sandbox there is no space centre to go to, and leaving in the middle of a flight throws it away.</summary>
+    [Fact]
+    public void TheWayOutOfTheSandboxIsCalledWhatItIs()
+    {
+        using var probe = new ScreenProbe(); bool left = false; var flight = TestWorld.Flight(LaunchKind.Orbit); flight.Tick(); using var screen = new FlightScreen(probe.Services, flight) { ReturnToCentre = _ => left = true, ReturnToHangar = () => { } };
+        screen.ShowSummary(); probe.Frame(screen, 20); output.WriteLine(string.Join(" | ", probe.Said)); Assert.DoesNotContain("Space centre", probe.Said); Assert.True(probe.Click(screen, "Hangar")); Assert.False(left); Assert.IsType<ConfirmOverlay>(screen.Overlays.Top);
+        Assert.True(probe.Click(screen, "Leave")); Assert.True(left);
+        using var loaded = new FlightScreen(probe.Services, TestWorld.Flight(LaunchKind.Orbit)); loaded.Session.Tick(); loaded.ShowSummary(); probe.Frame(loaded, 20); Assert.Contains("Title screen", probe.Said);
+        loaded.Overlays.Clear(); Wreck(loaded.Session); loaded.ShowSummary(); probe.Frame(loaded, 20); Assert.True(probe.Click(loaded, "Title screen")); Assert.False(loaded.Overlays.Any); using var next = Assert.IsType<MainMenuScreen>(probe.Next());
+    }
+
+    /// <summary>The Treasury's line grows with the acts, and so must the warning about it.</summary>
+    [Fact]
+    public void TheAccountTurnsAmberWhenHelpCanBeHad()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-office-").FullName;
+        try
+        {
+            var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); var c = career.Campaign; foreach (string seen in new[] { "opening", "act-1", "act-2", "act-3" }) career.MarkSeen(seen);
+            career.Waiting.Clear(); using var probe = new ScreenProbe(); using var screen = new SpaceCentreScreen(probe.Services, career); screen.Open(Game.Client.Screens.Centre.Place.Office);
+            foreach (var (act, funds) in new[] { (1, 4000.0), (1, 9000.0), (3, 9000.0), (3, 16000.0) })
+            {
+                c.State.Act = act; c.State.Funds = funds; probe.Frame(screen, 60); Assert.Contains(career.Money(funds), probe.Said);
+                Assert.Equal((act, funds, c.CanRequestRelief), (act, funds, probe.Shows(Theme.Warning)));
+            }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void MoneyThatIsMissingHasTheSameSignEverywhere()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-office-").FullName;
+        try { var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); Assert.Equal(("−472 cr", "0 cr", "1,200 cr"), (career.Money(-472), career.Money(0), career.Money(1200))); }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>A mod that leaves a goal's text empty gets the game's own words for it, not a crash in the first seconds of the flight.</summary>
+    [Fact]
+    public void AGoalWithAnEmptyTextIsDescribedInFlight()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-empty-").FullName;
+        try
+        {
+            var content = CampaignWorld.With(("missions/test.json", """
+                { "id": "quiet", "title": "Quiet", "giver": "okafor", "briefing": [ "x" ], "objectives": [ { "type": "reach", "body": "Luna", "text": " " } ],
+                  "bonus": [ { "objective": { "type": "reach", "body": "Rust", "text": "" }, "reward": { "funds": 1 } } ] }
+                """));
+            var career = Career.Begin(content, new CareerStore(folder), "Meridian", 5); var c = career.Campaign; c.State.Funds = 1e6; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id);
+            c.Accept("quiet"); career.Waiting.Clear(); using var probe = new ScreenProbe(content); Assert.Null(career.Launch(new(CampaignWorld.Stock("perch"), "Test", [])));
+            foreach (string id in c.State.Active.Keys.Where(id => id != "quiet").ToArray()) c.State.Active.Remove(id);
+            using var screen = CareerFlow.FlightScreenFor(probe.Services, career); probe.Frame(screen, 10); output.WriteLine(string.Join("\n", screen.Hud.Objectives.Select(o => o.Text)));
+            Assert.Equal(2, screen.Hud.Objectives.Count); Assert.All(screen.Hud.Objectives, o => Assert.Matches("(Luna|Rust)", o.Text));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>Texts name an action in braces, and whoever shows one has to put the player's own key there.</summary>
+    [Fact]
+    public void NoPaperOnTheNoticeBoardShowsBraces()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-board-").FullName;
+        try
+        {
+            var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); var c = career.Campaign; c.State.Act = 4; foreach (string seen in new[] { "opening", "act-1", "act-2", "act-3", "act-4" }) career.MarkSeen(seen);
+            career.Waiting.Clear(); using var probe = new ScreenProbe(); int looked = 0;
+            foreach (var mission in c.Content.Missions.Values.Where(m => m.Briefing.Any(b => b.Contains('{'))))
+            {
+                c.State.Active.Clear(); c.State.Active[mission.Id] = new(mission.Id, 0, null); c.Changed(); using var screen = new SpaceCentreScreen(probe.Services, career); screen.Open(Game.Client.Screens.Centre.Place.Missions); probe.Frame(screen, 60);
+                Assert.True(probe.Click(screen, "tab1")); probe.Frame(screen, 5); Assert.Contains(mission.Title, probe.Said); looked++;
+                Assert.DoesNotContain(probe.Said, t => t.Contains('{'));
+            }
+            Assert.True(looked > 2);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+}

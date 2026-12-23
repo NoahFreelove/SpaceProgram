@@ -55,7 +55,7 @@ internal sealed class Career
 
     /// <summary>The day only, for things nobody needs the hour of.</summary>
     internal string Day(double seconds) { var t = Calendar.Split(seconds); return $"Year {t.Years + 1}, day {t.Days + 1}"; }
-    internal string Money(double amount) => $"{Units.Count(Math.Floor(amount))} {Campaign.Content.Rules.Currency.Symbol}";
+    internal string Money(double amount) => $"{(amount < 0 ? "−" : "")}{Units.Count(Math.Abs(Math.Floor(amount)))} {Campaign.Content.Rules.Currency.Symbol}";
 
     /// <summary>One line on where things stand, for the list of careers.</summary>
     internal string Situation =>
@@ -67,11 +67,12 @@ internal sealed class Career
 
     /// <summary>Runs one decision of the player's, enters its cost in the ledger and saves. Returns why it was refused, or null.</summary>
     /// <param name="what">Shown in the ledger beside any money that moves.</param>
-    internal string? Do(string what, Action action, bool save = true)
+    /// <param name="refusable">Whether the rules can say no to it. Then they do so before anything has changed.</param>
+    internal string? Do(string what, Action action, bool save = true, bool refusable = true)
     {
         _doing = what; string? refused = null; bool whole = false;
         try { action(); whole = true; }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException) { refused = ex.Message; whole = true; }
+        catch (Exception ex) when (refusable && ex is (InvalidOperationException or ArgumentException)) { refused = ex.Message; whole = true; }
         // Anything else is a mistake in the game, and a decision that stopped halfway must never reach the disk.
         finally { _doing = ""; _halfway |= !whole; }
         Hear(); if (save) Save(); return refused;
@@ -179,7 +180,7 @@ internal sealed class Career
         Career other;
         try { other = _store.Read(Campaign.Content.Database, Folder, file); }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { return ex.Message; }
-        Campaign.Noticed -= OnNotice; other.Campaign.Noticed -= other.OnNotice; Campaign = other.Campaign;
+        Campaign.Noticed -= OnNotice; other.Campaign.Noticed -= other.OnNotice; Campaign = other.Campaign; _halfway = false;
         Journal = other.Journal; Flight = other.Flight; Waiting.Clear(); Campaign.Noticed += OnNotice; Hear(); Save();
         return null;
     }
@@ -187,8 +188,7 @@ internal sealed class Career
     internal FlightReport EndFlight()
     {
         FlightReport? report = null; string name = State.Flight?.Vessel ?? "";
-        if (Do($"Recovery of {name}", () => report = Campaign.EndFlight(Flight!), save: false) is { } problem)
-            throw new InvalidOperationException(problem);
+        Do($"Recovery of {name}", () => report = Campaign.EndFlight(Flight!), save: false, refusable: false);
         // The way back is only taken down once there is nothing to go back from.
         Flight = null; if (Save()) { _store.Remove(Folder, CareerStore.Launch); _store.Remove(Folder, CareerStore.Quick); } return report!;
     }

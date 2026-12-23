@@ -121,7 +121,7 @@ internal sealed class UiHost : IDisposable
     {
         var window = new Vector2(Math.Max(1, _view.Size.X), Math.Max(1, _view.Size.Y));
         float density = ImGuiOverlay.ComputeDisplayFramebufferScale(_view.FramebufferSize, _view.Size).X;
-        Scale = density * FittedScale(window, _settings.UiScale); _small = IsSmall(window);
+        Scale = density * FittedScale(window, _settings.UiScaleForNow ?? _settings.UiScale); _small = IsSmall(window);
         Size = new Vector2(Math.Max(1, _view.FramebufferSize.X), Math.Max(1, _view.FramebufferSize.Y)) / Scale;
     }
 

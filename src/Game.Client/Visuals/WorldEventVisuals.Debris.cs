@@ -159,7 +159,7 @@ internal sealed partial class WorldEventVisuals
         for (int i = 0; i < n; i++)
         {
             var piece = pieces[i]; if (piece.Consumed) continue; Vec3d at; double angle, radius;
-            if (piece.Mode == DebrisMode.Physics) { at = piece.PhysicsPosition; angle = Math.Atan2(Vec3d.Dot(at, c.Side), Vec3d.Dot(at, c.Reference));
+            if (piece.Mode == DebrisMode.Physics) { at = piece.PhysicsPosition + piece.PhysicsVelocity * _lead; angle = Math.Atan2(Vec3d.Dot(at, c.Side), Vec3d.Dot(at, c.Reference));
                 radius = at.Length; }
             else
             {

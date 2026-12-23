@@ -9,13 +9,13 @@ public sealed record Calendar(double DaySeconds, double DaysPerYear)
 {
     public static Calendar For(StarSystem system, WorldDefinition world)
     {
-        var home = system[world.Site().Body]; double day = home.Rotation?.SiderealPeriodSeconds ?? 21600;
+        var home = system[world.Site().Body]; double day = Math.Abs(home.Rotation?.SiderealPeriodSeconds ?? 21600);   // negative where the sun rises in the west
         return new(day, home.Orbit is { IsHyperbolic: false } orbit ? Math.Max(1, Math.Floor(orbit.Period / day)) : 426);
     }
 
     public (long Years, long Days, int Hours, int Minutes, int Seconds) Split(double seconds)
     {
-        long whole = (long)Math.Floor(Math.Abs(seconds)), day = (long)DaySeconds, days = whole / day; int rest = (int)(whole % day);
+        double whole = Math.Floor(Math.Abs(seconds)); long days = (long)(whole / DaySeconds); int rest = (int)(whole - days * DaySeconds);
         return (days / (long)DaysPerYear, days % (long)DaysPerYear, rest / 3600, rest / 60 % 60, rest % 60);
     }
 

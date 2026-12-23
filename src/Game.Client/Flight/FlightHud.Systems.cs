@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using Game.Client.Ui;
 using Game.Core.Flight;
@@ -84,10 +85,19 @@ internal sealed partial class FlightHud
     private static string Watts(double w) => w < 999.5 ? $"{w:0} W" : $"{w / 1000:0.0} kW";
     private static string Rough(double seconds) => seconds < 90 ? $"{seconds:0} s" : seconds < 5400 ? $"{seconds / 60:0} min" : $"{seconds / 3600:0} h";
 
+    /// <summary>How many people are in the craft, or in the one of a docked group that a part belongs to. Null in the sandbox, where nobody is named.</summary>
+    private int? Aboard(FlightSession session, int? part = null)
+    {
+        if (Hatch?.Berths() is not { Count: > 0 } berths) return null;
+        int? section = part is { } p ? session.Active.Loadout.Assembly.Sections.FirstOrDefault(s => s.Parts.Contains(p))?.Index : null;
+        int people = 0; foreach (var b in berths) if (section is null || b.Section == section) people += b.Crew.Count; return people;
+    }
+
     private void Lamps(FlightSession session, FlightTelemetry t)
     {
         var loadout = session.Active.Loadout; _lamps.Clear(); bool crew = loadout.CrewCapacity > 0;
-        _lamps.Add(!t.HasControl ? new("No control", LampState.Alert, "Nobody and nothing aboard can fly this.") : crew
+        _lamps.Add(!t.HasControl ? new("No control", LampState.Alert, "Nobody and nothing aboard can fly this.") : crew && Aboard(session) == 0
+            ? new("No crew", LampState.On, "Nobody is aboard. The capsule flies by itself.") : crew
             ? new("Pilot", LampState.On, "A pilot is at the controls.")
             : new("Probe", LampState.On, "A probe core flies it, as long as there is power."));
         bool antenna = false; foreach (var p in loadout.Parts) antenna |= p.Definition.Antenna is not null;
