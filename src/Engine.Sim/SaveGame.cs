@@ -905,7 +905,10 @@ public static class SaveGame
         // load must reapply them via AddCraterInternal in this exact
         // sequence, never re-sorted or re-batched.
         List<CraterDto>? Craters,
-        List<BodyDto>? Children)
+        List<BodyDto>? Children,
+        // Written only where they say something, so that saves of a system with one sun stay as they were.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Luminosity = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] OrbitDto? Barycentre = null)
     {
         public static BodyDto From(CelestialBody body)
         {
@@ -925,7 +928,8 @@ public static class SaveGame
             }
             return new BodyDto(
                 body.Name, body.GravitationalParameter, body.Radius,
-                body.Orbit is { } o ? OrbitDto.From(o) : null,
+                // One of a pair follows from the orbit its parent holds.
+                body.Orbit is { } o && !body.IsOfPair ? OrbitDto.From(o) : null,
                 body.Rotation is { } r ? RotationDto.From(r) : null,
                 body.Atmosphere is { } a ? AtmosphereDto.From(a) : null,
                 body.Terrain is { } t ? TerrainDto.From(t) : null,
@@ -935,9 +939,11 @@ public static class SaveGame
                 // cannot silently move an old save's mode boundaries
                 // (review wf_a03022bb — the first draft wrote nothing here
                 // and an explicit physicsAltitude vanished on reload).
-                body.PhysicsAltitude,
+                body.IsBarycentre ? null : body.PhysicsAltitude,
                 craters,
-                children);
+                children,
+                body.Luminosity == (body.Parent is null && !body.IsBarycentre ? 1 : 0) ? null : body.Luminosity,
+                body.Pair is { } pair ? OrbitDto.From(pair) : null);
         }
     }
 

@@ -60,7 +60,7 @@ internal sealed partial class WorldEventVisuals
             if (!IsDark(hole)) continue; var dark = hole.AbsoluteState(now);
             foreach (var body in _chronicle.Bodies)
             {
-                if (IsDark(body) || body.Parent is null) continue;
+                if (IsDark(body) || body.IsCentre) continue;
                 double roche = EventPhysics.RocheDistance(body.Radius, body.GravitationalParameter, hole.GravitationalParameter);
                 Vec3d to = dark.Position - body.AbsolutePosition(now); double distance = to.Length; if (distance > 1.5e8) continue;
                 // Straight-line estimate of the pass; at these speeds the path hardly bends.

@@ -787,7 +787,8 @@ one still does. Patch it.
 
 ### `systems`
 
-A star system is a tree of bodies and a list of launch sites. The game plays `sol`.
+A star system is a tree of bodies and a list of launch sites. A career plays in `sol`. A flight of the sandbox can begin in any
+system there is.
 
 | Body property | Meaning |
 | --- | --- |
@@ -797,6 +798,8 @@ A star system is a tree of bodies and a list of launch sites. The game plays `so
 | `atmosphere` | `seaLevelDensity`, `scaleHeight`, `topAltitude`, `composition` |
 | `physicsAltitude` | Below this height (m) time warp is limited. Keep it above the terrain and the air |
 | `terrain` | See [WORLD-AUTHORING.md](WORLD-AUTHORING.md) |
+| `luminosity` | How brightly it shines; the Sun is 1. More than 0 makes it a sun. The root is one with 1 unless it says otherwise |
+| `barycentre` | Instead of `mu` and `radius`: this is the empty point that two others go round, see below |
 | `children` | Moons and planets |
 
 ```json
@@ -812,25 +815,58 @@ A star system is a tree of bodies and a list of launch sites. The game plays `so
 ```
 
 The sandbox offers every world of every system by itself: the picture, the figures and the good ground are worked out from this
-file. The sentence beside the picture is the `description` in `planets/`, and the names on the globe are those in `places/`. A world
+file. The sentence beside the picture is the beginning of the `description` in `bodies/`, and the names on the globe are those in `places/`. A world
 with a plain among its places starts there. Where there is no launch site, a small pad is put up for the flight.
 
+**Two suns.** A body with a `barycentre` has no size and no mass of its own. Its first two children are the pair; they go round each other, so they have
+no `orbit`. The `barycentre` is the orbit of the second as seen from the first, written like any other, and the game works out the rest.
+All further children go round both. Two planets can be a pair in the same way, and so can a pair and a third
+sun farther out: then one of the two is a `barycentre` again.
+
+```json
+// systems/duet.json
+{
+  "id": "duet", "name": "Duet",
+  "root": { "name": "Both of Them",
+    "barycentre": { "a": 3e9, "e": 0.1, "i": 0, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0 },
+    "children": [
+      { "name": "Tenor", "mu": 9e17, "radius": 2.5e8, "luminosity": 1.2 },
+      { "name": "Alto", "mu": 5e17, "radius": 1.6e8, "luminosity": 0.1 },
+      { "name": "Encore", "mu": 3e12, "radius": 600000, "rotation": { "period": 30000, "epochAngle": 0, "epoch": 0 },
+        "orbit": { "a": 1.5e10, "e": 0, "i": 0, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 0, "epoch": 0 } } ] },
+  "launchSites": [ { "id": "wings", "name": "The Wings", "body": "Encore", "latitude": 0, "longitude": 0 } ]
+}
+```
+
+- A world gets as much light as Terra at `1.36e10 m × √luminosity`. Light, air, cloud, eclipses and shadows follow the two suns that are brightest
+  there, and solar panels every sun they can see.
+- The pair may not be too eccentric: at most 0.8 for very unequal masses, 0.2 for equal ones. A world round both should keep at least
+  three to four times as far away as the two are apart. Closer in, a real one would be thrown out, and `--check-content` warns.
+- Keep everything within 8.8e12 m of the root. Beyond that a craft trembles on the screen, and there is a warning. Two suns 4e11 m apart are one or two
+  minutes of flight at the highest warp, and the map plans the way from one to the other. It gets long quickly: three times as far takes five times as long.
+- Events that change masses or move worlds cannot happen in a system with a pair.
+- A world that turns once in exactly the time of its orbit always shows its sun the same face. Give `rotation.period` the full number of digits:
+  `2π √(a³ / mu)`, with the `mu` of what it goes round.
+
+`content/core/systems/kitchen.json` has all of this in it: two suns close together, a third one far out, and a world that keeps one face to it.
+
 To add to `sol` rather than replace it, use `$append` as shown under
-[Load order and overriding](#load-order-and-overriding). A new system is only read when a career
+[Load order and overriding](#load-order-and-overriding). A changed `sol` is only read when a career
 begins; to give an existing career a new body, let an event bring it, as `examples/mods/second-moon`
 does.
 
 ### `planets`
 
-How a body looks. The `id` is the body's name in lower case. Colours are linear RGB from 0 to 1.
+How a body looks. The `id` is the body's name in lower case, with a hyphen for every space: `pilot-light`. Colours are linear RGB from 0 to 1.
 
 | Property | Meaning |
 | --- | --- |
 | `kind` | `Rocky`, `GasGiant`, `Star`, `Ice`, `Lava`, `Asteroid` |
 | `lowColor`, `midColor`, `highColor`, `cliffColor` | Ground by height and steepness |
 | `poleColor`, `poleLatitude` | Ice beyond this latitude |
-| `ocean` | `shallowColor`, `deepColor`, `levelMeters`, `roughness` |
+| `ocean` | `shallowColor`, `deepColor`, `levelMeters`, `roughness`; `freezesBelow` (°C: where the `climate` is colder than this, the sea is ice) |
 | `atmosphere` | `rayleigh` (scattering per metre for R, G, B), `mie`, `mieColor`, `mieAnisotropy`, `absorption`, `heightMeters`, `scaleHeightMeters`, `mieScaleHeightMeters`; `evenness` (0 to 1: share of the light in haze that goes to every side, for a dusty sky that is bright all round), `aureole` (a blue glow around the sun), `groundHaze`, `sunsetDepth` |
+| `climate` | What grows where: `equatorCelsius`, `poleCelsius`, `lapsePerKilometre`, `moistureScale` (m), `moistureBias`, `seed`, and the colours `forest`, `grass`, `steppe`, `desert`, `beach`, `tundra`. On a world that always shows its sun the same face, `equatorCelsius` is the spot under the sun and `poleCelsius` the middle of the night |
 | `clouds` | `coverage`, `altitudeMeters`, `color`, `windSpeed` |
 | `rings` | `innerRadius`, `outerRadius` in radii of the body, `color`, `opacity` |
 | `glow`, `cityLights` | Light of its own |
@@ -879,7 +915,7 @@ Bodies and air here are only for the eye. What a craft feels comes from `systems
 
 ### `bodies`
 
-The planetarium page of a body. The `id` is its name in lower case: `name`, `kind`, `description`,
+The planetarium page of a body. The `id` is its name in lower case, with a hyphen for every space: `name`, `kind`, `description`,
 `atmosphere`, `hazards` (a list), `remark`. Numbers are taken from the simulation.
 
 ```json

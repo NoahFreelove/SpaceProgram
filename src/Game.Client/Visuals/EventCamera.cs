@@ -89,7 +89,7 @@ internal sealed class EventCamera
         foreach (var hole in chronicle.Bodies)
         {
             if (!WorldEventVisuals.IsDark(hole)) continue; Vec3d at = hole.AbsolutePosition(now); CelestialBody? moon = null;
-            foreach (var b in chronicle.Bodies) if (!WorldEventVisuals.IsDark(b) && b.Parent is not null
+            foreach (var b in chronicle.Bodies) if (!WorldEventVisuals.IsDark(b) && !b.IsCentre
                 && (b.AbsolutePosition(now) - at).Length is var d && d < nearest) { nearest = d; moon = b; }
             if (moon is null || nearest > 4e8) continue;
             Vec3d here = moon.AbsolutePosition(now), away = (here - at).Normalized(), night = here.Normalized();

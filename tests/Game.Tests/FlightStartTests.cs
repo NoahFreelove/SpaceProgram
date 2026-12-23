@@ -23,7 +23,7 @@ public sealed class FlightStartTests(ITestOutputHelper output)
     /// <summary>Every world there is, so that a system added tomorrow is tested tomorrow.</summary>
     public static TheoryData<string, string> Worlds
     {
-        get { var all = new TheoryData<string, string>(); foreach (var s in Content.All<WorldDefinition>("systems")) foreach (var b in s.Build().Bodies) all.Add(s.Id, b.Name); return all; }
+        get { var all = new TheoryData<string, string>(); foreach (var s in Content.All<WorldDefinition>("systems")) foreach (var b in s.Build().Bodies.Where(b => !b.IsBarycentre)) all.Add(s.Id, b.Name); return all; }
     }
 
     /// <summary>The piece of the Lunar Ferry that lands on its legs, with or without its parachute.</summary>

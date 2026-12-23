@@ -44,7 +44,11 @@ internal static class GameRules
         if (p.Ocean is { } o)
         {
             Color("ocean.shallowColor", o.ShallowColor); Color("ocean.deepColor", o.DeepColor); Range("ocean.levelMeters", o.LevelMeters, -1e6, 1e6);
-            Range("ocean.roughness", o.Roughness, 0, 1);
+            Range("ocean.roughness", o.Roughness, 0, 1); if (o.FreezesBelow is { } cold) { Range("ocean.freezesBelow", cold, -200, 100); Require(p.Climate is not null, "\"ocean.freezesBelow\" needs a \"climate\" that says how cold it is."); }
+        }
+        if (p.Star is { } star)
+        {
+            Range("star.temperature", star.Temperature, 1700, 1e6); Range("star.spots", star.Spots, 0, 1); Range("star.grain", star.Grain, .1, 10); Range("star.prominences", star.Prominences, 0, 1); Range("star.corona", star.Corona, 0, 5);
         }
         if (p.Atmosphere is { } a)
         {

@@ -107,7 +107,7 @@ public sealed partial class SceneRenderer
         p.Set("uLow", Color(look.LowColor)); p.Set("uMid", Color(look.MidColor)); p.Set("uHigh", Color(look.HighColor)); p.Set("uPole", Color(look.PoleColor)); p.Set("uSeedOffset", resources.Seed);
         if (look.Kind == PlanetKind.GasGiant) { p.Set("uTerrain", new Vector4(0, polar, look.Storms, look.Bands)); return; }
         p.Set("uCliff", Color(look.CliffColor)); p.Set("uGlow", Color(look.Glow)); p.Set("uTerrain", new Vector4((float)range, polar, look.Relief, painted ? 1 : 0)); p.Set("uFeatures", new Vector4(look.Craters, look.Fractures, look.CityLights, (float)look.Kind));
-        p.Set("uShallow", Color(look.Ocean?.ShallowColor ?? [0, 0, 0])); p.Set("uDeep", Color(look.Ocean?.DeepColor ?? [0, 0, 0])); p.Set("uOcean", new Vector4(look.Ocean is null ? 0 : 1, look.Ocean?.LevelMeters ?? 0, look.Ocean?.Roughness ?? 0, painted ? 0 : 1));
+        p.Set("uShallow", Color(look.Ocean?.ShallowColor ?? [0, 0, 0])); p.Set("uDeep", Color(look.Ocean?.DeepColor ?? [0, 0, 0])); p.Set("uOcean", new Vector4(look.Ocean is null ? 0 : 1, look.Ocean?.LevelMeters ?? 0, look.Ocean?.Roughness ?? 0, look.Climate is null || painted ? -1000 : look.Ocean?.FreezesBelow ?? -1000));
         void Landform(string name, float[]? color) => p.Set(name, new Vector4(color is null ? Vector3.Zero : Color(color), color is null || painted ? 0 : 1));
         Landform("uPlain", look.PlainColor); Landform("uSand", look.SandColor); Landform("uCrack", look.CrackColor); Landform("uVolcano", look.VolcanoColor);
         var climate = look.Climate ?? Lifeless; p.Set("uForest", Color(climate.Forest)); p.Set("uGrass", Color(climate.Grass)); p.Set("uSteppe", Color(climate.Steppe)); p.Set("uDesert", Color(climate.Desert)); p.Set("uBeach", Color(climate.Beach)); p.Set("uTundra", Color(climate.Tundra));
@@ -124,10 +124,10 @@ public sealed partial class SceneRenderer
         // Faint light is washed out by a bright sky; the stars do this per star in their vertex shader.
         double sky = 0; if (_host is { Resources.Tables: { } tables } host && host.Altitude < (tables.Medium.TopRadius - tables.Medium.GroundRadius) * 1000)
         {
-            Vec3d up = (_view.Camera.WorldPosition - host.Instance.Position).Normalized(); sky = tables.ZenithLuminance(host.Altitude / 1000, Vec3d.Dot(up, (_view.SunPosition - host.Instance.Position).Normalized()));
+            Vec3d up = (_view.Camera.WorldPosition - host.Instance.Position).Normalized(); sky = tables.ZenithLuminance(host.Altitude / 1000, Vec3d.Dot(up, host.Sun.Way)); if (host.Twin) sky += tables.ZenithLuminance(host.Altitude / 1000, Vec3d.Dot(up, host.Sun2.Way)) * host.Sun2.Strength / host.Sun.Strength;
         }
         _skyGlare = sky; _galaxy.Bind(1); _sky.Set("uGain", (float)(GalaxyGain * Math.Exp(-sky * 900))); DrawFullscreen(_sky, _scene, 2);
-        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); _star.Set("uGain", StarGain); _star.Set("uPixelScale", _scene.Height / 1080f); _star.Use(); _gl.BindVertexArray(_starVao); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount); _drawCalls++;
+        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); var stars = For(_star, _host); stars.Set("uGain", StarGain); stars.Set("uPixelScale", _scene.Height / 1080f); stars.Use(); _gl.BindVertexArray(_starVao); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount); _drawCalls++;
 
         // Bodies too small to resolve keep shining as points, brighter than physics so the player can find them.
         foreach (var body in _bodies)
@@ -163,13 +163,13 @@ public sealed partial class SceneRenderer
             if (body.IsStar || body.AsPoint) continue;
             bool ringed = body.Look.Rings is not null, airy = body.Resources.Tables is not null, rubble = RubbleOf(body.Instance.Name) is not null; if (!ringed && !airy && !rubble && body.Look.Clouds is null) continue;
             RenderEventsBehind(body); if (rubble) DrawRubbleRing(body, -1); BindBody(body);
-            if (ringed) { _timers.Begin("rings"); DrawRing(-1); }
+            if (ringed) { _timers.Begin("rings"); DrawRing(body, -1); }
             if (airy && Has(LandscapeFeatures.Air))
             {
                 _timers.Begin("air"); DrawAir(body, _scene);
             }
             if (body.Look.Clouds is not null && body.AngularPixels > 6 && Has(LandscapeFeatures.Clouds)) { _timers.Begin("clouds"); bool far = body.Altitude > body.Instance.Radius * CloudsFar; _cloudsShown = far ? _cloudsFarSmooth : _cloudsSmooth; DrawClouds(body, far ? _cloudsFar : _clouds, _cloudsShown, _scene); }
-            if (ringed) { BindBody(body); _timers.Begin("rings"); DrawRing(1); }
+            if (ringed) { BindBody(body); _timers.Begin("rings"); DrawRing(body, 1); }
             if (rubble) DrawRubbleRing(body, 1);
         }
         RenderEventsBehind(null); ResetState();
@@ -178,14 +178,14 @@ public sealed partial class SceneRenderer
     private void DrawAir(BodyFrame body, RenderTarget target)
     {
         BlendState(BlendingFactor.One, (BlendingFactor)GLEnum.Src1Color);
-        double sink = body.Shape.Amplitude; _air.Set("uSolid", (float)((body.Instance.Radius - sink) / 1000 * .9995));
+        double sink = body.Shape.Amplitude; var program = For(_air, body); program.Set("uSolid", (float)((body.Instance.Radius - sink) / 1000 * .9995));
         // Nothing in the shell is nearer than the thinnest way out of it, which lets the depth test skip covered pixels.
-        double top = (body.Resources.Tables!.Medium.TopRadius * 1000) - body.Instance.Radius, exit = body.Altitude < top ? Math.Max(1, top - body.Altitude) : body.Altitude - top + 1; DrawFullscreen(_air, target, AirReads(_quality), (float)Math.Min(1, _frame.Forward.W / (exit * .5)));
+        double top = (body.Resources.Tables!.Medium.TopRadius * 1000) - body.Instance.Radius, exit = body.Altitude < top ? Math.Max(1, top - body.Altitude) : body.Altitude - top + 1; DrawFullscreen(program, target, body.Twin ? AirReads(_quality) * 2 : AirReads(_quality), (float)Math.Min(1, _frame.Forward.W / (exit * .5)));
     }
 
-    private void DrawRing(int half)
+    private void DrawRing(BodyFrame body, int half)
     {
-        BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); _groundNoise.Bind(2); _ring.Set("uHalf", (float)half); _ring.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, RingSegments * 2 + 2); _drawCalls++;
+        var ring = For(_ring, body);         BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); _groundNoise.Bind(2); ring.Set("uHalf", (float)half); ring.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, RingSegments * 2 + 2); _drawCalls++;
     }
 
     /// <summary>Altitude, in radii, from which rays cross the clouds steeply: fewer steps do, and what counts is how fine the picture is.</summary>
@@ -194,8 +194,9 @@ public sealed partial class SceneRenderer
     {
         // Two outputs are illegal while the air pass's dual-source factors are still set, even with blending off.
         clouds.Bind(); _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.Zero); _gl.Disable(EnableCap.CullFace);
+        var cloud = For(_cloud, body);
         // At full resolution a wide filter would cost more sharpness than its smoother steps are worth.
-        bool far = body.Altitude > body.Instance.Radius * CloudsFar; int pattern = far || clouds.Width == target.Width ? 2 : 4; _cloud.Set("uSteps", clouds == _cloudsFar && clouds != _clouds ? Settings.CloudSteps / 2 : Settings.CloudSteps); _cloud.Set("uPattern", pattern); _cloud.Set("uCirrus", Has(LandscapeFeatures.Cirrus) ? 1 : 0); _cloudFilter.Set("uPattern", pattern); _cloud.Set("uSolid", (float)(body.Instance.Radius / 1000 * .9995)); DrawFullscreen(_cloud, clouds, CloudReads(_quality));
+        bool far = body.Altitude > body.Instance.Radius * CloudsFar; int pattern = far || clouds.Width == target.Width ? 2 : 4; cloud.Set("uSteps", clouds == _cloudsFar && clouds != _clouds ? Settings.CloudSteps / 2 : Settings.CloudSteps); cloud.Set("uPattern", pattern); cloud.Set("uCirrus", Has(LandscapeFeatures.Cirrus) ? 1 : 0); _cloudFilter.Set("uPattern", pattern); cloud.Set("uSolid", (float)(body.Instance.Radius / 1000 * .9995)); DrawFullscreen(cloud, clouds, (body.Twin ? CloudReads(_quality) * 2 : CloudReads(_quality)));
         smooth.Bind(); clouds.Color!.Bind(0); clouds.Second!.Bind(1); DrawFullscreen(_cloudFilter, smooth, 34);
         target.Bind(); _gl.Enable(EnableCap.DepthTest); BlendState(BlendingFactor.One, BlendingFactor.SrcAlpha); smooth.Color!.Bind(0); smooth.Second!.Bind(1); DrawFullscreen(_cloudBlend, target, 10, 1);
     }

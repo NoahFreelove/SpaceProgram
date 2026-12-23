@@ -79,10 +79,11 @@ public static class CoreRules
         void In(JsonObject? of, string name, double least, double most, string inside = "")
         { if (of?[name] is JsonValue v && v.GetValueKind() == JsonValueKind.Number) Range($"{path}.{inside}{name}", v.GetValue<double>(), least, most); }
         In(body, "mu", 1e-9, 1e28); In(body, "radius", .1, 1e14); In(body, "physicsAltitude", 0, 1e12); In(body, "seaLevel", -1e9, 1e9);
-        if (body["orbit"] is JsonObject orbit)
+        In(body, "luminosity", 0, 1e7);
+        foreach (string kind in new[] { "orbit", "barycentre" }) if (body[kind] is JsonObject orbit)
         {
-            In(orbit, "a", -1e19, 1e19, "orbit."); In(orbit, "e", 0, 1e6, "orbit."); In(orbit, "epoch", -1e13, 1e13, "orbit.");
-            foreach (string angle in new[] { "i", "raan", "argPe", "meanAnomalyAtEpoch" }) In(orbit, angle, -1e6, 1e6, "orbit.");
+            In(orbit, "a", -1e19, 1e19, kind + "."); In(orbit, "e", 0, 1e6, kind + "."); In(orbit, "epoch", -1e13, 1e13, kind + ".");
+            foreach (string angle in new[] { "i", "raan", "argPe", "meanAnomalyAtEpoch" }) In(orbit, angle, -1e6, 1e6, kind + ".");
         }
         In(body["rotation"] as JsonObject, "epoch", -1e13, 1e13, "rotation."); In(body["rotation"] as JsonObject, "epochAngle", -1e6, 1e6, "rotation.");
         if (body["rotation"]?["period"] is JsonValue period && period.GetValueKind() == JsonValueKind.Number)
@@ -90,13 +91,15 @@ public static class CoreRules
         In(body["atmosphere"] as JsonObject, "scaleHeight", 1, 1e9, "atmosphere."); In(body["atmosphere"] as JsonObject, "topAltitude", 1, 1e10, "atmosphere.");
         In(body["atmosphere"] as JsonObject, "seaLevelDensity", 0, 1e6, "atmosphere.");
         In(body["terrain"] as JsonObject, "amplitude", 0, 1e7, "terrain.");
-        double mu = Read(body, "mu");
+        double mu = Mass(body); if (body["barycentre"] is JsonObject pair && Read(pair, "a") is > 0 and var apart && mu > 0) Range($"{path}: seconds for one orbit", 2 * Math.PI * Math.Sqrt(apart / mu) * apart, 1, 1e18);
         foreach (var child in (body["children"] as JsonArray ?? []).OfType<JsonObject>())
         {
             string inner = $"{path}.{(string?)(child["name"] as JsonValue) ?? "?"}"; double a = Read(child["orbit"] as JsonObject, "a");
             if (a > 0 && mu > 0) Range($"{inner}: seconds for one orbit", 2 * Math.PI * Math.Sqrt(a / mu) * a, 1, 1e18);
             CheckBody(child, inner);
         }
+        // A point between two bodies has the mass of both.
+        static double Mass(JsonObject of) => of["barycentre"] is not JsonObject ? Read(of, "mu") : (of["children"] as JsonArray ?? []).OfType<JsonObject>().Take(2).Sum(Mass);
         static double Read(JsonObject? of, string name) => of?[name] is JsonValue v && v.GetValueKind() == JsonValueKind.Number ? v.GetValue<double>() : 0;
     }
 

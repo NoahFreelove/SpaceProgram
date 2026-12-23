@@ -28,7 +28,7 @@ internal readonly record struct MoodState
         {
             Landed = t.Mode == Engine.Sim.VesselMode.Landed, Destroyed = t.Condition == HullCondition.Destroyed, Burning = t.ThrustNewtons > 0, InAir = t.AirDensity > 1.5e-6,
             SafeOrbit = t.Orbit is { } o && o.PeriapsisAltitude > (body.Atmosphere is null ? body.Radius * .01 : top), Altitude = t.AltitudeTerrain, Climb = t.AltitudeDatum / top,
-            VerticalSpeed = t.VerticalSpeed, Remoteness = body.Parent is null ? double.PositiveInfinity : (t.AltitudeDatum + body.Radius) / body.Radius,
+            VerticalSpeed = t.VerticalSpeed, Remoteness = body.IsCentre ? double.PositiveInfinity : (t.AltitudeDatum + body.Radius) / body.Radius,
         };
     }
 }

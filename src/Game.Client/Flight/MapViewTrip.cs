@@ -95,12 +95,12 @@ internal sealed partial class MapView : IDisposable
     private void ListPlaces(FlightSession session)
     {
         var here = session.Vessel.Parent; if (_askedFrom == here.Name) return; _askedFrom = here.Name; _places.Clear();
-        var costs = here.Parent is null || here.Orbit is null ? [] : TransferEstimates.From(session.System, here, TransferEstimates.LowOrbitRadius(here) - here.Radius, session.Clock.CurrentSeconds).ToDictionary(c => c.Body, c => c.Total);
+        var costs = here.IsCentre ? [] : TransferEstimates.From(session.System, here, TransferEstimates.LowOrbitRadius(here) - here.Radius, session.Clock.CurrentSeconds).ToDictionary(c => c.Body, c => c.Total);
         string home = session.World.Site().Body;
         int Rank(CelestialBody b) => b.Name == home ? 0 : Wanted.Any(w => w.Body == b.Name) ? 1 : b.Parent == here ? 2 : b.Parent == here.Parent ? 3 : 4;
-        foreach (var body in session.System.Bodies.Where(b => b.Parent is not null && b != here && (b.Orbit is { IsHyperbolic: false } || Passage.IsPassing(b))).OrderBy(Rank).ThenBy(b => costs.GetValueOrDefault(b.Name, 1e9)))
+        foreach (var body in session.System.Bodies.Where(b => !b.IsCentre && b != here && (b.Orbit is { IsHyperbolic: false } || Passage.IsPassing(b))).OrderBy(Rank).ThenBy(b => costs.GetValueOrDefault(b.Name, 1e9)))
         {
-            string about = body.Name == home ? "Home" : Wanted.FirstOrDefault(w => w.Body == body.Name) is { Mission: { } mission } ? mission : Passage.IsPassing(body) ? "Comes by once" : body.Parent!.Parent is null ? "Planet" : $"Moon of {body.Parent.Name}";
+            string about = body.Name == home ? "Home" : Wanted.FirstOrDefault(w => w.Body == body.Name) is { Mission: { } mission } ? mission : Passage.IsPassing(body) ? "Comes by once" : body.Parent!.IsCentre ? body.Centre == here.Centre ? "Planet" : $"Planet of {body.Centre.Name}" : $"Moon of {body.Parent.Name}";
             _places.Add(new(body.Name, about, Passage.IsPassing(body) ? double.NaN : costs.GetValueOrDefault(body.Name, double.NaN)));
         }
     }

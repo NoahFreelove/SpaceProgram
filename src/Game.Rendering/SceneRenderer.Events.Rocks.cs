@@ -83,7 +83,7 @@ public sealed partial class SceneRenderer
     {
         if (_rockCount + _tinyCount + _fineCount == 0) return;
         CreateRocks(); _timers.Begin("rocks"); ResetState(); _gl.Disable(EnableCap.Blend); BindBody(_host); _groundNoise.Bind(2);
-        _craterNoise.Bind(3); _rock!.Use(); _gl.BindVertexArray(_rockVao);
+        _craterNoise.Bind(3); For(_rock!, _host).Use(); _gl.BindVertexArray(_rockVao);
         fixed (RockInstance* p = _rocks) if (_rockCount > 0) _gl.NamedBufferSubData(_rockBuffer, 0, (nuint)(_rockCount * sizeof(RockInstance)), p);
         fixed (RockInstance* p = _fineRocks) if (_fineCount > 0) _gl.NamedBufferSubData(_rockBuffer, MaxRocks * sizeof(RockInstance),
             (nuint)(_fineCount * sizeof(RockInstance)), p);

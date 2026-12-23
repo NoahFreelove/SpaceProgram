@@ -24,7 +24,8 @@ public sealed class CelestialBody
         BodyRotation? rotation = null, AtmosphereModel? atmosphere = null,
         TerrainModel? terrain = null, double? seaLevelAltitude = null,
         double? physicsAltitude = null,
-        IReadOnlyList<AtmosphereSpecies>? atmosphereSpecies = null)
+        IReadOnlyList<AtmosphereSpecies>? atmosphereSpecies = null,
+        double luminosity = 0, OrbitalElements? pair = null, double? pairSoiRadius = null)
     {
         rotation?.Validate();
         atmosphere?.Validate();
@@ -59,15 +60,22 @@ public sealed class CelestialBody
         if (orbit is { } o)
         {
             o.Validate();
-            if (o.GravitationalParameter != parent!.GravitationalParameter)
+            // One of a pair goes round the empty point under the pull of the other (PRECISION.md §86).
+            if (pairSoiRadius is null && o.GravitationalParameter != parent!.GravitationalParameter)
                 throw new ArgumentException(
                     $"Orbit of '{name}' carries mu {o.GravitationalParameter} but parent " +
                     $"'{parent.Name}' has mu {parent.GravitationalParameter}.");
         }
 
+        if (!double.IsFinite(luminosity) || luminosity < 0)
+            throw new ArgumentOutOfRangeException(nameof(luminosity), luminosity, "Luminosity must be finite and not negative.");
+
         Name = name;
         GravitationalParameter = gravitationalParameter;
         Radius = radius;
+        Luminosity = luminosity;
+        Pair = pair;
+        IsOfPair = pairSoiRadius is not null;
         Parent = parent;
         Orbit = orbit;
         Rotation = rotation;
@@ -95,7 +103,7 @@ public sealed class CelestialBody
         ValidateAtmospherePhysicsAltitudeAgainst(name, atmosphere, PhysicsAltitude);
         SoiRadius = parent is null
             ? double.PositiveInfinity
-            : SoiRadiusFor(orbit!.Value.SemiMajorAxis, orbit.Value.Eccentricity,
+            : pairSoiRadius ?? SoiRadiusFor(orbit!.Value.SemiMajorAxis, orbit.Value.Eccentricity,
                            gravitationalParameter, parent.GravitationalParameter, parent.Parent is null);
 
         // An explicit physics altitude at or beyond the SOI is quietly
@@ -120,6 +128,9 @@ public sealed class CelestialBody
         Name = source.Name;
         GravitationalParameter = source.GravitationalParameter;
         Radius = source.Radius;
+        Luminosity = source.Luminosity;
+        Pair = source.Pair;
+        IsOfPair = source.IsOfPair;
         Parent = parent;
         Orbit = source.Orbit;
         Rotation = source.Rotation;
@@ -225,6 +236,31 @@ public sealed class CelestialBody
 
     /// <summary>Mean physical radius, meters (display/collision scale, not orbital data).</summary>
     public double Radius { get; }
+
+    /// <summary>Light it gives, the Sun being 1. Zero for everything that is not a star.</summary>
+    public double Luminosity { get; }
+
+    /// <summary>How the first two children go round each other, if this is the empty point between them rather than a body
+    /// (PRECISION.md §86). Null for everything that can be stood on or fallen into.</summary>
+    public OrbitalElements? Pair { get; }
+
+    /// <summary>True for a point between two bodies: it has their mass together, and nothing is there.</summary>
+    public bool IsBarycentre => Pair is not null;
+
+    /// <summary>Whether this is what worlds go round, and not a world: a sun, the point between two of
+    /// them, or the root.</summary>
+    public bool IsCentre => Parent is null || Luminosity > 0 || IsBarycentre;
+
+    /// <summary>The body itself; for the point between two, the heavier of them, which stands for both
+    /// wherever they look like one.</summary>
+    public CelestialBody Heaviest => !IsBarycentre ? this
+        : (_children[0].GravitationalParameter >= _children[1].GravitationalParameter ? _children[0] : _children[1]).Heaviest;
+
+    /// <summary>What this body and its moons go round together, and nearest to it: its sun, or the point between two.</summary>
+    public CelestialBody Centre { get { var b = this; while (!b.IsCentre) b = b.Parent!; return b; } }
+
+    /// <summary>True for one of the two that go round their parent, which is then a barycentre.</summary>
+    public bool IsOfPair { get; }
 
     /// <summary>Parent in the hierarchy; null for the root star. Mutable
     /// only through <see cref="SetParentInternal"/> (Phase 13b, B10).</summary>

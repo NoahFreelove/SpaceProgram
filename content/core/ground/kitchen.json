@@ -1,0 +1,66 @@
+[
+  { "id": "salt", "body": "Salt", "rules": [ { "id": "photosphere", "name": "Photosphere" } ] },
+  { "id": "pepper", "body": "Pepper", "rules": [ { "id": "photosphere", "name": "Photosphere" } ] },
+  { "id": "pilot-light", "body": "Pilot Light", "rules": [ { "id": "photosphere", "name": "Photosphere" } ] },
+  { "id": "tureen", "body": "Tureen", "rules": [ { "id": "belt", "name": "Simmering belt", "maxLatitude": 20 }, { "id": "bands", "name": "Green bands", "maxLatitude": 60 }, { "id": "polar", "name": "Polar swirl" } ] },
+  { "id": "elevenses", "body": "Elevenses",
+    "regions": [ { "name": "Northern Ice", "south": 70 }, { "name": "Southern Ice", "north": -70 }, { "name": "Tropics", "south": -23, "north": 23 }, { "name": "North Country", "south": 23 }, { "name": "South Country", "north": -23 } ],
+    "rules": [
+      { "id": "sideboard", "name": "The Sideboard", "near": "sideboard", "minHeight": 0 },
+      { "id": "ice", "name": "Ice cap", "ground": "ice", "minHeight": 0 },
+      { "id": "abyss", "name": "Ocean deep", "maxHeight": -2500 },
+      { "id": "open-sea", "name": "Open sea", "maxHeight": -250 },
+      { "id": "shallows", "name": "Coastal shallows", "maxHeight": 0 },
+      { "id": "canyons", "name": "Canyon country", "ground": "canyon", "least": 0.15 },
+      { "id": "mountains", "name": "Mountain slopes", "ground": "mountains" },
+      { "id": "dunes", "name": "Golden sands", "ground": "dunes" },
+      { "id": "shore", "name": "Shoreline", "maxHeight": 40 },
+      { "id": "heath", "name": "Violet heath", "minLatitude": 58 },
+      { "id": "hills", "name": "Purple hills", "ground": "rugged" },
+      { "id": "meadow", "name": "Golden meadow" }
+    ] },
+  { "id": "biscuit", "body": "Biscuit",
+    "regions": [ { "name": "Near Side", "west": -90, "east": 90 }, { "name": "Far Side" } ],
+    "rules": [
+      { "id": "bite", "name": "Floor of the Bite", "near": "bite" },
+      { "id": "bowl", "name": "Crater floor", "ground": "crater" },
+      { "id": "crust", "name": "Dry crust" }
+    ] },
+  { "id": "crumb", "body": "Crumb",
+    "rules": [
+      { "id": "cracks", "name": "Crack country", "ground": "cracks" },
+      { "id": "plain", "name": "Baked lava plain", "ground": "flooded" },
+      { "id": "bowl", "name": "Crater floor", "ground": "crater" },
+      { "id": "heights", "name": "Burnt heights", "minHeight": 900 },
+      { "id": "crust", "name": "Brown crust" }
+    ] },
+  { "id": "ladle", "body": "Ladle",
+    "regions": [ { "name": "Near Side", "west": -90, "east": 90 }, { "name": "Far Side" } ],
+    "rules": [
+      { "id": "cracks", "name": "Stirred ice", "ground": "cracks" },
+      { "id": "ridge", "name": "Ice ridge", "ground": "mountains" },
+      { "id": "bowl", "name": "Clean crater", "ground": "crater" },
+      { "id": "ice", "name": "Old ice" }
+    ] },
+  { "id": "teatime", "body": "Teatime",
+    "regions": [ { "name": "Day Side", "west": -75, "east": 75 }, { "name": "Eastern Twilight", "west": 75, "east": 105 }, { "name": "Western Twilight", "west": -105, "east": -75 }, { "name": "Night Side" } ],
+    "rules": [
+      { "id": "ten-to-four", "name": "Ten to Four", "near": "ten-to-four", "minHeight": 0 },
+      { "id": "volcano", "name": "Slopes of Samovar", "ground": "volcano", "minHeight": 1200 },
+      { "id": "open-sea", "name": "Open sea", "maxHeight": -250 },
+      { "id": "shallows", "name": "Coastal shallows", "maxHeight": 0 },
+      { "id": "canyons", "name": "Canyon country", "ground": "canyon", "least": 0.15 },
+      { "id": "mountains", "name": "Mountain slopes", "ground": "mountains" },
+      { "id": "dunes", "name": "Dune sea", "ground": "dunes" },
+      { "id": "shore", "name": "Shoreline", "maxHeight": 40 },
+      { "id": "hills", "name": "Hill country", "ground": "rugged" },
+      { "id": "plains", "name": "Lowlands" }
+    ] },
+  { "id": "leftovers", "body": "Leftovers",
+    "rules": [
+      { "id": "nitrogen", "name": "Fresh ice plain", "ground": "flooded" },
+      { "id": "ranges", "name": "Ice mountains", "ground": "mountains" },
+      { "id": "bowl", "name": "Crater floor", "ground": "crater" },
+      { "id": "rind", "name": "Brown rind" }
+    ] }
+]

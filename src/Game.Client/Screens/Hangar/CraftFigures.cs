@@ -17,7 +17,7 @@ internal sealed record Ground(string Name, double Gravity, double Pressure, Asce
     internal bool HasAir => Pressure > 0;
 
     /// <param name="home">The world the craft is launched from, which comes first.</param>
-    internal static IReadOnlyList<Ground> Of(StarSystem system, string home) => system.Bodies.Where(b => b.Parent is not null)
+    internal static IReadOnlyList<Ground> Of(StarSystem system, string home) => system.Bodies.Where(b => !b.IsCentre)
         .OrderByDescending(b => b.Name == home)
         .Select(b => new Ground(b.Name, b.GravitationalParameter / (b.Radius * b.Radius), BodyInfo.SurfacePressureAtm(b), b.Atmosphere is { } air ? new(air.SeaLevelDensity, air.ScaleHeight, air.TopAltitude) : null)).ToArray();
 }

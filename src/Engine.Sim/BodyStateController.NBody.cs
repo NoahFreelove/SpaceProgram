@@ -70,6 +70,7 @@ public sealed partial class BodyStateController
     public NBodyWindow PromoteToNBody(IReadOnlyList<CelestialBody> bodies, NBodyWindowOptions options)
     {
         ArgumentNullException.ThrowIfNull(bodies); ArgumentNullException.ThrowIfNull(options);
+        RefusePairs();
         if (_nBodyWindows.Count != 0) throw new InvalidOperationException("nbody-nested-window: only one active window is supported.");
         if (bodies.Count is < 1 or > MaxNBodyBodies)
             throw new ArgumentException("nbody-set-too-large: a window needs 1..32 bodies.", nameof(bodies));
@@ -160,6 +161,13 @@ public sealed partial class BodyStateController
         _resolvingWindow = window;
         try { Commit(resolution); }
         finally { _resolvingWindow = null; }
+    }
+
+    /// <summary>A change of mass would have to move the point that a pair goes round, and everything below it with it. Nothing does that yet.</summary>
+    private void RefusePairs()
+    {
+        if (_system.HasPairs)
+            throw new InvalidOperationException("pair-in-system: masses and orbits stay as they are where bodies go round each other.");
     }
 
     private void RefuseMassOrStructureDuringWindow()
