@@ -90,11 +90,12 @@ internal sealed partial class FlightHud(GameServices services)
         DrawDrawer(session, t, new(Margin, below), floor); if (map) MapSideBottom = floor; float right;
         if (map) { right = DrawOrbit(session, t); MapPanelsBottom = right; if (MapStackTop is { } top) right = top; }
         else right = DrawDocking(session, t) ?? DrawTarget(session, target, DrawOrbit(session, t) - 10);
-        var (ball, limit, landing) = DrawCluster(session, t, target, map); float centre = _screen.X / 2;
+        var landing = DrawCluster(session, t, target, map); float centre = _screen.X / 2;
         // On a narrow screen the landing panel reaches over to where the goals are.
         float goals = landing is { } l ? Math.Clamp(_screen.X - Margin - l.Max.X - 8, SystemsWidth, GoalsWidth) : GoalsWidth;
         DrawObjectives(new(_screen.X - Margin, map ? Margin : DrawSystems(t) + 8), right - 10, goals);
-        DrawBurn(session, new(centre, ball - 12)); DrawLamps(map ? new(centre - 126, _screen.Y - Margin) : new(centre - 146, _speedTop - 6)); if (!map) DrawPartCard(session, t);
+        // Beside the ball, where it covers neither the craft nor the lines of the map.
+        DrawBurn(session, map ? new(centre + 126, _screen.Y - Margin) : new(centre + 138, landing is { } pad ? pad.Min.Y - 8 : (Panels.Shown(Instrument.Altitude) > 0 ? _wingTop : _screen.Y - Margin - 32) - 8)); DrawLamps(map ? new(centre - 126, _screen.Y - Margin) : new(centre - 146, _speedTop - 6)); if (!map) DrawPartCard(session, t);
         DrawLine(new(centre, (map ? 56 : 16) + TopInset)); Panels.End();
     }
 

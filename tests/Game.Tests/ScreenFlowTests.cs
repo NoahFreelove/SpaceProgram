@@ -54,6 +54,20 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         Assert.True(probe.Click(screen, "Ignition")); probe.Step(screen, 20); Assert.Contains(probe.Toasts, t => t.Contains("throttle")); probe.Click(screen, "Open parachutes"); probe.Step(screen, 5); Assert.True(screen.Session.Parachutes is { Packed: > 0, Open: 0 });
     }
 
+    /// <summary>A flight that begins in orbit has nothing lit. The burn came, the throttle was open, the craft pointed anywhere, and nothing on the screen said what was missing.</summary>
+    [Fact]
+    public void ABurnThatIsDueSaysWhatIsMissing()
+    {
+        using var probe = new ScreenProbe(settings: new() { ShowHints = false }); var craft = probe.Services.Parts.Build(TestWorld.Content.Get<Game.Craft.CraftDesign>("crafts", "lunar-ferry"));
+        using var screen = new FlightScreen(probe.Services, new FlightSession(TestWorld.Content, TestWorld.World, craft, LaunchKind.Orbit)); var session = screen.Session; probe.Step(screen, 3);
+        Assert.True(session.EnginesCold); Assert.DoesNotContain("Ignition", Kit.Seen!.Keys); session.Plan.Add(new(session.Clock.TickCount + 50 * 600, new(80, 0, 0))); session.Tick(); probe.Step(screen, 3);
+        // Wherever a burn is offered, going there turns the craft towards it.
+        Assert.True(probe.Click(screen, "Warp")); Assert.Equal(SasMode.Maneuver, session.Controls.Sas); Assert.NotNull(session.WarpTarget); for (int i = 0; i < 4000 && session.WarpTarget is not null; i++) session.Tick();
+        Assert.InRange(session.Maneuver!.TimeToIgnition, FlightSession.BeforeBurn - 1, FlightSession.BeforeBurn + 1); probe.Step(screen, 30); Assert.Contains("Ignition", Kit.Seen!.Keys); Assert.DoesNotContain("Point at the burn", Kit.Seen.Keys);
+        session.Controls.Sas = SasMode.Hold; probe.Step(screen, 30); Assert.True(probe.Click(screen, "Point at the burn")); Assert.Equal(SasMode.Maneuver, session.Controls.Sas);
+        screen.KeyDown(Silk.NET.Input.Key.Z); session.Tick(); probe.Step(screen, 60); Assert.Contains(probe.Toasts, t => t.Contains("to light the next one")); Assert.True(probe.Click(screen, "Ignition")); for (int i = 0; i < 100; i++) session.Tick(); Assert.False(session.EnginesCold); Assert.True(session.Telemetry.ThrustNewtons > 0);
+    }
+
     /// <summary>"Revert to hangar" promised the craft as it was before launch, and brought whatever had been built last.</summary>
     [Fact]
     public void TheHangarIsNotPromisedForAFlightThatDidNotStartThere()

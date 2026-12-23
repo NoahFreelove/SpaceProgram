@@ -94,8 +94,7 @@ internal sealed partial class MapView
         ImGui.SetCursorScreenPos(new(x + 108, y)); var wide = new Vector2(w - 108, 32);
         if (node is not null)
         {
-            double until = session.Maneuver?.TimeToIgnition ?? 0;
-            if (Kit.Button("Warp to the burn", wide, ButtonKind.Primary, until > 40, "Stops half a minute before the engine has to light")) { session.Controls.Sas = SasMode.Maneuver; session.WarpTo(now + until - 30); }
+            if (Kit.Button("Warp to the burn", wide, ButtonKind.Primary, session.CanWarpToBurn, FlightHud.BurnTip)) session.WarpToBurn();
         }
         else if (pass is not null && career.Beside is null && pass.Distance >= stray.Family.Pass * .8)
         { if (Kit.Button("Steer again", wide, ButtonKind.Primary, session.Telemetry.ThrustNewtons <= 0, "Puts another burn into your flight plan") && career.Visit(session, stray.Id) is { } trouble) hud.Notify(trouble, Theme.Warning); }

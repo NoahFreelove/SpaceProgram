@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
 using Game.Client.Ui;
+using Engine.Sim;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
 using Game.Craft;
@@ -119,7 +120,7 @@ internal sealed partial class FlightHud
         {
             StageCommand.Ignition => t.Situation == FlightSituation.Prelaunch && t.Throttle > 0 || session.StageSpent,
             StageCommand.DeployParachutes => t.VerticalSpeed < -5 && t.Chutes is ChuteSafety.Safe or ChuteSafety.Risky, _ => session.StageSpent,
-        };
+        } || _stageCan && t.Mode != VesselMode.Landed && session.EnginesCold && (t.Throttle > 0 || session.Maneuver is { TimeToIgnition: < 60 });
     }
     private void DrawStageButton(FlightSession session, Vector2 at)
     {

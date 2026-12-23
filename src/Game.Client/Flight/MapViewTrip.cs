@@ -220,10 +220,9 @@ internal sealed partial class MapView : IDisposable
         ImGui.SetCursorScreenPos(new(at.X, y)); var wide = new Vector2(w, 32);
         if (set)
         {
-            double until = session.Maneuver?.TimeToIgnition ?? 0;
             if (Kit.Button("Drop it", new(82, 32))) session.Plan.Clear();
             ImGui.SetCursorScreenPos(new(at.X + 90, y));
-            if (Kit.Button("Warp to the burn", new(w - 90, 32), ButtonKind.Primary, until > 40, "Stops half a minute before the engine has to light")) { session.Controls.Sas = SasMode.Maneuver; session.WarpTo(now + until - 30); }
+            if (Kit.Button("Warp to the burn", new(w - 90, 32), ButtonKind.Primary, session.CanWarpToBurn, FlightHud.BurnTip)) session.WarpToBurn();
             return y + 33;
         }
         if (_desk.Preparing) { Kit.Button("Working it out...", wide, enabled: false); return y + 33; }

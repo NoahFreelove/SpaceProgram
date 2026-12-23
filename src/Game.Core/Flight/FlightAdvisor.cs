@@ -204,6 +204,8 @@ public sealed class FlightAdvisor
                 : "The side boosters are dry. Press {Stage} to drop them.");
             return;
         }
+        // A flight that began in orbit has nothing lit yet, and an open throttle does nothing to show for it.
+        if (pushing && flight.EnginesCold) { say(AdvisoryKind.Flameout, AdvisoryLevel.Caution, "No engine is lit", "Press {Stage} to light the next one."); return; }
         // A capsule under its parachute has nothing to light and does not need to hear about it.
         if (t.StageFuelCapacityKg <= 0 || t.StageFuelKg > 1e-3) return;
         if (t.Mode == VesselMode.Landed || t.VerticalSpeed < 0 && flight.Parachutes is not null) return;
