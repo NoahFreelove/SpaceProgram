@@ -1,4 +1,8 @@
 [
+  { "id": "salt", "body": "Salt", "rules": [ { "id": "photosphere", "name": "Photosphere" } ] },
+  { "id": "pepper", "body": "Pepper", "rules": [ { "id": "photosphere", "name": "Photosphere" } ] },
+  { "id": "pilot-light", "body": "Pilot Light", "rules": [ { "id": "photosphere", "name": "Photosphere" } ] },
+  { "id": "tureen", "body": "Tureen", "rules": [ { "id": "belt", "name": "Simmering belt", "maxLatitude": 20 }, { "id": "bands", "name": "Green bands", "maxLatitude": 60 }, { "id": "polar", "name": "Polar swirl" } ] },
   { "id": "elevenses", "body": "Elevenses",
     "regions": [ { "name": "Northern Ice", "south": 70 }, { "name": "Southern Ice", "north": -70 }, { "name": "Tropics", "south": -23, "north": 23 }, { "name": "North Country", "south": 23 }, { "name": "South Country", "north": -23 } ],
     "rules": [

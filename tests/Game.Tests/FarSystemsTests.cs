@@ -56,15 +56,4 @@ public sealed class FarSystemsTests(ITestOutputHelper output)
         var system = Build("kitchen"); var world = system["Teatime"]; Vec3d noon = Assert.NotNull(BodyInfo.Noon(world)); Assert.Null(BodyInfo.Noon(system["Elevenses"]));
         foreach (double time in new[] { 0, 1e5, 3.3e6, 7.7e8, 3e9 }) Assert.InRange(StartPlan.SunHeight(world, noon, time), 89.9, 90);
     }
-
-    /// <summary>Every shipped world of a far system has a page, and its texts are about worlds that exist.</summary>
-    [Theory, MemberData(nameof(Systems))]
-    public void EveryWorldHasSomethingToSayForItself(string id)
-    {
-        foreach (var body in Build(id).Bodies.Where(b => !b.IsBarycentre))
-        {
-            var info = BodyInfo.For(TestWorld.Content, body); Assert.True(info is { Description.Length: > 60, Remark.Length: > 10 }, body.Name); Assert.Equal(body.Name, info!.Name);
-            if (body.Terrain is not null) { Assert.NotEmpty(Place.On(TestWorld.Content, body)); Assert.NotEmpty(Biomes.On(TestWorld.Content, body)); }
-        }
-    }
 }

@@ -609,6 +609,9 @@ public class BodyStateControllerTests
             null,         // seaLevelAltitude
             null,         // physicsAltitude
             null,         // atmosphereSpecies
+            0.0,          // luminosity
+            null,         // pair
+            null,         // pairSoiRadius
         ];
 
         TargetInvocationException wrapped = Assert.Throws<TargetInvocationException>(

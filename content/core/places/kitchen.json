@@ -1,7 +1,7 @@
 [
   { "id": "sideboard", "name": "The Sideboard", "body": "Elevenses", "latitude": -6.4, "longitude": 84.6, "radius": 9000, "kind": "site",
     "description": "One launch pad on a level shelf above the sea. Everything is within reach, including the teapot." },
-  { "id": "last-orders", "name": "Last Orders", "body": "Elevenses", "latitude": -41.4, "longitude": -20.8, "radius": 30000, "kind": "region",
+  { "id": "last-orders", "name": "Last Orders", "body": "Elevenses", "latitude": -41.4, "longitude": -20.777, "radius": 30000, "kind": "region",
     "description": "A beach that looks west over open water. People come for the first sunset and stay for the second." },
   { "id": "toast-rack", "name": "The Toast Rack", "body": "Elevenses", "latitude": -29, "longitude": 21, "radius": 130000, "kind": "range",
     "description": "Ridge after ridge after ridge, evenly spaced and slightly burnt along the top." },
@@ -37,8 +37,8 @@
     "description": "A volcano in the middle of the endless afternoon. Steams politely when it has something to say." },
   { "id": "saucer", "name": "The Saucer", "body": "Teatime", "latitude": 3, "longitude": 80, "radius": 80000, "kind": "sea",
     "description": "The sea on the edge of the light. Its near shore is a holiday resort and its far shore is an iceberg." },
-  { "id": "larder", "name": "The Larder", "body": "Teatime", "latitude": 5, "longitude": -175, "radius": 160000, "kind": "region",
-    "description": "The middle of the night. Anything you leave here will keep." },
+  { "id": "larder", "name": "The Larder", "body": "Teatime", "latitude": 5, "longitude": -175, "radius": 160000, "kind": "sea",
+    "description": "A frozen sea in the middle of the night. Anything you leave here will keep." },
   { "id": "quarter-past", "name": "Quarter Past", "body": "Teatime", "latitude": -5, "longitude": -88, "radius": 60000, "kind": "range",
     "description": "The other edge of the light, where the red sun sits on the hills and declines to come down." },
 

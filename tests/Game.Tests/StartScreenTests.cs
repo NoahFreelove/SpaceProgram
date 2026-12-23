@@ -74,7 +74,7 @@ public sealed class StartScreenTests(ITestOutputHelper output)
     public void EverySunIsFollowedByItsWorlds()
     {
         var kitchen = new StartChoice(TestWorld.Content, null, null).Systems.Single(s => s.Definition.Id == "kitchen"); var list = kitchen.Groups.SelectMany(g => g.Worlds).ToArray();
-        Assert.Equal(["Salt", "Pepper", "Crumb", "Elevenses", "Biscuit", "Tureen", "Ladle", "Pilot Light", "Teatime"], list.Select(b => b.Name)); Assert.Equal("Pilot Light", kitchen.Groups.Single(g => g.Apart).Worlds[0].Name);
+        Assert.Equal(["Salt", "Pepper", "Crumb", "Elevenses", "Biscuit", "Tureen", "Ladle", "Pilot Light", "Teatime", "Leftovers"], list.Select(b => b.Name)); Assert.Equal("Pilot Light", kitchen.Groups.Single(g => g.Apart).Worlds[0].Name);
         var noon = StartPlan.TimeFor(list[3], Vec3d.UnitX, StartHour.Noon); Assert.True(StartPlan.SunHeight(list[3], Vec3d.UnitX, noon) > 50); Assert.Equal("Salt", FlightStart.SunOf(list[3], noon).Name); Assert.Equal("Pilot Light", FlightStart.SunOf(list[8], noon).Name);
     }
 
