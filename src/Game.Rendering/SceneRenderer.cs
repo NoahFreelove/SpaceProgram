@@ -43,7 +43,7 @@ public sealed partial class SceneRenderer : IDisposable
         Careful = careful || IsIntegrated(DeviceName); Features = DefaultFeatures(Careful);
         gl.ClipControl(ClipControlOrigin.LowerLeft, ClipControlDepth.ZeroToOne);
         gl.Enable(EnableCap.TextureCubeMapSeamless); gl.Enable(EnableCap.ProgramPointSize); gl.FrontFace(FrontFaceDirection.Ccw); gl.CullFace(TriangleFace.Back);
-        CreateFrameResources(); CreateWorldResources(); CreateTerrain(); CreateRelief(); CreateScatter(); CreateCraftResources(); CreateLineResources(); CreateTargets(); InitPlumes(); InitSprites();
+        CreateFrameResources(); CreateWorldResources(); CreateTerrain(); CreateRelief(); CreateScatter(); CreateSea(); CreateCraftResources(); CreateLineResources(); CreateTargets(); InitPlumes(); InitSprites();
         _viewMatrix = _projection = _viewProjection = Matrix4x4.Identity;
         ResetState(); gl.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
     }
@@ -100,7 +100,7 @@ public sealed partial class SceneRenderer : IDisposable
 
     public void BeginFrame(in SceneView view)
     {
-        _view = view; _sprites.Clear(); _plumes.Clear(); _meshes.Clear(); _planets.Clear(); _lights.Clear(); ClearLines(); ClearEvents(); _drawCalls = _triangles = 0;
+        _view = view; _sprites.Clear(); _plumes.Clear(); _meshes.Clear(); _planets.Clear(); _lights.Clear(); _hulls.Clear(); _marks.Clear(); ClearLines(); ClearEvents(); _drawCalls = _triangles = 0;
         _viewMatrix = RenderMath.BuildViewMatrix(view.Camera.WorldOrientation);
         _projection = RenderMath.BuildInfiniteReversedZProjection(view.Camera.VerticalFovRadians, (double)Width / Height, view.Camera.NearPlaneMeters);
         _viewProjection = _viewMatrix * _projection;
@@ -130,13 +130,13 @@ public sealed partial class SceneRenderer : IDisposable
     {
         _timers.NextFrame(); ChooseSky(_view.Sky, _view.SkyMayWait); ResetState();
         PrepareFrame(); UpdateTerrain(); PlanScatter(); PrepareTiles(); UploadScatter();
-        _timers.Begin("relief"); RenderRelief();
+        _timers.Begin("waves"); PlanSea(); _timers.Begin("relief"); RenderRelief();
         _timers.Begin("shadows"); RenderCraftShadows(); RenderStoneShadows();
         _timers.Begin("environment"); RenderEnvironment();
         _scene.Bind(); _gl.DepthMask(true); _gl.ClearColor(0, 0, 0, 1); _gl.ClearDepth(0); _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         _timers.Begin("craft"); RenderMeshes(translucent: false);
         RenderEventsSolid(); _timers.Begin("surfaces"); RenderSurfaces();
-        _timers.Begin("scatter"); RenderScatter(); RenderEventsOnGround();
+        _timers.Begin("scatter"); RenderScatter(); RenderSea(); RenderEventsOnGround();
         _timers.Begin("sky"); RenderBackground();
         RenderAir();
         _timers.Begin("glass"); RenderMeshes(translucent: true); RenderLines(); RenderEventsInAir();
@@ -169,6 +169,6 @@ public sealed partial class SceneRenderer : IDisposable
 
     public void Dispose()
     {
-        DisposePlumes(); DisposeSprites(); DisposeEvents(); DisposeTerrain(); DisposeRelief(); DisposeScatter(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
+        DisposePlumes(); DisposeSprites(); DisposeEvents(); DisposeTerrain(); DisposeRelief(); DisposeScatter(); DisposeSea(); DisposeWorld(); DisposeCraft(); DisposeLines(); DisposeTargets(); DisposeFrame(); _timers.Dispose();
     }
 }

@@ -141,22 +141,4 @@ internal static class TerrainTile
     /// <summary>Position of a tile's origin within a cube of this many metres, so that it stays exact to a fraction of a
     /// millimetre on the GPU. Every ground pattern fits into the cube a whole number of times.</summary>
     internal static Vector3 PatternOrigin(in Vec3d origin, double metres) => CameraRelative.ToRenderDirection(new(origin.X - Math.Floor(origin.X / metres) * metres, origin.Y - Math.Floor(origin.Y / metres) * metres, origin.Z - Math.Floor(origin.Z / metres) * metres));
-
-    internal const int DetailOctaves = 5;
-    internal const double DetailBase = 7, DetailRatio = 3.1;
-    internal static readonly Vec3d[][] Turns =
-    [
-        [new(.36, .48, -.8), new(-.8, .6, 0), new(.48, .64, .6)],
-        [new(.6, 0, .8), new(.64, .6, -.48), new(-.48, .8, .36)],
-        [new(.8, -.36, .48), new(.6, .48, -.64), new(0, .8, .6)],
-    ];
-    /// <summary>The same for the octaves of the sea's waves, which are cut from a volume of noise. Mirrors planet.frag.</summary>
-    internal static void DetailOrigins(in Vec3d origin, Span<Vector4> result)
-    {
-        for (int k = 0; k < DetailOctaves; k++)
-        {
-            var c = Turns[k % 3]; double period = DetailBase * Math.Pow(DetailRatio, k); var turned = (c[0] * origin.X + c[1] * origin.Y + c[2] * origin.Z) / period;
-            result[k] = new(CameraRelative.ToRenderDirection(new(turned.X - Math.Floor(turned.X), turned.Y - Math.Floor(turned.Y), turned.Z - Math.Floor(turned.Z))), 0);
-        }
-    }
 }

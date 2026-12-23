@@ -33,7 +33,7 @@ public sealed partial class SceneRenderer
     private void ResetRelief()
     {
         _reliefHeight?.Dispose(); _reliefShade?.Dispose(); var s = Settings; _relief = new ReliefMap[s.ReliefLevels]; _reliefBody = null;
-        _reliefHeight = new(_gl, TextureTarget.Texture2DArray, SizedInternalFormat.R32f, s.ReliefSize, s.ReliefSize, s.ReliefLevels); _reliefShade = new(_gl, TextureTarget.Texture2DArray, SizedInternalFormat.Rgba16f, s.ReliefSize, s.ReliefSize, s.ReliefLevels);
+        _reliefHeight = new(_gl, TextureTarget.Texture2DArray, SizedInternalFormat.RG32f, s.ReliefSize, s.ReliefSize, s.ReliefLevels); _reliefShade = new(_gl, TextureTarget.Texture2DArray, SizedInternalFormat.Rgba16f, s.ReliefSize, s.ReliefSize, s.ReliefLevels);
     }
 
     /// <summary>Smallest map worth having from a height: its texels should stay about as large as a pixel on the ground.</summary>
@@ -90,11 +90,11 @@ public sealed partial class SceneRenderer
         fixed (ReliefBlock* p = &_reliefBlock) _gl.NamedBufferSubData(_reliefBuffer, 0, (nuint)sizeof(ReliefBlock), p);
         _gl.BindBufferBase(BufferTargetARB.UniformBuffer, 2, _reliefBuffer); if (_reliefDraws.Count == 0) return;
         ResetState(); BindBody(_host); _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _reliefTarget); _gl.Viewport(0, 0, (uint)_reliefHeight.Width, (uint)_reliefHeight.Height);
-        _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.CullFace); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); _gl.BlendEquation(BlendEquationModeEXT.Max); _gl.ClearColor(-1e9f, 0, 0, 0);
+        _gl.Disable(EnableCap.DepthTest); _gl.Disable(EnableCap.CullFace); _gl.Enable(EnableCap.Blend); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); _gl.BlendEquation(BlendEquationModeEXT.Max); _gl.ClearColor(-1e9f, -1e9f, 0, 0);
         foreach (var (level, first, count) in _reliefDraws)
         {
             var at = _reliefBlock.Level[level]; _gl.NamedFramebufferTextureLayer(_reliefTarget, FramebufferAttachment.ColorAttachment0, _reliefHeight.Handle, 0, (int)at.W); _gl.Clear(ClearBufferMask.ColorBufferBit);
-            BindTiles(); _reliefTop.Set("uTarget", at); _reliefTop.Use(); DrawTiles(first, count);
+            BindTiles(); _reliefTop.Set("uTarget", at); _reliefTop.Set("uFrozen", new Vector2(_host!.Look.Ocean?.LevelMeters ?? 0, FreezesBelow(_host))); _reliefTop.Use(); DrawTiles(first, count);
             if (at.Z >= .9 / FinestRelief && _shadowBatches > 0) { _scatterTop.Set("uTarget", at); DrawScatter(_scatterTop, 0, _shadowBatches); }
         }
         _gl.BlendEquation(BlendEquationModeEXT.FuncAdd); _gl.Disable(EnableCap.Blend); _gl.ClearColor(0, 0, 0, 1); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit); _gl.TextureBarrier();

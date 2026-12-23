@@ -14,6 +14,7 @@ in vec3 vSun;
 in vec3 vSky;
 in vec3 vHaze;
 in vec3 vThrough;
+in float vSunk;
 #ifdef TWIN
 in vec3 vSun2;
 #endif
@@ -32,7 +33,6 @@ uniform vec4 uFeatures;   // craters, fractures, city lights, kind
 uniform vec4 uOcean;      // present, level m, roughness, Celsius below which it freezes
 uniform vec4 uCover;      // has a climate, rock layers, distance to which trees are drawn, unused
 uniform vec3 uSeedOffset;
-uniform float uWaveClock;
 uniform vec2 uTypical;    // mean height and usual distance from it, m
 uniform float uGrain;     // places along a pixel's strip of ground that are read
 const int PATTERNS = 4;
@@ -46,22 +46,11 @@ layout(binding = 1) uniform samplerCube uGalaxy;
 uniform int uPatchy;       // some pattern leaves ground bare
 uniform int uSheltered;   // terrain shadows are known for this body
 
-// Octaves of the waves. Must match DetailBase, DetailRatio and Turns in TerrainTile; a test compares them.
-const float BASE = 7.0, RATIO = 3.1;
-const mat3 TURN[3] = mat3[3](
-    mat3(0.36, 0.48, -0.8, -0.8, 0.6, 0.0, 0.48, 0.64, 0.6),
-    mat3(0.6, 0.0, 0.8, 0.64, 0.6, -0.48, -0.48, 0.8, 0.36),
-    mat3(0.8, -0.36, 0.48, 0.6, 0.48, -0.64, 0.0, 0.8, 0.6));
+#include "sea.glsl"
 
 struct Ground { vec3 normal; vec4 cover, rock; };
-// The middle of a pixel on the rim of a tile can lie outside it, where the sheet holds another tile.
-vec3 onSheet(int slot, vec2 at) {
-    at = clamp(at, 0.0, 1.0);
-    float side = float(textureSize(uSlopeMap, 0).x / COLUMNS); vec2 corner = vec2(slot % COLUMNS, slot / COLUMNS % COLUMNS) * side;
-    return vec3((corner + at * (side - 1.0) + 0.5) / (side * float(COLUMNS)), float(slot / (COLUMNS * COLUMNS)));
-}
 Ground readGround(int slot, vec2 at) {
-    vec3 uv = onSheet(slot, at); vec2 slope = textureLod(uSlopeMap, uv, 0.0).xy * STEEPEST;
+    vec3 uv = onSheet(slot, at, textureSize(uSlopeMap, 0).x); vec2 slope = textureLod(uSlopeMap, uv, 0.0).xy * STEEPEST;
     return Ground(uTiles[slot].east.xyz * slope.x + uTiles[slot].north.xyz * slope.y + uTiles[slot].up.xyz, textureLod(uCoverMap, uv, 0.0), textureLod(uRockMap, uv, 0.0));
 }
 // The ground under this pixel; a tile that has just replaced its parent still looks like it.
@@ -72,7 +61,7 @@ Ground ground() {
 }
 
 // Metres above the sea by the finer map, as far as it reaches; x = metres, y = the most it can tell.
-vec2 readShore(int slot, vec2 at) { float scale = uTiles[slot].east.w; return vec2(textureLod(uShoreMap, onSheet(slot, at), 0.0).x, 1.0) * scale; }
+vec2 readShore(int slot, vec2 at) { float scale = uTiles[slot].east.w; return vec2(textureLod(uShoreMap, onSheet(slot, at, textureSize(uSlopeMap, 0).x), 0.0).x, 1.0) * scale; }
 float aboveSea(float meshed) {
     Draw draw = uDraws[vDraw]; vec2 shore = readShore(draw.slot.x, vMap); float own = draw.origin.w;
     if (own < 1.0) shore = mix(readShore(draw.slot.y, (vMap + vec2(draw.slot.zw)) * 0.5), shore, own);
@@ -159,9 +148,6 @@ Shine arriving(vec3 sun, vec3 geometric, float metres, float footprint) {
     return Shine(sun, sun, 1.0);
 }
 Shine sheltered(Shine s, float shelter, float stones) { return Shine(s.sun * (shelter * stones), s.sun * mix(1.0, stones, shelter), shelter); }
-vec3 sunOnSea(Shine s, vec3 water, vec3 geometric, vec3 n, vec3 v, float f, float rough) {
-    return water * s.sun * saturate(dot(geometric, uToSun.xyz)) * (1.0 - f) + s.sun * min(vec3(60.0), specular(n, v, uToSun.xyz, vec3(0.02), rough));
-}
 vec3 sunOnLand(Shine s, vec3 albedo, vec3 normal, vec3 geometric, vec3 up, vec3 v, float nv, float dusty, float wood, float openSky) {
     // A pixel holds many facets, so light fades out over a range of slopes rather than at one edge.
     float raw = dot(normal, uToSun.xyz), spread = mix(0.05, 0.16, dusty), nl = 0.5 * (raw + sqrt(raw * raw + spread * spread)) * smoothstep(-0.45, 0.10, raw), sunCos = dot(up, uToSun.xyz);
@@ -202,6 +188,7 @@ void main() {
     }
     float level = uOcean.x > 0.0 ? uOcean.y : -range, above = height - level;
     if (uOcean.x > 0.0 && uTerrain.w == 0.0) { above = aboveSea(above); height = level + above; }
+    if (vSunk > 0.02 && above < -90.0) { oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }   // nobody sees that deep, and the water is still to come
     vec4 n1 = broad(d, 0.83), n2 = broad(d, 3.7), n3 = broad(d, 17.0);
     float latitude = asin(clamp(abs(d.y), 0.0, 1.0));
     Tile home = uTiles[uDraws[vDraw].slot.x]; Lie lie = lieOf(home.near.xyz, home.far.xyz, vLocal, d, dx, dy, radius * 1000.0, uGrain);
@@ -221,7 +208,7 @@ void main() {
     // A frozen sea is flat land with snow on it, and open water between the floes at its edge.
     if (sea && uOcean.w > -300.0 && mix(COLDEST, WARMEST, g.cover.y) + n3.w * 4.0 + n2.w * 3.0 + soil.value * 0.8 < uOcean.w) { sea = false; above = 0.0; height = level; }
 
-    mat3 toWorld = mat3(uBodyToWorld); vec3 up = toWorld * d, geometric = toWorld * body, sky = vSky, v = -view, color; float sunCos = dot(up, uToSun.xyz); Shine sun = arriving(vSun, geometric, metres, footprint);
+    mat3 toWorld = mat3(uBodyToWorld); vec3 up = toWorld * d, geometric = toWorld * body, sky = vSky, v = -view, color; float sunCos = dot(up, uToSun.xyz), sunNow = sunCos; Shine sun = arriving(vSun, geometric, metres, footprint);
     vec2 shelter = uSheltered == 1 && !sea ? terrainLight(vRelative) : vec2(1.0); float stones = metres < 700.0 && !sea ? stoneShadow(vRelative) : 1.0; sun = sheltered(sun, shelter.x, stones);
 #ifdef TWIN
     turnTo(1); Shine sun2 = sheltered(arriving(vSun2, geometric, metres, footprint), uSheltered == 1 && !sea ? terrainSun2 : 1.0, 1.0); sunCos = max(sunCos, dot(up, uToSun.xyz)); turnTo(0);
@@ -229,33 +216,26 @@ void main() {
     vec3 ambient = (sky + uAmbient.rgb) * shelter.y;
 
     if (sea) {
-        // Waves: slopes too small to see become roughness, which keeps the glint's width right at any distance.
-        vec3 drift = vec3(uWaveClock, -uWaveClock * 0.7, uWaveClock * 0.4), slope = vec3(0.0); float seen = 0.0, total = 0.0;
-        for (int k = 0; k < 5; k++) {
-            float period = BASE * pow(RATIO, float(k)), amp = k == 0 ? 0.8 : k == 4 ? 0.45 : 1.0, visible = amp * exp(-footprint * 26.0 / period);
-            total += amp; seen += visible; if (visible < 0.02) continue;
-            mat3 turn = TURN[k % 3]; vec3 q = turn * vLocal / period + uTiles[uDraws[vDraw].slot.x].detail[k].xyz, move = drift / pow(RATIO, float(k) * 0.5); float lod = log2(footprint * 128.0 / period);
-            vec4 s0 = textureLod(uGroundNoise, q + move, lod), s1 = textureLod(uGroundNoise, q - move.zxy + 0.37, lod);
-            slope += visible * (transpose(turn) * (s0.xyz + s1.xyz));
-        }
-        float depth = max(0.0, -above), shore = uTerrain.w > 0.0 ? depth / 5.0 : depth; vec3 n = toWorld * bend(body, slope, 0.017 * mix(0.45, 1.0, smoothstep(0.5, 12.0, shore))); if (dot(n, v) < 0.02) n = normalize(n + v * (0.02 - dot(n, v)));
-        float rough = sqrt(sqrt(pow(uOcean.z, 4.0) + 0.020 * (1.0 - seen / total)));
-        // Sand shines through the shallows; red goes first, then green, and the open sea is all scattering.
-        vec3 through = exp(-shore * vec3(0.38, 0.085, 0.060)), bed = uBeach * (0.72 + 0.4 * soil.patchy) * mix(vec3(1.0), vec3(0.45, 0.62, 0.5), smoothstep(0.02, 0.2, n3.w + soil.value * 0.5) * 0.7);
-        vec3 water = bed * through + mix(uShallow, uDeep * (1.0 + 0.35 * n1.w), smoothstep(4.0, 70.0, shore)) * (1.0 - through.g);
-        float nv = max(0.02, dot(n, v)), f = 0.02 + 0.98 * pow(1.0 - nv, 3.2) / 2.6;   // averaged over waves (Bruneton 2010) for a moderate sea
-        vec3 mirror = reflect(view, n); mirror = normalize(mirror + up * (0.16 + max(0.0, -dot(mirror, up))));
-        vec3 reflected = mix(environmentSpecular(mirror, rough), sky * vec3(0.75, 0.95, 1.15), smoothstep(4.0, 30.0, length(uCenter.xyz) - radius));
-        color = water * ambient * (1.0 - f) + reflected * f + sunOnSea(sun, water, geometric, n, v, f, rough); vec3 level = sun.sun * max(0.0, dot(up, uToSun.xyz));
+        float depth = max(0.0, -above), shore = uTerrain.w > 0.0 ? depth / 5.0 : depth, c = max(dot(up, v), 0.02); vec3 light = ambient + sun.sun * saturate(sunNow);
 #ifdef TWIN
-        turnTo(1); color += sunOnSea(sun2, water, geometric, n, v, f, rough); level += sun2.sun * max(0.0, dot(up, uToSun.xyz)); turnTo(0);
+        light += sun2.sun * saturate(dot(up, uToSun2.xyz));
 #endif
-        // Breakers roll in along lines of equal depth.
-        float roll = sin(shore * 3.4 + uWaveClock * 21.0 + n3.w * 30.0 + soil.value * 4.0), surf = smoothstep(2.4, 0.2, shore) * smoothstep(0.35, 0.95, roll) + smoothstep(0.35, 0.0, shore);
-        float foam = saturate(surf) * smoothstep(0.0, 0.45, soil.value + 0.30) * smoothstep(30.0, 3.0, footprint);
-        color = mix(color, vec3(0.75) * (level + ambient), foam * 0.8);
-        color += water * moonOn(up, n) + uMoonLight.rgb * smoothstep(0.0, 0.1, dot(up, uMoon.xyz)) * min(vec3(12.0), specular(n, v, uMoon.xyz, vec3(0.02), max(rough, 0.13)));
-        pointLights(vRelative, n, v, water, vec3(0.02), max(rough, 0.2), color);
+        // Sand shines through the shallows, with weed on it.
+        vec3 bed = uBeach * (0.72 + 0.4 * soil.patchy) * mix(vec3(1.0), vec3(0.45, 0.62, 0.5), smoothstep(0.02, 0.2, n3.w + soil.value * 0.5) * 0.7);
+        if (vSunk > 0.02) color = bed * light;   // the water itself comes later, see sea.frag
+        else {
+            float fine = max(min(a, b), max(a, b) / uReads) + 1e-6, wind = windOver(d), patches = ruffled(d, footprint, radius * 1000.0); vec3 base[GROUPS]; for (int i = 0; i < GROUPS; i++) base[i] = home.wave[i].xyz;
+            Swell w = swellAt(base, vLocal, d, dx, dy, fine, radius * 1000.0, smoothstep(-0.2, 0.2, n3.w)); float calm = shoal(shore); wind *= 1.0 + 0.8 * patches;
+            SeaPoint s; s.up = up; s.view = v; s.slope = toWorld * w.slope * calm; s.unseen = max(1e-5, slopes(wind) - w.seen) * mix(0.3, 1.0, calm); s.lift = w.height / max(0.3, uSeaNow.z) * calm; s.depth = shore; s.path = pathFrom(shore, c); s.behind = bed * light; s.tint = n1.w; s.mirrored = vec3(0.0); s.mirrors = 0.0;
+            s.foam = 0.8 * max(whitecaps(w, wind), surf(shore, footprint, soil.value, n3.w)); SeaLook k; color = seaColor(s, Bright(sun.sun, sky),
+#ifdef TWIN
+                Bright(sun2.sun, sky),
+#else
+                Bright(vec3(0.0), sky),
+#endif
+                ambient, sky, length(uCenter.xyz) - radius, k);
+            pointLights(vRelative, k.n, v, k.water, vec3(0.02), max(k.rough, 0.2), color);
+        }
     } else {
         float relief = uTerrain.z; vec3 n = body;
         if (uTerrain.w > 0.0) n = bend(n, broadSlope, 0.055 * relief);
