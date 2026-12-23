@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Core;
 using Engine.Sim;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
@@ -35,6 +36,7 @@ public static class GameInterface
     private const string M = "m", S = "s", Speed = "m/s", Kg = "kg", N = "N", Degrees = "degrees", Share = "0 to 1", YesNo = "true or false", Word = "text", None = "";
     private static ScriptValue Orbit(Moment m, Func<OrbitSummary, double> value) => m.T.Orbit is { } o ? value(o) : ScriptValue.Nil;
     private static ScriptValue Career(Moment m, Func<IScriptCareer, double> value) => m.Session.Computer.Career is { } c ? value(c) : ScriptValue.Nil;
+    private static double Over(Moment m, in Vec3d way) => Vec3d.Dot(m.T.SurfaceVelocity, way);
     private static double Part(double some, double all) => all > 0 ? some / all : 0;
 
     private static readonly (string Name, Reading[] Fields)[] Tables =
@@ -47,6 +49,8 @@ public static class GameInterface
             new("height", M, "from the lowest part of the craft down to the ground or the water", m => m.T.AltitudeTerrain),
             new("vertical_speed", Speed, "upwards; less than 0 on the way down", m => m.T.VerticalSpeed),
             new("horizontal_speed", Speed, "over the ground", m => m.T.HorizontalSpeed),
+            new("speed_east", Speed, "over the ground; less than 0 towards the west", m => Over(m, m.T.East)),
+            new("speed_north", Speed, "over the ground; less than 0 towards the south", m => Over(m, m.T.North)),
             new("surface_speed", Speed, "past the ground and the air, in all directions together", m => m.T.SurfaceSpeed),
             new("orbital_speed", Speed, "as orbits count it, without the turning of the world", m => m.T.OrbitalSpeed),
             new("pitch", Degrees, "of the nose above the horizon: 90 is straight up", m => m.T.PitchDegrees),
@@ -203,6 +207,12 @@ public static class GameInterface
             string name = c.Text(0); if (Events.Contains(name)) return;
             string? near = Events.FirstOrDefault(e => string.Equals(e, name.Replace("_", "").Replace(" ", ""), StringComparison.OrdinalIgnoreCase)); throw c.Fail(near is null ? $"there is no event called '{name}'" : $"there is no event called '{name}'; it is '{near}'");
         }
+
+        // What can be seen. Looking costs far more than counting does: the shape of the ground is worked out anew for every place.
+        _commands.Add(new("ground.look", "ground.look(east, north)", null, "Looks at the ground so many metres east and north of the place right below the craft. Gives its slope in degrees, as the landing panel shows it, and how many metres higher it is there. "
+            + "Nil over water, and more than 5 km from the craft. Four looks fill a turn."));
+        host.Function("ground.look", 1000, c => { if (Script(c).Computer.Session.LookAt(c.Number(0), c.Number(1)) is { } seen) { c.Return(seen.SlopeDegrees); c.Return(seen.Rise); } else c.Return(ScriptValue.Nil); },
+            ScriptParameter.Number("east"), ScriptParameter.Number("north"));
 
         // The controls. Each of these gives true, or false and why the craft does not obey.
         void Ship(string name, string call, string meaning, Func<ScriptCall, FlightSession, string?> body, params ScriptParameter[] parameters)
