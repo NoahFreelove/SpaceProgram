@@ -179,7 +179,7 @@ public sealed class ArchiveModTests : HostileMods
     {
         File.WriteAllText(At("trolley.rar"), "x"); File.WriteAllText(At("pack.json"), Manifest); File.WriteAllText(At("readme.txt"), "x"); Zip(); File.Copy(Archive, At("copy.zip"));
         if (!OperatingSystem.IsWindows()) File.CreateSymbolicLink(At("linked.zip"), Archive);
-        var content = Load(); Playable(content); Problem(content, "Get the mod as a .zip", "trolley.rar"); Problem(content, "folder of its own", "pack.json"); Problem(content, "already uses the id", "copy.zip");
+        var content = Load(); Playable(content); Problem(content, "Get the mod as a .zip", "trolley.rar"); Problem(content, "folder of its own", "pack.json"); Problem(content, "has the same id as", "copy.zip");
         if (!OperatingSystem.IsWindows()) Problem(content, "link", "linked.zip"); Assert.DoesNotContain(content.Issues, i => i.Path.Contains("readme", StringComparison.Ordinal));
     }
 

@@ -318,10 +318,10 @@ public sealed class HostileContentTests : HostileMods
     [Fact]
     public void ABadChangeToAnotherModLeavesThatModAsItWas()
     {
-        Mod("parts/p.json", """{ "id": "urn", "name": "Urn", "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 1, "fuelKg": 1 }""", "a");
+        Write("a/pack.json", """{ "id": "a", "name": "Tea Urns", "version": "1" }"""); Mod("parts/p.json", """{ "id": "urn", "name": "Urn", "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 1, "fuelKg": 1 }""", "a");
         Mod("parts/p.json", """{ "id": "urn", "$patch": true, "fuelKg": -1 }""", "b");
         var content = Load(); Playable(content);
-        Assert.EndsWith("The version from \"a\" is used instead.", Problem(content, "fuelKg", "b").Message, StringComparison.Ordinal);
+        Assert.EndsWith("The version from Tea Urns is used instead.", Problem(content, "fuelKg", "b").Message, StringComparison.Ordinal);
         Assert.Equal("a", content.Find("parts", "urn")!.PackId);
     }
 

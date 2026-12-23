@@ -77,6 +77,13 @@ internal sealed class MainMenuScreen : IScreen
             : string.Join(", ", new[] { fresh > 0 ? $"{fresh} new" : "", changed > 0 ? $"{changed} changed" : "" }.Where(t => t.Length > 0)) + ", and off until you say so";
     }
     private bool _told;
+    /// <summary>Opens the save somebody was about to open before the game started again.</summary>
+    internal void GoOn(Resume to)
+    {
+        const string gone = "The save you were about to open is not there any more.";
+        if (to.IsCareer) Report(_careers.List().Any(c => c.Folder == to.Name) && _careers.Written(to.Name, to.Written) is { } career ? career.Problem ?? CareerFlow.Open(_services, _careers, career.Folder, career.File, Overlays) : gone);
+        else Report(_saves.List().FirstOrDefault(s => SaveStore.NameOf(s) == to.Name) is { } flight ? GameFlow.Load(_services, _saves, flight, Overlays) : gone);
+    }
     private void Report(string? problem) { if (problem is not null) Overlays.Push(new LoadOverlay(_careers, _saves, problem: problem)); }
     public void KeyDown(Key key) => Overlays.KeyDown(key);
     public void PadDown(Pads.PadPress press) { if (!Overlays.PadDown(press)) Focus.Take(press); }
