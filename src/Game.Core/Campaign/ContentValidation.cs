@@ -170,7 +170,7 @@ public static class ContentValidation
                 if (q.StartsWith(Condition.Until, StringComparison.Ordinal)) { if (!_dates.Contains(q[Condition.Until.Length..])) Report(category, id, Missing("date", q[Condition.Until.Length..], _dates)); }
                 else if (!Condition.Quantities.Contains(q) && !Statistics.Contains(q)) Report(category, id, Missing("quantity", q, Condition.Quantities.Concat(Statistics)));
             foreach (string f in when.Flags?.Keys ?? Enumerable.Empty<string>())
-                if (!_setFlags.Contains(f) && !((f.StartsWith("lost.", StringComparison.Ordinal) || f.StartsWith("found.", StringComparison.Ordinal)) && KnownBody(f[(f.IndexOf('.') + 1)..]))) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
+                if (!_setFlags.Contains(f) && f != "stranded" && !((f.StartsWith("lost.", StringComparison.Ordinal) || f.StartsWith("found.", StringComparison.Ordinal) || f.StartsWith("remade.", StringComparison.Ordinal)) && KnownBody(f[(f.IndexOf('.') + 1)..]))) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
             if (when.Aboard is { } person && !campaign.Crew.ContainsKey(person)) Report(category, id, Missing("crew member", person, campaign.Crew.Keys));
             if (when.Subject is not { } subject || trigger is null) return;
             IEnumerable<string>? known = trigger switch
@@ -181,7 +181,7 @@ public static class ContentValidation
                 "choiceMade" => campaign.Missions.Values.SelectMany(m => m.Choices).Select(c => c.Id), "flightEnded" => Outcomes, "science" => campaign.Experiments.Keys, "worldEvent" => _events, _ => null,
             };
             if (known is not null && !known.Contains(subject)) Report(category, id, Missing("subject", subject, known));
-            if (trigger is "enteredBody" or "impact" or "bodyLost" or "orbit" or "landed" && !KnownBody(subject)) Report(category, id, $"unknown body \"{subject}\".");
+            if (trigger is "enteredBody" or "impact" or "bodyLost" or "worldsCollided" or "orbit" or "landed" && !KnownBody(subject)) Report(category, id, $"unknown body \"{subject}\".");
         }
 
         private void CheckTech()
