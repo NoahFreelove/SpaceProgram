@@ -35,13 +35,21 @@ public sealed class BlastTests(ITestOutputHelper output)
     public void NearItEverythingGoesFurtherOutPartsAndFarAwayNothing(string world, double lost, double hurt, double shaken)
     {
         // The crater of First Light, 800 m across the radius.
-        foreach (double km in new[] { lost, hurt, shaken })
+        foreach (double km in new[] { lost, shaken })
         {
             var (f, log) = Stand(world); Strike(f, km * 1000); Run(f, km * 1000 / 300 + 60); output.WriteLine($"{world} {km} km: {f.Telemetry.Condition}, {Broken(f)} broken: {string.Join(" | ", log.Select(e => e.Message))}");
-            Assert.Equal(km == lost ? HullCondition.Destroyed : km == hurt ? HullCondition.Damaged : HullCondition.Intact, f.Telemetry.Condition);
+            Assert.Equal(km == lost ? HullCondition.Destroyed : HullCondition.Intact, f.Telemetry.Condition);
             var said = log.Where(e => e.Kind == FlightEventKind.Blast).ToArray(); Assert.NotEmpty(said); Assert.True(said.Length <= 2);
             Assert.Equal(km != shaken, said.Any(e => e.Magnitude > 0)); if (km == lost) Assert.Contains("he blast", FlightSummary.Of(f).Cause);
         }
+        // In between something always breaks, but which part a flying stone hits is drawn anew for every tick. One in six or so hits something vital, so a single strike proves nothing.
+        var all = new List<HullCondition>();
+        for (int wait = 0; wait < 12; wait++)
+        {
+            var (f, log) = Stand(world); for (int i = 0; i < wait; i++) f.Tick(); Strike(f, hurt * 1000); Run(f, hurt * 1000 / 300 + 60); all.Add(f.Telemetry.Condition);
+            var said = log.Where(e => e.Kind == FlightEventKind.Blast).ToArray(); Assert.InRange(said.Length, 1, 2); Assert.Contains(said, e => e.Magnitude > 0);
+        }
+        output.WriteLine($"{world} {hurt} km, twelve times: {string.Join(", ", all)}"); Assert.DoesNotContain(HullCondition.Intact, all); Assert.True(all.Count(c => c == HullCondition.Damaged) > 6);
     }
 
     [Fact]

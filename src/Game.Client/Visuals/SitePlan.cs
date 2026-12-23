@@ -6,7 +6,8 @@ namespace Game.Client.Visuals;
 
 /// <summary>Lays out the permanent installation in local metres (+X east, +Z south) over sampled ground.</summary>
 /// <param name="groundHeight">Ground level relative to the pad, or NaN over water.</param>
-internal sealed partial class SitePlan(Func<double, double, double> groundHeight)
+/// <param name="garden">What grows here. Left out, it is what grows at home.</param>
+internal sealed partial class SitePlan(Func<double, double, double> groundHeight, SiteGarden? garden = null)
 {
     /// <summary>Tall hardware around the vehicle, the rest of the site, and small things only drawn nearby.</summary>
     internal readonly PartModels.Kit Core = new(), Campus = new(), Detail = new();
@@ -160,7 +161,7 @@ internal sealed partial class SitePlan(Func<double, double, double> groundHeight
     private void Crawlerway()
     {
         foreach (double x in new[] { -11.0, 11.0 }) { Strip(Large[SiteFinishes.Gravel], x, -46, x, -645, 13, .05); Strip(Large[SiteFinishes.Asphalt], x + (x < 0 ? -10 : 10), -60, x + (x < 0 ? -10 : 10), -645, 4.5, .055); }
-        Strip(Large[SiteFinishes.LeafDry], 0, -52, 0, -645, 8, .03); Occupy(-28, -650, 28, -40);
+        Strip(Large[_garden.At(0, -350).Scrub > .5 ? _garden.Dry : SiteFinishes.Gravel], 0, -52, 0, -645, 8, .03); Occupy(-28, -650, 28, -40);
         // Crawler transporter waiting halfway.
         double z = -330, y = Ground(0, z); var grey = Large[SiteFinishes.Steel]; grey.Box(-19, 19, y + 4.2, y + 7.2, z - 17, z + 17); Large[SiteFinishes.Wall].Box(-20, -14, y + 7.2, y + 10.2, z + 9, z + 16); Large[SiteFinishes.Glass, SectionGlow.Window].Box(-20.05, -13.95, y + 8.6, y + 9.7, z + 15, z + 16.05);
         foreach (int sx in new[] { -1, 1 }) foreach (int sz in new[] { -1, 1 })
@@ -367,6 +368,11 @@ internal sealed partial class SitePlan(Func<double, double, double> groundHeight
 
     // ---- planting -------------------------------------------------------------------
 
+    private readonly SiteGarden _garden = garden ?? SiteGarden.Home;
+    private readonly Random _luck = new(41);
+    /// <summary>Whether something may grow here. Asks for no luck where everything does, so that home looks as it always has.</summary>
+    private bool Grows(double share) => share >= 1 || share > 0 && _luck.NextDouble() < share;
+
     private void Planting()
     {
         bool Free(double x, double z) { if (Math.Abs(x) < 240 && z is > -160 and < 130) return false; foreach (var o in _occupied) if (x > o.X0 && x < o.X1 && z > o.Z0 && z < o.Z1) return false; return true; }
@@ -377,12 +383,12 @@ internal sealed partial class SitePlan(Func<double, double, double> groundHeight
             for (int i = 0; i < n && trees < 3200; i++)
             {
                 double t = Next() * Math.PI * 2, q = Math.Sqrt(Next()) * spread, x = cx + Math.Cos(t) * q, z = cz + Math.Sin(t) * q; if (!Free(x, z)) continue; double y = groundHeight(x, z); if (double.IsNaN(y)) continue;
-                double kind = Next(), size = .7 + Next() * .7; trees++; if (kind < .35) Bush(x, y, z, 1.3 * size, dry); else if (kind < .82) Broadleaf(x, y, z, 6.2 * size, dry); else Pine(x, y, z, 10.5 * size);
+                double kind = Next(), size = .7 + Next() * .7; var (woods, scrub) = _garden.At(x, z); if (!Grows(kind < .35 ? scrub : woods)) continue; trees++; if (kind < .35) Bush(x, y, z, 1.3 * size, dry); else if (kind < .82) Broadleaf(x, y, z, 6.2 * size, dry); else Pine(x, y, z, 10.5 * size);
             }
         }
-        for (int i = 0; i < 900; i++) { double x = (Next() - .5) * 1500, z = (Next() - .72) * 1500; if (!Free(x, z)) continue; double y = groundHeight(x, z); if (!double.IsNaN(y)) Bush(x, y, z, .5 + Next() * .9, Next() < .5); }
+        for (int i = 0; i < 900; i++) { double x = (Next() - .5) * 1500, z = (Next() - .72) * 1500; if (!Free(x, z)) continue; double y = groundHeight(x, z); if (!double.IsNaN(y) && Grows(_garden.At(x, z).Scrub)) Bush(x, y, z, .5 + Next() * .9, Next() < .5); }
     }
-    private MeshKit Leaves(bool dry) => Large[dry ? SiteFinishes.LeafDry : SiteFinishes.Leaf];
+    private MeshKit Leaves(bool dry) => Large[dry ? _garden.Dry : _garden.Leaf];
     private void Blob(MeshKit kit, double x, double y, double z, double r, double squash, int sides)
     { double turn = Next() * 6; In(kit, Place(x, y, z, turn), k => k.Lathe([(-r * squash, 0), (-r * squash * .55, r * .82), (r * squash * .12, r), (r * squash * .72, r * .62), (r * squash, 0)], sides, creaseDegrees: 75)); }
     private void Bush(double x, double y, double z, double r, bool dry) => Blob(Leaves(dry), x, y + r * .25, z, r, .62, 6);

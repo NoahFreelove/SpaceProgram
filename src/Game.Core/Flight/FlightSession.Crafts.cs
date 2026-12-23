@@ -64,7 +64,7 @@ public sealed partial class FlightSession
     /// <param name="gently">Without the push, and ready to touch again soon: ports letting go.</param>
     private void Split(FlightCraft craft, SeparationPlan plan, string? vanish, bool gently = false)
     {
-        StopTransfer();
+        StopTransfer(); bool wet = craft.Afloat;
         var ship = craft.Vessel; var old = craft.Loadout; double time = Clock.CurrentSeconds;
         if (ship.Mode != VesselMode.Physics) Controller.SwitchToPhysics(ship);
         Quiet(craft); if (ship.Thrusters.Count > 0) Controller.SetThrusters(ship, []);
@@ -92,7 +92,7 @@ public sealed partial class FlightSession
             Controller.ShiftTrackedPoint(vessel, piece.ToSource(mass.CenterOfMass) - center);
             Controller.SetAttitude(vessel, (orientation * piece.FrameOrientation).Normalized(), piece.FrameOrientation.Conjugate().Rotate(spin));
             var part = new FlightCraft(name, section, !flies) { Vessel = vessel, GearDeployed = section.HasLandingGear && craft.GearDeployed, WasInAir = craft.WasInAir, ReachedOrbit = craft.ReachedOrbit, SunDirection = craft.SunDirection, Sunlight = craft.Sunlight, MoreSuns = craft.MoreSuns };
-            Controller.SetGroundContactPoints(vessel, section.ContactPoints(part.GearDeployed));
+            Part(part);
             part.HasControl = Controllable(section); foreach (var other in parted) Untangle(other, part, StagingClearance); parted.Add(part); _crafts.Add(part); Shape(part, 0);
         }
         var kept = plan.Components[0]; craft.Loadout = new(kept.Blueprint, kept.State, StatusOf(kept));
@@ -101,7 +101,9 @@ public sealed partial class FlightSession
         Controller.SetMassProperties(ship, properties, craft.Loadout.NominalExhaustVelocity);
         Controller.SetAttitude(ship, (orientation * kept.FrameOrientation).Normalized(), kept.FrameOrientation.Conjugate().Rotate(spin));
         ship.DragArea = craft.Loadout.DragArea; craft.HasControl = Controllable(craft.Loadout); _hold = null; PlanChanged();
-        Controller.SetGroundContactPoints(ship, craft.Loadout.ContactPoints(craft.GearDeployed)); Shape(craft, 0);
+        Part(craft); Shape(craft, 0);
+        // Whatever was under water a moment ago still is.
+        void Part(FlightCraft piece) => Controller.SetGroundContactPoints(piece.Vessel, wet && Clearance(piece) < 0 ? [Waterline(piece.Vessel)] : piece.Loadout.ContactPoints(piece.GearDeployed));
     }
 
     /// <summary>A part fails in flight: it is gone, and whatever hung from it is on its own.</summary>
@@ -203,7 +205,7 @@ public sealed partial class FlightSession
             var craft = _crafts[n]; if (craft == Active) continue;
             if (craft.Vessel.Mode == VesselMode.Landed) { if (!craft.Settled && dt < 1) Settle(craft, dt); continue; }
             if (craft.Vessel.Mode != VesselMode.Physics) { Cool(craft, dt); continue; }
-            KeepStill(craft, dt);
+            LeaveWater(craft); KeepStill(craft, dt);
             Shape(craft, dt); var flow = FlowPast(craft.Vessel); Canopies(craft, flow, dt);
             if (Heat(craft.Loadout, flow, Math.Min(dt, 1)) < 0) continue;
             if (craft.IsDebris) { Forget(craft, $"{craft.VesselName} burned up"); continue; }
