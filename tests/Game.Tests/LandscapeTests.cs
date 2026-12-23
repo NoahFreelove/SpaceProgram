@@ -171,6 +171,17 @@ public sealed class LandscapeTests
         Assert.InRange(all.Average(), .4, 1.6); Assert.True(all.Count(c => c < .2) > all.Length / 4); Assert.True(all.Max() > 2); Assert.All(Directions(50), d => Assert.Equal(1, ScatterPatchData.Crowd(d, radius, 0, 1)));
     }
 
+    [Fact]
+    public void EveryWorldWithSolidGroundIsItsOwnPlace()
+    {
+        var seen = new HashSet<string>();
+        foreach (string name in new[] { "Cinder", "Veil", "Luna", "Rust", "Pebble", "Dray", "Anvil", "Morsel", "Forge", "Rime", "Murk", "Waif", "Hush" })
+        {
+            var look = Look(name); Assert.True(look.Boulders > 0, name); Assert.NotEqual(new StoneAppearance(), look.Stones);
+            Assert.True(seen.Add(string.Join(' ', look.Ground.Select(g => $"{g.Pattern} on {g.On}")) + $" {look.Stones.Shape} {look.Stones.Largest} {look.MidColor[0] / look.MidColor[2]:F1}"), $"{name} looks like another world");
+        }
+    }
+
     [Theory]
     [InlineData(600000)]
     [InlineData(12000)]
