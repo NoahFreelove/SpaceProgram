@@ -37,7 +37,7 @@ public sealed partial class FlightSession
         // The world we stand on hides the star only once it is properly below the horizon.
         bool dark = Hides(-local, parent.Radius * .9999);
         foreach (var moon in parent.Children) { if (dark) break; dark = Hides(moon.AbsolutePosition(time) - center - local, moon.Radius); }
-        if (!dark && parent.Parent is { } planet && planet != System.Root) dark = Hides(planet.AbsolutePosition(time) - center - local, planet.Radius);
+        for (var planet = parent.Parent; !dark && planet is not null && planet != System.Root; planet = planet.Parent) dark = Hides(planet.AbsolutePosition(time) - center - local, planet.Radius);
         craft.SunDirection = direction; craft.Sunlight = dark ? 0 : HomeDistance * HomeDistance / (distance * distance);
     }
 
