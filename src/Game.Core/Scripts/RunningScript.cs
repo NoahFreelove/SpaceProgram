@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Scripting;
 
@@ -93,11 +94,15 @@ public sealed class RunningScript
     /// <summary>The program itself is over and done with. What it said stays.</summary>
     internal void End(ScriptState state) { State = state; Machine = null; Jobs.Clear(); IsOffControls = false; Had = null; }
 
-    internal void Print(string line)
+    /// <summary>Writes on the screen of the craft: a few lines of ordinary letters, whatever the script sends.</summary>
+    internal void Print(string text)
     {
-        foreach (string part in line.Split('\n')) _lines.Add(part.Length > LineLength ? part[..LineLength] + "..." : part); if (_lines.Count > MostLines) _lines.RemoveRange(0, _lines.Count - MostLines);
+        foreach (string part in text.Split('\n').TakeLast(MostLines))
+        {
+            string line = part.Length > LineLength ? part[..(LineLength - 3)] + "..." : part; _lines.Add(string.Concat(line.Select(c => c == '\t' || FoundMods.IsPrintable(c) ? c : ' ')));
+        }
+        if (_lines.Count > MostLines) _lines.RemoveRange(0, _lines.Count - MostLines);
     }
-    internal void Remember(IEnumerable<string> lines) => _lines.AddRange(lines);
 
     // ---- what it waits for
 

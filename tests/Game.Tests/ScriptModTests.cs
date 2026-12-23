@@ -31,11 +31,13 @@ public sealed class ScriptModTests : IDisposable
     [Fact]
     public void ThePlayerReadsBeforehandWhatItMayDo()
     {
-        Mod("story", ""); Mod("pilot", "", "\"Fly\"", "ByHand"); Mod("gauge", "", ""); Mod("all", "", "\"Fly\", \"Speak\", \"Career\", \"Events\""); Write("all", "scripts/more.json", """[ { "id": "a", "name": "a" }, { "id": "b", "name": "b" } ]"""); Write("plain", "pack.json", """{ "id": "plain", "name": "p", "version": "1" }""");
+        Mod("story", "wait(1)"); Mod("pilot", "wait(1)", "\"Fly\"", "ByHand"); Mod("gauge", "wait(1)", ""); Mod("all", "wait(1)", "\"Fly\", \"Speak\", \"Career\", \"Events\""); Write("all", "scripts/more.json", """[ { "id": "a", "name": "a" }, { "id": "b", "name": "b" } ]"""); Write("all", "scripts/a.lua", "print(1)"); Write("all", "scripts/b.lua", "print(1)"); Write("plain", "pack.json", """{ "id": "plain", "name": "p", "version": "1" }""");
         Assert.Equal("One that runs by itself in every flight. It can speak on the radio and change your career, and nothing else.", Words("story"));
         Assert.Equal("A program that you can start on your craft. It can fly your craft, and nothing else. A hand on the stick always wins.", Words("pilot"));
         Assert.Equal("One that runs by itself in every flight. It reads the instruments and does nothing else.", Words("gauge"));
         Assert.Equal("One that runs by itself in every flight, and 2 programs for your craft. They can fly your craft, speak on the radio, change your career and set off events in the world, and nothing else. A hand on the stick always wins.", Words("all"));
+        Write("words", "pack.json", """{ "id": "words", "name": "w", "version": "1" }"""); Write("words", "scripts/words.json", """{ "$patch": true, "id": "pilot", "name": "Pilote", "starts": "EachFlight", "may": [ "Career" ] }""");
+        Assert.Equal("Changes to scripts that came with the game or with another mod. It has none of its own.", Words("words"));
         var found = FoundMods.In([_root]).Packs.ToDictionary(p => p.Manifest.Id); Assert.Equal([ModLabel.Scripts], found["story"].Labels); Assert.Empty(found["plain"].Labels);
         // Somebody who has said yes to one script has not said yes to another.
         string before = found["story"].Fingerprint; Write("story", "scripts/story.lua", "print('something else')"); Assert.NotEqual(before, found["story"].FingerprintNow());
@@ -52,7 +54,7 @@ public sealed class ScriptModTests : IDisposable
     [Fact]
     public void NobodyIsGivenRightsByAnotherMod()
     {
-        Mod("aaa", "career.note('x', 1)", ""); Write("bbb", "pack.json", """{ "id": "bbb", "name": "b", "version": "1" }"""); Write("bbb", "scripts/aaa.json", """{ "$merge": true, "id": "aaa", "may": [ "Career" ] }""");
+        Mod("aaa", "career.note('x', 1)", ""); Write("bbb", "pack.json", """{ "id": "bbb", "name": "b", "version": "1" }"""); Write("bbb", "scripts/aaa.json", """{ "$patch": true, "id": "aaa", "may": [ "Career" ] }""");
         var s = Orbit(Load()); Fly(s, 5); Assert.Equal(ScriptState.Failed, Of(s, "aaa").State);
     }
 

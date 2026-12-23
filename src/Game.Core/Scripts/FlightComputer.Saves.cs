@@ -37,8 +37,8 @@ public sealed partial class FlightComputer
     {
         var texts = (s.Texts ?? []).ToDictionary(t => t.Key, t => (string?)t.Value, StringComparer.Ordinal);
         var program = s.Pack is null ? new ScriptProgram(s.Id, s.Name, "", null, s.Id, ScriptProgram.OwnRights, texts.GetValueOrDefault) : ScriptLibrary.Find(Session.Content, s.Pack, s.Id);
-        if (program is null) { var away = new RunningScript(this, new(s.Id, s.Name, "", s.Pack, s.Id, [], _ => null), s.Craft) { State = ScriptState.Away, Kept = s, Problem = "Its mod is not in use now" }; away.Remember(s.Lines ?? []); return away; }
-        var script = new RunningScript(this, program, s.Craft) { State = s.State, Problem = s.Problem, Details = s.Details, Texts = texts }; script.Remember(s.Lines ?? []);
+        if (program is null) { var away = new RunningScript(this, new(s.Id, s.Name, "", s.Pack, s.Id, [], _ => null), s.Craft) { State = ScriptState.Away, Kept = s, Problem = "Its mod is not in use now" }; foreach (string? line in s.Lines ?? []) away.Print(line ?? ""); return away; }
+        var script = new RunningScript(this, program, s.Craft) { State = s.State, Problem = s.Problem, Details = s.Details, Texts = texts }; foreach (string? line in s.Lines ?? []) script.Print(line ?? "");
         if (s.Machine is null) { if (script.State is ScriptState.Running or ScriptState.Aside) script.State = ScriptState.Stopped; return script; }
         script.IsOffControls = s.IsOffControls; script.Had = s.Had; script.SpeaksUntil = s.SpeaksUntil;
         try
