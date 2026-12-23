@@ -116,6 +116,8 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `flight.height` | m | from the lowest part of the craft down to the ground or the water |
 | `flight.vertical_speed` | m/s | upwards; less than 0 on the way down |
 | `flight.horizontal_speed` | m/s | over the ground |
+| `flight.speed_east` | m/s | over the ground; less than 0 towards the west |
+| `flight.speed_north` | m/s | over the ground; less than 0 towards the south |
 | `flight.surface_speed` | m/s | past the ground and the air, in all directions together |
 | `flight.orbital_speed` | m/s | as orbits count it, without the turning of the world |
 | `flight.pitch` | degrees | of the nose above the horizon: 90 is straight up |
@@ -218,6 +220,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `wait_until(function, seconds)` | Waits until the function gives true. Gives false if the seconds are over before that; they can be left out. |  |
 | `wait_for(event, seconds)` | Waits for something to happen, and gives what is known about it: a table with `name`, `time`, `subject`, `text`, `amount` and `body`. Nil if the seconds are over before that. |  |
 | `on(event, function)` | Calls the function each time this happens, with the same table. The program goes on in the meantime. |  |
+| `ground.look(east, north)` | Looks at the ground so many metres east and north of the place right below the craft. Gives its slope in degrees, as the landing panel shows it, how many metres higher it is there, and its latitude and longitude. Nil over water, and more than 5 km from the craft. Four looks fill a turn. |  |
 | `ship.throttle(share)` | 0 is off, 1 is full, and the lever stops there. | Fly |
 | `ship.point(pitch, heading)` | Turns the nose there and keeps it there, as the world turns below: degrees above the horizon, and on the compass. | Fly |
 | `ship.hold(direction)` | Turns the nose there and keeps it there: one of the directions below. | Fly |

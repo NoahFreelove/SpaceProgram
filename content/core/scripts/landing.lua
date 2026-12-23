@@ -96,11 +96,11 @@ end
 
 -- Nobody comes down to the metre, so the ground beside a spot counts as well.
 local function steepest_near(east, north)
-  local slope, rise = ground.look(east, north)
+  local slope, rise, latitude, longitude = ground.look(east, north)
   for _, step in ipairs({{4, 0}, {-2, 3}, {-2, -3}}) do
     slope = math.max(slope or 90, ground.look(east + step[1], north + step[2]) or 90)
   end
-  return slope, rise
+  return slope, rise, {latitude = latitude, longitude = longitude}
 end
 
 local function trouble(slope, ring)
@@ -118,11 +118,9 @@ local function look_for_level_ground(nearest)
       local e, n = east + ring * math.sin(angle), north + ring * math.cos(angle)
       local slope = ground.look(e, n)
       if slope and (not best or trouble(slope, ring) < least) then
-        local all_round, rise = steepest_near(e, n)
+        local all_round, rise, place = steepest_near(e, n)
         if rise and rise < flight.height and (not best or trouble(all_round, ring) < least) then
-          best = {longitude = flight.longitude + e / degree / math.cos(math.rad(flight.latitude)),
-            latitude = flight.latitude + n / degree}
-          best_slope, least = all_round, trouble(all_round, ring)
+          best, best_slope, least = place, all_round, trouble(all_round, ring)
         end
       end
     end

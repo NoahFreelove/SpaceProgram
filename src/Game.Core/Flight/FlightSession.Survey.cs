@@ -54,12 +54,13 @@ public sealed partial class FlightSession
         return (direction + e * east + n * north).Normalized();
     }
 
-    /// <summary>Slope of the ground beside the place right below the craft, and how much higher it is there. Null over water and where it is too far away to tell.</summary>
+    /// <summary>Slope of the ground beside the place right below the craft, how much higher it is there, and where that is on the map. Null over water and where it is too far away to tell.</summary>
     /// <param name="east">Metres, counted at sea level as on a map.</param>
-    internal (double SlopeDegrees, double Rise)? LookAt(double east, double north)
+    internal (double SlopeDegrees, double Rise, double Latitude, double Longitude)? LookAt(double east, double north)
     {
         var body = Vessel.Parent; Vec3d eye = body.Rotation?.ToBodyFixed(Telemetry.Position, Clock.CurrentSeconds) ?? Telemetry.Position, below = eye.Normalized(); if (!(Math.Abs(east) + Math.Abs(north) < 3 * GroundSight)) return null;
         Vec3d at = Beside(below, east / body.Radius, north / body.Radius); double radius = body.SurfaceRadiusAt(at);
-        return (at * radius - eye).Length > GroundSight || StartSpots.IsWater(body, at) ? null : (StartSpots.Slope(body, at), radius - body.SurfaceRadiusAt(below));
+        if ((at * radius - eye).Length > GroundSight || StartSpots.IsWater(body, at)) return null;
+        var (latitude, longitude) = Geography.FromDirection(at); return (StartSpots.Slope(body, at), radius - body.SurfaceRadiusAt(below), latitude, longitude);
     }
 }

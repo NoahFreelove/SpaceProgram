@@ -209,9 +209,9 @@ public static class GameInterface
         }
 
         // What can be seen. Looking costs far more than counting does: the shape of the ground is worked out anew for every place.
-        _commands.Add(new("ground.look", "ground.look(east, north)", null, "Looks at the ground so many metres east and north of the place right below the craft. Gives its slope in degrees, as the landing panel shows it, and how many metres higher it is there. "
+        _commands.Add(new("ground.look", "ground.look(east, north)", null, "Looks at the ground so many metres east and north of the place right below the craft. Gives its slope in degrees, as the landing panel shows it, how many metres higher it is there, and its latitude and longitude. "
             + "Nil over water, and more than 5 km from the craft. Four looks fill a turn."));
-        host.Function("ground.look", 1000, c => { if (Script(c).Computer.Session.LookAt(c.Number(0), c.Number(1)) is { } seen) { c.Return(seen.SlopeDegrees); c.Return(seen.Rise); } else c.Return(ScriptValue.Nil); },
+        host.Function("ground.look", 1000, c => { if (Script(c).Computer.Session.LookAt(c.Number(0), c.Number(1)) is { } seen) { c.Return(seen.SlopeDegrees); c.Return(seen.Rise); c.Return(seen.Latitude); c.Return(seen.Longitude); } else c.Return(ScriptValue.Nil); },
             ScriptParameter.Number("east"), ScriptParameter.Number("north"));
 
         // The controls. Each of these gives true, or false and why the craft does not obey.
