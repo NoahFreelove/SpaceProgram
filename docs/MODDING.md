@@ -631,7 +631,8 @@ it a `body`, and the player has to be there when it happens.
 | `missions`, `notMissions` | All these are completed; none of these is |
 | `active` | All these are being worked on |
 | `flags` | `{ "name": value }` for each |
-| `tech`, `visited` | All these are researched; all these bodies have been reached |
+| `tech`, `visited` | All these are researched; all these bodies have been reached. One in another system has its system in front: `kitchen:Crumb` |
+| `place` | The flight takes place in this other system, by the id in `systems/`. Lines without it are about home and are never said anywhere else |
 | `facilities` | All these [standing works](#facilities) are running |
 | `min`, `max` | `{ "name": number }` for [quantities](#quantities) |
 | `subject`, `body`, `kind`, `aboard`, `crewed` | About what just happened, so for dialogue: what it concerned, where, the kind of mission, who was in the craft, whether anybody was |

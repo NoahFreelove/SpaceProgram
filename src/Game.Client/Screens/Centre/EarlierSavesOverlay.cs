@@ -50,7 +50,7 @@ internal sealed class EarlierSavesOverlay(CareerStore store, CareerEntry career)
             list.Text(Fonts.Strong, at + new Vector2(16, 17), SaveStore.When(e.Written, DateTime.Now), Theme.Color(Theme.Text), new(0, .5f));
             list.Text(Fonts.Small, at + new Vector2(16, 35), Fonts.Small.Fit(e.Situation, row.X - 220), Theme.Color(Theme.Accent), new(0, .5f));
             list.Text(Fonts.Small, at + new Vector2(row.X - 16, 17), $"Act {MissionRoom.Roman(e.Act)} · {e.Date}", Theme.Color(Theme.Dim), new(1, .5f));
-            string kind = e.File switch { CareerStore.Quick => "Quicksave", CareerStore.Launch => "Before the last launch", _ => CareerStore.BeforeMods(e.File) is { } mods ? Before(stack.Services, e, mods) : "" };
+            string kind = e.File switch { CareerStore.Quick => "Quicksave", CareerStore.Launch => "Before the last launch", _ => CareerStore.BeforeMods(e.File) is { } mods ? Before(stack.Services, e, mods) : CareerStore.NameOf(e.File) ?? "" };
             float room = row.X - 48 - Fonts.Small.Width(Fonts.Small.Fit(e.Situation, row.X - 220));
             list.Text(Fonts.Small, at + new Vector2(row.X - 16, 35), Fonts.Small.Fit(kind, room), Theme.Color(Theme.Dim), new(1, .5f));
             ImGui.PopID(); at.Y += 56; if (!chosen) continue;

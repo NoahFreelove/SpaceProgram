@@ -90,6 +90,9 @@ public static class ContentValidation
         /// <summary>Ground and places may describe any installed system, not only the one the career is set in.</summary>
         private bool MappedBody(string name) => KnownBody(name) || content.All<WorldDefinition>("systems").Any(s => Names(s.Root).Contains(name, StringComparer.OrdinalIgnoreCase));
         private static IEnumerable<string> Names(JsonObject body) => (body["children"] as JsonArray ?? []).OfType<JsonObject>().SelectMany(Names).Prepend((string?)body["name"] ?? "");
+        private readonly string[] _systems = [.. content.All<WorldDefinition>("systems").Select(s => s.Id)];
+        /// <summary>A world of another system, with that system in front.</summary>
+        private bool IsElsewhere(string name) => name.Split(':', 2) is [var system, var body] && _systems.Contains(system) && Names(content.Get<WorldDefinition>("systems", system).Root).Contains(body, StringComparer.OrdinalIgnoreCase);
         private bool KnownBody(string name) => campaign.HasBody(name) || _eventBodies.Contains(name);
 
         private void CheckEvents()
@@ -167,12 +170,13 @@ public static class ContentValidation
             foreach (string m in (when.Missions ?? []).Concat(when.NotMissions ?? []).Concat(when.Active ?? [])) MissionRef(category, id, m);
             foreach (string t in when.Tech ?? []) if (!campaign.Tech.ContainsKey(t)) Report(category, id, Missing("tech", t, campaign.Tech.Keys));
             foreach (string f in when.Facilities ?? []) if (!campaign.Facilities.ContainsKey(f)) Report(category, id, Missing("facility", f, campaign.Facilities.Keys));
-            foreach (string b in when.Visited ?? []) if (!KnownBody(b)) Report(category, id, $"unknown body \"{b}\".");
+            foreach (string b in when.Visited ?? []) if (!KnownBody(b) && !IsElsewhere(b)) Report(category, id, $"unknown body \"{b}\".");
             foreach (string q in (when.Min?.Keys ?? Enumerable.Empty<string>()).Concat(when.Max?.Keys ?? Enumerable.Empty<string>()))
                 if (q.StartsWith(Condition.Until, StringComparison.Ordinal)) { if (!_dates.Contains(q[Condition.Until.Length..])) Report(category, id, Missing("date", q[Condition.Until.Length..], _dates)); }
                 else if (!Condition.Quantities.Contains(q) && !Statistics.Contains(q)) Report(category, id, Missing("quantity", q, Condition.Quantities.Concat(Statistics)));
             foreach (string f in when.Flags?.Keys ?? Enumerable.Empty<string>())
                 if (!_setFlags.Contains(f) && f != "stranded" && !((f.StartsWith("lost.", StringComparison.Ordinal) || f.StartsWith("found.", StringComparison.Ordinal) || f.StartsWith("remade.", StringComparison.Ordinal)) && KnownBody(f[(f.IndexOf('.') + 1)..])) && !_scripted.Any(s => f.StartsWith(s, StringComparison.Ordinal))) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
+            if (when.Place is { } place && !_systems.Contains(place)) Report(category, id, Missing("system", place, _systems));
             if (when.Aboard is { } person && !campaign.Crew.ContainsKey(person)) Report(category, id, Missing("crew member", person, campaign.Crew.Keys));
             if (when.Subject is not { } subject || trigger is null) return;
             IEnumerable<string>? known = trigger switch
@@ -183,7 +187,7 @@ public static class ContentValidation
                 "choiceMade" => campaign.Missions.Values.SelectMany(m => m.Choices).Select(c => c.Id), "flightEnded" => Outcomes, "science" => campaign.Experiments.Keys, "worldEvent" => _events, _ => null,
             };
             if (known is not null && !known.Contains(subject)) Report(category, id, Missing("subject", subject, known));
-            if (trigger is "enteredBody" or "impact" or "bodyLost" or "worldsCollided" or "orbit" or "landed" && !KnownBody(subject)) Report(category, id, $"unknown body \"{subject}\".");
+            if (trigger is "enteredBody" or "impact" or "bodyLost" or "worldsCollided" or "orbit" or "landed" && !(when.Place is { } there ? IsElsewhere($"{there}:{subject}") : KnownBody(subject))) Report(category, id, $"unknown body \"{subject}\".");
         }
 
         private void CheckTech()

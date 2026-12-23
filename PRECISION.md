@@ -3936,3 +3936,20 @@ Light only, except for the ground recipes, which are data of the new worlds. Not
 - **On new ground** under an old save (§93), craft on the ground are seated first and turned with it; what lies on them keeps its place on their hull, to the last bit of a rotation, and is let down with them. If that
   would make somebody fall over, or a craft lies across several hulls that moved differently, the old ground stays; spent stages simply fall.
 - **The green ring** needs a level place that is dry in the middle and at six points 15 m around it, and not a frozen sea.
+
+## §95 — Looking for the tick at which something begins (2026-12-23)
+
+- **Back in strides that double.** `TrajectoryPredictor` finds an entry roughly and then steps back to its first tick. It did so by 256 ticks at a time. The rough hit can be late by a good part of the time a craft takes through
+  the sphere, and the reach of a pair of suns is weeks wide: 347,667 looks for a hint 90 million ticks late, each of them Kepler's equation twice, some hundred times for one trip. A plan for a craft from outside did not come back within minutes.
+  The strides now double (`TickSearch`), so a hint of any age costs fewer than 100 looks, and a plan from outside takes some 25 ms. The answer is the same tick as before; only where the first tick of all is already inside, it is 0 and no longer 1.
+- **A path from outside** (`OpenPath`) is written down as place and velocity at a distance, from the direction and speed it had between the stars. Its speed, lowest point and direction come out right to 1e-9.
+
+## §96 — A career in two systems: two clocks (2026-12-23)
+
+- **No clock runs across the gap.** A ship that leaves for the Kitchen is under way for three million years, 2.9e13 s. A double resolves 4 ms there, and at 7 km/s a craft would shake by nearly thirty metres. So the other system keeps
+  its own clock (`CareerPlace`), which goes by its own epoch, and the years between are a number in a text. The time at home does not move while somebody flies there, and theirs does not while somebody flies at home.
+- **The first world of a place begins on the day of arrival.** Its worlds are on rails, so their places follow from the time alone and the clock is simply set. They are, bit for bit, where they would be if time had run.
+- **What crosses is the craft and nothing else:** its entry in the save, with a new parent and a new path from `OpenPath`. Mass, fuel and parts are the same to the bit. A path of 1.1e11 m comes back from its elements to 1e-9.
+- **Saves.** A career that never left home is written as before, byte for byte, and an older game reads it. One that has is format 2 (4 on the outside), which an older game turns away with a word about a newer version. `CampaignPlacesTests` hold twelve
+  careers from before the change to that: every act, all three endings, clumsy ones, on the pad and in flight. Beforehand the same twelve and two more were played on for 120 days with the old and the new game, with a launch and three craft taken up again; the 132 states were identical.
+- **A path that closes on paper.** Far out in a wide sphere of influence a slow craft has e < 1 and its highest point outside the sphere. It goes past and does not come down. Ending the flight there used to count it as falling, and lost; now it counts as on its way, like one with e ≥ 1.

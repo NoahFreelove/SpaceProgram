@@ -472,29 +472,9 @@ public static class TrajectoryPredictor
     private static SimTime? BisectFirstTickInside(
         Func<double, bool> inside, double coarseHitSeconds, SimClock clock)
     {
-        long hi = (long)Math.Ceiling(coarseHitSeconds / clock.FixedDeltaTime);
-        long budget = SeedCorrectionTickBudget;
-        while (!inside(clock.ToSeconds(new SimTime(hi))))
-        {
-            if (--budget < 0)
-                return null;   // the dip is shorter than a tick: no tick is inside it
-            hi++;                                     // coarse pass can land a hair early
-        }
-        long lo = hi - 1;
-        while (lo > 0 && inside(clock.ToSeconds(new SimTime(lo))))
-        {
-            hi = lo;
-            lo = Math.Max(0, lo - 256);               // walk back to bracket
-        }
-        while (hi - lo > 1)
-        {
-            long mid = lo + (hi - lo) / 2;
-            if (inside(clock.ToSeconds(new SimTime(mid))))
-                hi = mid;
-            else
-                lo = mid;
-        }
-        return new SimTime(hi);
+        // The seed can lie most of a scan step late, and in a system of two suns a step is weeks long.
+        return TickSearch.FirstInside(tick => inside(clock.ToSeconds(new SimTime(tick))),
+            (long)Math.Ceiling(coarseHitSeconds / clock.FixedDeltaTime), SeedCorrectionTickBudget) is { } first ? new SimTime(first) : null;
     }
 
     private static OrbitalState Compose(CelestialBody body, in OrbitalElements elements, double t)
