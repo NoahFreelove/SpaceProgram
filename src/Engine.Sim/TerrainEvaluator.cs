@@ -42,7 +42,7 @@ internal sealed class TerrainEvaluator
 
         if (shape.Continents is { } c)
         {
-            _continents = Fractal(c.ScaleMeters, c.Octaves, .52, 1, Salt(2), normalize: true);
+            _continents = Fractal(c.ScaleMeters, c.Octaves, c.Gain, 1, Salt(2), normalize: true);
             (_curveX, _curveY, _curveSlope) = MonotoneCurve(c.Profile);
             if (c.SeaLevelMeters is { } sea)
             {
@@ -309,12 +309,15 @@ internal sealed class TerrainEvaluator
         double dunes = 0;
         if (Shape.Dunes is { } sand)
         {
-            double y = Math.Abs(n.Y), band = Smooth((_duneHigh - y) / (.15 * _duneHigh)) * (_duneLow > 0 ? Smooth((y - _duneLow) / (.15 * _duneLow)) : 1);
+            double y = Math.Abs(n.Y); if (sand.Ragged > 0) y += sand.Ragged * (.32 * masks.GetElement(0) + .10 * spare); double band = Smooth((_duneHigh - y) / (.15 * _duneHigh)) * (_duneLow > 0 ? Smooth((y - _duneLow) / (.15 * _duneLow)) : 1);
             if (band > 0)
             {
                 // Compressing the polar axis stretches the crests north-south, across the trade winds.
                 var v = _duneNoise.Evaluate(new Vec3d(n.X, n.Y * .22, n.Z) * _radius);
-                dunes = band * Smooth((v.GetElement(3) - _duneThreshold) / .15) * land * (1 - mountains) * (1 - cap);
+                double region = v.GetElement(3);
+                // The stretched noise has upright edges, and the latitudes cut it off above and below: a tablecloth. Ragged fields have the outline of a noise that is not stretched, and keep off high ground.
+                if (sand.Ragged > 0) region += sand.Ragged * (_duneNoise.Evaluate(p).GetElement(3) - region - .30 * Smooth((h - 200) / 1600));
+                dunes = band * Smooth((region - _duneThreshold) / .15) * land * (1 - mountains) * (1 - cap);
                 if (dunes > 0)
                 {
                     double a = 1 - Math.Min(1, 1.9 * Math.Abs(v.GetElement(0))), b = 1 - Math.Min(1, 1.9 * Math.Abs(v.GetElement(1)));

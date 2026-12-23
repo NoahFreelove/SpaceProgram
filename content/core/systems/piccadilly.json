@@ -1,0 +1,111 @@
+{
+  "id": "piccadilly",
+  "name": "Piccadilly",
+  "description": "One hot blue star in the thick of the galaxy, with so many others about that it never gets properly dark. Everybody comes through here sooner or later.",
+  "place": { "galaxy": "milky-way", "radius": 5200, "angle": 60, "height": 60 },
+  "root": {
+    "name": "Eros",
+    "mu": 3.5e+18,
+    "radius": 500000000.0,
+    "luminosity": 48,
+    "rotation": { "period": 260000, "epochAngle": 0, "epoch": 0 },
+    "children": [
+      {
+        "name": "Haymarket",
+        "mu": 1428500000000.0,
+        "radius": 480000,
+        "physicsAltitude": 46000,
+        "rotation": { "period": 41000, "epochAngle": 0, "epoch": 0, "axis": [0.119835752656, 0.987688340595, 0.100554135856] },
+        "atmosphere": { "seaLevelDensity": 0.16, "scaleHeight": 5400, "topAltitude": 46000, "composition": "N2/Ar" },
+        "terrain": {
+          "seed": 1893,
+          "amplitude": 6500,
+          "shape": {
+            "warp": { "scaleMeters": 110000, "amountMeters": 22000 },
+            "continents": { "scaleMeters": 400000, "octaves": 9, "gain": 0.6, "profile": [[-1.2, -2400], [-0.4, -1500], [-0.14, -980], [0.0, -820], [0.1, 250], [0.32, 560], [0.45, 1500], [0.8, 2100], [1.3, 3100]] },
+            "landforms": [
+              { "kind": "range", "direction": [0.428883614, 0.406736643, 0.806612763], "radiusMeters": 70000, "height": 1 },
+              { "kind": "volcano", "direction": [-0.402415672, -0.515038075, -0.756833805], "radiusMeters": 95000, "height": 4700 },
+              { "kind": "basin", "direction": [0.203952191, 0.615661475, -0.761159938], "radiusMeters": 82000, "height": 2300 }
+            ],
+            "terraces": { "stepMeters": 210, "riserFraction": 0.28, "strength": 0.85 },
+            "canyons": { "scaleMeters": 170000, "widthMeters": 5200, "depthMeters": 1000, "coverage": 0.2 },
+            "mountains": { "beltScaleMeters": 420000, "coverage": 0.13, "scaleMeters": 24000, "heightMeters": 2600, "smallestMeters": 20 },
+            "craters": { "largestMeters": 9000, "smallestMeters": 6, "density": 0.12, "depthRatio": 0.08, "complexMeters": 3000, "floodedDensity": 0.05 },
+            "flood": { "levelMeters": -900, "shoreMeters": 70, "buriesCratersAbove": 40 },
+            "dunes": { "spacingMeters": 1500, "heightMeters": 85, "regionMeters": 210000, "coverage": 0.3, "minLatitude": 0, "maxLatitude": 62, "ragged": 1 },
+            "hills": { "scaleMeters": 11000, "heightMeters": 130, "smallestMeters": 1.5, "plains": 0.35, "gain": 0.5, "erosion": 9 },
+            "plateaus": [
+              { "direction": [0.075710611464, -0.161603821103, 0.983947208094], "radiusMeters": 1400, "blendMeters": 2600, "heightMeters": -890 }
+            ]
+          }
+        },
+        "orbit": { "a": 94000000000.0, "e": 0.02, "i": 0.01, "raan": 0.4, "argPe": 0.3, "meanAnomalyAtEpoch": 0.9, "epoch": 0 }
+      },
+      {
+        "name": "Regent",
+        "mu": 210000000000000.0,
+        "radius": 4200000,
+        "physicsAltitude": 170000,
+        "rotation": { "period": 29000, "epochAngle": 0, "epoch": 0, "axis": [-0.137818677908, 0.961261695938, 0.238708952369] },
+        "atmosphere": { "seaLevelDensity": 1.5, "scaleHeight": 18000, "topAltitude": 170000, "composition": "H2/He/CH4" },
+        "orbit": { "a": 210000000000.0, "e": 0.02, "i": 0.02, "raan": 1.1, "argPe": 0.6, "meanAnomalyAtEpoch": 1.7, "epoch": 0 },
+        "children": [
+          {
+            "name": "Busker",
+            "mu": 100500000000.0,
+            "radius": 230000,
+            "physicsAltitude": 16000,
+            "rotation": { "period": 47825.77044868757, "epochAngle": 5.341592653589793, "epoch": 0 },
+            "terrain": {
+              "seed": 4242,
+              "amplitude": 11000,
+              "shape": {
+                "warp": { "scaleMeters": 50000, "amountMeters": 11000 },
+                "continents": { "scaleMeters": 150000, "octaves": 8, "gain": 0.58, "profile": [[-1.2, -1500], [-0.3, -650], [0.1, 0], [0.5, 500], [1.2, 1500]] },
+                "landforms": [
+                  { "kind": "volcano", "direction": [0.446493989, 0.309016994, -0.839733062], "radiusMeters": 66000, "height": 7600 },
+                  { "kind": "volcano", "direction": [0.791153574, -0.406736643, 0.456772729], "radiusMeters": 80000, "height": 5200 },
+                  { "kind": "volcano", "direction": [-0.348885363, 0.669130606, 0.656157935], "radiusMeters": 52000, "height": 4300 },
+                  { "kind": "volcano", "direction": [-0.86365307, -0.207911691, -0.459212483], "radiusMeters": 58000, "height": 5600 },
+                  { "kind": "volcano", "direction": [0.092019515, -0.848048096, -0.5218686], "radiusMeters": 40000, "height": 3300 },
+                  { "kind": "range", "direction": [0.172987394, 0.087155743, 0.981060262], "radiusMeters": 52000, "height": 1 }
+                ],
+                "terraces": { "stepMeters": 170, "riserFraction": 0.4, "strength": 0.4 },
+                "flood": { "levelMeters": -480, "shoreMeters": 80, "buriesCratersAbove": 100000.0 },
+                "hills": { "scaleMeters": 6500, "heightMeters": 70, "smallestMeters": 1.5, "plains": 0.35, "gain": 0.5, "erosion": 8 }
+              }
+            },
+            "orbit": { "a": 23000000.0, "e": 0.004, "i": 0.002, "raan": 0, "argPe": 0, "meanAnomalyAtEpoch": 2.2, "epoch": 0 }
+          }
+        ]
+      },
+      {
+        "name": "Last Train",
+        "mu": 20000000000.0,
+        "radius": 150000,
+        "physicsAltitude": 11000,
+        "rotation": { "period": 52000, "epochAngle": 1.0, "epoch": 0, "axis": [-0.441158963219, 0.882947592859, -0.160568731191] },
+        "terrain": {
+          "seed": 2355,
+          "amplitude": 8000,
+          "shape": {
+            "warp": { "scaleMeters": 70000, "amountMeters": 9000 },
+            "continents": { "scaleMeters": 170000, "octaves": 7, "profile": [[-1.2, -1500], [-0.3, -500], [0.1, 100], [0.5, 600], [1.2, 1700]] },
+            "landforms": [
+              { "kind": "basin", "direction": [-0.586824089, -0.64278761, -0.492403877], "radiusMeters": 42000, "height": 2100 },
+              { "kind": "rise", "direction": [-0.75, 0.5, 0.433012702], "radiusMeters": 60000, "height": 1300 }
+            ],
+            "canyons": { "scaleMeters": 230000, "widthMeters": 15000, "depthMeters": 5200, "coverage": 0.45 },
+            "craters": { "largestMeters": 8500, "smallestMeters": 3.5, "density": 0.45, "depthRatio": 0.11, "complexMeters": 2200 },
+            "hills": { "scaleMeters": 6000, "heightMeters": 110, "smallestMeters": 1.5, "plains": 0.25, "gain": 0.5, "erosion": 8 }
+          }
+        },
+        "orbit": { "a": 460000000000.0, "e": 0.4, "i": 0.24, "raan": 3.6, "argPe": 2.0, "meanAnomalyAtEpoch": 0.25, "epoch": 0 }
+      }
+    ]
+  },
+  "launchSites": [
+    { "id": "haymarket", "name": "The Kerb", "body": "Haymarket", "latitude": -9.3, "longitude": -85.6 }
+  ]
+}

@@ -51,7 +51,7 @@ internal sealed class StartChoice
         _content = content; Craft = craft;
         Systems = SystemsOf(content);
         System = Systems.FirstOrDefault(s => s.Definition.Id == last?.System) ?? Systems[0];
-        Body = System.System.Bodies.FirstOrDefault(b => b.Name == last?.Body && !b.IsBarycentre) ?? System.System.Bodies.FirstOrDefault(b => StartPlan.Site(System.Definition, b.Name) is not null) ?? System.System.Bodies.FirstOrDefault(FlightStart.HasGround) ?? System.Groups[0].Worlds[0]; Way = FlightStart.HasGround(Body) ? StartWay.Pad : StartWay.Orbit;
+        Body = System.System.Bodies.FirstOrDefault(b => b.Name == last?.Body && !b.IsBarycentre) ?? MainOf(System); Way = FlightStart.HasGround(Body) ? StartWay.Pad : StartWay.Orbit;
         if (last is null || Body.Name != last.Body || !FlightStart.Allows(Body, last.Way)) return;
         Way = last.Way; Altitude = last.Altitude; Inclination = last.Inclination; Hour = last.Hour; if (last is { Latitude: { } lat, Longitude: { } lon }) Asked = (lat, lon);
     }
@@ -77,6 +77,9 @@ internal sealed class StartChoice
             foreach (var child in children) Add(child);
         }
     }
+
+    /// <summary>The world of a system that one gets to see first: the one with a launch site, or else one to stand on.</summary>
+    internal static CelestialBody MainOf(SystemWorlds system) => system.System.Bodies.FirstOrDefault(b => StartPlan.Site(system.Definition, b.Name) is not null) ?? system.System.Bodies.FirstOrDefault(FlightStart.HasGround) ?? system.Groups[0].Worlds[0];
 
     internal void Pick(SystemWorlds system, CelestialBody body)
     {
@@ -138,14 +141,14 @@ internal sealed class StartChoice
     internal static string Span(double seconds) => seconds < 5400 ? $"{seconds / 60:0} minutes" : seconds < 48 * 3600 ? $"{seconds / 3600:0.0} hours" : $"{seconds / 86400:0} days";
 
     internal string Kind => FlightStart.IsStar(Body) ? "Star" : !FlightStart.HasGround(Body) ? "Gas giant" : Body.Parent!.IsCentre ? "Planet" : $"Moon of {Body.Parent!.Name}";
-    /// <summary>The first thing the planetarium says about the world. "Home." alone would be a little short.</summary>
+    /// <summary>The first thing the planetarium says about the world, and what one ought to know before starting there. "Home." alone would be a little short.</summary>
     internal string Sentence
     {
         get
         {
-            if (BodyInfo.For(_content, Body)?.Description is not { Length: > 0 } text) return "Nobody has written anything about this world yet.";
-            for (int end = text.IndexOf(". ", StringComparison.Ordinal); end > 0; end = text.IndexOf(". ", end + 1, StringComparison.Ordinal)) if (end >= 40) return text[..(end + 1)];
-            return text;
+            if (BodyInfo.For(_content, Body) is not { Description: { Length: > 0 } text } info) return "Nobody has written anything about this world yet.";
+            for (int end = text.IndexOf(". ", StringComparison.Ordinal); end > 0; end = text.IndexOf(". ", end + 1, StringComparison.Ordinal)) if (end >= 40) { text = text[..(end + 1)]; break; }
+            return info.StartNote is { Length: > 0 } note ? $"{text} {note}" : text;
         }
     }
     internal IReadOnlyList<(string Label, string Value)> Figures
@@ -207,12 +210,14 @@ internal sealed class StartChoice
     // ---- what else happens ---------------------------------------------------
 
     /// <summary>Events that can happen in this system.</summary>
+    /// <summary>Worlds that collide are worked out but not drawn yet. Take this away together with the first picture of it.</summary>
+    private static readonly string[] NotYetToBeSeen = ["luna-falls", "pebble-falls", "moons-meet"];
     internal IReadOnlyList<WorldEventSet> Sets() => Sets(System);
     private readonly Dictionary<string, IReadOnlyList<WorldEventSet>> _sets = new(StringComparer.Ordinal);
     private IReadOnlyList<WorldEventSet> Sets(SystemWorlds system)
     {
         if (_sets.TryGetValue(system.Definition.Id, out var known)) return known;
-        return _sets[system.Definition.Id] = _content.All<WorldEventSet>("events").Where(s => s.World is null || s.World == system.Definition.Id).Where(Fits).OrderBy(s => s.Name, StringComparer.Ordinal).ToArray();
+        return _sets[system.Definition.Id] = _content.All<WorldEventSet>("events").Where(s => s.World is null || s.World == system.Definition.Id).Where(s => !NotYetToBeSeen.Contains(s.Id)).Where(Fits).OrderBy(s => s.Name, StringComparer.Ordinal).ToArray();
         // One without a world of its own may still be about a planet that is not here.
         bool Fits(WorldEventSet set) { try { set.Build(system.System); return true; } catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException or KeyNotFoundException) { return false; } }
     }

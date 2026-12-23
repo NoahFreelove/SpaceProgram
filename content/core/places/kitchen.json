@@ -39,6 +39,10 @@
     "description": "The sea on the edge of the light. Its near shore is a holiday resort and its far shore is an iceberg." },
   { "id": "larder", "name": "The Larder", "body": "Teatime", "latitude": 5, "longitude": -175, "radius": 160000, "kind": "sea",
     "description": "A frozen sea in the middle of the night. Anything you leave here will keep." },
+  { "id": "golden-syrup", "name": "Golden Syrup", "body": "Teatime", "latitude": 40, "longitude": -83, "radius": 60000, "kind": "sea",
+    "description": "A bay with the red sun lying on it for good. Every seat has the view, and nobody has ever had to give theirs up." },
+  { "id": "long-afternoon", "name": "The Long Afternoon", "body": "Teatime", "latitude": -34, "longitude": -84, "radius": 50000, "kind": "region",
+    "description": "Dark woods that lean, every tree of them, towards the light. They have had time to make up their minds." },
   { "id": "quarter-past", "name": "Quarter Past", "body": "Teatime", "latitude": -5, "longitude": -88, "radius": 60000, "kind": "range",
     "description": "The other edge of the light, where the red sun sits on the hills and declines to come down." },
 

@@ -16,6 +16,7 @@ using Game.Client.Ui;
 using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
+using Game.Core.World;
 using Game.Craft;
 using Xunit;
 using Xunit.Abstractions;
@@ -77,6 +78,31 @@ public sealed class StartScreenTests(ITestOutputHelper output)
         var kitchen = new StartChoice(TestWorld.Content, null, null).Systems.Single(s => s.Definition.Id == "kitchen"); var list = kitchen.Groups.SelectMany(g => g.Worlds).ToArray();
         Assert.Equal(["Salt", "Pepper", "Crumb", "Elevenses", "Biscuit", "Tureen", "Ladle", "Pilot Light", "Teatime", "Leftovers"], list.Select(b => b.Name)); Assert.Equal("Pilot Light", kitchen.Groups.Single(g => g.Apart).Worlds[0].Name);
         var noon = StartPlan.TimeFor(list[3], Vec3d.UnitX, StartHour.Noon); Assert.True(StartPlan.SunHeight(list[3], Vec3d.UnitX, noon) > 50); Assert.Equal("Salt", FlightStart.SunOf(list[3], noon).Name); Assert.Equal("Pilot Light", FlightStart.SunOf(list[8], noon).Name);
+    }
+
+    /// <summary>With four systems and more from mods the list would be longer than any screen. One is open, the others are a line each, and the chosen world is never cut off.</summary>
+    [Fact]
+    public void OneSystemIsOpenAtATimeAndItsChosenWorldInView()
+    {
+        using var probe = new ScreenProbe(capture: true); var (screen, _) = Open(probe); using var __ = screen; probe.Frame(screen, 2); float bottom = 0;
+        foreach (var system in screen.Choice.Systems)
+        {
+            if (!ReferenceEquals(system, screen.Choice.System)) Assert.True(probe.Click(screen, "system " + system.Definition.Id)); Assert.Same(system, screen.Choice.System);
+            foreach (var body in system.Groups.SelectMany(g => g.Worlds))
+            {
+                screen.Choice.Pick(system, body); probe.Frame(screen, 3); Assert.Contains(body.Name, Kit.Seen!.Keys); var (min, size) = Kit.Seen[body.Name]; bottom = Math.Max(bottom, min.Y + size.Y);
+                Assert.True(min.Y > 40 && min.Y + size.Y < Kit.Seen["Back to the hangar"].Min.Y - 60, $"{body.Name} is cut off at {min.Y}");
+                Assert.All(screen.Choice.Systems, s => Assert.Contains("system " + s.Definition.Id, Kit.Seen.Keys)); Assert.DoesNotContain(system.Definition.Id == "kitchen" ? "Rust" : "Crumb", Kit.Seen.Keys);
+            }
+        }
+        output.WriteLine($"lowest {bottom}");
+    }
+
+    /// <summary>Whoever starts next door to Teatime should hear beforehand that a trip there does not end well.</summary>
+    [Fact]
+    public void TheStartNoteOfAWorldIsSaid()
+    {
+        var choice = new StartChoice(TestWorld.Content, null, null); Choose(choice, "Teatime"); Assert.EndsWith(BodyInfo.For(TestWorld.Content, choice.Body)!.StartNote, choice.Sentence); Assert.Contains("no ready-made craft", choice.Sentence); Choose(choice, "Terra"); Assert.False(choice.Sentence.EndsWith(' '));
     }
 
     [Fact]

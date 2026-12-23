@@ -172,7 +172,7 @@ public static class ContentValidation
                 if (q.StartsWith(Condition.Until, StringComparison.Ordinal)) { if (!_dates.Contains(q[Condition.Until.Length..])) Report(category, id, Missing("date", q[Condition.Until.Length..], _dates)); }
                 else if (!Condition.Quantities.Contains(q) && !Statistics.Contains(q)) Report(category, id, Missing("quantity", q, Condition.Quantities.Concat(Statistics)));
             foreach (string f in when.Flags?.Keys ?? Enumerable.Empty<string>())
-                if (!_setFlags.Contains(f) && !((f.StartsWith("lost.", StringComparison.Ordinal) || f.StartsWith("found.", StringComparison.Ordinal)) && KnownBody(f[(f.IndexOf('.') + 1)..])) && !_scripted.Any(s => f.StartsWith(s, StringComparison.Ordinal))) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
+                if (!_setFlags.Contains(f) && f != "stranded" && !((f.StartsWith("lost.", StringComparison.Ordinal) || f.StartsWith("found.", StringComparison.Ordinal) || f.StartsWith("remade.", StringComparison.Ordinal)) && KnownBody(f[(f.IndexOf('.') + 1)..])) && !_scripted.Any(s => f.StartsWith(s, StringComparison.Ordinal))) Report(category, id, $"flag \"{f}\" is never set{Fields.Guess(f, _setFlags)}.");
             if (when.Aboard is { } person && !campaign.Crew.ContainsKey(person)) Report(category, id, Missing("crew member", person, campaign.Crew.Keys));
             if (when.Subject is not { } subject || trigger is null) return;
             IEnumerable<string>? known = trigger switch
@@ -183,7 +183,7 @@ public static class ContentValidation
                 "choiceMade" => campaign.Missions.Values.SelectMany(m => m.Choices).Select(c => c.Id), "flightEnded" => Outcomes, "science" => campaign.Experiments.Keys, "worldEvent" => _events, _ => null,
             };
             if (known is not null && !known.Contains(subject)) Report(category, id, Missing("subject", subject, known));
-            if (trigger is "enteredBody" or "impact" or "bodyLost" or "orbit" or "landed" && !KnownBody(subject)) Report(category, id, $"unknown body \"{subject}\".");
+            if (trigger is "enteredBody" or "impact" or "bodyLost" or "worldsCollided" or "orbit" or "landed" && !KnownBody(subject)) Report(category, id, $"unknown body \"{subject}\".");
         }
 
         private void CheckTech()
@@ -227,7 +227,7 @@ public static class ContentValidation
             {
                 if (e.Instrument is { } i && !campaign.Parts.AnyMatch(i)) Report("science", e.Id, "no part matches \"instrument\"; the requirement is ignored.");
                 foreach (string s in (e.Situations ?? []).Concat(e.Results.Select(r => r.Situation).OfType<string>())) if (!Situations.All.Contains(s)) Report("science", e.Id, Missing("situation", s, Situations.All));
-                foreach (string b in e.Results.Select(r => r.Body).OfType<string>()) if (!KnownBody(b)) Report("science", e.Id, $"unknown body \"{b}\".");
+                foreach (string b in e.Results.Select(r => r.Body).OfType<string>()) if (!MappedBody(b)) Report("science", e.Id, $"unknown body \"{b}\".");
             }
             foreach (var set in content.All<BiomeSet>("ground")) if (!MappedBody(set.Body)) Report("ground", set.Id, $"unknown body \"{set.Body}\".");
             foreach (var place in content.All<Game.Core.World.Place>("places")) if (!MappedBody(place.Body)) Report("places", place.Id, $"unknown body \"{place.Body}\".");

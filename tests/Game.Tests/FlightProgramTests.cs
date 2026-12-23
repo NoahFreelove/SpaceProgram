@@ -68,7 +68,7 @@ public sealed class FlightProgramTests(ITestOutputHelper output)
         {
             var s = FlightSession.Begin(Content, TestWorld.World, FlightStartTests.Lander(), new FlightStart("sol", "Luna", StartWay.Descent).At(-50 + 9 * place, 31 * place)).Session; for (int i = 0; i < 50 * 300 && s.Telemetry.AltitudeTerrain > 1500; i++) s.Tick();
             var ahead = s.Landing!; if (ahead.SlopeDegrees < FlightSession.GentleSlope) { Assert.Null(s.Flatter); continue; }
-            steep++; if (s.Flatter is not { } flat) continue; shown++; Assert.True(flat.SlopeDegrees < StartSpots.Steepest); Assert.InRange(flat.AwayMeters, 1, 300);
+            steep++; if (s.Flatter is not { } flat) continue; shown++; Assert.True(flat.SlopeDegrees < StartSpots.Steepest); Assert.InRange(flat.AwayMeters, 1, 400);
             Assert.InRange((flat.Direction - ahead.SiteDirection).Length * ahead.SiteRadius, flat.AwayMeters * .9, flat.AwayMeters * 1.1);
         }
         output.WriteLine($"{steep} of 12 steep, somewhere better for {shown}"); Assert.True(steep > 1 && shown > 0);

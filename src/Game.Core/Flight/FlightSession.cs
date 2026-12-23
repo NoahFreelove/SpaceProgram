@@ -125,7 +125,7 @@ public sealed partial class FlightSession
     {
         if (Paused) return 0;
         Computer.Begin(); string body = Vessel.Parent.Name; SteerWarp(); var motion = BeforeManeuverTick();
-        AppliedWarp = Advance(); LetGoOfWrecks();
+        AppliedWarp = Advance(); Aftermath(); Shelter(); Swelter(AppliedWarp); LetGoOfWrecks();
         if (Vessel.Parent.Name != body) Raise(FlightEventKind.BodyChanged, Active.VesselName, $"Entered the influence of {Vessel.Parent.Name}", data: Vessel.Parent.Name);
         ReportWorldEvents(); CleanUp(AppliedWarp); UpdateTelemetry(); History.Sample(Telemetry, DistanceHome()); AfterManeuverTick(motion); Milestones(); Computer.End();
         return AppliedWarp;
@@ -146,7 +146,7 @@ public sealed partial class FlightSession
         {
             long advanced = Advance(done == 0 ? long.MaxValue : RequestedWarp - done, stops < FlightComputer.StopsPerStep ? Computer.Next(RequestedWarp) - Clock.TickCount : long.MaxValue, done > 0); done += advanced;
             // Only a coast that was cut short for a script goes on. Whoever lit an engine in the middle of it flies from the next step on.
-            if (advanced == 0 || !_isCutShort || done >= RequestedWarp) return done;
+            if (advanced == 0 || !_isCutShort || _met.Count > 0 || done >= RequestedWarp) return done;
         }
     }
     private bool _isCutShort;
@@ -162,6 +162,7 @@ public sealed partial class FlightSession
         bool thrusting = Active.Loadout.ThrustAt(Controls.Throttle, PressureAtm(Vessel)) > 0;
         bool steering = Vessel.Mode != VesselMode.Landed && RequestedWarp <= PhysicsWarpLimit && Operable && (HandsOn || Translating || NeedsPointing());
         bool close = thrusting || steering || (Vessel.Mode == VesselMode.Landed && !Active.Settled);
+        if (BeforeContact() is var contact && RequestedWarp > contact) { RequestedWarp = WarpSteps.Last(w => w <= contact); if (WarpTarget is not null) _autoWarp = RequestedWarp; }
         long ahead = close ? long.MaxValue : Math.Min(LookAhead(RequestedWarp), Before(Appointment)), room = Room(RequestedWarp); close |= room < Notice / TickSeconds;
         if (!close && Vessel.Mode == VesselMode.Physics) close = RequestedWarp == 1 || !TryReturnToRails();
         if (close && goesOn) return 0;
@@ -181,7 +182,7 @@ public sealed partial class FlightSession
         for (long i = 0, count = RequestedWarp; i < count; i++)
         {
             long step = Step(); advanced += step; Computer.Turn(1);
-            if (step != 1 || (Vessel.Mode == VesselMode.Landed && Active.Settled && !Active.Ignited)) break;
+            if (step != 1 || _met.Count > 0 || (Vessel.Mode == VesselMode.Landed && Active.Settled && !Active.Ignited)) break;
         }
         return advanced;
     }
@@ -272,6 +273,8 @@ public sealed partial class FlightSession
     /// <summary>Steps the requested warp up or down through <see cref="WarpSteps"/>.</summary>
     public void ChangeWarp(int direction)
     {
+        // A warp on its way somewhere is over with this, also when it has only begun and still stands at 1x.
+        if (WarpTarget is { } to) { _computer?.StopWarp(to, byPilot: true); WarpTarget = null; }
         RequestedWarp = direction > 0 ? WarpSteps.FirstOrDefault(w => w > RequestedWarp, WarpSteps[^1]) : WarpSteps.LastOrDefault(w => w < RequestedWarp, 1);
         Raise(FlightEventKind.WarpChanged, Active.VesselName, $"Warp {RequestedWarp:N0}x", RequestedWarp);
     }

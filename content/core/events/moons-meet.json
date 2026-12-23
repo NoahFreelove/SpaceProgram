@@ -1,0 +1,45 @@
+{
+  "id": "moons-meet",
+  "name": "Two Small Moons",
+  "world": "sol",
+  "description": "Dray and Pebble, the moons of Rust, run into each other some four hours after the start. What is left goes round Rust in pieces.",
+  "events": [
+    {
+      "id": "moons-meet",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 120
+      },
+      "effects": [
+        {
+          "type": "promoteNBody",
+          "bodies": [
+            "Rust",
+            "Pebble",
+            "Dray"
+          ],
+          "aim": {
+            "body": "Dray",
+            "at": "Pebble",
+            "afterSeconds": 14000,
+            "impactParameter": 0.2
+          },
+          "resolution": {
+            "effects": [
+              {
+                "type": "collide",
+                "debrisParticles": 900
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "headlines": {
+    "moons-meet": {
+      "text": "Dray has left its path, and Pebble is in the way. They meet in some four hours.",
+      "stopWarp": true
+    }
+  }
+}

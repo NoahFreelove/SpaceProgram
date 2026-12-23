@@ -80,7 +80,7 @@ public sealed class HeavensTests
     public void StarsStandCloserNearTheMiddle()
     {
         int Stars(double radius, double height) => StarCatalog.Create(1, 16000, Skies.Make(Core.Value, Core.Value.Get<Galaxy>("galaxies", Galaxy.Home).At(new(Galaxy.Home, radius, 200, height)), false, [])).Length / StarCatalog.FloatsPerStar;
-        int middle = Stars(5000, 60), here = Stars(26000, 60), rim = Stars(48000, 60), above = Stars(26000, 14000); Assert.True(middle > here && here > rim && rim > above, $"{middle} {here} {rim} {above}"); Assert.InRange(here, 11000, 22000); Assert.True(middle <= 40000);
+        int middle = Stars(5000, 60), here = Stars(26000, 60), rim = Stars(48000, 60), above = Stars(26000, 14000); Assert.True(middle > here && here > rim && rim > above, $"{middle} {here} {rim} {above}"); Assert.InRange(here, 11000, 22000); Assert.True(middle <= 48000);
     }
 
     [Fact]

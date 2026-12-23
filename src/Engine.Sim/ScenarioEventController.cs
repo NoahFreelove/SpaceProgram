@@ -111,7 +111,7 @@ public sealed partial class ScenarioEventController
             var effects = Scenario.Definitions[index].Effects;
             var opener = effects.First(IsOpener);
             var resolution = effects.Where(f => !IsOpener(f)).Concat(EventScenario.Resolution(opener)).ToArray();
-            ApplyBodyEffects(index, resolution, window);
+            ApplyBodyEffects(index, resolution, window, impact);
             _windowOwners.Remove(owner.Key);
             SetState(index, ScenarioEventPhase.Resolved, detail: _outcomeDetail);
         }

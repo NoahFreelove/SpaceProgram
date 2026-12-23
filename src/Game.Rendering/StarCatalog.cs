@@ -33,22 +33,31 @@ internal static class StarCatalog
     }
 
     /// <summary>The stars of another place: more of them where stars stand close, gathered where most of them are, and the systems nearby as what they are.</summary>
-    internal static float[] Create(ulong seed, int usual, NightSky sky)
+    /// <param name="glow">How bright the painted sky is in a direction. The light of the stars too faint to be seen says where those stand that can just be seen, and
+    /// it is dark where dust hides both.</param>
+    internal static float[] Create(ulong seed, int usual, NightSky sky, Func<Vec3d, double>? glow = null)
     {
         float[] stars;
         if (sky.Usual) stars = Create(seed, usual);
         else
         {
-            const double Reach = 1500; const int Steps = 6; double here = sky.Crowd(sky.Place); int count = (int)Math.Clamp(usual * Math.Pow(here, .6), usual * .04, usual * 2.5); var random = new SplitMix64(seed); double Next() => random.NextUnitDouble();
-            double nearer = Math.Clamp(Math.Log10(Math.Max(1e-3, here)) * .8, 0, 1.3);   // where stars stand close, the nearest are nearer
-            Vec3d Anywhere() { double y = 2 * Next() - 1, phi = 2 * Math.PI * Next(), ring = Math.Sqrt(1 - y * y); return new(ring * Math.Cos(phi), y, ring * Math.Sin(phi)); }
+            const double Reach = 1500, Fainter = .9; const int Steps = 6; double here = sky.Crowd(sky.Place); int count = (int)Math.Clamp(usual * Math.Pow(here, .6), usual * .04, usual * 3); var random = new SplitMix64(seed); double Next() => random.NextUnitDouble();
+            double nearer = Math.Clamp(Math.Log10(Math.Max(1e-3, here)) * 1.0, 0, 1.5);   // where stars stand close, the nearest are nearer
             // How many stars lie in a direction, out to where most of them get too faint.
             double Along(Vec3d way) { double sum = 0; for (int i = 1; i <= Steps; i++) sum += sky.Crowd(sky.Place + way * (Reach * i / Steps)); return .15 * here * Steps + sum; }
-            double most = 1e-9; for (int i = 0; i < 1500; i++) most = Math.Max(most, Along(Anywhere())); stars = new float[count * FloatsPerStar];
+            // The sky in patches of equal size, and how many stars there are up to the end of each: all of them, and only those that shine through the dust.
+            const int Rows = 96, Columns = 192; double[] all = new double[Rows * Columns], shining = new double[Rows * Columns], light = new double[Rows * Columns]; double brightest = 1e-9;
+            Vec3d Within(int patch, double u, double v) { double y = 2 * (patch / Columns + u) / Rows - 1, phi = 2 * Math.PI * (patch % Columns + v) / Columns, ring = Math.Sqrt(Math.Max(0, 1 - y * y)); return new(ring * Math.Cos(phi), y, ring * Math.Sin(phi)); }
+            if (glow is not null) for (int i = 0; i < light.Length; i++) brightest = Math.Max(brightest, light[i] = glow(Within(i, .5, .5)));
+            double sum1 = 0, sum2 = 0; for (int i = 0; i < all.Length; i++) { double n = Along(Within(i, .5, .5)) + 1e-12; all[i] = sum1 += n; shining[i] = sum2 += n * (.08 + .92 * Math.Pow(Math.Min(1, light[i] / brightest), .55)); }
+            Vec3d From(double[] sums, double end) { int at = Array.BinarySearch(sums, Next() * end); return Within(Math.Min(sums.Length - 1, at < 0 ? ~at : at), Next(), Next()); }
+            // Outside the disc the light comes from too far away to have stars in it.
+            double follows = glow is null ? 0 : Math.Clamp(here * 2 - .2, 0, 1); stars = new float[count * FloatsPerStar];
             for (int i = 0; i < count; i++)
             {
-                double magnitude = Math.Max(-1.4, FaintestMagnitude - nearer + Math.Log10(Math.Max(1e-9, Next())) / .51); Vec3d way; int tries = 0; do way = Anywhere(); while (Next() * most > Along(way) && ++tries < 200);
-                double pick = Next(); Write(stars, i, way, Flux(magnitude), pick < .55 ? 3300 + 2700 * Next() : pick < .85 ? 6000 + 3500 * Next() : 9500 + 14000 * Next());
+                double magnitude = Math.Max(-1.4, FaintestMagnitude + Fainter - nearer + Math.Log10(Math.Max(1e-9, Next())) / .51), faint = follows * Math.Clamp((magnitude - 2.5) / 2.5, 0, 1), dim = faint * sum2;
+                Vec3d way = dim > 0 && Next() * (dim + (1 - faint) * sum1) < dim ? From(shining, sum2) : From(all, sum1);
+                double pick = Next(); Write(stars, i, way, Range(magnitude), pick < .55 ? 3300 + 2700 * Next() : pick < .85 ? 6000 + 3500 * Next() : 9500 + 14000 * Next());
             }
         }
         if (sky.Stars.Count == 0) return stars; int before = stars.Length / FloatsPerStar; Array.Resize(ref stars, stars.Length + sky.Stars.Count * FloatsPerStar);
@@ -63,11 +72,14 @@ internal static class StarCatalog
     /// <summary>Brightness relative to magnitude 0. Flatter than reality: a display has far less range than an eye, and the faint stars make the sky.</summary>
     internal static double Flux(double magnitude) => Math.Pow(10, -.4 * magnitude * .60);
 
+    /// <summary>The same with more between bright and faint, for skies with so many stars that they would look like sand.</summary>
+    private static double Range(double magnitude) => magnitude < 2 ? Flux(magnitude) : Flux(2) * Math.Pow(10, -.4 * (magnitude - 2) * .72);
+
     /// <summary>Colour of the daylight that a star of this temperature makes, for eyes that call the light of the Sun white. Eyes get used to
-    /// a good part of the difference, so not all of it is shown.</summary>
+    /// a good part of the difference, so not all of it is shown. Under a red dwarf the evening never ends, and there more of it is.</summary>
     internal static Vector3 LightOf(double kelvin)
     {
-        Vector3 star = Blackbody(kelvin), sun = Blackbody(5800); static float Eased(float ratio) => MathF.Pow(Math.Max(.02f, ratio), .75f);
+        Vector3 star = Blackbody(kelvin), sun = Blackbody(5800); float kept = .75f + .85f * (float)Math.Clamp((4200 - kelvin) / 1100, 0, 1); float Eased(float ratio) => MathF.Pow(Math.Max(.02f, ratio), kept);
         var c = new Vector3(Eased(star.X / sun.X), Eased(star.Y / sun.Y), Eased(star.Z / sun.Z)); return c / Vector3.Dot(c, new(.2126f, .7152f, .0722f));
     }
 

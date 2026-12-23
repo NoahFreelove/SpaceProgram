@@ -169,6 +169,8 @@ public sealed class ContentDatabase
     private void LoadPack(LoadedPack pack)
     {
         bool core = pack.Manifest.Id == CorePackId; int count = 0; var edits = new Dictionary<(string, string), int>();
+        foreach (string name in pack.Files.Names.Where(PackFiles.IsScript))
+            try { _texts[(pack.Manifest.Id, name)] = pack.Files.ReadText(name); } catch (Exception ex) when (!core) { Report(pack.Manifest.Id, pack.Files.Find(name)!, Plainly.Say(ex, place: true)); }
         foreach (string name in pack.Files.Names)
         {
             if (!name.EndsWith(".json", StringComparison.Ordinal) || name.IndexOf('/') is not (> 0 and var slash) || name[..slash] is PackFiles.Assets)
@@ -311,10 +313,10 @@ public sealed class ContentDatabase
         return list;
     }
 
-    private readonly ConcurrentDictionary<(string Pack, string Name), string?> _texts = new();
-    /// <summary>A text that a pack in use has besides its JSON, or null. It is read once, so that it stays the same while the game runs.</summary>
+    private readonly Dictionary<(string Pack, string Name), string> _texts = [];
+    /// <summary>A script that a pack in use has, or null. All of them are read together with the rest of the pack: what the player has said yes to is what runs, whatever becomes of the file.</summary>
     /// <param name="name">Inside the pack, with <c>/</c> between folders.</param>
-    internal string? TextOf(string pack, string name) => _texts.GetOrAdd((pack, name), at => Packs.FirstOrDefault(p => p.Manifest.Id == at.Pack)?.Files is { } files && files.Find(at.Name) is not null ? files.ReadText(at.Name) : null);
+    internal string? TextOf(string pack, string name) => _texts.GetValueOrDefault((pack, name));
 
     internal Scripts.ModScripts? ScriptsOf(string pack) => Packs.FirstOrDefault(p => p.Manifest.Id == pack)?.Files?.Scripts;
     /// <summary>All such texts of a pack.</summary>

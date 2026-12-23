@@ -1,0 +1,28 @@
+{
+  "id": "haymarket",
+  "lowColor": [0.38, 0.23, 0.125],
+  "midColor": [0.42, 0.205, 0.1],
+  "highColor": [0.29, 0.125, 0.065],
+  "cliffColor": [0.23, 0.095, 0.05],
+  "plainColor": [0.6, 0.54, 0.45],
+  "sandColor": [0.55, 0.32, 0.17],
+  "craters": 0.3,
+  "atmosphere": {
+    "rayleigh": [1.6e-06, 3.6e-06, 8.0e-06],
+    "mie": 9.0e-06,
+    "mieColor": [1, 0.86, 0.72],
+    "heightMeters": 42000,
+    "scaleHeightMeters": 5600,
+    "mieScaleHeightMeters": 2200,
+    "mieAnisotropy": 0.74,
+    "groundHaze": 0.2
+  },
+  "strata": 1,
+  "boulders": 0.6,
+  "stones": { "shape": "slabs", "largest": 5, "clusters": 0.85, "dust": 0.4, "color": [0.26, 0.155, 0.11] },
+  "ground": [
+    { "pattern": "plates", "size": 5, "strength": 0.9, "on": "plains", "tone": 0.3, "echoes": 2, "color": [0.3, 0.22, 0.16], "cover": 0.35 },
+    { "pattern": "ripples", "size": 0.7, "strength": 1, "on": "sand", "tone": 0.25, "echoes": 3 },
+    { "pattern": "pebbles", "size": 0.26, "strength": 0.7, "on": "open", "bare": 0.4, "tone": 0.2, "echoes": 1 }
+  ]
+}

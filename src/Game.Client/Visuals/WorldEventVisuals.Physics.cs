@@ -1,11 +1,12 @@
 using System;
+using Game.Core.World;
 
 namespace Game.Client.Visuals;
 
 /// <summary>How big, how hot and how far: the rules of thumb behind what universe events look like. SI units throughout.</summary>
 internal static class EventPhysics
 {
-    internal const double KilotonJoules = 4.184e12, SoundSpeed = 340, GroundWaveSpeed = 5500;
+    internal const double KilotonJoules = BlastPhysics.KilotonJoules, SoundSpeed = BlastPhysics.SoundSpeed, GroundWaveSpeed = BlastPhysics.GroundWaveSpeed;
 
     /// <summary>Spread along the orbit of dust shed by one fragment.
     /// Inner grains overtake outer ones, so every cloud is drawn out into an arc and at last a full circle.</summary>
@@ -37,10 +38,10 @@ internal static class EventPhysics
     { double d = (angle - moonAngle) % (2 * Math.PI); if (d < 0) d += 2 * Math.PI; return inside ? d : d - 2 * Math.PI; }
 
     /// <summary>Energy behind a crater, from the same quarter-power law that dug it.</summary>
-    internal static double ImpactEnergy(double craterRadius, double gravity) => Math.Pow(craterRadius / .1, 4) * gravity;
+    internal static double ImpactEnergy(double craterRadius, double gravity) => BlastPhysics.ImpactEnergy(craterRadius, gravity);
 
     /// <summary>Largest radius of the fireball: Glasstone's scaling, stretched for ground bursts far beyond bomb size.</summary>
-    internal static double FireballRadius(double energy) => Math.Min(14000, 55 * Math.Pow(energy / KilotonJoules, .4));
+    internal static double FireballRadius(double energy) => BlastPhysics.FireballRadius(energy);
 
     /// <summary>Light given off by an explosion in air, 1 at the height of its second, long pulse. The first, a tenth of a second long, is choked by the
     /// shock front it drives; as the front thins the heat behind it shows, swelling for seconds. Glasstone's scaling for both.</summary>
@@ -48,7 +49,7 @@ internal static class EventPhysics
     {
         if (seconds < 0) return 0; double peak = BrightestAt(energy), x = seconds / peak; return 3 * Math.Exp(-x / .05) + 2 * x * x / (1 + x * x * x * x);
     }
-    internal static double BrightestAt(double energy) => Math.Clamp(.0417 * Math.Pow(energy / KilotonJoules, .44), .2, 6);
+    internal static double BrightestAt(double energy) => BlastPhysics.BrightestAt(energy);
 
     /// <summary>Height at which the cloud stops rising. The thin upper air limits even the largest.</summary>
     internal static double CloudTop(double energy) => Math.Min(45000, 1900 * Math.Pow(energy / KilotonJoules, .25));
@@ -61,13 +62,10 @@ internal static class EventPhysics
     }
 
     /// <summary>Seconds until the blast front has come <paramref name="distance"/> metres.</summary>
-    internal static double ShockArrival(double energy, double airDensity, double distance)
-    {
-        double strength = Math.Pow(energy / airDensity, .2), turn = Math.Pow(.4 * strength / SoundSpeed, 1 / .6), reach = strength * Math.Pow(turn, .4);
-        return distance < reach ? Math.Pow(distance / strength, 2.5) : turn + (distance - reach) / SoundSpeed;
-    }
+    internal static double ShockArrival(double energy, double airDensity, double distance) => BlastPhysics.ShockArrival(energy, airDensity, distance);
 
-    /// <summary>Overpressure of the front in pascals, near enough for deciding how hard a camera shakes.</summary>
+    /// <summary>Overpressure of the front in pascals, near enough for deciding how hard a camera shakes and how much dust goes up.
+    /// Several times what the rules reckon with far out: a film of the thing, where <see cref="BlastPhysics.Overpressure"/> is the thing.</summary>
     internal static double Overpressure(double energy, double distance)
     {
         double z = Math.Max(1, distance) / Math.Cbrt(energy / KilotonJoules); return 6.9e4 * Math.Pow(z / 700, -1.35);

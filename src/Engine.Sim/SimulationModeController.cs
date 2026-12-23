@@ -546,7 +546,7 @@ public sealed partial class SimulationModeController
     /// </summary>
     private bool VesselOverlapsField(Vessel vessel, DebrisField field)
     {
-        if (field.Particles.Count == 0 || !ReferenceEquals(field.Parent, vessel.Parent))
+        if (field.Scattered || field.Particles.Count == 0 || !ReferenceEquals(field.Parent, vessel.Parent))
             return false;
 
         OrbitalElements orbit = vessel.Orbit;
@@ -2625,7 +2625,7 @@ public sealed partial class SimulationModeController
         SimTime? earliest = null;
         foreach (DebrisField field in fields)
         {
-            if (field.Particles.Count == 0 || !ReferenceEquals(field.Parent, parent))
+            if (field.Scattered || field.Particles.Count == 0 || !ReferenceEquals(field.Parent, parent))
                 continue;
             // Guards a false positive in TrajectoryPredictor.NextRadiusCrossing
             // itself: given "not currently overlapping" (checked above), an

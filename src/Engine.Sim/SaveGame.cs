@@ -128,7 +128,8 @@ public static class SaveGame
             bodyController.MasterSeed,
             bodyController.NextDebrisFieldIdInternal,
             bodyController.NextNBodyWindowId,
-            bodyController.CaptureWindow(), bodyController.Events?.Capture());
+            bodyController.CaptureWindow(), bodyController.Events?.Capture(),
+            bodyController.Collisions.Count > 0 ? bodyController.Collisions.ToArray() : null);
         return dto;
     }
 
@@ -164,6 +165,7 @@ public static class SaveGame
         };
         var bodyController = new BodyStateController(system, clock, controller, dto.MasterSeed);
         bodyController.RestoreGenerationInternal(dto.Generation);
+        bodyController.RestoreCollisions(dto.Collisions);
         bodyController.RestoreWindow(dto.NBodyWindow, dto.NextNBodyWindowId);
         // BEFORE the vessel loop below (Task 12 carry 3): a vessel's own
         // Register call re-predicts its debris band crossing against
@@ -479,7 +481,7 @@ public static class SaveGame
 
             fields.Add(new DebrisField(
                 fieldDto.Id, parent, fieldDto.Seed, particles,
-                fieldDto.MinRadius, fieldDto.MaxRadius, fieldDto.MaxInclination));
+                fieldDto.MinRadius, fieldDto.MaxRadius, fieldDto.MaxInclination) { Scattered = fieldDto.Scattered });
         }
 
         if (nextDebrisFieldId <= maxFieldId)
@@ -829,7 +831,8 @@ public static class SaveGame
         // doc comment for why max(saved field ids) + 1 would be unsound.
         int NextDebrisFieldId,
         int NextNBodyWindowId,
-        BodyStateController.WindowSnapshot? NBodyWindow, ScenarioEventController.Snapshot? Events);
+        BodyStateController.WindowSnapshot? NBodyWindow, ScenarioEventController.Snapshot? Events,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorldCollision[]? Collisions = null);
 
     private sealed record ClockDto(double FixedDeltaTime, double EpochSeconds, long TickCount);
 
@@ -972,7 +975,8 @@ public static class SaveGame
     /// memory is simpler and exact.</summary>
     private sealed record DebrisFieldDto(
         int Id, string Parent, ulong Seed, double MinRadius, double MaxRadius,
-        double MaxInclination, List<DebrisParticleDto> Particles)
+        double MaxInclination, List<DebrisParticleDto> Particles,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Scattered = false)
     {
         public static DebrisFieldDto From(DebrisField field)
         {
@@ -981,7 +985,7 @@ public static class SaveGame
                 particles.Add(DebrisParticleDto.From(particle));
             return new DebrisFieldDto(
                 field.Id, field.Parent.Name, field.Seed,
-                field.MinRadius, field.MaxRadius, field.MaxInclination, particles);
+                field.MinRadius, field.MaxRadius, field.MaxInclination, particles, field.Scattered);
         }
     }
 

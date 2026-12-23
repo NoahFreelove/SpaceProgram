@@ -21,7 +21,6 @@ public sealed record StoryText(string Title, IReadOnlyList<(string? Speaker, str
 public sealed partial class Campaign
 {
     private readonly List<DialogueLine> _lines = [];
-    private double _lastSpoke, _busyUntil;
 
     /// <summary>Lines spoken since the last call, in order.</summary>
     public IReadOnlyList<DialogueLine> TakeLines()
@@ -41,7 +40,7 @@ public sealed partial class Campaign
             if (d.Once && memory is not null) continue;
             if (radio && memory is not null && State.PlayedSeconds - memory.LastPlayed < d.Cooldown) continue;
             // Chatter never talks over anybody; remarks wait for a gap or are lost.
-            if (radio && d.Priority < 2 && State.PlayedSeconds < _busyUntil + (d.Priority == 0 ? 12 : 0)) continue;
+            if (radio && d.Priority < 2 && State.PlayedSeconds < State.BusyUntil + (d.Priority == 0 ? 12 : 0)) continue;
             if (d.When is { } when && !when.Holds(State, context)) continue;
             int count = memory?.Count ?? 0;
             if (count < fewest) { best = d; fewest = count; ties = 1; }
@@ -55,14 +54,14 @@ public sealed partial class Campaign
     {
         int count = State.Dialogue.GetValueOrDefault(d.Id)?.Count ?? 0; bool radio = State.Flight is not null;
         IEnumerable<SpokenLine> spoken = d.Exchange ?? [new(d.Speaker!, d.Say![count % d.Say!.Length])];
-        double delay = radio ? Math.Max(0, _busyUntil - State.PlayedSeconds) : 0;
+        double delay = radio ? Math.Max(0, State.BusyUntil - State.PlayedSeconds) : 0;
         foreach (var line in spoken)
         {
             var who = Content.Characters.GetValueOrDefault(line.Speaker); string text = Insert(line.Text);
             _lines.Add(new(d.Id, line.Speaker, who?.Name ?? line.Speaker, who?.Color ?? "#C8D0D8", text, delay, d.Priority, radio));
-            delay = ReadingSeconds(text); if (radio) _busyUntil = Math.Max(_busyUntil, State.PlayedSeconds) + delay;
+            delay = ReadingSeconds(text); if (radio) State.BusyUntil = Math.Max(State.BusyUntil, State.PlayedSeconds) + delay;
         }
-        State.Dialogue[d.Id] = new(count + 1, State.PlayedSeconds); _lastSpoke = State.PlayedSeconds;
+        State.Dialogue[d.Id] = new(count + 1, State.PlayedSeconds); State.LastSpoke = State.PlayedSeconds;
     }
 
     /// <summary>Fills <c>{statistic}</c>, <c>{flag.name}</c>, <c>{lost}</c>, <c>{vessel}</c>, <c>{days}</c>, <c>{until.date}</c> and, when one has just been

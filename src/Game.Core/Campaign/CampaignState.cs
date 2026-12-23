@@ -154,6 +154,9 @@ public sealed record CampaignState
     public double NextContractsAt { get; set; }
     /// <summary>Time spent flying at the controls, independent of warp. Paces dialogue.</summary>
     public double PlayedSeconds { get; set; }
+    /// <summary>When somebody last said something, and until when the radio is taken, in the same seconds. What is said next hangs on it, and so does the chance it is drawn with.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double LastSpoke { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double BusyUntil { get; set; }
     public SortedSet<string> Tech { get; init; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, ActiveMission> Active { get; init; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, CompletedMission> Completed { get; init; } = new(StringComparer.Ordinal);

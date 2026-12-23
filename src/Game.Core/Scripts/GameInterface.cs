@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Core;
 using Engine.Sim;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
 using Game.Craft;
@@ -29,8 +30,10 @@ public static class GameInterface
     {
         internal readonly FlightSession Session = session; internal readonly FlightTelemetry T = session.Telemetry; internal readonly ManeuverReadout? Burn = session.Maneuver; internal ScriptMachine Machine = null!;
         internal CelestialBody Body => Session.Vessel.Parent; internal CraftLoadout Craft => Session.Active.Loadout;
-        internal ScriptValue Text(string text) => Machine.Text(text);
+        internal ScriptValue Text(string text) => Machine.Text(Cut(text, 200));
     }
+    /// <summary>Names of craft and worlds come out of files, and a script has no room for just any of them.</summary>
+    internal static string Cut(string text, int most) => text.Length > most ? text[..most] : text;
     private sealed record Reading(string Name, string Unit, string Meaning, Func<Moment, ScriptValue> Read);
 
     private const string M = "m", S = "s", Speed = "m/s", Kg = "kg", N = "N", Degrees = "degrees", Share = "0 to 1", YesNo = "true or false", Word = "text", None = "";
@@ -244,15 +247,15 @@ public static class GameInterface
         Ship("steer", "steer(pitch, yaw, roll)", "Moves the stick and leaves it there, from -1 to 1 each. `ship.steer(0, 0, 0)` lets go of it.", (c, s) => { s.Computer.Stick = new(Math.Clamp(c.Number(0), -1, 1), Math.Clamp(c.Number(2, 0), -1, 1), Math.Clamp(c.Number(1), -1, 1)); return null; },
             ScriptParameter.Number("pitch"), ScriptParameter.Number("yaw"), ScriptParameter.Number("roll").Optional());
         Ship("stage", "stage()", "Fires the next stage.", (_, s) => s.Asked(s.Stage));
-        Ship("gear", "gear(down)", "Landing legs out, or in.", (c, s) => s.Active.GearDeployed == c.Boolean(0) && s.Active.Loadout.HasLandingGear ? null : s.Asked(s.ToggleGear), Yes("down"));
+        Ship("gear", "gear(down)", "Landing legs out, or in. Once a second at most.", (c, s) => s.Active.GearDeployed == c.Boolean(0) && s.Active.Loadout.HasLandingGear ? null : s.Computer.Moves(panels: false) ?? s.Asked(s.ToggleGear), Yes("down"));
         Ship("lights", "lights(on)", "The lamps on the outside.", (c, s) => s.Controls.Lights == c.Boolean(0) ? null : s.Asked(s.ToggleLights), Yes("on"));
         Ship("thrusters", "thrusters(on)", "The small ones that turn and shift the craft.", (c, s) => s.Controls.Rcs == c.Boolean(0) ? null : s.Asked(s.ToggleThrusters), Yes("on"));
-        Ship("panels", "panels(open)", "Solar panels that fold.", (c, s) => s.Asked(() => s.SetPanels(c.Boolean(0))), Yes("open"));
+        Ship("panels", "panels(open)", "Solar panels that fold. Once a second at most.", (c, s) => s.Asked(() => s.SetPanels(c.Boolean(0))), Yes("open"));
         Ship("parachutes", "parachutes()", "Lets go of all that are packed.", (_, s) => s.Asked(() => s.DeployParachutes()));
         Ship("plan", "plan(clock, prograde, normal, up)", "Plans a burn for a moment of `flight.clock`: m/s along the way, across it and away from the world.", (c, s) => s.PlanBurn(c.Number(0), new(c.Number(1), c.Number(2, 0), c.Number(3, 0))),
             ScriptParameter.Number("clock"), ScriptParameter.Number("prograde", -1e6, 1e6), ScriptParameter.Number("normal", -1e6, 1e6).Optional(), ScriptParameter.Number("up", -1e6, 1e6).Optional());
         Ship("clear_plan", "clear_plan()", "Forgets all planned burns.", (_, s) => { s.Plan.Clear(); return null; });
-        Ship("warp_to", "warp_to(clock)", "Lets time run faster until then, and slows down in time.", (c, s) => s.Asked(() => s.WarpTo(c.Number(0))), ScriptParameter.Number("clock"));
+        Ship("warp_to", "warp_to(clock)", "Lets time run faster until then, and slows down in time.", (c, s) => s.Computer.Warp(Script(c), c.Number(0)), ScriptParameter.Number("clock"));
         _commands.Add(new("ship.let_go", "ship.let_go()", ScriptRight.Fly, "Gives the controls back to the pilot, with the throttle and the nose as they are."));
         host.Function("ship.let_go", 20, c => { Allowed(c, ScriptRight.Fly, "ship.let_go"); Script(c).Computer.LetGo(Script(c)); });
 
@@ -260,17 +263,17 @@ public static class GameInterface
         void Story(string name, string call, ScriptRight right, string meaning, ScriptFunctionBody body, params ScriptParameter[] parameters)
         { _commands.Add(new(name, call, right, meaning)); host.Function(name, 60, c => { Allowed(c, right, name); body(c); }, parameters); }
         Story("say", "say(who, text)", ScriptRight.Speak, "Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds it takes, or false if there is far too much to say already.", c =>
-        { if (Script(c).Computer.Say(Script(c), c.Text(0).Trim(), c.Text(1).Trim()) is { } seconds) c.Return(seconds); else c.Return(false); }, ScriptParameter.Text("who", 60), ScriptParameter.Text("text", 400));
+        { if (Script(c).Computer.Say(Script(c), FoundMods.Printable(c.Text(0), 60), FoundMods.Printable(c.Text(1), 400)) is { } seconds) c.Return(seconds); else c.Return(false); }, ScriptParameter.Text("who", 60), ScriptParameter.Text("text", 400));
         Story("career.note", "career.note(name, value)", ScriptRight.Career, "Writes something down in the career: true, false, a number or a text. The flag is called `your-mod.name`, and missions, conversations and texts can wait for it. Gives false outside of a career.", c =>
         {
-            string name = c.Text(0); if (name.Length == 0 || name.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_' or '.'))) throw c.Fail("a note is called by letters, digits, '-', '_' and '.'");
+            string name = c.Text(0); if (name.Length == 0 || name.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_'))) throw c.Fail("a note is called by letters, digits, '-' and '_'");
             var value = c[1]; string? text = value.AsBoolean is { } yes ? yes ? "true" : "false" : value.AsWhole?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? value.AsNumber?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? value.AsText;
-            if (text is null || text.Length > 200) throw c.Fail("a note is true, false, a number or a short text");
+            if (text is null || text.Length > 200 || value.AsNumber is { } number && !double.IsFinite(number) || !text.All(FoundMods.IsPrintable)) throw c.Fail("a note is true, false, an ordinary number or a short text in one line");
             c.Return(Script(c).Computer.Career?.Note(Script(c).Program.Pack!, name, text) ?? false);
         }, ScriptParameter.Text("name", 60), ScriptParameter.Any("value"));
         _commands.Add(new("career.flag", "career.flag(name)", null, "Reads any flag of the career as a text, those of the game included. Nil if it is not there."));
         host.Function("career.flag", 30, c => { if (Script(c).Computer.Career?.Flag(c.Text(0)) is { } flag) c.Return(flag); else c.Return(ScriptValue.Nil); }, ScriptParameter.Text("name", 100));
-        Story("world.tell", "world.tell(flag)", ScriptRight.Events, "Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if none are installed in this world.", c => c.Return(Script(c).Computer.Session.Tell(c.Text(0))), ScriptParameter.Text("flag", 100));
+        Story("world.tell", "world.tell(flag)", ScriptRight.Events, "Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if nothing in this world waits for it.", c => c.Return(Script(c).Computer.Session.Tell(c.Text(0))), ScriptParameter.Text("flag", 100));
         return host;
     }
 

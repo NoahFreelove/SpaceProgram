@@ -3823,15 +3823,71 @@ Light only: nothing here is read by the simulation, and every length stays a dou
 - **The camera of a map that is pulled out stops at 1e15 m.** Squares of larger lengths approach what a float can hold (3.4e38). Beyond, the suns shrink by the same
   factor as the distance would grow, which is the same picture, and the way that is left goes to the galaxies as light years (`SceneView.Pulled`).
   Orbits, craft and paths are not drawn beyond 3e13 m, where the largest system there is would be a few pixels.
-- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 1.45 times apart from
-  5e16 to 4e20 m: within 12 % while one gives way to the other, up to 30 % brighter a frame on the way out of the disc, where the bright middle comes into view, and falling with the
-  area of the galaxy once all of it is in the picture. The curve has no step.
+- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 2.3 times
+  apart from 5e16 to 9e19 m: .0297, .0276, .0262, .0251, .0229, .0200, .0214, .0378, .0680, .0757. It falls gently while one leaves the disc and rises where the bright middle comes into view. No step.
 - **`sol` keeps its sky.** Its painted galaxy and its 16,000 stars are the same numbers as before, in the same order (`TheNightOverTerraIsTheOneItAlwaysWas`); the Kitchen is one star more.
   `SkyPlace.Usual` is chosen so that the middle of the Milky Way lies where that painting has it.
 - **Cost.** GPU per frame at the median, before and after, back to back at full speed: launch 4.03 and 4.03 ms, luna-low 1.75 and 1.74, terra-low 4.11 and 4.13. The map among the galaxies 1.1, at the
   95th of a hundred 3.0; close to a sun 0.5.
 
-## §90 — At rest on something that is not the ground (2026-12-23)
+## §90 — What an impact does to craft (2026-12-23)
+
+`BlastPhysics` holds the physics and `FlightSession.Blast` deals it out; both the rules and the picture use the same arrival times.
+
+- **Source.** Collins, Melosh and Marcus, "Earth Impact Effects Program", Meteoritics and Planetary Science 40 (2005) 817, checked against the paper:
+  heat (34, 35) with a luminous part of 3e-3 and a fireball at 3000 K; magnitude and its loss with distance (40, 41); depth of the thrown rock (47); pressure
+  of the front (54, 57) with p_x = 75 kPa at r_x = 290 m for a kiloton. What an intensity means in ground speed: Wald and others, Earthquake Spectra 15 (1999) 557.
+- **Thinner air** is not in that paper. Sachs's scaling is used: the pressure goes with that of the air, distances with the cube root of energy over pressure. No air, no front.
+- **Energy** comes from the crater, with the quarter-power law that dug it turned round, so a crater from a file and one from a rock weigh the same.
+- **What breaks.** There is one damage model. A front of 7 kPa counts as a knock of 1 m/s, so that a tank gives way at 35 kPa; the paper's table puts the collapse of buildings at 23 to 43 kPa.
+  Heat goes into the same skin temperatures as in the air, stones break the part they hit by its impact rating, and rock deeper than 10 cm buries.
+- **Chance.** Which part a stone hits is drawn from the master seed, the tick of the impact and the name of the craft. Nothing is drawn from a clock or a shared stream, so a save in the middle gives the same hits.
+- **Where it ends**, for the 800 m crater of First Light and a lander of 20 parts: on Terra nothing is left within 8 km, parts break to 10 km, beyond 12 km it is a fright. On Rust stones reach 25 km, on Luna 12 km.
+  At the Cape, 56 km from that crater, the front has 2.4 kPa and breaks nothing.
+
+## §91 — Two worlds that touch (2026-12-23)
+
+`GiantImpact` says who keeps what, `BodyStateController.Collisions` turns that into bodies and pieces, `CollisionCourse` finds the push that brings two worlds together.
+
+- **Sources**, each checked against the paper. Leinhardt and Stewart, ApJ 745 (2012) 79: size of the largest rest (5, 44), share of the smaller world that takes part (11, 12), corrections for angle and
+  ratio of masses (15, 23), strength against gravity (28) with c* = 1.9 and mu-bar = 0.36 for planets, the graze seen from the smaller world (46 to 52), merging speed (53).
+  Genda, Kokubo and Ida, ApJ 744 (2012) 137, equation 16: the speed above which a graze goes on. Canup, Icarus 196 (2008) 518: mass of the disk, good to a factor of two.
+  Lock and others, JGR Planets 123 (2018) 910, section 2.3: a molten world shines at about 2300 K.
+- **A printing error.** The preprint of Genda gives its measure of unequal masses to the first power. That contradicts the speeds in the same paper: for a ratio of 1:2 at 30 degrees they measured 1.43 escape speeds,
+  the formula as printed says 1.54, with the square 1.43. The square is used, and `GiantImpactTests` holds it to their numbers.
+- **Against Leinhardt's Table 1** the share that takes part agrees to rounding, the energy that scatters half within a factor of 1 to 3, worst for small bodies at a flat angle. That is the spread the paper gives itself.
+- **Density.** Worlds here are ten times as dense as real ones. The laws use density only through a reference radius, so that is taken at a real density. Ratios of mass and radius and the speed in escape speeds decide, and a collision looks as it would at full size.
+- **Conserved.** Mass, centre of mass and momentum of the two worlds and all pieces, on the very tick: mass to 4e-15, centre to 3e-9 of the distance at contact, momentum to 3e-12 of the speed. Limits in the tests are 1e-13 and 1e-6 or tighter.
+  Pieces are drawn in opposite pairs for this. **Energy** can only be lost: what is missing afterwards is the heat, and is never below zero. **Angular momentum is not conserved exactly**: it goes into spin and ring,
+  but no world may spin faster than half the speed at which its equator would lift, and what is above that is dropped.
+- **Pieces.** At most 640 unless an event asks for another number, never more than the engine's 2048. A piece stands for a cloud of rocks and is drawn no wider than 0.4 % of the larger world. Pieces that go round a star are marked
+  as scattered: they do not hold passing craft to 100x, as a ring does, because hundreds of them over ten thousand million metres are nothing to fly round.
+- **New ground.** If the heat would melt more than 100 m of rock (1.5 MJ/kg) all over, nothing of the old surface is left: other terrain, no sea, no named places. The air stays, which is kind. Otherwise there is a basin, no deeper than 3 % of the radius.
+- **Cooling.** A crust of 20 m that radiates: T = 2300 K (1 + t/τ)^(-1/3), τ = 3.5e4 s. 1500 K after four days of Terra, a dull red 1000 K after eighteen, dark after eight weeks. Rock really does it over ages, under a lid; days is what one can stay for.
+- **Aiming.** A moon onto its planet is solved in closed form. Two moons start from Lambert's problem and are then rehearsed eight times in the n-body solver, correcting where they pass each other. The angle comes out within 0.01 of the sine asked for, the time within 1 %.
+- **When.** Contact ends the step of the window on its own tick, at any warp. `NextCollision` runs a copy of the solver ahead, 20,000 s a tick and up to a month, and is therefore right to the tick as well; the clock returns to 1x ninety seconds before.
+- **After a graze** the two stay in a window until they have parted, and so does a world that is left on a way into its planet. While a window has a body, the orbit written down with it is the one before the collision, since the format holds no other; the window knows the truth.
+- **Panels.** The distance at which a solar panel gives its rated power was read from the home world's present orbit, which a collision changes. It now comes from the system file.
+
+## §92 — Three new systems, their skies and finer shores (2026-12-23)
+
+Light only, except for the ground recipes, which are data of the new worlds. Nothing of `sol` changed: its heights are held to the bit by `Heights_match_recorded_bits`.
+
+- **Shorelines come from a map, not from the mesh.** A tile has 32 cells a side and its maps two texels for each. The waterline was where the flat triangles met the sea, so coasts were made of straight
+  pieces five to ten pixels long on every world. A tile now carries its height above the sea in 16 bits, as a share of a range of one and a half texels (8 to 4,000 m), which resolves
+  0.2 mm to 12 cm. Outside that range only the sign is used and the height of the mesh counts. It is a picture: craft, water and landing ask the simulation for the height, as before.
+- **A tile reads only itself.** With several samples a pixel, the middle of a pixel on the rim can lie outside the tile, where the shared sheet holds another one. The position is clamped. That took away the dotted
+  seams that could be seen on slopes, and with it a few pixels in the pictures of `sol` (mean difference 0.02 of 255 or less).
+- **Giants and rings are averaged over a pixel.** The winds stretch the noise of a giant so far that a pixel could cover seven of its texels, and the gaps of a ring are finer than that. Both flickered as rows of dots when seen from a moon.
+  The step of the noise and of the ring's profile now follows the reach of a pixel; from close by it is the sharpest one, as before.
+- **Stars follow the light of the painted sky.** 96 × 192 patches of equal area are summed up once, and each star looks up its patch in the sum. Trying and rejecting took 320 ms near the middle of a galaxy; this takes 35 to 51 ms with
+  the painting, spread over several frames in the start list. The last four skies are kept. The stars over `sol` are still the old ones, in the old order.
+- **The night sky lights the ground** by its mean brightness over that of the usual sky (.063), limited to 0.3 to 40 times. Near the middle of the galaxy that is about 12 times, above its rim 0.8.
+- **Red suns.** The colour of a sun's light is the ratio of two black bodies to a power: .75 down to 4,200 K as before, rising to 1.6 at 3,100 K. Seen through air the disc has a radiance of at least 15,
+  or it would be darker than the sky before it. While it is up and in the picture, exposure is held to 0.15 of its limit in space, because a bright red turns yellow on a screen.
+- **The new worlds stay where they are.** `FarSystemsTests` run all three systems through the n-body solver for twenty turns of the outermost world, and hold the locked moons and Teatime to their sun or planet for 3e9 s.
+
+## §93 — At rest on something that is not the ground (2026-12-23)
 
 - **A craft that lies on another one is LANDED where it is**, not set down on the terrain below it (`SimulationModeController.SettleOn`). Its place is body-fixed like
   any other landed one, so it is the same number after any warp. It falls again, in PHYSICS, on the tick on which something it lies on takes off, is removed, is turned, or moves by

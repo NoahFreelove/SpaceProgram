@@ -81,13 +81,13 @@ public sealed partial class SimulationModeController
     }
 
     internal WindowHandoff PlanWindowHandoff(Vessel vessel, CelestialBody parent, OrbitalState parentRoot,
-        double? gravitationalParameter = null)
+        double? gravitationalParameter = null, Vec3d boost = default)
     {
         RequireRegistered(vessel);
         if (vessel.Mode == VesselMode.Landed)
             throw new InvalidOperationException("Landed vessels remain attached; destroyed parents use orphaning.");
         OrbitalState root = AbsoluteState(vessel, _clock.CurrentSeconds);
-        var relative = new OrbitalState(root.Position - parentRoot.Position, root.Velocity - parentRoot.Velocity);
+        var relative = new OrbitalState(root.Position - parentRoot.Position, root.Velocity + boost - parentRoot.Velocity);
         if (!double.IsFinite(relative.Position.LengthSquared) || relative.Position.LengthSquared == 0 ||
             !double.IsFinite(relative.Velocity.LengthSquared))
             throw new InvalidOperationException("nbody-invalid-vessel-handoff: no finite relative state.");

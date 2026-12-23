@@ -53,6 +53,7 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
         if (history.RootCause is not { } t) return (null, null);
         string end = history.Troubles.LastOrDefault(x => x.Kind == FlightEventKind.Destroyed) is { Impact: true }
         crash && !ReferenceEquals(crash, t) ? $" What was left hit the ground at {crash.Speed:N0} m/s." : "";
+        if (t.Kind == FlightEventKind.Blast) return ($"{t.Message}.", "Be far away when it falls, or behind a hill, or off the ground and well up.");
         var (cause, advice) = t.Kind == FlightEventKind.StructuralFailure || t is { Kind: FlightEventKind.Destroyed, Impact: false } && !Burned(t) ? Broke(t)
             : t.Impact ? Hit(t, history) : Burned(t) ? Burnt(t) : Other(t);
         return (cause + end, advice);
