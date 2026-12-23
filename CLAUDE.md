@@ -307,4 +307,23 @@ gameplay and story, explicitly **not** following the planning framework above.
   green, small conventional commits.
 - Embedded scripting and mod-supplied assemblies stay out until Noah decides:
   running third-party code on players' machines is a trust decision, not a polish
-  one. Mods are data.
+  one. Mods are data. *(Decided the same day, see below.)*
+
+## Amendment 2026-12-22 — Mods: decisions by Noah
+
+Asked about the seven decisions in `docs/PROPOSAL-SAFE-MODS.md`, Noah answered
+"Yes and real scripting". That means:
+
+- **Real scripting is wanted.** It is no longer waiting for proof that mods need
+  it. It has to run in a sandbox that a mod cannot leave, with counted work and
+  deterministic results; the WebAssembly design in the proposal is the starting
+  point. A new package still needs its reason in the commit that adds it.
+- Mod-supplied C#, as source or compiled, is ruled out for good.
+- Author-written formulas are allowed in data as long as they cannot loop. This
+  replaces "author-written expressions remain permanently OUT" of 2026-08-02.
+- A mod may change a career for good, after an automatic copy of the save.
+- The game never downloads or updates mods. Fonts come from the base game only.
+- Noah answers security reports. The address is still to be chosen; publish none
+  until then.
+
+The project is under the MIT licence (`LICENSE`).

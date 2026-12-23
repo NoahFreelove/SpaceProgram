@@ -4,6 +4,10 @@ Written 2026-12-22 against commit `e34d82b`. Research only; no game code was cha
 Claims about the outside world carry a link and the source's date. [Appendix D](#appendix-d-what-could-not-be-verified)
 lists what could not be checked.
 
+**Decided 2026-12-22.** Noah said yes to all seven decisions below, "and real scripting": step 4 is wanted for its own sake and does
+not wait for the conditions under "What would change my mind". Its sandbox, limits and tests stand as written. Mods can no longer
+replace fonts (finding F1). Still open: the address for security reports.
+
 ## Summary
 
 **Recommendation.** Keep mods as data, and make data able to do more. Do not run mod authors' C#, in any

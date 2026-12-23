@@ -138,5 +138,5 @@ dotnet run --project src/Game.Client -c Release -- --capture ascent /tmp/ascent.
 
 ## Licence
 
-None has been chosen yet. The libraries and the typeface that come with the game have
-their own licences, listed in [packaging/licenses](packaging/licenses/README.txt).
+[MIT](LICENSE), for the code and for everything under `content/core` except the typeface. The
+libraries and the typeface that come with the game have their own licences, listed in [packaging/licenses](packaging/licenses/README.txt).
