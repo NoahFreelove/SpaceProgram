@@ -123,8 +123,8 @@ internal sealed partial class FlightHud
             canvas.Triangle(tip, tip + d * 10 + side, tip + d * 10 - side, Theme.Color(Theme.Guide));
         }
         Kit.Gauge(canvas, center, radius, Rad(180 - from), Rad(180 - to), g / 10, color, 7, 4);
-        canvas.Text(Fonts.Strong, center + Polar(120) * (radius + 6), $"{t.Throttle * 100:0}%", Theme.Color(Theme.Text), new(.5f, .5f));
-        canvas.Text(Fonts.Strong, center + Polar(60) * (radius + 6), $"{g:0.0}g", Theme.Color(g > 4.5 ? color : Theme.Text), new(.5f, .5f));
+        canvas.TextOver(Fonts.Strong, center + Polar(120) * (radius + 6), $"{t.Throttle * 100:0}%", Theme.Color(Theme.Text), new(.5f, .5f));
+        canvas.TextOver(Fonts.Strong, center + Polar(60) * (radius + 6), $"{g:0.0}g", Theme.Color(g > 4.5 ? color : Theme.Text), new(.5f, .5f));
     }
 
     private void DrawModes(Canvas canvas, FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 center, float radius)

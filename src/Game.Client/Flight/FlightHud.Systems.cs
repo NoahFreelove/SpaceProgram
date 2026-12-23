@@ -17,7 +17,7 @@ internal sealed partial class FlightHud
 
     private readonly record struct StoreRow(string Label, string Value, double Fraction, Vector4 Color, string? Tip = null, bool Sun = false, float Light = 0, bool Matters = false);
     private readonly record struct SystemLamp(string Label, LampState State, string Tip, bool Matters = false);
-    private readonly List<StoreRow> _stores = []; private readonly List<SystemLamp> _lamps = [];
+    private readonly List<StoreRow> _stores = []; private readonly List<SystemLamp> _lamps = []; private (object? Craft, bool Once) _linked;
 
     /// <summary>Returns the bottom edge.</summary>
     private float DrawSystems(FlightTelemetry t)
@@ -107,7 +107,11 @@ internal sealed partial class FlightHud
             : new("Probe", LampState.On, "A probe core flies it, as long as there is power."));
         bool antenna = false; foreach (var p in loadout.Parts) antenna |= p.Definition.Antenna is not null;
         if (antenna || !crew)
+        {
+            // A craft that has never had a link does not miss it. One that has lost it wants to know.
+            if (_linked.Craft != session.Active) _linked = (session.Active, false); if (t.Connected) _linked.Once = true;
             _lamps.Add(t.Connected ? new("Link", LampState.On, "An antenna reaches home.")
-                : new("No link", LampState.Off, "No antenna aboard reaches home from here.", !crew));
+                : new("No link", _linked.Once && !crew ? LampState.Caution : LampState.Off, "No antenna aboard reaches home from here.", _linked.Once && !crew));
+        }
     }
 }

@@ -134,6 +134,16 @@ public sealed class InstrumentsTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>The first rockets have no antenna. "No link" stood in the corner through every one of their flights.</summary>
+    [Fact]
+    public void WhatACraftHasNeverHadIsNotMissed()
+    {
+        foreach (bool all in new[] { false, true })
+        {
+            using var probe = new ScreenProbe(); using var screen = new FlightScreen(probe.Services, Stock("firefly", LaunchKind.Orbit)); screen.Hud.Panels.Everything = all; probe.Frame(screen, 40); Assert.Equal(all, probe.Said.Contains("No link"));
+        }
+    }
+
     /// <summary>Nobody has to go looking for a flat battery.</summary>
     [Fact]
     public void WhatRunsOutComesForwardByItself()
