@@ -26,10 +26,10 @@ public sealed partial class SceneRenderer
     /// <summary>Places the maps on the ground below the camera and queues the stones for those that are out of date.</summary>
     private void PlanStoneShadows(BodyFrame host, double scale)
     {
-        var planet = host.Instance; if (_stoneMaps is null || host.Look.Boulders <= 0 || host.Altitude > StoneReach[1] * 2 || !Has(LandscapeFeatures.TerrainShadows)) return;
+        var planet = host.Instance; if (_stoneMaps is null || host.Look.Boulders <= 0 || !Has(LandscapeFeatures.TerrainShadows)) return;
         var toBody = planet.Orientation.Conjugate(); Vec3d eye = toBody.Rotate(_view.Camera.WorldPosition - planet.Position), up = eye.Normalized(), sun = toBody.Rotate((_view.SunPosition - _view.Camera.WorldPosition).Normalized()); double height = Vec3d.Dot(sun, up); if (height < .02) return;
         if (_stoneBody != planet.Name) { _stoneBody = planet.Name; Array.Clear(_stones); }
-        double ground = planet.Radius + host.Shape.Ground!.Sample(up, 0).Height, above = Math.Max(0, eye.Length - ground); Vec3d below = up * ground; long clearing = _view.Clearing.Radius > 0 ? (long)Math.Round((_view.Clearing.Position - planet.Position).Length * 4) : 0; _stonesShown = true;
+        double ground = planet.Radius + host.Shape.Ground!.Sample(up, 0).Height; if (eye.Length - ground > StoneReach[1] * 2) return; Vec3d below = up * ground; long clearing = _view.Clearing.Radius > 0 ? (long)Math.Round((_view.Clearing.Position - planet.Position).Length * 4) : 0; _stonesShown = true;
         for (int i = 0; i < _stones.Length; i++)
         {
             ref var map = ref _stones[i]; double reach = StoneReach[i]; bool far = i > 0; long stones = clearing; int first = _batches.Count;
