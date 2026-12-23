@@ -68,7 +68,7 @@ public static class StartPlan
     {
         if (body.Rotation is not { } spin || FlightStart.IsStar(body)) return 0;
         if (hour == StartHour.Daylight && SunHeight(body, direction, 0) >= 12) return 0;
-        var planet = body; while (planet.Parent is { Parent: not null } p) planet = p;
+        var planet = body; while (!FlightStart.IsStar(planet.Parent!)) planet = planet.Parent!;
         // A day as the sun counts it, which goes round once a year more or less often than the stars do.
         double turns = 1 / spin.SiderealPeriodSeconds - (planet.Orbit is { IsHyperbolic: false } o ? 1 / o.Period : 0), day = Math.Min(Math.Abs(1 / turns), 4 * Math.Abs(spin.SiderealPeriodSeconds));
         const int steps = 288; double best = 0, found = double.NegativeInfinity, before = SunHeight(body, direction, -day / steps);

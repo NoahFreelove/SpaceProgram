@@ -797,6 +797,10 @@ A star system is a tree of bodies and a list of launch sites. The game plays `so
 }
 ```
 
+The sandbox offers every world of every system by itself: the picture, the figures and the good ground are worked out from this
+file. The sentence beside the picture is the `description` in `planets/`, and the names on the globe are those in `places/`. A world
+with a plain among its places starts there. Where there is no launch site, a small pad is put up for the flight.
+
 To add to `sol` rather than replace it, use `$append` as shown under
 [Load order and overriding](#load-order-and-overriding). A new system is only read when a career
 begins; to give an existing career a new body, let an event bring it, as `examples/mods/second-moon`
@@ -1011,6 +1015,8 @@ Never write the name of a key into a text. An action in braces, such as `{Stage}
 own key, or the button while a gamepad is in use. What is done with the pointer has names as well: `{Click}`, `{pull}`,
 `{Look}`, `{zoom}`, `{Twice}`, `{Hold}` and `{notch}`, with a small or a capital letter as the sentence needs it. The same
 works in the briefings and hints of missions.
+
+`[TurnHeight]` becomes the height at which to lean over on the world the craft stands on, since a sandbox flight can begin on any.
 
 ```json
 // hints/guide.json

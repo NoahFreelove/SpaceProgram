@@ -70,6 +70,15 @@ and swing-bys (the transfer planner would have to become somebody else's game).
 rate nor a save on the way changes them. Nothing about them is saved but the names and the passes. `Detours` finds the way
 with two Lambert arcs, on another thread, once per course.
 
+## The sandbox: any world, any way
+
+Every world of every system can be started from: in orbit, coming down, on the ground, or on a pad. Stars and gas giants offer an orbit
+only. `StartChoice` is the screen without the drawing, `StartPlan` settles the choice, and `FlightSession.Begin` flies it. What is
+offered follows from the world itself, so a mod's world needs nothing extra. On worlds without a launch site a small pad
+comes in crates. The radio is
+heard at the home world and at the world the flight began on, whichever is nearer. Steering needs no radio, only a crew or a
+charged battery. Unusual events are off unless chosen.
+
 ## Where it stands
 
 The career can be played from the first morning to the epilogue on all three endings, by a program so far:

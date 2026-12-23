@@ -17,13 +17,13 @@ internal static partial class CaptureScenes
     {
         StartScreen Choosing(GameServices s, FlightStart last, string craft = "lunar-ferry", bool own = true)
         {
-            s.Settings.LastStart = last; var design = PartCatalog.StockCrafts(s.Content).First(d => d.Id == craft); return new(s, new(s.Parts.Build(design), design.Name, () => { }, own ? "Back to the hangar" : "Back to the title", (_, _) => { }, own ? null : _ => { }));
+            s.Settings.LastStart = last; var design = craft == "ferry" ? Ferry(s) : PartCatalog.StockCrafts(s.Content).First(d => d.Id == craft); return new(s, new(s.Parts.Build(design), design.Name, () => { }, own ? "Back to the hangar" : "Back to the title", (_, _) => { }, own ? null : _ => { }));
         }
         FlightStart On(GameServices s, string body, StartWay way) => new(StartPlan.Home(s.Content).Id, body, way);
         CaptureScene Page(string name, string body, StartWay way, Action<GameServices, StartScreen>? then = null, string craft = "lunar-ferry") =>
             new("start-" + name, s => { var screen = Choosing(s, On(s, body, way), craft); then?.Invoke(s, screen); return screen; });
         yield return Page("terra", "Terra", StartWay.Pad); yield return Page("luna", "Luna", StartWay.Ground); yield return Page("rust", "Rust", StartWay.Orbit); yield return Page("goliath", "Goliath", StartWay.Orbit); yield return Page("sun", "Sun", StartWay.Orbit);
-        yield return Page("veil", "Veil", StartWay.Descent); yield return Page("pebble", "Pebble", StartWay.Ground); yield return Page("weak", "Veil", StartWay.Pad, craft: "gnat"); yield return Page("short", "Terra", StartWay.Pad, craft: "firefly");
+        yield return Page("veil", "Veil", StartWay.Descent); yield return Page("pebble", "Pebble", StartWay.Ground); yield return Page("weak", "Veil", StartWay.Pad, craft: "ferry"); yield return Page("short", "Terra", StartWay.Pad, craft: "firefly");
         yield return Page("spot", "Rust", StartWay.Ground, (_, screen) => screen.Open(StartWay.Ground));
         yield return Page("spot-sea", "Terra", StartWay.Ground, (_, screen) => { screen.Choice.PointAt(20, -150); screen.Open(StartWay.Ground); });
         yield return Page("spot-pad", "Luna", StartWay.Pad, (_, screen) => screen.Open(StartWay.Pad));

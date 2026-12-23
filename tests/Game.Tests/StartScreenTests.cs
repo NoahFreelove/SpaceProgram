@@ -95,6 +95,23 @@ public sealed class StartScreenTests(ITestOutputHelper output)
         Assert.Equal(!lifts, verdict is { Bad: true }); Assert.Null(choice.Verdict(StartWay.Orbit));
     }
 
+    /// <summary>The warning is worked out on paper, so it is held against what happens when the engines are lit.</summary>
+    [Theory, InlineData("Veil"), InlineData("Terra"), InlineData("Murk"), InlineData("Rust"), InlineData("Luna")]
+    public void TheWarningIsTrue(string body)
+    {
+        var wrong = new List<string>();
+        // Every ready-made craft can leave every one of these, so a piece of one that cannot comes along.
+        foreach (var (name, make) in PartCatalog.StockCrafts(TestWorld.Content).Select(d => (d.Id, (Func<CraftLoadout>)(() => Craft(d.Id)))).Append(("lander", () => FlightStartTests.Lander(true))))
+        {
+            var choice = new StartChoice(TestWorld.Content, make(), null); Choose(choice, body); var verdict = choice.Verdict(StartWay.Pad);
+            var s = FlightSession.Begin(TestWorld.Content, choice.System.Definition, make(), new(choice.System.Definition.Id, body, StartWay.Pad)).Session; double before = s.Telemetry.AltitudeTerrain, top = before; s.Controls.Throttle = 1;
+            // Some hold their engines for a second press.
+            for (int i = 0; i < 1000; i++) { if (i is 0 or 100 && s.Telemetry.ThrustNewtons <= 0) s.Stage(); s.Tick(); top = Math.Max(top, s.Telemetry.AltitudeTerrain); }
+            bool rose = top > before + 20; output.WriteLine($"{name,-14} rose {top - before,8:N1} m   {verdict?.Text ?? "fine"}"); if (rose == verdict is { Bad: true }) wrong.Add(name);
+        }
+        Assert.Empty(wrong);
+    }
+
     [Fact]
     public void LegsAboveOtherStagesAreMentionedOnTheWayDown()
     {
