@@ -157,7 +157,7 @@ void main() {
 #ifndef LOW
     // Marks a dozen pixels wide as well, where the ground is seen from above. Near the horizon the same marks are long thin dashes.
     float downward = smoothstep(0.12, 0.45, min(a, b) / max(max(a, b), 1e-6)); Lie broader = lie; broader.fine *= 12.0;
-    if (downward > 0.0) { Grain wide = grain(broader, SOIL, 3.2, 10.0, 2, 1); soil.slope += wide.slope * downward * 0.8; soil.value += (wide.height - 0.5) * 3.0 * downward; soil.patchy = mix(soil.patchy, wide.mark, 0.5 * downward); soil.broad = ((wide.height - 0.5) * 2.2 + (wide.mark - 0.49) * 0.5) * downward; }
+    if (downward > 0.0) { Grain wide = grain(broader, SOIL, 3.2, 10.0, 2, 0); soil.slope += wide.slope * downward * 0.8; soil.value += (wide.height - 0.5) * 3.0 * downward; soil.patchy = mix(soil.patchy, wide.mark, 0.5 * downward); soil.broad = ((wide.height - 0.5) * 2.2 + (wide.mark - 0.49) * 0.5) * downward; }
 #endif
     if (uCover.x > 0.0) { soil.value += 0.5; soil.patchy = saturate(soil.patchy + 0.25); }   // the climate's thresholds count on it
     // Ragged shorelines, scaled to what a pixel can show.
@@ -217,17 +217,9 @@ void main() {
             float vary = 0.28; albedo *= clamp(1.0 + vary * (soil.patchy * 0.55 - 0.28 + soil.value * 0.35 + n3.w * 0.22 + n2.w * 0.18), 0.25, 1.5);
             albedo = mix(albedo, albedo * vec3(1.10, 0.98, 0.86), vary * saturate(soil.value * 1.2 + n3.w));
         } else { albedo *= clamp(1.0 + 0.16 * (soil.patchy - 0.5) + 0.10 * soil.value + 0.14 * n3.w + 0.14 * n2.w, 0.4, 1.6); albedo = mix(albedo, albedo * vec3(1.12, 1.0, 0.86), 0.4 * saturate(0.5 + soil.broad + n3.w)); }
-        float drift = 0.0; if (uPatchy > 0) { float wide = 1.0 - smoothstep(0.6, 3.0, footprint); drift = mix(0.5, sheets(lie, SOIL, 210.0, 3).mark * 0.62 + sheets(lie, SOIL, 47.0, 1).mark * 0.38, wide); }
-        for (int i = 0; i < min(uPatternCount, PATTERNS); i++) {
-            float here = shareOf(int(uPattern[i].w), land) * (1.0 - 0.6 * land.snow * float(int(uPattern[i].w) != 8)), bare = uPatternExtra[i].w; if (bare > 0.0) here *= smoothstep(-0.07, 0.07, drift - 0.26 - 0.48 * bare); if (here < 0.02) continue;
-            Grain s = grain(lie, int(uPattern[i].x), uPattern[i].y, uPatternExtra[i].y, i + 1, 0); bumps = mix(bumps, bumps * 0.6, here) + s.slope * uPattern[i].z * here; float high = s.height - 0.5; dents += high * here;
-            albedo *= max(0.2, 1.0 + 2.0 * high * uPatternExtra[i].x * here); albedo = mix(albedo, uPatternPaint[i].rgb, saturate(s.mark * uPatternPaint[i].w * here)); shine += s.mark * uPatternExtra[i].z * here;
-        }
-        n = normalize(n + d * clamp(land.ledge, -0.45, 0.45));
-        n = bend(n, bumps, hasAir() ? mix(0.4, 1.0, smoothstep(0.0, 0.40, sunCos)) : 1.0);
-        vec3 emission = vec3(0.0);
+        // Long cracks: where warped noise crosses its mean, sampled without its grit, which would cross everywhere.
+        vec3 emission = vec3(0.0); float hot = 0.0, near = 0.0, seam = 0.0;
         if (uFeatures.y > 0.0) {
-            // Long cracks: where warped noise crosses its mean, sampled without its grit, which would cross everywhere.
             vec3 q = d + 0.010 * textureLod(uGroundNoise, d * 1.1 + uSeedOffset, 3.0).xyz + 0.0012 * textureLod(uGroundNoise, d * 5.3 + uSeedOffset, 2.5).xyz; float crack = 0.0, warm = 0.0, scale = 0.21, mean = textureLod(uGroundNoise, vec3(0.5), 7.0).w;
             for (int i = 0; i < 4; i++) {
                 vec4 s = textureLod(uGroundNoise, (i % 2 == 0 ? q.zxy : q.yzx) * scale + uSeedOffset, 3.5); float steep = max(0.4, length(s.xyz - d * dot(s.xyz, d))) * scale, far = abs(s.w - mean) / steep;   // roughly radians to the crossing
@@ -236,14 +228,28 @@ void main() {
             if (uFeatures.w == 4.0) {
                 // Molten rock breaks through on the plains and in the summit craters, not on old high ground.
                 float molten = uTerrain.w > 0.0 ? smoothstep(0.05, 0.42, n1.w + n2.w * 0.35) : max(smoothstep(0.35, 0.95, g.rock.y) * 0.9, smoothstep(0.70, 1.0, g.rock.w) * 0.5);
-                float pool = smoothstep(0.93, 1.0, g.rock.w) * smoothstep(0.05, 0.40, n2.w + 0.4 * n3.w), hot = saturate(crack * molten + pool) * uFeatures.y, near = saturate(max(warm * molten, pool)) * uFeatures.y;
+                float pool = smoothstep(0.93, 1.0, g.rock.w) * smoothstep(0.05, 0.40, n2.w + 0.4 * n3.w); hot = saturate(crack * molten + pool) * uFeatures.y; near = saturate(max(warm * molten, pool)) * uFeatures.y;
                 // A crust has formed on it, black where it is thick. The heat shows in the seams, and from far away as a dull red.
-                if (near > 0.01) {
-                    Grain crust = grain(lie, CRUST, 22.0, 12.0, 3, 0); float seam = crust.mark * crust.mark;
-                    albedo = mix(albedo, uCliff * 0.45, near * 0.9); emission = uGlow * (hot * hot * (0.012 + 0.030 * soil.patchy + 0.9 * seam) + near * near * (0.08 * seam + 0.5 * min(shine, 1.0)));
-                }
+                if (near > 0.01) { Grain crust = grain(lie, CRUST, 22.0, 12.0, 3, 0); seam = crust.mark * crust.mark; bumps += crust.slope * near; }
             } else albedo = mix(albedo, uCliff, crack * 0.85 * uFeatures.y * (uCrack.w > 0.0 ? 0.35 : 1.0));
         }
+        float drift = 0.5, clear = 1.0 - smoothstep(0.45, 0.75, near);   // nothing of the old ground shows through a crust
+        if (uPatchy > 0 && footprint < 3.0 && clear > 0.0) {
+#ifdef LOW
+            float patches = sheets(lie, SOIL, 110.0, 3).mark;
+#else
+            float patches = sheets(lie, SOIL, 210.0, 3).mark * 0.62 + sheets(lie, SOIL, 47.0, 1).mark * 0.38;
+#endif
+            drift = mix(patches, 0.5, smoothstep(0.6, 3.0, footprint));
+        }
+        for (int i = 0; i < min(uPatternCount, PATTERNS); i++) {
+            float here = shareOf(int(uPattern[i].w), land) * (1.0 - 0.6 * land.snow * float(int(uPattern[i].w) != 8)) * clear, bare = uPatternExtra[i].w; if (bare > 0.0) here *= smoothstep(-0.07, 0.07, drift - 0.26 - 0.48 * bare); if (here < 0.02) continue;
+            Grain s = grain(lie, int(uPattern[i].x), uPattern[i].y, uPatternExtra[i].y, i + 1, 0); bumps = mix(bumps, bumps * 0.6, here) + s.slope * uPattern[i].z * here; float high = s.height - 0.5; dents += high * here;
+            albedo *= max(0.2, 1.0 + 2.0 * high * uPatternExtra[i].x * here); albedo = mix(albedo, uPatternPaint[i].rgb, saturate(s.mark * uPatternPaint[i].w * here)); shine += s.mark * uPatternExtra[i].z * here;
+        }
+        if (near > 0.01) { albedo = mix(albedo, uCliff * 0.45, near * 0.9); emission = uGlow * (hot * hot * (0.012 + 0.030 * soil.patchy + 0.9 * seam) + near * near * (0.08 * seam + 0.5 * min(shine, 1.0))); }
+        n = normalize(n + d * clamp(land.ledge, -0.45, 0.45));
+        n = bend(n, bumps, hasAir() ? mix(0.4, 1.0, smoothstep(0.0, 0.40, sunCos)) : 1.0);
         // A pixel holds many facets, so light fades out over a range of slopes rather than at one edge.
 #ifdef LOW
         n = normalize(n + (body - d) * 0.25);   // coarser maps have averaged steep slopes away

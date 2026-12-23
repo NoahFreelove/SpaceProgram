@@ -35,6 +35,8 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
     internal static readonly IReadOnlyList<BenchmarkRoute> All =
     [
         new("menu", s => new MainMenuScreen(s), (screen, _) => screen.FixedTick(), 240), new("launch", s => CaptureScenes.StageFlight(s, LaunchKind.Pad, 0), Launch, 3400), new("luna-low", s => new RouteScreen(s, LunaLow), RouteScreen.Advance, 1800), new("luna-landing", s => new RouteScreen(s, LunaLanding), RouteScreen.Advance, 1800),
+        // Worlds with several patterns of ground on top of each other.
+        new("rust-landing", s => new RouteScreen(s, (system, t) => Landing(system["Rust"], -12.4, 113.4, 60, t)), RouteScreen.Advance, 1800), new("forge-landing", s => new RouteScreen(s, (system, t) => Landing(system["Forge"], 13.8, 23, 60, t)), RouteScreen.Advance, 1800),
         new("terra-low", s => new RouteScreen(s, TerraLow), RouteScreen.Advance, 1500), new("map-switch", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), MapSwitch, 960), new("plumes", s => new PlumeScreen(s), (screen, _) => screen.FixedTick(), 60 + PlumeScreen.Shots * PlumeScreen.Each), new("warp", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), Warp, 1200),
         // The first light of a strike and the minute of glow after it.
         new("strike", s => CaptureScenes.All["strike-60"].Create(s), (screen, frame) => CaptureScenes.All["strike-60"].Step!(screen, frame), 1200),
@@ -113,9 +115,10 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
     /// <summary>Where the camera is after some seconds: body, body-fixed position, and where it looks.</summary>
     private static Pose LunaLow(StarSystem system, double t) => Along(system["Luna"], 5, -30, 70, 1500 * t, _ => 2000, 14);
     private static Pose TerraLow(StarSystem system, double t) => Along(system["Terra"], -1.2, 137.2, -76, 700 * t, _ => 900, 12);
-    private static Pose LunaLanding(StarSystem system, double t)
+    private static Pose LunaLanding(StarSystem system, double t) => Landing(system["Luna"], 5, -30, 70, t);
+    private static Pose Landing(CelestialBody body, double latitude, double longitude, double heading, double t)
     {
-        double left = Math.Max(0, 1 - t / 27), ahead = 24000 * left * left; return Along(system["Luna"], 5, -30, 70, 24000 - ahead, _ => 4 + 11000 * left * left * left, 10 + 22 * left);
+        double left = Math.Max(0, 1 - t / 27), ahead = 24000 * left * left; return Along(body, latitude, longitude, heading, 24000 - ahead, _ => 4 + 11000 * left * left * left, 10 + 22 * left);
     }
     private readonly record struct Pose(CelestialBody Body, Vec3d Local, Vec3d Forward, Vec3d Up);
     private static Pose Along(CelestialBody body, double latitude, double longitude, double heading, double metres, Func<double, double> height, double down)

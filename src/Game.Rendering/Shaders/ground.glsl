@@ -32,8 +32,13 @@ Grain sheets(Lie lie, int layer, float period, int spin) {
 // Only two sizes are read. Each shows its finest marks at about a pixel; whatever is broad belongs to the terrain.
 Grain grain(Lie lie, int layer, float period, float echoes, int spin, int turning) {
     float level = clamp(log2(lie.fine * TEXELS / period) * 0.5, 0.0, echoes), whole = min(floor(level), echoes), part = level - whole; Grain g = Grain(vec3(0.0), 0.5, 0.0);
-    // Noise may overlap with itself for long; two sizes of cracks on top of each other are a tangle.
-    float a = turning == 1 ? 1.0 - smoothstep(0.35, 1.0, part) : 1.0 - smoothstep(0.55, 0.95, part), b = turning == 1 ? smoothstep(0.0, 0.65, part) : smoothstep(0.45, 0.85, part), first = period * exp2(whole * 2.0); int k = int(whole);
+    // Noise may overlap with itself for long; two sizes of cracks on top of each other are a tangle. A short overlap also saves reads.
+#ifdef LOW
+    float a = 1.0 - smoothstep(0.50, 0.75, part), b = smoothstep(0.40, 0.65, part),
+#else
+    float a = turning == 1 ? 1.0 - smoothstep(0.35, 1.0, part) : 1.0 - smoothstep(0.55, 0.95, part), b = turning == 1 ? smoothstep(0.0, 0.65, part) : smoothstep(0.45, 0.85, part),
+#endif
+        first = period * exp2(whole * 2.0); int k = int(whole);
     if (a > 0.0) { Grain s = sheets(lie, layer, first, spin + k * turning); g.slope += a * s.slope; g.height += a * (s.height - 0.5); g.mark += a * s.mark; }
     if (b > 0.0) { Grain s = sheets(lie, layer, first * 4.0, spin + (k + 1) * turning); g.slope += b * s.slope; g.height += b * (s.height - 0.5); g.mark = max(g.mark, b * s.mark); }
     return g;
