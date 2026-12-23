@@ -3823,10 +3823,25 @@ Light only: nothing here is read by the simulation, and every length stays a dou
 - **The camera of a map that is pulled out stops at 1e15 m.** Squares of larger lengths approach what a float can hold (3.4e38). Beyond, the suns shrink by the same
   factor as the distance would grow, which is the same picture, and the way that is left goes to the galaxies as light years (`SceneView.Pulled`).
   Orbits, craft and paths are not drawn beyond 3e13 m, where the largest system there is would be a few pixels.
-- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 1.45 times apart from
-  5e16 to 4e20 m: within 12 % while one gives way to the other, up to 30 % brighter a frame on the way out of the disc, where the bright middle comes into view, and falling with the
-  area of the galaxy once all of it is in the picture. The curve has no step.
+- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 2.3 times
+  apart from 5e16 to 9e19 m: .0297, .0276, .0262, .0251, .0229, .0200, .0214, .0378, .0680, .0757. It falls gently while one leaves the disc and rises where the bright middle comes into view. No step.
 - **`sol` keeps its sky.** Its painted galaxy and its 16,000 stars are the same numbers as before, in the same order (`TheNightOverTerraIsTheOneItAlwaysWas`); the Kitchen is one star more.
   `SkyPlace.Usual` is chosen so that the middle of the Milky Way lies where that painting has it.
 - **Cost.** GPU per frame at the median, before and after, back to back at full speed: launch 4.03 and 4.03 ms, luna-low 1.75 and 1.74, terra-low 4.11 and 4.13. The map among the galaxies 1.1, at the
   95th of a hundred 3.0; close to a sun 0.5.
+
+## §90 — Three new systems, their skies and finer shores (2026-12-23)
+
+Light only, except for the ground recipes, which are data of the new worlds. Nothing of `sol` changed: its heights are held to the bit by `Heights_match_recorded_bits`.
+
+- **Shorelines come from a map, not from the mesh.** A tile has 32 cells a side and its maps two texels for each. The waterline was where the flat triangles met the sea, so coasts were made of straight
+  pieces five to ten pixels long on every world. A tile now carries its height above the sea in 16 bits, as a share of a range of one and a half texels (8 to 4,000 m), which resolves
+  0.2 mm to 12 cm. Outside that range only the sign is used and the height of the mesh counts. It is a picture: craft, water and landing ask the simulation for the height, as before.
+- **A tile reads only itself.** With several samples a pixel, the middle of a pixel on the rim can lie outside the tile, where the shared sheet holds another one. The position is clamped. That took away the dotted
+  seams that could be seen on slopes, and with it a few pixels in the pictures of `sol` (mean difference 0.02 of 255 or less).
+- **Stars follow the light of the painted sky.** 96 × 192 patches of equal area are summed up once, and each star looks up its patch in the sum. Trying and rejecting took 320 ms near the middle of a galaxy; this takes 35 to 51 ms with
+  the painting, spread over several frames in the start list. The last four skies are kept. The stars over `sol` are still the old ones, in the old order.
+- **The night sky lights the ground** by its mean brightness over that of the usual sky (.063), limited to 0.3 to 40 times. Near the middle of the galaxy that is about 12 times, above its rim 0.8.
+- **Red suns.** The colour of a sun's light is the ratio of two black bodies to a power: .75 down to 4,200 K as before, rising to 1.6 at 3,100 K. Seen through air the disc has a radiance of at least 15,
+  or it would be darker than the sky before it. While it is up and in the picture, exposure is held to 0.15 of its limit in space, because a bright red turns yellow on a screen.
+- **The new worlds stay where they are.** `FarSystemsTests` run all three systems through the n-body solver for twenty turns of the outermost world, and hold the locked moons and Teatime to their sun or planet for 3e9 s.
