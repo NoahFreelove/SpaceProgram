@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Engine.Core;
+using Game.Client.Flight;
 using Game.Client.Screens;
 using Game.Client.Screens.Centre;
 using Game.Core.Content;
@@ -27,7 +29,16 @@ internal static partial class CaptureScenes
             f.Camera.Distance = 28; f.Camera.Pitch = .35; var flight = f.Session; flight.Target = "Luna"; flight.Plan.Add(new(flight.Clock.TickCount + 9000, new(612, 0, 40)));
             flight.Controls.Sas = SasMode.Prograde; for (int i = 0; i < 1200; i++) f.FixedTick(); flight.Controls.Rcs = true;
         }));
+        // The same with less, with all of it, and with one sign opened by the pointer.
+        foreach (var (name, much, all, pointer) in new[] { ("hud-bare", HowMuch.Bare, false, new Vector2(-50, -50)), ("hud-everything", HowMuch.Calm, true, new(-50, -50)), ("hud-look", HowMuch.Calm, false, new(26, 874)) })
+            yield return new(name, s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { s.Settings.Instruments = much; f.Hud.Panels.Everything = all; s.Ui.ScriptedPointer = pointer; f.Camera.Distance = 28; f.Camera.Pitch = .35; }));
         yield return new("hud-landing", s => StageFlight(s, LaunchKind.Descent, 520, null, f => { f.Camera.Distance = 45; f.Session.Controls.Sas = SasMode.Retrograde; }), (screen, _) => ((FlightScreen)screen).FixedTick());
+        // A burn where the instruments stand, with everything open: the handles have to win.
+        foreach (var (name, ahead, yaw) in new[] { ("map-under", 30000L, .3f), ("map-under-side", 52000L, 1.5f) })
+            yield return new(name, s => StageFlight(s, LaunchKind.Orbit, 1, null, f =>
+            {
+                var flight = f.Session; flight.Plan.Add(new(flight.Clock.TickCount + ahead, new(180, 60, 0))); f.Hud.Panels.Everything = true; f.ToggleMap(); f.Map.ShowTrip(true); f.Map.SelectedNode = 0; f.Map.Frame(flight); f.Map.Camera.Pitch = 1.1f; f.Map.Camera.Yaw = yaw; f.Map.Settle(1.7e6);
+            }));
         yield return new("map-orbit", s => StageFlight(s, LaunchKind.Orbit, 1, null, f => { f.ToggleMap(); }));
         yield return new("map-plan", s => StageFlight(s, LaunchKind.Orbit, 1, null, f =>
         {

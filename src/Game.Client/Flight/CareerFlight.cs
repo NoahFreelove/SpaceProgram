@@ -57,13 +57,13 @@ internal sealed partial class CareerFlight : IFlightCompanion
         var hud = _screen.Hud;
         switch (n.Kind)
         {
-            case NoticeKind.ObjectiveMet: hud.Notify(n.Text, Theme.Good, 5); break;
-            case NoticeKind.MissionCompleted: hud.Notify($"Done: {n.Text}", Theme.Good, 7); _services.Audio.Play("sting.triumph"); break;
-            case NoticeKind.MissionFailed: hud.Notify($"Not this time: {n.Text}", Theme.Warning, 7); break;
-            case NoticeKind.StrayFound: hud.Notify($"{n.Text} can be passed for {Format.DeltaV(Math.Ceiling(n.Amount))}. " + (_screen.MapOpen ? "It is on the list" : $"The map has it ({hud.KeyOf(GameAction.ToggleMap)})"), Theme.Accent, 12); _screen.Map.ShowStrays(_screen.Session); break;
-            case NoticeKind.StrayPassed: hud.Notify($"Passed {n.Text}, {Format.Distance(n.Amount)} away", Theme.Good, 7); break;
-            case NoticeKind.Science when n.Text.Length > 0: hud.Notify(n.Text, Theme.Warning, 5); break;
-            case NoticeKind.Science when n.Amount > 0: hud.Notify($"+{Units.Count(Math.Round(n.Amount, 1))} science", Marks.Science, 4); break;
+            case NoticeKind.ObjectiveMet: hud.Notify(n.Text, Theme.Good, 5, Urgency.News); break;
+            case NoticeKind.MissionCompleted: hud.Notify($"Done: {n.Text}", Theme.Good, 7, Urgency.News); _services.Audio.Play("sting.triumph"); break;
+            case NoticeKind.MissionFailed: hud.Notify($"Not this time: {n.Text}", Theme.Warning, 7, Urgency.News); break;
+            case NoticeKind.StrayFound: hud.Notify($"{n.Text} can be passed for {Format.DeltaV(Math.Ceiling(n.Amount))}. " + (_screen.MapOpen ? "It is on the list" : $"The map has it ({hud.KeyOf(GameAction.ToggleMap)})"), Theme.Accent, 9, Urgency.News, "stray"); _screen.Map.ShowStrays(_screen.Session); break;
+            case NoticeKind.StrayPassed: hud.Notify($"Passed {n.Text}, {Format.Distance(n.Amount)} away", Theme.Good, 7, Urgency.News, "stray"); break;
+            case NoticeKind.Science when n.Text.Length > 0: hud.Notify(n.Text, Theme.Warning, 5, topic: "reading"); break;
+            case NoticeKind.Science when n.Amount > 0: hud.Notify($"+{Units.Count(Math.Round(n.Amount, 1))} science", Marks.Science, 4, Urgency.News, "reading"); break;
         }
         _sinceRefresh = 1;
     }
@@ -83,8 +83,8 @@ internal sealed partial class CareerFlight : IFlightCompanion
         var hud = _screen.Hud; var open = Campaign.State.Flight is null ? [] : Campaign.Experiments(_screen.Session).Where(o => o.Blocked.Length == 0 && (o.Value >= .05 || o.Job is not null)).ToArray();
         hud.Readings = open.Length; var wanted = open.FirstOrDefault(o => o.Job is not null); string? asked = wanted is null ? null : wanted.Job + wanted.Experiment.Id;
         // The right place for a reading can be behind the craft in a minute or two, so this does not wait to be noticed.
-        if (asked is not null && asked != _asked)
-            hud.Notify($"{wanted!.Job}: the {wanted.Experiment.Name.ToLowerInvariant()} can be taken here. Press {hud.KeyOf(GameAction.Programme)}", Marks.Science, 12);
+        if (asked is not null && asked != _asked && hud.Lesson?.Id != "measure")
+            hud.Notify($"{wanted!.Job}: the {wanted.Experiment.Name.ToLowerInvariant()} can be taken here. Press {hud.KeyOf(GameAction.Programme)}", Marks.Science, 9, Urgency.News, "measure");
         _asked = asked; hud.Wanted = wanted?.Experiment.Name;
         if (hud.Coach is { } coach) coach.Measurable = hud.Readings > 0;
         if (Work().FirstOrDefault() is not { } mission) { hud.Objectives = []; _screen.Map.Wanted = []; return; }

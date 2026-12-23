@@ -235,7 +235,8 @@ public sealed class FlightAdvisor
             }
             if (burn.SecondsToIgnition < 3)
             {
-                say(AdvisoryKind.BrakeNow, AdvisoryLevel.Alert, "Brake now", "Full throttle on retrograde stops you just above the ground."); return;
+                string when = burn.SecondsToIgnition < .5 ? "Brake now" : $"Brake in {burn.SecondsToIgnition:0} s";
+                say(AdvisoryKind.BrakeNow, AdvisoryLevel.Alert, when, "Full throttle on retrograde stops you just above the ground."); return;
             }
         }
         if (landing.SecondsToGround < 15)

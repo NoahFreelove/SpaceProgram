@@ -210,12 +210,14 @@ internal sealed partial class FlightScreen : IScreen
 
     public void DrawUi(double frameSeconds)
     {
-        var size = ImGui.GetIO().DisplaySize; bool instruments = Hud.Visible;
+        var size = ImGui.GetIO().DisplaySize; bool instruments = Hud.Visible; Hud.Covered = Overlays.Any;
         if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds);
         Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.World = MapOpen ? null : new MapProjection(Camera.State, size);
         DrawPad(size);
-        Hud.TopInset = _inset + (MapOpen ? 0 : Watch.DrawUi(_services, Session, size, instruments, frameSeconds));
-        Hud.Covered = Overlays.Any; Hud.Visible &= !Watch.Active; Hud.Draw(Session, MapOpen, frameSeconds); Hud.Visible = instruments; Overlays.Draw(frameSeconds);
+        Hud.TopInset = _inset; Hud.Panels.Hands = _hands && _services.Pad.InUse; if (!MapOpen) Watch.DrawUi(_services, Session, size, frameSeconds); Hud.Offer = Watch.Offer(_services, Session, frameSeconds);
+        Hud.Visible &= !Watch.Active; Hud.Draw(Session, MapOpen, frameSeconds); Hud.Visible = instruments; if (MapOpen) Map.DrawBurns(Overlays.Any);
+        if (_services.Pad.InUse && !Overlays.Any && _services.Ui.PadPointer is { } at) PadPointer.Draw(Canvas.Foreground, at, _services.Ui.PadPress);
+        Overlays.Draw(frameSeconds);
     }
 
     // ---- keys -----------------------------------------------------------
@@ -246,6 +248,7 @@ internal sealed partial class FlightScreen : IScreen
             case GameAction.NextCraft: Session.SwitchCraft(1); break;
             case GameAction.PartList: Hud.ToggleDrawer(Drawer.Parts); break;
             case GameAction.FlightLog: ShowSummary(); break;
+            case GameAction.ShowEverything: Hud.Visible = true; Hud.Panels.Everything = !Hud.Panels.Everything; break;
             case GameAction.ToggleHud: Hud.Visible = !Hud.Visible; break;
             case GameAction.QuickSave: QuickSave(); break;
             case GameAction.QuickLoad: QuickLoad(); break;

@@ -56,13 +56,19 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         }
     }
 
-    internal void Draw(Vector2 min, float height, string? lit)
+    /// <param name="most">How far down it may reach. It ends where it has nothing more to say, and leaves the rest to the hall.</param>
+    internal void Draw(Vector2 min, float most, string? lit)
     {
+        float wanted = _dragging ? most : Math.Min(most, _head + 26 + 20 + bench.Editor.Stages.Sum(s => StageHeight(s.Count, Width - Pad * 2) + 8) + (bench.Editor.Stages.Count == 0 ? 20 : 0) + NotesHeight(Width - Pad * 2, most) + 8);
+        _tall = _tall == 0 ? wanted : _tall + (wanted - _tall) * (1 - MathF.Exp(-ImGui.GetIO().DeltaTime * 14)); if (Math.Abs(_tall - wanted) < 1) _tall = wanted; float height = MathF.Round(Math.Min(most, _tall)); _area = (min, new(Width, height));
         Hovered = null; var canvas = Kit.BeginPanel("craft", min, new(Width, height)); float x = min.X + Pad, width = Width - Pad * 2, bottom = min.Y + height;
-        float y = DrawTotals(canvas, x, min.Y + 12, width); float notes = NotesHeight(width, height); DrawStages(canvas, x, y, width, bottom - notes - 8, lit);
+        float y = DrawTotals(canvas, x, min.Y + 12, width); _head = y - min.Y; float notes = NotesHeight(width, most); DrawStages(canvas, x, y, width, bottom - notes - 8, lit);
         if (notes > 0) DrawNotes(canvas, x, bottom - notes, width, notes - 8);
         Kit.EndPanel(); _placesAt = new(min.X + Pad, min.Y + 152); if (_dragging) DrawDragged();
     }
+
+    private float _head = 166, _tall; private (Vector2 Min, Vector2 Size) _area;
+    internal bool Contains(Vector2 at) => Kit.Inside(at, _area.Min, _area.Min + _area.Size);
 
     // ---- with a pad ----------------------------------------------------------
 

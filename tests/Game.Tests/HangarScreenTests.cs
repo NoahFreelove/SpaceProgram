@@ -107,9 +107,9 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
     public void CopiesOfASideBoosterAreCopiesWithItsSeparator()
     {
         using var probe = new ScreenProbe(); using var hangar = Open(probe, Rocket); probe.Step(hangar, 2); hangar.OpenMenu("booster"); probe.Step(hangar, 2); output.WriteLine(string.Join(" | ", probe.Said));
-        Assert.Contains("COPIES, WITH ITS SEPARATOR", probe.Said); Assert.True(probe.Click(hangar, "4")); Assert.Equal((4, 1), (hangar.Design.Find("side")!.Symmetry, hangar.Design.Find("booster")!.Symmetry)); Assert.Equal(4, hangar.Bench.Placed.Count(p => p.Node == "booster"));
+        Assert.Contains("Copies, with its separator", probe.Said); Assert.True(probe.Click(hangar, "4")); Assert.Equal((4, 1), (hangar.Design.Find("side")!.Symmetry, hangar.Design.Find("booster")!.Symmetry)); Assert.Equal(4, hangar.Bench.Placed.Count(p => p.Node == "booster"));
         // Its own copies still are its own.
-        hangar.OpenMenu("fin"); probe.Step(hangar, 2); Assert.Contains("COPIES AROUND THE MIDDLE", probe.Said); Assert.True(probe.Click(hangar, "3")); Assert.Equal((4, 3), (hangar.Design.Find("side")!.Symmetry, hangar.Design.Find("fin")!.Symmetry));
+        hangar.OpenMenu("fin"); probe.Step(hangar, 2); Assert.Contains("Copies around the middle", probe.Said); Assert.True(probe.Click(hangar, "3")); Assert.Equal((4, 3), (hangar.Design.Find("side")!.Symmetry, hangar.Design.Find("fin")!.Symmetry));
         // And so says the editor, whoever asks it.
         Assert.True(hangar.Bench.Editor.SetSymmetry("booster", 2).Ok); Assert.Equal(2, hangar.Design.Find("side")!.Symmetry);
     }
