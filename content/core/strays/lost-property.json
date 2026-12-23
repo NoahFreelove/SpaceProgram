@@ -1,0 +1,28 @@
+{
+  "id": "lost-property",
+  "name": "The strays",
+  "around": "Sun",
+  "sight": 5e6,
+  "watch": "imaging",
+  "pass": 5000000,
+  "limit": 250,
+  "belts": [
+    { "count": 3000, "from": 8e9, "to": 15e9, "eccentricity": 0.15, "inclination": 1.5, "smallest": 300, "largest": 6000 },
+    { "count": 2700, "from": 14e9, "to": 24e9, "eccentricity": 0.15, "inclination": 1.5, "smallest": 300, "largest": 6000 },
+    { "count": 45000, "from": 21e9, "to": 78e9, "eccentricity": 0.15, "inclination": 1.5, "smallest": 800, "largest": 12000 }
+  ],
+  "kinds": [
+    { "id": "stone", "name": "Stone stray", "about": "stone", "share": 5, "science": 5, "favours": "imaging", "color": "#8B8378" },
+    { "id": "iron", "name": "Iron stray", "about": "iron", "share": 3, "science": 6, "favours": "magnetic-field", "color": "#7C6A5E" },
+    { "id": "ice", "name": "Ice stray", "about": "ice", "share": 2, "science": 7, "favours": "composition", "color": "#B9C6CF", "tail": 2.4e7 }
+  ],
+  "names": [
+    "Left Glove", "Teaspoon", "Spare Key", "Other Sock", "Library Book", "Cufflink", "Bus Ticket", "Good Umbrella", "Reading Glasses", "Third Button", "Shopping List",
+    "Thimble", "Hat Pin", "Corkscrew", "Doorstop", "Bicycle Clip", "Cloakroom Ticket", "Blue Marble", "Collar Stud", "Tape Measure", "Jigsaw Piece", "Pencil Stub",
+    "Borrowed Ladder", "Last Biscuit", "Best Scissors", "Tea Strainer", "Shoelace", "Egg Cup", "Postage Stamp", "One Earring", "Cheese Sandwich", "Garden Trowel",
+    "Hot Water Bottle", "White Pawn", "Penny Whistle", "Tent Peg", "Cricket Ball", "Butter Knife", "Sou'wester", "Clothes Peg", "Wrong Hat", "Fountain Pen",
+    "Opera Glasses", "Dog Lead", "Bicycle Lamp", "Seven of Clubs", "Double Six", "Paper Clip", "Music Stand", "Grey Cardigan", "Biscuit Tin Lid", "Spirit Level",
+    "Pocket Comb", "Walking Stick", "Matchbox", "Bookmark", "Theatre Ticket", "One Plimsoll", "Safety Pin", "Lens Cap", "Rain Hat", "House Slipper", "Sixpence",
+    "Tin Opener", "Knitting Needle", "Luggage Label", "Second Spanner", "Harbour Pass", "Birthday Card", "Kettle Lid"
+  ]
+}

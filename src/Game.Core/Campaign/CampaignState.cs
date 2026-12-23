@@ -100,6 +100,17 @@ public sealed record FlightLogEntry(string Vessel, double LaunchedAt, double End
 
 public sealed record DialogueMemory(int Count, double LastPlayed);
 
+/// <summary>A stray somebody has given a name to.</summary>
+public sealed record FoundStray(string Name, double FoundAt)
+{
+    /// <summary>When a craft of ours went past it, how close, m, and which one it was.</summary>
+    public double? PassedAt { get; init; }
+    public double? Distance { get; init; }
+    public string? By { get; init; }
+}
+/// <summary>The stray the craft in flight is on its way to, and about when it gets there by the flight's clock.</summary>
+public sealed record StrayVisit(string Id, double PassAt);
+
 /// <summary>A date the story has told the player about.</summary>
 public sealed record MarkedDate(string Name, double AtSeconds);
 
@@ -157,6 +168,9 @@ public sealed record CampaignState
     public SortedDictionary<string, bool> Facilities { get; init; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, MarkedDate> Dates { get; init; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, double> Statistics { get; init; } = new(StringComparer.Ordinal);
+    /// <summary>Strays that have been found, by id. Where they are follows from <see cref="Seed"/>.</summary>
+    public SortedDictionary<string, FoundStray> Strays { get; init; } = new(StringComparer.Ordinal);
+    public StrayVisit? Detour { get; set; }
     public List<StartedEvents> Events { get; init; } = [];
     public SortedDictionary<string, VesselRecord> Vessels { get; init; } = new(StringComparer.Ordinal);
     public List<FlightLogEntry> Log { get; init; } = [];

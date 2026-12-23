@@ -33,6 +33,8 @@ public sealed record FlightReport(FlightLogEntry Entry, double Refund, double Fr
 public sealed record ExperimentOption(ExperimentDefinition Experiment, string Situation, string Biome, double Value, string Blocked)
 {
     internal string Region { get; init; } = Biome;
+    /// <summary>What it would be a reading of: the world the craft is at, or a stray going by.</summary>
+    public string Body { get; init; } = "";
     /// <summary>The job that is waiting for exactly this, or null.</summary>
     public string? Job { get; init; }
 }
@@ -161,7 +163,7 @@ public sealed partial class Campaign
         CountCraters(session); _wasLanded = session.Telemetry.Mode == VesselMode.Landed; _wasAt = session.Vessel.Parent.Name;
         _wasAbove = session.Telemetry.AltitudeDatum > _facts.AtmosphereTop; Record.Bodies.Add(_wasAt);
     }
-    private void Detach() { if (_session is not null) _session.EventRaised -= OnFlightEvent; _session = null; _facts = null; _incoming.Clear(); }
+    private void Detach() { if (_session is not null) _session.EventRaised -= OnFlightEvent; _session = null; _facts = null; _incoming.Clear(); _beside = null; State.Detour = null; }
     private void OnFlightEvent(FlightEvent e) => _incoming.Add(e);
     private void Signal(string name, string subject = "", double magnitude = 0) => _facts!.Signals.Add(new(name, subject, magnitude, _facts.Body.Name));
     private void SignalOnce(string name, string subject = "", double magnitude = 0, string? key = null) { if (Record.Given.Add(key ?? name)) Signal(name, subject, magnitude); }
@@ -174,7 +176,7 @@ public sealed partial class Campaign
         if (session.Active.VesselName != Record.Vessel && !TakeOver(session)) return;
         var record = Record; var f = _facts!; var t = session.Telemetry; double clock = session.Clock.CurrentSeconds;
         if (session.Paused && _incoming.Count == 0) return;
-        State.PlayedSeconds += FlightSession.TickSeconds; f.DeltaSeconds = clock - _lastClock; _lastClock = clock;
+        double before = _lastClock; State.PlayedSeconds += FlightSession.TickSeconds; f.DeltaSeconds = clock - before; _lastClock = clock;
         AdvanceTo(record.StartedAt + clock - record.ClockAtStart);
 
         foreach (var e in _incoming)
@@ -194,7 +196,7 @@ public sealed partial class Campaign
         }
         _incoming.Clear();
         if (t.Condition == HullCondition.Destroyed) record.DestroyedAt ??= Math.Max(t.SurfaceSpeed, record.TouchdownSpeed);
-        Derive(f, record, t, session);
+        Derive(f, record, t, session); LookOut(session, before);
 
         // One mission's consequences may complete or cancel the next.
         foreach (string id in State.Active.Keys.ToArray())
@@ -334,24 +336,26 @@ public sealed partial class Campaign
     // ---- science ----------------------------------------------------------
 
     private double Worth(ExperimentDefinition e, string subject, string body, string situation) =>
-        e.BaseValue * Content.Rules.BodyScience.GetValueOrDefault(body, 1) * Situations.Value(situation) * Math.Pow(e.Repeat, State.Collected.GetValueOrDefault(subject));
+        e.BaseValue * Content.ScienceAt(body, e.Id) * Situations.Value(situation) * Math.Pow(e.Repeat, State.Collected.GetValueOrDefault(subject));
 
     /// <summary>What can be measured from here.</summary>
     public IReadOnlyList<ExperimentOption> Experiments(FlightSession session)
     {
         var t = session.Telemetry; var body = session.Vessel.Parent; var record = Record; string situation = Situations.Of(t, body);
-        var (biome, region) = Situations.Where(Content.Database, body, situation, t.LatitudeDegrees, t.LongitudeDegrees);
+        var (biome, region) = Situations.Where(Content.Database, body, situation, t.LatitudeDegrees, t.LongitudeDegrees); string name = body.Name;
+        // Something a kilometre across going by the window is of more interest than the Sun a long way behind it.
+        if (Beside is { } beside) (name, situation, biome, region) = (beside.Stray.Kind.Name, Situations.LowSpace, Situations.Everywhere, Situations.Everywhere);
         return Content.Experiments.Values.Select(e =>
         {
-            string where = e.PerBiome ? biome : Situations.Everywhere, subject = $"{e.Id}/{body.Name}/{situation}/{where}";
+            string where = e.PerBiome ? biome : Situations.Everywhere, subject = $"{e.Id}/{name}/{situation}/{where}";
             string blocked = t.Condition == HullCondition.Destroyed ? "There is nothing left to measure with."
                 : e.NeedsCrew && record.Crew.Length == 0 ? "Needs somebody aboard."
                 : Content.Parts.InstrumentsFor(e.Id) is { Count: > 0 } parts && !session.Active.Loadout.Parts.Any(p => parts.Contains(p.Definition.Id)) ? $"Needs {string.Join(" or ", parts.Select(p => Content.Parts.Catalog[p].Name))} aboard."
                 : e.Instrument is { } i && Content.Parts.AnyMatch(i) && !session.Active.Loadout.Parts.Any(p => Content.Parts.Matches(p.Definition.Id, i)) ? $"Needs {Content.Parts.Describe(i)} aboard."
-                : e.Situations is { } allowed && !allowed.Contains(situation) ? $"Not useful {Situations.Phrase(situation, body.Name)}."
+                : e.Situations is { } allowed && !allowed.Contains(situation) ? $"Not useful {Situations.Phrase(situation, name)}."
                 : record.Data.Any(d => d.Subject == subject) ? "Already aboard." : "";
-            return new ExperimentOption(e, situation, where, Worth(e, subject, body.Name, situation), blocked)
-            { Region = region, Job = blocked == "" ? JobFor(new("", subject, e.Id, body.Name, situation, where, region, 0, 0, "")) : null };
+            return new ExperimentOption(e, situation, where, Worth(e, subject, name, situation), blocked)
+            { Region = region, Body = name, Job = blocked == "" ? JobFor(new("", subject, e.Id, name, situation, where, region, 0, 0, "")) : null };
         }).ToArray();
     }
 
@@ -365,7 +369,7 @@ public sealed partial class Campaign
     {
         var option = Experiments(session).FirstOrDefault(o => o.Experiment.Id == experimentId) ?? throw new ArgumentException($"Unknown experiment \"{experimentId}\".", nameof(experimentId));
         if (option.Blocked != "") throw new InvalidOperationException(option.Blocked);
-        string body = session.Vessel.Parent.Name, subject = $"{experimentId}/{body}/{option.Situation}/{option.Biome}";
+        string body = option.Body, subject = $"{experimentId}/{body}/{option.Situation}/{option.Biome}";
         var result = option.Experiment.Results.FirstOrDefault(r => (r.Body is null || string.Equals(r.Body, body, StringComparison.OrdinalIgnoreCase)) && (r.Situation is null || r.Situation == option.Situation) && (r.Biome is null || r.Biome == option.Biome || r.Biome == option.Region));
         string text = result is { Text.Length: > 0 } ? result.Text[(int)State.Statistics.GetValueOrDefault("experiments") % result.Text.Length] : option.Experiment.Description;
         State.Count("experiments");
@@ -480,7 +484,7 @@ public sealed partial class Campaign
     private bool TakeOver(FlightSession session)
     {
         if (!State.Vessels.Remove(session.Active.VesselName, out var next)) return false;
-        var last = Record; AdvanceTo(last.StartedAt + session.Clock.CurrentSeconds - last.ClockAtStart);
+        DropVisit(); var last = Record; AdvanceTo(last.StartedAt + session.Clock.CurrentSeconds - last.ClockAtStart);
         Regroup(session); CountSitting(session, last);
         if (_incoming.LastOrDefault(e => e.Kind == FlightEventKind.Destroyed && e.Subject == last.Vessel) is { } end) last.DestroyedAt = Math.Max(end.Magnitude, last.TouchdownSpeed);
         if (!IsGone(session, last.Vessel)) Leave(session, last);

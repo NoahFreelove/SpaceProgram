@@ -95,6 +95,17 @@ public sealed partial class FlightSession
     }
     public void CancelWarp() { WarpTarget = null; RequestedWarp = 1; }
 
+    /// <summary>A moment nobody should warp past without having been asked, clock seconds. Warp eases down on the way there, stops, and the
+    /// appointment has been kept: warping on from there is up to the pilot. Not saved; whoever makes it makes it again.</summary>
+    public double? Appointment { get; set; }
+    /// <summary>Ticks that may go by before an appointment. Keeps it when it is due.</summary>
+    private long Before(double? appointment)
+    {
+        if (appointment is not { } at) return long.MaxValue; double left = (at - Clock.CurrentSeconds) / TickSeconds;
+        if (left >= 1) return left < long.MaxValue / 2 ? (long)left : long.MaxValue;
+        Appointment = null; CancelWarp(); return long.MaxValue;
+    }
+
     private void SteerWarp()
     {
         if (WarpTarget is not { } target) return;

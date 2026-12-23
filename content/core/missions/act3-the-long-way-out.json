@@ -52,6 +52,24 @@
     ]
   },
   {
+    "id": "lost-property", "title": "Lost Property", "kind": "Program", "act": 3, "order": 35, "giver": "halloran", "acrossFlights": true,
+    "requires": { "missions": ["postcards-from-rust"] },
+    "summary": "Pass close by three strays, on the way to somewhere else.",
+    "briefing": [
+      "You know the strays? The five that came down weren't all of them. There are thousands, going round the Sun by themselves, and most of the way to anywhere is full of them, only it's a very big way. A camera ought to notice one now and then.",
+      "They were all pushed by the same thing. So if I had three of them, properly, from close by, I could lean the arrows together and see where they start.",
+      "You needn't go specially. When something turns up I'll say what it is, and what it would cost to go by. You can say no. I'd much rather you got to where you were going than, um, went and looked at a rock."
+    ],
+    "debrief": [
+      "That's three. I've run them back and they don't meet, quite. They nearly do. It's like when somebody slams a door, and you go round the house afterwards, and every picture has gone crooked the same way.",
+      "I've put them on the table with the rest. I keep saying good morning to them."
+    ],
+    "advance": { "funds": 4000 }, "reward": { "funds": 24000, "science": 110, "reputation": 12 },
+    "objectives": [ { "type": "event", "name": "strayPassed", "count": 3, "text": "Pass within 5,000 km of three strays, over as many flights as it takes" } ],
+    "onComplete": [ { "type": "setFlag", "name": "strays", "value": "traced" } ],
+    "estimate": { "deltaV": 4800, "hint": "Any craft with a Survey Camera sees them for itself on the way between worlds. The trip panel ({PlanTrip} on the map) lists what has been found and what each would cost. The sooner you turn, the cheaper it is. The first picture of a kind is worth the most, and iron, ice and stone each have an instrument that likes them best." }
+  },
+  {
     "id": "into-the-kettle", "title": "Into the Kettle", "kind": "Story", "act": 3, "order": 20, "giver": "varga",
     "requires": { "missions": ["postcards-from-rust"] },
     "summary": "Drop a probe into the clouds of Veil.",
@@ -128,6 +146,11 @@
         "locked": "Dr. Halloran would like to run the strays backwards for a hundred years. It would take 200 science and 40,000 crowns.",
         "result": "I've sharpened everything. If anyone needs a pencil, they're mine.",
         "actions": [ { "type": "addScience", "amount": -200 }, { "type": "addFunds", "amount": -40000 }, { "type": "setFlag", "name": "table", "value": "path" } ] },
+      { "id": "ask-both", "label": "Ask it both", "speaker": "halloran", "when": { "min": { "science": 300, "funds": 60000 }, "flags": { "strays": "traced" } },
+        "text": "I've got three strays from close by now, and that's half the sums. The hard half. So if Dr. Adeyemi doesn't mind sharing the end by the window, we could do hers and mine at once. 300 science, 60,000 crowns, and nobody goes home much.",
+        "locked": "With three strays measured from close by, Dr. Halloran would have half of her sums already, and the table could be asked both things. It would take 300 science and 60,000 crowns.",
+        "result": "There's a line of tape down the middle. She's on her side, I'm on mine. We've both been over to look.",
+        "actions": [ { "type": "addScience", "amount": -300 }, { "type": "addFunds", "amount": -60000 }, { "type": "setFlag", "name": "table", "value": "luna" }, { "type": "setFlag", "name": "path", "value": "known" } ] },
       { "id": "sell-the-table", "label": "Let the Professor have it", "speaker": "pemberton-ash", "when": { "min": { "science": 80 } },
         "text": "He offers 45,000 crowns for six weeks with the table and first use of the adjectives. What he prints we cannot trade for drawings afterwards; call it 80 science. Dr. Halloran says that she does not mind. She said it in the voice that people use.",
         "locked": "Professor Ostrander would pay 45,000 crowns, if there were 80 science on the table for him to look at.",
