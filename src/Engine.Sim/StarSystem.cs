@@ -27,7 +27,11 @@ namespace Engine.Sim;
 ///                   "orbit": { "a":, "e":, "i":, "raan":, "argPe":,
 ///                              "meanAnomalyAtEpoch":, "epoch": },
 ///                   "children": [...] } ] }
+/// { "name": "...", "barycentre": { ...as orbit... }, "children": [ first, second, ... ] }
 /// </code>
+/// `luminosity` (the Sun being 1) makes a body a sun; a root that does not give
+/// one has 1. A `barycentre` is a point instead of a body: its first two
+/// children go round each other on the orbit given there and have none of their own.
 /// The root has no orbit; every child needs one. `orbit.mu` is implied by
 /// the parent and not part of the schema (single source of truth).
 /// `rotation` and `atmosphere` are optional on any body (Phase 7):
@@ -46,10 +50,25 @@ public sealed class StarSystem
     {
         Root = root;
         _byName = byName;
+        var suns = new List<CelestialBody>();
+        void Visit(CelestialBody body)
+        {
+            if (body.Luminosity > 0) suns.Add(body);
+            HasPairs |= body.IsBarycentre;
+            foreach (CelestialBody child in body.Children) Visit(child);
+        }
+        Visit(root);
+        Suns = suns;
     }
 
-    /// <summary>The central star; the origin of absolute coordinates.</summary>
+    /// <summary>The central star, or the point that several go round; the origin of absolute coordinates.</summary>
     public CelestialBody Root { get; }
+
+    /// <summary>Everything that shines, from the root downwards. Events neither light nor put out a star.</summary>
+    public IReadOnlyList<CelestialBody> Suns { get; }
+
+    /// <summary>True when some of its bodies go round each other (<see cref="CelestialBody.Pair"/>).</summary>
+    public bool HasPairs { get; private set; }
 
     /// <summary>All bodies, including the root.</summary>
     /// <remarks>A LIVE view over <c>_byName.Values</c> — its enumeration
@@ -167,7 +186,7 @@ public sealed class StarSystem
             throw new InvalidDataException("The root body must not have an orbit.");
 
         var byName = new Dictionary<string, CelestialBody>(StringComparer.Ordinal);
-        CelestialBody rootBody = Build(root, parent: null, byName);
+        CelestialBody rootBody = Build(root.WithPair(), parent: null, byName);
         return new StarSystem(rootBody, byName);
     }
 
@@ -187,18 +206,22 @@ public sealed class StarSystem
         StarSystemValidator.Validate(json);
 
     private static CelestialBody Build(
-        BodyDto dto, CelestialBody? parent, Dictionary<string, CelestialBody> byName)
+        BodyDto dto, CelestialBody? parent, Dictionary<string, CelestialBody> byName, Other? other = null)
     {
         if (dto.Name is null)
             throw new InvalidDataException("Body without a name.");
-        if (parent is not null && dto.Orbit is null)
+        // The first two below a barycentre have no orbit of their own in the file (PRECISION.md §86).
+        double? pairSoi = null;
+        OrbitalElements? orbit = null;
+        if (parent?.Pair is { } around && other is { } o2)
+        {
+            orbit = PairOrbit.Member(around, dto.Mu, o2.Mu, o2.IsFirst);
+            pairSoi = PairOrbit.SphereOfInfluence(around, dto.Mu, o2.Mu);
+        }
+        else if (parent is not null && dto.Orbit is null)
             throw new InvalidDataException($"Child body '{dto.Name}' has no orbit.");
-
-        OrbitalElements? orbit = dto.Orbit is { } o && parent is not null
-            ? new OrbitalElements(
-                o.A, o.E, o.I, o.Raan, o.ArgPe, o.MeanAnomalyAtEpoch, o.Epoch,
-                parent.GravitationalParameter)
-            : null;
+        else if (dto.Orbit is { } o && parent is not null)
+            orbit = o.ToElements(parent.GravitationalParameter);
 
         BodyRotation? rotation = dto.Rotation is { } r
             ? new BodyRotation(
@@ -216,14 +239,19 @@ public sealed class StarSystem
 
         var body = new CelestialBody(
             dto.Name, dto.Mu, dto.Radius, parent, orbit, rotation, atmosphere,
-            terrain, dto.SeaLevel, dto.PhysicsAltitude, atmosphereSpecies);
+            terrain, dto.SeaLevel, dto.PhysicsAltitude, atmosphereSpecies,
+            dto.Luminosity ?? (parent is null && dto.Barycentre is null ? 1 : 0), dto.Barycentre?.ToElements(dto.Mu), pairSoi);
         if (!byName.TryAdd(dto.Name, body))
             throw new InvalidDataException($"Duplicate body name '{dto.Name}'.");
 
-        foreach (BodyDto child in dto.Children ?? [])
-            Build(child, body, byName);
+        BodyDto[] children = [.. (dto.Children ?? []).Select(c => c.WithPair())];
+        for (int i = 0; i < children.Length; i++)
+            Build(children[i], body, byName, dto.Barycentre is not null && i < 2 ? new Other(children[1 - i].Mu, i == 1) : null);
         return body;
     }
+
+    /// <summary>What one of a pair needs to know about the other.</summary>
+    private readonly record struct Other(double Mu, bool IsFirst);
 
     /// <summary>Builds the resolved <see cref="AtmosphereModel"/> (and, for
     /// the physical form, the authored <see cref="AtmosphereSpecies"/> list)
@@ -315,7 +343,18 @@ public sealed class StarSystem
         TerrainDto? Terrain,
         double? SeaLevel,
         double? PhysicsAltitude,
-        BodyDto[]? Children);
+        BodyDto[]? Children,
+        double? Luminosity = null,
+        OrbitDto? Barycentre = null)
+    {
+        /// <summary>A barycentre with the mass of its pair and a radius filled in; anything else as it is.</summary>
+        internal BodyDto WithPair() => Barycentre is null ? this
+            : this with { Mu = Together, Radius = PairOrbit.PointRadius };
+
+        /// <summary>Its mass, or that of the pair below it. The depth is that of the file, which the parser limits.</summary>
+        internal double Together => Barycentre is null || Children is not { Length: >= 2 } || Children[0] is null || Children[1] is null
+            ? Mu : Children[0].Together + Children[1].Together;
+    }
 
     /// <summary><see cref="Shape"/> replaces the plain fractal, so featureScale and octaves may be
     /// omitted with it; its lengths refer to the body's own radius unless the file says otherwise.</summary>
@@ -383,5 +422,8 @@ public sealed class StarSystem
         double Raan,
         [property: JsonPropertyName("argPe")] double ArgPe,
         double MeanAnomalyAtEpoch,
-        double Epoch);
+        double Epoch)
+    {
+        internal OrbitalElements ToElements(double mu) => new(A, E, I, Raan, ArgPe, MeanAnomalyAtEpoch, Epoch, mu);
+    }
 }
