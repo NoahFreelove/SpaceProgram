@@ -12,9 +12,9 @@
     { "count": 45000, "from": 21e9, "to": 78e9, "eccentricity": 0.15, "inclination": 1.5, "smallest": 800, "largest": 12000 }
   ],
   "kinds": [
-    { "id": "stone", "name": "Stone stray", "about": "stone", "share": 5, "science": 5, "favours": "imaging", "color": "#9A9184" },
-    { "id": "iron", "name": "Iron stray", "about": "iron", "share": 3, "science": 6, "favours": "magnetic-field", "color": "#94786B" },
-    { "id": "ice", "name": "Ice stray", "about": "ice", "share": 2, "science": 7, "favours": "composition", "color": "#A9D3EA", "tail": 2.4e7 }
+    { "id": "stone", "name": "Stone stray", "about": "stone", "share": 5, "science": 3, "favours": "imaging", "color": "#9A9184" },
+    { "id": "iron", "name": "Iron stray", "about": "iron", "share": 3, "science": 3.5, "favours": "magnetic-field", "color": "#94786B" },
+    { "id": "ice", "name": "Ice stray", "about": "ice", "share": 2, "science": 4, "favours": "composition", "color": "#A9D3EA", "tail": 2.4e7 }
   ],
   "names": [
     "Left Glove", "Teaspoon", "Spare Key", "Other Sock", "Library Book", "Cufflink", "Bus Ticket", "Good Umbrella", "Reading Glasses", "Third Button", "Shopping List",

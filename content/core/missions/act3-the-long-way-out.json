@@ -4,7 +4,7 @@
     "summary": "Fly a probe past Rust.",
     "briefing": [
       "It takes the better part of a year to reach Rust. The people on shift when it leaves will not be the people on shift when it arrives. Two of them are getting married. I have put that on the timeline.",
-      "The window opens when Rust is some forty-five degrees ahead of us. Leave then, pass within five thousand kilometres, and send something home."
+      "The window opens when Rust is some forty-five degrees ahead of us. Leave then, pass within five thousand kilometres, and send something home. Arrive with plenty in the tanks, if you can. Nobody has ever complained to me about having too much fuel."
     ],
     "debrief": [
       "It is orange, all the way to the edge, and there are dunes, and the wind has been combing them. We put the first picture up on the canteen wall. Nobody has sat with their back to it since.",
@@ -12,7 +12,9 @@
     ],
     "advance": { "funds": 12000 }, "reward": { "funds": 28000, "science": 90, "reputation": 14 },
     "objectives": [ { "type": "reach", "body": "Rust", "within": 5000000 } ],
-    "bonus": [ { "objective": { "type": "science", "experiment": "imaging", "body": "Rust", "text": "Take the picture" }, "reward": { "science": 20, "reputation": 3 } } ],
+    "bonus": [ { "objective": { "type": "science", "experiment": "imaging", "body": "Rust", "text": "Take the picture" }, "reward": { "science": 20, "reputation": 3 } },
+      { "objective": { "type": "together", "text": "Get there with 3,200 m/s still in the tanks", "of": [ { "type": "reach", "body": "Rust", "within": 5000000 }, { "type": "measure", "field": "deltaV", "min": 3200 } ] },
+        "reward": { "funds": 6000, "reputation": 2 } } ],
     "estimate": { "deltaV": 4800, "hint": "In orbit, press {PlanTrip} on the map and pick Rust. The planner shows when the trip is cheap, about 1,100 m/s, and waiting for a good day is most of the skill. A few days out it asks for a second, small burn. Bring something to charge the batteries." }
   },
   {
@@ -52,11 +54,10 @@
     ]
   },
   {
-    "id": "lost-property", "title": "Lost Property", "kind": "Program", "act": 3, "order": 35, "giver": "halloran", "acrossFlights": true,
-    "requires": { "missions": ["postcards-from-rust"] },
+    "id": "lost-property", "title": "Lost Property", "kind": "Program", "act": 3, "order": 12, "giver": "halloran", "acrossFlights": true,
     "summary": "Pass close by three strays, on the way to somewhere else.",
     "briefing": [
-      "You know the strays? The five that came down weren't all of them. There are thousands, going round the Sun by themselves, and most of the way to anywhere is full of them, only it's a very big way. A camera ought to notice one now and then.",
+      "You know the strays? The ones that came down weren't all of them. There are thousands, going round the Sun by themselves, and most of the way to anywhere is full of them, only it's a very big way. A camera ought to notice one now and then.",
       "They were all pushed by the same thing. So if I had three of them, properly, from close by, I could lean the arrows together and see where they start.",
       "You needn't go specially. When something turns up I'll say what it is, and what it would cost to go by. You can say no. I'd much rather you got to where you were going than, um, went and looked at a rock."
     ],
@@ -64,7 +65,7 @@
       "That's three. I've run them back and they don't meet, quite. They nearly do. It's like when somebody slams a door, and you go round the house afterwards, and every picture has gone crooked the same way.",
       "I've put them on the table with the rest. I keep saying good morning to them."
     ],
-    "advance": { "funds": 4000 }, "reward": { "funds": 24000, "science": 110, "reputation": 12 },
+    "advance": { "funds": 4000 }, "reward": { "funds": 24000, "science": 40, "reputation": 12 },
     "objectives": [ { "type": "event", "name": "strayPassed", "count": 3, "text": "Pass within 5,000 km of three strays, over as many flights as it takes" } ],
     "onComplete": [ { "type": "setFlag", "name": "strays", "value": "traced" } ],
     "estimate": { "deltaV": 4800, "hint": "Any craft with a Survey Camera sees them for itself on the way between worlds. The trip panel ({PlanTrip} on the map) lists what has been found and what each would cost. The sooner you turn, the cheaper it is. The first picture of a kind is worth the most, and iron, ice and stone each have an instrument that likes them best." }
