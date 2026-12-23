@@ -11,8 +11,15 @@ out vec3 vSun;
 out vec3 vSky;
 out vec3 vHaze;
 out vec3 vThrough;
+#ifdef TWIN
+out vec3 vSun2;
+#endif
 flat out vec4 vThing;                 // kind, tint, lush, material
 out vec2 vShade;                      // shade, fray
+void shine(vec3 at, vec3 up, vec2 open, out vec3 direct, out vec3 around) {
+    float sunCos = dot(up, uToSun.xyz); direct = sunlightAt(at, 1.0) * uLight.rgb * open.x; if (dot(direct, vec3(1.0)) > 0.0) direct *= cloudShadow(at);
+    around = skyIrradiance(sunCos) * eclipse(at) * uLight.rgb * open.y + uGround.rgb * uLight.rgb * max(0.0, sunCos) * (hasAir() ? 0.10 : 0.05);
+}
 void main() {
     Thing thing = uThings[gl_BaseInstance + gl_InstanceID]; Batch batch = uBatches[uFirstBatch + gl_DrawID]; vec3 root; mat3 frame; float size; vec3 form; place(thing, batch, root, frame, size, form);
     if (size <= 0.0) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
@@ -20,8 +27,10 @@ void main() {
     vRelative = root + frame * aPosition * size + frame[0] * (gust * aKind.y * aKind.y * min(size, 3.0) * (aKind.z > 2.5 ? 0.16 : 0.035));
     vNormal = normalize(frame * (aNormal / (form * form))); vObject = aPosition * size + thing.yaw * 3.0; vThing = vec4(batch.body.w, thing.tint, thing.lush, aKind.z); vShade = aKind.xw;
     // Light is taken at the top, where the terrain map knows the thing itself.
-    vec3 at = root * 0.001 - uCenter.xyz; float sunCos = dot(up, uToSun.xyz); vec2 open = terrainLight(root + up * size * 0.9);
-    vSun = sunlightAt(at, 1.0) * uLight.rgb * open.x; if (dot(vSun, vec3(1.0)) > 0.0) vSun *= cloudShadow(at); vSky = (skyIrradiance(sunCos) * eclipse(at) * uLight.rgb + uAmbient.rgb) * open.y + uGround.rgb * uLight.rgb * max(0.0, sunCos) * (hasAir() ? 0.10 : 0.05);
+    vec3 at = root * 0.001 - uCenter.xyz; vec2 open = terrainLight(root + up * size * 0.9); shine(at, up, open, vSun, vSky); vSky += uAmbient.rgb * open.y;
+#ifdef TWIN
+    vec3 more; turnTo(1); shine(at, up, vec2(terrainSun2, open.y), vSun2, more); turnTo(0); vSky += more;
+#endif
     vSky += moonOn(up, up) * open.y;
     Haze haze = airTo(normalize(root), length(root) * 0.001, 4, uRingColor.w); vHaze = haze.light; vThrough = haze.through;
     gl_Position = uViewProj * vec4(vRelative, 1.0);

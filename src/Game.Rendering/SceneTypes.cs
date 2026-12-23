@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using Engine.Core;
 using Engine.Rendering;
@@ -14,9 +15,17 @@ public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, d
 {
     /// <summary>Set while the camera is indoors: meshes are then filled by, and reflect, this room instead of the sky.</summary>
     public RoomLight? Room { get; init; }
+    /// <summary>Every sun that gives light here. Empty means one like our own, at <see cref="SunPosition"/>. Worlds and craft are lit by the two that
+    /// are brightest where they stand.</summary>
+    public IReadOnlyList<SunView> Suns { get; init; } = [];
     /// <summary>A place to keep free of loose stones, and its radius: where a craft stands or is about to.</summary>
     public (Vec3d Position, double Radius) Clearing { get; init; }
 }
+
+/// <summary>A sun as a source of light.</summary>
+/// <param name="Luminosity">Light given off; 1 is our own Sun.</param>
+/// <param name="Color">Colour of its light, as bright as white (luminance 1).</param>
+public readonly record struct SunView(Vec3d Position, double Radius, double Luminosity, Vector3 Color);
 
 /// <summary>Soft light of an enclosed hall in world axes with +Y up: glowing ceiling strips, walls, floor and one tall
 /// opening to daylight. Radiances are linear; 1 is a white matte surface in full sun.</summary>

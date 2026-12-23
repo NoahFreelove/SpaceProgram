@@ -2,6 +2,10 @@
 in vec2 vUv;
 flat in vec3 vGlare;
 flat in vec2 vSunAt;
+#ifdef TWIN
+flat in vec3 vGlare2;
+flat in vec2 vSunAt2;
+#endif
 out vec4 oColor;
 layout(binding = 0) uniform sampler2D uScene;
 layout(binding = 1) uniform sampler2D uBloom;
@@ -27,14 +31,19 @@ vec3 sharpened(vec3 c, float exposure) {
     e *= wanted / max(own, 1e-5); return e / max(1e-3, 1.0 - luminance(e)) / exposure;
 }
 
+// What the lens makes of a sun in the picture.
+vec3 lensLight(vec3 glare, vec2 sunAt, float exposure) {
+    if (max(glare.r, max(glare.g, glare.b)) <= 1e-4) return vec3(0.0);
+    vec2 o = (vUv - sunAt) * vec2(uViewport.x * uViewport.w, 1.0); float r = length(o) + 1e-4, a = atan(o.y, o.x);
+    float halo = 0.0011 / (r * r + 0.0016) + 0.0045 / (r + 0.05), spikes = pow(abs(cos(a * 3.0 + 0.4)), 90.0) * 0.010 / (r + 0.015) * exp(-r * 5.0), ring = 0.005 * exp(-pow((r - 0.31) / 0.02, 2.0));
+    return glare * (halo + spikes + ring * vec3(0.7, 0.9, 1.2)) / max(0.6, exposure);
+}
 void main() {
     float exposure = texelFetch(uExposure, ivec2(0), 0).r * uManualExposure; vec3 color = texture(uScene, vUv).rgb; if (uSharpen > 0.0) color = sharpened(color, max(1e-6, exposure)); color = mix(color, texture(uBloom, vUv).rgb, uBloomAmount);
-    float strength = max(vGlare.r, max(vGlare.g, vGlare.b));
-    if (strength > 1e-4) {
-        vec2 o = (vUv - vSunAt) * vec2(uViewport.x * uViewport.w, 1.0); float r = length(o) + 1e-4, a = atan(o.y, o.x);
-        float halo = 0.0011 / (r * r + 0.0016) + 0.0045 / (r + 0.05), spikes = pow(abs(cos(a * 3.0 + 0.4)), 90.0) * 0.010 / (r + 0.015) * exp(-r * 5.0), ring = 0.005 * exp(-pow((r - 0.31) / 0.02, 2.0));
-        color += vGlare * (halo + spikes + ring * vec3(0.7, 0.9, 1.2)) / max(0.6, exposure);
-    }
+    color += lensLight(vGlare, vSunAt, exposure);
+#ifdef TWIN
+    color += lensLight(vGlare2, vSunAt2, exposure);
+#endif
     // Eyes used to the dark see little colour, and that little is blue.
     color *= exposure; float grey = dot(color, vec3(0.20, 0.55, 0.25)); color = mix(color, grey * vec3(0.72, 0.95, 1.35), 0.55 * smoothstep(3.5, 10.0, exposure) * smoothstep(0.14, 0.02, grey));
     color = aces(color); color += triangular(gl_FragCoord.xy) / 255.0; oColor = vec4(saturate(color), 1.0);

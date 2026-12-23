@@ -15,6 +15,17 @@ out vec3 vSun;         // sunlight arriving here through air, clouds and rings
 out vec3 vSky;
 out vec3 vHaze;        // air between here and the camera
 out vec3 vThrough;
+#ifdef TWIN
+out vec3 vSun2;        // the same of the lesser sun
+#endif
+// Light of the current sun at a place on the ground: straight, and by way of the sky.
+void shine(vec3 at, vec3 up, float metres, out vec3 direct, out vec3 sky) {
+    direct = sunlightAt(at, 1.0); if (dot(direct, uLight.rgb) > 0.0) direct *= ringShadow(at); direct *= uLight.rgb;
+#if defined(LOW) || defined(PLAIN)
+    if (dot(direct, vec3(1.0)) > 0.0) direct *= cloudShadow(at, max(1.0, log2(metres * uQuality.w * 9.0 / 88.0)));
+#endif
+    sky = skyIrradiance(dot(up, uToSun.xyz)) * mix(0.015, 1.0, eclipse(at)) * uLight.rgb;
+}
 #endif
 void main() {
     Draw draw = uDraws[gl_BaseInstance]; Tile tile = uTiles[draw.slot.x]; bool hanging; vDraw = gl_BaseInstance; float rest = 1.0 - draw.origin.w;
@@ -24,12 +35,12 @@ void main() {
     if (uStretch.w > 0.0) { vec3 p = vRelative - uCenter.xyz * 1000.0; float along = dot(p, uStretch.xyz); vRelative += uStretch.xyz * along * uStretch.w - (p - uStretch.xyz * along) * 0.5 * uStretch.w; }
     gl_Position = uViewProj * vec4(vRelative, 1.0);
 #ifdef GROUND
-    vec3 up = mat3(uBodyToWorld) * vDirection, at = mat3(uBodyToWorld) * (tile.body.xyz + vLocal * 0.001); float sunCos = dot(up, uToSun.xyz);
-    vSun = sunlightAt(at, 1.0); if (dot(vSun, uLight.rgb) > 0.0) vSun *= ringShadow(at); vSun *= uLight.rgb;
-#if defined(LOW) || defined(PLAIN)
-    if (dot(vSun, vec3(1.0)) > 0.0) vSun *= cloudShadow(at, max(1.0, log2(length(vRelative) * uQuality.w * 9.0 / 88.0)));
+    vec3 up = mat3(uBodyToWorld) * vDirection, at = mat3(uBodyToWorld) * (tile.body.xyz + vLocal * 0.001);
+    shine(at, up, length(vRelative), vSun, vSky);
+#ifdef TWIN
+    vec3 more; turnTo(1); shine(at, up, length(vRelative), vSun2, more); turnTo(0); vSky += more;
 #endif
-    vSky = skyIrradiance(sunCos) * mix(0.015, 1.0, eclipse(at)) * uLight.rgb * mix(1.0, 0.72, uClouds.w > 0.0 ? 1.0 - exp(-0.3 * cloudColumn(at * (uClouds.x / uCenter.w), 5.0)) : 0.0);
+    vSky *= mix(1.0, 0.72, uClouds.w > 0.0 ? 1.0 - exp(-0.3 * cloudColumn(at * (uClouds.x / uCenter.w), 5.0)) : 0.0);
     Haze haze = airTo(normalize(vRelative), length(vRelative) * 0.001, int(uQuality.y), uRingColor.w); vHaze = haze.light; vThrough = haze.through;
 #endif
 }

@@ -11,6 +11,12 @@ uniform vec3 uSeedOffset;
 vec4 noise(vec3 p) { return textureLod(uGroundNoise, p + uSeedOffset, 0.0); }
 vec3 swirl(vec3 d, float scale) { vec3 g = noise(d * scale).xyz; return cross(d, g); }
 
+// Light diffuses inside deep cloud: soft terminator, darker limb.
+vec3 lightOn(vec3 at, vec3 n, float nv) {
+    float nl = dot(n, uToSun.xyz), lit = saturate((nl + 0.06) / 1.06); lit = pow(lit, 0.85) * mix(0.62, 1.0, pow(nv, 0.45));
+    return sunlightAt(at, 6.0) * uLight.rgb * ringShadow(at) * lit + skyIrradiance(nl) * uLight.rgb;
+}
+
 void main() {
     vec3 d = normalize(vDirection), view = normalize(vRelative); float storms = uTerrain.z, contrast = uTerrain.w;
     // Zonal jets: each latitude slides at its own rate, then eddies fold the edges between them.
@@ -32,11 +38,12 @@ void main() {
     albedo = mix(albedo, uLow * vec3(1.25, 0.72, 0.55), oval * 0.75 * storms); albedo *= 1.0 + streaks * 0.22 * contrast;
     albedo = mix(albedo, uPole, smoothstep(uTerrain.y - 0.25, uTerrain.y + 0.12, asin(clamp(abs(d.y), 0.0, 1.0)) + streaks * 0.06));
 
-    mat3 toWorld = mat3(uBodyToWorld); vec3 at = toWorld * d * uCenter.w, n = toWorld * d; float nl = dot(n, uToSun.xyz), nv = saturate(-dot(n, view));
-    vec3 light = sunlightAt(at, 6.0) * uLight.rgb * ringShadow(at);
-    // Light diffuses inside deep cloud: soft terminator, darker limb.
-    float lit = saturate((nl + 0.06) / 1.06); lit = pow(lit, 0.85) * mix(0.62, 1.0, pow(nv, 0.45));
-    vec3 color = albedo * (light * lit + skyIrradiance(nl) * uLight.rgb + uAmbient.rgb);
+    mat3 toWorld = mat3(uBodyToWorld); vec3 at = toWorld * d * uCenter.w, n = toWorld * d; float nv = saturate(-dot(n, view));
+    vec3 light = lightOn(at, n, nv);
+#ifdef TWIN
+    turnTo(1); light += lightOn(at, n, nv); turnTo(0);
+#endif
+    vec3 color = albedo * (light + uAmbient.rgb);
     if (hasAir()) { Haze haze = airTo(view, length(vRelative) * 0.001, int(uQuality.y), 1.0); color = color * haze.through + haze.light; }
     oColor = vec4(min(color, vec3(400.0)), 1.0);
 }
