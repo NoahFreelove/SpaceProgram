@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Text.Json.Nodes;
 using Engine.Platform;
 using Engine.Sim;
@@ -91,7 +92,7 @@ public sealed class StartScreenTests(ITestOutputHelper output)
     [InlineData("lander", "Terra", false)] [InlineData("lander", "Luna", true)] [InlineData("lunar-ferry", "Terra", true)]
     public void ACraftThatCannotLiftOffIsToldBeforehand(string craft, string body, bool lifts)
     {
-        var choice = new StartChoice(TestWorld.Content, craft == "lander" ? FlightStartTests.Lander(true) : Craft(craft), null); Choose(choice, body); var verdict = choice.Verdict(StartWay.Pad); output.WriteLine(verdict?.Text ?? "fine");
+        var choice = new StartChoice(TestWorld.Content, craft == "lander" ? FlightStartTests.Lander(true) : Craft(craft), null); Choose(choice, body); var verdict = choice.Verdict(StartWay.Pad, true); output.WriteLine(verdict?.Text ?? "fine");
         Assert.Equal(!lifts, verdict is { Bad: true }); Assert.Null(choice.Verdict(StartWay.Orbit));
     }
 
@@ -103,13 +104,22 @@ public sealed class StartScreenTests(ITestOutputHelper output)
         // Every ready-made craft can leave every one of these, so a piece of one that cannot comes along.
         foreach (var (name, make) in PartCatalog.StockCrafts(TestWorld.Content).Select(d => (d.Id, (Func<CraftLoadout>)(() => Craft(d.Id)))).Append(("lander", () => FlightStartTests.Lander(true))))
         {
-            var choice = new StartChoice(TestWorld.Content, make(), null); Choose(choice, body); var verdict = choice.Verdict(StartWay.Pad);
+            var choice = new StartChoice(TestWorld.Content, make(), null); Choose(choice, body); var verdict = choice.Verdict(StartWay.Pad, true);
             var s = FlightSession.Begin(TestWorld.Content, choice.System.Definition, make(), new(choice.System.Definition.Id, body, StartWay.Pad)).Session; double before = s.Telemetry.AltitudeTerrain, top = before; s.Controls.Throttle = 1;
             // Some hold their engines for a second press.
             for (int i = 0; i < 1000; i++) { if (i is 0 or 100 && s.Telemetry.ThrustNewtons <= 0) s.Stage(); s.Tick(); top = Math.Max(top, s.Telemetry.AltitudeTerrain); }
             bool rose = top > before + 20; output.WriteLine($"{name,-14} rose {top - before,8:N1} m   {verdict?.Text ?? "fine"}"); if (rose == verdict is { Bad: true }) wrong.Add(name);
         }
         Assert.Empty(wrong);
+    }
+
+    /// <summary>The way up through air is worked out beside the picture: nothing is said until it is done, and it is worked out again for another craft.</summary>
+    [Fact]
+    public async Task WhatThereIsToSayAboutThickAirComesByItself()
+    {
+        var choice = new StartChoice(TestWorld.Content, Craft("gnat"), null); Choose(choice, "Veil"); var said = choice.Verdict(StartWay.Pad); for (int i = 0; said is null && i < 2000; i++) { await Task.Delay(10); said = choice.Verdict(StartWay.Pad); }
+        Assert.Contains("not reach orbit", said!.Value.Text); Assert.False(said.Value.Bad); Assert.Equal(said, choice.Verdict(StartWay.Pad, true));
+        choice.Craft = Craft("lunar-ferry"); var other = choice.Verdict(StartWay.Pad, true); Assert.True(other is { Hint: true }); Assert.Contains("straight up", other!.Value.Text);
     }
 
     [Fact]
@@ -127,7 +137,7 @@ public sealed class StartScreenTests(ITestOutputHelper output)
         foreach (var design in PartCatalog.StockCrafts(TestWorld.Content))
         {
             var choice = new StartChoice(TestWorld.Content, Craft(design.Id), null); var says = new List<string>();
-            foreach (var body in choice.System.System.Bodies.Where(FlightStart.HasGround)) { choice.Pick(choice.System, body); var up = choice.Verdict(StartWay.Ground); var down = choice.Verdict(StartWay.Descent); if (up is null) fine++; else bad++; says.Add($"{body.Name}{(up is null ? "+" : up.Value.Bad ? "-" : "~")}{(down is null ? "" : "!")}"); }
+            foreach (var body in choice.System.System.Bodies.Where(FlightStart.HasGround)) { choice.Pick(choice.System, body); var up = choice.Verdict(StartWay.Ground, true); var down = choice.Verdict(StartWay.Descent); if (up is null) fine++; else bad++; if (up is { } word) output.WriteLine($"    {design.Id} {body.Name}: {word.Text}"); says.Add($"{body.Name}{(up is null ? "+" : up.Value.Bad ? "-" : "~")}{(down is null ? "" : "!")}"); }
             output.WriteLine($"{design.Id,-14} {string.Join(" ", says)}");
         }
         output.WriteLine($"{clock.ElapsedMilliseconds} ms"); Assert.True(bad > 5 && fine > 50);

@@ -20,7 +20,7 @@ public readonly record struct ClimbProfile(double TurnStart, double TurnEnd, dou
 }
 
 /// <summary>What became of a climb into the lowest orbit, flown on paper.</summary>
-/// <param name="Reaches">Whether it got there.</param>
+/// <param name="Reaches">Whether it got there in one piece.</param>
 /// <param name="SpareDeltaV">m/s left in the tanks once there. Below zero, what was still missing, at least, when they ran dry.</param>
 /// <param name="Profile">The way up that served this craft best.</param>
 /// <param name="Burned">The first part that the heat takes on the way, if any.</param>
@@ -47,28 +47,27 @@ public sealed record Climb(bool Reaches, double SpareDeltaV, ClimbProfile Profil
         return best;
     }
 
-    private int Rank => Reaches ? Lost ? 2 : 3 : Burned is null ? 0 : 1;
+    private int Rank => Reaches ? Lost ? 2 : 3 : SpareDeltaV > 0 ? 1 : 0;
 
     /// <summary>The thicker the air, the higher the turn begins; where it is as thin as five hundred metres up at home there is no reason to wait.</summary>
     private static IEnumerable<ClimbProfile> Profiles(AtmosphereModel air, double most)
     {
         double thin = Math.Max(0, air.ScaleHeight * Math.Log(air.SeaLevelDensity / 1.225)), first = Math.Max(500, thin * .5);
-        foreach (double pressure in new[] { most, most * .55, most * .3 }) foreach (double start in new[] { first, first + air.ScaleHeight * .6, first + air.ScaleHeight * 1.4 })
-            foreach (double end in new[] { .5, .64, .8, .95 }) yield return new(start, Math.Max(start * 1.5, air.TopAltitude * end), pressure);
+        foreach (double pressure in new[] { most, most * .55, most * .3 }) foreach (double wait in thin > 0 ? [0, .6, 1.4, 2.4] : new[] { 0, .6, 1.4 })
+            foreach (double end in new[] { .5, .64, .8, .95 }) yield return new(first + air.ScaleHeight * wait, Math.Max((first + air.ScaleHeight * wait) * 1.5, air.TopAltitude * end), pressure);
     }
 
-    internal static Action<string>? Trace;
-    internal static Climb Fly(CraftAssembly craft, CelestialBody body, AtmosphereModel air, double ground, double latitude, ClimbProfile profile)
+    private static Climb Fly(CraftAssembly craft, CelestialBody body, AtmosphereModel air, double ground, double latitude, ClimbProfile profile)
     {
         var paper = new PaperCraft(craft); double mu = body.GravitationalParameter, turning = Turning(body) * Math.Cos(latitude * Math.PI / 180), top = air.TopAltitude, gravity = mu / (body.Radius * body.Radius);
         // In the plane of the orbit: outwards from the middle of the world, and eastwards round it.
-        double r = body.Radius + ground, up = 0, east = turning * r, most = 0; bool circling = false, coasting = false; bool lost = false; PartDefinition? burned = null; int parts = craft.Blueprint.Parts.Count; var hot = new double[parts]; Array.Fill(hot, FlightSession.AmbientTemperature); (double Steering, double Lift, double Broadside, double Drag) balance = default; double heading = Math.PI / 2; int beat = 0, fired = -1; const double airStep = .25;
+        double r = body.Radius + ground, up = 0, east = turning * r; bool circling = false, coasting = false, lost = false; PartDefinition? burned = null; int parts = craft.Blueprint.Parts.Count; var hot = new double[parts]; Array.Fill(hot, FlightSession.AmbientTemperature); (double Steering, double Lift, double Broadside, double Drag) balance = default; double heading = Math.PI / 2; int beat = 0, fired = -1; const double airStep = .25;
         for (double t = 0; t < 4000;)
         {
             while (!paper.Burning() && paper.HasMoreStages) paper.Fire();
             double altitude = r - body.Radius, density = air.DensityAt(altitude), pressure = density / 1.225, mass = paper.MassKg; bool dry = !paper.Burning();
             var (throttled, solid) = dry ? (0, 0) : paper.Thrust(pressure); double side = east - turning * r, speed = Math.Sqrt(up * up + side * side), q = .5 * density * speed * speed, orbital = Math.Sqrt(mu / r);
-            var (peri, apo, eta) = Orbit(mu, r, up, east); peri -= body.Radius; apo -= body.Radius; most = Math.Max(most, altitude);
+            var (peri, apo, eta) = Orbit(mu, r, up, east); peri -= body.Radius; apo -= body.Radius;
             if (peri > top + Above) return new(burned is null, paper.DeltaVLeft(gravity), profile, burned, lost);
             Climb Short() => new(false, -Missing(mu, body.Radius + top + Above, r, up, east), profile, burned, lost);
             if (dry || up < 0 && altitude < ground + 1 && t > 30) return Short();
@@ -99,7 +98,6 @@ public sealed record Climb(bool Reaches, double SpareDeltaV, ClimbProfile Profil
             double dt = share == 0 && solid <= 0 && density < 1e-4 ? 1 : airStep, before = r;
             for (int i = 0; flux > 200 && i < parts; i++) if (!paper.IsGone(i) && craft.DefinitionAt(i) is { Ablator: null } part && (hot[i] += FlightSession.Warming(hot[i], flux * shape.Exposure(i, from)) * dt) > PartRules.MaxTemperature(part)) burned ??= part;
             double outward = ((force - axial) * sin - normal * cos) / mass - mu / (r * r) + east * east / r, round = ((force - axial) * cos + normal * sin) / mass - up * east / r;
-            if (Trace is not null && (int)(t / 10) != (int)((t - dt) / 10)) Trace($"{t,5:0} h {altitude,7:0} v {speed,5:0} up {up,5:0} apo {apo,7:0} per {peri,8:0} m {mass,6:0} F {force/1000,5:0} thr {share:0.00} q {q,6:0} nose {nose*57.3,3:0} drag {axial/1000,5:0.0} slip {(nose-course)*57.3:0.00} course {course*57.2958:0.00} east {side:0.00} bal {balance.Steering/1000:0}/{balance.Lift/1000:0}/{balance.Broadside/1000:0} st {paper.Stage} dv {paper.DeltaVLeft(gravity):0}");
             up += outward * dt; r += up * dt; east += round * dt; t += dt; paper.Drain(share, pressure, dt);
             if (r < body.Radius + ground && up < 0) { r = before; up = 0; }
         }

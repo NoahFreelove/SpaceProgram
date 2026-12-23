@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Engine.Sim;
 using Game.Client.Screens.Hangar;
 using Game.Client.Ui;
@@ -26,7 +27,10 @@ internal sealed class StartChoice
     private readonly Dictionary<(string, string, StartWay, double?, double?), StartSpot> _spots = [];
 
     /// <summary>What is going to fly; null when only the worlds are of interest.</summary>
-    internal CraftLoadout? Craft { get; set; }
+    internal CraftLoadout? Craft { get => _craft; set { if (!ReferenceEquals(_craft, value)) _climbs.Clear(); _craft = value; } }
+    private CraftLoadout? _craft;
+    /// <summary>Climbs flown on paper with this craft, or on their way.</summary>
+    private readonly Dictionary<(string System, string Body, double Ground, double Latitude), Task<Climb?>> _climbs = [];
     internal IReadOnlyList<SystemWorlds> Systems { get; }
     internal SystemWorlds System { get; private set; }
     internal CelestialBody Body { get; private set; }
@@ -144,20 +148,46 @@ internal sealed class StartChoice
 
     // ---- will it fly? -------------------------------------------------------
 
-    /// <summary>What the craft can do here, from the hangar's own figures: thrust against its weight, and what is in the tanks against the way up.</summary>
-    internal (string Text, bool Bad)? Verdict(StartWay way)
+    /// <summary>What there is to say about a craft and a world.</summary>
+    /// <param name="Bad">It will not leave the ground, or not come down in one piece.</param>
+    /// <param name="Hint">Nothing is wrong. It is good to know.</param>
+    internal readonly record struct Word(string Text, bool Bad = false, bool Hint = false);
+    /// <summary>m/s left in orbit below which a climb is a near thing.</summary>
+    private const double Near = 300;
+    /// <summary>Metres that a craft may have to go straight up before that is worth a word.</summary>
+    private const double High = 5000;
+
+    /// <summary>What the craft can do here: thrust against its weight from the hangar's own figures, and the way up flown on paper where there is air.</summary>
+    /// <param name="wait">Whether to wait for the climb on paper. Without it there is nothing to say until that is done.</param>
+    internal Word? Verdict(StartWay way, bool wait = false)
     {
         if (Craft is null || way == StartWay.Orbit || !FlightStart.HasGround(Body)) return null; var here = Ground.Of(System.System, Body.Name)[0]; var figures = CraftFigures.Of(Craft.Assembly, here, false); double lift = figures.LaunchTwr;
         if (way == StartWay.Descent)
         {
             bool chute = Craft.Parts.Any(p => p.Definition.Parachute is not null) && Body.Atmosphere is not null;
-            return lift >= 1.05 || chute ? null : lift <= 0 ? ("Nothing aboard can slow it down.", true) : ($"Its engines push with {lift * 100:0}% of its weight here. That will not stop it.", true);
+            return lift >= 1.05 || chute ? null : lift <= 0 ? new("Nothing aboard can slow it down.", true) : new($"Its engines push with {lift * 100:0}% of its weight here. That will not stop it.", true);
         }
-        if (lift <= 0) return ("It has no engine to leave with.", true);
-        if (lift < 1.02) return ($"It cannot lift off here. Its engines push with {Math.Min(99, lift * 100):0}% of its weight.", true);
-        // The first engines burn in whatever air there is, the others above it.
-        var above = CraftFigures.Of(Craft.Assembly, here, true).Stages; int first = Enumerable.Range(0, above.Count).FirstOrDefault(i => above[i].DeltaV > 0); double has = above.Sum(s => s.DeltaV) - above[first].DeltaV + figures.Stages[first].DeltaV, takes = StartPlan.WayUp(Body);
-        return has < takes ? ($"It can lift off, but not reach orbit. That takes about {Round(takes):N0} m/s, and it has {Round(has):N0}.", false) : null;
+        if (lift <= 0) return new("It has no engine to leave with.", true);
+        if (lift < 1.02) return new($"It cannot lift off here. Its engines push with {Math.Min(99, lift * 100):0}% of its weight.", true);
+        if (Body.Atmosphere is not null) return WayUp(way, wait) is { } climb ? About(climb) : null;
+        double has = CraftFigures.Of(Craft.Assembly, here, true).Stages.Sum(s => s.DeltaV), takes = StartPlan.WayUp(Body);
+        return has < takes ? new($"It can lift off, but not reach orbit. That takes about {Round(takes):N0} m/s, and it has {Round(has):N0}.") : null;
+    }
+    private static Word? About(Climb climb) => climb switch
+    {
+        { Reaches: false, SpareDeltaV: > 0, Burned: { } part } => new($"It has the fuel to reach orbit, but the heat on the way takes its {part.Name}."),
+        { Reaches: false, Lost: true } => new("It can lift off, but not reach orbit. In air this thick it cannot keep its nose ahead."),
+        { Reaches: false } => new($"It can lift off, but not reach orbit. About {Math.Max(50, Round(-climb.SpareDeltaV)):N0} m/s are missing."),
+        { SpareDeltaV: < Near } => new("It can only just reach orbit, if it is flown well."),
+        { Profile.TurnStart: > High } => new($"The air is thick. Climb straight up at low throttle until {climb.Profile.TurnStart / 1000:0} km, then lean over.", Hint: true),
+        _ => null,
+    };
+    /// <summary>The climb through the air of this world, flown on paper on another thread and kept until the craft changes; null until it is done.</summary>
+    private Climb? WayUp(StartWay way, bool wait)
+    {
+        var spot = SpotFor(way); double ground = Math.Max(0, Body.SurfaceRadiusAt(spot.Direction) - Body.Radius), latitude = spot.Latitude; var key = (System.Definition.Id, Body.Name, ground, latitude);
+        if (!_climbs.TryGetValue(key, out var climb)) { var craft = Craft!.Assembly; var body = Body; _climbs[key] = climb = Task.Run(() => Climb.Of(craft, body, ground, latitude)); }
+        return wait || climb.IsCompletedSuccessfully ? climb.GetAwaiter().GetResult() : null;
     }
     /// <summary>Whether something has to come off before the craft can stand on its legs.</summary>
     internal bool LegsAreHigherUp => Craft is { HasLandingGear: true } craft && craft.Parts.Where(p => p.Definition.Kind == PartKind.LandingLeg).Select(p => p.Pose.Position.Y).DefaultIfEmpty(0).Min() is var legs && craft.Parts.Any(p => p.Definition.Kind == PartKind.Decoupler && p.Pose.Position.Y < legs);

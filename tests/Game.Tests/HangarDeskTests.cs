@@ -281,7 +281,7 @@ public sealed class HangarDeskTests : IDisposable
         var heavy = new CraftDesign("heavy", "Heavy", [new("pod", "command-M"), new("tank", "tank-M-long", "pod"), new("engine", "vacuum-M", "tank")]); bool Weight(PreflightNote n) => !n.Blocks && n.Text.Contains("thrust", StringComparison.OrdinalIgnoreCase);
         Assert.Contains(Check(heavy, new() { Launch = (_, _) => { } }), Weight);
         // The sandbox does not know yet where it goes; its start screen reckons with the weight there.
-        Assert.DoesNotContain(Check(heavy), Weight); Assert.True(new Game.Client.Screens.Start.StartChoice(TestWorld.Content, Parts.Build(heavy), null).Verdict(StartWay.Pad) is { Bad: true });
+        Assert.DoesNotContain(Check(heavy), Weight); Assert.True(new Game.Client.Screens.Start.StartChoice(TestWorld.Content, Parts.Build(heavy), null).Verdict(StartWay.Pad, true) is { Bad: true });
         foreach (var stock in PartCatalog.StockCrafts(TestWorld.Content)) Assert.DoesNotContain(Check(stock), n => n.Blocks);
     }
 
