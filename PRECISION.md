@@ -3878,6 +3878,8 @@ Light only, except for the ground recipes, which are data of the new worlds. Not
   0.2 mm to 12 cm. Outside that range only the sign is used and the height of the mesh counts. It is a picture: craft, water and landing ask the simulation for the height, as before.
 - **A tile reads only itself.** With several samples a pixel, the middle of a pixel on the rim can lie outside the tile, where the shared sheet holds another one. The position is clamped. That took away the dotted
   seams that could be seen on slopes, and with it a few pixels in the pictures of `sol` (mean difference 0.02 of 255 or less).
+- **Giants and rings are averaged over a pixel.** The winds stretch the noise of a giant so far that a pixel could cover seven of its texels, and the gaps of a ring are finer than that. Both flickered as rows of dots when seen from a moon.
+  The step of the noise and of the ring's profile now follows the reach of a pixel; from close by it is the sharpest one, as before.
 - **Stars follow the light of the painted sky.** 96 × 192 patches of equal area are summed up once, and each star looks up its patch in the sum. Trying and rejecting took 320 ms near the middle of a galaxy; this takes 35 to 51 ms with
   the painting, spread over several frames in the start list. The last four skies are kept. The stars over `sol` are still the old ones, in the old order.
 - **The night sky lights the ground** by its mean brightness over that of the usual sky (.063), limited to 0.3 to 40 times. Near the middle of the galaxy that is about 12 times, above its rim 0.8.

@@ -11,8 +11,8 @@ vec3 lightOn(vec3 view, vec3 axis, float density) {
 }
 void main() {
     vec3 view = normalize(uCenter.xyz + vPoint), axis = uBodyToWorld[1].xyz; if (dot(vPoint, normalize(uCenter.xyz)) * -uHalf < 0.0) discard;
-    float radius = length(vPoint), density = ringDensity(radius); if (density <= 0.0) discard;
-    float grain = fwidth(radius); if (grain < 40.0) density *= 1.0 + 0.9 * texture(uGroundNoise, vec3(radius / 260.0, 0.3, 0.7)).w * smoothstep(40.0, 4.0, grain);
+    float radius = length(vPoint); ringPixel = fwidth(radius); float density = ringDensity(radius); if (density <= 0.0) discard;
+    float grain = ringPixel; if (grain < 40.0) density *= 1.0 + 0.9 * texture(uGroundNoise, vec3(radius / 260.0, 0.3, 0.7)).w * smoothstep(40.0, 4.0, grain);
     float slant = max(0.05, abs(dot(view, axis))), alpha = 1.0 - exp(-density * 2.6 / slant);
     vec3 light = lightOn(view, axis, density);
 #ifdef TWIN

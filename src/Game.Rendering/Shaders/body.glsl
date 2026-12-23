@@ -176,9 +176,10 @@ Haze airTo(vec3 direction, float km, int steps, float thin) {
     return integrateAir(origin, direction, max(0.0, top.x), min(km, top.y), steps, 0.0, thin);
 }
 
+float ringPixel = 0.0;   // width of a pixel on the ring; its finest gaps are averaged over that
 float ringDensity(float radius) {
     if (uRing.w == 0.0 || radius < uRing.x || radius > uRing.y) return 0.0;
-    return textureLod(uRingProfile, vec2((radius - uRing.x) / (uRing.y - uRing.x), 0.5), 0.0).r * uRing.z;
+    float texels = ringPixel / (uRing.y - uRing.x) * float(textureSize(uRingProfile, 0).x); return textureLod(uRingProfile, vec2((radius - uRing.x) / (uRing.y - uRing.x), 0.5), log2(max(1.0, texels))).r * uRing.z;
 }
 float ringShadow(vec3 p) {
     if (uRing.w == 0.0) return 1.0;
