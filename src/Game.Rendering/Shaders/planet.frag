@@ -22,6 +22,7 @@ out vec4 oColor;
 layout(binding = 14) uniform sampler2DArray uSlopeMap;
 layout(binding = 15) uniform sampler2DArray uCoverMap;   // moisture, warmth, wood, wildness
 layout(binding = 16) uniform sampler2DArray uRockMap;    // sand, plain, cracks, volcano
+layout(binding = 25) uniform sampler2DArray uShoreMap;  // height above the sea, by the scale of the tile
 layout(binding = 2) uniform sampler3D uGroundNoise;
 uniform vec3 uLow, uMid, uHigh, uCliff, uPole, uGlow, uShallow, uDeep;
 uniform vec4 uPlain, uSand, uCrack, uVolcano;                            // colours of landforms; w = present
@@ -66,6 +67,14 @@ Ground ground() {
     Draw draw = uDraws[vDraw]; Ground g = readGround(draw.slot.x, vMap); float own = draw.origin.w;
     if (own < 1.0) { Ground old = readGround(draw.slot.y, (vMap + vec2(draw.slot.zw)) * 0.5); g.normal = mix(old.normal, g.normal, own); g.cover = mix(old.cover, g.cover, own); g.rock = mix(old.rock, g.rock, own); }
     g.normal = normalize(g.normal); return g;
+}
+
+// Metres above the sea by the finer map, as far as it reaches; x = metres, y = the most it can tell.
+vec2 readShore(int slot, vec2 at) { float scale = uTiles[slot].east.w; return vec2(textureLod(uShoreMap, onSheet(slot, at), 0.0).x, 1.0) * scale; }
+float aboveSea(float meshed) {
+    Draw draw = uDraws[vDraw]; vec2 shore = readShore(draw.slot.x, vMap); float own = draw.origin.w;
+    if (own < 1.0) shore = mix(readShore(draw.slot.y, (vMap + vec2(draw.slot.zw)) * 0.5), shore, own);
+    return abs(shore.x) < shore.y * 0.98 || shore.x * meshed <= 0.0 ? shore.x : meshed;
 }
 
 vec4 broad(vec3 d, float scale) { return textureLod(uGroundNoise, d * scale + uSeedOffset, 0.0); }
@@ -190,6 +199,7 @@ void main() {
         height = (sum * 1.25 + 0.06) * range;
     }
     float level = uOcean.x > 0.0 ? uOcean.y : -range, above = height - level;
+    if (uOcean.x > 0.0 && uTerrain.w == 0.0) { above = aboveSea(above); height = level + above; }
     vec4 n1 = broad(d, 0.83), n2 = broad(d, 3.7), n3 = broad(d, 17.0);
     float latitude = asin(clamp(abs(d.y), 0.0, 1.0));
     Tile home = uTiles[uDraws[vDraw].slot.x]; Lie lie = lieOf(home.near.xyz, home.far.xyz, vLocal, d, dx, dy, radius * 1000.0, uGrain);

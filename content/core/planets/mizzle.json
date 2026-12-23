@@ -7,7 +7,7 @@
   "ocean": { "shallowColor": [0.045, 0.13, 0.115], "deepColor": [0.012, 0.034, 0.042], "levelMeters": 0, "roughness": 0.1 },
   "atmosphere": {
     "rayleigh": [5.0e-06, 1.05e-05, 1.9e-05],
-    "mie": 1.5e-05,
+    "mie": 3.6e-05,
     "mieColor": [0.93, 0.97, 1],
     "heightMeters": 80000,
     "scaleHeightMeters": 9000,
