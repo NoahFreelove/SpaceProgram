@@ -197,9 +197,10 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         double Surface(in Vec3d d) { double r = radius + (terrain?.HeightAt(d) ?? 0); foreach (var c in craters) r += CraterProfile.Evaluate(c, d, radius); return Math.Max(r, water); }
         Vec3d up = definition.BodyFixedDirection; double ground = Surface(up); var (east, south) = Horizon(up); var site = new Site { Origin = up * ground, Orientation = FlightCameraFrame.Upright(up, SpinAxis) };
         double Height(double x, double z) { Vec3d d = (up * ground + east * x + south * z).Normalized(); double r = Surface(d); return r < sea ? double.NaN : Vec3d.Dot(d * r, up) - ground; }
+        var look = FlightView.AppearanceOf(services.Content, body); var land = BodyGround.Of(body, look, null, null);
         return (site, Task.Run(() =>
         {
-            var plan = new SitePlan(Height); if (StartPlan.IsFieldPad(definition)) plan.ComposeFieldPad(); else plan.Compose(); var plans = new Plans(plan, InPieces(plan.Core.Build()), InPieces(plan.Campus.Build()), InPieces(plan.Detail.Build()));
+            var plan = new SitePlan(Height, SiteGarden.Of(land is null ? null : look.Climate, (x, z) => land!.Sample((up * ground + east * x + south * z).Normalized(), 10))); if (StartPlan.IsFieldPad(definition)) plan.ComposeFieldPad(); else plan.Compose(); var plans = new Plans(plan, InPieces(plan.Core.Build()), InPieces(plan.Campus.Build()), InPieces(plan.Detail.Build()));
             foreach (string skin in plans.Core.Sections.Concat(plans.Large.Sections).Concat(plans.Detail.Sections).Select(s => s.Skin).OfType<string>().Distinct()) _skins.GetOrAdd(skin, SiteSkins.Create);
             return plans;
         }));

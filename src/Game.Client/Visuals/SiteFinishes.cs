@@ -31,6 +31,28 @@ internal static class SiteFinishes
     internal static readonly SurfaceMaterial Water = new(C(.02f, .075f, .095f)) { Finish = SurfaceFinish.Glass, Roughness = .05f };
 }
 
+/// <summary>What is planted about a launch complex: the plants of the world it stands on, where that has any.</summary>
+/// <param name="At">Shares from 0 to 1 of the trees and of the scrub that find a living at a place, in metres east and south of the pad.</param>
+internal sealed record SiteGarden(SurfaceMaterial Leaf, SurfaceMaterial Dry, Func<double, double, (double Woods, double Scrub)> At)
+{
+    internal static readonly SiteGarden Home = new(SiteFinishes.Leaf, SiteFinishes.LeafDry, (_, _) => (1, 1)), Bare = Home with { At = (_, _) => (0, 0) };
+
+    /// <param name="climate">Null on a world where nothing grows.</param>
+    /// <param name="ground">How wet and how warm it is at a place.</param>
+    internal static SiteGarden Of(ClimateAppearance? climate, Func<double, double, GroundSample> ground)
+    {
+        if (climate is null) return Bare; var home = new ClimateAppearance();
+        return new(Like(SiteFinishes.Leaf, climate.Forest, home.Forest), Like(SiteFinishes.LeafDry, climate.Grass, home.Grass), (x, z) =>
+        {
+            var here = ground(x, z); double wet = here.Moisture, warm = here.Temperature; return (Step(.22, .42, wet) * Step(0, 6, warm), Step(.17, .31, wet) * Step(-4, 2, warm));
+        });
+    }
+    /// <summary>Leaves as much redder or darker than at home as the woods and the grass of that world are.</summary>
+    private static SurfaceMaterial Like(SurfaceMaterial leaf, float[] there, float[] home)
+    { var c = leaf.BaseColor; float Tinted(float at, int i) => Math.Clamp(at * there[i] / home[i], .004f, .55f); return leaf with { BaseColor = new(Tinted(c.X, 0), Tinted(c.Y, 1), Tinted(c.Z, 2), c.W) }; }
+    private static double Step(double from, double to, double x) { double t = Math.Clamp((x - from) / (to - from), 0, 1); return t * t * (3 - 2 * t); }
+}
+
 /// <summary>Generated textures for ground surfaces and the big painted facades.</summary>
 internal static class SiteSkins
 {

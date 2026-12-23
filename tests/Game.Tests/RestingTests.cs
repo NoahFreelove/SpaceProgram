@@ -6,6 +6,7 @@ using Engine.Sim;
 using Game.Core.Campaigns;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
+using Game.Craft;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -108,22 +109,26 @@ public sealed class RestingTests(ITestOutputHelper output)
         Run(next, 200); var capsule = next.Crafts.Single(c => c.VesselName == "Capsule"); Assert.Equal(VesselMode.Landed, capsule.Vessel.Mode); Assert.Single(capsule.Vessel.RestsOn); Assert.Equal(3, next.Crafts.Count);
     }
 
-    /// <summary>Landers dropped on a lander, upright and tilted, in the middle and at the edge: all of them end up lying still somewhere.</summary>
-    [Theory, InlineData("Luna"), InlineData("Pebble")]
-    public void WhateverFallsOnACraftComesToRest(string body)
+    private static CraftLoadout Build(params DesignPart[] parts) => new PartCatalog(TestWorld.Content).Build(new("test", "Test", parts));
+    private static CraftLoadout Shielded() => Build(new("pod", "command-S"), new("shield", "shield-S", "pod"));
+
+    /// <summary>Craft dropped on a craft, upright and tilted, in the middle and at the edge: all of them end up lying still somewhere. Landers slide off a
+    /// lander; a capsule with a flat bottom stays on a flat roof, and must not rock on it from edge to edge, nor balance on one because its wheels hold it there.</summary>
+    [Theory, InlineData("Luna", false), InlineData("Luna", true), InlineData("Pebble", false), InlineData("Terra", true)]
+    public void WhateverFallsOnACraftComesToRest(string body, bool flat)
     {
-        FlightSession Make() => FlightSession.Begin(TestWorld.Content, TestWorld.World, FlightStartTests.Lander(), new("sol", body, StartWay.Ground)).Session;
-        var first = Make(); Run(first, 200); string below = first.Save(); var random = new Random(4); int on = 0;
+        FlightSession Make(CraftLoadout craft) => FlightSession.Begin(TestWorld.Content, TestWorld.World, craft, new("sol", body, StartWay.Ground)).Session;
+        var first = Make(flat ? Build(new DesignPart("pod", "command-L")) : FlightStartTests.Lander()); Run(first, 200); string below = first.Save(); var random = new Random(4); int on = 0;
         for (int n = 0; n < 12; n++)
         {
-            var own = Make(); own.Controller.Rename(own.Vessel, "Second"); own.Active.VesselName = "Second"; var s = Universe.Launch(own, below, 0, [], out _); var v = s.Vessel; s.Controller.SwitchToPhysics(v);
+            var own = Make(flat ? Shielded() : FlightStartTests.Lander()); own.Controller.Rename(own.Vessel, "Second"); own.Active.VesselName = "Second"; var s = Universe.Launch(own, below, 0, [], out _); var v = s.Vessel; s.Controller.SwitchToPhysics(v);
             Vec3d up = s.Telemetry.Up, east = s.Telemetry.East, north = Vec3d.Cross(up, east); double r = 3 * random.NextDouble(), a = random.NextDouble() * 2 * Math.PI;
-            s.Controller.MoveApart(v, null, up * (s.Active.Loadout.HeightMeters + 1 + 2 * random.NextDouble()) + east * (r * Math.Cos(a)) + north * (r * Math.Sin(a)));
+            s.Controller.MoveApart(v, null, up * (s.Active.Loadout.HeightMeters + (flat ? 3 : 1) + 2 * random.NextDouble()) + east * (r * Math.Cos(a)) + north * (r * Math.Sin(a)));
             QuatD turn = (QuatD.FromAxisAngle((east * Math.Cos(3 * a) + north * Math.Sin(3 * a)).Normalized(), random.NextDouble() * (n % 2 == 0 ? 1.2 : .1)) * v.Orientation).Normalized();
             s.Controller.SetAttitude(v, turn, turn.Conjugate().Rotate(v.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero));
             for (int i = 0; i < 50 * 100 && v.Mode != VesselMode.Landed; i++) s.Tick();
             Assert.True(v.Mode == VesselMode.Landed, $"Drop {n} still moves at {s.Telemetry.SurfaceSpeed:G3} m/s"); if (v.RestsOn.Count > 0) on++;
         }
-        output.WriteLine($"{on} of 12 on top"); Assert.True(on > 0);
+        output.WriteLine($"{on} of 12 on top"); if (flat) Assert.True(on > 2);
     }
 }

@@ -113,7 +113,7 @@ public sealed partial class FlightSession
 
     internal void Raise(FlightEventKind kind, string subject, string message, double magnitude = 0, string? data = null, Vec3d? position = null)
     {
-        FlightCraft? about = null; foreach (var c in _crafts) if (c.VesselName == subject) { about = c; break; }
+        if (_placing) return; FlightCraft? about = null; foreach (var c in _crafts) if (c.VesselName == subject) { about = c; break; }
         double time = Clock.CurrentSeconds; var e = new FlightEvent(kind, time, subject, message, magnitude, about?.Vessel.ParentRelativeState(time).Position ?? position, data);
         History.On(e, MissionSeconds, Telemetry, about == Active, about?.Vessel.Mode == VesselMode.Landed, _packedChutes);
         _computer?.Hear(e, about is not null && about != Active); EventRaised?.Invoke(e);
@@ -233,7 +233,7 @@ public sealed partial class FlightSession
         }
         else if (vessel.Mode == VesselMode.Rails) Controller.SwitchToPhysics(vessel);
 
-        Gather(); Shape(craft, dt);
+        LeaveWater(craft); Gather(); Shape(craft, dt);
         double wheelLoad = Steer(craft, dt);
         long step = Controller.Advance(1);
         Systems(craft, dt, wheelLoad);

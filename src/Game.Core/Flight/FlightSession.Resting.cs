@@ -20,11 +20,14 @@ public sealed partial class FlightSession
 
     /// <summary>A craft in free flight touched one that stands on the ground.</summary>
     /// <param name="speed">m/s.</param>
-    private void Touch(FlightCraft craft, double speed)
+    private void Knock(FlightCraft craft, double speed)
     {
         long now = Clock.TickCount;
         craft.Touch = craft.Touch is { } t && now - t.Last <= TouchMemory ? (now - t.Last > 5 ? new(now, now, now, 0) : t with { Last = now }) with { Speed = Math.Max(t.Speed, speed) } : new(now, now, now, speed);
     }
+
+    /// <summary>Whether a craft in free flight, its engines off, leans on one that stands on the ground.</summary>
+    private bool LiesOnSomething(FlightCraft craft) => craft.Touch is { } touch && Clock.TickCount - touch.Last <= 5 && craft.Vessel.Thrusters.Count == 0;
 
     /// <summary>Lets craft that have come to rest on others count as landed.</summary>
     private void ComeToRest()
