@@ -172,6 +172,17 @@ public class HangarBenchTests
         Assert.NotNull(editor.Check(held, new("tank-M", DesignSocket.Bottom)));
     }
 
+    /// <summary>Holding shift while putting something down hands out a copy of all of it, also when it was turned round to fit.</summary>
+    [Fact]
+    public void ACopyOfWhatWasJustMovedHasEveryPartOfIt()
+    {
+        // Two tanks and a gyroscope below the pod, taken off by the upper tank and set down on top of the pod by their lower end.
+        var hand = new HangarHand().Stack("probe-S").Stack("tank-S", "probe-S").Stack("wheel-S", "tank-S"); hand.Wait(90);
+        hand.Bench.PickUp("tank-S", copy: false); Assert.Equal(2, hand.Bench.Held!.Parts.Count); hand.Wait(60);
+        hand.To(hand.Bench.Ports.Single(p => p.Socket == DesignSocket.Top).Position); Assert.True(hand.Bench.Snap.Fits, hand.Bench.Snap.Refusal); hand.Press(shift: true).Release();
+        Assert.Equal(("probe-S", "wheel-S"), (hand.Node("wheel-S").Parent, hand.Node("tank-S").Parent)); Assert.Equal(2, hand.Bench.Held!.Parts.Count);
+    }
+
     [Fact]
     public void MovingAPartKeepsHandMadeStaging()
     {

@@ -73,10 +73,11 @@ public sealed partial class CraftEditor
     {
         if (Check(held, where) is { } why) return Refuse(why);
         if (!StillOff(held)) return Attach(Facing(held, where).Parts, where);
-        var design = Rejoined(held, where);
-        if (design.Parts.ToHashSet().SetEquals(held.Before!.Parts)) { PutBack(held); return new(true, "", held.First.Id); }
+        // Turned round, it hangs from its other end, which is not the part it was picked up by.
+        var design = Rejoined(held, where); string id = Facing(held, where).First.Id;
+        if (design.Parts.ToHashSet().SetEquals(held.Before!.Parts)) { PutBack(held); return new(true, "", id); }
         _redo.Clear(); _redoBeforeLift = []; Set(design);
-        return new(true, "", held.First.Id);
+        return new(true, "", id);
     }
 
     private bool StillOff(HeldBranch held) => held.Before is not null && _undo.Count > 0 && ReferenceEquals(_undo[^1], held.Before);
