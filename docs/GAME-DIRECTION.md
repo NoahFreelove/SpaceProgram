@@ -51,13 +51,15 @@ it, Halloran gives it a name off a list of lost things, and the trip panel says 
 the way to Rust or Veil, one or two on the way to Goliath, none on some crossings.
 
 **The decision.** Turn now, for a price in fuel that rises while one thinks about it, or keep the fuel for the far end, or hold
-on, because something better may turn up next week, or nothing. The fuel has other uses: a thousand metres a second left at
-Goliath is worth a bonus, and the ship left at Veil needs all it has to go on to Cinder. A price is honest: it counts the second burn that
+on, because something better may turn up next week, or nothing. The fuel has other uses: arriving at Rust with 3,200 m/s in the tanks
+and at Goliath with 1,000 is paid for, and the ship left at Veil leaves for Cinder the sooner the more it has kept. At Rust one stray
+is free and two cost the extra. A price is honest: it counts the second burn that
 leads back to the destination and whatever stopping there costs more, and leaves out the correction that was due anyway.
 What pays depends on the craft: iron is for a magnetometer, ice for a spectrometer, stone for the camera.
 
-**What it changes.** Readings nobody can get anywhere else. Three of them make Halloran's case (*Lost Property*), and then the long
-table can be asked both of its questions, which is how one career gets the push on Luna and the way back of the Visitor as well.
+**What it changes.** Readings nobody can get anywhere else. Three passes make Halloran's case (*Lost Property*, open from the first day of
+Act III), and then the long table can be asked both of its questions, for 300 science and 60,000 crowns: the push on Luna and the past of the
+Visitor in one career. The table comes after the voyage to Veil, so whoever wants both has to hurry on the way there, or let it wait.
 
 **What it must not do.** It never stops the clock for a stray the craft cannot spare the fuel for, nor for one that is no better than what
 is on offer already, nor on the way to one. Whoever takes no notice arrives on the same day with the same fuel as before. There is nothing to
@@ -76,7 +78,7 @@ rendezvous and docking are planned on the map. The game looks after itself when 
 saves* below) and comes as a [package](../tools/package_linux.sh) that needs nothing installed.
 
 What matters most next: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
-something to do on the way between worlds; Intel and AMD graphics.
+Intel and AMD graphics.
 
 ## Code layout
 
