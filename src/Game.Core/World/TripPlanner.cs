@@ -108,6 +108,8 @@ public sealed record TripStart(StarSystem System, SimClock Clock, CelestialBody 
     internal Swing? Swing { get; init; }
     /// <summary>When something with a shield that was let go from here is at the bottom of its way into the air, clock seconds. This craft has none and flies past, later.</summary>
     internal double? Ahead { get; init; }
+    /// <summary>There is no way home from here, and nobody asks for one.</summary>
+    internal bool Abroad { get; init; }
     /// <summary>What the craft can still do, m/s.</summary>
     internal double DeltaV { get; init; } = double.PositiveInfinity;
 
@@ -191,7 +193,7 @@ public static class TripPlanner
         if (target.IsBarycentre) return trip with { Problem = $"{to} is a point between two suns. There is nothing there." };
         if (target.IsCentre) return trip with { Problem = $"Nobody comes back from {to}, and there is nothing to stand on." };
         if (here.IsCentre && here != target.Centre && trip.Route[0].Kind == TripHopKind.ToPlanet) return trip with { Problem = $"{here.Name} has a hold on you. Climb until it lets go, and the way to {to} can be planned from there." };
-        double home = passing ? double.NaN : TransferEstimates.HomeFrom(target, start.Home), now = start.Clock.CurrentSeconds;
+        double home = passing || start.Abroad ? double.NaN : TransferEstimates.HomeFrom(target, start.Home), now = start.Clock.CurrentSeconds;
         if (passing && Passage.NextMeeting(target, now) is { } end) trip = trip with { Until = (end.World.Name, end.Seconds), ArriveBy = end.Seconds - InHand };
         if (start.Swing is null && SwingPlanner.Catcher(start, target) is { } catcher) return SwingPlanner.ByWayOf(start, catcher, target, arrival, trip, progress, cancel);
         if (here == target) return start.Swing is { } meant && start.Orbit is not null ? SwingPlanner.Beside(start, trip, meant) : AtTheTarget(start, trip, home);

@@ -50,7 +50,7 @@ public static class SwingPlanner
     internal static TripPlan ByWayOf(TripStart start, CelestialBody by, CelestialBody target, TripArrival arrival, TripPlan trip, IProgress<double>? progress, CancellationToken cancel)
     {
         var past = TripPlanner.Plan(start with { Swing = new(by.Name, null, target.Name) }, by.Name, TripArrival.Swing, progress, cancel);
-        return past with { To = target.Name, Arrival = arrival, Air = trip.Air, LandingDeltaV = trip.LandingDeltaV, Route = [new(TripHopKind.ToMoon, start.Here.Name, by.Name), new(TripHopKind.ToMoon, by.Parent!.Name, target.Name)] };
+        return past with { To = target.Name, Arrival = arrival, Air = trip.Air, LandingDeltaV = trip.LandingDeltaV, Options = [.. past.Options.Select(o => o with { HomeDeltaV = double.NaN })], Route = [new(TripHopKind.ToMoon, start.Here.Name, by.Name), new(TripHopKind.ToMoon, by.Parent!.Name, target.Name)] };
     }
 
     /// <summary>A trip to another star: past something that throws a craft there, or straight.</summary>

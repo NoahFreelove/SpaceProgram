@@ -19,7 +19,7 @@ public sealed class TripDesk : IDisposable
         public void Report(double value) => Volatile.Write(ref _done, value);
     }
     /// <summary>What an answer hangs on. While none of it changes, neither does the answer.</summary>
-    private readonly record struct Situation(FlightSession Flight, string To, TripArrival Arrival, string Here, bool Grounded, bool Shifting, string? Beside, bool Down, double? Due);
+    private readonly record struct Situation(FlightSession Flight, string To, TripArrival Arrival, string Here, bool Grounded, bool Shifting, string? Beside, bool Down, double? Due, string Craft, int Company);
 
     /// <summary>Frames between answers while air or thrusters keep changing the orbit a little.</summary>
     private const int Patience = 45;
@@ -35,6 +35,8 @@ public sealed class TripDesk : IDisposable
     public double? Due { get; set; }
     /// <summary>Another star that can be the end of a trip, or null.</summary>
     public FarStar? Beyond { get; set; }
+    /// <summary>The flight is in a system that nobody ever comes home from.</summary>
+    public bool Abroad { get; set; }
     /// <summary>The latest answer for the present destination; the one before it stays up while a new one is worked out.</summary>
     public TripPlan? Plan { get; private set; }
     public bool Searching => _search is not null;
@@ -70,7 +72,7 @@ public sealed class TripDesk : IDisposable
         ArgumentNullException.ThrowIfNull(flight); Collect(flight);
         if (Destination is null) return;
         var other = MeetingTarget.Of(flight, Destination);
-        var now = new Situation(flight, Destination, Arrival, flight.Vessel.Parent.Name, flight.Vessel.Mode == VesselMode.Landed, flight.Bodies.NBodyWindows.Count > 0, other?.Body, other is { Orbit: null }, Due);
+        var now = new Situation(flight, Destination, Arrival, flight.Vessel.Parent.Name, flight.Vessel.Mode == VesselMode.Landed, flight.Bodies.NBodyWindows.Count > 0, other?.Body, other is { Orbit: null }, Due, flight.Active.VesselName, flight.Crafts.Count);
         if (now.Shifting) { Halt(ref _search); Halt(ref _burn); Plan = null; Problem = "Worlds are pulling at each other. No course can be told until it is over."; _asked = now; return; }
         // Under thrust every frame brings another orbit; the answer can wait until the engine stops. In thin air it is the same, but nobody
         // can say for how long, so a search is allowed to finish on the orbit it was given and the next one follows after a while.
@@ -79,7 +81,7 @@ public sealed class TripDesk : IDisposable
         Outdated = busy && changed; if (!_again && (busy || !changed) || _again && busy && Plan is not null) return;
         if (now != _asked) { Problem = null; if (now.Flight != _asked.Flight) Placed = null; }
         _again = false; _frames = 0; _asked = now; _orbit = flight.Telemetry.Orbit?.Elements; _others = other?.Orbit; Halt(ref _search); Halt(ref _burn);
-        if (TripStart.Of(flight, Destination, Due, Beyond) is not { } start) return;
+        if (TripStart.Of(flight, Destination, Due, Beyond) is not { } start) return; start = start with { Abroad = Abroad };
         string to = Destination; var arrival = Arrival; _search = Begin(job => job.Plan = Planner(start, to, arrival, job, job.Stop.Token));
     }
 
@@ -90,7 +92,7 @@ public sealed class TripDesk : IDisposable
         Problem = null;
         // A date can be a hundred turns away, and then an orbit that has changed ever so little is somewhere else by that time: such a burn is worked out again.
         if ((option?.Burn ?? plan.Burn) is { } ready && (option?.Window is null || flight.Telemetry.Orbit?.Elements == _orbit)) { Place(flight, ready); return; }
-        if (option is null || TripStart.Of(flight, due: Due, beyond: Beyond) is not { } start) return;
+        if (option is null || TripStart.Of(flight, due: Due, beyond: Beyond) is not { } start) return; start = start with { Abroad = Abroad };
         _burn = Begin(job => job.Burn = TripPlanner.Leave(start, plan, option));
     }
 

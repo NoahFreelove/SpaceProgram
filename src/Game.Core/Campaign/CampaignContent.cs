@@ -48,7 +48,9 @@ public sealed class CampaignContent
     internal IReadOnlyList<Crossing> Crossings => _crossings ??= (Rules.Crossings ?? []).Where(c => StarOf(c) is not null).ToArray();
     private Crossing[]? _crossings;
     /// <summary>Where a way leads, as a star in the sky at home.</summary>
-    internal FarStar? StarOf(Crossing way)
+    internal FarStar? StarOf(Crossing way) => _stars.TryGetValue(way, out var known) ? known : _stars[way] = Seen(way);
+    private readonly Dictionary<Crossing, FarStar?> _stars = new(ReferenceEqualityComparer.Instance);
+    private FarStar? Seen(Crossing way)
     {
         if (Database.Find("systems", way.To) is null) return null; var there = Database.Get<WorldDefinition>("systems", way.To); var far = Heavens.PositionOf(Database, there) - Heavens.PositionOf(Database, World);
         return far.Length < 1e-6 ? null : new(there.Name, far.Normalized(), far.Length, way.Least, way.Most, way.Within * Math.PI / 180, way.By);
