@@ -51,6 +51,7 @@ public static class GameInterface
             new("orbital_speed", Speed, "as orbits count it, without the turning of the world", m => m.T.OrbitalSpeed),
             new("pitch", Degrees, "of the nose above the horizon: 90 is straight up", m => m.T.PitchDegrees),
             new("heading", Degrees, "of the nose on the compass: 0 is north, 90 is east", m => m.T.HeadingDegrees),
+            new("climb_angle", Degrees, "of the way it is going over the ground, above the horizon", m => m.T.SurfaceSpeed > 0 ? Math.Atan2(m.T.VerticalSpeed, m.T.HorizontalSpeed) * 180 / Math.PI : 0),
             new("roll", Degrees, "about the long axis", m => m.T.RollDegrees),
             new("latitude", Degrees, "north of the equator", m => m.T.LatitudeDegrees),
             new("longitude", Degrees, "east", m => m.T.LongitudeDegrees),
@@ -87,7 +88,7 @@ public static class GameInterface
             new("stage_delta_v", Speed, "what the burning stage has left", m => m.T.StageDeltaV),
             new("stage_burn_time", S, "how long the burning stage lasts at full throttle", m => m.T.StageBurnSeconds),
             new("stages", None, "how often `ship.stage` can still be called", m => m.Craft.RemainingStages.Count),
-            new("stage_spent", YesNo, "the engines have burned out, and dropping them costs nothing", m => m.Session.StageSpent),
+            new("stage_spent", YesNo, "time for `ship.stage`: no engine is lit yet, or those that are have burned out, and there are more to come", m => m.Session.StageSpent || m.Craft.ActiveFuelKg <= 0 && m.T.MaxThrustNewtons <= 0 && m.Craft.RemainingStages.Any(s => s.ArmEngineGroupIds.Count > 0)),
             new("fuel", Kg, "in all tanks", m => m.T.FuelKg),
             new("stage_fuel", Kg, "for the engines of the burning stage", m => m.T.StageFuelKg),
             new("monopropellant", Kg, "for the small thrusters", m => m.T.MonopropellantKg),
@@ -182,7 +183,7 @@ public static class GameInterface
 
         // Time.
         void Waits(string name, string call, string meaning, ScriptFunctionBody body, params ScriptParameter[] parameters) { _commands.Add(new(name, call, null, meaning)); host.WaitingFunction(name, 20, body, parameters); }
-        Waits("wait", "wait(seconds)", "Does nothing for so long. The game goes on.", c => c.Wait(Script(c).Computer.WakeAfter(c.Number(0))), ScriptParameter.Number("seconds", 0, FlightComputer.LongestWait));
+        Waits("wait", "wait(seconds)", "Does nothing for so long. The game goes on.", c => c.Wait(Script(c).Computer.WakeAfter(Math.Max(0, c.Number(0)))), ScriptParameter.Number("seconds", double.MinValue, FlightComputer.LongestWait));
         _commands.Add(new("wait_until", "wait_until(function, seconds)", null, "Waits until the function gives true. Gives false if the seconds are over before that; they can be left out."));
         Waits("wait_for", "wait_for(event, seconds)", "Waits for something to happen, and gives what is known about it: a table with `name`, `time`, `subject`, `text`, `amount` and `body`. Nil if the seconds are over before that.",
             c => { Known(c); c.Wait(c[1].IsNil ? long.MaxValue : Script(c).Computer.WakeAfter(c.Number(1))); }, ScriptParameter.Text("event", 60), ScriptParameter.Number("seconds", 0, FlightComputer.LongestWait).Optional());
@@ -209,15 +210,15 @@ public static class GameInterface
             if (Script(c) is { } s && !s.Program.May.Contains(right)) throw c.Fail(s.Program.IsOwn ? $"a program of your own cannot use {what}; that takes a mod" : $"{what} is not something this script may do: its entry in scripts/ has to say \"may\": [\"{Lower(right.ToString())}\"]");
         }
         static ScriptParameter Yes(string name) => ScriptParameter.Boolean(name);
-        Ship("throttle", "throttle(share)", "0 is off, 1 is full.", (c, s) => { s.Controls.Throttle = c.Number(0); return null; }, ScriptParameter.Number("share", 0, 1));
-        Ship("point", "point(pitch, heading)", "Turns the nose there and keeps it there, as the world turns below: degrees above the horizon, and on the compass.", (c, s) => s.Point(c.Number(0), c.Number(1)), ScriptParameter.Number("pitch", -90, 90), ScriptParameter.Number("heading", -360, 360));
+        Ship("throttle", "throttle(share)", "0 is off, 1 is full, and the lever stops there.", (c, s) => { s.Controls.Throttle = Math.Clamp(c.Number(0), 0, 1); return null; }, ScriptParameter.Number("share"));
+        Ship("point", "point(pitch, heading)", "Turns the nose there and keeps it there, as the world turns below: degrees above the horizon, and on the compass.", (c, s) => s.Point(c.Number(0), c.Number(1)), ScriptParameter.Number("pitch"), ScriptParameter.Number("heading"));
         Ship("hold", "hold(direction)", "Turns the nose there and keeps it there: one of the directions below.", (c, s) =>
         {
             string name = c.Text(0); int at = Array.FindIndex(Directions, d => d.Name == name); if (at < 0) throw c.Fail($"there is no direction '{name}'; there are {string.Join(", ", DirectionNames)}");
             return s.Face(Directions[at].Mode, Directions[at].Frame);
         }, ScriptParameter.Text("direction", 60));
-        Ship("steer", "steer(pitch, yaw, roll)", "Moves the stick and leaves it there, from -1 to 1 each. `ship.steer(0, 0, 0)` lets go of it.", (c, s) => { s.Computer.Stick = new(c.Number(0), c.Number(2, 0), c.Number(1)); return null; },
-            ScriptParameter.Number("pitch", -1, 1), ScriptParameter.Number("yaw", -1, 1), ScriptParameter.Number("roll", -1, 1).Optional());
+        Ship("steer", "steer(pitch, yaw, roll)", "Moves the stick and leaves it there, from -1 to 1 each. `ship.steer(0, 0, 0)` lets go of it.", (c, s) => { s.Computer.Stick = new(Math.Clamp(c.Number(0), -1, 1), Math.Clamp(c.Number(2, 0), -1, 1), Math.Clamp(c.Number(1), -1, 1)); return null; },
+            ScriptParameter.Number("pitch"), ScriptParameter.Number("yaw"), ScriptParameter.Number("roll").Optional());
         Ship("stage", "stage()", "Fires the next stage.", (_, s) => s.Asked(s.Stage));
         Ship("gear", "gear(down)", "", (c, s) => s.Active.GearDeployed == c.Boolean(0) && s.Active.Loadout.HasLandingGear ? null : s.Asked(s.ToggleGear), Yes("down"));
         Ship("lights", "lights(on)", "", (c, s) => s.Controls.Lights == c.Boolean(0) ? null : s.Asked(s.ToggleLights), Yes("on"));
@@ -227,7 +228,7 @@ public static class GameInterface
         Ship("plan", "plan(clock, prograde, normal, up)", "Plans a burn for a moment of `flight.clock`: m/s along the way, across it and away from the world.", (c, s) => s.PlanBurn(c.Number(0), new(c.Number(1), c.Number(2, 0), c.Number(3, 0))),
             ScriptParameter.Number("clock"), ScriptParameter.Number("prograde", -1e6, 1e6), ScriptParameter.Number("normal", -1e6, 1e6).Optional(), ScriptParameter.Number("up", -1e6, 1e6).Optional());
         Ship("clear_plan", "clear_plan()", "Forgets all planned burns.", (_, s) => { s.Plan.Clear(); return null; });
-        Ship("warp_to", "warp_to(clock)", "Lets time run faster until then, and slows down in time.", (c, s) => s.Asked(() => s.WarpTo(c.Number(0))) is { } why ? why : null, ScriptParameter.Number("clock"));
+        Ship("warp_to", "warp_to(clock)", "Lets time run faster until then, and slows down in time.", (c, s) => s.Asked(() => s.WarpTo(c.Number(0))), ScriptParameter.Number("clock"));
         _commands.Add(new("ship.let_go", "ship.let_go()", ScriptRight.Fly, "Gives the controls back to the pilot, with the throttle and the nose as they are."));
         host.Function("ship.let_go", 20, c => { Allowed(c, ScriptRight.Fly, "ship.let_go"); Script(c).Computer.LetGo(Script(c)); });
 

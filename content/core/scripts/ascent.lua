@@ -10,21 +10,19 @@ local function climb_angle()
   local pitch = 90 - 87 * math.sqrt(math.max(0, math.min(1, share)))
   -- In thick air the nose has to stay close to the way we are going, or the wind breaks us.
   if flight.dynamic_pressure > 3000 then
-    local way = math.deg(math.atan(flight.vertical_speed, flight.horizontal_speed))
     local most = math.min(20, 86000 / flight.dynamic_pressure)
-    pitch = math.max(way - most, math.min(way + most, pitch))
+    pitch = math.max(flight.climb_angle - most, math.min(flight.climb_angle + most, pitch))
   end
   return pitch
 end
 
--- 1. Up. Not too fast: a push of 1.9 times our weight is plenty.
-if craft.stage_fuel == 0 then ship.stage() end
+-- 1. Up, and not too fast: a push of 1.9 times our weight is plenty.
 while (orbit.apoapsis or 0) < orbit_height do
+  if craft.stage_spent then ship.stage() end
   local weight = craft.mass * body.gravity
   local nearly_there = 0.05 + (orbit_height * 1.01 - (orbit.apoapsis or 0)) / 4000
-  ship.throttle(math.min(1, 1.9 * weight / craft.max_thrust, nearly_there))
+  ship.throttle(math.min(1.9 * weight / craft.max_thrust, nearly_there))
   ship.point(climb_angle(), heading)
-  if craft.stage_spent then ship.stage() end
   wait(0.1)
 end
 ship.throttle(0)
@@ -42,7 +40,7 @@ end)
 while orbit.periapsis < orbit_height - 5000 and orbit.apoapsis < orbit_height * 3 do
   -- Falling a little? Nose up a little.
   ship.point(math.max(-20, math.min(30, -flight.vertical_speed / 3)), heading)
-  ship.throttle(math.max(0.1, math.min(1, speed_missing() / craft.max_acceleration)))
+  ship.throttle(math.max(0.1, speed_missing() / craft.max_acceleration))
   if craft.stage_spent then ship.stage() end
   wait(0.1)
 end

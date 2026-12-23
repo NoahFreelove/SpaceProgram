@@ -53,7 +53,7 @@ and coroutines.
 | Basics | `assert` `error` `getmetatable` `ipairs` `next` `pairs` `pcall` `print` `rawequal` `rawget` `rawlen` `rawset` `require` `select` `setmetatable` `tonumber` `tostring` `type` `xpcall` |
 | `string` | `byte` `char` `find` `format` `gmatch` `gsub` `len` `lower` `match` `rep` `reverse` `sub` `upper` |
 | `table` | `concat` `insert` `move` `pack` `remove` `sort` `unpack` |
-| `math` | `abs` `acos` `asin` `atan` `ceil` `cos` `exp` `floor` `fmod` `log` `max` `min` `modf` `random` `randomseed` `sin` `sqrt` `tan` `tointeger` `type` `ult`, and `pi` `huge` `maxinteger` `mininteger` |
+| `math` | `abs` `acos` `asin` `atan` `ceil` `cos` `deg` `exp` `floor` `fmod` `log` `max` `min` `modf` `rad` `random` `randomseed` `sin` `sqrt` `tan` `tointeger` `type` `ult`, and `pi` `huge` `maxinteger` `mininteger` |
 | `utf8` | `char` `charpattern` `codepoint` `codes` `len` `offset` |
 | `coroutine` | `close` `create` `isyieldable` `resume` `running` `status` `wrap` `yield` |
 | Metamethods | `__index` `__newindex` `__call` `__tostring` `__name` `__len` `__concat` `__eq` `__lt` `__le` `__pairs` `__metatable`, and all of arithmetic and the bit operators |

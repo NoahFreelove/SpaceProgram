@@ -107,7 +107,7 @@ public sealed partial class FlightSession
     {
         long tick = (long)Math.Ceiling((timeSeconds - Clock.EpochSeconds) / Clock.FixedDeltaTime - 1e-6);
         if (tick <= Clock.TickCount) return false;
-        if (Controls.Throttle > 0 && Active.Engines.Count > 0) { Raise(FlightEventKind.Message, Active.VesselName, "Cut the engines before warping"); return false; }
+        if (Controls.Throttle > 0 && Active.Engines.Count > 0) { Refuse("Cut the engines before warping"); return false; }
         WarpTarget = tick; RequestedWarp = _autoWarp = 1; Paused = false; return true;
     }
     public void CancelWarp() { WarpTarget = null; RequestedWarp = 1; }

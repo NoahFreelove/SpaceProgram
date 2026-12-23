@@ -31,7 +31,7 @@ public sealed partial class FlightSession
     internal string? Asked(Func<bool> action) { bool done = false; return Asked(() => { done = action(); if (!done) _refusal ??= "that is not possible now"; }); }
 
     /// <summary>Holds the nose at an angle above the horizon and a course on the compass.</summary>
-    internal string? Point(double pitch, double heading) { Controls.Sas = SasMode.Course; Controls.CoursePitch = Math.Clamp(pitch, -90, 90); Controls.CourseHeading = heading; Computer.Stick = Vec3d.Zero; return null; }
+    internal string? Point(double pitch, double heading) { Controls.Sas = SasMode.Course; Controls.CoursePitch = Math.Clamp(pitch, -90, 90); Controls.CourseHeading = Math.IEEERemainder(heading, 360); Computer.Stick = Vec3d.Zero; return null; }
     internal string? Face(SasMode mode, SpeedFrame? frame)
     {
         if (mode == SasMode.Maneuver && Plan.Next is null) return "there is no burn planned"; if (mode is SasMode.Target or SasMode.AntiTarget && TargetState() is null) return "there is no target";

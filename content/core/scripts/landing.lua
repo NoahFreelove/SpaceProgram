@@ -1,51 +1,40 @@
--- From a low orbit down to the ground, on a world without air.
+-- From a low orbit down to the ground, on a world without air. It does not look for
+-- flat ground: start it where you want to come down about a quarter of the way round.
 if body.air_height > 0 then
   print(body.name .. " has air. This way down is not for it.")
   return
 end
+if craft.stage_spent then ship.stage() end
 ship.gear(true)
 
 -- 1. Slow down until the orbit leads into the ground.
-if orbit.periapsis > -0.1 * body.radius then
+local below = -0.1 * body.radius
+if orbit.periapsis > below then
   ship.hold("retrograde")
   wait(20)
-  while orbit.periapsis > -0.1 * body.radius do
-    ship.throttle(1)
-    if craft.stage_spent then ship.stage() end
-    wait(0.1)
-  end
+  ship.throttle(1)
+  wait_until(function() return orbit.periapsis < below end)
   ship.throttle(0)
   print("On the way down")
 end
 
--- How fast we may still be at this height, to be able to stop in time.
--- It counts on 80 % of the engine, so there is something left for surprises.
+-- 2. How fast may we be at this height, and still stop in time? 50 metres up we want to be
+-- slow, and sink from there. Counting on 80 % of the engine leaves something for surprises.
 local function safe_speed()
-  local braking = 0.8 * craft.max_acceleration - body.gravity
-  return math.sqrt(2 * math.max(0.3, braking) * math.max(0, flight.height - 2)) + 1.5
+  local sinking = 1.5 + math.min(flight.height, 50) / 10
+  local braking = math.max(0.3, 0.8 * craft.max_acceleration - body.gravity)
+  return sinking + math.sqrt(2 * braking * math.max(0, flight.height - 50))
 end
 
--- 2. Fall, and brake against the way we are going whenever we are too fast.
+-- 3. Fall, and push against the way we are going whenever that is too fast.
 while not flight.landed do
-  local speed = flight.surface_speed
-  if speed < 4 then
-    -- Hardly any speed left: stand upright and sink.
-    ship.hold("up")
-    speed = -flight.vertical_speed
-  else
-    ship.hold("surface_retrograde")
-  end
-  local hover = body.gravity / craft.max_acceleration
-  local too_fast = speed - safe_speed()
-  if too_fast < -1 then
-    ship.throttle(0)
-  else
-    ship.throttle(math.max(0, math.min(1, 0.8 + 2 * too_fast / craft.max_acceleration, 1)))
-    if flight.height < 3 then ship.throttle(math.max(0, math.min(1, hover + 2 * too_fast / craft.max_acceleration))) end
-  end
+  if flight.horizontal_speed > 0.5 then ship.hold("surface_retrograde") else ship.hold("up") end
+  local hover = body.gravity / craft.max_acceleration -- the throttle that carries our weight
+  local too_fast = flight.surface_speed - safe_speed()
+  ship.throttle(hover + 2 * too_fast / craft.max_acceleration)
   if craft.stage_spent then ship.stage() end
   wait(0.1)
 end
 ship.throttle(0)
 ship.hold("attitude")
-print(string.format("Down on %s, with %.0f m/s of fuel left", body.name, craft.delta_v))
+print(string.format("Down on %s, with %.0f m/s left in the tanks", body.name, craft.delta_v))
