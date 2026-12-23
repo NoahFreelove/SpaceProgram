@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Game.Client;
+using Game.Client.Flight;
 using Game.Client.Screens;
 using Game.Client.Ui;
 using Game.Core.Flight;
@@ -51,7 +52,7 @@ public sealed class ComputerPageTests : IDisposable
     {
         ScriptProgram Talk(string text) => ScriptProgram.Own("talk.lua", _ => $"say('varga', '{text}') wait(100)");
         _screen.Session.Computer.Start(Talk("Nobody lit it.")); _screen.FixedTick(); _probe.Frame(_screen, 90); Assert.True(Says("Nobody lit it.")); Assert.True(Says("Tomasz Varga"));
-        var before = _screen.Session; _screen.Resume(FlightSession.Load(TestWorld.Content, before.Save())); _screen.Session.Computer.Start(Talk("Still not lit.")); _screen.FixedTick(); _probe.Frame(_screen, 90); Assert.True(Says("Still not lit."));
+        var before = _screen.Session; _screen.Resume(FlightSession.Load(TestWorld.Content, before.Save())); _screen.Session.Computer.Start(Talk("Still not lit.")); Fly(150); // the line before it has to be over Assert.True(Says("Still not lit."));
     }
 
     /// <summary>It can have the name of one that the player knows. The two never share a line, and pressing Start on one's own takes the other away.</summary>
@@ -64,5 +65,15 @@ public sealed class ComputerPageTests : IDisposable
         // The last one on the page is theirs.
         Assert.True(_probe.Click(_screen, "Start")); Fly(100); Assert.InRange(One().Lines.Count, 3, 5); Assert.False(Says("Came with this save")); Assert.True(Says("theirs")); Assert.NotNull(_screen.Session.Computer.Pilot);
         _screen.Resume(FlightSession.Load(TestWorld.Content, save)); Fly(60); Assert.False(Says("came with this save.")); _screen.Hud.OpenProgram(_screen.Session, "mine.lua"); Fly(20); Assert.Equal(["ours"], One().Lines);
+    }
+
+    /// <summary>What scripts say comes after what the game's own people have to say, and none of it while there is an alarm.</summary>
+    [Fact]
+    public void ScriptsSpeakLast()
+    {
+        void Say(string text, bool script) => _screen.Hud.Say(new("Okafor", text) { IsFromScript = script }); Say("First of a mod.", true); _probe.Frame(_screen, 5); Assert.True(Says("First of a mod."));
+        Say("Second of a mod.", true); Say("The game itself.", false); for (int i = 0; i < 1200 && !Says("The game itself."); i++) { _probe.Frame(_screen); Assert.False(Says("Second of a mod.")); } Assert.True(Says("The game itself."));
+        _screen.Hud.Notify("Everything is on fire", seconds: 20, urgency: Urgency.Alarm); for (int i = 0; i < 600; i++) { _probe.Frame(_screen); Assert.False(Says("Second of a mod.")); }
+        for (int i = 0; i < 2400 && !Says("Second of a mod."); i++) _probe.Frame(_screen); Assert.True(Says("Second of a mod."));
     }
 }

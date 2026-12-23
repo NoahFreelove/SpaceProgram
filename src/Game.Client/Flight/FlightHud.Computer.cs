@@ -43,9 +43,7 @@ internal sealed partial class FlightHud
     }
     private void OnSpoken(string who, string text)
     {
-        // Outside of a career nobody keeps the line free for them.
-        if (_comms.Count >= 6) { Note($"{who}: {text}"); return; }
-        var known = Character(who); Say(new(known?.Name ?? who, text, known?.Role ?? "", Character: known?.Id));
+        var known = Character(who); Say(new(known?.Name ?? who, text, known?.Role ?? "", Character: known?.Id) { IsFromScript = true });
     }
     private CharacterDefinition? Character(string who)
     {

@@ -34,7 +34,8 @@ internal interface IScriptCareer
     string? PilotOf(string craft);
     /// <summary>Writes a flag down under the name of the mod.</summary>
     bool Note(string mod, string name, string value);
-    /// <summary>Puts a line behind those that others have begun to say.</summary>
+    /// <summary>Seconds for which the people of the game still have something to say.</summary>
+    double SpeaksFor { get; }
     void Say(string who, string text);
 }
 
@@ -81,8 +82,8 @@ public sealed class RunningScript
     internal long? ToldAt { get; set; }
     /// <summary>Instructions that it has had in this step of the game.</summary>
     internal long Used { get; set; }
-    /// <summary>Until this tick it has something to say already.</summary>
-    internal long SpeaksUntil { get; set; }
+    /// <summary>How much it has said lately, in steps of the game: every line adds its share of a minute, and every step takes one away.</summary>
+    internal long Said { get; set; }
     /// <summary>For one whose mod is away: just as it was in the save.</summary>
     internal ScriptSave? Kept { get; init; }
 
