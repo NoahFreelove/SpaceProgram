@@ -156,6 +156,24 @@ public sealed class HangarDeskTests : IDisposable
         Assert.Equal(["split", "chute"], editor.Stages[1].Order(StringComparer.Ordinal).Reverse());
     }
 
+    /// <summary>The line of thrust drawn in the hall has to be that of the engines that burn on the pad, and one in no stage burns from the start.</summary>
+    [Fact]
+    public void TheLineOfThrustIsThatOfTheEnginesThatBurnAtLiftOff()
+    {
+        foreach (var design in PartCatalog.StockCrafts(TestWorld.Content))
+        {
+            var staged = new CraftEditor(Parts, design).Stages; var engines = design.Parts.Where(p => Parts.Find(p.Part) is { HasEngine: true }).Select(p => p.Id).ToArray();
+            foreach (string? loose in engines.Prepend(null))
+            {
+                var made = DesignCompiler.Compile(design with { Stages = staged.Select(s => (IReadOnlyList<string>)s.Where(p => p != loose).ToArray()).Where(s => s.Count > 0).ToArray() }, Parts); if (!made.CanFly) continue;
+                var craft = new CraftLoadout(made.Blueprint!); while (craft.HasNextStage && craft.RemainingStages[0].ArmEngineGroupIds.Count == 0) craft.AdvanceStage(craft.RemainingStages[0]); if (craft.HasNextStage) craft.AdvanceStage(craft.RemainingStages[0]);
+                var live = craft.ActiveEngines.ToArray(); if (live.Length == 0) continue; double all = 0; Vec3d at = Vec3d.Zero;
+                foreach (var e in live) { double thrust = craft.Assembly.DefinitionAt(e.Index).ThrustNewtons; all += thrust; at += craft.Assembly.Poses[e.Index].Position * thrust; }
+                Assert.True((CraftFigures.LiftOff(made)!.Value.At - at / all).Length < 1e-6, $"{design.Name} without {loose ?? "nothing"} in a stage");
+            }
+        }
+    }
+
     [Fact]
     public void StagesCarryTheNumbersOfTheFlightDisplay()
     {

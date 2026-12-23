@@ -48,12 +48,14 @@ internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyLi
     {
         if (compiled.Assembly is not { } craft) return null;
         var definitions = craft.Blueprint.Definitions.ToDictionary(d => d.Id, StringComparer.Ordinal);
-        var first = craft.Blueprint.Stages.FirstOrDefault(s => s.ArmEngineGroupIds.Count > 0);
+        // An engine in no stage burns from the start, along with those of the first.
+        var later = craft.Blueprint.Stages.SkipWhile(s => s.ArmEngineGroupIds.Count == 0).Skip(1).SelectMany(s => s.ArmEngineGroupIds)
+            .Except(craft.Blueprint.Stages.FirstOrDefault(s => s.ArmEngineGroupIds.Count > 0)?.ArmEngineGroupIds ?? []).ToHashSet(StringComparer.Ordinal);
         double total = 0; Vec3d at = Vec3d.Zero, push = Vec3d.Zero;
         for (int i = 0; i < craft.Blueprint.Parts.Count; i++)
         {
             var part = definitions[craft.Blueprint.Parts[i].DefinitionId];
-            if (!part.HasEngine || first?.ArmEngineGroupIds.Contains(craft.Blueprint.Parts[i].Id) == false) continue;
+            if (!part.HasEngine || later.Contains(craft.Blueprint.Parts[i].Id)) continue;
             total += part.ThrustNewtons; at += craft.Poses[i].Position * part.ThrustNewtons;
             push += craft.Poses[i].Orientation.Rotate(Vec3d.UnitY) * part.ThrustNewtons;
         }
