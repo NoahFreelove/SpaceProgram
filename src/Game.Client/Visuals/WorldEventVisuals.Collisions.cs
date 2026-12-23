@@ -28,12 +28,14 @@ internal sealed partial class WorldEventVisuals
         const float usual = 12; if (session.Bodies.Collisions.Count == 0) return usual; double open = usual;
         foreach (var m in Meetings.Of(session)) foreach (var world in (ReadOnlySpan<MetWorld>)[m.Larger, m.Smaller])
         {
-            if (world.Gone || !world.Melts || _chronicle.Find(world.Name) is not { } body || !body.Remade) continue; double age = time - m.Contact, high = (eye - body.AbsolutePosition(time)).Length / body.Radius - 1;
+            if (world.Gone || !world.Melts || _chronicle.Find(world.Name) is not { } body || !body.Remade) continue; double age = time - m.Contact; Vec3d local = eye - body.AbsolutePosition(time); double high = local.Length / body.Radius - 1;
             double near = Smooth((high - .05) / .3) * (1 - Smooth((high - 25) / 40)) * Smooth(age / m.Film.Renewed); open = Math.Min(open, usual * Math.Pow(Sooted / usual, near));
+            // On the ground by day it is darker than the sky, and stays so. By night the eye may open as far as it likes.
+            double standing = (1 - Smooth((high - .05) / .3)) * Smooth(age / m.Film.Renewed); if (standing > 0) open = Math.Min(open, usual * Math.Pow(Standing / usual, standing * EffectLight.Daylight(session, body, local, time)));
         }
         return (float)open;
     }
-    private const double Sooted = 1.15;
+    private const double Sooted = 1.15, Standing = .9;
 
     /// <summary>Draws a world while what the simulation has already done to it is still going on for the eye.</summary>
     /// <returns>False if it is to be drawn like any other.</returns>

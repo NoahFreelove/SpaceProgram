@@ -59,11 +59,15 @@ Melt meltAt(vec3 d, vec3 fromCentre, Lie lie, float footprint) {
             if (i == 0) { solid = set * here; crack = 1.0 - here; edge = plate.x; tone = plate.z; } else { solid *= mix(1.0, here, 0.75 * set); crack = max(crack, (1.0 - here) * 0.7); }
             cell *= 4.3; warped += 0.0026 * push(q.yzx, 17.0);
         }
-        float close = smoothstep(900.0, 60.0, footprint), seam = rough.mark * rough.mark * close, skin = kelvin * mix(0.76, 0.50, cool) * (1.0 + 0.10 * swirl + 0.07 * (tone - 0.5)) + kelvin * 0.26 * exp(-edge / mix(0.16, 0.05, cool)) * (1.0 - 0.4 * cool);
-        skin += kelvin * seam * mix(0.22, 0.30, cool) * smoothstep(-0.15, 0.4, swirl); open += kelvin * 0.10 * (seam - 0.3 * close); float fading = smoothstep(640.0, 800.0, kelvin);
+        Grain rubble = Grain(vec3(0.0), 0.5, 0.0);
+#ifndef LOW
+        if (footprint < 1.5) { rubble = grain(lie, SOIL, 2.4, 8.0, 1, 1); float by = 1.0 - smoothstep(0.4, 1.5, footprint); rubble.slope *= by; rubble.height = mix(0.5, rubble.height, by); }   // what one sees standing on it
+#endif
+        float close = smoothstep(900.0, 60.0, footprint), seam = pow(rough.mark, mix(2.0, 3.0, cool)) * close * (1.0 + 1.1 * (rubble.height - 0.5)), skin = kelvin * mix(0.76, 0.50, cool) * (1.0 + 0.10 * swirl + 0.07 * (tone - 0.5)) + kelvin * 0.26 * exp(-edge / mix(0.16, 0.05, cool)) * (1.0 - 0.4 * cool);
+        skin += kelvin * (seam * mix(0.24, 0.56, cool) * smoothstep(-0.35, 0.3, swirl) - 0.05 * (rubble.height - 0.5)); open += kelvin * 0.10 * (seam - 0.3 * close); float fading = smoothstep(640.0, 800.0, kelvin);
         m.light = mix(lava(mix(open, hot, crack * cool)), lava(skin), solid) * mix(1.0, fading, solid * cool) * mix(fading, 1.0, step(800.0, kelvin)) * mix(1.05, 1.5, smoothstep(2250.0, 1500.0, kelvin));   // the eye gets used to a sea of light
         m.light += vec3(1.0, 0.50, 0.17) * (2.6 * exp(-max(behind, 0.0) / 0.035) + 0.7 * exp(-max(behind, 0.0) / 0.16)) * young * step(uMeltSite.w, 4.0);
-        m.albedo = mix(vec3(0.019, 0.015, 0.013), vec3(0.040, 0.031, 0.026), tone) * (0.72 + 0.5 * rough.height) * (1.0 + 0.7 * s3.w); m.slope = rough.slope * solid * close;
+        m.albedo = mix(vec3(0.013, 0.0105, 0.0095), vec3(0.027, 0.021, 0.0175), tone) * (0.75 + 0.5 * rough.height + 0.9 * (rubble.height - 0.5) * close) * (1.0 + 0.5 * s3.w); m.slope = (rough.slope + 0.9 * rubble.slope) * solid * close;
     }
     m.light = m.light * m.share + ahead; return m;
 }
