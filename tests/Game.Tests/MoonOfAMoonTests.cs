@@ -64,7 +64,7 @@ public sealed class MoonOfAMoonTests(ITestOutputHelper output)
     }
 
     /// <summary>The way out of Thimble leads down to Luna first. That stretch alone was named as the price of the whole trip.</summary>
-    [Theory] [InlineData("Thimble", "Terra")] [InlineData("Thimble", "Rust")] [InlineData("Terra", "Thimble")] [InlineData("Terra", "Cork")] [InlineData("Luna", "Thimble")]
+    [Theory] [InlineData("Thimble", "Terra")] [InlineData("Thimble", "Rust")] [InlineData("Terra", "Thimble")] [InlineData("Terra", "Cork")] [InlineData("Cork", "Rime")] [InlineData("Luna", "Thimble")]
     public void ATripCostsWhatWasSaid(string from, string to)
     {
         var flight = Orbiting(from); var pilot = new Autopilot(flight); using var desk = new TripDesk(); double start = flight.Telemetry.TotalDeltaV; desk.Go(to); desk.Finish(flight);

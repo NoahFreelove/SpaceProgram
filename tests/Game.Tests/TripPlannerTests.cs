@@ -212,10 +212,22 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
     public void AcceptingADatePlansTheBurnThatGetsThere()
     {
         var flight = Orbiting(); using var desk = new TripDesk(); PlannedBurn? told = null; desk.BurnPlaced += b => told = b; desk.Go("Veil"); desk.Finish(flight); var option = desk.Plan!.Options[1];
-        desk.Accept(flight, option); Assert.True(desk.Preparing); Assert.Empty(flight.Plan.Nodes); desk.Finish(flight);
-        var node = Assert.Single(flight.Plan.Nodes); Assert.Equal(told!.Node.Tick, node.Tick); Assert.InRange(told.AtSeconds - option.DepartureSeconds, -21600, 2 * 21600); Assert.InRange(told.DeltaV, .95 * option.LeaveDeltaV, 1.08 * option.LeaveDeltaV);
+        desk.Accept(flight, option); Assert.False(desk.Preparing);
+        var node = Assert.Single(flight.Plan.Nodes); Assert.Equal(told!.Node.Tick, node.Tick); Assert.InRange(told.AtSeconds - option.DepartureSeconds, -21600, 2 * 21600); Assert.Equal(option.LeaveDeltaV, told.DeltaV);
         var ahead = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, flight.Telemetry.Orbit!.Elements, flight.Clock, flight.Plan.Nodes);
         Assert.Contains(ahead.Legs, l => l.AfterNode == 0 && l.Body.Name == "Veil");
+    }
+
+    /// <summary>A change too small for new dates still puts the craft elsewhere on its orbit a hundred turns later. The burn has to be for the orbit it is on.</summary>
+    [Fact]
+    public void ADateIsWorkedOutAgainForAnOrbitThatHasChangedALittle()
+    {
+        var flight = Orbiting(); using var desk = new TripDesk(); desk.Go("Veil"); desk.Finish(flight); var plan = desk.Plan!; var option = plan.Options[1]; var before = flight.Telemetry.Orbit!.Elements;
+        flight.Controls.Rcs = true; flight.Controls.Translate = new(1, 0, 0); for (int i = 0; i < 4; i++) flight.Tick(); flight.Controls.Translate = Vec3d.Zero; flight.Controls.Rcs = false; do flight.Tick(); while (flight.Telemetry.ThrustNewtons > 0); desk.Finish(flight);
+        Assert.Same(plan, desk.Plan); Assert.NotEqual(before, flight.Telemetry.Orbit!.Elements); double turns = (option.DepartureSeconds - flight.Clock.CurrentSeconds) / before.Period;
+        desk.Accept(flight, option); Assert.True(desk.Preparing); desk.Finish(flight); var node = Assert.Single(flight.Plan.Nodes); double later = (node.Tick - option.Burn!.Node.Tick) * flight.Clock.FixedDeltaTime;
+        output.WriteLine($"{turns:0} turns ahead, the burn is {later:0.0} s later"); Assert.InRange(later, 5, 200);
+        var ahead = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, flight.Telemetry.Orbit!.Elements, flight.Clock, flight.Plan.Nodes); Assert.Contains(ahead.Legs, l => l.AfterNode == 0 && l.Body.Name == "Veil");
     }
 
     // ---- what a craft can afford ----------------------------------------
