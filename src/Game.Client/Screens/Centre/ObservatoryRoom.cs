@@ -321,7 +321,10 @@ internal sealed class ObservatoryRoom : Room
             }
             at += 6;
         }
-        var known = Campaign.State.Collected.Keys.Select(k => k.Split('/')).Where(k => k.Length == 4 && k[1] == b.Name).ToArray();
+        at = DrawStrays(page, x, at, width, b.Name);
+        // What was read off the small ones belongs with the one they go round.
+        bool Its(string of) => of == b.Name || Campaign.Content.StrayKinds.ContainsKey(of) && Campaign.Strays.Fields.Any(f => f.Family.Around == b.Name && f.Family.Kinds.Any(k => k.Name == of));
+        var known = Campaign.State.Collected.Keys.Select(k => k.Split('/')).Where(k => k.Length == 4 && Its(k[1])).ToArray();
         page.Label(new(x, at + 4), "In our notebooks", Theme.Color(Theme.Dim)); at += 24;
         if (known.Length == 0) at = Paper.Write(page, Fonts.Small, new(x, at), width, "Nothing measured yet.", Theme.Dim, 17) + 8;
         else foreach (var group in known.GroupBy(k => k[0]))
@@ -338,6 +341,22 @@ internal sealed class ObservatoryRoom : Room
             at = Paper.Write(page, Fonts.Body, new(x + 14, at + 3), width - 16, remark, Theme.Accent, 20) + 6;
         }
         EndScroll(origin, at - origin.Y); Kit.EndPanel();
+    }
+
+    /// <summary>The shelf: every stray that was gone by, the latest first, and how many were only seen.</summary>
+    private float DrawStrays(Canvas page, float x, float at, float width, string around)
+    {
+        if (Campaign.State.Strays.Count == 0 || !Campaign.Strays.Covers(around)) return at;
+        var found = Campaign.State.Strays.Select(s => (It: Campaign.Strays.Find(s.Key), s.Value)).Where(s => s.It?.Family.Around == around).ToArray(); var passed = found.Where(s => s.Value.PassedAt is not null).OrderByDescending(s => s.Value.PassedAt).ToArray();
+        if (found.Length == 0) return at; page.Label(new(x, at + 4), "Lost property", Theme.Color(Theme.Dim)); at += 26;
+        foreach (var (it, about) in passed)
+        {
+            page.Diamond(new(x + 5, at + 7), 5, Theme.Color(Theme.Mix(Ink.Hex(it!.Kind.Color), Theme.Text, .12f)));
+            page.Text(Fonts.Strong, new(x + 18, at), Fonts.Strong.Fit(about.Name, width - 108), Theme.Color(Theme.Text)); page.Text(Fonts.Small, new(x + width, at + 2), Ui.Format.Distance(about.Distance ?? 0), Theme.Color(Theme.Text), new(1, 0));
+            page.Text(Fonts.Small, new(x + 18, at + 18), Fonts.Small.Fit($"{Ui.Format.Distance(2 * it.Radius)} of {it.Kind.About}{(about.By is { } by ? $" · {by}" : "")}, {Career.Calendar.Day(about.PassedAt!.Value)}", width - 18), Theme.Color(Theme.Dim)); at += 40;
+        }
+        int seen = found.Length - passed.Length; if (seen == 0) return at + 4;
+        return Paper.Write(page, Fonts.Small, new(x, at), width, (passed.Length, seen) switch { (0, 1) => "One seen, and not yet called for.", (0, _) => $"{seen} seen, and none called for.", (_, 1) => "One more seen, and not called for.", _ => $"{seen} more seen, and not called for." }, Theme.Dim, 17) + 8;
     }
 
     private string Epitaph(World world)

@@ -11,6 +11,9 @@ namespace Game.Core.Campaigns;
 /// <summary>A stray the craft is passing at this moment, close enough to measure.</summary>
 public sealed record StrayBeside(Stray Stray, string Name, double Distance);
 
+/// <summary>What a craft can do about a stray and still get where it is going.</summary>
+public enum StrayReach { Spare, NoStop, TooDear }
+
 // Strays: small bodies on orbits of their own that a craft may find on its way from one world to another, and go by way of if it has the fuel.
 // The world knows nothing about them. They pull at nothing, nothing can hit them, and a player who never looks loses nothing.
 public sealed partial class Campaign
@@ -37,6 +40,18 @@ public sealed partial class Campaign
         ArgumentNullException.ThrowIfNull(session); double have = session.Telemetry.TotalDeltaV - TripPlanner.Reserve, stop = Strays.Route?.Stop ?? 0; return Math.Max(0, have >= stop ? have - stop : have);
     }
 
+    public StrayReach ReachOf(FlightSession session, StrayOffer offer)
+    {
+        ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(offer); double have = session.Telemetry.TotalDeltaV - TripPlanner.Reserve, stop = Strays.Route?.Stop ?? 0;
+        return offer.Detour.Cost > have ? StrayReach.TooDear : have >= stop && offer.Detour.Cost > have - stop ? StrayReach.NoStop : StrayReach.Spare;
+    }
+    /// <summary>The instrument aboard that gets the most out of this kind, by name, or null.</summary>
+    public string? FavouredBy(FlightSession session, StrayKind kind)
+    {
+        ArgumentNullException.ThrowIfNull(session); ArgumentNullException.ThrowIfNull(kind); if (kind.Favours is not { } reading || Content.Parts.InstrumentsFor(reading) is not { Count: > 0 } parts) return null;
+        return session.Active.Loadout.Parts.FirstOrDefault(p => parts.Contains(p.Definition.Id))?.Definition.Name;
+    }
+
     /// <summary>Puts the burn that leads past a stray into the flight plan. Returns what is in the way of it, or null.</summary>
     public string? Visit(FlightSession session, string id)
     {
@@ -54,7 +69,7 @@ public sealed partial class Campaign
         _beside = null; string around = session.Vessel.Parent.Name; if (!Strays.Covers(around)) { if (State.Detour is not null) DropVisit(); session.Appointment = null; return; }
         double now = session.Clock.CurrentSeconds; var watch = Strays; var open = OpenStrays;
         watch.Update(session, watch.Fields.Where(f => CanWatch(session, f.Family)).ToArray(), Effect(s => s.Sight), open);
-        Find(session, watch.Seen(now)); if (open.Length > 0) GoBy(session, open, before, now); Appoint(session, now);
+        Find(session, watch.Seen(now)); GoBy(session, before, now); Appoint(session, now);
     }
     private bool CanWatch(FlightSession session, StrayFamily family) => session.Active.HasControl && (family.Watch is not { } watch || Content.Parts.InstrumentsFor(watch) is not { Count: > 0 } parts
         || session.Active.Loadout.Parts.Any(p => parts.Contains(p.Definition.Id)));
@@ -72,7 +87,7 @@ public sealed partial class Campaign
         }
         if (best is null || !stop) return;
         if (session.RequestedWarp > 1 || session.WarpTarget is not null) session.CancelWarp();
-        About(best.Stray, best.Detour.Cost); SignalStray("strayFound", best.Stray, best.Detour.Cost);
+        About(best.Stray, best.Detour.Cost); SignalStray("strayFound", best.Stray, best.Detour.Cost); Notice(new(NoticeKind.StrayFound, NameOf(best.Stray.Id), best.Detour.Cost, best.Stray.Id));
     }
 
     /// <summary>Whether to call the pilot: the craft can spare the fuel, and nothing as good is on offer already.</summary>
@@ -82,18 +97,21 @@ public sealed partial class Campaign
         var rivals = Strays.Offers.Where(o => o.Detour.Cost <= spare).ToArray(); return rivals.All(o => o.Stray.Kind != s.Stray.Kind && s.Detour.Cost < 1.5 * o.Detour.Cost || s.Detour.Cost < .6 * o.Detour.Cost);
     }
 
-    private void GoBy(FlightSession session, KeyValuePair<string, string>[] open, double before, double now)
+    private void GoBy(FlightSession session, double before, double now)
     {
-        var own = session.Vessel.ParentRelativeState(now);
-        foreach (var (id, name) in open)
+        // One that has been passed is still in the window for a while.
+        var about = State.Strays.Where(s => s.Value.PassedAt is not { } at || State.TimeSeconds - at < 21600).ToArray(); if (about.Length == 0) return; var own = session.Vessel.ParentRelativeState(now);
+        foreach (var (id, found) in about)
         {
+            string name = found.Name;
             if (Strays.Find(id) is not { } stray || stray.Family.Around != session.Vessel.Parent.Name) continue;
             var its = stray.At(now); Vec3d gap = its.Position - own.Position, drift = its.Velocity - own.Velocity; double reach = stray.Family.Pass, far = gap.Length;
-            if (far - drift.Length * (now - before) > reach) continue; if (far <= reach && (_beside is null || far < _beside.Distance)) _beside = new(stray, name, far);
+            if (far <= reach && (_beside is null || far < _beside.Distance)) _beside = new(stray, name, far); if (found.PassedAt is not null) continue;
+            if (far - drift.Length * (now - before) > reach) continue;
             // At a few kilometres a second it is over between two looks when time runs fast, so the nearest point is worked out and not waited for.
             double past = Vec3d.Dot(gap, drift) / drift.LengthSquared; if (past < 0 || past > now - before || (gap - drift * past).Length is var near && near > reach) continue;
             State.Strays[id] = State.Strays[id] with { PassedAt = State.TimeSeconds, Distance = near, By = Record.Vessel }; State.Count("straysPassed"); Changed();
-            if (State.Detour?.Id == id) DropVisit(); About(stray, 0); SignalStray("strayPassed", stray, near);
+            if (State.Detour?.Id == id) DropVisit(); About(stray, 0); SignalStray("strayPassed", stray, near); Notice(new(NoticeKind.StrayPassed, name, near, id));
         }
     }
 

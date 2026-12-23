@@ -65,12 +65,12 @@ internal sealed partial class MapView : IDisposable
             if (hud.DrawerOpen || !hud.Visible) return;
             Kit.BeginArea("trip-open", min, new(140, 32)); ImGui.SetCursorScreenPos(min);
             if (Kit.Button("Plan a trip", new(140, 30), tip: $"Pick a world and see when to leave and what it takes ({services.Keys.NameOf(GameAction.PlanTrip)})")) ShowTrip(true);
-            Kit.EndPanel(); return;
+            Kit.EndPanel(); DrawStrayButton(min + new Vector2(0, 38)); return;
         }
         float room = hud.MapSideBottom - min.Y, height = Math.Clamp(_tripHeight, 90, Math.Max(200, room));
         var canvas = Kit.BeginPanel("trip", min, new(TripWidth, height)); float x = min.X + 14, w = TripWidth - 28;
-        bool list = _choosing || _desk.Destination is null; string title = list ? "Where to?" : $"{session.Vessel.Parent.Name} → {_desk.Destination}";
-        if (!list && _desk.Destination == session.Vessel.Parent.Name) title = _desk.Destination!; else if (!list && _desk.Plan?.Meeting is not null) title = $"Meet {_desk.Destination}";
+        bool list = _choosing || _desk.Destination is null, byWay = !_choosing && Career?.Visiting is not null; list &= !byWay; string title = byWay ? $"By way of {Career!.Visiting!.Value.Name}" : list ? "Where to?" : $"{session.Vessel.Parent.Name} → {_desk.Destination}";
+        if (byWay) { } else if (!list && _desk.Destination == session.Vessel.Parent.Name) title = _desk.Destination!; else if (!list && _desk.Plan?.Meeting is not null) title = $"Meet {_desk.Destination}";
         canvas.Text(Fonts.Number, new(x, min.Y + 21), Fonts.Number.Fit(title, w - 96), Theme.Color(Theme.Text), new(0, .5f));
         if (Kit.Hit("trip-close", new(min.X + TripWidth - 32, min.Y + 10), new(22, 22), out _, out float glow, "Close")) _tripOpen = false;
         Icons.Draw(canvas, Icon.Close, new(min.X + TripWidth - 21, min.Y + 21), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));
@@ -81,7 +81,8 @@ internal sealed partial class MapView : IDisposable
         }
         ImGui.SetCursorScreenPos(new(min.X + 2, min.Y + 40)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
         ImGui.BeginChild("trip-body", new(TripWidth - 4, height - 48)); var inner = Canvas.Window; Ui.Focus.Region(); int first = Ui.Focus.Mark(); var top = ImGui.GetCursorScreenPos(); top.X = x;
-        float end = list ? DrawPlaces(inner, session, top, w) : DrawPlan(inner, session, hud, top, w, now);
+        float end = byWay ? DrawVisit(inner, session, hud, top, w, now) : list ? DrawPlaces(inner, session, top, w) : DrawPlan(inner, session, hud, top, w, now);
+        if (!byWay) end = DrawStrays(inner, session, hud, new(x, end), w, now);
         ImGui.SetCursorScreenPos(new(x, end)); ImGui.Dummy(new(1, 1)); _tripHeight = end - top.Y + 50; Lead("trip", first); ImGui.EndChild(); ImGui.PopStyleVar(2); Kit.EndPanel();
     }
 

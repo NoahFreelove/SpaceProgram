@@ -12,16 +12,17 @@ namespace Game.Rendering;
 /// <param name="Kelvin">Temperature; it glows through its cracks from about 700.</param>
 /// <param name="Brightness">Multiplies reflected light: below 1 for charred, above for a facet catching the sun.</param>
 /// <param name="Elongation">0 for a lump, 1 for a splinter.</param>
-public readonly record struct Rock(Vec3d Position, QuatD Orientation, double Radius, float Seed, float Kelvin = 0, float Brightness = 1, float Elongation = 1);
+/// <param name="Tint">Share of the light it gives back, linear; the grey of all the others unless given.</param>
+public readonly record struct Rock(Vec3d Position, QuatD Orientation, double Radius, float Seed, float Kelvin = 0, float Brightness = 1, float Elongation = 1, Vector3? Tint = null);
 
 // Instanced rocks. They are solid: drawn with the terrain, they hide and are hidden like anything else.
 public sealed partial class SceneRenderer
 {
     private const int MaxRocks = 4096, MaxFineRocks = 64, FineRockPixels = 14, TinyRockPixels = 3;
-    [StructLayout(LayoutKind.Sequential)] private struct RockInstance { internal Vector4 Place, Turn, Look; }
+    [StructLayout(LayoutKind.Sequential)] private struct RockInstance { internal Vector4 Place, Turn, Look, Tint; }
     private readonly RockInstance[] _rocks = new RockInstance[MaxRocks], _fineRocks = new RockInstance[MaxFineRocks];
     private int _rockCount, _tinyCount, _fineCount, _tinyIndices, _coarseIndices, _fineIndices;
-    private Vector3 _rockTint = new(.36f, .345f, .33f);
+    private static readonly Vector3 RockTint = new(.36f, .345f, .33f);
     private ShaderProgram? _rock;
     private uint _rockVao, _rockShape, _rockIndex, _rockBuffer;
 
@@ -32,7 +33,7 @@ public sealed partial class SceneRenderer
         double pixels = rock.Radius / Math.Max(distance, 1e-3) * Height / (2 * Math.Tan(_view.Camera.VerticalFovRadians / 2)); if (pixels < _budget.RockPixels) return;
         var q = CameraRelative.ToRenderRotation(rock.Orientation);
         var made = new RockInstance { Place = new(CameraRelative.ToRenderDirection(to / 1000), (float)(rock.Radius / 1000)),
-            Turn = new(q.X, q.Y, q.Z, q.W), Look = new(rock.Kelvin, rock.Seed, rock.Brightness, rock.Elongation) };
+            Turn = new(q.X, q.Y, q.Z, q.W), Look = new(rock.Kelvin, rock.Seed, rock.Brightness, rock.Elongation), Tint = new(rock.Tint ?? RockTint, 1) };
         if (pixels > FineRockPixels && _fineCount < _budget.FineRocks) _fineRocks[_fineCount++] = made; else if (_rockCount + _tinyCount >= _budget.Rocks) return;
         else if (pixels > TinyRockPixels) _rocks[_rockCount++] = made; else _rocks[MaxRocks - ++_tinyCount] = made;   // from the far end
     }
@@ -51,7 +52,7 @@ public sealed partial class SceneRenderer
         _gl.NamedBufferStorage(_rockBuffer, (nuint)((MaxRocks + _fineRocks.Length) * sizeof(RockInstance)), null, BufferStorageMask.DynamicStorageBit);
         _gl.VertexArrayElementBuffer(_rockVao, _rockIndex); _gl.VertexArrayVertexBuffer(_rockVao, 0, _rockShape, 0, (uint)sizeof(Vector3));
         _gl.VertexArrayVertexBuffer(_rockVao, 1, _rockBuffer, 0, (uint)sizeof(RockInstance)); _gl.VertexArrayBindingDivisor(_rockVao, 1, 1);
-        for (uint a = 0; a < 4; a++) { _gl.EnableVertexArrayAttrib(_rockVao, a);
+        for (uint a = 0; a < 5; a++) { _gl.EnableVertexArrayAttrib(_rockVao, a);
             _gl.VertexArrayAttribFormat(_rockVao, a, a == 0 ? 3 : 4, VertexAttribType.Float, false, a == 0 ? 0 : (a - 1) * 16);
             _gl.VertexArrayAttribBinding(_rockVao, a, a == 0 ? 0u : 1u); }
     }
@@ -82,7 +83,7 @@ public sealed partial class SceneRenderer
     {
         if (_rockCount + _tinyCount + _fineCount == 0) return;
         CreateRocks(); _timers.Begin("rocks"); ResetState(); _gl.Disable(EnableCap.Blend); BindBody(_host); _groundNoise.Bind(2);
-        _craterNoise.Bind(3); _rock!.Set("uTint", _rockTint); _rock.Use(); _gl.BindVertexArray(_rockVao);
+        _craterNoise.Bind(3); _rock!.Use(); _gl.BindVertexArray(_rockVao);
         fixed (RockInstance* p = _rocks) if (_rockCount > 0) _gl.NamedBufferSubData(_rockBuffer, 0, (nuint)(_rockCount * sizeof(RockInstance)), p);
         fixed (RockInstance* p = _fineRocks) if (_fineCount > 0) _gl.NamedBufferSubData(_rockBuffer, MaxRocks * sizeof(RockInstance),
             (nuint)(_fineCount * sizeof(RockInstance)), p);

@@ -137,7 +137,7 @@
     "debrief": [ "Good. All right. Could somebody hold the other end?" ],
     "choices": [
       { "id": "ask-luna", "label": "What is holding Luna together?", "speaker": "adeyemi", "when": { "min": { "science": 200, "funds": 40000 } },
-        "text": "Her ringing, her quakes, and the fall of every small thing that ever went round her. Between them they would tell us how she is put together, and where one might lean on her, and where one had better not. One would think that somebody had asked. 200 science, and 40,000 crowns for the people who would have to sit down to it.",
+        "text": "Her ringing, her quakes, and the fall of every small thing that ever went round her. Between them they would tell us how she is put together, and where one might lean on her, and where one had better not. One would think that somebody had asked. 200 science, and 40,000 crowns for the people who sit down to it.",
         "locked": "Dr. Adeyemi would like to know how Luna is put together. It would take 200 science and 40,000 crowns to find out.",
         "result": "We shall need the table until the autumn. I have brought cushions.",
         "actions": [ { "type": "addScience", "amount": -200 }, { "type": "addFunds", "amount": -40000 }, { "type": "setFlag", "name": "table", "value": "luna" } ] },

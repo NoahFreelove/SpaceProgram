@@ -72,6 +72,9 @@ public sealed class StrayWatch(IReadOnlyList<StrayField> fields) : IDisposable
         if (AtOnce) { Search(); job.Work = Task.CompletedTask; Collect(); } else job.Work = Task.Run(() => { try { Search(); } catch (OperationCanceledException) { } });
     }
 
+    /// <summary>Waits for the answer that is being worked out, for scripted scenes.</summary>
+    public void Finish() { _job?.Work?.Wait(); Collect(); }
+
     private void Collect()
     {
         if (_job is not { Work.IsCompleted: true } done) return; _job = null;

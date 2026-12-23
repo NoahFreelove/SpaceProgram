@@ -9,6 +9,7 @@ using Game.Client.Screens.Centre;
 using Game.Client.Ui;
 using Game.Core.Campaigns;
 using Game.Core.Flight;
+using Game.Core.World;
 using ImGuiNET;
 
 namespace Game.Client.Flight;
@@ -37,7 +38,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
 
     // ---- watching -------------------------------------------------------
 
-    public void Ticked(FlightSession session) { if (_closing) return; Campaign.Observe(session); _career.Hear(); Speak(); }
+    public void Ticked(FlightSession session) { if (_closing) return; Campaign.Observe(session); _screen.Passing = Campaign.Beside; _career.Hear(); Speak(); }
     public void Update(double seconds)
     {
         if (_career.FailedSaves != _failedSaves && _career.SaveProblem is { } problem) _screen.Hud.Notify(problem, Theme.Danger, 10);
@@ -59,6 +60,8 @@ internal sealed partial class CareerFlight : IFlightCompanion
             case NoticeKind.ObjectiveMet: hud.Notify(n.Text, Theme.Good, 5); break;
             case NoticeKind.MissionCompleted: hud.Notify($"Done: {n.Text}", Theme.Good, 7); _services.Audio.Play("sting.triumph"); break;
             case NoticeKind.MissionFailed: hud.Notify($"Not this time: {n.Text}", Theme.Warning, 7); break;
+            case NoticeKind.StrayFound: hud.Notify($"{n.Text} can be passed for {Format.DeltaV(Math.Ceiling(n.Amount))}. " + (_screen.MapOpen ? "It is on the list" : $"The map has it ({hud.KeyOf(GameAction.ToggleMap)})"), Theme.Accent, 12); _screen.Map.ShowStrays(); break;
+            case NoticeKind.StrayPassed: hud.Notify($"Passed {n.Text}, {Format.Distance(n.Amount)} away", Theme.Good, 7); break;
             case NoticeKind.Science when n.Text.Length > 0: hud.Notify(n.Text, Theme.Warning, 5); break;
             case NoticeKind.Science when n.Amount > 0: hud.Notify($"+{Units.Count(Math.Round(n.Amount, 1))} science", Marks.Science, 4); break;
         }
@@ -73,9 +76,10 @@ internal sealed partial class CareerFlight : IFlightCompanion
         return work.OrderBy(m => m.Id != _followed).ThenBy(m => m.Kind == MissionKind.Contract).ThenByDescending(Reached).ToArray();
     }
 
-    private string? _asked;
+    private string? _asked; private StrayWatch? _lookout;
     private void Refresh()
     {
+        _screen.Map.Career = Campaign; if (_lookout != Campaign.Strays) { _lookout = Campaign.Strays; _lookout.Failed += Watchman.Report; }
         var hud = _screen.Hud; var open = Campaign.State.Flight is null ? [] : Campaign.Experiments(_screen.Session).Where(o => o.Blocked.Length == 0 && (o.Value >= .05 || o.Job is not null)).ToArray();
         hud.Readings = open.Length; var wanted = open.FirstOrDefault(o => o.Job is not null); string? asked = wanted is null ? null : wanted.Job + wanted.Experiment.Id;
         // The right place for a reading can be behind the craft in a minute or two, so this does not wait to be noticed.

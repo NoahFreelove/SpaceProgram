@@ -71,7 +71,7 @@ public sealed partial class Campaign
     {
         "lost" => string.Join(", ", Memorial.Select(c => c.Name)), "vessel" => State.Flight?.Vessel ?? State.Log.LastOrDefault()?.Vessel ?? "the craft",
         "days" => Units.Count(Math.Floor(State.TimeSeconds / Units.DaySeconds)), "years" => Units.Count(Math.Max(1, Math.Round(State.TimeSeconds / HomeYear))),
-        "stray" => _strayName, "strayAbout" => _strayAbout, "straySize" => _straySize, "strayCost" => Units.Speed(Math.Round(_strayCost)),
+        "stray" => _strayName, "strayAbout" => _strayAbout, "straySize" => _straySize, "strayCost" => Units.Speed(Math.Ceiling(_strayCost)),
         "maxAltitude" => Units.Distance(State.Statistics.GetValueOrDefault(key)), "flightSeconds" => Units.Duration(State.Statistics.GetValueOrDefault(key)),
         _ when key.StartsWith("flag.", StringComparison.Ordinal) => State.Flag(key[5..]),
         _ when key.StartsWith(Condition.Until, StringComparison.Ordinal) => State.DaysUntil(key[Condition.Until.Length..]) is var left && double.IsFinite(left) ? Units.Count(Math.Max(0, Math.Floor(left))) : "?",
