@@ -270,7 +270,7 @@ internal sealed class FlightScreen : IScreen
     internal void QuickSave()
     {
         if (Companion is { } companion) { companion.QuickSave(); return; }
-        var kept = Attempt(() => GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave));
+        var kept = Attempt(() => _quicksaved = GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave).Written);
         Hud.Notify(kept.Problem ?? "Quicksaved", kept.Saved ? Theme.Good : Theme.Danger);
     }
     internal void QuickLoad()
@@ -278,6 +278,8 @@ internal sealed class FlightScreen : IScreen
         if (Companion is { } companion) { companion.QuickLoad(); return; }
         if (GameFlow.Saves.Find(SaveStore.QuickSave) is not { } entry) { Hud.Notify("There is no quicksave yet", Theme.Warning); return; }
         if (GameFlow.TryRead(_services, GameFlow.Saves, entry, out var session) is { } problem) { Hud.Notify(problem, Theme.Danger); return; }
+        // The launch of this flight is not the launch of that one.
+        if (entry.Written != _quicksaved) _launch = null;
         Resume(session!); Hud.Notify("Quicksave loaded", Theme.Good);
     }
 
@@ -289,8 +291,10 @@ internal sealed class FlightScreen : IScreen
     /// <summary>Brings the summary up by itself after a crash or a landing at home, once the dust has settled.</summary>
     private void WatchForTheEnd(double seconds)
     {
-        if (_summarised || Overlays.Any || Session.Paused) return;
-        bool lost = Session.Active.Condition == HullCondition.Destroyed, home = Session.RecoveryProblem(Session.Active) is null
+        if (Overlays.Any || Session.Paused) return; bool lost = Session.Active.Condition == HullCondition.Destroyed;
+        // Whatever is flying again has an end of its own to come.
+        if (_summarised && !lost && Session.Vessel.Mode != VesselMode.Landed) _summarised = false; if (_summarised) return;
+        bool home = Session.RecoveryProblem(Session.Active) is null
             && Session.History.Stats.MaxAltitude > (Companion is null ? LongEnoughToMention : 100);
         _ended = lost || home ? _ended + seconds : 0; if (_ended >= SettleBeforeSummary) ShowSummary();
     }
@@ -303,7 +307,10 @@ internal sealed class FlightScreen : IScreen
         _summarised |= lost || recoverable;
         if (summary.Ending != FlightEnding.UnderWay && Session.MissionSeconds > 0) _records.UnionWith(FlightRecordBook.Enter(_services, summary));
         var next = lost ? Session.Flyable.FirstOrDefault() : null; Action carryOn = next is null ? () => { } : () => Session.SwitchTo(next.VesselName);
-        var choices = new SummaryChoices(CanRevert ? Revert : null, () => Leave(recoverable), recoverable ? "Recover craft" : "Space centre", carryOn,
+        string way = Companion is not null ? "Space centre" : ReturnToCentre is not null ? "Hangar" : "Title screen"; Action leave = () => Leave(recoverable);
+        // A career keeps what is still out there. The sandbox does not.
+        if (Companion is null && !lost && !recoverable && Session.MissionSeconds > 0) leave = () => Overlays.Push(new ConfirmOverlay("Leave the flight?", "Anything since your last save is lost.", "Leave", () => Leave(false)));
+        var choices = new SummaryChoices(CanRevert ? Revert : null, leave, recoverable ? "Recover craft" : way, carryOn,
             lost ? next is null ? "Keep watching" : $"Fly {next.VesselName}" : "Keep flying");
         Overlays.Push(new FlightSummaryOverlay(summary, choices, Hud.CalendarOf(Session), _records,
             Companion?.Page(Session)));
@@ -324,6 +331,8 @@ internal sealed class FlightScreen : IScreen
 
     /// <summary>State before liftoff, kept so the flight can be flown again.</summary>
     private string? _launch;
+    /// <summary>When this flight was last quicksaved.</summary>
+    private DateTime? _quicksaved;
     internal bool CanRevert => Session.MissionSeconds > 0 && (Companion?.CanRevert ?? _launch is not null);
     internal void Revert()
     {

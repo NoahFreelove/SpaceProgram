@@ -61,4 +61,43 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    private static void Wreck(FlightSession flight) { typeof(FlightCraft).GetProperty(nameof(FlightCraft.Condition))!.SetValue(flight.Active, HullCondition.Destroyed); flight.Tick(); }
+    private static void Watch(FlightScreen screen, double seconds) { for (int i = 0; i < seconds * 60; i++) screen.Update(1 / 60.0); }
+
+    /// <summary>The summary came up by itself once in a flight and never again, whatever happened to the craft flown after that.</summary>
+    [Fact]
+    public void EveryCraftThatIsLostIsSummedUp()
+    {
+        using var probe = new ScreenProbe(); var flight = DockingFlightTests.Meet("top", 40, 0); using var screen = new FlightScreen(probe.Services, flight); Watch(screen, 5); Assert.False(screen.Overlays.Any);
+        string first = flight.Active.VesselName; Wreck(flight); Watch(screen, 5); Assert.IsType<FlightSummaryOverlay>(screen.Overlays.Top);
+        screen.Overlays.Pop(); Assert.NotEqual(first, flight.Active.VesselName); flight.Tick(); Watch(screen, 5); Assert.False(screen.Overlays.Any);
+        Wreck(flight); Watch(screen, 5); Assert.IsType<FlightSummaryOverlay>(screen.Overlays.Top);
+        // Whoever goes on watching a wreck has seen it.
+        screen.Overlays.Pop(); Watch(screen, 10); Assert.False(screen.Overlays.Any);
+    }
+
+    /// <summary>Loading the quicksave of one craft while flying another offered to go back to the launch of the wrong one.</summary>
+    [Fact]
+    public void ALoadedFlightDoesNotGoBackToTheLaunchOfAnother()
+    {
+        using var probe = new ScreenProbe(); FlightSession Named(string name) => new(TestWorld.Content, TestWorld.World, TestWorld.Launcher(), LaunchKind.Pad, name);
+        using (var alpha = new FlightScreen(probe.Services, Named("Alpha")))
+        {
+            FlyFor(alpha.Session, 3); alpha.QuickSave(); FlyFor(alpha.Session, 1); alpha.QuickLoad(); Assert.Equal("Alpha", alpha.Session.Active.VesselName); Assert.True(alpha.CanRevert);
+            alpha.Revert(); alpha.QuickLoad(); Assert.True(alpha.CanRevert); alpha.Revert(); Assert.Equal(("Alpha", 0), (alpha.Session.Active.VesselName, alpha.Session.MissionSeconds));
+        }
+        using var beta = new FlightScreen(probe.Services, Named("Beta")); FlyFor(beta.Session, 3); Assert.True(beta.CanRevert); beta.QuickLoad(); Assert.Equal("Alpha", beta.Session.Active.VesselName); Assert.False(beta.CanRevert);
+    }
+
+    /// <summary>In the sandbox there is no space centre to go to, and leaving in the middle of a flight throws it away.</summary>
+    [Fact]
+    public void TheWayOutOfTheSandboxIsCalledWhatItIs()
+    {
+        using var probe = new ScreenProbe(); bool left = false; var flight = TestWorld.Flight(LaunchKind.Orbit); flight.Tick(); using var screen = new FlightScreen(probe.Services, flight) { ReturnToCentre = _ => left = true, ReturnToHangar = () => { } };
+        screen.ShowSummary(); probe.Frame(screen, 20); output.WriteLine(string.Join(" | ", probe.Said)); Assert.DoesNotContain("Space centre", probe.Said); Assert.True(probe.Click(screen, "Hangar")); Assert.False(left); Assert.IsType<ConfirmOverlay>(screen.Overlays.Top);
+        Assert.True(probe.Click(screen, "Leave")); Assert.True(left);
+        using var loaded = new FlightScreen(probe.Services, TestWorld.Flight(LaunchKind.Orbit)); loaded.Session.Tick(); loaded.ShowSummary(); probe.Frame(loaded, 20); Assert.Contains("Title screen", probe.Said);
+        loaded.Overlays.Clear(); Wreck(loaded.Session); loaded.ShowSummary(); probe.Frame(loaded, 20); Assert.True(probe.Click(loaded, "Title screen")); Assert.False(loaded.Overlays.Any); using var next = Assert.IsType<MainMenuScreen>(probe.Next());
+    }
 }
