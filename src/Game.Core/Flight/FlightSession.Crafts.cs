@@ -16,12 +16,17 @@ public sealed partial class FlightSession
 
     // ---- staging -------------------------------------------------------
 
+    /// <summary>On the pad, or standing where a flight of the sandbox was put down and has not left yet.</summary>
+    public bool HasNotLeft => Telemetry.Situation == FlightSituation.Prelaunch || Start?.Way == StartWay.Ground && Telemetry.Situation == FlightSituation.Landed && Climb < Active.Loadout.HeightMeters + 5;
+    /// <summary>Before liftoff with an engine lit and the throttle shut. Another press of the stage key would drop or open what is needed later, because the first one seemed to do nothing.</summary>
+    public bool AwaitsThrottle => HasNotLeft && Controls.Throttle <= 0 && Telemetry is { MaxThrustNewtons: > 0, ThrustNewtons: <= 0 };
+
     /// <summary>Fires the next stage: opens and drops what it lists, then arms its engines.</summary>
     public bool Stage()
     {
         var craft = Active; var loadout = craft.Loadout; bool left = StageAnalysis.NextSteps(loadout).Count > 0;
         string? why = craft.Condition == HullCondition.Destroyed ? "There is nothing left to stage" : !craft.HasControl ? "The craft does not answer: no power"
-            : !left ? "No stages left" : Bodies.NBodyWindows.Count != 0 ? "Cannot separate this close to a colliding world" : null;
+            : !left ? "No stages left" : AwaitsThrottle ? "Open the throttle first: the engine is ready and waiting for it" : Bodies.NBodyWindows.Count != 0 ? "Cannot separate this close to a colliding world" : null;
         if (why is not null) { Refuse(why); return false; }
         while (StageAnalysis.NextIsEmpty(loadout)) loadout.AdvanceStage(loadout.RemainingStages[0]);
         var stage = loadout.RemainingStages[0];

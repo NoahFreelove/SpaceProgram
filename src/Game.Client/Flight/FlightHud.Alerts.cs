@@ -22,7 +22,11 @@ internal sealed partial class FlightHud
 
     internal void On(FlightEvent e, FlightSession session)
     {
-        Coach?.On(e); if (session.Announcement(e) is not { } text) return;
+        Coach?.On(e);
+        // Nothing is to be seen of a lit engine while the throttle is shut.
+        if (e.Kind == FlightEventKind.StageActivated && e.Magnitude > 0 && session.HasNotLeft && session.Controls.Throttle <= 0 && session.Stages[0].Engines.Any(p => !p.Definition.IsSolid) && Lesson?.Id != "throttle")
+            Tell(new(services.Keys.Expand("The engine is ready. {ThrottleFull} opens the throttle"), Theme.Text, Urgency.Notice, 5, "throttle"));
+        if (session.Announcement(e) is not { } text) return;
         switch (e.Kind)
         {
             case FlightEventKind.PartFailed: PartLost(text); return;

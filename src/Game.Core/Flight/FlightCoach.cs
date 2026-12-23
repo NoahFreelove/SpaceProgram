@@ -85,12 +85,12 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
         return cue switch
         {
             // A rocket of nothing but fireworks has no use for a throttle.
-            CoachCue.OnPad => Waiting(flight) && t.ThrustNewtons <= 0 && CanLeave(flight)
+            CoachCue.OnPad => flight.HasNotLeft && t.ThrustNewtons <= 0 && CanLeave(flight)
                 && flight.Active.Loadout.Parts.Any(p => p.Definition is { HasEngine: true, IsSolid: false }),
-            CoachCue.IgnitionNext => Waiting(flight) && t.MaxThrustNewtons <= 0 && CanLeave(flight),
+            CoachCue.IgnitionNext => flight.HasNotLeft && t.MaxThrustNewtons <= 0 && CanLeave(flight),
             CoachCue.EnginesRunning => t.ThrustNewtons > 0,
             CoachCue.EngineCold => flying && flight.Start?.Way == StartWay.Descent && EngineCold(flight), CoachCue.EngineReady => t.MaxThrustNewtons > 0,
-            CoachCue.Landed => !flying && !Waiting(flight),
+            CoachCue.Landed => !flying && !flight.HasNotLeft,
             CoachCue.ThrottleOpen => t.Throttle > .5, CoachCue.ThrottleClosed => t.Throttle <= 0,
             CoachCue.StageEmpty => flying && flight.StageSpent && !UnderAPackedParachute(flight, 20000), CoachCue.Staged => _staged,
             CoachCue.ReadingToTake => Measurable && t.ThrustNewtons <= 0 && t.Situation != FlightSituation.Prelaunch, CoachCue.ReadingTaken => _measured,
@@ -106,9 +106,6 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
         var t = flight.Telemetry; if (t.MaxThrustNewtons > 0) return t.ThrustToWeight > 1;
         return flight.Stages.Skip(1).FirstOrDefault() is { ThrustNewtons: > 0 } next && next.ThrustNewtons > t.MassKg * World.BodyInfo.SurfaceGravity(flight.Vessel.Parent);
     }
-    /// <summary>On the pad, or standing where a flight of the sandbox was put down and has not left yet.</summary>
-    private static bool Waiting(FlightSession flight) => flight.Telemetry.Situation == FlightSituation.Prelaunch
-        || flight.Start?.Way == StartWay.Ground && flight.Telemetry.Situation == FlightSituation.Landed && flight.Climb < flight.Active.Loadout.HeightMeters + 5;
     /// <summary>Nothing has been lit since the start, and there is an engine to light.</summary>
     private static bool EngineCold(FlightSession flight) => flight.Telemetry.MaxThrustNewtons <= 0 && flight.Stages.Count > 1 && flight.Stages[1].ThrustNewtons > 0 && flight.History.Stats.StagesFired == 0;
 

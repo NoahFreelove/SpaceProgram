@@ -45,6 +45,15 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         screen.KeyDown(Silk.NET.Input.Key.Period); screen.KeyDown(Silk.NET.Input.Key.Period); screen.KeyDown(Silk.NET.Input.Key.Slash); Assert.Equal(1, session.RequestedWarp);
     }
 
+    [Fact]
+    public void LightingAnEngineWithTheThrottleShutSaysWhatIsMissing()
+    {
+        // The lesson says the same with more words, once nobody is talking.
+        using var probe = new ScreenProbe(settings: new() { ShowHints = false }); var craft = probe.Services.Parts.Build(TestWorld.Content.Get<Game.Craft.CraftDesign>("crafts", "shuttlecock"));
+        using var screen = new FlightScreen(probe.Services, new FlightSession(TestWorld.Content, TestWorld.World, craft, LaunchKind.Pad)); probe.Step(screen, 5);
+        Assert.True(probe.Click(screen, "Ignition")); probe.Step(screen, 20); Assert.Contains(probe.Toasts, t => t.Contains("throttle")); probe.Click(screen, "Open parachutes"); probe.Step(screen, 5); Assert.True(screen.Session.Parachutes is { Packed: > 0, Open: 0 });
+    }
+
     /// <summary>"Revert to hangar" promised the craft as it was before launch, and brought whatever had been built last.</summary>
     [Fact]
     public void TheHangarIsNotPromisedForAFlightThatDidNotStartThere()
