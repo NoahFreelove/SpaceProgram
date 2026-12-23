@@ -8,7 +8,8 @@ namespace Game.Tests;
 internal sealed partial class Autopilot
 {
     /// <summary>Follows the trip desk from wherever the craft is until it says that it has arrived, or until only the air is left to do its work.</summary>
-    internal bool Travel(TripDesk desk, string to, TripArrival arrival = TripArrival.Orbit)
+    /// <param name="pick">Which of the ways on offer to take; the first one that leads as far as any unless given.</param>
+    internal bool Travel(TripDesk desk, string to, TripArrival arrival = TripArrival.Orbit, System.Func<TripOption, bool>? pick = null)
     {
         desk.Go(to, arrival);
         for (int steps = 0; steps < 16 && !Dead; steps++)
@@ -19,14 +20,14 @@ internal sealed partial class Autopilot
             {
                 case TripStep.Arrived: return true;
                 case TripStep.Launch: return false;
-                case TripStep.Coast when plan.Route.Count == 0 && plan.Arrival != TripArrival.Pass: return true;
+                case TripStep.Coast when plan.Route.Count == 0 && plan.Arrival != TripArrival.Pass && plan.Swing is null: return true;
                 case TripStep.Coast:
                     string here = T.BodyName; if (plan.NextSeconds is not { } next || !flight.WarpTo(next + .1)) return false;
                     while (flight.WarpTarget is not null && !Dead) Tick(); for (int i = 0; i < 100 && T.BodyName == here; i++) Tick();
                     break;
                 default:
                     // The first date on which the craft can do all it can do on any.
-                    var best = plan.Options.OrderByDescending(o => TripAdvice.Reach(plan, o, T.TotalDeltaV)).ThenBy(o => o.DepartureSeconds).FirstOrDefault();
+                    var best = plan.Options.OrderByDescending(o => pick?.Invoke(o) ?? true).ThenByDescending(o => TripAdvice.Reach(plan, o, T.TotalDeltaV)).ThenBy(o => o.DepartureSeconds).FirstOrDefault();
                     desk.Accept(flight, best); desk.Finish(flight); if (flight.Plan.Next is null || desk.Placed is not { } burn) { Journal.Add($"no burn: {desk.Problem}"); return false; }
                     if (!Fly(burn)) return false;
                     break;

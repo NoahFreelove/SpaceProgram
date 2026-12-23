@@ -299,6 +299,7 @@ internal sealed class EventObjective(string name, double count, Bounds magnitude
 /// <summary>A story flag having a value.</summary>
 internal sealed class FlagObjective(string name, string value) : Objective
 {
+    internal string Name => name;
     public override bool Latches => false;
     internal override bool Holds(FlightFacts f) => f.Flag(name) == value;
     protected override string Describe() => $"{name}: {value}";

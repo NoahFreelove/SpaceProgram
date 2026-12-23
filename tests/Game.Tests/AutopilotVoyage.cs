@@ -28,7 +28,7 @@ internal sealed partial class Autopilot
         double full = T.MaxThrustNewtons / Math.Max(1, T.MassKg);
         for (int i = 0; i < 3000 * 50 && !Dead && flight.Maneuver is { } m; i++) { flight.Controls.Throttle = Math.Clamp(m.RemainingDeltaV / Math.Max(.1, full), .02, 1); StageWhenEmpty(); Tick(); }
         bool done = flight.Maneuver is null; flight.Controls.Throttle = 0; flight.Controls.Sas = SasMode.Off;
-        Journal.Add($"day {Day:0.0}: {burn.Purpose}, {burn.DeltaV:0} m/s, {T.TotalDeltaV:0} m/s left{(done ? "" : " (NOT FINISHED)")}"); return done;
+        Journal.Add($"day {Day:0.0}: {burn.Purpose}, {burn.DeltaV:0} m/s, {T.TotalDeltaV:0} m/s left{(done ? "" : $" (NOT FINISHED: {flight.Maneuver?.RemainingDeltaV:0.0} m/s to go, thrust {T.ThrustNewtons:0} N, {T.Condition}, charge {T.ChargeJoules:0} J, turning {T.AngularVelocityBody.Length:0.000})")}"); return done;
     }
 
     /// <summary>Warps along the present path to the moment another world takes over, as the map shows it.</summary>

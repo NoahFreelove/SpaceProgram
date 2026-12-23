@@ -22,10 +22,10 @@ public sealed class LeavingTests
     { var c = Campaign.Load(Content, SwingTests.Careers[ending], out _); c.State.Funds += 1e5; if (open) c.State.Flags["ps"] = "true"; c.Changed(); c.TakeLines(); return c; }
 
     /// <summary>A flight whose craft is somewhere round the Sun, going off with this speed left over and so far off the way.</summary>
-    private static FlightSession Going(ref Campaign c, string name, double excess, double degrees = 0, string at = "Terra")
+    private static FlightSession Going(ref Campaign c, string name, double excess, double degrees = 0, string? stock = null)
     {
-        c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Orbit, o.VesselName, o.Site); var s = c.BeginFlight(new(c.Content.Parts.Catalog.Build(Content.Get<CraftDesign>("crafts", "plumb-line")), name)); double now = s.Clock.CurrentSeconds; var sun = s.System["Sun"];
-        double off = degrees * Math.PI / 180; Vec3d side = Vec3d.Cross(Star.Way, Vec3d.UnitX).Normalized(), way = Star.Way * Math.Cos(off) + side * Math.Sin(off), from = s.System[at].AbsoluteState(now).Position - sun.AbsoluteState(now).Position + way * 8e9;
+        c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Orbit, o.VesselName, o.Site); var s = c.BeginFlight(new(c.Content.Parts.Catalog.Build(stock is null ? CareerPlayer.Postscript(Content) : Content.Get<CraftDesign>("crafts", stock)), name)); double now = s.Clock.CurrentSeconds; var sun = s.System["Sun"];
+        double off = degrees * Math.PI / 180; Vec3d side = Vec3d.Cross(Star.Way, Vec3d.UnitX).Normalized(), way = Star.Way * Math.Cos(off) + side * Math.Sin(off), from = s.System["Terra"].AbsoluteState(now).Position - sun.AbsoluteState(now).Position + way * 8e9;
         // Nothing left over: it goes round the Sun as Terra does.
         var speed = excess > 0 ? Swing.Toward(sun.GravitationalParameter, from, way, excess)!.Value : Vec3d.Cross(Vec3d.UnitY, from).Normalized() * Math.Sqrt(sun.GravitationalParameter / from.Length);
         var path = OrbitalMechanics.FromStateVectors(from, speed, sun.GravitationalParameter, now); var save = JsonNode.Parse(c.Save(s))!; var flight = JsonNode.Parse((string)save["session"]!)!; var world = JsonNode.Parse((string)flight["simulation"]!)!;
@@ -60,6 +60,16 @@ public sealed class LeavingTests
         // It is flown from there on like anything else, and going home in between loses nothing.
         string text = c.Save(s); var again = Campaign.Load(Content, text, out var same); Assert.Equal(text, again.Save(same)); c.EndFlight(s); Assert.DoesNotContain(c.ActiveMissions.Concat(c.AvailableMissions), m => m.Place is not null); Assert.Contains("ps-catch", c.State.Active.Keys);
         s = c.ResumeFlight("Postscript"); s.Tick(); c.Observe(s); Assert.Equal(["ps-catch"], c.ActiveMissions.Select(m => m.Id));
+    }
+
+    /// <summary>Somebody who has only a generator aboard hears of it in the hangar, and again before it is too late.</summary>
+    [Fact]
+    public void NothingWakesUpWithoutLight()
+    {
+        var c = After("pushed Luna"); c.State.Opened.Add("ps"); c.Changed(); c.Accept("ps"); FlightRequest Of(CraftDesign d) => new(c.Content.Parts.Catalog.Build(d), "Trial");
+        Assert.Contains(c.PlanFlight(Of(Content.Get<CraftDesign>("crafts", "plumb-line"))).Warnings, w => w.Contains("solar panels", StringComparison.Ordinal)); Assert.Empty(c.PlanFlight(Of(CareerPlayer.Postscript(Content))).Warnings); Assert.DoesNotContain(c.PlanFlight(Of(Content.Get<CraftDesign>("crafts", "gnat"))).Warnings, w => w.Contains("solar", StringComparison.Ordinal));
+        var s = Going(ref c, "Asleep", 3000, stock: "plumb-line"); Assert.Contains("solar panels", c.DepartureProblem(s)); c.EndFlight(s); s = Going(ref c, "Awake", 3000); c.Depart(s); s = c.ResumeFlight("Awake"); var craft = s.Active.Loadout;
+        Assert.All(Enumerable.Range(0, craft.Parts.Count), i => Assert.Equal(craft.Parts[i].Definition.GeneratorWatts > 0, craft.Status[i].Broken));
     }
 
     /// <summary>Another can be sent. It comes in after the first, and the first is still there.</summary>

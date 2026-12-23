@@ -314,6 +314,22 @@ public static partial class TransferPlanner
         return Burn(Node(orbit, clock, tick, across * (Math.Sqrt(square) / speed - 1)), $"Pass {parent.Name} at {altitude / 1000:N0} km", clock, null);
     }
 
+    /// <summary>One push that sets how high an open path passes and also when, to come by after somebody else.</summary>
+    /// <param name="when">Time at the lowest point, seconds.</param>
+    /// <returns>Null when that is later than anything open could be there, or the craft is not coming in.</returns>
+    internal static PlannedBurn? SetPass(CelestialBody parent, in OrbitalElements orbit, SimClock clock, double atSeconds, double altitude, double when)
+    {
+        long tick = Tick(clock, atSeconds); if (tick <= clock.TickCount) return null; double at = clock.ToSeconds(new(tick)), left = when - at, mu = parent.GravitationalParameter, low = parent.Radius + altitude;
+        var s = OrbitalMechanics.ToStateVectors(orbit, at); double r = s.Position.Length; if (left <= 0 || low <= 0 || low >= r) return null; Vec3d up = s.Position / r, across = s.Velocity - up * Vec3d.Dot(s.Velocity, up); if (across.Length < 1e-9) return null;
+        // The less speed there is far out, the longer it takes from here to the lowest point.
+        double Takes(double excess)
+        { double a = mu / (excess * excess), e = 1 + low / a, cosh = (1 + r / a) / e, f = Math.Acosh(Math.Max(1, cosh)); return (e * Math.Sinh(f) - f) * Math.Sqrt(a * a * a / mu); }
+        double slow = 30, fast = 60000; if (Takes(slow) < left || Takes(fast) > left) return null;
+        for (int i = 0; i < 100; i++) { double middle = (slow + fast) / 2; if (Takes(middle) > left) slow = middle; else fast = middle; }
+        double square = slow * slow, sideways = low * Math.Sqrt(square + 2 * mu / low) / r, falling = Math.Sqrt(Math.Max(0, square + 2 * mu / r - sideways * sideways));
+        return Burn(Node(orbit, clock, tick, across.Normalized() * sideways - up * falling - s.Velocity), $"Pass {parent.Name} at {altitude / 1000:N0} km", clock, null);
+    }
+
     /// <summary>Slows at the lowest point into an orbit reaching up to a chosen height; a circle unless given.</summary>
     public static PlannedBurn? Capture(CelestialBody parent, in OrbitalElements orbit, SimClock clock, double? apoapsisAltitude = null)
     {

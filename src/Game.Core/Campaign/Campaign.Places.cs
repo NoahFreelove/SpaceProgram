@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Sim;
 using Game.Core.Flight;
+using Game.Core.Vehicles;
 using Game.Core.World;
 
 namespace Game.Core.Campaigns;
@@ -86,7 +87,10 @@ public sealed partial class Campaign
     // ---- leaving for good ------------------------------------------------
 
     /// <summary>The way to another system that the story has opened, or null. There is none for a craft that has already gone one.</summary>
-    public Crossing? Onward => State.Flight is { Place: null } ? Content.Crossings.FirstOrDefault(c => c.When?.Holds(State, TriggerContext.About("")) ?? true) : null;
+    public Crossing? Onward => State.Flight is { Place: null } ? WayOut : null;
+    private Crossing? WayOut => Content.Crossings.FirstOrDefault(c => c.When?.Holds(State, TriggerContext.About("")) ?? true);
+    /// <summary>Whether anything aboard still makes electricity after such a time: a generator is cold by then, and a battery is flat.</summary>
+    private static bool Wakes(CraftLoadout craft) => Enumerable.Range(0, craft.Parts.Count).Any(i => craft.Parts[i].Definition.Solar is not null && !craft.Status[i].Broken);
 
     /// <summary>The star at the end of it, for the trip planner.</summary>
     public FarStar? Beyond => Onward is { } way ? Content.StarOf(way) : null;
@@ -99,7 +103,7 @@ public sealed partial class Campaign
         if (session.Telemetry.Orbit is not { } || Universe.PathOf(vessel, session.Clock.CurrentSeconds) is not { } path) return "It is not on its way anywhere.";
         var way = Swing.Beyond(path, star);
         return !path.IsHyperbolic ? "It stays with the Sun." : way.Excess < star.Least ? "It is too slow. It would get there, but nothing would be left of it."
-            : way.Excess > star.Most ? "It is too fast. Nothing over there could stop it." : way.Off > star.Within ? $"It goes {way.Off * 180 / Math.PI:0.#}° past {star.Name}."
+            : way.Excess > star.Most ? "It is too fast. Nothing over there could stop it." : !Wakes(session.Active.Loadout) ? "It has no solar panels, and nothing else aboard would wake it when it gets there." : way.Off > star.Within ? $"It goes {way.Off * 180 / Math.PI:0.#}° past {star.Name}."
             : TransferPlanner.Handover(vessel.Parent, path, session.Clock, session.Clock.TickCount) is { } next ? $"It meets {next.Body.Name} first." : CrossingProblem(session);
     }
 

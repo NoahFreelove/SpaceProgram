@@ -11,7 +11,7 @@
     "onAccept": [ { "type": "setFlag", "name": "ps" } ],
     "objectives": [ { "type": "flag", "name": "thrown", "text": "Send a ship on its way to the Kitchen" } ],
     "completeWhen": { "flags": { "thrown": true } },
-    "estimate": { "deltaV": 5200, "hint": "About 3,200 m/s to be thrown by the Visitor, or 4,600 for the straight way out. What is left is all there is at the other end." }
+    "estimate": { "deltaV": 6900, "hint": "From low orbit it is about 3,400 m/s to be thrown by the Visitor, and 4,600 for the straight way out. What is left is all there is at the other end. Take solar panels: a generator is stone cold by then." }
   },
   {
     "id": "ps-catch", "title": "Good Morning", "kind": "Story", "act": 4, "order": 210, "giver": "okafor", "place": "kitchen", "autoAccept": true,
@@ -45,8 +45,9 @@
     "requires": { "missions": [ "ps-catch" ] },
     "summary": "Leave the bell behind and see what else there is.",
     "briefing": [ "If there's fuel left. I'm not saying you should. I'd only like it said that there's more." ],
-    "objectives": [ { "type": "together", "text": "Let the bell go, fly on past Elevenses and keep the fuel",
-      "of": [ { "type": "escape", "body": "Elevenses" }, { "type": "not", "condition": { "type": "carry", "part": { "is": { "kind": "HeatShield" } } } } ] } ],
+    "objectives": [ { "type": "sequence", "text": "Let the bell go, fly on past Elevenses and keep the fuel",
+      "of": [ { "type": "reach", "body": "Elevenses" },
+        { "type": "together", "of": [ { "type": "orbit", "body": "The Cruet" }, { "type": "not", "condition": { "type": "carry", "part": { "is": { "kind": "HeatShield" } } } } ] } ] } ],
     "onComplete": [ { "type": "setFlag", "name": "ps-ship", "value": "on" }, { "type": "cancelMission", "id": "ps-stay" } ]
   }
 ]

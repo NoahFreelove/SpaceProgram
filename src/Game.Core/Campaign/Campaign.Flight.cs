@@ -102,6 +102,8 @@ public sealed partial class Campaign
         bool useful = ActiveMissions.Any(m => m.Choices.Count == 0 && m.Estimate.DeltaV <= deltaV && m.Estimate.Crew <= crew.Count);
         foreach (var m in ActiveMissions.Where(m => !useful && m.Estimate.DeltaV > deltaV)) warnings.Add($"{m.Title}: about {Units.Speed(m.Estimate.DeltaV)} needed, {Units.Speed(deltaV)} aboard.");
         foreach (var m in ActiveMissions.Where(m => m.Estimate.Crew > crew.Count && (!useful || m.Estimate.Crew <= seats))) warnings.Add($"{m.Title}: needs {m.Estimate.Crew} aboard.");
+        if (crew.Count == 0 && !Wakes(craft) && WayOut?.Flag is { } sent && ActiveMissions.FirstOrDefault(m => m.Objectives.Any(o => o is FlagObjective f && f.Name == sent)) is { } far && far.Estimate.DeltaV <= deltaV)
+            warnings.Add($"{far.Title}: no solar panels aboard. A generator is stone cold by the time it gets there, and nothing else would wake it.");
         return new(cost, craft.DryMassKg + craft.FuelKg, deltaV, craft.Assembly.Blueprint.Stages.Count + 1, seats, problems, warnings);
     }
 

@@ -90,6 +90,8 @@ public sealed record TripPlan
     public double PassSpeed { get; init; }
     /// <summary>Set when the trip hangs on one pass that is meant for something, or goes to another star.</summary>
     public SwingView? Swing { get; init; }
+    /// <summary>Something that was let go is on its way down there, and this craft is to come past after it.</summary>
+    public bool GoneAhead { get; init; }
     /// <summary>Why there is nothing to offer, in words for the pilot.</summary>
     public string? Problem { get; init; }
 }
@@ -104,6 +106,10 @@ public sealed record TripStart(StarSystem System, SimClock Clock, CelestialBody 
 {
     /// <summary>What the pass on the way is for, when it is for something.</summary>
     internal Swing? Swing { get; init; }
+    /// <summary>When something with a shield that was let go from here is at the bottom of its way into the air, clock seconds. This craft has none and flies past, later.</summary>
+    internal double? Ahead { get; init; }
+    /// <summary>What the craft can still do, m/s.</summary>
+    internal double DeltaV { get; init; } = double.PositiveInfinity;
 
     /// <summary>Null while worlds are pulling at each other: no path can be told until that is over.</summary>
     /// <param name="to">Where the trip goes. Only matters when it is another craft.</param>
@@ -112,7 +118,18 @@ public sealed record TripStart(StarSystem System, SimClock Clock, CelestialBody 
         ArgumentNullException.ThrowIfNull(flight); if (flight.Bodies.NBodyWindows.Count > 0) return null;
         var system = flight.System.Copy(); var clock = new SimClock(flight.Clock.FixedDeltaTime, flight.Clock.EpochSeconds); clock.Advance(flight.Clock.TickCount);
         return new(system, clock, system[flight.Vessel.Parent.Name], flight.Vessel.Mode == VesselMode.Landed ? null : flight.Telemetry.Orbit?.Elements,
-            system[flight.World.Site().Body], flight.Vessel.ParentRelativeState(clock.CurrentSeconds).Position, MeetingTarget.Of(flight, to), due, beyond);
+            system[flight.World.Site().Body], flight.Vessel.ParentRelativeState(clock.CurrentSeconds).Position, MeetingTarget.Of(flight, to), due, beyond) { Ahead = GoneAhead(flight), DeltaV = flight.DeltaVForBurn };
+    }
+    private static double? GoneAhead(FlightSession flight)
+    {
+        var here = flight.Vessel.Parent; if (here.Atmosphere is not { } air || flight.Active.Loadout.AblatorKg > 0) return null; double now = flight.Clock.CurrentSeconds; double? first = null;
+        foreach (var craft in flight.Flyable)
+        {
+            if (craft == flight.Active || craft.Loadout.AblatorKg <= 0 || flight.VesselOf(craft) is not { Mode: not VesselMode.Landed } vessel || vessel.Parent != here) continue; var s = vessel.ParentRelativeState(now);
+            var path = OrbitalMechanics.FromStateVectors(s.Position, s.Velocity, here.GravitationalParameter, now); if (path.PeriapsisRadius > here.Radius + air.TopAltitude || TripPlanner.TimeToPeriapsis(path, now) is not (> 0 and var left)) continue;
+            first = Math.Max(first ?? 0, now + left);
+        }
+        return first;
     }
 
     /// <summary>A closed orbit that stays above the air and the ground and inside this world's reach.</summary>
@@ -130,6 +147,8 @@ public static class TripPlanner
     /// pass at the speed of a return from a moon, shallow enough for a heat shield.</summary>
     private const double DiveShare = .42;
     private const double TooLong = .3;
+    /// <summary>How long after something that goes down with a shield and a parachute the ship it came from flies past, seconds: long enough for it to be down.</summary>
+    private const double Behind = 720;
     /// <summary>A correction smaller than this is put off, m/s.</summary>
     private const double Worthwhile = .6;
     /// <summary>A moon that holds sway over less than this has to be braked for before its own pull is felt, m.</summary>
@@ -367,20 +386,36 @@ public static class TripPlanner
         var here = start.Here; var clock = start.Clock; double now = clock.CurrentSeconds, pass = trip.WantedAltitude;
         if (start.Orbit is not { } orbit) return trip with { Step = TripStep.Arrived, Options = [new(now, 0, 0, 0, home)] };
         double low = orbit.PeriapsisRadius - here.Radius; double? ahead = TimeToPeriapsis(orbit, now); bool settled = start.Steady;
+        // Whatever has the shield goes first, and there has to be time to hear how it went.
+        if (start.Ahead is { } first && orbit.IsHyperbolic && ahead > 1800)
+        {
+            double safe = TransferPlanner.PassingAltitude(here), when = Math.Max(now + ahead.Value, first + Behind); trip = trip with { Arrival = TripArrival.Orbit, WantedAltitude = safe, GoneAhead = true };
+            if ((Math.Abs(low - safe) > Math.Max(2000, .1 * safe) || when > now + ahead + 60) && TransferPlanner.SetPass(here, orbit, clock, now + Math.Min(300, ahead.Value / 10), safe, when) is { } later)
+                return trip with { Step = TripStep.Correct, Burn = later, PassAltitude = low, NextSeconds = now + ahead, Options = [new(now, when - now, later.DeltaV, TransferPlanner.Capture(here, orbit, clock)?.DeltaV ?? 0, home)] };
+        }
         if (trip.Arrival == TripArrival.Pass && !(ahead > 1800 && Math.Abs(low - pass) > .1 * pass))
             return trip with { Step = ahead > 0 ? TripStep.Coast : TripStep.Arrived, PassAltitude = low, NextSeconds = ahead > 0 ? now + ahead : null,
                 PassSpeed = OrbitalMechanics.ToStateVectors(orbit, now + ahead!.Value).Velocity.Length, Options = [new(now, Math.Max(0, ahead.Value), 0, 0, home)] };
-        if (trip.Arrival == TripArrival.Orbit && settled && orbit.Eccentricity < .2) return trip with { Step = TripStep.Arrived, Options = [new(now, 0, 0, 0, home)] };
+        if (trip.Arrival == TripArrival.Orbit && settled && (orbit.Eccentricity < .2 || TransferPlanner.Capture(here, orbit, clock) is not { } rounder || rounder.DeltaV > start.DeltaV)) return trip with { Step = TripStep.Arrived, Options = [new(now, 0, 0, 0, home)] };
         double radius = OrbitalMechanics.ToStateVectors(orbit, now).Position.Length; bool inside = radius < here.PhysicsEntryRadius * 1.02;
         PlannedBurn? burn = null; double off = Math.Abs(low - pass); bool trim = ahead > 1800 && off > (trip.Arrival == TripArrival.Air ? 2500 : Math.Max(2000, .1 * pass));
         if (trim) burn = TransferPlanner.SetPeriapsis(here, orbit, clock, now + Math.Min(300, ahead!.Value / 10), pass);
-        else if (trip.Arrival == TripArrival.Orbit && !inside) burn = TransferPlanner.Capture(here, orbit, clock);
-        double stop = trip.Arrival == TripArrival.Air ? 0 : TransferPlanner.Capture(here, orbit, clock)?.DeltaV ?? TransferEstimates.Arriving(here, 0);
+        else if (trip.Arrival == TripArrival.Orbit && !inside) burn = Held(start, orbit, low);
+        double stop = trip.Arrival == TripArrival.Air ? 0 : trim ? TransferPlanner.Capture(here, orbit, clock)?.DeltaV ?? TransferEstimates.Arriving(here, 0) : burn?.DeltaV ?? TransferEstimates.Arriving(here, 0);
         return trip with
         {
             Step = trim ? TripStep.Correct : trip.Arrival == TripArrival.Air ? TripStep.Coast : TripStep.Stop, Burn = burn, PassAltitude = low, NextSeconds = ahead > 0 ? now + ahead : null,
             Options = [new(now, Math.Max(0, ahead ?? 0), trim ? burn?.DeltaV ?? 0 : 0, stop, home)], Problem = burn is null && !trim && trip.Arrival == TripArrival.Orbit && ahead < 0 ? $"The lowest point is behind you and {here.Name} will not hold on to the craft. Slow down now if you can." : null,
         };
+    }
+
+    /// <summary>The burn that stops there: into a round orbit, or, for whoever cannot pay for that, into the shortest one there is enough for.</summary>
+    private static PlannedBurn? Held(TripStart start, in OrbitalElements orbit, double low)
+    {
+        var here = start.Here; var round = TransferPlanner.Capture(here, orbit, start.Clock); double have = .96 * start.DeltaV - 5; if (round is null || round.DeltaV <= have || !orbit.IsHyperbolic) return round;
+        double near = low, far = .8 * here.SoiRadius - here.Radius; if (far <= near || TransferPlanner.Capture(here, orbit, start.Clock, far) is not { } longest || longest.DeltaV > have) return round;
+        for (int i = 0; i < 40; i++) { double middle = (near + far) / 2; if (TransferPlanner.Capture(here, orbit, start.Clock, middle) is { } burn && burn.DeltaV <= have) (far, longest) = (middle, burn); else near = middle; }
+        return longest;
     }
 
     // ---- shared ---------------------------------------------------------
@@ -423,7 +458,7 @@ public static class TripPlanner
     }
 
     /// <summary>Seconds to the lowest point; negative when an open orbit has already passed it.</summary>
-    private static double? TimeToPeriapsis(in OrbitalElements orbit, double now)
+    internal static double? TimeToPeriapsis(in OrbitalElements orbit, double now)
     { double mean = orbit.MeanAnomalyAt(now), n = orbit.MeanMotion; return orbit.IsHyperbolic ? -mean / n : (2 * Math.PI - OrbitalMechanics.Wrap2Pi(mean)) / n; }
 
     private static OrbitalElements After(CelestialBody here, in OrbitalElements orbit, PlannedBurn burn, SimClock clock)

@@ -95,6 +95,8 @@ internal static class Universe
     internal static (string Left, string World, double Waited, OrbitalElements Path) Carry(ContentDatabase content, WorldDefinition definition, string from, string? there, CraftLoadout design, string name, Arrival arrival)
     {
         var (root, home) = Open(from); var craft = Take(root, "crafts", "vesselName", name); var vessel = Take(home, "Vessels", "Name", name); long tick = (long)Math.Round(arrival.AtSeconds / FlightSession.TickSeconds);
+        // Whatever makes warmth out of an isotope is stone cold after all that time. A panel is as good as the light that falls on it.
+        for (int i = 0; i < design.Parts.Count; i++) if (design.Parts[i].Definition.GeneratorWatts > 0) { var part = Array(craft.AsObject(), "status")[i]!; part["broken"] = true; part["chargeJoules"] = 0; }
         JsonObject flight, world; double waited = 0;
         if (there is null)
         {
