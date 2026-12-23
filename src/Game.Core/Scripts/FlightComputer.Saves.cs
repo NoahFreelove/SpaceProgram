@@ -27,7 +27,7 @@ public sealed partial class FlightComputer
         for (int i = 0; i < (save.Scripts?.Length ?? 0); i++)
         {
             var s = save.Scripts![i]; if (s?.Id is null || s.Craft is not null && !there.Contains(s.Craft)) continue;
-            var script = Restore(s); if (script.Craft is null && script.State != ScriptState.Away && !ScriptLibrary.IsMeantForEachFlight(session.Content, script.Program)) continue; _scripts.Add(script); if (save.Word?.Left == i && script.Machine is not null) _left = script; if (save.Pilot == i && script is { State: ScriptState.Running, Machine: not null }) pilot = script;
+            var script = Restore(s); if (script.Craft is null && script.State != ScriptState.Away && !ScriptLibrary.IsMeantForEachFlight(session.Content, script.Program)) continue; _scripts.Add(script); if (save.Word?.Left == i && script is { Machine: not null, IsStranger: false }) _left = script; if (save.Pilot == i && script.IsStranger) script.Had = Within(save.Grip); if (save.Pilot == i && script is { State: ScriptState.Running, Machine: not null }) pilot = script;
         }
         if (save.Word is { Acts: >= 0 and < 1L << 60 } word) _word = word with { Hand = Math.Min(word.Hand, word.Acts), Warp = Math.Min(word.Warp, word.Acts), Left = null, LeftAt = Math.Clamp(word.LeftAt, 0, Now) };
         foreach (var script in _scripts) script.Given = Math.Min(script.Given, _word.Acts);
@@ -52,6 +52,11 @@ public sealed partial class FlightComputer
         script.SpeaksUntil = Math.Clamp(s.SpeaksUntil, 0, Now + FarAhead); script.Given = s.Given;
         if (s.Machine is null) { if (script.State is ScriptState.Running or ScriptState.Aside) script.State = ScriptState.Stopped; return script; }
         script.IsOffControls = s.IsOffControls; script.Had = Within(s.Had);
+        if (program.IsOwn)
+        {
+            // It is somebody else's until its very text is known. Then it waits, just as if the pilot had taken the controls from it.
+            if (texts.Count <= MostFiles && texts.All(t => t.Value is null || ScriptLibrary.IsKnown(Session.Content, t.Key, t.Value))) Remember(script); else { script.IsStranger = true; script.State = ScriptState.Aside; }
+        }
         try
         {
             var found = ScriptMachine.Restore(s.Machine, name => name == GameInterface.PreludeName ? GameInterface.Prelude : program.Read(name), GameInterface.Host, Limits, FindModule(script));

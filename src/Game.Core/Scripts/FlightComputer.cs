@@ -102,7 +102,7 @@ public sealed partial class FlightComputer
         var texts = new Dictionary<string, string?>(StringComparer.Ordinal);
         var script = new RunningScript(this, program.IsOwn ? program with { Read = texts.GetValueOrDefault } : program, craft) { Texts = texts }; _scripts.Add(script);
         if (craft is not null && _scripts.Count(s => s.Craft == craft && s.Machine is not null) >= MostPrograms) { Fail(script, $"{MostPrograms} programs are running already"); return script; }
-        try { if (program.IsOwn) ReadAll(program, texts); script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
+        try { if (program.IsOwn) { ReadAll(program, texts); Remember(script); } script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
         return script;
     }
     /// <summary>One of a mod that watches every flight, from the top.</summary>
@@ -116,7 +116,7 @@ public sealed partial class FlightComputer
     /// <summary>The pilot gives the controls back, and it goes on where it was, with the throttle and the nose as it had them.</summary>
     public void GoOn(RunningScript script)
     {
-        if (script.Machine is null) return; Give(script); script.State = ScriptState.Running; script.IsOffControls = false; var had = script.Had; script.Had = null;
+        if (script.Machine is null) return; if (script.IsStranger) { script.IsStranger = false; Remember(script); } Give(script); script.State = ScriptState.Running; script.IsOffControls = false; var had = script.Had; script.Had = null;
         if (had is null || Pilot is not null || !Session.Answers) return; var c = Session.Controls;
         c.Throttle = had.Throttle; c.Sas = had.Sas; c.Frame = had.Frame; c.CoursePitch = had.CoursePitch; c.CourseHeading = had.CourseHeading; Stick = new(had.Pitch, had.Roll, had.Yaw); Pilot = script; Look();
     }
@@ -134,6 +134,8 @@ public sealed partial class FlightComputer
     {
         ulong hash = 14695981039346656037; foreach (char c in $"{program.Pack}/{program.Id}/{Session.World.Id}/{Session.Active.VesselName}/{Now}/{Career?.Seed}") hash = (hash ^ c) * 1099511628211; return (long)hash;
     }
+    /// <summary>It may run here, and so it may when it comes back with a save, whatever has become of its files.</summary>
+    private void Remember(RunningScript script) => Session.Content.Programs.Remember(script.Texts.Values.OfType<string>());
     private static string FileOf(string module) => module.Replace('.', '/') + ScriptLibrary.Extension;
     private static Func<string, string?> FindModule(RunningScript script) => name =>
     {

@@ -141,6 +141,9 @@ public static class ScriptLibrary
     /// <summary>Whether its own mod says so. That is what the player has read; nobody else can have a program fly by itself.</summary>
     internal static bool IsMeantForEachFlight(ContentDatabase content, ScriptProgram program) => program.Pack is not null && content.ScriptsOf(program.Pack)?.Always.Contains(program.Id) == true;
 
+    /// <summary>Whether a text that came with a save is known here: the game or a mod in use has it, or the player.</summary>
+    internal static bool IsKnown(ContentDatabase content, string file, string text) => content.Programs.Knows(file, text) || content.Packs.Any(p => content.TextsOf(p.Manifest.Id, Folder + "/", Extension).Contains(text));
+
     /// <summary>Flags that scripts may write down, for the check of missions and conversations that wait for them. One whose name is put together
     /// while the script runs cannot be known, so that everything under the name of its mod counts.</summary>
     internal static (HashSet<string> Names, HashSet<string> Beginnings) Notes(ContentDatabase content)

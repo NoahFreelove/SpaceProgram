@@ -66,6 +66,9 @@ public sealed class RunningScript
     /// <summary>The pilot has taken the controls from it. A program then stands aside altogether; a script of a mod goes on without them.</summary>
     public bool IsOffControls { get; internal set; }
 
+    /// <summary>It came with a save, and its text is not known on this computer. It stands still until the player starts it.</summary>
+    public bool IsStranger { get; internal set; }
+
     /// <summary>What has been read of a program of the player's own. A save takes it along.</summary>
     internal Dictionary<string, string?> Texts { get; init; } = [];
     internal ScriptMachine? Machine { get; private set; }
@@ -98,7 +101,7 @@ public sealed class RunningScript
     internal void GoOnWith(ScriptMachine machine, IReadOnlyList<long> last) { Take(machine); for (int i = 0; i < machine.Tasks.Count; i++) Jobs.Add(new(machine.Tasks[i]) { Last = i < last.Count ? last[i] : 0 }); }
     private void Take(ScriptMachine machine) { Machine = machine; machine.Owner = this; machine.Printed = Print; Jobs.Clear(); }
     /// <summary>The program itself is over and done with. What it said stays.</summary>
-    internal void End(ScriptState state) { State = state; Machine = null; Jobs.Clear(); IsOffControls = false; Had = null; }
+    internal void End(ScriptState state) { State = state; Machine = null; Jobs.Clear(); IsOffControls = IsStranger = false; Had = null; }
 
     /// <summary>Writes on the screen of the craft: a few lines of ordinary letters, whatever the script sends.</summary>
     internal void Print(string text)

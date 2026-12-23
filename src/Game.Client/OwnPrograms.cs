@@ -8,14 +8,22 @@ using Game.Core.Scripts;
 namespace Game.Client;
 
 /// <summary>Programs that the player has written: .lua files in a folder of their own, changed with any editor. They are read when they are started, and never before.</summary>
-internal sealed class OwnPrograms(string folder)
+/// <param name="known">Where the fingerprints of those that have run are kept.</param>
+internal sealed class OwnPrograms(string folder, string known)
 {
     private const int Most = 200;
     /// <summary>The player's own folder; pictures get one that is thrown away.</summary>
-    internal static OwnPrograms For(GameServices services) =>
-        new(services.IsCapture ? Path.Combine(Path.GetTempPath(), $"space-program-capture-{Environment.ProcessId}", "programs") : UserPaths.Programs);
+    internal static OwnPrograms For(GameServices services) => services.IsCapture && Path.Combine(Path.GetTempPath(), $"space-program-capture-{Environment.ProcessId}") is var scratch
+        ? new(Path.Combine(scratch, "programs"), Path.Combine(scratch, "known-programs")) : new(UserPaths.Programs, UserPaths.KnownPrograms);
 
     internal string Folder => folder;
+    /// <summary>What has run here before. Without the list, only what lies in the folder is known; nothing is lost with it but a question.</summary>
+    internal KnownPrograms Known()
+    {
+        void Try(Action what) { try { what(); } catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"Known programs: {ex.Message}"); } }
+        string[] marks = []; if (File.Exists(known)) Try(() => marks = File.ReadAllLines(known)); return new(marks, now => Try(() => SafeFile.Write(known, string.Join('\n', now) + '\n')), Read);
+    }
+
     /// <summary>What lies there now. The folder is made if there is none, so that somebody who has read its name can find it.</summary>
     internal IReadOnlyList<ScriptProgram> Look()
     {
