@@ -166,7 +166,7 @@ internal sealed partial class HangarBench
             var result = Editor.SetDown(held, Snap.Where!); if (!result.Ok) { Complain(result.Message); return; }
             var again = pointer.Shift && Snap.Where!.Parent is not null ? Editor.Copy(result.Id!) : null;
             Vec3d from = Snap.Where!.At switch { DesignSocket.Bottom => -Vec3d.UnitY, DesignSocket.Top => Vec3d.UnitY, _ => Vec3d.UnitX };
-            Release(); Rebuild(); Settle(result.Id!, from); LastPlaced = result.Id; LastPlacedSize = held.Parts.Max(p => PartDimensions.Height(_parts.Find(p.Part)!));
+            Release(); Rebuild(); Settle(result.Id!, from); LastPlaced = result.Id; LastPlacedSize = held.Parts.Max(p => _parts.Find(p.Part) is { } part ? PartDimensions.Height(part) : 0);
             Cue?.Invoke(HangarCue.Place);
             if (again is not null) Hold(again);
         }

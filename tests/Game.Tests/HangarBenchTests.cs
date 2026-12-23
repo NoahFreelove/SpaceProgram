@@ -205,6 +205,15 @@ public class HangarBenchTests
         Assert.Equal(["radial-S", "solid-S", "radial-S~2", "solid-S~2"], hand.Bench.Editor.Design.Parts.Skip(2).Select(p => p.Id));
     }
 
+    /// <summary>What is not installed is carried along unseen, and putting it down again brought the hangar to a stop.</summary>
+    [Fact]
+    public void ABranchWithAPartOfAModThatIsGoneCanBeMoved()
+    {
+        var design = new CraftDesign("old", "Old", [new("pod", "command-S"), new("drum", "tank-S-long", "pod"), new("ring", "warp-ring", "drum"), new("fin", "warp-fin", "drum", DesignSocket.Side, 0, .5, 4)]);
+        var hand = new HangarHand(design); hand.Wait(60); hand.Mean("drum").Click(); Assert.NotNull(hand.Bench.Held); hand.Wait(60); hand.Mean(hand.Bench.Ports.First(p => p.Socket == DesignSocket.Bottom)); Assert.True(hand.Bench.Snap.Fits); hand.Click();
+        Assert.Null(hand.Bench.Held); Assert.Equal(design.Parts, hand.Bench.Editor.Design.Parts); Assert.Equal(PartDimensions.Height(CraftDesignTests.Catalog["tank-S-long"]), hand.Bench.LastPlacedSize);
+    }
+
     /// <summary>With a booster at a side separator the number of copies went up on the strip and nowhere else.</summary>
     [Fact]
     public void CopiesAreRefusedInWordsWhereASeparatorDecides()
