@@ -212,9 +212,7 @@ public sealed partial class CraftEditor
     private CraftDesign Restage(CraftDesign design, string id)
     {
         if (design.Stages is null || design.Find(id) is not { } p || _parts.Find(p.Part) is not { } d || !DesignCompiler.CanStage(d) || design.Stages.Any(s => s.Contains(id))) return design;
-        var known = design.Parts.Where(x => _parts.Find(x.Part) is not null).ToArray();
-        if (known.Count(x => x.Parent is null) != 1) return design;
-        var automatic = DesignCompiler.AutoStage(known, known.ToDictionary(x => x.Id, x => _parts.Find(x.Part)!, StringComparer.Ordinal));
+        var automatic = DesignCompiler.AutoStage(design, _parts);
         int at = automatic.ToList().FindIndex(s => s.Contains(id)); var stages = design.Stages.Select(s => s.ToList()).ToList();
         int join = at < 0 ? -1 : stages.FindIndex(s => s.Any(automatic[at].Contains));
         if (join >= 0) stages[join].Add(id);
