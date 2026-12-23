@@ -45,17 +45,18 @@ public sealed partial class ScriptMachine
         var meter = Meter;
     enter:
         if (task.Status != ScriptStatus.Ready) return;
-        var co = task.Current!; ref Frame frame = ref co.Frames[co.Depth - 1]; var function = frame.Function!; var proto = function.Code;
-        var code = proto.Code; var k = proto.Constants; int next = frame.Next; var r = co.Stack.AsSpan(frame.Base, proto.Registers);
+        var co = task.Current!; ref Frame frame = ref co.Frames[co.Depth - 1]; var function = frame.Function!; var proto = function.Code; var k = proto.Constants; var r = co.Stack.AsSpan(frame.Base, proto.Registers);
         while (true)
         {
+            if (!NoShortWays) RunSimple(ref frame, r, Globals, meter);
+            int next = frame.Next;
             if (--meter.Left < 0)
             {
                 // The next instruction has not been started, so this is exactly where to go on.
-                if (_goesOn) { meter.Left++; frame.Next = next; return; }
+                if (_goesOn) { meter.Left++; return; }
                 frame.Next = next + 1; throw OutOfBudget();
             }
-            ref readonly Instruction i = ref code[next++]; frame.Next = next;
+            var i = proto.Code[next]; frame.Next = next + 1;
             switch (i.Op)
             {
                 case Op.Move: r[i.A] = r[i.B]; break;
@@ -66,144 +67,38 @@ public sealed partial class ScriptMachine
                 case Op.NewCell: r[i.A] = new(NewCell(r[i.A])); break;
                 case Op.GetCell: r[i.A] = r[i.B].Tag is Cell cell ? cell.Value : throw ScriptError.Damaged(); break;
                 case Op.SetCell: if (r[i.A].Tag is Cell to) to.Value = r[i.B]; else throw ScriptError.Damaged(); break;
-                case Op.GetOuter: r[i.A] = function.Outer[i.B].Value; break;
+                case Op.GetOuter or Op.GetOuterFor: r[i.A] = function.Outer[i.B].Value; break;
                 case Op.SetOuter: function.Outer[i.B].Value = r[i.A]; break;
-                case Op.GetGlobal:
-                    r[i.A] = Globals.Get((ScriptString)k[i.C].Tag!);
-                    if (r[i.A].Tag is null && Globals.Metatable is not null) { Index(co, ScriptValue.Of(Globals), k[i.C], frame.Base + i.A); goto enter; }
-                    break;
-                case Op.SetGlobal:
-                    if (Globals.Metatable is null) { Globals.Set(k[i.C], r[i.A]); break; }
-                    SetIndex(co, ScriptValue.Of(Globals), k[i.C], r[i.A]); goto enter;
-                case Op.GetField:
-                    if (r[i.B].Tag is Table inTable)
-                    {
-                        var value = inTable.Get((ScriptString)k[i.C].Tag!);
-                        if (value.Tag is not null || inTable.Metatable is null) { r[i.A] = value; break; }
-                    }
-                    Index(co, r[i.B], k[i.C], frame.Base + i.A); goto enter;
-                case Op.GetIndex:
-                    if (r[i.B].Tag is Table inList)
-                    {
-                        ref readonly var key = ref r[i.C]; var value = key.Tag == ScriptValue.Whole ? inList.Get(key.Bits) : inList.Get(key);
-                        if (value.Tag is not null || inList.Metatable is null) { r[i.A] = value; break; }
-                    }
-                    Index(co, r[i.B], r[i.C], frame.Base + i.A); goto enter;
-                case Op.SetField:
-                    if (r[i.A].Tag is Table { Metatable: null } toTable) { toTable.Set(k[i.C], r[i.B]); break; }
-                    SetIndex(co, r[i.A], k[i.C], r[i.B]); goto enter;
-                case Op.SetIndex:
-                    if (r[i.A].Tag is Table { Metatable: null } toList) { toList.Set(r[i.B], r[i.C]); break; }
-                    SetIndex(co, r[i.A], r[i.B], r[i.C]); goto enter;
+                case Op.GetGlobal: Index(co, ScriptValue.Of(Globals), k[i.C], frame.Base + i.A); goto enter;
+                case Op.GetGlobalFor: Index(co, ScriptValue.Of(Globals), k[i.B], frame.Base + i.A); goto enter;
+                case Op.SetGlobal: SetIndex(co, ScriptValue.Of(Globals), k[i.C], r[i.A]); goto enter;
+                case Op.GetField: Index(co, r[i.B], k[i.C], frame.Base + i.A); goto enter;
+                case Op.GetIndex: Index(co, r[i.B], r[i.C], frame.Base + i.A); goto enter;
+                case Op.SetField: SetIndex(co, r[i.A], k[i.C], r[i.B]); goto enter;
+                case Op.SetIndex: SetIndex(co, r[i.A], r[i.B], r[i.C]); goto enter;
                 case Op.Method: { var self = r[i.B]; r[i.A + 1] = self; Index(co, self, k[i.C], frame.Base + i.A); goto enter; }
 
-                case Op.Add:
-                {
-                    ref readonly var x = ref r[i.B]; ref readonly var y = ref r[i.C];
-                    if (x.Tag == ScriptValue.Real && y.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double + y.Double);
-                    else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits + y.Bits));
-                    else if (x.ToDouble(out double p) && y.ToDouble(out double q)) r[i.A].SetReal(p + q);
-                    else { Calculate(co, i.Op, x, y, i.A); goto enter; }
-                    break;
-                }
-                case Op.Subtract:
-                {
-                    ref readonly var x = ref r[i.B]; ref readonly var y = ref r[i.C];
-                    if (x.Tag == ScriptValue.Real && y.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double - y.Double);
-                    else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits - y.Bits));
-                    else if (x.ToDouble(out double p) && y.ToDouble(out double q)) r[i.A].SetReal(p - q);
-                    else { Calculate(co, i.Op, x, y, i.A); goto enter; }
-                    break;
-                }
-                case Op.Multiply:
-                {
-                    ref readonly var x = ref r[i.B]; ref readonly var y = ref r[i.C];
-                    if (x.Tag == ScriptValue.Real && y.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double * y.Double);
-                    else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits * y.Bits));
-                    else if (x.ToDouble(out double p) && y.ToDouble(out double q)) r[i.A].SetReal(p * q);
-                    else { Calculate(co, i.Op, x, y, i.A); goto enter; }
-                    break;
-                }
-                case Op.Divide:
-                {
-                    ref readonly var x = ref r[i.B]; ref readonly var y = ref r[i.C];
-                    if (x.ToDouble(out double p) && y.ToDouble(out double q)) { r[i.A].SetReal(p / q); break; }
-                    Calculate(co, i.Op, x, y, i.A); goto enter;
-                }
-                case Op.FloorDivide or Op.Modulo or Op.Power or Op.BitAnd or Op.BitOr or Op.BitXor or Op.ShiftLeft or Op.ShiftRight:
-                    if (Numbers.Calculate(i.Op, r[i.B], r[i.C], out var result)) { r[i.A] = result; break; }
-                    Calculate(co, i.Op, r[i.B], r[i.C], i.A); goto enter;
-                case Op.AddK:
-                {
-                    ref readonly var x = ref r[i.B]; ref readonly var y = ref k[i.C];
-                    if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits + y.Bits));
-                    else if (x.ToDouble(out double p) && y.ToDouble(out double q)) r[i.A].SetReal(p + q);
-                    else { Calculate(co, Op.Add, x, y, i.A); goto enter; }
-                    break;
-                }
-                case Op.SubtractK:
-                {
-                    ref readonly var x = ref r[i.B]; ref readonly var y = ref k[i.C];
-                    if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits - y.Bits));
-                    else if (x.ToDouble(out double p) && y.ToDouble(out double q)) r[i.A].SetReal(p - q);
-                    else { Calculate(co, Op.Subtract, x, y, i.A); goto enter; }
-                    break;
-                }
-                case Op.MultiplyK:
-                {
-                    ref readonly var x = ref r[i.B]; ref readonly var y = ref k[i.C];
-                    if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits * y.Bits));
-                    else if (x.ToDouble(out double p) && y.ToDouble(out double q)) r[i.A].SetReal(p * q);
-                    else { Calculate(co, Op.Multiply, x, y, i.A); goto enter; }
-                    break;
-                }
-                case Op.DivideK or Op.FloorDivideK or Op.ModuloK or Op.PowerK:
-                    if (Numbers.Calculate(i.Op - Op.AddK + Op.Add, r[i.B], k[i.C], out var resultK)) { r[i.A] = resultK; break; }
-                    Calculate(co, i.Op - Op.AddK + Op.Add, r[i.B], k[i.C], i.A); goto enter;
-                case Op.Negate:
-                    if (r[i.B].Tag == ScriptValue.Real) { r[i.A].SetReal(-r[i.B].Double); break; }
-                    if (r[i.B].Tag == ScriptValue.Whole) { r[i.A].SetWhole(unchecked(-r[i.B].Bits)); break; }
-                    CalculateOne(co, i.Op, r[i.B], i.A); goto enter;
-                case Op.BitNot: if (r[i.B].AsWhole is { } bits) { r[i.A] = ~bits; break; } CalculateOne(co, i.Op, r[i.B], i.A); goto enter;
+                case >= Op.Add and <= Op.ShiftRight: if (Numbers.Calculate(i.Op, r[i.B], r[i.C], ref r[i.A])) break; Calculate(co, i.Op, r[i.B], r[i.C], i.A); goto enter;
+                case >= Op.AddK and <= Op.PowerK: { var op = i.Op - Op.AddK + Op.Add; if (Numbers.Calculate(op, r[i.B], k[i.C], ref r[i.A])) break; Calculate(co, op, r[i.B], k[i.C], i.A); goto enter; }
+                case Op.Negate or Op.BitNot or Op.Length: CalculateOne(co, i.Op, r[i.B], i.A); goto enter;
                 case Op.Not: r[i.A] = !r[i.B].IsTrue; break;
-                case Op.Length:
-                    if (r[i.B].Tag is Table { Metatable: null } counted) { r[i.A].SetWhole(counted.Count); break; }
-                    CalculateOne(co, i.Op, r[i.B], i.A); goto enter;
                 case Op.Concat: Join(co, i); goto enter;
 
-                case Op.Jump: next = i.C; break;
-                case Op.JumpTrue: if (r[i.A].IsTrue) next = i.C; break;
-                case Op.JumpFalse: if (!r[i.A].IsTrue) next = i.C; break;
-                case Op.JumpLess or Op.JumpNotLess or Op.JumpLessOrSame or Op.JumpNotLessOrSame:
+                case Op.Jump: frame.Next = i.C; break;
+                case Op.JumpTrue: if (r[i.A].IsTrue) frame.Next = i.C; break;
+                case Op.JumpFalse: if (!r[i.A].IsTrue) frame.Next = i.C; break;
+                case >= Op.JumpLess and <= Op.JumpNotLessOrSame: { int which = i.Op - Op.JumpLess; Compare(co, which >= 2, r[i.A], r[i.B], (which & 1) == 0, i.C); goto enter; }
+                case >= Op.JumpLessK and <= Op.JumpNotMoreOrSameK:
                 {
-                    ref readonly var x = ref r[i.A]; ref readonly var y = ref r[i.B]; bool yes, orSame = i.Op >= Op.JumpLessOrSame;
-                    if (x.Tag == ScriptValue.Real && y.Tag == ScriptValue.Real) yes = orSame ? x.Double <= y.Double : x.Double < y.Double;
-                    else if (x.AsNumber is not null && y.AsNumber is not null) yes = orSame ? Numbers.LessOrSame(x, y) : Numbers.Less(x, y);
-                    else { Compare(co, orSame, x, y, i.Op is Op.JumpLess or Op.JumpLessOrSame, i.C); goto enter; }
-                    if (yes == i.Op is Op.JumpLess or Op.JumpLessOrSame) next = i.C;
-                    break;
-                }
-                case Op.JumpLessK or Op.JumpNotLessK or Op.JumpLessOrSameK or Op.JumpNotLessOrSameK or Op.JumpMoreK or Op.JumpNotMoreK or Op.JumpMoreOrSameK or Op.JumpNotMoreOrSameK:
-                {
-                    ref readonly var x = ref r[i.A]; ref readonly var y = ref k[i.B]; int which = i.Op - Op.JumpLessK; bool yes;
-                    if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole)
-                        yes = (which >> 1) switch { 0 => x.Bits < y.Bits, 1 => x.Bits <= y.Bits, 2 => x.Bits > y.Bits, _ => x.Bits >= y.Bits };
-                    else if (x.AsNumber is not null)
-                        yes = (which >> 1) switch { 0 => Numbers.Less(x, y), 1 => Numbers.LessOrSame(x, y), 2 => Numbers.Less(y, x), _ => Numbers.LessOrSame(y, x) };
-                    else if (which < 4) { Compare(co, which >= 2, x, y, (which & 1) == 0, i.C); goto enter; }
-                    else { Compare(co, which >= 6, y, x, (which & 1) == 0, i.C); goto enter; }
-                    if (yes == ((which & 1) == 0)) next = i.C;
-                    break;
+                    // 'x > 5' is '5 < x'.
+                    int which = i.Op - Op.JumpLessK; if (which < 4) Compare(co, which >= 2, r[i.A], k[i.B], (which & 1) == 0, i.C); else Compare(co, which >= 6, k[i.B], r[i.A], (which & 1) == 0, i.C);
+                    goto enter;
                 }
                 case Op.JumpEqual or Op.JumpNotEqual:
-                {
-                    ref readonly var x = ref r[i.A]; ref readonly var y = ref r[i.B];
-                    if (x.Tag is Table first && y.Tag is Table second && first != second && (first.Metatable ?? second.Metatable) is not null) { AreEqual(co, first, second, i.Op == Op.JumpEqual, i.C); goto enter; }
-                    if (ScriptValue.Same(x, y, meter) == (i.Op == Op.JumpEqual)) next = i.C;
+                    if (r[i.A].Tag is Table one && r[i.B].Tag is Table other && one != other && (one.Metatable ?? other.Metatable) is not null) { AreEqual(co, one, other, i.Op == Op.JumpEqual, i.C); goto enter; }
+                    if (ScriptValue.Same(r[i.A], r[i.B], meter) == (i.Op == Op.JumpEqual)) frame.Next = i.C;
                     break;
-                }
-                case Op.JumpEqualK: if (ScriptValue.Same(r[i.A], k[i.B], meter)) next = i.C; break;
-                case Op.JumpNotEqualK: if (!ScriptValue.Same(r[i.A], k[i.B], meter)) next = i.C; break;
+                case Op.JumpEqualK or Op.JumpNotEqualK: if (ScriptValue.Same(r[i.A], k[i.B], meter) == (i.Op == Op.JumpEqualK)) frame.Next = i.C; break;
 
                 case Op.Call:
                 {
@@ -232,33 +127,12 @@ public sealed partial class ScriptMachine
                     var f = frame; co.NativeTop = f.Base + i.A + 1; co.Depth--; Deliver(co, r.Slice(i.A, 1), f.Return, f.Wanted, f.After, f.Target); goto enter;
                 }
 
-                case Op.ForPrepare: if (PrepareLoop(r.Slice(i.A, 4))) break; next = i.C; break;
-                case Op.ForLoop:
-                    if (r[i.A + 2].Tag == ScriptValue.Whole)
-                    {
-                        ref var left = ref r[i.A + 1]; if (left.Bits == 0) break;
-                        left.Bits--; long number = unchecked(r[i.A].Bits + r[i.A + 2].Bits); r[i.A].SetWhole(number); r[i.A + 3].SetWhole(number); next = i.C;
-                    }
-                    else
-                    {
-                        double step = r[i.A + 2].Double, number = r[i.A].Double + step, last = r[i.A + 1].Double; if (!(step > 0 ? number <= last : number >= last)) break;
-                        r[i.A].SetReal(number); r[i.A + 3].SetReal(number); next = i.C;
-                    }
-                    break;
+                case Op.ForPrepare: if (!PrepareLoop(r.Slice(i.A, 4))) frame.Next = i.C; break;
+                case Op.ForLoop: if (GoRound(r.Slice(i.A, 4))) frame.Next = i.C; break;
                 case Op.ForCall:
-                    if (r[i.A].Tag == Library.Next && r[i.A + 1].Tag is Table all)
-                    {
-                        all.Next(r[i.A + 2], out r[i.A + 3], out var value); if (i.B > 1) { r[i.A + 4] = value; if (i.B > 2) r.Slice(i.A + 5, i.B - 2).Clear(); }
-                        break;
-                    }
-                    if (r[i.A].Tag == Library.NextItem && r[i.A + 1].Tag is Table { Metatable: null } list && r[i.A + 2].Tag == ScriptValue.Whole)
-                    {
-                        long place = r[i.A + 2].Bits + 1; var item = list.Get(place); if (item.Tag is null) r[i.A + 3] = default; else r[i.A + 3] = place;
-                        if (i.B > 1) { r[i.A + 4] = item; if (i.B > 2) r.Slice(i.A + 5, i.B - 2).Clear(); }
-                        break;
-                    }
+                    if (GoThrough(r.Slice(i.A, i.B + 3))) break;
                     r.Slice(i.A, 3).CopyTo(r[(i.A + 3)..]); Invoke(co, frame.Base + i.A + 3, 2, frame.Base + i.A + 3, i.B, After.Values, 0); goto enter;
-                case Op.ForNext: if (r[i.A + 3].Tag is not null) { r[i.A + 2] = r[i.A + 3]; next = i.C; } break;
+                case Op.ForNext: if (r[i.A + 3].Tag is not null) { r[i.A + 2] = r[i.A + 3]; frame.Next = i.C; } break;
 
                 case Op.NewTable: r[i.A] = ScriptValue.Of(NewTable(i.B, i.C)); break;
                 case Op.SetList:
@@ -284,6 +158,202 @@ public sealed partial class ScriptMachine
                 default: throw ScriptError.Damaged();
             }
         }
+    }
+
+    /// <summary>For tests: everything is done by <see cref="Execute"/>, which has to come to the same.</summary>
+    internal bool NoShortWays;
+
+    /// <summary>The short way for what scripts do all the time: sums, jumps and fields that are there. It stops before the first instruction that it
+    /// has no short way for, or when the budget is spent; <see cref="Execute"/> knows what to do then. So nothing here decides anything: whatever is
+    /// not plain is left alone.</summary>
+    /// <remarks>It is a method of its own, and has so few variables, because the processor's registers have to hold them all. It counts in one of them:
+    /// whatever else might charge the meter gets the true count first.
+    /// The constants of the sums and comparisons here are always numbers. Below 2^53 a whole number loses nothing by becoming another kind of number.</remarks>
+    private static void RunSimple(ref Frame frame, Span<ScriptValue> r, Table globals, Meter meter)
+    {
+        var code = frame.Function!.Code.Code; var k = frame.Function.Code.Constants; int next = frame.Next; long left = meter.Left;
+        while (left > 0 && (uint)next < (uint)code.Length)
+        {
+            var i = code[next];
+            switch (i.Op)
+            {
+                case Op.Move: r[i.A].Take(r[i.B]); break;
+                case Op.Constant: r[i.A].Take(k[i.C]); break;
+                case Op.GetOuter: r[i.A].Take(frame.Function.Outer[i.B].Value); break;
+                case Op.GetGlobal: meter.Left = left; if (!globals.Find((ScriptString)k[i.C].Tag!, ref r[i.A])) goto stop; left = meter.Left; break;
+                case Op.GetOuterFor:
+                {
+                    ref readonly var outer = ref frame.Function.Outer[i.B].Value;
+                    if (left > 1 && outer.Tag is Table from && from.Guess((ScriptString)k[i.C].Tag!, ref r[i.A])) { next += 2; left -= 2; continue; }
+                    r[i.A].Take(outer); break;
+                }
+                case Op.GetGlobalFor:
+                {
+                    meter.Left = left; var global = globals.Get((ScriptString)k[i.B].Tag!); if (global.Tag is null) goto stop; left = meter.Left;
+                    if (left > 1 && global.Tag is Table from)
+                    {
+                        var name = (ScriptString)k[i.C].Tag!; if (from.Guess(name, ref r[i.A])) { next += 2; left -= 2; continue; }
+                        if (from.Find(name, ref r[i.A])) { left = meter.Left - 2; next += 2; continue; }
+                    }
+                    r[i.A].Take(global); break;
+                }
+                case Op.GetField:
+                {
+                    if (r[i.B].Tag is not Table from) goto stop; var name = (ScriptString)k[i.C].Tag!; if (from.Guess(name, ref r[i.A])) break;
+                    meter.Left = left; if (!from.Find(name, ref r[i.A])) goto stop; left = meter.Left; break;
+                }
+                case Op.SetField:
+                {
+                    if (r[i.A].Tag is not Table to) goto stop; var name = (ScriptString)k[i.C].Tag!; if (to.GuessReplace(name, r[i.B])) break;
+                    meter.Left = left; if (!to.Replace(name, r[i.B])) goto stop; left = meter.Left; break;
+                }
+                case Op.GetIndex: if (r[i.C].Tag != ScriptValue.Whole || r[i.B].Tag is not Table list || !list.Find(r[i.C].Bits, ref r[i.A])) goto stop; break;
+                case Op.SetIndex: if (r[i.B].Tag != ScriptValue.Whole || r[i.A].Tag is not Table changed || !changed.Replace(r[i.B].Bits, r[i.C])) goto stop; break;
+
+                case Op.Add:
+                {
+                    ref readonly var x = ref r[i.B]; ref readonly var y = ref r[i.C];
+                    if (x.Tag == ScriptValue.Real && y.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double + y.Double);
+                    else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits + y.Bits)); else goto mixed;
+                    break;
+                }
+                case Op.Subtract:
+                {
+                    ref readonly var x = ref r[i.B]; ref readonly var y = ref r[i.C];
+                    if (x.Tag == ScriptValue.Real && y.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double - y.Double);
+                    else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits - y.Bits)); else goto mixed;
+                    break;
+                }
+                case Op.Multiply:
+                {
+                    ref readonly var x = ref r[i.B]; ref readonly var y = ref r[i.C];
+                    if (x.Tag == ScriptValue.Real && y.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double * y.Double);
+                    else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits * y.Bits)); else goto mixed;
+                    break;
+                }
+                case Op.Divide:
+                {
+                    ref readonly var x = ref r[i.B]; ref readonly var y = ref r[i.C];
+                    if (x.Tag == ScriptValue.Real && y.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double / y.Double); else goto mixed;
+                    break;
+                }
+                case Op.Power:
+                mixed:
+                    // Such as a whole number and another.
+                    if (!Numbers.Calculate(i.Op, r[i.B], r[i.C], ref r[i.A])) goto stop;
+                    break;
+                case Op.AddK:
+                {
+                    ref readonly var x = ref r[i.B]; ref readonly var y = ref k[i.C];
+                    if (x.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double + (y.Tag == ScriptValue.Real ? y.Double : y.Bits));
+                    else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits + y.Bits)); else goto mixedWithConstant;
+                    break;
+                }
+                case Op.SubtractK:
+                {
+                    ref readonly var x = ref r[i.B]; ref readonly var y = ref k[i.C];
+                    if (x.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double - (y.Tag == ScriptValue.Real ? y.Double : y.Bits));
+                    else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits - y.Bits)); else goto mixedWithConstant;
+                    break;
+                }
+                case Op.MultiplyK:
+                {
+                    ref readonly var x = ref r[i.B]; ref readonly var y = ref k[i.C];
+                    if (x.Tag == ScriptValue.Real) r[i.A].SetReal(x.Double * (y.Tag == ScriptValue.Real ? y.Double : y.Bits));
+                    else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) r[i.A].SetWhole(unchecked(x.Bits * y.Bits)); else goto mixedWithConstant;
+                    break;
+                }
+                case Op.DivideK: if (r[i.B].Tag != ScriptValue.Real) goto mixedWithConstant; r[i.A].SetReal(r[i.B].Double / (k[i.C].Tag == ScriptValue.Real ? k[i.C].Double : k[i.C].Bits)); break;
+                case Op.PowerK:
+                    if (r[i.B].Tag == ScriptValue.Real) { r[i.A].SetReal(Elementary.Pow(r[i.B].Double, k[i.C].Tag == ScriptValue.Real ? k[i.C].Double : k[i.C].Bits)); break; }
+                mixedWithConstant:
+                    if (!Numbers.Calculate(i.Op - Op.AddK + Op.Add, r[i.B], k[i.C], ref r[i.A])) goto stop;
+                    break;
+                case Op.Negate: if (r[i.B].Tag != ScriptValue.Real) goto stop; r[i.A].SetReal(-r[i.B].Double); break;
+                case Op.Not: r[i.A] = !r[i.B].IsTrue; break;
+                case Op.True: r[i.A] = true; break;
+                case Op.False: r[i.A] = false; break;
+                case Op.Length: if (r[i.B].Tag is not Table { Metatable: null } counted) goto stop; r[i.A].SetWhole(counted.Count); break;
+
+                case Op.Jump: next = i.C; left--; continue;
+                case Op.JumpTrue: if (!r[i.A].IsTrue) break; next = i.C; left--; continue;
+                case Op.JumpFalse: if (r[i.A].IsTrue) break; next = i.C; left--; continue;
+                case Op.JumpLess or Op.JumpNotLess:
+                {
+                    ref readonly var x = ref r[i.A]; ref readonly var y = ref r[i.B]; bool yes;
+                    if (x.Tag == ScriptValue.Real && y.Tag == ScriptValue.Real) yes = x.Double < y.Double; else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) yes = x.Bits < y.Bits; else if (IsMixed(x, y)) yes = Numbers.Less(x, y); else goto stop;
+                    if (yes != (i.Op == Op.JumpLess)) break; next = i.C; left--; continue;
+                }
+                case Op.JumpLessK or Op.JumpNotLessK:
+                {
+                    ref readonly var x = ref r[i.A]; ref readonly var y = ref k[i.B]; bool yes;
+                    if (x.Tag == ScriptValue.Real && Math.Abs(x.Double) < Numbers.TwoTo53) yes = x.Double < (y.Tag == ScriptValue.Real ? y.Double : y.Bits); else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) yes = x.Bits < y.Bits; else if (IsMixed(x, y)) yes = Numbers.Less(x, y); else goto stop;
+                    if (yes != (i.Op == Op.JumpLessK)) break; next = i.C; left--; continue;
+                }
+                case Op.JumpMoreK or Op.JumpNotMoreK:
+                {
+                    ref readonly var x = ref r[i.A]; ref readonly var y = ref k[i.B]; bool yes;
+                    if (x.Tag == ScriptValue.Real && Math.Abs(x.Double) < Numbers.TwoTo53) yes = x.Double > (y.Tag == ScriptValue.Real ? y.Double : y.Bits); else if (x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Whole) yes = x.Bits > y.Bits; else if (IsMixed(x, y)) yes = Numbers.Less(y, x); else goto stop;
+                    if (yes != (i.Op == Op.JumpMoreK)) break; next = i.C; left--; continue;
+                }
+                case Op.Call:
+                {
+                    if (r[i.A].Tag is not Native sum || i.C != 2) goto stop;
+                    if (i.B == 2 && sum.One is { } one && r[i.A + 1].Tag == ScriptValue.Real) r[i.A].SetReal(one(r[i.A + 1].Double));
+                    else if (i.B == 3 && sum.Two is { } two && r[i.A + 1].Tag == ScriptValue.Real && r[i.A + 2].Tag == ScriptValue.Real) r[i.A].SetReal(two(r[i.A + 1].Double, r[i.A + 2].Double));
+                    else goto stop;
+                    left -= sum.QuickCost; break;
+                }
+                case Op.JumpEqualK or Op.JumpNotEqualK:
+                    meter.Left = left; if (ScriptValue.Same(r[i.A], k[i.B], meter) != (i.Op == Op.JumpEqualK)) { left = meter.Left; break; }
+                    left = meter.Left - 1; next = i.C; continue;
+                case Op.ForLoop:
+                {
+                    var loop = r.Slice(i.A, 4); if (loop[2].Tag != ScriptValue.Whole) { if (!GoRound(loop)) break; next = i.C; left--; continue; }
+                    long rounds = loop[1].Bits; if (rounds == 0) break;
+                    loop[1].Bits = rounds - 1; long number = unchecked(loop[0].Bits + loop[2].Bits); loop[0].Bits = number; loop[3].SetWhole(number); next = i.C; left--; continue;
+                }
+                default: goto stop;
+            }
+            next++; left--;
+        }
+    stop:
+        frame.Next = next; meter.Left = left;
+    }
+
+    /// <summary>A whole number and another.</summary>
+    private static bool IsMixed(in ScriptValue x, in ScriptValue y) => x.Tag == ScriptValue.Real ? y.Tag == ScriptValue.Whole : x.Tag == ScriptValue.Whole && y.Tag == ScriptValue.Real;
+
+    /// <summary>The next round of a <c>for</c> with numbers. False if that was the last.</summary>
+    private static bool GoRound(Span<ScriptValue> loop)
+    {
+        if (loop[2].Tag == ScriptValue.Whole)
+        {
+            long rounds = loop[1].Bits; if (rounds == 0) return false;
+            loop[1].Bits = rounds - 1; loop[0].Bits = unchecked(loop[0].Bits + loop[2].Bits);
+        }
+        else
+        {
+            double step = loop[2].Double, number = loop[0].Double + step, last = loop[1].Double; if (!(step > 0 ? number <= last : number >= last)) return false;
+            loop[0].SetReal(number);
+        }
+        loop[3] = loop[0]; return true;
+    }
+
+    /// <summary>The next step of a <c>for ... in pairs(t)</c> or <c>ipairs(t)</c> without calling anything. False if it is another function that says what comes next.</summary>
+    private static bool GoThrough(Span<ScriptValue> loop)
+    {
+        if (loop[0].Tag == Library.Next && loop[1].Tag is Table all)
+        {
+            all.Next(loop[2], out loop[3], out var value); if (loop.Length > 4) loop[4] = value;
+        }
+        else if (loop[0].Tag == Library.NextItem && loop[1].Tag is Table { Metatable: null } list && loop[2].Tag == ScriptValue.Whole)
+        {
+            long place = loop[2].Bits + 1; var item = list.Get(place); if (item.Tag is null) loop[3] = default; else loop[3] = place;
+            if (loop.Length > 4) loop[4] = item;
+        }
+        else return false;
+        if (loop.Length > 5) loop[5..].Clear(); return true;
     }
 
     /// <summary>Checks the numbers of a 'for' and turns the last one into how often the loop goes round. False if it does not at all.</summary>

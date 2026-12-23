@@ -60,8 +60,8 @@ public sealed partial class ScriptMachine
         int to = co.Frames[co.Depth - 1].Base + register; var which = MetaNames.Of(op); var handler = Metamethod(a, which); if (handler.IsNil) handler = Metamethod(b, which);
         if (!handler.IsNil) { CallMeta(co, handler, a, b, to, 1); return; }
         // As in Lua, a text that looks like a number will do for sums, but not for bits.
-        bool bits = op is >= Op.BitAnd and <= Op.ShiftRight;
-        if (bits && (a.Tag is ScriptString || b.Tag is ScriptString) || !Numbers.Coerce(a, out var x, Meter) || !Numbers.Coerce(b, out var y, Meter) || !Numbers.Calculate(op, x, y, out var result)) throw CannotCalculate(co, op, a, b);
+        bool bits = op is >= Op.BitAnd and <= Op.ShiftRight; ScriptValue result = default;
+        if (bits && (a.Tag is ScriptString || b.Tag is ScriptString) || !Numbers.Coerce(a, out var x, Meter) || !Numbers.Coerce(b, out var y, Meter) || !Numbers.Calculate(op, x, y, ref result)) throw CannotCalculate(co, op, a, b);
         co.Stack[to] = result;
     }
 
@@ -78,6 +78,11 @@ public sealed partial class ScriptMachine
     /// <summary>Jumps to <paramref name="target"/> if a &lt; b (or a &lt;= b) is <paramref name="when"/>.</summary>
     private void Compare(Coroutine co, bool orSame, ScriptValue a, ScriptValue b, bool when, int target)
     {
+        if (a.AsNumber is not null && b.AsNumber is not null)
+        {
+            if ((orSame ? Numbers.LessOrSame(a, b) : Numbers.Less(a, b)) == when) co.Frames[co.Depth - 1].Next = target;
+            return;
+        }
         if (a.Tag is ScriptString s && b.Tag is ScriptString t)
         {
             int order = ScriptString.Compare(s, t, Meter); if ((orSame ? order <= 0 : order < 0) == when) co.Frames[co.Depth - 1].Next = target;

@@ -59,6 +59,7 @@ public struct ScriptValue
 
     // Writing the mark only when it changes spares the garbage collector's bookkeeping in every sum of a loop.
     internal void SetReal(double value) { if (Tag != Real) Tag = Real; Bits = BitConverter.DoubleToInt64Bits(value); }
+    internal void Take(in ScriptValue value) { if (Tag != value.Tag) Tag = value.Tag; Bits = value.Bits; }
     internal void SetWhole(long value) { if (Tag != Whole) Tag = Whole; Bits = value; }
 
     /// <summary>The same as <c>rawequal</c> in a script.</summary>

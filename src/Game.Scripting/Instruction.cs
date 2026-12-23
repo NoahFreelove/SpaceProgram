@@ -13,6 +13,9 @@ internal enum Op : byte
     GetOuter,      // R[A] = outer variable B
     SetOuter,      // outer variable B = R[A]
     GetGlobal,     // R[A] = globals[K[C]]
+    // The same two, followed by R[A] = R[A][K[C]], which the short way does in one go:
+    GetOuterFor,   // R[A] = outer variable B
+    GetGlobalFor,  // R[A] = globals[K[B]]
     SetGlobal,     // globals[K[C]] = R[A]
     GetField,      // R[A] = R[B][K[C]]
     GetIndex,      // R[A] = R[B][R[C]]
@@ -42,12 +45,14 @@ internal enum Op : byte
     VarArg         // R[A], ... = ...: B-1 values or, for 0, all
 }
 
+/// <remarks>All in one number, because the processor can then keep it in one register.</remarks>
 internal readonly struct Instruction(Op op, int a = 0, int b = 0, int c = 0)
 {
-    internal readonly Op Op = op;
-    internal readonly byte A = (byte)a;
-    internal readonly ushort B = (ushort)b;
-    internal readonly int C = c;
+    private readonly ulong _all = (ulong)(byte)op | (ulong)(byte)a << 8 | (ulong)(ushort)b << 16 | (ulong)(uint)c << 32;
+    internal Op Op => (Op)(byte)_all;
+    internal int A => (byte)(_all >> 8);
+    internal int B => (ushort)(_all >> 16);
+    internal int C => (int)(_all >> 32);
     public override string ToString() => $"{Op} {A} {B} {C}";
 }
 

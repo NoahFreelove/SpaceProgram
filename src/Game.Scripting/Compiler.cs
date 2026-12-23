@@ -9,10 +9,9 @@ internal sealed class Compiler
 {
     private const int MostRegisters = 250, ItemsAtOnce = 50, LongestName = 60, MostLabels = 500;
 
-    private sealed class Whole(Chunk chunk, Meter meter)
+    private sealed class Whole(Chunk chunk, Meter meter, Names names)
     {
-        internal readonly Chunk Chunk = chunk; internal readonly Meter Meter = meter;
-        internal readonly Dictionary<string, ScriptString> Texts = new(StringComparer.Ordinal);
+        internal readonly Chunk Chunk = chunk; internal readonly Meter Meter = meter; internal readonly Names Names = names;
         internal int Depth;
     }
     private struct Waiting { internal string Label; internal int At, Locals, Line; }
@@ -30,9 +29,9 @@ internal sealed class Compiler
     private Compiler(Whole whole, Compiler? outer, FunctionBody body) { _whole = whole; _outer = outer; _body = body; }
 
     /// <summary>Compiles a source file, or throws a <see cref="ScriptException"/> that says what is wrong with it.</summary>
-    internal static Chunk Compile(string name, string text, bool isLibrary, Meter meter)
+    internal static Chunk Compile(string name, string text, bool isLibrary, Meter meter, Names names)
     {
-        var chunk = new Chunk(name, text, isLibrary); var whole = new Whole(chunk, meter);
+        var chunk = new Chunk(name, text, isLibrary); var whole = new Whole(chunk, meter, names);
         new Compiler(whole, null, Parser.Parse(name, text)).Function();
         ulong print = 14695981039346656037; void Add(long value) => print = (print ^ (ulong)value) * 1099511628211 ^ print >> 29;
         foreach (var f in chunk.All)
@@ -55,7 +54,7 @@ internal sealed class Compiler
         Block(_body.Block); Emit(Op.ReturnNone, _body.EndLine);
         if (_gotos.Count > 0) throw Fail(_gotos[0].Line, $"there is no label '::{_gotos[0].Label}::' that this 'goto' can reach");
         long bytes = 250 + 12L * _code.Count + 16L * _constants.Count + 8L * _inner.Count + 8L * _outerSources.Count + 12L * _operands.Count;
-        foreach (var k in _constants) if (k.Tag is ScriptString s) bytes += ScriptString.Overhead + s.Length;
+        foreach (var k in _constants) if (k.Tag is ScriptString s) bytes += ScriptString.Overhead + 100 + 3L * s.Length; // and what it takes to find it again
         _whole.Meter.Allocate(bytes); _whole.Chunk.Bytes += bytes;
         var made = new Prototype
         {
@@ -82,8 +81,7 @@ internal sealed class Compiler
         if (value.Tag is ScriptString text)
         {
             string key = Encoding.Latin1.GetString(text.Bytes); if (_texts.TryGetValue(key, out int known)) return known;
-            if (!_whole.Texts.TryGetValue(key, out var shared)) _whole.Texts[key] = shared = text;
-            _constants.Add(ScriptValue.Of(shared)); return _texts[key] = _constants.Count - 1;
+            _constants.Add(ScriptValue.Of(_whole.Names[text])); return _texts[key] = _constants.Count - 1;
         }
         if (_values.TryGetValue((value.Tag, value.Bits), out int found)) return found;
         _constants.Add(value); return _values[(value.Tag, value.Bits)] = _constants.Count - 1;
@@ -121,6 +119,15 @@ internal sealed class Compiler
         at = Reserve(e.Line); To(e, at); return at;
     }
 
+    /// <summary>A table that is an outer or a global variable, of which only a field is wanted.</summary>
+    private bool GetFor(Expression table, int target, in ScriptValue field)
+    {
+        if (table is LocalName { Local: var local } && local.Owner != _body) { Emit(Op.GetOuterFor, table.Line, target, Outer(local, table.Line), Constant(field)); return true; }
+        if (table is not GlobalName g || _whole.Chunk.IsLibrary) return false;
+        int name = Constant(ScriptValue.Of(g.Name)); if (name > ushort.MaxValue) return false;
+        Emit(Op.GetGlobalFor, table.Line, target, name, Constant(field)); return true;
+    }
+
     /// <summary>Works the value out into a register. Nothing is written there before everything has been read, except by 'and' and 'or'.</summary>
     private void To(Expression e, int target)
     {
@@ -143,6 +150,7 @@ internal sealed class Compiler
             case GlobalName g: Emit(Op.GetGlobal, e.Line, target, 0, Constant(ScriptValue.Of(g.Name))); break;
             case Indexed i:
             {
+                if (i.Key is Literal { Value: { Kind: ScriptKind.Text } field } && GetFor(i.Target, target, field)) { Remember(0, i.Target); Emit(Op.GetField, e.Line, target, target, Constant(field)); break; }
                 int table = Any(i.Target);
                 if (i.Key is Literal { Value: { Kind: ScriptKind.Text } name }) { Remember(0, i.Target); Emit(Op.GetField, e.Line, target, table, Constant(name)); }
                 else { int key = Any(i.Key); Remember(0, i.Target); Remember(1, i.Key); Emit(Op.GetIndex, e.Line, target, table, key); }

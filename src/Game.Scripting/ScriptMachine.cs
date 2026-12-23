@@ -21,7 +21,7 @@ public sealed partial class ScriptMachine
     /// <summary>The parts of the library that are written in Lua, for the parts in C# to fall back on.</summary>
     internal Table Helpers { get; private set; }
     internal ulong RandomState;
-    internal readonly Patterns Patterns;
+    internal readonly Patterns Patterns; internal readonly Names Names = new(Library.Names);
     private readonly List<Chunk> _chunks = []; private readonly List<ScriptTask> _tasks = []; private readonly Dictionary<string, ScriptFields> _fields = new(StringComparer.Ordinal);
     private readonly Func<string, string?>? _findModule;
     private long _objects;
@@ -62,12 +62,12 @@ public sealed partial class ScriptMachine
     {
         foreach (var (name, fields) in Host.Tables)
         {
-            var table = HostTable(name); foreach (string f in fields) table.Put(ScriptString.Constant(f), false);
-            _fields[name] = new(table, fields);
+            var table = HostTable(name); var names = Array.ConvertAll(fields, f => ScriptValue.Of(Names[f])); foreach (var f in names) table.Put(f, false);
+            _fields[name] = new(table, names);
         }
         foreach (var f in Host.Functions)
         {
-            int dot = f.Name.LastIndexOf('.'); (dot < 0 ? Globals : HostTable(f.Name[..dot])).Put(ScriptString.Constant(f.Name[(dot + 1)..]), f);
+            int dot = f.Name.LastIndexOf('.'); (dot < 0 ? Globals : HostTable(f.Name[..dot])).Put(Names[f.Name[(dot + 1)..]], f);
         }
     }
     private Table HostTable(string name)
@@ -76,7 +76,7 @@ public sealed partial class ScriptMachine
         while (from <= name.Length)
         {
             int dot = name.IndexOf('.', from); if (dot < 0) dot = name.Length;
-            var key = ScriptString.Constant(name[from..dot]);
+            var key = Names[name[from..dot]];
             if (table.Get(key).Tag is not Table inner) { inner = NewTable(); inner.ReadOnly = true; inner.HostName = name[..dot]; table.Put(key, inner); }
             table = inner; from = dot + 1;
         }
@@ -102,7 +102,7 @@ public sealed partial class ScriptMachine
     {
         ScriptException TooMuch(string why) => new(new(ScriptErrorKind.Syntax, why, name, 0, null, []));
         if (text.Length > Limits.SourceLength - _sourceLength) throw TooMuch($"the program is too long: more than {Numbers.Grouped(Limits.SourceLength)} characters in all its files");
-        try { var chunk = Compiler.Compile(name, text, false, Meter); _sourceLength += text.Length; _chunks.Add(chunk); return chunk; }
+        try { var chunk = Compiler.Compile(name, text, false, Meter, Names); _sourceLength += text.Length; _chunks.Add(chunk); return chunk; }
         catch (ScriptError e) { throw TooMuch(e.Message); }
     }
     internal Closure? LoadModule(string name)

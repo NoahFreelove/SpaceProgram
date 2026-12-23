@@ -1,5 +1,6 @@
 using System;
 using System.Buffers.Binary;
+using System.Collections.Generic;
 using System.Text;
 
 namespace Game.Scripting;
@@ -9,6 +10,25 @@ internal abstract class HeapObject
 {
     /// <summary>Which count of the memory last found this object; see <see cref="ScriptMachine.CountMemory"/>.</summary>
     internal int Counted;
+}
+
+/// <summary>Keeps one object for each name and constant that is written in a program or in the engine. Then a field is found by looking whether two objects
+/// are the same one, and not by comparing letters.</summary>
+/// <param name="engine">The names of the engine, which all machines share and none can add to.</param>
+internal sealed class Names(Names? engine)
+{
+    private readonly Dictionary<string, ScriptString> _all = new(StringComparer.Ordinal);
+    internal bool IsComplete;
+
+    internal ScriptString this[ScriptString text]
+    {
+        get
+        {
+            string key = Encoding.Latin1.GetString(text.Bytes); if (engine is not null && engine._all.TryGetValue(key, out var known) || _all.TryGetValue(key, out known)) return known;
+            if (!IsComplete) _all[key] = text; return text;
+        }
+    }
+    internal ScriptString this[string text] => this[ScriptString.Constant(text)];
 }
 
 /// <summary>A text as Lua has them: a row of bytes that never changes. Source files and the host use UTF-8.</summary>
@@ -22,6 +42,8 @@ internal sealed class ScriptString : HeapObject
     /// <summary>Belongs to the program or the engine and not to a running script, so it is not counted in the script's memory.</summary>
     internal readonly bool Fixed;
     private int _hash;
+    /// <summary>Where a small table had a field of this name the last time. Only a guess, to look there first; nothing a script can see depends on it.</summary>
+    internal int Place;
 
     private ScriptString(byte[] bytes, bool isFixed) { Bytes = bytes; Fixed = isFixed; }
 

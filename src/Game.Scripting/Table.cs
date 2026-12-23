@@ -68,7 +68,56 @@ internal sealed class Table : HeapObject
         int found = Find(key, HashOf(key)); return found < 0 ? default : Nodes[found].Value;
     }
 
-    internal ScriptValue Get(ScriptString key) { int found = Find(ScriptValue.Of(key), key.Hash); return found < 0 ? default : Nodes[found].Value; }
+    /// <summary>For the machine: looks only where a field of this name was the last time. In a small table, because looking through those is free: how
+    /// long it takes in a large one is charged, and that must not depend on a guess.</summary>
+    internal bool Guess(ScriptString key, ref ScriptValue value)
+    {
+        var nodes = Nodes; int at = key.Place; if (nodes.Length > SmallNodes || (uint)at >= (uint)nodes.Length) return false;
+        ref readonly var there = ref nodes[at]; if (there.Key.Tag != key || there.Value.Tag is null) return false;
+        value.Take(there.Value); return true;
+    }
+    internal bool GuessReplace(ScriptString key, in ScriptValue value)
+    {
+        var nodes = Nodes; int at = key.Place; if (nodes.Length > SmallNodes || (uint)at >= (uint)nodes.Length) return false;
+        ref var there = ref nodes[at]; if (there.Key.Tag != key || there.Value.Tag is null || value.Tag is null || ReadOnly) return false;
+        there.Value.Take(value); return true;
+    }
+
+    /// <summary>For the machine: the quick way for a field that is there. False if it is not and a metatable may know more.</summary>
+    internal bool Find(ScriptString key, ref ScriptValue value)
+    {
+        int found = Find(key); if (found >= 0) { ref readonly var there = ref Nodes[found].Value; if (there.Tag is not null) { value.Take(there); return true; } }
+        if (Metatable is not null) return false;
+        value = default; return true;
+    }
+    internal bool Find(long key, ref ScriptValue value)
+    {
+        long at = key - 1; var items = Items; if ((ulong)at >= (ulong)Count || (ulong)at >= (ulong)items.Length || items[at].Tag is null) return false;
+        value.Take(items[at]); return true;
+    }
+    /// <summary>Another value for a field that is there. False if it is not, or if more has to be done.</summary>
+    internal bool Replace(ScriptString key, in ScriptValue value)
+    {
+        if (ReadOnly || value.Tag is null) return false;
+        int found = Find(key); if (found < 0) return false;
+        ref var there = ref Nodes[found].Value; if (there.Tag is null) return false;
+        there.Take(value); return true;
+    }
+    internal bool Replace(long key, in ScriptValue value)
+    {
+        long at = key - 1; var items = Items; if ((ulong)at >= (ulong)Count || (ulong)at >= (ulong)items.Length || items[at].Tag is null || value.Tag is null || ReadOnly) return false;
+        items[at].Take(value); return true;
+    }
+
+    private int Find(ScriptString key)
+    {
+        var nodes = Nodes; int hash = key.Hash; if (_buckets.Length != 0) return Find(ScriptValue.Of(key), hash);
+        int used = Used;
+        for (int i = 0; i < nodes.Length && i < used; i++) { ref readonly var n = ref nodes[i]; if (n.Hash == hash && (n.Key.Tag == key || n.Key.Tag is ScriptString s && s.Same(key, _meter))) { key.Place = i; return i; } }
+        return -1;
+    }
+
+    internal ScriptValue Get(ScriptString key) { int found = Find(key); return found < 0 ? default : Nodes[found].Value; }
 
     /// <summary>Where the nodes hold this key, or -1.</summary>
     private int Find(in ScriptValue key, int hash)

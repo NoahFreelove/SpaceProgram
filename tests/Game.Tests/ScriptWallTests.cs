@@ -18,7 +18,7 @@ public class ScriptWallTests
     private static readonly Dictionary<string, string> Allowed = new()
     {
         ["System"] = "Action Action`1 ArgumentException ArgumentOutOfRangeException Array AsyncCallback BitConverter Boolean Byte Char Converter`2 Double Enum Exception "
-            + "Func`1 Func`2 IAsyncResult IDisposable IEquatable`1 IFormatProvider IndexOutOfRangeException Int16 Int32 Int64 InvalidCastException "
+            + "Func`1 Func`2 Func`3 IAsyncResult IDisposable IEquatable`1 IFormatProvider IndexOutOfRangeException Int16 Int32 Int64 InvalidCastException "
             + "InvalidOperationException Math MemoryExtensions MulticastDelegate NullReferenceException Nullable`1 Object ObsoleteAttribute OverflowException "
             + "ParamArrayAttribute Predicate`1 ReadOnlySpan`1 RuntimeFieldHandle Span`1 String StringComparer StringComparison StringSplitOptions UInt64 ValueTuple`2 "
             + "ValueTuple`3 ValueType",

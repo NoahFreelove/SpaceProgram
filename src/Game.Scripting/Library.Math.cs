@@ -6,18 +6,18 @@ internal static partial class Library
 {
     private static void AddMath()
     {
-        void One(string name, Func<double, double> f, int cost) => Add(name, c => c.Return(f(Number(c, 0))), cost);
+        void One(string name, Func<double, double> f, int cost) => Add(name, c => c.Return(f(Number(c, 0))), cost, one: f);
         One("math.sqrt", Math.Sqrt, 2); One("math.sin", Elementary.Sin, 8); One("math.cos", Elementary.Cos, 8); One("math.tan", Elementary.Tan, 12);
         One("math.asin", Elementary.Asin, 10); One("math.acos", Elementary.Acos, 10); One("math.exp", Elementary.Exp, 8);
-        Add("math.atan", c => c.Return(Elementary.Atan2(Number(c, 0), c[1].IsNil ? 1 : Number(c, 1))), 10);
+        Add("math.atan", c => c.Return(Elementary.Atan2(Number(c, 0), c[1].IsNil ? 1 : Number(c, 1))), 10, one: x => Elementary.Atan2(x, 1), two: Elementary.Atan2);
         Add("math.log", c =>
         {
             double x = Number(c, 0); if (c[1].IsNil) { c.Return(Elementary.Log(x)); return; }
             double b = Number(c, 1); c.Return(b == 2 ? Elementary.Log2(x) : b == 10 ? Elementary.Log10(x) : Elementary.Log(x) / Elementary.Log(b));
-        }, 10);
+        }, 10, one: Elementary.Log);
         Add("math.floor", c => Round(c, Math.Floor));
         Add("math.ceil", c => Round(c, Math.Ceiling));
-        Add("math.abs", c => { if (c[0].IsWhole) c.Return(unchecked(c[0].Bits < 0 ? -c[0].Bits : c[0].Bits)); else c.Return(Math.Abs(Number(c, 0))); });
+        Add("math.abs", c => { if (c[0].IsWhole) c.Return(unchecked(c[0].Bits < 0 ? -c[0].Bits : c[0].Bits)); else c.Return(Math.Abs(Number(c, 0))); }, one: Math.Abs);
         Add("math.fmod", c =>
         {
             if (!c[0].IsWhole || !c[1].IsWhole) { c.Return(Number(c, 0) % Number(c, 1)); return; }
@@ -27,8 +27,8 @@ internal static partial class Library
         Add("math.tointeger", c => { Need(c, 0); c.Return(Numbers.Coerce(c[0], out var n, c.Meter) && n.AsWhole is { } whole ? whole : default(ScriptValue)); });
         Add("math.type", c => { Need(c, 0); if (c[0].AsNumber is null) c.Return(default(ScriptValue)); else c.Return(c[0].IsWhole ? WholeName : RealName); });
         Add("math.ult", c => c.Return((ulong)Whole(c, 0) < (ulong)Whole(c, 1)));
-        Add("math.max", c => Best(c, Numbers.Less));
-        Add("math.min", c => Best(c, (in ScriptValue a, in ScriptValue b) => Numbers.Less(b, a)));
+        Add("math.max", c => Best(c, Numbers.Less), two: (a, b) => a < b ? b : a, charges: 2);
+        Add("math.min", c => Best(c, (in ScriptValue a, in ScriptValue b) => Numbers.Less(b, a)), two: (a, b) => b < a ? b : a, charges: 2);
         Add("math.random", c =>
         {
             ulong bits = c.Machine.NextRandom(); if (c.Count == 0) { c.Return((bits >> 11) * (1.0 / (1L << 53))); return; }

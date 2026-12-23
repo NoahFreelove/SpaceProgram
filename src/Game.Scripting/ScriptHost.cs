@@ -95,7 +95,7 @@ public sealed class ScriptFields
     private readonly ScriptValue[] _names;
     internal readonly Table Table;
     internal int Count => _names.Length;
-    internal ScriptFields(Table table, string[] names) { Table = table; _names = Array.ConvertAll(names, n => ScriptValue.Of(ScriptString.Constant(n))); }
+    internal ScriptFields(Table table, ScriptValue[] names) { Table = table; _names = names; }
     /// <summary>By the place of the field in <see cref="ScriptHost.Table"/>. This is the quick way.</summary>
     public ScriptValue this[int field] { get => Table.Get(_names[field]); set => Table.Put(_names[field], value); }
 }

@@ -30,6 +30,11 @@ internal sealed class Native : Function
 {
     internal readonly string Name; internal readonly ScriptFunctionBody Body; internal readonly int Cost; internal readonly Special Special;
     internal readonly ScriptParameter[]? Parameters; internal readonly bool IsHost, Waits;
+    /// <summary>The same function for one or for two numbers that are not whole. The machine calls these without the rest of what a call takes; they have to
+    /// come to the same as <see cref="Body"/>, and <see cref="QuickCost"/> to the same as what that charges.</summary>
+    internal Func<double, double>? One { get; init; }
+    internal Func<double, double, double>? Two { get; init; }
+    internal int QuickCost { get; init; }
 
     internal Native(string name, ScriptFunctionBody body, int cost = 0, Special special = Special.None, ScriptParameter[]? parameters = null, bool isHost = false, bool waits = false)
     {

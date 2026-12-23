@@ -50,6 +50,18 @@ public class ScriptFuzzTests
         }
     }
 
+    /// <summary>The machine has a short way for what is done most. It has to come to exactly what the general way comes to, down to the count.</summary>
+    [Fact]
+    public void TheShortWayChangesNothing()
+    {
+        foreach (string text in Texts.Concat(Enumerable.Range(0, 150 * Rounds).Select(i => ScriptPrograms.Make(5000 + i))))
+        {
+            var quick = new ScriptBench(limits: Limits); var slow = new ScriptBench(limits: Limits); slow.Machine.NoShortWays = true; var one = quick.Run(text, 300_000); var other = slow.Run(text, 300_000);
+            Assert.Equal(other.Status, one.Status); Assert.Equal(other.Problem?.ToString(), one.Problem?.ToString()); Assert.Equal(other.Used, one.Used); Assert.Equal(slow.Printed.ToString(), quick.Printed.ToString());
+            Assert.Equal(slow.Machine.MemoryCounted, quick.Machine.MemoryCounted); Assert.Equal(slow.Machine.Save(), quick.Machine.Save());
+        }
+    }
+
     [Fact]
     public void DamagedSourceTextsEndInAMessageOrRun()
     {

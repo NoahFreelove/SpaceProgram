@@ -8,6 +8,7 @@ namespace Game.Scripting;
 internal static class Numbers
 {
     private const double TwoTo63 = 9223372036854775808.0;
+    internal const double TwoTo53 = 9007199254740992.0;
 
     internal static bool ToWhole(double value, out long whole)
     {
@@ -40,9 +41,9 @@ internal static class Numbers
     internal static long ShiftLeft(long value, long by) => by <= -64 || by >= 64 ? 0 : by >= 0 ? value << (int)by : (long)((ulong)value >> (int)-by);
 
     /// <summary>An operation on two numbers. False if one of them is not a number, or not a whole one where it has to be.</summary>
-    internal static bool Calculate(Op op, in ScriptValue a, in ScriptValue b, out ScriptValue result)
+    /// <param name="result">May be one of the two. It is left as it was if they are not numbers.</param>
+    internal static bool Calculate(Op op, in ScriptValue a, in ScriptValue b, ref ScriptValue result)
     {
-        result = default;
         if (op >= Op.BitAnd && op <= Op.ShiftRight)
         {
             if (a.AsWhole is not { } x || b.AsWhole is not { } y) return false;

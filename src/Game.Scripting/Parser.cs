@@ -278,7 +278,7 @@ internal sealed class Parser
         if (e is Unary { Op: Op.Negate, Value: Literal { Value: { IsReal: true } real } } m) return new Literal(m.Line, m.Start, -real.Double);
         if (e is not Binary { Op: <= Op.Power, Left: Literal { Value: { Kind: ScriptKind.Number } a }, Right: Literal { Value: { Kind: ScriptKind.Number } b } } sum) return e;
         if (sum.Op is Op.FloorDivide or Op.Modulo && b.IsWhole && b.Bits == 0) return e;
-        return Numbers.Calculate(sum.Op, a, b, out var result) ? new Literal(sum.Line, sum.Start, result) : e;
+        ScriptValue result = default; return Numbers.Calculate(sum.Op, a, b, ref result) ? new Literal(sum.Line, sum.Start, result) : e;
     }
 
     private Expression ReadSimple()

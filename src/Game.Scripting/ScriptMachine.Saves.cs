@@ -195,7 +195,7 @@ public sealed partial class ScriptMachine
             switch (s.Kind)
             {
                 case Saved.Text: s.Object = ScriptString.Create(from.Bytes(), Meter); break;
-                case Saved.FixedText: s.Object = ScriptString.Constant(from.Bytes().ToArray()); break;
+                case Saved.FixedText: s.Object = Names[ScriptString.Constant(from.Bytes().ToArray())]; break;
                 case Saved.Constant:
                 {
                     int c = from.Small(int.MaxValue), p = from.Small(int.MaxValue), k = from.Small(int.MaxValue); var bytes = from.Bytes(); if (!exact) { s.Object = ScriptString.Create(bytes, Meter); break; }

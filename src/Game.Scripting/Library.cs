@@ -15,15 +15,26 @@ internal static partial class Library
     private static readonly Chunk Compiled;
     /// <summary>The table that is kept when a save meets a program that has changed.</summary>
     internal static readonly ScriptString Storage = ScriptString.Constant("storage");
-    private static readonly ScriptString Modules = ScriptString.Constant("modules"), IndexName = ScriptString.Constant("__index");
+    private static readonly ScriptString Modules = ScriptString.Constant("modules"), Version = ScriptString.Constant("Lua 5.4 (Meridian)"), Failed = ScriptString.Constant("assertion failed!");
+    /// <summary>The pattern for one character of UTF-8.</summary>
+    private static readonly ScriptString Character = ScriptString.Constant(new byte[] { (byte)'[', 0, (byte)'-', 0x7F, 0xC2, (byte)'-', 0xFD, (byte)']', (byte)'[', 0x80, (byte)'-', 0xBF, (byte)']', (byte)'*' });
+    private static readonly string[] TableNames = { "string", "table", "math", "utf8", "coroutine" };
+    /// <summary>What the engine itself has names for.</summary>
+    internal static readonly Names Names = new(null);
 
     static Library()
     {
+        // The objects that the engine looks for itself come first.
+        foreach (var names in new[] { MetaNames.All, TypeNames, StatusNames, new[] { Storage, Modules, Version, Character, Failed, NilText, TrueText, FalseText, WholeName, RealName } }) foreach (var name in names) _ = Names[name];
         AddBasics(); AddTexts(); AddTables(); AddMath(); AddUtf8(); Next = Natives["next"]; NextItem = Natives["#next_item"];
-        Compiled = Compiler.Compile("the library", Source, true, new(1 << 30));
+        Compiled = Compiler.Compile("the library", Source, true, new(1 << 30), Names);
+        foreach (string name in Natives.Keys) _ = Names[name[(name.IndexOf('.') + 1)..]]; foreach (var code in Compiled.Main.Inner) _ = Names[code.Name![(code.Name!.IndexOf('.') + 1)..]];
+        foreach (string name in TableNames) _ = Names[name]; foreach (string name in new[] { "_G", "_VERSION", "pi", "huge", "maxinteger", "mininteger", "charpattern" }) _ = Names[name];
+        Names.IsComplete = true;
     }
 
-    private static void Add(string name, ScriptFunctionBody body, int cost = 2, Special special = Special.None) => Natives.Add(name, new(name, body, cost, special));
+    private static void Add(string name, ScriptFunctionBody body, int cost = 2, Special special = Special.None, Func<double, double>? one = null, Func<double, double, double>? two = null, int charges = 0) =>
+        Natives.Add(name, new(name, body, cost, special) { One = one, Two = two, QuickCost = cost + charges });
 
     /// <summary>In the library's own source, a global name is one of these functions. So nothing a script does to its globals can reach into it.</summary>
     internal static bool Find(ScriptString name, out ScriptValue function)
@@ -38,18 +49,18 @@ internal static partial class Library
     internal static void Open(ScriptMachine m)
     {
         var tables = new Dictionary<string, Table> { [""] = m.Globals };
-        foreach (string name in new[] { "string", "table", "math", "utf8", "coroutine" }) { tables[name] = m.NewTable(); m.Globals.Put(ScriptString.Constant(name), tables[name]); }
-        m.Globals.Put(ScriptString.Constant("_G"), m.Globals); m.Globals.Put(ScriptString.Constant("_VERSION"), ScriptString.Constant("Lua 5.4 (Meridian)"));
+        foreach (string name in TableNames) { tables[name] = m.NewTable(); m.Globals.Put(Names[name], tables[name]); }
+        m.Globals.Put(Names["_G"], m.Globals); m.Globals.Put(Names["_VERSION"], Version);
         foreach (var (name, native) in Natives) if (name[0] != '#') Put(name, new(native));
         foreach (var code in Compiled.Main.Inner)
         {
-            var function = new ScriptValue(m.NewClosure(code, [])); if (code.Name!.Contains('.') || code.Name == "require") Put(code.Name, function); else m.Helpers.Put(ScriptString.Constant(code.Name), function);
+            var function = new ScriptValue(m.NewClosure(code, [])); if (code.Name!.Contains('.') || code.Name == "require") Put(code.Name, function); else m.Helpers.Put(Names[code.Name], function);
         }
-        m.Globals.Put(Storage, m.NewTable()); m.Helpers.Put(Modules, m.NewTable()); m.TextMeta.Put(IndexName, tables["string"]);
+        m.Globals.Put(Storage, m.NewTable()); m.Helpers.Put(Modules, m.NewTable()); m.TextMeta.Put(Names["__index"], tables["string"]);
         var math = tables["math"]; Constant("pi", Math.PI); Constant("huge", double.PositiveInfinity); Constant("maxinteger", long.MaxValue); Constant("mininteger", long.MinValue);
-        tables["utf8"].Put(ScriptString.Constant("charpattern"), ScriptString.Constant(new byte[] { (byte)'[', 0, (byte)'-', 0x7F, 0xC2, (byte)'-', 0xFD, (byte)']', (byte)'[', 0x80, (byte)'-', 0xBF, (byte)']', (byte)'*' }));
-        void Constant(string name, ScriptValue value) => math.Put(ScriptString.Constant(name), value);
-        void Put(string name, ScriptValue value) { int dot = name.IndexOf('.'); tables[dot < 0 ? "" : name[..dot]].Put(ScriptString.Constant(name[(dot + 1)..]), value); }
+        tables["utf8"].Put(Names["charpattern"], Character);
+        void Constant(string name, ScriptValue value) => math.Put(Names[name], value);
+        void Put(string name, ScriptValue value) { int dot = name.IndexOf('.'); tables[dot < 0 ? "" : name[..dot]].Put(Names[name[(dot + 1)..]], value); }
     }
 
     // ---- arguments
@@ -110,7 +121,7 @@ internal static partial class Library
         });
         Add("assert", c =>
         {
-            Need(c, 0); if (!c[0].IsTrue) throw new ScriptError("assertion failed!") { Value = c.Count > 1 ? c[1] : ScriptValue.Of(ScriptString.Constant("assertion failed!")), Level = 0 };
+            Need(c, 0); if (!c[0].IsTrue) throw new ScriptError(Failed.ToString()) { Value = c.Count > 1 ? c[1] : ScriptValue.Of(Failed), Level = 0 };
             for (int i = 0; i < c.Count; i++) c.Return(c[i]);
         });
         Add("error", c => throw new ScriptError("error") { Value = c[0], Level = (int)Math.Clamp(Whole(c, 1, 1), 0, 1000) });

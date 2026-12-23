@@ -109,21 +109,25 @@ internal static class Elementary
         if (Math.Abs(x) > 1e15) x %= 4 * HalfPi; // such an angle says nothing any more: its neighbours are far more than a turn away
         double n = Math.Floor(x * PerHalfPi + .5);
         if (n == 0) { r = x; more = 0; return 0; }
+        // Almost always the nearest quarter turn is far enough away for this to be exact enough.
+        double turns = n * HalfPi, left = x - turns, gone = Math.FusedMultiplyAdd(n, HalfPi, -turns) + n * HalfPiB; r = left - gone; more = left - r - gone;
+        if (Math.Abs(r) > 1e-4 && Math.Abs(n) < 1e6) return (int)((long)n & 3);
         Pair a = Pair.Product(-n, HalfPi), b = Pair.Product(-n, HalfPiB); var rest = new Pair(x + a.Hi, 0) + new Pair(a.Lo, 0) + b + new Pair(-n * HalfPiC, 0);
         r = rest.Hi; more = rest.Lo; return (int)((long)n & 3);
     }
 
     private static double SinOf(double r, double more)
     {
-        double z = r * r, series = -1 / 6.0 + z * (1 / 120.0 + z * (-1 / 5040.0 + z * (1 / 362880.0 + z * (-1 / 39916800.0 + z * (1 / 6227020800.0
-            + z * (-1 / 1307674368000.0 + z / 355687428096000.0))))));
+        // Written in pairs, because the processor can then work on several at a time.
+        double z = r * r, w = z * z, series = -1 / 6.0 + z * (1 / 120.0) + w * (-1 / 5040.0 + z * (1 / 362880.0))
+            + w * w * (-1 / 39916800.0 + z * (1 / 6227020800.0) + w * (-1 / 1307674368000.0 + z * (1 / 355687428096000.0)));
         return r + (r * z * series + more * (1 - z / 2));
     }
     private static double CosOf(double r, double more)
     {
-        double z = r * r, series = 1 / 24.0 + z * (-1 / 720.0 + z * (1 / 40320.0 + z * (-1 / 3628800.0 + z * (1 / 479001600.0 + z * (-1 / 87178291200.0
-            + z * (1 / 20922789888000.0 - z / 6402373705728000.0))))));
-        double half = z / 2, w = 1 - half; return w + (1 - w - half + (z * z * series - r * more));
+        double z = r * r, w = z * z, series = 1 / 24.0 + z * (-1 / 720.0) + w * (1 / 40320.0 + z * (-1 / 3628800.0))
+            + w * w * (1 / 479001600.0 + z * (-1 / 87178291200.0) + w * (1 / 20922789888000.0 + z * (-1 / 6402373705728000.0)));
+        double half = z / 2, most = 1 - half; return most + (1 - most - half + (w * series - r * more));
     }
 
     internal static double Sin(double x) => Turned(x, 0);
@@ -145,13 +149,15 @@ internal static class Elementary
     internal static double Atan(double x)
     {
         if (double.IsNaN(x) || x == 0) return x;
-        double t = Math.Abs(x), result = t > 1 ? HalfPi - (Arc(1 / t, out double less) + (less - HalfPiB)) : Arc(t, out double more) + more; return x < 0 ? -result : result;
+        double t = Math.Abs(x), result = t > 1 ? Beyond(1 / t) : Arc(t, out double more) + more; return x < 0 ? -result : result;
     }
+    /// <summary>The angle of a slope steeper than 1, given the slope the other way.</summary>
+    private static double Beyond(double t) => HalfPi - (Arc(t, out double less) + (less - HalfPiB));
     // For 0 to 1, as the nearest eighth and what is left.
     private static double Arc(double t, out double more)
     {
         int k = (int)(t * 8 + .5); double c = k / 8.0, u = k == 0 ? t : (t - c) / (1 + t * c), z = u * u;
-        double series = z * (-1 / 3.0 + z * (1 / 5.0 + z * (-1 / 7.0 + z * (1 / 9.0 + z * (-1 / 11.0 + z * (1 / 13.0 - z / 15.0))))));
+        double w = z * z, series = z * (-1 / 3.0 + z * (1 / 5.0) + w * (-1 / 7.0 + z * (1 / 9.0)) + w * w * (-1 / 11.0 + z * (1 / 13.0) + w * (-1 / 15.0)));
         if (k == 0) { more = u * series; return u; }
         more = ArcEighthsB[k] + (u + u * series); return ArcEighths[k];
     }
@@ -161,7 +167,7 @@ internal static class Elementary
         if (double.IsNaN(x) || double.IsNaN(y)) return double.NaN;
         double up = Math.Abs(y), along = Math.Abs(x), angle;
         if (double.IsInfinity(along)) angle = double.IsInfinity(up) ? HalfPi / 2 : 0;
-        else angle = up == 0 ? 0 : along == 0 ? HalfPi : Atan(up / along);
+        else angle = up == 0 ? 0 : along == 0 ? HalfPi : up > along ? Beyond(along / up) : Arc(up / along, out double more) + more;
         if (double.IsNegative(x)) angle = 2 * HalfPi - (angle - 2 * HalfPiB);
         return double.IsNegative(y) ? -angle : angle;
     }
