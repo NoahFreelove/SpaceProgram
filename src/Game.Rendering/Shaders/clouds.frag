@@ -62,7 +62,7 @@ void main() {
     float through = 1.0, weighted = 0.0, weight = 0.0; vec3 light = vec3(0.0);
     if (to > from) {
         // Long strides through clear air; on meeting a cloud, back up one and walk through it. Seen from orbit steps need not be shorter than a pixel.
-        int budget = clamp(uSteps, 8, 64); float across = log2(max(from, 0.05) * uQuality.w * 2.0 / 0.088), least = thickness() / mix(46.0, 26.0, smoothstep(0.5, 3.0, across)), grow = 4.0 / float(budget), even = (to - from) / (float(budget) * 1.6);
+        int budget = clamp(uSteps, 8, 64), taps = uQuality.z < 24.0 ? 3 : 4; float across = log2(max(from, 0.05) * uQuality.w * 2.0 / 0.088), least = thickness() / mix(46.0, 26.0, smoothstep(0.5, 3.0, across)), grow = 4.0 / float(budget), even = (to - from) / (float(budget) * 1.6);
         // From within the layer the way is long, but what lies near needs short steps: they grow with the distance, and
         // those far off make up for it, or the steps would run out before the end.
         float most = max(least, even * (1.0 + 0.6 * saturate(1.0 - from * grow / even))), walk = clamp(from * grow, least, most);
@@ -76,7 +76,7 @@ void main() {
             if ((lit++ & 3) == 0) { sun = sunlightAt(p, 3.0); sky = skyIrradiance(mu) * mix(0.015, 1.0, eclipse(p)); }
             // Towards the sun as far as the top of the layer, which is a long way when it stands low.
             float tau = 0.0, reach = clamp((uClouds.y - pr) / max(mu, 0.08), 1.2, 16.0), begin = 0.0;
-            for (int j = 0; j < 5; j++) { float end = reach * pow(float(j + 1) / 5.0, 2.4); tau += cloudAt(p + uToSun.xyz * (begin + end) * 0.5, lod + 0.7, j > 1).extinct * (end - begin); begin = end; }
+            for (int j = 0; j < min(taps, 4); j++) { float end = reach * pow(float(j + 1) / float(taps), 2.4); tau += cloudAt(p + uToSun.xyz * (begin + end) * 0.5, lod + 0.7, j > 1).extinct * (end - begin); begin = end; }
             // Successive orders of scattering, each dimmer, softer and deeper reaching. A thin cloud has too little in it to throw much
             // back, and little gets out of the hollows between towers.
             float bulk = 1.2 * c.depth / (c.depth + 10.0), out_ = bulk * mix(0.56, 1.0, smoothstep(0.15, 0.85, c.up)); vec3 direct = sun * (phase0 * exp(-tau) + (phase1 * 0.75 * exp(-tau * 0.30) + 0.25 * 0.62 * exp(-tau * 0.08)) * out_) * 2.05;

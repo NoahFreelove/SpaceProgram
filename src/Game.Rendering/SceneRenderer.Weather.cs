@@ -8,7 +8,7 @@ namespace Game.Rendering;
 // Clouds drift over the ground, and what lies below changes them: deserts dry the air, forests feed towers, even decks keep to the sea.
 public sealed partial class SceneRenderer
 {
-    private const int LandSize = 48;
+    private const int LandSize = 32;
 
     /// <summary>Makes the map of land below a body's clouds as soon as its ground is known. Craters are too small to matter.</summary>
     private unsafe void LearnLand(BodyFrame body)
