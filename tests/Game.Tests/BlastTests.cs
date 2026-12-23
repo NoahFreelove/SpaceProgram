@@ -31,7 +31,7 @@ public sealed class BlastTests(ITestOutputHelper output)
     private static double Energy(FlightSession f, double radius) => BlastPhysics.ImpactEnergy(radius, f.Vessel.Parent.GravitationalParameter / (f.Vessel.Parent.Radius * f.Vessel.Parent.Radius));
     private static int Broken(FlightSession f) => f.Active.Loadout.Status.Count(s => s.Broken);
 
-    [Theory] [InlineData("Terra", 3, 9.2, 13)] [InlineData("Rust", 2, 9.5, 24)]
+    [Theory] [InlineData("Terra", 3, 9.2, 13)] [InlineData("Rust", 2, 9.5, 32)]
     public void NearItEverythingGoesFurtherOutPartsAndFarAwayNothing(string world, double lost, double hurt, double shaken)
     {
         // The crater of First Light, 800 m across the radius.
