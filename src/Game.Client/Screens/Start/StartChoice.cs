@@ -207,12 +207,14 @@ internal sealed class StartChoice
     // ---- what else happens ---------------------------------------------------
 
     /// <summary>Events that can happen in this system.</summary>
+    /// <summary>Worlds that collide are worked out but not drawn yet. Take this away together with the first picture of it.</summary>
+    private static readonly string[] NotYetToBeSeen = ["luna-falls", "pebble-falls", "moons-meet"];
     internal IReadOnlyList<WorldEventSet> Sets() => Sets(System);
     private readonly Dictionary<string, IReadOnlyList<WorldEventSet>> _sets = new(StringComparer.Ordinal);
     private IReadOnlyList<WorldEventSet> Sets(SystemWorlds system)
     {
         if (_sets.TryGetValue(system.Definition.Id, out var known)) return known;
-        return _sets[system.Definition.Id] = _content.All<WorldEventSet>("events").Where(s => s.World is null || s.World == system.Definition.Id).Where(Fits).OrderBy(s => s.Name, StringComparer.Ordinal).ToArray();
+        return _sets[system.Definition.Id] = _content.All<WorldEventSet>("events").Where(s => s.World is null || s.World == system.Definition.Id).Where(s => !NotYetToBeSeen.Contains(s.Id)).Where(Fits).OrderBy(s => s.Name, StringComparer.Ordinal).ToArray();
         // One without a world of its own may still be about a planet that is not here.
         bool Fits(WorldEventSet set) { try { set.Build(system.System); return true; } catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException or KeyNotFoundException) { return false; } }
     }
