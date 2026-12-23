@@ -92,7 +92,7 @@ internal static partial class CaptureScenes
         yield return Swims("rocket", 20, 9, new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("t", "tank-S-long", "pod"), new("t2", "tank-S-long", "t"), new("e", "vacuum-S", "t2"));
         yield return Landed("rust", "Rust", 9, 60, 28, 120);
         yield return Landed("rust-canyon", "Rust", -23.31, 108.37, -55, 255, 24, 3, compass: true);
-        yield return Landed("rust-dunes", "Rust", -12.24, 113.78, -28, 60, 24, 3, compass: true);
+        yield return Landed("rust-dunes", "Rust", -45.4, 112.6, -28, 80, 24, 3, compass: true);
         yield return Landed("rust-dusk", "Rust", 9, 60, -9, 70);
         yield return Landed("rime", "Rime", -42, 64, 24, 120);
         yield return Landed("rime-rink", "Rime", 12, -100, 24, 60);
