@@ -232,6 +232,40 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         finally { Directory.Delete(folder, true); }
     }
 
+    /// <summary>With "Louder Than the Band" taken on, the hangar still had the Shuttlecock on the table: the one craft its engineer says is too fat for it.</summary>
+    [Fact]
+    public void TheHangarPutsTheRocketForTheJobOnTheTable()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-job-").FullName;
+        try
+        {
+            var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); var c = career.Campaign; foreach (string seen in new[] { "opening", "act-1" }) career.MarkSeen(seen);
+            career.Waiting.Clear(); using var probe = new ScreenProbe(); var stock = Game.Core.Vehicles.PartCatalog.StockCrafts(TestWorld.Content); career.Journal.LastCraft = stock.First(d => d.Name == "Shuttlecock");
+            c.State.Completed["first-hop"] = new(0, "First Hop", new(), 0, 1); c.State.Active.Clear(); c.Changed(); Assert.Equal("Shuttlecock", Chosen());
+            c.State.Active["sound-barrier"] = new("sound-barrier", 0, null); c.Changed(); Assert.Equal("Firefly", Chosen());
+            string? Chosen() { using var screen = new SpaceCentreScreen(probe.Services, career); screen.Open(Game.Client.Screens.Centre.Place.Hangar); probe.Frame(screen, 40); return screen.RoomOf<Game.Client.Screens.Centre.DrawingOffice>()!.Chosen; }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>"Until morning", pressed on the first morning, let a day go by and the calendar still said day 1.</summary>
+    [Fact]
+    public void AfterTheNightItIsAnotherDay()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-day-").FullName;
+        try
+        {
+            var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); foreach (string seen in new[] { "opening", "act-1" }) career.MarkSeen(seen);
+            career.Waiting.Clear(); using var probe = new ScreenProbe(); using var screen = new SpaceCentreScreen(probe.Services, career); double now = career.State.TimeSeconds;
+            for (int i = 0; i < 30; i++)
+            {
+                double next = screen.Scene.NextMorning(now, career.Calendar.DaySeconds); Assert.InRange(next - now, 0, career.Calendar.DaySeconds * 1.3); Assert.True(i < 2 || next - now < career.Calendar.DaySeconds * 1.1);
+                Assert.NotEqual(career.Day(now), career.Day(next)); Assert.Contains(screen.Scene.HourAt(next + 60), new[] { "dawn", "morning" }); now = next;
+            }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     /// <summary>Whoever opened the map for the first time saw a planet, and on two days of three his own craft was behind it.</summary>
     [Fact]
     public void TheFirstLookAtTheMapShowsWhereTheCraftIs()
