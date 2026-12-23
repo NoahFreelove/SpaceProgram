@@ -148,4 +148,24 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         }
         finally { Directory.Delete(folder, true); }
     }
+
+    /// <summary>Texts name an action in braces, and whoever shows one has to put the player's own key there.</summary>
+    [Fact]
+    public void NoPaperOnTheNoticeBoardShowsBraces()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-board-").FullName;
+        try
+        {
+            var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); var c = career.Campaign; c.State.Act = 4; foreach (string seen in new[] { "opening", "act-1", "act-2", "act-3", "act-4" }) career.MarkSeen(seen);
+            career.Waiting.Clear(); using var probe = new ScreenProbe(); int looked = 0;
+            foreach (var mission in c.Content.Missions.Values.Where(m => m.Briefing.Any(b => b.Contains('{'))))
+            {
+                c.State.Active.Clear(); c.State.Active[mission.Id] = new(mission.Id, 0, null); c.Changed(); using var screen = new SpaceCentreScreen(probe.Services, career); screen.Open(Game.Client.Screens.Centre.Place.Missions); probe.Frame(screen, 60);
+                Assert.True(probe.Click(screen, "tab1")); probe.Frame(screen, 5); Assert.Contains(mission.Title, probe.Said); looked++;
+                Assert.DoesNotContain(probe.Said, t => t.Contains('{'));
+            }
+            Assert.True(looked > 2);
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }
