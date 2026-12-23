@@ -24,15 +24,16 @@ public static class Welcome
     /// <param name="to">The one worth going to afterwards, round the same centre.</param>
     /// <param name="distance">How far from the middle it wakes, m.</param>
     /// <param name="beside">How far on the wrong side of the big world it would pass if nobody did anything, m.</param>
+    /// <param name="after">It wakes later than this, because somebody is there already.</param>
     /// <returns>Null when there is no such way at this speed.</returns>
-    public static WayIn? Find(StarSystem system, in Vec3d way, double excess, string by, string to, double distance, double beside)
+    public static WayIn? Find(StarSystem system, in Vec3d way, double excess, string by, string to, double distance, double beside, double after = 0)
     {
         ArgumentNullException.ThrowIfNull(system); var big = system[by]; var small = system[to]; if (big.Parent is not { } centre || small.Parent != centre || big.Orbit is not { } orbit) return null;
         double mu = centre.GravitationalParameter, year = orbit.Period, best = double.PositiveInfinity, at = 0; Vec3d from = way.Normalized(); var swing = new Swing(by, null, to); var goal = small.Orbit!.Value;
         // The big world is in the right place at the same time of each of its years. Where the small one is by then is another question, and most of the time the answer is elsewhere.
         var seasons = Enumerable.Range(0, Days).Select(i => (At: year * i / Days, Gap: Season(year * i / Days))).Where(s => double.IsFinite(s.Gap)).OrderBy(s => s.Gap).ThenBy(s => s.At).Take(Seasons).ToArray();
         // The likeliest years are then gone through as the pilot will, with the planner's own push.
-        var years = Enumerable.Range(1, Years).SelectMany(k => seasons.Select(s => (At: s.At + k * year, Gap: Gap(s.At + k * year)))).Where(s => double.IsFinite(s.Gap)).OrderBy(s => s.Gap).ThenBy(s => s.At).Take(Likely).ToArray();
+        var years = Enumerable.Range(1 + (int)Math.Ceiling(Math.Max(0, after) / year), Years).SelectMany(k => seasons.Select(s => (At: s.At + k * year, Gap: Gap(s.At + k * year)))).Where(s => double.IsFinite(s.Gap)).OrderBy(s => s.Gap).ThenBy(s => s.At).Take(Likely).ToArray();
         foreach (var (t, _) in years) if (Cost(t) is var c && c < best) (best, at) = (c, t);
         if (!double.IsFinite(best)) return null;
         var there = big.ParentRelativeState(at); Vec3d speed = Falling(there.Position), approach = speed - there.Velocity; Vec3d side = Swing.Miss(big, approach, swing.Pass(big, at, approach)!.Value).Normalized();
@@ -40,7 +41,7 @@ public static class Welcome
         Vec3d spot = there.Position - side * beside; var path = OrbitalMechanics.FromStateVectors(spot, Falling(spot), mu, at); double early = at, late = at, stride = 86400;
         while (Far(early) < distance) { late = early; early -= stride; stride *= 1.5; if (at - early > 1e10) return null; }
         for (int i = 0; i < 80 && late - early > .01; i++) { double middle = (early + late) / 2; if (Far(middle) < distance) late = middle; else early = middle; }
-        return early <= 0 ? null : new(OrbitalMechanics.ToStateVectors(path, early), early, at, best);
+        return early <= after ? null : new(OrbitalMechanics.ToStateVectors(path, early), early, at, best);
 
         double Far(double t) => OrbitalMechanics.ToStateVectors(path, t).Position.Length;
         // The velocity at a place of whatever has come from far away along the way: leaving, played backwards.

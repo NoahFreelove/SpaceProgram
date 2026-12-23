@@ -122,7 +122,25 @@ public sealed record CampaignRules(string Id, string Name, string System, string
     double GrantBase = 2000, double GrantPerReputation = 8, int GrantMonths = 6, double QuietGrant = .1, double ReliefBelow = 5000, double ReliefTo = 12000, double ReliefReputation = 5,
     double CrewSurvivalSpeed = 60, double InjuryDays = 30, double RecoveryNear = .95, double RecoveryFar = .4, double DamagedRecovery = .5,
     int MaxContracts = 4, double ContractRefreshDays = 6, int MaxStrategies = 1, double AbandonReputation = 2,
-    int YearMonths = 12, double CarryOver = double.PositiveInfinity, double Reclaim = .5, double WreckScience = 0, double WreckRepeat = .8);
+    int YearMonths = 12, double CarryOver = double.PositiveInfinity, double Reclaim = .5, double WreckScience = 0, double WreckRepeat = .8,
+    Crossing[]? Crossings = null);
+
+/// <summary>A way for one of our craft to leave for another system. Nobody flies what lies between.</summary>
+/// <param name="To">Id of that system.</param>
+/// <param name="Catch">World there that is big enough to slow down what comes in.</param>
+/// <param name="Goal">World there that is worth going to, round the same centre.</param>
+/// <param name="By">World here whose pull can throw a craft that way. A straight way out is as good, and costs more.</param>
+/// <param name="When">Nobody speaks of it before this holds.</param>
+/// <param name="Flag">Raised once a craft is on its way.</param>
+/// <param name="Least">Slowest speed left over that counts as leaving, m/s.</param>
+/// <param name="Most">Fastest that is of any use at the other end, m/s.</param>
+/// <param name="Within">How far off the direction may be, degrees.</param>
+/// <param name="Distance">How far out the craft wakes, m.</param>
+/// <param name="Beside">How far on the wrong side of the big world it would go past if nobody did anything, m.</param>
+/// <param name="Debrief">What is said at home when it has gone.</param>
+/// <param name="Page">What stands on the page between here and there, a paragraph at a time. <c>{years}</c> is how long it took.</param>
+public sealed record Crossing(string To, string Catch, string Goal, string? By = null, Condition? When = null, string? Flag = null, double Least = 2000, double Most = 5000, double Within = 1,
+    double Distance = 1.5e11, double Beside = 1.2e8, string Debrief = "", string[]? Page = null);
 
 /// <summary>Something the story does. Which fields apply depends on <paramref name="Type"/>:
 /// <c>setFlag</c> (name, value), <c>addFunds|addScience|addReputation|advanceDays</c> (amount), <c>setAct</c> (amount),
@@ -175,13 +193,14 @@ public enum MissionKind { Story, Program, Contract }
 /// so that a date does not move because somebody was slow to sign.</param>
 /// <param name="CompleteWhen">Also completes the mission, at the office as well as in flight.</param>
 /// <param name="Variants">The first whose condition holds applies, for as long as it does.</param>
+/// <param name="Place">Id of the other system it is about. Its worlds are those of that system, and nothing done at home counts for it.</param>
 internal sealed record MissionJson(string Id, string Title, string Giver, string[] Briefing, string[]? Debrief = null, MissionKind Kind = MissionKind.Program,
     int Act = 1, int Order = 100, Condition? Requires = null, Reward? Advance = null, Reward? Reward = null, Reward? Penalty = null,
     JsonObject[]? Objectives = null, BonusDefinition[]? Bonus = null, JsonObject[]? Fail = null, ChoiceDefinition[]? Choices = null,
     CampaignAction[]? OnAccept = null, CampaignAction[]? OnComplete = null, CampaignAction[]? OnFail = null,
     bool AcrossFlights = false, double DeadlineDays = 0, double OfferDays = 0, double Weight = 1, bool Repeatable = false, bool AutoAccept = false, bool Hidden = false,
     MissionEstimate? Estimate = null, JsonObject? Vary = null, string Summary = "",
-    double Cost = 0, string? Clock = null, double OpensDays = 0, Condition? CompleteWhen = null, MissionVariant[]? Variants = null)
+    double Cost = 0, string? Clock = null, double OpensDays = 0, Condition? CompleteWhen = null, MissionVariant[]? Variants = null, string? Place = null)
 {
     /// <summary>Every list of actions in it, wherever it stands.</summary>
     internal IEnumerable<CampaignAction[]> ActionLists =>

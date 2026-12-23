@@ -1,0 +1,52 @@
+[
+  // The first of these is what opens all the others. It is not on offer yet: that is what "hidden" says.
+  {
+    "id": "ps", "title": "P.S.", "kind": "Story", "act": 4, "order": 200, "giver": "halloran", "hidden": true,
+    "summary": "Send something that keeps to a star with two suns.",
+    "briefing": [
+      "It's not urgent. It's, um. It's the opposite of urgent. It's only that it's going past anyway.",
+      "Whatever passes the Visitor on the right side leaves the Sun for good. And in one of the directions there's a star with two suns. So if somebody had something that keeps."
+    ],
+    "debrief": [ "That's it. It's gone. I'd quite like to stay on the line a bit, if nobody minds." ],
+    "onAccept": [ { "type": "setFlag", "name": "ps" } ],
+    "objectives": [ { "type": "flag", "name": "thrown", "text": "Send a ship on its way to the Kitchen" } ],
+    "completeWhen": { "flags": { "thrown": true } },
+    "estimate": { "deltaV": 5200, "hint": "About 3,200 m/s to be thrown by the Visitor, or 4,600 for the straight way out. What is left is all there is at the other end." }
+  },
+  {
+    "id": "ps-catch", "title": "Good Morning", "kind": "Story", "act": 4, "order": 210, "giver": "okafor", "place": "kitchen", "autoAccept": true,
+    "requires": { "flags": { "thrown": true } },
+    "summary": "Let the big planet slow the ship down.",
+    "briefing": [
+      "Good morning. If you can hear this, something is warm. I have a checklist. I am afraid it is rather an old one.",
+      "First. You are going too fast to stay. Dr. Halloran expects a large planet. Pass in front of it and it will take some of your speed and keep it. She says it will not notice."
+    ],
+    "objectives": [ { "type": "any", "text": "Pass in front of Tureen and be caught by the two suns",
+      "of": [ { "type": "orbit", "body": "The Cruet" }, { "type": "reach", "body": "Elevenses" } ] } ]
+  },
+  {
+    "id": "ps-bell", "title": "The Bell", "kind": "Story", "act": 4, "order": 220, "giver": "varga", "place": "kitchen", "autoAccept": true,
+    "requires": { "missions": [ "ps-catch" ] },
+    "summary": "Set the bell down where there is air.",
+    "briefing": [ "Shield first, then you. If something is rattling, it was rattling here also." ],
+    "objectives": [ { "type": "land", "body": "Elevenses", "text": "Set the bell down on Elevenses" } ]
+  },
+  {
+    "id": "ps-stay", "title": "Stay", "kind": "Story", "act": 4, "order": 230, "giver": "okafor", "place": "kitchen", "autoAccept": true,
+    "requires": { "missions": [ "ps-catch" ] },
+    "summary": "Stay with the bell.",
+    "briefing": [ "There is one more column in the pattern and I have not put a name in it. I have put a chair. You may sit down now." ],
+    "objectives": [ { "type": "together", "text": "Put the ship in orbit round Elevenses, where it can hear the bell",
+      "of": [ { "type": "orbit", "body": "Elevenses" }, { "type": "not", "condition": { "type": "carry", "part": { "is": { "kind": "HeatShield" } } } } ] } ],
+    "onComplete": [ { "type": "setFlag", "name": "ps-ship", "value": "stayed" }, { "type": "cancelMission", "id": "ps-on" } ]
+  },
+  {
+    "id": "ps-on", "title": "Or Go On", "kind": "Story", "act": 4, "order": 240, "giver": "halloran", "place": "kitchen", "autoAccept": true,
+    "requires": { "missions": [ "ps-catch" ] },
+    "summary": "Leave the bell behind and see what else there is.",
+    "briefing": [ "If there's fuel left. I'm not saying you should. I'd only like it said that there's more." ],
+    "objectives": [ { "type": "together", "text": "Let the bell go, fly on past Elevenses and keep the fuel",
+      "of": [ { "type": "escape", "body": "Elevenses" }, { "type": "not", "condition": { "type": "carry", "part": { "is": { "kind": "HeatShield" } } } } ] } ],
+    "onComplete": [ { "type": "setFlag", "name": "ps-ship", "value": "on" }, { "type": "cancelMission", "id": "ps-stay" } ]
+  }
+]

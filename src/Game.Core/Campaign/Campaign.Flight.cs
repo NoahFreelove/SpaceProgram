@@ -445,16 +445,18 @@ public sealed partial class Campaign
     }
 
     /// <summary>Closes the flight: recovers or parks the craft, pays out, and settles what became of the crew.</summary>
-    public FlightReport EndFlight(FlightSession session)
+    public FlightReport EndFlight(FlightSession session) => EndFlight(session, false);
+    /// <param name="gone">It leaves for another system. The books say so; until it is taken out of them it is a craft like any other that stays behind.</param>
+    private FlightReport EndFlight(FlightSession session, bool gone)
     {
-        var f = Attached(session); Regroup(session); var record = Record; var preview = PreviewEnd(session); var t = session.Telemetry;
+        var f = Attached(session); Regroup(session); var record = Record; var preview = PreviewEnd(session); if (gone) preview = preview with { Outcome = FlightOutcome.Gone }; var t = session.Telemetry;
         var completed = new List<Mission>();
         foreach (var mission in Flown)
         {
             if (!State.Active.TryGetValue(mission.Id, out var active)) continue;
             string key = mission.AcrossFlights ? "*" : record.Vessel; var attempts = active.Attempts;
             if (attempts.TryGetValue(key, out var slots) && slots.Length == mission.Slots && slots[mission.Root!.Slot].Done) { completed.Add(mission); Complete(mission, slots); continue; }
-            if (key != "*" && preview.Outcome is not (FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface)) attempts.Remove(key);
+            if (key != "*" && preview.Outcome is not (FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface or FlightOutcome.Gone)) attempts.Remove(key);
         }
         double science = 0;
         if (preview.Outcome == FlightOutcome.Recovered) { foreach (var data in record.Data) science += Credit(data, 1); record.Data.Clear(); }
@@ -462,7 +464,7 @@ public sealed partial class Campaign
 
         var crew = record.Crew.Select(id => State.Crew.GetValueOrDefault(id)).OfType<CrewMember>().Select(c => SettleCrew(c, record, preview.Outcome, f.HomeBody)).ToList();
         string at = f.Body.Name; double distance = f.DistanceFromHome;
-        if (preview.Outcome is FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface) Leave(session, record);
+        if (preview.Outcome is FlightOutcome.LeftInOrbit or FlightOutcome.LeftOnSurface or FlightOutcome.Gone) Leave(session, record);
         else science += SettleAttached(record.Vessel, preview.Outcome, record.DestroyedAt, at, crew);
         PutAway(session);
         Best("maxAltitude", record.MaxAltitude); Best("maxSpeed", record.MaxSpeed); CountSitting(session, record);

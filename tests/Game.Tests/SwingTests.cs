@@ -22,7 +22,7 @@ public class SwingTests
     private static readonly WorldDefinition Kitchen = Content.Get<WorldDefinition>("systems", "kitchen");
     private static readonly Neighbour There = Heavens.Around(Content, Content.Get<WorldDefinition>("systems", "sol")).First(n => n.System == "kitchen");
     private static readonly FarStar Star = new("The Kitchen", There.Way, There.LightYears, By: "Visitor");
-    private static readonly Dictionary<string, string> Careers = Read();
+    internal static readonly Dictionary<string, string> Careers = Read();
     private static Dictionary<string, string> Read()
     { using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Saves", "careers.json.br")); using var text = new BrotliStream(file, CompressionMode.Decompress); return JsonSerializer.Deserialize<Dictionary<string, string>>(text)!; }
 

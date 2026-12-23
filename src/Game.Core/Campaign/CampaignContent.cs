@@ -44,6 +44,15 @@ public sealed class CampaignContent
     }
     private ReadyMade[]? _readyMade;
     internal IReadOnlyDictionary<string, MissionJson> Templates { get; }
+    /// <summary>Ways to other systems. One to a system that is not installed is as good as none.</summary>
+    internal IReadOnlyList<Crossing> Crossings => _crossings ??= (Rules.Crossings ?? []).Where(c => StarOf(c) is not null).ToArray();
+    private Crossing[]? _crossings;
+    /// <summary>Where a way leads, as a star in the sky at home.</summary>
+    internal FarStar? StarOf(Crossing way)
+    {
+        if (Database.Find("systems", way.To) is null) return null; var there = Database.Get<WorldDefinition>("systems", way.To); var far = Heavens.PositionOf(Database, there) - Heavens.PositionOf(Database, World);
+        return far.Length < 1e-6 ? null : new(there.Name, far.Normalized(), far.Length, way.Least, way.Most, way.Within * Math.PI / 180, way.By);
+    }
     /// <summary>Story flags that some authored universe event listens for.</summary>
     internal IReadOnlyList<string> HeededFlags { get; }
     /// <summary>What the newsroom says about each authored event.</summary>

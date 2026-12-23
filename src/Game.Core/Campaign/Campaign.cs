@@ -101,10 +101,11 @@ public sealed partial class Campaign
     public IReadOnlyList<Mission> AvailableMissions => _available ??= Content.Missions.Values.Select(m => m.For(State)).Where(IsOpen).Concat(_contracts.Values.Where(c => !State.Active.ContainsKey(c.Id)))
         .OrderBy(m => m.Kind).ThenBy(m => m.Act).ThenBy(m => m.Order).ThenBy(m => m.Id, StringComparer.Ordinal).ToArray();
 
-    public IReadOnlyList<Mission> ActiveMissions => State.Active.Keys.Select(Find).OfType<Mission>().OrderBy(m => m.Kind).ThenBy(m => m.Order).ToArray();
+    /// <summary>What there is to do in the system the flight in progress is in, or at home when nobody is flying.</summary>
+    public IReadOnlyList<Mission> ActiveMissions => State.Active.Keys.Select(Find).OfType<Mission>().Where(IsHere).OrderBy(m => m.Kind).ThenBy(m => m.Order).ToArray();
 
-    private bool IsOpen(Mission m) => InSeason(m) && !State.Active.ContainsKey(m.Id) && !State.Closed.Contains(m.Id) && (m.Repeatable || !State.Completed.ContainsKey(m.Id))
-        && m.Bodies.All(Reachable) && (State.Opened.Contains(m.Id) || !m.Json.Hidden && m.Act <= State.Act && (m.Requires?.Holds(State, TriggerContext.About("")) ?? true));
+    private bool IsOpen(Mission m) => IsHere(m) && InSeason(m) && !State.Active.ContainsKey(m.Id) && !State.Closed.Contains(m.Id) && (m.Repeatable || !State.Completed.ContainsKey(m.Id))
+        && InReach(m) && (State.Opened.Contains(m.Id) || !m.Json.Hidden && m.Act <= State.Act && (m.Requires?.Holds(State, TriggerContext.About("")) ?? true));
 
     /// <summary>When day 0 of a dated mission was; null while its events have not begun, or if it has none.</summary>
     private double? DayZero(Mission m)
@@ -115,6 +116,7 @@ public sealed partial class Campaign
     public double? DueDate(Mission m) => State.Active.TryGetValue(m.Id, out var active) ? active.DeadlineAt : DueAt(m);
     private bool InSeason(Mission m) => m.Json.Clock is null || (OpensAt(m) <= State.TimeSeconds || OpensAt(m) is null && m.Json.OpensDays <= 0) && !(DueAt(m) <= State.TimeSeconds);
 
+    private bool InReach(Mission m) => m.Place is { } place ? CanVisit(place) : m.Bodies.All(Reachable);
     private bool Reachable(string body) => (Content.HasBody(body) || Known("found.", body)) && !Known("lost.", body);
     private bool Known(string prefix, string body) => State.Flags.Keys.Any(k => k.Length == prefix.Length + body.Length && k.StartsWith(prefix, StringComparison.Ordinal) && k.EndsWith(body, StringComparison.OrdinalIgnoreCase));
     /// <summary>Notes bodies that events have added to the system, so that missions can be flown to them.</summary>
@@ -226,7 +228,7 @@ public sealed partial class Campaign
             {
                 Content.Database.ReportIssue(Content.Database.Find("missions", template.Id)!, ex.Message); continue;
             }
-            if (!mission.Bodies.All(Reachable)) continue;
+            if (!InReach(mission)) continue;
             State.Contracts[offer.Id] = offer; _contracts[offer.Id] = mission; open++;
         }
         State.NextContractsAt = State.TimeSeconds + rules.ContractRefreshDays * Units.DaySeconds; Changed();
@@ -292,8 +294,8 @@ public sealed partial class Campaign
         if (State.Flag("lost." + body) == "true") return;
         State.Flags["lost." + body] = "true"; Changed();
         foreach (var f in Content.Facilities.Values) if (string.Equals(f.Body, body, StringComparison.OrdinalIgnoreCase)) State.Facilities.Remove(f.Id);
-        foreach (string id in State.Contracts.Keys.Where(id => _contracts.TryGetValue(id, out var c) && !c.Bodies.All(Reachable) && !State.Active.ContainsKey(id)).ToArray()) Drop(id);
-        foreach (var mission in ActiveMissions.Where(m => !m.Bodies.All(Reachable))) { State.Active.Remove(mission.Id); Drop(mission.Id); Notice(new(NoticeKind.MissionFailed, mission.Title, 0, mission.Id)); }
+        foreach (string id in State.Contracts.Keys.Where(id => _contracts.TryGetValue(id, out var c) && !InReach(c) && !State.Active.ContainsKey(id)).ToArray()) Drop(id);
+        foreach (var mission in ActiveMissions.Where(m => m.Place is null && !InReach(m))) { State.Active.Remove(mission.Id); Drop(mission.Id); Notice(new(NoticeKind.MissionFailed, mission.Title, 0, mission.Id)); }
     }
 
     /// <summary>Returns everyone waiting at a body; their craft stays where it is, empty.</summary>

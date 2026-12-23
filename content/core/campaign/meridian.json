@@ -40,5 +40,18 @@
   "damagedRecovery": 0.5,
   "maxContracts": 4,
   "contractRefreshDays": 8,
-  "abandonReputation": 2
+  "abandonReputation": 2,
+
+  // Ways to other systems. Nobody hears of one before its "when" holds.
+  "crossings": [
+    {
+      "to": "kitchen", "by": "Visitor", "when": { "flags": { "ps": true } }, "flag": "thrown",
+      // Speed left over in m/s, and how far off the way there may be, in degrees.
+      "least": 2000, "most": 5000, "within": 1,
+      // Over there: who catches it, where it is worth going, how far out it wakes and how far on the wrong side it would go by if nobody did anything.
+      "catch": "Tureen", "goal": "Elevenses", "distance": 1.5e11, "beside": 1.2e8,
+      "debrief": "Everything else we have launched goes round something. This one just goes.",
+      "page": [ "At Port Sorrow it is Thursday, and there is work.", "{years} years go by.", "Something clicks." ]
+    }
+  ]
 }

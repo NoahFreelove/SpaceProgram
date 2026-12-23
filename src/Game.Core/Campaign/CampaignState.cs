@@ -100,7 +100,8 @@ public sealed record VesselRecord(string Name, string Body, bool Landed, double 
     string[] Crew, double LaunchedAt, double LeftAt, double Cost, FlightRecord Flight,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DockedTo = null);
 
-public enum FlightOutcome { Recovered, LeftInOrbit, LeftOnSurface, Destroyed, Scrubbed }
+/// <summary>How a flight ended. <c>Gone</c>: on its way to another star.</summary>
+public enum FlightOutcome { Recovered, LeftInOrbit, LeftOnSurface, Destroyed, Scrubbed, Gone }
 
 /// <summary>One line of the logbook.</summary>
 public sealed record FlightLogEntry(string Vessel, double LaunchedAt, double EndedAt, FlightOutcome Outcome, string Body, string[] Crew,
@@ -112,6 +113,8 @@ public sealed record FlightLogEntry(string Vessel, double LaunchedAt, double End
 public sealed record CareerPlace
 {
     public double TimeSeconds { get; set; }
+    /// <summary>How many years after it left the first craft came in here, by the calendar at home.</summary>
+    public double YearsLater { get; set; }
     /// <summary>The universe there between flights, as a flight save. Nothing is ever on its way there, so it waits as it was left.</summary>
     public string? World { get; set; }
     public SortedDictionary<string, VesselRecord> Vessels { get; init; } = new(StringComparer.Ordinal);
