@@ -25,7 +25,7 @@ internal sealed partial class FlightHud
             DrawTouchdown(canvas, view, session, landing.SiteDirection, landing.SiteRadius, SlopeColor(landing), $"{landing.SecondsToGround:0} s");
             // Only when it matters: too steep below, and somewhere better within reach.
             if (t.AirDensity <= 0 && services.Settings.GuideMarks && session.Flatter is { } flat)
-                DrawTouchdown(canvas, view, session, flat.Direction, flat.Radius, Theme.Good, $"level, {Format.Distance(flat.AwayMeters)}");
+                DrawTouchdown(canvas, view, session, flat.Direction, flat.Radius, Theme.Good, $"level, {flat.AwayMeters:0} m off");
         }
         bool taken = false;
         foreach (var craft in session.Crafts) if (craft != session.Active) taken |= DrawCraftMark(canvas, view, session, craft, free, mouse);
@@ -51,8 +51,8 @@ internal sealed partial class FlightHud
         }
         if (!view.TryProject(site + up * .2, out var middle) || !view.OnScreen(middle, 40)) return;
         canvas.Path(ring, Theme.Color(new Vector4(0, 0, 0, .45f)), 4, true); canvas.Path(ring, color, 2, true); canvas.Disc(middle, 2.4f, color);
-        canvas.TextOver(Fonts.Small, middle + new Vector2(0, ring[0].Y > middle.Y ? 14 : -14), text,
-            Theme.Color(Theme.Text), new(.5f, .5f));
+        float under = middle.Y; foreach (var point in ring) under = Math.Max(under, point.Y);
+        canvas.TextOver(Fonts.Small, new(middle.X, under + 11), text, Theme.Color(Theme.Text), new(.5f, .5f));
     }
 
     // ---- other things out there -----------------------------------------

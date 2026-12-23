@@ -16,7 +16,7 @@ public sealed partial class FlightSession
     public const double GroundSight = 5000;
     /// <summary>Slopes that a lander stands on without a thought, and those from which on it may not, degrees.</summary>
     public const double GentleSlope = 8, SteepSlope = 15;
-    private const int SurveyRefresh = 100; private static readonly double[] SurveyRings = [15, 30, 50, 80, 120, 180, 260];
+    private const int SurveyRefresh = 100; private static readonly double[] SurveyRings = [20, 35, 55, 80, 120, 180, 260, 400];
     private FlatSpot? _flat; private long _flatTick = long.MinValue; private FlightCraft? _flatOf;
 
     /// <summary>The nearest gentle ground round the place where the craft would come down, when that place is too steep. Looked for every two seconds.</summary>
@@ -40,7 +40,10 @@ public sealed partial class FlightSession
             for (int i = 0; i < 10; i++)
             {
                 double a = (i + ring % 7) * Math.PI / 5; Vec3d at = Beside(site, Math.Cos(a) * ring / landing.SiteRadius, Math.Sin(a) * ring / landing.SiteRadius); if (StartSpots.IsWater(body, at)) continue;
-                double slope = StartSpots.Slope(body, at); if (slope < StartSpots.Steepest && slope < (best?.SlopeDegrees ?? 90)) best = new(at, body.SurfaceRadiusAt(at), slope, ring);
+                double most = Math.Min(StartSpots.Steepest, best?.SlopeDegrees ?? 90), slope = StartSpots.Slope(body, at);
+                // Nobody comes down to the metre: it has to be level round about as well.
+                for (int k = 0; k < 3 && slope < most; k++) slope = Math.Max(slope, StartSpots.Slope(body, Beside(at, Math.Cos(k * Math.PI * 2 / 3) * 6 / landing.SiteRadius, Math.Sin(k * Math.PI * 2 / 3) * 6 / landing.SiteRadius)));
+                if (slope < most) best = new(at, body.SurfaceRadiusAt(at), slope, ring);
             }
             if (best is not null) return best;
         }
