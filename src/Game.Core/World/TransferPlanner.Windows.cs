@@ -72,12 +72,15 @@ public static partial class TransferPlanner
             if (!double.IsFinite(weighed[i]) || i == 0 && weighed[0] > 1.15 * cheapest || i == dates) continue;
             bool lowest = true; for (int j = Math.Max(0, i - reach); lowest && j <= Math.Min(dates, i + reach); j++) lowest = weighed[j] > weighed[i] || j == i || weighed[j] == weighed[i] && j > i;
             if (!lowest) continue;
-            (double Cost, double Leave, double Flight) best = (weighed[i], now + step * i, length[i]);
+            // It stays between the dates on either side: from the far worlds inward the cost falls ever so slowly along a line of dates and flights that
+            // has no end, and following it in small steps would take minutes.
+            double date = now + step * i; (double Cost, double Leave, double Flight) best = (weighed[i], date, length[i]);
             for (double size = 1; size > 1e-4; )
             {
+                cancel.ThrowIfCancellationRequested();
                 var last = best; double a = step * size, b = best.Flight * .025 * size;
                 foreach (var (x, y) in ((double, double)[])[(a, 0), (-a, 0), (0, b), (0, -b), (a, -b), (-a, b)])
-                    if (Cost(last.Leave + x, last.Flight + y).Weighed is var c && c < best.Cost) best = (c, last.Leave + x, last.Flight + y);
+                    if (Math.Abs(last.Leave + x - date) <= step && Cost(last.Leave + x, last.Flight + y).Weighed is var c && c < best.Cost) best = (c, last.Leave + x, last.Flight + y);
                 if (best == last) size /= 2;
             }
             if (windows.Count > 0 && best.Leave - windows[^1].DepartureSeconds < .25 * cycle) continue;
