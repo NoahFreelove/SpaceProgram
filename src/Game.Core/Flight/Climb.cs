@@ -42,17 +42,25 @@ public sealed record Climb(bool Reaches, double SpareDeltaV, ClimbProfile Profil
     public static Climb? Of(CraftAssembly craft, CelestialBody body, double ground = 0, double latitude = 0)
     {
         ArgumentNullException.ThrowIfNull(craft); ArgumentNullException.ThrowIfNull(body); if (body.Atmosphere is not { } air || !craft.Blueprint.Definitions.Any(d => d.HasEngine)) return null;
-        double slender = new PaperCraft(craft).Slenderness, most = Math.Clamp(Bending / (slender * slender * Lag), 12000, 40000); Climb? best = null;
+        double most = Bearable(new PaperCraft(craft).Slenderness); Climb? best = null;
         foreach (var profile in Profiles(air, most)) if (Fly(craft, body, air, ground, latitude, profile) is var one && (best is null || (one.Rank, one.SpareDeltaV).CompareTo((best.Rank, best.SpareDeltaV)) > 0)) best = one;
         return best;
     }
 
     private int Rank => Reaches ? Lost ? 2 : 3 : SpareDeltaV > 0 ? 1 : 0;
 
+    /// <summary>Metres above the datum at which the air is as thin as on the ground at home; 0 where it never is thicker.</summary>
+    private static double Thin(AtmosphereModel air) => Math.Max(0, air.ScaleHeight * Math.Log(air.SeaLevelDensity / 1.225));
+    /// <summary>Pascals that a craft of this shape stands with room to spare.</summary>
+    private static double Bearable(double slenderness) => Math.Clamp(Bending / (slenderness * slenderness * Lag), 12000, 40000);
+    /// <summary>One way up through thick air that suits most craft, for marks that cannot try them all; null where the air is no thicker than at home. The harder a world pulls, the more a slow climb costs.</summary>
+    internal static ClimbProfile? Careful(AtmosphereModel air, double gravity, double slenderness) =>
+        Thin(air) is > 1000 and var thin ? new(thin * .5 + air.ScaleHeight * 2.4, air.TopAltitude * .95, Math.Min(Bearable(slenderness), 1800 * gravity)) : null;
+
     /// <summary>The thicker the air, the higher the turn begins; where it is as thin as five hundred metres up at home there is no reason to wait.</summary>
     private static IEnumerable<ClimbProfile> Profiles(AtmosphereModel air, double most)
     {
-        double thin = Math.Max(0, air.ScaleHeight * Math.Log(air.SeaLevelDensity / 1.225)), first = Math.Max(500, thin * .5);
+        double thin = Thin(air), first = Math.Max(500, thin * .5);
         foreach (double pressure in new[] { most, most * .55, most * .3 }) foreach (double wait in thin > 0 ? [0, .6, 1.4, 2.4] : new[] { 0, .6, 1.4 })
             foreach (double end in new[] { .5, .64, .8, .95 }) yield return new(first + air.ScaleHeight * wait, Math.Max((first + air.ScaleHeight * wait) * 1.5, air.TopAltitude * end), pressure);
     }

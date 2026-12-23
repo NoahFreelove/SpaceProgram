@@ -70,6 +70,16 @@ public class GuideTests(ITestOutputHelper output)
         Unharmed(flight, log);
     }
 
+    /// <summary>Where the air is thick the start screen says to climb straight up and gently. The marks say the same, and it is good advice.</summary>
+    [Theory] [InlineData("Veil", "lunar-ferry")] [InlineData("Veil", "clydesdale")] [InlineData("Veil", "omnibus")] [InlineData("Murk", "lunar-ferry")] [InlineData("Murk", "gnat")] [InlineData("Murk", "mosquito")] [InlineData("Murk", "omnibus")] [InlineData("Murk", "plumb-line")]
+    public void TheMarksAloneLeadOutOfThickAir(string world, string id)
+    {
+        var content = TestWorld.Content; var flight = FlightSession.Begin(content, TestWorld.World, new PartCatalog(content).Build(content.Get<CraftDesign>("crafts", id)), new(TestWorld.World.Id, world, StartWay.Pad)).Session; var pilot = new Autopilot(flight);
+        var log = new List<FlightEvent>(); flight.EventRaised += log.Add; double top = flight.Vessel.Parent.Atmosphere!.Value.TopAltitude; flight.Controls.Throttle = 1; flight.Stage(); Follow(flight, pilot, 60); var orbit = flight.Telemetry.Orbit;
+        output.WriteLine($"{id} from {world}: {orbit?.PeriapsisAltitude:0} x {orbit?.ApoapsisAltitude:0} m, {flight.Telemetry.TotalDeltaV:0} m/s left, {pilot.MaxQ:0} Pa, {pilot.MaxStress:0.00} stress");
+        Unharmed(flight, log); Assert.True(orbit?.PeriapsisAltitude > top); Assert.Null(flight.Guide);
+    }
+
     /// <summary>From worlds that pull a hundred times harder than the smallest, with engines that are strong or weak for them.</summary>
     [Theory] [InlineData("lunar-ferry")] [InlineData("gnat")] [InlineData("lander")]
     public void TheMarksAloneLeadIntoOrbitWhereThereIsNoAir(string id)

@@ -35,15 +35,15 @@ public sealed partial class FlightSession
         {
             var t = Telemetry; if (t.Mode == VesselMode.Landed || t.Condition == HullCondition.Destroyed || !t.HasControl)
             { _circling = _settling = false; _rising = t.Mode == VesselMode.Landed; return null; }
-            if (Vessel.Parent.Atmosphere is { } air) return Up(t, air.TopAltitude);
+            if (Vessel.Parent.Atmosphere is { } air) return Up(t, air);
             if (Rising(t) && UpWithoutAir(t) is { } up) return up;
             _circling = false; return Down(t);
         }
     }
 
-    private GuideCue? Up(FlightTelemetry t, double top)
+    private GuideCue? Up(FlightTelemetry t, AtmosphereModel air)
     {
-        double orbital = Math.Sqrt(Vessel.Parent.GravitationalParameter / t.Position.Length), periapsis = t.Orbit?.PeriapsisAltitude ?? double.NegativeInfinity;
+        double top = air.TopAltitude, orbital = Math.Sqrt(Vessel.Parent.GravitationalParameter / t.Position.Length), periapsis = t.Orbit?.PeriapsisAltitude ?? double.NegativeInfinity;
         bool lit = t.ThrustNewtons > 0; Vec3d level = (t.Velocity - t.Up * Vec3d.Dot(t.Velocity, t.Up)).Normalized();
         if (_circling && periapsis > top + 1500 || Active.ReachedOrbit && !_circling)
         {
@@ -70,7 +70,9 @@ public sealed partial class FlightSession
                 : new(GuideStep.Coast, level, 0, Math.Max(0, eta - burn * .55), $"Burn in {Math.Max(0, eta - burn * .55):0} s");
 
         double height = Math.Min(t.AltitudeDatum, t.AltitudeTerrain), flat = Math.Clamp((height - TurnStart) / (TurnShare * top), 0, 1),
-            pitch = height < TurnStart ? 90 : Math.Max(3, 90 - 87 * Math.Sqrt(flat));
+            pitch = height < TurnStart ? 90 : Math.Max(3, 90 - 87 * Math.Sqrt(flat)), throttle = 1;
+        // Through air much thicker than at home nothing but straight up and gently will do.
+        if (Flight.Climb.Careful(air, Vessel.Parent.GravitationalParameter / (Vessel.Parent.Radius * Vessel.Parent.Radius), Active.Loadout.Slenderness) is { } careful) (pitch, throttle) = (careful.Pitch(t.AltitudeDatum), careful.Throttle(t.DynamicPressure));
         // An upper stage too weak for the plain turn must not sink back while it gathers speed.
         if (t.AltitudeDatum > top * .35 && eta < 45) pitch = Math.Min(60, pitch + (45 - eta) * .7);
         double rad = pitch * Math.PI / 180; Vec3d wanted = t.Up * Math.Sin(rad) + t.East * Math.Cos(rad);
@@ -82,7 +84,7 @@ public sealed partial class FlightSession
             if (off > limit) wanted = (along + (wanted - along) * (limit / off)).Normalized();
         }
         double shown = Math.Asin(Math.Clamp(Vec3d.Dot(wanted, t.Up), -1, 1)) * 180 / Math.PI;
-        return new(GuideStep.Climb, wanted, 1, double.NaN, shown > 88 ? "Straight up" : $"Lean to {shown:0}°");
+        return new(GuideStep.Climb, wanted, throttle, double.NaN, throttle < .7 && !solid ? "Ease off" : shown > 88 ? "Straight up" : $"Lean to {shown:0}°");
     }
 
     /// <summary>Whether a craft over a world without air is on its way into orbit. It is from the moment it leaves the ground until it is up there or sinks again.</summary>
