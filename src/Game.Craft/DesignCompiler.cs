@@ -194,7 +194,7 @@ public static class DesignCompiler
         double BurnTime(string s) { double fuel = 0, flow = 0; foreach (var p in In(s)) { var d = definitions[p.Id]; fuel += d.FuelKg; if (d.HasEngine) flow += d.ThrustNewtons / d.ExhaustVelocity; } return flow > 0 ? fuel / flow : double.PositiveInfinity; }
         IEnumerable<string> Engines(string s) => In(s).Where(p => definitions[p.Id].HasEngine).Select(p => p.Id).Concat(Below(s).Where(b => b.At == DesignSocket.Side).SelectMany(b => Engines(b.Id)));
 
-        var stages = new List<List<string>>(); var late = new List<string>();
+        var stages = new List<List<string>>(); var late = new List<string>(); bool Listed(string id) => stages.Any(x => x.Contains(id));
         void Emit(string s)
         {
             var below = Below(s).ToArray(); var stacked = below.Where(b => b.At != DesignSocket.Side && Drives(b.Id)).ToArray();
@@ -202,13 +202,13 @@ public static class DesignCompiler
             var fire = new List<string>(stacked.Select(b => b.Id)); fire.AddRange(Engines(s));
             // Carried pieces without engines (a lander's descent module, a heat shield) are let go by hand order at the end.
             late.AddRange(below.Where(b => !Drives(b.Id)).Select(b => b.Id));
-            var shrouds = stacked.SelectMany(b => In(b.Id)).Concat(stacked.Length > 0 ? In(s) : []).Where(p => definitions[p.Id].Fairing is not null).Select(p => p.Id).ToList();
+            var shrouds = stacked.SelectMany(b => In(b.Id)).Concat(stacked.Length > 0 ? In(s) : []).Where(p => definitions[p.Id].Fairing is not null && !Listed(p.Id)).Select(p => p.Id).ToList();
             if (shrouds.Count > 0) stages.Add(shrouds);
             if (fire.Count > 0) stages.Add(fire);
             foreach (var b in below.Where(b => b.At == DesignSocket.Side && Drives(b.Id)).OrderBy(b => BurnTime(b.Id)).ThenBy(b => b.Id, StringComparer.Ordinal)) stages.Add([b.Id]);
         }
         string root = tree.First(p => p.Parent is null).Id; Emit(root);
-        var fairings = tree.Where(p => definitions[p.Id].Fairing is not null && !stages.Any(x => x.Contains(p.Id))).Select(p => p.Id).ToList(); if (fairings.Count > 0) stages.Add(fairings);
+        var fairings = tree.Where(p => definitions[p.Id].Fairing is not null && !Listed(p.Id)).Select(p => p.Id).ToList(); if (fairings.Count > 0) stages.Add(fairings);
         foreach (string id in late) stages.Add([id]);
         var chutes = tree.Where(p => definitions[p.Id].Parachute is not null).Select(p => p.Id).ToList(); if (chutes.Count > 0) stages.Add(chutes);
         return stages;

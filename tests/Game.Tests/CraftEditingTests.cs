@@ -38,6 +38,16 @@ public sealed class CraftEditingTests(ITestOutputHelper output)
         Ok(editor.Replace(engine, "vacuum-S")); Assert.Equal(automatic, editor.Stages.Select(s => s.ToArray()));
     }
 
+    /// <summary>A satellite under a fairing on two stages: the plainest launcher there is.</summary>
+    [Fact]
+    public void AutomaticStagingShedsAFairingOnce()
+    {
+        var editor = new CraftEditor(Catalog, new("launcher", "Launcher", [new("probe", "probe-S"), new("release", "decoupler-S", "probe"), new("shroud", "fairing-S", "release"), new("upper", "tank-S", "shroud"), new("small", "vacuum-S", "upper"),
+            new("split", "decoupler-S", "small"), new("lower", "tank-S-long", "split"), new("big", "starter-S", "lower")]));
+        Assert.Equal([["big"], ["shroud"], ["split", "small"], ["release"]], editor.Stages.Select(s => s.ToArray())); Assert.DoesNotContain(editor.Issues, i => i.Code == "stage-duplicate");
+        Assert.Equal(editor.Compiled.Blueprint!.Stages.Count - 1, editor.StageNumber(0));
+    }
+
     // ---- anything at all ---------------------------------------------------------------
 
     private static readonly string[] Shelf = Catalog.Parts.Select(p => p.Id).Append("warp-ring").ToArray();
@@ -66,5 +76,70 @@ public sealed class CraftEditingTests(ITestOutputHelper output)
             catch (Exception ex) when (ex is not Xunit.Sdk.XunitException) { output.WriteLine(System.Text.Json.JsonSerializer.Serialize(editor.Design)); throw; }
         }
         output.WriteLine($"{built} could be built"); Assert.True(built > 1000);
+    }
+
+    // ---- long runs of edits ----------------------------------------------------------------
+
+    /// <summary>A few hundred clicks without a plan. Whatever the editor allows, the compiler must accept, and every step must come undone.</summary>
+    [Fact]
+    public void AnyRunOfEditsLeavesACraftThatHangsTogetherAndComesUndone()
+    {
+        var stock = PartCatalog.StockCrafts(TestWorld.Content); string[] shelf = Catalog.Parts.Select(p => p.Id).ToArray(); var tried = new SortedDictionary<string, int>();
+        for (int run = 0; run < 40; run++)
+        {
+            var random = new Random(run); var first = run % 3 == 0 ? CraftDesign.Empty() : stock[random.Next(stock.Count)]; var editor = new CraftEditor(Catalog, first); string last = "";
+            T Any<T>(IReadOnlyList<T> of) => of[random.Next(of.Count)];
+            void Sane(string what)
+            {
+                last = $"run {run}, {what}"; var d = editor.Design; var ids = d.Parts.Select(p => p.Id).ToHashSet(); Assert.True(ids.Count == d.Parts.Count, last);
+                Assert.True(d.Parts.Count == 0 || d.Parts.Count(p => p.Parent is null) == 1, last); Assert.True(d.Parts.All(p => p.Parent is null || ids.Contains(p.Parent)), last);
+                foreach (var issue in editor.Issues) Assert.False(issue.Code is "missing-part" or "duplicate-id" or "loose" or "attachment" or "occupied" or "symmetry" or "no-root" or "invalid" or "stage-unknown" or "stage-duplicate" or "stage-useless", $"{last}: {issue.Message}");
+                if (editor.Compiled.Blueprint is { Parts: var parts }) Assert.True(editor.Compiled.NodeOf.Values.ToHashSet().SetEquals(ids) && parts.Count >= ids.Count, last);
+                var staged = editor.Stages.SelectMany(s => s).ToArray(); Assert.True(staged.Length == staged.Distinct().Count() && staged.All(ids.Contains), last);
+            }
+            Placement Somewhere(HeldBranch? held)
+            {
+                if (editor.Design.Parts.Count == 0) return new(null); var ports = editor.OpenPorts();
+                if (ports.Count > 0 && random.Next(3) > 0) { var port = Any(ports); return new(port.PartId, port.Socket); }
+                var onto = Any(editor.Design.Parts); var size = Catalog[onto.Part]; int[] folds = [1, 2, 3, 4, 6, 8]; return new(onto.Id, DesignSocket.Side, random.Next(-360, 720), random.NextDouble() * PartDimensions.Height(size), Any(folds));
+            }
+            for (int step = 0; step < 60; step++)
+            {
+                var before = editor.Design; int action = random.Next(12); string node = before.Parts.Count > 0 ? Any(before.Parts).Id : "nothing"; EditResult? result = null; string what = "";
+                switch (action)
+                {
+                    case 0 or 1 or 2:
+                        var part = editor.Take(Any(shelf))!; var at = Somewhere(part); var shown = editor.Preview(part, at); result = editor.SetDown(part, at); what = $"put {part.First.Part} on {at}";
+                        if (result.Ok) { Assert.Equal(shown!.Parts, editor.Design.Parts); Assert.Equal(shown.Stages?.Select(s => s.ToArray()), editor.Design.Stages?.Select(s => s.ToArray())); } else Assert.Null(shown);
+                        break;
+                    case 3 or 4:
+                        if (editor.Lift(node) is not { } held) break; Sane($"lifted {node}"); Assert.True(editor.Preview(held, new("nowhere")) is null);
+                        if (random.Next(5) == 0) { Assert.True(editor.PutBack(held)); Assert.Same(before, editor.Design); break; }
+                        if (random.Next(5) == 0) { Assert.True(editor.Undo()); Assert.Same(before, editor.Design); break; }
+                        for (int tries = 0; tries < 6 && result is not { Ok: true }; tries++)
+                        {
+                            var to = Somewhere(held); shown = editor.Preview(held, to); result = editor.SetDown(held, to); what = $"moved {node} to {to}";
+                            if (!result.Ok) continue; Assert.Equal(shown!.Parts.ToHashSet(), editor.Design.Parts.ToHashSet()); Assert.Equal(before.Parts.Count, editor.Design.Parts.Count);
+                            var foot = editor.Design.Find(result.Id)!; Assert.True((foot.Parent, foot.At) == (to.Parent, to.At), $"run {run}, {what}: {foot} is what was put down");
+                            if (!ReferenceEquals(before, editor.Design)) { Assert.True(editor.Undo()); Assert.Same(before, editor.Design); Assert.True(editor.Redo()); }
+                        }
+                        break;
+                    case 5:
+                        if (before.Parts.Count > 60 || editor.Copy(node) is not { } copy) break; Assert.Same(before, editor.Design); at = Somewhere(copy); result = editor.SetDown(copy, at); what = $"copied {node} to {at}"; break;
+                    case 6: result = editor.SetSymmetry(node, Any([1, 2, 3, 4, 6, 8])); what = $"copies of {node}"; break;
+                    case 7: result = editor.Reroot(node); what = $"built from {node}"; break;
+                    case 8: result = editor.MoveToStage(node, random.Next(-1, 7)); what = $"staged {node}"; break;
+                    case 9: result = editor.InsertStage(node, random.Next(-1, 7)); what = $"stage for {node}"; break;
+                    case 10: result = random.Next(3) == 0 ? editor.AutoStage() : editor.MoveStage(random.Next(-1, 5), random.Next(-1, 5)); what = "stage order"; break;
+                    default: if (random.Next(2) == 0) editor.Undo(); else editor.Redo(); what = "undo or redo"; break;
+                }
+                Sane(what); if (result is { Ok: false }) Assert.True(result.Message.Length > 0, what); if (result is { Ok: false } && action is not (3 or 4)) Assert.Same(before, editor.Design);
+                if (result is { Ok: true }) tried[what.Split(' ')[0]] = tried.GetValueOrDefault(what.Split(' ')[0]) + 1;
+                if (editor.Compiled.CanFly) { var craft = Catalog.Build(editor.Design); Assert.True(Math.Abs(craft.MassKg - editor.Stats!.MassKg) < 1e-6 * craft.MassKg, last); }
+            }
+            var end = editor.Design; var steps = new Stack<CraftDesign>(); while (editor.CanUndo) { steps.Push(editor.Design); editor.Undo(); Sane("undone"); }
+            Assert.Same(first, editor.Design); while (editor.CanRedo) { editor.Redo(); if (steps.Count > 0) Assert.Same(steps.Pop(), editor.Design); }
+        }
+        output.WriteLine(string.Join(", ", tried.Select(t => $"{t.Key} {t.Value}"))); Assert.True(tried.Count >= 7);
     }
 }
