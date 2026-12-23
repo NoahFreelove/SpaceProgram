@@ -27,6 +27,8 @@ internal sealed class TileData
     internal short[] Shore = []; internal double ShoreScale;
     internal LodPatchId Id; internal SurfaceShape Shape = null!; internal int Side;
     internal Vec3d Origin, East, North, Up; internal double BoundRadius, MaxHeight, Skirt;
+    /// <summary>Of the solid ground, with some room for what lies between two samples.</summary>
+    internal double Lowest;
 }
 
 /// <summary>Geometry of one cubed-sphere tile: a square mesh with skirts, and finer maps of slope and ground cover on top.</summary>
@@ -69,7 +71,7 @@ internal static class TerrainTile
         tile.ShoreScale = Math.Clamp(EdgeMeters(radius, id.Depth) / (side - 1) * 1.5, 8, 4000);
         if (_points is null || _points.Length < wide * wide) { _points = new Vec3d[wide * wide]; _solids = new double[wide * wide]; }
         _parents ??= new Vec3d[half * half]; _parentSolids ??= new double[half * half]; var points = _points; var solids = _solids!; var ground = shape.Ground;
-        tile.Id = id; tile.Shape = shape; tile.Side = side; double top = double.NegativeInfinity;
+        tile.Id = id; tile.Shape = shape; tile.Side = side; double top = double.NegativeInfinity, low = double.PositiveInfinity;
 
         // One ring beyond the edge gives neighbouring tiles identical slopes along their seam.
         double smallest = SmallestFeature(radius, id.Depth, side);
@@ -77,8 +79,8 @@ internal static class TerrainTile
             for (int i = 0; i < wide; i++)
             {
                 var direction = LodSphereGeometry.FaceDirection(id.Face, u0 + (i - 1) * step, v0 + (j - 1) * step); int k = j * wide + i;
-                if (ground is null) { solids[k] = 0; points[k] = direction * (radius + Math.Max(0, floor)); continue; }
-                bool inside = i > 0 && j > 0 && i <= side && j <= side; var sample = ground.Sample(direction, smallest); solids[k] = sample.Height; points[k] = direction * (radius + Math.Max(sample.Height, floor));
+                if (ground is null) { solids[k] = low = 0; points[k] = direction * (radius + Math.Max(0, floor)); continue; }
+                bool inside = i > 0 && j > 0 && i <= side && j <= side; var sample = ground.Sample(direction, smallest); solids[k] = sample.Height; low = Math.Min(low, sample.Height); points[k] = direction * (radius + Math.Max(sample.Height, floor));
                 if (!inside) continue; int texel = (j - 1) * side + i - 1; Pack(tile, texel, sample); if (shape.OceanLevel is { } sea) tile.Shore[texel] = (short)Math.Round(Math.Clamp((sample.Height - sea) / tile.ShoreScale, -1, 1) * 32767);
             }
 
@@ -97,7 +99,7 @@ internal static class TerrainTile
         if (!rooted)
         {
             double coarse = SmallestFeature(radius, id.Depth - 1, side), stride = step * fine * 2;
-            for (int j = 0; j < half; j++) for (int i = 0; i < half; i++) { var d = LodSphereGeometry.FaceDirection(id.Face, u0 + i * stride, v0 + j * stride); double h = ground!.Sample(d, coarse).Height; _parentSolids[j * half + i] = h; _parents[j * half + i] = d * (radius + Math.Max(h, floor)); }
+            for (int j = 0; j < half; j++) for (int i = 0; i < half; i++) { var d = LodSphereGeometry.FaceDirection(id.Face, u0 + i * stride, v0 + j * stride); double h = ground!.Sample(d, coarse).Height; _parentSolids[j * half + i] = h; low = Math.Min(low, h); _parents[j * half + i] = d * (radius + Math.Max(h, floor)); }
         }
         double bound = 0, most = 0;
         for (int j = 0; j < Row; j++)
@@ -120,7 +122,7 @@ internal static class TerrainTile
                 var down = CameraRelative.ToRenderDirection(points[(source / Row * fine + 1) * wide + source % Row * fine + 1].Normalized() * -drop); int at = target * FloatsPerVertex;
                 tile.Vertices[at] += down.X; tile.Vertices[at + 1] += down.Y; tile.Vertices[at + 2] += down.Z;
             }
-        tile.BoundRadius = Math.Sqrt(bound) + Math.Max(drop, most); tile.MaxHeight = top + most; tile.Skirt = drop;
+        tile.BoundRadius = Math.Sqrt(bound) + Math.Max(drop, most); tile.MaxHeight = top + most; tile.Skirt = drop; tile.Lowest = low - Math.Min(EdgeMeters(radius, id.Depth) / (side - 1) * .5, 200);
     }
 
     private static short Snorm(double slope) => (short)Math.Round(Math.Clamp(slope / SteepestSlope, -1, 1) * 32767);

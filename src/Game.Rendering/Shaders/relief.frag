@@ -1,3 +1,4 @@
 in vec2 vTop;
-out vec2 oTop;
-void main() { oTop = vTop; }
+layout(location = 0) out float oTop;
+layout(location = 1) out float oBed;
+void main() { oTop = vTop.x; oBed = vTop.y; }

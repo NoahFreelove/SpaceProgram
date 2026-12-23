@@ -60,7 +60,8 @@ internal static partial class CaptureScenes
     }
 
     [CaptureGroup]
-    private static IEnumerable<CaptureScene> SeaScenes()
+    private static IEnumerable<CaptureScene> SeaScenes() => Weighed(SeaSceneList());
+    private static IEnumerable<CaptureScene> SeaSceneList()
     {
         void Hold(IScreen screen, int _) => ((FlightScreen)screen).FixedTick();
         // Coming down on the sea: world, latitude, height of the sun, height to fall from, turn from the sun, distance, pitch, craft, seconds after the splash. A hopper stays above the water on its engine.

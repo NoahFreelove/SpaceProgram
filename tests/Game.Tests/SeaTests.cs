@@ -32,7 +32,7 @@ public sealed class SeaTests(ITestOutputHelper output)
     {
         string all = ShaderProgram.Load("waves.comp") + ShaderProgram.Load("sea.frag"); double Number(string name) => double.Parse(Regex.Match(all, $@"\b{name} = ([\d.]+)").Groups[1].Value, CultureInfo.InvariantCulture);
         Assert.Equal(SeaSwell.Each, Number("EACH")); Assert.Equal(SeaSwell.Choppy, Number("CHOPPY")); Assert.Equal(SeaSwell.Choppy, Number("STRETCH")); Assert.Equal(SeaSwell.Groups, Number("GROUPS")); Assert.Equal(SeaSwell.Halvings, Number("HALVINGS"));
-        Assert.Equal(SeaSwell.Texels, Number("WAVE_TEXELS")); Assert.Equal(SeaSwell.Seam, Number("SEAM")); Assert.Equal(SceneRenderer.MostHulls, Number("HULLS")); Assert.Equal(SceneRenderer.MostMarks, Number("MARKS")); Assert.Equal(SceneRenderer.PatternLayers - 1, Number("FOAM"));
+        Assert.Equal(SeaSwell.Texels, Number("WAVE_TEXELS")); Assert.Equal(SeaSwell.Texels, Number("TEXELS")); Assert.Equal(SeaSwell.Seam, Number("SEAM")); Assert.Equal(SceneRenderer.MostHulls, Number("HULLS")); Assert.Equal(SceneRenderer.MostMarks, Number("MARKS")); Assert.Equal(SceneRenderer.PatternLayers - 1, Number("FOAM"));
         // Turned, a square meets itself again after as many squares as places are counted by.
         var turn = Regex.Match(all, @"TURN = mat2\((-?\d+)\.0, (-?\d+)\.0, (-?\d+)\.0, (-?\d+)\.0\) / (\d+)\.0"); int[] n = [.. turn.Groups.Values.Skip(1).Select(g => int.Parse(g.Value, CultureInfo.InvariantCulture))];
         Assert.Equal(SeaSwell.Round, n[4]); Assert.Equal(n[4] * n[4], n[0] * n[0] + n[1] * n[1]); Assert.Equal(n[0], n[3]); Assert.Equal(n[1], -n[2]);

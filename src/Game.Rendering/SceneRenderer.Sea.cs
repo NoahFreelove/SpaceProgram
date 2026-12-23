@@ -80,7 +80,7 @@ public sealed partial class SceneRenderer
     private unsafe void PlanSea()
     {
         _seaBlock = default; _sea = null; _seaStands = false; _swellNow = null;
-        if (_host is { Look.Ocean: { } look, IsStar: false } host && Has(LandscapeFeatures.GroundDetail) && host.Altitude - look.LevelMeters < SeaLit && StretchOf(host.Instance.Name).W == 0)
+        if (_host is { Look.Ocean: { } look, IsStar: false } host && Has(LandscapeFeatures.GroundDetail) && host.Altitude - look.LevelMeters < SeaLit && StretchOf(host.Instance.Name).W == 0 && WaterInSight(host, look.LevelMeters))
         {
             var planet = host.Instance; var toBody = planet.Orientation.Conjugate(); Vec3d eye = toBody.Rotate(_view.Camera.WorldPosition - planet.Position); double radius = planet.Radius + look.LevelMeters; _sea = host; _seaFoot = eye.Normalized(); _seaAbove = eye.Length - radius;
             var swell = _swellNow = SwellOf(planet, look); swell.Set(_seaFoot, _view.TimeSeconds, _view.Waves * Math.Clamp((SeaLit - _seaAbove) / 20000, 0, 1), _view.Pace); _seaStand = WavesStand(_seaAbove);
@@ -95,11 +95,15 @@ public sealed partial class SceneRenderer
         fixed (SeaBlock* p = &_seaBlock) _gl.NamedBufferSubData(_seaBuffer, 0, (nuint)sizeof(SeaBlock), p);
         _gl.BindBufferBase(BufferTargetARB.UniformBuffer, 3, _seaBuffer); if (_swellNow is null) return;
         Span<Vector4> waves = stackalloc Vector4[SeaSwell.Groups * SeaSwell.Each]; _swellNow.Write(waves); fixed (Vector4* p = waves) _gl.NamedBufferSubData(_waveBuffer, 0, (nuint)(waves.Length * sizeof(Vector4)), p);
-        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 8, _waveBuffer); _waveShift.BindImage(0); _waveSlope.BindImage(1); _waves.Set("uSides", new Vector4((float)SeaSwell.Period(0), (float)SeaSwell.Period(1), (float)SeaSwell.Period(2), (float)SeaSwell.Period(3)));
-        Dispatch(_waves, 8, SeaSwell.Texels, SeaSwell.Texels, SeaSwell.Groups, SeaSwell.Each * 4); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.TextureUpdateBarrierBit);
-        _waveShift.GenerateMipmaps(); _waveSlope.GenerateMipmaps(); float reads = WaveReads(_quality); if (reads != _waveReads) _waveSlope.SetAnisotropy(_waveReads = reads);
+        _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 8, _waveBuffer); _waves.Set("uSides", new Vector4((float)SeaSwell.Period(0), (float)SeaSwell.Period(1), (float)SeaSwell.Period(2), (float)SeaSwell.Period(3)));
+        // Every smaller copy is worked out like the first. Having the driver scale them down, layer by layer, took three times as long as all of this.
+        for (int level = 0; level < SeaSwell.Halvings; level++) { int size = SeaSwell.Texels >> level; _waveShift.BindImage(0, level); _waveSlope.BindImage(1, level); _waves.Set("uBroad", (float)(1 << level)); Dispatch(_waves, 8, size, size, SeaSwell.Groups, SeaSwell.Each * 4, SeaSwell.Groups); }
+        _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit);
+        float reads = WaveReads(_quality); if (reads != _waveReads) _waveSlope.SetAnisotropy(_waveReads = reads);
     }
     private float _waveReads;
+    /// <summary>Whether any of the ground that is drawn may lie below the sea.</summary>
+    private bool WaterInSight(BodyFrame body, double level) { foreach (var tile in _surfaces[body.Instance.Name].Visible) if (tile.Lowest < level) return true; return false; }
     /// <summary>Most places along a pixel's strip of water that are read. More would keep only those waves that run across the view, and weave the glitter into a cloth.</summary>
     private static float WaveReads(RenderQuality quality) => quality switch { RenderQuality.High => 4, RenderQuality.Medium => 3, _ => 2 };
     private void Nearest<T>(List<T> things, Func<T, Vec3d> where, int most)
@@ -124,7 +128,7 @@ public sealed partial class SceneRenderer
         var program = For(_seaSurface ??= ShaderProgram.Graphics(_gl, "sea.vert", "sea.frag"), host); BindBody(host); BindLighting(); _groundNoise.Bind(2); _patterns.Bind(3); behind.Color!.Bind(28); _depthCopy!.Depth!.Bind(29); SetLook(program, host.Look, host.Resources, host.Shape); SetSea(program, host);
         program.Set("uGrid", new Vector4(SeaRings, SeaSpokes, SeaBatch, (float)above)); program.Set("uRings", new Vector3((float)start, (float)growth, (float)_seaStand)); program.Set("uFootEast", CameraRelative.ToRenderDirection(east)); program.Set("uFootNorth", CameraRelative.ToRenderDirection(north)); program.Set("uFootUp", CameraRelative.ToRenderDirection(_seaFoot));
         ResetState(); _gl.Disable(EnableCap.CullFace); _scene.Bind(); program.Use(); _gl.BindVertexArray(_seaVao);   // far waves are seen from the side, and a hole where one turns away would show the bed
-        Span<Vector4> planes = stackalloc Vector4[4]; FrustumPlanes(planet.Orientation, planes); const int batches = SeaSpokes / SeaBatch; int perDraw = Math.Max(1, MostTrianglesAtOnce / (SeaRings * SeaBatch * 2));
+        Span<Vector4> planes = stackalloc Vector4[4]; FrustumPlanes(planet.Orientation, planes); const int batches = SeaSpokes / SeaBatch; const int perDraw = 3;   // a third of a usual view, so that no single draw fills the picture
         for (int i = 0; i < batches;)
         {
             if (!SeaBatchSeen(i, planes, east, north, above, Math.Min(reach, radius))) { i++; continue; }

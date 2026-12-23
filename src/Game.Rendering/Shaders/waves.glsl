@@ -3,6 +3,7 @@
 #include "seablock.glsl"
 layout(binding = 26) uniform sampler2DArray uWaveShift;   // to the east, to the north, up
 layout(binding = 27) uniform sampler2DArray uWaveSlope;   // slope to the east and north, how far the water is stretched there
+layout(binding = 30) uniform sampler2DArray uReliefBed;   // height of the solid ground, laid out like the heights that throw shadows
 uniform vec4 uWater;     // mean wind m/s, foam, metres one can see into it, 1 where the waves above belong to this body
 uniform float uReads;    // places along a pixel's strip of water that are read
 
@@ -69,6 +70,6 @@ float shoal(float depth) { return 1.0 - exp(-max(0.0, depth) / (1.2 + 0.9 * uSea
 // Metres of water below a place, from the maps that the relief of the land is kept in. Needs relief.glsl.
 float seaDepth(vec3 rel, float level) {
     vec2 p = vec2(dot(uReliefU.xyz, rel) + uReliefU.w, dot(uReliefV.xyz, rel) + uReliefV.w);
-    for (int i = 0; i < min(uReliefInfo.x, MAX_RELIEF); i++) { vec4 at = uReliefLevel[i]; vec2 off = (p - at.xy) * at.z; if (max(abs(off.x), abs(off.y)) > 0.49) continue; float solid = textureLod(uReliefHeight, vec3(off + 0.5, at.w), 0.0).g; return solid < -1e8 ? 300.0 : level - solid; }
+    for (int i = 0; i < min(uReliefInfo.x, MAX_RELIEF); i++) { vec4 at = uReliefLevel[i]; vec2 off = (p - at.xy) * at.z; if (max(abs(off.x), abs(off.y)) > 0.49) continue; float solid = textureLod(uReliefBed, vec3(off + 0.5, at.w), 0.0).r; return solid < -1e8 ? 300.0 : level - solid; }
     return 300.0;
 }
