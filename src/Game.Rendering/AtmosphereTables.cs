@@ -62,10 +62,12 @@ internal sealed class AtmosphereTables
 
     private readonly double _horizon;
 
-    internal AtmosphereTables(AtmosphereMedium medium)
+    /// <param name="threads">How many to share the work, or -1 for all there are.</param>
+    internal AtmosphereTables(AtmosphereMedium medium, int threads = -1)
     {
+        var share = new ParallelOptions { MaxDegreeOfParallelism = threads };
         Medium = medium; _horizon = Math.Sqrt(medium.TopRadius * medium.TopRadius - medium.GroundRadius * medium.GroundRadius);
-        Parallel.For(0, TransmittanceHeight, y =>
+        Parallel.For(0, TransmittanceHeight, share, y =>
         {
             for (int x = 0; x < TransmittanceWidth; x++)
             {
@@ -74,7 +76,7 @@ internal sealed class AtmosphereTables
                 for (int c = 0; c < 3; c++) Transmittance[(y * TransmittanceWidth + x) * 3 + c] = (float)t[c];
             }
         });
-        Parallel.For(0, MultiSize, y =>
+        Parallel.For(0, MultiSize, share, y =>
         {
             double r = medium.GroundRadius + Math.Clamp((double)y / (MultiSize - 1), 1e-4, 1 - 1e-4) * (medium.TopRadius - medium.GroundRadius);
             for (int x = 0; x < MultiSize; x++)
@@ -83,7 +85,7 @@ internal sealed class AtmosphereTables
                 for (int c = 0; c < 3; c++) MultiScatter[(y * MultiSize + x) * 3 + c] = (float)psi[c];
             }
         });
-        Parallel.For(0, IrradianceWidth, x =>
+        Parallel.For(0, IrradianceWidth, share, x =>
         {
             var e = SkyIrradiance(2.0 * x / (IrradianceWidth - 1) - 1);
             for (int c = 0; c < 3; c++) Irradiance[x * 3 + c] = (float)e[c];

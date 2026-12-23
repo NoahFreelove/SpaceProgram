@@ -75,9 +75,11 @@ with two Lambert arcs, on another thread, once per course.
 Every world of every system can be started from: in orbit, coming down, on the ground, or on a pad. Stars and gas giants offer an orbit
 only. `StartChoice` is the screen without the drawing, `StartPlan` settles the choice, and `FlightSession.Begin` flies it. What is
 offered follows from the world itself, so a mod's world needs nothing extra. On worlds without a launch site a small pad
-comes in crates. The radio is
-heard at the home world and at the world the flight began on, whichever is nearer. Steering needs no radio, only a crew or a
-charged battery. Unusual events are off unless chosen.
+comes in crates. The radio is heard at the home world and at the world the flight began on, whichever is nearer. Steering needs
+no radio, only a crew or a charged battery. Unusual events are off unless chosen.
+
+Whether a craft can reach orbit from a world with air is not a formula but a climb, flown on paper beside the picture (`Climb`). The marks
+on the instruments lead into orbit from every world with ground, and through thick air they give the same advice as the start screen.
 
 ## Where it stands
 

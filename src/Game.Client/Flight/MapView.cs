@@ -53,7 +53,7 @@ internal sealed partial class MapView(GameServices services)
     internal bool OnHandle { get; private set; }
     internal void Notch(int by) => _notch = by;
     private int _notch;
-    internal void Scroll(float notches) => _goal = Math.Clamp((_goal > 0 ? _goal : Camera.Distance) * Math.Pow(1.25, -notches), 500, 1e13);
+    internal void Scroll(float notches) { double from = _goal > 0 ? _goal : Camera.Distance; _goal = Math.Clamp(from * Math.Pow(Notch(notches > 0 ? from * .999 : from * 1.001), -notches), 500, Furthest); }
     internal void Turn(IMouse mouse, bool allowed) => Camera.Update(mouse, allowed, services.Settings);
 
     private static Vec3d? Locate(FlightSession session, string name, double time) => session.System.Bodies.FirstOrDefault(b => b.Name == name)?.AbsolutePosition(time) ?? session.Controller.Vessels.FirstOrDefault(v => v.Name == name)?.AbsolutePosition(time);
@@ -87,12 +87,13 @@ internal sealed partial class MapView(GameServices services)
     {
         _time += frameSeconds; double now = session.Clock.CurrentSeconds; var size = ImGui.GetIO().DisplaySize; var view = new MapProjection(Camera.State, size); var canvas = Canvas.Background; _marks.Clear(); _taken.Clear(); _solids.Clear();
         Refresh(session); _node = Math.Min(_node, session.Plan.Nodes.Count - 1);
+        bool beyond = Camera.Distance > Beyond;
         foreach (var body in session.System.Bodies) { var c = view.ToCamera(body.AbsolutePosition(now)); if (c.Z > 0 && view.Extent(body.Radius, c.Z) > 1.5f) _solids.Add((c, body.Radius)); }
 
-        foreach (var body in session.System.Bodies) if (body is { Orbit: { } orbit, Parent: { } parent }) DrawBodyOrbit(canvas, view, session, body, orbit, parent, now);
-        foreach (var craft in session.Crafts) if (!craft.IsDebris && craft != session.Active && session.VesselOf(craft) is { Mode: VesselMode.Rails } other) DrawLine(canvas, view, new(other.Orbit), other.Parent.AbsolutePosition(now), other.Orbit, now, Theme.Dim with { W = .6f }, 1.2f, 2 * Math.PI, false);
-        DrawTrajectory(canvas, view, session, now); DrawApproach(canvas, view, session, now);
-        DrawObjects(canvas, view, session, now); DrawStrayMarks(canvas, view, session, now);
+        if (!beyond) foreach (var body in session.System.Bodies) if (body is { Orbit: { } orbit, Parent: { } parent }) DrawBodyOrbit(canvas, view, session, body, orbit, parent, now);
+        if (!beyond) foreach (var craft in session.Crafts) if (!craft.IsDebris && craft != session.Active && session.VesselOf(craft) is { Mode: VesselMode.Rails } other) DrawLine(canvas, view, new(other.Orbit), other.Parent.AbsolutePosition(now), other.Orbit, now, Theme.Dim with { W = .6f }, 1.2f, 2 * Math.PI, false);
+        if (beyond) DrawHeavens(canvas, view, session);
+        else { DrawTrajectory(canvas, view, session, now); DrawApproach(canvas, view, session, now); DrawObjects(canvas, view, session, now); DrawStrayMarks(canvas, view, session, now); }
 
         bool free = !ImGui.IsWindowHovered(ImGuiHoveredFlags.AnyWindow) && !ImGui.IsAnyItemActive() && !ImGui.IsMouseDown(ImGuiMouseButton.Right); bool busy = SteerBurns(view, session, now, hud.Covered); PlaceTags(canvas);
         Interact(canvas, view, session, now, free && !busy); DrawCard(session, hud, now); hud.MapStackTop = null; if (_node >= 0) DrawNodeEditor(session, hud); else DrawTargetPanel(session, hud, now); DrawTrip(session, hud, now); DrawHeader(session, size);

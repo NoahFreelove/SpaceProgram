@@ -7,6 +7,7 @@ using System.Text.Json.Nodes;
 using Engine.Core;
 using Engine.Sim;
 using Game.Core.Content;
+using Game.Core.World;
 
 namespace Game.Core.Flight;
 
@@ -33,7 +34,8 @@ public static class Geography
 }
 
 /// <summary>A star system from the <c>systems</c> category: an engine body tree plus launch sites.</summary>
-public sealed record WorldDefinition(string Id, string Name, JsonObject Root, LaunchSite[] LaunchSites, string Description = "")
+/// <param name="Place">Where it is among the stars, which decides what its night looks like; null for the sky that <c>sol</c> has.</param>
+public sealed record WorldDefinition(string Id, string Name, JsonObject Root, LaunchSite[] LaunchSites, string Description = "", SkyPlace? Place = null)
 {
     public StarSystem Build() => StarSystem.LoadFromJson(Root.ToJsonString());
     public LaunchSite Site(string? id = null) => id is null ? LaunchSites[0]

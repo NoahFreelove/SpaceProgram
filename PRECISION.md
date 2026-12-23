@@ -3688,6 +3688,12 @@ were above that, so one probe on a solar orbit took four million position solves
 - **Up.** Straight to 500 m, then 90 - 87 sqrt(h / 0.64 of the air's depth) degrees, never flatter than 3, within 1,500 Pa / q (at most 20 degrees) of the wind above 3 kPa.
   Above 35 % of the air up to 32 degrees are added while the highest point is less than 45 s away. Engine off at 1.15 of the air's depth; on again
   0.55 of the burn before the top, with up to 0.35 of nose down while the far side climbs past 1.2; off at 1.5 km above the air.
+- **Up through thick air** (denser at the datum than Terra's; 2026-12-23). The rule above broke or stranded every craft that was tried on Veil and Murk. There the turn starts at half the height at which the
+  air is as thin as Terra's plus 2.4 scale heights and ends at 0.95 of the air's depth, and the throttle holds the dynamic pressure under 1,800 Pa per m/s² of gravity, or less for
+  slender craft. By the marks alone 19 of the 20 ready-made craft that can leave these two worlds do; Charabanc on Veil has 30 m/s to spare at best and does not.
+- **Up, no air** (2026-12-23). "High enough" is 0.8 of the lowest comfortable orbit. Straight up to 100 m or until the climbing speed is reached, which is 0.15 to 0.5 of the orbital speed,
+  more on small worlds because their hills are high for their size. Then the nose leans so far that thrust carries what weight the speed does not, with 8 s to correct the climb. The throttle
+  makes the burn last 25 s at least. Engine off at 1.15, and round at the top as above. Three craft on ten worlds, 25 to 1,140 m/s of orbital speed: 1.15 to 1.55 times that speed spent.
 - **Down, no air.** Against the motion over the ground, from the moment `BrakingBurn` gives; from 100 m, or once slower than 8 m/s, down at 1.2 m/s + 0.1 per metre, with
   the sideways slide taken off over 6 s. Four times the two seconds a heavy lander takes to turn: at 4 s it swung past upright and landed at 7 to 10 m/s.
 - **Braking prediction, corrected.** Its step was a sixtieth of the burn throughout. For a weak engine gravity gained more than the 1.5 m/s that count as stopped in one such step,
@@ -3794,3 +3800,33 @@ the settled start (spot, height, pad), not the wish, so a later change of these 
   fall and 3 kPa of dynamic pressure. The estimate steps 0.1 s with explicit Euler; it only chooses a start, the flight is integrated as ever.
 - **Time of day.** The clock starts at the tick at which the sun is high enough, found in 288 steps of a solar day. Time is still
   epoch plus ticks: nothing is added up. Worlds that do not turn start at zero.
+- **Reaching orbit through air.** `Climb` flies the craft up on paper: two dimensions in the plane of the orbit, 0.25 s steps (1 s while coasting),
+  with thrust and mass by stage, the flight's drag, lift and heating formulas, and the turning ground. The nose is one angle that the stick pulls one way and
+  the air the other. Its own inertia is left out, so a craft that tumbles after staging is a matter of up to 500 m/s; everything else agrees within 250. It tries 36 ways
+  up, 48 where the ground air is denser than Terra's, and keeps the best. Against the tests' pilot (`ClimbTests`) the answer is the same for all 21 ready-made craft on Veil and on Murk, and
+  for four each on Terra and Rust. Rejected craft were also flown by that pilot along 36 to 48 other ways each, and none got there. Known miss: Firefly on Rust, 288 m/s to
+  spare on paper, never settles in flight; below 300 m/s the screen says "only just". It takes 0.1 to 1 s, on another thread, and changes no flight.
+  The formula it replaces said 4,200 m/s for Veil and 2,850 for Murk and passed nearly everything. Worlds without air keep the formula.
+
+## §89 — Suns and galaxies by distance (2026-12-23)
+
+Light only: nothing here is read by the simulation, and every length stays a double until the one conversion.
+
+- **A sun is one drawing at every distance.** `StarAt` turns its angle, the size of a pixel and its temperature into a drawn size, a brightness and a share of
+  "close". The drawn radius never falls below 1.4 pixels; below that the brightness falls instead, with the power 1.24 of the distance and not 2, or no sun
+  could be found on the map. Surface detail comes in with the size of its features in pixels. Neighbouring frames 1.26 times apart were compared from 1.2 to 30,000 radii for the
+  Sun and from 1.3 to 6,000 for Pilot Light: no step. `StarLooksTests` holds the curve to that for seven temperatures. The Sun seen from
+  Terra has the size and brightness it had before (0.0173 rad, 150).
+- **The light on worlds does not pass through this.** It comes from `luminosity` and distance as before, so exposure on the ground is unchanged.
+- **Galaxies are in light years**, relative to the system one is in. Eye and middle are subtracted in doubles and divided by the galaxy's radius before
+  they become floats, so what the shader sees is of order 1. A light year is 9.46e15 m, where doubles are 2 m apart; that is why no body is ever placed by it.
+- **The camera of a map that is pulled out stops at 1e15 m.** Squares of larger lengths approach what a float can hold (3.4e38). Beyond, the suns shrink by the same
+  factor as the distance would grow, which is the same picture, and the way that is left goes to the galaxies as light years (`SceneView.Pulled`).
+  Orbits, craft and paths are not drawn beyond 3e13 m, where the largest system there is would be a few pixels.
+- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 1.45 times apart from
+  5e16 to 4e20 m: within 12 % while one gives way to the other, up to 30 % brighter a frame on the way out of the disc, where the bright middle comes into view, and falling with the
+  area of the galaxy once all of it is in the picture. The curve has no step.
+- **`sol` keeps its sky.** Its painted galaxy and its 16,000 stars are the same numbers as before, in the same order (`TheNightOverTerraIsTheOneItAlwaysWas`); the Kitchen is one star more.
+  `SkyPlace.Usual` is chosen so that the middle of the Milky Way lies where that painting has it.
+- **Cost.** GPU per frame at the median, before and after, back to back at full speed: launch 4.03 and 4.03 ms, luna-low 1.75 and 1.74, terra-low 4.11 and 4.13. The map among the galaxies 1.1, at the
+  95th of a hundred 3.0; close to a sun 0.5.

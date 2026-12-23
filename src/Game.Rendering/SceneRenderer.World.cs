@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
 using Engine.Core;
 using Silk.NET.OpenGL;
 
@@ -24,9 +26,7 @@ public sealed partial class SceneRenderer
     private readonly List<BodyFrame> _order = [];
     private ShaderProgram? _planetPlain;
     private ShaderProgram _planet = null!, _planetLow = null!, _giant = null!, _air = null!, _sky = null!, _star = null!, _sun = null!, _cloud = null!, _cloudFilter = null!, _cloudBlend = null!, _ring = null!, _point = null!, _weather = null!;
-    private GpuTexture _groundNoise = null!, _craterNoise = null!, _cloudNoise = null!, _patterns = null!, _galaxy = null!, _blackTable = null!, _blackCube = null!;
-    private uint _starVao, _starBuffer;
-    private int _starCount;
+    private GpuTexture _groundNoise = null!, _craterNoise = null!, _cloudNoise = null!, _patterns = null!, _blackTable = null!, _blackCube = null!;
 
     private unsafe void CreateWorldResources()
     {
@@ -34,14 +34,8 @@ public sealed partial class SceneRenderer
         _star = ShaderProgram.Graphics(_gl, "star.vert", "star.frag"); _sun = ShaderProgram.Graphics(_gl, "sun.vert", "sun.frag"); _cloud = ShaderProgram.Fullscreen(_gl, "clouds.frag"); _cloudFilter = ShaderProgram.Fullscreen(_gl, "cloudfilter.frag"); _cloudBlend = ShaderProgram.Fullscreen(_gl, "cloudblend.frag");
         _ring = ShaderProgram.Graphics(_gl, "ring.vert", "ring.frag"); _point = ShaderProgram.Graphics(_gl, "point.vert", "point.frag"); _weather = ShaderProgram.Compute(_gl, "weather.comp");
         _groundNoise = NoiseVolume(0, SizedInternalFormat.Rgba16f); _craterNoise = NoiseVolume(1, SizedInternalFormat.Rgba16f); _cloudNoise = NoiseVolume(2, SizedInternalFormat.Rgba8); _patterns = GroundPatterns();
-        const int galaxy = 1024; _galaxy = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.R11fG11fB10f, galaxy, galaxy, levels: 6);
-        using (var program = ShaderProgram.Compute(_gl, "galaxy.comp")) { _galaxy.BindImage(0); Dispatch(program, 16, galaxy, galaxy, 6, GalaxyWork); }
-        _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); _galaxy.GenerateMipmaps();
+        _skyNow = _usualSky = PaintUsualSky();
         _blackTable = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 1, 1).Upload([0, 0, 0]); _blackCube = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, 1, 1); unsafe { _gl.ClearTexImage(_blackCube.Handle, 0, PixelFormat.Rgba, PixelType.UnsignedByte, null); }
-        var stars = StarCatalog.Create(20261222, 16000); _starCount = stars.Length / StarCatalog.FloatsPerStar; _gl.CreateBuffers(1, out _starBuffer); _gl.CreateVertexArrays(1, out _starVao);
-        fixed (float* p = stars) _gl.NamedBufferStorage(_starBuffer, (nuint)(stars.Length * sizeof(float)), p, BufferStorageMask.None);
-        _gl.VertexArrayVertexBuffer(_starVao, 0, _starBuffer, 0, StarCatalog.FloatsPerStar * sizeof(float));
-        for (uint a = 0; a < 2; a++) { _gl.EnableVertexArrayAttrib(_starVao, a); _gl.VertexArrayAttribFormat(_starVao, a, a == 0 ? 4 : 3, VertexAttribType.Float, false, a * 4 * sizeof(float)); _gl.VertexArrayAttribBinding(_starVao, a, 0); }
     }
 
     private GpuTexture NoiseVolume(int mode, SizedInternalFormat format)
@@ -62,13 +56,29 @@ public sealed partial class SceneRenderer
         return patterns;
     }
 
+    private readonly Dictionary<PlanetAppearance, (double Radius, Task<AtmosphereTables> Work)> _prepared = new(ReferenceEqualityComparer.Instance); private Task _preparing = Task.CompletedTask;
+
+    /// <summary>Works out ahead of time, on a few other threads, how light goes through the air of a world. The first picture of it would have to wait for that.</summary>
+    /// <returns>Whether that is done, or there is nothing to do.</returns>
+    public bool Prepare(PlanetAppearance look, double radius)
+    {
+        ArgumentNullException.ThrowIfNull(look); if (look.Atmosphere is not { } air || WaitForTerrain) return true;
+        if (!_prepared.TryGetValue(look, out var known) || known.Radius != radius)
+        {
+            // One world after the other, and most of the machine left to the picture.
+            var work = _preparing.ContinueWith(_ => TablesFor(look, air, radius, Math.Max(1, Environment.ProcessorCount / 4)), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default); _preparing = work; _prepared[look] = known = (radius, work);
+        }
+        return known.Work.IsCompleted;
+    }
+    private static AtmosphereTables TablesFor(PlanetAppearance look, AtmosphereAppearance air, double radius, int threads = -1) { var mean = MeanColor(look, 1e9); return new(AtmosphereMedium.From(air, radius, (mean.X + mean.Y + mean.Z) / 3), threads); }
+
     private PlanetResources ResourcesFor(in PlanetInstance planet)
     {
         if (_resources.TryGetValue(planet.Name, out var known)) { if (ReferenceEquals(known.Look, planet.Appearance) && known.Radius == planet.Radius) return known; known.Dispose(); }
         var look = planet.Appearance; int seed = StableHash(planet.Name); var made = new PlanetResources { Look = look, Radius = planet.Radius, Seed = new((seed & 1023) / 1024f, (seed >> 10 & 1023) / 1024f, (seed >> 20 & 1023) / 1024f) };
         if (look.Atmosphere is { } air)
         {
-            var mean = MeanColor(look, 1e9); var tables = made.Tables = new(AtmosphereMedium.From(air, planet.Radius, (mean.X + mean.Y + mean.Z) / 3));
+            var tables = made.Tables = _prepared.TryGetValue(look, out var ahead) && ahead.Radius == planet.Radius && ahead.Work.IsCompletedSuccessfully ? ahead.Work.Result : TablesFor(look, air, planet.Radius);
             made.Transmittance = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb32f, AtmosphereTables.TransmittanceWidth, AtmosphereTables.TransmittanceHeight).Upload(tables.Transmittance);
             made.MultiScatter = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb32f, AtmosphereTables.MultiSize, AtmosphereTables.MultiSize).Upload(tables.MultiScatter);
             made.Irradiance = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb32f, AtmosphereTables.IrradianceWidth, 1).Upload(tables.Irradiance);
@@ -126,8 +136,10 @@ public sealed partial class SceneRenderer
         {
             Vec3d up = (_view.Camera.WorldPosition - host.Instance.Position).Normalized(); sky = tables.ZenithLuminance(host.Altitude / 1000, Vec3d.Dot(up, host.Sun.Way)); if (host.Twin) sky += tables.ZenithLuminance(host.Altitude / 1000, Vec3d.Dot(up, host.Sun2.Way)) * host.Sun2.Strength / host.Sun.Strength;
         }
-        _skyGlare = sky; _galaxy.Bind(1); _sky.Set("uGain", (float)(GalaxyGain * Math.Exp(-sky * 900))); DrawFullscreen(_sky, _scene, 2);
-        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); var stars = For(_star, _host); stars.Set("uGain", StarGain); stars.Set("uPixelScale", _scene.Height / 1080f); stars.Use(); _gl.BindVertexArray(_starVao); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount); _drawCalls++;
+        _skyGlare = sky; double pulled = _view.Sky is null ? 0 : PulledOut(_view.Pulled.Length); _skyNow.Galaxy.Bind(1); _sky.Set("uGain", (float)(GalaxyGain * Math.Exp(-sky * 900) * (1 - pulled))); DrawFullscreen(_sky, _scene, 2);
+        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); var stars = For(_star, _host); stars.Set("uGain", (float)(StarGain * (1 - pulled))); stars.Set("uPixelScale", _scene.Height / 1080f); stars.Use(); _gl.BindVertexArray(_skyNow.Stars);
+        for (int first = 0; pulled < 1 && first < _skyNow.Count; first += StarsAtOnce) { _gl.DrawArrays(PrimitiveType.Points, first, (uint)Math.Min(StarsAtOnce, _skyNow.Count - first)); _drawCalls++; }
+        if (pulled > 0) DrawGalaxies(_view.Sky!, _view.Sky!.Place + _view.Pulled, pulled);
 
         // Bodies too small to resolve keep shining as points, brighter than physics so the player can find them.
         foreach (var body in _bodies)
@@ -142,16 +154,6 @@ public sealed partial class SceneRenderer
         foreach (var body in _bodies) if (body.IsStar) { DrawStar(body.Instance.Position, body.Instance.Radius, body.Look); drawn |= (body.Instance.Position - _view.SunPosition).Length < Math.Max(1, _view.SunRadius); }
         if (!drawn && _view.SunRadius > 0) DrawStar(_view.SunPosition, _view.SunRadius, null);
         ResetState();
-    }
-
-    private void DrawStar(in Vec3d position, double radius, PlanetAppearance? look)
-    {
-        Vec3d to = position - _view.Camera.WorldPosition; double distance = to.Length; if (distance <= radius * 1.0001) return;
-        float angle = (float)Math.Asin(radius / distance), extent = Math.Min(9, 1.35f / angle); var glow = Color(look?.Glow ?? [1, .96f, .90f]); float peak = Math.Max(glow.X, Math.Max(glow.Y, glow.Z)); if (peak > 0) glow /= peak; else glow = Vector3.One;
-        // Up close the disc fills the view, so it is shown as bright as a surface can usefully be.
-        float disc = (float)(SunDisc * Math.Clamp(Math.Pow(.05 / angle, 2), .012, 1)); float near = _frame.Forward.W;
-        _sun.Set("uStar", new Vector4(CameraRelative.ToRenderDirection(to / distance), angle)); _sun.Set("uExtent", extent); _sun.Set("uTint", glow); _sun.Set("uDisc", disc); _sun.Set("uStarDepth", (float)(near / distance)); _sun.Set("uSpin", (float)(_view.TimeSeconds * 2.6e-6 % (2 * Math.PI)));
-        _sun.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4); _drawCalls++;
     }
 
     /// <summary>Rings, air and clouds of every body, farthest body first.</summary>
@@ -205,7 +207,7 @@ public sealed partial class SceneRenderer
     {
         foreach (var r in _resources.Values) r.Dispose();
         _planetPlain?.Dispose(); foreach (var p in new[] { _planet, _planetLow, _giant, _air, _sky, _star, _sun, _cloud, _cloudFilter, _cloudBlend, _ring, _point, _weather }) p.Dispose();
-        foreach (var t in new[] { _groundNoise, _craterNoise, _cloudNoise, _patterns, _galaxy, _blackTable, _blackCube }) t.Dispose();
-        _gl.DeleteBuffer(_starBuffer); _gl.DeleteVertexArray(_starVao);
+        foreach (var t in new[] { _groundNoise, _craterNoise, _cloudNoise, _patterns, _blackTable, _blackCube }) t.Dispose();
+        Discard(_ownSky); Discard(_usualSky); _wheel?.Dispose();
     }
 }

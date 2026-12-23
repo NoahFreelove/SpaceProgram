@@ -849,6 +849,7 @@ sun farther out: then one of the two is a `barycentre` again.
   three to four times as far away as the two are apart. Closer in, a real one would be thrown out, and `--check-content` warns.
 - Keep everything within 8.8e12 m of the root. Beyond that a craft trembles on the screen, and there is a warning. Two suns 4e11 m apart are one or two
   minutes of flight at the highest warp, and the map plans the way from one to the other. It gets long quickly: three times as far takes five times as long.
+- What the night sky looks like is up to [`place`](#galaxies), and what kind of sun it is up to [`star`](#planets).
 - Events that change masses or move worlds cannot happen in a system with a pair.
 - A world that turns once in exactly the time of its orbit always shows its sun the same face. Give `rotation.period` the full number of digits:
   `2π √(a³ / mu)`, with the `mu` of what it goes round.
@@ -881,6 +882,7 @@ How a body looks. The `id` is the body's name in lower case, with a hyphen for e
 | `boulders`, `stones` | How many loose stones there are, 0 to 10 with 1 usual, and what they are like, see below |
 | `gloss` | 0 to 1: sheen of ice, glass or wet sand |
 | `bands`, `storms` | Gas giants |
+| `star` | What kind of sun it is, see below |
 
 ```json
 // planets/penny.json
@@ -917,6 +919,66 @@ Each entry of `ground` is one relief, drawn by shading, and later entries lie ov
 
 Bodies and air here are only for the eye. What a craft feels comes from `systems`. That includes
 `ground` and `stones`: a craft stands on the terrain itself, and goes through a boulder.
+
+`star` is for bodies of the kind `Star`. From far away only the temperature shows, as the colour of a point; the rest comes in as one gets near.
+
+| Property | Meaning |
+| --- | --- |
+| `temperature` | Kelvin, 1,700 to 1,000,000; the Sun is 5800. It decides the colour of the surface, of the point in the sky and of the light on every world |
+| `spots` | 0 to 1: none, or large dark ones in groups |
+| `grain` | 0.1 to 10: size of the bubbling cells against the Sun's. Small dense stars have fine ones, giants coarse ones |
+| `prominences` | 0 to 1: arches of fire at the edge |
+| `corona` | 0 to 5: the pale glow round it |
+
+```json
+// planets/lamp.json
+{ "id": "lamp", "kind": "Star", "star": { "temperature": 3100, "spots": 1, "grain": 1.6, "prominences": 0.9, "corona": 0.7 } }
+```
+
+| Kind | `temperature` | `spots` | `grain` | Radius | `luminosity` |
+| --- | --- | --- | --- | --- | --- |
+| Red dwarf | 3100 | 1 | 1.6 | 1e8 m | 0.02 to 0.1 |
+| Orange | 4500 | 0.6 | 2.6 | 2e8 m | 0.3 |
+| Like the Sun | 5800 | 0.4 | 1 | 2.6e8 m | 1 |
+| Blue and large | 11000 or more | 0 | 1 | 5e8 m and up | 50 and up |
+| White dwarf | 12000 | 0 | 0.1 | 4e6 m | 0.001 |
+
+How brightly a sun shines is `luminosity` in `systems`; the look does not change that.
+
+### `galaxies`
+
+What fills the night sky. A galaxy is only light: nothing flies there and nothing pulls. The game ships `milky-way`, `catherine-wheel` and `thumbprint`.
+Lengths are in light years and directions are those of the systems, Y being north. At most 24 are drawn, the largest in the sky first.
+
+| Property | Meaning |
+| --- | --- |
+| `kind` | `spiral` or `elliptical` |
+| `radius` | From the middle to the end of the disc, 100 to 1,000,000 |
+| `position` | `[x, y, z]` of its middle; the Milky Way is at 0. Up to 1e8 |
+| `pole` | `[x, y, z]`: the direction its disc turns about |
+| `arms`, `winding` | 1 to 8 arms, and their angle in degrees, 4 to 60; small is tightly wound |
+| `bar`, `bulge` | Bar and bright middle, 0 to 0.6 of the radius |
+| `dust` | Dark lanes, 0 to 4; 1 is like the Milky Way |
+| `thickness` | Of the disc, 0.003 to 0.1 of the radius |
+| `flatness` | Height of the middle, or of all of an elliptical one, against its width, 0.15 to 1 |
+| `young`, `old` | Colour of the arms and of the middle, linear RGB |
+| `brightness` | 0 to 5, 1 being usual |
+
+```json
+// galaxies/teacup.json
+{ "id": "teacup", "name": "The Teacup", "kind": "spiral", "radius": 30000, "position": [500000, 120000, 0], "pole": [0.2, 0.9, 0.4], "arms": 3, "winding": 20 }
+```
+
+A system says where it is with `place`, beside its `root`:
+
+```json
+"place": { "galaxy": "teacup", "radius": 24000, "angle": 40, "height": 9000 }
+```
+
+`radius` is the distance from the middle of the galaxy, `angle` the direction in degrees, `height` the distance above the disc. The night sky follows
+from that: crowded near the middle, a band inside the disc, the whole wheel from above its rim. Systems within 3,000 light years of each other are stars
+in each other's sky, with their true colour and brightness. Without a `place` a system is where `sol` is and has the same sky. On the map, pull out
+beyond the last orbit to see it all from outside.
 
 ### `bodies`
 

@@ -43,6 +43,8 @@ internal sealed class MainMenuScreen : IScreen
         Aim(alpha);
         // The craft sits right of centre, clear of the menu.
         _camera.Focus -= _camera.Orientation.Rotate(Vec3d.UnitX) * (_camera.Distance * .38); _view.Draw(_scene, _camera, alpha, false); _view.Finish();
+        // Once the menu stands, there is time for what the list of worlds will want.
+        if (_time > 1.5) Start.WorldPictures.For(_services).ThinkAhead();
     }
 
     public void DrawUi(double frameSeconds)

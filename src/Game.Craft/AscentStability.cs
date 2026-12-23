@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 
 namespace Game.Craft;
 
@@ -55,18 +54,7 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
     public static AscentStability? Of(CraftAssembly craft, double gravity = 9.80665, AscentAir? over = null)
     {
         var sky = over ?? AscentAir.Terra; double space = sky.Top * 8 / 7;
-        int parts = craft.Blueprint.Parts.Count;
-        var stages = craft.Blueprint.Stages;
-        var dry = new double[parts];
-        for (int i = 0; i < parts; i++) dry[i] = PartRules.LoadedMass(craft.DefinitionAt(i));
-        var state = craft.CreateInitialState();
-        var fuel = state.Tanks.Select(t => t.MassKg).ToArray();
-        var lit = state.Engines.Select(e => e.Armed).ToArray();
-        bool[] gone = new bool[parts], open = new bool[parts];
-        var masses = new double[parts];
-        var flows = new double[fuel.Length];
-        var aero = new AeroGeometry(craft);
-        int stage = -1;
+        int parts = craft.Blueprint.Parts.Count; var paper = new PaperCraft(craft);
         double height = 0, along = 0, rise = 0, worst = 90, margin = 0, pressureAtWorst = 0; int stageAtWorst = -1;
         bool thick = false;
 
@@ -77,37 +65,31 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
             if (thick && q < ThinAir) break;
             thick |= q >= ThinAir;
 
-            Vent();
-            while (!Burning() && stage + 1 < stages.Count) Fire();
-            if (!Burning()) { if (step == 0) return null; break; }
+            while (!paper.Burning() && paper.HasMoreStages) paper.Fire();
+            if (!paper.Burning()) { if (step == 0) return null; break; }
 
-            Array.Clear(masses);
-            for (int i = 0; i < parts; i++) if (!gone[i]) masses[i] = dry[i];
-            for (int t = 0; t < fuel.Length; t++) if (!gone[craft.TankParts[t]]) masses[craft.TankParts[t]] += fuel[t];
-            var body = craft.ComputeMass(masses);
+            var aero = paper.Aero;
+            var body = craft.ComputeMass(paper.Masses());
             double mass = body.MassKg, middle = body.CenterOfMass.Y, thrust = 0, steering = 0;
-            Array.Clear(flows);
             foreach (var e in craft.EngineSlots)
             {
-                if (!Runs(e)) continue;
+                if (!paper.Runs(e)) continue;
                 var engine = craft.DefinitionAt(e.Part);
-                var (force, exhaust) = CraftAssembly.Performance(engine, air * sky.Pressure);
+                double force = CraftAssembly.Performance(engine, air * sky.Pressure).Thrust;
                 thrust += force;
                 if (!engine.IsSolid) steering += force * Math.Abs(middle - craft.Poses[e.Part].Position.Y) * GimbalRadians;
-                double available = Available(e);
-                foreach (int t in craft.Pool(e.Pool)) if (!gone[craft.TankParts[t]]) flows[t] += force / exhaust * fuel[t] / available;
             }
             if (step == 0 && thrust < mass * gravity) return null;
 
             if (q >= ThinAir)
             {
-                for (int i = 0; i < parts; i++) if (!gone[i] && craft.DefinitionAt(i).Wheel is { } wheel) steering += wheel.TorqueNewtonMeters;
+                for (int i = 0; i < parts; i++) if (!paper.IsGone(i) && craft.DefinitionAt(i).Wheel is { } wheel) steering += wheel.TorqueNewtonMeters;
                 steering += q * aero.ControlArea * Math.Abs(aero.ControlHeight - middle);
                 double lead = aero.LiftCenter.Y - middle, slope = LiftRise(mach) * Math.Max(aero.LiftSlopeX, aero.LiftSlopeZ);
                 double turning = q * slope * (lead - Slack * aero.Length);
                 double holds = turning <= 0 ? 90 : Math.Min(90, steering / turning * 180 / Math.PI);
                 if (holds < worst || worst >= 90 && (pressureAtWorst == 0 || -lead < margin))
-                    (worst, margin, pressureAtWorst, stageAtWorst) = (holds, -lead, q, stage);
+                    (worst, margin, pressureAtWorst, stageAtWorst) = (holds, -lead, q, paper.Stage);
             }
 
             // Straight up at first, then over towards the horizon as the air thins, never far from the airflow.
@@ -119,33 +101,9 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
             height += rise * StepSeconds;
             // From here it coasts out of the air, and nobody lights the next stage before that.
             if (height < 0 || height + rise * Math.Max(0, rise) / (2 * gravity) > space) break;
-            for (int t = 0; t < fuel.Length; t++) fuel[t] = Math.Max(0, fuel[t] - flows[t] * StepSeconds);
+            paper.Drain(1, air * sky.Pressure, StepSeconds);
         }
         var manner = worst >= NeedsNoHelp ? AscentManner.Steady : worst >= NeedsAtLeast ? AscentManner.Steered : AscentManner.Unstable;
         return new(manner, worst, margin, pressureAtWorst, stageAtWorst);
-
-        double Available(in CraftAssembly.EngineSlot e)
-        { double sum = 0; foreach (int t in craft.Pool(e.Pool)) if (!gone[craft.TankParts[t]]) sum += fuel[t]; return sum; }
-        bool Runs(in CraftAssembly.EngineSlot e) => lit[e.Group] && !gone[e.Part] && Available(e) > 1e-6;
-        bool Burning()
-        {
-            var next = StagePlanner.Awaited(craft, stage + 1, lit, gone);
-            foreach (var e in craft.EngineSlots) if (Runs(e) && (next.Count == 0 || next.Contains(e.Part))) return true;
-            return false;
-        }
-        void Fire()
-        {
-            stage++;
-            foreach (int i in StagePlanner.Dropped(craft, stages[stage], gone)) gone[i] = true;
-            foreach (string id in stages[stage].DeployInstanceIds ?? [])
-            {
-                int i = craft.IndexOf(id);
-                if (craft.DefinitionAt(i).Fairing is not { } shell) continue;
-                open[i] = true; dry[i] = Math.Max(0, dry[i] - shell.ShellMassKg);
-            }
-            for (int g = 0; g < lit.Length; g++) lit[g] |= stages[stage].ArmEngineGroupIds.Contains(craft.Blueprint.EngineGroups[g].Id);
-            aero = new(craft, i => open[i], i => gone[i]);
-        }
-        void Vent() { for (int t = 0; t < fuel.Length; t++) if (fuel[t] < 1e-6) fuel[t] = 0; }
     }
 }

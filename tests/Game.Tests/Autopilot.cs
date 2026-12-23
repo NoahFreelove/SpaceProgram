@@ -85,6 +85,34 @@ internal sealed partial class Autopilot(FlightSession flight)
         return false;
     }
 
+    /// <summary>Up through any air into the lowest orbit: leans over as the profile says, throttles back where the air presses, coasts, and circularises.</summary>
+    internal bool Climb(ClimbProfile way)
+    {
+        if (flight.Active.Loadout.ActiveFuelKg <= 0) flight.Stage(); double top = flight.Vessel.Parent.Atmosphere!.Value.TopAltitude; bool coasting = false, circling = false;
+        for (int i = 0; i < 60 * 60 * 50 && !Dead; i++)
+        {
+            var orbit = T.Orbit; double alt = T.AltitudeDatum, apoapsis = orbit?.ApoapsisAltitude ?? 0, eta = T.VerticalSpeed > 0 ? orbit?.TimeToApoapsis ?? 0 : 0; Vec3d level = (T.Velocity - T.Up * Vec3d.Dot(T.Velocity, T.Up)).Normalized();
+            if (orbit is { } done && done.PeriapsisAltitude > top + 1500) { flight.Controls.Throttle = 0; Release(); return true; }
+            double needed = Math.Sqrt(flight.Vessel.Parent.GravitationalParameter / T.Position.Length) - T.HorizontalSpeed, burn = needed / Math.Max(.5, T.MaxThrustNewtons / T.MassKg);
+            circling |= alt > top * .85 && apoapsis > top && eta < burn * .55 + 2; coasting = !circling && (apoapsis > top * 1.12 || coasting && apoapsis > top * 1.03);
+            if (circling) { Steer(level + T.Up * (T.VerticalSpeed > 0 ? -Math.Clamp((apoapsis / top - 1.2) * 1.5, 0, .35) : Math.Clamp(-T.VerticalSpeed / 150, 0, .5))); flight.Controls.Throttle = 1; }
+            else if (coasting) { Steer(level); flight.Controls.Throttle = 0; }
+            else
+            {
+                double pitch = way.Pitch(alt); if (alt > top * .35 && eta < 45) pitch = Math.Min(60, pitch + (45 - eta) * .7);
+                Vec3d wanted = T.Up * Math.Sin(pitch * Math.PI / 180) + T.East * Math.Cos(pitch * Math.PI / 180);
+                if (T.DynamicPressure > 3000 && T.SurfaceSpeed > 60)
+                {
+                    Vec3d along = T.SurfaceVelocity.Normalized(); double limit = Math.Min(.35, 1500 / T.DynamicPressure), off = Math.Acos(Math.Clamp(Vec3d.Dot(along, wanted), -1, 1));
+                    if (off > limit) wanted = (along + (wanted - along) * (limit / off)).Normalized();
+                }
+                if (T.AltitudeTerrain > 40) Steer(wanted); flight.Controls.Throttle = way.Throttle(T.DynamicPressure);
+            }
+            StageWhenEmpty(); Tick(); if (flight.Vessel.Mode == VesselMode.Landed && i > 3000) return false; if (T.TotalDeltaV <= 0 && T.VerticalSpeed < -50 && alt < top * .7) return false;
+        }
+        return false;
+    }
+
     /// <summary>Straight up until it stops rising.</summary>
     internal void Loft()
     {

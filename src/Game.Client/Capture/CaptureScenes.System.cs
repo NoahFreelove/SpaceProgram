@@ -55,7 +55,7 @@ internal static partial class CaptureScenes
             Camera.Focus = centre + Place(_time); Camera.Up = up; Camera.Axis = _body.Rotation?.SpinAxis ?? Vec3d.UnitY;
             Vec3d local = Camera.Position - centre, under = (_body.Rotation?.ToBodyFixed(local, _time) ?? local).Normalized(); double floor = _body.SurfaceRadiusAt(under) + 1.8;
             if (local.Length < floor) Camera.Focus += local.Normalized() * (floor - local.Length);
-            _services.Renderer.BeginFrame(SceneSuns.View(Camera.State, _system, _time, Look));
+            _services.Renderer.BeginFrame(SceneSuns.View(Camera.State, _system, _time, Look) with { Sky = Skies.Of(_services.Content, WorldWith(_services, _body.Name)) });
             foreach (var body in _system.Bodies)
             {
                 if (body.IsBarycentre) continue;

@@ -34,6 +34,7 @@ public static class CoreRules
         }
         return new ContentRules()
             .Add<PartDefinition>("parts", CheckPart)
+            .Add<Galaxy>("galaxies", Galaxy.Check)
             .Add<WorldDefinition>("systems", CheckSystem, FitSystem)
             .Add<WorldEventSet>("events", CheckEvents, FitEvents)
             .Add<Place>("places", p => { LatitudeAndLongitude(p.Latitude, p.Longitude); Range("radius", p.Radius, 0, 1e12); })
@@ -50,7 +51,7 @@ public static class CoreRules
             .Add<CampaignRules>("campaign", CheckCampaign, FitCampaign)
             .Add<MissionJson>("missions", CheckMission, (content, m) => FitMission(CareerOf(content), content, m))
             .Add<ScriptDefinition>(ScriptLibrary.Folder, ScriptLibrary.Check, ScriptLibrary.Fit)
-            .Decor("bodies", "hints", "crafts")
+            .Decor("bodies", "hints", "crafts", "galaxies")
             .Keep("systems", HomeSystem).Keep("campaign", CareerRules).Keep("missions", "first-hop")
             .Keep("parts", "command-S", "tank-S", "gear-S", "starter-S", "decoupler-S", "adapter-S-M", "tank-M", "heavy-M");
     }
@@ -66,7 +67,7 @@ public static class CoreRules
     {
         Count("launchSites", world.LaunchSites.Length, 100, 1);
         foreach (var site in world.LaunchSites) LatitudeAndLongitude(site.Latitude, site.Longitude);
-        CheckBody(world.Root, "root");
+        CheckBody(world.Root, "root"); if (world.Place is { } place) Galaxy.CheckPlace(place);
         var errors = StarSystem.Validate(world.Root.ToJsonString()).Issues.Where(i => i.Severity == ValidationSeverity.Error).ToArray();
         if (errors.Length > 0) throw new InvalidDataException(string.Join(" ",
             errors.Take(3).Select(e => $"{e.BodyPath}: {e.Message}.")) + (errors.Length > 3 ? $" And {errors.Length - 3} more like these." : ""));
@@ -108,6 +109,7 @@ public static class CoreRules
     /// <summary>A career that plays here needs its home and its launch site.</summary>
     private static void FitSystem(ContentDatabase content, WorldDefinition world)
     {
+        if (world.Place is { } place) Require(content.Find("galaxies", place.Galaxy) is not null, $"unknown galaxy \"{place.Galaxy}\".");
         foreach (var entry in content.Entries("campaign"))
             if (content.Get<CampaignRules>("campaign", entry.Id) is var rules && rules.System == world.Id && WhyNotHome(world, rules) is { } problem)
                 throw new InvalidDataException(problem);
