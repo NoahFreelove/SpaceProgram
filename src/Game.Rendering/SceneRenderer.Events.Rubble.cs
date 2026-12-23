@@ -25,13 +25,26 @@ public readonly record struct RubbleCloud(float Angle, float Radius, float Angle
 public readonly record struct RubbleRing(int Id, string Body, Vec3d Normal, Vec3d Reference, double Inner, double Outer, double Thickness,
     float Opacity, float Settled, Vector3 Color);
 
+/// <summary>Decides when the map of a ring is drawn again.</summary>
+internal struct MapPace
+{
+    private object? _source; private long _stamp; private int _wait;
+    /// <param name="frames">Least number of frames from one drawing to the next.</param>
+    internal bool Due(object source, long stamp, int frames)
+    {
+        // Under time warp the pieces never stand still; the map then follows them every few frames.
+        if (_wait > 0) _wait--; if (ReferenceEquals(source, _source) && (_stamp == stamp || _wait > 0)) return false;
+        _source = source; _stamp = stamp; _wait = frames; return true;
+    }
+}
+
 // Debris rings: orbiting clouds are splatted into a map of angle and radius, which the ring, its shadow and its planet all read.
 public sealed partial class SceneRenderer
 {
     private sealed class RubbleState : IDisposable
     {
         internal required RubbleRing Ring; internal required GpuTexture Map, Fine; internal uint Target; internal int Idle;
-        internal long Stamp = long.MinValue; internal int Fresh, Angles; internal bool Wanted; internal required GL Gl;
+        internal MapPace Pace; internal int Angles; internal bool Wanted; internal required GL Gl;
         public void Dispose() { Gl.DeleteFramebuffer(Target); Map.Dispose(); Fine.Dispose(); }
     }
     private readonly Dictionary<int, RubbleState> _rubble = [];
@@ -41,8 +54,9 @@ public sealed partial class SceneRenderer
     private float[] _rubbleScratch = [];
 
     /// <summary>Adds a debris ring for this frame.</summary>
+    /// <param name="source">What <paramref name="clouds"/> are taken from. The same ring of another flight is another source.</param>
     /// <param name="stamp">Changes whenever <paramref name="clouds"/> do; the map is only redrawn then.</param>
-    public unsafe void DrawRubble(in RubbleRing ring, ReadOnlySpan<RubbleCloud> clouds, long stamp)
+    public unsafe void DrawRubble(in RubbleRing ring, ReadOnlySpan<RubbleCloud> clouds, object source, long stamp)
     {
         CreateRubble();
         if (_rubble.TryGetValue(ring.Id, out var state) && state.Angles != _budget.MapAngles) { state.Dispose(); _rubble.Remove(ring.Id); state = null; }
@@ -56,9 +70,7 @@ public sealed partial class SceneRenderer
             _gl.CreateFramebuffers(1, out uint target); _gl.NamedFramebufferTexture(target, FramebufferAttachment.ColorAttachment0, map.Handle, 0);
             _rubble[ring.Id] = state = new() { Ring = ring, Map = map, Fine = fine, Target = target, Gl = _gl, Angles = _budget.MapAngles };
         }
-        state.Ring = ring; state.Idle = 0; state.Wanted = true;
-        // Under time warp the pieces never stand still; the map then follows them every few frames.
-        if (state.Fresh > 0) state.Fresh--; if (state.Stamp == stamp || clouds.Length == 0 || state.Fresh > 0) return; state.Stamp = stamp; state.Fresh = _budget.MapFrames;
+        state.Ring = ring; state.Idle = 0; state.Wanted = true; if (clouds.Length == 0 || !state.Pace.Due(source, stamp, _budget.MapFrames)) return;
 
         const int floats = 5; int stride = (clouds.Length + _budget.MapClouds - 1) / _budget.MapClouds, taken = (clouds.Length + stride - 1) / stride, count = taken * 2; if (_rubbleScratch.Length < count * floats) _rubbleScratch = new float[count * floats];
         // Weights are set so that the map averages one over the ring, whatever the number of clouds.
