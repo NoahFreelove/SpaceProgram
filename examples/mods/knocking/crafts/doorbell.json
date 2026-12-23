@@ -1,0 +1,20 @@
+{
+  "id": "doorbell",
+  "name": "Doorbell",
+  "author": "Ines Okafor",
+  "description": "A Daymark with a Porch Light on either side of the window. For letting them know that somebody is home.",
+  "parts": [
+    {"id": "pod", "part": "command-S"},
+    {"id": "chute", "part": "chute-S", "parent": "pod", "at": "Top"},
+    {"id": "shield", "part": "shield-S", "parent": "pod"},
+    {"id": "split", "part": "decoupler-S", "parent": "shield"},
+    {"id": "tank-1", "part": "tank-S", "parent": "split"},
+    {"id": "engine-1", "part": "vacuum-S", "parent": "tank-1"},
+    {"id": "split-1", "part": "decoupler-S", "parent": "engine-1"},
+    {"id": "neck", "part": "adapter-S-M", "parent": "split-1"},
+    {"id": "booster-tank", "part": "tank-M-long", "parent": "neck"},
+    {"id": "booster-engine", "part": "starter-M", "parent": "booster-tank"},
+    {"id": "fins", "part": "fin-M", "parent": "booster-tank", "at": "Side", "height": 1.3, "symmetry": 4},
+    {"id": "lamps", "part": "light", "parent": "pod", "at": "Side", "height": 0.45, "symmetry": 2}
+  ]
+}

@@ -37,7 +37,7 @@ internal sealed record ComputerSave(ScriptSave[] Scripts, int? Pilot, Grip? Grip
 /// <see cref="StopsPerStep"/>. A step at 10x is ten ticks long, so nothing changes while flying; at 1,000x a script that always wants to be asked is asked every two seconds.
 /// Whoever waits for longer than that is still woken at the right tick.</item>
 /// </list>
-/// A step has 20 ms. Measured on a desktop computer of 2022, scripts that never rest take 0.5 ms of it at the most, at 10x and above, and 0.05 ms at 1x;
+/// A step has 20 ms. Measured on a desktop computer of 2021, scripts that never rest take 0.5 ms of it at the most, at 10x and above, and 0.05 ms at 1x;
 /// one that flies a craft takes a hundredth of a millisecond at 1x and 0.3 ms at 1,000x. A computer four times as slow still has nine tenths of the step for the world.
 /// </remarks>
 public sealed partial class FlightComputer

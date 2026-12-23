@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Game.Core.Content;
 using Game.Scripting;
 
@@ -79,6 +80,17 @@ public static class ScriptLibrary
         return new(script.Id, script.Name, script.Description, pack, script.Source, script.May ?? [], file => content.TextOf(pack, Place(file)));
     }
     private static string Place(string file) => $"{Folder}/{file}";
+
+    /// <summary>Flags that scripts may write down, for the check of missions and conversations that wait for them. One whose name is put together
+    /// while the script runs cannot be known, so that everything under the name of its mod counts.</summary>
+    internal static (HashSet<string> Names, HashSet<string> Beginnings) Notes(ContentDatabase content)
+    {
+        HashSet<string> names = new(StringComparer.Ordinal), beginnings = new(StringComparer.Ordinal);
+        foreach (var program in Programs(content).Concat(Always(content)).Where(p => p.May.Contains(ScriptRight.Career)))
+            foreach (string text in content.TextsOf(program.Pack!, Folder + "/", Extension)) foreach (Match note in Regex.Matches(text, @"\bcareer\s*\.\s*note\s*\(\s*(?:([""'])(?<name>[\w.-]+)\1\s*,)?", RegexOptions.CultureInvariant))
+                if (note.Groups["name"] is { Success: true } name) names.Add($"{program.Pack}.{name.Value}"); else beginnings.Add($"{program.Pack}.");
+        return (names, beginnings);
+    }
 
     // ---- what a script has to be to be let in
 

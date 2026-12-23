@@ -95,6 +95,9 @@ public static class GameInterface
             new("charge", Share, "of the batteries", m => Part(m.T.ChargeJoules, m.T.ChargeCapacityJoules)),
             new("stress", None, "on the joints; at 1 something breaks", m => m.T.Stress),
             new("heat", None, "of the hottest part; at 1 it is lost", m => m.T.HeatLoad),
+            new("has_lights", YesNo, "there are lamps on it", m => m.Craft.HasLights),
+            new("lights", YesNo, "they are on", m => m.Session.Controls.Lights && m.Craft.HasLights),
+            new("seats", None, "for people", m => m.Craft.CrewCapacity),
             new("gear_down", YesNo, "", m => m.Session.Active.GearDeployed && m.Craft.HasLandingGear),
             new("damaged", YesNo, "something has been lost already", m => m.T.Condition != HullCondition.Intact),
             new("has_control", YesNo, "somebody or something aboard obeys", m => m.T.HasControl),
@@ -127,6 +130,7 @@ public static class GameInterface
         ("career",
         [
             new("here", YesNo, "this flight belongs to a career", m => m.Session.Computer.Career is not null),
+            new("pilot", Word, "of the name of whoever flies this craft; nil if nobody is aboard", m => m.Session.Computer.Career?.PilotOf(m.T.VesselName) is { } name ? m.Text(name) : ScriptValue.Nil),
             new("days", None, "since it began", m => Career(m, c => c.Days)),
             new("funds", None, "", m => Career(m, c => c.Funds)),
             new("science", None, "", m => Career(m, c => c.Science)),

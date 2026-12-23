@@ -316,6 +316,10 @@ public sealed class ContentDatabase
     /// <param name="name">Inside the pack, with <c>/</c> between folders.</param>
     internal string? TextOf(string pack, string name) => _texts.GetOrAdd((pack, name), at => Packs.FirstOrDefault(p => p.Manifest.Id == at.Pack)?.Files is { } files && files.Find(at.Name) is not null ? files.ReadText(at.Name) : null);
 
+    /// <summary>All such texts of a pack.</summary>
+    internal IEnumerable<string> TextsOf(string pack, string folder, string extension) =>
+        (Packs.FirstOrDefault(p => p.Manifest.Id == pack)?.Files.Names ?? []).Where(n => n.StartsWith(folder, StringComparison.Ordinal) && n.EndsWith(extension, StringComparison.Ordinal)).Select(n => TextOf(pack, n)).OfType<string>();
+
     /// <summary>Entries of a category in id order; empty when no pack defines any.</summary>
     public IReadOnlyCollection<ContentEntry> Entries(string category) =>
         _entries.TryGetValue(category, out var entries) ? entries.Values : [];

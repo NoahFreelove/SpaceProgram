@@ -1,0 +1,9 @@
+{
+  // A script that starts by itself runs in every flight, from the first tick to the last. A mod has one of these.
+  "id": "knocking",
+  "name": "Something Is Knocking",
+  "description": "Listens on the dark side of the world.",
+  "starts": "EachFlight",
+  // The player reads this before switching the mod on, and the script can do nothing beyond it.
+  "may": ["Speak", "Career"]
+}

@@ -29,6 +29,8 @@ internal interface IScriptCareer
     double Reputation { get; }
     ulong Seed { get; }
     string? Flag(string name);
+    /// <summary>Whoever flies a craft, by name. Null if nobody is aboard.</summary>
+    string? PilotOf(string craft);
     /// <summary>Writes a flag down under the name of the mod.</summary>
     bool Note(string mod, string name, string value);
     /// <summary>Puts a line behind those that others have begun to say.</summary>
