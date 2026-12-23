@@ -23,7 +23,7 @@ namespace Game.Tests;
 [Collection(nameof(HudLayoutTests))]
 public sealed class InstrumentsTests(ITestOutputHelper output)
 {
-    private static FlightSession Part(string name) => name switch { "before lighting" => Stock("perch", LaunchKind.Pad), "under a parachute" => Sinking(), _ => CalmTests.Parts().First(p => p.Name == name).Session };
+    private static FlightSession Part(string name) => name switch { "before lighting" => Stock("perch", LaunchKind.Pad), "under a parachute" => Sinking(), "engine cold" => FlightSession.Begin(TestWorld.Content, TestWorld.World, FlightStartTests.Lander(), new("sol", "Luna", StartWay.Descent)).Session, _ => CalmTests.Parts().First(p => p.Name == name).Session };
     private static FlightSession Stock(string id, LaunchKind launch) { var f = new FlightSession(TestWorld.Content, TestWorld.World, new Game.Core.Vehicles.PartCatalog(TestWorld.Content).Build(TestWorld.Content.Get<Game.Craft.CraftDesign>("crafts", id)), launch); f.Tick(); return f; }
     /// <summary>A few kilometres up and slow enough for the parachute.</summary>
     private static FlightSession Sinking()
@@ -55,7 +55,7 @@ public sealed class InstrumentsTests(ITestOutputHelper output)
         // What to look for, among the words or the controls.
         var named = new Dictionary<string, (string Part, bool Map, string[] Words, string[] Controls)>
         {
-            ["throttle"] = ("on the pad", false, ["0%"], []), ["ignition"] = ("before lighting", false, [], ["press1", "Ignition"]), ["turn-east"] = ("climbing", false, ["°"], []), ["stage"] = ("in a burn", false, [], ["Separate"]),
+            ["throttle"] = ("on the pad", false, ["0%"], []), ["ignition"] = ("before lighting", false, [], ["press1", "Ignition"]), ["wake-engine"] = ("engine cold", false, [], ["press1", "Ignition"]), ["turn-east"] = ("climbing", false, ["°"], []), ["stage"] = ("in a burn", false, [], ["Separate"]),
             ["coast"] = ("climbing", false, ["Ap"], []), ["circularize"] = ("coasting", false, ["Ap", "Pe"], ["sas" + (int)SasMode.Prograde]), ["warp"] = ("in orbit", false, ["1×"], ["warp3"]), ["map"] = ("in orbit", false, [], []),
             ["plan"] = ("on the map", true, [], []), ["trip"] = ("on the map", true, [], ["Plan a trip"]), ["drop-stages"] = ("coming down", false, [], ["Separate"]), ["shield-first"] = ("coming down", false, [], ["sas" + (int)SasMode.Retrograde]),
             ["parachute-wait"] = ("under a parachute", false, [], ["Chute"]), ["parachute"] = ("under a parachute", false, [], ["Chute"]), ["measure"] = ("in orbit", false, ["2 readings to take"], []), ["land"] = ("landing", false, ["Drift"], ["Gear", "sas" + (int)SasMode.Retrograde]),

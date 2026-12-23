@@ -53,7 +53,7 @@ internal sealed class Instruments(GameSettings settings)
     /// <summary>What a lesson speaks of, and how much of it has to be there to follow it.</summary>
     internal static (Instrument What, Extent Least)? Taught(string? lesson) => lesson switch
     {
-        "throttle" or "turn-east" => (Instrument.Ball, Extent.Full), "ignition" => (Instrument.Stages, Extent.Full), "stage" or "drop-stages" => (Instrument.Stages, Extent.Brief),
+        "throttle" or "turn-east" => (Instrument.Ball, Extent.Full), "ignition" or "wake-engine" => (Instrument.Stages, Extent.Full), "stage" or "drop-stages" => (Instrument.Stages, Extent.Brief),
         "coast" or "circularize" => (Instrument.Orbit, Extent.Brief), "warp" => (Instrument.Time, Extent.Brief), "shield-first" => (Instrument.Ball, Extent.Full), "parachute" or "parachute-wait" or "land" => (Instrument.Altitude, Extent.Brief),
         "measure" => (Instrument.Goals, Extent.Brief), _ => null,
     };
