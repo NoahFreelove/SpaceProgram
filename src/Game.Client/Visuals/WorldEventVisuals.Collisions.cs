@@ -130,12 +130,15 @@ internal sealed partial class WorldEventVisuals
         void Halo(double wide, double bright) => renderer.DrawSprite(new(front, (float)(size * wide), new System.Numerics.Vector4(tint, 1) * (float)(bright * power)), SpriteBlend.Additive);
     }
 
+    private const double Far = 1e8;
     private void Flash(in Vec3d at, double size, double strength, bool first = true)
     {
-        if (strength < .002) return; var renderer = services.Renderer; Vec3d toEye = _eye - at; double away = toEye.Length; Vec3d front = at + toEye * Math.Min(.5, size * 1.6 / Math.Max(1, away));
+        if (strength < .002) return; var renderer = services.Renderer; Vec3d toEye = _eye - at; double away = toEye.Length, pixels = 30 - 14 * Smooth(Math.Log10(Math.Max(1, away / Far)) / 2); Vec3d front = at + toEye * Math.Min(.5, size * 1.6 / Math.Max(1, away));
+        // From another world it is a star that flares up. Drawn that far out it would be lost, so it is drawn closer and smaller.
+        if (away > Far) { double less = Far / away; front = _eye + (front - _eye) * less; size *= less; }
         // Bright in the middle and wide at the edge, like any light that is too strong for the eye.
         Halo(1, 16, new(1, .96f, .88f)); Halo(2.6, 3.2, new(1, .86f, .64f)); Halo(7, .55, new(1, .70f, .40f)); if (!first) return;
-        renderer.DrawSprite(new(front, (float)(size * 14), new System.Numerics.Vector4(1, .86f, .66f, 1) * (float)(2.2 * strength), (float)(90 * Math.Sqrt(strength)), 0, SpriteShape.Flare), SpriteBlend.Additive);
+        renderer.DrawSprite(new(front, (float)Math.Max(size * 14, (front - _eye).Length * 5e-4), new System.Numerics.Vector4(1, .86f, .66f, 1) * (float)(2.2 * strength), (float)(pixels * Math.Sqrt(strength)), 0, SpriteShape.Flare), SpriteBlend.Additive);
         renderer.DrawGlare(front, new System.Numerics.Vector3(1, .88f, .72f) * (float)(14 * strength), (float)(size * 22)); renderer.DrawFlash(front, new System.Numerics.Vector3(1, .93f, .82f) * (float)(strength * 40 * Math.Pow(size / 1000, 2)), size * .5);
         void Halo(double wide, double bright, System.Numerics.Vector3 tint) => renderer.DrawSprite(new(front, (float)(size * wide), new System.Numerics.Vector4(tint, 1) * (float)(bright * strength)), SpriteBlend.Additive);
     }

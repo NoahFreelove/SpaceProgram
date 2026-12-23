@@ -110,6 +110,8 @@ public sealed partial class SceneRenderer
     {
         Vec3d toEye = (_view.Camera.WorldPosition - body.Instance.Position).Normalized(); double phase = .5 + .5 * Vec3d.Dot(toEye, body.Sun.Way);
         double strength = Math.Pow(body.AngularPixels * body.AngularPixels, .30) * .9 * phase * body.Sun.Strength; var color = MeanColor(body.Look, 1e9);
-        return Vector3.Lerp(color / Math.Max(.05f, Math.Max(color.X, Math.Max(color.Y, color.Z))), Vector3.One, .3f) * (float)strength;
+        var light = Vector3.Lerp(color / Math.Max(.05f, Math.Max(color.X, Math.Max(color.Y, color.Z))), Vector3.One, .3f) * (float)strength;
+        foreach (var m in _melts) if (m.Body == body.Instance.Name) light += new Vector3(1.6f, .85f, .36f) * (m.Glow * (float)(Math.Pow(body.AngularPixels * body.AngularPixels, .30) * Math.Clamp(m.Front / 2, 0, 1)));   // it shines by itself
+        return light;
     }
 }
