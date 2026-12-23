@@ -173,11 +173,12 @@ internal static class Kit
     {
         var at = ImGui.GetCursorScreenPos(); const float height = 26, readout = 58; float track = width - readout;
         ImGui.InvisibleButton(id, new(track, height)); bool hovered = ImGui.IsItemHovered(), held = ImGui.IsItemActive(), changed = false; float before = value;
-        if (held) value = min + (max - min) * Math.Clamp((ImGui.GetIO().MousePos.X - at.X - 7) / (track - 14), 0, 1);
-        if (hovered && ImGui.GetIO().MouseWheel is var wheel and not 0) value += Math.Sign(wheel) * step;
-        Note(id, at, new(track, height)); uint item = ImGui.GetItemID(); hovered |= Focus.Item(id, item, at, new(width, height), slides: true).On; value += Focus.Slide(item) * step;
-        value = Math.Clamp(MathF.Round(value / step) * step, min, max); changed = value != before;
-        float glow = Hover(hovered || held), f = (value - min) / (max - min), y = at.Y + height / 2, x = at.X + 7 + (track - 14) * f; var canvas = Canvas.Window;
+        bool moved = held; if (held) value = min + (max - min) * Math.Clamp((ImGui.GetIO().MousePos.X - at.X - 7) / (track - 14), 0, 1);
+        if (hovered && ImGui.GetIO().MouseWheel is var wheel and not 0) { value += Math.Sign(wheel) * step; moved = true; }
+        Note(id, at, new(track, height)); uint item = ImGui.GetItemID(); hovered |= Focus.Item(id, item, at, new(width, height), slides: true).On; if (Focus.Slide(item) is var slid and not 0) { value += slid * step; moved = true; }
+        // Only a hand moves it to a step: what lies between two of them stays there for as long as nobody touches it.
+        if (moved) value = Math.Clamp(MathF.Round(value / step) * step, min, max); changed = value != before;
+        float glow = Hover(hovered || held), f = Math.Clamp((value - min) / (max - min), 0, 1), y = at.Y + height / 2, x = at.X + 7 + (track - 14) * f; var canvas = Canvas.Window;
         canvas.Fill(new(at.X, y - 2), new(at.X + track, y + 2), Theme.Color(new Vector4(.16f, .22f, .3f, 1)), 2); canvas.Fill(new(at.X, y - 2), new(x, y + 2), Theme.Color(Theme.Accent), 2);
         canvas.Disc(new(x, y), 6 + glow * 1.5f, Theme.Color(new Vector4(1, .9f, .76f, 1)));
         canvas.Text(Fonts.Strong, new(at.X + width, y), format?.Invoke(value) ?? (value * 100).ToString("0", CultureInfo.InvariantCulture) + "%", Theme.Color(Theme.Text), new(1, .5f)); return changed;

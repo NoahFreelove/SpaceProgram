@@ -188,7 +188,7 @@ internal sealed partial class WorldEventVisuals
         var colour = Vector3.Lerp(new(.17f, .155f, .14f), new(.21f, .195f, .18f), (float)settled);
         // While the pieces still run separately the map moves with them; an even ring looks the same however it turns.
         renderer.DrawRubble(new(c.Field.Id + 1, c.Field.Parent.Name, c.Normal, c.Reference, c.Inner, c.Outer, c.Thickness * (.5 + .5 * dust),
-            (float)(RingOpacity * fresh), (float)settled, colour), c.Clouds.AsSpan(0, count), (long)Math.Floor(now / (settled > .98 ? 600 : 24)));
+            (float)(RingOpacity * fresh), (float)settled, colour), c.Clouds.AsSpan(0, count), c.Field, (long)Math.Floor(now / (settled > .98 ? 600 : 24)));
         DrawGrains(c, now, centre, fresh * RingOpacity);
     }
 

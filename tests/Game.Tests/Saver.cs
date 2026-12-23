@@ -48,6 +48,7 @@ internal static class Saver
 
     private static int Main(string[] args)
     {
+        if (args is ["listen"]) return SoundDeviceTests.Listen();
         if (args is not ["save" or "check", var folder, ..]) { Console.Error.WriteLine("save <folder> [saves] | check <folder>"); return 2; }
         int most = args.Length > 2 ? int.Parse(args[2]) : int.MaxValue; var content = PlayableContent.Load([], GameRules.Create());
         if (args[0] == "check") { Console.WriteLine($"found {Check(content, folder).Count}"); return 0; }

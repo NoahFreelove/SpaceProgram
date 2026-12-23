@@ -113,7 +113,12 @@ public static class TransferEstimates
         {
             double r = target.Orbit!.Value.SemiMajorAxis; return into + Hyperbolic(target, low, Circular(home, r) - Speed(home.GravitationalParameter, r, (r + home.Radius) / 2));
         }
-        var planet = target.Parent == home.Parent ? target : target.Parent; if (planet is null || planet.Parent != home.Parent || home.Parent is not { } centre) return double.NaN;
+        var planet = target.Parent == home.Parent ? target : target.Parent; if (planet is null || planet.Parent != home.Parent || home.Parent is not { } centre)
+        {
+            // From a moon of a moon the way leads round the moon first.
+            if (planet is not { Parent.Parent: not null } || target.Parent != planet) return double.NaN;
+            double r = target.Orbit!.Value.SemiMajorAxis; return Hyperbolic(target, low, Circular(planet, r) - Speed(planet.GravitationalParameter, r, (r + LowOrbitRadius(planet)) / 2)) + StopAfterFall(planet, target) + HomeFrom(planet, home);
+        }
         double r1 = planet.Orbit!.Value.SemiMajorAxis, r2 = home.Orbit!.Value.SemiMajorAxis, leave = Math.Abs(Speed(centre.GravitationalParameter, r1, (r1 + r2) / 2) - Circular(centre, r1));
         return into + (target == planet ? Hyperbolic(target, low, leave) : Arriving(target, leave));
     }

@@ -205,6 +205,25 @@ public class HangarBenchTests
         Assert.Equal(["radial-S", "solid-S", "radial-S~2", "solid-S~2"], hand.Bench.Editor.Design.Parts.Skip(2).Select(p => p.Id));
     }
 
+    /// <summary>What is not installed is carried along unseen, and putting it down again brought the hangar to a stop.</summary>
+    [Fact]
+    public void ABranchWithAPartOfAModThatIsGoneCanBeMoved()
+    {
+        var design = new CraftDesign("old", "Old", [new("pod", "command-S"), new("drum", "tank-S-long", "pod"), new("ring", "warp-ring", "drum"), new("fin", "warp-fin", "drum", DesignSocket.Side, 0, .5, 4)]);
+        var hand = new HangarHand(design); hand.Wait(60); hand.Mean("drum").Click(); Assert.NotNull(hand.Bench.Held); hand.Wait(60); hand.Mean(hand.Bench.Ports.First(p => p.Socket == DesignSocket.Bottom)); Assert.True(hand.Bench.Snap.Fits); hand.Click();
+        Assert.Null(hand.Bench.Held); Assert.Equal(design.Parts, hand.Bench.Editor.Design.Parts); Assert.Equal(PartDimensions.Height(CraftDesignTests.Catalog["tank-S-long"]), hand.Bench.LastPlacedSize);
+    }
+
+    /// <summary>With a booster at a side separator the number of copies went up on the strip and nowhere else.</summary>
+    [Fact]
+    public void CopiesAreRefusedInWordsWhereASeparatorDecides()
+    {
+        var hand = new HangarHand().Stack("command-M").Stack("tank-M-long", "command-M"); hand.Bench.Symmetry = 2; hand.Bench.Take("radial-S"); hand.Release(); hand.Wait(60); hand.To(hand.Part("tank-M-long").Middle).Click();
+        hand.Bench.Take("solid-S"); hand.Release(); hand.Wait(60); hand.Mean(hand.Bench.Ports.First(p => p.Socket == DesignSocket.Side)); Assert.True(hand.Bench.Snap.Fits); Assert.True(hand.Bench.OnSideSeparator); hand.Said.Clear();
+        hand.Bench.CycleSymmetry(1); Assert.Contains("separator", Assert.Single(hand.Said)); Assert.Equal(2, hand.Bench.Symmetry); hand.Click(); Assert.Equal(2, hand.Bench.Placed.Count(p => p.Node == "solid-S"));
+        hand.Bench.CycleSymmetry(1); Assert.Equal(3, hand.Bench.Symmetry);
+    }
+
     [Fact]
     public void RefusalsAreExplainedAtThePointer()
     {

@@ -154,7 +154,7 @@ somebody tells you that your mod broke their game.
 
 An event whose encounter cannot be calculated is given up during the flight, and the clock goes on.
 
-One gap is known: a damaged font in `assets/fonts` can still crash the game as it starts.
+Fonts are the one thing a mod cannot bring: the library that reads them trusts whatever is in the file.
 
 What the game reports at the start is whatever it had to leave out. To also find what is merely
 pointless (a line for a flag nobody sets, a tech node that unlocks no part, a picture nothing uses), run
@@ -978,7 +978,7 @@ works in the briefings and hints of missions.
 ### `assets`
 
 Everything that is not JSON. A file is looked up by path in the last pack that has it. The game
-currently reads `assets/sounds/*.wav` and its own fonts in `assets/fonts`.
+currently reads `assets/sounds/*.wav`. Fonts are only taken from the base game.
 
 ## Word lists
 

@@ -16,10 +16,10 @@ public sealed partial class FlightSession
     private IReadOnlyList<StageStats> _stagePlan = [];
 
     /// <summary>The craft no longer matches the stage plan; it is worked out again before anybody reads it.</summary>
-    private void PlanChanged() { _planTick = Stale; _stages = null; }
+    private void PlanChanged() { _planTick = Stale; _stages = _restarted = null; }
     private void Replan(double pressure)
     {
-        _stagePlan = Active.Loadout.PlanStages(pressure, StandardGravity); _planTick = Clock.TickCount; _stages = null;
+        _stagePlan = Active.Loadout.PlanStages(pressure, StandardGravity); _planTick = Clock.TickCount; _stages = _restarted = null;
         _burning = Active.Loadout.ActiveFuelKg > 1e-6;
     }
 

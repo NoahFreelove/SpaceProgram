@@ -63,6 +63,39 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
         output.WriteLine($"{moon}: {dearest:0} m/s at most"); Assert.InRange(dearest, 100, 1300);
     }
 
+    /// <summary>Arriving fast while the moon is round the other side, no push leads to it. Nothing but that was said, and the trip was at an end.</summary>
+    [Theory] [InlineData("Luna")] [InlineData("Dray")]
+    public void WhoArrivesAtTheWrongMomentStopsAtThePlanetFirst(string name)
+    {
+        var system = TestWorld.Content.Get<WorldDefinition>("systems", "sol").Build(); var moon = system[name]; var planet = moon.Parent!; double mu = planet.GravitationalParameter; var random = new Random(4); int stopped = 0;
+        for (int i = 0; i < 40; i++)
+        {
+            double fast = 400 + 2500 * random.NextDouble(), a = -mu / (fast * fast), low = moon.Orbit!.Value.SemiMajorAxis * (.92 + .16 * random.NextDouble()), e = 1 - low / a, h = Math.Acosh((1 - .98 * planet.SoiRadius / a) / e);
+            var clock = new SimClock(.02); clock.Advance((long)(random.NextDouble() * 5e8)); var orbit = new OrbitalElements(a, e, .3 * random.NextDouble(), 6 * random.NextDouble(), 6 * random.NextDouble(), h - e * Math.Sinh(h), clock.CurrentSeconds, mu);
+            var plan = TripPlanner.Plan(new(system, clock, planet, orbit, system["Terra"]), name); Assert.True(plan.Problem is null, $"arrival {i} at {fast:0} m/s: {plan.Problem}"); if (plan.Step != TripStep.Settle) continue;
+            var after = TransferPlanner.After(planet, orbit, plan.Burn!.Node, clock); clock.Advance(plan.Burn.Node.Tick + 10 - clock.TickCount); var next = TripPlanner.Plan(new(system, clock, planet, after, system["Terra"]), name);
+            Assert.Equal(TripStep.Leave, next.Step); Assert.InRange(Assert.Single(next.Options).LeaveDeltaV, 1, 600); stopped++;
+        }
+        output.WriteLine($"{stopped} of 40 had to stop first"); Assert.InRange(stopped, 1, 25);
+    }
+
+    /// <summary>The way to a moon from a high orbit is itself nearly round. It was taken for an orbit to leave from, and the same burn was asked for again and again.</summary>
+    [Fact]
+    public void WhoHasLeftForAMoonIsOnTheWayThere()
+    {
+        var system = TestWorld.Content.Get<WorldDefinition>("systems", "sol").Build(); int asked = 0;
+        foreach (var moon in system.Bodies.Where(b => b.Parent?.Parent is not null))
+            foreach (double height in new[] { 0, .4, .7, 1, 1.4 })
+            {
+                var planet = moon.Parent!; double low = TransferEstimates.LowOrbitRadius(planet), far = moon.Orbit!.Value.SemiMajorAxis * height, r = Math.Max(low, far); if (r > .8 * planet.SoiRadius || height > 0 && far < 1.2 * low) continue;
+                var clock = new SimClock(.02); clock.Advance(50_000_000); var orbit = new OrbitalElements(r, 0, .02, 0, 0, 1, clock.CurrentSeconds, planet.GravitationalParameter); var plan = TripPlanner.Plan(new(system, clock, planet, orbit, system["Terra"]), moon.Name);
+                if (plan.Burn is not { } burn) { Assert.Contains(plan.Step, new[] { TripStep.Coast, TripStep.Stop }); continue; }
+                var after = TransferPlanner.After(planet, orbit, burn.Node, clock); clock.Advance(burn.Node.Tick + 10 - clock.TickCount); var next = TripPlanner.Plan(new(system, clock, planet, after, system["Terra"]), moon.Name); asked++;
+                Assert.True(next.Step is TripStep.Coast or TripStep.Stop or TripStep.Correct, $"{planet.Name} to {moon.Name} from {r / 1000:0} km: {plan.Step} {burn.DeltaV:0} m/s, then {next.Step} {next.Burn?.DeltaV:0} m/s");
+            }
+        output.WriteLine($"{asked} ways"); Assert.True(asked > 25);
+    }
+
     [Fact]
     public void EveryWorldCanBeAskedForAndGetsAnAnswer()
     {
@@ -179,10 +212,22 @@ public sealed class TripPlannerTests(ITestOutputHelper output)
     public void AcceptingADatePlansTheBurnThatGetsThere()
     {
         var flight = Orbiting(); using var desk = new TripDesk(); PlannedBurn? told = null; desk.BurnPlaced += b => told = b; desk.Go("Veil"); desk.Finish(flight); var option = desk.Plan!.Options[1];
-        desk.Accept(flight, option); Assert.True(desk.Preparing); Assert.Empty(flight.Plan.Nodes); desk.Finish(flight);
-        var node = Assert.Single(flight.Plan.Nodes); Assert.Equal(told!.Node.Tick, node.Tick); Assert.InRange(told.AtSeconds - option.DepartureSeconds, -21600, 2 * 21600); Assert.InRange(told.DeltaV, .95 * option.LeaveDeltaV, 1.08 * option.LeaveDeltaV);
+        desk.Accept(flight, option); Assert.False(desk.Preparing);
+        var node = Assert.Single(flight.Plan.Nodes); Assert.Equal(told!.Node.Tick, node.Tick); Assert.InRange(told.AtSeconds - option.DepartureSeconds, -21600, 2 * 21600); Assert.Equal(option.LeaveDeltaV, told.DeltaV);
         var ahead = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, flight.Telemetry.Orbit!.Elements, flight.Clock, flight.Plan.Nodes);
         Assert.Contains(ahead.Legs, l => l.AfterNode == 0 && l.Body.Name == "Veil");
+    }
+
+    /// <summary>A change too small for new dates still puts the craft elsewhere on its orbit a hundred turns later. The burn has to be for the orbit it is on.</summary>
+    [Fact]
+    public void ADateIsWorkedOutAgainForAnOrbitThatHasChangedALittle()
+    {
+        var flight = Orbiting(); using var desk = new TripDesk(); desk.Go("Veil"); desk.Finish(flight); var plan = desk.Plan!; var option = plan.Options[1]; var before = flight.Telemetry.Orbit!.Elements;
+        flight.Controls.Rcs = true; flight.Controls.Translate = new(1, 0, 0); for (int i = 0; i < 4; i++) flight.Tick(); flight.Controls.Translate = Vec3d.Zero; flight.Controls.Rcs = false; do flight.Tick(); while (flight.Telemetry.ThrustNewtons > 0); desk.Finish(flight);
+        Assert.Same(plan, desk.Plan); Assert.NotEqual(before, flight.Telemetry.Orbit!.Elements); double turns = (option.DepartureSeconds - flight.Clock.CurrentSeconds) / before.Period;
+        desk.Accept(flight, option); Assert.True(desk.Preparing); desk.Finish(flight); var node = Assert.Single(flight.Plan.Nodes); double later = (node.Tick - option.Burn!.Node.Tick) * flight.Clock.FixedDeltaTime;
+        output.WriteLine($"{turns:0} turns ahead, the burn is {later:0.0} s later"); Assert.InRange(later, 5, 200);
+        var ahead = TrajectoryPlan.Predict(flight.System, flight.Vessel.Parent, flight.Telemetry.Orbit!.Elements, flight.Clock, flight.Plan.Nodes); Assert.Contains(ahead.Legs, l => l.AfterNode == 0 && l.Body.Name == "Veil");
     }
 
     // ---- what a craft can afford ----------------------------------------

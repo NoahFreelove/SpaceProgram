@@ -86,7 +86,8 @@ public sealed class TripDesk : IDisposable
     {
         ArgumentNullException.ThrowIfNull(flight); if (Plan is not { } plan || Preparing || Outdated) return;
         Problem = null;
-        if ((option?.Burn ?? plan.Burn) is { } ready) { Place(flight, ready); return; }
+        // A date can be a hundred turns away, and then an orbit that has changed ever so little is somewhere else by that time: such a burn is worked out again.
+        if ((option?.Burn ?? plan.Burn) is { } ready && (option?.Window is null || flight.Telemetry.Orbit?.Elements == _orbit)) { Place(flight, ready); return; }
         if (option is null || TripStart.Of(flight, due: Due) is not { } start) return;
         _burn = Begin(job => job.Burn = TripPlanner.Leave(start, plan, option));
     }

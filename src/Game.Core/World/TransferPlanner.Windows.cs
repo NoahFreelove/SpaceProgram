@@ -97,29 +97,36 @@ public static partial class TransferPlanner
     /// <summary>What it takes to leave a moon's orbit straight for a neighbour of its planet, and the best moment within a turn of the
     /// moon round the date of a window. The moon's own speed helps when it happens to be going the right way.</summary>
     /// <param name="up">Which way up the orbit being left is. The way out turns with the moon, so a slanted orbit is cheap to leave at some moments and dear at others.</param>
-    internal static (double DeltaV, double AtSeconds)? LeavingMoon(CelestialBody moon, double radius, Vec3d up, in Vec3d excess, double around, double earliest)
+    /// <param name="excess">Velocity with which to leave the planet's reach, against the planet.</param>
+    /// <param name="within">Looks only this far either way at first, for a moment close to one that is known.</param>
+    internal static (double DeltaV, double AtSeconds)? LeavingMoon(CelestialBody moon, double radius, Vec3d up, in Vec3d excess, double around, double earliest, double within = 0)
     {
         if (moon.Parent is not { } planet || moon.Orbit is not { } own) return null;
-        // A moon's reach ends close by, where it still holds back a good part of the speed that is counted from far away.
-        double least = double.PositiveInfinity, at = around, held = 2 * moon.GravitationalParameter / moon.SoiRadius; Vec3d way = excess;
+        double least = double.PositiveInfinity, at = around; Vec3d way = FarAway(planet, excess);
         double Cost(double t) => t >= earliest && FromMoonsPlace(moon, planet, way, t) is { } extra
-            ? Leaving(moon, radius, extra * Math.Sqrt(Math.Max(1e-6, 1 - held / extra.LengthSquared)), up) : double.PositiveInfinity;
-        for (int i = -90; i <= 90; i++) { double t = around + own.Period * i / 180, cost = Cost(t); if (cost < least) { least = cost; at = t; } }
-        for (double step = own.Period / 180; step > 30; step /= 2) foreach (double t in (double[])[at - step, at + step]) if (Cost(t) is var c && c < least) { least = c; at = t; }
+            ? Leaving(moon, radius, FarAway(moon, extra), up) : double.PositiveInfinity;
+        if (within > 0) least = Cost(at); else for (int i = -90; i <= 90; i++) { double t = around + own.Period * i / 180, cost = Cost(t); if (cost < least) { least = cost; at = t; } }
+        for (double step = within > 0 ? within : own.Period / 180; step > 30; step /= 2) foreach (double t in (double[])[at - step, at + step]) if (Cost(t) is var c && c < least) { least = c; at = t; }
         return double.IsFinite(least) ? (least, at) : null;
     }
 
     /// <summary>Speed needed beyond the moon's own, on top of escaping it, for a path that leaves its planet with a given velocity.</summary>
     private static Vec3d? FromMoonsPlace(CelestialBody moon, CelestialBody planet, in Vec3d excess, double t)
     {
-        var m = moon.ParentRelativeState(t); double r = m.Position.Length, v = excess.Length; Vec3d up = m.Position / r, way = excess / v; double along = 1 + Vec3d.Dot(up, way); if (along < 1e-3) return null;
+        var m = moon.ParentRelativeState(t); return Outwards(planet, m.Position, excess) - m.Velocity;
+    }
+
+    /// <summary>The velocity at a place round a planet that leaves it with a given one.</summary>
+    private static Vec3d? Outwards(CelestialBody planet, in Vec3d from, in Vec3d excess)
+    {
+        double r = from.Length, v = excess.Length; Vec3d up = from / r, way = excess / v; double along = 1 + Vec3d.Dot(up, way); if (along < 1e-3) return null;
         double d = Math.Sqrt(1 + 4 * planet.GravitationalParameter / (r * v * v * along)); Vec3d needed = (way * (d + 1) + up * (d - 1)) * (v / 2);
         if (Vec3d.Dot(needed, up) < 0)
         {
             // Round the back of the planet is a fine way out as long as it misses.
-            double h = Vec3d.Cross(m.Position, needed).Length, mu = planet.GravitationalParameter, e = Math.Sqrt(1 + v * v * h * h / (mu * mu)); if (h * h / mu / (1 + e) < planet.PhysicsEntryRadius) return null;
+            double h = Vec3d.Cross(from, needed).Length, mu = planet.GravitationalParameter, e = Math.Sqrt(1 + v * v * h * h / (mu * mu)); if (h * h / mu / (1 + e) < planet.PhysicsEntryRadius) return null;
         }
-        return needed - m.Velocity;
+        return needed;
     }
 
     /// <summary>The burn that leaves orbit round a moon for another world altogether, without stopping at the moon's planet.</summary>
@@ -149,19 +156,33 @@ public static partial class TransferPlanner
 
         (PlannedBurn Burn, Vec3d Excess)? Start(double around, Vec3d way, double day)
         {
-            var aim = new Homing(way); bool arrived = false;
+            var aim = new Homing(way); bool arrived = false; Vec3d? edge = null; double near = around, off = double.PositiveInfinity;
             for (int round = 0; round < 24; round++)
             {
-                if (FromMoonsPlace(moon, planet, aim.Excess, around) is not { } extra || Escape(moon, path, around, extra, clock) is not { } burn
-                    || Handover(moon, After(moon, path, burn, clock), clock, burn.Tick) is not { } first || first.Body != planet
-                    || Handover(planet, first.Orbit, clock, first.Tick) is not { } away || away.Body != centre) return null;
+                // From deep down a metre per second more or less at the moon is ten of them far out. So the way past the planet is put right first, where the moon lets go.
+                Vec3d wanted = FarAway(planet, aim.Excess);
+                // Another way out is another moment as well: the moon has to be where that way begins.
+                if (off > 20 && round > 0) { if (LeavingMoon(moon, path.SemiMajorAxis, up, aim.Excess, near, earliest, moon.Orbit!.Value.Period / 24) is not { } moment) return null; near = moment.AtSeconds; edge = null; }
+                if ((edge ??= FromMoonsPlace(moon, planet, wanted, near)) is not { } begin) return null; var push = new Homing(begin); PlannedManeuver? burn = null; (CelestialBody Body, OrbitalElements Orbit, long Tick) first = default;
+                for (int put = 0; put < 12; put++)
+                {
+                    if (Escape(moon, path, near, FarAway(moon, push.Excess), clock) is not { } tried
+                        || Handover(moon, After(moon, path, tried, clock), clock, tried.Tick) is not { } let || let.Body != planet) return null;
+                    burn = tried; first = let; near = clock.ToSeconds(new(tried.Tick)); double t = clock.ToSeconds(new(let.Tick)); var there = OrbitalMechanics.ToStateVectors(let.Orbit, t);
+                    if (Outwards(planet, there.Position, wanted) is not { } needed) return null;
+                    Vec3d lacks = needed - there.Velocity; edge = push.Excess; if (lacks.Length < .05) break; push.Learn(lacks);
+                }
+                if (burn is null || Handover(planet, first.Orbit, clock, first.Tick) is not { } away || away.Body != centre) return null;
                 if (arrived) return (Burn(burn, $"Leave {moon.Name} for {target.Name}", clock, day), aim.Excess);
                 if (Missing(target, away.Orbit, clock.ToSeconds(new(away.Tick)), day, centre, passAltitude) is not { } missing) return null;
-                arrived = missing.Length < 1; aim.Learn(missing);
+                off = missing.Length; arrived = off < 1; aim.Learn(missing);
             }
             return null;
         }
     }
+
+    /// <summary>What is left far away of a speed at the edge of a world's reach, where it still holds back a good part of it.</summary>
+    private static Vec3d FarAway(CelestialBody body, in Vec3d edge) => edge * Math.Sqrt(Math.Max(1e-4, 1 - 2 * body.GravitationalParameter / body.SoiRadius / edge.LengthSquared));
 
     // ---- finding the start that leads there ------------------------------
 

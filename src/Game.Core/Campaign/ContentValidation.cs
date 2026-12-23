@@ -40,7 +40,8 @@ public static class ContentValidation
                 string[] at = name.Split('/'); if (at.Length == 1) continue; bool sound = at is [PackFiles.Assets, "sounds", _];
                 string? why = at[0] != PackFiles.Assets ? !at[^1].EndsWith(".json", StringComparison.Ordinal)
                     || categories.Contains(at[0]) ? null : $"\"{at[0]}\" is not a kind of content the game knows{Fields.Guess(at[0], categories)}."
-                    : at[1] is not ("sounds" or "fonts") || at.Length == 2 ? "This file is not used: only assets/sounds and assets/fonts are used so far."
+                    : at[1] == "fonts" ? pack.Manifest.Id == ContentDatabase.CorePackId ? null : "This file is not used: the game only takes its own fonts, because a damaged one could do harm."
+                    : at[1] != "sounds" || at.Length == 2 ? "This file is not used: only assets/sounds is used so far."
                     : at[1] == "sounds" && !(sound && at[2].EndsWith(".wav", StringComparison.Ordinal))
                     ? "This file is not used. Only .wav files right inside assets/sounds are, each named after the sound it replaces." : null;
                 // Once for a folder is enough.

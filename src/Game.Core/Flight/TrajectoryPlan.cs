@@ -30,10 +30,13 @@ public sealed class TrajectoryPlan
     public IReadOnlyList<PlannedLeg> NodeLegs { get; }
     private TrajectoryPlan(List<PlannedLeg> legs, List<PlannedLeg> nodeLegs) { Legs = legs; NodeLegs = nodeLegs; }
 
-    public static TrajectoryPlan Predict(StarSystem system, CelestialBody parent, in OrbitalElements orbit, SimClock clock, IReadOnlyList<PlannedManeuver> nodes, int maxLegs = 4)
+    /// <summary>How many conics to look ahead: enough to leave every world on the way out, meet another one, and see how high that one is passed.</summary>
+    internal static int LegsFrom(CelestialBody body) { int legs = 2; for (var b = body.Parent; b is not null; b = b.Parent) legs++; return Math.Max(4, legs); }
+
+    public static TrajectoryPlan Predict(StarSystem system, CelestialBody parent, in OrbitalElements orbit, SimClock clock, IReadOnlyList<PlannedManeuver> nodes)
     {
         var legs = new List<PlannedLeg>(); var nodeLegs = new List<PlannedLeg>();
-        var group = TrajectoryPredictor.Predict(parent, orbit, clock, clock.Now, maxLegs); legs.AddRange(group.Select(l => new PlannedLeg(l, -1)));
+        var group = TrajectoryPredictor.Predict(parent, orbit, clock, clock.Now, LegsFrom(parent)); legs.AddRange(group.Select(l => new PlannedLeg(l, -1)));
         for (int i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i]; var start = new SimTime(node.Tick);
@@ -44,12 +47,12 @@ public sealed class TrajectoryPlan
                     // Partly flown: the goal stays where it was planned while the current orbit moves towards it.
                     double t = clock.ToSeconds(start); var before = OrbitalMechanics.FromStateVectors(burn.Position, burn.Velocity - burn.Initial, body.GravitationalParameter, t);
                     nodeLegs.Add(legs.LastOrDefault(l => l.AfterNode == i - 1 && l.Body == body && l.StartTick <= node.Tick) ?? new(new(body, before, clock.Now, null, TrajectoryTransition.None, null), i - 1));
-                    group = TrajectoryPredictor.Predict(body, OrbitalMechanics.FromStateVectors(burn.Position, burn.Velocity, body.GravitationalParameter, t), clock, start, maxLegs);
+                    group = TrajectoryPredictor.Predict(body, OrbitalMechanics.FromStateVectors(burn.Position, burn.Velocity, body.GravitationalParameter, t), clock, start, LegsFrom(body));
                 }
                 else
                 {
                     if (LegAt(group, node.Tick) is not { } on) break;
-                    nodeLegs.Add(legs.Last(l => l.Leg == on)); group = ManeuverPlanner.PredictAfterManeuver(on.Body, on.Elements, new(start, node.DeltaVPnr), clock, maxLegs);
+                    nodeLegs.Add(legs.Last(l => l.Leg == on)); group = ManeuverPlanner.PredictAfterManeuver(on.Body, on.Elements, new(start, node.DeltaVPnr), clock, LegsFrom(on.Body));
                 }
             }
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { break; } // momentarily parabolic or straight down

@@ -73,9 +73,24 @@ public sealed class FlightAdvisor
     {
         if (!flight.Active.Loadout.HasCommand) return "There is no capsule or probe core on this part of the craft.";
         if (t.ChargeCapacityJoules <= 0) return "The probe core has no battery to run on.";
-        return t.PowerWatts > 0 ? "The batteries are flat but charging. Give it a moment." : t.Sunlight > 0
+        if (t.PowerWatts > 0) return "The batteries are flat but charging. Give it a moment."; var (folded, open, _) = Panels(flight, t);
+        return !open ? folded ? "The batteries are flat and the solar panels are folded." : "The batteries are flat, and nothing aboard can charge them." : t.Sunlight > 0
             ? "The batteries are flat and no panel is catching the sun."
             : "The batteries are flat. Panels will bring it back when the sun rises.";
+    }
+
+    /// <summary>Whether there are working panels that could be opened, that are open, and that do not follow the sun by themselves.</summary>
+    private static (bool Folded, bool Open, bool Fixed) Panels(FlightSession flight, FlightTelemetry t)
+    {
+        var loadout = flight.Active.Loadout; bool folded = false, open = false, still = false;
+        foreach (int i in loadout.PowerParts)
+        {
+            if (loadout.Parts[i].Definition.Solar is not { } panel || loadout.Status[i] is not { Broken: false, Phase: not PartPhase.Lost } s) continue;
+            // The wind would tear it off.
+            if (panel.Deployable && s.Phase != PartPhase.Deployed) { folded |= t.DynamicPressure < panel.MaxDynamicPressure; continue; }
+            open = true; still |= !panel.Tracking;
+        }
+        return (folded, open, still);
     }
 
     private static void Structure(FlightSession flight, FlightTelemetry t, Report say)
@@ -142,8 +157,10 @@ public sealed class FlightAdvisor
         if (!t.HasControl || t.ChargeCapacityJoules <= 0 || t.PowerWatts >= 0 || t.ChargeJoules > .2 * t.ChargeCapacityJoules) return;
         // Flat batteries are only a nuisance with somebody aboard.
         double minutes = t.ChargeJoules / -t.PowerWatts / 60; bool crewed = flight.Active.Loadout.CrewCapacity > 0;
+        var (folded, open, still) = Panels(flight, t); string cure = t.Sunlight <= 0 ? folded || open ? "No sun here; switch something off." : "Switch something off."
+            : folded ? "Open the solar panels with {ToggleSolarPanels}, or switch something off." : still ? "Turn a panel to the sun, or switch something off." : "Switch something off.";
         say(AdvisoryKind.PowerLow, crewed || minutes > 5 ? AdvisoryLevel.Note : AdvisoryLevel.Caution, "Battery low",
-            $"{(minutes < 1 ? "Less than a minute" : $"About {minutes:0} min")} left. {(t.Sunlight > 0 ? "Turn a panel to the sun, or switch something off." : "No sun here; switch something off.")}");
+            $"{(minutes < 1 ? "Less than a minute" : $"About {minutes:0} min")} left. {cure}");
     }
 
     private static void OnTheGround(FlightSession flight, FlightTelemetry t, Report say)

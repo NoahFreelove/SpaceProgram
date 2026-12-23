@@ -79,6 +79,15 @@ public class EventVisualTests
         foreach (int i in new[] { 1, 3, 5, 6, 10 }) Assert.True(low[i] * 4 < high[i], $"{i}: {low[i]} against {high[i]}");
     }
 
+    /// <summary>Loading another flight kept the map of the old ring for a few frames, or for ten minutes when both were at the same time of the clock.</summary>
+    [Fact]
+    public void The_map_of_a_ring_follows_its_pieces_and_never_outlives_its_flight()
+    {
+        object flight = new(), other = new(); var pace = new MapPace(); Assert.True(pace.Due(flight, 7, 3)); for (int i = 0; i < 9; i++) Assert.False(pace.Due(flight, 7, 3));
+        Assert.True(pace.Due(flight, 8, 3)); Assert.Equal([false, false, true, false], Enumerable.Range(9, 4).Select(stamp => pace.Due(flight, stamp, 3)));
+        Assert.True(pace.Due(other, 12, 3)); Assert.False(pace.Due(other, 12, 3)); Assert.True(pace.Due(flight, 12, 3));
+    }
+
     [Fact]
     public void What_an_event_may_draw_on_never_leaves_its_target()
     {

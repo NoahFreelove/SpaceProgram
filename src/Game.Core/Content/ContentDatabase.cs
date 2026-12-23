@@ -414,6 +414,9 @@ public sealed class ContentDatabase
         return null;
     }
 
+    /// <summary>Finds <c>assets/&lt;relative&gt;</c> in the base game, whatever mods have there. For what a mod must not bring.</summary>
+    public string? ResolveCoreAsset(string relative) => Packs.FirstOrDefault(p => p.Manifest.Id == CorePackId)?.Files.Find($"{PackFiles.Assets}/{relative}");
+
     /// <summary>Reads an asset, but never more of it than an asset may have.</summary>
     public static byte[] ReadAsset(string path) => PackFiles.Read(path, ModLimits.AssetFileBytes);
 

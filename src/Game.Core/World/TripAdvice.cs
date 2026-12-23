@@ -17,8 +17,8 @@ public sealed record TripCraft(double DeltaV, double LastStageKg, double Exhaust
 {
     public static TripCraft Of(FlightSession flight)
     {
-        ArgumentNullException.ThrowIfNull(flight); var last = flight.Stages.LastOrDefault(s => s.DeltaV > 1);
-        return new(flight.Telemetry.TotalDeltaV, last?.StartMassKg ?? flight.Telemetry.MassKg, last?.ExhaustVelocity ?? 0, flight.Active.Loadout.AblatorKg > 0);
+        ArgumentNullException.ThrowIfNull(flight); var last = flight.StagesForBurn.LastOrDefault(s => s.DeltaV > 1);
+        return new(flight.DeltaVForBurn, last?.StartMassKg ?? flight.Telemetry.MassKg, last?.ExhaustVelocity ?? 0, flight.Active.Loadout.AblatorKg > 0);
     }
 }
 

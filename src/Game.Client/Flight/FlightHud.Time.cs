@@ -68,7 +68,7 @@ internal sealed partial class FlightHud
         if (Planning || session.Maneuver is not { } m) return bottom.Y;
         var size = new Vector2(452, 50); var min = Canvas.Snap(bottom - new Vector2(size.X / 2, size.Y));
         var canvas = Kit.BeginPanel("burn", min, size); var calendar = CalendarOf(session);
-        bool late = m.TimeToIgnition < 0, burning = session.Active.Engines.Count > 0, possible = double.IsFinite(m.BurnSeconds);
+        bool late = m.TimeToIgnition < 0, burning = session.Active.Engines.Count > 0, possible = double.IsFinite(m.BurnSeconds) && !session.EnginesOff;
         uint dim = Theme.Color(Theme.Dim);
         Icons.Draw(canvas, Icon.Maneuver, min + new Vector2(26, 25), 11, Theme.Color(Theme.Plan)); float x = min.X + 48, top = min.Y + 10;
         canvas.Label(new(x, top), "Burn remaining", dim);

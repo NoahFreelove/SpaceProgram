@@ -48,7 +48,8 @@ public sealed class ContentCheckTests : IDisposable
     [InlineData("crafts/x.json", """{ "id": "x", "name": "X", "parts": [ { "id": "a", "part": "command-S" }, { "id": "b", "part": "warp-core", "parent": "a" } ] }""", "\"warp-core\", which is not installed")]
     [InlineData("campaign/x.json", """{ "id": "meridian", "$patch": true, "monthDays": 0 }""", "\"monthDays\"")]
     [InlineData("partz/x.json", """{ "id": "x" }""", "\"partz\" is not a kind of content the game knows (did you mean \"parts\"?)")]
-    [InlineData("assets/textures/x.png", "png", "only assets/sounds and assets/fonts are used")]
+    [InlineData("assets/textures/x.png", "png", "only assets/sounds is used")]
+    [InlineData("assets/fonts/Inter-Regular.ttf", "ttf", "only takes its own fonts")]
     [InlineData("assets/sounds/ui.click.ogg", "ogg", "Only .wav files")]
     [InlineData("assets/sounds/ui.click.wav", "RIFF", "RIFF")]
     public void EverythingTheGameWouldRefuseIsReported(string file, string json, string expected)

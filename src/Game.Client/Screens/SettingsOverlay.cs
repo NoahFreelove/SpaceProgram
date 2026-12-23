@@ -48,7 +48,8 @@ internal sealed partial class SettingsOverlay(GameServices services) : Overlay
                 Volume("Overall", "", s.MasterVolume, v => s.MasterVolume = v); Volume("Music", "", s.MusicVolume, v => s.MusicVolume = v); Volume("Effects", "Engines, staging and wind", s.EffectsVolume, v => s.EffectsVolume = v); Volume("Voices", "Radio and mission control", s.VoiceVolume, v => s.VoiceVolume = v);
                 Volume("Interface", "Clicks, confirmations and notices", s.UiVolume, v => s.UiVolume = v);
                 canvas.Text(Fonts.Small, new(min.X, y + 4),
-                    services.Audio.Broken ? $"{services.Audio.State}. The game goes on without; start it again to try once more."
+                    services.Audio.Looking ? $"{services.Audio.State}. Sound comes back by itself as soon as there is one to play on."
+                    : services.Audio.Broken ? $"{services.Audio.State}. The game goes on without; start it again to try once more."
                     : $"Device: {services.Audio.State}",
                     Theme.Color(services.Audio.Broken ? Theme.Warning : Theme.Dim));
                 break;

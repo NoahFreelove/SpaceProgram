@@ -164,7 +164,7 @@ internal sealed partial class HangarScreen
             bool side = Bench.Snap.Where is { At: DesignSocket.Side, Parent: not null };
             hints.AddRange([(S(PadButton.South), Bench.Snap.Fits ? "Attach" : "Put down"), (S(PadButton.East), Bench.HoldingLifted ? "Put it back" : "Never mind")]);
             if (_spots.Count > 1) hints.Add((PadGlyphs.Pad(), "Next place")); if (side) hints.Add((left + PadGlyphs.Pad(), "Adjust")); hints.Add((PadGlyphs.Main(), "Move"));
-            if (side) hints.Add((keys.NameOf(GameAction.HangarSymmetry), "Copies"));
+            if (side && !Bench.OnSideSeparator) hints.Add((keys.NameOf(GameAction.HangarSymmetry), "Copies"));
         }
         else if (Aim is not null || Focus.Loose is not null && Bench.Hovered is not null)
             hints.AddRange([(S(PadButton.South), "Pick up"), (left + S(PadButton.South), "Copy"), (S(PadButton.RightBumper) + "+" + S(PadButton.South), "More"), (PadGlyphs.View(), "Look")]);

@@ -30,15 +30,17 @@ internal sealed partial class HangarBench
     private const float DragStart = 5;
     private enum Grip { None, Pressed, Turning, Sliding }
 
-    private readonly IPartSource _parts;
+    private readonly IPartSource _parts; private readonly Ground? _home;
     private HangarPointer _last; private Grip _left, _right; private Vector2 _pressedAt; private string? _pressedOn;
     private bool _carriedByDrag, _startedOverBin; private (Placement Where, string? Instance, Vector2 At)? _pinned;
     private readonly Dictionary<DesignSocket, HeldModel> _models = [];
 
-    internal HangarBench(IPartSource parts, CraftDesign? design = null)
+    /// <param name="home">Where craft are launched from; ordinary Terra when not given.</param>
+    internal HangarBench(IPartSource parts, CraftDesign? design = null, Ground? home = null)
     {
-        _parts = parts; Editor = new(parts, design); Rebuild(); FrameAll();
+        _parts = parts; _home = home; Editor = Edits(design); Rebuild(); FrameAll();
     }
+    private CraftEditor Edits(CraftDesign? design) => _home is { } home ? new(_parts, design, home.Gravity, home.Air) : new(_parts, design);
 
     internal CraftEditor Editor { get; private set; }
     internal HangarCamera Camera { get; } = new();
@@ -54,6 +56,8 @@ internal sealed partial class HangarBench
     internal bool HoldingLifted => Held?.Before is not null;
     internal SnapResult Snap { get; private set; } = SnapResult.Nothing;
     internal IReadOnlyList<SnapPort> Ports { get; private set; } = [];
+    /// <summary>Whether what is held would hang from a side separator, which has one face and brings what it holds along for each of its copies.</summary>
+    internal bool OnSideSeparator => Snap.Where is { At: DesignSocket.Side, Parent: { } on } && Editor.Design.Find(on) is { } node && _parts.Find(node.Part)?.Kind == PartKind.RadialDecoupler;
     /// <summary>Node under the pointer while the hand is empty.</summary>
     internal string? Hovered { get; private set; }
 
@@ -162,7 +166,7 @@ internal sealed partial class HangarBench
             var result = Editor.SetDown(held, Snap.Where!); if (!result.Ok) { Complain(result.Message); return; }
             var again = pointer.Shift && Snap.Where!.Parent is not null ? Editor.Copy(result.Id!) : null;
             Vec3d from = Snap.Where!.At switch { DesignSocket.Bottom => -Vec3d.UnitY, DesignSocket.Top => Vec3d.UnitY, _ => Vec3d.UnitX };
-            Release(); Rebuild(); Settle(result.Id!, from); LastPlaced = result.Id; LastPlacedSize = held.Parts.Max(p => PartDimensions.Height(_parts.Find(p.Part)!));
+            Release(); Rebuild(); Settle(result.Id!, from); LastPlaced = result.Id; LastPlacedSize = held.Parts.Max(p => _parts.Find(p.Part) is { } part ? PartDimensions.Height(part) : 0);
             Cue?.Invoke(HangarCue.Place);
             if (again is not null) Hold(again);
         }
@@ -194,9 +198,17 @@ internal sealed partial class HangarBench
     /// <summary>Takes a part and everything attached to it off the craft for good.</summary>
     internal void Remove(string node) { if (Held is not null) Cancel(); Hovered = node; Discard(); }
 
+    /// <summary>Takes out what is not installed, so that the rest can be worked on.</summary>
+    internal void TakeOutMissing()
+    {
+        int parts = Editor.Design.Parts.Count, gone = Editor.Missing.Count; if (!Edit(e => e.TakeOutMissing()).Ok) return; int more = parts - gone - Editor.Design.Parts.Count; FrameAll();
+        Said?.Invoke($"{(gone == 1 ? "One part that is" : $"{gone} parts that are")} not installed taken out{(more > 0 ? $", and {more} more that fit nowhere without {(gone == 1 ? "it" : "them")}" : "")}. Undo brings {(gone + more == 1 ? "it" : "them")} back.", false);
+    }
+
     internal void CycleSymmetry(int step) => SetSymmetry(Symmetries[(Array.IndexOf(Symmetries, Symmetry) + step + Symmetries.Length) % Symmetries.Length]);
     internal void SetSymmetry(int copies)
     {
+        if (OnSideSeparator) { Complain("What hangs here is there as often as its separator. Choose copies of the separator instead."); return; }
         Symmetry = copies;
         if (_pinned is { } pin) _pinned = pin with { Where = pin.Where with { Symmetry = Symmetry } };
         Cue?.Invoke(HangarCue.Adjust);
@@ -209,6 +221,7 @@ internal sealed partial class HangarBench
         if (Held is null || Snap.Where is not { At: DesignSocket.Side } where || Editor.Design.Find(where.Parent) is not { } parent
             || _parts.Find(parent.Part) is not { } body)
             return false;
+        if (around != 0 && body.Kind == PartKind.RadialDecoupler) { Complain("What hangs here faces away from its separator. Move the separator to turn it."); return true; }
         double step = AngleSnap ? PartSnapping.AngleStep : 1, rise = AngleSnap ? PartSnapping.HeightStep : .02;
         double height = body.Kind == PartKind.RadialDecoupler ? where.Height + along * rise
             : Math.Clamp(where.Height + along * rise, 0, PartDimensions.Height(body));
@@ -233,7 +246,7 @@ internal sealed partial class HangarBench
     }
 
     /// <summary>Starts work on another design, with a fresh history.</summary>
-    internal void Load(CraftDesign design) { if (Held is not null) Release(); Editor = new(_parts, design); Placed = []; Lift = 0; Rebuild(); FrameAll(); }
+    internal void Load(CraftDesign design) { if (Held is not null) Release(); Editor = Edits(design); Placed = []; Lift = 0; Rebuild(); FrameAll(); }
 
     // ---- finding a place -------------------------------------------------
 

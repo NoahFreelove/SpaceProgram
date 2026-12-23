@@ -178,8 +178,8 @@ public static partial class TransferPlanner
         if (target.Parent != parent || target.Orbit is not { } away) return null;
         long tick = Tick(clock, atSeconds); if (tick <= clock.TickCount) return null;
         double at = clock.ToSeconds(new(tick)); var path = orbit; var here = OrbitalMechanics.ToStateVectors(path, at); Vec3d side = Vec3d.Cross(here.Position, here.Velocity);
-        (Vec3d Push, double Meeting)? Reach(double arrival, double height) => arrival - at < 60 ? null
-            : Lambert.Solve(here.Position, Aim(target, here, at, arrival, parent, height), arrival - at, parent.GravitationalParameter, side) is { } p
+        (Vec3d Push, double Meeting)? Reach(double arrival, double height, double most = double.PositiveInfinity) => arrival - at < 60 ? null
+            : Lambert.Solve(here.Position, Aim(target, here, at, arrival, parent, height, most), arrival - at, parent.GravitationalParameter, side) is { } p
             ? (p.Departure - here.Velocity, (p.Arrival - target.ParentRelativeState(arrival).Velocity).Length) : null;
         double pass = passAltitude ?? PassingAltitude(target), when = arrivalSeconds ?? 0;
         if (arrivalSeconds is null)
@@ -198,11 +198,25 @@ public static partial class TransferPlanner
         {
             if (Reach(when, aim) is not { } way) break;
             node = Node(path, clock, tick, way.Push);
-            if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } there || there.Body != target) break;
+            if (Handover(parent, After(parent, path, node, clock), clock, tick) is not { } there || there.Body != target) { node = Inside() ?? node; break; }
             double error = there.Orbit.PeriapsisRadius - target.Radius - pass; if (Math.Abs(error) < 500) break;
             aim = Math.Max(aim - error, pass - 5 * target.Radius); if (aim < -.95 * target.Radius) break;
         }
         return node is null ? null : Burn(node, $"Aim for {target.Name}", clock, when);
+
+        // On a slow approach the point to steer for lies beyond the reach of the target's pull, where nothing bends the path towards it. Then look for the right one within.
+        PlannedManeuver? Inside()
+        {
+            PlannedManeuver? best = null; double low = 0, high = target.SoiRadius, off = double.PositiveInfinity;
+            for (int i = 0; i < 9 && Reach(when, pass, i == 0 ? .9 * high : (low + high) / 2) is { } way; i++)
+            {
+                double tried = i == 0 ? .9 * high : (low + high) / 2; var push = Node(path, clock, tick, way.Push);
+                bool meets = Handover(parent, After(parent, path, push, clock), clock, tick) is var there && there?.Body == target; double error = meets ? there!.Value.Orbit.PeriapsisRadius - target.Radius - pass : double.PositiveInfinity;
+                if (Math.Abs(error) < off) { off = Math.Abs(error); best = push; }
+                if (off < 500) break; if (error > 0) high = tried; else low = tried;
+            }
+            return best;
+        }
     }
 
     /// <summary>Whether a push leads through the ground or the air of the world in the middle before it leads anywhere else.</summary>
@@ -316,12 +330,13 @@ public static partial class TransferPlanner
     // ---- shared ---------------------------------------------------------
 
     /// <summary>Point to steer for so that gravity bends the path to the wanted height, passing on the side that goes round eastwards.</summary>
-    private static Vec3d Aim(CelestialBody target, in OrbitalState from, double leaves, double arrives, CelestialBody centre, double? passAltitude)
+    /// <param name="most">Furthest from the target that this point may be.</param>
+    private static Vec3d Aim(CelestialBody target, in OrbitalState from, double leaves, double arrives, CelestialBody centre, double? passAltitude, double most = double.PositiveInfinity)
     {
         var there = target.ParentRelativeState(arrives); double low = target.Radius + (passAltitude ?? PassingAltitude(target));
         if (Lambert.Solve(from.Position, there.Position, arrives - leaves, centre.GravitationalParameter, Vec3d.Cross(from.Position, from.Velocity)) is not { } path) return there.Position;
         Vec3d approach = path.Arrival - there.Velocity; double v = approach.Length; if (v < 1e-6) return there.Position;
-        double miss = low * Math.Sqrt(1 + 2 * target.GravitationalParameter / (Math.Abs(low) * v * v)); Vec3d side = Vec3d.Cross(approach, Vec3d.UnitY);
+        double miss = Math.Min(low * Math.Sqrt(1 + 2 * target.GravitationalParameter / (Math.Abs(low) * v * v)), most); Vec3d side = Vec3d.Cross(approach, Vec3d.UnitY);
         return side.Length < 1e-9 ? there.Position : there.Position + side.Normalized() * miss;
     }
 

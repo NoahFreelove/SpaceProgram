@@ -59,7 +59,7 @@ internal static partial class CaptureScenes
             Vec3d normal = new Vec3d(.05, 1, .02).Normalized(), side = Vec3d.Cross(normal, Vec3d.UnitZ).Normalized(); var before = s.Extra;
             s.Extra = r => { before?.Invoke(r);
                 r.DrawRubble(new(1, planet, normal, side, 5.4e6, 1.25e7, 147000, .08f, (float)EventPhysics.Settled(widest), new(.34f, .32f, .30f)),
-                clouds, 1); };
+                clouds, clouds, 1); };
             return s;
         }
         WorldStage Terra(WorldStage s) => s.Add("terra", Vec3d.Zero, 600000, terrain: TerraGround);

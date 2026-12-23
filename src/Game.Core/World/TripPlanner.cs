@@ -43,7 +43,7 @@ public sealed record TripHop(TripHopKind Kind, string From, string To);
 /// <param name="StopDeltaV">Into a low orbit at the far end, with the engine.</param>
 /// <param name="HomeDeltaV">From there back into the home world's air; NaN when that cannot be told.</param>
 /// <param name="Window">Set for trips between neighbours, which can only leave now and then.</param>
-/// <param name="Burn">Set where the burn is known already, for trips to another craft.</param>
+/// <param name="Burn">The burn that takes this date, for a craft that is in the orbit the trip was asked for.</param>
 public sealed record TripOption(double DepartureSeconds, double FlightSeconds, double LeaveDeltaV, double StopDeltaV, double HomeDeltaV, TransferWindow? Window = null, PlannedBurn? Burn = null)
 {
     public double ArrivalSeconds => DepartureSeconds + FlightSeconds;
@@ -164,24 +164,26 @@ public static class TripPlanner
         if (passing && Passage.NextMeeting(target, now) is { } end) trip = trip with { Until = (end.World.Name, end.Seconds), ArriveBy = end.Seconds - InHand };
         if (here == target) return AtTheTarget(start, trip, home);
         // On the ground, or on the way back to it, there is nothing to burn yet; but the dates and the costs can be told all the same.
-        bool grounded = here.Parent is not null && !start.Steady && (start.Orbit is not { } o || !o.IsHyperbolic && o.PeriapsisRadius < here.ClearRadius && o.ApoapsisRadius < here.SoiRadius);
+        bool grounded = here.Parent is not null && !start.Steady && (start.Orbit is not { } o || !o.IsHyperbolic && o.PeriapsisRadius < here.ClearRadius && o.ApoapsisRadius < here.SoiRadius)
+            // The way to a moon may well start from inside the air, or come back to it, as long as the moon comes first.
+            && !(trip.Route[0].Kind == TripHopKind.ToMoon && start.Orbit is { } path && Meeting(here, path, start.Clock, start.Clock.Now, system[trip.Route[0].To]) is { } first && first.Seconds < now + TimeToPeriapsis(path, now));
         var from = grounded ? start with { Orbit = LowOrbit(here, now) } : start; if (grounded) trip = trip with { AscentDeltaV = TransferEstimates.Ascent(here) };
         var planned = trip.Route[0].Kind switch
         {
             _ when !from.Steady && here.Parent is not null && trip.Route[0].Kind != TripHopKind.ToMoon => Leaving(from, trip, target, home, pass),
             TripHopKind.ToMoon => ToMoon(from, trip, target, home, pass, progress, cancel),
             TripHopKind.ToPlanet when trip.Route.Count > 1 && trip.Route[1].Kind == TripHopKind.Across => PastThePlanet(from, trip, target, home, progress, cancel),
-            TripHopKind.ToPlanet => ToPlanet(from, trip, home, trip.Route.Count == 1 ? pass : TransferPlanner.PassingAltitude(here.Parent!)),
+            TripHopKind.ToPlanet => ToPlanet(from, trip, home, trip.Route.Count == 1 ? pass : TransferPlanner.PassingAltitude(here.Parent!), cancel),
             _ => Across(from, trip, target, home, progress, cancel),
         };
-        return grounded ? planned with { Step = TripStep.Launch, Burn = null } : planned;
+        return grounded ? planned with { Step = TripStep.Launch, Burn = null, Options = [.. planned.Options.Select(o => o with { Burn = null })] } : planned;
     }
 
     /// <summary>The burn that leaves on a chosen date. Also slow; also for another thread.</summary>
     public static PlannedBurn? Leave(TripStart start, TripPlan plan, TripOption option)
     {
         ArgumentNullException.ThrowIfNull(start); ArgumentNullException.ThrowIfNull(plan); ArgumentNullException.ThrowIfNull(option);
-        if (option.Burn is { } known) return known;
+        if (option.Burn is { } known && option.Window is null) return known;
         if (option.Window is not { } window || !start.Steady || plan.Route.FirstOrDefault(h => h.Kind == TripHopKind.Across) is not { } across) return plan.Burn;
         var gate = start.System[across.To]; double pass = PassFor(gate, start.System[plan.To], plan.WantedAltitude); var orbit = start.Orbit!.Value;
         return across.From == start.Here.Name ? TransferPlanner.Eject(start.Here, orbit, start.Clock, gate, window, pass) : TransferPlanner.EjectFromMoon(start.Here, orbit, start.Clock, gate, window, pass);
@@ -200,20 +202,20 @@ public static class TripPlanner
             return finish is not null && (round is null || finish.DeltaV < round.DeltaV) ? trip with { Step = TripStep.Correct, Burn = finish, Options = [new(now, finish.ArrivalSeconds!.Value - now, finish.DeltaV, trip.Arrival == TripArrival.Pass ? 0 : TransferEstimates.Arriving(target, 0), home)] }
                 : trip with { Step = TripStep.Settle, Burn = round };
         }
-        if (trip.Arrival == TripArrival.Pass) return InItsWay(start, trip, home, by => TransferPlanner.Calendar(here, gate, now, 4, orbit.SemiMajorAxis, MapNormal(orbit, now), by, progress, cancel), w => w.EjectionDeltaV);
+        if (trip.Arrival == TripArrival.Pass) return InItsWay(start, trip, home, by => TransferPlanner.Calendar(here, gate, now, 4, orbit.SemiMajorAxis, MapNormal(orbit, now), by, progress, cancel), w => w.EjectionDeltaV, cancel);
         var calendar = TransferPlanner.Calendar(here, gate, now, 4, orbit.SemiMajorAxis, MapNormal(orbit, now), null, progress, cancel);
-        var options = Options(calendar, gate, target, home, 0);
-        return trip with { Step = TripStep.Leave, Options = options, Costs = calendar?.Costs ?? [], Problem = options.Length > 0 ? null : $"No way to {target.Name} was found in the time ahead." };
+        var options = Flown(start, trip, Options(calendar, gate, target, home), cancel);
+        return trip with { Step = TripStep.Leave, Options = options, Costs = calendar?.Costs ?? [], Problem = options.Count > 0 ? null : $"No way to {target.Name} was found in the time ahead." };
     }
 
     /// <summary>Dates for something that comes by once. Whoever has a job to do there gets those that are in time for it, or is told that none is.</summary>
-    private static TripPlan InItsWay(TripStart start, TripPlan trip, double home, Func<double?, DepartureCalendar?> dates, Func<TransferWindow, double> leave)
+    private static TripPlan InItsWay(TripStart start, TripPlan trip, double home, Func<double?, DepartureCalendar?> dates, Func<TransferWindow, double> leave, CancellationToken cancel)
     {
         TripPlan Offer(double? by)
         {
             var calendar = dates(by); var options = new List<TripOption>();
             foreach (var w in calendar?.Windows ?? []) if (leave(w) is var cost && cost < Hopeless) options.Add(new(w.DepartureSeconds, w.FlightSeconds, cost, 0, home, w));
-            return trip with { Step = TripStep.Leave, Options = options, Costs = calendar?.Costs ?? [], ArriveBy = by };
+            options = Flown(start, trip, options, cancel); return trip with { Step = TripStep.Leave, Options = options, Costs = calendar?.Costs ?? [], ArriveBy = by };
         }
         double? due = start.Due - InHand; double now = start.Clock.CurrentSeconds;
         if (due is { } job && !(trip.ArriveBy <= job))
@@ -223,16 +225,47 @@ public static class TripPlanner
             : $"{trip.To} is going away faster than anything can follow." };
     }
 
-    private static TripOption[] Options(DepartureCalendar? calendar, CelestialBody gate, CelestialBody target, double home, double before) => calendar is null ? [] :
-        [.. calendar.Windows.Select(w => new TripOption(w.DepartureSeconds, w.FlightSeconds, before + w.EjectionDeltaV,
+    /// <summary>Only the dates on which a burn really leads there, each with that burn and what it takes. A window knows nothing of moons in the way, or of how far out
+    /// a big planet's reach goes, and what it asks can be out of the question or cost half as much again.</summary>
+    private static List<TripOption> Flown(TripStart start, TripPlan trip, IEnumerable<TripOption> dates, CancellationToken cancel)
+    {
+        var flown = new List<TripOption>();
+        foreach (var date in dates)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (Leave(start, trip, date) is { ArrivalSeconds: { } there } burn) flown.Add(date with { DepartureSeconds = burn.AtSeconds, FlightSeconds = there - burn.AtSeconds, LeaveDeltaV = burn.DeltaV, Burn = burn });
+        }
+        flown.Sort((a, b) => a.DepartureSeconds.CompareTo(b.DepartureSeconds)); return flown;
+    }
+
+    private static TripOption[] Options(DepartureCalendar? calendar, CelestialBody gate, CelestialBody target, double home) => calendar is null ? [] :
+        [.. calendar.Windows.Select(w => new TripOption(w.DepartureSeconds, w.FlightSeconds, w.EjectionDeltaV,
             gate == target ? w.CaptureDeltaV : TransferEstimates.Arriving(target, w.ArrivalSpeed), home, w))];
 
-    private static TripPlan ToPlanet(TripStart start, TripPlan trip, double home, double pass)
+    private static TripPlan ToPlanet(TripStart start, TripPlan trip, double home, double pass, CancellationToken cancel)
     {
         var here = start.Here; var planet = here.Parent!; var burn = TransferPlanner.FromMoon(here, start.Orbit!.Value, start.Clock, pass);
         if (burn is null) return trip with { Step = TripStep.Leave, Problem = $"No way down to {planet.Name} was found from this orbit. A lower, rounder one would do." };
+        if (trip.Route.Count > 1)
+        {
+            // From a moon of a moon this is only the first stretch, and what it leads to costs more than it does.
+            double spent = burn.DeltaV; var rest = Beyond(start, burn, planet); if (rest is null) return trip with { Step = TripStep.Leave, Problem = $"No way to {trip.To} was found in the time ahead." };
+            var onward = Plan(rest, trip.To, trip.Arrival, null, cancel);
+            if (onward is { Step: TripStep.Settle, Burn: { } round } && Beyond(rest, round, planet) is { } settled) { spent += round.DeltaV; onward = Plan(settled, trip.To, trip.Arrival, null, cancel); }
+            return onward.Options.MinBy(o => o.LeaveDeltaV + o.StopDeltaV) is not { } best ? trip with { Step = TripStep.Leave, Problem = onward.Problem ?? $"No way to {trip.To} was found in the time ahead." }
+                : trip with { Step = TripStep.Leave, Burn = burn, Options = [new(burn.AtSeconds, best.ArrivalSeconds - burn.AtSeconds, spent + best.LeaveDeltaV, best.StopDeltaV, home)] };
+        }
         double fall = FallTime(here, planet);
         return trip with { Step = TripStep.Leave, Burn = burn, Options = [new(burn.AtSeconds, fall, burn.DeltaV, TransferEstimates.StopAfterFall(planet, here), home)] };
+    }
+
+    /// <summary>How things will stand after a burn: on the new orbit round this world, or as soon as the next one has taken over.</summary>
+    private static TripStart? Beyond(TripStart start, PlannedBurn burn, CelestialBody next)
+    {
+        var after = After(start.Here, start.Orbit!.Value, burn, start.Clock); var clock = new SimClock(start.Clock.FixedDeltaTime, start.Clock.EpochSeconds); clock.Advance(burn.Node.Tick + 1);
+        if (next == start.Here) return start with { Orbit = after, Clock = clock };
+        if (Meeting(start.Here, after, start.Clock, new(burn.Node.Tick), next) is not { } there) return null;
+        clock.Advance(Math.Max(0, TransferPlanner.Tick(clock, there.Seconds) - clock.TickCount)); return start with { Here = next, Orbit = there.Orbit, Clock = clock };
     }
 
     /// <summary>From a moon straight to a neighbour of its planet. Going down to the planet first would cost a stop there.</summary>
@@ -242,10 +275,8 @@ public static class TripPlanner
         if (orbit.Eccentricity > TooLong) return trip with { Step = TripStep.Settle, Burn = TransferPlanner.Capture(here, orbit, start.Clock) };
         if (trip.Arrival == TripArrival.Pass)
             return InItsWay(start, trip, home, by => TransferPlanner.Calendar(here.Parent!, gate, now, 4, null, null, by, progress, cancel),
-                w => TransferPlanner.LeavingMoon(here, orbit.SemiMajorAxis, MapNormal(orbit, now), w.Excess, w.DepartureSeconds, now)?.DeltaV ?? double.NaN);
-        var calendar = TransferPlanner.Calendar(here.Parent!, gate, now, 4, null, null, null, progress, cancel); var options = new List<TripOption>();
-        foreach (var o in Options(calendar, gate, target, home, 0))
-            if (TransferPlanner.LeavingMoon(here, orbit.SemiMajorAxis, MapNormal(orbit, now), o.Window!.Excess, o.DepartureSeconds, now) is { } leave) options.Add(o with { LeaveDeltaV = leave.DeltaV });
+                w => TransferPlanner.LeavingMoon(here, orbit.SemiMajorAxis, MapNormal(orbit, now), w.Excess, w.DepartureSeconds, now)?.DeltaV ?? double.NaN, cancel);
+        var calendar = TransferPlanner.Calendar(here.Parent!, gate, now, 4, null, null, null, progress, cancel); var options = Flown(start, trip, Options(calendar, gate, target, home), cancel);
         return trip with { Step = TripStep.Leave, Options = options, Problem = options.Count > 0 ? null : $"No way to {target.Name} was found in the time ahead." };
     }
 
@@ -253,7 +284,9 @@ public static class TripPlanner
     {
         var here = start.Here; var orbit = start.Orbit!.Value; var clock = start.Clock; double now = clock.CurrentSeconds;
         var gate = start.System[trip.Route[0].To]; double pass = PassFor(gate, target, wanted); progress?.Report(.1);
-        if (here.Parent is not null && start.Steady && orbit.Eccentricity <= .5)
+        // The way there from a high orbit is nearly round as well, so what counts first is whether this one leads there already.
+        var course = Meeting(here, orbit, clock, clock.Now, gate);
+        if (here.Parent is not null && start.Steady && orbit.Eccentricity <= .5 && course is null)
         {
             if (TransferPlanner.ToMoon(here, orbit, clock, gate, pass) is not { } burn) return trip with { Step = TripStep.Leave, Problem = $"No way to {gate.Name} was found from this orbit." };
             var after = After(here, orbit, burn, clock); var there = Meeting(here, after, clock, new(burn.Node.Tick), gate);
@@ -261,7 +294,7 @@ public static class TripPlanner
             return trip with { Step = TripStep.Leave, Burn = burn, Options = [new(burn.AtSeconds, (burn.ArrivalSeconds ?? burn.AtSeconds) - burn.AtSeconds, burn.DeltaV, stop, home)] };
         }
         // Already on the way there, or drifting. The course may be good as it is.
-        var course = Meeting(here, orbit, clock, clock.Now, gate); double? low = course?.Orbit.PeriapsisRadius - gate.Radius; progress?.Report(.3); cancel.ThrowIfCancellationRequested();
+        double? low = course?.Orbit.PeriapsisRadius - gate.Radius; progress?.Report(.3); cancel.ThrowIfCancellationRequested();
         var near = Nearest(here, orbit, gate, now, trip.ArriveBy + InHand); double left = Math.Max(1200, near.TimeSeconds - now);
         bool passing = trip.Arrival == TripArrival.Pass; trip = trip with { PassSpeed = near.RelativeSpeed };
         if (passing && course is null && near.TimeSeconds - now < 600) return trip with { Step = TripStep.Correct, Problem = $"{gate.Name} is behind you and going away. It does not come round again in time to be worth waiting for." };
@@ -284,6 +317,8 @@ public static class TripPlanner
         // Not on the way there at all, only on a long orbit: a better moment may come further round.
         if (here.Parent is not null && start.Steady && course is null && best is not { DeltaV: < 50 } && TransferPlanner.ToMoon(here, orbit, clock, gate, pass) is { } leave
             && (best is null || leave.DeltaV < best.DeltaV * .9 - 1)) best = leave;
+        // The moon is round the other side and the craft too fast to wait for it: stop at the planet first, and go from there.
+        if (best is null && course is null && here.Parent is not null && TransferPlanner.Capture(here, orbit, clock) is { } halt) return trip with { Step = TripStep.Settle, Burn = halt };
         if (best is null) return trip with { Step = TripStep.Correct, PassAltitude = low, WantedAltitude = pass, NextSeconds = course?.Seconds, Problem = $"No push from here leads to {gate.Name}." };
         // Hardly a push at all is hard to fly well and cheaper to get right later on, when it takes a little more.
         if (course is { } sure && best.DeltaV < Worthwhile)
