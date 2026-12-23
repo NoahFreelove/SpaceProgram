@@ -8,6 +8,7 @@ uniform vec4 uStretch;                   // world axis along which a tide draws 
 uniform mat4 uMeltTurn;                  // from the axes of this ground to those of the melt
 uniform vec4 uMeltSite;                  // where another world struck; w = angle the front has come
 uniform vec4 uHeave;                     // m the front lifts the ground, angle over which it does; m the ground is pressed down at the site, angle over which
+uniform float uSwell;                     // m by which it lies higher behind the front than it did
 #endif
 out vec3 vRelative;
 out vec3 vLocal;
@@ -39,7 +40,7 @@ void main() {
     vLocal = hanging ? offset + vDirection * tile.body.w : offset; vRelative = draw.origin.xyz + mat3(uBodyToWorld) * offset;
 #ifdef MOLTEN
     { float angle = acos(clamp(dot(mat3(uMeltTurn) * vDirection, uMeltSite.xyz), -1.0, 1.0)), off = (uMeltSite.w - angle) / uHeave.y, dent = angle / uHeave.w;
-      vRelative += mat3(uBodyToWorld) * vDirection * (uHeave.x * exp(-off * off) * mix(1.0, 0.4, angle / PI) - uHeave.z * exp(-dent * dent) * (1.0 - 0.9 * dent * dent)); }
+      vRelative += mat3(uBodyToWorld) * vDirection * (uHeave.x * exp(-off * off) * mix(1.0, 0.4, angle / PI) - uHeave.z * exp(-dent * dent) * (1.0 - 0.9 * dent * dent) + uSwell * smoothstep(0.0, 1.5, off)); }
 #endif
     if (uStretch.w != 0.0) { vec3 p = vRelative - uCenter.xyz * 1000.0; float along = dot(p, uStretch.xyz); vRelative += uStretch.xyz * along * uStretch.w - (p - uStretch.xyz * along) * 0.5 * uStretch.w; }
     gl_Position = uViewProj * vec4(vRelative, 1.0);

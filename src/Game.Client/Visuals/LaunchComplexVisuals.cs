@@ -94,8 +94,8 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         double now = session.Clock.CurrentSeconds, dt = double.IsNaN(_time) ? 0 : now - _time, time = FlightView.TimeAt(session, alpha); _time = now;
         foreach (var definition in session.World.LaunchSites.Each())
         {
-            var body = session.System[definition.Body]; Vec3d up = definition.BodyFixedDirection; QuatD spin = body.Rotation?.OrientationAt(time) ?? QuatD.Identity;
-            Vec3d centre = body.AbsolutePosition(time), at = centre + spin.Rotate(up * body.SurfaceRadiusAt(up)); double distance = (camera.Position - at).Length;
+            var body = session.System[definition.Body]; Vec3d up = definition.BodyFixedDirection; if (!Meetings.Stands(session, body, up, time, out var turn)) continue; QuatD spin = (body.Rotation?.OrientationAt(time) ?? QuatD.Identity) * turn;
+            Vec3d centre = body.AbsolutePosition(time), at = centre + spin.Rotate(up * body.SurfaceRadiusAt(turn.Rotate(up))); double distance = (camera.Position - at).Length;
             if (distance > DrawDistance) continue;
             // Coming in from orbit the site is prepared in the background; standing next to it there is nothing else to show.
             if (Ready(body, definition, distance < 20_000 || services.IsCapture && distance < DetailDistance * 4) is not { } site) continue;

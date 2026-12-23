@@ -34,7 +34,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
         _events.Watch(session); camera.Shake = map ? Vec3d.Zero : _events.Shake(session, camera.Position) * services.Settings.CameraShake;
         var state = camera.State; double away = map && camera.Distance > MapView.Beyond ? state.WorldPosition.Length : 0, shrunk = away > Edge ? Edge / away : 1; if (shrunk < 1) state = state with { WorldPosition = state.WorldPosition * shrunk };
         renderer.BeginFrame(SceneSuns.View(state, session.System, time, AppearanceOf, map ? Brighter(away) : 12) with { Clearing = map ? default : ClearingOf(session, alpha), Sky = Skies.Of(services.Content, session.World), Pulled = away > 0 ? camera.State.WorldPosition / Game.Core.World.Heavens.LightYear : default });
-        foreach (var body in session.System.Bodies) if (!body.IsBarycentre && !WorldEventVisuals.IsDark(body) && (away == 0 || body.IsCentre)) DrawBody(session, body, time, shrunk);
+        foreach (var body in session.System.Bodies) if (!body.IsBarycentre && !WorldEventVisuals.IsDark(body) && (away == 0 || body.IsCentre) && !(away == 0 && _events.DrawMet(session, body, camera.Position, time))) DrawBody(session, body, time, shrunk);
         if (away > 0) return;
         _events.Passing = Passing; _events.Draw(session, camera, map, alpha);
         if (!map) _visuals.Draw(session, camera, alpha);
@@ -78,7 +78,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
 
     internal PlanetAppearance AppearanceOf(CelestialBody body)
     {
-        if (_appearance.TryGetValue(body.Name, out var known)) return known;
+        if (_events.LookOf(body) is { } changed) return changed; if (_appearance.TryGetValue(body.Name, out var known)) return known;
         return _appearance[body.Name] = AppearanceOf(services.Content, body, _events.OriginOf(body.Name));
     }
     /// <summary>How a body looks, whether or not anybody has described it.</summary>
@@ -94,7 +94,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
     private readonly Dictionary<string, BodyGround?> _grounds = new(StringComparer.Ordinal);
     private void DrawBody(FlightSession session, CelestialBody body, double time, double shrunk = 1)
     {
-        var look = AppearanceOf(body); _grounds.TryGetValue(body.Name, out var known); var ground = _grounds[body.Name] = BodyGround.Of(body, look, session.World, known);
+        var look = AppearanceOf(body); _grounds.TryGetValue(body.Name, out var known); var ground = _grounds[body.Name] = BodyGround.Of(body, look, body.Remade ? null : session.World, known);
         services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius * shrunk, look) { Ground = ground });
     }
     public void Dispose() => _visuals.Dispose();

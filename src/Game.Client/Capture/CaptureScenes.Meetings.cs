@@ -1,0 +1,72 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Engine.Core;
+using Engine.Sim;
+using Game.Client.Flight;
+using Game.Client.Screens;
+using Game.Client.Visuals;
+using Game.Core.Flight;
+
+namespace Game.Client.Capture;
+
+/// <summary>Two worlds that meet, in a real flight of a set that is on the start screen, at any second one likes.</summary>
+internal static partial class CaptureScenes
+{
+    /// <summary>A flight seen from a place that hangs over a world, not turning with it.</summary>
+    private sealed class HighSeat(GameServices services, FlightSession session, Func<FlightSession, (Vec3d Focus, Vec3d Toward, double Distance, Vec3d Up)> seat, bool ticking) : IScreen
+    {
+        private readonly FlightView _view = new(services);
+        public void Tick() { if (!ticking) return; session.Tick(); _view.Tick(session); }
+        public void Render(double alpha)
+        {
+            var (focus, toward, distance, up) = seat(session); Vec3d axis = Math.Abs(Vec3d.Dot(up, Vec3d.UnitY)) < .95 ? Vec3d.UnitY : Vec3d.UnitX, local = FlightCameraFrame.Upright(up, axis).Conjugate().Rotate(toward);
+            var camera = new FlightCamera { MinDistance = 3, Focus = focus, Up = up, Axis = axis, Distance = distance, Yaw = Math.Atan2(local.X, local.Z), Pitch = Math.Asin(Math.Clamp(local.Y, -1, 1)) };
+            _view.Draw(session, camera, 1, map: false); _view.Finish();
+        }
+        public void Dispose() => _view.Dispose();
+    }
+
+    [CaptureGroup]
+    private static IEnumerable<CaptureScene> MeetingFilmScenes()
+    {
+        static double Number(string name, double usual) => double.TryParse(Environment.GetEnvironmentVariable(name), out double v) ? v : usual;
+        double age = Number("MEET_AGE", 60); int frames = (int)Number("MEET_FRAMES", 24);
+        // Until shortly before they touch; a flight that is there already is remembered, see SPACE_EVENT_CACHE.
+        static FlightSession Eve(GameServices services, LaunchKind launch, string set)
+        {
+            string? memory = Environment.GetEnvironmentVariable("SPACE_EVENT_CACHE") is { Length: > 0 } folder ? Path.Combine(folder, $"meet-{set}-{launch}.json") : null; if (memory is not null && File.Exists(memory)) return FlightSession.Load(services.Content, File.ReadAllText(memory));
+            var flight = FlightScreen.StockFlight(services, launch); flight.AddEvents(set);
+            for (int guard = 0; guard < 4000000 && !(flight.ComingCollision is { } c && c.TimeSeconds - flight.Clock.CurrentSeconds < 95); guard++) { flight.RequestedWarp = flight.Bodies.NBodyWindows.Count > 0 ? 1000 : 100000; flight.Tick(); }
+            flight.RequestedWarp = 1; if (memory is not null) File.WriteAllText(memory, flight.Save()); return flight;
+        }
+        static FlightSession At(GameServices services, LaunchKind launch, string set, double age)
+        {
+            var flight = Eve(services, launch, set); double until = flight.ComingCollision is { } c ? c.TimeSeconds : 0; for (int guard = 0; guard < 20000 && until == 0; guard++) { flight.Tick(); until = flight.ComingCollision?.TimeSeconds ?? 0; }
+            double Goal() => (flight.Bodies.Collisions.Count > 0 ? flight.Clock.EpochSeconds + flight.Bodies.Collisions[^1].Tick * flight.Clock.FixedDeltaTime : until) + age;
+            for (int guard = 0; guard < 4000000 && Goal() - flight.Clock.CurrentSeconds is > .01 and var left; guard++) { flight.RequestedWarp = flight.Bodies.Collisions.Count == 0 && age > 0 ? 1 : (long)Math.Pow(10, Math.Clamp(Math.Floor(Math.Log10(Math.Max(1, left / .06))), 0, 6)); flight.Tick(); }
+            flight.RequestedWarp = 1; Console.WriteLine($"  {flight.Clock.CurrentSeconds - (Goal() - age):N2} s after contact, warp {flight.AppliedWarp}; {string.Join(", ", flight.Bodies.DebrisFields.Select(f => $"{f.Particles.Count} pieces round {f.Parent.Name}"))}"); return flight;
+        }
+        // From the larger world's side: MEET_LOOK degrees round from the line to the smaller one, MEET_HIGH over its path.
+        Func<FlightSession, (Vec3d, Vec3d, double, Vec3d)> Over(double far, double look, double high, double forward) => f =>
+        {
+            double now = f.Clock.CurrentSeconds; var (centre, normal, onward, radius) = Line(f, now); Vec3d side = Vec3d.Cross(normal, onward).Normalized(), sun = f.System.SunOver(centre, now).AbsolutePosition(now) - centre; if (Vec3d.Dot(side, sun) < 0) side = -side;
+            double a = Number("MEET_LOOK", look) * Math.PI / 180, b = Number("MEET_HIGH", high) * Math.PI / 180; return (centre + normal * (Number("MEET_AT", forward) * radius), (side * (Math.Cos(a) * Math.Cos(b)) + normal * (Math.Sin(a) * Math.Cos(b)) + onward * Math.Sin(b)).Normalized(), Number("MEET_FAR", far) * radius, onward);
+        };
+        static (Vec3d Centre, Vec3d Normal, Vec3d Onward, double Radius) Line(FlightSession f, double now)
+        {
+            if (Meetings.Of(f) is [.., var m]) { double age = now - m.Contact; Vec3d c = f.System.Bodies.FirstOrDefault(b => b.Name == m.Larger.Name)?.AbsolutePosition(now) ?? default; return (c - m.Behind(age), m.Film.Normal, m.Film.Onward, m.Film.Radius); }
+            var n = f.ComingCollision!.Value; var one = n.Larger.AbsoluteState(now); var two = n.Smaller.AbsoluteState(now); Vec3d to = (two.Position - one.Position).Normalized(), moves = two.Velocity - one.Velocity; moves -= to * Vec3d.Dot(moves, to); return (one.Position, to, moves.Normalized(), n.Larger.Radius);
+        }
+        foreach (var (name, set) in new[] { ("luna", "luna-falls"), ("pebble", "pebble-falls"), ("moons", "moons-meet") })
+        {
+            yield return new($"meet-{name}-high", s => new HighSeat(s, At(s, LaunchKind.Orbit, set, age), Over(4.4, 40, 12, .35), false), null, WorldFrames);
+            yield return new($"meet-{name}-ground", s =>
+            {
+                var screen = new FlightScreen(s, At(s, LaunchKind.Pad, set, age)); screen.Hud.Visible = Number("MEET_HUD", 0) > 0; screen.Camera.Yaw = -Number("MEET_HEADING", 90) * Math.PI / 180; screen.Camera.Pitch = Number("MEET_PITCH", -12) * Math.PI / 180; screen.Camera.Distance = Number("MEET_FAR", 60); return screen;
+            }, null, WorldFrames);
+            yield return new($"meet-{name}-watch", s => { var screen = new FlightScreen(s, At(s, Number("MEET_PAD", 0) > 0 ? LaunchKind.Pad : LaunchKind.Orbit, set, age)); if (Number("MEET_HUD", 0) == 0) screen.WatchEvent(); return screen; }, (screen, _) => { if (age < 300) ((FlightScreen)screen).FixedTick(); }, frames);
+        }
+    }
+}

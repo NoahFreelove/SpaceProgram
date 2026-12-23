@@ -21,7 +21,11 @@ namespace Game.Rendering;
 /// <param name="Glow">0..1, how much light the ground sends into the air above it.</param>
 /// <param name="Flow">Clock of the currents in the melt.</param>
 /// <param name="Turn">From the axes of the ground that is drawn to those the melt is painted in. The old ground and the new one lie differently, and the melt goes over from one to the other.</param>
-public readonly record struct MoltenWorld(string Body, Vec3d Site, double Front, float Kelvin, double Edge, Vec3d Other, double OtherRadius, float Touch, double Heave, double Dent, double DentAngle, float Glow, float Flow, float Seed, QuatD Turn);
+public readonly record struct MoltenWorld(string Body, Vec3d Site, double Front, float Kelvin, double Edge, Vec3d Other, double OtherRadius, float Touch, double Heave, double Dent, double DentAngle, float Glow, float Flow, float Seed, QuatD Turn)
+{
+    /// <summary>Metres by which the ground behind the front lies higher than it did.</summary>
+    public double Swell { get; init; }
+}
 
 /// <summary>Rock on its way out of the wound, a sheet for every moment at which some was thrown.</summary>
 /// <param name="Body">The world it leaves and falls back to.</param>
@@ -76,7 +80,7 @@ public sealed partial class SceneRenderer
     {
         p.Set("uMeltSite", new Vector4(CameraRelative.ToRenderDirection(m.Site), (float)Math.Min(m.Front, 9))); p.Set("uMelt", new Vector4(m.Kelvin, (float)m.Edge, m.Seed, m.Flow));
         p.Set("uMeltOther", new Vector4(CameraRelative.ToRenderDirection(m.Other / 1000), (float)(m.OtherRadius / 1000))); p.Set("uHeave", new Vector4((float)m.Heave, .045f, (float)m.Dent, (float)Math.Max(.01, m.DentAngle)));
-        p.Set("uTouch", m.Touch); p.Set("uMeltTurn", Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(m.Turn)));
+        p.Set("uTouch", m.Touch); p.Set("uSwell", (float)m.Swell); p.Set("uMeltTurn", Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(m.Turn)));
     }
     /// <summary>Light that glowing ground sends into the air over it.</summary>
     private void DescribeMelt(in PlanetInstance planet, ref BodyBlock block)

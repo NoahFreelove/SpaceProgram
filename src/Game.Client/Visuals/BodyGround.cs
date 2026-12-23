@@ -15,9 +15,9 @@ internal sealed class BodyGround : IGround
     private readonly ClimateAppearance? _climate; private readonly WorldDefinition? _world; private readonly string _body;
     private readonly TerrainModel _wet, _weather, _woods; private readonly Vec3d? _noon;
 
-    private BodyGround(CelestialBody body, PlanetAppearance look, WorldDefinition? world)
+    private BodyGround(CelestialBody body, PlanetAppearance look, WorldDefinition? world, IReadOnlyList<Crater>? craters = null)
     {
-        _terrain = body.Terrain; _craters = [.. body.Craters]; _radius = body.Radius; _sea = body.SeaLevelAltitude ?? double.NegativeInfinity; _hasSea = body.SeaLevelAltitude is not null; _body = body.Name;
+        _terrain = body.Terrain; _craters = [.. craters ?? body.Craters]; _radius = body.Radius; _sea = body.SeaLevelAltitude ?? double.NegativeInfinity; _hasSea = body.SeaLevelAltitude is not null; _body = body.Name;
         _world = world is not null && LaunchComplexVisuals.HasSite(world, body.Name) ? world : null; _climate = look.Climate; _noon = _climate is null ? null : Game.Core.World.BodyInfo.Noon(body); int seed = _climate?.Seed ?? 0; double region = (_climate?.MoistureScale ?? 1e5) / _radius;
         _wet = new(seed, 1, Math.Min(3, region), 4); _weather = new(seed + 71, 1, Math.Min(3, region * .3), 3); _woods = new(seed + 311, 1, Math.Min(3, 2900 / _radius), 5);
         Amplitude = (_terrain?.AmplitudeMeters ?? 0) + _craters.Sum(c => c.DepthMeters + c.RimHeightMeters) + (_world is null ? 0 : LaunchComplexVisuals.TerrainOffsetBound);
@@ -31,6 +31,9 @@ internal sealed class BodyGround : IGround
         if (body.Terrain is null && body.Craters.Count == 0) return null;
         return known is not null && known.Describes(body) ? known : new(body, look, world);
     }
+    /// <summary>The ground as it was before the last hole in it was made.</summary>
+    /// <param name="craters">What there is now, or null if the body itself knows.</param>
+    internal static BodyGround? Before(CelestialBody body, PlanetAppearance look, WorldDefinition? world, IReadOnlyList<Crater>? craters) => body.Terrain is null ? null : new(body, look, world, craters is null ? null : [.. craters.Take(Math.Max(0, craters.Count - 1))]);
     private bool Describes(CelestialBody body)
     {
         if (_terrain != body.Terrain || _craters.Length != body.Craters.Count || _hasSea != body.SeaLevelAltitude is not null || _hasSea && _sea != body.SeaLevelAltitude || _radius != body.Radius) return false;

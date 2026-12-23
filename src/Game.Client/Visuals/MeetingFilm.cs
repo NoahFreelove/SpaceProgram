@@ -77,6 +77,14 @@ internal sealed class MeetingFilm
     {
         var (at, _) = Smaller(age); return new(Collision.Smaller, site, age * MoltenGround.Front / FarRadius + 1e-3, (float)MoltenGround.Temperature(age), 4, -at, Radius, Touch(age), .012 * FarRadius * Smooth(age / 8), 0, .1, 1, Flow(age), Seed * .71f + .1f, QuatD.Identity);
     }
+    /// <summary>One of two that only scrape along each other and go on.</summary>
+    /// <param name="other">From the middle of this one to that of the other.</param>
+    internal MoltenWorld Grazed(double age, bool larger, in Vec3d other, in QuatD turn)
+    {
+        double radius = larger ? Radius : FarRadius, far = larger ? FarRadius : Radius, gap = other.Length - radius - far; bool close = gap < .35 * Math.Min(radius, far);
+        return new(larger ? Collision.Larger : Collision.Smaller, Vector(larger ? Collision.Site : Collision.FarSite), age * MoltenGround.Front / radius + 1e-3, (float)MoltenGround.Temperature(age), 4, other, close ? far : 0, close ? (float)(Smooth(age / 1.5) * Math.Exp(-Math.Max(0, gap) / (.08 * Math.Min(radius, far)))) : 0,
+            .013 * radius * Smooth(age / 8), 0, .1, Glow(MoltenGround.Temperature(age)), Flow(age), larger ? Seed : Seed * .71f + .1f, turn);
+    }
     private float Touch(double age) => (float)(Smooth(age / 1.5) * (1 - .92 * Smooth((age / Sinking - .35) / .5)));
     /// <summary>Clock of the currents: they slow down as the melt thickens.</summary>
     internal static float Flow(double age) => (float)(Math.Log(1 + age / 900) * .55);
@@ -84,6 +92,8 @@ internal sealed class MeetingFilm
     internal static float Glow(double kelvin) => (float)Math.Pow(Smooth((kelvin - 760) / 1540), 1.6);
 
     internal Curtain Curtain(double age) => new(Collision.Larger, Normal, Onward, age, Fastest, Pace, Basin ? 2500 : 3000, Basin ? .3f : 1, _form, new(.27f, .215f, .175f), Seed);
+    /// <summary>When the bottom of a basin has lost its glow, s.</summary>
+    internal double Healed => MoltenGround.Until(480);
     /// <summary>When the last of what was thrown has come down or gone out of sight.</summary>
     internal double Settled => _form + Pace * (Fastest > 1.2 ? 26 : 7);
     internal static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }

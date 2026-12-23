@@ -32,7 +32,7 @@ Melt meltAt(vec3 d, vec3 fromCentre, Lie lie, float footprint) {
     Melt m = Melt(vec3(0.0), vec3(0.04), vec3(0.0), 0.0); float kelvin = uMelt.x, angle = acos(clamp(dot(d, uMeltSite.xyz), -1.0, 1.0)), behind = uMeltSite.w - angle;
     if (behind < -0.5) return m;
     vec4 wide = current(d, 0.61, footprint), middle = current(d, 2.3, footprint); behind += 0.010 * wide.w + 0.006 * middle.w;
-    float reach = uMelt.y > 3.0 ? 1.0 : 1.0 - smoothstep(0.80, 1.0, angle / uMelt.y + 0.45 * middle.w + 0.25 * wide.w); m.share = smoothstep(0.0, 0.010, behind) * reach;
+    float reach = uMelt.y > 3.0 ? 1.0 : 1.0 - smoothstep(0.80, 1.0, angle / uMelt.y + 0.45 * middle.w + 0.25 * wide.w); m.share = smoothstep(0.0, 0.010, behind) * reach * smoothstep(480.0, 760.0, kelvin);
     // The front is a wall of fire, hottest where it has only just begun.
     float young = mix(1.0, 0.45, saturate(angle / PI)), line = exp(-pow((behind - 0.004) / 0.007, 2.0)) * step(uMeltSite.w, 4.0) * reach; vec3 ahead = vec3(1.0, 0.72, 0.40) * 7.0 * line * young;
     ahead += vec3(1.0, 0.42, 0.13) * 0.55 * young * exp(min(0.0, behind) / 0.07) * step(uMeltSite.w, 3.6) * (1.0 - m.share) * reach;   // it lights the land before it
