@@ -29,6 +29,12 @@ internal sealed class Names(Names? engine)
         }
     }
     internal ScriptString this[string text] => this[ScriptString.Constant(text)];
+    /// <summary>The object for a text that is already known here, or null.</summary>
+    internal ScriptString? Known(ReadOnlySpan<byte> text)
+    {
+        if (text.Length <= 1) return text.Length == 0 ? ScriptString.Empty : ScriptString.One(text[0]);
+        string key = Encoding.Latin1.GetString(text); return engine is not null && engine._all.TryGetValue(key, out var known) || _all.TryGetValue(key, out known) ? known : null;
+    }
 }
 
 /// <summary>A text as Lua has them: a row of bytes that never changes. Source files and the host use UTF-8.</summary>

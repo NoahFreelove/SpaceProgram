@@ -153,6 +153,7 @@ public sealed partial class ScriptMachine
         _running = task; Meter.IsStrict = true;
         try { Deliver(task.Current!, values, 0, 0, After.Below, 0); }
         catch (ScriptError e) { Fail(task, e); }
+        catch (Exception e) { Fail(task, ScriptError.Internal(e)); }
         finally { _running = null; Meter.IsStrict = false; }
     }
 

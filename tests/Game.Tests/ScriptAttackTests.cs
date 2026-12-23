@@ -141,4 +141,54 @@ public class ScriptAttackTests
         const string text = "a, b, c = type(nil), tostring(nil), tostring(true) while true do end"; var machine = new ScriptMachine(); var task = machine.NewTask("main"); task.Start(machine.Load("main.lua", text)); task.Run(1000, true);
         byte[] save = machine.Save(); Assert.Equal(save, ScriptMachine.Restore(save, _ => text).Machine.Save());
     }
+
+    // ---- made-up saves
+
+    private const string Waiter = "local m = setmetatable({}, {__concat = function() return wait(1) end}) storage.t = {} function go() end local s = m .. 'x' return s";
+    private static ScriptHost Waits() => new ScriptHost().WaitingFunction("wait", 1, c => c.Wait(7), ScriptParameter.Any("what")).Function("quick", 1, _ => { });
+    private static (ScriptMachine Machine, ScriptTask Task) Waiting() { var machine = new ScriptMachine(Waits()); var task = machine.NewTask("main"); task.Start(machine.Load("main.lua", Waiter)); task.Run(10_000); Assert.Equal(ScriptStatus.Waiting, task.Status); return (machine, task); }
+
+    /// <summary>Changes a machine from the inside, as somebody who writes a save by hand would, and gives what the save makes of it.</summary>
+    private static ScriptMachine Forged(Action<ScriptMachine, ScriptTask> change) { var (machine, task) = Waiting(); change(machine, task); var loaded = ScriptMachine.Restore(machine.Save(), _ => Waiter, Waits()); Assert.True(loaded.IsExact, loaded.Reason); return loaded.Machine; }
+
+    [Fact]
+    public void AnAnswerToAForgedTaskIsNoExceptionForTheGame()
+    {
+        var machine = Forged((_, task) => { var co = task.Current!; ref var frame = ref co.Frames[co.Depth - 1]; frame.After = After.Concat; frame.Return = co.Stack.Length; }); var task = machine.Tasks[0]; task.Answer(1); Assert.Equal((ScriptStatus.Failed, ScriptErrorKind.Internal), (task.Status, task.Problem!.Kind));
+    }
+
+    [Fact]
+    public void AForgedTaskIsWhatItSaysItIs()
+    {
+        Assert.Throws<ScriptSaveException>(() => Forged((_, task) => { task.Stop(); task.Status = ScriptStatus.Failed; })); // failed without a problem
+        Assert.Throws<ScriptSaveException>(() => Forged((_, task) => task.WaitingFor = null));
+        Assert.Throws<ScriptSaveException>(() => Forged((_, task) => task.WaitingFor = "quick")); // that one never waits
+        Assert.Throws<ScriptSaveException>(() => Forged((_, task) => task.WaitingFor = "nothing"));
+        Assert.Equal("wait", Forged((_, _) => { }).Tasks[0].WaitingFor);
+    }
+
+    /// <summary>Whether a register holds a variable that functions share is known only to the program. A save can put one where a plain value belongs, and then the game gets to see it.</summary>
+    [Fact]
+    public void TheGameCanLookAtWhateverAForgedScriptGivesIt()
+    {
+        var odd = new ScriptValue(new Cell()); Assert.Equal(ScriptKind.Nil, odd.Kind); Assert.Null(odd.AsText); Assert.Null(odd.AsNumber); Assert.Null(odd.AsBoolean); _ = odd.ToString();
+    }
+
+    /// <summary>When the program has changed, only the storage is read, and there nobody counted the steps past keys that collide: a save of a few megabytes took minutes.</summary>
+    [Fact]
+    public void KeysThatCollideInASaveAreNotGoneThroughForEver()
+    {
+        const int Many = 60_000; ulong inverse = 1; for (int i = 0; i < 6; i++) inverse = unchecked(inverse * (2 - 0x9E3779B97F4A7C15 * inverse));
+        var (machine, _) = Waiting(); var table = (Table)machine.Get(machine.GetGlobal("storage"), "t").Tag!; table.Nodes = new Table.Node[65536]; table.Used = Many; // written without laying them out
+        for (int i = 0; i < Many; i++) { table.Nodes[i].Key = unchecked((long)(((ulong)i << 48) * inverse)); table.Nodes[i].Value = 1; }
+        Assert.Equal(1, table.Nodes.AsSpan(0, Many).ToArray().Select(n => Table.HashOf(n.Key.Bits) & 0xFFFF).Distinct().Count());
+        Assert.Throws<ScriptSaveException>(() => ScriptMachine.Restore(machine.Save(), _ => "return 1", Waits())); Assert.Throws<ScriptSaveException>(() => ScriptMachine.Restore(machine.Save(), _ => Waiter, Waits()));
+    }
+
+    /// <summary>Texts that belong to the program are not counted, so a save must not be able to bring its own.</summary>
+    [Fact]
+    public void ASaveCannotBringTextsThatDoNotCount()
+    {
+        var machine = Forged((m, _) => m.Globals.Put(ScriptString.Constant("mine"), ScriptValue.Of(ScriptString.Constant(new string('x', 100_000))))); var text = (ScriptString)machine.GetGlobal("mine").Tag!; Assert.False(text.Fixed); Assert.Equal(100_000, text.Length);
+    }
 }
