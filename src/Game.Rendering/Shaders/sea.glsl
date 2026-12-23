@@ -84,7 +84,7 @@ float slopes(float wind) { return pow(uOcean.z, 4.0) + 0.003 + 0.00512 * wind; }
 
 // Foam is a net of bubbles where it is thin, and white where it is thick. `lace`: 0..1, high on its threads. Too small to see, it only whitens.
 const float FOAM = 8.0;   // layer of uPatterns; a test compares it
-float netted(float foam, float lace, float footprint) { float there = smoothstep(1.05 - foam, 1.70 - foam, lace) * mix(0.50, 0.92, foam); return mix(there, foam * 0.65, smoothstep(0.10, 0.6, footprint)); }
+float netted(float foam, float lace, float footprint) { float there = smoothstep(1.12 - foam, 1.72 - foam, lace) * mix(0.50, 0.92, foam) * smoothstep(0.02, 0.35, foam) * (0.72 + 0.28 * saturate(lace)); return mix(there, foam * 0.65, smoothstep(0.10, 0.6, footprint)); }
 // `at`: where the origin of `local` lies in the smallest group's square.
 float laceAt(vec3 base[GROUPS], vec3 local, vec3 d, vec3 dx, vec3 dy) {
     vec3 m = abs(d), e, n; int axis = m.x >= m.y && m.x >= m.z ? 0 : m.y >= m.z ? 1 : 2; seaAxes(d, axis, e, n); float per = uSeaPer.z * 2.0; vec3 at = base[2] * 2.0 + local * per; vec2 uv = vec2(dot(e, at), dot(n, at)), ux = vec2(dot(e, dx), dot(n, dx)) * per, uy = vec2(dot(e, dy), dot(n, dy)) * per;
