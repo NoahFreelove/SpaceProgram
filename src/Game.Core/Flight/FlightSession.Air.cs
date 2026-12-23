@@ -9,13 +9,13 @@ namespace Game.Core.Flight;
 // What the air does to a craft: forces, parachutes, heat and loads.
 public sealed partial class FlightSession
 {
-    private const double SeaLevelDensity = 1.225, SpeedOfSound = 340, AmbientTemperature = 290;
+    private const double SeaLevelDensity = 1.225; internal const double SpeedOfSound = 340, AmbientTemperature = 290;
     /// <summary>Convective heating per √ρ·v³, W/m²; sized so a bare capsule fails on return from low orbit and a shielded one does not.</summary>
-    private const double HeatingScale = 6.2e-4;
+    internal const double HeatingScale = 6.2e-4;
     /// <summary>Radiated power per T⁴ (emissivity 0.8) and heat stored per kelvin, both per square metre of skin.</summary>
     private const double Radiated = .8 * 5.670374e-8, SkinHeat = 15000;
     /// <summary>Bending load q·sinα·(length/diameter)² a stack stands, Pa, and the felt acceleration its joints stand, g.</summary>
-    private const double BendingLimit = 8e5; internal const double AccelerationLimit = 30;
+    internal const double BendingLimit = 8e5, AccelerationLimit = 30;
     internal const string SpunApart = "Spun apart";
 
     private double _dynamicPressure; private Vec3d _airForce, _airTorque; private double _stress, _spinLoad;
@@ -143,18 +143,19 @@ public sealed partial class FlightSession
 
     // ---- heat ----------------------------------------------------------
 
+    /// <summary>Kelvin a second for skin at a temperature under a load, W/m².</summary>
+    internal static double Warming(double t, double load) => (load - Radiated * (t * t * t * t - AmbientTemperature * AmbientTemperature * AmbientTemperature * AmbientTemperature)) / SkinHeat;
     /// <summary>Heats, cools and ablates every exposed part. Returns the first part past its limit, or -1.</summary>
     private static int Heat(CraftLoadout loadout, in Airflow flow, double dt)
     {
         double flux = HeatingScale * AtmospherePhysics.HeatFluxProxy(flow.Density, flow.Speed);
         if (flux < 200 && !loadout.Warm) return -1;
         int failed = -1; double hottest = AmbientTemperature; var aero = loadout.Aero; Vec3d direction = flow.Direction;
-        const double ambient4 = AmbientTemperature * AmbientTemperature * AmbientTemperature * AmbientTemperature;
         var status = loadout.Status;
         for (int i = 0; i < status.Length; i++)
         {
             ref var s = ref status[i]; double t = s.TemperatureK, load = flux * aero.Exposure(i, direction);
-            t += (load - Radiated * (t * t * t * t - ambient4)) / SkinHeat * dt;
+            t += Warming(t, load) * dt;
             var d = loadout.Parts[i].Definition;
             if (d.Ablator is { } a && s.AblatorKg > 0 && t > a.TemperatureK)
             {
