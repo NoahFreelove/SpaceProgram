@@ -95,13 +95,24 @@ internal sealed partial class WorldEventVisuals
     {
         if (m.Smaller.Before is not { } was) return; var (middle, squash) = m.Film.Smaller(age); m.Smaller.Old ??= BodyGround.Before(was, m.Smaller.Look, session.World, null);
         services.Renderer.DrawPlanet(new(was.Name, centre + middle, was.Rotation?.OrientationAt(m.Contact) ?? QuatD.Identity, was.Radius, m.Smaller.Look) { Ground = m.Smaller.Old });
-        services.Renderer.DrawMolten(m.Film.Lesser(age, m.Smaller.Site)); services.Renderer.DrawTidalStress(new(was.Name, m.Film.Over(age), 0, (float)-squash));
+        services.Renderer.DrawMolten(m.Film.Lesser(age, m.Smaller.Site)); var (damage, pull) = Torn(was.Radius, was.GravitationalParameter, m.Larger.Before?.GravitationalParameter ?? 0, m.Film.Radius + m.Film.FarRadius); double fades = 1 - Smooth(age / Math.Min(6, .2 * m.Film.Sinking));
+        Stress(was.Name, centre + middle, was.Radius, m.Film.Over(age), damage * fades, pull * fades - squash, m.Contact + age);
+    }
+
+    /// <summary>How far the pull of the larger world has torn the smaller one open, and by how much it has drawn it out. It could not hold itself together so close for long; it does not have long.</summary>
+    private static (double Damage, double Pull) Torn(double radius, double mu, double larger, double distance)
+    {
+        double roche = EventPhysics.RocheDistance(radius, mu, larger); return distance > 1.9 * roche ? (0, 0) : (TidalDamage(distance, distance, roche, -1), Math.Min(.03, .02 * Math.Pow(roche / distance, 3)));
+    }
+    private void DrawTorn(in ComingCollision next, double now)
+    {
+        Vec3d to = next.Larger.AbsolutePosition(now) - next.Smaller.AbsolutePosition(now); var (damage, pull) = Torn(next.Smaller.Radius, next.Smaller.GravitationalParameter, next.Larger.GravitationalParameter, to.Length); if (damage > 0) Stress(next.Smaller, to.Normalized(), damage, pull, now);
     }
 
     /// <summary>What flies up from between them, and the flash before anything flies.</summary>
     private void DrawMeetings(FlightSession session, double now, bool map)
     {
-        if (session.ComingCollision is { } next && next.TimeSeconds - now is > 0 and < 60) DrawSqueezed(next, now);
+        if (session.ComingCollision is { } next && next.TimeSeconds - now is > 0 and var left) { DrawTorn(next, now); if (left < 60) DrawSqueezed(next, now); }
         foreach (var m in Meetings.Of(session))
         {
             double age = now - m.Contact; if (age < 0 || age > m.Film.Settled || _chronicle.Find(m.Larger.Name) is not { } larger) continue; Vec3d centre = larger.AbsolutePosition(now) - m.Behind(age);

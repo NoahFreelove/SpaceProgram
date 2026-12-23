@@ -88,18 +88,19 @@ internal sealed partial class WorldEventVisuals
         }
     }
 
-    private void Stress(CelestialBody body, in Vec3d axis, double damage, double pull, double now)
+    private void Stress(CelestialBody body, in Vec3d axis, double damage, double pull, double now) => Stress(body.Name, body.AbsolutePosition(now), body.Radius, axis, damage, pull, now);
+    private void Stress(string name, in Vec3d at, double radius, in Vec3d axis, double damage, double pull, double now)
     {
-        services.Renderer.DrawTidalStress(new(body.Name, axis, (float)damage, (float)pull, (float)(1500 + 420 * damage))); if (damage < .35) return;
+        services.Renderer.DrawTidalStress(new(name, axis, (float)damage, (float)pull, (float)(1500 + 420 * damage))); if (damage < .35) return;
         // Pieces of crust lift off along the line of the tide and hang there.
-        Vec3d at = body.AbsolutePosition(now), side = Vec3d.Cross(axis, Vec3d.UnitY).Normalized(), other = Vec3d.Cross(axis, side);
+        Vec3d side = Vec3d.Cross(axis, Vec3d.UnitY).Normalized(), other = Vec3d.Cross(axis, side);
         int pieces = (int)(420 * Smooth((damage - .35) / .65));
         for (int i = 0; i < pieces; i++)
         {
             double a = Hash(i * 5 + 1) * 2 * Math.PI, c = 1 - 1.1 * Math.Pow(Hash(i * 5 + 2), 1.4), s = Math.Sqrt(Math.Max(0, 1 - c * c)),
                 end = Hash(i * 5 + 3) < .5 ? -1 : 1, high = 1.0 + (.02 + .60 * Math.Pow(Hash(i * 5 + 4), 2.2)) * Smooth((damage - .35) / .65);
-            Vec3d d = axis * (c * end) + (side * Math.Cos(a) + other * Math.Sin(a)) * s; double size = body.Radius * (.004 + .035 * Math.Pow(Hash(i * 5), 5));
-            services.Renderer.DrawRock(new(at + d * (body.Radius * high * (1 + pull * c * c)), QuatD.FromAxisAngle(d, i + now * .0006 * (1 + Hash(i))),
+            Vec3d d = axis * (c * end) + (side * Math.Cos(a) + other * Math.Sin(a)) * s; double size = radius * (.004 + .035 * Math.Pow(Hash(i * 5), 5));
+            services.Renderer.DrawRock(new(at + d * (radius * high * (1 + pull * c * c)), QuatD.FromAxisAngle(d, i + now * .0006 * (1 + Hash(i))),
                 size, (float)Hash(i * 3), (float)(700 + 1100 * Hash(i * 11) * damage)));
         }
     }
