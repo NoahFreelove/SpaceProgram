@@ -8,6 +8,7 @@ using Game.Client;
 using Game.Client.Capture;
 using Game.Client.Pads;
 using Game.Client.Screens;
+using Game.Client.Screens.Centre;
 using Game.Client.Screens.Hangar;
 using Game.Client.Ui;
 using Game.Craft;
@@ -99,6 +100,27 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
     {
         using var probe = new ScreenProbe(); using (var hangar = Open(probe, Rocket)) { hangar.Bench.Remove("fin"); probe.Step(hangar, 120); Assert.True(hangar.Changed); hangar.Save(); Assert.False(hangar.Changed); }
         using var again = new HangarScreen(probe.Services, null, null, new(_folder, TestWorld.Content)); Assert.Null(again.Design.Find("fin")); Assert.False(again.Changed); Assert.Equal("little-rocket", again.Work.File);
+    }
+
+    /// <summary>Taking another drawing to the hall wrote over the work that was left there, without a word.</summary>
+    [Fact]
+    public void UnsavedWorkIsNotSweptOffTheFloorWithoutAsking()
+    {
+        using var probe = new ScreenProbe(); var career = Career.Begin(TestWorld.Content, new CareerStore(Path.Combine(_folder, "careers")), "Meridian", 5); career.MarkSeen("opening"); career.MarkSeen("act-1"); career.Waiting.Clear(); var library = CraftLibrary.For(probe.Services); string slot = CareerFlow.WorkspaceOf(career.Folder);
+        string mine = "Halfway " + Guid.NewGuid().ToString("N")[..6]; var work = Rocket with { Name = mine };
+        IScreen? Change(bool changed, string? then)
+        {
+            library.SaveDraft(slot, new(work, null, changed)); using var centre = new SpaceCentreScreen(probe.Services, career); centre.Open(Game.Client.Screens.Centre.Place.Hangar); probe.Frame(centre, 40); Assert.True(probe.Click(centre, "Change it in the hall"));
+            if (then is not null) { Assert.Null(probe.Next()); Assert.IsType<UnsavedOverlay>(centre.Overlays.Top); probe.Frame(centre, 20); Assert.True(probe.Click(centre, then), then); } return probe.Next();
+        }
+        try
+        {
+            using (var saved = Change(false, null)) Assert.NotEqual(mine, Assert.IsType<HangarScreen>(saved).Design.Name);
+            Assert.Null(Change(true, "Cancel")); Assert.False(library.Exists(CraftLibrary.FileFor(mine)));
+            using (var dropped = Change(true, "Don't save")) Assert.NotEqual(mine, Assert.IsType<HangarScreen>(dropped).Design.Name); Assert.False(library.Exists(CraftLibrary.FileFor(mine)));
+            using (var kept = Change(true, "Save")) Assert.NotEqual(mine, Assert.IsType<HangarScreen>(kept).Design.Name); Assert.Equal(work.Parts, library.Own().Single(e => e.Name == mine).Design!.Parts);
+        }
+        finally { foreach (var entry in library.Own().Where(e => e.Name == mine)) library.Delete(entry); library.DropDraft(slot); }
     }
 
     // ---- anything at all -----------------------------------------------------
