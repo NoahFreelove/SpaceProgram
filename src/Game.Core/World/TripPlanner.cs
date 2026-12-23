@@ -173,7 +173,7 @@ public static class TripPlanner
             _ when !from.Steady && here.Parent is not null && trip.Route[0].Kind != TripHopKind.ToMoon => Leaving(from, trip, target, home, pass),
             TripHopKind.ToMoon => ToMoon(from, trip, target, home, pass, progress, cancel),
             TripHopKind.ToPlanet when trip.Route.Count > 1 && trip.Route[1].Kind == TripHopKind.Across => PastThePlanet(from, trip, target, home, progress, cancel),
-            TripHopKind.ToPlanet => ToPlanet(from, trip, home, trip.Route.Count == 1 ? pass : TransferPlanner.PassingAltitude(here.Parent!)),
+            TripHopKind.ToPlanet => ToPlanet(from, trip, home, trip.Route.Count == 1 ? pass : TransferPlanner.PassingAltitude(here.Parent!), cancel),
             _ => Across(from, trip, target, home, progress, cancel),
         };
         return grounded ? planned with { Step = TripStep.Launch, Burn = null } : planned;
@@ -229,12 +229,30 @@ public static class TripPlanner
         [.. calendar.Windows.Select(w => new TripOption(w.DepartureSeconds, w.FlightSeconds, before + w.EjectionDeltaV,
             gate == target ? w.CaptureDeltaV : TransferEstimates.Arriving(target, w.ArrivalSpeed), home, w))];
 
-    private static TripPlan ToPlanet(TripStart start, TripPlan trip, double home, double pass)
+    private static TripPlan ToPlanet(TripStart start, TripPlan trip, double home, double pass, CancellationToken cancel)
     {
         var here = start.Here; var planet = here.Parent!; var burn = TransferPlanner.FromMoon(here, start.Orbit!.Value, start.Clock, pass);
         if (burn is null) return trip with { Step = TripStep.Leave, Problem = $"No way down to {planet.Name} was found from this orbit. A lower, rounder one would do." };
+        if (trip.Route.Count > 1)
+        {
+            // From a moon of a moon this is only the first stretch, and what it leads to costs more than it does.
+            double spent = burn.DeltaV; var rest = Beyond(start, burn, planet); if (rest is null) return trip with { Step = TripStep.Leave, Problem = $"No way to {trip.To} was found in the time ahead." };
+            var onward = Plan(rest, trip.To, trip.Arrival, null, cancel);
+            if (onward is { Step: TripStep.Settle, Burn: { } round } && Beyond(rest, round, planet) is { } settled) { spent += round.DeltaV; onward = Plan(settled, trip.To, trip.Arrival, null, cancel); }
+            return onward.Options.MinBy(o => o.LeaveDeltaV + o.StopDeltaV) is not { } best ? trip with { Step = TripStep.Leave, Problem = onward.Problem ?? $"No way to {trip.To} was found in the time ahead." }
+                : trip with { Step = TripStep.Leave, Burn = burn, Options = [new(burn.AtSeconds, best.ArrivalSeconds - burn.AtSeconds, spent + best.LeaveDeltaV, best.StopDeltaV, home)] };
+        }
         double fall = FallTime(here, planet);
         return trip with { Step = TripStep.Leave, Burn = burn, Options = [new(burn.AtSeconds, fall, burn.DeltaV, TransferEstimates.StopAfterFall(planet, here), home)] };
+    }
+
+    /// <summary>How things will stand after a burn: on the new orbit round this world, or as soon as the next one has taken over.</summary>
+    private static TripStart? Beyond(TripStart start, PlannedBurn burn, CelestialBody next)
+    {
+        var after = After(start.Here, start.Orbit!.Value, burn, start.Clock); var clock = new SimClock(start.Clock.FixedDeltaTime, start.Clock.EpochSeconds); clock.Advance(burn.Node.Tick + 1);
+        if (next == start.Here) return start with { Orbit = after, Clock = clock };
+        if (Meeting(start.Here, after, start.Clock, new(burn.Node.Tick), next) is not { } there) return null;
+        clock.Advance(Math.Max(0, TransferPlanner.Tick(clock, there.Seconds) - clock.TickCount)); return start with { Here = next, Orbit = there.Orbit, Clock = clock };
     }
 
     /// <summary>From a moon straight to a neighbour of its planet. Going down to the planet first would cost a stop there.</summary>
@@ -288,6 +306,8 @@ public static class TripPlanner
         // Not on the way there at all, only on a long orbit: a better moment may come further round.
         if (here.Parent is not null && start.Steady && course is null && best is not { DeltaV: < 50 } && TransferPlanner.ToMoon(here, orbit, clock, gate, pass) is { } leave
             && (best is null || leave.DeltaV < best.DeltaV * .9 - 1)) best = leave;
+        // The moon is round the other side and the craft too fast to wait for it: stop at the planet first, and go from there.
+        if (best is null && course is null && here.Parent is not null && TransferPlanner.Capture(here, orbit, clock) is { } halt) return trip with { Step = TripStep.Settle, Burn = halt };
         if (best is null) return trip with { Step = TripStep.Correct, PassAltitude = low, WantedAltitude = pass, NextSeconds = course?.Seconds, Problem = $"No push from here leads to {gate.Name}." };
         // Hardly a push at all is hard to fly well and cheaper to get right later on, when it takes a little more.
         if (course is { } sure && best.DeltaV < Worthwhile)
@@ -310,8 +330,6 @@ public static class TripPlanner
         return trip with { Step = TripStep.Coast, Options = [new(now, there is null ? 0 : start.Clock.ToSeconds(there.StartTick) - now, 0, stop, home)] };
     }
 
-        // The moon is round the other side and the craft too fast to wait for it: stop at the planet first, and go from there.
-        if (best is null && course is null && here.Parent is not null && TransferPlanner.Capture(here, orbit, clock) is { } halt) return trip with { Step = TripStep.Settle, Burn = halt };
     private static TripPlan AtTheTarget(TripStart start, TripPlan trip, double home)
     {
         var here = start.Here; var clock = start.Clock; double now = clock.CurrentSeconds, pass = trip.WantedAltitude;
