@@ -92,7 +92,7 @@
     ],
     "onComplete": [ { "type": "unlockMission", "id": "one-arm" } ],
     "onFail": [ { "type": "setFlag", "name": "window-flown" } ],
-    "estimate": { "deltaV": 5800, "hint": "From a 30 km orbit, begin the braking burn as the longitude on the flight panel passes 20 east. Coming down carries you the other seventy." }
+    "estimate": { "deltaV": 5800, "hint": "From a 30 km orbit, begin the braking burn when the orbit panel at the lower right says you are over 20 east ({ShowEverything} opens all of it). Coming down carries you the other seventy." }
   },
   {
     "id": "one-arm", "title": "One Arm", "kind": "Story", "act": 4, "order": 32, "hidden": true, "giver": "varga", "cost": 45000,

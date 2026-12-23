@@ -36,7 +36,6 @@ internal sealed class EventCamera
     private const double HeadingUp = 9000, HeadingBack = 30000;
     private readonly FlightCamera _camera = new() { MinDistance = 3 };
     private EventShot _shot; private int _cut; private double _yaw, _pitch, _zoom = 1, _seconds, _bars, _captionAge = 99; private string _title = "", _where = "";
-    private string? _offered; private double _offerAge;
 
     internal bool Active { get; private set; }
     internal FlightCamera Camera => _camera;
@@ -168,32 +167,24 @@ internal sealed class EventCamera
         _camera.Yaw = Math.Atan2(local.X, local.Z) + drift + _yaw; _camera.Pitch = Math.Clamp(Math.Asin(Math.Clamp(local.Y, -1, 1)) + _pitch, -1.55, 1.55);
     }
 
-    /// <summary>The bars and caption while watching, or the offer to watch. Returns the height it takes at the top of the screen.</summary>
-    internal float DrawUi(GameServices services, FlightSession session, Vector2 screen, bool instruments, double frameSeconds)
+    /// <summary>The bars and caption while watching.</summary>
+    internal void DrawUi(GameServices services, FlightSession session, Vector2 screen, double frameSeconds)
     {
-        var shot = Active ? _shot : See(session); double open = Active && _shot.Grand ? 1 : 0;
-        _bars += (open - _bars) * (1 - Math.Exp(-frameSeconds / .35)); float bar = (float)(screen.Y * .105 * _bars); var over = Canvas.Foreground;
+        double open = Active && _shot.Grand ? 1 : 0; _bars += (open - _bars) * (1 - Math.Exp(-frameSeconds / .35)); float bar = (float)(screen.Y * .105 * _bars); var over = Canvas.Foreground;
         if (bar > .5f) { uint black = Theme.Color(new Vector4(0, 0, 0, 1)); over.Fill(Vector2.Zero, new(screen.X, bar), black);
             over.Fill(new(0, screen.Y - bar), screen, black); }
-        if (shot is not { } s || !Active && (!s.Live || !instruments)) return 0;
-        if ((_captionAge += frameSeconds) > .5 || _title.Length == 0) { _captionAge = 0; _title = s.Title; _where = Where(session, s); }
-        string key = services.Keys.NameOf(GameAction.WatchEvent);
-        if (Active)
-        {
-            float y = screen.Y - Math.Max(bar, 54) / 2; over.TextOver(Fonts.Strong, new(28, y - 8), _title, Theme.Color(Theme.Text), new(0, .5f));
-            over.TextOver(Fonts.Small, new(28, y + 10), _where, Theme.Color(Theme.Dim), new(0, .5f));
-            over.TextOver(Fonts.Small, new(screen.X - 28, y), $"{key} returns to the craft", Theme.Color(Theme.Dim), new(1, .5f)); return 0;
-        }
-        // Offered once per event, and most of them last a minute: it says what the key does, and beats until it has been read.
-        string offer = $"Press {key} to watch · {_where}"; if (s.Title != _offered) { _offered = s.Title; _offerAge = 0; } _offerAge += frameSeconds;
-        float width = Math.Max(Fonts.Strong.Width(_title), Fonts.Small.Width(offer)) + 70 + Math.Max(0, Fonts.Body.Width(key) - 26);
-        Vector2 min = Canvas.Snap(new((screen.X - width) / 2, 14)), size = new(width, 44); var canvas = Kit.BeginPanel("watch-event", min, size);
-        if (Kit.Hit("watch", min, size, out _, out float glow, "Look at it; the craft stays under control")) Toggle(session);
-        float cap = Math.Max(50, 24 + Kit.KeyCap(canvas, min + new Vector2(14, 22), key));
-        canvas.Text(Fonts.Strong, min + new Vector2(cap, 14), _title, Theme.Color(Theme.Mix(Theme.Accent, Theme.Text, glow)), new(0, .5f));
-        canvas.Text(Fonts.Small, min + new Vector2(cap, 31), offer, Theme.Color(Theme.Text), new(0, .5f));
-        canvas.Outline(min + Vector2.One, min + size - Vector2.One, Theme.Color(Theme.Accent, _offerAge < 12 ? .55f + .45f * MathF.Cos((float)_offerAge * 4) : .5f), 6, 1.6f);
-        Kit.EndPanel(); return size.Y + 8;
+        if (!Active) return; Describe(session, _shot, frameSeconds); float y = screen.Y - Math.Max(bar, 54) / 2;
+        over.TextOver(Fonts.Strong, new(28, y - 8), _title, Theme.Color(Theme.Text), new(0, .5f)); over.TextOver(Fonts.Small, new(28, y + 10), _where, Theme.Color(Theme.Dim), new(0, .5f));
+        over.TextOver(Fonts.Small, new(screen.X - 28, y), $"{services.Keys.NameOf(GameAction.WatchEvent)} returns to the craft", Theme.Color(Theme.Dim), new(1, .5f));
+    }
+    private void Describe(FlightSession session, in EventShot shot, double frameSeconds)
+    { if ((_captionAge += frameSeconds) <= .5 && _title == shot.Title) return; _captionAge = 0; _title = shot.Title; _where = Where(session, shot); }
+
+    /// <summary>The offer to look at whatever is going on, for as long as it does.</summary>
+    internal Line? Offer(GameServices services, FlightSession session, double frameSeconds)
+    {
+        if (Active || See(session) is not { Live: true } shot) return null; Describe(session, shot, frameSeconds); string key = services.Keys.NameOf(GameAction.WatchEvent);
+        return new($"Press {key} to watch · {_where}", Theme.Accent, Urgency.News, 12, "watch " + _title, _title) { Key = key, Act = () => Toggle(session) };
     }
 
     /// <summary>How far off, and on the same body which way.</summary>

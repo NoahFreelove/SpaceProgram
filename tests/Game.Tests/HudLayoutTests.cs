@@ -50,8 +50,8 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
     }
     private void Frame(Action draw) { Kit.Laid = []; ImGui.NewFrame(); Canvas.FrameStarted(_fonts); draw(); ImGui.EndFrame(); }
 
-    private GameServices Services() => new()
-    { App = null!, Content = TestWorld.Content, Settings = new(), Parts = null!, Renderer = null!, Ui = null!, Keys = new(new()), Audio = _audio, Input = null!, IsCapture = true };
+    private GameServices Services(HowMuch much = HowMuch.Calm) => new()
+    { App = null!, Content = TestWorld.Content, Settings = new() { Instruments = much }, Parts = null!, Renderer = null!, Ui = null!, Keys = new(new()), Audio = _audio, Input = null!, IsCapture = true };
 
     // ---- what can be on the screen --------------------------------------
 
@@ -77,7 +77,14 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
 
     private static void Warn(FlightHud hud) => hud.Rehearsed = Trouble;
     private static void Talk(FlightHud hud) => hud.Say(new("Ines Okafor", Speech, "Flight Director", Seconds: 60));
-    private static void Tell(FlightHud hud) { foreach (string text in News) hud.Notify(text, seconds: 60); }
+    private static void Tell(FlightHud hud) { foreach (string text in News) hud.Notify(text, seconds: 60, urgency: Urgency.News); }
+
+    /// <summary>Everybody talking at once, for as long as a test looks.</summary>
+    internal static void Clutter(FlightHud hud)
+    {
+        Warn(hud); hud.Say(new("Ines Okafor", Speech, "Flight Director", Seconds: 9000)); foreach (string text in News) hud.Notify(text, seconds: 9000, urgency: Urgency.News);
+        hud.Objectives = Goals; hud.ObjectivesTitle = "Alongside"; hud.Programme = new("Science", () => 420, (_, _) => { }); hud.Readings = 2;
+    }
 
     /// <summary>Flights whose instruments differ, by name.</summary>
     private static IEnumerable<(string Name, FlightSession Session)> Flights()
@@ -113,10 +120,11 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
         foreach (var (name, session) in Flights())
             foreach (var drawer in Enum.GetValues<Drawer>())
                 foreach (bool map in new[] { false, true })
-                    for (int extras = 0; extras < 32; extras++)
+                    for (int extras = 0; extras < 32 * 3; extras++)
                     {
-                        if (map && name is "pad" or "landing" or "docking") continue;
-                        var services = Services(); var hud = new FlightHud(services) { Objectives = Goals, ObjectivesTitle = "Alongside", Programme = new("Science", () => 420, (_, _) => { }), Readings = 2 };
+                        // Everything open at once is what a small window finds hardest; the rest of the time a few of those will do.
+                        var much = (HowMuch)(extras / 32); if (map && name is "pad" or "landing" or "docking" || much != HowMuch.Calm && (extras % 32) is not (0 or 5 or 14 or 22 or 31)) continue;
+                        var services = Services(much); var hud = new FlightHud(services) { Objectives = Goals, ObjectivesTitle = "Alongside", Programme = new("Science", () => 420, (_, _) => { }), Readings = 2 };
                         using var view = new MapView(services); view.Attach(hud); hud.TopInset = (extras & 16) != 0 && !map ? 52 : 0; if (map && (extras & 16) != 0) view.SelectedNode = 0; if (drawer != Drawer.None) hud.ToggleDrawer(drawer);
                         if ((extras & 1) != 0) Talk(hud); if ((extras & 2) != 0) Tell(hud); if ((extras & 4) != 0) Warn(hud);
                         if ((extras & 8) != 0) { hud.Coach = new(TestWorld.Content, []); hud.Coach.Update(session, map); }
@@ -125,7 +133,7 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
                         Frame(Draw); Frame(Draw); Frame(Draw); looked++;
                         foreach (string o in Overlaps(room))
                         {
-                            string kind = Regex.Replace(o.Split(" by ")[0], "toast: .*?(?= and |$)", "toast"); string with = string.Join("+", new[] { "speech", "messages", "warnings", "lesson", map ? "burn editor" : "event" }.Where((_, i) => (extras >> i & 1) != 0));
+                            string kind = Regex.Replace(o.Split(" by ")[0], "toast: .*?(?= and |$)", "toast"); string with = much + " " + string.Join("+", new[] { "speech", "messages", "warnings", "lesson", map ? "burn editor" : "event" }.Where((_, i) => (extras >> i & 1) != 0));
                             wrong.TryAdd(kind, $"{o}: {name}{(map ? ", map" : "")}, {drawer}, {with}");
                         }
                     }
@@ -148,17 +156,40 @@ public sealed class HudLayoutTests(ITestOutputHelper output) : IDisposable
         finally { Kit.Seen = null; }
     }
 
-    /// <summary>In a small window a message that has no room waits. It is still read in the end, in its turn and for as long as any other.</summary>
-    [Fact]
-    public void AMessageWithoutRoomWaitsForItsTurn()
+    /// <summary>With everybody talking at once there is one short line and one longer text, clear of the craft and of the way it flies.</summary>
+    [Theory, MemberData(nameof(Windows))]
+    public void OneLineAndOneTextAreTheMostThereEverIs(int width, int height, float preference)
     {
-        Open(1280, 720, 1.25f); var session = TestWorld.Flight(LaunchKind.Orbit); var hud = new FlightHud(Services()); hud.ToggleDrawer(Drawer.Parts); hud.Say(new("Ines Okafor", Speech, Seconds: 6));
-        foreach (string text in News) hud.Notify(text); var shown = new Dictionary<string, int>(); int most = 0;
-        for (int i = 0; i < 60 * 40; i++)
-        {
-            Frame(() => hud.Draw(session, false, 1.0 / 60)); var now = Kit.Laid!.Where(l => l.Name.StartsWith("toast", StringComparison.Ordinal)).Select(l => l.Name[7..]).ToArray(); most = Math.Max(most, now.Length);
-            foreach (string text in now) shown[text] = shown.GetValueOrDefault(text) + 1; if (i == 60) { Assert.NotEmpty(now); Assert.True(now.Length < News.Length); }
-        }
-        Assert.Equal(News, shown.Keys); Assert.All(shown.Values, frames => Assert.InRange(frames, 235, 245)); output.WriteLine($"{most} at once");
+        var room = Open(width, height, preference); var middle = room / 2;
+        foreach (var (name, session) in Flights())
+            foreach (var drawer in new[] { Drawer.None, Drawer.Parts })
+            {
+                var hud = new FlightHud(Services()) { Coach = new(TestWorld.Content, []) }; hud.Coach.Update(session, false); if (drawer != Drawer.None) hud.ToggleDrawer(drawer); Clutter(hud); hud.Say(new("Theo Lind", "And I would like it noted that I said so.")); int lines = 0, texts = 0;
+                for (int i = 0; i < 60 * 30; i++)
+                {
+                    Frame(() => hud.Draw(session, false, 1.0 / 60)); var line = Kit.Laid!.Where(l => l.Name.StartsWith("toast", StringComparison.Ordinal)).ToArray(); var text = Kit.Laid!.Where(l => l.Name is "comms" or "hint").ToArray();
+                    Assert.True(line.Length <= 1 && text.Length <= 1, $"{line.Length} lines and {text.Length} texts, {name}"); lines += line.Length; texts += text.Length;
+                    // The craft in the middle and the sky it flies into.
+                    foreach (var (what, min, max) in line.Concat(text).Concat(Kit.Laid!.Where(l => l.Name == "lamp"))) Assert.False(max.X > middle.X - 90 && min.X < middle.X + 90 && max.Y > 130 && min.Y < middle.Y + 90, $"{what} lies across the craft: {name}, {drawer}, {min} to {max} of {room}");
+                }
+                Assert.True(lines > 600 && texts > 1000, $"{name}: {lines} {texts}");
+            }
+    }
+
+    /// <summary>What had to wait too long, or was over before anybody looked, can still be read.</summary>
+    [Fact]
+    public void WhateverIsSaidIsInTheLog()
+    {
+        Open(1600, 900, 1); var session = TestWorld.Flight(LaunchKind.Orbit); var hud = new FlightHud(Services()); hud.Meet(session); hud.Say(new("Ines Okafor", Speech)); foreach (string text in News) hud.Notify(text, urgency: Urgency.News);
+        hud.Notify("Target a craft first"); var log = hud.Record(session).Select(l => l.Text).ToArray(); foreach (string text in News) Assert.Contains(text, log); Assert.Contains(log, l => l.StartsWith("Ines Okafor: That is as close", StringComparison.Ordinal)); Assert.DoesNotContain("Target a craft first", log);
+    }
+
+    /// <summary>A lesson waits for whoever is talking, comes in the pause after it, and goes when the pilot does what it says.</summary>
+    [Fact]
+    public void ALessonWaitsForQuietAndGoesWhenItIsLearnt()
+    {
+        Open(1600, 900, 1); var session = TestWorld.Flight(); var learned = new List<string>(); var hud = new FlightHud(Services()) { Coach = new(TestWorld.Content, learned) }; hud.Say(new("Ines Okafor", "Good morning, Pathfinder.", Seconds: 3));
+        void Fly(double seconds) { for (int i = 0; i < seconds * 60; i++) { hud.Coach.Update(session, false); Frame(() => hud.Draw(session, false, 1.0 / 60)); } }
+        Fly(2.5); Assert.Null(hud.Lesson); Fly(1.5); Assert.Equal("throttle", hud.Lesson?.Id); session.Controls.Throttle = 1; session.Tick(); Fly(.1); Assert.Contains("throttle", learned); Assert.NotEqual("throttle", hud.Lesson?.Id);
     }
 }

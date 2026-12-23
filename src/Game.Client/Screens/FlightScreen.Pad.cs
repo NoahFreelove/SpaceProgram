@@ -15,7 +15,7 @@ namespace Game.Client.Screens;
 internal sealed partial class FlightScreen
 {
     private const double SecondsToStage = .45, LookSpeed = 2.6, ZoomSpeed = 7, TriggerThrottle = 1.5 * ThrottlePerSecond; private const float PointerSpeed = 950;
-    private double _charge, _asked = -10, _shoulder, _clock; private bool _charging, _hands, _pushed; private float _inset; private Vector2 _pointer = new(-1);
+    private double _charge, _asked = -10, _shoulder, _clock; private bool _charging, _hands, _pushed; private bool? _low; private float _inset; private Vector2 _pointer = new(-1);
 
     /// <summary>Off the stick and on the instruments: directions walk through the switches instead of flying. The flight goes on.</summary>
     internal bool HandsOnPanel => _hands;
@@ -140,11 +140,14 @@ internal sealed partial class FlightScreen
     {
         _inset = 0; var pad = _services.Pad; Focus.Allowed = _hands || Overlays.Any; Focus.Scope(MapOpen ? "map" : "cockpit"); if (!pad.InUse || Overlays.Any) return;
         if (MapOpen && Map.LeadsTo is not null) _hands = true; else if (_hands && MapOpen && Map.PanelsGone) _hands = false;
-        if (_services.Ui.PadPointer is { } at) PadPointer.Draw(Canvas.Foreground, at, _services.Ui.PadPress);
         if (_charging && Hud.StageNext is { } next)
             PadBar.Draw(Canvas.Foreground, new(screen.X / 2, screen.Y - 286), [(PadGlyphs.Of(_services.Pad.Map[GameAction.Stage]!.Value.Button, true), next)]);
-        if (_shoulder > .22)
-        { PadLegend.Draw(pad, Here, screen, (float)Math.Min(1, (_shoulder - .22) / .12), Headings); _inset = PadLegend.Top + PadLegend.Height + 8 - (MapOpen ? 56 : 16); return; }
+        if (_shoulder <= .22) _low = null;
+        else
+        {
+            bool low = _low ??= PadLegend.GoesLow(screen); PadLegend.Draw(pad, Here, screen, (float)Math.Min(1, (_shoulder - .22) / .12), Headings, low: low);
+            if (!low) _inset = PadLegend.Top + PadLegend.Height + 8 - (MapOpen ? 56 : 16); return;
+        }
         if (!Hud.Visible || !_hands && !MapOpen) return;
         _inset = 34; float y = MapOpen ? 66 : 28;
         if (_hands) PadBar.Draw(Canvas.Foreground, new(screen.X / 2, y), [(PadGlyphs.Pad(), "Move"), (PadGlyphs.Of(PadButton.South), "Press"), (PadGlyphs.Of(PadButton.East), MapOpen ? "Back to the map" : "Back to flying")]);

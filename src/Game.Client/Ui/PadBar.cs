@@ -18,13 +18,14 @@ internal static class PadBar
     /// <param name="align">0, .5 or 1: which end of the line <paramref name="at"/> names.</param>
     internal static void Draw(Canvas canvas, Vector2 at, IReadOnlyList<(string Sign, string Text)> items, float align = .5f, bool glass = true, float opacity = 1)
     {
-        float width = Width(items), x = at.X - width * align;
+        float width = Width(items), x = at.X - width * align, strength = Theme.Strength; if (glass) Theme.Strength = GiveWay.Strength("pad-bar", new(x - 14, at.Y - 13), new(width + 28, 26));
         if (glass) { canvas.Fill(new(x - 14, at.Y - 13), new(x + width + 14, at.Y + 13), Theme.Color(new Vector4(.03f, .046f, .075f, .84f), opacity), 13); canvas.Outline(new(x - 14, at.Y - 13), new(x + width + 14, at.Y + 13), Theme.Color(Theme.Line, opacity), 13); }
         foreach (var (sign, text) in items)
         {
             x = canvas.Text(Fonts.Body, new(x, at.Y), sign, Theme.Color(Theme.Text, opacity), new(0, .5f)) + 7;
             x = canvas.Text(Fonts.Small, new(x, at.Y), text, Theme.Color(Theme.Mix(Theme.Dim, Theme.Text, .45f), opacity), new(0, .5f)) + Gap;
         }
+        Theme.Strength = strength;
     }
 }
 
@@ -42,11 +43,13 @@ internal static class PadPointer
 /// <summary>While a shoulder is held: what every other button does now, laid out the way the buttons are.</summary>
 internal static class PadLegend
 {
-    private const float Row = 25; internal const float Top = 56, Height = 178;
+    private const float Row = 25; internal const float Top = 56, Height = 178, Width = 690;
+    /// <summary>True when it has to go to the bottom of the screen because a planned burn lies where it usually is.</summary>
+    internal static bool GoesLow(Vector2 screen) => GiveWay.Meets(new((screen.X - Width) / 2, Top), new((screen.X + Width) / 2, Top + Height), 6);
     internal static void Draw(PadInput pad, PadPlace place, Vector2 screen, float opacity, (PadButton Button, SasMode Mode)[] headings,
-        string? title = null, Func<PadButton, string?>? also = null, (string, string)[]? foot = null)
+        string? title = null, Func<PadButton, string?>? also = null, (string, string)[]? foot = null, bool low = false)
     {
-        var size = new Vector2(690, Height); var min = Canvas.Snap(new((screen.X - size.X) / 2, Top - (1 - opacity) * 10)); var canvas = Canvas.Foreground; bool right = pad.Layer == PadLayer.Right;
+        var size = new Vector2(Width, Height); var min = Canvas.Snap(new((screen.X - size.X) / 2, low ? screen.Y - Height - 14 + (1 - opacity) * 10 : Top - (1 - opacity) * 10)); var canvas = Canvas.Foreground; bool right = pad.Layer == PadLayer.Right;
         canvas.Gradient(min, min + size, new(.045f, .07f, .11f, .95f * opacity), new(.026f, .04f, .068f, .96f * opacity), 8); canvas.Outline(min, min + size, Theme.Color(Theme.Line, opacity), 8);
         canvas.Text(Fonts.Body, min + new Vector2(18, 22), PadGlyphs.Of(PadChord.ShoulderOf(pad.Layer)), Theme.Color(Theme.Text, opacity), new(0, .5f));
         canvas.Label(min + new Vector2(52, 22), title ?? (right ? "Point the nose, and move with thrusters" : "What the craft has"), Theme.Color(Theme.Dim, opacity), new(0, .5f));

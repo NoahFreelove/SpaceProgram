@@ -35,5 +35,7 @@
   { "id": "measure", "order": 35, "when": "ReadingToTake", "until": "ReadingTaken",
     "title": "There is something to measure", "text": "Press {Programme} for the science panel, then Measure. Every place counts once: on the ground, in the air, above it. Carry it home for full marks." },
   { "id": "land", "order": 15, "when": "ComingInToLand", "until": "Landed",
-    "title": "Coming in to land", "text": "Hold the retrograde mark, lower the gear with {ToggleGear} and burn when the landing panel says so. Touch down slower than 8 m/s." }
+    "title": "Coming in to land", "text": "Hold the retrograde mark, lower the gear with {ToggleGear} and burn when the landing panel says so. Touch down slower than 8 m/s." },
+  { "id": "instruments", "order": 70, "when": "InOrbit", "until": "InstrumentsOpened",
+    "title": "Where the instruments went", "text": "What you do not need steps back to a small sign at the edge. {Sign} to open it, or press {ShowEverything} for all of them. The pin keeps one open." }
 ]

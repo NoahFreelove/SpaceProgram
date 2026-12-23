@@ -76,6 +76,8 @@ internal sealed class PadMap
         Stick(GameAction.TranslateDown, Shoulder(PadLayer.Right) + PadGlyphs.Main(StickWay.Down)), Stick(GameAction.TranslateLeft, Shoulder(PadLayer.Right) + PadGlyphs.Main(StickWay.Left)),
         Stick(GameAction.TranslateRight, Shoulder(PadLayer.Right) + PadGlyphs.Main(StickWay.Right)),
         Stick(GameAction.WarpStop, PadGlyphs.Of(PadButton.East)),
+        // Whoever walks through the instruments finds them all there.
+        Stick(GameAction.ShowEverything, PadGlyphs.Of(PadButton.Back)),
         // These two are entries in menus, which one button opens.
         Stick(GameAction.QuickLoad, PadGlyphs.Of(PadButton.Start)), Stick(GameAction.Fullscreen, PadGlyphs.Of(PadButton.Start)),
     ];

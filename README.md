@@ -61,7 +61,7 @@ coaches you through the first flights. **Sandbox** gives you every part and star
 | `Y` | Watch what is happening in the sky |
 | `[` `]` `F` `B` `V` | Previous and next craft, parts and craft, science and missions, speed reference |
 | `F5` `F9` | Quicksave, quickload |
-| `F1` `F2` `F3` `F11` | Help, hide instruments, flight summary, fullscreen |
+| `F1` `F2` `F3` `F4` `F11` | Help, hide instruments, flight summary, show every instrument, fullscreen |
 | Mouse | Right drag looks around, scroll zooms, click a part to operate it, click the orbit on the map to plan a burn |
 
 Everything can be changed under Settings, Keys. The hangar has its own keys, listed there too.

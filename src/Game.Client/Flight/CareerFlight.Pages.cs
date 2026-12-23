@@ -15,7 +15,7 @@ internal sealed partial class CareerFlight
 {
     private FlightRecord Record => Campaign.State.Flight!;
     private float _drawerUsed = 420;
-    private float DrawerHeight() => _drawerUsed + 10;
+    private float DrawerHeight() => _drawerUsed;
 
     /// <summary>Experiments that make sense here, readings in the hold, and which mission the instruments follow.</summary>
     private void DrawDrawer(Canvas canvas, float width)
@@ -101,11 +101,11 @@ internal sealed partial class CareerFlight
                 y += 28;
             }
         }
-        _drawerUsed = y - top.Y + 52; ImGui.SetCursorScreenPos(new(top.X, y)); ImGui.Dummy(new(1, 1));
+        _drawerUsed = y - top.Y + 8; ImGui.SetCursorScreenPos(new(top.X, y)); ImGui.Dummy(new(1, 1));
     }
     private void Measure(ExperimentOption o) => Try(() =>
     {
-        var data = Campaign.PerformScience(_screen.Session, o.Experiment.Id); _screen.Hud.Coach?.Took(); _screen.Hud.Notify(data.Text, Marks.Science, 9);
+        var data = Campaign.PerformScience(_screen.Session, o.Experiment.Id); _screen.Hud.Coach?.Took(); _screen.Hud.Notify(data.Text, Marks.Science, 9, Urgency.News, "reading", o.Experiment.Name);
     });
     private void Try(Action action)
     {
