@@ -34,7 +34,7 @@ internal sealed class ScreenProbe : IDisposable
     internal IReadOnlyList<string> Said { get; private set; } = [];
     internal IReadOnlyList<string> Toasts => Kit.Laid!.Where(l => l.Name.StartsWith("toast: ", StringComparison.Ordinal)).Select(l => l.Name[7..]).ToArray();
 
-    internal ScreenProbe(ContentDatabase? content = null, GameSettings? settings = null, GameAudio? audio = null, bool capture = false, int width = 1600, int height = 900)
+    internal ScreenProbe(ContentDatabase? content = null, GameSettings? settings = null, GameAudio? audio = null, bool capture = false, int width = 1600, int height = 900, ModCare? mods = null)
     {
         content ??= TestWorld.Content; settings ??= new(); App = new(null!, content, settings, null); var pad = new PadInput(Hands, settings);
         // Screens ask it for its size and tell it where the pad points. Everything else about it, and about the ball it keeps, needs a window.
@@ -43,7 +43,7 @@ internal sealed class ScreenProbe : IDisposable
         Services = new()
         {
             App = App, Content = content, Settings = settings, Parts = new PartCatalog(content), Renderer = null!, Ui = ui, Keys = new(settings) { Pad = pad }, Pad = pad, Audio = audio ?? new(content, settings, silent: true),
-            Input = nothing, IsCapture = capture,
+            Input = nothing, IsCapture = capture, Mods = mods ?? new(content.Found),
         };
         ImGui.SetCurrentContext(_context); var window = new Vector2(width, height); _scale = UiHost.FittedScale(window, 1); var io = ImGui.GetIO();
         Fonts.Load(content); io.Fonts.Clear(); Fonts.AddTo(io.Fonts, _scale, _pinned); io.Fonts.Build(); io.Fonts.GetTexDataAsRGBA32(out nint _, out _, out _); io.Fonts.SetTexID(1); Fonts.Measure(_scale);

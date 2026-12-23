@@ -16,7 +16,7 @@ public sealed class ContentRules
 {
     private sealed record Kind(Action<JsonElement> Check, Action<ContentDatabase, string>? Fits);
     private readonly Dictionary<string, Kind> _kinds = new(StringComparer.Ordinal);
-    private readonly HashSet<(string, string)> _essential = [];
+    private readonly HashSet<(string, string)> _essential = []; private readonly HashSet<string> _decor = [];
 
     /// <summary>Folder names that mean something.</summary>
     public IReadOnlyCollection<string> Categories => _kinds.Keys;
@@ -31,6 +31,10 @@ public sealed class ContentRules
         }, fits is null ? null : (content, id) => fits(content, content.Get<T>(category, id))));
         return this;
     }
+
+    /// <summary>Marks categories that are only looked at or listened to: a mod made of nothing else leaves no traces in a career.</summary>
+    public ContentRules Decor(params string[] categories) { _decor.UnionWith(categories); return this; }
+    internal bool IsDecor(string category) => _decor.Contains(category);
 
     /// <summary>Marks an entry the game cannot start without: a mod may change it, but not take it away.</summary>
     public ContentRules Keep(string category, params string[] ids) { foreach (string id in ids) _essential.Add((category, id)); return this; }

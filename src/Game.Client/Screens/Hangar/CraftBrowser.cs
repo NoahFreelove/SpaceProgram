@@ -10,7 +10,8 @@ using ImGuiNET;
 namespace Game.Client.Screens.Hangar;
 
 /// <summary>Craft to open: the player's own, and the ready-made ones as templates.</summary>
-internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, IPartSource parts, HangarRequest request, Action<CraftEntry> open) : Overlay
+/// <param name="since">What has become of the mods a design was drawn with.</param>
+internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, IPartSource parts, HangarRequest request, Func<CraftDesign, IReadOnlyList<ModDifference>> since, Action<CraftEntry> open) : Overlay
 {
     private const float RowHeight = 78; private static readonly string[] Shelves = ["Yours", "Ready-made"];
     private IReadOnlyList<CraftEntry> _own = library.Own();
@@ -52,7 +53,9 @@ internal sealed class CraftBrowser(CraftLibrary library, PartPictures pictures, 
         if (entry.Design is not { } design) return _known[entry] = (null, entry.Problem);
         // Naming the first thing in the way is enough for a list; the hangar explains the rest.
         var missing = design.Parts.Select(p => p.Part).Distinct().Where(p => parts.Find(p) is null).ToArray();
-        string? problem = missing.Length > 0 ? $"Uses {missing.Length} {(missing.Length == 1 ? "part" : "parts")} that are not installed" : null;
+        var gone = missing.Length > 0 ? since(design).Where(d => !d.IsInUse).ToArray() : [];
+        string? problem = missing.Length == 0 ? null : gone.Length > 0 ? $"Uses parts of {SavedMods.Names(gone.Select(d => d.Title).ToArray())}, which {(gone.Length == 1 ? "is" : "are")} {(gone.All(d => d.Gap == ModGap.NotThere) ? "not installed" : "not in use")}"
+            : $"Uses {missing.Length} {(missing.Length == 1 ? "part that is" : "parts that are")} not installed";
         int locked = design.Parts.Select(p => p.Part).Distinct().Count(p => parts.Find(p) is { } part && !request.Allows(part).Available);
         if (problem is null && locked > 0) problem = $"Uses {locked} {(locked == 1 ? "part" : "parts")} you do not have yet";
         return _known[entry] = (new CraftEditor(parts, design).Stats, problem);

@@ -36,6 +36,9 @@ public sealed record CraftDesign(string Id, string Name, IReadOnlyList<DesignPar
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<string>>? Stages = null,
     string Description = "", string Author = "")
 {
+    /// <summary>The mods its parts are from, to name one that is gone. Null for a craft of the game's own parts.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<UsedMod>? Mods { get; init; }
+
     public static CraftDesign Empty(string name = "Untitled craft") => new("untitled", name, []);
     [JsonIgnore] public DesignPart? Root => Parts.FirstOrDefault(p => p.Parent is null);
     public DesignPart? Find(string? id) => id is null ? null : Parts.FirstOrDefault(p => p.Id == id);

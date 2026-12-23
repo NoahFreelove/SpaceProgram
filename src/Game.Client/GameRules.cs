@@ -21,7 +21,8 @@ internal static class GameRules
             var library = content.All<MusicDefinition>("music").ToDictionary(x => x.Id, StringComparer.Ordinal);
             m.Validate(name => MusicPlayer.Phrase(library, m, name));
         })
-        .Add<CreditSection>("credits", c => Count("lines", c.Lines.Length, 1000));
+        .Add<CreditSection>("credits", c => Count("lines", c.Lines.Length, 1000))
+        .Decor("planets", "sounds", "music", "credits");
 
     private static void CheckLooks(PlanetAppearance p)
     {

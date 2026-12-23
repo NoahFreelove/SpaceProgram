@@ -9,11 +9,16 @@ using Engine.Sim;
 using Game.Client.Ui;
 using Game.Core.Content;
 using Game.Core.Flight;
+using Game.Craft;
 
 namespace Game.Client.Screens;
 
 /// <summary>One row in the save browser. A file that cannot be read is listed with its <paramref name="Problem"/>.</summary>
-internal sealed record SaveEntry(string Path, string Title, DateTime Written, string Craft, string Situation, string Clock, string? Problem = null);
+internal sealed record SaveEntry(string Path, string Title, DateTime Written, string Craft, string Situation, string Clock, string? Problem = null)
+{
+    /// <summary>The mods it was saved with, or null when it does not say.</summary>
+    internal IReadOnlyList<UsedMod>? Mods { get; init; }
+}
 
 /// <summary>Saved flights in a folder. Each file wraps the simulation's own save with the text the browser
 /// shows, so listing never has to build a flight.</summary>
@@ -22,9 +27,9 @@ internal sealed class SaveStore(string directory)
     /// <remarks>The autosave is written by the game itself, every few minutes and when it has to stop.</remarks>
     internal const string QuickSave = "quicksave", AutoSave = "autosave";
     private const string Newer = "Made by a newer version of the game";
-    /// <summary>Format 2 added the mods in use; format 1 differs in nothing else and is still read.</summary>
-    private const int Shape = 2;
-    private sealed record Envelope(int Format, string Title, DateTime SavedUtc, string Craft, string Situation, string Clock, string Flight, string[]? Mods = null);
+    /// <summary>Format 2 added the mods in use, by their ids, and format 3 what they were like. Neither changed anything else, so all of them are read.</summary>
+    private const int Shape = 3;
+    private sealed record Envelope(int Format, string Title, DateTime SavedUtc, string Craft, string Situation, string Clock, string Flight, UsedMod[]? Mods = null);
 
     internal IReadOnlyList<SaveEntry> List()
     {
@@ -46,7 +51,7 @@ internal sealed class SaveStore(string directory)
         title = title.Trim() is { Length: > 0 } given ? given : session.Active.VesselName; file ??= Unused(title); string path = PathOf(file), flight = session.Save();
         if (proven) FlightSession.Load(session.Content, flight);
         string text = JsonSerializer.Serialize(new Envelope(Shape, title, DateTime.UtcNow, session.Active.VesselName, SituationOf(session),
-            Calendar.For(session.System, session.World).Elapsed(session.MissionSeconds), flight, Centre.CareerStore.ModsOf(session.Content)), GameJson.Indented);
+            Calendar.For(session.System, session.World).Elapsed(session.MissionSeconds), flight, session.Content.UsedMods), GameJson.Indented);
         return (path, text);
     }
     /// <summary>A file nobody can read is moved, not replaced: a newer version of the game may still want it.</summary>
@@ -56,19 +61,15 @@ internal sealed class SaveStore(string directory)
     /// <exception cref="InvalidDataException">The file is not a flight this game can read; the message is meant for the player.</exception>
     internal FlightSession Read(ContentDatabase content, SaveEntry entry)
     {
-        string[]? mods = null;
         try
         {
-            string text = File.ReadAllText(entry.Path); if (JsonNode.Parse(text) is JsonObject json && json["flight"] is JsonValue flight)
-            {
-                text = flight.GetValue<string>(); mods = (json["mods"] as JsonArray)?.Select(m => (string?)m).OfType<string>().ToArray();
-            }
+            string text = File.ReadAllText(entry.Path); if (JsonNode.Parse(text) is JsonObject json && json["flight"] is JsonValue flight) text = flight.GetValue<string>();
             return FlightSession.Load(content, text);
         }
         // Whatever the file holds, it must not stop the game that reads it.
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            Console.Error.WriteLine($"{entry.Path}: {ex}"); if (Centre.CareerStore.Missing(content, mods) is { } missing) throw new InvalidDataException($"This flight {missing}", ex);
+            Console.Error.WriteLine($"{entry.Path}: {ex}"); if (SavedMods.Missing(SavedMods.Since(entry.Mods, content)) is { } missing) throw new InvalidDataException($"This flight {missing}", ex);
             throw new InvalidDataException(ex is InvalidDataException ? ex.Message : SafeFile.IsFileError(ex) ? "This file cannot be read." : ex is JsonException
                 ? "This file is damaged." : "This save could not be opened. It may need a mod that is not installed.", ex);
         }
@@ -89,7 +90,7 @@ internal sealed class SaveStore(string directory)
             if ((int?)json["format"] > Shape) return new(path, (string?)json["title"] ?? name, written, "", "", "", Newer);
             // Saves from before the browser existed are the bare simulation state.
             if (json["flight"] is null) return json["simulation"] is null ? new(path, name, written, "", "", "", "Not a save file") : new(path, name, written, "", "Older save", "");
-            var e = json.Deserialize<Envelope>(GameJson.Options)!; return new(path, e.Title ?? name, e.SavedUtc, e.Craft ?? "", e.Situation ?? "", e.Clock ?? "");
+            var e = json.Deserialize<Envelope>(GameJson.Options)!; return new(path, e.Title ?? name, e.SavedUtc, e.Craft ?? "", e.Situation ?? "", e.Clock ?? "") { Mods = SavedMods.In(json) };
         }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { return new(path, name, written, "", "", "", "This file cannot be read"); }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException) { return new(path, name, written, "", "", "", "This file is damaged"); }
