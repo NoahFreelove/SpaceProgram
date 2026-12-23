@@ -113,7 +113,7 @@ internal sealed partial class MapView
         var screen = ImGui.GetIO().DisplaySize;
         var min = new Vector2(screen.X - 14 - size.X, (hud.MapPanelsBottom ?? 700) - 10 - size.Y);
         hud.MapStackTop = min.Y; var canvas = Kit.BeginPanel("node", min, size, session.Plan.Nodes.Count > 1 ? $"Planned burn {_node + 1} of {session.Plan.Nodes.Count}"
-            : "Planned burn");
+            : "Planned burn"); int first = Ui.Focus.Mark();
         float x = min.X + 14, w = size.X - 28, y = min.Y + 34; Vec3d dv = node.DeltaVPnr; bool changed = false;
         double Axis(string name, Icon icon, double value)
         {
@@ -167,11 +167,11 @@ internal sealed partial class MapView
 
         ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 42));
         if (Kit.Button("Delete", new(82, 30), ButtonKind.Danger)) { session.Plan.Remove(node); _node = -1; Kit.EndPanel(); return; }
-        double half = StageAnalysis.BurnSeconds(session.Stages, total / 2), lead = double.IsFinite(half) ? half : 0;
+        double half = StageAnalysis.BurnSeconds(session.Stages, total / 2), early = double.IsFinite(half) ? half : 0;
         ImGui.SetCursorScreenPos(new(x + 90, min.Y + size.Y - 42));
-        if (Kit.Button("Warp to burn", new(w - 90, 30), ButtonKind.Primary, until - lead > 25 && _node == 0))
-            session.WarpTo(session.Clock.CurrentSeconds + until - lead - 20);
-        Kit.EndPanel(); if (changed || shift != 0) Edit(session, node with { DeltaVPnr = dv, Tick = Math.Max(session.Clock.TickCount + 1, node.Tick + shift) });
+        if (Kit.Button("Warp to burn", new(w - 90, 30), ButtonKind.Primary, until - early > 25 && _node == 0))
+            session.WarpTo(session.Clock.CurrentSeconds + until - early - 20);
+        Lead("node", first); Kit.EndPanel(); if (changed || shift != 0) Edit(session, node with { DeltaVPnr = dv, Tick = Math.Max(session.Clock.TickCount + 1, node.Tick + shift) });
     }
 
     /// <summary>Small menu beside the clicked mark.</summary>
@@ -188,7 +188,7 @@ internal sealed partial class MapView
         var size = new Vector2(224, 46 + lines.Length * 17 + 40 + (meet ? 34 : 0)); var screen = ImGui.GetIO().DisplaySize;
         var min = mark.At + new Vector2(18, 16); if (min.X + size.X > screen.X - 320) min.X = mark.At.X - size.X - 18;
         min = Vector2.Clamp(min, new(10, 50), screen - size - new Vector2(10, 10));
-        var canvas = Kit.BeginPanel("card", min, size); float x = min.X + 14, w = size.X - 28;
+        var canvas = Kit.BeginPanel("card", min, size); int first = Ui.Focus.Mark(); float x = min.X + 14, w = size.X - 28;
         canvas.Text(Fonts.Strong, new(x, min.Y + 14), Fonts.Strong.Fit(mark.Title, w), Theme.Color(mark.Color));
         for (int i = 0; i < lines.Length; i++) canvas.Text(Fonts.Small, new(x, min.Y + 37 + i * 17), lines[i], Theme.Color(Theme.Dim));
         float half = (w - 8) / 2; ImGui.SetCursorScreenPos(new(x, min.Y + size.Y - 40));
@@ -205,10 +205,10 @@ internal sealed partial class MapView
             if (Kit.Button("Plan burn", new(half, 28), ButtonKind.Primary, usable))
             {
                 var node = new PlannedManeuver((long)Math.Round((time - session.Clock.EpochSeconds) / session.Clock.FixedDeltaTime), Vec3d.Zero);
-                session.Plan.Add(node); _node = session.Plan.Nodes.ToList().IndexOf(node); _picked = null;
+                session.Plan.Add(node); _node = session.Plan.Nodes.ToList().IndexOf(node); _picked = null; Lead("node", true);
             }
         }
-        Kit.EndPanel();
+        Lead("card", first); Kit.EndPanel();
     }
 
     /// <summary>What can be done with a body or craft on the map; a craft with somebody aboard can be taken over.</summary>

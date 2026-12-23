@@ -22,6 +22,7 @@ internal static class Program
           --benchmark <route|all>      Fly scripted routes off-screen and report frame times.
           --quality <level>            Low, Medium or High for a capture or benchmark.
           --render-audio <what> <out.wav>  Render a sound, mood:<id> or scenario without playing it.
+          --pad                        Show a capture as somebody with a gamepad sees it.
           --native                     Write captures at framebuffer resolution instead of window size.
           --system-gpu                 Run on the GPU the desktop picks instead of the fastest one.
           --careful                    Cut GPU work into small pieces, as is always done on integrated graphics.
@@ -58,7 +59,7 @@ internal static class Program
     {
         if (args is ["--render-audio", var what, var wav, ..]) return Audio.AudioRender.Run(Load(args[3..]), what, wav);
         if (args is ["--check-content", .. var folder] && folder.Length < 2) return ContentCheck.Run(folder.FirstOrDefault() ?? UserPaths.Mods, Console.Out);
-        var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; bool sized = false; _reading = true; string? scene = null, output = null; bool native = false, systemGpu = false, noMods = false; float uiScale = 0; string? route = null; var quality = GraphicsQuality.High;
+        var mods = new List<string> { UserPaths.Mods }; int width = 1600, height = 900; bool sized = false; _reading = true; string? scene = null, output = null; bool native = false, pad = false, systemGpu = false, noMods = false; float uiScale = 0; string? route = null; var quality = GraphicsQuality.High;
         var rendering = new RenderOptions();
         for (int i = 0; i < args.Length; i++)
             switch (args[i])
@@ -68,6 +69,7 @@ internal static class Program
                 case "--windowed" when i + 1 < args.Length:
                     var size = args[++i].Split('x'); width = int.Parse(size[0]); height = int.Parse(size[1]); sized = true; break;
                 case "--native": native = true; break;
+                case "--pad": pad = true; break;
                 case "--system-gpu": systemGpu = true; rendering = rendering with { SystemGpu = true }; break;
                 case "--careful": rendering = rendering with { Careful = true }; break;
                 case "--time-draws": rendering = rendering with { TimeDraws = true }; break;
@@ -98,7 +100,7 @@ internal static class Program
         if (scene is not null && !CaptureScenes.All.ContainsKey(scene)) { Console.Error.WriteLine($"Unknown scene '{scene}'. Try --list-scenes."); return 2; }
         if (settings.PreferFastGpu && !systemGpu) GpuSelection.PreferFast();
         var loop = new WindowLoop(new(Title: "Space Program", Width: width, Height: height, VSync: !scripted, Visible: !scripted, AppId: "spaceprogram", FitScreen: !scripted && !sized));
-        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native), benchmark, rendering, guard, watch);
+        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native) { Pad = pad }, benchmark, rendering, guard, watch);
         if (watch is null) { loop.Run(app); return app.ExitCode; }
         watch.Keep = app.KeepFromOutside;
         try { loop.Run(app); return app.Farewell?.Show() ?? app.ExitCode; }

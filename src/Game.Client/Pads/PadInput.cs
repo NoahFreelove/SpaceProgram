@@ -50,6 +50,8 @@ internal sealed class PadInput
     /// <summary>The stick that flies, and the one that looks around. Players may swap them.</summary>
     internal Vector2 Main => Feel(_settings.PadSwapSticks ? Deck.RightStick : Deck.LeftStick);
     internal Vector2 View => Feel(_settings.PadSwapSticks ? Deck.LeftStick : Deck.RightStick);
+    /// <summary>Whether the stick rolls and a shoulder turns, instead of the other way round.</summary>
+    internal bool RollFirst => _settings.PadRollFirst;
     /// <summary>-1 to 1: how far the right trigger is pulled, less the left one.</summary>
     internal float Triggers => PadFeel.Trigger(Deck.RightTrigger, TriggerCurve) - PadFeel.Trigger(Deck.LeftTrigger, TriggerCurve);
 

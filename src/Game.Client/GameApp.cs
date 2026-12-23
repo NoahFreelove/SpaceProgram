@@ -188,7 +188,11 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (benchmark is not null) { if (benchmark.BeginFrame(_services, out bool done) is { } route) Show(route); if (done) { Exit(); return; } }
         if (_next is not null) { var next = _next; _next = null; var last = _screen; _screen = next; last.Dispose(); Focus.Clear(); }
         WatchMouse(); TakeInput(); _services.Pad.Advance(Scripted ? 1.0 / 60 : Math.Min(delta, .1)); _delta = Scripted ? 1.0 / 60 : Math.Min(delta, .1); if (_screen is Blank) return; benchmark?.Step(_screen);
-        if (capture is not null) capture.Scene.Step?.Invoke(_screen, _captureFrame);
+        if (capture is not null)
+        {
+            if (capture.Pad) { _services.Ui.ScriptedPointer = null; Thumbs.Plugged = _services.Pad.InUse = true; }
+            capture.Scene.Step?.Invoke(_screen, _captureFrame);
+        }
         _screen.Update(_delta);
         _services.Audio.Update(_delta); benchmark?.Updated();
     }

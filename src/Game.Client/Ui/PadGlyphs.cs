@@ -37,7 +37,7 @@ internal static class PadGlyphs
     /// <param name="em">Size of the text it stands in.</param>
     internal static void Draw(Canvas canvas, char c, Vector2 center, float em, uint color)
     {
-        float opacity = (color >> 24) / 255f; bool shade = (color & 0xFF) + (color >> 8 & 0xFF) + (color >> 16 & 0xFF) < 60;
+        float opacity = (color >> 24) / 255f; bool shade = (color & 0xFF) + (color >> 8 & 0xFF) + (color >> 16 & 0xFF) < 36;
         if (shade) { canvas.Disc(center, em * .74f, color); return; }
         var ink = Theme.Color(Theme.Text, opacity); var faint = Theme.Color(new Vector4(.52f, .61f, .71f, 1), opacity * .85f); var body = Theme.Color(new Vector4(.13f, .18f, .25f, 1), opacity * .96f);
         float line = Math.Max(1, em * .085f);

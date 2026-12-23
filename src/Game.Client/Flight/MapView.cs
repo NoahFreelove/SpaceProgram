@@ -113,7 +113,7 @@ internal sealed partial class MapView(GameServices services)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); canvas.Ring(hit.At, 11, Theme.Color(hit.Color, .8f), 1.4f); if (_picked != hit.Key) Kit.Tooltip(hit.Detail, hit.Title);
             if (hit.Object is not null && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left)) { FocusOn(session, hit.Object); _picked = null; services.Audio.PlayUi(UiSound.Confirm); }
-            else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _picked = _picked == hit.Key ? null : hit.Key; services.Audio.PlayUi(UiSound.Click); }
+            else if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _picked = _picked == hit.Key ? null : hit.Key; if (_picked is not null) Lead("card", true); services.Audio.PlayUi(UiSound.Click); }
             return;
         }
         if (_plan is not null && _line.Count > 1 && session.Plan.Nodes.Count < 6)
@@ -124,11 +124,39 @@ internal sealed partial class MapView(GameServices services)
                 var path = new ConicPath(leg.Leg.Elements); long first = Math.Max(session.Clock.TickCount + 1, leg.StartTick + 1), tick = ManeuverGizmo.TickAt(path, anomaly, first, first, leg.EndTick - 1, session.Clock); double time = session.Clock.ToSeconds(new(tick));
                 canvas.Disc(at, 5, Theme.Color(Theme.Accent)); canvas.Ring(at, 9, Theme.Color(Theme.Accent, .7f), 1.4f); ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
                 Kit.Tooltip($"{Format.Distance(path.At(path.AnomalyAt(time)).Length - leg.Body.Radius)} up, in {_hud?.CalendarOf(session).Duration(time - now)}", "Click to plan a burn here");
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { var node = new PlannedManeuver(tick, Vec3d.Zero); session.Plan.Add(node); _node = session.Plan.Nodes.ToList().IndexOf(node); _picked = null; services.Audio.PlayUi(UiSound.Confirm); }
+                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { var node = new PlannedManeuver(tick, Vec3d.Zero); session.Plan.Add(node); _node = session.Plan.Nodes.ToList().IndexOf(node); _picked = null; Lead("node", true); services.Audio.PlayUi(UiSound.Confirm); }
                 return;
             }
         }
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _picked = null; _node = -1; }
+    }
+
+    // ---- with a pad -----------------------------------------------------
+
+    /// <summary>The panel to move into next, because something in it has just been chosen or opened: "card", "node" or "trip".</summary>
+    internal string? LeadsTo { get; private set; }
+    /// <summary>True when the panel that was entered has closed by itself.</summary>
+    internal bool PanelsGone => LeadsTo is null && _entered is { } was && !Open(was);
+    private string? _entered;
+    private bool Open(string panel) => panel switch { "card" => _picked is not null, "node" => _node >= 0, _ => _tripOpen };
+    /// <param name="always">Also when the pad is not in there yet.</param>
+    internal void Lead(string? panel, bool always) { if (Ui.Focus.Shown && always) LeadsTo = panel ?? (_picked is not null ? "card" : _node >= 0 ? "node" : _tripOpen ? "trip" : null); }
+    private void Lead(string panel, int mark)
+    {
+        if (LeadsTo is { } to && !Open(to)) LeadsTo = null;
+        if (LeadsTo == panel && Ui.Focus.Enter(mark)) { LeadsTo = null; _entered = panel; }
+    }
+    /// <summary>Closes the last thing that was opened. False when there was nothing.</summary>
+    internal bool Back()
+    {
+        _entered = LeadsTo = null; if (_picked is not null) _picked = null; else if (_node >= 0) _node = -1; else if (_tripOpen) _tripOpen = false; else return false;
+        return true;
+    }
+    /// <summary>The nearest thing on the map that can be chosen.</summary>
+    internal Vector2? Nearest(Vector2 to)
+    {
+        Vector2? best = null; float least = float.PositiveInfinity; foreach (var m in _marks) if (Vector2.DistanceSquared(m.At, to) is var d && d < least) { least = d; best = m.At; }
+        return best;
     }
 
     /// <summary>Selects a mark by key ("body:Luna", "-1:0:Ap"...) as a click would; used by captures.</summary>

@@ -32,7 +32,7 @@ internal sealed partial class FlightHud
     private static void DrawPress(Canvas canvas, StageReadout stage, Vector2 a, bool next)
     {
         const float width = StackWidth - 16; var b = a + new Vector2(width, PressHeight);
-        Kit.Hit("press" + stage.Index, a, b - a, out bool hovered, out float glow);
+        Kit.Hit("press" + stage.Index, a, b - a, out bool hovered, out float glow, told: true);
         if (hovered) Kit.Tooltip(string.Join("\n", stage.Steps.Select(Sentence)), $"Stage {stage.Index}");
         canvas.Fill(a, b, Theme.Color(Theme.Mix(new(.07f, .1f, .145f, .8f), new(.13f, .175f, .235f, .95f), Math.Max(glow, next ? .45f : 0))), 4);
         if (next) canvas.Outline(a, b, Theme.Color(Theme.Accent, .4f), 4);
@@ -105,6 +105,8 @@ internal sealed partial class FlightHud
         StageCommand.DeployParachutes => "Open parachutes", _ => "Nothing left to stage",
     };
 
+    /// <summary>What the stage button says, while it can be pressed.</summary>
+    internal string? StageNext { get; private set; }
     private void DrawStageButton(FlightSession session, FlightTelemetry t, Vector2 at)
     {
         var steps = session.Stages.Count > 1 ? session.Stages[1].Steps : []; var command = StageAnalysis.CommandOf(steps);
@@ -118,6 +120,7 @@ internal sealed partial class FlightHud
         string tip = !can ? steps.Count == 0 ? "That was the last stage." : "The craft does not answer."
             : torn ? "Too fast. The parachute would tear off." : $"{string.Join(". ", steps.Select(Sentence))}. ({services.Keys.NameOf(GameAction.Stage)})";
         ImGui.SetCursorScreenPos(at); var kind = torn ? ButtonKind.Danger : due ? ButtonKind.Primary : ButtonKind.Normal;
-        if (Kit.Button(Naming(command) + "##stage", new(StackWidth - 16, StageButton), kind, can, tip)) session.Stage();
+        StageNext = can ? Naming(command) : null; string sign = services.Pad.InUse && can ? services.Keys.NameOf(GameAction.Stage) + " " : "";
+        if (Kit.Button(sign + Naming(command) + "##stage", new(StackWidth - 16, StageButton), kind, can, tip)) session.Stage();
     }
 }

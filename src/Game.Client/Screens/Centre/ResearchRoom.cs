@@ -150,7 +150,7 @@ internal sealed class ResearchRoom : Room
         for (int i = 0; i < parts.Length; i++)
         {
             var p = parts[i]; var a = origin + new Vector2(0, i * 40);
-            Kit.Hit("part" + p.Id, a, new(width + 6, 38), out _, out float glow, p.Description);
+            Kit.Hit("part" + p.Id, a, new(width + 6, 38), out _, out float glow, p.Description, true);
             ImGui.SetMouseCursor(ImGuiMouseCursor.Arrow);
             if (glow > 0) list.Fill(a, a + new Vector2(width + 6, 38), Theme.Color(Theme.Raised, glow * .8f), 4);
             PartIcons.Draw(list, p.Kind, a + new Vector2(18, 19), 9, Theme.Color(Blueprint.Line));

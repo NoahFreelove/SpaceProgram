@@ -48,7 +48,8 @@ internal static partial class CaptureScenes
         }
         /// <summary>A picture without the pointer resting on anything.</summary>
         internal IEnumerable<object> Shot(string name, int settle = 40)
-        { Services.Ui.ScriptedPointer = new(-50, -50); yield return settle; Services.App.Snap = $"{++_shot:00}-{name}"; yield return 1; }
+        { Services.Ui.ScriptedPointer = new(-50, -50); yield return settle; Snap(name); yield return 1; }
+        internal void Snap(string name) => Services.App.Snap = $"{++_shot:00}-{name}";
         internal IEnumerable<object> Press(Key key, int settle = 4) { Screen.KeyDown(key); yield return settle; }
         /// <summary>Lets the flight go on, <paramref name="pace"/> ticks a frame, until something is so.</summary>
         internal IEnumerable<object> Until(Func<FlightTelemetry, bool> enough, Action<FlightSession>? pilot = null, int pace = 5, int limit = 200000)

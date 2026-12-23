@@ -189,7 +189,7 @@ internal sealed partial class CareerFlight
         {
             Portrait.Draw(canvas, new(x, y), 52, c.Character ?? c.Id,
                 new(end.Outcome == FlightOutcome.Recovered ? Expression.Pleased : Expression.Calm, 0), 1, c.Role);
-            Kit.Hit("aboard" + id, new(x, y), new(52, 52), out _, out _, $"{c.Name}, {CrewRoom.TradeOf(c.Role).ToLowerInvariant()}");
+            Kit.Hit("aboard" + id, new(x, y), new(52, 52), out _, out _, $"{c.Name}, {CrewRoom.TradeOf(c.Role).ToLowerInvariant()}", true);
             x += 60;
         }
     }

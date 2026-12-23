@@ -27,6 +27,8 @@ internal sealed partial class FlightHud
     internal string? Wanted { get; set; }
 
     internal bool DrawerOpen => _drawer != Drawer.None;
+    /// <summary>With a pad: the next thing in focus is the first one in the drawer.</summary>
+    internal bool LeadsToDrawer { get; set; }
     internal void CloseDrawer() => _drawer = Drawer.None;
     internal void ToggleDrawer(Drawer tab) => _drawer = _drawer == tab ? Drawer.None : tab;
 
@@ -40,7 +42,7 @@ internal sealed partial class FlightHud
         Icons.Draw(canvas, Icon.Close, min + new Vector2(DrawerWidth - 21, 22), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));
         ImGui.SetCursorScreenPos(min + new Vector2(8, 44)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-        ImGui.BeginChild("list", new(DrawerWidth - 12, height - 52)); var list = Canvas.Window;
+        ImGui.BeginChild("list", new(DrawerWidth - 12, height - 52)); var list = Canvas.Window; Focus.Region(); int first = Focus.Mark();
         switch (_drawer)
         {
             case Drawer.Parts: ListParts(list, session); break;
@@ -48,6 +50,7 @@ internal sealed partial class FlightHud
             case Drawer.Log: ListLog(list, session); break;
             case Drawer.Programme: Programme?.Draw(list, DrawerWidth - 20); break;
         }
+        if (LeadsToDrawer) LeadsToDrawer = !Focus.Enter(first);
         ImGui.EndChild(); ImGui.PopStyleVar(2); Kit.EndPanel(); return min.X + DrawerWidth + 10;
     }
 

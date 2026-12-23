@@ -33,7 +33,7 @@ internal sealed partial class MapView : IDisposable
     {
         var home = session.World.Site().Body; bool air = session.System.Bodies.Any(b => b.Name == name && b.Atmosphere is not null);
         _tripOf = session; ShowTrip(true); _choosing = false; _chosen = double.NaN; _desk.Go(name, name == home && air ? TripArrival.Air : TripArrival.Orbit);
-        if (name != session.Vessel.Parent.Name) session.Target = name; ShowWay(session, name);
+        if (name != session.Vessel.Parent.Name) session.Target = name; ShowWay(session, name); Lead("trip", true);
     }
     /// <summary>Backs off until both ends of the trip are in the picture.</summary>
     private void ShowWay(FlightSession session, string name)
@@ -80,9 +80,9 @@ internal sealed partial class MapView : IDisposable
             if (Kit.Button(list ? "Back##trip" : "Change", new(62, 24), ButtonKind.Quiet)) { _choosing = !_choosing; _askedFrom = null; }
         }
         ImGui.SetCursorScreenPos(new(min.X + 2, min.Y + 40)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
-        ImGui.BeginChild("trip-body", new(TripWidth - 4, height - 48)); var inner = Canvas.Window; var top = ImGui.GetCursorScreenPos(); top.X = x;
+        ImGui.BeginChild("trip-body", new(TripWidth - 4, height - 48)); var inner = Canvas.Window; Ui.Focus.Region(); int first = Ui.Focus.Mark(); var top = ImGui.GetCursorScreenPos(); top.X = x;
         float end = list ? DrawPlaces(inner, session, top, w) : DrawPlan(inner, session, hud, top, w, now);
-        ImGui.SetCursorScreenPos(new(x, end)); ImGui.Dummy(new(1, 1)); _tripHeight = end - top.Y + 50; ImGui.EndChild(); ImGui.PopStyleVar(2); Kit.EndPanel();
+        ImGui.SetCursorScreenPos(new(x, end)); ImGui.Dummy(new(1, 1)); _tripHeight = end - top.Y + 50; Lead("trip", first); ImGui.EndChild(); ImGui.PopStyleVar(2); Kit.EndPanel();
     }
 
     private double? DueAt(string? name) { foreach (var w in Wanted) if (w.Body == name) return w.Due; return null; }
@@ -334,7 +334,7 @@ internal sealed partial class MapView : IDisposable
             void Part(double a, double b, Vector4 color, string tip, string id)
             {
                 float l = Along(a), r = Along(b); if (r - l < 1.5f) return; canvas.Fill(new(l, y), new(r - 1.5f, y + thick), Theme.Color(color, b <= have ? .95f : .45f), 1.5f);
-                Kit.Hit(id, new(l, y - 3), new(r - l, thick + 6), out _, out _, tip);
+                Kit.Hit(id, new(l, y - 3), new(r - l, thick + 6), out _, out _, tip, true);
             }
             Part(0, go, Theme.Plan, $"Leaving: {Format.DeltaV(go)}" + (plan.Meeting is null && plan.Step is (TripStep.Leave or TripStep.Launch) ? $", {TripPlanner.Reserve:0} of it kept back for steering" : "") + (plan.AscentDeltaV > 0 ? $", of which {Format.DeltaV(plan.AscentDeltaV)} is the climb to orbit" : ""), "purse-go"); Part(go, one, Theme.Encounter, $"Stopping: {Format.DeltaV(one - go)}", "purse-stop");
             Part(one, all, Theme.Orbit, $"Coming home: {Format.DeltaV(all - one)}", "purse-home"); float mark = Along(have); canvas.Fill(new(mark - 1, y - 4), new(mark + 1, y + thick + 4), Theme.Color(Theme.Text)); y += thick + 11;

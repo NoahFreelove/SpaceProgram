@@ -16,7 +16,8 @@ internal static class Focus
 {
     /// <param name="Clip">The window it can be seen in. Reaching further than that means it has been scrolled away.</param>
     /// <param name="Slides">Left and right change it instead of leaving it.</param>
-    internal readonly record struct Spot(uint Id, string Name, Vector2 Min, Vector2 Size, Vector2 ClipMin, Vector2 ClipMax, bool Enabled, bool Primary, bool Slides)
+    /// <param name="Told">There is something to read here and nothing to press.</param>
+    internal readonly record struct Spot(uint Id, string Name, Vector2 Min, Vector2 Size, Vector2 ClipMin, Vector2 ClipMax, bool Enabled, bool Primary, bool Slides, bool Told = false)
     { internal Vector2 Max => Min + Size; internal Vector2 Middle => Min + Size / 2; internal float Area => Size.X * Size.Y; }
     internal readonly record struct State(bool On, bool Pressed);
 
@@ -51,6 +52,8 @@ internal static class Focus
             default: return false;
         }
     }
+    /// <summary>For screens where a shoulder also changes what other buttons mean: only a tap turns to the next tab.</summary>
+    internal static void TakeTab(PadPress press) { if (On) _tab = press.Button switch { PadButton.LeftBumper => -1, PadButton.RightBumper => 1, _ => _tab }; }
     /// <summary>Scrolls what is in focus, or the longest list there is. Design units, positive down.</summary>
     internal static void Scroll(float amount) { _scroll += amount; if (amount != 0) _follow = false; }
     /// <summary>Forgets everything, for a new screen.</summary>
@@ -99,10 +102,10 @@ internal static class Focus
     private static bool Scrolls(IReadOnlyList<Spot> spots, in Spot a) { foreach (var s in spots) if (s.ClipMin == a.ClipMin && s.ClipMax == a.ClipMax && (s.Max.Y > s.ClipMax.Y + 2 || s.Min.Y < s.ClipMin.Y - 2)) return true; return false; }
 
     /// <summary>Called by a control right after it has made its ImGui item. Tells it whether it is in focus and whether it was pressed.</summary>
-    internal static State Item(string name, uint id, Vector2 min, Vector2 size, bool enabled = true, bool primary = false, bool slides = false, string? tip = null)
+    internal static State Item(string name, uint id, Vector2 min, Vector2 size, bool enabled = true, bool primary = false, bool slides = false, string? tip = null, bool told = false)
     {
         if (!Shown && Kit.Seen is null) return default;
-        var clip = ImGui.GetWindowPos(); var clipMax = clip + ImGui.GetWindowSize(); if (enabled || tip is not null) _now.Add(new(id, name, min, size, clip, clipMax, enabled, primary, slides));
+        var clip = ImGui.GetWindowPos(); var clipMax = clip + ImGui.GetWindowSize(); if (enabled || tip is not null) _now.Add(new(id, name, min, size, clip, clipMax, enabled, primary, slides, told));
         if (!On || id != _current) return default;
         if (_follow) Follow(min, size, clip, clipMax);
         if (_scroll != 0 && ImGui.GetScrollMaxY() > 0) { ImGui.SetScrollY(Math.Clamp(ImGui.GetScrollY() + _scroll, 0, ImGui.GetScrollMaxY())); _scrolled = true; }
@@ -136,8 +139,15 @@ internal static class Focus
     /// <summary>What follows belongs to something of its own, which gets its own focus and keeps it while it is covered.</summary>
     /// <param name="modal">Nothing drawn before can be reached.</param>
     internal static void Scope(string name, bool modal = false) { _next = name; if (modal) _now.Clear(); }
-    /// <summary>Asks for a control by name; it is in focus as soon as it is there.</summary>
-    internal static void Want(uint id) => _wanted = id;
+    /// <summary>Remembers this place in the frame, for <see cref="Enter"/>.</summary>
+    internal static int Mark() => _now.Count;
+    /// <summary>Moves into what has been drawn since the mark, to the button most people want or else to the first. False when there is nothing yet.</summary>
+    internal static bool Enter(int mark)
+    {
+        Spot? to = null;
+        for (int i = mark; i < _now.Count; i++) if (_now[i] is { Enabled: true, Told: false } s && !s.Name.Contains("close", StringComparison.Ordinal) && (to is null || s.Primary && !to.Value.Primary)) to = s;
+        if (to is { } found) _wanted = found.Id; return to is not null;
+    }
 
     internal static void End(float seconds)
     {
@@ -161,7 +171,7 @@ internal static class Focus
     private static Spot First()
     {
         foreach (var s in _now) if (s is { Primary: true, Enabled: true } && !Hidden(s)) return s;
-        foreach (var s in _now) if (s.Enabled && s.Name != "close" && !Hidden(s)) return s;
+        foreach (var s in _now) if (s is { Enabled: true, Told: false } && !s.Name.Contains("close", StringComparison.Ordinal) && !Hidden(s)) return s;
         return _now[0];
     }
 

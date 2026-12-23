@@ -110,7 +110,7 @@ internal sealed partial class SpaceCentreScreen
     {
         string text = format(counter.Shown + 1e-6);
         float width = Math.Max(Fonts.Number.Width(text), 34) + 28, x = right - width;
-        Kit.Hit(mark.ToString(), new(x - 8, middle - 18), new(width + 16, 36), out _, out _, tip);
+        Kit.Hit(mark.ToString(), new(x - 8, middle - 18), new(width + 16, 36), out _, out _, tip, true);
         ImGui.SetMouseCursor(ImGuiMouseCursor.Arrow);
         Marks.Draw(canvas, mark, new(x + 9, middle), 8.5f, Theme.Color(Marks.ColorOf(mark)), 1.4f);
         canvas.Text(Fonts.Number, new(right, middle), text, Theme.Color(Theme.Text), new(1, .5f));

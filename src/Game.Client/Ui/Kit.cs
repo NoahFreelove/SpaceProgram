@@ -89,11 +89,12 @@ internal static class Kit
     }
 
     /// <summary>An invisible clickable region; draw whatever belongs there afterwards.</summary>
-    internal static bool Hit(string id, Vector2 min, Vector2 size, out bool hovered, out float glow, string? tip = null)
+    /// <param name="told">There is something to read here and nothing to press.</param>
+    internal static bool Hit(string id, Vector2 min, Vector2 size, out bool hovered, out float glow, string? tip = null, bool told = false)
     {
         Note(id, min, size); ImGui.SetCursorScreenPos(min); bool clicked = ImGui.InvisibleButton(id, size); hovered = ImGui.IsItemHovered();
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        var focus = Focus.Item(id, ImGui.GetItemID(), min, size, tip: tip); hovered |= focus.On; clicked |= focus.Pressed;
+        var focus = Focus.Item(id, ImGui.GetItemID(), min, size, tip: tip, told: told); hovered |= focus.On; clicked |= focus.Pressed;
         glow = Hover(hovered || ImGui.IsItemFocused() && NavigationVisible); if (clicked) Sound?.Invoke(UiSound.Click);
         if (tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort)) Tooltip(tip);
         return clicked;
