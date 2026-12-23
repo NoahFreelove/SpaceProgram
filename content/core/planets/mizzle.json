@@ -15,7 +15,7 @@
     "mieAnisotropy": 0.68,
     "groundHaze": 0.9
   },
-  "clouds": { "coverage": 0.88, "altitudeMeters": 5200, "color": [0.84, 0.92, 0.94], "windSpeed": 11 },
+  "clouds": { "coverage": 0.76, "altitudeMeters": 5200, "color": [0.84, 0.92, 0.94], "windSpeed": 11 },
   "strata": 0.4,
   "gloss": 0.17,
   "climate": {

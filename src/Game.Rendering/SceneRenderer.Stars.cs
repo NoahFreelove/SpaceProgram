@@ -55,7 +55,10 @@ public sealed partial class SceneRenderer
     }
 
     /// <summary>Least radiance of a disc that is looked at through air.</summary>
-    private const double ThroughAir = 20;
+    private const double ThroughAir = 15;
+
+    /// <summary>How much darker than in space the picture stays with a large red sun low in the air.</summary>
+    private const double LowSun = .15;
 
     private void DrawStar(in Vec3d position, double radius, PlanetAppearance? look)
     {
@@ -63,7 +66,14 @@ public sealed partial class SceneRenderer
         var kind = look?.Star ?? OrdinaryStar; var glow = look?.Star is { } star ? star.Light : Color(look?.Glow ?? [1, .96f, .90f]); float peak = Math.Max(glow.X, Math.Max(glow.Y, glow.Z)); if (peak > 0) glow /= peak; else glow = Vector3.One;
         var (shown, disc, close) = StarAt(Math.Asin(radius / distance), _frame.Quality.W, _view.Camera.VerticalFovRadians, kind.Temperature); float angle = (float)shown, extent = Math.Min(9, 1.35f / angle), near = _frame.Forward.W; double ceiling = CeilingAt(disc, radius / distance * UsualField / _view.Camera.VerticalFovRadians, kind.Ruddy);
         // Seen from the ground a large red sun has a bright sky to stand out against.
-        if (_host is { } host && host.Look.Atmosphere is { } air) disc = Math.Max(disc, disc + (ThroughAir - disc) * Math.Exp(-Math.Max(0, host.Altitude) / air.ScaleHeightMeters));
+        if (_host is { } host && host.Look.Atmosphere is { } air)
+        {
+            double thick = Math.Exp(-Math.Max(0, host.Altitude) / air.ScaleHeightMeters), size = radius / distance; disc = Math.Max(disc, disc + (ThroughAir - disc) * thick);
+            // And the eye gets used to the bright sky round it, as long as the sun is up and in the picture. Without that it would be bleached to a pale yellow.
+            Vec3d up = (_view.Camera.WorldPosition - host.Instance.Position).Normalized(), sun = to / distance; double risen = Math.Clamp(Vec3d.Dot(up, sun) / size * .5 + .5, 0, 1);
+            double seen = Math.Clamp((_view.Camera.VerticalFovRadians * 1.1 - Math.Acos(Math.Clamp(Vec3d.Dot(sun, _view.Camera.WorldOrientation.Rotate(-Vec3d.UnitZ)), -1, 1))) / (_view.Camera.VerticalFovRadians * .4), 0, 1);
+            ceiling *= Math.Pow(LowSun, thick * risen * seen * kind.Ruddy);
+        }
         _sun.Set("uStar", new Vector4(CameraRelative.ToRenderDirection(to / distance), angle)); _sun.Set("uExtent", extent); _sun.Set("uTint", glow); _sun.Set("uPlaceTint", SurfaceOf(kind.Temperature)); _sun.Set("uDisc", (float)disc); _sun.Set("uStarDepth", (float)(near / distance)); _sun.Set("uSpin", (float)(_view.TimeSeconds * 2.6e-6 % (2 * Math.PI)));
         _sun.Set("uKind", new Vector4(kind.Spots, kind.Grain, kind.Prominences, kind.Corona)); _sun.Set("uClose", (float)close); _sun.Set("uRuddy", kind.Ruddy); _sun.Set("uHeat", kind.Temperature / 5800); _sun.Set("uSimmer", (float)(_view.TimeSeconds * 4e-7 % 1)); _cloudNoise.Bind(3);
         _starCeiling = Math.Min(_starCeiling, (float)ceiling);
