@@ -15,7 +15,7 @@ public sealed partial class ScriptMachine
 
     internal void Run(ScriptTask task, long budget, bool goesOn)
     {
-        CheckIsStill(); RuntimeHelpers.EnsureSufficientExecutionStack(); _running = task; Meter.IsStrict = true; _budget = budget; _goesOn = goesOn; Meter.Left = budget - _debt; long before = Meter.Left; ScriptError? error = null;
+        CheckIsStill(); RuntimeHelpers.EnsureSufficientExecutionStack(); _running = task; Meter.IsStrict = true; _budget = budget; _goesOn = goesOn; Meter.Left = Math.Max(budget, 0) - _debt; long before = Meter.Left; ScriptError? error = null;
         try
         {
             try { Meter.Check(); } catch (ScriptError e) { error = e; }

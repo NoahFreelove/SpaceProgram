@@ -89,6 +89,9 @@ public sealed partial class ScriptMachine
 
     // ---- for the game
 
+    /// <summary>What goes wrong in there is the game's mistake and comes out of <see cref="ScriptTask.Run"/>, like one in its functions.</summary>
+    internal void Print(string line) { _inHost = true; Printed?.Invoke(line); _inHost = false; }
+
     /// <summary>Compiles a source text and gives its main function, ready for <see cref="ScriptTask.Start"/>. Throws a <see cref="ScriptException"/>
     /// that says what is wrong with the text.</summary>
     /// <param name="name">How messages call it, such as <c>ascent.lua</c>.</param>

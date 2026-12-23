@@ -138,7 +138,7 @@ internal static partial class Library
                 var text = ToText(c, c[i]); c.Meter.Charge(text.Length); if ((length += text.Length) > c.Machine.Limits.TextLength) throw new ScriptError("this line is too long to print");
                 if (i > 0) line.Append('\t'); line.Append(text.ToString());
             }
-            c.Meter.Allocate(2 * length); c.Machine.Printed?.Invoke(line.ToString());
+            c.Meter.Allocate(2 * length); c.Machine.Print(line.ToString());
         }, 50);
 
         Add("#metafield", c => { var meta = c[0].Tag is Table t ? t.Metatable : null; c.Return(meta is null ? default : meta.Get(c[1])); });

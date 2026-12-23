@@ -191,4 +191,29 @@ public class ScriptAttackTests
     {
         var machine = Forged((m, _) => m.Globals.Put(ScriptString.Constant("mine"), ScriptValue.Of(ScriptString.Constant(new string('x', 100_000))))); var text = (ScriptString)machine.GetGlobal("mine").Tag!; Assert.False(text.Fixed); Assert.Equal(100_000, text.Length);
     }
+
+    // ---- the game's side
+
+    /// <summary>What goes wrong in the game's own code comes out of <c>Run</c>. It was called a mistake of the script engine, and nobody would have looked for it.</summary>
+    [Fact]
+    public void AMistakeInPrintedIsTheGames()
+    {
+        var machine = new ScriptMachine { Printed = _ => throw new FormatException("ours") }; var task = machine.NewTask("print"); task.Start(machine.Load("print.lua", "pcall(print, 1) return 1")); Assert.Throws<FormatException>(() => task.Run(1000)); Assert.Equal(ScriptStatus.Failed, task.Status);
+    }
+
+    /// <summary>A game that has overdrawn its own account gives less than nothing. That must not become a debt of the script.</summary>
+    [Fact]
+    public void LessThanNothingIsNothing()
+    {
+        var machine = new ScriptMachine(); var task = machine.NewTask("count"); task.Start(machine.Load("count.lua", "local n = 0 for i = 1, 10 do n = n + i end return n")); for (int i = 0; i < 5; i++) Assert.Equal(ScriptStatus.Ready, task.Run(-1_000_000, true)); Assert.Equal(ScriptStatus.Ready, task.Run(long.MinValue, true));
+        Assert.Equal(ScriptStatus.Finished, task.Run(1000, true)); Assert.Equal(55, task.Results[0].AsWhole);
+    }
+
+    /// <summary>Whole numbers whose two halves cancel out had the same place in a dictionary of the compiler. A program of nothing but those took two seconds to read, and no budget covers that.</summary>
+    [Fact]
+    public void ConstantsThatCollideAreReadAsFast()
+    {
+        double Time(Func<uint, uint> low) { string text = "return {" + string.Concat(Enumerable.Range(0, 20_000).Select(i => $"0x{i:x8}{low((uint)i):x8},")) + "}"; double best = double.MaxValue; for (int i = 0; i < 3; i++) { var watch = System.Diagnostics.Stopwatch.StartNew(); new ScriptMachine().Load("constants.lua", text); best = Math.Min(best, watch.Elapsed.TotalSeconds); } return best; }
+        Assert.InRange(Time(i => i ^ 0x5a5a5a5a), 0, 20 * Time(i => i * 77_777) + .1);
+    }
 }
