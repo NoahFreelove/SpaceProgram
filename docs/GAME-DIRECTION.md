@@ -82,8 +82,11 @@ nice but feels "in my face too much", and things that matter, such as the handle
 others. So, first: show less at once (tips, messages, dialogue and panels can still all be up together, see the scene `hud-crowded`),
 let what is not needed step back, and never let a panel or the navball cover a handle, in any window size.
 
-Then real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)), and a test on Intel graphics with Noah
-at the machine.
+Then real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)). Since 2026-12-23 the plan is an interpreter
+of our own for a subset of Lua, in safe C#, in place of WebAssembly: authors write text and need no compiler, and we ship no native engine
+that somebody has to patch within days. Before scripts run anywhere, players decide which mods do: new ones start switched off.
+
+And a test on Intel graphics with Noah at the machine.
 
 What matters most besides: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
 Intel and AMD graphics.
