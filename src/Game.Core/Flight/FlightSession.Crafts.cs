@@ -218,7 +218,7 @@ public sealed partial class FlightSession
         for (int n = _crafts.Count - 1; n >= 0; n--)
         {
             var craft = _crafts[n]; if (craft == Active || craft.Vessel.Mode != VesselMode.Physics) continue;
-            if (craft.IsDebris) Forget(craft, $"{craft.VesselName} left to fall");
+            if (craft.IsDebris || craft.Condition == HullCondition.Destroyed) Forget(craft, $"{craft.VesselName} left to fall");
             else { RequestedWarp = 100; Raise(FlightEventKind.WarpLimited, Active.VesselName, $"Time warp is held at 100x while {craft.VesselName} is flying low", 100); return 100; }
         }
         return warp;
