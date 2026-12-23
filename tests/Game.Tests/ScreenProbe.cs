@@ -16,6 +16,7 @@ using Game.Craft;
 using Game.Core.Vehicles;
 using ImGuiNET;
 using Silk.NET.Input;
+using Silk.NET.OpenGL;
 
 namespace Game.Tests;
 
@@ -38,11 +39,11 @@ internal sealed class ScreenProbe : IDisposable
         content ??= TestWorld.Content; settings ??= new(); App = new(null!, content, settings, null); var pad = new PadInput(Hands, settings);
         // Screens ask it for its size and tell it where the pad points. Everything else about it, and about the ball it keeps, needs a window.
         var ui = (UiHost)RuntimeHelpers.GetUninitializedObject(typeof(UiHost)); void Give(string field, object value) => typeof(UiHost).GetField(field, BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(ui, value);
-        Give("_navball", RuntimeHelpers.GetUninitializedObject(typeof(Navball)));
+        Give("_navball", RuntimeHelpers.GetUninitializedObject(typeof(Navball))); var nothing = new Nothing(); Give("_input", nothing); Give("_gl", GL.GetApi(_ => Marshal.GetFunctionPointerForDelegate(Undrawn)));
         Services = new()
         {
             App = App, Content = content, Settings = settings, Parts = new PartCatalog(content), Renderer = null!, Ui = ui, Keys = new(settings) { Pad = pad }, Pad = pad, Audio = audio ?? new(content, settings, silent: true),
-            Input = new Nothing(), IsCapture = capture,
+            Input = nothing, IsCapture = capture,
         };
         ImGui.SetCurrentContext(_context); var window = new Vector2(width, height); _scale = UiHost.FittedScale(window, 1); var io = ImGui.GetIO();
         Fonts.Load(content); io.Fonts.Clear(); Fonts.AddTo(io.Fonts, _scale, _pinned); io.Fonts.Build(); io.Fonts.GetTexDataAsRGBA32(out nint _, out _, out _); io.Fonts.SetTexID(1); Fonts.Measure(_scale);
@@ -59,6 +60,21 @@ internal sealed class ScreenProbe : IDisposable
         Kit.Laid = []; Kit.Seen = []; var said = new List<string>(); Canvas.Said = said; ImGui.NewFrame(); Canvas.FrameStarted(_scale); Focus.Begin(io.DeltaTime); draw(); Typing.Draw(io.DeltaTime); Focus.End(io.DeltaTime); ImGui.EndFrame(); Said = said;
     }
     internal void Frame(IScreen screen, int times = 1) { for (int i = 0; i < times; i++) Frame(() => screen.DrawUi(1.0 / 60)); }
+
+    /// <summary>A graphics driver that does nothing it is asked to: pictures can be handed to it and are never seen.</summary>
+    private static readonly Action Undrawn = () => { };
+
+    /// <summary>One turn of the game but for its picture: what the hands did, the screen's own step, and then its interface.</summary>
+    internal void Step(IScreen screen, int times = 1)
+    {
+        const double seconds = 1 / 60.0; var (pad, ui) = (Services.Pad, Services.Ui);
+        for (int i = 0; i < times; i++)
+        {
+            pad.Poll(); Focus.Shown = pad.InUse; while (pad.Next(out var press)) if (Typing.On) Typing.PadDown(press); else screen.PadDown(press);
+            pad.Advance(seconds); screen.Update(seconds); if (Focus.Shown && screen.PadScrolls) Focus.Scroll(-pad.View.Y * (float)seconds * 1100);
+            var io = ImGui.GetIO(); if (ui.ScriptedPointer is { } at) { io.AddMousePosEvent(at.X, at.Y); io.AddMouseButtonEvent(0, ui.ScriptedPress); } Frame(screen);
+        }
+    }
 
     /// <summary>Whether anything in the last frame was drawn in this colour, fully opaque.</summary>
     internal bool Shows(Vector4 color)

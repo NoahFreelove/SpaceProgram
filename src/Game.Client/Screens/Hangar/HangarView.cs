@@ -15,7 +15,8 @@ internal sealed class HangarView(GameServices services) : IDisposable
 {
     private static readonly Vector3 Fits = new(.006f, .15f, .055f), Refused = new(.24f, .014f, .008f), Lit = new(.17f, .095f, .02f), Fresh =
         new(.40f, .30f, .14f);
-    private readonly HangarScene _scene = new(services);
+    // Built with the first picture, so that the hangar can also be worked where there is nothing to draw on.
+    private HangarScene? _scene;
     private readonly CraftVisuals _craft = new(services) { PaintsInBackground = !services.IsCapture };
     private double _time;
 
@@ -26,7 +27,7 @@ internal sealed class HangarView(GameServices services) : IDisposable
 
     internal void Draw(HangarBench bench, double seconds)
     {
-        _time += seconds; var renderer = services.Renderer; _scene.Begin(bench.Lens, _time, bench.RadiusOfCraft, Math.Max(3, bench.TopOfCraft), _craft);
+        _time += seconds; var renderer = services.Renderer; (_scene ??= new(services)).Begin(bench.Lens, _time, bench.RadiusOfCraft, Math.Max(3, bench.TopOfCraft), _craft);
         var lit = Highlight is null || HighlightAlone ? null : bench.Editor.Design.Branch(Highlight).Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         foreach (var part in bench.Placed)
         {
@@ -65,5 +66,5 @@ internal sealed class HangarView(GameServices services) : IDisposable
         return above % 3;
     }
 
-    public void Dispose() { _scene.Dispose(); _craft.Dispose(); }
+    public void Dispose() { _scene?.Dispose(); _craft.Dispose(); }
 }
