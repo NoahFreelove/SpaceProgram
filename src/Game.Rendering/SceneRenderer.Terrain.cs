@@ -46,7 +46,7 @@ public sealed partial class SceneRenderer
     }
     private void ResetTerrain()
     {
-        _pool?.Dispose(); _surfaces.Clear(); _orders.Clear(); _factory.Publish(_orders); var s = Settings; Volatile.Write(ref _tileSide, s.TileMaps); _pool = new(_gl, _tileIndices, s.TileSlots, s.TileMaps);
+        _pool?.Dispose(); _surfaces.Clear(); _orders.Clear(); _factory.Publish(_orders); var s = Settings; Volatile.Write(ref _tileSide, s.TileMaps); _pool = new(_gl, _tileIndices, s.TileSlots, s.TileMaps); _patterns.SetAnisotropy(GrainReads(_quality));
     }
 
     private static SurfaceShape ShapeOf(in PlanetInstance planet)
@@ -158,11 +158,13 @@ public sealed partial class SceneRenderer
         }
         _gl.BindBuffer(BufferTargetARB.DrawIndirectBuffer, 0);
     }
-    private void BeginSurfaces() { _groundNoise.Bind(2); _craterNoise.Bind(3); BindLighting(); ResetState(); BindTiles(); }
+    /// <summary>Most places along a pixel's strip of ground that are read for the ground patterns.</summary>
+    private static float GrainReads(RenderQuality quality) => quality switch { RenderQuality.High => 12, RenderQuality.Medium => 6, _ => 2 };
+    private void BeginSurfaces() { _groundNoise.Bind(2); _patterns.Bind(3); BindLighting(); ResetState(); BindTiles(); }
     private void DrawSurface(BodyFrame body, int first, int count, bool inBands)
     {
         var program = body.Look.Kind == PlanetKind.GasGiant ? _giant : !Has(LandscapeFeatures.GroundDetail) ? _planetPlain ??= ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "LOW", "PLAIN")
-            : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uStretch", StretchOf(body.Instance.Name)); program.Set("uGrain", _quality switch { RenderQuality.High => 4f, RenderQuality.Medium => 2f, _ => 1f }); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
+            : _quality == RenderQuality.Low ? _planetLow : _planet; BindBody(body); SetLook(program, body.Look, body.Resources, body.Shape); program.Set("uStretch", StretchOf(body.Instance.Name)); program.Set("uGrain", GrainReads(_quality)); program.Set("uSheltered", ReferenceEquals(body, _host) ? 1 : 0); SetStoneShadows(program, ReferenceEquals(body, _host)); var (mean, spread) = _surfaces[body.Instance.Name].Typical; program.Set("uTypical", new Vector2((float)mean, (float)spread)); program.Use();
         if (inBands) DrawTilesInBands(first, count); else DrawTiles(first, count);
     }
 

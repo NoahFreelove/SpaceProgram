@@ -61,7 +61,7 @@ public sealed partial class SceneRenderer : IDisposable
     public int Height { get; private set; }
     public RendererStats Stats => new(_drawCalls, _triangles);
     /// <summary>Cost against looks; may be changed between frames.</summary>
-    public RenderQuality Quality { get => _quality; set { if (value == _quality) return; _quality = value; CreateTargets(); ResetTerrain(); ResetRelief(); } }
+    public RenderQuality Quality { get => _quality; set { if (value == _quality) return; _quality = value; CreateTargets(); ResetTerrain(); ResetRelief(); ResetStoneShadows(); } }
 
     /// <summary>A sensible first setting for this GPU. Never applied by itself, so captures look the same everywhere.</summary>
     public RenderQuality SuggestedQuality => SuggestQuality(DeviceName);
@@ -129,7 +129,7 @@ public sealed partial class SceneRenderer : IDisposable
         _timers.NextFrame(); ResetState();
         PrepareFrame(); UpdateTerrain(); PlanScatter(); PrepareTiles(); UploadScatter();
         _timers.Begin("relief"); RenderRelief();
-        _timers.Begin("shadows"); RenderCraftShadows();
+        _timers.Begin("shadows"); RenderCraftShadows(); RenderStoneShadows();
         _timers.Begin("environment"); RenderEnvironment();
         _scene.Bind(); _gl.DepthMask(true); _gl.ClearColor(0, 0, 0, 1); _gl.ClearDepth(0); _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         _timers.Begin("craft"); RenderMeshes(translucent: false);
