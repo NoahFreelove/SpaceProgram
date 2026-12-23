@@ -90,6 +90,7 @@ public sealed partial class FlightSession
     private bool Reaches(FlightCraft craft, out double watts)
     {
         double time = Clock.CurrentSeconds; Vec3d here = craft.Vessel.AbsolutePosition(time), home = System[World.LaunchSites[0].Body].AbsolutePosition(time);
+        if (Start is not null && Origin.AbsolutePosition(time) is var origin && (origin - here).LengthSquared < (home - here).LengthSquared) home = origin;   // whoever listens is nearer
         if (Hears(craft, (here - home).Length, out watts)) return true;
         if (craft.Loadout.AntennaParts.Length == 0 || craft.Loadout.ChargeJoules <= 0) return false;
         foreach (var other in _crafts)

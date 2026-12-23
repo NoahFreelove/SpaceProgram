@@ -182,12 +182,12 @@ internal static partial class CaptureScenes
         yield return InHangar("menu", 60, s => OpenHangar(s, "dray-horse"), r =>
             [r.Wait(4), r.To(() => r.See(r.Part(Fin(r)).Middle)), r.Wait(30), r.Do(() => r.Hangar.OpenMenu(Fin(r))), r.Wait(20)]);
         yield return InHangar("pause", 60, s => OpenHangar(s, "charabanc"), r =>
-            [r.Wait(4), r.Do(() => r.Hangar.Launch(), 6), r.Do(() => r.Current.KeyDown(Key.Escape))]);
+            [r.Wait(4), r.Do(() => r.Hangar.Launch(), 6), r.Do(() => (r.Current as Screens.Start.StartScreen)?.Go(StartWay.Pad), 6), r.Do(() => r.Current.KeyDown(Key.Escape))]);
         // There and back: what comes home is what left.
         yield return InHangar("return", 120, s => OpenHangar(s, "charabanc"), r =>
         [
             r.Wait(4), r.Do(() => r.Hangar.Bench.Remove(Fin(r)), 40), r.Do(() => r.Hangar.Launch()), r.Do(() => (r.Current as HangarScreen)?.Overlays.Clear()),
-            r.Do(() => r.Hangar.RollOut(LaunchKind.Pad), 6), r.Do(() => ((FlightScreen)r.Current).ReturnToHangar!(), 6),
+            r.Do(() => r.Hangar.RollOut(), 6), r.Do(() => ((Screens.Start.StartScreen)r.Current).Go(StartWay.Pad), 6), r.Do(() => ((FlightScreen)r.Current).ReturnToHangar!(), 6),
             r.Do(() => Console.WriteLine($"returned with {((HangarScreen)r.Current).Bench.Placed.Count} parts, changed: {((HangarScreen)r.Current).Changed}")),
         ]);
         yield return InHangar("esc", 60, s => OpenHangar(s, "charabanc"), r => [r.Wait(4), r.Do(() => r.Current.KeyDown(Key.Escape))]);

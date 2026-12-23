@@ -41,10 +41,10 @@ internal sealed partial class HangarScreen
         if (Button("undo", Glyph.Undo, Hint("Undo", GameAction.HangarUndo), Bench.Editor.CanUndo || Bench.HoldingLifted)) Bench.Undo();
         if (Button("redo", Glyph.Redo, Hint("Redo", GameAction.HangarRedo), Bench.Editor.CanRedo && Bench.Held is null)) Bench.Redo();
 
-        bool ready = Design.Parts.Count > 0, choice = Request.Launch is null; float right = screen.X - 10;
-        if (choice && HangarGlyphs.Button("start", Glyph.Down, new(right - 30, middle - 17), 34, "Start somewhere else", enabled: ready)) Launch(choose: true);
-        right -= choice ? 34 : 0; ImGui.SetCursorScreenPos(new(right - 128, middle - 17));
-        if (Kit.Button("Launch", new(128, 34), ButtonKind.Primary, ready, ready ? "Roll it out to the pad" : "Build something first")) Launch();
+        bool ready = Design.Parts.Count > 0; string? again = Request.Launch is null && _services.Settings.LastStart is { } last ? $"Straight away, {Screens.Start.StartChoice.Say(last)}" : null; float right = screen.X - 10;
+        if (again is not null && HangarGlyphs.Button("again", Glyph.Redo, new(right - 30, middle - 17), 34, again, enabled: ready)) Launch(again: true);
+        right -= again is not null ? 34 : 0; ImGui.SetCursorScreenPos(new(right - 128, middle - 17));
+        if (Kit.Button("Launch", new(128, 34), ButtonKind.Primary, ready, !ready ? "Build something first" : Request.Launch is null ? "Roll it out, to any world" : "Roll it out to the pad")) Launch();
         if (Request.Funds is { } funds) DrawFunds(canvas, right - 148, middle, funds);
         Kit.EndPanel();
     }

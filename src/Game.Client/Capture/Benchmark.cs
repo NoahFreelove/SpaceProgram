@@ -40,6 +40,8 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
         new("terra-low", s => new RouteScreen(s, TerraLow), RouteScreen.Advance, 1500), new("map-switch", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), MapSwitch, 960), new("plumes", s => new PlumeScreen(s), (screen, _) => screen.FixedTick(), 60 + PlumeScreen.Shots * PlumeScreen.Each), new("warp", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), Warp, 1200),
         // The first light of a strike and the minute of glow after it.
         new("strike", s => CaptureScenes.All["strike-60"].Create(s), (screen, frame) => CaptureScenes.All["strike-60"].Step!(screen, frame), 1200),
+        // Every world of the list in turn, a second each.
+        new("start", CaptureScenes.All["start-terra"].Create, (screen, frame) => { if (frame % 60 != 0) return; var choice = ((Screens.Start.StartScreen)screen).Choice; var all = choice.System.System.Bodies.ToArray(); choice.Pick(choice.System, all[frame / 60 % all.Length]); ((Screens.Start.StartScreen)screen).Meet(); }, 1100),
     ];
     internal static Benchmark? Named(string name) => name == "all" ? new(All) : All.Where(r => r.Name == name).ToArray() is { Length: > 0 } some ? new(some) : null;
 

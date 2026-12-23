@@ -15,7 +15,7 @@ internal sealed partial class LaunchComplexVisuals
     internal static PartModel ServiceStructure(in VehicleFit fit, out List<Vector3> lamps, out List<Vector3> beacons, out double towerTop)
     {
         var kit = new PartModels.Kit(); lamps = []; beacons = [];
-        LaunchTable(kit, fit); Clamps(kit, fit);
+        LaunchTable(kit, fit); Deluge(kit, fit); Clamps(kit, fit);
         // Tower stands north-west, clear of the trench and of the eastward climb-out.
         double reach = Math.Max(0, fit.Radius - 2.5), tx = -7.6 - reach * .7, tz = -8.6 - reach * .7; double height = Math.Max(20, Math.Ceiling((fit.Height + 5) / 4) * 4);
         Tower(kit, tx, tz, height, lamps); beacons.Add(V(tx, height + 13.5, tz)); towerTop = height + 14;
@@ -25,10 +25,14 @@ internal sealed partial class LaunchComplexVisuals
         return kit.Build();
     }
 
+    /// <summary>What a small pad has instead: only what carries the craft and lets go of it.</summary>
+    private static PartModel FieldStructure(in VehicleFit fit) { var kit = new PartModels.Kit(); LaunchTable(kit, fit); Clamps(kit, fit); return kit.Build(); }
+
+    private static double Opening(in VehicleFit fit, double half) => Math.Clamp(fit.BaseRadius + .55, 1.3, half - 1.8);
     private static void LaunchTable(PartModels.Kit kit, in VehicleFit fit)
     {
         // Steel deck bridging the trench with an exhaust opening sized to the engines above it.
-        double half = Math.Max(6.2, fit.Radius + 3.2), hole = Math.Clamp(fit.BaseRadius + .55, 1.3, half - 1.8), y = .06; const int n = 32; var deck = kit.Tiled("grating"); deck.UvPerMetre = .5; var steel = kit[SiteFinishes.Steel];
+        double half = Math.Max(6.2, fit.Radius + 3.2), hole = Opening(fit, half), y = .06; const int n = 32; var deck = kit.Tiled("grating"); deck.UvPerMetre = .5; var steel = kit[SiteFinishes.Steel];
         Vector2 Edge(double a) { double c = Math.Cos(a), s = Math.Sin(a), k = half / Math.Max(Math.Abs(c), Math.Abs(s)); return new((float)(c * k), (float)(s * k)); }
         for (int i = 0; i < n; i++)
         {
@@ -38,7 +42,11 @@ internal sealed partial class LaunchComplexVisuals
         }
         foreach (int s in new[] { -1, 1 }) { steel.Box(-half, half, y - 1.1, y - .03, s * half - .3, s * half + .3); steel.Box(s * half - .3, s * half + .3, y - 1.1, y - .03, -half, half); }
         foreach (int s in new[] { -1, 1 }) kit[SiteFinishes.YellowPaint].Box(-half, half, y, y + .03, s * half - .28, s * half + .28);
-        // Deluge nozzles ring the opening.
+    }
+    /// <summary>Nozzles all round the opening, to drown the noise.</summary>
+    private static void Deluge(PartModels.Kit kit, in VehicleFit fit)
+    {
+        double hole = Opening(fit, Math.Max(6.2, fit.Radius + 3.2)), y = .06;
         for (int i = 0; i < 12; i++) { double a = Math.PI * 2 * (i + .5) / 12; Vector3 at = Polar(hole + .85, y, a); kit[SiteFinishes.WhiteTank].Pipe([at, at + V(0, .5, 0), at + V(0, .62, 0) + Polar(-.34, 0, a)], .07, 8, 1); }
         kit[SiteFinishes.WhiteTank].Ring(y + .10, hole + .85, .075, 40);
     }

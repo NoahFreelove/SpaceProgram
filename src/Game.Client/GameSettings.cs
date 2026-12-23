@@ -56,6 +56,9 @@ internal sealed class GameSettings
     /// <summary>Ids of mods that an earlier version was told not to use. Only read once, by <see cref="ModCare"/>, which has the say now.</summary>
     public List<string> DisabledMods { get; set; } = [];
 
+    /// <summary>World and way of the last flight of the sandbox; null before the first.</summary>
+    public Game.Core.Flight.FlightStart? LastStart { get; set; }
+
     /// <param name="path">Where the settings are kept; the player's own file when left out.</param>
     internal static GameSettings Load(string? path = null)
     {

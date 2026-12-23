@@ -56,7 +56,7 @@ internal sealed class HangarScene : IDisposable
     /// <summary>The home world turned so that this building is on top of it, and the pad's own hardware.</summary>
     private static PlanetInstance Outside(GameServices services, out IReadOnlyList<PartModelSection> pad, out double padLevel)
     {
-        var world = services.Content.Get<WorldDefinition>("systems", "sol"); var site = world.Site(); var body = world.Build()[site.Body];
+        var world = StartPlan.Home(services.Content); var site = world.Site(); var body = world.Build()[site.Body];
         Vec3d up = site.BodyFixedDirection, east = Vec3d.Cross(Vec3d.UnitY, up).Normalized(), south = Vec3d.Cross(east, up);
         double ground = body.SurfaceRadiusAt(up);
         double Height(double x, double z)

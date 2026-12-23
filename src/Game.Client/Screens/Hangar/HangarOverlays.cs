@@ -71,43 +71,29 @@ internal sealed class CraftNameOverlay(CraftDesign design, string action, Action
 }
 
 /// <summary>Reads out what is wrong with a craft before it rolls out, and lets the player decide.</summary>
-internal sealed class PreflightOverlay(string name, IReadOnlyList<PreflightNote> notes, bool chooseStart, Action<LaunchKind> launch,
-    Action<string> show) : Overlay
+internal sealed class PreflightOverlay(string name, IReadOnlyList<PreflightNote> notes, Action launch, Action<string> show) : Overlay
 {
-    private static readonly (string Name, string About, LaunchKind Kind)[] Starts =
-    [
-        ("Launch pad", "Fuelled and ready. Fly the whole way up.", LaunchKind.Pad), ("Low orbit", "Already circling Terra with full tanks.", LaunchKind.Orbit),
-        ("Descent", "Falling towards the surface. For trying out landings.", LaunchKind.Descent),
-    ];
-    private readonly IReadOnlyList<string>[] _lines = notes.Select(n => Fonts.Body.Wrap(n.Text, 430)).ToArray(); private int _start;
+    private readonly IReadOnlyList<string>[] _lines = notes.Select(n => Fonts.Body.Wrap(n.Text, 430)).ToArray();
     private bool Blocked => notes.Any(n => n.Blocks);
-    internal override string Title => Blocked ? "Not ready to fly" : notes.Count > 0 ? "Before you go" : "Where does it start?";
-    internal override Vector2 Size => new(560, 190 + ListHeight + (chooseStart ? 92 : 0));
+    internal override string Title => Blocked ? "Not ready to fly" : "Before you go";
+    internal override Vector2 Size => new(560, 190 + ListHeight);
     private float ListHeight => Math.Min(300, _lines.Sum(l => l.Count * 20 + 14) + 4);
 
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
-        string opening = Blocked ? $"{name} cannot leave the building like this." : notes.Count == 0 ? $"{name} checks out." : notes.Count == 1
+        string opening = Blocked ? $"{name} cannot leave the building like this." : notes.Count == 1
             ? $"{name} can fly. One thing, though." : $"{name} can fly. A few things, though.";
         canvas.Text(Fonts.Body, min + new Vector2(0, 2), opening, Theme.Color(Theme.Dim)); DrawNotes(new(min.X, min.Y + 32), size.X);
-        float y = min.Y + 38 + ListHeight;
-        if (chooseStart && !Blocked)
-        {
-            canvas.Label(new(min.X, y + 2), "Start from", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(min.X, y + 18));
-            _start = Kit.Segmented("start", Starts.Select(s => s.Name).ToArray(), _start, size.X, 32);
-            canvas.Text(Fonts.Small, new(min.X, y + 64), Starts[_start].About, Theme.Color(Theme.Dim), new(0, .5f));
-        }
         float bottom = min.Y + size.Y - 36, right = min.X + size.X;
         ImGui.SetCursorScreenPos(new(right - (Blocked ? 170 : 320), bottom));
         if (Kit.Button("Back to the hangar", new(170, 36), Blocked ? ButtonKind.Primary : ButtonKind.Normal)) stack.Pop();
         if (Blocked) return;
         ImGui.SetCursorScreenPos(new(right - 140, bottom));
-        if (Kit.Button(notes.Count > 0 ? "Launch anyway" : "Launch", new(140, 36), ButtonKind.Primary)) launch(Starts[_start].Kind);
+        if (Kit.Button("Launch anyway", new(140, 36), ButtonKind.Primary)) launch();
     }
 
     private void DrawNotes(Vector2 min, float width)
     {
-        if (notes.Count == 0) return;
         ImGui.SetCursorScreenPos(min - new Vector2(8, 0)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.BeginChild("notes", new(width + 16, ListHeight)); ImGui.PopStyleVar(); Focus.Region();
         var canvas = Canvas.Window; var at = ImGui.GetCursorScreenPos();

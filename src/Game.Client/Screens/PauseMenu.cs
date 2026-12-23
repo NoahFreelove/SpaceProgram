@@ -31,7 +31,7 @@ internal sealed class PauseMenu(FlightScreen flight) : Overlay
         }
         if (Item("Save game", session.Active.Condition != HullCondition.Destroyed)) stack.Push(new SavesOverlay(GameFlow.Saves, flight));
         if (Item("Load game")) stack.Push(new SavesOverlay(GameFlow.Saves));
-        if (Item("Revert to launch", flight.CanRevert)) stack.Push(new ConfirmOverlay("Revert to launch?", "The flight goes back to the moment before liftoff. Everything since then is undone.", "Revert", () => { stack.Clear(); flight.Revert(); }));
+        if (Item(flight.RevertLabel, flight.CanRevert)) stack.Push(new ConfirmOverlay($"{flight.RevertLabel}?", flight.FromTheGround ? "The flight goes back to the moment before liftoff. Everything since then is undone." : "The flight goes back to how it began. Everything since then is undone.", "Revert", () => { stack.Clear(); flight.Revert(); }));
         if (flight.ReturnToHangar is { } back && Item(flight.IsAnotherFlight ? "Back to the hangar" : "Revert to hangar"))
             stack.Push(flight.IsAnotherFlight ? new ConfirmOverlay("Back to the hangar?", "This flight was loaded and did not start there. The craft you built last is on the floor. Anything since your last save is lost.", "Go back", back)
                 : new ConfirmOverlay("Revert to hangar?", "The craft goes back to the hangar as it was before launch. This flight is undone.", "Revert", back));

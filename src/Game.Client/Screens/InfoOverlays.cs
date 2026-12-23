@@ -85,12 +85,3 @@ internal sealed class CreditsOverlay(ContentDatabase content) : Overlay
         ImGui.SetCursorScreenPos(new(origin.X, y)); ImGui.Dummy(new(1, 1)); ImGui.EndChild();
     }
 }
-
-internal sealed class SandboxOverlay : Overlay
-{
-    private static readonly (string Name, string About, LaunchKind Kind)[] Starts = [("Launch pad", "Fuelled and ready. Fly the whole way up.", LaunchKind.Pad), ("Low orbit", "Already circling Terra, tanks full. Good for trying the map.", LaunchKind.Orbit), ("Descent", "Falling towards the surface. Land it.", LaunchKind.Descent)];
-    internal override string Title => "Sandbox flight";
-    internal override Vector2 Size => new(560, 340);
-    internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
-    { for (int i = 0; i < Starts.Length; i++) { ImGui.SetCursorScreenPos(new(min.X - 10, min.Y + i * 72)); if (Kit.MenuItem(Starts[i].Name, size.X + 20, Starts[i].About, height: 64)) GameFlow.Sandbox(stack.Services, Starts[i].Kind); } }
-}
