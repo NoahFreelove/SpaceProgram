@@ -1,0 +1,92 @@
+[
+  {
+    "id": "salt",
+    "name": "Salt",
+    "kind": "Star",
+    "description": "The brighter of a close pair: a little hotter and whiter than the Sun. Salt and Pepper go round each other every thirty days, a mere three million kilometres apart, and have not collided yet.",
+    "atmosphere": "All of it.",
+    "hazards": ["Another star, right behind you", "Heat from two sides"],
+    "remark": "Best admired from the far end of the table."
+  },
+  {
+    "id": "pepper",
+    "name": "Pepper",
+    "kind": "Star",
+    "description": "The older of the pair, cooler, orange and a good deal wider than Salt. It has begun to swell, as stars do towards the end, but there is time for lunch first. Several hundred million lunches.",
+    "atmosphere": "Loose, and getting looser.",
+    "hazards": ["Spots larger than planets", "Salt"],
+    "remark": "Stands in front of Salt for a few hours every thirty days. Nobody has ever apologised."
+  },
+  {
+    "id": "crumb",
+    "name": "Crumb",
+    "kind": "Planet",
+    "description": "The nearest world to the two suns, and well done. Old lava plains, a cracked brown crust and boulders that have been baked on both sides. Every stone throws two shadows, one of them slightly orange.",
+    "atmosphere": "None. It evaporated.",
+    "hazards": ["Two suns, no shade to speak of", "Cracks four hundred metres deep", "No air to brake with"],
+    "remark": "Left under the grill by somebody who meant to come back."
+  },
+  {
+    "id": "elevenses",
+    "name": "Elevenses",
+    "kind": "Planet",
+    "description": "A mild, wet world with purple woods and golden grass, warmed evenly by two suns. The plants went purple because there is more light to choose from here, and they are choosy. On most evenings the suns go down one after the other, and people who have seen it once tend to stay for the second.",
+    "atmosphere": "Nitrogen and oxygen, a little thicker than at home, gone by 64 km.",
+    "hazards": ["Weather, with two sources", "Falling behind schedule", "Double shadows make bad judges of height"],
+    "remark": "There is always time for it."
+  },
+  {
+    "id": "biscuit",
+    "name": "Biscuit",
+    "kind": "Moon",
+    "description": "The dry, pale moon of Elevenses, one bite taken out of it by something large and unhurried. It keeps the same face turned to the planet, presumably the good one.",
+    "atmosphere": "None.",
+    "hazards": ["So little gravity that dropping things takes patience", "Crumbles at the edges"],
+    "remark": "Goes with Elevenses. Has never been dunked, although the probability is not zero."
+  },
+  {
+    "id": "tureen",
+    "name": "Tureen",
+    "kind": "Gas giant",
+    "description": "A pale green giant with broad rings, simmering slowly at the cold end of the table. The bands are ammonia and something nobody has been able to name but everybody has compared to pea soup.",
+    "atmosphere": "Hydrogen, helium and what might be mint. There is no bottom.",
+    "hazards": ["No ground at all", "A deep well that wants its price on the way out", "Ring ice"],
+    "remark": "Do not lean over it."
+  },
+  {
+    "id": "ladle",
+    "name": "Ladle",
+    "kind": "Moon",
+    "description": "Tureen's large ice moon, on a tilted path that lifts it well clear of the rings and dips it under them again. Greenish cracks run across the shell, where something underneath has been stirring.",
+    "atmosphere": "None that would admit to it.",
+    "hazards": ["Broken plates of ice with sharp edges", "Dim: a ninth of the light at home"],
+    "remark": "The best seat in the house for looking at the rings. Bring a coat."
+  },
+  {
+    "id": "pilot-light",
+    "name": "Pilot Light",
+    "kind": "Star",
+    "description": "A small red dwarf four hundred million kilometres down the corridor from the others. It gives a hundred and sixtieth of the Sun's light and will still be giving it when every other star you can name has gone out.",
+    "atmosphere": "Flares, on bad days.",
+    "hazards": ["A steep well for so small a star", "Everything worth visiting is close in, and fast"],
+    "remark": "Somebody has to leave one on."
+  },
+  {
+    "id": "teatime",
+    "name": "Teatime",
+    "kind": "Planet",
+    "description": "A world that always shows its red sun the same side. The middle of that side is a desert like an oven, the far side is ice under a sky full of stars, and between them runs a ring of green country where it is always a quarter past four in the afternoon.",
+    "atmosphere": "Nitrogen, oxygen and a permanent breeze from the cold side, gone by 56 km.",
+    "hazards": ["Fast and deep in the well: arriving is expensive and so is leaving", "Eighty degrees at noon, and it is always noon there", "The night has been going on for some billion years"],
+    "remark": "The kettle is, astronomically speaking, always on."
+  },
+  {
+    "id": "leftovers",
+    "name": "Leftovers",
+    "kind": "Dwarf planet",
+    "description": "A cold, dark little world at the back of the red dwarf's system. The brown crust is what methane frost turns into if nobody clears it away; the pale plains are fresh nitrogen ice that wells up from below and tidies over the craters.",
+    "atmosphere": "None, except on very good days.",
+    "hazards": ["Hardly any light to land by", "Smooth ice, and it is not flat"],
+    "remark": "Pushed to the back and forgotten. Perfectly good, probably."
+  }
+]
