@@ -207,7 +207,7 @@ internal static class Kit
         canvas.Fill(at, at + new Vector2(width, height), Theme.Color(new Vector4(.045f, .068f, .105f, .95f)), 4);
         for (int i = 0; i < options.Count; i++)
         {
-            var min = at + new Vector2(side + cell * i, 0); if (Hit(options[i], min, new(cell, height), out _, out float glow, minor: tabs)) selected = i;
+            var min = at + new Vector2(side + cell * i, 0); if (Hit(options[i], min, new(cell, height), out _, out float glow, minor: tabs || i != selected)) selected = i;
             float on = Ease(ImGui.GetItemID() ^ 0x5bd1e995, i == selected);
             if (on > 0 || glow > 0) canvas.Fill(min + new Vector2(2, 2), min + new Vector2(cell - 2, height - 2), Theme.Color(Theme.Mix(new(.15f, .21f, .29f, glow), new(.2f, .27f, .36f, 1), on)), 3);
             if (on > 0) canvas.Fill(min + new Vector2(cell / 2 - 10 * on, height - 4), min + new Vector2(cell / 2 + 10 * on, height - 2), Theme.Color(Theme.Accent, on));

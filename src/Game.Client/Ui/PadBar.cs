@@ -77,7 +77,7 @@ internal static class PadLegend
     {
         GameAction.DeployParachutes => "Parachutes", GameAction.Programme => "Science", GameAction.WatchEvent => "Watch event", GameAction.PartList => "Parts", GameAction.PreviousCraft => "Previous craft", GameAction.NextCraft => "Next craft",
         GameAction.ThrottleFull => "Full", GameAction.ThrottleCut => "Cut", GameAction.ToggleHud => "Hide all", GameAction.NextTarget => "Next target", GameAction.NextPort => "Next port", GameAction.FlightLog => "Summary", GameAction.Pause => "Pause",
-        GameAction.Help => "Help", GameAction.CycleSpeedFrame => "Speed", GameAction.ToggleSas => "SAS", GameAction.ToggleRcs => "Thrusters", GameAction.Stage => "Stage",
+        GameAction.Help => "Help", GameAction.CycleSpeedFrame => "Speed reference", GameAction.ToggleSas => "SAS", GameAction.ToggleRcs => "Thrusters", GameAction.Stage => "Stage",
         GameAction.HangarTurnLeft => "Around", GameAction.HangarTurnRight => "Around", GameAction.HangarRaise => "Up", GameAction.HangarLower => "Down", GameAction.HangarAngleSnap => "Steps", GameAction.HangarSave => "Save",
         GameAction.HangarNew => "New craft", GameAction.HangarSearch => "Search", GameAction.HangarFrame => "Whole craft", GameAction.HangarSymmetry => "Copies", GameAction.HangarOpen => "Open", _ => System.Linq.Enumerable.First(KeyMap.Actions, a => a.Action == action).Name,
     };
