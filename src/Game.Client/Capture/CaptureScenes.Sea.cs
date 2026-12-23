@@ -17,11 +17,14 @@ internal static partial class CaptureScenes
     private static readonly DesignPart[] Capsule = [new("pod", "command-S"), new("shield", "shield-S", "pod"), new("chute", "chute-S", "pod", DesignSocket.Top)];
     private static readonly DesignPart[] SpentRocket = [new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("t", "tank-S-long", "pod"), new("t2", "tank-S-long", "t"), new("e", "vacuum-S", "t2")];
 
+    /// <summary>One that comes apart in the water, so that its pieces lie next to each other.</summary>
+    private static readonly DesignPart[] Raft = [new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("split", "decoupler-S", "pod"), new("t", "tank-S-long", "split"), new("split2", "decoupler-S", "t"), new("t2", "tank-S-long", "split2"), new("e", "vacuum-S", "t2")];
     /// <summary>A craft in the water, with the camera so many degrees to the right of the sun.</summary>
     /// <param name="hours">How much later than the first such morning: other weather.</param>
     private static FlightScreen AtSea(GameServices s, string body, double latitude, double longitude, double sun, double turn, double distance, double pitch, DesignPart[]? parts = null, double seconds = 0, double hours = 0)
     {
         (latitude, longitude) = OpenWater(s, body, latitude, longitude); var flight = Visiting(s, new("swimmer", "Swimmer", parts ?? Capsule), body, latitude, longitude, sun, 0, hours == 0 ? null : f => Morning(f.System, f.System[body], Geography.Direction(latitude, longitude), sun * Math.PI / 180) + hours * 3600);
+        if (parts == Raft) { while (flight.Active.Loadout.RemainingStages.Count > 0 && flight.Crafts.Count < 3) { flight.Stage(); for (int i = 0; i < 150; i++) flight.Tick(); } Console.WriteLine($"{flight.Crafts.Count} hulls"); }
         for (int i = 0; i < seconds / FlightSession.TickSeconds; i++) flight.Tick(); var screen = new FlightScreen(s, flight); FromSun(screen, turn, distance, pitch); return screen;
     }
 
@@ -76,7 +79,7 @@ internal static partial class CaptureScenes
         yield return new("sea", s =>
         {
             var w = (Environment.GetEnvironmentVariable("SPACE_SEA") ?? "Terra,0,139.2,24,130,7,8").Split(','); double N(int i, double none = 0) => i < w.Length ? double.Parse(w[i], CultureInfo.InvariantCulture) : none;
-            return AtSea(s, w[0], N(1), N(2), N(3), N(4), N(5), N(6), w.Length > 7 && w[7] == "rocket" ? SpentRocket : Capsule, N(8), N(9));
+            return AtSea(s, w[0], N(1), N(2), N(3), N(4), N(5), N(6), w.Length > 7 ? w[7] switch { "rocket" => SpentRocket, "raft" => Raft, _ => Capsule } : Capsule, N(8), N(9));
         }, Hold, 12);
     }
 }
