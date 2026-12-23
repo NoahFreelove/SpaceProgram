@@ -34,7 +34,8 @@ internal interface IScriptCareer
     string? PilotOf(string craft);
     /// <summary>Writes a flag down under the name of the mod.</summary>
     bool Note(string mod, string name, string value);
-    /// <summary>Puts a line behind those that others have begun to say.</summary>
+    /// <summary>Seconds for which the people of the game still have something to say.</summary>
+    double SpeaksFor { get; }
     void Say(string who, string text);
 }
 
@@ -66,6 +67,9 @@ public sealed class RunningScript
     /// <summary>The pilot has taken the controls from it. A program then stands aside altogether; a script of a mod goes on without them.</summary>
     public bool IsOffControls { get; internal set; }
 
+    /// <summary>It came with a save, and its text is not known on this computer. It stands still until the player starts it.</summary>
+    public bool IsStranger { get; internal set; }
+
     /// <summary>What has been read of a program of the player's own. A save takes it along.</summary>
     internal Dictionary<string, string?> Texts { get; init; } = [];
     internal ScriptMachine? Machine { get; private set; }
@@ -78,8 +82,8 @@ public sealed class RunningScript
     internal long? ToldAt { get; set; }
     /// <summary>Instructions that it has had in this step of the game.</summary>
     internal long Used { get; set; }
-    /// <summary>Until this tick it has something to say already.</summary>
-    internal long SpeaksUntil { get; set; }
+    /// <summary>How much it has said lately, in steps of the game: every line adds its share of a minute, and every step takes one away.</summary>
+    internal long Said { get; set; }
     /// <summary>For one whose mod is away: just as it was in the save.</summary>
     internal ScriptSave? Kept { get; init; }
 
@@ -98,7 +102,7 @@ public sealed class RunningScript
     internal void GoOnWith(ScriptMachine machine, IReadOnlyList<long> last) { Take(machine); for (int i = 0; i < machine.Tasks.Count; i++) Jobs.Add(new(machine.Tasks[i]) { Last = i < last.Count ? last[i] : 0 }); }
     private void Take(ScriptMachine machine) { Machine = machine; machine.Owner = this; machine.Printed = Print; Jobs.Clear(); }
     /// <summary>The program itself is over and done with. What it said stays.</summary>
-    internal void End(ScriptState state) { State = state; Machine = null; Jobs.Clear(); IsOffControls = false; Had = null; }
+    internal void End(ScriptState state) { State = state; Machine = null; Jobs.Clear(); IsOffControls = IsStranger = false; Had = null; }
 
     /// <summary>Writes on the screen of the craft: a few lines of ordinary letters, whatever the script sends.</summary>
     internal void Print(string text)

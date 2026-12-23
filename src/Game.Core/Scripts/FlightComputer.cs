@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Engine.Core;
 using Game.Core.Campaigns;
 using Game.Core.Content;
@@ -22,13 +23,19 @@ public enum ScriptNewsKind
 /// <summary>Something about a script that whoever sits at the controls should be told.</summary>
 public sealed record ScriptNews(ScriptNewsKind Kind, RunningScript Script);
 
+/// <summary>Something that a script has said and nobody has heard yet.</summary>
+internal sealed record WaitingLine(string Who, string Text);
 /// <summary>A script in a save. What has been written by the player is in there with it, so a flight goes on the same after the file was changed.</summary>
+/// <param name="SpeaksUntil">Not used any more. It is in saves from before 23 December 2026.</param>
 internal sealed record ScriptSave(string Id, string? Pack, string Name, string? Craft, ScriptState State, byte[]? Machine, long[]? Turns, string[] Lines, string? Problem, string? Details,
-    bool IsOffControls, Grip? Had, long SpeaksUntil, SortedDictionary<string, string>? Texts, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Given = 0);
+    bool IsOffControls, Grip? Had, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long SpeaksUntil, SortedDictionary<string, string>? Texts,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Given = 0, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Said = 0);
 /// <param name="Pilot">Which of them has the controls.</param>
+/// <param name="Talk">Steps of the game until what a script is saying has been said.</param>
 internal sealed record ComputerSave(ScriptSave[] Scripts, int? Pilot, Grip? Grip, string Active, ScriptEvent[]? Events, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PilotsWord? Word = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Talk = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Legs = 0, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Panels = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Legs = 0, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Panels = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WaitingLine[]? Waiting = null);
 /// <summary>What the player has said to scripts by what they did. Each such act has the next number, so that the last word counts.</summary>
 /// <param name="Hand">A hand took the controls.</param>
 /// <param name="Warp">Somebody stopped a warp that a script wanted.</param>
@@ -55,7 +62,7 @@ internal sealed record PilotsWord(long Acts = 0, long Hand = 0, long Warp = 0, l
 public sealed partial class FlightComputer
 {
     internal const long ShortestWait = 5, Instructions = 4000, StepInstructions = 12_000, InstructionsToLook = 100, TurnsPerStep = 10, StopsPerStep = 40; internal const double LongestWait = 1e10;
-    private const int MostPrograms = 8, MostFiles = 256; private const double MostToSay = 60;
+    internal const int LinesInAMinute = 10, MostWaiting = 6; private const int MostPrograms = 8, MostFiles = 256; private const long Minute = 3000;
     /// <summary>Ticks. For how long a hand still takes the craft from a script that has let go; for how long at least a stopped warp stays stopped; how often the screen is told who flies; how long legs and panels take before a script may move them again.</summary>
     private const long LetGoCounts = 3000, WarpRests = 3000, TellAgain = 500, MoveAgain = 50;
     internal static readonly ScriptLimits Limits = new() { Memory = 2 << 20, TextLength = 64 << 10, Coroutines = 64, SourceLength = 256 << 10 };
@@ -97,11 +104,11 @@ public sealed partial class FlightComputer
     private RunningScript Start(ScriptProgram program, string? craft)
     {
         foreach (var same in _scripts.Where(s => s.Program.Id == program.Id && s.Program.Pack == program.Pack && s.Craft == craft).ToArray()) { Stop(same); _scripts.Remove(same); }
-        // The texts are read once. What the player does to the file afterwards is for the next start. Names of files that are not there count as well.
-        var texts = new Dictionary<string, string?>(StringComparer.Ordinal); var read = program.Read;
-        var script = new RunningScript(this, program with { Read = file => texts.TryGetValue(file, out string? known) ? known : texts.Count >= MostFiles ? null : texts[file] = read(file) }, craft) { Texts = texts }; _scripts.Add(script);
+        // The texts are read once. What the player does to the file afterwards is for the next start.
+        var texts = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var script = new RunningScript(this, program.IsOwn ? program with { Read = texts.GetValueOrDefault } : program, craft) { Texts = texts }; _scripts.Add(script);
         if (craft is not null && _scripts.Count(s => s.Craft == craft && s.Machine is not null) >= MostPrograms) { Fail(script, $"{MostPrograms} programs are running already"); return script; }
-        try { script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script.Program)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
+        try { if (program.IsOwn) { ReadAll(program, texts); Remember(script); } script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
         return script;
     }
     /// <summary>One of a mod that watches every flight, from the top.</summary>
@@ -115,7 +122,7 @@ public sealed partial class FlightComputer
     /// <summary>The pilot gives the controls back, and it goes on where it was, with the throttle and the nose as it had them.</summary>
     public void GoOn(RunningScript script)
     {
-        if (script.Machine is null) return; Give(script); script.State = ScriptState.Running; script.IsOffControls = false; var had = script.Had; script.Had = null;
+        if (script.Machine is null) return; if (script.IsStranger) { script.IsStranger = false; Remember(script); } Give(script); script.State = ScriptState.Running; script.IsOffControls = false; var had = script.Had; script.Had = null;
         if (had is null || Pilot is not null || !Session.Answers) return; var c = Session.Controls;
         c.Throttle = had.Throttle; c.Sas = had.Sas; c.Frame = had.Frame; c.CoursePitch = had.CoursePitch; c.CourseHeading = had.CourseHeading; Stick = new(had.Pitch, had.Roll, had.Yaw); Pilot = script; Look();
     }
@@ -133,7 +140,26 @@ public sealed partial class FlightComputer
     {
         ulong hash = 14695981039346656037; foreach (char c in $"{program.Pack}/{program.Id}/{Session.World.Id}/{Session.Active.VesselName}/{Now}/{Career?.Seed}") hash = (hash ^ c) * 1099511628211; return (long)hash;
     }
-    private static Func<string, string?> FindModule(ScriptProgram program) => name => { try { return program.Read(name.Replace('.', '/') + ScriptLibrary.Extension); } catch (InvalidDataException) { return null; } };
+    /// <summary>It may run here, and so it may when it comes back with a save, whatever has become of its files.</summary>
+    private void Remember(RunningScript script) => Session.Content.Programs.Remember(script.Texts.Values.OfType<string>());
+    private static string FileOf(string module) => module.Replace('.', '/') + ScriptLibrary.Extension;
+    private static Func<string, string?> FindModule(RunningScript script) => name =>
+    {
+        string? text = script.Program.Read(FileOf(name)); if (text is null && script.Program.IsOwn) script.Print($"{FileOf(name)} was not read when this program started. The name of a file has to be written out"); return text;
+    };
+    /// <summary>Everything that a program of the player's own names is read when it starts, also what it will only ask for later: a save has to have it,
+    /// and the folder of somebody else, or what lies in this one tomorrow, is not to answer.</summary>
+    private static void ReadAll(ScriptProgram program, Dictionary<string, string?> texts)
+    {
+        string? main = texts[program.File] = program.Read(program.File); var found = new Queue<string>([main ?? ""]); int length = main?.Length ?? 0;
+        while (found.TryDequeue(out string? text))
+            foreach (Match name in Regex.Matches(text, @"\brequire\b[\s(,]*([""'])([\w./-]+)\1", RegexOptions.CultureInvariant))
+            {
+                // More than fits into a script is of no use to it.
+                string file = FileOf(name.Groups[2].Value); if (texts.ContainsKey(file) || texts.Count >= MostFiles || length > Limits.SourceLength) continue;
+                try { texts[file] = program.Read(file); } catch (InvalidDataException) { texts[file] = null; } if (texts[file] is { } more) { length += more.Length; found.Enqueue(more); }
+            }
+    }
 
     // ---- the controls
 
@@ -198,14 +224,23 @@ public sealed partial class FlightComputer
     internal void Hear(string name, string subject, string text, double amount) { if (_scripts.Exists(s => Listens(s) && s.Hears(name))) _events.Add(new(name, Session.MissionSeconds, subject, text, amount, Session.Vessel.Parent.Name)); }
     private bool Listens(RunningScript s) => s.Machine is not null && (s.Craft is null || s.Craft == Session.Active.VesselName);
 
-    /// <summary>Steps of the game that it takes to say everything that scripts have said. People speak in their own time, however fast that of the flight runs.</summary>
+    /// <summary>What scripts have to say waits until the people of the game are silent, and then one line comes after the other.</summary>
+    private readonly List<WaitingLine> _waiting = [];
+    /// <summary>Steps of the game until the line that is being said is over. People speak in their own time, however fast that of the flight runs.</summary>
     private long _talk;
-    /// <returns>Seconds of the flight until this has been said at 1x, or null if there is far too much to say already.</returns>
+    private static long StepsFor(string text) => (long)Math.Ceiling(Campaign.ReadingSeconds(text) / FlightSession.TickSeconds);
+    private void SayNext()
+    {
+        if (_waiting.Count == 0 || _talk > 0 || Career?.SpeaksFor > 0) return; var (who, text) = _waiting[0]; _waiting.RemoveAt(0); _talk = StepsFor(text);
+        if (Career is { } career) career.Say(who, text); else Spoke?.Invoke(who, text);
+    }
+    /// <returns>Seconds of the flight until this has been said at 1x if nobody comes between, or null if it will not be said.</returns>
     internal double? Say(RunningScript script, string who, string text)
     {
-        if (who.Length == 0 || text.Length == 0) return 0; if (_talk * FlightSession.TickSeconds > MostToSay) return null; long takes = (long)Math.Ceiling(Campaign.ReadingSeconds(text) / FlightSession.TickSeconds);
-        _talk += takes; script.SpeaksUntil = Math.Max(Now, script.SpeaksUntil) + takes; if (Career is { } career) career.Say(who, text); else Spoke?.Invoke(who, text);
-        return (script.SpeaksUntil - Now) * FlightSession.TickSeconds;
+        if (who.Length == 0 || text.Length == 0) return 0; const long line = Minute / LinesInAMinute;
+        if ((script.Said + line > Minute ? $"more than {LinesInAMinute} lines in a minute" : _waiting.Count >= MostWaiting ? $"{MostWaiting} lines are waiting already" : null) is { } why)
+        { why = $"Not said: {why}"; if (script.Lines.LastOrDefault() != why) script.Print(why); return null; }
+        script.Said += line; _waiting.Add(new(who, text)); return (Career?.SpeaksFor ?? 0) + (_talk + _waiting.Sum(w => StepsFor(w.Text))) * FlightSession.TickSeconds;
     }
 
     // ---- turns
@@ -230,7 +265,7 @@ public sealed partial class FlightComputer
     internal void Begin()
     {
         if (!_isLookedFor) { _isLookedFor = true; foreach (var p in ScriptLibrary.Always(Session.Content)) if (!_scripts.Exists(s => s.Program.Pack == p.Pack && s.Program.Id == p.Id)) Start(p, null); }
-        if (_talk > 0) _talk--; if (_scripts.Count == 0) return; string active = Session.Active.VesselName;
+        if (_talk > 0) _talk--; foreach (var s in _scripts) if (s.Said > 0) s.Said--; if (_scripts.Count == 0) return; string active = Session.Active.VesselName;
         if (_active != active) { Rest(active); _active = active; }
         if (Session.Active.Condition == HullCondition.Destroyed) foreach (var s in _scripts) if (s.Craft == active && s.Machine is not null) { Stop(s); s.Problem = "The craft was lost"; }
         if (_left is not null && (_left.Machine is null || Now - _word.LeftAt > LetGoCounts)) _left = null;
@@ -238,7 +273,7 @@ public sealed partial class FlightComputer
         _hasLooked = false; int running = 0; foreach (var s in _scripts) { s.Used = 0; if (CanRun(s)) running++; } _share = StepInstructions / Math.Max(1, running);
     }
     /// <summary>After each step of the game.</summary>
-    internal void End() => Look();
+    internal void End() { Look(); SayNext(); }
 
     /// <summary>Lets everybody have a turn whose time has come. The world stands still meanwhile, at the end of a tick.</summary>
     internal void Turn(long warp)

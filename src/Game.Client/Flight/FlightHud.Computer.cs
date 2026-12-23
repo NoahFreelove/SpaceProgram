@@ -23,6 +23,7 @@ internal sealed partial class FlightHud
     {
         if (_heard is { } before) { before.Computer.Told -= OnScript; before.Computer.Spoke -= OnSpoken; }
         _heard = session; if (session is null) return; session.Computer.Told += OnScript; session.Computer.Spoke += OnSpoken;
+        if (session.Computer.Here.FirstOrDefault(s => s.IsStranger) is { } stranger) Notify($"{stranger.Program.Name} came with this save. It waits on the Computer page", Theme.Accent, 8, Urgency.News);
     }
     private FlightSession? _heard;
 
@@ -42,9 +43,7 @@ internal sealed partial class FlightHud
     }
     private void OnSpoken(string who, string text)
     {
-        // Outside of a career nobody keeps the line free for them.
-        if (_comms.Count >= 6) { Note($"{who}: {text}"); return; }
-        var known = Character(who); Say(new(known?.Name ?? who, text, known?.Role ?? "", Character: known?.Id));
+        var known = Character(who); Say(new(known?.Name ?? who, text, known?.Role ?? "", Character: known?.Id) { IsFromScript = true });
     }
     private CharacterDefinition? Character(string who)
     {
@@ -61,13 +60,15 @@ internal sealed partial class FlightHud
     {
         const float width = DrawerWidth - 20; var computer = session.Computer; var top = ImGui.GetCursorScreenPos(); float y = top.Y + 2;
         var store = _ownPrograms ??= OwnPrograms.For(services); _own ??= store.Look(); var there = computer.Here.ToList();
-        RunningScript? Of(ScriptProgram p) { var found = there.Find(s => s.Craft is not null && s.Program.Pack == p.Pack && s.Program.Id == p.Id); if (found is not null) there.Remove(found); return found; }
+        // One that came with a save may have the name of the player's own. It is not that one.
+        RunningScript? Of(ScriptProgram p) { var found = there.Find(s => s.Craft is not null && !s.IsStranger && s.Program.Pack == p.Pack && s.Program.Id == p.Id); if (found is not null) there.Remove(found); return found; }
 
         foreach (var p in ScriptLibrary.Programs(session.Content)) Row(p, Of(p));
-        var mine = _own.Select(p => (Program: p, Script: Of(p))).ToArray(); var gone = there.Where(s => s.Craft is not null).ToArray();
+        var mine = _own.Select(p => (Program: p, Script: Of(p))).ToArray(); var strangers = there.Where(s => s.IsStranger).ToArray(); var gone = there.Where(s => s.Craft is not null && !s.IsStranger).ToArray();
         Heading("Your own"); foreach (var (p, s) in mine) Row(p, s); foreach (var s in gone) Row(s.Program, s, isThere: false);
         Words(mine.Length == 0 ? "A program is a text file with the ending .lua. Put yours in this folder, or begin with a copy of one of those above." : "A file is read anew each time you press Start.", Theme.Dim); Words(Short(store.Folder), Theme.Text);
         y += 4; ImGui.SetCursorScreenPos(new(top.X + 6, y)); if (Kit.Button("Look again", new(94, 25), tip: "Finds files that are new in the folder")) _own = store.Look(); y += 34;
+        if (strangers.Length > 0) { Heading("From this save"); foreach (var s in strangers) Row(s.Program, s, isThere: false); }
         var always = there.Where(s => s.Craft is null).ToArray(); if (always.Length > 0) { Heading("From your mods, in every flight"); foreach (var s in always) Row(s.Program, s); }
         _computerUsed = y - top.Y + 4; ImGui.SetCursorScreenPos(new(top.X, y)); ImGui.Dummy(new(1, 0));
 
@@ -79,15 +80,16 @@ internal sealed partial class FlightHud
 
         void Row(ScriptProgram p, RunningScript? s, bool isThere = true)
         {
-            ImGui.PushID($"{p.Pack}/{p.Id}"); var min = new Vector2(top.X, y); bool open = _openProgram == (p.Pack, p.Id), runs = s?.State is ScriptState.Running or ScriptState.Aside, always = s is { Craft: null }; var (state, color) = Told(session, p, s); if (open && s?.State == ScriptState.Failed) state = "Stopped";
-            if (Kit.Hit("row", min, new(width - ComputerButton - 8, ComputerRow - 2), out _, out float glow)) { _openProgram = open ? null : (p.Pack, p.Id); open = !open; }
+            bool stranger = s is { IsStranger: true }; var key = (stranger ? " " : p.Pack, p.Id); ImGui.PushID($"{key}"); var min = new Vector2(top.X, y); bool open = _openProgram == key, runs = s?.State is ScriptState.Running or ScriptState.Aside, always = s is { Craft: null }; var (state, color) = Told(session, p, s); if (open && s?.State == ScriptState.Failed) state = "Stopped";
+            if (Kit.Hit("row", min, new(width - ComputerButton - 8, ComputerRow - 2), out _, out float glow)) { _openProgram = open ? null : key; open = !open; }
             if (glow > 0 || open) canvas.Fill(min, min + new Vector2(width, ComputerRow - 2), Theme.Color(Theme.Raised, open ? 1 : glow * .8f), 4);
             if (session.Computer.Pilot is { } pilot && pilot == s) canvas.Fill(min + new Vector2(0, 6), min + new Vector2(3, ComputerRow - 8), Theme.Color(Theme.Guide), 1.5f);
             float room = width - ComputerButton - 20; canvas.Text(Fonts.Strong, min + new Vector2(10, 13), Fonts.Strong.Fit(p.Name, room), Theme.Color(Theme.Text), new(0, .5f));
             canvas.Text(Fonts.Small, min + new Vector2(10, 30), Fonts.Small.Fit(state, room), Theme.Color(color), new(0, .5f));
 
             ImGui.SetCursorScreenPos(min + new Vector2(width - ComputerButton - 4, 8)); var size = new Vector2(ComputerButton, 26);
-            if (s is not null && (s.State == ScriptState.Aside || s is { State: ScriptState.Running, IsOffControls: true })) { if (Kit.Button("Go on", size, ButtonKind.Primary, session.Telemetry.HasControl, "Gives the controls back to it")) computer.GoOn(s); }
+            if (stranger) { if (Kit.Button("Start", size, enabled: session.Telemetry.HasControl, tip: session.Telemetry.HasControl ? "It goes on where it was" : "The craft does not answer")) { computer.GoOn(s!); _openProgram = (p.Pack, p.Id); } }
+            else if (s is not null && (s.State == ScriptState.Aside || s is { State: ScriptState.Running, IsOffControls: true })) { if (Kit.Button("Go on", size, ButtonKind.Primary, session.Telemetry.HasControl, "Gives the controls back to it")) computer.GoOn(s); }
             else if (runs) { if (Kit.Button("Stop", size, tip: always ? "It does nothing more, in this flight and those after it" : "The throttle and the nose stay as they are")) computer.Stop(s!); }
             else if (s?.State != ScriptState.Away && isThere && Kit.Button("Start", size, enabled: always || session.Telemetry.HasControl, tip: session.Telemetry.HasControl || always ? null : "The craft does not answer"))
             { if (always) computer.StartAgain(s!); else { computer.Start(p); _openProgram = (p.Pack, p.Id); } }
@@ -98,6 +100,7 @@ internal sealed partial class FlightHud
         {
             float begins = y; y += 4; if (p.Description.Length > 0 && (s is not null || Fonts.Small.Width(p.Description) > width - ComputerButton - 20)) Words(p.Description, Theme.Dim, 10);
             if (p.Pack is { } pack && pack != ContentDatabase.CorePackId) Words($"From {session.Content.Packs.FirstOrDefault(m => m.Manifest.Id == pack)?.Manifest.Name ?? pack}", Theme.Dim, 10);
+            if (s is { IsStranger: true }) Words("Nobody has started it on this computer yet, so it stands still. If you know it, press Start, and it goes on where it was.", Theme.Text, 10);
             if (s is not null)
             {
                 if (s.Lines.Count > 0) { y += 6; foreach (string line in s.Lines.TakeLast(LinesShown)) Words(line.Replace('\t', ' '), Theme.Text, 10); }
@@ -122,7 +125,7 @@ internal sealed partial class FlightHud
     private static (string Text, Vector4 Color) Told(FlightSession session, ScriptProgram p, RunningScript? s) => s?.State switch
     {
         null => (p.Description.Length > 0 ? p.Description : "Not started", Theme.Dim),
-        ScriptState.Aside => ("You have the controls. It waits", Theme.Accent),
+        ScriptState.Aside when s.IsStranger => ("Came with this save. Do you know it?", Theme.Warning), ScriptState.Aside => ("You have the controls. It waits", Theme.Accent),
         ScriptState.Running when s.IsOffControls => ("Running. You have the controls", Theme.Accent),
         ScriptState.Running => session.Computer.Pilot == s ? ("Flying the craft", Theme.Guide) : s.Craft is not null && !session.Telemetry.HasControl ? ("Waits until the craft answers", Theme.Warning) : ("Running", Theme.Good),
         ScriptState.Finished => ("Finished", Theme.Good), ScriptState.Failed => (s.Problem ?? "Stopped", Theme.Warning), ScriptState.Away => (s.Problem ?? "", Theme.Dim), _ => (s.Problem ?? "Stopped", Theme.Dim),

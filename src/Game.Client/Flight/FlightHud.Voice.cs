@@ -12,7 +12,7 @@ namespace Game.Client.Flight;
 // Everything that is said in flight: one short line at the top, one longer text on the left, lamps for what is still wrong, and the log for the rest.
 internal sealed partial class FlightHud
 {
-    private readonly OneVoice _voice = new(); private readonly Queue<CommsMessage> _comms = new(); private readonly List<FlightLogLine> _notes = [];
+    private readonly OneVoice _voice = new(); private readonly List<CommsMessage> _comms = []; private readonly List<FlightLogLine> _notes = [];
     private CommsMessage? _speaking; private double _spoken, _quiet = 9; private CoachHint? _hint; private double _taught;
 
     /// <summary>The short line on the screen just now.</summary>
@@ -22,8 +22,12 @@ internal sealed partial class FlightHud
     /// <summary>Something to look at, for as long as it can be seen.</summary>
     internal Line? Offer { get; set; }
 
-    /// <summary>Queues dialogue. Lines play one after another and never cover the craft.</summary>
-    internal void Say(CommsMessage message) { _comms.Enqueue(message); Note($"{message.Speaker}: {message.Text}"); }
+    /// <summary>Queues dialogue. Lines play one after another and never cover the craft. Those of scripts come last, and with more than a few waiting they are in the log only.</summary>
+    internal void Say(CommsMessage message)
+    {
+        Note($"{message.Speaker}: {message.Text}"); int first = _comms.FindIndex(m => m.IsFromScript); if (first < 0) first = _comms.Count;
+        if (!message.IsFromScript) _comms.Insert(first, message); else if (_comms.Count - first < 4) _comms.Add(message);
+    }
     /// <summary>Says something at the top of the screen when its turn comes. News also goes into the flight log, so that nothing is lost when a lot happens.</summary>
     /// <param name="topic">What it is about; of several lines on one topic only the last is said.</param>
     internal void Notify(string text, Vector4? color = null, double seconds = 4, Urgency urgency = Urgency.Notice, string? topic = null, string? title = null)
@@ -45,8 +49,8 @@ internal sealed partial class FlightHud
     private void Speak(double frameSeconds)
     {
         _spoken += frameSeconds; if (_speaking is not null && _spoken > Duration(_speaking)) _speaking = null;
-        if (_speaking is not null || !_voice.MaySpeak || !_comms.TryDequeue(out var next)) return;
-        _speaking = next; _spoken = 0;
+        if (_speaking is not null || !_voice.MaySpeak || _comms.Count == 0 || _comms[0] is var next && next.IsFromScript && _voice.Showing is { Urgency: Urgency.Alarm }) return;
+        _comms.RemoveAt(0); _speaking = next; _spoken = 0;
         if (next.Character is null) { services.Audio.PlayUi(UiSound.Notify); return; }
         // The caption outlasts the voice, so a slow reader is not chased off by a fast talker.
         double voice = services.Audio.PlayComms(next.Character, next.Text);

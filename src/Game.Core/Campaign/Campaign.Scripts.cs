@@ -25,11 +25,12 @@ public sealed partial class Campaign : IScriptCareer
         string own = mod + "."; if (!State.Flags.ContainsKey(own + name) && State.Flags.Keys.Count(k => k.StartsWith(own, StringComparison.Ordinal)) >= MostNotes) return false;
         if (State.Flags.GetValueOrDefault(own + name) != value) { State.Flags[own + name] = value; Changed(); } return true;
     }
-    /// <summary>In its turn behind whoever is speaking, as with the lines of the data.</summary>
+    double IScriptCareer.SpeaksFor => Math.Max(0, State.BusyUntil - State.PlayedSeconds);
+    /// <summary>It does not count as talk: the people of the game wait for each other, but not for a script.</summary>
     void IScriptCareer.Say(string who, string text)
     {
-        bool radio = State.Flight is not null; double delay = radio ? Math.Max(0, State.BusyUntil - State.PlayedSeconds) : 0; var known = Content.Characters.GetValueOrDefault(who) ?? Content.Characters.Values.FirstOrDefault(c => c.Name == who);
-        _lines.Add(new("", known?.Id ?? who, known?.Name ?? who, known?.Color ?? "#C8D0D8", text, delay, 2, radio)); if (radio) State.BusyUntil = Math.Max(State.BusyUntil, State.PlayedSeconds) + ReadingSeconds(text); State.LastSpoke = State.PlayedSeconds;
+        var known = Content.Characters.GetValueOrDefault(who) ?? Content.Characters.Values.FirstOrDefault(c => c.Name == who);
+        _lines.Add(new("", known?.Id ?? who, known?.Name ?? who, known?.Color ?? "#C8D0D8", text, 0, 0, State.Flight is not null));
     }
 
     private static readonly Dictionary<NoticeKind, string> Heard = new() { [NoticeKind.MissionAccepted] = "missionAccepted", [NoticeKind.MissionCompleted] = "missionCompleted", [NoticeKind.MissionFailed] = "missionFailed", [NoticeKind.ObjectiveMet] = "objectiveMet" };

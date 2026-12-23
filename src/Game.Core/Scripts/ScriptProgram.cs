@@ -108,7 +108,7 @@ public sealed record ModScripts(bool EachFlight, int ByHand, IReadOnlySet<Script
     {
         if (!HasPrograms) return "Changes to scripts that came with the game or with another mod. It has none of its own.";
         string what = (EachFlight, ByHand) switch { (true, 0) => "One that runs by itself in every flight", (true, 1) => "One that runs by itself in every flight, and a program for your craft", (true, _) => $"One that runs by itself in every flight, and {ByHand} programs for your craft", (_, 1) => "A program that you can start on your craft", (_, 0) => "Something that other scripts use", _ => $"{ByHand} programs that you can start on your craft" };
-        var may = May.Select(r => r switch { ScriptRight.Fly => "fly your craft", ScriptRight.Speak => "speak on the radio", ScriptRight.Career => "change your career", _ => "set off events in the world" }).ToArray();
+        var may = May.Select(r => r switch { ScriptRight.Fly => "fly your craft", ScriptRight.Speak => "speak on the radio", ScriptRight.Career => "change your career", _ => "set off events in the world, such as an asteroid strike" }).ToArray();
         string can = may.Length switch { 0 => "They read the instruments and do nothing else.", 1 => $"They can {may[0]}, and nothing else.", _ => $"They can {string.Join(", ", may[..^1])} and {may[^1]}, and nothing else." };
         return $"{what}. {(EachFlight && ByHand == 0 || ByHand == 1 && !EachFlight ? "It" + can[4..].Replace(" read ", " reads ", StringComparison.Ordinal).Replace(" do ", " does ", StringComparison.Ordinal) : can)}{(May.Contains(ScriptRight.Fly) ? " A hand on the stick always wins." : "")}{(ChangesOthers ? " There are changes to scripts of others too." : "")}";
     }
@@ -140,6 +140,9 @@ public static class ScriptLibrary
     private static string Place(string file) => $"{Folder}/{file}";
     /// <summary>Whether its own mod says so. That is what the player has read; nobody else can have a program fly by itself.</summary>
     internal static bool IsMeantForEachFlight(ContentDatabase content, ScriptProgram program) => program.Pack is not null && content.ScriptsOf(program.Pack)?.Always.Contains(program.Id) == true;
+
+    /// <summary>Whether a text that came with a save is known here: the game or a mod in use has it, or the player.</summary>
+    internal static bool IsKnown(ContentDatabase content, string file, string text) => content.Programs.Knows(file, text) || content.Packs.Any(p => content.TextsOf(p.Manifest.Id, Folder + "/", Extension).Contains(text));
 
     /// <summary>Flags that scripts may write down, for the check of missions and conversations that wait for them. One whose name is put together
     /// while the script runs cannot be known, so that everything under the name of its mod counts.</summary>
