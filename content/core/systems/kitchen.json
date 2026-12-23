@@ -169,7 +169,7 @@
                   { "kind": "volcano", "direction": [0.819403940218, 0.422748220708, 0.38711900579], "radiusMeters": 90000, "height": 4200 }
                 ],
                 "mountains": { "beltScaleMeters": 360000, "coverage": 0.26, "scaleMeters": 28000, "heightMeters": 4200, "smallestMeters": 20 },
-                "canyons": { "scaleMeters": 150000, "widthMeters": 5000, "depthMeters": 1100, "coverage": 0.2 },
+                "canyons": { "scaleMeters": 126000, "widthMeters": 2600, "depthMeters": 420, "coverage": 0.2 },
                 "dunes": { "spacingMeters": 1500, "heightMeters": 75, "regionMeters": 240000, "coverage": 0.45, "minLatitude": 0, "maxLatitude": 60, "ragged": 1 },
                 "hills": { "scaleMeters": 12000, "heightMeters": 230, "smallestMeters": 1.5, "plains": 0.25, "gain": 0.5, "erosion": 10 },
                 "plateaus": [ { "direction": [0.086768942476, -0.094108313319, -0.991773550759], "radiusMeters": 1400, "blendMeters": 2600, "heightMeters": 40 } ]

@@ -78,7 +78,8 @@
     "description": "A world that always shows its red sun the same side. The middle of that side is a desert like an oven, the far side is ice under a sky full of stars, and between them runs a ring of green country where it is always a quarter past four in the afternoon.",
     "atmosphere": "Nitrogen, oxygen and a permanent breeze from the cold side, gone by 56 km.",
     "hazards": ["Fast and deep in the well: arriving is expensive and so is leaving", "Eighty degrees at noon, and it is always noon there", "The night has been going on for some billion years"],
-    "remark": "The kettle is, astronomically speaking, always on."
+    "remark": "The kettle is, astronomically speaking, always on.",
+    "startNote": "It is a long way from Elevenses, and no ready-made craft carries the fuel to stop here."
   },
   {
     "id": "leftovers",

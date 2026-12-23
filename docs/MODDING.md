@@ -978,7 +978,9 @@ beyond the last orbit to see it all from outside.
 ### `bodies`
 
 The planetarium page of a body. The `id` is its name in lower case, with a hyphen for every space: `name`, `kind`, `description`,
-`atmosphere`, `hazards` (a list), `remark`. Numbers are taken from the simulation.
+`atmosphere`, `hazards` (a list), `remark`, `startNote`. Numbers are taken from the simulation.
+The start screen of the sandbox shows the first sentence of the description, and after it the
+`startNote`: one sentence somebody ought to know before starting there.
 
 ```json
 // bodies/penny.json
