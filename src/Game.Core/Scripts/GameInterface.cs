@@ -242,7 +242,7 @@ public static class GameInterface
         Ship("plan", "plan(clock, prograde, normal, up)", "Plans a burn for a moment of `flight.clock`: m/s along the way, across it and away from the world.", (c, s) => s.PlanBurn(c.Number(0), new(c.Number(1), c.Number(2, 0), c.Number(3, 0))),
             ScriptParameter.Number("clock"), ScriptParameter.Number("prograde", -1e6, 1e6), ScriptParameter.Number("normal", -1e6, 1e6).Optional(), ScriptParameter.Number("up", -1e6, 1e6).Optional());
         Ship("clear_plan", "clear_plan()", "Forgets all planned burns.", (_, s) => { s.Plan.Clear(); return null; });
-        Ship("warp_to", "warp_to(clock)", "Lets time run faster until then, and slows down in time.", (c, s) => s.Asked(() => s.WarpTo(c.Number(0))), ScriptParameter.Number("clock"));
+        Ship("warp_to", "warp_to(clock)", "Lets time run faster until then, and slows down in time.", (c, s) => s.Computer.Warp(Script(c), c.Number(0)), ScriptParameter.Number("clock"));
         _commands.Add(new("ship.let_go", "ship.let_go()", ScriptRight.Fly, "Gives the controls back to the pilot, with the throttle and the nose as they are."));
         host.Function("ship.let_go", 20, c => { Allowed(c, ScriptRight.Fly, "ship.let_go"); Script(c).Computer.LetGo(Script(c)); });
 

@@ -272,6 +272,8 @@ public sealed partial class FlightSession
     /// <summary>Steps the requested warp up or down through <see cref="WarpSteps"/>.</summary>
     public void ChangeWarp(int direction)
     {
+        // A warp on its way somewhere is over with this, also when it has only begun and still stands at 1x.
+        if (WarpTarget is { } to) { _computer?.StopWarp(to, byPilot: true); WarpTarget = null; }
         RequestedWarp = direction > 0 ? WarpSteps.FirstOrDefault(w => w > RequestedWarp, WarpSteps[^1]) : WarpSteps.LastOrDefault(w => w < RequestedWarp, 1);
         Raise(FlightEventKind.WarpChanged, Active.VesselName, $"Warp {RequestedWarp:N0}x", RequestedWarp);
     }

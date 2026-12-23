@@ -23,9 +23,16 @@ public sealed record ScriptNews(ScriptNewsKind Kind, RunningScript Script);
 
 /// <summary>A script in a save. What has been written by the player is in there with it, so a flight goes on the same after the file was changed.</summary>
 internal sealed record ScriptSave(string Id, string? Pack, string Name, string? Craft, ScriptState State, byte[]? Machine, long[]? Turns, string[] Lines, string? Problem, string? Details,
-    bool IsOffControls, Grip? Had, long SpeaksUntil, SortedDictionary<string, string>? Texts);
+    bool IsOffControls, Grip? Had, long SpeaksUntil, SortedDictionary<string, string>? Texts, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Given = 0);
 /// <param name="Pilot">Which of them has the controls.</param>
-internal sealed record ComputerSave(ScriptSave[] Scripts, int? Pilot, Grip? Grip, string Active, ScriptEvent[]? Events);
+internal sealed record ComputerSave(ScriptSave[] Scripts, int? Pilot, Grip? Grip, string Active, ScriptEvent[]? Events, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PilotsWord? Word = null);
+/// <summary>What the player has said to scripts by what they did. Each such act has the next number, so that the last word counts.</summary>
+/// <param name="Hand">A hand took the controls.</param>
+/// <param name="Warp">Somebody stopped a warp that a script wanted.</param>
+/// <param name="WarpRests">The tick before which no script warps on, unless it has been told to go on since.</param>
+/// <param name="WarpTo">Where the warp is heading that a script wanted.</param>
+/// <param name="Left">The script that let go of the controls last, and when.</param>
+internal sealed record PilotsWord(long Acts = 0, long Hand = 0, long Warp = 0, long WarpRests = 0, long? WarpTo = null, int? Left = null, long LeftAt = 0);
 
 /// <summary>Runs scripts beside a flight: the programs that the player has started on the computer of the craft, and those of mods that watch every flight.</summary>
 /// <remarks>
@@ -45,9 +52,11 @@ public sealed partial class FlightComputer
 {
     internal const long ShortestWait = 5, Instructions = 4000, TurnsPerStep = 10, StopsPerStep = 40; internal const double LongestWait = 1e10;
     private const int MostPrograms = 8; private const double MostToSay = 60;
+    /// <summary>Ticks. For how long a hand still takes the craft from a script that has let go; for how long at least a stopped warp stays stopped; how often the screen is told who flies.</summary>
+    private const long LetGoCounts = 3000, WarpRests = 3000, TellAgain = 500;
     internal static readonly ScriptLimits Limits = new() { Memory = 2 << 20, TextLength = 64 << 10, Coroutines = 64, SourceLength = 256 << 10 };
 
-    private readonly List<RunningScript> _scripts = []; private readonly List<ScriptEvent> _events = []; private Grip? _grip; private string _active; private bool _isLookedFor;
+    private readonly List<RunningScript> _scripts = []; private readonly List<ScriptEvent> _events = []; private Grip? _grip; private string _active; private bool _isLookedFor; private PilotsWord _word = new(); private RunningScript? _left;
 
     internal FlightSession Session { get; }
     internal IScriptCareer? Career { get; set; }
@@ -74,7 +83,10 @@ public sealed partial class FlightComputer
 
     /// <summary>Starts a program on the computer of the craft being flown. One that is running already begins again from the top.
     /// If its text is no program, it is listed as failed, and says why.</summary>
-    public RunningScript Start(ScriptProgram program) => Start(program, Session.Active.VesselName);
+    public RunningScript Start(ScriptProgram program) => Give(Start(program, Session.Active.VesselName));
+    /// <summary>The player wants this one to go on, whatever they have said before.</summary>
+    private RunningScript Give(RunningScript script) { script.Given = Act(); return script; }
+    private long Act() { _word = _word with { Acts = _word.Acts + 1 }; return _word.Acts; }
     private RunningScript Start(ScriptProgram program, string? craft)
     {
         foreach (var same in _scripts.Where(s => s.Program.Id == program.Id && s.Program.Pack == program.Pack && s.Craft == craft).ToArray()) { Stop(same); _scripts.Remove(same); }
@@ -86,7 +98,7 @@ public sealed partial class FlightComputer
         return script;
     }
     /// <summary>One of a mod that watches every flight, from the top.</summary>
-    public void StartAgain(RunningScript script) { if (script.Craft is null && ScriptLibrary.Find(Session.Content, script.Program.Pack!, script.Program.Id) is { } program) Start(program, null); }
+    public void StartAgain(RunningScript script) { if (script.Craft is null && ScriptLibrary.Find(Session.Content, script.Program.Pack!, script.Program.Id) is { } program) Give(Start(program, null)); }
     public void Stop(RunningScript script)
     {
         if (script.Machine is null) return; if (Pilot == script) Release(); script.End(ScriptState.Stopped);
@@ -96,7 +108,7 @@ public sealed partial class FlightComputer
     /// <summary>The pilot gives the controls back, and it goes on where it was, with the throttle and the nose as it had them.</summary>
     public void GoOn(RunningScript script)
     {
-        if (script.Machine is null) return; script.State = ScriptState.Running; script.IsOffControls = false; var had = script.Had; script.Had = null;
+        if (script.Machine is null) return; Give(script); script.State = ScriptState.Running; script.IsOffControls = false; var had = script.Had; script.Had = null;
         if (had is null || Pilot is not null || !Session.Answers) return; var c = Session.Controls;
         c.Throttle = had.Throttle; c.Sas = had.Sas; c.Frame = had.Frame; c.CoursePitch = had.CoursePitch; c.CourseHeading = had.CourseHeading; Stick = new(had.Pitch, had.Roll, had.Yaw); Pilot = script; Look();
     }
@@ -104,7 +116,7 @@ public sealed partial class FlightComputer
     /// <param name="but">One whose programs run on.</param>
     internal void Rest(string? but = null)
     {
-        if (Pilot is { } pilot) { pilot.Had = _grip; Pilot = null; Stick = Vec3d.Zero; _grip = null; }
+        if (Pilot is { } pilot) { pilot.Had = _grip; Pilot = null; Stick = Vec3d.Zero; _grip = null; } _left = null;
         foreach (var s in _scripts) if (s is { Craft: not null, State: ScriptState.Running } && s.Craft != but) s.State = ScriptState.Aside;
     }
     /// <summary>A craft has another name from now on.</summary>
@@ -119,27 +131,49 @@ public sealed partial class FlightComputer
     // ---- the controls
 
     private Grip Hold() { var c = Session.Controls; return new(c.Throttle, c.Sas, c.Frame, c.CoursePitch, c.CourseHeading, Stick.X, Stick.Y, Stick.Z); }
-    private void Look() => _grip = Pilot is null ? null : Hold();
+    private void Look() => _grip = Pilot is null && _left is null ? null : Hold();
     /// <summary>Whether somebody has touched the controls since the last tick.</summary>
     private bool IsHandOn()
     {
         var c = Session.Controls; if (c.HasRotationInput || c.Translate != Vec3d.Zero) return true; if (_grip is not { } was) return false;
         return c.Throttle != was.Throttle || c.Sas != was.Sas || c.Frame != was.Frame && c.Sas is SasMode.Prograde or SasMode.Retrograde;
     }
+    /// <summary>From here on the pilot flies. That goes for all scripts: whoever wants the controls has to be told to go on first.</summary>
     private void HandOver()
     {
-        var script = Pilot!; script.Had = _grip; script.IsOffControls = true; if (script.Craft is not null) script.State = ScriptState.Aside; Release(); Told?.Invoke(new(ScriptNewsKind.HandedOver, script));
+        long act = Act(); _word = _word with { Hand = act };
+        // One that had let go already runs on. It does not get them again, and that is all.
+        if (Pilot is not { } script) { _left!.IsOffControls = true; _left = null; return; }
+        script.Had = _grip; script.IsOffControls = true; if (script.Craft is not null) script.State = ScriptState.Aside; Release(); Told?.Invoke(new(ScriptNewsKind.HandedOver, script));
     }
     /// <summary>Lets go of everything. The throttle and the nose stay as they are.</summary>
     private void Release() { Pilot = null; Stick = Vec3d.Zero; _grip = null; if (Session.Controls.Sas == SasMode.Course) Session.Controls.Sas = SasMode.Hold; }
-    internal void LetGo(RunningScript script) { if (Pilot == script) Release(); }
+    /// <summary>What it has set stays set. A hand on the controls soon after is still meant for this script.</summary>
+    internal void LetGo(RunningScript script) { if (Pilot != script) return; Release(); _left = script; _word = _word with { LeftAt = Now }; }
 
     /// <summary>Gives a script the controls if they are free. Otherwise says why not, and writes it down for whoever wonders why nothing happens.</summary>
     internal string? TakeControls(RunningScript script)
     {
+        if (script.Given < _word.Hand) script.IsOffControls = true;
         string? why = !Session.Answers ? "the craft does not answer" : script.IsOffControls ? "the pilot has the controls" : Pilot is { } other && other != script ? $"{other.Program.Name} has the controls" : null;
         if (why is not null) { string line = $"No controls: {why}"; if (script.Lines.LastOrDefault() != line) script.Print(line); return why; }
-        if (Pilot is null) { Pilot = script; Told?.Invoke(new(ScriptNewsKind.TookControls, script)); } return null;
+        if (Pilot is not null) return null; Pilot = script; _left = null;
+        if (script.ToldAt is not { } told || Now - told >= TellAgain) { script.ToldAt = Now; Told?.Invoke(new(ScriptNewsKind.TookControls, script)); } return null;
+    }
+
+    /// <summary>Lets time run faster for a script, unless the player has something against it.</summary>
+    internal string? Warp(RunningScript script, double clock)
+    {
+        if (script.Given < _word.Warp && Now < _word.WarpRests) return "somebody has stopped the warp";
+        if (Session.WarpTarget is { } wanted && wanted != _word.WarpTo && Session.TickOf(clock) > wanted) return "the pilot is warping already";
+        string? why = Session.Asked(() => Session.WarpTo(clock)); if (why is null) _word = _word with { WarpTo = Session.WarpTarget }; return why;
+    }
+    /// <summary>A warp was stopped on its way. If a script wanted it, no script warps on for a minute.</summary>
+    /// <param name="to">The tick it was heading for.</param>
+    /// <param name="byPilot">The player did not want it: then nobody does until the moment it was meant for.</param>
+    internal void StopWarp(long to, bool byPilot)
+    {
+        if (to != _word.WarpTo) return; long act = Act(); _word = _word with { Warp = act, WarpTo = null, WarpRests = Math.Max(byPilot ? to : 0, Now + WarpRests) };
     }
 
     // ---- what happens
@@ -181,7 +215,8 @@ public sealed partial class FlightComputer
         if (_scripts.Count == 0) return; string active = Session.Active.VesselName;
         if (_active != active) { Rest(active); _active = active; }
         if (Session.Active.Condition == HullCondition.Destroyed) foreach (var s in _scripts) if (s.Craft == active && s.Machine is not null) { Stop(s); s.Problem = "The craft was lost"; }
-        if (Pilot is not null && IsHandOn()) HandOver();
+        if (_left is not null && (_left.Machine is null || Now - _word.LeftAt > LetGoCounts)) _left = null;
+        if ((Pilot ?? _left) is not null && IsHandOn()) HandOver();
     }
     /// <summary>After each step of the game.</summary>
     internal void End() => Look();

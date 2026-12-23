@@ -72,6 +72,10 @@ public sealed class RunningScript
     internal List<ScriptJob> Jobs { get; } = [];
     /// <summary>What it had set when the pilot took over.</summary>
     internal Grip? Had { get; set; }
+    /// <summary>When the player last said that this one may go on, in the numbers of <see cref="PilotsWord"/>.</summary>
+    internal long Given { get; set; }
+    /// <summary>When the screen was last told that it flies.</summary>
+    internal long? ToldAt { get; set; }
     /// <summary>Until this tick it has something to say already.</summary>
     internal long SpeaksUntil { get; set; }
     /// <summary>For one whose mod is away: just as it was in the save.</summary>
