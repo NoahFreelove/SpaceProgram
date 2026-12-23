@@ -62,8 +62,8 @@ internal sealed class CareerStore(string directory)
     internal const string Busy = "This career is open in another window of the game. Close it there first.";
     private const string Older = "backups", Stamp = "yyyyMMdd-HHmmss", Newer = "Made by a newer version of the game";
     /// <summary>Format 2 added the mods in use, by their ids; format 3 what they were like, those there were before, and in the campaign itself the shelf.
-    /// Everything older is still read.</summary>
-    private const int Format = 3;
+    /// Format 4 says that the career has reached another system; one that has not is still written as format 3, which older games read. Everything older is read.</summary>
+    private const int Format = 4;
     /// <summary>Real time between copies that are kept for longer.</summary>
     internal static readonly TimeSpan Spacing = TimeSpan.FromMinutes(10);
     private sealed record Envelope(int Format, string Title, DateTime SavedUtc, string Date, double Funds, int Act, string Situation,
@@ -137,7 +137,7 @@ internal sealed class CareerStore(string directory)
     {
         var state = career.Campaign.State; var content = career.Campaign.Content.Database;
         var mods = content.UsedMods; var past = career.Mods.Where(m => mods.All(now => now.Id != m.Id)).ToArray();
-        string text = JsonSerializer.Serialize(new Envelope(Format, career.Title, DateTime.UtcNow, career.Day(state.TimeSeconds),
+        string text = JsonSerializer.Serialize(new Envelope(state.Places.Count > 0 ? Format : 3, career.Title, DateTime.UtcNow, career.Day(state.TimeSeconds),
             state.Funds, state.Act, career.Situation, career.Journal, career.Campaign.Save(), mods, past), GameJson.Options);
         if (proven) Parse(content, career.Folder, text); return text;
     }
@@ -190,26 +190,43 @@ internal sealed class CareerStore(string directory)
     /// <param name="mods">Their ids.</param>
     internal void KeepBefore(string folder, string file, string why, IReadOnlyList<string> mods)
     {
-        string path = PathOf(folder, file), name = $" {why} {string.Join('+', mods.Take(Named))}{(mods.Count > Named ? $"+{mods.Count - Named}" : "")}"; var made = File.GetLastWriteTimeUtc(path);
+        string path = PathOf(folder, file), name = $" {why} {string.Join('+', mods.Take(Shown))}{(mods.Count > Shown ? $"+{mods.Count - Shown}" : "")}"; var made = File.GetLastWriteTimeUtc(path);
         // Somebody may look in, and leave again before anything was saved.
         if (Marked(folder).Any(m => m.EndsWith(name, StringComparison.Ordinal) && File.GetLastWriteTimeUtc(PathOf(folder, m)) == made)) return;
         var time = Now(); string to; while (Has(folder, to = $"{Mods}/{time.ToString(Stamp, CultureInfo.InvariantCulture)}{name}")) time = time.AddSeconds(1);
         SafeFile.Keep(path, PathOf(folder, to)); foreach (string gone in Marked(folder).Where(m => BeforeMods(m)!.Value.Why != With).Skip(MostOthers).ToArray()) Remove(folder, gone);
     }
-    internal const string With = "with", Without = "without", Changed = "changed"; private const string Mods = "before-mods"; private const int Named = 2, MostOthers = 10;
+    internal const string With = "with", Without = "without", Changed = "changed"; private const string Mods = "before-mods"; private const int Shown = 2, MostOthers = 10;
     /// <summary>What such a copy was made for, by its name: the reason, the ids of the mods, and how many more there were.</summary>
     internal static (string Why, string[] Mods, int More)? BeforeMods(string file)
     {
         if (!file.StartsWith(Mods + "/", StringComparison.Ordinal) || file.Split(' ') is not [_, With or Without or Changed, { Length: > 0 } ids] parts) return null;
-        var all = ids.Split('+'); bool more = int.TryParse(all[^1], NumberStyles.None, CultureInfo.InvariantCulture, out int count) && all.Length > Named; return (parts[1], more ? all[..^1] : all, more ? count : 0);
+        var all = ids.Split('+'); bool more = int.TryParse(all[^1], NumberStyles.None, CultureInfo.InvariantCulture, out int count) && all.Length > Shown; return (parts[1], more ? all[..^1] : all, more ? count : 0);
     }
-    private string[] Marked(string folder)
+    private string[] Marked(string folder) => In(folder, Mods, f => BeforeMods(f) is not null);
+    private string[] In(string folder, string below, Func<string, bool> which)
     {
-        string path = Path.Combine(directory, folder, Mods); if (!Directory.Exists(path)) return [];
-        try { return Directory.EnumerateFiles(path, "*.json").Select(f => $"{Mods}/{Path.GetFileNameWithoutExtension(f)}").Where(f => BeforeMods(f) is not null).OrderDescending(StringComparer.Ordinal).ToArray(); }
+        string path = Path.Combine(directory, folder, below); if (!Directory.Exists(path)) return [];
+        try { return Directory.EnumerateFiles(path, "*.json").Select(f => $"{below}/{Path.GetFileNameWithoutExtension(f)}").Where(which).OrderDescending(StringComparer.Ordinal).ToArray(); }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { return []; }
     }
     private static UsedMod[] Known(params IEnumerable<UsedMod?>?[] lists) => lists.SelectMany(l => l ?? []).OfType<UsedMod>().Where(m => m.Id.Length > 0).DistinctBy(m => m.Id).ToArray();
+
+    // ---- before something that cannot be taken back ------------------------
+
+    /// <summary>Keeps a state under a name of its own, for good: nothing the game does ever writes over it or clears it away.</summary>
+    /// <param name="name">What the list of earlier saves calls it.</param>
+    internal void KeepAs(string folder, string file, string name)
+    {
+        string path = PathOf(folder, file), plain = string.Concat(name.Take(60).Select(c => char.IsLetterOrDigit(c) || c is ' ' or '.' or '-' or '\'' ? c : '_')).Trim(); var made = File.GetLastWriteTimeUtc(path);
+        if (Kept(folder).Any(k => NameOf(k) == plain && File.GetLastWriteTimeUtc(PathOf(folder, k)) == made)) return;
+        var time = Now(); string to; while (Has(folder, to = $"{Named}/{time.ToString(Stamp, CultureInfo.InvariantCulture)} {plain}")) time = time.AddSeconds(1);
+        SafeFile.Keep(path, PathOf(folder, to));
+    }
+    private const string Named = "kept";
+    /// <summary>The name such a copy was given, or null for any other file.</summary>
+    internal static string? NameOf(string file) => file.StartsWith(Named + "/", StringComparison.Ordinal) && file.IndexOf(' ') is > 0 and int gap && gap + 1 < file.Length ? file[(gap + 1)..] : null;
+    private string[] Kept(string folder) => In(folder, Named, f => NameOf(f) is not null);
 
     // ---- reading --------------------------------------------------------
 
@@ -289,7 +306,7 @@ internal sealed class CareerStore(string directory)
         .Where(e => e.Problem is null).DistinctBy(e => e.Written).OrderByDescending(e => e.Written).ToArray();
     /// <summary>The state that was saved at a certain moment, wherever it has been put since.</summary>
     internal CareerEntry? Written(string folder, DateTime when) => new[] { Find(folder, Current) }.Concat(Earlier(folder)).FirstOrDefault(e => e?.Written.Ticks == when.Ticks);
-    private IEnumerable<string> FilesOf(string folder) => Marked(folder).Concat(Stamps(folder).Select(OlderFile).Prepend(Launch).Prepend(Quick).Prepend(Backup));
+    private IEnumerable<string> FilesOf(string folder) => Kept(folder).Concat(Marked(folder)).Concat(Stamps(folder).Select(OlderFile).Prepend(Launch).Prepend(Quick).Prepend(Backup));
 
     private CareerEntry Describe(string folder)
     {

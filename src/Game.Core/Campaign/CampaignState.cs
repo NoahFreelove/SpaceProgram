@@ -68,6 +68,8 @@ public sealed record ScienceData(string Id, string Subject, string Experiment, s
 public sealed record FlightRecord
 {
     public string Vessel { get; init; } = "";
+    /// <summary>The system it takes place in, or null at home. Elsewhere every time in here is by the clock of that <see cref="CareerPlace"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Place { get; init; }
     /// <summary>Campaign time when this session's clock read <see cref="ClockAtStart"/>.</summary>
     public double StartedAt { get; init; }
     public double ClockAtStart { get; init; }
@@ -104,6 +106,19 @@ public enum FlightOutcome { Recovered, LeftInOrbit, LeftOnSurface, Destroyed, Sc
 public sealed record FlightLogEntry(string Vessel, double LaunchedAt, double EndedAt, FlightOutcome Outcome, string Body, string[] Crew,
     double Cost, double Recovered, double Science, double MaxAltitude, double MaxSpeed, string[] Missions);
 
+/// <summary>Another system that craft of ours have reached. It has a world, craft, books and a clock of its own; the clock began when the first of them came in from
+/// outside. What happens there is not known at home, and the calendar at home stands still for it.</summary>
+/// <remarks>No clock runs across the gap. After three million years a double is good for four milliseconds only, and a craft would shake by thirty metres.</remarks>
+public sealed record CareerPlace
+{
+    public double TimeSeconds { get; set; }
+    /// <summary>The universe there between flights, as a flight save. Nothing is ever on its way there, so it waits as it was left.</summary>
+    public string? World { get; set; }
+    public SortedDictionary<string, VesselRecord> Vessels { get; init; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, double> Statistics { get; init; } = new(StringComparer.Ordinal);
+    public List<FlightLogEntry> Log { get; init; } = [];
+}
+
 public sealed record DialogueMemory(int Count, double LastPlayed);
 
 /// <summary>A stray somebody has given a name to.</summary>
@@ -136,8 +151,9 @@ public sealed record StartedEvents(string Id, double CalledAt, bool AtOnce = fal
 /// </summary>
 public sealed record CampaignState
 {
-    public const int CurrentVersion = 1;
-    public int Version { get; init; } = CurrentVersion;
+    public const int CurrentVersion = 2, OldestReadable = 1;
+    /// <summary>Format 2 added <see cref="Places"/>. A career that has none is still written as format 1, which older games read as well.</summary>
+    public int Version => Places.Count > 0 ? 2 : 1;
     public string RulesId { get; init; } = "";
     public ulong Seed { get; init; }
     public ulong Random { get; set; }
@@ -190,6 +206,9 @@ public sealed record CampaignState
     public double WorldAt { get; set; }
     /// <summary>Save of the session in progress, when the campaign was saved in flight.</summary>
     public string? Session { get; set; }
+    /// <summary>Systems besides the one everything began in, by id. Everything else in here is about home. Where the two share a list, as in <see cref="Visited"/>
+    /// and <see cref="Collected"/>, worlds elsewhere have their system in front, <c>kitchen:Crumb</c>, because there is a Crumb at home as well.</summary>
+    public SortedDictionary<string, CareerPlace> Places { get; init; } = new(StringComparer.Ordinal);
 
     /// <summary>Days left until a marked date. A date nobody has marked never comes.</summary>
     internal double DaysUntil(string date) => Dates.TryGetValue(date, out var d) ? (d.AtSeconds - TimeSeconds) / Units.DaySeconds : double.PositiveInfinity;
@@ -208,17 +227,20 @@ public sealed record CampaignState
     internal double Roll() => (NextRandom() >> 11) * (1.0 / (1UL << 53));
 
     private static readonly JsonSerializerOptions Json = new(GameJson.Options)
-    { Converters = { new OrdinalCollections() }, TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OnlyElements } } };
+    { Converters = { new OrdinalCollections() }, TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { OnlyElements, OnlyIfAny } } };
     /// <summary>What follows from an orbit's elements is not saved with them: some of it is infinite for a craft that is not coming back, which JSON cannot say.</summary>
     private static void OnlyElements(JsonTypeInfo type)
     { if (type.Type == typeof(OrbitalElements)) foreach (var p in type.Properties.Where(p => p.Set is null)) p.ShouldSerialize = (_, _) => false; }
+    /// <summary>What an older game would not know is only written when there is any of it.</summary>
+    private static void OnlyIfAny(JsonTypeInfo type)
+    { if (type.Type == typeof(CampaignState)) type.Properties.First(p => p.PropertyType == typeof(SortedDictionary<string, CareerPlace>)).ShouldSerialize = (state, _) => ((CampaignState)state).Places.Count > 0; }
     public string ToJson() => JsonSerializer.Serialize(this, Json);
     public static CampaignState FromJson(string json)
     {
         using (var head = JsonDocument.Parse(json, GameJson.Document))
         {
             if (head.RootElement.ValueKind != JsonValueKind.Object || !head.RootElement.TryGetProperty("version", out var v) || v.ValueKind != JsonValueKind.Number || !v.TryGetInt32(out int version)) throw new InvalidDataException("This is not a career save.");
-            if (version != CurrentVersion) throw new InvalidDataException(version > CurrentVersion
+            if (version is < OldestReadable or > CurrentVersion) throw new InvalidDataException(version > CurrentVersion
                 ? $"This career was saved by a newer version of the game (format {version}; this version reads {CurrentVersion})."
                 : $"This career was saved by an older version of the game (format {version}; this version reads {CurrentVersion}) and cannot be continued.");
         }

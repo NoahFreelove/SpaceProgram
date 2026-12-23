@@ -21,8 +21,8 @@ internal sealed class FlightFacts(FlightSession session, FlightRecord record, Pa
 
     internal FlightTelemetry Telemetry => session.Telemetry;
     internal CelestialBody Body => session.Vessel.Parent;
-    internal string HomeBody => home.Body;
-    internal bool IsHome => HasFlown && Telemetry.Mode == VesselMode.Landed && Telemetry.Condition != HullCondition.Destroyed && string.Equals(Body.Name, home.Body, StringComparison.OrdinalIgnoreCase);
+    internal string HomeBody => record.Place is null ? home.Body : "";
+    internal bool IsHome => HasFlown && Telemetry.Mode == VesselMode.Landed && Telemetry.Condition != HullCondition.Destroyed && string.Equals(Body.Name, HomeBody, StringComparison.OrdinalIgnoreCase);
     internal double AtmosphereTop => Body.AtmosphereTopRadius > Body.Radius ? Body.AtmosphereTopRadius - Body.Radius : 0;
     internal bool InOrbit => Telemetry.Mode != VesselMode.Landed && Telemetry.Orbit is { Eccentricity: < 1 } o && o.PeriapsisAltitude > Math.Max(AtmosphereTop, 0) && o.ApoapsisAltitude + Body.Radius < Body.SoiRadius;
     internal List<FlightSignal> Signals { get; } = [];
@@ -78,7 +78,7 @@ internal sealed class FlightFacts(FlightSession session, FlightRecord record, Pa
         Vec3d here = Geography.Direction(Telemetry.LatitudeDegrees, Telemetry.LongitudeDegrees);
         return Math.Atan2(Vec3d.Cross(here, direction).Length, Vec3d.Dot(here, direction)) * Body.Radius;
     }
-    internal double DistanceFromHome => string.Equals(Body.Name, home.Body, StringComparison.OrdinalIgnoreCase) ? SurfaceDistance(home.Latitude, home.Longitude) : double.MaxValue;
+    internal double DistanceFromHome => string.Equals(Body.Name, HomeBody, StringComparison.OrdinalIgnoreCase) ? SurfaceDistance(home.Latitude, home.Longitude) : double.MaxValue;
     internal double NearestCrater()
     { double best = double.MaxValue; foreach (var c in Body.Craters) best = Math.Min(best, ArcTo(c.BodyFixedDirection)); return best; }
 

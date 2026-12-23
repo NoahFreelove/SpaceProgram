@@ -72,6 +72,7 @@ public sealed partial class Campaign
         var campaign = new Campaign(new(database, state.RulesId), state);
         campaign.TakeOut();
         session = null;
+        if (state is { Flight.Place: { } place, Session: { } away } && !campaign.CanVisit(place)) campaign.PutAside(away);
         if (state.Flight is not null && state.Session is not null) { session = FlightSession.Load(database, state.Session); campaign.Attach(session); }
         return campaign;
     }

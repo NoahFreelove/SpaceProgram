@@ -14,7 +14,7 @@ namespace Game.Core.Campaigns;
 /// <param name="Active">Missions being worked on.</param>
 /// <param name="Flags">Story flags and their values; an unset flag equals <c>false</c>.</param>
 /// <param name="Facilities">Facilities that are running.</param>
-/// <param name="Visited">Bodies some craft of ours has reached.</param>
+/// <param name="Visited">Bodies some craft of ours has reached; one in another system with that system in front, as in <c>kitchen:Elevenses</c>.</param>
 /// <param name="Min">Lower bounds on named quantities (<see cref="Quantities"/>).</param>
 /// <param name="Max">Upper bounds, inclusive.</param>
 /// <param name="Body">Body the triggering flight is at.</param>
@@ -22,10 +22,11 @@ namespace Game.Core.Campaigns;
 /// <param name="Kind">For mission triggers: <c>story</c>, <c>program</c> or <c>contract</c>.</param>
 /// <param name="Aboard">Crew member on the triggering flight.</param>
 /// <param name="Crewed">Whether anybody is aboard.</param>
+/// <param name="Place">Id of the other system the flight takes place in. Without it something is about home, and is never said anywhere else.</param>
 public sealed record Condition(string[]? Missions = null, string[]? NotMissions = null, string[]? Active = null,
     Dictionary<string, JsonElement>? Flags = null, string[]? Tech = null, string[]? Visited = null,
     Dictionary<string, double>? Min = null, Dictionary<string, double>? Max = null,
-    string? Body = null, string? Subject = null, string? Aboard = null, bool? Crewed = null, MissionKind? Kind = null, string[]? Facilities = null)
+    string? Body = null, string? Subject = null, string? Aboard = null, bool? Crewed = null, MissionKind? Kind = null, string[]? Facilities = null, string? Place = null)
 {
     /// <summary>Names usable in <c>min</c> and <c>max</c> besides campaign statistics.</summary>
     public static readonly IReadOnlySet<string> Quantities = new HashSet<string>(StringComparer.Ordinal)
@@ -43,6 +44,7 @@ public sealed record Condition(string[]? Missions = null, string[]? NotMissions 
         if (Subject is not null && !string.Equals(Subject, context.Subject, StringComparison.OrdinalIgnoreCase)) return false;
         if (Body is not null && !string.Equals(Body, context.Body, StringComparison.OrdinalIgnoreCase)) return false;
         if (Kind is not null && Kind != context.Kind) return false;
+        if (Place is not null && Place != state.Flight?.Place) return false;
         if (Crewed is { } crewed && crewed != context.Crew.Count > 0) return false;
         if (Aboard is not null && !context.Crew.Contains(Aboard)) return false;
         if (Missions is not null && !Missions.All(state.Completed.ContainsKey)) return false;
