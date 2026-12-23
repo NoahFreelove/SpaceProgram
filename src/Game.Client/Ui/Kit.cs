@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Numerics;
 using Game.Client.Audio;
 using ImGuiNET;
@@ -323,6 +324,7 @@ internal sealed class Toasts
         _items.Add(toast); if (_items.Count > 8) _items.RemoveAt(0);
     }
     internal void Clear() => _items.Clear();
+    internal IEnumerable<string> Texts => _items.Select(t => t.Text);
 
     /// <summary>A stack from the top centre down. One that would cover the obstacle steps to the right of it; those without room wait their turn, and their time does not run.</summary>
     /// <param name="floor">Lowest the stack may reach.</param>
