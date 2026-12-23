@@ -16,7 +16,7 @@ namespace Game.Client.Visuals;
 internal sealed partial class WorldEventVisuals(GameServices services)
 {
     private EventChronicle _chronicle = new();
-    private Vec3d _eye, _sun; private double _gasClock, _last = double.NaN;
+    private Vec3d _eye, _sun; private double _lead, _gasClock, _last = double.NaN;
 
     /// <summary>A black hole of planetary mass is smaller than a pebble; it has no surface to draw.</summary>
     internal static bool IsDark(CelestialBody body) => body.Radius < 1;
@@ -32,9 +32,9 @@ internal sealed partial class WorldEventVisuals(GameServices services)
     /// <summary>Name of the moon a fragment came from, whose ground it still shows, or null.</summary>
     internal string? OriginOf(string fragment) { foreach (var b in _chronicle.Breakups) if (Array.IndexOf(b.Fragments, fragment) >= 0) return b.Moon; return null; }
 
-    internal void Draw(FlightSession session, FlightCamera camera, bool map = false)
+    internal void Draw(FlightSession session, FlightCamera camera, bool map = false, double alpha = 1)
     {
-        double now = session.Clock.CurrentSeconds; _eye = camera.Position; _sun = session.System.Root.AbsolutePosition(now);
+        double now = FlightView.TimeAt(session, alpha); _eye = camera.Position; _lead = FlightView.Lead(session, alpha); _sun = session.System.Root.AbsolutePosition(now);
         // The gas turns at its own pace but never faster than an eye can follow, whatever the warp.
         if (now > _last) _gasClock += Math.Min(now - _last, .12); _last = now;
         foreach (var body in _chronicle.Bodies) if (IsDark(body)) DrawHole(body, now, map);

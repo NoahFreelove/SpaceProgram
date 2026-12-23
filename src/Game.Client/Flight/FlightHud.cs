@@ -41,6 +41,8 @@ internal sealed partial class FlightHud(GameServices services)
     internal HudCommands? Commands { get; set; }
     /// <summary>The camera looking at the craft, for marks in the scene; null while the map is open.</summary>
     internal MapProjection? World { get; set; }
+    /// <summary>The moment that picture shows, as a fraction of a tick, so that marks sit on what they point at.</summary>
+    internal double Alpha { get; set; } = 1;
     /// <summary>Set while the map's burn editor is open; it shows the same numbers as the burn strip.</summary>
     internal bool Planning { get; set; }
     /// <summary>Room something else needs at the top centre; toasts move down by it.</summary>

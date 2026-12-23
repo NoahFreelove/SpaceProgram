@@ -89,9 +89,9 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
 
     // ---- frame ------------------------------------------------------------
 
-    internal void Draw(FlightSession session, FlightCamera camera)
+    internal void Draw(FlightSession session, FlightCamera camera, double alpha)
     {
-        double time = session.Clock.CurrentSeconds, dt = double.IsNaN(_time) ? 0 : time - _time; _time = time;
+        double now = session.Clock.CurrentSeconds, dt = double.IsNaN(_time) ? 0 : now - _time, time = FlightView.TimeAt(session, alpha); _time = now;
         foreach (var definition in session.World.LaunchSites.Each())
         {
             var body = session.System[definition.Body]; Vec3d up = definition.BodyFixedDirection; QuatD spin = body.Rotation?.OrientationAt(time) ?? QuatD.Identity;
@@ -100,7 +100,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
             // Coming in from orbit the site is prepared in the background; standing next to it there is nothing else to show.
             if (Ready(body, definition, distance < 20_000 || services.IsCapture && distance < DetailDistance * 4) is not { } site) continue;
             Fit(site, session, body, definition, at, time);
-            Update(site, session, at, spin, dt);
+            Update(site, session, at, time, dt);
             QuatD orientation = spin * site.Orientation; at = centre + spin.Rotate(site.Origin); var place = new WorldTransform(at, orientation, 1);
             float dark = 1 - EffectLight.Daylight(session, body, at - centre, time);
             // One shadow map covers every caster, so the campus only joins in when the view is too wide to see its texels.
@@ -145,9 +145,9 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
     }
 
     /// <summary>Clamps and arms let go as the engines light, and close again only for a new vehicle.</summary>
-    private static void Update(Site site, FlightSession session, in Vec3d at, in QuatD spin, double dt)
+    private static void Update(Site site, FlightSession session, in Vec3d at, double time, double dt)
     {
-        var vessel = session.Vessel; bool present = (vessel.AbsolutePosition(session.Clock.CurrentSeconds) - at).Length < 60, landed = vessel.Mode == VesselMode.Landed;
+        var vessel = session.Vessel; bool present = (vessel.AbsolutePosition(time) - at).Length < 60, landed = vessel.Mode == VesselMode.Landed;
         bool open = !present || !landed || session.Active.Engines.Count > 0; double rate = dt is < 0 or > 5 ? 10 : dt / 2.6;
         site.Release = Math.Clamp(site.Release + (open ? rate : -rate), 0, 1);
     }

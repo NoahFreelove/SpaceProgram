@@ -3710,3 +3710,17 @@ spin ⊗ tilt, with the tilt the smallest rotation from +Y to the axis. Longitud
 - ω, surface velocity, drag and contact never used the body-fixed pole and are unchanged.
 - Older saves: whatever is stored body-fixed (landed craft, craters, sites) stays on the same piece of ground and moves with
   it. Only a craft in flight low over a tilted world finds other ground below it than when it was saved.
+
+## §85 — A picture shows one moment between two ticks (2026-12-22)
+
+The client drew the craft, the bodies and the camera at the last tick, but its particles at `(alpha - 1)·dt` before it. In
+low orbit that put the sparks of a separation up to 45 m beside the craft, in another place each frame, and everything
+else moved in steps of 20 ms whatever the screen could show. All drawing now takes one time, `FlightView.TimeAt`.
+
+- On rails and landed the state is analytic and is evaluated at that time. In PHYSICS it is `x + v·lead` and a turn by
+  `ω·lead`. At the start of a tick that misses the end of the last one by `a·dt²/2`: 6 mm at 3 g and 1x.
+- `Vessel.InterpolatedPhysicsPosition` is not used: a vessel that has just been made (staging, undocking) has no previous
+  position yet, and would stand still for one tick at orbital speed.
+- The lead is zero while paused, above 4x warp, during an n-body window (whose places between ticks need an integration
+  each), on the map and while an event is watched. The picture is then that of the tick, for everything in it.
+- Presentation only: nothing here is read by the simulation, and captures (alpha 1) are unchanged.
