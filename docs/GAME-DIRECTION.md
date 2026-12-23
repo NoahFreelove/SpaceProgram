@@ -81,8 +81,11 @@ What Noah said after the first flight by hand (2026-12-22, to 65 km): the interf
 things that matter, such as the handles of a planned burn on the map, were hidden behind others. The cockpit was rebuilt after that
 (see *What is on the screen* below). Nobody has flown with the new one yet, and only a person can say whether it is calm enough.
 
-Next: real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)), and a test on Intel graphics with Noah
-at the machine.
+Next: real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)). Since 2026-12-23 the plan is an interpreter
+of our own for a subset of Lua, in safe C#, in place of WebAssembly: authors write text and need no compiler, and we ship no native engine
+that somebody has to patch within days. Players decide which mods run: new and changed ones wait until they are switched on, and saves know their mods.
+
+And a test on Intel graphics with Noah at the machine.
 
 What matters most besides: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
 Intel and AMD graphics.

@@ -133,7 +133,13 @@ internal static class TerrainTile
 
     // ---- repeating detail textures --------------------------------------
 
-    internal const int DetailOctaves = 12;
+    /// <summary>Metres after which <see cref="PatternOrigin"/> starts over. Mirrored in ground.glsl.</summary>
+    internal const double PatternNear = 4096, PatternFar = 4096 * 1024;
+    /// <summary>Position of a tile's origin within a cube of this many metres, so that it stays exact to a fraction of a
+    /// millimetre on the GPU. Every ground pattern fits into the cube a whole number of times.</summary>
+    internal static Vector3 PatternOrigin(in Vec3d origin, double metres) => CameraRelative.ToRenderDirection(new(origin.X - Math.Floor(origin.X / metres) * metres, origin.Y - Math.Floor(origin.Y / metres) * metres, origin.Z - Math.Floor(origin.Z / metres) * metres));
+
+    internal const int DetailOctaves = 5;
     internal const double DetailBase = 7, DetailRatio = 3.1;
     internal static readonly Vec3d[][] Turns =
     [
@@ -141,8 +147,7 @@ internal static class TerrainTile
         [new(.6, 0, .8), new(.64, .6, -.48), new(-.48, .8, .36)],
         [new(.8, -.36, .48), new(.6, .48, -.64), new(0, .8, .6)],
     ];
-    /// <summary>Position of a tile's origin inside each repeating detail texture, reduced in double precision so
-    /// that centimetre detail stays put on a planet hundreds of kilometres across. Mirrors planet.frag.</summary>
+    /// <summary>The same for the octaves of the sea's waves, which are cut from a volume of noise. Mirrors planet.frag.</summary>
     internal static void DetailOrigins(in Vec3d origin, Span<Vector4> result)
     {
         for (int k = 0; k < DetailOctaves; k++)

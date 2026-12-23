@@ -52,6 +52,12 @@ public sealed record ActiveMission(string Id, double AcceptedAt, double? Deadlin
     public bool Fulfilled { get; set; }
 }
 
+/// <summary>Work that nobody can do at the moment, because the mod it is from is not in use. It waits as it is until the mod comes back.</summary>
+/// <param name="Since">When it was put away. The time until then does not count against it.</param>
+/// <param name="Mission">Set when it was under way.</param>
+/// <param name="Offer">Set when it is a contract.</param>
+public sealed record Shelved(double Since, ActiveMission? Mission, ContractOffer? Offer);
+
 public sealed record CompletedMission(double TimeSeconds, string Title, Reward Paid, int BonusesMet, int Times, string? Choice = null);
 
 /// <summary>A measurement held aboard until it is radioed or carried home.</summary>
@@ -155,6 +161,7 @@ public sealed record CampaignState
     public SortedSet<string> Opened { get; init; } = new(StringComparer.Ordinal);
     public SortedSet<string> Closed { get; init; } = new(StringComparer.Ordinal);
     public SortedDictionary<string, ContractOffer> Contracts { get; init; } = new(StringComparer.Ordinal);
+    public SortedDictionary<string, Shelved> Shelf { get; init; } = new(StringComparer.Ordinal);
     public int ContractsDealt { get; set; }
     public SortedDictionary<string, CrewMember> Crew { get; init; } = new(StringComparer.Ordinal);
     /// <summary>Science already credited per subject.</summary>

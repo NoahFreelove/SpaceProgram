@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Builds a self-contained Linux release: no .NET installation needed to play.
 #   tools/package_linux.sh [output directory] [runtime id]
+# Beside the archive it writes the SHA-256 of it; `sha256sum -c` checks one against the other.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 out="$(realpath -m "${1:-$root/artifacts}")"
@@ -72,3 +73,6 @@ cp "$root/packaging/linux/spaceprogram.desktop" "$stage/"
 
 tar -C "$out" --sort=name --owner=0 --group=0 --numeric-owner -czf "$out/$name.tar.gz" "$name"
 echo "$out/$name.tar.gz ($(du -h "$out/$name.tar.gz" | cut -f1))"
+# To be published beside the download, so that whoever fetched it can tell that it is the one that was made here.
+(cd "$out" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+echo "SHA-256 $(cut -d' ' -f1 "$out/$name.tar.gz.sha256"), also in $out/$name.tar.gz.sha256"

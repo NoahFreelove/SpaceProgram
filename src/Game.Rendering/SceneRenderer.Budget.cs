@@ -35,7 +35,7 @@ public sealed partial class SceneRenderer
     // Upper bound of one piece, in texture reads. An integrated GPU manages a few thousand million per second.
     private const long BriskReads = 256_000_000, CarefulReads = 8_000_000;
     // Hashes computed for one cell of the textures made at start-up, taken to cost as much as a read each.
-    private const int NoiseWork = 1200, WeatherWork = 250, GalaxyWork = 350;
+    private const int NoiseWork = 1200, PatternWork = 800, WeatherWork = 250, GalaxyWork = 350;
     private const int MostTrianglesAtOnce = 64_000, GroundBands = 4;
 
     /// <summary>Whether work is cut into small pieces, as integrated GPUs need.</summary>

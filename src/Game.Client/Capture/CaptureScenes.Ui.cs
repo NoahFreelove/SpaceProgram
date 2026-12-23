@@ -53,14 +53,7 @@ internal static partial class CaptureScenes
         }));
         yield return new("menu", s => new MainMenuScreen(s, SampleSaves(s), SampleCareers(s)));
         yield return new("load", s => Over(s, (_, saves) => new SavesOverlay(saves)));
-        yield return new("mods", s => Over(s, (_, _) => new ModsOverlay(s)));
-        // The last mod already off, the first about to be.
-        yield return new("mods-off", s => Over(s, (_, _) =>
-        {
-            var mods = s.Content.Packs.Skip(1).Select(p => p.Manifest.Id).ToArray(); if (mods.Length == 0) return new ModsOverlay(s);
-            foreach (string id in new[] { mods[0], mods[^1] }) s.Settings.Use(id, false);
-            return new ModsOverlay(s, PlayableContent.Load([System.IO.Path.GetDirectoryName(s.Content.Packs[^1].Directory)!], GameRules.Create(), [mods[^1]]));
-        }));
+        foreach (var scene in ModScenes()) yield return scene;
         yield return new("mods-left-out", s => Over(s, (_, _) => new LeftOutOverlay(s, true)));
         // What a player sees after something has gone wrong; --drill makes it happen for real.
         yield return new("trouble", s => new TroubleScreen(s,

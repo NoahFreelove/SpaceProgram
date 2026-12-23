@@ -48,6 +48,7 @@ public static class CoreRules
             .Add<TextDefinition>("texts").Add<DialogueDefinition>("dialogue", CheckDialogue)
             .Add<CampaignRules>("campaign", CheckCampaign, FitCampaign)
             .Add<MissionJson>("missions", CheckMission, (content, m) => FitMission(CareerOf(content), content, m))
+            .Decor("bodies", "hints", "crafts")
             .Keep("systems", HomeSystem).Keep("campaign", CareerRules).Keep("missions", "first-hop")
             .Keep("parts", "command-S", "tank-S", "gear-S", "starter-S", "decoupler-S", "adapter-S-M", "tank-M", "heavy-M");
     }

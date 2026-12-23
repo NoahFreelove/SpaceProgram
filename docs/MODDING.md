@@ -20,8 +20,8 @@ mkdir -p ~/.local/share/SpaceProgram/mods
 cp -r examples/mods/tea-trolley ~/.local/share/SpaceProgram/mods/
 ```
 
-Start the game. The main menu says "1 mod" and the Mods screen lists it. In a career, research
-Catering and there is an urn in the hangar.
+Start the game and open **Mods**. The Tea Trolley is there, and off, as every new mod is. Switch it on and
+start the game again. In a career, research Catering and there is an urn in the hangar.
 
 Two complete mods to copy from:
 
@@ -35,9 +35,11 @@ Two complete mods to copy from:
 ### Where they live
 
 Mods go in `$XDG_DATA_HOME/SpaceProgram/mods`, which is `~/.local/share/SpaceProgram/mods` unless
-you have changed it. Each folder there with a `pack.json` is one mod. While working on a mod, keep
+you have changed it. Each folder there with a `pack.json` is one mod, and so is each `.zip` (see
+[Sharing a mod](#sharing-a-mod)). While working on a mod, keep
 it wherever you like and start the game with `--mods <dir>`, where `<dir>` is the folder that
-*contains* your mod's folder. The option may be given more than once.
+*contains* your mod's folder. The option may be given more than once. Mods named this way are on without
+being asked about.
 
 ```
 my-mod/
@@ -69,7 +71,7 @@ in degrees, and anything with `days` in its name, which counts Terra days of six
 ```
 
 `id`, `name` and `version` are required. `core` is the base game's id and nobody else's, and of two mods with
-the same id only the first folder in the alphabet is used. `dependencies` must be installed and switched on,
+the same id only the first folder or file in the alphabet is used. `dependencies` must be installed and switched on,
 or this mod is not loaded.
 `loadAfter` only matters if that mod happens to be there. `format` is 1 and may be left out.
 
@@ -122,12 +124,60 @@ Some things the game cannot start without: `systems/sol`, `campaign/meridian`, `
 parts `command-S`, `tank-S`, `gear-S`, `starter-S`, `decoupler-S`, `adapter-S-M`, `tank-M` and `heavy-M`. You
 may patch or replace them, but not remove them, and a change that leaves one of them unusable is undone.
 
-### Switching mods off
+When two mods in use change the same entry, or bring the same asset, the Mods screen says so under both of them, with the
+names of the things and which mod wins. That is information and not an error: with `$patch` they often get along.
 
-The Mods screen has a switch for each mod. It is kept in the settings and takes effect the next time the game
-starts, because everything is loaded once, at the beginning. `--no-mods` leaves every mod out for one run.
+### Switching mods on and off
+
+The Mods screen has a switch for each mod, and says what is in it. That is worked out from the files, not from what
+the mod says about itself. What you switch takes effect the next time the game starts, because everything is loaded
+once, at the beginning.
+
+- **A new mod is off** until the player switches it on. The main menu mentions it once.
+- **A mod that has changed** since it was switched on is off again. The screen says "Changed since you switched it on" and has
+  one button to accept it as it is now. That is what a player sees after putting a newer version in the place of the old one.
+- **A mod you are writing** changes all the time. Switch on "I am working on this one" beside it, and the game stops
+  asking. The mark belongs to that folder: a copy somewhere else is asked about as usual, and a `.zip` has no such mark.
+
+`--no-mods` leaves every mod out for one run.
 When the game was started with mods and never got as far as the main menu, the next start leaves them out by
 itself, says so, and offers the switches. The start after that tries them again.
+
+### Sharing a mod
+
+Pack the mod's folder as an ordinary `.zip`. The player puts that file into the mods folder as it is. It does not matter whether
+`pack.json` is at the top of the archive or inside one folder. One archive holds one mod.
+
+```sh
+cd examples/mods && zip -r tea-trolley.zip tea-trolley
+SpaceProgram --check-content tea-trolley.zip
+```
+
+The game reads the files straight out of the archive and never unpacks it to disk. It refuses an archive as a whole when a
+name in it leads somewhere else (`..`, a path from the root, a drive letter, control characters), when two files have the same name (large
+and small letters count as the same), when it is locked with a password or cut into parts, or when it is damaged. Links in it are ignored. The Mods screen
+names the file and says why.
+
+`--check-content` also prints the mod's **fingerprint**: a SHA-256 over the names and contents of its files. It is the same for
+the folder and for the `.zip`, on every computer, whatever the folder is called and whenever it was copied. This is what
+the game compares to see that a mod has changed. Put it beside your download if you like, so that people can tell that they have
+the mod you made.
+
+### Mods and saves
+
+Flights, craft and careers remember which mods they were made with: id, version and fingerprint. When one of them is
+missing, off or different, the game says which and asks whether to go on or to go back.
+
+- **Going on without a mod** works as long as nothing essential is from it. A flight in a solar system that your mod adds
+  cannot go on without it, and the player is told so. Craft that are flying keep the parts they were built with.
+- **What belongs to a missing mod is kept.** Its missions and contracts are put aside and come back with it. The time in between does not
+  count against their deadlines, except where a mission hangs on a date of the world. Parts stay in the drawing of a craft.
+- **A mod may change a career for good.** Before one does so for the first time, the game keeps a copy of the career. It is
+  among the earlier saves, as "Before The Tea Trolley", and is never cleared away.
+- A mod with nothing but sounds, music, hints, credits, ready-made craft or the looks of planets changes nothing that is saved. Nobody is asked
+  about it and no copy is made.
+
+If you rename an id between two versions, saves that use the old one treat it as missing. So keep ids.
 
 ### When something is wrong
 
@@ -158,7 +208,7 @@ Fonts are the one thing a mod cannot bring: the library that reads them trusts w
 
 What the game reports at the start is whatever it had to leave out. To also find what is merely
 pointless (a line for a flag nobody sets, a tech node that unlocks no part, a picture nothing uses), run
-the full check. It loads every mod in the folder you name (or one mod, or your own mods folder if you
+the full check. It loads every mod in the folder you name (or one mod, as a folder or a `.zip`, or your own mods folder if you
 name none), makes every sound, prints what it finds file by file, and exits with 1 if there was anything:
 
 ```sh
@@ -174,6 +224,7 @@ before you start:
 | What | At most |
 | --- | --- |
 | One mod | 5,000 files and folders, 8 folders deep, 4,000 entries |
+| A `.zip` | 288 MiB; a file larger than 1 MiB may be packed 200 times smaller, and no more |
 | JSON | 1 MiB a file, 16 MiB a mod, 50,000 values in one entry |
 | Assets | 32 MiB a file, 256 MiB a mod |
 | Lists and texts | 10,000 items, 20,000 characters |
@@ -761,11 +812,15 @@ How a body looks. The `id` is the body's name in lower case. Colours are linear 
 | `lowColor`, `midColor`, `highColor`, `cliffColor` | Ground by height and steepness |
 | `poleColor`, `poleLatitude` | Ice beyond this latitude |
 | `ocean` | `shallowColor`, `deepColor`, `levelMeters`, `roughness` |
-| `atmosphere` | `rayleigh` (scattering per metre for R, G, B), `mie`, `mieColor`, `mieAnisotropy`, `absorption`, `heightMeters`, `scaleHeightMeters`, `mieScaleHeightMeters` |
+| `atmosphere` | `rayleigh` (scattering per metre for R, G, B), `mie`, `mieColor`, `mieAnisotropy`, `absorption`, `heightMeters`, `scaleHeightMeters`, `mieScaleHeightMeters`; `evenness` (0 to 1: share of the light in haze that goes to every side, for a dusty sky that is bright all round), `aureole` (a blue glow around the sun), `groundHaze`, `sunsetDepth` |
 | `clouds` | `coverage`, `altitudeMeters`, `color`, `windSpeed` |
 | `rings` | `innerRadius`, `outerRadius` in radii of the body, `color`, `opacity` |
 | `glow`, `cityLights` | Light of its own |
 | `craters`, `fractures`, `relief` | Fine detail added by shading |
+| `plainColor`, `sandColor`, `crackColor`, `volcanoColor`, `strata` | Colour of flooded plains, dunes, fractures and volcanoes; contrast of the layers in cliffs |
+| `ground` | What lies underfoot: up to four patterns, see below |
+| `boulders`, `stones` | How many loose stones there are, 0 to 10 with 1 usual, and what they are like, see below |
+| `gloss` | 0 to 1: sheen of ice, glass or wet sand |
 | `bands`, `storms` | Gas giants |
 
 ```json
@@ -773,7 +828,36 @@ How a body looks. The `id` is the body's name in lower case. Colours are linear 
 { "id": "penny", "lowColor": [0.1, 0.13, 0.05], "midColor": [0.26, 0.24, 0.14], "poleLatitude": 70, "clouds": { "coverage": 0.3, "altitudeMeters": 4000 } }
 ```
 
-Bodies and air here are only for the eye. What a craft feels comes from `systems`.
+`stones` has a `shape` (`blocks`, `cobbles`, `slabs`, `shards` or `clinker`), `largest` (width of the
+largest in metres), `clusters` (0 evenly spread, 1 in swarms with bare ground between), `dust` (0 to
+1, how much of the ground's colour lies on them) and `color`; without one they have the colour of the
+cliffs.
+
+Each entry of `ground` is one relief, drawn by shading, and later entries lie over earlier ones:
+
+| Property | Meaning |
+| --- | --- |
+| `pattern` | `ripples`, `cracks`, `plates` (ice that broke and froze again), `ropes` (wrinkled lava), `slabs`, `pebbles` |
+| `size` | Metres from one ripple, plate or stone to the next |
+| `strength` | How steep it is; 1 suits the pattern |
+| `on` | `everywhere`, `sand`, `plains`, `cracks`, `volcanoes`, `slopes`, `flats`, `open` (neither sand nor cliff), `ice` |
+| `echoes` | How often it returns, four times larger each time, when seen from farther away |
+| `bare` | 0 to 1: share of that ground left without it, in patches some tens of metres wide |
+| `tone` | How much brighter its high parts are |
+| `color`, `cover` | Paint for its grooves, crests, single stones or gaps, and how well that covers |
+| `glow` | How much of the body's `glow` shines out of its seams, near molten rock |
+
+```json
+// planets/crumpet.json
+{ "id": "crumpet", "midColor": [0.4, 0.3, 0.18], "boulders": 0.8, "gloss": 0.2,
+  "stones": { "shape": "cobbles", "largest": 2, "clusters": 0.9, "dust": 0.6 },
+  "ground": [
+    { "pattern": "pebbles", "size": 0.3, "on": "open", "bare": 0.4, "tone": 0.2 },
+    { "pattern": "ripples", "size": 0.8, "on": "sand", "echoes": 3 } ] }
+```
+
+Bodies and air here are only for the eye. What a craft feels comes from `systems`. That includes
+`ground` and `stones`: a craft stands on the terrain itself, and goes through a boulder.
 
 ### `bodies`
 

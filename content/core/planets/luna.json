@@ -5,6 +5,7 @@
   "highColor": [0.196, 0.193, 0.189],
   "cliffColor": [0.11, 0.107, 0.10],
   "craters": 1,
-  "plainColor": [0.052, 0.053, 0.058],
-  "boulders": 0.8
+  "plainColor": [0.056, 0.055, 0.056],
+  "boulders": 1.1,
+  "stones": { "shape": "blocks", "largest": 9, "clusters": 0.85, "dust": 0.3, "color": [0.142, 0.139, 0.133] }
 }

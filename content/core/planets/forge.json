@@ -10,6 +10,11 @@
   "relief": 1.3,
   "plainColor": [0.045, 0.036, 0.032],
   "volcanoColor": [0.075, 0.055, 0.045],
-  "strata": 0.8,
-  "boulders": 0.4
+  "strata": 0.35,
+  "boulders": 1.1,
+  "stones": { "shape": "clinker", "largest": 4, "clusters": 0.8, "dust": 0.15, "color": [0.055, 0.045, 0.04] },
+  "ground": [
+    { "pattern": "ropes", "size": 1.1, "strength": 1, "on": "open", "bare": 0.35, "tone": 0.4, "echoes": 3, "glow": 1 },
+    { "pattern": "slabs", "size": 1.8, "strength": 0.7, "on": "slopes", "tone": 0.3, "echoes": 1 }
+  ]
 }

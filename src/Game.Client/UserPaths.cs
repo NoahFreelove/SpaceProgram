@@ -13,6 +13,8 @@ internal static class UserPaths
     internal static string Data => Path.Combine(Base("XDG_DATA_HOME", Environment.SpecialFolder.LocalApplicationData), Folder);
     internal static string Config => Path.Combine(Base("XDG_CONFIG_HOME", Environment.SpecialFolder.ApplicationData), Folder);
     internal static string Mods => Path.Combine(Data, "mods");
+    /// <summary>What the player decided about each of them. Not a preference: throwing the settings away must not switch anything on.</summary>
+    internal static string ModChoices => Path.Combine(Data, "mods.json");
     internal static string Saves => Path.Combine(Data, "saves");
     internal static string Careers => Path.Combine(Data, "careers");
     internal static string Crafts => Path.Combine(Data, "crafts");

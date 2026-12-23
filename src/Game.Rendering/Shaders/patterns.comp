@@ -1,0 +1,115 @@
+#include "common.glsl"
+// Draws the repeating ground patterns once at start-up: one layer each, in the order of GroundPattern.
+// rg = slope of the ground, b = height, a = what the pattern paints (grooves, crests, the tone of a stone).
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(rgba8, binding = 0) writeonly uniform image2DArray uTarget;
+uniform ivec3 uFirstCell;
+
+const float STEEP = 1.5;   // slope that fills the colour range; mirrored in ground.glsl
+
+// Cells reach a few places below zero, where % is undefined.
+vec3 cell(ivec2 p, int period, int salt) { return hash3(ivec3((p + period * 8) % period, salt)); }
+vec2 way(vec3 h) { float a = h.x * 2.0 * PI; return vec2(cos(a), sin(a)); }
+// All of these repeat after one unit and hold `period` cells in it.
+float noise(vec2 p, int period, int salt) {
+    p *= float(period); ivec2 i = ivec2(floor(p)); vec2 f = fract(p), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float a = dot(way(cell(i, period, salt)), f), b = dot(way(cell(i + ivec2(1, 0), period, salt)), f - vec2(1, 0)), c = dot(way(cell(i + ivec2(0, 1), period, salt)), f - vec2(0, 1)), d = dot(way(cell(i + ivec2(1, 1), period, salt)), f - vec2(1, 1));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y) * 1.5;
+}
+vec2 warp(vec2 p, int period, int salt) { return vec2(noise(p, period, salt), noise(p, period, salt + 1)); }
+
+// Nearest cell of an uneven grid, and how far it is to the edge between that cell and the next, in cells.
+struct Plate { ivec2 id; vec2 toCentre; float edge, second; vec3 luck; };
+Plate plates(vec2 p, int period, int salt, float uneven) {
+    p *= float(period); ivec2 i = ivec2(floor(p)); vec2 f = fract(p); Plate best = Plate(i, vec2(0.0), 9.0, 9.0, vec3(0.0)); float nearest = 9.0; ivec2 home = ivec2(0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        ivec2 o = ivec2(x, y); vec2 to = vec2(o) + mix(vec2(0.5), cell(i + o, period, salt).xy, uneven) - f; float d = dot(to, to);
+        if (d < nearest) { nearest = d; best.toCentre = to; home = o; }
+    }
+    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        ivec2 o = home + ivec2(x, y); if (o == home) continue; vec2 to = vec2(o) + mix(vec2(0.5), cell(i + o, period, salt).xy, uneven) - f, apart = to - best.toCentre;
+        float d = dot(0.5 * (best.toCentre + to), normalize(apart)); if (d < best.edge) { best.second = best.edge; best.edge = d; } else best.second = min(best.second, d);
+    }
+    best.id = i + home; best.luck = cell(best.id, period, salt + 5); return best;
+}
+
+// Stones that lie on the ground: every cell may hold one. Returns height in cells and the stone's tone.
+vec2 stones(vec2 p, int period, int salt, float share, float smallest, float largest) {
+    p *= float(period); ivec2 i = ivec2(floor(p)); vec2 f = fract(p), best = vec2(0.0, 0.5);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+        ivec2 o = ivec2(x, y); vec3 h = cell(i + o, period, salt), g = cell(i + o, period, salt + 1); if (g.z > share) continue;
+        vec2 to = f - vec2(o) - 0.22 - 0.56 * h.xy; float a = g.x * PI, r = mix(smallest, largest, h.z * h.z); to = vec2(to.x * cos(a) + to.y * sin(a), to.y * cos(a) - to.x * sin(a)); to.y *= 1.0 + 0.5 * g.y;
+        float d = length(to) / r + 0.10 * sin(atan(to.y, to.x) * 3.0 + g.x * 40.0), tall = sqrt(max(0.0, 1.0 - d * d)) * r; if (tall > best.x) best = vec2(tall, fract(g.y * 7.0 + h.x));
+    }
+    return best;
+}
+
+// Each returns height, in units of the pattern's side, and what it paints.
+vec2 soil(vec2 p) {
+    // Grit first: everything as large as a stride is left to the terrain itself.
+    float h = 0.0; float rough = 0.75 + 0.8 * noise(p, 5, 11); h += noise(p, 13, 1) * 0.0012; h += (noise(p, 29, 2) * 0.0013 + noise(p, 59, 3) * 0.0012) * rough; h += (noise(p, 97, 4) * 0.0010 + noise(p, 128, 5) * 0.0010) * (0.6 + 0.6 * rough);
+    h += stones(p, 26, 21, 0.45, 0.06, 0.24).x * 0.016; h += stones(p, 58, 23, 0.55, 0.08, 0.32).x * 0.0085; h += stones(p, 101, 25, 0.5, 0.15, 0.40).x * 0.0045;
+    float blotch = noise(p + warp(p, 5, 31) * 0.05, 6, 6) + 0.6 * noise(p, 14, 7) + 0.4 * noise(p, 33, 8); return vec2(h, 0.5 + 0.62 * blotch);
+}
+vec2 craters(vec2 p) {
+    float h = noise(p, 22, 41) * 0.0012, bright = 0.0;
+    for (int layer = 0; layer < 5; layer++) {
+        int period = 3 << layer; vec2 q = p * float(period); ivec2 i = ivec2(floor(q)); vec2 f = fract(q);
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+            ivec2 o = ivec2(x, y); vec3 a = cell(i + o, period, 50 + layer), b = cell(i + o, period, 60 + layer); if (b.z < 0.30) continue;
+            float r = mix(0.08, 0.40, b.x * b.x * b.x), fresh = mix(0.15, 1.0, b.y * b.y); vec2 to = f - vec2(o) - a.xy; float d = length(to) / r; d += 0.045 * sin(atan(to.y, to.x) * 5.0 + a.z * 20.0) * fresh; if (d > 2.6) continue;
+            float bowl = d < 1.0 ? mix(-0.30, 0.075, smoothstep(0.05, 1.02, d)) : 0.075 * exp(-(d - 1.0) * 3.2) * smoothstep(2.6, 1.7, d);
+            h += bowl * r / float(period) * fresh; bright = max(bright, smoothstep(0.70, 1.0, b.y) * (d < 1.0 ? smoothstep(0.35, 0.95, d) : exp(-(d - 1.0) * 2.4)));
+        }
+    }
+    return vec2(h, bright);
+}
+// Wind ripples: long crests that wander, join and end, gentle on one side and steep on the other.
+vec2 ripples(vec2 p) {
+    float bend = noise(p, 2, 71) * 0.9 + noise(p, 6, 72) * 0.42 + noise(p, 15, 73) * 0.16, x = p.x * 20.0 + bend * 1.7, tooth = fract(x), crest = tooth < 0.68 ? smoothstep(0.0, 0.68, tooth) : 1.0 - smoothstep(0.68, 1.0, tooth);
+    float strong = clamp(0.70 + 0.9 * noise(p, 6, 74) + 0.5 * noise(p, 13, 75), 0.10, 1.0); float grit = noise(p, 90, 76) * 0.0011 + noise(p, 128, 77) * 0.0009;
+    return vec2(crest * strong * 0.0074 + grit, crest * strong);
+}
+// Ground that shrank as it cooled or dried: thin cracks around plates, thinner ones across some of them.
+vec2 cracks(vec2 p) {
+    vec2 q = p + warp(p, 11, 81) * 0.012 + warp(p, 29, 83) * 0.0045; Plate big = plates(q, 7, 85, 0.9), small = plates(q + 0.013, 19, 87, 0.95); float broken = smoothstep(0.45, 0.62, big.luck.y);
+    float wide = 0.030 + 0.045 * big.luck.x, groove = 1.0 - smoothstep(wide * 0.35, wide, big.edge), thin = (1.0 - smoothstep(0.025, 0.075, small.edge)) * broken, lip = smoothstep(0.26, 0.03, big.edge) * 0.0032;
+    float h = lip * (0.4 + big.luck.z) - groove * 0.0075 - thin * 0.0022 + noise(p, 24, 88) * 0.0016 + noise(p, 57, 89) * 0.0015 + noise(p, 120, 90) * 0.0009;
+    return vec2(h, max(groove, thin * 0.6));
+}
+// Floating ice that broke and froze again: plates that stand at different heights, with ridges pushed up where they met.
+vec2 plateaus(vec2 p) {
+    vec2 q = p + warp(p, 6, 101) * 0.030 + warp(p, 23, 103) * 0.0060; Plate a = plates(q, 5, 105, 0.85), b = plates(q + 0.37, 12, 107, 0.95); vec2 lean = (a.luck.xy - 0.5) * 0.028;
+    float step_ = smoothstep(0.0, 0.05, a.edge), ridge = exp(-pow((a.edge - 0.055) / 0.030, 2.0)) * smoothstep(0.35, 0.75, a.luck.z), groove = 1.0 - smoothstep(0.012, 0.032, a.edge), hair = (1.0 - smoothstep(0.010, 0.040, b.edge)) * step(0.45, b.luck.x);
+    float h = step_ * (a.luck.x * 0.0060 + dot(lean, a.toCentre) * 0.20) + ridge * 0.0060 - groove * 0.0040 - hair * 0.0012 + noise(p, 13, 108) * 0.0020 + noise(p, 48, 109) * 0.0007;
+    return vec2(h, max(groove, hair * 0.55));
+}
+// Lava that wrinkled while it flowed: toes with a crust in arcs, each toe over the last.
+vec2 ropes(vec2 p) {
+    vec2 q = p + warp(p, 5, 121) * 0.045 + warp(p, 12, 123) * 0.012; Plate toe = plates(q, 5, 125, 0.95); float turn = (toe.luck.x - 0.5) * 2.2; vec2 flow = vec2(cos(turn), sin(turn)), at = -toe.toCentre;
+    float along = dot(at, flow), side = at.x * flow.y - at.y * flow.x, arc = along * 7.5 - side * side * 9.0 + noise(p, 9, 127) * 1.1 + noise(p, 21, 128) * 0.35, wrinkle = abs(sin(arc * PI)), rope = sqrt(wrinkle) * smoothstep(0.02, 0.22, toe.edge) * smoothstep(-0.9, 0.25, along);
+    float dome = smoothstep(0.0, 0.42, toe.edge), seam = 1.0 - smoothstep(0.015, 0.075, toe.edge);
+    return vec2(dome * 0.013 - 0.008 + rope * 0.0062 + toe.luck.y * 0.006 * smoothstep(0.0, 0.06, toe.edge) + noise(p, 70, 129) * 0.0010 + noise(p, 126, 130) * 0.0007, seam);
+}
+// Flat broken rock: slabs that tilt, with rubble in the gaps and where one is missing.
+vec2 slabs(vec2 p) {
+    vec2 q = p + warp(p, 9, 141) * 0.016 + warp(p, 37, 151) * 0.0045; Plate a = plates(q, 6, 143, 0.95), b = plates(q + 0.21, 15, 145, 0.95); bool split = a.luck.z > 0.62; float edge = split ? min(a.edge, b.edge * 0.4) : a.edge; vec3 luck = split ? b.luck : a.luck; vec2 at = split ? b.toCentre * 0.4 : a.toCentre;
+    float gap = max(1.0 - smoothstep(0.015, 0.060, edge), step(luck.y, 0.30)), slab = 0.0045 + luck.x * 0.0075 + dot(luck.yz - 0.5, at) * 0.024, rubble = stones(p, 44, 147, 0.7, 0.12, 0.40).x * 0.016;
+    return vec2(mix(slab, rubble, gap) + noise(p, 31, 148) * 0.0010 + noise(p, 90, 149) * 0.0008, mix(0.22 * luck.z, 1.0 - min(0.6, rubble * 90.0), gap));
+}
+// Close-lying rounded stones of several sizes, as a river leaves them.
+vec2 pebbles(vec2 p) {
+    vec2 a = stones(p, 16, 161, 0.42, 0.22, 0.46), b = stones(p + 0.31, 34, 163, 0.62, 0.20, 0.46), c = stones(p + 0.57, 66, 165, 0.75, 0.2, 0.46); float ha = a.x / 16.0, hb = b.x / 34.0, hc = c.x / 66.0;
+    vec2 top = ha >= max(hb, hc) ? vec2(ha, a.y) : hb >= hc ? vec2(hb, b.y) : vec2(hc, c.y); return vec2(top.x * 0.72 + noise(p, 25, 167) * 0.0012, top.x > 0.0008 ? 0.12 + 0.88 * top.y : 0.0);
+}
+
+vec2 field(vec2 p, int layer) {
+    p = fract(p);
+    switch (layer) { case 0: return soil(p); case 1: return craters(p); case 2: return ripples(p); case 3: return cracks(p); case 4: return plateaus(p); case 5: return ropes(p); case 6: return slabs(p); default: return pebbles(p); }
+}
+
+void main() {
+    ivec3 at = ivec3(gl_GlobalInvocationID) + uFirstCell; float e = 0.75 / float(imageSize(uTarget).x); vec2 p = (vec2(at.xy) + 0.5) / vec2(imageSize(uTarget).xy);
+    vec2 h = field(p, at.z), slope = vec2(field(p + vec2(e, 0.0), at.z).x - field(p - vec2(e, 0.0), at.z).x, field(p + vec2(0.0, e), at.z).x - field(p - vec2(0.0, e), at.z).x) / (2.0 * e);
+    imageStore(uTarget, at, vec4(slope / STEEP * 0.5 + 0.5, saturate(0.5 + h.x * 22.0), saturate(h.y)));
+}
