@@ -4,6 +4,7 @@ using System.Linq;
 using Engine.Core;
 using Engine.Sim;
 using Game.Core.Content;
+using Game.Core.Scripts;
 using Game.Core.Vehicles;
 
 namespace Game.Core.Flight;
@@ -115,18 +116,18 @@ public sealed partial class FlightSession
         FlightCraft? about = null; foreach (var c in _crafts) if (c.VesselName == subject) { about = c; break; }
         double time = Clock.CurrentSeconds; var e = new FlightEvent(kind, time, subject, message, magnitude, about?.Vessel.ParentRelativeState(time).Position ?? position, data);
         History.On(e, MissionSeconds, Telemetry, about == Active, about?.Vessel.Mode == VesselMode.Landed, _packedChutes);
-        EventRaised?.Invoke(e);
+        _computer?.Hear(e, about is not null && about != Active); EventRaised?.Invoke(e);
     }
-    private void Refuse(string why) => Raise(FlightEventKind.Message, Active.VesselName, why);
+    private void Refuse(string why) { if (_isAsked) _refusal = char.ToLowerInvariant(why[0]) + why[1..]; else Raise(FlightEventKind.Message, Active.VesselName, why); }
 
     /// <summary>Advances the world by one fixed step (or <see cref="RequestedWarp"/> of them).</summary>
     public long Tick()
     {
         if (Paused) return 0;
-        string body = Vessel.Parent.Name; SteerWarp(); var motion = BeforeManeuverTick();
-        AppliedWarp = Advance(); LetGoOfWrecks();
+        Computer.Begin(); string body = Vessel.Parent.Name; SteerWarp(); var motion = BeforeManeuverTick();
+        AppliedWarp = Advance(); Aftermath(); Shelter(); Swelter(AppliedWarp); LetGoOfWrecks();
         if (Vessel.Parent.Name != body) Raise(FlightEventKind.BodyChanged, Active.VesselName, $"Entered the influence of {Vessel.Parent.Name}", data: Vessel.Parent.Name);
-        ReportWorldEvents(); CleanUp(AppliedWarp); UpdateTelemetry(); History.Sample(Telemetry, DistanceHome()); AfterManeuverTick(motion); Milestones();
+        ReportWorldEvents(); CleanUp(AppliedWarp); UpdateTelemetry(); History.Sample(Telemetry, DistanceHome()); AfterManeuverTick(motion); Milestones(); Computer.End();
         return AppliedWarp;
     }
 
@@ -137,16 +138,34 @@ public sealed partial class FlightSession
     /// <summary>Whether the active craft obeys commands right now.</summary>
     private bool Operable => Active.HasControl && Active.Condition != HullCondition.Destroyed;
 
+    /// <summary>One step of the game: <see cref="RequestedWarp"/> ticks, or fewer. Scripts have their turns in between.</summary>
     private long Advance()
     {
-        RequestedWarp = Math.Clamp(RequestedWarp, 1, WarpSteps[^1]);
+        long done = 0; if (Computer.IsIdle) return Advance(long.MaxValue, long.MaxValue, false);
+        for (int stops = 1; ; stops++)
+        {
+            long advanced = Advance(done == 0 ? long.MaxValue : RequestedWarp - done, stops < FlightComputer.StopsPerStep ? Computer.Next(RequestedWarp) - Clock.TickCount : long.MaxValue, done > 0); done += advanced;
+            // Only a coast that was cut short for a script goes on. Whoever lit an engine in the middle of it flies from the next step on.
+            if (advanced == 0 || !_isCutShort || _met.Count > 0 || done >= RequestedWarp) return done;
+        }
+    }
+    private bool _isCutShort;
+
+    /// <param name="most">Ticks that may still go by in this step.</param>
+    /// <param name="wake">Ticks until a script wants its turn.</param>
+    /// <param name="goesOn">The first part of this step was a coast. What has to be flown closely waits for the next one.</param>
+    private long Advance(long most, long wake, bool goesOn)
+    {
+        _isCutShort = false; RequestedWarp = Math.Clamp(RequestedWarp, 1, WarpSteps[^1]);
         if (!Operable) Controls.Throttle = 0;
         Controls.Throttle = double.IsFinite(Controls.Throttle) ? Math.Clamp(Controls.Throttle, 0, 1) : 0;
         bool thrusting = Active.Loadout.ThrustAt(Controls.Throttle, PressureAtm(Vessel)) > 0;
-        bool steering = Vessel.Mode != VesselMode.Landed && RequestedWarp <= PhysicsWarpLimit && Operable && (Controls.HasRotationInput || Translating || NeedsPointing());
+        bool steering = Vessel.Mode != VesselMode.Landed && RequestedWarp <= PhysicsWarpLimit && Operable && (HandsOn || Translating || NeedsPointing());
         bool close = thrusting || steering || (Vessel.Mode == VesselMode.Landed && !Active.Settled);
+        if (BeforeContact() is var contact && RequestedWarp > contact) { RequestedWarp = WarpSteps.Last(w => w <= contact); if (WarpTarget is not null) _autoWarp = RequestedWarp; }
         long ahead = close ? long.MaxValue : Math.Min(LookAhead(RequestedWarp), Before(Appointment)), room = Room(RequestedWarp); close |= room < Notice / TickSeconds;
         if (!close && Vessel.Mode == VesselMode.Physics) close = RequestedWarp == 1 || !TryReturnToRails();
+        if (close && goesOn) return 0;
         if (!close)
         {
             SetIgnited(false); Quiet(Active);
@@ -154,16 +173,16 @@ public sealed partial class FlightSession
             if (RequestedWarp > ahead) { RequestedWarp = WarpSteps.Last(w => w <= ahead); if (WarpTarget is not null) _autoWarp = RequestedWarp; }
             if (RequestedWarp > room) HoldWarp(WarpSteps.Last(w => w <= room), $"this close to {_beside}");
             foreach (var craft in _crafts) craft.Vessel.Unattended = craft != Active; // left in a ring of debris, it would hold every later voyage to 100x
-            long coasted = Controller.Advance(ClearTheWay(RequestedWarp));
-            Coast(coasted);
+            long free = Math.Min(most, ClearTheWay(RequestedWarp)), coasted = Controller.Advance(Math.Min(free, wake));
+            Coast(coasted); _isCutShort = coasted == wake && wake < free; if (coasted >= wake) Computer.Turn(RequestedWarp);
             return coasted;
         }
         if (RequestedWarp > PhysicsWarpLimit) LimitWarp(thrusting);
         long advanced = 0;
         for (long i = 0, count = RequestedWarp; i < count; i++)
         {
-            long step = Step(); advanced += step;
-            if (step != 1 || (Vessel.Mode == VesselMode.Landed && Active.Settled && !Active.Ignited)) break;
+            long step = Step(); advanced += step; Computer.Turn(1);
+            if (step != 1 || _met.Count > 0 || (Vessel.Mode == VesselMode.Landed && Active.Settled && !Active.Ignited)) break;
         }
         return advanced;
     }

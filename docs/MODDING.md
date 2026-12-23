@@ -2,7 +2,7 @@
 
 Everything in the game that is not a rule of physics is data in `content/`. The base game is
 itself a content pack called `core`, so a mod can do anything `core` does, in the same way.
-Mods are JSON and assets only. Nothing in a mod is run as a program yet; [scripts](SCRIPTING.md) are on their way.
+Mods are JSON, assets, and [scripts](SCRIPTING.md) in Lua, which can do what their mod has asked the player for and nothing else.
 
 - [Quick start](#quick-start)
 - [How packs work](#how-packs-work)
@@ -10,6 +10,7 @@ Mods are JSON and assets only. Nothing in a mod is run as a program yet; [script
 - [Building things: parts, crafts](#building-things)
 - [The career: missions, dialogue, tech, science, crew and money](#the-career)
 - [Worlds: systems, looks, ground, events](#worlds)
+- [Scripts](#scripts)
 - [Sound, music, hints and credits](#sound-music-hints-and-credits)
 - [Word lists](#word-lists)
 
@@ -23,12 +24,13 @@ cp -r examples/mods/tea-trolley ~/.local/share/SpaceProgram/mods/
 Start the game and open **Mods**. The Tea Trolley is there, and off, as every new mod is. Switch it on and
 start the game again. In a career, research Catering and there is an urn in the hangar.
 
-Two complete mods to copy from:
+Three complete mods to copy from:
 
 | | Shows |
 | --- | --- |
 | `examples/mods/tea-trolley` | Two parts, a tech node, an experiment, a character with a voice, a mission, a contract, dialogue, a stock craft, credits, additions to lists of the core texts |
 | `examples/mods/second-moon` | A world event that adds a moon, its look and regions, two missions, a merge patch on the core rules, an addition to the epilogue |
+| `examples/mods/knocking` | A script: a story told in flight, that waits for the dark and listens to the lamps; a mission that waits for the script, and a craft for it |
 
 ## How packs work
 
@@ -46,6 +48,8 @@ my-mod/
   pack.json
   parts/anything.json        category folder; file names and subfolders are yours to choose
   missions/first.json
+  scripts/story.json         what the player reads about a script
+  scripts/story.lua          the script
   assets/sounds/ui.click.wav files other than JSON
 ```
 
@@ -241,6 +245,7 @@ before you start:
 | A `.zip` | 288 MiB; a file larger than 1 MiB may be packed 200 times smaller, and no more |
 | JSON | 1 MiB a file, 16 MiB a mod, 50,000 values in one entry |
 | Assets | 32 MiB a file, 256 MiB a mod |
+| A script | 128 KB a file, and [more](SCRIPTING.md#how-much-a-script-may-use) |
 | Lists and texts | 10,000 items, 20,000 characters |
 | A part | 200 m in any direction, 10,000 t dry, 100,000 t of fuel |
 | A craft | 500 parts, 200 stages |
@@ -632,7 +637,8 @@ it a `body`, and the player has to be there when it happens.
 | `subject`, `body`, `kind`, `aboard`, `crewed` | About what just happened, so for dialogue: what it concerned, where, the kind of mission, who was in the craft, whether anybody was |
 
 Some flags set themselves. `seen.<event id>` is true once that world event has happened,
-`lost.<Body>` once that body is gone, and `found.<Body>` once an event has added it. A mission to
+`lost.<Body>` once that body is gone, `found.<Body>` once an event has added it, and `remade.<Body>` once
+a collision has melted its ground. `stranded` is true once nothing can be launched from the home site any more. A mission to
 "Luna Minor" that `requires` `{ "flags": { "lost.Luna": true } }` is a perfectly good idea.
 
 #### Actions
@@ -1068,8 +1074,11 @@ optional `description` and `world`, and a list of `events`. Each event has a tri
 }
 ```
 
+Whole worlds can be sent into each other as well: see "Worlds that collide" in EVENT-AUTHORING.md. In flight,
+`worldsClosing` comes a minute and a half before.
+
 Dates count from the launch after a mission runs `startEvents`. All triggers, effects, headlines and
-limits are in [EVENT-AUTHORING.md](EVENT-AUTHORING.md), and what the four core sets do, day by day,
+limits are in [EVENT-AUTHORING.md](EVENT-AUTHORING.md), and what the core sets do, day by day,
 in [UNIVERSE-EVENTS.md](UNIVERSE-EVENTS.md). Missions and dialogue refer to a set by its id with
 `startEvents` and `"events"`, and to a single event with `"event"`, `subject` and `seen.<id>`.
 
@@ -1080,6 +1089,35 @@ Some events wait for a flag. The career raises `luna-pushed` itself if the playe
 no later than day 750 of the visitor set. Nothing in it raises `stray-five-deflected`, which would
 stop the last stray: that one is there for mods. A mission that sets such a flag with `setFlag` is
 heard by the running event set at once, in flight or at the office.
+
+## Scripts
+
+### `scripts`
+
+Programs in Lua, for the computer of a craft or for a story told in flight. [The scripting guide](SCRIPTING.md) has the language, everything a script can read and
+do, and a first program in ten lines. An entry here says what the player should know about one: `id`, `name`, `description`, `starts` (`ByHand` on the
+Computer page of a flight, or `EachFlight` by itself; one of the second kind for each mod), `may` (any of `Fly`, `Speak`, `Career`, `Events`) and `file`, if the
+program is not called after the `id`.
+
+```json
+// scripts/lost-pigeon.json
+{ "id": "lost-pigeon", "name": "A lost pigeon", "description": "Something is sitting on the antenna.", "starts": "EachFlight", "may": ["Speak", "Career"] }
+```
+
+```lua
+-- scripts/lost-pigeon.lua
+wait_until(function() return flight.altitude > 3000 and flight.altitude < 9000 end)
+if not career.flag("guide.pigeon-seen") then
+  say("okafor", "Do not look now, but you have a passenger.")
+  career.note("pigeon-seen", true)
+end
+```
+
+The Mods screen turns `may` into plain words, and a script that tries anything else is stopped. `career.note("pigeon-seen", true)` in the mod `guide` sets the flag
+`guide.pigeon-seen`, which conditions and `flag` objectives can wait for like any other. That is the way to pay for something a script has seen: the script
+writes it down, and a mission has the reward. `--check-content` reads every script and says in which line something is wrong with it.
+
+Another mod can change the words of an entry, but cannot give the script more than its own mod asked for.
 
 ## Sound, music, hints and credits
 
@@ -1177,11 +1215,13 @@ In flight, and for `event` objectives:
 - Company: `portsCaught`, `docked`, `undocked`, `collision` (the other craft), `storesMoved`
   (`propellant` or `monopropellant`; one per pumping, when it stops)
 - Trouble: `lowFuel`, `highG`, `tumbling`, `overheating`, `overstressed`, `chuteTorn`, `powerLost`,
-  `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`
+  `powerRestored`, `partFailed`, `structuralFailure`, `tippedOver`, `damaged`, `destroyed`,
+  `blast` (an impact reached the craft; the magnitude is how many parts it cost, 0 for a fright)
 - The job: `science` (experiment), `objectiveMet`, `objectiveFailed`, `objectivesComplete` (mission)
 - On the way: `strayFound` (kind; the magnitude is the price in m/s), `strayPassed` (kind; the magnitude
   is how close, in metres). The body is the `name` of the kind. `strayFound` comes only for those that stop the clock
-- The universe: `worldEvent` (event), `impact`, `bodyLost` (body), `eventsOver` (set). These also reach
+- The universe: `worldEvent` (event), `impact`, `bodyLost` (body), `worldsCollided` (the larger
+  body), `eventsOver` (set). These also reach
   the office when nobody is flying; `missionSeconds` is then 0
 
 `magnitude` in `min` and `max` is the size of what happened: metres per second for a landing, g for

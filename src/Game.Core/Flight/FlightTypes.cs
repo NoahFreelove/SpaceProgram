@@ -12,7 +12,9 @@ public enum LaunchKind { Pad, Orbit, Descent }
 /// <summary>What the stability system is trying to do with the craft's nose (+Y).</summary>
 public enum SasMode { Off, Hold, Prograde, Retrograde, Normal, AntiNormal, RadialOut, RadialIn, Maneuver, Target, AntiTarget,
     /// <summary>Turns the chosen docking port to face the one it is meant for, square and level.</summary>
-    Dock }
+    Dock,
+    /// <summary>Keeps the nose at an angle above the horizon and a course on the compass, for the programs on the craft's computer.</summary>
+    Course }
 
 /// <summary>Velocity frame shown on the navball and used by the prograde family of SAS modes.</summary>
 public enum SpeedFrame { Surface, Orbit, Target }
@@ -47,6 +49,9 @@ public sealed class FlightControls
     public double Throttle { get; set; }
     public SasMode Sas { get; set; } = SasMode.Hold;
     public SpeedFrame Frame { get; set; } = SpeedFrame.Surface;
+    /// <summary>For <see cref="SasMode.Course"/>: degrees above the horizon, and on the compass.</summary>
+    public double CoursePitch { get; set; }
+    public double CourseHeading { get; set; }
     public bool Rcs { get; set; }
     /// <summary>RCS translation in body axes, [-1, 1] each.</summary>
     public Vec3d Translate { get; set; }
@@ -64,7 +69,7 @@ public enum FlightEventKind
     PartFailed, Message,
     Splashdown, ChuteTorn, WarpLimited, PowerLost, PowerRestored, StageActivated, CraftSwitched, DebrisRemoved,
     TippedOver, StructuralFailure, FairingJettisoned, PanelsDeployed, PanelsRetracted, PropellantLow, CraftRemoved, Overstressed,
-    Collision, PortsCaught, Docked, Undocked, StoresMoved
+    Collision, PortsCaught, Docked, Undocked, StoresMoved, Blast, WorldsClosing, WorldsCollided
 }
 
 /// <param name="Magnitude">Kind-specific strength, e.g. touchdown m/s, stage mass in kg, or the m/s at which a craft was lost.</param>

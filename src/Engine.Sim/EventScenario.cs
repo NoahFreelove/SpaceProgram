@@ -138,6 +138,8 @@ public sealed partial class EventScenario
             foreach (var t in triggers) ValidateNode(t, true, path, id, false);
             foreach (var f in effects) ValidateNode(f, false, path, id, false);
             int openers = effects.Count(f => f.ValueKind == JsonValueKind.Object && (Text(f, "type") == "promoteNBody" || Text(f, "type") == "spawnIntruder" && Text(f, "mode") == "nbody"));
+            if (openers == 0 && effects.Any(f => f.ValueKind == JsonValueKind.Object && Text(f, "type") == "collide"))
+                Error(path, "event-incompatible-effects", "collide belongs with the window in which two worlds meet: beside promoteNBody, or in its resolution.");
             if (openers > 1 || effects.Length > 1 && effects.Any(f => f.ValueKind == JsonValueKind.Object && Text(f, "type") == "spawnImpactor"))
                 Error(path, "event-incompatible-effects", "Only one window opener; spawnImpactor must be a separate event.");
         }
@@ -186,6 +188,12 @@ public sealed partial class EventScenario
                     if (!fields.TryGetValue(removal.ToString(), out var fieldOwner) || !Depends(id, fieldOwner))
                         Error(path, "event-missing-output", "Removed fields must come from predecessor events.");
             if (node.TryGetProperty("seed", out var seed) && (seed.ValueKind != JsonValueKind.Number || !seed.TryGetUInt64(out _))) Error(path, "event-invalid-number", "Seed must be an unsigned 64-bit integer.");
+            if (node.TryGetProperty("aim", out var course) && course.ValueKind == JsonValueKind.Object)
+                foreach (string key in new[] { "body", "at" })
+                {
+                    if (!course.TryGetProperty(key, out var sent)) continue; Body(sent, path + "/aim", id, false);
+                    if (!node.TryGetProperty("bodies", out var inside) || inside.ValueKind != JsonValueKind.Array || !inside.EnumerateArray().Any(b => b.ToString() == sent.ToString())) Error(path + "/aim", "event-schema", $"'{sent}' must be among the bodies of the window.");
+                }
             if (type == "spawnIntruder")
             {
                 if (node.TryGetProperty("encounter", out var meeting) && meeting.ValueKind == JsonValueKind.Object)
@@ -238,7 +246,8 @@ public sealed partial class EventScenario
     {
         ["spawnImpactor"] = "name target massKg radiusMeters approachSpeed impactLatitude impactLongitude startAltitude dragArea entryAngleDegrees headingDegrees",
         ["spawnIntruder"] = "name parent mu radiusMeters position velocity encounter mode bodies options resolution blackHole",
-        ["promoteNBody"] = "bodies options resolution",
+        ["promoteNBody"] = "bodies options resolution aim",
+        ["collide"] = "debrisParticles seed",
         ["disrupt"] = "target fragments debrisParticles seed bandHalfWidthFraction settled",
         ["addCrater"] = "target direction radiusMeters depthMeters rimHeightMeters impactor",
         ["nudgeBody"] = "target deltaV",

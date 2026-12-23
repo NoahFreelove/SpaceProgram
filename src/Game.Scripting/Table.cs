@@ -113,7 +113,7 @@ internal sealed class Table : HeapObject
     {
         var nodes = Nodes; int hash = key.Hash; if (_buckets.Length != 0) return Find(ScriptValue.Of(key), hash);
         int used = Used;
-        for (int i = 0; i < nodes.Length && i < used; i++) { ref readonly var n = ref nodes[i]; if (n.Hash == hash && (n.Key.Tag == key || n.Key.Tag is ScriptString s && s.Same(key, _meter))) { key.Place = i; return i; } }
+        for (int i = 0; i < nodes.Length && i < used; i++) { ref readonly var n = ref nodes[i]; if (n.Hash == hash && (n.Key.Tag == key || n.Key.Tag is ScriptString s && s.Same(key, _meter))) { if (key.Length <= ScriptString.FreeToCompare) key.Place = i; return i; } }
         return -1;
     }
 

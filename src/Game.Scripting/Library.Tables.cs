@@ -15,14 +15,14 @@ internal static partial class Library
             var t = TableAt(c, 0); if (!IsPlain(t)) { if (c.Count > 2) Whole(c, 1); Fall(c, InsertHelper); return; }
             if (c.Count == 2) { t.Set((long)t.Count + 1, c[1]); return; }
             if (c.Count != 3) throw new ScriptError("table.insert needs a table, perhaps a position, and a value");
-            long at = Whole(c, 1); if (at < 1 || at > (long)t.Count + 1) throw new ScriptError($"table.insert: position {at} is not between 1 and {t.Count + 1}");
+            long at = Whole(c, 1); if (at < 1 || at > (long)t.Count + 1) throw new ScriptError($"table.insert: position {Shown(at)} is not between 1 and {t.Count + 1}");
             t.Insert((int)at, c[2]);
         });
         Add("table.remove", c =>
         {
             var t = TableAt(c, 0); if (!c[1].IsNil) Whole(c, 1); if (!IsPlain(t)) { Fall(c, RemoveHelper); return; }
             long at = Whole(c, 1, t.Count); if (at >= 1 && at <= t.Count) { c.Return(t.RemoveAt((int)at)); return; }
-            if (c.Count > 1 && at != (long)t.Count + 1 && !(t.Count == 0 && at == 0)) throw new ScriptError($"table.remove: position {at} is not between 1 and {t.Count + 1}");
+            if (c.Count > 1 && at != (long)t.Count + 1 && !(t.Count == 0 && at == 0)) throw new ScriptError($"table.remove: position {Shown(at)} is not between 1 and {t.Count + 1}");
             var value = t.Get(at); if (!value.IsNil) t.Set(at, default); c.Return(value);
         });
         Add("table.concat", c =>
@@ -31,10 +31,11 @@ internal static partial class Library
             var result = new Builder(c.Meter);
             for (long i = first; i <= last; i++)
             {
-                var value = t.Get(i); if (value.Tag is not ScriptString && value.AsNumber is null) throw new ScriptError($"table.concat can only join texts and numbers, but entry {i} is {(value.IsNil ? "nil" : "a " + value.TypeName)}");
-                result.Add((value.Tag as ScriptString ?? Numbers.ToText(value, c.Meter)).Bytes); if (i < last) result.Add(between.Bytes); else break;
+                var value = t.Get(i); if (value.Tag is not ScriptString && value.AsNumber is null) throw new ScriptError($"table.concat can only join texts and numbers, but entry {Shown(i)} is {(value.IsNil ? "nil" : "a " + value.TypeName)}");
+                result.Add((value.Tag as ScriptString ?? Numbers.ToText(value, c.Meter)).Bytes); if (i == last) break;
+                c.Meter.Charge(1); result.Add(between.Bytes);
             }
-            c.Meter.Charge(Math.Max(0, last - first)); c.Return(result.Text());
+            c.Return(result.Text());
         });
         Add("table.unpack", c =>
         {

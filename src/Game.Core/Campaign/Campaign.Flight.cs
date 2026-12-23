@@ -88,6 +88,7 @@ public sealed partial class Campaign
         var problems = new List<string>(); var warnings = new List<string>();
         double cost = CostOf(craft, crew); int seats = Content.Parts.SeatsOf(craft);
         if (State.Flight is not null) problems.Add($"{State.Flight.Vessel} is still flying.");
+        if (GroundLost(request.Site) is { } gone) problems.Add(gone);
         foreach (var part in craft.Parts.Select(p => p.Definition).DistinctBy(p => p.Id).Where(p => !IsPartAvailable(p.Id)))
             problems.Add($"{part.Name} has not been developed yet ({string.Join(" or ", Content.Parts.ProvidersOf(part.Id).Select(id => Content.Tech[id].Name))}).");
         if (cost > State.Funds) problems.Add($"Costs {Units.Count(cost)} {Content.Rules.Currency.Name}; the account holds {Units.Count(Math.Floor(State.Funds))}.");
@@ -127,7 +128,7 @@ public sealed partial class Campaign
         };
         foreach (string id in State.Flight.Crew) { var c = State.Crew[id]; c.Status = CrewStatus.Flying; c.Vessel = request.Name; c.Flights++; }
         foreach (var mission in ActiveMissions.Where(m => m.Root is not null)) AttemptFor(mission, request.Name);
-        Attach(session); Signal("flightBegan", request.Name); Drain();
+        session.Computer.Rest(); Attach(session); Signal("flightBegan", request.Name); Drain();
         return session;
     }
 
@@ -144,7 +145,7 @@ public sealed partial class Campaign
         State.Vessels.Remove(vessel); State.World = null; Regroup(session);
         State.Flight = left.Flight with { StartedAt = State.TimeSeconds, ClockAtStart = session.Clock.CurrentSeconds };
         foreach (string id in State.Flight.Crew) if (State.Crew.TryGetValue(id, out var c)) c.Status = CrewStatus.Flying;
-        Attach(session);
+        session.Computer.Rest(); Attach(session);
         return session;
     }
 
@@ -152,18 +153,18 @@ public sealed partial class Campaign
 
     private void Attach(FlightSession session)
     {
-        if (_session is not null) _session.EventRaised -= OnFlightEvent;
-        _session = session; _incoming.Clear(); _lastClock = session.Clock.CurrentSeconds; session.EventRaised += OnFlightEvent;
+        if (_session is not null) { _session.EventRaised -= OnFlightEvent; _session.Computer.Career = null; }
+        _session = session; session.Computer.Career = this; _incoming.Clear(); _lastClock = session.Clock.CurrentSeconds; session.EventRaised += OnFlightEvent;
         _facts = new(session, Record, Content.Parts, State, Content.Home);
         // Whatever happened while nobody was flying is history by now, not news.
         _phases = session.Bodies.Events?.States.Select(s => s.Phase).ToArray() ?? [];
         foreach (var e in session.Bodies.Events?.States ?? []) if (e.Phase == ScenarioEventPhase.Resolved) State.Flags["seen." + e.Id] = "true";
         foreach (string gone in Content.BodyNames.Where(n => session.System.Bodies.All(b => b.Name != n))) Lose(gone);
-        CloseEventSets(session.Bodies.Events?.States ?? []); _generation = session.Bodies.Generation; _bodies = session.System.Bodies.Select(b => b.Name).ToArray(); Find(_bodies);
+        Met(session.Bodies, session.System.Bodies); CloseEventSets(session.Bodies.Events?.States ?? []); _generation = session.Bodies.Generation; _bodies = session.System.Bodies.Select(b => b.Name).ToArray(); Find(_bodies);
         CountCraters(session); _wasLanded = session.Telemetry.Mode == VesselMode.Landed; _wasAt = session.Vessel.Parent.Name;
         _wasAbove = session.Telemetry.AltitudeDatum > _facts.AtmosphereTop; Record.Bodies.Add(_wasAt);
     }
-    private void Detach() { if (_session is not null) _session.EventRaised -= OnFlightEvent; _session = null; _facts = null; _incoming.Clear(); _beside = null; State.Detour = null; }
+    private void Detach() { if (_session is not null) { _session.EventRaised -= OnFlightEvent; _session.Computer.Career = null; } _session = null; _facts = null; _incoming.Clear(); _beside = null; State.Detour = null; }
     private void OnFlightEvent(FlightEvent e) => _incoming.Add(e);
     private void Signal(string name, string subject = "", double magnitude = 0) => _facts!.Signals.Add(new(name, subject, magnitude, _facts.Body.Name));
     private void SignalOnce(string name, string subject = "", double magnitude = 0, string? key = null) { if (Record.Given.Add(key ?? name)) Signal(name, subject, magnitude); }
@@ -255,7 +256,7 @@ public sealed partial class Campaign
             _generation = session.Bodies.Generation;
             var now = session.System.Bodies.Select(b => b.Name).ToArray();
             foreach (string gone in _bodies.Except(now)) { Lose(gone); Signal("bodyLost", gone); }
-            Find(now);
+            Find(now); Met(session.Bodies, session.System.Bodies); Strand();
             _bodies = now;
         }
     }

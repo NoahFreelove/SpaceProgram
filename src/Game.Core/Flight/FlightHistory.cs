@@ -89,7 +89,7 @@ public sealed class FlightHistory
         if (!own) return;
         Count(e);
         if (e.Kind is not (FlightEventKind.StructuralFailure or FlightEventKind.PartFailed or FlightEventKind.ChuteTorn or FlightEventKind.PowerLost
-            or FlightEventKind.Destroyed) || _troubles.Count >= TroubleLimit) return;
+            or FlightEventKind.Destroyed) && e is not { Kind: FlightEventKind.Blast, Magnitude: > 0 } || _troubles.Count >= TroubleLimit) return;
         _troubles.Add(new(missionSeconds, e.Kind, e.Message, before.BodyName, grounded, before.AltitudeDatum, grounded ? e.Magnitude : before.SurfaceSpeed,
             before.DynamicPressure, before.AngleOfAttackDegrees, before.StabilityMargin, before.GForce, before.HeatLoad, before.HottestPart,
             before.AblatorKg > 0,
@@ -113,8 +113,8 @@ public sealed class FlightHistory
     }
 
     /// <summary>The failure that started it, for a craft that was lost: whatever came apart first outranks how it ended.</summary>
-    internal FlightTrouble? RootCause =>
-        _troubles.FirstOrDefault(t => t.Kind == FlightEventKind.StructuralFailure)
+    internal FlightTrouble? RootCause => _troubles.FirstOrDefault(t => t.Kind == FlightEventKind.Blast)
+        ?? _troubles.FirstOrDefault(t => t.Kind == FlightEventKind.StructuralFailure)
         ?? _troubles.FirstOrDefault(t => t.Kind == FlightEventKind.PartFailed && !t.Impact && t.HeatLoad > .8)
         ?? _troubles.LastOrDefault(t => t.Kind == FlightEventKind.Destroyed) ?? _troubles.LastOrDefault();
 }

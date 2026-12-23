@@ -329,7 +329,7 @@ public sealed partial class FlightSession
 
     private void Rename(FlightCraft craft, string name)
     {
-        string old = craft.VesselName; Controller.Rename(craft.Vessel, name); craft.VesselName = name;
+        string old = craft.VesselName; Controller.Rename(craft.Vessel, name); craft.VesselName = name; _computer?.Rename(old, name);
         for (int i = 0; i < _company.Count; i++) { var c = _company[i]; _company[i] = c with { A = c.A == old ? name : c.A, B = c.B == old ? name : c.B }; }
     }
 

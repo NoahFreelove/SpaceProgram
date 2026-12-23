@@ -21,7 +21,8 @@ internal sealed class Compiler
     private readonly Whole _whole; private readonly Compiler? _outer; private readonly FunctionBody _body;
     private readonly List<Instruction> _code = []; private readonly List<int> _lines = [];
     private readonly List<ScriptValue> _constants = []; private readonly Dictionary<string, int> _texts = new(StringComparer.Ordinal);
-    private readonly Dictionary<(object?, long), int> _values = [];
+    // By both halves: .NET's own hash of a long joins them, and then a program could be made whose numbers all collide.
+    private readonly Dictionary<(object?, int, int), int> _values = [];
     private readonly List<Prototype?> _inner = []; private readonly List<Local> _outerLocals = []; private readonly List<OuterSource> _outerSources = [];
     private readonly List<Operand> _operands = []; private readonly List<Local> _scope = []; private readonly List<Label> _labels = []; private readonly List<Waiting> _gotos = [];
     private List<int>? _breaks;
@@ -56,7 +57,7 @@ internal sealed class Compiler
         if (_gotos.Count > 0) throw Fail(_gotos[0].Line, $"there is no label '::{_gotos[0].Label}::' that this 'goto' can reach");
         long bytes = 250 + 12L * _code.Count + 16L * _constants.Count + 8L * _inner.Count + 8L * _outerSources.Count + 12L * _operands.Count;
         foreach (var k in _constants) if (k.Tag is ScriptString s) bytes += ScriptString.Overhead + 100 + 3L * s.Length; // and what it takes to find it again
-        _whole.Meter.Allocate(bytes); _whole.Chunk.Bytes += bytes;
+        _whole.Meter.Allocate(bytes); _whole.Meter.Unfinished += bytes; _whole.Chunk.Bytes += bytes;
         var made = new Prototype
         {
             Chunk = _whole.Chunk, Name = _body.Name, Line = _body.Line, Parameters = _body.Parameters.Count, VarArg = _body.VarArg, Registers = _most, Index = index,
@@ -84,8 +85,8 @@ internal sealed class Compiler
             string key = Encoding.Latin1.GetString(text.Bytes); if (_texts.TryGetValue(key, out int known)) return known;
             _constants.Add(ScriptValue.Of(_whole.Names[text])); return _texts[key] = _constants.Count - 1;
         }
-        if (_values.TryGetValue((value.Tag, value.Bits), out int found)) return found;
-        _constants.Add(value); return _values[(value.Tag, value.Bits)] = _constants.Count - 1;
+        var number = (value.Tag, (int)value.Bits, (int)(value.Bits >> 32)); if (_values.TryGetValue(number, out int found)) return found;
+        _constants.Add(value); return _values[number] = _constants.Count - 1;
     }
 
     /// <summary>Remembers what an operand of the next instruction is called in the source.</summary>

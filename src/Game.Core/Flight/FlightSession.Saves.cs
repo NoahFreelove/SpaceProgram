@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using Engine.Core;
 using Engine.Sim;
 using Game.Core.Content;
+using Game.Core.Scripts;
 using Game.Core.Vehicles;
 using Game.Craft;
 
@@ -24,14 +25,17 @@ public sealed partial class FlightSession
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Company[]? Company = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StoreTransfer? Transfer = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Port = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetPort = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? WarpTarget = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FlightStart? Start = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FlightStart? Start = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double[]? Course = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ComputerSave? Computer = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Blast[]? Blasts = null);
 
     /// <summary>Exact snapshot: loading and saving again produces the same text.</summary>
     public string Save() => JsonSerializer.Serialize(new Snapshot(SaveVersion, World.Id, EventSetId, SaveGame.Save(System, Clock, Controller, Bodies),
         _crafts.Select(c => new CraftSnapshot(c.VesselName, c.Loadout.Assembly.Blueprint, c.Loadout.State, c.Loadout.Status, c.IsDebris, c.Condition, c.GearDeployed,
             c.HasControl, c.Clamped, c.Afloat, c.Settled, c.SettleTicks, c.Topple, c.WasInAir, c.ReachedOrbit, c.HotWarned, c.StressWarned, c.Ignited, c.SunDirection, c.Sunlight, c.StoredPlan.ToArray(), c.MoreSuns.Length > 0 ? c.MoreSuns : null)).ToArray(),
         Active.VesselName, StartTick, RequestedWarp, Paused, Controls.Throttle, Controls.Sas, Controls.Frame, Controls.Rcs, Controls.Lights, Plan.Nodes.ToArray(), Target,
-        _hold, _connected, _antennaWatts, History.Save(), _company.Count > 0 ? _company.ToArray() : null, Transfer, _port, _targetPort, RequestedWarp == _autoWarp ? WarpTarget : null, Start), GameJson.Options);
+        _hold, _connected, _antennaWatts, History.Save(), _company.Count > 0 ? _company.ToArray() : null, Transfer, _port, _targetPort, RequestedWarp == _autoWarp ? WarpTarget : null, Start,
+        Controls.Sas == SasMode.Course ? [Controls.CoursePitch, Controls.CourseHeading] : null, _computer?.Save(), _blasts.Count > 0 ? _blasts.ToArray() : null), GameJson.Options);
 
     public static FlightSession Load(ContentDatabase content, string json)
     {
@@ -67,9 +71,11 @@ public sealed partial class FlightSession
         Active = _crafts.SingleOrDefault(c => c.VesselName == s.Active) ?? throw new InvalidDataException("Save has no active craft.");
         StartTick = s.StartTick; RequestedWarp = _autoWarp = s.RequestedWarp; WarpTarget = s.WarpTarget; Paused = s.Paused;
         Controls.Throttle = s.Throttle; Controls.Sas = s.Sas; Controls.Frame = s.Frame; Controls.Rcs = s.Rcs; Controls.Lights = s.Lights; Controls.Gear = Active.GearDeployed;
+        if (s.Course is [var pitch, var heading]) (Controls.CoursePitch, Controls.CourseHeading) = (pitch, heading);
         Plan.Set(s.Plan ?? []); Target = s.Target; _hold = s.Hold; _connected = s.Connected; _antennaWatts = s.AntennaWatts;
         _company.AddRange((s.Company ?? []).Where(c => c?.A is not null && c.B is not null)); Transfer = s.Transfer; _port = s.Port; _targetPort = s.TargetPort;
         if (Transfer is { } pump && (pump.From == pump.To || Math.Min(pump.From, pump.To) < 0 || Math.Max(pump.From, pump.To) >= Active.Loadout.Assembly.Sections.Count)) Transfer = null;
-        ListenForWorldEvents(); Controller.Touchdown += OnTouchdown; NoteOverlaps(); UpdateTelemetry(true);
+        _blasts.AddRange((s.Blasts ?? []).Where(b => b?.Felt is not null && System.Bodies.Any(x => x.Name == b.Body)));
+        ListenForWorldEvents(); Controller.Touchdown += OnTouchdown; NoteOverlaps(); UpdateTelemetry(true); if (s.Computer is { } computer) _computer = new(this, computer);
     }
 }

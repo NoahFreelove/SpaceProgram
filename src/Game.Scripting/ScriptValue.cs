@@ -32,7 +32,8 @@ public struct ScriptValue
         Coroutine => ScriptKind.Coroutine,
         _ when Tag == Whole || Tag == Real => ScriptKind.Number,
         _ when Tag == Yes || Tag == No => ScriptKind.Boolean,
-        _ => throw ScriptError.Damaged()
+        // The machine's own way to keep a variable. Only a forged save brings it out here, and the game that looks at it is not to blame.
+        _ => ScriptKind.Nil
     };
 
     public readonly bool IsNil => Tag is null;

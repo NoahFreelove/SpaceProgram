@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Game.Core.Scripts;
 
 namespace Game.Core.Content;
 
@@ -14,7 +15,12 @@ public sealed record PackManifest(
 
 /// <summary>What a mod is made of, so that somebody can decide about it. Worked out from its files; what its author says does not come into it.</summary>
 /// <remarks>Anything that lets a mod run something gets a label of its own here, and its files their place in <see cref="LoadedPack.Labels"/>.</remarks>
-public enum ModLabel { Content }
+public enum ModLabel
+{
+    Content,
+    /// <summary>Something that runs. What it may do is in <see cref="LoadedPack.Scripts"/>.</summary>
+    Scripts
+}
 
 /// <summary>A pack that was found on disk.</summary>
 /// <param name="Directory">Its folder, or the archive it is still in.</param>
@@ -32,9 +38,11 @@ public sealed record LoadedPack(PackManifest Manifest, string Directory)
         return files.Fingerprint;
     }
 
-    public IReadOnlyList<ModLabel> Labels => Kinds.Count > 0 ? [ModLabel.Content] : [];
+    public IReadOnlyList<ModLabel> Labels => [.. Kinds.Any(k => k != ScriptLibrary.Folder) ? new[] { ModLabel.Content } : [], .. Scripts is null ? Array.Empty<ModLabel>() : [ModLabel.Scripts]];
     /// <inheritdoc cref="PackFiles.Kinds"/>
     public IReadOnlyList<string> Kinds => Files.Kinds;
+    /// <summary>What its scripts are and may do, as its files declare it. Null without any.</summary>
+    public ModScripts? Scripts => Files.Scripts;
 }
 
 /// <summary>A non-fatal problem in a mod. The game keeps running; the UI lists these.</summary>

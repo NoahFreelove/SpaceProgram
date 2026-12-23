@@ -82,13 +82,13 @@ public static class Triggers
       "crewHired", "crewLost", "crewInjured", "crewReturned", "crewPromoted", "fundsLow", "reliefGranted", "strategyAdopted", "monthPassed", "flightEnded",
       "facilityOpened", "facilityClosed", "facilityDark", "yearEnding", "yearEnd" };
 
-    /// <summary>Raised by a flight in progress. The universe does not wait for one: <c>worldEvent</c>, <c>bodyLost</c> and <c>eventsOver</c> also reach the office.</summary>
+    /// <summary>Raised by a flight in progress. The universe does not wait for one: <c>worldEvent</c>, <c>bodyLost</c>, <c>worldsCollided</c> and <c>eventsOver</c> also reach the office.</summary>
     public static readonly IReadOnlySet<string> Flight = new HashSet<string>(StringComparer.Ordinal)
     { "flightBegan", "ignition", "shutdown", "flameout", "stageSeparated", "liftoff", "touchdown", "damaged", "destroyed", "gearDeployed", "gearRetracted",
       "parachuteDeployed", "overheating", "maneuverComplete", "partFailed", "supersonic", "space", "orbit", "escape", "reentry", "enteredBody", "landed",
       "worldEvent", "impact", "bodyLost", "eventsOver", "science", "objectiveMet", "objectiveFailed", "objectivesComplete", "highG", "lowFuel", "tumbling", "waiting", "quiet",
       "splashdown", "chuteTorn", "powerLost", "powerRestored", "stageActivated", "tippedOver", "structuralFailure", "fairingJettisoned", "panelsDeployed", "panelsRetracted", "overstressed",
-      "collision", "portsCaught", "docked", "undocked", "storesMoved", "strayFound", "strayPassed" };
+      "collision", "portsCaught", "docked", "undocked", "storesMoved", "blast", "worldsClosing", "worldsCollided", "strayFound", "strayPassed" };
 
     public static bool IsKnown(string name) => Office.Contains(name) || Flight.Contains(name);
 }

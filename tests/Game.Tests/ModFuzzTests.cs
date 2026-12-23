@@ -27,6 +27,14 @@ public sealed class ModFuzzTests(ITestOutputHelper output) : HostileMods
     private static readonly string[] Files = Directory.GetFiles(Core, "*.json", SearchOption.AllDirectories).Where(f => Path.GetFileName(f) != "pack.json")
         .Order(StringComparer.Ordinal).ToArray();
 
+    /// <summary>A dot is a rest in a pattern. In a chord it used to be let in, and stopped the music when its bar came.</summary>
+    [Theory, InlineData("Pattern", true), InlineData("Chord", false)]
+    public void ARestIsForPatternsOnly(string play, bool isGood)
+    {
+        var mood = System.Text.Json.JsonSerializer.Deserialize<MusicDefinition>($$"""{ "id": "x", "chords": [ { "notes": "1 3 5" } ], "parts": [ { "instrument": "{{Instruments.Names.First()}}", "play": "{{play}}", "notes": "1 . 3" } ] }""", GameJson.Options)!;
+        if (isGood) mood.Validate(null); else Assert.Contains("chord tone '.'", Assert.Throws<InvalidDataException>(() => mood.Validate(null)).Message);
+    }
+
     [Fact]
     public void RandomEditsNeverStopTheGame()
     {

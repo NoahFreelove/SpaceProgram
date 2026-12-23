@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -41,11 +42,11 @@ public sealed class ExampleModTests(ITestOutputHelper output)
     { try { read(); } catch (InvalidDataException ex) when (entry.PackId != ContentDatabase.CorePackId) { content.ReportIssue(entry, ex.Message); } }
 
     [Fact]
-    public void BothExamplesLoadWithoutASingleIssue()
+    public void TheExamplesLoadWithoutASingleIssue()
     {
         var content = Modded.Value;
-        Assert.Equal(["core", "second-moon", "tea-trolley"], content.Packs.Select(p => p.Manifest.Id));
-        Assert.Empty(Problems(content, "second-moon", "tea-trolley")); Assert.Empty(content.Issues);
+        Assert.Equal(["core", "knocking", "second-moon", "tea-trolley"], content.Packs.Select(p => p.Manifest.Id));
+        var problems = Problems(content, "knocking", "second-moon", "tea-trolley"); Assert.True(problems.Length == 0, string.Join("\n", problems)); Assert.Empty(content.Issues);
         // Merge patches leave the rest of the object alone.
         var texts = new CampaignContent(content).Texts; string[] end = texts["epilogue"].Passages.Select(p => p.Text).ToArray();
         // Both add to one list, after everything the game put there, and neither gets past its last words.
@@ -63,6 +64,7 @@ public sealed class ExampleModTests(ITestOutputHelper output)
             File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(root, "guide")).FullName, "pack.json"), """{ "id": "guide", "name": "Guide", "version": "1" }""");
             var files = Regex.Matches(guide, @"```json\n// (?<path>[a-z]+/[\w./-]+\.json)[^\n]*\n(?<text>.*?)```", RegexOptions.Singleline);
             foreach (Match m in files) { string path = Path.Combine(root, "guide", m.Groups["path"].Value); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, m.Groups["text"].Value); }
+            foreach (Match m in Regex.Matches(guide, @"```lua\n-- (?<path>scripts/[\w./-]+\.lua)\n(?<text>.*?)```", RegexOptions.Singleline)) { string path = Path.Combine(root, "guide", m.Groups["path"].Value); Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, m.Groups["text"].Value); }
             Assert.True(files.Count > 15, $"{files.Count} snippets"); var content = ContentDatabase.LoadDefault(root);
             Assert.Empty(Problems(content, "guide")); Assert.Empty(content.Issues);
             // A category that exists but is not in the guide is a gap in the guide.
@@ -105,6 +107,24 @@ public sealed class ExampleModTests(ITestOutputHelper output)
         c.EndFlight(first); Assert.Contains(c.AvailableMissions, m => m.Id == "sewing-kit");
         // It is still there for the next craft, months later.
         c.AdvanceTime(100 * 21600); Assert.Contains(Launch("Thimble").System.Bodies, b => b.Name == "Button");
+    }
+
+    /// <summary>A story told by a script, from the first knock to the pay, over two flights of a career and a save in the middle of the second.</summary>
+    [Fact]
+    public void SomethingKnocksAndTheMissionPays()
+    {
+        var c = Campaign.New(Modded.Value, 2); c.State.Funds = 1e6; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id); c.Played("first-hop", "first-light"); FlightSession s = null!; var heard = new List<string>();
+        c.Launcher = o => new(o.Content, o.World, o.Craft, LaunchKind.Orbit, o.VesselName);
+        void Launch(string name) { s = c.BeginFlight(new(c.Content.Parts.Catalog.Build(Modded.Value.Get<CraftDesign>("crafts", "doorbell")), name, ["rendell"])); }
+        bool Until(string words, double hours = 2) { double end = s.Clock.CurrentSeconds + hours * 3600; while (s.Clock.CurrentSeconds < end) { s.Tick(); c.Observe(s); var lines = c.TakeLines().Select(l => $"{l.SpeakerName}: {l.Text}").ToArray(); foreach (string l in lines) { heard.Add(l); output.WriteLine($"{s.MissionSeconds,6:N0} {l}"); } if (lines.Any(l => l.Contains(words, StringComparison.Ordinal))) return true; } return false; }
+        void Knock(int times) { for (int i = 0; i < times * 2; i++) { s.ToggleLights(); for (int t = 0; t < 40; t++) { s.Tick(); c.Observe(s); } } }
+
+        Assert.DoesNotContain(c.AvailableMissions, m => m.Id == "something-is-knocking"); Launch("Lookout"); s.RequestedWarp = 50; Assert.True(Until("Did one of you just knock?"), "no knock"); Assert.True(Until("open the door"));
+        c.EndFlight(s); c.State.Crew["rendell"].Status = CrewStatus.Ready; c.State.Crew["rendell"].Vessel = null; c.Accept("something-is-knocking");
+        Launch("Lookout Again"); s.RequestedWarp = 50; Assert.True(Until("You are on the dark side"), "nobody listens"); for (int i = 0; i < 500; i++) { s.Tick(); c.Observe(s); } Assert.DoesNotContain(heard, l => l.Contains("There. Knock", StringComparison.Ordinal));
+        s.RequestedWarp = 1; Assert.True(Until("There. Knock"), "it does not knock"); c = Campaign.Load(Modded.Value, c.Save(s), out var loaded); s = loaded!; Assert.True(Until("Knock back, please"), "after loading");
+        Knock(2); Assert.True(Until("That was two")); Knock(3); Assert.True(Until("It has stopped"), "three knocks"); Assert.True(Until("leave the lamps on")); for (int i = 0; i < 200; i++) { s.Tick(); c.Observe(s); }
+        Assert.Contains("something-is-knocking", c.State.Completed.Keys); Assert.Equal("true", c.State.Flags["knocking.answered"]);
     }
 
     private void Say(Campaign c) { foreach (var line in c.TakeLines()) output.WriteLine($"  [{line.DelaySeconds:0.0}] {line.SpeakerName}: {line.Text}"); }

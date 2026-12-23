@@ -5,6 +5,9 @@ using Engine.Core;
 
 namespace Engine.Sim;
 
+/// <summary>A new crater, where it is and when it was dug.</summary>
+public readonly record struct CraterFormedEventArgs(CelestialBody Body, Crater Crater, SimTime Tick);
+
 public sealed partial class BodyStateController
 {
     private List<Action>? _scenarioNotifications;
@@ -20,6 +23,11 @@ public sealed partial class BodyStateController
         if (_scenarioNotifications is { } pending) pending.Add(notification);
         else notification();
     }
+    /// <summary>Raised after a crater has been dug, by an event or by a falling fragment, with the tick it happened on.
+    /// A long warp may have run on past that by the time anybody looks at the clock.</summary>
+    public event Action<CraterFormedEventArgs>? CraterFormed;
+    private void PublishCrater(CelestialBody body, in Crater crater)
+    { var dug = new CraterFormedEventArgs(body, crater, _clock.Now); PublishBodyNotification(() => CraterFormed?.Invoke(dug)); }
     /// <summary>What becomes of an event's n-body window that has no possible ending, or that the solver cannot
     /// carry further. False (the default) refuses to advance until somebody resolves it. True gives it up: the
     /// event fails, and its bodies stay on the paths they are on, or return to the orbits they had before when the

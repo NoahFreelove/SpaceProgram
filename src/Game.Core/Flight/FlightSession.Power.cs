@@ -22,7 +22,8 @@ public sealed partial class FlightSession
         get
         {
             if (_homeDistance > 0) return _homeDistance;
-            var body = System[World.LaunchSites[0].Body]; while (body.Parent is { } p && p.Parent is not null) body = p;
+            // As the system was written down: an event may move the world itself, and that does not make its panels any better.
+            var body = World.Build()[World.LaunchSites[0].Body]; while (body.Parent is { } p && p.Parent is not null) body = p;
             return _homeDistance = body.Orbit?.SemiMajorAxis ?? 1.496e11;
         }
     }

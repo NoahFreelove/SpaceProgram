@@ -285,7 +285,7 @@ If you want the smallest useful piece first: fonts from core, `--no-mods` and th
 
 ### Step 2. The player is in charge
 
-**Built 2026-12-23.** Version requirements on dependencies are the oldest version that will do, and nothing more. Labels are *Content* for now; the one for scripts comes with them.
+**Built 2026-12-23.** Version requirements on dependencies are the oldest version that will do, and nothing more. Labels are *Content*, and *Scripts* with what they may do in plain words.
 
 - **On and off** for each mod. New mods start off.
 - **One file.** A mod can be installed from a zip. We read it entry by entry with limits, as
@@ -343,7 +343,7 @@ with rules; someone will own the updates; and the .NET package is shipping fixes
 ### Decision of 2026-12-23: an interpreter of our own
 
 *Taken by the contractor on delegated judgement, after Noah's "yes and real scripting". It replaces the design above for the first version.
-Noah can overrule it, and nothing outside `src/Game.Scripting` depends on it yet.*
+Noah can overrule it. Only `src/Game.Core/Scripts` depends on it.*
 
 Scripts are text in Lua 5.4, without the parts that reach outside. An interpreter of our own runs them, in ordinary safe C#: no `unsafe`, no reflection, no generated
 code, no package. It is described in [SCRIPTING.md](SCRIPTING.md).
@@ -371,6 +371,15 @@ are therefore tested against what .NET really did, with hostile scripts and rand
 - A way out of the interpreter that comes from its design and not from a slip. Then scripts are switched off until they run in a process of their own.
 - Multiplayer, or scripts that a server sends. Then a second wall is needed whatever runs inside it.
 - Keeping the interpreter right taking more time than keeping a library up to date would.
+
+**Built 2026-12-23: the interface to the game.** [SCRIPTING.md](SCRIPTING.md) has it. It differs from the table below, which was written for WebAssembly:
+
+- *Scripts can fly.* The way a pilot does, through the controls and the rules for them. They never touch positions, orbits or modes, so the simulation stays the only judge of what is possible.
+- *Players can write programs without a mod.* These fly and speak, and cannot touch the career.
+- *Money and science stay in the data.* A script writes a note into the career, and a mission of the same mod pays. So everything that a mod can give is in files the player and `--check-content` can read.
+- *A mod says what its scripts may do* (`Fly`, `Speak`, `Career`, `Events`). The player reads it before switching the mod on, and anything else is refused, also when another mod changes the entry.
+- *Damaging or draining a part* is not there. No script that was written so far needed it.
+- *Units* are in the guide and not in the names: `flight.altitude`, not `flight.altitudeMeters`. Whoever writes a controller types these names a lot.
 
 ### The interface and its limits
 

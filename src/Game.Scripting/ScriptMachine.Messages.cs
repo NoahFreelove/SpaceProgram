@@ -8,7 +8,7 @@ namespace Game.Scripting;
 /// and if there is an obvious way out, name it.</summary>
 public sealed partial class ScriptMachine
 {
-    private const int LongestTrace = 12;
+    private const int LongestTrace = 12, LongestMessage = 2000;
 
     // ---- where
 
@@ -38,7 +38,9 @@ public sealed partial class ScriptMachine
         for (int i = co.Depth - 1; i >= 0; i--)
         {
             ref readonly Frame f = ref co.Frames[i]; if (f.Function is { Code.Chunk.IsLibrary: true }) continue; if (--level > 0) continue;
-            return f.Function is null ? value : ScriptValue.Of(ScriptString.Create($"{f.Function.Code.Chunk.Name}:{LineOf(f)}: {s}", Meter));
+            if (f.Function is null) return value;
+            // Byte by byte: the text may be long, and it need not be UTF-8.
+            byte[] place = System.Text.Encoding.UTF8.GetBytes($"{f.Function.Code.Chunk.Name}:{LineOf(f)}: "); Meter.AllocateText(place.Length + s.Length); return ScriptValue.Of(ScriptString.Adopt([.. place, .. s.Bytes]));
         }
         return value;
     }
@@ -53,7 +55,7 @@ public sealed partial class ScriptMachine
             {
                 ref readonly Frame f = ref co.Frames[i]; if (f.Function is null || f.Function.Code.Chunk.IsLibrary) continue;
                 int at = LineOf(f); var code = f.Function.Code;
-                if (--level == 0) { file = code.Chunk.Name; line = at; source = code.Chunk.Line(at); }
+                if (--level == 0) { file = code.Chunk.Name; line = at; source = code.Chunk.Line(at, Meter); }
                 if (trace.Count < LongestTrace) { trace.Add(Step(code, at)); continue; }
                 end.Add((code, at)); if (end.Count > 3) { end.RemoveAt(0); left++; }
             }
@@ -63,22 +65,23 @@ public sealed partial class ScriptMachine
         static string Step(Prototype code, int at) => $"{code.Chunk.Name}, line {at}, in {code.Describe()}";
         string message = error.Message;
         if (error.Value is { } value)
-            message = value.Tag is ScriptString s ? s.ToString() : value.Tag is Table t && t.Get(ScriptString.Constant("message")).Tag is ScriptString inside ? inside.ToString()
+            message = value.Tag is ScriptString s ? s.Beginning(LongestMessage) : value.Tag is Table t && t.Get(ScriptString.Constant("message")).Tag is ScriptString inside ? inside.Beginning(LongestMessage)
                 : value.IsNil ? "the script stopped with 'error' and gave no reason" : $"the script stopped with 'error' and gave {value} instead of a text";
         // An error that was caught and passed on has the place where it happened before it. That is the one worth showing.
-        while (PlaceIn(message, out int length) is { } before) (file, line, source, message) = (before.File, before.Line, before.Source, message[length..]);
+        Chunk? blamed = null; while (PlaceIn(message, out int length) is { } before) (blamed, line, message) = (before.File, before.Line, message[length..]);
+        if (blamed is not null) (file, source) = (blamed.Name, blamed.Line(line, Meter));
         return new(error.Kind, message, file, line, source, trace);
     }
 
     /// <summary>Reads <c>ascent.lua:14: </c> at the start of a message, if there is a file of that name.</summary>
-    private (string File, int Line, string? Source)? PlaceIn(string message, out int length)
+    private (Chunk File, int Line)? PlaceIn(string message, out int length)
     {
         length = 0;
         foreach (var chunk in _chunks)
         {
             int at = chunk.Name.Length; if (message.Length <= at + 1 || message[at] != ':' || !message.StartsWith(chunk.Name, StringComparison.Ordinal)) continue;
             int end = message.IndexOf(": ", at + 1, StringComparison.Ordinal); if (end < 0 || end > at + 10 || !int.TryParse(message.AsSpan(at + 1, end - at - 1), NumberStyles.None, CultureInfo.InvariantCulture, out int line)) continue;
-            length = end + 2; return (chunk.Name, line, chunk.Line(line));
+            length = end + 2; return (chunk, line);
         }
         return null;
     }
@@ -100,7 +103,7 @@ public sealed partial class ScriptMachine
 
     private ScriptError CannotIndex(Coroutine co, in ScriptValue target, in ScriptValue key, bool writing)
     {
-        string field = key.Tag is ScriptString s ? $"field '{(s.Length > 40 ? s.ToString()[..Math.Min(40, s.ToString().Length)] + "..." : s)}'" : $"entry {key}";
+        string field = key.Tag is ScriptString s ? $"field '{s.Beginning(40)}'" : $"entry {key}";
         return new($"{Is(co, 0, target)}, so it has no {field} to {(writing ? "write to" : "read")}{Suggestion(co, 0, target)}");
     }
 
@@ -180,7 +183,10 @@ public sealed partial class ScriptMachine
             if (i == 0 && path[0] is "null" or "None" or "undefined" or "NULL") return $". Lua's word for nothing is 'nil'";
             string? best = null; int nearest = path[i].Length > 4 ? 3 : 2;
             for (int n = 0; n < Math.Min(table.Used, 500); n++)
-                if (table.Nodes[n].Key.Tag is ScriptString { Length: < 40 } key && !table.Nodes[n].Value.IsNil && Distance(path[i], key.ToString(), nearest) is var d && d < nearest) { nearest = d; best = key.ToString(); }
+            {
+                if (table.Nodes[n].Key.Tag is not ScriptString { Length: < 40 } key || table.Nodes[n].Value.IsNil) continue;
+                Meter.Charge(path[i].Length * key.Length >> 3); int d = Distance(path[i], key.ToString(), nearest); if (d < nearest) { nearest = d; best = key.ToString(); }
+            }
             if (best is null) return "";
             path[i] = best; return $". Did you mean '{string.Join('.', path, 0, i + 1)}'?";
         }
