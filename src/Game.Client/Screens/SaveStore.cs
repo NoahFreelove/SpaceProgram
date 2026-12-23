@@ -26,6 +26,8 @@ internal sealed class SaveStore(string directory)
 {
     /// <remarks>The autosave is written by the game itself, every few minutes and when it has to stop.</remarks>
     internal const string QuickSave = "quicksave", AutoSave = "autosave";
+    /// <summary>The name of its file, which no other save has.</summary>
+    internal static string NameOf(SaveEntry entry) => Path.GetFileNameWithoutExtension(entry.Path);
     private const string Newer = "Made by a newer version of the game";
     /// <summary>Format 2 added the mods in use, by their ids, and format 3 what they were like. Neither changed anything else, so all of them are read.</summary>
     private const int Shape = 3;

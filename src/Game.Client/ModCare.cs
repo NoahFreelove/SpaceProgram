@@ -114,6 +114,8 @@ internal sealed class ModCare
         catch (JsonException ex) { Console.Error.WriteLine($"Choices about mods ignored: {ex.Message}"); _choices.Clear(); SafeFile.SetAside(file, "unreadable"); _dirty = true; }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"Choices about mods ignored: {ex.Message}"); }
     }
+    /// <summary>Whether everything that was decided is in the file.</summary>
+    internal bool IsKept => !_dirty || _file is null;
     internal void Save()
     {
         if (!_dirty || _file is null) return;

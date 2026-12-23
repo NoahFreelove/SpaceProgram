@@ -40,6 +40,7 @@ internal static class Program
     private static int Main(string[] args)
     {
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        args = Restart.Begun(args, out _resume);
         try { return Start(args); }
         catch (Exception ex) when (ex is FormatException or OverflowException or ArgumentException or IndexOutOfRangeException && _reading) { Console.WriteLine(Usage); return 2; }
         catch (ContentUnavailableException ex) { Console.Error.WriteLine(ex.InnerException); return StartProblem.Content(ex.InnerException!).Show(_unattended); }
@@ -47,7 +48,7 @@ internal static class Program
     }
 
     /// <summary>True while the options are being read, and when nobody is there to answer a question.</summary>
-    private static bool _reading, _unattended;
+    private static bool _reading, _unattended; private static Resume? _resume;
     private sealed class ContentUnavailableException(Exception inner) : Exception(inner.Message, inner);
     private static ContentDatabase Load(FoundMods mods, string[]? idle = null)
     {
@@ -103,9 +104,9 @@ internal static class Program
         if (scene is not null && !CaptureScenes.All.ContainsKey(scene)) { Console.Error.WriteLine($"Unknown scene '{scene}'. Try --list-scenes."); return 2; }
         if (settings.PreferFastGpu && !systemGpu) GpuSelection.PreferFast();
         var loop = new WindowLoop(new(Title: "Space Program", Width: width, Height: height, VSync: !scripted, Visible: !scripted, AppId: "spaceprogram", FitScreen: !scripted && !sized));
-        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native) { Pad = pad }, benchmark, rendering, guard, watch, care);
+        var app = new GameApp(loop, content, settings, scene is null ? null : new CaptureRequest(CaptureScenes.All[scene], output!, native) { Pad = pad }, benchmark, rendering, guard, watch, care) { Resume = _resume };
         if (watch is null) { loop.Run(app); return app.ExitCode; }
-        watch.Keep = app.KeepFromOutside;
+        watch.Keep = app.KeepFromOutside; app.Again = to => Restart.Now(args, to);
         try { loop.Run(app); return app.Farewell?.Show() ?? app.ExitCode; }
         catch (Exception ex) when (ex is not WindowUnavailableException)
         {

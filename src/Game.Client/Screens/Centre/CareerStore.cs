@@ -287,6 +287,8 @@ internal sealed class CareerStore(string directory)
     /// <summary>Every earlier state of a career that can be opened, newest first.</summary>
     internal IReadOnlyList<CareerEntry> Earlier(string folder) => FilesOf(folder).Where(f => Has(folder, f)).Select(f => Describe(folder, f))
         .Where(e => e.Problem is null).DistinctBy(e => e.Written).OrderByDescending(e => e.Written).ToArray();
+    /// <summary>The state that was saved at a certain moment, wherever it has been put since.</summary>
+    internal CareerEntry? Written(string folder, DateTime when) => new[] { Find(folder, Current) }.Concat(Earlier(folder)).FirstOrDefault(e => e?.Written.Ticks == when.Ticks);
     private IEnumerable<string> FilesOf(string folder) => Marked(folder).Concat(Stamps(folder).Select(OlderFile).Prepend(Launch).Prepend(Quick).Prepend(Backup));
 
     private CareerEntry Describe(string folder)
