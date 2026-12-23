@@ -27,8 +27,11 @@ public static class StartPlan
             return (asked with { FieldPad = null }, new(asked.Latitude!.Value, asked.Longitude!.Value, 0, 0, SpotTrouble.None));
         var spot = asked.HasSpot ? StartSpots.Near(body, asked.Latitude!.Value, asked.Longitude!.Value) : StartSpots.Default(content, body);
         var start = asked.At(spot.Latitude, spot.Longitude);
-        return (start with { FieldPad = asked.Way == StartWay.Pad ? new("field", Named(content, body, spot), body.Name, spot.Latitude, spot.Longitude) : null }, spot);
+        return (start with { FieldPad = asked.Way == StartWay.Pad ? new(FieldPad, Named(content, body, spot), body.Name, spot.Latitude, spot.Longitude) : null }, spot);
     }
+    private const string FieldPad = "field-pad";
+    /// <summary>Whether a launch site is the small pad that was put up for one flight, and not a place with buildings.</summary>
+    public static bool IsFieldPad(LaunchSite site) => site.Id == FieldPad;
     /// <summary>The system a new game plays in, for whoever has not chosen one.</summary>
     public static WorldDefinition Home(ContentDatabase content) => content.Get<WorldDefinition>("systems", CoreRules.HomeSystem);
     /// <summary>What it takes from the ground into a low orbit, m/s, flying east.</summary>

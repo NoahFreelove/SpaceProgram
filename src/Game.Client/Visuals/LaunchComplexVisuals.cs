@@ -50,7 +50,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         LaunchSite? best = null; distance = 5000; east = Vec3d.UnitX;
         foreach (var site in world.LaunchSites.Each())
         {
-            if (site.Body != body) continue; double d = (site.BodyFixedDirection - direction).Length * radius;
+            if (site.Body != body || StartPlan.IsFieldPad(site)) continue; double d = (site.BodyFixedDirection - direction).Length * radius;
             if (d < distance) { distance = d; best = site; }
         }
         if (best is not null) east = Horizon(best.BodyFixedDirection).East;
@@ -76,7 +76,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         foreach (var site in world.LaunchSites.Each())
         {
             if (site.Body != body) continue; Vec3d up = site.BodyFixedDirection, offset = (direction - up) * radius; double distance = offset.Length;
-            if (distance > ApronRadius) continue;
+            if (distance > ApronRadius) continue; if (StartPlan.IsFieldPad(site)) return -SitePlan.DeckHeight * Math.Clamp((SitePlan.DeckReach + 2.5 - distance) / 2, 0, 1);
             var (east, south) = Horizon(up); double x = Math.Abs(Vec3d.Dot(offset, east)), z = Math.Abs(Vec3d.Dot(offset, south));
             double apron = .45 * Math.Clamp((ApronRadius - distance) / 6, 0, 1), across = Math.Clamp((13 - z) / 6, 0, 1), along = Math.Clamp((TrenchHalfLength + 3 - x) / 4, 0, 1);
             return -Math.Max(apron, across * along * (FloorDepth(x) + 1.5));
@@ -179,7 +179,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         double Height(double x, double z) { Vec3d d = (up * ground + east * x + south * z).Normalized(); double r = Surface(d); return r < sea ? double.NaN : Vec3d.Dot(d * r, up) - ground; }
         return (site, Task.Run(() =>
         {
-            var plan = new SitePlan(Height); plan.Compose(); var plans = new Plans(plan, InPieces(plan.Core.Build()), InPieces(plan.Campus.Build()), InPieces(plan.Detail.Build()));
+            var plan = new SitePlan(Height); if (StartPlan.IsFieldPad(definition)) plan.ComposeFieldPad(); else plan.Compose(); var plans = new Plans(plan, InPieces(plan.Core.Build()), InPieces(plan.Campus.Build()), InPieces(plan.Detail.Build()));
             foreach (string skin in plans.Core.Sections.Concat(plans.Large.Sections).Concat(plans.Detail.Sections).Select(s => s.Skin).OfType<string>().Distinct()) _skins.GetOrAdd(skin, SiteSkins.Create);
             return plans;
         }));
@@ -217,7 +217,7 @@ internal sealed partial class LaunchComplexVisuals(GameServices services) : IDis
         }
         double d = PartRules.Diameter(foot.Definition.Bottom), engine = PartDimensions.Height(foot.Definition), grip = foot.Definition.Role == EngineRole.HeavyLift ? engine * .50 : engine * .93;
         foreach (var s in site.Service) s.Mesh.Dispose();
-        var model = ServiceStructure(new VehicleFit(height, radius, standing ? d / 2 : 1.25, standing ? grip : 1, Reach), out var lamps, out var beacons, out site.TowerTop);
+        var hull = new VehicleFit(height, radius, standing ? d / 2 : 1.25, standing ? grip : 1, Reach); List<Vector3> lamps = [], beacons = []; var model = StartPlan.IsFieldPad(definition) ? FieldStructure(hull) : ServiceStructure(hull, out lamps, out beacons, out site.TowerTop);
         site.ServiceModel = model; site.Service = Upload(model); site.FittedLoadout = standing ? session.Active.Loadout.Assembly : null; site.Release = standing && session.Active.Engines.Count == 0 ? 0 : 1;
         site.Lamps = [.. site.BaseLamps ??= site.Lamps, .. lamps]; site.Beacons = [.. site.BaseBeacons ??= site.Beacons, .. beacons];
     }
