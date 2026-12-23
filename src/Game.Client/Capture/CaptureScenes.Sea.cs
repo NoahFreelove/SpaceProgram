@@ -6,6 +6,7 @@ using Engine.Core;
 using Engine.Sim;
 using Game.Client.Screens;
 using Game.Core.Flight;
+using Game.Core.World;
 using Game.Craft;
 
 namespace Game.Client.Capture;
@@ -20,8 +21,20 @@ internal static partial class CaptureScenes
     /// <param name="hours">How much later than the first such morning: other weather.</param>
     private static FlightScreen AtSea(GameServices s, string body, double latitude, double longitude, double sun, double turn, double distance, double pitch, DesignPart[]? parts = null, double seconds = 0, double hours = 0)
     {
-        var flight = Visiting(s, new("swimmer", "Swimmer", parts ?? Capsule), body, latitude, longitude, sun, 0, hours == 0 ? null : f => Morning(f.System, f.System[body], Geography.Direction(latitude, longitude), sun * Math.PI / 180) + hours * 3600);
+        (latitude, longitude) = OpenWater(s, body, latitude, longitude); var flight = Visiting(s, new("swimmer", "Swimmer", parts ?? Capsule), body, latitude, longitude, sun, 0, hours == 0 ? null : f => Morning(f.System, f.System[body], Geography.Direction(latitude, longitude), sun * Math.PI / 180) + hours * 3600);
         for (int i = 0; i < seconds / FlightSession.TickSeconds; i++) flight.Tick(); var screen = new FlightScreen(s, flight); FromSun(screen, turn, distance, pitch); return screen;
+    }
+
+    /// <summary>The nearest place where the sea is open and at least 25 m deep, searched in rings.</summary>
+    private static (double Latitude, double Longitude) OpenWater(GameServices s, string body, double latitude, double longitude)
+    {
+        var world = Visiting(s, new("swimmer", "Swimmer", Capsule), body, latitude, longitude, 30).System[body]; if (world.SeaLevelAltitude is not { } sea) throw new InvalidOperationException($"{body} has no sea.");
+        for (int ring = 0; ring < 90; ring++) for (int i = 0; i < Math.Max(1, ring * 6); i++)
+        {
+            double turn = 2 * Math.PI * i / Math.Max(1, ring * 6), lat = latitude + ring * Math.Sin(turn), lon = longitude + ring * Math.Cos(turn) / Math.Max(.1, Math.Cos(latitude * Math.PI / 180)); if (Math.Abs(lat) > 89) continue;
+            Vec3d direction = Geography.Direction(lat, lon); if ((world.Terrain?.HeightAt(direction) ?? 0) < sea - 25 && !Climate.IsFrozen(s.Content, world, direction)) { if (ring > 0) Console.WriteLine($"{body}: open water at {lat:0.00}, {lon:0.00}"); return (lat, lon); }
+        }
+        throw new InvalidOperationException($"No open water on {body}.");
     }
 
     [CaptureGroup]

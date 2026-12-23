@@ -1,11 +1,14 @@
 // Light and air at a vertex of a surface. Needs body.glsl.
+#ifndef EDGE
+#define EDGE   // may be defined as `centroid`, for a mesh whose edges are seen from the side
+#endif
 // Light and air change slowly across the ground, so one evaluation per mesh cell is plenty.
-out vec3 vSun;         // sunlight arriving here through air, clouds and rings
-out vec3 vSky;
-out vec3 vHaze;        // air between here and the camera
-out vec3 vThrough;
+EDGE out vec3 vSun;         // sunlight arriving here through air, clouds and rings
+EDGE out vec3 vSky;
+EDGE out vec3 vHaze;        // air between here and the camera
+EDGE out vec3 vThrough;
 #ifdef TWIN
-out vec3 vSun2;        // the same of the lesser sun
+EDGE out vec3 vSun2;        // the same of the lesser sun
 #endif
 // Light of the current sun at a place on the ground: straight, and by way of the sky.
 void shine(vec3 at, vec3 up, float metres, out vec3 direct, out vec3 sky) {

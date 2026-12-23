@@ -12,6 +12,13 @@ float surf(float depth, float footprint, float ragged, float broadly) {
 // Patches of ruffled and of smooth water, from hundreds of metres to kilometres wide.
 float ruffled(vec3 d, float footprint, float radius) { float metre = radius / 128.0; return textureLod(uGroundNoise, d * 210.0 + uSeedOffset, max(0.0, log2(footprint * 210.0 / metre))).w; }
 
+// Which of two parts of its square each group of waves shows at a place, 0..1: patches that are some squares wide.
+vec3 patchAt(vec3 d, float footprint, float radius) {
+    const vec3 WIDE = vec3(2100.0, 640.0, 170.0); vec3 from = vec3(0.10, 0.035, 0.010), some = smoothstep(from, from * 3.0, vec3(footprint)), sum = vec3(0.0);
+    for (int g = 0; g < 3; g++) if (some[g] > 0.0 && footprint < WIDE[g] * 0.02) sum[g] = some[g] * smoothstep(-0.07, 0.07, textureLod(uGroundNoise, d * (radius / WIDE[g]) + vec3(0.37, 0.11, 0.73) * float(g + 1), max(0.0, log2(footprint * 128.0 / WIDE[g]))).w);
+    return sum;
+}
+
 // ---- what lies in it --------------------------------------------------------
 
 struct Stir { vec3 slope; float foam, shelter; };   // world axes; shelter: share of the sky that a hull does not hide
@@ -50,7 +57,8 @@ struct SeaPoint {
     float tint;          // -1..1, uneven colour of the open sea
     vec3 mirrored; float mirrors;   // a hull seen in the water, and how much of it
 };
-vec3 clearness() { return vec3(0.38, 0.085, 0.060) * (12.0 / max(0.05, uWater.z)); }
+// Light is lost soonest in those colours that shallow water does not have.
+vec3 clearness() { vec3 kept = max(uShallow, vec3(1e-3)); return pow(min(vec3(8.0), max(kept.r, max(kept.g, kept.b)) / kept), vec3(1.25)) * (0.72 / max(0.05, uWater.z)); }
 
 struct SeaLook { vec3 n; float nv, f, rough; vec3 water, glass; };
 SeaLook lookOf(SeaPoint s) {
@@ -62,7 +70,7 @@ SeaLook lookOf(SeaPoint s) {
     // Mean mirror of a rough sea (Bruneton 2010).
     float f = 0.02 + 0.98 * pow(1.0 - nv, 5.0 * exp(-2.69 * spread)) / (1.0 + 22.7 * pow(spread, 1.5));
     vec3 through = exp(-clearness() * max(0.0, s.path)); vec3 water = mix(uShallow, uDeep * (1.0 + 0.35 * s.tint), smoothstep(4.0, 70.0, s.depth)) * (1.0 - through.g);
-    return SeaLook(n, nv, f, pow(max(s.unseen, pow(uOcean.z, 4.0)), 0.25), water, s.sunken > 0.0 ? exp(-clearness() * (s.path * 1.5 + s.sunken * 2.5)) * 0.62 : through);   // light has had to get down to a hull, too
+    return SeaLook(n, nv, f, pow(max(s.unseen, pow(uOcean.z, 4.0)), 0.25), water, s.sunken > 0.0 ? exp(-clearness() * (s.path * 1.6 + s.sunken * 3.5)) * 0.36 : through);   // light has had to get down to a hull, too
 }
 // Light of the current sun: into the water, through the crests, and thrown back by the surface.
 vec3 sunOnWater(SeaPoint s, SeaLook k, vec3 sun) {
@@ -74,16 +82,16 @@ vec3 sunOnWater(SeaPoint s, SeaLook k, vec3 sun) {
 }
 // Whitecaps: the share of the sea that is white in a wind (Monahan 1980), and where the water is pushed together most.
 float whitecaps(Swell w, float wind) {
-    float share = min(0.25, 3.84e-6 * pow(max(wind, 0.1), 3.41) * 2.0) * uWater.y; if (share < 1e-6) return 0.0;
-    float all = uSeaSeen[0].x + uSeaSeen[0].y + uSeaSeen[0].z * CAP * CAP, a = -log(share), over = 1.42 * sqrt(max(0.0, a)) - 0.75;   // so many standard deviations above the mean
-    if (uWater.w == 0.0 || uSeaNow.y <= 0.0 || all < 1e-7) return share; float left = max(0.0, all - w.capped), x = (w.crest - over * sqrt(all)) / sqrt(left + 0.10 * all); return 1.0 / (1.0 + exp(-1.7 * clamp(x, -30.0, 30.0)));
+    float share = min(0.25, 3.84e-6 * pow(max(wind, 0.1), 3.41) * 1.3) * uWater.y; if (share < 1e-6) return 0.0;
+    float all = uSeaSeen[0].x + uSeaSeen[0].y + uSeaSeen[0].z * CAP * CAP, a = -log(share), over = 1.42 * sqrt(max(0.0, a)) - 0.60;   // so many standard deviations above the mean
+    if (uWater.w == 0.0 || uSeaNow.y <= 0.0 || all < 1e-7) return share; float left = max(0.0, all - w.capped), x = (w.crest - over * sqrt(all)) / sqrt(left + 0.06 * all); return 1.0 / (1.0 + exp(-1.7 * clamp(x, -30.0, 30.0)));
 }
 // Mean square slope of the whole sea in a wind (Cox and Munk 1954).
 float slopes(float wind) { return pow(uOcean.z, 4.0) + 0.003 + 0.00512 * wind; }
 
 // Foam is a net of bubbles where it is thin, and white where it is thick. `lace`: 0..1, high on its threads. Too small to see, it only whitens.
 const float FOAM = 8.0;   // layer of uPatterns; a test compares it
-float netted(float foam, float lace, float footprint) { float there = smoothstep(1.05 - foam, 1.70 - foam, lace) * mix(0.55, 1.0, foam); return mix(there, foam * 0.65, smoothstep(0.10, 0.6, footprint)); }
+float netted(float foam, float lace, float footprint) { float there = smoothstep(1.05 - foam, 1.70 - foam, lace) * mix(0.50, 0.92, foam); return mix(there, foam * 0.65, smoothstep(0.10, 0.6, footprint)); }
 // `at`: where the origin of `local` lies in the smallest group's square.
 float laceAt(vec3 base[GROUPS], vec3 local, vec3 d, vec3 dx, vec3 dy) {
     vec3 m = abs(d), e, n; int axis = m.x >= m.y && m.x >= m.z ? 0 : m.y >= m.z ? 1 : 2; seaAxes(d, axis, e, n); float per = uSeaPer.z * 2.0; vec3 at = base[2] * 2.0 + local * per; vec2 uv = vec2(dot(e, at), dot(n, at)), ux = vec2(dot(e, dx), dot(n, dx)) * per, uy = vec2(dot(e, dy), dot(n, dy)) * per;

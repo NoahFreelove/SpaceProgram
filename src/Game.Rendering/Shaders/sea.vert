@@ -3,9 +3,10 @@
 #include "waves.glsl"
 // The sea around the camera: rings around the point below it, narrow near by and wide towards the horizon, so that a crest near by has
 // many vertices and the whole reaches beyond the edge of the world.
-out vec3 vRelative;
+centroid out vec3 vRelative;
 out vec3 vLocal;       // where this water would lie in a calm, metres from the point below the camera, body axes
-out vec3 vDirection;
+centroid out vec3 vDirection;
+#define EDGE centroid
 #include "shine.glsl"
 uniform vec4 uOcean;
 uniform vec4 uGrid;    // rings, spokes, spokes in one batch, metres from the camera to the calm sea

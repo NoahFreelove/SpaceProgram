@@ -5,7 +5,7 @@
   "highColor": [0.24, 0.19, 0.17],
   "cliffColor": [0.2, 0.125, 0.09],
   "poleColor": [0.78, 0.83, 0.9],
-  "ocean": { "shallowColor": [0.05, 0.2, 0.2], "deepColor": [0.007, 0.026, 0.044], "levelMeters": 0, "roughness": 0.13, "freezesBelow": -3 },
+  "ocean": { "shallowColor": [0.05, 0.2, 0.2], "deepColor": [0.007, 0.026, 0.044], "levelMeters": 0, "roughness": 0.13, "freezesBelow": -3, "wind": 7, "swell": 0.9, "clarity": 9 },
   "atmosphere": {
     "rayleigh": [9.0e-06, 9.0e-06, 1.5e-05],
     "mie": 2.6e-06,

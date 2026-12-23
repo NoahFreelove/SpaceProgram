@@ -33,7 +33,7 @@ public sealed class SeaSwell
     internal const double Choppy = 1.25;
     /// <summary>Width of the seam between two of the six ways to lay the waves over a world, metres.</summary>
     internal const double Seam = 500;
-    private const int Swells = 6;
+    private const int Swells = 12;
 
     /// <summary>One wave: turns along both sides of its square, length of the wave number per metre, and the share of the spectrum it stands for.</summary>
     private readonly record struct Wave(int East, int North, double Number, double Start, double Band);
@@ -55,9 +55,9 @@ public sealed class SeaSwell
             int own = g == 0 ? Swells : 0;
             for (int i = 0; i < Each; i++)
             {
-                bool far = i < own; double length = far ? random.NextInRange(48, 100) : longest * Math.Exp(-span * (i - own + random.NextInRange(0, 1)) / (Each - own));
+                bool far = i < own; double length = far ? random.NextInRange(42, 105) : longest * Math.Exp(-span * (i - own + random.NextInRange(0, 1)) / (Each - own));
                 // Long waves run with the wind, short ones every which way.
-                double spread = far ? .10 : .42 + .20 * g, way = (far ? swell : wind) + spread * Bell(ref random); int east, north;
+                double spread = far ? .17 : .42 + .20 * g, way = (far ? swell : wind) + spread * Bell(ref random); int east, north;
                 do { east = (int)Math.Round(side / length * Math.Cos(way)); north = (int)Math.Round(side / length * Math.Sin(way)); if (east == 0 && north == 0) east = 1; way += .05; length *= .998; } while (!taken.Add((g, east, north)));
                 double number = 2 * Math.PI * Math.Sqrt(east * east + north * north) / side; int k = g * Each + i;
                 _waves[k] = new(east, north, number, random.NextInRange(0, 2 * Math.PI), far ? 0 : span / (Each - own)); _rate[k] = Math.Sqrt(_gravity * number);

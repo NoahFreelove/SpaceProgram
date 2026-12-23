@@ -225,7 +225,7 @@ void main() {
         if (vSunk > 0.02) color = bed * light;   // the water itself comes later, see sea.frag
         else {
             float fine = max(min(a, b), max(a, b) / uReads) + 1e-6, wind = windOver(d), patches = ruffled(d, footprint, radius * 1000.0); vec3 base[GROUPS]; for (int i = 0; i < GROUPS; i++) base[i] = home.wave[i].xyz;
-            Swell w = swellAt(base, vLocal, d, dx, dy, fine, radius * 1000.0, smoothstep(-0.2, 0.2, n3.w)); float calm = shoal(shore); wind *= 1.0 + 0.8 * patches;
+            Swell w = swellAt(base, vLocal, d, dx, dy, fine, radius * 1000.0, patchAt(d, fine, radius * 1000.0)); float calm = shoal(shore); wind *= 1.0 + 0.8 * patches;
             SeaPoint s; s.up = up; s.view = v; s.slope = toWorld * w.slope * calm; s.unseen = max(1e-5, slopes(wind) - w.seen) * mix(0.3, 1.0, calm); s.lift = w.height / max(0.3, uSeaNow.z) * calm; s.depth = shore; s.path = pathFrom(shore, c); s.sunken = 0.0; s.behind = bed * light; s.tint = n1.w; s.mirrored = vec3(0.0); s.mirrors = 0.0;
             s.foam = netted(max(whitecaps(w, wind), surf(shore, footprint, soil.value, n3.w)), footprint > 0.6 ? 0.5 : laceAt(base, vLocal, d, dx, dy), footprint); SeaLook k; color = seaColor(s, Bright(sun.sun, sky),
 #ifdef TWIN

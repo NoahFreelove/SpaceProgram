@@ -8,7 +8,12 @@
     "shallowColor": [0.05, 0.03, 0.012],
     "deepColor": [0.012, 0.008, 0.005],
     "levelMeters": -250,
-    "roughness": 0.06
+    "roughness": 0.06,
+    "wind": 2,
+    "waves": 0.3,
+    "swell": 0.25,
+    "foam": 0,
+    "clarity": 1.5
   },
   "atmosphere": {
     "rayleigh": [1.6e-06, 2.2e-06, 3e-06],

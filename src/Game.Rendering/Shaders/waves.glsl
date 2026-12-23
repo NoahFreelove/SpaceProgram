@@ -27,13 +27,13 @@ float windOver(vec3 d) {
 struct Swell { vec3 slope; float height, crest, seen, capped; };   // body axes; crest: how far the water is pushed together; seen: mean square slope as drawn; capped: that of what makes the crest
 const float CAP = 0.4;   // share of the shortest waves that count for it: a breaker is as long as the wave that carries it
 // Surface at a pixel. `base` is where the origin of `local` lies in each square.
-Swell swellAt(vec3 base[GROUPS], vec3 local, vec3 d, vec3 dx, vec3 dy, float footprint, float radius, float patches) {
+Swell swellAt(vec3 base[GROUPS], vec3 local, vec3 d, vec3 dx, vec3 dy, float footprint, float radius, vec3 patches) {
     Swell w = Swell(vec3(0.0), 0.0, 0.0, 0.0, 0.0); if (uWater.w == 0.0 || uSeaNow.y <= 0.0) return w; Laid lie = laid(d, radius);
     for (int g = 0; g < GROUPS; g++) {
         float per = uSeaPer[g], halved = log2(max(1.0, footprint * per * WAVE_TEXELS)); if (halved > float(HALVINGS - 1)) continue;
         int h = int(halved); float seen = mix(uSeaSeen[h][g], uSeaSeen[min(h + 1, HALVINGS - 1)][g], halved - float(h)); w.seen += seen; w.capped += g < 2 ? seen : g == 2 ? seen * CAP * CAP : 0.0;
-        // Seen from high up the largest square would show that it repeats, so there it is mixed with itself from somewhere else.
-        float other = g == 0 ? patches * smoothstep(0.25, 1.2, footprint) : 0.0;
+        // Many repeats of a square in one picture would be seen. Here and there the water is therefore taken from another part of it.
+        float other = g < 3 ? patches[g] : 0.0;
         for (int k = 0; k < (lie.second > 0.002 ? 2 : 1); k++) {
             vec3 e, n; seaAxes(d, k == 0 ? lie.first : lie.next, e, n); vec3 at = base[g] + local * per; vec2 uv = vec2(dot(e, at), dot(n, at)), ux = vec2(dot(e, dx), dot(n, dx)) * per, uy = vec2(dot(e, dy), dot(n, dy)) * per; float share = k == 0 ? 1.0 - lie.second : lie.second;
             vec4 s = textureGrad(uWaveSlope, vec3(uv, float(g)), ux, uy); if (other > 0.0) s = mix(s, textureGrad(uWaveSlope, vec3(uv + vec2(0.37, 0.54), float(g)), ux, uy), other) / sqrt(other * other + (1.0 - other) * (1.0 - other));
