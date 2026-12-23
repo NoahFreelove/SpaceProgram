@@ -20,5 +20,15 @@
       { "source": "Brown", "attack": 0.8, "hold": 4, "decay": 11, "drive": 1.4, "width": 0.9, "flutter": 0.7, "flutterHz": 0.6, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 260 ], [ 14, 60 ] ] } ] },
       { "source": "Crackle", "rate": 4, "shockMs": 34, "attack": 1, "hold": 3, "decay": 8, "gainDb": -1, "width": 1, "filters": [ { "type": "Lowpass", "hz": 170 } ] }
     ]
+  },
+  {
+    "id": "event.quake", "description": "The ground wave of two worlds that have met: a tremor that grows for twenty seconds, until nothing else is left to hear",
+    "seconds": 30, "stereo": true, "seed": 73, "lufs": -15, "peakDb": -1, "drive": 1.3, "room": { "seconds": 5, "mixDb": -9, "dampHz": 300, "size": 3 },
+    "layers": [
+      { "source": "Sine", "hz": [ [ 0, 17 ], [ 20, 31 ], [ 29, 24 ] ], "attack": 20, "hold": 2, "decay": 7, "gainDb": 1, "drift": 0.12, "driftHz": 2.7 },
+      { "source": "Brown", "attack": 19, "hold": 3, "decay": 7, "drive": 1.8, "width": 0.8, "flutter": 0.8, "flutterHz": 3.1, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 70 ], [ 20, 420 ], [ 29, 90 ] ] } ] },
+      { "source": "Brown", "attack": 6, "hold": 14, "decay": 9, "gainDb": -9, "width": 1, "flutter": 0.9, "flutterHz": 0.7, "filters": [ { "type": "Lowpass", "hz": 110 } ] },
+      { "source": "Crackle", "rate": 7, "shockMs": 40, "attack": 17, "hold": 4, "decay": 7, "gainDb": -4, "width": 1, "filters": [ { "type": "Lowpass", "hz": [ [ 0, 120 ], [ 20, 900 ], [ 29, 200 ] ] } ] }
+    ]
   }
 ]

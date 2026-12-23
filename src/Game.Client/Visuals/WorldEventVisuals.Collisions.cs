@@ -1,6 +1,7 @@
 using System;
 using Engine.Core;
 using Engine.Sim;
+using Game.Client.Audio;
 using Game.Core.Flight;
 using Game.Core.World;
 using Game.Rendering;
@@ -141,5 +142,42 @@ internal sealed partial class WorldEventVisuals
         renderer.DrawSprite(new(front, (float)Math.Max(size * 14, (front - _eye).Length * 5e-4), new System.Numerics.Vector4(1, .86f, .66f, 1) * (float)(2.2 * strength), (float)(pixels * Math.Sqrt(strength)), 0, SpriteShape.Flare), SpriteBlend.Additive);
         renderer.DrawGlare(front, new System.Numerics.Vector3(1, .88f, .72f) * (float)(14 * strength), (float)(size * 22)); renderer.DrawFlash(front, new System.Numerics.Vector3(1, .93f, .82f) * (float)(strength * 40 * Math.Pow(size / 1000, 2)), size * .5);
         void Halo(double wide, double bright, System.Numerics.Vector3 tint) => renderer.DrawSprite(new(front, (float)(size * wide), new System.Numerics.Vector4(tint, 1) * (float)(bright * strength)), SpriteBlend.Additive);
+    }
+
+    // ---- what is felt and heard ---------------------------------------------
+
+    /// <summary>Speed of a tremor through rock, m/s. It is ahead of the fire.</summary>
+    private const double Tremor = 8000;
+
+    /// <summary>When the ground begins to shake at a place on a struck world, when it is worst, and how bad it gets; nothing off it.</summary>
+    private static (double Begins, double Worst, double Force)? Quake(Meeting m, CelestialBody body, in Vec3d place, double now)
+    {
+        if (body.Name != m.Larger.Name && (m.Film.Sinks || body.Name != m.Smaller.Name)) return null; bool larger = body.Name == m.Larger.Name; Vec3d local = place - body.AbsolutePosition(now); if (local.Length > body.Radius * 1.05) return null;
+        double angle = Math.Acos(Math.Clamp(Vec3d.Dot(body.Rotation?.ToBodyFixed(local, now).Normalized() ?? local.Normalized(), larger ? m.Larger.Site : m.Smaller.Site), -1, 1)), way = angle * body.Radius;
+        bool melts = larger ? m.Larger.Melts : m.Smaller.Melts; return (way / Tremor, melts ? way / MoltenGround.Front : way / Tremor + 6, melts ? 1 : Math.Clamp(4 * m.Collision.CraterRadius / Math.Max(1, way), .06, 1));
+    }
+
+    private double Quaking(FlightSession session, in Vec3d eye, double now)
+    {
+        double most = 0; if (session.Bodies.Collisions.Count == 0) return 0;
+        foreach (var m in Meetings.Of(session)) foreach (var body in _chronicle.Bodies)
+        {
+            if (now - m.Contact is < 0 or > 1200 || m.Of(body.Name) is null || Quake(m, body, eye, now) is not { } q) continue; double age = now - m.Contact; if (age < q.Begins) continue;
+            Vec3d local = eye - body.AbsolutePosition(now); double above = local.Length - body.SurfaceRadiusAt((body.Rotation?.ToBodyFixed(local, now) ?? local).Normalized()), firm = above < 400 ? 1 : age > q.Worst && body.Atmosphere is not null ? .4 : 0;
+            most = Math.Max(most, firm * q.Force * (age < q.Worst ? .12 + .88 * Math.Pow((age - q.Begins) / Math.Max(1, q.Worst - q.Begins), 2) : Math.Exp(-(age - q.Worst) / 45)));
+        }
+        return most;
+    }
+
+    /// <summary>On the ground one hears it come. In space there is nothing to hear; what the cabin does is the business of the soundscape.</summary>
+    private void ListenToWorlds(FlightSession session, double before, double now)
+    {
+        if (session.Bodies.Collisions.Count == 0) return; var world = session.Vessel.Parent; Vec3d ear = session.Vessel.AbsolutePosition(now);
+        foreach (var m in Meetings.Of(session))
+        {
+            // The sound takes twenty seconds to grow to its height.
+            if (now - m.Contact is < 0 or > 1200 || m.Of(world.Name) is null || Quake(m, world, ear, now) is not { } q) continue; double begins = m.Contact + Math.Max(q.Begins, q.Worst - 20), worst = m.Contact + q.Worst;
+            if (before < begins && now >= begins) services.Audio.Play("event.quake", .25 + .75 * q.Force, 1, Bus.Flight); if (before < worst && now >= worst && world.Atmosphere is not null) services.Audio.Play("event.blast", .3 + .7 * q.Force, .8, Bus.Flight);
+        }
     }
 }
