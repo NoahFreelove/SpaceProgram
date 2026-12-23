@@ -75,6 +75,10 @@ internal sealed class ParticlePool(int capacity)
         }
     }
 
+    /// <summary>Where a particle is <paramref name="lead"/> seconds after the last tick, given the middle of the body and its axes at that moment.</summary>
+    internal static Vec3d PlaceOf(in Particle p, in Vec3d body, in Vec3d x, in Vec3d y, in Vec3d z, double lead)
+    { Vec3d at = p.Position + p.Velocity * lead; return body + (p.Space == ParticleSpace.Air ? x * at.X + y * at.Y + z * at.Z : at); }
+
     /// <param name="driftAir">Velocity of the viewer in the turning frame, and <paramref name="driftOrbit"/> in the
     /// inertial one: streaks show motion as the camera riding with the craft sees it.</param>
     internal void Draw(SceneRenderer renderer, in Vec3d body, in QuatD orientation, double lead, Vector3 sunlight, in Vec3d driftAir, in Vec3d driftOrbit, ReadOnlySpan<SmokeGlow> glows = default)
@@ -85,8 +89,7 @@ internal sealed class ParticlePool(int capacity)
             ref readonly var p = ref _items[i]; float t = p.Age / p.Life, settle = 1 - (1 - t) * (1 - t);
             Vector4 color = Vector4.Lerp(p.Start, p.End, settle);
             color.W *= Math.Min(1, t / Math.Max(p.FadeIn, .001f)) * (1 - t) * (1 + t);
-            Vec3d at = p.Position + p.Velocity * lead; bool air = p.Space == ParticleSpace.Air;
-            Vec3d world = body + (air ? x * at.X + y * at.Y + z * at.Z : at); float size = p.StartSize + (p.EndSize - p.StartSize) * (p.Shape == SpriteShape.Smoke ? MathF.Sqrt(t) : settle); // clouds swell fast, then slowly
+            bool air = p.Space == ParticleSpace.Air; Vec3d world = PlaceOf(p, body, x, y, z, lead); float size = p.StartSize + (p.EndSize - p.StartSize) * (p.Shape == SpriteShape.Smoke ? MathF.Sqrt(t) : settle); // clouds swell fast, then slowly
             if (p.Blend == SpriteBlend.Alpha)
             {
                 float fire = Math.Clamp(Math.Max(color.X, color.Y) - .95f, 0, 1); // burning smoke ignores the sun

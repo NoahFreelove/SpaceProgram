@@ -92,7 +92,7 @@ internal sealed class SaveStore(string directory)
             var e = json.Deserialize<Envelope>(GameJson.Options)!; return new(path, e.Title ?? name, e.SavedUtc, e.Craft ?? "", e.Situation ?? "", e.Clock ?? "");
         }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { return new(path, name, written, "", "", "", "This file cannot be read"); }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return new(path, name, written, "", "", "", "This file is damaged"); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException) { return new(path, name, written, "", "", "", "This file is damaged"); }
     }
 
     private string PathOf(string file) => Path.Combine(directory, file + ".json");
@@ -107,7 +107,7 @@ internal sealed class SaveStore(string directory)
     {
         var t = session.Telemetry; var body = session.Vessel.Parent; if (t.Condition == HullCondition.Destroyed) return $"Lost at {body.Name}";
         if (t.Mode == VesselMode.Landed) return session.MissionSeconds < 1 ? "On the launch pad" : $"Landed on {body.Name}";
-        if (t.Orbit is { } o) { if (!double.IsFinite(o.ApoapsisAltitude)) return $"Leaving {body.Name}"; if (o.PeriapsisAltitude > Math.Max(0, body.AtmosphereTopRadius - body.Radius)) return $"Orbiting {body.Name}, {Format.Distance(o.ApoapsisAltitude)} by {Format.Distance(o.PeriapsisAltitude)}"; }
+        if (t.Orbit is { } o) { if (!double.IsFinite(o.ApoapsisAltitude)) return t.VerticalSpeed < 0 ? $"Approaching {body.Name}" : $"Leaving {body.Name}"; if (o.PeriapsisAltitude > Math.Max(0, body.AtmosphereTopRadius - body.Radius)) return $"Orbiting {body.Name}, {Format.Distance(o.ApoapsisAltitude)} by {Format.Distance(o.PeriapsisAltitude)}"; }
         return $"Flying over {body.Name}, {Format.Distance(t.AltitudeDatum)} up";
     }
 

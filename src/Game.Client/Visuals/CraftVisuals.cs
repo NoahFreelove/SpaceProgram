@@ -185,8 +185,8 @@ internal sealed class CraftVisuals(GameServices services) : IDisposable
         var vessel = session.VesselOf(craft);
         Vec3d position = FlightView.RenderPosition(session, vessel, alpha);
         if (craft.Condition == HullCondition.Destroyed || (position - camera.Position).Length > craft.Loadout.HeightMeters * 10000) return;
-        double time = session.Clock.CurrentSeconds; var body = vessel.Parent;
-        QuatD orientation = vessel.ParentRelativeAttitude(time).Orientation;
+        double time = FlightView.TimeAt(session, alpha); var body = vessel.Parent;
+        QuatD orientation = FlightView.RenderAttitude(session, vessel, alpha);
         Vec3d origin = position - orientation.Rotate(vessel.CenterOfMass), relative = position - body.AbsolutePosition(time);
         _states.TryGetValue(craft.VesselName, out var state);
         float daylight = EffectLight.Daylight(session, body, relative, time), cabin = craft.IsDebris || !craft.HasControl ? 0 : Math.Max(session.Controls.Lights ? 1 : 0, (1 - daylight) * .8f); bool lights = craft == session.Active && session.Telemetry.LightsOn;

@@ -8,7 +8,8 @@ internal static class Format
 {
     private static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
     private const string Minus = "−";
-    private static string Signed(double value, string digits) => value < 0 ? Minus + digits : digits;
+    /// <summary>What rounds to nothing has no sign.</summary>
+    private static string Signed(double value, string digits) => value < 0 && digits.AsSpan().ContainsAnyInRange('1', '9') ? Minus + digits : digits;
 
     /// <summary>Metres below 10 km, kilometres up to ten million, then millions of kilometres (Gm).</summary>
     internal static string Distance(double metres) { var (number, unit) = Split(metres, 9999.5); return unit.Length == 0 ? number : $"{number} {unit}"; }

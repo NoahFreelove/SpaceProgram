@@ -142,7 +142,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         }
         if (done is not null) at = DrawSettled(paper, new(origin.X, at), text, done, m); else if (m is not null)
         {
-            foreach (string p in m.Briefing) at = Paper.Write(paper, Fonts.Body, new(origin.X, at), text, p, Paper.Ink, 21) + 10; at += 8;
+            foreach (string p in m.Briefing) at = Paper.Write(paper, Fonts.Body, new(origin.X, at), text, Services.Keys.Expand(p), Paper.Ink, 21) + 10; at += 8;
             bool beside = width > 600 && m.Choices.Count == 0;
             float terms = 216, first = beside ? Math.Min(width - terms - 30, 640) : width;
             float a = m.Choices.Count > 0 ? at : DrawObjectives(paper, new(origin.X, at), first, m),

@@ -73,7 +73,7 @@ internal sealed partial class KeyMap
     {
         _settings = settings;
         foreach (var a in Actions)
-            _keys[a.Action] = settings.Bindings.TryGetValue(a.Action.ToString(), out var name) && Enum.TryParse(name, true, out Key key) && Bindable(key) ? key : a.Default;
+            _keys[a.Action] = settings.Bindings.TryGetValue(a.Action.ToString(), out var name) && Enum.TryParse(name, true, out Key key) && Enum.IsDefined(key) && Bindable(key) ? key : a.Default;
     }
 
     internal Key this[GameAction action] => _keys[action];
@@ -89,8 +89,11 @@ internal sealed partial class KeyMap
     internal GameAction? HangarActionFor(Key key, bool ctrl)
     { foreach (var a in Actions) if (a.Hangar && a.Ctrl == ctrl && _keys[a.Action] == key) return a.Action; return null; }
     /// <summary>Other actions on the same key.</summary>
-    internal IReadOnlyList<ActionInfo> ConflictsWith(GameAction action) => 
-        Actions.Where(a => a.Action != action && _keys[a.Action] == _keys[action] && (a.Hangar, a.Ctrl) == (Info(action).Hangar, Info(action).Ctrl)).ToArray();
+    internal IReadOnlyList<ActionInfo> ConflictsWith(GameAction action) =>
+        Actions.Where(a => a.Action != action && _keys[a.Action] == _keys[action] && Meet(a, Info(action))).ToArray();
+    /// <summary>Whether two actions are listened for at the same time. The hangar has its own keys, but help is there too, and full screen is asked about before anything else.</summary>
+    private static bool Meet(ActionInfo a, ActionInfo b) => (a.Hangar, a.Ctrl) == (b.Hangar, b.Ctrl) || a.Action == GameAction.Fullscreen || b.Action == GameAction.Fullscreen
+        || a.Action == GameAction.Help && !b.Ctrl || b.Action == GameAction.Help && !a.Ctrl;
     internal bool HasConflicts => Actions.Any(a => ConflictsWith(a.Action).Count > 0);
 
     internal void Bind(GameAction action, Key key)

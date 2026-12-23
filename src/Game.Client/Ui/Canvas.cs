@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Numerics;
 using ImGuiNET;
 
@@ -97,10 +98,14 @@ internal readonly unsafe struct Canvas
 
     // ---- text -----------------------------------------------------------
 
+    /// <summary>Every line of text in the order it is drawn. Null unless a test wants to read the screen.</summary>
+    internal static List<string>? Said { get; set; }
+
     /// <summary>Draws one line and returns the x just past it.</summary>
     internal float Text(UiFont font, Vector2 anchor, ReadOnlySpan<char> text, uint color, Vector2 align = default, float tracking = 0)
     {
         if (text.Length == 0) return anchor.X;
+        Said?.Add(text.ToString());
         float width = font.Width(text, tracking);
         var origin = Snap(new Vector2(anchor.X - width * align.X, anchor.Y - (font.Baseline - font.CapHeight) - font.CapHeight * align.Y));
         int visible = 0, signs = 0; foreach (char c in text) if (PadGlyphs.Is(c)) signs++; else if (font[c].Visible) visible++;

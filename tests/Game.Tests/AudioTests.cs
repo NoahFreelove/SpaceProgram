@@ -136,6 +136,18 @@ public class AudioTests(ITestOutputHelper output)
         warping = true; Record(audio, 1.5, Frame); Assert.True(Rms(Record(audio, .5, Frame)) < running * 1e-3);
     }
 
+    /// <summary>What is still on its way through the air belongs to the flight, and so does everything a pause holds back.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void NothingOfAFlightIsHeardAfterIt(bool paused)
+    {
+        using var audio = Offline(); audio.SetMood(null); var state = State(9e5, 1.225, 60) with { Landed = true, AltitudeTerrain = 0, Position = new(1, 0, 0) };
+        void Frame() => audio.Flight(state, new MoodState { Landed = true, InAir = true }, SasMode.Hold, false, "Test", false, false);
+        double running = Rms(Record(audio, 2, Frame).Skip(96000)); audio.On(new(FlightEventKind.BodyImpact, 0, "", "", 1e6) { Position = new(40001, 0, 0) }); audio.On(new(FlightEventKind.Destroyed, 0, "Other", "") { Position = new(1700, 0, 0) }); Record(audio, .1, Frame);
+        if (paused) Record(audio, 2, () => audio.Flight(state, new MoodState { Landed = true, InAir = true }, SasMode.Hold, false, "Test", true, false));
+        audio.StopFlight(); double fading = Rms(Record(audio, .4)); Record(audio, 2); /* the echo */ double after = Enumerable.Range(0, 20).Max(_ => Rms(Record(audio, .5))); output.WriteLine($"{running:G3} flying, {fading:G3} just after, {after:G3} later, {audio.Mixer.VoiceCount} voices");
+        Assert.True(after < running * 1e-2); if (paused) Assert.True(fading < running * 1e-2); Assert.Equal(0, audio.Mixer.VoiceCount);
+    }
+
     [Fact]
     public void AlarmsRepeatSlowlyButDoNotMaskEachOther()
     {

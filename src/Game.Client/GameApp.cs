@@ -129,12 +129,10 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
 
     /// <summary>The pad of a scripted run. Nobody holds it until the script plugs it in.</summary>
     internal ScriptedPad Thumbs { get; } = new() { Plugged = false };
-    private bool _padLost;
     private void PadChanged(string name, bool here)
     {
         // Pads that are there from the start are nothing new.
         if (_frames > 3 || !here) _notices.Add(here ? $"{name} connected" : $"{name} disconnected", here ? Theme.Good : Theme.Warning, key: "pad");
-        if (!here && _services.Pad.Deck.Lost) _padLost = true;
     }
     /// <summary>Keyboard and mouse take over from the pad as soon as they are touched.</summary>
     private void Follow(IInputContext input)
@@ -205,7 +203,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         while (_keys.TryDequeue(out var key)) { Drill.Fail("key"); _screen.KeyDown(key); }
         _services.Pad.Poll(); Focus.Shown = _services.Pad.InUse;
         while (_services.Pad.Next(out var press)) if (Typing.On) Typing.PadDown(press); else _screen.PadDown(press);
-        if (_padLost) { _padLost = false; _screen.PadLost(); }
+        if (_services.Pad.TakeLost()) _screen.PadLost();
     }
 
     public void Render(double alpha)

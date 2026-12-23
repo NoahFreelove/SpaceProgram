@@ -29,8 +29,11 @@ public sealed partial class FlightSession
         get { if (_planTick == Stale) Replan(Telemetry.PressureAtm); return _stages ??= StageAnalysis.Describe(Active.Loadout, Telemetry.PressureAtm, _stagePlan); }
     }
 
+    /// <summary>Whether the pilot has shut down every engine of this stage while there is still propellant for it.</summary>
+    public bool EnginesOff => Stages is [{ Engines: { Count: > 0 } engines, FuelKg: > 1e-3 }, ..] && engines.All(e => Active.Loadout.Status[e.Index].Cutback >= 1);
+
     /// <summary>Whether the engines the next press would replace have burned out, so that pressing it costs nothing.</summary>
-    public bool StageSpent => Stages.Count > 1 && Stages[0] is { DeltaV: <= 0, Engines.Count: > 0 }
+    public bool StageSpent => !EnginesOff && Stages.Count > 1 && Stages[0] is { DeltaV: <= 0, Engines.Count: > 0 }
         && (Stages.Skip(1).Any(s => s.DeltaV > 0) || Stages[1].Command == StageCommand.Release);
 
     /// <summary>Guidance for the next node, or null without one.</summary>

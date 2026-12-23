@@ -15,7 +15,7 @@ namespace Game.Client.Screens;
 
 /// <summary>What the buttons under a flight summary do. A null choice is not offered.</summary>
 /// <param name="Revert">Back to the pad, as if nothing had happened.</param>
-/// <param name="Leave">Ends the flight; the label says how ("Recover craft", "Space centre").</param>
+/// <param name="Leave">Ends the flight; the label says how ("Recover craft") or where to ("Space centre").</param>
 /// <param name="Continue">Back to flying. Also what closing the panel means.</param>
 internal sealed record SummaryChoices(Action? Revert, Action Leave, string LeaveLabel = "Space centre", Action? Continue = null,
     string ContinueLabel = "Keep flying");
@@ -124,10 +124,10 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
     private void DrawChoices(OverlayStack stack, Vector2 at, float width)
     {
         void Choose(Action act) { _continued = true; stack.Clear(); act(); }
-        bool stay = choices.Continue is not null, over = summary.Ending is FlightEnding.Lost or FlightEnding.Recovered || choices.LeaveLabel != "Space centre";
+        bool stay = choices.Continue is not null, over = summary.Ending is FlightEnding.Lost or FlightEnding.Recovered || choices.LeaveLabel == "Recover craft";
         ImGui.SetCursorScreenPos(at);
         if (Kit.Button("Revert to launch", new(168, 36), enabled: choices.Revert is not null, tip: choices.Revert is null
-            ? "This flight did not start on the pad." : "The flight goes back to the moment before liftoff.")) Choose(choices.Revert!);
+            ? "The moment before liftoff was not kept." : "The flight goes back to the moment before liftoff.")) Choose(choices.Revert!);
         float x = at.X + width - 170; ImGui.SetCursorScreenPos(new(x, at.Y));
         if (Kit.Button(choices.LeaveLabel, new(170, 36), over || !stay ? ButtonKind.Primary : ButtonKind.Normal)) Choose(choices.Leave);
         if (!stay) return; ImGui.SetCursorScreenPos(new(x - 180, at.Y));

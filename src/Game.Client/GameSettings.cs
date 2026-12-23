@@ -18,6 +18,8 @@ internal sealed class GameSettings
     public float VoiceVolume { get; set; } = .8f;
     public float UiVolume { get; set; } = .7f;
     public float UiScale { get; set; } = 1;
+    /// <summary>Asked for on the command line for one run, so it is never written down. Choosing a size in the settings ends it.</summary>
+    internal float? UiScaleForNow { get; set; }
     public float CameraSensitivity { get; set; } = 1;
     public bool InvertCameraY { get; set; }
     /// <summary>How much blasts shake the picture; 0 for none.</summary>
@@ -62,14 +64,32 @@ internal sealed class GameSettings
         path ??= UserPaths.Settings;
         try
         {
-            if (!File.Exists(path)) return new();
+            if (!File.Exists(path)) return new(); string text = File.ReadAllText(path);
             // A newer version may know settings that this one does not; the others are still the player's.
-            var read = JsonSerializer.Deserialize<GameSettings>(File.ReadAllText(path), Lenient) ?? new();
-            read.LearnedHints ??= []; read.Bindings ??= []; read.PadBindings ??= []; read.DisabledMods ??= []; return read;
+            try { return Read(text); }
+            catch (JsonException)
+            {
+                var rest = Read(WithoutWhatIsWrong(text)); if (SafeFile.SetAside(path, "unreadable") is not null) rest.Save(path); return rest;
+            }
         }
         catch (JsonException ex) { Console.Error.WriteLine($"Settings ignored: {ex.Message}"); SafeFile.SetAside(path, "unreadable"); }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"Settings ignored: {ex.Message}"); }
         return new();
+    }
+    private static GameSettings Read(string text)
+    {
+        var read = JsonSerializer.Deserialize<GameSettings>(text, Lenient) ?? new(); read.LearnedHints ??= []; read.Bindings ??= []; read.PadBindings ??= []; read.DisabledMods ??= []; return read;
+    }
+    /// <summary>The same text without the settings that mean nothing to this version.</summary>
+    private static string WithoutWhatIsWrong(string text)
+    {
+        using var all = JsonDocument.Parse(text); if (all.RootElement.ValueKind != JsonValueKind.Object) throw new JsonException("Not a list of settings."); var good = new List<string>();
+        foreach (var one in all.RootElement.EnumerateObject())
+        {
+            string line = $"{JsonSerializer.Serialize(one.Name)}:{one.Value.GetRawText()}";
+            try { Read($"{{{line}}}"); good.Add(line); } catch (JsonException ex) { Console.Error.WriteLine($"Setting ignored: {ex.Message}"); }
+        }
+        return $"{{{string.Join(',', good)}}}";
     }
     private static readonly JsonSerializerOptions Lenient = new(GameJson.Options) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip };
 

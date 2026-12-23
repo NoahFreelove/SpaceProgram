@@ -53,7 +53,7 @@ internal sealed partial class SettingsOverlay(GameServices services) : Overlay
                     Theme.Color(services.Audio.Broken ? Theme.Warning : Theme.Dim));
                 break;
             case Page.Display:
-                Row("Interface size", "Text and instruments; the picture is unaffected", () => { int now = Nearest(s.UiScale), next = Kit.Segmented("scale", ScaleNames, now, control); if (next != now) s.UiScale = Scales[next]; });
+                Row("Interface size", "Text and instruments; the picture is unaffected", () => { int now = Nearest(s.UiScaleForNow ?? s.UiScale), next = Kit.Segmented("scale", ScaleNames, now, control); if (next != now) { s.UiScale = Scales[next]; s.UiScaleForNow = null; } });
                 Row("Graphics quality", services.Renderer?.DeviceName ?? "", () => { var picked = (GraphicsQuality)Kit.Segmented("quality", Qualities, (int)s.Graphics, control); if (picked != s.Graphics) { s.Graphics = picked; services.App.ApplyDisplay(); } });
                 Switch("Fullscreen", Focus.Shown ? "Without a frame around it" : $"Also {services.Keys.NameOf(GameAction.Fullscreen)} at any time", s.Fullscreen, v => { s.Fullscreen = v; services.App.ApplyDisplay(); }); Switch("Vertical sync", "Prevents tearing; turn off for the lowest delay", s.VSync, v => { s.VSync = v; services.App.ApplyDisplay(); }); break;
             case Page.Flight:
@@ -88,7 +88,7 @@ internal sealed partial class SettingsOverlay(GameServices services) : Overlay
             lowest = Math.Max(lowest, y - origin.Y);
         }
         ImGui.SetCursorScreenPos(origin + new Vector2(0, lowest)); ImGui.Dummy(new(1, 1)); ImGui.EndChild();
-        string note = _binding is not null ? $"Press the new key, or {services.Keys.Say("Escape", Engine.Platform.PadButton.East)} to keep the old one" : services.Keys.HasConflicts ? "Some keys are used twice. The first action in the list wins." : Focus.Shown ? "Choose a key, then press the new one on the keyboard" : "Click a key to change it"; float bottom = min.Y + size.Y;
+        string note = _binding is not null ? $"Press the new key, or {services.Keys.Say("Escape", Engine.Platform.PadButton.East)} to keep the old one" : services.Keys.HasConflicts ? "Some keys are used twice. Only one of the two will do anything." : Focus.Shown ? "Choose a key, then press the new one on the keyboard" : "Click a key to change it"; float bottom = min.Y + size.Y;
         canvas.Text(Fonts.Small, new(min.X, bottom - 16), note, Theme.Color(_binding is not null ? Theme.Accent : services.Keys.HasConflicts ? Theme.Warning : Theme.Dim), new(0, .5f)); ImGui.SetCursorScreenPos(new(min.X + size.X - 140, bottom - 32)); if (Kit.Button("Reset all keys", new(140, 32), enabled: services.Settings.Bindings.Count > 0)) services.Keys.Reset();
     }
     /// <summary>Key groups split over two columns in their authored order.</summary>

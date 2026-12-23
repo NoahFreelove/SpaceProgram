@@ -37,6 +37,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     private (Vec3d Pad, Vec3d East, double Ground, float Scale) _trench;
 
     internal int ParticleCount => _pool.Count;
+    internal ReadOnlySpan<Particle> Particles => _pool.Items;
     internal int DebrisCount => _debrisCount;
 
     internal void Clear() { _known.Clear(); _acquainted = false; _pool.Clear(); _debrisCount = 0; _trail.Clear(); _smoulder = 0; _vapour = _plasma = _steam = _drive = _fire = 0; }
@@ -175,10 +176,10 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
     /// <summary>Exhaust flames as seen by the smoke around them.</summary>
     private ReadOnlySpan<SmokeGlow> Glows(FlightSession session, double alpha, in Vec3d centre, in QuatD orientation)
     {
-        int count = 0; double time = session.Clock.CurrentSeconds;
+        int count = 0;
         foreach (var craft in session.Crafts.Each())
         {
-            if (craft.Engines.Count == 0) continue; var vessel = session.VesselOf(craft); if (vessel.Parent != _body) continue; QuatD attitude = vessel.ParentRelativeAttitude(time).Orientation; Vec3d origin = FlightView.RenderPosition(session, vessel, alpha) - attitude.Rotate(vessel.CenterOfMass);
+            if (craft.Engines.Count == 0) continue; var vessel = session.VesselOf(craft); if (vessel.Parent != _body) continue; QuatD attitude = FlightView.RenderAttitude(session, vessel, alpha); Vec3d origin = FlightView.RenderPosition(session, vessel, alpha) - attitude.Rotate(vessel.CenterOfMass);
             foreach (var engine in craft.Engines.Each())
             {
                 float throttle = craftVisuals.ShownThrottle(craft.VesselName, engine.Part.Id); if (throttle < .02f || count == _glows.Length - 2) continue; double d = PartRules.Diameter(engine.Part.Definition.Bottom); Vector3 core = CraftVisuals.StyleOf(engine.Part.Definition).Core;
@@ -357,11 +358,11 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
 
     // ---- drawing --------------------------------------------------------------
 
-    /// <param name="lead">Seconds to extrapolate past the last tick (negative when interpolating behind it).</param>
-    internal void Draw(FlightSession session, FlightCamera camera, double alpha, double lead)
+    /// <param name="alpha">Fraction of a tick elapsed since the last one.</param>
+    internal void Draw(FlightSession session, FlightCamera camera, double alpha)
     {
         if (_body is null || _body != session.Vessel.Parent) return;
-        double time = session.Clock.CurrentSeconds; Vec3d centre = _body.AbsolutePosition(time); QuatD orientation = Orientation(_body, time); Vec3d relative = session.Telemetry.Position;
+        double lead = FlightView.Lead(session, alpha), time = FlightView.TimeAt(session, alpha); Vec3d centre = _body.AbsolutePosition(time); QuatD orientation = Orientation(_body, time); Vec3d relative = session.Telemetry.Position;
         Vector3 sun = EffectLight.Sun(session, _body, relative, time);
         if (_pool.Count > 0) _pool.Draw(services.Renderer, centre, orientation, lead, sun * SteamBrightness, AirVelocity(relative, session.Telemetry.Velocity), session.Telemetry.Velocity, Glows(session, alpha, centre, orientation));
         if (_debrisCount > 0) DrawDebris(centre, orientation, lead);
@@ -370,7 +371,7 @@ internal sealed class FlightEffects(GameServices services, CraftVisuals craftVis
 
     private void DrawShock(FlightSession session, double alpha, Vector3 sun)
     {
-        var craft = session.Active; var vessel = session.Vessel; double time = session.Clock.CurrentSeconds; QuatD attitude = vessel.ParentRelativeAttitude(time).Orientation; Vec3d origin = FlightView.RenderPosition(session, vessel, alpha) - attitude.Rotate(vessel.CenterOfMass);
+        var craft = session.Active; var vessel = session.Vessel; QuatD attitude = FlightView.RenderAttitude(session, vessel, alpha); Vec3d origin = FlightView.RenderPosition(session, vessel, alpha) - attitude.Rotate(vessel.CenterOfMass);
         if (session.Telemetry.SurfaceSpeed < 1) return; Vec3d flow = -session.Telemetry.SurfaceVelocity.Normalized(), axis = attitude.Rotate(Vec3d.UnitY); double height = craft.Loadout.HeightMeters, radius = craft.Loadout.RadiusMeters, along = Vec3d.Dot(axis, flow);
         // The end that meets the air first, and how broad the craft looks from there.
         Vec3d nose = origin + axis * (along < 0 ? height : 0); double broad = Math.Sqrt(1 - along * along), face = radius * (1 - broad) + Math.Min(height * .42, radius * 3) * broad;

@@ -17,9 +17,9 @@ internal readonly record struct PadChord(PadButton Button, PadLayer Layer = PadL
 {
     /// <summary>As written in the settings file: "Left+South".</summary>
     public override string ToString() => Layer == PadLayer.None ? Button.ToString() : $"{Layer}+{Button}";
-    internal static PadChord? Parse(string text)
+    internal static PadChord? Parse(string? text)
     {
-        var parts = text.Split('+'); var layer = PadLayer.None;
+        if (text is null) return null; var parts = text.Split('+'); var layer = PadLayer.None;
         if (parts.Length > 2 || parts.Length == 2 && !(Enum.TryParse(parts[0], true, out layer) && Enum.IsDefined(layer))) return null;
         return Enum.TryParse(parts[^1], true, out PadButton button) && Enum.IsDefined(button) ? new(button, layer) : null;
     }
@@ -95,11 +95,21 @@ internal sealed class PadMap
     private readonly GameSettings _settings; private readonly Dictionary<GameAction, PadChord> _chords = [];
     internal PadMap(GameSettings settings)
     {
-        _settings = settings;
+        _settings = settings; var own = new List<(GameAction Action, PadChord Chord)>();
         foreach (var a in Actions)
             if (a.Default is { } usual)
-                _chords[a.Action] = settings.PadBindings.TryGetValue(a.Action.ToString(), out var text) && PadChord.Parse(text) is { } own && Free(own, a.Place) ? own : usual;
+            {
+                _chords[a.Action] = usual;
+                if (settings.PadBindings.TryGetValue(a.Action.ToString(), out string? text) && PadChord.Parse(text) is { } chord && Free(chord, a.Place)) own.Add((a.Action, chord));
+            }
+        foreach (var (action, chord) in own) _chords[action] = chord;
+        // Written by hand, or by a version with other buttons: two actions on one. Given out one by one they make room for each other.
+        if (!Actions.Any(a => a.Default is not null && OnTheSame(a, _chords[a.Action]).Any())) return;
+        foreach (var a in Actions) if (a.Default is { } usual) _chords[a.Action] = usual;
+        foreach (var (action, chord) in own) Bind(action, chord);
     }
+    /// <summary>Other actions that a button also means, in a place where this one is wanted.</summary>
+    private IEnumerable<PadActionInfo> OnTheSame(PadActionInfo info, PadChord chord) => Actions.Where(a => a != info && (a.Place & info.Place) != 0 && _chords.TryGetValue(a.Action, out var own) && own == chord);
 
     internal PadChord? this[GameAction action] => _chords.TryGetValue(action, out var chord) ? chord : null;
     /// <summary>What a button means in one place, or null.</summary>
@@ -108,14 +118,20 @@ internal sealed class PadMap
     /// <summary>The way to do something, ready to stand in a sentence.</summary>
     internal string NameOf(GameAction action) => Info(action) is not { } info ? "" : info.Shown ?? _chords[action].Sign(info.Hold);
 
-    /// <summary>Gives an action another button. Whoever had it takes the old one, so that nothing is ever out of reach.</summary>
+    /// <summary>Gives an action another button. Whoever had it takes the old one, so that nothing is ever out of reach. That can push out a third,
+    /// because some actions are only for the cockpit or only for the map; it then takes the button that has just come free there.</summary>
     internal bool Bind(GameAction action, PadChord chord)
     {
         if (Info(action) is not { Default: not null } info || !Free(chord, info.Place)) return false;
         var old = _chords[action]; if (old == chord) return true;
-        var had = Actions.Where(a => a.Action != action && (a.Place & info.Place) != 0 && _chords.TryGetValue(a.Action, out var c) && c == chord).ToArray();
-        if (had.Any(a => !Free(old, a.Place))) return false;
-        Set(action, chord); foreach (var other in had) Set(other.Action, old);
+        var moves = new List<(PadActionInfo Info, PadChord To)> { (info, chord) };
+        for (int i = 0; i < moves.Count; i++)
+            foreach (var other in OnTheSame(moves[i].Info, moves[i].To))
+            {
+                if (moves.Exists(m => m.Info == other)) continue;
+                var to = moves[i].To == chord ? old : chord; if (!Free(to, other.Place)) return false; moves.Add((other, to));
+            }
+        foreach (var (moved, to) in moves) Set(moved.Action, to);
         return true;
     }
     private void Set(GameAction action, PadChord chord)

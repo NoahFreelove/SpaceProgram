@@ -180,6 +180,15 @@ public class ManeuverTests
         Assert.InRange(found.Distance, brute - 200, brute + 1e-3);
     }
 
+    /// <summary>A mod may make its home on a world that turns backwards, or in a day that is no whole number of seconds.</summary>
+    [Theory, InlineData("Veil", 0), InlineData("Terra", 86164.5)]
+    public void AnyWorldHasACalendar(string home, double period)
+    {
+        var calendar = Calendar.For(TestWorld.World.Build(), TestWorld.World with { LaunchSites = [new("there", "There", home, 0, 0)] }); if (period > 0) calendar = calendar with { DaySeconds = period };
+        double day = calendar.DaySeconds, year = calendar.DaysPerYear; Assert.True(day > 0 && year > 1); Assert.Equal("2d 01:00", calendar.Clock(2 * day + 3600.6));
+        for (int n = 1; n < 6000; n += 7) Assert.Equal($"Year {Math.Floor(n / year) + 1}, day {n % year + 1}, 0:01", calendar.Date(n * day + 61));
+    }
+
     [Fact]
     public void TheClockCountsSixHourDays()
     {

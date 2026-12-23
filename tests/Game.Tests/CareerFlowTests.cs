@@ -250,4 +250,16 @@ public sealed class CareerFlowTests : IDisposable
         c.State.Funds = alongside.Cost; Assert.Null(career.Do(alongside.Title, () => c.Accept("alongside"))); Assert.Contains(career.Journal.Ledger, l => l.Text == alongside.Title && l.Amount == -alongside.Cost);
         c.State.Flags["window-flown"] = "true"; c.Changed(); career.Wait(Units.DaySeconds); var goal = Goals.Of(c).Single(g => g.Mission == "closest-approach"); Assert.Contains("831 days", goal.Detail);
     }
+
+    /// <summary>A date is only told for the thing that has it, and one day is not "1 days".</summary>
+    [Fact]
+    public void AGoalNamesItsOwnDateAndNoOther()
+    {
+        var career = AskedAboutTheVisitor(); var c = career.Campaign; Assert.Null(career.Do("", () => c.Choose("the-last-window", "go-and-meet-it"))); c.State.Flags["window-flown"] = "true"; c.Changed();
+        string Told(string mission) => Goals.Of(c).Single(g => g.Mission == mission).Detail;
+        double passage = c.Agenda.Single(a => a.Subject == "passage").AtSeconds;
+        for (int i = 0; i < 700 && !c.State.Active.ContainsKey("the-small-ones"); i++) career.Wait(Units.DaySeconds);
+        Assert.Equal("Let them come: three for Luna and one for the sea. Go up and watch, or wait for it here.", Told("the-small-ones"));
+        career.Wait(passage - c.State.TimeSeconds - Units.DaySeconds / 2); Assert.StartsWith("The Visitor is due in 1 day.", Told("closest-approach"));
+    }
 }

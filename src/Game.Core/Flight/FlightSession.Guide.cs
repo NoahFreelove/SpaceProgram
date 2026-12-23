@@ -87,7 +87,7 @@ public sealed partial class FlightSession
         Telemetry.ThrustNewtons > 0 && Landing?.Burn is { Enough: true } && Guide is { Step: GuideStep.Settle, Throttle: < 1 };
 
     /// <summary>Nothing left to burn before the next press, and something after it.</summary>
-    private bool Dry => StageSpent || Telemetry.MaxThrustNewtons <= 0 && Stages.Skip(1).Any(s => s.DeltaV > 0);
+    private bool Dry => StageSpent || Telemetry.MaxThrustNewtons <= 0 && !EnginesOff && Stages.Skip(1).Any(s => s.DeltaV > 0);
 
     private GuideCue? Down(FlightTelemetry t)
     {

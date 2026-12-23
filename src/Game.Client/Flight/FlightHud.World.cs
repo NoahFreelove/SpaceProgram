@@ -30,9 +30,9 @@ internal sealed partial class FlightHud
     // ---- touchdown ------------------------------------------------------
 
     /// <summary>A ring lying on the ground where the craft is heading, tinted by how level it is there.</summary>
-    private static void DrawTouchdown(Canvas canvas, in MapProjection view, FlightSession session, LandingReadout landing)
+    private void DrawTouchdown(Canvas canvas, in MapProjection view, FlightSession session, LandingReadout landing)
     {
-        var body = session.Vessel.Parent; double time = session.Clock.CurrentSeconds; Vec3d centre = body.AbsolutePosition(time);
+        var body = session.Vessel.Parent; double time = FlightView.TimeAt(session, Alpha); Vec3d centre = body.AbsolutePosition(time);
         Vec3d Ground(in Vec3d direction) => centre + (body.Rotation?.ToParentRelative(direction, time) ?? direction) * body.SurfaceRadiusAt(direction);
         Vec3d site = Ground(landing.SiteDirection), up = (site - centre).Normalized(), sight = view.Eye - site; if (Vec3d.Dot(sight, up) <= 0) return;
         double radius = Math.Max(session.Active.Loadout.RadiusMeters * 3, sight.Length * .02); Vec3d d = landing.SiteDirection;
@@ -52,9 +52,9 @@ internal sealed partial class FlightHud
     // ---- other things out there -----------------------------------------
 
     /// <summary>Whether something round stands between the eye and a point.</summary>
-    private static bool Eclipsed(in MapProjection view, FlightSession session, in Vec3d world)
+    private bool Eclipsed(in MapProjection view, FlightSession session, in Vec3d world)
     {
-        var body = session.Vessel.Parent; Vec3d toBody = view.ToCamera(body.AbsolutePosition(session.Clock.CurrentSeconds)), point = view.ToCamera(world);
+        var body = session.Vessel.Parent; Vec3d toBody = view.ToCamera(body.AbsolutePosition(FlightView.TimeAt(session, Alpha))), point = view.ToCamera(world);
         return (toBody.Length > body.Radius) && OrbitLines.Hidden(point, toBody, body.Radius * .9995);
     }
 
@@ -62,7 +62,7 @@ internal sealed partial class FlightHud
     private bool DrawCraftMark(Canvas canvas, in MapProjection view, FlightSession session, FlightCraft craft, bool free, Vector2 mouse)
     {
         var vessel = session.VesselOf(craft); bool target = session.Target == craft.VesselName;
-        Vec3d at = FlightView.RenderPosition(session, vessel, 1), own = FlightView.RenderPosition(session, session.Vessel, 1);
+        Vec3d at = FlightView.RenderPosition(session, vessel, Alpha), own = FlightView.RenderPosition(session, session.Vessel, Alpha);
         double distance = (at - own).Length;
         if (craft.IsDebris && !target && (!ShowDebris || distance > 20000) || distance < session.Active.Loadout.HeightMeters + 15) return false;
         if (!view.TryProject(at, out var p) || !view.OnScreen(p, 10) || Eclipsed(view, session, at)) return false;
@@ -80,9 +80,9 @@ internal sealed partial class FlightHud
         return true;
     }
 
-    private static void DrawBodyMark(Canvas canvas, in MapProjection view, FlightSession session, CelestialBody body)
+    private void DrawBodyMark(Canvas canvas, in MapProjection view, FlightSession session, CelestialBody body)
     {
-        Vec3d at = body.AbsolutePosition(session.Clock.CurrentSeconds);
+        Vec3d at = body.AbsolutePosition(FlightView.TimeAt(session, Alpha));
         if (body == session.Vessel.Parent || !view.TryProject(at, out var p) || !view.OnScreen(p) || Eclipsed(view, session, at)) return;
         float size = view.Extent(body.Radius, view.ToCamera(at).Z); if (size > 60) return;
         Icons.Draw(canvas, Icon.Target, p, 13 + size, Theme.Color(Theme.Target), 1.7f);
@@ -92,11 +92,7 @@ internal sealed partial class FlightHud
     // ---- parts ----------------------------------------------------------
 
     /// <summary>From craft axes, measured from the craft's own origin, to the world.</summary>
-    private static (Vec3d Origin, QuatD Turn) FrameOf(FlightSession session)
-    {
-        var turn = session.Telemetry.Orientation;
-        return (FlightView.RenderPosition(session, session.Vessel, 1) - turn.Rotate(session.Vessel.CenterOfMass), turn);
-    }
+    private (Vec3d Origin, QuatD Turn) FrameOf(FlightSession session) => FrameOf(session, session.Active);
 
     private void PickPart(Canvas canvas, in MapProjection view, FlightSession session, bool free, Vector2 mouse)
     {

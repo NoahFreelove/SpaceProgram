@@ -19,6 +19,7 @@ internal sealed class FlightVisuals : IDisposable
     private FlightSession? _session;
     internal CraftVisuals Craft { get; }
     internal int ParticleCount => _effects.ParticleCount;
+    internal ReadOnlySpan<Particle> Particles => _effects.Particles;
     internal int DebrisCount => _effects.DebrisCount;
 
     internal FlightVisuals(GameServices services) { _services = services; Craft = new(services); _effects = new(services, Craft); _complex = new(services); }
@@ -40,15 +41,15 @@ internal sealed class FlightVisuals : IDisposable
     /// <param name="alpha">Fraction of a tick elapsed since the last one.</param>
     internal void Draw(FlightSession session, FlightCamera camera, double alpha)
     {
-        Update(session); _complex.Draw(session, camera);
+        Update(session); _complex.Draw(session, camera, alpha);
         foreach (var craft in session.Crafts.Each()) { Craft.Draw(session, craft, camera, alpha); EngineLight(session, craft, alpha); }
-        _effects.Draw(session, camera, alpha, session.Paused ? 0 : (alpha - 1) * session.Clock.FixedDeltaTime);
+        _effects.Draw(session, camera, alpha);
     }
 
     private void EngineLight(FlightSession session, FlightCraft craft, double alpha)
     {
         if (craft.Engines.Count == 0) return;
-        var vessel = session.VesselOf(craft); double time = session.Clock.CurrentSeconds; QuatD orientation = vessel.ParentRelativeAttitude(time).Orientation; Vec3d origin = FlightView.RenderPosition(session, vessel, alpha) - orientation.Rotate(vessel.CenterOfMass);
+        var vessel = session.VesselOf(craft); double time = FlightView.TimeAt(session, alpha); QuatD orientation = FlightView.RenderAttitude(session, vessel, alpha); Vec3d origin = FlightView.RenderPosition(session, vessel, alpha) - orientation.Rotate(vessel.CenterOfMass);
         foreach (var engine in craft.Engines.Each())
         {
             float throttle = Craft.ShownThrottle(craft.VesselName, engine.Part.Id); if (throttle < .02f) continue; double d = PartRules.Diameter(engine.Part.Definition.Bottom);

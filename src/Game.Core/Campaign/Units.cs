@@ -9,7 +9,9 @@ public static class Units
     /// <summary>One turn of Terra. Every authored "days" value uses it.</summary>
     public const double DaySeconds = 21600;
 
-    private static string N(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
+    /// <summary>With a real minus sign, and none in front of nothing.</summary>
+    private static string N(FormattableString s)
+    { string text = s.ToString(CultureInfo.InvariantCulture); return !text.StartsWith('-') ? text : text.AsSpan().IndexOfAnyInRange('1', '9') < 0 ? text[1..] : "−" + text[1..]; }
 
     public static string Distance(double metres)
     {

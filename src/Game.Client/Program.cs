@@ -89,7 +89,7 @@ internal static class Program
         if (!scripted)
             foreach (string place in new[] { UserPaths.Data, UserPaths.Config, UserPaths.Saves, UserPaths.Crafts }) SafeFile.Sweep(place, TimeSpan.FromHours(1));
         // A capture must look the same on every machine, so it ignores installed mods and settings.
-        var settings = scripted ? new GameSettings { Graphics = quality } : GameSettings.Load(); if (uiScale > 0) settings.UiScale = uiScale;
+        var settings = scripted ? new GameSettings { Graphics = quality } : GameSettings.Load(); if (uiScale > 0) settings.UiScaleForNow = uiScale;
         if (scripted) mods.RemoveAt(0);
         using var guard = scripted || noMods || !mods.Any(HasFolders) ? null : new StartGuard(UserPaths.StartMarker);
         var use = noMods ? ModUse.Listed : guard?.Begin() ?? ModUse.All;

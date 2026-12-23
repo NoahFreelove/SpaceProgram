@@ -73,7 +73,7 @@ internal sealed partial class FlightHud
         return new($"On its line and coming in. Up to {d.CaptureSpeed:0.0} m/s will hold.", Theme.Good, new(right, 0, up));
     }
     private static string Upper(string s) => char.ToUpperInvariant(s[0]) + s[1..];
-    private static string Metres(double v) => Math.Abs(v) < 10 ? $"{Math.Abs(v):0.0} m" : $"{Math.Abs(v):0} m";
+    private static string Metres(double v, bool signed = false) => Format.Fixed(signed ? v : Math.Abs(v), Math.Abs(v) < 10 ? 1 : 0) + " m";
 
     private float DrawScope(FlightSession session, FlightTelemetry t, DockingReadout d)
     {
@@ -96,8 +96,8 @@ internal sealed partial class FlightHud
             canvas.Text(Fonts.Strong, new(right, y + 21), value, Theme.Color(color), new(1, .5f)); y += 37;
         }
         double safe = SafeClosing(d);
-        Read("Ahead", Metres(d.Ahead).Insert(0, d.Ahead < 0 ? "-" : ""), d.Ahead < 0 ? Theme.Warning : Theme.Text);
-        Read("Closing", $"{d.Closing:0.00} m/s", d.Closing > safe ? Theme.Danger : d.Closing < -.02 ? Theme.Warning : Theme.Text);
+        Read("Ahead", Metres(d.Ahead, true), d.Ahead < 0 ? Theme.Warning : Theme.Text);
+        Read("Closing", Format.Fixed(d.Closing, 2) + " m/s", d.Closing > safe ? Theme.Danger : d.Closing < -.02 ? Theme.Warning : Theme.Text);
         Read("Off line", Metres(d.Offset), d.OnLine ? Theme.Good : Theme.Text);
         Read("Tilt", $"{d.Tilt * 180 / Math.PI:0}°", d.Square ? Theme.Good : Theme.Warning);
 
@@ -270,10 +270,10 @@ internal sealed partial class FlightHud
     /// <returns>Whether the pointer is on a port or a craft that can be picked.</returns>
     private bool DrawPorts(Canvas canvas, in MapProjection view, FlightSession session, FlightTelemetry t, bool free, Vector2 mouse)
     {
-        double now = session.Clock.CurrentSeconds; var close = Close(t);
+        var close = Close(t);
         if (close is { Held: false } d && session.TargetCraft is { } target && target.Loadout.Has(d.OtherPortId))
         {
-            var (face, axis) = Face(session, target, target.Loadout[d.OtherPortId], now); var ink = d.OnLine && d.Square ? Theme.Good : Theme.Target;
+            var (face, axis) = Face(session, target, target.Loadout[d.OtherPortId]); var ink = d.OnLine && d.Square ? Theme.Good : Theme.Target;
             if (view.TryProject(face, out var p))
             {
                 // Dots along the way in, further apart the further out.
@@ -285,21 +285,21 @@ internal sealed partial class FlightHud
                 Icons.Draw(canvas, Icon.Dock, p, 11, Theme.Color(ink), 1.7f);
             }
             if (session.Active.Loadout.Has(d.PortId))
-            { var (own, _) = Face(session, session.Active, session.Active.Loadout[d.PortId], now); if (view.TryProject(own, out var q)) canvas.Ring(q, 5,
+            { var (own, _) = Face(session, session.Active, session.Active.Loadout[d.PortId]); if (view.TryProject(own, out var q)) canvas.Ring(q, 5,
                 Theme.Color(ink, .8f), 1.4f); }
         }
         if (!free) return false; InstalledPart? under = null; FlightCraft? whose = null; double nearest = PickRange; Vec3d ray = view.Ray(mouse);
         foreach (var craft in session.Crafts)
         {
             if (craft == session.Active || craft.IsDebris || session.VesselOf(craft).Parent != session.Vessel.Parent) continue;
-            var (origin, turn) = FrameOf(session, craft, now); double away = (origin - view.Eye).Length; if (away > nearest) continue;
+            var (origin, turn) = FrameOf(session, craft); double away = (origin - view.Eye).Length; if (away > nearest) continue;
             var back = turn.Conjugate(); if (CraftPicker.Pick(craft.Loadout, back.Rotate(view.Eye - origin), back.Rotate(ray)) is not { } part) continue;
             (under, whose, nearest) = (part, craft, away);
         }
         if (under is null || whose is null) return false;
         bool port = FlightSession.FreePorts(whose).Any(p => p.Id == under.Id), fits = port
             && FlightSession.FreePorts(session.Active).Any(p => p.Definition.Top == under.Definition.Top);
-        var (at, facing) = FrameOf(session, whose, now);
+        var (at, facing) = FrameOf(session, whose);
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         Outline(canvas, view, whose.Loadout, under, at, facing, fits ? Theme.Target : Theme.Text with { W = .45f });
         Kit.Tooltip(port ? fits ? "Dock here" : "Nothing aboard fits this one" : $"Make {whose.VesselName} the target", port ? under.Definition.Name
@@ -309,10 +309,10 @@ internal sealed partial class FlightHud
     }
     private const double PickRange = 400;
 
-    private static (Vec3d Origin, QuatD Turn) FrameOf(FlightSession session, FlightCraft craft, double now)
-    { var vessel = session.VesselOf(craft); var turn = vessel.ParentRelativeAttitude(now).Orientation; return (FlightView.RenderPosition(session, vessel,
-        1) - turn.Rotate(vessel.CenterOfMass), turn); }
-    private static (Vec3d At, Vec3d Axis) Face(FlightSession session, FlightCraft craft, InstalledPart port, double now)
-    { var (origin, turn) = FrameOf(session, craft, now); var face = craft.Loadout.Assembly.FaceOf(port.Index); return face is { } f
+    private (Vec3d Origin, QuatD Turn) FrameOf(FlightSession session, FlightCraft craft)
+    { var vessel = session.VesselOf(craft); var turn = FlightView.RenderAttitude(session, vessel, Alpha); return (FlightView.RenderPosition(session, vessel,
+        Alpha) - turn.Rotate(vessel.CenterOfMass), turn); }
+    private (Vec3d At, Vec3d Axis) Face(FlightSession session, FlightCraft craft, InstalledPart port)
+    { var (origin, turn) = FrameOf(session, craft); var face = craft.Loadout.Assembly.FaceOf(port.Index); return face is { } f
         ? (origin + turn.Rotate(f.Position), turn.Rotate(f.Axis)) : (origin, turn.Rotate(Vec3d.UnitY)); }
 }

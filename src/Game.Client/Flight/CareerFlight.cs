@@ -121,7 +121,7 @@ internal sealed partial class CareerFlight : IFlightCompanion
     private void Follow(string notice)
     {
         if (_career.Flight is not { } session) { CareerFlow.Home(_services, _career); return; }
-        _career.Waiting.Clear(); _services.Audio.StopComms(); _screen.Resume(session); _screen.Hud.Notify(notice, Theme.Good); Refresh();
+        _career.Waiting.Clear(); _screen.Resume(session); _screen.Hud.Notify(notice, Theme.Good); Refresh();
     }
 
     public bool CanRevert => _career.CanUnlaunch;
