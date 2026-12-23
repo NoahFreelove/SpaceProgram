@@ -15,7 +15,10 @@
     "id": "the-last-window", "title": "The Last Window", "kind": "Story", "act": 4, "order": 20, "giver": "okafor", "autoAccept": true,
     "requires": { "missions": ["first-sight", "somewhere-to-put-the-kettle"] },
     "clock": "visitor", "deadlineDays": 60,
-    "onAccept": [ { "type": "startEventsNow", "id": "visitor" }, { "type": "markDate", "id": "passage", "name": "The Visitor is due", "amount": 832 } ],
+    "onAccept": [
+      { "type": "startEventsNow", "id": "visitor" }, { "type": "markDate", "id": "passage", "name": "The Visitor is due", "amount": 832 },
+      { "type": "cancelMission", "id": "a-good-year" }, { "type": "cancelMission", "id": "one-long-table" },
+      { "type": "addFunds", "amount": 85000, "when": { "flags": { "good-year": "umbrellas" } } }, { "type": "say", "id": "umbrellas-found", "when": { "flags": { "good-year": "umbrellas" } } } ],
     "onFail": [ { "type": "setFlag", "name": "last-window", "value": "crew" }, { "type": "setFlag", "name": "let-it-happen" }, { "type": "unlockMission", "id": "three-seats" }, { "type": "unlockMission", "id": "on-paper" } ],
     "summary": "Luna has two years. Decide what they are for.",
     "briefing": [
@@ -24,6 +27,14 @@
       "I have asked for one page from each side. I have a view of my own and it is one of the pages. You have sixty days. After that something will still be decided, but the calendar will have done it."
     ],
     "debrief": [ "Understood. Everybody in this building has a job as of now. Go and do yours." ],
+    "variants": [
+      { "when": { "flags": { "weighed": "well" } },
+        "briefing": [
+          "Here is where we are. In a little over 832 days the Visitor passes between us and Luna. Dr. Halloran has it to the hour. She has written the hour on the wall by the boiler, and has asked me to say that it is because of the spring. It will miss us. It will go by Luna at a thousand kilometres, and at that distance a moon does what Morsel did.",
+          "There are three people in the hut. There is one pad, one workshop and one budget, and there are three things a sensible person might do with them. They will not fit in the same two years; I have tried it with different colours of chalk.",
+          "I have asked for one page from each side. I have a view of my own and it is one of the pages. You have sixty days. After that something will still be decided, but the calendar will have done it."
+        ] }
+    ],
     "choices": [
       { "id": "push-luna", "label": "Move the moon", "speaker": "varga",
         "text": "One metre per second. A child on a tricycle. But two years early, and on the day she is somewhere else. We land a thrower on her back side and she throws her own stones until it is done. Four flights, two of them heavy, and it eats all the money. If we are late it is a hole in the ground with a nice view. You do not push hard. You push early.",
@@ -45,13 +56,19 @@
     "summary": "Pemberton-Ash has asked for the floor. He has brought a folder.",
     "briefing": [
       "Administrator. I have been through the accounts every night this week and they do not reach. So I have been through the building instead.",
-      "There is a gentleman who will buy it. The whole of headquarters, both car parks and, subject to survey, the boiler. He will then rent it to us, at a figure I consider an insult. It is ninety thousand crowns, now, when it is worth having. Afterwards it is two and a half thousand a month for as long as there is an afterwards."
+      "There is a gentleman who will buy it. The whole of headquarters, both car parks and, subject to survey, the boiler. He will then rent it to us, at a figure I consider an insult. It is ninety thousand crowns, now, when it is worth having. Afterwards it is two and a half thousand a month for as long as there is an afterwards.",
+      "There is also a sheet in this folder that is not mine. Dr. Halloran put it there, and then went and stood in the corridor."
     ],
     "debrief": [ "Thank you. I should be obliged if we did not discuss it." ],
     "choices": [
       { "id": "sell-it", "label": "Sell the building", "text": "Ninety thousand crowns today, and rent every month from now on.",
         "result": "Signed. He asked whether the staff were included. I said that nobody had ever managed it.",
         "actions": [ { "type": "setFlag", "name": "sold-the-building" }, { "type": "addFunds", "amount": 90000 }, { "type": "openFacility", "id": "the-rent" } ] },
+      { "id": "sell-the-tables", "label": "Sell the sea tables", "speaker": "halloran", "when": { "min": { "science": 400 } },
+        "text": "Every tide there'll be for four years, to the minute, with Luna wherever she ends up. The insurers want them, and they want nobody else to have them. 70,000 crowns, and no rent. It's 400 science, and we couldn't print it afterwards, or tell anyone. I'd rather keep the roof on, though.",
+        "locked": "The insurers would pay 70,000 crowns for the tides of the next four years, to the minute. It would take 400 science to have them to sell.",
+        "result": "They sent two men with a strong-box. One of them asked me what it was all for. I told him that I was the comptroller.",
+        "actions": [ { "type": "addScience", "amount": -400 }, { "type": "addFunds", "amount": 70000 }, { "type": "setFlag", "name": "tables", "value": "sold" } ] },
       { "id": "keep-it", "label": "Keep the roof", "text": "We will find the money some other way, or we will not find it.",
         "result": "Very good. I have put the folder back. I have not thrown it away.",
         "actions": [ { "type": "addReputation", "amount": 5 } ] }
@@ -86,6 +103,14 @@
       "Six tonnes on the ground, by the Heel, softly, with two isotope generators to wake it up. The rest it builds itself, out of Luna. I have drawn you a lander for it. She is called Percheron and she is not coming back."
     ],
     "debrief": [ "It unfolded. All four hundred metres, and no jam. I had a speech for the jam." ],
+    "variants": [
+      { "when": { "flags": { "good-year": "school", "weighed": "well" } }, "cost": 20000, "opensDays": 0,
+        "also": [ "And it is ready now. Halloran gave me the weight to five figures the day it came in, so we did not have to build it for every weight. The night school did all the welding. I stood there with my hands behind my back. It was terrible. It is a beautiful weld." ] },
+      { "when": { "flags": { "good-year": "school" } }, "cost": 20000,
+        "also": [ "The night school did the welding, so it is less than half of what I told Alistair. I stood there with my hands behind my back. It was terrible. It is a beautiful weld." ] },
+      { "when": { "flags": { "weighed": "well" } }, "opensDays": 0,
+        "also": [ "It is ready now. Halloran gave me the weight to five figures the day it came in, so I did not have to build it for every weight." ] }
+    ],
     "advance": { "funds": 25000 }, "reward": { "funds": 20000, "science": 40, "reputation": 8 },
     "objectives": [
       { "type": "together", "text": "Set six tonnes down by the Heel, with two generators running", "of": [
@@ -106,6 +131,13 @@
       "Two arms, one each side, and she goes straight and the plates stay on the shelf. But the second I cannot have ready until there are six hundred days left, and a push that starts later is a push that has to be bent. Early or straight, that is the question. In the harbour also they never offered me both."
     ],
     "debrief": [ "Two. Left and right. I have named them, and I am not telling you, because you will laugh, and then you will use the names." ],
+    "variants": [
+      { "when": { "flags": { "good-year": "school" } }, "cost": 20000, "opensDays": 100,
+        "briefing": [
+          "One arm will move her. It will also twist her, a little, about the place where it pushes. Something in there will crack. I do not know what, and there is a hut on it.",
+          "Two arms, one each side, and she goes straight and the plates stay on the shelf. In the harbour they never offered me early and straight, it was one or the other. But in the harbour I was by myself. I have twelve of them now, and they have built the second one while I was looking for my glasses. Seven hundred days left, and it is painted."
+        ] }
+    ],
     "advance": { "funds": 20000 }, "reward": { "funds": 25000, "science": 40, "reputation": 8 },
     "objectives": [
       { "type": "together", "text": "Set another six tonnes down by the Heel, with two generators running", "of": [
@@ -124,6 +156,10 @@
       "It will not start from here. I tried to make it start from here. There is a lever, and somebody who knows what a bad noise sounds like has to be standing next to it.",
       "An engineer aboard, down by the Heel, and that is all. It goes when they get there. When there are fewer than ninety days left, do not go: there would not be time for a metre per second to become a distance, and I will not have people standing on her when she finds out."
     ],
+    "variants": [
+      { "when": { "flags": { "table": "luna", "luna-pushed": false } },
+        "also": [ "Adeyemi has been in, with her long table. She knows how Luna is put together now, and she has moved the lever eleven metres to the left with a piece of chalk. Eleven metres! It is worth two months. If you pull it with a hundred and ten days in hand it will still be early." ] }
+    ],
     "debrief": [
       "She is moving. You will not see it. Nobody will see it for a month. But I put my hand flat on the desk when they told me, like a fool, to feel it.",
       "The first stone went off at two and a half kilometres per second with my initials on it. That is allowed. I asked Alistair."
@@ -135,6 +171,7 @@
     ],
     "onComplete": [
       { "type": "setFlag", "name": "push", "value": "late" }, { "type": "setFlag", "name": "push", "value": "early", "when": { "min": { "until.passage": 175 } } },
+      { "type": "setFlag", "name": "push", "value": "early", "when": { "min": { "until.passage": 110 }, "flags": { "table": "luna" } } },
       { "type": "cancelMission", "id": "the-other-arm" }, { "type": "setFlag", "name": "luna-pushed" }, { "type": "setFlag", "name": "window-flown" } ],
     "onFail": [ { "type": "setFlag", "name": "window-flown" }, { "type": "cancelMission", "id": "the-other-arm" } ],
     "estimate": { "deltaV": 6700, "crew": 1, "hint": "An engineer, a seat to come home in, and the same descent as before. Leave for Luna with five days in hand." }
@@ -147,6 +184,18 @@
     "briefing": [
       "Three people are standing at a window on Luna with their boots on. Land, load them, and leave. Every seat on the way home is spoken for, so whatever you send has to go down there with three of them empty.",
       "Rendell has pointed out that a fourth seat would solve the problem of who flies it. If you can lift one, I should prefer it. If you cannot, the machine will have to do as it is told."
+    ],
+    "variants": [
+      { "when": { "flags": { "good-year": "stove" } }, "deadlineDays": 815,
+        "briefing": [
+          "Three people are standing at a window on Luna, and they do not have their boots on. They have two stoves, two roofs and stores into the last week, because Rendell once asked for two of everything. They say that there is no hurry. I would sooner that there were not, too; but land, load them, and leave.",
+          "Every seat on the way home is spoken for, so whatever you send has to go down there with three of them empty. Rendell has pointed out that a fourth seat would solve the problem of who flies it. If you can lift one, I should prefer it."
+        ],
+        "reward": { "funds": 45000, "science": 90, "reputation": 45 },
+        "debrief": [
+          "All three, and two years of notebooks. They went on working until we knocked. They have washed. They have brought us a cake.",
+          "One of them had a kettle inside her suit. So had one of the others. I have decided that I did not see either."
+        ] }
     ],
     "debrief": [
       "All three. Dehydrated, filthy, and arguing about who left the stove on.",
@@ -168,6 +217,10 @@
     "briefing": [
       "Good afternoon. I have been asked what I would keep. I said all of it, and Miss Okafor said, gently, that I would have to be more specific.",
       "So: the whole of her from a steep orbit, by camera. One seismometer on the far side, left running until it stops. And something to hold. A stone, please, carried home by a person, so that when a child asks whether she was real I can put her in their hand."
+    ],
+    "variants": [
+      { "when": { "flags": { "table": "luna" } }, "advance": { "funds": 60000 }, "reward": { "funds": 60000, "science": 240, "reputation": 36 },
+        "also": [ "I should say that we are not beginning from nothing. There is a long table with her name on it, and for four months it was the only thing anyone here was asked. I know which pages are missing. It is these." ] }
     ],
     "debrief": [ "Sixty sheets, a jam jar of gravel, and a long recording of a moon creaking. I have checked it against the clergyman's map. He was wrong about nearly everything, but he had her expression exactly." ],
     "advance": { "funds": 45000 }, "reward": { "funds": 60000, "science": 180, "reputation": 30 },
@@ -211,6 +264,18 @@
       "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about six hundred days before it goes by, or if you miss that about two hundred and eighty: a burn of about 1,800 metres per second, and one small correction halfway. The map (M) knows where it will be. I gave it the numbers.",
       "Get inside five thousand kilometres and take the gravity trace. Not closer than you need to. At that range it's just heavy. A lot nearer and it's, um, not a place any more."
     ],
+    "variants": [
+      { "when": { "flags": { "good-year": "masts", "weighed": "well" } }, "cost": 45000,
+        "briefing": [
+          "This was going to be the one that cost what a building costs. But we've got the masts, so the box doesn't have to know where it is, we can tell it. And Varga's still got the spring from the scales. So it's really just a box. Pemberton-Ash has asked me to say that again slowly.",
+          "It's still a long way out, and it's falling in to meet us, so you don't chase it. You go and stand in the road. Leave Terra about six hundred days before it goes by, or if you miss that about two hundred and eighty, and plan it on the map (M) like a trip to Rust: a burn of about 1,800 metres per second, and one small correction halfway.",
+          "Get inside five thousand kilometres and take the gravity trace. Not closer than you need to. At that range it's just heavy. A lot nearer and it's, um, not a place any more."
+        ] },
+      { "when": { "flags": { "good-year": "masts" } }, "cost": 70000,
+        "also": [ "It was going to be fifty thousand more. But that was the part that works out where it is, and we've got three masts on the hill that do that. I said I'd a feeling." ] },
+      { "when": { "flags": { "weighed": "well" } }, "cost": 95000,
+        "also": [ "It's a bit less than Pemberton-Ash was told. Varga still had the spring from the scales. He'd kept it in a drawer with a label on it that said 'later'." ] }
+    ],
     "debrief": [
       "It closes. The curve closes. It went right round the Sun and out again and it's been doing it for longer than there's been anyone to look up. Twenty-six years ago it went through with nobody noticing except a harbour-master in Port Sorrow, who wrote down that the tide came in twice that night. They retired him for it.",
       "And it isn't angry. I don't know what I was expecting. It's just small and heavy and going round, like all of us. I sat with it until the signal went."
@@ -227,6 +292,141 @@
     "estimate": { "deltaV": 5500, "hint": "In orbit, open the map, press ; and pick the Visitor: the planner knows the last day and offers the dates that are in time for it. The stock craft Long Letter has the legs. It goes by at ten kilometres a second, so have the science panel (B) open when it says \"Here it comes\"." }
   },
 
+  // The long wait. Every one of these may be left lying; none of them opens or closes anything else.
+  {
+    "id": "one-spare-seat", "title": "One Spare Seat", "kind": "Program", "act": 4, "order": 54, "giver": "rendell",
+    "requires": { "flags": { "seen.visitor-gone": false } }, "clock": "visitor", "opensDays": 230, "deadlineDays": 800,
+    "summary": "Take Pemberton-Ash up.",
+    "briefing": [
+      "Alistair's never been up.",
+      "Signs for every one. Watches from the roof, holding his hat. Drew the Charabanc himself, evenings. Three seats. I asked who the third was for. He said 'contingencies'.",
+      "Twice round, window seat, home for tea.",
+      "He hasn't asked. He won't. I'm asking."
+    ],
+    "debrief": [ "Didn't say a word the whole way round. Then he asked if we could go round again." ],
+    "advance": { "funds": 8000 }, "reward": { "funds": 14000, "science": 10, "reputation": 12 },
+    "objectives": [
+      { "type": "crew", "min": 1 }, { "type": "seats", "min": 1, "text": "Keep a seat free for him" },
+      { "type": "sequence", "text": "Twice round, and home for tea", "of": [
+        { "type": "hold", "seconds": 4200, "condition": { "type": "orbit", "body": "Terra" }, "text": "Orbit Terra for seventy minutes" }, { "type": "return" } ] }
+    ],
+    "onComplete": [ { "type": "setFlag", "name": "passenger" } ],
+    "estimate": { "deltaV": 3700, "crew": 1, "hint": "The stock craft Charabanc has three seats. Put one pilot in it and leave the rest; he will find his own way to the window. Come down gently. He bruises, and he keeps records." }
+  },
+  {
+    "id": "the-coast", "title": "The Coast", "kind": "Story", "act": 4, "order": 55, "giver": "pemberton-ash", "autoAccept": true,
+    "requires": { "flags": { "seen.visitor-gone": false } }, "clock": "visitor", "opensDays": 330, "deadlineDays": 760,
+    "summary": "Whatever becomes of Luna, the sea will notice.",
+    "briefing": [
+      "Administrator. Dr. Halloran and I have spent an evening with the tide tables and a bottle of something that Mr. Varga makes. Whatever happens to Luna, on the night itself the water will come up a good deal further than it is accustomed to. Then it will go out, and come up again.",
+      "Forty thousand people live between Port Sorrow and the lighthouse. They could spend that week on the hill. It is lorries, tents and soup. It is not a rocket, and nobody will ever hang a photograph of it on a wall.",
+      "I have not brought a folder this time. I have only brought the figure."
+    ],
+    "debrief": [ "Thank you. I shall see to it myself. I should like to be the one who knocks." ],
+    "variants": [ { "when": { "flags": { "tables": "sold" } },
+      "also": [ "I ought to add that the insurers have had our tables for some months. They have stopped writing policies along the harbour. They gave no reason, and I have been asked for one by the harbour-master, whom I like." ] } ],
+    "onFail": [ { "type": "setFlag", "name": "coast", "value": "none" } ],
+    "choices": [
+      { "id": "the-hill", "label": "Everybody up the hill", "text": "All forty thousand, for a week. 65,000 crowns.", "when": { "min": { "funds": 65000 } },
+        "locked": "All forty thousand, for a week. It is 65,000 crowns. I have looked in the account, and then I looked in the other pockets.",
+        "result": "I have ordered nine hundred tents, and enough soup to float them. The quartermaster asked what the occasion was.",
+        "actions": [ { "type": "addFunds", "amount": -65000 }, { "type": "setFlag", "name": "coast", "value": "hill" }, { "type": "addReputation", "amount": 12 } ] },
+      { "id": "the-streets", "label": "Eleven streets", "when": { "flags": { "crumb": true }, "min": { "funds": 24000, "science": 250 } },
+        "text": "You went and looked at Crumb, so we know how a thing gives way when it is pulled: along one line, and all to one side. Dr. Adeyemi has laid that sheet over our own coast. It is not forty thousand people. It is eleven streets, and if she may have a month and 250 science, I can give you their names. 24,000 crowns.",
+        "locked": "It need not be all of them. If we knew how a thing gives way when it is pulled hard enough, we should know which streets. It would mean having looked closely at a broken moon, and then 250 science and 24,000 crowns.",
+        "result": "I have written to every house by hand. It is only eleven streets. My wife did the odd numbers.",
+        "actions": [ { "type": "addScience", "amount": -250 }, { "type": "addFunds", "amount": -24000 }, { "type": "setFlag", "name": "coast", "value": "streets" }, { "type": "addReputation", "amount": 8 } ] },
+      { "id": "the-leaflet", "label": "Print a leaflet", "text": "One sheet through every door, with the date, the time and the way to the hill. 5,000 crowns, and it relies upon people reading things.", "when": { "min": { "funds": 5000 } },
+        "locked": "One sheet through every door. Even that is 5,000 crowns.",
+        "result": "It is a good leaflet. I have made the word 'uphill' as large as the page would allow.",
+        "actions": [ { "type": "addFunds", "amount": -5000 }, { "type": "setFlag", "name": "coast", "value": "leaflet" } ] }
+    ]
+  },
+  {
+    "id": "soft-covers", "title": "Soft Covers", "kind": "Story", "act": 4, "order": 56, "giver": "adeyemi", "autoAccept": true,
+    "requires": { "flags": { "seen.visitor-gone": false } }, "clock": "visitor", "opensDays": 440, "deadlineDays": 800,
+    "summary": "Somebody has offered us a printing press.",
+    "briefing": [
+      "I have been offered a printing press. It belongs to a man who does seed catalogues. It could print the whole of it: every plate, every needle, every sheet I have drawn, in one fat book with soft covers, for every school and lighthouse and reading room there is.",
+      "What has been given to everybody cannot be traded for drawings any more, and I know that Mr. Varga was hoping for one more engine. But I should like it to be out before the night and not after. I think people will want something to look it up in."
+    ],
+    "debrief": [ "It has gone to the printer. I have asked him to leave the last page blank, and to say on it that it is not a mistake." ],
+    "onFail": [ { "type": "setFlag", "name": "book", "value": "none" } ],
+    "choices": [
+      { "id": "print-it-all", "label": "Print all of it", "when": { "min": { "science": 500 }, "flags": { "tables": false } }, "text": "Everything, with an index. 500 science, given away.",
+        "locked": "The whole of it would be 500 science, and it would want the sea tables in it. They would have to be still ours.",
+        "result": "He rang to ask whether it was really all to go in. I said yes. He said that he would do it at cost, and that he would like to keep the first one.",
+        "actions": [ { "type": "addScience", "amount": -500 }, { "type": "setFlag", "name": "book", "value": "whole" }, { "type": "addReputation", "amount": 15 } ] },
+      { "id": "print-the-small-one", "label": "The one with pictures", "when": { "min": { "science": 120 } }, "text": "Thirty-two pages for children, with a cut-out moon. 120 science.",
+        "locked": "Thirty-two pages and a cut-out moon. It would take 120 science that we do not have.",
+        "result": "The cut-out moon was Dr. Halloran's idea. She has made nine of them. She says that she was checking the fold.",
+        "actions": [ { "type": "addScience", "amount": -120 }, { "type": "setFlag", "name": "book", "value": "small" }, { "type": "addReputation", "amount": 6 } ] },
+      { "id": "keep-the-plates", "label": "Not now", "text": "We may need all of it ourselves.",
+        "result": "Of course. I have thanked him. He is going to do the marrows instead.",
+        "actions": [ { "type": "setFlag", "name": "book", "value": "none" } ] }
+    ]
+  },
+  {
+    "id": "the-small-ones", "title": "The Small Ones", "kind": "Story", "act": 4, "order": 57, "giver": "halloran", "autoAccept": true,
+    "requires": { "flags": { "seen.visitor-gone": false }, "min": { "until.passage": 45 } }, "clock": "visitor", "opensDays": 560, "completeWhen": { "flags": { "seen.moth-4-strike": true } },
+    "onAccept": [ { "type": "startEventsNow", "id": "moths" } ],
+    "summary": "Some of what goes round it is getting here first.",
+    "briefing": [
+      "There were eleven. This morning I could only find seven. The rest aren't lost, they've just got ahead of it, like the people who arrive at a party before the person whose party it is.",
+      "Three of them are going to land on Luna, one after another, and one's coming here. It's small. It'll come down in the southern ocean and frighten some fish. There's nothing to do about it, I'm not asking for anything. I only thought that somebody ought to look up."
+    ],
+    "debrief": [
+      "That's all of them. Desmond saw the last one from his kitchen. He's sent a drawing. It's mostly of the goats, looking the wrong way.",
+      "I can't see the rest now. It's got too close to the Sun, it'll come round the other side. So the next time we see it, that's, um. That's it."
+    ],
+    "reward": { "science": 40 },
+    "objectives": [ { "type": "witness", "events": "moths", "event": "moth-4-strike", "text": "Let them come: three for Luna and one for the sea" } ],
+    "bonus": [ { "objective": { "type": "witness", "events": "moths", "event": "moth-3-strike", "body": "Luna", "text": "See one land, from Luna" }, "reward": { "science": 30, "reputation": 3 } } ],
+    "estimate": { "deltaV": 0, "hint": "Nothing has to be launched. Wait at the centre, or take the controls of anything that is already up there." }
+  },
+  {
+    "id": "where-to-stand", "title": "Where to Stand", "kind": "Story", "act": 4, "order": 58, "giver": "okafor", "autoAccept": true,
+    "requires": { "flags": { "seen.visitor-gone": false } }, "clock": "visitor", "opensDays": 680, "deadlineDays": 825,
+    "summary": "Decide who is at the cape on the night.",
+    "briefing": [
+      "I am drawing up the shift for the night itself. It is the only one that I have ever drawn up in pencil.",
+      "Four hundred people work here. Most of them have somebody. There is nothing on the console that needs more than nine of us, and I could run it with five. On the other hand I have had a letter from a school, and then sixty more letters, and they all ask whether there will be room on the grass."
+    ],
+    "debrief": [ "Then I can ink it. Thank you. I do not like a shift in pencil." ],
+    "onFail": [ { "type": "setFlag", "name": "night", "value": "shift" } ],
+    "choices": [
+      { "id": "send-them-home", "label": "Send them home", "text": "Nine volunteers stay. Everybody else watches it from their own step, with whoever they would like to be standing next to.",
+        "result": "I have put the list for the nine on the canteen door.",
+        "actions": [ { "type": "setFlag", "name": "night", "value": "home" } ] },
+      { "id": "open-the-gate", "label": "Open the gate", "when": { "min": { "funds": 10000 } }, "text": "Anybody who wants to come. Blankets, tea, and a loudspeaker on the grass. 10,000 crowns, most of it lavatories.",
+        "locked": "Anybody who wants to come. It would be 10,000 crowns, most of it lavatories, and we do not have it.",
+        "result": "Pemberton-Ash has asked me to confirm the number of lavatories in writing. I have confirmed it. He has framed the letter.",
+        "actions": [ { "type": "addFunds", "amount": -10000 }, { "type": "setFlag", "name": "night", "value": "gate" }, { "type": "addReputation", "amount": 6 } ] },
+      { "id": "an-ordinary-shift", "label": "An ordinary shift", "text": "Full desks, usual hours. We have done this many times, and it is a good way to be frightened.",
+        "result": "The usual rota, then. Three people have thanked me for it. They did not say why, and I did not ask.",
+        "actions": [ { "type": "setFlag", "name": "night", "value": "shift" } ] }
+    ]
+  },
+  {
+    "id": "one-sentence", "title": "One Sentence", "kind": "Story", "act": 4, "order": 59, "giver": "quayle", "autoAccept": true,
+    "requires": { "flags": { "seen.visitor-gone": false } }, "clock": "visitor", "opensDays": 775, "deadlineDays": 828,
+    "summary": "Miss Quayle has eleven minutes of airtime and everybody on Terra.",
+    "briefing": [
+      "Darling. On the night I have eleven minutes, every set on the planet, and a bishop. I also have a brass band. I have told the band to go home, and the bishop would only do ten.",
+      "So I need a sentence. From you, not from the nice woman with the chalk. I shall say it at the end, in the dark, when they have turned their lamps off. One. Make it something that I can say without my glasses."
+    ],
+    "debrief": [ "Yes. That will do, darling. That will do very well. I shall go and practise it on the cat." ],
+    "onFail": [ { "type": "setFlag", "name": "sentence", "value": "none" } ],
+    "choices": [
+      { "id": "it-will-miss", "label": "\"It is going to miss us.\"", "text": "True, short, and checked with a ruler.", "result": "Six words. I had a poet in here for a week who couldn't do it in four hundred.",
+        "actions": [ { "type": "setFlag", "name": "sentence", "value": "miss" } ] },
+      { "id": "go-outside", "label": "\"Go outside and look up.\"", "text": "Somebody ought to.", "result": "Darling, you're telling them to switch me off. Nobody has ever been so rude to me so nicely.",
+        "actions": [ { "type": "setFlag", "name": "sentence", "value": "look" } ] },
+      { "id": "we-went", "label": "\"We went and knocked.\"", "text": "We did not sit and wait for it. That ought to be said once.", "result": "Oh, that's good. That's the whole business, isn't it? I shall need a moment.",
+        "actions": [ { "type": "setFlag", "name": "sentence", "value": "knocked" } ] }
+    ]
+  },
+
   {
     "id": "closest-approach", "title": "Closest Approach", "kind": "Story", "act": 4, "order": 60, "giver": "okafor", "autoAccept": true,
     "requires": { "flags": { "window-flown": true } }, "completeWhen": { "flags": { "seen.visitor-gone": true } },
@@ -235,6 +435,18 @@
       "What we were going to do, we have done. The Visitor is keeping its own timeline and I have stopped trying to improve it.",
       "Somebody should be up there with their eyes open when it comes. That is all. For once the mission is to look. Put a craft in low orbit, press the full stop to hurry the clock, and take a book. Or stay here with us. There are sandwiches."
     ],
+    "variants": [
+      { "when": { "flags": { "night": "home" } },
+        "debrief": [
+          "Control, for the record. Nine people were on shift. At closest approach I counted the room, out of habit, and there were sixty-three. They had come in by the canteen, one at a time, and were standing along the wall in their socks so that I should not hear.",
+          "Nobody spoke for four minutes. Then Rendell said 'Still here,' and I pretended to notice them."
+        ] },
+      { "when": { "flags": { "night": "gate" } },
+        "debrief": [
+          "Control, for the record. There were nine thousand people on the grass. At closest approach somebody turned off the loudspeaker, and it was not one of us. I have listened to the tape, and there is no sound on it for four minutes but the sea, which was in the wrong place.",
+          "Then a child asked whether that was it. Rendell said 'Still here,' on the open line, and I am told that they heard the grass in Port Sorrow."
+        ] }
+    ],
     "debrief": [
       "Control, for the record. At closest approach nobody in the room spoke for four minutes. I have listened to the tape. You can hear the clock, and somebody's chair.",
       "Then Rendell said 'Still here,' and it got quite loud."
@@ -242,7 +454,7 @@
     "advance": { "funds": 15000 }, "reward": { "funds": 28000, "science": 150, "reputation": 40 },
     "objectives": [ { "type": "witness", "events": "visitor", "event": "visitor-gone", "text": "See the Visitor go by" } ],
     "bonus": [ { "objective": { "type": "together", "of": [ { "type": "witness", "events": "visitor", "event": "visitor-passes" }, { "type": "crew", "min": 1 }, { "type": "orbit", "body": "Terra" } ], "text": "Have somebody in orbit to see it" }, "reward": { "reputation": 10 } } ],
-    "onComplete": [ { "type": "setFlag", "name": "visitor-passed" }, { "type": "cancelMission", "id": "three-seats" }, { "type": "cancelMission", "id": "through-the-gap" }, { "type": "cancelMission", "id": "alongside" }, { "type": "cancelMission", "id": "on-paper" }, { "type": "bringHome", "id": "Luna" } ],
+    "onComplete": [ { "type": "setFlag", "name": "visitor-passed" }, { "type": "cancelMission", "id": "three-seats" }, { "type": "cancelMission", "id": "through-the-gap" }, { "type": "cancelMission", "id": "alongside" }, { "type": "cancelMission", "id": "on-paper" }, { "type": "cancelMission", "id": "the-small-ones" }, { "type": "bringHome", "id": "Luna" } ],
     "estimate": { "deltaV": 3600, "crew": 1, "hint": "Any orbit below 1,000 km. Stay low: everything further out is about to be rearranged." }
   },
   {

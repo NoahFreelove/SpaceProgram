@@ -9,7 +9,7 @@ using Game.Core.Content;
 namespace Game.Core.Campaigns;
 
 /// <summary>A compiled bonus objective.</summary>
-public sealed record MissionBonus(Objective Objective, Reward Reward);
+public sealed record MissionBonus(Objective Objective, Reward Reward) { internal CampaignAction[]? Actions { get; init; } }
 
 /// <summary>A mission or contract ready to be offered, flown and paid.</summary>
 public sealed class Mission
@@ -52,12 +52,18 @@ public sealed class Mission
     internal int Slots { get; }
     internal IEnumerable<Objective> Everything => Objectives.Concat(Bonus.Select(b => b.Objective)).Concat(Fail).SelectMany(o => o.Tree());
 
+    private readonly (Condition When, Mission Mission)[] _variants;
+    /// <summary>This mission on the terms that hold at present. The goals are the same on all of them.</summary>
+    internal Mission For(CampaignState state)
+    { foreach (var v in _variants) if (v.When.Holds(state, TriggerContext.About(""))) return v.Mission; return this; }
+
     private Mission(MissionJson json, string id, Reward extra, Objective[] objectives, MissionBonus[] bonus, Objective[] fail)
     {
         _json = json; Id = id; Reward = (json.Reward ?? Reward.None) + extra; Objectives = objectives; Bonus = bonus; Fail = fail;
         if (objectives.Length > 0) Root = new(objectives);
         int slot = 0; if (Root is not null) Root.Slot = slot++;
         foreach (var o in Everything) o.Slot = slot++;
+        _variants = (json.Variants ?? []).Select(v => (v.When!, new Mission(v.Over(json) with { Variants = null }, id, extra, objectives, bonus, fail))).ToArray();
         Slots = slot; Bodies = Objectives.SelectMany(o => o.Bodies).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
@@ -70,7 +76,7 @@ public sealed class Mission
         var errors = new List<string>(); var parser = content.Objectives(errors);
         Objective[] List(IEnumerable<JsonObject>? items, string name) => (items ?? []).Select((o, i) => parser.Parse(o, $"{name}[{i}]")).OfType<Objective>().ToArray();
         var objectives = List(json.Objectives, "objectives");
-        var bonus = (json.Bonus ?? []).Select((b, i) => (b.Reward, Goal: b.Objective is null ? null : parser.Parse(b.Objective, $"bonus[{i}].objective"))).Where(b => b.Goal is not null).Select(b => new MissionBonus(b.Goal!, b.Reward ?? Reward.None)).ToArray();
+        var bonus = (json.Bonus ?? []).Select((b, i) => (b.Reward, b.Actions, Goal: b.Objective is null ? null : parser.Parse(b.Objective, $"bonus[{i}].objective"))).Where(b => b.Goal is not null).Select(b => new MissionBonus(b.Goal!, b.Reward ?? Reward.None) { Actions = b.Actions }).ToArray();
         var fail = List(json.Fail, "fail");
         if (string.IsNullOrWhiteSpace(json.Title)) errors.Add("\"title\" is empty.");
         if (json.Briefing is not { Length: > 0 }) errors.Add("\"briefing\" needs at least one paragraph.");
@@ -78,7 +84,12 @@ public sealed class Mission
         if (json.Choices is not { Length: > 0 } && objectives.Length == 0 && errors.Count == 0) errors.Add("needs \"objectives\" (or \"choices\" for a decision).");
         if (json.OpensDays != 0 && json.Clock is null) errors.Add("\"opensDays\" needs a \"clock\": the event set it is counted from.");
         if (json.Cost < 0) errors.Add("\"cost\" cannot be negative.");
-        foreach (var action in new[] { json.OnAccept, json.OnComplete, json.OnFail }.Concat((json.Choices ?? []).Select(c => c.Actions)).SelectMany(a => a ?? []))
+        foreach (var (variant, i) in (json.Variants ?? []).Select((v, i) => (v, i)))
+        {
+            if (variant.When is null) errors.Add($"variants[{i}] needs a \"when\".");
+            if (variant.OpensDays is > 0 && json.Clock is null) errors.Add($"variants[{i}]: \"opensDays\" needs a \"clock\".");
+        }
+        foreach (var action in json.ActionLists.SelectMany(a => a))
             if (Campaign.ProblemWith(action) is { } problem) errors.Add(problem);
         if (errors.Count > 0) throw new InvalidDataException(string.Join("\n", errors));
         return new(json, id ?? json.Id, extra ?? Reward.None, objectives, bonus, fail);

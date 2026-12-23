@@ -133,16 +133,18 @@ internal sealed class OrbitObjective(string? body, Bounds periapsis, Bounds apoa
     }
 }
 
-/// <summary>Being inside a body's sphere of influence, optionally close to it.</summary>
+/// <summary>Being inside a body's sphere of influence, or merely close to it: a small moon has hold of things for a few kilometres only.</summary>
 internal sealed class ReachBodyObjective(string body, double? within) : Objective
 {
     internal override IEnumerable<string> Bodies => [body];
     // At high warp the closest pass can fall between two ticks, so a flyby whose
     // periapsis is already behind us counts as well.
-    internal override bool Holds(FlightFacts f) => Same(body, f.Body.Name) && (within is not { } w || f.Telemetry.AltitudeDatum <= w
-        || f.Telemetry.Orbit is { Eccentricity: >= 1, TimeToPeriapsis: < 0 } o && o.PeriapsisAltitude <= w);
+    internal override bool Holds(FlightFacts f) => Same(body, f.Body.Name) ? within is not { } w || f.Telemetry.AltitudeDatum <= w
+        || f.Telemetry.Orbit is { Eccentricity: >= 1, TimeToPeriapsis: < 0 } o && o.PeriapsisAltitude <= w : Away(f) <= within;
+    /// <summary>Distance to a body that is not the one the craft circles, when it is near enough to matter.</summary>
+    private double? Away(FlightFacts f) => within is not null && f.Circles(body) ? f.Separation(body)?.Distance : null;
     internal override (double, string) Gauge(FlightFacts f, ObjectiveProgress p) => p.Done ? (1, "")
-        : Same(body, f.Body.Name) && within is { } w ? (Math.Clamp(w / Math.Max(w, f.Telemetry.AltitudeDatum), 0, .99), Units.Distance(f.Telemetry.AltitudeDatum)) : (0, "");
+        : within is { } w && (Same(body, f.Body.Name) ? f.Telemetry.AltitudeDatum : Away(f)) is { } far ? (Math.Clamp(w / Math.Max(w, far), 0, .99), Units.Distance(far)) : (0, "");
     protected override string Describe() => within is { } w ? $"Pass within {Units.Distance(w)} of {body}" : $"Reach {body}";
 }
 

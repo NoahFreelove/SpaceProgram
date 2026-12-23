@@ -151,6 +151,19 @@ public class DebrisWarpRuleTests
         Assert.Equal(SimulationModeController.MaxDebrisWarpFactor, controller.Advance(1_000_000));
     }
 
+    [Fact]
+    public void ClampWarp_CraftNobodyIsFlying_LetsTimeGoByAsFastAsItLikes()
+    {
+        (StarSystem system, _, SimulationModeController controller, BodyStateController bsc) = NewWorld();
+        CelestialBody p = system["P"]; SpawnField(bsc, ValidSpec(p, seed: 1UL));
+        var left = new Vessel("Left behind", p, EnclosingOrbit(p)) { Unattended = true }; controller.Register(left);
+
+        Assert.Equal(1_000_000, controller.ClampWarp(1_000_000));
+        var orbit = left.Orbit; controller.Advance(1_000_000); Assert.Equal(orbit, left.Orbit);
+        // Somebody taking the controls brings the ceiling back.
+        left.Unattended = false; Assert.Equal(SimulationModeController.MaxDebrisWarpFactor, controller.ClampWarp(1_000_000));
+    }
+
     // ---- (3) no overlap ever -> never clamped, nothing scheduled -----------
 
     [Fact]

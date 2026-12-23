@@ -235,7 +235,7 @@ internal sealed class OfficeRoom(SpaceCentreScreen centre) : Room(centre)
                 Campaign.Content.Missions.GetValueOrDefault(c.Key) is { Kind: not MissionKind.Contract } m && m.Act == act)
                 .OrderByDescending(c => c.Value.TimeSeconds))
             {
-                var m = Campaign.Content.Missions[id];
+                var m = Campaign.Find(id)!;
                 letters.Add(new(id, m.Title, Career.Day(done.TimeSeconds), m.Giver,
                     [.. m.Briefing.Select(b => ((string?)null, b)), .. m.Debrief.Select(d => ((string?)m.Giver, d))]));
             }

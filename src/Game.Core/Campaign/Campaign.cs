@@ -82,10 +82,10 @@ public sealed partial class Campaign
 
     // ---- missions -------------------------------------------------------
 
-    public Mission? Find(string id) => Content.Missions.GetValueOrDefault(id) ?? _contracts.GetValueOrDefault(id);
+    public Mission? Find(string id) => Content.Missions.GetValueOrDefault(id)?.For(State) ?? _contracts.GetValueOrDefault(id);
 
     /// <summary>Missions that can be accepted now: story first, then programme work, then contracts.</summary>
-    public IReadOnlyList<Mission> AvailableMissions => _available ??= Content.Missions.Values.Where(IsOpen).Concat(_contracts.Values.Where(c => !State.Active.ContainsKey(c.Id)))
+    public IReadOnlyList<Mission> AvailableMissions => _available ??= Content.Missions.Values.Select(m => m.For(State)).Where(IsOpen).Concat(_contracts.Values.Where(c => !State.Active.ContainsKey(c.Id)))
         .OrderBy(m => m.Kind).ThenBy(m => m.Act).ThenBy(m => m.Order).ThenBy(m => m.Id, StringComparer.Ordinal).ToArray();
 
     public IReadOnlyList<Mission> ActiveMissions => State.Active.Keys.Select(Find).OfType<Mission>().OrderBy(m => m.Kind).ThenBy(m => m.Order).ToArray();
@@ -175,6 +175,7 @@ public sealed partial class Campaign
         State.Flight?.Completed.Add(mission.Id);
         Pay(paid); Drop(mission.Id); Changed();
         Notice(new(NoticeKind.MissionCompleted, mission.Title, paid.Funds, mission.Id));
+        foreach (var bonus in mission.Bonus) if (slots?[bonus.Objective.Slot].Done == true) Run(bonus.Actions, TriggerContext.About(mission, met), mission.Title);
         Run(mission.Json.OnComplete, TriggerContext.About(mission, met), mission.Title);
         Trigger("missionCompleted", TriggerContext.About(mission, met));
     }
@@ -251,7 +252,7 @@ public sealed partial class Campaign
                     bool heeded = Content.HeededFlags.Contains(a.Name!); if (heeded) CatchUp();
                     State.Flags[a.Name!] = a.Value is { } v ? Condition.FlagText(v) : "true"; Changed(); if (heeded) CatchUp(true); break;
                 case "addFunds": if (a.Amount > 0) Pay(new(a.Amount), what); else Take(-a.Amount, what); break;
-                case "addScience": Pay(new(0, a.Amount)); break;
+                case "addScience": if (a.Amount > 0) Pay(new(0, a.Amount)); else UseScience(-a.Amount); break;
                 case "addReputation": AddReputation(a.Amount); break;
                 case "advanceDays": AdvanceTo(State.TimeSeconds + a.Amount * Units.DaySeconds); break;
                 case "setAct": State.Act = Math.Max(State.Act, (int)a.Amount); Changed(); Notice(new(NoticeKind.Act, $"Act {State.Act}", State.Act)); Trigger("actBegan", TriggerContext.About(State.Act.ToString(), State.Act)); break;
@@ -265,7 +266,7 @@ public sealed partial class Campaign
                 case "say": if (Content.Dialogue.FirstOrDefault(d => d.Id == a.Id) is { } line) Speak(line); break;
                 case "joinCrew": if (Content.Crew.TryGetValue(a.Id!, out var person) && !State.Crew.ContainsKey(person.Id)) Join(person); break;
                 case "unlockMission": State.Opened.Add(a.Id!); State.Closed.Remove(a.Id!); Changed(); break;
-                case "completeMission": if (Content.Missions.TryGetValue(a.Id!, out var done) && !State.Completed.ContainsKey(done.Id)) Complete(done, null); break;
+                case "completeMission": if (Content.Missions.TryGetValue(a.Id!, out var done) && !State.Completed.ContainsKey(done.Id)) Complete(done.For(State), null); break;
                 case "bringHome": BringHome(a.Id!); break;
                 case "cancelMission": State.Active.Remove(a.Id!); State.Closed.Add(a.Id!); Changed(); break;
             }
@@ -330,7 +331,7 @@ public sealed partial class Campaign
     private double NextSeason()
     {
         double next = double.PositiveInfinity;
-        foreach (var m in Content.Dated)
+        foreach (var m in Content.Dated.Select(m => m.For(State)))
         {
             if (OpensAt(m) is { } opens && opens > State.TimeSeconds) next = Math.Min(next, opens);
             if (DueAt(m) is { } due && due > State.TimeSeconds) next = Math.Min(next, due);
@@ -378,6 +379,8 @@ public sealed partial class Campaign
     }
     private void AddScience(double amount)
     { amount *= Effect(s => s.Science); State.Science += amount; State.Count("scienceEarned", amount); Notice(new(NoticeKind.Science, "", amount)); Changed(); }
+    /// <summary>What is given away is not multiplied by anything, and the shelf cannot be emptier than empty.</summary>
+    private void UseScience(double amount) { amount = Math.Min(amount, State.Science); State.Science -= amount; Notice(new(NoticeKind.Science, "", -amount)); Changed(); }
     private void AddReputation(double amount)
     { double before = State.Reputation; State.Reputation = Math.Clamp(before + amount, 0, 1000); Notice(new(NoticeKind.Reputation, "", State.Reputation - before)); Changed(); }
     /// <summary>Penalties can empty the account but never leave it owing.</summary>

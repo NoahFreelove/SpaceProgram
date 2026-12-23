@@ -228,6 +228,15 @@ internal static partial class CaptureScenes
         yield return Visit("decided", s => AtHome(s, Deciding(s)), 330, "click door1", "wait 40", "click Decide…", "wait 60", "click choice0",
             "wait 10", "click That is my decision", "wait 90");
         yield return Visit("decision-roof", s => AtHome(s, Decided(s, "push-luna", 5)), 170, "click door1", "wait 40", "click cardthe-roof", "click Decide…", "wait 60");
+        // The middle of the career: a question with a price, four voyages, and the things that happen while everybody waits.
+        yield return Visit("act2-question", s => AtHome(s, Before(s, "a-good-year", 166_000, 140)), 170, "click door1", "wait 40", "click Decide…", "wait 60");
+        yield return Visit("act3-stone", s => AtHome(s, Before(s, "into-the-kettle", 197_000, 250)), 160, "click door1", "wait 60");
+        yield return Visit("act3-question", s => AtHome(s, Before(s, "one-long-table", 171_000, 716)), 170, "click door1", "wait 40", "click Decide…", "wait 60");
+        yield return Visit("act3-scales", s => AtHome(s, Before(s, "past-the-last-light", 223_000, 545)), 160, "click door1", "click cardpast-the-last-light", "wait 60");
+        yield return Visit("wait-seat", s => AtHome(s, Decided(s, "push-luna", 232)), 170, "click door1", "click tab0", "wait 40", "click cardone-spare-seat", "wait 60");
+        yield return Visit("wait-coast", s => AtHome(s, Decided(s, "push-luna", 332)), 170, "click door1", "wait 40", "click cardthe-coast", "click Decide…", "wait 60");
+        yield return Visit("wait-shift", s => AtHome(s, Decided(s, "push-luna", 682)), 170, "click door1", "wait 40", "click cardwhere-to-stand", "click Decide…", "wait 60");
+        yield return Visit("wait-yard", s => AtHome(s, Decided(s, "push-luna", 682), "dusk"), 60);
         yield return Visit("act4-yard", s => AtHome(s, Decided(s, "push-luna", 45, landed: true), "afternoon", 600), 60);
         yield return Visit("act4-cost", s => AtHome(s, Decided(s, "push-luna", 45, landed: true)), 190, "click door1", "click tab0", "wait 20", "click cardone-arm", "wait 40");
         yield return Visit("act4-too-dear", s => AtHome(s, Decided(s, "go-and-meet-it", 45, 61_000)), 220, "click door1", "click tab0", "wait 20", "click cardalongside", "wait 40", "at 1480,806", "wait 30");
@@ -273,6 +282,16 @@ internal static partial class CaptureScenes
         // One look at the pad, so that there is a world for the Visitor to come to.
         var design = s.Content.Get<Game.Craft.CraftDesign>("crafts", "firefly"); c.EndFlight(c.BeginFlight(new(s.Parts.Build(design), "Firefly")));
         career.Wait(60); career.MarkSeen("act-4"); career.Waiting.Clear(); return career;
+    }
+    /// <summary>The morning on which one of the programme's jobs comes up, with all before it done.</summary>
+    private static Career Before(GameServices s, string id, double funds, double science)
+    {
+        var career = Fresh(s); var c = career.Campaign; var job = c.Content.Missions[id]; c.State.Active.Clear(); c.State.Contracts.Clear();
+        foreach (var m in c.Content.Missions.Values.Where(m => m.Kind != MissionKind.Contract && (m.Act < job.Act || m.Act == job.Act && m.Order < job.Order)))
+            c.State.Completed.TryAdd(m.Id, new(0, m.Title, m.Reward, 0, 1, m.Choices.FirstOrDefault()?.Id));
+        c.State.Act = job.Act; c.State.Funds = funds; c.State.Science = science; c.State.Reputation = 120; if (job.Act > 2) c.State.Flags["luna-hut"] = "true"; career.Wait(60);
+        for (int act = 1; act <= job.Act; act++) career.MarkSeen($"act-{act}");
+        career.Waiting.Clear(); return career;
     }
     /// <summary>After the decision, some days on, with whatever that has opened.</summary>
     private static Career Decided(GameServices s, string choice, double days, double funds = 143_250, bool landed = false)

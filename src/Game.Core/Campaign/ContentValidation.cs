@@ -75,8 +75,7 @@ public static class ContentValidation
             CheckEvents(); CheckMissions(); CheckTech(); CheckDialogue(); CheckTexts(); CheckOthers();
         }
 
-        private static IEnumerable<CampaignAction> Actions(MissionJson m) =>
-            new[] { m.OnAccept, m.OnComplete, m.OnFail }.Concat((m.Choices ?? []).Select(c => c.Actions)).SelectMany(a => a ?? []);
+        private static IEnumerable<CampaignAction> Actions(MissionJson m) => m.ActionLists.SelectMany(a => a);
         /// <summary>Bodies that events create are legitimate places to send a mission.</summary>
         private void CollectNames(JsonElement node)
         {
@@ -105,6 +104,7 @@ public static class ContentValidation
             foreach (var (id, mission) in campaign.Missions.Select(m => (m.Key, m.Value)).Concat(campaign.Templates.Values.SelectMany(Samples)))
             {
                 Speaker("missions", id, mission.Giver); When("missions", id, mission.Requires); When("missions", id, mission.Json.CompleteWhen);
+                foreach (var variant in mission.Json.Variants ?? []) When("missions", id, variant.When);
                 if (mission.Json.Clock is { } clock) Events("missions", id, clock);
                 foreach (string body in mission.Everything.SelectMany(o => o.Bodies).Distinct(StringComparer.OrdinalIgnoreCase).Where(b => !KnownBody(b)))
                     Report("missions", id, $"unknown body \"{body}\"{(mission.Bodies.Contains(body, StringComparer.OrdinalIgnoreCase) ? "; the mission will not be offered" : "")}.");

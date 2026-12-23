@@ -1,6 +1,8 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
+using Game.Client.Screens.Centre;
 using Game.Core.Content;
 using Game.Core.Flight;
 using Xunit;
@@ -11,10 +13,10 @@ namespace Game.Tests;
 /// <summary>One career played from the first morning by the rules a player has, see <see cref="CareerPlayer"/>. The first act always runs. Whole careers
 /// take a minute or two each and run when asked for:
 /// <code>SPACE_PLAY_CAREER=/some/folder dotnet test tests/Game.Tests -c Release --filter "FullyQualifiedName~CareerPlaythrough"</code>
-/// The folder receives a log of every flight, and a save after each that the game can open.</summary>
+/// The folder receives a log of every flight, and a save after each that the game can open. <c>SPACE_PLAY_FROM</c>, a save or a folder of them, plays those to the end as well.</summary>
 public class CareerPlaythroughTests(ITestOutputHelper output)
 {
-    private const string Folder = "SPACE_PLAY_CAREER";
+    private const string Folder = "SPACE_PLAY_CAREER", Saves = "SPACE_PLAY_FROM";
     private sealed class WholeCareerAttribute : TheoryAttribute
     { public WholeCareerAttribute() { if (Environment.GetEnvironmentVariable(Folder) is null or "") Skip = $"Takes minutes. Set {Folder} to a folder for the logs to play whole careers."; } }
 
@@ -38,12 +40,34 @@ public class CareerPlaythroughTests(ITestOutputHelper output)
     }
 
     [WholeCareer]
-    [InlineData("push-luna", 0)] [InlineData("empty-the-hut", 0)] [InlineData("go-and-meet-it", 0)] [InlineData("push-luna", .8)] [InlineData("empty-the-hut", .8)]
-    public void ACareerCanBePlayedToTheEpilogue(string answer, double clumsiness)
+    [InlineData("push-luna night-school ask-luna the-streets print-it-all open-the-gate we-went", 0)]
+    [InlineData("empty-the-hut second-stove sell-the-table the-hill print-the-small-one send-them-home go-outside", 0)]
+    [InlineData("go-and-meet-it three-masts ask-path the-streets print-it-all an-ordinary-shift it-will-miss", 0)]
+    [InlineData("push-luna umbrellas ask-luna the-streets", .8)] [InlineData("empty-the-hut three-masts sell-the-table sell-the-tables the-hill", .8)]
+    public void ACareerCanBePlayedToTheEpilogue(string answer, double clumsiness) => PlayToTheEnd(answer.Split(' ')[0] + (clumsiness > 0 ? "-clumsy" : ""), answer, clumsiness, null);
+
+    /// <summary>A career somebody has begun, perhaps with an older version, goes on to the end: set the second variable to a save, or to a folder of them.</summary>
+    [WholeCareer]
+    [InlineData("push-luna night-school ask-luna the-streets print-it-all open-the-gate we-went")]
+    public void ASavedCareerCanBePlayedToTheEpilogue(string answer)
     {
-        string name = answer + (clumsiness > 0 ? "-clumsy" : ""), folder = Directory.CreateDirectory(Path.Combine(Environment.GetEnvironmentVariable(Folder)!, name)).FullName; int saved = 0;
+        string from = Environment.GetEnvironmentVariable(Saves) ?? ""; string[] files = File.Exists(from) ? [from] : Directory.Exists(from) ? Directory.GetFiles(from, "*.json").Order(StringComparer.Ordinal).ToArray() : [];
+        foreach (string file in files) PlayToTheEnd("from-" + Path.GetFileNameWithoutExtension(file), answer, 0, Opened(File.ReadAllText(file)));
+    }
+
+    /// <summary>The way a save takes when the game opens it: read by the store, whatever its age, written the way it is written today, and read again.</summary>
+    private static string Opened(string save)
+    {
+        string careers = Path.Combine(Environment.GetEnvironmentVariable(Folder)!, "careers"); Directory.CreateDirectory(Path.Combine(careers, "old")); var content = ContentDatabase.LoadDefault(); var store = new CareerStore(careers);
+        var json = JsonNode.Parse(save)!.AsObject(); if (!json.ContainsKey("campaign")) json = new() { ["format"] = 1, ["title"] = "Old", ["savedUtc"] = "2026-12-22T12:00:00Z", ["date"] = "", ["funds"] = 0, ["act"] = 1, ["situation"] = "", ["journal"] = null, ["campaign"] = save };
+        File.WriteAllText(store.FileOf("old"), json.ToJsonString()); store.Write(store.Read(content, "old")); return store.Read(content, "old").Campaign.Save();
+    }
+
+    private void PlayToTheEnd(string name, string answer, double clumsiness, string? save)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(Environment.GetEnvironmentVariable(Folder)!, name)).FullName; int saved = 0;
         using var log = new StreamWriter(Path.Combine(folder, "log.txt")) { AutoFlush = true };
-        var p = new CareerPlayer(ContentDatabase.LoadDefault(), answer, clumsiness: clumsiness); foreach (string line in p.Log) log.WriteLine(line); p.Tell = log.WriteLine;
+        var p = new CareerPlayer(ContentDatabase.LoadDefault(), answer, clumsiness: clumsiness, saved: save); foreach (string line in p.Log) log.WriteLine(line); p.Tell = log.WriteLine;
         p.Play(c =>
         {
             if (p.Flights.Count > saved) { saved = p.Flights.Count; File.WriteAllText(Path.Combine(folder, $"after-flight-{saved:00}.json"), c.Save()); }

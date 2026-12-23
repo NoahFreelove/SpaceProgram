@@ -495,7 +495,8 @@ public sealed partial class SimulationModeController
     }
 
     /// <summary>
-    /// Whether any registered RAILS vessel's orbit intersects any ACTIVE
+    /// Whether any registered RAILS vessel's orbit (one that somebody is
+    /// flying, see <see cref="Vessel.Unattended"/>) intersects any ACTIVE
     /// (non-empty — an emptied field is inert, design record §9.3) debris
     /// field around the SAME parent body. Deterministic: iterates
     /// <see cref="_vessels"/> (a <see cref="List{T}"/>) against whatever
@@ -514,7 +515,7 @@ public sealed partial class SimulationModeController
 
         foreach (Vessel vessel in _vessels)
         {
-            if (vessel.Mode != VesselMode.Rails)
+            if (vessel.Mode != VesselMode.Rails || vessel.Unattended)
                 continue;
             foreach (DebrisField field in fields)
                 if (VesselOverlapsField(vessel, field))

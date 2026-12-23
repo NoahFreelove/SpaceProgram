@@ -98,22 +98,59 @@
     "estimate": { "deltaV": 3900, "crew": 1, "hint": "Docking ports come with First Handshake. The stock craft Pantry goes up first and stays; Calling Card pays the visit, with a seat, a door and thrusters. On the map, pick the other craft under Plan a trip and take the burns it suggests. For the last hundred metres turn the thrusters on (R), face the port, and follow the instrument at the bottom right." }
   },
   {
+    "id": "a-good-year", "title": "A Good Year", "kind": "Story", "act": 2, "order": 45, "giver": "pemberton-ash", "autoAccept": true,
+    "requires": { "missions": ["soft-hands"], "flags": { "last-window": false } },
+    "summary": "There is money in the account. He would like to talk about it.",
+    "briefing": [
+      "Administrator. I closed the books on Thursday and there was something left in them. I opened them and closed them again, to be sure. I have been a comptroller for nineteen years and I have no procedure for this.",
+      "It will not keep; the Treasury can smell it. So I have been round the building and asked for one thing each. It was to be large, and it was to be of some use on a day when we have forgotten what it cost. I have had three answers, and I have added one of my own.",
+      "We can do one of the four. There is no date on it. If the account cannot bear it today, it will be here when it can."
+    ],
+    "debrief": [ "Paid. I have written it in ink. I find that I stand a little differently when I have used the ink." ],
+    "choices": [
+      { "id": "three-masts", "label": "Three masts on the hill", "speaker": "halloran", "when": { "min": { "funds": 75000 } },
+        "text": "They're for listening. With one mast you've got a radio, with two you've got a ruler, and with three you can say exactly where a thing is and what it's doing. I don't need them this year. I've got a feeling about later. 75,000 crowns.",
+        "locked": "Dr. Halloran would like three tall masts, for listening. It would take 75,000 crowns, and the account does not hold them.",
+        "result": "They go up on Monday. Dr. Halloran has been out on the hill with string. She has asked for the middle one to be a little to the left.",
+        "actions": [ { "type": "addFunds", "amount": -75000 }, { "type": "setFlag", "name": "good-year", "value": "masts" } ] },
+      { "id": "night-school", "label": "A school behind the workshop", "speaker": "varga", "when": { "min": { "funds": 60000 } },
+        "text": "Three people alive can weld the big domes, and we are none of us children. Give me a room, a stove, and twelve young ones who are not afraid of a noise. Today I can build one very big thing, and swear. In two years I can build two at once, for less. 60,000 crowns.",
+        "locked": "Mr Varga would like a room, a stove and twelve apprentices. It would take 60,000 crowns, and the account does not hold them.",
+        "result": "Twelve places. A hundred and forty people have written in. Mr Varga is reading the letters aloud in the canteen, and doing the voices.",
+        "actions": [ { "type": "addFunds", "amount": -60000 }, { "type": "setFlag", "name": "good-year", "value": "school" } ] },
+      { "id": "second-stove", "label": "A second hut", "speaker": "rendell", "when": { "min": { "funds": 50000 } },
+        "text": "Varga's drawing a hut. For Luna. One stove in it. One's none, if it goes out. In the mail we flew two of everything. Build two. 50,000.",
+        "locked": "Mr Varga is drawing a hut for Luna. Rendell would like it to have a second hut inside it. It would take 50,000 crowns, and the account does not hold them.",
+        "result": "Two huts, then, one folded up inside the other's crate. Rendell said 'good' and went away. I believe that she was moved.",
+        "actions": [ { "type": "addFunds", "amount": -50000 }, { "type": "setFlag", "name": "good-year", "value": "stove" }, { "type": "openFacility", "id": "second-stove", "when": { "flags": { "luna-hut": true } } } ] },
+      { "id": "umbrellas", "label": "Mislay it", "speaker": "pemberton-ash", "when": { "min": { "funds": 50000 } },
+        "text": "I could also lose it. On purpose, and with some care: 50,000 crowns, under a heading that nobody at the Treasury will read twice, in a bank that pays a little interest. You would not see it again until there was a very bad day. I should have nothing to show anybody until then. I would find that difficult, and I would do it.",
+        "locked": "Pemberton-Ash knows of a place to put 50,000 crowns where the Treasury would not look. He would need the 50,000 crowns.",
+        "result": "It is gone. I have never mislaid anything so carefully in my life.",
+        "actions": [ { "type": "addFunds", "amount": -50000 }, { "type": "setFlag", "name": "good-year", "value": "umbrellas" } ] }
+    ]
+  },
+  {
     "id": "weather-station", "title": "Weather Station", "kind": "Story", "act": 2, "order": 60, "giver": "halloran",
     "requires": { "missions": ["the-long-look"] },
-    "summary": "Park a lookout high above Terra and count what comes in.",
+    "summary": "Keep a lookout somewhere dark and count what comes in.",
     "briefing": [
       "There have been more of them. Four since the spring. Small ones, they burn up, nobody notices except me and a man in Port Sorrow who keeps goats.",
-      "There are five bigger ones coming, strung out over three months, and I need eyes up high, out of the glare. Get something above four thousand kilometres and leave it there. If they're random I'll buy everyone dinner. I've, um, already looked at my savings, and I don't think I'll have to."
+      "There are five bigger ones coming, strung out over three months, and I need eyes up there, out of the glare. You needn't build anything. There's a ship still going round Luna that's finished its map and hasn't been spoken to since. Ask it to look up. If it's gone, then something new, above four thousand kilometres over Terra.",
+      "If they're random I'll buy everyone dinner. I've, um, already looked at my savings, and I don't think I'll have to."
     ],
     "debrief": [ "Five tracks. I've drawn them all backwards on the big chart and they cross. All of them. It's a region about the width of my thumb, off the foot of the Heron, and there is nothing there. I pointed everything we have at it. It's just dark." ],
     "advance": { "funds": 7000 }, "reward": { "funds": 16000, "science": 55, "reputation": 6 },
     "onAccept": [ { "type": "startEvents", "id": "strays" } ],
     "objectives": [
-      { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "minApoapsis": 4000000, "text": "Reach an orbit of Terra climbing above 4,000 km" },
+      { "type": "any", "text": "Have a craft in orbit of Luna, or of Terra climbing above 4,000 km", "of": [
+        { "type": "orbit", "body": "Luna" },
+        { "type": "orbit", "body": "Terra", "minPeriapsis": 71000, "minApoapsis": 4000000, "text": "Orbit Terra, climbing above 4,000 km" } ] },
       { "type": "witness", "events": "strays", "event": "stray-5-strike", "text": "Stay up until all five strays are down" }
     ],
+    "bonus": [ { "objective": { "type": "witness", "events": "strays", "event": "stray-3-strike", "body": "Luna", "text": "See the third one land, from Luna" }, "reward": { "science": 20, "reputation": 2 } } ],
     "onComplete": [ { "type": "setFlag", "name": "strays-tracked" } ],
-    "estimate": { "deltaV": 4400, "hint": "Only the high end has to be high: burn at Pe until Ap reads 4,000 km, and leave Pe just clear of the air. Then hurry the clock with the full stop key. It stops by itself when one comes in, and Y shows you where. The last is about three months out." }
+    "estimate": { "deltaV": 4400, "hint": "Find the craft you left at Luna in the observatory and take its controls; nothing has to be launched. With nothing there, burn at Pe over Terra until Ap reads 4,000 km. Then hurry the clock with the full stop key. It stops by itself when one comes in, and Y shows you where. The last is about three months out." }
   },
   {
     "id": "somewhere-to-put-the-kettle", "title": "Somewhere to Put the Kettle", "kind": "Story", "act": 2, "order": 70, "giver": "varga",
@@ -130,7 +167,7 @@
       { "type": "land", "body": "Luna", "maxSpeed": 10, "text": "Land the hut on Luna at 10 m/s or less" },
       { "type": "hold", "seconds": 21600, "condition": { "type": "land", "body": "Luna" }, "text": "Settle in: stay for a full day" }
     ],
-    "onComplete": [ { "type": "setFlag", "name": "luna-hut" } ],
+    "onComplete": [ { "type": "setFlag", "name": "luna-hut" }, { "type": "openFacility", "id": "second-stove", "when": { "flags": { "good-year": "stove" } } } ],
     "estimate": { "deltaV": 5800, "crew": 3, "hint": "They are staying, so nothing has to come back up. Spend the difference on legs. The stock craft Omnibus has three seats and will do." }
   },
   {

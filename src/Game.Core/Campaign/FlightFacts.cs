@@ -61,6 +61,9 @@ internal sealed class FlightFacts(FlightSession session, FlightRecord record, Pa
         return n;
     }
 
+    /// <summary>Whether a body goes round the one this craft is at.</summary>
+    internal bool Circles(string body) { foreach (var b in session.System.Bodies) if (b.Parent == Body && string.Equals(b.Name, body, StringComparison.OrdinalIgnoreCase)) return true; return false; }
+
     internal bool HasLeft(string body)
     {
         if (!record.Bodies.Contains(body)) return false;

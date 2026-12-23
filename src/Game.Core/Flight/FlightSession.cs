@@ -151,6 +151,7 @@ public sealed partial class FlightSession
             // The warning itself is given when it is due; on the way there the clock only slows down.
             if (RequestedWarp > ahead) { RequestedWarp = WarpSteps.Last(w => w <= ahead); if (WarpTarget is not null) _autoWarp = RequestedWarp; }
             if (RequestedWarp > room) HoldWarp(WarpSteps.Last(w => w <= room), $"this close to {_beside}");
+            foreach (var craft in _crafts) craft.Vessel.Unattended = craft != Active; // left in a ring of debris, it would hold every later voyage to 100x
             long coasted = Controller.Advance(ClearTheWay(RequestedWarp));
             Coast(coasted);
             return coasted;

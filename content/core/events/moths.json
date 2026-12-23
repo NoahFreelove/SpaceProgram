@@ -1,0 +1,110 @@
+{
+  "id": "moths",
+  "name": "The Small Ones",
+  "world": "sol",
+  "description": "Four small stones arrive ahead of the thing they used to circle: three for Luna and one for the southern ocean.",
+  "events": [
+    {
+      "id": "moth-1",
+      "trigger": {"type": "atTime", "seconds": 47520},
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Moth One",
+          "target": "Luna",
+          "massKg": 900000000.0,
+          "radiusMeters": 42,
+          "approachSpeed": 7000,
+          "impactLatitude": 31,
+          "impactLongitude": -52,
+          "startAltitude": 400000,
+          "entryAngleDegrees": 45,
+          "headingDegrees": 60
+        }
+      ]
+    },
+    {
+      "id": "moth-1-strike",
+      "triggers": [{"type": "afterEvent", "eventId": "moth-1", "delaySeconds": 0}, {"type": "onImpact", "target": "Luna", "impactor": "Moth One"}],
+      "effects": [{"type": "addCrater", "target": "Luna", "impactor": "Moth One"}]
+    },
+    {
+      "id": "moth-2",
+      "trigger": {"type": "atTime", "seconds": 203040},
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Moth Two",
+          "target": "Luna",
+          "massKg": 1600000000.0,
+          "radiusMeters": 50,
+          "approachSpeed": 8000,
+          "impactLatitude": -22,
+          "impactLongitude": -8,
+          "startAltitude": 400000,
+          "entryAngleDegrees": 35,
+          "headingDegrees": 200
+        }
+      ]
+    },
+    {
+      "id": "moth-2-strike",
+      "triggers": [{"type": "afterEvent", "eventId": "moth-2", "delaySeconds": 0}, {"type": "onImpact", "target": "Luna", "impactor": "Moth Two"}],
+      "effects": [{"type": "addCrater", "target": "Luna", "impactor": "Moth Two"}]
+    },
+    {
+      "id": "moth-3",
+      "trigger": {"type": "atTime", "seconds": 369360},
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Moth Three",
+          "target": "Luna",
+          "massKg": 2400000000.0,
+          "radiusMeters": 60,
+          "approachSpeed": 9000,
+          "impactLatitude": 8,
+          "impactLongitude": -61,
+          "startAltitude": 400000,
+          "entryAngleDegrees": 40,
+          "headingDegrees": 110
+        }
+      ]
+    },
+    {
+      "id": "moth-3-strike",
+      "triggers": [{"type": "afterEvent", "eventId": "moth-3", "delaySeconds": 0}, {"type": "onImpact", "target": "Luna", "impactor": "Moth Three"}],
+      "effects": [{"type": "addCrater", "target": "Luna", "impactor": "Moth Three"}]
+    },
+    {
+      "id": "moth-4",
+      "trigger": {"type": "atTime", "seconds": 552960},
+      "effects": [
+        {
+          "type": "spawnImpactor",
+          "name": "Moth Four",
+          "target": "Terra",
+          "massKg": 1100000000.0,
+          "radiusMeters": 45,
+          "approachSpeed": 12000,
+          "impactLatitude": -51,
+          "impactLongitude": 34,
+          "startAltitude": 500000,
+          "entryAngleDegrees": 30,
+          "headingDegrees": 160
+        }
+      ]
+    },
+    {
+      "id": "moth-4-strike",
+      "triggers": [{"type": "afterEvent", "eventId": "moth-4", "delaySeconds": 0}, {"type": "onImpact", "target": "Terra", "impactor": "Moth Four"}],
+      "effects": [{"type": "addCrater", "target": "Terra", "impactor": "Moth Four"}]
+    }
+  ],
+  "headlines": {
+    "moth-1-strike": {"text": "A flash on Luna, a little after dusk. It was there for about as long as it takes to point.", "stopWarp": true},
+    "moth-2-strike": {"text": "A second flash, on the side that faces us. This time people were already looking."},
+    "moth-3-strike": {"text": "The third has landed on Luna. Three small new craters, each about as wide as the cape."},
+    "moth-4-strike": {"text": "The last of the small ones has come down in the southern ocean. A trawler reported it as the sunrise, and an hour later reported another one.", "stopWarp": true}
+  }
+}

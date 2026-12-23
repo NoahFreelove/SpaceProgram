@@ -243,8 +243,15 @@ public sealed class CampaignRulesTests
     {
         string Ending(params (string Mission, string Choice)[] choices)
         {
-            var c = CampaignWorld.Rich(); c.EndFlight(Orbit(c)); c.State.Act = 4; c.State.Reputation = 400;
-            foreach (var (mission, choice) in choices) { c.State.Opened.Add(mission); c.State.Closed.Remove(mission); c.Changed(); c.Settle(); if (!c.State.Active.ContainsKey(mission)) c.Accept(mission); Assert.False(string.IsNullOrWhiteSpace(c.Choose(mission, choice))); }
+            var c = CampaignWorld.Rich(); c.EndFlight(Orbit(c)); c.State.Act = 4; c.State.Reputation = 400; c.State.Science = 1000;
+            foreach (var (mission, choice) in choices)
+            {
+                // Some questions are asked on a certain day of the wait.
+                if (c.Content.Missions[mission].Json is { Clock: { } clock, OpensDays: > 0 and var day }) c.State.Events.Add(new(clock, 0) { StartedAt = c.State.TimeSeconds - day * Units.DaySeconds });
+                c.State.Opened.Add(mission); c.State.Closed.Remove(mission); c.Changed(); c.Settle(); if (!c.State.Active.ContainsKey(mission)) c.Accept(mission);
+                foreach (var (flag, value) in c.Content.Missions[mission].Choices.First(o => o.Id == choice).When?.Flags ?? []) c.State.Flags[flag] = $"{value}".ToLowerInvariant();
+                Assert.False(string.IsNullOrWhiteSpace(c.Choose(mission, choice)));
+            }
             // A decision may show only through the flights it leads to.
             foreach (var next in c.Content.Missions.Values.Where(m => c.State.Opened.Contains(m.Id) && m.Root is not null).ToArray())
             { c.Accept(next.Id); var s = Orbit(c); s.Tick(); c.Observe(s); c.MarkFulfilled(next.Id); c.EndFlight(s); }

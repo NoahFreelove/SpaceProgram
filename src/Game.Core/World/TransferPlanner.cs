@@ -184,7 +184,7 @@ public static partial class TransferPlanner
             double cycle = arriveBy is { } last && Passage.IsPassing(target) ? last - at : TimeAhead(orbit, away, at), best = double.PositiveInfinity; if (cycle < 60) return null;
             var near = TrajectoryPlan.Closest(parent, path, t => target.ParentRelativeState(t), at, at + cycle);
             double reach = near.TimeSeconds - at is > 600 and var ahead ? ahead : .02 * cycle; // already drifting apart: any time soon
-            double Price(double t) => !(t > arriveBy) && Reach(t, pass) is { } way ? way.Push.Length + speedMatters * way.Meeting : double.PositiveInfinity;
+            double Price(double t) => !(t > arriveBy) && Reach(t, pass) is { } way && !Dives(parent, here, way.Push, at, t) ? way.Push.Length + speedMatters * way.Meeting : double.PositiveInfinity;
             for (int i = -60; i <= 60; i++) if (Price(at + reach * (1 + i * .008)) is var c && c < best) { best = c; when = at + reach * (1 + i * .008); }
             if (!double.IsFinite(best)) return null;
             for (double step = reach * .008; step > 1; step /= 2) foreach (double t in (double[])[when - step, when + step]) if (Price(t) is var c && c < best) { best = c; when = t; }
@@ -200,6 +200,13 @@ public static partial class TransferPlanner
             aim = Math.Max(aim - error, pass - 5 * target.Radius); if (aim < -.95 * target.Radius) break;
         }
         return node is null ? null : Burn(node, $"Aim for {target.Name}", clock, when);
+    }
+
+    /// <summary>Whether a push leads through the ground or the air of the world in the middle before it leads anywhere else.</summary>
+    private static bool Dives(CelestialBody parent, in OrbitalState here, in Vec3d push, double at, double arrival)
+    {
+        var way = OrbitalMechanics.FromStateVectors(here.Position, here.Velocity + push, parent.GravitationalParameter, at); if (way.PeriapsisRadius >= parent.PhysicsEntryRadius) return false;
+        double mean = way.MeanAnomalyAt(at); return at + (way.IsHyperbolic ? mean < 0 ? -mean : double.PositiveInfinity : OrbitalMechanics.Wrap2Pi(-mean)) / Math.Abs(way.MeanMotion) < arrival;
     }
 
     /// <summary>How far ahead to look for a meeting: until the orbit has been through everything it goes through. On a very long one that
@@ -221,7 +228,7 @@ public static partial class TransferPlanner
         double Cost(double t, double flight)
         {
             if (t < start) return double.PositiveInfinity; var s = OrbitalMechanics.ToStateVectors(path, t); var there = moon.ParentRelativeState(t + flight);
-            return Lambert.Solve(s.Position, there.Position, flight, mu, Vec3d.Cross(s.Position, s.Velocity)) is { } p ? (p.Departure - s.Velocity).Length + .5 * (p.Arrival - there.Velocity).Length : double.PositiveInfinity;
+            return Lambert.Solve(s.Position, there.Position, flight, mu, Vec3d.Cross(s.Position, s.Velocity)) is { } p && !Dives(parent, s, p.Departure - s.Velocity, t, t + flight) ? (p.Departure - s.Velocity).Length + .5 * (p.Arrival - there.Velocity).Length : double.PositiveInfinity;
         }
         for (int i = 0; i < 90 * turns; i++) for (int k = 0; k < 16; k++) { double t = start + period * i / 90, f = half * (.55 + .04 * k), c = Cost(t, f); if (c < best.Cost) best = (c, t, f); }
         for (double step = 1; step > 1e-3; )
@@ -292,7 +299,11 @@ public static partial class TransferPlanner
             return reading.TimeToPeriapsis is > 1800 and var left && Math.Abs(low - pass) > Math.Max(2000, .1 * pass) ? SetPeriapsis(here, orbit, flight.Clock, now + Math.Min(300, left / 10), pass) : Capture(here, orbit, flight.Clock);
         }
         if (to.Parent == here)
-            return here.Parent is null || !settled || orbit.Eccentricity > .5 ? Correct(here, orbit, flight.Clock, to, now + 600, passAltitude) : ToMoon(here, orbit, flight.Clock, to, passAltitude);
+        {
+            var fix = here.Parent is null || !settled || orbit.Eccentricity > .5 ? Correct(here, orbit, flight.Clock, to, now + 600, passAltitude) : null;
+            // From a long orbit the next few minutes may be the worst moment there is.
+            return here.Parent is null || !settled || fix is { DeltaV: < 50 } || ToMoon(here, orbit, flight.Clock, to, passAltitude) is not { } leave || fix is not null && fix.DeltaV <= leave.DeltaV ? fix : leave;
+        }
         if (!settled) return null;
         if (to == here.Parent) return FromMoon(here, orbit, flight.Clock, passAltitude ?? (to.Atmosphere is { } air ? air.TopAltitude * .5 : PassingAltitude(to)));
         var planet = to.Parent == here.Parent ? to : to.Parent; // a moon elsewhere is reached by way of its planet
