@@ -211,7 +211,7 @@ public static class GameInterface
         }
         static void Allowed(ScriptCall c, ScriptRight right, string what)
         {
-            if (Script(c) is { } s && !s.Program.May.Contains(right)) throw c.Fail(s.Program.IsOwn ? $"a program of your own cannot use {what}; that takes a mod" : $"{what} is not something this script may do: its entry in scripts/ has to say \"may\": [\"{Lower(right.ToString())}\"]");
+            if (Script(c) is { } s && !s.Program.May.Contains(right)) throw c.Fail(s.Program.IsOwn ? $"a program of your own cannot use {what}; that takes a mod" : $"{what} is not something this script may do: its entry in scripts/ has to say \"may\": [\"{right}\"]");
         }
         static ScriptParameter Yes(string name) => ScriptParameter.Boolean(name);
         Ship("throttle", "throttle(share)", "0 is off, 1 is full, and the lever stops there.", (c, s) => { s.Controls.Throttle = Math.Clamp(c.Number(0), 0, 1); return null; }, ScriptParameter.Number("share"));

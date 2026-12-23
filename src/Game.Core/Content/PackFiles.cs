@@ -6,6 +6,7 @@ using System.Linq;
 using System.Security;
 using System.Security.Cryptography;
 using System.Text;
+using Game.Core.Scripts;
 
 namespace Game.Core.Content;
 
@@ -28,6 +29,9 @@ internal abstract class PackFiles
     internal IReadOnlyList<string> Kinds => _kinds ??= Names.Select(n => n.Split('/')).Where(at => at.Length > 1)
         .Select(at => at[0] != Assets ? at[0] : at.Length > 2 ? at[1] : at[0]).Distinct().ToArray();
     private string[]? _kinds;
+    /// <inheritdoc cref="LoadedPack.Scripts"/>
+    internal ModScripts? Scripts => (_scripts ??= new(() => ModScripts.In(this))).Value;
+    private Lazy<ModScripts?>? _scripts;
 
     /// <exception cref="InvalidDataException">There is more in the pack than <see cref="ModLimits"/> allows, or it is an archive that cannot be trusted.</exception>
     internal static PackFiles Open(string path, Action<string, string> problem) =>
@@ -45,7 +49,7 @@ internal abstract class PackFiles
     /// <summary>Whether a file means anything to the game. Anything else may lie there and is never opened.</summary>
     protected static bool Matters(string name) => name == Manifest || IsAsset(name) || name.Contains('/') && name.EndsWith(".json", StringComparison.Ordinal) || IsScript(name);
     /// <summary>A program lies among the entries that speak of it. Anywhere else it is only a file.</summary>
-    internal static bool IsScript(string name) => name.StartsWith(Scripts.ScriptLibrary.Folder + "/", StringComparison.Ordinal) && name.EndsWith(Scripts.ScriptLibrary.Extension, StringComparison.Ordinal);
+    internal static bool IsScript(string name) => name.StartsWith(ScriptLibrary.Folder + "/", StringComparison.Ordinal) && name.EndsWith(ScriptLibrary.Extension, StringComparison.Ordinal);
     private static bool IsAsset(string name) => name.StartsWith(Assets + "/", StringComparison.Ordinal);
     private static int Most(string name) => IsAsset(name) ? ModLimits.AssetFileBytes : IsScript(name) ? ModLimits.ScriptFileBytes : ModLimits.JsonFileBytes;
 

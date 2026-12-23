@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Threading.Tasks;
 using Game.Client.Ui;
 using Game.Core.Content;
+using Game.Core.Scripts;
 using ImGuiNET;
 
 namespace Game.Client.Screens;
@@ -198,8 +199,9 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
             if (mod.Manifest.Description.Length > 0) { at.Y += 8; Say(mod.Manifest.Description, Theme.Text); }
             if (state == ModState.Changed) { Heading("Changed", Theme.Accent); Say("Changed since you switched it on. That is what happens when you put a newer version in its place. It stays off until you say that this one is fine too.", Theme.Text); }
             Heading("What is in it");
-            // Worked out from the files. A label for scripts goes here as soon as a mod can have any, and says what they may do.
-            foreach (var label in mod.Labels) if (label == ModLabel.Content) Say("Content. " + char.ToUpperInvariant(Kinds(mod)[0]) + Kinds(mod)[1..] + ".", Theme.Text);
+            // Worked out from the files.
+            foreach (var label in mod.Labels)
+                if (label == ModLabel.Content) Say("Content. " + char.ToUpperInvariant(Kinds(mod)[0]) + Kinds(mod)[1..] + ".", Theme.Text); else Say("Scripts. " + mod.Scripts!.InWords(), Theme.Text);
             if (mod.Labels.Count == 0) Say("Nothing that the game has a use for.", Theme.Dim);
             Say(mod.IsArchive ? $"In the file {Path.GetFileName(mod.Directory)}" : $"In the folder {Path.GetFileName(mod.Directory)}", Theme.Dim);
             Needs(mod); Clashes(mod);
@@ -254,7 +256,7 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
 
     private static string Kinds(LoadedPack mod)
     {
-        var kinds = mod.Kinds.Select(k => ContentKinds.Many(k)).Distinct().ToArray(); return kinds.Length < 2 ? string.Concat(kinds) : $"{string.Join(", ", kinds[..^1])} and {kinds[^1]}";
+        var kinds = mod.Kinds.Where(k => k != ScriptLibrary.Folder).Select(k => ContentKinds.Many(k)).Distinct().ToArray(); return kinds.Length < 2 ? string.Concat(kinds) : $"{string.Join(", ", kinds[..^1])} and {kinds[^1]}";
     }
     /// <summary>The file inside the mod; the folder above means nothing to a player.</summary>
     private static string? Inside(Entry entry, ContentIssue issue)

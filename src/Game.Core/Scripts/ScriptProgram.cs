@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Game.Core.Content;
 using Game.Scripting;
@@ -58,6 +60,42 @@ public sealed record ScriptProgram(string Id, string Name, string Description, s
     }
 }
 
+/// <summary>What the scripts of one mod may do, read from its own files before any of them has run. Whatever is not in here is refused, whoever else has a say in the entry.</summary>
+/// <param name="EachFlight">One runs by itself in every flight.</param>
+/// <param name="ByHand">Programs that the player can start.</param>
+public sealed record ModScripts(bool EachFlight, int ByHand, IReadOnlySet<ScriptRight> May)
+{
+    internal static ModScripts? In(PackFiles files)
+    {
+        bool any = false, always = false; int hand = 0; var may = new SortedSet<ScriptRight>();
+        foreach (string name in files.Names.Where(n => n.StartsWith(ScriptLibrary.Folder + "/", StringComparison.Ordinal)))
+        {
+            any = true; if (PackFiles.IsScript(name)) continue;
+            try
+            {
+                var root = JsonNode.Parse(files.ReadText(name), null, GameJson.Document);
+                foreach (var entry in (root as JsonArray)?.OfType<JsonObject>() ?? (root is JsonObject one ? [one] : []))
+                {
+                    if (string.Equals(entry["starts"]?.ToString(), nameof(ScriptStart.EachFlight), StringComparison.OrdinalIgnoreCase)) always = true; else hand++;
+                    foreach (var right in (entry["may"] as JsonArray)?.Select(r => r?.ToString()) ?? []) if (Enum.TryParse<ScriptRight>(right, true, out var known) && Enum.IsDefined(known)) may.Add(known);
+                }
+            }
+            // What is wrong with it is said when it is used.
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or InvalidOperationException or ArgumentException || PackFiles.IsFileError(ex)) { }
+        }
+        return any ? new(always, hand, may) : null;
+    }
+
+    /// <summary>For somebody who is about to decide about the mod.</summary>
+    public string InWords()
+    {
+        string what = (EachFlight, ByHand) switch { (true, 0) => "One that runs by itself in every flight", (true, 1) => "One that runs by itself in every flight, and a program for your craft", (true, _) => $"One that runs by itself in every flight, and {ByHand} programs for your craft", (_, 1) => "A program that you can start on your craft", (_, 0) => "Something that other scripts use", _ => $"{ByHand} programs that you can start on your craft" };
+        var may = May.Select(r => r switch { ScriptRight.Fly => "fly your craft", ScriptRight.Speak => "speak on the radio", ScriptRight.Career => "change your career", _ => "set off events in the world" }).ToArray();
+        string can = may.Length switch { 0 => "They read the instruments and do nothing else.", 1 => $"They can {may[0]}, and nothing else.", _ => $"They can {string.Join(", ", may[..^1])} and {may[^1]}, and nothing else." };
+        return $"{what}. {(EachFlight && ByHand == 0 || ByHand == 1 && !EachFlight ? "It" + can[4..].Replace(" read ", " reads ", StringComparison.Ordinal).Replace(" do ", " does ", StringComparison.Ordinal) : can)}{(May.Contains(ScriptRight.Fly) ? " A hand on the stick always wins." : "")}";
+    }
+}
+
 /// <summary>The scripts that packs bring along.</summary>
 public static class ScriptLibrary
 {
@@ -77,7 +115,9 @@ public static class ScriptLibrary
     private static ScriptProgram Program(ContentDatabase content, ContentEntry entry, ScriptDefinition script)
     {
         var from = entry; while (from.Before is { } before && content.TextOf(from.PackId, Place(script.Source)) is null) from = before; string pack = from.PackId;
-        return new(script.Id, script.Name, script.Description, pack, script.Source, script.May ?? [], file => content.TextOf(pack, Place(file)));
+        // Another mod may change the words of an entry. It cannot give a script more than its own mod asked for, where the player has read it.
+        ScriptRight[] May(ModScripts? declared) => (script.May ?? []).Where(r => declared?.May.Contains(r) == true).Distinct().ToArray();
+        return new(script.Id, script.Name, script.Description, pack, script.Source, May(content.ScriptsOf(pack)), file => content.TextOf(pack, Place(file)));
     }
     private static string Place(string file) => $"{Folder}/{file}";
 
