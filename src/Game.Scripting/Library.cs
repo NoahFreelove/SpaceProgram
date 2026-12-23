@@ -188,7 +188,7 @@ internal static partial class Library
         return ScriptString.Create(value.Tag is Native native ? "function: builtin: " + native.Name
             : $"{kind}: 0x{(value.Tag is Table t ? t.Id : value.Tag is Function f ? f.Id : ((Coroutine)value.Tag!).Id):x8}", c.Meter);
     }
-    private static readonly ScriptString NilText = ScriptString.Constant("nil"), TrueText = ScriptString.Constant("true"), FalseText = ScriptString.Constant("false");
+    private static readonly ScriptString NilText = TypeNames[(int)ScriptKind.Nil], TrueText = ScriptString.Constant("true"), FalseText = ScriptString.Constant("false");
 
     private static void ToNumber(ScriptCall c)
     {

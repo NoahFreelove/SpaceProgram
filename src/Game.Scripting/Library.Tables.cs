@@ -15,14 +15,14 @@ internal static partial class Library
             var t = TableAt(c, 0); if (!IsPlain(t)) { if (c.Count > 2) Whole(c, 1); Fall(c, InsertHelper); return; }
             if (c.Count == 2) { t.Set((long)t.Count + 1, c[1]); return; }
             if (c.Count != 3) throw new ScriptError("table.insert needs a table, perhaps a position, and a value");
-            long at = Whole(c, 1); if (at < 1 || at > (long)t.Count + 1) throw new ScriptError($"table.insert: position {at} is not between 1 and {t.Count + 1}");
+            long at = Whole(c, 1); if (at < 1 || at > (long)t.Count + 1) throw new ScriptError($"table.insert: position {Shown(at)} is not between 1 and {t.Count + 1}");
             t.Insert((int)at, c[2]);
         });
         Add("table.remove", c =>
         {
             var t = TableAt(c, 0); if (!c[1].IsNil) Whole(c, 1); if (!IsPlain(t)) { Fall(c, RemoveHelper); return; }
             long at = Whole(c, 1, t.Count); if (at >= 1 && at <= t.Count) { c.Return(t.RemoveAt((int)at)); return; }
-            if (c.Count > 1 && at != (long)t.Count + 1 && !(t.Count == 0 && at == 0)) throw new ScriptError($"table.remove: position {at} is not between 1 and {t.Count + 1}");
+            if (c.Count > 1 && at != (long)t.Count + 1 && !(t.Count == 0 && at == 0)) throw new ScriptError($"table.remove: position {Shown(at)} is not between 1 and {t.Count + 1}");
             var value = t.Get(at); if (!value.IsNil) t.Set(at, default); c.Return(value);
         });
         Add("table.concat", c =>

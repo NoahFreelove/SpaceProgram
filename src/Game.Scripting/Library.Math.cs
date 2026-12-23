@@ -33,7 +33,7 @@ internal static partial class Library
         {
             ulong bits = c.Machine.NextRandom(); if (c.Count == 0) { c.Return((bits >> 11) * (1.0 / (1L << 53))); return; }
             long low = c.Count > 1 ? Whole(c, 0) : 1, high = Whole(c, c.Count > 1 ? 1 : 0); if (c.Count == 1 && high == 0) { c.Return((long)bits); return; }
-            if (low > high) throw new ScriptError($"math.random: there is no number from {low} to {high}");
+            if (low > high) throw new ScriptError($"math.random: there is no number from {Shown(low)} to {Shown(high)}");
             // Numbers beyond the last full round are thrown away, or some results would come more often than others.
             ulong count = unchecked((ulong)high - (ulong)low) + 1; if (count != 0) { ulong rest = unchecked(0 - count) % count; while (bits < rest) bits = c.Machine.NextRandom(); bits %= count; }
             c.Return(unchecked((long)((ulong)low + bits)));

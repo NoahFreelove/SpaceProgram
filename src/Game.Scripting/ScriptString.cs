@@ -42,7 +42,8 @@ internal sealed class ScriptString : HeapObject
     /// <summary>Belongs to the program or the engine and not to a running script, so it is not counted in the script's memory.</summary>
     internal readonly bool Fixed;
     private int _hash;
-    /// <summary>Where a small table had a field of this name the last time. Only a guess, to look there first; nothing a script can see depends on it.</summary>
+    /// <summary>Where a small table had a field of this name the last time. Only a guess, to look there first; nothing a script can see depends on it.
+    /// Always 0 for names that cost something to compare: a save does not keep this, and the charge must not depend on it.</summary>
     internal int Place;
 
     private ScriptString(byte[] bytes, bool isFixed) { Bytes = bytes; Fixed = isFixed; }
@@ -79,11 +80,14 @@ internal sealed class ScriptString : HeapObject
     }
     private static ulong Mix(ulong h) { h *= 0xFF51AFD7ED558CCD; return h ^ h >> 32; }
 
+    /// <summary>Longer texts than this cost something to compare.</summary>
+    internal const int FreeToCompare = 64;
+
     internal bool Same(ScriptString other, Meter meter)
     {
         if (ReferenceEquals(this, other)) return true;
         if (Bytes.Length != other.Bytes.Length) return false;
-        if (Bytes.Length > 64) meter.Charge(Bytes.Length >> 6);
+        if (Bytes.Length > FreeToCompare) meter.Charge(Bytes.Length >> 6);
         return Bytes.AsSpan().SequenceEqual(other.Bytes);
     }
 

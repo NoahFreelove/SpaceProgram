@@ -101,4 +101,44 @@ public class ScriptAttackTests
         for (; kept < 1000 && task.Status == ScriptStatus.Finished; kept++) { task.Start(keep, machine.Text(new string('x', 10_000))); task.Run(1000); }
         Assert.Equal(ScriptErrorKind.Memory, task.Problem!.Kind); Assert.InRange(kept, 100, 220);
     }
+
+    // ---- the same everywhere
+
+    /// <summary>In some countries the sign of a negative number is another one, and a script can read its error messages.</summary>
+    [Fact]
+    public void MessagesDoNotDependOnTheCountry()
+    {
+        const string text = "local all = {} for _, f in ipairs{function() table.insert({}, -5, 1) end, function() table.remove({}, -5) end, function() table.concat({}, '', -5, -4) end, function() math.random(-3, -5) end} do all[#all + 1] = select(2, pcall(f)) end return table.concat(all, ' ')";
+        string here = ScriptBench.Result(text); var culture = CultureInfo.CurrentCulture; Assert.Contains("-5", here);
+        try { var other = (CultureInfo)CultureInfo.InvariantCulture.Clone(); other.NumberFormat.NegativeSign = "minus "; CultureInfo.CurrentCulture = other; Assert.Equal(here, ScriptBench.Result(text)); } finally { CultureInfo.CurrentCulture = culture; }
+    }
+
+    /// <summary>The bits of a nan differ between processors. If one is a constant of a program, a save from another computer looks like one of another program.</summary>
+    [Fact]
+    public void NoProgramHasANanAmongItsConstants()
+    {
+        var machine = new ScriptMachine(); foreach (string sum in new[] { "0/0", "-(0/0)", "0.0 % 0", "1e999 - 1e999", "2 * (0/0)" }) Assert.DoesNotContain(((Closure)machine.Load("nan.lua", $"return {sum}").Tag!).Code.Constants, k => k.AsNumber is double.NaN);
+        Assert.Equal("nan nan", ScriptBench.Result("return tostring(0/0), tostring(-(0/0))"));
+    }
+
+    /// <summary>Two texts with the same hash, the longer sort, in a small table: finding the second one was charged or not, depending on whether it had been looked for before. A save forgets that.</summary>
+    [Fact]
+    public void ASaveDoesNotChangeWhatCollisionsCost()
+    {
+        static ulong Mix(ulong h) { h *= 0xFF51AFD7ED558CCD; return h ^ h >> 32; }
+        static ulong State(string text) { ulong h = unchecked(72UL * 0x9E3779B97F4A7C15) ^ 0x5851F42D4C957F2D; foreach (var part in Encoding.ASCII.GetBytes(text).Chunk(8)) h = Mix(h ^ BitConverter.ToUInt64(part)); return h; }
+        string one = new('a', 64), two = new('b', 64); byte[] last = BitConverter.GetBytes(BitConverter.ToUInt64(Encoding.ASCII.GetBytes("12345678")) ^ State(one) ^ State(two)); string lastOfTwo = string.Concat(last.Select(b => $"\\x{b:x2}"));
+        string text = $"local t = {{}} t['{one}12345678'] = 1 t['{two}{lastOfTwo}'] = 2 local n = 0 for i = 1, 1000 do n = n + t['{two}{lastOfTwo}'] end return n"; var whole = new ScriptBench().Run(text); Assert.Equal(2000, whole.Results[0].AsWhole);
+        var machine = new ScriptMachine(seed: 1); var task = machine.NewTask("test"); task.Start(machine.Load("test.lua", text)); long used = 0;
+        while (task.Run(50, true) == ScriptStatus.Ready) { used += task.Used; machine = ScriptMachine.Restore(machine.Save(), _ => text).Machine; task = machine.Tasks[0]; }
+        Assert.Equal(whole.Used, used + task.Used);
+    }
+
+    /// <summary><c>type(nil)</c> and <c>tostring(nil)</c> gave two texts that became one in a save.</summary>
+    [Fact]
+    public void ASaveOfASaveIsTheSame()
+    {
+        const string text = "a, b, c = type(nil), tostring(nil), tostring(true) while true do end"; var machine = new ScriptMachine(); var task = machine.NewTask("main"); task.Start(machine.Load("main.lua", text)); task.Run(1000, true);
+        byte[] save = machine.Save(); Assert.Equal(save, ScriptMachine.Restore(save, _ => text).Machine.Save());
+    }
 }
