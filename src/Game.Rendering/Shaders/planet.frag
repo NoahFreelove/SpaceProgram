@@ -240,7 +240,7 @@ void main() {
                 // A crust has formed on it, black where it is thick. The heat shows in the seams, and from far away as a dull red.
                 if (near > 0.01) {
                     Grain crust = grain(lie, CRUST, 22.0, 12.0, 3, 0); float seam = crust.mark * crust.mark;
-                    albedo = mix(albedo, uCliff * 0.45, near * 0.9); emission = uGlow * (hot * hot * (0.05 + 0.10 * soil.patchy + 1.3 * seam) + near * near * (0.12 * seam + 0.5 * min(shine, 1.0)));
+                    albedo = mix(albedo, uCliff * 0.45, near * 0.9); emission = uGlow * (hot * hot * (0.012 + 0.030 * soil.patchy + 0.9 * seam) + near * near * (0.08 * seam + 0.5 * min(shine, 1.0)));
                 }
             } else albedo = mix(albedo, uCliff, crack * 0.85 * uFeatures.y * (uCrack.w > 0.0 ? 0.35 : 1.0));
         }
