@@ -243,7 +243,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
         foreach (string line in player.Diary) output.WriteLine(line);
         output.WriteLine($"flights {player.Flights}, failures {player.Failures}, reliefs {player.Reliefs}, lowest {player.Lowest:N0}, days {campaign.State.TimeSeconds / Units.DaySeconds:N0}");
         Assert.Equal("true", campaign.State.Flag("epilogue"));
-        Assert.InRange(player.Flights, 20, 120);
+        Assert.InRange(player.Flights, 20, skill < .6 ? 220 : 120); // half of all flights failing takes 40 to 300 of them, by luck alone
         Assert.True(player.Reliefs <= 2, $"needed {player.Reliefs} bailouts");
         output.WriteLine($"a launch from act III on takes {player.Shares.Order().ElementAt(player.Shares.Count / 2):P0} of the account, one in four takes {player.Shares.Order().ElementAt(player.Shares.Count * 3 / 4):P0}");
         output.WriteLine("firsts: " + string.Join(", ", player.Firsts.Select(f => $"{f.Key} flight {f.Value.Flight} day {f.Value.Day:0}")));
