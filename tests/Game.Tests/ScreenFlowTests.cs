@@ -33,6 +33,18 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         screen.Revert(); probe.Frame(screen, 30); output.WriteLine(string.Join(" | ", probe.Toasts)); Assert.Equal(["Back on the pad"], probe.Toasts);
     }
 
+    /// <summary>The first hint in orbit names these two keys, and they never got past 2x: every press began by stopping the clock's hurry altogether.</summary>
+    [Fact]
+    public void TheKeysForFasterAndSlowerTimeGoOneStepAtATime()
+    {
+        using var probe = new ScreenProbe(); using var screen = new FlightScreen(probe.Services, TestWorld.Flight()); var session = screen.Session; var steps = FlightSession.WarpSteps;
+        foreach (long step in steps.Skip(1)) { screen.KeyDown(Silk.NET.Input.Key.Period); Assert.Equal(step, session.RequestedWarp); }
+        foreach (long step in steps.Reverse().Skip(1).Take(3)) { screen.KeyDown(Silk.NET.Input.Key.Comma); Assert.Equal(step, session.RequestedWarp); }
+        // A warp on its way to a moment is over with either of them.
+        Assert.True(session.WarpTo(session.Clock.CurrentSeconds + 9000)); screen.KeyDown(Silk.NET.Input.Key.Comma); Assert.Null(session.WarpTarget); Assert.Equal(1, session.RequestedWarp);
+        screen.KeyDown(Silk.NET.Input.Key.Period); screen.KeyDown(Silk.NET.Input.Key.Period); screen.KeyDown(Silk.NET.Input.Key.Slash); Assert.Equal(1, session.RequestedWarp);
+    }
+
     /// <summary>"Revert to hangar" promised the craft as it was before launch, and brought whatever had been built last.</summary>
     [Fact]
     public void TheHangarIsNotPromisedForAFlightThatDidNotStartThere()

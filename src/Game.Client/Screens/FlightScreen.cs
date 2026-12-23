@@ -241,8 +241,8 @@ internal sealed partial class FlightScreen : IScreen
             case GameAction.NextTarget: if (!Session.NextTarget()) Hud.Notify($"No other craft at {Session.Vessel.Parent.Name}", Theme.Warning); break;
             case GameAction.NextPort: if (!Session.NextTargetPort()) Hud.Notify(Session.TargetCraft is null ? "Target a craft first" : "There is no other port that fits", Theme.Warning); break;
             case GameAction.Pause: Session.Paused = !Session.Paused; break;
-            case GameAction.WarpUp: Session.CancelWarp(); Session.ChangeWarp(1); break;
-            case GameAction.WarpDown: Session.CancelWarp(); Session.ChangeWarp(-1); break;
+            case GameAction.WarpUp: Session.ChangeWarp(1); break;
+            case GameAction.WarpDown: Session.ChangeWarp(-1); break;
             case GameAction.WarpStop: Session.CancelWarp(); Session.RequestedWarp = 1; break;
             case GameAction.PreviousCraft: Session.SwitchCraft(-1); break;
             case GameAction.NextCraft: Session.SwitchCraft(1); break;
