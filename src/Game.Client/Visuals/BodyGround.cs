@@ -100,6 +100,7 @@ internal static class LaunchSiteClearing
         foreach (var site in world.LaunchSites.Each())
         {
             if (site.Body != body) continue; Vec3d up = site.BodyFixedDirection, offset = (direction - up) * radius; if (offset.LengthSquared > Reach * Reach) continue;
+            if (StartPlan.IsFieldPad(site)) { double away = offset.Length - SitePlan.DeckReach - 9; wild = Math.Min(wild, Math.Clamp(away / 14, 0, 1)); planted = Math.Min(planted, Math.Clamp((away - 20) / 160, 0, 1)); continue; }
             var (east, south) = LaunchComplexVisuals.Horizon(up); var (w, p) = At(Vec3d.Dot(offset, east), Vec3d.Dot(offset, south)); wild = Math.Min(wild, w); planted = Math.Min(planted, p);
         }
         return (wild, planted);

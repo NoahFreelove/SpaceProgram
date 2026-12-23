@@ -36,6 +36,9 @@ internal sealed class GameSettings
     public List<string> LearnedHints { get; set; } = [];
     /// <summary>Marks on the ball and the throttle that show the way to a first orbit and down to a surface.</summary>
     public bool GuideMarks { get; set; } = true;
+    /// <summary>How much of the cockpit shows by itself, and the instruments that are to stay open whatever happens.</summary>
+    public Flight.HowMuch Instruments { get; set; } = Flight.HowMuch.Calm;
+    public List<string> PinnedInstruments { get; set; } = [];
     /// <summary>Key bindings that differ from the defaults: action name to key name. See <see cref="KeyMap"/>.</summary>
     public Dictionary<string, string> Bindings { get; set; } = [];
     /// <summary>The same for a pad: action name to button, with "Left+" or "Right+" in front for a shoulder. See <see cref="Pads.PadMap"/>.</summary>
@@ -53,10 +56,11 @@ internal sealed class GameSettings
     /// <summary>1 is even; more makes small movements of a stick finer.</summary>
     public float PadCurve { get; set; } = 1.6f;
 
-    /// <summary>Ids of mods that are installed but not to be used. Read when the game starts.</summary>
+    /// <summary>Ids of mods that an earlier version was told not to use. Only read once, by <see cref="ModCare"/>, which has the say now.</summary>
     public List<string> DisabledMods { get; set; } = [];
-    internal bool Uses(string mod) => !DisabledMods.Contains(mod);
-    internal void Use(string mod, bool on) { DisabledMods.RemoveAll(m => m == mod); if (!on) DisabledMods.Add(mod); }
+
+    /// <summary>World and way of the last flight of the sandbox; null before the first.</summary>
+    public Game.Core.Flight.FlightStart? LastStart { get; set; }
 
     /// <param name="path">Where the settings are kept; the player's own file when left out.</param>
     internal static GameSettings Load(string? path = null)
@@ -78,7 +82,7 @@ internal sealed class GameSettings
     }
     private static GameSettings Read(string text)
     {
-        var read = JsonSerializer.Deserialize<GameSettings>(text, Lenient) ?? new(); read.LearnedHints ??= []; read.Bindings ??= []; read.PadBindings ??= []; read.DisabledMods ??= []; return read;
+        var read = JsonSerializer.Deserialize<GameSettings>(text, Lenient) ?? new(); read.LearnedHints ??= []; read.Bindings ??= []; read.PadBindings ??= []; read.DisabledMods ??= []; read.PinnedInstruments ??= []; return read;
     }
     /// <summary>The same text without the settings that mean nothing to this version.</summary>
     private static string WithoutWhatIsWrong(string text)
@@ -91,7 +95,7 @@ internal sealed class GameSettings
         }
         return $"{{{string.Join(',', good)}}}";
     }
-    private static readonly JsonSerializerOptions Lenient = new(GameJson.Options) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip };
+    internal static readonly JsonSerializerOptions Lenient = new(GameJson.Options) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip };
 
     /// <summary>Settings that cannot be kept still hold until the game ends.</summary>
     internal void Save(string? path = null)

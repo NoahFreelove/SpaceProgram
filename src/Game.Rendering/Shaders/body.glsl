@@ -18,7 +18,7 @@ layout(std140, binding = 1) uniform Body {
     mat4 uWorldToCloud;
     mat4 uBodyToWorld;
     vec4 uMoon;          // towards the brightest neighbour; w = how much more forward haze scatters blue than red
-    vec4 uMoonLight;     // light arriving from it
+    vec4 uMoonLight;     // light arriving from it; w = share of the light in haze that goes to every side alike
     vec4 uBelt;          // debris ring: inner radius, outer radius, opacity, present
     vec4 uBeltAxis;      // its normal in world axes; w = 0..1 how settled it is
     vec4 uBeltSide;      // where its map starts; w = half thickness
@@ -114,7 +114,7 @@ Haze integrateAir(vec3 origin, vec3 direction, float from, float to, int steps, 
     Haze haze = Haze(vec3(0.0), vec3(1.0));
     if (!hasAir() || to <= from) return haze;
     float ground = uCenter.w, cosSun = dot(direction, uToSun.xyz), g = uMieExtinct.w;
-    float rayleigh = 3.0 / 16.0 * (1.0 + cosSun * cosSun); vec3 gs = min(vec3(g) + uMoon.w * vec3(-1.0, -0.1, 1.0), 0.95), mie = 0.25 * (1.0 - gs * gs) / pow(max(vec3(1e-4), 1.0 + gs * gs - 2.0 * gs * cosSun), vec3(1.5));
+    float rayleigh = 3.0 / 16.0 * (1.0 + cosSun * cosSun); vec3 gs = min(vec3(g) + uMoon.w * vec3(-1.0, -0.5, 1.0), 0.95), mie = 0.25 * mix((1.0 - gs * gs) / pow(max(vec3(1e-4), 1.0 + gs * gs - 2.0 * gs * cosSun), vec3(1.5)), vec3(1.0), uMoonLight.w);
     float lowest = clamp((-dot(origin, direction) - from) / (to - from), 0.0, 1.0), previous = 0.0;
     bool eclipsed = uGround.w > 0.0; float multiSize = float(textureSize(uMultiScatter, 0).x);
     for (int i = 0; i < min(steps, MAX_STEPS); i++) {

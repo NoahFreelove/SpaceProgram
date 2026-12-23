@@ -128,7 +128,7 @@ public sealed partial class PadScreensTests(ITestOutputHelper output) : IDisposa
         var saves = new SaveStore(Path.Combine(_folder, "flights")); var careers = new CareerStore(Path.Combine(_folder, "careers"));
         foreach (var page in Enum.GetValues<SettingsOverlay.Page>()) yield return ("settings, " + page, () => new SettingsOverlay(Services) { Current = page });
         yield return ("saves", () => new SavesOverlay(saves)); yield return ("load", () => new LoadOverlay(careers, saves)); yield return ("new career", () => new NewCareerOverlay(careers)); yield return ("help", () => new HelpOverlay());
-        yield return ("hangar help", () => new HangarHelpOverlay()); yield return ("mods", () => new ModsOverlay(Services)); yield return ("credits", () => new CreditsOverlay(TestWorld.Content)); yield return ("sandbox", () => new SandboxOverlay());
+        yield return ("hangar help", () => new HangarHelpOverlay()); yield return ("mods", () => new ModsOverlay(Services)); yield return ("credits", () => new CreditsOverlay(TestWorld.Content)); yield return ("sandbox", () => new Game.Client.Screens.Start.SandboxOverlay()); yield return ("start events", () => new Game.Client.Screens.Start.StartEventsOverlay(new(TestWorld.Content, null, null)));
         yield return ("confirm", () => new ConfirmOverlay("Sure?", "It cannot be undone.", "Do it", () => { })); yield return ("unsaved", () => new UnsavedOverlay("Kestrel", () => { }, () => { }));
         yield return ("name", () => new CraftNameOverlay(CraftDesign.Empty(), "Save", (_, _) => { })); yield return ("report", () => Report(() => { })); yield return ("cut short", () => new CutShortOverlay("you were flying"));
     }

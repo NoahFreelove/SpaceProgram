@@ -70,6 +70,15 @@ and swing-bys (the transfer planner would have to become somebody else's game).
 rate nor a save on the way changes them. Nothing about them is saved but the names and the passes. `Detours` finds the way
 with two Lambert arcs, on another thread, once per course.
 
+## The sandbox: any world, any way
+
+Every world of every system can be started from: in orbit, coming down, on the ground, or on a pad. Stars and gas giants offer an orbit
+only. `StartChoice` is the screen without the drawing, `StartPlan` settles the choice, and `FlightSession.Begin` flies it. What is
+offered follows from the world itself, so a mod's world needs nothing extra. On worlds without a launch site a small pad
+comes in crates. The radio is
+heard at the home world and at the world the flight began on, whichever is nearer. Steering needs no radio, only a crew or a
+charged battery. Unusual events are off unless chosen.
+
 ## Where it stands
 
 The career can be played from the first morning to the epilogue on all three endings, by a program so far:
@@ -77,13 +86,15 @@ The career can be played from the first morning to the epilogue on all three end
 rendezvous and docking are planned on the map. The game looks after itself when something fails (see *Failures and
 saves* below) and comes as a [package](../tools/package_linux.sh) that needs nothing installed.
 
-What Noah said after the first flight by hand (2026-12-22, to 65 km, before the cockpit was rearranged that day): the interface is
-nice but feels "in my face too much", and things that matter, such as the handles of a planned burn on the map, were hidden behind
-others. So, first: show less at once (tips, messages, dialogue and panels can still all be up together, see the scene `hud-crowded`),
-let what is not needed step back, and never let a panel or the navball cover a handle, in any window size.
+What Noah said after the first flight by hand (2026-12-22, to 65 km): the interface is nice but feels "in my face too much", and
+things that matter, such as the handles of a planned burn on the map, were hidden behind others. The cockpit was rebuilt after that
+(see *What is on the screen* below). Nobody has flown with the new one yet, and only a person can say whether it is calm enough.
 
-Then real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)), and a test on Intel graphics with Noah
-at the machine.
+Next: real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)). Since 2026-12-23 the plan is an interpreter
+of our own for a subset of Lua, in safe C#, in place of WebAssembly: authors write text and need no compiler, and we ship no native engine
+that somebody has to patch within days. Players decide which mods run: new and changed ones wait until they are switched on, and saves know their mods.
+
+And a test on Intel graphics with Noah at the machine.
 
 What matters most besides: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
 Intel and AMD graphics.
@@ -108,6 +119,20 @@ Seams everything else hangs off:
 - `SceneRenderer`: submit planets, meshes, plumes, sprites and lines in world doubles.
 - `IScreen` and `GameServices`: one screen is active; services are shared.
 - `CaptureScenes`: every visual feature adds a scripted scene.
+
+## What is on the screen
+
+In flight the picture belongs to the craft and the world. Whoever adds something has to say what steps back for it.
+
+- `FlightPhases` names the part of the flight, and `Instruments` says how much of each instrument that part wants: all of it, the figures
+  that matter, or a small sign at its place. Settings has three steps, Full, Calm and Bare; Calm is what everybody starts with. The pointer
+  opens a sign, a pin keeps it open, F4 opens all of them, and with a pad walking the instruments does. What becomes important comes by itself.
+- A control stays where it was last time, also while its neighbours are away.
+- What a lesson speaks of is on the screen while it is taught. A new hint needs its line in `Instruments.Taught` and in `InstrumentsTests`.
+- `OneVoice` decides who speaks: one short line at the top and one longer text at the left, alarms first, and one line for each subject.
+  What was not said is in the log.
+- On the map nothing covers the handles of a burn. Panels go through `GiveWay` and fade where a handle or the pointer aiming at one needs the room.
+- `CalmTests` counts panels and words in each part of a flight and fails when there are too many.
 
 ## Failures and saves
 

@@ -95,8 +95,8 @@ internal sealed class UiFont(string file, float size, bool full = true)
 /// <summary>The type scale. Figures are tabular in every cut, so numbers never jitter sideways.</summary>
 internal static class Fonts
 {
-    /// <summary>Small capitals above values; draw with <see cref="Canvas.Label"/>.</summary>
-    internal static readonly UiFont Label = new("Inter-SemiBold", 10.5f);
+    /// <summary>Captions above values; draw with <see cref="Canvas.Label"/>.</summary>
+    internal static readonly UiFont Label = new("Inter-SemiBold", 11.5f);
     internal static readonly UiFont Small = new("Inter-Regular", 12);
     internal static readonly UiFont Body = new("Inter-Regular", 14);
     internal static readonly UiFont Strong = new("Inter-SemiBold", 14);

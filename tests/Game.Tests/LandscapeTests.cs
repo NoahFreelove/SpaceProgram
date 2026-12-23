@@ -135,6 +135,53 @@ public sealed class LandscapeTests
         Assert.True(found > 100, $"{found}");
     }
 
+    /// <summary>Boulders lie on the mesh that is drawn, which cuts the corners of the ground by up to a metre.</summary>
+    [Fact]
+    public void StonesLieOnTheTrianglesThatAreDrawn()
+    {
+        var random = new Random(9); var indices = TerrainTile.BuildIndices(); int side = TerrainTile.Row; Vector2 At(int i) => new(i % side, i / side);
+        for (int n = 0; n < 200; n++)
+        {
+            double x = random.NextDouble(), y = random.NextDouble(); double[] h = [random.NextDouble(), random.NextDouble(), random.NextDouble(), random.NextDouble()]; double? drawn = null;
+            for (int t = 0; t < TerrainTile.Grid * TerrainTile.Grid * 6 && drawn is null; t += 3)
+            {
+                Vector2 a = At((int)indices[t]), b = At((int)indices[t + 1]), c = At((int)indices[t + 2]); if (Math.Max(Math.Max(a.X, b.X), c.X) > 1 || Math.Max(Math.Max(a.Y, b.Y), c.Y) > 1) continue;
+                double area = (b.X - a.X) * (c.Y - a.Y) - (c.X - a.X) * (b.Y - a.Y), u = ((x - a.X) * (c.Y - a.Y) - (c.X - a.X) * (y - a.Y)) / area, v = ((b.X - a.X) * (y - a.Y) - (x - a.X) * (b.Y - a.Y)) / area; if (u < 0 || v < 0 || u + v > 1) continue;
+                double Height(Vector2 p) => h[(int)p.X + 2 * (int)p.Y]; drawn = Height(a) * (1 - u - v) + Height(b) * u + Height(c) * v;
+            }
+            Assert.NotNull(drawn); Assert.Equal(drawn.Value, ScatterPatchData.OnMesh(h[0], h[1], h[2], h[3], x, y), 5);
+        }
+    }
+
+    [Fact]
+    public void SmallStonesAreManyAndLargeOnesFew()
+    {
+        foreach (var (kind, least, most) in new[] { (ScatterKind.Boulder, .75, 9.0), (ScatterKind.Stone, .10, 1.1), (ScatterKind.Pebble, .028, .16) })
+        {
+            Assert.Equal(least, ScatterPatchData.StoneSize(kind, 0, 9), 6); Assert.Equal(most, ScatterPatchData.StoneSize(kind, 1, 9), 6); double before = 0;
+            for (int i = 0; i <= 100; i++) { double size = ScatterPatchData.StoneSize(kind, i / 100.0, 9); Assert.True(size > before); before = size; }
+            Assert.True(ScatterPatchData.StoneSize(kind, .5, 9) < least + (most - least) * .15, "half of all stones are small");
+        }
+    }
+
+    [Fact]
+    public void SwarmsLeaveBareGroundBetweenThemAndKeepTheirNumber()
+    {
+        double radius = System["Luna"].Radius; var all = Directions(20000).Select(d => ScatterPatchData.Crowd(d, radius, 1, 1)).ToArray();
+        Assert.InRange(all.Average(), .4, 1.6); Assert.True(all.Count(c => c < .2) > all.Length / 4); Assert.True(all.Max() > 2); Assert.All(Directions(50), d => Assert.Equal(1, ScatterPatchData.Crowd(d, radius, 0, 1)));
+    }
+
+    [Fact]
+    public void EveryWorldWithSolidGroundIsItsOwnPlace()
+    {
+        var seen = new HashSet<string>();
+        foreach (string name in new[] { "Cinder", "Veil", "Luna", "Rust", "Pebble", "Dray", "Anvil", "Morsel", "Forge", "Rime", "Murk", "Waif", "Hush" })
+        {
+            var look = Look(name); Assert.True(look.Boulders > 0, name); Assert.NotEqual(new StoneAppearance(), look.Stones);
+            Assert.True(seen.Add(string.Join(' ', look.Ground.Select(g => $"{g.Pattern} on {g.On}")) + $" {look.Stones.Shape} {look.Stones.Largest} {look.MidColor[0] / look.MidColor[2]:F1}"), $"{name} looks like another world");
+        }
+    }
+
     [Theory]
     [InlineData(600000)]
     [InlineData(12000)]
@@ -190,6 +237,15 @@ public sealed class LandscapeTests
         var air = Look("Terra").Atmosphere!; Assert.True(air.SunsetDepth > 0); var plain = AtmosphereMedium.From(air with { SunsetDepth = 0 }, 600000); var deep = AtmosphereMedium.From(air, 600000);
         double[] Seen(AtmosphereMedium m, double mu) => AtmosphereTables.IntegrateTransmittance(m, m.GroundRadius, mu, 64);
         for (int c = 0; c < 3; c++) Assert.Equal(Seen(plain, 1)[c], Seen(deep, 1)[c], 3); double Red(AtmosphereMedium m) => Seen(m, .03)[0] / Math.Max(1e-12, Seen(m, .03)[2]); Assert.True(Red(deep) > 3 * Red(plain));
+    }
+
+    /// <summary>A dusty sky with a low sun fell from bright to nearly black within a few dozen degrees.</summary>
+    [Theory] [InlineData("Rust")] [InlineData("Murk")]
+    public void ADustySkyIsBrightAllRound(string name)
+    {
+        var air = Look(name).Atmosphere!; double g = air.MieAnisotropy; double Haze(double degrees) => air.Evenness + (1 - air.Evenness) * (1 - g * g) / Math.Pow(1 + g * g - 2 * g * Math.Cos(degrees * Math.PI / 180), 1.5);
+        Assert.InRange(Haze(30) / Haze(90), 1, 7); Assert.InRange(Haze(60) / Haze(120), 1, 3);
+        var medium = AtmosphereMedium.From(air, System[name].Radius); var through = AtmosphereTables.IntegrateTransmittance(medium, medium.GroundRadius, 1, 64); Assert.True(-Math.Log(through[1]) > .15, "there is enough dust overhead to light the sky");
     }
 
     // ---- launch site ----------------------------------------------------

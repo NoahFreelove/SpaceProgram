@@ -7,28 +7,31 @@ using Engine.Rendering;
 namespace Game.Rendering;
 
 /// <summary>Things that stand or lie on the ground. The order is the order of instances within a patch.</summary>
-internal enum ScatterKind { Broadleaf, Conifer, Palm, Boulder, Shrub, Stone, Grass }
+internal enum ScatterKind { Broadleaf, Conifer, Palm, Boulder, Shrub, Stone, Grass, Pebble }
 
 /// <summary>Things of similar size, placed and drawn together.</summary>
 /// <param name="Edge">Wanted side of a patch in metres.</param>
 /// <param name="Cells">Candidate places along one side, one per cell.</param>
 /// <param name="Reach">Distance at which the last ones have shrunk away, at full quality.</param>
-/// <param name="Exact">Take the ground at every single place rather than between samples of a grid. Needed where patches are large.</param>
+/// <param name="Exact">Take the ground at every single place. The others take it from the corners of the finest terrain mesh, which is what they lie on.</param>
 internal sealed record ScatterLayer(int Index, double Edge, int Cells, double Reach, bool Exact, ScatterKind[] Kinds)
 {
     internal static readonly ScatterLayer[] All =
     [
         new(0, 420, 46, 2800, true, [ScatterKind.Broadleaf, ScatterKind.Conifer, ScatterKind.Palm, ScatterKind.Boulder]),
         new(1, 64, 30, 260, false, [ScatterKind.Shrub, ScatterKind.Stone]),
-        new(2, 26, 44, 85, false, [ScatterKind.Grass]),
+        new(2, 26, 44, 85, false, [ScatterKind.Grass, ScatterKind.Pebble]),
     ];
     /// <summary>Depth in the cube quadtree whose cells come closest to the wanted size.</summary>
     internal int Depth(double radius) => Math.Clamp((int)Math.Round(Math.Log2(2 * radius / Edge)), 0, 22);
+    /// <summary>Cells of the finest terrain mesh along one side of a patch.</summary>
+    internal int MeshCells(double radius) => 1 << Math.Clamp(PlanetSurface.FinestDepth(radius) + 5 - Depth(radius), 2, Exact ? 12 : 5);
 }
 
 /// <summary>One plant or stone. Mirrors Thing in scatter.vert.</summary>
 /// <param name="Offset">Metres from the patch origin, body axes.</param>
-/// <param name="Rank">0..1: the higher, the nearer the camera must be before this one appears.</param>
+/// <param name="Rank">0..1: the higher, the nearer the camera must be before this one appears. Among stones the small ones rank high.</param>
+/// <param name="Lush">How wet the place of a plant is; for a stone, a number that decides its proportions.</param>
 internal readonly record struct Scattered(Vector3 Offset, float Size, float Yaw, float Tint, float Rank, float Lush);
 
 /// <summary>What one patch holds, sorted by kind.</summary>
@@ -39,7 +42,7 @@ internal sealed class ScatterPatchData
     internal readonly int[] Counts = new int[KindCount];
     internal static readonly int KindCount = Enum.GetValues<ScatterKind>().Length;
     internal Vec3d Origin; internal double Bound;
-    private readonly Scattered[] _loose = new Scattered[Capacity]; private readonly byte[] _kinds = new byte[Capacity]; private readonly GroundSample[] _grid = new GroundSample[17 * 17];
+    private readonly Scattered[] _loose = new Scattered[Capacity]; private readonly byte[] _kinds = new byte[Capacity]; private readonly GroundSample[] _grid = new GroundSample[33 * 33];
     private static readonly IComparer<Scattered> ByRank = Comparer<Scattered>.Create(static (a, b) => a.Rank.CompareTo(b.Rank));
     internal int Total { get { int sum = 0; foreach (int n in Counts) sum += n; return sum; } }
 
@@ -48,7 +51,7 @@ internal sealed class ScatterPatchData
     {
         Array.Clear(Counts); int loose = 0; Bound = 0; double radius = shape.Radius, cells = 1L << id.Depth, size = 2 / cells, u0 = -1 + id.X * size, v0 = -1 + id.Y * size; var ground = shape.Ground;
         var middle = LodSphereGeometry.FaceDirection(id.Face, u0 + size / 2, v0 + size / 2); if (ground is null) { Origin = middle * radius; return; }
-        double sea = shape.OceanLevel ?? double.NegativeInfinity, edge = TerrainTile.EdgeMeters(radius, id.Depth); int coarse = layer.Exact ? 8 : 12, row = coarse + 1; bool promising = false;
+        double sea = shape.OceanLevel ?? double.NegativeInfinity, edge = TerrainTile.EdgeMeters(radius, id.Depth); int coarse = layer.Exact ? 8 : layer.MeshCells(radius), row = coarse + 1, apart = Math.Max(1, coarse / 8); bool promising = false;
         for (int j = 0; j < row; j++) for (int i = 0; i < row; i++) { var s = _grid[j * row + i] = ground.Sample(LodSphereGeometry.FaceDirection(id.Face, u0 + size * i / coarse, v0 + size * j / coarse), layer.Exact ? 60 : 0); promising |= s.Height > sea - 8; }
         Origin = middle * (radius + _grid[row * (coarse / 2) + coarse / 2].Height); if (!promising) return;
         ulong seed = Mix(unchecked((ulong)id.Face * 0x9E3779B97F4A7C15UL ^ (ulong)id.Depth << 58 ^ (ulong)(uint)id.X * 0xC2B2AE3D27D4EB4FUL ^ (ulong)(uint)id.Y * 0x165667B19E3779F9UL ^ (ulong)layer.Index << 50)); int n = layer.Cells;
@@ -56,14 +59,15 @@ internal sealed class ScatterPatchData
         {
             ulong h = Mix(seed + (ulong)cell * 0x2545F4914F6CDD1DUL), g = Mix(h); double a = (cell % n + Unit(h, 0)) / n, b = (cell / n + Unit(h, 16)) / n, luck = Unit(h, 32), x = a * coarse, y = b * coarse; int i = Math.Min(coarse - 1, (int)x), j = Math.Min(coarse - 1, (int)y); x -= i; y -= j;
             ref readonly var s00 = ref _grid[j * row + i]; ref readonly var s10 = ref _grid[j * row + i + 1]; ref readonly var s01 = ref _grid[(j + 1) * row + i]; ref readonly var s11 = ref _grid[(j + 1) * row + i + 1];
-            double h0 = s00.Height + (s10.Height - s00.Height) * x, h1 = s01.Height + (s11.Height - s01.Height) * x, height = h0 + (h1 - h0) * y, step = edge / coarse;
+            double height = OnMesh(s00.Height, s10.Height, s01.Height, s11.Height, x, y), step = edge / coarse;
             double rise = Math.Sqrt(Square((s10.Height - s00.Height) * (1 - y) + (s11.Height - s01.Height) * y) + Square((s01.Height - s00.Height) * (1 - x) + (s11.Height - s10.Height) * x)) / step;
             var here = x + y < 1 ? s00 : s11; if (height < sea - 5 || Math.Min(Math.Min(s00.Wild, s10.Wild), Math.Min(s01.Wild, s11.Wild)) <= 0 && !layer.Exact) continue;
             var direction = LodSphereGeometry.FaceDirection(id.Face, u0 + size * a, v0 + size * b);
             if (layer.Exact) { if (luck > Most(look, here, rise)) continue; here = ground.Sample(direction, 0); height = here.Height; }
-            if (here.Wild < 1 || Choose(layer, look, here, height - sea, rise, luck, Unit(h, 48)) is not { } kind || loose == Capacity) continue;
-            double big = SizeOf(kind, Unit(g, 0), here), sink = kind is ScatterKind.Boulder or ScatterKind.Stone ? big * .22 : .05 * big + rise * big * .06; var offset = CameraRelative.ToRenderDirection(direction * (radius + height - sink) - Origin);
-            _kinds[loose] = (byte)kind; _loose[loose++] = new(offset, (float)big, (float)(Unit(g, 16) * 2 * Math.PI), (float)Unit(g, 32), (float)Unit(g, 48), here.Moisture); Counts[(int)kind]++; Bound = Math.Max(Bound, offset.Length() + big * 1.5);
+            double crowd = Crowd(direction, radius, look.Stones.Clusters, layer.Index) * Littered(i, j, apart, row, step * apart);
+            if (here.Wild < 1 || Choose(layer, look, here, height - sea, rise, luck, Unit(h, 48), crowd) is not { } kind || loose == Capacity) continue;
+            bool stone = IsStone(kind); double t = Unit(g, 0), big = stone ? StoneSize(kind, t, look.Stones.Largest) : SizeOf(kind, t, here), sink = stone ? big * .20 : .05 * big + rise * big * .06; if (kind == ScatterKind.Boulder) height = MeshHeight(ground, id, layer.MeshCells(radius), a, b); var offset = CameraRelative.ToRenderDirection(direction * (radius + height - sink) - Origin);
+            _kinds[loose] = (byte)kind; _loose[loose++] = new(offset, (float)big, (float)(Unit(g, 16) * 2 * Math.PI), (float)Unit(g, 32), (float)(stone ? 1 - t : Unit(g, 48)), stone ? (float)Unit(g, 48) : here.Moisture); Counts[(int)kind]++; Bound = Math.Max(Bound, offset.Length() + big * 1.5);
         }
         Span<int> at = stackalloc int[KindCount]; for (int k = 1; k < at.Length; k++) at[k] = at[k - 1] + Counts[k - 1];
         for (int i = 0; i < loose; i++) Things[at[_kinds[i]]++] = _loose[i];
@@ -72,35 +76,75 @@ internal sealed class ScatterPatchData
     }
 
     /// <summary>Upper bound on what <see cref="Choose"/> can want, to spare most of the exact samples.</summary>
-    private static double Most(PlanetAppearance look, in GroundSample s, double rise) => look.Climate is null ? .10 * look.Boulders : s.Moisture < .3 && s.Wood <= 0 ? .16 : 1;
+    private static double Most(PlanetAppearance look, in GroundSample s, double rise) => look.Climate is null ? .09 * look.Boulders * MostCrowded : s.Moisture < .3 && s.Wood <= 0 ? .16 : 1;
+
+    internal static bool IsStone(ScatterKind kind) => kind is ScatterKind.Boulder or ScatterKind.Stone or ScatterKind.Pebble;
+    /// <summary>Height between the corners of a mesh cell, on the two triangles that <see cref="TerrainTile.BuildIndices"/> makes of it.</summary>
+    internal static double OnMesh(double h00, double h10, double h01, double h11, double x, double y) => x > y ? h00 + (h10 - h00) * x + (h11 - h10) * y : h00 + (h01 - h00) * y + (h11 - h01) * x;
+    private static double MeshHeight(IGround ground, in LodPatchId id, int cells, double a, double b)
+    {
+        double size = 2.0 / (1L << id.Depth), x = a * cells, y = b * cells; int i = Math.Min(cells - 1, (int)x), j = Math.Min(cells - 1, (int)y); int face = id.Face; double u0 = -1 + id.X * size, v0 = -1 + id.Y * size;
+        double At(int di, int dj) => ground.Sample(LodSphereGeometry.FaceDirection(face, u0 + size * (i + di) / cells, v0 + size * (j + dj) / cells), 0).Height; return OnMesh(At(0, 0), At(1, 0), At(0, 1), At(1, 1), x - i, y - j);
+    }
+
+    private const double MostCrowded = 5;
+    /// <summary>Stones come in swarms, with nearly bare ground between: how many lie here for each one there would be on average.</summary>
+    internal static double Crowd(in Vec3d direction, double radius, double clusters, int layer)
+    {
+        if (clusters <= 0) return 1; double wide = layer == 0 ? 260 : 34; double f = .62 * Lumps(direction * (radius / wide), layer) + .38 * Lumps(direction * (radius / (wide * .31)), layer + 7);
+        double swarm = Math.Clamp((f - .44) / .30, 0, 1); return 1 + clusters * (MostCrowded * .62 * swarm * swarm - 1);
+    }
+    /// <summary>Smooth random numbers, 0..1, over space.</summary>
+    private static double Lumps(in Vec3d p, int salt)
+    {
+        double fx = Math.Floor(p.X), fy = Math.Floor(p.Y), fz = Math.Floor(p.Z), x = Ease(p.X - fx), y = Ease(p.Y - fy), z = Ease(p.Z - fz); long ix = (long)fx, iy = (long)fy, iz = (long)fz;
+        double At(int i, int j, int k) => Unit(Mix(unchecked((ulong)(ix + i) * 0x9E3779B97F4A7C15UL ^ (ulong)(iy + j) * 0xC2B2AE3D27D4EB4FUL ^ (ulong)(iz + k) * 0x165667B19E3779F9UL ^ (ulong)salt << 57)), 8);
+        double Row(int j, int k) => At(0, j, k) + (At(1, j, k) - At(0, j, k)) * x; double Sheet(int k) => Row(0, k) + (Row(1, k) - Row(0, k)) * y; return Sheet(0) + (Sheet(1) - Sheet(0)) * z;
+    }
+    private static double Ease(double t) => t * t * (3 - 2 * t);
+    /// <summary>Blocks lie thickest where the ground bulges, as on the rim of a crater, and thinnest in hollows that dust has filled.</summary>
+    private double Littered(int i, int j, int apart, int row, double metres)
+    {
+        int l = Math.Max(0, i - apart), r = Math.Min(row - 1, i + apart), d = Math.Max(0, j - apart), u = Math.Min(row - 1, j + apart); double middle = _grid[j * row + i].Height;
+        double bulge = middle - .5 * (l == i || r == i ? 2 * middle : _grid[j * row + l].Height + _grid[j * row + r].Height) + middle - .5 * (d == j || u == j ? 2 * middle : _grid[d * row + i].Height + _grid[u * row + i].Height); return Math.Clamp(1 + 9 * bulge / metres, .35, 3);
+    }
 
     /// <summary>What stands at a place, if anything.</summary>
     /// <param name="above">Metres above the sea; infinite where there is none.</param>
     /// <param name="rise">Tangent of the slope.</param>
-    internal static ScatterKind? Choose(ScatterLayer layer, PlanetAppearance look, in GroundSample s, double above, double rise, double luck, double pick)
+    /// <param name="crowd">Stones here for each one there would be on average.</param>
+    internal static ScatterKind? Choose(ScatterLayer layer, PlanetAppearance look, in GroundSample s, double above, double rise, double luck, double pick, double crowd = 1)
     {
         if (above < .8 || s.Wild < 1) return null; bool alive = look.Climate is not null; double snow = Math.Clamp((-2 - s.Temperature) / 4, 0, 1);
         switch (layer.Index)
         {
             case 0:
-                double stones = (alive ? (rise > .45 ? .10 : s.Moisture < .28 ? .02 : .004) + s.Sand * -.02 : .09 * look.Boulders * (1 - .7 * s.Plain) * (1 - s.Sand)) * (1 - .8 * snow); if (luck < stones) return ScatterKind.Boulder;
+                double stones = (alive ? (rise > .45 ? .10 : s.Moisture < .28 ? .02 : .004) + s.Sand * -.02 : .09 * look.Boulders * (1 - .55 * s.Plain) * (1 - .9 * s.Sand) * Math.Min(crowd, MostCrowded)) * (1 - .8 * snow); if (luck < stones) return ScatterKind.Boulder;
                 if (!alive || rise > .75 || s.Temperature < 1) return null;
                 // Forest, and single trees out on the grass.
                 double trees = s.Wood > .02 ? .90 * s.Wood : 0; trees = Math.Max(trees, .035 * Math.Clamp((s.Moisture - .30) * 5, 0, 1)); if (above < 4) trees = 0;
                 bool coast = s.Temperature > 19 && above < 13; if (coast) trees = Math.Max(trees, above > 2.5 ? .16 : 0); if (luck > stones + trees * (1 - stones)) return null;
                 if (coast) return ScatterKind.Palm; return pick < Math.Clamp((13 - s.Temperature) / 9, .04, 1) ? ScatterKind.Conifer : ScatterKind.Broadleaf;
             case 1:
-                double small = alive ? rise > .4 ? .35 : above < 5 ? .03 : s.Moisture < .3 ? .10 : .02 : .8 * look.Boulders * (1 - .5 * s.Plain) * (1 - .8 * s.Sand); if (luck < small * (1 - .8 * snow)) return ScatterKind.Stone;
+                double small = alive ? rise > .4 ? .35 : above < 5 ? .03 : s.Moisture < .3 ? .10 : .02 : .42 * look.Boulders * crowd * (1 - .4 * s.Plain) * (1 - .8 * s.Sand); if (luck < small * (1 - .8 * snow)) return ScatterKind.Stone;
                 double shrubs = !alive || s.Temperature < -1 || rise > .8 || above < 3 ? 0 : (.02 + .09 * Math.Clamp(1 - Math.Abs(s.Moisture - .40) * 3.4, 0, 1) + .13 * s.Wood) * (1 - s.Sand); return luck < small + shrubs ? ScatterKind.Shrub : null;
-            default: return alive && above > 4 && rise < .8 && s.Temperature > 0 && luck < Math.Clamp((s.Moisture - .17) * 3.2, 0, 1) * (1 - s.Sand) * (1 - .35 * s.Wood) ? ScatterKind.Grass : null;
+            default:
+                if (!alive) return luck < .5 * look.Boulders * crowd * (1 - .8 * s.Sand) * (1 - .8 * snow) ? ScatterKind.Pebble : null;
+                return above > 4 && rise < .8 && s.Temperature > 0 && luck < Math.Clamp((s.Moisture - .17) * 3.2, 0, 1) * (1 - s.Sand) * (1 - .35 * s.Wood) ? ScatterKind.Grass : null;
         }
     }
 
-    /// <summary>Height of a plant or width of a stone in metres. Large ones are rare.</summary>
+    /// <summary>Width of a stone in metres: the number wider than a size falls with a power of it, as among broken rock everywhere.</summary>
+    internal static double StoneSize(ScatterKind kind, double t, double largest)
+    {
+        var (least, most, power) = kind switch { ScatterKind.Boulder => (.75, Math.Max(1, largest), 2.1), ScatterKind.Stone => (.10, 1.1, 1.9), _ => (.028, .16, 1.7) };
+        return least * Math.Pow(1 - t * (1 - Math.Pow(least / most, power)), -1 / power);
+    }
+    /// <summary>Height of a plant in metres.</summary>
     private static double SizeOf(ScatterKind kind, double t, in GroundSample s) => kind switch
     {
-        ScatterKind.Broadleaf => 6 + 6 * t + 4 * s.Moisture, ScatterKind.Conifer => 7 + 9 * t, ScatterKind.Palm => 6 + 5 * t, ScatterKind.Boulder => .7 + .9 * t + 5.5 * Math.Pow(t, 14), ScatterKind.Shrub => .6 + 1.3 * t * t,
-        ScatterKind.Stone => .10 + .22 * t + .7 * Math.Pow(t, 10), _ => .28 + .30 * t + .25 * s.Moisture,
+        ScatterKind.Broadleaf => 6 + 6 * t + 4 * s.Moisture, ScatterKind.Conifer => 7 + 9 * t, ScatterKind.Palm => 6 + 5 * t, ScatterKind.Shrub => .6 + 1.3 * t * t,
+        _ => .28 + .30 * t + .25 * s.Moisture,
     };
     private static double Square(double x) => x * x;
     private static double Unit(ulong h, int shift) => (h >> shift & 0xFFFF) / 65536.0;
@@ -129,9 +173,13 @@ internal static class ScatterMeshes
     internal const int FloatsPerVertex = 10;
     internal readonly record struct Shape(int FirstIndex, int IndexCount, int BaseVertex);
 
+    private static readonly ScatterKind[] StoneKinds = [ScatterKind.Boulder, ScatterKind.Stone, ScatterKind.Pebble]; private static readonly int StoneShapes = Enum.GetValues<StoneShape>().Length;
+    /// <summary>Where the shape of a thing is found: plants under their kind, stones after them under the shape they have on this world.</summary>
+    internal static int StoneIndex(ScatterKind kind, StoneShape shape) => Array.IndexOf(StoneKinds, kind) is >= 0 and var k ? ScatterPatchData.KindCount + (int)shape * StoneKinds.Length + k : (int)kind;
+
     internal static (float[] Vertices, ushort[] Indices, Shape[] Near, Shape[] Far) Create()
     {
-        var v = new List<float>(); var indices = new List<ushort>(); int kinds = ScatterPatchData.KindCount; var near = new Shape[kinds]; var far = new Shape[kinds];
+        var v = new List<float>(); var indices = new List<ushort>(); int kinds = ScatterPatchData.KindCount + StoneShapes * StoneKinds.Length; var near = new Shape[kinds]; var far = new Shape[kinds];
         Shape Add(Action<Brush> draw) { int first = indices.Count, start = v.Count / FloatsPerVertex; draw(new(v, indices, start)); return new(first, indices.Count - first, start); }
         near[(int)ScatterKind.Broadleaf] = Add(b =>
         {
@@ -143,7 +191,12 @@ internal static class ScatterMeshes
         far[(int)ScatterKind.Conifer] = Add(b => { b.Skirt(.08, .55, .19, 5, 0); b.Skirt(.42, .56, .12, 5, 1); });
         near[(int)ScatterKind.Palm] = Add(b => { b.Trunk(.022, .86, .06); for (int i = 0; i < 9; i++) b.Frond(new(.06f, .86f, 0), i * 2.4, .40, .10 + .10 * (i % 3), i); });
         far[(int)ScatterKind.Palm] = Add(b => { b.Trunk(.022, .86, .06, 3); for (int i = 0; i < 5; i++) b.Frond(new(.06f, .86f, 0), i * 1.26, .40, .16, i, 1); });
-        near[(int)ScatterKind.Boulder] = near[(int)ScatterKind.Stone] = Add(b => b.Rock(2)); far[(int)ScatterKind.Boulder] = far[(int)ScatterKind.Stone] = Add(b => b.Rock(1));
+        for (int shape = 0; shape < StoneShapes; shape++)
+            for (int k = 0; k < StoneKinds.Length; k++)
+            {
+                int at = StoneIndex(StoneKinds[k], (StoneShape)shape), salt = 1 + k * 40, detail = StoneKinds[k] == ScatterKind.Pebble ? 1 : 2; var form = (StoneShape)shape; near[at] = Add(b => b.Rock(detail, form, salt)); far[at] = Add(b => b.Rock(detail - 1, form, salt));
+                if (shape == 0) { near[(int)StoneKinds[k]] = near[at]; far[(int)StoneKinds[k]] = far[at]; }
+            }
         near[(int)ScatterKind.Shrub] = Add(b => { b.Crown(new(0, .30f, 0), .34, .28, 0, 5, .5); b.Leaves(new(0, .42f, 0), .46, .36, 22, 5, .30); b.Leaves(new(.34f, .26f, .1f), .30, .24, 9, 6, .28); }); far[(int)ScatterKind.Shrub] = Add(b => b.Crown(new(0, .38f, 0), .62, .46, 0, 5));
         near[(int)ScatterKind.Grass] = Add(b => { for (int i = 0; i < 11; i++) b.Blade(i, 2); }); far[(int)ScatterKind.Grass] = Add(b => { for (int i = 0; i < 6; i++) b.Blade(i, 1); });
         return ([.. v], [.. indices], near, far);
@@ -209,18 +262,26 @@ internal static class ScatterMeshes
             for (int i = 0; i < steps; i++) for (int s = 0; s < 2; s++) { int a = first + i * 3 + s, b = a + 3; Face(a, a + 1, b); Face(a + 1, b + 1, b); }
         }
 
-        internal void Rock(int detail)
+        internal void Rock(int detail, StoneShape shape, int salt)
         {
             var (points, faces) = Ball(detail); var moved = new Vector3[points.Count]; var normals = new Vector3[points.Count];
+            // Lumps, planes that cut it, how deep those cut, how sharp; then how tall it is.
+            var (lump, planes, least, spread, tall) = shape switch { StoneShape.Cobbles => (.045f, 0, 0f, 0f, .66f), StoneShape.Slabs => (.05f, 9, .30f, .16f, .85f), StoneShape.Shards => (.06f, 9, .24f, .18f, 1.0f), StoneShape.Clinker => (.13f, 4, .36f, .10f, .74f), _ => (.06f, 13, .29f, .15f, .84f) };
             for (int i = 0; i < moved.Length; i++)
             {
-                var d = points[i]; float r = .5f + .10f * MathF.Sin(d.X * 3.1f + d.Y * 1.7f) + .07f * MathF.Sin(d.Z * 4.3f - d.X * 2.2f + 1) + .05f * MathF.Sin(d.Y * 7.7f + d.Z * 5.1f);
+                var d = points[i]; float r = .5f + lump * (1.3f * MathF.Sin(d.X * 3.1f + d.Y * 1.7f + salt) + .9f * MathF.Sin(d.Z * 4.3f - d.X * 2.2f + salt * 2) + .7f * MathF.Sin(d.Y * 7.7f + d.Z * 5.1f)); if (shape == StoneShape.Clinker) r += .11f * ((float)Hash(i, salt + 30) - .5f);
                 // Broken faces: flatten whatever sticks out past a few random planes.
-                for (int k = 0; k < 7; k++) { var plane = Vector3.Normalize(new((float)Hash(k, 1) - .5f, (float)Hash(k, 2) - .35f, (float)Hash(k, 3) - .5f)); float over = Vector3.Dot(d, plane) * r - (.33f + .09f * (float)Hash(k, 4)); if (over > 0) r -= over * .85f; }
-                moved[i] = new Vector3(d.X, d.Y * .78f, d.Z) * r + new Vector3(0, .26f, 0);
+                for (int k = 0; k < planes; k++)
+                {
+                    var plane = Vector3.Normalize(new((float)Hash(k, salt + 1) - .5f, ((float)Hash(k, salt + 2) - .42f) * (shape is StoneShape.Slabs or StoneShape.Shards ? .35f : 1), (float)Hash(k, salt + 3) - .5f)); float cut = least + spread * (float)Hash(k, salt + 4), along = Vector3.Dot(d, plane); if (along * r > cut) r = cut / along;
+                }
+                Vector3 p = d * r;
+                if (shape == StoneShape.Slabs) p.Y = Math.Clamp(p.Y, -.13f, .10f + .05f * p.X); else if (shape == StoneShape.Shards) { float thin = 1 - .75f * Math.Clamp(p.Y + .35f, 0, 1); p.X *= thin; p.Z *= thin * .8f; p.X += p.Y * .25f; }
+                moved[i] = new Vector3(p.X, p.Y * tall, p.Z) + new Vector3(0, shape switch { StoneShape.Slabs => .12f, StoneShape.Shards => .30f, _ => .26f }, 0);
             }
             foreach (var (a, b, c) in faces) { var n = Vector3.Cross(moved[b] - moved[a], moved[c] - moved[a]); normals[a] += n; normals[b] += n; normals[c] += n; }
-            int first = Count; for (int i = 0; i < moved.Length; i++) Point(moved[i], Vector3.Normalize(normals[i]), Math.Clamp(.55 + moved[i].Y, .3, 1), 0, 0); foreach (var (a, b, c) in faces) Face(first + a, first + b, first + c);
+            float highest = 0; foreach (var p in moved) highest = Math.Max(highest, p.Y);
+            int first = Count; for (int i = 0; i < moved.Length; i++) Point(moved[i], normals[i].LengthSquared() > 1e-12f ? Vector3.Normalize(normals[i]) : points[i], Math.Clamp(.35 + .75 * moved[i].Y / highest, .3, 1), 0, 0); foreach (var (a, b, c) in faces) Face(first + a, first + b, first + c);
         }
 
         internal void Blade(int i, int steps)

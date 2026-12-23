@@ -41,6 +41,8 @@ internal sealed class Career
     internal CareerJournal Journal { get; private set; }
     internal Calendar Calendar { get; }
     internal CareerStore Store => _store;
+    /// <summary>Every mod that was ever in use with it, as it was the last time.</summary>
+    internal IReadOnlyList<UsedMod> Mods { get; init; } = [];
     /// <summary>The flight in progress, set while there is one.</summary>
     internal FlightSession? Flight { get; set; }
     /// <summary>Lines waiting to be spoken, in order.</summary>

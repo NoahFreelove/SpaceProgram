@@ -12,6 +12,8 @@ public sealed partial class FlightSession
 {
     /// <summary>The world the launch sites are on, where craft can be recovered.</summary>
     public CelestialBody Home => System[World.LaunchSites[0].Body];
+    /// <summary>The world this flight began on. Outside a career it has people of its own: they listen for its craft and can fetch them.</summary>
+    public CelestialBody Origin => Start is { } start && System.Bodies.FirstOrDefault(b => b.Name == start.Body) is { } body ? body : Home;
 
     /// <summary>Finds a part the pilot may operate now, or says why not.</summary>
     private InstalledPart? Reach(string partId)
@@ -88,7 +90,7 @@ public sealed partial class FlightSession
     public string? RecoveryProblem(FlightCraft craft)
     {
         if (craft.Condition == HullCondition.Destroyed) return "There is nothing left to recover";
-        if (craft.Vessel.Parent != Home) return $"Only craft on {Home.Name} can be recovered";
+        if (craft.Vessel.Parent != Home && craft.Vessel.Parent != Origin) return $"Only craft on {(Origin == Home ? Home.Name : $"{Home.Name} or {Origin.Name}")} can be recovered";
         if (craft.Vessel.Mode != VesselMode.Landed) return "It has to be on the ground first";
         return craft.Settled ? null : "It has not stopped moving";
     }

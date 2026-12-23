@@ -33,7 +33,7 @@ dotnet run --project src/Game.Client -c Release
 or make the package that would be the download, which needs no .NET on the computer it is played on:
 
 ```sh
-tools/package_linux.sh                       # writes artifacts/SpaceProgram-0.1.0-linux-x64.tar.gz
+tools/package_linux.sh                       # writes artifacts/SpaceProgram-0.1.0-linux-x64.tar.gz and its SHA-256
 tar -xzf artifacts/SpaceProgram-0.1.0-linux-x64.tar.gz && cd SpaceProgram-0.1.0-linux-x64
 ./spaceprogram                               # play it from here,
 ./install.sh                                 # or put it in your menu; no root needed, ./install.sh --remove undoes it
@@ -61,7 +61,7 @@ coaches you through the first flights. **Sandbox** gives you every part and star
 | `Y` | Watch what is happening in the sky |
 | `[` `]` `F` `B` `V` | Previous and next craft, parts and craft, science and missions, speed reference |
 | `F5` `F9` | Quicksave, quickload |
-| `F1` `F2` `F3` `F11` | Help, hide instruments, flight summary, fullscreen |
+| `F1` `F2` `F3` `F4` `F11` | Help, hide instruments, flight summary, show every instrument, fullscreen |
 | Mouse | Right drag looks around, scroll zooms, click a part to operate it, click the orbit on the map to plan a burn |
 
 Everything can be changed under Settings, Keys. The hangar has its own keys, listed there too.
@@ -107,7 +107,9 @@ If the game does not start, run `spaceprogram` in a terminal. It says what is mi
 
 ## Mods
 
-Put a mod's folder into `~/.local/share/SpaceProgram/mods` and start the game; the **Mods** screen switches them on and off.
+Put a mod, as a `.zip` or a folder, into `~/.local/share/SpaceProgram/mods` and switch it on in the **Mods** screen. The game never
+fetches or updates mods by itself, and one that has changed waits until you say that it is fine. Before a mod changes a career for the
+first time, a copy goes into its earlier saves.
 Mods are JSON, sounds and pictures. Nothing in a mod is run as a program. [The modding guide](docs/MODDING.md) has a
 tutorial, there are [two examples](examples/mods), and `spaceprogram --check-content` lists what is wrong with a mod.
 

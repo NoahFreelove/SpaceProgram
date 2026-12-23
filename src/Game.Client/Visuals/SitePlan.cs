@@ -6,7 +6,7 @@ namespace Game.Client.Visuals;
 
 /// <summary>Lays out the permanent installation in local metres (+X east, +Z south) over sampled ground.</summary>
 /// <param name="groundHeight">Ground level relative to the pad, or NaN over water.</param>
-internal sealed class SitePlan(Func<double, double, double> groundHeight)
+internal sealed partial class SitePlan(Func<double, double, double> groundHeight)
 {
     /// <summary>Tall hardware around the vehicle, the rest of the site, and small things only drawn nearby.</summary>
     internal readonly PartModels.Kit Core = new(), Campus = new(), Detail = new();

@@ -40,6 +40,8 @@ internal sealed class GpuTexture : IDisposable
     internal void Bind(uint unit) => _gl.BindTextureUnit(unit, Handle);
     internal void BindImage(uint unit, int level = 0, BufferAccessARB access = BufferAccessARB.WriteOnly) =>
         _gl.BindImageTexture(unit, Handle, level, true, 0, access, (InternalFormat)Format);
+    /// <summary>Reads along the strip of ground that a pixel near the horizon covers.</summary>
+    internal void SetAnisotropy(float reads) => _gl.TextureParameter(Handle, (TextureParameterName)GLEnum.TextureMaxAnisotropy, reads);
     internal void GenerateMipmaps() => _gl.GenerateTextureMipmap(Handle);
     public void Dispose() => _gl.DeleteTexture(Handle);
 }

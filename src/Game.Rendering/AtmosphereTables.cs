@@ -9,6 +9,8 @@ internal sealed record AtmosphereMedium(double GroundRadius, double TopRadius, d
 {
     /// <summary>Extra air in front of a sun on the horizon, as a share.</summary>
     internal double SunsetDepth { get; init; }
+    /// <summary>Share of the light in haze that is scattered to every side alike.</summary>
+    internal double Evenness { get; init; }
     // Haze absorbs a little even when it is white; without this the horizon glows like a lamp.
     private const double MieAbsorption = .1;
 
@@ -17,7 +19,7 @@ internal sealed record AtmosphereMedium(double GroundRadius, double TopRadius, d
         double[] PerKm(float[] v, double scale) => [v[0] * scale, v[1] * scale, v[2] * scale];
         double height = a.HeightMeters / 1000, extinct = a.Mie * 1000 * (1 + MieAbsorption);
         return new(radiusMeters / 1000, radiusMeters / 1000 + height, PerKm(a.Rayleigh, 1000), a.ScaleHeightMeters / 1000, PerKm(a.MieColor, a.Mie * 1000), [extinct, extinct, extinct],
-            a.MieScaleHeightMeters / 1000, a.MieAnisotropy, PerKm(a.Absorption, 1000), height * .36, height * .21, groundAlbedo) { SunsetDepth = a.SunsetDepth };
+            a.MieScaleHeightMeters / 1000, a.MieAnisotropy, PerKm(a.Absorption, 1000), height * .36, height * .21, groundAlbedo) { SunsetDepth = a.SunsetDepth, Evenness = a.Evenness };
     }
 
     /// <summary>Factor on the depth of clear air towards a sun at zenith cosine mu, one unless it is low.</summary>
@@ -132,7 +134,7 @@ internal sealed class AtmosphereTables
     {
         var m = Medium; double ground = m.DistanceToGround(r, mu), length = Math.Min(ground, m.DistanceToTop(r, mu)), previous = 0; Span<double> sun = stackalloc double[3], psi = stackalloc double[3];
         double cos = sunCosAngle, g = m.Anisotropy;
-        double rayleigh = phased ? 3.0 / 16 * (1 + cos * cos) : .25, mie = phased ? .25 * (1 - g * g) / Math.Pow(Math.Max(1e-4, 1 + g * g - 2 * g * cos), 1.5) : .25;
+        double rayleigh = phased ? 3.0 / 16 * (1 + cos * cos) : .25, mie = phased ? .25 * (m.Evenness + (1 - m.Evenness) * (1 - g * g) / Math.Pow(Math.Max(1e-4, 1 + g * g - 2 * g * cos), 1.5)) : .25;
         for (int c = 0; c < 3; c++) { light[c] = unit[c] = 0; through[c] = 1; }
         for (int i = 0; i < steps; i++)
         {

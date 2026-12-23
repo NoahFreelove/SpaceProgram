@@ -9,5 +9,10 @@
   "fractures": 0.9,
   "relief": 0.7,
   "crackColor": [0.3, 0.155, 0.085],
-  "boulders": 0.25
+  "boulders": 0.25,
+  "gloss": 0.5,
+  "stones": { "shape": "blocks", "largest": 7, "clusters": 0.9, "dust": 0.2, "color": [0.62, 0.72, 0.8] },
+  "ground": [
+    { "pattern": "plates", "size": 9, "strength": 1, "tone": 0.5, "echoes": 3, "color": [0.32, 0.2, 0.13], "cover": 0.6 }
+  ]
 }

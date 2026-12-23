@@ -6,5 +6,9 @@
   "cliffColor": [0.12, 0.092, 0.07],
   "craters": 0.9,
   "relief": 1.2,
-  "boulders": 1
+  "boulders": 0.9,
+  "stones": { "shape": "shards", "largest": 4.5, "clusters": 0.8, "dust": 0.15 },
+  "ground": [
+    { "pattern": "slabs", "size": 3, "strength": 1.1, "on": "open", "bare": 0.35, "tone": 0.35, "echoes": 2 }
+  ]
 }

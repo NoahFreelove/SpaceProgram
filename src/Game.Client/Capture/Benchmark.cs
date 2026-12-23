@@ -23,7 +23,7 @@ internal sealed record BenchmarkRoute(string Name, Func<GameServices, IScreen> C
 /// but the wait is not counted: a frame's time runs from the start of its update until its picture is handed over.</remarks>
 internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
 {
-    private const double FrameSeconds = 1.0 / 60;
+    private const double FrameSeconds = 1.0 / 60; private static readonly bool Rush = Environment.GetEnvironmentVariable("SPACE_BENCHMARK_RUSH") == "1";
     private readonly record struct Sample(double Total, double Update, double Render, double Ui, double Gpu, long Allocated, int Tiles, int Missing, double Compiling, long Methods);
     private readonly List<Sample> _samples = [];
     private readonly Dictionary<string, double> _passes = [];
@@ -35,9 +35,13 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
     internal static readonly IReadOnlyList<BenchmarkRoute> All =
     [
         new("menu", s => new MainMenuScreen(s), (screen, _) => screen.FixedTick(), 240), new("launch", s => CaptureScenes.StageFlight(s, LaunchKind.Pad, 0), Launch, 3400), new("luna-low", s => new RouteScreen(s, LunaLow), RouteScreen.Advance, 1800), new("luna-landing", s => new RouteScreen(s, LunaLanding), RouteScreen.Advance, 1800),
+        // Worlds with several patterns of ground on top of each other.
+        new("rust-landing", s => new RouteScreen(s, (system, t) => Landing(system["Rust"], -12.4, 113.4, 60, t)), RouteScreen.Advance, 1800), new("forge-landing", s => new RouteScreen(s, (system, t) => Landing(system["Forge"], 13.8, 23, 60, t)), RouteScreen.Advance, 1800),
         new("terra-low", s => new RouteScreen(s, TerraLow), RouteScreen.Advance, 1500), new("map-switch", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), MapSwitch, 960), new("plumes", s => new PlumeScreen(s), (screen, _) => screen.FixedTick(), 60 + PlumeScreen.Shots * PlumeScreen.Each), new("warp", s => CaptureScenes.StageFlight(s, LaunchKind.Orbit, 1), Warp, 1200),
         // The first light of a strike and the minute of glow after it.
         new("strike", s => CaptureScenes.All["strike-60"].Create(s), (screen, frame) => CaptureScenes.All["strike-60"].Step!(screen, frame), 1200),
+        // Every world of the list in turn, a second each.
+        new("start", CaptureScenes.All["start-terra"].Create, (screen, frame) => { if (frame % 60 != 0) return; var choice = ((Screens.Start.StartScreen)screen).Choice; var all = choice.System.System.Bodies.ToArray(); choice.Pick(choice.System, all[frame / 60 % all.Length]); ((Screens.Start.StartScreen)screen).Meet(); }, 1100),
     ];
     internal static Benchmark? Named(string name) => name == "all" ? new(All) : All.Where(r => r.Name == name).ToArray() is { Length: > 0 } some ? new(some) : null;
 
@@ -58,13 +62,13 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
                 _passes[pass.Name] = _passes.GetValueOrDefault(pass.Name) + pass.Milliseconds; if (!renderer.TimePieces || pass.Longest <= 0) continue;
                 if (!_longest.TryGetValue(pass.Name, out var times)) _longest[pass.Name] = times = []; times.Add((pass.Longest, _frame));
             }
-            // Single draws are timed at full speed, or the GPU lowers its clock and everything looks several times longer.
-            double left = renderer.TimePieces ? 0 : FrameSeconds * 1000 - Milliseconds(_start, Stopwatch.GetTimestamp()); if (left > 1) Thread.Sleep((int)left); while (!renderer.TimePieces && Milliseconds(_start, Stopwatch.GetTimestamp()) < FrameSeconds * 1000) Thread.SpinWait(50);
+            // Single draws are timed at full speed, or the GPU lowers its clock and everything looks several times longer. For the same reason two versions can only be compared in a rush.
+            bool rush = renderer.TimePieces || Rush; double left = rush ? 0 : FrameSeconds * 1000 - Milliseconds(_start, Stopwatch.GetTimestamp()); if (left > 1) Thread.Sleep((int)left); while (!rush && Milliseconds(_start, Stopwatch.GetTimestamp()) < FrameSeconds * 1000) Thread.SpinWait(50);
         }
         if (!_started || _frame >= Route.Frames)
         {
             if (_started) Report(renderer); if (++_route >= routes.Count) { _route--; _started = false; _finished = done = true; return null; }
-            renderer.TimingsEnabled = true; long loading = Stopwatch.GetTimestamp(); next = Route.Create(services); Console.WriteLine($"{Route.Name}: screen built in {Milliseconds(loading, Stopwatch.GetTimestamp()):N0} ms");
+            renderer.TimingsEnabled = true; renderer.TimingsWait = Rush; long loading = Stopwatch.GetTimestamp(); next = Route.Create(services); Console.WriteLine($"{Route.Name}: screen built in {Milliseconds(loading, Stopwatch.GetTimestamp()):N0} ms");
             _samples.Clear(); _passes.Clear(); _longest.Clear(); _frame = 0; _started = true; _collections = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)); _paused = GC.GetTotalPauseDuration();
         }
         _start = Stopwatch.GetTimestamp(); _allocated = GC.GetTotalAllocatedBytes(); _tiles = renderer.TilesBuilt;
@@ -113,9 +117,10 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
     /// <summary>Where the camera is after some seconds: body, body-fixed position, and where it looks.</summary>
     private static Pose LunaLow(StarSystem system, double t) => Along(system["Luna"], 5, -30, 70, 1500 * t, _ => 2000, 14);
     private static Pose TerraLow(StarSystem system, double t) => Along(system["Terra"], -1.2, 137.2, -76, 700 * t, _ => 900, 12);
-    private static Pose LunaLanding(StarSystem system, double t)
+    private static Pose LunaLanding(StarSystem system, double t) => Landing(system["Luna"], 5, -30, 70, t);
+    private static Pose Landing(CelestialBody body, double latitude, double longitude, double heading, double t)
     {
-        double left = Math.Max(0, 1 - t / 27), ahead = 24000 * left * left; return Along(system["Luna"], 5, -30, 70, 24000 - ahead, _ => 4 + 11000 * left * left * left, 10 + 22 * left);
+        double left = Math.Max(0, 1 - t / 27), ahead = 24000 * left * left; return Along(body, latitude, longitude, heading, 24000 - ahead, _ => 4 + 11000 * left * left * left, 10 + 22 * left);
     }
     private readonly record struct Pose(CelestialBody Body, Vec3d Local, Vec3d Forward, Vec3d Up);
     private static Pose Along(CelestialBody body, double latitude, double longitude, double heading, double metres, Func<double, double> height, double down)

@@ -18,7 +18,7 @@ namespace Game.Client.Screens;
 /// <param name="Leave">Ends the flight; the label says how ("Recover craft") or where to ("Space centre").</param>
 /// <param name="Continue">Back to flying. Also what closing the panel means.</param>
 internal sealed record SummaryChoices(Action? Revert, Action Leave, string LeaveLabel = "Space centre", Action? Continue = null,
-    string ContinueLabel = "Keep flying");
+    string ContinueLabel = "Keep flying", string RevertLabel = "Revert to launch");
 
 /// <summary>A page a campaign adds beside the flight log: what the flight means to it.</summary>
 /// <param name="Height">Room it would like; the panel grows for it where the window allows.</param>
@@ -76,7 +76,7 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
             ("Hardest pull", $"{s.MaxGForce:0.0} g", "", FlightRecordKind.GForce),
         };
         // Only what adds something: on a short hop the distance is the height again, and warm is not worth a word.
-        if (s.MaxDistanceHome > 1.05 * s.MaxAltitude) figures.Add(("Farthest from home", Format.Distance(s.MaxDistanceHome), "", FlightRecordKind.Distance));
+        if (s.MaxDistanceHome > 1.05 * s.MaxAltitude) figures.Add((summary.From is { } from ? $"Farthest from {from}" : "Farthest from home", Format.Distance(s.MaxDistanceHome), "", FlightRecordKind.Distance));
         if (s.MaxHeatLoad > .4) figures.Add(("Peak heat", $"{Math.Min(1, s.MaxHeatLoad) * 100:0}% of limit", Fonts.Small.Fit(s.HottestPart, 140), null));
         if (summary.Ending is FlightEnding.Landed or FlightEnding.Splashed or FlightEnding.Recovered)
             figures.Add(("Touched down at", $"{s.LastTouchdownSpeed:0.0} m/s", "", null));
@@ -126,8 +126,8 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
         void Choose(Action act) { _continued = true; stack.Clear(); act(); }
         bool stay = choices.Continue is not null, over = summary.Ending is FlightEnding.Lost or FlightEnding.Recovered || choices.LeaveLabel == "Recover craft";
         ImGui.SetCursorScreenPos(at);
-        if (Kit.Button("Revert to launch", new(168, 36), enabled: choices.Revert is not null, tip: choices.Revert is null
-            ? "The moment before liftoff was not kept." : "The flight goes back to the moment before liftoff.")) Choose(choices.Revert!);
+        if (Kit.Button(choices.RevertLabel, new(168, 36), enabled: choices.Revert is not null, tip: choices.Revert is null
+            ? "The moment before liftoff was not kept." : choices.RevertLabel == "Revert to launch" ? "The flight goes back to the moment before liftoff." : "The flight goes back to how it began.")) Choose(choices.Revert!);
         float x = at.X + width - 170; ImGui.SetCursorScreenPos(new(x, at.Y));
         if (Kit.Button(choices.LeaveLabel, new(170, 36), over || !stay ? ButtonKind.Primary : ButtonKind.Normal)) Choose(choices.Leave);
         if (!stay) return; ImGui.SetCursorScreenPos(new(x - 180, at.Y));

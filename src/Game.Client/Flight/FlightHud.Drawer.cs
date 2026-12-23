@@ -32,10 +32,9 @@ internal sealed partial class FlightHud
     internal void CloseDrawer() => _drawer = Drawer.None;
     internal void ToggleDrawer(Drawer tab) => _drawer = _drawer == tab ? Drawer.None : tab;
 
-    /// <summary>Returns where the next thing to its right may start.</summary>
-    private float DrawDrawer(FlightSession session, FlightTelemetry t, Vector2 min, float bottom)
+    private void DrawDrawer(FlightSession session, FlightTelemetry t, Vector2 min, float bottom)
     {
-        if (_drawer == Drawer.None) return Margin;
+        if (_drawer == Drawer.None) return;
         float height = Math.Clamp(DrawerContent(session), 120, bottom - min.Y); var canvas = Kit.BeginPanel("drawer", min, new(DrawerWidth, height));
         ImGui.SetCursorScreenPos(min + new Vector2(10, 9)); _drawer = (Drawer)(1 + Kit.Segmented("tabs", Programme is null ? DrawerTabs : [.. DrawerTabs, Programme.Title], (int)_drawer - 1, DrawerWidth - 50, 26, true));
         if (Kit.Hit("close-drawer", min + new Vector2(DrawerWidth - 32, 11), new(22, 22), out _, out float glow)) _drawer = Drawer.None;
@@ -51,13 +50,13 @@ internal sealed partial class FlightHud
             case Drawer.Programme: Programme?.Draw(list, DrawerWidth - 20); break;
         }
         if (LeadsToDrawer) LeadsToDrawer = !Focus.Enter(first);
-        ImGui.EndChild(); ImGui.PopStyleVar(2); Kit.EndPanel(); return min.X + DrawerWidth + 10;
+        ImGui.EndChild(); ImGui.PopStyleVar(2); Kit.EndPanel();
     }
 
     private float DrawerContent(FlightSession session) => 56 + _drawer switch
     {
         Drawer.Parts => session.Active.Loadout.Parts.Count(p => Operable(p.Definition)) * 30,
-        Drawer.Craft => 44 + session.Flyable.Count * 62 + 36, Drawer.Log => 44 + Math.Max(1, session.History.Log.Count) * 38, Drawer.Programme => Programme?.Height() ?? 0, _ => 0,
+        Drawer.Craft => 44 + session.Flyable.Count * 62 + 36, Drawer.Log => 44 + Math.Max(1, session.History.Log.Count + _notes.Count) * 38, Drawer.Programme => Programme?.Height() ?? 0, _ => 0,
     };
 
     // ---- parts ----------------------------------------------------------
@@ -142,13 +141,14 @@ internal sealed partial class FlightHud
         const float width = DrawerWidth - 24; var calendar = CalendarOf(session); ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos());
         if (Kit.Button("Flight summary", new(width, 28), tip: $"Figures and records of this flight ({KeyOf(GameAction.FlightLog)})")) Commands?.ShowSummary();
         ImGui.Dummy(new(1, 8));
-        if (session.History.Log.Count == 0)
+        var log = Record(session).ToList();
+        if (log.Count == 0)
         {
             canvas.Text(Fonts.Small, ImGui.GetCursorScreenPos() + new Vector2(4, 8), "Nothing has happened yet.", Theme.Color(Theme.Dim),
                 new(0, .5f));
             return;
         }
-        for (int i = session.History.Log.Count - 1; i >= 0; i--) LogLine(canvas, calendar, session.History.Log[i], width);
+        for (int i = log.Count - 1; i >= 0; i--) LogLine(canvas, calendar, log[i], width);
     }
 
     private const float LogText = 62;

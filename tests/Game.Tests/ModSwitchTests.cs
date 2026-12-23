@@ -20,7 +20,7 @@ public sealed class ModSwitchTests : HostileMods
         Write("c/pack.json", """{ "id": "c", "name": "C", "version": "1", "dependencies": ["a"] }""");
         var content = PlayableContent.Load([Mods], GameRules.Create(), ["a", "b"]); Playable(content);
         Assert.Equal(["core"], content.Packs.Select(p => p.Manifest.Id)); Assert.Equal(["a", "b", "c"], content.Idle.Select(p => p.Manifest.Id).Order());
-        Assert.Contains("switched off", Problem(content, "\"a\"", "c").Message, StringComparison.Ordinal); Assert.Single(content.Issues);
+        Assert.Contains("switched off", Problem(content, "needs a, which", "c").Message, StringComparison.Ordinal); Assert.Single(content.Issues);
         Assert.NotEqual(5, content.Get<Game.Craft.PartDefinition>("parts", "tank-S").Cost);
     }
 
@@ -30,14 +30,6 @@ public sealed class ModSwitchTests : HostileMods
         Mod("parts/p.json", """{ "id": "tank-S", "$patch": true, "cost": 5 }""", "a"); Mod("parts/p.json", "{", "b");
         var content = PlayableContent.Load([Mods], GameRules.Create(), [ContentDatabase.EveryMod]);
         Assert.Single(content.Packs); Assert.Equal(2, content.Idle.Count); Assert.Empty(content.Issues);
-    }
-
-    [Fact]
-    public void TheSwitchIsKeptInTheSettings()
-    {
-        string file = Path.Combine(Mods, "settings.json"); var settings = GameSettings.Load(file); Assert.True(settings.Uses("a"));
-        settings.Use("a", false); settings.Use("a", false); settings.Use("b", false); settings.Use("b", true); settings.Save(file);
-        settings = GameSettings.Load(file); Assert.False(settings.Uses("a")); Assert.True(settings.Uses("b")); Assert.Equal(["a"], settings.DisabledMods);
     }
 
     [Theory] [InlineData("""{ "disabledMods": null, "learnedHints": null, "bindings": null }""")] [InlineData("null")] [InlineData("{ half")] [InlineData("""{ "fromTheFuture": 1 }""")]

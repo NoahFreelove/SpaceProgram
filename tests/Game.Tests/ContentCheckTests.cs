@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using Game.Client;
 using Game.Core.Content;
 using Xunit;
@@ -57,6 +58,15 @@ public sealed class ContentCheckTests : IDisposable
         var (code, text) = Check(Mod("bad", file, json)); Assert.Equal(1, code); Assert.Contains(expected, text, StringComparison.Ordinal);
         Assert.Contains(Path.GetFileName(file), text, StringComparison.Ordinal);
         Assert.Contains("1 problem found.", text, StringComparison.Ordinal); Assert.DoesNotContain("Exception", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AZipIsCheckedAsItsFolderWouldBe()
+    {
+        string folder = Mod("good", "characters/pop.json", """[{ "id": "pop", "name": "Pop", "role": "Tester", "color": "#ffffff" }]"""), zip = Path.Combine(_folder, "packed", "good.zip"); Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
+        ZipFile.CreateFromDirectory(folder, zip); var (code, text) = Check(zip); Assert.Equal(0, code); Assert.Contains("good mod 1.0.0 (good)", text); Assert.Equal(Check(folder).Text, text); Assert.Matches("fingerprint [0-9a-fA-F]{64}", text);
+        File.WriteAllText(zip, "not a zip"); (code, text) = Check(zip); Assert.Equal(1, code); Assert.Contains("good.zip", text);
+        File.WriteAllText(Path.Combine(_folder, "good.rar"), "x"); Assert.Equal(2, Check(Path.Combine(_folder, "good.rar")).Code);
     }
 
     [Fact] public void AFolderThatIsNotThereIsSaidSo() { var (code, text) = Check(Path.Combine(_folder, "nope")); Assert.Equal(2, code); Assert.Contains("nope", text); }

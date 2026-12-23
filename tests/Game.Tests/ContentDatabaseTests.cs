@@ -104,7 +104,7 @@ public sealed class ContentDatabaseTests : IDisposable
         Write("b/assets/note.txt", "alpha");
         var content = Load();
         Assert.Equal(["core", "zeta", "alpha"], content.Packs.Select(p => p.Manifest.Id));
-        Assert.Equal("alpha", File.ReadAllText(content.ResolveAsset("note.txt")!));
+        Assert.Equal("alpha"u8, content.ResolveAsset("note.txt")!.Read());
         Assert.Null(content.ResolveAsset("../pack.json"));
     }
 }

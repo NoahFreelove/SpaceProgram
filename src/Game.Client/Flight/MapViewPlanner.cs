@@ -20,99 +20,20 @@ internal sealed partial class MapView
         "Radial out: swing the orbit", "Radial in: swing the orbit"];
     private int _step = 1;
 
-    /// <summary>Draws every node and its handles. Returns true while the mouse belongs to one of them.</summary>
-    private bool DrawNodes(Canvas canvas, MapProjection view, FlightSession session, double now, bool free)
-    {
-        var io = ImGui.GetIO(); bool busy = OnHandle = false; if (!ImGui.IsMouseDown(ImGuiMouseButton.Left)) { _grab = -1; _moving = false; }
-        if (_plan is null) return false;
-        for (int i = 0; i < Math.Min(session.Plan.Nodes.Count, _plan.NodeLegs.Count); i++)
-        {
-            var node = session.Plan.Nodes[i]; var leg = _plan.NodeLegs[i];
-            double time = session.Clock.ToSeconds(new(node.Tick));
-            var state = OrbitalMechanics.ToStateVectors(leg.Leg.Elements, time);
-            Vec3d world = Anchor(session, leg.Body, session.Clock.ToSeconds(new(leg.StartTick)), now) + state.Position;
-            if (node.Burn is { } fixedTo && fixedTo.Body == leg.Body.Name) world += fixedTo.Position - state.Position;
-            if (!view.TryProject(world, out var at)) continue;
-            bool selected = i == _node, over = free && _grab < 0 && (io.MousePos - at).Length() < 13;
-            canvas.Disc(at, 12, Theme.Color(new Vector4(.03f, .045f, .07f, .9f)));
-            canvas.Ring(at, 12, Theme.Color(Theme.Plan, selected || over ? 1 : .7f), selected ? 2 : 1.4f);
-            Icons.Draw(canvas, Icon.Maneuver, at, 7.5f, Theme.Color(Theme.Plan), 1.5f);
-            _taken.Add((at - new Vector2(16), at + new Vector2(16)));
-            if (selected)
-            {
-                (Vec3d prograde, Vec3d normal, Vec3d radial) frame; try { frame = ManeuverFrame.FromState(state); } catch (ArgumentException) { continue; }
-                var handles = ManeuverGizmo.Handles(view, frame.prograde, frame.normal, frame.radial);
-                int hot = _grab >= 0 ? _grab : free ? ManeuverGizmo.Hit(io.MousePos, at, handles) : -1;
-                if (over && hot >= 0 && (io.MousePos - at).Length() < 11) hot = -1;
-                if (hot >= 0)
-                {
-                    busy = OnHandle = true; ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                    if (_grab < 0 && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _grab = hot; services.Audio.PlayUi(UiSound.Click); }
-                    double change = Math.Sign(io.MouseWheel + _notch) * Steps[_step]; _notch = 0;
-                    if (_grab >= 0)
-                        change += ManeuverGizmo.Rate(ManeuverGizmo.Pull(io.MousePos, at,
-                            handles[_grab / 2] * (_grab % 2 == 0 ? 1 : -1))) * io.DeltaTime;
-                    if (change != 0) Edit(session, node with { DeltaVPnr = ManeuverGizmo.Adjust(node.DeltaVPnr, hot, change) });
-                    if (_grab < 0) Kit.Tooltip(services.Keys.Expand("{Hold} to change, or {notch} for ") + $"{Steps[_step]:0.#} m/s steps", HandleNames[hot]);
-                }
-                for (int h = 0; h < 6; h++)
-                {
-                    var offset = handles[h / 2] * (h % 2 == 0 ? 1 : -1); var d = Vector2.Normalize(offset);
-                    bool active = h == hot;
-                    if (h == _grab) offset = d * Math.Clamp(offset.Length() + ManeuverGizmo.Pull(io.MousePos, at, offset), 20, 150);
-                    var color = Icons.ColorOf(HandleIcons[h]); var p = at + offset;
-                    canvas.Line(at + d * 13, p - d * ManeuverGizmo.HandleRadius, Theme.Color(color, active ? 1 : .6f), active ? 2.4f : 1.7f);
-                    canvas.Disc(p, ManeuverGizmo.HandleRadius, Theme.Color(new Vector4(.03f, .045f, .07f, .92f)));
-                    canvas.Ring(p, ManeuverGizmo.HandleRadius, Theme.Color(color, active ? 1 : .55f), active ? 2 : 1.2f);
-                    Icons.Draw(canvas, HandleIcons[h], p, 7.5f, Theme.Color(color), 1.4f);
-                    _taken.Add((p - new Vector2(13), p + new Vector2(13)));
-                }
-                if (_grab >= 0)
-                {
-                    double value = (_grab / 2) switch { 0 => node.DeltaVPnr.X, 1 => node.DeltaVPnr.Y, _ => node.DeltaVPnr.Z };
-                    canvas.TextOver(Fonts.Strong, io.MousePos + new Vector2(20, 0), Format.SignedSpeed(value) + " m/s",
-                        Theme.Color(Icons.ColorOf(HandleIcons[_grab])), new(0, .5f));
-                }
-            }
-            if (over || _moving && selected)
-            {
-                busy = true; ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { _node = i; _moving = true; _picked = null; services.Audio.PlayUi(UiSound.Click); }
-                if (_moving && selected && ImGui.IsMouseDragging(ImGuiMouseButton.Left, 4))
-                {
-                    var path = new ConicPath(leg.Leg.Elements);
-                    double start = path.AnomalyAt(time), half = path.IsOpen ? 1.5 : Math.PI;
-                    OrbitLines.Trace(path, world - state.Position, start - half, start + half, view, _scratch);
-                    var (anomaly, distance, _) = OrbitLines.Pick(_scratch, io.MousePos);
-                    if (distance < 400)
-                        Edit(session, node with { Tick = ManeuverGizmo.TickAt(path, anomaly, node.Tick,
-                            Math.Max(session.Clock.TickCount + 1, leg.StartTick + 1), leg.EndTick - 1, session.Clock) });
-                }
-                else if (io.MouseWheel != 0 && selected)
-                    Edit(session, node with { Tick = Math.Max(session.Clock.TickCount + 1, node.Tick
-                        + Math.Sign(io.MouseWheel) * (long)(Math.Max(1, leg.Leg.Elements.IsHyperbolic ? 10
-                        : leg.Leg.Elements.Period / 720) / session.Clock.FixedDeltaTime)) });
-                if (!_moving)
-                    Kit.Tooltip($"{Format.DeltaV(node.DeltaVPnr.Length)}, in {_hud!.CalendarOf(session).Duration(time - now)}\nDrag along the orbit to change when it happens",
-                        $"Planned burn {i + 1}");
-            }
-            if (busy) ImGui.SetNextFrameWantCaptureMouse(true);
-        }
-        return busy;
-    }
-
     private void Edit(FlightSession session, PlannedManeuver edited)
     {
         if (_node < 0 || _node >= session.Plan.Nodes.Count) return; _node = session.Plan.Replace(session.Plan.Nodes[_node], edited);
     }
 
+    private Vector2 _editorAt;
     private void DrawNodeEditor(FlightSession session, FlightHud hud)
     {
         if (_node >= session.Plan.Nodes.Count) return;
         var node = session.Plan.Nodes[_node]; var calendar = hud.CalendarOf(session); var size = new Vector2(296, 312);
-        var screen = ImGui.GetIO().DisplaySize;
-        var min = new Vector2(screen.X - 14 - size.X, (hud.MapPanelsBottom ?? 700) - 10 - size.Y);
-        hud.MapStackTop = min.Y; var canvas = Kit.BeginPanel("node", min, size, session.Plan.Nodes.Count > 1 ? $"Planned burn {_node + 1} of {session.Plan.Nodes.Count}"
+        var screen = ImGui.GetIO().DisplaySize; Vector2 right = new(screen.X - 14 - size.X, (hud.MapPanelsBottom ?? 700) - 10 - size.Y), other = new(14, hud.MapSideBottom - size.Y);
+        bool open = !_tripOpen && !hud.DrawerOpen && other.Y > hud.SideTop + 30 + hud.MapButtons, walked = Ui.Focus.Where is { } on && Kit.Inside(on.Min, _editorAt, _editorAt + size);
+        bool left = EditorOnTheLeft(right, open ? other : null, size, walked); var min = _editorAt = left ? other : right;
+        if (!left) hud.MapStackTop = min.Y; var canvas = Kit.BeginPanel("node", min, size, session.Plan.Nodes.Count > 1 ? $"Planned burn {_node + 1} of {session.Plan.Nodes.Count}"
             : "Planned burn"); int first = Ui.Focus.Mark();
         float x = min.X + 14, w = size.X - 28, y = min.Y + 34; Vec3d dv = node.DeltaVPnr; bool changed = false;
         double Axis(string name, Icon icon, double value)
@@ -185,8 +106,13 @@ internal sealed partial class MapView
         var lines = mark.Detail.Split('\n');
         bool meet = mark.Object is { } it && session.Crafts.Any(c => c.VesselName == it && c != session.Active && !c.IsDebris);
         var size = new Vector2(224, 46 + lines.Length * 17 + 40 + (meet ? 34 : 0)); var screen = ImGui.GetIO().DisplaySize;
-        var min = mark.At + new Vector2(18, 16); if (min.X + size.X > screen.X - 320) min.X = mark.At.X - size.X - 18;
-        min = Vector2.Clamp(min, new(10, 50), screen - size - new Vector2(10, 10));
+        // Beside the mark, on whichever side leaves the planned burns alone.
+        var min = Vector2.Zero; float least = float.PositiveInfinity; bool far = mark.At.X + 18 + size.X > screen.X - 320;
+        foreach (var way in (ReadOnlySpan<Vector2>)[far ? new(-size.X - 18, 16) : new(18, 16), far ? new(18, 16) : new(-size.X - 18, 16), new(18, -size.Y - 16), new(-size.X - 18, -size.Y - 16)])
+        {
+            var wanted = mark.At + way; var spot = Vector2.Clamp(wanted, new(10, 50), screen - size - new Vector2(10, 10));
+            float cost = Vector2.Distance(wanted, spot) + (GiveWay.Meets(spot, spot + size, 6) ? 1000 : 0); if (cost < least - .5f) (least, min) = (cost, spot);
+        }
         var canvas = Kit.BeginPanel("card", min, size); int first = Ui.Focus.Mark(); float x = min.X + 14, w = size.X - 28;
         canvas.Text(Fonts.Strong, new(x, min.Y + 14), Fonts.Strong.Fit(mark.Title, w), Theme.Color(mark.Color));
         for (int i = 0; i < lines.Length; i++) canvas.Text(Fonts.Small, new(x, min.Y + 37 + i * 17), lines[i], Theme.Color(Theme.Dim));

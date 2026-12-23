@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using Game.Client.Ui;
 using Game.Core.Flight;
@@ -38,7 +39,9 @@ internal sealed partial class HangarScreen : IScreen
         _services = services; Request = request ?? new();
         Library = library ?? CraftLibrary.For(services);
         work ??= Request.Design is { } asked ? new(asked) : Library.LoadDraft(Request.Workspace) ?? new(CraftDesign.Empty());
-        var world = services.Content.Get<WorldDefinition>("systems", "sol"); var grounds = Ground.Of(world.Build(), world.Site().Body);
+        var world = StartPlan.Home(services.Content); var last = Request.Launch is null ? services.Settings.LastStart : null;
+        // Reckoned for the world it is most likely to fly to.
+        if (last is not null) world = services.Content.All<WorldDefinition>("systems").FirstOrDefault(w => w.Id == last.System) ?? world; var grounds = Ground.Of(world.Build(), last?.Body ?? world.Site().Body);
         Bench = new(services.Parts, work.Design, grounds[0]); Remember(work); Overlays = new(services); _view = new(services);
         _pictures = new(services.Ui, services.Parts.Parts, services.IsCapture); Shelf = new(services, _pictures, Request);
         if (work.Design.Parts.Count > 0) Shelf.Query = Shelf.Query with { Category = null };
@@ -117,7 +120,7 @@ internal sealed partial class HangarScreen : IScreen
     /// frame before and claims the mouse for as long as a drag that began on a card lasts.</summary>
     private bool Covered(Vector2 at)
     {
-        var screen = _services.Ui.Size; if (at.Y < BarHeight || Shelf.Contains(at) || at.X > screen.X - Margin - CraftPanel.Width) return true;
+        var screen = _services.Ui.Size; if (at.Y < BarHeight || Shelf.Contains(at) || Panel.Contains(at)) return true;
         return Kit.Inside(at, _strip.Min, _strip.Max) || _welcome is { } w && Kit.Inside(at, w.Min, w.Max) || _menu is not null
             && Kit.Inside(at, _menuArea.Min, _menuArea.Max);
     }

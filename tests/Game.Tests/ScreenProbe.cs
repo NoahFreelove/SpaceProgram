@@ -34,7 +34,7 @@ internal sealed class ScreenProbe : IDisposable
     internal IReadOnlyList<string> Said { get; private set; } = [];
     internal IReadOnlyList<string> Toasts => Kit.Laid!.Where(l => l.Name.StartsWith("toast: ", StringComparison.Ordinal)).Select(l => l.Name[7..]).ToArray();
 
-    internal ScreenProbe(ContentDatabase? content = null, GameSettings? settings = null, GameAudio? audio = null, bool capture = false, int width = 1600, int height = 900)
+    internal ScreenProbe(ContentDatabase? content = null, GameSettings? settings = null, GameAudio? audio = null, bool capture = false, int width = 1600, int height = 900, float preference = 1, ModCare? mods = null)
     {
         content ??= TestWorld.Content; settings ??= new(); App = new(null!, content, settings, null); var pad = new PadInput(Hands, settings);
         // Screens ask it for its size and tell it where the pad points. Everything else about it, and about the ball it keeps, needs a window.
@@ -43,9 +43,9 @@ internal sealed class ScreenProbe : IDisposable
         Services = new()
         {
             App = App, Content = content, Settings = settings, Parts = new PartCatalog(content), Renderer = null!, Ui = ui, Keys = new(settings) { Pad = pad }, Pad = pad, Audio = audio ?? new(content, settings, silent: true),
-            Input = nothing, IsCapture = capture,
+            Input = nothing, IsCapture = capture, Mods = mods ?? new(content.Found),
         };
-        ImGui.SetCurrentContext(_context); var window = new Vector2(width, height); _scale = UiHost.FittedScale(window, 1); var io = ImGui.GetIO();
+        ImGui.SetCurrentContext(_context); var window = new Vector2(width, height); _scale = UiHost.FittedScale(window, preference); var io = ImGui.GetIO();
         Fonts.Load(content); io.Fonts.Clear(); Fonts.AddTo(io.Fonts, _scale, _pinned); io.Fonts.Build(); io.Fonts.GetTexDataAsRGBA32(out nint _, out _, out _); io.Fonts.SetTexID(1); Fonts.Measure(_scale);
         io.DisplaySize = window / _scale; Give("<Size>k__BackingField", io.DisplaySize); io.DeltaTime = 1 / 60f; Theme.Apply(); Focus.Clear(); Kit.Seen = []; Kit.Laid = [];
     }
@@ -72,7 +72,9 @@ internal sealed class ScreenProbe : IDisposable
         {
             pad.Poll(); Focus.Shown = pad.InUse; while (pad.Next(out var press)) if (Typing.On) Typing.PadDown(press); else screen.PadDown(press);
             pad.Advance(seconds); screen.Update(seconds); if (Focus.Shown && screen.PadScrolls) Focus.Scroll(-pad.View.Y * (float)seconds * 1100);
-            var io = ImGui.GetIO(); if (ui.ScriptedPointer is { } at) { io.AddMousePosEvent(at.X, at.Y); io.AddMouseButtonEvent(0, ui.ScriptedPress); } Frame(screen);
+            var io = ImGui.GetIO(); if (ui.ScriptedPointer is { } at) { io.AddMousePosEvent(at.X, at.Y); io.AddMouseButtonEvent(0, ui.ScriptedPress); }
+            else if (Focus.Shown && ui.PadPointer is { } pushed) { io.AddMousePosEvent(pushed.X, pushed.Y); io.AddMouseButtonEvent(0, ui.PadPress); }
+            Frame(screen);
         }
     }
 
@@ -82,6 +84,28 @@ internal sealed class ScreenProbe : IDisposable
         uint wanted = Theme.Color(color); ImGui.Render(); var data = ImGui.GetDrawData();
         for (int i = 0; i < data.CmdListsCount; i++) { var vertices = data.CmdLists[i].VtxBuffer; for (int v = 0; v < vertices.Size; v++) if (vertices[v].col == wanted) return true; }
         return false;
+    }
+
+    /// <summary>The colours of everything drawn over a point in the last frame, from the top down, without what is invisible there.</summary>
+    internal List<uint> Over(Vector2 p)
+    {
+        ImGui.Render(); var data = ImGui.GetDrawData(); var found = new List<uint>();
+        for (int i = 0; i < data.CmdListsCount; i++)
+        {
+            var list = data.CmdLists[i]; var vertices = list.VtxBuffer; var indices = list.IdxBuffer;
+            for (int c = 0; c < list.CmdBuffer.Size; c++)
+            {
+                var command = list.CmdBuffer[c]; var clip = command.ClipRect; if (p.X < clip.X || p.Y < clip.Y || p.X > clip.Z || p.Y > clip.W) continue;
+                for (uint k = 0; k + 2 < command.ElemCount; k += 3)
+                {
+                    var a = vertices[(int)(indices[(int)(command.IdxOffset + k)] + command.VtxOffset)]; var b = vertices[(int)(indices[(int)(command.IdxOffset + k + 1)] + command.VtxOffset)]; var d = vertices[(int)(indices[(int)(command.IdxOffset + k + 2)] + command.VtxOffset)];
+                    float Side(Vector2 u, Vector2 v) => (v.X - u.X) * (p.Y - u.Y) - (v.Y - u.Y) * (p.X - u.X); float x = Side(a.pos, b.pos), y = Side(b.pos, d.pos), z = Side(d.pos, a.pos);
+                    if ((x < 0 || y < 0 || z < 0) && (x > 0 || y > 0 || z > 0) || x == 0 && y == 0 && z == 0) continue;
+                    uint color = (a.col >> 24) >= (b.col >> 24) && (a.col >> 24) >= (d.col >> 24) ? a.col : (b.col >> 24) >= (d.col >> 24) ? b.col : d.col; if (color >> 24 > 8) found.Add(color);
+                }
+            }
+        }
+        found.Reverse(); return found;
     }
 
     /// <summary>Clicks a control by its label, as somebody with a mouse would. False when it is not there or does not answer.</summary>

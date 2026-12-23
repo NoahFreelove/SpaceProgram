@@ -13,14 +13,14 @@ namespace Game.Client;
 /// <summary>Reads the base game together with a folder of mods and says what is wrong with them, for people who write mods.</summary>
 internal static class ContentCheck
 {
-    /// <param name="folder">A folder of mods, or one mod; its neighbours are then loaded too, since it may need them.</param>
+    /// <param name="folder">A folder of mods, or one mod, as a folder or a .zip; its neighbours are then loaded too, since it may need them.</param>
     /// <returns>Exit code: 0 when all is well, 1 when there are problems, 2 when there is nothing to look at.</returns>
     internal static int Run(string folder, TextWriter output)
     {
         folder = Path.GetFullPath(folder);
-        if (!Directory.Exists(folder)) { output.WriteLine($"There is no folder {folder}"); return 2; }
-        string? only = null;
-        if (File.Exists(Path.Combine(folder, "pack.json"))) { only = folder; folder = Path.GetDirectoryName(folder)!; }
+        string? only = null; bool archive = File.Exists(folder) && Path.GetExtension(folder).Equals(".zip", StringComparison.OrdinalIgnoreCase);
+        if (!archive && !Directory.Exists(folder)) { output.WriteLine(File.Exists(folder) ? $"{folder} is neither a folder nor a .zip" : $"There is no folder {folder}"); return 2; }
+        if (archive || File.Exists(Path.Combine(folder, "pack.json"))) { only = folder; folder = Path.GetDirectoryName(folder)!; }
 
         var rules = GameRules.Create(); ContentDatabase content; IEnumerable<ContentIssue> found;
         try { content = PlayableContent.Load([folder], rules); found = Everything(content, rules); }
@@ -30,7 +30,11 @@ internal static class ContentCheck
         var problems = found.Where(p => only is null || p.PackId.Length == 0 || Inside(only, p.Path) || id is not null && p.PackId.Split(", ").Contains(id))
             .Distinct().ToArray();
         foreach (var pack in content.Packs.Where(p => only is null || p.Directory == only))
+        {
             output.WriteLine($"{pack.Manifest.Name} {pack.Manifest.Version} ({pack.Manifest.Id})");
+            // The base game is not somebody's download.
+            if (pack != content.Packs[0]) output.WriteLine($"  fingerprint {pack.Fingerprint}");
+        }
         foreach (var file in problems.GroupBy(p => p.Path))
         {
             output.WriteLine(); output.WriteLine(Path.IsPathRooted(file.Key) ? Path.GetRelativePath(folder, file.Key) : file.Key);

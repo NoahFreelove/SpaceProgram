@@ -40,17 +40,32 @@ internal static class CareerFlow
     }
 
     /// <summary>Opens a career where it was left: at the centre, or in the cockpit. Returns why it could not be, or null.</summary>
-    internal static string? Open(GameServices services, CareerStore store, string folder, string file = CareerStore.Current)
+    /// <param name="ask">Where to ask what to do about mods that are missing. Without it the career goes on without them.</param>
+    internal static string? Open(GameServices services, CareerStore store, string folder, string file = CareerStore.Current, OverlayStack? ask = null)
     {
-        if (!store.Take(folder)) return CareerStore.Busy;
-        try
+        string? before = store.Holding; if (!store.Take(folder)) return CareerStore.Busy; Career? career = null; Exception? problem = null; var content = services.Content; var entry = store.Find(folder, file);
+        try { career = store.Read(content, folder, file); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"{folder}/{file}: {ex.Message}"); problem = ex; }
+        var since = SavedMods.Since(entry?.Mods, content, services.Mods); string[] gone = since.Where(d => !d.IsInUse).Select(d => d.Then.Id).ToArray(); void LeaveIt() { if (before is null) store.LetGo(); else store.Take(before); }
+        if (since.Count == 0 || ask is null) { if (career is not null) return GoOn(); LeaveIt(); return problem!.Message; }
+        ask.Push(new ModQuestionOverlay(services, "This career", since, career is null ? SavedMods.WhyNot(problem!) : gone.Length > 0
+            ? $"Missions and contracts that belong to {(gone.Length == 1 ? "it wait until it is" : "them wait until they are")} back. The career as it is now is kept among its earlier saves." : "The career as it is now is kept among its earlier saves.",
+            career is null ? null : GoOn, new(true, folder, entry!.Written), LeaveIt));
+        return null;
+
+        string? GoOn()
         {
-            var career = file == CareerStore.Current ? store.Read(services.Content, folder) : store.GoBack(services.Content, folder, file);
-            services.App.Show(ScreenFor(services, career)); return null;
-        }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
-        {
-            Console.Error.WriteLine($"{folder}/{file}: {ex.Message}"); return ex.Message;
+            string why = "before a mod changes it";
+            try
+            {
+                // What was there once is known already; whatever comes in now can change a career for good.
+                string[] known = career!.Mods.Select(m => m.Id).ToArray(), fresh = content.UsedMods.Where(m => !m.OnlySeen && !known.Contains(m.Id)).Select(m => m.Id).ToArray();
+                if (fresh.Length > 0) store.KeepBefore(folder, file, CareerStore.With, fresh);
+                why = "before it goes on without a mod"; if (since.Count > 0 && fresh.Length == 0) store.KeepBefore(folder, file, gone.Length > 0 ? CareerStore.Without : CareerStore.Changed, gone.Length > 0 ? gone : since.Select(d => d.Then.Id).ToArray());
+                if (fresh.Length > 0) services.App.Say($"{SavedMods.Names(fresh.Select(id => content.Packs.First(p => p.Manifest.Id == id).Manifest.Name).ToArray())} {(fresh.Length == 1 ? "is" : "are")} new to this career. How it was before is among its earlier saves.");
+            }
+            catch (Exception ex) when (SafeFile.IsFileError(ex)) { return $"The copy that is made of a career {why} could not be made, because {SafeFile.Say(ex)}. So it was not opened."; }
+            store.GoOnFrom(career, file); services.App.Show(ScreenFor(services, career)); return null;
         }
     }
 

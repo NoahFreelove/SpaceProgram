@@ -263,6 +263,9 @@ public sealed class HostileContentTests : HostileMods
         { "parts", """{ "id": "x", "name": "X", "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 1e29, "fuelKg": 1e29 }""", "dryMassKg" },
         { "crafts", """{ "id": "x", "name": "X", "parts": [ { "id": "a", "part": "command-S", "symmetry": 2147483647 } ] }""", "symmetry" },
         { "planets", """{ "id": "x", "atmosphere": { "rayleigh": [0, 0, 0], "scaleHeightMeters": 0 } }""", "scaleHeightMeters" },
+        { "planets", """{ "id": "x", "ground": [ { "pattern": "ripples", "size": 0 } ] }""", "ground.size" }, { "planets", """{ "id": "x", "ground": [ { "pattern": "ripples", "size": 1, "echoes": 900 } ] }""", "ground.echoes" },
+        { "planets", """{ "id": "x", "ground": [ { "pattern": "cracks", "size": 1 }, { "pattern": "cracks", "size": 1 }, { "pattern": "cracks", "size": 1 }, { "pattern": "cracks", "size": 1 }, { "pattern": "cracks", "size": 1 } ] }""", "ground" },
+        { "planets", """{ "id": "x", "stones": { "largest": 1e9 } }""", "stones.largest" }, { "planets", """{ "id": "x", "stones": null }""", "stones" },
         { "tech", """{ "id": "x", "name": "X", "description": "", "cost": 1, "column": 1e9 }""", "column" },
         { "facilities", """{ "id": "x", "name": "X", "description": "", "funds": 1e20 }""", "funds" },
         { "facilities", """{ "id": "x", "name": "X", "description": "", "sight": 1e9 }""", "sight" },
@@ -315,10 +318,10 @@ public sealed class HostileContentTests : HostileMods
     [Fact]
     public void ABadChangeToAnotherModLeavesThatModAsItWas()
     {
-        Mod("parts/p.json", """{ "id": "urn", "name": "Urn", "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 1, "fuelKg": 1 }""", "a");
+        Write("a/pack.json", """{ "id": "a", "name": "Tea Urns", "version": "1" }"""); Mod("parts/p.json", """{ "id": "urn", "name": "Urn", "kind": "Tank", "top": "S", "bottom": "S", "dryMassKg": 1, "fuelKg": 1 }""", "a");
         Mod("parts/p.json", """{ "id": "urn", "$patch": true, "fuelKg": -1 }""", "b");
         var content = Load(); Playable(content);
-        Assert.EndsWith("The version from \"a\" is used instead.", Problem(content, "fuelKg", "b").Message, StringComparison.Ordinal);
+        Assert.EndsWith("The version from Tea Urns is used instead.", Problem(content, "fuelKg", "b").Message, StringComparison.Ordinal);
         Assert.Equal("a", content.Find("parts", "urn")!.PackId);
     }
 

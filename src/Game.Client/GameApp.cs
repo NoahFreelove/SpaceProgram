@@ -58,6 +58,9 @@ internal sealed class GameServices
     public required ContentDatabase Content { get; init; }
     public required GameSettings Settings { get; init; }
     public required PartCatalog Parts { get; init; }
+    /// <summary>What the player decided about mods.</summary>
+    public ModCare Mods { get => _mods ??= new(Content.Found); init => _mods = value; }
+    private ModCare? _mods;
     public required SceneRenderer Renderer { get; init; }
     public required UiHost Ui { get; init; }
     public required KeyMap Keys { get; init; }
@@ -74,7 +77,7 @@ internal sealed class GameServices
 /// <remarks>Everything a screen does runs inside <see cref="FixedTick"/>, <see cref="FrameUpdate"/> or <see cref="Render"/>, and each of them hands what
 /// it catches to <see cref="Failed"/>. Input that arrives between them waits, because an exception cannot cross the window library.</remarks>
 internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSettings settings, CaptureRequest? capture, Benchmark? benchmark = null, RenderOptions? options = null,
-    StartGuard? guard = null, Watchman? watch = null) : IEngineApp
+    StartGuard? guard = null, Watchman? watch = null, ModCare? care = null) : IEngineApp
 {
     private GameServices _services = null!;
     private IPlatformContext _context = null!;
@@ -110,7 +113,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         _services = new()
         {
             App = this, Content = content, Settings = settings, Parts = new(content), Renderer = renderer, Ui = ui, Keys = new(settings) { Pad = pad },
-            Audio = new(content, settings, silent: Scripted), Input = context.Input!, Pad = pad, IsCapture = Scripted,
+            Audio = new(content, settings, silent: Scripted), Input = context.Input!, Pad = pad, IsCapture = Scripted, Mods = care ?? new(content.Found),
         };
         if (!Scripted) { context.Window.FocusChanged += on => pad.Deck.Listening = on; pad.Deck.Changed += PadChanged; Follow(context.Input!); }
         Kit.Sound = sound => _services.Audio.PlayUi(sound); if (Scripted) renderer.Quality = QualityOf(settings.Graphics, renderer); else ApplyDisplay();
@@ -121,6 +124,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         _screen = benchmark is not null ? new Blank() : capture is null ? new MainMenuScreen(_services) : capture.Scene.Create(_services);
         if (_screen is MainMenuScreen menu)
         {
+            if (Resume is not null) menu.GoOn(Resume);
             if (guard is { LeftOut: true }) menu.Overlays.Push(new LeftOutOverlay(_services, listed: content.Idle.Count > 0));
             else if (watch?.Left is { } left) menu.Overlays.Push(new CutShortOverlay(left));
         }
@@ -147,9 +151,28 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (_hidden != _services.Pad.InUse) { _hidden = _services.Pad.InUse; mouse.Cursor.CursorMode = _hidden ? CursorMode.Hidden : CursorMode.Normal; }
     }
 
+    /// <summary>A few words over whatever screen comes next.</summary>
+    internal void Say(string text) => _notices.Add(text, Theme.Accent, 8);
+    internal IEnumerable<string> Said => _notices.Texts;
     /// <summary>Replaces the current screen before the next frame.</summary>
     internal void Show(IScreen screen) { _next?.Dispose(); _next = screen; }
-    internal void Exit() => loop.RequestExit();
+    internal void Exit() => loop?.RequestExit();
+
+    /// <summary>Set by whoever can start the game anew. Returns why it cannot be done, or null when it only waits for this run to end.</summary>
+    internal Func<Resume?, string?>? Again { private get; set; }
+    /// <summary>What to open first, because somebody was on the way there when the game started again.</summary>
+    internal Resume? Resume { private get; init; }
+    /// <summary>Saves, starts the game anew and ends this run. When that cannot be, says why, and everything stays as it is.</summary>
+    /// <param name="to">A save to go back to then.</param>
+    internal string? StartAgain(Resume? to)
+    {
+        if (Again is null) return "The game cannot start itself again here.";
+        // As when loading: whoever leaves a flight for its own autosave wants that one, and not the flight in its place.
+        bool given = to is { IsCareer: false } && to.Name == SaveStore.AutoSave && _screen is FlightScreen { Companion: null };
+        if (_screen is not null && !given && Try(() => _screen.Keep(false)) is { Problem: { } problem }) return $"{problem.TrimEnd('.')}. So the game was not started again.";
+        if (Again(to) is { } why) return why; _given = given; Exit(); return null;
+    }
+    private bool _given;
     private static RenderQuality QualityOf(GraphicsQuality setting, SceneRenderer renderer) => setting switch
     {
         GraphicsQuality.Low => RenderQuality.Low, GraphicsQuality.Medium => RenderQuality.Medium, GraphicsQuality.High => RenderQuality.High, _ => renderer.SuggestedQuality,
@@ -321,7 +344,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     {
         if (_services is null || _screen is null) { _services?.Audio.Dispose(); return; }
         // Closing the window is not a decision to lose anything.
-        if (watch is not null && !_over && Try(() => _screen.Keep(false)) is { Problem: { } problem })
+        if (watch is not null && !_over && !_given && Try(() => _screen.Keep(false)) is { Problem: { } problem })
         {
             // Whoever asked for the end from outside is not there to read it.
             if (watch.StopCode is null) Farewell = StartProblem.NotKept(problem); else Console.Error.WriteLine(problem);
