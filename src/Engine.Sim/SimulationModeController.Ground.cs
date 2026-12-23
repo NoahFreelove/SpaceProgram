@@ -10,14 +10,16 @@ public sealed partial class SimulationModeController
     public void SetGroundContactPoints(Vessel vessel, IReadOnlyList<Vec3d> points)
     {
         RequireRegistered(vessel); ArgumentNullException.ThrowIfNull(points);
+        Vec3d before = HullOrigin(vessel);
         vessel.SetGroundContactPointsInternal(points);
-        if (points.Count == 0 && vessel.Mode == VesselMode.Landed)
+        if (points.Count == 0 && vessel.Mode == VesselMode.Landed && vessel.RestsOn.Count == 0)
         {
             var direction = vessel.LandedBodyFixedPosition.Normalized();
             vessel.EnterLanded(direction * vessel.Parent.SurfaceRadiusAt(direction),
                 vessel.TouchdownSpeed, vessel.LandedBodyFixedOrientation);
         }
         else ReseatGround(vessel);
+        LetFallIfMoved(vessel, before);
         RescheduleTransition(vessel);
     }
     private static double GroundEntryRadius(Vessel vessel) => vessel.GroundContactPoints.Count == 0
@@ -56,7 +58,7 @@ public sealed partial class SimulationModeController
     }
     private void ReseatGround(Vessel vessel)
     {
-        if (vessel.Mode != VesselMode.Landed || vessel.GroundContactPoints.Count == 0) return;
+        if (vessel.Mode != VesselMode.Landed || vessel.GroundContactPoints.Count == 0 || vessel.RestsOn.Count > 0) return;
         double time = _clock.CurrentSeconds;
         var state = vessel.ParentRelativeState(time);
         var orientation = vessel.ParentRelativeAttitude(time).Orientation;

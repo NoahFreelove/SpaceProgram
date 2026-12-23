@@ -155,6 +155,7 @@ public sealed partial class FlightSession
                 if (a.Vessel.Mode == VesselMode.Landed) (a, b) = (b, a);
                 Bump(a, b, dt);
             }
+        ComeToRest();
     }
 
     /// <summary>Both hulls around the second one's centre of mass, the first moved by a vector.</summary>
@@ -180,7 +181,7 @@ public sealed partial class FlightSession
         for (int i = 0; i < _crafts.Count; i++)
             for (int j = i + 1; j < _crafts.Count; j++)
                 if (_crafts[i].Vessel.Parent == _crafts[j].Vessel.Parent && CompanyOf(_crafts[i], _crafts[j]) is null
-                    && !Apart(_crafts[i], _crafts[j], 0)) Untangle(_crafts[i], _crafts[j], UndockingClearance);
+                    && !Apart(_crafts[i], _crafts[j], 0) && _contacts.Any(c => c.Depth > .05)) Untangle(_crafts[i], _crafts[j], UndockingClearance);
     }
 
     /// <param name="a">In free flight; <paramref name="b"/> may stand on the ground.</param>
@@ -218,8 +219,9 @@ public sealed partial class FlightSession
             }
         if (deepest.Depth > .002) Controller.MoveApart(one, free, deepest.Normal * (deepest.Depth - .002));
 
-        // Lying against each other is not a collision; only the first knock is.
-        if (hardest > .1 && !JustBumped(CompanyOf(a, b)))
+        // Lying against each other is not a collision, nor is the weight of one that lies on the ground; only the first knock is.
+        double weight = free is null ? 1.5 * dt * one.Parent.GravitationalParameter / p.Position.LengthSquared : 0; if (free is null) Touch(a, hardest);
+        if (hardest > .1 + weight && !JustBumped(CompanyOf(a, b)))
         {
             Note(new(a.VesselName, b.VesselName, TouchedAt: Clock.TickCount));
             var (subject, other) = b == Active ? (b, a) : (a, b);

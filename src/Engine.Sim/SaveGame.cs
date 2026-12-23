@@ -101,7 +101,8 @@ public static class SaveGame
                 ToVec(vessel.ControlTorque),
                 ThrusterDto.From(vessel.Thrusters), vessel.ScenarioCollisionRadius,
                 vessel.GroundContactPoints.Select(p => ToVec(p)).ToList(),
-                AerodynamicsDto.From(vessel.Aerodynamics)));
+                AerodynamicsDto.From(vessel.Aerodynamics),
+                vessel.RestsOn.Count > 0 ? vessel.RestsOn.Select(v => v.Name).ToList() : null));
         }
 
         List<DebrisFieldDto>? debrisFields = null;
@@ -188,6 +189,7 @@ public static class SaveGame
                 }
         bodyController.RestoreDebrisInternal(debrisFields, dto.NextDebrisFieldId);
 
+        var resting = new Dictionary<Vessel, IReadOnlyList<string>>();
         foreach (VesselDto v in dto.Vessels)
         {
             ValidateVessel(v);
@@ -272,7 +274,9 @@ public static class SaveGame
             vessel.RestorePeaks(v.PeakDynamicPressure, v.PeakHeatFluxProxy);
             vessel.SetModeAuthority(v.ModeIsEngineManaged);
             controller.Register(vessel);
+            if (vessel.Mode == VesselMode.Landed && v.RestsOn is { } below) resting.Add(vessel, below);
         }
+        controller.RestoreResting(resting);
         bodyController.RestoreEvents(dto.Events);
         return new LoadResult(system, clock, controller, bodyController);
     }
@@ -1073,7 +1077,8 @@ public static class SaveGame
         VecDto CenterOfMass, InertiaDto? Inertia, VecDto? CenterOfPressure,
         VecDto ControlTorque, List<ThrusterDto> Thrusters, double? ScenarioCollisionRadius, List<VecDto>? GroundContactPoints = null,
         // Additive and omitted when absent, so v11 text without it is unchanged.
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AerodynamicsDto? Aerodynamics = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AerodynamicsDto? Aerodynamics = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<string>? RestsOn = null);
 
     private sealed record AerodynamicsDto(
         double ForwardArea, double BackwardArea, double CrossflowArea, double LiftSlopeX, double LiftSlopeZ,
