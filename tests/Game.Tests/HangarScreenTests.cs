@@ -91,6 +91,16 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
         Assert.True(tried > 40, tried.ToString());
     }
 
+    // ---- what is on the floor ------------------------------------------------
+
+    /// <summary>The work was kept a moment before it was saved, and from then on it was said to be unsaved.</summary>
+    [Fact]
+    public void ACraftThatWasSavedIsStillSavedOnTheNextVisit()
+    {
+        using var probe = new ScreenProbe(); using (var hangar = Open(probe, Rocket)) { hangar.Bench.Remove("fin"); probe.Step(hangar, 120); Assert.True(hangar.Changed); hangar.Save(); Assert.False(hangar.Changed); }
+        using var again = new HangarScreen(probe.Services, null, null, new(_folder, TestWorld.Content)); Assert.Null(again.Design.Find("fin")); Assert.False(again.Changed); Assert.Equal("little-rocket", again.Work.File);
+    }
+
     // ---- anything at all -----------------------------------------------------
 
     /// <summary>What must hold whatever anybody presses.</summary>
