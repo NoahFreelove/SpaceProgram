@@ -37,6 +37,8 @@ internal sealed class PlanetSurface(SurfaceShape shape)
 {
     internal const int MaxDepth = 17;
     private const double SmallestCell = 2.5;
+    /// <summary>Depth of the tiles right at the camera's feet.</summary>
+    internal static int FinestDepth(double radius) { int depth = 0; while (depth < MaxDepth && TerrainTile.EdgeMeters(radius, depth) / TerrainTile.Grid > SmallestCell * 2) depth++; return depth; }
 
     private readonly SurfaceTile?[] _roots = new SurfaceTile?[6];
     private readonly Dictionary<LodPatchId, SurfaceTile> _tiles = [];

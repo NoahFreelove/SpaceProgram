@@ -13,7 +13,7 @@ internal sealed class TilePool : IDisposable
 {
     internal const int Columns = 4;
     [StructLayout(LayoutKind.Sequential)]
-    private struct TileConstants { internal Vector4 East, North, Up, Body; internal Details Detail; }
+    private struct TileConstants { internal Vector4 East, North, Up, Body, Near, Far; internal Details Detail; }
     [System.Runtime.CompilerServices.InlineArray(TerrainTile.DetailOctaves)] private struct Details { private Vector4 _first; }
 
     private readonly GL _gl; private readonly uint _vertices, _constants, _vao; private readonly GpuTexture _slopes, _cover, _rock;
@@ -43,6 +43,7 @@ internal sealed class TilePool : IDisposable
         var up = Engine.Core.CameraRelative.ToRenderDirection(tile.Up); var constants = new TileConstants
         {
             East = new(Engine.Core.CameraRelative.ToRenderDirection(tile.East), 0), North = new(Engine.Core.CameraRelative.ToRenderDirection(tile.North), 0), Up = new(up, 0), Body = new(Engine.Core.CameraRelative.ToRenderDirection(tile.Origin / 1000), (float)tile.Skirt),
+            Near = new(TerrainTile.PatternOrigin(tile.Origin, TerrainTile.PatternNear), 0), Far = new(TerrainTile.PatternOrigin(tile.Origin, TerrainTile.PatternFar), 0),
         };
         TerrainTile.DetailOrigins(tile.Origin, constants.Detail); _gl.NamedBufferSubData(_constants, slot * sizeof(TileConstants), (nuint)sizeof(TileConstants), &constants);
         if (tile.Shape.Ground is null) return;

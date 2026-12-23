@@ -13,9 +13,11 @@ out vec4 oColor;
 layout(binding = 2) uniform sampler3D uGroundNoise;
 uniform vec3 uMid, uHigh, uCliff, uForest, uGrass, uSteppe;
 uniform int uLiving;
+uniform vec4 uStone;      // colour of stones, 1 when it is given
+uniform float uDust, uFacets;
 void main() {
     vec3 n = normalize(vNormal), v = -normalize(vRelative), l = uToSun.xyz; float metres = length(vRelative), pixel = metres * uQuality.w, alpha = 1.0; int material = int(vThing.w + 0.5); if (!gl_FrontFacing) n = material == 0 ? n : -n;
-    vec4 grain = textureLod(uGroundNoise, vObject / 4.1, max(0.0, log2(pixel * 128.0 / 4.1))); vec3 albedo, sun = vSun; float lit, through = 0.0;
+    vec4 grain = textureLod(uGroundNoise, vObject / 4.1, max(0.0, log2(pixel * 128.0 / 4.1))); vec3 albedo, sun = vSun, ground = vec3(0.0); float lit, through = 0.0;
     if (metres < 1500.0) sun *= craftShadow(vRelative, vec3(0.0));
     if (material == 2) {
         // Leaves: sprays that fray into single leaves towards their edge.
@@ -27,9 +29,14 @@ void main() {
         albedo = mix(uSteppe * 0.9, uGrass * mix(vec3(0.9, 1.0, 0.8), vec3(1.7, 1.45, 1.2), vThing.y), smoothstep(0.24, 0.46, vThing.z)) * (0.55 + 0.75 * vShade.x) * 1.15; lit = saturate(dot(n, l) * 0.55 + 0.45); through = pow(saturate(dot(-v, l) * 0.5 + 0.5), 4.0) * 0.6 * vShade.x;
     } else if (material == 1) { albedo = (vThing.x == 2.0 ? vec3(0.21, 0.17, 0.12) : vec3(0.085, 0.064, 0.045)) * (0.8 + grain.w); lit = saturate(dot(n, l)); }
     else {
-        n = normalize(n - (grain.xyz + textureLod(uGroundNoise, vObject / 1.3, max(0.0, log2(pixel * 128.0 / 1.3))).xyz * 0.6) * 0.085); albedo = mix(uCliff, mix(uMid, uHigh, vThing.y), uLiving == 1 ? 0.0 : 0.75) * (uLiving == 1 ? 1.5 : 1.0) * (0.85 + 0.35 * vThing.y + 0.6 * grain.w) * (0.55 + 0.45 * vShade.x); lit = saturate(dot(n, l) * 0.97 + 0.03);
+        // Broken rock is flat between its edges, whatever the mesh interpolates.
+        vec3 across = cross(dFdx(vRelative), dFdy(vRelative)); if (dot(across, across) > 0.0) { vec3 flat_ = normalize(across); n = normalize(mix(n, dot(flat_, v) < 0.0 ? -flat_ : flat_, uFacets)); }
+        vec4 fine = textureLod(uGroundNoise, vObject / 1.3, max(0.0, log2(pixel * 128.0 / 1.3))); vec3 up = normalize(vRelative * 0.001 - uCenter.xyz), dust = mix(uMid, uHigh, 0.35); n = normalize(n - (grain.xyz * 0.7 + fine.xyz) * 0.026);
+        albedo = uStone.w > 0.0 ? uStone.rgb * (0.75 + 0.5 * vThing.y) : mix(uCliff, mix(uMid, uHigh, vThing.y), uLiving == 1 ? 0.0 : 0.75) * (uLiving == 1 ? 1.5 : 1.0) * (0.85 + 0.35 * vThing.y); albedo *= 1.0 + 0.30 * grain.w + 0.20 * fine.w;
+        albedo = mix(albedo, dust, (uLiving == 1 ? 0.0 : uDust) * smoothstep(0.45, 0.95, dot(n, up) + 0.25 * grain.w)); lit = saturate(dot(n, l)); ground = sun * saturate(dot(up, l)) * dust * (0.5 - 0.5 * dot(n, up)) * 1.3;
     }
-    vec3 color = albedo * (sun * (lit + through) + vSky * (0.45 + 0.55 * vShade.x) * (0.75 + 0.25 * dot(n, normalize(-uCenter.xyz))));
+    // The sunlit ground around a stone lights its lower half.
+    vec3 color = albedo * (sun * (lit + through) + ground + vSky * (0.45 + 0.55 * vShade.x) * (0.75 + 0.25 * dot(n, normalize(-uCenter.xyz))));
     pointLights(vRelative, n, v, albedo, vec3(0.03), 0.8, color);
     oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), alpha);
 }

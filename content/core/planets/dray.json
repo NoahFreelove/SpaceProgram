@@ -8,5 +8,9 @@
   "fractures": 0.55,
   "relief": 0.9,
   "crackColor": [0.075, 0.058, 0.047],
-  "boulders": 0.9
+  "boulders": 1.1,
+  "stones": { "shape": "cobbles", "largest": 5, "clusters": 0.85, "dust": 0.6 },
+  "ground": [
+    { "pattern": "cracks", "size": 7, "strength": 0.6, "on": "open", "bare": 0.55, "tone": 0.2, "echoes": 1 }
+  ]
 }

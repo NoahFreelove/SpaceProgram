@@ -11,5 +11,11 @@
   "fractures": 0.25,
   "relief": 0.9,
   "plainColor": [0.7, 0.63, 0.54],
-  "boulders": 0.35
+  "boulders": 0.6,
+  "gloss": 0.2,
+  "stones": { "shape": "cobbles", "largest": 3, "clusters": 0.8, "dust": 0.3, "color": [0.2, 0.1, 0.07] },
+  "ground": [
+    { "pattern": "ripples", "size": 1.6, "strength": 0.7, "on": "plains", "tone": 0.12, "echoes": 2 },
+    { "pattern": "plates", "size": 7, "strength": 0.5, "on": "open", "bare": 0.5, "tone": 0.15, "echoes": 1 }
+  ]
 }

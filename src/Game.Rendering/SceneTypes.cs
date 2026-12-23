@@ -14,6 +14,8 @@ public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, d
 {
     /// <summary>Set while the camera is indoors: meshes are then filled by, and reflect, this room instead of the sky.</summary>
     public RoomLight? Room { get; init; }
+    /// <summary>A place to keep free of loose stones, and its radius: where a craft stands or is about to.</summary>
+    public (Vec3d Position, double Radius) Clearing { get; init; }
 }
 
 /// <summary>Soft light of an enclosed hall in world axes with +Y up: glowing ceiling strips, walls, floor and one tall
@@ -84,6 +86,42 @@ public sealed record PlanetAppearance
     public ClimateAppearance? Climate { get; init; }
     /// <summary>0..1 how many loose stones lie about.</summary>
     public float Boulders { get; init; }
+    public StoneAppearance Stones { get; init; } = new();
+    /// <summary>What the ground is made of up close, at most <see cref="MostPatterns"/>; later ones lie on top.</summary>
+    public GroundAppearance[] Ground { get; init; } = [];
+    public const int MostPatterns = 4;
+    /// <summary>0..1 sheen of the ground: ice, glass, wet sand.</summary>
+    public float Gloss { get; init; }
+}
+
+/// <summary>How a stone broke or wore: angular blocks, rounded cobbles, flat slabs, upright splinters, rough lumps of lava.</summary>
+public enum StoneShape { Blocks, Cobbles, Slabs, Shards, Clinker }
+/// <summary>The loose stones of a world; <see cref="PlanetAppearance.Boulders"/> says how many there are.</summary>
+/// <param name="Largest">Width of the largest boulders in metres. Each is rarer the larger it is.</param>
+/// <param name="Clusters">0..1: from evenly spread to lying in swarms with bare ground between.</param>
+/// <param name="Dust">0..1 how much of the ground's colour lies on top of them.</param>
+/// <param name="Color">Null takes the colour of the cliffs.</param>
+public sealed record StoneAppearance(StoneShape Shape = StoneShape.Blocks, float Largest = 6, float Clusters = .7f, float Dust = .4f, float[]? Color = null);
+
+/// <summary>A relief that repeats over the ground. The order is the order of the layers in patterns.comp, after soil and craters.</summary>
+public enum GroundPattern { Ripples, Cracks, Plates, Ropes, Slabs, Pebbles }
+/// <summary>Parts of the land that a pattern can be limited to. Mirrored in planet.frag.</summary>
+public enum GroundPlace { Everywhere, Sand, Plains, Cracks, Volcanoes, Slopes, Flats, Open, Ice }
+
+/// <summary>One relief of the ground, part of the shading alone: a craft stands on the terrain below it.</summary>
+/// <param name="Size">Metres from one ripple, plate, slab or stone to the next.</param>
+/// <param name="Strength">How steep it is; 1 suits the pattern.</param>
+/// <param name="On">Where it lies.</param>
+/// <param name="Echoes">How often it returns, each time four times larger, when seen from farther away.</param>
+/// <param name="Tone">How much brighter its high parts are than its low ones.</param>
+/// <param name="Color">Paint for what the pattern marks: grooves, crests, single stones. Null paints nothing.</param>
+/// <param name="Cover">0..1 how well that paint covers.</param>
+/// <param name="Bare">0..1 share of that ground which it leaves bare, in patches some tens of metres wide. The next pattern in the list does not know of them.</param>
+/// <param name="Glow">Share of the body's glow that shines out of what the pattern marks.</param>
+public sealed record GroundAppearance(GroundPattern Pattern, float Size, float Strength = 1, GroundPlace On = GroundPlace.Everywhere, int Echoes = 1, float Tone = 0, float[]? Color = null, float Cover = .5f, float Bare = 0, float Glow = 0)
+{
+    /// <summary>How many ripples, plates or stones lie along one side of the repeating texture. Mirrors patterns.comp.</summary>
+    internal float Across => Pattern switch { GroundPattern.Ripples => 20, GroundPattern.Cracks => 7, GroundPattern.Pebbles => 16, GroundPattern.Slabs => 6, _ => 5 };
 }
 
 /// <summary>Weather averages and the plant cover they allow. Lengths in metres, colours linear.</summary>
@@ -114,6 +152,8 @@ public sealed record AtmosphereAppearance(float[] Rayleigh, float Mie = 4e-6f, f
     public float SunsetDepth { get; init; }
     /// <summary>How much more tightly haze scatters blue forward than red, in units of anisotropy. Fine dust does this, and its sunsets are blue.</summary>
     public float Aureole { get; init; }
+    /// <summary>0..1 share of the light in haze that goes to every side alike instead of mostly forward. Coarse dust and drops have both: a glow around the sun, and a sky that is bright all round.</summary>
+    public float Evenness { get; init; }
 }
 public sealed record CloudAppearance(float Coverage = .5f, float AltitudeMeters = 6000, float[]? Color = null, float WindSpeed = 20);
 /// <param name="InnerRadius">In multiples of the body radius, like <paramref name="OuterRadius"/>.</param>
