@@ -88,7 +88,7 @@ internal static partial class CaptureScenes
         yield return Landed("cinder", "Cinder", 8, -118, 20, 120);
         yield return Landed("cinder-scarp", "Cinder", -20.67, 60.42, 16, 225, 22, 2, compass: true);
         yield return Landed("murk", "Murk", 27.51, 129.03, 30, 210, 22, 4, compass: true);
-        yield return Landed("murk-shore", "Murk", -6.03, -164.95, 30, 280, 24, 8, compass: true);
+        yield return Landed("murk-flats", "Murk", -6.03, -164.95, 30, 100, 24, 8, compass: true);
         yield return Landed("veil", "Veil", 38, -145, 40, 120);
         yield return Landed("forge", "Forge", -34.17, 130.85, 25, 135, 22, 4, compass: true);
         yield return Landed("forge-summit", "Forge", 14, 23.5, 25, 100, 22, 5, compass: true);
