@@ -73,7 +73,7 @@ internal sealed partial class FlightHud
         return new($"On its line and coming in. Up to {d.CaptureSpeed:0.0} m/s will hold.", Theme.Good, new(right, 0, up));
     }
     private static string Upper(string s) => char.ToUpperInvariant(s[0]) + s[1..];
-    private static string Metres(double v) => Math.Abs(v) < 10 ? $"{Math.Abs(v):0.0} m" : $"{Math.Abs(v):0} m";
+    private static string Metres(double v, bool signed = false) => Format.Fixed(signed ? v : Math.Abs(v), Math.Abs(v) < 10 ? 1 : 0) + " m";
 
     private float DrawScope(FlightSession session, FlightTelemetry t, DockingReadout d)
     {
@@ -94,8 +94,8 @@ internal sealed partial class FlightHud
             canvas.Text(Fonts.Strong, new(right, y + 21), value, Theme.Color(color), new(1, .5f)); y += 37;
         }
         double safe = SafeClosing(d);
-        Read("Ahead", Metres(d.Ahead).Insert(0, d.Ahead < 0 ? "-" : ""), d.Ahead < 0 ? Theme.Warning : Theme.Text);
-        Read("Closing", $"{d.Closing:0.00} m/s", d.Closing > safe ? Theme.Danger : d.Closing < -.02 ? Theme.Warning : Theme.Text);
+        Read("Ahead", Metres(d.Ahead, true), d.Ahead < 0 ? Theme.Warning : Theme.Text);
+        Read("Closing", Format.Fixed(d.Closing, 2) + " m/s", d.Closing > safe ? Theme.Danger : d.Closing < -.02 ? Theme.Warning : Theme.Text);
         Read("Off line", Metres(d.Offset), d.OnLine ? Theme.Good : Theme.Text);
         Read("Tilt", $"{d.Tilt * 180 / Math.PI:0}°", d.Square ? Theme.Good : Theme.Warning);
 

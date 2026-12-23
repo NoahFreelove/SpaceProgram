@@ -5,6 +5,7 @@ using System.Linq;
 using Engine.Core;
 using Game.Client.Flight;
 using Game.Client.Screens;
+using Game.Client.Ui;
 using Game.Client.Screens.Centre;
 using Game.Core.Campaigns;
 using Game.Core.Flight;
@@ -40,8 +41,17 @@ public sealed class ScreenWordsTests(ITestOutputHelper output)
     [Fact]
     public void SpeedIsNamedAfterWhatItIsMeasuredAgainst()
     {
-        using var probe = new ScreenProbe(); var flight = DockingFlightTests.Meet("top", 40, 0); flight.Controls.Frame = SpeedFrame.Target; Assert.Contains("CLOSING SPEED", Read(probe, flight));
-        flight.Target = null; flight.Tick(); var said = Read(probe, flight); Assert.Contains("ORBITAL SPEED", said); Assert.DoesNotContain("CLOSING SPEED", said);
+        using var probe = new ScreenProbe(); var flight = DockingFlightTests.Meet("top", 40, 0); flight.Controls.Frame = SpeedFrame.Target; Assert.Contains("RELATIVE SPEED", Read(probe, flight));
+        flight.Target = null; flight.Tick(); var said = Read(probe, flight); Assert.Contains("ORBITAL SPEED", said); Assert.DoesNotContain("RELATIVE SPEED", said);
+    }
+
+    /// <summary>Two craft that lie still beside each other neither close at minus nothing nor stand at a height of minus nothing.</summary>
+    [Fact]
+    public void NothingHasNoSign()
+    {
+        using var probe = new ScreenProbe(); var flight = DockingFlightTests.Meet("top", 40, 0); flight.Tick(); Assert.True(flight.Telemetry.Docking!.Closing is < 0 and > -.001);
+        Assert.Contains("0.00 m/s", Read(probe, flight)); foreach (string said in probe.Said) Assert.DoesNotMatch(@"[-−]0(\.0+)?( |°|$)", said);
+        Assert.Equal("0.0", Format.Fixed(-.03, 1)); Assert.Equal("−0.1", Format.Fixed(-.06, 1)); Assert.Equal("0.0°", Format.Degrees(-1e-5)); Assert.Equal("0.0 m", Format.Distance(-.02)); Assert.Equal("−3.0 m", Format.Distance(-3));
     }
 
     [Theory, InlineData(900, "Approaching Luna"), InlineData(-900, "Leaving Luna")]
