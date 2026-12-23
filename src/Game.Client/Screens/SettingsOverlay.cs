@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Game.Client.Flight;
 using Game.Client.Ui;
 using ImGuiNET;
 using Silk.NET.Input;
@@ -12,7 +13,7 @@ namespace Game.Client.Screens;
 internal sealed partial class SettingsOverlay(GameServices services) : Overlay
 {
     internal enum Page { Sound, Display, Flight, Keys, Pad }
-    private static readonly string[] Pages = ["Sound", "Display", "Flight", "Keys", "Gamepad"], Qualities = ["Auto", "Low", "Medium", "High"], ScaleNames = ["80%", "90%", "100%", "115%", "130%", "150%"];
+    private static readonly string[] Pages = ["Sound", "Display", "Flight", "Keys", "Gamepad"], Qualities = ["Auto", "Low", "Medium", "High"], Amounts = ["Full", "Calm", "Bare"], ScaleNames = ["80%", "90%", "100%", "115%", "130%", "150%"];
     private static readonly float[] Scales = [.8f, .9f, 1, 1.15f, 1.3f, 1.5f];
     private GameAction? _binding; private double _settled;
     internal Page Current { get; set; }
@@ -58,6 +59,9 @@ internal sealed partial class SettingsOverlay(GameServices services) : Overlay
                 Row("Graphics quality", services.Renderer?.DeviceName ?? "", () => { var picked = (GraphicsQuality)Kit.Segmented("quality", Qualities, (int)s.Graphics, control); if (picked != s.Graphics) { s.Graphics = picked; services.App.ApplyDisplay(); } });
                 Switch("Fullscreen", Focus.Shown ? "Without a frame around it" : $"Also {services.Keys.NameOf(GameAction.Fullscreen)} at any time", s.Fullscreen, v => { s.Fullscreen = v; services.App.ApplyDisplay(); }); Switch("Vertical sync", "Prevents tearing; turn off for the lowest delay", s.VSync, v => { s.VSync = v; services.App.ApplyDisplay(); }); break;
             case Page.Flight:
+                Row("Instruments", s.Instruments switch { HowMuch.Full => "Everything, all of the time", HowMuch.Calm => "What this part of the flight needs; the rest waits at the edge", _ => "Only what flies the craft, and what cannot wait" },
+                    () => { var picked = (HowMuch)Kit.Segmented("instruments", Amounts, (int)s.Instruments, control); if (picked != s.Instruments) s.Instruments = picked; });
+                if (s.PinnedInstruments.Count > 0) Row("Pinned instruments", s.PinnedInstruments.Count == 1 ? "One is kept open" : $"{s.PinnedInstruments.Count} are kept open", () => { ImGui.SetCursorScreenPos(ImGui.GetCursorScreenPos() + new Vector2(control - 100, 0)); if (Kit.Button("Unpin", new(100, 32))) s.PinnedInstruments.Clear(); });
                 Row("Camera speed", "How far the view turns with the mouse; a gamepad has its own", () => { float v = s.CameraSensitivity; if (Kit.Slider("camera", ref v, .2f, 3, control, x => $"{x:0.0}×", .1f)) s.CameraSensitivity = v; }); Switch("Invert vertical camera", "", s.InvertCameraY, v => s.InvertCameraY = v);
                 Row("Camera shake", "When something large strikes nearby; zero keeps the picture still", () => { float v = s.CameraShake; if (Kit.Slider("shake", ref v, 0, 1, control, x => $"{x * 100:0}%")) s.CameraShake = v; });
                 Row("Bright flashes", "Turn down if sudden light is hard on your eyes", () => { float v = s.BrightFlashes; if (Kit.Slider("flashes", ref v, 0, 1, control, x => $"{x * 100:0}%")) s.BrightFlashes = v; });

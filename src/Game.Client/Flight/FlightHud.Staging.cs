@@ -16,16 +16,18 @@ internal sealed partial class FlightHud
     private const float StackWidth = 212, CurrentHeight = 62, PressHeight = 34, StackGap = 5, StageButton = 30;
 
     /// <summary>Returns the top edge.</summary>
+    /// <param name="ceiling">Nothing may reach higher.</param>
     private float DrawStages(FlightSession session, FlightTelemetry t, float ceiling, int least)
     {
-        var stages = session.Stages; int presses = stages.Count - 1; const float frame = 34 + CurrentHeight + StackGap + StageButton + 8;
-        int room = (int)((_screen.Y - Margin - ceiling - frame) / (PressHeight + StackGap)), shown = least == 0 ? 0 : Math.Min(presses, Math.Max(least, room));
-        float height = frame + shown * (PressHeight + StackGap); var min = new Vector2(Margin, _screen.Y - Margin - height);
-        var canvas = Kit.BeginPanel("stages", min, new(StackWidth, height), presses > shown ? $"Staging · {presses - shown} more" : "Staging");
-        float y = min.Y + 32;
-        for (int i = shown; i >= 1; i--, y += PressHeight + StackGap) DrawPress(canvas, stages[i], new(min.X + 8, y), i == 1);
-        DrawCurrentStage(canvas, session, t, stages[0], new(min.X + 8, y)); y += CurrentHeight + StackGap;
-        DrawStageButton(session, t, new(min.X + 8, y)); Kit.EndPanel(); return min.Y;
+        var stages = session.Stages; float bottom = _screen.Y - Margin, shown = Panels.Shown(Instrument.Stages); ReadStageButton(session, t); if (shown < 1) Mark(Instrument.Stages, new(Margin, bottom - 24), Icon.Stack, 1 - shown); if (shown <= 0) return bottom - 24;
+        // From the bottom up: the button, what burns now, and with everything on the table the presses after that.
+        bool full = Panels.Of(Instrument.Stages) == Extent.Full, lit = full || stages[0].Engines.Count > 0; int presses = stages.Count - 1; const float row = PressHeight + StackGap;
+        // A button that can do nothing any more is only in the way.
+        bool press = full || !lit || stages.Count > 1; float basis = 8 + (press ? StageButton + 8 : 0) + (lit ? CurrentHeight + StackGap : 0);
+        int room = (int)((bottom - ceiling - basis - 26) / row), count = !full || least == 0 ? 0 : Math.Min(presses, Math.Max(least, room)); float height = Panels.Tall(Instrument.Stages, basis + count * row + (full ? 26 : 0));
+        var min = new Vector2(Margin, bottom - height); var canvas = Open(Instrument.Stages, "stages", min, new(StackWidth, height), presses > count ? $"Staging · {presses - count} more" : "Staging");
+        float y = bottom - 8 + (press ? -StageButton : StackGap); if (press) DrawStageButton(session, new(min.X + 8, y)); y -= StackGap + CurrentHeight; if (lit) { DrawCurrentStage(canvas, session, t, stages[0], new(min.X + 8, y)); y -= row; } else y += CurrentHeight + StackGap - row;
+        for (int i = 1; i <= count; i++, y -= row) DrawPress(canvas, stages[i], new(min.X + 8, y), i == 1); Shut(Instrument.Stages); return min.Y;
     }
 
     /// <summary>One press of the stage key: what it does to which parts, and the delta-v it brings.</summary>
@@ -107,20 +109,25 @@ internal sealed partial class FlightHud
 
     /// <summary>What the stage button says, while it can be pressed.</summary>
     internal string? StageNext { get; private set; }
-    private void DrawStageButton(FlightSession session, FlightTelemetry t, Vector2 at)
+    /// <summary>The craft is waiting for the next press.</summary>
+    private bool _stageDue; private bool _stageCan, _stageTorn;
+    private void ReadStageButton(FlightSession session, FlightTelemetry t)
     {
-        var steps = session.Stages.Count > 1 ? session.Stages[1].Steps : []; var command = StageAnalysis.CommandOf(steps);
-        bool can = steps.Count > 0 && t.HasControl && t.Condition != HullCondition.Destroyed, torn = command == StageCommand.DeployParachutes
-            && t.Chutes == ChuteSafety.Unsafe;
-        bool due = command switch
+        var steps = session.Stages.Count > 1 ? session.Stages[1].Steps : []; var command = StageAnalysis.CommandOf(steps); _stageCan = steps.Count > 0 && t.HasControl && t.Condition != HullCondition.Destroyed;
+        _stageTorn = command == StageCommand.DeployParachutes && t.Chutes == ChuteSafety.Unsafe; StageNext = _stageCan ? Naming(command) : null;
+        _stageDue = _stageCan && command switch
         {
             StageCommand.Ignition => t.Situation == FlightSituation.Prelaunch && t.Throttle > 0 || session.StageSpent,
             StageCommand.DeployParachutes => t.VerticalSpeed < -5 && t.Chutes is ChuteSafety.Safe or ChuteSafety.Risky, _ => session.StageSpent,
         };
-        string tip = !can ? steps.Count == 0 ? "That was the last stage." : "The craft does not answer."
-            : torn ? "Too fast. The parachute would tear off." : $"{string.Join(". ", steps.Select(Sentence))}. ({services.Keys.NameOf(GameAction.Stage)})";
-        ImGui.SetCursorScreenPos(at); var kind = torn ? ButtonKind.Danger : due ? ButtonKind.Primary : ButtonKind.Normal;
-        StageNext = can ? Naming(command) : null; string sign = services.Pad.InUse && can ? services.Keys.NameOf(GameAction.Stage) + " " : "";
-        if (Kit.Button(sign + Naming(command) + "##stage", new(StackWidth - 16, StageButton), kind, can, tip)) session.Stage();
+    }
+    private void DrawStageButton(FlightSession session, Vector2 at)
+    {
+        var steps = session.Stages.Count > 1 ? session.Stages[1].Steps : [];
+        string tip = !_stageCan ? steps.Count == 0 ? "That was the last stage." : "The craft does not answer."
+            : _stageTorn ? "Too fast. The parachute would tear off." : $"{string.Join(". ", steps.Select(Sentence))}. ({services.Keys.NameOf(GameAction.Stage)})";
+        ImGui.SetCursorScreenPos(at); var kind = _stageTorn ? ButtonKind.Danger : _stageDue ? ButtonKind.Primary : ButtonKind.Normal;
+        string sign = services.Pad.InUse && _stageCan ? services.Keys.NameOf(GameAction.Stage) + " " : "";
+        if (Kit.Button(sign + Naming(StageAnalysis.CommandOf(steps)) + "##stage", new(StackWidth - 16, StageButton), kind, _stageCan, tip)) session.Stage();
     }
 }

@@ -13,7 +13,7 @@ namespace Game.Client.Screens;
 /// <summary>F1: every control, with the keys as they are bound now, or the buttons for whoever holds a pad.</summary>
 internal sealed class HelpOverlay : Overlay
 {
-    private static readonly (string Input, string Does)[] Mouse = [("Right drag", "Look around"), ("Scroll", "Zoom"), ("Click a part", "See and operate it"), ("Click the orbit", "Plan a burn on the map"), ("Double-click", "Focus a body on the map"), ("Esc", "Menu, or close a panel")];
+    private static readonly (string Input, string Does)[] Mouse = [("Right drag", "Look around"), ("Scroll", "Zoom"), ("Click a part", "See and operate it"), ("Touch a small sign", "Open the instrument waiting there"), ("Click the orbit", "Plan a burn on the map"), ("Double-click", "Focus a body on the map"), ("Esc", "Menu, or close a panel")];
     private static readonly PadPage[] Pages = [PadPage.Cockpit, PadPage.CockpitLeft, PadPage.CockpitRight, PadPage.Map, PadPage.Menus]; private int _page;
     internal override string Title => "Controls";
     internal override Vector2 Size => new(900, Focus.Shown ? 720 : 830);

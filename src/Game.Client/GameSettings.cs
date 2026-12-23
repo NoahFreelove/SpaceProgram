@@ -36,6 +36,9 @@ internal sealed class GameSettings
     public List<string> LearnedHints { get; set; } = [];
     /// <summary>Marks on the ball and the throttle that show the way to a first orbit and down to a surface.</summary>
     public bool GuideMarks { get; set; } = true;
+    /// <summary>How much of the cockpit shows by itself, and the instruments that are to stay open whatever happens.</summary>
+    public Flight.HowMuch Instruments { get; set; } = Flight.HowMuch.Calm;
+    public List<string> PinnedInstruments { get; set; } = [];
     /// <summary>Key bindings that differ from the defaults: action name to key name. See <see cref="KeyMap"/>.</summary>
     public Dictionary<string, string> Bindings { get; set; } = [];
     /// <summary>The same for a pad: action name to button, with "Left+" or "Right+" in front for a shoulder. See <see cref="Pads.PadMap"/>.</summary>
@@ -79,7 +82,7 @@ internal sealed class GameSettings
     }
     private static GameSettings Read(string text)
     {
-        var read = JsonSerializer.Deserialize<GameSettings>(text, Lenient) ?? new(); read.LearnedHints ??= []; read.Bindings ??= []; read.PadBindings ??= []; read.DisabledMods ??= []; return read;
+        var read = JsonSerializer.Deserialize<GameSettings>(text, Lenient) ?? new(); read.LearnedHints ??= []; read.Bindings ??= []; read.PadBindings ??= []; read.DisabledMods ??= []; read.PinnedInstruments ??= []; return read;
     }
     /// <summary>The same text without the settings that mean nothing to this version.</summary>
     private static string WithoutWhatIsWrong(string text)

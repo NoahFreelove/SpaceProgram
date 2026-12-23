@@ -4,6 +4,7 @@ using System.Linq;
 using System.Numerics;
 using Engine.Platform;
 using Game.Client.Audio;
+using Game.Client.Flight;
 using Game.Client.Ui;
 using Game.Core.Campaigns;
 using ImGuiNET;
@@ -194,7 +195,7 @@ internal sealed partial class SpaceCentreScreen
 
     // ---- outdoors -------------------------------------------------------
 
-    /// <summary>Names over the buildings, and the buildings themselves as buttons.</summary>
+    /// <summary>A sign over each building, and the buildings themselves as buttons. The bar below has the names already, so a sign only says its own when somebody looks at it.</summary>
     private void DrawDoors(Canvas back, Vector2 screen)
     {
         var mouse = ImGui.GetIO().MousePos; bool free = !ImGui.GetIO().WantCaptureMouse && _wait is null;
@@ -206,8 +207,8 @@ internal sealed partial class SpaceCentreScreen
             var box = boxes[0];
             if (!_scene.TryProject(box.Centre with { Y = box.Height + 4 }, out var foot)) continue;
             if (foot.X < 30 || foot.X > screen.X - 30 || foot.Y < TopHeight || foot.Y > screen.Y - BarHeight) continue;
-            var size = new Vector2(Fonts.Strong.Width(Doors[place].Name) + 48, 28);
-            var at = foot - new Vector2(size.X / 2, 62);
+            var size = new Vector2(32, 28);
+            var at = foot - new Vector2(size.X / 2, 54);
             // The note about what to do next hangs over the view; a sign beside it leans out from under it.
             if (at.X < _noteEnd.X + 10 && at.Y < _noteEnd.Y + 6) at.X = _noteEnd.X + 10;
             signs.Add((place, foot, at, size, hulls));
@@ -224,20 +225,20 @@ internal sealed partial class SpaceCentreScreen
 
         Place? hovered = Pointed; if (free && hovered is null) foreach (var s in signs) if (Kit.Inside(mouse, s.Min, s.Min + s.Size)) { hovered = s.Place; break; }
         if (free && hovered is null) foreach (var s in signs) if (s.Hulls.Any(h => Within(h, mouse))) { hovered = s.Place; break; }
-        foreach (var s in signs)
+        foreach (var s in signs.OrderBy(s => s.Place == hovered))
         {
-            bool hot = hovered == s.Place; float glow = Kit.Ease(ImGui.GetID("sign" + s.Place), hot); int waiting = Attention(s.Place);
+            bool hot = hovered == s.Place; float glow = Kit.Ease(ImGui.GetID("sign" + s.Place), hot), named = Services.Settings.Instruments == HowMuch.Full ? 1 : glow, across = MathF.Round(s.Size.X + Fonts.Strong.Width(Doors[s.Place].Name) * named + 14 * named); int waiting = Attention(s.Place);
             if (glow > 0) foreach (var hull in s.Hulls)
             {
                 back.FillConvex(hull, Theme.Color(Theme.Accent, .1f * glow)); back.Path(hull, Theme.Color(Theme.Accent, .85f * glow), 1.6f, true);
             }
-            var min = Canvas.Snap(s.Min - new Vector2(0, glow * 2)); var max = min + s.Size;
+            var min = Canvas.Snap(s.Min - new Vector2((across - s.Size.X) / 2, glow * 2)); var max = min + s.Size with { X = across };
             back.Line(new(Math.Clamp(s.Foot.X, min.X + 12, max.X - 12), max.Y), s.Foot, Theme.Color(Theme.Mix(Theme.Text, Theme.Accent, glow), .55f));
             back.Disc(s.Foot, 2.4f, Theme.Color(Theme.Mix(Theme.Text, Theme.Accent, glow)));
-            Kit.Glass(back, min, max, 1, 4);
-            if (glow > 0) back.Outline(min, max, Theme.Color(Theme.Accent, glow), 4);
-            Marks.Draw(back, Marks.Of(s.Place), min + new Vector2(18, 14), 7.5f, Theme.Color(Theme.Mix(Theme.Dim, Theme.Accent, glow)), 1.3f);
-            back.Text(Fonts.Strong, min + new Vector2(34, 14), Doors[s.Place].Name, Theme.Color(Theme.Text), new(0, .5f));
+            Kit.Glass(back, min, max, 1, 6);
+            if (glow > 0) back.Outline(min, max, Theme.Color(Theme.Accent, glow), 6);
+            Marks.Draw(back, Marks.Of(s.Place), min + new Vector2(16, 14), 8, Theme.Color(Theme.Mix(Theme.Text, Theme.Accent, glow)), 1.4f);
+            if (named > .6f) back.Text(Fonts.Strong, min + new Vector2(32, 14), Doors[s.Place].Name, Theme.Color(Theme.Text, (named - .6f) / .4f), new(0, .5f));
             if (waiting > 0)
             {
                 var c = new Vector2(max.X - 1, min.Y + 1); back.Disc(c, 8.5f, Theme.Color(Theme.Accent));
