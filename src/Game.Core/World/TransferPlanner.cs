@@ -117,22 +117,25 @@ public static partial class TransferPlanner
         ArgumentNullException.ThrowIfNull(parent); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target); ArgumentNullException.ThrowIfNull(window);
         if (parent.Name != window.From || orbit.IsHyperbolic || parent.Parent is not { } centre) return null;
         double period = orbit.Period, first = Math.Max(window.DepartureSeconds, clock.CurrentSeconds + period / 2 + 60); var path = orbit;
-        // A moon in the way spoils a departure; the next time round it has moved on.
-        for (int lap = 0; lap < 12; lap++)
-        {
-            double around = first + lap * period; Vec3d excess = window.Excess; PlannedManeuver? node = null; bool arrived = false;
-            for (int round = 0; round < 12; round++)
+        PlannedBurn? cheapest = null;
+        foreach (double day in ArrivalDays(window, target))
+            // A moon in the way spoils a departure; the next time round it has moved on.
+            for (int lap = 0; lap < 12; lap++)
             {
-                if (Escape(parent, path, around, excess, clock) is not { } burn) break;
-                node = burn; if (Handover(parent, After(parent, path, burn, clock), clock, burn.Tick) is not { } away || away.Body != centre) { node = null; break; }
-                if (arrived) break;
-                double left = clock.ToSeconds(new(away.Tick)), arrival = Math.Max(window.ArrivalSeconds, left + 1); var now = OrbitalMechanics.ToStateVectors(away.Orbit, left);
-                if (Lambert.Solve(now.Position, Aim(target, now, left, arrival, centre, passAltitude), arrival - left, centre.GravitationalParameter, Vec3d.Cross(now.Position, now.Velocity)) is not { } wanted) { node = null; break; }
-                Vec3d error = wanted.Departure - now.Velocity; excess += error; arrived = error.Length < .5;
+                double around = first + lap * period; var aim = new Homing(window.Excess); PlannedManeuver? node = null; bool arrived = false;
+                for (int round = 0; round < 16; round++)
+                {
+                    if (Escape(parent, path, around, aim.Excess, clock) is not { } burn) break;
+                    node = burn; if (Handover(parent, After(parent, path, burn, clock), clock, burn.Tick) is not { } away || away.Body != centre) { node = null; break; }
+                    if (arrived) break;
+                    if (Missing(target, away.Orbit, clock.ToSeconds(new(away.Tick)), day, centre, passAltitude) is not { } missing) { node = null; break; }
+                    arrived = missing.Length < .5; aim.Learn(missing);
+                }
+                if (node is null || !arrived) continue;
+                if (cheapest is null || node.DeltaVPnr.Length < cheapest.DeltaV) cheapest = Burn(node, $"Leave {parent.Name} for {target.Name}", clock, day);
+                if (cheapest.DeltaV < Fair * window.EjectionDeltaV) return cheapest;
             }
-            if (node is not null && arrived) return Burn(node, $"Leave {parent.Name} for {target.Name}", clock, window.ArrivalSeconds);
-        }
-        return null;
+        return cheapest;
     }
 
     /// <summary>The cheapest point in one turn, centred on a moment, from which one push escapes with a given velocity.</summary>

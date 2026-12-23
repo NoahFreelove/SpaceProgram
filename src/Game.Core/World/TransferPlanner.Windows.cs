@@ -39,11 +39,13 @@ public static partial class TransferPlanner
         double weight = comet ? 0 : to.Atmosphere is null ? 1 : .4;
         // Standing still just outside our own reach until it comes would be cheapest, but nobody can aim a craft that barely gets away.
         double slowest = .2 * Math.Sqrt(2 * from.GravitationalParameter / parking);
+        // Whatever leaves at all still has this much at the edge of our reach. A trip that asks for less cannot be flown, however cheap it looks.
+        double least = Math.Sqrt(3 * from.GravitationalParameter / from.SoiRadius);
         (double Weighed, double Spent) Cost(double leave, double flight)
         {
             if (leave < now || flight < shortest || leave + flight > latest || Excess(from, to, leave, flight) is not { } x)
                 return (double.PositiveInfinity, double.PositiveInfinity);
-            if (comet && x.Out.Length < slowest) return (double.PositiveInfinity, double.PositiveInfinity);
+            if (x.Out.Length < (comet ? Math.Max(slowest, least) : least)) return (double.PositiveInfinity, double.PositiveInfinity);
             double go = Leaving(from, parking, x.Out, up), stop = comet ? 0 : Stopping(to, x.In.Length); return (go + weight * stop, go + stop);
         }
 
@@ -94,11 +96,14 @@ public static partial class TransferPlanner
 
     /// <summary>What it takes to leave a moon's orbit straight for a neighbour of its planet, and the best moment within a turn of the
     /// moon round the date of a window. The moon's own speed helps when it happens to be going the right way.</summary>
-    internal static (double DeltaV, double AtSeconds)? LeavingMoon(CelestialBody moon, double radius, in Vec3d excess, double around, double earliest)
+    /// <param name="up">Which way up the orbit being left is. The way out turns with the moon, so a slanted orbit is cheap to leave at some moments and dear at others.</param>
+    internal static (double DeltaV, double AtSeconds)? LeavingMoon(CelestialBody moon, double radius, Vec3d up, in Vec3d excess, double around, double earliest)
     {
         if (moon.Parent is not { } planet || moon.Orbit is not { } own) return null;
-        double least = double.PositiveInfinity, at = around; Vec3d way = excess;
-        double Cost(double t) => t >= earliest && FromMoonsPlace(moon, planet, way, t) is { } extra ? Leaving(moon, radius, extra.Length) : double.PositiveInfinity;
+        // A moon's reach ends close by, where it still holds back a good part of the speed that is counted from far away.
+        double least = double.PositiveInfinity, at = around, held = 2 * moon.GravitationalParameter / moon.SoiRadius; Vec3d way = excess;
+        double Cost(double t) => t >= earliest && FromMoonsPlace(moon, planet, way, t) is { } extra
+            ? Leaving(moon, radius, extra * Math.Sqrt(Math.Max(1e-6, 1 - held / extra.LengthSquared)), up) : double.PositiveInfinity;
         for (int i = -90; i <= 90; i++) { double t = around + own.Period * i / 180, cost = Cost(t); if (cost < least) { least = cost; at = t; } }
         for (double step = own.Period / 180; step > 30; step /= 2) foreach (double t in (double[])[at - step, at + step]) if (Cost(t) is var c && c < least) { least = c; at = t; }
         return double.IsFinite(least) ? (least, at) : null;
@@ -123,24 +128,78 @@ public static partial class TransferPlanner
     {
         ArgumentNullException.ThrowIfNull(moon); ArgumentNullException.ThrowIfNull(clock); ArgumentNullException.ThrowIfNull(target); ArgumentNullException.ThrowIfNull(window);
         if (moon.Parent is not { Parent: { } centre } planet || planet.Name != window.From || orbit.IsHyperbolic) return null;
-        double earliest = clock.CurrentSeconds + orbit.Period / 2 + 60; var path = orbit; if (LeavingMoon(moon, orbit.SemiMajorAxis, window.Excess, Math.Max(window.DepartureSeconds, earliest), earliest) is not { } best) return null;
-        double turn = moon.Orbit!.Value.Period;
-        for (int lap = 0; lap < 6; lap++)
-        {
-            Vec3d excess = window.Excess; PlannedManeuver? node = null; bool arrived = false; double around = best.AtSeconds + lap * turn;
-            for (int round = 0; round < 16; round++)
+        double earliest = clock.CurrentSeconds + orbit.Period / 2 + 60; var path = orbit; if (LeavingMoon(moon, orbit.SemiMajorAxis, Normal(orbit, clock.CurrentSeconds), window.Excess, Math.Max(window.DepartureSeconds, earliest), earliest) is not { } best) return null;
+        double turn = moon.Orbit!.Value.Period; Vec3d up = Normal(orbit, clock.CurrentSeconds); PlannedBurn? cheapest = null;
+        // The window counts from the planet's own place, but it takes a while to get out of its reach, so an earlier start can suit it better.
+        int early = (int)(planet.SoiRadius / window.Excess.Length / turn); int[] laps = [.. new[] { 0, -early, -early / 2, 1, 2, 3, 4, 5 }.Distinct()];
+        foreach (double day in ArrivalDays(window, target))
+            foreach (int lap in laps)
             {
-                if (FromMoonsPlace(moon, planet, excess, around) is not { } extra || Escape(moon, path, around, extra, clock) is not { } burn) break;
-                node = burn; if (Handover(moon, After(moon, path, burn, clock), clock, burn.Tick) is not { } first || first.Body != planet
-                    || Handover(planet, first.Orbit, clock, first.Tick) is not { } away || away.Body != centre) { node = null; break; }
-                if (arrived) break;
-                double left = clock.ToSeconds(new(away.Tick)), arrival = Math.Max(window.ArrivalSeconds, left + 1); var now = OrbitalMechanics.ToStateVectors(away.Orbit, left);
-                if (Lambert.Solve(now.Position, Aim(target, now, left, arrival, centre, passAltitude), arrival - left, centre.GravitationalParameter, Vec3d.Cross(now.Position, now.Velocity)) is not { } wanted) { node = null; break; }
-                Vec3d error = wanted.Departure - now.Velocity; excess += error * .9; arrived = error.Length < 1;
+                double around = best.AtSeconds + lap * turn; Vec3d way = window.Excess; if (around < earliest) continue;
+                // The way out that is found can be another than the one the moment was chosen for. Then another moment suits it better.
+                for (int again = 0; again < 3 && Start(around, way, day) is { } found; again++)
+                {
+                    if (cheapest is null || found.Burn.DeltaV < cheapest.DeltaV) cheapest = found.Burn;
+                    if (cheapest.DeltaV < Fair * best.DeltaV) return cheapest;
+                    if (LeavingMoon(moon, path.SemiMajorAxis, up, found.Excess, around, earliest) is not { } better) break;
+                    around = better.AtSeconds; way = found.Excess;
+                }
             }
-            if (node is not null && arrived) return Burn(node, $"Leave {moon.Name} for {target.Name}", clock, window.ArrivalSeconds);
+        return cheapest is { } burn && burn.DeltaV < Dear * best.DeltaV ? cheapest : null;
+
+        (PlannedBurn Burn, Vec3d Excess)? Start(double around, Vec3d way, double day)
+        {
+            var aim = new Homing(way); bool arrived = false;
+            for (int round = 0; round < 24; round++)
+            {
+                if (FromMoonsPlace(moon, planet, aim.Excess, around) is not { } extra || Escape(moon, path, around, extra, clock) is not { } burn
+                    || Handover(moon, After(moon, path, burn, clock), clock, burn.Tick) is not { } first || first.Body != planet
+                    || Handover(planet, first.Orbit, clock, first.Tick) is not { } away || away.Body != centre) return null;
+                if (arrived) return (Burn(burn, $"Leave {moon.Name} for {target.Name}", clock, day), aim.Excess);
+                if (Missing(target, away.Orbit, clock.ToSeconds(new(away.Tick)), day, centre, passAltitude) is not { } missing) return null;
+                arrived = missing.Length < 1; aim.Learn(missing);
+            }
+            return null;
         }
-        return null;
+    }
+
+    // ---- finding the start that leads there ------------------------------
+
+    /// <summary>A burn up to so many times what was offered is taken without looking for a better one, and one dearer than the second is no answer to the offer.</summary>
+    private const double Fair = 1.1, Dear = 1.5;
+
+    /// <summary>The days of arrival to try, the one that was offered first. Half way round the sun from a world a little change of place asks for quite another path, and
+    /// leaving the reach of a big planet takes a craft far from where the planet is: then nothing, or nothing cheap, leads there on the day itself. What comes by once will not wait.</summary>
+    private static IEnumerable<double> ArrivalDays(TransferWindow window, CelestialBody target)
+    {
+        yield return window.ArrivalSeconds; if (Passage.IsPassing(target)) yield break;
+        for (int i = 1; i <= 8; i++) { double shift = .02 * i * (window.ArrivalSeconds - window.DepartureSeconds); yield return window.ArrivalSeconds + shift; yield return window.ArrivalSeconds - shift; }
+    }
+
+    /// <summary>What a path that has left its planet still lacks to be at the target on a day.</summary>
+    private static Vec3d? Missing(CelestialBody target, in OrbitalElements away, double left, double arrival, CelestialBody centre, double? passAltitude)
+    {
+        var now = OrbitalMechanics.ToStateVectors(away, left); double day = Math.Max(arrival, left + 1);
+        return Lambert.Solve(now.Position, Aim(target, now, left, day, centre, passAltitude), day - left, centre.GravitationalParameter, Vec3d.Cross(now.Position, now.Velocity)) is { } path ? path.Departure - now.Velocity : null;
+    }
+
+    /// <summary>Tries one start after another. A big planet bends the way out so much that adding what is missing at the end can make it worse, so
+    /// every try teaches this what the last change really did (Broyden's method).</summary>
+    private sealed class Homing(Vec3d excess)
+    {
+        // How the start has to change for each part of what is missing, by columns.
+        private Vec3d _x = Vec3d.UnitX, _y = Vec3d.UnitY, _z = Vec3d.UnitZ, _step, _missed; private bool _tried;
+        public Vec3d Excess { get; private set; } = excess;
+        private Vec3d Change(in Vec3d missing) => _x * missing.X + _y * missing.Y + _z * missing.Z;
+        public void Learn(in Vec3d missing)
+        {
+            if (_tried)
+            {
+                Vec3d did = Change(_missed - missing); double scale = Vec3d.Dot(_step, did);
+                if (Math.Abs(scale) > 1e-9 * _step.LengthSquared) { Vec3d off = (_step - did) / scale; _x += off * Vec3d.Dot(_step, _x); _y += off * Vec3d.Dot(_step, _y); _z += off * Vec3d.Dot(_step, _z); }
+            }
+            _tried = true; _missed = missing; _step = Change(missing); double most = .3 * Excess.Length; if (_step.Length > most) _step *= most / _step.Length; Excess += _step;
+        }
     }
 
     // ---- a departure gone wrong -----------------------------------------
