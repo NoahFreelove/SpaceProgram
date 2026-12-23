@@ -7,7 +7,8 @@ uniform ivec3 uFirstCell;
 
 const float STEEP = 1.5;   // slope that fills the colour range; mirrored in ground.glsl
 
-vec3 cell(ivec2 p, int period, int salt) { return hash3(ivec3((p % period + period) % period, salt)); }
+// Cells reach a few places below zero, where % is undefined.
+vec3 cell(ivec2 p, int period, int salt) { return hash3(ivec3((p + period * 8) % period, salt)); }
 vec2 way(vec3 h) { float a = h.x * 2.0 * PI; return vec2(cos(a), sin(a)); }
 // All of these repeat after one unit and hold `period` cells in it.
 float noise(vec2 p, int period, int salt) {

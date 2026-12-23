@@ -305,6 +305,14 @@ public sealed class WorldRenderingTests
         Assert.DoesNotMatch(@"(noise|warp|plates|stones)\((p|q)[^,()]*, \d*\.\d", drawn);
     }
 
+    /// <summary>% of a negative number is undefined in GLSL. On NVIDIA it cut Rime's ground along straight lines, wherever a pattern started over.</summary>
+    [Theory, InlineData("patterns.comp"), InlineData("noise.comp")]
+    public void PatternsThatRepeatNeverTakeTheRestOfANegativeNumber(string shader)
+    {
+        string source = Regex.Replace(ShaderProgram.Load(shader), "//.*", ""); var rests = Regex.Matches(source, @"(\([^()]*\)|\w+) % \w+"); Assert.NotEmpty(rests);
+        Assert.All(rests, m => Assert.Matches(@"^\(\w+ \+ period( \* \d+)?\) % period$", m.Value));
+    }
+
     [Fact]
     public void GroundPatternsRunOnFromTileToTile()
     {
