@@ -25,7 +25,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
     {
         double time = TimeAt(session, alpha); var renderer = services.Renderer;
         _events.Watch(session); camera.Shake = map ? Vec3d.Zero : _events.Shake(session, camera.Position) * services.Settings.CameraShake;
-        renderer.BeginFrame(SceneSuns.View(camera.State, session.System, time, AppearanceOf, map ? 1.6f : 12) with { Clearing = map ? default : ClearingOf(session, alpha) });
+        renderer.BeginFrame(SceneSuns.View(camera.State, session.System, time, AppearanceOf, map ? 1.6f : 12) with { Clearing = map ? default : ClearingOf(session, alpha), Sky = Skies.Of(services.Content, session.World) });
         foreach (var body in session.System.Bodies) if (!body.IsBarycentre && !WorldEventVisuals.IsDark(body)) DrawBody(session, body, time);
         _events.Passing = Passing; _events.Draw(session, camera, map, alpha);
         if (!map) _visuals.Draw(session, camera, alpha);

@@ -8,6 +8,7 @@ using Engine.Sim;
 using Game.Client.Flight;
 using Game.Client.Screens;
 using Game.Core.Flight;
+using Game.Core.World;
 using Game.Rendering;
 
 namespace Game.Client.Capture;
@@ -45,9 +46,34 @@ internal static partial class CaptureScenes
         public void Dispose() { }
     }
 
+    /// <summary>The night sky of a system without its worlds, or of any place in any galaxy, and how it looks when one is pulled out of it.</summary>
+    private sealed class SkyScreen(GameServices services, string system, double yaw, double pitch, double field, double pulled, SkyPlace? place, bool facing) : IScreen
+    {
+        private NightSky? _sky;
+        public void Render(double alpha)
+        {
+            var content = services.Content; _sky ??= place is null ? Skies.Of(content, content.Get<WorldDefinition>("systems", system)) : Skies.Make(content, content.Get<Galaxy>("galaxies", place.Galaxy).At(place), false, []);
+            var turned = QuatD.FromAxisAngle(Vec3d.UnitY, yaw * Math.PI / 180) * QuatD.FromAxisAngle(Vec3d.UnitX, pitch * Math.PI / 180);
+            if (facing)
+            {
+                // Yaw and pitch are counted from the direction of the galaxy's middle, with its pole up.
+                var galaxy = content.Get<Galaxy>("galaxies", place?.Galaxy ?? content.Get<WorldDefinition>("systems", system).Place?.Galaxy ?? Galaxy.Home); Vec3d back = (_sky!.Place - galaxy.Middle).Normalized(), right = Vec3d.Cross(galaxy.Axis, back).Normalized();
+                turned = Look(back, Vec3d.Zero, 50).WorldOrientation * turned; Vec3d r = turned.Rotate(Vec3d.UnitX); _ = r; var up = Vec3d.Cross(back, right); double roll = Math.Atan2(-Vec3d.Dot(up, turned.Rotate(Vec3d.UnitX)), Vec3d.Dot(up, turned.Rotate(Vec3d.UnitY))); turned *= QuatD.FromAxisAngle(Vec3d.UnitZ, roll);
+            }
+            Vec3d eye = turned.Rotate(Vec3d.UnitZ); services.Renderer.BeginFrame(new SceneView(new CameraState(eye * 1e12, turned, field * Math.PI / 180, .05), new Vec3d(0, 1e15, 0), 0, 0) { Sky = _sky, Pulled = eye * pulled }); services.Renderer.EndFrame();
+        }
+        public void Dispose() { }
+    }
+
     [CaptureGroup]
     private static IEnumerable<CaptureScene> SunScenes()
     {
+        // SPACE_SKY = system, yaw, pitch, field of view, light years pulled out, and for another place: galaxy, radius, angle, height. Yaw and pitch from the middle of the galaxy.
+        yield return new("sky", s =>
+        {
+            var w = (Environment.GetEnvironmentVariable("SPACE_SKY") ?? "kitchen,0,0,80,0").Split(','); double N(int i) => double.Parse(w[i], CultureInfo.InvariantCulture);
+            return new SkyScreen(s, w[0], N(1), N(2), N(3), N(4), w.Length > 5 ? new(w[5], N(6), N(7), N(8)) : null, true);
+        }, null, 6);
         // SPACE_STAR = body, distance in radii, field of view, and for another kind: temperature, spots, grain, prominences, corona.
         yield return new("star", s =>
         {

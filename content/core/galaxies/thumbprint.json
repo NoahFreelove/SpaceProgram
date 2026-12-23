@@ -1,0 +1,11 @@
+{
+  "id": "thumbprint",
+  "name": "The Thumbprint",
+  "description": "An old round galaxy with no arms, no dust and nothing planned. Astronomers cleaned their lenses twice before they believed in it.",
+  "kind": "elliptical",
+  "radius": 30000,
+  "position": [-420000, 160000, -260000],
+  "pole": [0.3, 0.8, 0.52],
+  "flatness": 0.62,
+  "old": [1.0, 0.78, 0.55]
+}
