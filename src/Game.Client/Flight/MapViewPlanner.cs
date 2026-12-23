@@ -147,7 +147,7 @@ internal sealed partial class MapView
         bx = x + w - 26; Shift("+##t", pace); y += 34;
         canvas.Rule(new(x, y), w, Theme.Color(Theme.Line)); y += 7;
 
-        double total = dv.Length, available = session.Telemetry.TotalDeltaV, burn = StageAnalysis.BurnSeconds(session.Stages, total);
+        double total = dv.Length; var (available, burn) = session.PlannedBurn(_node);
         y = Kit.Row(canvas, new(x, y), w, "Total", $"{Format.DeltaV(total)} of {Format.DeltaV(available)}", total > available ? Theme.Danger : null);
         var after = _plan?.Legs.FirstOrDefault(l => l.AfterNode == _node); string orbit = "—";
         if (after?.Leg.Elements is { } o)

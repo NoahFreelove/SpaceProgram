@@ -93,7 +93,7 @@ public sealed class HangarDeskTests : IDisposable
     public void FiguresAgreeWithTheEditorAndChangeWithThePlace()
     {
         var editor = new CraftEditor(Parts, Rocket); var craft = editor.Compiled.Assembly!;
-        Ground terra = new("Terra", editor.SurfaceGravity, true), luna = new("Luna", 1.62, false);
+        Ground terra = new("Terra", editor.SurfaceGravity, 1), luna = new("Luna", 1.62, 0);
         var pad = CraftFigures.Of(craft, terra, false); Assert.Equal(editor.Stats!.LaunchTwr, pad.LaunchTwr, 9);
         Assert.Equal(editor.Stats.DeltaVSeaLevel, pad.DeltaV, 6);
         var high = CraftFigures.Of(craft, terra, true); Assert.Equal(editor.Stats.DeltaVVacuum, high.DeltaV, 6); Assert.Equal(pad.LaunchTwr, high.LaunchTwr);
@@ -102,11 +102,26 @@ public sealed class HangarDeskTests : IDisposable
         Assert.Equal(pad.LaunchTwr, pad.Stages.First(s => s.DeltaV > 0).Twr);
     }
 
+    /// <summary>What the hangar says about standing on another world is what the engines give there in flight. Rust has a fourteenth of Terra's air.</summary>
+    [Fact]
+    public void ThrustIsReckonedInTheAirOfTheWorldItStandsOn()
+    {
+        var design = new CraftDesign("ascender", "Ascender", [new("pod", "command-S"), new("tank", "tank-S", "pod"), new("engine", "vacuum-S", "tank")]);
+        var loadout = new PartCatalog(TestWorld.Content).Build(design); var system = TestWorld.World.Build(); var craft = loadout.Assembly;
+        loadout.AdvanceStage(loadout.RemainingStages[0]);
+        foreach (var ground in Ground.Of(system, "Terra"))
+        {
+            var body = system[ground.Name]; double air = Game.Core.World.BodyInfo.SurfacePressureAtm(body), weight = loadout.MassKg * ground.Gravity;
+            Assert.Equal(loadout.ThrustAt(1, air) / weight, CraftFigures.Of(craft, ground, vacuum: false).LaunchTwr, 6);
+            Assert.Equal(loadout.PlanStages(air)[0].DeltaVSeaLevel, CraftFigures.Of(craft, ground, vacuum: false).DeltaV, 6);
+        }
+    }
+
     [Fact]
     public void FiguresStayWithTheirStageWhenAnotherIsEmpty()
     {
         var editor = new CraftEditor(Parts, Rocket); Assert.True(editor.SetStages([[], ["engine"], ["split"], ["chute"]]).Ok);
-        var figures = CraftFigures.Of(editor.Compiled.Assembly!, new("Terra", 9.80665, true), true);
+        var figures = CraftFigures.Of(editor.Compiled.Assembly!, new("Terra", 9.80665, 1), true);
         Assert.Equal(1, figures.Stages.Single(s => s.DeltaV > 100).Index);
     }
 
@@ -139,6 +154,24 @@ public sealed class HangarDeskTests : IDisposable
         Assert.True(new StageDrop(0, true).Apply(editor, 2)!.Ok); Assert.Equal(["engine", "split", "chute"], editor.Stages.Select(s => s.Single()));
         Assert.True(new StageDrop(1, false).Apply(editor, "chute").Ok);
         Assert.Equal(["split", "chute"], editor.Stages[1].Order(StringComparer.Ordinal).Reverse());
+    }
+
+    /// <summary>The line of thrust drawn in the hall has to be that of the engines that burn on the pad, and one in no stage burns from the start.</summary>
+    [Fact]
+    public void TheLineOfThrustIsThatOfTheEnginesThatBurnAtLiftOff()
+    {
+        foreach (var design in PartCatalog.StockCrafts(TestWorld.Content))
+        {
+            var staged = new CraftEditor(Parts, design).Stages; var engines = design.Parts.Where(p => Parts.Find(p.Part) is { HasEngine: true }).Select(p => p.Id).ToArray();
+            foreach (string? loose in engines.Prepend(null))
+            {
+                var made = DesignCompiler.Compile(design with { Stages = staged.Select(s => (IReadOnlyList<string>)s.Where(p => p != loose).ToArray()).Where(s => s.Count > 0).ToArray() }, Parts); if (!made.CanFly) continue;
+                var craft = new CraftLoadout(made.Blueprint!); while (craft.HasNextStage && craft.RemainingStages[0].ArmEngineGroupIds.Count == 0) craft.AdvanceStage(craft.RemainingStages[0]); if (craft.HasNextStage) craft.AdvanceStage(craft.RemainingStages[0]);
+                var live = craft.ActiveEngines.ToArray(); if (live.Length == 0) continue; double all = 0; Vec3d at = Vec3d.Zero;
+                foreach (var e in live) { double thrust = craft.Assembly.DefinitionAt(e.Index).ThrustNewtons; all += thrust; at += craft.Assembly.Poses[e.Index].Position * thrust; }
+                Assert.True((CraftFigures.LiftOff(made)!.Value.At - at / all).Length < 1e-6, $"{design.Name} without {loose ?? "nothing"} in a stage");
+            }
+        }
     }
 
     [Fact]
@@ -205,6 +238,19 @@ public sealed class HangarDeskTests : IDisposable
         var own = library.Own(); Assert.Equal(3, own.Count); Assert.Null(own[0].Problem); Assert.All(own.Skip(1), e => Assert.NotNull(e.Problem));
         var stock = library.Stock(); Assert.NotEmpty(stock); Assert.All(stock, e => Assert.True(e.Stock)); library.Delete(stock[0]);
         Assert.Equal(stock.Count, library.Stock().Count);
+    }
+
+    /// <summary>One bad file must not keep the player from the others, whatever is missing from it.</summary>
+    [Theory]
+    [InlineData("{\"name\":\"X\",\"parts\":[{\"part\":\"command-S\"}]}")]
+    [InlineData("{\"name\":\"X\",\"parts\":[{\"id\":\"a\"}]}")]
+    [InlineData("{\"name\":\"X\",\"parts\":[null]}")]
+    [InlineData("{\"name\":\"X\",\"parts\":[{\"id\":\"a\",\"part\":\"command-S\"}],\"stages\":[null]}")]
+    [InlineData("{\"name\":\"X\",\"parts\":[{\"id\":\"a\",\"part\":\"command-S\"}],\"stages\":[[null]]}")]
+    public void ACraftFileWithAHoleInItIsShownAsDamaged(string text)
+    {
+        var library = Library; library.Save(Rocket); File.WriteAllText(Path.Combine(_folder, "x.json"), text); File.WriteAllText(Path.Combine(_folder, ".sandbox.json"), $"{{\"design\":{text}}}");
+        var own = library.Own(); Assert.Equal(2, own.Count); Assert.Null(own[0].Problem); Assert.NotNull(own[1].Problem); Assert.Null(own[1].Design); Assert.Null(library.LoadDraft("sandbox"));
     }
 
     [Fact]

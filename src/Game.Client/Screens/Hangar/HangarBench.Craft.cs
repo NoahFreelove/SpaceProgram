@@ -14,7 +14,7 @@ internal sealed partial class HangarBench
     private readonly Dictionary<string, (double Age, Vec3d From)> _settling = new(StringComparer.Ordinal);
     private (Vec3d Position, QuatD Orientation)? _floating;
     private double _lift;
-    private (Placement Where, CraftDesign Design, (CraftStats Stats, AscentStability? Ascent)? Numbers)? _preview;
+    private (Placement Where, CraftDesign Design, (CraftAssembly Craft, CraftStats Stats, AscentStability? Ascent)? Numbers)? _preview;
 
     /// <summary>Every installed part, symmetry copies included.</summary>
     internal IReadOnlyList<PlacedPart> Placed { get; private set; } = [];
@@ -109,10 +109,12 @@ internal sealed partial class HangarBench
 
     /// <summary>What the numbers would become if the held parts were put down here; null when there is nothing to foresee.</summary>
     internal CraftStats? Foreseen => Preview?.Stats;
+    /// <summary>The craft those numbers belong to.</summary>
+    internal CraftAssembly? ForeseenCraft => Preview?.Craft;
     /// <summary>The same for how it would fly.</summary>
     internal AscentStability? ForeseenAscent => Preview?.Ascent;
 
-    private (CraftStats Stats, AscentStability? Ascent)? Preview
+    private (CraftAssembly Craft, CraftStats Stats, AscentStability? Ascent)? Preview
     {
         get
         {
@@ -122,7 +124,7 @@ internal sealed partial class HangarBench
             if (_preview is not { } known || known.Where != where || !ReferenceEquals(known.Design, Editor.Design))
                 _preview = known = (where, Editor.Design, Editor.Preview(Held, Snap.Where!) is { } design
                     && DesignCompiler.Compile(design, _parts, Editor.SurfaceGravity).Assembly is { } craft
-                        ? (CraftEditor.Measure(craft, Editor.SurfaceGravity), AscentStability.Of(craft, Editor.SurfaceGravity)) : null);
+                        ? (craft, CraftEditor.Measure(craft, Editor.SurfaceGravity), AscentStability.Of(craft, Editor.SurfaceGravity)) : null);
             return known.Numbers;
         }
     }

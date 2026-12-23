@@ -242,10 +242,10 @@ public static class TripPlanner
         if (orbit.Eccentricity > TooLong) return trip with { Step = TripStep.Settle, Burn = TransferPlanner.Capture(here, orbit, start.Clock) };
         if (trip.Arrival == TripArrival.Pass)
             return InItsWay(start, trip, home, by => TransferPlanner.Calendar(here.Parent!, gate, now, 4, null, null, by, progress, cancel),
-                w => TransferPlanner.LeavingMoon(here, orbit.SemiMajorAxis, w.Excess, w.DepartureSeconds, now)?.DeltaV ?? double.NaN);
+                w => TransferPlanner.LeavingMoon(here, orbit.SemiMajorAxis, MapNormal(orbit, now), w.Excess, w.DepartureSeconds, now)?.DeltaV ?? double.NaN);
         var calendar = TransferPlanner.Calendar(here.Parent!, gate, now, 4, null, null, null, progress, cancel); var options = new List<TripOption>();
         foreach (var o in Options(calendar, gate, target, home, 0))
-            if (TransferPlanner.LeavingMoon(here, orbit.SemiMajorAxis, o.Window!.Excess, o.DepartureSeconds, now) is { } leave) options.Add(o with { LeaveDeltaV = leave.DeltaV });
+            if (TransferPlanner.LeavingMoon(here, orbit.SemiMajorAxis, MapNormal(orbit, now), o.Window!.Excess, o.DepartureSeconds, now) is { } leave) options.Add(o with { LeaveDeltaV = leave.DeltaV });
         return trip with { Step = TripStep.Leave, Options = options, Problem = options.Count > 0 ? null : $"No way to {target.Name} was found in the time ahead." };
     }
 

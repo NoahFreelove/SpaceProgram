@@ -108,4 +108,31 @@ public sealed class MeetingPlannerTests(ITestOutputHelper output)
         Assert.InRange(leaning.NextSeconds!.Value / day, 1 / 6.0 - .01, 1 / 6.0 + .01);
         Assert.True(Math.Abs(leaning.Meeting!.Heading!.Value - 60) < 1 || Math.Abs(leaning.Meeting.Heading.Value - 120) < 1, $"{leaning.Meeting.Heading}");
     }
+
+    /// <summary>The ground of a turning world throws a craft on its way east. Going west it has to be overcome first, and over the poles it neither helps nor hinders.</summary>
+    [Fact]
+    public void AnAscentAgainstTheTurnOfTheWorldCostsMore()
+    {
+        double turn = 2 * Math.PI * Terra.Radius / Terra.Rotation!.Value.SiderealPeriodSeconds; Assert.True(turn > 100);
+        double Up(double tilt) => TripPlanner.Plan(Start(Round(100e3, 0), Round(100e3, 0, tilt)) with { Orbit = null, Site = new(Terra.Radius, 0, 0) }, "Store").AscentDeltaV;
+        Assert.Equal(turn, Up(Math.PI / 2) - Up(0), .05 * turn); Assert.Equal(2 * turn, Up(Math.PI - .001) - Up(0), .05 * turn);
+    }
+
+    [Fact]
+    public void OnlyABurnFromAnOrbitRoundThePlanetItselfIsToldAsAnAngle()
+    {
+        string Tip(string from) { var here = System[from]; double r = TransferEstimates.LowOrbitRadius(here); var start = new TripStart(System, new SimClock(.02, 0), here, new(r, 0, 0, 0, 0, 0, 0, here.GravitationalParameter), Terra);
+            return Game.Client.Flight.MapView.WindowWords(TripPlanner.Plan(start, "Rust").Options[0].Window!, from); }
+        Assert.Contains("round from the way Terra travels", Tip("Terra")); Assert.DoesNotContain("travels", Tip("Luna"));
+    }
+
+    /// <summary>One went east from the equator and the other west: any place is as good as any other to turn round.</summary>
+    [Theory, InlineData(Math.PI), InlineData(Math.PI - 1e-12), InlineData(Math.PI - 1e-4)]
+    public void OrbitsThatGoExactlyTheOtherWayStillHaveABurn(double tilt)
+    {
+        var own = Round(100e3, .3); var start = Start(own, Round(150e3, 2, tilt)); var plan = TripPlanner.Plan(start, "Store");
+        Assert.Equal(TripStep.Tilt, plan.Step); var burn = Assert.IsType<PlannedBurn>(plan.Burn); double at = start.Clock.ToSeconds(new(burn.Node.Tick)); var s = OrbitalMechanics.ToStateVectors(own, at);
+        Vec3d after = s.Velocity + ManeuverFrame.ToInertial(burn.Node.DeltaVPnr, s), plane = Vec3d.Cross(s.Position, after).Normalized(); var other = OrbitalMechanics.ToStateVectors(start.Other!.Orbit!.Value, 0);
+        Assert.InRange(Math.Acos(Math.Clamp(Vec3d.Dot(plane, Vec3d.Cross(other.Position, other.Velocity).Normalized()), -1, 1)), 0, .002);
+    }
 }

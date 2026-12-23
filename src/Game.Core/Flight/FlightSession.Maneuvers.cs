@@ -46,6 +46,13 @@ public sealed partial class FlightSession
         }
     }
 
+    /// <summary>What there is for one burn of the plan once those before it are done, and how long it takes then.</summary>
+    public (double AvailableDeltaV, double Seconds) PlannedBurn(int index)
+    {
+        double before = Plan.Nodes.Take(index).Sum(n => n.Burn?.Remaining.Length ?? n.DeltaVPnr.Length), until = StageAnalysis.BurnSeconds(Stages, before + Plan.Nodes[index].DeltaVPnr.Length);
+        return (Math.Max(0, Telemetry.TotalDeltaV - before), double.IsFinite(until) ? until - StageAnalysis.BurnSeconds(Stages, before) : until);
+    }
+
     // ---- burn accounting ------------------------------------------------
 
     private readonly record struct Motion(string Body, OrbitalState State, double Time);

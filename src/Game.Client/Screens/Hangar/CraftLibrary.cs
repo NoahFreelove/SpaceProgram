@@ -75,12 +75,15 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
         try
         {
             string path = DraftPath(slot); if (!File.Exists(path)) return null;
-            return JsonSerializer.Deserialize<CraftWork>(File.ReadAllText(path),
-                GameJson.Options) is { Design: { Parts: not null, Name: not null } } work ? work : null;
+            return JsonSerializer.Deserialize<CraftWork>(File.ReadAllText(path), GameJson.Options) is { } work && IsWhole(work.Design) ? work : null;
         }
         catch (JsonException) { SafeFile.SetAside(DraftPath(slot), "unreadable"); return null; }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { return null; }
     }
+
+    /// <summary>The JSON reader leaves null wherever something was left out.</summary>
+    private static bool IsWhole(CraftDesign? design) => design is { Name: not null, Parts: not null } && design.Parts.All(p => p is { Id: not null, Part: not null })
+        && (design.Stages?.All(s => s is not null && s.All(id => id is not null)) ?? true);
 
     private string PathOf(string file) => Path.Combine(directory, file + ".json");
     private static CraftEntry Read(string path)
@@ -89,7 +92,8 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
         try
         {
             var design = JsonSerializer.Deserialize<CraftDesign>(File.ReadAllText(path), GameJson.Options);
-            return design?.Parts is null || design.Name is null ? new(file, null, file, written, "Not a craft file") : new(design.Name, design, file, written);
+            return design?.Parts is null || design.Name is null ? new(file, null, file, written, "Not a craft file")
+                : IsWhole(design) ? new(design.Name, design, file, written) : new(file, null, file, written, "This file is damaged");
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {

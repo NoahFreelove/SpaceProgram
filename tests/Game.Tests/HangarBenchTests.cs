@@ -29,6 +29,10 @@ internal sealed class HangarHand
     internal HangarHand Click(bool shift = false) => Press(shift).Release();
     internal HangarHand RightClick() { _pointer = _pointer with { Right = true }; Wait(); _pointer = _pointer with { Right = false }; Wait(); return this; }
 
+    /// <summary>What a pad does: it means one part or one place, wherever that is on the screen and whatever is in front of it.</summary>
+    internal HangarHand Mean(string node) { Bench.Lens.TryProject(Part(node).Middle, out var at); _pointer = new(at, On: node); Wait(); return this; }
+    internal HangarHand Mean(SnapPort joint) { Bench.Lens.TryProject(joint.Position, out var at); _pointer = new(at, Joint: joint); Wait(); return this; }
+
     /// <summary>Picks a card and clicks the free end the part should join.</summary>
     internal HangarHand Stack(string part, string? onto = null, DesignSocket at = DesignSocket.Bottom)
     {
@@ -57,6 +61,61 @@ public class HangarBenchTests
         Assert.Equal((DesignSocket.Side, 4, .55), (hand.Node("fin-S").At, hand.Node("fin-S").Symmetry, hand.Node("fin-S").Height));
         Assert.Equal(5, hand.Cues.Count(c => c == HangarCue.Place)); Assert.DoesNotContain(HangarCue.Reject, hand.Cues); Assert.Empty(hand.Said);
         new Game.Core.Vehicles.PartCatalog(TestWorld.Content).Build(editor.Design);
+    }
+
+    /// <summary>The craft used to vanish from the hall with the first part too many, and nothing was left to take off again.</summary>
+    [Fact]
+    public void AStackThatWouldMakeTooManyPartsIsRefusedAndTheCraftStays()
+    {
+        var hand = Rocket(); var bench = hand.Bench; var editor = bench.Editor; string core = "tank-S-long";
+        Assert.True(editor.Add("radial-S", new(core, DesignSocket.Side, 0, 1, 8)).Ok); string held = editor.Design.Parts[^1].Id; Assert.True(editor.Add("tank-S", new(held, DesignSocket.Side)).Ok); string last = editor.Design.Parts[^1].Id;
+        for (int i = 0; i < 22; i++) { Assert.True(editor.Add("tank-S", new(last, DesignSocket.Bottom)).Ok); last = editor.Design.Parts[^1].Id; }
+        // 3 in the middle and 8 times 24 around them make 195. Eight more are too many, one more is not.
+        bench.Edit(e => new(true)); Assert.Equal(195, bench.Placed.Count); var before = editor.Design;
+        Assert.Contains("200", editor.Check(editor.Take("tank-S")!, new(last, DesignSocket.Bottom))); Assert.False(editor.Add("tank-S", new(last, DesignSocket.Bottom)).Ok); Assert.False(editor.SetSymmetry(editor.Add("fin-S", new(core, DesignSocket.Side)).Id!, 8).Ok); editor.Undo();
+        bench.Take("tank-S"); hand.Release(); hand.Mean(bench.Ports.First(p => p.Node == last)); Assert.False(bench.Snap.Fits); hand.Click(); Assert.Contains(hand.Said, t => t.Contains("200", StringComparison.Ordinal)); bench.Cancel();
+        Assert.Same(before, editor.Design); Assert.Equal(195, bench.Placed.Count); Assert.True(editor.Add("chute-S", new("command-S", DesignSocket.Top)).Ok);
+    }
+
+    /// <summary>With a pad a part comes off its shelf without a button being held, so letting go of the button that attaches it is not the end of a drag.</summary>
+    [Fact]
+    public void AttachingOneAndKeepingOneWithAPadAttachesOne()
+    {
+        var hand = new HangarHand().Stack("command-S").Stack("tank-S-long", "command-S"); var bench = hand.Bench; hand.Wait(5);
+        bench.Take("tank-S"); hand.Mean(bench.Ports.Single(p => p.Node == "tank-S-long" && p.Socket == DesignSocket.Bottom)); hand.Click(shift: true);
+        Assert.Equal(["command-S", "tank-S-long", "tank-S"], bench.Editor.Design.Parts.Select(p => p.Part)); Assert.Equal("tank-S", bench.Held?.First.Part);
+    }
+
+    /// <summary>Walking from part to part and from joint to joint: what is meant is what is taken, and where it is put is where it was led.</summary>
+    [Fact]
+    public void APadTakesWhatItMeansAndPutsItWhereItWalkedTo()
+    {
+        var stock = Game.Core.Vehicles.PartCatalog.StockCrafts(TestWorld.Content); string[] shelf = CraftDesignTests.Catalog.Parts.Select(p => p.Id).ToArray(); int taken = 0, put = 0, away = 0;
+        for (int run = 0; run < 24; run++)
+        {
+            var random = new Random(run); var first = stock[run % stock.Count]; var hand = new HangarHand(first); var bench = hand.Bench; T Any<T>(IReadOnlyList<T> of) => of[random.Next(of.Count)];
+            for (int step = 0; step < 30; step++)
+            {
+                string what = $"{first.Name}, run {run}, step {step}"; var before = bench.Editor.Design;
+                if (bench.Held is null)
+                {
+                    if (before.Parts.Count == 0 || random.Next(3) == 0) { bench.Take(Any(shelf)); hand.Release(); Assert.NotNull(bench.Held); continue; }
+                    string node = Any(before.Parts).Id; Assert.True(bench.Placed.Any(p => p.Node == node), $"{what}: {node} is not in the hall"); hand.Mean(node); Assert.True(bench.Hovered == node, what); if (random.Next(6) == 0) { bench.Discard(); Assert.Null(bench.Editor.Design.Find(node)); away++; continue; }
+                    bool copy = random.Next(3) == 0 && before.Parts.Count < 60; hand.Click(copy); Assert.True(bench.Held is not null, what); taken++;
+                    if (copy) Assert.Same(before, bench.Editor.Design); else { Assert.Equal(node, bench.Held!.First.Id); Assert.Null(bench.Editor.Design.Find(node)); }
+                    continue;
+                }
+                if (random.Next(8) == 0) { var old = bench.Held.Before; bench.Cancel(); if (old is not null) Assert.Same(old, bench.Editor.Design); continue; }
+                if (before.Parts.Count == 0) { hand.To(new Vector2(800, 450)); bool fits = bench.Snap.Fits; hand.Click(); Assert.Equal(fits, bench.Held is null); if (!fits) { Assert.NotNull(bench.Snap.Refusal); bench.Cancel(); } continue; }
+                var free = bench.Ports.Where(p => p.Refusal is null).ToArray(); if (free.Length == 0) { bench.Cancel(); continue; }
+                var joint = Any(free); int parts = before.Parts.Count + bench.Held.Parts.Count; hand.Mean(joint); what += $", {bench.Held.First.Part} on {joint.Node} {joint.Socket}";
+                Assert.True(bench.Snap.Fits && (bench.Snap.Where!.Parent, bench.Snap.Where.At) == (joint.Node, joint.Socket), $"{what}: {bench.Snap}");
+                bool again = random.Next(4) == 0; hand.Click(again); var now = bench.Editor.Design.Find(bench.LastPlaced!); put++;
+                Assert.True(now is not null && (now.Parent, now.At) == (joint.Node, joint.Socket), $"{what}: {now}"); Assert.Equal(parts, bench.Editor.Design.Parts.Count); Assert.Equal(again, bench.Held is not null);
+            }
+            if (bench.Held is not null) bench.Cancel(); while (bench.Undo()) { } Assert.Same(first, bench.Editor.Design);
+        }
+        Assert.True(taken > 100 && put > 100 && away > 10, $"{taken} {put} {away}");
     }
 
     [Fact]
@@ -170,6 +229,17 @@ public class HangarBenchTests
         Assert.Equal("adapter-S-M", editor.Design.Find("gear")!.Parent); Assert.Equal((string?)"gear", editor.Design.Find("drum")!.Parent);
         Assert.True(editor.Compiled.CanFly, string.Join(" ", editor.Issues.Select(i => i.Message)));
         Assert.NotNull(editor.Check(held, new("tank-M", DesignSocket.Bottom)));
+    }
+
+    /// <summary>Holding shift while putting something down hands out a copy of all of it, also when it was turned round to fit.</summary>
+    [Fact]
+    public void ACopyOfWhatWasJustMovedHasEveryPartOfIt()
+    {
+        // Two tanks and a gyroscope below the pod, taken off by the upper tank and set down on top of the pod by their lower end.
+        var hand = new HangarHand().Stack("probe-S").Stack("tank-S", "probe-S").Stack("wheel-S", "tank-S"); hand.Wait(90);
+        hand.Bench.PickUp("tank-S", copy: false); Assert.Equal(2, hand.Bench.Held!.Parts.Count); hand.Wait(60);
+        hand.To(hand.Bench.Ports.Single(p => p.Socket == DesignSocket.Top).Position); Assert.True(hand.Bench.Snap.Fits, hand.Bench.Snap.Refusal); hand.Press(shift: true).Release();
+        Assert.Equal(("probe-S", "wheel-S"), (hand.Node("wheel-S").Parent, hand.Node("tank-S").Parent)); Assert.Equal(2, hand.Bench.Held!.Parts.Count);
     }
 
     [Fact]

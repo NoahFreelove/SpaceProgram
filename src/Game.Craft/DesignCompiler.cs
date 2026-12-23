@@ -18,42 +18,7 @@ public static class DesignCompiler
 
         if (design.Parts.Count == 0) { Error("empty", "There is nothing here yet. Start with a command pod or a probe core."); return Result(null, null, [], []); }
 
-        // Resolve definitions and the tree, keeping every part that is still usable.
-        var definitions = new Dictionary<string, PartDefinition>(StringComparer.Ordinal);
-        foreach (var p in design.Parts)
-            if (parts.Find(p.Part) is not { } d) Error("missing-part", $"This craft uses \"{p.Part}\", which is not installed.", p.Id);
-            else if (string.IsNullOrWhiteSpace(p.Id) || !definitions.TryAdd(p.Id, d)) Error("duplicate-id", $"Two parts are both called \"{p.Id}\".", p.Id);
-        var root = design.Parts.FirstOrDefault(p => p.Parent is null && definitions.ContainsKey(p.Id));
-        if (root is null) { Error("no-root", "No part is the starting point of this craft."); return Result(null, null, [], []); }
-        foreach (var loose in design.Parts.Where(p => p.Parent is null && p != root)) Error("loose", $"{Name(loose.Id)} is not attached to anything.", loose.Id);
-        string Name(string id) => definitions.TryGetValue(id, out var d) ? d.Name : id;
-
-        var nodes = new List<DesignPart> { root }; var kept = new HashSet<string>(StringComparer.Ordinal) { root.Id };
-        var ports = new HashSet<(string, DesignSocket)>();
-        for (int i = 0; i < nodes.Count; i++)
-            foreach (var p in design.Parts.Where(p => p.Parent == nodes[i].Id && definitions.ContainsKey(p.Id)))
-            {
-                if (!kept.Add(p.Id)) continue;
-                if (WhyNot(definitions[p.Id], definitions[nodes[i].Id], p.At, p.Height) is { } reason) { Error("attachment", reason, p.Id); continue; }
-                if (p.At != DesignSocket.Side)
-                {
-                    var above = nodes[i];
-                    bool taken = !ports.Add((above.Id, p.At)) || (above.Parent is not null && above.At != DesignSocket.Side && above.At != p.At);
-                    if (taken) { Error("occupied", $"Something is already attached to the {(p.At == DesignSocket.Top ? "top" : "bottom")} of {Name(above.Id)}.", p.Id); continue; }
-                    if (p.Symmetry != 1) Error("symmetry", $"{Name(p.Id)} is stacked, so it cannot be copied around the craft.", p.Id);
-                }
-                else if (p.Symmetry is not (1 or 2 or 3 or 4 or 6 or 8)) { Error("symmetry", $"{Name(p.Id)} uses {p.Symmetry}-fold symmetry; choose 1, 2, 3, 4, 6 or 8.", p.Id); continue; }
-                nodes.Add(p);
-            }
-        foreach (var p in design.Parts.Where(p => p.Parent is not null && !kept.Contains(p.Id) && definitions.ContainsKey(p.Id)))
-            Error("loose", $"{Name(p.Id)} is not attached to the rest of the craft.", p.Id);
-
-        // The piece that keeps flying after a separation is the one holding the root, so root the tree at a pod.
-        var tree = nodes.ToArray();
-        var command = tree.Where(p => definitions[p.Id].IsCommand).OrderByDescending(p => PartRules.Crew(definitions[p.Id]) > 0).FirstOrDefault(p => OnMainStack(tree, p));
-        if (command is not null) tree = Reroot(tree, command.Id)!;
-        else if (tree.Any(p => definitions[p.Id].IsCommand)) Error("command-on-side", "Put at least one command pod or probe core in the main stack; side-mounted ones cannot fly the craft.");
-        else Error("no-command", "Nobody is flying this. Add a command pod or a probe core.");
+        if (Resolve(design, parts, issues) is not var (tree, definitions)) return Result(null, null, [], []);
 
         // Expand symmetry.
         var instances = new List<PartInstanceDefinition>(); var nodeOf = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -119,6 +84,53 @@ public static class DesignCompiler
         return Result(assembly.Blueprint, assembly, stages, nodeOf);
     }
 
+    /// <summary>The parts that are installed and hang together, described from the pod the player flies, and what is wrong with the rest.</summary>
+    private static (DesignPart[] Tree, Dictionary<string, PartDefinition> Definitions)? Resolve(CraftDesign design, IPartSource parts, List<DesignIssue> issues)
+    {
+        void Error(string code, string message, string? id = null) => issues.Add(new(IssueSeverity.Error, code, message, id));
+        // Resolve definitions and the tree, keeping every part that is still usable.
+        var definitions = new Dictionary<string, PartDefinition>(StringComparer.Ordinal);
+        foreach (var p in design.Parts)
+            if (parts.Find(p.Part) is not { } d) Error("missing-part", $"This craft uses \"{p.Part}\", which is not installed.", p.Id);
+            else if (string.IsNullOrWhiteSpace(p.Id) || !definitions.TryAdd(p.Id, d)) Error("duplicate-id", $"Two parts are both called \"{p.Id}\".", p.Id);
+        var root = design.Parts.FirstOrDefault(p => p.Parent is null && definitions.ContainsKey(p.Id));
+        if (root is null) { Error("no-root", "No part is the starting point of this craft."); return null; }
+        foreach (var loose in design.Parts.Where(p => p.Parent is null && p != root)) Error("loose", $"{Name(loose.Id)} is not attached to anything.", loose.Id);
+        string Name(string id) => definitions.TryGetValue(id, out var d) ? d.Name : id;
+
+        var nodes = new List<DesignPart> { root }; var kept = new HashSet<string>(StringComparer.Ordinal) { root.Id };
+        var ports = new HashSet<(string, DesignSocket)>();
+        for (int i = 0; i < nodes.Count; i++)
+            foreach (var p in design.Parts.Where(p => p.Parent == nodes[i].Id && definitions.ContainsKey(p.Id)))
+            {
+                if (!kept.Add(p.Id)) continue;
+                if (WhyNot(definitions[p.Id], definitions[nodes[i].Id], p.At, p.Height) is { } reason) { Error("attachment", reason, p.Id); continue; }
+                if (p.At != DesignSocket.Side)
+                {
+                    var above = nodes[i];
+                    bool taken = !ports.Add((above.Id, p.At)) || (above.Parent is not null && above.At != DesignSocket.Side && above.At != p.At);
+                    if (taken) { Error("occupied", $"Something is already attached to the {(p.At == DesignSocket.Top ? "top" : "bottom")} of {Name(above.Id)}.", p.Id); continue; }
+                    if (p.Symmetry != 1) Error("symmetry", $"{Name(p.Id)} is stacked, so it cannot be copied around the craft.", p.Id);
+                }
+                else if (p.Symmetry is not (1 or 2 or 3 or 4 or 6 or 8)) { Error("symmetry", $"{Name(p.Id)} uses {p.Symmetry}-fold symmetry; choose 1, 2, 3, 4, 6 or 8.", p.Id); continue; }
+                nodes.Add(p);
+            }
+        foreach (var p in design.Parts.Where(p => p.Parent is not null && !kept.Contains(p.Id) && definitions.ContainsKey(p.Id)))
+            Error("loose", $"{Name(p.Id)} is not attached to the rest of the craft.", p.Id);
+
+        // The piece that keeps flying after a separation is the one holding the root, so root the tree at a pod.
+        var tree = nodes.ToArray();
+        var command = tree.Where(p => definitions[p.Id].IsCommand).OrderByDescending(p => PartRules.Crew(definitions[p.Id]) > 0).FirstOrDefault(p => OnMainStack(tree, p));
+        if (command is not null) tree = Reroot(tree, command.Id)!;
+        else if (tree.Any(p => definitions[p.Id].IsCommand)) Error("command-on-side", "Put at least one command pod or probe core in the main stack; side-mounted ones cannot fly the craft.");
+        else Error("no-command", "Nobody is flying this. Add a command pod or a probe core.");
+        return (tree, definitions);
+    }
+
+    /// <summary>Automatic staging of whatever part of a design can be built.</summary>
+    internal static IReadOnlyList<IReadOnlyList<string>> AutoStage(CraftDesign design, IPartSource parts) =>
+        Resolve(design, parts, []) is var (tree, definitions) ? AutoStage(tree, definitions) : [];
+
     /// <summary>Reason a part cannot go on a parent's socket, or null when it can. Does not know whether the socket is free.</summary>
     public static string? WhyNot(PartDefinition child, PartDefinition parent, DesignSocket at, double height = double.NaN)
     {
@@ -127,8 +139,9 @@ public static class DesignCompiler
             if (!PartRules.CanMountOnSide(child)) return $"{child.Name} only fits at the end of a stack.";
             if (!PartRules.AcceptsSideParts(parent)) return $"Nothing can be fixed to the side of {parent.Name}.";
             if (child.Kind == PartKind.RadialDecoupler && parent.Kind == PartKind.RadialDecoupler) return "A side separator cannot hang from another side separator.";
-            // A separator holds its load at any height; a wall only where there is wall.
-            if (!double.IsNaN(height) && parent.Kind != PartKind.RadialDecoupler && (height < -1e-9 || height > PartDimensions.Height(parent) + 1e-9)) return $"{child.Name} is mounted beyond the end of {parent.Name}.";
+            // A separator holds its load at any height a craft can have; a wall only where there is wall.
+            var (low, high) = parent.Kind == PartKind.RadialDecoupler ? (-MaxReach, MaxReach) : (0, PartDimensions.Height(parent));
+            if (height < low - 1e-9 || height > high + 1e-9) return $"{child.Name} is mounted beyond the end of {parent.Name}.";
             return null;
         }
         if (!PartRules.CanStack(child)) return $"{child.Name} mounts on the side of something, not at the end of a stack.";
@@ -139,6 +152,8 @@ public static class DesignCompiler
         if (upper.Kind == PartKind.Engine && lower.Kind is not (PartKind.Decoupler or PartKind.Fairing)) return $"{lower.Name} would sit in the exhaust of {upper.Name}. Put a separator between them.";
         return null;
     }
+
+    private const double MaxReach = 1000;
 
     public static bool CanStage(PartDefinition d) => d.IsSeparator || d.HasEngine || d.Parachute is not null || d.Fairing is not null;
 
@@ -151,23 +166,24 @@ public static class DesignCompiler
     /// <summary>The same craft described from another part; null when that part is on a side branch.</summary>
     internal static DesignPart[]? Reroot(IReadOnlyList<DesignPart> tree, string id)
     {
-        var map = tree.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        // A damaged craft may hold two parts of one name, a parent that is gone, or a ring.
+        var map = new Dictionary<string, DesignPart>(StringComparer.Ordinal); foreach (var p in tree) map.TryAdd(p.Id, p);
         if (!map.TryGetValue(id, out var node)) return null;
         string? parent = null; var at = DesignSocket.Bottom; var changed = new Dictionary<string, DesignPart>(StringComparer.Ordinal);
         while (true)
         {
-            if (node.Parent is not null && node.At == DesignSocket.Side) return null;
+            if (node.Parent is not null && (node.At == DesignSocket.Side || !map.ContainsKey(node.Parent) || changed.ContainsKey(node.Id))) return null;
             changed[node.Id] = node with { Parent = parent, At = parent is null ? DesignSocket.Bottom : at, Angle = 0, Height = 0, Symmetry = 1 };
             if (node.Parent is null) break;
             // If I hung from my parent's bottom, my parent now stands on my top.
             at = node.At == DesignSocket.Bottom ? DesignSocket.Top : DesignSocket.Bottom; parent = node.Id; node = map[node.Parent];
         }
-        return tree.Select(p => changed.GetValueOrDefault(p.Id, p)).OrderBy(p => p.Parent is null ? 0 : 1).ToArray();
+        return tree.Select(p => ReferenceEquals(map[p.Id], p) ? changed.GetValueOrDefault(p.Id, p) : p).OrderBy(p => p.Parent is null ? 0 : 1).ToArray();
     }
 
     /// <summary>A sensible firing order: light the bottom, drop side boosters as they run dry, separate and light
     /// the next stage up, shed the fairing before its payload is let go, parachutes last.</summary>
-    internal static IReadOnlyList<IReadOnlyList<string>> AutoStage(IReadOnlyList<DesignPart> tree, IReadOnlyDictionary<string, PartDefinition> definitions)
+    private static IReadOnlyList<IReadOnlyList<string>> AutoStage(IReadOnlyList<DesignPart> tree, IReadOnlyDictionary<string, PartDefinition> definitions)
     {
         var segment = new Dictionary<string, string>(StringComparer.Ordinal);
         string SegmentOf(DesignPart p) => segment.TryGetValue(p.Id, out var s) ? s : segment[p.Id] = p.Parent is null || definitions[p.Id].IsSeparator ? p.Id : SegmentOf(tree.First(x => x.Id == p.Parent));
@@ -178,7 +194,7 @@ public static class DesignCompiler
         double BurnTime(string s) { double fuel = 0, flow = 0; foreach (var p in In(s)) { var d = definitions[p.Id]; fuel += d.FuelKg; if (d.HasEngine) flow += d.ThrustNewtons / d.ExhaustVelocity; } return flow > 0 ? fuel / flow : double.PositiveInfinity; }
         IEnumerable<string> Engines(string s) => In(s).Where(p => definitions[p.Id].HasEngine).Select(p => p.Id).Concat(Below(s).Where(b => b.At == DesignSocket.Side).SelectMany(b => Engines(b.Id)));
 
-        var stages = new List<List<string>>(); var late = new List<string>();
+        var stages = new List<List<string>>(); var late = new List<string>(); bool Listed(string id) => stages.Any(x => x.Contains(id));
         void Emit(string s)
         {
             var below = Below(s).ToArray(); var stacked = below.Where(b => b.At != DesignSocket.Side && Drives(b.Id)).ToArray();
@@ -186,13 +202,13 @@ public static class DesignCompiler
             var fire = new List<string>(stacked.Select(b => b.Id)); fire.AddRange(Engines(s));
             // Carried pieces without engines (a lander's descent module, a heat shield) are let go by hand order at the end.
             late.AddRange(below.Where(b => !Drives(b.Id)).Select(b => b.Id));
-            var shrouds = stacked.SelectMany(b => In(b.Id)).Concat(stacked.Length > 0 ? In(s) : []).Where(p => definitions[p.Id].Fairing is not null).Select(p => p.Id).ToList();
+            var shrouds = stacked.SelectMany(b => In(b.Id)).Concat(stacked.Length > 0 ? In(s) : []).Where(p => definitions[p.Id].Fairing is not null && !Listed(p.Id)).Select(p => p.Id).ToList();
             if (shrouds.Count > 0) stages.Add(shrouds);
             if (fire.Count > 0) stages.Add(fire);
             foreach (var b in below.Where(b => b.At == DesignSocket.Side && Drives(b.Id)).OrderBy(b => BurnTime(b.Id)).ThenBy(b => b.Id, StringComparer.Ordinal)) stages.Add([b.Id]);
         }
         string root = tree.First(p => p.Parent is null).Id; Emit(root);
-        var fairings = tree.Where(p => definitions[p.Id].Fairing is not null && !stages.Any(x => x.Contains(p.Id))).Select(p => p.Id).ToList(); if (fairings.Count > 0) stages.Add(fairings);
+        var fairings = tree.Where(p => definitions[p.Id].Fairing is not null && !Listed(p.Id)).Select(p => p.Id).ToList(); if (fairings.Count > 0) stages.Add(fairings);
         foreach (string id in late) stages.Add([id]);
         var chutes = tree.Where(p => definitions[p.Id].Parachute is not null).Select(p => p.Id).ToList(); if (chutes.Count > 0) stages.Add(chutes);
         return stages;

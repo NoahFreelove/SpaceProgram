@@ -159,12 +159,6 @@ internal sealed partial class CareerFlight : IFlightCompanion
     }
     private void End()
     {
-        _closing = true; FlightReport report;
-        try
-        {
-            report = _career.EndFlight();
-        }
-        catch (InvalidOperationException ex) { _closing = false; _screen.Hud.Notify(ex.Message, Theme.Danger); return; }
-        CareerFlow.Home(_services, _career, report);
+        _closing = true; CareerFlow.Home(_services, _career, _career.EndFlight());
     }
 }
