@@ -74,6 +74,8 @@ public sealed partial class FlightSession
             };
             if (Math.Abs(vessel.MassKg - craft.Loadout.MassKg) > 1e-9 * (craft.Loadout.DryMassKg + craft.Loadout.FuelCapacityKg))
                 throw new InvalidDataException($"Fuel and vessel mass disagree for '{c.VesselName}'.");
+            // Before anything floated, a craft stood on the water as on a floor.
+            if (craft.Afloat && vessel.Mode == VesselMode.Landed && !IsHeldByWater(vessel)) { craft.Settled = false; craft.SettleTicks = 0; }
             _crafts.Add(craft);
         }
         Active = _crafts.SingleOrDefault(c => c.VesselName == s.Active) ?? throw new InvalidDataException("Save has no active craft.");

@@ -233,7 +233,7 @@ public sealed partial class FlightSession
         }
         else if (vessel.Mode == VesselMode.Rails) Controller.SwitchToPhysics(vessel);
 
-        Gather(); Shape(craft, dt);
+        LeaveWater(craft); Gather(); Shape(craft, dt);
         double wheelLoad = Steer(craft, dt);
         long step = Controller.Advance(1);
         Systems(craft, dt, wheelLoad);
