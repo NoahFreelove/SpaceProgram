@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Platform;
 using Game.Client.Screens;
 using Game.Client.Screens.Centre;
 using Game.Core.Campaigns;
@@ -12,6 +13,14 @@ namespace Game.Client.Capture;
 
 internal static partial class CaptureScenes
 {
+    private static IEnumerable<object> PadStray(Thumbs t)
+    {
+        var f = t.Flight; var career = f.Map.Career!; string wanted = career.Strays.Offers[1].Name; yield return t.Shot("flying", 60); yield return t.Do(GameAction.ToggleMap); yield return t.Shot("map", 60);
+        yield return t.Press(PadButton.Back); yield return t.Shot("trip", 200); yield return t.Choose("stray-" + career.Strays.Offers[1].Stray.Id); yield return t.Shot("other", 30); yield return t.Choose("Go by way of " + wanted); yield return t.Shot("burn", 60);
+        yield return t.Choose("Never mind"); yield return t.Shot("not", 60); yield return t.Choose("Go by way of"); yield return t.Choose("Warp to the burn"); yield return t.Hand.Seconds(4); yield return t.Shot("warping", 10);
+        yield return t.Press(PadButton.East); yield return t.Shot("closed", 40); bool going = career.Visiting is not null && f.Session.Plan.Next is not null; Console.WriteLine($"  on the way to one: {going}, map open: {f.MapOpen}"); if (!going) Environment.ExitCode = 1;
+    }
+
     /// <summary>A crossing in a career, from the burn that starts it to whatever turns up on the way.</summary>
     private static IEnumerable<CaptureScene> StrayScenes()
     {
@@ -43,6 +52,10 @@ internal static partial class CaptureScenes
         yield return new("stray-found", s => { var f = Found(s); Map(f); return f; }, Frames: 330);
         yield return new("stray-choice", s => { var f = Found(s, 2); Map(f); return f; }, Frames: 330);
         yield return new("stray-button", s => { var f = Found(s, 2); Map(f); f.Map.ShowTrip(false); return f; }, Frames: 330);
+        yield return new("stray-aimless", s =>
+        {
+            var f = Found(s, 2); f.Session.Target = null; f.FixedTick(); f.Map.Career!.Strays.Finish(); f.ToggleMap(); f.Map.Desk.Go(null); f.Map.ShowStrays(f.Session); f.Map.Frame(f.Session); f.Map.Camera.Pitch = 1.1; f.Map.Settle(); return f;
+        }, Frames: 330);
         yield return new("stray-burn", s => { var f = Going(s); Map(f); return f; }, Frames: 330);
         yield return new("stray-course", s => { var f = Going(s); Burn(f, null); Map(f); return f; }, Frames: 330);
         // Closest, and as the camera sees it.
@@ -52,6 +65,8 @@ internal static partial class CaptureScenes
             if (watch) f.WatchEvent(); return f;
         }
         yield return new("stray-pass", s => Closest(s, null, false)); yield return new("stray-watch-ice", s => Closest(s, "ice", true)); yield return new("stray-watch-stone", s => Closest(s, "stone", true)); yield return new("stray-watch-iron", s => Closest(s, "iron", true));
+        // The same with a pad and nothing else, from the notice to the stray itself.
+        yield return Played("pad-stray", s => Found(s, 2), h => PadStray(new Thumbs(h)));
         // At home afterwards: the shelf, the room for it, and what it is good for.
         Career Traced(GameServices s)
         {

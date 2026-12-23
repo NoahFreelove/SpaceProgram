@@ -21,7 +21,12 @@ internal sealed partial class MapView
     private string? _stray;
 
     /// <summary>Something has just been found: the list is open when the pilot looks.</summary>
-    internal void ShowStrays() { if (_tripOpen) return; _tripOpen = true; _choosing = _desk.Destination is null; }
+    internal void ShowStrays(FlightSession session)
+    {
+        // The desk may never have been asked, after a save was loaded for instance. The craft knows where it is going.
+        if (_tripOf != session || _desk.Destination is null) { if (session.System.Bodies.Any(b => b.Name == session.Target)) TravelTo(session, session.Target!); else { _tripOf = session; _desk.Go(null); ShowTrip(true); } }
+        else if (!_tripOpen) ShowTrip(true);
+    }
     /// <summary>Picks one from the list; used by captures.</summary>
     internal void PickStray(string id) => _stray = id;
 
@@ -29,19 +34,20 @@ internal sealed partial class MapView
     private static Vector4 InkOf(StrayReach reach) => reach switch { StrayReach.Spare => Theme.Good, StrayReach.NoStop => Theme.Warning, _ => Theme.Danger };
     private static Vector4 InkOf(StrayKind kind) => Theme.Mix(Ink.Hex(kind.Color), Theme.Text, .12f);
 
-    private void DrawStrayButton(Vector2 at)
+    /// <returns>How much room it took.</returns>
+    private float DrawStrayButton(Vector2 at)
     {
-        if (Career is not { } career) return; string? label = career.Visiting is { } visit ? $"By way of {visit.Name}" : career.Strays.Offers.Count switch { 0 => null, 1 => career.Strays.Offers[0].Name, var n => $"{n} strays on the way" };
-        if (label is null) return; var size = new Vector2(Math.Max(140, Fonts.Strong.Width(label) + 28), 30);
+        if (Career is not { } career) return 0; string? label = career.Visiting is { } visit ? $"By way of {visit.Name}" : career.Strays.Offers.Count switch { 0 => null, 1 => career.Strays.Offers[0].Name, var n => $"{n} strays on the way" };
+        if (label is null) return 0; var size = new Vector2(Math.Max(140, Fonts.Strong.Width(label) + 28), 30);
         Kit.BeginArea("strays-open", at, size + new Vector2(0, 2)); ImGui.SetCursorScreenPos(at); if (Kit.Button(label, size, tip: "Something small, and what going by it would cost")) ShowTrip(true);
-        Kit.EndPanel();
+        Kit.EndPanel(); return 38;
     }
 
     /// <summary>What has been found within reach, under whatever the panel has to say about the trip itself.</summary>
-    private float DrawStrays(Canvas canvas, FlightSession session, FlightHud hud, Vector2 at, float w, double now)
+    private float DrawStrays(Canvas canvas, FlightSession session, FlightHud hud, Vector2 at, float w, double now, bool first = false)
     {
         if (Career is not { } career || Picked(career) is not { } picked) return at.Y;
-        float x = at.X, y = at.Y + 9; var calendar = hud.CalendarOf(session); canvas.Rule(new(x, y), w, Theme.Color(Theme.Line)); canvas.Label(new(x, y + 9), "On the way", Theme.Color(Theme.Dim)); y += 27;
+        float x = at.X, y = at.Y; var calendar = hud.CalendarOf(session); if (!first) { y += 9; canvas.Rule(new(x, y), w, Theme.Color(Theme.Line)); } canvas.Label(new(x, y + 9), "On the way", Theme.Color(Theme.Dim)); y += 27;
         foreach (var offer in career.Strays.Offers.Take(4))
         {
             var (stray, name, way) = offer; var min = new Vector2(x - 8, y); bool on = offer == picked; var reach = career.ReachOf(session, offer);
@@ -116,6 +122,6 @@ internal sealed partial class MapView
         }
         if (visit is { } v) Mark(view, v.Stray, v.Name, true, v.Pass?.At ?? career.State.Detour?.PassAt, "You are on your way to it");
         foreach (var o in career.Strays.Offers) if (o.Stray.Id != visit?.Stray.Id) Mark(view, o.Stray, o.Name, o == chosen, o == chosen ? o.Detour.PassAt : null, $"{Format.DeltaV(Math.Ceiling(o.Detour.Cost))} to go by");
-        if (_picked?.StartsWith("stray:", StringComparison.Ordinal) == true) { if (visit is null) { _stray = _picked[6..]; ShowStrays(); } _picked = null; }
+        if (_picked?.StartsWith("stray:", StringComparison.Ordinal) == true) { if (visit is null) { _stray = _picked[6..]; ShowStrays(session); } _picked = null; }
     }
 }
