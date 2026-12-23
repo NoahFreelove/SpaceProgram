@@ -42,7 +42,7 @@ internal static class StarCatalog
         else
         {
             const double Reach = 1500, Fainter = .9; const int Steps = 6; double here = sky.Crowd(sky.Place); int count = (int)Math.Clamp(usual * Math.Pow(here, .6), usual * .04, usual * 3); var random = new SplitMix64(seed); double Next() => random.NextUnitDouble();
-            double nearer = Math.Clamp(Math.Log10(Math.Max(1e-3, here)) * .5, 0, .8);   // where stars stand close, the nearest are nearer
+            double nearer = Math.Clamp(Math.Log10(Math.Max(1e-3, here)) * 1.0, 0, 1.5);   // where stars stand close, the nearest are nearer
             Vec3d Anywhere() { double y = 2 * Next() - 1, phi = 2 * Math.PI * Next(), ring = Math.Sqrt(1 - y * y); return new(ring * Math.Cos(phi), y, ring * Math.Sin(phi)); }
             // How many stars lie in a direction, out to where most of them get too faint.
             double Along(Vec3d way) { double sum = 0; for (int i = 1; i <= Steps; i++) sum += sky.Crowd(sky.Place + way * (Reach * i / Steps)); return .15 * here * Steps + sum; }
@@ -52,10 +52,10 @@ internal static class StarCatalog
             for (int i = 0; i < count; i++)
             {
                 double magnitude = Math.Max(-1.4, FaintestMagnitude + Fainter - nearer + Math.Log10(Math.Max(1e-9, Next())) / .51), faint = follows * Math.Clamp((magnitude - 2.5) / 2.5, 0, 1); Vec3d way; int tries = 0;
-                do way = Anywhere(); while (Next() > Along(way) / most * (1 - faint + faint * Shine(way)) && ++tries < 200);
+                do way = Anywhere(); while (Next() > Along(way) / most * (faint > 0 ? 1 - faint + faint * Shine(way) : 1) && ++tries < 200);
                 double pick = Next(); Write(stars, i, way, Range(magnitude), pick < .55 ? 3300 + 2700 * Next() : pick < .85 ? 6000 + 3500 * Next() : 9500 + 14000 * Next());
             }
-            double Shine(in Vec3d way) => .05 + .95 * Math.Pow(Math.Min(1, glow!(way) / brightest), .75);
+            double Shine(in Vec3d way) => .08 + .92 * Math.Pow(Math.Min(1, glow!(way) / brightest), .55);
         }
         if (sky.Stars.Count == 0) return stars; int before = stars.Length / FloatsPerStar; Array.Resize(ref stars, stars.Length + sky.Stars.Count * FloatsPerStar);
         for (int i = 0; i < sky.Stars.Count; i++) Write(stars, before + i, sky.Stars[i].Way, Flux(Math.Max(-4, sky.Stars[i].Magnitude)), sky.Stars[i].Kelvin); return stars;

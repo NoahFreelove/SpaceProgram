@@ -52,15 +52,24 @@
               "amplitude": 7500,
               "shape": {
                 "warp": { "scaleMeters": 120000, "amountMeters": 26000 },
-                "continents": { "scaleMeters": 520000, "octaves": 10, "seaLevelMeters": 0, "profile": [[-1.2, -4600], [-0.4, -3600], [-0.1, -2300], [0.02, -160], [0.07, 0], [0.12, 60], [0.3, 320], [0.55, 900], [0.9, 1900], [1.4, 2800]] },
+                "continents": { "scaleMeters": 520000, "octaves": 10, "gain": 0.6, "seaLevelMeters": 0, "profile": [[-1.2, -4600], [-0.4, -3600], [-0.1, -2300], [0.02, -160], [0.07, 0], [0.12, 60], [0.3, 320], [0.55, 900], [0.9, 1900], [1.4, 2800]] },
                 "landforms": [
+                  { "kind": "bias", "direction": [0.871291515, 0.087155743, 0.482964773], "radiusMeters": 85000, "height": 0.45 },
+                  { "kind": "bias", "direction": [0.960634384, 0.104528463, 0.257401207], "radiusMeters": 75000, "height": -0.4 },
+                  { "kind": "bias", "direction": [0.941920592, -0.087155743, 0.324329269], "radiusMeters": 70000, "height": 0.38 },
+                  { "kind": "bias", "direction": [0.723809582, 0.422618262, -0.545429642], "radiusMeters": 125000, "height": -0.42 },
+                  { "kind": "bias", "direction": [0.523952037, 0.601815023, -0.602737871], "radiusMeters": 95000, "height": 0.42 },
+                  { "kind": "bias", "direction": [0.628741158, 0.207911691, -0.749304534], "radiusMeters": 105000, "height": 0.4 },
+                  { "kind": "bias", "direction": [0.14029078, 0.891006524, -0.431770623], "radiusMeters": 110000, "height": 0.36 },
+                  { "kind": "bias", "direction": [-0.037459651, 0.933580426, -0.356404772], "radiusMeters": 120000, "height": -0.4 },
+                  { "kind": "bias", "direction": [0.836627609, 0.069756474, -0.543312322], "radiusMeters": 70000, "height": -0.3 },
                   { "kind": "bias", "direction": [0.069491029, 0.087155743, -0.993768018], "radiusMeters": 190000, "height": 0.16 },
                   { "kind": "range", "direction": [0.139173101, 0.121869343, -0.982741015], "radiusMeters": 52000, "height": 1 }
                 ],
                 "mountains": { "beltScaleMeters": 380000, "coverage": 0.24, "scaleMeters": 30000, "heightMeters": 3900, "smallestMeters": 20 },
                 "canyons": { "scaleMeters": 160000, "widthMeters": 4200, "depthMeters": 700, "coverage": 0.14 },
                 "terraces": { "stepMeters": 130, "riserFraction": 0.35, "strength": 0.35 },
-                "dunes": { "spacingMeters": 1300, "heightMeters": 60, "regionMeters": 220000, "coverage": 0.25, "minLatitude": 14, "maxLatitude": 36 },
+                "dunes": { "spacingMeters": 1300, "heightMeters": 60, "regionMeters": 220000, "coverage": 0.25, "minLatitude": 14, "maxLatitude": 36, "ragged": 1 },
                 "hills": { "scaleMeters": 12000, "heightMeters": 240, "smallestMeters": 1.5, "plains": 0.25, "gain": 0.5, "erosion": 10 },
                 "polarCaps": { "latitude": 76, "thicknessMeters": 260 },
                 "plateaus": [ { "direction": [0.093521822702, -0.111468932206, -0.989357541959], "radiusMeters": 1400, "blendMeters": 2600, "heightMeters": 34 } ]
@@ -143,7 +152,7 @@
               "amplitude": 8200,
               "shape": {
                 "warp": { "scaleMeters": 130000, "amountMeters": 24000 },
-                "continents": { "scaleMeters": 460000, "octaves": 10, "seaLevelMeters": 0, "profile": [[-1.2, -4200], [-0.45, -3300], [-0.18, -1900], [-0.08, -140], [-0.03, 0], [0.03, 60], [0.25, 420], [0.55, 1100], [0.9, 2100], [1.4, 3000]] },
+                "continents": { "scaleMeters": 460000, "octaves": 10, "gain": 0.6, "seaLevelMeters": 0, "profile": [[-1.2, -4200], [-0.45, -3300], [-0.18, -1900], [-0.08, -140], [-0.03, 0], [0.03, 60], [0.25, 420], [0.55, 1100], [0.9, 2100], [1.4, 3000]] },
                 "landforms": [
                   { "kind": "bias", "direction": [1.0, 0.0, 0.0], "radiusMeters": 760000, "height": 0.62 },
                   { "kind": "bias", "direction": [-1.0, 0.0, 0.0], "radiusMeters": 520000, "height": -0.3 },
@@ -153,7 +162,7 @@
                 ],
                 "mountains": { "beltScaleMeters": 360000, "coverage": 0.26, "scaleMeters": 28000, "heightMeters": 4200, "smallestMeters": 20 },
                 "canyons": { "scaleMeters": 150000, "widthMeters": 5000, "depthMeters": 1100, "coverage": 0.2 },
-                "dunes": { "spacingMeters": 1500, "heightMeters": 75, "regionMeters": 240000, "coverage": 0.45, "minLatitude": 0, "maxLatitude": 60 },
+                "dunes": { "spacingMeters": 1500, "heightMeters": 75, "regionMeters": 240000, "coverage": 0.45, "minLatitude": 0, "maxLatitude": 60, "ragged": 1 },
                 "hills": { "scaleMeters": 12000, "heightMeters": 230, "smallestMeters": 1.5, "plains": 0.25, "gain": 0.5, "erosion": 10 },
                 "plateaus": [ { "direction": [0.086768942476, -0.094108313319, -0.991773550759], "radiusMeters": 1400, "blendMeters": 2600, "heightMeters": 40 } ]
               }

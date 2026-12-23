@@ -31,7 +31,7 @@ void galaxyMatter(vec3 p, float foot, out vec3 light, out float dark) {
     vec3 aged = mix(uGalaxyOld, mix(uGalaxyOld, vec3(0.86, 0.93, 1.08), 0.75), smoothstep(0.08, 0.55, r)); float soft = 0.62 + 0.76 * near.w, lumps = (0.50 + 1.10 * near.x) * (0.72 + 0.62 * fine.x);
     light = aged * (1.10 * exp(-r * 3.6) + 0.17 * exp(-r * 1.2)) * exp(-y / thick) * soft * ends + uGalaxyYoung * disc * thin * exp(-r * 0.95) * (0.05 + 2.3 * plan.x) * lumps;
     if (uGalaxyShape.z > 0.0) { vec3 q = vec3(p.x, p.y / max(0.25, uGalaxyBody.z) * 1.6, p.z * 2.7) / uGalaxyShape.z; light += uGalaxyOld * exp(-dot(q, q) * 1.9) * 1.6; }
-    float g = thick * 0.26; dark = uGalaxyBody.y * exp(-p.y * p.y / (g * g)) * smoothstep(0.015, 0.07, r) * ends * exp(-r * 1.1) * (0.07 + 3.2 * plan.y * smoothstep(0.34, 0.62, near.w) + 0.35 * plan.x) * smoothstep(0.24, 0.66, near.x * 0.52 + fine.x * 0.48) * 3.0;
+    float g = thick * 0.26; dark = uGalaxyBody.y * exp(-p.y * p.y / (g * g)) * smoothstep(0.015, 0.07, r) * ends * exp(-r * 1.1) * (0.07 + 2.9 * plan.y * mix(0.45, 1.0, smoothstep(0.32, 0.66, near.w)) + 0.35 * plan.x) * smoothstep(0.24, 0.66, near.x * 0.52 + fine.x * 0.48) * 3.0;
 }
 
 // Clusters of young stars and the clouds they were born in: points in the plane of the disc, as small as a pixel and never smaller, and dimmer instead.
@@ -75,12 +75,12 @@ vec3 galaxyLight(vec3 direction, float foot, float jitter, int steps) {
     if (meets) {
         // Clouds close by are far finer than the disc is thick. From inside they are drawn by where they stand in the sky.
         vec4 q0 = galaxyNoise(d * 0.83 + 0.4, foot * 0.83); vec3 bend = (q0.xwy - 0.5) * 0.16; vec4 q1 = galaxyNoise(d * 1.55 + bend + 0.13, foot * 1.55), q2 = galaxyNoise(d * 5.3 + bend * 2.0 + 0.61, foot * 5.3), q3 = galaxyNoise(d * 17.0 + bend * 4.0, foot * 17.0);
-        float tufts = q1.x * 0.46 + q1.w * 0.22 + q2.x * 0.22 + q3.x * 0.10, smoke = 0.03 + 1.10 * smoothstep(0.36, 0.76, tufts), haze = 0.62 + 0.55 * q1.w + 0.25 * q2.w, inside = exp(-first * 60.0);
+        float tufts = q1.x * 0.46 + q1.w * 0.22 + q2.x * 0.22 + q3.x * 0.10, smoke = 0.03 + 0.95 * smoothstep(0.40, 0.80, tufts), haze = 0.62 + 0.55 * q1.w + 0.25 * q2.w, inside = exp(-first * 60.0);
         // Steps grow with distance, so that near clouds have a shape and far ones cost nothing.
         float plane = abs(d.y) > 1e-4 ? -eye.y / d.y : -1.0; vec3 points = plane > max(first, 0.03) && plane < last ? galaxyPoints(eye, d, plane, foot) * smoothstep(0.03, 0.12, plane) : vec3(0.0);
         float near = first + 0.004, ratio = pow((last + 0.004) / near, 1.0 / float(steps)), t = first; if (ball) { float to = galaxyBall((first * stretch - closest) / size, miss / size); sum += middle * max(0.0, to - seen); seen = to; }
         for (int i = 0; i < min(steps, 64); i++) {
-            float next = (t + 0.004) * ratio - 0.004, step_ = next - t, at = t + step_ * jitter; vec3 light; float dark; galaxyMatter(eye + d * at, max(foot * at, step_ * 0.18), light, dark); float close = inside * exp(-at * 4.0); dark *= mix(1.0, smoke, close); light *= mix(1.0, haze, close) * mix(1.0, at / (at + 0.035), inside);   // the nearest stars are stars, not haze
+            float next = (t + 0.004) * ratio - 0.004, step_ = next - t, at = t + step_ * jitter; vec3 light; float dark; galaxyMatter(eye + d * at, max(foot * at, step_ * 0.18), light, dark); float close = inside * exp(-at * 4.0); dark *= mix(1.0, smoke, close); light *= mix(1.0, haze, close) * mix(1.0, 2.3 * at / (at + 0.085), inside);   // the nearest stars are stars, not haze; eyes among them are used to less light
             // Measured in thicknesses of the disc, so that a thin one shows as much as a thick one. Dust takes the blue away first.
             float share = step_ / uGalaxyBody.x; vec3 gone = exp(-vec3(0.72, 1.0, 1.32) * dark * share); light *= share * 0.42; if (ball) { float to = galaxyBall((next * stretch - closest) / size, miss / size); light += middle * max(0.0, to - seen); seen = to; }
             sum += (light + (plane >= t && plane < next ? points : vec3(0.0))) * through * mix(vec3(1.0), gone, 0.5); through *= gone; if (through.r < 0.01) break; t = next;

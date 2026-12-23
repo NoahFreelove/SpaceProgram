@@ -98,7 +98,7 @@ internal sealed class GlobeView(GameServices services)
         Vec3d sun = star ? Vec3d.Zero : turned.Rotate(new Vec3d(-.62, .42, .66)).Normalized() * SunDistance; _ground = BodyGround.Of(body, look, _world!, _ground);
         // Without its air for the moment that is needed to work out how light goes through it.
         var seen = renderer.Prepare(look, radius) ? look : _bare ??= look with { Atmosphere = null, Clouds = null };
-        renderer.BeginFrame(new SceneView(new CameraState(Eye * radius, turned, FieldOfView, .05), sun, star ? radius : SunRadius, _seconds, star ? Starlight : 1, 1.6f) { Sky = Heaven ? Skies.Of(services.Content, _world!) : null });
+        renderer.BeginFrame(new SceneView(new CameraState(Eye * radius, turned, FieldOfView, .05), sun, star ? radius : SunRadius, _seconds, star ? Starlight + (1 - Starlight) * MathF.Pow(look.Star?.Ruddy ?? 0, 4) * .75f : 1, 1.6f) { Sky = Heaven ? Skies.Of(services.Content, _world!) : null });
         renderer.DrawPlanet(new(body.Name, Vec3d.Zero, QuatD.Identity, radius, seen) { Ground = _ground }); renderer.EndFrame();
     }
     private const double SunDistance = 1.496e11, SunRadius = 6.96e8;

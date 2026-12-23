@@ -21,7 +21,7 @@ public sealed partial class SceneRenderer
     /// far more than an eye would see it.</summary>
     private static readonly (float Kelvin, Vector3 Color)[] Surfaces =
     [
-        (2600, new(1, .06f, .005f)), (3100, new(1, .125f, .012f)), (4000, new(1, .30f, .05f)), (4500, new(1, .37f, .07f)), (5200, new(1, .46f, .11f)), (5800, new(1, .54f, .15f)),
+        (2600, new(1, .035f, .004f)), (3100, new(1, .070f, .008f)), (4000, new(1, .26f, .045f)), (4500, new(1, .37f, .07f)), (5200, new(1, .46f, .11f)), (5800, new(1, .54f, .15f)),
         (6100, new(1, .80f, .52f)), (6400, new(.88f, .92f, 1)), (7500, new(.66f, .79f, 1)), (11000, new(.42f, .60f, 1)), (30000, new(.29f, .46f, 1)),
     ];
     internal static Vector3 SurfaceOf(float kelvin)
@@ -33,6 +33,14 @@ public sealed partial class SceneRenderer
     private const double SmallestStar = 1.4, Fading = .62;
     /// <summary>Height of the picture in flight, as an angle. What counts as close is how much of the picture a star takes up.</summary>
     private const double UsualField = 50 * Math.PI / 180;
+
+    /// <summary>How far the picture may be brightened in front of a star. A bright red turns orange on a screen, so a red star close by is shown darker, as a glow and not as a glare.</summary>
+    /// <param name="size">Its angle, as it would be in the usual picture.</param>
+    private static float CeilingAt(double disc, double size, float ruddy)
+    {
+        double t = Math.Clamp(Math.Log(size / .008) / Math.Log(.30 / .008), 0, 1); t = t * t * (3 - 2 * t); return (float)Math.Exp(Math.Log(8) + (Math.Log(.75 / disc) - Math.Log(8)) * t * ruddy);
+    }
+    private float _starCeiling = float.MaxValue;
 
     /// <summary>How large a star is drawn, as an angle, and how bright. Both change smoothly with distance, whatever becomes visible on the way.</summary>
     internal static (double Angle, double Disc, double Close) StarAt(double angle, double pixel, double field, double kelvin)
@@ -52,7 +60,8 @@ public sealed partial class SceneRenderer
         var kind = look?.Star ?? OrdinaryStar; var glow = look?.Star is { } star ? star.Light : Color(look?.Glow ?? [1, .96f, .90f]); float peak = Math.Max(glow.X, Math.Max(glow.Y, glow.Z)); if (peak > 0) glow /= peak; else glow = Vector3.One;
         var (shown, disc, close) = StarAt(Math.Asin(radius / distance), _frame.Quality.W, _view.Camera.VerticalFovRadians, kind.Temperature); float angle = (float)shown, extent = Math.Min(9, 1.35f / angle), near = _frame.Forward.W;
         _sun.Set("uStar", new Vector4(CameraRelative.ToRenderDirection(to / distance), angle)); _sun.Set("uExtent", extent); _sun.Set("uTint", glow); _sun.Set("uPlaceTint", SurfaceOf(kind.Temperature)); _sun.Set("uDisc", (float)disc); _sun.Set("uStarDepth", (float)(near / distance)); _sun.Set("uSpin", (float)(_view.TimeSeconds * 2.6e-6 % (2 * Math.PI)));
-        _sun.Set("uKind", new Vector4(kind.Spots, kind.Grain, kind.Prominences, kind.Corona)); _sun.Set("uClose", (float)close); _sun.Set("uRuddy", Math.Clamp((5700 - kind.Temperature) / 1700, 0, 1)); _sun.Set("uHeat", kind.Temperature / 5800); _sun.Set("uSimmer", (float)(_view.TimeSeconds * 4e-7 % 1)); _cloudNoise.Bind(3);
+        _sun.Set("uKind", new Vector4(kind.Spots, kind.Grain, kind.Prominences, kind.Corona)); _sun.Set("uClose", (float)close); _sun.Set("uRuddy", kind.Ruddy); _sun.Set("uHeat", kind.Temperature / 5800); _sun.Set("uSimmer", (float)(_view.TimeSeconds * 4e-7 % 1)); _cloudNoise.Bind(3);
+        _starCeiling = Math.Min(_starCeiling, CeilingAt(disc, radius / distance * UsualField / _view.Camera.VerticalFovRadians, kind.Ruddy));
         _sun.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4); _drawCalls++;
     }
 }
