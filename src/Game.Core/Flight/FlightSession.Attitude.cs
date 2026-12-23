@@ -137,7 +137,8 @@ public sealed partial class FlightSession
         var held = Hands; var stick = new Vec3d(Math.Clamp(held.X, -1, 1), Math.Clamp(held.Y, -1, 1), Math.Clamp(held.Z, -1, 1));
         bool hands = held != Vec3d.Zero && double.IsFinite(stick.X + stick.Y + stick.Z);
         // Caught ports square the craft up by themselves; wheels that held on to the old attitude would only fight them.
-        if (!hands && IsHeld(craft)) { _hold = null; return Vec3d.Zero; }
+        // And one that has come down on another craft lies as its weight wants it, or it would balance on an edge for ever.
+        if (!hands && (IsHeld(craft) || LiesOnSomething(craft))) { _hold = null; return Vec3d.Zero; }
         if (Controls.Sas == SasMode.Off)
         {
             _hold = null; if (!hands) return Vec3d.Zero;

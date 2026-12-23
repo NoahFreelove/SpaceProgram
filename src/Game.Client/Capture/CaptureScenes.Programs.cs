@@ -26,6 +26,7 @@ internal static partial class CaptureScenes
         yield return new("programs-flying", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 14000); f.Hud.ToggleDrawer(Drawer.Computer); }), Hold);
         // Nothing but the sign, which is how most of a flight like this looks.
         yield return new("programs-sign", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 9000); }), Hold);
+        yield return new("programs-home", s => Cockpit(s, "first-light", LaunchKind.Orbit, f => { StageAll(f.Session, 3); f.FixedTick(); Start(f, "reentry"); f.Session.RequestedWarp = 4; Until(f, t => t.AltitudeDatum < 34000); f.Session.RequestedWarp = 1; f.Camera.Distance = 9; }), Hold);
         yield return new("programs-hand", s => Cockpit(s, "first-light", LaunchKind.Pad, f => { Start(f, "ascent"); Until(f, t => t.AltitudeDatum > 14000); f.Hud.ToggleDrawer(Drawer.Computer); }), (screen, i) => { if (i == 240) ((FlightScreen)screen).Session.Controls.Throttle *= .9; Hold(screen, i); }, 300);
         // The program has a mistake that shows on the way up.
         yield return new("programs-failed", s => { Own(s, "up.lua", "ship.point(88, 90)\nship.throttle(1)\nship.stage()\nwait(24)\nif flight.altitde > 1000 then ship.throttle(0) end\n"); return Cockpit(s, "first-light", LaunchKind.Pad, f => { f.Hud.OpenProgram(f.Session, "up.lua"); Until(f, t => f.Session.MissionSeconds > 20); }); }, Hold, 300);
@@ -49,6 +50,14 @@ internal static partial class CaptureScenes
         yield return Played("programs-pad", s => StageFlight(s, LaunchKind.Pad, 0), PadPrograms);
         var knock = new SampleMod("night-shift", "The Night Shift", "1.2.0", "Jo Kettle", "Somebody keeps you company on the dark side.",
             ("scripts/night.json", """[ { "id": "night", "name": "The night shift", "starts": "EachFlight", "may": ["Speak", "Career", "Events"] }, { "id": "drift", "name": "Drift home", "may": ["Fly"] } ]"""), ("missions/night.json", "[]"));
+        // One that a mod brought along, and that has come to a stop.
+        yield return new("programs-mod", s =>
+        {
+            string folder = ScratchFolder("programs-mod"); Install(folder, knock); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "night.lua"), "storage.heard = 3\nprint('Good evening.')\nwait(5)\nprint(storage.heared + 1)\n");
+            File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "drift.lua"), "wait(1)"); var content = ContentDatabase.LoadDefault(folder);
+            var with = new GameServices { App = s.App, Content = content, Settings = s.Settings, Parts = new(content), Mods = s.Mods, Renderer = s.Renderer, Ui = s.Ui, Keys = s.Keys, Audio = s.Audio, Input = s.Input, Pad = s.Pad, IsCapture = s.IsCapture };
+            return Cockpit(with, "first-light", LaunchKind.Orbit, f => { f.Hud.ToggleDrawer(Drawer.Computer); f.Hud.ShowProgram("night-shift", "night"); });
+        }, Hold, 400);
         yield return ModPage("mods-scripts", [Trolley, Seas], (folder, _) => { Install(folder, knock); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "night.lua"), "wait(1)"); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "drift.lua"), "wait(1)"); }, pick: "night-shift");
     }
 

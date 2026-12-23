@@ -24,6 +24,8 @@ public sealed partial class FlightSession
     private const double Ballast = .31;
     /// <summary>Slower than this it is as good as still, rad/s; and it is given this many ticks to find out which way is down, and no more than that many.</summary>
     private const double Still = .004; private const int FloatAtLeast = 200, FloatAtMost = 2000;
+    /// <summary>How fast a hull makes room for another one, m/s.</summary>
+    private const double DriftSpeed = 1.5;
     /// <summary>A push that something standing on its head for no reason cannot withstand, rad/s.</summary>
     private const double Nudge = .03;
 
@@ -91,6 +93,7 @@ public sealed partial class FlightSession
     /// </summary>
     private void Float(FlightCraft craft, double dt)
     {
+        bool clear = GiveWay(craft);
         var vessel = craft.Vessel; var body = vessel.Parent; double time = Clock.CurrentSeconds; Vec3d position = vessel.ParentRelativeState(time).Position, up = position.Normalized();
         QuatD orientation = vessel.ParentRelativeAttitude(time).Orientation; Vec3d local = orientation.Conjugate().Rotate(up), center = vessel.CenterOfMass; var cells = Cells(craft.Loadout);
         // Heights are counted from the centre of mass. A craft that has only just touched rests on its lowest point.
@@ -107,10 +110,42 @@ public sealed partial class FlightSession
         if (craft.SettleTicks == 1 && topple.Length < Nudge) topple += Vec3d.Cross(up, Math.Abs(up.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized() * Nudge;
         topple = (topple + turning * dt) * Math.Exp(-dt / StillTime); topple -= up * Vec3d.Dot(topple, up); double rate = topple.Length, sunk = level + (wanted - level) * (1 - Math.Exp(-dt / SinkTime));
 
-        if (rate < Still && turning.Length < Still && Math.Abs(wanted - level) < .01 && craft.SettleTicks > FloatAtLeast || craft.SettleTicks > FloatAtMost) { craft.Settled = true; craft.Topple = Vec3d.Zero; rate = 0; sunk = wanted; }
+        if (rate < Still && turning.Length < Still && Math.Abs(wanted - level) < .01 && clear && craft.SettleTicks > FloatAtLeast || craft.SettleTicks > FloatAtMost) { craft.Settled = true; craft.Topple = Vec3d.Zero; rate = 0; sunk = wanted; }
         if (rate > 0) { orientation = (QuatD.FromAxisAngle(topple / rate, rate * dt) * orientation).Normalized(); Controller.SetAttitude(vessel, orientation, Vec3d.Zero); }
         Controller.SetGroundContactPoints(vessel, [center + orientation.Conjugate().Rotate(up) * sunk]);
         if (!craft.Settled) craft.Topple = body.Rotation?.ToBodyFixed(topple, time) ?? topple;
+    }
+
+    /// <summary>Two hulls that lie in the water do not reach into each other: the one that still moves makes room.</summary>
+    /// <returns>Whether nothing is in its way.</returns>
+    private bool GiveWay(FlightCraft craft)
+    {
+        var vessel = craft.Vessel; double time = Clock.CurrentSeconds, deepest = 0; Vec3d here = vessel.ParentRelativeState(time).Position, up = here.Normalized(), way = Vec3d.Zero; bool first = true;
+        Vec3d any = Vec3d.Cross(up, Math.Abs(up.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized();
+        foreach (var other in _crafts)
+        {
+            if (other == craft) { first = false; continue; }
+            if (other.Vessel.Mode != VesselMode.Landed || other.Vessel.Parent != vessel.Parent || (here - other.Vessel.ParentRelativeState(time).Position).Length > ReachOf(craft) + ReachOf(other)) continue;
+            var (one, two) = Place(craft, other, Vec3d.Zero); _contacts.Clear(); HullShape.Meet(one, two, 0, _contacts); if (_contacts.Count == 0) continue;
+            // They part where their long axes come closest. Exactly above each other one goes this way and one that.
+            Vec3d gap = Between(Keel(craft, one, up), Keel(other, two, up)); if (gap.Length < .01) gap = any * (first ? -1 : 1);
+            double depth = _contacts.Max(c => c.Depth); way += gap.Normalized() * depth; deepest = Math.Max(deepest, depth);
+        }
+        if (deepest < .005) return true; if (way.Length < 1e-9) way = any;
+        Vec3d step = way.Normalized() * Math.Min(deepest, DriftSpeed * TickSeconds), to = here + step;
+        if (IsOpenWater(vessel.Parent, (vessel.Parent.Rotation?.ToBodyFixed(to, time) ?? to).Normalized())) Controller.Drift(vessel, step);
+        return false;
+    }
+    /// <summary>The axis of a hull seen from above: its middle, and from there to its end.</summary>
+    private static (Vec3d Middle, Vec3d Half) Keel(FlightCraft craft, in HullShape.Placed hull, Vec3d up)
+    {
+        Vec3d Flat(in Vec3d v) => v - up * Vec3d.Dot(v, up); return (Flat(hull.Middle), Flat(hull.Turn.Rotate(Vec3d.UnitY)) * (craft.Loadout.HeightMeters / 2));
+    }
+    /// <summary>From the second line to the first, where they are closest.</summary>
+    private static Vec3d Between((Vec3d Middle, Vec3d Half) a, (Vec3d Middle, Vec3d Half) b)
+    {
+        static double Nearest(in Vec3d point, (Vec3d Middle, Vec3d Half) line) => line.Half.LengthSquared < 1e-9 ? 0 : Math.Clamp(Vec3d.Dot(point - line.Middle, line.Half) / line.Half.LengthSquared, -1, 1);
+        Vec3d p = a.Middle, q = b.Middle; for (int i = 0; i < 12; i++) { q = b.Middle + b.Half * Nearest(p, b); p = a.Middle + a.Half * Nearest(q, a); } return p - q;
     }
 
     /// <summary>From the surface to the bottom, metres.</summary>

@@ -17,7 +17,7 @@ public sealed partial class FlightComputer
     {
         if (s.Kept is { } kept) return kept; var texts = s.Program.IsOwn && s.Machine is not null ? new SortedDictionary<string, string>(StringComparer.Ordinal) : null;
         if (texts is not null) foreach (var (file, text) in s.Texts) if (text is not null) texts[file] = text;
-        return new(s.Program.Id, s.Program.Pack, s.Program.Name, s.Craft, s.State, s.Machine?.Save(), s.Machine is null ? null : s.Jobs.Select(j => j.Last).ToArray(), s.Lines.ToArray(), s.Problem, s.Details, s.IsOffControls, s.Had, 0, texts, s.Given, s.Said);
+        return new(s.Program.Id, s.Program.Pack, s.Program.Name, s.Craft, s.State, s.Machine?.Save(), s.Machine is null ? null : s.Jobs.Select(j => j.Last).ToArray(), s.Lines.ToArray(), s.Problem, s.Details, s.IsOffControls, s.Had, 0, texts, s.Given, s.Said, s.Machine is null ? s.Stored : null);
     }
 
     /// <summary>Goes on from a save. What cannot go on says why; the flight goes on in any case.</summary>
@@ -48,7 +48,7 @@ public sealed partial class FlightComputer
         var program = s.Pack is null ? new ScriptProgram(s.Id, s.Name, "", null, s.Id, ScriptProgram.OwnRights, texts.GetValueOrDefault) : ScriptLibrary.Find(Session.Content, s.Pack, s.Id);
         if (program is null) { var away = new RunningScript(this, new(s.Id, s.Name, "", s.Pack, s.Id, [], _ => null), s.Craft) { State = ScriptState.Away, Kept = s, Problem = "Its mod is not in use now" }; foreach (string? line in s.Lines ?? []) away.Print(line ?? ""); return away; }
         var script = new RunningScript(this, program, s.Craft) { State = s.State, Problem = OneLine(s.Problem), Details = SomeLines(s.Details), Texts = texts }; foreach (string? line in s.Lines ?? []) script.Print(line ?? "");
-        script.Said = Math.Clamp(s.Said, 0, Minute); script.Given = s.Given;
+        script.Said = Math.Clamp(s.Said, 0, Minute); script.Given = s.Given; if (s.Craft is null) script.Stored = s.Machine ?? s.Storage;
         if (s.Machine is null) { if (script.State is ScriptState.Running or ScriptState.Aside) script.State = ScriptState.Stopped; return script; }
         script.IsOffControls = s.IsOffControls; script.Had = Within(s.Had);
         if (program.IsOwn)

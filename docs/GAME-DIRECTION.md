@@ -95,7 +95,7 @@ things that matter, such as the handles of a planned burn on the map, were hidde
 Scripts have come to the game, for mods and for whoever wants to program their own rocket (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)). They are written in Lua and run
 in an interpreter of our own, in safe C#, in place of WebAssembly: authors write text and need no compiler, and we ship no native engine
 that somebody has to patch within days. A script flies as a pilot does, through the same
-controls and rules, and a hand on the stick always wins; [the guide](SCRIPTING.md) has everything it can read and do. Three programs come with the game: into orbit, a burn, a landing without air.
+controls and rules, and a hand on the stick always wins; [the guide](SCRIPTING.md) has everything it can read and do. Four programs come with the game: into orbit, a burn, a landing with engines that looks for level ground, and a landing with parachutes.
 Players decide which mods run, and read before that what the scripts of a mod may do: new and changed ones wait until they are switched on, and saves know their mods.
 
 Next: a test on Intel graphics with Noah at the machine.

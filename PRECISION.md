@@ -3902,3 +3902,25 @@ Light only, except for the ground recipes, which are data of the new worlds. Not
   **A save carries its ground with it.** On loading, a world whose saved ground is today's in everything but the dunes gets the new ones. What stands there is seated anew and turned with the slope under it, then settles by the usual rules.
   The save keeps its old ground, and is asked again next time, if somebody flies lower than 5 km over it, or if anybody would fall over, lean more than 20° or change between land and water. The tests use saves written by the game before the change.
 - **Night in the clouds.** Clouds are reckoned in sunlight and multiplied by it at the end. Moonlight and starlight went in without being divided by it first, and came out eight times too bright. By day it was little: the clouds over the pad are now darker by at most 7 of 255.
+
+## §94 — At rest on something that is not the ground (2026-12-23)
+
+- **A craft that lies on another one is LANDED where it is**, not set down on the terrain below it (`SimulationModeController.SettleOn`). Its place is body-fixed like
+  any other landed one, so it is the same number after any warp. It falls again, in PHYSICS, on the tick on which something it lies on takes off, is removed, is turned, or moves by
+  more than 1 mm; reseating on unchanged ground moves a craft by 1e-10 m. When a crater lowers the ground, it goes down by exactly as much as what is below it.
+- **When it lies still is a rule of the game.** Hulls that touch are pushed apart once a tick, so a craft at rest keeps moving at the scale of what gravity
+  gives it in one tick: 0.0008 m/s on Terra. Slower than 0.05 m/s and 0.02 rad/s is slow. That says little on a small world, where one that is tipping over is slow too, so
+  lying still means at most 0.1 s of the local pull in speed and 0.04 s/m times the pull in turning, for 100 ticks. If the centre of mass is beside all contacts
+  it takes 500 ticks. One that is slow for 3,000 ticks rests in any case, as on the ground.
+- **Hulls that touch are solved together.** Each contact keeps the sum of what it has pushed, and in 12 rounds each corrects that sum up or down as the others take over
+  (never below zero, friction never above its share). Contacts up to 1 cm apart are in it as well, allowed to close by just that gap within the tick. Before, only
+  touching corners counted and none could take a push back: a capsule with a flat shield rocked on a flat roof from edge to edge for ever.
+- **Wheels let go of a craft that leans on another one**, unless somebody has a hand on the stick or an engine runs. Holding its attitude it stood on an edge for ever.
+- **Measured** with 320 craft dropped on others, up to 3 m off centre and up to 69° tilted, on Luna, Rust, Terra and Pebble: all came to rest, on average after 2 to 5 s (Pebble 25 to 30 s),
+  the last one after 60 s. Of 160 capsules on a flat cabin 81 stayed on top; of 160 landers on a lander none did, they slide off its round shoulders.
+- **In water** (§93) each hull floats on its own waterline and knows nothing of the others, so two that surface in the same place would lie in each other: by up to 1.2 m, measured. One that
+  has not settled gives way at 1.5 m/s in the direction in which the axes of the two hulls are nearest, and does not settle before they are clear or its 40 s are over. If the axes cross, one goes one way and
+  the other the other. Resting on a hull that swims is as above, once that hull has settled. It does not sink deeper under the load. Of 76 capsules dropped on hulls and on their own stage in the sea, all settled, none overlapped, and saves came back the same.
+- **On new ground** under an old save (§93), craft on the ground are seated first and turned with it; what lies on them keeps its place on their hull, to the last bit of a rotation, and is let down with them. If that
+  would make somebody fall over, or a craft lies across several hulls that moved differently, the old ground stays; spent stages simply fall.
+- **The green ring** needs a level place that is dry in the middle and at six points 15 m around it, and not a frozen sea.
