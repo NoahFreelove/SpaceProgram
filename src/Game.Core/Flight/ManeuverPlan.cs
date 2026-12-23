@@ -54,7 +54,7 @@ public sealed class ManeuverPlan
     internal void Fix(CelestialBody parent, in OrbitalElements orbit, SimClock clock)
     {
         if (Next is not { Burn: null } node || node.Tick < clock.TickCount) return;
-        if (TrajectoryPlan.LegAt(TrajectoryPredictor.Predict(parent, orbit, clock, clock.Now, 4), node.Tick) is not { } leg) return;
+        if (TrajectoryPlan.LegAt(TrajectoryPredictor.Predict(parent, orbit, clock, clock.Now, TrajectoryPlan.LegsFrom(parent)), node.Tick) is not { } leg) return;
         var state = OrbitalMechanics.ToStateVectors(leg.Elements, clock.ToSeconds(new SimTime(node.Tick))); Vec3d burn = ManeuverFrame.ToInertial(node.DeltaVPnr, state);
         _nodes[0] = node with { Burn = new(leg.Body.Name, state.Position, state.Velocity + burn, burn, burn) };
     }
