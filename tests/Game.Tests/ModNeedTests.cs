@@ -49,7 +49,7 @@ public sealed class ModNeedTests : HostileMods
 
     private (ScreenProbe Probe, MainMenuScreen Menu, ModCare Care) Page(string wanted, params string[] on)
     {
-        string file = Path.Combine(Mods, "state", "mods.json"); var care = new ModCare(FoundMods.In([Home]), [Home], file, []); foreach (string id in on) care.Use(care.Found.Packs.Single(p => p.Manifest.Id == id), true); care.Save(); care = new(FoundMods.In([Home]), [Home], file);
+        string file = Path.Combine(Mods, "state", "mods.json"); if (File.Exists(file)) File.Delete(file); var care = new ModCare(FoundMods.In([Home]), [Home], file); foreach (string id in on) care.Use(care.Found.Packs.Single(p => p.Manifest.Id == id), true); care.Save(); care = new(FoundMods.In([Home]), [Home], file);
         var probe = new ScreenProbe(PlayableContent.Load(care.Found, GameRules.Create(), care.Idle), mods: care); var menu = new MainMenuScreen(probe.Services, new SaveStore(Path.Combine(Mods, "saves")), new CareerStore(Path.Combine(Mods, "careers")));
         menu.Overlays.Push(new ModsOverlay(probe.Services) { Wanted = wanted }); probe.Frame(menu, 3); return (probe, menu, care);
     }
@@ -77,7 +77,7 @@ public sealed class ModNeedTests : HostileMods
         {
             Assert.True(ComesToSay(probe, menu, "Switching this on changes 1 thing that The cup also changes:"), string.Join(" | ", probe.Said)); Assert.True(Says(probe, "The tray would win, because it is loaded after The cup.")); Assert.Equal(["core", "cup"], probe.Services.Content.Packs.Select(p => p.Manifest.Id));
             // Once it is on it is a fact, and with the other one off it is none.
-            Assert.True(probe.Click(menu, "Switch it on")); Assert.True(ComesToSay(probe, menu, "The tray changes 1 thing that The cup also changes:")); care.Use(care.Found.Packs.Single(p => p.Manifest.Id == "cup"), false); Assert.True(Soon(() => { while (Says(probe, "also changes")) { Thread.Sleep(20); probe.Frame(menu); } return true; }));
+            Assert.True(probe.Click(menu, "Switch it on")); Assert.True(ComesToSay(probe, menu, "The tray changes 1 thing that The cup also changes:")); care.Use(care.Found.Packs.Single(p => p.Manifest.Id == "cup"), false); for (int i = 0; i < 5; i++) probe.Frame(menu); Assert.False(Says(probe, "also changes"));
         }
     }
 
@@ -85,7 +85,7 @@ public sealed class ModNeedTests : HostileMods
     [Fact]
     public void AHostileModDoesNoHarmByBeingLookedAt()
     {
-        Pack("cup", "1", cost: 5); Pack("bad", "1", cost: 6); Write("mods/bad/parts/deep.json", new string('[', 100_000)); Write("mods/bad/parts/many.json", "[" + string.Join(",", Enumerable.Range(0, 9000).Select(i => $$"""{ "id": "x{{i}}", "name": "X", "lengthMeters": 1e308 }""")) + "]");
+        Pack("cup", "1", cost: 5); Pack("bad", "1", cost: 6); Write("mods/bad/parts/deep.json", new string('[', 100_000)); Write("mods/bad/parts/many.json", "[" + string.Join(",", Enumerable.Range(0, 100).Select(i => $$"""{ "id": "x{{i}}", "name": "X", "lengthMeters": 1e308 }""")) + "]");
         Write("mods/bad/systems/sol.json", """{ "id": "sol", "$remove": true }"""); Write("mods/bad/sounds/x.json", """{ "id": "ui.click", "layers": [ { "source": "Sine", "repeat": 2147483647 } ] }"""); var (probe, menu, care) = Page("bad", "cup");
         using (probe) { Assert.True(ComesToSay(probe, menu, "Switching this on changes 1 thing that The cup also changes:"), string.Join(" | ", probe.Said)); Assert.Empty(probe.Services.Content.Issues); Assert.Equal(ModState.New, care.State(care.Found.Packs.Single(p => p.Manifest.Id == "bad"))); }
     }

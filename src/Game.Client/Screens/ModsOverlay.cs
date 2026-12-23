@@ -72,12 +72,15 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
 
     // ---- what comes of it -----------------------------------------------
 
+    private Dictionary<string, LoadedPack>? _started;
+    /// <summary>All mods as they were when the game started, in use or not.</summary>
+    private Dictionary<string, LoadedPack> AtStart => _started ??= _content.Packs.Concat(_content.Idle).ToDictionary(p => p.Manifest.Id, StringComparer.Ordinal);
     /// <summary>Whether the next start would be different from this one.</summary>
     private bool IsNews => Entries.Any(e =>
     {
-        if (e.Mod is not { } mod) return false; if (!IsOn(e)) return e.Running;
+        if (e.Mod is not { } mod) return false; if (!IsOn(e) || Lacks(e).Any()) return e.Running;
         // One that is on and does not work would not work any better, unless it is another one by now.
-        return _content.Packs.Concat(_content.Idle).FirstOrDefault(p => p.Manifest.Id == e.Id) is not { } then || !e.Running && _content.IsSwitchedOff(e.Id) || then.Fingerprint != mod.Fingerprint;
+        return !AtStart.TryGetValue(e.Id, out var then) || !e.Running && _content.IsSwitchedOff(e.Id) || then.Fingerprint != mod.Fingerprint;
     });
 
     private readonly Dictionary<string, IReadOnlyList<ModConflict>> _foreseen = new(StringComparer.Ordinal); private Task<IReadOnlyList<ModConflict>>? _work; private string _working = "";
@@ -85,7 +88,7 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
     /// <remarks>The mods are read in the background and just as they are at a start, so whatever one of them tries has met its match before. None of it is used.</remarks>
     private IReadOnlyList<ModConflict>? Foreseen(Entry entry)
     {
-        var use = Entries.Where(e => e.Mod is not null && (e == entry || IsOn(e))).ToArray(); if (use.All(e => e.Running) && use.Length == _content.Packs.Count - 1 && !IsNews) return _content.Conflicts;
+        var wants = Wants(entry); var use = Entries.Where(e => e.Mod is not null && (e == entry || IsOn(e) || wants.Contains(e))).ToArray(); if (use.All(e => e.Running) && use.Length == _content.Packs.Count - 1 && !IsNews) return _content.Conflicts;
         if (_work is { IsCompleted: true }) { _foreseen[_working] = _work.Result; _work = null; }
         string key = string.Join(' ', use.Select(e => e.Id)); if (_foreseen.TryGetValue(key, out var known)) return known; if (_work is not null) return null;
         var mods = _now; string[] off = Entries.Except(use).Select(e => e.Id).ToArray(); _working = key;

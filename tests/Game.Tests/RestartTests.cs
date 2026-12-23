@@ -16,7 +16,7 @@ public sealed class RestartTests : HostileMods
 {
     private string Home => Path.Combine(Mods, "mods"); private string Choices => Path.Combine(Mods, "state", "mods.json");
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
-    private ModCare Care() => new(FoundMods.In([Home]), [Home], Choices, []);
+    private ModCare Care() => new(FoundMods.In([Home]), [Home], Choices);
     private static ContentDatabase Content(ModCare care) => PlayableContent.Load(care.Found, GameRules.Create(), care.Idle);
     private MainMenuScreen Menu(ScreenProbe probe) => new(probe.Services, new SaveStore(Path.Combine(Mods, "saves")), new CareerStore(Path.Combine(Mods, "careers")));
     private void Urn(string version = "1") { Write("mods/urn/pack.json", $$"""{ "id": "urn", "name": "Tea Urn", "version": "{{version}}" }"""); Write("mods/urn/parts/p.json", """{ "id": "tank-S", "$patch": true, "cost": 5 }"""); }
@@ -51,7 +51,7 @@ public sealed class RestartTests : HostileMods
     {
         Urn(); var care = Care(); using var probe = new ScreenProbe(Content(care), mods: care); var menu = Menu(probe); Resume? asked = null; int times = 0; string? answer = "It cannot."; probe.App.Again = to => { asked = to; times++; return answer; };
         menu.Overlays.Push(new ModsOverlay(probe.Services)); probe.Frame(menu, 5); Assert.DoesNotContain("Restart now", probe.Said); Assert.True(probe.Click(menu, "Switch it on")); probe.Frame(menu, 2); Assert.Contains("Restart now", probe.Said);
-        Assert.True(probe.Click(menu, "Do not use this mod")); probe.Frame(menu, 2); Assert.DoesNotContain("Restart now", probe.Said); Assert.True(probe.Click(menu, "Use this mod"));
+        Assert.True(probe.Click(menu, "use")); probe.Frame(menu, 2); Assert.DoesNotContain("Restart now", probe.Said); Assert.True(probe.Click(menu, "use"));
         // When it does not work out, everything stays, and the choice is kept.
         Assert.True(probe.Click(menu, "Restart now")); probe.Frame(menu); Assert.Contains("It cannot.", probe.Said); Assert.True(menu.Overlays.Any); Assert.Empty(Care().Idle); answer = null; Assert.True(probe.Click(menu, "Restart now")); Assert.Equal(2, times); Assert.Null(asked);
     }
@@ -73,9 +73,9 @@ public sealed class RestartTests : HostileMods
         using (var probe = new ScreenProbe(Content(care), mods: care))
         {
             var menu = Menu(probe); probe.App.Again = to => { asked = to; return null; }; Assert.True(probe.Click(menu, "Continue")); probe.Frame(menu, 2); Assert.True(probe.Click(menu, "Choose mods")); probe.Frame(menu, 2);
-            Assert.True(probe.Click(menu, "Use this mod")); probe.Frame(menu, 2); Assert.Contains("The game does what you chose here from its next start on, and goes back to your save.", probe.Said); Assert.True(probe.Click(menu, "Restart now")); text = asked!.ToString();
+            Assert.True(probe.Click(menu, "use")); probe.Frame(menu, 2); Assert.Contains("The game does what you chose here from its next start on, and goes back to your save.", probe.Said); Assert.True(probe.Click(menu, "Restart now")); text = asked!.ToString(); menu.Overlays.Clear();   // the end of the game lets go of a career, and so does this
         }
-        care = Care(); using (var probe = new ScreenProbe(Content(care), mods: care)) { var menu = Menu(probe); menu.GoOn(Resume.Parse(text)!); var next = probe.Next(); if (career) Assert.IsType<SpaceCentreScreen>(next); else Assert.IsType<FlightScreen>(next); Assert.False(menu.Overlays.Any); }
+        care = Care(); using (var probe = new ScreenProbe(Content(care), mods: care)) { var menu = Menu(probe); menu.GoOn(Resume.Parse(text)!); var next = probe.Next(); if (career) Assert.IsType<SpaceCentreScreen>(next).Career.Store.LetGo(); else Assert.IsType<FlightScreen>(next); Assert.False(menu.Overlays.Any); }
         // Without the mod after all, the question is there again; and a save that is gone is said to be.
         care.Use(care.Found.Packs.Single(), false); care.Save(); care = Care(); using (var probe = new ScreenProbe(Content(care), mods: care)) { var menu = Menu(probe); menu.GoOn(Resume.Parse(text)!); Assert.IsType<ModQuestionOverlay>(menu.Overlays.Top); Assert.Null(probe.Next()); }
         using (var probe = new ScreenProbe(Content(care), mods: care)) { var menu = Menu(probe); menu.GoOn(Resume.Parse(text)! with { Name = "../elsewhere" }); probe.Frame(menu, 2); Assert.Contains("not there any more", string.Join(' ', probe.Said)); }

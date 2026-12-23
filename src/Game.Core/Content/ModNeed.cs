@@ -32,6 +32,7 @@ public sealed record ModNeed(string Id, string From = "", string Name = "")
         public override ModNeed? Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
         {
             if (reader.TokenType == JsonTokenType.String) return new(reader.GetString()!);
+            if (reader.TokenType != JsonTokenType.StartObject) throw new InvalidDataException("Each mod in \"dependencies\" is given by its id, such as \"better-capsules\", or as { \"id\": \"better-capsules\", \"from\": \"2.0\" }.");
             return JsonSerializer.Deserialize<Written>(ref reader, options) is { } w ? new(w.Id ?? "", w.From ?? "", w.Name ?? "") : null;
         }
         public override void Write(Utf8JsonWriter writer, ModNeed value, JsonSerializerOptions options)
