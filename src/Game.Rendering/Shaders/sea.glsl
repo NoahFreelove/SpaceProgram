@@ -63,7 +63,7 @@ SeaLook lookOf(SeaPoint s) {
     // Mean mirror of a rough sea (Bruneton 2010).
     float f = 0.02 + 0.98 * pow(1.0 - nv, 5.0 * exp(-2.69 * spread)) / (1.0 + 22.7 * pow(spread, 1.5));
     vec3 through = exp(-clearness() * max(0.0, s.path)); vec3 water = mix(uShallow, uDeep * (1.0 + 0.35 * s.tint), smoothstep(4.0, 70.0, s.depth)) * (1.0 - through.g);
-    return SeaLook(n, nv, f, pow(max(s.unseen, pow(uOcean.z, 4.0)), 0.25), water, s.sunken > 0.0 ? exp(-clearness() * (s.path * 1.6 + s.sunken * 3.5)) * 0.36 : through);   // light has had to get down to a hull, too
+    return SeaLook(n, nv, f, pow(max(s.unseen, pow(uOcean.z, 4.0)), 0.25), water, s.sunken > 0.0 ? exp(-clearness() * (s.path * 1.6 + s.sunken * 3.5)) * 0.28 : through);   // light has had to get down to a hull, too
 }
 // Light of the current sun: into the water, through the crests, and thrown back by the surface.
 vec3 sunOnWater(SeaPoint s, SeaLook k, vec3 sun) {
