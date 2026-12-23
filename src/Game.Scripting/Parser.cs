@@ -163,6 +163,7 @@ internal sealed class Parser
         CheckAssignable(target); var body = ReadFunction(line, start, isMethod); body.Body.Name = Source(nameStart, target.End); return new Assignment(line, [target], [body]);
     }
     private string Source(int start, int end) => _lexer.Text(start, end);
+    private string Short(int start, int end) => end - start > 60 ? Source(start, start + 57) + "..." : Source(start, end);
 
     private Statement ReadLocal()
     {
@@ -202,8 +203,8 @@ internal sealed class Parser
         {
             if (first is Called call) return new CallStatement(line, call);
             throw _lexer.Fail(Is(Word.Equal) ? "'==' only compares. To give a variable a value, write '='"
-                : first is GlobalName or LocalName && _lexer.Kind is Word.Name ? $"'{Source(start, _lastEnd)} {_lexer.Name}' is not a statement"
-                : $"'{Source(start, _lastEnd)}' alone does nothing. Expected '=' or a call, but found {_lexer.Spelling}", _lastLine);
+                : first is GlobalName or LocalName && _lexer.Kind is Word.Name ? $"'{Short(start, _lastEnd)} {_lexer.Name}' is not a statement"
+                : $"'{Short(start, _lastEnd)}' alone does nothing. Expected '=' or a call, but found {_lexer.Spelling}", _lastLine);
         }
         var targets = new List<Expression> { first }; CheckAssignable(first);
         while (Take(Word.Comma)) { var target = ReadTarget(); CheckAssignable(target); targets.Add(target); }

@@ -42,7 +42,7 @@ internal sealed class Table : HeapObject
 
     internal long Bytes => ObjectBytes + (Items.Length == 0 ? 0 : ArrayBytes + (long)Items.Length * ItemBytes) + NodesBytes(Nodes.Length);
     internal static long NodesBytes(int capacity) => capacity == 0 ? 0 : ArrayBytes + (long)capacity * NodeBytes + (capacity > SmallNodes ? ArrayBytes + (long)capacity * BucketBytes : 0);
-    private static int Capacity(int wanted) { int capacity = 4; while (capacity < wanted) capacity *= 2; return capacity; }
+    private static int Capacity(int wanted) { int capacity = 4; wanted = Math.Min(wanted, 1 << 20); while (capacity < wanted) capacity *= 2; return capacity; }
 
     // ---- reading
 

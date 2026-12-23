@@ -29,66 +29,67 @@ internal sealed class Patterns(ScriptMachine machine)
 
     private int Match(int at, int p)
     {
-        if (++_depth > MostNested) throw Wrong("it is too complicated");
-        try
+        while (p < _pattern.Length)
         {
-            while (p < _pattern.Length)
+            Step(3); byte c = _pattern[p], after = p + 1 < _pattern.Length ? _pattern[p + 1] : (byte)0;
+            if (c == '(')
             {
-                Step(); byte c = _pattern[p], after = p + 1 < _pattern.Length ? _pattern[p + 1] : (byte)0;
-                if (c == '(')
-                {
-                    if (_count == MostCaptures) throw Wrong($"it has more than {MostCaptures} captures");
-                    bool position = after == ')'; _starts[_count] = at; _lengths[_count++] = position ? Position : Unfinished;
-                    int end = Match(at, p + (position ? 2 : 1)); if (end < 0) _count--; return end;
-                }
-                if (c == ')')
-                {
-                    int open = _count - 1; while (open >= 0 && _lengths[open] != Unfinished) open--;
-                    if (open < 0) throw Wrong("a ')' has no '('");
-                    _lengths[open] = at - _starts[open]; int end = Match(at, p + 1); if (end < 0) _lengths[open] = Unfinished; return end;
-                }
-                if (c == '$' && p + 1 == _pattern.Length) return at == _text.Length ? at : -1;
-                if (c == '%' && after == 'b') { if ((at = Balanced(at, p + 2)) < 0) return -1; p += 4; continue; }
-                if (c == '%' && after == 'f')
-                {
-                    p += 2; if (p >= _pattern.Length || _pattern[p] != '[') throw Wrong("'%f' needs a set in '[...]' after it");
-                    int set = ItemEnd(p); byte before = at > 0 ? _text[at - 1] : (byte)0, here = at < _text.Length ? _text[at] : (byte)0;
-                    if (InSet(before, p, set - 1) || !InSet(here, p, set - 1)) return -1;
-                    p = set; continue;
-                }
-                if (c == '%' && after is >= (byte)'0' and <= (byte)'9')
-                {
-                    int which = after - '1'; if (which < 0 || which >= _count || _lengths[which] == Unfinished) throw Wrong($"'%{(char)after}' stands for a capture that is not there yet");
-                    int length = Math.Max(0, _lengths[which]); Step(1 + length / 32);
-                    if (_text.Length - at < length || !_text.AsSpan(_starts[which], length).SequenceEqual(_text.AsSpan(at, length))) return -1;
-                    at += length; p += 2; continue;
-                }
-                int next = ItemEnd(p); byte many = next < _pattern.Length ? _pattern[next] : (byte)0;
-                switch (many)
-                {
-                    case (byte)'?':
-                        if (Fits(at, p, next) && Match(at + 1, next + 1) is >= 0 and var end) return end;
-                        p = next + 1; continue;
-                    case (byte)'*' or (byte)'+':
-                    {
-                        // As many as there are, then fewer and fewer until the rest fits too.
-                        int least = many == '+' ? 1 : 0, count = 0; while (Fits(at + count, p, next)) count++;
-                        for (; count >= least; count--) if (Match(at + count, next + 1) is >= 0 and var found) return found;
-                        return -1;
-                    }
-                    case (byte)'-':
-                        while (true)
-                        {
-                            if (Match(at, next + 1) is >= 0 and var found) return found;
-                            if (!Fits(at, p, next)) return -1;
-                            at++;
-                        }
-                    default: if (!Fits(at, p, next)) return -1; at++; p = next; continue;
-                }
+                if (_count == MostCaptures) throw Wrong($"it has more than {MostCaptures} captures");
+                bool position = after == ')'; _starts[_count] = at; _lengths[_count++] = position ? Position : Unfinished;
+                int end = Deeper(at, p + (position ? 2 : 1)); if (end < 0) _count--; return end;
             }
-            return at;
+            if (c == ')')
+            {
+                int open = _count - 1; while (open >= 0 && _lengths[open] != Unfinished) open--;
+                if (open < 0) throw Wrong("a ')' has no '('");
+                _lengths[open] = at - _starts[open]; int end = Deeper(at, p + 1); if (end < 0) _lengths[open] = Unfinished; return end;
+            }
+            if (c == '$' && p + 1 == _pattern.Length) return at == _text.Length ? at : -1;
+            if (c == '%' && after == 'b') { if ((at = Balanced(at, p + 2)) < 0) return -1; p += 4; continue; }
+            if (c == '%' && after == 'f')
+            {
+                p += 2; if (p >= _pattern.Length || _pattern[p] != '[') throw Wrong("'%f' needs a set in '[...]' after it");
+                int set = ItemEnd(p); byte before = at > 0 ? _text[at - 1] : (byte)0, here = at < _text.Length ? _text[at] : (byte)0;
+                if (InSet(before, p, set - 1) || !InSet(here, p, set - 1)) return -1;
+                p = set; continue;
+            }
+            if (c == '%' && after is >= (byte)'0' and <= (byte)'9')
+            {
+                int which = after - '1'; if (which < 0 || which >= _count || _lengths[which] == Unfinished) throw Wrong($"'%{(char)after}' stands for a capture that is not there yet");
+                int length = Math.Max(0, _lengths[which]); Step(1 + length / 32);
+                if (_text.Length - at < length || !_text.AsSpan(_starts[which], length).SequenceEqual(_text.AsSpan(at, length))) return -1;
+                at += length; p += 2; continue;
+            }
+            int next = ItemEnd(p); byte many = next < _pattern.Length ? _pattern[next] : (byte)0;
+            switch (many)
+            {
+                case (byte)'?':
+                    if (Fits(at, p, next) && Deeper(at + 1, next + 1) is >= 0 and var end) return end;
+                    p = next + 1; continue;
+                case (byte)'*' or (byte)'+':
+                {
+                    // As many as there are, then fewer and fewer until the rest fits too.
+                    int least = many == '+' ? 1 : 0, count = 0; while (Fits(at + count, p, next)) count++;
+                    for (; count >= least; count--) if (Deeper(at + count, next + 1) is >= 0 and var found) return found;
+                    return -1;
+                }
+                case (byte)'-':
+                    while (true)
+                    {
+                        if (Deeper(at, next + 1) is >= 0 and var found) return found;
+                        if (!Fits(at, p, next)) return -1;
+                        at++;
+                    }
+                default: if (!Fits(at, p, next)) return -1; at++; p = next; continue;
+            }
         }
-        finally { _depth--; }
+        return at;
+    }
+    private int Deeper(int at, int p)
+    {
+        // Every level makes an error dearer to throw.
+        if (++_depth > MostNested) { machine.Meter.Charge(MostNested * 50); throw Wrong("it is too complicated"); }
+        int end = Match(at, p); _depth--; return end;
     }
 
     /// <summary>Where the item that starts here (a letter, a class or a set) ends.</summary>
@@ -104,12 +105,12 @@ internal sealed class Patterns(ScriptMachine machine)
             if (_pattern[p++] == '%') p++;
         }
         while (p >= _pattern.Length || _pattern[p] != ']');
-        Step(p - from >> 2); return p + 1;
+        Step(1 + (p - from >> 1)); return p + 1;
     }
 
     private bool Fits(int at, int p, int end)
     {
-        Step(); if (at >= _text.Length) return false;
+        Step(2); if (at >= _text.Length) return false;
         byte c = _text[at];
         return _pattern[p] switch { (byte)'.' => true, (byte)'%' => InClass(c, _pattern[p + 1]), (byte)'[' => InSet(c, p, end - 1), var own => own == c };
     }
@@ -117,7 +118,7 @@ internal sealed class Patterns(ScriptMachine machine)
     /// <param name="close">Place of the ']'.</param>
     private bool InSet(byte c, int p, int close)
     {
-        bool found = true; Step(close - p >> 2); if (_pattern[p + 1] == '^') { found = false; p++; }
+        bool found = true; Step(close - p >> 1); if (_pattern[p + 1] == '^') { found = false; p++; }
         while (++p < close)
         {
             if (_pattern[p] == '%') { p++; if (InClass(c, _pattern[p])) return found; }

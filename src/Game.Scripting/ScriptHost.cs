@@ -19,7 +19,7 @@ public sealed record ScriptLimits
     /// <summary>Characters of source text, all files together.</summary>
     public int SourceLength { get; init; } = 512 << 10;
     /// <summary>Steps that one search with a pattern may take.</summary>
-    public int PatternSteps { get; init; } = 500_000;
+    public int PatternSteps { get; init; } = 1_000_000;
 }
 
 public delegate void ScriptFunctionBody(ScriptCall call);
@@ -46,6 +46,8 @@ public sealed class ScriptParameter
     /// <summary>The same, but it may be left out or nil.</summary>
     public ScriptParameter Optional() => new() { Name = Name, Kind = Kind, IsWhole = IsWhole, Least = Least, Most = Most, IsOptional = true };
 
+    private static string Bound(double value) => Numbers.Shown(Numbers.ToWhole(value, out long whole) ? new ScriptValue(ScriptValue.Whole, whole) : value);
+
     /// <summary>What is expected, or null if the value will do.</summary>
     internal string? Reject(in ScriptValue value)
     {
@@ -53,8 +55,8 @@ public sealed class ScriptParameter
         string wanted = Kind switch
         {
             ScriptKind.Text => Least > 0 || Most < 1000 ? $"a text of at most {Most:N0} bytes" : "a text", ScriptKind.Boolean => "true or false", ScriptKind.Table => "a table", ScriptKind.Function => "a function",
-            _ => (IsWhole ? "a whole number" : "a number") + (Least > -1e15 && Most < 1e15 ? $" from {Numbers.General(Least, 10, false)} to {Numbers.General(Most, 10, false)}"
-                : Least > -1e15 ? $" of at least {Numbers.General(Least, 10, false)}" : Most < 1e15 ? $" of at most {Numbers.General(Most, 10, false)}" : "")
+            _ => (IsWhole ? "a whole number" : "a number") + (Least > -1e15 && Most < 1e15 ? $" from {Bound(Least)} to {Bound(Most)}"
+                : Least > -1e15 ? $" of at least {Bound(Least)}" : Most < 1e15 ? $" of at most {Bound(Most)}" : "")
         };
         if (value.Kind != Kind) return wanted;
         if (Kind == ScriptKind.Text) return ((ScriptString)value.Tag!).Length <= Most ? null : $"a text of at most {Most:N0} bytes";

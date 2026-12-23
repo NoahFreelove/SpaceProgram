@@ -82,6 +82,6 @@ public struct ScriptValue
         null => "nil",
         ScriptString s => s.Quoted(),
         Table => "a table", Function => "a function", Coroutine => "a coroutine",
-        _ => Tag == Whole ? Bits.ToString(System.Globalization.CultureInfo.InvariantCulture) : Tag == Real ? Numbers.Text(Double) : Tag == Yes ? "true" : "false"
+        _ => Tag == Whole || Tag == Real ? Numbers.Shown(this) : Tag == Yes ? "true" : "false"
     };
 }

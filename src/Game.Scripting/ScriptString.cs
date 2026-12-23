@@ -14,7 +14,7 @@ internal abstract class HeapObject
 /// <summary>A text as Lua has them: a row of bytes that never changes. Source files and the host use UTF-8.</summary>
 internal sealed class ScriptString : HeapObject
 {
-    internal const int Overhead = 64;
+    internal const int Overhead = 72; // two objects, with what .NET adds to fill up
     private static readonly ScriptString[] Short = new ScriptString[257];
     static ScriptString() { for (int i = 0; i < 256; i++) Short[i] = new([(byte)i], true); Short[256] = new([], true); }
 

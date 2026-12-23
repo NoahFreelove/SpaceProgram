@@ -101,7 +101,7 @@ public sealed partial class ScriptMachine
     internal Closure? LoadModule(string name)
     {
         string? text; _inHost = true; text = _findModule?.Invoke(name); _inHost = false; if (text is null) return null;
-        Meter.Charge(text.Length); return NewClosure(AddChunk(name, text).Main, []);
+        Meter.Charge(4L * text.Length); return NewClosure(AddChunk(name, text).Main, []);
     }
 
     /// <summary>Something that can run beside others of the same machine: the main part, or the answer to an event. It can be used again and again.</summary>
@@ -151,9 +151,10 @@ public sealed partial class ScriptMachine
         Find(Globals); Find(TextMeta); Find(Helpers); foreach (var t in _tasks) { bytes += t.Bytes; Find(t.Root); if (t.Current is not null) Find(t.Current); foreach (var v in t.Results) Find(v); }
         foreach (var v in _carried.AsSpan(0, _carriedCount)) Find(v); _carried.AsSpan(_carriedCount).Clear();
         foreach (var v in Call.Results.AsSpan(0, Call.Returned)) Find(v); Call.Results.AsSpan(Call.Returned).Clear();
+        long objects = 0;
         while (_found.Count > 0)
         {
-            var o = _found[^1]; _found.RemoveAt(_found.Count - 1);
+            var o = _found[^1]; _found.RemoveAt(_found.Count - 1); objects++;
             switch (o)
             {
                 case ScriptString s: bytes += ScriptString.Overhead + s.Length; break;
@@ -171,7 +172,7 @@ public sealed partial class ScriptMachine
                     c.Frames.AsSpan(c.Depth).Clear(); break;
             }
         }
-        return bytes;
+        Meter.Charge(objects * 4); return bytes;
     }
     private void Find(in ScriptValue value) { if (value.Tag is HeapObject o) Find(o); }
     private void Find(HeapObject o)

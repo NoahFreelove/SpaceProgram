@@ -77,6 +77,7 @@ internal sealed class Lexer(string file, string text)
         if (char.IsAsciiLetter(c) || c == '_')
         {
             int start = _at; while (char.IsAsciiLetterOrDigit(Now) || Now == '_') _at++;
+            if (_at - start > 200) throw Fail("this name is longer than 200 letters", _line);
             return _at - start <= 8 && Keywords.TryGetValue(text[start.._at], out var word) ? word : Word.Name;
         }
         if (char.IsAsciiDigit(c) || c == '.' && char.IsAsciiDigit(Later)) return Number();

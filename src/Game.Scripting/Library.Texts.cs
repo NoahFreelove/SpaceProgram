@@ -15,7 +15,7 @@ internal static partial class Library
         internal Span<byte> Room(long count)
         {
             if (Length + count > meter.LongestText) meter.AllocateText(Length + count); // says that it is too long
-            if (Length + count > _bytes.Length) { int size = (int)Math.Max(Length + count, Math.Max(64, _bytes.Length * 2L)); meter.Allocate(size); Array.Resize(ref _bytes, size); }
+            if (Length + count > _bytes.Length) { int size = (int)Math.Max(Length + count, Math.Max(64, _bytes.Length * 2L)); meter.Allocate(Table.ArrayBytes + size); Array.Resize(ref _bytes, size); }
             var room = _bytes.AsSpan(Length, (int)count); Length += (int)count; return room;
         }
         internal void Add(ReadOnlySpan<byte> bytes) => bytes.CopyTo(Room(bytes.Length));
@@ -155,7 +155,7 @@ internal static partial class Library
     private static void Format(ScriptCall c)
     {
         var form = Text(c, 0); for (int i = 1; i < c.Count; i++) if (!c.Machine.Metamethod(c[i], Meta.ToText).IsNil) { Fall(c, FormatHelper); return; }
-        var result = new Builder(c.Meter); int argument = 0; var f = form.Bytes; c.Meter.Charge(f.Length >> 1);
+        var result = new Builder(c.Meter); int argument = 0; var f = form.Bytes; c.Meter.Charge(f.Length >> 1); Span<byte> body = stackalloc byte[Numbers.Longest];
         for (int i = 0; i < f.Length; i++)
         {
             if (f[i] != '%') { result.Add(f[i]); continue; }
@@ -166,30 +166,28 @@ internal static partial class Library
                 if (f[i] == '-') left = true; else if (f[i] == '+') plus = true; else if (f[i] == ' ') space = true; else if (f[i] == '#') full = true; else if (f[i] == '0') zero = true; else break;
             }
             int width = Digits(f, ref i) ?? 0; int? precision = null; if (i < f.Length && f[i] == '.') { i++; precision = Digits(f, ref i) ?? 0; }
-            char kind = i < f.Length ? (char)f[i] : '\0'; string spec = Encoding.Latin1.GetString(f.AsSpan(start, Math.Min(f.Length - 1, i) - start + 1));
-            if (width > 99 || precision > 99 || i - start > 12) throw new ScriptError($"string.format: '%{(spec.Length > 20 ? spec[..20] + "..." : spec)}' asks for too many places; the most is 99");
-            argument++; c.Meter.Charge(12 + (precision ?? 0) + width); string body; string sign = "";
+            char kind = i < f.Length ? (char)f[i] : '\0'; string Written() { string all = Encoding.Latin1.GetString(f.AsSpan(start, Math.Min(f.Length - 1, i) - start + 1)); return all.Length > 20 ? all[..20] + "..." : all; }
+            if (width > 99 || precision > 99 || i - start > 12) throw new ScriptError($"string.format: '%{Written()}' asks for too many places; the most is 99");
+            argument++; c.Meter.Charge(12 + width + (kind is 'd' or 'i' or 's' or 'c' ? 0 : 40 + 4 * (precision ?? 0))); int length, zeros = 0; var sign = ""u8;
             switch (kind)
             {
-                case 'd' or 'i':
+                case 'd' or 'i' or 'x' or 'X' or 'o':
                 {
-                    long n = Whole(c, argument); body = n.ToString(CultureInfo.InvariantCulture); if (n < 0) { sign = "-"; body = body[1..]; } else sign = plus ? "+" : space ? " " : "";
-                    if (precision is { } places) { body = body.PadLeft(places, '0'); zero = false; }
+                    long n = Whole(c, argument); ulong size = (ulong)n; length = 0;
+                    if (kind is 'd' or 'i') { if (n < 0) { size = unchecked(0 - size); sign = "-"u8; } else sign = plus ? "+"u8 : space ? " "u8 : ""u8; size.TryFormat(body, out length, default, CultureInfo.InvariantCulture); }
+                    else if (kind == 'o') { for (ulong rest = size; rest > 0 || length == 0; rest >>= 3) body[length++] = (byte)('0' + (rest & 7)); body[..length].Reverse(); if (full && n != 0) sign = "0"u8; }
+                    else { size.TryFormat(body, out length, [kind], CultureInfo.InvariantCulture); if (full && n != 0) sign = kind == 'x' ? "0x"u8 : "0X"u8; }
+                    if (precision is { } places) { if (places == 0 && n == 0) length = 0; zeros = Math.Max(0, places - length); zero = false; }
                     break;
                 }
-                case 'x' or 'X' or 'o':
-                {
-                    long n = Whole(c, argument); body = kind == 'o' ? Convert.ToString(n, 8) : n.ToString(kind == 'x' ? "x" : "X", CultureInfo.InvariantCulture);
-                    if (precision is { } places) { body = body.PadLeft(places, '0'); zero = false; } if (full && n != 0) sign = kind == 'o' ? "0" : "0" + kind;
-                    break;
-                }
-                case 'c': body = ((char)(byte)Whole(c, argument)).ToString(); zero = false; break;
+                case 'c': body[0] = (byte)Whole(c, argument); length = 1; zero = false; break;
                 case 'e' or 'E' or 'f' or 'F' or 'g' or 'G':
                 {
-                    double n = Number(c, argument); double size = Math.Abs(n); int places = precision ?? 6; sign = double.IsNaN(n) ? "" : double.IsNegative(n) ? "-" : plus ? "+" : space ? " " : "";
-                    if (!double.IsFinite(n)) { body = double.IsNaN(n) ? "nan" : "inf"; zero = false; }
-                    else body = (kind | 32) == 'e' ? Numbers.Scientific(size, places) : (kind | 32) == 'f' ? Numbers.Plain(size, places) : Numbers.General(size, places, full);
-                    if (char.IsUpper(kind)) body = body.ToUpperInvariant(); break;
+                    double n = Number(c, argument); double size = Math.Abs(n); int places = precision ?? 6; sign = double.IsNaN(n) ? ""u8 : double.IsNegative(n) ? "-"u8 : plus ? "+"u8 : space ? " "u8 : ""u8;
+                    if (!double.IsFinite(n)) { (double.IsNaN(n) ? "nan"u8 : "inf"u8).CopyTo(body); length = 3; zero = false; }
+                    else length = (kind | 32) == 'e' ? Numbers.Scientific(size, places, body) : (kind | 32) == 'f' ? Numbers.Plain(size, places, body) : Numbers.General(size, places, full, body);
+                    if (char.IsUpper(kind)) foreach (ref byte b in body[..length]) if (b >= 'a') b -= 32;
+                    break;
                 }
                 case 's':
                 {
@@ -199,14 +197,14 @@ internal static partial class Library
                     continue;
                 }
                 case 'q':
-                    if (spec.Length > 1) throw new ScriptError("string.format: '%q' takes no width"); if (argument >= c.Count) throw Bad(c, argument, "a value");
+                    if (i > start) throw new ScriptError("string.format: '%q' takes no width"); if (argument >= c.Count) throw Bad(c, argument, "a value");
                     Quote(c, ref result, c[argument]); continue;
-                default: throw new ScriptError($"string.format: '%{spec}' is not something it can write. There are %d %x %o %c %f %e %g %s %q, and %% for the sign itself");
+                default: throw new ScriptError($"string.format: '%{Written()}' is not something it can write. There are %d %x %o %c %f %e %g %s %q, and %% for the sign itself");
             }
-            int missing = width - sign.Length - body.Length;
+            int missing = width - sign.Length - zeros - length;
             if (missing > 0 && !left && !zero) result.Room(missing).Fill((byte)' ');
             result.Add(sign); if (missing > 0 && !left && zero) result.Room(missing).Fill((byte)'0');
-            if (kind == 'c') result.Add((byte)body[0]); else result.Add(body);
+            if (zeros > 0) result.Room(zeros).Fill((byte)'0'); result.Add(body[..length]);
             if (missing > 0 && left) result.Room(missing).Fill((byte)' ');
         }
         c.Return(result.Text());
@@ -221,7 +219,7 @@ internal static partial class Library
     {
         if (value.Tag is not ScriptString s)
         {
-            if (value.IsReal) to.Add(double.IsNaN(value.Double) ? "(0/0)" : double.IsInfinity(value.Double) ? value.Double > 0 ? "1e9999" : "-1e9999" : value.Double == Math.Floor(value.Double) && Math.Abs(value.Double) < 1e15 ? Numbers.Text(value.Double) : value.Double.ToString("R", CultureInfo.InvariantCulture));
+            if (value.IsReal) to.Add(double.IsNaN(value.Double) ? "(0/0)" : double.IsInfinity(value.Double) ? value.Double > 0 ? "1e9999" : "-1e9999" : value.Double == Math.Floor(value.Double) && Math.Abs(value.Double) < 1e15 ? Numbers.Shown(value) : value.Double.ToString("R", CultureInfo.InvariantCulture));
             else if (value.IsWhole && value.Bits == long.MinValue) to.Add("0x8000000000000000"); else if (value.Kind <= ScriptKind.Number) to.Add(ToText(c, value).Bytes); else throw new ScriptError($"string.format: '%q' cannot write {value}");
             return;
         }
@@ -229,7 +227,12 @@ internal static partial class Library
         for (int i = 0; i < s.Length; i++)
         {
             byte b = s.Bytes[i]; if (b is (byte)'"' or (byte)'\\' or (byte)'\n') { to.Add((byte)'\\'); to.Add(b); }
-            else if (b < 32 || b == 127) to.Add(i + 1 < s.Length && char.IsAsciiDigit((char)s.Bytes[i + 1]) ? $"\\{b:d3}" : $"\\{b}"); else to.Add(b);
+            else if (b < 32 || b == 127)
+            {
+                bool all = i + 1 < s.Length && char.IsAsciiDigit((char)s.Bytes[i + 1]); to.Add((byte)'\\');
+                if (all || b >= 100) to.Add((byte)('0' + b / 100)); if (all || b >= 10) to.Add((byte)('0' + b / 10 % 10)); to.Add((byte)('0' + b % 10)); c.Meter.Charge(3);
+            }
+            else to.Add(b);
         }
         to.Add((byte)'"');
     }

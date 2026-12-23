@@ -165,7 +165,8 @@ public sealed partial class ScriptMachine
     /// <summary>For a nil that has a name: something of nearly that name that is not nil.</summary>
     private string Suggestion(Coroutine co, int operand, in ScriptValue value)
     {
-        if (!value.IsNil || co.Depth == 0 || Named(co, operand) is not { } quoted) return "";
+        // Not for errors that the script catches itself: it could make thousands of them, and this is slow.
+        if (!value.IsNil || co.Depth == 0 || IsCaught(co) || Named(co, operand) is not { } quoted) return "";
         string[] path = quoted[1..^1].Split('.', ':'); var table = Globals;
         for (int i = 0; i < path.Length; i++)
         {

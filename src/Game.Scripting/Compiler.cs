@@ -7,7 +7,7 @@ namespace Game.Scripting;
 /// <summary>Makes instructions of what the parser read. One of these per function.</summary>
 internal sealed class Compiler
 {
-    private const int MostRegisters = 250, ItemsAtOnce = 50, LongestName = 60;
+    private const int MostRegisters = 250, ItemsAtOnce = 50, LongestName = 60, MostLabels = 500;
 
     private sealed class Whole(Chunk chunk, Meter meter)
     {
@@ -369,12 +369,14 @@ internal sealed class Compiler
             case BreakStatement: if (_breaks is null) throw Fail(line, "'break' stands outside of any loop"); _breaks.Add(Emit(Op.Jump, line)); break;
             case GotoStatement s:
             {
+                if (_gotos.Count >= MostLabels) throw Fail(line, $"more than {MostLabels} times 'goto' to labels further down");
                 int known = _labels.FindIndex(l => l.Name == s.Label); if (known >= 0) Emit(Op.Jump, line, 0, 0, _labels[known].At);
                 else _gotos.Add(new() { Label = s.Label, At = Emit(Op.Jump, line), Locals = _scope.Count, Line = line });
                 break;
             }
             case LabelStatement s:
             {
+                if (_labels.Count >= MostLabels) throw Fail(line, $"more than {MostLabels} labels at once");
                 if (_labels.Exists(l => l.Name == s.Name)) throw Fail(line, $"there is already a label '::{s.Name}::' here");
                 _labels.Add(new(s.Name, Here)); int seen = s.IsLast ? blockScope : _scope.Count;
                 for (int i = _gotos.Count - 1; i >= blockGotos; i--)

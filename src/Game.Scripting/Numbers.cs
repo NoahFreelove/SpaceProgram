@@ -70,36 +70,53 @@ internal static class Numbers
         return true;
     }
 
-    // ---- numbers as texts
+    // ---- numbers as texts. Always into bytes the caller has, because scripts do this a lot and strings would be garbage.
 
-    /// <summary>How <c>tostring</c> writes a number that is not a whole one: fourteen digits, and something that shows it is not whole.</summary>
-    internal static string Text(double value)
+    /// <summary>Room for any number with any number of places up to 99.</summary>
+    internal const int Longest = 512;
+
+    /// <summary>How <c>tostring</c> and <c>..</c> write a number: a whole one in full, any other with fourteen digits and something that shows it is not whole.</summary>
+    internal static int Write(in ScriptValue number, Span<byte> to)
     {
-        if (double.IsNaN(value)) return "nan";
-        if (double.IsInfinity(value)) return value > 0 ? "inf" : "-inf";
-        string text = General(value, 14, false);
-        foreach (char c in text) if (c is '.' or 'e') return text;
-        return text + ".0";
+        int length; if (number.IsWhole) { number.Bits.TryFormat(to, out length, default, CultureInfo.InvariantCulture); return length; }
+        double value = number.Double; if (!double.IsFinite(value)) { var word = double.IsNaN(value) ? "nan"u8 : value > 0 ? "inf"u8 : "-inf"u8; word.CopyTo(to); return word.Length; }
+        length = General(value, 14, false, to); if (to[..length].IndexOfAny((byte)'.', (byte)'e') >= 0) return length;
+        to[length] = (byte)'.'; to[length + 1] = (byte)'0'; return length + 2;
     }
 
-    /// <summary>C's <c>%e</c>.</summary>
-    internal static string Scientific(double value, int decimals)
+    private static int Format(double value, char kind, int places, Span<byte> to)
     {
-        string text = value.ToString("E" + decimals, CultureInfo.InvariantCulture); int e = text.IndexOf('E');
-        // .NET writes three digits of exponent, C two or more.
-        return text[e + 2] == '0' ? string.Concat(text.AsSpan(0, e), "e", text.AsSpan(e + 1, 1), text.AsSpan(e + 3)) : string.Concat(text.AsSpan(0, e), "e", text.AsSpan(e + 1));
+        ReadOnlySpan<char> how = [kind, (char)('0' + places / 10), (char)('0' + places % 10)]; return value.TryFormat(to, out int length, how, CultureInfo.InvariantCulture) ? length : throw ScriptError.Damaged();
     }
     /// <summary>C's <c>%f</c>.</summary>
-    internal static string Plain(double value, int decimals) => value.ToString("F" + decimals, CultureInfo.InvariantCulture);
+    internal static int Plain(double value, int decimals, Span<byte> to) => Format(value, 'F', decimals, to);
+    /// <summary>C's <c>%e</c>.</summary>
+    internal static int Scientific(double value, int decimals, Span<byte> to)
+    {
+        // .NET writes three digits of exponent, C two or more.
+        int length = Format(value, 'E', decimals, to), e = length - 5; to[e] = (byte)'e'; if (to[e + 2] != '0') return length;
+        to[e + 2] = to[e + 3]; to[e + 3] = to[e + 4]; return length - 1;
+    }
     /// <summary>C's <c>%g</c>.</summary>
-    internal static string General(double value, int digits, bool keepZeros)
+    internal static int General(double value, int digits, bool keepZeros, Span<byte> to)
     {
         if (digits == 0) digits = 1;
-        string text = Scientific(value, digits - 1); int e = text.IndexOf('e'), exponent = int.Parse(text.AsSpan(e + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
-        string result = exponent < -4 || exponent >= digits ? text[..e] : Plain(value, digits - 1 - exponent);
-        if (!keepZeros && result.Contains('.')) result = result.TrimEnd('0').TrimEnd('.');
-        return exponent < -4 || exponent >= digits ? result + text[e..] : result;
+        Span<byte> made = stackalloc byte[128]; int length = Scientific(value, digits - 1, made), e = made[..length].LastIndexOf((byte)'e'), exponent = 0; foreach (byte b in made[(e + 2)..length]) exponent = exponent * 10 + b - '0';
+        if (made[e + 1] == '-') exponent = -exponent;
+        int at = 0; if (made[0] == '-') { to[at++] = (byte)'-'; made = made[1..]; e--; length--; }
+        // The digits without the point, and where the point goes.
+        Span<byte> all = stackalloc byte[100]; all[0] = made[0]; if (digits > 1) made[2..e].CopyTo(all[1..]);
+        bool isScientific = exponent < -4 || exponent >= digits; int whole = isScientific ? 1 : exponent + 1;
+        if (!keepZeros) while (digits > Math.Max(whole, 1) && all[digits - 1] == '0') digits--;
+        if (whole <= 0) { to[at++] = (byte)'0'; to[at++] = (byte)'.'; for (; whole < 0; whole++) to[at++] = (byte)'0'; all[..digits].CopyTo(to[at..]); at += digits; }
+        else { all[..whole].CopyTo(to[at..]); at += whole; if (digits > whole || keepZeros) { to[at++] = (byte)'.'; all[whole..digits].CopyTo(to[at..]); at += digits - whole; } }
+        if (value == 0 && !keepZeros) { at = to[0] == '-' ? 2 : 1; to[at - 1] = (byte)'0'; }
+        if (isScientific) { made[e..length].CopyTo(to[at..]); at += length - e; }
+        return at;
     }
+
+    /// <summary>For messages.</summary>
+    internal static string Shown(in ScriptValue number) { Span<byte> text = stackalloc byte[Longest]; return Encoding.ASCII.GetString(text[..Write(number, text)]); }
 
     // ---- texts as numbers
 
@@ -172,7 +189,7 @@ internal static class Numbers
     /// <summary>What <c>..</c> and <c>tostring</c> make of a number.</summary>
     internal static ScriptString ToText(in ScriptValue number, Meter meter)
     {
-        meter.Charge(20); return ScriptString.Create(number.IsWhole ? number.Bits.ToString(CultureInfo.InvariantCulture) : Text(number.Double), meter);
+        meter.Charge(number.IsWhole ? 10 : 40); Span<byte> text = stackalloc byte[Longest]; return ScriptString.Create(text[..Write(number, text)], meter);
     }
     internal static byte[] Ascii(string text) => Encoding.ASCII.GetBytes(text);
 }
