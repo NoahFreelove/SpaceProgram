@@ -20,13 +20,13 @@ public sealed class WorldsMeetTests(ITestOutputHelper output)
         var log = new List<FlightEvent>(); f.EventRaised += log.Add; return (f, log);
     }
     /// <summary>The same fall, but within the hour: half a day of worlds pulling at a craft is a long time for a test.</summary>
-    private static (FlightSession Flight, List<FlightEvent> Log) Soon(StartWay way, double altitude)
+    internal static (FlightSession Flight, List<FlightEvent> Log) Soon(StartWay way, double altitude)
     {
         var f = FlightSession.Begin(TestWorld.Content, TestWorld.World, FlightStartTests.Lander(), new FlightStart("sol", "Terra", way) { Altitude = altitude }).Session; var log = new List<FlightEvent>(); f.EventRaised += log.Add;
         f.Bodies.AddEvents(EventScenario.LoadFromJson("""{"events":[{"id":"soon","trigger":{"type":"atTime","seconds":""" + (f.Clock.CurrentSeconds + 1).ToString("R") + """},"effects":[{"type":"promoteNBody","bodies":["Terra","Luna"],"aim":{"body":"Luna","at":"Terra","afterSeconds":3000,"impactParameter":0.6}}]}]}""", f.System)); return (f, log);
     }
     /// <summary>Holds the warp key down until two worlds have met, and says how fast the clock ran at most.</summary>
-    private static long Wait(FlightSession f, List<FlightEvent> log, int patience = 60000)
+    internal static long Wait(FlightSession f, List<FlightEvent> log, int patience = 60000)
     {
         long fastest = 0; for (int i = 0; i < patience && f.Bodies.Collisions.Count == 0; i++) { if (!log.Any(e => e.Kind == FlightEventKind.WorldsClosing)) f.RequestedWarp = 100000; fastest = Math.Max(fastest, f.Tick()); }
         Assert.NotEmpty(f.Bodies.Collisions); return fastest;

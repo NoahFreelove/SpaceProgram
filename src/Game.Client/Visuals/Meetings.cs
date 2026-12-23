@@ -22,6 +22,7 @@ internal sealed record MetWorld(string Name, CelestialBody? Before, QuatD Turn, 
 {
     /// <summary>Its old ground, and the new, once they have been asked for.</summary>
     internal BodyGround? Old, New;
+    internal readonly Steps Steps = new();
     private (double Middle, double Relief)? _slumps;
     /// <summary>The height on which the new ground lies, and the most by which the old one stands above or below it, m. What melts sinks from the one towards the other.</summary>
     internal (double Middle, double Relief) Slumps(CelestialBody now)
@@ -33,6 +34,21 @@ internal sealed record MetWorld(string Name, CelestialBody? Before, QuatD Turn, 
             middle += (now.SurfaceRadiusAt(d) - now.Radius) / points; old[i] = (Before?.SurfaceRadiusAt(d) ?? 0) - (Before?.Radius ?? 0);
         }
         foreach (double h in old) most = Math.Max(most, Math.Abs(h - middle)); return (_slumps = (middle, most * 1.5)).Value;
+    }
+}
+
+/// <summary>Goes through a row of things that take a while to make, one at a time, and never waits for one but the first.</summary>
+internal sealed class Steps
+{
+    private int _shown = -1, _next = -1;
+    /// <param name="wanted">The one that belongs here now.</param>
+    /// <param name="ready">Whether one is made; asking begins it.</param>
+    /// <returns>That one, or the last that was ready.</returns>
+    internal int At(int wanted, int last, Func<int, bool> ready)
+    {
+        if (_shown < 0) _shown = wanted; if (_next >= 0 && !ready(_next)) return _shown;
+        if (_next == wanted) _shown = wanted; else if (wanted != _shown && ready(wanted)) _shown = wanted;
+        _next = wanted == _shown ? Math.Min(last, wanted + 1) : wanted; ready(_next); return _shown;
     }
 }
 
@@ -51,10 +67,15 @@ internal sealed class Meeting
     internal Vec3d Behind(double age) => Displaced * (1 - MeetingFilm.Smooth(age / Film.Sinking));
 
     /// <summary>The look at a moment: thick with dust within half an hour, clear again after some weeks.</summary>
-    internal PlanetAppearance LookOf(MetWorld world, double age)
+    /// <param name="ready">Whether the light in that air has been worked out; asking begins it. Until then the look before it stays, which is hardly another one.</param>
+    internal PlanetAppearance LookOf(MetWorld world, double age, Func<PlanetAppearance, bool> ready)
     {
-        if (world.Looks.Length < 2) return world.Looks.Length == 0 ? world.Look : world.Looks[0]; double from = Film.Renewed, thick = MeetingFilm.Smooth((age - from) / Thicken), clear = MeetingFilm.Smooth((age - Clears) / Clearing);
-        return world.Looks[clear > 0 ? Meetings.Rise + (int)Math.Round(clear * Meetings.Fall) : (int)Math.Round(thick * Meetings.Rise)];
+        if (world.Looks.Length < 2) return world.Looks.Length == 0 ? world.Look : world.Looks[0]; return world.Looks[world.Steps.At(StepOf(age), world.Looks.Length - 1, i => ready(world.Looks[i]))];
+    }
+    private int StepOf(double age)
+    {
+        double from = Film.Renewed, thick = MeetingFilm.Smooth((age - from) / Thicken), clear = MeetingFilm.Smooth((age - Clears) / Clearing);
+        return clear > 0 ? Meetings.Rise + (int)Math.Round(clear * Meetings.Fall) : (int)Math.Round(thick * Meetings.Rise);
     }
     private const double Thicken = 2400, Clears = 3 * 86400, Clearing = 50 * 86400.0;
 }
@@ -102,8 +123,11 @@ internal sealed class Meetings
 
             MetWorld World(string name, CelestialBody? was, CelestialBody? now, double[] site, double radius, bool melts, bool gone)
             {
-                var look = LookOf(session.Content, was, name); QuatD turn = melts && !gone && was?.Rotation is { } then && now?.Rotation is { } since ? since.OrientationAt(contact).Conjugate() * then.OrientationAt(contact) : QuatD.Identity;
-                return new(name, was, turn, MeetingFilm.Vector(site).Normalized(), radius, melts, gone, look, gone ? [] : melts ? Remade(session.Content, look, name, (now?.Radius ?? radius) - radius) : name == c.Larger && c.CraterRadius > 0 ? Dusty(look) : []);
+                // One that has new ground already looks as that ended up, and goes on from there.
+                PlanetAppearance? left = null; for (int j = i - 1; j >= 0 && left is null && was is null; j--) if (_met[j].Of(name) is { Looks: { Length: > 0 } had }) left = had[^1];
+                var look = left ?? LookOf(session.Content, was, name); QuatD turn = melts && !gone && was?.Rotation is { } then && now?.Rotation is { } since ? since.OrientationAt(contact).Conjugate() * then.OrientationAt(contact) : QuatD.Identity;
+                PlanetAppearance[] looks = gone ? [] : melts ? Remade(session.Content, look, name, (now?.Radius ?? radius) - radius) : name == c.Larger && c.CraterRadius > 0 ? Dusty(look) : [];
+                return new(name, was, turn, MeetingFilm.Vector(site).Normalized(), radius, melts, gone, look, looks.Length == 0 && was is null ? [look] : looks);
             }
         }
     }
@@ -117,8 +141,6 @@ internal sealed class Meetings
         string own = BodyInfo.IdOf(name) + "-remade"; return content.Find("planets", own) is not null ? content.Get<PlanetAppearance>("planets", own) : content.Find("planets", "new-ground") is not null ? content.Get<PlanetAppearance>("planets", "new-ground")
             : new() { LowColor = [.03f, .028f, .027f], MidColor = [.055f, .049f, .045f], HighColor = [.09f, .08f, .073f], CliffColor = [.04f, .036f, .034f] };
     }
-    /// <summary>The same for a world whose record is lost.</summary>
-    internal static PlanetAppearance Remade(ContentDatabase content, PlanetAppearance old, string name) => Remade(content, old, name, 0)[^1];
 
     private static PlanetAppearance[] Remade(ContentDatabase content, PlanetAppearance old, string name, double grown)
     {

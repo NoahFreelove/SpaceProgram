@@ -20,7 +20,7 @@ internal sealed partial class WorldEventVisuals
     internal PlanetAppearance? LookOf(CelestialBody body)
     {
         if (_met is not { } session || session.Bodies.Collisions.Count == 0) return null; if (Meetings.LastOf(session, body.Name) is not { } m) return null;
-        var world = m.Of(body.Name)!; return world.Looks.Length > 0 ? m.LookOf(world, session.Clock.CurrentSeconds - m.Contact) : body.Remade ? Meetings.Remade(session.Content, world.Look, body.Name) : null;
+        var world = m.Of(body.Name)!; return world.Looks.Length > 0 ? m.LookOf(world, session.Clock.CurrentSeconds - m.Contact, look => services.Renderer.Prepare(look, body.Radius)) : null;
     }
 
     /// <summary>How far the eye opens. New ground is as black as soot, and has to look it: seen from above it, the eye stays with the light of day, or black rock would come out grey.</summary>
@@ -46,7 +46,7 @@ internal sealed partial class WorldEventVisuals
         var world = m.Of(body.Name)!; bool larger = ReferenceEquals(world, m.Larger); var film = m.Film; double age = Math.Max(0, time - m.Contact), kelvin = MoltenGround.Temperature(age); bool basin = larger && film.Basin && m.Collision.CraterRadius > 0;
         if (basin) DrawBlanket(m, body, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, age);
         if (!world.Melts && !basin || kelvin < Set && age > film.Renewed) return false;
-        var renderer = services.Renderer; Vec3d at = body.AbsolutePosition(time); QuatD now = body.Rotation?.OrientationAt(time) ?? QuatD.Identity; var look = m.LookOf(world, age);
+        var renderer = services.Renderer; Vec3d at = body.AbsolutePosition(time); QuatD now = body.Rotation?.OrientationAt(time) ?? QuatD.Identity; var look = m.LookOf(world, age, l => renderer.Prepare(l, body.Radius));
         world.New = BodyGround.Of(body, look, body.Remade ? null : session.World, world.New); var fresh = new PlanetInstance(body.Name, at, now, body.Radius, look) { Ground = world.New };
         Vec3d local = eye - at, under = now.Conjugate().Rotate(local.Normalized()); double near = 1 - Smooth((local.Length - body.Radius - 4000) / 60000), away = Math.Acos(Math.Clamp(Vec3d.Dot(under, world.Site), -1, 1));
         if (age >= film.Renewed || world.Before is not { } was)
