@@ -15,22 +15,23 @@ public sealed record StageStats(int Index, double StartMassKg, double EndMassKg,
 public static class StagePlanner
 {
     /// <summary>Every stage of a fuelled craft on the pad.</summary>
-    public static IReadOnlyList<StageStats> Plan(CraftAssembly craft, double gravity = 9.80665)
+    /// <param name="seaLevel">Pressure the sea-level figures are for, atm. Other worlds have thinner air.</param>
+    public static IReadOnlyList<StageStats> Plan(CraftAssembly craft, double gravity = 9.80665, double seaLevel = 1)
     {
         int n = craft.Blueprint.Parts.Count; var masses = new double[n];
         for (int i = 0; i < n; i++) masses[i] = PartRules.LoadedMass(craft.DefinitionAt(i));
         var state = craft.CreateInitialState();
-        return Plan(craft, masses, state.Tanks.Select(t => t.MassKg).ToArray(), state.Engines.Select(e => e.Armed).ToArray(), 0, gravity);
+        return Plan(craft, masses, state.Tanks.Select(t => t.MassKg).ToArray(), state.Engines.Select(e => e.Armed).ToArray(), 0, gravity, seaLevel, seaLevel: seaLevel);
     }
 
     /// <param name="dryMasses">Everything but main propellant, per part.</param>
     /// <param name="fuel">Per tank, in the assembly's tank order.</param>
     /// <param name="armed">Per engine group.</param>
     /// <param name="nextStage">First stage not fired yet.</param>
-    /// <param name="ambientPressure">When given, the first entry's sea-level figures use this pressure instead of 1 atm.</param>
+    /// <param name="ambientPressure">When given, the first entry's sea-level figures use this pressure instead of the usual one.</param>
     /// <param name="shares">Per engine slot, the share of full thrust it may give; empty means all of it.</param>
     internal static IReadOnlyList<StageStats> Plan(CraftAssembly craft, ReadOnlySpan<double> dryMasses, ReadOnlySpan<double> fuel, ReadOnlySpan<bool> armed,
-        int nextStage, double gravity, double ambientPressure = 1, ReadOnlySpan<double> shares = default)
+        int nextStage, double gravity, double ambientPressure = 1, ReadOnlySpan<double> shares = default, double seaLevel = 1)
     {
         var dry = dryMasses.ToArray(); var seaFuel = fuel.ToArray(); var vacuumFuel = fuel.ToArray(); var lit = armed.ToArray(); var limits = shares.ToArray();
         int parts = dry.Length; var gone = new bool[parts]; var result = new List<StageStats>(); var stages = craft.Blueprint.Stages;
@@ -46,7 +47,7 @@ public static class StagePlanner
             var next = s + 1 < stages.Count ? Dropped(craft, stages[s + 1], gone) : [];
             double shed = 0; foreach (int i in next) shed += craft.DefinitionAt(i).Cost;
             if (s + 1 >= stages.Count) for (int i = 0; i < parts; i++) if (!gone[i]) shed += craft.DefinitionAt(i).Cost;
-            double pressure = s < nextStage ? Math.Min(1, ambientPressure) : 1, fuelBefore = Remaining(vacuumFuel);
+            double pressure = Math.Min(1, s < nextStage ? ambientPressure : seaLevel), fuelBefore = Remaining(vacuumFuel);
             double start = Mass(vacuumFuel), seaStart = Mass(seaFuel);
             var spent = Awaited(craft, s + 1, lit, gone); var sea = Burn(seaFuel, pressure, spent); var vacuum = Burn(vacuumFuel, 0, spent);
             cost = shed; double burned = fuelBefore - Remaining(vacuumFuel);

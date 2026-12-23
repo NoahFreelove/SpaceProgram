@@ -4,17 +4,21 @@ using System.Globalization;
 using System.Linq;
 using Engine.Core;
 using Engine.Sim;
+using Game.Core.World;
 using Game.Craft;
 
 namespace Game.Client.Screens.Hangar;
 
 /// <summary>A place to be heavy on.</summary>
-internal sealed record Ground(string Name, double Gravity, bool HasAir)
+/// <param name="Pressure">Air at the datum, atm; 0 where there is none.</param>
+internal sealed record Ground(string Name, double Gravity, double Pressure)
 {
+    internal bool HasAir => Pressure > 0;
+
     /// <param name="home">The world the craft is launched from, which comes first.</param>
     internal static IReadOnlyList<Ground> Of(StarSystem system, string home) => system.Bodies.Where(b => b.Parent is not null)
         .OrderByDescending(b => b.Name == home)
-        .Select(b => new Ground(b.Name, b.GravitationalParameter / (b.Radius * b.Radius), b.Atmosphere is not null)).ToArray();
+        .Select(b => new Ground(b.Name, b.GravitationalParameter / (b.Radius * b.Radius), BodyInfo.SurfacePressureAtm(b))).ToArray();
 }
 
 /// <summary>One stage of the list, by its place in the design rather than in the blueprint, which leaves empty ones out.</summary>
@@ -26,7 +30,7 @@ internal sealed record CraftFigures(double DeltaV, double LaunchTwr, IReadOnlyLi
     internal static CraftFigures Of(CraftAssembly craft, Ground ground, bool vacuum)
     {
         // Without air there is no sea level to speak of.
-        bool thin = vacuum || !ground.HasAir; var plan = StagePlanner.Plan(craft, ground.Gravity);
+        bool thin = vacuum || !ground.HasAir; var plan = StagePlanner.Plan(craft, ground.Gravity, ground.Pressure);
         var stages = plan.Select(s => new StageFigures(DesignIndex(craft, s.Index), thin ? s.DeltaVVacuum : s.DeltaVSeaLevel, ground.HasAir && !vacuum
             ? s.TwrSeaLevel : s.TwrVacuum, s.BurnSeconds)).ToArray();
         var first = plan.FirstOrDefault(s => s.ThrustVacuum > 0);

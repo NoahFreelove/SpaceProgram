@@ -93,7 +93,7 @@ public sealed class HangarDeskTests : IDisposable
     public void FiguresAgreeWithTheEditorAndChangeWithThePlace()
     {
         var editor = new CraftEditor(Parts, Rocket); var craft = editor.Compiled.Assembly!;
-        Ground terra = new("Terra", editor.SurfaceGravity, true), luna = new("Luna", 1.62, false);
+        Ground terra = new("Terra", editor.SurfaceGravity, 1), luna = new("Luna", 1.62, 0);
         var pad = CraftFigures.Of(craft, terra, false); Assert.Equal(editor.Stats!.LaunchTwr, pad.LaunchTwr, 9);
         Assert.Equal(editor.Stats.DeltaVSeaLevel, pad.DeltaV, 6);
         var high = CraftFigures.Of(craft, terra, true); Assert.Equal(editor.Stats.DeltaVVacuum, high.DeltaV, 6); Assert.Equal(pad.LaunchTwr, high.LaunchTwr);
@@ -102,11 +102,26 @@ public sealed class HangarDeskTests : IDisposable
         Assert.Equal(pad.LaunchTwr, pad.Stages.First(s => s.DeltaV > 0).Twr);
     }
 
+    /// <summary>What the hangar says about standing on another world is what the engines give there in flight. Rust has a fourteenth of Terra's air.</summary>
+    [Fact]
+    public void ThrustIsReckonedInTheAirOfTheWorldItStandsOn()
+    {
+        var design = new CraftDesign("ascender", "Ascender", [new("pod", "command-S"), new("tank", "tank-S", "pod"), new("engine", "vacuum-S", "tank")]);
+        var loadout = new PartCatalog(TestWorld.Content).Build(design); var system = TestWorld.World.Build(); var craft = loadout.Assembly;
+        loadout.AdvanceStage(loadout.RemainingStages[0]);
+        foreach (var ground in Ground.Of(system, "Terra"))
+        {
+            var body = system[ground.Name]; double air = Game.Core.World.BodyInfo.SurfacePressureAtm(body), weight = loadout.MassKg * ground.Gravity;
+            Assert.Equal(loadout.ThrustAt(1, air) / weight, CraftFigures.Of(craft, ground, vacuum: false).LaunchTwr, 6);
+            Assert.Equal(loadout.PlanStages(air)[0].DeltaVSeaLevel, CraftFigures.Of(craft, ground, vacuum: false).DeltaV, 6);
+        }
+    }
+
     [Fact]
     public void FiguresStayWithTheirStageWhenAnotherIsEmpty()
     {
         var editor = new CraftEditor(Parts, Rocket); Assert.True(editor.SetStages([[], ["engine"], ["split"], ["chute"]]).Ok);
-        var figures = CraftFigures.Of(editor.Compiled.Assembly!, new("Terra", 9.80665, true), true);
+        var figures = CraftFigures.Of(editor.Compiled.Assembly!, new("Terra", 9.80665, 1), true);
         Assert.Equal(1, figures.Stages.Single(s => s.DeltaV > 100).Index);
     }
 
