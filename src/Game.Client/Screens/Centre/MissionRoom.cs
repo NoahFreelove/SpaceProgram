@@ -220,7 +220,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         }
         if (m.Cost > 0) Sum(Campaign.State.Active.ContainsKey(m.Id) ? "Already paid" : "To begin", new(m.Cost), -1);
         Sum("In advance", m.Advance); Sum("When it is done", Campaign.PayFor(m, m.Reward));
-        foreach (var b in m.Bonus.Take(1)) Sum("With the extra", Campaign.PayFor(m, b.Reward));
+        if (m.Bonus.Count > 0) Sum(m.Bonus.Count > 1 ? "With all extras" : "With the extra", Campaign.PayFor(m, m.Bonus.Aggregate(Reward.None, (sum, b) => sum + b.Reward)));
         Sum("If it is not", m.Penalty, -1);
         var due = Campaign.DueDate(m); bool any = due is not null || m.DeadlineDays > 0 || m.Estimate.DeltaV > 0 || m.Estimate.Crew > 0; if (!any) return y; Head("Conditions");
         if (due is { } last)
