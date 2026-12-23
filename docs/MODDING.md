@@ -647,8 +647,9 @@ to 0.4 radii above the air) and `highSpace`.
 
 People for the crew office: `id`, `name`, `role` (`Pilot`, `Engineer`, `Scientist`), `bio`,
 `hireCost`, `level` (0 to 5), `epitaph` for the wall, and a `when` condition. `onStaff` starts them on
-the roster, `character` lets them speak, and `essential` people survive anything. When the named
-candidates run out, walk-ins are made up from the texts `recruit-first-names`, `recruit-last-names`
+the roster, `character` lets them speak, and `essential` people survive anything. Everybody else
+lives through a crash at up to the campaign's `crewSurvivalSpeed`; nobody lives through a cabin that
+burns away or breaks up at more than that. When the named candidates run out, walk-ins are made up from the texts `recruit-first-names`, `recruit-last-names`
 and `recruit-bios`. Several mods can add to those at once:
 
 ```json
