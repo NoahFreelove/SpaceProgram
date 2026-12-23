@@ -84,8 +84,8 @@ public sealed partial class Campaign
             double away = Math.Max(0, State.TimeSeconds - kept.Since); if (State.Active.ContainsKey(id) || State.Contracts.ContainsKey(id)) continue;
             if (kept.Offer is null ? Find(id) is null : !CanExpand(kept.Offer)) continue;
             State.Shelf.Remove(id); if (kept.Offer is { } offer) State.Contracts[id] = offer with { ExpiresAt = offer.ExpiresAt + away };
-            // What has a date in the world keeps it.
-            if (kept.Mission is { } mission) State.Active[id] = mission with { DeadlineAt = Content.Missions.GetValueOrDefault(id)?.Json.Clock is null ? mission.DeadlineAt + away : mission.DeadlineAt };
+            // What counts from something in the world counts on, and that may have begun in the meantime.
+            if (kept.Mission is { } mission) State.Active[id] = mission with { DeadlineAt = Find(id) is { IsDated: true } dated ? DueAt(dated) : mission.DeadlineAt + away };
         }
         foreach (var offer in State.Contracts.Values.ToArray()) if (!CanExpand(offer)) { State.Contracts.Remove(offer.Id); State.Active.Remove(offer.Id, out var taken); State.Shelf[offer.Id] = new(State.TimeSeconds, taken, offer); }
         foreach (string id in State.Active.Keys.Where(id => Find(id) is null).ToArray()) { State.Active.Remove(id, out var mission); State.Shelf[id] = new(State.TimeSeconds, mission, null); }

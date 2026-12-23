@@ -76,6 +76,16 @@ public sealed class SavedModsTests : HostileMods
         Assert.Single(_careers.Earlier("meridian"), e => CareerStore.BeforeMods(e.File) is not null); // it is no stranger to the career
     }
 
+    /// <summary>The strays do not wait for a mod, so neither does the last day of a mission that counts from them.</summary>
+    [Fact]
+    public void AMissionWithADateInTheWorldKeepsItWhileItsModIsAway()
+    {
+        Trolley(); Write("mods/tea-trolley/missions/dated.json", """{ "id": "tide", "title": "Tide", "kind": "Program", "act": 1, "giver": "okafor", "briefing": ["Tide."], "clock": "strays", "deadlineDays": 30, "objectives": [ { "type": "orbit" } ] }""");
+        var campaign = Busy(Content()).Campaign; campaign.Accept("tide"); Assert.Null(campaign.State.Active["tide"].DeadlineAt);
+        campaign = Campaign.Load(Content("tea-trolley"), campaign.Save(), out _); Assert.Contains("tide", campaign.State.Shelf.Keys); double began = campaign.State.TimeSeconds; campaign.State.Events.Add(new("strays", began) { StartedAt = began, Over = true }); campaign.AdvanceTime(10 * DaySeconds);
+        campaign = Campaign.Load(Content(), campaign.Save(), out _); Assert.Equal(began + 30 * DaySeconds, campaign.State.Active["tide"].DeadlineAt);
+    }
+
     [Theory] [InlineData("gone", "Not installed")] [InlineData("off", "Switched off")] [InlineData("changed", "Changed: it was 1.0, and is 1.1 now")] [InlineData("broken", "Left out, because it does not work")] [InlineData("waiting", "Changed, and off until you say that it is fine")]
     public void TheQuestionSaysWhatHasBecomeOfTheMod(string what, string said)
     {
