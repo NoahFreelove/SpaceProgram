@@ -23,6 +23,6 @@
   "strata": 0.45,
   "climate": {
     "equatorCelsius": 27, "poleCelsius": -12, "lapsePerKilometre": 9.2, "moistureScale": 240000, "moistureBias": 0.1, "seed": 11,
-    "forest": [0.05, 0.016, 0.022], "grass": [0.16, 0.085, 0.03], "steppe": [0.34, 0.225, 0.075], "desert": [0.5, 0.36, 0.2], "beach": [0.62, 0.54, 0.42], "tundra": [0.17, 0.11, 0.08]
+    "forest": [0.05, 0.016, 0.022], "grass": [0.125, 0.092, 0.034], "steppe": [0.34, 0.225, 0.075], "desert": [0.5, 0.36, 0.2], "beach": [0.62, 0.54, 0.42], "tundra": [0.17, 0.11, 0.08]
   }
 }

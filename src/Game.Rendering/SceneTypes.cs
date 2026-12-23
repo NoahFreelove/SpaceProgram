@@ -161,7 +161,8 @@ public sealed record ClimateAppearance(float EquatorCelsius = 29, float PoleCels
     public float[] Tundra { get; init; } = [.15f, .13f, .08f];
 }
 public enum PlanetKind { Rocky, GasGiant, Star, Ice, Lava, Asteroid }
-public sealed record OceanAppearance(float[] ShallowColor, float[] DeepColor, float LevelMeters = 0, float Roughness = .15f);
+/// <param name="FreezesBelow">Celsius of the air, on a world with a climate. Colder seas are covered in ice and snow. Null never freezes.</param>
+public sealed record OceanAppearance(float[] ShallowColor, float[] DeepColor, float LevelMeters = 0, float Roughness = .15f, float? FreezesBelow = null);
 /// <param name="Rayleigh">Sea-level scattering coefficients per metre for R, G, B.</param>
 public sealed record AtmosphereAppearance(float[] Rayleigh, float Mie = 4e-6f, float HeightMeters = 70000, float ScaleHeightMeters = 8000, float MieScaleHeightMeters = 1200, float MieAnisotropy = .76f)
 {

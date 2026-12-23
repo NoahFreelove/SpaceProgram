@@ -13,12 +13,12 @@ internal sealed class BodyGround : IGround
 {
     private readonly TerrainModel? _terrain; private readonly Crater[] _craters; private readonly double _radius, _sea; private readonly bool _hasSea;
     private readonly ClimateAppearance? _climate; private readonly WorldDefinition? _world; private readonly string _body;
-    private readonly TerrainModel _wet, _weather, _woods;
+    private readonly TerrainModel _wet, _weather, _woods; private readonly Vec3d? _noon;
 
     private BodyGround(CelestialBody body, PlanetAppearance look, WorldDefinition? world)
     {
         _terrain = body.Terrain; _craters = [.. body.Craters]; _radius = body.Radius; _sea = body.SeaLevelAltitude ?? double.NegativeInfinity; _hasSea = body.SeaLevelAltitude is not null; _body = body.Name;
-        _world = world is not null && LaunchComplexVisuals.HasSite(world, body.Name) ? world : null; _climate = look.Climate; int seed = _climate?.Seed ?? 0; double region = (_climate?.MoistureScale ?? 1e5) / _radius;
+        _world = world is not null && LaunchComplexVisuals.HasSite(world, body.Name) ? world : null; _climate = look.Climate; _noon = _climate is null ? null : Game.Core.World.BodyInfo.Noon(body); int seed = _climate?.Seed ?? 0; double region = (_climate?.MoistureScale ?? 1e5) / _radius;
         _wet = new(seed, 1, Math.Min(3, region), 4); _weather = new(seed + 71, 1, Math.Min(3, region * .3), 3); _woods = new(seed + 311, 1, Math.Min(3, 2900 / _radius), 5);
         Amplitude = (_terrain?.AmplitudeMeters ?? 0) + _craters.Sum(c => c.DepthMeters + c.RimHeightMeters) + (_world is null ? 0 : LaunchComplexVisuals.TerrainOffsetBound);
     }
@@ -59,7 +59,7 @@ internal sealed class BodyGround : IGround
 
     private double Warmth(in Vec3d direction, double height, double ice)
     {
-        double polar = direction.Y * direction.Y; polar *= .55 + .45 * polar; double above = _hasSea ? height - _sea : height;
+        double polar = direction.Y * direction.Y; polar *= .55 + .45 * polar; if (_noon is { } noon) polar = .5 - .5 * Vec3d.Dot(direction, noon); double above = _hasSea ? height - _sea : height;
         return _climate!.EquatorCelsius + (_climate.PoleCelsius - _climate.EquatorCelsius) * polar - _climate.LapsePerKilometre * Math.Max(0, above) / 1000 + 5 * _weather.HeightAt(direction) - 40 * ice;
     }
 
@@ -67,6 +67,8 @@ internal sealed class BodyGround : IGround
     private double Wetness(in Vec3d direction, double height)
     {
         double latitude = Math.Asin(Math.Clamp(direction.Y, -1, 1)), above = _hasSea ? height - _sea : height, belts = .17 * Math.Cos(latitude * 6.2);
+        // Where the sun never moves, the rain falls along the edge of the light, and the middle of the day is a desert.
+        if (_noon is { } noon) { double light = Vec3d.Dot(direction, noon); belts = .30 * Math.Exp(-Math.Pow((light - .04) / .22, 2)) - .50 * Step(.22, .55, light); }
         double coast = _hasSea ? .10 * Math.Exp(-Math.Max(0, above) / 180) : 0;
         return Math.Clamp(.47 + _climate!.MoistureBias + belts + .85 * _wet.HeightAt(direction) + .25 * _weather.HeightAt(-direction) + coast - .035 * Math.Max(0, above - 1500) / 1000, 0, 1);
     }

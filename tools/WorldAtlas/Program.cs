@@ -16,7 +16,9 @@ using Game.Craft;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 var content = ContentDatabase.LoadDefault();
-var world = content.Get<WorldDefinition>("systems", "sol");
+// in <system> <the rest>                            anything below, for another system than sol
+string home = "sol"; if (args is ["in", var other, ..]) { home = other; args = args[2..]; }
+var world = content.Get<WorldDefinition>("systems", home);
 var system = world.Build();
 double Arg(int i, double fallback) => args.Length > i ? double.Parse(args[i]) : fallback;
 
@@ -42,6 +44,8 @@ switch (args.FirstOrDefault())
     case "ground": Atlas.GroundReport(content, system); break;
     // site <lat> <lon> [day]                            ground and sun at a spot on Terra
     case "site": Atlas.Site(system["Terra"], Arg(1, 0), Arg(2, 0), Arg(3, 0)); break;
+    // west <body> <lat> <lon> <lon>                    heights along a parallel, to find a shore
+    case "west": for (double at = Arg(3, 0); at <= Arg(4, 0); at += (Arg(4, 0) - Arg(3, 0)) / 24) Console.WriteLine($"{at:F3} {system[args[1]].SurfaceRadiusAt(Geography.Direction(Arg(2, 0), at)) - system[args[1]].Radius:F1}"); break;
     default: Console.WriteLine("map | area | bench | stats | lod | check | events | dates | flight | ground | site"); break;
 }
 

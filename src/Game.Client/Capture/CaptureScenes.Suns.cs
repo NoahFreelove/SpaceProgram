@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Engine.Core;
+using Game.Client.Screens;
 using Game.Core.Flight;
 
 namespace Game.Client.Capture;
@@ -10,6 +12,21 @@ namespace Game.Client.Capture;
 internal static partial class CaptureScenes
 {
     private static double[] Numbers(string name, string otherwise, int skip) => [.. (Environment.GetEnvironmentVariable(name) ?? otherwise).Split(',').Skip(skip).Select(w => double.Parse(w, CultureInfo.InvariantCulture))];
+
+    /// <summary>An evening on which two suns go down side by side, or a morning when they stand far apart at the wanted heights in degrees.</summary>
+    /// <param name="aside">What a degree between them, sideways, is worth against a degree of missing the heights.</param>
+    private static double Together(FlightSession flight, string body, double latitude, double longitude, double first, double second, double aside = .5, bool evening = true)
+    {
+        var system = flight.System; var here = system[body]; var place = Geography.Direction(latitude, longitude); Vec3d axis = here.Rotation!.Value.SpinAxis; double day = Math.Abs(here.Rotation.Value.SiderealPeriodSeconds), best = 0, score = double.PositiveInfinity;
+        for (double t = 0; t < Math.Max(3e6, day * 60); t += day / 600)
+        {
+            Vec3d at = here.AbsolutePosition(t), up = here.Rotation.Value.ToParentRelative(place, t), east = Vec3d.Cross(axis, up).Normalized(); var suns = system.Suns.OrderByDescending(s => s.Luminosity / (s.AbsolutePosition(t) - at).LengthSquared).Take(2).Select(s => (s.AbsolutePosition(t) - at).Normalized()).ToArray();
+            double High(int i) => Math.Asin(Vec3d.Dot(up, suns[i])) * 180 / Math.PI;
+            if (Vec3d.Dot(suns[0], east) > 0 == evening) continue; double miss = Math.Abs(High(0) - first) + Math.Abs(High(1) - second) - aside * Math.Acos(Math.Clamp(Vec3d.Dot(Vec3d.Cross(up, suns[0]).Normalized(), Vec3d.Cross(up, suns[1]).Normalized()), -1, 1)) * 180 / Math.PI;
+            if (miss < score) { score = miss; best = t; }
+        }
+        return best;
+    }
 
     [CaptureGroup]
     private static IEnumerable<CaptureScene> SunScenes()
@@ -20,5 +37,13 @@ internal static partial class CaptureScenes
             string body = (Environment.GetEnvironmentVariable("SPACE_GLOBE") ?? "Elevenses").Split(',')[0]; var n = Numbers("SPACE_GLOBE", "Elevenses,10,60,38,1.6,0,89.9", 1);
             var screen = new SurveyScreen(s, body, n[0], n[1], 1, n[4], n[5], n[2]); screen.Camera.Distance = WorldWith(s, body).Build()[body].Radius * n[3]; return screen;
         });
+        CaptureScene Both(string name, string body, double latitude, double longitude, double first, double second, double turn, double distance, double pitch, double aside = .5, bool evening = true) => new(name, s =>
+        {
+            var screen = new FlightScreen(s, Visiting(s, Probe(s), body, latitude, longitude, 0, 0, f => Together(f, body, latitude, longitude, first, second, aside, evening))); for (int i = 0; i < 5; i++) screen.FixedTick(); FromSun(screen, turn, distance, pitch); return screen;
+        }, (screen, _) => ((FlightScreen)screen).FixedTick(), 12);
+        yield return Both("suns-sunset", "Elevenses", -41.4, -20.777, 4, 7, -8, 22, 4);
+        yield return Both("suns-shadows", "Crumb", 55, -20, 20, 16, 150, 17, 20, 2);
+        // SPACE_SUNS = body, latitude, longitude, heights of both suns, turn, distance, pitch.
+        yield return new("suns", s => { string body = (Environment.GetEnvironmentVariable("SPACE_SUNS") ?? "Crumb").Split(',')[0]; var n = Numbers("SPACE_SUNS", "Crumb,8,-20,26,20,150,17,20", 1); return Both("", body, n[0], n[1], n[2], n[3], n[4], n[5], n[6]).Create(s); }, (screen, _) => ((FlightScreen)screen).FixedTick(), 12);
     }
 }

@@ -28,7 +28,7 @@ uniform vec4 uPlain, uSand, uCrack, uVolcano;                            // colo
 uniform vec3 uForest, uGrass, uSteppe, uDesert, uBeach, uTundra;
 uniform vec4 uTerrain;    // height range m, polar latitude rad, relief, painted heights
 uniform vec4 uFeatures;   // craters, fractures, city lights, kind
-uniform vec4 uOcean;      // present, level m, roughness, sea floor known
+uniform vec4 uOcean;      // present, level m, roughness, Celsius below which it freezes
 uniform vec4 uCover;      // has a climate, rock layers, distance to which trees are drawn, unused
 uniform vec3 uSeedOffset;
 uniform float uWaveClock;
@@ -204,6 +204,8 @@ void main() {
     float inlets = 0.0; if (uOcean.x > 0.0 && abs(above) < 40.0) { float metre = radius * 1000.0 / 128.0; inlets = textureLod(uGroundNoise, d * 210.0 + uSeedOffset, max(0.0, log2(footprint * 210.0 / metre))).w + 0.6 * textureLod(uGroundNoise, d.zxy * 870.0 + uSeedOffset, max(0.0, log2(footprint * 870.0 / metre))).w - 0.25; }
     bool sea = uOcean.x > 0.0 && above < 2.5 && above + (n3.w * 0.6 + soil.value * 0.35 + inlets * 0.45) * min(footprint * 2.0, 60.0) < 0.05;
     if (sea) body = d;
+    // A frozen sea is flat land with snow on it, and open water between the floes at its edge.
+    if (sea && uOcean.w > -300.0 && mix(COLDEST, WARMEST, g.cover.y) + n3.w * 4.0 + n2.w * 3.0 + soil.value * 0.8 < uOcean.w) { sea = false; above = 0.0; height = level; }
 
     mat3 toWorld = mat3(uBodyToWorld); vec3 up = toWorld * d, geometric = toWorld * body, sky = vSky, v = -view, color; float sunCos = dot(up, uToSun.xyz); Shine sun = arriving(vSun, geometric, metres, footprint);
     vec2 shelter = uSheltered == 1 && !sea ? terrainLight(vRelative) : vec2(1.0); float stones = metres < 700.0 && !sea ? stoneShadow(vRelative) : 1.0; sun = sheltered(sun, shelter.x, stones);

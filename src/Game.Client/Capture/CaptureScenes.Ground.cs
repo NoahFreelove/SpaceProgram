@@ -23,7 +23,7 @@ internal static partial class CaptureScenes
     private static CraftDesign Probe(GameServices s) => Part(s, "sandpiper", "core", "chute", "battery", "tank", "engine", "generator", "dish", "camera", "seismometer", "legs", "rcs", "bottle");
 
     /// <summary>A craft at a place on any world, with the sun at the wanted height in the morning. Nobody has built anything there.</summary>
-    private static FlightSession Visiting(GameServices services, CraftDesign design, string body, double latitude, double longitude, double sun, double height = 0)
+    private static FlightSession Visiting(GameServices services, CraftDesign design, string body, double latitude, double longitude, double sun, double height = 0, Func<FlightSession, double>? when = null)
     {
         var world = WorldWith(services, body); var there = world with { LaunchSites = [new("here", "Here", body, latitude, longitude)] };
         var flight = new FlightSession(services.Content, there, services.Parts.Build(design), height > 0 ? LaunchKind.Descent : LaunchKind.Pad, design.Name);
@@ -35,7 +35,7 @@ internal static partial class CaptureScenes
             foreach (var (name, value) in new[] { ("A", orbit.SemiMajorAxis), ("E", orbit.Eccentricity), ("I", orbit.Inclination), ("Raan", orbit.LongitudeOfAscendingNode), ("ArgPe", orbit.ArgumentOfPeriapsis), ("MeanAnomalyAtEpoch", orbit.MeanAnomalyAtEpoch), ("Epoch", orbit.EpochSeconds) }) vessel["Orbit"]![name] = value;
             foreach (var (name, value) in new[] { ("Position", position), ("Velocity", velocity) }) if (vessel[name] is JsonObject v) { v["X"] = value.X; v["Y"] = value.Y; v["Z"] = value.Z; }
         }
-        else { long tick = (long)(Morning(flight.System, flight.System[body], Geography.Direction(latitude, longitude), sun * Math.PI / 180) / FlightSession.TickSeconds); simulation["Clock"]!["TickCount"] = tick; save["startTick"] = tick; }
+        else { long tick = (long)((when?.Invoke(flight) ?? Morning(flight.System, flight.System[body], Geography.Direction(latitude, longitude), sun * Math.PI / 180)) / FlightSession.TickSeconds); simulation["Clock"]!["TickCount"] = tick; save["startTick"] = tick; }
         save["simulation"] = simulation.ToJsonString(); return FlightSession.Load(services.Content, save.ToJsonString());
     }
     /// <summary>First time at which the sun climbs past a height, or sinks past it when that is given as a negative number; when it never does, the time at which it stands highest.</summary>

@@ -1,9 +1,9 @@
 {
   "id": "biscuit",
-  "lowColor": [0.3, 0.215, 0.125],
-  "midColor": [0.47, 0.355, 0.22],
-  "highColor": [0.62, 0.5, 0.34],
-  "cliffColor": [0.26, 0.17, 0.09],
+  "lowColor": [0.156, 0.112, 0.065],
+  "midColor": [0.244, 0.185, 0.114],
+  "highColor": [0.322, 0.26, 0.177],
+  "cliffColor": [0.135, 0.0884, 0.0468],
   "craters": 0.9,
   "relief": 1.1,
   "boulders": 0.6,
