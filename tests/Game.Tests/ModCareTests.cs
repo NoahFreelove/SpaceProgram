@@ -9,6 +9,7 @@ using Xunit;
 namespace Game.Tests;
 
 /// <summary>Nothing is used before the player said so, and nothing that has become something else since.</summary>
+[Collection(nameof(HudLayoutTests))]
 public sealed class ModCareTests : HostileMods
 {
     private string Home => Path.Combine(Mods, "mods");

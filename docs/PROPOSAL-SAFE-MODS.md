@@ -113,6 +113,8 @@ The full list with line numbers and fixes is in [Appendix A](#appendix-a-loader-
 - JSON nested 100,000 deep is refused, as are infinite numbers in parts and unknown properties.
 - Mods cannot choose the name or place of any file the game writes.
 - The game never starts a program, opens a link, uses the network or loads an assembly. I searched for all four.
+  *(Since then: it shows a message box of the desktop when it has no window to say something in, and it starts itself again when the player asks for it on the Mods
+  screen. `NothingToReachTests` names these two places and fails if there is ever a third.)*
 - Authored events and terrain have sensible limits throughout. They are the model for the rest.
 - The WAV loader checks every length it reads.
 
@@ -280,7 +282,7 @@ If you want the smallest useful piece first: fonts from core, `--no-mods` and th
 
 ### Step 2. The player is in charge
 
-**Built 2026-12-23.** The one thing left out is version requirements on dependencies. Labels are *Content* for now; the one for scripts comes with them.
+**Built 2026-12-23.** Version requirements on dependencies are the oldest version that will do, and nothing more. Labels are *Content* for now; the one for scripts comes with them.
 
 - **On and off** for each mod. New mods start off.
 - **One file.** A mod can be installed from a zip. We read it entry by entry with limits, as

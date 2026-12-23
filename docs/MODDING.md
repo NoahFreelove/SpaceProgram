@@ -75,6 +75,17 @@ the same id only the first folder or file in the alphabet is used. `dependencies
 or this mod is not loaded.
 `loadAfter` only matters if that mod happens to be there. `format` is 1 and may be left out.
 
+If you need a mod from a certain version on, say so in `dependencies`. Give its name as well: the player reads that when
+the mod is not there, and only you know it then.
+
+```json
+"dependencies": [ "tea-trolley", { "id": "better-capsules", "from": "2.4", "name": "Better Capsules" } ]
+```
+
+`from` is the oldest version that will do, and there is no way to ask for a newest one. Versions are compared number by number,
+so 1.10 is newer than 1.9, and 2.0 is the same as 2. What follows the numbers does not count: "2.0-beta" is 2.0. To ask for a certain version
+of the game, use the id `core`. The Mods screen shows what is missing, and offers to switch on what is there.
+
 ### Load order and overriding
 
 `core` loads first, then mods in dependency order, then alphabetically by id. Later packs win:
@@ -125,13 +136,16 @@ parts `command-S`, `tank-S`, `gear-S`, `starter-S`, `decoupler-S`, `adapter-S-M`
 may patch or replace them, but not remove them, and a change that leaves one of them unusable is undone.
 
 When two mods in use change the same entry, or bring the same asset, the Mods screen says so under both of them, with the
-names of the things and which mod wins. That is information and not an error: with `$patch` they often get along.
+names of the things and which mod wins. A player sees the same about a mod before switching it on. That is information and not an
+error: with `$patch` they often get along.
 
 ### Switching mods on and off
 
 The Mods screen has a switch for each mod, and says what is in it. That is worked out from the files, not from what
 the mod says about itself. What you switch takes effect the next time the game starts, because everything is loaded
-once, at the beginning.
+once, at the beginning. **Restart now** on the same screen does that at once, with the options the game was started with. It is there
+whenever the next start would be different, so also after you changed a file of a mod you are working on. If a save asked for a mod
+and you came from there, the game goes back to that save by itself.
 
 - **A new mod is off** until the player switches it on. The main menu mentions it once.
 - **A mod that has changed** since it was switched on is off again. The screen says "Changed since you switched it on" and has

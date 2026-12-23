@@ -44,7 +44,7 @@ internal static class GameFlow
     {
         string? problem = TryRead(services, store, entry, out var session, out string? why); var since = ask is null || entry.Problem is not null ? [] : SavedMods.Since(entry.Mods, services.Content, services.Mods);
         if (since.Count == 0) { if (problem is null) open(session!); return problem; }
-        ask!.Push(new ModQuestionOverlay(services, "This flight", since, why ?? "Craft that are flying keep the parts they were built with.", session is null ? null : () => { open(session); return null; })); return null;
+        ask!.Push(new ModQuestionOverlay(services, "This flight", since, why ?? "Craft that are flying keep the parts they were built with.", session is null ? null : () => { open(session); return null; }, new(false, SaveStore.NameOf(entry), entry.Written))); return null;
     }
     internal static string? TryRead(GameServices services, SaveStore store, SaveEntry entry, out FlightSession? session) => TryRead(services, store, entry, out session, out _);
     /// <param name="why">The reason again, for whoever knows already which mods are missing.</param>

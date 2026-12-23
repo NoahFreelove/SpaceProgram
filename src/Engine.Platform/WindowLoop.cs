@@ -1,5 +1,4 @@
 using System;
-using System.Runtime.ExceptionServices;
 using Silk.NET.Input;
 using Silk.NET.Maths;
 using Silk.NET.OpenGL;
@@ -41,6 +40,7 @@ public sealed class WindowLoop
 {
     private readonly WindowLoopOptions _options;
     private IWindow? _window;
+    private WindowCalls? _calls;
 
     public WindowLoop(WindowLoopOptions options)
     {
@@ -92,16 +92,7 @@ public sealed class WindowLoop
         WindowContext? context = null;
         FixedStepDriver? driver = null;
         bool shutdownDone = false;
-        ExceptionDispatchInfo? failure = null;
-
-        // The window cannot be taken down while it is calling us, so a failure waits until it has closed.
-        void Guard(Action step)
-        {
-            if (failure is not null)
-                return;
-            try { step(); }
-            catch (Exception ex) { failure = ExceptionDispatchInfo.Capture(ex); _window.Close(); }
-        }
+        var calls = _calls = new WindowCalls(_window.Close);
 
         void ShutdownOnce()
         {
@@ -111,7 +102,7 @@ public sealed class WindowLoop
             app.Shutdown();
         }
 
-        _window.Load += () => Guard(() =>
+        _window.Load += () => calls.Run(() =>
         {
             WindowSystem.TakeErrorsLightly();
             GL gl = _window.CreateOpenGL();
@@ -121,7 +112,7 @@ public sealed class WindowLoop
             app.Initialize(context);
         });
 
-        _window.Update += frameSeconds => Guard(() =>
+        _window.Update += frameSeconds => calls.Run(() =>
         {
             int ticks = driver!.Advance(frameSeconds);
             for (int i = 0; i < ticks; i++)
@@ -129,7 +120,7 @@ public sealed class WindowLoop
             app.FrameUpdate(frameSeconds);
         });
 
-        _window.Render += _ => Guard(() => app.Render(driver!.Alpha));
+        _window.Render += _ => calls.Run(() => app.Render(driver!.Alpha));
 
         _window.Closing += ShutdownOnce;
 
@@ -143,11 +134,12 @@ public sealed class WindowLoop
             context?.DisposeResources();
             _window.Dispose();
             _window = null;
+            _calls = null;
         }
-        failure?.Throw();
+        calls.Failure?.Throw();
     }
 
     /// <summary>Asks the loop to exit after the current frame. Safe to call
     /// from within any app callback.</summary>
-    public void RequestExit() => _window?.Close();
+    public void RequestExit() => _calls?.Leave();
 }
