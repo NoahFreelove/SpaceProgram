@@ -26,7 +26,7 @@ public sealed partial class SceneRenderer
     private readonly List<TileDraw> _tileDraws = [];
     private readonly List<double> _tileReach = [];
     private readonly List<IndirectCommand> _commands = [];
-    private BackgroundBuilder<TileOrder, TileData> _factory = null!; private TilePool _pool = null!; private Func<int> _rent = null!;
+    private BackgroundBuilder<TileOrder, TileData> _factory = null!; private TilePool _pool = null!; private Func<int> _rent = null!; private Action<int> _giveBack = null!;
     private int _tileSide = 65; private uint _tileIndices, _drawBuffer, _commandBuffer; private int _drawCapacity;
     private double _crowding = 1; private long _terrainFrame, _lastTerrain; private int _tilesBuilt;
 
@@ -42,7 +42,7 @@ public sealed partial class SceneRenderer
     private unsafe void CreateTerrain()
     {
         var indices = TerrainTile.BuildIndices(); _gl.CreateBuffers(1, out _tileIndices); fixed (ushort* p = indices) _gl.NamedBufferStorage(_tileIndices, (nuint)(indices.Length * sizeof(ushort)), p, BufferStorageMask.None);
-        _factory = new("terrain", Math.Clamp(Environment.ProcessorCount - 4, 1, 9), (order, tile) => TerrainTile.Build(tile, order.Shape, order.Id, Volatile.Read(ref _tileSide))); _rent = RentSlot; ResetTerrain();
+        _factory = new("terrain", Math.Clamp(Environment.ProcessorCount - 4, 1, 9), (order, tile) => TerrainTile.Build(tile, order.Shape, order.Id, Volatile.Read(ref _tileSide))); _rent = RentSlot; _giveBack = slot => _pool.Release(slot); ResetTerrain();
     }
     private void ResetTerrain()
     {
@@ -78,7 +78,7 @@ public sealed partial class SceneRenderer
         for (int i = 0; (started is null || i < MostUploads && Stopwatch.GetElapsedTime(started.Value).TotalMilliseconds < UploadMilliseconds) && _factory.TryCollect(out var order, out var built); i++)
         {
             // Tiles ordered before a change of quality or of world have nowhere to go.
-            if (built.Side == _pool.Side && _surfaces.ContainsValue(order.Surface) && order.Surface.Accept(built, _rent) is { } tile) { _pool.Upload(tile.Slot, built); _tilesBuilt++; }
+            if (built.Side == _pool.Side && _surfaces.ContainsValue(order.Surface) && order.Surface.Accept(built, _rent, _giveBack) is { } tile) { _pool.Upload(tile.Slot, built); _tilesBuilt++; }
             _factory.Return(built);
         }
     }

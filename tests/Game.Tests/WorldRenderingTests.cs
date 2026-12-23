@@ -176,7 +176,7 @@ public sealed class WorldRenderingTests
         for (int frame = 1; frame < 60; frame++)
         {
             orders.Clear(); surface.Reshape(shape); surface.Update(eye, [inside, inside, inside, inside], 1000, 24, 1, frame, orders); if (orders.Count == 0) return surface;
-            foreach (var order in orders) surface.Accept(Built(order.Shape, order.Id, 33), () => free-- > 0 ? free : -1);
+            foreach (var order in orders) surface.Accept(Built(order.Shape, order.Id, 33), () => free-- > 0 ? free : -1, _ => free++);
         }
         Assert.Fail("selection never settled"); return surface;
     }
@@ -216,8 +216,23 @@ public sealed class WorldRenderingTests
     public void RunningOutOfRoomLeavesACoarserButCompletePicture()
     {
         Vec3d eye = new Vec3d(.3, .8, .5).Normalized() * 603000; Vector4 inside = new(0, 0, 0, 1); var surface = new PlanetSurface(Shape); int free = 40; var orders = new List<TileOrder>();
-        for (int frame = 1; frame < 20; frame++) { orders.Clear(); surface.Update(eye, [inside, inside, inside, inside], 1000, 24, 1, frame, orders); foreach (var order in orders) surface.Accept(Built(order.Shape, order.Id, 33), () => free-- > 0 ? free : -1); }
+        for (int frame = 1; frame < 20; frame++) { orders.Clear(); surface.Update(eye, [inside, inside, inside, inside], 1000, 24, 1, frame, orders); foreach (var order in orders) surface.Accept(Built(order.Shape, order.Id, 33), () => free-- > 0 ? free : -1, _ => free++); }
         Assert.Equal(1, surface.Visible.Count(t => Holds(t.Id, eye.Normalized()))); Assert.Equal(40, surface.Resident);
+    }
+
+    /// <summary>A tile finished after its parent was cleared away once kept the slot it had been given, and the pool shrank a little each time.</summary>
+    [Fact]
+    public void ATileThatComesTooLateGivesItsSlotBack()
+    {
+        const int slots = 12; var surface = new PlanetSurface(Shape); var free = new Stack<int>(Enumerable.Range(0, slots)); int Rent()
+        {
+            if (free.TryPop(out int slot)) return slot;
+            foreach (var idle in surface.Tiles.Where(t => !t.HasChildren).ToArray()) { surface.Remove(idle); free.Push(idle.Slot); }
+            return free.TryPop(out slot) ? slot : -1;
+        }
+        for (int face = 0; face < 6; face++) surface.Accept(Built(Shape, new(face, 0, 0, 0), 33), Rent, free.Push);
+        for (int x = 0; x < 6; x++) surface.Accept(Built(Shape, new(x / 4, 1, x & 1, x >> 1 & 1), 33), Rent, free.Push);
+        Assert.Empty(free); Assert.Null(surface.Accept(Built(Shape, new(0, 2, 0, 0), 33), Rent, free.Push)); Assert.Equal(slots, free.Count + surface.Resident);
     }
 
     [Fact]

@@ -132,14 +132,15 @@ internal sealed class PlanetSurface(SurfaceShape shape)
 
     /// <summary>Takes in a finished tile. Null when it is no longer wanted; otherwise the tile whose slot should receive the data.</summary>
     /// <param name="rent">Finds a free slot, or returns -1.</param>
-    internal SurfaceTile? Accept(TileData data, Func<int> rent)
+    /// <param name="giveBack">Takes a rented slot that turned out not to be needed.</param>
+    internal SurfaceTile? Accept(TileData data, Func<int> rent, Action<int> giveBack)
     {
         if (!_tiles.TryGetValue(data.Id, out var tile))
         {
             SurfaceTile? parent = null; if (data.Id.Depth > 0 && !_tiles.TryGetValue(data.Id.Parent(), out parent)) return null;
             int slot = rent(); if (slot < 0) return null;
             // Making room may have taken the parent.
-            if (parent is not null && !_tiles.ContainsKey(parent.Id)) return null;
+            if (parent is not null && !_tiles.ContainsKey(parent.Id)) { giveBack(slot); return null; }
             tile = new(data.Id, parent, slot) { LastUsed = _frame }; _tiles[data.Id] = tile;
             if (parent is null) _roots[data.Id.Face] = tile; else parent.Children[data.Id.X & 1 | (data.Id.Y & 1) << 1] = tile;
         }
