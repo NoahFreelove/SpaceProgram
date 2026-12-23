@@ -29,7 +29,7 @@ public sealed class BurnHandleTests(ITestOutputHelper output)
         internal Table(int width, int height, float preference, string open)
         {
             Probe = new(width: width, height: height, preference: preference); Screen = new(Probe.Services, Session); Screen.ToggleMap(); Session.Target = "Luna"; Session.Tick(); if (open == "nothing") return;
-            var hud = Screen.Hud; HudLayoutTests.Clutter(hud); hud.Coach = new(TestWorld.Content, []); if (open == "trip") Map.ShowTrip(true); else hud.ToggleDrawer(Drawer.Craft);
+            var hud = Screen.Hud; HudLayoutTests.Clutter(hud); hud.Panels.Everything = true; hud.Coach = new(TestWorld.Content, []); if (open == "trip") Map.ShowTrip(true); else hud.ToggleDrawer(Drawer.Craft);
         }
         internal void Burn(double share, double distance, double yaw)
         {

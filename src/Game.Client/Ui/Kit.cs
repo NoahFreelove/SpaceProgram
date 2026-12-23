@@ -91,16 +91,19 @@ internal static class Kit
         return value;
     }
 
+    /// <summary>True while what is drawn does not answer to the pointer, because it has only just come up under it.</summary>
+    internal static bool Inert { get; set; }
+
     /// <summary>An invisible clickable region; draw whatever belongs there afterwards.</summary>
     /// <param name="minor">Something to read or a tab, and not what anybody comes here for.</param>
     /// <param name="slides">Left and right change it, which <see cref="Focus.Slide"/> tells.</param>
     internal static bool Hit(string id, Vector2 min, Vector2 size, out bool hovered, out float glow, string? tip = null, bool minor = false, bool slides = false)
     {
-        Note(id, min, size); ImGui.SetCursorScreenPos(min); bool clicked = ImGui.InvisibleButton(id, size); hovered = ImGui.IsItemHovered();
+        Note(id, min, size); ImGui.SetCursorScreenPos(min); bool clicked = ImGui.InvisibleButton(id, size) && !Inert; hovered = ImGui.IsItemHovered() && !Inert;
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         var focus = Focus.Item(id, ImGui.GetItemID(), min, size, slides: slides, tip: tip, minor: minor); hovered |= focus.On; clicked |= focus.Pressed;
         glow = Hover(hovered || ImGui.IsItemFocused() && NavigationVisible); if (clicked) Sound?.Invoke(UiSound.Click);
-        if (tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort)) Tooltip(tip);
+        if (tip is not null && !Inert && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort)) Tooltip(tip);
         return clicked;
     }
     /// <summary>One of a list whose details stand beside it. A pad picks by moving, and its button goes on to what can be done with it.</summary>
@@ -123,12 +126,12 @@ internal static class Kit
         float textWidth = Fonts.Strong.Width(text) + (icon is null ? 0 : text.Length == 0 ? 14 : 22);
         if (size.X <= 0) size.X = textWidth + 28; if (size.Y <= 0) size.Y = 32;
         var min = ImGui.GetCursorScreenPos(); bool clicked;
-        Note(text, min, size); ImGui.BeginDisabled(!enabled); clicked = ImGui.InvisibleButton(label, size); ImGui.EndDisabled();
-        bool hovered = enabled && ImGui.IsItemHovered(), held = hovered && ImGui.IsMouseDown(ImGuiMouseButton.Left); float glow = Hover(hovered || enabled && NavigationVisible && ImGui.IsItemFocused());
+        Note(text, min, size); ImGui.BeginDisabled(!enabled); clicked = ImGui.InvisibleButton(label, size) && !Inert; ImGui.EndDisabled();
+        bool hovered = enabled && !Inert && ImGui.IsItemHovered(), held = hovered && ImGui.IsMouseDown(ImGuiMouseButton.Left); float glow = Hover(hovered || enabled && NavigationVisible && ImGui.IsItemFocused());
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         var focus = Focus.Item(text, ImGui.GetItemID(), min, size, enabled, kind == ButtonKind.Primary, tip: tip); clicked |= focus.Pressed; if (focus.On && enabled) glow = 1;
         if (clicked) Sound?.Invoke(kind == ButtonKind.Primary ? UiSound.Confirm : UiSound.Click);
-        if (tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort | ImGuiHoveredFlags.AllowWhenDisabled)) Tooltip(tip);
+        if (tip is not null && !Inert && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort | ImGuiHoveredFlags.AllowWhenDisabled)) Tooltip(tip);
         var canvas = Canvas.Window; var max = min + size; float opacity = enabled ? 1 : .4f;
         Vector4 ink = Theme.Text;
         if (kind == ButtonKind.Primary)

@@ -86,6 +86,21 @@ public sealed class InstrumentsTests(ITestOutputHelper output)
         Assert.True(later.Click(next, "pinSystems")); Rest(later, next, new(800, 300), 90); Assert.False(Laid("systems")); Assert.Empty(kept.PinnedInstruments);
     }
 
+    /// <summary>The staging button opens right under its sign: a click meant for the sign dropped a stage.</summary>
+    [Theory, InlineData(4), InlineData(40)]
+    public void AClickOnASignKeepsItOpenAndDoesNothingElse(int wait)
+    {
+        var settings = new GameSettings { Instruments = HowMuch.Bare }; var flight = Part("in orbit"); int stages = flight.Stages.Count; Assert.True(stages > 1); using var probe = new ScreenProbe(settings: settings); using var screen = new FlightScreen(probe.Services, flight); probe.Frame(screen, 30);
+        var signs = Kit.Laid!.Where(l => l.Name == "mark").Select(l => (l.Min + l.Max) / 2).ToArray(); Assert.True(signs.Length > 4); var io = ImGui.GetIO(); var (sas, fine, gear, frame) = (flight.Controls.Sas, screen.Hud.FineControl, flight.Active.GearDeployed, flight.Controls.Frame);
+        foreach (var at in signs)
+        {
+            int pinned = settings.PinnedInstruments.Count; Rest(probe, screen, at, wait); io.AddMouseButtonEvent(0, true); probe.Frame(screen, 2); io.AddMouseButtonEvent(0, false); probe.Frame(screen, 30); Assert.True(settings.PinnedInstruments.Count == pinned + 1, $"{at}: {string.Join(" ", settings.PinnedInstruments)}");
+        }
+        Assert.Equal((stages, false, sas, fine, gear, frame), (flight.Stages.Count, flight.Paused, flight.Controls.Sas, screen.Hud.FineControl, flight.Active.GearDeployed, flight.Controls.Frame));
+        // Once the pointer has been elsewhere the button is a button.
+        Rest(probe, screen, new(800, 300), 5); Assert.True(probe.Click(screen, "Separate")); flight.Tick(); Assert.Equal(stages - 1, flight.Stages.Count);
+    }
+
     [Fact]
     public void OneKeyBringsEverythingAndTakesItAwayAgain()
     {

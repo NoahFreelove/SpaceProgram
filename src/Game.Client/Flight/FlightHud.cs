@@ -114,19 +114,21 @@ internal sealed partial class FlightHud(GameServices services)
     private Canvas Open(Instrument what, string id, Vector2 min, Vector2 size, string? title = null)
     {
         if (what == Instrument.Altitude) _wingTop = min.Y; else if (what == Instrument.Speed) _speedTop = min.Y;
-        bool full = Panels.Of(what) == Extent.Full; Panels.At(what, min, size); Kit.Faded = Panels.Shown(what); return Kit.BeginPanel(id, min, size, full ? title : null, opacity: full ? 1 : .84f);
+        bool full = Panels.Of(what) == Extent.Full; Panels.At(what, min, size); Kit.Faded = Panels.Shown(what); Kit.Inert = Panels.Under(what); return Kit.BeginPanel(id, min, size, full ? title : null, opacity: full ? 1 : .84f);
     }
     /// <summary>Closes it. Whatever was only opened for a look can be kept open with the pin in its corner.</summary>
     private void Shut(Instrument what, bool pin = true)
     {
+        if (pin && Panels.Under(what) && ImGui.IsMouseClicked(ImGuiMouseButton.Left)) Keep(what, true);
         if (pin && Panels.Asked(what) && Panels.Of(what) == Extent.Full)
         {
             var at = ImGui.GetWindowPos() + new Vector2(ImGui.GetWindowWidth() - 27, 5); bool on = Panels.Pinned(what);
-            if (Kit.Hit("pin" + what, at, new(22, 22), out _, out float glow, on ? "Let it step back again" : "Keep it open", minor: true)) { Panels.Pin(what, !on); if (!services.IsCapture) services.Settings.Save(); }
+            if (Kit.Hit("pin" + what, at, new(22, 22), out _, out float glow, on ? "Let it step back again" : "Keep it open", minor: true)) Keep(what, !on);
             Icons.Draw(Canvas.Window, Icon.Pin, at + new Vector2(11, 11), 6, Theme.Color(on ? Theme.Accent : Theme.Mix(Theme.Faint, Theme.Text, glow)), 1.3f);
         }
-        Kit.EndPanel(); Kit.Faded = 1;
+        Kit.EndPanel(); Kit.Faded = 1; Kit.Inert = false;
     }
+    private void Keep(Instrument what, bool on) { if (Panels.Pinned(what) == on) return; Panels.Pin(what, on); if (!services.IsCapture) services.Settings.Save(); }
     /// <summary>What is left of an instrument that has stepped back: a small sign at its place. The pointer opens it.</summary>
     private void Mark(Instrument what, Vector2 min, Icon icon, float shown)
     {

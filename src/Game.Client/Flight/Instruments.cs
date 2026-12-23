@@ -38,6 +38,7 @@ internal sealed class Instruments(GameSettings settings)
     private readonly record struct Place(Vector2 Min, Vector2 Max);
     private readonly Place[] _place = new Place[All.Length]; private readonly double[] _over = new double[All.Length], _away = new double[All.Length]; private readonly bool[] _open = new bool[All.Length], _drawn = new bool[All.Length], _any = new bool[All.Length], _stepped = new bool[All.Length];
     private readonly float[] _tall = new float[All.Length], _shown = new float[All.Length]; private float _ease = 1; private Moment _moment; private bool _first = true;
+    private readonly Place[] _sign = new Place[All.Length]; private readonly bool[] _under = new bool[All.Length];
 
     /// <summary>Everything at once, until the key is pressed again.</summary>
     internal bool Everything { get; set; }
@@ -100,9 +101,12 @@ internal sealed class Instruments(GameSettings settings)
         Array.Clear(_stepped);
         foreach (var i in All)
         {
-            int n = (int)i; if (!_drawn[n]) { _open[n] = false; _over[n] = 0; continue; } _drawn[n] = false; bool on = Kit.Inside(mouse, _place[n].Min, _place[n].Max);
+            int n = (int)i; if (!_drawn[n]) { _open[n] = _under[n] = false; _over[n] = 0; continue; } _drawn[n] = false; bool on = Kit.Inside(mouse, _place[n].Min, _place[n].Max);
             _over[n] = on && free && !ImGui.IsMouseDown(ImGuiMouseButton.Left) ? _over[n] + seconds : on ? _over[n] : 0; _away[n] = on ? 0 : _away[n] + seconds;
-            if (_over[n] >= Look) _open[n] = true; else if (_away[n] >= Leave) _open[n] = false;
+            // A click on a sign means it is wanted. Until the pointer has left the sign, what came up under it is not to be pressed: the button that drops a stage is one of those.
+            bool sign = Gone(i), click = on && free && sign && ImGui.IsMouseClicked(ImGuiMouseButton.Left); if (click || sign && !_open[n] && _over[n] >= Look) { _sign[n] = _place[n]; _under[n] = true; }
+            _under[n] &= Kit.Inside(mouse, _sign[n].Min, _sign[n].Max);
+            if (click || _over[n] >= Look) _open[n] = true; else if (_away[n] >= Leave) _open[n] = false;
         }
     }
     internal void End() => _first = false;
@@ -133,6 +137,8 @@ internal sealed class Instruments(GameSettings settings)
         int n = (int)what; _any[n] = any; float target = any && Of(what) != Extent.Away ? 1 : 0; ref float s = ref _shown[n]; if (_first) return s = target; if (_stepped[n]) return s;
         _stepped[n] = true; s += (target - s) * _ease; if (Math.Abs(s - target) < .02f) s = target; return s;
     }
+    /// <summary>It has come up under a pointer that was only after its sign.</summary>
+    internal bool Under(Instrument what) => _under[(int)what];
     /// <summary>Nothing to be seen of it but the mark.</summary>
     internal bool Gone(Instrument what) => !_any[(int)what] || Of(what) == Extent.Away;
 }
