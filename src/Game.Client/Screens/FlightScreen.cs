@@ -285,11 +285,15 @@ internal sealed partial class FlightScreen : IScreen
         }
     }
 
+    /// <summary>The moment that was last put away in a save, so that leaving at that very moment needs no warning.</summary>
+    private long? _savedAt;
+    internal void Saved() => _savedAt = Session.Clock.TickCount;
+    internal bool IsSaved => _savedAt == Session.Clock.TickCount;
     internal void QuickSave()
     {
         if (Companion is { } companion) { companion.QuickSave(); return; }
         var kept = Attempt(() => _quicksaved = GameFlow.Saves.Write(Session, "Quicksave", SaveStore.QuickSave).Written);
-        Hud.Notify(kept.Problem ?? "Quicksaved", kept.Saved ? Theme.Good : Theme.Danger);
+        if (kept.Saved) Saved(); Hud.Notify(kept.Problem ?? "Quicksaved", kept.Saved ? Theme.Good : Theme.Danger);
     }
     internal void QuickLoad()
     {

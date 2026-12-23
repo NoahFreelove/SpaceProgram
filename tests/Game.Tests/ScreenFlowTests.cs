@@ -80,6 +80,16 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         output.WriteLine(string.Join(" | ", probe.Said)); Assert.DoesNotContain(probe.Said, t => t.Contains("before launch")); Assert.Contains(probe.Said, t => t.Contains("built last")); Assert.True(probe.Click(screen, "Go back")); Assert.Equal(1, back);
     }
 
+    /// <summary>The rocket on the pad had "Landed on Terra", and whoever saved and left was warned that he would lose what he had just saved.</summary>
+    [Fact]
+    public void WhoHasJustSavedMayLeave()
+    {
+        using var probe = new ScreenProbe(); using var screen = new FlightScreen(probe.Services, TestWorld.Flight()); for (int i = 0; i < 200; i++) screen.Session.Tick(); Assert.Equal("On the launch pad", SaveStore.SituationOf(screen.Session));
+        void Quit() { screen.Overlays.Clear(); screen.Overlays.Push(new PauseMenu(screen)); probe.Frame(screen, 3); Assert.True(probe.Click(screen, "Quit to title")); }
+        Quit(); Assert.Null(probe.Next()); Assert.IsType<ConfirmOverlay>(screen.Overlays.Top);
+        screen.QuickSave(); Quit(); using var title = probe.Next(); Assert.IsType<MainMenuScreen>(title);
+    }
+
     /// <summary>Loudness of the next stretch of sound.</summary>
     private static double Loud(GameAudio audio, double seconds)
     {

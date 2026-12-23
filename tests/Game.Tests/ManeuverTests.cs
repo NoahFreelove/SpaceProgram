@@ -204,6 +204,6 @@ public class ManeuverTests
     public void TheClockCountsSixHourDays()
     {
         var calendar = Calendar.For(TestWorld.World.Build(), TestWorld.World); Assert.Equal(21600, calendar.DaySeconds);
-        Assert.Equal("T+ 0y 001d 00:00:05", calendar.Elapsed(21605)); Assert.Equal("4m 05s", calendar.Duration(245)); Assert.Equal("1d 2h", calendar.Duration(21600 + 7300)); Assert.Equal("Year 1, day 1, 0:00", calendar.Date(0));
+        Assert.Equal("T+ 1d 00:00:05", calendar.Running(21605)); Assert.Equal("4m 05s", calendar.Duration(245)); Assert.Equal("1d 2h", calendar.Duration(21600 + 7300)); Assert.Equal("Year 1, day 1, 0:00", calendar.Date(0));
     }
 }

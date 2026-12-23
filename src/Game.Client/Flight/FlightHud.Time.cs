@@ -75,7 +75,7 @@ internal sealed partial class FlightHud
         string length = possible ? calendar.Duration(Math.Ceiling(m.BurnSeconds)) : ""; var ink = Theme.Color(Theme.Text);
         canvas.Text(Fonts.Small, new(x, min.Y + 10), m.Started ? "Left to burn" : "Burn", dim); canvas.Text(Fonts.Number, new(x, min.Y + 25), Format.DeltaV(m.RemainingDeltaV), ink);
         if (possible) { canvas.Text(Fonts.Small, new(right, min.Y + 10), m.Started ? "Time left" : late ? "Late by" : "Ignition in", dim, new(1, 0)); canvas.Text(Fonts.Number, new(right, min.Y + 25), m.Started ? length : wait, Theme.Color(late && !m.Started ? Theme.Warning : Theme.Accent), new(1, 0)); }
-        else canvas.Text(Fonts.Strong, new(right, min.Y + 28), session.EnginesOff ? "Engine off" : session.Telemetry.TotalDeltaV > 0 ? "Too little fuel" : "No fuel", Theme.Color(Theme.Danger), new(1, 0));
+        else canvas.Text(Fonts.Small, new(right, min.Y + 28), session.EnginesOff ? "Engine shut down" : session.Telemetry.TotalDeltaV > 0 ? "Not enough fuel" : "No fuel", Theme.Color(Theme.Danger), new(1, 0));
         Kit.SegmentedBar(canvas, new(x, min.Y + 49), new(size.X - 28, 6), m.RemainingDeltaV / Math.Max(m.TotalDeltaV, 1e-6), Theme.Accent, 8);
         if (press) Hurry("Warp to the burn", new(min.X + 8, min.Y + 64), new(size.X - 16, 26), turn ? ButtonKind.Primary : ButtonKind.Normal); Shut(Instrument.Burn, false);
 
