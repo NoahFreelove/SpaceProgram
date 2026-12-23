@@ -48,7 +48,7 @@ internal sealed partial class WorldEventVisuals
         if (!world.Melts && !basin || kelvin < Set && age > film.Renewed) return false;
         var renderer = services.Renderer; Vec3d at = body.AbsolutePosition(time); QuatD now = body.Rotation?.OrientationAt(time) ?? QuatD.Identity; var look = m.LookOf(world, age);
         world.New = BodyGround.Of(body, look, body.Remade ? null : session.World, world.New); var fresh = new PlanetInstance(body.Name, at, now, body.Radius, look) { Ground = world.New };
-        if (age >= film.Renewed || world.Before is not { } was) { renderer.DrawPlanet(fresh); if (world.Melts || age < film.Healed) renderer.DrawMolten(Melt(QuatD.Identity, 0)); return true; }
+        if (age >= film.Renewed || world.Before is not { } was) { renderer.DrawPlanet(fresh); if (world.Melts || age < film.Healed) { var calm = Melt(QuatD.Identity, 0); Vec3d here = eye - at; double low = 1 - Smooth((here.Length - body.Radius - 4000) / 60000); renderer.DrawMolten(low > 0 ? calm with { Level = calm.Raised(Math.Acos(Math.Clamp(Vec3d.Dot(now.Conjugate().Rotate(here.Normalized()), world.Site), -1, 1))) * low } : calm); } return true; }
 
         // The old ground, until the fire has gone all the way round. It is drawn where it was, and eased over to where it is. For somebody who stands
         // on it, whom the simulation has already set down on the new ground, it lies under their feet.
@@ -101,10 +101,11 @@ internal sealed partial class WorldEventVisuals
         {
             double age = now - m.Contact; if (age < 0 || age > m.Film.Settled || _chronicle.Find(m.Larger.Name) is not { } larger) continue; Vec3d centre = larger.AbsolutePosition(now) - m.Behind(age);
             if (m.Film.Sinks) services.Renderer.DrawCurtain(m.Film.Curtain(age, m.Larger.Look), m.Film.Sheets); double size = Math.Min(m.Film.FarRadius, m.Film.Radius) * (m.Film.Basin ? .55 : 1);
+            if (!map) Engulf(m, centre, age);
             // It comes on in half a second and is gone in a minute; by then the ground itself shines.
             double strength = Smooth((age + .15) / .6) * (.7 * Math.Exp(-age / (m.Film.Sinking * .06)) + .3 * Math.Exp(-age / (m.Film.Sinking * .22)));
             Line(centre, m.Film.Over(age), m.Film.Radius, m.Film.Rim(age), size * (.13 + .27 * Smooth(age / (.3 * m.Film.Sinking))), strength);
-            double grand = Math.Min(1, 3 * m.Film.FarRadius / m.Film.Radius); if (m.Film.Sinks) Dawn(centre, m.Film.Over(age), m.Film.Radius, grand * Smooth((age + .15) / .6) * Math.Exp(-age / (.05 * m.Film.Sinking)), grand * Smooth(age / 4) * (1 - Smooth((age - .5 * m.Film.Renewed) / (.5 * m.Film.Renewed))));
+            double grand = Math.Min(1, 12 * m.Film.FarRadius / m.Film.Radius); if (m.Film.Sinks) Dawn(centre, m.Film.Over(age), m.Film.Radius, grand * Smooth((age + .15) / .6) * Math.Exp(-age / (.05 * m.Film.Sinking)), grand * Smooth(age / 4) * (1 - Smooth((age - .5 * m.Film.Renewed) / (.5 * m.Film.Renewed))));
         }
     }
 
@@ -113,6 +114,15 @@ internal sealed partial class WorldEventVisuals
     {
         if (next.Larger.Atmosphere is not { } air) return; Vec3d one = next.Larger.AbsolutePosition(now), to = next.Smaller.AbsolutePosition(now) - one; double distance = to.Length, gap = distance - next.Larger.Radius - next.Smaller.Radius; if (gap > air.TopAltitude * .5) return;
         double strength = Math.Pow(1 - Math.Max(0, gap) / (air.TopAltitude * .5), 5); Flash(one + to * ((next.Larger.Radius + gap / 2) / distance), next.Smaller.Radius * .10, strength * .35 * Smooth(next.Speed / 1500));
+    }
+
+    private Vec3d _ahead;
+    /// <summary>For an eye that stays where the other world comes down there is nothing but light, until there is ground again.</summary>
+    private void Engulf(Meeting m, in Vec3d centre, double age)
+    {
+        if (!m.Film.Sinks || age > m.Film.Renewed + 8) return; Vec3d eye = _eye - centre; double wide = Math.Max(m.Film.Rim(age), .5 * m.Film.FarRadius / m.Film.Radius) * 1.1, angle = Math.Acos(Math.Clamp(Vec3d.Dot(eye.Normalized(), m.Film.Over(age)), -1, 1));
+        double all = Smooth((wide - angle) / (.12 * wide)) * (1 - Smooth((eye.Length - m.Film.Radius * 1.04) / (.03 * m.Film.Radius))) * Smooth(age / .4) * (1 - Smooth((age - m.Film.Renewed) / 8)); if (all < .004) return;
+        for (int i = 0; i < 3; i++) services.Renderer.DrawSprite(new(_eye + _ahead * (1.5 + .1 * i), 9, new System.Numerics.Vector4(1, .93f, .80f, 1) * (float)(12 * all)), SpriteBlend.Additive);
     }
 
     /// <summary>Light along the line on which two worlds touch, or as much of it as faces the eye.</summary>

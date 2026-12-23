@@ -35,7 +35,7 @@ internal sealed partial class WorldEventVisuals(GameServices services)
 
     internal void Draw(FlightSession session, FlightCamera camera, bool map = false, double alpha = 1)
     {
-        double now = FlightView.TimeAt(session, alpha); _eye = camera.Position; _lead = FlightView.Lead(session, alpha); _sun = session.System.SunOver(_eye, now).AbsolutePosition(now);
+        double now = FlightView.TimeAt(session, alpha); _eye = camera.Position; _ahead = camera.Orientation.Rotate(-Vec3d.UnitZ); _lead = FlightView.Lead(session, alpha); _sun = session.System.SunOver(_eye, now).AbsolutePosition(now);
         // The gas turns at its own pace but never faster than an eye can follow, whatever the warp.
         if (now > _last) _gasClock += Math.Min(now - _last, .12); _last = now;
         foreach (var body in _chronicle.Bodies) if (IsDark(body)) DrawHole(body, now, map);
