@@ -45,7 +45,7 @@ internal sealed partial class SpaceCentreScreen
     public void DrawUi(double seconds)
     {
         var screen = ImGui.GetIO().DisplaySize; var back = Canvas.Background;
-        Focus.Allowed = !Opening && _wait is null || Overlays.Any; Focus.Scope("yard");
+        Focus.Allowed = !Opening && _wait is null || Overlays.Any; Focus.Scope("yard"); Focus.Fallback = _room is null ? null : "door" + ((int)_room.Place + 1);
         if (_chapter is not null) { _chapter.Draw(screen, Clock); Overlays.Draw(seconds); return; }
         if (_shade > 0 && _room is not { HasScene: true })
             back.Fill(Vector2.Zero, screen, Theme.Color(new Vector4(.012f, .02f, .035f, .62f * Ease(_shade))));

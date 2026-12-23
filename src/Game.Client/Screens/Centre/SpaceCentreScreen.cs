@@ -137,12 +137,13 @@ internal sealed partial class SpaceCentreScreen : IScreen
 
     // ---- going places ---------------------------------------------------
 
+    internal Room? Here => _room;
     internal void Open(Place place, string? mission = null)
     {
         if (_opening) return;
         if (_room?.Place != place)
         {
-            _room?.Left(); _room = _rooms.TryGetValue(place, out var known) ? known : _rooms[place] = Make(place); _entered = 0; _scene.Visit(place); if (_room.First is { } first) Focus.Want(first);
+            _room?.Left(); _room = _rooms.TryGetValue(place, out var known) ? known : _rooms[place] = Make(place); _entered = 0; _scene.Visit(place); Focus.Opened(); if (_room.First is { } first) Focus.Want(first);
         }
         if (mission is not null) (_room as MissionRoom)?.Select(mission);
     }

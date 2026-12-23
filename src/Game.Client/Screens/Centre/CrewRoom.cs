@@ -237,7 +237,7 @@ internal sealed class CrewRoom(SpaceCentreScreen centre) : Room(centre)
         }
         var bar = min + new Vector2(14, 12);
         float w = Fonts.Strong.Width("Roster") + Fonts.Strong.Width("Applicants") + Fonts.Strong.Width("The Wall") + 130;
-        Kit.Glass(area, bar, bar + new Vector2(w, 40), .95f, 4); int tab = TabBar(area, bar + new Vector2(4, 2));
+        Kit.Glass(area, bar, bar + new Vector2(w + (Focus.On ? 38 : 0), 40), .95f, 4); int tab = TabBar(area, bar + new Vector2(4, 2));
         Kit.EndPanel();
         if (tab != _tab) Show(tab);
     }

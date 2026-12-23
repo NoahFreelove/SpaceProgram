@@ -53,7 +53,7 @@ public sealed partial class PadScreensTests(ITestOutputHelper output) : IDisposa
     }
     private void Open(int width = 1280, int height = 800)
     {
-        ImGui.SetCurrentContext(_context); _scale = UiHost.FittedScale(new(width, height), 1); var io = ImGui.GetIO(); Fonts.Load(TestWorld.Content); io.Fonts.Clear(); Fonts.AddTo(io.Fonts, _scale, _pinned);
+        ImGui.SetCurrentContext(_context); _scale = UiHost.FittedScale(new(width, height), 1); var io = ImGui.GetIO(); Fonts.Load(TestWorld.Content); io.Fonts.Clear(); Fonts.AddTo(io.Fonts, _scale, _pinned, UiHost.IsSmall(new(width, height)));
         io.Fonts.Build(); io.Fonts.GetTexDataAsRGBA32(out nint _, out _, out _); io.Fonts.SetTexID(1); Fonts.Measure(_scale); io.DisplaySize = new Vector2(width, height) / _scale; io.DeltaTime = 1 / 60f; Theme.Apply(); Focus.Clear(); Focus.Shown = true;
     }
     private void Frame(Action draw) { ImGui.NewFrame(); Canvas.FrameStarted(_scale); Focus.Begin(1 / 60f); draw(); Typing.Draw(1 / 60.0); Focus.End(1 / 60f); ImGui.EndFrame(); }

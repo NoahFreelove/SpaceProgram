@@ -45,7 +45,8 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
         float left = size.X - LogWidth - 28, foot = 52, y = min.Y;
-        canvas.Text(Fonts.Small, new(min.X + size.X - 36, y - 43), summary.Where, Theme.Color(Theme.Dim), new(1, .5f));
+        // With a pad its buttons are on the right.
+        bool beside = Focus.Shown; canvas.Text(Fonts.Small, new(beside ? min.X + Fonts.Number.Width(Title) + 18 : min.X + size.X - 36, y - 43), summary.Where, Theme.Color(Theme.Dim), new(beside ? 0 : 1, .5f));
         y = DrawCause(canvas, new(min.X, y), left); y = DrawFigures(canvas, new(min.X, y), left); DrawTravels(canvas, new(min.X, y + 6), left);
         DrawLog(canvas, new(min.X + left + 28, min.Y), new(LogWidth, size.Y - foot)); DrawChoices(stack, new(min.X, min.Y + size.Y - 34), size.X);
     }

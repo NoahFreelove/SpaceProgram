@@ -109,9 +109,11 @@ internal sealed partial class MapView(GameServices services)
             try { _approach = _plan.ApproachTo(target.StateAt, parent, target.Period, session.Clock); } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { }
     }
 
+    /// <summary>With a pad: nobody has moved the pointer yet, so what happens to lie under it is of no interest.</summary>
+    internal bool Unasked { get; set; }
     private void Interact(Canvas canvas, in MapProjection view, FlightSession session, double now, bool free)
     {
-        if (!free) return;
+        if (!free || Unasked && services.Pad?.InUse == true) return;
         var mouse = ImGui.GetIO().MousePos; Mark? hit = null; float best = PickDistance;
         foreach (var m in _marks) { float d = (m.At - mouse).Length() - (m.Object is null ? 0 : 2); if (d < best) { best = d; hit = m; } }
         if (hit is not null)

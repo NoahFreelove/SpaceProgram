@@ -117,17 +117,18 @@ internal static class Fonts
                 Files[font.File] = File.ReadAllBytes(content.ResolveAsset($"fonts/{font.File}.ttf") ?? throw new FileNotFoundException($"The core pack is missing assets/fonts/{font.File}.ttf."));
     }
 
-    internal static unsafe void AddTo(ImFontAtlasPtr atlas, float scale, List<GCHandle> pinned)
+    internal static unsafe void AddTo(ImFontAtlasPtr atlas, float scale, List<GCHandle> pinned, bool small = false)
     {
         nint Pin(object data) { var handle = GCHandle.Alloc(data, GCHandleType.Pinned); pinned.Add(handle); return handle.AddrOfPinnedObject(); }
         nint full = Pin(FullRange), basic = Pin(BasicRange); var data = new Dictionary<string, nint>(StringComparer.Ordinal);
         atlas.Flags |= ImFontAtlasFlags.NoPowerOfTwoHeight; atlas.TexDesiredWidth = 2048;
         foreach (var font in All)
         {
+            float size = font.Size + (!small ? 0 : font == Label ? 1 : font == Small ? .5f : 0);
             if (!data.TryGetValue(font.File, out nint bytes)) data[font.File] = bytes = Pin(Files[font.File]);
             var config = new ImFontConfigPtr(ImGuiNative.ImFontConfig_ImFontConfig())
-            { FontDataOwnedByAtlas = false, OversampleH = scale * font.Size < 32 ? 3 : 1, OversampleV = 1, PixelSnapH = false };
-            atlas.AddFontFromMemoryTTF(bytes, Files[font.File].Length, MathF.Round(font.Size * scale), config, font.Full ? full : basic);
+            { FontDataOwnedByAtlas = false, OversampleH = scale * size < 32 ? 3 : 1, OversampleV = 1, PixelSnapH = false };
+            atlas.AddFontFromMemoryTTF(bytes, Files[font.File].Length, MathF.Round(size * scale), config, font.Full ? full : basic);
             config.Destroy();
         }
     }

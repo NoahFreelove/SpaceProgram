@@ -15,7 +15,7 @@ namespace Game.Client.Screens;
 internal sealed partial class FlightScreen
 {
     private const double SecondsToStage = .45, LookSpeed = 2.6, ZoomSpeed = 7, TriggerThrottle = 1.5 * ThrottlePerSecond; private const float PointerSpeed = 950;
-    private double _charge, _asked = -10, _shoulder, _clock; private bool _charging, _hands; private float _inset; private Vector2 _pointer = new(-1);
+    private double _charge, _asked = -10, _shoulder, _clock; private bool _charging, _hands, _pushed; private float _inset; private Vector2 _pointer = new(-1);
 
     /// <summary>Off the stick and on the instruments: directions walk through the switches instead of flying. The flight goes on.</summary>
     internal bool HandsOnPanel => _hands;
@@ -125,10 +125,12 @@ internal sealed partial class FlightScreen
     /// and slides onto the nearest one when it is let go of.</summary>
     private void Point(PadInput pad, float seconds)
     {
+        if (!MapOpen) _pushed = false;
         if (!MapOpen || _hands) { _services.Ui.PadPointer = null; _services.Ui.PadPress = false; return; }
         var screen = _services.Ui.Size; if (_pointer.X < 0) _pointer = screen * new Vector2(.5f, .42f);
         var push = pad.Layer == PadLayer.None ? pad.Main : Vector2.Zero; var near = Map.Nearest(_pointer); bool pressing = pad.Held(PadButton.South) && pad.Layer == PadLayer.None;
         float distance = near is { } at ? Vector2.Distance(at, _pointer) : float.PositiveInfinity;
+        _pushed |= push != Vector2.Zero || pressing; Map.Unasked = !_pushed;
         if (push != Vector2.Zero) _pointer += new Vector2(push.X, -push.Y) * PointerSpeed * seconds * (distance < 16 && !pressing ? .45f : 1);
         else if (near is { } spot && distance < 34 && !pressing) _pointer += (spot - _pointer) * (1 - MathF.Exp(-seconds * 18));
         _pointer = Vector2.Clamp(_pointer, new(4), screen - new Vector2(4)); _services.Ui.PadPointer = _pointer; _services.Ui.PadPress = pressing;

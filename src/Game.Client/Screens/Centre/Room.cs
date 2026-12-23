@@ -72,7 +72,13 @@ internal abstract class Room(SpaceCentreScreen centre)
     {
         float x = min.X; if (Focus.Tabs() is var by and not 0) { selected = (selected + by + tabs.Count) % tabs.Count; Kit.Sound?.Invoke(Audio.UiSound.Click); }
         // The two signs have to fit in beside the tabs, which stand closer together for it.
-        bool pad = Focus.On; float air = pad ? 8 : 12, chip = pad ? 17 : 22; if (pad) x = canvas.Text(Fonts.Small, new(x + 4, min.Y + 17), PadGlyphs.Of(PadButton.LeftBumper), Theme.Color(Theme.Text), new(0, .5f));
+        bool pad = Focus.On; float air = 12, chip = 22;
+        if (pad)
+        {
+            chip = 17; float room = ImGui.GetWindowPos().X + ImGui.GetWindowWidth() - min.X - 56, words = tabs.Sum(t => Fonts.Strong.Width(t.Label) + (t.Count > 0 ? Fonts.Small.Width(t.Count.ToString()) + chip : 0));
+            air = Math.Clamp((room - words) / tabs.Count / 2, 3, 9);
+        }
+        if (pad) x = canvas.Text(Fonts.Small, new(x + 4, min.Y + 17), PadGlyphs.Of(PadButton.LeftBumper), Theme.Color(Theme.Text), new(0, .5f));
         for (int i = 0; i < tabs.Count; i++)
         {
             var (label, count) = tabs[i]; string number = count > 0 ? count.ToString() : "";

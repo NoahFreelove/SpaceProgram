@@ -202,12 +202,12 @@ internal static class Kit
     /// <param name="tabs">They are pages, which the shoulder buttons of a pad turn.</param>
     internal static int Segmented(string id, IReadOnlyList<string> options, int selected, float width, float height = 30, bool tabs = false)
     {
-        var at = ImGui.GetCursorScreenPos(); var canvas = Canvas.Window; float cell = width / options.Count; ImGui.PushID(id);
+        var at = ImGui.GetCursorScreenPos(); var canvas = Canvas.Window; float side = tabs && Focus.On ? 27 : 0, cell = (width - side * 2) / options.Count; ImGui.PushID(id);
         if (tabs && Focus.Tabs() is var by and not 0) { selected = (selected + by + options.Count) % options.Count; Sound?.Invoke(UiSound.Click); }
         canvas.Fill(at, at + new Vector2(width, height), Theme.Color(new Vector4(.045f, .068f, .105f, .95f)), 4);
         for (int i = 0; i < options.Count; i++)
         {
-            var min = at + new Vector2(cell * i, 0); if (Hit(options[i], min, new(cell, height), out _, out float glow, minor: tabs)) selected = i;
+            var min = at + new Vector2(side + cell * i, 0); if (Hit(options[i], min, new(cell, height), out _, out float glow, minor: tabs)) selected = i;
             float on = Ease(ImGui.GetItemID() ^ 0x5bd1e995, i == selected);
             if (on > 0 || glow > 0) canvas.Fill(min + new Vector2(2, 2), min + new Vector2(cell - 2, height - 2), Theme.Color(Theme.Mix(new(.15f, .21f, .29f, glow), new(.2f, .27f, .36f, 1), on)), 3);
             if (on > 0) canvas.Fill(min + new Vector2(cell / 2 - 10 * on, height - 4), min + new Vector2(cell / 2 + 10 * on, height - 2), Theme.Color(Theme.Accent, on));
@@ -215,8 +215,8 @@ internal static class Kit
         }
         if (tabs && Focus.On)
         {
-            canvas.Text(Fonts.Small, at + new Vector2(8, height / 2), PadGlyphs.Of(Engine.Platform.PadButton.LeftBumper), Theme.Color(Theme.Text), new(0, .5f));
-            canvas.Text(Fonts.Small, at + new Vector2(width - 8, height / 2), PadGlyphs.Of(Engine.Platform.PadButton.RightBumper), Theme.Color(Theme.Text), new(1, .5f));
+            canvas.Text(Fonts.Small, at + new Vector2(5, height / 2), PadGlyphs.Of(Engine.Platform.PadButton.LeftBumper), Theme.Color(Theme.Text), new(0, .5f));
+            canvas.Text(Fonts.Small, at + new Vector2(width - 5, height / 2), PadGlyphs.Of(Engine.Platform.PadButton.RightBumper), Theme.Color(Theme.Text), new(1, .5f));
         }
         canvas.Outline(at, at + new Vector2(width, height), Theme.Color(Theme.Line), 4); ImGui.PopID(); ImGui.SetCursorScreenPos(at); ImGui.Dummy(new(width, height)); return selected;
     }
@@ -276,14 +276,27 @@ internal static class Kit
 
     internal static void Tooltip(string body, string? title = null)
     {
-        if (Focus.Where is { } on) Tooltip(new(on.Min.X, on.Min.Y + on.Size.Y + 9), body, title, on.Min.Y - 9); else Tooltip(ImGui.GetIO().MousePos + new Vector2(16, 18), body, title);
+        if (Focus.Where is not { } on) { Tooltip(ImGui.GetIO().MousePos + new Vector2(16, 18), body, title); return; }
+        // Beside whatever is in focus, where it hides the fewest other things that could be walked to.
+        var (_, size) = Measure(body, title); var screen = ImGui.GetIO().DisplaySize; var max = on.Min + on.Size; float level = Math.Clamp(on.Min.Y, 6, Math.Max(6, screen.Y - 6 - size.Y)), best = float.PositiveInfinity; var at = Vector2.Zero;
+        float along = Math.Clamp(on.Min.X, 6, Math.Max(6, screen.X - 6 - size.X));
+        foreach (var spot in (ReadOnlySpan<Vector2>)[new(along, max.Y + 9), new(along, on.Min.Y - 9 - size.Y), new(max.X + 12, level), new(on.Min.X - 12 - size.X, level)])
+        {
+            float cost = spot.X < 5 || spot.Y < 5 || spot.X + size.X > screen.X - 5 || spot.Y + size.Y > screen.Y - 5 ? 1000 : 0;
+            foreach (var s in Focus.Spots) if (s.Id != Focus.Current && s.Min.X < spot.X + size.X && s.Max.X > spot.X && s.Min.Y < spot.Y + size.Y && s.Max.Y > spot.Y) cost++;
+            if (cost < best) (best, at) = (cost, spot);
+        }
+        Tooltip(at, body, title);
     }
-    /// <param name="above">Where it ends when there is no room below.</param>
-    internal static void Tooltip(Vector2 at, string body, string? title = null, float? above = null)
+    private static (IReadOnlyList<string> Lines, Vector2 Size) Measure(string body, string? title)
     {
-        var canvas = Canvas.Foreground; var lines = Fonts.Small.Wrap(body, 260); float width = title is null ? 0 : Fonts.Strong.Width(title); foreach (string line in lines) width = Math.Max(width, Fonts.Small.Width(line));
-        var size = new Vector2(width + 22, lines.Count * 17 + 13 + (title is null ? 0 : 20)); var screen = ImGui.GetIO().DisplaySize;
-        if (at.X + size.X > screen.X - 6) at.X = above is null ? at.X - size.X - 28 : screen.X - 6 - size.X; if (at.Y + size.Y > screen.Y - 6) at.Y = above is { } top ? top - size.Y : at.Y - size.Y - 32; at = Vector2.Max(at, new(6));
+        var lines = Fonts.Small.Wrap(body, 260); float width = title is null ? 0 : Fonts.Strong.Width(title); foreach (string line in lines) width = Math.Max(width, Fonts.Small.Width(line));
+        return (lines, new(width + 22, lines.Count * 17 + 13 + (title is null ? 0 : 20)));
+    }
+    internal static void Tooltip(Vector2 at, string body, string? title = null)
+    {
+        var canvas = Canvas.Foreground; var (lines, size) = Measure(body, title); var screen = ImGui.GetIO().DisplaySize;
+        if (at.X + size.X > screen.X - 6) at.X = at.X - size.X - 28; if (at.Y + size.Y > screen.Y - 6) at.Y = at.Y - size.Y - 32; at = Vector2.Max(at, new(6));
         canvas.Fill(at, at + size, Theme.Color(new Vector4(.03f, .046f, .075f, .96f)), 4); canvas.Outline(at, at + size, Theme.Color(Theme.Line with { W = .32f }), 4); float y = at.Y + 9;
         if (title is not null) { canvas.Text(Fonts.Strong, new(at.X + 11, y), title, Theme.Color(Theme.Text)); y += 20; }
         foreach (string line in lines) { canvas.Text(Fonts.Small, new(at.X + 11, y), line, Theme.Color(title is null ? Theme.Text : Theme.Dim)); y += 17; }

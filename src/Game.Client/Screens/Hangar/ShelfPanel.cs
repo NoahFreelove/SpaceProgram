@@ -21,7 +21,9 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
     private CatalogueQuery? _shown;
     private IReadOnlyList<PartDefinition> _found = [], _shelf = [];
     private IReadOnlyList<string> _tags = [];
-    private bool _toTop, _focus, _enter; private uint _held, _known;
+    private bool _toTop, _focus, _enter, _arrived; private uint _held, _known;
+    /// <summary>The sheet about a part is open beside the shelf, over whatever is there.</summary>
+    internal bool Reading { get; private set; }
     private Vector2 _min, _size; private readonly Dictionary<string, Vector2> _cards = new(StringComparer.Ordinal);
 
     internal CatalogueQuery Query { get; set; } = new(PartCategory.Command);
@@ -50,9 +52,9 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
         y = DrawFilters(canvas, x, y, width); var taken = DrawCards(new(x, y), new(width + 4, min.Y + height - y - (held is null ? 8 : 52)), held is not null);
         if (held is not null) DrawReturn(canvas, min, size, held);
         Kit.EndPanel();
-        // Coming back from the hall for the next part, the player wants to see the craft first and not to read about the last one.
-        if (held is not null) _known = Focus.Shown ? _held : 0; else { if (Focus.Current != _known) _known = 0; _held = Focus.Current; }
-        if (Hovered is { } part && held is null && _known == 0) DrawDetails(part, min.X + Width + 10, Focus.Where is { } on ? on.Min.Y + 60 : ImGui.GetIO().MousePos.Y);
+        // On arrival, and coming back from the hall for the next part, the player wants to look round first and not to read about whatever is in focus.
+        if (held is not null) _known = Focus.Shown ? _held : 0; else { if (Focus.Current != _known) _known = 0; _held = Focus.Current; if (!_arrived && Focus.On && _held != 0) { _arrived = true; _known = _held; } }
+        Reading = Hovered is not null && held is null && _known == 0; if (Reading && Hovered is { } part) DrawDetails(part, min.X + Width + 10, Focus.Where is { } on ? on.Min.Y + 60 : ImGui.GetIO().MousePos.Y);
         return taken;
     }
 
@@ -142,7 +144,8 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
         var canvas = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); float width = (size.X - 10 - Gap) / 2; PartDefinition? taken = null;
         for (int i = 0; i < _found.Count; i++)
         {
-            var at = origin + new Vector2(i % 2 * (width + Gap), i / 2 * (CardHeight + Gap)); if (at.Y > min.Y + size.Y || at.Y + CardHeight < min.Y) continue;
+            var at = origin + new Vector2(i % 2 * (width + Gap), i / 2 * (CardHeight + Gap)); // A row more than can be seen, so that there is something to step on to.
+            if (at.Y > min.Y + size.Y + CardHeight + Gap || at.Y + CardHeight * 2 + Gap < min.Y) continue;
             _cards[_found[i].Id] = at + new Vector2(width, CardHeight) / 2;
             if (Card(canvas, _found[i], at, new(width, CardHeight), busy)) taken = _found[i];
         }

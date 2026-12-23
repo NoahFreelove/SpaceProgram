@@ -16,6 +16,14 @@ internal static class Typing
     private static readonly StringBuilder Text = new(); private static string _title = ""; private static uint _for, _done, _most; private static string? _result; private static bool _shift, _fresh; private static double _age;
 
     internal static bool On => _for != 0;
+    internal static bool Shifted => _shift;
+    /// <summary>Where a letter is, by the name of its cap, and whether that takes the shift.</summary>
+    internal static (string Cap, bool Shift)? CapOf(char c)
+    {
+        for (int r = 0; r < 4; r++)
+        { if (Plain[r].IndexOf(c) is >= 0 and var i) return ($"key{r}{i}", false); if (Raised[r].IndexOf(c) is >= 0 and var j) return ($"key{r}{j}", true); }
+        return null;
+    }
     internal static string Now => Text.ToString();
 
     internal static void Open(uint field, string title, string text, uint most)

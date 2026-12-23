@@ -155,7 +155,7 @@ internal sealed partial class HangarScreen
 
     private void DrawWelcome(Vector2 screen)
     {
-        _welcome = null; if (Bench.Placed.Count > 0 || Bench.Held is not null) return;
+        _welcome = null; if (Bench.Placed.Count > 0 || Bench.Held is not null || Focus.On && Shelf.Reading) return;
         var size = new Vector2(392, 148); var min = new Vector2(Middle(screen) - size.X / 2, BarHeight + Math.Max(28, screen.Y * .10f));
         _welcome = (min, min + size);
         var canvas = Kit.BeginPanel("welcome", min, size);

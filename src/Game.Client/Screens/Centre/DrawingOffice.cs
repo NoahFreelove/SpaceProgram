@@ -80,7 +80,7 @@ internal sealed class DrawingOffice : Room
         var order = _sketches.OrderBy(s => s.Craft is null || Missing(s).Length > 0).ThenBy(s => s.Origin != "Flown last").ThenBy(s => s.Origin != "Ours")
             .ThenBy(s => s.Craft is null ? double.MaxValue : Campaign.CostOf(s.Craft)).ToArray();
         var chosen = order.FirstOrDefault(s => s.Design.Id + s.Origin == _selected) ?? order.FirstOrDefault();
-        DrawShelf(min, new(ListWidth, size.Y), order, chosen);
+        Chosen = chosen?.Design.Name; DrawShelf(min, new(ListWidth, size.Y), order, chosen);
         min.X += ListWidth + Gap; size.X -= ListWidth + Gap;
         if (chosen is null)
         {
@@ -89,6 +89,8 @@ internal sealed class DrawingOffice : Room
         DrawSheet(min, size, chosen);
     }
 
+    /// <summary>The drawing on the table.</summary>
+    internal string? Chosen { get; private set; }
     private void DrawShelf(Vector2 min, Vector2 size, Sketch[] order, Sketch? chosen)
     {
         var canvas = Kit.BeginPanel("shelf", min, size, "Drawings"); const float row = 78;

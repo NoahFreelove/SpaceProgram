@@ -24,7 +24,7 @@ internal static class Focus
     internal readonly record struct State(bool On, bool Pressed);
 
     private static List<Spot> _last = [], _now = []; private static readonly Dictionary<string, uint> Remembered = []; private static Vector2 _at, _ringMin, _ringMax;
-    private static uint _current, _fired, _wanted, _slid; private static int _slide, _tab; private static string _scope = "", _next = ""; private static string? _wantedName; private static bool _wantMain; private static float _scroll, _rest; private static double _clock;
+    private static uint _current, _fired, _wanted, _slid; private static int _slide, _tab; private static string _scope = "", _next = "", _before = ""; private static string? _wantedName; private static bool _wantMain; private static float _scroll, _rest; private static double _clock;
     private static bool _follow, _tabTaken, _ringed, _scrolled, _scrolls, _main, _mainBefore; private static readonly Queue<(PadButton Button, bool Repeat)> Steps = [];
 
     /// <summary>True while a pad is being used. Without that everything here is asleep.</summary>
@@ -36,7 +36,11 @@ internal static class Focus
     internal static Vector2? Loose { get; set; }
     /// <summary>Keeps <see cref="Loose"/> over the change to another scope in this frame.</summary>
     internal static void Hold() => _hold = true;
-    private static bool _hold;
+    private static bool _hold, _astray, _opened;
+    /// <summary>A place was entered in the middle of this frame: what has been drawn so far says little about it.</summary>
+    internal static void Opened() => _opened = true;
+    /// <summary>What to stand on in a place that has nothing of its own to choose.</summary>
+    internal static string? Fallback { get; set; }
     internal static uint Current => _current;
     /// <summary>What was drawn last, for whoever wants to find a way through it.</summary>
     internal static IReadOnlyList<Spot> Spots => _last;
@@ -64,7 +68,7 @@ internal static class Focus
     /// <summary>Scrolls what is in focus, or the longest list there is. Design units, positive down.</summary>
     internal static void Scroll(float amount) { _scroll += amount; if (amount != 0) _follow = false; }
     /// <summary>Forgets everything, for a new screen.</summary>
-    internal static void Clear() { _last.Clear(); _now.Clear(); Remembered.Clear(); Steps.Clear(); _current = _fired = _wanted = 0; _scope = _next = ""; _ringed = false; _tab = 0; _scroll = 0; Loose = null; Allowed = true; _wantedName = null; }
+    internal static void Clear() { _last.Clear(); _now.Clear(); Remembered.Clear(); Steps.Clear(); _current = _fired = _wanted = 0; _scope = _next = ""; _ringed = false; _tab = 0; _scroll = 0; Loose = null; Allowed = true; _wantedName = Fallback = null; _astray = false; }
 
     // ---- a frame --------------------------------------------------------
 
@@ -72,7 +76,7 @@ internal static class Focus
     {
         _clock += seconds; _rest += seconds; _fired = 0; _slide = 0; _now.Clear(); _next = "all"; Aside = false; _tabTaken = _scrolled = _scrolls = _main = false; if (!On) { Steps.Clear(); _tab = 0; _scroll = 0; return; }
         // One step a frame: the next one needs to see where this one led.
-        if (!Steps.TryDequeue(out var step)) return;
+        if (!Steps.TryDequeue(out var step)) return; _astray = false;
         var from = Loose is { } free ? new Spot(0, "", free - Vector2.One, new(2), Vector2.Zero, ImGui.GetIO().DisplaySize, false, false, false) : Find(_last, _current);
         if (step.Button == PadButton.South) { if (from is { Id: not 0 } it) { if (it.Enabled) _fired = it.Id; else Kit.Sound?.Invoke(UiSound.Error); } return; }
         if (from is { Slides: true, Enabled: true } slider && step.Button is (PadButton.Left or PadButton.Right)) { _slid = slider.Id; _slide = step.Button == PadButton.Right ? 1 : -1; _rest = 0; return; }
@@ -138,7 +142,7 @@ internal static class Focus
     internal static int Slide(uint id) => id == _slid ? _slide : 0;
 
     /// <summary>For a row of tabs: how many places the shoulder buttons have moved on. The first row that asks gets the answer.</summary>
-    internal static int Tabs() { if (!On || _tabTaken) return 0; _tabTaken = true; int by = _tab; _tab = 0; return by; }
+    internal static int Tabs() { if (!On || _tabTaken) return 0; _tabTaken = true; int by = _tab; _tab = 0; if (by != 0 && Find(_last, _current) is { Apart: true }) _astray = true; return by; }
     /// <summary>Whether the last frame had a row of tabs for the shoulder buttons, and something to scroll.</summary>
     internal static bool HasTabs { get; private set; }
     internal static bool CanScroll { get; private set; }
@@ -179,19 +183,21 @@ internal static class Focus
             if (_next != _scope)
             {
                 if (_scope.Length > 0) Remembered[_scope] = _current;
-                _scope = _next; if (!_hold) Loose = null; _current = Remembered.GetValueOrDefault(_scope); _ringed = false; _rest = 0; _follow = true;
+                _scope = _next; if (!_hold) Loose = null; _current = Remembered.GetValueOrDefault(_scope); _ringed = false; _rest = 0; _follow = true; _astray = _opened; _opened = false;
                 if (Find(_now, _current) is null) _current = 0;
             }
             if (_wantedName is { } name) foreach (var s in _now) if (s.Name == name) { _wanted = s.Id; _wantedName = null; break; }
             if (_wantMain) { _wantMain = false; foreach (var s in _now) if (s is { Primary: true, Enabled: true }) { _wanted = s.Id; break; } }
-            if (_wanted != 0 && Find(_now, _wanted) is { } asked) { Go(asked); _wanted = 0; }
+            if (_wanted != 0 && Find(_now, _wanted) is { } asked) { Go(asked); _wanted = 0; _astray = false; }
+            // The place was still empty, and by now there is something in it.
+            if (_astray && _scope == _before && Loose is null && _now.Count > 0) { var better = First(); if (better.Id != _current) Go(better); _astray = better.Apart || better.Minor; }
             if (Loose is not null) _ringed = false;
             else if (Find(_now, _current) is { } here) _at = here.Middle;
-            else if (_now.Count > 0) { Go(_current == 0 ? First() : _now.Where(s => !Hidden(s)).DefaultIfEmpty(_now[0]).MinBy(s => Vector2.DistanceSquared(s.Middle, _at))); _ringed = false; }
+            else if (_now.Count > 0) { Go(_current == 0 ? First() : _now.Where(s => !Hidden(s)).DefaultIfEmpty(_now[0]).MinBy(s => Vector2.DistanceSquared(s.Middle, _at))); _astray |= Find(_now, _current) is { Apart: true }; _ringed = false; }
             Ring(seconds);
         }
         else _ringed = false;
-        _scroll = 0; _hold = false; HasTabs = _tabTaken; CanScroll = _scrolls; _mainBefore = _main; if (!_tabTaken) _tab = 0; (_last, _now) = (_now, _last);
+        _scroll = 0; _hold = false; HasTabs = _tabTaken; CanScroll = _scrolls; _mainBefore = _main; _before = _scope; if (!_tabTaken) _tab = 0; (_last, _now) = (_now, _last);
     }
     /// <summary>The button most people want, or else whatever comes first that is not the way out.</summary>
     private static Spot First()
@@ -199,6 +205,7 @@ internal static class Focus
         foreach (var s in _now) if (s is { Primary: true, Enabled: true } && !Hidden(s)) return s;
         foreach (var s in _now) if (s is { Enabled: true, Minor: false } && !s.Name.Contains("close", StringComparison.Ordinal) && !Hidden(s)) return s;
         foreach (var s in _now) if (s is { Enabled: true, Apart: false } && !Hidden(s)) return s;
+        foreach (var s in _now) if (s.Name == Fallback) return s;
         return _now[0];
     }
 

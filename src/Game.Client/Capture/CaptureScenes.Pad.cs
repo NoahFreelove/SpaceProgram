@@ -62,6 +62,7 @@ internal static partial class CaptureScenes
         internal IEnumerable<object> Take(string part)
         {
             var shelf = PartRules.CategoryOf(h.Services.Parts[part]); for (int i = 0; i < 12 && Hangar.Shelf.Query.Category != shelf; i++) yield return Tap(PadButton.RightBumper);
+            for (int i = 0; i < 30 && Seen("card-" + part) is null; i++) yield return Press(PadButton.Down);
             yield return Choose("card-" + part); yield return 24; if (Hangar.Bench.Held is null) Lost(part, "was not picked up");
         }
         /// <summary>Takes a part and puts it where the game suggests, or somewhere else.</summary>

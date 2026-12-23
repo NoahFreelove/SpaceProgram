@@ -45,7 +45,7 @@ internal sealed class UiHost : IDisposable
     private readonly uint _program, _vao, _vbo, _ebo; private readonly int _projectionLocation;
     private readonly List<IUiMaterial> _materials = []; private readonly List<GCHandle> _pinned = [];
     private readonly List<Action> _unsubscribe = [];
-    private Navball? _navball; private uint _fontTexture; private float _fontScale; private Vector2 _wheel; private ImGuiMouseCursor _cursor = ImGuiMouseCursor.Arrow;
+    private Navball? _navball; private uint _fontTexture; private float _fontScale; private bool _small, _smallPrint; private Vector2 _wheel; private ImGuiMouseCursor _cursor = ImGuiMouseCursor.Arrow;
 
     /// <summary>Framebuffer pixels per design unit.</summary>
     internal float Scale { get; private set; } = 1;
@@ -98,13 +98,15 @@ internal sealed class UiHost : IDisposable
     /// <summary>Registers a shader for <see cref="Canvas.Material"/>.</summary>
     internal nint Register(IUiMaterial material) { _materials.Add(material); return MaterialBase + _materials.Count - 1; }
 
-    /// <summary>Interface size for a window: full HD and smaller stay near 1:1, large
-    /// unscaled desktops grow so that 4K is readable from the same chair.</summary>
+    /// <summary>Interface size for a window: around 1600x900 it is drawn 1:1, and large unscaled desktops grow so that 4K is readable
+    /// from the same chair. A small window mostly means a small screen, a handheld one above all, and does not get smaller print.</summary>
     internal static float AutomaticScale(Vector2 window)
     {
         double fit = Math.Min(window.X / 1600.0, window.Y / 900.0);
-        return fit <= 0 ? 1 : (float)(Math.Round(Math.Clamp(Math.Pow(fit, .8), .8, 4) * 20) / 20);
+        return fit <= 0 ? 1 : fit < 1 ? (float)(1 + Math.Min(1 - fit, .2) / 4) : (float)(Math.Round(Math.Min(Math.Pow(fit, .8), 4) * 20) / 20);
     }
+    /// <summary>True where the finest print is set a little larger.</summary>
+    internal static bool IsSmall(Vector2 window) => window.X < 1500 && window.Y < 880;
 
     /// <summary>Smallest space, in design units, that every screen may count on.</summary>
     internal static readonly Vector2 MinimumSize = new(1230, 680);
@@ -119,14 +121,14 @@ internal sealed class UiHost : IDisposable
     {
         var window = new Vector2(Math.Max(1, _view.Size.X), Math.Max(1, _view.Size.Y));
         float density = ImGuiOverlay.ComputeDisplayFramebufferScale(_view.FramebufferSize, _view.Size).X;
-        Scale = density * FittedScale(window, _settings.UiScale);
+        Scale = density * FittedScale(window, _settings.UiScale); _small = IsSmall(window);
         Size = new Vector2(Math.Max(1, _view.FramebufferSize.X), Math.Max(1, _view.FramebufferSize.Y)) / Scale;
     }
 
     internal void BeginFrame(double frameSeconds)
     {
         ImGui.SetCurrentContext(_context); Measure();
-        if (_fontTexture == 0 || Math.Abs(_fontScale - Scale) > 1e-3f) BuildFonts();
+        if (_fontTexture == 0 || _smallPrint != _small || Math.Abs(_fontScale - Scale) > 1e-3f) BuildFonts();
         var io = ImGui.GetIO();
         io.DisplaySize = Size; io.DisplayFramebufferScale = new(Scale); io.DeltaTime = Math.Max(1e-4f, (float)frameSeconds);
         if (ScriptedPointer is { } scripted) { io.AddMousePosEvent(scripted.X, scripted.Y); io.AddMouseButtonEvent(0, ScriptedPress); if (ScriptedWheel != 0) { io.AddMouseWheelEvent(0, ScriptedWheel); ScriptedWheel = 0; } }
@@ -142,7 +144,7 @@ internal sealed class UiHost : IDisposable
     private unsafe void BuildFonts()
     {
         var io = ImGui.GetIO(); io.Fonts.Clear(); foreach (var pin in _pinned) pin.Free(); _pinned.Clear();
-        Fonts.AddTo(io.Fonts, Scale, _pinned); io.Fonts.Build();
+        Fonts.AddTo(io.Fonts, Scale, _pinned, _small); io.Fonts.Build();
         io.Fonts.GetTexDataAsRGBA32(out byte* pixels, out int width, out int height);
         if (_fontTexture != 0) _gl.DeleteTexture(_fontTexture);
         _fontTexture = _gl.GenTexture(); _gl.BindTexture(TextureTarget.Texture2D, _fontTexture);
@@ -152,7 +154,7 @@ internal sealed class UiHost : IDisposable
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)GLEnum.Linear);
         _gl.BindTexture(TextureTarget.Texture2D, 0);
         io.Fonts.SetTexID((nint)_fontTexture); io.Fonts.ClearTexData();
-        Fonts.Measure(Scale); _fontScale = Scale;
+        Fonts.Measure(Scale); (_fontScale, _smallPrint) = (Scale, _small);
     }
 
     internal unsafe void Render()
