@@ -213,6 +213,18 @@ public class ScriptAttackTests
         Assert.Throws<ScriptSaveException>(() => ScriptMachine.Restore(machine.Save(), _ => "return 1", Waits())); Assert.Throws<ScriptSaveException>(() => ScriptMachine.Restore(machine.Save(), _ => Waiter, Waits()));
     }
 
+    /// <summary>The number of things in a save was believed before the first of them was read, and every byte of a long save got sixteen. Tasks were not counted at all.</summary>
+    [Fact]
+    public void AForgedSaveGetsNoMoreMemoryThanAScript()
+    {
+        byte[] real = new ScriptMachine().Save(); static byte[] Number(int n) { var all = new List<byte>(); for (; n > 127; n >>= 7) all.Add((byte)(n | 128)); all.Add((byte)n); return [.. all]; }
+        long Made(byte[] save) { BitConverter.TryWriteBytes(save.AsSpan(4), ScriptMachine.Checksum(save.AsSpan(12))); long before = GC.GetAllocatedBytesForCurrentThread(); Assert.Throws<ScriptSaveException>(() => ScriptMachine.Restore(save, _ => null)); return GC.GetAllocatedBytesForCurrentThread() - before; }
+        // The magic number, the checksum and the library's fingerprint are real. Then no files, a seed, seven zeros, and eight million things.
+        Assert.InRange(Made([.. real[..20], 0, .. new byte[8], .. new byte[7], .. Number(8_000_000), .. new byte[8_000_000]]), 0, 10_000_000);
+        Assert.InRange(Made([.. real, .. new byte[40_000_000]]), 0, 10_000_000);
+        var machine = new ScriptMachine(); for (int i = 0; i < 300_000; i++) machine.NewTask(""); Assert.Throws<ScriptSaveException>(() => ScriptMachine.Restore(machine.Save(), _ => null));
+    }
+
     /// <summary>Texts that belong to the program are not counted, so a save must not be able to bring its own.</summary>
     [Fact]
     public void ASaveCannotBringTextsThatDoNotCount()

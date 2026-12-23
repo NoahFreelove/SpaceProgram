@@ -160,6 +160,8 @@ public sealed partial class ScriptMachine
         if (save.Length < 12 || BinaryPrimitives.ReadUInt32LittleEndian(save) is var magic && magic >> 8 != Magic >> 8) throw new ScriptSaveException("This is not the save of a script.");
         if (magic != Magic) throw new ScriptSaveException("This save of a script was made by another version of the game.");
         if (BinaryPrimitives.ReadUInt64LittleEndian(save[4..]) != Checksum(save[12..])) throw Broken("its checksum is wrong");
+        // Nothing that a script can hold takes more bytes in a save than in memory, and it holds twice the limit at most.
+        if (save.Length > 4 * (limits ??= new()).Memory) throw Broken("it is too long");
         try
         {
             string? reason = null; var machine = new ScriptMachine(host, limits, 0, findModule);
@@ -188,7 +190,7 @@ public sealed partial class ScriptMachine
         ulong random = from.Fixed(); int lastId = (int)from.Signed(), coroutines = from.Small(Limits.Coroutines * 3L), nextCoroutines = from.Small(Limits.Coroutines * 3L); long objects = from.Long(Limits.Memory), allocated = from.Long(Limits.Memory * 4), nextCount = from.Long(Limits.Memory * 2), debt = from.Long(1L << 28);
 
         // First every object as an empty shell, so that they can refer to each other in any order.
-        var shells = new Shell[from.Count()]; var hostTables = new Dictionary<string, Table>(StringComparer.Ordinal); FindHostTables(Globals, hostTables);
+        int things = from.Count(); if (things > Limits.Memory / 8) throw Broken("a number is too large"); var shells = new Shell[things]; var hostTables = new Dictionary<string, Table>(StringComparer.Ordinal); FindHostTables(Globals, hostTables);
         for (int i = 0; i < shells.Length; i++)
         {
             ref Shell s = ref shells[i]; s.Kind = (Saved)from.Byte((int)Saved.Coroutine);
@@ -334,7 +336,7 @@ public sealed partial class ScriptMachine
 
     private void ReadTask(ref Reader from, Shell[] shells, bool exact)
     {
-        string name = from.Text() ?? ""; var status = (ScriptStatus)from.Byte((int)ScriptStatus.Failed); var root = Refer<Coroutine>(ref from, shells, exact) ?? new Coroutine(0); var current = Refer<Coroutine>(ref from, shells);
+        Meter.Allocate(Coroutine.ObjectBytes); string name = from.Text() ?? ""; var status = (ScriptStatus)from.Byte((int)ScriptStatus.Failed); var root = Refer<Coroutine>(ref from, shells, exact) ?? new Coroutine(0); var current = Refer<Coroutine>(ref from, shells);
         int room = from.Small(Limits.StackValues); Meter.Allocate(16L * room); int count = from.Count(); if (count > room) throw Broken("a task"); var values = new ScriptValue[count]; for (int i = 0; i < count; i++) values[i] = ReadValue(ref from, shells);
         var task = new ScriptTask(this, name, root) { Status = status, Current = current, Capacity = room, WaitingFor = from.Text(), WaitNote = from.Signed() }; task.Keep(values);
         if (from.Byte(1) == 1)
