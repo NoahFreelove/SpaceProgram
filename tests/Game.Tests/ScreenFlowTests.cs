@@ -3,12 +3,15 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using Engine.Core;
+using Engine.Sim;
 using Game.Client;
 using Game.Client.Audio;
 using Game.Client.Flight;
 using Game.Client.Screens;
 using Game.Client.Screens.Centre;
 using Game.Client.Ui;
+using Game.Client.Visuals;
 using Game.Core.Flight;
 using Xunit;
 using Xunit.Abstractions;
@@ -78,6 +81,16 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         var other = DockingFlightTests.Meet("top", 40, 0); GameFlow.Saves.Write(other, "Quicksave", SaveStore.QuickSave); screen.Overlays.Clear(); screen.QuickLoad(); Assert.Equal(other.Active.VesselName, screen.Session.Active.VesselName);
         Assert.DoesNotContain("Revert to hangar", Paused()); Assert.Contains("Back to the hangar", probe.Said); Assert.True(probe.Click(screen, "Back to the hangar")); probe.Frame(screen, 3);
         output.WriteLine(string.Join(" | ", probe.Said)); Assert.DoesNotContain(probe.Said, t => t.Contains("before launch")); Assert.Contains(probe.Said, t => t.Contains("built last")); Assert.True(probe.Click(screen, "Go back")); Assert.Equal(1, back);
+    }
+
+    /// <summary>"Impact on Terra", said a sign with a light at the edge of the screen for minutes, and a click on it did nothing.</summary>
+    [Fact]
+    public void TheSignOfAnEventIsTheWayToIt()
+    {
+        using var probe = new ScreenProbe(settings: new() { ShowHints = false }); using var screen = new FlightScreen(probe.Services, TestWorld.Flight()); var session = screen.Session; session.AddEvents("first-light"); probe.Step(screen, 3);
+        session.RequestedWarp = 1000; for (int i = 0; i < 100000 && EventCamera.Suggest(session) is not { Live: true }; i++) session.Tick(); session.RequestedWarp = 1; Assert.True(EventCamera.Suggest(session)?.Live);
+        for (int i = 0; i < 40 && !Kit.Seen!.ContainsKey("offered"); i++) probe.Step(screen, 30);
+        Assert.False(screen.Watch.Active); Assert.True(probe.Click(screen, "offered")); Assert.True(screen.Watch.Active);
     }
 
     /// <summary>The rocket on the pad had "Landed on Terra", and whoever saved and left was warned that he would lose what he had just saved.</summary>
