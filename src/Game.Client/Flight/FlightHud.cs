@@ -114,7 +114,7 @@ internal sealed partial class FlightHud(GameServices services)
     private Canvas Open(Instrument what, string id, Vector2 min, Vector2 size, string? title = null)
     {
         if (what == Instrument.Altitude) _wingTop = min.Y; else if (what == Instrument.Speed) _speedTop = min.Y;
-        bool full = Panels.Of(what) == Extent.Full; Panels.At(what, min, size); Kit.Faded = Panels.Shown(what); return Kit.BeginPanel(id, min, size, full ? title : null, opacity: full ? 1 : .6f);
+        bool full = Panels.Of(what) == Extent.Full; Panels.At(what, min, size); Kit.Faded = Panels.Shown(what); return Kit.BeginPanel(id, min, size, full ? title : null, opacity: full ? 1 : .84f);
     }
     /// <summary>Closes it. Whatever was only opened for a look can be kept open with the pin in its corner.</summary>
     private void Shut(Instrument what, bool pin = true)

@@ -17,10 +17,12 @@ internal sealed partial class FlightHud
     /// <param name="floor">Nothing may reach further down: goals already met make room first, then the last ones.</param>
     private void DrawObjectives(Vector2 topRight, float floor, float width)
     {
-        if (Objectives.Count == 0 && Programme is null) return; bool full = Panels.Of(Instrument.Goals) == Extent.Full; const float foot = 34; string? now = Objectives.FirstOrDefault(o => !o.Done).Text; bool door = Programme is not null && (full || Readings > 0), any = full || now is not null || door;
+        if (Objectives.Count == 0 && Programme is null) return; bool full = Panels.Of(Instrument.Goals) == Extent.Full; const float foot = 34; string? now = Objectives.FirstOrDefault(o => !o.Done).Text; bool door = Programme is not null && (full || Readings > 0) && _drawer != Drawer.Programme, any = full || now is not null || door;
         // It glides when what is above it comes or goes.
         _goalsTop = _goalsTop is { } was && Math.Abs(was - topRight.Y) > .5f ? was + (topRight.Y - was) * (1 - MathF.Exp(-_seconds * 13)) : topRight.Y; topRight.Y = MathF.Round(_goalsTop.Value);
         float shown = Panels.Shown(Instrument.Goals, any); if (shown < 1) Mark(Instrument.Goals, topRight - new Vector2(24, 0), Icon.List, 1 - shown); if (shown <= 0) return;
+        // Nothing but the button: then there is no need for a panel round it.
+        if (!full && now is null) { if (!door) return; const float across = 190; var spot = topRight - new Vector2(across, 0); Kit.Faded = shown; Kit.BeginArea("objectives", spot, new(across, 28)); Panels.At(Instrument.Goals, spot, new(across, 28)); Door(spot, new(across, 28)); Shut(Instrument.Goals, false); return; }
         var lines = Objectives.Where(o => full || o.Text == now).Take(full ? 99 : 1).Select(o => (Text: Fonts.Small.Wrap(o.Text, width - 56), o.Done)).ToList(); int hidden = 0; float head = full ? 36 : 12;
         float Height() => head + 2 + lines.Sum(l => l.Text.Count * 16 + 8) + (hidden > 0 ? 20 : 0) + (door ? foot : 0);
         while (lines.Count > 1 && topRight.Y + Height() > floor) { int met = lines.FindIndex(l => l.Done); lines.RemoveAt(met < 0 ? lines.Count - 1 : met); hidden++; }
@@ -37,13 +39,18 @@ internal sealed partial class FlightHud
         if (hidden > 0) { canvas.Text(Fonts.Small, new(min.X + 40, y + 4), $"and {hidden} more", Theme.Color(Theme.Faint), new(0, .5f)); y += 20; }
         if (door)
         {
-            // The only way in used to be a key that nothing on the screen named.
-            ImGui.SetCursorScreenPos(new(min.X + 12, y)); string found = Wanted is { } name ? $"Take the {name.ToLowerInvariant()}" : Readings == 1 ? "1 reading to take" : $"{Readings} readings to take";
-            if (Kit.Button($"{(Readings > 0 ? found : Programme!.Title)}  ·  {KeyOf(GameAction.Programme)}###programme", new(width - 24, 26), Wanted is not null ? ButtonKind.Primary : ButtonKind.Normal)) ToggleDrawer(Drawer.Programme);
+            Door(new(min.X + 12, y), new(width - 24, 26));
         }
         Shut(Instrument.Goals);
     }
     private float? _goalsTop;
+
+    /// <summary>The way to what can be measured here. It used to be a key that nothing on the screen named.</summary>
+    private void Door(Vector2 at, Vector2 size)
+    {
+        ImGui.SetCursorScreenPos(at); string found = Wanted is { } name ? $"Take the {name.ToLowerInvariant()}" : Readings == 1 ? "1 reading to take" : $"{Readings} readings to take";
+        if (Kit.Button($"{(Readings > 0 ? found : Programme!.Title)}  ·  {KeyOf(GameAction.Programme)}###programme", size, Wanted is not null ? ButtonKind.Primary : ButtonKind.Normal)) ToggleDrawer(Drawer.Programme);
+    }
 
     /// <summary>Highest and lowest point, with the rest above them for whoever asks. Returns the top edge.</summary>
     private float DrawOrbit(FlightSession session, FlightTelemetry t)

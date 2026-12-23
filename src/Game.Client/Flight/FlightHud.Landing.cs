@@ -19,7 +19,7 @@ internal sealed partial class FlightHud
         if (services.Settings.Instruments != HowMuch.Full && Panels.Now.Phase != FlightPhase.Landing && session.Vessel.Parent.Atmosphere is not null && t.AltitudeTerrain > 15000) return null;
         var chutes = t.AirDensity > 0 ? session.Parachutes : null; bool engines = t.AirDensity <= 0 || t.AltitudeTerrain < FlightAdvisor.AirBrakes;
         var burn = engines && landing.ImpactSpeed > 3 && chutes is not { Open: > 0 } ? landing.Burn : null;
-        float height = 108 + (burn is null ? 0 : 36) + (chutes is null ? 0 : 24); var min = bottomLeft - new Vector2(0, height);
+        _cued = burn is not null; float height = 108 + (burn is null ? 0 : 36) + (chutes is null ? 0 : 24); var min = bottomLeft - new Vector2(0, height);
         var canvas = Kit.BeginPanel("landing", min, new(width, height), landing.Water ? "Splashdown" : "Landing");
         float x = min.X + 14, w = width - 28, y = min.Y + 30;
         DrawDrift(canvas, landing, new(x + 32, y + 34), 32);

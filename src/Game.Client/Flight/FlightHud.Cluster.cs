@@ -26,8 +26,8 @@ internal sealed partial class FlightHud
         if (!map)
         {
             var right = new Vector2(center.X + reach, bottom); DrawSpeed(session, t, target, new(center.X - reach - WingWidth, bottom)); DrawAltitude(session, t, right);
-            _landing = false; float over = Panels.Shown(Instrument.Altitude) > 0 ? _wingTop : bottom - 32;
-            if (DrawLanding(session, t, new(right.X, over - 8), WingWidth) is { } top) { _landing = true; limit = right.X - 8; landing = (new(right.X, top), new(right.X + WingWidth, over - 8)); }
+            _cued = false; float over = Panels.Shown(Instrument.Altitude) > 0 ? _wingTop : bottom - 32;
+            if (DrawLanding(session, t, new(right.X, over - 8), WingWidth) is { } top) { limit = right.X - 8; landing = (new(right.X, top), new(right.X + WingWidth, over - 8)); }
         }
         float shown = Panels.Shown(Instrument.Ball); if (shown < 1) Mark(Instrument.Ball, new(center.X - 12, bottom - 24), Icon.Prograde, 1 - shown); if (shown <= 0) return (bottom - 24, limit, landing);
         var min = center - new Vector2(shell); var size = new Vector2(shell * 2, Math.Min(shell * 2, _screen.Y - min.Y)); Panels.At(Instrument.Ball, min, size); Kit.Faded = shown; var canvas = Kit.BeginArea("ball", min, size);
@@ -39,7 +39,7 @@ internal sealed partial class FlightHud
         DrawModes(canvas, session, t, target, center, radius + 39);
         Shut(Instrument.Ball, false); return (min.Y, limit, landing);
     }
-    private float _ring; private bool _landing;
+    private float _ring; private bool _cued;
 
     private void DrawBall(Canvas canvas, FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 center, float radius, GuideCue? guide)
     {
@@ -61,11 +61,11 @@ internal sealed partial class FlightHud
         var plate = new Vector2(27, 9); var top = center - new Vector2(0, radius + 26);
         canvas.Fill(top - plate, top + plate, Theme.Color(Well, .95f), 3); canvas.Outline(top - plate, top + plate, Theme.Color(Theme.Line), 3);
         canvas.Text(Fonts.Strong, top, $"{Math.Round(t.HeadingDegrees) % 360:000}°", Theme.Color(Theme.Text), new(.5f, .5f));
-        // The landing panel counts down to the burn already.
-        if (guide is null || _landing && guide.Text.StartsWith("Brake", StringComparison.Ordinal)) return;
+        // The landing panel says it already, and counts down to it.
+        if (guide is null || _cued && guide.Step is GuideStep.Fall or GuideStep.Brake or GuideStep.Ease or GuideStep.Settle) return;
         // What to do now, over the heading and in the colour of its marks.
         var line = top - new Vector2(0, 19);
-        float half = Fonts.Strong.Width(guide.Text) / 2; Icons.Draw(canvas, Icon.Guide, line - new Vector2(half + 4, 0), 5, Theme.Color(Theme.Guide));
+        float half = Fonts.Strong.Width(guide.Text) / 2; var pill = new Vector2(half + 18, 10); canvas.Fill(line - pill, line + pill, Theme.Color(Well, .62f), 10); Icons.Draw(canvas, Icon.Guide, line - new Vector2(half + 4, 0), 5, Theme.Color(Theme.Guide));
         canvas.Text(Fonts.Strong, line + new Vector2(8, 0), guide.Text, Theme.Color(Theme.Guide), new(.5f, .5f));
     }
 
@@ -123,8 +123,8 @@ internal sealed partial class FlightHud
             canvas.Triangle(tip, tip + d * 10 + side, tip + d * 10 - side, Theme.Color(Theme.Guide));
         }
         Kit.Gauge(canvas, center, radius, Rad(180 - from), Rad(180 - to), g / 10, color, 7, 4);
-        canvas.Text(Fonts.Strong, center + Polar(125) * (radius + 5), $"{t.Throttle * 100:0}%", Theme.Color(Theme.Text), new(.5f, .5f));
-        canvas.Text(Fonts.Strong, center + Polar(55) * (radius + 5), $"{g:0.0}g", Theme.Color(g > 4.5 ? color : Theme.Text), new(.5f, .5f));
+        canvas.Text(Fonts.Strong, center + Polar(120) * (radius + 6), $"{t.Throttle * 100:0}%", Theme.Color(Theme.Text), new(.5f, .5f));
+        canvas.Text(Fonts.Strong, center + Polar(60) * (radius + 6), $"{g:0.0}g", Theme.Color(g > 4.5 ? color : Theme.Text), new(.5f, .5f));
     }
 
     private void DrawModes(Canvas canvas, FlightSession session, FlightTelemetry t, TargetReadout? target, Vector2 center, float radius)

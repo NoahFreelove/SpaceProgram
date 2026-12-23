@@ -147,18 +147,11 @@ internal readonly unsafe struct Canvas
         return Text(font, anchor, text, color, align, tracking);
     }
 
-    internal const float LabelTracking = .75f;
-    /// <summary>Spaced small capitals, the caption style of every panel.</summary>
-    internal float Label(Vector2 anchor, string text, uint color, Vector2 align = default)
-    {
-        Span<char> upper = stackalloc char[Math.Min(text.Length, 128)]; text.AsSpan(0, upper.Length).ToUpperInvariant(upper);
-        return Text(Fonts.Label, anchor, upper, color, align, LabelTracking);
-    }
-    internal static float LabelWidth(string text)
-    {
-        Span<char> upper = stackalloc char[Math.Min(text.Length, 128)]; text.AsSpan(0, upper.Length).ToUpperInvariant(upper);
-        return Fonts.Label.Width(upper, LabelTracking);
-    }
+    internal const float LabelTracking = .15f;
+    /// <summary>The caption of a panel or a figure: small and firm, in ordinary letters. Capitals would be the loudest thing on the screen.</summary>
+    internal float Label(Vector2 anchor, string text, uint color, Vector2 align = default) => Text(Fonts.Label, anchor, Captioned(text), color, align, LabelTracking);
+    internal static float LabelWidth(string text) => Fonts.Label.Width(Captioned(text), LabelTracking);
+    private static string Captioned(string text) => text.Length > 0 && char.IsLower(text[0]) ? char.ToUpperInvariant(text[0]) + text[1..] : text;
 
     /// <summary>One glyph mapped onto an arbitrary quad (top-left, top-right, bottom-right, bottom-left).</summary>
     internal void Glyph(in UiFont.Glyph g, Vector2 a, Vector2 b, Vector2 c, Vector2 d, uint color)

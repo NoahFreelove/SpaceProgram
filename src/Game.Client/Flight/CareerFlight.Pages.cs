@@ -15,7 +15,7 @@ internal sealed partial class CareerFlight
 {
     private FlightRecord Record => Campaign.State.Flight!;
     private float _drawerUsed = 420;
-    private float DrawerHeight() => _drawerUsed + 10;
+    private float DrawerHeight() => _drawerUsed;
 
     /// <summary>Experiments that make sense here, readings in the hold, and which mission the instruments follow.</summary>
     private void DrawDrawer(Canvas canvas, float width)
@@ -101,7 +101,7 @@ internal sealed partial class CareerFlight
                 y += 28;
             }
         }
-        _drawerUsed = y - top.Y + 52; ImGui.SetCursorScreenPos(new(top.X, y)); ImGui.Dummy(new(1, 1));
+        _drawerUsed = y - top.Y + 8; ImGui.SetCursorScreenPos(new(top.X, y)); ImGui.Dummy(new(1, 1));
     }
     private void Measure(ExperimentOption o) => Try(() =>
     {

@@ -4,13 +4,13 @@ using ImGuiNET;
 
 namespace Game.Client.Ui;
 
-/// <summary>Shared colours and ImGui styling. Deep blue-black glass, thin rules and one warm
+/// <summary>Shared colours and ImGui styling. Deep blue-black glass and one warm
 /// amber accent; every other hue carries a meaning.</summary>
 internal static class Theme
 {
     internal static readonly Vector4
         Accent = new(1, .67f, .28f, 1), Good = new(.47f, .9f, .64f, 1), Warning = new(1, .82f, .36f, 1), Danger = new(1, .37f, .32f, 1),
-        Text = new(.91f, .945f, .975f, 1), Dim = new(.58f, .66f, .75f, 1), Faint = new(.37f, .44f, .53f, 1),
+        Text = new(.91f, .945f, .975f, 1), Dim = new(.64f, .715f, .795f, 1), Faint = new(.37f, .44f, .53f, 1),
         Panel = new(.035f, .055f, .088f, .84f), PanelDeep = new(.018f, .028f, .05f, .9f), Raised = new(.11f, .155f, .215f, .92f), Line = new(.55f, .7f, .86f, .17f);
 
     /// <summary>Direction families, the same on the navball, the SAS ring and the maneuver handles.</summary>
@@ -18,7 +18,7 @@ internal static class Theme
         Prograde = new(.8f, .93f, .32f, 1), Normal = new(.8f, .52f, 1, 1), Radial = new(.32f, .83f, .95f, 1), Target = new(1, .5f, .72f, 1),
         Orbit = new(.45f, .82f, 1, 1), Plan = new(1, .67f, .28f, 1), Encounter = new(.76f, .6f, 1, 1), Guide = new(1, .42f, .95f, 1);
 
-    internal const float Rounding = 5, Padding = 14;
+    internal const float Rounding = 6, Padding = 14;
 
     /// <summary>How strongly everything is drawn just now: less than 1 while a panel is stepping back.</summary>
     internal static float Strength { get; set; } = 1;

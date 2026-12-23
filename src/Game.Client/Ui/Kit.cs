@@ -65,15 +65,11 @@ internal static class Kit
     {
         Lay(name, min, max);
         canvas.Gradient(min, max, new Vector4(.05f, .078f, .122f, .82f * opacity), new Vector4(.026f, .04f, .068f, .88f * opacity), rounding);
-        canvas.Outline(min, max, Theme.Color(Theme.Line, opacity), rounding);
+        canvas.Outline(min, max, Theme.Color(Theme.Line, .45f * opacity), rounding);
     }
 
-    /// <summary>A label with a rule running out to the right edge.</summary>
-    internal static void Caption(Canvas canvas, Vector2 at, float width, string title, Vector4? color = null)
-    {
-        float end = canvas.Label(at, title, Theme.Color(color ?? Theme.Dim)); float y = at.Y + Fonts.Label.CapHeight / 2;
-        if (at.X + width - end > 14) canvas.Rule(new(end + 10, y), at.X + width - end - 10, Theme.Color(Theme.Line));
-    }
+    /// <summary>What a panel or a part of one is about, cut to fit.</summary>
+    internal static void Caption(Canvas canvas, Vector2 at, float width, string title, Vector4? color = null) => canvas.Label(at, Fonts.Label.Fit(title, width), Theme.Color(color ?? Theme.Dim));
 
     /// <summary>Label left, value right on one row; returns the next row's top.</summary>
     internal static float Row(Canvas canvas, Vector2 at, float width, string label, string value, Vector4? color = null, UiFont? font = null)

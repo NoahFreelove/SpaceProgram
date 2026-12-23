@@ -21,10 +21,12 @@ internal sealed partial class FlightHud
     {
         var stages = session.Stages; float bottom = _screen.Y - Margin, shown = Panels.Shown(Instrument.Stages); ReadStageButton(session, t); if (shown < 1) Mark(Instrument.Stages, new(Margin, bottom - 24), Icon.Stack, 1 - shown); if (shown <= 0) return bottom - 24;
         // From the bottom up: the button, what burns now, and with everything on the table the presses after that.
-        bool full = Panels.Of(Instrument.Stages) == Extent.Full, lit = full || stages[0].Engines.Count > 0; int presses = stages.Count - 1; const float row = PressHeight + StackGap; float basis = 8 + StageButton + 8 + (lit ? CurrentHeight + StackGap : 0);
+        bool full = Panels.Of(Instrument.Stages) == Extent.Full, lit = full || stages[0].Engines.Count > 0; int presses = stages.Count - 1; const float row = PressHeight + StackGap;
+        // A button that can do nothing any more is only in the way.
+        bool press = full || !lit || stages.Count > 1; float basis = 8 + (press ? StageButton + 8 : 0) + (lit ? CurrentHeight + StackGap : 0);
         int room = (int)((bottom - ceiling - basis - 26) / row), count = !full || least == 0 ? 0 : Math.Min(presses, Math.Max(least, room)); float height = Panels.Tall(Instrument.Stages, basis + count * row + (full ? 26 : 0));
         var min = new Vector2(Margin, bottom - height); var canvas = Open(Instrument.Stages, "stages", min, new(StackWidth, height), presses > count ? $"Staging · {presses - count} more" : "Staging");
-        float y = bottom - 8 - StageButton; DrawStageButton(session, new(min.X + 8, y)); y -= StackGap + CurrentHeight; if (lit) { DrawCurrentStage(canvas, session, t, stages[0], new(min.X + 8, y)); y -= row; } else y += CurrentHeight + StackGap - row;
+        float y = bottom - 8 + (press ? -StageButton : StackGap); if (press) DrawStageButton(session, new(min.X + 8, y)); y -= StackGap + CurrentHeight; if (lit) { DrawCurrentStage(canvas, session, t, stages[0], new(min.X + 8, y)); y -= row; } else y += CurrentHeight + StackGap - row;
         for (int i = 1; i <= count; i++, y -= row) DrawPress(canvas, stages[i], new(min.X + 8, y), i == 1); Shut(Instrument.Stages); return min.Y;
     }
 

@@ -30,7 +30,11 @@ internal sealed partial class FlightHud
     {
         Tell(new(text, color ?? Theme.Text, urgency, seconds, topic ?? text, title)); if (urgency == Urgency.News) Note(title is null ? text : $"{title}: {text}");
     }
-    private void Tell(Line line) => _voice.Say(line);
+    private void Tell(Line line)
+    {
+        // Whoever has the science panel open can see for himself what there is to measure.
+        if (line.Topic != "measure" || _drawer != Drawer.Programme) _voice.Say(line);
+    }
     private void Note(string text) { if (_notes.Count >= 100) _notes.RemoveAt(0); _notes.Add(new(_drawn?.MissionSeconds ?? 0, FlightEventKind.Message, text, true)); }
     /// <summary>What has been said and what has happened, in order.</summary>
     internal IEnumerable<FlightLogLine> Record(FlightSession session) => session.History.Log.Concat(_notes).OrderBy(l => l.MissionSeconds);
@@ -135,7 +139,7 @@ internal sealed partial class FlightHud
         void Lamp(string id, string title, string detail, Vector4 color, bool blink)
         {
             float width = Fonts.Small.Width(title) + 22; Vector2 min = Canvas.Snap(new(bottomRight.X - width, y)), size = new(width, 18); Theme.Strength = GiveWay.Strength("lamp" + id, min, size); if (Kit.Laid is not null) Kit.Lay("lamp", min, min + size);
-            canvas.Disc(min + new Vector2(width - 6, 9), 4, Theme.Color(color, blink && _clock % .8 > .5 ? .4f : 1)); canvas.TextOver(Fonts.Small, min + new Vector2(width - 16, 9), title, Theme.Color(Theme.Mix(color, Vector4.One, .3f)), new(1, .5f)); y -= 20;
+            canvas.Fill(min - new Vector2(2, 0), min + size + new Vector2(4, 0), Theme.Color(Well, .5f), 9); canvas.Disc(min + new Vector2(width - 6, 9), 4, Theme.Color(color, blink && _clock % .8 > .5 ? .4f : 1)); canvas.Text(Fonts.Small, min + new Vector2(width - 16, 9), title, Theme.Color(Theme.Mix(color, Vector4.One, .3f)), new(1, .5f)); y -= 20;
             if (Kit.Inside(ImGui.GetIO().MousePos, min, min + size) && !ImGui.GetIO().WantCaptureMouse) Kit.Tooltip(detail, title); Theme.Strength = 1;
         }
         foreach (var a in Warnings) if (_voice.Showing?.Topic != TopicOf(a.Kind) && shown++ < 4) Lamp(a.Kind.ToString(), a.Title, services.Keys.Expand(a.Detail), ColorOf(a.Level), a.Level == AdvisoryLevel.Alert);
