@@ -99,8 +99,22 @@ public sealed record PlanetAppearance
     /// <summary>What the ground is made of up close, at most <see cref="MostPatterns"/>; later ones lie on top.</summary>
     public GroundAppearance[] Ground { get; init; } = [];
     public const int MostPatterns = 4;
+    /// <summary>What kind of star it is; null is one like our own Sun.</summary>
+    public StarAppearance? Star { get; init; }
     /// <summary>0..1 sheen of the ground: ice, glass, wet sand.</summary>
     public float Gloss { get; init; }
+}
+
+/// <summary>What kind of star it is.</summary>
+/// <param name="Temperature">Of its surface, kelvin. Decides the colour of the star and of its light: 3000 is a red dwarf, 5800 the Sun, 20000 a blue giant.</param>
+/// <param name="Spots">0..1 how much of it is covered in dark spots.</param>
+/// <param name="Grain">Size of the seething cells of its surface; 1 is the Sun.</param>
+/// <param name="Prominences">0..1 how much fire stands up from its edge.</param>
+/// <param name="Corona">Strength of the pale crown round it; 1 is the Sun.</param>
+public sealed record StarAppearance(float Temperature = 5800, float Spots = .4f, float Grain = 1, float Prominences = .35f, float Corona = 1)
+{
+    /// <summary>Colour of its light, white for the Sun, luminance 1.</summary>
+    public Vector3 Light => StarCatalog.LightOf(Temperature);
 }
 
 /// <summary>How a stone broke or wore: angular blocks, rounded cobbles, flat slabs, upright splinters, rough lumps of lava.</summary>

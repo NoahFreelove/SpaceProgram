@@ -49,16 +49,17 @@ internal static partial class CaptureScenes
             Camera.Focus = centre + Place(_time); Camera.Up = up; Camera.Axis = _body.Rotation?.SpinAxis ?? Vec3d.UnitY;
             Vec3d local = Camera.Position - centre, under = (_body.Rotation?.ToBodyFixed(local, _time) ?? local).Normalized(); double floor = _body.SurfaceRadiusAt(under) + 1.8;
             if (local.Length < floor) Camera.Focus += local.Normalized() * (floor - local.Length);
-            _services.Renderer.BeginFrame(new SceneView(Camera.State, _system.Root.AbsolutePosition(_time), _system.Root.Radius, _time));
+            _services.Renderer.BeginFrame(SceneSuns.View(Camera.State, _system, _time, Look));
             foreach (var body in _system.Bodies)
             {
+                if (body.IsBarycentre) continue;
                 var look = Look(body); if (!_grounds.TryGetValue(body.Name, out var ground)) _grounds[body.Name] = ground = BodyGround.Of(body, look, null, null);
                 _services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(_time), body.Rotation?.OrientationAt(_time) ?? QuatD.Identity, body.Radius, look) { Ground = ground });
             }
             _services.Renderer.EndFrame();
         }
         /// <summary>Bodies without an authored look are shown as grey clay, which hides nothing.</summary>
-        private PlanetAppearance Look(CelestialBody body) => body.Parent is null || _services.Content.Find("planets", body.Name.ToLowerInvariant()) is not null
+        private PlanetAppearance Look(CelestialBody body) => body.IsCentre || _services.Content.Find("planets", body.Name.ToLowerInvariant()) is not null
             ? _view.AppearanceOf(body) : new() { Id = body.Name, MidColor = [.8f, .78f, .74f] };
         public void Dispose() => _view.Dispose();
     }

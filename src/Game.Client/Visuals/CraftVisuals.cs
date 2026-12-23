@@ -294,8 +294,14 @@ internal static class EffectLight
     /// <summary>0 in the planet's shadow, 1 in full day, with a soft twilight.</summary>
     internal static float Daylight(FlightSession session, CelestialBody body, in Vec3d relative, double time)
     {
-        if (body.Parent is null) return 1;
-        Vec3d sun = (session.System.Root.AbsolutePosition(time) - body.AbsolutePosition(time)).Normalized(); double along = Vec3d.Dot(relative, sun);
+        if (body.IsCentre) return 1; Vec3d centre = body.AbsolutePosition(time); var suns = session.System.Suns; if (suns.Count < 2) return Daylight(body, relative, (session.System.Root.AbsolutePosition(time) - centre).Normalized());
+        // Under several suns it is day while one of them is up, and as much of a day as that one can make it.
+        float day = 0; double most = 0; foreach (var s in suns) most = Math.Max(most, Flux(s)); foreach (var s in suns) day = Math.Max(day, Daylight(body, relative, (s.AbsolutePosition(time) - centre).Normalized()) * (float)Math.Pow(Flux(s) / most, .8)); return day;
+        double Flux(CelestialBody s) => s.Luminosity / (s.AbsolutePosition(time) - centre).LengthSquared;
+    }
+    private static float Daylight(CelestialBody body, in Vec3d relative, in Vec3d sun)
+    {
+        double along = Vec3d.Dot(relative, sun);
         if (along > body.Radius * .06) return 1;
         double clear = (relative - sun * along).Length / body.Radius - 1;
         double t = Math.Clamp(along > 0 ? .55 + .45 * along / (body.Radius * .06) : .55 + clear / .03, 0, 1); return (float)(t * t * (3 - 2 * t));
@@ -307,10 +313,11 @@ internal static class EffectLight
     /// <summary>Colour of sunlight at a point: white overhead, warm near the horizon, blue-grey after dusk.</summary>
     internal static Vector3 Sun(FlightSession session, CelestialBody body, in Vec3d relative, double time)
     {
-        float day = Daylight(session, body, relative, time); if (body.Parent is null) return Vector3.One;
-        double elevation = Vec3d.Dot(relative.Normalized(), (session.System.Root.AbsolutePosition(time) - body.AbsolutePosition(time)).Normalized());
+        float day = Daylight(session, body, relative, time); if (body.IsCentre) return Vector3.One; Vec3d centre = body.AbsolutePosition(time); var sun = session.System.SunOver(centre, time);
+        double elevation = Vec3d.Dot(relative.Normalized(), (sun.AbsolutePosition(time) - centre).Normalized());
         float low = body.Atmosphere is null ? 0 : (float)Math.Clamp(1 - elevation / .30, 0, 1);
         var color = Vector3.Lerp(Vector3.One, new Vector3(1.05f, .62f, .36f), low * low);
+        if (FlightView.AppearanceOf(session.Content, sun).Star is { } star) color *= star.Light;
         return color * (.02f + .98f * day);
     }
 
