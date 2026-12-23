@@ -73,6 +73,8 @@ public sealed partial class SceneRenderer : IDisposable
 
     /// <summary>Turns on GPU timing of every pass.</summary>
     public bool TimingsEnabled { get => _timers.Enabled; set => _timers.Enabled = value; }
+    /// <summary>For benchmarks that run at full speed: the CPU waits for each frame to be drawn.</summary>
+    public bool TimingsWait { get => _timers.Waits; set => _timers.Waits = value; }
     /// <summary>Also times every heavy draw by itself, for <see cref="PassTiming.Longest"/>. Costs some speed.</summary>
     public bool TimePieces { get => _timers.Pieces; set => _timers.Pieces = value; }
     /// <summary>Smoothed GPU milliseconds per pass, a few frames old. Empty until <see cref="TimingsEnabled"/> is set.</summary>

@@ -23,7 +23,7 @@ internal sealed record BenchmarkRoute(string Name, Func<GameServices, IScreen> C
 /// but the wait is not counted: a frame's time runs from the start of its update until its picture is handed over.</remarks>
 internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
 {
-    private const double FrameSeconds = 1.0 / 60;
+    private const double FrameSeconds = 1.0 / 60; private static readonly bool Rush = Environment.GetEnvironmentVariable("SPACE_BENCHMARK_RUSH") == "1";
     private readonly record struct Sample(double Total, double Update, double Render, double Ui, double Gpu, long Allocated, int Tiles, int Missing, double Compiling, long Methods);
     private readonly List<Sample> _samples = [];
     private readonly Dictionary<string, double> _passes = [];
@@ -58,13 +58,13 @@ internal sealed class Benchmark(IReadOnlyList<BenchmarkRoute> routes)
                 _passes[pass.Name] = _passes.GetValueOrDefault(pass.Name) + pass.Milliseconds; if (!renderer.TimePieces || pass.Longest <= 0) continue;
                 if (!_longest.TryGetValue(pass.Name, out var times)) _longest[pass.Name] = times = []; times.Add((pass.Longest, _frame));
             }
-            // Single draws are timed at full speed, or the GPU lowers its clock and everything looks several times longer.
-            double left = renderer.TimePieces ? 0 : FrameSeconds * 1000 - Milliseconds(_start, Stopwatch.GetTimestamp()); if (left > 1) Thread.Sleep((int)left); while (!renderer.TimePieces && Milliseconds(_start, Stopwatch.GetTimestamp()) < FrameSeconds * 1000) Thread.SpinWait(50);
+            // Single draws are timed at full speed, or the GPU lowers its clock and everything looks several times longer. For the same reason two versions can only be compared in a rush.
+            bool rush = renderer.TimePieces || Rush; double left = rush ? 0 : FrameSeconds * 1000 - Milliseconds(_start, Stopwatch.GetTimestamp()); if (left > 1) Thread.Sleep((int)left); while (!rush && Milliseconds(_start, Stopwatch.GetTimestamp()) < FrameSeconds * 1000) Thread.SpinWait(50);
         }
         if (!_started || _frame >= Route.Frames)
         {
             if (_started) Report(renderer); if (++_route >= routes.Count) { _route--; _started = false; _finished = done = true; return null; }
-            renderer.TimingsEnabled = true; long loading = Stopwatch.GetTimestamp(); next = Route.Create(services); Console.WriteLine($"{Route.Name}: screen built in {Milliseconds(loading, Stopwatch.GetTimestamp()):N0} ms");
+            renderer.TimingsEnabled = true; renderer.TimingsWait = Rush; long loading = Stopwatch.GetTimestamp(); next = Route.Create(services); Console.WriteLine($"{Route.Name}: screen built in {Milliseconds(loading, Stopwatch.GetTimestamp()):N0} ms");
             _samples.Clear(); _passes.Clear(); _longest.Clear(); _frame = 0; _started = true; _collections = (GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2)); _paused = GC.GetTotalPauseDuration();
         }
         _start = Stopwatch.GetTimestamp(); _allocated = GC.GetTotalAllocatedBytes(); _tiles = renderer.TilesBuilt;
