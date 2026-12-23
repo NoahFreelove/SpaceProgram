@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Game.Client.Screens.Centre;
@@ -43,8 +44,9 @@ public class CareerPlaythroughTests(ITestOutputHelper output)
     [InlineData("push-luna night-school ask-luna the-streets print-it-all open-the-gate we-went", 0)]
     [InlineData("empty-the-hut second-stove sell-the-table the-hill print-the-small-one send-them-home go-outside", 0)]
     [InlineData("go-and-meet-it three-masts ask-path the-streets print-it-all an-ordinary-shift it-will-miss", 0)]
+    [InlineData("push-luna night-school ask-luna the-streets print-it-all open-the-gate we-went straight-on", 0)]
     [InlineData("push-luna umbrellas ask-luna the-streets", .8)] [InlineData("empty-the-hut three-masts sell-the-table sell-the-tables the-hill", .8)]
-    public void ACareerCanBePlayedToTheEpilogue(string answer, double clumsiness) => PlayToTheEnd(answer.Split(' ')[0] + (clumsiness > 0 ? "-clumsy" : ""), answer, clumsiness, null);
+    public void ACareerCanBePlayedToTheEpilogue(string answer, double clumsiness) => PlayToTheEnd(answer.Split(' ')[0] + (clumsiness > 0 ? "-clumsy" : "") + (answer.Contains("straight-on", StringComparison.Ordinal) ? "-straight-on" : ""), answer, clumsiness, null);
 
     /// <summary>A career somebody has begun, perhaps with an older version, goes on to the end: set the second variable to a save, or to a folder of them.</summary>
     [WholeCareer]
@@ -76,6 +78,8 @@ public class CareerPlaythroughTests(ITestOutputHelper output)
         string sum = $"{(p.Told ? "The epilogue" : "Not finished")}: {p.Flights.Count} flights, {p.Today:N0} days, {p.Flights.Sum(f => f.Hours):0.0} h at the controls, {p.Waited:N0} days "
             + $"waited in {p.Waits}, never below {p.Poorest:N0}, {p.Reliefs} times helped out, {p.Flights.Sum(f => f.Lost)} lost, {p.Flights.Count(f => !f.Went)} flights for nothing, "
             + $"{p.Flights.Count(f => f.Blunder.Length > 0)} mistakes";
+        sum += $"\nStrays: {p.C.State.Statistics.GetValueOrDefault("straysFound"):0} found, the clock stopped {p.Calls} times, {p.Passed.Count} gone by for {p.Passed.Sum(w => w.Quoted):0} m/s and {p.Passed.Sum(w => w.Science):0} science, {p.Passed.Count(w => w.Regretted)} on flights that came to nothing; "
+            + $"{p.C.State.Funds:N0} cr and {p.C.State.Science:0} science left, the table: {p.C.State.Flag("table")}, path: {p.C.State.Flag("path")}";
         log.WriteLine(sum); output.WriteLine(sum); foreach (var (line, times) in p.Heard.OrderByDescending(h => h.Value).Take(20)) log.WriteLine($"  heard {times} times: {line}");
         Assert.True(p.Told, sum); Assert.InRange(p.Reliefs, 0, 2);
     }

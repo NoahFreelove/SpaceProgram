@@ -14,7 +14,7 @@ namespace Game.Tests;
 // At the controls: which craft goes where, and what is done with it when it gets there.
 internal sealed partial class CareerPlayer
 {
-    private FlightSession? F; private Autopilot P = null!; private bool _comesBack; private string _measured = ""; private int _sinceLook; private bool _asked;
+    private FlightSession? F; private Autopilot P = null!; private bool _comesBack; private string _measured = ""; private int _sinceLook; private bool _asked; private Sortie? _sortie;
     private FlightTelemetry T => F!.Telemetry;
     private bool Lost => T.Condition == HullCondition.Destroyed;
 
@@ -92,7 +92,7 @@ internal sealed partial class CareerPlayer
     {
         flight.EventRaised += e =>
         { if (e.Kind == FlightEventKind.WarpLimited && e.Message.Contains("flying low", StringComparison.Ordinal)) HeldBack[e.Message] = HeldBack.GetValueOrDefault(e.Message) + FlightSession.TickSeconds; };
-        return new(flight) { Watch = _ => { C.Observe(flight); Measure(); Slip(); } };
+        return new(flight) { Watch = _ => { C.Observe(flight); Measure(); Slip(); }, Called = () => _called, Detour = Weigh };
     }
     /// <summary>Seconds at the controls lost to a time warp that something else held back, by what it was.</summary>
     internal readonly Dictionary<string, double> HeldBack = new(StringComparer.Ordinal);
@@ -105,7 +105,7 @@ internal sealed partial class CareerPlayer
         double day = Today, played = C.State.PlayedSeconds; int act = C.State.Act; var there = Ready(s); if (there is not null) { name = there.Name; crew = there.Crew; }
         Write($"{Flights.Count + 1,3}. day {day:0.0}, act {act}: {name} for {string.Join(", ", C.ActiveMissions.Where(m => s.Missions.Contains(m.Id) || m == _offer).Select(m => m.Title))}. {(there is null ? $"{plan.Cost:N0} of {C.State.Funds:N0} cr" : $"back to the controls at {there.Body}")}{(crew.Length > 0 ? $", aboard {string.Join(", ", crew)}" : "")}");
         if (there is null) foreach (string w in plan.Warnings) Write($"        (hangar) {w}");
-        F = there is null ? C.BeginFlight(request) : C.ResumeFlight(name); P = Pilot(F); _comesBack = s.Returns; _measured = ""; _clumsy = _dice.NextDouble() < _clumsiness; _passed.Clear(); _slipped = ""; Listen();
+        F = there is null ? C.BeginFlight(request) : C.ResumeFlight(name); P = Pilot(F); _comesBack = s.Returns; _measured = ""; _sortie = s; _called = false; _refused.Clear(); int gone = Passed.Count; _clumsy = _dice.NextDouble() < _clumsiness; _passed.Clear(); _slipped = ""; Listen();
         bool went = s.Go(this); foreach (string line in P.Journal) Write("        - " + line);
         if (!went) { Write($"        - gave up: {T.Condition}, {T.Situation} at {T.BodyName}, {T.AltitudeDatum:N0} m, {T.SurfaceSpeed:N0} m/s, {T.TotalDeltaV:N0} m/s left");
             foreach (var m in C.ActiveMissions.Where(m => s.Missions.Contains(m.Id) || m == _offer)) foreach (var o in C.Checklist(m.Id).Where(o => o.State != ObjectiveState.Done)) Write($"          still open: {o.Text} [{o.State}] {o.Reading}"); if (Lost || T.TotalDeltaV < 100) _spent.Add(name); Salvage(); }
@@ -113,6 +113,7 @@ internal sealed partial class CareerPlayer
         var flown = new Flown(Flights.Count + 1, day, act, s.Id, name, there is null ? plan.Cost : 0, Today - day, (C.State.PlayedSeconds - played) / 3600, report.Entry.Outcome, went, _slipped, report.Entry.Missions, C.State.Funds, C.State.Science, crew.Length, C.Memorial.Count - lostBefore);
         Flights.Add(flown);
         Write($"     => {flown.Outcome}{(went ? "" : ", NOT AS PLANNED")}{(_slipped.Length > 0 ? $" ({_slipped})" : "")}, back {report.Refund:N0} cr, {report.ScienceRecovered + report.Entry.Science:0.#} science, {flown.Days:0.0} days, {flown.Hours * 60:0} min at the controls. Now {C.State.Funds:N0} cr, {C.State.Science:0} science, reputation {C.State.Reputation:0}. Done: {(flown.Missions.Length > 0 ? string.Join(", ", flown.Missions) : "nothing")}");
+        for (int i = gone; i < Passed.Count; i++) if (!went) { Passed[i] = Passed[i] with { Regretted = true }; Write($"     REGRETS going by way of {Passed[i].Name} for {Passed[i].Quoted:0} m/s, perhaps"); }
         Reload();
     }
 
@@ -131,9 +132,9 @@ internal sealed partial class CareerPlayer
         if (++_sinceLook < 50 || Lost || F is null) return; _sinceLook = 0;
         // What was measured a moment ago has been read out by now, and may go down the radio.
         if (!_comesBack) foreach (var data in C.State.Flight!.Data.Where(d => C.Content.Experiments[d.Experiment].Transmit > 0).ToArray()) C.Transmit(data.Id);
-        string here = T.BodyName + Situations.Of(T, F.Vessel.Parent) + (F.Vessel.Mode == VesselMode.Landed && !C.State.Flight!.HasFlown); if (here == _measured) return; _measured = here;
+        string here = T.BodyName + Situations.Of(T, F.Vessel.Parent) + (F.Vessel.Mode == VesselMode.Landed && !C.State.Flight!.HasFlown) + C.Beside?.Stray.Id; if (here == _measured) return; _measured = here;
         foreach (var o in C.Experiments(F).Where(o => o.Blocked.Length == 0 && (o.Value >= .5 || _asked)))
-            C.PerformScience(F, o.Experiment.Id);
+        { C.PerformScience(F, o.Experiment.Id); if (C.Beside is not null) _read += o.Value; }
     }
 
     // ---- things that go wrong ---------------------------------------------

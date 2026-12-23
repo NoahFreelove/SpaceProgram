@@ -12,7 +12,7 @@ namespace Game.Core.World;
 /// <param name="Share">How common it is beside the others of its family.</param>
 /// <param name="Science">Worth of a reading, like a world's own multiplier.</param>
 /// <param name="Favours">The experiment that gets twice as much out of this kind as out of any other.</param>
-/// <param name="Tail">Length of what the Sun blows off it, metres at the distance of the home world. Zero for anything that does not melt.</param>
+/// <param name="Tail">Length of what the Sun blows off it, metres. Zero for anything that does not melt.</param>
 public sealed record StrayKind(string Id, string Name, string About, double Share = 1, double Science = 5, string? Favours = null, string Color = "#8E867C", double Tail = 0);
 
 /// <summary>A ring of space with small bodies strewn over it. Lengths in metres, the angle in degrees.</summary>
