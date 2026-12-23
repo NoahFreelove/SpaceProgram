@@ -144,16 +144,6 @@ public sealed partial class SceneRenderer
         ResetState();
     }
 
-    private void DrawStar(in Vec3d position, double radius, PlanetAppearance? look)
-    {
-        Vec3d to = position - _view.Camera.WorldPosition; double distance = to.Length; if (distance <= radius * 1.0001) return;
-        float angle = (float)Math.Asin(radius / distance), extent = Math.Min(9, 1.35f / angle); var glow = Color(look?.Glow ?? [1, .96f, .90f]); float peak = Math.Max(glow.X, Math.Max(glow.Y, glow.Z)); if (peak > 0) glow /= peak; else glow = Vector3.One;
-        // Up close the disc fills the view, so it is shown as bright as a surface can usefully be.
-        float disc = (float)(SunDisc * Math.Clamp(Math.Pow(.05 / angle, 2), .012, 1)); float near = _frame.Forward.W;
-        _sun.Set("uStar", new Vector4(CameraRelative.ToRenderDirection(to / distance), angle)); _sun.Set("uExtent", extent); _sun.Set("uTint", glow); _sun.Set("uDisc", disc); _sun.Set("uStarDepth", (float)(near / distance)); _sun.Set("uSpin", (float)(_view.TimeSeconds * 2.6e-6 % (2 * Math.PI)));
-        _sun.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4); _drawCalls++;
-    }
-
     /// <summary>Rings, air and clouds of every body, farthest body first.</summary>
     private void RenderAir()
     {

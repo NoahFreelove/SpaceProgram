@@ -1,0 +1,58 @@
+using System;
+using System.Numerics;
+using Engine.Core;
+using Engine.Rendering;
+using Silk.NET.OpenGL;
+
+namespace Game.Rendering;
+
+/// <summary>Suns: a point of light from afar, a glow in between, a place close by.</summary>
+public sealed partial class SceneRenderer
+{
+    private static readonly StarAppearance OrdinaryStar = new();
+    /// <summary>Radiance of the middle of a star's disc as it is seen from the worlds round it. Real ones differ by far more, but a red dwarf ought to look
+    /// red and not white, and all of them are far beyond what a display can show.</summary>
+    internal static double DiscOf(double kelvin) => Math.Clamp(SunDisc * Math.Pow(kelvin / 5800, 6), 2.2, 1.6 * SunDisc);
+    /// <summary>The same for a star that is only a point, where all of its light is in a pixel or two.</summary>
+    private static double PointOf(double kelvin) => Math.Clamp(SunDisc * Math.Pow(kelvin / 5800, 2), 24, 1.6 * SunDisc);
+    /// <summary>The same where the disc fills much of the view and is looked at as a place: about as bright as sunlit ground.</summary>
+    private static double CloseDisc(double kelvin) => Math.Min(DiscOf(kelvin), .008 * SunDisc);
+    /// <summary>Colour of a star's surface by temperature where it fills the view. A disc that is only bright is white to the eye, so its own colour is brought out,
+    /// far more than an eye would see it.</summary>
+    private static readonly (float Kelvin, Vector3 Color)[] Surfaces =
+    [
+        (2600, new(1, .06f, .005f)), (3100, new(1, .125f, .012f)), (4000, new(1, .30f, .05f)), (4500, new(1, .37f, .07f)), (5200, new(1, .46f, .11f)), (5800, new(1, .54f, .15f)),
+        (6100, new(1, .80f, .52f)), (6400, new(.88f, .92f, 1)), (7500, new(.66f, .79f, 1)), (11000, new(.42f, .60f, 1)), (30000, new(.29f, .46f, 1)),
+    ];
+    internal static Vector3 SurfaceOf(float kelvin)
+    {
+        for (int i = 1; i < Surfaces.Length; i++) if (kelvin < Surfaces[i].Kelvin) { var (low, from) = Surfaces[i - 1]; var (high, to) = Surfaces[i]; return Vector3.Lerp(from, to, Math.Max(0, (kelvin - low) / (high - low))); }
+        return Surfaces[^1].Color;
+    }
+    /// <summary>A star never gets smaller than this many pixels across the radius. Below that it gets dimmer instead, and more slowly than in nature, or none could be found on the map.</summary>
+    private const double SmallestStar = 1.4, Fading = .62;
+    /// <summary>Height of the picture in flight, as an angle. What counts as close is how much of the picture a star takes up.</summary>
+    private const double UsualField = 50 * Math.PI / 180;
+
+    /// <summary>How large a star is drawn, as an angle, and how bright. Both change smoothly with distance, whatever becomes visible on the way.</summary>
+    internal static (double Angle, double Disc, double Close) StarAt(double angle, double pixel, double field, double kelvin)
+    {
+        double wide = angle / pixel, shown = Math.Max(wide, SmallestStar), whole = DiscOf(kelvin), least = CloseDisc(kelvin), size = angle * UsualField / field;
+        // Up close the disc fills the view, so it is shown as bright as a surface can usefully be, and a little brighter when there is nothing else to see.
+        double near = Math.Min(whole, Math.Max(least, whole * Math.Pow(.03 / Math.Max(1e-12, size), 2)));
+        double t = Math.Clamp(Math.Log(shown / SmallestStar) / Math.Log(12), 0, 1); t = t * t * (3 - 2 * t);
+        double filling = Math.Clamp((size - .45) / .75, 0, 1), close = size > .45 ? 1 : Math.Clamp(Math.Log(whole / near) / Math.Log(whole / Math.Min(whole * .999, least)), 0, 1);
+        near *= 1 + (Math.Min(whole, 2.6 * least) / least - 1) * filling * filling * (3 - 2 * filling);
+        return (shown * pixel, Math.Exp(Math.Log(PointOf(kelvin)) * (1 - t) + Math.Log(near) * t) * Math.Pow(Math.Min(1, wide / shown), Fading), close);
+    }
+
+    private void DrawStar(in Vec3d position, double radius, PlanetAppearance? look)
+    {
+        Vec3d to = position - _view.Camera.WorldPosition; double distance = to.Length; if (distance <= radius * 1.0001) return;
+        var kind = look?.Star ?? OrdinaryStar; var glow = look?.Star is { } star ? star.Light : Color(look?.Glow ?? [1, .96f, .90f]); float peak = Math.Max(glow.X, Math.Max(glow.Y, glow.Z)); if (peak > 0) glow /= peak; else glow = Vector3.One;
+        var (shown, disc, close) = StarAt(Math.Asin(radius / distance), _frame.Quality.W, _view.Camera.VerticalFovRadians, kind.Temperature); float angle = (float)shown, extent = Math.Min(9, 1.35f / angle), near = _frame.Forward.W;
+        _sun.Set("uStar", new Vector4(CameraRelative.ToRenderDirection(to / distance), angle)); _sun.Set("uExtent", extent); _sun.Set("uTint", glow); _sun.Set("uPlaceTint", SurfaceOf(kind.Temperature)); _sun.Set("uDisc", (float)disc); _sun.Set("uStarDepth", (float)(near / distance)); _sun.Set("uSpin", (float)(_view.TimeSeconds * 2.6e-6 % (2 * Math.PI)));
+        _sun.Set("uKind", new Vector4(kind.Spots, kind.Grain, kind.Prominences, kind.Corona)); _sun.Set("uClose", (float)close); _sun.Set("uRuddy", Math.Clamp((5700 - kind.Temperature) / 1700, 0, 1)); _sun.Set("uHeat", kind.Temperature / 5800); _sun.Set("uSimmer", (float)(_view.TimeSeconds * 4e-7 % 1)); _cloudNoise.Bind(3);
+        _sun.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4); _drawCalls++;
+    }
+}

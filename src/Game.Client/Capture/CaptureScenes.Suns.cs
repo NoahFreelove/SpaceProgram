@@ -3,8 +3,12 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using Engine.Core;
+using Engine.Rendering;
+using Engine.Sim;
+using Game.Client.Flight;
 using Game.Client.Screens;
 using Game.Core.Flight;
+using Game.Rendering;
 
 namespace Game.Client.Capture;
 
@@ -28,9 +32,28 @@ internal static partial class CaptureScenes
         return best;
     }
 
+    /// <summary>One sun in front of the stars, from any distance. The kinds the game has no example of can be made up.</summary>
+    private sealed class SunScreen(GameServices services, string body, double distance, double field, StarAppearance? kind) : IScreen
+    {
+        private readonly CelestialBody _body = WorldWith(services, body).Build()[body];
+        public void Render(double alpha)
+        {
+            var look = FlightView.AppearanceOf(services.Content, _body); if (kind is not null) look = look with { Id = "made-up", Star = kind }; double radius = _body.Radius; var turned = QuatD.FromAxisAngle(Vec3d.UnitY, .8) * QuatD.FromAxisAngle(Vec3d.UnitX, -.25);
+            services.Renderer.BeginFrame(new SceneView(new CameraState(turned.Rotate(Vec3d.UnitZ) * radius * distance, turned, field * Math.PI / 180, .05), Vec3d.Zero, radius, 5000) { Suns = [new(Vec3d.Zero, radius, 1, look.Star?.Light ?? System.Numerics.Vector3.One)] });
+            services.Renderer.DrawPlanet(new(_body.Name, Vec3d.Zero, QuatD.Identity, radius, look)); services.Renderer.EndFrame();
+        }
+        public void Dispose() { }
+    }
+
     [CaptureGroup]
     private static IEnumerable<CaptureScene> SunScenes()
     {
+        // SPACE_STAR = body, distance in radii, field of view, and for another kind: temperature, spots, grain, prominences, corona.
+        yield return new("star", s =>
+        {
+            string body = (Environment.GetEnvironmentVariable("SPACE_STAR") ?? "Sun").Split(',')[0]; var n = Numbers("SPACE_STAR", "Sun,4,50", 1);
+            return new SunScreen(s, body, n[0], n.Length > 1 ? n[1] : 50, n.Length > 6 ? new((float)n[2], (float)n[3], (float)n[4], (float)n[5], (float)n[6]) : null);
+        });
         // Anywhere: SPACE_GLOBE = body, latitude, longitude, height of the sun, distance in radii, yaw, pitch.
         yield return new("globe", s =>
         {

@@ -26,7 +26,7 @@ internal sealed class GlobeView(GameServices services)
     internal Vector2 Middle { get; set; } = new(.5f, .5f);
     internal double Share { get; set; }
     /// <summary>How bright a star is shown.</summary>
-    internal float Starlight { get; init; } = .22f;
+    internal float Starlight { get; init; } = .8f;
     private double _wantedShare;
     /// <summary>Sets the size it grows or shrinks to.</summary>
     internal void Come(double share) { _wantedShare = share; if (Share == 0) Share = share; }
