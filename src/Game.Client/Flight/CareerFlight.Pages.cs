@@ -105,7 +105,7 @@ internal sealed partial class CareerFlight
     }
     private void Measure(ExperimentOption o) => Try(() =>
     {
-        var data = Campaign.PerformScience(_screen.Session, o.Experiment.Id); _screen.Hud.Coach?.Took(); _screen.Hud.Notify(data.Text, Marks.Science, 9);
+        var data = Campaign.PerformScience(_screen.Session, o.Experiment.Id); _screen.Hud.Coach?.Took(); _screen.Hud.Notify(data.Text, Marks.Science, 9, Urgency.News, "reading", o.Experiment.Name);
     });
     private void Try(Action action)
     {

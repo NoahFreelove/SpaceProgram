@@ -22,7 +22,7 @@ internal static class Kit
     /// <summary>Every pane of glass this frame and what drew it. Null unless a test wants to know what covers what.</summary>
     internal static List<(string Name, Vector2 Min, Vector2 Max)>? Laid { get; set; }
     /// <summary>A pane that has stepped back covers nothing.</summary>
-    private static void Lay(string name, Vector2 min, Vector2 max) { if (Theme.Strength > .5f) Laid?.Add((name, min, max)); }
+    internal static void Lay(string name, Vector2 min, Vector2 max) { if (Theme.Strength > .5f) Laid?.Add((name, min, max)); }
     private static void Note(string name, Vector2 min, Vector2 size) { if (Seen is { } seen) seen[name] = (min, size); }
 
     internal static bool Inside(Vector2 p, Vector2 min, Vector2 max) => p.X >= min.X && p.Y >= min.Y && p.X < max.X && p.Y < max.Y;
@@ -226,6 +226,7 @@ internal static class Kit
         canvas.Outline(at, at + new Vector2(width, height), Theme.Color(Theme.Line), 4); ImGui.PopID(); ImGui.SetCursorScreenPos(at); ImGui.Dummy(new(width, height)); return selected;
     }
 
+    internal static float KeyCapWidth(string key) => key.AsSpan().ContainsAnyInRange(PadGlyphs.First, PadGlyphs.Last) ? Fonts.Body.Width(key) : Math.Max(22, Fonts.Small.Width(key) + 12);
     /// <summary>A keyboard key cap; returns its width so hints can flow around it.</summary>
     internal static float KeyCap(Canvas canvas, Vector2 leftMiddle, string key)
     {

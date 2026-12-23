@@ -212,7 +212,7 @@ internal sealed partial class FlightScreen : IScreen
         if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds);
         Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.World = MapOpen ? null : new MapProjection(Camera.State, size);
         DrawPad(size);
-        Hud.TopInset = _inset + (MapOpen ? 0 : Watch.DrawUi(_services, Session, size, instruments, frameSeconds));
+        Hud.TopInset = _inset; if (!MapOpen) Watch.DrawUi(_services, Session, size, frameSeconds); Hud.Offer = Watch.Offer(_services, Session, frameSeconds);
         Hud.Visible &= !Watch.Active; Hud.Draw(Session, MapOpen, frameSeconds); Hud.Visible = instruments; if (MapOpen) Map.DrawBurns(Overlays.Any);
         if (_services.Pad.InUse && !Overlays.Any && _services.Ui.PadPointer is { } at) PadPointer.Draw(Canvas.Foreground, at, _services.Ui.PadPress);
         Overlays.Draw(frameSeconds);
