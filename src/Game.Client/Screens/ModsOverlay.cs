@@ -236,6 +236,7 @@ internal sealed class ModsOverlay(GameServices services, ContentDatabase? shown 
             // That the game is there goes without saying.
             var needs = (mod.Manifest.Dependencies ?? []).Where(n => n.Id != ContentDatabase.CorePackId || Trouble(n) is not null).ToArray(); if (needs.Length == 0) return; Heading("Needs");
             foreach (var need in needs) { string? trouble = Trouble(need); Say(Called(need) + trouble, trouble is null ? Theme.Text : Theme.Warning); }
+            if (needs.Any(n => Trouble(n) is not null)) Say("The game leaves this one out until it has all of that.", Theme.Dim);
         }
         void Clashes(LoadedPack mod)
         {
