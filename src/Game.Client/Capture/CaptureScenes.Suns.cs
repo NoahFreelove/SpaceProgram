@@ -98,6 +98,14 @@ internal static partial class CaptureScenes
             flight.Target = target; screen.ToggleMap(); screen.Map.FocusOn(flight, focus); screen.Map.Frame(flight); screen.Map.Camera.Pitch = pitch; screen.Map.Settle(distance); return screen;
         }, null, 6);
         yield return Chart("map-suns", "kitchen", "Pepper", 5.4e10); yield return Chart("map-pair", "kitchen", "Salt", 1.2e10, .5); yield return Chart("map-kitchen", "kitchen", "Pepper", 3.6e12, .9, "Pilot Light");
+        // The map pulled out: SPACE_FAR = system, metres, pitch, yaw in degrees.
+        yield return Chart("map-galaxy", "kitchen", "Pepper", 1.3e21, .9); yield return Chart("map-galaxies", "kitchen", "Pepper", 1.6e22, .5);
+        yield return new("map-far", s =>
+        {
+            string system = (Environment.GetEnvironmentVariable("SPACE_FAR") ?? "kitchen").Split(',')[0]; var n = Numbers("SPACE_FAR", "kitchen,1e21,50,20", 1); var world = s.Content.Get<WorldDefinition>("systems", system);
+            var screen = new FlightScreen(s, new FlightSession(s.Content, world, s.Parts.Build(Probe(s)), LaunchKind.Orbit)); screen.FixedTick(); screen.ToggleMap(); screen.Map.FocusOn(screen.Session, screen.Session.System.Root.Heaviest.Name);
+            screen.Map.Frame(screen.Session); screen.Map.Camera.Pitch = n[1] * Math.PI / 180; screen.Map.Camera.Yaw = n[2] * Math.PI / 180; screen.Map.Settle(n[0]); return screen;
+        }, null, 6);
         // SPACE_SUNS = body, latitude, longitude, heights of both suns, turn, distance, pitch.
         yield return new("suns", s => { string body = (Environment.GetEnvironmentVariable("SPACE_SUNS") ?? "Crumb").Split(',')[0]; var n = Numbers("SPACE_SUNS", "Crumb,8,-20,26,20,150,17,20", 1); return Both("", body, n[0], n[1], n[2], n[3], n[4], n[5], n[6]).Create(s); }, (screen, _) => ((FlightScreen)screen).FixedTick(), 12);
     }

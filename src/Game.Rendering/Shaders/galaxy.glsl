@@ -39,7 +39,7 @@ vec3 galaxyLight(vec3 direction, float foot, float jitter, int steps) {
     if (uGalaxyBody.w > 0.5) {
         float all = 0.0, size = 0.05, share = 9.0;
         for (int i = 0; i < 4; i++) { all += (galaxyBall(1e3, miss / size) - galaxyBall(-closest / size, miss / size)) * share; size *= 2.1; share *= 0.30; }
-        float redder = saturate(all * 0.5); return mix(uGalaxyOld * vec3(0.92, 0.98, 1.08), uGalaxyOld, redder) * all * smoothstep(1.25, 0.6, miss) * 0.30;
+        float redder = saturate(all * 0.5); return mix(uGalaxyOld * vec3(0.92, 0.98, 1.08), uGalaxyOld, redder) * all * smoothstep(1.25, 0.6, miss) * 0.60;
     }
     float reach = uGalaxyBody.x * 1.65 * 3.0, first = 0.0, last = 0.0;
     // The disc is a slab inside a drum.
