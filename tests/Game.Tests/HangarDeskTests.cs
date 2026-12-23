@@ -207,6 +207,19 @@ public sealed class HangarDeskTests : IDisposable
         Assert.Equal(stock.Count, library.Stock().Count);
     }
 
+    /// <summary>One bad file must not keep the player from the others, whatever is missing from it.</summary>
+    [Theory]
+    [InlineData("{\"name\":\"X\",\"parts\":[{\"part\":\"command-S\"}]}")]
+    [InlineData("{\"name\":\"X\",\"parts\":[{\"id\":\"a\"}]}")]
+    [InlineData("{\"name\":\"X\",\"parts\":[null]}")]
+    [InlineData("{\"name\":\"X\",\"parts\":[{\"id\":\"a\",\"part\":\"command-S\"}],\"stages\":[null]}")]
+    [InlineData("{\"name\":\"X\",\"parts\":[{\"id\":\"a\",\"part\":\"command-S\"}],\"stages\":[[null]]}")]
+    public void ACraftFileWithAHoleInItIsShownAsDamaged(string text)
+    {
+        var library = Library; library.Save(Rocket); File.WriteAllText(Path.Combine(_folder, "x.json"), text); File.WriteAllText(Path.Combine(_folder, ".sandbox.json"), $"{{\"design\":{text}}}");
+        var own = library.Own(); Assert.Equal(2, own.Count); Assert.Null(own[0].Problem); Assert.NotNull(own[1].Problem); Assert.Null(own[1].Design); Assert.Null(library.LoadDraft("sandbox"));
+    }
+
     [Fact]
     public void WorkInProgressIsKeptPerWorkspaceAndOutOfTheBrowser()
     {

@@ -139,8 +139,9 @@ public static class DesignCompiler
             if (!PartRules.CanMountOnSide(child)) return $"{child.Name} only fits at the end of a stack.";
             if (!PartRules.AcceptsSideParts(parent)) return $"Nothing can be fixed to the side of {parent.Name}.";
             if (child.Kind == PartKind.RadialDecoupler && parent.Kind == PartKind.RadialDecoupler) return "A side separator cannot hang from another side separator.";
-            // A separator holds its load at any height; a wall only where there is wall.
-            if (!double.IsNaN(height) && parent.Kind != PartKind.RadialDecoupler && (height < -1e-9 || height > PartDimensions.Height(parent) + 1e-9)) return $"{child.Name} is mounted beyond the end of {parent.Name}.";
+            // A separator holds its load at any height a craft can have; a wall only where there is wall.
+            var (low, high) = parent.Kind == PartKind.RadialDecoupler ? (-MaxReach, MaxReach) : (0, PartDimensions.Height(parent));
+            if (height < low - 1e-9 || height > high + 1e-9) return $"{child.Name} is mounted beyond the end of {parent.Name}.";
             return null;
         }
         if (!PartRules.CanStack(child)) return $"{child.Name} mounts on the side of something, not at the end of a stack.";
@@ -151,6 +152,8 @@ public static class DesignCompiler
         if (upper.Kind == PartKind.Engine && lower.Kind is not (PartKind.Decoupler or PartKind.Fairing)) return $"{lower.Name} would sit in the exhaust of {upper.Name}. Put a separator between them.";
         return null;
     }
+
+    private const double MaxReach = 1000;
 
     public static bool CanStage(PartDefinition d) => d.IsSeparator || d.HasEngine || d.Parachute is not null || d.Fairing is not null;
 
@@ -163,18 +166,19 @@ public static class DesignCompiler
     /// <summary>The same craft described from another part; null when that part is on a side branch.</summary>
     internal static DesignPart[]? Reroot(IReadOnlyList<DesignPart> tree, string id)
     {
-        var map = tree.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        // A damaged craft may hold two parts of one name, a parent that is gone, or a ring.
+        var map = new Dictionary<string, DesignPart>(StringComparer.Ordinal); foreach (var p in tree) map.TryAdd(p.Id, p);
         if (!map.TryGetValue(id, out var node)) return null;
         string? parent = null; var at = DesignSocket.Bottom; var changed = new Dictionary<string, DesignPart>(StringComparer.Ordinal);
         while (true)
         {
-            if (node.Parent is not null && node.At == DesignSocket.Side) return null;
+            if (node.Parent is not null && (node.At == DesignSocket.Side || !map.ContainsKey(node.Parent) || changed.ContainsKey(node.Id))) return null;
             changed[node.Id] = node with { Parent = parent, At = parent is null ? DesignSocket.Bottom : at, Angle = 0, Height = 0, Symmetry = 1 };
             if (node.Parent is null) break;
             // If I hung from my parent's bottom, my parent now stands on my top.
             at = node.At == DesignSocket.Bottom ? DesignSocket.Top : DesignSocket.Bottom; parent = node.Id; node = map[node.Parent];
         }
-        return tree.Select(p => changed.GetValueOrDefault(p.Id, p)).OrderBy(p => p.Parent is null ? 0 : 1).ToArray();
+        return tree.Select(p => ReferenceEquals(map[p.Id], p) ? changed.GetValueOrDefault(p.Id, p) : p).OrderBy(p => p.Parent is null ? 0 : 1).ToArray();
     }
 
     /// <summary>A sensible firing order: light the bottom, drop side boosters as they run dry, separate and light
