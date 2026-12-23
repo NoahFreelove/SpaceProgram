@@ -40,6 +40,14 @@ internal static partial class CaptureScenes
         yield return Played("programs-pad", s => StageFlight(s, LaunchKind.Pad, 0), PadPrograms);
         var knock = new SampleMod("night-shift", "The Night Shift", "1.2.0", "Jo Kettle", "Somebody keeps you company on the dark side.",
             ("scripts/night.json", """[ { "id": "night", "name": "The night shift", "starts": "EachFlight", "may": ["Speak", "Career"] }, { "id": "drift", "name": "Drift home", "may": ["Fly"] } ]"""), ("missions/night.json", "[]"));
+        // One that a mod brought along, and that has come to a stop.
+        yield return new("programs-mod", s =>
+        {
+            string folder = ScratchFolder("programs-mod"); Install(folder, knock); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "night.lua"), "storage.heard = 3\nprint('Good evening.')\nwait(5)\nprint(storage.heared + 1)\n");
+            File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "drift.lua"), "wait(1)"); var content = ContentDatabase.LoadDefault(folder);
+            var with = new GameServices { App = s.App, Content = content, Settings = s.Settings, Parts = new(content), Mods = s.Mods, Renderer = s.Renderer, Ui = s.Ui, Keys = s.Keys, Audio = s.Audio, Input = s.Input, Pad = s.Pad, IsCapture = s.IsCapture };
+            return Cockpit(with, "first-light", LaunchKind.Orbit, f => { f.Hud.ToggleDrawer(Drawer.Computer); f.Hud.ShowProgram("night-shift", "night"); });
+        }, Hold, 400);
         yield return ModPage("mods-scripts", [Trolley, Seas], (folder, _) => { Install(folder, knock); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "night.lua"), "wait(1)"); File.WriteAllText(Path.Combine(folder, "night-shift", "scripts", "drift.lua"), "wait(1)"); }, pick: "night-shift");
     }
 

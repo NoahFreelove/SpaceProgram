@@ -24,7 +24,8 @@ public sealed record ScriptNews(ScriptNewsKind Kind, RunningScript Script);
 
 /// <summary>A script in a save. What has been written by the player is in there with it, so a flight goes on the same after the file was changed.</summary>
 internal sealed record ScriptSave(string Id, string? Pack, string Name, string? Craft, ScriptState State, byte[]? Machine, long[]? Turns, string[] Lines, string? Problem, string? Details,
-    bool IsOffControls, Grip? Had, long SpeaksUntil, SortedDictionary<string, string>? Texts, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Given = 0);
+    bool IsOffControls, Grip? Had, long SpeaksUntil, SortedDictionary<string, string>? Texts, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Given = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] byte[]? Storage = null);
 /// <param name="Pilot">Which of them has the controls.</param>
 internal sealed record ComputerSave(ScriptSave[] Scripts, int? Pilot, Grip? Grip, string Active, ScriptEvent[]? Events, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PilotsWord? Word = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Talk = 0,
@@ -94,18 +95,28 @@ public sealed partial class FlightComputer
     /// <summary>The player wants this one to go on, whatever they have said before.</summary>
     private RunningScript Give(RunningScript script) { script.Given = Act(); return script; }
     private long Act() { _word = _word with { Acts = _word.Acts + 1 }; return _word.Acts; }
-    private RunningScript Start(ScriptProgram program, string? craft)
+    private RunningScript Start(ScriptProgram program, string? craft, bool fromNothing = false)
     {
-        foreach (var same in _scripts.Where(s => s.Program.Id == program.Id && s.Program.Pack == program.Pack && s.Craft == craft).ToArray()) { Stop(same); _scripts.Remove(same); }
+        byte[]? stored = null; foreach (var same in _scripts.Where(s => s.Program.Id == program.Id && s.Program.Pack == program.Pack && s.Craft == craft).ToArray()) { Stop(same); _scripts.Remove(same); if (!fromNothing) stored = same.Stored; }
         // The texts are read once. What the player does to the file afterwards is for the next start. Names of files that are not there count as well.
         var texts = new Dictionary<string, string?>(StringComparer.Ordinal); var read = program.Read;
         var script = new RunningScript(this, program with { Read = file => texts.TryGetValue(file, out string? known) ? known : texts.Count >= MostFiles ? null : texts[file] = read(file) }, craft) { Texts = texts }; _scripts.Add(script);
         if (craft is not null && _scripts.Count(s => s.Craft == craft && s.Machine is not null) >= MostPrograms) { Fail(script, $"{MostPrograms} programs are running already"); return script; }
-        try { script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script.Program)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
+        try { script.Begin(With(stored, script) ?? new(GameInterface.Host, Limits, SeedOf(program), FindModule(script.Program)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
         return script;
     }
-    /// <summary>One of a mod that watches every flight, from the top.</summary>
-    public void StartAgain(RunningScript script) { if (script.Craft is null && ScriptLibrary.Find(Session.Content, script.Program.Pack!, script.Program.Id) is { } program) Give(Start(program, null)); }
+    /// <summary>A machine that has the storage of an earlier one. Null if there is none, or if it cannot be read.</summary>
+    private static ScriptMachine? With(byte[]? stored, RunningScript script)
+    {
+        if (stored is null) return null; var machine = OnlyStorage(stored, FindModule(script.Program)); if (machine is null) script.Print("What it had kept in its storage cannot be read any more."); return machine;
+    }
+    internal static ScriptMachine? OnlyStorage(byte[] save, Func<string, string?>? findModule = null)
+    {
+        // No program has this text, so that nothing else is taken over.
+        try { return ScriptMachine.Restore(save, _ => "?", GameInterface.Host, Limits, findModule).Machine; } catch (ScriptSaveException) { return null; }
+    }
+    /// <summary>One of a mod that watches every flight, from the top. Its <c>storage</c> is as it was, unless the player wants it to forget that too.</summary>
+    public void StartAgain(RunningScript script, bool fromNothing = false) { if (script.Craft is null && ScriptLibrary.Find(Session.Content, script.Program.Pack!, script.Program.Id) is { } program) Give(Start(program, null, fromNothing)); }
     public void Stop(RunningScript script)
     {
         if (script.Machine is null) return; if (Pilot == script) Release(); script.End(ScriptState.Stopped);

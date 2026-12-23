@@ -290,7 +290,7 @@ end
 ```
 
 - **From flight to flight.** In a career, a script that runs in every flight goes on where it was when the last one ended. Between flights it stands still.
-- **`storage` or `career.note`?** Variables are the script's own, and gone when it is started again. What the story must not forget, and what missions, conversations and
+- **`storage` or `career.note`?** Variables are the script's own, and gone when it is started again; only what is in [`storage`](#saving) stays. What the story must not forget, and what missions, conversations and
   events should know, belongs in `career.note`. The flag is called after the mod: `career.note("heard", true)` in the mod `knocking` sets `knocking.heard`.
   A note is called by letters, digits, `-` and `_`. The game keeps notes of its own that begin with `lost.`, `found.` and `seen.`, so a mod with one of these ids cannot write any.
 - **Money, science and reputation** come from the missions and events of your mod, which can wait for such a flag. A script cannot hand them out.
@@ -413,9 +413,9 @@ A game can be saved while a script is in the middle of something, and loading go
 functions, coroutines and all. There is nothing to do for this. The text of your own programs is in the save too, so a flight goes on the same after you have changed the file.
 Only what has been read by then is in there, so put every `require` of your own programs at the top.
 
-One case needs your help. When a new version of your mod has a different script, the old one cannot go on in the middle. The new one then
-starts from its beginning, and of all its variables only the global table `storage` still has what was in it. So keep there what has to
-survive an update:
+Two cases need your help. When a new version of your mod has a different script, the old one cannot go on in the middle. And a script that
+stopped with an error, or that the player stopped, can only be started again. A script that runs in every flight then starts from its
+beginning, and of all its variables only the global table `storage` still has what was in it. So keep there what has to survive:
 
 ```lua
 storage.flights = (storage.flights or 0) + 1
@@ -424,7 +424,8 @@ print(storage.flights, storage.best.altitude)   --> 1	0
 ```
 
 `storage` is always there and begins empty. It may hold numbers, texts, `true`, `false` and tables of these. Functions and coroutines in it
-are dropped when the script has changed, because they belong to the old one; metatables too.
+are dropped when the script begins again, because they belong to the one before; metatables too. If it was the storage that made your script fail,
+the player can also start it from nothing. A program that is started by hand always begins with an empty one.
 
 ## When something goes wrong
 
