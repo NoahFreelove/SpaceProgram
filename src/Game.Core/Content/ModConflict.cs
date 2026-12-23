@@ -20,13 +20,6 @@ public sealed record ModConflict(LoadedPack Earlier, LoadedPack Later, IReadOnly
 {
     /// <summary>More mods than this at work on one thing are not compared each with every other.</summary>
     private const int Crowd = 12;
-    private static readonly Dictionary<string, string> Kinds = new(StringComparer.Ordinal)
-    {
-        ["parts"] = "part", ["missions"] = "mission", ["tech"] = "research", ["science"] = "experiment", ["characters"] = "character", ["crew"] = "crew member", ["texts"] = "text",
-        ["dialogue"] = "conversation", ["events"] = "event", ["systems"] = "solar system", ["bodies"] = "world", ["planets"] = "looks of a world", ["ground"] = "ground",
-        ["sounds"] = "sound", ["music"] = "music", ["strategies"] = "policy", ["facilities"] = "facility", ["crafts"] = "craft", ["hints"] = "hint", ["credits"] = "credits",
-        ["places"] = "place", ["strays"] = "strays", ["campaign"] = "career rules",
-    };
 
     internal static IReadOnlyList<ModConflict> Between(IReadOnlyList<LoadedPack> packs, IReadOnlyDictionary<(string Category, string Id), List<ModChange>> changes, Func<string, string, JsonObject?> now)
     {
@@ -55,7 +48,7 @@ public sealed record ModConflict(LoadedPack Earlier, LoadedPack Later, IReadOnly
     private static ContestedThing Name(string category, string id, JsonObject? json)
     {
         string? Text(string name) => json?[name] is JsonValue v && v.TryGetValue(out string? text) && text.Length > 0 ? FoundMods.Printable(text, 60) : null;
-        return new(Kinds.GetValueOrDefault(category, category), Text("name") ?? Text("title") ?? id);
+        return new(ContentKinds.One(category), Text("name") ?? Text("title") ?? id);
     }
 
     private static bool Clash(ModChange earlier, ModChange later)

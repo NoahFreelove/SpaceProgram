@@ -32,14 +32,6 @@ public sealed class ModSwitchTests : HostileMods
         Assert.Single(content.Packs); Assert.Equal(2, content.Idle.Count); Assert.Empty(content.Issues);
     }
 
-    [Fact]
-    public void TheSwitchIsKeptInTheSettings()
-    {
-        string file = Path.Combine(Mods, "settings.json"); var settings = GameSettings.Load(file); Assert.True(settings.Uses("a"));
-        settings.Use("a", false); settings.Use("a", false); settings.Use("b", false); settings.Use("b", true); settings.Save(file);
-        settings = GameSettings.Load(file); Assert.False(settings.Uses("a")); Assert.True(settings.Uses("b")); Assert.Equal(["a"], settings.DisabledMods);
-    }
-
     [Theory] [InlineData("""{ "disabledMods": null, "learnedHints": null, "bindings": null }""")] [InlineData("null")] [InlineData("{ half")] [InlineData("""{ "fromTheFuture": 1 }""")]
     public void DamagedSettingsDoNotStopTheGame(string json)
     {

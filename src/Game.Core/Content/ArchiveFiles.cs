@@ -143,7 +143,7 @@ internal sealed class ArchiveFiles : PackFiles
             if (Hold().GetEntry(_entries[name]) is not { } entry || entry.Length > most) throw new InvalidDataException(Damaged);
             var bytes = new byte[entry.Length]; bool whole;
             try { using var stream = entry.Open(); whole = stream.ReadAtLeast(bytes, bytes.Length, false) == bytes.Length && stream.ReadByte() < 0; }
-            catch (InvalidDataException ex) { throw new InvalidDataException("This file cannot be unpacked. Pack the mod again as an ordinary .zip.", ex); }
+            catch (Exception ex) when (!IsFileError(ex) && ex is not OutOfMemoryException) { throw new InvalidDataException("This file cannot be unpacked. Pack the mod again as an ordinary .zip.", ex); }
             if (!whole) throw new InvalidDataException("This file does not have the size the archive says.");
             return Checksum(bytes) == entry.Crc32 ? bytes : throw new InvalidDataException("This file is damaged. Fetch the archive again.");
         }

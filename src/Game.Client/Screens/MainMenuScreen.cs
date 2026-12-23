@@ -63,11 +63,20 @@ internal sealed class MainMenuScreen : IScreen
         if (Item("New career")) Overlays.Push(new NewCareerOverlay(_careers));
         if (Item("Load game", enabled: _anything)) Overlays.Push(new LoadOverlay(_careers, _saves));
         if (Item("Sandbox")) GameFlow.Hangar(_services);
-        if (Item("Settings")) Overlays.Push(new SettingsOverlay(_services)); if (Item("Mods")) Overlays.Push(new ModsOverlay(_services)); if (Item("Credits")) Overlays.Push(new CreditsOverlay(_services.Content)); if (Item("Quit")) _services.App.Exit();
+        if (Item("Settings")) Overlays.Push(new SettingsOverlay(_services)); if (Item("Mods", News())) Overlays.Push(new ModsOverlay(_services)); if (Item("Credits")) Overlays.Push(new CreditsOverlay(_services.Content)); if (Item("Quit")) _services.App.Exit();
         Kit.EndPanel();
         string version = "Version " + _services.Content.Packs.First(p => p.Manifest.Id == "core").Manifest.Version; int mods = _services.Content.Packs.Count - 1, problems = _services.Content.Issues.Count; float end = back.Text(Fonts.Small, new(left + 16, screen.Y - 26), mods > 0 ? $"{version} · {mods} {(mods == 1 ? "mod" : "mods")}" : version, Theme.Color(Theme.Dim), new(0, .5f)); if (problems > 0) back.Text(Fonts.Small, new(end + 10, screen.Y - 26), $"{problems} content {(problems == 1 ? "problem" : "problems")}, see Mods", Theme.Color(Theme.Warning), new(0, .5f));
         Overlays.Draw(frameSeconds, true);
     }
+    /// <summary>Mods that came or changed since last time, said once.</summary>
+    private string? News()
+    {
+        var news = _services.Mods.News; if (news.Count == 0) return null; if (!_told) { _told = true; _services.Mods.Heard(); }
+        int changed = news.Count(m => _services.Mods.State(m) == ModState.Changed), fresh = news.Count - changed;
+        return news.Count == 1 ? changed == 1 ? $"{news[0].Manifest.Name} has changed, and is off for now" : $"New: {news[0].Manifest.Name}. Switch it on here"
+            : string.Join(", ", new[] { fresh > 0 ? $"{fresh} new" : "", changed > 0 ? $"{changed} changed" : "" }.Where(t => t.Length > 0)) + ", and off until you say so";
+    }
+    private bool _told;
     private void Report(string? problem) { if (problem is not null) Overlays.Push(new LoadOverlay(_careers, _saves, problem: problem)); }
     public void KeyDown(Key key) => Overlays.KeyDown(key);
     public void PadDown(Pads.PadPress press) { if (!Overlays.PadDown(press)) Focus.Take(press); }
