@@ -35,6 +35,8 @@ Cloud cloudAt(vec3 p, float lod, bool cheap) {
 #ifdef TWIN
 vec3 lesser2 = lesser();   // the second sun beside the first
 #endif
+// Light that has not come from the sun: a moon overhead and the stars. Everything in here is counted in sunlight, and multiplied by it at the end.
+vec3 atNight(vec3 up, float moon, float stars) { return (moonOn(up, up) * moon + uAmbient.rgb * stars) / max(uLight.rgb, vec3(1e-3)); }
 float hg(float c, float g) { return 0.25 * (1.0 - g * g) / pow(1.0 + g * g - 2.0 * g * c, 1.5); }
 
 // Ice crystals drawn out into streaks by the high winds, thin enough to need no marching.
@@ -51,7 +53,7 @@ vec4 cirrus(vec3 origin, vec3 d, bool blocked, float r, out float km) {
 #ifdef TWIN
     turnTo(1); light += (sunlightAt(p, 3.0) * (mix(hg(dot(d, uToSun.xyz), 0.68), 0.25, 0.55) * 1.7) + skyIrradiance(dot(p, uToSun.xyz) / shell) * 0.55 * eclipse(p)) * lesser2; turnTo(0);
 #endif
-    light += uAmbient.rgb * 0.4 + moonOn(p / shell, p / shell) * 0.4; Haze haze = airTo(d, km, 6, 1.0);
+    light += atNight(p / shell, 0.7, 0.8); Haze haze = airTo(d, km, 6, 1.0);
     return vec4(light * uLight.rgb * uCloudColor.rgb * haze.through * alpha + haze.light * alpha, alpha);
 }
 
@@ -106,7 +108,7 @@ void main() {
 #ifdef TWIN
             turnTo(1); mu = dot(p, uToSun.xyz) / pr; if (look) over2 = overhead(p, mu); source += throughCloud(p, pr, h, mu, c, lod, taps, out_, phase2, over2) * lesser2; turnTo(0);
 #endif
-            source = (source + uAmbient.rgb * 0.4 * 0.8 * mix(0.35, 1.0, out_) + moonOn(p / pr, p / pr) * mix(0.10, 0.45, h)) * uCloudColor.rgb * c.tint + blastGlow(p) / max(uLight.rgb, vec3(1e-3));
+            source = (source + atNight(p / pr, mix(0.30, 0.85, h), 0.8 * mix(0.35, 1.0, out_))) * uCloudColor.rgb * c.tint + blastGlow(p) / max(uLight.rgb, vec3(1e-3));
             float pass = exp(-c.extinct * walk); light += through * source * (1.0 - pass); weighted += through * (1.0 - pass) * km; weight += through * (1.0 - pass); through *= pass; km += walk;
         }
         if (weight > 0.0) {

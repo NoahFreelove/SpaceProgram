@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Engine.Core;
 using Game.Core.Content;
@@ -263,7 +264,22 @@ public sealed class CraftLoadout
     {
         FillMasses(); var shares = new double[Throttles.Length];
         for (int e = 0; e < shares.Length; e++) { ref readonly var s = ref Status[Assembly.EngineSlots[e].Part]; shares[e] = s.Broken ? 0 : restarted && s.Cutback >= 1 ? 1 : 1 - s.Cutback; }
-        return StagePlanner.Plan(Assembly, _masses, Fuel, Armed, _nextStage, gravity, ambientPressure, shares);
+        double[] about = [.. _masses, .. Fuel, .. Armed.Select(a => a ? 1.0 : 0), .. shares, _nextStage, gravity, ambientPressure]; ref var known = ref _plans[restarted ? 1 : 0];
+        if (known is null || !Same<double>(known.About, about)) known = new(about, StagePlanner.Plan(Assembly, _masses, Fuel, Armed, _nextStage, gravity, ambientPressure, shares));
+        return known.Stages;
+    }
+
+    /// <summary>The last plan and everything that went into it. Instruments and scripts ask far more often than anything changes, and a tall rocket takes a while.</summary>
+    private sealed record KnownPlan(double[] About, IReadOnlyList<StageStats> Stages) { internal byte[]? State; internal IReadOnlyList<StageReadout>? Readouts; }
+    private readonly KnownPlan?[] _plans = new KnownPlan?[2];
+    private static bool Same<T>(T[] one, T[] other) where T : struct => MemoryMarshal.AsBytes(one.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(other.AsSpan()));
+
+    /// <summary>The plan for people to read; see <see cref="StageAnalysis.Describe"/>.</summary>
+    internal IReadOnlyList<StageReadout> Describe(double pressure, IReadOnlyList<StageStats> plan)
+    {
+        if (Array.Find(_plans, k => ReferenceEquals(k?.Stages, plan)) is not { } known) return StageAnalysis.Describe(this, pressure, plan);
+        var state = new byte[Status.Length + 1]; for (int i = 0; i < Status.Length; i++) state[i] = (byte)((int)Status[i].Phase << 1 | (Status[i].Broken ? 1 : 0)); state[^1] = pressure > 0 ? (byte)1 : (byte)0;
+        if (known.Readouts is null || !Same(known.State!, state)) (known.State, known.Readouts) = (state, StageAnalysis.Describe(this, pressure, plan)); return known.Readouts;
     }
 
     // ---- ground --------------------------------------------------------

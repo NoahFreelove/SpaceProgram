@@ -231,7 +231,7 @@ public sealed partial class Campaign
         { if (record.Landings.Add(at)) State.Count("landings"); Signal("landed", at, record.TouchdownSpeed); }
         _wasLanded = landed;
         if (landed && !record.HasFlown && session.Clock.CurrentSeconds - record.ClockAtStart > 45) SignalOnce("waiting", at);
-        if (State.PlayedSeconds - _lastSpoke > 75 && f.InOrbit) { Signal("quiet", at); _lastSpoke = State.PlayedSeconds; }
+        if (State.PlayedSeconds - State.LastSpoke > 75 && f.InOrbit) { Signal("quiet", at); State.LastSpoke = State.PlayedSeconds; }
 
         if (session.Bodies.Events is { } events)
         {

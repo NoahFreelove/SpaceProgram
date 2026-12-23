@@ -1,0 +1,43 @@
+[
+  { "id": "beacon", "body": "Beacon", "rules": [ { "id": "photosphere", "name": "Photosphere" } ] },
+  { "id": "snuff", "body": "Snuff", "rules": [ { "id": "embers", "name": "Embers" } ] },
+  { "id": "mizzle", "body": "Mizzle",
+    "regions": [ { "name": "Northern Damp", "south": 30 }, { "name": "Southern Damp", "north": -30 }, { "name": "Warm Rain" } ],
+    "rules": [
+      { "id": "volcano", "name": "Slopes of the Boiler", "ground": "volcano", "minHeight": 900 },
+      { "id": "open-sea", "name": "Open sea", "maxHeight": -250 },
+      { "id": "shallows", "name": "Coastal shallows", "maxHeight": 0 },
+      { "id": "mountains", "name": "Hills in cloud", "ground": "mountains" },
+      { "id": "shore", "name": "Shoreline", "maxHeight": 40 },
+      { "id": "hills", "name": "Wet hills", "ground": "rugged" },
+      { "id": "moss", "name": "Moss" }
+    ] },
+  { "id": "longships", "body": "Longships",
+    "regions": [ { "name": "Northern Ice", "south": 66 }, { "name": "Southern Ice", "north": -66 }, { "name": "North Lights", "south": 0 }, { "name": "South Lights" } ],
+    "rules": [
+      { "id": "lamp-room", "name": "The Lamp Room", "near": "lamp-room", "minHeight": 0 },
+      { "id": "ice", "name": "Ice cap", "ground": "ice", "minHeight": 0 },
+      { "id": "abyss", "name": "Ocean deep", "maxHeight": -2500 },
+      { "id": "open-sea", "name": "Open sea", "maxHeight": -250 },
+      { "id": "shallows", "name": "Coastal shallows", "maxHeight": 0 },
+      { "id": "canyons", "name": "Sea-cut ravines", "ground": "canyon", "least": 0.15 },
+      { "id": "mountains", "name": "Black mountains", "ground": "mountains" },
+      { "id": "shore", "name": "Black shore", "maxHeight": 40 },
+      { "id": "hills", "name": "Rocky heath", "ground": "rugged" },
+      { "id": "grass", "name": "Thin grass" }
+    ] },
+  { "id": "lantern", "body": "Lantern",
+    "regions": [ { "name": "Near Side", "west": -90, "east": 90 }, { "name": "Far Side" } ],
+    "rules": [
+      { "id": "cracks", "name": "Blue cracks", "ground": "cracks" },
+      { "id": "bowl", "name": "Crater floor", "ground": "crater" },
+      { "id": "ice", "name": "White ice" }
+    ] },
+  { "id": "doldrum", "body": "Doldrum",
+    "rules": [
+      { "id": "ruck", "name": "The Ruck", "near": "ruck" },
+      { "id": "seams", "name": "Seams", "ground": "cracks" },
+      { "id": "calm", "name": "Flat calm", "ground": "flooded" },
+      { "id": "islands", "name": "Old islands" }
+    ] }
+]

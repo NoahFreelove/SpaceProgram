@@ -3823,9 +3823,8 @@ Light only: nothing here is read by the simulation, and every length stays a dou
 - **The camera of a map that is pulled out stops at 1e15 m.** Squares of larger lengths approach what a float can hold (3.4e38). Beyond, the suns shrink by the same
   factor as the distance would grow, which is the same picture, and the way that is left goes to the galaxies as light years (`SceneView.Pulled`).
   Orbits, craft and paths are not drawn beyond 3e13 m, where the largest system there is would be a few pixels.
-- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 1.45 times apart from
-  5e16 to 4e20 m: within 12 % while one gives way to the other, up to 30 % brighter a frame on the way out of the disc, where the bright middle comes into view, and falling with the
-  area of the galaxy once all of it is in the picture. The curve has no step.
+- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 2.3 times
+  apart from 5e16 to 9e19 m: .0297, .0276, .0262, .0251, .0229, .0200, .0214, .0378, .0680, .0757. It falls gently while one leaves the disc and rises where the bright middle comes into view. No step.
 - **`sol` keeps its sky.** Its painted galaxy and its 16,000 stars are the same numbers as before, in the same order (`TheNightOverTerraIsTheOneItAlwaysWas`); the Kitchen is one star more.
   `SkyPlace.Usual` is chosen so that the middle of the Milky Way lies where that painting has it.
 - **Cost.** GPU per frame at the median, before and after, back to back at full speed: launch 4.03 and 4.03 ms, luna-low 1.75 and 1.74, terra-low 4.11 and 4.13. The map among the galaxies 1.1, at the
@@ -3873,3 +3872,59 @@ Light only: nothing here is read by the simulation, and every length stays a dou
 - **When.** Contact ends the step of the window on its own tick, at any warp. `NextCollision` runs a copy of the solver ahead, 20,000 s a tick and up to a month, and is therefore right to the tick as well; the clock returns to 1x ninety seconds before.
 - **After a graze** the two stay in a window until they have parted, and so does a world that is left on a way into its planet. While a window has a body, the orbit written down with it is the one before the collision, since the format holds no other; the window knows the truth.
 - **Panels.** The distance at which a solar panel gives its rated power was read from the home world's present orbit, which a collision changes. It now comes from the system file.
+
+## §92 — Three new systems, their skies and finer shores (2026-12-23)
+
+Light only, except for the ground recipes, which are data of the new worlds. Nothing of `sol` changed: its heights are held to the bit by `Heights_match_recorded_bits`.
+
+- **Shorelines come from a map, not from the mesh.** A tile has 32 cells a side and its maps two texels for each. The waterline was where the flat triangles met the sea, so coasts were made of straight
+  pieces five to ten pixels long on every world. A tile now carries its height above the sea in 16 bits, as a share of a range of one and a half texels (8 to 4,000 m), which resolves
+  0.2 mm to 12 cm. Outside that range only the sign is used and the height of the mesh counts. It is a picture: craft, water and landing ask the simulation for the height, as before.
+- **A tile reads only itself.** With several samples a pixel, the middle of a pixel on the rim can lie outside the tile, where the shared sheet holds another one. The position is clamped. That took away the dotted
+  seams that could be seen on slopes, and with it a few pixels in the pictures of `sol` (mean difference 0.02 of 255 or less).
+- **Giants and rings are averaged over a pixel.** The winds stretch the noise of a giant so far that a pixel could cover seven of its texels, and the gaps of a ring are finer than that. Both flickered as rows of dots when seen from a moon.
+  The step of the noise and of the ring's profile now follows the reach of a pixel; from close by it is the sharpest one, as before.
+- **Stars follow the light of the painted sky.** 96 × 192 patches of equal area are summed up once, and each star looks up its patch in the sum. Trying and rejecting took 320 ms near the middle of a galaxy; this takes 35 to 51 ms with
+  the painting, spread over several frames in the start list. The last four skies are kept. The stars over `sol` are still the old ones, in the old order.
+- **The night sky lights the ground** by its mean brightness over that of the usual sky (.063), limited to 0.3 to 40 times. Near the middle of the galaxy that is about 12 times, above its rim 0.8.
+- **Red suns.** The colour of a sun's light is the ratio of two black bodies to a power: .75 down to 4,200 K as before, rising to 1.6 at 3,100 K. Seen through air the disc has a radiance of at least 15,
+  or it would be darker than the sky before it. While it is up and in the picture, exposure is held to 0.15 of its limit in space, because a bright red turns yellow on a screen.
+- **The new worlds stay where they are.** `FarSystemsTests` run all three systems through the n-body solver for twenty turns of the outermost world, and hold the locked moons and Teatime to their sun or planet for 3e9 s.
+
+## §93 — Swimming, new dunes under old saves, and the light of the night in clouds (2026-12-23)
+
+- **Water.** The engine knows a sea as a surface that holds a craft up at the lowest of its points. That stays. A craft in the water is given one single point, on its own waterline, straight below or above its centre of mass,
+  so the hull sinks in by its draught and the seat is as exact as on land (1e-8 m). The point is saved with the craft like any other. Risen clear of the water by 2 cm, it gets its feet back.
+- **The waterline** is where the water pushed aside weighs as much as the craft: tanks, cabins and boosters are cut into slices of seven cells each, and forty halvings find the level. Density 1,025 kg/m³ on every world.
+  Engines, trusses and broken parts let the water in and count a tenth to a fifth of their size, a cabin 1.9 times, for its air bags. Our parts are heavier than real ones: **what could not swim is held up all the same**, with a fifth of it out of the water. Nobody sinks.
+- **Rolling.** The push of the water acts at the middle of what is under it, with 60 % of extra inertia for the water that swings along and a time constant of 1.8 s. The weight of a cabin counts from below its middle,
+  as its machinery lies in the floor. A nudge of 0.03 rad/s, always the same way, brings down what only stands by luck. At rest below 0.004 rad/s, after 4 s at the earliest and 40 s at the latest; from then on nothing moves, and time may run. There are no waves in the simulation.
+- **Shallows.** A hull does not go below the bottom under its middle, but it does not run aground with one end either.
+- **Ice.** Where the picture shows a frozen sea (`freezesBelow` under the `climate`), a craft stands as on land. Picture and simulation ask the same function, `Climate.Warmth`; the ragged edge of the ice, a few degrees wide, is only painted.
+- **New dunes.** The dune fields of Rust, Murk and Terra got the recipe with natural outlines (§92), and Terra's lie in its dry north. Measured at three million points a world, the ground moves by up to 55 m on Rust, 68 m on Terra and 127 m on Murk,
+  on 57, 5 and 26 % of their surface; land and sea change places on 0.03 % of Terra and 0.12 % of Murk. Launch sites do not move by a bit, and of the named places only the Tangle on Rust (28 m) and the Hook on Terra (0.6 m) do.
+  **A save carries its ground with it.** On loading, a world whose saved ground is today's in everything but the dunes gets the new ones. What stands there is seated anew and turned with the slope under it, then settles by the usual rules.
+  The save keeps its old ground, and is asked again next time, if somebody flies lower than 5 km over it, or if anybody would fall over, lean more than 20° or change between land and water. The tests use saves written by the game before the change.
+- **Night in the clouds.** Clouds are reckoned in sunlight and multiplied by it at the end. Moonlight and starlight went in without being divided by it first, and came out eight times too bright. By day it was little: the clouds over the pad are now darker by at most 7 of 255.
+
+## §94 — At rest on something that is not the ground (2026-12-23)
+
+- **A craft that lies on another one is LANDED where it is**, not set down on the terrain below it (`SimulationModeController.SettleOn`). Its place is body-fixed like
+  any other landed one, so it is the same number after any warp. It falls again, in PHYSICS, on the tick on which something it lies on takes off, is removed, is turned, or moves by
+  more than 1 mm; reseating on unchanged ground moves a craft by 1e-10 m. When a crater lowers the ground, it goes down by exactly as much as what is below it.
+- **When it lies still is a rule of the game.** Hulls that touch are pushed apart once a tick, so a craft at rest keeps moving at the scale of what gravity
+  gives it in one tick: 0.0008 m/s on Terra. Slower than 0.05 m/s and 0.02 rad/s is slow. That says little on a small world, where one that is tipping over is slow too, so
+  lying still means at most 0.1 s of the local pull in speed and 0.04 s/m times the pull in turning, for 100 ticks. If the centre of mass is beside all contacts
+  it takes 500 ticks. One that is slow for 3,000 ticks rests in any case, as on the ground.
+- **Hulls that touch are solved together.** Each contact keeps the sum of what it has pushed, and in 12 rounds each corrects that sum up or down as the others take over
+  (never below zero, friction never above its share). Contacts up to 1 cm apart are in it as well, allowed to close by just that gap within the tick. Before, only
+  touching corners counted and none could take a push back: a capsule with a flat shield rocked on a flat roof from edge to edge for ever.
+- **Wheels let go of a craft that leans on another one**, unless somebody has a hand on the stick or an engine runs. Holding its attitude it stood on an edge for ever.
+- **Measured** with 320 craft dropped on others, up to 3 m off centre and up to 69° tilted, on Luna, Rust, Terra and Pebble: all came to rest, on average after 2 to 5 s (Pebble 25 to 30 s),
+  the last one after 60 s. Of 160 capsules on a flat cabin 81 stayed on top; of 160 landers on a lander none did, they slide off its round shoulders.
+- **In water** (§93) each hull floats on its own waterline and knows nothing of the others, so two that surface in the same place would lie in each other: by up to 1.2 m, measured. One that
+  has not settled gives way at 1.5 m/s in the direction in which the axes of the two hulls are nearest, and does not settle before they are clear or its 40 s are over. If the axes cross, one goes one way and
+  the other the other. Resting on a hull that swims is as above, once that hull has settled. It does not sink deeper under the load. Of 76 capsules dropped on hulls and on their own stage in the sea, all settled, none overlapped, and saves came back the same.
+- **On new ground** under an old save (§93), craft on the ground are seated first and turned with it; what lies on them keeps its place on their hull, to the last bit of a rotation, and is let down with them. If that
+  would make somebody fall over, or a craft lies across several hulls that moved differently, the old ground stays; spent stages simply fall.
+- **The green ring** needs a level place that is dry in the middle and at six points 15 m around it, and not a frozen sea.

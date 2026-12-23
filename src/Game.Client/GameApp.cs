@@ -115,6 +115,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
             App = this, Content = content, Settings = settings, Parts = new(content), Renderer = renderer, Ui = ui, Keys = new(settings) { Pad = pad },
             Audio = new(content, settings, silent: Scripted), Input = context.Input!, Pad = pad, IsCapture = Scripted, Mods = care ?? new(content.Found),
         };
+        content.Programs = OwnPrograms.For(_services).Known();
         if (!Scripted) { context.Window.FocusChanged += on => pad.Deck.Listening = on; pad.Deck.Changed += PadChanged; Follow(context.Input!); }
         Kit.Sound = sound => _services.Audio.PlayUi(sound); if (Scripted) renderer.Quality = QualityOf(settings.Graphics, renderer); else ApplyDisplay();
         foreach (var keyboard in context.Input!.Keyboards)

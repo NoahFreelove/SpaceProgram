@@ -167,16 +167,8 @@ public sealed partial class FlightSession
         return new(sooner.Time + (later.Time - sooner.Time) * at, height, burn, !dry || left < 100 + .1 * height);
     }
 
-    /// <summary>Steepness of the ground across the width of a lander, degrees.</summary>
-    private (double Degrees, bool Water) SlopeAt(in Vec3d site)
-    {
-        var body = Vessel.Parent; double span = Math.Max(5, Active.Loadout.RadiusMeters * 3), here = body.SurfaceRadiusAt(site);
-        if (body.SeaLevelAltitude is { } sea && here <= body.Radius + sea) return (0, true);
-        Vec3d east = Vec3d.Cross(Math.Abs(site.Y) < .99 ? Vec3d.UnitY : Vec3d.UnitX, site).Normalized(), north = Vec3d.Cross(site, east), centre = site;
-        double Height(in Vec3d side) => body.SurfaceRadiusAt((centre * here + side * span).Normalized());
-        double x = (Height(east) - Height(-east)) / (2 * span), y = (Height(north) - Height(-north)) / (2 * span);
-        return (Math.Atan(Math.Sqrt(x * x + y * y)) * 180 / Math.PI, false);
-    }
+    /// <summary>Steepness of the ground under the feet of a lander, degrees; water is level. Ice is ground.</summary>
+    private (double Degrees, bool Water) SlopeAt(in Vec3d site) => IsOpenWater(Vessel.Parent, site) ? (0, true) : (StartSpots.Slope(Vessel.Parent, site), false);
 
     /// <summary>State of the parachutes aboard, or null when there are none.</summary>
     public ParachuteReadout? Parachutes

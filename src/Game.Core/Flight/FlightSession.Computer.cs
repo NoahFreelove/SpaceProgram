@@ -18,8 +18,9 @@ public sealed partial class FlightSession
     private Vec3d Hands => Controls.HasRotationInput ? new(Controls.Pitch, Controls.Roll, Controls.Yaw) : _computer?.Stick ?? Vec3d.Zero;
     private bool HandsOn => Hands != Vec3d.Zero;
 
-    /// <summary>The state of everything at this very tick. What the stages can do is worked out anew: when that was done last is not in a save.</summary>
-    internal GameInterface.Moment LookAtInstruments() { UpdateTelemetry(true); return new(this); }
+    /// <summary>The state of everything at this very tick.</summary>
+    /// <param name="anew">Works out as well what the stages can do. The first look in a step has to: when that was done last is not in a save.</param>
+    internal GameInterface.Moment LookAtInstruments(bool anew = true) { UpdateTelemetry(anew); return new(this); }
 
     private bool _isAsked; private string? _refusal;
     /// <summary>Does something that may be refused. The reason goes to whoever asked, instead of on the screen.</summary>
@@ -45,14 +46,15 @@ public sealed partial class FlightSession
     }
     internal bool SetPanels(bool open)
     {
-        bool any = false, done = true;
+        bool any = false, asked = false, done = true;
         foreach (int i in Active.Loadout.PowerParts)
         {
             if (Active.Loadout.Parts[i] is not { Definition.Solar.Deployable: true } part || Active.Loadout.Status[i].Broken) continue;
-            any = true; if (Active.Loadout.Status[i].Phase == (open ? PartPhase.Stowed : PartPhase.Deployed)) done &= TogglePanel(part.Id);
+            any = true; if (Active.Loadout.Status[i].Phase != (open ? PartPhase.Stowed : PartPhase.Deployed)) continue;
+            if (!asked && Computer.Moves(panels: true) is { } why) { Refuse(why); return false; } asked = true; done &= TogglePanel(part.Id);
         }
         if (!any) Refuse("No folding solar panels aboard"); return any && done;
     }
-    /// <summary>Tells the events in this world that something has happened. False when there are none to hear it.</summary>
-    internal bool Tell(string flag) { if (Bodies.Events is null) return false; RaiseStoryFlag(flag); return true; }
+    /// <summary>Tells the events in this world that something has happened. False when none of them waits for it.</summary>
+    internal bool Tell(string flag) { if (Bodies.Events?.Scenario.Flags.Contains(flag) != true) return false; RaiseStoryFlag(flag); return true; }
 }

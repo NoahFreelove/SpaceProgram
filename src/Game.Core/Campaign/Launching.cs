@@ -44,7 +44,12 @@ internal static class Universe
     /// about up there without being on that list was put there by the world, a rock on its way down for one, and stays.</remarks>
     internal static string Keep(string save, ICollection<string> vessels)
     {
-        var (root, world) = Open(save); Sweep(root, world, Names(root).Except(vessels)); return Close(root, world);
+        var (root, world) = Open(save); var kept = vessels.ToHashSet(StringComparer.Ordinal); var below = Array(world, "Vessels").Where(v => v!["RestsOn"] is JsonArray)
+            .ToLookup(v => (string)v!["Name"]!, v => v!["RestsOn"]!.AsArray().Select(n => (string)n!));
+        // A spent stage that one of ours lies on is not litter.
+        void Hold(string name) { foreach (string under in below[name].SelectMany(n => n)) if (kept.Add(under)) Hold(under); }
+        foreach (string name in vessels) Hold(name);
+        Sweep(root, world, Names(root).Except(kept)); return Close(root, world);
     }
     private static void Sweep(JsonObject root, JsonObject world, IEnumerable<string> vessels)
     {
@@ -68,7 +73,7 @@ internal static class Universe
         before.Remove("crafts"); root["crafts"] = crafts; root["startTick"] = tick;
         // Scripts of mods go on from one flight to the next, and programs wait on the craft they were left on.
         if (world is not null && !alone && before["computer"] is { } computer) { before.Remove("computer"); root["computer"] = computer; }
-        return FlightSession.Load(content, Close(root, universe));
+        var flight = FlightSession.Load(content, Close(root, universe)); flight.NoteOverlaps(); return flight;
     }
 
     /// <summary>Opens this world with another of its craft at the controls.</summary>

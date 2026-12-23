@@ -2521,10 +2521,12 @@ public sealed partial class SimulationModeController
     {
         ArgumentNullException.ThrowIfNull(body);
         int reseated = 0;
+        var sunk = new Dictionary<Vessel, double>();
         foreach (Vessel vessel in _vessels)
         {
-            if (vessel.Mode != VesselMode.Landed || !ReferenceEquals(vessel.Parent, body))
+            if (vessel.Mode != VesselMode.Landed || !ReferenceEquals(vessel.Parent, body) || vessel.RestsOn.Count > 0)
                 continue;
+            double radius = vessel.LandedBodyFixedPosition.Length;
             Vec3d direction = vessel.LandedBodyFixedPosition.Normalized();
             // EnterLanded is the existing landed-state writer and it takes all
             // three fields at once, so feeding the vessel's OWN touchdown speed
@@ -2534,9 +2536,10 @@ public sealed partial class SimulationModeController
                 direction * body.SurfaceRadiusAt(direction),
                 vessel.TouchdownSpeed, vessel.LandedBodyFixedOrientation);
             ReseatGround(vessel);
+            sunk[vessel] = vessel.LandedBodyFixedPosition.Length - radius;
             reseated++;
         }
-        return reseated;
+        return reseated + CarryAlong(body, sunk);
     }
 
     private void OnAtmosphereEntryEvent(Vessel vessel)
@@ -2698,9 +2701,11 @@ public sealed partial class SimulationModeController
         // ParentRelativeAttitude returns the co-rotating pose and the parent's
         // angular velocity while LANDED, and the frozen pose on rails.
         AttitudeState attitude = vessel.ParentRelativeAttitude(_clock.CurrentSeconds);
+        bool stood = vessel.Mode == VesselMode.Landed;
         vessel.EnterPhysics(state, attitude);
         vessel.SetModeAuthority(engineManaged);
         RescheduleTransition(vessel);   // cancels the rails transition event
+        if (stood) LetFall(vessel);
     }
 
     /// <summary>Physics → rails: recover elements from the integrated state
@@ -3061,9 +3066,13 @@ public sealed partial class SimulationModeController
                 "them first with SetThrusters([]).");
         }
 
+        Vec3d before = HullOrigin(vessel);
         vessel.SetMassPropertiesInternal(properties.MassKg, exhaustVelocity);
         vessel.SetRigidPropertiesInternal(properties.CenterOfMass, properties.InertiaAboutCom);
+        // Fuel that moves about inside does not move a hull that lies on something.
+        if (vessel.RestsOn.Count > 0) vessel.MoveLandedInternal(before + vessel.LandedBodyFixedOrientation.Rotate(vessel.CenterOfMass));
         ReseatGround(vessel);
+        LetFallIfMoved(vessel, before);
         if (vessel.Mode == VesselMode.Rails && vessel.GroundContactPoints.Count > 0) RescheduleTransition(vessel);
     }
 
@@ -3125,6 +3134,7 @@ public sealed partial class SimulationModeController
 
         vessel.SetAttitudeInternal(normalized, angularVelocityBody);
         ReseatGround(vessel);
+        if (vessel.Mode == VesselMode.Landed) LetFall(vessel);
     }
 
     /// <summary>
@@ -3189,6 +3199,7 @@ public sealed partial class SimulationModeController
         if (_debrisCrossingEvents.Remove(vessel, out SimEventHandle? pendingDebris))
             Scheduler.Cancel(pendingDebris);
         _vessels.Remove(vessel);
+        LetFall(vessel);
     }
 
     /// <summary>

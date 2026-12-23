@@ -72,7 +72,7 @@ public sealed partial class SceneRenderer
         var eye = _view.Camera.WorldPosition; double scale = Math.Max(1000, _host?.Altitude ?? 1e9); if ((eye - _lastEye).Length > scale * 3) _framesSinceCut = 0; _lastEye = eye;
         long now = Stopwatch.GetTimestamp(); double dt = Math.Clamp(Stopwatch.GetElapsedTime(_lastFrame, now).TotalSeconds, 1 / 120.0, 1 / 15.0); _lastFrame = now;
         _gl.BindBufferBase(BufferTargetARB.ShaderStorageBuffer, 3, _histogramBuffer); source.Color!.Bind(0); _histogram.Use(); _gl.DispatchCompute((uint)(source.Width + 15) / 16, (uint)(source.Height + 15) / 16, 1); _gl.MemoryBarrier(MemoryBarrierMask.ShaderStorageBarrierBit);
-        _exposure.BindImage(0, access: BufferAccessARB.ReadWrite); _expose.Set("uAdapt", _framesSinceCut++ < 12 ? 1f : (float)(1 - Math.Exp(-dt * 1.8))); _expose.Set("uRange", new Vector2(.03f, _view.ExposureCeiling)); _expose.Set("uPixels", source.Width * source.Height * 11f);
+        _exposure.BindImage(0, access: BufferAccessARB.ReadWrite); _expose.Set("uAdapt", _framesSinceCut++ < 12 ? 1f : (float)(1 - Math.Exp(-dt * 1.8))); _expose.Set("uRange", new Vector2(.03f, Math.Max(.03f, Math.Min(_view.ExposureCeiling, _starCeiling)))); _expose.Set("uPixels", source.Width * source.Height * 11f); _starCeiling = float.MaxValue;
         _expose.Use(); _gl.DispatchCompute(1, 1, 1); _gl.MemoryBarrier(MemoryBarrierMask.TextureFetchBarrierBit | MemoryBarrierMask.ShaderStorageBarrierBit | MemoryBarrierMask.ShaderImageAccessBarrierBit);
     }
 

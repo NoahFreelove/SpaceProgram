@@ -43,6 +43,12 @@ internal static partial class CaptureScenes
             yield return new("field-pad-" + name, s => Begun(s, body, StartWay.Pad, craft, f => FromSun(f, name == "near" ? 60 : 125, distance, name == "near" ? 16 : 9)), Fly, 20);
         yield return new("field-pad-hud", s => Begun(s, "Luna", StartWay.Pad, "ferry", f => { FromSun(f, 125, 40, 9); f.Hud.Visible = true; }, true), Fly, 20);
         yield return new("field-pad-night", s => { var design = Ferry(s); var flight = FlightSession.Begin(s.Content, StartPlan.Home(s.Content), s.Parts.Build(design), On(s, "Luna", StartWay.Pad) with { Hour = StartHour.Night }, design.Name).Session; var screen = new FlightScreen(s, flight); for (int i = 0; i < 5; i++) screen.FixedTick(); FromSun(screen, 60, 34, 14); return screen; }, Fly, 20);
+        // The pad of any world: SPACE_PAD=kitchen,Teatime, then how far to turn from the sun, the distance and the height of the camera.
+        yield return new("pad-any", s =>
+        {
+            var w = (Environment.GetEnvironmentVariable("SPACE_PAD") ?? "piccadilly,Haymarket,125,300,9").Split(','); double N(int i) => double.Parse(w[i], System.Globalization.CultureInfo.InvariantCulture); var design = PartCatalog.StockCrafts(s.Content).First(d => d.Id == "lunar-ferry");
+            var screen = new FlightScreen(s, FlightSession.Begin(s.Content, s.Content.Get<WorldDefinition>("systems", w[0]), s.Parts.Build(design), new(w[0], w[1], StartWay.Pad), design.Name).Session); for (int i = 0; i < 5; i++) screen.FixedTick(); FromSun(screen, N(2), N(3), N(4)); return screen;
+        }, Fly, 20);
         yield return new("begun-goliath", s => Begun(s, "Goliath", StartWay.Orbit, "sandpiper", f => { FromSun(f, 150, 26, 12); f.Hud.Visible = true; }, true), Fly, 20);
         yield return new("begun-descent", s => Begun(s, "Rust", StartWay.Descent, "ferry", f => { FromSun(f, 140, 30, 14); f.Hud.Visible = true; }, true), Fly, 20);
     }

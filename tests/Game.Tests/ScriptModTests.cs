@@ -31,11 +31,13 @@ public sealed class ScriptModTests : IDisposable
     [Fact]
     public void ThePlayerReadsBeforehandWhatItMayDo()
     {
-        Mod("story", ""); Mod("pilot", "", "\"Fly\"", "ByHand"); Mod("gauge", "", ""); Mod("all", "", "\"Fly\", \"Speak\", \"Career\", \"Events\""); Write("all", "scripts/more.json", """[ { "id": "a", "name": "a" }, { "id": "b", "name": "b" } ]"""); Write("plain", "pack.json", """{ "id": "plain", "name": "p", "version": "1" }""");
+        Mod("story", "wait(1)"); Mod("pilot", "wait(1)", "\"Fly\"", "ByHand"); Mod("gauge", "wait(1)", ""); Mod("all", "wait(1)", "\"Fly\", \"Speak\", \"Career\", \"Events\""); Write("all", "scripts/more.json", """[ { "id": "a", "name": "a" }, { "id": "b", "name": "b" } ]"""); Write("all", "scripts/a.lua", "print(1)"); Write("all", "scripts/b.lua", "print(1)"); Write("plain", "pack.json", """{ "id": "plain", "name": "p", "version": "1" }""");
         Assert.Equal("One that runs by itself in every flight. It can speak on the radio and change your career, and nothing else.", Words("story"));
         Assert.Equal("A program that you can start on your craft. It can fly your craft, and nothing else. A hand on the stick always wins.", Words("pilot"));
         Assert.Equal("One that runs by itself in every flight. It reads the instruments and does nothing else.", Words("gauge"));
-        Assert.Equal("One that runs by itself in every flight, and 2 programs for your craft. They can fly your craft, speak on the radio, change your career and set off events in the world, and nothing else. A hand on the stick always wins.", Words("all"));
+        Assert.Equal("One that runs by itself in every flight, and 2 programs for your craft. They can fly your craft, speak on the radio, change your career and set off events in the world, such as an asteroid strike, and nothing else. A hand on the stick always wins.", Words("all"));
+        Write("words", "pack.json", """{ "id": "words", "name": "w", "version": "1" }"""); Write("words", "scripts/words.json", """{ "$patch": true, "id": "pilot", "name": "Pilote", "starts": "EachFlight", "may": [ "Career" ] }""");
+        Assert.Equal("Changes to scripts that came with the game or with another mod. It has none of its own.", Words("words"));
         var found = FoundMods.In([_root]).Packs.ToDictionary(p => p.Manifest.Id); Assert.Equal([ModLabel.Scripts], found["story"].Labels); Assert.Empty(found["plain"].Labels);
         // Somebody who has said yes to one script has not said yes to another.
         string before = found["story"].Fingerprint; Write("story", "scripts/story.lua", "print('something else')"); Assert.NotEqual(before, found["story"].FingerprintNow());
@@ -52,7 +54,7 @@ public sealed class ScriptModTests : IDisposable
     [Fact]
     public void NobodyIsGivenRightsByAnotherMod()
     {
-        Mod("aaa", "career.note('x', 1)", ""); Write("bbb", "pack.json", """{ "id": "bbb", "name": "b", "version": "1" }"""); Write("bbb", "scripts/aaa.json", """{ "$merge": true, "id": "aaa", "may": [ "Career" ] }""");
+        Mod("aaa", "career.note('x', 1)", ""); Write("bbb", "pack.json", """{ "id": "bbb", "name": "b", "version": "1" }"""); Write("bbb", "scripts/aaa.json", """{ "$patch": true, "id": "aaa", "may": [ "Career" ] }""");
         var s = Orbit(Load()); Fly(s, 5); Assert.Equal(ScriptState.Failed, Of(s, "aaa").State);
     }
 
@@ -80,6 +82,50 @@ public sealed class ScriptModTests : IDisposable
     {
         Mod("count", Counting); var s = Orbit(Load()); Fly(s, 500); Assert.Equal(10, N(s)); string save = s.Save();
         Mod("count", Counting.Replace("+ 1", "+ 2")); s = FlightSession.Load(Load(), save); Fly(s, 500); Assert.Equal(30, N(s)); Assert.Contains("began again", Of(s, "count").Lines[0]);
+    }
+
+    /// <summary>A script that failed is started again by hand, perhaps after its mod was put right and several flights later. What it had put into storage is still there.</summary>
+    [Theory, InlineData(false, false), InlineData(true, false), InlineData(true, true)]
+    public void AFailedScriptBeginsAgainWithItsStorage(bool saved, bool corrected)
+    {
+        Mod("count", Counting.Replace("wait(1)", "if storage.n == 5 then error('no more') end wait(1)")); var content = Load(); var s = Orbit(content); Fly(s, 500); Assert.Equal(ScriptState.Failed, Of(s, "count").State);
+        if (corrected) { Mod("count", Counting); content = Load(); }
+        if (saved) s = FlightSession.Load(content, FlightSession.Load(content, s.Save()).Save()); Assert.Equal(ScriptState.Failed, Of(s, "count").State);
+        s.Computer.StartAgain(Of(s, "count")); Fly(s, 1); Assert.Equal(6, N(s)); s.Computer.Stop(Of(s, "count")); s.Computer.StartAgain(Of(s, "count")); Fly(s, 1); Assert.Equal(7, N(s));
+        s.Computer.Stop(Of(s, "count")); s.Computer.StartAgain(Of(s, "count"), fromNothing: true); Fly(s, 1); Assert.Equal(1, N(s));
+    }
+
+    /// <summary>A save from somebody else, with a program of theirs in the middle of something and a script of a mod that has stopped. The program goes on
+    /// from where it was, with everything it knew; the script begins at its top and has its storage. Neither gets what is the other's.</summary>
+    [Fact]
+    public void AStrangersProgramKeepsItsStateAndAScriptItsStorage()
+    {
+        Mod("count", Counting.Replace("wait(1)", "if storage.n == 5 then error('no more') end wait(1)")); var theirs = Orbit(Load()); theirs.Computer.Start(ScriptProgram.Own("watch.lua", _ => "storage.kept = 7 local seen = 0 while true do seen = seen + 1 total = seen wait(1) end")); Fly(theirs, 500);
+        var s = FlightSession.Load(Load(), theirs.Save()); RunningScript Own() => s.Computer.Scripts.Single(x => x.Program.IsOwn); long Total() => Own().Machine!.GetGlobal("total").AsWhole!.Value; long before = Total(); Assert.True(before > 5); Fly(s, 200); Assert.Equal(before, Total());
+        s = FlightSession.Load(Load(), s.Save()); Assert.True(Own().IsStranger); Assert.Equal(ScriptState.Aside, Own().State); Assert.Equal(before, Total()); Assert.Equal(ScriptState.Failed, Of(s, "count").State); Assert.True(Of(s, "count").HasStored);
+        s.Computer.StartAgain(Of(s, "count")); Assert.True(Own().IsStranger); s.Computer.GoOn(Own()); Assert.False(Own().IsStranger); Fly(s, 101); Assert.InRange(Total(), before + 2, before + 3); Assert.InRange(N(s), 7, 8);
+        Assert.Equal(7, Own().Machine!.Get(Own().Machine!.GetGlobal("storage"), "kept").AsWhole); string save = s.Save(); Assert.Equal(save, FlightSession.Load(s.Content, save).Save());
+        // Stopped, it is over like any other program of a player's own, and nothing of it is left for the next one of that name.
+        s.Computer.Stop(Own()); Assert.False(Own().HasStored); s.Computer.Start(ScriptProgram.Own("watch.lua", _ => "print(storage.kept)")); Fly(s, 5); Assert.Equal("nil", Own().Lines[^1]);
+    }
+
+    /// <summary>However it ends, with all its memory full or with a storage that somebody has written into the save, the flight goes on.</summary>
+    [Theory, InlineData("local t = {} while true do t[#t + 1] = ('x'):rep(1000) .. #t end"), InlineData("while true do storage[#storage + 1] = ('x'):rep(1000) .. #storage end"), InlineData("on('touchdown', print) storage.f = print storage.c = coroutine.create(print) local function deep() return 1 + deep() end deep()")]
+    public void NoEndIsTooBadToBeKept(string text)
+    {
+        Mod("count", "storage.n = (storage.n or 0) + 1 " + text); var content = Load(); var s = Orbit(content); Fly(s, 50 * 60); Assert.Equal(ScriptState.Failed, Of(s, "count").State); Assert.True(Of(s, "count").HasStored); string save = s.Save();
+        s = FlightSession.Load(content, save); Assert.Equal(save, s.Save()); s.Computer.StartAgain(Of(s, "count")); var again = Of(s, "count");
+        // One that has filled its storage to the brim would only fail again. It begins with nothing, and says so.
+        if (text.Contains("#storage")) Assert.Contains("cannot be read", again.Lines[^1]); else Assert.Equal(1, N(s)); Fly(s, 1);
+        var node = System.Text.Json.Nodes.JsonNode.Parse(save)!; node["computer"]!["scripts"]![0]!["storage"] = "AAECAwQFBgcICQoLDA0ODw=="; s = FlightSession.Load(content, node.ToJsonString()); s.Computer.StartAgain(Of(s, "count")); Assert.Contains("cannot be read", Of(s, "count").Lines[^1]); Fly(s, 1);
+    }
+
+    /// <summary>A mod is updated, the update cannot be read, and the next one can. Nothing is lost on the way.</summary>
+    [Fact]
+    public void AMistakeInAnUpdateCostsNoStorage()
+    {
+        Mod("count", Counting); var s = Orbit(Load()); Fly(s, 500); string save = s.Save(); Mod("count", "nonsense(" ); s = FlightSession.Load(Load(), save); save = s.Save();
+        Mod("count", Counting); s = FlightSession.Load(Load(), save); if (Of(s, "count").IsOver) s.Computer.StartAgain(Of(s, "count")); Fly(s, 1); Assert.Equal(11, N(s));
     }
 
     /// <summary>A flight without the mod keeps what the script was doing, for when it comes back.</summary>

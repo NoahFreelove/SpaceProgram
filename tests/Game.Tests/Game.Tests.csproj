@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="Scripts/*" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Saves/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Engine.Sim.Tests/Newton.cs" />

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Scripting;
 
@@ -33,7 +34,8 @@ internal interface IScriptCareer
     string? PilotOf(string craft);
     /// <summary>Writes a flag down under the name of the mod.</summary>
     bool Note(string mod, string name, string value);
-    /// <summary>Puts a line behind those that others have begun to say.</summary>
+    /// <summary>Seconds for which the people of the game still have something to say.</summary>
+    double SpeaksFor { get; }
     void Say(string who, string text);
 }
 
@@ -65,14 +67,27 @@ public sealed class RunningScript
     /// <summary>The pilot has taken the controls from it. A program then stands aside altogether; a script of a mod goes on without them.</summary>
     public bool IsOffControls { get; internal set; }
 
+    /// <summary>It came with a save, and its text is not known on this computer. It stands still until the player starts it.</summary>
+    public bool IsStranger { get; internal set; }
+
     /// <summary>What has been read of a program of the player's own. A save takes it along.</summary>
     internal Dictionary<string, string?> Texts { get; init; } = [];
     internal ScriptMachine? Machine { get; private set; }
     internal List<ScriptJob> Jobs { get; } = [];
     /// <summary>What it had set when the pilot took over.</summary>
     internal Grip? Had { get; set; }
-    /// <summary>Until this tick it has something to say already.</summary>
-    internal long SpeaksUntil { get; set; }
+    /// <summary>When the player last said that this one may go on, in the numbers of <see cref="PilotsWord"/>.</summary>
+    internal long Given { get; set; }
+    /// <summary>When the screen was last told that it flies.</summary>
+    internal long? ToldAt { get; set; }
+    /// <summary>Instructions that it has had in this step of the game.</summary>
+    internal long Used { get; set; }
+    /// <summary>How much it has said lately, in steps of the game: every line adds its share of a minute, and every step takes one away.</summary>
+    internal long Said { get; set; }
+    /// <summary>For one of a mod that is over: a machine with its <c>storage</c> and nothing else, for the next time it is started.</summary>
+    internal byte[]? Stored { get; set; }
+    /// <summary>It is over, and what it had put into <c>storage</c> is still there.</summary>
+    public bool HasStored => Machine is null && Stored is not null;
     /// <summary>For one whose mod is away: just as it was in the save.</summary>
     internal ScriptSave? Kept { get; init; }
 
@@ -90,14 +105,22 @@ public sealed class RunningScript
     /// <summary>Goes on with a machine from a save.</summary>
     internal void GoOnWith(ScriptMachine machine, IReadOnlyList<long> last) { Take(machine); for (int i = 0; i < machine.Tasks.Count; i++) Jobs.Add(new(machine.Tasks[i]) { Last = i < last.Count ? last[i] : 0 }); }
     private void Take(ScriptMachine machine) { Machine = machine; machine.Owner = this; machine.Printed = Print; Jobs.Clear(); }
-    /// <summary>The program itself is over and done with. What it said stays.</summary>
-    internal void End(ScriptState state) { State = state; Machine = null; Jobs.Clear(); IsOffControls = false; Had = null; }
-
-    internal void Print(string line)
+    /// <summary>The program itself is over and done with. What it said stays, and so does the storage of one that belongs to a mod.</summary>
+    internal void End(ScriptState state)
     {
-        foreach (string part in line.Split('\n')) _lines.Add(part.Length > LineLength ? part[..LineLength] + "..." : part); if (_lines.Count > MostLines) _lines.RemoveRange(0, _lines.Count - MostLines);
+        if (Craft is null && Machine is { } machine) { Stored = machine.Save(); if (FlightComputer.OnlyStorage(Stored) is { } less) Stored = less.Save(); }
+        State = state; Machine = null; Jobs.Clear(); IsOffControls = IsStranger = false; Had = null;
     }
-    internal void Remember(IEnumerable<string> lines) => _lines.AddRange(lines);
+
+    /// <summary>Writes on the screen of the craft: a few lines of ordinary letters, whatever the script sends.</summary>
+    internal void Print(string text)
+    {
+        foreach (string part in text.Split('\n').TakeLast(MostLines))
+        {
+            string line = part.Length > LineLength ? part[..(LineLength - 3)] + "..." : part; _lines.Add(string.Concat(line.Select(c => c == '\t' || FoundMods.IsPrintable(c) ? c : ' ')));
+        }
+        if (_lines.Count > MostLines) _lines.RemoveRange(0, _lines.Count - MostLines);
+    }
 
     // ---- what it waits for
 
@@ -116,8 +139,9 @@ public sealed class RunningScript
     {
         var machine = Machine!; ScriptValue Told()
         {
-            var t = machine.EmptyTable(); machine.Set(t, "name", machine.Text(e.Name)); machine.Set(t, "time", e.Time); machine.Set(t, "subject", machine.Text(e.Subject)); machine.Set(t, "text", machine.Text(e.Text));
-            machine.Set(t, "amount", e.Amount); if (e.Body is not null) machine.Set(t, "body", machine.Text(e.Body)); return t;
+            ScriptValue Text(string text, int most = 200) => machine.Text(GameInterface.Cut(text, most));
+            var t = machine.EmptyTable(); machine.Set(t, "name", Text(e.Name)); machine.Set(t, "time", e.Time); machine.Set(t, "subject", Text(e.Subject)); machine.Set(t, "text", Text(e.Text, 1000));
+            machine.Set(t, "amount", e.Amount); if (e.Body is not null) machine.Set(t, "body", Text(e.Body)); return t;
         }
         foreach (var job in Jobs) if (WaitsFor(job.Task, e.Name)) job.Task.Answer(Told());
         var list = Listeners(e.Name); int count = machine.Length(list);

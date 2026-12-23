@@ -358,6 +358,12 @@ public sealed class Vessel
     /// speed was survivable is a game rule (Phase 7 design record).</summary>
     public double TouchdownSpeed { get; private set; }
 
+    /// <summary>What a LANDED vessel lies on when that is not the ground: a
+    /// spent stage, another craft. Empty for one on the ground and in every
+    /// other mode. Set only by <see cref="SimulationModeController.SettleOn"/>,
+    /// which says what becomes of it.</summary>
+    public IReadOnlyList<Vessel> RestsOn { get; private set; } = [];
+
     /// <summary>Peak dynamic pressure q = ½·ρ·v², Pa, seen since this
     /// vessel last entered PHYSICS mode (Phase 8). Updated per RK4 substep
     /// while inside an atmosphere — independent of <see cref="DragArea"/>,
@@ -498,12 +504,14 @@ public sealed class Vessel
         PeakDynamicPressure = 0.0;
         PeakHeatFluxProxy = 0.0;
         Mode = VesselMode.Physics;
+        RestsOn = [];
     }
 
     internal void EnterRails(in OrbitalElements elements)
     {
         Orbit = elements;
         Mode = VesselMode.Rails;
+        RestsOn = [];
     }
 
     internal void EnterLanded(in Vec3d bodyFixedPosition, double touchdownSpeed)
@@ -516,7 +524,14 @@ public sealed class Vessel
         LandedBodyFixedOrientation = bodyFixedOrientation;
         TouchdownSpeed = touchdownSpeed;
         Mode = VesselMode.Landed;
+        RestsOn = [];
     }
+
+    /// <summary>Follows <see cref="EnterLanded(in Vec3d, double, in QuatD)"/>, which puts it on the ground.</summary>
+    internal void RestOnInternal(IEnumerable<Vessel> supports) => RestsOn = [.. supports];
+
+    /// <summary>Moves a landed vessel without asking the ground.</summary>
+    internal void MoveLandedInternal(in Vec3d bodyFixedPosition) => LandedBodyFixedPosition = bodyFixedPosition;
 
     internal void StepPhysics(in Vec3d position, in Vec3d velocity, double mass)
     {

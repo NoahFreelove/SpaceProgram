@@ -22,16 +22,16 @@ public sealed partial class FlightSession
         if (craft == Active) { Controls.Throttle = 0; RequestedWarp = 1; }
         Quiet(craft);
         var vessel = craft.Vessel; double time = Clock.CurrentSeconds; Vec3d up = vessel.ParentRelativeState(time).Position.Normalized();
-        craft.Afloat = vessel.Parent.SeaLevelAltitude is { } sea && vessel.Parent.SurfaceRadiusAt(e.BodyFixedDirection) <= vessel.Parent.Radius + sea;
-        craft.Clamped = false; craft.Settled = craft.Afloat; craft.SettleTicks = 0;
-        foreach (int i in craft.Loadout.ChuteParts) if (craft.Loadout.Status[i].Phase is PartPhase.Armed or PartPhase.Reefed or PartPhase.Deployed) { craft.Loadout.Status[i].Phase = PartPhase.Spent; craft.Loadout.Status[i].Opening = 0; }
+        craft.Afloat = IsOpenWater(vessel.Parent, e.BodyFixedDirection); if (!craft.Afloat && IsHeldByWater(vessel)) Controller.SetGroundContactPoints(vessel, craft.Loadout.ContactPoints(craft.GearDeployed));
+        craft.Clamped = false; craft.Settled = false; craft.SettleTicks = 0;
+        craft.Touch = null; Furl(craft);
 
         // The feet stop dead; whatever was moving above them carries on.
         Vec3d drift = vessel.PhysicsVelocity - Vec3d.Cross(vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero, vessel.PhysicsPosition); drift -= up * Vec3d.Dot(drift, up);
         double height = LowestPoint(vessel, up), gyration = Gyration(vessel);
         Vec3d spin = vessel.Orientation.Rotate(vessel.AngularVelocityBody); spin -= up * Vec3d.Dot(spin, up);
         Vec3d topple = (spin * gyration + Vec3d.Cross(up, drift) * height) / (gyration + height * height);
-        craft.Topple = craft.Afloat ? Vec3d.Zero : vessel.Parent.Rotation?.ToBodyFixed(topple, time) ?? topple;
+        craft.Topple = vessel.Parent.Rotation?.ToBodyFixed(topple, time) ?? topple;
 
         string where = e.TouchdownSpeed > HardLanding ? craft.Afloat ? "Hit the water" : "Hit the ground" : craft.Afloat ? "Splashdown" : "Touchdown";
         Raise(craft.Afloat ? FlightEventKind.Splashdown : FlightEventKind.Touchdown, craft.VesselName, $"{where} at {e.TouchdownSpeed:N1} m/s", e.TouchdownSpeed, vessel.Parent.Name);
@@ -53,11 +53,11 @@ public sealed partial class FlightSession
     {
         var vessel = craft.Vessel; var loadout = craft.Loadout; double time = Clock.CurrentSeconds;
         QuatD r = vessel.ParentRelativeAttitude(time).Orientation; Vec3d up = r.Conjugate().Rotate(vessel.ParentRelativeState(time).Position.Normalized());
-        loadout.ContactPoints(craft.GearDeployed, out int[] owners); var points = vessel.GroundContactPoints;
+        var points = loadout.ContactPoints(craft.GearDeployed, out int[] owners);
         // Parts buried in the stack have no contact points of their own, so start from their ends.
         var heights = new double[loadout.Parts.Count];
         foreach (var p in loadout.Parts) heights[p.Index] = Math.Min(Vec3d.Dot(p.Pose.Position, up), Vec3d.Dot(p.Pose.Position + p.Pose.Orientation.Rotate(Vec3d.UnitY) * PartDimensions.Height(p.Definition), up));
-        for (int i = 0; i < owners.Length && i < points.Count; i++) heights[owners[i]] = Math.Min(heights[owners[i]], Vec3d.Dot(points[i], up));
+        for (int i = 0; i < owners.Length && i < points.Length; i++) heights[owners[i]] = Math.Min(heights[owners[i]], Vec3d.Dot(points[i], up));
         Crush(craft, speed, heights, craft.Afloat ? WaterCushion : 1);
     }
 
@@ -85,7 +85,7 @@ public sealed partial class FlightSession
     private void Broken(FlightCraft craft, List<InstalledPart> broken, double speed, string how)
     {
         if (broken.Count == 0) return; var vessel = craft.Vessel; var loadout = craft.Loadout;
-        Controller.SetMassProperties(vessel, loadout.Mass()); Controller.SetGroundContactPoints(vessel, loadout.ContactPoints(craft.GearDeployed));
+        Controller.SetMassProperties(vessel, loadout.Mass()); Touch(craft); Stir(craft);
         foreach (var part in broken.Take(4)) Raise(FlightEventKind.PartFailed, craft.VesselName, $"{part.Definition.Name} {how}", speed, part.Id);
         if (loadout.CommandParts.Length > 0 && loadout.CommandParts.All(i => loadout.Status[i].Broken)) Destroy(craft, "Craft destroyed", speed);
         else if (craft.Condition == HullCondition.Intact) { craft.Condition = HullCondition.Damaged; Raise(FlightEventKind.Damaged, craft.VesselName, broken.Count == 1 ? $"{broken[0].Definition.Name} broken" : $"{broken.Count} parts broken", speed); }
@@ -99,7 +99,8 @@ public sealed partial class FlightSession
     private void Settle(FlightCraft craft, double dt)
     {
         var vessel = craft.Vessel; var points = vessel.GroundContactPoints;
-        if (craft.Clamped || craft.Afloat || points.Count == 0 || vessel.Inertia is null || ++craft.SettleTicks > SettleLimit) { craft.Settled = true; craft.Topple = Vec3d.Zero; return; }
+        if (craft.Clamped || points.Count == 0 || vessel.Inertia is null || ++craft.SettleTicks > SettleLimit && !craft.Afloat) { craft.Settled = true; craft.Topple = Vec3d.Zero; return; }
+        if (craft.Afloat) { Float(craft, dt); return; }
         double time = Clock.CurrentSeconds; var body = vessel.Parent; Vec3d position = vessel.ParentRelativeState(time).Position, up = position.Normalized();
         QuatD orientation = vessel.ParentRelativeAttitude(time).Orientation; double tolerance = .02 + .001 * craft.Loadout.HeightMeters;
         var (offsets, supports) = Contacts(vessel, position, orientation, time, tolerance);
@@ -174,8 +175,7 @@ public sealed partial class FlightSession
         var craft = Active;
         if (!craft.Loadout.HasLandingGear || !Operable) { Refuse(Operable ? "No landing gear aboard" : "The craft does not answer"); return; }
         craft.GearDeployed = Controls.Gear = !craft.GearDeployed;
-        craft.Settled = craft.Clamped || craft.Afloat; craft.SettleTicks = 0;
-        Controller.SetGroundContactPoints(craft.Vessel, craft.Loadout.ContactPoints(craft.GearDeployed));
+        craft.Settled = craft.Clamped; craft.SettleTicks = 0; Touch(craft); Stir(craft);
         Raise(craft.GearDeployed ? FlightEventKind.GearDeployed : FlightEventKind.GearRetracted, craft.VesselName, craft.GearDeployed ? "Gear down" : "Gear up");
     }
 }

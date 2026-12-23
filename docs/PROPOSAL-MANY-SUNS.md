@@ -67,8 +67,8 @@ A system says where it is: a galaxy and a place in it, in light years. Systems n
 | System | Idea |
 | --- | --- |
 | The Kitchen | Salt and Pepper, a close pair, with worlds that have two sunsets and two shadows. A red dwarf, Pilot Light, goes round both, 4e11 m out: the sun one can fly to, with a world that always turns it the same face and a cold one that is easy to stop at |
-| Piccadilly | Close to the middle of our galaxy, where it is never dark |
-| Land's End | Above the rim of another galaxy, the Catherine Wheel, which fills the night |
+| Piccadilly | One hot blue star 5,200 light years from the middle of our galaxy, where it is never quite dark. Haymarket is a wide dry pavement between red mesas, Regent a blue giant with a thin ring, its moon Busker keeps throwing sulphur about, and Last Train comes by on a long orbit with a gap in it five kilometres deep |
+| Land's End | A white star and a spent one above the rim of another galaxy, the Catherine Wheel, which fills the night. Mizzle is green under cloud from pole to pole, Longships has black rock and white water, its moon Lantern is all ice, and Doldrum is so flat and smooth that the galaxy lies in it upside down |
 
 A place must be somewhere the numbers allow: warmth by luminosity and distance, worlds of a pair outside its unstable zone, moons well
 inside the Hill sphere. Tests run the pairs through the n-body solver.

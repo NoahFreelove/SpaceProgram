@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Core;
 using Engine.Sim;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Core.Vehicles;
 using Game.Craft;
@@ -28,13 +30,17 @@ public static class GameInterface
     {
         internal readonly FlightSession Session = session; internal readonly FlightTelemetry T = session.Telemetry; internal readonly ManeuverReadout? Burn = session.Maneuver; internal ScriptMachine Machine = null!;
         internal CelestialBody Body => Session.Vessel.Parent; internal CraftLoadout Craft => Session.Active.Loadout;
-        internal ScriptValue Text(string text) => Machine.Text(text);
+        internal ScriptValue Text(string text) => Machine.Text(Cut(text, 200));
     }
+    /// <summary>Names of craft and worlds come out of files, and a script has no room for just any of them.</summary>
+    internal static string Cut(string text, int most) => text.Length > most ? text[..most] : text;
     private sealed record Reading(string Name, string Unit, string Meaning, Func<Moment, ScriptValue> Read);
 
     private const string M = "m", S = "s", Speed = "m/s", Kg = "kg", N = "N", Degrees = "degrees", Share = "0 to 1", YesNo = "true or false", Word = "text", None = "";
     private static ScriptValue Orbit(Moment m, Func<OrbitSummary, double> value) => m.T.Orbit is { } o ? value(o) : ScriptValue.Nil;
     private static ScriptValue Career(Moment m, Func<IScriptCareer, double> value) => m.Session.Computer.Career is { } c ? value(c) : ScriptValue.Nil;
+    private static double Over(Moment m, in Vec3d way) => Vec3d.Dot(m.T.SurfaceVelocity, way);
+    private static string Doing(StageCommand command) => command == StageCommand.DeployParachutes ? "parachutes" : command.ToString().ToLowerInvariant();
     private static double Part(double some, double all) => all > 0 ? some / all : 0;
 
     private static readonly (string Name, Reading[] Fields)[] Tables =
@@ -44,9 +50,11 @@ public static class GameInterface
             new("time", S, "since the start of the flight", m => m.Session.MissionSeconds),
             new("clock", S, "the clock of the whole world, for `ship.plan` and `ship.warp_to`", m => m.Session.Clock.CurrentSeconds),
             new("altitude", M, "above sea level", m => m.T.AltitudeDatum),
-            new("height", M, "from the lowest part of the craft down to the ground or the water", m => m.T.AltitudeTerrain),
+            new("height", M, "from the lowest part of the craft down to the ground or the water; 0 for one that swims", m => Math.Abs(m.T.AltitudeTerrain) < 1e-3 ? 0 : m.T.AltitudeTerrain),
             new("vertical_speed", Speed, "upwards; less than 0 on the way down", m => m.T.VerticalSpeed),
             new("horizontal_speed", Speed, "over the ground", m => m.T.HorizontalSpeed),
+            new("speed_east", Speed, "over the ground; less than 0 towards the west", m => Over(m, m.T.East)),
+            new("speed_north", Speed, "over the ground; less than 0 towards the south", m => Over(m, m.T.North)),
             new("surface_speed", Speed, "past the ground and the air, in all directions together", m => m.T.SurfaceSpeed),
             new("orbital_speed", Speed, "as orbits count it, without the turning of the world", m => m.T.OrbitalSpeed),
             new("pitch", Degrees, "of the nose above the horizon: 90 is straight up", m => m.T.PitchDegrees),
@@ -55,8 +63,8 @@ public static class GameInterface
             new("roll", Degrees, "about the long axis", m => m.T.RollDegrees),
             new("latitude", Degrees, "north of the equator", m => m.T.LatitudeDegrees),
             new("longitude", Degrees, "east", m => m.T.LongitudeDegrees),
-            new("situation", Word, "prelaunch, landed, splashed, flying, suborbital, orbiting or escaping", m => m.Text(m.T.Situation.ToString().ToLowerInvariant())),
-            new("landed", YesNo, "standing on the ground, or afloat", m => m.T.Mode == VesselMode.Landed),
+            new("situation", Word, "prelaunch, landed, splashed (in the water), flying, suborbital, orbiting or escaping", m => m.Text(m.T.Situation.ToString().ToLowerInvariant())),
+            new("landed", YesNo, "standing on the ground, lying on another craft or in the water. A craft that has just come down on water rolls about for some seconds", m => m.T.Mode == VesselMode.Landed),
             new("pressure", None, "of the air; 1 is Terra at sea level", m => m.T.PressureAtm),
             new("air_density", "kg/m3", "", m => m.T.AirDensity),
             new("dynamic_pressure", "Pa", "the push of the air", m => m.T.DynamicPressure),
@@ -90,6 +98,7 @@ public static class GameInterface
             new("stage_burn_time", S, "how long the burning stage lasts at full throttle", m => m.T.StageBurnSeconds),
             new("stages", None, "how often `ship.stage` can still be called", m => m.Craft.RemainingStages.Count),
             new("stage_spent", YesNo, "time for `ship.stage`: no engine is lit yet, or those that are have burned out, and there are more to come", m => m.Session.StageSpent || m.Craft.ActiveFuelKg <= 0 && m.T.MaxThrustNewtons <= 0 && m.Craft.RemainingStages.Any(s => s.ArmEngineGroupIds.Count > 0)),
+            new("next_stage", Word, "what `ship.stage` would do: ignition, separate, release, jettison or parachutes; none if there is no other", m => m.Text(Doing(StageAnalysis.CommandOf(StageAnalysis.NextSteps(m.Craft))))),
             new("fuel", Kg, "in all tanks", m => m.T.FuelKg),
             new("stage_fuel", Kg, "for the engines of the burning stage", m => m.T.StageFuelKg),
             new("monopropellant", Kg, "for the small thrusters", m => m.T.MonopropellantKg),
@@ -100,6 +109,9 @@ public static class GameInterface
             new("lights", YesNo, "they are on", m => m.Session.Controls.Lights && m.Craft.HasLights),
             new("seats", None, "for people", m => m.Craft.CrewCapacity),
             new("gear_down", YesNo, "", m => m.Session.Active.GearDeployed && m.Craft.HasLandingGear),
+            new("parachutes", None, "still packed", m => m.Session.Parachutes?.Packed ?? 0),
+            new("parachutes_open", None, "", m => m.Session.Parachutes?.Open ?? 0),
+            new("parachute_state", Word, "what would become of a packed one here: waiting in thin air, safe, risky or unsafe; none if there is none", m => m.Text(m.T.Chutes.ToString().ToLowerInvariant())),
             new("damaged", YesNo, "something has been lost already", m => m.T.Condition != HullCondition.Intact),
             new("has_control", YesNo, "somebody or something aboard obeys", m => m.T.HasControl),
             new("connected", YesNo, "an antenna reaches home", m => m.T.Connected),
@@ -111,6 +123,7 @@ public static class GameInterface
             new("mu", "m3/s2", "strength of its pull: a circle at the distance r from the middle takes the speed `math.sqrt(body.mu / r)`", m => m.Body.GravitationalParameter),
             new("gravity", "m/s2", "here", m => m.Body.GravitationalParameter / m.T.Position.LengthSquared),
             new("air_height", M, "where the air ends; 0 without any", m => m.Body.Atmosphere?.TopAltitude ?? 0),
+            new("air_density", "kg/m3", "at sea level; 0 without any", m => m.Body.Atmosphere?.SeaLevelDensity ?? 0),
             new("day", S, "once round itself; `math.huge` if it does not turn", m => m.Body.Rotation?.SiderealPeriodSeconds ?? double.PositiveInfinity),
         ]),
         ("target",
@@ -171,6 +184,8 @@ public static class GameInterface
     internal static ScriptHost Host { get; } = Build();
 
     /// <summary>Lua that every program finds there already.</summary>
+    /// <summary>Letters in a name, and in what somebody says at a time.</summary>
+    internal const int WhoLength = 60, LineLength = 400;
     internal const string PreludeName = "game.lua", Prelude = """
         function wait_until(condition, seconds)
           if type(condition) ~= "function" then
@@ -204,6 +219,12 @@ public static class GameInterface
             string? near = Events.FirstOrDefault(e => string.Equals(e, name.Replace("_", "").Replace(" ", ""), StringComparison.OrdinalIgnoreCase)); throw c.Fail(near is null ? $"there is no event called '{name}'" : $"there is no event called '{name}'; it is '{near}'");
         }
 
+        // What can be seen. Looking costs far more than counting does: the shape of the ground is worked out anew for every place.
+        _commands.Add(new("ground.look", "ground.look(east, north)", null, "Looks at the ground so many metres east and north of the place right below the craft. Gives its slope in degrees, as the landing panel shows it, how many metres higher it is there, and its latitude and longitude. "
+            + "Nil over water, and more than 5 km from the craft. Four looks fill a turn."));
+        host.Function("ground.look", 1000, c => { if (Script(c).Computer.Session.LookAt(c.Number(0), c.Number(1)) is { } seen) { c.Return(seen.SlopeDegrees); c.Return(seen.Rise); c.Return(seen.Latitude); c.Return(seen.Longitude); } else c.Return(ScriptValue.Nil); },
+            ScriptParameter.Number("east"), ScriptParameter.Number("north"));
+
         // The controls. Each of these gives true, or false and why the craft does not obey.
         void Ship(string name, string call, string meaning, Func<ScriptCall, FlightSession, string?> body, params ScriptParameter[] parameters)
         {
@@ -234,33 +255,33 @@ public static class GameInterface
         Ship("steer", "steer(pitch, yaw, roll)", "Moves the stick and leaves it there, from -1 to 1 each. `ship.steer(0, 0, 0)` lets go of it.", (c, s) => { s.Computer.Stick = new(Math.Clamp(c.Number(0), -1, 1), Math.Clamp(c.Number(2, 0), -1, 1), Math.Clamp(c.Number(1), -1, 1)); return null; },
             ScriptParameter.Number("pitch"), ScriptParameter.Number("yaw"), ScriptParameter.Number("roll").Optional());
         Ship("stage", "stage()", "Fires the next stage.", (_, s) => s.Asked(s.Stage));
-        Ship("gear", "gear(down)", "Landing legs out, or in.", (c, s) => s.Active.GearDeployed == c.Boolean(0) && s.Active.Loadout.HasLandingGear ? null : s.Asked(s.ToggleGear), Yes("down"));
+        Ship("gear", "gear(down)", "Landing legs out, or in. Once a second at most.", (c, s) => s.Active.GearDeployed == c.Boolean(0) && s.Active.Loadout.HasLandingGear ? null : s.Computer.Moves(panels: false) ?? s.Asked(s.ToggleGear), Yes("down"));
         Ship("lights", "lights(on)", "The lamps on the outside.", (c, s) => s.Controls.Lights == c.Boolean(0) ? null : s.Asked(s.ToggleLights), Yes("on"));
         Ship("thrusters", "thrusters(on)", "The small ones that turn and shift the craft.", (c, s) => s.Controls.Rcs == c.Boolean(0) ? null : s.Asked(s.ToggleThrusters), Yes("on"));
-        Ship("panels", "panels(open)", "Solar panels that fold.", (c, s) => s.Asked(() => s.SetPanels(c.Boolean(0))), Yes("open"));
+        Ship("panels", "panels(open)", "Solar panels that fold. Once a second at most.", (c, s) => s.Asked(() => s.SetPanels(c.Boolean(0))), Yes("open"));
         Ship("parachutes", "parachutes()", "Lets go of all that are packed.", (_, s) => s.Asked(() => s.DeployParachutes()));
         Ship("plan", "plan(clock, prograde, normal, up)", "Plans a burn for a moment of `flight.clock`: m/s along the way, across it and away from the world.", (c, s) => s.PlanBurn(c.Number(0), new(c.Number(1), c.Number(2, 0), c.Number(3, 0))),
             ScriptParameter.Number("clock"), ScriptParameter.Number("prograde", -1e6, 1e6), ScriptParameter.Number("normal", -1e6, 1e6).Optional(), ScriptParameter.Number("up", -1e6, 1e6).Optional());
         Ship("clear_plan", "clear_plan()", "Forgets all planned burns.", (_, s) => { s.Plan.Clear(); return null; });
-        Ship("warp_to", "warp_to(clock)", "Lets time run faster until then, and slows down in time.", (c, s) => s.Asked(() => s.WarpTo(c.Number(0))), ScriptParameter.Number("clock"));
+        Ship("warp_to", "warp_to(clock)", "Lets time run faster until then, and slows down in time.", (c, s) => s.Computer.Warp(Script(c), c.Number(0)), ScriptParameter.Number("clock"));
         _commands.Add(new("ship.let_go", "ship.let_go()", ScriptRight.Fly, "Gives the controls back to the pilot, with the throttle and the nose as they are."));
         host.Function("ship.let_go", 20, c => { Allowed(c, ScriptRight.Fly, "ship.let_go"); Script(c).Computer.LetGo(Script(c)); });
 
         // The story.
         void Story(string name, string call, ScriptRight right, string meaning, ScriptFunctionBody body, params ScriptParameter[] parameters)
         { _commands.Add(new(name, call, right, meaning)); host.Function(name, 60, c => { Allowed(c, right, name); body(c); }, parameters); }
-        Story("say", "say(who, text)", ScriptRight.Speak, "Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds it takes, or false if there is far too much to say already.", c =>
-        { if (Script(c).Computer.Say(Script(c), c.Text(0).Trim(), c.Text(1).Trim()) is { } seconds) c.Return(seconds); else c.Return(false); }, ScriptParameter.Text("who", 60), ScriptParameter.Text("text", 400));
+        Story("say", "say(who, text)", ScriptRight.Speak, "Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds until it has been said, or false if there is too much to say already.", c =>
+        { if (Script(c).Computer.Say(Script(c), FoundMods.Printable(c.Text(0), WhoLength), FoundMods.Printable(c.Text(1), LineLength)) is { } seconds) c.Return(seconds); else c.Return(false); }, ScriptParameter.Text("who", WhoLength), ScriptParameter.Text("text", LineLength));
         Story("career.note", "career.note(name, value)", ScriptRight.Career, "Writes something down in the career: true, false, a number or a text. The flag is called `your-mod.name`, and missions, conversations and texts can wait for it. Gives false outside of a career.", c =>
         {
-            string name = c.Text(0); if (name.Length == 0 || name.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_' or '.'))) throw c.Fail("a note is called by letters, digits, '-', '_' and '.'");
+            string name = c.Text(0); if (name.Length == 0 || name.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('-' or '_'))) throw c.Fail("a note is called by letters, digits, '-' and '_'");
             var value = c[1]; string? text = value.AsBoolean is { } yes ? yes ? "true" : "false" : value.AsWhole?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? value.AsNumber?.ToString("R", System.Globalization.CultureInfo.InvariantCulture) ?? value.AsText;
-            if (text is null || text.Length > 200) throw c.Fail("a note is true, false, a number or a short text");
+            if (text is null || text.Length > 200 || value.AsNumber is { } number && !double.IsFinite(number) || !text.All(FoundMods.IsPrintable)) throw c.Fail("a note is true, false, an ordinary number or a short text in one line");
             c.Return(Script(c).Computer.Career?.Note(Script(c).Program.Pack!, name, text) ?? false);
         }, ScriptParameter.Text("name", 60), ScriptParameter.Any("value"));
         _commands.Add(new("career.flag", "career.flag(name)", null, "Reads any flag of the career as a text, those of the game included. Nil if it is not there."));
         host.Function("career.flag", 30, c => { if (Script(c).Computer.Career?.Flag(c.Text(0)) is { } flag) c.Return(flag); else c.Return(ScriptValue.Nil); }, ScriptParameter.Text("name", 100));
-        Story("world.tell", "world.tell(flag)", ScriptRight.Events, "Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if none are installed in this world.", c => c.Return(Script(c).Computer.Session.Tell(c.Text(0))), ScriptParameter.Text("flag", 100));
+        Story("world.tell", "world.tell(flag)", ScriptRight.Events, "Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if nothing in this world waits for it.", c => c.Return(Script(c).Computer.Session.Tell(c.Text(0))), ScriptParameter.Text("flag", 100));
         return host;
     }
 

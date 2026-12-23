@@ -83,7 +83,7 @@ public sealed partial class SceneRenderer
             if (!star && body.Altitude / planet.Radius < closest) { closest = body.Altitude / planet.Radius; _host = body; }
         }
         // Slot 0 describes empty space for scenes without a nearby body.
-        var empty = new BodyBlock { Center = new(0, 0, 1e9f, 0), ToSun = _frame.Sun, Light = new(_frame.SunLight.AsVector3(), 0), Ambient = new(.0016f, .0019f, .0026f, 0), WorldToCloud = Matrix4x4.Identity, BodyToWorld = Matrix4x4.Identity, ToSun2 = _frame.Sun2, Light2 = new(_frame.SunLight2.AsVector3(), 0) };
+        var empty = new BodyBlock { Center = new(0, 0, 1e9f, 0), ToSun = _frame.Sun, Light = new(_frame.SunLight.AsVector3(), 0), Ambient = _skyNow.Starlight, WorldToCloud = Matrix4x4.Identity, BodyToWorld = Matrix4x4.Identity, ToSun2 = _frame.Sun2, Light2 = new(_frame.SunLight2.AsVector3(), 0) };
         Store(0, empty);
         foreach (var body in _bodies)
         {
@@ -108,7 +108,7 @@ public sealed partial class SceneRenderer
         var block = new BodyBlock
         {
             Center = new(CameraRelative.ToRenderPosition(planet.Position / 1000, eye / 1000), (float)km), ToSun = body.Sun.Block,
-            Light = new(body.Sun.Light, 0), ToSun2 = body.Sun2.Block, Light2 = new(body.Sun2.Light, 0), Ambient = new(.0016f, .0019f, .0026f, 0), BodyToWorld = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(planet.Orientation)), WorldToCloud = Matrix4x4.Identity,
+            Light = new(body.Sun.Light, 0), ToSun2 = body.Sun2.Block, Light2 = new(body.Sun2.Light, 0), Ambient = _skyNow.Starlight, BodyToWorld = Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(planet.Orientation)), WorldToCloud = Matrix4x4.Identity,
         };
         // Planet-relative kilometres lose too much if both ends are rounded first, so subtract in metres.
         var offset = CameraRelative.ToRenderDirection((planet.Position - eye) / 1000); block.Center = new(offset, (float)km); double reach = km;

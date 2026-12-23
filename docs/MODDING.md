@@ -871,7 +871,7 @@ How a body looks. The `id` is the body's name in lower case, with a hyphen for e
 | `kind` | `Rocky`, `GasGiant`, `Star`, `Ice`, `Lava`, `Asteroid` |
 | `lowColor`, `midColor`, `highColor`, `cliffColor` | Ground by height and steepness |
 | `poleColor`, `poleLatitude` | Ice beyond this latitude |
-| `ocean` | `shallowColor`, `deepColor`, `levelMeters`, `roughness`; `freezesBelow` (°C: where the `climate` is colder than this, the sea is ice) |
+| `ocean` | `shallowColor`, `deepColor`, `levelMeters`, `roughness`; `freezesBelow` (°C: where the `climate` is colder than this, the sea is ice, and bears a craft) |
 | `atmosphere` | `rayleigh` (scattering per metre for R, G, B), `mie`, `mieColor`, `mieAnisotropy`, `absorption`, `heightMeters`, `scaleHeightMeters`, `mieScaleHeightMeters`; `evenness` (0 to 1: share of the light in haze that goes to every side, for a dusty sky that is bright all round), `aureole` (a blue glow around the sun), `groundHaze`, `sunsetDepth` |
 | `climate` | What grows where: `equatorCelsius`, `poleCelsius`, `lapsePerKilometre`, `moistureScale` (m), `moistureBias`, `seed`, and the colours `forest`, `grass`, `steppe`, `desert`, `beach`, `tundra`. On a world that always shows its sun the same face, `equatorCelsius` is the spot under the sun and `poleCelsius` the middle of the night |
 | `clouds` | `coverage`, `altitudeMeters`, `color`, `windSpeed` |
@@ -981,10 +981,15 @@ from that: crowded near the middle, a band inside the disc, the whole wheel from
 in each other's sky, with their true colour and brightness. Without a `place` a system is where `sol` is and has the same sky. On the map, pull out
 beyond the last orbit to see it all from outside.
 
+The sky also lights the ground at night, more the brighter it is, and a world with a `gloss` above 0.5 mirrors it in its smooth plains. A `climate` grows nothing where it
+is hotter than about 50 °C or colder than freezing. The first look at a new sky takes a moment to paint; the last four are kept.
+
 ### `bodies`
 
 The planetarium page of a body. The `id` is its name in lower case, with a hyphen for every space: `name`, `kind`, `description`,
-`atmosphere`, `hazards` (a list), `remark`. Numbers are taken from the simulation.
+`atmosphere`, `hazards` (a list), `remark`, `startNote`. Numbers are taken from the simulation.
+The start screen of the sandbox shows the first sentence of the description, and after it the
+`startNote`: one sentence somebody ought to know before starting there.
 
 ```json
 // bodies/penny.json

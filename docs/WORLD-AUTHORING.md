@@ -24,7 +24,7 @@ are ignored. Unknown fields are errors, and `StarSystem.Validate` names every br
 | Section | What it makes |
 | --- | --- |
 | `warp` | Bends everything large, so coasts and ranges wander |
-| `continents` | Large-scale height through a curve of `[value, height]` pairs; values are mostly within 0.7 of zero |
+| `continents` | Large-scale height through a curve of `[value, height]` pairs; values are mostly within 0.7 of zero. `gain` (0.52, from 0.3 to 0.8) makes coasts rougher. On a world hardly larger than `scaleMeters` take 0.6, or coasts run straight for hundreds of kilometres |
 | `landforms` | Up to 64 placed features: `bias` (pushes coasts), `rise`, `basin`, `volcano`, `range` |
 | `mountains` | Eroded ranges along belts |
 | `canyons` | Constant-width canyons with benched walls |
@@ -32,7 +32,7 @@ are ignored. Unknown fields are errors, and `StarSystem.Validate` names every br
 | `craters` | Every size from `largestMeters` to `smallestMeters`; larger ones belong in `landforms` as basins |
 | `flood` | Lava plains up to a level, burying older craters |
 | `hills` | Detail from kilometres to metres; `plains` keeps some country flat enough to land on |
-| `dunes`, `cracks`, `polarCaps` | What they say |
+| `dunes`, `cracks`, `polarCaps` | What they say. Set `ragged` to 1 for new dune fields: it gives them a natural outline. Without it they are upright strips cut off straight at `minLatitude` and `maxLatitude`, which shows from orbit |
 | `plateaus` | Perfectly level sites for pads, applied last |
 
 Directions are body-fixed: `(cos lat cos lon, sin lat, -cos lat sin lon)`, longitude

@@ -22,6 +22,7 @@ out vec4 oColor;
 layout(binding = 14) uniform sampler2DArray uSlopeMap;
 layout(binding = 15) uniform sampler2DArray uCoverMap;   // moisture, warmth, wood, wildness
 layout(binding = 16) uniform sampler2DArray uRockMap;    // sand, plain, cracks, volcano
+layout(binding = 25) uniform sampler2DArray uShoreMap;  // height above the sea, by the scale of the tile
 layout(binding = 2) uniform sampler3D uGroundNoise;
 uniform vec3 uLow, uMid, uHigh, uCliff, uPole, uGlow, uShallow, uDeep;
 uniform vec4 uPlain, uSand, uCrack, uVolcano;                            // colours of landforms; w = present
@@ -40,6 +41,8 @@ uniform vec4 uPattern[PATTERNS];        // layer, metres after which it repeats,
 uniform vec4 uPatternPaint[PATTERNS];   // colour, how well it covers
 uniform vec4 uPatternExtra[PATTERNS];   // tone, echoes, glow, share of the ground left bare
 uniform float uGloss;
+uniform float uMirror;     // how much of the night sky polished ice gives back
+layout(binding = 1) uniform samplerCube uGalaxy;
 uniform int uPatchy;       // some pattern leaves ground bare
 uniform int uSheltered;   // terrain shadows are known for this body
 
@@ -51,7 +54,9 @@ const mat3 TURN[3] = mat3[3](
     mat3(0.8, -0.36, 0.48, 0.6, 0.48, -0.64, 0.0, 0.8, 0.6));
 
 struct Ground { vec3 normal; vec4 cover, rock; };
+// The middle of a pixel on the rim of a tile can lie outside it, where the sheet holds another tile.
 vec3 onSheet(int slot, vec2 at) {
+    at = clamp(at, 0.0, 1.0);
     float side = float(textureSize(uSlopeMap, 0).x / COLUMNS); vec2 corner = vec2(slot % COLUMNS, slot / COLUMNS % COLUMNS) * side;
     return vec3((corner + at * (side - 1.0) + 0.5) / (side * float(COLUMNS)), float(slot / (COLUMNS * COLUMNS)));
 }
@@ -64,6 +69,14 @@ Ground ground() {
     Draw draw = uDraws[vDraw]; Ground g = readGround(draw.slot.x, vMap); float own = draw.origin.w;
     if (own < 1.0) { Ground old = readGround(draw.slot.y, (vMap + vec2(draw.slot.zw)) * 0.5); g.normal = mix(old.normal, g.normal, own); g.cover = mix(old.cover, g.cover, own); g.rock = mix(old.rock, g.rock, own); }
     g.normal = normalize(g.normal); return g;
+}
+
+// Metres above the sea by the finer map, as far as it reaches; x = metres, y = the most it can tell.
+vec2 readShore(int slot, vec2 at) { float scale = uTiles[slot].east.w; return vec2(textureLod(uShoreMap, onSheet(slot, at), 0.0).x, 1.0) * scale; }
+float aboveSea(float meshed) {
+    Draw draw = uDraws[vDraw]; vec2 shore = readShore(draw.slot.x, vMap); float own = draw.origin.w;
+    if (own < 1.0) shore = mix(readShore(draw.slot.y, (vMap + vec2(draw.slot.zw)) * 0.5), shore, own);
+    return abs(shore.x) < shore.y * 0.98 || shore.x * meshed <= 0.0 ? shore.x : meshed;
 }
 
 vec4 broad(vec3 d, float scale) { return textureLod(uGroundNoise, d * scale + uSeedOffset, 0.0); }
@@ -192,6 +205,7 @@ void main() {
         height = (sum * 1.25 + 0.06) * range;
     }
     float level = uOcean.x > 0.0 ? uOcean.y : -range, above = height - level;
+    if (uOcean.x > 0.0 && uTerrain.w == 0.0) { above = aboveSea(above); height = level + above; }
     vec4 n1 = broad(d, 0.83), n2 = broad(d, 3.7), n3 = broad(d, 17.0);
     float latitude = asin(clamp(abs(d.y), 0.0, 1.0));
     Tile home = uTiles[uDraws[vDraw].slot.x]; Lie lie = lieOf(home.near.xyz, home.far.xyz, vLocal, d, dx, dy, radius * 1000.0, uGrain);
@@ -326,6 +340,10 @@ void main() {
         color += albedo * melt.shine * cavity;
 #endif
         if (uGloss > 0.0) color += uGloss * ambient * 0.05 * pow(1.0 - nv, 4.0);
+        if (uMirror > 0.0) {
+            vec3 smoothed = normalize(mix(up, normal, 0.22)), seen = reflect(-v, smoothed); float level = uPlain.w > 0.0 ? g.rock.y : 1.0;
+            color += uMirror * level * cavity * (0.06 + 1.1 * pow(1.0 - saturate(dot(smoothed, v)), 3.0)) * textureLod(uGalaxy, seen, 2.6).rgb * smoothstep(-0.02, 0.05, dot(seen, up));
+        }
         pointLights(vRelative, normal, v, albedo, vec3(0.03), 0.8, color);
     }
 #ifdef MOLTEN

@@ -20,7 +20,13 @@ internal sealed partial class FlightHud
     {
         if (World is not { } view) return;
         var canvas = Canvas.Background; bool free = services.PointerFree; var mouse = ImGui.GetIO().MousePos;
-        if (session.Landing is { SecondsToGround: < 150 } landing && t.Condition != HullCondition.Destroyed) DrawTouchdown(canvas, view, session, landing);
+        if (session.Landing is { SecondsToGround: < 150 } landing && t.Condition != HullCondition.Destroyed)
+        {
+            DrawTouchdown(canvas, view, session, landing.SiteDirection, landing.SiteRadius, SlopeColor(landing), $"{landing.SecondsToGround:0} s");
+            // Only when it matters: too steep below, and somewhere better within reach.
+            if (t.AirDensity <= 0 && services.Settings.GuideMarks && session.Flatter is { } flat)
+                DrawTouchdown(canvas, view, session, flat.Direction, flat.Radius, Theme.Good, $"level, {flat.AwayMeters:0} m off");
+        }
         bool taken = false;
         foreach (var craft in session.Crafts) if (craft != session.Active) taken |= DrawCraftMark(canvas, view, session, craft, free, mouse);
         if (target?.Body is { } body) DrawBodyMark(canvas, view, session, body);
@@ -29,24 +35,24 @@ internal sealed partial class FlightHud
 
     // ---- touchdown ------------------------------------------------------
 
-    /// <summary>A ring lying on the ground where the craft is heading, tinted by how level it is there.</summary>
-    private void DrawTouchdown(Canvas canvas, in MapProjection view, FlightSession session, LandingReadout landing)
+    /// <summary>A ring lying on the ground, tinted by how level it is there: where the craft is heading, and where it had better go.</summary>
+    private void DrawTouchdown(Canvas canvas, in MapProjection view, FlightSession session, Vec3d d, double height, Vector4 tint, string text)
     {
         var body = session.Vessel.Parent; double time = FlightView.TimeAt(session, Alpha); Vec3d centre = body.AbsolutePosition(time);
         Vec3d Ground(in Vec3d direction) => centre + (body.Rotation?.ToParentRelative(direction, time) ?? direction) * body.SurfaceRadiusAt(direction);
-        Vec3d site = Ground(landing.SiteDirection), up = (site - centre).Normalized(), sight = view.Eye - site; if (Vec3d.Dot(sight, up) <= 0) return;
-        double radius = Math.Max(session.Active.Loadout.RadiusMeters * 3, sight.Length * .02); Vec3d d = landing.SiteDirection;
+        Vec3d site = Ground(d), up = (site - centre).Normalized(), sight = view.Eye - site; if (Vec3d.Dot(sight, up) <= 0) return;
+        double radius = Math.Max(session.Active.Loadout.RadiusMeters * 3, sight.Length * .02);
         Vec3d east = Vec3d.Cross(Math.Abs(d.Y) < .99 ? Vec3d.UnitY : Vec3d.UnitX, d).Normalized(), north = Vec3d.Cross(d, east);
-        const int points = 32; Span<Vector2> ring = stackalloc Vector2[points]; var color = Theme.Color(SlopeColor(landing));
+        const int points = 32; Span<Vector2> ring = stackalloc Vector2[points]; var color = Theme.Color(tint);
         for (int i = 0; i < points; i++)
         {
-            double a = i * 2 * Math.PI / points; Vec3d edge = (d * landing.SiteRadius + (east * Math.Cos(a) + north * Math.Sin(a)) * radius).Normalized();
+            double a = i * 2 * Math.PI / points; Vec3d edge = (d * height + (east * Math.Cos(a) + north * Math.Sin(a)) * radius).Normalized();
             if (!view.TryProject(Ground(edge) + up * .2, out ring[i])) return;
         }
         if (!view.TryProject(site + up * .2, out var middle) || !view.OnScreen(middle, 40)) return;
         canvas.Path(ring, Theme.Color(new Vector4(0, 0, 0, .45f)), 4, true); canvas.Path(ring, color, 2, true); canvas.Disc(middle, 2.4f, color);
-        canvas.TextOver(Fonts.Small, middle + new Vector2(0, ring[0].Y > middle.Y ? 14 : -14), $"{landing.SecondsToGround:0} s",
-            Theme.Color(Theme.Text), new(.5f, .5f));
+        float under = middle.Y; foreach (var point in ring) under = Math.Max(under, point.Y);
+        canvas.TextOver(Fonts.Small, new(middle.X, under + 11), text, Theme.Color(Theme.Text), new(.5f, .5f));
     }
 
     // ---- other things out there -----------------------------------------

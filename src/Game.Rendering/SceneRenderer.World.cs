@@ -88,7 +88,7 @@ public sealed partial class SceneRenderer
             const int size = 1024; made.Weather = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, size, size, levels: 9); _weather.Set("uSeed", seed & 0xffff); _weather.Set("uDeck", look.Clouds.Coverage > 1 ? 1f : 0); _cloudNoise.Bind(13); made.Weather.BindImage(0);
             Dispatch(_weather, 16, size, size, 6, WeatherWork); _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); made.Weather.GenerateMipmaps();
         }
-        if (look.Rings is not null) made.RingProfile = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 2048, 1).Upload(BuildRingProfile((ulong)seed, 2048));
+        if (look.Rings is not null) { made.RingProfile = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 2048, 1, levels: 12).Upload(BuildRingProfile((ulong)seed, 2048)); made.RingProfile.GenerateMipmaps(); }
         return _resources[planet.Name] = made;
     }
 
@@ -125,6 +125,7 @@ public sealed partial class SceneRenderer
         Span<Vector4> pattern = stackalloc Vector4[PlanetAppearance.MostPatterns], paint = stackalloc Vector4[PlanetAppearance.MostPatterns], extra = stackalloc Vector4[PlanetAppearance.MostPatterns]; int patchy = 0, patterns = painted ? 0 : Math.Min(look.Ground.Length, PlanetAppearance.MostPatterns);
         for (int i = 0; i < patterns; i++) { var g = look.Ground[i]; pattern[i] = new(2 + (int)g.Pattern, g.Size * g.Across, g.Strength, (int)g.On); paint[i] = new(g.Color is null ? Vector3.Zero : Color(g.Color), g.Color is null ? 0 : g.Cover); extra[i] = new(g.Tone, g.Echoes, g.Glow, g.Bare); if (g.Bare > 0) patchy = 1; }
         p.Set("uPatternCount", patterns); p.Set("uPatchy", patchy); if (patterns > 0) { p.Set("uPattern", pattern); p.Set("uPatternPaint", paint); p.Set("uPatternExtra", extra); }
+        bool mirror = look.Gloss > .5f && !ReferenceEquals(_skyNow.Galaxy, _usualSky.Galaxy); if (mirror) _skyNow.Galaxy.Bind(1); p.Set("uMirror", mirror ? GalaxyGain * look.Gloss : 0);
         p.Set("uGloss", look.Gloss); p.Set("uWaveClock", (float)(_view.TimeSeconds * .055 % 1024));
     }
 
@@ -208,6 +209,6 @@ public sealed partial class SceneRenderer
         foreach (var r in _resources.Values) r.Dispose();
         _planetPlain?.Dispose(); foreach (var p in new[] { _planet, _planetLow, _giant, _air, _sky, _star, _sun, _cloud, _cloudFilter, _cloudBlend, _ring, _point, _weather }) p.Dispose();
         foreach (var t in new[] { _groundNoise, _craterNoise, _cloudNoise, _patterns, _blackTable, _blackCube }) t.Dispose();
-        Discard(_ownSky); Discard(_usualSky); _wheel?.Dispose();
+        _painting?.Steps.Dispose(); foreach (var sky in _ownSkies) Discard(sky); Discard(_usualSky); _wheel?.Dispose();
     }
 }

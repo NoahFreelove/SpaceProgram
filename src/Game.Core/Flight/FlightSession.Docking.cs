@@ -266,7 +266,7 @@ public sealed partial class FlightSession
     {
         var loadout = craft.Loadout; Controller.SetMassProperties(craft.Vessel, loadout.Mass(), loadout.NominalExhaustVelocity);
         craft.Vessel.DragArea = loadout.DragArea;
-        Controller.SetGroundContactPoints(craft.Vessel, loadout.ContactPoints(craft.GearDeployed));
+        Touch(craft);
         craft.HasControl = Controllable(loadout); craft.Vessel.Aerodynamics = null; if (craft.Vessel.Mode == VesselMode.Physics) Shape(craft, 0); PlanChanged();
     }
 

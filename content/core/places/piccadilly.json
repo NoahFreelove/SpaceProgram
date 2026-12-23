@@ -1,0 +1,24 @@
+[
+  { "id": "kerb", "name": "The Kerb", "body": "Haymarket", "latitude": -9.3, "longitude": -85.6, "radius": 9000, "kind": "site",
+    "description": "A launch pad where the pavement meets the hills. No parking, no waiting, no loading before ten." },
+  { "id": "pavement", "name": "The Pavement", "body": "Haymarket", "latitude": -9, "longitude": -66, "radius": 120000, "kind": "plain",
+    "description": "Pale flagstones, five paces across, as far as anybody has walked. Dried mud, say the geologists. Nobody asked them." },
+  { "id": "colonnade", "name": "The Colonnade", "body": "Haymarket", "latitude": 24, "longitude": -62, "radius": 70000, "kind": "range",
+    "description": "Stepped red cliffs in a row, all of one height, as if there had been planning permission." },
+  { "id": "box-office", "name": "The Box Office", "body": "Haymarket", "latitude": 38, "longitude": 75, "radius": 82000, "kind": "crater",
+    "description": "A round basin with raised seats on every side. Closed since the performance, which was brief." },
+  { "id": "dress-circle", "name": "Mount Circle", "body": "Haymarket", "latitude": -31, "longitude": 118, "radius": 95000, "kind": "peak",
+    "description": "An old, wide volcano. The view is excellent and the seats are hard." },
+
+  { "id": "encore", "name": "Encore", "body": "Busker", "latitude": 18, "longitude": 62, "radius": 66000, "kind": "peak",
+    "description": "The tallest volcano on Busker. It has never yet needed to be asked." },
+  { "id": "open-case", "name": "The Open Case", "body": "Busker", "latitude": -24, "longitude": -30, "radius": 80000, "kind": "peak",
+    "description": "A broad red volcano with something glittering at the bottom. Sulphur, mostly, and one coin." },
+  { "id": "pitch", "name": "The Pitch", "body": "Busker", "latitude": 2, "longitude": -2, "radius": 40000, "kind": "region",
+    "description": "The middle of the side that faces Regent, who hangs overhead and has never once clapped." },
+
+  { "id": "gap", "name": "The Gap", "body": "Last Train", "latitude": 0, "longitude": -68.4, "radius": 60000, "kind": "region",
+    "description": "Fifteen kilometres across and five deep, and it runs halfway round the world. You have been told." },
+  { "id": "buffers", "name": "The Buffers", "body": "Last Train", "latitude": -40, "longitude": 140, "radius": 42000, "kind": "crater",
+    "description": "Something arrived here without slowing down." }
+]

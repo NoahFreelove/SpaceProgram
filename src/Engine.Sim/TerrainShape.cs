@@ -68,7 +68,7 @@ public sealed record TerrainShape
         if (Warp is { } w) { Length(w.ScaleMeters, "warp.scaleMeters"); Require(double.IsFinite(w.AmountMeters) && w.AmountMeters >= 0 && w.AmountMeters <= w.ScaleMeters, "warp.amountMeters must be between 0 and warp.scaleMeters"); }
         if (Continents is { } c)
         {
-            Length(c.ScaleMeters, "continents.scaleMeters"); Require(c.Octaves is >= 1 and <= 16, $"continents.octaves {c.Octaves} must be in [1, 16]");
+            Length(c.ScaleMeters, "continents.scaleMeters"); Require(c.Octaves is >= 1 and <= 16, $"continents.octaves {c.Octaves} must be in [1, 16]"); Require(c.Gain is >= .3 and <= .8, $"continents.gain {c.Gain} must be in [0.3, 0.8]");
             var p = c.Profile;
             if (p is not { Length: >= 2 and <= 32 } || p.Any(k => k is not { Length: 2 } || !double.IsFinite(k[0]) || !double.IsFinite(k[1])))
                 problems.Add("continents.profile needs 2 to 32 [value, height] pairs");
@@ -98,7 +98,7 @@ public sealed record TerrainShape
         }
         if (Flood is { } l) { Height(l.LevelMeters, "flood.levelMeters"); Require(double.IsFinite(l.ShoreMeters) && l.ShoreMeters > 0, "flood.shoreMeters must be > 0"); }
         if (Hills is { } h) { Length(h.ScaleMeters, "hills.scaleMeters"); Fine(h.SmallestMeters, "hills.smallestMeters"); Height(h.HeightMeters, "hills.heightMeters"); Fraction(h.Plains, "hills.plains"); Require(h.Gain is >= .3 and <= .7, "hills.gain must be in [0.3, 0.7]"); Require(double.IsFinite(h.Erosion) && h.Erosion >= 0, "hills.erosion must be >= 0"); }
-        if (Dunes is { } d) { Length(d.SpacingMeters, "dunes.spacingMeters"); Length(d.RegionMeters, "dunes.regionMeters"); Height(d.HeightMeters, "dunes.heightMeters"); Fraction(d.Coverage, "dunes.coverage"); Require(d.MinLatitude is >= 0 and <= 90 && d.MaxLatitude is >= 0 and <= 90 && d.MaxLatitude > d.MinLatitude, "dunes latitudes must satisfy 0 <= min < max <= 90"); }
+        if (Dunes is { } d) { Length(d.SpacingMeters, "dunes.spacingMeters"); Length(d.RegionMeters, "dunes.regionMeters"); Height(d.HeightMeters, "dunes.heightMeters"); Fraction(d.Coverage, "dunes.coverage"); Fraction(d.Ragged, "dunes.ragged"); Require(d.MinLatitude is >= 0 and <= 90 && d.MaxLatitude is >= 0 and <= 90 && d.MaxLatitude > d.MinLatitude, "dunes latitudes must satisfy 0 <= min < max <= 90"); }
         if (Cracks is { } x) { Length(x.ScaleMeters, "cracks.scaleMeters"); Length(x.WidthMeters, "cracks.widthMeters"); Height(x.DepthMeters, "cracks.depthMeters"); Height(x.RidgeMeters, "cracks.ridgeMeters"); Fraction(x.Coverage, "cracks.coverage"); }
         if (PolarCaps is { } i2) { Require(i2.Latitude is > 0 and < 90, "polarCaps.latitude must be in (0, 90)"); Height(i2.ThicknessMeters, "polarCaps.thicknessMeters"); }
         foreach (var (f, i) in (Plateaus ?? []).Select((f, i) => (f, i)))
@@ -123,8 +123,9 @@ public sealed record WarpShape(double ScaleMeters, double AmountMeters);
 /// <param name="Profile">[value, height] pairs. Values have a standard deviation of about 0.36, so the
 /// share of the globe below a height is chosen by where the curve crosses it.</param>
 /// <param name="SeaLevelMeters">When set, relief fades out below this height: beaches, shelves and a smooth sea floor.</param>
+/// <param name="Gain">Amplitude ratio between octaves. More makes coasts rougher; a world hardly larger than its largest octave needs it, or its coasts run straight for long stretches.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ContinentShape(double ScaleMeters, int Octaves, double[][] Profile, double? SeaLevelMeters = null);
+public sealed record ContinentShape(double ScaleMeters, int Octaves, double[][] Profile, double? SeaLevelMeters = null, double Gain = .52);
 
 [JsonConverter(typeof(JsonStringEnumConverter<LandformKind>))]
 public enum LandformKind
@@ -179,8 +180,9 @@ public sealed record FloodShape(double LevelMeters, double ShoreMeters = 120, do
 public sealed record HillShape(double ScaleMeters, double HeightMeters, double SmallestMeters = 2, double Plains = .25, double Gain = .48, double Erosion = 12);
 
 /// <summary>Dune fields with crests running north-south, confined to a latitude band.</summary>
+/// <param name="Ragged">0 to 1. At 0 fields are upright strips cut off at the two latitudes; at 1 they have a natural outline.</param>
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record DuneShape(double SpacingMeters, double HeightMeters, double RegionMeters, double Coverage, double MinLatitude = 0, double MaxLatitude = 40);
+public sealed record DuneShape(double SpacingMeters, double HeightMeters, double RegionMeters, double Coverage, double MinLatitude = 0, double MaxLatitude = 40, double Ragged = 0);
 
 /// <summary>Networks of double-ridged fractures at four scales.</summary>
 /// <param name="Coverage">Share of the globe that is fractured.</param>

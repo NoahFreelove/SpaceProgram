@@ -1,0 +1,25 @@
+{
+  "id": "mizzle",
+  "lowColor": [0.07, 0.085, 0.04],
+  "midColor": [0.15, 0.15, 0.09],
+  "highColor": [0.2, 0.2, 0.18],
+  "cliffColor": [0.085, 0.085, 0.08],
+  "ocean": { "shallowColor": [0.045, 0.13, 0.115], "deepColor": [0.012, 0.034, 0.042], "levelMeters": 0, "roughness": 0.1 },
+  "atmosphere": {
+    "rayleigh": [5.0e-06, 1.05e-05, 1.9e-05],
+    "mie": 3.6e-05,
+    "mieColor": [0.93, 0.97, 1],
+    "heightMeters": 80000,
+    "scaleHeightMeters": 9000,
+    "mieScaleHeightMeters": 3200,
+    "mieAnisotropy": 0.68,
+    "groundHaze": 0.9
+  },
+  "clouds": { "coverage": 0.76, "altitudeMeters": 5200, "color": [0.84, 0.92, 0.94], "windSpeed": 11 },
+  "strata": 0.4,
+  "gloss": 0.17,
+  "climate": {
+    "equatorCelsius": 21, "poleCelsius": 6, "lapsePerKilometre": 6.5, "moistureScale": 220000, "moistureBias": 0.32, "seed": 41,
+    "forest": [0.012, 0.036, 0.018], "grass": [0.04, 0.1, 0.022], "steppe": [0.1, 0.125, 0.04], "desert": [0.2, 0.18, 0.12], "beach": [0.2, 0.185, 0.155], "tundra": [0.09, 0.1, 0.06]
+  }
+}
