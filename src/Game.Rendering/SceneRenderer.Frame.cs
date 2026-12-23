@@ -26,7 +26,7 @@ public sealed partial class SceneRenderer
     [StructLayout(LayoutKind.Sequential)]
     private struct BodyBlock
     {
-        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Moon, MoonLight, Belt, BeltAxis, BeltSide, Blast, BlastLook, ToSun2, Light2; internal OccluderArray Occluder2;
+        internal Vector4 Center, ToSun, Light, Rayleigh, MieScatter, MieExtinct, Absorb, Ambient; internal OccluderArray Occluder; internal Vector4 Clouds, CloudColor, Ring, RingColor, Ground; internal Matrix4x4 WorldToCloud, BodyToWorld; internal Vector4 Moon, MoonLight, Belt, BeltAxis, BeltSide, Blast, BlastLook, ToSun2, Light2; internal OccluderArray Occluder2; internal Vector4 Hot, HotSite;
     }
 
     /// <summary>A submitted body with everything the passes need to know about it this frame.</summary>
@@ -129,7 +129,7 @@ public sealed partial class SceneRenderer
         }
         block.RingColor.W = look.Atmosphere?.GroundHaze ?? 1;
         if (look.Rings is { } rings) { block.Ring = new((float)(rings.InnerRadius * km), (float)(rings.OuterRadius * km), rings.Opacity, 1); block.RingColor = new(Color(rings.Color), block.RingColor.W); }
-        DescribeRubble(planet.Name, ref block); DescribeBlast(planet, ref block); return block;
+        DescribeRubble(planet.Name, ref block); DescribeBlast(planet, ref block); DescribeMelt(planet, ref block); return block;
     }
 
     /// <summary>Bodies that can stand between a body and one of its suns. Suns that hide each other are dealt with in <see cref="LampsAt"/>.</summary>

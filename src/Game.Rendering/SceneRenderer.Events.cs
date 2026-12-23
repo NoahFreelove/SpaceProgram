@@ -51,7 +51,7 @@ public sealed partial class SceneRenderer
     private void FollowQuality()
     {
         if (_budgetFor == _quality) return;
-        if (_budgetFor is not null) { DisposeLens(); DisposeRubblePrograms(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); }
+        if (_budgetFor is not null) { DisposeLens(); DisposeRubblePrograms(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); DisposeCollisions(); }
         _budgetFor = _quality; _budget = EventBudget.For(_quality); _limits = _budget.Defines;
     }
 
@@ -95,14 +95,14 @@ public sealed partial class SceneRenderer
         return (x, y, Math.Clamp(left + across, x, width) - x, Math.Clamp(low + up, y, height) - y);
     }
 
-    private void ClearEvents() { FollowQuality(); _box = null; _glare = default; _darkMasses.Clear(); _depthCopied = false; _rockCount = _tinyCount = _fineCount = 0; ClearImpacts(); ClearTrails(); }
+    private void ClearEvents() { FollowQuality(); _box = null; _glare = default; _darkMasses.Clear(); _depthCopied = false; _rockCount = _tinyCount = _fineCount = 0; ClearImpacts(); ClearTrails(); ClearCollisions(); }
 
     /// <summary>Compiles what events need, so that the first one does not stutter. Safe to call every frame.</summary>
-    public void PrepareEvents() { FollowQuality(); CreateLens(); CreateRubble(); CreateRocks(); CreateImpacts(); CreateTrails(); }
+    public void PrepareEvents() { FollowQuality(); CreateLens(); CreateRubble(); CreateRocks(); CreateImpacts(); CreateTrails(); CreateCollisions(); }
 
     private void RenderEventsSolid() => RenderRocks();
     private void RenderEventsOnGround() => RenderGroundMarks();
-    private void RenderEventsInAir() { RenderFlashes(); RenderBursts(); RenderTrails(); }
+    private void RenderEventsInAir() { RenderFlashes(); RenderBursts(); RenderTrails(); RenderCurtains(); }
 
     /// <summary>Everything between the camera's own surroundings and the body about to be drawn; null once all bodies are done.</summary>
     private void RenderEventsBehind(BodyFrame? next) => RenderDarkMasses(next?.Distance ?? 0);
@@ -125,6 +125,6 @@ public sealed partial class SceneRenderer
         return _behind;
     }
 
-    private void DisposeEvents() { _behind?.Dispose(); foreach (var target in _reduced) target?.Dispose(); DisposeLens(); DisposePortrait(); DisposeRubble(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); }
+    private void DisposeEvents() { _behind?.Dispose(); foreach (var target in _reduced) target?.Dispose(); DisposeLens(); DisposePortrait(); DisposeRubble(); DisposeRocks(); DisposeImpacts(); DisposeTrails(); DisposeCollisions(); }
     private void FinishEvents() => RetireRubble();
 }

@@ -1,0 +1,137 @@
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+using Engine.Core;
+using Silk.NET.OpenGL;
+
+namespace Game.Rendering;
+
+/// <summary>A world whose ground melts, or has melted.</summary>
+/// <param name="Body">Name as submitted with <see cref="SceneRenderer.DrawPlanet"/>.</param>
+/// <param name="Site">Where another world touched it, unit vector in the axes the melt is painted in.</param>
+/// <param name="Front">Angle from there to which the ground has melted, radians. More than half a turn when it has gone round.</param>
+/// <param name="Kelvin">Temperature of what lies open to the sky.</param>
+/// <param name="Edge">Angle beyond which the ground stays what it was; half a turn or more if there is no such place.</param>
+/// <param name="Other">From the middle of this world to that of the other while both can be seen, world axes, metres.</param>
+/// <param name="OtherRadius">Its radius; 0 once it has gone under.</param>
+/// <param name="Heave">Metres by which the front lifts the ground.</param>
+/// <param name="Dent">Metres by which the ground is still pressed down where they met; less than 0 while it swings back.</param>
+/// <param name="DentAngle">How wide that is, radians.</param>
+/// <param name="Glow">0..1, how much light the ground sends into the air above it.</param>
+/// <param name="Flow">Clock of the currents in the melt.</param>
+/// <param name="Turn">From the axes of the ground that is drawn to those the melt is painted in. The old ground and the new one lie differently, and the melt goes over from one to the other.</param>
+public readonly record struct MoltenWorld(string Body, Vec3d Site, double Front, float Kelvin, double Edge, Vec3d Other, double OtherRadius, double Heave, double Dent, double DentAngle, float Glow, float Flow, float Seed, QuatD Turn);
+
+/// <summary>Rock on its way out of the wound, a sheet for every moment at which some was thrown.</summary>
+/// <param name="Body">The world it leaves and falls back to.</param>
+/// <param name="ToSite">Unit vector from its middle to where the two met first, world axes.</param>
+/// <param name="Onward">Unit vector along the ground there: the way the smaller one was going.</param>
+/// <param name="Seconds">Since they met.</param>
+/// <param name="Fastest">Speed of the fastest, in units of that of an orbit at the ground.</param>
+/// <param name="Pace">Seconds in one unit of time: the root of radius³/µ.</param>
+/// <param name="Ground">Brightness of the glowing ground below.</param>
+/// <param name="Forming">Seconds over which the wound opens.</param>
+public readonly record struct Curtain(string Body, Vec3d ToSite, Vec3d Onward, double Seconds, double Fastest, double Pace, float Kelvin, float Ground, double Forming, Vector3 Stuff, float Seed);
+/// <param name="Time">Seconds after they met.</param>
+/// <param name="Rim">Angle from the middle of the wound to its edge.</param>
+/// <param name="Slide">Angle by which the wound had moved on.</param>
+/// <param name="Share">How thick it is.</param>
+public readonly record struct CurtainSheet(double Time, double Rim, double Slide, float Share);
+
+// Two worlds that run into each other: ground that melts, and what flies up from between them.
+public sealed partial class SceneRenderer
+{
+    /// <summary>Most sheets one curtain has.</summary>
+    public const int MostSheets = 6;
+    private readonly List<MoltenWorld> _melts = [];
+    private readonly List<(Curtain Curtain, Vector4[] Sheets, int Count)> _curtains = [];
+    private readonly Dictionary<string, (PlanetSurface Surface, PlanetInstance Planet, long Frame)> _awaited = new(StringComparer.Ordinal);
+    private ShaderProgram? _planetMolten, _curtain, _sparks;
+
+    /// <summary>Melts the ground of a submitted world, for this frame.</summary>
+    public void DrawMolten(in MoltenWorld world) => _melts.Add(world);
+    /// <summary>Adds what flies up where two worlds meet.</summary>
+    public void DrawCurtain(in Curtain curtain, ReadOnlySpan<CurtainSheet> sheets)
+    {
+        var kept = new Vector4[MostSheets]; int count = Math.Min(MostSheets, sheets.Length); for (int i = 0; i < count; i++) { var s = sheets[i]; kept[i] = new((float)s.Time, (float)s.Rim, (float)s.Slide, s.Share); }
+        if (count > 0) _curtains.Add((curtain, kept, count));
+    }
+
+    private void ClearCollisions() { _melts.Clear(); _curtains.Clear(); }
+    private void CreateCollisions()
+    {
+        _planetMolten ??= _quality == RenderQuality.Low ? ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "MOLTEN", "LOW") : ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "MOLTEN");
+        _curtain ??= ShaderProgram.Graphics(_gl, "curtain.vert", "curtain.frag"); _sparks ??= ShaderProgram.Graphics(_gl, "sparks.vert", "ejecta.frag");
+    }
+    private void DisposeCollisions() { _planetMolten?.Dispose(); _curtain?.Dispose(); _sparks?.Dispose(); _planetMolten = _curtain = _sparks = null; }
+
+    private MoltenWorld? MeltOf(BodyFrame body)
+    {
+        if (body.Look.Kind == PlanetKind.GasGiant || !Has(LandscapeFeatures.GroundDetail)) return null;
+        foreach (var m in _melts) if (m.Body == body.Instance.Name) { CreateCollisions(); return m; }
+        return null;
+    }
+    private static void SetMelt(ShaderProgram p, in MoltenWorld m)
+    {
+        p.Set("uMeltSite", new Vector4(CameraRelative.ToRenderDirection(m.Site), (float)Math.Min(m.Front, 9))); p.Set("uMelt", new Vector4(m.Kelvin, (float)m.Edge, m.Seed, m.Flow));
+        p.Set("uMeltOther", new Vector4(CameraRelative.ToRenderDirection(m.Other / 1000), (float)(m.OtherRadius / 1000))); p.Set("uHeave", new Vector4((float)m.Heave, .045f, (float)m.Dent, (float)Math.Max(.01, m.DentAngle)));
+        p.Set("uMeltTurn", Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(m.Turn)));
+    }
+    /// <summary>Light that glowing ground sends into the air over it.</summary>
+    private void DescribeMelt(in PlanetInstance planet, ref BodyBlock block)
+    {
+        foreach (var m in _melts)
+        {
+            if (m.Body != planet.Name || m.Glow <= 0) continue;
+            block.Hot = new(new Vector3(1.0f, .30f, .07f) * m.Glow, (float)m.Edge); block.HotSite = new(CameraRelative.ToRenderDirection(planet.Orientation.Rotate(m.Turn.Conjugate().Rotate(m.Site))), (float)Math.Min(m.Front, 9));
+            // What clouds there were are gone behind the front.
+            if (block.Clouds.W != 0) { block.Blast = new(CameraRelative.ToRenderDirection(planet.Orientation.Rotate(m.Turn.Conjugate().Rotate(m.Site)) * (planet.Radius / 1000)), m.Front >= Math.PI ? 1e6f : (float)(2 * planet.Radius / 1000 * Math.Sin(m.Front / 2))); block.BlastLook = new(0, 1, 7 * m.Glow, Math.Min(block.Blast.W * 1.4f, 3000) + 260); }
+        }
+    }
+
+    // ---- ground that is about to change ------------------------------------
+
+    /// <summary>Gets the ground a world will have soon ready in the background, as seen from this frame's camera. Without that the
+    /// world would be missing until its first tiles are done. Call every frame until it is drawn.</summary>
+    public void Await(in PlanetInstance planet)
+    {
+        if (planet.Appearance.Atmosphere is not null) Prepare(planet.Appearance, planet.Radius); var shape = ShapeOf(planet); var surface = _awaited.TryGetValue(planet.Name, out var known) && known.Surface.Shape.Radius == planet.Radius ? known.Surface : null;
+        if (surface is null) { if (known.Surface is not null) Forget(known.Surface); surface = new(shape); } surface.Reshape(shape); _awaited[planet.Name] = (surface, planet, _terrainFrame);
+    }
+    private bool IsAwaited(PlanetSurface surface) { foreach (var a in _awaited.Values) if (ReferenceEquals(a.Surface, surface)) return true; return false; }
+    private IEnumerable<PlanetSurface> AllSurfaces() { foreach (var s in _surfaces.Values) yield return s; foreach (var a in _awaited.Values) yield return a.Surface; }
+    private PlanetSurface? Awaited(in PlanetInstance planet)
+    {
+        if (!_awaited.Remove(planet.Name, out var ready)) return null; if (ready.Surface.Shape.Radius == planet.Radius && ready.Surface.Ready) return ready.Surface; Forget(ready.Surface); return null;
+    }
+    private void SelectAwaited(Span<Vector4> planes, float step)
+    {
+        if (_awaited.Count == 0) return;
+        foreach (var (name, (surface, planet, frame)) in _awaited)
+        {
+            if (frame < _terrainFrame - 30) { Forget(surface); _awaited.Remove(name); continue; }
+            FrustumPlanes(planet.Orientation, planes); surface.Update(planet.Orientation.Conjugate().Rotate(_view.Camera.WorldPosition - planet.Position), planes, 1 / _frame.Quality.W, Settings.CellPixels * _crowding * 1.5, step, _terrainFrame, _orders);
+        }
+    }
+
+    // ---- the curtain -------------------------------------------------------
+
+    private void RenderCurtains()
+    {
+        if (_curtains.Count == 0) return; CreateCollisions(); _timers.Begin("curtain"); var (round, along, sparks) = _quality switch { RenderQuality.Low => (72, 20, 700), RenderQuality.Medium => (144, 36, 2500), _ => (240, 56, 9000) };
+        foreach (var (c, sheets, count) in _curtains)
+        {
+            if (BodyNamed(c.Body) is not { AsPoint: false } body) continue; BlendState(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha); _gl.Disable(EnableCap.CullFace); BindBody(body); _groundNoise.Bind(2);
+            foreach (var p in (ReadOnlySpan<ShaderProgram>)[_curtain!, _sparks!])
+            {
+                p.Set("uMiddle", new Vector4(CameraRelative.ToRenderDirection((body.Instance.Position - _view.Camera.WorldPosition) / 1000), (float)(body.Instance.Radius / 1000))); p.Set("uToSite", new Vector4(CameraRelative.ToRenderDirection(c.ToSite), (float)c.Seconds));
+                p.Set("uOnward", new Vector4(CameraRelative.ToRenderDirection(c.Onward), c.Seed)); p.Set("uThrown", new Vector4((float)c.Fastest, (float)c.Pace, c.Kelvin, c.Ground)); p.Set("uBatch", sheets); p.Set("uStuff", c.Stuff); p.Set("uForming", (float)c.Forming);
+            }
+            _gl.BindVertexArray(_emptyVao); _curtain!.Set("uGrid", new Vector2(round, along)); _curtain.Use();
+            // What was thrown first is farthest out, and seen from outside in front.
+            for (int i = count - 1; i >= 0; i--) { NextPiece(); _gl.DrawArraysInstancedBaseInstance(PrimitiveType.Triangles, 0, (uint)(round * along * 6), 1, (uint)i); _drawCalls++; }
+            _sparks!.Set("uBatches", count); _sparks.Use(); NextPiece(); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)sparks); _drawCalls++;
+        }
+        _timers.End(); ResetState();
+    }
+}
