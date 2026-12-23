@@ -93,6 +93,7 @@ internal static class Kit
     {
         Note(id, min, size); ImGui.SetCursorScreenPos(min); bool clicked = ImGui.InvisibleButton(id, size); hovered = ImGui.IsItemHovered();
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        var focus = Focus.Item(id, ImGui.GetItemID(), min, size, tip: tip); hovered |= focus.On; clicked |= focus.Pressed;
         glow = Hover(hovered || ImGui.IsItemFocused() && NavigationVisible); if (clicked) Sound?.Invoke(UiSound.Click);
         if (tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort)) Tooltip(tip);
         return clicked;
@@ -100,7 +101,7 @@ internal static class Kit
     private static bool NavigationVisible => (ImGui.GetIO().ConfigFlags & ImGuiConfigFlags.NavEnableKeyboard) != 0;
     /// <summary>Arrow keys and Enter move through buttons. Only for menus: in flight those keys fly.</summary>
     internal static void KeyboardNavigation(bool on)
-    { var io = ImGui.GetIO(); if (on) io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard; else if (NavigationVisible) { io.ConfigFlags &= ~ImGuiConfigFlags.NavEnableKeyboard; ImGui.SetWindowFocus(null); } }
+    { on &= !Focus.Shown; var io = ImGui.GetIO(); if (on) io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard; else if (NavigationVisible) { io.ConfigFlags &= ~ImGuiConfigFlags.NavEnableKeyboard; ImGui.SetWindowFocus(null); } }
 
     internal static bool Button(string label, Vector2 size = default, ButtonKind kind = ButtonKind.Normal, bool enabled = true, string? tip = null, Icon? icon = null)
     {
@@ -111,6 +112,7 @@ internal static class Kit
         Note(text, min, size); ImGui.BeginDisabled(!enabled); clicked = ImGui.InvisibleButton(label, size); ImGui.EndDisabled();
         bool hovered = enabled && ImGui.IsItemHovered(), held = hovered && ImGui.IsMouseDown(ImGuiMouseButton.Left); float glow = Hover(hovered || enabled && NavigationVisible && ImGui.IsItemFocused());
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        var focus = Focus.Item(text, ImGui.GetItemID(), min, size, enabled, kind == ButtonKind.Primary, tip: tip); clicked |= focus.Pressed; if (focus.On && enabled) glow = 1;
         if (clicked) Sound?.Invoke(kind == ButtonKind.Primary ? UiSound.Confirm : UiSound.Click);
         if (tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort | ImGuiHoveredFlags.AllowWhenDisabled)) Tooltip(tip);
         var canvas = Canvas.Window; var max = min + size; float opacity = enabled ? 1 : .4f;
@@ -138,6 +140,7 @@ internal static class Kit
     {
         var min = ImGui.GetCursorScreenPos(); Note(label, min, new(width, height)); ImGui.BeginDisabled(!enabled); bool clicked = ImGui.InvisibleButton(label, new(width, height)); ImGui.EndDisabled();
         bool hovered = enabled && ImGui.IsItemHovered(); float glow = Hover(hovered || enabled && NavigationVisible && ImGui.IsItemFocused());
+        var focus = Focus.Item(label, ImGui.GetItemID(), min, new(width, height), enabled); clicked |= focus.Pressed; if (focus.On) glow = 1;
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); if (clicked) Sound?.Invoke(UiSound.Click);
         var canvas = Canvas.Window; float opacity = enabled ? 1 : .35f, middle = min.Y + height / 2;
         if (glow > 0) { canvas.Fill(min, min + new Vector2(width, height), Theme.Color(new(.5f, .7f, .9f, .09f), glow), 4); canvas.Fill(min + new Vector2(0, height * .5f * (1 - glow)), min + new Vector2(3, height * (1 - .5f * (1 - glow))), Theme.Color(Theme.Accent, glow), 1.5f); }
@@ -161,6 +164,7 @@ internal static class Kit
         ImGui.InvisibleButton(id, new(track, height)); bool hovered = ImGui.IsItemHovered(), held = ImGui.IsItemActive(), changed = false; float before = value;
         if (held) value = min + (max - min) * Math.Clamp((ImGui.GetIO().MousePos.X - at.X - 7) / (track - 14), 0, 1);
         if (hovered && ImGui.GetIO().MouseWheel is var wheel and not 0) value += Math.Sign(wheel) * step;
+        Note(id, at, new(track, height)); uint item = ImGui.GetItemID(); hovered |= Focus.Item(id, item, at, new(width, height), slides: true).On; value += Focus.Slide(item) * step;
         value = Math.Clamp(MathF.Round(value / step) * step, min, max); changed = value != before;
         float glow = Hover(hovered || held), f = (value - min) / (max - min), y = at.Y + height / 2, x = at.X + 7 + (track - 14) * f; var canvas = Canvas.Window;
         canvas.Fill(new(at.X, y - 2), new(at.X + track, y + 2), Theme.Color(new Vector4(.16f, .22f, .3f, 1)), 2); canvas.Fill(new(at.X, y - 2), new(x, y + 2), Theme.Color(Theme.Accent), 2);
@@ -187,6 +191,8 @@ internal static class Kit
     /// <summary>A keyboard key cap; returns its width so hints can flow around it.</summary>
     internal static float KeyCap(Canvas canvas, Vector2 leftMiddle, string key)
     {
+        // What is on a pad brings its own shape.
+        if (key.AsSpan().ContainsAnyInRange(PadGlyphs.First, PadGlyphs.Last)) return canvas.Text(Fonts.Body, leftMiddle, key, Theme.Color(Theme.Text), new(0, .5f)) - leftMiddle.X;
         float width = Math.Max(22, Fonts.Small.Width(key) + 12); var min = leftMiddle - new Vector2(0, 11); var max = min + new Vector2(width, 22);
         canvas.Fill(min, max, Theme.Color(new Vector4(.02f, .03f, .05f, .9f)), 4); canvas.Gradient(min, max - new Vector2(0, 2), new(.22f, .29f, .38f, 1), new(.15f, .2f, .275f, 1), 4); canvas.Outline(min, max, Theme.Color(Theme.Line), 4);
         canvas.Text(Fonts.Small, (min + max) / 2 - new Vector2(0, 1), key, Theme.Color(Theme.Text), new(.5f, .5f)); return width;
@@ -235,7 +241,8 @@ internal static class Kit
 
     // ---- floating help --------------------------------------------------
 
-    internal static void Tooltip(string body, string? title = null) => Tooltip(ImGui.GetIO().MousePos + new Vector2(16, 18), body, title);
+    internal static void Tooltip(string body, string? title = null) =>
+        Tooltip(Focus.Where is { } on ? new(on.Min.X, on.Min.Y + on.Size.Y + 8) : ImGui.GetIO().MousePos + new Vector2(16, 18), body, title);
     internal static void Tooltip(Vector2 at, string body, string? title = null)
     {
         var canvas = Canvas.Foreground; var lines = Fonts.Small.Wrap(body, 260); float width = title is null ? 0 : Fonts.Strong.Width(title); foreach (string line in lines) width = Math.Max(width, Fonts.Small.Width(line));

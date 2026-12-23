@@ -57,7 +57,10 @@ internal sealed class UiHost : IDisposable
     internal bool ScriptedPress { get; set; }
     internal float ScriptedWheel { get; set; }
     /// <summary>Where the pointer is this instant, in design units. ImGui's own copy is a frame old while a scene is drawn.</summary>
-    internal Vector2 Pointer => ScriptedPointer ?? (_input.Mice.Count > 0 ? _input.Mice[0].Position * (Size.X / Math.Max(1, _view.Size.X)) : Vector2.Zero);
+    internal Vector2 Pointer => ScriptedPointer ?? (Focus.Shown ? PadPointer ?? new(-1e6f, -1e6f) : _input.Mice.Count > 0 ? _input.Mice[0].Position * (Size.X / Math.Max(1, _view.Size.X)) : Vector2.Zero);
+    /// <summary>A pointer pushed by a stick, where a screen has something that no list can offer. Null everywhere else.</summary>
+    internal Vector2? PadPointer { get; set; }
+    internal bool PadPress { get; set; }
 
     /// <summary>Uploads a picture for <see cref="Canvas.Image"/>. Colours are display-ready with straight alpha.</summary>
     internal unsafe nint CreateImage(int width, int height, ReadOnlySpan<byte> rgba)
@@ -127,12 +130,13 @@ internal sealed class UiHost : IDisposable
         var io = ImGui.GetIO();
         io.DisplaySize = Size; io.DisplayFramebufferScale = new(Scale); io.DeltaTime = Math.Max(1e-4f, (float)frameSeconds);
         if (ScriptedPointer is { } scripted) { io.AddMousePosEvent(scripted.X, scripted.Y); io.AddMouseButtonEvent(0, ScriptedPress); if (ScriptedWheel != 0) { io.AddMouseWheelEvent(0, ScriptedWheel); ScriptedWheel = 0; } }
+        else if (Focus.Shown) { if (PadPointer is { } at) io.AddMousePosEvent(at.X, at.Y); else io.AddMousePosEvent(-float.MaxValue, -float.MaxValue); io.AddMouseButtonEvent(0, PadPointer is not null && PadPress); }
         else if (_input.Mice.Count > 0)
         {
             var p = _input.Mice[0].Position * (Size.X / Math.Max(1, _view.Size.X)); io.AddMousePosEvent(p.X, p.Y);
         }
         if (_wheel != Vector2.Zero) { io.AddMouseWheelEvent(_wheel.X, _wheel.Y); _wheel = Vector2.Zero; }
-        ImGui.NewFrame(); Canvas.FrameStarted(Scale);
+        ImGui.NewFrame(); Canvas.FrameStarted(Scale); Focus.Begin(io.DeltaTime);
     }
 
     private unsafe void BuildFonts()
@@ -153,7 +157,7 @@ internal sealed class UiHost : IDisposable
 
     internal unsafe void Render()
     {
-        ImGui.Render(); ShowCursor();
+        Focus.End(ImGui.GetIO().DeltaTime); ImGui.Render(); ShowCursor();
         var data = ImGui.GetDrawData(); int width = _view.FramebufferSize.X, height = _view.FramebufferSize.Y;
         if (width <= 0 || height <= 0 || data.CmdListsCount == 0) return;
 

@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Platform;
+using Game.Client.Pads;
+using Game.Client.Ui;
 using Silk.NET.Input;
 
 namespace Game.Client;
@@ -73,7 +76,11 @@ internal sealed class KeyMap
     }
 
     internal Key this[GameAction action] => _keys[action];
-    internal string NameOf(GameAction action) => (Info(action).Ctrl ? "Ctrl+" : "") + NameOf(_keys[action]);
+    /// <summary>The pad, when the player has one. While it is in use every text names its buttons instead of keys.</summary>
+    internal PadInput? Pad { get; set; }
+    /// <summary>What to press, on whatever the player used last.</summary>
+    internal string NameOf(GameAction action) => Pad is { InUse: true } pad ? pad.Map.NameOf(action) : KeyName(action);
+    internal string KeyName(GameAction action) => (Info(action).Ctrl ? "Ctrl+" : "") + NameOf(_keys[action]);
     private static ActionInfo Info(GameAction action) => Actions.First(a => a.Action == action);
     /// <summary>What a key press means, or null. When two actions share a key the first in <see cref="Actions"/> wins.</summary>
     internal GameAction? ActionFor(Key key) { foreach (var a in Actions) if (!a.Hangar && _keys[a.Action] == key) return a.Action; return null; }
@@ -100,9 +107,19 @@ internal sealed class KeyMap
         >= Key.Number0 and <= Key.Number9 => ((int)(key - Key.Number0)).ToString(), >= Key.Keypad0 and <= Key.Keypad9 => "Num " + (int)(key - Key.Keypad0), _ => key.ToString(),
     };
 
-    /// <summary>Replaces <c>{ActionName}</c> in authored text with the bound key.</summary>
+    /// <summary>Things that are done with a pointer, and how they are done with a pad. Each reads as the start of a sentence, or in small letters as its middle.</summary>
+    internal static readonly IReadOnlyDictionary<string, (string Pointer, string Pad)> Gestures = new Dictionary<string, (string, string)>
+    {
+        ["Look"] = ("Drag with the right button", $"Push {PadGlyphs.View()}"), ["zoom"] = ("scroll", $"press {PadGlyphs.Pad(StickWay.Along)}"),
+        ["Click"] = ("Click", $"Point with {PadGlyphs.Main()} and press {PadGlyphs.Of(PadButton.South)} on"),
+        ["pull"] = ("pull", $"hold {PadGlyphs.Of(PadButton.South)} to pull"),
+    };
+
+    /// <summary>Replaces <c>{ActionName}</c> in authored text with the bound key, and <c>{Gesture}</c> with what to do.</summary>
     internal string Expand(string text)
     {
+        if (!text.Contains('{')) return text;
+        foreach (var (name, (pointer, pad)) in Gestures) text = text.Replace("{" + name + "}", Pad is { InUse: true } ? pad : pointer, StringComparison.Ordinal);
         foreach (var a in Actions) { string token = "{" + a.Action + "}"; if (text.Contains(token, StringComparison.Ordinal)) text = text.Replace(token, NameOf(a.Action), StringComparison.Ordinal); }
         return text;
     }

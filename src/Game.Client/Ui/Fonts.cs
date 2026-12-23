@@ -86,6 +86,7 @@ internal sealed class UiFont(string file, float size, bool full = true)
         }
         for (int c = 0; c < latin.Length; c++) latin[c] = Read((char)c);
         _latin = latin; _fallback = Read('?');
+        for (char c = PadGlyphs.First; c <= PadGlyphs.Last; c++) _others[c] = new(0, 0, 0, 0, 0, 0, 0, 0, PadGlyphs.Width(c) * size, false);
         if (full) for (int c = latin.Length; c < 0x2800; c++) if (font.FindGlyphNoFallback((char)c).NativePtr != null) _others[(char)c] = Read((char)c);
         Baseline = _latin['H'].Y1; CapHeight = _latin['H'].Y1 - _latin['H'].Y0;
     }
