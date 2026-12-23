@@ -43,6 +43,12 @@ internal static partial class CaptureScenes
         }, (screen, _) => ((FlightScreen)screen).FixedTick(), 12);
         yield return Both("suns-sunset", "Elevenses", -41.4, -20.777, 4, 7, -8, 22, 4);
         yield return Both("suns-shadows", "Crumb", 55, -20, 20, 16, 150, 17, 20, 2);
+        CaptureScene Chart(string name, string system, string focus, double distance, double pitch = .8, string? target = null) => new(name, s =>
+        {
+            var world = s.Content.Get<WorldDefinition>("systems", system); var screen = new FlightScreen(s, new FlightSession(s.Content, world, s.Parts.Build(Probe(s)), LaunchKind.Orbit)); screen.FixedTick(); var flight = screen.Session;
+            flight.Target = target; screen.ToggleMap(); screen.Map.FocusOn(flight, focus); screen.Map.Frame(flight); screen.Map.Camera.Pitch = pitch; screen.Map.Settle(distance); return screen;
+        }, null, 6);
+        yield return Chart("map-suns", "kitchen", "Pepper", 5.4e10); yield return Chart("map-pair", "kitchen", "Salt", 1.2e10, .5); yield return Chart("map-kitchen", "kitchen", "Pepper", 3.6e12, .9, "Pilot Light");
         // SPACE_SUNS = body, latitude, longitude, heights of both suns, turn, distance, pitch.
         yield return new("suns", s => { string body = (Environment.GetEnvironmentVariable("SPACE_SUNS") ?? "Crumb").Split(',')[0]; var n = Numbers("SPACE_SUNS", "Crumb,8,-20,26,20,150,17,20", 1); return Both("", body, n[0], n[1], n[2], n[3], n[4], n[5], n[6]).Create(s); }, (screen, _) => ((FlightScreen)screen).FixedTick(), 12);
     }
