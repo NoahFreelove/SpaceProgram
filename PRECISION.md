@@ -3919,7 +3919,7 @@ Light only, except for the ground recipes, which are data of the new worlds. Not
 - **Measured** with 320 craft dropped on others, up to 3 m off centre and up to 69° tilted, on Luna, Rust, Terra and Pebble: all came to rest, on average after 2 to 5 s (Pebble 25 to 30 s),
   the last one after 60 s. Of 160 capsules on a flat cabin 81 stayed on top; of 160 landers on a lander none did, they slide off its round shoulders.
 - **In water** (§93) each hull floats on its own waterline and knows nothing of the others, so two that surface in the same place would lie in each other: by up to 1.2 m, measured. One that
-  has not settled gives way at 1.5 m/s in the direction in which the axes of the two hulls are nearest, and does not settle before they are clear. If the axes cross, one goes one way and
+  has not settled gives way at 1.5 m/s in the direction in which the axes of the two hulls are nearest, and does not settle before they are clear or its 40 s are over. If the axes cross, one goes one way and
   the other the other. Resting on a hull that swims is as above, once that hull has settled. It does not sink deeper under the load. Of 76 capsules dropped on hulls and on their own stage in the sea, all settled, none overlapped, and saves came back the same.
 - **On new ground** under an old save (§93), craft on the ground are seated first and turned with it; what lies on them keeps its place on their hull, to the last bit of a rotation, and is let down with them. If that
   would make somebody fall over, or a craft lies across several hulls that moved differently, the old ground stays; spent stages simply fall.
