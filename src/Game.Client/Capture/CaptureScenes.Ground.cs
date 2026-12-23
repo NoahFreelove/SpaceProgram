@@ -112,7 +112,7 @@ internal static partial class CaptureScenes
         // Worlds of other suns, from where they are at their best: the bearing is that of the view, and height of the sun is what the hour is chosen by.
         CaptureScene Far(string name, string body, double latitude, double longitude, double sun, double bearing, double distance, double pitch) => new(name, s => At(s, false, body, latitude, longitude, sun, bearing, distance, pitch, true), Hold, 12);
         // The three sorts of country on a world that always turns the same face to its sun, and the edge of the ice.
-        yield return Far("teatime-ring", "Teatime", 37.628, -84.660, 3, -21, 24, 4); yield return Far("teatime-woods", "Teatime", -34, -84, 3, 102, 24, 3); yield return Far("teatime-noon", "Teatime", 2, 5, 85, 60, 22, 6); yield return Far("teatime-ice", "Teatime", 25, -93, 3, 100, 24, 4);
+        yield return Far("teatime-ring", "Teatime", 37.628, -84.660, 3, 70, 24, 4); yield return Far("teatime-woods", "Teatime", -34, -84, 3, 102, 24, 3); yield return Far("teatime-noon", "Teatime", 2, 5, 85, 60, 22, 6); yield return Far("teatime-ice", "Teatime", 25, -93, 3, 100, 24, 4);
         // The same at night, looking to where the middle of the galaxy stands so many degrees high, turned aside a little.
         // Piccadilly and Land's End, by day.
         yield return Far("haymarket", "Haymarket", -9.8, -85.3, 18, 250, 22, 5); yield return Far("busker", "Busker", 10, 72, 15, 270, 24, 3); yield return Far("last-train", "Last Train", 1, -69.5, 50, 318, 30, 6);
