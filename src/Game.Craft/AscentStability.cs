@@ -117,18 +117,11 @@ public sealed record AscentStability(AscentManner Manner, double HoldsDegrees, d
         double Available(in CraftAssembly.EngineSlot e)
         { double sum = 0; foreach (int t in craft.Pool(e.Pool)) if (!gone[craft.TankParts[t]]) sum += fuel[t]; return sum; }
         bool Runs(in CraftAssembly.EngineSlot e) => lit[e.Group] && !gone[e.Part] && Available(e) > 1e-6;
-        // A stage lasts until the engines the next one drops are empty, or until everything is when it drops none.
         bool Burning()
         {
-            var next = stage + 1 < stages.Count ? StagePlanner.Dropped(craft, stages[stage + 1], gone) : [];
-            bool any = false, waiting = false, drops = false;
-            foreach (var e in craft.EngineSlots)
-            {
-                bool falls = lit[e.Group] && !gone[e.Part] && next.Contains(e.Part); drops |= falls;
-                if (!Runs(e)) continue;
-                any = true; waiting |= falls;
-            }
-            return drops ? waiting : any;
+            var next = StagePlanner.Awaited(craft, stage + 1, lit, gone);
+            foreach (var e in craft.EngineSlots) if (Runs(e) && (next.Count == 0 || next.Contains(e.Part))) return true;
+            return false;
         }
         void Fire()
         {

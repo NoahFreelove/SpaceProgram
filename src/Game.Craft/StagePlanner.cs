@@ -48,7 +48,7 @@ public static class StagePlanner
             if (s + 1 >= stages.Count) for (int i = 0; i < parts; i++) if (!gone[i]) shed += craft.DefinitionAt(i).Cost;
             double pressure = s < nextStage ? Math.Min(1, ambientPressure) : 1, fuelBefore = Remaining(vacuumFuel);
             double start = Mass(vacuumFuel), seaStart = Mass(seaFuel);
-            var sea = Burn(seaFuel, pressure, next); var vacuum = Burn(vacuumFuel, 0, next);
+            var spent = Awaited(craft, s + 1, lit, gone); var sea = Burn(seaFuel, pressure, spent); var vacuum = Burn(vacuumFuel, 0, spent);
             cost = shed; double burned = fuelBefore - Remaining(vacuumFuel);
             if (s < nextStage && burned <= 0) continue;
             result.Add(new(s, start, Mass(vacuumFuel), burned, sea.Thrust, vacuum.Thrust, sea.Thrust / (seaStart * gravity), vacuum.Thrust / (start * gravity), sea.DeltaV, vacuum.DeltaV, vacuum.Seconds, cost));
@@ -58,11 +58,10 @@ public static class StagePlanner
         double Mass(double[] tanks) { double m = 0; for (int i = 0; i < parts; i++) if (!gone[i]) m += dry[i]; return m + Remaining(tanks); }
         double Remaining(double[] tanks) { double m = 0; for (int t = 0; t < tanks.Length; t++) if (!gone[craft.TankParts[t]]) m += tanks[t]; return m; }
 
-        // Runs until the engines the next stage would drop are dry, or everything is when it drops none.
+        // Runs until the engines about to be dropped are dry, or everything is when none are.
         (double DeltaV, double Thrust, double Seconds) Burn(double[] tanks, double pressure, HashSet<int> dropping)
         {
             double mass = Mass(tanks), deltaV = 0, seconds = 0, initial = -1; var engines = craft.EngineSlots;
-            bool dropsEngines = false; foreach (var e in engines) dropsEngines |= lit[e.Group] && !gone[e.Part] && dropping.Contains(e.Part);
             var flows = new double[tanks.Length];
             for (int guard = 0; guard < 256; guard++)
             {
@@ -76,7 +75,7 @@ public static class StagePlanner
                     foreach (int t in craft.Pool(e.Pool)) if (!gone[craft.TankParts[t]]) flows[t] += f / v * tanks[t] / available;
                 }
                 if (initial < 0) initial = thrust;
-                if (flow <= 0 || (dropsEngines && !waiting)) break;
+                if (flow <= 0 || (dropping.Count > 0 && !waiting)) break;
                 for (int t = 0; t < tanks.Length; t++) if (flows[t] > 0) step = Math.Min(step, tanks[t] / flows[t]);
                 double after = mass - flow * step; if (after <= 0) break;
                 deltaV += thrust / flow * Math.Log(mass / after); mass = after; seconds += step;
@@ -84,6 +83,20 @@ public static class StagePlanner
             }
             return (deltaV, Math.Max(0, initial), seconds);
         }
+    }
+
+    /// <summary>What leaves with the next burning engines to go; a stage lasts until those are dry, or until everything is when there are none.
+    /// A press on the way there that only opens something, a fairing say, is not worth waiting for.</summary>
+    /// <param name="stage">First stage not fired yet.</param>
+    internal static HashSet<int> Awaited(CraftAssembly craft, int stage, bool[] lit, bool[] gone)
+    {
+        for (var stages = craft.Blueprint.Stages; stage < stages.Count; stage++)
+        {
+            var leaving = Dropped(craft, stages[stage], gone);
+            foreach (var e in craft.EngineSlots) if (lit[e.Group] && !gone[e.Part] && leaving.Contains(e.Part)) return leaving;
+            if (stages[stage].ArmEngineGroupIds.Count > 0) break;
+        }
+        return [];
     }
 
     internal static HashSet<int> Dropped(CraftAssembly craft, StageDefinition stage, bool[] gone)
