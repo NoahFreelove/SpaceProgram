@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Engine.Core;
 using Engine.Sim;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Core.World;
 using Xunit;
@@ -92,6 +93,14 @@ public sealed class WorldsMeetTests(ITestOutputHelper output)
     {
         var (f, log) = Sit("moons-meet", "Rust", StartWay.Orbit, 900000); Wait(f, log); for (int i = 0; i < 50 * 60; i++) f.Tick(); Print(f, log); var c = f.Bodies.Collisions[0];
         Assert.Equal(("Dray", "Pebble"), (c.Larger, c.Smaller)); Assert.Contains("the pieces go round Rust", log.Single(e => e.Kind == FlightEventKind.WorldsCollided).Message); Assert.Equal(HullCondition.Intact, f.Telemetry.Condition);
+    }
+
+    /// <summary>Luna comes at dusk and Pebble in the late light, whatever hour the flight began at. Only who begins after the date has to take it as it comes.</summary>
+    [Theory] [InlineData("luna-falls", 75600)] [InlineData("pebble-falls", 27200)]
+    public void WhatIsComposedForOneEveningKeepsItsDate(string id, double date)
+    {
+        var set = ContentDatabase.LoadDefault().Get<WorldEventSet>("events", id); var home = StartPlan.Home(ContentDatabase.LoadDefault()).Build()["Terra"];
+        Assert.Equal((0, 0, date - 100, 3 * date), (set.StartFor(home, 0), set.StartFor(home, date * .5), set.StartFor(home, date - 100), set.StartFor(home, 3 * date)));
     }
 
     /// <summary>The moons stand elsewhere at every start. What the start screen promises has to come true from all of them.</summary>

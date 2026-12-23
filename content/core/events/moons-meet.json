@@ -2,7 +2,6 @@
   "id": "moons-meet",
   "name": "Two Small Moons",
   "world": "sol",
-  "onTheCalendar": true,
   "description": "Pebble and Dray, the moons of Rust, run into each other three hours after the start. One of them is gone then, and the other glows.",
   "events": [
     {

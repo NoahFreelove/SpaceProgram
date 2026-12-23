@@ -27,7 +27,7 @@ public sealed class CampaignCollisionTests
     public void WhenLunaComesDownOnTerraTheCareerSaysThatThereIsNowhereLeftToLaunchFrom()
     {
         var c = Career("luna-falls"); c.EndFlight(Fly(c, "On The Pad", LaunchKind.Pad)); c.EndFlight(Fly(c, "Up There", LaunchKind.Orbit)); var heard = new List<string>(); c.Noticed += n => heard.Add(n.Text);
-        Assert.Null(c.GroundLost()); c.AdvanceTime(2 * Day); Assert.Contains(heard, t => t.StartsWith("Luna has come down on Terra")); Assert.Single(heard, t => t.Contains("Nothing can be launched from there"));
+        Assert.Null(c.GroundLost()); c.AdvanceTime(5 * Day); Assert.Contains(heard, t => t.StartsWith("Luna has come down on Terra")); Assert.Single(heard, t => t.Contains("Nothing can be launched from there"));
         Assert.Equal("true", c.State.Flag("lost.Luna")); Assert.Equal("true", c.State.Flag("remade.Terra")); Assert.Contains(c.PlanFlight(Order(c, "Next")).Problems, p => p.Contains("has melted"));
         c.AdvanceTime(Day); Assert.Single(heard, t => t.Contains("Nothing can be launched from there")); var again = Campaign.Load(Content, c.Save(), out _); Assert.NotNull(again.GroundLost());
     }
@@ -43,7 +43,7 @@ public sealed class CampaignCollisionTests
     [Fact]
     public void AMoonThatComesDownOnRustTakesNothingFromTheCareerButItself()
     {
-        var c = Career("pebble-falls"); c.EndFlight(Fly(c, "Up There", LaunchKind.Orbit)); var heard = new List<string>(); c.Noticed += n => heard.Add(n.Text); c.AdvanceTime(Day);
+        var c = Career("pebble-falls"); c.EndFlight(Fly(c, "Up There", LaunchKind.Orbit)); var heard = new List<string>(); c.Noticed += n => heard.Add(n.Text); c.AdvanceTime(2 * Day);
         Assert.Contains(heard, t => t.Contains("leaves a basin")); Assert.Equal("true", c.State.Flag("lost.Pebble")); Assert.Null(c.GroundLost()); Assert.True(c.PlanFlight(Order(c, "Next")).CanLaunch); Assert.Contains("Up There", c.State.Vessels.Keys);
         var s = Fly(c, "Next", LaunchKind.Pad); Assert.DoesNotContain(s.System.Bodies, b => b.Name == "Pebble"); Assert.Single(s.System["Rust"].Craters);
     }
