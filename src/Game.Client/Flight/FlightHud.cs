@@ -61,8 +61,9 @@ internal sealed partial class FlightHud(GameServices services)
     { if (_calendar is null || _calendarOf != session) { _calendar = Calendar.For(session.System, session.World); _calendarOf = session; } return _calendar; }
     internal string KeyOf(GameAction action) => services.Keys.NameOf(action);
 
-    /// <summary>Drops whatever belonged to another flight: a different session means a revert or a loaded save.</summary>
-    private void Meet(FlightSession session)
+    /// <summary>Drops whatever belonged to another flight: a different session means a revert or a loaded save.
+    /// Has to happen before anything is said about the new one, or it would be dropped as well.</summary>
+    internal void Meet(FlightSession session)
     {
         if (_drawn == session) return;
         if (_drawn is not null) { _toasts.Clear(); _comms.Clear(); _speaking = null; _spoken = 0; ClosePart(); }
@@ -135,7 +136,7 @@ internal sealed partial class FlightHud(GameServices services)
         float x = min.X + 86, end = canvas.Text(Fonts.Strong, new(x, min.Y + 15), m.Speaker, Theme.Color(Theme.Accent, opacity));
         if (m.Role.Length > 0) canvas.Text(Fonts.Small, new(end + 8, min.Y + 15 + Fonts.Strong.CapHeight), m.Role, Theme.Color(Theme.Dim, opacity), new(0, 1));
         for (int i = 0; i < lines.Count; i++) canvas.Text(Fonts.Body, new(x, min.Y + 36 + i * 19), lines[i], Theme.Color(Theme.Text, opacity));
-        if (Kit.Hit("skip", min, new(width, height), out _, out _, "Click to dismiss")) _spoken = Math.Max(_spoken, Duration(m) - .4);
+        if (Kit.Hit("skip", min, new(width, height), out _, out _, "Click to dismiss")) { _spoken = Math.Max(_spoken, Duration(m) - .4); services.Audio.StopComms(); }
         Kit.EndPanel();
     }
     internal static string Initials(string name)

@@ -334,7 +334,7 @@ internal sealed class FlightScreen : IScreen
     /// <summary>Carries on with another session: the old one is let go of completely, along with its sounds and effects.</summary>
     internal void Resume(FlightSession session)
     {
-        Session.EventRaised -= OnEvent; Session = session; session.EventRaised += OnEvent;
+        Session.EventRaised -= OnEvent; Session = session; session.EventRaised += OnEvent; Hud.Meet(session);
         _services.Audio.StopFlight(); _view.Tick(session); Watch.Stop(); _ended = 0; _summarised = false; _records.Clear();
     }
 

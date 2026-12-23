@@ -1,0 +1,91 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Numerics;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Game.Client;
+using Game.Client.Audio;
+using Game.Client.Screens;
+using Game.Client.Ui;
+using Game.Core.Content;
+using Game.Craft;
+using Game.Core.Vehicles;
+using ImGuiNET;
+using Silk.NET.Input;
+
+namespace Game.Tests;
+
+/// <summary>Runs real screens without a window: draws them, presses their controls and reads what they say.
+/// Nothing is rendered, so a screen's own <see cref="IScreen.Render"/> must not be called.</summary>
+internal sealed class ScreenProbe : IDisposable
+{
+    private readonly nint _context = UiHost.CreateContext(); private readonly List<GCHandle> _pinned = []; private readonly float _scale;
+    private Vector2? _press;
+    internal GameServices Services { get; }
+    internal GameApp App { get; }
+    /// <summary>Everything written on the screen in the last frame, in the order it was drawn.</summary>
+    internal IReadOnlyList<string> Said { get; private set; } = [];
+    internal IReadOnlyList<string> Toasts => Kit.Laid!.Where(l => l.Name.StartsWith("toast: ", StringComparison.Ordinal)).Select(l => l.Name[7..]).ToArray();
+
+    internal ScreenProbe(ContentDatabase? content = null, GameSettings? settings = null, GameAudio? audio = null, bool capture = false, int width = 1600, int height = 900)
+    {
+        content ??= TestWorld.Content; settings ??= new(); App = new(null!, content, settings, null);
+        Services = new()
+        {
+            App = App, Content = content, Settings = settings, Parts = new PartCatalog(content), Renderer = null!, Ui = null!, Keys = new(settings), Audio = audio ?? new(content, settings, silent: true),
+            Input = new Nothing(), IsCapture = capture,
+        };
+        ImGui.SetCurrentContext(_context); var window = new Vector2(width, height); _scale = UiHost.FittedScale(window, 1); var io = ImGui.GetIO();
+        Fonts.Load(content); io.Fonts.Clear(); Fonts.AddTo(io.Fonts, _scale, _pinned); io.Fonts.Build(); io.Fonts.GetTexDataAsRGBA32(out nint _, out _, out _); io.Fonts.SetTexID(1); Fonts.Measure(_scale);
+        io.DisplaySize = window / _scale; io.DeltaTime = 1 / 60f; Theme.Apply(); Kit.Seen = []; Kit.Laid = [];
+    }
+    public void Dispose()
+    {
+        Kit.Seen = null; Kit.Laid = null; Canvas.Said = null; Services.Audio.Dispose(); ImGui.DestroyContext(_context); foreach (var pin in _pinned) pin.Free();
+    }
+
+    internal void Frame(Action draw)
+    {
+        var io = ImGui.GetIO(); if (_press is { } at) { io.AddMousePosEvent(at.X, at.Y); }
+        Kit.Laid = []; Kit.Seen = []; var said = new List<string>(); Canvas.Said = said; ImGui.NewFrame(); Canvas.FrameStarted(_scale); draw(); ImGui.EndFrame(); Said = said;
+    }
+    internal void Frame(IScreen screen, int times = 1) { for (int i = 0; i < times; i++) Frame(() => screen.DrawUi(1.0 / 60)); }
+
+    /// <summary>Clicks a control by its label, as somebody with a mouse would. False when it is not there or does not answer.</summary>
+    internal bool Click(IScreen screen, string label)
+    {
+        Frame(screen); if (!Kit.Seen!.TryGetValue(label, out var control)) return false;
+        var io = ImGui.GetIO(); _press = control.Min + control.Size / 2; Frame(screen, 2); io.AddMouseButtonEvent(0, true); Frame(screen); io.AddMouseButtonEvent(0, false); Frame(screen); _press = null;
+        io.AddMousePosEvent(-1, -1); return true;
+    }
+
+    /// <summary>The screen the game has been told to show next, taken from it.</summary>
+    internal IScreen? Next()
+    {
+        var field = typeof(GameApp).GetField("_next", BindingFlags.NonPublic | BindingFlags.Instance)!; var next = (IScreen?)field.GetValue(App); field.SetValue(App, null); return next;
+    }
+
+    private sealed class Nothing : IInputContext
+    {
+        public nint Handle => 0;
+        public IReadOnlyList<IGamepad> Gamepads => [];
+        public IReadOnlyList<IJoystick> Joysticks => [];
+        public IReadOnlyList<IKeyboard> Keyboards => [];
+        public IReadOnlyList<IMouse> Mice => [];
+        public IReadOnlyList<IInputDevice> OtherDevices => [];
+        public event Action<IInputDevice, bool>? ConnectionChanged { add { } remove { } }
+        public void Dispose() { }
+    }
+
+    /// <summary>No test may ever read or write the saves of whoever runs it.</summary>
+    [ModuleInitializer]
+    internal static void KeepAwayFromRealSaves()
+    {
+        string home = Path.Combine(Path.GetTempPath(), $"spaceprogram-tests-{Environment.ProcessId}");
+        Environment.SetEnvironmentVariable("XDG_DATA_HOME", Path.Combine(home, "data")); Environment.SetEnvironmentVariable("XDG_CONFIG_HOME", Path.Combine(home, "config"));
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { if (Directory.Exists(home)) Directory.Delete(home, true); } catch (IOException) { } };
+    }
+}

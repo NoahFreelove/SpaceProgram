@@ -55,11 +55,10 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
         voice.Gain = level.Gain; voice.Cutoff = level.Cutoff; voice.Rate = level.Rate; voice.Send = level.Send;
     }
 
-    /// <summary>Lets every loop fade and forgets the flight.</summary>
+    /// <summary>Lets everything of the flight fade and forgets it.</summary>
     internal void Stop()
     {
-        foreach (var voice in _loops.Values) voice.Release();
-        _loops.Clear(); _events.Clear(); _alarms.Clear(); _flying = _canopy = _fuelWarned = _igniting = false; _sas = null; _rcs = null; _g = 1; _soak = 0;
+        mixer.EndFlight(); _loops.Clear(); _events.Clear(); _alarms.Clear(); _flying = _canopy = _fuelWarned = _igniting = false; _sas = null; _rcs = null; _g = 1; _soak = 0;
     }
 
     // ---- one-shots ------------------------------------------------------
