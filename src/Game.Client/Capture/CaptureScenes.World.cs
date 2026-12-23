@@ -39,7 +39,7 @@ internal static partial class CaptureScenes
         internal WorldStage Aim(in Vec3d target, in Vec3d eye, double phase, double tilt = 0, double sunDistance = SceneAu)
         {
             Eye = eye; Vec3d back = (eye - target).Normalized(); Look = FlightCameraFrame.Upright(Vec3d.UnitY, Vec3d.UnitZ); var side = Vec3d.Cross(Vec3d.UnitY, back).Normalized(); var up = Vec3d.Cross(back, side);
-            Look = FromAxes(side, up, back); double p = phase * Math.PI / 180, t = tilt * Math.PI / 180; Sun = target + (back * Math.Cos(p) + (side * Math.Cos(t) + up * Math.Sin(t)) * Math.Sin(p)) * sunDistance; return this;
+            Look = FromAxes(side, up, back); double p = phase * Math.PI / 180, t = tilt * Math.PI / 180; Sun = target + (back * Math.Cos(p) + (side * Math.Cos(t) + up * Math.Sin(t)) * Math.Sin(p)) * sunDistance; Eye += side * Glide; return this;
         }
         private static QuatD FromAxes(in Vec3d x, in Vec3d y, in Vec3d z)
         {
