@@ -37,10 +37,38 @@ internal static partial class CaptureScenes
         throw new InvalidOperationException($"No open water on {body}.");
     }
 
+    /// <summary>A craft on its way down to the sea, somewhere the sun has the wanted height at the start of time.</summary>
+    private static FlightScreen Falling(GameServices s, string body, double latitude, double sun, double height, DesignPart[] parts)
+    {
+        var world = Visiting(s, new("swimmer", "Swimmer", Capsule), body, latitude, 0, 30).System; double best = 0, least = double.PositiveInfinity;
+        for (double lon = -180; lon < 180; lon += 1.5)
+        {
+            Vec3d d = Geography.Direction(latitude, lon); if ((world[body].Terrain?.HeightAt(d) ?? 0) > (world[body].SeaLevelAltitude ?? 0) - 25 || Climate.IsFrozen(s.Content, world[body], d)) continue;
+            double miss = Math.Abs(SunHeight(world, world[body], d, 0) * 180 / Math.PI - sun); if (miss < least) (least, best) = (miss, lon);
+        }
+        return new(s, Visiting(s, new("swimmer", "Swimmer", parts), body, latitude, best, 0, height));
+    }
+    private static readonly DesignPart[] Hopper = [new("pod", "command-S"), new("t", "tank-S-medium", "pod"), new("e", "starter-S", "t")];
+    /// <summary>Keeps a craft at a height over the water on throttle alone.</summary>
+    private static void Hover(FlightSession flight, double height)
+    {
+        var t = flight.Telemetry; double gravity = flight.Vessel.Parent.GravitationalParameter / t.Position.LengthSquared, wanted = Math.Clamp((height - t.AltitudeTerrain) * .6, -12, 6);
+        flight.Controls.Throttle = Math.Clamp((gravity + 2.5 * (wanted - t.VerticalSpeed)) / Math.Max(.1, t.MaxThrustNewtons / t.MassKg), 0, 1);
+    }
+
     [CaptureGroup]
     private static IEnumerable<CaptureScene> SeaScenes()
     {
         void Hold(IScreen screen, int _) => ((FlightScreen)screen).FixedTick();
+        // Coming down on the sea: world, latitude, height of the sun, height to fall from, turn from the sun, distance, pitch, craft, seconds after the splash. A hopper stays above the water on its engine.
+        yield return new("sea-splash", s =>
+        {
+            var w = (Environment.GetEnvironmentVariable("SPACE_SEA") ?? "Terra,0,34,6,110,13,8,capsule,.5").Split(','); double N(int i, double none = 0) => i < w.Length ? double.Parse(w[i], CultureInfo.InvariantCulture) : none;
+            string craft = w.Length > 7 ? w[7] : "capsule"; bool hopper = craft == "hopper"; var screen = Falling(s, w[0], N(1), N(2), hopper ? 60 : N(3), hopper ? Hopper : craft == "rocket" ? SpentRocket : Capsule); var flight = screen.Session; bool down = false;
+            flight.EventRaised += e => down |= e.Kind is FlightEventKind.Splashdown or FlightEventKind.Destroyed; if (hopper) flight.Stage();
+            for (int i = 0; i < 40000 && !down && (!hopper || i < 700); i++) { if (hopper) Hover(flight, N(3)); screen.FixedTick(); } Console.WriteLine($"{(down ? "down" : "up")} after {flight.Clock.CurrentSeconds:0.0} s at {flight.Telemetry.AltitudeTerrain:0.0} m, {flight.Active.Condition}");
+            for (int i = 0; i < (N(8) - .24) / FlightSession.TickSeconds; i++) { if (hopper) Hover(flight, N(3)); screen.FixedTick(); } FromSun(screen, N(4), N(5), N(6)); return screen;
+        }, (screen, _) => { var f = (FlightScreen)screen; if (f.Session.Active.Loadout.FuelKg > 0) Hover(f.Session, double.Parse((Environment.GetEnvironmentVariable("SPACE_SEA") ?? "0,0,0,6").Split(',')[3], CultureInfo.InvariantCulture)); f.FixedTick(); }, 12);
         // One place from two metres up to orbit: every picture has to go on where the one before it ends.
         foreach (var (name, distance, pitch) in new[] { ("2", 6.0, 12.0), ("10", 26, 20), ("50", 110, 27), ("200", 400, 30), ("1000", 2000, 30), ("3000", 6000, 30), ("8000", 16000, 30), ("30000", 60000, 30), ("120000", 200000, 37) })
             yield return new("sea-rise-" + name, s => AtSea(s, "Terra", 0, 139.2, 34, 60, distance, pitch), Hold, 12);

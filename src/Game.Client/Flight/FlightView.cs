@@ -33,7 +33,7 @@ internal sealed class FlightView(GameServices services) : IDisposable
         double time = TimeAt(session, alpha); var renderer = services.Renderer;
         _events.Watch(session); camera.Shake = map ? Vec3d.Zero : _events.Shake(session, camera.Position) * services.Settings.CameraShake;
         var state = camera.State; double away = map && camera.Distance > MapView.Beyond ? state.WorldPosition.Length : 0, shrunk = away > Edge ? Edge / away : 1; if (shrunk < 1) state = state with { WorldPosition = state.WorldPosition * shrunk };
-        var ride = SeaRide.Of(session); ride.Update(session, camera.Position, alpha, AppearanceOf);
+        var ride = SeaRide.Of(session); ride.Update(session, camera.Position, alpha, renderer.SeaRises, AppearanceOf);
         renderer.BeginFrame(SceneSuns.View(state, session.System, time, AppearanceOf, map ? Brighter(away) : 12) with { Waves = ride.Waves, Pace = ride.Pace, Clearing = map ? default : ClearingOf(session, alpha), Sky = Skies.Of(services.Content, session.World), Pulled = away > 0 ? camera.State.WorldPosition / Game.Core.World.Heavens.LightYear : default });
         foreach (var body in session.System.Bodies) if (!body.IsBarycentre && !WorldEventVisuals.IsDark(body) && (away == 0 || body.IsCentre)) DrawBody(session, body, time, shrunk);
         if (away > 0) return;

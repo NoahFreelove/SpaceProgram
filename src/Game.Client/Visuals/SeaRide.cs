@@ -27,6 +27,8 @@ internal sealed class SeaRide
     private const double Together = .4, Apart = 3.5;
     /// <summary>A hull leans less than the water under it.</summary>
     private const double Lean = .85;
+    /// <summary>Height over the water at which one that comes down begins to follow it, metres.</summary>
+    private const double Near = 6;
     /// <summary>From here on nobody sees it, metres.</summary>
     private const double Far = 3000;
 
@@ -34,7 +36,7 @@ internal sealed class SeaRide
     private struct Motion { internal Vec3d Turn, About, Shift; }
     private sealed class Hull
     {
-        internal Vessel Vessel = null!; internal double Share, Fresh; internal long Seen;
+        internal Vessel Vessel = null!; internal double Share, Fresh, Settled; internal long Seen;
         internal Motion Motion; internal bool Moves; internal Vec3d Low, High, Center, Along; internal double Radius, Weight, Follows;
         internal Vec3d Shift; internal QuatD Turn = QuatD.Identity;
     }
@@ -51,25 +53,29 @@ internal sealed class SeaRide
     internal static double GravityOf(CelestialBody body) => body.GravitationalParameter / (body.Radius * body.Radius);
 
     /// <summary>Works out where the hulls are for one picture. Call before anything asks where a craft is drawn.</summary>
-    internal void Update(FlightSession session, in Vec3d eye, double alpha, Func<CelestialBody, PlanetAppearance> looks)
+    /// <param name="rises">Whether the sea that is drawn really stands up in waves. Over one that only looks like it, hulls hardly move.</param>
+    internal void Update(FlightSession session, in Vec3d eye, double alpha, bool rises, Func<CelestialBody, PlanetAppearance> looks)
     {
         double time = FlightView.TimeAt(session, alpha), passed = double.IsNaN(_time) ? 0 : Math.Clamp(time - _time, 0, 5), wanted = WavesAt(session.AppliedWarp); _time = time; _frame++;
         _calm = _calm < 0 ? wanted : _calm + Math.Clamp(wanted - _calm, -.04, .04); Waves = _calm; Pace = session.AppliedWarp / 60.0;
         var body = session.Vessel.Parent; var look = looks(body); foreach (var hull in _near) { hull.Shift = Vec3d.Zero; hull.Turn = QuatD.Identity; } _near.Clear(); _swell = null; _body = null;
         if (look.Ocean is not { } sea || body.SeaLevelAltitude is not { } level) return;
         if (_of.Name != body.Name || !ReferenceEquals(_of.Look, sea)) { _of = (body.Name, sea); _fitting = new(body.Name, sea, body.Radius + level, GravityOf(body)); _ground = null; }
-        Vec3d toEye = ToBody(body, eye - body.AbsolutePosition(time), time); double radius = body.Radius + level; _stand = SceneRenderer.WavesStand(toEye.Length - radius); _body = body; if (_stand <= 0 && toEye.Length - radius > 60000) return;
+        Vec3d toEye = ToBody(body, eye - body.AbsolutePosition(time), time); double radius = body.Radius + level; _stand = SceneRenderer.WavesStand(toEye.Length - radius) * (rises ? 1 : .25); _body = body; if (_stand <= 0 && toEye.Length - radius > 60000) return;
         _swell = _fitting; _swell!.Set(toEye.Normalized(), time, Waves, Pace); _ground = BodyGround.Of(body, look, session.World, _ground);
 
         foreach (var craft in session.Crafts.Each())
         {
             var vessel = session.VesselOf(craft); if (vessel.Parent != body || craft.Condition == HullCondition.Destroyed) continue; bool first = !_known.TryGetValue(vessel, out var hull); if (first) _known.Add(vessel, hull = new() { Vessel = vessel });
             // One that was in the water before anybody looked has been moving all along.
-            if (first && (craft.Afloat || vessel.Mode == VesselMode.Landed && !(vessel.GroundContactPoints.Count > 1 && DryAt(vessel, time)))) hull!.Share = 1; if (!first && craft.Afloat && hull!.Share == 0) hull.Fresh = 1; hull!.Share = Math.Clamp(hull.Share + (craft.Afloat || first ? passed / Catching : -passed / Leaving), 0, 1); hull.Fresh *= Math.Exp(-passed / 9); hull.Seen = _frame;
+            if (first && (craft.Afloat || vessel.Mode == VesselMode.Landed && !(vessel.GroundContactPoints.Count > 1 && DryAt(vessel, time)))) hull!.Share = hull.Settled = 1; if (!first && craft.Afloat && hull!.Settled == 0) hull.Fresh = 1;
+            double turn = craft.Afloat || first ? passed / Catching : -passed / Leaving; hull!.Share = Math.Clamp(hull.Share + turn, 0, 1); hull.Settled = Math.Clamp(hull.Settled + turn, 0, 1); hull.Fresh *= Math.Exp(-passed / 9); hull.Seen = _frame;
             var (position, attitude) = Still(session, vessel, alpha); if ((position - eye).Length > Far) continue; Vec3d at = ToBody(body, position - body.AbsolutePosition(time), time); if (at.Length - radius > 60 && hull.Share == 0) continue;
             Vec3d axis = ToBody(body, attitude.Rotate(Vec3d.UnitY), time); hull.Low = at + axis * (craft.Loadout.LowestMeters - vessel.CenterOfMass.Y); hull.High = at + axis * (craft.Loadout.HeightMeters - vessel.CenterOfMass.Y); hull.Radius = craft.Loadout.RadiusMeters; hull.Center = at;
             Vec3d up = at.Normalized(), lying = axis - up * Vec3d.Dot(axis, up); hull.Along = lying * ((craft.Loadout.HeightMeters - craft.Loadout.LowestMeters) / 2);
-            hull.Weight = hull.Share; hull.Moves = hull.Share > 0; hull.Motion = hull.Moves ? OnWater(hull, up, radius) : default; _near.Add(hull);
+            // Coming down, it meets the water where it is drawn, and only then begins to lean with it.
+            if (!craft.Afloat && vessel.Mode != VesselMode.Landed) hull.Share = Math.Max(hull.Share, Math.Clamp(1 - (Math.Min(hull.Low.Length, hull.High.Length) - hull.Radius - radius) / Near, 0, 1));
+            hull.Weight = hull.Share; hull.Moves = hull.Share > 0; hull.Motion = hull.Moves ? OnWater(hull, up, radius) : default; hull.Motion.Turn *= hull.Settled; _near.Add(hull);
         }
         Couple(); foreach (var hull in _near) Apply(hull, body, time);
     }

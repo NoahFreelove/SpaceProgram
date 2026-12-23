@@ -229,8 +229,13 @@ public readonly record struct PlanetInstance(string Name, Vec3d Position, QuatD 
 public enum RenderQuality { Low, Medium, High }
 
 /// <summary>Camera-facing soft particle. Size is a world radius in metres, clamped to <see cref="MinPixels"/>.</summary>
-public readonly record struct Sprite(Vec3d Position, float Radius, Vector4 Color, float MinPixels = 0, float Rotation = 0, SpriteShape Shape = SpriteShape.Soft);
-public enum SpriteShape { Soft, Smoke, Spark, Ring, Flare }
+public readonly record struct Sprite(Vec3d Position, float Radius, Vector4 Color, float MinPixels = 0, float Rotation = 0, SpriteShape Shape = SpriteShape.Soft)
+{
+    /// <summary>From its middle to where it is drawn out to, world axes, metres. Zero for something round.</summary>
+    public Vec3d Stretch { get; init; }
+}
+/// <remarks>5 is a streak, see <see cref="SceneRenderer.DrawStreak"/>. Spray is water torn into drops.</remarks>
+public enum SpriteShape { Soft, Smoke, Spark, Ring, Flare, Spray = 6 }
 public enum SpriteBlend { Alpha, Additive }
 
 /// <summary>Rocket exhaust drawn as a volume-like additive cone.</summary>

@@ -54,6 +54,9 @@ public sealed partial class SceneRenderer
     /// <summary>Share of their height that waves are drawn with, seen from so many metres above the sea. A craft that is drawn afloat moves by the same share.</summary>
     public static double WavesStand(double altitude) { double t = Math.Clamp((altitude - 500) / 1700, 0, 1); return 1 - t * t * (3 - 2 * t); }
 
+    /// <summary>Whether a sea close by really rises and falls. On Low it is flat, and its waves are only painted on.</summary>
+    public bool SeaRises => _quality != RenderQuality.Low && Has(LandscapeFeatures.TerrainShadows);
+
     private unsafe void CreateSea()
     {
         _waves = ShaderProgram.Compute(_gl, "waves.comp"); int size = SeaSwell.Texels, levels = SeaSwell.Halvings;
@@ -80,7 +83,7 @@ public sealed partial class SceneRenderer
         {
             var planet = host.Instance; var toBody = planet.Orientation.Conjugate(); Vec3d eye = toBody.Rotate(_view.Camera.WorldPosition - planet.Position); double radius = planet.Radius + look.LevelMeters; _sea = host; _seaFoot = eye.Normalized(); _seaAbove = eye.Length - radius;
             var swell = _swellNow = SwellOf(planet, look); swell.Set(_seaFoot, _view.TimeSeconds, _view.Waves * Math.Clamp((SeaLit - _seaAbove) / 20000, 0, 1), _view.Pace); _seaStand = WavesStand(_seaAbove);
-            _seaStands = _quality != RenderQuality.Low && host.Shape.OceanLevel is not null && Has(LandscapeFeatures.TerrainShadows) && _seaAbove is > .2 and < SeaMesh;
+            _seaStands = SeaRises && host.Shape.OceanLevel is not null && _seaAbove is > .2 and < SeaMesh;
             _seaBlock.Now = new((float)swell.Wind, (float)Math.Max(1e-3, swell.Strength), (float)swell.Height, (float)(_view.TimeSeconds * .1838 % 1)); _seaBlock.Per = new((float)(1 / SeaSwell.Period(0)), (float)(1 / SeaSwell.Period(1)), (float)(1 / SeaSwell.Period(2)), (float)(1 / SeaSwell.Period(3)));
             swell.WriteSeen(_seaBlock.Seen); swell.Gusts.CopyTo(_seaBlock.Gust); SeaSwell.Origins(_seaFoot * radius, _seaBlock.Base);
             Nearest(_hulls, h => h.Position, MostHulls); Nearest(_marks, m => m.Position, MostMarks); var camera = _view.Camera.WorldPosition;
