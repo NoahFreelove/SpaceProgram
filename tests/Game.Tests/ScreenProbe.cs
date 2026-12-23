@@ -54,6 +54,14 @@ internal sealed class ScreenProbe : IDisposable
     }
     internal void Frame(IScreen screen, int times = 1) { for (int i = 0; i < times; i++) Frame(() => screen.DrawUi(1.0 / 60)); }
 
+    /// <summary>Whether anything in the last frame was drawn in this colour, fully opaque.</summary>
+    internal bool Shows(Vector4 color)
+    {
+        uint wanted = Theme.Color(color); ImGui.Render(); var data = ImGui.GetDrawData();
+        for (int i = 0; i < data.CmdListsCount; i++) { var vertices = data.CmdLists[i].VtxBuffer; for (int v = 0; v < vertices.Size; v++) if (vertices[v].col == wanted) return true; }
+        return false;
+    }
+
     /// <summary>Clicks a control by its label, as somebody with a mouse would. False when it is not there or does not answer.</summary>
     internal bool Click(IScreen screen, string label)
     {

@@ -5,6 +5,8 @@ using System.Linq;
 using Game.Client.Audio;
 using Game.Client.Flight;
 using Game.Client.Screens;
+using Game.Client.Screens.Centre;
+using Game.Client.Ui;
 using Game.Core.Flight;
 using Xunit;
 using Xunit.Abstractions;
@@ -99,5 +101,31 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         Assert.True(probe.Click(screen, "Leave")); Assert.True(left);
         using var loaded = new FlightScreen(probe.Services, TestWorld.Flight(LaunchKind.Orbit)); loaded.Session.Tick(); loaded.ShowSummary(); probe.Frame(loaded, 20); Assert.Contains("Title screen", probe.Said);
         loaded.Overlays.Clear(); Wreck(loaded.Session); loaded.ShowSummary(); probe.Frame(loaded, 20); Assert.True(probe.Click(loaded, "Title screen")); Assert.False(loaded.Overlays.Any); using var next = Assert.IsType<MainMenuScreen>(probe.Next());
+    }
+
+    /// <summary>The Treasury's line grows with the acts, and so must the warning about it.</summary>
+    [Fact]
+    public void TheAccountTurnsAmberWhenHelpCanBeHad()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-office-").FullName;
+        try
+        {
+            var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); var c = career.Campaign; foreach (string seen in new[] { "opening", "act-1", "act-2", "act-3" }) career.MarkSeen(seen);
+            career.Waiting.Clear(); using var probe = new ScreenProbe(); using var screen = new SpaceCentreScreen(probe.Services, career); screen.Open(Game.Client.Screens.Centre.Place.Office);
+            foreach (var (act, funds) in new[] { (1, 4000.0), (1, 9000.0), (3, 9000.0), (3, 16000.0) })
+            {
+                c.State.Act = act; c.State.Funds = funds; probe.Frame(screen, 60); Assert.Contains(career.Money(funds), probe.Said);
+                Assert.Equal((act, funds, c.CanRequestRelief), (act, funds, probe.Shows(Theme.Warning)));
+            }
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    [Fact]
+    public void MoneyThatIsMissingHasTheSameSignEverywhere()
+    {
+        string folder = Directory.CreateTempSubdirectory("spaceprogram-office-").FullName;
+        try { var career = Career.Begin(TestWorld.Content, new CareerStore(folder), "Meridian", 5); Assert.Equal(("−472 cr", "0 cr", "1,200 cr"), (career.Money(-472), career.Money(0), career.Money(1200))); }
+        finally { Directory.Delete(folder, true); }
     }
 }
