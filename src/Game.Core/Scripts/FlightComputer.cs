@@ -50,7 +50,7 @@ internal sealed record PilotsWord(long Acts = 0, long Hand = 0, long Warp = 0, l
 /// instruments have to be read for it. Whoever has used up its share goes on in the next step. Whoever has not is woken at the right tick, whatever the others do.</item>
 /// </list>
 /// A step has 20 ms. Measured on a desktop computer of 2021, eight scripts that never rest take 0.15 ms of it. An instruction costs 5 to 15 ns, and the slowest that is known 60 ns,
-/// so the worst that scripts can do is 0.75 ms. docs/SCRIPTING.md has the table.
+/// so the worst that scripts can do in a typical step is 0.75 ms; one in a hundred takes up to 3 ms while memory is counted. docs/SCRIPTING.md has the table.
 /// </remarks>
 public sealed partial class FlightComputer
 {

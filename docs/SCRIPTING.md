@@ -508,7 +508,7 @@ results, counts and saves byte for byte.
 | The same with a craft of 180 parts and sixty stages | 0.4 ms | 0.45 ms | 0.15 ms |
 | Eight that do nothing but the slowest thing there is, powers of odd numbers | 0.25 ms | 0.7 ms | 0.7 ms |
 
-So the worst is a twenty-fifth of a step, and a computer four times as slow still has more than four fifths for the world. Now and then a step takes a millisecond longer, when the memory of a full script is counted.
+So the worst is a twenty-fifth of a step, and a computer four times as slow still has more than four fifths for the world. These are typical steps. About one in a hundred takes one to three milliseconds, when the memory of full scripts is counted.
 The share is counted and never timed, because a flight has to come out the same on every computer. Ten turns for each step is what lets a script fly at 10x exactly as at 1x. What the stages can do is
 remembered until something about them changes, and while flying it is worked out once in a step; before that, one patient script took 5 ms of a step with the tallest rockets.
 
