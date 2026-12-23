@@ -230,6 +230,18 @@ public class FlightRulesTests
     }
 
     [Fact]
+    public void OpenPanelsCatchTheAirAtOnceAndNoLongerWhenFoldedOrTornOff()
+    {
+        var (f, _) = Fly(Build(new("core", "probe-S"), new("t", "tank-S", "core"), new("p", "solar-wing", "t", DesignSocket.Side, 0, 1, 2)), LaunchKind.Descent);
+        double Broadside() => f.Active.Loadout.Aero.CrossflowArea; double folded = Broadside();
+        Assert.True(f.ToggleSolarPanels()); double open = Broadside(); Assert.True(open > folded + 1);
+        Assert.Equal(open, FlightSession.Load(TestWorld.Content, f.Save()).Active.Loadout.Aero.CrossflowArea);
+        Assert.True(f.TogglePanel("p#1")); Assert.True(Broadside() < open); Assert.True(f.TogglePanel("p#1")); Assert.Equal(open, Broadside());
+        for (int i = 0; i < 20000 && f.Active.Loadout.Status.All(s => s.Phase != PartPhase.Lost); i++) f.Tick();
+        Assert.True(Broadside() < open); Assert.Equal(Broadside(), FlightSession.Load(TestWorld.Content, f.Save()).Active.Loadout.Aero.CrossflowArea);
+    }
+
+    [Fact]
     public void ACrewStillFliesWithFlatBatteriesButItsWheelsStop()
     {
         var (f, _) = Fly(Build(new("pod", "command-S"), new("t", "tank-S", "pod"), new("e", "vacuum-S", "t")), LaunchKind.Orbit);

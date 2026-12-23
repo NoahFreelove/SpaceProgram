@@ -104,6 +104,7 @@ public sealed partial class FlightSession
         if (!Operable || folding.Length == 0) { Refuse(folding.Length == 0 ? "No folding solar panels aboard" : "The craft does not answer"); return false; }
         bool open = folding.All(i => loadout.Status[i].Phase == PartPhase.Stowed);
         foreach (int i in folding) loadout.Status[i].Phase = open ? PartPhase.Deployed : PartPhase.Stowed;
+        loadout.LayoutChanged();
         Raise(open ? FlightEventKind.PanelsDeployed : FlightEventKind.PanelsRetracted, Active.VesselName, open ? "Solar panels open" : "Solar panels folded");
         return true;
     }
@@ -114,7 +115,7 @@ public sealed partial class FlightSession
         foreach (int i in loadout.PowerParts)
         {
             if (loadout.Parts[i].Definition.Solar is not { Deployable: true } panel || loadout.Status[i].Phase != PartPhase.Deployed || dynamicPressure <= panel.MaxDynamicPressure) continue;
-            loadout.Status[i].Phase = PartPhase.Lost;
+            loadout.Status[i].Phase = PartPhase.Lost; loadout.LayoutChanged();
             Raise(FlightEventKind.PartFailed, craft.VesselName, $"{loadout.Parts[i].Definition.Name} was torn off by the wind", dynamicPressure, loadout.Parts[i].Id);
         }
     }
