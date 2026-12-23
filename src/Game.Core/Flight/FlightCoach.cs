@@ -15,6 +15,9 @@ public enum CoachCue
     /// <summary>On the pad with the first engines still waiting for the stage key.</summary>
     IgnitionNext,
     EnginesRunning,
+    /// <summary>A flight that began on the way down, with its engine still to be lit.</summary>
+    EngineCold,
+    EngineReady,
     /// <summary>On the way down from space with hardware still attached behind the heat shield.</summary>
     ReturningWithStages,
     /// <summary>Nothing left to drop: capsule, shield and parachute.</summary>
@@ -40,6 +43,7 @@ public sealed record CoachHint(string Id, string Title, string Text, CoachCue Wh
 public sealed class FlightCoach(ContentDatabase content, ICollection<string> learned)
 {
     private readonly CoachHint[] _hints = content.All<CoachHint>("hints").OrderBy(h => h.Order).ThenBy(h => h.Id, StringComparer.Ordinal).ToArray();
+    private const string TurnHeight = "{TurnHeight}";
     private readonly HashSet<string> _seen = new(StringComparer.Ordinal);
     private bool _staged, _measured;
 
@@ -66,6 +70,8 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
         }
         _staged = _measured = false; bool teach = Enabled && flight.Active.Condition != HullCondition.Destroyed;
         Current = teach ? _hints.FirstOrDefault(h => !learned.Contains(h.Id) && Holds(h.When, flight, mapOpen)) : null;
+        // The air is deeper over some worlds than over others.
+        if (Current is { } now && now.Text.Contains(TurnHeight, StringComparison.Ordinal)) Current = now with { Text = now.Text.Replace(TurnHeight, $"{Math.Max(1, (flight.Vessel.Parent.Atmosphere?.TopAltitude ?? 0) / 7000):0} km", StringComparison.Ordinal) };
     }
     private void Learn(CoachHint hint) { if (learned.Contains(hint.Id)) return; learned.Add(hint.Id); Learned?.Invoke(hint.Id); }
 
@@ -75,11 +81,12 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
         return cue switch
         {
             // A rocket of nothing but fireworks has no use for a throttle.
-            CoachCue.OnPad => t.Situation == FlightSituation.Prelaunch && t.ThrustNewtons <= 0 && CanLeave(flight)
+            CoachCue.OnPad => Waiting(flight) && t.ThrustNewtons <= 0 && CanLeave(flight)
                 && flight.Active.Loadout.Parts.Any(p => p.Definition is { HasEngine: true, IsSolid: false }),
-            CoachCue.IgnitionNext => t.Situation == FlightSituation.Prelaunch && t.MaxThrustNewtons <= 0 && CanLeave(flight),
+            CoachCue.IgnitionNext => Waiting(flight) && t.MaxThrustNewtons <= 0 && CanLeave(flight),
             CoachCue.EnginesRunning => t.ThrustNewtons > 0,
-            CoachCue.Landed => !flying && t.Situation != FlightSituation.Prelaunch,
+            CoachCue.EngineCold => flying && flight.Start?.Way == StartWay.Descent && EngineCold(flight), CoachCue.EngineReady => t.MaxThrustNewtons > 0,
+            CoachCue.Landed => !flying && !Waiting(flight),
             CoachCue.ThrottleOpen => t.Throttle > .5, CoachCue.ThrottleClosed => t.Throttle <= 0,
             CoachCue.StageEmpty => flying && flight.StageSpent && !UnderAPackedParachute(flight, 20000), CoachCue.Staged => _staged,
             CoachCue.ReadingToTake => Measurable && t.ThrustNewtons <= 0 && t.Situation != FlightSituation.Prelaunch, CoachCue.ReadingTaken => _measured,
@@ -93,8 +100,13 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
     private static bool CanLeave(FlightSession flight)
     {
         var t = flight.Telemetry; if (t.MaxThrustNewtons > 0) return t.ThrustToWeight > 1;
-        return flight.Stages.Skip(1).FirstOrDefault() is { ThrustNewtons: > 0 } next && next.ThrustNewtons > t.MassKg * 9.8;
+        return flight.Stages.Skip(1).FirstOrDefault() is { ThrustNewtons: > 0 } next && next.ThrustNewtons > t.MassKg * World.BodyInfo.SurfaceGravity(flight.Vessel.Parent);
     }
+    /// <summary>On the pad, or standing where a flight of the sandbox was put down and has not left yet.</summary>
+    private static bool Waiting(FlightSession flight) => flight.Telemetry.Situation == FlightSituation.Prelaunch
+        || flight.Start?.Way == StartWay.Ground && flight.Telemetry.Situation == FlightSituation.Landed && flight.Climb < flight.Active.Loadout.HeightMeters + 5;
+    /// <summary>Nothing has been lit since the start, and there is an engine to light.</summary>
+    private static bool EngineCold(FlightSession flight) => flight.Telemetry.MaxThrustNewtons <= 0 && flight.Stages.Count > 1 && flight.Stages[1].ThrustNewtons > 0 && flight.History.Stats.StagesFired == 0;
 
     /// <summary>Falling, low, with a parachute to open: no time for the next engine.</summary>
     private static bool UnderAPackedParachute(FlightSession flight, double below)

@@ -30,6 +30,11 @@ public sealed partial class FlightSession
 
     private static WorldDefinition WithPad(WorldDefinition world, FlightStart? start) => start?.FieldPad is { } pad ? world with { LaunchSites = [.. world.LaunchSites, pad] } : world;
 
+    /// <summary>Highest the flight has been, in metres. From where it stood if the ground it began on is on another world, where a plain may lie kilometres up.</summary>
+    public double Climb => Start is { OnTheGround: true, HasSpot: true } start ? History.Stats.MaxAltitude - Origin.SurfaceRadiusAt(Geography.Direction(start.Latitude!.Value, start.Longitude!.Value)) + Origin.Radius : History.Stats.MaxAltitude;
+    /// <summary>Whether its heights and speeds may be compared with other flights: only if it began on the launch pad at home, with all of the work still to do.</summary>
+    public bool CountsForRecords => Start is null or { Way: StartWay.Pad, FieldPad: null } && Origin == Home;
+
     /// <summary>Upright, whole and still.</summary>
     private bool Stands => Active is { Settled: true, Condition: HullCondition.Intact } && Telemetry.PitchDegrees > 78;
 

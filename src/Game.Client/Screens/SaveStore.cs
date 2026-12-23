@@ -106,7 +106,7 @@ internal sealed class SaveStore(string directory)
     internal static string SituationOf(FlightSession session)
     {
         var t = session.Telemetry; var body = session.Vessel.Parent; if (t.Condition == HullCondition.Destroyed) return $"Lost at {body.Name}";
-        if (t.Mode == VesselMode.Landed) return session.MissionSeconds < 1 ? "On the launch pad" : $"Landed on {body.Name}";
+        if (t.Mode == VesselMode.Landed) return session.MissionSeconds < 1 ? session.Start?.Way == StartWay.Ground ? $"On the ground, {body.Name}" : session.Start?.FieldPad is not null ? $"On a launch pad, {body.Name}" : "On the launch pad" : $"Landed on {body.Name}";
         if (t.Orbit is { } o) { if (!double.IsFinite(o.ApoapsisAltitude)) return t.VerticalSpeed < 0 ? $"Approaching {body.Name}" : $"Leaving {body.Name}"; if (o.PeriapsisAltitude > Math.Max(0, body.AtmosphereTopRadius - body.Radius)) return $"Orbiting {body.Name}, {Format.Distance(o.ApoapsisAltitude)} by {Format.Distance(o.PeriapsisAltitude)}"; }
         return $"Flying over {body.Name}, {Format.Distance(t.AltitudeDatum)} up";
     }

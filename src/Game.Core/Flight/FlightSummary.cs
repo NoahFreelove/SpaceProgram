@@ -16,6 +16,9 @@ public enum FlightEnding { UnderWay, Landed, Splashed, Recovered, Lost }
 public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullCondition Condition, string Title, string Where, string? Cause, string? Advice,
     double MissionSeconds, FlightStats Stats, IReadOnlyList<FlightLogLine> Log)
 {
+    /// <summary>The world the flight began on, when that was not home.</summary>
+    public string? From { get; init; }
+
     /// <param name="recovered">True when the ground crew has just collected the craft.</param>
     public static FlightSummary Of(FlightSession flight, bool recovered = false)
     {
@@ -23,8 +26,8 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
         var ending = lost ? FlightEnding.Lost : recovered ? FlightEnding.Recovered : t.Situation switch
         { FlightSituation.Landed => FlightEnding.Landed, FlightSituation.Splashed => FlightEnding.Splashed, _ => FlightEnding.UnderWay };
         var (cause, advice) = lost || t.Condition == HullCondition.Damaged ? Explain(flight.History) : (null, null);
-        return new(name, ending, t.Condition, TitleOf(ending, name, t.BodyName), Place(t), cause, advice, flight.MissionSeconds, flight.History.Stats,
-            flight.History.Log);
+        return new(name, ending, t.Condition, TitleOf(ending, name, t.BodyName), Place(t, flight.Origin == flight.Home ? null : flight.Origin.Name), cause, advice, flight.MissionSeconds, flight.History.Stats,
+            flight.History.Log) { From = flight.Origin == flight.Home ? null : flight.Origin.Name };
     }
 
     private static string TitleOf(FlightEnding ending, string name, string body) => ending switch
@@ -33,9 +36,9 @@ public sealed record FlightSummary(string VesselName, FlightEnding Ending, HullC
         FlightEnding.Splashed => $"Splashed down on {body}", _ => $"{name}, so far",
     };
 
-    private static string Place(FlightTelemetry t)
+    private static string Place(FlightTelemetry t, string? from)
     {
-        if (t.Situation == FlightSituation.Prelaunch) return "On the launch pad";
+        if (t.Situation == FlightSituation.Prelaunch) return from is not null ? $"On a launch pad, {from}" : "On the launch pad";
         string at = $"{Math.Abs(t.LatitudeDegrees):0.0}° {(t.LatitudeDegrees < 0 ? 'S' : 'N')}, {Math.Abs(t.LongitudeDegrees):0.0}° {(t.LongitudeDegrees < 0 ? 'W' : 'E')}";
         return t.Mode == VesselMode.Landed ? $"{t.BodyName}, {at}" : $"{Height(t.AltitudeDatum)} above {t.BodyName}";
     }

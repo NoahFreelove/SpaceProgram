@@ -71,7 +71,7 @@ internal sealed partial class FlightScreen : IScreen
         Hud.Coach.Learned += _ => { if (!_services.IsCapture) _services.Settings.Save(); };
         Hud.MeetWith = MeetWith; Map.TakeOver = Dock; Map.LookAt = WatchEvent; Hud.Commands = new(() => ShowSummary(), () => ShowSummary(), AskToRemove);
         Camera.Distance = Math.Max(12, session.Active.Loadout.HeightMeters * 2.2); session.EventRaised += OnEvent;
-        if (session.Vessel.Mode == VesselMode.Landed && session.MissionSeconds < 1) _launch = session.Save();
+        if ((session.Vessel.Mode == VesselMode.Landed || session.Start is not null) && session.MissionSeconds < 1) _launch = session.Save();
         _mouse = services.Input.Mice.Count > 0 ? services.Input.Mice[0] : null;
         if (_mouse is not null) _mouse.Scroll += OnScroll;
     }
@@ -179,7 +179,7 @@ internal sealed partial class FlightScreen : IScreen
     {
         if (Companion is { } companion) return companion.WaysOn();
         var ways = GameFlow.Saves.WaysOn(_services).ToList();
-        if (_launch is { } start) ways.Add(new("Back to the launch", "The flight as it was before liftoff",
+        if (_launch is { } start) ways.Add(new(FromTheGround ? "Back to the launch" : "Back to the start", FromTheGround ? "The flight as it was before liftoff" : "The flight as it began",
             () => { _services.App.Show(new FlightScreen(_services, FlightSession.Load(_services.Content, start)) { ReturnToHangar = ReturnToHangar, ReturnToCentre = ReturnToCentre }); return null; }, "launch"));
         if (ReturnToHangar is { } back) ways.Add(new("Back to the hangar", IsAnotherFlight ? "The craft you built last" : "The craft as it was before the launch", () => { back(); return null; }));
         return ways;
@@ -307,7 +307,7 @@ internal sealed partial class FlightScreen : IScreen
         // Whatever is flying again has an end of its own to come.
         if (_summarised && !lost && Session.Vessel.Mode != VesselMode.Landed) _summarised = false; if (_summarised) return;
         bool home = Session.RecoveryProblem(Session.Active) is null
-            && Session.History.Stats.MaxAltitude > (Companion is null ? LongEnoughToMention : 100);
+            && Session.Climb > (Companion is null ? LongEnoughToMention : 100);
         _ended = lost || home ? _ended + seconds : 0; if (_ended >= SettleBeforeSummary) ShowSummary();
     }
 
@@ -317,13 +317,13 @@ internal sealed partial class FlightScreen : IScreen
             && Session.MissionSeconds > 0;
         var summary = FlightSummary.Of(Session);
         _summarised |= lost || recoverable;
-        if (summary.Ending != FlightEnding.UnderWay && Session.MissionSeconds > 0) _records.UnionWith(FlightRecordBook.Enter(_services, summary));
+        if (summary.Ending != FlightEnding.UnderWay && Session.MissionSeconds > 0 && Session.CountsForRecords) _records.UnionWith(FlightRecordBook.Enter(_services, summary));
         var next = lost ? Session.Flyable.FirstOrDefault() : null; Action carryOn = next is null ? () => { } : () => Session.SwitchTo(next.VesselName);
         string way = Companion is not null ? "Space centre" : ReturnToCentre is not null ? "Hangar" : "Title screen"; Action leave = () => Leave(recoverable);
         // A career keeps what is still out there. The sandbox does not.
         if (Companion is null && !lost && !recoverable && Session.MissionSeconds > 0) leave = () => Overlays.Push(new ConfirmOverlay("Leave the flight?", "Anything since your last save is lost.", "Leave", () => Leave(false)));
         var choices = new SummaryChoices(CanRevert ? Revert : null, leave, recoverable ? "Recover craft" : way, carryOn,
-            lost ? next is null ? "Keep watching" : $"Fly {next.VesselName}" : "Keep flying");
+            lost ? next is null ? "Keep watching" : $"Fly {next.VesselName}" : "Keep flying", RevertLabel);
         Overlays.Push(new FlightSummaryOverlay(summary, choices, Hud.CalendarOf(Session), _records,
             Companion?.Page(Session)));
     }
@@ -349,8 +349,11 @@ internal sealed partial class FlightScreen : IScreen
     internal void Revert()
     {
         if (Companion is { } companion) { companion.Revert(); return; }
-        if (_launch is null) return; Resume(FlightSession.Load(_services.Content, _launch)); Hud.Notify("Back on the pad");
+        if (_launch is null) return; Resume(FlightSession.Load(_services.Content, _launch)); Hud.Notify(Session.Start is null or { Way: StartWay.Pad } ? "Back on the pad" : "Back to the start");
     }
+    /// <summary>Whether there is a liftoff to go back before. A flight of the sandbox may have begun in orbit, or on the way down.</summary>
+    internal bool FromTheGround => Session.Start is null or { OnTheGround: true };
+    internal string RevertLabel => FromTheGround ? "Revert to launch" : "Back to the start";
 
     /// <summary>Carries on with another session: the old one is let go of completely, along with its sounds and effects.</summary>
     internal void Resume(FlightSession session)
