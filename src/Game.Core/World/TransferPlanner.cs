@@ -100,6 +100,7 @@ public static partial class TransferPlanner
     private static double Stopping(CelestialBody body, double excess) => Leaving(body, TransferEstimates.LowOrbitRadius(body), excess);
     private static (Vec3d Out, Vec3d In)? Excess(CelestialBody from, CelestialBody to, double leave, double flight)
     {
+        if (Facing(from, to)) return Crossing(from, to, leave, flight);
         var a = from.ParentRelativeState(leave); var b = to.ParentRelativeState(leave + flight);
         return Lambert.Solve(a.Position, b.Position, flight, from.Parent!.GravitationalParameter, Vec3d.Cross(a.Position, a.Velocity)) is { } path
             ? (path.Departure - a.Velocity, path.Arrival - b.Velocity) : null;

@@ -161,7 +161,7 @@ public static class TripPlanner
         };
         if (target.IsBarycentre) return trip with { Problem = $"{to} is a point between two suns. There is nothing there." };
         if (target.IsCentre) return trip with { Problem = $"Nobody comes back from {to}, and there is nothing to stand on." };
-        if (target.Centre != here.Centre) return trip with { Problem = $"{to} belongs to another sun, and no date brings that nearer. Make {target.Centre.Heaviest.Name} your target, leave here faster than you need to, and steer until the lines meet. The rest can be planned from there." };
+        if (here.IsCentre && here != target.Centre && trip.Route[0].Kind == TripHopKind.ToPlanet) return trip with { Problem = $"{here.Name} has a hold on you. Climb until it lets go, and the way to {to} can be planned from there." };
         double home = passing ? double.NaN : TransferEstimates.HomeFrom(target, start.Home), now = start.Clock.CurrentSeconds;
         if (passing && Passage.NextMeeting(target, now) is { } end) trip = trip with { Until = (end.World.Name, end.Seconds), ArriveBy = end.Seconds - InHand };
         if (here == target) return AtTheTarget(start, trip, home);
