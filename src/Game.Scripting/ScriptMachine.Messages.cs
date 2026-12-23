@@ -55,7 +55,7 @@ public sealed partial class ScriptMachine
             {
                 ref readonly Frame f = ref co.Frames[i]; if (f.Function is null || f.Function.Code.Chunk.IsLibrary) continue;
                 int at = LineOf(f); var code = f.Function.Code;
-                if (--level == 0) { file = code.Chunk.Name; line = at; source = code.Chunk.Line(at); }
+                if (--level == 0) { file = code.Chunk.Name; line = at; source = code.Chunk.Line(at, Meter); }
                 if (trace.Count < LongestTrace) { trace.Add(Step(code, at)); continue; }
                 end.Add((code, at)); if (end.Count > 3) { end.RemoveAt(0); left++; }
             }
@@ -69,7 +69,7 @@ public sealed partial class ScriptMachine
                 : value.IsNil ? "the script stopped with 'error' and gave no reason" : $"the script stopped with 'error' and gave {value} instead of a text";
         // An error that was caught and passed on has the place where it happened before it. That is the one worth showing.
         Chunk? blamed = null; while (PlaceIn(message, out int length) is { } before) (blamed, line, message) = (before.File, before.Line, message[length..]);
-        if (blamed is not null) (file, source) = (blamed.Name, blamed.Line(line));
+        if (blamed is not null) (file, source) = (blamed.Name, blamed.Line(line, Meter));
         return new(error.Kind, message, file, line, source, trace);
     }
 
@@ -183,7 +183,10 @@ public sealed partial class ScriptMachine
             if (i == 0 && path[0] is "null" or "None" or "undefined" or "NULL") return $". Lua's word for nothing is 'nil'";
             string? best = null; int nearest = path[i].Length > 4 ? 3 : 2;
             for (int n = 0; n < Math.Min(table.Used, 500); n++)
-                if (table.Nodes[n].Key.Tag is ScriptString { Length: < 40 } key && !table.Nodes[n].Value.IsNil && Distance(path[i], key.ToString(), nearest) is var d && d < nearest) { nearest = d; best = key.ToString(); }
+            {
+                if (table.Nodes[n].Key.Tag is not ScriptString { Length: < 40 } key || table.Nodes[n].Value.IsNil) continue;
+                Meter.Charge(path[i].Length * key.Length >> 3); int d = Distance(path[i], key.ToString(), nearest); if (d < nearest) { nearest = d; best = key.ToString(); }
+            }
             if (best is null) return "";
             path[i] = best; return $". Did you mean '{string.Join('.', path, 0, i + 1)}'?";
         }

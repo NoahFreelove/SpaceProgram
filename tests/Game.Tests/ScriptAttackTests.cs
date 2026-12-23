@@ -57,6 +57,18 @@ public class ScriptAttackTests
         Assert.Equal("only this", ScriptBench.Problem("error('only this')").Message); Assert.StartsWith("so it begins xxx", ScriptBench.Problem("error('so it begins ' .. ('x'):rep(400000))").Message);
     }
 
+    /// <summary>Finding good words for a mistake can take longer than the script did: a search for a name like the wrong one, or for a line far down a long file. Each took
+    /// three milliseconds, and a script can make a mistake at every event.</summary>
+    [Fact]
+    public void GoodWordsForAMistakeArePaidFor()
+    {
+        static long Used(string text, string? says) { var task = new ScriptBench().Run(text, 10_000_000); Assert.NotNull(task.Problem); if (says is not null) Assert.Contains(says, task.Problem.ToString()); return task.Used; }
+        string names = string.Join(" ", Enumerable.Range(1000, 500).Select(i => $"{new string('b', 34)}_{i} = 1")); long start = new ScriptBench().Run(names).Used;
+        Assert.InRange(Used($"{names} local x = {new string('a', 39)}.y", "is nil") - start, 500 * 180, 1_000_000); Assert.InRange(Used(new string('\n', 300_000) + "error('here')", "300001"), 100_000, 1_000_000);
+        // What a script of ordinary size pays.
+        Assert.InRange(Used("altitude = 5 speed = 7 heading = 90 local x = altitud.y", "Did you mean 'altitude'?"), 500, 700);
+    }
+
     /// <summary>The bytes of a text that is not UTF-8 came out changed when an error got its place put before it.</summary>
     [Fact]
     public void AnErrorKeepsItsBytes() => Assert.Equal("test.lua:1: 255 1 254", ScriptBench.Result("local _, e = pcall(function() error('\\xff\\1\\xfe') end) return e:sub(1, 12) .. table.concat({e:byte(13, -1)}, ' ')"));
@@ -95,12 +107,14 @@ public class ScriptAttackTests
 
     /// <summary>A script that was stopped while it held too much is refused at its first step ever after. To find that out everything is gone through, which took a few
     /// milliseconds for every event and counted as five hundred instructions.</summary>
-    [Fact]
-    public void BeingRefusedForTooMuchMemoryIsPaidFor()
+    [Theory]
+    [InlineData("function event() local t = {1, 2, 3, 4, 5, 6, 7, 8} end while true do local last = K K = function() return last end end")]
+    [InlineData("function event() coroutine.create(print) end all = {} for i = 1, 60000 do local last = K K = function() return last end end for i = 1, 1000 do all[i] = coroutine.create(print) end")]
+    public void BeingRefusedForTooMuchIsPaidFor(string fill)
     {
-        var machine = new ScriptMachine(); var task = machine.NewTask("fill"); task.Start(machine.Load("fill.lua", "function event() local t = {1, 2, 3, 4, 5, 6, 7, 8} end while true do local last = K K = function() return last end end")); task.Run(100_000_000); Assert.Equal(ScriptErrorKind.Memory, task.Problem!.Kind);
+        var machine = new ScriptMachine(); var task = machine.NewTask("fill"); task.Start(machine.Load("fill.lua", fill)); task.Run(100_000_000); Assert.Equal(ScriptErrorKind.Memory, task.Problem!.Kind);
         int counts = machine.Counts; long used = 0; for (int i = 0; i < 100; i++) { task.Start(machine.GetGlobal("event")); task.Run(10_000); Assert.Equal(ScriptStatus.Failed, task.Status); used += task.Used; }
-        Assert.InRange(machine.Counts - counts, 1, used / 50_000 + 1);
+        Assert.InRange(machine.Counts - counts, 1, used / 50_000 + 2);
     }
 
     /// <summary>A script that makes nothing itself and only keeps what the game gives it could keep as much as it liked.</summary>

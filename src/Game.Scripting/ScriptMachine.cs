@@ -149,7 +149,12 @@ public sealed partial class ScriptMachine
         // Like the memory: counted up only, and when it looks like too many, the ones that nobody can reach any more are forgotten.
         if (++_coroutines > _nextCoroutineCount)
         {
-            Meter.Allocated = CountMemory(); if (++_coroutines > Limits.Coroutines) throw ScriptError.Limit($"more than {Numbers.Grouped(Limits.Coroutines)} coroutines at the same time. Let some of them finish before starting more");
+            Meter.Allocated = CountMemory();
+            if (++_coroutines > Limits.Coroutines)
+            {
+                Meter.Charge(Meter.Allocated >> 6); // the next one may be refused just the same
+                throw ScriptError.Limit($"more than {Numbers.Grouped(Limits.Coroutines)} coroutines at the same time. Let some of them finish before starting more");
+            }
             _nextCoroutineCount = _coroutines + Limits.Coroutines;
         }
         // Every new coroutine pays its share of the next count, which takes as long as there are things to count.
