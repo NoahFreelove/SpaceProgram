@@ -6,6 +6,7 @@ using System.Numerics;
 using Engine.Platform;
 using Game.Client;
 using Game.Client.Pads;
+using Game.Client.Ui;
 using Xunit;
 
 namespace Game.Tests;
@@ -116,5 +117,20 @@ public class PadMapTests
     {
         Press(PadButton.RightTrigger); Assert.Equal(1, _pad.Triggers, 4); Press(PadButton.LeftTrigger); Assert.Equal(0, _pad.Triggers, 4); Release(PadButton.RightTrigger); Assert.Equal(-1, _pad.Triggers, 4);
         _hands.Right = new(1, 0); Now(); Assert.Equal((Vector2.Zero, Vector2.UnitX), (_pad.Main, _pad.View)); _settings.PadSwapSticks = true; Assert.Equal((Vector2.UnitX, Vector2.Zero), (_pad.Main, _pad.View));
+    }
+
+    /// <summary>A pad that switches itself off on the desk must not stop somebody who flies with the keyboard.</summary>
+    [Fact]
+    public void OnlyThePadInUseIsMissed()
+    {
+        Press(PadButton.South); Release(PadButton.South); _hands.Plugged = false; Now(); Assert.True(_pad.TakeLost()); Assert.False(_pad.TakeLost());
+        _hands.Plugged = true; Now(); Press(PadButton.South); Release(PadButton.South); _pad.InUse = false; _hands.Plugged = false; Now(); Assert.False(_pad.TakeLost());
+    }
+
+    /// <summary>The signs in the menus and in the hangar have to be right before anybody has flown.</summary>
+    [Fact]
+    public void TheSignsFollowTheSwappedSticks()
+    {
+        Assert.False(PadGlyphs.Swapped); try { _settings.PadSwapSticks = true; Now(.01); Assert.True(PadGlyphs.Swapped); } finally { PadGlyphs.Swapped = false; }
     }
 }

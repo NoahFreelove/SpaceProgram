@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Engine.Platform;
+using Game.Client.Ui;
 
 namespace Game.Client.Pads;
 
@@ -36,11 +37,14 @@ internal sealed class PadInput
     private readonly GameSettings _settings; private readonly Queue<PadPress> _presses = new(); private readonly Dictionary<PadButton, double> _shoulders = [];
     private double _clock, _held; private PadButton? _way, _stick; private bool _inUse;
 
-    internal PadInput(IPadSource source, GameSettings settings) { _settings = settings; Deck = new(source); Map = new(settings); }
+    internal PadInput(IPadSource source, GameSettings settings) { _settings = settings; Deck = new(source); Map = new(settings); Deck.Changed += (_, here) => _lost |= !here && Deck.Lost && _inUse; }
     internal PadDeck Deck { get; }
     internal PadMap Map { get; }
     /// <summary>True while the pad was touched more recently than keyboard and mouse. Everything on screen that names a key or a button follows this.</summary>
     internal bool InUse { get => _inUse && Deck.Connected; set => _inUse = value; }
+    private bool _lost;
+    /// <summary>True once when the pad that the player was using has gone.</summary>
+    internal bool TakeLost() { bool lost = _lost; _lost = false; return lost; }
     /// <summary>The shoulder that is held. The one that went down first wins.</summary>
     internal PadLayer Layer { get; private set; }
     internal bool Held(PadButton button) => Deck.Held(button);
@@ -83,7 +87,7 @@ internal sealed class PadInput
     /// <summary>Lets time pass: a direction that is held steps again and again.</summary>
     internal void Advance(double seconds)
     {
-        _clock += seconds; var push = _settings.PadSwapSticks ? Deck.RightStick : Deck.LeftStick;
+        _clock += seconds; PadGlyphs.Swapped = _settings.PadSwapSticks; var push = _settings.PadSwapSticks ? Deck.RightStick : Deck.LeftStick;
         if (Deck.Busy) _inUse = true;
         // Pushing a stick must not walk through a list and fly at once, so a shoulder turns the walking off.
         PadButton? toward = Layer != PadLayer.None || push.Length() < (_stick is null ? StepAt : StepEnds) ? null
