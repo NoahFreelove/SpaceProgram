@@ -98,6 +98,10 @@ internal static partial class CaptureScenes
         yield return Landed("morsel", "Morsel", 0, 0, 25, 120);
         yield return Landed("waif", "Waif", -25, 145, 25, 120);
         yield return Landed("hush", "Hush", 18, 168, 25, 120);
+        // Worlds of other suns, from where they are at their best: the bearing is that of the view, and height of the sun is what the hour is chosen by.
+        CaptureScene Far(string name, string body, double latitude, double longitude, double sun, double bearing, double distance, double pitch) => new(name, s => At(s, false, body, latitude, longitude, sun, bearing, distance, pitch, true), Hold, 12);
+        // The three sorts of country on a world that always turns the same face to its sun, and the edge of the ice.
+        yield return Far("teatime-ring", "Teatime", 40, -83, 3, 112, 24, 3); yield return Far("teatime-woods", "Teatime", -34, -84, 3, 102, 24, 3); yield return Far("teatime-noon", "Teatime", 2, 5, 85, 60, 22, 6); yield return Far("teatime-ice", "Teatime", 5, -96, 3, 96, 24, 4);
         // Anywhere: SPACE_LAND = body, latitude, longitude, height of the sun, bearing of the view, distance and height of the camera.
         yield return new("landed", s =>
         {

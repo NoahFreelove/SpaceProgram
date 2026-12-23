@@ -73,10 +73,10 @@ internal static class StarCatalog
     private static double Range(double magnitude) => magnitude < 2 ? Flux(magnitude) : Flux(2) * Math.Pow(10, -.4 * (magnitude - 2) * .72);
 
     /// <summary>Colour of the daylight that a star of this temperature makes, for eyes that call the light of the Sun white. Eyes get used to
-    /// a good part of the difference, so not all of it is shown.</summary>
+    /// a good part of the difference, so not all of it is shown. Under a red dwarf the evening never ends, and there more of it is.</summary>
     internal static Vector3 LightOf(double kelvin)
     {
-        Vector3 star = Blackbody(kelvin), sun = Blackbody(5800); static float Eased(float ratio) => MathF.Pow(Math.Max(.02f, ratio), .75f);
+        Vector3 star = Blackbody(kelvin), sun = Blackbody(5800); float kept = .75f + .85f * (float)Math.Clamp((4200 - kelvin) / 1100, 0, 1); float Eased(float ratio) => MathF.Pow(Math.Max(.02f, ratio), kept);
         var c = new Vector3(Eased(star.X / sun.X), Eased(star.Y / sun.Y), Eased(star.Z / sun.Z)); return c / Vector3.Dot(c, new(.2126f, .7152f, .0722f));
     }
 

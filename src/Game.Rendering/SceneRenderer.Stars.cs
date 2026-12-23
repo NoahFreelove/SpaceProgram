@@ -54,14 +54,19 @@ public sealed partial class SceneRenderer
         return (shown * pixel, Math.Exp(Math.Log(PointOf(kelvin)) * (1 - t) + Math.Log(near) * t) * Math.Pow(Math.Min(1, wide / shown), Fading), close);
     }
 
+    /// <summary>Least radiance of a disc that is looked at through air.</summary>
+    private const double ThroughAir = 20;
+
     private void DrawStar(in Vec3d position, double radius, PlanetAppearance? look)
     {
         Vec3d to = position - _view.Camera.WorldPosition; double distance = to.Length; if (distance <= radius * 1.0001) return;
         var kind = look?.Star ?? OrdinaryStar; var glow = look?.Star is { } star ? star.Light : Color(look?.Glow ?? [1, .96f, .90f]); float peak = Math.Max(glow.X, Math.Max(glow.Y, glow.Z)); if (peak > 0) glow /= peak; else glow = Vector3.One;
-        var (shown, disc, close) = StarAt(Math.Asin(radius / distance), _frame.Quality.W, _view.Camera.VerticalFovRadians, kind.Temperature); float angle = (float)shown, extent = Math.Min(9, 1.35f / angle), near = _frame.Forward.W;
+        var (shown, disc, close) = StarAt(Math.Asin(radius / distance), _frame.Quality.W, _view.Camera.VerticalFovRadians, kind.Temperature); float angle = (float)shown, extent = Math.Min(9, 1.35f / angle), near = _frame.Forward.W; double ceiling = CeilingAt(disc, radius / distance * UsualField / _view.Camera.VerticalFovRadians, kind.Ruddy);
+        // Seen from the ground a large red sun has a bright sky to stand out against.
+        if (_host is { } host && host.Look.Atmosphere is { } air) disc = Math.Max(disc, disc + (ThroughAir - disc) * Math.Exp(-Math.Max(0, host.Altitude) / air.ScaleHeightMeters));
         _sun.Set("uStar", new Vector4(CameraRelative.ToRenderDirection(to / distance), angle)); _sun.Set("uExtent", extent); _sun.Set("uTint", glow); _sun.Set("uPlaceTint", SurfaceOf(kind.Temperature)); _sun.Set("uDisc", (float)disc); _sun.Set("uStarDepth", (float)(near / distance)); _sun.Set("uSpin", (float)(_view.TimeSeconds * 2.6e-6 % (2 * Math.PI)));
         _sun.Set("uKind", new Vector4(kind.Spots, kind.Grain, kind.Prominences, kind.Corona)); _sun.Set("uClose", (float)close); _sun.Set("uRuddy", kind.Ruddy); _sun.Set("uHeat", kind.Temperature / 5800); _sun.Set("uSimmer", (float)(_view.TimeSeconds * 4e-7 % 1)); _cloudNoise.Bind(3);
-        _starCeiling = Math.Min(_starCeiling, CeilingAt(disc, radius / distance * UsualField / _view.Camera.VerticalFovRadians, kind.Ruddy));
+        _starCeiling = Math.Min(_starCeiling, (float)ceiling);
         _sun.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4); _drawCalls++;
     }
 }
