@@ -162,10 +162,11 @@ internal sealed partial class HangarScreen
         _welcome = (min, min + size);
         var canvas = Kit.BeginPanel("welcome", min, size);
         float middle = min.X + size.X / 2;
-        canvas.Text(Fonts.Number, new(middle, min.Y + 32), "The floor is yours", Theme.Color(Theme.Text), new(.5f, .5f));
-        canvas.Text(Fonts.Body, new(middle, min.Y + 60), "Begin with a capsule or a probe core from the shelf.", Theme.Color(Theme.Dim),
-            new(.5f, .5f));
-        canvas.Text(Fonts.Body, new(middle, min.Y + 79), "Everything else hangs from that.", Theme.Color(Theme.Dim), new(.5f, .5f));
+        var (title, first, second) = Design.Parts.Count == 0 ? ("The floor is yours", "Begin with a capsule or a probe core from the shelf.", "Everything else hangs from that.")
+            : ("This craft cannot be shown", Bench.Editor.Missing.Count > 0 ? "It begins with a part that is not installed." : "Its drawing does not add up.", "What is wrong with it is listed on the right.");
+        canvas.Text(Fonts.Number, new(middle, min.Y + 32), title, Theme.Color(Theme.Text), new(.5f, .5f));
+        canvas.Text(Fonts.Body, new(middle, min.Y + 60), first, Theme.Color(Theme.Dim), new(.5f, .5f));
+        canvas.Text(Fonts.Body, new(middle, min.Y + 79), second, Theme.Color(Theme.Dim), new(.5f, .5f));
         ImGui.SetCursorScreenPos(new(middle - 105, min.Y + 101)); if (Kit.Button("Open a ready-made craft", new(210, 32))) Open();
         Kit.EndPanel();
     }

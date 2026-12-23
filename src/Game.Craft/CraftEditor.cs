@@ -27,7 +27,7 @@ public sealed record CraftStats(double MassKg, double DryMassKg, double Cost, in
 public sealed partial class CraftEditor
 {
     private readonly IPartSource _parts; private readonly List<CraftDesign> _undo = [], _redo = [];
-    private CompiledDesign? _compiled; private CraftStats? _stats; private AscentStability? _ascent;
+    private CompiledDesign? _compiled; private CraftStats? _stats; private AscentStability? _ascent; private DesignPart[]? _missing;
 
     /// <param name="air">What there is to fly through where it is launched; Terra's when not given.</param>
     public CraftEditor(IPartSource parts, CraftDesign? design = null, double surfaceGravity = 9.80665, AscentAir? air = null)
@@ -50,7 +50,7 @@ public sealed partial class CraftEditor
     /// <summary>How it keeps its nose forward in the air; null when it does not get that far.</summary>
     public AscentStability? Ascent => _ascent ??= Compiled.Assembly is { } a ? AscentStability.Of(a, SurfaceGravity, Air) : null;
 
-    private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; _ascent = null; }
+    private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; _ascent = null; _missing = null; }
     /// <summary>What changes nothing is no step to undo, and leaves what can be redone alone.</summary>
     private EditResult Commit(CraftDesign design, string? id = null)
     {
@@ -135,6 +135,35 @@ public sealed partial class CraftEditor
         foreach (var child in Design.Parts.Where(p => p.Parent == id))
             if (Definition(child.Id) is { } c && DesignCompiler.WhyNot(c, next, child.At, child.Height) is { } b) return Refuse(b);
         return Commit(Restage(Design with { Parts = Design.Parts.Select(p => p.Id == id ? p with { Part = partId } : p).ToArray() }, id), id);
+    }
+
+    /// <summary>Parts that are not installed, most likely because their mod is not in use. There is nothing of them to show or to take hold of.</summary>
+    public IReadOnlyList<DesignPart> Missing => _missing ??= Design.Parts.Where(p => _parts.Find(p.Part) is null).ToArray();
+
+    /// <summary>Takes out every part that is not installed and closes the gaps in a stack where the ends fit. What hung from one and fits nowhere else goes with it.</summary>
+    public EditResult TakeOutMissing()
+    {
+        var gone = Missing.Select(p => p.Id).ToHashSet(StringComparer.Ordinal); if (gone.Count == 0) return Refuse("Every part of this craft is installed.");
+        var left = Design with { Parts = Design.Parts.Where(p => _parts.Find(p.Part) is not null).ToArray() }; var loose = left.Parts.Where(p => p.Parent is not null && gone.Contains(p.Parent)).ToArray();
+        // Without its first part, the piece with the pod carries on, or else the largest. A fin cannot carry anything.
+        int Command(DesignPart p) => left.Branch(p.Id).Any(q => _parts.Find(q.Part)!.IsCommand) ? 1 : 0;
+        var root = left.Root ?? loose.Where(p => PartRules.CanStack(_parts.Find(p.Part)!)).OrderByDescending(Command).ThenByDescending(p => left.Branch(p.Id).Count).FirstOrDefault();
+        var joined = new Dictionary<string, DesignPart>(StringComparer.Ordinal); if (root is not null && root.Parent is not null) joined[root.Id] = root with { Parent = null, At = DesignSocket.Bottom, Angle = 0, Height = 0, Symmetry = 1 };
+        foreach (var p in loose)
+        {
+            // Through everything that is gone, as long as it leads on in the same direction.
+            string? onto = p.Parent; bool straight = p.At != DesignSocket.Side;
+            for (int steps = gone.Count; onto is not null && gone.Contains(onto) && steps-- > 0;) { var between = Design.Find(onto)!; straight &= between.Parent is null || between.At == p.At; onto = between.Parent; }
+            // Where the first part was, its upper and its lower neighbour meet.
+            if (onto is null && root is { Parent: not null } && p != root && root.At != DesignSocket.Side && root.At != p.At) onto = root.Id;
+            if (straight && p != root && left.Find(onto) is { } above && DesignCompiler.WhyNot(_parts.Find(p.Part)!, _parts.Find(above.Part)!, p.At) is null) joined[p.Id] = p with { Parent = onto };
+        }
+        left = left with { Parts = left.Parts.Select(p => joined.GetValueOrDefault(p.Id, p)).ToArray() }; var kept = root is null ? [] : left.Branch(root.Id).Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        return Commit(left with
+        {
+            Parts = left.Parts.Where(p => kept.Contains(p.Id)).ToArray(),
+            Stages = left.Stages?.Select(s => (IReadOnlyList<string>)s.Where(kept.Contains).ToArray()).Where(s => s.Count > 0).ToArray(),
+        });
     }
 
     /// <summary>Makes another part of the main stack the one everything hangs from. The craft does not change shape.</summary>

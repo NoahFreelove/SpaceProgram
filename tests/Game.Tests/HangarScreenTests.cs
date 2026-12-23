@@ -126,6 +126,19 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
         Assert.Equal("Unstable", InTheAir("Terra")); Assert.Equal("Steady", InTheAir("Rust")); Assert.Equal("", InTheAir("Luna")); Assert.Equal("Unstable", InTheAir("Veil"));
     }
 
+    /// <summary>The hall stayed empty, invited to begin with a capsule and then refused every one.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void ACraftWithoutItsModIsMendedInTheHall(bool pad)
+    {
+        var old = Rocket with { Parts = Rocket.Parts.Select(p => p.Id == "pod" ? p with { Part = "warp-pod" } : p).ToArray() };
+        using var probe = new ScreenProbe(); using var hangar = Open(probe, old); probe.Step(hangar, 2); if (pad) Press(probe, hangar, PadButton.Right); output.WriteLine(string.Join(" | ", probe.Said)); Assert.Empty(hangar.Bench.Placed); Assert.DoesNotContain("The floor is yours", probe.Said);
+        if (pad) { Walk(probe, hangar, "Take out what is missing"); Press(probe, hangar, PadButton.South); } else Assert.True(probe.Click(hangar, "Take out what is missing"));
+        probe.Step(hangar, 2); output.WriteLine(string.Join(" | ", probe.Toasts)); Assert.Equal(12, hangar.Bench.Placed.Count); Assert.Contains(probe.Toasts, t => t.Contains("Undo brings")); Assert.DoesNotContain("Take out what is missing", Kit.Seen!.Keys);
+        // From here on it is a craft like any other.
+        var editor = hangar.Bench.Editor; Assert.True(editor.Remove("chute").Ok); Assert.True(editor.Add("command-S", new("split", DesignSocket.Top)).Ok); Assert.True(editor.Add("chute-S", new("command-S", DesignSocket.Top)).Ok); Assert.DoesNotContain(editor.Issues, i => i.Severity == IssueSeverity.Error);
+        for (int i = 0; i < 4; i++) hangar.Bench.Undo(); probe.Step(hangar, 2); Assert.Equal(old.Parts, hangar.Design.Parts); Assert.Contains("Take out what is missing", Kit.Seen!.Keys);
+    }
+
     // ---- what is on the floor ------------------------------------------------
 
     /// <summary>The work was kept a moment before it was saved, and from then on it was said to be unsaved.</summary>
@@ -159,6 +172,9 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
 
     // ---- anything at all -----------------------------------------------------
 
+    /// <summary>The same craft after the mod with some of its parts was switched off.</summary>
+    private static CraftDesign WithoutMod(CraftDesign craft, Random random) => craft with { Parts = craft.Parts.Select((p, i) => random.Next(12) == 0 || i == 0 && random.Next(2) == 0 ? p with { Part = "warp-" + p.Part } : p).ToArray() };
+
     /// <summary>What must hold whatever anybody presses.</summary>
     private static void Sound(HangarScreen hangar, string told)
     {
@@ -174,6 +190,7 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
         var again = new HangarScreen(probe.Services, null, null, new(_folder, TestWorld.Content)); probe.Step(again, 2); Assert.True(before.Parts.SequenceEqual(again.Design.Parts), $"{told}: the hangar did not keep the craft"); return again;
     }
 
+    // The settings are left at once: some of them reach for the window, and there is none.
     [Fact]
     public void NothingAPadCanDoBreaksTheHangar()
     {
@@ -181,7 +198,7 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
         int runs = int.TryParse(Environment.GetEnvironmentVariable("SPACE_HANGAR_RUNS"), out int asked) ? asked : 6; var clock = System.Diagnostics.Stopwatch.StartNew(); int steps = 0;
         for (int run = 0; run < runs; run++)
         {
-            var random = new Random(run); using var probe = new ScreenProbe(width: run % 2 == 0 ? 1600 : 1280, height: run % 2 == 0 ? 900 : 800); var first = run % 4 == 0 ? CraftDesign.Empty() : run % 4 == 1 ? Rocket : stock[random.Next(stock.Count)]; var hangar = Open(probe, first); string did = "";
+            var random = new Random(run); using var probe = new ScreenProbe(width: run % 2 == 0 ? 1600 : 1280, height: run % 2 == 0 ? 900 : 800); var first = run % 4 == 0 ? CraftDesign.Empty() : run % 4 == 1 ? Rocket : stock[random.Next(stock.Count)]; if (run % 4 == 3) first = WithoutMod(first, random); var hangar = Open(probe, first); string did = "";
             try
             {
                 probe.Step(hangar, 2); Press(probe, hangar, PadButton.Right);
@@ -196,7 +213,7 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
                             var push = new Vector2(random.NextSingle() * 2 - 1, random.NextSingle() * 2 - 1); bool left = random.Next(3) > 0; what = $"stick {left} {push}"; if (left) probe.Hands.Left = push; else probe.Hands.Right = push; probe.Step(hangar, random.Next(1, 30)); probe.Hands.Left = probe.Hands.Right = Vector2.Zero; probe.Step(hangar, 2); break;
                         default: { var button = all[random.Next(all.Length)]; what = $"{layer} {button}"; Press(probe, hangar, button, layer); break; }
                     }
-                    did = $"run {run}, step {step}, {first.Name}: {what}"; hangar = Onward(probe, hangar, did); Sound(hangar, did); if (hangar.Overlays.Top is { } top) seen.Add(top.GetType().Name); if (hangar.Panel.Carrying) seen.Add("carrying"); if (Typing.On) seen.Add("typing"); if (hangar.Bench.Held is not null) seen.Add("holding");
+                    did = $"run {run}, step {step}, {first.Name}: {what}"; hangar = Onward(probe, hangar, did); Sound(hangar, did); if (hangar.Overlays.Top is { } top) seen.Add(top.GetType().Name); if (hangar.Overlays.Top is SettingsOverlay) hangar.Overlays.Pop(); if (hangar.Panel.Carrying) seen.Add("carrying"); if (Typing.On) seen.Add("typing"); if (hangar.Bench.Held is not null) seen.Add("holding");
                     // The player always knows where he is. Text and pictures alone have nothing to stand on.
                     if (Focus.On && Focus.Loose is null && Focus.Current == 0 && Focus.Spots.Count > 0) lost++;
                     Assert.True(lost == 0, $"{did}: nothing is in focus");
@@ -219,7 +236,7 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
         Key[] keys = [Key.Escape, .. KeyMap.Actions.Where(a => a.Hangar).Select(a => a.Default), Key.F1];
         for (int run = 0; run < runs; run++)
         {
-            var random = new Random(run); using var probe = new ScreenProbe(); probe.Hands.Plugged = false; var ui = probe.Services.Ui; ui.ScriptedPointer = new(800, 450); var first = run % 4 == 0 ? CraftDesign.Empty() : run % 4 == 1 ? Rocket : stock[random.Next(stock.Count)]; var hangar = Open(probe, first); string did = "";
+            var random = new Random(run); using var probe = new ScreenProbe(); probe.Hands.Plugged = false; var ui = probe.Services.Ui; ui.ScriptedPointer = new(800, 450); var first = run % 4 == 0 ? CraftDesign.Empty() : run % 4 == 1 ? Rocket : stock[random.Next(stock.Count)]; if (run % 4 == 3) first = WithoutMod(first, random); var hangar = Open(probe, first); string did = "";
             void To(Vector2 at, int frames) { var from = ui.ScriptedPointer!.Value; for (int i = 1; i <= frames; i++) { ui.ScriptedPointer = from + (at - from) * i / frames; probe.Step(hangar); if (hangar.Panel.Dragging) seen.Add("dragging"); } }
             Vector2 Anywhere()
             {
@@ -245,7 +262,7 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
                         case 9: what = $"wheel at {at}"; To(at, 1); ui.ScriptedWheel = random.Next(2) * 6 - 3; probe.Step(hangar); ui.ScriptedWheel = 0; break;
                         default: var key = keys[random.Next(keys.Length)]; what = $"key {key}"; ((IScreen)hangar).KeyDown(key); probe.Step(hangar, 2); break;
                     }
-                    did = $"run {run}, step {step}, {first.Name}: {what}"; hangar = Onward(probe, hangar, did); Sound(hangar, did); if (hangar.Overlays.Top is { } top) seen.Add(top.GetType().Name); if (hangar.Bench.Held is not null) seen.Add("holding");
+                    did = $"run {run}, step {step}, {first.Name}: {what}"; hangar = Onward(probe, hangar, did); Sound(hangar, did); if (hangar.Overlays.Top is { } top) seen.Add(top.GetType().Name); if (hangar.Overlays.Top is SettingsOverlay) hangar.Overlays.Pop(); if (hangar.Bench.Held is not null) seen.Add("holding");
                     if (step % 20 != 19) continue;
                     for (int i = 0; i < 9 && hangar.Overlays.Top is not HangarMenuOverlay; i++) { ((IScreen)hangar).KeyDown(Key.Escape); probe.Step(hangar); } Assert.True(hangar.Overlays.Top is HangarMenuOverlay, $"{did}: no way out of {hangar.Details}"); ((IScreen)hangar).KeyDown(Key.Escape); Assert.False(hangar.Overlays.Any, did);
                 }

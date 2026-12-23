@@ -16,6 +16,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
 {
     internal const float Width = 300;
     private const float Pad = 14, Cell = 38;
+    internal const string TakeOut = "Take out what is missing";
     private static readonly string[] Airs = ["Vacuum", "Sea level"];
 
     private (CraftDesign Design, Ground Ground, bool Vacuum, CraftFigures? Figures)? _known; private bool _vacuum = true, _places;
@@ -375,7 +376,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     {
         var notes = Notes;
         if (notes.Count == 0) return 0;
-        float sum = 36;
+        float sum = bench.Editor.Missing.Count > 0 ? 74 : 36;
         foreach (var n in notes) sum += Lines(n, width).Count * 16 + 9;
         return Math.Min(sum, height * .30f);
     }
@@ -389,6 +390,11 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         ImGui.SetCursorScreenPos(new(x - 4, y + 20)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.BeginChild("notes", new(width + 12, height - 20)); ImGui.PopStyleVar(); Focus.Region(); var list = Canvas.Window;
         var at = ImGui.GetCursorScreenPos() + new Vector2(4, 0);
+        if (bench.Editor.Missing.Count > 0)
+        {
+            ImGui.SetCursorScreenPos(at); if (Kit.Button(TakeOut, new(width, 30), tip: "What is not installed comes off the craft, and the rest closes up where the ends fit")) bench.TakeOutMissing();
+            at.Y += 38;
+        }
         for (int i = 0; i < notes.Count; i++)
         {
             var note = notes[i]; var lines = Lines(note, width);

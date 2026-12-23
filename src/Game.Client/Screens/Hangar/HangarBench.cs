@@ -198,6 +198,13 @@ internal sealed partial class HangarBench
     /// <summary>Takes a part and everything attached to it off the craft for good.</summary>
     internal void Remove(string node) { if (Held is not null) Cancel(); Hovered = node; Discard(); }
 
+    /// <summary>Takes out what is not installed, so that the rest can be worked on.</summary>
+    internal void TakeOutMissing()
+    {
+        int parts = Editor.Design.Parts.Count, gone = Editor.Missing.Count; if (!Edit(e => e.TakeOutMissing()).Ok) return; int more = parts - gone - Editor.Design.Parts.Count; FrameAll();
+        Said?.Invoke($"{(gone == 1 ? "One part that is" : $"{gone} parts that are")} not installed taken out{(more > 0 ? $", and {more} more that fit nowhere without {(gone == 1 ? "it" : "them")}" : "")}. Undo brings {(gone + more == 1 ? "it" : "them")} back.", false);
+    }
+
     internal void CycleSymmetry(int step) => SetSymmetry(Symmetries[(Array.IndexOf(Symmetries, Symmetry) + step + Symmetries.Length) % Symmetries.Length]);
     internal void SetSymmetry(int copies)
     {
