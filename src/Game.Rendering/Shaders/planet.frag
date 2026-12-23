@@ -87,12 +87,13 @@ vec3 layered(vec3 rock, float height, float footprint, float fold, out float led
 }
 
 // Fine soil: `value` is its relief, about -1..1, and `patchy` where it is a little different, 0..1.
-struct Soil { vec3 slope; float value, patchy; };
+// `broad` is the same at a dozen pixels, about -0.5..0.5; nothing where the ground is seen from the side.
+struct Soil { vec3 slope; float value, patchy, broad; };
 struct Land { vec3 albedo; float snow, wood, bare, ledge; vec4 kind; };   // kind: sand, plain, cracks, volcano
 
 // A living world: plants follow moisture, warmth and slope.
 Land livingLand(Ground g, vec3 d, Soil soil, float slope, float above, float footprint, float metres, float n2, float n3) {
-    float ragged = soil.value * 0.5 + n3 * 0.25, wet = g.cover.x + ragged * 0.16, warm = mix(COLDEST, WARMEST, g.cover.y) + ragged * 5.0;
+    float ragged = soil.value * 0.5 + n3 * 0.25 + soil.broad * 0.8, wet = g.cover.x + ragged * 0.16, warm = mix(COLDEST, WARMEST, g.cover.y) + ragged * 5.0;
     vec3 steppe = mix(uSteppe, uSteppe * vec3(0.80, 0.86, 0.80), soil.patchy), grass = mix(uGrass, uGrass * vec3(1.35, 1.10, 1.0), smoothstep(0.35, 0.75, soil.patchy + n2 * 0.5));
     vec3 desert = uDesert * (0.88 + 0.24 * soil.patchy) * mix(vec3(1.0), vec3(0.70, 0.66, 0.64), smoothstep(-0.12, 0.30, n2 + n3 * 0.6 + soil.value * 0.3)), albedo = mix(desert, steppe, smoothstep(0.17, 0.31, wet)); albedo = mix(albedo, grass, smoothstep(0.31, 0.47, wet + soil.value * 0.10));
     albedo = mix(albedo, uTundra * (0.8 + 0.5 * soil.patchy), smoothstep(6.0, 0.5, warm));
@@ -105,14 +106,14 @@ Land livingLand(Ground g, vec3 d, Soil soil, float slope, float above, float foo
     if (uOcean.x > 0.0) { float beach = smoothstep(9.0, 3.0, above + soil.value * 5.0 + n3 * 2.0) * (1.0 - bare); albedo = mix(albedo, uBeach * mix(0.62, 1.0, smoothstep(0.2, 1.6, above)) * (0.9 + 0.2 * soil.patchy), beach); wood *= 1.0 - beach; }
     // Built-up ground is mown and evenly worn.
     albedo = mix(mix(uGrass * vec3(1.5, 1.2, 1.2), uBeach * 0.7, smoothstep(0.5, 0.95, soil.patchy) * 0.35), albedo, max(g.cover.w, smoothstep(30.0, 300.0, footprint)));
-    float snow = smoothstep(-1.5, -5.5, warm + n3 * 5.0) * smoothstep(0.34, 0.14, slope + soil.value * 0.05); return Land(mix(albedo, uPole * (0.94 + 0.12 * soil.value), snow), snow, wood * (1.0 - snow), bare, 0.0, g.rock);
+    float snow = smoothstep(-1.5, -5.5, warm + n3 * 5.0 + soil.broad * 9.0) * smoothstep(0.34, 0.14, slope + soil.value * 0.05); return Land(mix(albedo, uPole * (0.94 + 0.12 * soil.value), snow), snow, wood * (1.0 - snow), bare, 0.0, g.rock);
 }
 
 // Rock, dust and ice: colour follows height and the landforms the terrain reports.
 Land barrenLand(Ground g, vec3 d, Soil soil, float slope, float share, float latitude, float footprint, float n1, float n2, float n3) {
     // Low ground collects dark material, heights are bare; wind or splashes paint wide patches over both.
     // Patches a few strides across are left out: on flat ground they lie as smears, and say nothing.
-    float lift = uTerrain.w > 0.0 ? share : clamp((vHeight - uTypical.x) / uTypical.y * 0.24, -0.42, 0.60), ragged = n3 * 0.6 + soil.value * 0.10, tone = 0.5 + lift + n1 * 0.32 + n2 * 0.26 + n3 * 0.10;
+    float lift = uTerrain.w > 0.0 ? share : clamp((vHeight - uTypical.x) / uTypical.y * 0.24, -0.42, 0.60), ragged = n3 * 0.6 + soil.value * 0.10, tone = 0.5 + lift + n1 * 0.32 + n2 * 0.26 + n3 * 0.10 + soil.broad * 0.45;
     vec3 albedo = mix(uLow, uMid, smoothstep(0.12, 0.52, tone)); albedo = mix(albedo, uHigh, smoothstep(0.66, 1.05, tone)); albedo *= mix(1.0, 0.74, smoothstep(0.06, 0.30, n1 * 0.7 - n2 * 0.6));
     vec4 kind = smoothstep(vec4(0.25, 0.25, 0.25, 0.02), vec4(0.75, 0.75, 0.75, 0.98), g.rock + (ragged * 0.30 + vec4(n2 * 0.45, 0.0, 0.0, n2 * 0.3)) * step(0.02, g.rock)) * vec4(uSand.w, uPlain.w, uCrack.w, uVolcano.w);
     // Sand lies in sheets with bare ground between, so that a dune field frays out instead of ending.
@@ -152,7 +153,13 @@ void main() {
     vec4 n1 = broad(d, 0.83), n2 = broad(d, 3.7), n3 = broad(d, 17.0);
     float latitude = asin(clamp(abs(d.y), 0.0, 1.0));
     Tile home = uTiles[uDraws[vDraw].slot.x]; Lie lie = lieOf(home.near.xyz, home.far.xyz, vLocal, d, dx, dy, radius * 1000.0, uGrain);
-    Grain earth = grain(lie, SOIL, 3.2, 10.0, 0, 1); Soil soil = Soil(earth.slope, (earth.height - 0.5) * 3.0, earth.mark);
+    Grain earth = grain(lie, SOIL, 3.2, 10.0, 0, 1); Soil soil = Soil(earth.slope, (earth.height - 0.5) * 3.0, earth.mark, 0.0);
+#ifndef LOW
+    // Marks a dozen pixels wide as well, where the ground is seen from above. Near the horizon the same marks are long thin dashes.
+    float downward = smoothstep(0.12, 0.45, min(a, b) / max(max(a, b), 1e-6)); Lie broader = lie; broader.fine *= 12.0;
+    if (downward > 0.0) { Grain wide = grain(broader, SOIL, 3.2, 10.0, 2, 1); soil.slope += wide.slope * downward * 0.8; soil.value += (wide.height - 0.5) * 3.0 * downward; soil.patchy = mix(soil.patchy, wide.mark, 0.5 * downward); soil.broad = ((wide.height - 0.5) * 2.2 + (wide.mark - 0.49) * 0.5) * downward; }
+#endif
+    if (uCover.x > 0.0) { soil.value += 0.5; soil.patchy = saturate(soil.patchy + 0.25); }   // the climate's thresholds count on it
     // Ragged shorelines, scaled to what a pixel can show.
     float share = uOcean.x > 0.0 ? saturate(above / max(1.0, range * 0.8)) : height / max(1.0, range * (uTerrain.w > 0.0 ? 1.0 : 0.7));
     bool sea = uOcean.x > 0.0 && above + (n3.w * 0.6 + soil.value * 0.35) * min(footprint * 2.0, 60.0) < 0.05;
@@ -163,8 +170,8 @@ void main() {
 #ifndef LOW
     if (dot(sun, vec3(1.0)) > 0.0) sun *= cloudShadow(vRelative * 0.001 - uCenter.xyz, log2(max(footprint, 88.0) / 88.0));   // clouds have finer edges than the mesh has cells
 #endif
-    if (metres < 700.0 && !sea) sun *= stoneShadow(vRelative);
-    vec3 open = sun; vec2 shelter = uSheltered == 1 && !sea ? terrainLight(vRelative) : vec2(1.0); sun *= shelter.x;
+    // What the surroundings throw back is dimmed by a stone only where the sun shines: a hollow in the shade has one shadow, not two.
+    vec2 shelter = uSheltered == 1 && !sea ? terrainLight(vRelative) : vec2(1.0); float stones = metres < 700.0 && !sea ? stoneShadow(vRelative) : 1.0; vec3 open = sun * mix(1.0, stones, shelter.x); sun *= shelter.x * stones;
     vec3 ambient = (sky + uAmbient.rgb) * shelter.y;
 
     if (sea) {
@@ -199,11 +206,17 @@ void main() {
         Land land; if (uCover.x > 0.0) land = livingLand(g, d, soil, slope, above, footprint, metres, n2.w, n3.w); else land = barrenLand(g, d, soil, slope, share, latitude, footprint, n1.w, n2.w, n3.w);
         float smoothness = max(land.snow * 0.55, land.kind.x * 0.45);
         vec3 bumps = soil.slope * relief * mix(0.85, 0.60, dusty) * (1.0 - smoothness) * mix(1.0, 1.8, land.bare) * mix(1.0, 0.5, smoothstep(60.0, 1500.0, footprint) * (1.0 - uTerrain.w)) * (uCover.x > 0.0 ? 0.62 + 0.9 * land.wood : 1.0), albedo = land.albedo; float dents = 0.0, shine = 0.0;
-        if (uFeatures.x > 0.0) { Grain pits = grain(lie, CRATERS, 26.0, 9.0, 2, 1); float fresh = uFeatures.x * (1.0 - 0.7 * land.kind.x); bumps += pits.slope * fresh; dents = (pits.height - 0.5) * fresh; albedo *= 1.0 + 0.28 * pits.mark * fresh; }
+        // Stronger from orbit, where the terrain has lost its own.
+        if (uFeatures.x > 0.0) { Grain pits = grain(lie, CRATERS, 26.0, 9.0, 2, 1); float fresh = uFeatures.x * (1.0 - 0.7 * land.kind.x) * mix(1.0, 2.8, smoothstep(20.0, 300.0, footprint)); bumps += pits.slope * fresh; dents = (pits.height - 0.5) * fresh; float bright = pits.mark;
+#ifndef LOW
+            if (downward > 0.0) { broader.fine = lie.fine * 3.2; Grain large = grain(broader, CRATERS, 26.0, 9.0, 3, 1); bumps += large.slope * fresh * downward * 0.6; dents += (large.height - 0.5) * fresh * downward * 0.6; bright = max(bright, large.mark * downward); }
+#endif
+            albedo *= 1.0 + 0.28 * bright * fresh;
+        }
         if (uCover.x > 0.0) {
             float vary = 0.28; albedo *= clamp(1.0 + vary * (soil.patchy * 0.55 - 0.28 + soil.value * 0.35 + n3.w * 0.22 + n2.w * 0.18), 0.25, 1.5);
             albedo = mix(albedo, albedo * vec3(1.10, 0.98, 0.86), vary * saturate(soil.value * 1.2 + n3.w));
-        } else albedo *= clamp(1.0 + 0.16 * (soil.patchy - 0.5) + 0.10 * soil.value + 0.14 * n3.w + 0.14 * n2.w, 0.4, 1.6);
+        } else { albedo *= clamp(1.0 + 0.16 * (soil.patchy - 0.5) + 0.10 * soil.value + 0.14 * n3.w + 0.14 * n2.w, 0.4, 1.6); albedo = mix(albedo, albedo * vec3(1.12, 1.0, 0.86), 0.4 * saturate(0.5 + soil.broad + n3.w)); }
         float drift = 0.0; if (uPatchy > 0) { float wide = 1.0 - smoothstep(0.6, 3.0, footprint); drift = mix(0.5, sheets(lie, SOIL, 210.0, 3).mark * 0.62 + sheets(lie, SOIL, 47.0, 1).mark * 0.38, wide); }
         for (int i = 0; i < min(uPatternCount, PATTERNS); i++) {
             float here = shareOf(int(uPattern[i].w), land) * (1.0 - 0.6 * land.snow * float(int(uPattern[i].w) != 8)), bare = uPatternExtra[i].w; if (bare > 0.0) here *= smoothstep(-0.07, 0.07, drift - 0.26 - 0.48 * bare); if (here < 0.02) continue;

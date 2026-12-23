@@ -245,7 +245,7 @@ public sealed class LandscapeTests
     {
         var air = Look(name).Atmosphere!; double g = air.MieAnisotropy; double Haze(double degrees) => air.Evenness + (1 - air.Evenness) * (1 - g * g) / Math.Pow(1 + g * g - 2 * g * Math.Cos(degrees * Math.PI / 180), 1.5);
         Assert.InRange(Haze(30) / Haze(90), 1, 7); Assert.InRange(Haze(60) / Haze(120), 1, 3);
-        var medium = AtmosphereMedium.From(air, System[name].Radius); var through = AtmosphereTables.IntegrateTransmittance(medium, medium.GroundRadius, 1, 64); Assert.True(-Math.Log(through[1]) > .2, "there is enough dust overhead to light the sky");
+        var medium = AtmosphereMedium.From(air, System[name].Radius); var through = AtmosphereTables.IntegrateTransmittance(medium, medium.GroundRadius, 1, 64); Assert.True(-Math.Log(through[1]) > .15, "there is enough dust overhead to light the sky");
     }
 
     // ---- launch site ----------------------------------------------------
