@@ -215,6 +215,17 @@ public sealed class CraftLoadout
         }
         return total;
     }
+    /// <summary>Fuel that the same engines take at full throttle, kg/s.</summary>
+    internal double FlowAt(double pressure)
+    {
+        double total = 0;
+        foreach (var e in Assembly.EngineSlots)
+        {
+            if (!Armed[e.Group] || Status[e.Part].Broken || !HasFuel(e.Pool)) continue;
+            var d = Assembly.DefinitionAt(e.Part); var (thrust, exhaust) = CraftAssembly.Performance(d, pressure); total += thrust / exhaust * (d.IsSolid ? 1 : 1 - Status[e.Part].Cutback);
+        }
+        return total;
+    }
     private bool HasFuel(int pool) { foreach (int t in Assembly.Pool(pool)) if (Fuel[t] > 1e-9) return true; return false; }
 
     /// <summary>Burns one step: debits tanks and leaves the engine outputs in <see cref="Outputs"/>.</summary>

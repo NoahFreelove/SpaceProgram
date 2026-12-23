@@ -102,24 +102,28 @@ public sealed partial class FlightSession
         Vec3d b = Acceleration(position + velocity * (dt / 2), middle); position += middle * dt; velocity += b * dt;
     }
 
-    /// <summary>Drag deceleration per unit of density and speed squared, for the way the craft is pointing now.</summary>
-    private double DragPerMass()
+    /// <summary>Drag deceleration per unit of density and speed squared, for the way the craft is pointing now or for falling tail first.</summary>
+    private double DragPerMass(bool tailFirst = false)
     {
         if (Vessel.Parent.Atmosphere is null || Vessel.Aerodynamics is not { } shape || Telemetry.SurfaceSpeed < 1) return 0;
-        Vec3d flow = Telemetry.Orientation.Conjugate().Rotate(Telemetry.SurfaceVelocity); double speed = flow.Length;
+        double speed = Telemetry.SurfaceSpeed; Vec3d flow = tailFirst ? -Vec3d.UnitY * speed : Telemetry.Orientation.Conjugate().Rotate(Telemetry.SurfaceVelocity);
         return Math.Max(0, -Vec3d.Dot(shape.Evaluate(1, flow, Vec3d.Zero, Vessel.CenterOfMass).Force, flow) / (speed * speed * speed) / Vessel.MassKg);
     }
 
     private BrakingBurn? PlanBraking(List<Fall> path, double floor)
     {
-        var loadout = Active.Loadout; double thrust = Telemetry.MaxThrustNewtons, exhaust = loadout.NominalExhaustVelocity; if (thrust <= 0) return null;
+        var loadout = Active.Loadout; double thrust = Telemetry.MaxThrustNewtons; if (thrust <= 0) return null;
+        // The air helps, by a little less than it does now: a craft is never quite straight, and below the speed of sound there is less of it.
+        // It also holds the engines back, the more the lower they get.
+        double weight = Vessel.MassKg, air = .8 * DragPerMass(tailFirst: true), thin = loadout.ThrustAt(1, 0), thick = loadout.ThrustAt(1, 1);
+        double Push(Vec3d p) => Vessel.Parent.Atmosphere is { } a ? thin + (thick - thin) * Math.Min(1, a.DensityAt(p.Length - Vessel.Parent.Radius) / SeaLevelDensity) : thin;
         double feet = LowestPoint(Vessel, Telemetry.Up), peaks = Vessel.Parent.HighestSurfaceRadius + feet, now = Clock.CurrentSeconds;
         // What is lit now, then every stage behind it: a lander often arrives with the last of another one below it.
-        var stages = new List<(double Mass, double Fuel, double Thrust, double Flow)> { (Vessel.MassKg, loadout.ActiveFuelKg, thrust, thrust / exhaust) };
+        var stages = new List<(double Mass, double Fuel, double Thrust, double Flow)> { (Vessel.MassKg, loadout.ActiveFuelKg, thrust, loadout.FlowAt(Telemetry.PressureAtm)) };
         foreach (var s in Stages) if (s != Stages[0] && s is { DeltaV: > 0, ThrustNewtons: > 0 })
             stages.Add((s.StartMassKg, s.StartMassKg - s.EndMassKg, s.ThrustNewtons, s.FlowKgPerSecond));
-        // Height left over after stopping when the burn starts at a point of the fall; negative means it does not work out.
-        (double Left, double Seconds) Stop(Fall from)
+        // Height left over after stopping when the burn starts at a point of the fall; negative means it does not work out, for want of fuel or for want of room.
+        (double Left, double Seconds, bool Dry) Stop(Fall from)
         {
             Vec3d p = from.Position, v = from.Velocity;
             int stage = 0, step = 0; var (mass, fuel, push, flow) = stages[0];
@@ -129,25 +133,26 @@ public sealed partial class FlightSession
             {
                 if (fuel <= 0)
                 {
-                    if (++stage >= stages.Count) return (double.NegativeInfinity, seconds);
-                    Move(ref p, ref v, StagePause, 0, 0); seconds += StagePause; (mass, fuel, push, flow) = stages[stage]; continue;
+                    if (++stage >= stages.Count) return (double.NegativeInfinity, seconds, true);
+                    Move(ref p, ref v, StagePause, air * weight / mass, 0); seconds += StagePause; (mass, fuel, push, flow) = stages[stage]; continue;
                 }
                 // It comes down short of where the fall would have ended, and there may be a hill on the way.
-                if (++step % 8 == 0 && (least = Math.Min(least, Above())) < 0 || seconds > LandingHorizon) return (double.NegativeInfinity, seconds);
+                if (++step % 8 == 0 && (least = Math.Min(least, Above())) < 0 || seconds > LandingHorizon) return (double.NegativeInfinity, seconds, false);
                 // Shorter as it slows. Over a long step gravity gives back more speed than counts as stopped,
                 // and a weak engine would hang there until the tank is dry.
-                double dt = Math.Clamp(v.Length / (push / mass) / 8, .05, longest); Move(ref p, ref v, dt, 0, push / mass); mass -= flow * dt; fuel -= flow * dt; seconds += dt;
+                if (stage == 0) push = Push(p);
+                double dt = Math.Clamp(v.Length / (push / mass) / 8, .05, longest); Move(ref p, ref v, dt, air * weight / mass, push / mass); mass -= flow * dt; fuel -= flow * dt; seconds += dt;
             }
             double end = Above(); if (double.IsInfinity(end)) end = p.Length - feet - floor;
-            return (Math.Min(least, end) - Clearance(from.Velocity.Length) - from.Velocity.Length * Reaction, seconds);
+            return (Math.Min(least, end) - Clearance(from.Velocity.Length) - from.Velocity.Length * Reaction, seconds, false);
         }
         var first = Stop(path[0]);
         if (first.Left < 0)
             return new(0, path[0].Position.Length - feet - floor, first.Seconds, first.Left > -Clearance(path[0].Velocity.Length) - path[0].Velocity.Length * Reaction);
-        int low = 0, high = path.Count - 1; double burn = first.Seconds;
+        int low = 0, high = path.Count - 1; double burn = first.Seconds, left = first.Left; bool dry = Stop(path[high]).Dry;
         while (high - low > 1)
         {
-            int middle = (low + high) / 2; var s = Stop(path[middle]); if (s.Left >= 0) { low = middle; burn = s.Seconds; } else high = middle;
+            int middle = (low + high) / 2; var s = Stop(path[middle]); if (s.Left >= 0) { low = middle; burn = s.Seconds; left = s.Left; } else { high = middle; dry = s.Dry; }
         }
         var (sooner, later) = (path[low], path[high]); double at = 0;
         // The samples of the fall can be seconds apart, so finish between two of them.
@@ -155,10 +160,11 @@ public sealed partial class FlightSession
         {
             double f = at + step;
             var s = Stop(new(0, sooner.Position + (later.Position - sooner.Position) * f, sooner.Velocity + (later.Velocity - sooner.Velocity) * f));
-            if (s.Left >= 0) { at = f; burn = s.Seconds; }
+            if (s.Left >= 0) { at = f; burn = s.Seconds; left = s.Left; }
         }
         double height = (sooner.Position + (later.Position - sooner.Position) * at).Length - feet - floor;
-        return new(sooner.Time + (later.Time - sooner.Time) * at, height, burn, true);
+        // If it is the fuel that sets the moment, the craft stops high up with an empty tank and falls again.
+        return new(sooner.Time + (later.Time - sooner.Time) * at, height, burn, !dry || left < 100 + .1 * height);
     }
 
     /// <summary>Steepness of the ground across the width of a lander, degrees.</summary>
