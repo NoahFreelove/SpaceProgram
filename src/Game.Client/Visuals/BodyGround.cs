@@ -4,6 +4,7 @@ using System.Linq;
 using Engine.Core;
 using Engine.Sim;
 using Game.Core.Flight;
+using Game.Core.World;
 using Game.Rendering;
 
 namespace Game.Client.Visuals;
@@ -19,7 +20,7 @@ internal sealed class BodyGround : IGround
     {
         _terrain = body.Terrain; _craters = [.. body.Craters]; _radius = body.Radius; _sea = body.SeaLevelAltitude ?? double.NegativeInfinity; _hasSea = body.SeaLevelAltitude is not null; _body = body.Name;
         _world = world is not null && LaunchComplexVisuals.HasSite(world, body.Name) ? world : null; _climate = look.Climate; _noon = _climate is null ? null : Game.Core.World.BodyInfo.Noon(body); int seed = _climate?.Seed ?? 0; double region = (_climate?.MoistureScale ?? 1e5) / _radius;
-        _wet = new(seed, 1, Math.Min(3, region), 4); _weather = new(seed + 71, 1, Math.Min(3, region * .3), 3); _woods = new(seed + 311, 1, Math.Min(3, 2900 / _radius), 5);
+        _wet = new(seed, 1, Math.Min(3, region), 4); _weather = Climate.Weather(seed, _climate?.MoistureScale ?? 1e5, _radius); _woods = new(seed + 311, 1, Math.Min(3, 2900 / _radius), 5);
         Amplitude = (_terrain?.AmplitudeMeters ?? 0) + _craters.Sum(c => c.DepthMeters + c.RimHeightMeters) + (_world is null ? 0 : LaunchComplexVisuals.TerrainOffsetBound);
     }
 
@@ -57,11 +58,8 @@ internal sealed class BodyGround : IGround
         return ground with { Sand = (float)Math.Max(sand, Math.Min(1, land.Canyon * 1.6) * .8 * Step(.6, .4, rain)), Temperature = (float)warmth, Moisture = (float)wet, Wood = (float)(planted * Woodland(direction, height, warmth, wet, land.Mountains, smallestMeters)) };
     }
 
-    private double Warmth(in Vec3d direction, double height, double ice)
-    {
-        double polar = direction.Y * direction.Y; polar *= .55 + .45 * polar; if (_noon is { } noon) polar = .5 - .5 * Vec3d.Dot(direction, noon); double above = _hasSea ? height - _sea : height;
-        return _climate!.EquatorCelsius + (_climate.PoleCelsius - _climate.EquatorCelsius) * polar - _climate.LapsePerKilometre * Math.Max(0, above) / 1000 + 5 * _weather.HeightAt(direction) - 40 * ice;
-    }
+    private double Warmth(in Vec3d direction, double height, double ice) => Climate.Warmth(_climate!.EquatorCelsius, _climate.PoleCelsius - _climate.EquatorCelsius, _climate.LapsePerKilometre, _noon,
+        _weather.HeightAt(direction), direction, _hasSea ? height - _sea : height, ice);
 
     /// <summary>Wet at the equator and in the middle latitudes, dry in the belts between them and towards the poles, and wetter by the sea.</summary>
     private double Wetness(in Vec3d direction, double height)

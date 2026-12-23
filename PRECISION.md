@@ -3886,3 +3886,19 @@ Light only, except for the ground recipes, which are data of the new worlds. Not
 - **Red suns.** The colour of a sun's light is the ratio of two black bodies to a power: .75 down to 4,200 K as before, rising to 1.6 at 3,100 K. Seen through air the disc has a radiance of at least 15,
   or it would be darker than the sky before it. While it is up and in the picture, exposure is held to 0.15 of its limit in space, because a bright red turns yellow on a screen.
 - **The new worlds stay where they are.** `FarSystemsTests` run all three systems through the n-body solver for twenty turns of the outermost world, and hold the locked moons and Teatime to their sun or planet for 3e9 s.
+
+## §93 — Swimming, new dunes under old saves, and the light of the night in clouds (2026-12-23)
+
+- **Water.** The engine knows a sea as a surface that holds a craft up at the lowest of its points. That stays. A craft in the water is given one single point, on its own waterline, straight below or above its centre of mass,
+  so the hull sinks in by its draught and the seat is as exact as on land (1e-8 m). The point is saved with the craft like any other. Risen clear of the water by 2 cm, it gets its feet back.
+- **The waterline** is where the water pushed aside weighs as much as the craft: tanks, cabins and boosters are cut into slices of seven cells each, and forty halvings find the level. Density 1,025 kg/m³ on every world.
+  Engines, trusses and broken parts let the water in and count a tenth to a fifth of their size, a cabin 1.9 times, for its air bags. Our parts are heavier than real ones: **what could not swim is held up all the same**, with a fifth of it out of the water. Nobody sinks.
+- **Rolling.** The push of the water acts at the middle of what is under it, with 60 % of extra inertia for the water that swings along and a time constant of 1.8 s. The weight of a cabin counts from below its middle,
+  as its machinery lies in the floor. A nudge of 0.03 rad/s, always the same way, brings down what only stands by luck. At rest below 0.004 rad/s, after 4 s at the earliest and 40 s at the latest; from then on nothing moves, and time may run. There are no waves in the simulation.
+- **Shallows.** A hull does not go below the bottom under its middle, but it does not run aground with one end either.
+- **Ice.** Where the picture shows a frozen sea (`freezesBelow` under the `climate`), a craft stands as on land. Picture and simulation ask the same function, `Climate.Warmth`; the ragged edge of the ice, a few degrees wide, is only painted.
+- **New dunes.** The dune fields of Rust, Murk and Terra got the recipe with natural outlines (§92), and Terra's lie in its dry north. Measured at three million points a world, the ground moves by up to 55 m on Rust, 68 m on Terra and 127 m on Murk,
+  on 57, 5 and 26 % of their surface; land and sea change places on 0.03 % of Terra and 0.12 % of Murk. Launch sites do not move by a bit, and of the named places only the Tangle on Rust (28 m) and the Hook on Terra (0.6 m) do.
+  **A save carries its ground with it.** On loading, a world whose saved ground is today's in everything but the dunes gets the new ones. What stands there is seated anew and turned with the slope under it, then settles by the usual rules.
+  The save keeps its old ground, and is asked again next time, if somebody flies lower than 5 km over it, or if anybody would fall over, lean more than 20° or change between land and water. The tests use saves written by the game before the change.
+- **Night in the clouds.** Clouds are reckoned in sunlight and multiplied by it at the end. Moonlight and starlight went in without being divided by it first, and came out eight times too bright. By day it was little: the clouds over the pad are now darker by at most 7 of 255.
