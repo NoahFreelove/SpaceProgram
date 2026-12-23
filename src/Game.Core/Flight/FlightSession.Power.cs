@@ -59,7 +59,9 @@ public sealed partial class FlightSession
     /// <summary>One step of the electrical budget, then whether the craft still obeys.</summary>
     private void Systems(FlightCraft craft, double dt, double wheelWatts)
     {
-        var loadout = craft.Loadout; bool longCoast = dt > 100 * TickSeconds, look = longCoast || Clock.TickCount % 25 == 0;
+        var loadout = craft.Loadout; long ticks = (long)Math.Round(dt / TickSeconds);
+        // Twice a second, whatever number of ticks the steps are taken in.
+        bool longCoast = dt > 100 * TickSeconds, look = longCoast || Clock.TickCount / 25 != (Clock.TickCount - ticks) / 25;
         if (look) { Look(craft); _connected = Reaches(craft, out _antennaWatts); }
         double made = Generated(craft, longCoast);
         // Without an orbit to average over, a sunlit surface has day and night in the same proportion.
@@ -83,11 +85,24 @@ public sealed partial class FlightSession
     }
 
     private double _antennaWatts;
-    /// <summary>The smallest working antenna that reaches home carries the link and draws its power.</summary>
+    /// <summary>The smallest working antenna that reaches home carries the link and draws its power. One that falls short will do
+    /// when another craft of ours is within its range and can itself be heard at home.</summary>
     private bool Reaches(FlightCraft craft, out double watts)
     {
-        watts = 0; var loadout = craft.Loadout; double best = double.PositiveInfinity; if (loadout.AntennaParts.Length == 0) return false;
-        double time = Clock.CurrentSeconds, distance = (craft.Vessel.AbsolutePosition(time) - System[World.LaunchSites[0].Body].AbsolutePosition(time)).Length;
+        double time = Clock.CurrentSeconds; Vec3d here = craft.Vessel.AbsolutePosition(time), home = System[World.LaunchSites[0].Body].AbsolutePosition(time);
+        if (Hears(craft, (here - home).Length, out watts)) return true;
+        if (craft.Loadout.AntennaParts.Length == 0 || craft.Loadout.ChargeJoules <= 0) return false;
+        foreach (var other in _crafts)
+        {
+            if (other == craft || other.IsDebris || other.Condition == HullCondition.Destroyed || other.Loadout.AntennaParts.Length == 0) continue;
+            Vec3d there = other.Vessel.AbsolutePosition(time);
+            if (Hears(craft, (there - here).Length, out watts) && Hears(other, (there - home).Length, out _)) return true;
+        }
+        watts = 0; return false;
+    }
+    private static bool Hears(FlightCraft craft, double distance, out double watts)
+    {
+        watts = 0; var loadout = craft.Loadout; double best = double.PositiveInfinity;
         foreach (int i in loadout.AntennaParts)
         { var a = loadout.Parts[i].Definition.Antenna!; if (!loadout.Status[i].Broken && a.RangeMeters >= distance && a.RangeMeters < best) { best = a.RangeMeters; watts = a.Watts; } }
         return best < double.PositiveInfinity && loadout.ChargeJoules > 0;
@@ -102,6 +117,7 @@ public sealed partial class FlightSession
         if (!Operable || folding.Length == 0) { Refuse(folding.Length == 0 ? "No folding solar panels aboard" : "The craft does not answer"); return false; }
         bool open = folding.All(i => loadout.Status[i].Phase == PartPhase.Stowed);
         foreach (int i in folding) loadout.Status[i].Phase = open ? PartPhase.Deployed : PartPhase.Stowed;
+        loadout.LayoutChanged();
         Raise(open ? FlightEventKind.PanelsDeployed : FlightEventKind.PanelsRetracted, Active.VesselName, open ? "Solar panels open" : "Solar panels folded");
         return true;
     }
@@ -112,7 +128,7 @@ public sealed partial class FlightSession
         foreach (int i in loadout.PowerParts)
         {
             if (loadout.Parts[i].Definition.Solar is not { Deployable: true } panel || loadout.Status[i].Phase != PartPhase.Deployed || dynamicPressure <= panel.MaxDynamicPressure) continue;
-            loadout.Status[i].Phase = PartPhase.Lost;
+            loadout.Status[i].Phase = PartPhase.Lost; loadout.LayoutChanged();
             Raise(FlightEventKind.PartFailed, craft.VesselName, $"{loadout.Parts[i].Definition.Name} was torn off by the wind", dynamicPressure, loadout.Parts[i].Id);
         }
     }

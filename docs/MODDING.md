@@ -283,6 +283,9 @@ Required: `id`, `name`, `kind`, `top` and `bottom` (`XS` 0.625 m, `S` 1.25 m, `M
 | `Parachute`, `Fins`, `Fairing`, `LandingLeg`, `DockingPort` | `parachute`, `fin`, `fairing`, `leg`, `docking` |
 | `Decoupler`, `RadialDecoupler`, `Adapter`, `LandingGear`, `NoseCone`, `HeatShield`, `Rcs`, `ReactionWheel`, `Battery`, `SolarPanel`, `Light`, `Antenna`, `Science`, `Structural` | nothing; the matching block is what makes it work |
 
+What a decoupler lets go is debris, unless it can be flown by itself: with something in it that gives
+control, it goes on as a craft of its own, with the history of the whole, and stays in the career.
+
 `kind` decides what the part looks like and where it goes. The blocks below decide what it does, and
 apart from `command` and `docking`, any part may have any of them.
 
@@ -302,7 +305,7 @@ apart from `command` and `docking`, any part may have any of them.
 | `ablator` | `massKg`, `joulesPerKg`, `temperatureK` |
 | `fin` | `areaSquareMeters`, `spanMeters`, `controlRadians`, `liftSlope` |
 | `solar` | `watts` at Terra, `tracking`, `deployable`, `maxDynamicPressure` |
-| `light`, `antenna` | `rangeMeters`, `watts`; a light also `color` |
+| `light`, `antenna` | `rangeMeters`, `watts`; a light also `color`. An antenna that does not reach home still works through another craft of ours within its range that does, so a small probe can talk by way of its mother ship |
 | `science` | `experiment`, `watts`, `singleUse` |
 | `leg` | `reachMeters`, `dropMeters` |
 | `docking` | `reachMeters`, how near the faces must come; `captureSpeed` in m/s, 0.6 if you leave it out. Ports hold on to ports of the same size. In a stack the free end is the door, on a side it faces outwards |
@@ -365,7 +368,7 @@ Five words turn up everywhere, so they come first.
 | `act`, `order` | Offered from this act on; position in the list |
 | `requires` | Condition for the offer |
 | `objectives` | What to do. All of them, in any order |
-| `bonus` | List of `{ "objective": ..., "reward": ... }` |
+| `bonus` | List of `{ "objective": ..., "reward": ..., "actions": [ ... ] }`. The actions are run when the mission is paid, if the bonus was met |
 | `fail` | Objectives that end the attempt if they ever come true |
 | `cost` | Crowns the client, or the plan, wants up front. It cannot be accepted without them |
 | `advance`, `reward`, `penalty` | Paid on accepting, on completing; taken on failing |
@@ -375,6 +378,7 @@ Five words turn up everywhere, so they come first.
 | `deadlineDays` | From acceptance. Failing a deadline fails the mission |
 | `clock`, `opensDays` | `clock` is an event set; then `deadlineDays` counts from the day that set began, and with `opensDays` the mission is not offered before that day |
 | `completeWhen` | A condition instead of objectives: the mission completes when the world makes it true, flown or not |
+| `variants` | Other words or other terms because of something decided earlier, see below |
 | `acrossFlights` | Progress adds up over several flights. Otherwise each craft starts afresh |
 | `autoAccept`, `hidden`, `repeatable` | Starts itself; only offered after `unlockMission`; may be done again |
 
@@ -402,6 +406,45 @@ A choice may also name a `speaker`, for decisions where each answer is somebody'
       "result": "Someone has painted 'It' on the trough." }
   ]
 }
+```
+
+**What comes of a decision.** A decision is worth having if somebody who took the other side of it can
+tell, later. `variants` does that for a mission: a list of `{ "when": condition, ... }`, of which the
+first whose condition holds applies, for as long as it does. It may replace `summary`, `briefing`,
+`debrief`, `advance`, `reward`, `estimate`, `cost`, `opensDays` and `deadlineDays`, and `also` adds
+paragraphs to the end of the briefing. Whatever it leaves out stays as it was. The objectives are the
+same for everybody.
+
+An answer can be paid for in crowns or in science. Give the choice a `when` that asks for the sum and
+an action that takes it. Science spent like this is taken exactly, whatever policy is in force.
+A decision without a date can stay on the board until the player can afford it, so nobody is locked
+out by having had a bad month.
+
+```json
+// missions/guide-ladder.json
+[
+  {
+    "id": "guide-ladder", "title": "One Ladder", "act": 2, "giver": "varga", "requires": { "missions": ["weather-station"] },
+    "briefing": [ "There is one long ladder and two people who want it. The painters would finish the hangar. Halloran would reach the top shelf, where the old plates are." ],
+    "choices": [
+      { "id": "guide-painters", "label": "The painters", "text": "3,000 crowns, and it is done by the spring.", "when": { "min": { "funds": 3000 } }, "locked": "They want 3,000 crowns.",
+        "actions": [ { "type": "addFunds", "amount": -3000 }, { "type": "setFlag", "name": "guide-ladder", "value": "painters" } ], "result": "They have begun with the ceiling." },
+      { "id": "guide-shelf", "label": "The shelf", "text": "30 science, by the time somebody has sorted it.", "when": { "min": { "science": 30 } }, "locked": "It would take 30 science to sort.",
+        "actions": [ { "type": "addScience", "amount": -30 }, { "type": "setFlag", "name": "guide-ladder", "value": "shelf" } ], "result": "It is all dust up there. She says that it is very good dust." }
+    ]
+  },
+  {
+    "id": "guide-old-field", "title": "The Same Stars Again", "act": 2, "giver": "halloran", "requires": { "missions": ["guide-ladder"] },
+    "briefing": [ "Somebody photographed one patch of sky a hundred years ago, and I'd like it done again. I don't have the old plate. I know it exists." ],
+    "reward": { "funds": 6000, "science": 10 },
+    "variants": [
+      { "when": { "flags": { "guide-ladder": "shelf" } }, "reward": { "funds": 6000, "science": 40 },
+        "briefing": [ "I've got the old plate! It was behind a teapot. If you photograph the same patch again, I can lay one on the other and see what's moved." ] }
+    ],
+    "objectives": [ { "type": "science", "experiment": "long-exposure", "body": "Terra", "situation": "highSpace" } ],
+    "bonus": [ { "objective": { "type": "limit", "cost": 9000 }, "reward": { "funds": 1000 }, "actions": [ { "type": "setFlag", "name": "guide-thrifty" } ] } ]
+  }
+]
 ```
 
 **Missions with a date.** An action `startEventsNow` starts an event set at the office, and that day
@@ -464,7 +507,7 @@ one or both.
 | `mach` | `min`/`max`, `body` | Same |
 | `measure` | `field`, `min`/`max`, `body`, `limit` | Any [flight number](#flight-numbers) is in the range. With `"limit": true` it must stay in it to the end |
 | `orbit` | `body`; ranges `Periapsis`, `Apoapsis` (m above datum), `Inclination` (degrees), `Eccentricity`, `Period` (s), written `minPeriapsis`, `maxPeriod` and so on | In a closed orbit clear of air and ground |
-| `reach` | `body`, `within` (m) | Under that body's gravity, and that close |
+| `reach` | `body`, `within` (m) | Under that body's gravity; with `within`, that close. For a small moon that is enough by itself, since it holds on to things for a few kilometres only |
 | `escape` | `body` | Leaving it for good |
 | `land` | `body`, `maxSpeed`, `undamaged`, `place` | On the ground after a flight |
 | `return` | `maxSpeed`, `undamaged`, `place` | The same, on the home world |
@@ -531,7 +574,7 @@ Some flags set themselves. `seen.<event id>` is true once that world event has h
 | `type` | Properties | |
 | --- | --- | --- |
 | `setFlag` | `name`, `value` (default `true`) | |
-| `addFunds`, `addScience`, `addReputation` | `amount` | May be negative. The accounts list the money under the mission's title |
+| `addFunds`, `addScience`, `addReputation` | `amount` | May be negative; funds and science stop at zero. The accounts list the money under the mission's title |
 | `advanceDays` | `amount` | Time passes at the office |
 | `setAct` | `amount` | Never goes back |
 | `startEvents` | `id` of an event set | It joins the universe at the next launch and carries on from flight to flight |
@@ -604,8 +647,9 @@ to 0.4 radii above the air) and `highSpace`.
 
 People for the crew office: `id`, `name`, `role` (`Pilot`, `Engineer`, `Scientist`), `bio`,
 `hireCost`, `level` (0 to 5), `epitaph` for the wall, and a `when` condition. `onStaff` starts them on
-the roster, `character` lets them speak, and `essential` people survive anything. When the named
-candidates run out, walk-ins are made up from the texts `recruit-first-names`, `recruit-last-names`
+the roster, `character` lets them speak, and `essential` people survive anything. Everybody else
+lives through a crash at up to the campaign's `crewSurvivalSpeed`; nobody lives through a cabin that
+burns away or breaks up at more than that. When the named candidates run out, walk-ins are made up from the texts `recruit-first-names`, `recruit-last-names`
 and `recruit-bios`. Several mods can add to those at once:
 
 ```json

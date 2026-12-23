@@ -27,6 +27,33 @@ public class BodyRotationTests
             $"surface speed {speed} vs 2piR/T {expected}");
     }
 
+    /// <summary>Maps, terrain and latitude take the body-fixed +Y for the pole. It has to be the pole the body turns about.</summary>
+    [Theory]
+    [InlineData(-0.10569003670618683, 0.9510565162951536, -0.2903809893115787)]   // Rust in content/core
+    [InlineData(-0.758589351257642, 0.13917310096006547, 0.6365320448552998)]    // Sable
+    [InlineData(0.0, -1.0, 0.0)]
+    public void ATiltedBodyTurnsAboutThePoleOfItsOwnMap(double x, double y, double z)
+    {
+        var axis = new Vec3d(x, y, z).Normalized(); var rotation = new BodyRotation(30000.0, 0.4, axis, 0.0);
+        foreach (double t in new[] { 0.0, 7000.0, 1e9 })
+        {
+            Assert.True((rotation.ToParentRelative(Vec3d.UnitY, t) - axis).Length < 1e-12);
+            Vec3d point = new Vec3d(0.3, 0.5, -0.8).Normalized() * 1e6; double height = Vec3d.Dot(rotation.ToParentRelative(point, t), axis);
+            Assert.Equal(point.Y, height, 1e-5); Assert.True((rotation.ToBodyFixed(rotation.ToParentRelative(point, t), t) - point).Length < 1e-6);
+            // The map moves as the surface does.
+            Vec3d moved = (rotation.ToParentRelative(point, t + 0.5) - rotation.ToParentRelative(point, t - 0.5)); Vec3d expected = rotation.SurfaceVelocityAt(rotation.ToParentRelative(point, t));
+            Assert.True((moved - expected).Length < 1e-4 * expected.Length);
+        }
+    }
+
+    /// <summary>An upright body keeps the exact bits it always had.</summary>
+    [Fact]
+    public void AnUprightBodyIsUntouchedByTheTilt()
+    {
+        var rotation = new BodyRotation(21600.0, 1.25, Vec3d.UnitY, 10.0);
+        foreach (double t in new[] { 0.0, 1234.5, 3.2e9 }) Assert.Equal(QuatD.FromAxisAngle(Vec3d.UnitY, rotation.AngleAt(t)), rotation.OrientationAt(t));
+    }
+
     [Fact]
     public void PoleHasZeroSurfaceVelocity()
     {
@@ -89,7 +116,8 @@ public class BodyRotationTests
         Vec3d axis = new Vec3d(0.3, 0.9, -0.2).Normalized();
         BodyRotation rotation = new(7200.0, 0.0, axis, 0.0);
         Vec3d point = new(1e6, 2e6, 3e6);
-        double axisComponentBefore = Vec3d.Dot(point, axis);
+        // Both in the parent's frame: until §84 this took the body-fixed point itself for the first one.
+        double axisComponentBefore = Vec3d.Dot(rotation.ToParentRelative(point, 0.0), axis);
         Vec3d moved = rotation.ToParentRelative(point, 12345.0);
         double axisComponentAfter = Vec3d.Dot(moved, axis);
         Assert.True(Math.Abs(axisComponentBefore - axisComponentAfter)

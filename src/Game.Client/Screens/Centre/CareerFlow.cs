@@ -45,9 +45,7 @@ internal static class CareerFlow
         if (!store.Take(folder)) return CareerStore.Busy;
         try
         {
-            var career = store.Read(services.Content, folder, file);
-            // Going back is a step as well, and one that can be taken back.
-            if (file != CareerStore.Current) store.KeepForLong(folder);
+            var career = file == CareerStore.Current ? store.Read(services.Content, folder) : store.GoBack(services.Content, folder, file);
             services.App.Show(ScreenFor(services, career)); return null;
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)

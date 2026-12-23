@@ -25,13 +25,16 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
     private const double DeepSpaceKit = 20000;
     /// <summary>Days one way. Grants keep arriving during a flight, so leaving time out would flatter the prices.</summary>
     private static readonly Dictionary<string, double> Journeys = new(StringComparer.OrdinalIgnoreCase)
-    { ["Luna"] = 2, ["Rust"] = 313, ["Veil"] = 168, ["Cinder"] = 126, ["Goliath"] = 1068, ["Rime"] = 1068, ["Forge"] = 1068, ["Murk"] = 1068, ["Sable"] = 1772, ["Visitor"] = 560 };
+    { ["Luna"] = 2, ["Rust"] = 313, ["Veil"] = 168, ["Cinder"] = 126, ["Goliath"] = 1068, ["Rime"] = 1068, ["Forge"] = 1068, ["Murk"] = 1068, ["Crumb"] = 1068, ["Sable"] = 1772, ["Visitor"] = 560 };
     /// <summary>Jobs that ask for a particular machine, and the stock craft that is one.</summary>
     private static readonly Dictionary<string, string> Machines = new()
     { ["one-arm"] = "percheron", ["the-other-arm"] = "percheron", ["three-seats"] = "omnibus", ["alongside"] = "long-letter", ["somewhere-to-put-the-kettle"] = "omnibus",
-      ["somebody-in-it"] = "first-light", ["cass-down-there"] = "lunar-ferry", ["one-metre-per-second"] = "lunar-ferry", ["a-cup-of-sugar"] = "calling-card" };
+      ["somebody-in-it"] = "first-light", ["cass-down-there"] = "lunar-ferry", ["one-metre-per-second"] = "lunar-ferry", ["a-cup-of-sugar"] = "calling-card",
+      ["into-the-kettle"] = "plumb-line", ["past-the-last-light"] = "clydesdale", ["one-spare-seat"] = "charabanc" };
     /// <summary>What has to be up there first, for a job that takes two.</summary>
-    private static readonly Dictionary<string, string> Company = new() { ["a-cup-of-sugar"] = "pantry" };
+    /// <summary>The way that asks for less, which their briefings offer as well, for somebody who could not pay for the other one twice.</summary>
+    private static readonly Dictionary<string, string> Light = new() { ["into-the-kettle"] = "long-letter", ["past-the-last-light"] = "long-letter" };
+    private static readonly Dictionary<string, string> Company = new() { ["a-cup-of-sugar"] = "pantry", ["past-the-last-light"] = "steelyard" };
     private static readonly PartCatalog Catalog = new(Content);
     private static CraftLoadout Stock(string id) => Catalog.Build(Content.Get<CraftDesign>("crafts", id));
     private sealed record Design(double Cost, string[] Parts) { internal string? Stock { get; init; } }
@@ -87,6 +90,35 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
         private readonly HashSet<string> _parts = [.. campaign.AvailableParts.Select(p => p.Id)], _jobs = [], _world = [], _lines = [];
         private bool _success;
 
+        /// <summary>What was in the account on the morning of each launch, what the launch took, and what else was for sale.</summary>
+        internal readonly List<(int Act, double Funds, double Launch, double Wishes, double Science, double Studies)> Desk = [];
+        private (int Act, double Funds, double Launch, double Wishes, double Science, double Studies) _desk;
+        private static double Asks(ChoiceDefinition choice, string what) => -(choice.Actions ?? []).Where(a => a.Type == what && a.Amount < 0).Sum(a => a.Amount);
+        /// <summary>The dearest thing asked for in each open question, the works that are not running, and the drawings within reach.</summary>
+        internal void Weigh()
+        {
+            var asked = campaign.ActiveMissions.Where(m => m.Choices.Count > 0).ToArray(); double works = campaign.Facilities.Where(f => f.Status is FacilityStatus.Available or FacilityStatus.Dark).Sum(f => f.Price);
+            double studies = campaign.Content.Tech.Values.Where(t => campaign.StatusOf(t) is TechStatus.Affordable or TechStatus.TooExpensive).Sum(t => t.Cost);
+            _desk = (campaign.State.Act, campaign.State.Funds, 0, works + asked.Sum(m => m.Choices.Max(c => Asks(c, "addFunds"))), campaign.State.Science, studies + asked.Sum(m => m.Choices.Max(c => Asks(c, "addScience"))));
+        }
+
+        /// <summary>Answers what the story asks. A question that has a price and no date waits until the answer can be paid for and a rocket still bought.</summary>
+        internal void Decide(int seed, string? path)
+        {
+            foreach (var m in campaign.ActiveMissions.Where(m => m.Choices.Count > 0).ToArray())
+            {
+                var open = m.Choices.Where(campaign.IsOpen).ToArray(); var pick = open.FirstOrDefault(o => o.Id == path);
+                if (pick is null && m.Choices.Any(c => Asks(c, "addFunds") + Asks(c, "addScience") > 0))
+                {
+                    bool Spare(ChoiceDefinition c) => open.Contains(c) && campaign.State.Funds - Asks(c, "addFunds") >= 15000 * campaign.State.Act;
+                    var wish = m.Choices[(seed + m.Id.Length) % m.Choices.Count]; pick = Spare(wish) ? wish : campaign.DueDate(m) is null ? null : open.OrderBy(c => Asks(c, "addFunds")).FirstOrDefault();
+                    if (pick is null) continue;
+                    Diary.Add($"      settles {m.Title}: {pick.Label}");
+                }
+                if ((pick ?? open.FirstOrDefault()) is { } chosen) campaign.Choose(m.Id, chosen.Id);
+            }
+        }
+
         internal void First(string what) => Firsts.TryAdd(what, (Flights, campaign.State.TimeSeconds / Units.DaySeconds));
         private void LookRound()
         {
@@ -113,6 +145,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             if (Machines.TryGetValue(mission.Id, out var stock) && Stock(stock) is var ready && ready.Parts.All(p => campaign.IsPartAvailable(p.Definition.Id)))
             { double machine = campaign.Content.Parts.CostOf(ready); if (need.Crew == 0 || machine < cost) (cost, design) = (machine, new(machine, []) { Stock = stock }); }
             if (Company.TryGetValue(mission.Id, out var other)) cost += campaign.Content.Parts.CostOf(Stock(other));
+            if (Light.TryGetValue(mission.Id, out var light) && cost * 2 > campaign.State.Funds) { cost = campaign.Content.Parts.CostOf(Stock(light)); design = new(cost, []) { Stock = light }; }
             return (cost * shed, days, design);
         }
         /// <summary>What a job is worth to somebody who knows how often it goes wrong.</summary>
@@ -141,7 +174,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
             Assert.True(design.Stock is not null || FlightSession.ComputeDeltaV(craft, 0).Total >= need.DeltaV, $"{mission.Id}: {string.Join(' ', design.Parts)}");
             _success = dice.NextDouble() < skill;
             campaign.Launcher = o => new(o.Content, o.World, o.Craft, _success ? LaunchKind.Orbit : LaunchKind.Descent, o.VesselName);
-            LookRound(); First("launch"); if (campaign.State.Act >= 3) Shares.Add(cost / campaign.State.Funds);
+            LookRound(); First("launch"); Desk.Add(_desk with { Launch = cost }); if (campaign.State.Act >= 3) Shares.Add(cost / campaign.State.Funds);
             var session = campaign.BeginFlight(new(craft, campaign.UnusedName("Test"), crew)); Flights++; campaign.State.Funds = Math.Max(0, campaign.State.Funds - (cost - design.Cost));
             session.Tick(); campaign.Observe(session);
             Lowest = Math.Min(Lowest, campaign.State.Funds);
@@ -185,9 +218,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
         var player = new Player(campaign, new Random(seed), skill, spare);
         for (int turn = 0; turn < 400 && campaign.State.Flag("epilogue") != "true"; turn++)
         {
-            player.Research(); player.Build();
-            foreach (var decision in campaign.ActiveMissions.Where(m => m.Choices.Count > 0).ToArray())
-            { var open = decision.Choices.Where(campaign.IsOpen).ToArray(); campaign.Choose(decision.Id, (open.FirstOrDefault(o => o.Id == path) ?? open[0]).Id); }
+            player.Weigh(); player.Research(); player.Build(); player.Decide(seed, path);
             foreach (var offer in campaign.AvailableMissions.Where(m => m.Kind != MissionKind.Contract).ToArray()) if (campaign.CanAccept(offer.Id)) campaign.Accept(offer.Id);
             // Work through story and programme first; fall back to whatever contract is affordable.
             if (campaign.ActiveMissions.Where(m => m.Root is not null && m.Kind != MissionKind.Contract).Any(player.Fly)) continue;
@@ -212,7 +243,7 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
         foreach (string line in player.Diary) output.WriteLine(line);
         output.WriteLine($"flights {player.Flights}, failures {player.Failures}, reliefs {player.Reliefs}, lowest {player.Lowest:N0}, days {campaign.State.TimeSeconds / Units.DaySeconds:N0}");
         Assert.Equal("true", campaign.State.Flag("epilogue"));
-        Assert.InRange(player.Flights, 20, 120);
+        Assert.InRange(player.Flights, 20, skill < .6 ? 220 : 120); // half of all flights failing takes 40 to 300 of them, by luck alone
         Assert.True(player.Reliefs <= 2, $"needed {player.Reliefs} bailouts");
         output.WriteLine($"a launch from act III on takes {player.Shares.Order().ElementAt(player.Shares.Count / 2):P0} of the account, one in four takes {player.Shares.Order().ElementAt(player.Shares.Count * 3 / 4):P0}");
         output.WriteLine("firsts: " + string.Join(", ", player.Firsts.Select(f => $"{f.Key} flight {f.Value.Flight} day {f.Value.Day:0}")));
@@ -223,5 +254,28 @@ public sealed class CampaignEconomyTests(ITestOutputHelper output)
         // Somebody who loses every second rocket needs luck for that: over twenty seeds it came on flight 10 in the middle and on flight 67 at worst.
         for (int i = 1; i < 10; i++) Assert.True(player.News[i - 1] is not (0, 0, 0, 0, _) || player.News[i] is not (0, 0, 0, 0, _), $"nothing new before flights {i} and {i + 1}");
         Assert.True(player.News.Take(10).Count(n => n.Parts + n.Jobs + n.World > 0) >= 6, "few new parts, jobs or places"); Assert.InRange(player.Firsts["event"].Flight, 4, skill < .6 ? 20 : 14);
+    }
+
+    private const string Survey = "SPACE_SURVEY";
+    private sealed class SurveyAttribute : FactAttribute
+    { public SurveyAttribute() { if (Environment.GetEnvironmentVariable(Survey) is null or "") Skip = $"Takes minutes. Set {Survey} to a number of seeds to play that many careers of each kind."; } }
+
+    /// <summary>How the prices sit, over many careers: the share of launches at which not everything on offer could be had, and how many such launches the account held.</summary>
+    [Survey]
+    public void MoneyAndScienceDecideSomethingInEveryAct()
+    {
+        string[] paths = ["push-luna", "empty-the-hut", "go-and-meet-it"]; int seeds = int.Parse(Environment.GetEnvironmentVariable(Survey)!);
+        foreach (var (name, skill, spare) in new (string, double, double)[] { ("careful", 1, 200), ("average", .75, 600), ("clumsy", .5, 900) })
+        {
+            var careers = Enumerable.Range(1, seeds).AsParallel().Select(seed => { var c = Campaign.New(Content, (ulong)seed); return (Campaign: c, Player: Play(c, seed, skill, spare, paths[seed % 3])); }).ToArray();
+            output.WriteLine($"{name}: {careers.Count(c => c.Campaign.State.Flag("epilogue") == "true")} of {seeds} finished, flights {careers.Average(c => c.Player.Flights):0} ({careers.Min(c => c.Player.Flights)} to {careers.Max(c => c.Player.Flights)}), "
+                + $"careers with relief {careers.Count(c => c.Player.Reliefs > 0)}, most {careers.Max(c => c.Player.Reliefs)}, end with {careers.Average(c => c.Campaign.State.Funds):N0} (most {careers.Max(c => c.Campaign.State.Funds):N0})");
+            foreach (var act in careers.SelectMany(c => c.Player.Desk).GroupBy(d => d.Act).OrderBy(g => g.Key))
+            {
+                double Median(Func<(int Act, double Funds, double Launch, double Wishes, double Science, double Studies), double> of) => act.Select(of).Order().ElementAt(act.Count() / 2);
+                output.WriteLine($"  act {act.Key}: {act.Count() / (double)seeds,4:0.0} launches, money decides at {act.Average(d => d.Funds < d.Launch + d.Wishes ? 1 : 0),4:P0}, account {Median(d => d.Funds),8:N0}, launches in it {Median(d => d.Funds / d.Launch),4:0.0}, "
+                    + $"science decides at {act.Average(d => d.Science < d.Studies ? 1 : 0),4:P0}, unspent {Median(d => d.Science),4:N0}, nothing left to buy with it at {act.Average(d => d.Studies == 0 ? 1 : 0):P0}");
+            }
+        }
     }
 }

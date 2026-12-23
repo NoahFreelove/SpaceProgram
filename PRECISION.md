@@ -3698,3 +3698,15 @@ were above that, so one probe on a solar orbit took four million position solves
   still possible, less than full throttle needed) silences it, with the marks on or off.
 - **Flown by the marks alone, read 0.4 s late** (`GuideTests`): Postcard, Perch, Mosquito, First Light and Lunar Ferry reach orbits of 72 to 79 by 97 to 126 km;
   Mosquito, Lunar Ferry and Omnibus at four places on Luna each, Percheron and Sandpiper at one, touch down at 1.3 to 2.1 m/s for 596 to 622 m/s.
+
+## §84 — A tilted body is tilted, and not only turned about a tilted axis (2026-12-22)
+
+`BodyRotation.OrientationAt` was a turn about `SpinAxis` alone. That leaves the body-fixed +Y, which terrain, ice, bands,
+rings and latitude take for the pole, circling the real one: the pole of Rust read latitude 72, that of Sable latitude 8,
+and flying by the compass (which used the axis) did not follow the meridians of the map. The orientation is now
+spin ⊗ tilt, with the tilt the smallest rotation from +Y to the axis. Longitude zero is where that rotation leaves +Z.
+
+- Upright bodies (Terra, Luna and all others without an `axis`) take the old expression and keep their exact bits.
+- ω, surface velocity, drag and contact never used the body-fixed pole and are unchanged.
+- Older saves: whatever is stored body-fixed (landed craft, craters, sites) stays on the same piece of ground and moves with
+  it. Only a craft in flight low over a tilted world finds other ground below it than when it was saved.

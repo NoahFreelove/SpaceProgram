@@ -13,7 +13,12 @@ Play it again (five careers, five minutes in all; logs and a loadable save per f
 
     SPACE_PLAY_CAREER=/some/folder dotnet test tests/Game.Tests -c Release --filter "FullyQualifiedName~CareerPlaythrough"
 
-Without the variable only the first act is played, clean and clumsy, as part of the normal tests.
+`SPACE_PLAY_FROM=<save>` with the test `ASavedCareer…` plays on from any of those saves, and `SPACE_SURVEY=<number>` with the test
+`MoneyAndScience…` plays that many careers of each kind on paper, by dice, and prints how the prices sit. Without the variables only the
+first act is played, clean and clumsy, as part of the normal tests.
+
+This is the second edition. The first found that the career could be finished and that its middle sagged: one flight four times in Act III,
+money that decided nothing for ten flights, and 800 empty days before the end. Acts II to IV have been changed for it and flown again.
 
 ## Can it be finished?
 
@@ -22,15 +27,17 @@ with "Save has no vessel", and with it the last mission and the epilogue.
 
 | Ending | Player | Flights | Days | At the controls | Poorest | Lost | Flights for nothing |
 |---|---|---|---|---|---|---|---|
-| Move the moon | careful | 30 | 4,967 | 12.6 h | 30,905 | nobody | 0 |
-| Bring them home | careful | 29 | 4,967 | 12.9 h | 30,905 | nobody | 1 |
-| Go out and meet it | careful | 28 | 4,967 | 10.7 h | 30,905 | nobody | 0 |
-| Move the moon | clumsy (20 mistakes) | 35 | 4,963 | 14.3 h | 30,905 | nobody | 5 |
-| Bring them home | clumsy (19 mistakes) | 34 | 4,963 | 14.6 h | 30,905 | nobody | 6 |
+| Move the moon | careful | 32 | 4,963 | 12.3 h | 30,905 | nobody | 0 |
+| Bring them home | careful | 32 | 4,963 | 12.7 h | 30,905 | nobody | 1 |
+| Go out and meet it | careful | 31 | 4,963 | 10.6 h | 30,905 | nobody | 0 |
+| Move the moon | clumsy (18 mistakes) | 35 | 4,965 | 15.2 h | 30,905 | nobody | 4 |
+| Bring them home | clumsy (18 mistakes) | 35 | 4,965 | 15.6 h | 30,905 | nobody | 5 |
 
 The Treasury's emergency money was never needed. The clumsy player lights the next stage too early, pushes the nose over in thick air, burns
-too long, brakes late. Eight of the eleven flights for nothing were the first of these. That costs rockets, and in an earlier round it cost an
+too long, brakes late. Six of the nine flights for nothing were the first of these. That costs rockets, and in an earlier round it cost an
 engineer, but never the career.
+
+Nine saves from careers of the first edition, taken between flight 4 and flight 29, were played on to the epilogue as well.
 
 ## The first ten minutes
 
@@ -92,11 +99,16 @@ by hand and sliding it round the orbit until the moon is there to be met. It now
 **11. Soft Hands. Mosquito, 38 min.** The first landing. **L and S: four things at once** (legs, reference, retrograde, throttle).
 I expect people to lose craft here, though neither of my players did. Hard, but this is what people buy such a game for.
 
-**12. Weather Station. Gnat, 14 min, 85 days.** Park high, watch five rocks. **B if one does not know that time stops by itself**: the hint
-says so and now names Y. The fourth Gnat in five flights.
+**A Good Year.** 166,437 crowns, and four people who know what to do with them: three masts on the hill (75,000), a school behind the workshop
+(60,000), a second hut on Luna (50,000), or umbrellas (50,000, and 85,000 back when the world wants umbrellas). Nobody says that this is
+about Act IV. It is: the masts take 50,000 off *Alongside*, the school 25,000 off the arm that pushes Luna, the hut gives its people longer
+to come home. It waits until one can pay. *(£, on purpose: the careful player had to choose for the first time in eleven flights.)*
 
-**13. Cass, Down There. Lunar Ferry, 59 min.** 67,430 of 200,998, the first expensive launch. There, down, up, home. The longest evening so far
-and it earns it.
+**12. Weather Station. Gnat 2 again, 3 min, 85 days.** Park high, watch five rocks. The ship that took the pictures is still at Luna and
+only has to climb. *(B: it was the fourth Gnat in five flights. It is now none. Time stops by itself; the hint names Y.)*
+
+**13. Cass, Down There. Lunar Ferry, 59 min.** 67,430 of 147,797, and it hurts more than it did, because of the school. There, down, up,
+home. The longest evening so far and it earns it.
 
 **14, 15. A Cup of Sugar. Pantry, then Calling Card, 13 + 34 min.** Put a cupboard in orbit, visit it, dock, borrow, let go, come home. 45,880 for
 both craft against 62,000 earned. It comes right after the first people on Luna, when there is money and one can fly. The mission says which
@@ -108,39 +120,63 @@ from the craft it suggested.)* Then the decision whether to publish. It feels li
 
 ### Act III, four thousand days
 
-**17. Somewhere to Put the Kettle. Omnibus, 42 min.** 167,826 of 263,989, three people who stay. The one launch in the game that makes a
-careful player look at the account. Two pilots have to be hired for it.
+**17. Somewhere to Put the Kettle. Omnibus, 42 min.** 167,826 of 240,788, three people who stay. Two pilots have to be hired for it.
 
 **18, 19. Postcards from Rust, Combed Sand. Sandpiper, 26 + 12 min, 244 days.** One craft, two jobs, two sittings: good.
 
-**20. Into the Kettle. Long Letter, 37 min, 455 days.** Down into the clouds of Veil until it burns.
+**20. Into the Kettle. Plumb Line, 58 min, 455 days.** The ship stops in orbit round Veil, leans down towards the clouds and lets go of a
+stone with a thermometer in it. Then it has to be flown out of the way again, because it is falling too, and only after that does one ride
+the stone. The stone is too weak to be heard at home, so the ship has to be in earshot while it talks. It reached the ground, still talking.
+The first flight in the game with two craft that need each other. A plain probe that falls in, as before, still does the job without the extras.
 
-**21. Forty-One Seconds. Long Letter, 23 min, 187 days.** Past Cinder.
+**21. Forty-One Seconds. The same ship, 10 min, 211 days.** What was a mother ship has enough left to be thrown on to Cinder.
 
-**22, 23. The Big One, The Weather at Goliath. Long Letter, 23 + 72 min, 1,542 days.** Fourteen hundred days on the way. Then Goliath pulls Morsel
-apart while one watches.
+**One Long Table.** Everything measured so far, and one question to ask it: how is Luna put together, or where has the thing been before? Each
+is 200 science and 40,000 crowns and shuts the other out. Or Professor Ostrander buys it, for 45,000. The answers come back in Act IV.
 
-**24. Past the Last Light. Long Letter, 24 min, 1,558 days.** Act IV begins. **B: four Long Letters in a row**, and each is depart,
-correct, wait, arrive. The planner makes them easy, not different. The dialogue carries the act; the flying does not.
+**22. The Big One. Long Letter, 31 min, 1,564 days.** The old flight, once. It now has to stop there.
+
+**23. The Weather at Goliath. The same ship, 4 min, 10 days.** It is in orbit when Goliath pulls Morsel apart, and near enough to see it lean.
+**24. Crumb. 6 min.** Then it goes up to the larger piece. **S for a person, I think, in the good sense**: there is a moon on the map that was not
+there last week.
+
+**25, 26. Past the Last Light. Steelyard, then Clydesdale, 15 + 32 min, 1,512 days.** The kitchen scales that will weigh the Visitor are too
+heavy for one rocket. They go up first; a tug comes after, takes them on the nose, and pushes. The second docking of the career, and the
+first that does something no single launch could. *For whoever cannot dock, a Long Letter alone still reaches Sable*, without the scales, and
+without "weighed well", which makes Act IV cheaper and one of its dates earlier.
+
+So the act is now a drop, a swing, a stop, a seat in the front row and an assembly. **Still B: the getting there.** Depart, correct,
+wait, arrive is in every one of them, and no amount of cargo changes that.
 
 ### Act IV, nine hundred days
 
-**25. First Sight. Postcard, 10 min.** One picture of something black.
+**27. First Sight. Postcard, 10 min.** One picture of something black.
 
 **The Last Window.** Three pages, one signature. The best moment of the career.
 
-**26. The Heel. Sandpiper, 36 min. 27. One Arm. Percheron, 31 min**, 122,726 of 157,660: **£** for anyone who had been careless.
-**28. One Metre per Second. Lunar Ferry, 60 min**, Fell aboard: pull the green lever, count to ten. The three flights belong together and
-the pressure is right.
+**28. The Heel. Sandpiper, 37 min. 29. One Arm. Percheron, 35 min**, 122,726 of 201,667: **£** for anyone who had been careless.
+**30. One Metre per Second. Lunar Ferry, 60 min**, Fell aboard: pull the green lever, count to ten. The three flights belong together and
+the pressure is right. *The Roof*, between them, has a third answer now: sell the insurers the sea tables, 70,000 crowns for 400 science.
 
-**29. A contract, to pay the bills.**
+**Then 860 days.** The programme has done all it can and waits for the sky, and that is the point of the story. What happens in them:
 
-**Then almost 800 days with nothing to do. B.** The programme has done all it can and waits for the sky, and that is the point of the story. The
-room talks every month and the marmalade is approved. At the desk it is a few clicks. *(Before, the yard froze for most of every second here.)*
+| Days before | |
+|---|---|
+| 600 | **31. One Spare Seat. Charabanc, 25 min.** Pemberton-Ash has signed for rockets for years and never sat in one |
+| 500 | *The Coast.* Forty thousand people live by the sea. Lift them all (65,000), eleven streets (24,000 and 250 science, if one went to look at Crumb), or a leaflet |
+| 390 | *Soft Covers.* Give everything we know away as a book (500 science), or a thin one with a cut-out moon (120), or not now |
+| 270 | *The Small Ones.* Four of its companions arrive first. Y, or sleep through it |
+| 150 | *Where to Stand.* People have begun to come. Send them home, open the gate, or an ordinary shift |
+| 55 | *One Sentence.* What the radio is to say |
+
+Between them the room talks by distance and not by month: the calendar with the lighthouse, the hut's football, who has bought a dog. Nobody has
+to do any of it. Four questions are four clicks, unanswered ones settle themselves, and only the seat is a flight. Of 28 waits, six have
+nothing in them at all (two to eight, by path), and I left those. *(B before. Whether it feels like waiting for something, only a person can say.)*
 
 **Closest Approach.** Comes by itself while one waits. "I set the dial!"
 
-**30. Up Is Still a Direction. Perch, 5 min.** The first flight again, with somebody new in it. Then the epilogue.
+**32. Up Is Still a Direction. Perch, 5 min.** The first flight again, with somebody new in it. Then the epilogue, which remembers every
+one of those answers.
 
 ## The other two endings
 
@@ -148,8 +184,9 @@ room talks every month and the marmalade is approved. At the desk it is a few cl
 for stone, seismometer and camera, and a craft without crew does two of the three; the careful player learnt that on Luna and had to fly again
 (**S**, but the briefing had said that stones need hands). Then she goes: "Would somebody open the window, please?"
 
-**Go out and meet it.** First a Gnat as a listening post, 12 minutes. Then *Alongside*: 120,000 crowns to accept it, 45,000 of them as an
-advance, and a Long Letter that leaves two hundred days later and is four hundred and fifty on the way. 1,791 m/s to leave, two
+**Go out and meet it.** First a Gnat as a listening post, 12 minutes. Then *Alongside*: 120,000 crowns to accept it, 70,000 with the masts on
+the hill, 45,000 with the masts and a weight to five figures, and 45,000 back as an advance; and a Long Letter that leaves
+two hundred days later and is four hundred and fifty on the way. 1,791 m/s to leave, two
 corrections of 10 and 1 m/s, 18 minutes at the controls. Pemberton-Ash comes down with sandwiches nobody ordered. The quietest of the three
 and the best written. *(L: it was the hardest trip in the game, and the only one the planner did not know. It does now.)* Nobody is aboard until it is over.
 
@@ -162,6 +199,30 @@ dates, what each costs, "Enough to go there and come home, with 3,097 m/s to spa
 What was missing was the briefing table: every hint about another world still taught the old way. Those for Luna, Rust, Veil, Cinder, Goliath
 and Sable now name the planner. The Visitor is not going round anything, so for *Alongside* the panel offers dates that put a craft in its way in
 time for the job, says how fast it will go by, and says when it is too late. The mission is flown in the tests by that panel alone.
+
+## Money and science
+
+Twenty-four careers of each kind on paper, before and after. "Decides" means that on the morning of a launch the account did not reach for the
+rocket and everything else that was on offer.
+
+| Money decides, by act | I | II | III | IV |
+|---|---|---|---|---|
+| careful, before | 0 % | 0 % | 50 % | 64 % |
+| careful, now | 0 % | 27 % | 67 % | 60 % |
+| average, before | 0 % | 24 % | 51 % | 83 % |
+| average, now | 0 % | 45 % | 79 % | 89 % |
+| clumsy, before | 5 % | 88 % | 77 % | 97 % |
+| clumsy, now | 5 % | 90 % | 96 % | 98 % |
+
+All 72 finish, as before. Relief money: careful and average never, clumsy 5 careers of 24 (it was 4), twice at most.
+
+Science decides at 83, 100, 88 and 90 % of a careful player's launches (83, 100, 83 and 85 before). In Act III and IV that is no longer only the tree:
+the table, the sea tables, the streets and the book ask for 1,350 between them. On paper that bites. In the careers that were flown it does not
+quite: they bring home more than the dice assume and have about 1,700 to 2,200 over once the tree is bought, so what decides there is what
+shuts out what, and not the price.
+
+**What got worse.** A clumsy player needs 24 launches for Act III where it took 13, and has 36,000 in the account there and not 80,000. The new voyages
+are dearer to lose, and one that fails half the time loses them. The way without docking is there for that, and the paper player takes it when poor.
 
 ## The sky
 
@@ -194,14 +255,28 @@ Would have lost the player:
 11. Every launch was greeted with doubts about jobs the craft was not built for.
 12. A reading a job was waiting for could be missed without a word.
 13. The report left out what finished jobs had paid.
-14. The same joke fourteen times. Now the most heard line comes nine times in twelve hours, and it is "Burn complete".
+14. The same joke fourteen times. Now the most heard line comes ten times in twelve hours, and it is "Burn complete".
+
+Found on the second round, flying the new voyages:
+
+15. The trip planner offered burns that led through a planet: 1,207 m/s to Forge, by way of 4,400 km below the clouds of Goliath.
+16. A lander or a probe let go from its ship vanished from the books when the flight ended.
+17. A craft left in a ring of debris held time at 100x for every later voyage.
+18. A satellite drifting past the parking orbit cancelled the warp to a burn 240 days off.
+19. Astronauts whose capsule burned up came home with bruises.
 
 ## Still open
 
-- **Money stops mattering for a careful player** between flight 8 and flight 17, and science from Act III on.
-- **Act III is one flight four times.** It wants a second kind of voyage, or shorter ones.
+- **The way there is always the same.** Leave, correct, wait, arrive, by the same panel, on every voyage of Act III.
+- **Money decides nothing in Act I**, and a careful player who goes out to meet the Visitor ends with 223,000 crowns and nothing to buy.
+- **Science piles up on that path and on "Bring them home"**: 1,300 and 1,900 at the end. The tree is bought out by flight 22.
+- **It is longer.** Two or three more flights, six more questions, three more craft in the drawer, and a third more text in the game than before
+  (26,600 words where there were 19,700; one career shows a part of it).
+- **Plumb Line costs 58,984**, more than anything before it but the Ferry and the Omnibus, and a beginner's first one may well be lost.
 
 ## For somebody with hands
 
 Watch a person who has never flown to orbit, and say nothing. Do they find the hangar? Is flight 4 fun or a wall? Do they press Y at first
-light? Do they land on Luna the first evening, or put it down? Does the last wait feel like waiting for something?
+light? Do they land on Luna the first evening, or put it down? Do they let the stone go at the right moment, and do they know why it went
+quiet if not? Do they dock at all, and if not, do they find the other way to Sable? Does anybody regret the umbrellas? Does the last wait
+feel like waiting for something?

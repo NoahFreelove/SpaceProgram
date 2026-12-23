@@ -138,7 +138,21 @@ public sealed record Reward(double Funds = 0, double Science = 0, double Reputat
 }
 
 /// <summary>An optional goal with its own pay.</summary>
-public sealed record BonusDefinition(JsonObject Objective, Reward Reward);
+/// <param name="Actions">What else comes of having reached it, carried out when the mission is paid.</param>
+public sealed record BonusDefinition(JsonObject Objective, Reward Reward, CampaignAction[]? Actions = null);
+
+/// <summary>Other words or other terms for a mission, because of something decided earlier. Whatever is not stated stays as it was.</summary>
+/// <param name="Briefing">Replaces the briefing.</param>
+/// <param name="Also">Paragraphs added to the end of the briefing.</param>
+internal sealed record MissionVariant(Condition? When = null, string? Summary = null, string[]? Briefing = null, string[]? Also = null, string[]? Debrief = null,
+    Reward? Advance = null, Reward? Reward = null, MissionEstimate? Estimate = null, double? Cost = null, double? OpensDays = null, double? DeadlineDays = null)
+{
+    internal MissionJson Over(MissionJson m) => m with
+    {
+        Summary = Summary ?? m.Summary, Briefing = [.. Briefing ?? m.Briefing, .. Also ?? []], Debrief = Debrief ?? m.Debrief, Advance = Advance ?? m.Advance,
+        Reward = Reward ?? m.Reward, Estimate = Estimate ?? m.Estimate, Cost = Cost ?? m.Cost, OpensDays = OpensDays ?? m.OpensDays, DeadlineDays = DeadlineDays ?? m.DeadlineDays,
+    };
+}
 
 /// <summary>One answer to a question the story asks.</summary>
 /// <param name="Locked">Shown instead of the text while <paramref name="When"/> does not hold.</param>
@@ -158,10 +172,16 @@ public enum MissionKind { Story, Program, Contract }
 /// <param name="Clock">Event set whose start is day 0 for <paramref name="OpensDays"/> and <paramref name="DeadlineDays"/>,
 /// so that a date does not move because somebody was slow to sign.</param>
 /// <param name="CompleteWhen">Also completes the mission, at the office as well as in flight.</param>
+/// <param name="Variants">The first whose condition holds applies, for as long as it does.</param>
 internal sealed record MissionJson(string Id, string Title, string Giver, string[] Briefing, string[]? Debrief = null, MissionKind Kind = MissionKind.Program,
     int Act = 1, int Order = 100, Condition? Requires = null, Reward? Advance = null, Reward? Reward = null, Reward? Penalty = null,
     JsonObject[]? Objectives = null, BonusDefinition[]? Bonus = null, JsonObject[]? Fail = null, ChoiceDefinition[]? Choices = null,
     CampaignAction[]? OnAccept = null, CampaignAction[]? OnComplete = null, CampaignAction[]? OnFail = null,
     bool AcrossFlights = false, double DeadlineDays = 0, double OfferDays = 0, double Weight = 1, bool Repeatable = false, bool AutoAccept = false, bool Hidden = false,
     MissionEstimate? Estimate = null, JsonObject? Vary = null, string Summary = "",
-    double Cost = 0, string? Clock = null, double OpensDays = 0, Condition? CompleteWhen = null);
+    double Cost = 0, string? Clock = null, double OpensDays = 0, Condition? CompleteWhen = null, MissionVariant[]? Variants = null)
+{
+    /// <summary>Every list of actions in it, wherever it stands.</summary>
+    internal IEnumerable<CampaignAction[]> ActionLists =>
+        new[] { OnAccept, OnComplete, OnFail }.Concat((Choices ?? []).Select(c => c.Actions)).Concat((Bonus ?? []).Select(b => b.Actions)).OfType<CampaignAction[]>();
+}

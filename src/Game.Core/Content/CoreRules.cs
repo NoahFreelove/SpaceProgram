@@ -205,10 +205,16 @@ public static class CoreRules
         Pay("advance", m.Advance); Pay("reward", m.Reward); Pay("penalty", m.Penalty); foreach (var bonus in m.Bonus ?? []) Pay("bonus.reward", bonus.Reward);
         Count("objectives", m.Objectives?.Length ?? 0, 100); Count("bonus", m.Bonus?.Length ?? 0, 100); Count("fail", m.Fail?.Length ?? 0, 100);
         Count("choices", m.Choices?.Length ?? 0, 20);
-        foreach (var actions in new[] { m.OnAccept, m.OnComplete, m.OnFail }.Concat((m.Choices ?? []).Select(c => c.Actions)))
+        Count("variants", m.Variants?.Length ?? 0, 20);
+        foreach (var v in m.Variants ?? [])
         {
-            Count("actions", actions?.Length ?? 0, 100);
-            foreach (var a in actions ?? [])
+            Range("variants.deadlineDays", v.DeadlineDays ?? 0, 0, Days); Range("variants.opensDays", v.OpensDays ?? 0, 0, Days);
+            Range("variants.cost", v.Cost ?? 0, 0, Money); Pay("variants.advance", v.Advance); Pay("variants.reward", v.Reward);
+        }
+        foreach (var actions in m.ActionLists)
+        {
+            Count("actions", actions.Length, 100);
+            foreach (var a in actions)
                 if (Campaign.ProblemWith(a) is { } problem) throw new InvalidDataException(problem);
                 else if (a.Type == "advanceDays") Range("advanceDays: amount", a.Amount, 0, 4000);
                 else if (a.Type == "setAct") Range("setAct: amount", a.Amount, 0, 1000);

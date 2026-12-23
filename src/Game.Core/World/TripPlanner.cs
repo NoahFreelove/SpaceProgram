@@ -281,6 +281,9 @@ public static class TripPlanner
             if (TransferPlanner.Correct(here, orbit, clock, gate, now + 600 + share * left, pass, speedMatters: here.Parent is null ? 0 : 1, arriveBy: passing ? By(start, trip, near.TimeSeconds) : null) is { } fix && (best is null || fix.DeltaV < best.DeltaV * .9 - 1)) best = fix;
             progress?.Report(.4 + share);
         }
+        // Not on the way there at all, only on a long orbit: a better moment may come further round.
+        if (here.Parent is not null && start.Steady && course is null && best is not { DeltaV: < 50 } && TransferPlanner.ToMoon(here, orbit, clock, gate, pass) is { } leave
+            && (best is null || leave.DeltaV < best.DeltaV * .9 - 1)) best = leave;
         if (best is null) return trip with { Step = TripStep.Correct, PassAltitude = low, WantedAltitude = pass, NextSeconds = course?.Seconds, Problem = $"No push from here leads to {gate.Name}." };
         // Hardly a push at all is hard to fly well and cheaper to get right later on, when it takes a little more.
         if (course is { } sure && best.DeltaV < Worthwhile)

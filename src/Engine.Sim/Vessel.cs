@@ -80,6 +80,13 @@ public sealed class Vessel
     /// <summary>Current propagation mode. Changes only via the chokepoint.</summary>
     public VesselMode Mode { get; private set; } = VesselMode.Rails;
 
+    /// <summary>Nobody is flying this one: while it coasts on rails, a debris
+    /// band across its orbit does not hold the whole world to
+    /// <see cref="SimulationModeController.MaxDebrisWarpFactor"/>. Nothing
+    /// strikes a craft on rails either way, so the flag changes how fast time
+    /// may go by and no state. Set by the game each time; not saved.</summary>
+    public bool Unattended { get; set; }
+
     /// <summary>Rails elements around <see cref="Parent"/>. Meaningful only
     /// in <see cref="VesselMode.Rails"/>.</summary>
     public OrbitalElements Orbit { get; private set; }

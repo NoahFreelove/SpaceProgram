@@ -77,7 +77,7 @@ internal static class Universe
         var craft = Array(root, "crafts").First(c => (string?)c!["vesselName"] == name)!;
         root["active"] = name; root["plan"] = craft["plan"]?.DeepClone() ?? new JsonArray(); root["target"] = null; root["throttle"] = 0; root["requestedWarp"] = 1; root["paused"] = false;
         root["startTick"] = Math.Max(0, tick - (long)(flownSeconds / FlightSession.TickSeconds));
-        if (root.ContainsKey("hold")) root["hold"] = null;
+        if (root.ContainsKey("hold")) root["hold"] = null; root.Remove("warpTarget");
         return FlightSession.Load(content, Close(root, universe));
     }
 
@@ -109,7 +109,7 @@ internal static class Universe
         for (int n = 0; n < Patience && sim.Clock.TickCount < target; n++)
         {
             bool closed = sim.BodyController.Events is not null && sim.BodyController.NBodyWindows.Count == 0 && sim.Controller.Vessels.Any(v => v.Mode == VesselMode.Rails);
-            // A craft among the remains of a moon holds a step to a hundred ticks, and writing the world down costs far more than such a step.
+            // Writing the world down costs far more than a short step.
             if (!closed) before = null; else if (before is null || sim.Clock.TickCount - written >= Stretch) (before, written) = (Text(sim), sim.Clock.TickCount);
             if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
             if (before is not null && sim.BodyController.NBodyWindows.Count > 0) { sim = Through(before, target); before = null; }
@@ -145,7 +145,7 @@ internal static class Universe
     }
     private static SaveGame.LoadResult Opened(JsonObject world)
     {
-        var sim = SaveGame.Load(world.ToJsonString()); sim.BodyController.GivesUpHopelessWindows = true; return sim;
+        var sim = SaveGame.Load(world.ToJsonString()); sim.BodyController.GivesUpHopelessWindows = true; foreach (var v in sim.Controller.Vessels) v.Unattended = true; return sim;
     }
 
     /// <summary>The path of a craft that will come to no harm if nobody looks at it for a day or two, or null.
@@ -186,11 +186,19 @@ internal static class Universe
                 var set = content.Get<WorldEventSet>("events", id);
                 sim.BodyController.AddEvents(set.Build(sim.System, set.StartFor(sim.System[definition.Site().Body], sim.Clock.CurrentSeconds)));
             }
+            // What was to happen to a moon does not, once the moon is gone.
+            catch (Exception) when (Outlived(content.Get<WorldEventSet>("events", id), sim.System, definition)) { }
             // This world may lack what the set needs, or be full. The calendar goes on, as if nothing had come of it.
             catch (Exception ex) when (content.Packs.Count > 1) { content.ReportIssue(entry, $"This could not begin: {ex.Message}"); }
             joined.Add(id);
         }
         return joined;
+    }
+    /// <summary>Whether a set is about a world that was there on the first day of the career and is not there now.</summary>
+    private static bool Outlived(WorldEventSet set, StarSystem now, WorldDefinition definition)
+    {
+        var lost = definition.Build().Bodies.Select(b => b.Name).Except(now.Bodies.Select(b => b.Name)).ToHashSet(StringComparer.Ordinal);
+        return set.Events.OfType<JsonObject>().SelectMany(e => (e["effects"] as JsonArray ?? []).OfType<JsonObject>()).Any(e => e["target"] is JsonValue v && v.TryGetValue(out string? name) && lost.Contains(name));
     }
 
     // ---- the save as text -------------------------------------------------

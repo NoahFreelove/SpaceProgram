@@ -34,9 +34,14 @@ public readonly record struct BodyRotation(
         AngleAtEpochRadians + TwoPi * (timeSeconds - EpochSeconds) / SiderealPeriodSeconds;
 
     /// <summary>Body orientation at t (rotation of the body-fixed frame
-    /// into the parent-relative frame).</summary>
-    public QuatD OrientationAt(double timeSeconds) =>
-        QuatD.FromAxisAngle(SpinAxis, AngleAt(timeSeconds));
+    /// into the parent-relative frame). The body-fixed +Y, the pole of its
+    /// maps and latitudes, lies along <see cref="SpinAxis"/>: the globe is
+    /// tilted first and then turned (PRECISION.md §84).</summary>
+    public QuatD OrientationAt(double timeSeconds)
+    {
+        QuatD spin = QuatD.FromAxisAngle(SpinAxis, AngleAt(timeSeconds));
+        return SpinAxis == Vec3d.UnitY ? spin : spin * QuatD.FromToRotation(Vec3d.UnitY, SpinAxis);
+    }
 
     /// <summary>Velocity of the surface (or co-rotating air) at a
     /// parent-relative position: ω × r. Time-independent given r.</summary>
