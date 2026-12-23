@@ -54,20 +54,21 @@ void main() {
 
     // What is behind the surface: the bed where it is shallow, a hull, or nothing for a long way. Light is bent at the surface, so ripples shake the picture;
     // nothing that stands out of the water may get into it that way.
-    vec2 uv = gl_FragCoord.xy * uViewport.zw; float c = max(dot(up, v), 0.02), path = distanceAt(uv, view) - metres; vec3 lean = toWorld * w.slope * calm;
+    vec2 uv = gl_FragCoord.xy * uViewport.zw; float c = max(dot(up, v), 0.02), path = distanceAt(uv, view) - metres, first = path * c; vec3 lean = toWorld * w.slope * calm;
     vec2 bent = uv - vec2(dot(lean, normalize(uRight.xyz)), dot(lean, normalize(uUp.xyz))) * saturate(path * c) * 0.12 / (1.5 + metres * 0.1); float path2 = nearest(bent, view) - metres; bool shaken = path > 0.0 && path2 > 0.02; if (shaken) path = path2; else bent = uv;
     vec3 behind = path > 0.0 ? max(vec3(0.0), textureLod(uBehind, bent, 0.0).rgb - vHaze) / max(vThrough, vec3(0.02)) : vec3(0.0); if (path <= 0.0) path = 1e6;
     float below = path * c, bottom = min(charted, uSink.x); bool thing = metres < 700.0 && below < bottom * 0.8 - 0.15 - metres * 0.004; float depth = thing ? charted : max(min(below, 300.0), charted > uSink.x * 0.8 ? charted : 0.0); if (!thing) path = max(min(path, 300.0), pathFrom(depth, c));
 
     float wild = n3.w + w.height * 0.3 + dot(w.slope, vec3(3.0)); Stir stir = stirred(vRelative, up, footprint, wild); lean += stir.slope;
     SeaPoint s; s.up = up; s.view = v; s.slope = lean; s.unseen = max(1e-5, slopes(wind) - w.seen) * mix(0.3, 1.0, calm); s.lift = w.height / max(0.3, uSeaNow.z) * calm; s.depth = depth; s.path = path; s.sunken = thing ? below : 0.0; s.behind = behind; s.tint = n1.w; vec3 bright = normalize(up - lean * 0.4); vec4 image = mirrorOf(vRelative, reflect(view, dot(bright, v) < 0.02 ? up : bright), up, metres); s.mirrored = image.rgb; s.mirrors = image.a;
-    s.foam = netted(max(whitecaps(w, wind), stir.foam * min(1.0, uWater.y * 1.2)), footprint > 0.6 ? 0.5 : laceAt(base, vLocal, d, dx, dy), footprint);
+    s.foam = netted(max(max(whitecaps(w, wind), surf(charted - w.height * calm * 0.5, footprint, textureLod(uGroundNoise, d * (radius / 1900.0) + uSeedOffset, max(0.0, log2(footprint * 0.07))).w * 3.0, n3.w)), stir.foam * min(1.0, uWater.y * 1.2)), footprint > 0.6 ? 0.5 : laceAt(base, vLocal, d, dx, dy), footprint);
     vec3 ambient = (vSky + uAmbient.rgb) * stir.shelter, sun = arriving(vSun, up, metres, footprint), second = vec3(0.0);
 #ifdef TWIN
     turnTo(1); second = arriving(vSun2, up, metres, footprint); turnTo(0);
 #endif
     SeaLook k; vec3 color = seaColor(s, Bright(sun, vSky), Bright(second, vSky), ambient, vSky, length(uCenter.xyz) - uCenter.w, k); pointLights(vRelative, k.n, v, k.water, vec3(0.02), max(k.rough, 0.2), color);
-    // The last centimetres of water on a beach are not there at all.
-    color = mix(textureLod(uBehind, uv, 0.0).rgb, color * vThrough + vHaze, charted > 2.0 ? 1.0 : smoothstep(0.0, 0.05, below));
+    // The last centimetres of water on a beach are not there at all. Far away the ground knows its shores better than its corners do, which lie a hundred metres apart.
+    vec4 there = textureLod(uBehind, uv, 0.0); float shown = charted > 2.0 ? 1.0 : smoothstep(0.0, 0.05, below);
+    if (metres > 120.0 && first < 6.0 + metres * 0.01) shown *= 1.0 - smoothstep(0.3, 0.7, there.a) * smoothstep(120.0, 400.0, metres); color = mix(there.rgb, color * vThrough + vHaze, shown);
     oColor = vec4(min(color, vec3(400.0)), 1.0);
 }

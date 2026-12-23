@@ -133,7 +133,7 @@ public sealed partial class SceneRenderer : IDisposable
         _timers.Begin("waves"); PlanSea(); _timers.Begin("relief"); RenderRelief();
         _timers.Begin("shadows"); RenderCraftShadows(); RenderStoneShadows();
         _timers.Begin("environment"); RenderEnvironment();
-        _scene.Bind(); _gl.DepthMask(true); _gl.ClearColor(0, 0, 0, 1); _gl.ClearDepth(0); _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        _scene.Bind(); _gl.DepthMask(true); _gl.ClearColor(0, 0, 0, 0); _gl.ClearDepth(0); _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         _timers.Begin("craft"); RenderMeshes(translucent: false);
         RenderEventsSolid(); _timers.Begin("surfaces"); RenderSurfaces();
         _timers.Begin("scatter"); RenderScatter(); RenderSea(); RenderEventsOnGround();

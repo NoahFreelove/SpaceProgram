@@ -188,7 +188,7 @@ void main() {
     }
     float level = uOcean.x > 0.0 ? uOcean.y : -range, above = height - level;
     if (uOcean.x > 0.0 && uTerrain.w == 0.0) { above = aboveSea(above); height = level + above; }
-    if (vSunk > 0.02 && above < -90.0) { oColor = vec4(0.0, 0.0, 0.0, 1.0); return; }   // nobody sees that deep, and the water is still to come
+    if (vSunk > 0.02 && above < -90.0) { oColor = vec4(0.0); return; }   // nobody sees that deep, and the water is still to come
     vec4 n1 = broad(d, 0.83), n2 = broad(d, 3.7), n3 = broad(d, 17.0);
     float latitude = asin(clamp(abs(d.y), 0.0, 1.0));
     Tile home = uTiles[uDraws[vDraw].slot.x]; Lie lie = lieOf(home.near.xyz, home.far.xyz, vLocal, d, dx, dy, radius * 1000.0, uGrain);
@@ -307,5 +307,5 @@ void main() {
         }
         pointLights(vRelative, normal, v, albedo, vec3(0.03), 0.8, color);
     }
-    oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), 1.0);
+    oColor = vec4(min(color * vThrough + vHaze, vec3(400.0)), sea && vSunk > 0.02 ? 0.0 : 1.0);   // none where water is still to be drawn, see sea.frag
 }
