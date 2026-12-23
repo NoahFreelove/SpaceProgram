@@ -95,7 +95,7 @@ internal sealed partial class WorldEventVisuals
     {
         if (m.Smaller.Before is not { } was) return; var (middle, squash) = m.Film.Smaller(age); m.Smaller.Old ??= BodyGround.Before(was, m.Smaller.Look, session.World, null);
         services.Renderer.DrawPlanet(new(was.Name, centre + middle, was.Rotation?.OrientationAt(m.Contact) ?? QuatD.Identity, was.Radius, m.Smaller.Look) { Ground = m.Smaller.Old });
-        services.Renderer.DrawMolten(m.Film.Lesser(age, m.Smaller.Site)); var (damage, pull) = Torn(was.Radius, was.GravitationalParameter, m.Larger.Before?.GravitationalParameter ?? 0, m.Film.Radius + m.Film.FarRadius); double fades = 1 - Smooth(age / Math.Min(6, .2 * m.Film.Sinking));
+        services.Renderer.DrawMolten(m.Film.Lesser(age, m.Smaller.Site)); var (damage, pull) = Torn(was.Radius, was.GravitationalParameter, m.Larger.Before?.GravitationalParameter ?? 0, m.Film.Radius + m.Film.FarRadius); double fades = 1 - Smooth(age / Math.Min(.8 * m.Film.Sinking, Math.PI * was.Radius / MoltenGround.Front) * 1.6 - .6);   // until the melt has run round it
         Stress(was.Name, centre + middle, was.Radius, m.Film.Over(age), damage * fades, pull * fades - squash, m.Contact + age);
     }
 
