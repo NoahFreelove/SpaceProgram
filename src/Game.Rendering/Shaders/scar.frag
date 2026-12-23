@@ -8,7 +8,7 @@ layout(binding = 2) uniform sampler3D uGroundNoise;
 uniform vec4 uSpot;    // camera -> crater centre, km; w = crater radius
 uniform vec4 uZenith;      // w = kelvin of the melt
 uniform vec4 uAlong;   // w = seed
-uniform vec3 uAge;     // 0..1 how much of the ejecta has come down, how fresh the soot is, front of settling ejecta in crater radii
+uniform vec4 uAge;     // 0..1 how much of the ejecta has come down, how fresh the soot is, front of settling ejecta in crater radii, radius left open for a lake of melt
 void main() {
     float z = texelFetch(uDepth, ivec2(gl_FragCoord.xy), 0).r; if (z <= 0.0) discard;
     vec3 d = viewRay(vUv); float km = uForward.w / z / dot(d, uForward.xyz) * 0.001; vec3 p = d * km - uSpot.xyz; float up = dot(p, uZenith.xyz);
@@ -25,7 +25,7 @@ void main() {
     float reach = 1.0 + 0.55 * dot(dir, uAlong.xyz), rays = textureLod(uGroundNoise, dir * 0.55 + seed + x * 0.012, 0.0).w
         + 0.7 * textureLod(uGroundNoise, dir * 1.9 + seed + x * 0.02, 0.5).w, far = x / reach;
     float blanket = smoothstep(2.6, 1.1, far + broad.w * 1.6 + grit.w * 0.5), spokes = smoothstep(0.02, 0.35, rays + 0.25 * grit.w) * smoothstep(8.0,
-        1.5, far) * smoothstep(0.8, 1.6, far), cover = saturate(max(blanket, spokes * 0.75)) * smoothstep(uAge.z + 0.4, uAge.z - 0.4, x) * uAge.x;
+        1.5, far) * smoothstep(0.8, 1.6, far), cover = saturate(max(blanket, spokes * 0.75)) * smoothstep(uAge.z + 0.4, uAge.z - 0.4, x) * uAge.x * smoothstep(uAge.w * 0.8, uAge.w * 1.1 + 0.001, x + 0.25 * grit.w);
     vec3 ground = uSpot.xyz + p - uCenter.xyz, light = uLight.rgb * sunlightAt(ground, 1.0) * saturate(dot(uZenith.xyz, uToSun.xyz) * 1.2);
     Haze haze = airTo(d, km, AIR_STEPS, uRingColor.w); float clear = luminance(haze.through); vec3 add = vec3(0.0); float keep;
     if (hasAir()) keep = 1.0 - cover * mix(0.55, 0.88, uAge.y) * clear;   // burnt and buried

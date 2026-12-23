@@ -2,7 +2,8 @@
   "id": "luna-falls",
   "name": "Luna Comes Down",
   "world": "sol",
-  "description": "After a day Luna leaves her orbit, and six hours later she comes down on Terra. Be somewhere high by then. Or stay at the launch site and see her in the evening sky, larger than ever before.",
+  "onTheCalendar": true,
+  "description": "On the fourth day Luna leaves her orbit, and six hours later she comes down on Terra. Be somewhere high by then. Or stay at the launch site and see her in the evening sky, larger than ever before.",
   "events": [
     {
       "id": "luna-falls",

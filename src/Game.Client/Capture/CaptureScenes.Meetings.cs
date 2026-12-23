@@ -33,11 +33,13 @@ internal static partial class CaptureScenes
     {
         static double Number(string name, double usual) => double.TryParse(Environment.GetEnvironmentVariable(name), out double v) ? v : usual;
         double age = Number("MEET_AGE", 60); int frames = (int)Number("MEET_FRAMES", 24);
+        // MEET_ON is a world to stand on instead of the pad at home, MEET_LAT and MEET_LON the place.
+        static string Elsewhere() => Environment.GetEnvironmentVariable("MEET_ON") ?? "";
         // Until shortly before they touch; a flight that is there already is remembered, see SPACE_EVENT_CACHE.
         static FlightSession Eve(GameServices services, LaunchKind launch, string set)
         {
-            double eve = Number("MEET_EVE", 95); string? memory = Environment.GetEnvironmentVariable("SPACE_EVENT_CACHE") is { Length: > 0 } folder ? Path.Combine(folder, $"meet-{set}-{launch}{(eve == 95 ? "" : $"-{eve:0}")}.json") : null; if (memory is not null && File.Exists(memory)) return FlightSession.Load(services.Content, File.ReadAllText(memory));
-            var flight = FlightScreen.StockFlight(services, launch); flight.AddEvents(set);
+            double eve = Number("MEET_EVE", 95); string? memory = Environment.GetEnvironmentVariable("SPACE_EVENT_CACHE") is { Length: > 0 } folder ? Path.Combine(folder, $"meet-{set}-{launch}{Elsewhere()}{(eve == 95 ? "" : $"-{eve:0}")}.json") : null; if (memory is not null && File.Exists(memory)) return FlightSession.Load(services.Content, File.ReadAllText(memory));
+            var flight = launch == LaunchKind.Pad && Elsewhere().Length > 0 ? FlightSession.Begin(services.Content, StartPlan.Home(services.Content), services.Parts.Build(Ferry(services)), new FlightStart(StartPlan.Home(services.Content).Id, Elsewhere(), StartWay.Ground).At(Number("MEET_LAT", 0), Number("MEET_LON", 0)), "Pathfinder").Session : FlightScreen.StockFlight(services, launch); flight.AddEvents(set);
             for (int guard = 0; guard < 4000000 && !(flight.ComingCollision is { } c && c.TimeSeconds - flight.Clock.CurrentSeconds < eve); guard++) { flight.RequestedWarp = flight.Bodies.NBodyWindows.Count > 0 ? 1000 : 100000; flight.Tick(); }
             flight.RequestedWarp = 1; if (memory is not null) File.WriteAllText(memory, flight.Save()); return flight;
         }
@@ -54,6 +56,7 @@ internal static partial class CaptureScenes
             double now = f.Clock.CurrentSeconds; Vec3d craft = f.Vessel.AbsolutePosition(now), middle = f.Vessel.Parent.AbsolutePosition(now), up = (craft - middle).Normalized(), axis = f.Vessel.Parent.Rotation?.SpinAxis ?? Vec3d.UnitY, east = Vec3d.Cross(axis, up).Normalized(), north = Vec3d.Cross(up, east);
             void Say(string what, in Vec3d at) { Vec3d to = at - craft; Console.WriteLine($"  {what}: heading {Math.Atan2(Vec3d.Dot(to, east), Vec3d.Dot(to, north)) * 180 / Math.PI:N0}, {Math.Asin(Vec3d.Dot(to.Normalized(), up)) * 180 / Math.PI:N0} degrees up, {to.Length / 1000:N0} km, {Math.Acos(Math.Clamp(Vec3d.Dot((at - middle).Normalized(), up), -1, 1)) * 180 / Math.PI:N0} degrees round"); }
             if (f.ComingCollision is { } next) Say(next.Smaller.Name, next.Smaller.AbsolutePosition(now)); Say("sun", f.System.SunOver(craft, now).AbsolutePosition(now));
+            if (Meetings.Of(f) is [.., var struckAt]) Console.WriteLine($"  site at latitude, longitude {Game.Core.Flight.Geography.FromDirection(struckAt.Larger.Site)}");
             if (Meetings.Of(f) is [.., var met] && f.System.Bodies.FirstOrDefault(b => b.Name == met.Larger.Name) is { } struck) { Vec3d c = struck.AbsolutePosition(now), light = (f.System.SunOver(c, now).AbsolutePosition(now) - c).Normalized(), n = met.Film.Normal; Console.WriteLine($"  met {Math.Acos(Vec3d.Dot(light, n)) * 180 / Math.PI * Math.Sign(Vec3d.Dot(Vec3d.Cross(light, n), Vec3d.UnitY)):N0} degrees from noon, positive is evening"); }
             if (Meetings.Of(f) is [.., var m] && f.System.Bodies.FirstOrDefault(b => b.Name == m.Larger.Name) is { } one) { Vec3d site = m.Film.Over(now - m.Contact) * one.Radius; Say("site", one.AbsolutePosition(now) + (one.Rotation?.ToParentRelative(m.Larger.Site, now) ?? site) * one.Radius); }
         }

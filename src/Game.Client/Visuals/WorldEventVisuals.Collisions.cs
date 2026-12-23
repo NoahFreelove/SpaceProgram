@@ -44,6 +44,7 @@ internal sealed partial class WorldEventVisuals
     {
         if (session.Bodies.Collisions.Count == 0 || Meetings.LastOf(session, body.Name) is not { } m) return false;
         var world = m.Of(body.Name)!; bool larger = ReferenceEquals(world, m.Larger); var film = m.Film; double age = Math.Max(0, time - m.Contact), kelvin = MoltenGround.Temperature(age); bool basin = larger && film.Basin && m.Collision.CraterRadius > 0;
+        if (basin) DrawBlanket(m, body, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, age);
         if (!world.Melts && !basin || kelvin < Set && age > film.Renewed) return false;
         var renderer = services.Renderer; Vec3d at = body.AbsolutePosition(time); QuatD now = body.Rotation?.OrientationAt(time) ?? QuatD.Identity; var look = m.LookOf(world, age);
         world.New = BodyGround.Of(body, look, body.Remade ? null : session.World, world.New); var fresh = new PlanetInstance(body.Name, at, now, body.Radius, look) { Ground = world.New };
@@ -77,6 +78,13 @@ internal sealed partial class WorldEventVisuals
         foreach (var site in session.World.LaunchSites.Each()) { Vec3d up = turn.Rotate(site.BodyFixedDirection); if (site.Body == body.Name && (now.Rotate(up) * body.Radius - here).Length < close) return up; } return now.Conjugate().Rotate(here.Normalized());
     }
 
+    /// <summary>What came down again round a basin: a dark blanket, and rays from it half round the world.</summary>
+    private void DrawBlanket(Meeting m, CelestialBody body, in Vec3d at, in QuatD now, double age)
+    {
+        double rim = m.Collision.CraterRadius, pull = body.GravitationalParameter / (body.Radius * body.Radius), hot = 1 - Smooth((1350 - MoltenGround.Temperature(age)) / 500); Vec3d up = now.Rotate(m.Larger.Site).Normalized(), along = m.Film.Onward - up * Vec3d.Dot(m.Film.Onward, up);
+        services.Renderer.DrawScar(new(at + up * body.Radius, up, along.LengthSquared < 1e-6 ? Vec3d.Cross(up, Math.Abs(up.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized() : along.Normalized(), rim, 0, (float)Smooth((age - .5 * m.Film.Renewed) / m.Film.Renewed), (float)Math.Min(12, 1 + .27 * pull * age * age / rim), (float)(.35 + .65 * Math.Exp(-age / 4e6)), m.Film.Seed, (float)(.84 * hot)));
+    }
+
     /// <summary>The smaller world on its way under. The simulation has already done with it.</summary>
     private void DrawLesser(FlightSession session, Meeting m, in Vec3d centre, double age)
     {
@@ -96,7 +104,7 @@ internal sealed partial class WorldEventVisuals
             // It comes on in half a second and is gone in a minute; by then the ground itself shines.
             double strength = Smooth((age + .15) / .6) * (.7 * Math.Exp(-age / (m.Film.Sinking * .06)) + .3 * Math.Exp(-age / (m.Film.Sinking * .22)));
             Line(centre, m.Film.Over(age), m.Film.Radius, m.Film.Rim(age), size * (.13 + .27 * Smooth(age / (.3 * m.Film.Sinking))), strength);
-            if (m.Film.Sinks) Dawn(centre, m.Film.Over(age), m.Film.Radius, Smooth((age + .15) / .6) * Math.Exp(-age / (.05 * m.Film.Sinking)), Smooth(age / 4) * (1 - Smooth((age - .5 * m.Film.Renewed) / (.5 * m.Film.Renewed))));
+            double grand = Math.Min(1, 3 * m.Film.FarRadius / m.Film.Radius); if (m.Film.Sinks) Dawn(centre, m.Film.Over(age), m.Film.Radius, grand * Smooth((age + .15) / .6) * Math.Exp(-age / (.05 * m.Film.Sinking)), grand * Smooth(age / 4) * (1 - Smooth((age - .5 * m.Film.Renewed) / (.5 * m.Film.Renewed))));
         }
     }
 
@@ -124,7 +132,7 @@ internal sealed partial class WorldEventVisuals
     {
         Vec3d eye = _eye - centre; double high = eye.Length - radius, low = 1 - Smooth((high - 20000) / 120000); if (low * (flash + fire) < .002) return;
         // The first point above it that can be seen past the curve of the ground.
-        double angle = Math.Acos(Math.Clamp(Vec3d.Dot(eye.Normalized(), over), -1, 1)), hidden = Math.Max(0, angle - Math.Acos(Math.Min(1, radius / eye.Length))), up = hidden < 1.45 ? radius / Math.Cos(hidden) : 1e12; double seen = Math.Exp(-(up / radius - 1) / .5) * low; if (seen * (flash + fire) < .002) return; var tint = System.Numerics.Vector3.Lerp(new(1, .55f, .26f), new(1, .93f, .82f), (float)(flash / (flash + fire))); double power = seen * (4 * flash + fire);
+        double angle = Math.Acos(Math.Clamp(Vec3d.Dot(eye.Normalized(), over), -1, 1)), hidden = Math.Max(0, angle - Math.Acos(Math.Min(1, radius / eye.Length))), up = hidden < 1.45 ? radius / Math.Cos(hidden) : 1e12; double seen = Math.Exp(-(up / radius - 1) / .5) * low * Smooth(hidden / .08); if (seen * (flash + fire) < .002) return; var tint = System.Numerics.Vector3.Lerp(new(1, .55f, .26f), new(1, .93f, .82f), (float)(flash / (flash + fire))); double power = seen * (4 * flash + fire);
         Vec3d at = centre + over * (up + radius * .02), front = _eye + (at - _eye) * .5; double far = (at - _eye).Length, size = far * .5; var renderer = services.Renderer;
         Halo(.45, 4.5); Halo(1.2, 1.5); Halo(2.8, .40);
         renderer.DrawFlash(at, tint * (float)(power * 2.5 * Math.Pow(far / 1000, 2)), radius * .05); renderer.DrawGlare(at, tint * (float)(4 * power), (float)(far * 2.4));
@@ -179,5 +187,12 @@ internal sealed partial class WorldEventVisuals
             if (now - m.Contact is < 0 or > 1200 || m.Of(world.Name) is null || Quake(m, world, ear, now) is not { } q) continue; double begins = m.Contact + Math.Max(q.Begins, q.Worst - 20), worst = m.Contact + q.Worst;
             if (before < begins && now >= begins) services.Audio.Play("event.quake", .25 + .75 * q.Force, 1, Bus.Flight); if (before < worst && now >= worst && world.Atmosphere is not null) services.Audio.Play("event.blast", .3 + .7 * q.Force, .8, Bus.Flight);
         }
+    }
+
+    /// <summary>A moon that goes round in the ring it made sweeps its own way through it clean: how far out, and how wide.</summary>
+    private (double Radius, double Width) Lane(Cloud c, double now)
+    {
+        if (_chronicle.Find(c.From!.Larger.Name) is not { Parent: { } around } moon || !ReferenceEquals(around, c.Field.Parent)) return (0, 1); double radius = moon.ParentRelativeState(now).Position.Length;
+        return (radius, radius * Math.Cbrt(moon.GravitationalParameter / (3 * around.GravitationalParameter)));
     }
 }

@@ -162,7 +162,7 @@ internal sealed partial class WorldEventVisuals
         var pieces = c.Field.Particles; int n = Math.Min(pieces.Count, c.Tracks.Length), count = 0;
         double widest = 0, grown = Math.Exp(-age / GrindSeconds), scatter = (1 + age / 700) * Math.Exp(-age / c.Stream * .8),
             glow = EventPhysics.CoolingMelt(age, 1750, 1500);
-        bool close = away < c.Outer * 60; int piles = 0;
+        bool close = away < c.Outer * 60; int piles = 0; var (lane, width) = c.Thrown ? Lane(c, now) : (0, 1);
         for (int i = 0; i < n; i++)
         {
             var piece = pieces[i]; if (piece.Consumed) continue; Vec3d at; double angle, radius;
@@ -182,7 +182,7 @@ internal sealed partial class WorldEventVisuals
             }
             double spread = EventPhysics.ShearedSpread(.010, .015, c.Tracks[i].Motion, age); widest = Math.Max(widest, spread);
             c.Clouds[count++] = new((float)(angle % (2 * Math.PI)), (float)radius, (float)spread,
-                (float)(c.MoonRadius * .25 + (c.Outer - c.Inner) * .011), .35f + 1.3f * (float)Hash(i));
+                (float)(c.MoonRadius * .25 + (c.Outer - c.Inner) * .011), (.35f + 1.3f * (float)Hash(i)) * (float)Smooth(Math.Abs(radius - lane) / width - .6));
             if (!close || map && away > c.Outer * 8) continue;
             double shown = piece.RadiusMeters * (.075 + .40 * grown), near = (centre + at - _eye).Length;
             float hot = glow > 700 ? (float)(glow * (.72 + .28 * Hash(i * 3 + 9))) : 0;
@@ -192,7 +192,7 @@ internal sealed partial class WorldEventVisuals
         }
         for (int k = 0; k < piles; k++) DrawPile(_piles[k]);
         c.Spread = widest; if (count == 0 || c.Field.Parent.IsCentre) return;   // round a sun it is a few stones on a very long way
-        double settled = EventPhysics.Settled(widest), dust = 1 - Math.Exp(-age / DustSeconds), fresh = .0012 + .9988 * dust;
+        double settled = EventPhysics.Settled(widest), dust = 1 - Math.Exp(-age / DustSeconds), fresh = (.0012 + .9988 * dust) * (c.Thrown ? Math.Pow(Math.Min(1, widest / 1.5), 2) * .6 : 1);
         var colour = Vector3.Lerp(new(.17f, .155f, .14f), new(.21f, .195f, .18f), (float)settled);
         // While the pieces still run separately the map moves with them; an even ring looks the same however it turns.
         renderer.DrawRubble(new(c.Field.Id + 1, c.Field.Parent.Name, c.Normal, c.Reference, c.Inner, c.Outer, c.Thickness * (.5 + .5 * dust),

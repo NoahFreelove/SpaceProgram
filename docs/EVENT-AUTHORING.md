@@ -177,6 +177,9 @@ and `FlightSession.AddEvents(id)` counts from now. A set in `content/<pack>/even
 - `headlines`: event id to `{"text", "stopWarp"}`, raised as `WorldEvent` or, for craters,
   `BodyImpact` flight events
 - `localTime`: count from the start of a day at the launch site
+- `onTheCalendar`: count from the first day of the calendar as long as those dates are still
+  ahead, and from now after that. For something composed for one evening: the worlds stand
+  where you put them, whatever hour the flight began at
 - `world`: the system it was written for
 
 Flags are saved and never lowered. Saves without flags are byte-identical to before.

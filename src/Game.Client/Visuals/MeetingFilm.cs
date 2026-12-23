@@ -39,7 +39,7 @@ internal sealed class MeetingFilm
         Onward = _over > 1 ? along / _over : Vec3d.Cross(Normal, Math.Abs(Normal.Y) < .9 ? Vec3d.UnitY : Vec3d.UnitX).Normalized(); Seed = (float)(Math.Abs(c.Tick * .6180339887) % 1);
         Sinking = Math.Clamp(Under * c.OldFarRadius / Math.Max(1, _down), 12, 1500); double gravity = mu / (c.OldRadius * c.OldRadius), orbit = Math.Sqrt(mu / c.OldRadius);
         _form = Basin ? Math.Sqrt(Math.Max(1, c.CraterRadius) / gravity) * .9 : Sinking; Renewed = Basin ? _form * 1.1 : Math.Max(Math.PI * c.OldRadius / MoltenGround.Front, Sinking) + 12;
-        Pace = Math.Sqrt(c.OldRadius * c.OldRadius * c.OldRadius / mu); Fastest = Basin ? Math.Clamp(.62 * motion.Length / orbit, .3, 1.3) : Math.Clamp(motion.Length / orbit, 1.22, 1.36);
+        Pace = Math.Sqrt(c.OldRadius * c.OldRadius * c.OldRadius / mu); Fastest = Basin ? Math.Clamp(.62 * motion.Length / orbit, .3, 1.3) : motion.Length / orbit is var hard && hard > 3 ? Math.Min(2.4, .55 * hard) : Math.Clamp(hard, 1.22, 1.36);
         Sheets = new CurtainSheet[SceneRenderer.MostSheets]; for (int i = 0; i < Sheets.Length; i++) { double t = _form * Throws[i]; Sheets[i] = new(t, Math.Max(.35 * Math.Min(1, c.OldFarRadius / c.OldRadius), Rim(t)), Slide(t), Shares[i]); }
     }
     private const double Under = 2.1;
@@ -91,12 +91,12 @@ internal sealed class MeetingFilm
     /// <summary>Light the ground throws into the air, for its temperature.</summary>
     internal static float Glow(double kelvin) => (float)Math.Pow(Smooth((kelvin - 760) / 1540), 1.6);
 
-    /// <param name="look">Of the world the rock comes from.</param>
+    /// <param name="look">Of the world the rock comes from. What comes from below is darker than what has lain in the sun.</param>
     internal Curtain Curtain(double age, PlanetAppearance look) => new(Collision.Larger, Normal, Onward, age, Fastest, Pace, Basin ? 2500 : 3000, Basin ? .3f : 1, _form, Stuff(look), Seed);
-    private static System.Numerics.Vector3 Stuff(PlanetAppearance look) { var c = (Of(look.LowColor) + Of(look.MidColor)) / 2; return System.Numerics.Vector3.Lerp(new(.20f, .165f, .14f), c, .6f); static System.Numerics.Vector3 Of(float[] v) => new(v[0], v[1], v[2]); }
+    private static System.Numerics.Vector3 Stuff(PlanetAppearance look) { var c = (Of(look.LowColor) + Of(look.MidColor)) / 2; c = System.Numerics.Vector3.Lerp(new(.20f, .165f, .14f), c, .6f); return c * Math.Min(1, .15f / Math.Max(.01f, .21f * c.X + .72f * c.Y + .07f * c.Z)); static System.Numerics.Vector3 Of(float[] v) => new(v[0], v[1], v[2]); }
     /// <summary>When the bottom of a basin has lost its glow, s.</summary>
     internal double Healed => MoltenGround.Until(480);
     /// <summary>When the last of what was thrown has come down or gone out of sight.</summary>
-    internal double Settled => _form + Pace * (Fastest > 1.2 ? 26 : 7);
+    internal double Settled => _form + Pace * (Fastest is > 1.2 and < 1.5 ? 26 : 7);
     internal static double Smooth(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
 }
