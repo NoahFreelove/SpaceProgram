@@ -167,4 +167,25 @@ public sealed class FlightComputerTests
         string text = "local a = require('lib/part') while true do print(a.name) wait(1) end"; var texts = new Dictionary<string, string> { ["mine.lua"] = text, ["lib/part.lua"] = "return { name = 'first' }" };
         var s = Orbit(); s.Computer.Start(ScriptProgram.Own("mine.lua", texts.GetValueOrDefault)); Fly(s, 60); texts.Clear(); s = Load(s); Fly(s, 60); var script = s.Computer.Scripts.Single(); Assert.Equal(ScriptState.Running, script.State); Assert.Equal(["first", "first", "first"], script.Lines);
     }
+
+    /// <summary>What a program asks for only later was read only then, and after loading the file was not there: the save had never heard of it.</summary>
+    [Fact]
+    public void WhatItAsksForLaterIsThereAfterLoading()
+    {
+        var texts = new Dictionary<string, string>
+        {
+            ["mine.lua"] = "wait(2) print(require 'lib.late', select(2, pcall(require, \"two\"))) print((pcall(require, 'nothing'))) while true do wait(1) end",
+            ["lib/late.lua"] = "local function deeper() return require('lib/deep/er') end return deeper()", ["lib/deep/er.lua"] = "return 'late'", ["two.lua"] = "return 2",
+        };
+        var s = Orbit(); s.Computer.Start(ScriptProgram.Own("mine.lua", texts.GetValueOrDefault)); Fly(s, 20); texts.Clear(); s = Load(s); Fly(s, 200);
+        var script = s.Computer.Scripts.Single(); Assert.Null(script.Problem); Assert.Equal("late\t2", script.Lines[0]); Assert.Equal("false", script.Lines[^1]);
+    }
+
+    /// <summary>Which file a name put together on the way leads to cannot be known at the start. Then it is refused at once, and not only after loading.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void ANameThatIsPutTogetherIsRefusedFromTheStart(bool load)
+    {
+        var s = Orbit(); s.Computer.Start(Own("wait(2) local n = 'one' print((pcall(require, 'lib.' .. n))) while true do wait(1) end", others: ("lib/one.lua", "return 1"))); Fly(s, 20); if (load) s = Load(s); Fly(s, 200);
+        var lines = s.Computer.Scripts.Single().Lines; Assert.Equal("false", lines[^1]); Assert.Contains("lib/one.lua was not read", lines[0]);
+    }
 }

@@ -54,7 +54,7 @@ public sealed partial class FlightComputer
         script.IsOffControls = s.IsOffControls; script.Had = Within(s.Had);
         try
         {
-            var found = ScriptMachine.Restore(s.Machine, name => name == GameInterface.PreludeName ? GameInterface.Prelude : program.Read(name), GameInterface.Host, Limits, FindModule(program));
+            var found = ScriptMachine.Restore(s.Machine, name => name == GameInterface.PreludeName ? GameInterface.Prelude : program.Read(name), GameInterface.Host, Limits, FindModule(script));
             if (found.IsExact) { script.GoOnWith(found.Machine, (s.Turns ?? []).Select(t => Math.Clamp(t, long.MinValue / 4, Now)).ToArray()); return script; }
             // Half way through a program that is no longer the same there is nowhere to go on from.
             if (s.Craft is null) { script.Begin(found.Machine, Now); script.Print("This script has changed, so it began again from the top."); return script; }

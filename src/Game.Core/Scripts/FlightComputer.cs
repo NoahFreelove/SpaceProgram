@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Engine.Core;
 using Game.Core.Campaigns;
 using Game.Core.Content;
@@ -97,11 +98,11 @@ public sealed partial class FlightComputer
     private RunningScript Start(ScriptProgram program, string? craft)
     {
         foreach (var same in _scripts.Where(s => s.Program.Id == program.Id && s.Program.Pack == program.Pack && s.Craft == craft).ToArray()) { Stop(same); _scripts.Remove(same); }
-        // The texts are read once. What the player does to the file afterwards is for the next start. Names of files that are not there count as well.
-        var texts = new Dictionary<string, string?>(StringComparer.Ordinal); var read = program.Read;
-        var script = new RunningScript(this, program with { Read = file => texts.TryGetValue(file, out string? known) ? known : texts.Count >= MostFiles ? null : texts[file] = read(file) }, craft) { Texts = texts }; _scripts.Add(script);
+        // The texts are read once. What the player does to the file afterwards is for the next start.
+        var texts = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var script = new RunningScript(this, program.IsOwn ? program with { Read = texts.GetValueOrDefault } : program, craft) { Texts = texts }; _scripts.Add(script);
         if (craft is not null && _scripts.Count(s => s.Craft == craft && s.Machine is not null) >= MostPrograms) { Fail(script, $"{MostPrograms} programs are running already"); return script; }
-        try { script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script.Program)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
+        try { if (program.IsOwn) ReadAll(program, texts); script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
         return script;
     }
     /// <summary>One of a mod that watches every flight, from the top.</summary>
@@ -133,7 +134,24 @@ public sealed partial class FlightComputer
     {
         ulong hash = 14695981039346656037; foreach (char c in $"{program.Pack}/{program.Id}/{Session.World.Id}/{Session.Active.VesselName}/{Now}/{Career?.Seed}") hash = (hash ^ c) * 1099511628211; return (long)hash;
     }
-    private static Func<string, string?> FindModule(ScriptProgram program) => name => { try { return program.Read(name.Replace('.', '/') + ScriptLibrary.Extension); } catch (InvalidDataException) { return null; } };
+    private static string FileOf(string module) => module.Replace('.', '/') + ScriptLibrary.Extension;
+    private static Func<string, string?> FindModule(RunningScript script) => name =>
+    {
+        string? text = script.Program.Read(FileOf(name)); if (text is null && script.Program.IsOwn) script.Print($"{FileOf(name)} was not read when this program started. The name of a file has to be written out"); return text;
+    };
+    /// <summary>Everything that a program of the player's own names is read when it starts, also what it will only ask for later: a save has to have it,
+    /// and the folder of somebody else, or what lies in this one tomorrow, is not to answer.</summary>
+    private static void ReadAll(ScriptProgram program, Dictionary<string, string?> texts)
+    {
+        string? main = texts[program.File] = program.Read(program.File); var found = new Queue<string>([main ?? ""]); int length = main?.Length ?? 0;
+        while (found.TryDequeue(out string? text))
+            foreach (Match name in Regex.Matches(text, @"\brequire\b[\s(,]*([""'])([\w./-]+)\1", RegexOptions.CultureInvariant))
+            {
+                // More than fits into a script is of no use to it.
+                string file = FileOf(name.Groups[2].Value); if (texts.ContainsKey(file) || texts.Count >= MostFiles || length > Limits.SourceLength) continue;
+                try { texts[file] = program.Read(file); } catch (InvalidDataException) { texts[file] = null; } if (texts[file] is { } more) { length += more.Length; found.Enqueue(more); }
+            }
+    }
 
     // ---- the controls
 

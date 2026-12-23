@@ -337,6 +337,7 @@ and coroutines.
 exist. A script cannot open a file, reach the network, start a program, read the clock of the computer, or see another mod's variables.
 
 `require "name"` loads another file of your own mod, once. Names are made of letters, digits, `_` and `-`, with `.` or `/` between them.
+In a program of your own, write the name out: every file that is named in this way is read when you press Start. `require("part" .. n)` works in mods only.
 
 ## What is different from Lua
 
@@ -403,7 +404,7 @@ table 120. Tables keep some room to grow. What you no longer use costs nothing i
 
 A game can be saved while a script is in the middle of something, and loading goes on at exactly the same point: variables, tables,
 functions, coroutines and all. There is nothing to do for this. The text of your own programs is in the save too, so a flight goes on the same after you have changed the file.
-Only what has been read by then is in there, so put every `require` of your own programs at the top.
+That goes for every file it names after `require`, whether it has asked for it yet or not.
 
 One case needs your help. When a new version of your mod has a different script, the old one cannot go on in the middle. The new one then
 starts from its beginning, and of all its variables only the global table `storage` still has what was in it. So keep there what has to
