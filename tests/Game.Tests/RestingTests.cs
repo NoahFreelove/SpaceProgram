@@ -15,6 +15,7 @@ namespace Game.Tests;
 /// <summary>A craft that comes down on something other than the ground has landed all the same.</summary>
 public sealed class RestingTests(ITestOutputHelper output)
 {
+    private static readonly PartCatalog Catalog = new(TestWorld.Content);
     private static CraftLoadout Stock(string id) => new PartCatalog(TestWorld.Content).Build(PartCatalog.StockCrafts(TestWorld.Content).First(d => d.Id == id));
 
     /// <summary>Straight up and straight down again: the capsule comes to lie on the stage it dropped.</summary>
@@ -109,7 +110,7 @@ public sealed class RestingTests(ITestOutputHelper output)
         Run(next, 200); var capsule = next.Crafts.Single(c => c.VesselName == "Capsule"); Assert.Equal(VesselMode.Landed, capsule.Vessel.Mode); Assert.Single(capsule.Vessel.RestsOn); Assert.Equal(3, next.Crafts.Count);
     }
 
-    private static CraftLoadout Build(params DesignPart[] parts) => new PartCatalog(TestWorld.Content).Build(new("test", "Test", parts));
+    private static CraftLoadout Build(params DesignPart[] parts) => Catalog.Build(new("test", "Test", parts));
     private static CraftLoadout Shielded() => Build(new("pod", "command-S"), new("shield", "shield-S", "pod"));
 
     /// <summary>Craft dropped on a craft, upright and tilted, in the middle and at the edge: all of them end up lying still somewhere. Landers slide off a
@@ -130,5 +131,50 @@ public sealed class RestingTests(ITestOutputHelper output)
             Assert.True(v.Mode == VesselMode.Landed, $"Drop {n} still moves at {s.Telemetry.SurfaceSpeed:G3} m/s"); if (v.RestsOn.Count > 0) on++;
         }
         output.WriteLine($"{on} of 12 on top"); if (flat) Assert.True(on > 2);
+    }
+
+    /// <summary>A capsule under its canopy, low over the open sea of Terra, with an empty tank still below it that it drops at that height.</summary>
+    private static (FlightSession Flight, List<FlightEvent> Log) OverTheSea(double height)
+    {
+        var world = TestWorld.World with { LaunchSites = [new("sea", "At sea", "Terra", 0, 150)] };
+        var s = new FlightSession(TestWorld.Content, world, Build(new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("d", "decoupler-S", "pod"), new("t", "tank-S-short", "d")), LaunchKind.Descent, "Capsule", "sea");
+        var craft = s.Active.Loadout; craft.State = craft.State with { Tanks = [.. craft.State.Tanks.Select(x => x with { MassKg = 0 })] }; s.Controller.SetMassProperties(s.Vessel, craft.Mass()); s.Deploy("chute");
+        for (int i = 0; i < 60000 && s.Telemetry.AltitudeTerrain > height; i++) s.Tick(); var log = new List<FlightEvent>(); s.EventRaised += log.Add; Assert.True(s.Stage()); return (s, log);
+    }
+    /// <summary>How deep two hulls are in each other.</summary>
+    private static double Overlap(FlightSession s, FlightCraft a, FlightCraft b)
+    {
+        double time = s.Clock.CurrentSeconds; QuatD ta = a.Vessel.ParentRelativeAttitude(time).Orientation, tb = b.Vessel.ParentRelativeAttitude(time).Orientation; Vec3d gap = a.Vessel.ParentRelativeState(time).Position - b.Vessel.ParentRelativeState(time).Position; var hits = new List<HullContact>();
+        HullShape.Meet(new(a.Loadout.Hull(a.GearDeployed), gap - ta.Rotate(a.Vessel.CenterOfMass), ta), new(b.Loadout.Hull(b.GearDeployed), -tb.Rotate(b.Vessel.CenterOfMass), tb), 0, hits); return hits.Count == 0 ? 0 : hits.Max(h => h.Depth);
+    }
+
+    /// <summary>The capsule comes down on the stage it has just dropped, which rolls about in the water. From high up it finds it still there and stays on it; from
+    /// low down both are in the water before the hulls have parted, and they give way to each other. Either way it has splashed down, once, and it is over.</summary>
+    [Theory, InlineData(3, 0), InlineData(60, 1)]
+    public void ACapsuleAndItsStageInTheSea(double height, int below)
+    {
+        var (s, log) = OverTheSea(height); var stage = s.Crafts.Single(c => c.IsDebris); int down = -1, still = -1;
+        for (int i = 0; i < 50 * 120 && still < 0; i++) { s.Tick(); if (down < 0 && log.Any(e => e.Kind is FlightEventKind.Collision or FlightEventKind.Splashdown && e.Subject == "Capsule")) { down = i; Assert.False(stage.Settled); } if (s.Vessel.Mode == VesselMode.Landed && s.Active.Settled && stage.Settled) still = i; }
+        output.WriteLine($"down after {down * .02:N0} s, still after {still * .02:N0} s, on {s.Vessel.RestsOn.Count}, overlap {Overlap(s, s.Active, stage):N3} m, pitch {s.Telemetry.PitchDegrees:N0}"); Assert.True(still > 0, "They still move.");
+        Assert.Equal(below, s.Vessel.RestsOn.Count); Assert.Equal(FlightSituation.Splashed, s.Telemetry.Situation); Assert.True(Overlap(s, s.Active, stage) < .02); Assert.Null(s.RecoveryProblem(s.Active)); Assert.Equal(HullCondition.Intact, s.Active.Condition);
+        Assert.Single(log, e => e.Kind is FlightEventKind.Splashdown or FlightEventKind.Touchdown && e.Subject == "Capsule"); Assert.Contains("Terra", s.History.Stats.Landed);
+        string save = s.Save(); Assert.Equal(save, FlightSession.Load(TestWorld.Content, save).Save()); var place = s.Vessel.LandedBodyFixedPosition;
+        for (int i = 0; i < 20; i++) { s.RequestedWarp = 1000; s.Tick(); } Assert.Equal(1000, s.RequestedWarp); Assert.Equal(place, s.Vessel.LandedBodyFixedPosition); Assert.Equal(below, s.Vessel.RestsOn.Count);
+    }
+
+    /// <summary>A save in the middle of it goes on as the flight does.</summary>
+    [Fact]
+    public void ASaveWhileTheyRollChangesNothing()
+    {
+        var (s, _) = OverTheSea(3); Run(s, 250); Assert.Contains(s.Crafts, c => c.Afloat && !c.Settled); string save = s.Save(); var again = FlightSession.Load(TestWorld.Content, save); Assert.Equal(save, again.Save()); Run(s, 1500); Run(again, 1500); Assert.Equal(s.Save(), again.Save());
+    }
+
+    /// <summary>An impact nearby shoves a capsule over what it lies on. It has no feet there that it could rock on, and has to come to rest anew.</summary>
+    [Fact]
+    public void ABlastShovesIt()
+    {
+        var s = Landed(); s.EventRaised += e => output.WriteLine($"{e.Kind} {e.Subject}: {e.Message}"); double time = s.Clock.CurrentSeconds; var body = s.Vessel.Parent; Vec3d here = body.Rotation!.Value.ToBodyFixed(s.Vessel.ParentRelativeState(time).Position, time).Normalized(), east = Vec3d.Cross(Vec3d.UnitY, here).Normalized(); double angle = 8600 / body.Radius;
+        s.Bodies.AddCrater(body, new Crater(here * Math.Cos(angle) + east * Math.Sin(angle), 800, 160, 40)); bool slid = false; for (int i = 0; i < 50 * 90; i++) { s.Tick(); slid |= s.Vessel.Mode == VesselMode.Physics; }
+        Assert.True(slid); Assert.Equal((VesselMode.Landed, true), (s.Vessel.Mode, s.Active.Settled)); Assert.NotEqual(HullCondition.Destroyed, s.Active.Condition);
     }
 }

@@ -61,6 +61,17 @@ public sealed class FlightProgramTests(ITestOutputHelper output)
         Assert.True(s.Vessel.TouchdownSpeed < (program == "landing" ? 2.5 : 8), $"{s.Vessel.TouchdownSpeed} m/s"); for (int i = 0; i < 1500; i++) s.Tick(); Assert.True(s.Telemetry.PitchDegrees > 60, $"It leans at {s.Telemetry.PitchDegrees} degrees");
     }
 
+    /// <summary>Over the open sea the program is over as soon as the capsule touches the water, and what a script reads there makes sense: down, in the water, at height 0, and no ground to look at.</summary>
+    [Fact]
+    public void TheProgramEndsInTheWater()
+    {
+        var world = TestWorld.World with { LaunchSites = [new("sea", "At sea", "Terra", 0, 150)] }; var s = new FlightSession(Content, world, Stock("first-light"), LaunchKind.Descent, "Swimmer", "sea");
+        s.Computer.Start(ScriptProgram.Own("watch.lua", _ => "wait_until(function() return flight.landed end) print(flight.situation, flight.height, ground.look(0, 0), ground.look(300, 0)) wait(45) print(flight.landed, flight.situation, flight.height)"));
+        var script = Run(s, "reentry", 3000); Assert.Equal(ScriptState.Finished, script.State); Assert.Equal("Afloat on Terra", script.Lines[^1]); Assert.Equal(FlightSituation.Splashed, s.Telemetry.Situation); Assert.Null(s.Computer.Pilot); Assert.False(s.Active.Settled);
+        for (int i = 0; i < 50 * 50; i++) s.Tick(); var watch = s.Computer.Scripts.Single(x => x.Program.IsOwn); output.WriteLine(string.Join(" / ", watch.Lines)); Assert.Equal(["splashed\t0\tnil\tnil", "true\tsplashed\t0"], watch.Lines.TakeLast(2).Select(l => l.Replace("0.0", "0")));
+        Assert.True(s.Active.Settled); Assert.Equal(HullCondition.Intact, s.Active.Condition); Assert.True(s.Telemetry.PitchDegrees > 60); s.RequestedWarp = 1000; s.Tick(); Assert.Equal(1000, s.RequestedWarp);
+    }
+
     /// <summary>Started in the wrong place, a program says so and leaves everything as it is. On the pad it would otherwise fire every stage there is.</summary>
     [Theory, InlineData("landing", "first-light", "Terra", StartWay.Orbit, "parachutes"), InlineData("reentry", "sandpiper", "Rust", StartWay.Orbit, "engines"), InlineData("reentry", "first-light", "Luna", StartWay.Orbit, "engines"),
         InlineData("landing", "sandpiper", "Rust", StartWay.Pad, "ground already"), InlineData("reentry", "first-light", "Terra", StartWay.Pad, "ground already"), InlineData("reentry", "clydesdale", "Terra", StartWay.Orbit, "no parachute")]

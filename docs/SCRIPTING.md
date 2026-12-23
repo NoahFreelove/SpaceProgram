@@ -85,7 +85,9 @@ ship.throttle(0)
 - **A program belongs to the craft it was started on.** When you fly another craft, or come back later, it waits until you press Go on.
 - **Two ways down.** Both begin in a low orbit. *Landing with engines* is for worlds with little air or none, such as Luna and Rust. It looks for level ground, goes there if the tanks
   allow it, and opens parachutes if there are any. *Landing with parachutes* is for thick air, as on Terra. It leaves everything but the capsule behind, so start it when you need nothing else any more;
-  it takes the ground as it comes.
+  it takes the ground as it comes, and the water.
+- **Water.** Coming down on a sea is a landing too. From the first touch `flight.landed` is true, `flight.situation` is `"splashed"` and `flight.height` is 0. The craft sinks in and may roll over;
+  after 40 seconds at the latest it lies still, and time can run fast again. Over water `ground.look` gives `nil`, so ask `if slope then` before you reckon with it. A frozen sea is ground like any other.
 - **The ground can be looked at**, up to 5 km from the craft: `local slope, rise = ground.look(100, 0)` is the place 100 m to the east. The landing panel shows the same slope, and where it is too steep ahead,
   a green ring lies on the nearest level place. Most landers stand on 7 degrees; tall ones fall over.
 - **Stages run dry.** In that moment `craft.max_thrust` is 0, and dividing by it gives infinity. The throttle takes that as "all the way"; in your
@@ -121,7 +123,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `flight.time` | s | since the start of the flight |
 | `flight.clock` | s | the clock of the whole world, for `ship.plan` and `ship.warp_to` |
 | `flight.altitude` | m | above sea level |
-| `flight.height` | m | from the lowest part of the craft down to the ground or the water |
+| `flight.height` | m | from the lowest part of the craft down to the ground or the water; 0 for one that swims |
 | `flight.vertical_speed` | m/s | upwards; less than 0 on the way down |
 | `flight.horizontal_speed` | m/s | over the ground |
 | `flight.speed_east` | m/s | over the ground; less than 0 towards the west |
@@ -134,8 +136,8 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `flight.roll` | degrees | about the long axis |
 | `flight.latitude` | degrees | north of the equator |
 | `flight.longitude` | degrees | east |
-| `flight.situation` | text | prelaunch, landed, splashed, flying, suborbital, orbiting or escaping |
-| `flight.landed` | true or false | standing on the ground, or afloat |
+| `flight.situation` | text | prelaunch, landed, splashed (in the water), flying, suborbital, orbiting or escaping |
+| `flight.landed` | true or false | standing on the ground, lying on another craft or in the water. A craft that has just come down on water rolls about for some seconds |
 | `flight.pressure` |  | of the air; 1 is Terra at sea level |
 | `flight.air_density` | kg/m3 |  |
 | `flight.dynamic_pressure` | Pa | the push of the air |

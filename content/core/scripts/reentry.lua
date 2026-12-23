@@ -54,7 +54,7 @@ ship.parachutes()
 print(string.format("Parachutes out at %.0f m and %.0f m/s", flight.height, flight.surface_speed))
 ship.hold("up")
 
--- 5. Legs, if there are any. An engine that is still there makes the last metres softer.
+-- 5. Legs, if there are any. On water it is over as soon as we swim. An engine that is still there makes the last metres softer.
 wait_until(function() return flight.height < 300 or flight.landed end)
 ship.gear(true)
 while not flight.landed do
@@ -66,4 +66,4 @@ while not flight.landed do
 end
 ship.throttle(0)
 ship.hold("attitude")
-print("Down on " .. body.name)
+print((flight.situation == "splashed" and "Afloat on " or "Down on ") .. body.name)

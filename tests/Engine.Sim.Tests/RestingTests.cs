@@ -57,6 +57,17 @@ public class RestingTests
         Assert.Throws<InvalidOperationException>(() => controller.SettleOn(hat, [crate], 0)); Assert.Throws<ArgumentException>(() => controller.SettleOn(hat, [], 0));
     }
 
+    /// <summary>Over the surface and no higher or lower; what lies on it is left behind and falls.</summary>
+    [Fact]
+    public void WhatDriftsKeepsItsHeight()
+    {
+        var (_, clock, controller, _, tower, crate, hat) = Stack(); double height = Height(tower, clock); Vec3d at = tower.ParentRelativeState(clock.CurrentSeconds).Position, up = at.Normalized(), side = Vec3d.Cross(Vec3d.UnitY, up).Normalized(); QuatD turned = tower.ParentRelativeAttitude(clock.CurrentSeconds).Orientation;
+        controller.Drift(tower, side * 3 + up * 40); Vec3d moved = tower.ParentRelativeState(clock.CurrentSeconds).Position - at; Assert.InRange(Vec3d.Dot(moved, side), 2.999, 3.001); Assert.Equal(height, Height(tower, clock), 5); Assert.Equal(VesselMode.Landed, tower.Mode);
+        QuatD now = tower.ParentRelativeAttitude(clock.CurrentSeconds).Orientation; Assert.True((now.Rotate(Vec3d.UnitY) - turned.Rotate(Vec3d.UnitY)).Length < 1e-9); Assert.Equal((VesselMode.Physics, VesselMode.Physics), (crate.Mode, hat.Mode));
+        Assert.Throws<InvalidOperationException>(() => controller.Drift(crate, side)); Assert.Throws<ArgumentOutOfRangeException>(() => controller.Drift(tower, side * 101)); Assert.Throws<ArgumentOutOfRangeException>(() => controller.Drift(tower, new(double.NaN, 0, 0)));
+        (_, clock, controller, _, _, crate, hat) = Stack(); Assert.Throws<InvalidOperationException>(() => controller.Drift(crate, side)); Assert.Equal((VesselMode.Landed, VesselMode.Landed), (crate.Mode, hat.Mode));
+    }
+
     [Fact]
     public void GroundThatSinksTakesTheWholePileAlong()
     {
