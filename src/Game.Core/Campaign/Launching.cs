@@ -89,6 +89,29 @@ internal static class Universe
         return FlightSession.Load(content, Close(root, universe));
     }
 
+    /// <summary>Takes a craft out of one stored world and puts it into that of another system, where it comes in from outside.</summary>
+    /// <param name="there">The world it goes to, or null when it is the first to get there.</param>
+    /// <returns>Both worlds, how long that one had to wait for it, and the path it comes in on.</returns>
+    internal static (string Left, string World, double Waited, OrbitalElements Path) Carry(ContentDatabase content, WorldDefinition definition, string from, string? there, CraftLoadout design, string name, Arrival arrival)
+    {
+        var (root, home) = Open(from); var craft = Take(root, "crafts", "vesselName", name); var vessel = Take(home, "Vessels", "Name", name); long tick = (long)Math.Round(arrival.AtSeconds / FlightSession.TickSeconds);
+        JsonObject flight, world; double waited = 0;
+        if (there is null)
+        {
+            // Every world goes by its own clock from the first day on, so on whatever day this begins they are where they ought to be.
+            (flight, world) = Open(new FlightSession(content, definition, new(design.Assembly.Blueprint), LaunchKind.Orbit, name).Save()); Sweep(flight, world, [name]); world["Clock"]!["TickCount"] = tick;
+        }
+        else
+        {
+            (flight, world) = Open(there); long since = (long)world["Clock"]!["TickCount"]!; if (tick < since) throw new ArgumentException("It would arrive before others that are there already.", nameof(arrival));
+            waited = (tick - since) * FlightSession.TickSeconds; var sim = Advance(world, waited); world = Written(sim); Forget(flight, sim);
+        }
+        double now = tick * FlightSession.TickSeconds; var middle = Opened(world).System.Root; var path = OrbitalMechanics.FromStateVectors(arrival.Coming.Position, arrival.Coming.Velocity, middle.GravitationalParameter, now);
+        vessel["Parent"] = middle.Name; vessel["Mode"] = nameof(VesselMode.Rails); vessel["Orbit"] = Elements(path); foreach (string gone in (string[])["Position", "Velocity", "LandedBodyFixed", "LandedOrientation", "TouchdownSpeed"]) vessel[gone] = null;
+        vessel["AngularVelocity"] = Vector(Vec3d.Zero); vessel["ThrustNewtons"] = 0; craft["plan"] = new JsonArray(); Array(world, "Vessels").Add(vessel); Array(flight, "crafts").Add(craft); flight["active"] = name; flight["startTick"] = tick;
+        return (Close(root, home), Close(flight, world), waited, path);
+    }
+
     /// <summary>Lets time go by in a stored world with nobody at any controls.</summary>
     /// <param name="flags">Raised first: what the story has said by the time the wait begins.</param>
     /// <param name="last">What the previous call returned. Late in a career a world is a megabyte of text,

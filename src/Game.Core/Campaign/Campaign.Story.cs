@@ -40,6 +40,8 @@ public sealed partial class Campaign
         foreach (var d in entries)
         {
             if (best is not null && d.Priority < best.Priority) break;
+            // Nobody at home sees or hears what goes on in another system.
+            if (d.When?.Place != State.Flight?.Place) continue;
             var memory = State.Dialogue.GetValueOrDefault(d.Id);
             if (d.Once && memory is not null) continue;
             if (radio && memory is not null && State.PlayedSeconds - memory.LastPlayed < d.Cooldown) continue;
