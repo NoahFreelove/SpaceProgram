@@ -3823,8 +3823,9 @@ Light only: nothing here is read by the simulation, and every length stays a dou
 - **The camera of a map that is pulled out stops at 1e15 m.** Squares of larger lengths approach what a float can hold (3.4e38). Beyond, the suns shrink by the same
   factor as the distance would grow, which is the same picture, and the way that is left goes to the galaxies as light years (`SceneView.Pulled`).
   Orbits, craft and paths are not drawn beyond 3e13 m, where the largest system there is would be a few pixels.
-- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 1.86 times apart from
-  1e13 to 2.5e22 m changes by at most half on the way out of the disc, where the view itself changes that much, and falls with the area of the galaxy after that.
+- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 1.45 times apart from
+  5e16 to 4e20 m: within 12 % while one gives way to the other, up to 30 % brighter a frame on the way out of the disc, where the bright middle comes into view, and falling with the
+  area of the galaxy once all of it is in the picture. The curve has no step.
 - **`sol` keeps its sky.** Its painted galaxy and its 16,000 stars are the same numbers as before, in the same order (`TheNightOverTerraIsTheOneItAlwaysWas`); the Kitchen is one star more.
   `SkyPlace.Usual` is chosen so that the middle of the Milky Way lies where that painting has it.
 - **Cost.** GPU per frame at the median, before and after, back to back at full speed: launch 4.03 and 4.03 ms, luna-low 1.75 and 1.74, terra-low 4.11 and 4.13. The map among the galaxies 1.1, at the
