@@ -44,10 +44,19 @@ public class CockpitTests
         foreach (var s in stages.Where(s => s.DeltaV > 0)) Assert.Equal(s.BurnSeconds, StageAnalysis.BurnSeconds([s], s.DeltaV), 6);
     }
 
+    /// <summary>With the throttle shut nothing is seen of a lit engine, so a beginner presses again. That opened the parachute on the pad, or dropped the first stage there.</summary>
+    [Theory, MemberData(nameof(StockIds))]
+    public void ASecondPressOnThePadWaitsForTheThrottle(string id)
+    {
+        var (f, _, log) = Fly(id); Assert.True(f.Stage()); f.Tick(); if (f.Telemetry.ThrustNewtons > 0) return; int parts = f.Active.Loadout.Parts.Count, left = f.Active.Loadout.RemainingStages.Count; log.Clear();
+        Assert.False(f.Stage()); Assert.Contains(log, e => e.Message.Contains("throttle")); Assert.Equal((parts, left), (f.Active.Loadout.Parts.Count, f.Active.Loadout.RemainingStages.Count)); Assert.True(f.Parachutes is not { Open: > 0 });
+        f.Controls.Throttle = 1; f.Tick(); Assert.True(f.Stage());
+    }
+
     [Theory, MemberData(nameof(StockIds))]
     public void ThePressDoesWhatTheStackSaid(string id)
     {
-        var (f, _, log) = Fly(id); f.Controls.Throttle = 0;
+        var (f, _, log) = Fly(id, LaunchKind.Orbit); f.Controls.Throttle = 0;
         while (f.Active.Loadout.HasNextStage)
         {
             var before = f.Active.Loadout; var steps = f.Stages[1].Steps; log.Clear(); f.Stage(); f.Tick();

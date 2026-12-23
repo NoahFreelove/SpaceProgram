@@ -51,7 +51,7 @@ internal sealed class DrawingOffice : Room
     private string Awaits(Sketch s)
     {
         var wanted = Missing(s).Select(p => Campaign.Content.Parts.ProvidersOf(p.Id) is { Count: > 0 } from ? Campaign.Content.Tech[from[0]].Name : p.Name).Distinct().ToArray();
-        return wanted.Length == 1 ? $"Needs \"{wanted[0]}\"" : $"Needs {wanted.Length} new drawings";
+        return wanted.Length == 1 ? $"Needs \"{wanted[0]}\"" : $"Needs {wanted.Length} from Research";
     }
     private StageLine[] StagesOf(Sketch s)
     {
@@ -77,8 +77,10 @@ internal sealed class DrawingOffice : Room
     {
         (min, size) = WithHost(min, size);
         // What can fly today, cheapest first, so the first drawing a new administrator sees is the one to start with.
+        // Before them all the one for the job that has been taken on.
         var order = _sketches.OrderBy(s => s.Craft is null || Missing(s).Length > 0).ThenBy(s => s.Origin != "Flown last").ThenBy(s => s.Origin != "Ours")
-            .ThenBy(s => s.Craft is null ? double.MaxValue : Campaign.CostOf(s.Craft)).ToArray();
+            .ThenBy(s => s.Craft is null ? double.MaxValue : Campaign.CostOf(s.Craft)).ToArray(); FindTheJob(order);
+        if (_job is { } job) order = [job.Sketch, .. order.Where(s => s != job.Sketch)];
         var chosen = order.FirstOrDefault(s => s.Design.Id + s.Origin == _selected) ?? order.FirstOrDefault();
         Chosen = chosen?.Design.Name; DrawShelf(min, new(ListWidth, size.Y), order, chosen);
         min.X += ListWidth + Gap; size.X -= ListWidth + Gap;
@@ -87,6 +89,14 @@ internal sealed class DrawingOffice : Room
             var canvas = Kit.BeginPanel("sheet", min, size); Empty(canvas, min, size, "There are no drawings yet."); Kit.EndPanel(); return;
         }
         DrawSheet(min, size, chosen);
+    }
+
+    private (Sketch Sketch, string Title)? _job; private string _jobKey = "";
+    private void FindTheJob(Sketch[] order)
+    {
+        string key = $"{Campaign.State.Tech.Count}/{Campaign.State.Funds}/{string.Join(',', Campaign.State.Active.Keys)}"; if (key == _jobKey) return;
+        _jobKey = key; _job = null; var ready = order.Where(s => s.Craft is not null && Missing(s).Length == 0 && Campaign.CostOf(s.Craft) <= Campaign.State.Funds).ToArray();
+        foreach (var mission in Campaign.ActiveMissions) if (ready.FirstOrDefault(s => Campaign.CouldDo(mission, s.Craft!)) is { } fit) { _job = (fit, mission.Title); return; }
     }
 
     /// <summary>The drawing on the table.</summary>
@@ -113,7 +123,7 @@ internal sealed class DrawingOffice : Room
             float x = a.X + 74;
             list.Text(Fonts.Strong, new(x, a.Y + 24), Fonts.Strong.Fit(s.Design.Name, b.X - x - 10), Theme.Color(ready ? Theme.Text : Theme.Dim),
                 new(0, .5f));
-            list.Text(Fonts.Small, new(x, a.Y + 42), s.Origin, Theme.Color(Theme.Dim), new(0, .5f));
+            list.Text(Fonts.Small, new(x, a.Y + 42), Fonts.Small.Fit(s == _job?.Sketch ? $"For {_job.Value.Title}" : s.Origin, b.X - x - 10), Theme.Color(Theme.Dim), new(0, .5f));
             if (ready)
                 Marks.Amount(list, new(x, a.Y + 60), Mark.Funds, Units.Count(Campaign.CostOf(s.Craft!)),
                     Campaign.CostOf(s.Craft!) > Campaign.State.Funds ? Theme.Warning : Theme.Text, Fonts.Small);

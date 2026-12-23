@@ -114,7 +114,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     private float DrawTotals(Canvas canvas, float x, float y, float width)
     {
         var stats = bench.Editor.Stats; var next = bench.Foreseen; var figures = Figures;
-        canvas.Label(new(x, y + 2), "Delta-v", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(x + width - 150, y - 2));
+        canvas.Label(new(x, y + 2), "Δv", Theme.Color(Theme.Dim)); ImGui.SetCursorScreenPos(new(x + width - 150, y - 2));
         _vacuum = Kit.Segmented("air", Airs, _vacuum ? 0 : 1, 150, 24) == 0;
         string total = figures is null ? "0" : figures.DeltaV.ToString("N0", CultureInfo.InvariantCulture);
         float end = canvas.Text(Fonts.Big, new(x, y + 39), total, Theme.Color(Theme.Text), new(0, .5f));

@@ -21,7 +21,7 @@ public sealed partial class SceneRenderer
     private struct IndirectCommand { internal uint Count, Instances, FirstIndex; internal int BaseVertex; internal uint BaseInstance; }
 
     private readonly Dictionary<string, PlanetSurface> _surfaces = new(StringComparer.Ordinal);
-    private readonly List<TileOrder> _orders = [];
+    private readonly List<TileOrder> _orders = []; private readonly TileWishes _wishes = new(); private Func<PlanetSurface, bool>? _inPicture;
     private readonly List<(PlanetSurface Surface, SurfaceTile Tile)> _idle = [];
     private readonly List<TileDraw> _tileDraws = [];
     private readonly List<double> _tileReach = [];
@@ -46,7 +46,7 @@ public sealed partial class SceneRenderer
     }
     private void ResetTerrain()
     {
-        _pool?.Dispose(); _surfaces.Clear(); _awaited.Clear(); _orders.Clear(); _factory.Publish(_orders); var s = Settings; Volatile.Write(ref _tileSide, s.TileMaps); _pool = new(_gl, _tileIndices, s.TileSlots, s.TileMaps); _patterns.SetAnisotropy(GrainReads(_quality));
+        _pool?.Dispose(); _surfaces.Clear(); _awaited.Clear(); _orders.Clear(); _wishes.Clear(); _factory.Publish(_orders); var s = Settings; Volatile.Write(ref _tileSide, s.TileMaps); _pool = new(_gl, _tileIndices, s.TileSlots, s.TileMaps); _patterns.SetAnisotropy(GrainReads(_quality));
     }
 
     private static SurfaceShape ShapeOf(in PlanetInstance planet)
@@ -77,6 +77,7 @@ public sealed partial class SceneRenderer
     {
         for (int i = 0; (started is null || i < MostUploads && Stopwatch.GetElapsedTime(started.Value).TotalMilliseconds < UploadMilliseconds) && _factory.TryCollect(out var order, out var built); i++)
         {
+            _wishes.Done(order);
             // Tiles ordered before a change of quality or of world have nowhere to go.
             if (built.Side == _pool.Side && (_surfaces.ContainsValue(order.Surface) || IsAwaited(order.Surface)) && order.Surface.Accept(built, _rent, _giveBack) is { } tile) { _pool.Upload(tile.Slot, built); _tilesBuilt++; }
             _factory.Return(built);
@@ -92,9 +93,10 @@ public sealed partial class SceneRenderer
             surface.Reshape(body.Shape); surface.Melt = MeltOf(body); FrustumPlanes(planet.Orientation, planes);
             surface.Update(planet.Orientation.Conjugate().Rotate(_view.Camera.WorldPosition - planet.Position), planes, 1 / _frame.Quality.W, Settings.CellPixels * _crowding, step, _terrainFrame, _orders);
         }
-        SelectAwaited(planes, step); _factory.Publish(_orders);
+        SelectAwaited(planes, step); _factory.Publish(_wishes.With(_orders, _inPicture ??= InPicture));
     }
-    private void Forget(PlanetSurface surface) { foreach (var tile in surface.Tiles) _pool.Release(tile.Slot); }
+    private bool InPicture(PlanetSurface surface) { foreach (var body in _order) if (ReferenceEquals(_surfaces[body.Instance.Name], surface)) return true; return IsAwaited(surface); }
+    private void Forget(PlanetSurface surface) { _wishes.Forget(surface); foreach (var tile in surface.Tiles) _pool.Release(tile.Slot); }
 
     /// <summary>A free slot, taken from the tiles unused for longest when there is none.</summary>
     private int RentSlot()

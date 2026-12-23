@@ -42,7 +42,7 @@ internal sealed class SavesOverlay(SaveStore store, FlightScreen? saving = null)
     }
     private void Store(OverlayStack stack, SaveEntry? over)
     {
-        try { store.Write(saving!.Session, over?.Title ?? _name, over is null ? null : System.IO.Path.GetFileNameWithoutExtension(over.Path)); stack.Pop(); saving.Hud.Notify("Game saved", Theme.Good); }
+        try { store.Write(saving!.Session, over?.Title ?? _name, over is null ? null : System.IO.Path.GetFileNameWithoutExtension(over.Path)); stack.Pop(); saving.Saved(); saving.Hud.Notify("Game saved", Theme.Good); }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { _problem = $"Could not save, because {SafeFile.Say(ex)}."; }
     }
 }

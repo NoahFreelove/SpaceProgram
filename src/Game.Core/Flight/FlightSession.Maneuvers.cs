@@ -43,6 +43,9 @@ public sealed partial class FlightSession
     public bool StageSpent => !EnginesOff && Stages.Count > 1 && Stages[0] is { DeltaV: <= 0, Engines.Count: > 0 }
         && (Stages.Skip(1).Any(s => s.DeltaV > 0) || Stages[1].Command == StageCommand.Release);
 
+    /// <summary>Nothing is lit that could push, and something further up the stack could.</summary>
+    public bool EnginesCold => Telemetry.MaxThrustNewtons <= 0 && Stages is [{ Engines.Count: 0 }, ..] && Stages.Skip(1).Any(s => s.DeltaV > 0);
+
     /// <summary>Guidance for the next node, or null without one.</summary>
     public ManeuverReadout? Maneuver
     {
@@ -101,6 +104,17 @@ public sealed partial class FlightSession
 
     /// <summary>Tick that automatic warp is heading for, or null.</summary>
     public long? WarpTarget { get; private set; }
+
+    /// <summary>Seconds left when <see cref="WarpToBurn"/> stops: a heavy craft takes most of them to turn round.</summary>
+    public const double BeforeBurn = 45;
+    /// <summary>Whether the next burn is far enough off to be worth hurrying towards.</summary>
+    public bool CanWarpToBurn => Maneuver is { } m && m.TimeToIgnition > BeforeBurn + 5;
+    /// <summary>Points the craft along the next burn and warps to shortly before its engine has to light.</summary>
+    public bool WarpToBurn()
+    {
+        if (!CanWarpToBurn || !WarpTo(Clock.CurrentSeconds + Maneuver!.TimeToIgnition - BeforeBurn)) return false;
+        Controls.Sas = SasMode.Maneuver; return true;
+    }
 
     /// <summary>Warps to a moment and stops there. Any warp command from the pilot cancels it.</summary>
     public bool WarpTo(double timeSeconds)

@@ -131,8 +131,12 @@ internal sealed class CentreScene : IDisposable
         return sun < -.12 ? "night"
             : sun < .1 ? rising ? "dawn" : "dusk" : sun > .93 ? "midday" : rising ? "morning" : sun > .35 ? "afternoon" : "evening";
     }
-    /// <summary>Next time after <paramref name="now"/> at which the sun has just cleared the horizon.</summary>
-    internal double NextMorning(double now, double daySeconds) => NextSun(now, daySeconds, .12, rising: true);
+    /// <summary>Next time after <paramref name="now"/> at which the sun has just cleared the horizon. When the calendar is about to turn its page, after that: a night slept through is another day.</summary>
+    internal double NextMorning(double now, double daySeconds)
+    {
+        double sunrise = NextSun(now, daySeconds, .12, rising: true), page = Math.Ceiling(sunrise / daySeconds) * daySeconds;
+        return Math.Floor(now / daySeconds) == Math.Floor(sunrise / daySeconds) && page - sunrise < daySeconds / 8 ? page + 1 : sunrise;
+    }
     /// <summary>Next time at which the sun passes a height, given as its sine, on the way up or down.</summary>
     internal double NextSun(double now, double daySeconds, double height, bool rising)
     {

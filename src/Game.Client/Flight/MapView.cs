@@ -66,7 +66,7 @@ internal sealed partial class MapView(GameServices services)
         if (!_framed)
         {
             // First look: the whole current orbit in view.
-            _framed = true; double apex = session.Telemetry.Orbit is { } o && double.IsFinite(o.ApoapsisAltitude) ? o.Elements.ApoapsisRadius : session.Vessel.Parent.Radius; _goal = Camera.Distance = Math.Clamp(apex * 2.9, session.Vessel.Parent.Radius * 3.4, 1e13);
+            _framed = true; FaceTheCraft(session, target, time); double apex = session.Telemetry.Orbit is { } o && double.IsFinite(o.ApoapsisAltitude) ? o.Elements.ApoapsisRadius : session.Vessel.Parent.Radius; _goal = Camera.Distance = Math.Clamp(apex * 2.9, session.Vessel.Parent.Radius * 3.4, 1e13);
         }
         if (_followed is not null && _followed != name && Locate(session, _followed, time) is { } before) _drift += before - target;
         _followed = name; double ease = 1 - Math.Exp(-frameSeconds * 9); _drift *= 1 - ease; if (_drift.Length < 1) _drift = Vec3d.Zero;
@@ -76,6 +76,13 @@ internal sealed partial class MapView(GameServices services)
         // Beside the panel on the left while that is open, so that what is being planned stays in the open.
         _beside += ((_tripOpen ? (TripWidth + 14) / 2 : 0) - _beside) * ease; double height = Math.Tan(Camera.State.VerticalFovRadians / 2) * Camera.Distance, unit = 2 * height / Math.Max(1, ImGui.GetIO().DisplaySize.Y);
         var turn = Camera.State.WorldOrientation; Camera.Focus = target + _drift; Camera.Focus -= turn.Rotate(Vec3d.UnitY) * (height * .14) + turn.Rotate(Vec3d.UnitX) * (_beside * unit);
+    }
+    /// <summary>Turns the first look to the side the craft is on, and from there as far towards the day as it still can be seen.</summary>
+    private void FaceTheCraft(FlightSession session, Vec3d center, double time)
+    {
+        static double Bearing(Vec3d d) => Math.Atan2(d.X, d.Z); static double Turned(double a) => Math.IEEERemainder(a, Math.Tau);
+        double craft = Bearing(session.Vessel.AbsolutePosition(time) - center), day = session.System.Suns.FirstOrDefault() is { } sun && sun != session.Vessel.Parent ? Turned(Bearing(sun.AbsolutePosition(time) - center) - craft) : 0;
+        Camera.Up = Camera.Axis = Vec3d.UnitY; Camera.Yaw += Turned(craft + Math.Clamp(day, -.9, .9) - Bearing(Camera.Orientation.Rotate(Vec3d.UnitZ)));
     }
     private double _beside;
     /// <summary>Skips the glide; used by scripted captures.</summary>

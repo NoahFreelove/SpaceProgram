@@ -20,15 +20,7 @@ public sealed record Calendar(double DaySeconds, double DaysPerYear)
         return (days / (long)DaysPerYear, days % (long)DaysPerYear, rest / 3600, rest / 60 % 60, rest % 60);
     }
 
-    /// <summary>Fixed-width mission clock, e.g. <c>T+ 0y 012d 03:45:10</c>.</summary>
-    public string Elapsed(double seconds)
-    {
-        var t = Split(seconds);
-        return string.Create(CultureInfo.InvariantCulture,
-            $"T{(seconds < 0 ? '−' : '+')} {t.Years}y {t.Days:000}d {t.Hours:00}:{t.Minutes:00}:{t.Seconds:00}");
-    }
-
-    /// <summary>The same without the years and days that have not gone by yet, e.g. <c>T+ 00:03:45</c>.</summary>
+    /// <summary>Mission clock without the years and days that have not gone by yet, e.g. <c>T+ 00:03:45</c> or <c>T+ 2d 03:45:10</c>.</summary>
     public string Running(double seconds)
     {
         var t = Split(seconds); string days = t.Years > 0 ? $"{t.Years}y {t.Days:000}d " : t.Days > 0 ? $"{t.Days}d " : "";

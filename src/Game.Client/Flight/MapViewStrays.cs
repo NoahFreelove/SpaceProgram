@@ -80,7 +80,7 @@ internal sealed partial class MapView
         if (node is not null)
         {
             double until = session.Clock.ToSeconds(new(node.Tick)) - now; string size = Format.DeltaV(node.Burn?.Remaining.Length ?? node.DeltaVPnr.Length);
-            (heading, text) = until > 0 ? ("The burn is set", $"{size}, in {calendar.Duration(until)}. Point at the burn mark and open the throttle when the clock says so.") : ("Burn now", $"{size} to go.");
+            (heading, text) = until > 0 ? ("The burn is set", $"{size}, in {calendar.Duration(until)}. Open the throttle when the clock runs out.") : ("Burn now", $"{size} to go.");
         }
         else if (career.Beside is { } near && near.Stray.Id == stray.Id)
             (heading, text) = ("Here it is", $"{Format.Distance(near.Distance)} away" + (pass is { } p && p.At > now ? $", and closest in {calendar.Duration(p.At - now)}" : ", and going") + $". Whatever you came to measure, measure it now ({services.Keys.NameOf(GameAction.Programme)}).");
@@ -94,8 +94,7 @@ internal sealed partial class MapView
         ImGui.SetCursorScreenPos(new(x + 108, y)); var wide = new Vector2(w - 108, 32);
         if (node is not null)
         {
-            double until = session.Maneuver?.TimeToIgnition ?? 0;
-            if (Kit.Button("Warp to the burn", wide, ButtonKind.Primary, until > 40, "Stops half a minute before the engine has to light")) { session.Controls.Sas = SasMode.Maneuver; session.WarpTo(now + until - 30); }
+            if (Kit.Button("Warp to the burn", wide, ButtonKind.Primary, session.CanWarpToBurn, FlightHud.BurnTip)) session.WarpToBurn();
         }
         else if (pass is not null && career.Beside is null && pass.Distance >= stray.Family.Pass * .8)
         { if (Kit.Button("Steer again", wide, ButtonKind.Primary, session.Telemetry.ThrustNewtons <= 0, "Puts another burn into your flight plan") && career.Visit(session, stray.Id) is { } trouble) hud.Notify(trouble, Theme.Warning); }

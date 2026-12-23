@@ -18,10 +18,10 @@ internal sealed class ObjectiveParser(CampaignRules rules, Func<string, string?>
         string type = f.Need("type"); string? label = f.Text("text");
         Objective? result = type switch
         {
-            "altitude" => new MeasureObjective(Measure.All[f.OneOf("above", "datum", "terrain") == "terrain" ? "terrainAltitude" : "altitude"], NeedRange(f), f.Text("body"), false),
+            "altitude" => new MeasureObjective(Measure.All[f.OneOf("above", "datum", "terrain") == "terrain" ? "terrainAltitude" : "altitude"], NeedRange(f), f.Text("body"), false, rules.HomeBody),
             "speed" => new MeasureObjective(Measure.All[(f.OneOf("frame", "surface", "orbit", "vertical", "horizontal") ?? "surface") switch
-                { "orbit" => "orbitalSpeed", "vertical" => "verticalSpeed", "horizontal" => "horizontalSpeed", _ => "surfaceSpeed" }], NeedRange(f), f.Text("body"), false),
-            "mach" => new MeasureObjective(Measure.All["mach"], NeedRange(f), f.Text("body"), false),
+                { "orbit" => "orbitalSpeed", "vertical" => "verticalSpeed", "horizontal" => "horizontalSpeed", _ => "surfaceSpeed" }], NeedRange(f), f.Text("body"), false, rules.HomeBody),
+            "mach" => new MeasureObjective(Measure.All["mach"], NeedRange(f), f.Text("body"), false, rules.HomeBody),
             "measure" => MeasureOf(f),
             "orbit" => new OrbitObjective(f.Text("body"), f.Range("Periapsis"), f.Range("Apoapsis"), f.Range("Inclination"), f.Range("Eccentricity"), f.Range("Period")),
             "reach" => new ReachBodyObjective(f.Need("body"), Positive(f, "within")),
@@ -58,11 +58,11 @@ internal sealed class ObjectiveParser(CampaignRules rules, Func<string, string?>
     private static double? Positive(Fields f, string name)
     { var v = f.Number(name); if (v <= 0) f.Error($"\"{name}\" must be above zero."); return v; }
 
-    private static MeasureObjective MeasureOf(Fields f)
+    private MeasureObjective MeasureOf(Fields f)
     {
         string name = f.Need("field");
         if (!Measure.All.TryGetValue(name, out var measure)) { if (name != "") f.Error($"unknown field \"{name}\"{Fields.Guess(name, Measure.All.Keys)}."); measure = Measure.All["altitude"]; }
-        return new(measure, NeedRange(f), f.Text("body"), f.Flag("limit"));
+        return new(measure, NeedRange(f), f.Text("body"), f.Flag("limit"), rules.HomeBody);
     }
 
     private Objective[] Children(Fields f)

@@ -190,7 +190,7 @@ internal sealed partial class SpaceCentreScreen
         };
     }
     private static string Noun(Place place, int n) =>
-        place switch { Place.Missions => $"{n} new", Place.Research => n == 1 ? "1 drawing" : $"{n} drawings",
+        place switch { Place.Missions => $"{n} new", Place.Research => $"{n} in reach",
         Place.Crew => $"{n} to meet", Place.Observatory => "News", _ => "To look at" };
 
     // ---- outdoors -------------------------------------------------------

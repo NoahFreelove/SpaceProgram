@@ -372,7 +372,8 @@ public class FlightRulesTests
     {
         var s = new FlightSession(TestWorld.Content, TestWorld.World, new PartCatalog(TestWorld.Content).Build(PartCatalog.StockCrafts(TestWorld.Content).First(d => d.Id == id)), start);
         void Fly(int count) { for (int i = 0; i < count; i++) s.Tick(); string save = s.Save(); Assert.Equal(save, FlightSession.Load(TestWorld.Content, save).Save()); }
-        for (int i = 0; i < 8; i++) { s.Stage(); Fly(ticks); }
+        // On the pad the next press waits for the throttle. This little of it lifts nothing.
+        s.Controls.Throttle = .01; for (int i = 0; i < 8; i++) { s.Stage(); Fly(ticks); }
         Assert.True(s.Crafts.Count(c => c.IsDebris) > 1, "This is about more than one stage."); for (int i = 0; i < 40; i++) Fly(50);
     }
 }
