@@ -18,8 +18,9 @@ An author writes one orbit, so the pair cannot be written wrongly.
 
 - Everything else below a barycentre is an ordinary child that feels M: a planet with two suns.
 - Either of the pair may be a barycentre again: two close suns, and a third far away.
-- The spheres of influence of a pair touch at their nearest approach and share it as `mass^0.4`. The empty point is then always inside the
-  heavier one's sphere, so no craft can fall into a hole that is not there.
+- The heavier one's sphere of influence reaches past the point between them and stops short of the other, whose own is smaller by `mass^0.4`.
+  The empty point is always covered, so no craft can fall into a hole that is not there. That holds up to an eccentricity of 0.8 for very
+  unequal suns and 0.2 for equal ones; the loader refuses more.
 - Between planets nothing changes: a double planet is the same thing with smaller numbers.
 
 ## Distances
@@ -36,7 +37,7 @@ metres. And the other sun is a bright star that throws a faint light at night, w
 the flight would take twenty minutes and the craft would begin to tremble. True light years are out of reach in both ways.
 
 So the frame stays what it is: positions are composed in doubles from the root and pass the one conversion. The loader warns
-beyond 4e12 m. The cube at five metres from Phase 1 is repeated at the farthest sun.
+beyond 8.8e12 m, where doubles are a millimetre apart. The cube at five metres from Phase 1 is repeated at the farthest sun.
 
 There is no galactic root with stars as its children. It would have to pull at nothing, and a tree whose root pulls at nothing has no
 orbits. Suns that belong together are bound to each other, as real ones are. Everything farther away is sky.

@@ -110,8 +110,13 @@ public sealed class FlightCraft(string vesselName, CraftLoadout loadout, bool is
     internal Vec3d Topple;
     /// <summary>Unit direction to the star in inertial axes and the light reaching the craft, 1 = full sun at the home world.</summary>
     internal Vec3d SunDirection = Vec3d.UnitX; internal double Sunlight;
+    /// <summary>The same for every further sun that can be seen, where there are several.</summary>
+    internal SunSeen[] MoreSuns = [];
     internal IReadOnlyList<PlannedManeuver> StoredPlan = [];
 }
+
+/// <summary>A sun as a craft sees it: unit direction in inertial axes, and its light, 1 being what solar panels are rated for.</summary>
+public readonly record struct SunSeen(Vec3d Direction, double Light);
 
 /// <summary>The target as seen from the craft; everything needed to steer an approach.</summary>
 /// <param name="RelativePosition">Target minus craft, inertial axes, metres.</param>

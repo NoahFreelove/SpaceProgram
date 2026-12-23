@@ -77,7 +77,7 @@ public sealed partial class FlightSession
             StabilityMargin = loadout.Aero.StabilityMargin(vessel.CenterOfMass.Y), Stress = vessel.Mode == VesselMode.Physics ? _stress : 0, SpinLoad = vessel.Mode == VesselMode.Physics ? _spinLoad : 0,
             HottestTemperatureK = loadout.Status[hot].TemperatureK, HeatLoad = heat, HottestPart = loadout.Parts[hot].Definition.Name,
             AblatorKg = loadout.AblatorKg, AblatorCapacityKg = loadout.AblatorCapacityKg, ChargeJoules = loadout.ChargeJoules, ChargeCapacityJoules = loadout.ChargeCapacityJoules,
-            PowerWatts = _watts, Sunlight = Active.Sunlight, LightsOn = Controls.Lights && loadout.LightWatts > 0 && loadout.ChargeJoules > 0, Connected = _connected,
+            PowerWatts = _watts, Sunlight = Active.Sunlight + Active.MoreSuns.Sum(m => m.Light), LightsOn = Controls.Lights && loadout.LightWatts > 0 && loadout.ChargeJoules > 0, Connected = _connected,
             MonopropellantKg = loadout.MonopropellantKg, MonopropellantCapacityKg = loadout.MonopropellantCapacityKg,
             Chutes = vessel.Mode == VesselMode.Landed ? ChuteSafety.None : ChutesNow(loadout, q, pressure), Target = Aim(state, attitude.Orientation), Docking = Dockings(),
         };

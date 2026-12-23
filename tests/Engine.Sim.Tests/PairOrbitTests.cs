@@ -131,4 +131,18 @@ public sealed class PairOrbitTests
         string World(double a) => $$""", { "name": "World", "mu": 3e12, "radius": 6e5, "orbit": {{Orbit(a)}} }"""; Refused(Pair(Orbit(4e9), World(4.5e9)), "pair-overlap", "comes within"); Refused(Pair(Orbit(4e9), World(9.2e9)), "pair-unstable", "thrown out");
         Assert.Throws<System.IO.InvalidDataException>(() => StarSystem.LoadFromJson(Pair(Orbit(4e9, .6))));
     }
+
+    /// <summary>The test Phase 1 began with, at the farthest sun one can fly to: a cube and a camera five metres from it, both composed from the root.</summary>
+    [Fact]
+    public void ACubeFiveMetresAwayStandsStillAtTheFarthestSun()
+    {
+        var system = StarSystem.LoadFromJson(Far); var near = system["Near"]; Assert.True(near.AbsolutePosition(0).Length > 1e12); double worst = 0;
+        for (int i = 0; i < 20000; i++)
+        {
+            double t = i * .02, turn = i * 6e-4; Vec3d craft = near.AbsolutePosition(t) + new Vec3d(5.4e5 * Math.Cos(turn), 1e4, 5.4e5 * Math.Sin(turn)), eye = new(5 * Math.Sin(i * .003), 1.2, 5 * Math.Cos(i * .003));
+            Vec3d camera = craft + eye; var seen = CameraRelative.ToRenderPosition(craft + new Vec3d(.5, -.5, .5), camera); var truth = new Vec3d(.5, -.5, .5) - eye;
+            worst = Math.Max(worst, (new Vec3d(seen.X, seen.Y, seen.Z) - truth).Length);
+        }
+        double pixel = 5 * 2 * Math.Tan(Math.PI / 6) / 1080; Assert.True(worst < pixel * .05, $"off by {worst * 1000} mm, a pixel is {pixel * 1000} mm");
+    }
 }

@@ -16,7 +16,10 @@ internal static class StarSystemValidator
     /// means "not computable — its own rule already fired", and every rule
     /// consuming it is suppressed (cascade suppression, design record §5).
     private readonly record struct ParentContext(
-        double? Mu, double? Radius, double? SoiRadius, double? AtmosphereTop);
+        double? Mu, double? Radius, double? SoiRadius, double? AtmosphereTop, double FromRoot = 0);
+
+    /// <summary>Metres from the root up to which two neighbouring positions are at most a millimetre apart (2^43; PRECISION.md §87).</summary>
+    internal const double FarthestSteady = 8796093022208;
 
     /// A body's summary for its parent's sibling-overlap check: null when
     /// not computable (own SOI unknown, or orbit not closed/domain-valid).
@@ -168,6 +171,11 @@ internal static class StarSystemValidator
                         $"top {atmTop} m); bodies on rails ignore drag, but this is rarely intended"));
             }
         }
+
+        double fromRoot = ctx.FromRoot + (apoapsis ?? 0);
+        if (fromRoot > FarthestSteady && ctx.FromRoot <= FarthestSteady)
+            issues.Add(new(ValidationSeverity.Warning, path, "far-from-root",
+                $"it goes out to {fromRoot} m from the root of the system; beyond {FarthestSteady} m a craft seen up close would tremble"));
 
         // Own SOI, used both for the physics-altitude SOI clause below and
         // for the context handed down to this body's own children.
@@ -477,7 +485,7 @@ internal static class StarSystemValidator
         }
 
         var childCtx = new ParentContext(
-            muValid ? dto.Mu : null, radiusValid ? dto.Radius : null, ownSoi, atmosphereTop);
+            muValid ? dto.Mu : null, radiusValid ? dto.Radius : null, ownSoi, atmosphereTop, fromRoot);
 
         // sibling-soi-overlap: pairwise over this body's children, in document
         // order, among those with a computable summary. Deliberately radial-only

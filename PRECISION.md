@@ -3724,3 +3724,43 @@ else moved in steps of 20 ms whatever the screen could show. All drawing now tak
 - The lead is zero while paused, above 4x warp, during an n-body window (whose places between ticks need an integration
   each), on the map and while an event is watched. The picture is then that of the tick, for everything in it.
 - Presentation only: nothing here is read by the simulation, and captures (alpha 1) are unchanged.
+
+## §86 — Two suns that go round each other (2026-12-23)
+
+A body may be a **barycentre**: a point that has no mass of its own and holds the relative orbit of its first two children (`PairOrbit`).
+With m1, m2 the two gravitational parameters and M their sum, member k follows the relative ellipse scaled by `other / M`, the first one
+half a turn ahead in its argument of periapsis.
+
+- **The elements' mu.** Mean motion is `sqrt(mu / a^3)`. For both to keep the period of the pair, `mu_k = other^3 / M^2`. That is the
+  mass which, standing in the point, would hold this ellipse; it is not the mu of the parent (M), and `CelestialBody` lets a member of a
+  pair, and only that, differ. State vectors, periods and speeds then come out of the ordinary conversions. The mu is derived again on
+  every load from the one stored orbit, so nothing can drift apart. All other children of a barycentre feel M.
+- **Checked** against a separate Forest-Ruth n-body run in the tests (`Newton`, 6,000 steps for 0.77 turns): after nine turns at 4e9 m
+  separation both suns are within 40 m of their rails, for mass ratios from 1 : 1 to 20 : 1 and e up to 0.6. The centre of mass moves less than 1e-5 m.
+- **Spheres.** With s = m_light / M, q and Q the least and greatest separation, the heavier one's sphere is `(q + Q s) / 2`: half way
+  between where the point can be at most (`Q s`) and where the other can be at least (`q`). The lighter one gets that times
+  `(m_light / m_heavy)^0.4`. So the point always lies inside the heavier sphere and neither holds the other sun. The two overlap a
+  little; the scan takes the first child that contains the craft and leaves only when outside, so nothing flickers. This
+  needs `e <= (0.8 - s) / (1 + s)`, which leaves a tenth of the separation on both sides; more is refused (`pair-invalid`).
+- **What an empty point leaves out.** A pair pulls a third body as if it were one mass, up to (separation / distance)^2. A world at six separations
+  strays up to 7 % from its circle in the n-body run over fifty turns and does not wander off. Rails do not show that. Closer than the empirical limit
+  of Holman and Wiegert (1999, eq. 3), about 2.4 separations on a circle, a real planet would be thrown out: the loader warns (`pair-unstable`).
+- Events that change masses or open n-body windows refuse a system that has a pair (`pair-in-system`).
+
+## §87 — How far apart suns may be (2026-12-23)
+
+Positions are composed from the root in doubles and pass the one conversion (§1, invariant 2). What counts is the spacing of doubles there.
+
+| distance from the root | spacing | on a craft 5 m away, 1080 lines at 60 degrees |
+| --- | --- | --- |
+| 1.3e11 m, the size of `sol` | 0.015 mm | 0.003 pixels |
+| 1.2e12 m, a second sun | 0.24 mm | 0.03 pixels |
+| 8.8e12 m = 2^43 | 1 mm at the step above it | 0.2 pixels |
+| 1e14 m | 16 mm | 3 pixels: shakes |
+
+- Flight, contact, power and docking are computed relative to the parent and do not see this at all; only pictures do.
+- The cube of Phase 1 is repeated at the farthest sun of a pair at 1.2e12 m (`ACubeFiveMetresAwayStandsStillAtTheFarthestSun`): camera and cube each composed
+  from the root, against the same offset taken directly. Largest error over 20,000 steps of a flight: 0.13 mm, a fortieth of a pixel.
+  Composing relative to the nearest common parent would remove even that, and would change every caller of the conversion. It is not needed below 2^43 m,
+  so the loader warns there (`far-from-root`) rather than the engine getting a second path.
+- 1.2e12 m is about 1.2e8 s of flight at 10 km/s: two minutes at 1e6x. True light years (1e16 m, spacing 2 m) stay light on the sky.
