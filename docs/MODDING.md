@@ -759,7 +759,7 @@ How a body looks. The `id` is the body's name in lower case. Colours are linear 
 | `lowColor`, `midColor`, `highColor`, `cliffColor` | Ground by height and steepness |
 | `poleColor`, `poleLatitude` | Ice beyond this latitude |
 | `ocean` | `shallowColor`, `deepColor`, `levelMeters`, `roughness` |
-| `atmosphere` | `rayleigh` (scattering per metre for R, G, B), `mie`, `mieColor`, `mieAnisotropy`, `absorption`, `heightMeters`, `scaleHeightMeters`, `mieScaleHeightMeters` |
+| `atmosphere` | `rayleigh` (scattering per metre for R, G, B), `mie`, `mieColor`, `mieAnisotropy`, `absorption`, `heightMeters`, `scaleHeightMeters`, `mieScaleHeightMeters`; `evenness` (0 to 1: share of the light in haze that goes to every side, for a dusty sky that is bright all round), `aureole` (a blue glow around the sun), `groundHaze`, `sunsetDepth` |
 | `clouds` | `coverage`, `altitudeMeters`, `color`, `windSpeed` |
 | `rings` | `innerRadius`, `outerRadius` in radii of the body, `color`, `opacity` |
 | `glow`, `cityLights` | Light of its own |

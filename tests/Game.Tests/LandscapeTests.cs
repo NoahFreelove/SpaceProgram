@@ -239,6 +239,15 @@ public sealed class LandscapeTests
                     for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++)
                     {
                         long w = width * (x + 1) / columns - width * x / columns, h = height * (y + 1) / rows - height * y / rows; covered += w * h;
+    /// <summary>A dusty sky with a low sun fell from bright to nearly black within a few dozen degrees.</summary>
+    [Theory] [InlineData("Rust")] [InlineData("Murk")]
+    public void ADustySkyIsBrightAllRound(string name)
+    {
+        var air = Look(name).Atmosphere!; double g = air.MieAnisotropy; double Haze(double degrees) => air.Evenness + (1 - air.Evenness) * (1 - g * g) / Math.Pow(1 + g * g - 2 * g * Math.Cos(degrees * Math.PI / 180), 1.5);
+        Assert.InRange(Haze(30) / Haze(90), 1, 7); Assert.InRange(Haze(60) / Haze(120), 1, 3);
+        var medium = AtmosphereMedium.From(air, System[name].Radius); var through = AtmosphereTables.IntegrateTransmittance(medium, medium.GroundRadius, 1, 64); Assert.True(-Math.Log(through[1]) > .2, "there is enough dust overhead to light the sky");
+    }
+
                         // Rounding may give one part an extra row or column.
                         Assert.True((w - 1) * (h - 1) * reads <= limit, $"{width}x{height} {quality} careful={careful}: {w}x{h} at {reads} reads");
                     }

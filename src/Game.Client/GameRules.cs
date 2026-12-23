@@ -43,7 +43,7 @@ internal static class GameRules
             Range("atmosphere.heightMeters", a.HeightMeters, 100, 1e8); Range("atmosphere.scaleHeightMeters", a.ScaleHeightMeters, 10, 1e8);
             Range("atmosphere.mieScaleHeightMeters", a.MieScaleHeightMeters, 10, 1e8);
             Range("atmosphere.mieAnisotropy", a.MieAnisotropy, -.99, .99); Range("atmosphere.groundHaze", a.GroundHaze, 0, 1);
-            Range("atmosphere.sunsetDepth", a.SunsetDepth, 0, 100); Range("atmosphere.aureole", a.Aureole, 0, 1);
+            Range("atmosphere.sunsetDepth", a.SunsetDepth, 0, 100); Range("atmosphere.aureole", a.Aureole, 0, 1); Range("atmosphere.evenness", a.Evenness, 0, 1);
         }
         if (p.Clouds is { } c)
         {

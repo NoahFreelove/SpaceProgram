@@ -146,3 +146,5 @@ public enum SpriteBlend { Alpha, Additive }
 /// <param name="Direction">Unit exhaust direction, world axes.</param>
 /// <param name="Expansion">0 at sea level (tight, shock diamonds) to 1 in vacuum (wide and faint).</param>
 public readonly record struct PlumeInstance(Vec3d Position, Vec3d Direction, float NozzleRadius, float Throttle, float Expansion, Vector3 Color, int Seed);
+    /// <summary>0..1 share of the light in haze that goes to every side alike instead of mostly forward. Coarse dust and drops have both: a glow around the sun, and a sky that is bright all round.</summary>
+    public float Evenness { get; init; }

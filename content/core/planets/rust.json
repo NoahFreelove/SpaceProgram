@@ -10,13 +10,14 @@
   "relief": 1.0,
   "atmosphere": {
     "rayleigh": [6e-07, 1.1e-06, 1.9e-06],
-    "mie": 4.0e-05,
+    "mie": 1.0e-04,
     "heightMeters": 40000,
     "scaleHeightMeters": 4500,
     "mieScaleHeightMeters": 2600,
-    "mieAnisotropy": 0.6,
-    "groundHaze": 0.35,
-    "aureole": 0.15,
+    "mieAnisotropy": 0.72,
+    "evenness": 0.5,
+    "groundHaze": 0.16,
+    "aureole": 0.13,
     "mieColor": [1, 0.72, 0.44]
   },
   "sandColor": [0.17, 0.073, 0.042],

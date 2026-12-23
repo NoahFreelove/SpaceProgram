@@ -120,7 +120,7 @@ public sealed partial class SceneRenderer
             if (along <= 0 || (to - toSun * along).Length > radius + region + along * block.ToSun.W) continue;
             block.Occluder[count++] = new(CameraRelative.ToRenderDirection(to), (float)radius);
         }
-        if (Has(LandscapeFeatures.Moonlight)) (block.Moon, block.MoonLight) = Moonlight(body); block.Moon.W = look.Atmosphere?.Aureole ?? 0;
+        if (Has(LandscapeFeatures.Moonlight)) (block.Moon, block.MoonLight) = Moonlight(body); block.Moon.W = look.Atmosphere?.Aureole ?? 0; block.MoonLight.W = look.Atmosphere?.Evenness ?? 0;
         Vector3 mean = MeanColor(look, body.Altitude); block.Ground = new(mean, count);
         if (look.Clouds is { } clouds && Has(LandscapeFeatures.Clouds))
         {
