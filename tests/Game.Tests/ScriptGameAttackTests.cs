@@ -266,4 +266,28 @@ public sealed class ScriptGameAttackTests : IDisposable
         Assert.InRange(different, 20, 45);
         static string Told(FlightSession s) => string.Join("\n", s.Stages.Concat(s.StagesForBurn).Select(x => $"{x.Index} {x.Steps.Count} {x.Engines.Count} {x.Parts.Count} {x.StartMassKg:R} {x.EndMassKg:R} {x.FuelKg:R} {x.FuelCapacityKg:R} {x.ThrustNewtons:R} {x.DeltaV:R} {x.BurnSeconds:R}")) + s.Telemetry.TotalDeltaV.ToString("R");
     }
+
+    // ---- the same again
+
+    /// <summary>A flight that is saved and loaded on the way comes out the same as one that is not, down to the last letter of the save.</summary>
+    [Theory, InlineData(false), InlineData(true)]
+    public void SavingInTheMiddleChangesNothing(bool career)
+    {
+        Mod("aaa", """
+            local all = {"prograde", "up", "retrograde"} local co = coroutine.wrap(function() while true do wait(0.3) coroutine.yield() end end)
+            on("gearDeployed", function(e) wait(1) say("okafor", "Legs out.") end)
+            while true do
+              ship.throttle(math.random() < 0.3 and math.random() or 0) ship.point(math.random(-80, 80), math.random(0, 360)) co() ship.gear(not craft.gear_down) wait_for("gearRetracted", 2) ship.hold(all[math.random(3)]) wait(math.random() * 4)
+              ship.plan(flight.clock + 500, 5) wait_until(function() return flight.warp > 1 end, 3) print(craft.delta_v, craft.stage_burn_time, burn.duration, orbit.apoapsis) if math.random() < 0.2 then ship.clear_plan() ship.throttle(0) wait(1) ship.warp_to(flight.clock + 200) wait(20) end
+              if math.random() < 0.3 then ship.let_go() wait(0.5) end say("nobody", "x") for i = 1, 3000 do local t = {i} end
+            end
+            """);
+        var content = Load(); Campaign? ca = null, cb = null; FlightSession a, b; if (career) { (ca, a) = Launch(content); (cb, b) = Launch(content); } else { a = Orbit(content); b = Orbit(content); } long[] warps = [1, 10, 1, 100, 5, 1000];
+        for (int i = 0; i < 2400; i++)
+        {
+            if (i % 200 == 0) a.RequestedWarp = b.RequestedWarp = warps[i / 200 % warps.Length]; if (i % 500 == 499) foreach (var s in new[] { a, b }) foreach (var x in s.Computer.Scripts) s.Computer.GoOn(x); a.Tick(); ca?.Observe(a); b.Tick(); cb?.Observe(b);
+            if (i % 37 != 0) continue; string save = cb?.Save(b) ?? b.Save(); Assert.Equal(ca?.Save(a) ?? a.Save(), save); if (cb is null) b = FlightSession.Load(content, save); else { cb = Campaign.Load(content, save, out var again); b = again!; }
+        }
+        Assert.Equal(ScriptState.Running, Of(a, "aaa").State);
+    }
 }

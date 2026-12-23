@@ -137,7 +137,8 @@ public sealed partial class FlightComputer
 
     // ---- the controls
 
-    private Grip Hold() { var c = Session.Controls; return new(c.Throttle, c.Sas, c.Frame, c.CoursePitch, c.CourseHeading, Stick.X, Stick.Y, Stick.Z); }
+    // An angle that is not being held is not in the save of a flight either.
+    private Grip Hold() { var c = Session.Controls; bool course = c.Sas == SasMode.Course; return new(c.Throttle, c.Sas, c.Frame, course ? c.CoursePitch : 0, course ? c.CourseHeading : 0, Stick.X, Stick.Y, Stick.Z); }
     private void Look() => _grip = Pilot is null && _left is null ? null : Hold();
     /// <summary>Whether somebody has touched the controls since the last tick.</summary>
     private bool IsHandOn()
