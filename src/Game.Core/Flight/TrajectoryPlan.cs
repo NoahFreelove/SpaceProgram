@@ -61,6 +61,9 @@ public sealed class TrajectoryPlan
         return new(legs, nodeLegs);
     }
 
+    /// <summary>The first stretch, all burns done, that goes round a world the craft is not at yet. After a pass the course often comes back to the same world, and how high that is says nothing about the first time.</summary>
+    public PlannedLeg? Arrival(string world) => Legs.FirstOrDefault(l => l.Body.Name == world && l != Legs[0] && l.AfterNode == Legs[^1].AfterNode);
+
     internal static TrajectoryPredictor.Leg? LegAt(IReadOnlyList<TrajectoryPredictor.Leg> legs, long tick) =>
         legs.FirstOrDefault(l => l.StartTick.Ticks <= tick && (l.TransitionTick is not { } end || tick < end.Ticks));
 

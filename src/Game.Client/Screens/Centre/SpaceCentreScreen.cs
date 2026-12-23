@@ -143,7 +143,7 @@ internal sealed partial class SpaceCentreScreen : IScreen
         if (_opening) return;
         if (_room?.Place != place)
         {
-            _room?.Left(); _room = _rooms.TryGetValue(place, out var known) ? known : _rooms[place] = Make(place); _entered = 0; _scene.Visit(place); Focus.Opened(); if (_room.First is { } first) Focus.Want(first);
+            _room?.Left(); _room = _rooms.TryGetValue(place, out var known) ? known : _rooms[place] = Make(place); _entered = 0; (_room as CrewRoom)?.Greet(); _scene.Visit(place); Focus.Opened(); if (_room.First is { } first) Focus.Want(first);
         }
         if (mission is not null) (_room as MissionRoom)?.Select(mission);
     }

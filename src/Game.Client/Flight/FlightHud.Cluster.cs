@@ -17,19 +17,18 @@ internal sealed partial class FlightHud
     private static float Rad(float degrees) => degrees * MathF.PI / 180;
     private static Vector2 Polar(float degrees) => new(MathF.Cos(Rad(degrees)), MathF.Sin(Rad(degrees)));
 
-    /// <summary>Attitude ball with speed on its left and altitude on its right. Returns its top edge and how far
-    /// right warnings above it may reach, and the landing panel if there is one.</summary>
-    private (float Top, float Limit, (Vector2 Min, Vector2 Max)? Landing) DrawCluster(FlightSession session, FlightTelemetry t, TargetReadout? target, bool map)
+    /// <summary>Attitude ball with speed on its left and altitude on its right. Returns where the landing panel is, if there is one.</summary>
+    private (Vector2 Min, Vector2 Max)? DrawCluster(FlightSession session, FlightTelemetry t, TargetReadout? target, bool map)
     {
-        float radius = map ? 60 : 88, shell = radius + 58, bottom = _screen.Y - Margin, reach = shell - 8, limit = float.PositiveInfinity; (Vector2, Vector2)? landing = null;
+        float radius = map ? 60 : 88, shell = radius + 58, bottom = _screen.Y - Margin, reach = shell - 8; (Vector2, Vector2)? landing = null;
         Vector2 center = new(_screen.X / 2, _screen.Y - radius - 28);
         if (!map)
         {
             var right = new Vector2(center.X + reach, bottom); DrawSpeed(session, t, target, new(center.X - reach - WingWidth, bottom)); DrawAltitude(session, t, right);
             _cued = false; float over = Panels.Shown(Instrument.Altitude) > 0 ? _wingTop : bottom - 32;
-            if (DrawLanding(session, t, new(right.X, over - 8), WingWidth) is { } top) { limit = right.X - 8; landing = (new(right.X, top), new(right.X + WingWidth, over - 8)); }
+            if (DrawLanding(session, t, new(right.X, over - 8), WingWidth) is { } top) landing = (new(right.X, top), new(right.X + WingWidth, over - 8));
         }
-        float shown = Panels.Shown(Instrument.Ball); if (shown < 1) Mark(Instrument.Ball, new(center.X - 12, bottom - 24), Icon.Prograde, 1 - shown); if (shown <= 0) return (bottom - 24, limit, landing);
+        float shown = Panels.Shown(Instrument.Ball); if (shown < 1) Mark(Instrument.Ball, new(center.X - 12, bottom - 24), Icon.Prograde, 1 - shown); if (shown <= 0) return landing;
         var min = center - new Vector2(shell); var size = new Vector2(shell * 2, Math.Min(shell * 2, _screen.Y - min.Y)); Panels.At(Instrument.Ball, min, size); Kit.Faded = shown; var canvas = Kit.BeginArea("ball", min, size);
         // Quiet until the pointer comes near: then the ring of modes is all there.
         bool near = services.Settings.Instruments == HowMuch.Full || Panels.Everything || Panels.Hands || Vector2.Distance(ImGuiNET.ImGui.GetIO().MousePos, center) < shell + 6; _ring += ((near ? 1 : 0) - _ring) * (1 - MathF.Exp(-_seconds * 12));
@@ -38,7 +37,7 @@ internal sealed partial class FlightHud
         var guide = services.Settings.GuideMarks && session.Computer.Pilot is null ? session.Guide : null;
         DrawBall(canvas, session, t, target, center, radius, guide); DrawDials(canvas, t, center, radius + 13, guide);
         DrawModes(canvas, session, t, target, center, radius + 39);
-        Shut(Instrument.Ball, false); return (min.Y, limit, landing);
+        Shut(Instrument.Ball, false); return landing;
     }
     private float _ring; private bool _cued;
 
