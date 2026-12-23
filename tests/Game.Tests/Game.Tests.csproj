@@ -11,6 +11,10 @@
     <ProjectReference Include="../../src/Game.Client/Game.Client.csproj" />
     <ProjectReference Include="../../src/Game.Rendering/Game.Rendering.csproj" />
     <ProjectReference Include="../../src/Engine.Rendering/Engine.Rendering.csproj" />
+    <ProjectReference Include="../../src/Game.Scripting/Game.Scripting.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Scripts/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Engine.Sim.Tests/Newton.cs" />
