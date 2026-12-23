@@ -50,6 +50,8 @@ internal sealed partial class FlightHud(GameServices services)
     internal double Alpha { get; set; } = 1;
     /// <summary>Set while the map's burn editor is open; it shows the same numbers as the burn strip.</summary>
     internal bool Planning { get; set; }
+    /// <summary>Set while the map's trip panel is open; it names the burn, its size and its time, and has the same button.</summary>
+    internal bool BurnTold { get; set; }
     /// <summary>Room something else needs at the top centre; toasts move down by it.</summary>
     internal float TopInset { get; set; }
     /// <summary>Width the map's own panel takes on the left below the clock; staging folds up to make room for it.</summary>

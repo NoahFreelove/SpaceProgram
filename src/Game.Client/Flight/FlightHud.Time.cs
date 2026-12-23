@@ -62,7 +62,7 @@ internal sealed partial class FlightHud
     /// <param name="corner">Its lower left corner.</param>
     private void DrawBurn(FlightSession session, Vector2 corner)
     {
-        if (Planning || session.Maneuver is not { } m) return; bool full = Panels.Of(Instrument.Burn) == Extent.Full, late = m.TimeToIgnition < 0, possible = double.IsFinite(m.BurnSeconds) && !session.EnginesOff;
+        if (Planning || session.Maneuver is not { } m || BurnTold && !Soon(session, m)) return; bool full = Panels.Of(Instrument.Burn) == Extent.Full, late = m.TimeToIgnition < 0, possible = double.IsFinite(m.BurnSeconds) && !session.EnginesOff;
         // Whoever warps there is turned on the way. Whoever is there already has to be told that the craft points elsewhere.
         bool hurried = session.WarpTarget is not null, warp = !hurried && session.CanWarpToBurn, turn = !hurried && !warp && possible && session.Controls.Sas != SasMode.Maneuver && CanHold(session, SasMode.Maneuver), press = hurried || warp || turn;
         float height = Panels.Tall(Instrument.Burn, full ? press ? 98 : 64 : 38); var size = new Vector2(WingWidth, height); var min = Canvas.Snap(corner - new Vector2(0, height)); Panels.Shown(Instrument.Burn);

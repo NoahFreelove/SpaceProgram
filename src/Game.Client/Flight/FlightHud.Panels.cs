@@ -89,11 +89,12 @@ internal sealed partial class FlightHud
     /// <summary>Returns the top edge.</summary>
     private float DrawTarget(FlightSession session, TargetReadout? target, float bottom)
     {
-        if (target is null) return bottom + 10;
+        // How far it is to the middle of the world one is going round helps nobody.
+        if (target is null || target.Body == session.Vessel.Parent) return bottom + 10;
         var approach = session.Telemetry.Target;
         bool meets = approach is { ClosestApproachSeconds: > 1 } && approach.ClosestApproachDistance < 1e6;
         bool far = target.Vessel is not null && target.Distance > DockingRange && MeetWith is not null && session.TargetCraft is { IsDebris: false };
-        const float width = 252; float height = (meets ? 102 : 82) + (far ? 36 : 0);
+        const float width = 232; float height = (meets ? 102 : 82) + (far ? 36 : 0);
         var min = new Vector2(_screen.X - Margin - width, bottom - height);
         var canvas = Kit.BeginPanel("target", min, new(width, height)); float x = min.X + 14, w = width - 28, y = min.Y + 32;
         Icons.Draw(canvas, Icon.Target, new(x + 7, min.Y + 16), 7, Theme.Color(Theme.Target));

@@ -131,7 +131,7 @@ internal sealed partial class FlightScreen : IScreen
             else if (Watch.Active) Watch.Turn(_mouse, _services.PointerFree, _services.Settings);
             else Camera.Update(_mouse, _services.PointerFree, _services.Settings);
         }
-        if (Hud.Coach is { } coach) { if (!_services.IsCapture) coach.Enabled = _services.Settings.ShowHints; coach.Update(Session, MapOpen); }
+        if (Hud.Coach is { } coach) { if (!_services.IsCapture) coach.Enabled = _services.Settings.ShowHints; coach.Planning = MapOpen && (Map.TripOpen || Map.SelectedNode >= 0); coach.Update(Session, MapOpen); }
         _services.Audio.Flight(Session, Session.Paused || Overlays.Any, cameraDistance: Camera.Distance);
         Companion?.Update(frameSeconds); if (!_services.IsCapture) { WatchForTheEnd(frameSeconds); SaveNowAndThen(frameSeconds); }
     }
@@ -212,7 +212,7 @@ internal sealed partial class FlightScreen : IScreen
     {
         var size = ImGui.GetIO().DisplaySize; bool instruments = Hud.Visible; Hud.Covered = Overlays.Any;
         if (MapOpen) Map.DrawUi(Session, Hud, frameSeconds);
-        Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.World = MapOpen ? null : new MapProjection(Camera.State, size);
+        Hud.Planning = MapOpen && Map.SelectedNode == 0; Hud.BurnTold = MapOpen && Map.TripOpen; Hud.World = MapOpen ? null : new MapProjection(Camera.State, size);
         DrawPad(size);
         Hud.TopInset = _inset; Hud.Panels.Hands = _hands && _services.Pad.InUse; if (!MapOpen) Watch.DrawUi(_services, Session, size, frameSeconds); Hud.Offer = Watch.Offer(_services, Session, frameSeconds);
         Hud.Visible &= !Watch.Active; Hud.Draw(Session, MapOpen, frameSeconds); Hud.Visible = instruments; if (MapOpen) Map.DrawBurns(Overlays.Any);

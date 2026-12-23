@@ -80,7 +80,7 @@ internal sealed partial class MapView
         if (node is not null)
         {
             double until = session.Clock.ToSeconds(new(node.Tick)) - now; string size = Format.DeltaV(node.Burn?.Remaining.Length ?? node.DeltaVPnr.Length);
-            (heading, text) = until > 0 ? ("The burn is set", $"{size}, in {calendar.Duration(until)}. Point at the burn mark and open the throttle when the clock says so.") : ("Burn now", $"{size} to go.");
+            (heading, text) = until > 0 ? ("The burn is set", $"{size}, in {calendar.Duration(until)}. Open the throttle when the clock runs out.") : ("Burn now", $"{size} to go.");
         }
         else if (career.Beside is { } near && near.Stray.Id == stray.Id)
             (heading, text) = ("Here it is", $"{Format.Distance(near.Distance)} away" + (pass is { } p && p.At > now ? $", and closest in {calendar.Duration(p.At - now)}" : ", and going") + $". Whatever you came to measure, measure it now ({services.Keys.NameOf(GameAction.Programme)}).");

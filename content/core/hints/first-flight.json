@@ -23,7 +23,7 @@
   { "id": "plan", "order": 45, "when": "OrbitOnMap", "until": "BurnPlanned",
     "title": "Plan a burn", "text": "{Click} your orbit to place a burn, then {pull} its handles. The dashed line is where you would go." },
   { "id": "trip", "order": 47, "when": "OrbitOnMap", "until": "CourseSet",
-    "title": "Go somewhere", "text": "Press {PlanTrip} and pick a world. The planner finds the dates, sets each burn and says whether this craft can make it." },
+    "title": "Go somewhere", "text": "Plan a trip, up on the left, takes you to any world. It finds the dates, sets each burn and says whether this craft can make it." },
   { "id": "drop-stages", "order": 14, "when": "ReturningWithStages", "until": "CapsuleAlone",
     "title": "Travel light on the way down", "text": "Press {Stage} until only the capsule and its heat shield are left. The shield only works when it is the first thing the air meets." },
   { "id": "shield-first", "order": 16, "when": "ReentryAhead", "until": "HoldingRetrograde",

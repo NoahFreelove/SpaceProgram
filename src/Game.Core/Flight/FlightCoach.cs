@@ -55,6 +55,8 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
     public bool Measurable { get; set; }
     /// <summary>Whether the player knows how to get at an instrument that has stepped back. Only the cockpit can tell.</summary>
     public bool OpensInstruments { get; set; }
+    /// <summary>A trip or a burn is being worked out on the map right now. Whoever does that needs no word about how to begin.</summary>
+    public bool Planning { get; set; }
     /// <summary>Raised with the hint id so the caller can store it.</summary>
     public event Action<string>? Learned;
 
@@ -73,7 +75,7 @@ public sealed class FlightCoach(ContentDatabase content, ICollection<string> lea
             else if (Holds(hint.When, flight, mapOpen)) _seen.Add(hint.Id);
         }
         _staged = _measured = false; bool teach = Enabled && flight.Active.Condition != HullCondition.Destroyed;
-        Current = teach ? _hints.FirstOrDefault(h => !learned.Contains(h.Id) && Holds(h.When, flight, mapOpen)) : null;
+        Current = teach ? _hints.FirstOrDefault(h => !learned.Contains(h.Id) && Holds(h.When, flight, mapOpen) && !(Planning && h.When == CoachCue.OrbitOnMap)) : null;
         // The air is deeper over some worlds than over others.
         if (Current is { } now && now.Text.Contains(TurnHeight, StringComparison.Ordinal)) Current = now with { Text = now.Text.Replace(TurnHeight, $"{Math.Max(1, (flight.Vessel.Parent.Atmosphere?.TopAltitude ?? 0) / 7000):0} km", StringComparison.Ordinal) };
     }
