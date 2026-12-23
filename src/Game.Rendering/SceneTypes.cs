@@ -20,6 +20,8 @@ public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, d
     public IReadOnlyList<SunView> Suns { get; init; } = [];
     /// <summary>What there is to see beyond the worlds; null for the sky the game was made with.</summary>
     public NightSky? Sky { get; init; }
+    /// <summary>A sky not seen before may take a few frames to appear, for views that are leafed through. Until then the one before stays.</summary>
+    public bool SkyMayWait { get; init; }
     /// <summary>How far the eye has been pulled out from the system, in light years. The worlds are then left behind, and the camera's position only
     /// says from which side it looks.</summary>
     public Vec3d Pulled { get; init; }
@@ -120,6 +122,8 @@ public sealed record StarAppearance(float Temperature = 5800, float Spots = .4f,
 {
     /// <summary>Colour of its light, white for the Sun, luminance 1.</summary>
     public Vector3 Light => StarCatalog.LightOf(Temperature);
+    /// <summary>0 for stars like the Sun and hotter ones, 1 for red ones.</summary>
+    public float Ruddy => Math.Clamp((5700 - Temperature) / 1700, 0, 1);
 }
 
 /// <summary>How a stone broke or wore: angular blocks, rounded cobbles, flat slabs, upright splinters, rough lumps of lava.</summary>

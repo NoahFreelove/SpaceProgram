@@ -52,6 +52,24 @@ public class TerrainShapeTests
         }
     }
 
+    /// <summary>Seen from orbit, sand that ends at one latitude all round is a mistake and not a desert.</summary>
+    [Fact]
+    public void Ragged_dunes_do_not_end_along_a_latitude()
+    {
+        double Spread(string dunes)
+        {
+            var terrain = StarSystem.LoadFromJson(Everything.Replace("\"regionMeters\": 200000, \"coverage\": 0.5 }", dunes))["Kitchen"].Terrain!.Value; var ends = new List<double>();
+            for (int lon = 0; lon < 360; lon += 3)
+                for (double lat = 60; lat > 5; lat -= .5)
+                {
+                    double a = lat * Math.PI / 180, b = lon * Math.PI / 180; if (terrain.TraitsAt(new(Math.Cos(a) * Math.Cos(b), Math.Sin(a), Math.Cos(a) * Math.Sin(b))).Dunes < .5) continue;
+                    ends.Add(lat); break;
+                }
+            Assert.True(ends.Count > 20); double mean = ends.Average(); return Math.Sqrt(ends.Average(e => (e - mean) * (e - mean)));
+        }
+        double strips = Spread("\"regionMeters\": 200000, \"coverage\": 0.5 }"), ragged = Spread("\"regionMeters\": 200000, \"coverage\": 0.5, \"ragged\": 1 }"); Assert.True(ragged > strips * 1.5, $"{strips:F1} and {ragged:F1} degrees");
+    }
+
     [Fact]
     public void Heights_match_recorded_bits()
     {

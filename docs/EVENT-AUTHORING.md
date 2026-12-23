@@ -63,7 +63,8 @@ failed/skipped prerequisite records `Skipped`, not an endless retry.
 | --- | --- | --- |
 | `spawnImpactor` | `target`, `massKg`, `radiusMeters`, `approachSpeed`, `impactLatitude`, `impactLongitude` | `name`: event ID + `-impactor`; `startAltitude`: target radius; `dragArea`: 0; `entryAngleDegrees` (5 to 85) with `headingDegrees` |
 | `spawnIntruder` | `name`, `parent`, `mu`, `mode` (`soi`/`nbody`), `position` and `velocity` or an `encounter`; `radiusMeters` unless `blackHole:true` | `blackHole`: false; `bodies` required for nbody; `options`, `resolution` |
-| `promoteNBody` | `bodies` | `options`, `resolution` |
+| `promoteNBody` | `bodies` | `options`, `resolution`, `aim` |
+| `collide` | — | Only in a `resolution`. `debrisParticles` (8 to 2048): 640; `seed` |
 | `disrupt` | `target`, `fragments`, `debrisParticles`, `seed` | `bandHalfWidthFraction`: 0.3; `settled`: false |
 | `addCrater` | `target`, unit `direction`, `radiusMeters`, `depthMeters`, `rimHeightMeters` | `impactor` instead of `direction`; the sizes may then be left out |
 | `nudgeBody` | `target`, `deltaV` `[prograde, normal, radial]` | — |
@@ -127,6 +128,43 @@ alone in its event. `soi` intruders can share an ordinary body transaction.
 and Escape retain particles and report the outcome in `Detail`. This is
 analytic disk resolution, not self-gravitating particles. Black-hole capture
 radius defaults to `2*mu/c²`; forces and capture remain Newtonian.
+
+## Worlds that collide
+
+`promoteNBody` with an `aim` sends one of its bodies into another:
+
+```json
+{"id":"luna-falls","trigger":{"type":"atTime","seconds":120},"effects":[
+  {"type":"promoteNBody","bodies":["Terra","Luna"],
+   "aim":{"body":"Luna","at":"Terra","afterSeconds":14400,"impactParameter":0.65}}]}
+```
+
+| `aim` | |
+| --- | --- |
+| `body`, `at` | Both among the `bodies`. `body` must go round `at`, or both round the same third body |
+| `afterSeconds` | 60 to 1e8. From now until they touch, within 1 %. If the way there in that time leads through their planet, up to twice as long |
+| `impactParameter` | 0 to 0.97: the sine of the angle at which they meet. 0 is head on, 1 would be a touch. A flat hit (0.5 to 0.7) leaves a ring |
+
+The push itself is not explained: something in your story has to do it. The planet of two moons belongs into `bodies` too.
+
+What the contact does is not for the author to say. It follows from the masses, the speed and the angle: one world with a ring, one
+with a basin in it, a graze after which both go on, or rubble. The rules and their sources are in PRECISION.md, section 91. `collide` in the
+`resolution` only sets the number of pieces and the seed; without it the same thing happens. Any two worlds that touch in a window collide,
+aimed or not, unless the `resolution` of that event says itself what becomes of one of the two (`disrupt`, `removeBody`, `nudgeBody`).
+
+Afterwards:
+
+- The larger world keeps its name, with another mass, orbit, spin, and radius if it melted. The smaller one is gone, except after a graze.
+- Moons of a lost world go on round whoever holds them, or are lost too.
+- A melted world has new ground: no craters, sea, named places or known biomes. It cools within some weeks, and until then it burns what comes near.
+- Craft on either world are lost if it melts or breaks up. Whoever stands far from the blow has until the front comes round.
+- `atTime` events that need a world which is gone are `Skipped`, as ever.
+
+A way that cannot be found makes the event `Failed` with `collision-no-course` and leaves everything as it was. The star itself cannot be hit, and systems with a
+pair of suns refuse windows altogether.
+
+**In a career**, a melted home world is the end of all launches. The game says so once and refuses new flights with the reason. It does not stop you from
+writing that story; tell players that it is one. The flags `lost.<Body>` and `remade.<Body>` and the signal `worldsCollided` are there to react to it.
 
 ## Adding events to a running world
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 using Engine.Core;
 using Engine.Sim;
@@ -113,7 +114,7 @@ internal static class Universe
             bool closed = sim.BodyController.Events is not null && sim.BodyController.NBodyWindows.Count == 0 && sim.Controller.Vessels.Any(v => v.Mode == VesselMode.Rails);
             // Writing the world down costs far more than a short step.
             if (!closed) before = null; else if (before is null || sim.Clock.TickCount - written >= Stretch) (before, written) = (Text(sim), sim.Clock.TickCount);
-            if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
+            if (Step(sim, target) == 0) break;
             if (before is not null && sim.BodyController.NBodyWindows.Count > 0) { sim = Through(before, target); before = null; }
         }
         return sim;
@@ -133,10 +134,18 @@ internal static class Universe
         var coasting = sim.Controller.Vessels.Select(v => (v.Name, Path: v.CommandedThrustNewtons != 0 ? null : SafePath(v, now))).Where(c => c.Path is not null).Select(c => (Craft: Take(world, "Vessels", "Name", c.Name), Path: c.Path!.Value)).ToArray();
         sim = Opened(world);
         for (bool met = sim.BodyController.NBodyWindows.Count > 0; sim.Clock.TickCount < target && !(met && sim.BodyController.NBodyWindows.Count == 0); met |= sim.BodyController.NBodyWindows.Count > 0)
-            if (sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)) == 0) break;
+            if (Step(sim, target) == 0) break;
         world = Written(sim); now = sim.Clock.CurrentSeconds;
-        foreach (var (craft, path) in coasting.Where(c => sim.System.Bodies.Any(b => b.Name == (string)c.Craft["Parent"]!)))
+        foreach (var (craft, old) in coasting)
         {
+            if (sim.System.Bodies.FirstOrDefault(b => b.Name == (string)craft["Parent"]!) is not { } parent) continue; var path = old;
+            if (parent.GravitationalParameter != old.GravitationalParameter)
+            {
+                // Something came down on the world it goes round. The place and the motion are what they were; the pull is not. Low down it was roasted.
+                var there = OrbitalMechanics.ToStateVectors(old, now); path = OrbitalMechanics.FromStateVectors(there.Position, there.Velocity, parent.GravitationalParameter, now);
+                if (path.IsHyperbolic || path.PeriapsisRadius < parent.ClearRadius || path.ApoapsisRadius >= parent.SoiRadius || parent.Remade && there.Position.Length < 3 * parent.Radius) continue;
+                craft["Orbit"] = Elements(path);
+            }
             if ((string)craft["Mode"]! == nameof(VesselMode.Physics)) { var at = OrbitalMechanics.ToStateVectors(path, now); craft["Position"] = Vector(at.Position); craft["Velocity"] = Vector(at.Velocity); }
             Array(world, "Vessels").Add(craft);
         }
@@ -147,7 +156,19 @@ internal static class Universe
     }
     private static SaveGame.LoadResult Opened(JsonObject world)
     {
-        var sim = SaveGame.Load(world.ToJsonString()); sim.BodyController.GivesUpHopelessWindows = true; foreach (var v in sim.Controller.Vessels) v.Unattended = true; return sim;
+        var sim = SaveGame.Load(world.ToJsonString()); sim.BodyController.GivesUpHopelessWindows = true; foreach (var v in sim.Controller.Vessels) v.Unattended = true;
+        var lost = Lost.GetOrCreateValue(sim.Controller); sim.BodyController.WorldsCollided += e =>
+        {
+            foreach (var (vessel, world) in e.OnTheGround) if (e.Collision is var c && (world == c.Larger ? c.NewGround || c.LargerIsGone : c.FarNewGround || c.SmallerIsGone)) lost.Add(vessel);
+        };
+        return sim;
+    }
+    /// <summary>Craft that stood on a world when it melted or broke up. They went with it; whoever was aboard saw it coming and left in time.</summary>
+    private static readonly ConditionalWeakTable<SimulationModeController, List<Vessel>> Lost = [];
+    private static long Step(SaveGame.LoadResult sim, long target)
+    {
+        long advanced = sim.Controller.Advance(Math.Min(target - sim.Clock.TickCount, 1_000_000)); if (!Lost.TryGetValue(sim.Controller, out var lost)) return advanced;
+        foreach (var vessel in lost) if (sim.Controller.Vessels.Contains(vessel)) sim.Controller.Remove(vessel); lost.Clear(); return advanced;
     }
 
     /// <summary>The path of a craft that will come to no harm if nobody looks at it for a day or two, or null.
@@ -167,6 +188,8 @@ internal static class Universe
         try { return OrbitalMechanics.FromStateVectors(at.Position, at.Velocity, v.Parent.GravitationalParameter, now); }
         catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return null; } // straight up or exactly parabolic
     }
+    private static JsonObject Elements(in OrbitalElements o) => new()
+    { ["A"] = o.SemiMajorAxis, ["E"] = o.Eccentricity, ["I"] = o.Inclination, ["Raan"] = o.LongitudeOfAscendingNode, ["ArgPe"] = o.ArgumentOfPeriapsis, ["MeanAnomalyAtEpoch"] = o.MeanAnomalyAtEpoch, ["Epoch"] = o.EpochSeconds };
     private static JsonObject Vector(Vec3d v) => new() { ["X"] = v.X, ["Y"] = v.Y, ["Z"] = v.Z };
     /// <summary>Takes craft off the flight's list that did not live to see the present, such as those that were on a moon when it was lost.</summary>
     private static void Forget(JsonObject root, SaveGame.LoadResult sim)

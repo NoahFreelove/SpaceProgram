@@ -1,15 +1,19 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace Engine.Sim;
 
 /// <summary>SI-unit error bounds and maximum lifetime for a bounded
 /// n-body window. Values must be finite and positive; lifetime cannot
 /// exceed 1e8 seconds. A window contains at most 32 massive bodies.</summary>
+/// <param name="CollideOnContact">What touches in this window is dealt with by <see cref="GiantImpact"/>, without anybody being asked.
+/// A window like this also ends by itself.</param>
 public sealed record NBodyWindowOptions(
     double RelativeTolerance = 1e-10,
     double AbsolutePositionToleranceMeters = 1e-3,
     double AbsoluteVelocityToleranceMetersPerSecond = 1e-6,
-    double MaxWindowSimSeconds = 1e8)
+    double MaxWindowSimSeconds = 1e8,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool CollideOnContact = false)
 {
     internal void Validate(double fixedDt)
     {

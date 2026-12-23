@@ -1,0 +1,13 @@
+{
+  "id": "regent",
+  "kind": "gasGiant",
+  "lowColor": [0.01, 0.035, 0.19],
+  "midColor": [0.028, 0.105, 0.4],
+  "highColor": [0.13, 0.32, 0.74],
+  "poleColor": [0.03, 0.06, 0.2],
+  "poleLatitude": 70,
+  "bands": 0.6,
+  "storms": 0.8,
+  "atmosphere": { "rayleigh": [5e-07, 1.4e-06, 3.4e-06], "mie": 8e-07, "heightMeters": 170000, "scaleHeightMeters": 25000, "mieScaleHeightMeters": 19000, "mieAnisotropy": 0.6, "mieColor": [0.8, 0.92, 1] },
+  "rings": { "innerRadius": 1.92, "outerRadius": 2.04, "color": [0.75, 0.8, 0.9], "opacity": 0.8 }
+}

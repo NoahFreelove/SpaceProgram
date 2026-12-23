@@ -482,6 +482,9 @@ public sealed class DebrisField
     private int[]? _periapsisOrder;
     private double[]? _periapsisKeys;
 
+    /// <summary>Whether the pieces lie so far apart that flying among them holds up no clock.</summary>
+    public bool Scattered { get; internal init; }
+
     internal DebrisField(
         int id, CelestialBody parent, ulong seed, IReadOnlyList<DebrisParticle> particles)
     {
@@ -967,7 +970,8 @@ public sealed class DebrisField
 /// particle's <see cref="DebrisParticle.RadiusMeters"/> in 13b (uniform —
 /// per-particle size distributions are speculative, Invariant 10).</param>
 /// <param name="DragArea">Square meters. Finite and ≥ 0.</param>
+/// <param name="Scattered">Spread so thin, along the whole way round a star, that nobody has to look out for it: flying through it holds up no clock.</param>
 public readonly record struct DebrisFieldSpec(
     CelestialBody Parent, ulong Seed, int ParticleCount,
     double TotalMassKg, double MinPeriapsis, double MaxApoapsis,
-    double MaxInclination, double MeanParticleRadius, double DragArea);
+    double MaxInclination, double MeanParticleRadius, double DragArea, bool Scattered = false);

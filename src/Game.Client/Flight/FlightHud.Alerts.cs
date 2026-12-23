@@ -26,10 +26,12 @@ internal sealed partial class FlightHud
         switch (e.Kind)
         {
             case FlightEventKind.PartFailed: PartLost(text); return;
-            case FlightEventKind.WorldEvent or FlightEventKind.BodyImpact: Tell(new(text, Theme.Accent, Urgency.News, Math.Max(7, 3 + text.Length * .065), text, "News")); return;
+            case FlightEventKind.WorldsClosing: Tell(new(text, Theme.Danger, Urgency.News, 8, "worlds")); return;
+            case FlightEventKind.WorldEvent or FlightEventKind.BodyImpact or FlightEventKind.WorldsCollided: Tell(new(text, Theme.Accent, Urgency.News, Math.Max(7, 3 + text.Length * .065), text, "News")); return;
             case FlightEventKind.Touchdown or FlightEventKind.Splashdown when e.Magnitude > 12: Tell(new(text, Theme.Danger, Urgency.News, 5, text)); return;
             // One of a docked group is gone and the rest flies on; when nothing does, the summary says so.
             case FlightEventKind.Destroyed: if (session.Active.Condition != HullCondition.Destroyed) Tell(new(text, Theme.Danger, Urgency.News, 6, text)); return;
+            case FlightEventKind.Blast: Tell(new(text, e.Magnitude > 0 ? Theme.Danger : Theme.Text, Urgency.News, 5, "blast")); return;
             case FlightEventKind.WarpLimited: Tell(new(text, Theme.Warning, Urgency.Notice, 5, "warp")); return;
             case FlightEventKind.ScienceCollected: Tell(new(text, Marks.Science, Urgency.Echo, 4, "reading")); return;
         }

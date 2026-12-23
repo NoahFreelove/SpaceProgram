@@ -116,6 +116,8 @@ internal sealed class ScatterPatchData
     internal static ScatterKind? Choose(ScatterLayer layer, PlanetAppearance look, in GroundSample s, double above, double rise, double luck, double pick, double crowd = 1)
     {
         if (above < .8 || s.Wild < 1) return null; bool alive = look.Climate is not null; double snow = Math.Clamp((-2 - s.Temperature) / 4, 0, 1);
+        // Nothing takes root where it is as hot as an oven.
+        double cool = 1 - Math.Clamp((s.Temperature - 44) / 10, 0, 1);
         switch (layer.Index)
         {
             case 0:
@@ -123,14 +125,14 @@ internal sealed class ScatterPatchData
                 if (!alive || rise > .75 || s.Temperature < 1) return null;
                 // Forest, and single trees out on the grass.
                 double trees = s.Wood > .02 ? .90 * s.Wood : 0; trees = Math.Max(trees, .035 * Math.Clamp((s.Moisture - .30) * 5, 0, 1)); if (above < 4) trees = 0;
-                bool coast = s.Temperature > 19 && above < 13; if (coast) trees = Math.Max(trees, above > 2.5 ? .16 : 0); if (luck > stones + trees * (1 - stones)) return null;
+                bool coast = s.Temperature > 19 && above < 13; if (coast) trees = Math.Max(trees, above > 2.5 ? .16 : 0); trees *= cool; if (luck > stones + trees * (1 - stones)) return null;
                 if (coast) return ScatterKind.Palm; return pick < Math.Clamp((13 - s.Temperature) / 9, .04, 1) ? ScatterKind.Conifer : ScatterKind.Broadleaf;
             case 1:
                 double small = alive ? rise > .4 ? .35 : above < 5 ? .03 : s.Moisture < .3 ? .10 : .02 : .42 * look.Boulders * crowd * (1 - .4 * s.Plain) * (1 - .8 * s.Sand); if (luck < small * (1 - .8 * snow)) return ScatterKind.Stone;
-                double shrubs = !alive || s.Temperature < -1 || rise > .8 || above < 3 ? 0 : (.02 + .09 * Math.Clamp(1 - Math.Abs(s.Moisture - .40) * 3.4, 0, 1) + .13 * s.Wood) * (1 - s.Sand); return luck < small + shrubs ? ScatterKind.Shrub : null;
+                double shrubs = !alive || s.Temperature < -1 || rise > .8 || above < 3 ? 0 : (.02 + .09 * Math.Clamp(1 - Math.Abs(s.Moisture - .40) * 3.4, 0, 1) + .13 * s.Wood) * (1 - s.Sand) * cool; return luck < small + shrubs ? ScatterKind.Shrub : null;
             default:
                 if (!alive) return luck < .5 * look.Boulders * crowd * (1 - .8 * s.Sand) * (1 - .8 * snow) ? ScatterKind.Pebble : null;
-                return above > 4 && rise < .8 && s.Temperature > 0 && luck < Math.Clamp((s.Moisture - .17) * 3.2, 0, 1) * (1 - s.Sand) * (1 - .35 * s.Wood) ? ScatterKind.Grass : null;
+                return above > 4 && rise < .8 && s.Temperature > 0 && luck < Math.Clamp((s.Moisture - .17) * 3.2, 0, 1) * (1 - s.Sand) * (1 - .35 * s.Wood) * cool ? ScatterKind.Grass : null;
         }
     }
 

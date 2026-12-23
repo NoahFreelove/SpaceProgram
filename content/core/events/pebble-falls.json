@@ -1,0 +1,44 @@
+{
+  "id": "pebble-falls",
+  "name": "Pebble Comes Down",
+  "world": "sol",
+  "description": "Rust loses its inner moon an hour and a half after the start. Rust will get over it. The ground on that side will not.",
+  "events": [
+    {
+      "id": "pebble-falls",
+      "trigger": {
+        "type": "atTime",
+        "seconds": 120
+      },
+      "effects": [
+        {
+          "type": "promoteNBody",
+          "bodies": [
+            "Rust",
+            "Pebble"
+          ],
+          "aim": {
+            "body": "Pebble",
+            "at": "Rust",
+            "afterSeconds": 5400,
+            "impactParameter": 0.4
+          },
+          "resolution": {
+            "effects": [
+              {
+                "type": "collide",
+                "debrisParticles": 400
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "headlines": {
+    "pebble-falls": {
+      "text": "Pebble is falling. It comes down on Rust in an hour and a half.",
+      "stopWarp": true
+    }
+  }
+}

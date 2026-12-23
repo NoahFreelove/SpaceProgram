@@ -66,9 +66,11 @@ public sealed partial class FlightSession
     /// first protects what is behind it.
     /// </summary>
     /// <param name="order">By part: the lowest number is hit first.</param>
-    internal void Crush(FlightCraft craft, double speed, double[] order, double cushion)
+    /// <param name="how">What happened to each part.</param>
+    /// <returns>How many parts broke.</returns>
+    internal int Crush(FlightCraft craft, double speed, double[] order, double cushion, string how = "was crushed")
     {
-        var vessel = craft.Vessel; var loadout = craft.Loadout; double energy = speed * speed; var broken = new List<InstalledPart>();
+        var loadout = craft.Loadout; double energy = speed * speed; var broken = new List<InstalledPart>();
         foreach (int i in Enumerable.Range(0, order.Length).OrderBy(i => order[i]).ThenBy(i => i))
         {
             double rating = PartRules.ImpactSpeed(loadout.Parts[i].Definition) * cushion;
@@ -76,9 +78,15 @@ public sealed partial class FlightSession
             energy -= rating * rating;
             if (!loadout.Status[i].Broken) { loadout.Break(i); broken.Add(loadout.Parts[i]); }
         }
-        if (broken.Count == 0) return;
+        Broken(craft, broken, speed, how); return broken.Count;
+    }
+
+    /// <summary>What follows when parts have just broken where they are.</summary>
+    private void Broken(FlightCraft craft, List<InstalledPart> broken, double speed, string how)
+    {
+        if (broken.Count == 0) return; var vessel = craft.Vessel; var loadout = craft.Loadout;
         Controller.SetMassProperties(vessel, loadout.Mass()); Controller.SetGroundContactPoints(vessel, loadout.ContactPoints(craft.GearDeployed));
-        foreach (var part in broken.Take(4)) Raise(FlightEventKind.PartFailed, craft.VesselName, $"{part.Definition.Name} was crushed", speed, part.Id);
+        foreach (var part in broken.Take(4)) Raise(FlightEventKind.PartFailed, craft.VesselName, $"{part.Definition.Name} {how}", speed, part.Id);
         if (loadout.CommandParts.Length > 0 && loadout.CommandParts.All(i => loadout.Status[i].Broken)) Destroy(craft, "Craft destroyed", speed);
         else if (craft.Condition == HullCondition.Intact) { craft.Condition = HullCondition.Damaged; Raise(FlightEventKind.Damaged, craft.VesselName, broken.Count == 1 ? $"{broken[0].Definition.Name} broken" : $"{broken.Count} parts broken", speed); }
         if (craft.Condition != HullCondition.Destroyed && loadout.Assembly.Sections.Count > 1 && Wrecks(loadout).Any()) _wrecked.Add((craft, speed));
