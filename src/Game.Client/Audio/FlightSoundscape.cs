@@ -117,6 +117,8 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
             case FlightEventKind.PowerRestored when own: Interface("switch.on"); break;
             case FlightEventKind.PropellantLow when own && !_fuelWarned: _fuelWarned = true; Alarm("alarm.fuel"); break;
             case FlightEventKind.BodyImpact: Impact(e); break;
+            case FlightEventKind.WorldsClosing: Interface("ui.notify", .8); Alarm("alarm.master"); break;
+            case FlightEventKind.WorldsCollided: Meeting(); break;
             case FlightEventKind.WarpChanged: Interface("ui.warp", 1 + .06 * Math.Log10(Math.Max(1, e.Magnitude))); break;
             case FlightEventKind.ScienceCollected: Interface("ui.printer"); break;
             case FlightEventKind.ManeuverComplete: Interface("ui.complete"); break;
@@ -165,6 +167,14 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
         double distance = e.Position is null ? 40000 : DistanceTo(e), size = e.Magnitude > 0 ? Math.Clamp(.35 + .06 * Math.Log10(e.Magnitude), .4, 1.2) : .8;
         // Ground waves outrun the air by far; the cap keeps cause and effect connected for the player.
         Play("impact.distant", new(1, Dsp.Lerp(1200, 160, Math.Min(1, distance / 400000)), .5, 0), coupling * size * Math.Pow(20000 / Math.Max(20000, distance), .3), 1, Math.Min(14, distance / 5500));
+    }
+
+    /// <summary>Two worlds have run into each other. Out there it is silent, and that is the worst of it: one low note from the panel, and then the hull, ticking as the light warms it.
+    /// Whoever stands on the ground hears it when it comes, and not for long.</summary>
+    private void Meeting()
+    {
+        Interface("ui.notify", .5); if (_state.Landed) return;
+        for (int i = 0; i < 9; i++) Own("hull.tick", .25 + .06 * i, _random.NextInRange(.7, 1.1), 1.5 + i * _random.NextInRange(.8, 1.6)); Own("hull.creak", .5, .7, 6);
     }
 
     // ---- continuous observations ---------------------------------------
