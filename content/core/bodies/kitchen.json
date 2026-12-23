@@ -86,7 +86,7 @@
     "kind": "Dwarf planet",
     "description": "A cold, dark little world at the back of the red dwarf's system. The brown crust is what methane frost turns into if nobody clears it away; the pale plains are fresh nitrogen ice that wells up from below and tidies over the craters.",
     "atmosphere": "None, except on very good days.",
-    "hazards": ["Hardly any light to land by", "Smooth ice, and it is not flat"],
+    "hazards": ["Little light and long shadows", "Smooth ice, and it is not flat"],
     "remark": "Pushed to the back and forgotten. Perfectly good, probably."
   }
 ]

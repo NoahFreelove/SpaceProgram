@@ -28,13 +28,14 @@ An author writes one orbit, so the pair cannot be written wrongly.
 | | |
 | --- | --- |
 | Close pair | about 3e9 m apart, a turn in days. Worlds go round both from 3 to 4 times that distance outwards |
-| Suns one can fly between | about 1.2e12 m |
+| Suns one can fly between | about 4e11 m, up to 1e12 m |
 | Stars of the night sky | light years, light only |
 
-1.2e12 m is a decision between three things. A craft leaves its sun at some 10 km/s, so the flight takes 1.2e8 s, two minutes at the highest
-warp. Positions measured from the root are still a quarter of a millimetre apart, a fortieth of a pixel on a craft seen from five
-metres. And the other sun is a bright star that throws a faint light at night, which is what one wants of it. At 1e13 m
-the flight would take twenty minutes and the craft would begin to tremble. True light years are out of reach in both ways.
+4e11 m is a decision between three things. A craft leaves a sun at 5 km/s or so and loses most of that on the way out, so the flight takes 7e7 to
+1.2e8 s: one or two minutes at the highest warp, on the fuel of a craft that stands on the shelf. Positions measured from the
+root are 0.06 mm apart, a hundredth of a pixel on a craft seen from five metres. And the other sun is a very bright star that throws a faint
+light at night, which is what one wants of it. The first draft said 1.2e12 m. That flight took fifteen minutes, because time grows with the
+distance to the power of one and a half. At 1e13 m it would be hours, and the craft would begin to tremble. True light years are out of reach in both ways.
 
 So the frame stays what it is: positions are composed in doubles from the root and pass the one conversion. The loader warns
 beyond 8.8e12 m, where doubles are a millimetre apart. The cube at five metres from Phase 1 is repeated at the farthest sun.
@@ -65,7 +66,7 @@ A system says where it is: a galaxy and a place in it, in light years. Systems n
 
 | System | Idea |
 | --- | --- |
-| The Cruet | Salt and Pepper, a close pair, with worlds that have two sunsets and two shadows. A red dwarf, Pilot Light, goes round both, 1.2e12 m out: the sun one can fly to, with a world that always turns it the same face |
+| The Cruet | Salt and Pepper, a close pair, with worlds that have two sunsets and two shadows. A red dwarf, Pilot Light, goes round both, 4e11 m out: the sun one can fly to, with a world that always turns it the same face and a cold one that is easy to stop at |
 | Piccadilly | Close to the middle of our galaxy, where it is never dark |
 | Land's End | Above the rim of another galaxy, the Catherine Wheel, which fills the night |
 
@@ -76,7 +77,7 @@ inside the Hill sphere. Tests run the pairs through the n-body solver.
 
 - Events that change masses or pull worlds about need a tree with one sun. In a system with a pair they are given up, as hopeless ones are now.
 - A third sun gives no light of its own to a world, only to the sky.
-- The trip planner plans between worlds of the same sun or pair. Another sun is a target one aims for on the map.
+- The trip planner goes from world to world, also from sun to sun within a system. A sun itself is no place to travel to.
 
 ## Order
 

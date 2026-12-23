@@ -188,7 +188,7 @@ internal static class Atlas
                 + $"{(double.IsInfinity(b.SoiRadius) ? 0 : b.SoiRadius / 1000),12:N0}{b.Orbit?.Period / day,9:F1}{b.Rotation?.SiderealPeriodSeconds / 3600,9:F1}{b.PhysicsAltitude / 1000,8:F1}"
                 + $"{(b.Atmosphere is { } air ? air.SeaLevelDensity * air.ScaleHeight * b.GravitationalParameter / b.Radius / b.Radius : 0),9:N0}");
         Console.WriteLine($"{"to",-9}{"depart",8}{"plane",8}{"capture",8}{"land",8}{"total",8}  {"flight d",9}{"first d",9}{"every d",9}");
-        foreach (var t in TransferEstimates.From(system, system["Terra"], 80_000))
+        foreach (var t in TransferEstimates.From(system, system[world.LaunchSites[0].Body], 80_000))
             Console.WriteLine($"{t.Body,-9}{t.Departure,8:N0}{t.PlaneChange,8:N0}{t.Capture,8:N0}{t.Landing,8:N0}{t.Total,8:N0}{(t.Aerobraking ? "*" : " ")} {t.FlightSeconds / day,9:N0}{t.WindowSeconds / day,9:N0}{t.WindowPeriodSeconds / day,9:N0}");
     }
 
