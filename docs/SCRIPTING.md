@@ -223,10 +223,10 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `ship.hold(direction)` | Turns the nose there and keeps it there: one of the directions below. | Fly |
 | `ship.steer(pitch, yaw, roll)` | Moves the stick and leaves it there, from -1 to 1 each. `ship.steer(0, 0, 0)` lets go of it. | Fly |
 | `ship.stage()` | Fires the next stage. | Fly |
-| `ship.gear(down)` | Landing legs out, or in. | Fly |
+| `ship.gear(down)` | Landing legs out, or in. Once a second at most. | Fly |
 | `ship.lights(on)` | The lamps on the outside. | Fly |
 | `ship.thrusters(on)` | The small ones that turn and shift the craft. | Fly |
-| `ship.panels(open)` | Solar panels that fold. | Fly |
+| `ship.panels(open)` | Solar panels that fold. Once a second at most. | Fly |
 | `ship.parachutes()` | Lets go of all that are packed. | Fly |
 | `ship.plan(clock, prograde, normal, up)` | Plans a burn for a moment of `flight.clock`: m/s along the way, across it and away from the world. | Fly |
 | `ship.clear_plan()` | Forgets all planned burns. | Fly |

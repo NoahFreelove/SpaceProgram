@@ -206,4 +206,21 @@ public sealed class ScriptGameAttackTests : IDisposable
         s = FlightSession.Load(TestWorld.Content, s.Save().Replace(s.Active.VesselName, name, StringComparison.Ordinal)); Assert.Equal(name, s.Active.VesselName); s.Raise(FlightEventKind.StageSeparated, name, name + " lost a stage"); Fly(s, 10);
         Assert.Equal(["200\t200\t1000"], Of(s, "own.lua").Lines);
     }
+
+    // ---- switches
+
+    /// <summary>Ninety times in one step the legs went in and out. Each time was an event, a sound and a line in the log of the flight, which holds two hundred.</summary>
+    [Theory]
+    [InlineData("ship.gear(true) ship.gear(false)", 1), InlineData("ship.gear(true) ship.gear(false)", 1000), InlineData("ship.panels(true) ship.panels(false)", 1), InlineData("ship.panels(true) ship.panels(false)", 100_000)]
+    public void LegsAndPanelsTakeTheirTime(string flap, long warp)
+    {
+        string text = $"while true do {flap} end"; Mod("aaa", text); Mod("bbb", text.Replace("while true do", "while true do ship.let_go()")); var content = Load(); var s = Orbit(content, Stock(flap.Contains("panels", StringComparison.Ordinal) ? "switchboard" : "lunar-ferry")); s.Raise(FlightEventKind.Docked, s.Active.VesselName, "Something worth keeping"); int moved = 0; const int steps = 600;
+        for (int i = 0; i < steps; i++)
+        {
+            if (i == 300) { string save = s.Save(); s = FlightSession.Load(content, save); Assert.Equal(save, s.Save()); }
+            void Count(FlightEvent e) { if (e.Kind is FlightEventKind.GearDeployed or FlightEventKind.GearRetracted or FlightEventKind.PanelsDeployed or FlightEventKind.PanelsRetracted) moved++; }
+            s.EventRaised += Count; s.RequestedWarp = warp; s.Tick(); s.EventRaised -= Count;
+        }
+        Assert.InRange(moved, 5, warp == 1 ? 13 * 8 : steps * 10 * 8); Assert.Contains(s.History.Log, l => l.Text == "Something worth keeping");
+    }
 }

@@ -12,7 +12,7 @@ public sealed partial class FlightComputer
 {
     /// <summary>Everything as it stands, down to the instruction. Null while there is nothing to keep, so that a flight without scripts is saved as ever.</summary>
     internal ComputerSave? Save() => _scripts.Count == 0 ? null
-        : new(_scripts.Select(Save).ToArray(), Pilot is null ? null : _scripts.IndexOf(Pilot), _grip, _active, _events.Count > 0 ? _events.ToArray() : null, (_word with { Left = _left is null ? null : _scripts.IndexOf(_left) }) is var word && word != new PilotsWord() ? word : null, _talk);
+        : new(_scripts.Select(Save).ToArray(), Pilot is null ? null : _scripts.IndexOf(Pilot), _grip, _active, _events.Count > 0 ? _events.ToArray() : null, (_word with { Left = _left is null ? null : _scripts.IndexOf(_left) }) is var word && word != new PilotsWord() ? word : null, _talk, _legs, _panels);
     private static ScriptSave Save(RunningScript s)
     {
         if (s.Kept is { } kept) return kept; var texts = s.Program.IsOwn && s.Machine is not null ? new SortedDictionary<string, string>(StringComparer.Ordinal) : null;
@@ -31,7 +31,7 @@ public sealed partial class FlightComputer
         }
         if (save.Word is { Acts: >= 0 and < 1L << 60 } word) _word = word with { Hand = Math.Min(word.Hand, word.Acts), Warp = Math.Min(word.Warp, word.Acts), Left = null, LeftAt = Math.Clamp(word.LeftAt, 0, Now) };
         foreach (var script in _scripts) script.Given = Math.Min(script.Given, _word.Acts);
-        _talk = Math.Clamp(save.Talk, 0, FarAhead); _active = save.Active ?? _active; _grip = Within(save.Grip);
+        _talk = Math.Clamp(save.Talk, 0, FarAhead); _legs = Math.Clamp(save.Legs, 0, Now); _panels = Math.Clamp(save.Panels, 0, Now); _active = save.Active ?? _active; _grip = Within(save.Grip);
         if (save.Events is { } events) _events.AddRange(events.Where(e => e is { Name: not null, Subject: not null, Text: not null } && GameInterface.Events.Contains(e.Name) && double.IsFinite(e.Time) && double.IsFinite(e.Amount)));
         if (pilot is not null && _grip is { } grip) { Pilot = pilot; Stick = new(grip.Pitch, grip.Roll, grip.Yaw); } else if (save.Pilot is not null) Release();
     }

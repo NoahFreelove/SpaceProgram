@@ -45,11 +45,12 @@ public sealed partial class FlightSession
     }
     internal bool SetPanels(bool open)
     {
-        bool any = false, done = true;
+        bool any = false, asked = false, done = true;
         foreach (int i in Active.Loadout.PowerParts)
         {
             if (Active.Loadout.Parts[i] is not { Definition.Solar.Deployable: true } part || Active.Loadout.Status[i].Broken) continue;
-            any = true; if (Active.Loadout.Status[i].Phase == (open ? PartPhase.Stowed : PartPhase.Deployed)) done &= TogglePanel(part.Id);
+            any = true; if (Active.Loadout.Status[i].Phase != (open ? PartPhase.Stowed : PartPhase.Deployed)) continue;
+            if (!asked && Computer.Moves(panels: true) is { } why) { Refuse(why); return false; } asked = true; done &= TogglePanel(part.Id);
         }
         if (!any) Refuse("No folding solar panels aboard"); return any && done;
     }

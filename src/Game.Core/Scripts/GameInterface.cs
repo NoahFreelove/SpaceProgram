@@ -237,10 +237,10 @@ public static class GameInterface
         Ship("steer", "steer(pitch, yaw, roll)", "Moves the stick and leaves it there, from -1 to 1 each. `ship.steer(0, 0, 0)` lets go of it.", (c, s) => { s.Computer.Stick = new(Math.Clamp(c.Number(0), -1, 1), Math.Clamp(c.Number(2, 0), -1, 1), Math.Clamp(c.Number(1), -1, 1)); return null; },
             ScriptParameter.Number("pitch"), ScriptParameter.Number("yaw"), ScriptParameter.Number("roll").Optional());
         Ship("stage", "stage()", "Fires the next stage.", (_, s) => s.Asked(s.Stage));
-        Ship("gear", "gear(down)", "Landing legs out, or in.", (c, s) => s.Active.GearDeployed == c.Boolean(0) && s.Active.Loadout.HasLandingGear ? null : s.Asked(s.ToggleGear), Yes("down"));
+        Ship("gear", "gear(down)", "Landing legs out, or in. Once a second at most.", (c, s) => s.Active.GearDeployed == c.Boolean(0) && s.Active.Loadout.HasLandingGear ? null : s.Computer.Moves(panels: false) ?? s.Asked(s.ToggleGear), Yes("down"));
         Ship("lights", "lights(on)", "The lamps on the outside.", (c, s) => s.Controls.Lights == c.Boolean(0) ? null : s.Asked(s.ToggleLights), Yes("on"));
         Ship("thrusters", "thrusters(on)", "The small ones that turn and shift the craft.", (c, s) => s.Controls.Rcs == c.Boolean(0) ? null : s.Asked(s.ToggleThrusters), Yes("on"));
-        Ship("panels", "panels(open)", "Solar panels that fold.", (c, s) => s.Asked(() => s.SetPanels(c.Boolean(0))), Yes("open"));
+        Ship("panels", "panels(open)", "Solar panels that fold. Once a second at most.", (c, s) => s.Asked(() => s.SetPanels(c.Boolean(0))), Yes("open"));
         Ship("parachutes", "parachutes()", "Lets go of all that are packed.", (_, s) => s.Asked(() => s.DeployParachutes()));
         Ship("plan", "plan(clock, prograde, normal, up)", "Plans a burn for a moment of `flight.clock`: m/s along the way, across it and away from the world.", (c, s) => s.PlanBurn(c.Number(0), new(c.Number(1), c.Number(2, 0), c.Number(3, 0))),
             ScriptParameter.Number("clock"), ScriptParameter.Number("prograde", -1e6, 1e6), ScriptParameter.Number("normal", -1e6, 1e6).Optional(), ScriptParameter.Number("up", -1e6, 1e6).Optional());

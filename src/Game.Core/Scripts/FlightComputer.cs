@@ -27,7 +27,8 @@ internal sealed record ScriptSave(string Id, string? Pack, string Name, string? 
     bool IsOffControls, Grip? Had, long SpeaksUntil, SortedDictionary<string, string>? Texts, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Given = 0);
 /// <param name="Pilot">Which of them has the controls.</param>
 internal sealed record ComputerSave(ScriptSave[] Scripts, int? Pilot, Grip? Grip, string Active, ScriptEvent[]? Events, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PilotsWord? Word = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Talk = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Talk = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Legs = 0, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Panels = 0);
 /// <summary>What the player has said to scripts by what they did. Each such act has the next number, so that the last word counts.</summary>
 /// <param name="Hand">A hand took the controls.</param>
 /// <param name="Warp">Somebody stopped a warp that a script wanted.</param>
@@ -54,8 +55,8 @@ public sealed partial class FlightComputer
 {
     internal const long ShortestWait = 5, Instructions = 4000, TurnsPerStep = 10, StopsPerStep = 40; internal const double LongestWait = 1e10;
     private const int MostPrograms = 8; private const double MostToSay = 60;
-    /// <summary>Ticks. For how long a hand still takes the craft from a script that has let go; for how long at least a stopped warp stays stopped; how often the screen is told who flies.</summary>
-    private const long LetGoCounts = 3000, WarpRests = 3000, TellAgain = 500;
+    /// <summary>Ticks. For how long a hand still takes the craft from a script that has let go; for how long at least a stopped warp stays stopped; how often the screen is told who flies; how long legs and panels take before a script may move them again.</summary>
+    private const long LetGoCounts = 3000, WarpRests = 3000, TellAgain = 500, MoveAgain = 50;
     internal static readonly ScriptLimits Limits = new() { Memory = 2 << 20, TextLength = 64 << 10, Coroutines = 64, SourceLength = 256 << 10 };
 
     private readonly List<RunningScript> _scripts = []; private readonly List<ScriptEvent> _events = []; private Grip? _grip; private string _active; private bool _isLookedFor; private PilotsWord _word = new(); private RunningScript? _left;
@@ -161,6 +162,14 @@ public sealed partial class FlightComputer
         if (why is not null) { string line = $"No controls: {why}"; if (script.Lines.LastOrDefault() != line) script.Print(line); return why; }
         if (Pilot is not null) return null; Pilot = script; _left = null;
         if (script.ToldAt is not { } told || Now - told >= TellAgain) { script.ToldAt = Now; Told?.Invoke(new(ScriptNewsKind.TookControls, script)); } return null;
+    }
+
+    private long _legs, _panels;
+    /// <summary>Asks before legs or panels are moved for a script. Each time is a sound and a line in the log of the flight.</summary>
+    /// <returns>Why not, or null.</returns>
+    internal string? Moves(bool panels)
+    {
+        ref long at = ref panels ? ref _panels : ref _legs; if (at > 0 && Now - at < MoveAgain) return "they have only just moved"; at = Now; return null;
     }
 
     /// <summary>Lets time run faster for a script, unless the player has something against it.</summary>
