@@ -66,6 +66,9 @@ public sealed partial class Campaign
         session.Crafts.FirstOrDefault(c => c.VesselName == vessel)
             ?? session.Crafts.FirstOrDefault(c => c.Loadout.Assembly.Sections.Any(s => s.Name == vessel && c.Loadout.Works(s)));
 
+    /// <summary>Whether nothing of a craft can fly any more. Its wreck may still be in the world and answer to its name.</summary>
+    private static bool IsGone(FlightSession session, string vessel) => CarrierOf(session, vessel) is null or { Condition: HullCondition.Destroyed };
+
     /// <summary>A line with the place its craft is at now.</summary>
     private static VesselRecord At(VesselRecord line, Vessel vessel, double now)
     {

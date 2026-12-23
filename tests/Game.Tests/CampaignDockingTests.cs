@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Engine.Sim;
 using Game.Core.Campaigns;
@@ -141,5 +142,39 @@ public sealed class CampaignDockingTests
         foreach (string word in new[] { "dockedTo", "\"docks\":", "\"company\":", "\"resting\":", "\"turn\":", "\"transfer\":" })
         { Assert.DoesNotContain(word, save, StringComparison.OrdinalIgnoreCase); Assert.DoesNotContain(word, flying, StringComparison.OrdinalIgnoreCase); }
         Assert.Null(Campaign.Load(Content, save, out _).State.Vessels["Home Two"].DockedTo);
+    }
+
+    /// <summary>The wreck of a rammed craft is still in the world, as a wreck. The books must not take that for a craft.</summary>
+    [Fact]
+    public void ARammedPairIsLostInTheBooksToo()
+    {
+        var (c, s, other) = Docked(); c.EndFlight(s); string third = c.Candidates[0].Id; c.Hire(third);
+        s = c.BeginFlight(new(Capsule("ram"), "Ram", [third])); s.Stage(); Run(c, s, 1);
+        DockingFlightTests.Put(s, "Caller", s.Crafts.Single(k => k.VesselName == "Caller").Loadout.Parts.First(p => p.Id.Contains("door")).Id, "door", 60, .05, 80);
+        Run(c, s, 3); Assert.All(s.Crafts.Where(k => !k.IsDebris), k => Assert.Equal(HullCondition.Destroyed, k.Condition));
+        Assert.Empty(c.State.Vessels); c.EndFlight(s); Assert.Empty(c.State.Vessels); Assert.Equal(3, (int)c.State.Statistics["vesselsLost"]);
+        foreach (string id in new[] { "rendell", other, third }) Assert.Contains(c.State.Crew[id].Status, new[] { CrewStatus.Lost, CrewStatus.Injured });
+        Assert.Equal(3, c.State.Log.Count(e => e.Outcome == FlightOutcome.Destroyed));
+    }
+
+    /// <summary>Time flown is time at the controls. What the craft did while nobody flew it, and what an earlier sitting counted, stays out.</summary>
+    [Fact]
+    public void EverySittingCountsItsOwnTimeAndLandings()
+    {
+        var c = Career(); var s = c.BeginFlight(new(Capsule("home"), "Home Two", ["rendell"])); s.Stage(); Run(c, s, 10); s = Sitting(s);
+        c.State.Flight!.Landings.Add("Luna"); double landings = c.State.Statistics.GetValueOrDefault("landings");
+        for (int i = 0; i < 3; i++) { c.EndFlight(s); c.AdvanceTime(30 * Units.DaySeconds); s = Sitting(c.ResumeFlight("Home Two")); }
+        c.EndFlight(s); Assert.InRange(c.State.Statistics["flightSeconds"], 49, 53); Assert.Equal(landings, c.State.Statistics.GetValueOrDefault("landings"));
+
+        FlightSession Sitting(FlightSession flight) { Run(c, flight, 10); return flight; }
+    }
+
+    [Fact]
+    public void SwitchingToAnotherCraftLosesNoTimeAndCountsNoneTwice()
+    {
+        var c = Career(); var s = c.BeginFlight(new(Capsule("home"), "Home Two", ["rendell"])); s.Stage(); Run(c, s, 10); c.EndFlight(s); c.AdvanceTime(30 * Units.DaySeconds);
+        string other = c.Candidates[0].Id; c.Hire(other); s = c.BeginFlight(new(Capsule("caller"), "Caller", [other])); s.Stage(); Run(c, s, 10);
+        double before = c.State.Statistics["flightSeconds"]; Assert.True(s.SwitchTo("Home Two")); Run(c, s, 10); Assert.Equal("Home Two", c.State.Flight!.Vessel);
+        c.EndFlight(s); Assert.InRange(c.State.Statistics["flightSeconds"] - before, 19, 22);
     }
 }

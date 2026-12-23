@@ -77,7 +77,7 @@ internal static class Universe
         var craft = Array(root, "crafts").First(c => (string?)c!["vesselName"] == name)!;
         root["active"] = name; root["plan"] = craft["plan"]?.DeepClone() ?? new JsonArray(); root["target"] = null; root["throttle"] = 0; root["requestedWarp"] = 1; root["paused"] = false;
         root["startTick"] = Math.Max(0, tick - (long)(flownSeconds / FlightSession.TickSeconds));
-        if (root.ContainsKey("hold")) root["hold"] = null;
+        if (root.ContainsKey("hold")) root["hold"] = null; root.Remove("warpTarget");
         return FlightSession.Load(content, Close(root, universe));
     }
 
