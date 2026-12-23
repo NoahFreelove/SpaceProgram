@@ -45,6 +45,16 @@ public sealed class StartScreenTests(ITestOutputHelper output)
         try { probe.Services.Settings.Save(file); var kept = GameSettings.Load(file); var again = new StartChoice(TestWorld.Content, null, kept.LastStart); Assert.Equal(("Rust", StartWay.Orbit), (again.Body.Name, again.Way)); } finally { File.Delete(file); }
     }
 
+    /// <summary>The panels of this screen lie over a page that has its own opinion about the arrow keys, and once took every click away from them.</summary>
+    [Fact]
+    public void ThePanelsOverItAnswerTheMouse()
+    {
+        using var probe = new ScreenProbe(capture: true); var (screen, _) = Open(probe); using var open = screen; Choose(screen.Choice, "Terra"); var set = screen.Choice.Sets()[0];
+        Assert.True(probe.Click(screen, "Unusual events: none")); probe.Frame(screen, 30);
+        Assert.True(probe.Click(screen, set.Name)); Assert.Equal([set.Id], screen.Choice.Events);
+        Assert.True(probe.Click(screen, "Done")); probe.Frame(screen, 30); Assert.True(Kit.Seen!.ContainsKey($"Unusual events: {set.Name}"));
+    }
+
     [Fact]
     public void APadGetsThereToo()
     {
