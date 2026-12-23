@@ -78,13 +78,13 @@ public sealed partial class Campaign
     /// nobody dies off-screen: their crews saw it coming and left.</summary>
     private void Settled(IReadOnlyCollection<Vessel> vessels)
     {
-        foreach (var (name, left) in State.Vessels.ToArray())
+        foreach (var (name, left) in Ours.ToArray())
             if (vessels.FirstOrDefault(v => v.Name == (left.DockedTo ?? name)) is not { } v)
             {
                 foreach (string id in left.Crew) if (State.Crew.TryGetValue(id, out var c) && c.Status == CrewStatus.Away) { c.Status = CrewStatus.Ready; c.Vessel = null; }
-                State.Vessels.Remove(name); Notice(new(NoticeKind.Events, $"{name} was at {left.Body}, and is gone", 0, name));
+                Ours.Remove(name); Notice(new(NoticeKind.Events, $"{name} was at {left.Body}, and is gone", 0, name));
             }
-            else if (v.Parent.Name != left.Body) State.Vessels[name] = left with { Body = v.Parent.Name, Landed = v.Mode == VesselMode.Landed, Orbit = v.Mode == VesselMode.Landed ? null : v.Orbit };
+            else if (v.Parent.Name != left.Body) Ours[name] = left with { Body = v.Parent.Name, Landed = v.Mode == VesselMode.Landed, Orbit = v.Mode == VesselMode.Landed ? null : v.Orbit };
     }
 
     /// <summary>Marks event sets that have nothing left to do and returns them.</summary>

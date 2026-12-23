@@ -41,6 +41,21 @@ public sealed class SaveSafetyTests : IDisposable
         Assert.Contains(Directory.EnumerateFiles(Path.Combine(_folder, "careers", career.Folder)), f => File.ReadAllText(f) == torn);
     }
 
+    /// <summary>Before something that cannot be taken back a copy is made that nothing ever writes over, however long somebody plays on and however often they come back to it.</summary>
+    [Fact]
+    public void ACopyWithANameOfItsOwnStaysForGood()
+    {
+        var career = Begin(); var now = new DateTime(2026, 12, 23, 9, 0, 0, DateTimeKind.Utc); _store.Now = () => now; Later(career); double time = career.State.TimeSeconds;
+        _store.KeepAs(career.Folder, CareerStore.Current, "Before P.S."); _store.KeepAs(career.Folder, CareerStore.Current, "Before P.S.");
+        CareerEntry[] Kept() => _store.Earlier(career.Folder).Where(e => CareerStore.NameOf(e.File) is not null).ToArray();
+        string file = Assert.Single(Kept()).File, path = Path.Combine(_folder, "careers", career.Folder, file + ".json"), text = File.ReadAllText(path); Assert.Equal("Before P.S.", CareerStore.NameOf(file));
+        for (int i = 0; i < 40; i++) { now = now.AddDays(1); Later(career); }
+        // Somebody goes back to it, plays on, and gets to the same place again on another day.
+        var back = _store.GoBack(CampaignWorld.Content, career.Folder, file); Assert.Equal(time, back.State.TimeSeconds); Later(back, 3); _store.KeepAs(back.Folder, CareerStore.Current, "Before P.S.");
+        Assert.Equal(2, Kept().Length); Assert.Equal(text, File.ReadAllText(path)); Assert.Equal(time, Reopen(career, file).State.TimeSeconds);
+        Assert.Null(CareerStore.NameOf(CareerStore.Current)); Assert.Null(CareerStore.NameOf("backups/20261223-090000"));
+    }
+
     [Fact]
     public void AFolderThatCannotBeWrittenToStopsNothing()
     {

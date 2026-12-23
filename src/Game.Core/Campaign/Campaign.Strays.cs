@@ -66,7 +66,7 @@ public sealed partial class Campaign
     /// <summary>After every tick: what has come into view, what is going by, and when the clock has to slow down for it.</summary>
     private void LookOut(FlightSession session, double before)
     {
-        _beside = null; string around = session.Vessel.Parent.Name; if (!Strays.Covers(around)) { if (State.Detour is not null) DropVisit(); session.Appointment = null; return; }
+        _beside = null; string around = session.Vessel.Parent.Name; if (Here is not null || !Strays.Covers(around)) { if (State.Detour is not null) DropVisit(); session.Appointment = null; return; }
         double now = session.Clock.CurrentSeconds; var watch = Strays; var open = OpenStrays;
         watch.Update(session, watch.Fields.Where(f => CanWatch(session, f.Family)).ToArray(), Effect(s => s.Sight), open);
         Find(session, watch.Seen(now)); GoBy(session, before, now); Appoint(session, now);

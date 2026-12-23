@@ -17,7 +17,7 @@ public sealed record Berth(string Vessel, int Section, int Seats, IReadOnlyList<
 public sealed partial class Campaign
 {
     /// <summary>Lines of the craft attached to another one.</summary>
-    private VesselRecord[] AttachedTo(string host) => State.Vessels.Values.Where(v => v.DockedTo == host).ToArray();
+    private VesselRecord[] AttachedTo(string host) => Ours.Values.Where(v => v.DockedTo == host).ToArray();
 
     /// <summary>Brings the books in line with what is docked to what.</summary>
     private void Regroup(FlightSession session)
@@ -27,7 +27,7 @@ public sealed partial class Campaign
             {
                 string name = section.Name ?? craft.VesselName; string? host = name == craft.VesselName ? null : craft.VesselName;
                 if (host is not null && !craft.Loadout.Works(section)) continue;   // a port that was torn off somebody
-                if (State.Vessels.TryGetValue(name, out var line) && line.DockedTo != host) { State.Vessels[name] = line with { DockedTo = host }; Changed(); }
+                if (Ours.TryGetValue(name, out var line) && line.DockedTo != host) { Ours[name] = line with { DockedTo = host }; Changed(); }
             }
     }
 
@@ -35,7 +35,7 @@ public sealed partial class Campaign
     /// the ship a probe was dropped from.</summary>
     private void EnterParted(FlightSession session)
     {
-        foreach (var craft in session.Flyable) if (craft.VesselName != Record.Vessel && !State.Vessels.ContainsKey(craft.VesselName)) Enter(session, craft);
+        foreach (var craft in session.Flyable) if (craft.VesselName != Record.Vessel && !Ours.ContainsKey(craft.VesselName)) Enter(session, craft);
     }
 
     /// <summary>Opens a line for a craft that has parted from the one being flown. It takes along whoever has no seat in what is left, its share of
@@ -58,7 +58,7 @@ public sealed partial class Campaign
             Vessel = name, Crew = crew, Cost = cost, MassKg = craft.Vessel.MassKg, Parts = craft.Loadout.Parts.Count, Stages = craft.Loadout.RemainingStages.Count + 1, ScienceSent = 0,
             DestroyedAt = null, Data = [], Bodies = Copy(mother.Bodies), Landings = Copy(mother.Landings), Given = Copy(mother.Given), Completed = [],
         };
-        State.Vessels[name] = At(new(name, "", false, 0, 0, null, crew, mother.LaunchedAt, State.TimeSeconds, cost, record), craft.Vessel, session.Clock.CurrentSeconds); Changed();
+        Ours[name] = At(new(name, "", false, 0, 0, null, crew, mother.LaunchedAt, Present, cost, record), craft.Vessel, session.Clock.CurrentSeconds); Changed();
     }
 
     /// <summary>The craft that carries a name: itself, or the group it is docked in.</summary>
@@ -86,12 +86,12 @@ public sealed partial class Campaign
 
     private double Close(VesselRecord line, FlightOutcome outcome, double? destroyedAt, string at, List<CrewReport>? reports = null)
     {
-        double science = 0; var record = line.Flight with { DestroyedAt = destroyedAt }; State.Vessels.Remove(line.Name);
+        double science = 0; var record = line.Flight with { DestroyedAt = destroyedAt }; Ours.Remove(line.Name);
         if (outcome == FlightOutcome.Recovered) foreach (var data in record.Data) science += Credit(data, 1);
-        else if (outcome == FlightOutcome.Destroyed) State.Count("vesselsLost");
+        else if (outcome == FlightOutcome.Destroyed) Count("vesselsLost");
         foreach (var c in line.Crew.Select(id => State.Crew.GetValueOrDefault(id)).OfType<CrewMember>())
         { var report = SettleCrew(c, record, outcome, Content.Home.Body); reports?.Add(report); }
-        State.Log.Add(new(line.Name, line.LaunchedAt, State.TimeSeconds, outcome, at, line.Crew, line.Cost, 0, record.ScienceSent, record.MaxAltitude,
+        Logbook.Add(new(line.Name, line.LaunchedAt, Present, outcome, at, line.Crew, line.Cost, 0, record.ScienceSent, record.MaxAltitude,
             record.MaxSpeed, record.Completed.ToArray())); Changed();
         return science;
     }
@@ -105,7 +105,7 @@ public sealed partial class Campaign
         foreach (var section in loadout.Assembly.Sections)
         {
             string name = section.Name ?? session.Active.VesselName; if (name != session.Active.VesselName && !loadout.Works(section)) continue;
-            string[]? crew = name == Record.Vessel ? Record.Crew : State.Vessels.GetValueOrDefault(name)?.Crew; if (crew is null) continue;
+            string[]? crew = name == Record.Vessel ? Record.Crew : Ours.GetValueOrDefault(name)?.Crew; if (crew is null) continue;
             berths.Add(new(name, section.Index, loadout.StoresOf(section.Index).Seats,
                 crew.Select(id => State.Crew.GetValueOrDefault(id)).OfType<CrewMember>().ToArray()));
         }
@@ -133,8 +133,8 @@ public sealed partial class Campaign
         void Seat(string vessel, Func<string[], string[]> change)
         {
             if (vessel == Record.Vessel) { Record.Crew = change(Record.Crew); return; }
-            var line = State.Vessels[vessel]; string[] crew = change(line.Crew);
-            State.Vessels[vessel] = line with { Crew = crew, Flight = line.Flight with { Crew = crew } };
+            var line = Ours[vessel]; string[] crew = change(line.Crew);
+            Ours[vessel] = line with { Crew = crew, Flight = line.Flight with { Crew = crew } };
         }
     }
 }
