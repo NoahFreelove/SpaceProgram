@@ -159,6 +159,14 @@ public sealed class ScriptGameAttackTests : IDisposable
         Assert.InRange(lines, 10, 2 * 2 * 10); foreach (string mod in new[] { "aaa", "bbb" }) Assert.Contains(Of(s, mod).Lines, l => l.StartsWith("Not said: ", StringComparison.Ordinal));
     }
 
+    /// <summary>A script that is over, and taken off the list, may have lines that nobody has heard yet.</summary>
+    [Fact]
+    public void WhatHasBeenSaidIsHeardAlsoWhenItsScriptIsGone()
+    {
+        var s = Orbit(TestWorld.Content); s.Computer.Start(ScriptProgram.Own("own.lua", _ => "say('okafor', 'one') say('okafor', 'two')")); Fly(s, 5); s.Computer.Dismiss(Of(s, "own.lua")); Assert.Empty(s.Computer.Scripts);
+        string save = s.Save(); s = FlightSession.Load(TestWorld.Content, save); Assert.Equal(save, s.Save()); var heard = new List<string>(); s.Computer.Spoke += (_, text) => heard.Add(text); Fly(s, 100); Assert.Equal(["two"], heard);
+    }
+
     /// <summary>The people of the game wait for a gap with their remarks, or keep them to themselves. A script that never stopped talking left them none.</summary>
     [Fact]
     public void ThePeopleOfTheGameSayTheSameWhateverAScriptSays()

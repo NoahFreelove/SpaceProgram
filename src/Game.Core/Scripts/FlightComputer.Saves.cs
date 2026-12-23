@@ -11,7 +11,7 @@ namespace Game.Core.Scripts;
 public sealed partial class FlightComputer
 {
     /// <summary>Everything as it stands, down to the instruction. Null while there is nothing to keep, so that a flight without scripts is saved as ever.</summary>
-    internal ComputerSave? Save() => _scripts.Count == 0 && _waiting.Count == 0 ? null
+    internal ComputerSave? Save() => _scripts.Count == 0 && _waiting.Count == 0 && _talk == 0 ? null
         : new(_scripts.Select(Save).ToArray(), Pilot is null ? null : _scripts.IndexOf(Pilot), _grip, _active, _events.Count > 0 ? _events.ToArray() : null, (_word with { Left = _left is null ? null : _scripts.IndexOf(_left) }) is var word && word != new PilotsWord() ? word : null, _talk, _legs, _panels, _waiting.Count > 0 ? _waiting.ToArray() : null);
     private static ScriptSave Save(RunningScript s)
     {

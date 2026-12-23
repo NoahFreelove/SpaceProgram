@@ -26,6 +26,7 @@ public sealed record ScriptNews(ScriptNewsKind Kind, RunningScript Script);
 /// <summary>Something that a script has said and nobody has heard yet.</summary>
 internal sealed record WaitingLine(string Who, string Text);
 /// <summary>A script in a save. What has been written by the player is in there with it, so a flight goes on the same after the file was changed.</summary>
+/// <param name="SpeaksUntil">Not used any more. It is in saves from before 23 December 2026.</param>
 internal sealed record ScriptSave(string Id, string? Pack, string Name, string? Craft, ScriptState State, byte[]? Machine, long[]? Turns, string[] Lines, string? Problem, string? Details,
     bool IsOffControls, Grip? Had, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long SpeaksUntil, SortedDictionary<string, string>? Texts,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Given = 0, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Said = 0);
