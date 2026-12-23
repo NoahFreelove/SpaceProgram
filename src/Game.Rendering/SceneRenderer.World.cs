@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading;
+using System.Threading.Tasks;
 using Engine.Core;
 using Silk.NET.OpenGL;
 
@@ -54,13 +56,29 @@ public sealed partial class SceneRenderer
         return patterns;
     }
 
+    private readonly Dictionary<PlanetAppearance, (double Radius, Task<AtmosphereTables> Work)> _prepared = new(ReferenceEqualityComparer.Instance); private Task _preparing = Task.CompletedTask;
+
+    /// <summary>Works out ahead of time, on a few other threads, how light goes through the air of a world. The first picture of it would have to wait for that.</summary>
+    /// <returns>Whether that is done, or there is nothing to do.</returns>
+    public bool Prepare(PlanetAppearance look, double radius)
+    {
+        ArgumentNullException.ThrowIfNull(look); if (look.Atmosphere is not { } air || WaitForTerrain) return true;
+        if (!_prepared.TryGetValue(look, out var known) || known.Radius != radius)
+        {
+            // One world after the other, and most of the machine left to the picture.
+            var work = _preparing.ContinueWith(_ => TablesFor(look, air, radius, Math.Max(1, Environment.ProcessorCount / 4)), CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default); _preparing = work; _prepared[look] = known = (radius, work);
+        }
+        return known.Work.IsCompleted;
+    }
+    private static AtmosphereTables TablesFor(PlanetAppearance look, AtmosphereAppearance air, double radius, int threads = -1) { var mean = MeanColor(look, 1e9); return new(AtmosphereMedium.From(air, radius, (mean.X + mean.Y + mean.Z) / 3), threads); }
+
     private PlanetResources ResourcesFor(in PlanetInstance planet)
     {
         if (_resources.TryGetValue(planet.Name, out var known)) { if (ReferenceEquals(known.Look, planet.Appearance) && known.Radius == planet.Radius) return known; known.Dispose(); }
         var look = planet.Appearance; int seed = StableHash(planet.Name); var made = new PlanetResources { Look = look, Radius = planet.Radius, Seed = new((seed & 1023) / 1024f, (seed >> 10 & 1023) / 1024f, (seed >> 20 & 1023) / 1024f) };
         if (look.Atmosphere is { } air)
         {
-            var mean = MeanColor(look, 1e9); var tables = made.Tables = new(AtmosphereMedium.From(air, planet.Radius, (mean.X + mean.Y + mean.Z) / 3));
+            var tables = made.Tables = _prepared.TryGetValue(look, out var ahead) && ahead.Radius == planet.Radius && ahead.Work.IsCompletedSuccessfully ? ahead.Work.Result : TablesFor(look, air, planet.Radius);
             made.Transmittance = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb32f, AtmosphereTables.TransmittanceWidth, AtmosphereTables.TransmittanceHeight).Upload(tables.Transmittance);
             made.MultiScatter = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb32f, AtmosphereTables.MultiSize, AtmosphereTables.MultiSize).Upload(tables.MultiScatter);
             made.Irradiance = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb32f, AtmosphereTables.IrradianceWidth, 1).Upload(tables.Irradiance);

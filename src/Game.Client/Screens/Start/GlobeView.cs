@@ -16,7 +16,7 @@ namespace Game.Client.Screens.Start;
 internal sealed class GlobeView(GameServices services)
 {
     private const double FieldOfView = 26 * Math.PI / 180, Farthest = 1, Nearest = 5;
-    private WorldDefinition? _world; private PlanetAppearance? _look; private BodyGround? _ground; private double _seconds, _zoom = 1, _wantedZoom = 1; private (double Latitude, double Longitude)? _wanted; private double _idle;
+    private WorldDefinition? _world; private PlanetAppearance? _look, _bare; private BodyGround? _ground; private double _seconds, _zoom = 1, _wantedZoom = 1; private (double Latitude, double Longitude)? _wanted; private double _idle;
 
     internal CelestialBody? Body { get; private set; }
     /// <summary>What the camera is over, in degrees.</summary>
@@ -39,7 +39,7 @@ internal sealed class GlobeView(GameServices services)
     internal void Show(WorldDefinition world, CelestialBody body, double longitude = 0)
     {
         if (ReferenceEquals(body, Body)) return;
-        Body = body; _world = world; _look = FlightView.AppearanceOf(services.Content, body); _ground = null; Latitude = 14; Longitude = longitude; _zoom = _wantedZoom = 1; _wanted = null; _idle = 10;
+        Body = body; _world = world; _look = FlightView.AppearanceOf(services.Content, body); _bare = null; _ground = null; Latitude = 14; Longitude = longitude; _zoom = _wantedZoom = 1; _wanted = null; _idle = 10;
     }
     internal void GoTo(double latitude, double longitude) { _wanted = (latitude, longitude); _idle = 0; }
     /// <summary>Turns it under the pointer: <paramref name="by"/> in design units.</summary>
@@ -96,8 +96,10 @@ internal sealed class GlobeView(GameServices services)
     {
         if (Body is not { } body || _look is not { } look) return; var renderer = services.Renderer; var turned = Orientation; bool star = FlightStart.IsStar(body); double radius = body.Radius;
         Vec3d sun = star ? Vec3d.Zero : turned.Rotate(new Vec3d(-.62, .42, .66)).Normalized() * SunDistance; _ground = BodyGround.Of(body, look, _world!, _ground);
+        // Without its air for the moment that is needed to work out how light goes through it.
+        var seen = renderer.Prepare(look, radius) ? look : _bare ??= look with { Atmosphere = null, Clouds = null };
         renderer.BeginFrame(new SceneView(new CameraState(Eye * radius, turned, FieldOfView, .05), sun, star ? radius : SunRadius, _seconds, star ? Starlight : 1, 1.6f) { Sky = Heaven ? Skies.Of(services.Content, _world!) : null });
-        renderer.DrawPlanet(new(body.Name, Vec3d.Zero, QuatD.Identity, radius, look) { Ground = _ground }); renderer.EndFrame();
+        renderer.DrawPlanet(new(body.Name, Vec3d.Zero, QuatD.Identity, radius, seen) { Ground = _ground }); renderer.EndFrame();
     }
     private const double SunDistance = 1.496e11, SunRadius = 6.96e8;
 }

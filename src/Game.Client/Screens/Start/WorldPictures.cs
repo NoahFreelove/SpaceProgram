@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using Engine.Sim;
 using Game.Client.Flight;
 using Game.Client.Ui;
@@ -9,8 +10,8 @@ using Game.Core.Flight;
 
 namespace Game.Client.Screens.Start;
 
-/// <summary>A small picture of every world, painted by the game's own renderer: one in a frame, the first time somebody looks at the list, and
-/// kept until the game ends. Until its picture is there a world is a disc of its own colour.</summary>
+/// <summary>A small picture of every world, painted by the game's own renderer: one in a frame, the first time somebody looks at the list, as soon as
+/// what it needs has been worked out elsewhere, and kept until the game ends. Until its picture is there a world is a disc of its own colour.</summary>
 internal sealed class WorldPictures
 {
     private const int Size = 128, Oversampled = 2, Patience = 40;
@@ -20,6 +21,18 @@ internal sealed class WorldPictures
     private WorldPictures(GameServices services) { _services = services; _globe = new(services) { Turning = false, Heaven = false, Starlight = .2f }; }
     internal static WorldPictures For(GameServices services) => Kept.GetValue(services.Ui, _ => new(services));
 
+    private Task<IReadOnlyList<SystemWorlds>>? _systems; private Task? _spots;
+    /// <summary>Has other threads work out what the pictures and the first look at a world need. The main menu asks for it in every frame, so that nobody has to wait later.</summary>
+    internal void ThinkAhead()
+    {
+        if (_spots is not null || _services.Renderer.WaitForTerrain) return; var content = _services.Content;
+        _systems ??= Task.Run(() => StartChoice.SystemsOf(content)); if (!_systems.IsCompleted) return; var systems = _systems.GetAwaiter().GetResult();
+        foreach (var system in systems) foreach (var body in system.System.Bodies) _services.Renderer.Prepare(FlightView.AppearanceOf(content, body), body.Radius);
+        _spots = Task.Run(() => { foreach (var system in systems) foreach (var body in system.System.Bodies) StartChoice.BestSide(content, body); });
+    }
+    /// <summary>Whether a world can be painted without anybody waiting for it.</summary>
+    private bool Ready(CelestialBody body) => _services.Renderer.WaitForTerrain || _spots is { IsCompleted: true } && _services.Renderer.Prepare(FlightView.AppearanceOf(_services.Content, body), body.Radius);
+
     /// <summary>For <see cref="Canvas.Image"/>, or 0 while there is none yet.</summary>
     internal nint this[string system, string body] => _images.GetValueOrDefault((system, body));
 
@@ -27,12 +40,13 @@ internal sealed class WorldPictures
     /// <returns>Whether there is more to paint.</returns>
     internal bool PaintNext(IReadOnlyList<SystemWorlds> systems)
     {
+        bool more = false; ThinkAhead();
         foreach (var system in systems) foreach (var group in system.Groups) foreach (var body in group.Worlds)
         {
             var key = (system.Definition.Id, body.Name); if (_images.ContainsKey(key)) continue;
-            Paint(system.Definition, body, key); return true;
+            more = true; if (!Ready(body)) continue; Paint(system.Definition, body, key); return true;
         }
-        return false;
+        return more;
     }
 
     private void Paint(WorldDefinition world, CelestialBody body, (string, string) key)

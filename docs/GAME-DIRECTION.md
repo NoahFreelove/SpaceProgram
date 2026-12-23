@@ -75,9 +75,11 @@ with two Lambert arcs, on another thread, once per course.
 Every world of every system can be started from: in orbit, coming down, on the ground, or on a pad. Stars and gas giants offer an orbit
 only. `StartChoice` is the screen without the drawing, `StartPlan` settles the choice, and `FlightSession.Begin` flies it. What is
 offered follows from the world itself, so a mod's world needs nothing extra. On worlds without a launch site a small pad
-comes in crates. The radio is
-heard at the home world and at the world the flight began on, whichever is nearer. Steering needs no radio, only a crew or a
-charged battery. Unusual events are off unless chosen.
+comes in crates. The radio is heard at the home world and at the world the flight began on, whichever is nearer. Steering needs
+no radio, only a crew or a charged battery. Unusual events are off unless chosen.
+
+Whether a craft can reach orbit from a world with air is not a formula but a climb, flown on paper beside the picture (`Climb`). The marks
+on the instruments lead into orbit from every world with ground, and through thick air they give the same advice as the start screen.
 
 ## Where it stands
 
@@ -90,9 +92,10 @@ What Noah said after the first flight by hand (2026-12-22, to 65 km): the interf
 things that matter, such as the handles of a planned burn on the map, were hidden behind others. The cockpit was rebuilt after that
 (see *What is on the screen* below). Nobody has flown with the new one yet, and only a person can say whether it is calm enough.
 
-Next: real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)). Since 2026-12-23 the plan is an interpreter
-of our own for a subset of Lua, in safe C#, in place of WebAssembly: authors write text and need no compiler, and we ship no native engine
-that somebody has to patch within days. Players decide which mods run: new and changed ones wait until they are switched on, and saves know their mods.
+Next: real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)). They are written in Lua and run
+in an interpreter of our own, in safe C#, in place of WebAssembly: authors write text and need no compiler, and we ship no native engine
+that somebody has to patch within days. The interpreter is built (`src/Game.Scripting`, [the language](SCRIPTING.md)); what a script can
+ask and tell the game comes next. Players decide which mods run: new and changed ones wait until they are switched on, and saves know their mods.
 
 And a test on Intel graphics with Noah at the machine.
 

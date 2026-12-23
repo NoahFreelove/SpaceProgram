@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The interpreter for mod scripts. It references nothing on purpose: what is not here cannot be reached from a script.
+       Never add a project, a package or unsafe code to it. ScriptWallTests checks the built assembly. -->
+  <PropertyGroup>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Game.Tests" />
+  </ItemGroup>
+</Project>
