@@ -48,4 +48,35 @@ public sealed class OwnProgramsTests : IDisposable
         Put("big.lua", "--" + new string('x', ModLimits.ScriptFileBytes)); Put("gone.lua", "wait(1)"); var s = TestWorld.Flight(); var found = Mine.Look(); File.Delete(Path.Combine(Folder, "gone.lua"));
         Assert.Contains("too large", found[0].Description); var scripts = found.Select(s.Computer.Start).ToArray(); s.Tick(); Assert.All(scripts, x => Assert.Equal(ScriptState.Failed, x.State)); Assert.Contains("too large", scripts[0].Problem); Assert.Contains("gone.lua", scripts[1].Problem);
     }
+
+    /// <summary>A pipe looks like an empty file, and reading from one waits until somebody writes into it. The game stood still as soon as the page was opened.</summary>
+    [Fact]
+    public void APipeDoesNotHoldUpTheGame()
+    {
+        if (OperatingSystem.IsWindows()) return; Put("mine.lua", "return 1"); using (var made = System.Diagnostics.Process.Start("mkfifo", Path.Combine(Folder, "pipe.lua"))) made.WaitForExit();
+        var look = System.Threading.Tasks.Task.Run(() => Mine.Look()); bool came = look.Wait(5000); if (!came) File.OpenWrite(Path.Combine(Folder, "pipe.lua")).Dispose(); Assert.True(came); Assert.Equal(["mine", "pipe"], look.Result.Select(p => p.Name)); Assert.Equal("", look.Result[1].Read("pipe.lua"));
+    }
+
+    /// <summary>With more files than the list has room for, it was up to the disk which of them were there.</summary>
+    [Fact]
+    public void WithTooManyFilesTheListStillBeginsAtTheBeginning()
+    {
+        for (int i = 0; i < 450; i++) Put($"p{(i * 7) % 450:000}.lua", ""); Assert.Equal(Enumerable.Range(0, 200).Select(i => $"p{i:000}.lua"), Mine.Look().Select(p => p.Id));
+    }
+
+    /// <summary>A link that leads nowhere counts as something, and so does a folder.</summary>
+    [Fact]
+    public void ACopyStepsAsideForLinksAndFoldersToo()
+    {
+        var ascent = ScriptLibrary.Programs(TestWorld.Content).First(p => p.Id == "ascent"); Directory.CreateDirectory(Path.Combine(Folder, "ascent-2.lua")); File.CreateSymbolicLink(Path.Combine(Folder, "ascent.lua"), Path.Combine(_root, "nowhere.lua"));
+        Assert.Equal("ascent-3.lua", Mine.Take(ascent)); Assert.False(File.Exists(Path.Combine(_root, "nowhere.lua"))); Assert.NotNull(new FileInfo(Path.Combine(Folder, "ascent.lua")).LinkTarget);
+    }
+
+    /// <summary>A program can ask for files that are not there for as long as it likes. Each question went to the disk, and each name was kept.</summary>
+    [Fact]
+    public void AskingForFilesThatAreNotThereComesToAnEnd()
+    {
+        Put("ask.lua", "part = require 'lib.part' n = 0 while true do pcall(require, 'x' .. n) n = n + 1 end"); Put("lib/part.lua", "return 2"); var s = TestWorld.Flight(); var script = s.Computer.Start(Mine.Look().Single(p => p.Id == "ask.lua")); for (int i = 0; i < 400; i++) s.Tick();
+        Assert.Equal(ScriptState.Running, script.State); Assert.True(script.Machine!.GetGlobal("n").AsWhole > 1000); Assert.InRange(script.Texts.Count, 2, 300); Assert.Equal(2, script.Machine.GetGlobal("part").AsWhole);
+    }
 }

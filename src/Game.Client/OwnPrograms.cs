@@ -21,8 +21,8 @@ internal sealed class OwnPrograms(string folder)
     {
         try
         {
-            return Directory.CreateDirectory(folder).EnumerateFiles("*" + ScriptLibrary.Extension).Where(f => f.Name[0] != '.' && f.LinkTarget is null).Take(Most)
-                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).Select(f => ScriptProgram.Own(f.Name, Read)).ToArray();
+            return Directory.CreateDirectory(folder).EnumerateFiles("*" + ScriptLibrary.Extension).Where(f => f.Name[0] != '.' && f.LinkTarget is null)
+                .OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.Name, StringComparer.Ordinal).Take(Most).Select(f => ScriptProgram.Own(f.Name, Read)).ToArray();
         }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { Console.Error.WriteLine($"Programs: {ex.Message}"); return []; }
     }
@@ -35,8 +35,10 @@ internal sealed class OwnPrograms(string folder)
         try
         {
             for (int i = 0; i < steps.Length; i++) { at = Path.Combine(at, steps[i]); FileSystemInfo here = i < steps.Length - 1 ? new DirectoryInfo(at) : new FileInfo(at); if (!here.Exists || here.LinkTarget is not null) return null; }
-            if (new FileInfo(at).Length > ModLimits.ScriptFileBytes) throw new InvalidDataException($"this file is too large. {ModLimits.ScriptFileBytes >> 10} KB is the most.");
-            return File.ReadAllText(at);
+            // Pipes and devices say that they are empty as well, and reading from one can take for ever.
+            if (new FileInfo(at).Length == 0) return ""; using var stream = File.OpenRead(at); var bytes = new byte[ModLimits.ScriptFileBytes + 1]; int size = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+            if (size == bytes.Length) throw new InvalidDataException($"this file is too large. {ModLimits.ScriptFileBytes >> 10} KB is the most.");
+            using var text = new StreamReader(new MemoryStream(bytes, 0, size)); return text.ReadToEnd();
         }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { throw new InvalidDataException(SafeFile.Say(ex)); }
     }
@@ -47,7 +49,7 @@ internal sealed class OwnPrograms(string folder)
     internal string Take(ScriptProgram program)
     {
         string text = program.Read(program.File) ?? throw new InvalidDataException("there is no such file any more"), name = Path.GetFileNameWithoutExtension(program.File), file = name + ScriptLibrary.Extension;
-        for (int i = 2; File.Exists(Path.Combine(folder, file)); i++) file = $"{name}-{i}{ScriptLibrary.Extension}";
+        for (int i = 2; new FileInfo(Path.Combine(folder, file)) is { Exists: true } or { LinkTarget: not null } || Directory.Exists(Path.Combine(folder, file)); i++) file = $"{name}-{i}{ScriptLibrary.Extension}";
         try { Directory.CreateDirectory(folder); SafeFile.Write(Path.Combine(folder, file), text); return file; } catch (Exception ex) when (SafeFile.IsFileError(ex)) { throw new InvalidDataException(SafeFile.Say(ex)); }
     }
 }

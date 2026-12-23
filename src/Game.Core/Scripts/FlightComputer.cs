@@ -55,7 +55,7 @@ internal sealed record PilotsWord(long Acts = 0, long Hand = 0, long Warp = 0, l
 public sealed partial class FlightComputer
 {
     internal const long ShortestWait = 5, Instructions = 4000, StepInstructions = 12_000, InstructionsToLook = 100, TurnsPerStep = 10, StopsPerStep = 40; internal const double LongestWait = 1e10;
-    private const int MostPrograms = 8; private const double MostToSay = 60;
+    private const int MostPrograms = 8, MostFiles = 256; private const double MostToSay = 60;
     /// <summary>Ticks. For how long a hand still takes the craft from a script that has let go; for how long at least a stopped warp stays stopped; how often the screen is told who flies; how long legs and panels take before a script may move them again.</summary>
     private const long LetGoCounts = 3000, WarpRests = 3000, TellAgain = 500, MoveAgain = 50;
     internal static readonly ScriptLimits Limits = new() { Memory = 2 << 20, TextLength = 64 << 10, Coroutines = 64, SourceLength = 256 << 10 };
@@ -97,9 +97,9 @@ public sealed partial class FlightComputer
     private RunningScript Start(ScriptProgram program, string? craft)
     {
         foreach (var same in _scripts.Where(s => s.Program.Id == program.Id && s.Program.Pack == program.Pack && s.Craft == craft).ToArray()) { Stop(same); _scripts.Remove(same); }
-        // The texts are read once. What the player does to the file afterwards is for the next start.
+        // The texts are read once. What the player does to the file afterwards is for the next start. Names of files that are not there count as well.
         var texts = new Dictionary<string, string?>(StringComparer.Ordinal); var read = program.Read;
-        var script = new RunningScript(this, program with { Read = file => texts.TryGetValue(file, out string? known) ? known : texts[file] = read(file) }, craft) { Texts = texts }; _scripts.Add(script);
+        var script = new RunningScript(this, program with { Read = file => texts.TryGetValue(file, out string? known) ? known : texts.Count >= MostFiles ? null : texts[file] = read(file) }, craft) { Texts = texts }; _scripts.Add(script);
         if (craft is not null && _scripts.Count(s => s.Craft == craft && s.Machine is not null) >= MostPrograms) { Fail(script, $"{MostPrograms} programs are running already"); return script; }
         try { script.Begin(new(GameInterface.Host, Limits, SeedOf(program), FindModule(script.Program)), Now); } catch (ScriptException ex) { Fail(script, ex.Problem); } catch (InvalidDataException ex) { Fail(script, $"{program.File}: {ex.Message}"); }
         return script;
