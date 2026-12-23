@@ -6,10 +6,15 @@ using System.Text;
 namespace Game.Scripting;
 
 /// <summary>What came of loading a save.</summary>
-/// <param name="IsExact">True: every task stands exactly where it stood. False: the program is no longer the same, so only the table
-/// <c>storage</c> was carried over; load the program into the machine and start it from its beginning.</param>
-/// <param name="Reason">Why it is not exact.</param>
-public sealed record ScriptRestored(ScriptMachine Machine, bool IsExact, string? Reason);
+public sealed class ScriptRestored(ScriptMachine machine, bool isExact, string? reason)
+{
+    public ScriptMachine Machine => machine;
+    /// <summary>True: every task stands exactly where it stood. False: the program is no longer the same, so only the table
+    /// <c>storage</c> was carried over; load the program into the machine and start it from its beginning.</summary>
+    public bool IsExact => isExact;
+    /// <summary>Why it is not exact.</summary>
+    public string? Reason => reason;
+}
 
 /// <remarks>
 /// A save holds everything a script can reach, as a numbered list of objects that refer to each other by number. It does not hold any
@@ -59,7 +64,7 @@ public sealed partial class ScriptMachine
     /// <summary>Everything about this machine as bytes, for <see cref="Restore"/>. Not while it runs.</summary>
     public byte[] Save()
     {
-        if (_running is not null) throw new InvalidOperationException("A script cannot be saved while it runs.");
+        CheckIsStill();
         var constants = new Dictionary<ScriptString, (int, int, int)>(ReferenceEqualityComparer.Instance);
         for (int c = 0; c <= _chunks.Count; c++)
             for (int p = 0; p < ChunkAt(c).All.Count; p++) for (int k = 0; k < ChunkAt(c).All[p].Constants.Length; k++) if (ChunkAt(c).All[p].Constants[k].Tag is ScriptString s) constants.TryAdd(s, (c, p, k));
@@ -70,7 +75,7 @@ public sealed partial class ScriptMachine
 
         var head = new Writer(); head.Fixed(Library.Code.Fingerprint); head.Count(_chunks.Count);
         foreach (var c in _chunks) { head.Text(c.Name); head.Fixed(c.Fingerprint); }
-        head.Fixed(RandomState); head.Signed(_lastId); head.Count(_coroutines); head.Count(_nextCoroutineCount); head.Count(Meter.Allocated); head.Count(Meter.NextCount); head.Count(-Meter.Left);
+        head.Fixed(RandomState); head.Signed(_lastId); head.Count(_coroutines); head.Count(_nextCoroutineCount); head.Count(_objects); head.Count(Meter.Allocated); head.Count(Meter.NextCount); head.Count(_debt);
         head.Count(body.Objects.Count);
         foreach (var o in body.Objects)
             switch (o)
@@ -171,7 +176,7 @@ public sealed partial class ScriptMachine
     /// <param name="reason">Set, and nothing else done, if the program is not the one that was saved.</param>
     private void ReadAll(Reader from, Func<string, string?>? findText, ref string? reason)
     {
-        _isReading = true; Meter.Left = 100_000_000; Meter.NextCount = Limits.Memory * 4; bool exact = findText is not null; ulong library = from.Fixed(); int chunks = from.Count(); if (exact && library != Library.Code.Fingerprint) { reason = "the script engine has changed"; return; }
+        _isReading = Meter.IsStrict = true; Meter.Left = 100_000_000; Meter.NextCount = Limits.Memory * 4; bool exact = findText is not null; ulong library = from.Fixed(); int chunks = from.Count(); if (exact && library != Library.Code.Fingerprint) { reason = "the script engine has changed"; return; }
         for (int i = 0; i < chunks; i++)
         {
             string name = from.Text() ?? throw Broken("a file has no name"); ulong print = from.Fixed(); if (!exact) continue;
@@ -180,7 +185,7 @@ public sealed partial class ScriptMachine
             try { if (AddChunk(name, text).Fingerprint == print) continue; } catch (ScriptException) { }
             reason = $"{name} has changed"; return;
         }
-        ulong random = from.Fixed(); int lastId = (int)from.Signed(), coroutines = from.Small(int.MaxValue), nextCoroutines = from.Small(Limits.Coroutines * 3L); long allocated = from.Long(Limits.Memory * 4), nextCount = from.Long(Limits.Memory * 2), debt = from.Long(long.MaxValue / 4);
+        ulong random = from.Fixed(); int lastId = (int)from.Signed(), coroutines = from.Small(int.MaxValue), nextCoroutines = from.Small(Limits.Coroutines * 3L); long objects = from.Long(Limits.Memory), allocated = from.Long(Limits.Memory * 4), nextCount = from.Long(Limits.Memory * 2), debt = from.Long(1L << 28);
 
         // First every object as an empty shell, so that they can refer to each other in any order.
         var shells = new Shell[from.Count()]; var hostTables = new Dictionary<string, Table>(StringComparer.Ordinal); FindHostTables(Globals, hostTables);
@@ -220,13 +225,13 @@ public sealed partial class ScriptMachine
         int tasks = from.Count(); for (int i = 0; i < tasks; i++) ReadTask(ref from, shells, exact);
         for (int i = 0; i < shells.Length; i++) ReadObject(ref from, shells, shells[i], exact);
         if (from.Left > 0) throw Broken("there is something after its end");
-        _isReading = false; Meter.Left = 0; Meter.NextCount = Limits.Memory * 2;
+        _isReading = Meter.IsStrict = false; Meter.Left = 0; Meter.NextCount = Limits.Memory * 2;
         if (!exact) { if (globals.Get(Library.Storage).Tag is Table storage) Globals.Put(Library.Storage, storage); }
         else
         {
-            CheckCoroutines(shells); Globals = globals; TextMeta = textMeta; Helpers = helpers; RandomState = random; _lastId = lastId; Meter.Left = -debt;
+            CheckCoroutines(shells); Globals = globals; TextMeta = textMeta; Helpers = helpers; RandomState = random; _lastId = lastId; _debt = debt;
             // These may be made up, but not for long: when the sum gets to the next count, which is at most twice the limit, the truth comes out.
-            Meter.Allocated = allocated; Meter.NextCount = nextCount; _coroutines = coroutines; _nextCoroutineCount = nextCoroutines; return;
+            Meter.Allocated = allocated; Meter.NextCount = nextCount; _coroutines = coroutines; _nextCoroutineCount = nextCoroutines; _objects = objects; return;
         }
         Meter.Allocated = CountMemory(); if (Meter.Allocated > Limits.Memory) throw Broken("it holds more than a script may");
     }

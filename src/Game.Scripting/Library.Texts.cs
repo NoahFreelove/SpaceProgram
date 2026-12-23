@@ -176,7 +176,7 @@ internal static partial class Library
                     long n = Whole(c, argument); ulong size = (ulong)n; length = 0;
                     if (kind is 'd' or 'i') { if (n < 0) { size = unchecked(0 - size); sign = "-"u8; } else sign = plus ? "+"u8 : space ? " "u8 : ""u8; size.TryFormat(body, out length, default, CultureInfo.InvariantCulture); }
                     else if (kind == 'o') { for (ulong rest = size; rest > 0 || length == 0; rest >>= 3) body[length++] = (byte)('0' + (rest & 7)); body[..length].Reverse(); if (full && n != 0) sign = "0"u8; }
-                    else { size.TryFormat(body, out length, [kind], CultureInfo.InvariantCulture); if (full && n != 0) sign = kind == 'x' ? "0x"u8 : "0X"u8; }
+                    else { size.TryFormat(body, out length, new ReadOnlySpan<char>(in kind), CultureInfo.InvariantCulture); if (full && n != 0) sign = kind == 'x' ? "0x"u8 : "0X"u8; }
                     if (precision is { } places) { if (places == 0 && n == 0) length = 0; zeros = Math.Max(0, places - length); zero = false; }
                     break;
                 }

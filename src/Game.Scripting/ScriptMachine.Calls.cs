@@ -146,11 +146,10 @@ public sealed partial class ScriptMachine
 
     internal void Answer(ScriptTask task, ReadOnlySpan<ScriptValue> values)
     {
-        if (_running is not null) throw new InvalidOperationException("The answer has to wait until the script has stopped.");
-        _running = task;
+        _running = task; Meter.IsStrict = true;
         try { Deliver(task.Current!, values, 0, 0, After.Below, 0); }
         catch (ScriptError e) { Fail(task, e); }
-        finally { _running = null; }
+        finally { _running = null; Meter.IsStrict = false; }
     }
 
     // ---- errors
@@ -194,7 +193,7 @@ public sealed partial class ScriptMachine
     private void Fail(ScriptTask task, ScriptError error)
     {
         ScriptProblem problem; try { problem = Describe(task, error); } catch (Exception e) { problem = new(ScriptErrorKind.Internal, ScriptError.Internal(e).Message, null, 0, null, []); }
-        Stop(task); task.Keep([]); task.Problem = problem; task.Status = ScriptStatus.Failed; Meter.Left = Math.Max(Meter.Left, 0);
+        Stop(task); task.Keep([]); task.Problem = problem; task.Status = ScriptStatus.Failed;
     }
 
     internal void Stop(ScriptTask task)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using Game.Scripting;
 using Xunit;
 
@@ -8,7 +9,19 @@ namespace Game.Tests;
 /// <summary>That scripts mean what they mean in Lua.</summary>
 public class ScriptLanguageTests
 {
-    public static TheoryData<string> Files => ["numbers", "texts", "tables", "functions", "metatables", "coroutines", "errors"];
+    /// <summary>Somewhere a comma stands in 1.5, somewhere else there is another minus sign. A script must not notice where it runs.</summary>
+    [Theory, MemberData(nameof(Files))]
+    public void ItPrintsTheSameInEveryCountry(string name)
+    {
+        var before = CultureInfo.CurrentCulture; var odd = (CultureInfo)CultureInfo.GetCultureInfo("tr-TR").Clone(); odd.NumberFormat = new() { NumberDecimalSeparator = "#", NumberGroupSeparator = "_", NegativeSign = "~", NaNSymbol = "?", PositiveInfinitySymbol = "!" };
+        var usual = new ScriptBench(); usual.Run(ScriptBench.File(name + ".lua") + Messages);
+        try { CultureInfo.CurrentCulture = odd; var here = new ScriptBench(); here.Run(ScriptBench.File(name + ".lua") + Messages); Assert.Equal(usual.Printed.ToString(), here.Printed.ToString()); }
+        finally { CultureInfo.CurrentCulture = before; }
+    }
+    private const string Messages = "\nprint(pcall(string.rep, 'x', 1e9)) print(pcall(string.rep, 'x', -1.5)) print(pcall(string.rep, 'x', {}, -1.5)) print(pcall(string.find, ('a'):rep(400), ('a*'):rep(20) .. 'b')) print(tostring(-1.5), -7, 1e300, -1/0, tonumber('-1.5'), ('%5.2f'):format(-3.25), 'I' == ('i'):upper())";
+
+    internal static readonly string[] Names = ["numbers", "texts", "tables", "functions", "metatables", "coroutines", "errors"];
+    public static TheoryData<string> Files => [.. Names];
 
     /// <summary>The programs in Scripts are ours. What they print was written down once by running them with Lua 5.4.8 (liblua5.4, from its authors),
     /// so our engine has to agree with the real one to the letter.</summary>

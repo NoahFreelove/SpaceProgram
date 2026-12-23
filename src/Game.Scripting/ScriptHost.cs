@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace Game.Scripting;
 
 /// <summary>How much of everything a script may have.</summary>
-public sealed record ScriptLimits
+public sealed class ScriptLimits
 {
     /// <summary>Bytes of texts, tables, functions and coroutines, and of the compiled program.</summary>
     public long Memory { get; init; } = 8L << 20;
@@ -52,16 +52,16 @@ public sealed class ScriptParameter
     internal string? Reject(in ScriptValue value)
     {
         if (value.IsNil && IsOptional || Kind is null) return null;
-        string wanted = Kind switch
+        bool isGood = value.Kind == Kind;
+        if (isGood && Kind == ScriptKind.Text) isGood = ((ScriptString)value.Tag!).Length <= Most;
+        if (isGood && Kind == ScriptKind.Number) { double number = value.AsNumber!.Value; isGood = number >= Least && number <= Most && double.IsFinite(number) && (!IsWhole || value.AsWhole is not null); }
+        // The words are only made when they are needed: this runs at every call.
+        return isGood ? null : Kind switch
         {
-            ScriptKind.Text => Least > 0 || Most < 1000 ? $"a text of at most {Most:N0} bytes" : "a text", ScriptKind.Boolean => "true or false", ScriptKind.Table => "a table", ScriptKind.Function => "a function",
+            ScriptKind.Text => Most < 1000 || value.Kind == ScriptKind.Text ? $"a text of at most {Numbers.Grouped(Most)} bytes" : "a text", ScriptKind.Boolean => "true or false", ScriptKind.Table => "a table", ScriptKind.Function => "a function",
             _ => (IsWhole ? "a whole number" : "a number") + (Least > -1e15 && Most < 1e15 ? $" from {Bound(Least)} to {Bound(Most)}"
                 : Least > -1e15 ? $" of at least {Bound(Least)}" : Most < 1e15 ? $" of at most {Bound(Most)}" : "")
         };
-        if (value.Kind != Kind) return wanted;
-        if (Kind == ScriptKind.Text) return ((ScriptString)value.Tag!).Length <= Most ? null : $"a text of at most {Most:N0} bytes";
-        if (Kind != ScriptKind.Number) return null;
-        double number = value.AsNumber!.Value; return number >= Least && number <= Most && double.IsFinite(number) && (!IsWhole || value.AsWhole is not null) ? null : wanted;
     }
 }
 

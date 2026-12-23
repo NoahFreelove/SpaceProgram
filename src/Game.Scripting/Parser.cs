@@ -134,7 +134,8 @@ internal sealed class Parser
             Need(Word.Then, "'then' after the condition"); cases.Add((condition, ReadBlock()));
         }
         while (Is(Word.ElseIf));
-        if (Take(Word.Else)) otherwise = ReadBlock();
+        bool twoWords = false; if (Is(Word.Else)) { int at = _lexer.Line; Next(); twoWords = Is(Word.If) && at == _lexer.Line; otherwise = ReadBlock(); }
+        if (twoWords && !Is(Word.EndWord)) throw _lexer.Fail($"expected 'end' to close the 'if' from line {line}, but found {_lexer.Spelling}. Write 'elseif' as one word: 'else if' begins another 'if', which needs an 'end' of its own");
         Close(Word.EndWord, "'end'", "'if'", line); return new IfStatement(line, cases, otherwise);
     }
 
@@ -144,7 +145,7 @@ internal sealed class Parser
         if (Take(Word.Assign))
         {
             var from = ReadExpression(); Need(Word.Comma, "',' and the last number of the loop"); var to = ReadExpression(); var step = Take(Word.Comma) ? ReadExpression() : null;
-            Need(Word.Do, "'do' after the numbers of the 'for'"); var variable = NewLocal(first); var body = ReadBlock([variable]); Close(Word.EndWord, "'end'", "'for'", line);
+            Need(Word.Do, "'do' after the numbers of the 'for'"); var variable = NewLocal(first); var body = ReadBlock(new List<Local> { variable }); Close(Word.EndWord, "'end'", "'for'", line);
             return new CountStatement(line, variable, from, to, step, body);
         }
         var variables = new List<Local> { NewLocal(first) }; while (Take(Word.Comma)) variables.Add(NewLocal(NeedName("the name of a variable")));
@@ -160,7 +161,7 @@ internal sealed class Parser
             isMethod = Is(Word.Colon); Next(); var field = NeedName("the name of a field"); target = new Indexed(line, nameStart, target, new Literal(line, nameStart, ScriptValue.Of(ScriptString.Constant(field)))) { End = _lastEnd };
             if (isMethod) break;
         }
-        CheckAssignable(target); var body = ReadFunction(line, start, isMethod); body.Body.Name = Source(nameStart, target.End); return new Assignment(line, [target], [body]);
+        CheckAssignable(target); var body = ReadFunction(line, start, isMethod); body.Body.Name = Source(nameStart, target.End); return new Assignment(line, new List<Expression> { target }, new List<Expression> { body });
     }
     private string Source(int start, int end) => _lexer.Text(start, end);
     private string Short(int start, int end) => end - start > 60 ? Source(start, start + 57) + "..." : Source(start, end);
@@ -170,7 +171,7 @@ internal sealed class Parser
         int line = _lexer.Line; Next();
         if (Is(Word.Function))
         {
-            int start = _lexer.Start; Next(); var name = NeedName("the name of the function"); var local = NewLocal(name); Declare([local]);
+            int start = _lexer.Start; Next(); var name = NeedName("the name of the function"); var local = NewLocal(name); Declare(new List<Local> { local });
             var function = ReadFunction(line, start, false); function.Body.Name = name; return new LocalFunction(line, local, function);
         }
         var locals = new List<Local>();
@@ -202,6 +203,7 @@ internal sealed class Parser
         if (!Is(Word.Assign) && !Is(Word.Comma))
         {
             if (first is Called call) return new CallStatement(line, call);
+            if (first is GlobalName { Name: var word } && word.ToString() == "continue") throw _lexer.Fail("Lua has no 'continue'. Write 'goto continue', and '::continue::' before the 'end' of the loop", line);
             throw _lexer.Fail(Is(Word.Equal) ? "'==' only compares. To give a variable a value, write '='"
                 : first is GlobalName or LocalName && _lexer.Kind is Word.Name ? $"'{Short(start, _lastEnd)} {_lexer.Name}' is not a statement"
                 : $"'{Short(start, _lastEnd)}' alone does nothing. Expected '=' or a call, but found {_lexer.Spelling}", _lastLine);
@@ -332,8 +334,8 @@ internal sealed class Parser
     private List<Expression> ReadArguments()
     {
         int line = _lexer.Line, start = _lexer.Start;
-        if (Is(Word.Text)) { var text = new Literal(line, start, _lexer.Value); Next(); return [text]; }
-        if (Is(Word.OpenBrace)) return [ReadTable()];
+        if (Is(Word.Text)) { var text = new Literal(line, start, _lexer.Value); Next(); return new List<Expression> { text }; }
+        if (Is(Word.OpenBrace)) return new List<Expression> { ReadTable() };
         Next(); if (Take(Word.Close)) return [];
         var arguments = ReadList(); Close(Word.Close, "')'", "call", line); return arguments;
     }

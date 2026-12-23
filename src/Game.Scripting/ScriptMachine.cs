@@ -24,6 +24,7 @@ public sealed partial class ScriptMachine
     internal readonly Patterns Patterns;
     private readonly List<Chunk> _chunks = []; private readonly List<ScriptTask> _tasks = []; private readonly Dictionary<string, ScriptFields> _fields = new(StringComparer.Ordinal);
     private readonly Func<string, string?>? _findModule;
+    private long _objects;
     private int _lastId, _countNumber, _coroutines, _nextCoroutineCount, _sourceLength;
     private ScriptTask? _running; private bool _inHost, _isReading;
     private ScriptValue[] _carried = new ScriptValue[ScriptCall.FirstResults]; private int _carriedCount;
@@ -46,7 +47,7 @@ public sealed partial class ScriptMachine
         Host = host ?? new(); Limits = limits ?? new(); ArgumentOutOfRangeException.ThrowIfLessThan(Limits.Memory, 256 << 10);
         _findModule = findModule; RandomState = (ulong)seed; _nextCoroutineCount = Limits.Coroutines;
         Meter = new(Limits.Memory, CountMemory) { LongestText = Limits.TextLength }; Call = new(this, Meter); Patterns = new(this);
-        Globals = NewTable(); TextMeta = NewTable(); Helpers = NewTable(); Library.Open(this); AddHost();
+        Globals = NewTable(); TextMeta = NewTable(); Helpers = NewTable(); Library.Open(this); AddHost(); Meter.IsStrict = false;
     }
 
     internal (Coroutine Now, bool IsMain) RunningCoroutine => (_running!.Current!, _running.Current!.Resumer is null);
@@ -89,12 +90,18 @@ public sealed partial class ScriptMachine
     /// <summary>Compiles a source text and gives its main function, ready for <see cref="ScriptTask.Start"/>. Throws a <see cref="ScriptException"/>
     /// that says what is wrong with the text.</summary>
     /// <param name="name">How messages call it, such as <c>ascent.lua</c>.</param>
-    public ScriptValue Load(string name, string text) => ScriptValue.Of(NewClosure(AddChunk(name, text).Main, []));
+    public ScriptValue Load(string name, string text)
+    {
+        CheckIsStill(); Meter.IsStrict = true;
+        try { return ScriptValue.Of(NewClosure(AddChunk(name, text).Main, [])); }
+        finally { Meter.IsStrict = false; }
+    }
+    internal void CheckIsStill() { if (_running is not null) throw new InvalidOperationException("This cannot be done by a function that a script of the same machine has called: the script has to stop first."); }
 
     private Chunk AddChunk(string name, string text)
     {
         ScriptException TooMuch(string why) => new(new(ScriptErrorKind.Syntax, why, name, 0, null, []));
-        if (text.Length > Limits.SourceLength - _sourceLength) throw TooMuch($"the program is too long: more than {Limits.SourceLength:N0} characters in all its files");
+        if (text.Length > Limits.SourceLength - _sourceLength) throw TooMuch($"the program is too long: more than {Numbers.Grouped(Limits.SourceLength)} characters in all its files");
         try { var chunk = Compiler.Compile(name, text, false, Meter); _sourceLength += text.Length; _chunks.Add(chunk); return chunk; }
         catch (ScriptError e) { throw TooMuch(e.Message); }
     }
@@ -117,6 +124,7 @@ public sealed partial class ScriptMachine
     /// <summary>A field of a table, or nil. Metamethods are not asked, so no script runs.</summary>
     public ScriptValue Get(in ScriptValue table, in ScriptValue key) => table.Tag is Table t ? t.Get(key) : default;
     public ScriptValue Get(in ScriptValue table, string key) => table.Tag is Table t ? t.Get(ScriptString.Constant(key)) : default;
+    /// <param name="key">Anything but nil and nan.</param>
     public void Set(in ScriptValue table, in ScriptValue key, in ScriptValue value) => ((Table)table.Tag!).Put(key, value);
     public void Set(in ScriptValue table, string key, in ScriptValue value) => ((Table)table.Tag!).Put(ScriptString.Create(key, Meter), value);
     /// <summary>What <c>#</c> gives for a table without metamethods.</summary>
@@ -135,10 +143,11 @@ public sealed partial class ScriptMachine
         // Like the memory: counted up only, and when it looks like too many, the ones that nobody can reach any more are forgotten.
         if (++_coroutines > _nextCoroutineCount)
         {
-            Meter.Allocated = CountMemory(); if (++_coroutines > Limits.Coroutines) throw ScriptError.Limit($"more than {Limits.Coroutines:N0} coroutines at the same time. Let some of them finish before starting more");
+            Meter.Allocated = CountMemory(); if (++_coroutines > Limits.Coroutines) throw ScriptError.Limit($"more than {Numbers.Grouped(Limits.Coroutines)} coroutines at the same time. Let some of them finish before starting more");
             _nextCoroutineCount = _coroutines + Limits.Coroutines;
         }
-        Meter.Allocate(Coroutine.ObjectBytes); return new(NextId());
+        // Every new coroutine pays its share of the next count, which takes as long as there are things to count.
+        Meter.Charge(_objects >> 6); Meter.Allocate(Coroutine.ObjectBytes); return new(NextId());
     }
 
     /// <summary>Goes through everything the script can reach and adds up its bytes. It frees nothing, that is .NET's work; but whatever is not
@@ -151,10 +160,10 @@ public sealed partial class ScriptMachine
         Find(Globals); Find(TextMeta); Find(Helpers); foreach (var t in _tasks) { bytes += t.Bytes; Find(t.Root); if (t.Current is not null) Find(t.Current); foreach (var v in t.Results) Find(v); }
         foreach (var v in _carried.AsSpan(0, _carriedCount)) Find(v); _carried.AsSpan(_carriedCount).Clear();
         foreach (var v in Call.Results.AsSpan(0, Call.Returned)) Find(v); Call.Results.AsSpan(Call.Returned).Clear();
-        long objects = 0;
+        _objects = 0;
         while (_found.Count > 0)
         {
-            var o = _found[^1]; _found.RemoveAt(_found.Count - 1); objects++;
+            var o = _found[^1]; _found.RemoveAt(_found.Count - 1); _objects++;
             switch (o)
             {
                 case ScriptString s: bytes += ScriptString.Overhead + s.Length; break;
@@ -172,7 +181,7 @@ public sealed partial class ScriptMachine
                     c.Frames.AsSpan(c.Depth).Clear(); break;
             }
         }
-        Meter.Charge(objects * 4); return bytes;
+        return bytes;
     }
     private void Find(in ScriptValue value) { if (value.Tag is HeapObject o) Find(o); }
     private void Find(HeapObject o)

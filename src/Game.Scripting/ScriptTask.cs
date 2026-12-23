@@ -36,10 +36,12 @@ public sealed class ScriptTask
 
     internal ScriptTask(ScriptMachine machine, string name, Coroutine root) { Machine = machine; Name = name; Root = root; }
 
+    private const int MostArguments = 100;
+
     /// <summary>Gets ready to run a function from its beginning. Whatever the task was doing before is forgotten.</summary>
     public void Start(in ScriptValue function, params ReadOnlySpan<ScriptValue> arguments)
     {
-        if (function.Tag is not Function) throw new ArgumentException($"A task needs a function to run, not {function}.");
+        if (function.Tag is not Function) throw new ArgumentException($"A task needs a function to run, not {function}."); ArgumentOutOfRangeException.ThrowIfGreaterThan(arguments.Length, MostArguments);
         Stop(); Root.Room(arguments.Length + 1, Machine.Meter, Machine.Limits.StackValues); Root.Stack[0] = function; arguments.CopyTo(Root.Stack.AsSpan(1));
         Root.Pending = arguments.Length + 1; Root.Status = CoroutineStatus.Running; Current = Root; Status = ScriptStatus.Ready;
     }
@@ -53,12 +55,12 @@ public sealed class ScriptTask
     /// <summary>Gives the function that is being waited for its results. <see cref="Run"/> goes on from there.</summary>
     public void Answer(params ReadOnlySpan<ScriptValue> values)
     {
-        if (Status != ScriptStatus.Waiting) throw new InvalidOperationException("This task is not waiting for anything.");
+        Machine.CheckIsStill(); if (Status != ScriptStatus.Waiting) throw new InvalidOperationException("This task is not waiting for anything."); ArgumentOutOfRangeException.ThrowIfGreaterThan(values.Length, MostArguments);
         Status = ScriptStatus.Ready; WaitingFor = null; Keep([]); Machine.Answer(this, values);
     }
 
     /// <summary>Forgets what it was doing.</summary>
-    public void Stop() { Machine.Stop(this); Status = ScriptStatus.Idle; Problem = null; WaitingFor = null; Keep([]); }
+    public void Stop() { Machine.CheckIsStill(); Machine.Stop(this); Status = ScriptStatus.Idle; Problem = null; WaitingFor = null; Keep([]); }
 
     internal long Bytes => 16L * _results.Length;
     internal int Capacity { get => _results.Length; set => _results = new ScriptValue[value]; }

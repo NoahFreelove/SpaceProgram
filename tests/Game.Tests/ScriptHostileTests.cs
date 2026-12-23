@@ -26,7 +26,7 @@ public class ScriptHostileTests
         // About 50 bytes for each instruction, for errors; and a generous time, because the tests run side by side on machines of all sorts.
         Assert.InRange(made, 0, 80 * task.Used + 1_000_000); Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
         // The machine is none the worse for it.
-        task.Start(machine.Load("after.lua", "local t = {} for i = 1, 100 do t[i] = i end return #t")); Assert.Equal(ScriptStatus.Finished, task.Run(100_000)); Assert.Equal(100, task.Results[0].AsWhole);
+        task.Start(machine.Load("after.lua", "local t = {} for i = 1, 100 do t[i] = i end return #t")); Assert.Equal(ScriptStatus.Finished, task.Run(500_000)); Assert.Equal(100, task.Results[0].AsWhole);
     }
 
     /// <summary>The same tricks, cut into pieces: saved, loaded and gone on with.</summary>

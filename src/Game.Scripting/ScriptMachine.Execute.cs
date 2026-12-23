@@ -4,6 +4,8 @@ namespace Game.Scripting;
 
 public sealed partial class ScriptMachine
 {
+    /// <summary>What the last run took more than it had. The next one pays for it. Work for the game in between, such as making a text, costs the script nothing.</summary>
+    private long _debt;
     private long _budget; private bool _goesOn;
 
     /// <summary>A long piece of work inside one instruction asks this now and then. True if the script is to be stopped for good.</summary>
@@ -12,8 +14,7 @@ public sealed partial class ScriptMachine
 
     internal void Run(ScriptTask task, long budget, bool goesOn)
     {
-        if (_running is not null) throw new InvalidOperationException("A script cannot be run from inside a function that a script of the same machine has called.");
-        _running = task; _budget = budget; _goesOn = goesOn; Meter.Left += budget; long before = Meter.Left; ScriptError? error = null;
+        CheckIsStill(); _running = task; Meter.IsStrict = true; _budget = budget; _goesOn = goesOn; Meter.Left = budget - _debt; long before = Meter.Left; ScriptError? error = null;
         try
         {
             while (true)
@@ -33,7 +34,7 @@ public sealed partial class ScriptMachine
         {
             // Only a mistake in the game's own function gets here with this set. It is the game's to report; the script is over.
             if (_inHost) { _inHost = false; Fail(task, new("the game made a mistake in a function this script called")); }
-            task.Used = before - Meter.Left; Meter.Left = Math.Min(Meter.Left, 0); _running = null;
+            task.Used = before - Meter.Left; _debt = Math.Max(0, -Meter.Left); _running = null; Meter.IsStrict = false;
         }
     }
 
@@ -290,8 +291,7 @@ public sealed partial class ScriptMachine
     {
         // As in Lua, a text that looks like a number will do, but it makes this a loop with fractions.
         for (int n = 0; n < 3; n++) if (r[n].Tag is ScriptString && Numbers.Coerce(r[n], out var number, Meter)) { r[n] = number.AsNumber!.Value; }
-        ReadOnlySpan<string> names = ["first number", "last number", "step"];
-        for (int n = 0; n < 3; n++) if (r[n].AsNumber is null) throw new ScriptError($"the {names[n]} of a 'for' has to be a number, but it is {r[n]}");
+        for (int n = 0; n < 3; n++) if (r[n].AsNumber is null) throw new ScriptError($"the {(n == 0 ? "first number" : n == 1 ? "last number" : "step")} of a 'for' has to be a number, but it is {r[n]}");
         if (r[2].AsNumber == 0) throw new ScriptError("the step of this 'for' is 0, so it would never end");
         if (r[0].IsWhole && r[2].IsWhole)
         {

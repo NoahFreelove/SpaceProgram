@@ -86,7 +86,7 @@ internal static class Numbers
 
     private static int Format(double value, char kind, int places, Span<byte> to)
     {
-        ReadOnlySpan<char> how = [kind, (char)('0' + places / 10), (char)('0' + places % 10)]; return value.TryFormat(to, out int length, how, CultureInfo.InvariantCulture) ? length : throw ScriptError.Damaged();
+        ReadOnlySpan<char> how = stackalloc char[] { kind, (char)('0' + places / 10), (char)('0' + places % 10) }; return value.TryFormat(to, out int length, how, CultureInfo.InvariantCulture) ? length : throw ScriptError.Damaged();
     }
     /// <summary>C's <c>%f</c>.</summary>
     internal static int Plain(double value, int decimals, Span<byte> to) => Format(value, 'F', decimals, to);
@@ -115,6 +115,8 @@ internal static class Numbers
         return at;
     }
 
+    /// <summary>For messages: 12,000 in every country.</summary>
+    internal static string Grouped(double count) => count.ToString("N0", CultureInfo.InvariantCulture);
     /// <summary>For messages.</summary>
     internal static string Shown(in ScriptValue number) { Span<byte> text = stackalloc byte[Longest]; return Encoding.ASCII.GetString(text[..Write(number, text)]); }
 

@@ -15,6 +15,9 @@ internal sealed class Meter(long memoryLimit, Func<long>? count = null)
 {
     internal long Left;
     internal long Allocated;
+    /// <summary>While a script runs or is compiled. When the game makes something for it in between, that is counted and never refused: the game
+    /// cannot be expected to catch it. The script finds out at its next step.</summary>
+    internal bool IsStrict = true;
     internal int LongestText = 1 << 20;
     private long _next = FirstCount(memoryLimit);
     internal long MemoryLimit => memoryLimit;
@@ -33,14 +36,16 @@ internal sealed class Meter(long memoryLimit, Func<long>? count = null)
 
     private void Full(long asked)
     {
-        if (count is not null) Allocated = count() + asked; // what is being made cannot be found yet
-        if (Allocated > memoryLimit) throw ScriptError.OutOfMemory(memoryLimit);
-        _next = count is null ? memoryLimit : Math.Max(FirstCount(memoryLimit), Allocated * 2);
+        // What is being made cannot be found yet. If it is refused, it is never made.
+        Allocated = count is not null ? count() : Allocated - asked; if (Allocated + asked > memoryLimit && IsStrict) throw ScriptError.OutOfMemory(memoryLimit);
+        Allocated += asked;
+        _next = count is null || Allocated > memoryLimit ? memoryLimit : Math.Max(FirstCount(memoryLimit), Allocated * 2);
     }
 
     internal void AllocateText(long length)
     {
-        if (length > LongestText) throw new ScriptError($"this text would be {length:N0} bytes long; the most is {LongestText:N0}");
+        if (length > LongestText && !IsStrict) throw new ArgumentException($"A script cannot take a text of {Numbers.Grouped(length)} bytes.");
+        if (length > LongestText) throw new ScriptError($"this text would be {Numbers.Grouped(length)} bytes long; the most is {Numbers.Grouped(LongestText)}");
         Allocate(ScriptString.Overhead + length); Charge(length >> 4);
     }
 }

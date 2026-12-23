@@ -56,7 +56,7 @@ public sealed partial class ScriptMachine
                 if (trace.Count < LongestTrace) trace.Add($"{code.Chunk.Name}, line {at}, in {code.Describe()}"); else left++;
             }
         }
-        if (left > 0) trace.Add($"... and {left:N0} more");
+        if (left > 0) trace.Add($"... and {Numbers.Grouped(left)} more");
         string message = error.Message;
         if (error.Value is { } value)
             message = value.Tag is ScriptString s ? s.ToString() : value.Tag is Table t && t.Get(ScriptString.Constant("message")).Tag is ScriptString inside ? inside.ToString()
@@ -120,7 +120,8 @@ public sealed partial class ScriptMachine
     {
         bool bits = op is >= Op.BitAnd and <= Op.ShiftRight or Op.BitNot; bool Suits(in ScriptValue v) => bits ? v.AsWhole is not null : Numbers.Coerce(v, out _, Meter);
         bool second = op is not (Op.Negate or Op.BitNot or Op.Length) && Suits(a); var wrong = second ? b : a; int operand = second ? 2 : 1;
-        if (wrong.AsNumber is not null) return new($"{(Named(co, operand) is { } name ? $"{name} is {wrong}" : wrong.ToString())}, and only whole numbers can be used with '{Sign(op)}'");
+        if (op == Op.Length) return new($"{Is(co, 1, a)}, and only texts and tables have a length ('#'){Suggestion(co, 1, a)}");
+        if (wrong.AsNumber is not null) return new($"{Named(co, operand) ?? "this value"} is {wrong}, and '{Sign(op)}' needs whole numbers");
         return new($"{Is(co, operand, wrong)}, so it cannot be used with '{Sign(op)}'{(bits && Numbers.Coerce(wrong, out _, Meter) ? ". Use tonumber(...)" : Suggestion(co, operand, wrong))}");
     }
 
@@ -145,7 +146,7 @@ public sealed partial class ScriptMachine
     {
         var co = _running?.Current; string? name = null;
         if (co is { Depth: > 0 } && co.Frames[co.Depth - 1] is { Function: { } f } frame && f.Code.Code[Math.Clamp(frame.Next - 1, 0, f.Code.Code.Length - 1)].Op is Op.Call or Op.TailCall) name = Named(co, argument);
-        return new($"{native.Name} needs {wanted} as argument {argument}, but {(name is not null ? $"{name} is {A(got)}" : given ? $"got {A(got)}" : "there is none")}{(got.IsNil && co is not null && name is not null ? Suggestion(co, argument, got) : "")}");
+        return new($"{native.Name} needs {wanted} as argument {argument}, but {(name is not null ? $"{name} is {Shown(got)}" : given ? $"got {Shown(got)}" : "there is none")}{(got.IsNil && co is not null && name is not null ? Suggestion(co, argument, got) : "")}");
     }
 
     private void CheckArguments(Native native)
@@ -157,8 +158,8 @@ public sealed partial class ScriptMachine
             string? name = Named(_running!.Current!, i + 1);
             throw new ScriptError($"{native.Name}: '{parameters[i].Name}' should be {wanted}, but {(name is null ? i < Call.Count ? $"got {Shown(value)}" : "nothing was given for it" : $"{name} is {Shown(value)}")}");
         }
-        static string Shown(in ScriptValue v) => v.Kind == ScriptKind.Number ? v.ToString() : A(v);
     }
+    private static string Shown(in ScriptValue v) => v.Kind == ScriptKind.Number ? v.ToString() : A(v);
 
     // ---- did you mean
 
@@ -167,16 +168,17 @@ public sealed partial class ScriptMachine
     {
         // Not for errors that the script catches itself: it could make thousands of them, and this is slow.
         if (!value.IsNil || co.Depth == 0 || IsCaught(co) || Named(co, operand) is not { } quoted) return "";
-        string[] path = quoted[1..^1].Split('.', ':'); var table = Globals;
+        string[] path = quoted[1..^1].Replace(':', '.').Split('.'); var table = Globals;
         for (int i = 0; i < path.Length; i++)
         {
             var found = table.Get(ScriptString.Constant(path[i].Trim())); if (found.Tag is Table inner && i < path.Length - 1) { table = inner; continue; }
             if (!found.IsNil || i < path.Length - 1 && i > 0) return "";
+            if (i == 0 && path[0] is "null" or "None" or "undefined" or "NULL") return $". Lua's word for nothing is 'nil'";
             string? best = null; int nearest = path[i].Length > 4 ? 3 : 2;
             for (int n = 0; n < Math.Min(table.Used, 500); n++)
                 if (table.Nodes[n].Key.Tag is ScriptString { Length: < 40 } key && !table.Nodes[n].Value.IsNil && Distance(path[i], key.ToString(), nearest) is var d && d < nearest) { nearest = d; best = key.ToString(); }
             if (best is null) return "";
-            path[i] = best; return $". Did you mean '{string.Join('.', path[..(i + 1)])}'?";
+            path[i] = best; return $". Did you mean '{string.Join('.', path, 0, i + 1)}'?";
         }
         return "";
     }

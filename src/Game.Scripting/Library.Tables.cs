@@ -40,7 +40,7 @@ internal static partial class Library
         {
             var t = TableAt(c, 0); long first = Whole(c, 1, 1), last = Whole(c, 2, t.Count); if (!IsPlain(t) && !t.Metatable!.Metamethod(Meta.Index).IsNil) { Fall(c, UnpackHelper); return; }
             if (first > last) return;
-            if (unchecked((ulong)last - (ulong)first) >= (ulong)c.Machine.Limits.StackValues) throw new ScriptError($"table.unpack: too many values at once (the most is {c.Machine.Limits.StackValues:N0})");
+            if (unchecked((ulong)last - (ulong)first) >= (ulong)c.Machine.Limits.StackValues) throw new ScriptError($"table.unpack: too many values at once (the most is {Numbers.Grouped(c.Machine.Limits.StackValues)})");
             c.Meter.Charge(last - first >> 1); for (long i = first; ; i++) { c.Return(t.Get(i)); if (i == last) break; }
         });
         Add("table.pack", c =>

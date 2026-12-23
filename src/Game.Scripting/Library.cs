@@ -38,7 +38,7 @@ internal static partial class Library
     internal static void Open(ScriptMachine m)
     {
         var tables = new Dictionary<string, Table> { [""] = m.Globals };
-        foreach (string name in (ReadOnlySpan<string>)["string", "table", "math", "utf8", "coroutine"]) { tables[name] = m.NewTable(); m.Globals.Put(ScriptString.Constant(name), tables[name]); }
+        foreach (string name in new[] { "string", "table", "math", "utf8", "coroutine" }) { tables[name] = m.NewTable(); m.Globals.Put(ScriptString.Constant(name), tables[name]); }
         m.Globals.Put(ScriptString.Constant("_G"), m.Globals); m.Globals.Put(ScriptString.Constant("_VERSION"), ScriptString.Constant("Lua 5.4 (Meridian)"));
         foreach (var (name, native) in Natives) if (name[0] != '#') Put(name, new(native));
         foreach (var code in Compiled.Main.Inner)

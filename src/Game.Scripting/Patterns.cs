@@ -20,7 +20,7 @@ internal sealed class Patterns(ScriptMachine machine)
     {
         if ((_steps += count) - _charged < StepsPerCheck) return;
         machine.Meter.Charge(_steps - _charged); _charged = _steps; if (machine.IsOverBudget) throw machine.OutOfBudget();
-        if (_steps > machine.Limits.PatternSteps) throw new ScriptError($"the pattern {ScriptString.Constant(_pattern).Quoted()} takes too long on a text of {_text.Length:N0} bytes. Patterns with several '*', '+' or '-' in a row are slow");
+        if (_steps > machine.Limits.PatternSteps) throw new ScriptError($"the pattern {ScriptString.Constant(_pattern).Quoted()} takes too long on a text of {Numbers.Grouped(_text.Length)} bytes. Patterns with several '*', '+' or '-' in a row are slow");
     }
     private ScriptError Wrong(string why) => new($"the pattern {ScriptString.Constant(_pattern).Quoted()} is not right: {why}");
 

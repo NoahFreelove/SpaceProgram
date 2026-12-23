@@ -19,14 +19,22 @@ public enum ScriptErrorKind
 }
 
 /// <summary>Why a script stopped, in words for its author.</summary>
-/// <param name="File">Null if no place in a script is to blame.</param>
-/// <param name="Trace">How the script got there, innermost first.</param>
-public sealed record ScriptProblem(ScriptErrorKind Kind, string Message, string? File, int Line, string? SourceLine, IReadOnlyList<string> Trace)
+/// <param name="file">Null if no place in a script is to blame.</param>
+/// <param name="trace">How the script got there, innermost first.</param>
+public sealed class ScriptProblem(ScriptErrorKind kind, string message, string? file, int line, string? sourceLine, IReadOnlyList<string> trace)
 {
+    public ScriptErrorKind Kind => kind;
+    public string Message => message;
+    public string? File => file;
+    /// <summary>0 if it is not about one line.</summary>
+    public int Line => line;
+    public string? SourceLine => sourceLine;
+    public IReadOnlyList<string> Trace => trace;
+
     /// <summary>Several lines: what is wrong, the line of the script and how it got there.</summary>
     public override string ToString()
     {
-        var text = new StringBuilder(); if (File is not null) text.Append($"{File}, line {Line}: ");
+        var text = new StringBuilder(); if (File is not null) text.Append(Line > 0 ? $"{File}, line {Line}: " : $"{File}: ");
         text.Append(Message);
         if (!string.IsNullOrEmpty(SourceLine)) text.Append($"\n    {Line} | {SourceLine}");
         if (Trace.Count > 1) { text.Append("\nHow it got there:"); foreach (string step in Trace) text.Append("\n    ").Append(step); }
@@ -55,10 +63,10 @@ internal sealed class ScriptError : Exception
     internal ScriptError(string message) : base(message) { }
     private ScriptError(string message, Exception? inner) : base(message, inner) { }
 
-    internal static ScriptError OutOfMemory(long limit) => new($"the script holds more than its {limit / 1024:N0} KB of memory. Look for a table that only ever grows")
+    internal static ScriptError OutOfMemory(long limit) => new($"the script holds more than its {Numbers.Grouped(limit / 1024)} KB of memory. Look for a table that only ever grows")
     { Kind = ScriptErrorKind.Memory };
     internal static ScriptError Limit(string message) => new(message) { Kind = ScriptErrorKind.Memory };
-    internal static ScriptError OutOfBudget(long budget) => new($"this took more than the {budget:N0} instructions it may use at a time. Look for a loop that never ends, or spread the work over several calls")
+    internal static ScriptError OutOfBudget(long budget) => new($"this took more than the {Numbers.Grouped(budget)} instructions it may use at a time. Look for a loop that never ends, or spread the work over several calls")
     { Kind = ScriptErrorKind.Budget };
     internal static ScriptError Damaged() => new("the state of this script is damaged") { Kind = ScriptErrorKind.Internal };
     internal static ScriptError Internal(Exception cause) => new($"the script engine itself made a mistake ({cause.Message})", cause) { Kind = ScriptErrorKind.Internal };

@@ -88,7 +88,7 @@ internal sealed class Coroutine : HeapObject
     internal void Room(int size, Meter meter, int most)
     {
         if (size <= Stack.Length) return;
-        if (size > most) throw new ScriptError($"too many values on the stack (more than {most:N0}). Look for a function that calls itself without end, or a table.unpack of a very long table");
+        if (size > most) throw new ScriptError($"too many values on the stack (more than {Numbers.Grouped(most)}). Look for a function that calls itself without end, or a table.unpack of a very long table");
         int length = Math.Min(most, Math.Max(size, Math.Max(FirstStack, Stack.Length * 2)));
         meter.Allocate(Table.ArrayBytes + 16L * length); Array.Resize(ref Stack, length);
     }
@@ -97,7 +97,7 @@ internal sealed class Coroutine : HeapObject
     {
         if (Depth == Frames.Length)
         {
-            if (Depth >= most) throw new ScriptError($"too many functions inside each other (more than {most:N0}). Look for a function that calls itself without end");
+            if (Depth >= most) throw new ScriptError($"too many functions inside each other (more than {Numbers.Grouped(most)}). Look for a function that calls itself without end");
             int length = Math.Min(most, Math.Max(FirstFrames, Depth * 2)); meter.Allocate(Table.ArrayBytes + (long)Frame.Size * length); Array.Resize(ref Frames, length);
         }
         ref Frame f = ref Frames[Depth++]; f = default; return ref f;
