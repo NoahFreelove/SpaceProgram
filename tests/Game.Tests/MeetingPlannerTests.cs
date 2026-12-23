@@ -125,4 +125,14 @@ public sealed class MeetingPlannerTests(ITestOutputHelper output)
             return Game.Client.Flight.MapView.WindowWords(TripPlanner.Plan(start, "Rust").Options[0].Window!, from); }
         Assert.Contains("round from the way Terra travels", Tip("Terra")); Assert.DoesNotContain("travels", Tip("Luna"));
     }
+
+    /// <summary>One went east from the equator and the other west: any place is as good as any other to turn round.</summary>
+    [Theory, InlineData(Math.PI), InlineData(Math.PI - 1e-12), InlineData(Math.PI - 1e-4)]
+    public void OrbitsThatGoExactlyTheOtherWayStillHaveABurn(double tilt)
+    {
+        var own = Round(100e3, .3); var start = Start(own, Round(150e3, 2, tilt)); var plan = TripPlanner.Plan(start, "Store");
+        Assert.Equal(TripStep.Tilt, plan.Step); var burn = Assert.IsType<PlannedBurn>(plan.Burn); double at = start.Clock.ToSeconds(new(burn.Node.Tick)); var s = OrbitalMechanics.ToStateVectors(own, at);
+        Vec3d after = s.Velocity + ManeuverFrame.ToInertial(burn.Node.DeltaVPnr, s), plane = Vec3d.Cross(s.Position, after).Normalized(); var other = OrbitalMechanics.ToStateVectors(start.Other!.Orbit!.Value, 0);
+        Assert.InRange(Math.Acos(Math.Clamp(Vec3d.Dot(plane, Vec3d.Cross(other.Position, other.Velocity).Normalized()), -1, 1)), 0, .002);
+    }
 }

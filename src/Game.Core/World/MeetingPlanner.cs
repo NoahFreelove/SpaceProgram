@@ -126,7 +126,8 @@ public static class MeetingPlanner
     private static PlannedBurn? Lean(TripStart start, MeetingTarget other, in OrbitalElements orbit)
     {
         double now = start.Clock.CurrentSeconds; var self = OrbitalMechanics.ToStateVectors(orbit, now);
-        Vec3d mine = Normal(self), theirs = Normal(other.StateAt(now)), line = Vec3d.Cross(mine, theirs); if (line.Length < 1e-9) return null;
+        Vec3d mine = Normal(self), theirs = Normal(other.StateAt(now)), line = Vec3d.Cross(mine, theirs);
+        if (line.Length < 1e-9) line = self.Position; // Exactly the other way round: the planes meet everywhere.
         line = line.Normalized(); PlannedBurn? best = null; double least = double.PositiveInfinity;
         foreach (int side in new[] { 1, -1 })
         {
