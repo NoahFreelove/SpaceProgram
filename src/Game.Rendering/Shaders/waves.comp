@@ -1,0 +1,20 @@
+#include "common.glsl"
+// The surface of a sea at one moment: four squares of water that repeat, each the sum of its own travelling waves (SeaSwell).
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 4) in;
+layout(rgba16f, binding = 0) writeonly uniform image2DArray uShift;   // to the east, to the north, up
+layout(rgba16f, binding = 1) writeonly uniform image2DArray uSlope;   // slope to the east and north, how far the water is stretched there
+const int EACH = 48, TEXELS = 256; const float CHOPPY = 1.25;                          // as in SeaSwell; checked by a test
+layout(std430, binding = 8) readonly buffer Waves { vec4 uWave[]; };    // turns along both sides, height, phase
+uniform vec4 uSides;   // metres
+uniform ivec3 uFirstCell;
+uniform float uBroad;    // texels of the finest copy that one of this copy stands for
+// What is left of a wave with n turns in the square when so many texels are taken together.
+float left(float n) { float x = PI * n / float(TEXELS), s = sin(x); return abs(s) < 1e-5 ? 1.0 : sin(uBroad * x) / (uBroad * s); }
+void main() {
+    ivec3 cell = ivec3(gl_GlobalInvocationID) + uFirstCell; vec2 at = (vec2(cell.xy) + 0.5) / vec2(imageSize(uShift).xy); float turn = 2.0 * PI / uSides[cell.z]; vec3 shift = vec3(0.0); vec4 slope = vec4(0.0);
+    for (int i = 0; i < EACH; i++) {
+        vec4 w = uWave[cell.z * EACH + i]; float a = 2.0 * PI * fract(dot(w.xy, at)) - w.w, s = sin(a) * w.z, c = cos(a) * w.z; if (uBroad > 1.5) { float l = left(w.x) * left(w.y); s *= l; c *= l; } vec2 k = w.xy * turn, way = k / max(1e-6, length(k)) * CHOPPY;
+        shift += vec3(-way * s, c); slope += vec4(-k * s, -way * k * c);
+    }
+    imageStore(uShift, cell, vec4(shift, 0.0)); imageStore(uSlope, cell, slope);
+}

@@ -47,13 +47,15 @@ internal static partial class CaptureScenes
     {
         static double Number(string name, double usual) => double.TryParse(Environment.GetEnvironmentVariable(name), out double v) ? v : usual;
         double age = Number("MEET_AGE", 60); int frames = (int)Number("MEET_FRAMES", 24);
-        // MEET_ON is a world to stand on instead of the pad at home, MEET_LAT and MEET_LON the place.
-        static string Elsewhere() => Environment.GetEnvironmentVariable("MEET_ON") ?? "";
+        // MEET_ON is a world to stand on instead of the pad at home, MEET_LAT and MEET_LON the place. With MEET_SEA it is the nearest open water, and a capsule floats in it.
+        static bool Afloat() => Number("MEET_SEA", 0) > 0;
+        static string Elsewhere() => Afloat() ? "Sea" : Environment.GetEnvironmentVariable("MEET_ON") ?? "";
+        static FlightSession Swimmer(GameServices s) { var (lat, lon) = OpenWater(s, "Terra", Number("MEET_LAT", 0), Number("MEET_LON", 139.2)); return Visiting(s, new("swimmer", "Swimmer", Capsule), "Terra", lat, lon, 30); }
         // Until shortly before they touch; a flight that is there already is remembered, see SPACE_EVENT_CACHE.
         static FlightSession Eve(GameServices services, LaunchKind launch, string set)
         {
             double eve = Number("MEET_EVE", 95); string? memory = Environment.GetEnvironmentVariable("SPACE_EVENT_CACHE") is { Length: > 0 } folder ? Path.Combine(folder, $"meet-{set}-{launch}{Elsewhere()}{(eve == 95 ? "" : $"-{eve:0}")}.json") : null; if (memory is not null && File.Exists(memory)) return FlightSession.Load(services.Content, File.ReadAllText(memory));
-            var flight = launch == LaunchKind.Pad && Elsewhere().Length > 0 ? FlightSession.Begin(services.Content, StartPlan.Home(services.Content), services.Parts.Build(Ferry(services)), new FlightStart(StartPlan.Home(services.Content).Id, Elsewhere(), StartWay.Ground).At(Number("MEET_LAT", 0), Number("MEET_LON", 0)), "Pathfinder").Session : FlightScreen.StockFlight(services, launch); flight.AddEvents(set);
+            var flight = launch == LaunchKind.Pad && Afloat() ? Swimmer(services) : launch == LaunchKind.Pad && Elsewhere().Length > 0 ? FlightSession.Begin(services.Content, StartPlan.Home(services.Content), services.Parts.Build(Ferry(services)), new FlightStart(StartPlan.Home(services.Content).Id, Elsewhere(), StartWay.Ground).At(Number("MEET_LAT", 0), Number("MEET_LON", 0)), "Pathfinder").Session : FlightScreen.StockFlight(services, launch); flight.AddEvents(set);
             for (int guard = 0; guard < 4000000 && !(flight.ComingCollision is { } c && c.TimeSeconds - flight.Clock.CurrentSeconds < eve); guard++) { flight.RequestedWarp = flight.Bodies.NBodyWindows.Count > 0 ? 1000 : 100000; flight.Tick(); }
             flight.RequestedWarp = 1; if (memory is not null) File.WriteAllText(memory, flight.Save()); return flight;
         }

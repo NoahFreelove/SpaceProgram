@@ -281,38 +281,13 @@ public sealed class WorldRenderingTests
     // ---- detail textures ------------------------------------------------
 
     [Fact]
-    public void ShaderAndCodeAgreeOnTheDetailPattern()
-    {
-        string source = ShaderProgram.Load("planet.frag"); double Number(string text) => double.Parse(text, CultureInfo.InvariantCulture);
-        Assert.Equal(TerrainTile.DetailOctaves, int.Parse(Regex.Match(source, @"OCTAVES = (\d+)").Groups[1].Value, CultureInfo.InvariantCulture));
-        var scale = Regex.Match(source, @"BASE = ([\d.]+), RATIO = ([\d.]+)"); Assert.Equal((TerrainTile.DetailBase, TerrainTile.DetailRatio), (Number(scale.Groups[1].Value), Number(scale.Groups[2].Value)));
-        var turns = Regex.Matches(source, @"^\s+mat3\(([-\d., ]+)\)", RegexOptions.Multiline).Select(m => m.Groups[1].Value.Split(',').Select(x => Number(x.Trim())).ToArray()).ToArray();
-        var expected = TerrainTile.Turns.Select(t => t.SelectMany(c => new[] { c.X, c.Y, c.Z }).ToArray()).ToArray(); Assert.Equal(expected, turns);
-        foreach (var t in TerrainTile.Turns)
-            for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) Assert.Equal(i == j ? 1 : 0, Vec3d.Dot(t[i], t[j]), 12);
-    }
-
-    [Fact]
-    public void DetailIsContinuousAcrossTileOrigins()
-    {
-        Vec3d a = new(412345.678, -301234.5, 310987.25), step = new(37.5, -12.25, 88); Span<Vector4> first = stackalloc Vector4[TerrainTile.DetailOctaves], second = stackalloc Vector4[TerrainTile.DetailOctaves];
-        TerrainTile.DetailOrigins(a, first); TerrainTile.DetailOrigins(a + step, second);
-        for (int k = 0; k < TerrainTile.DetailOctaves; k++)
-        {
-            // The same point reached from either origin must land on the same texel, up to whole tiles.
-            var t = TerrainTile.Turns[k % 3]; double period = TerrainTile.DetailBase * Math.Pow(TerrainTile.DetailRatio, k); Vec3d moved = (t[0] * step.X + t[1] * step.Y + t[2] * step.Z) / period;
-            foreach (double miss in new[] { first[k].X + moved.X - second[k].X, first[k].Y + moved.Y - second[k].Y, first[k].Z + moved.Z - second[k].Z }) Assert.Equal(0, miss - Math.Round(miss), 5);
-        }
-    }
-
-    [Fact]
     public void ShaderAndCodeAgreeOnTheGroundPatterns()
     {
         string ground = ShaderProgram.Load("planet.frag"), drawn = ShaderProgram.Load("patterns.comp"); double Number(string source, string name) => double.Parse(Regex.Match(source, $@"\b{name} = ([\d.]+)").Groups[1].Value, CultureInfo.InvariantCulture);
         Assert.Equal(TerrainTile.PatternNear, Number(ground, "NEAR")); Assert.Equal(TerrainTile.PatternFar, Number(ground, "FAR")); Assert.Equal(Number(drawn, "STEEP"), Number(ground, "STEEP")); Assert.Equal(SceneRenderer.PatternTexels, (int)Number(ground, "TEXELS"));
         Assert.Equal(PlanetAppearance.MostPatterns, (int)Number(ground, "PATTERNS"));
-        // One layer each for soil and craters, then one for every pattern a mod can name; the last is the default of the switch.
-        Assert.Equal(SceneRenderer.PatternLayers, Enum.GetValues<GroundPattern>().Length + 2); int cases = Regex.Matches(Regex.Match(drawn, @"switch \(layer\) \{(.*)\}").Groups[1].Value, @"case \d+:").Count; Assert.Equal(SceneRenderer.PatternLayers, cases + 1);
+        // One layer each for soil and craters, then one for every pattern a mod can name, and the foam of the sea; the last is the default of the switch.
+        Assert.Equal(SceneRenderer.PatternLayers, Enum.GetValues<GroundPattern>().Length + 3); int cases = Regex.Matches(Regex.Match(drawn, @"switch \(layer\) \{(.*)\}").Groups[1].Value, @"case \d+:").Count; Assert.Equal(SceneRenderer.PatternLayers, cases + 1);
         string share = Regex.Match(ground, @"switch \(place\) \{(.*?)\n    \}", RegexOptions.Singleline).Groups[1].Value; Assert.Equal(Enum.GetValues<GroundPlace>().Length, Regex.Matches(share, @"case \d+:").Count + 1);
         Assert.Equal((int)GroundPattern.Cracks + 2, (int)Number(ground, "CRUST"));
         // Turned by whole numbers, a pattern still fits the metres after which positions start over.

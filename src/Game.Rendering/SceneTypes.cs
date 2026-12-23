@@ -27,6 +27,10 @@ public readonly record struct SceneView(CameraState Camera, Vec3d SunPosition, d
     public Vec3d Pulled { get; init; }
     /// <summary>A place to keep free of loose stones, and its radius: where a craft stands or is about to.</summary>
     public (Vec3d Position, double Radius) Clearing { get; init; }
+    /// <summary>Share of their height that waves on water are drawn with: 0 in a hurry of game time, when they would only flicker.</summary>
+    public double Waves { get; init; } = 1;
+    /// <summary>Seconds of game time that pass between two pictures. Waves that turn over in less are left out.</summary>
+    public double Pace { get; init; } = 1 / 60.0;
 }
 
 /// <summary>A sun as a source of light.</summary>
@@ -171,7 +175,20 @@ public sealed record ClimateAppearance(float EquatorCelsius = 29, float PoleCels
 }
 public enum PlanetKind { Rocky, GasGiant, Star, Ice, Lava, Asteroid }
 /// <param name="FreezesBelow">Celsius of the air, on a world with a climate. Colder seas are covered in ice and snow. Null never freezes.</param>
-public sealed record OceanAppearance(float[] ShallowColor, float[] DeepColor, float LevelMeters = 0, float Roughness = .15f, float? FreezesBelow = null);
+/// <param name="Roughness">Of the smallest ripples, which are there even without wind: 0 for a mirror.</param>
+public sealed record OceanAppearance(float[] ShallowColor, float[] DeepColor, float LevelMeters = 0, float Roughness = .15f, float? FreezesBelow = null)
+{
+    /// <summary>Mean wind over the water, m/s. It blows from a third to a good one and a half times as hard, by place and hour, and raises waves and whitecaps.</summary>
+    public float Wind { get; init; } = 6;
+    /// <summary>Height of the waves that the wind raises, next to those on water in the same wind. Thick liquids stay lower.</summary>
+    public float Waves { get; init; } = 1;
+    /// <summary>Height from trough to crest, in metres, of the long low waves that a storm somewhere else has sent.</summary>
+    public float Swell { get; init; } = .8f;
+    /// <summary>How readily the liquid foams: 1 for salt water, 0 for one that never does.</summary>
+    public float Foam { get; init; } = 1;
+    /// <summary>Metres one sees down into it.</summary>
+    public float Clarity { get; init; } = 12;
+}
 /// <param name="Rayleigh">Sea-level scattering coefficients per metre for R, G, B.</param>
 public sealed record AtmosphereAppearance(float[] Rayleigh, float Mie = 4e-6f, float HeightMeters = 70000, float ScaleHeightMeters = 8000, float MieScaleHeightMeters = 1200, float MieAnisotropy = .76f)
 {
@@ -204,14 +221,21 @@ public readonly record struct PlanetInstance(string Name, Vec3d Position, QuatD 
     public Func<Vec3d, double>? SolidHeightAt { get; init; }
     /// <summary>The full description of the ground, used instead of <paramref name="HeightAt"/> when present.</summary>
     public IGround? Ground { get; init; }
+    /// <summary>At the surface, m/s². Waves on water run faster where it is strong.</summary>
+    public double Gravity { get; init; } = 9.81;
 }
 
 /// <summary>Render cost against looks. High targets a desktop GPU at high resolution, Low an integrated one.</summary>
 public enum RenderQuality { Low, Medium, High }
 
 /// <summary>Camera-facing soft particle. Size is a world radius in metres, clamped to <see cref="MinPixels"/>.</summary>
-public readonly record struct Sprite(Vec3d Position, float Radius, Vector4 Color, float MinPixels = 0, float Rotation = 0, SpriteShape Shape = SpriteShape.Soft);
-public enum SpriteShape { Soft, Smoke, Spark, Ring, Flare }
+public readonly record struct Sprite(Vec3d Position, float Radius, Vector4 Color, float MinPixels = 0, float Rotation = 0, SpriteShape Shape = SpriteShape.Soft)
+{
+    /// <summary>From its middle to where it is drawn out to, world axes, metres. Zero for something round.</summary>
+    public Vec3d Stretch { get; init; }
+}
+/// <remarks>5 is a streak, see <see cref="SceneRenderer.DrawStreak"/>. Spray is water torn into drops.</remarks>
+public enum SpriteShape { Soft, Smoke, Spark, Ring, Flare, Spray = 6 }
 public enum SpriteBlend { Alpha, Additive }
 
 /// <summary>Rocket exhaust drawn as a volume-like additive cone.</summary>

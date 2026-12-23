@@ -45,9 +45,9 @@ public sealed partial class SceneRenderer
         _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); volume.GenerateMipmaps(); return volume;
     }
 
-    /// <summary>Side of a repeating ground pattern in texels, and how many there are: soil, craters, then every <see cref="GroundPattern"/>.</summary>
+    /// <summary>Side of a repeating ground pattern in texels, and how many there are: soil, craters, then every <see cref="GroundPattern"/>, and foam on water.</summary>
     internal const int PatternTexels = 512;
-    internal static readonly int PatternLayers = 2 + Enum.GetValues<GroundPattern>().Length;
+    internal static readonly int PatternLayers = 3 + Enum.GetValues<GroundPattern>().Length;
     private GpuTexture GroundPatterns()
     {
         var patterns = new GpuTexture(_gl, TextureTarget.Texture2DArray, SizedInternalFormat.Rgba8, PatternTexels, PatternTexels, PatternLayers, 10, repeat: true);
@@ -126,7 +126,7 @@ public sealed partial class SceneRenderer
         for (int i = 0; i < patterns; i++) { var g = look.Ground[i]; pattern[i] = new(2 + (int)g.Pattern, g.Size * g.Across, g.Strength, (int)g.On); paint[i] = new(g.Color is null ? Vector3.Zero : Color(g.Color), g.Color is null ? 0 : g.Cover); extra[i] = new(g.Tone, g.Echoes, g.Glow, g.Bare); if (g.Bare > 0) patchy = 1; }
         p.Set("uPatternCount", patterns); p.Set("uPatchy", patchy); if (patterns > 0) { p.Set("uPattern", pattern); p.Set("uPatternPaint", paint); p.Set("uPatternExtra", extra); }
         bool mirror = look.Gloss > .5f && !ReferenceEquals(_skyNow.Galaxy, _usualSky.Galaxy); if (mirror) _skyNow.Galaxy.Bind(1); p.Set("uMirror", mirror ? GalaxyGain * look.Gloss : 0);
-        p.Set("uGloss", look.Gloss); p.Set("uWaveClock", (float)(_view.TimeSeconds * .055 % 1024));
+        p.Set("uGloss", look.Gloss);
     }
 
     private void RenderBackground()

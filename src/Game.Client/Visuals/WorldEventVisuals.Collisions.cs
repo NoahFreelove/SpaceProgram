@@ -8,6 +8,28 @@ using Game.Rendering;
 
 namespace Game.Client.Visuals;
 
+/// <summary>
+/// A world that another one has come down on, as it is drawn. The simulation gives it its new ground at once, without a sea; for the eye the old one is
+/// there until the fire comes by. Whatever is drawn on it, and the camera over it, has to go by this and not by the body.
+/// </summary>
+/// <param name="Body">With the ground and the sea that are drawn.</param>
+/// <param name="Centre">Its middle as it is drawn, world axes.</param>
+/// <param name="Axes">Its axes in those of the world.</param>
+/// <param name="Turn">From its axes to those of the body in the simulation.</param>
+/// <param name="Lift">Metres by which it is drawn higher for somebody who stands on it.</param>
+/// <param name="Fire">How far the melt has come; null when it has set.</param>
+/// <param name="Old">Whether this is the ground there was.</param>
+internal readonly record struct StruckWorld(CelestialBody Body, PlanetAppearance Look, BodyGround? Ground, Vec3d Centre, QuatD Axes, QuatD Turn, double Lift, MoltenWorld? Fire, bool Old)
+{
+    /// <summary>In the axes of the ground that is drawn.</summary>
+    /// <param name="direction">Unit, fixed to the body in the simulation.</param>
+    internal Vec3d Here(in Vec3d direction) => Turn.Conjugate().Rotate(direction);
+    /// <summary>Whether there is still water at a place, and no fire yet.</summary>
+    internal bool HasWater(in Vec3d here) => Body.SeaLevelAltitude is { } sea && Body.SurfaceRadiusAt(here) <= Body.Radius + sea + .01 && !(Fire is { } f && f.Angle(here) < Math.Min(f.Front, f.Edge));
+    /// <summary>From the middle of the body in the simulation to its ground or its calm sea as it is drawn, for an eye near by.</summary>
+    internal double SurfaceAt(in Vec3d here) { double height = Body.SurfaceRadiusAt(here) - Body.Radius; return Body.Radius + height + Lift + (Fire is { } f ? f.Lifted(here) + f.Sunk(f.Angle(here), height) : 0); }
+}
+
 // Two worlds that run into each other, and the one that is left.
 internal sealed partial class WorldEventVisuals
 {
@@ -43,16 +65,26 @@ internal sealed partial class WorldEventVisuals
     internal bool DrawMet(FlightSession session, CelestialBody body, in Vec3d eye, double time)
     {
         if (session.Bodies.Collisions.Count == 0 || Meetings.LastOf(session, body.Name) is not { } m) return false;
-        var world = m.Of(body.Name)!; bool larger = ReferenceEquals(world, m.Larger); var film = m.Film; double age = Math.Max(0, time - m.Contact), kelvin = MoltenGround.Temperature(age); bool basin = larger && film.Basin && m.Collision.CraterRadius > 0;
+        var world = m.Of(body.Name)!; bool larger = ReferenceEquals(world, m.Larger); var film = m.Film; double age = Math.Max(0, time - m.Contact); bool basin = larger && film.Basin && m.Collision.CraterRadius > 0;
         if (basin) DrawBlanket(m, body, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, age);
-        if (!world.Melts && !basin || kelvin < Set && age > film.Renewed) return false;
-        var renderer = services.Renderer; Vec3d at = body.AbsolutePosition(time); QuatD now = body.Rotation?.OrientationAt(time) ?? QuatD.Identity; var look = m.LookOf(world, age, l => renderer.Prepare(l, body.Radius));
-        world.New = BodyGround.Of(body, look, body.Remade ? null : session.World, world.New); var fresh = new PlanetInstance(body.Name, at, now, body.Radius, look) { Ground = world.New };
+        if (StruckNow(session, m, body, eye, time) is not { } shown) return false; var renderer = services.Renderer;
+        renderer.DrawPlanet(new(body.Name, shown.Centre, shown.Axes, shown.Body.Radius, shown.Look) { Ground = shown.Ground, Gravity = SeaRide.GravityOf(shown.Body) }); if (shown.Fire is { } fire) renderer.DrawMolten(fire); if (!shown.Old) return true;
+        if (world.Melts) { var next = StruckNow(session, m, body, eye, m.Contact + film.Renewed)!.Value; renderer.Await(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius, next.Look) { Ground = next.Ground }); }
+        if (larger && film.Sinks && age < film.Sinking) DrawLesser(session, m, shown.Centre, age); return true;
+    }
+    /// <summary>A world that has been struck, as it is drawn just now. Null if it is to be drawn like any other.</summary>
+    internal StruckWorld? StruckNow(FlightSession session, CelestialBody body, in Vec3d eye, double time) => session.Bodies.Collisions.Count > 0 && Meetings.LastOf(session, body.Name) is { } m ? StruckNow(session, m, body, eye, time) : null;
+    private StruckWorld? StruckNow(FlightSession session, Meeting m, CelestialBody body, in Vec3d eye, double time)
+    {
+        var world = m.Of(body.Name)!; bool larger = ReferenceEquals(world, m.Larger); var film = m.Film; double age = Math.Max(0, time - m.Contact); bool basin = larger && film.Basin && m.Collision.CraterRadius > 0;
+        if (!world.Melts && !basin || MoltenGround.Temperature(age) < Set && age > film.Renewed) return null;
+        Vec3d at = body.AbsolutePosition(time); QuatD now = body.Rotation?.OrientationAt(time) ?? QuatD.Identity;
         Vec3d local = eye - at, under = now.Conjugate().Rotate(local.Normalized()); double near = 1 - Smooth((local.Length - body.Radius - 4000) / 60000), away = Math.Acos(Math.Clamp(Vec3d.Dot(under, world.Site), -1, 1));
         if (age >= film.Renewed || world.Before is not { } was)
         {
             // The new heights rise out of a smooth sea, just as the old ones went down into it.
-            renderer.DrawPlanet(fresh); if (world.Melts || age < film.Healed) renderer.DrawMolten(Held(Slumped(Melt(QuatD.Identity, 0), 1 - Smooth((age - film.Renewed) / 900)), away, near > 0 ? body.SurfaceRadiusAt(under) - body.Radius : 0)); return true;
+            var look = m.LookOf(world, age, l => services.Renderer.Prepare(l, body.Radius)); world.New = BodyGround.Of(body, look, body.Remade ? null : session.World, world.New);
+            return new(body, look, world.New, at, now, QuatD.Identity, 0, world.Melts || age < film.Healed ? Held(Slumped(Melt(QuatD.Identity, 0), 1 - Smooth((age - film.Renewed) / 900)), away, near > 0 ? body.SurfaceRadiusAt(under) - body.Radius : 0) : null, false);
         }
 
         // The old ground, until the fire has gone all the way round. It is drawn where it was, and eased over to where it is. For somebody who stands
@@ -61,10 +93,8 @@ internal sealed partial class WorldEventVisuals
         // What stands there is gone when the fire comes by; from then on only the eye itself is left.
         Vec3d below = Footing(session, body, now, world.Turn, local, time); double off = Math.Acos(Math.Clamp(Vec3d.Dot(below, world.Site), -1, 1)); if (world.Melts && off < melt.Front) (below, off) = (under, away);
         double old = near > 0 ? was.SurfaceRadiusAt(world.Turn.Conjugate().Rotate(below)) : 0, lift = near > 0 && !basin ? body.SurfaceRadiusAt(below) - old : 0; melt = Held(melt, off, old - was.Radius);
-        Vec3d centre = at + now.Rotate(below) * (lift * near) - (larger ? m.Behind(age) * (1 - near) : Vec3d.Zero);
         world.Old ??= BodyGround.Before(was, world.Look, session.World, basin ? body.Craters : null);
-        renderer.DrawPlanet(new(body.Name, centre, now * world.Turn, was.Radius, world.Look) { Ground = world.Old }); renderer.DrawMolten(melt);
-        if (world.Melts) renderer.Await(fresh); if (larger && film.Sinks && age < film.Sinking) DrawLesser(session, m, centre, age); return true;
+        return new(was, world.Look, world.Old, at + now.Rotate(below) * (lift * near) - (larger ? m.Behind(age) * (1 - near) : Vec3d.Zero), now * world.Turn, world.Turn, lift * near, melt, true);
 
         MoltenWorld Melt(in QuatD turn, double swell)
         {

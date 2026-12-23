@@ -29,6 +29,8 @@ internal readonly record struct FlightSoundState
     /// <summary>Propellant is being pumped between docked craft.</summary>
     public bool Pumping { get; init; }
     public bool Landed { get; init; }
+    /// <summary>Metres from trough to crest of the waves the craft lies in; null when it does not swim.</summary>
+    public double? Waves { get; init; }
     public bool Interior { get; init; }
     public bool Destroyed { get; init; }
     public Vec3d Position { get; init; }
@@ -50,7 +52,7 @@ internal readonly record struct FlightSoundState
             AltitudeTerrain = t.AltitudeTerrain, VerticalSpeed = t.VerticalSpeed, CameraDistance = cameraDistance, Interior = interior,
             StageFuelFraction = t.StageFuelCapacityKg > 0 ? t.StageFuelKg / t.StageFuelCapacityKg : 1,
             RcsFiring = session.Active.Jets.Count > 0, Pumping = session.Transfer is not null, Stress = t.Stress, Body = t.BodyName, Canopy = session.Parachutes is { Open: > 0 },
-            Landed = t.Mode == Engine.Sim.VesselMode.Landed, Destroyed = t.Condition == HullCondition.Destroyed, Position = t.Position,
+            Landed = t.Mode == Engine.Sim.VesselMode.Landed, Waves = t.Situation == FlightSituation.Splashed ? Visuals.SeaRide.Of(session).Weather.Height : null, Destroyed = t.Condition == HullCondition.Destroyed, Position = t.Position,
         };
     }
 }
@@ -94,7 +96,7 @@ internal static class FlightMix
     internal static readonly IReadOnlyList<string> Loops =
     [
         "engine.sub", "engine.roar", "engine.crackle", "engine.whine", "engine.cluster", "engine.solid", "engine.hull",
-        "aero.wind", "aero.buffet", "aero.reentry", "aero.canopy", "rcs.jet", "pump.run", "ambient.breeze", "ambient.cabin",
+        "aero.wind", "aero.buffet", "aero.reentry", "aero.canopy", "rcs.jet", "pump.run", "ambient.breeze", "ambient.water", "ambient.cabin",
     ];
 
     /// <summary>Loudness of a thrust level. Real engines span 40 dB between the smallest and the largest;
@@ -134,6 +136,8 @@ internal static class FlightMix
         Set("pump.run", s.Pumping && !s.Destroyed ? own.Gain * Dsp.Gain(-6) : 0, own.Cutoff * 2);
         double low = Dsp.Smoothstep(1800, 30, s.AltitudeTerrain) * Math.Min(1, s.AirDensity / SoundPath.SeaLevelDensity);
         Set("ambient.breeze", s.Interior ? low * .2 : low * (1 - .8 * Math.Min(1, wind * 3)), s.Interior ? 500 : 12000);
+        // Water slaps at the hull, which carries it inside as well.
+        Set("ambient.water", s.Waves is { } sea && !s.Destroyed ? own.Gain * Dsp.Gain(-9 + 9 * Math.Min(1, sea / 2.5)) * (1 - Dsp.Smoothstep(40, 400, s.CameraDistance)) : 0, own.Cutoff, .92 + .1 * Math.Min(1, (s.Waves ?? 0) / 2.5));
         Set("ambient.cabin", s.Interior && !s.Destroyed ? 1 : 0, 6000);
         return result;
     }

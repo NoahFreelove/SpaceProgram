@@ -142,12 +142,12 @@ internal sealed class FlightSoundscape(SoundBank bank, Mixer mixer)
         if (e.Magnitude > 3 && own) Own("hull.creak", .8, .9, .25);
     }
 
-    /// <summary>No sample of its own: a dull, slow thud with a long low tail reads as water well enough.</summary>
+    /// <summary>The harder it hits, the deeper: a capsule slaps, a rocket goes in like a building.</summary>
     private void Splash(FlightEvent e, bool own)
     {
         var path = own ? SoundPath.Own(_state.AirDensity, _state.CameraDistance, _state.Interior) : SoundPath.Air(_state.AirDensity, Math.Max(_state.CameraDistance, DistanceTo(e)));
-        double hard = Math.Clamp(e.Magnitude / 10, .1, 1.6); path = path with { Cutoff = Math.Min(path.Cutoff, 1400) };
-        Play("touch.thud", path, Math.Pow(hard, .5), .7); Play("impact.distant", path, .4 * hard, 1.6, .05);
+        double hard = Math.Clamp(e.Magnitude / 10, .1, 1.8);
+        Play("touch.splash", path, Math.Pow(hard, .55), 1.18 - .24 * Math.Min(1.2, hard)); if (hard > .5) Play("touch.thud", path with { Cutoff = Math.Min(path.Cutoff, 700) }, .5 * hard, .7);
     }
 
     private void Explode(FlightEvent e, bool own, string id, double gain)

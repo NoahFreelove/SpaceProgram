@@ -1,9 +1,7 @@
 #include "events.glsl"
+#include "fire.glsl"
 // Ground that another world has come down on. At first it is a sea of light. Then skins form on it, one here and one there, and grow
 // into plates; the light goes into the cracks between them, and in the end into nothing. Compiled into planet.frag for such worlds only.
-uniform mat4 uMeltTurn;    // from the axes of the ground to those the melt is painted in
-uniform vec4 uMeltSite;    // where it was struck, in those; w = angle the front has come from there, rad
-uniform vec4 uMelt;        // kelvin, angle beyond which the ground stays what it is, seed, clock of the currents
 uniform float uTouch;      // how fiercely the two still grind on each other
 uniform vec4 uMeltOther;   // the other world, km from the middle of this one, world axes; w = its radius, 0 once it is gone
 #ifdef LOW
@@ -11,8 +9,6 @@ const int PLATE_SIZES = 1;
 #else
 const int PLATE_SIZES = 2;
 #endif
-
-vec4 current(vec3 d, float scale, float footprint) { return textureLod(uGroundNoise, d * scale + uMelt.z, max(0.0, log2(footprint * scale * 0.128 / uCenter.w) + 1.3)); }
 
 // A slow push sideways, without the grit that the noise itself has.
 vec3 push(vec3 d, float scale) { return textureLod(uGroundNoise, d * scale + uMelt.z + 0.31, 4.0).xyz; }
@@ -32,15 +28,10 @@ vec3 lava(float kelvin) { return blackbody(kelvin) * vec3(0.60, 0.25, 0.070); }
 
 struct Melt { vec3 light, albedo, slope; float share; vec3 shine; };   // shine = light of the fire on ground that has not melted yet
 Melt meltAt(vec3 d, vec3 fromCentre, Lie lie, float footprint) {
-    Melt m = Melt(vec3(0.0), vec3(0.04), vec3(0.0), 0.0, vec3(0.0)); float kelvin = uMelt.x, angle = acos(clamp(dot(d, uMeltSite.xyz), -1.0, 1.0)), behind = uMeltSite.w - angle;
+    Melt m = Melt(vec3(0.0), vec3(0.04), vec3(0.0), 0.0, vec3(0.0)); float kelvin = uMelt.x; Front f = frontAt(d, footprint); float angle = f.angle, behind = f.behind, reach = f.reach, young = f.young;
     if (behind < -0.5) return m;
-    // The melt in a basin is a small sea: everything in it is finer than on a whole world of it.
-    float small = uMelt.y > 3.0 ? 1.0 : clamp(0.42 / uMelt.y, 1.0, 5.0), blur = footprint * small; vec3 e = d * small;
-    vec4 wide = current(e, 0.61, blur), middle = current(e, 2.3, blur); behind += 0.010 * wide.w + 0.006 * middle.w;
-    float reach = uMelt.y > 3.0 ? 1.0 : 1.0 - smoothstep(0.80, 1.0, angle / uMelt.y + 0.45 * middle.w + 0.25 * wide.w); m.share = smoothstep(0.0, 0.010, behind) * reach * smoothstep(480.0, 760.0, kelvin);
-    // The front is a wall of fire, hottest where it has only just begun.
-    float young = mix(1.0, 0.45, saturate(angle / PI)), line = exp(-pow((behind - 0.004) / 0.007, 2.0)) * step(uMeltSite.w, 4.0) * reach; vec3 ahead = vec3(1.0, 0.72, 0.40) * 7.0 * line * young;
-    m.shine = vec3(1.0, 0.42, 0.13) * 3.6 * young * exp(min(0.0, behind) / 0.07) * step(uMeltSite.w, 3.6) * (1.0 - m.share) * reach;   // it lights the land before it
+    float small = f.small, blur = footprint * small; vec3 e = d * small, ahead = f.line; vec4 wide = f.wide, middle = f.middle;
+    m.share = smoothstep(0.0, 0.010, behind) * reach * smoothstep(480.0, 760.0, kelvin); m.shine = f.shine * (1.0 - m.share);
     if (uMeltOther.w > 0.0) {
         // Where the two touch, rock turns to gas.
         float gap = abs(length(fromCentre - uMeltOther.xyz) - uMeltOther.w) / min(uMeltOther.w, uCenter.w), ragged = 1.0 + 1.4 * middle.w; ahead += uTouch * (vec3(1.0, 0.84, 0.62) * 30.0 * exp(-pow(gap / (0.045 * ragged), 2.0)) + vec3(1.0, 0.50, 0.17) * 0.6 * exp(-gap / 0.12)); m.shine += uTouch * vec3(1.0, 0.56, 0.24) * 16.0 * exp(-gap / 0.22);

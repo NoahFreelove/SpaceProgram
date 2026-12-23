@@ -33,7 +33,9 @@ public readonly record struct MoltenWorld(string Body, Vec3d Site, double Front,
     public double Relief { get; init; }
     /// <summary>How wide the wave is that the front pushes along, radians.</summary>
     internal const double Wave = .10;
-    /// <summary>Metres by which the drawn ground lies higher than its own height, so far from the site. The same as in planet.vert.</summary>
+    /// <summary>From the site to a place on the ground that is drawn, radians.</summary>
+    public double Angle(in Vec3d direction) => Math.Acos(Math.Clamp(Vec3d.Dot(Turn.Rotate(direction), Site), -1, 1));
+    /// <summary>Metres by which the drawn ground lies higher than its own height, so far from the site. The same as in heave.glsl.</summary>
     /// <param name="angle">From the site, radians.</param>
     public double Raised(double angle)
     {
@@ -43,10 +45,25 @@ public readonly record struct MoltenWorld(string Body, Vec3d Site, double Front,
     /// <summary>The same for what melts away of its height.</summary>
     /// <param name="height">Of the ground there, m.</param>
     public double Sunk(double angle, double height) { double up = Math.Clamp((Math.Min(Front, 9) - angle) / Wave / 1.5, 0, 1); return -Slump * (height - Middle) * up * up * (3 - 2 * up); }
+    /// <summary>Metres by which a calm sea is drawn above its own level at a place the fire has not reached.</summary>
+    public double Lifted(in Vec3d direction) => Raised(Angle(direction)) - Level;
+    /// <summary>
+    /// Share of their height that the waves of a sea still have for an eye that high over it. They lie down in the last seconds before the fire comes
+    /// in sight, so that it runs over a flat sea, which belongs to the ground. From then on there is no surface of water.
+    /// </summary>
+    /// <param name="direction">Where the eye is, unit vector in the axes of the ground that is drawn.</param>
+    public double WavesLeft(in Vec3d direction, double altitude, double radius)
+    {
+        double seen = 1.3 * Math.Sqrt(2 * Math.Max(0, altitude) / radius) + .002, t = Math.Clamp((Angle(direction) - Burnt - seen - .004) / .008, 0, 1); return t * t * (3 - 2 * t);
+    }
+    /// <summary>Angle from the site to which there may be fire. In a basin its edge is ragged.</summary>
+    private double Burnt => Edge > Math.PI ? Front : Math.Min(Front, Edge * 1.3);
+    /// <summary>Whether nothing but melt is left within so many radians of a place. The front is ragged, too.</summary>
+    public bool Covers(in Vec3d direction, double span) => Angle(direction) + span + .03 < (Edge > Math.PI ? Front : Math.Min(Front, Edge * .5));
     /// <summary>The most by which anything near there is drawn above or below its own height.</summary>
     internal double Moved(in Vec3d direction, double span)
     {
-        double angle = Math.Acos(Math.Clamp(Vec3d.Dot(Turn.Rotate(direction), Site), -1, 1)), most = 0; bool wave = Math.Abs(Math.Min(Front, 9) - angle) < span + Wave;
+        double angle = Angle(direction), most = 0; bool wave = Math.Abs(Math.Min(Front, 9) - angle) < span + Wave;
         for (int i = -1; i <= 1; i++) most = Math.Max(most, Math.Abs(Raised(Math.Clamp(angle + i * span, 0, Math.PI)) - Level)); return (wave ? most + Heave : most) + (Slump > 0 ? Slump * Relief + Math.Abs(Level) : 0);
     }
 }
@@ -107,10 +124,14 @@ public sealed partial class SceneRenderer
     /// <summary>Whether the ground below the eye is too hot for anything to lie on it.</summary>
     private bool IsAblaze(BodyFrame body)
     {
-        if (MeltOf(body) is not { Kelvin: > 1000 } m) return false; double angle = Math.Acos(Math.Clamp(Vec3d.Dot(m.Turn.Rotate(body.Instance.Orientation.Conjugate().Rotate((_view.Camera.WorldPosition - body.Instance.Position).Normalized())), m.Site), -1, 1)); return angle < Math.Min(m.Front, m.Edge);
+        if (MeltOf(body) is not { Kelvin: > 1000 } m) return false; return m.Angle(Below(body)) < Math.Min(m.Front, m.Edge);
     }
-    private static void SetMelt(ShaderProgram p, in MoltenWorld m)
+    /// <summary>The point of a body below the camera, unit vector in its axes.</summary>
+    private Vec3d Below(BodyFrame body) => body.Instance.Orientation.Conjugate().Rotate((_view.Camera.WorldPosition - body.Instance.Position).Normalized());
+    /// <param name="below">The point below the camera, unit vector in the axes of the ground that is drawn.</param>
+    private static void SetMelt(ShaderProgram p, in MoltenWorld m, in Vec3d below)
     {
+        double here = m.Angle(below); p.Set("uMeltNear", new Vector4((float)Math.Cos(here), (float)Math.Sin(here), (float)here, (float)(Math.Min(m.Front, 9) - here)));
         p.Set("uMeltSite", new Vector4(CameraRelative.ToRenderDirection(m.Site), (float)Math.Min(m.Front, 9))); p.Set("uMelt", new Vector4(m.Kelvin, (float)m.Edge, m.Seed, m.Flow));
         p.Set("uMeltOther", new Vector4(CameraRelative.ToRenderDirection(m.Other / 1000), (float)(m.OtherRadius / 1000))); p.Set("uHeave", new Vector4((float)m.Heave, (float)MoltenWorld.Wave, (float)m.Dent, (float)Math.Max(.01, m.DentAngle)));
         p.Set("uTouch", m.Touch); p.Set("uSwell", new Vector4((float)m.Swell, (float)m.Level, (float)m.Slump, (float)m.Middle)); p.Set("uMeltTurn", Matrix4x4.CreateFromQuaternion(CameraRelative.ToRenderRotation(m.Turn)));

@@ -30,11 +30,12 @@ internal static partial class CaptureScenes
 
     /// <summary>With SPACE_EVENT_FRAMES set, holds each scene still for that many frames and prints what a frame of it costs.</summary>
     [CaptureGroup]
-    private static IEnumerable<CaptureScene> EventScenes()
+    private static IEnumerable<CaptureScene> EventScenes() => Weighed(EventSceneList());
+    private static IEnumerable<CaptureScene> Weighed(IEnumerable<CaptureScene> scenes)
     {
-        if (!int.TryParse(Environment.GetEnvironmentVariable("SPACE_EVENT_FRAMES"), out int frames)) return EventSceneList();
+        if (!int.TryParse(Environment.GetEnvironmentVariable("SPACE_EVENT_FRAMES"), out int frames)) return scenes;
         long before = 0; GameServices? using_ = null; var costs = new PassCosts();
-        return EventSceneList().Select(scene => scene with
+        return scenes.Select(scene => scene with
         {
             Frames = frames, Create = s => {
                 using_ = s; s.Renderer.TimingsEnabled = true; return scene.Create(s); },
