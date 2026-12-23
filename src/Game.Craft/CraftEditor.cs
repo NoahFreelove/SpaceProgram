@@ -64,7 +64,7 @@ public sealed partial class CraftEditor
     public EditResult Attach(IReadOnlyList<DesignPart> branch, Placement where)
     {
         if (branch.Count == 0) return Refuse("There is nothing to attach.");
-        if (Check(branch[0].Part, where, null) is { } why) return Refuse(why);
+        if ((Check(branch[0].Part, where, null) ?? TooMany(branch, where)) is { } why) return Refuse(why);
         var design = Joined(branch, where, out string id);
         return Commit(design, id);
     }
@@ -98,7 +98,8 @@ public sealed partial class CraftEditor
         if (part.Parent is null) return Refuse("Everything hangs from this part. Choose another root first, then move it.");
         if (where.Parent is not null && Design.Branch(id).Any(p => p.Id == where.Parent)) return Refuse("A part cannot be attached to itself.");
         if (Check(part.Part, where, id) is { } why) return Refuse(why);
-        return Commit(Design with { Parts = Design.Parts.Select(p => p.Id == id ? Placed(p, where) : p).ToArray() }, id);
+        var moved = Design.Parts.Select(p => p.Id == id ? Placed(p, where) : p).ToArray();
+        return TooMany(Built(moved), Built(Design.Parts)) is { } many ? Refuse(many) : Commit(Design with { Parts = moved }, id);
     }
 
     public EditResult SetSymmetry(string id, int copies) => Design.Find(id) is { } p ? Move(id, new(p.Parent, p.At, p.Angle, p.Height, copies)) : Refuse("That part is not on this craft.");
@@ -137,6 +138,32 @@ public sealed partial class CraftEditor
         if (Design.Parts.Any(p => p.Id != moving && p.Parent == parent.Id && p.At == where.At) || (parent.Parent is not null && parent.At != DesignSocket.Side && parent.At != where.At))
             return $"Something is already attached to the {(where.At == DesignSocket.Top ? "top" : "bottom")} of {onto.Name}.";
         return DesignCompiler.WhyNot(part, onto, where.At);
+    }
+
+    /// <summary>Why a branch is more than the craft can take, or null. A craft that cannot be built is not shown either, so it must not come to that.</summary>
+    private string? TooMany(IReadOnlyList<DesignPart> branch, Placement where, int before = 0)
+    {
+        int here = Built(Design.Parts); var first = Placed(branch[0], where); int times = first.At == DesignSocket.Side && first.Parent is not null ? first.Symmetry : 1;
+        if (first.Parent is not null) times *= Copies(Design.Parts.ToLookup(p => p.Id, StringComparer.Ordinal), first.Parent);
+        return TooMany(here + Built(branch) * times, Math.Max(here, before));
+    }
+    /// <summary>One that has too many already may still get smaller.</summary>
+    private static string? TooMany(int after, int before) => after <= CraftAssembly.MaxParts || after <= before ? null
+        : $"That would make more than {CraftAssembly.MaxParts} parts, which is all that one craft can have.";
+
+    /// <summary>How many parts there are once the copies around the middle are counted.</summary>
+    private static int Built(IReadOnlyList<DesignPart> parts)
+    {
+        var known = parts.ToLookup(p => p.Id, StringComparer.Ordinal); int all = 0;
+        foreach (var p in parts) all += Copies(known, p.Id); return all;
+    }
+    /// <summary>How often a part is there: its own copies, times those of everything it hangs from.</summary>
+    private static int Copies(ILookup<string, DesignPart> parts, string id)
+    {
+        int times = 1, steps = parts.Count;
+        for (var p = parts[id].FirstOrDefault(); p?.Parent is not null && steps-- > 0; p = parts[p.Parent].FirstOrDefault())
+            if (p.At == DesignSocket.Side) times = Math.Min(times * Math.Max(1, p.Symmetry), 10 * CraftAssembly.MaxParts);
+        return times;
     }
 
     private PartDefinition? Definition(string id) => Design.Find(id) is { } p ? _parts.Find(p.Part) : null;

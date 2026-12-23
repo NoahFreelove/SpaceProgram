@@ -29,6 +29,10 @@ internal sealed class HangarHand
     internal HangarHand Click(bool shift = false) => Press(shift).Release();
     internal HangarHand RightClick() { _pointer = _pointer with { Right = true }; Wait(); _pointer = _pointer with { Right = false }; Wait(); return this; }
 
+    /// <summary>What a pad does: it means one part or one place, wherever that is on the screen and whatever is in front of it.</summary>
+    internal HangarHand Mean(string node) { Bench.Lens.TryProject(Part(node).Middle, out var at); _pointer = new(at, On: node); Wait(); return this; }
+    internal HangarHand Mean(SnapPort joint) { Bench.Lens.TryProject(joint.Position, out var at); _pointer = new(at, Joint: joint); Wait(); return this; }
+
     /// <summary>Picks a card and clicks the free end the part should join.</summary>
     internal HangarHand Stack(string part, string? onto = null, DesignSocket at = DesignSocket.Bottom)
     {
@@ -57,6 +61,20 @@ public class HangarBenchTests
         Assert.Equal((DesignSocket.Side, 4, .55), (hand.Node("fin-S").At, hand.Node("fin-S").Symmetry, hand.Node("fin-S").Height));
         Assert.Equal(5, hand.Cues.Count(c => c == HangarCue.Place)); Assert.DoesNotContain(HangarCue.Reject, hand.Cues); Assert.Empty(hand.Said);
         new Game.Core.Vehicles.PartCatalog(TestWorld.Content).Build(editor.Design);
+    }
+
+    /// <summary>The craft used to vanish from the hall with the first part too many, and nothing was left to take off again.</summary>
+    [Fact]
+    public void AStackThatWouldMakeTooManyPartsIsRefusedAndTheCraftStays()
+    {
+        var hand = Rocket(); var bench = hand.Bench; var editor = bench.Editor; string core = "tank-S-long";
+        Assert.True(editor.Add("radial-S", new(core, DesignSocket.Side, 0, 1, 8)).Ok); string held = editor.Design.Parts[^1].Id; Assert.True(editor.Add("tank-S", new(held, DesignSocket.Side)).Ok); string last = editor.Design.Parts[^1].Id;
+        for (int i = 0; i < 22; i++) { Assert.True(editor.Add("tank-S", new(last, DesignSocket.Bottom)).Ok); last = editor.Design.Parts[^1].Id; }
+        // 3 in the middle and 8 times 24 around them make 195. Eight more are too many, one more is not.
+        bench.Edit(e => new(true)); Assert.Equal(195, bench.Placed.Count); var before = editor.Design;
+        Assert.Contains("200", editor.Check(editor.Take("tank-S")!, new(last, DesignSocket.Bottom))); Assert.False(editor.Add("tank-S", new(last, DesignSocket.Bottom)).Ok); Assert.False(editor.SetSymmetry(editor.Add("fin-S", new(core, DesignSocket.Side)).Id!, 8).Ok); editor.Undo();
+        bench.Take("tank-S"); hand.Release(); hand.Mean(bench.Ports.First(p => p.Node == last)); Assert.False(bench.Snap.Fits); hand.Click(); Assert.Contains(hand.Said, t => t.Contains("200", StringComparison.Ordinal)); bench.Cancel();
+        Assert.Same(before, editor.Design); Assert.Equal(195, bench.Placed.Count); Assert.True(editor.Add("chute-S", new("command-S", DesignSocket.Top)).Ok);
     }
 
     [Fact]

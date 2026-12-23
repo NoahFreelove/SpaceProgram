@@ -58,10 +58,10 @@ public sealed partial class CraftEditor
     /// <summary>Why the held branch cannot go somewhere, or null when it can. Cheap enough to call while dragging.</summary>
     public string? Check(HeldBranch held, Placement where)
     {
-        string part = Facing(held, where).First.Part;
+        var facing = Facing(held, where).Parts; string part = facing[0].Part;
         if (where.Parent is null && Design.Parts.Count == 0 && _parts.Find(part) is { } first && PartDimensions.IsSurfacePart(first))
             return $"{first.Name} needs something to hold on to. Start with a capsule, a probe core or a tank.";
-        return Check(part, where);
+        return Check(part, where) ?? TooMany(facing, where, held.Before is { } before ? Built(before.Parts) : 0);
     }
 
     /// <summary>The craft as it would be with the held branch put down, for showing what the numbers would become.</summary>
