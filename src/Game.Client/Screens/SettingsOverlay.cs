@@ -88,7 +88,7 @@ internal sealed partial class SettingsOverlay(GameServices services) : Overlay
             lowest = Math.Max(lowest, y - origin.Y);
         }
         ImGui.SetCursorScreenPos(origin + new Vector2(0, lowest)); ImGui.Dummy(new(1, 1)); ImGui.EndChild();
-        string note = _binding is not null ? $"Press the new key, or {services.Keys.Say("Escape", Engine.Platform.PadButton.East)} to keep the old one" : services.Keys.HasConflicts ? "Some keys are used twice. The first action in the list wins." : Focus.Shown ? "Choose a key, then press the new one on the keyboard" : "Click a key to change it"; float bottom = min.Y + size.Y;
+        string note = _binding is not null ? $"Press the new key, or {services.Keys.Say("Escape", Engine.Platform.PadButton.East)} to keep the old one" : services.Keys.HasConflicts ? "Some keys are used twice. Only one of the two will do anything." : Focus.Shown ? "Choose a key, then press the new one on the keyboard" : "Click a key to change it"; float bottom = min.Y + size.Y;
         canvas.Text(Fonts.Small, new(min.X, bottom - 16), note, Theme.Color(_binding is not null ? Theme.Accent : services.Keys.HasConflicts ? Theme.Warning : Theme.Dim), new(0, .5f)); ImGui.SetCursorScreenPos(new(min.X + size.X - 140, bottom - 32)); if (Kit.Button("Reset all keys", new(140, 32), enabled: services.Settings.Bindings.Count > 0)) services.Keys.Reset();
     }
     /// <summary>Key groups split over two columns in their authored order.</summary>
