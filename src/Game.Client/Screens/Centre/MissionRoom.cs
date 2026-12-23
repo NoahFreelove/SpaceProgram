@@ -87,7 +87,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         for (int i = 0; i < cards.Count; i++)
         {
             var c = cards[i]; var a = origin + new Vector2(0, i * (row + 4)); var b = a + new Vector2(width, row);
-            if (Kit.Hit("card" + c.Id, a, new(width, row), out _, out float glow)) _selected = c.Id;
+            if (Kit.Pick("card" + c.Id, a, new(width, row), out float glow)) _selected = c.Id;
             bool on = c.Id == shown; var color = ColorOf(c.Kind);
             list.Fill(a, b, Theme.Color(on ? new(.16f, .22f, .3f, 1) : Theme.Mix(new(.075f, .108f, .158f, .7f), new(.12f, .17f, .235f, 1), glow)), 4);
             list.Fill(a, new(a.X + 3, b.Y), Theme.Color(color, on ? 1 : .6f + glow * .4f), 1.5f);
@@ -133,7 +133,7 @@ internal sealed class MissionRoom(SpaceCentreScreen centre) : Room(centre)
         }
         y = Math.Max(y + 30, min.Y + 64 + 72 + 14);
 
-        var origin = BeginScroll("paper" + card.Id + _tab, new(left, y), new(width + 14, min.Y + sheet.Y - y - 10));
+        var origin = BeginScroll("paper" + card.Id + _tab, new(left, y), new(width + 14, min.Y + sheet.Y - y - 10), true);
         var paper = Canvas.Window; float at = origin.Y; float text = Math.Min(width, 720);
         if (done is not null && m is not null && m.Debrief.Count > 0)
         {
@@ -338,8 +338,8 @@ internal sealed class DecisionOverlay(SpaceCentreScreen centre, Mission mission)
         {
             var c = mission.Choices[i]; bool open = centre.Career.Campaign.IsOpen(c), on = _picked == c.Id;
             var a = new Vector2(x, y); var b = a + new Vector2(width, height); ImGui.BeginDisabled(!open);
-            if (Kit.Hit("choice" + i, a, new(width, height), out _, out float glow) && open) _picked = c.Id;
-            if (ImGui.IsItemHovered()) _over = c.Id;
+            if (Kit.Hit("choice" + i, a, new(width, height), out bool over, out float glow) && open) _picked = c.Id;
+            if (over) _over = c.Id;
             ImGui.EndDisabled();
             if (!open) glow = 0;
             canvas.Fill(a, b, Theme.Color(on ? new(.2f, .155f, .09f, 1)

@@ -107,11 +107,11 @@ internal sealed class FlightSummaryOverlay(FlightSummary summary, SummaryChoices
         if (page is null) Kit.Caption(canvas, at + new Vector2(12, 12), size.X - 24, "Flight log");
         else
         {
-            ImGui.SetCursorScreenPos(at + new Vector2(10, 10)); _log = Kit.Segmented("page", [page.Title, "Flight log"], _log ? 1 : 0, size.X - 20, 28) == 1;
+            ImGui.SetCursorScreenPos(at + new Vector2(10, 10)); _log = Kit.Segmented("page", [page.Title, "Flight log"], _log ? 1 : 0, size.X - 20, 28, true) == 1;
             at.Y += 18; size.Y -= 18; if (!_log) { page.Draw(canvas, at + new Vector2(14, 32), size - new Vector2(28, 40)); return; }
         }
         ImGui.SetCursorScreenPos(at + new Vector2(6, 32)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero); ImGui.BeginChild("log", size - new Vector2(10, 38));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero); ImGui.BeginChild("log", size - new Vector2(10, 38)); Focus.Region();
         var list = Canvas.Window;
         if (summary.Log.Count == 0)
             list.Text(Fonts.Small, ImGui.GetCursorScreenPos() + new Vector2(6, 8), "Nothing has happened yet.", Theme.Color(Theme.Dim), new(0, .5f));

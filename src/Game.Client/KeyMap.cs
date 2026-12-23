@@ -107,6 +107,9 @@ internal sealed class KeyMap
         >= Key.Number0 and <= Key.Number9 => ((int)(key - Key.Number0)).ToString(), >= Key.Keypad0 and <= Key.Keypad9 => "Num " + (int)(key - Key.Keypad0), _ => key.ToString(),
     };
 
+    /// <summary>For the few keys that cannot be changed: the key, or the button that does the same.</summary>
+    internal string Say(string key, PadButton button) => Pad is { InUse: true } ? PadGlyphs.Of(button) : key;
+
     /// <summary>Things that are done with a pointer, and how they are done with a pad. Each reads as the start of a sentence, or in small letters as its middle.</summary>
     internal static readonly IReadOnlyDictionary<string, (string Pointer, string Pad)> Gestures = new Dictionary<string, (string, string)>
     {

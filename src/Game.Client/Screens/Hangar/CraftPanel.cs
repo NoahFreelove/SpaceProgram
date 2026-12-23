@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using Engine.Platform;
+using Game.Client.Pads;
 using Game.Client.Ui;
 using Game.Craft;
 using ImGuiNET;
@@ -46,7 +48,46 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         Hovered = null; var canvas = Kit.BeginPanel("craft", min, new(Width, height)); float x = min.X + Pad, width = Width - Pad * 2, bottom = min.Y + height;
         float y = DrawTotals(canvas, x, min.Y + 12, width); float notes = NotesHeight(width, height); DrawStages(canvas, x, y, width, bottom - notes - 8, lit);
         if (notes > 0) DrawNotes(canvas, x, bottom - notes, width, notes - 8);
-        Kit.EndPanel(); if (_places) DrawPlaces(new(min.X + Pad, min.Y + 152), width); if (_dragging) DrawDragged();
+        Kit.EndPanel(); _placesAt = new(min.X + Pad, min.Y + 152); if (_dragging) DrawDragged();
+    }
+
+    // ---- with a pad ----------------------------------------------------------
+
+    private int? _carry; private Vector2 _carryAt, _placesAt;
+    /// <summary>A part or a stage is on its way through the list, one place at a time.</summary>
+    internal bool Carrying => _carry is not null;
+    internal bool Choosing => _places;
+
+    /// <summary>Where the thing that is carried could go, from the top of the list down. A place of its own lies between two stages.</summary>
+    private List<StageDrop> Stops()
+    {
+        var stops = new List<StageDrop>(); void Between(int before) { if (_stage is not { } own || before != own && before != own + 1) stops.Add(new(before, true)); }
+        foreach (var card in _cards) { Between(card.Index + 1); if (_part is not null || card.Index == _stage) stops.Add(new(card.Index, false)); }
+        Between(0); return stops;
+    }
+    private void Carry(string? part, int? stage)
+    {
+        if (bench.Held is not null) return;
+        (_part, _stage, _dragging) = (part, stage, true); int from = stage ?? bench.Editor.Stages.ToList().FindIndex(s => s.Contains(part!)); _carry = Math.Max(0, Stops().IndexOf(new(from, false)));
+    }
+    /// <summary>Takes every button while something is being carried.</summary>
+    internal bool PadDown(PadPress press)
+    {
+        if (_places && press is { Button: PadButton.East, Repeat: false }) { _places = false; return true; }
+        if (_places && press.Layer == PadLayer.None) { Focus.Take(press); return true; }
+        if (_carry is not { } at) return _places;
+        var stops = Stops();
+        switch (press.Button)
+        {
+            case PadButton.Up: _carry = Math.Max(0, at - 1); break;
+            case PadButton.Down: _carry = Math.Min(stops.Count - 1, at + 1); break;
+            case PadButton.South when !press.Repeat && at < stops.Count:
+                var drop = stops[at]; string? part = _part; int? stage = _stage; Dismiss(); if (part is not null) { Focus.Want("item-" + part); bench.Edit(e => drop.Apply(e, part)); }
+                else if (stage is { } moved && drop.Between) { Focus.Want("stage" + (drop.Index > moved ? drop.Index - 1 : drop.Index)); bench.Edit(e => drop.Apply(e, moved) ?? new(true)); }
+                break;
+            case PadButton.East when !press.Repeat: Dismiss(); break;
+        }
+        return true;
     }
 
     // ---- totals ------------------------------------------------------------
@@ -118,8 +159,10 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     }
     private static Vector4 TwrColor(double twr) => twr <= 0 ? Theme.Faint : twr < 1 ? Theme.Danger : twr < 1.15 ? Theme.Warning : Theme.Text;
 
-    private void DrawPlaces(Vector2 min, float width)
+    /// <summary>Drawn after all else, because it lies in front.</summary>
+    internal void DrawPlaces()
     {
+        if (!_places) return; var min = _placesAt; const float width = Width - Pad * 2; Focus.Scope("places", true);
         float height = Math.Min(grounds.Count * 28 + 12, 300); ImGui.SetNextWindowFocus();
         var canvas = Kit.BeginPanel("places", min, new(width, height), front: true, scroll: grounds.Count * 28 + 12 > 300);
         canvas.Fill(min, min + new Vector2(width, height), Theme.Color(new Vector4(.035f, .055f, .09f, .97f)), Theme.Rounding);
@@ -140,7 +183,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         Kit.EndPanel();
     }
     /// <summary>Closes the list of places; true when it was open.</summary>
-    internal bool Dismiss() { bool was = _places || _dragging; _places = _dragging = false; _part = null; _stage = null; return was; }
+    internal bool Dismiss() { bool was = _places || _dragging; _places = _dragging = false; _carry = null; _part = null; _stage = null; return was; }
     internal bool Covers(Vector2 at, Vector2 min) => _places && Kit.Inside(at, new(min.X, min.Y + 150), new(min.X + Width, min.Y + 460));
 
     // ---- stages --------------------------------------------------------------
@@ -156,14 +199,14 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
             bench.Edit(e => e.SetStages([.. e.Stages, []]));
         y += 26; if (bottom - y < 40) return;
         ImGui.SetCursorScreenPos(new(x - 4, y)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.BeginChild("stages", new(width + 12, bottom - y)); ImGui.PopStyleVar();
+        ImGui.BeginChild("stages", new(width + 12, bottom - y)); ImGui.PopStyleVar(); Focus.Region();
         var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos() + new Vector2(4, 4); float at = origin.Y; _cards.Clear();
         if (stages.Count == 0)
         {
             list.Text(Fonts.Small, origin + new Vector2(0, 10), "Engines, separators and parachutes line up here", Theme.Color(Theme.Faint),
                 new(0, .5f));
         }
-        var drop = _dragging && ImGui.GetIO().MousePos.X > x - 60 ? _drop : null;
+        var drop = _dragging && (Carrying || ImGui.GetIO().MousePos.X > x - 60) ? _drop : null;
         for (int i = stages.Count - 1; i >= 0; i--)
         {
             float card = StageHeight(stages[i].Count, width); _cards.Add(new(i, at, at + card));
@@ -173,12 +216,13 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         {
             float line = _cards.FirstOrDefault(c => c.Index == gap.Index) is { Bottom: > 0 } above ? above.Bottom + 4 : _cards.Count > 0
                 ? _cards[0].Top - 4 : at;
-            list.Fill(new(origin.X, line - 1.5f), new(origin.X + width, line + 1.5f), Theme.Color(Theme.Accent), 1.5f);
+            list.Fill(new(origin.X, line - 1.5f), new(origin.X + width, line + 1.5f), Theme.Color(Theme.Accent), 1.5f); _carryAt = new(origin.X + width - 40, line);
         }
+        else if (drop is { } join && _cards.FirstOrDefault(c => c.Index == join.Index) is { Bottom: > 0 } into) _carryAt = new(origin.X + width - 40, (into.Top + into.Bottom) / 2);
         // Scroll while something is held near either end.
         if (_dragging)
         {
-            float pointer = ImGui.GetIO().MousePos.Y;
+            float pointer = Carrying ? _carryAt.Y : ImGui.GetIO().MousePos.Y;
             if (pointer < y + 24) ImGui.SetScrollY(ImGui.GetScrollY() - 6);
             else if (pointer > bottom - 24) ImGui.SetScrollY(ImGui.GetScrollY() + 6);
         }
@@ -196,6 +240,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         bool over = ImGui.IsItemHovered();
         if (over) ImGui.SetMouseCursor(ImGuiMouseCursor.ResizeNS);
         if (ImGui.IsItemActivated()) { _stage = index; _part = null; _grabbed = ImGui.GetIO().MousePos; }
+        if (Focus.Item("stage" + index, ImGui.GetItemID(), min, new(size.X - 30, 28), tip: "Move this stage") is { On: true } focus) { over = true; if (focus.Pressed) Carry(null, index); }
         float glow = Kit.Hover(over && !_dragging);
         canvas.Fill(min, max, Theme.Color(Theme.Mix(new(.075f, .108f, .158f, .8f), new(.11f, .155f, .22f, .95f), glow), strength), 5);
         canvas.Outline(min, max, Theme.Color(target ? Theme.Accent : Theme.Line, strength), 5, target ? 2 : 1);
@@ -203,7 +248,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
             canvas.Text(Fonts.Strong, min + new Vector2(14, 15), number.ToString(CultureInfo.InvariantCulture),
                 Theme.Color(index == 0 ? Theme.Accent : Theme.Text, strength), new(.5f, .5f));
         // The button takes the place of the burn time while the pointer is there, so the row stays readable.
-        bool near = !_dragging && Kit.Inside(ImGui.GetIO().MousePos, min, max) , removes = near || items.Count == 0;
+        bool near = !_dragging && (Kit.Inside(ImGui.GetIO().MousePos, min, max) || Focus.Where is { } w && Kit.Inside(w.Min + w.Size / 2, min, max)), removes = near || items.Count == 0;
         float right = max.X - 10, marks = min.X + 26;
         if (Figures?.Stages.FirstOrDefault(s => s.Index == index) is { DeltaV: > .5 } f)
         {
@@ -239,9 +284,10 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         if (part is null) return;
         var max = min + new Vector2(Cell);
         if (_dragging && _part == id) strength = .3f;
-        ImGui.SetCursorScreenPos(min); ImGui.PushID(id); ImGui.InvisibleButton("item", new(Cell)); ImGui.PopID();
+        ImGui.SetCursorScreenPos(min); ImGui.PushID(id); ImGui.InvisibleButton("item", new(Cell)); uint item = ImGui.GetItemID(); ImGui.PopID();
         bool over = ImGui.IsItemHovered();
         if (ImGui.IsItemActivated()) { _part = id; _stage = null; _grabbed = ImGui.GetIO().MousePos; }
+        if (Focus.Item("item-" + id, item, min, new(Cell), tip: _dragging ? null : part.Name) is { On: true } focus) { over = true; if (focus.Pressed) Carry(id, null); }
         if (over)
         {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); Hovered = id;
@@ -275,6 +321,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
     private void FollowDrag(float left)
     {
         if (_part is null && _stage is null) { _drop = null; return; }
+        if (_carry is { } at) { var stops = Stops(); _drop = at < stops.Count ? stops[at] : null; return; }
         var io = ImGui.GetIO();
         if (!_dragging && Vector2.Distance(io.MousePos, _grabbed) > 4) _dragging = true;
         bool here = io.MousePos.X > left - 60; _drop = _dragging && here ? StageDrop.Find(_cards, io.MousePos.Y, _part is not null) : null;
@@ -290,7 +337,7 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
 
     private void DrawDragged()
     {
-        var canvas = Canvas.Foreground; var at = ImGui.GetIO().MousePos; var half = new Vector2(Cell / 2 + 2);
+        var canvas = Canvas.Foreground; var at = Carrying ? _carryAt : ImGui.GetIO().MousePos; var half = new Vector2(Cell / 2 + 2);
         if (_part is { } id && bench.Editor.Design.Find(id) is { } node && parts.Find(node.Part) is { } part)
         {
             canvas.Fill(at - half, at + half, Theme.Color(new Vector4(.16f, .22f, .3f, .95f)), 5);
@@ -327,14 +374,14 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         Kit.Caption(canvas, new(x, y + 4), width, grave ? "Cannot fly yet" : notes.Any(n => n.Severity == IssueSeverity.Warning) ? "Worth a look"
             : "Good to know", grave ? Theme.Danger : null);
         ImGui.SetCursorScreenPos(new(x - 4, y + 20)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.BeginChild("notes", new(width + 12, height - 20)); ImGui.PopStyleVar(); var list = Canvas.Window;
+        ImGui.BeginChild("notes", new(width + 12, height - 20)); ImGui.PopStyleVar(); Focus.Region(); var list = Canvas.Window;
         var at = ImGui.GetCursorScreenPos() + new Vector2(4, 0);
         for (int i = 0; i < notes.Count; i++)
         {
             var note = notes[i]; var lines = Lines(note, width);
             float tall = lines.Count * 16 + 6;
             var color = note.Severity switch { IssueSeverity.Error => Theme.Danger, IssueSeverity.Warning => Theme.Warning, _ => Theme.Radial };
-            bool clicked = Kit.Hit("note" + i, at - new Vector2(4, 0), new(width + 4, tall), out bool over, out float glow);
+            bool clicked = Kit.Hit("note" + i, at - new Vector2(4, 0), new(width + 4, tall), out bool over, out float glow, minor: true);
             if (over && note.PartId is not null) { Hovered = note.PartId; if (clicked) Show?.Invoke(note.PartId); }
             if (glow > 0 && note.PartId is not null) list.Fill(at - new Vector2(4, 0), at + new Vector2(width, tall), Theme.Color(Theme.Raised, glow * .7f), 4);
             if (note.Severity == IssueSeverity.Info)

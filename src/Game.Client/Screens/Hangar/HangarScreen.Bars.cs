@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using Engine.Platform;
+using Game.Client.Pads;
 using Game.Client.Ui;
 using Game.Craft;
 using ImGuiNET;
@@ -27,7 +29,7 @@ internal sealed partial class HangarScreen
         { bool clicked = HangarGlyphs.Button(id, glyph, new(x, middle - 17), 34, tip, enabled: enabled); x += 36; return clicked; }
         string Hint(string text, GameAction action) => $"{text} ({_services.Keys.NameOf(action)})";
 
-        if (Button("menu", Glyph.Menu, "Menu (Esc)")) Overlays.Push(new HangarMenuOverlay(this));
+        if (Button("menu", Glyph.Menu, $"Menu ({_services.Keys.Say("Esc", PadButton.Start)})")) Overlays.Push(new HangarMenuOverlay(this));
         x = canvas.Text(Fonts.Strong, new(x + 6, middle), Fonts.Strong.Fit(Request.Title, 190), Theme.Color(Theme.Accent), new(0, .5f)) + 14;
         canvas.Fill(new(x, 14), new(x + 1, BarHeight - 14), Theme.Color(Theme.Line)); x += 8;
         x = DrawCraftName(canvas, x, middle);
@@ -53,11 +55,11 @@ internal sealed partial class HangarScreen
         ImGui.SetCursorScreenPos(new(x, middle - 16)); ImGui.SetNextItemWidth(width);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(8, (32 - ImGui.GetFontSize()) / 2));
         ImGui.PushStyleVar(ImGuiStyleVar.FrameBorderSize, 0);
-        ImGui.PushStyleColor(ImGuiCol.FrameBg, Vector4.Zero); ImGui.InputText("##craft-name", ref _name, 48, ImGuiInputTextFlags.AutoSelectAll);
+        ImGui.PushStyleColor(ImGuiCol.FrameBg, Vector4.Zero); bool typed = Kit.Field("##craft-name", ref _name, 48, width, "Name of the craft", flags: ImGuiInputTextFlags.AutoSelectAll) && WithPad;
         ImGui.PopStyleColor(); ImGui.PopStyleVar(2);
         _naming = ImGui.IsItemActive(); bool hovered = ImGui.IsItemHovered(); float glow = Kit.Ease(ImGui.GetItemID() ^ 0x51ed, hovered || _naming);
         if (glow > 0) canvas.Outline(new(x, middle - 16), new(x + width, middle + 16), Theme.Color(_naming ? Theme.Accent : Theme.Line, glow), 4);
-        if (ImGui.IsItemDeactivatedAfterEdit() && _name.Trim().Length > 0 && _name.Trim() != Design.Name)
+        if ((typed || ImGui.IsItemDeactivatedAfterEdit()) && _name.Trim().Length > 0 && _name.Trim() != Design.Name)
         {
             if (Bench.Held is not null) Bench.Cancel(); Bench.Editor.Rename(_name);
         }
@@ -127,6 +129,7 @@ internal sealed partial class HangarScreen
     /// <summary>What the mouse and keys would do right now.</summary>
     private void DrawHints(Vector2 middle)
     {
+        if (WithPad) { DrawPadHints(middle); return; }
         if (Bench.Placed.Count == 0 && Bench.Held is null) return;
         var keys = _services.Keys; string Two(GameAction a, GameAction b) => $"{keys.NameOf(a)} {keys.NameOf(b)}";
         var hints = new List<(string Key, string Does)>();
@@ -167,7 +170,7 @@ internal sealed partial class HangarScreen
 
     // ---- the menu of one part ----------------------------------------------------------
 
-    internal void OpenMenu(string node) => _menu = (node, _services.Ui.Pointer);
+    internal void OpenMenu(string node) => _menu = (node, Pointing);
 
     private void DrawMenu(Vector2 screen)
     {
@@ -180,11 +183,11 @@ internal sealed partial class HangarScreen
         var size = new Vector2(width, 46 + (side ? 62 : 0) + 34 * (root ? 3 : 4) + 8);
         var min = Vector2.Min(menu.At + new Vector2(4, 4), new(screen.X - CraftPanel.Width - Margin * 2 - width, screen.Y - size.Y - Margin));
         _menuArea = (min, min + size);
-        ImGui.SetNextWindowFocus(); var canvas = Kit.BeginPanel("part-menu", min, size, front: true);
+        ImGui.SetNextWindowFocus(); Focus.Scope("part-menu", true); var canvas = Kit.BeginPanel("part-menu", min, size, front: true);
         canvas.Fill(min, min + size, Theme.Color(new Vector4(.035f, .055f, .09f, .75f)), Theme.Rounding);
         canvas.Text(Fonts.Strong, min + new Vector2(14, 16), Fonts.Strong.Fit(part.Name, width - 28), Theme.Color(Theme.Text), new(0, .5f));
         canvas.Text(Fonts.Small, min + new Vector2(14, 32), PartFacts.KeyFigure(part), Theme.Color(Theme.Dim), new(0, .5f));
-        float y = min.Y + 46;
+        float y = min.Y + 46; var keys = _services.Keys;
         bool Item(string label, string key, Vector4? color = null)
         {
             var at = new Vector2(min.X + 5, y); y += 34;
@@ -203,8 +206,8 @@ internal sealed partial class HangarScreen
             if (next != now) Bench.Edit(e => e.SetSymmetry(node.Id, HangarBench.Symmetries[next]));
             y += 62;
         }
-        if (Item(branch > 1 ? $"Pick up with {branch - 1} more" : "Pick up", "Click")) Bench.PickUp(node.Id);
-        if (Item("Copy", "Alt+Click")) Bench.PickUp(node.Id, copy: true);
+        if (Item(branch > 1 ? $"Pick up with {branch - 1} more" : "Pick up", keys.Say("Click", PadButton.South))) Bench.PickUp(node.Id);
+        if (Item("Copy", WithPad ? new PadChord(PadButton.South, PadLayer.Left).Sign() : "Alt+Click")) Bench.PickUp(node.Id, copy: true);
         if (!root && Item("Build from here", ""))
         {
             if (Bench.Edit(e => e.Reroot(node.Id)).Ok) _toasts.Add($"{part.Name} is now what everything else hangs from", Theme.Accent);

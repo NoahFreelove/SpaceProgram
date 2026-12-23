@@ -30,7 +30,7 @@ internal sealed partial class FlightHud
         for (int i = 0; i < _lamps.Count; i++)
         {
             var (label, state, tip) = _lamps[i]; var at = new Vector2(x + i * (cell + 6), y);
-            Kit.Hit("lamp" + i, at, new(cell, 20), out bool hovered, out _, told: true); if (hovered) Kit.Tooltip(tip);
+            Kit.Hit("lamp" + i, at, new(cell, 20), out bool hovered, out _, minor: true); if (hovered) Kit.Tooltip(tip);
             Kit.Lamp(canvas, at, new(cell, 20), label, state);
         }
         Kit.EndPanel(); return min.Y + height;
@@ -38,7 +38,7 @@ internal sealed partial class FlightHud
 
     private static void DrawStore(Canvas canvas, in StoreRow s, Vector2 at, float width)
     {
-        if (s.Tip is not null) { Kit.Hit(s.Label, at - new Vector2(4, 0), new(width + 8, 25), out bool hovered, out _, told: true); if (hovered) Kit.Tooltip(s.Tip); }
+        if (s.Tip is not null) { Kit.Hit(s.Label, at - new Vector2(4, 0), new(width + 8, 25), out bool hovered, out _, minor: true); if (hovered) Kit.Tooltip(s.Tip); }
         float end = canvas.Text(Fonts.Small, at + new Vector2(0, 7), s.Label, Theme.Color(Theme.Text), new(0, .5f));
         if (s.Sun) Icons.Draw(canvas, Icon.Light, new(end + 13, at.Y + 7), 6, Theme.Color(Theme.Mix(Theme.Faint, Charge, s.Light)), 1.2f);
         canvas.Text(Fonts.Small, at + new Vector2(width, 7), s.Value, Theme.Color(Theme.Dim), new(1, .5f));

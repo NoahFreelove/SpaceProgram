@@ -84,7 +84,7 @@ internal sealed class LogOverlay(Career career) : Overlay
             canvas.Text(Fonts.Body, min + size / 2, "Nobody has said anything yet.", Theme.Color(Theme.Dim), new(.5f, .5f)); return;
         }
         ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.BeginChild("said", size + new Vector2(10, 0)); ImGui.PopStyleVar();
+        ImGui.BeginChild("said", size + new Vector2(10, 0)); ImGui.PopStyleVar(); Focus.Region();
         var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); float y = origin.Y, view = ImGui.GetWindowPos().Y; string day = "";
         foreach (var line in spoken)
         {

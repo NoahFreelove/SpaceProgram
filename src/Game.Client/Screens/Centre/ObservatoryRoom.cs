@@ -126,7 +126,7 @@ internal sealed class ObservatoryRoom : Room
         foreach (var v in Campaign.State.Vessels.Values)
         {
             var a = origin + new Vector2(0, n++ * 62); var b = a + new Vector2(width, 58); bool on = v == Craft;
-            if (Kit.Hit("v" + v.Name, a, new(width, 58), out _, out float glow)) _craft = v.Name;
+            if (Kit.Pick("v" + v.Name, a, new(width, 58), out float glow)) _craft = v.Name;
             list.Fill(a, b, Theme.Color(on ? new(.16f, .22f, .3f, 1) : Theme.Mix(new(.075f, .108f, .158f, .7f), new(.12f, .17f, .235f, 1), glow)), 4);
             if (on) list.Outline(a, b, Theme.Color(Theme.Orbit, .5f), 4);
             if (v.Landed) Marks.Draw(list, Mark.Flag, a + new Vector2(22, 29), 9, Theme.Color(Theme.Orbit));
@@ -245,7 +245,7 @@ internal sealed class ObservatoryRoom : Room
         {
             var b = Worlds[i]; var a = origin + new Vector2(0, i * row);
             bool on = b == Shown, been = Campaign.State.Visited.Contains(b.Name) || b.Name == Campaign.Content.Rules.HomeBody;
-            if (Kit.Hit("b" + b.Name, a, new(width, row - 2), out _, out float glow)) { _body = b.Name; _turn = 0; }
+            if (Kit.Pick("b" + b.Name, a, new(width, row - 2), out float glow) && (_body != b.Name || !Focus.On)) { _body = b.Name; _turn = 0; }
             if (on || glow > 0)
                 list.Fill(a, a + new Vector2(width, row - 2), Theme.Color(on ? new(.16f, .22f, .3f, 1) : Theme.Raised, on ? 1 : glow * .8f), 4);
             int depth = Math.Min(2, b.Depth);
@@ -269,7 +269,7 @@ internal sealed class ObservatoryRoom : Room
         var screen = ImGui.GetIO().DisplaySize; _across = (min.X + open.X / 2) / screen.X;
         _size = Math.Min(.66f, open.X * .86f / screen.Y); var area = Kit.BeginArea("globe", min, open);
         ImGui.SetCursorScreenPos(min); ImGui.InvisibleButton("turn", open); _dragging = ImGui.IsItemActive();
-        if (_dragging) _turn -= ImGui.GetIO().MouseDelta.X * .006;
+        if (_dragging) _turn -= ImGui.GetIO().MouseDelta.X * .006; if (Focus.On) _turn -= Services.Pad.View.X * 2 * ImGui.GetIO().DeltaTime;
         Kit.EndPanel();
         var world = Shown; var b = world.Now ?? world.Was; var info = BodyInfo.For(Services.Content, b);
         bool dark = WorldEventVisuals.IsDark(b), gone = Gone(world);
@@ -277,7 +277,7 @@ internal sealed class ObservatoryRoom : Room
         var canvas = Kit.BeginPanel("world", min, card); float x = min.X + 20, y = min.Y + 24, width = CardWidth - 40;
         canvas.Label(new(x, y), info?.Kind ?? (dark ? "Black hole" : world.Origin is { } from ? $"Piece of {from}" : "World"), Theme.Color(Theme.Accent));
         canvas.Text(Fonts.Big, new(x, y + 16), b.Name, Theme.Color(gone ? Theme.Dim : Theme.Text)); y += 58;
-        var origin = BeginScroll("facts" + b.Name, new(x, y), new(width + 14, min.Y + size.Y - y - 14));
+        var origin = BeginScroll("facts" + b.Name, new(x, y), new(width + 14, min.Y + size.Y - y - 14), true);
         var page = Canvas.Window; float at = origin.Y;
         if (gone) at = Paper.Write(page, Fonts.Body, new(x, at), width, Epitaph(world), Theme.Danger, 20) + 8;
         string about = info?.Description ?? (dark ? "Nothing leaves it, light included. What shows is the sky behind it, bent out of its way."
@@ -361,7 +361,7 @@ internal sealed class ObservatoryRoom : Room
         foreach (var item in news)
         {
             var a = origin + new Vector2(0, n++ * 62); bool on = item.Id == shown;
-            if (Kit.Hit("n" + item.Id, a, new(width, 58), out _, out float glow)) _story = item.Id;
+            if (Kit.Pick("n" + item.Id, a, new(width, 58), out float glow)) _story = item.Id;
             list.Fill(a, a + new Vector2(width, 58),
                 Theme.Color(on ? new(.16f, .22f, .3f, 1) : Theme.Mix(new(.075f, .108f, .158f, .7f), new(.12f, .17f, .235f, 1), glow)), 4);
             list.Label(a + new Vector2(12, 12), item.Kicker, Theme.Color(Career.IsNew("news." + item.Id) ? Theme.Accent : Theme.Dim));

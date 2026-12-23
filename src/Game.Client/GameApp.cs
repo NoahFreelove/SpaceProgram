@@ -34,6 +34,8 @@ internal interface IScreen : IDisposable
     void KeyDown(Key key) { }
     /// <summary>A button of the pad. Unless a screen knows better it walks through what is on screen, and goes back where Escape would.</summary>
     void PadDown(PadPress press) { if (!Focus.Take(press) && press is { Tap: false, Repeat: false, Button: PadButton.East or PadButton.Start }) KeyDown(Key.Escape); }
+    /// <summary>Whether the stick that looks around moves lists instead, because there is nothing to look around at.</summary>
+    bool PadScrolls => true;
     /// <summary>The pad that was being used is gone.</summary>
     void PadLost() { }
     /// <summary>What the player is doing here, to follow "while": "you were flying".</summary>
@@ -186,14 +188,14 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     private void Advance(double delta)
     {
         if (benchmark is not null) { if (benchmark.BeginFrame(_services, out bool done) is { } route) Show(route); if (done) { Exit(); return; } }
-        if (_next is not null) { var next = _next; _next = null; var last = _screen; _screen = next; last.Dispose(); Focus.Clear(); }
+        if (_next is not null) { var next = _next; _next = null; var last = _screen; _screen = next; last.Dispose(); Focus.Clear(); Typing.Close(false); }
         WatchMouse(); TakeInput(); _services.Pad.Advance(Scripted ? 1.0 / 60 : Math.Min(delta, .1)); _delta = Scripted ? 1.0 / 60 : Math.Min(delta, .1); if (_screen is Blank) return; benchmark?.Step(_screen);
         if (capture is not null)
         {
             if (capture.Pad) { _services.Ui.ScriptedPointer = null; Thumbs.Plugged = _services.Pad.InUse = true; }
             capture.Scene.Step?.Invoke(_screen, _captureFrame);
         }
-        _screen.Update(_delta);
+        _screen.Update(_delta); if (Focus.Shown && _screen.PadScrolls) Focus.Scroll(-_services.Pad.View.Y * (float)_delta * 1100);
         _services.Audio.Update(_delta); benchmark?.Updated();
     }
 
@@ -202,7 +204,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (_resized is { } size) { _resized = null; _services.Renderer.Resize((int)size.X, (int)size.Y); }
         while (_keys.TryDequeue(out var key)) { Drill.Fail("key"); _screen.KeyDown(key); }
         _services.Pad.Poll(); Focus.Shown = _services.Pad.InUse;
-        while (_services.Pad.Next(out var press)) _screen.PadDown(press);
+        while (_services.Pad.Next(out var press)) if (Typing.On) Typing.PadDown(press); else _screen.PadDown(press);
         if (_padLost) { _padLost = false; _screen.PadLost(); }
     }
 
@@ -216,7 +218,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
                 Drill.Fail("draw"); _screen.Render(Scripted ? 1 : alpha); benchmark?.Rendered(); drawn = true;
                 _services.Ui.BeginFrame(_delta);
                 if (Drill.At("ui")) { Kit.BeginArea("drill", Vector2.Zero, new(9, 9)); ImGui.PushID(1); throw new InvalidOperationException("This is a drill: ui."); }
-                _screen.DrawUi(_delta); _notices.Draw(Canvas.Foreground, new(_services.Ui.Size.X / 2, 8), _delta);
+                _screen.DrawUi(_delta); Typing.Draw(_delta); _notices.Draw(Canvas.Foreground, new(_services.Ui.Size.X / 2, 8), _delta);
                 _services.Ui.Render(); if (++_frames == 3) { guard?.Reached(); watch?.Reached(); } if (benchmark is not null) { _context.Gl!.Flush(); benchmark.Drawn(); }
             }
             // Drawing changes nothing, so what was drawn can still be trusted. The interface may have stopped in the middle of an order.
@@ -224,7 +226,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
             if (watch is not null && GraphicsLost()) return;
             if (capture is null) return;
             if (Snap is { } tag) { Snap = null; SaveCapture(Path.ChangeExtension(capture.Output, null) + $"-{tag}.png"); }
-            if (++_captureFrame >= capture.Scene.Frames || SceneOver) { SaveCapture(capture.Output); Exit(); }
+            if (++_captureFrame >= capture.Scene.Frames * (capture.Pad ? 3 : 1) || SceneOver) { SaveCapture(capture.Output); Exit(); }
         }
     }
 

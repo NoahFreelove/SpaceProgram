@@ -89,16 +89,25 @@ internal static class Kit
     }
 
     /// <summary>An invisible clickable region; draw whatever belongs there afterwards.</summary>
-    /// <param name="told">There is something to read here and nothing to press.</param>
-    internal static bool Hit(string id, Vector2 min, Vector2 size, out bool hovered, out float glow, string? tip = null, bool told = false)
+    /// <param name="minor">Something to read or a tab, and not what anybody comes here for.</param>
+    internal static bool Hit(string id, Vector2 min, Vector2 size, out bool hovered, out float glow, string? tip = null, bool minor = false)
     {
         Note(id, min, size); ImGui.SetCursorScreenPos(min); bool clicked = ImGui.InvisibleButton(id, size); hovered = ImGui.IsItemHovered();
         if (hovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        var focus = Focus.Item(id, ImGui.GetItemID(), min, size, tip: tip, told: told); hovered |= focus.On; clicked |= focus.Pressed;
+        var focus = Focus.Item(id, ImGui.GetItemID(), min, size, tip: tip, minor: minor); hovered |= focus.On; clicked |= focus.Pressed;
         glow = Hover(hovered || ImGui.IsItemFocused() && NavigationVisible); if (clicked) Sound?.Invoke(UiSound.Click);
         if (tip is not null && ImGui.IsItemHovered(ImGuiHoveredFlags.DelayShort)) Tooltip(tip);
         return clicked;
     }
+    /// <summary>One of a list whose details stand beside it. A pad picks by moving, and its button goes on to what can be done with it.</summary>
+    internal static bool Pick(string id, Vector2 min, Vector2 size, out float glow)
+    {
+        bool clicked = Hit(id, min, size, out bool over, out glow); if (!Focus.On) return clicked;
+        if (clicked) Focus.WantMain(); return over;
+    }
+    /// <summary>Something to look at rather than to press: true while the pointer or the pad rests on it.</summary>
+    internal static bool Look(string id, Vector2 min, Vector2 size) =>
+        Focus.Item(id, ImGui.GetID(id), min, size, minor: true).On | Inside(ImGui.GetIO().MousePos, min, min + size);
     private static bool NavigationVisible => (ImGui.GetIO().ConfigFlags & ImGuiConfigFlags.NavEnableKeyboard) != 0;
     /// <summary>Arrow keys and Enter move through buttons. Only for menus: in flight those keys fly.</summary>
     internal static void KeyboardNavigation(bool on)
@@ -173,18 +182,40 @@ internal static class Kit
         canvas.Text(Fonts.Strong, new(at.X + width, y), format?.Invoke(value) ?? (value * 100).ToString("0", CultureInfo.InvariantCulture) + "%", Theme.Color(Theme.Text), new(1, .5f)); return changed;
     }
 
+    /// <summary>A line of text. With a pad it opens a keyboard on the screen.</summary>
+    /// <param name="title">What is being asked for.</param>
+    /// <param name="hint">Shown while it is empty.</param>
+    /// <param name="ready">Puts the caret in it, for whoever has a keyboard.</param>
+    internal static bool Field(string id, ref string text, uint most, float width, string title, string? hint = null, ImGuiInputTextFlags flags = 0, bool ready = false, float tall = 0)
+    {
+        if (ready && !Focus.Shown) ImGui.SetKeyboardFocusHere();
+        var at = ImGui.GetCursorScreenPos(); ImGui.SetNextItemWidth(width);
+        bool said = tall > 0 ? ImGui.InputTextMultiline(id, ref text, most, new(width, tall), flags) : hint is null ? ImGui.InputText(id, ref text, most, flags) : ImGui.InputTextWithHint(id, hint, ref text, most, flags);
+        uint item = ImGui.GetItemID(); var size = new Vector2(width, tall > 0 ? tall : ImGui.GetItemRectSize().Y); Note(id, at, size);
+        if (Focus.Item(id, item, at, size).Pressed) { Sound?.Invoke(UiSound.Click); Typing.Open(item, title, text, most); }
+        if (Typing.Take(item) is not { } typed) return said;
+        bool changed = typed != text; text = typed; return changed && (flags & ImGuiInputTextFlags.EnterReturnsTrue) == 0;
+    }
+
     /// <summary>Joined choices, one selected. Returns the new index.</summary>
-    internal static int Segmented(string id, IReadOnlyList<string> options, int selected, float width, float height = 30)
+    /// <param name="tabs">They are pages, which the shoulder buttons of a pad turn.</param>
+    internal static int Segmented(string id, IReadOnlyList<string> options, int selected, float width, float height = 30, bool tabs = false)
     {
         var at = ImGui.GetCursorScreenPos(); var canvas = Canvas.Window; float cell = width / options.Count; ImGui.PushID(id);
+        if (tabs && Focus.Tabs() is var by and not 0) { selected = (selected + by + options.Count) % options.Count; Sound?.Invoke(UiSound.Click); }
         canvas.Fill(at, at + new Vector2(width, height), Theme.Color(new Vector4(.045f, .068f, .105f, .95f)), 4);
         for (int i = 0; i < options.Count; i++)
         {
-            var min = at + new Vector2(cell * i, 0); if (Hit(options[i], min, new(cell, height), out _, out float glow)) selected = i;
+            var min = at + new Vector2(cell * i, 0); if (Hit(options[i], min, new(cell, height), out _, out float glow, minor: tabs)) selected = i;
             float on = Ease(ImGui.GetItemID() ^ 0x5bd1e995, i == selected);
             if (on > 0 || glow > 0) canvas.Fill(min + new Vector2(2, 2), min + new Vector2(cell - 2, height - 2), Theme.Color(Theme.Mix(new(.15f, .21f, .29f, glow), new(.2f, .27f, .36f, 1), on)), 3);
             if (on > 0) canvas.Fill(min + new Vector2(cell / 2 - 10 * on, height - 4), min + new Vector2(cell / 2 + 10 * on, height - 2), Theme.Color(Theme.Accent, on));
             canvas.Text(Fonts.Strong, min + new Vector2(cell / 2, height / 2), options[i], Theme.Color(Theme.Mix(Theme.Dim, Theme.Text, Math.Max(on, glow))), new(.5f, .5f));
+        }
+        if (tabs && Focus.On)
+        {
+            canvas.Text(Fonts.Small, at + new Vector2(8, height / 2), PadGlyphs.Of(Engine.Platform.PadButton.LeftBumper), Theme.Color(Theme.Text), new(0, .5f));
+            canvas.Text(Fonts.Small, at + new Vector2(width - 8, height / 2), PadGlyphs.Of(Engine.Platform.PadButton.RightBumper), Theme.Color(Theme.Text), new(1, .5f));
         }
         canvas.Outline(at, at + new Vector2(width, height), Theme.Color(Theme.Line), 4); ImGui.PopID(); ImGui.SetCursorScreenPos(at); ImGui.Dummy(new(width, height)); return selected;
     }
@@ -242,13 +273,16 @@ internal static class Kit
 
     // ---- floating help --------------------------------------------------
 
-    internal static void Tooltip(string body, string? title = null) =>
-        Tooltip(Focus.Where is { } on ? new(on.Min.X, on.Min.Y + on.Size.Y + 8) : ImGui.GetIO().MousePos + new Vector2(16, 18), body, title);
-    internal static void Tooltip(Vector2 at, string body, string? title = null)
+    internal static void Tooltip(string body, string? title = null)
+    {
+        if (Focus.Where is { } on) Tooltip(new(on.Min.X, on.Min.Y + on.Size.Y + 9), body, title, on.Min.Y - 9); else Tooltip(ImGui.GetIO().MousePos + new Vector2(16, 18), body, title);
+    }
+    /// <param name="above">Where it ends when there is no room below.</param>
+    internal static void Tooltip(Vector2 at, string body, string? title = null, float? above = null)
     {
         var canvas = Canvas.Foreground; var lines = Fonts.Small.Wrap(body, 260); float width = title is null ? 0 : Fonts.Strong.Width(title); foreach (string line in lines) width = Math.Max(width, Fonts.Small.Width(line));
         var size = new Vector2(width + 22, lines.Count * 17 + 13 + (title is null ? 0 : 20)); var screen = ImGui.GetIO().DisplaySize;
-        if (at.X + size.X > screen.X - 6) at.X -= size.X + 28; if (at.Y + size.Y > screen.Y - 6) at.Y -= size.Y + 32; at = Vector2.Max(at, new(6));
+        if (at.X + size.X > screen.X - 6) at.X = above is null ? at.X - size.X - 28 : screen.X - 6 - size.X; if (at.Y + size.Y > screen.Y - 6) at.Y = above is { } top ? top - size.Y : at.Y - size.Y - 32; at = Vector2.Max(at, new(6));
         canvas.Fill(at, at + size, Theme.Color(new Vector4(.03f, .046f, .075f, .96f)), 4); canvas.Outline(at, at + size, Theme.Color(Theme.Line with { W = .32f }), 4); float y = at.Y + 9;
         if (title is not null) { canvas.Text(Fonts.Strong, new(at.X + 11, y), title, Theme.Color(Theme.Text)); y += 20; }
         foreach (string line in lines) { canvas.Text(Fonts.Small, new(at.X + 11, y), line, Theme.Color(title is null ? Theme.Text : Theme.Dim)); y += 17; }

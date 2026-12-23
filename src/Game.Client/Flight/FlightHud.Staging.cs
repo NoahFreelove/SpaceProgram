@@ -32,7 +32,7 @@ internal sealed partial class FlightHud
     private static void DrawPress(Canvas canvas, StageReadout stage, Vector2 a, bool next)
     {
         const float width = StackWidth - 16; var b = a + new Vector2(width, PressHeight);
-        Kit.Hit("press" + stage.Index, a, b - a, out bool hovered, out float glow, told: true);
+        Kit.Hit("press" + stage.Index, a, b - a, out bool hovered, out float glow, minor: true);
         if (hovered) Kit.Tooltip(string.Join("\n", stage.Steps.Select(Sentence)), $"Stage {stage.Index}");
         canvas.Fill(a, b, Theme.Color(Theme.Mix(new(.07f, .1f, .145f, .8f), new(.13f, .175f, .235f, .95f), Math.Max(glow, next ? .45f : 0))), 4);
         if (next) canvas.Outline(a, b, Theme.Color(Theme.Accent, .4f), 4);

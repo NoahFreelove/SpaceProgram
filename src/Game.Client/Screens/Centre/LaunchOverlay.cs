@@ -75,9 +75,9 @@ internal sealed class LaunchOverlay : Overlay
         Fact("Leaves us", _career.Money(left), left < 0 ? Theme.Danger : null);
 
         float y = min.Y; canvas.Label(new(x, y), "Painted on the side", Theme.Color(Theme.Dim));
-        ImGui.SetCursorScreenPos(new(x, y + 18)); ImGui.SetNextItemWidth(width);
+        ImGui.SetCursorScreenPos(new(x, y + 18));
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(12, (36 - ImGui.GetFontSize()) / 2));
-        if (ImGui.InputText("##name", ref _name, 40)) Check();
+        if (Kit.Field("##name", ref _name, 40, width, "Painted on the side")) Check();
         ImGui.PopStyleVar(); y += 74;
         y = DrawSeats(canvas, new(x, y), width);
         canvas.Label(new(x, y), "Going round the room", Theme.Color(Theme.Dim)); y += 20;

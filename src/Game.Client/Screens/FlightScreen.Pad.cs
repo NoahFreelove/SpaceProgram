@@ -25,11 +25,12 @@ internal sealed partial class FlightScreen
         (PadButton.Up, SasMode.Prograde), (PadButton.Down, SasMode.Retrograde), (PadButton.Left, SasMode.RadialIn), (PadButton.Right, SasMode.RadialOut),
         (PadButton.North, SasMode.Normal), (PadButton.South, SasMode.AntiNormal), (PadButton.West, SasMode.Maneuver), (PadButton.East, SasMode.Target),
     ];
+    public bool PadScrolls => Overlays.Any || _hands && Focus.CanScroll;
     private PadPlace Here => MapOpen ? PadPlace.Map : PadPlace.Cockpit;
 
     public void PadDown(PadPress press)
     {
-        if (Overlays.Any) { _hands = false; if (!Focus.Take(press) && press is { Tap: false, Repeat: false, Button: PadButton.East or PadButton.Start }) KeyDown(Silk.NET.Input.Key.Escape); return; }
+        if (Overlays.PadDown(press)) { _hands = false; return; }
         if (press.Tap) { if (_hands) Focus.TakeTab(press); return; }
         if (_hands && press.Layer == PadLayer.None && press.Button is not (PadButton.LeftBumper or PadButton.RightBumper) && Focus.Take(press)) return;
         if (press.Repeat || press.Stick) return;
@@ -99,7 +100,7 @@ internal sealed partial class FlightScreen
         _shoulder = pad.Layer == PadLayer.None || _hands && Hud.DrawerOpen ? 0 : _shoulder + seconds;
         Charge(pad, seconds);
         var view = pad.View * (float)(LookSpeed * _services.Settings.PadCameraSpeed * seconds); if (_services.Settings.PadInvertCamera) view.Y = -view.Y;
-        if (_hands && (Hud.DrawerOpen || MapOpen)) Focus.Scroll(-pad.View.Y * (float)seconds * 700);
+        if (PadScrolls) { }
         else if (pad.Layer == PadLayer.Left) Zoom((float)(pad.View.Y * ZoomSpeed * seconds));
         else if (MapOpen) Map.Camera.Turn(view.X, view.Y); else if (Watch.Active) Watch.Turn(view.X, view.Y); else Camera.Turn(view.X, view.Y);
         if (MapOpen && !_hands && pad.Layer == PadLayer.None) Zoom((float)(((pad.Held(PadButton.Up) ? 1 : 0) - (pad.Held(PadButton.Down) ? 1 : 0)) * ZoomSpeed * seconds));

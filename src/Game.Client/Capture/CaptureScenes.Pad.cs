@@ -5,8 +5,10 @@ using System.Numerics;
 using Engine.Platform;
 using Game.Client.Pads;
 using Game.Client.Screens;
+using Game.Client.Screens.Hangar;
 using Game.Client.Ui;
 using Game.Core.Flight;
+using Game.Craft;
 
 namespace Game.Client.Capture;
 
@@ -54,8 +56,33 @@ internal static partial class CaptureScenes
         }
         private static void Lost(string name, string why) { Console.WriteLine($"  \"{name}\" {why}; there are: {string.Join(", ", Focus.Spots.Select(s => s.Name).Distinct())}"); Environment.ExitCode = 1; }
         internal IEnumerable<object> Choose(string name) { yield return Go(name); if (Seen(name) is { Enabled: false }) Lost(name, "cannot be pressed"); yield return Press(PadButton.South, settle: 6); }
+        internal IEnumerable<object> Tap(PadButton shoulder) => Press(shoulder, settle: 8);
+        private HangarScreen Hangar => (HangarScreen)h.Screen;
+        /// <summary>Turns to the shelf a part lies on, walks to its card and takes it.</summary>
+        internal IEnumerable<object> Take(string part)
+        {
+            var shelf = PartRules.CategoryOf(h.Services.Parts[part]); for (int i = 0; i < 12 && Hangar.Shelf.Query.Category != shelf; i++) yield return Tap(PadButton.RightBumper);
+            yield return Choose("card-" + part); yield return 24; if (Hangar.Bench.Held is null) Lost(part, "was not picked up");
+        }
+        /// <summary>Takes a part and puts it where the game suggests, or somewhere else.</summary>
+        internal IEnumerable<object> Put(string part, string? at = null)
+        {
+            int before = Hangar.Bench.Placed.Count; yield return Take(part); if (at is not null) yield return Go(at); yield return 10; string? why = Hangar.Bench.Snap.Refusal;
+            yield return Press(PadButton.South, settle: 24); if (Hangar.Bench.Placed.Count <= before) Lost(part, "was not placed: " + (why ?? "nothing near"));
+        }
         internal IEnumerable<object> Shot(string name, int settle = 30) { yield return settle; h.Snap(name); yield return 1; }
     }
+
+    /// <summary>For scenes that are written for a mouse: goes to a control and presses it, a step every few frames. True once it has been pressed.</summary>
+    private static bool Walk(GameServices services, string name, int since, bool press)
+    {
+        var pad = services.App.Thumbs; if (since < 24) return false; int beat = (since - 24) % 6; if (beat == 2) pad.Down.Clear(); if (beat != 0) return beat == 5 && _pressed;
+        _pressed = false; if (Focus.Spots.Where(s => s.Name == name).Cast<Focus.Spot?>().FirstOrDefault() is not { } to) return false;
+        if (Focus.Current == to.Id) { _pressed = true; if (press) pad.Down.Add(PadButton.South); return false; }
+        if (Way(Focus.Spots, Focus.Current, to.Id) is { } way) pad.Down.Add(way); else if (since > 200) { Console.WriteLine($"  \"{name}\" cannot be reached"); Environment.ExitCode = 1; return true; }
+        return false;
+    }
+    private static bool _pressed;
 
     /// <summary>The first step of the shortest walk from one control to another, or null when there is none.</summary>
     internal static PadButton? Way(IReadOnlyList<Focus.Spot> spots, uint from, uint to)
@@ -72,7 +99,21 @@ internal static partial class CaptureScenes
 
     [CaptureGroup] private static IEnumerable<CaptureScene> PadScenes()
     {
+        yield return Played("pad-hangar", s => new HangarScreen(s, new(), new(CraftDesign.Empty())), PadHangar);
         yield return Played("pad-flight", s => StageFlight(s, LaunchKind.Pad, 0), PadFlight);
+    }
+
+    private static IEnumerable<object> PadHangar(Hand h)
+    {
+        var t = new Thumbs(h); var hangar = (HangarScreen)h.Screen; yield return t.Shot("empty", 40); yield return t.Put("command-S"); yield return t.Shot("capsule", 20);
+        yield return t.Take("tank-S"); yield return t.Shot("held"); yield return t.Press(PadButton.South, settle: 24); yield return t.Put("starter-S"); yield return t.Shot("engine", 20);
+        yield return t.Do(GameAction.HangarSymmetry); yield return t.Do(GameAction.HangarSymmetry); yield return t.Do(GameAction.HangarSymmetry); yield return t.Take("fin-S"); yield return t.Shot("fins");
+        for (int i = 0; i < 3; i++) yield return t.Do(GameAction.HangarTurnRight); yield return t.Shot("fins-turned"); t.Hold(PadButton.LeftBumper); yield return t.Shot("legend", 40); t.Hold(PadButton.LeftBumper, false); yield return 3; yield return t.Press(PadButton.South, settle: 24);
+        t.Push(right: new(.8f, .2f)); yield return 20; t.Push(); yield return t.Go("part-"); yield return t.Shot("part"); yield return t.Press(PadButton.South, PadLayer.Right); yield return t.Shot("menu"); yield return t.Press(PadButton.East);
+        yield return t.Press(PadButton.South, settle: 20); yield return t.Shot("lifted"); yield return t.Press(PadButton.East, settle: 20);
+        yield return t.Go("stage0"); yield return t.Shot("stage"); yield return t.Go("item-"); yield return t.Press(PadButton.South); yield return t.Press(PadButton.Up); yield return t.Shot("carry"); yield return t.Press(PadButton.South); yield return t.Shot("staged");
+        yield return t.Choose("place"); yield return t.Shot("places"); yield return t.Press(PadButton.East); yield return t.Do(GameAction.HangarSearch); yield return t.Shot("typing"); yield return t.Press(PadButton.East);
+        yield return t.Press(PadButton.Start); yield return t.Shot("esc"); yield return t.Press(PadButton.East); yield return t.Do(GameAction.HangarSave); yield return t.Shot("name"); Console.WriteLine($"  {hangar.Design.Parts.Count} parts");
     }
 
     private static IEnumerable<object> PadFlight(Hand h)

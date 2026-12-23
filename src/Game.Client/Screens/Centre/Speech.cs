@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Engine.Platform;
 using Game.Client.Audio;
 using Game.Client.Ui;
 using Game.Core.Campaigns;
@@ -111,7 +112,7 @@ internal sealed class Speech(GameServices services, Career career)
         if (_batch > 1)
             for (int i = 0; i < _batch; i++)
                 canvas.Disc(new(max.X - 60 - (_batch - 1 - i) * 10, min.Y + 21), 2.4f, Theme.Color(i < _said ? Theme.Text : Theme.Faint, opacity));
-        if (Kit.Hit("skip", new(max.X - 44, min.Y + 6), new(36, 30), out _, out float glow, _batch > 1 ? "Skip this conversation" : "Skip"))
+        if (Kit.Hit("skip", new(max.X - 44, min.Y + 6), new(36, 30), out _, out float glow, _batch > 1 ? "Skip this conversation" : "Skip", true))
         {
             SkipAll(); return;
         }
@@ -120,10 +121,11 @@ internal sealed class Speech(GameServices services, Career career)
         if (done)
         {
             float bob = (float)Math.Sin(clock * 5) * 1.5f;
+            if (Focus.Shown) canvas.Text(Fonts.Body, new(max.X - 34, max.Y - 15), PadGlyphs.Of(PadButton.West), Theme.Color(Theme.Text, opacity), new(1, .5f));
             canvas.Triangle(new(max.X - 28, max.Y - 18 + bob), new(max.X - 18, max.Y - 18 + bob), new(max.X - 23, max.Y - 12 + bob),
                 Theme.Color(Theme.Dim, opacity));
         }
-        if (Kit.Hit("next", min, size, out _, out _)) Next();
+        if (Kit.Hit("next", min, size, out _, out _, minor: true)) Next();
     }
 
     // ---- beside a desk --------------------------------------------------
@@ -155,8 +157,9 @@ internal sealed class Speech(GameServices services, Career career)
             if (_batch > 1)
                 for (int i = 0; i < _batch; i++)
                     canvas.Disc(new(x + 3 + i * 10, max.Y - 17), 2.4f, Theme.Color(i < _said ? Theme.Text : Theme.Faint));
-            if (Kit.Hit("skip", new(max.X - 40, max.Y - 32), new(32, 28), out _, out float glow, "Skip this conversation")) SkipAll();
-            else if (Kit.Hit("next", min, size, out _, out _)) Next();
+            if (Kit.Hit("skip", new(max.X - 40, max.Y - 32), new(32, 28), out _, out float glow, "Skip this conversation", true)) SkipAll();
+            else if (Kit.Hit("next", min, size, out _, out _, minor: true)) Next();
+            if (Focus.Shown) canvas.Text(Fonts.Body, new(max.X - 46, max.Y - 17), PadGlyphs.Of(PadButton.West), Theme.Color(Theme.Text), new(1, .5f));
             Marks.Draw(canvas, Mark.Skip, new(max.X - 24, max.Y - 17), 7, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));
         }
         Kit.EndPanel();

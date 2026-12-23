@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Engine.Platform;
 using Game.Client.Audio;
 using Game.Client.Ui;
 using Game.Core.Campaigns;
@@ -44,11 +45,12 @@ internal sealed partial class SpaceCentreScreen
     public void DrawUi(double seconds)
     {
         var screen = ImGui.GetIO().DisplaySize; var back = Canvas.Background;
+        Focus.Allowed = !Opening && _wait is null || Overlays.Any; Focus.Scope("yard");
         if (_chapter is not null) { _chapter.Draw(screen, Clock); Overlays.Draw(seconds); return; }
         if (_shade > 0 && _room is not { HasScene: true })
             back.Fill(Vector2.Zero, screen, Theme.Color(new Vector4(.012f, .02f, .035f, .62f * Ease(_shade))));
         if (_cinema > 0) DrawCinema(back, screen);
-        if (_cinema < 1) { DrawTop(screen); DrawBar(screen); }
+        Focus.Aside = _room is not null; if (_cinema < 1) { DrawTop(screen); DrawBar(screen); } Focus.Aside = false;
         if (_opening)
         {
             float width = Math.Min(980, screen.X - 80); Speech.DrawCaption(new((screen.X - width) / 2, screen.Y - 36), width, Clock, true);
@@ -68,6 +70,8 @@ internal sealed partial class SpaceCentreScreen
             _room.Draw(min, new(width, screen.Y - TopHeight - BarHeight - Margin * 2), seconds);
         }
         if (_wait is { Sweep: false } w) DrawCalendar(screen, w);
+        // Last, because a door may have been opened just now, and what the room wants in focus is meant for the room.
+        if (_room is { } here) Focus.Scope("room " + here.Place);
         _toasts.Draw(Overlays.Any ? Canvas.Background : Canvas.Foreground, new(screen.X / 2, TopHeight + 14), seconds); Overlays.Draw(seconds);
     }
     private static float Ease(float t) => t * t * (3 - 2 * t);
@@ -87,13 +91,13 @@ internal sealed partial class SpaceCentreScreen
         canvas.Gradient(min, min + new Vector2(screen.X, TopHeight), new(.03f, .048f, .078f, .94f), new(.03f, .048f, .078f, .86f));
         canvas.Rule(new(0, min.Y + TopHeight - 1), screen.X, Theme.Color(Theme.Line));
         float middle = min.Y + TopHeight / 2, x = 18;
-        if (Kit.Hit("menu", new(8, min.Y + 8), new(32, 32), out _, out float glow, "Menu (Esc)")) Overlays.Push(new CentreMenu(this));
+        if (Kit.Hit("menu", new(8, min.Y + 8), new(32, 32), out _, out float glow, $"Menu ({Services.Keys.Say("Esc", PadButton.Start)})", true)) Overlays.Push(new CentreMenu(this));
         Marks.Draw(canvas, Mark.Menu, new(24, middle), 8, Theme.Color(Theme.Mix(Theme.Dim, Theme.Text, glow)), 1.8f);
         x = 54;
         x = canvas.Text(Fonts.Number, new(x, middle), Fonts.Number.Fit(Career.Title, 280), Theme.Color(Theme.Text), new(0, .5f)) + 22;
         double sun = _scene.SunAt(Career.State.TimeSeconds);
         Marks.Draw(canvas, sun > 0 ? Mark.Sun : Mark.Clock, new(x + 7, middle - 1), 8, Theme.Color(sun > 0 ? Marks.Funds : Theme.Dim), 1.3f);
-        canvas.Text(Fonts.Body, new(x + 24, middle), $"{Career.Day(Career.State.TimeSeconds)} · {_scene.HourAt(Career.State.TimeSeconds)}",
+        x = canvas.Text(Fonts.Body, new(x + 24, middle), $"{Career.Day(Career.State.TimeSeconds)} · {_scene.HourAt(Career.State.TimeSeconds)}",
             Theme.Color(Theme.Dim), new(0, .5f));
 
         float right = screen.X - 20;
@@ -101,8 +105,9 @@ internal sealed partial class SpaceCentreScreen
             "Reputation: how many people pick up the telephone. It raises the monthly grant and pays for policies.");
         right = Figure(canvas, right, middle, Mark.Science, _science, v => Units.Count(Math.Floor(v)),
             "Science: what we have found out. Spend it in Research.");
-        Figure(canvas, right, middle, Mark.Funds, _funds, v => Units.Count(Math.Floor(v)),
+        right = Figure(canvas, right, middle, Mark.Funds, _funds, v => Units.Count(Math.Floor(v)),
             $"Funds, in {Career.Campaign.Content.Rules.Currency.Name}. The next grant of {Career.Money(Career.Campaign.MonthlyGrant)} comes in {Career.Calendar.Duration(Career.State.NextGrantAt - Career.State.TimeSeconds)}.");
+        DrawButtons(canvas, x, right, middle);
         Kit.EndPanel();
     }
 
@@ -145,9 +150,9 @@ internal sealed partial class SpaceCentreScreen
             if (on > 0) canvas.Fill(new(a.X + 12, min.Y), new(b.X - 12, min.Y + 2), Theme.Color(Theme.Accent, on));
             var ink = Theme.Mix(Theme.Mix(Theme.Dim, Theme.Text, glow), Theme.Text, on); bool wide = cell > 128;
             Marks.Draw(canvas, Marks.Of(place), new(x + 24, min.Y + BarHeight / 2), 10, Theme.Color(Theme.Mix(ink, Theme.Accent, on)), 1.5f);
-            canvas.Text(Fonts.Strong, new(x + 43, min.Y + BarHeight / 2 - 7), Fonts.Strong.Fit(door.Name, cell - 52), Theme.Color(ink), new(0, .5f));
-            int waiting = Attention(place);
-            canvas.Text(Fonts.Small, new(x + 43, min.Y + BarHeight / 2 + 11), waiting > 0 ? wide ? Noun(place, waiting) : waiting.ToString()
+            int waiting = Attention(place); bool alone = waiting == 0 && Focus.Shown;
+            canvas.Text(Fonts.Strong, new(x + 43, min.Y + BarHeight / 2 - (alone ? 0 : 7)), Fonts.Strong.Fit(door.Name, cell - 52), Theme.Color(ink), new(0, .5f));
+            if (!alone) canvas.Text(Fonts.Small, new(x + 43, min.Y + BarHeight / 2 + 11), waiting > 0 ? wide ? Noun(place, waiting) : waiting.ToString()
                 : $"Key {key}", Theme.Color(waiting > 0 ? Theme.Accent : Theme.Faint), new(0, .5f));
             x += cell; key++;
         }
@@ -157,14 +162,14 @@ internal sealed partial class SpaceCentreScreen
         if (_room is null)
         {
             ImGui.SetCursorScreenPos(new(left, min.Y + 13));
-            if (Kit.Button("Until morning", new(136, 36), enabled: _wait is null, tip: "Let time pass until the sun is up (M)"))
+            if (Kit.Button("Until morning", new(136, 36), enabled: _wait is null, tip: $"Let time pass until the sun is up ({Services.Keys.Say("M", PadButton.North)})"))
                 WaitUntil(NextMorning);
             ImGui.SetCursorScreenPos(new(left + 144, min.Y + 13));
-            if (Kit.Button("Wait…", new(86, 36), enabled: _wait is null, tip: "Let more time pass (T)")) Overlays.Push(new WaitOverlay(this));
+            if (Kit.Button("Wait…", new(86, 36), enabled: _wait is null, tip: Focus.Shown ? "Let more time pass" : "Let more time pass (T)")) Overlays.Push(new WaitOverlay(this));
         }
         else
         {
-            ImGui.SetCursorScreenPos(new(left, min.Y + 13)); if (Kit.Button("Step outside", new(230, 36), tip: "Back to the yard (Esc)")) GoOutside();
+            ImGui.SetCursorScreenPos(new(left, min.Y + 13)); if (Kit.Button("Step outside", new(230, 36), tip: $"Back to the yard ({Services.Keys.Say("Esc", PadButton.East)})")) GoOutside();
         }
         Kit.EndPanel();
     }
@@ -217,7 +222,7 @@ internal sealed partial class SpaceCentreScreen
                 signs[i] = a with { Min = a.Min with { Y = b.Min.Y - a.Size.Y - 6 } };
         }
 
-        Place? hovered = null; if (free) foreach (var s in signs) if (Kit.Inside(mouse, s.Min, s.Min + s.Size)) { hovered = s.Place; break; }
+        Place? hovered = Pointed; if (free && hovered is null) foreach (var s in signs) if (Kit.Inside(mouse, s.Min, s.Min + s.Size)) { hovered = s.Place; break; }
         if (free && hovered is null) foreach (var s in signs) if (s.Hulls.Any(h => Within(h, mouse))) { hovered = s.Place; break; }
         foreach (var s in signs)
         {
@@ -239,7 +244,7 @@ internal sealed partial class SpaceCentreScreen
                 back.Text(Fonts.Label, c, waiting.ToString(), Theme.Color(new Vector4(.09f, .06f, .03f, 1)), new(.5f, .5f));
             }
         }
-        if (hovered is not { } target) return;
+        if (hovered is not { } target || Focus.On) return;
         ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) { Services.Audio.PlayUi(UiSound.Confirm); Open(target); }
     }

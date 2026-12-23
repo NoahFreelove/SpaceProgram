@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Engine.Platform;
 using Game.Client.Ui;
 using Game.Core.Campaigns;
 using ImGuiNET;
@@ -30,6 +31,8 @@ internal abstract class Room(SpaceCentreScreen centre)
     internal abstract void Draw(Vector2 min, Vector2 size, double seconds);
     internal virtual bool KeyDown(Key key) => false;
     internal virtual void Left() { }
+    /// <summary>With a pad: what to begin at, when that is not the button most people want.</summary>
+    internal virtual string? First => null;
 
     private string? _remark; private int _remarkAt = -1;
     /// <summary>What the host has to say when nothing else is going on. Changes from flight to flight, not from second to second.</summary>
@@ -53,10 +56,11 @@ internal abstract class Room(SpaceCentreScreen centre)
     }
 
     /// <summary>A child area that scrolls. Draw into <see cref="Canvas.Window"/>, then call <see cref="EndScroll"/> with the height used.</summary>
-    protected static Vector2 BeginScroll(string id, Vector2 min, Vector2 size)
+    /// <param name="main">What there is to read here, so that the stick moves this and not the list beside it.</param>
+    protected static Vector2 BeginScroll(string id, Vector2 min, Vector2 size, bool main = false)
     {
         ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
-        ImGui.BeginChild(id, size); ImGui.PopStyleVar(); return ImGui.GetCursorScreenPos();
+        ImGui.BeginChild(id, size); ImGui.PopStyleVar(); Focus.Region(main); return ImGui.GetCursorScreenPos();
     }
     protected static void EndScroll(Vector2 origin, float height)
     {
@@ -66,25 +70,28 @@ internal abstract class Room(SpaceCentreScreen centre)
     /// <summary>A row of tabs along the top of a panel; returns the chosen one.</summary>
     protected static int Tabs(Canvas canvas, Vector2 min, IReadOnlyList<(string Label, int Count)> tabs, int selected)
     {
-        float x = min.X;
+        float x = min.X; if (Focus.Tabs() is var by and not 0) { selected = (selected + by + tabs.Count) % tabs.Count; Kit.Sound?.Invoke(Audio.UiSound.Click); }
+        // The two signs have to fit in beside the tabs, which stand closer together for it.
+        bool pad = Focus.On; float air = pad ? 8 : 12, chip = pad ? 17 : 22; if (pad) x = canvas.Text(Fonts.Small, new(x + 4, min.Y + 17), PadGlyphs.Of(PadButton.LeftBumper), Theme.Color(Theme.Text), new(0, .5f));
         for (int i = 0; i < tabs.Count; i++)
         {
             var (label, count) = tabs[i]; string number = count > 0 ? count.ToString() : "";
-            float width = Fonts.Strong.Width(label) + (count > 0 ? Fonts.Small.Width(number) + 22 : 0) + 24;
-            if (Kit.Hit("tab" + i, new(x, min.Y), new(width, 34), out _, out float glow)) selected = i;
+            float width = Fonts.Strong.Width(label) + (count > 0 ? Fonts.Small.Width(number) + chip : 0) + air * 2;
+            if (Kit.Hit("tab" + i, new(x, min.Y), new(width, 34), out _, out float glow, minor: true)) selected = i;
             float on = Kit.Ease(ImGui.GetItemID() ^ 0x5bd1e995, selected == i);
-            canvas.Text(Fonts.Strong, new(x + 12, min.Y + 17), label, Theme.Color(Theme.Mix(Theme.Dim, Theme.Text, Math.Max(on, glow))), new(0, .5f));
+            canvas.Text(Fonts.Strong, new(x + air, min.Y + 17), label, Theme.Color(Theme.Mix(Theme.Dim, Theme.Text, Math.Max(on, glow))), new(0, .5f));
             if (count > 0)
             {
-                float w = Fonts.Small.Width(number) + 12, left = x + width - w - 10;
+                float w = Fonts.Small.Width(number) + 12, left = x + width - w - air + 2;
                 canvas.Fill(new(left, min.Y + 8), new(left + w, min.Y + 26), Theme.Color(Theme.Raised), 9);
                 canvas.Text(Fonts.Small, new(left + w / 2, min.Y + 17), number, Theme.Color(Theme.Mix(Theme.Dim, Theme.Accent, on)), new(.5f, .5f));
             }
             if (on > 0)
-                canvas.Fill(new(x + width / 2 - (width / 2 - 12) * on, min.Y + 32), new(x + width / 2 + (width / 2 - 12) * on, min.Y + 34),
+                canvas.Fill(new(x + width / 2 - (width / 2 - air) * on, min.Y + 32), new(x + width / 2 + (width / 2 - air) * on, min.Y + 34),
                     Theme.Color(Theme.Accent));
             x += width;
         }
+        if (pad) canvas.Text(Fonts.Small, new(x + 2, min.Y + 17), PadGlyphs.Of(PadButton.RightBumper), Theme.Color(Theme.Text), new(0, .5f));
         return selected;
     }
     protected static void Empty(Canvas canvas, Vector2 min, Vector2 size, string text)

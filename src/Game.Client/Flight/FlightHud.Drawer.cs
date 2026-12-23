@@ -37,7 +37,7 @@ internal sealed partial class FlightHud
     {
         if (_drawer == Drawer.None) return Margin;
         float height = Math.Clamp(DrawerContent(session), 120, bottom - min.Y); var canvas = Kit.BeginPanel("drawer", min, new(DrawerWidth, height));
-        ImGui.SetCursorScreenPos(min + new Vector2(10, 9)); _drawer = (Drawer)(1 + Kit.Segmented("tabs", Programme is null ? DrawerTabs : [.. DrawerTabs, Programme.Title], (int)_drawer - 1, DrawerWidth - 50, 26));
+        ImGui.SetCursorScreenPos(min + new Vector2(10, 9)); _drawer = (Drawer)(1 + Kit.Segmented("tabs", Programme is null ? DrawerTabs : [.. DrawerTabs, Programme.Title], (int)_drawer - 1, DrawerWidth - 50, 26, true));
         if (Kit.Hit("close-drawer", min + new Vector2(DrawerWidth - 32, 11), new(22, 22), out _, out float glow)) _drawer = Drawer.None;
         Icons.Draw(canvas, Icon.Close, min + new Vector2(DrawerWidth - 21, 22), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Text, glow)));
         ImGui.SetCursorScreenPos(min + new Vector2(8, 44)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);

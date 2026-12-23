@@ -15,10 +15,11 @@ internal sealed class ResearchRoom : Room
 {
     private const float DetailWidth = 304, Across = 172, Down = 104; private static readonly Vector2 Node = new(134, 72);
     private readonly Dictionary<string, PartDefinition[]> _parts = []; private readonly TechDefinition[] _tech; private string? _selected,
-        _fresh; private double _freshAge = 10; private Vector2 _pan, _to; private bool _placed, _dragging;
+        _fresh; private double _freshAge = 10; private Vector2 _pan, _to; private bool _placed, _dragging; private Vector2 _sheet;
     private DrawingAdvice? _advice;
     internal override Place Place => Place.Research;
     internal override string Host => "varga";
+    internal override string? First => _selected is { } id ? "node" + id : null;
 
     internal ResearchRoom(SpaceCentreScreen centre) : base(centre)
     {
@@ -53,7 +54,7 @@ internal sealed class ResearchRoom : Room
             if (_selected is { } s) _to = At(Campaign.Content.Tech[s]) + Node / 2 - size / 2;
             _to = Vector2.Clamp(_to, Vector2.Zero, room); _pan = _to;
         }
-        var io = ImGui.GetIO(); var mouse = io.MousePos;
+        _sheet = size; var io = ImGui.GetIO(); var mouse = io.MousePos;
         bool over = Kit.Inside(mouse, min, max) && ImGui.IsWindowHovered(ImGuiHoveredFlags.ChildWindows);
         if (over && io.MouseWheel != 0)
         {
@@ -95,7 +96,7 @@ internal sealed class ResearchRoom : Room
         var status = Campaign.StatusOf(t);
         bool on = _selected == t.Id, mine = status == TechStatus.Unlocked, can = status == TechStatus.Affordable,
             locked = status == TechStatus.Locked;
-        if (Kit.Hit("node" + t.Id, min, Node, out _, out float glow) && !_dragging) { _selected = t.Id; Career.MarkSeen("tech." + t.Id); }
+        if (Kit.Pick("node" + t.Id, min, Node, out float glow) && !_dragging) { _selected = t.Id; Career.MarkSeen("tech." + t.Id); if (Focus.On) _to = At(t) + Node / 2 - _sheet / 2; }
         if (_fresh == t.Id && _freshAge < 1.6)
         {
             float f = (float)(_freshAge / 1.6); var grow = new Vector2(8 + 46 * MathF.Sqrt(f));

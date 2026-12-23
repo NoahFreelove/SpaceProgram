@@ -32,7 +32,7 @@ internal sealed class SettingsOverlay(GameServices services) : Overlay
 
     internal override void Draw(OverlayStack stack, Canvas canvas, Vector2 min, Vector2 size)
     {
-        ImGui.SetCursorScreenPos(min); int page = Kit.Segmented("page", Pages, (int)Current, size.X, 34); if (page != (int)Current) { Current = (Page)page; _binding = null; }
+        ImGui.SetCursorScreenPos(min); int page = Kit.Segmented("page", Pages, (int)Current, size.X, 34, true); if (page != (int)Current) { Current = (Page)page; _binding = null; }
         min.Y += 58; size.Y -= 58; if (Current == Page.Keys) { DrawKeys(canvas, min, size); return; }
         var s = services.Settings; float y = min.Y; const float control = 280;
         void Row(string name, string about, Action draw)
@@ -69,7 +69,7 @@ internal sealed class SettingsOverlay(GameServices services) : Overlay
 
     private void DrawKeys(Canvas canvas, Vector2 min, Vector2 size)
     {
-        const float footer = 44, line = 27; ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("keys", new(size.X + 12, size.Y - footer)); ImGui.PopStyleVar();
+        const float footer = 44, line = 27; ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("keys", new(size.X + 12, size.Y - footer)); ImGui.PopStyleVar(); Focus.Region();
         var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); float width = (size.X - 40) / 2; bool quiet = Listening; float lowest = 0;
         foreach (var (groups, column) in Columns())
         {

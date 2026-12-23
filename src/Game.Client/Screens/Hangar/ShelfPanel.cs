@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
+using Engine.Platform;
 using Game.Client.Ui;
 using Game.Craft;
 using ImGuiNET;
@@ -20,7 +21,7 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
     private CatalogueQuery? _shown;
     private IReadOnlyList<PartDefinition> _found = [], _shelf = [];
     private IReadOnlyList<string> _tags = [];
-    private bool _toTop, _focus;
+    private bool _toTop, _focus, _enter; private uint _held, _known;
     private Vector2 _min, _size; private readonly Dictionary<string, Vector2> _cards = new(StringComparer.Ordinal);
 
     internal CatalogueQuery Query { get; set; } = new(PartCategory.Command);
@@ -29,18 +30,29 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
 
     internal bool Contains(Vector2 at) => Kit.Inside(at, _min, _min + _size);
     internal void FocusSearch() => _focus = true;
+    /// <summary>The next shelf, and the pad's focus on what lies there first.</summary>
+    internal void Turn(int by)
+    {
+        int count = Categories.Length + 1, now = Query.Search.Length > 0 || Query.Category is null ? 0 : Array.IndexOf(Categories, Query.Category.Value) + 1, next = (now + by + count) % count;
+        Query = Query with { Category = next == 0 ? null : Categories[next - 1], Search = "", Tag = null }; Enter();
+    }
+    internal void Enter() => _enter = true;
     /// <summary>Middle of a part's card if it is in view, for scripts that work the shelf like a player.</summary>
     internal Vector2? CardOf(string part) => _cards.TryGetValue(part, out var at) ? at : null;
 
     /// <summary>Returns the part the player has just taken hold of.</summary>
     internal PartDefinition? Draw(Vector2 min, float height, HeldBranch? held)
     {
-        Refresh(); Hovered = null; _cards.Clear(); var size = new Vector2(Width, height); (_min, _size) = (min, size);
+        Refresh(); Hovered = null; _cards.Clear(); if (_enter && _found.Count > 0) { _enter = false; Focus.Want("card-" + _found[0].Id); }
+        var size = new Vector2(Width, height); (_min, _size) = (min, size);
         var canvas = Kit.BeginPanel("shelf", min, size); DrawRail(canvas, min, height);
         float x = min.X + Rail + 10, y = min.Y + 10, width = Width - Rail - 20;
         y = DrawFilters(canvas, x, y, width); var taken = DrawCards(new(x, y), new(width + 4, min.Y + height - y - (held is null ? 8 : 52)), held is not null);
         if (held is not null) DrawReturn(canvas, min, size, held);
-        Kit.EndPanel(); if (Hovered is { } part && held is null) DrawDetails(part, min.X + Width + 10, ImGui.GetIO().MousePos.Y);
+        Kit.EndPanel();
+        // Coming back from the hall for the next part, the player wants to see the craft first and not to read about the last one.
+        if (held is not null) _known = Focus.Shown ? _held : 0; else { if (Focus.Current != _known) _known = 0; _held = Focus.Current; }
+        if (Hovered is { } part && held is null && _known == 0) DrawDetails(part, min.X + Width + 10, Focus.Where is { } on ? on.Min.Y + 60 : ImGui.GetIO().MousePos.Y);
         return taken;
     }
 
@@ -63,7 +75,7 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
             PartCategory? category = i < 0 ? null : Categories[i]; var glyph = category is { } c ? HangarGlyphs.Of(c) : Glyph.All;
             string name = category is { } n ? PartFacts.Name(n) : "Every part";
             var at = new Vector2(min.X + 4, min.Y + 6 + (i + 1) * step); bool on = !searching && Query.Category == category;
-            if (Kit.Hit("category" + i, at, new(Rail - 8, step - 4), out _, out float glow, name))
+            if (Kit.Hit("category" + i, at, new(Rail - 8, step - 4), out _, out float glow, name, minor: true))
                 Query = Query with { Category = category, Search = "", Tag = null };
             if (on)
             {
@@ -78,10 +90,10 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
     private float DrawFilters(Canvas canvas, float x, float y, float width)
     {
         string search = Query.Search; ImGui.SetCursorScreenPos(new(x, y)); ImGui.SetNextItemWidth(width);
-        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(30, (32 - ImGui.GetFontSize()) / 2));
-        if (_focus) { ImGui.SetKeyboardFocusHere(); _focus = false; }
-        if (ImGui.InputTextWithHint("##search", $"Search {_parts.Count} parts", ref search, 60))
-            Query = Query with { Search = search, Category = null, Tag = null };
+        ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(30, (32 - ImGui.GetFontSize()) / 2)); const string asked = "Search the shelf";
+        if (Kit.Field("##search", ref search, 60, width, asked, $"Search {_parts.Count} parts", ready: _focus)) { Query = Query with { Search = search, Category = null, Tag = null }; if (Focus.On) Enter(); }
+        if (_focus && Focus.On) { Focus.Want("##search"); Typing.Open(ImGui.GetItemID(), asked, "", 60); }
+        _focus = false;
         ImGui.PopStyleVar(); HangarGlyphs.Draw(canvas, Glyph.Search, new(x + 16, y + 16), 6, Theme.Color(Theme.Dim));
         if (search.Length > 0)
         {
@@ -125,7 +137,7 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
     private PartDefinition? DrawCards(Vector2 min, Vector2 size, bool busy)
     {
         ImGui.SetCursorScreenPos(min); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero); ImGui.BeginChild("cards", size);
-        ImGui.PopStyleVar();
+        ImGui.PopStyleVar(); Focus.Region();
         if (_toTop) { ImGui.SetScrollY(0); _toTop = false; }
         var canvas = Canvas.Window; var origin = ImGui.GetCursorScreenPos(); float width = (size.X - 10 - Gap) / 2; PartDefinition? taken = null;
         for (int i = 0; i < _found.Count; i++)
@@ -146,7 +158,9 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
     private bool Card(Canvas canvas, PartDefinition part, Vector2 min, Vector2 size, bool busy)
     {
         var (available, _) = request.Allows(part); ImGui.PushID(part.Id); ImGui.SetCursorScreenPos(min); ImGui.InvisibleButton("part", size);
-        bool hovered = ImGui.IsItemHovered(), taken = ImGui.IsItemActivated(); ImGui.PopID();
+        bool hovered = ImGui.IsItemHovered(), taken = ImGui.IsItemActivated();
+        if (Focus.Item("card-" + part.Id, ImGui.GetItemID(), min, size) is { On: true } focus) { hovered = true; taken |= focus.Pressed; }
+        ImGui.PopID();
         float glow = Kit.Hover(hovered && !busy); if (hovered) { Hovered = part; if (available) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand); }
         var max = min + size; float strength = available ? 1 : .45f;
         canvas.Gradient(min, max, Theme.Mix(new(.10f, .142f, .205f, .85f), new(.17f, .235f, .32f, 1), glow),
@@ -170,14 +184,15 @@ internal sealed class ShelfPanel(GameServices services, PartPictures pictures, H
     }
 
     /// <summary>While something is in the hand the whole shelf takes it back.</summary>
-    private static void DrawReturn(Canvas canvas, Vector2 min, Vector2 size, HeldBranch held)
+    private void DrawReturn(Canvas canvas, Vector2 min, Vector2 size, HeldBranch held)
     {
         bool over = Kit.Inside(ImGui.GetIO().MousePos, min, min + size);
         float glow = Kit.Ease(ImGui.GetID("return"), over); var color = held.Before is null ? Theme.Accent : Theme.Danger; var max = min + size;
         canvas.Outline(min, max, Theme.Color(color, .25f + glow * .5f), Theme.Rounding, 1 + glow); var top = new Vector2(min.X + 1, max.Y - 46);
         canvas.Fill(top, max - Vector2.One, Theme.Color(new Vector4(.02f, .03f, .05f, .93f)), Theme.Rounding, ImDrawFlags.RoundCornersBottom);
         canvas.Fill(top, max - Vector2.One, Theme.Color(color, .10f + glow * .16f), Theme.Rounding, ImDrawFlags.RoundCornersBottom);
-        string text = held.Before is null ? "Drop here to put it back" : "Drop here to throw it away";
+        string text = Focus.Shown ? held.Before is null ? $"{PadGlyphs.Of(PadButton.East)} puts it back" : $"{services.Keys.NameOf(GameAction.HangarDelete)} throws it away"
+            : held.Before is null ? "Drop here to put it back" : "Drop here to throw it away";
         float width = Fonts.Strong.Width(text) + 24, x = min.X + (size.X - width) / 2, y = max.Y - 23;
         HangarGlyphs.Draw(canvas, Glyph.Bin, new(x + 7, y), 7, Theme.Color(color));
         canvas.Text(Fonts.Strong, new(x + 24, y), text, Theme.Color(Theme.Text), new(0, .5f));
