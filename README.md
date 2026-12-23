@@ -91,7 +91,6 @@ tutorial, there are [two examples](examples/mods), and `spaceprogram --check-con
 - **Hardly anyone has played it.** A program has played the career through, [with a diary](docs/PLAYTEST-DIARY.md). Whether a
   person learns to reach orbit from what the game says is not known.
 - **The middle of the career** repeats itself: Act III is much the same long flight four times, and money stops mattering for a while.
-- **The trip planner** does not know the way to the Visitor, the hardest trip in the game.
 - **Graphics hardware.** It is tested on one NVIDIA card and on Mesa's software renderer. On Intel integrated graphics
   the graphics driver has hung during development, so better not try that with unsaved work open. AMD is untested.
 - **Linux only.** Nobody has tried Windows or macOS, and macOS has no OpenGL 4.6.
