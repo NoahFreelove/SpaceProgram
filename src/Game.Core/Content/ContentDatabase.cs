@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Game.Craft;
 
 namespace Game.Core.Content;
 
@@ -14,6 +15,13 @@ public sealed record ContentEntry(string Category, string Id, string PackId, str
     /// <summary>What the last pack changed, to go back to if the change turns out not to work.</summary>
     internal ContentEntry? Before { get; init; }
     public bool IsCore => PackId == ContentDatabase.CorePackId;
+}
+
+/// <summary>Something was asked for that no pack in use has.</summary>
+public sealed class ContentMissingException(string category, string id) : KeyNotFoundException($"No {category} content with id '{id}'.")
+{
+    public string Category => category;
+    public string Id => id;
 }
 
 /// <summary>A file that a pack brought along, to be read when it is needed.</summary>
@@ -54,6 +62,9 @@ public sealed class ContentDatabase
     public IReadOnlyList<LoadedPack> Packs { get; private set; } = [];
     /// <summary>Mods that were found but are not in use: switched off, or left out for a reason given in <see cref="Issues"/>.</summary>
     public IReadOnlyList<LoadedPack> Idle { get; private set; } = [];
+    /// <summary>Whether a mod is not in use because somebody wanted it so, and not because it does not work.</summary>
+    public bool IsSwitchedOff(string id) => _off.Contains(id);
+    private readonly HashSet<string> _off = new(StringComparer.Ordinal);
     /// <summary>Everything that lies in the mods folders, whether it is in use or not.</summary>
     public FoundMods Found { get; }
     /// <summary>What is wrong with the mods in use, and with whatever could not even be identified.</summary>
@@ -97,7 +108,7 @@ public sealed class ContentDatabase
         {
             idle[id] = "did not work"; database.Report(id, found[id].Directory, why);
         }
-        foreach (string id in found.Keys) if (id != CorePackId && off is not null && (off.Contains(id) || off.Contains(EveryMod))) idle[id] = Off;
+        foreach (string id in found.Keys) if (id != CorePackId && off is not null && (off.Contains(id) || off.Contains(EveryMod))) { idle[id] = Off; database._off.Add(id); }
         // What is wrong with a mod that nobody uses is nobody's trouble.
         foreach (var issue in mods.Issues) if (idle.GetValueOrDefault(issue.PackId) != Off) database._issues.Add(issue);
         database.Packs = database.Order(found, idle); database.Idle = found.Values.Except(database.Packs).ToArray();
@@ -315,7 +326,7 @@ public sealed class ContentDatabase
     {
         var key = (typeof(T), category, id);
         if (_typed.TryGetValue(key, out var cached)) return (T)cached;
-        var entry = Find(category, id) ?? throw new KeyNotFoundException($"No {category} content with id '{id}'.");
+        var entry = Find(category, id) ?? throw new ContentMissingException(category, id);
         T value;
         try { value = entry.Json.Deserialize<T>(GameJson.Options) ?? throw new InvalidDataException("Empty object."); }
         catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or NotSupportedException)
@@ -366,6 +377,9 @@ public sealed class ContentDatabase
 
     /// <summary>Whether a mod can leave traces in a career. One that is only seen and heard cannot; whatever kind of file nobody has thought of counts as if it could.</summary>
     public bool ChangesCareers(LoadedPack mod) => mod.Files.Names.Any(n => n.IndexOf('/') is > 0 and var slash && n[..slash] is not PackFiles.Assets and var category && !_rules.IsDecor(category));
+
+    /// <summary>The mods in use, as a save writes them down.</summary>
+    public UsedMod[] UsedMods => Packs.Skip(1).Select(p => new UsedMod(p.Manifest.Id, p.Manifest.Name, p.Manifest.Version, p.Fingerprint) { OnlySeen = !ChangesCareers(p) }).ToArray();
 
     /// <summary>Where mods in use want different things of the same things.</summary>
     public IReadOnlyList<ModConflict> Conflicts => _conflicts ??= ModConflict.Between(Packs, _changes, (category, id) => Find(category, id)?.Json);

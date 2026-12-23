@@ -12,6 +12,8 @@ namespace Game.Craft;
 [JsonConverter(typeof(UsedModJson))]
 public sealed record UsedMod(string Id, string Name = "", string Version = "", string Fingerprint = "")
 {
+    /// <summary>Nothing but sights and sounds. Without it everything goes on as before, so nobody has to be asked.</summary>
+    public bool OnlySeen { get; init; }
     [JsonIgnore] public string Title => Name.Length > 0 ? Name : Id;
 }
 
@@ -22,11 +24,13 @@ internal sealed class UsedModJson : JsonConverter<UsedMod>
     {
         var node = JsonNode.Parse(ref reader);
         string Text(string name) => node is JsonObject o && o[name] is JsonValue v && v.TryGetValue(out string? text) ? text ?? "" : "";
-        return node is JsonValue id && id.TryGetValue(out string? bare) ? new(bare ?? "") : new(Text("id"), Text("name"), Text("version"), Text("fingerprint"));
+        return node is JsonValue id && id.TryGetValue(out string? bare) ? new(bare ?? "") : new(Text("id"), Text("name"), Text("version"), Text("fingerprint"))
+            { OnlySeen = node is JsonObject all && all["onlySeen"] is JsonValue seen && seen.TryGetValue(out bool only) && only };
     }
     public override void Write(Utf8JsonWriter writer, UsedMod value, JsonSerializerOptions options)
     {
         writer.WriteStartObject(); writer.WriteString("id", value.Id); writer.WriteString("name", value.Name); writer.WriteString("version", value.Version);
-        writer.WriteString("fingerprint", value.Fingerprint); writer.WriteEndObject();
+        writer.WriteString("fingerprint", value.Fingerprint);
+        if (value.OnlySeen) writer.WriteBoolean("onlySeen", true); writer.WriteEndObject();
     }
 }

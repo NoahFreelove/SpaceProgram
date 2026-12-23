@@ -58,7 +58,15 @@ internal sealed class CraftLibrary(string directory, ContentDatabase content)
     internal string Save(CraftDesign design)
     {
         string file = FileFor(design.Name);
-        UserPaths.WriteAtomically(PathOf(file), JsonSerializer.Serialize(design with { Id = file }, GameJson.Indented)); return file;
+        UserPaths.WriteAtomically(PathOf(file), JsonSerializer.Serialize(design with { Id = file, Mods = ModsIn(design) }, GameJson.Indented)); return file;
+    }
+    /// <summary>The mods behind the parts of a design. Those that were noted before stay for as long as something in it is missing.</summary>
+    private UsedMod[]? ModsIn(CraftDesign design)
+    {
+        string[] parts = design.Parts.Select(p => p.Part).Distinct().ToArray(); var ids = parts.SelectMany(p => content.ModsBehind("parts", p)).Select(m => m.Manifest.Id).ToHashSet(StringComparer.Ordinal);
+        var mods = (ids.Count == 0 ? [] : content.UsedMods.Where(m => ids.Contains(m.Id))).ToList();
+        if (parts.Any(p => content.Find("parts", p) is null)) mods.AddRange((design.Mods ?? []).Where(m => m is not null && content.Packs.All(p => p.Manifest.Id != m.Id)));
+        return mods.Count > 0 ? mods.ToArray() : null;
     }
     /// <returns>Why it is still there, or null.</returns>
     internal string? Delete(CraftEntry entry)

@@ -150,6 +150,8 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         if (_hidden != _services.Pad.InUse) { _hidden = _services.Pad.InUse; mouse.Cursor.CursorMode = _hidden ? CursorMode.Hidden : CursorMode.Normal; }
     }
 
+    /// <summary>A few words over whatever screen comes next.</summary>
+    internal void Say(string text) => _notices.Add(text, Theme.Accent, 8);
     /// <summary>Replaces the current screen before the next frame.</summary>
     internal void Show(IScreen screen) { _next?.Dispose(); _next = screen; }
     internal void Exit() => loop.RequestExit();

@@ -100,7 +100,7 @@ internal sealed class LoadOverlay(CareerStore careers, SaveStore flights, string
             ImGui.SetCursorScreenPos(new(right - 140, min.Y + 41));
             if (e.Earlier is { } fine && Kit.Button("Open that one", new(140, 30), ButtonKind.Primary))
             {
-                _problem = CareerFlow.Open(stack.Services, careers, e.Folder, fine.File); _entries = careers.List(); changed = true;
+                _problem = CareerFlow.Open(stack.Services, careers, e.Folder, fine.File, stack); _entries = careers.List(); changed = true;
             }
         }
         else
@@ -124,7 +124,7 @@ internal sealed class LoadOverlay(CareerStore careers, SaveStore flights, string
         {
             stack.Push(new EarlierSavesOverlay(careers, e)); changed = true;
         }
-        else if (clicked) { _problem = CareerFlow.Open(stack.Services, careers, e.Folder); _entries = careers.List(); changed = true; }
+        else if (clicked) { _problem = CareerFlow.Open(stack.Services, careers, e.Folder, ask: stack); _entries = careers.List(); changed = true; }
         EarlierSavesOverlay.Clock(canvas, new(max.X - 28, min.Y + 59), Theme.Color(Theme.Mix(Theme.Faint, Theme.Accent, past)));
         Icons.Draw(canvas, Icon.Close, new(max.X - 28, min.Y + 25), 6, Theme.Color(Theme.Mix(Theme.Faint, Theme.Danger, hot)), 1.6f);
         ImGui.PopID(); return changed;

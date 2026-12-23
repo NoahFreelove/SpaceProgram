@@ -70,14 +70,26 @@ public sealed partial class Campaign
     {
         var state = CampaignState.FromJson(json);
         var campaign = new Campaign(new(database, state.RulesId), state);
-        foreach (var offer in state.Contracts.Values.ToArray())
-            try { campaign._contracts[offer.Id] = campaign.Content.Expand(offer); }
-            catch (Exception ex) when (ex is not OutOfMemoryException) { state.Contracts.Remove(offer.Id); }
-        // A mission whose pack is gone is dropped rather than wedging the save.
-        foreach (string id in state.Active.Keys.Where(id => campaign.Find(id) is null).ToArray()) state.Active.Remove(id);
+        campaign.TakeOut();
         session = null;
         if (state.Flight is not null && state.Session is not null) { session = FlightSession.Load(database, state.Session); campaign.Attach(session); }
         return campaign;
+    }
+
+    /// <summary>Puts away the work whose mod is gone, and takes out again what has its mod back.</summary>
+    private void TakeOut()
+    {
+        foreach (var (id, kept) in State.Shelf.ToArray())
+        {
+            double away = Math.Max(0, State.TimeSeconds - kept.Since); if (State.Active.ContainsKey(id) || State.Contracts.ContainsKey(id)) continue;
+            if (kept.Offer is null ? Find(id) is null : !CanExpand(kept.Offer)) continue;
+            State.Shelf.Remove(id); if (kept.Offer is { } offer) State.Contracts[id] = offer with { ExpiresAt = offer.ExpiresAt + away };
+            // What has a date in the world keeps it.
+            if (kept.Mission is { } mission) State.Active[id] = mission with { DeadlineAt = Content.Missions.GetValueOrDefault(id)?.Json.Clock is null ? mission.DeadlineAt + away : mission.DeadlineAt };
+        }
+        foreach (var offer in State.Contracts.Values.ToArray()) if (!CanExpand(offer)) { State.Contracts.Remove(offer.Id); State.Active.Remove(offer.Id, out var taken); State.Shelf[offer.Id] = new(State.TimeSeconds, taken, offer); }
+        foreach (string id in State.Active.Keys.Where(id => Find(id) is null).ToArray()) { State.Active.Remove(id, out var mission); State.Shelf[id] = new(State.TimeSeconds, mission, null); }
+        bool CanExpand(ContractOffer offer) { try { _contracts[offer.Id] = Content.Expand(offer); return true; } catch (Exception ex) when (ex is not OutOfMemoryException) { return false; } }
     }
 
     // ---- missions -------------------------------------------------------

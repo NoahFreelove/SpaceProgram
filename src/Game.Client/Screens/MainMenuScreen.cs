@@ -58,8 +58,8 @@ internal sealed class MainMenuScreen : IScreen
         // Whichever was played last, a career or a sandbox flight.
         bool career = _career is not null && (_latest is null || _career.Written >= _latest.Written);
         if (career && Item("Continue", $"{_career!.Title} · {_career.Problem ?? _career.Situation}"))
-            Report(_career.Problem ?? CareerFlow.Open(_services, _careers, _career.Folder));
-        if (!career && _latest is not null && Item("Continue", $"{_latest.Title} · {_latest.Situation}")) Report(GameFlow.Load(_services, _saves, _latest));
+            Report(_career.Problem ?? CareerFlow.Open(_services, _careers, _career.Folder, ask: Overlays));
+        if (!career && _latest is not null && Item("Continue", $"{_latest.Title} · {_latest.Situation}")) Report(GameFlow.Load(_services, _saves, _latest, Overlays));
         if (Item("New career")) Overlays.Push(new NewCareerOverlay(_careers));
         if (Item("Load game", enabled: _anything)) Overlays.Push(new LoadOverlay(_careers, _saves));
         if (Item("Sandbox")) GameFlow.Hangar(_services);

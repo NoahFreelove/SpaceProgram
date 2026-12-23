@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using Game.Craft;
 
 namespace Game.Core.Content;
 
@@ -36,9 +35,6 @@ public sealed record LoadedPack(PackManifest Manifest, string Directory)
     public IReadOnlyList<ModLabel> Labels => Kinds.Count > 0 ? [ModLabel.Content] : [];
     /// <inheritdoc cref="PackFiles.Kinds"/>
     public IReadOnlyList<string> Kinds => Files.Kinds;
-
-    /// <summary>What a save writes down about it.</summary>
-    public UsedMod Used => new(Manifest.Id, Manifest.Name, Manifest.Version, Fingerprint);
 }
 
 /// <summary>A non-fatal problem in a mod. The game keeps running; the UI lists these.</summary>
