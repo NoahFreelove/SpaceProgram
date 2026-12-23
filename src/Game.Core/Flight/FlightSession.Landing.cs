@@ -87,12 +87,13 @@ public sealed partial class FlightSession
         return null;
     }
 
-    /// <summary>One midpoint step under gravity, drag and a push against the motion.</summary>
+    /// <summary>One midpoint step under gravity, drag and a push against the motion, as seen from the turning ground.</summary>
     private void Move(ref Vec3d position, ref Vec3d velocity, double dt, double drag, double braking)
     {
+        Vec3d spin = Vessel.Parent.Rotation?.AngularVelocity ?? Vec3d.Zero;
         Vec3d Acceleration(in Vec3d p, in Vec3d v)
         {
-            double r = p.Length, speed = v.Length; Vec3d g = p * (-Vessel.Parent.GravitationalParameter / (r * r * r));
+            double r = p.Length, speed = v.Length; Vec3d g = p * (-Vessel.Parent.GravitationalParameter / (r * r * r)) - Vec3d.Cross(spin, v * 2 + Vec3d.Cross(spin, p));
             double density = drag > 0 ? Vessel.Parent.Atmosphere?.DensityAt(r - Vessel.Parent.Radius) ?? 0 : 0;
             // Never more than would stop the craft within the step.
             double slow = speed > 1e-6 ? Math.Min(drag * density * speed + braking / speed, 1 / dt) : 0; return g - v * slow;

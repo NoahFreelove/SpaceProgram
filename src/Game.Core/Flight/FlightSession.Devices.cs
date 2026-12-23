@@ -47,7 +47,7 @@ public sealed partial class FlightSession
     {
         if (Reach(partId) is not { Definition.Solar.Deployable: true } part) return false;
         ref var s = ref Active.Loadout.Status[part.Index]; if (s.Phase is not (PartPhase.Stowed or PartPhase.Deployed)) return false;
-        bool open = s.Phase == PartPhase.Stowed; s.Phase = open ? PartPhase.Deployed : PartPhase.Stowed;
+        bool open = s.Phase == PartPhase.Stowed; s.Phase = open ? PartPhase.Deployed : PartPhase.Stowed; Active.Loadout.LayoutChanged();
         Raise(open ? FlightEventKind.PanelsDeployed : FlightEventKind.PanelsRetracted, Active.VesselName,
             $"{part.Definition.Name} {(open ? "open" : "folded")}", data: part.Id);
         return true;
