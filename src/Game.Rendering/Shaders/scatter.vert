@@ -1,6 +1,7 @@
 #include "body.glsl"
 #include "relief.glsl"
 #include "scatter.glsl"
+#include "heave.glsl"
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec4 aKind;   // shade, sway, material, fray
@@ -24,7 +25,8 @@ void main() {
     Thing thing = uThings[gl_BaseInstance + gl_InstanceID]; Batch batch = uBatches[uFirstBatch + gl_DrawID]; vec3 root; mat3 frame; float size; vec3 form; place(thing, batch, root, frame, size, form);
     if (size <= 0.0) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
     vec3 up = normalize(mat3(uBodyToWorld) * (batch.body.xyz + thing.offset * 0.001)); float clock = uSunLight.w, gust = hasAir() ? sin(clock * 1.7 + dot(root, vec3(0.021, 0.013, 0.017)) + thing.yaw) * 0.6 + sin(clock * 3.9 + thing.yaw * 7.0) * 0.4 : 0.0;
-    vRelative = root + frame * aPosition * size + frame[0] * (gust * aKind.y * aKind.y * min(size, 3.0) * (aKind.z > 2.5 ? 0.16 : 0.035));
+    vec3 lift = uMeltSite.w > 0.0 ? up * heaved(normalize(batch.body.xyz + thing.offset * 0.001), uSwell.w) : vec3(0.0);   // it stands on ground that heaves
+    vRelative = root + lift + frame * aPosition * size + frame[0] * (gust * aKind.y * aKind.y * min(size, 3.0) * (aKind.z > 2.5 ? 0.16 : 0.035));
     vNormal = normalize(frame * (aNormal / (form * form))); vObject = aPosition * size + thing.yaw * 3.0; vThing = vec4(batch.body.w, thing.tint, thing.lush, aKind.z); vShade = aKind.xw;
     // Light is taken at the top, where the terrain map knows the thing itself.
     vec3 at = root * 0.001 - uCenter.xyz; vec2 open = terrainLight(root + up * size * 0.9); shine(at, up, open, vSun, vSky); vSky += uAmbient.rgb * open.y;

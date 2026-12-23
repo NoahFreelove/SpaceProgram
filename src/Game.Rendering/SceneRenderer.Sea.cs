@@ -130,7 +130,7 @@ public sealed partial class SceneRenderer
         double start = Math.Max(2.5, above * .4), reach = 1.25 * (Math.Sqrt(2 * radius * Math.Max(0, above)) + Math.Sqrt(2 * radius * (_swellNow!.Height + .5))) + 200, growth = Math.Log(1 + reach / start) / SeaRings;
         var program = For(_seaSurface ??= ShaderProgram.Graphics(_gl, "sea.vert", "sea.frag"), host); BindBody(host); BindLighting(); _groundNoise.Bind(2); _patterns.Bind(3); behind.Color!.Bind(28); _depthCopy!.Depth!.Bind(29); SetLook(program, host.Look, host.Resources, host.Shape); SetSea(program, host);
         program.Set("uGrid", new Vector4(SeaRings, SeaSpokes, SeaBatch, (float)(above + _seaLift))); program.Set("uRings", new Vector3((float)start, (float)growth, (float)_seaStand)); program.Set("uFootEast", CameraRelative.ToRenderDirection(east)); program.Set("uFootNorth", CameraRelative.ToRenderDirection(north)); program.Set("uFootUp", CameraRelative.ToRenderDirection(_seaFoot));
-        if (_seaFire is { } fire) SetMelt(program, fire, _seaFoot); else program.Set("uMeltSite", Vector4.Zero);   // it heaves with the ground, and shines with the light of the fire
+        SetHeave(program, host);
         ResetState(); _gl.Disable(EnableCap.CullFace); _scene.Bind(); program.Use(); _gl.BindVertexArray(_seaVao);   // far waves are seen from the side, and a hole where one turns away would show the bed
         Span<Vector4> planes = stackalloc Vector4[4]; FrustumPlanes(planet.Orientation, planes); const int batches = SeaSpokes / SeaBatch; const int perDraw = 3;   // a third of a usual view, so that no single draw fills the picture
         for (int i = 0; i < batches;)

@@ -132,6 +132,7 @@ public sealed partial class SceneRenderer
     {
         int count = _shownBatches; if (count == 0) return;
         ResetState(); BindBody(_host); BindLighting(); _groundNoise.Bind(2); var look = _host!.Look; var climate = look.Climate ?? Lifeless; var p = For(_scatter, _host); p.Set("uMid", Color(look.MidColor)); p.Set("uHigh", Color(look.HighColor)); p.Set("uCliff", Color(look.CliffColor)); p.Set("uForest", Color(climate.Forest)); p.Set("uGrass", Color(climate.Grass)); p.Set("uSteppe", Color(climate.Steppe)); p.Set("uLiving", look.Climate is null ? 0 : 1); SetStones(p, look);
+        SetHeave(p, _host);
         _gl.Disable(EnableCap.CullFace); _gl.Enable(EnableCap.SampleAlphaToCoverage); DrawScatter(p, _shadowBatches, count); _gl.Disable(EnableCap.SampleAlphaToCoverage); ResetState();
     }
 

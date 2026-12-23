@@ -128,6 +128,8 @@ public sealed partial class SceneRenderer
     }
     /// <summary>The point of a body below the camera, unit vector in its axes.</summary>
     private Vec3d Below(BodyFrame body) => body.Instance.Orientation.Conjugate().Rotate((_view.Camera.WorldPosition - body.Instance.Position).Normalized());
+    /// <summary>For whatever lies or stands on the ground of a world and moves with it.</summary>
+    private void SetHeave(ShaderProgram p, BodyFrame body) { if (MeltOf(body) is { } m) SetMelt(p, m, Below(body)); else p.Set("uMeltSite", Vector4.Zero); }
     /// <param name="below">The point below the camera, unit vector in the axes of the ground that is drawn.</param>
     private static void SetMelt(ShaderProgram p, in MoltenWorld m, in Vec3d below)
     {
