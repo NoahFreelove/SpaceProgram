@@ -18,7 +18,7 @@ public class ScriptWallTests
     private static readonly Dictionary<string, string> Allowed = new()
     {
         ["System"] = "Action Action`1 ArgumentException ArgumentOutOfRangeException Array AsyncCallback BitConverter Boolean Byte Char Converter`2 Double Enum Exception "
-            + "Func`1 Func`2 Func`3 IAsyncResult IDisposable IEquatable`1 IFormatProvider IndexOutOfRangeException Int16 Int32 Int64 InvalidCastException "
+            + "Func`1 Func`2 Func`3 IAsyncResult IDisposable IEquatable`1 IFormatProvider IndexOutOfRangeException InsufficientExecutionStackException Int16 Int32 Int64 InvalidCastException "
             + "InvalidOperationException Math MemoryExtensions MulticastDelegate NullReferenceException Nullable`1 Object ObsoleteAttribute OverflowException "
             + "ParamArrayAttribute Predicate`1 ReadOnlySpan`1 RuntimeFieldHandle Span`1 String StringComparer StringComparison StringSplitOptions UInt64 ValueTuple`2 "
             + "ValueTuple`3 ValueType",
@@ -52,9 +52,9 @@ public class ScriptWallTests
         used.RemoveWhere(name => name.StartsWith("System.Reflection.Assembly") || name.StartsWith("System.Diagnostics.Debugg")); // notes on the file for the reader and the debugger, not code
         Assert.Equal([], used.Except(allowed).Order()); Assert.Equal([], allowed.Except(used).Order()); // what is no longer needed leaves the list
 
-        // Of this one only the part that fills an array with constants.
+        // Of this one only what fills an array with constants and what asks whether the stack will do.
         var helpers = read.MemberReferences.Select(read.GetMemberReference).Where(m => m.Parent.Kind == HandleKind.TypeReference && read.GetString(read.GetTypeReference((TypeReferenceHandle)m.Parent).Name) == "RuntimeHelpers").Select(m => read.GetString(m.Name));
-        Assert.Equal(["InitializeArray"], helpers.Distinct());
+        Assert.Equal(["EnsureSufficientExecutionStack", "InitializeArray"], helpers.Distinct().Order());
     }
 
     [Fact]

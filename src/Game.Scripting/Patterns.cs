@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Game.Scripting;
 
@@ -87,6 +88,7 @@ internal sealed class Patterns(ScriptMachine machine)
     }
     private int Deeper(int at, int p)
     {
+        RuntimeHelpers.EnsureSufficientExecutionStack();
         // Every level makes an error dearer to throw.
         if (++_depth > MostNested) { machine.Meter.Charge(MostNested * 50); throw Wrong("it is too complicated"); }
         int end = Match(at, p); _depth--; return end;

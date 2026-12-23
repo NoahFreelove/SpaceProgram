@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 
 namespace Game.Scripting;
 
@@ -7,8 +8,8 @@ namespace Game.Scripting;
 /// inner functions share.</summary>
 internal sealed class Parser
 {
-    /// <summary>How deep things may stand inside each other. Reading is recursive, and .NET cannot recover from a full stack,
-    /// so this has to stay far below what the smallest stack holds (ScriptHostileTests runs it on one of 256 KB).</summary>
+    /// <summary>How deep things may stand inside each other. Reading is recursive, and .NET cannot recover from a full stack, so this has to stay far below
+    /// what a thread has: about 300 KB are used at worst. Every level asks .NET whether 128 KB are left, so a caller with too little gets an exception.</summary>
     internal const int MostNested = 180;
     private const int MostLocals = 200;
 
@@ -46,7 +47,7 @@ internal sealed class Parser
         if (!Is(Word.Name)) throw _lexer.Fail(_lexer.Kind is >= Word.And and <= Word.While ? $"{_lexer.Spelling} is a word of the language and cannot be {what}" : Unexpected(what));
         string name = _lexer.Name; Next(); return name;
     }
-    private void Enter() { if (++_depth > MostNested) throw _lexer.Fail("this is nested too deeply. Give the inner parts names of their own"); }
+    private void Enter() { RuntimeHelpers.EnsureSufficientExecutionStack(); if (++_depth > MostNested) throw _lexer.Fail("this is nested too deeply. Give the inner parts names of their own"); }
 
     // ---- statements
 

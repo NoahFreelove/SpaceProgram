@@ -43,41 +43,56 @@ public class ScriptHostileTests
         Assert.Equal(whole.Save(), pieces.Save());
     }
 
-    /// <summary>The texts are as long as they may be. The stack is a small one: how deep the parser and the compiler go must not depend on the text.</summary>
+    /// <summary>Runs something on a stack of its own. Whatever this process has not run before needs more of it, because .NET has not made it small yet.
+    /// So each of these tests has to pass alone, in a process of its own, and not only after all the others.</summary>
+    private static Exception? OnStack(int kilobytes, Action run)
+    {
+        _ = new ScriptMachine(); // the library is made once, for everybody
+        Exception? caught = null; var thread = new Thread(() => { try { run(); } catch (Exception e) { caught = e; } }, kilobytes << 10); thread.Start(); thread.Join(); return caught;
+    }
+
+    /// <summary>Whoever calls has to have some room left. If not, that is an exception and never the end of the process, wherever it happens.</summary>
+    [Theory]
+    [InlineData(140)] [InlineData(160)] [InlineData(180)] [InlineData(200)] [InlineData(220)] [InlineData(240)] [InlineData(260)] [InlineData(300)] [InlineData(400)]
+    public void TooLittleStackIsAnException(int kilobytes)
+    {
+        int refused = 0;
+        Assert.Null(OnStack(kilobytes, () =>
+        {
+            foreach (var (_, text) in ScriptTricks.Sources(20_000)) try { new ScriptMachine().Load("source.lua", text); } catch (ScriptException) { } catch (InsufficientExecutionStackException) { refused++; }
+            foreach (var (_, text) in ScriptTricks.Programs)
+            {
+                var machine = new ScriptMachine(); var task = machine.NewTask("trick");
+                try { task.Start(machine.Load("trick.lua", text)); task.Run(50_000); } catch (InsufficientExecutionStackException) { refused++; Assert.NotEqual(ScriptStatus.Ready, task.Status); }
+            }
+        }));
+        if (kilobytes <= 160) Assert.True(refused > 0);
+    }
+
+    /// <summary>The texts are as long as they may be. The stack is smaller than that of any thread .NET makes: how deep the parser and the compiler go must not depend on the text.</summary>
     [Fact]
     public void NoSourceTextGetsPastTheLimits()
     {
-        Exception? caught = null;
-        var thread = new Thread(() =>
+        Assert.Null(OnStack(1024, () =>
         {
-            try
+            foreach (var (name, text) in ScriptTricks.Sources(200_000))
             {
-                foreach (var (name, text) in ScriptTricks.Sources(200_000))
-                {
-                    var machine = new ScriptMachine(); long before = GC.GetAllocatedBytesForCurrentThread(); ScriptProblem? problem = null; var watch = Stopwatch.StartNew();
-                    try { machine.Load("source.lua", text); } catch (ScriptException e) { problem = e.Problem; }
-                    long made = GC.GetAllocatedBytesForCurrentThread() - before; Assert.True(problem is null or { Kind: ScriptErrorKind.Syntax, Message.Length: < 300 }, $"{name}: {problem}"); Assert.True(made < 250L * text.Length, $"{name}: {made:N0} bytes"); Assert.True(watch.Elapsed.TotalSeconds < 5, name);
-                }
+                var machine = new ScriptMachine(); long before = GC.GetAllocatedBytesForCurrentThread(); ScriptProblem? problem = null; var watch = Stopwatch.StartNew();
+                try { machine.Load("source.lua", text); } catch (ScriptException e) { problem = e.Problem; }
+                long made = GC.GetAllocatedBytesForCurrentThread() - before; Assert.True(problem is null or { Kind: ScriptErrorKind.Syntax, Message.Length: < 300 }, $"{name}: {problem}"); Assert.True(made < 250L * text.Length, $"{name}: {made:N0} bytes"); Assert.True(watch.Elapsed.TotalSeconds < 5, name);
             }
-            catch (Exception e) { caught = e; }
-        }, 256 << 10);
-        thread.Start(); thread.Join(); Assert.Null(caught);
+        }));
     }
 
-    /// <summary>The deepest that everything goes, on a small stack: whatever is written in C# must not go deeper because a script does.</summary>
+    /// <summary>The deepest that everything goes, on a stack smaller than that of any thread .NET makes: whatever is written in C# must not go deeper because a script does.</summary>
     [Fact]
     public void ADeepScriptNeedsNoDeepStack()
     {
         var deep = ScriptTricks.Programs.Where(t => t.Name.Contains("recursion") || t.Name.Contains("tower") || t.Name.Contains("inside") || t.Name.Contains("deep") || t.Name.Contains("themselves") || t.Name.Contains("itself") || t.Name.Contains("pcall of") || t.Name.Contains("chain") || t.Name.Contains("round")).ToArray(); Assert.InRange(deep.Length, 12, 40);
-        Exception? caught = null; var thread = new Thread(() =>
+        Assert.Null(OnStack(1024, () =>
         {
-            try
-            {
-                foreach (var (name, text) in deep) { var bench = new ScriptBench(limits: new() { Memory = 64 << 20, Coroutines = 5000 }); var task = bench.Run(text, 1_000_000); Assert.NotEqual(ScriptErrorKind.Internal, task.Problem?.Kind); ScriptMachine.Restore(bench.Machine.Save(), _ => text, limits: bench.Machine.Limits); }
-            }
-            catch (Exception e) { caught = e; }
-        }, 128 << 10);
-        thread.Start(); thread.Join(); Assert.Null(caught);
+            foreach (var (name, text) in deep) { var bench = new ScriptBench(limits: new() { Memory = 64 << 20, Coroutines = 5000 }); var task = bench.Run(text, 1_000_000); Assert.NotEqual(ScriptErrorKind.Internal, task.Problem?.Kind); ScriptMachine.Restore(bench.Machine.Save(), _ => text, limits: bench.Machine.Limits); }
+        }));
     }
 
     /// <summary>One of each kind of thing, made twenty thousand times and kept: the engine must have counted at least what .NET handed out for it.</summary>

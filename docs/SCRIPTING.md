@@ -191,8 +191,9 @@ watch: it could make the game slow or large.
 
 **It cannot fill the stack.** .NET cannot catch that, so it has to be impossible. Calls in a script, metamethods, `pcall`, the functions given to `sort`
 and `gsub`, `tostring` and coroutines are entries in a list on the heap; `Execute` is a loop and never calls itself. What calls back into a script is itself
-written in Lua (`Library.Source.cs`). Only the parser, the compiler and the pattern matcher are recursive, and they stop at 180 and 200 levels. The tests run all of it
-on a thread with a 256 KB stack.
+written in Lua (`Library.Source.cs`). Only the parser, the compiler and the pattern matcher are recursive. They stop at 180 and 200 levels, which takes
+about 300 KB at worst, and at every level they ask .NET whether enough is left. A caller with less than some 450 KB free may get an `InsufficientExecutionStackException`; no thread of the game is
+near that. The first run of a piece of code needs far more stack than later ones, so tests of this have to pass alone, in a process of their own.
 
 **It cannot run for ever.** `Meter` counts every instruction, and everything longer than one is charged by its size, before it is done or in small portions. One operation may go
 beyond the budget, but its size is bounded by the limits, and what it took too much is paid first in the next run. No budget error can be caught, because `Unwind` does not

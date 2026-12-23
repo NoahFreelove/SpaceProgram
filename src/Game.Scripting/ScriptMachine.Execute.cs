@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 
 namespace Game.Scripting;
 
@@ -14,7 +15,7 @@ public sealed partial class ScriptMachine
 
     internal void Run(ScriptTask task, long budget, bool goesOn)
     {
-        CheckIsStill(); _running = task; Meter.IsStrict = true; _budget = budget; _goesOn = goesOn; Meter.Left = budget - _debt; long before = Meter.Left; ScriptError? error = null;
+        CheckIsStill(); RuntimeHelpers.EnsureSufficientExecutionStack(); _running = task; Meter.IsStrict = true; _budget = budget; _goesOn = goesOn; Meter.Left = budget - _debt; long before = Meter.Left; ScriptError? error = null;
         try
         {
             while (true)
@@ -27,6 +28,8 @@ public sealed partial class ScriptMachine
                     return;
                 }
                 catch (ScriptError e) { error = e; _inHost = false; }
+                // Whether there is enough depends on who called us and not on the script, so the script is not told.
+                catch (InsufficientExecutionStackException) { Fail(task, new("the game had too little stack left when it called this script")); throw; }
                 catch (Exception e) when (!_inHost) { error = ScriptError.Internal(e); }
             }
         }

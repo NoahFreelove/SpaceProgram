@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Game.Scripting;
@@ -96,7 +97,7 @@ internal sealed class Compiler
     }
     private static bool HasName(Expression e, int depth) => depth < 8 && (e is LocalName or GlobalName || e is Indexed i && HasName(i.Target, depth + 1) && (i.Key is Literal || HasName(i.Key, depth + 1)));
 
-    private void Enter(int line) { if (++_whole.Depth > Parser.MostNested) throw Fail(line, "this is nested too deeply, or too long a sum for one expression. Give parts of it names of their own"); }
+    private void Enter(int line) { RuntimeHelpers.EnsureSufficientExecutionStack(); if (++_whole.Depth > Parser.MostNested) throw Fail(line, "this is nested too deeply, or too long a sum for one expression. Give parts of it names of their own"); }
 
     // ---- expressions
 
