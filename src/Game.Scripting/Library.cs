@@ -75,6 +75,8 @@ internal static partial class Library
     private static void Need(ScriptCall c, int i) { if (i >= c.Count) throw Bad(c, i, "a value"); }
     /// <summary>Leaves the call to the part of the library in Lua with this name.</summary>
     private static void Fall(ScriptCall c, ScriptString helper) => c.Instead = (Closure)c.Machine.Helpers.Get(helper).Tag!;
+    /// <summary>For messages. C# itself would write the minus sign of the player's country.</summary>
+    private static string Shown(long number) => Numbers.Shown(number);
     private static bool IsPlain(Table t) => t.Metatable is null;
 
     // ---- basics
@@ -133,7 +135,7 @@ internal static partial class Library
             var line = new System.Text.StringBuilder(); long length = 0;
             for (int i = 0; i < c.Count; i++)
             {
-                var text = ToText(c, c[i]); c.Meter.Charge(text.Length >> 2); if ((length += text.Length) > c.Machine.Limits.TextLength) throw new ScriptError("this line is too long to print");
+                var text = ToText(c, c[i]); c.Meter.Charge(text.Length); if ((length += text.Length) > c.Machine.Limits.TextLength) throw new ScriptError("this line is too long to print");
                 if (i > 0) line.Append('\t'); line.Append(text.ToString());
             }
             c.Meter.Allocate(2 * length); c.Machine.Printed?.Invoke(line.ToString());
@@ -147,7 +149,7 @@ internal static partial class Library
         });
         Add("#load_module", c =>
         {
-            var name = Text(c, 0); string asked = name.ToString(); bool good = name.Length is > 0 and <= 100 && asked[0] is not ('.' or '/') && !asked.Contains("..") && !asked.Contains("//") && asked[^1] is not ('.' or '/');
+            var name = Text(c, 0); string asked = name.Length <= 100 ? name.ToString() : ""; bool good = asked.Length > 0 && asked[0] is not ('.' or '/') && !asked.Contains("..") && !asked.Contains("//") && asked[^1] is not ('.' or '/');
             foreach (char letter in asked) good &= char.IsAsciiLetterOrDigit(letter) || letter is '_' or '-' or '.' or '/';
             if (!good) throw new ScriptError($"{name.Quoted()} cannot be the name of a module: use letters, digits, '_' and '-', with '.' or '/' between folders");
             Closure? main; try { main = c.Machine.LoadModule(asked); } catch (ScriptException e) { throw new ScriptError(e.Problem.File is null ? e.Problem.Message : $"{e.Problem.File}:{e.Problem.Line}: {e.Problem.Message}") { Level = 0 }; }
@@ -193,9 +195,9 @@ internal static partial class Library
         Need(c, 0);
         if (c[1].IsNil) { c.Return(Numbers.Coerce(c[0], out var number, c.Meter) ? number : default); return; }
         long numberBase = Whole(c, 1); var text = c[0].Tag as ScriptString ?? throw Bad(c, 0, "a text (because there is a base)"); if (numberBase is < 2 or > 36) throw Bad(c, 1, "a base from 2 to 36");
-        c.Meter.Charge(text.Length >> 2); string s = text.ToString().Trim(' ', '\t', '\n', '\r', '\v', '\f').ToLowerInvariant(); bool negative = s.StartsWith('-'); if (negative) s = s[1..];
+        c.Meter.Charge(text.Length >> 2); var s = text.Bytes.AsSpan().Trim(" \t\n\r\v\f"u8); bool negative = s.Length > 0 && s[0] == '-'; if (negative) s = s[1..];
         long value = 0; bool good = s.Length > 0;
-        foreach (char letter in s) { int digit = char.IsAsciiDigit(letter) ? letter - '0' : char.IsAsciiLetterLower(letter) ? letter - 'a' + 10 : 99; good &= digit < numberBase; value = unchecked(value * numberBase + digit); }
+        foreach (byte letter in s) { int digit = char.IsAsciiDigit((char)letter) ? letter - '0' : char.IsAsciiLetter((char)letter) ? (letter | 32) - 'a' + 10 : 99; good &= digit < numberBase; value = unchecked(value * numberBase + digit); }
         c.Return(good ? unchecked(negative ? -value : value) : default(ScriptValue));
     }
 }

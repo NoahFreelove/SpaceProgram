@@ -94,6 +94,14 @@ internal sealed class ScriptString : HeapObject
 
     public override string ToString() => Encoding.UTF8.GetString(Bytes);
 
+    /// <summary>For messages, which never need all of a long text: what the first bytes say, and three dots if there are more.</summary>
+    internal string Beginning(int bytes)
+    {
+        if (Length <= bytes) return ToString();
+        while (bytes > 0 && (Bytes[bytes] & 0xC0) == 0x80) bytes--; // not in the middle of a letter
+        return Encoding.UTF8.GetString(Bytes.AsSpan(0, bytes)) + "...";
+    }
+
     /// <summary>For messages: at most forty characters, on one line.</summary>
     internal string Quoted()
     {

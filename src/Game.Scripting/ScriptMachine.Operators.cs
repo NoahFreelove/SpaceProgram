@@ -5,6 +5,7 @@ namespace Game.Scripting;
 public sealed partial class ScriptMachine
 {
     private const int LongestChain = 100;
+    private const int HopCost = 3; // looks for the key in one table and for '__index' in another, and none of it needs to be near
 
     internal ScriptValue Metamethod(in ScriptValue of, Meta which)
     {
@@ -32,7 +33,7 @@ public sealed partial class ScriptMachine
             }
             else if ((handler = Metamethod(target, Meta.Index)).IsNil) throw CannotIndex(co, target, key, false);
             if (handler.Tag is Function) { CallMeta(co, handler, target, key, to, 1); return; }
-            target = handler; Meter.Charge(1);
+            target = handler; Meter.Charge(HopCost);
         }
         throw new ScriptError("the '__index' of this table leads round in a circle");
     }
@@ -49,7 +50,7 @@ public sealed partial class ScriptMachine
             }
             else if ((handler = Metamethod(target, Meta.NewIndex)).IsNil) throw CannotIndex(co, target, key, true);
             if (handler.Tag is Function) { CallMeta(co, handler, target, key, 0, 0, After.Values, 0, value); return; }
-            target = handler; Meter.Charge(1);
+            target = handler; Meter.Charge(HopCost);
         }
         throw new ScriptError("the '__newindex' of this table leads round in a circle");
     }

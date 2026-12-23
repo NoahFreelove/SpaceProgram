@@ -31,10 +31,11 @@ internal static partial class Library
             var result = new Builder(c.Meter);
             for (long i = first; i <= last; i++)
             {
-                var value = t.Get(i); if (value.Tag is not ScriptString && value.AsNumber is null) throw new ScriptError($"table.concat can only join texts and numbers, but entry {i} is {(value.IsNil ? "nil" : "a " + value.TypeName)}");
-                result.Add((value.Tag as ScriptString ?? Numbers.ToText(value, c.Meter)).Bytes); if (i < last) result.Add(between.Bytes); else break;
+                var value = t.Get(i); if (value.Tag is not ScriptString && value.AsNumber is null) throw new ScriptError($"table.concat can only join texts and numbers, but entry {Shown(i)} is {(value.IsNil ? "nil" : "a " + value.TypeName)}");
+                result.Add((value.Tag as ScriptString ?? Numbers.ToText(value, c.Meter)).Bytes); if (i == last) break;
+                c.Meter.Charge(1); result.Add(between.Bytes);
             }
-            c.Meter.Charge(Math.Max(0, last - first)); c.Return(result.Text());
+            c.Return(result.Text());
         });
         Add("table.unpack", c =>
         {

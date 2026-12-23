@@ -15,6 +15,7 @@ public sealed partial class ScriptMachine
     {
         var code = function.Code; int registers = code.Registers, given = Math.Min(count, code.Parameters), first = slot + 1, extra = 0; co.NativeTop = first + count;
         if (count > 16) Meter.Charge(count >> 3);
+        if (registers > 32) Meter.Charge(registers >> 4); // to clear them
         if (code.VarArg)
         {
             // The parameters go above the other arguments, which then lie just below the registers.

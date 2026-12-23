@@ -88,6 +88,7 @@ internal static partial class Library
     {
         var s = Text(c, 0); var pattern = Text(c, 1); long start = Math.Max(1, FromEnd(Whole(c, 2, 1), s.Length)); if (start > s.Length + 1) { c.Return(default(ScriptValue)); return; }
         int at = (int)start - 1;
+        if (wantsPlace && !c[3].IsTrue) c.Meter.Charge(pattern.Length >> 4); // for looking whether there is anything special in it
         if (wantsPlace && (c[3].IsTrue || pattern.Bytes.AsSpan().IndexOfAny("^$*+?.([%-"u8) < 0))
         {
             int found = IndexOf(c, s.Bytes.AsSpan(at), pattern.Bytes); if (found < 0) c.Return(default(ScriptValue)); else { c.Return(at + found + 1); c.Return(at + found + pattern.Length); }
@@ -113,7 +114,8 @@ internal static partial class Library
         long steps = 0;
         for (int at = 0; at <= text.Length - wanted.Length;)
         {
-            int next = text[at..].IndexOf(wanted[0]); if (next < 0 || (at += next) > text.Length - wanted.Length) break;
+            int next = text[at..].IndexOf(wanted[0]); if (next < 0 || at + next > text.Length - wanted.Length) { c.Meter.Charge((next < 0 ? text.Length - at : next) >> 5); break; }
+            at += next;
             int same = text.Slice(at, wanted.Length).CommonPrefixLength(wanted), work = 2 + next / 32 + same / 32; c.Meter.Charge(work); if (same == wanted.Length) return at;
             if (c.Machine.IsOverBudget) throw c.Machine.OutOfBudget(); if ((steps += work) > c.Machine.Limits.PatternSteps) throw new ScriptError("looking for this long text takes too long");
             at++;
@@ -140,7 +142,7 @@ internal static partial class Library
                     if (which is < (byte)'1' or > (byte)'9') throw new ScriptError($"string.gsub: '%' in the replacement {with.Quoted()} stands for a capture and needs a digit after it. Write '%%' for the sign itself");
                     var part = p.Capture(which - '1', at, end); result.Add(((ScriptString)(part.Tag as ScriptString ?? Numbers.ToText(part, c.Meter))).Bytes);
                 }
-                c.Meter.Charge(with.Length); at = last = copied = end;
+                c.Meter.Charge(3 + with.Length); at = last = copied = end;
             }
             else if (at < s.Length) at++; else break;
             if (anchored) break;
@@ -184,6 +186,7 @@ internal static partial class Library
                 case 'e' or 'E' or 'f' or 'F' or 'g' or 'G':
                 {
                     double n = Number(c, argument); double size = Math.Abs(n); int places = precision ?? 6; sign = double.IsNaN(n) ? ""u8 : double.IsNegative(n) ? "-"u8 : plus ? "+"u8 : space ? " "u8 : ""u8;
+                    if ((kind | 32) == 'f' && size > 1e15 && double.IsFinite(size)) c.Meter.Charge(2L * Math.ILogB(size) / 3); // twice the digits before the point
                     if (!double.IsFinite(n)) { (double.IsNaN(n) ? "nan"u8 : "inf"u8).CopyTo(body); length = 3; zero = false; }
                     else length = (kind | 32) == 'e' ? Numbers.Scientific(size, places, body) : (kind | 32) == 'f' ? Numbers.Plain(size, places, body) : Numbers.General(size, places, full, body);
                     if (char.IsUpper(kind)) foreach (ref byte b in body[..length]) if (b >= 'a') b -= 32;

@@ -181,7 +181,8 @@ public sealed partial class ScriptMachine
                     c.Frames.AsSpan(c.Depth).Clear(); break;
             }
         }
-        return bytes;
+        // A few large tables take as long as many small ones.
+        _objects = Math.Max(_objects, bytes >> 8); return bytes;
     }
     private void Find(in ScriptValue value) { if (value.Tag is HeapObject o) Find(o); }
     private void Find(HeapObject o)

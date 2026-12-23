@@ -81,8 +81,8 @@ public sealed partial class ScriptMachine
                 case Op.SetIndex: SetIndex(co, r[i.A], r[i.B], r[i.C]); goto enter;
                 case Op.Method: { var self = r[i.B]; r[i.A + 1] = self; Index(co, self, k[i.C], frame.Base + i.A); goto enter; }
 
-                case >= Op.Add and <= Op.ShiftRight: if (Numbers.Calculate(i.Op, r[i.B], r[i.C], ref r[i.A])) break; Calculate(co, i.Op, r[i.B], r[i.C], i.A); goto enter;
-                case >= Op.AddK and <= Op.PowerK: { var op = i.Op - Op.AddK + Op.Add; if (Numbers.Calculate(op, r[i.B], k[i.C], ref r[i.A])) break; Calculate(co, op, r[i.B], k[i.C], i.A); goto enter; }
+                case >= Op.Add and <= Op.ShiftRight: if (i.Op == Op.Modulo) ChargeModulo(r[i.B], r[i.C]); if (Numbers.Calculate(i.Op, r[i.B], r[i.C], ref r[i.A])) break; Calculate(co, i.Op, r[i.B], r[i.C], i.A); goto enter;
+                case >= Op.AddK and <= Op.PowerK: { var op = i.Op - Op.AddK + Op.Add; if (op == Op.Modulo) ChargeModulo(r[i.B], k[i.C]); if (Numbers.Calculate(op, r[i.B], k[i.C], ref r[i.A])) break; Calculate(co, op, r[i.B], k[i.C], i.A); goto enter; }
                 case Op.Negate or Op.BitNot or Op.Length: CalculateOne(co, i.Op, r[i.B], i.A); goto enter;
                 case Op.Not: r[i.A] = !r[i.B].IsTrue; break;
                 case Op.Concat: Join(co, i); goto enter;
@@ -164,6 +164,8 @@ public sealed partial class ScriptMachine
             }
         }
     }
+
+    private void ChargeModulo(in ScriptValue a, in ScriptValue b) { if ((a.IsReal || b.IsReal) && a.ToDouble(out double x) && b.ToDouble(out double y)) Meter.Charge(Numbers.ModuloCost(x, y)); }
 
     /// <summary>For tests: everything is done by <see cref="Execute"/>, which has to come to the same.</summary>
     internal bool NoShortWays;

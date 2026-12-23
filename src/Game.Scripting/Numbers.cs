@@ -27,6 +27,8 @@ internal static class Numbers
     internal static bool LessOrSame(in ScriptValue a, in ScriptValue b) => a.IsWhole
         ? b.IsWhole ? a.Bits <= b.Bits : LessOrSame(a.Bits, b.Double) : b.IsWhole ? LessOrSame(a.Double, b.Bits) : a.Double <= b.Double;
 
+    /// <summary>A remainder is worked out a few bits at a time, so what it takes grows with how much larger the first number is. Nothing for all but odd ones.</summary>
+    internal static int ModuloCost(double a, double b) => Math.Abs(a) > Math.Abs(b) * TwoTo53 && b != 0 && double.IsFinite(a) ? Math.ILogB(a) - Math.ILogB(b) >> 5 : 0;
     internal static double Modulo(double a, double b) { double rest = a % b; return rest > 0 && b < 0 || rest < 0 && b > 0 ? rest + b : rest; }
     internal static long Modulo(long a, long b)
     {

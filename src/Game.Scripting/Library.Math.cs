@@ -20,7 +20,7 @@ internal static partial class Library
         Add("math.abs", c => { if (c[0].IsWhole) c.Return(unchecked(c[0].Bits < 0 ? -c[0].Bits : c[0].Bits)); else c.Return(Math.Abs(Number(c, 0))); }, one: Math.Abs);
         Add("math.fmod", c =>
         {
-            if (!c[0].IsWhole || !c[1].IsWhole) { c.Return(Number(c, 0) % Number(c, 1)); return; }
+            if (!c[0].IsWhole || !c[1].IsWhole) { double x = Number(c, 0), y = Number(c, 1); c.Meter.Charge(Numbers.ModuloCost(x, y)); c.Return(x % y); return; }
             if (c[1].Bits == 0) throw Bad(c, 1, "a number other than zero"); c.Return(c[1].Bits == -1 ? 0 : c[0].Bits % c[1].Bits);
         });
         Add("math.modf", c => { if (c[0].IsWhole) { c.Return(c[0]); c.Return(0.0); return; } double x = Number(c, 0), whole = Math.Truncate(x); if (Numbers.ToWhole(whole, out long exact)) c.Return(exact); else c.Return(whole); c.Return(double.IsInfinity(x) ? 0.0 : x - whole); });
