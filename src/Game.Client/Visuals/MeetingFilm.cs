@@ -69,7 +69,7 @@ internal sealed class MeetingFilm
     {
         float kelvin = (float)MoltenGround.Temperature(age); var (at, squash) = Smaller(age); bool there = Sinks && age < Sinking; double after = age - .8 * Sinking, swing = Basin ? 0 : .045 * Radius * Smooth(age / Sinking * 1.4) * (after < 0 ? 1 : Math.Exp(-after / (.9 * Sinking)) * Math.Cos(after / (.42 * Sinking)));
         double front = Basin ? Rim(age) * 1.5 + 1e-3 : age * MoltenGround.Front / Radius + 1e-3;
-        return new(Collision.Larger, Vector(Collision.Site), front, kelvin, Basin ? Collision.CraterRadius / Radius * 1.12 : 4, at, there ? FarRadius * (1 - .3 * squash) : 0, Touch(age), Basin ? 0 : .009 * Radius * Smooth(age / 8), swing, Math.Asin(Math.Min(1, FarRadius / Radius)) * 1.5, Basin ? 0 : Glow(kelvin), Flow(age), Seed, turn);
+        return new(Collision.Larger, Vector(Collision.Site), front, kelvin, Basin ? Collision.CraterRadius / Radius * .86 : 4, at, there ? FarRadius * (1 - .3 * squash) : 0, Touch(age), Basin ? 0 : .009 * Radius * Smooth(age / 8), swing, Math.Asin(Math.Min(1, FarRadius / Radius)) * 1.5, Basin ? 0 : Glow(kelvin), Flow(age), Seed, turn);
     }
     /// <summary>That of the smaller one while it goes under.</summary>
     /// <param name="site">Where it was struck, fixed to its old ground.</param>
@@ -91,7 +91,9 @@ internal sealed class MeetingFilm
     /// <summary>Light the ground throws into the air, for its temperature.</summary>
     internal static float Glow(double kelvin) => (float)Math.Pow(Smooth((kelvin - 760) / 1540), 1.6);
 
-    internal Curtain Curtain(double age) => new(Collision.Larger, Normal, Onward, age, Fastest, Pace, Basin ? 2500 : 3000, Basin ? .3f : 1, _form, new(.27f, .215f, .175f), Seed);
+    /// <param name="look">Of the world the rock comes from.</param>
+    internal Curtain Curtain(double age, PlanetAppearance look) => new(Collision.Larger, Normal, Onward, age, Fastest, Pace, Basin ? 2500 : 3000, Basin ? .3f : 1, _form, Stuff(look), Seed);
+    private static System.Numerics.Vector3 Stuff(PlanetAppearance look) { var c = (Of(look.LowColor) + Of(look.MidColor)) / 2; return System.Numerics.Vector3.Lerp(new(.20f, .165f, .14f), c, .6f); static System.Numerics.Vector3 Of(float[] v) => new(v[0], v[1], v[2]); }
     /// <summary>When the bottom of a basin has lost its glow, s.</summary>
     internal double Healed => MoltenGround.Until(480);
     /// <summary>When the last of what was thrown has come down or gone out of sight.</summary>

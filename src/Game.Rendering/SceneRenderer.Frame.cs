@@ -154,8 +154,9 @@ public sealed partial class SceneRenderer
         {
             if (ReferenceEquals(other, body) || other.IsStar) continue;
             Vec3d to = other.Instance.Position - body.Instance.Position; double distance = to.Length, size = other.Instance.Radius / distance; to /= distance; var sun = other.Sun;
-            double glow = Moonlight(size, Vec3d.Dot(sun.Way, -to)) * sun.Strength; if (other.Twin) glow += Moonlight(size, Vec3d.Dot(other.Sun2.Way, -to)) * other.Sun2.Strength; if (glow <= best) continue;
-            best = glow; var color = MeanColor(other.Look, 1e9) * sun.Tint; direction = new(CameraRelative.ToRenderDirection(to), 0); light = new((Vector3.One * .7f + color / Math.Max(.02f, Math.Max(color.X, Math.Max(color.Y, color.Z))) * .3f) * new Vector3(.80f, .92f, 1.12f) * (float)glow, 0);
+            double glow = Moonlight(size, Vec3d.Dot(sun.Way, -to)) * sun.Strength; if (other.Twin) glow += Moonlight(size, Vec3d.Dot(other.Sun2.Way, -to)) * other.Sun2.Strength; // One that goes under gives less and less, and none once it is half in.
+            glow *= Math.Clamp((distance - body.Instance.Radius) / other.Instance.Radius, 0, 1); double fire = FireOf(other, size); if (glow + fire <= best) continue;
+            best = glow + fire; var color = MeanColor(other.Look, 1e9) * sun.Tint; direction = new(CameraRelative.ToRenderDirection(to), 0); light = new((Vector3.One * .7f + color / Math.Max(.02f, Math.Max(color.X, Math.Max(color.Y, color.Z))) * .3f) * new Vector3(.80f, .92f, 1.12f) * (float)glow + new Vector3(1.0f, .42f, .13f) * (float)fire, 0);
         }
         return (direction, light);
     }

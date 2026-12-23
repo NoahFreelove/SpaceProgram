@@ -93,6 +93,10 @@ public sealed partial class SceneRenderer
         foreach (var m in _melts) if (m.Body == body.Instance.Name) { CreateCollisions(); return m; }
         return null;
     }
+    /// <summary>Light a molten world throws on its neighbours, by the same measure as that of a full moon.</summary>
+    /// <param name="size">Its radius over its distance.</param>
+    private double FireOf(BodyFrame other, double size) { double fire = 0; foreach (var m in _melts) if (m.Body == other.Instance.Name && m.Glow > 0) fire = Moonlight(size, 1) * 3 * m.Glow * Math.Clamp(m.Front / 2, 0, 1); return fire; }
+
     /// <summary>Whether the ground below the eye is too hot for anything to lie on it.</summary>
     private bool IsAblaze(BodyFrame body)
     {

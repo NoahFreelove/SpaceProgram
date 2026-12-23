@@ -92,7 +92,7 @@ internal sealed partial class WorldEventVisuals
         foreach (var m in Meetings.Of(session))
         {
             double age = now - m.Contact; if (age < 0 || age > m.Film.Settled || _chronicle.Find(m.Larger.Name) is not { } larger) continue; Vec3d centre = larger.AbsolutePosition(now) - m.Behind(age);
-            if (m.Film.Sinks) services.Renderer.DrawCurtain(m.Film.Curtain(age), m.Film.Sheets); double size = Math.Min(m.Film.FarRadius, m.Film.Radius);
+            if (m.Film.Sinks) services.Renderer.DrawCurtain(m.Film.Curtain(age, m.Larger.Look), m.Film.Sheets); double size = Math.Min(m.Film.FarRadius, m.Film.Radius) * (m.Film.Basin ? .55 : 1);
             // It comes on in half a second and is gone in a minute; by then the ground itself shines.
             double strength = Smooth((age + .15) / .6) * (.7 * Math.Exp(-age / (m.Film.Sinking * .06)) + .3 * Math.Exp(-age / (m.Film.Sinking * .22)));
             Line(centre, m.Film.Over(age), m.Film.Radius, m.Film.Rim(age), size * (.13 + .27 * Smooth(age / (.3 * m.Film.Sinking))), strength);

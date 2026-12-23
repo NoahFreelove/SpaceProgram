@@ -32,29 +32,30 @@ internal sealed partial class EventCamera
             return Side(session, EventView.Meeting, now, a, to, moves, one.Radius, two.Radius, (b - a).Length, one.Name, two.Name, true);
         }
         var all = Meetings.Of(session); if (all.Count == 0) return null; var m = all[^1]; var film = m.Film; double age = now - m.Contact; CelestialBody? larger = null; foreach (var body in session.System.Bodies) if (body.Name == m.Larger.Name) larger = body;
-        if (larger is null || age < 0 || age > (m.Larger.Melts ? MoltenGround.Until(520) : 86400)) return null; Vec3d centre = larger.AbsolutePosition(now), over = film.Over(age);
+        if (larger is null || age < 0 || age > MoltenGround.Until(520)) return null; Vec3d centre = larger.AbsolutePosition(now), over = film.Over(age);
         if (ReferenceEquals(session.Vessel.Parent, larger) && age < film.Renewed)
         {
             // Until the fire is there one can stay and see it come.
             Vec3d up = (craft - centre).Normalized(); double round = Math.Acos(Math.Clamp(Vec3d.Dot(up, over), -1, 1)); bool here = film.Basin ? round > 3 * film.Rim(age) : round * larger.Radius > MoltenGround.Front * age * 1.02;
             if (here && round is > .12 and < 1.2 && Shoulder(session, craft, now, larger, m.Smaller.Name, centre + over * (film.Radius * 1.02), film.FarRadius) is { } low) return Named(low, m.Larger.Name, m.Smaller.Name) with { View = EventView.Met };
         }
-        return Side(session, EventView.Met, now, centre - m.Behind(age), film.Normal, film.Onward, film.Radius, film.FarRadius, film.Radius + film.FarRadius, m.Larger.Name, m.Smaller.Name, age < 7200, age, film);
+        return Side(session, EventView.Met, now, centre - m.Behind(age), film.Normal, film.Onward, film.Radius, film.FarRadius, film.Radius + film.FarRadius, m.Larger.Name, m.Smaller.Name, age < 7200, age, film, film.Basin ? larger.Rotation?.ToParentRelative(m.Larger.Site, now) : null);
     }
     private static EventShot Named(in EventShot shot, string larger, string smaller) => shot with { Subject = larger, Other = smaller };
     private static Vec3d Light(FlightSession session, in Vec3d at, double now) => (session.System.SunOver(at, now).AbsolutePosition(now) - at).Normalized();
 
     /// <summary>Across the line between them, a little to the sunny side and a little over the way the smaller one goes. Nothing jumps when they touch.</summary>
-    private static EventShot Side(FlightSession session, EventView view, double now, in Vec3d centre, in Vec3d to, in Vec3d moves, double radius, double small, double apart, string larger, string smaller, bool live, double age = 0, MeetingFilm? film = null)
+    private static EventShot Side(FlightSession session, EventView view, double now, in Vec3d centre, in Vec3d to, in Vec3d moves, double radius, double small, double apart, string larger, string smaller, bool live, double age = 0, MeetingFilm? film = null, Vec3d? hole = null)
     {
         Vec3d onward = moves - to * Vec3d.Dot(moves, to); onward = onward.LengthSquared < 1 && view == EventView.Meeting || onward.LengthSquared < 1e-9 ? Vec3d.Cross(to, Vec3d.UnitY).Normalized() : onward.Normalized();
         Vec3d side = Vec3d.Cross(to, onward).Normalized(); if (Vec3d.Dot(side, Light(session, centre, now)) < 0) side = -side; const double look = 15 * Math.PI / 180, high = 25 * Math.PI / 180;
-        bool basin = film is { Basin: true }; double half = (apart + radius + small) / 2, middle = (apart + small - radius) / 2, far = Math.Max(2.3 * radius, 1.85 * half); Vec3d at = centre + to * middle, from = side * (Math.Cos(look) * Math.Cos(high)) + to * (Math.Sin(look) * Math.Cos(high)) + onward * Math.Sin(high);
+        bool basin = film is { Basin: true }; // Of a world that is struck by something small only the near side is needed in the picture.
+        double depth = radius * (.35 + 1.65 * Math.Min(1, small / radius / .3)), half = (apart + small - radius + depth) / 2, middle = radius - depth + half, far = Math.Max(1.15 * depth, 1.85 * half); Vec3d at = centre + to * middle, from = side * (Math.Cos(look) * Math.Cos(high)) + to * (Math.Sin(look) * Math.Cos(high)) + onward * Math.Sin(high);
         if (film is not null)
         {
             // Then the eye goes to the middle of what is left, and back far enough for the ring. A basin is looked at from above it.
-            double calm = Smooth(age / (3 * film.Sinking)); at = centre + (basin ? to * middle * (1 - calm) + film.Over(age) * (.55 * radius * calm) : to * middle * (1 - calm)); far += ((basin ? 1.9 : 3.1) * radius - far) * Smooth(age / (basin ? 6 * film.Sinking : 2400));
-            if (basin) from += film.Over(age) * (.8 * calm);
+            double calm = Smooth(age / (3 * film.Sinking)); Vec3d place = hole ?? film.Over(age); at = centre + (basin ? to * middle * (1 - calm) + place * (.92 * radius * calm) : to * middle * (1 - calm)); far += ((basin ? 1.25 : 3.1) * radius - far) * Smooth(age / (basin ? 6 * film.Sinking : 2400));
+            if (basin) from += place * (.9 * calm);
         }
         return new(view, Aside, larger, centre + to * radius, at, from.Normalized(), far, onward, live, true) { Other = smaller };
     }

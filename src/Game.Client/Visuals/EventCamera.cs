@@ -82,7 +82,7 @@ internal sealed partial class EventCamera
         if (dark is not null) return dark;
         if (next is not null) return FromCraft(session, new(EventView.Approach, 10, next.Body.Name, RockAt(next, now), default, default, 0, default,
             next.Landing - now < 900, false), craft, now);
-        foreach (var field in session.Bodies.DebrisFields) if (field.Particles.Count > 0) return Orbiting(EventView.Ring, 60 + field.Id,
+        foreach (var field in session.Bodies.DebrisFields) if (field.Particles.Count > 0 && !field.Parent.IsCentre) return Orbiting(EventView.Ring, 60 + field.Id,
             field.Parent.Name, field.Parent, field.Particles[0].Orbit.SemiMajorAxis * 2.6, now, false, .30);
         return null;
     }
