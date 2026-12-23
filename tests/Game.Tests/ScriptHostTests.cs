@@ -121,7 +121,7 @@ public class ScriptHostTests
     {
         var machine = new ScriptMachine(limits: new() { Memory = 256 << 10 }); var task = machine.NewTask("t"); var main = machine.Load("t.lua", "local t = {} return 5"); var list = machine.EmptyTable(); machine.SetGlobal("list", list); for (int i = 1; i <= 100; i++) machine.Set(list, i, machine.Text(new string('x', 5000)));
         task.Start(main); task.Run(1000); Assert.Equal(ScriptErrorKind.Memory, task.Problem!.Kind);
-        machine.SetGlobal("list", default); task.Start(main); task.Run(1000); Assert.Null(task.Problem);
+        machine.SetGlobal("list", default); task.Start(main); task.Run(20_000); Assert.Null(task.Problem); // pays for finding that out as well
         Assert.Throws<ArgumentException>(() => machine.Text(new string('x', 1 << 20)));
     }
 

@@ -23,7 +23,7 @@ public class ScriptAttackTests
 
     /// <summary>Every one of these looks at half a million bytes or a quarter of a million entries. At most 64 bytes, or one entry, may come with an instruction.</summary>
     [Theory]
-    [InlineData("local s = ('b'):rep(524288)", "string.find('a', s)", 524288 / 64)]
+    [InlineData("local s = ('b'):rep(524288)", "string.find('a', s)", 524288 / 8)]
     [InlineData("local s, w = ('a'):rep(524288), ('b'):rep(33)", "string.find(s, w, 1, true)", 524288 / 64)]
     [InlineData("local s = '[' .. ('b'):rep(500000)", "pcall(string.find, 'a', s)", 500000 / 64)]
     [InlineData("local t = {} for i = 1, 250000 do t[i] = '' end", "pcall(table.concat, t, '', 1, #t + 1)", 250000)]
@@ -90,7 +90,17 @@ public class ScriptAttackTests
         var (machine, task) = Fill(low); Assert.True(machine.MemoryCounted > limits.Memory); int counts = machine.Counts;
         for (int i = 0; i < 1000; i++) machine.Text("something the game has to say"); Assert.InRange(machine.Counts - counts, 0, 1);
         // The script finds out as soon as it runs again, and once it lets go, it goes on.
-        task.Start(machine.GetGlobal("idle")); task.Run(1000); Assert.Equal(ScriptErrorKind.Memory, task.Problem!.Kind); machine.SetGlobal("K", ScriptValue.Nil); task.Start(machine.GetGlobal("idle")); Assert.Equal(ScriptStatus.Finished, task.Run(1000));
+        task.Start(machine.GetGlobal("idle")); task.Run(1000); Assert.Equal(ScriptErrorKind.Memory, task.Problem!.Kind); machine.SetGlobal("K", ScriptValue.Nil); task.Start(machine.GetGlobal("idle")); Assert.Equal(ScriptStatus.Finished, task.Run(100_000));
+    }
+
+    /// <summary>A script that was stopped while it held too much is refused at its first step ever after. To find that out everything is gone through, which took a few
+    /// milliseconds for every event and counted as five hundred instructions.</summary>
+    [Fact]
+    public void BeingRefusedForTooMuchMemoryIsPaidFor()
+    {
+        var machine = new ScriptMachine(); var task = machine.NewTask("fill"); task.Start(machine.Load("fill.lua", "function event() local t = {1, 2, 3, 4, 5, 6, 7, 8} end while true do local last = K K = function() return last end end")); task.Run(100_000_000); Assert.Equal(ScriptErrorKind.Memory, task.Problem!.Kind);
+        int counts = machine.Counts; long used = 0; for (int i = 0; i < 100; i++) { task.Start(machine.GetGlobal("event")); task.Run(10_000); Assert.Equal(ScriptStatus.Failed, task.Status); used += task.Used; }
+        Assert.InRange(machine.Counts - counts, 1, used / 50_000 + 1);
     }
 
     /// <summary>A script that makes nothing itself and only keeps what the game gives it could keep as much as it liked.</summary>

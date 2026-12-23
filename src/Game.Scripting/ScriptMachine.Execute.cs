@@ -18,7 +18,8 @@ public sealed partial class ScriptMachine
         CheckIsStill(); RuntimeHelpers.EnsureSufficientExecutionStack(); _running = task; Meter.IsStrict = true; _budget = budget; _goesOn = goesOn; Meter.Left = Math.Max(budget, 0) - _debt; long before = Meter.Left; ScriptError? error = null;
         try
         {
-            try { Meter.Check(); } catch (ScriptError e) { error = e; }
+            // Whoever still owes as much as this does nothing at all: even entering the function could mean going through all of the memory once more.
+            if (Meter.Left < 0) { if (goesOn) return; error = OutOfBudget(); } else try { Meter.Check(); } catch (ScriptError e) { error = e; }
             while (true)
             {
                 try

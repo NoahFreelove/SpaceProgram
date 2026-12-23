@@ -45,7 +45,9 @@ internal sealed class Meter(long memoryLimit, Func<long>? count = null)
         // So it is left for the next step of the script, and one byte too many is as good as a million to remember that.
         if (!IsStrict) { Allocated = _next + 1; return; }
         // What is being made cannot be found yet. If it is refused, it is never made.
-        Allocated = count is not null ? count() + Unfinished : Allocated - asked; if (Allocated + asked > memoryLimit) throw ScriptError.OutOfMemory(memoryLimit);
+        Allocated = count is not null ? count() + Unfinished : Allocated - asked;
+        // Other counts are paid for by what was made since the last one. This one may come again at the very next step.
+        if (Allocated + asked > memoryLimit) { Left -= Allocated >> 6; throw ScriptError.OutOfMemory(memoryLimit); }
         Allocated += asked;
         _next = count is null ? memoryLimit : Math.Max(FirstCount(memoryLimit), Allocated * 2);
     }
