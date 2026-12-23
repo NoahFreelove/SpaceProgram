@@ -47,6 +47,28 @@ public sealed class FlightProgramTests(ITestOutputHelper output)
         for (int i = 0; i < 1500; i++) s.Tick(); Assert.Equal(HullCondition.Intact, s.Active.Condition); Assert.True(s.Telemetry.PitchDegrees > 70, $"It leans at {s.Telemetry.PitchDegrees} degrees");
     }
 
+    /// <summary>The crew of every ship with a shield comes home alive, and the lander for thin air stands on its legs. The ship is as it would be after a trip: the first stages are gone.</summary>
+    [Theory, InlineData("reentry", "first-light", "Terra", 1, 0), InlineData("reentry", "omnibus", "Terra", 3, 4), InlineData("reentry", "calling-card", "Terra", 1, 1), InlineData("reentry", "first-light", "Veil", 1, 0),
+        InlineData("landing", "sandpiper", "Rust", 4, 0), InlineData("landing", "sandpiper", "Rust", 4, 7), InlineData("landing", "lunar-ferry", "Rust", 3, 2)]
+    public void ThroughTheAirAndDownInOnePiece(string program, string craft, string body, int gone, int place)
+    {
+        var s = FlightSession.Begin(Content, TestWorld.World, Stock(craft), new("sol", body, StartWay.Orbit) { Inclination = 8 * place }).Session; double hottest = 0;
+        for (int i = 0; i < gone * 100; i++) { if (i % 100 == 0) Assert.True(s.Stage()); s.Tick(); }
+        for (double go = s.Clock.CurrentSeconds + s.Telemetry.Orbit!.PeriodSeconds * place / 10; s.Clock.CurrentSeconds < go; s.Tick()) s.RequestedWarp = Math.Clamp((long)((go - s.Clock.CurrentSeconds) * 25), 1, 1000);
+        s.EventRaised += _ => hottest = Math.Max(hottest, s.Telemetry.HeatLoad); int seats = s.Active.Loadout.CrewCapacity; var script = Run(s, program, 12000); Assert.Equal(ScriptState.Finished, script.State);
+        Assert.Equal(VesselMode.Landed, s.Vessel.Mode); Assert.Equal(HullCondition.Intact, s.Active.Condition); Assert.True(hottest < .9, $"heat {hottest}"); Assert.Equal(seats, s.Active.Loadout.CrewCapacity);
+        Assert.True(s.Vessel.TouchdownSpeed < (program == "landing" ? 2.5 : 8), $"{s.Vessel.TouchdownSpeed} m/s"); for (int i = 0; i < 1500; i++) s.Tick(); Assert.True(s.Telemetry.PitchDegrees > 60, $"It leans at {s.Telemetry.PitchDegrees} degrees");
+    }
+
+    /// <summary>Started in the wrong place, a program says so and leaves everything as it is. On the pad it would otherwise fire every stage there is.</summary>
+    [Theory, InlineData("landing", "first-light", "Terra", StartWay.Orbit, "parachutes"), InlineData("reentry", "sandpiper", "Rust", StartWay.Orbit, "engines"), InlineData("reentry", "first-light", "Luna", StartWay.Orbit, "engines"),
+        InlineData("landing", "sandpiper", "Rust", StartWay.Pad, "ground already"), InlineData("reentry", "first-light", "Terra", StartWay.Pad, "ground already"), InlineData("reentry", "clydesdale", "Terra", StartWay.Orbit, "no parachute")]
+    public void TheWrongProgramDoesNothing(string program, string craft, string body, StartWay way, string says)
+    {
+        var s = FlightSession.Begin(Content, TestWorld.World, Stock(craft), new("sol", body, way)).Session; int stages = s.Active.Loadout.RemainingStages.Count; var script = Run(s, program, 60);
+        Assert.Equal(ScriptState.Finished, script.State); Assert.Contains(script.Lines, l => l.Contains(says)); Assert.Equal(stages, s.Active.Loadout.RemainingStages.Count); Assert.Equal(0, s.Controls.Throttle);
+    }
+
     /// <summary>What a script sees of the ground is what the instruments show, and no more than can be seen.</summary>
     [Fact]
     public void TheGroundCanBeLookedAt()

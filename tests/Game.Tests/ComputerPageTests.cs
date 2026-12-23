@@ -27,9 +27,9 @@ public sealed class ComputerPageTests : IDisposable
     [Fact]
     public void AProgramIsStartedFliesAndGivesWayToAHand()
     {
-        _probe.Frame(_screen, 20); Assert.False(Says("Ascent to orbit")); Open(); Assert.True(Says("Ascent to orbit")); Assert.True(Says("Landing without air"));
-        // The last button of that name is the landing, and here is air.
-        Assert.True(_probe.Click(_screen, "Start")); Fly(20); Assert.Equal("Landing without air", _screen.Session.Computer.Scripts.Single().Program.Name); Assert.True(Says("Terra has air")); Assert.True(Says("Finished")); Assert.Null(_screen.Session.Computer.Pilot);
+        _probe.Frame(_screen, 20); Assert.False(Says("Ascent to orbit")); Open(); Assert.True(Says("Ascent to orbit")); Assert.True(Says("Landing with engines"));
+        // The last button of that name is the landing with parachutes, and the craft stands on the pad.
+        Assert.True(_probe.Click(_screen, "Start")); Fly(20); Assert.Equal("Landing with parachutes", _screen.Session.Computer.Scripts.Single().Program.Name); Assert.True(Says("on the ground already")); Assert.True(Says("Finished")); Assert.Null(_screen.Session.Computer.Pilot);
         _screen.Session.Computer.Start(ScriptLibrary.Programs(TestWorld.Content).First(p => p.Id == "ascent")); Fly(100);
         Assert.Equal("Ascent to orbit", _screen.Session.Computer.Pilot?.Program.Name); Assert.True(Says("Flying the craft")); _screen.KeyDown(Key.F6); Fly(200); Assert.False(Says("Flying the craft")); Assert.True(Says("Ascent to orbit"));
         _screen.Session.Controls.Throttle *= .5; Fly(60); Assert.Null(_screen.Session.Computer.Pilot); Assert.True(Says("You have the controls")); Open(); Assert.True(Says("It waits")); Assert.True(_probe.Click(_screen, "Go on")); Fly(20); Assert.NotNull(_screen.Session.Computer.Pilot);

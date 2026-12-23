@@ -1,8 +1,12 @@
--- From a low orbit down to the ground, on a world without air. Start it about a quarter
--- of the way round before the place where you want to come down. Near the ground it looks
--- for a level spot, and goes there if the tanks allow it.
-if body.air_height > 0 then
-  print(body.name .. " has air. This way down is not for it.")
+-- From a low orbit down to the ground with the engine, on a world with little air or none.
+-- Start it about a quarter of the way round before the place where you want to come down.
+-- Near the ground it looks for a level spot, and goes there if the tanks allow it.
+if flight.landed then
+  print("We are on the ground already.")
+  return
+end
+if body.air_density > 0.3 then
+  print("The air of " .. body.name .. " is thick. Take the landing with parachutes.")
   return
 end
 -- An empty stage goes, and the next one is lit. Until it pushes there is nothing to steer with.
@@ -18,7 +22,6 @@ local function engine_ready()
 end
 
 wait_until(engine_ready)
-ship.gear(true)
 
 -- 1. Slow down until the orbit leads into the ground.
 local below = -0.1 * body.radius
@@ -67,6 +70,9 @@ end
 -- still fast over the ground is too fast at any height.
 while not flight.landed and (flight.height > 600 or flight.horizontal_speed > slow) and flight.height > 40 do
   if flight.height > 600 then leave_orbit() end -- boosters do not stop when we want them to
+  if craft.parachutes > 0 and craft.parachute_state == "safe" and flight.height < 8000 then
+    ship.parachutes() -- in thin air they only help
+  end
   ship.hold("surface_retrograde")
   if engine_ready() then
     local hover = craft.weight / craft.max_thrust -- the throttle that carries us
@@ -110,7 +116,7 @@ end
 local function look_for_level_ground(nearest)
   local east, north = swing * flight.speed_east, swing * flight.speed_north
   local best, best_slope, least
-  for _, ring in ipairs({0, 15, 30, 50, 80, 120, 180, 260, 360, 500, 700, 1000}) do
+  for _, ring in ipairs({0, 15, 30, 50, 80, 120, 180, 260, 360, 500, 700, 1000, 1400, 2000}) do
     if best and (best_slope < 3 or trouble(0, ring) > least) then break end
     local places = ring < nearest and 0 or ring == 0 and 1 or ring < 200 and 10 or 20
     for i = 1, places do
@@ -144,6 +150,8 @@ local function fly(sink, speed_east, speed_north)
   ship.point(math.deg(math.atan(math.max(up, body.gravity / 2), side)), math.deg(math.atan(east, north)) % 360)
   ship.throttle(math.sqrt(up * up + side * side) / craft.max_acceleration)
 end
+
+ship.gear(true)
 
 -- A stage that would run dry on the last metres goes now, if the next ones can do without it.
 if craft.stages > 0 and craft.stage_delta_v < needed() and craft.delta_v - craft.stage_delta_v > needed() then

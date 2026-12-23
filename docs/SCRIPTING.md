@@ -164,6 +164,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `craft.stage_burn_time` | s | how long the burning stage lasts at full throttle |
 | `craft.stages` |  | how often `ship.stage` can still be called |
 | `craft.stage_spent` | true or false | time for `ship.stage`: no engine is lit yet, or those that are have burned out, and there are more to come |
+| `craft.next_stage` | text | what `ship.stage` would do: ignition, separate, release, jettison or parachutes; none if there is no other |
 | `craft.fuel` | kg | in all tanks |
 | `craft.stage_fuel` | kg | for the engines of the burning stage |
 | `craft.monopropellant` | kg | for the small thrusters |
@@ -174,6 +175,9 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `craft.lights` | true or false | they are on |
 | `craft.seats` |  | for people |
 | `craft.gear_down` | true or false |  |
+| `craft.parachutes` |  | still packed |
+| `craft.parachutes_open` |  |  |
+| `craft.parachute_state` | text | what would become of a packed one here: waiting in thin air, safe, risky or unsafe; none if there is none |
 | `craft.damaged` | true or false | something has been lost already |
 | `craft.has_control` | true or false | somebody or something aboard obeys |
 | `craft.connected` | true or false | an antenna reaches home |
@@ -185,6 +189,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `body.mu` | m3/s2 | strength of its pull: a circle at the distance r from the middle takes the speed `math.sqrt(body.mu / r)` |
 | `body.gravity` | m/s2 | here |
 | `body.air_height` | m | where the air ends; 0 without any |
+| `body.air_density` | kg/m3 | at sea level; 0 without any |
 | `body.day` | s | once round itself; `math.huge` if it does not turn |
 
 | `target` | | |

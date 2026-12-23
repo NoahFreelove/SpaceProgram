@@ -40,6 +40,7 @@ public static class GameInterface
     private static ScriptValue Orbit(Moment m, Func<OrbitSummary, double> value) => m.T.Orbit is { } o ? value(o) : ScriptValue.Nil;
     private static ScriptValue Career(Moment m, Func<IScriptCareer, double> value) => m.Session.Computer.Career is { } c ? value(c) : ScriptValue.Nil;
     private static double Over(Moment m, in Vec3d way) => Vec3d.Dot(m.T.SurfaceVelocity, way);
+    private static string Doing(StageCommand command) => command == StageCommand.DeployParachutes ? "parachutes" : command.ToString().ToLowerInvariant();
     private static double Part(double some, double all) => all > 0 ? some / all : 0;
 
     private static readonly (string Name, Reading[] Fields)[] Tables =
@@ -97,6 +98,7 @@ public static class GameInterface
             new("stage_burn_time", S, "how long the burning stage lasts at full throttle", m => m.T.StageBurnSeconds),
             new("stages", None, "how often `ship.stage` can still be called", m => m.Craft.RemainingStages.Count),
             new("stage_spent", YesNo, "time for `ship.stage`: no engine is lit yet, or those that are have burned out, and there are more to come", m => m.Session.StageSpent || m.Craft.ActiveFuelKg <= 0 && m.T.MaxThrustNewtons <= 0 && m.Craft.RemainingStages.Any(s => s.ArmEngineGroupIds.Count > 0)),
+            new("next_stage", Word, "what `ship.stage` would do: ignition, separate, release, jettison or parachutes; none if there is no other", m => m.Text(Doing(StageAnalysis.CommandOf(StageAnalysis.NextSteps(m.Craft))))),
             new("fuel", Kg, "in all tanks", m => m.T.FuelKg),
             new("stage_fuel", Kg, "for the engines of the burning stage", m => m.T.StageFuelKg),
             new("monopropellant", Kg, "for the small thrusters", m => m.T.MonopropellantKg),
@@ -107,6 +109,9 @@ public static class GameInterface
             new("lights", YesNo, "they are on", m => m.Session.Controls.Lights && m.Craft.HasLights),
             new("seats", None, "for people", m => m.Craft.CrewCapacity),
             new("gear_down", YesNo, "", m => m.Session.Active.GearDeployed && m.Craft.HasLandingGear),
+            new("parachutes", None, "still packed", m => m.Session.Parachutes?.Packed ?? 0),
+            new("parachutes_open", None, "", m => m.Session.Parachutes?.Open ?? 0),
+            new("parachute_state", Word, "what would become of a packed one here: waiting in thin air, safe, risky or unsafe; none if there is none", m => m.Text(m.T.Chutes.ToString().ToLowerInvariant())),
             new("damaged", YesNo, "something has been lost already", m => m.T.Condition != HullCondition.Intact),
             new("has_control", YesNo, "somebody or something aboard obeys", m => m.T.HasControl),
             new("connected", YesNo, "an antenna reaches home", m => m.T.Connected),
@@ -118,6 +123,7 @@ public static class GameInterface
             new("mu", "m3/s2", "strength of its pull: a circle at the distance r from the middle takes the speed `math.sqrt(body.mu / r)`", m => m.Body.GravitationalParameter),
             new("gravity", "m/s2", "here", m => m.Body.GravitationalParameter / m.T.Position.LengthSquared),
             new("air_height", M, "where the air ends; 0 without any", m => m.Body.Atmosphere?.TopAltitude ?? 0),
+            new("air_density", "kg/m3", "at sea level; 0 without any", m => m.Body.Atmosphere?.SeaLevelDensity ?? 0),
             new("day", S, "once round itself; `math.huge` if it does not turn", m => m.Body.Rotation?.SiderealPeriodSeconds ?? double.PositiveInfinity),
         ]),
         ("target",
