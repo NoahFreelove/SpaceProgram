@@ -8,18 +8,6 @@ using System.Text.Json.Nodes;
 
 namespace Game.Core.Content;
 
-/// <summary>pack.json: identity and load ordering of one content pack. The base
-/// game is itself a pack ("core"), so mods use exactly the same mechanism.</summary>
-public sealed record PackManifest(
-    string Id, string Name, string Version, string Author = "", string Description = "",
-    int Format = 1, string[]? Dependencies = null, string[]? LoadAfter = null);
-
-/// <summary>A pack that was found on disk.</summary>
-public sealed record LoadedPack(PackManifest Manifest, string Directory)
-{
-    internal PackFiles Files { get; init; } = new();
-}
-
 /// <summary>One merged content object and where its latest definition came from.</summary>
 public sealed record ContentEntry(string Category, string Id, string PackId, string SourcePath, JsonObject Json)
 {
@@ -28,8 +16,10 @@ public sealed record ContentEntry(string Category, string Id, string PackId, str
     public bool IsCore => PackId == ContentDatabase.CorePackId;
 }
 
-/// <summary>A non-fatal problem in a mod. The game keeps running; the UI lists these.</summary>
-public sealed record ContentIssue(string PackId, string Path, string Message);
+/// <summary>A file that a pack brought along, to be read when it is needed.</summary>
+/// <param name="Path">Where it is, for people. In an archive there is no such file on the disk.</param>
+/// <param name="Read">Its bytes, but never more of them than an asset may have. Safe on any thread.</param>
+public sealed record PackAsset(string PackId, string Path, Func<byte[]> Read);
 
 /// <summary>
 /// Every data-driven thing in the game, merged from content packs.
@@ -52,8 +42,9 @@ public sealed class ContentDatabase
     public const string CorePackId = "core";
     /// <summary>Among the mods not to use, this stands for all of them.</summary>
     public const string EveryMod = "*";
+    private const string Off = "is switched off";
     private readonly Dictionary<string, SortedDictionary<string, ContentEntry>> _entries = new(StringComparer.Ordinal);
-    private readonly List<ContentIssue> _issues = []; // sounds are read, and complained about, on other threads
+    private readonly IssueList _issues = new(); private readonly Dictionary<(string Category, string Id), List<ModChange>> _changes = [];
     private readonly ConcurrentDictionary<(Type, string, string), object> _typed = new(); // read by parallel flights (tests, tools)
     private readonly ContentRules _rules;
     /// <summary>Counts what was taken back, for anything worked out from the content before.</summary>
@@ -63,9 +54,12 @@ public sealed class ContentDatabase
     public IReadOnlyList<LoadedPack> Packs { get; private set; } = [];
     /// <summary>Mods that were found but are not in use: switched off, or left out for a reason given in <see cref="Issues"/>.</summary>
     public IReadOnlyList<LoadedPack> Idle { get; private set; } = [];
-    public IReadOnlyList<ContentIssue> Issues { get { lock (_issues) return _issues.ToArray(); } }
+    /// <summary>Everything that lies in the mods folders, whether it is in use or not.</summary>
+    public FoundMods Found { get; }
+    /// <summary>What is wrong with the mods in use, and with whatever could not even be identified.</summary>
+    public IReadOnlyList<ContentIssue> Issues => _issues.All;
 
-    private ContentDatabase(ContentRules rules) => _rules = rules;
+    private ContentDatabase(ContentRules rules, FoundMods found) { _rules = rules; Found = found; }
 
     /// <summary>Loads the shipped content plus every pack under the given mod roots.</summary>
     public static ContentDatabase LoadDefault(params string[] modRoots) => Load(FindShippedContent(), modRoots);
@@ -89,113 +83,41 @@ public sealed class ContentDatabase
     /// <param name="restore">Essential entries to take from the base game whatever mods do to them, and why.</param>
     public static ContentDatabase Load(string shipped, IEnumerable<string> modRoots, ContentRules? rules = null,
         IReadOnlyCollection<string>? off = null, IReadOnlyDictionary<string, string>? leftOut = null,
+        IReadOnlyDictionary<(string Category, string Id), string>? restore = null) => Load(shipped, FoundMods.In(modRoots), rules, off, leftOut, restore);
+
+    /// <inheritdoc cref="Load(string, IEnumerable{string}, ContentRules?, IReadOnlyCollection{string}?, IReadOnlyDictionary{string, string}?, IReadOnlyDictionary{ValueTuple{string, string}, string}?)"/>
+    public static ContentDatabase Load(string shipped, FoundMods mods, ContentRules? rules = null,
+        IReadOnlyCollection<string>? off = null, IReadOnlyDictionary<string, string>? leftOut = null,
         IReadOnlyDictionary<(string Category, string Id), string>? restore = null)
     {
-        var database = new ContentDatabase(rules ?? CoreRules.Create()); var found = new Dictionary<string, LoadedPack>(StringComparer.Ordinal);
-        found.Add(CorePackId, database.ReadCore(Path.Combine(shipped, CorePackId)));
-        foreach (string root in modRoots.Where(Directory.Exists)) database.FindMods(root, found);
+        var database = new ContentDatabase(rules ?? CoreRules.Create(), mods); var found = mods.Packs.ToDictionary(p => p.Manifest.Id, StringComparer.Ordinal);
+        found.Add(CorePackId, ReadCore(Path.Combine(shipped, CorePackId)));
         var idle = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (id, why) in leftOut ?? new Dictionary<string, string>()) if (found.ContainsKey(id))
         {
             idle[id] = "did not work"; database.Report(id, found[id].Directory, why);
         }
-        foreach (string id in found.Keys) if (id != CorePackId && off is not null && (off.Contains(id) || off.Contains(EveryMod))) idle[id] = "is switched off";
+        foreach (string id in found.Keys) if (id != CorePackId && off is not null && (off.Contains(id) || off.Contains(EveryMod))) idle[id] = Off;
+        // What is wrong with a mod that nobody uses is nobody's trouble.
+        foreach (var issue in mods.Issues) if (idle.GetValueOrDefault(issue.PackId) != Off) database._issues.Add(issue);
         database.Packs = database.Order(found, idle); database.Idle = found.Values.Except(database.Packs).ToArray();
         foreach (var pack in database.Packs) database.LoadPack(pack);
         foreach (var ((category, id), why) in restore ?? new Dictionary<(string, string), string>())
             while (database.Find(category, id) is { IsCore: false } changed) database.Revert(changed, why);
-        database.CheckFits();
+        database.CheckFits(); foreach (var pack in database.Packs) pack.Files.Rest();
         return database;
     }
 
-    private LoadedPack ReadCore(string directory)
+    private static LoadedPack ReadCore(string directory)
     {
-        var files = PackFiles.List(directory, (path, message) => throw new InvalidDataException($"{path}: {message}"));
-        return new(ReadManifest(files) with { Id = CorePackId }, directory) { Files = files };
+        var files = PackFiles.Open(directory, (path, message) => throw new InvalidDataException($"{path}: {message}"));
+        return new(FoundMods.ReadManifest(files) with { Id = CorePackId }, directory) { Files = files };
     }
 
-    private void FindMods(string root, Dictionary<string, LoadedPack> found)
-    {
-        DirectoryInfo[] folders;
-        try
-        {
-            folders = new DirectoryInfo(root).EnumerateDirectories().Where(d => d.Name[0] != '.').Take(ModLimits.Mods + 1)
-                .OrderBy(d => d.Name, StringComparer.Ordinal).ToArray();
-        }
-        catch (Exception ex) when (PackFiles.IsFileError(ex))
-        {
-            Report("mods", root, "This folder cannot be read, so none of the mods in it were loaded."); return;
-        }
-        if (folders.Length > ModLimits.Mods) Report("mods", root, $"There are more than {ModLimits.Mods:N0} folders here; the rest were not loaded.");
-        foreach (var folder in folders.Take(ModLimits.Mods))
-        {
-            // Until the manifest has been read, a mod goes by the name of its folder, which must not look like the base game either.
-            string name = Printable(folder.Name, ModLimits.IdLength), manifest = Path.Combine(folder.FullName, PackFiles.Manifest);
-            if (IsReserved(name)) name += " (folder)";
-            if (PackFiles.IsLink(folder))
-            {
-                Report(name, folder.FullName, "This is a link, and links are not followed. Put the mod itself here, or name its folder with --mods."); continue;
-            }
-            var problems = new List<(string Path, string Message)>();
-            try
-            {
-                var files = PackFiles.List(folder.FullName, (path, message) => problems.Add((path, message)));
-                if (files.Find(PackFiles.Manifest) is null)
-                {
-                    // One reason why there is no manifest is enough.
-                    var why = problems.Find(p => p.Path == folder.FullName || p.Path == manifest);
-                    problems = [why.Path is null ? (folder.FullName, "There is no pack.json in this folder, so it is not a mod.") : why];
-                    foreach (var (path, message) in problems) Report(name, path, message); continue;
-                }
-                var pack = new LoadedPack(ReadManifest(files), folder.FullName) { Files = files }; string id = pack.Manifest.Id;
-                if (IsReserved(id)) throw new InvalidDataException($"The id \"{id}\" is reserved for the base game.");
-                if (!found.TryAdd(id, pack)) throw new InvalidDataException($"Another mod already uses the id \"{id}\": {found[id].Directory}.");
-                name = id; foreach (var (path, message) in problems) Report(name, path, message);
-            }
-            catch (Exception ex) { Report(name, manifest, Plainly.Say(ex, place: true)); }
-        }
-    }
-
-    private static PackManifest ReadManifest(PackFiles files)
-    {
-        var read = JsonSerializer.Deserialize<PackManifest>(PackFiles.ReadText(files.Find(PackFiles.Manifest)
-            ?? throw new InvalidDataException("There is no pack.json."), ModLimits.JsonFileBytes), GameJson.Options)
-            ?? throw new InvalidDataException("This is empty.");
-        if (string.IsNullOrEmpty(read.Id)) throw new InvalidDataException("\"id\" is missing."); CheckId(read.Id);
-        if (read.Format != 1) throw new InvalidDataException("This mod was made for another version of the game: \"format\" must be 1.");
-        static string[] Ids(string[]? ids) => ids?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Take(ModLimits.Mods).ToArray() ?? [];
-        // Shown on screen, so whatever is missing is filled in and nothing is endless.
-        return read with
-        {
-            Name = Printable(read.Name, 100) is { Length: > 0 } name ? name : read.Id,
-            Version = Printable(read.Version, 40), Author = Printable(read.Author, 200),
-            Description = Printable(read.Description, 2000), Dependencies = Ids(read.Dependencies), LoadAfter = Ids(read.LoadAfter),
-        };
-    }
-
-    private static bool IsReserved(string id) => id.Equals(CorePackId, StringComparison.OrdinalIgnoreCase);
-    /// <summary>Ids end up in file names, saves and messages.</summary>
-    private static void CheckId(string id)
-    {
-        if (id.Length > ModLimits.IdLength || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_') || !id.Any(char.IsAsciiLetterOrDigit))
-            throw new InvalidDataException($"\"{Printable(id, 40)}\" cannot be an id: use up to {ModLimits.IdLength} letters, digits, '.', '-' and '_'.");
-    }
-    private static string Printable(string? text, int most)
-    {
-        text ??= ""; text = text.Length > most ? text[..most] : text;
-        return string.Concat(text.Select(c => char.IsControl(c) || char.IsSurrogate(c) ? ' ' : c)).Trim();
-    }
-
-    /// <summary>Records a problem once. A mod with thousands of them has one problem.</summary>
     private void Report(string pack, string path, string message)
     {
         if (pack == CorePackId) throw new InvalidDataException($"{path}: {message}");
-        var issue = new ContentIssue(pack, path, message);
-        lock (_issues)
-        {
-            int count = _issues.Count(i => i.PackId == pack); if (count > ModLimits.Problems || _issues.Contains(issue)) return;
-            _issues.Add(count < ModLimits.Problems ? issue : new(pack, path, "There are more problems than can be listed."));
-        }
+        _issues.Add(new(pack, path, message));
     }
 
     /// <summary>Records a problem discovered by a later, typed stage (for example a sound that cannot be made).</summary>
@@ -225,7 +147,7 @@ public sealed class ContentDatabase
                     state[id] = 3;
                     string why = idle.GetValueOrDefault(dependency) ?? (found.ContainsKey(dependency)
                         ? "needs something else that is missing or, in turn, this mod" : "is not installed or is broken");
-                    Report(id, pack.Directory, $"Not loaded: it needs \"{Printable(dependency, ModLimits.IdLength)}\", which {why}.");
+                    Report(id, pack.Directory, $"Not loaded: it needs \"{FoundMods.Printable(dependency, ModLimits.IdLength)}\", which {why}.");
                     return false;
                 }
             foreach (string after in (pack.Manifest.LoadAfter ?? []).Where(found.ContainsKey)) if (!state.ContainsKey(after)) Visit(after);
@@ -246,7 +168,7 @@ public sealed class ContentDatabase
             string category = name[..slash], path = pack.Files.Find(name)!; JsonNode?[] objects;
             try
             {
-                var node = JsonNode.Parse(PackFiles.ReadText(path, ModLimits.JsonFileBytes), null, GameJson.Document);
+                var node = JsonNode.Parse(pack.Files.ReadText(name), null, GameJson.Document);
                 objects = node is JsonArray array ? array.ToArray() : [node];
             }
             catch (Exception ex) when (!core) { Report(pack.Manifest.Id, path, Plainly.Say(ex, place: true)); continue; }
@@ -262,14 +184,14 @@ public sealed class ContentDatabase
                         Report(pack.Manifest.Id, path, $"There are more than {ModLimits.Entries:N0} content objects in this mod; the rest were not loaded.");
                         return;
                     }
-                    CheckId(id);
+                    FoundMods.CheckId(id);
                     if (!core && (edits[(category, id)] = edits.GetValueOrDefault((category, id)) + 1) > ModLimits.EditsOfOneEntry)
                         throw new InvalidDataException($"A mod can change one object {ModLimits.EditsOfOneEntry} times at most.");
                     Merge(category, id, pack.Manifest.Id, path, (JsonObject)item.DeepClone());
                 }
                 catch (Exception ex) when (!core)
                 {
-                    string which = id is { Length: > 0 } ? Printable(id, 40) + ": " : "";
+                    string which = id is { Length: > 0 } ? FoundMods.Printable(id, 40) + ": " : "";
                     Report(pack.Manifest.Id, path, which + Plainly.Say(ex) + Instead(Find(category, id ?? "")));
                 }
             }
@@ -295,12 +217,20 @@ public sealed class ContentDatabase
         if (remove)
         {
             if (_rules.IsEssential(category, id)) throw new InvalidDataException("The game cannot start without this, so it can be changed but not removed.");
-            entries.Remove(id); return;
+            entries.Remove(id); Note(null, false); return;
         }
+        // Kept as it was written, but as text that nobody has taken apart yet.
+        var written = patch && pack != CorePackId ? JsonObject.Create(JsonSerializer.SerializeToElement(json)) : null;
         if (patch) json = (JsonObject)MergePatch(before!.Json.DeepClone(), json)!;
         var entry = new ContentEntry(category, id, pack, path, json) { Before = before };
         // Storing what was checked, unread, also takes a fraction of the memory.
-        entries[id] = pack == CorePackId ? entry : entry with { Json = _rules.Check(entry) };
+        if (pack == CorePackId) { entries[id] = entry; return; }
+        entries[id] = entry with { Json = _rules.Check(entry) }; Note(written ?? entries[id].Json, patch);
+        void Note(JsonObject? said, bool part)
+        {
+            if (!_changes.TryGetValue((category, id), out var changes)) _changes[(category, id)] = changes = [];
+            changes.Add(new(pack, said, part));
+        }
     }
 
     /// <summary>Checks what can only be judged once everything is there, and takes back what does not fit. Taking one
@@ -326,6 +256,7 @@ public sealed class ContentDatabase
     internal void Revert(ContentEntry entry, string why)
     {
         if (entry.Before is { } before) _entries[entry.Category][entry.Id] = before; else _entries[entry.Category].Remove(entry.Id);
+        if (_changes.TryGetValue((entry.Category, entry.Id), out var changes) && changes.FindLastIndex(c => c.PackId == entry.PackId) is >= 0 and var last) changes.RemoveAt(last);
         Revision++; foreach (var key in _typed.Keys.Where(k => k.Item2 == entry.Category && k.Item3 == entry.Id)) _typed.TryRemove(key, out _);
         Report(entry.PackId, entry.SourcePath, $"{entry.Id}: {why}{Instead(entry.Before)}");
     }
@@ -408,24 +339,35 @@ public sealed class ContentDatabase
 
     /// <summary>Finds <c>assets/&lt;relative&gt;</c> in the last pack that has it, so mods can
     /// replace individual sounds and textures. Null when absent.</summary>
-    public string? ResolveAsset(string relative)
+    public PackAsset? ResolveAsset(string relative)
     {
-        for (int i = Packs.Count - 1; i >= 0; i--) if (Packs[i].Files.Find($"{PackFiles.Assets}/{relative}") is { } path) return path;
+        string name = $"{PackFiles.Assets}/{relative}"; for (int i = Packs.Count - 1; i >= 0; i--) if (Packs[i].Files.Find(name) is not null) return Asset(Packs[i], name);
         return null;
     }
+    private static PackAsset Asset(LoadedPack pack, string name) => new(pack.Manifest.Id, pack.Files.Find(name)!, () => pack.Files.Read(name));
 
     /// <summary>Finds <c>assets/&lt;relative&gt;</c> in the base game, whatever mods have there. For what a mod must not bring.</summary>
     public string? ResolveCoreAsset(string relative) => Packs.FirstOrDefault(p => p.Manifest.Id == CorePackId)?.Files.Find($"{PackFiles.Assets}/{relative}");
 
-    /// <summary>Reads an asset, but never more of it than an asset may have.</summary>
-    public static byte[] ReadAsset(string path) => PackFiles.Read(path, ModLimits.AssetFileBytes);
-
-    /// <summary>Every asset in a folder, by its path inside that folder, with the pack whose version counts.</summary>
-    public IReadOnlyDictionary<string, (string PackId, string Path)> Assets(string folder)
+    /// <summary>Every asset in a folder, by its path inside that folder, from the pack whose version counts.</summary>
+    public IReadOnlyDictionary<string, PackAsset> Assets(string folder)
     {
-        string prefix = $"{PackFiles.Assets}/{folder}/"; var result = new SortedDictionary<string, (string, string)>(StringComparer.Ordinal);
+        string prefix = $"{PackFiles.Assets}/{folder}/"; var result = new SortedDictionary<string, PackAsset>(StringComparer.Ordinal);
         foreach (var pack in Packs) foreach (string name in pack.Files.Names.Where(n => n.StartsWith(prefix, StringComparison.Ordinal)))
-            result[name[prefix.Length..]] = (pack.Manifest.Id, pack.Files.Find(name)!);
+            result[name[prefix.Length..]] = Asset(pack, name);
         return result;
     }
+
+    // ---- who did what ---------------------------------------------------
+
+    /// <summary>The mods that made something what it is, in the order they came. Empty when it is as the base game has it, or is not there at all.</summary>
+    public IReadOnlyList<LoadedPack> ModsBehind(string category, string id) => Find(category, id) is not null && _changes.TryGetValue((category, id), out var changes)
+        ? Packs.Where(p => changes.Any(c => c.PackId == p.Manifest.Id)).ToArray() : [];
+
+    /// <summary>Whether a mod can leave traces in a career. One that is only seen and heard cannot; whatever kind of file nobody has thought of counts as if it could.</summary>
+    public bool ChangesCareers(LoadedPack mod) => mod.Files.Names.Any(n => n.IndexOf('/') is > 0 and var slash && n[..slash] is not PackFiles.Assets and var category && !_rules.IsDecor(category));
+
+    /// <summary>Where mods in use want different things of the same things.</summary>
+    public IReadOnlyList<ModConflict> Conflicts => _conflicts ??= ModConflict.Between(Packs, _changes, (category, id) => Find(category, id)?.Json);
+    private IReadOnlyList<ModConflict>? _conflicts;
 }
