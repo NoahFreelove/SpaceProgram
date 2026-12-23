@@ -23,14 +23,15 @@ public sealed partial class FlightSession
         PlannedManeuver[] Plan, string? Target, QuatD? Hold, bool Connected, double AntennaWatts, FlightHistory.Snapshot? History = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Company[]? Company = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StoreTransfer? Transfer = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Port = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TargetPort = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? WarpTarget = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? WarpTarget = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FlightStart? Start = null);
 
     /// <summary>Exact snapshot: loading and saving again produces the same text.</summary>
     public string Save() => JsonSerializer.Serialize(new Snapshot(SaveVersion, World.Id, EventSetId, SaveGame.Save(System, Clock, Controller, Bodies),
         _crafts.Select(c => new CraftSnapshot(c.VesselName, c.Loadout.Assembly.Blueprint, c.Loadout.State, c.Loadout.Status, c.IsDebris, c.Condition, c.GearDeployed,
             c.HasControl, c.Clamped, c.Afloat, c.Settled, c.SettleTicks, c.Topple, c.WasInAir, c.ReachedOrbit, c.HotWarned, c.StressWarned, c.Ignited, c.SunDirection, c.Sunlight, c.StoredPlan.ToArray(), c.MoreSuns.Length > 0 ? c.MoreSuns : null)).ToArray(),
         Active.VesselName, StartTick, RequestedWarp, Paused, Controls.Throttle, Controls.Sas, Controls.Frame, Controls.Rcs, Controls.Lights, Plan.Nodes.ToArray(), Target,
-        _hold, _connected, _antennaWatts, History.Save(), _company.Count > 0 ? _company.ToArray() : null, Transfer, _port, _targetPort, RequestedWarp == _autoWarp ? WarpTarget : null), GameJson.Options);
+        _hold, _connected, _antennaWatts, History.Save(), _company.Count > 0 ? _company.ToArray() : null, Transfer, _port, _targetPort, RequestedWarp == _autoWarp ? WarpTarget : null, Start), GameJson.Options);
 
     public static FlightSession Load(ContentDatabase content, string json)
     {
@@ -47,7 +48,7 @@ public sealed partial class FlightSession
 
     private FlightSession(ContentDatabase content, WorldDefinition world, SaveGame.LoadResult loaded, Snapshot s)
     {
-        Content = content; World = world; EventSetId = s.EventSetId;
+        Content = content; World = WithPad(world, s.Start); Start = s.Start; EventSetId = s.EventSetId;
         System = loaded.System; Clock = loaded.Clock; Controller = loaded.Controller; Bodies = loaded.BodyController; Bodies.GivesUpHopelessWindows = true;
         History = FlightHistory.Load(s.History);
         foreach (var c in s.Crafts)

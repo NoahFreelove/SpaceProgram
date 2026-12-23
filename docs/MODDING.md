@@ -75,6 +75,17 @@ the same id only the first folder or file in the alphabet is used. `dependencies
 or this mod is not loaded.
 `loadAfter` only matters if that mod happens to be there. `format` is 1 and may be left out.
 
+If you need a mod from a certain version on, say so in `dependencies`. Give its name as well: the player reads that when
+the mod is not there, and only you know it then.
+
+```json
+"dependencies": [ "tea-trolley", { "id": "better-capsules", "from": "2.4", "name": "Better Capsules" } ]
+```
+
+`from` is the oldest version that will do, and there is no way to ask for a newest one. Versions are compared number by number,
+so 1.10 is newer than 1.9, and 2.0 is the same as 2. What follows the numbers does not count: "2.0-beta" is 2.0. To ask for a certain version
+of the game, use the id `core`. The Mods screen shows what is missing, and offers to switch on what is there.
+
 ### Load order and overriding
 
 `core` loads first, then mods in dependency order, then alphabetically by id. Later packs win:
@@ -125,13 +136,16 @@ parts `command-S`, `tank-S`, `gear-S`, `starter-S`, `decoupler-S`, `adapter-S-M`
 may patch or replace them, but not remove them, and a change that leaves one of them unusable is undone.
 
 When two mods in use change the same entry, or bring the same asset, the Mods screen says so under both of them, with the
-names of the things and which mod wins. That is information and not an error: with `$patch` they often get along.
+names of the things and which mod wins. A player sees the same about a mod before switching it on. That is information and not an
+error: with `$patch` they often get along.
 
 ### Switching mods on and off
 
 The Mods screen has a switch for each mod, and says what is in it. That is worked out from the files, not from what
 the mod says about itself. What you switch takes effect the next time the game starts, because everything is loaded
-once, at the beginning.
+once, at the beginning. **Restart now** on the same screen does that at once, with the options the game was started with. It is there
+whenever the next start would be different, so also after you changed a file of a mod you are working on. If a save asked for a mod
+and you came from there, the game goes back to that save by itself.
 
 - **A new mod is off** until the player switches it on. The main menu mentions it once.
 - **A mod that has changed** since it was switched on is off again. The screen says "Changed since you switched it on" and has
@@ -797,6 +811,10 @@ A star system is a tree of bodies and a list of launch sites. The game plays `so
 }
 ```
 
+The sandbox offers every world of every system by itself: the picture, the figures and the good ground are worked out from this
+file. The sentence beside the picture is the `description` in `planets/`, and the names on the globe are those in `places/`. A world
+with a plain among its places starts there. Where there is no launch site, a small pad is put up for the flight.
+
 To add to `sol` rather than replace it, use `$append` as shown under
 [Load order and overriding](#load-order-and-overriding). A new system is only read when a career
 begins; to give an existing career a new body, let an event bring it, as `examples/mods/second-moon`
@@ -1011,6 +1029,8 @@ Never write the name of a key into a text. An action in braces, such as `{Stage}
 own key, or the button while a gamepad is in use. What is done with the pointer has names as well: `{Click}`, `{pull}`,
 `{Look}`, `{zoom}`, `{Twice}`, `{Hold}` and `{notch}`, with a small or a capital letter as the sentence needs it. The same
 works in the briefings and hints of missions.
+
+`[TurnHeight]` becomes the height at which to lean over on the world the craft stands on, since a sandbox flight can begin on any.
 
 ```json
 // hints/guide.json

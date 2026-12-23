@@ -75,8 +75,9 @@ internal static class SavedMods
 /// <param name="what">What was going to be opened, as in "This career".</param>
 /// <param name="goOn">Opens it. It gives a reason when that fails after all. Null when it cannot be done.</param>
 /// <param name="note">What going on means, or why it cannot be done.</param>
+/// <param name="to">How to find it again after the game has started anew with other mods.</param>
 /// <param name="back">Called when the player leaves it be.</param>
-internal sealed class ModQuestionOverlay(GameServices services, string what, IReadOnlyList<ModDifference> since, string note, Func<string?>? goOn, Action? back = null) : Overlay
+internal sealed class ModQuestionOverlay(GameServices services, string what, IReadOnlyList<ModDifference> since, string note, Func<string?>? goOn, Resume? to = null, Action? back = null) : Overlay
 {
     private const int MostShown = 8; private const float Wide = 580, Inside = Wide - 48; private string? _problem; private bool _done;
     private bool Gone => since.Any(d => !d.IsInUse);
@@ -100,7 +101,7 @@ internal sealed class ModQuestionOverlay(GameServices services, string what, IRe
         if (since.Count > MostShown) { canvas.Text(Fonts.Small, new(min.X + 14, y + 20), $"and {since.Count - MostShown:N0} more", Theme.Color(Theme.Dim), new(0, .5f)); y += 46; }
         y += 14; Say(Note, _problem is not null || goOn is null ? Theme.Warning : Theme.Dim);
         float foot = min.Y + size.Y - 36, x = min.X + size.X; string go = !Gone ? "Go on" : since.Count(d => !d.IsInUse) == 1 ? "Go on without it" : "Go on without them";
-        ImGui.SetCursorScreenPos(new(min.X, foot)); if (Kit.Button("Choose mods", new(140, 36))) stack.Push(new ModsOverlay(services));
+        ImGui.SetCursorScreenPos(new(min.X, foot)); if (Kit.Button("Choose mods", new(140, 36))) stack.Push(new ModsOverlay(services) { Then = to, Wanted = since[0].Then.Id });
         if (goOn is not null)
         {
             x -= 190; ImGui.SetCursorScreenPos(new(x, foot));

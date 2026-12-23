@@ -26,6 +26,8 @@ internal sealed class SaveStore(string directory)
 {
     /// <remarks>The autosave is written by the game itself, every few minutes and when it has to stop.</remarks>
     internal const string QuickSave = "quicksave", AutoSave = "autosave";
+    /// <summary>The name of its file, which no other save has.</summary>
+    internal static string NameOf(SaveEntry entry) => Path.GetFileNameWithoutExtension(entry.Path);
     private const string Newer = "Made by a newer version of the game";
     /// <summary>Format 2 added the mods in use, by their ids, and format 3 what they were like. Neither changed anything else, so all of them are read.</summary>
     private const int Shape = 3;
@@ -107,7 +109,7 @@ internal sealed class SaveStore(string directory)
     internal static string SituationOf(FlightSession session)
     {
         var t = session.Telemetry; var body = session.Vessel.Parent; if (t.Condition == HullCondition.Destroyed) return $"Lost at {body.Name}";
-        if (t.Mode == VesselMode.Landed) return session.MissionSeconds < 1 ? "On the launch pad" : $"Landed on {body.Name}";
+        if (t.Mode == VesselMode.Landed) return session.MissionSeconds < 1 ? session.Start?.Way == StartWay.Ground ? $"On the ground, {body.Name}" : session.Start?.FieldPad is not null ? $"On a launch pad, {body.Name}" : "On the launch pad" : $"Landed on {body.Name}";
         if (t.Orbit is { } o) { if (!double.IsFinite(o.ApoapsisAltitude)) return t.VerticalSpeed < 0 ? $"Approaching {body.Name}" : $"Leaving {body.Name}"; if (o.PeriapsisAltitude > Math.Max(0, body.AtmosphereTopRadius - body.Radius)) return $"Orbiting {body.Name}, {Format.Distance(o.ApoapsisAltitude)} by {Format.Distance(o.PeriapsisAltitude)}"; }
         return $"Flying over {body.Name}, {Format.Distance(t.AltitudeDatum)} up";
     }

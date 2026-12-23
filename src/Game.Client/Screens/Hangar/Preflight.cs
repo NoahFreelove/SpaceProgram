@@ -26,7 +26,8 @@ internal static class Preflight
         }
         if (request.Funds is { } funds && request.CostOf(stats) > funds)
             notes.Add(new($"This craft costs {PartFacts.Money(request.CostOf(stats))} and there is {PartFacts.Money(funds)} to spend.", true));
-        foreach (var issue in compiled.Issues.Where(i => i.Severity == IssueSeverity.Warning || Serious.Contains(i.Code)).OrderByDescending(i => i.Severity))
+        // The sandbox has not said yet where it flies, and the weight is another one elsewhere. The start screen has a word about that.
+        foreach (var issue in compiled.Issues.Where(i => (i.Severity == IssueSeverity.Warning || Serious.Contains(i.Code)) && (i.Code != "too-heavy" || request.Launch is not null)).OrderByDescending(i => i.Severity))
             notes.Add(new(issue.Message, false, issue.PartId));
         return notes;
     }

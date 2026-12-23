@@ -2,7 +2,7 @@
   "id": "strays",
   "name": "The Strays",
   "world": "sol",
-  "description": "Five pieces of something larger arrive over three months: three for Luna, two for Terra. The last can be called off by raising the flag stray-five-deflected before day 88.",
+  "description": "Five pieces of something larger arrive over three months: three for Luna, two for Terra. The last one is meant for Terra.",
   "events": [
     {
       "id": "stray-1",

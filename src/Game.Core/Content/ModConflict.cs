@@ -28,7 +28,7 @@ public sealed record ModConflict(LoadedPack Earlier, LoadedPack Later, IReadOnly
         // A mod that builds on another one means what it does to it.
         void Add(int earlier, int later, ContestedThing thing)
         {
-            if (earlier == later || packs[later].Manifest.Dependencies?.Contains(packs[earlier].Manifest.Id) == true) return;
+            if (earlier == later || packs[later].Manifest.Dependencies?.Any(d => d.Id == packs[earlier].Manifest.Id) == true) return;
             if (!found.TryGetValue((earlier, later), out var things)) found[(earlier, later)] = things = []; if (!things.Contains(thing)) things.Add(thing);
         }
         foreach (var ((category, id), all) in changes.OrderBy(c => c.Key.Category, StringComparer.Ordinal).ThenBy(c => c.Key.Id, StringComparer.Ordinal))

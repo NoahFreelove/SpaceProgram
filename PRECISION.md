@@ -3764,3 +3764,17 @@ Positions are composed from the root in doubles and pass the one conversion (§1
   Composing relative to the nearest common parent would remove even that, and would change every caller of the conversion. It is not needed below 2^43 m,
   so the loader warns there (`far-from-root`) rather than the engine getting a second path.
 - 1.2e12 m is about 1.2e8 s of flight at 10 km/s: two minutes at 1e6x. True light years (1e16 m, spacing 2 m) stay light on the sky.
+## §88 — Starting a sandbox flight on any world (2026-12-23)
+
+`StartPlan` and `StartSpots` turn a choice into a place, a time and a motion. There is no randomness in them, and the save holds
+the settled start (spot, height, pad), not the wish, so a later change of these rules does not move a flight that exists.
+
+- **Good ground.** At most 4.5 degrees across 3, 5 and 8 m, and 7 degrees across 40 m. Ground that fails is replaced by the flattest
+  spot on the nearest ring that has one. Rings start at 15 m and widen by a quarter, so the answer is near, but not the nearest to the metre.
+- **Pad on another world.** The ground is levelled by one more plateau in the terrain of that flight (13 m, blended over 22 m), at the
+  height it has there anyway. The simulation and the picture read the same terrain. A pad of the system file is left as it is.
+- **Coming down.** The height is the lowest from which a craft that does nothing falls for 60 s without air, or 45 s in air. Without
+  air it starts with eight seconds of falling and as much sideways. In air it starts at no more than 80 % of its steady
+  fall and 3 kPa of dynamic pressure. The estimate steps 0.1 s with explicit Euler; it only chooses a start, the flight is integrated as ever.
+- **Time of day.** The clock starts at the tick at which the sun is high enough, found in 288 steps of a solar day. Time is still
+  epoch plus ticks: nothing is added up. Worlds that do not turn start at zero.

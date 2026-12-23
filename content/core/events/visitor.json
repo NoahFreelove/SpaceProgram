@@ -2,7 +2,7 @@
   "id": "visitor",
   "name": "The Visitor",
   "world": "sol",
-  "description": "A black hole of half Terra's mass falls through the inner system. Two years after it is found it passes between Terra and Luna, and Luna does not survive unless it is somewhere else by then: raising the flag luna-pushed at least eighty days ahead moves it out of the way.",
+  "description": "A black hole of half Terra's mass falls through the inner system. Two years after it is found it passes between Terra and Luna, and Luna does not survive it.",
   "events": [
     {
       "id": "visitor-found",

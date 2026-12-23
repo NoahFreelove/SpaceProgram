@@ -34,6 +34,8 @@ public sealed partial class FlightSession
     public ContentDatabase Content { get; }
     public WorldDefinition World { get; }
     public string? EventSetId { get; private init; }
+    /// <summary>How this flight of the sandbox was asked to begin; null for a career and for flights from before there was a choice.</summary>
+    public FlightStart? Start { get; private init; }
     public StarSystem System { get; }
     public SimClock Clock { get; }
     public SimulationModeController Controller { get; }
@@ -128,9 +130,9 @@ public sealed partial class FlightSession
         return AppliedWarp;
     }
 
-    /// <summary>Metres from the active craft to the surface of the world its flight programme lives on.</summary>
-    private double DistanceHome() => Vessel.Parent == Home ? Telemetry.AltitudeDatum
-        : (Vessel.AbsolutePosition(Clock.CurrentSeconds) - Home.AbsolutePosition(Clock.CurrentSeconds)).Length - Home.Radius;
+    /// <summary>Metres from the active craft to the surface of the world the flight began on.</summary>
+    private double DistanceHome() => Origin is var origin && Vessel.Parent == origin ? Telemetry.AltitudeDatum
+        : (Vessel.AbsolutePosition(Clock.CurrentSeconds) - origin.AbsolutePosition(Clock.CurrentSeconds)).Length - origin.Radius;
 
     /// <summary>Whether the active craft obeys commands right now.</summary>
     private bool Operable => Active.HasControl && Active.Condition != HullCondition.Destroyed;

@@ -124,6 +124,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
         _screen = benchmark is not null ? new Blank() : capture is null ? new MainMenuScreen(_services) : capture.Scene.Create(_services);
         if (_screen is MainMenuScreen menu)
         {
+            if (Resume is not null) menu.GoOn(Resume);
             if (guard is { LeftOut: true }) menu.Overlays.Push(new LeftOutOverlay(_services, listed: content.Idle.Count > 0));
             else if (watch?.Left is { } left) menu.Overlays.Push(new CutShortOverlay(left));
         }
@@ -155,7 +156,23 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     internal IEnumerable<string> Said => _notices.Texts;
     /// <summary>Replaces the current screen before the next frame.</summary>
     internal void Show(IScreen screen) { _next?.Dispose(); _next = screen; }
-    internal void Exit() => loop.RequestExit();
+    internal void Exit() => loop?.RequestExit();
+
+    /// <summary>Set by whoever can start the game anew. Returns why it cannot be done, or null when it only waits for this run to end.</summary>
+    internal Func<Resume?, string?>? Again { private get; set; }
+    /// <summary>What to open first, because somebody was on the way there when the game started again.</summary>
+    internal Resume? Resume { private get; init; }
+    /// <summary>Saves, starts the game anew and ends this run. When that cannot be, says why, and everything stays as it is.</summary>
+    /// <param name="to">A save to go back to then.</param>
+    internal string? StartAgain(Resume? to)
+    {
+        if (Again is null) return "The game cannot start itself again here.";
+        // As when loading: whoever leaves a flight for its own autosave wants that one, and not the flight in its place.
+        bool given = to is { IsCareer: false } && to.Name == SaveStore.AutoSave && _screen is FlightScreen { Companion: null };
+        if (_screen is not null && !given && Try(() => _screen.Keep(false)) is { Problem: { } problem }) return $"{problem.TrimEnd('.')}. So the game was not started again.";
+        if (Again(to) is { } why) return why; _given = given; Exit(); return null;
+    }
+    private bool _given;
     private static RenderQuality QualityOf(GraphicsQuality setting, SceneRenderer renderer) => setting switch
     {
         GraphicsQuality.Low => RenderQuality.Low, GraphicsQuality.Medium => RenderQuality.Medium, GraphicsQuality.High => RenderQuality.High, _ => renderer.SuggestedQuality,
@@ -327,7 +344,7 @@ internal sealed class GameApp(WindowLoop loop, ContentDatabase content, GameSett
     {
         if (_services is null || _screen is null) { _services?.Audio.Dispose(); return; }
         // Closing the window is not a decision to lose anything.
-        if (watch is not null && !_over && Try(() => _screen.Keep(false)) is { Problem: { } problem })
+        if (watch is not null && !_over && !_given && Try(() => _screen.Keep(false)) is { Problem: { } problem })
         {
             // Whoever asked for the end from outside is not there to read it.
             if (watch.StopCode is null) Farewell = StartProblem.NotKept(problem); else Console.Error.WriteLine(problem);

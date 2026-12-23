@@ -12,7 +12,25 @@ internal static class GameFlow
 {
     internal static SaveStore Saves { get; } = new(UserPaths.Saves);
 
-    internal static void Sandbox(GameServices services, LaunchKind launch) => services.App.Show(new FlightScreen(services, FlightScreen.StockFlight(services, launch)));
+    /// <summary>A flight of the sandbox with a ready-made craft: which world, which way, and off.</summary>
+    internal static void Sandbox(GameServices services, Hangar.CraftEntry? craft = null)
+    {
+        var library = Screens.Hangar.CraftLibrary.For(services); craft ??= library.Stock().FirstOrDefault(c => c.Design!.Id == Ready) ?? library.Stock()[0]; var design = craft.Design!;
+        void Again() => Sandbox(services, craft);
+        void Shelf(Start.StartScreen screen) => screen.Overlays.Push(new Hangar.CraftBrowser(library, screen.Pictures, services.Parts, new(), d => SavedMods.Since(d.Mods?.Where(m => m is not null), services.Content, services.Mods), chosen =>
+        {
+            try { screen.Take(services.Parts.Build(chosen.Design!), chosen.Name); craft = chosen; }
+            catch (Exception ex) when (ex is InvalidDataException or ArgumentException) { screen.Complain(ex.Message); }
+        }));
+        services.App.Show(new Start.StartScreen(services, new(services.Parts.Build(design), design.Name, () => QuitToMenu(services), "Back to the title", (session, note) => Fly(services, session, note, null, Again, "Start elsewhere"), Shelf)));
+    }
+    /// <summary>What flies when nobody has said anything: it gets down to most worlds and up again.</summary>
+    private const string Ready = "lunar-ferry";
+    /// <param name="after">Where one goes when the flight is over, and what that is called.</param>
+    internal static void Fly(GameServices services, FlightSession session, string? note, Action? hangar, Action after, string afterLabel)
+    {
+        var screen = new FlightScreen(services, session) { ReturnToHangar = hangar, ReturnToCentre = _ => after(), ReturnLabel = afterLabel }; if (note is not null) screen.Hud.Notify(note, seconds: 9); services.App.Show(screen);
+    }
     /// <summary>Opens the vehicle assembly building; without a request, to build and fly freely.</summary>
     internal static Hangar.HangarScreen Hangar(GameServices services, Hangar.HangarRequest? request = null)
     {
@@ -26,7 +44,7 @@ internal static class GameFlow
     {
         string? problem = TryRead(services, store, entry, out var session, out string? why); var since = ask is null || entry.Problem is not null ? [] : SavedMods.Since(entry.Mods, services.Content, services.Mods);
         if (since.Count == 0) { if (problem is null) open(session!); return problem; }
-        ask!.Push(new ModQuestionOverlay(services, "This flight", since, why ?? "Craft that are flying keep the parts they were built with.", session is null ? null : () => { open(session); return null; })); return null;
+        ask!.Push(new ModQuestionOverlay(services, "This flight", since, why ?? "Craft that are flying keep the parts they were built with.", session is null ? null : () => { open(session); return null; }, new(false, SaveStore.NameOf(entry), entry.Written))); return null;
     }
     internal static string? TryRead(GameServices services, SaveStore store, SaveEntry entry, out FlightSession? session) => TryRead(services, store, entry, out session, out _);
     /// <param name="why">The reason again, for whoever knows already which mods are missing.</param>

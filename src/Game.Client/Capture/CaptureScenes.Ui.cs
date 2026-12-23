@@ -67,7 +67,7 @@ internal static partial class CaptureScenes
                 : []))));
         yield return new("earlier-saves", s => Over(s, (_, _) => { var store = SampleCareers(s); return new EarlierSavesOverlay(store, store.Latest!); }));
         yield return new("credits", s => Over(s, (_, _) => new CreditsOverlay(s.Content)));
-        yield return new("sandbox", s => Over(s, (_, _) => new SandboxOverlay()));
+        yield return new("sandbox", s => Over(s, (_, _) => new Screens.Start.SandboxOverlay()));
         foreach (var page in Enum.GetValues<SettingsOverlay.Page>())
             yield return new("settings" + (page == SettingsOverlay.Page.Sound ? "" : "-" + page.ToString().ToLowerInvariant()), s => Over(s, (_, _) =>
             {

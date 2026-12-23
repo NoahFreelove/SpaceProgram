@@ -1,6 +1,7 @@
 {
   "id": "sandbox-asteroid",
   "name": "Bolide",
+  "description": "A stone ninety metres across comes down on Terra two minutes after the start, a long way east of Cape Meridian.",
   "events": [
     {
       "id": "incoming-asteroid",

@@ -10,7 +10,7 @@ namespace Game.Core.Content;
 /// game is itself a pack ("core"), so mods use exactly the same mechanism.</summary>
 public sealed record PackManifest(
     string Id, string Name, string Version, string Author = "", string Description = "",
-    int Format = 1, string[]? Dependencies = null, string[]? LoadAfter = null);
+    int Format = 1, ModNeed[]? Dependencies = null, string[]? LoadAfter = null);
 
 /// <summary>What a mod is made of, so that somebody can decide about it. Worked out from its files; what its author says does not come into it.</summary>
 /// <remarks>Anything that lets a mod run something gets a label of its own here, and its files their place in <see cref="LoadedPack.Labels"/>.</remarks>
@@ -102,7 +102,7 @@ public sealed class FoundMods
             }
             var pack = new LoadedPack(ReadManifest(files), place) { Files = files }; files.Rest(); string id = pack.Manifest.Id;
             if (IsReserved(id)) throw new InvalidDataException($"The id \"{id}\" is reserved for the base game.");
-            if (!_packs.TryAdd(id, pack)) throw new InvalidDataException($"Another mod already uses the id \"{id}\": {_packs[id].Directory}.");
+            if (!_packs.TryAdd(id, pack)) throw new InvalidDataException($"This has the same id as {_packs[id].Manifest.Name}, which is in {_packs[id].Directory}: \"{id}\". Only that one is used.");
             name = id; foreach (var (path, message) in problems) Say(path, message);
         }
         catch (Exception ex) { Say(archive ? place : manifest, Plainly.Say(ex, place: true)); }
@@ -115,12 +115,15 @@ public sealed class FoundMods
         if (string.IsNullOrEmpty(read.Id)) throw new InvalidDataException("\"id\" is missing."); CheckId(read.Id);
         if (read.Format != 1) throw new InvalidDataException("This mod was made for another version of the game: \"format\" must be 1.");
         static string[] Ids(string[]? ids) => ids?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().Take(ModLimits.Mods).ToArray() ?? [];
+        // Said twice, the stricter one counts.
+        static ModNeed[] Needs(ModNeed[]? needs) => needs?.Where(n => n is not null && !(n.Id is "" && n.From is "" && n.Name is "")).Take(ModLimits.Mods).Select(n => n.Checked()).GroupBy(n => n.Id)
+            .Select(g => g.Aggregate((a, b) => ModVersion.Compare(a.From, b.From) >= 0 ? a : b)).ToArray() ?? [];
         // Shown on screen, so whatever is missing is filled in and nothing is endless.
         return read with
         {
             Name = Printable(read.Name, 100) is { Length: > 0 } name ? name : read.Id,
             Version = Printable(read.Version, 40), Author = Printable(read.Author, 200),
-            Description = Printable(read.Description, 2000), Dependencies = Ids(read.Dependencies), LoadAfter = Ids(read.LoadAfter),
+            Description = Printable(read.Description, 2000), Dependencies = Needs(read.Dependencies), LoadAfter = Ids(read.LoadAfter),
         };
     }
 
