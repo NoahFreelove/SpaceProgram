@@ -117,6 +117,16 @@ public sealed class HostileFileTests : HostileMods
         Assert.Null(content.ResolveAsset("sounds/ui.click.wav"));
     }
 
+    /// <summary>What reads fonts is a C library whose authors ask never to be given a font from a stranger. Whatever a mod brings, the letters are ours.</summary>
+    [Fact]
+    public void TheLettersAreAlwaysTheGamesOwn()
+    {
+        foreach (var font in Game.Client.Ui.Fonts.All) Mod($"assets/fonts/{font.File}.ttf", "not a font at all");
+        var content = Load(); Playable(content);
+        foreach (var font in Game.Client.Ui.Fonts.All)
+            Assert.Equal(File.ReadAllBytes(Path.Combine(content.Packs[0].Directory, "assets", "fonts", font.File + ".ttf")), Game.Client.Ui.Fonts.Read(content, font.File));
+    }
+
     [Fact]
     public void PipesAndDevicesAreNotOpened()
     {
