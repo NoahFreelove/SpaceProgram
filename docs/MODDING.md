@@ -761,11 +761,15 @@ How a body looks. The `id` is the body's name in lower case. Colours are linear 
 | `lowColor`, `midColor`, `highColor`, `cliffColor` | Ground by height and steepness |
 | `poleColor`, `poleLatitude` | Ice beyond this latitude |
 | `ocean` | `shallowColor`, `deepColor`, `levelMeters`, `roughness` |
-| `atmosphere` | `rayleigh` (scattering per metre for R, G, B), `mie`, `mieColor`, `mieAnisotropy`, `absorption`, `heightMeters`, `scaleHeightMeters`, `mieScaleHeightMeters` |
+| `atmosphere` | `rayleigh` (scattering per metre for R, G, B), `mie`, `mieColor`, `mieAnisotropy`, `absorption`, `heightMeters`, `scaleHeightMeters`, `mieScaleHeightMeters`; `evenness` (0 to 1: share of the light in haze that goes to every side, for a dusty sky that is bright all round), `aureole` (a blue glow around the sun), `groundHaze`, `sunsetDepth` |
 | `clouds` | `coverage`, `altitudeMeters`, `color`, `windSpeed` |
 | `rings` | `innerRadius`, `outerRadius` in radii of the body, `color`, `opacity` |
 | `glow`, `cityLights` | Light of its own |
 | `craters`, `fractures`, `relief` | Fine detail added by shading |
+| `plainColor`, `sandColor`, `crackColor`, `volcanoColor`, `strata` | Colour of flooded plains, dunes, fractures and volcanoes; contrast of the layers in cliffs |
+| `ground` | What lies underfoot: up to four patterns, see below |
+| `boulders`, `stones` | How many loose stones there are, 0 to 10 with 1 usual, and what they are like, see below |
+| `gloss` | 0 to 1: sheen of ice, glass or wet sand |
 | `bands`, `storms` | Gas giants |
 
 ```json
@@ -773,7 +777,36 @@ How a body looks. The `id` is the body's name in lower case. Colours are linear 
 { "id": "penny", "lowColor": [0.1, 0.13, 0.05], "midColor": [0.26, 0.24, 0.14], "poleLatitude": 70, "clouds": { "coverage": 0.3, "altitudeMeters": 4000 } }
 ```
 
-Bodies and air here are only for the eye. What a craft feels comes from `systems`.
+`stones` has a `shape` (`blocks`, `cobbles`, `slabs`, `shards` or `clinker`), `largest` (width of the
+largest in metres), `clusters` (0 evenly spread, 1 in swarms with bare ground between), `dust` (0 to
+1, how much of the ground's colour lies on them) and `color`; without one they have the colour of the
+cliffs.
+
+Each entry of `ground` is one relief, drawn by shading, and later entries lie over earlier ones:
+
+| Property | Meaning |
+| --- | --- |
+| `pattern` | `ripples`, `cracks`, `plates` (ice that broke and froze again), `ropes` (wrinkled lava), `slabs`, `pebbles` |
+| `size` | Metres from one ripple, plate or stone to the next |
+| `strength` | How steep it is; 1 suits the pattern |
+| `on` | `everywhere`, `sand`, `plains`, `cracks`, `volcanoes`, `slopes`, `flats`, `open` (neither sand nor cliff), `ice` |
+| `echoes` | How often it returns, four times larger each time, when seen from farther away |
+| `bare` | 0 to 1: share of that ground left without it, in patches some tens of metres wide |
+| `tone` | How much brighter its high parts are |
+| `color`, `cover` | Paint for its grooves, crests, single stones or gaps, and how well that covers |
+| `glow` | How much of the body's `glow` shines out of its seams, near molten rock |
+
+```json
+// planets/crumpet.json
+{ "id": "crumpet", "midColor": [0.4, 0.3, 0.18], "boulders": 0.8, "gloss": 0.2,
+  "stones": { "shape": "cobbles", "largest": 2, "clusters": 0.9, "dust": 0.6 },
+  "ground": [
+    { "pattern": "pebbles", "size": 0.3, "on": "open", "bare": 0.4, "tone": 0.2 },
+    { "pattern": "ripples", "size": 0.8, "on": "sand", "echoes": 3 } ] }
+```
+
+Bodies and air here are only for the eye. What a craft feels comes from `systems`. That includes
+`ground` and `stones`: a craft stands on the terrain itself, and goes through a boulder.
 
 ### `bodies`
 

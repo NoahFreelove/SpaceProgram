@@ -1,26 +1,33 @@
 {
   "id": "rust",
   "lowColor": [0.19, 0.066, 0.032],
-  "midColor": [0.34, 0.125, 0.05],
-  "highColor": [0.43, 0.2, 0.092],
-  "cliffColor": [0.17, 0.07, 0.045],
+  "midColor": [0.325, 0.135, 0.064],
+  "highColor": [0.42, 0.218, 0.115],
+  "cliffColor": [0.19, 0.082, 0.043],
   "poleColor": [0.8, 0.82, 0.84],
   "poleLatitude": 76,
-  "craters": 0.4,
-  "relief": 1.0,
+  "craters": 0.65,
+  "relief": 1.25,
   "atmosphere": {
     "rayleigh": [6e-07, 1.1e-06, 1.9e-06],
-    "mie": 4.0e-05,
+    "mie": 6.0e-05,
     "heightMeters": 40000,
     "scaleHeightMeters": 4500,
     "mieScaleHeightMeters": 2600,
-    "mieAnisotropy": 0.6,
-    "groundHaze": 0.35,
-    "aureole": 0.15,
-    "mieColor": [1, 0.72, 0.44]
+    "mieAnisotropy": 0.72,
+    "evenness": 0.42,
+    "groundHaze": 0.1,
+    "aureole": 0.13,
+    "mieColor": [1, 0.67, 0.37]
   },
   "sandColor": [0.17, 0.073, 0.042],
   "volcanoColor": [0.3, 0.115, 0.06],
   "strata": 1.0,
-  "boulders": 0.7
+  "boulders": 0.7,
+  "stones": { "shape": "blocks", "largest": 7, "clusters": 0.8, "dust": 0.45, "color": [0.13, 0.062, 0.044] },
+  "ground": [
+    { "pattern": "pebbles", "size": 0.24, "strength": 0.8, "on": "open", "bare": 0.25, "tone": 0.2, "echoes": 1, "color": [0.12, 0.062, 0.045], "cover": 0.6 },
+    { "pattern": "ripples", "size": 0.3, "strength": 0.65, "on": "flats", "bare": 0.6, "tone": 0.15, "echoes": 1 },
+    { "pattern": "ripples", "size": 0.7, "strength": 1.1, "on": "sand", "tone": 0.3, "echoes": 3 }
+  ]
 }

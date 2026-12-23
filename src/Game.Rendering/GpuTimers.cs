@@ -23,11 +23,13 @@ internal sealed class GpuTimers(GL gl) : IDisposable
     internal bool Enabled { get; set; }
     /// <summary>Times every draw by itself instead of whole passes.</summary>
     internal bool Pieces { get; set; }
+    /// <summary>Waits for the card before each frame, so that the answers are there even when frames follow each other at full speed.</summary>
+    internal bool Waits { get; set; }
     internal double LastFrame { get; private set; }
 
     internal void NextFrame()
     {
-        End(); _frame = (_frame + 1) % Latency; double sum = 0;
+        End(); if (Waits) gl.Finish(); _frame = (_frame + 1) % Latency; double sum = 0;
         foreach (var pass in _passes)
         {
             int used = pass.Used[_frame]; pass.Used[_frame] = 0; if (used == 0) { pass.Milliseconds *= .8; pass.Longest = 0; continue; }

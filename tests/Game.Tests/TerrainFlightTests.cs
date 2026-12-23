@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Nodes;
 using Engine.Core;
 using Engine.Sim;
 using Game.Core.Flight;
@@ -43,6 +45,19 @@ public class TerrainFlightTests
         }
         Assert.Equal(VesselMode.Landed, flight.Vessel.Mode);
         Assert.True(lowest > -.5, $"A foot went {-lowest:F2} m into the ground.");
+    }
+
+    /// <summary>A save holds the shape of the worlds in it, so a craft that landed before a world was reshaped still stands on its own ground.</summary>
+    [Fact]
+    public void A_craft_landed_on_ground_that_was_reshaped_since_stands_where_it_stood()
+    {
+        var shipped = TestWorld.World.Build()["Forge"]; var save = JsonNode.Parse(At("Forge", 14, 24, LaunchKind.Descent).Save())!; var simulation = JsonNode.Parse((string)save["simulation"]!)!;
+        static IEnumerable<JsonObject> Objects(JsonNode? n) => n switch { JsonObject o => o.SelectMany(p => Objects(p.Value)).Prepend(o), JsonArray a => a.SelectMany(Objects), _ => [] };
+        var steps = Objects(simulation).Single(o => (string?)o["Name"] == "Forge" && o.ContainsKey("Terrain"))["Terrain"]!["Shape"]!["Terraces"]!; steps["RiserFraction"] = .22; steps["Strength"] = .85; save["simulation"] = simulation.ToJsonString();
+        var old = FlightSession.Load(TestWorld.Content, save.ToJsonString()); Land(old, 600); var seat = old.Vessel.LandedBodyFixedPosition;
+        var back = FlightSession.Load(TestWorld.Content, old.Save()); for (int i = 0; i < 100; i++) back.Tick();
+        Assert.Equal(VesselMode.Landed, back.Vessel.Mode); Assert.InRange(Clearance(back), -.01, .01); Assert.True((back.Vessel.LandedBodyFixedPosition - seat).Length < .5);
+        Assert.True(Enumerable.Range(0, 40).Max(i => { var d = Geography.Direction(10 + i * .1, 24); return Math.Abs(back.System["Forge"].SurfaceRadiusAt(d) - shipped.SurfaceRadiusAt(d)); }) > 10, "the shipped ground is no longer the same");
     }
 
     [Theory]

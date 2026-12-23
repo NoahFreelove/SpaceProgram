@@ -8,5 +8,6 @@
   "craters": 0.7,
   "fractures": 0.5,
   "relief": 1.0,
-  "boulders": 0.8
+  "boulders": 1.2,
+  "stones": { "shape": "blocks", "largest": 6, "clusters": 0.85, "dust": 0.5, "color": [0.34, 0.345, 0.35] }
 }

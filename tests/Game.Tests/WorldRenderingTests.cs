@@ -290,6 +290,41 @@ public sealed class WorldRenderingTests
     }
 
     [Fact]
+    public void ShaderAndCodeAgreeOnTheGroundPatterns()
+    {
+        string ground = ShaderProgram.Load("planet.frag"), drawn = ShaderProgram.Load("patterns.comp"); double Number(string source, string name) => double.Parse(Regex.Match(source, $@"\b{name} = ([\d.]+)").Groups[1].Value, CultureInfo.InvariantCulture);
+        Assert.Equal(TerrainTile.PatternNear, Number(ground, "NEAR")); Assert.Equal(TerrainTile.PatternFar, Number(ground, "FAR")); Assert.Equal(Number(drawn, "STEEP"), Number(ground, "STEEP")); Assert.Equal(SceneRenderer.PatternTexels, (int)Number(ground, "TEXELS"));
+        Assert.Equal(PlanetAppearance.MostPatterns, (int)Number(ground, "PATTERNS"));
+        // One layer each for soil and craters, then one for every pattern a mod can name; the last is the default of the switch.
+        Assert.Equal(SceneRenderer.PatternLayers, Enum.GetValues<GroundPattern>().Length + 2); int cases = Regex.Matches(Regex.Match(drawn, @"switch \(layer\) \{(.*)\}").Groups[1].Value, @"case \d+:").Count; Assert.Equal(SceneRenderer.PatternLayers, cases + 1);
+        string share = Regex.Match(ground, @"switch \(place\) \{(.*?)\n    \}", RegexOptions.Singleline).Groups[1].Value; Assert.Equal(Enum.GetValues<GroundPlace>().Length, Regex.Matches(share, @"case \d+:").Count + 1);
+        Assert.Equal((int)GroundPattern.Cracks + 2, (int)Number(ground, "CRUST"));
+        // Turned by whole numbers, a pattern still fits the metres after which positions start over.
+        foreach (Match m in Regex.Matches(Regex.Match(ground, @"SPINS\[4\] = .*").Value, @"mat2\(([-\d., ]+)\)")) Assert.All(m.Groups[1].Value.Split(','), x => { double v = double.Parse(x, CultureInfo.InvariantCulture); Assert.Equal(Math.Round(v), v); });
+        // Every pattern repeats after one side: whatever it is made of must fit into it a whole number of times.
+        Assert.DoesNotMatch(@"(noise|warp|plates|stones)\((p|q)[^,()]*, \d*\.\d", drawn);
+    }
+
+    /// <summary>% of a negative number is undefined in GLSL. On NVIDIA it cut Rime's ground along straight lines, wherever a pattern started over.</summary>
+    [Theory, InlineData("patterns.comp"), InlineData("noise.comp")]
+    public void PatternsThatRepeatNeverTakeTheRestOfANegativeNumber(string shader)
+    {
+        string source = Regex.Replace(ShaderProgram.Load(shader), "//.*", ""); var rests = Regex.Matches(source, @"(\([^()]*\)|\w+) % \w+"); Assert.NotEmpty(rests);
+        Assert.All(rests, m => Assert.Matches(@"^\(\w+ \+ period( \* \d+)?\) % period$", m.Value));
+    }
+
+    [Fact]
+    public void GroundPatternsRunOnFromTileToTile()
+    {
+        Vec3d a = new(412345.678, -301234.5, 310987.25), step = new(37.5, -12.25, 88);
+        foreach (double metres in new[] { TerrainTile.PatternNear, TerrainTile.PatternFar })
+        {
+            Vector3 first = TerrainTile.PatternOrigin(a, metres), second = TerrainTile.PatternOrigin(a + step, metres); Assert.InRange(first.X, 0, metres); Assert.InRange(first.Y, 0, metres);
+            foreach (double miss in new[] { first.X + step.X - second.X, first.Y + step.Y - second.Y, first.Z + step.Z - second.Z }) Assert.Equal(0, (miss - Math.Round(miss / metres) * metres) / metres, 6);
+        }
+    }
+
+    [Fact]
     public void EveryShaderIncludeResolves()
     {
         foreach (string name in typeof(SceneRenderer).Assembly.GetManifestResourceNames().Where(n => Regex.IsMatch(n, @"\.(vert|frag|comp)$")))

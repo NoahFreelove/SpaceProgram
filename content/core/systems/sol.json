@@ -266,7 +266,7 @@
                   { "kind": "range", "direction": [-0.769751131, -0.573576436, 0.2801665], "radiusMeters": 60000, "height": 1 }
                 ],
                 "mountains": { "beltScaleMeters": 260000, "coverage": 0.04, "scaleMeters": 26000, "heightMeters": 7600, "smallestMeters": 16 },
-                "terraces": { "stepMeters": 240, "riserFraction": 0.22, "strength": 0.85 },
+                "terraces": { "stepMeters": 240, "riserFraction": 0.5, "strength": 0.25 },
                 "flood": { "levelMeters": -620, "shoreMeters": 90, "buriesCratersAbove": 100000.0 },
                 "hills": { "scaleMeters": 7000, "heightMeters": 85, "smallestMeters": 1.5, "plains": 0.3, "gain": 0.5, "erosion": 8 }
               }

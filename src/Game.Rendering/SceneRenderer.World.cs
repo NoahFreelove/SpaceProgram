@@ -24,7 +24,7 @@ public sealed partial class SceneRenderer
     private readonly List<BodyFrame> _order = [];
     private ShaderProgram? _planetPlain;
     private ShaderProgram _planet = null!, _planetLow = null!, _giant = null!, _air = null!, _sky = null!, _star = null!, _sun = null!, _cloud = null!, _cloudFilter = null!, _cloudBlend = null!, _ring = null!, _point = null!, _weather = null!;
-    private GpuTexture _groundNoise = null!, _craterNoise = null!, _cloudNoise = null!, _galaxy = null!, _blackTable = null!, _blackCube = null!;
+    private GpuTexture _groundNoise = null!, _craterNoise = null!, _cloudNoise = null!, _patterns = null!, _galaxy = null!, _blackTable = null!, _blackCube = null!;
     private uint _starVao, _starBuffer;
     private int _starCount;
 
@@ -33,7 +33,7 @@ public sealed partial class SceneRenderer
         _planet = ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND"); _planetLow = ShaderProgram.Graphics(_gl, "planet.vert", "planet.frag", "GROUND", "LOW"); _giant = ShaderProgram.Graphics(_gl, "planet.vert", "giant.frag"); _air = ShaderProgram.Fullscreen(_gl, "atmosphere.frag"); _sky = ShaderProgram.Fullscreen(_gl, "sky.frag");
         _star = ShaderProgram.Graphics(_gl, "star.vert", "star.frag"); _sun = ShaderProgram.Graphics(_gl, "sun.vert", "sun.frag"); _cloud = ShaderProgram.Fullscreen(_gl, "clouds.frag"); _cloudFilter = ShaderProgram.Fullscreen(_gl, "cloudfilter.frag"); _cloudBlend = ShaderProgram.Fullscreen(_gl, "cloudblend.frag");
         _ring = ShaderProgram.Graphics(_gl, "ring.vert", "ring.frag"); _point = ShaderProgram.Graphics(_gl, "point.vert", "point.frag"); _weather = ShaderProgram.Compute(_gl, "weather.comp");
-        _groundNoise = NoiseVolume(0, SizedInternalFormat.Rgba16f); _craterNoise = NoiseVolume(1, SizedInternalFormat.Rgba16f); _cloudNoise = NoiseVolume(2, SizedInternalFormat.Rgba8);
+        _groundNoise = NoiseVolume(0, SizedInternalFormat.Rgba16f); _craterNoise = NoiseVolume(1, SizedInternalFormat.Rgba16f); _cloudNoise = NoiseVolume(2, SizedInternalFormat.Rgba8); _patterns = GroundPatterns();
         const int galaxy = 1024; _galaxy = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.R11fG11fB10f, galaxy, galaxy, levels: 6);
         using (var program = ShaderProgram.Compute(_gl, "galaxy.comp")) { _galaxy.BindImage(0); Dispatch(program, 16, galaxy, galaxy, 6, GalaxyWork); }
         _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); _galaxy.GenerateMipmaps();
@@ -49,6 +49,17 @@ public sealed partial class SceneRenderer
         const int size = 128; var volume = new GpuTexture(_gl, TextureTarget.Texture3D, format, size, size, size, 8, repeat: true);
         using var program = ShaderProgram.Compute(_gl, "noise.comp", $"MODE {mode}"); volume.BindImage(0); Dispatch(program, 8, size, size, size, NoiseWork, 8);
         _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); volume.GenerateMipmaps(); return volume;
+    }
+
+    /// <summary>Side of a repeating ground pattern in texels, and how many there are: soil, craters, then every <see cref="GroundPattern"/>.</summary>
+    internal const int PatternTexels = 512;
+    internal static readonly int PatternLayers = 2 + Enum.GetValues<GroundPattern>().Length;
+    private GpuTexture GroundPatterns()
+    {
+        var patterns = new GpuTexture(_gl, TextureTarget.Texture2DArray, SizedInternalFormat.Rgba8, PatternTexels, PatternTexels, PatternLayers, 10, repeat: true);
+        using var program = ShaderProgram.Compute(_gl, "patterns.comp"); patterns.BindImage(0); Dispatch(program, 8, PatternTexels, PatternTexels, PatternLayers, PatternWork);
+        _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); patterns.GenerateMipmaps();
+        return patterns;
     }
 
     private PlanetResources ResourcesFor(in PlanetInstance planet)
@@ -101,7 +112,10 @@ public sealed partial class SceneRenderer
         Landform("uPlain", look.PlainColor); Landform("uSand", look.SandColor); Landform("uCrack", look.CrackColor); Landform("uVolcano", look.VolcanoColor);
         var climate = look.Climate ?? Lifeless; p.Set("uForest", Color(climate.Forest)); p.Set("uGrass", Color(climate.Grass)); p.Set("uSteppe", Color(climate.Steppe)); p.Set("uDesert", Color(climate.Desert)); p.Set("uBeach", Color(climate.Beach)); p.Set("uTundra", Color(climate.Tundra));
         p.Set("uCover", new Vector4(look.Climate is null || painted ? 0 : 1, look.Strata, (float)_treeReach, 0));
-        p.Set("uWaveClock", (float)(_view.TimeSeconds * .055 % 1024));
+        Span<Vector4> pattern = stackalloc Vector4[PlanetAppearance.MostPatterns], paint = stackalloc Vector4[PlanetAppearance.MostPatterns], extra = stackalloc Vector4[PlanetAppearance.MostPatterns]; int patchy = 0, patterns = painted ? 0 : Math.Min(look.Ground.Length, PlanetAppearance.MostPatterns);
+        for (int i = 0; i < patterns; i++) { var g = look.Ground[i]; pattern[i] = new(2 + (int)g.Pattern, g.Size * g.Across, g.Strength, (int)g.On); paint[i] = new(g.Color is null ? Vector3.Zero : Color(g.Color), g.Color is null ? 0 : g.Cover); extra[i] = new(g.Tone, g.Echoes, g.Glow, g.Bare); if (g.Bare > 0) patchy = 1; }
+        p.Set("uPatternCount", patterns); p.Set("uPatchy", patchy); if (patterns > 0) { p.Set("uPattern", pattern); p.Set("uPatternPaint", paint); p.Set("uPatternExtra", extra); }
+        p.Set("uGloss", look.Gloss); p.Set("uWaveClock", (float)(_view.TimeSeconds * .055 % 1024));
     }
 
     private void RenderBackground()
@@ -190,7 +204,7 @@ public sealed partial class SceneRenderer
     {
         foreach (var r in _resources.Values) r.Dispose();
         _planetPlain?.Dispose(); foreach (var p in new[] { _planet, _planetLow, _giant, _air, _sky, _star, _sun, _cloud, _cloudFilter, _cloudBlend, _ring, _point, _weather }) p.Dispose();
-        foreach (var t in new[] { _groundNoise, _craterNoise, _cloudNoise, _galaxy, _blackTable, _blackCube }) t.Dispose();
+        foreach (var t in new[] { _groundNoise, _craterNoise, _cloudNoise, _patterns, _galaxy, _blackTable, _blackCube }) t.Dispose();
         _gl.DeleteBuffer(_starBuffer); _gl.DeleteVertexArray(_starVao);
     }
 }

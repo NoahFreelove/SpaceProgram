@@ -6,5 +6,6 @@
   "cliffColor": [0.088, 0.072, 0.06],
   "craters": 1.0,
   "relief": 1.1,
-  "boulders": 1
+  "boulders": 1.4,
+  "stones": { "shape": "blocks", "largest": 7, "clusters": 0.9, "dust": 0.55 }
 }

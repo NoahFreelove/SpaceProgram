@@ -32,6 +32,15 @@ internal static class GameRules
         Range("poleLatitude", p.PoleLatitude, 0, 90); Range("cityLights", p.CityLights, 0, 100); Range("craters", p.Craters, 0, 10);
         Range("fractures", p.Fractures, 0, 10); Range("relief", p.Relief, 0, 20);
         Range("bands", p.Bands, 0, 20); Range("storms", p.Storms, 0, 20); Range("strata", p.Strata, 0, 10); Range("boulders", p.Boulders, 0, 10);
+        Range("gloss", p.Gloss, 0, 1); Require(p.Stones is not null && p.Ground is not null, "\"stones\" and \"ground\" may be left out, but not null.");
+        Require(Enum.IsDefined(p.Stones!.Shape), "\"stones.shape\" is not known."); Range("stones.largest", p.Stones.Largest, 1, 30); Range("stones.clusters", p.Stones.Clusters, 0, 1); Range("stones.dust", p.Stones.Dust, 0, 1); Color("stones.color", p.Stones.Color, 1);
+        Count("ground", p.Ground!.Length, PlanetAppearance.MostPatterns);
+        foreach (var g in p.Ground)
+        {
+            Require(g is not null && Enum.IsDefined(g.Pattern) && Enum.IsDefined(g.On), "\"ground.pattern\" or \"ground.on\" is not known.");
+            Range("ground.size", g!.Size, .05, 200); Range("ground.strength", g.Strength, 0, 3); Range("ground.echoes", g.Echoes, 0, 8); Range("ground.tone", g.Tone, 0, 1);
+            Color("ground.color", g.Color, 1); Range("ground.cover", g.Cover, 0, 1); Range("ground.bare", g.Bare, 0, 1); Range("ground.glow", g.Glow, 0, 10);
+        }
         if (p.Ocean is { } o)
         {
             Color("ocean.shallowColor", o.ShallowColor); Color("ocean.deepColor", o.DeepColor); Range("ocean.levelMeters", o.LevelMeters, -1e6, 1e6);
@@ -44,7 +53,7 @@ internal static class GameRules
             Range("atmosphere.heightMeters", a.HeightMeters, 100, 1e8); Range("atmosphere.scaleHeightMeters", a.ScaleHeightMeters, 10, 1e8);
             Range("atmosphere.mieScaleHeightMeters", a.MieScaleHeightMeters, 10, 1e8);
             Range("atmosphere.mieAnisotropy", a.MieAnisotropy, -.99, .99); Range("atmosphere.groundHaze", a.GroundHaze, 0, 1);
-            Range("atmosphere.sunsetDepth", a.SunsetDepth, 0, 100); Range("atmosphere.aureole", a.Aureole, 0, 1);
+            Range("atmosphere.sunsetDepth", a.SunsetDepth, 0, 100); Range("atmosphere.aureole", a.Aureole, 0, 1); Range("atmosphere.evenness", a.Evenness, 0, 1);
         }
         if (p.Clouds is { } c)
         {
