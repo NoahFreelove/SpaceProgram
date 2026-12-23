@@ -244,6 +244,22 @@ public sealed class WorldRenderingTests
         Assert.Equal(64, seen.Count);
     }
 
+    /// <summary>The start screen paints a globe and a small picture of another world in every frame. The second list once replaced the first, and the
+    /// small pictures were kept with black holes in them.</summary>
+    [Fact]
+    public void TwoPicturesInTurnBothGetTheirGround()
+    {
+        Vec3d eye = new Vec3d(.3, .8, .5).Normalized() * 2000000; Vector4 inside = new(0, 0, 0, 1); PlanetSurface globe = new(Shape), small = new(Shape); var wishes = new TileWishes(); int slot = 0; var orders = new List<TileOrder>();
+        int Paint(PlanetSurface surface, int frame, out List<TileOrder> published) { orders.Clear(); surface.Update(eye, [inside, inside, inside, inside], 600, 24, 1, frame, orders); published = wishes.With(orders, s => ReferenceEquals(s, surface)); return orders.Count; }
+        for (int frame = 1; frame < 400; frame++)
+        {
+            // The workers only see what was published last, and get four tiles done in a frame.
+            int missing = Paint(small, 2 * frame, out _) + Paint(globe, 2 * frame + 1, out var published); if (missing == 0 && small.Ready && globe.Ready) return; Assert.Equal(published.Count, published.Distinct().Count());
+            foreach (var order in published.OrderByDescending(o => o.Priority).Take(4).ToArray()) { wishes.Done(order); order.Surface.Accept(Built(order.Shape, order.Id, 33), () => slot++, _ => { }); }
+        }
+        Assert.Fail("One of the two still lacks ground.");
+    }
+
     // A far crater rim once floated in the sky because the plain below it was culled: the basin in between
     // lay under the datum sphere that was assumed to hide it.
     [Fact]

@@ -229,4 +229,13 @@ public sealed class StartScreenTests(ITestOutputHelper output)
         using var probe = new ScreenProbe(settings: new() { LastStart = new(StartPlan.Home(TestWorld.Content).Id, "Luna", StartWay.Pad) }, capture: true); var design = PartCatalog.StockCrafts(TestWorld.Content).First(c => c.Id == "lunar-ferry"); int launched = 0;
         using var hangar = new HangarScreen(probe.Services, new() { Launch = (_, _) => launched++ }, new(design)); probe.Frame(hangar); Assert.False(Kit.Seen!.ContainsKey("again")); Assert.Equal("Terra", hangar.Panel.Ground.Name); hangar.RollOut(); Assert.Equal(1, launched); Assert.Null(probe.Next());
     }
+
+    [Fact]
+    public void AWorldWhosePictureIsNotFinishedLetsTheOthersGoFirstAndHasAnotherTurn()
+    {
+        var turns = new PaintingTurns<int>(); int[] open = [1, 2, 3];
+        for (int i = 0; i < PaintingTurns<int>.Patience; i++) { Assert.Equal(1, turns.Next(open, _ => true)); turns.NotYet(1); }
+        Assert.Equal(2, turns.Next(open, _ => true)); Assert.Equal(3, turns.Next(open, n => n != 2)); Assert.Equal(1, turns.Next([1], _ => true)); Assert.Null(turns.Next(open, _ => false)); Assert.False(turns.GivenUp(1));
+        for (int i = 0; i < PaintingTurns<int>.Patience * PaintingTurns<int>.Rounds; i++) turns.NotYet(1); Assert.True(turns.GivenUp(1));
+    }
 }
