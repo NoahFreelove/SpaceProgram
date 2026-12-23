@@ -53,6 +53,6 @@ public sealed partial class FlightSession
         }
         if (!any) Refuse("No folding solar panels aboard"); return any && done;
     }
-    /// <summary>Tells the events in this world that something has happened. False when there are none to hear it.</summary>
-    internal bool Tell(string flag) { if (Bodies.Events is null) return false; RaiseStoryFlag(flag); return true; }
+    /// <summary>Tells the events in this world that something has happened. False when none of them waits for it.</summary>
+    internal bool Tell(string flag) { if (Bodies.Events?.Scenario.Flags.Contains(flag) != true) return false; RaiseStoryFlag(flag); return true; }
 }

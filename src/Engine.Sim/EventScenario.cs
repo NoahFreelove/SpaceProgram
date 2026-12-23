@@ -15,6 +15,8 @@ public sealed partial class EventScenario
     internal Definition[] Definitions { get; }
     /// <summary>Stable identities in document order.</summary>
     public IReadOnlyList<string> EventIds { get; }
+    /// <summary>Everything that some event here waits for, or is called off by.</summary>
+    public IReadOnlySet<string> Flags { get; }
     /// <summary>Canonical definition embedded in saves.</summary>
     public string DefinitionJson { get; }
     private EventScenario(JsonElement root)
@@ -24,6 +26,7 @@ public sealed partial class EventScenario
             e.TryGetProperty("trigger", out var trigger) ? [trigger.Clone()] : e.GetProperty("triggers").EnumerateArray().Select(t => t.Clone()).ToArray(),
             e.GetProperty("effects").EnumerateArray().Select(t => t.Clone()).ToArray(), Text(e, "unlessFlag"), Text(e, "expiresWith"))).ToArray();
         EventIds = Array.AsReadOnly(Definitions.Select(e => e.Id).ToArray());
+        Flags = Definitions.SelectMany(d => d.Triggers.Select(t => Text(t, "flag")).Append(d.UnlessFlag)).Where(f => f.Length > 0).ToHashSet(StringComparer.Ordinal);
     }
     /// <summary>Validates all independent issues without mutating the world.</summary>
     public static SystemValidationReport Validate(string json, StarSystem system) => Parse(json, system).Report;

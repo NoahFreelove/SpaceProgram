@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text.Json.Serialization;
 using Engine.Core;
 using Game.Core.Campaigns;
+using Game.Core.Content;
 using Game.Core.Flight;
 using Game.Scripting;
 
@@ -25,7 +26,8 @@ public sealed record ScriptNews(ScriptNewsKind Kind, RunningScript Script);
 internal sealed record ScriptSave(string Id, string? Pack, string Name, string? Craft, ScriptState State, byte[]? Machine, long[]? Turns, string[] Lines, string? Problem, string? Details,
     bool IsOffControls, Grip? Had, long SpeaksUntil, SortedDictionary<string, string>? Texts, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Given = 0);
 /// <param name="Pilot">Which of them has the controls.</param>
-internal sealed record ComputerSave(ScriptSave[] Scripts, int? Pilot, Grip? Grip, string Active, ScriptEvent[]? Events, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PilotsWord? Word = null);
+internal sealed record ComputerSave(ScriptSave[] Scripts, int? Pilot, Grip? Grip, string Active, ScriptEvent[]? Events, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PilotsWord? Word = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long Talk = 0);
 /// <summary>What the player has said to scripts by what they did. Each such act has the next number, so that the last word counts.</summary>
 /// <param name="Hand">A hand took the controls.</param>
 /// <param name="Warp">Somebody stopped a warp that a script wanted.</param>
@@ -182,11 +184,13 @@ public sealed partial class FlightComputer
     internal void Hear(string name, string subject, string text, double amount) { if (_scripts.Exists(s => Listens(s) && s.Hears(name))) _events.Add(new(name, Session.MissionSeconds, subject, text, amount, Session.Vessel.Parent.Name)); }
     private bool Listens(RunningScript s) => s.Machine is not null && (s.Craft is null || s.Craft == Session.Active.VesselName);
 
-    /// <returns>Seconds until this has been said, or null if the script talks too much.</returns>
+    /// <summary>Steps of the game that it takes to say everything that scripts have said. People speak in their own time, however fast that of the flight runs.</summary>
+    private long _talk;
+    /// <returns>Seconds of the flight until this has been said at 1x, or null if there is far too much to say already.</returns>
     internal double? Say(RunningScript script, string who, string text)
     {
-        if (who.Length == 0 || text.Length == 0) return 0; long begins = Math.Max(Now, script.SpeaksUntil); if ((begins - Now) * FlightSession.TickSeconds > MostToSay) return null;
-        script.SpeaksUntil = begins + (long)Math.Ceiling(Campaign.ReadingSeconds(text) / FlightSession.TickSeconds); if (Career is { } career) career.Say(who, text); else Spoke?.Invoke(who, text);
+        if (who.Length == 0 || text.Length == 0) return 0; if (_talk * FlightSession.TickSeconds > MostToSay) return null; long takes = (long)Math.Ceiling(Campaign.ReadingSeconds(text) / FlightSession.TickSeconds);
+        _talk += takes; script.SpeaksUntil = Math.Max(Now, script.SpeaksUntil) + takes; if (Career is { } career) career.Say(who, text); else Spoke?.Invoke(who, text);
         return (script.SpeaksUntil - Now) * FlightSession.TickSeconds;
     }
 
@@ -212,7 +216,7 @@ public sealed partial class FlightComputer
     internal void Begin()
     {
         if (!_isLookedFor) { _isLookedFor = true; foreach (var p in ScriptLibrary.Always(Session.Content)) if (!_scripts.Exists(s => s.Program.Pack == p.Pack && s.Program.Id == p.Id)) Start(p, null); }
-        if (_scripts.Count == 0) return; string active = Session.Active.VesselName;
+        if (_talk > 0) _talk--; if (_scripts.Count == 0) return; string active = Session.Active.VesselName;
         if (_active != active) { Rest(active); _active = active; }
         if (Session.Active.Condition == HullCondition.Destroyed) foreach (var s in _scripts) if (s.Craft == active && s.Machine is not null) { Stop(s); s.Problem = "The craft was lost"; }
         if (_left is not null && (_left.Machine is null || Now - _word.LeftAt > LetGoCounts)) _left = null;
@@ -247,10 +251,13 @@ public sealed partial class FlightComputer
     }
 
     private void Fail(RunningScript script, ScriptProblem problem)
-    { Fail(script, problem.File is null ? problem.Message : problem.Line > 0 ? $"{problem.File}, line {problem.Line}: {problem.Message}" : $"{problem.File}: {problem.Message}"); script.Details = problem.ToString(); }
+    { Fail(script, problem.File is null ? problem.Message : problem.Line > 0 ? $"{problem.File}, line {problem.Line}: {problem.Message}" : $"{problem.File}: {problem.Message}"); script.Details = SomeLines(problem.ToString()); }
+    /// <summary>A script chooses the words of its own errors, and they are shown at the top of the screen.</summary>
+    private static string? OneLine(string? text) => text is null ? null : FoundMods.Printable(text, RunningScript.LineLength);
+    private static string? SomeLines(string? text) => text is null ? null : string.Join('\n', text.Split('\n').Take(RunningScript.MostLines).Select(l => FoundMods.Printable(l.TrimEnd(), RunningScript.LineLength)));
     /// <summary>The flight goes on without it.</summary>
     private void Fail(RunningScript script, string problem)
     {
-        if (Pilot == script) Release(); script.End(ScriptState.Failed); script.Problem = script.Details = problem; Told?.Invoke(new(ScriptNewsKind.Failed, script));
+        if (Pilot == script) Release(); script.End(ScriptState.Failed); script.Problem = OneLine(problem); script.Details = SomeLines(problem); Told?.Invoke(new(ScriptNewsKind.Failed, script));
     }
 }

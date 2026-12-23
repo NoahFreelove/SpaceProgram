@@ -154,6 +154,9 @@ public static class ScriptLibrary
 
     // ---- what a script has to be to be let in
 
+    /// <summary>The first word of notes that the universe writes itself: <c>lost.Luna</c>.</summary>
+    private static readonly string[] GamesOwn = ["lost", "found", "seen"];
+
     internal static void Check(ScriptDefinition script)
     {
         ContentRules.Require(FoundMods.Printable(script.Name, 60).Length > 0, "A script needs a name."); ContentRules.Require(script.Name.Length <= 60, "\"name\" is longer than 60 characters.");
@@ -164,6 +167,7 @@ public static class ScriptLibrary
         var program = Program(content, content.Find(Folder, script.Id)!, script);
         string text = program.Read(program.File) ?? throw new InvalidDataException($"There is no {Place(script.Source)} in this mod.");
         try { new ScriptMachine(GameInterface.Host, FlightComputer.Limits).Load(program.File, text); } catch (ScriptException ex) { throw new InvalidDataException(ex.Message); }
+        ContentRules.Require(!program.May.Contains(ScriptRight.Career) || !GamesOwn.Contains(program.Pack!.Split('.')[0]), $"The game's own notes begin with \"{program.Pack!.Split('.')[0]}\". A mod that writes some needs another id.");
         ContentRules.Require(script.Starts != ScriptStart.EachFlight || IsMeantForEachFlight(content, program), "Only the mod that a script comes from can have it run in every flight.");
         if (script.Starts == ScriptStart.EachFlight && Always(content).FirstOrDefault(p => p.Pack == program.Pack && p.Id != script.Id) is { } other)
             throw new InvalidDataException($"\"{other.Id}\" already runs in every flight, and a mod has one such script at most. It can bring in other files with require.");

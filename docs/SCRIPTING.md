@@ -235,7 +235,7 @@ such as `target.distance` without a target or `orbit.apoapsis` on the ground.
 | `say(who, text)` | Somebody speaks on the radio: one of the people in `characters`, or any other name. Gives the seconds it takes, or false if there is far too much to say already. | Speak |
 | `career.note(name, value)` | Writes something down in the career: true, false, a number or a text. The flag is called `your-mod.name`, and missions, conversations and texts can wait for it. Gives false outside of a career. | Career |
 | `career.flag(name)` | Reads any flag of the career as a text, those of the game included. Nil if it is not there. |  |
-| `world.tell(flag)` | Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if none are installed in this world. | Events |
+| `world.tell(flag)` | Tells the events in `events` that something has happened: those with this `onFlag` begin. Gives false if nothing in this world waits for it. | Events |
 
 Directions for `ship.hold`: `attitude`, `prograde`, `retrograde`, `surface_prograde`, `surface_retrograde`, `normal`, `antinormal`, `up`, `down`, `burn`, `target`, `away_from_target`. *Up* is away from the world, *surface* counts the speed over the ground, and *burn* is the next planned one.
 
@@ -383,7 +383,7 @@ Everything is counted. The count depends on the script alone, never on the speed
 | One search with a pattern | 1,000,000 steps | An error like any other |
 | Source text | 256 K characters in all files, 128 KB in one | The script does not load |
 | Programs on one craft | 8 at a time | The ninth does not start |
-| Talk | 60 seconds ahead | `say` gives false |
+| Talk | 60 seconds ahead for all scripts together. They count as you hear them, however fast time runs | `say` gives false |
 | Brackets, blocks and sums inside each other | 180 deep | The script does not load |
 | Local variables and values in between | 250 in one function | The script does not load |
 

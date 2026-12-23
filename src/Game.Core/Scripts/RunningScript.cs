@@ -125,8 +125,9 @@ public sealed class RunningScript
     {
         var machine = Machine!; ScriptValue Told()
         {
-            var t = machine.EmptyTable(); machine.Set(t, "name", machine.Text(e.Name)); machine.Set(t, "time", e.Time); machine.Set(t, "subject", machine.Text(e.Subject)); machine.Set(t, "text", machine.Text(e.Text));
-            machine.Set(t, "amount", e.Amount); if (e.Body is not null) machine.Set(t, "body", machine.Text(e.Body)); return t;
+            ScriptValue Text(string text, int most = 200) => machine.Text(GameInterface.Cut(text, most));
+            var t = machine.EmptyTable(); machine.Set(t, "name", Text(e.Name)); machine.Set(t, "time", e.Time); machine.Set(t, "subject", Text(e.Subject)); machine.Set(t, "text", Text(e.Text, 1000));
+            machine.Set(t, "amount", e.Amount); if (e.Body is not null) machine.Set(t, "body", Text(e.Body)); return t;
         }
         foreach (var job in Jobs) if (WaitsFor(job.Task, e.Name)) job.Task.Answer(Told());
         var list = Listeners(e.Name); int count = machine.Length(list);

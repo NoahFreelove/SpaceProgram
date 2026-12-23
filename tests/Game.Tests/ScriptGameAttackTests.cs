@@ -114,4 +114,96 @@ public sealed class ScriptGameAttackTests : IDisposable
         for (int i = 0; i < 2000 && s.Appointment is not null; i++) s.Tick(); Fly(s, 100); Assert.InRange(s.Clock.CurrentSeconds, at, at + 3);
         s.WarpTo(at + 7200); for (int i = 0; i < 2000 && s.WarpTarget is not null; i++) s.Tick(); Assert.Equal(at + 7200, s.Clock.CurrentSeconds, 1);
     }
+
+    // ---- the career and the world
+
+    private static (Campaign Career, FlightSession Flight) Launch(ContentDatabase content)
+    { var c = Campaign.New(content, 3); c.State.Funds = 1e6; foreach (string id in c.Content.Tech.Keys) c.State.Tech.Add(id); return (c, c.BeginFlight(new(Stock("firefly"), "Hop"))); }
+    private static void Fly(Campaign c, FlightSession s, int steps, long warp = 1) { for (int i = 0; i < steps; i++) { s.RequestedWarp = warp; s.Tick(); c.Observe(s); } }
+
+    /// <summary>The game writes down which worlds are gone as lost.Luna. A mod that was called "lost" could do that too, and no mission to the moon was ever offered again.</summary>
+    [Theory, InlineData("lost"), InlineData("found"), InlineData("seen")]
+    public void AModIsNotCalledLikeTheNotesOfTheGame(string id)
+    {
+        Mod(id, "career.note('Luna', true)"); var content = Load(); var (c, s) = Launch(content); Fly(c, s, 5); Assert.DoesNotContain($"{id}.Luna", c.State.Flags.Keys); Assert.Contains(content.Issues, i => i.PackId == id && i.Message.Contains($"\"{id}\"", StringComparison.Ordinal));
+    }
+
+    /// <summary>With a dot in the name of a note, the mod "john" could write the notes of the mod "john.moons".</summary>
+    [Fact]
+    public void NotesStayUnderTheNameOfTheirMod()
+    {
+        Mod("john", "print(pcall(career.note, 'moons.secret', 1))"); var (c, s) = Launch(Load()); Fly(c, s, 5); Assert.StartsWith("false", Of(s, "john").Lines[0]); Assert.DoesNotContain(c.State.Flags.Keys, k => k.StartsWith("john", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ANoteIsAnOrdinaryNumberOrOneLine()
+    {
+        Mod("odd", "for i, v in ipairs({0/0, 1/0, -1/0, 'one\\ntwo', '\\u{202E}', '\\27[1m', 1.5, -7, 'Größe'}) do print((pcall(career.note, 'n' .. i, v))) end"); var (c, s) = Launch(Load()); Fly(c, s, 5);
+        Assert.Equal(["false", "false", "false", "false", "false", "false", "true", "true", "true"], Of(s, "odd").Lines); Assert.Equal(["1.5", "-7", "Größe"], c.State.Flags.Where(f => f.Key.StartsWith("odd.", StringComparison.Ordinal)).Select(f => f.Value));
+    }
+
+    /// <summary>What is said was measured in seconds of the flight. At full warp four seconds were enough for ninety-six thousand lines.</summary>
+    [Theory, InlineData(1), InlineData(1000), InlineData(1_000_000)]
+    public void NobodyTalksForLongerThanAMinuteAhead(long warp)
+    {
+        string talk = "while true do while say('okafor', 'x') do end wait(0.1) end"; Mod("aaa", talk); Mod("bbb", talk); var content = Load(); var (c, s) = Launch(content); int lines = 0; const int steps = 500;
+        for (int i = 0; i < steps; i++) { if (i == 200) { string save = c.Save(s); c = Campaign.Load(content, save, out var again); s = again!; Assert.Equal(save, c.Save(s)); } Fly(c, s, 1, warp); lines += c.TakeLines().Count(l => l.Text == "x"); }
+        Assert.InRange(lines, 40, (int)((62 + steps * .02) / Campaign.ReadingSeconds("x")) + 1);
+    }
+
+    /// <summary>Every word that a script told the worlds was kept in the save, whether anybody waited for it or not.</summary>
+    [Fact]
+    public void OnlyWhatSomebodyWaitsForIsTold()
+    {
+        Mod("stone", "local n = 0 for i = 1, 500 do if world.tell('n' .. i) then n = n + 1 end end print(n, world.tell(' '), world.tell('stone.now'))");
+        Write("stone", "events/stone.json", """{ "id": "stone", "name": "Stone", "events": [ { "id": "stone-falls", "trigger": { "type": "onFlag", "flag": "stone.now" }, "effects": [ { "type": "spawnImpactor", "name": "Stone", "target": "Terra", "massKg": 4e6, "radiusMeters": 7, "approachSpeed": 3000, "impactLatitude": 20, "impactLongitude": 10 } ] } ] }""");
+        var s = Orbit(Load()); s.AddEvents("stone"); Fly(s, 100); Assert.Equal(["0\tfalse\ttrue"], Of(s, "stone").Lines); Assert.Equal(["stone.now"], s.Bodies.Events!.Flags);
+    }
+
+    // ---- saves that somebody has made up
+
+    private const string Busy = "on('stageSeparated', function(e) print(e.subject) end) ship.throttle(0.5) ship.steer(0.1, 0.1, 0.1) say('okafor', 'hello') while true do wait(0.1) end";
+
+    /// <summary>These loaded, and brought the flight down at the first tick or put their numbers on the levers.</summary>
+    [Theory]
+    [InlineData("scripts/0", "{}"), InlineData("scripts/0/id", "null"), InlineData("scripts/0/name", "null"), InlineData("scripts/0/turns", "[9223372036854775807]"), InlineData("scripts/0/speaksUntil", "9223372036854775807"), InlineData("scripts/0/lines", "[null]")]
+    [InlineData("events", "[{}]"), InlineData("events", """[{"name":"stageSeparated","time":1,"amount":1}]"""), InlineData("events", """[{"name":null}, null, {"name":"nothing","subject":"a","text":"b"}]""")]
+    [InlineData("grip/throttle", "7"), InlineData("grip/pitch", "1e300"), InlineData("grip/coursePitch", "-1e300"), InlineData("grip/courseHeading", "1e300"), InlineData("grip", "{}"), InlineData("word", "{\"acts\":9223372036854775807,\"left\":77,\"leftAt\":-9223372036854775808}"), InlineData("talk", "9223372036854775807"), InlineData("talk", "-5")]
+    public void AMadeUpSaveDoesNoHarm(string place, string value)
+    {
+        foreach (bool aside in new[] { false, true })
+        {
+            var s = Orbit(TestWorld.Content); s.Computer.Start(ScriptProgram.Own("own.lua", _ => Busy)); Fly(s, 3); if (aside) { s.Controls.Throttle = 0; s.Tick(); Assert.True(Of(s, "own.lua").IsOffControls); }
+            var root = System.Text.Json.Nodes.JsonNode.Parse(s.Save())!; var at = root["computer"]!; string[] steps = place.Split('/'); if (aside && steps[0] == "grip") { at = at["scripts"]![0]!; steps[0] = "had"; }
+            foreach (string step in steps[..^1]) at = int.TryParse(step, out int n) ? at[n]! : at[step]!; var made = System.Text.Json.Nodes.JsonNode.Parse(value); if (int.TryParse(steps[^1], out int index)) at[index] = made; else at[steps[^1]] = made;
+            s = FlightSession.Load(TestWorld.Content, root.ToJsonString()); foreach (var script in s.Computer.Scripts) if (script.IsOffControls) s.Computer.GoOn(script);
+            Assert.InRange(s.Computer.Stick.Length, 0, 2); Fly(s, 10); Assert.InRange(s.Controls.Throttle, 0, 1); Assert.InRange(s.Controls.CoursePitch, -90, 90); Assert.InRange(s.Controls.CourseHeading, -360, 360);
+            foreach (var script in s.Computer.Scripts) { Assert.NotNull(script.Program.Name); Assert.DoesNotContain(null, script.Lines); }
+            string save = s.Save(); Assert.Equal(save, FlightSession.Load(TestWorld.Content, save).Save());
+        }
+    }
+
+    /// <summary>A program that had spoken and was over was saved with a number that loading left out.</summary>
+    [Fact]
+    public void WhatIsOverIsSavedTheSameTwice()
+    {
+        var s = Orbit(TestWorld.Content); s.Computer.Start(ScriptProgram.Own("own.lua", _ => "say('okafor', 'hello')")); Fly(s, 3); Assert.Equal(ScriptState.Finished, Of(s, "own.lua").State); string save = s.Save(); Assert.Equal(save, FlightSession.Load(TestWorld.Content, save).Save());
+    }
+
+    /// <summary>A script chooses the words of its own error, and those are shown large at the top of the screen.</summary>
+    [Fact]
+    public void AProblemIsOneShortLine()
+    {
+        Mod("loud", "error('x\\n\\nYou have the controls. \\u{202E}' .. ('word '):rep(400), 0)"); var s = Orbit(Load()); Fly(s, 3); var script = Of(s, "loud"); Assert.Equal(ScriptState.Failed, script.State);
+        Assert.InRange(script.Problem!.Length, 5, 200); Assert.All(script.Problem, c => Assert.True(FoundMods.IsPrintable(c))); Assert.All(script.Details!, c => Assert.True(c == '\n' || FoundMods.IsPrintable(c)));
+    }
+
+    /// <summary>A script holds no text longer than 64 KB, and the game gave it the name of a craft whatever its length.</summary>
+    [Fact]
+    public void ALongNameDoesNotEndTheFlight()
+    {
+        string name = new('n', 70_000); var s = Orbit(TestWorld.Content); s.Computer.Start(ScriptProgram.Own("own.lua", _ => "on('stageSeparated', function(e) print(#craft.name, #e.subject, #e.text) end)")); Fly(s, 3);
+        s = FlightSession.Load(TestWorld.Content, s.Save().Replace(s.Active.VesselName, name, StringComparison.Ordinal)); Assert.Equal(name, s.Active.VesselName); s.Raise(FlightEventKind.StageSeparated, name, name + " lost a stage"); Fly(s, 10);
+        Assert.Equal(["200\t200\t1000"], Of(s, "own.lua").Lines);
+    }
 }
