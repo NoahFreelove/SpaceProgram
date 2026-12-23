@@ -201,7 +201,7 @@ internal sealed class CareerStore(string directory)
             return file == Launch ? (double?)state["timeSeconds"] == flight.LaunchedAt
                 : (string?)state["flight"]?["vessel"] == flight.Vessel && (double?)state["flight"]?["launchedAt"] == flight.LaunchedAt;
         }
-        catch (Exception ex) when (SafeFile.IsFileError(ex) || ex is JsonException or InvalidOperationException or FormatException or NullReferenceException) { return false; }
+        catch (Exception ex) when (SafeFile.IsFileError(ex) || ex is JsonException or InvalidOperationException or FormatException or ArgumentException or NullReferenceException) { return false; }
     }
     /// <summary>Puts a state among the copies from longer ago, under the time it was made.</summary>
     private void FileAway(string folder, string file)
@@ -274,7 +274,7 @@ internal sealed class CareerStore(string directory)
                 (int?)json["act"] ?? 1, (string?)json["situation"] ?? "") { File = file };
         }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { return Broken("This save cannot be read"); }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return Broken("This save is damaged"); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException) { return Broken("This save is damaged"); }
     }
     /// <summary>Remembers how reading a file went, which its outside does not show.</summary>
     private void Mark(string path, bool good) { if (File.Exists(path)) _known[path] = (File.GetLastWriteTimeUtc(path), good); }

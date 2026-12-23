@@ -69,7 +69,7 @@ internal sealed class KeyMap
     {
         _settings = settings;
         foreach (var a in Actions)
-            _keys[a.Action] = settings.Bindings.TryGetValue(a.Action.ToString(), out var name) && Enum.TryParse(name, true, out Key key) && Bindable(key) ? key : a.Default;
+            _keys[a.Action] = settings.Bindings.TryGetValue(a.Action.ToString(), out var name) && Enum.TryParse(name, true, out Key key) && Enum.IsDefined(key) && Bindable(key) ? key : a.Default;
     }
 
     internal Key this[GameAction action] => _keys[action];

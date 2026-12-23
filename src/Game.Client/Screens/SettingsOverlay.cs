@@ -53,7 +53,7 @@ internal sealed class SettingsOverlay(GameServices services) : Overlay
                     Theme.Color(services.Audio.Broken ? Theme.Warning : Theme.Dim));
                 break;
             case Page.Display:
-                Row("Interface size", "Text and instruments; the picture is unaffected", () => { int now = Nearest(s.UiScale), next = Kit.Segmented("scale", ScaleNames, now, control); if (next != now) s.UiScale = Scales[next]; });
+                Row("Interface size", "Text and instruments; the picture is unaffected", () => { int now = Nearest(s.UiScaleForNow ?? s.UiScale), next = Kit.Segmented("scale", ScaleNames, now, control); if (next != now) { s.UiScale = Scales[next]; s.UiScaleForNow = null; } });
                 Row("Graphics quality", services.Renderer.DeviceName, () => { var picked = (GraphicsQuality)Kit.Segmented("quality", Qualities, (int)s.Graphics, control); if (picked != s.Graphics) { s.Graphics = picked; services.App.ApplyDisplay(); } });
                 Switch("Fullscreen", $"Also {services.Keys.NameOf(GameAction.Fullscreen)} at any time", s.Fullscreen, v => { s.Fullscreen = v; services.App.ApplyDisplay(); }); Switch("Vertical sync", "Prevents tearing; turn off for the lowest delay", s.VSync, v => { s.VSync = v; services.App.ApplyDisplay(); }); break;
             case Page.Flight:

@@ -92,7 +92,7 @@ internal sealed class SaveStore(string directory)
             var e = json.Deserialize<Envelope>(GameJson.Options)!; return new(path, e.Title ?? name, e.SavedUtc, e.Craft ?? "", e.Situation ?? "", e.Clock ?? "");
         }
         catch (Exception ex) when (SafeFile.IsFileError(ex)) { return new(path, name, written, "", "", "", "This file cannot be read"); }
-        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException) { return new(path, name, written, "", "", "", "This file is damaged"); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or FormatException or ArgumentException) { return new(path, name, written, "", "", "", "This file is damaged"); }
     }
 
     private string PathOf(string file) => Path.Combine(directory, file + ".json");
