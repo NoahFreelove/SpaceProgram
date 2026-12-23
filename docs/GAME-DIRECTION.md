@@ -77,7 +77,15 @@ The career can be played from the first morning to the epilogue on all three end
 rendezvous and docking are planned on the map. The game looks after itself when something fails (see *Failures and
 saves* below) and comes as a [package](../tools/package_linux.sh) that needs nothing installed.
 
-What matters most next: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
+What Noah said after the first flight by hand (2026-12-22, to 65 km, before the cockpit was rearranged that day): the interface is
+nice but feels "in my face too much", and things that matter, such as the handles of a planned burn on the map, were hidden behind
+others. So, first: show less at once (tips, messages, dialogue and panels can still all be up together, see the scene `hud-crowded`),
+let what is not needed step back, and never let a panel or the navball cover a handle, in any window size.
+
+Then real scripting for mods, in a sandbox (decisions in [the proposal](PROPOSAL-SAFE-MODS.md)), and a test on Intel graphics with Noah
+at the machine.
+
+What matters most besides: a person at the controls, above all in Acts II to IV, which were rebuilt after the first diary;
 Intel and AMD graphics.
 
 ## Code layout

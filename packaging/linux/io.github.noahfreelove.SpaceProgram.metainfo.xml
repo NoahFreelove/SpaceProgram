@@ -2,6 +2,7 @@
 <component type="desktop-application">
   <id>io.github.noahfreelove.SpaceProgram</id>
   <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
   <name>Space Program</name>
   <summary>Build rockets and fly them through a solar system that does not hold still</summary>
   <developer id="io.github.noahfreelove">

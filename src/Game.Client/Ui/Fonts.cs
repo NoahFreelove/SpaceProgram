@@ -114,8 +114,11 @@ internal static class Fonts
         Files.Clear();
         foreach (var font in All)
             if (!Files.ContainsKey(font.File))
-                Files[font.File] = File.ReadAllBytes(content.ResolveAsset($"fonts/{font.File}.ttf") ?? throw new FileNotFoundException($"The core pack is missing assets/fonts/{font.File}.ttf."));
+                Files[font.File] = Read(content, font.File);
     }
+    /// <remarks>Never from a mod. What makes letters of them is a C library that trusts every number in the file.</remarks>
+    internal static byte[] Read(ContentDatabase content, string file) =>
+        File.ReadAllBytes(content.ResolveCoreAsset($"fonts/{file}.ttf") ?? throw new FileNotFoundException($"The core pack is missing assets/fonts/{file}.ttf."));
 
     internal static unsafe void AddTo(ImFontAtlasPtr atlas, float scale, List<GCHandle> pinned, bool small = false)
     {

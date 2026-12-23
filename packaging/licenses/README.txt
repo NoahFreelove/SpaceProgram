@@ -21,4 +21,4 @@ OpenAL Soft is a separate library that the game loads when it starts. You may re
 build of your own. Its source code is at https://github.com/kcat/openal-soft/tree/1.23.1 and the build that is
 included here comes from the NuGet package Silk.NET.OpenAL.Soft.Native 1.23.1.
 
-No licence has been chosen yet for Space Program itself.
+Space Program itself is offered under the MIT licence: SpaceProgram.txt.

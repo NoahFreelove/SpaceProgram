@@ -29,6 +29,7 @@ sed -e "s/@VERSION@/$version/" -e "s/@DATE@/$(git -C "$root" log -1 --format=%cs
 mkdir -p "$stage/licenses"
 cp "$root"/packaging/licenses/* "$stage/licenses/"
 cp "$root/content/core/assets/fonts/OFL.txt" "$stage/licenses/Inter.txt"
+cp "$root/LICENSE" "$stage/licenses/SpaceProgram.txt"
 runtime="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["runtimeOptions"]["includedFrameworks"][0]["version"])' "$stage/game/SpaceProgram.runtimeconfig.json")"
 pack="$(dotnet nuget locals global-packages -l | sed 's/^global-packages: //')/microsoft.netcore.app.runtime.$rid/$runtime"
 cp "$pack/LICENSE.TXT" "$stage/licenses/dotnet.txt"
