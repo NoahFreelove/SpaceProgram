@@ -40,9 +40,12 @@ public sealed partial class SceneRenderer
         return new(sky, cube, array, buffer, count);
     }
 
+    private ShaderProgram Wheel() => _wheel ??= ShaderProgram.Fullscreen(_gl, "galaxy.frag");
+
     private PaintedSky Paint(NightSky sky)
     {
-        _timers.Begin("night sky"); GpuTexture cube;
+        // Made ready here, where one waits anyway, and not in the middle of pulling out the map.
+        _timers.Begin("night sky"); GpuTexture cube; Wheel();
         if (sky.Usual) cube = _usualSky.Galaxy;
         else
         {
@@ -90,13 +93,13 @@ public sealed partial class SceneRenderer
     /// <summary>The galaxies as they are seen from where the view has been pulled out to.</summary>
     private void DrawGalaxies(NightSky sky, in Vec3d eye, double share)
     {
-        _wheel ??= ShaderProgram.Fullscreen(_gl, "galaxy.frag"); _cloudNoise.Bind(3); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); _wheel.Set("uGain", (float)(GalaxyGain * share)); double tan = Math.Tan(_view.Camera.VerticalFovRadians / 2), aspect = (double)_scene.Width / _scene.Height; int steps = Careful ? 14 : 34;
+        var wheel = Wheel(); _cloudNoise.Bind(3); _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); wheel.Set("uGain", (float)(GalaxyGain * share)); double tan = Math.Tan(_view.Camera.VerticalFovRadians / 2), aspect = (double)_scene.Width / _scene.Height; int steps = Careful ? 14 : 34;
         foreach (var g in Ordered(sky, eye))
         {
             // Only the part of the picture it can be in.
             double reach = g.Radius * (g.Elliptical ? 1.3 : 1.1); Vec3d to = g.Middle - eye, seen = _view.Camera.WorldOrientation.Conjugate().Rotate(to); double depth = -seen.Z; if (depth < -reach) continue;
             var (low, high) = ScreenRows(depth, seen.Y, reach, tan); var (left, right) = ScreenRows(depth, seen.X, reach, tan * aspect); int x0 = (int)(left * _scene.Width), x1 = (int)Math.Ceiling(right * _scene.Width), y0 = (int)(low * _scene.Height), y1 = (int)Math.Ceiling(high * _scene.Height); if (x1 <= x0 || y1 <= y0) continue;
-            SetGalaxy(_wheel, g, eye); _box = (x0, y0, x1 - x0, y1 - y0); _wheel.Set("uSteps", steps); DrawInBox(_wheel, _scene, g.Elliptical ? 8 : steps * 4);
+            SetGalaxy(wheel, g, eye); _box = (x0, y0, x1 - x0, y1 - y0); wheel.Set("uSteps", steps); DrawInBox(wheel, _scene, g.Elliptical ? 8 : steps * 4);
         }
         _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One);
     }
