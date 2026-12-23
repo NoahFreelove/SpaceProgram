@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Engine.Core;
 
 namespace Engine.Sim;
 
@@ -66,6 +67,19 @@ public sealed class StarSystem
 
     /// <summary>Everything that shines, from the root downwards. Events neither light nor put out a star.</summary>
     public IReadOnlyList<CelestialBody> Suns { get; }
+
+    /// <summary>The sun that is brightest at a place, given in metres from the root. The root where there is only one.</summary>
+    public CelestialBody SunOver(in Vec3d place, double timeSeconds)
+    {
+        if (Suns.Count < 2) return Suns.Count == 1 ? Suns[0] : Root;
+        CelestialBody best = Suns[0]; double most = -1;
+        foreach (var sun in Suns)
+        {
+            double flux = sun.Luminosity / Math.Max(1.0, (sun.AbsolutePosition(timeSeconds) - place).LengthSquared);
+            if (flux > most) (best, most) = (sun, flux);
+        }
+        return best;
+    }
 
     /// <summary>True when some of its bodies go round each other (<see cref="CelestialBody.Pair"/>).</summary>
     public bool HasPairs { get; private set; }

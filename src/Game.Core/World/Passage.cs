@@ -13,7 +13,7 @@ public static class Passage
     private const double Horizon = 1e8;
 
     public static bool IsPassing(CelestialBody body)
-    { ArgumentNullException.ThrowIfNull(body); return body.Parent is { Parent: null } && body.Orbit is { Eccentricity: > Thin }; }
+    { ArgumentNullException.ThrowIfNull(body); return !body.IsCentre && body.Parent!.IsCentre && body.Orbit is { Eccentricity: > Thin }; }
 
     /// <summary>A distance at which to let it pass: well inside its pull, and with room to spare.</summary>
     public static double Altitude(CelestialBody body)

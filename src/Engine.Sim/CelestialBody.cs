@@ -247,6 +247,18 @@ public sealed class CelestialBody
     /// <summary>True for a point between two bodies: it has their mass together, and nothing is there.</summary>
     public bool IsBarycentre => Pair is not null;
 
+    /// <summary>Whether this is what worlds go round, and not a world: a sun, the point between two of
+    /// them, or the root.</summary>
+    public bool IsCentre => Parent is null || Luminosity > 0 || IsBarycentre;
+
+    /// <summary>The body itself; for the point between two, the heavier of them, which stands for both
+    /// wherever they look like one.</summary>
+    public CelestialBody Heaviest => !IsBarycentre ? this
+        : (_children[0].GravitationalParameter >= _children[1].GravitationalParameter ? _children[0] : _children[1]).Heaviest;
+
+    /// <summary>What this body and its moons go round together, and nearest to it: its sun, or the point between two.</summary>
+    public CelestialBody Centre { get { var b = this; while (!b.IsCentre) b = b.Parent!; return b; } }
+
     /// <summary>True for one of the two that go round their parent, which is then a barycentre.</summary>
     public bool IsOfPair { get; }
 

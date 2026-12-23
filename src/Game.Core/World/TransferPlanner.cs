@@ -260,7 +260,7 @@ public static partial class TransferPlanner
     /// <summary>From orbit round a moon back to the planet it circles, passing it at a chosen height. For a craft with a heat shield that means a little inside the air.</summary>
     public static PlannedBurn? FromMoon(CelestialBody moon, in OrbitalElements orbit, SimClock clock, double passAltitude)
     {
-        ArgumentNullException.ThrowIfNull(moon); ArgumentNullException.ThrowIfNull(clock); if (moon.Parent is not { Parent: not null } planet || orbit.IsHyperbolic) return null;
+        ArgumentNullException.ThrowIfNull(moon); ArgumentNullException.ThrowIfNull(clock); if (moon.Parent is not { IsCentre: false } planet || orbit.IsHyperbolic) return null;
         PlannedManeuver? best = null; double least = double.PositiveInfinity, near = planet.Radius + passAltitude, mu = planet.GravitationalParameter; var path = orbit;
         for (int lap = 0; lap < 2; lap++)
         {
@@ -317,9 +317,9 @@ public static partial class TransferPlanner
         }
         if (to.Parent == here)
         {
-            var fix = here.Parent is null || !settled || orbit.Eccentricity > .5 ? Correct(here, orbit, flight.Clock, to, now + 600, passAltitude) : null;
+            var fix = here.IsCentre || !settled || orbit.Eccentricity > .5 ? Correct(here, orbit, flight.Clock, to, now + 600, passAltitude) : null;
             // From a long orbit the next few minutes may be the worst moment there is.
-            return here.Parent is null || !settled || fix is { DeltaV: < 50 } || ToMoon(here, orbit, flight.Clock, to, passAltitude) is not { } leave || fix is not null && fix.DeltaV <= leave.DeltaV ? fix : leave;
+            return here.IsCentre || !settled || fix is { DeltaV: < 50 } || ToMoon(here, orbit, flight.Clock, to, passAltitude) is not { } leave || fix is not null && fix.DeltaV <= leave.DeltaV ? fix : leave;
         }
         if (!settled) return null;
         if (to == here.Parent) return FromMoon(here, orbit, flight.Clock, passAltitude ?? (to.Atmosphere is { } air ? air.TopAltitude * .5 : PassingAltitude(to)));
