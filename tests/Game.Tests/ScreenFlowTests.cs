@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
+using Game.Client;
 using Game.Client.Audio;
 using Game.Client.Flight;
 using Game.Client.Screens;
@@ -47,6 +49,20 @@ public sealed class ScreenFlowTests(ITestOutputHelper output)
         probe.Frame(screen, 3); double talking = Loud(audio, .6); Assert.True(talking > 1e-3);
         if (end == "a click") Assert.True(probe.Click(screen, "skip")); else if (end == "a loaded save") screen.Resume(TestWorld.Flight()); else screen.Dispose();
         Loud(audio, .5); double after = Loud(audio, 1); output.WriteLine($"{talking:G3}, then {after:G3}"); Assert.True(after < talking * 1e-2);
+    }
+
+    /// <summary>Every slider pulled what it was shown to its nearest step, so a volume of 33% written by hand or by an older version was 35% once somebody had looked at it.</summary>
+    [Fact]
+    public void LookingAtTheSettingsChangesNoneOfThem()
+    {
+        var settings = new GameSettings(); var numbers = typeof(GameSettings).GetProperties().Where(p => p.PropertyType == typeof(float) && p.Name != nameof(GameSettings.UiScale)).ToArray();
+        Assert.True(numbers.Length > 9); foreach (var p in numbers) p.SetValue(settings, (float)p.GetValue(settings)! * .87f + .013f); string before = JsonSerializer.Serialize(settings);
+        using var probe = new ScreenProbe(settings: settings); var stack = new OverlayStack(probe.Services); var page = new SettingsOverlay(probe.Services); stack.Push(page);
+        foreach (var which in Enum.GetValues<SettingsOverlay.Page>()) { page.Current = which; for (int i = 0; i < 5; i++) probe.Frame(() => stack.Draw(1 / 60.0)); Assert.Equal(before, JsonSerializer.Serialize(settings)); }
+        // Somebody who moves one still lands on a step.
+        page.Current = SettingsOverlay.Page.Sound; probe.Frame(() => stack.Draw(1 / 60.0)); var slider = Kit.Seen!["Music"]; var io = ImGuiNET.ImGui.GetIO(); io.AddMousePosEvent(slider.Min.X + slider.Size.X * .42f, slider.Min.Y + slider.Size.Y / 2);
+        for (int i = 0; i < 2; i++) probe.Frame(() => stack.Draw(1 / 60.0)); io.AddMouseWheelEvent(0, 1); for (int i = 0; i < 3; i++) probe.Frame(() => stack.Draw(1 / 60.0));
+        Assert.Equal(.5f, settings.MusicVolume, 1e-5f);
     }
 
     /// <summary>The title menu offered to go on with a flight that had just been deleted.</summary>
