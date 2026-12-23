@@ -8,6 +8,9 @@ lists what could not be checked.
 not wait for the conditions under "What would change my mind". Its sandbox, limits and tests stand as written. Mods can no longer
 replace fonts (finding F1). Still open: the address for security reports.
 
+**Changed 2026-12-23.** Scripts are written in Lua and run in an interpreter of our own, not in WebAssembly. Why, and what would reverse it, is
+[at the end of step 4](#decision-of-2026-12-23-an-interpreter-of-our-own).
+
 **Built.** Step 1, and since 2026-12-23 step 2. What it is like for players and authors is in [the modding guide](MODDING.md).
 
 ## Summary
@@ -336,6 +339,38 @@ in the interpreter stays inside the guest. Our stack rules bar native build tool
 *Size:* large: a new native package, a helper process, a sandbox policy for each platform, a stable interface, documentation, and
 a commitment to ship engine fixes within days. **Start only when** all three hold: at least three wanted mods cannot be made
 with rules; someone will own the updates; and the .NET package is shipping fixes promptly.
+
+### Decision of 2026-12-23: an interpreter of our own
+
+*Taken by the contractor on delegated judgement, after Noah's "yes and real scripting". It replaces the design above for the first version.
+Noah can overrule it, and nothing outside `src/Game.Scripting` depends on it yet.*
+
+Scripts are text in Lua 5.4, without the parts that reach outside. An interpreter of our own runs them, in ordinary safe C#: no `unsafe`, no reflection, no generated
+code, no package. It is described in [SCRIPTING.md](SCRIPTING.md).
+
+**Why not WebAssembly**
+
+- *Authors.* People who write mods want to change a line in a text editor and try it. WebAssembly asks them to install a compiler first. An interpreter inside the guest would have
+  solved that, at the price of both.
+- *Upkeep.* Wasmtime is a native library with 94 advisories in a year. It needs a helper process, a sandbox policy for each platform, and somebody who ships fixes
+  within days, for as long as anyone plays. This is a game with one owner.
+- *What a mistake costs.* A mistake in a native engine can run the attacker's code. In an interpreter written in safe C#, whose scripts only ever hold its own few kinds of value,
+  it is a wrong value or an exception we catch.
+- *What we need anyway.* A save in the middle of a flight has to hold the script exactly as it stands. Our own machine keeps its calls as data and can write them down. A WebAssembly engine
+  keeps them on a native stack.
+
+**What it costs.** About 5,000 lines that are ours to maintain. Speed: 100 to 500 million simple instructions a second. A compiled WebAssembly module would be several times faster; I have not
+measured by how much. Ours is enough for guidance and missions, and not for a mod that wants to simulate air flow. There is no second wall: the interpreter runs inside the game.
+
+**What can still go wrong.** .NET itself may have a hole. And we may count something wrong: then a script could make the game slow or large, though it still could not leave. Work and memory
+are therefore tested against what .NET really did, with hostile scripts and random damage.
+
+**What would reverse it**
+
+- Mods people want that are too slow in this, by a factor and not by a few per cent. Then WebAssembly comes back as a second way to write a script, behind the same interface to the game.
+- A way out of the interpreter that comes from its design and not from a slip. Then scripts are switched off until they run in a process of their own.
+- Multiplayer, or scripts that a server sends. Then a second wall is needed whatever runs inside it.
+- Keeping the interpreter right taking more time than keeping a library up to date would.
 
 ### The interface and its limits
 

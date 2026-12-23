@@ -109,8 +109,10 @@ public sealed partial class ScriptMachine
                 }
                 case Op.TailCall:
                 {
-                    // The function that is called takes the place of this one, so that calling on in this way never fills the stack.
-                    int slot = frame.Base + i.A, count = i.B != 0 ? i.B - 1 : frame.Top - slot - 1; var stack = co.Stack; var f = frame;
+                    // The function that is called takes the place of this one, so that calling on in this way never fills the stack. One in C# is
+                    // finished at once and needs no place, and if there is anything to complain about, this one has the line and the names for it.
+                    int slot = frame.Base + i.A, count = i.B != 0 ? i.B - 1 : frame.Top - slot - 1; var stack = co.Stack; var f = frame; ref readonly var called = ref stack[slot];
+                    if (called.Tag is not Closure && (called.Tag is Native || Metamethod(called, Meta.Call).IsNil)) { frame.Top = 0; Invoke(co, slot, count, slot, -1, After.Values, 0); goto enter; }
                     stack.AsSpan(slot, count + 1).CopyTo(stack.AsSpan(f.Slot)); co.Depth--; Invoke(co, f.Slot, count, f.Return, f.Wanted, f.After, f.Target); goto enter;
                 }
                 case Op.Return:

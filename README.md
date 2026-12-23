@@ -134,8 +134,8 @@ ALSOFT_DRIVERS=null dotnet test SpaceProgram.slnx -c Release      # silent
 dotnet run --project src/Game.Client -c Release -- --capture ascent /tmp/ascent.png
 ```
 
-`src/Engine.*` is the simulation and the graphics layer, `src/Game.Core` the rules, `src/Game.Client` the program itself, and
-`content/core` the base game. Start with [where the game is going](docs/GAME-DIRECTION.md); then
+`src/Engine.*` is the simulation and the graphics layer, `src/Game.Core` the rules, `src/Game.Scripting` the language that
+mods will be able to use, `src/Game.Client` the program itself, and `content/core` the base game. Start with [where the game is going](docs/GAME-DIRECTION.md); then
 [the engine and its demos](docs/ENGINE.md), [numerical decisions](PRECISION.md) and [architecture notes](ARCHITECTURE-NOTES.md).
 
 ## Licence

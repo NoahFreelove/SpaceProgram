@@ -2,7 +2,7 @@
 
 Everything in the game that is not a rule of physics is data in `content/`. The base game is
 itself a content pack called `core`, so a mod can do anything `core` does, in the same way.
-Mods are JSON and assets only. There is no scripting, and nothing in a mod is run as a program.
+Mods are JSON and assets only. Nothing in a mod is run as a program yet; [scripts](SCRIPTING.md) are on their way.
 
 - [Quick start](#quick-start)
 - [How packs work](#how-packs-work)

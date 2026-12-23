@@ -26,6 +26,12 @@ public class ScriptErrorTests
     [InlineData("local x = 1.5 print(x & 1)", "'x' is 1.5, and '&' needs whole numbers")]
     [InlineData("print(1 // 0)", "cannot divide a whole number by zero with '//'")]
     [InlineData("return null + 1", "'null' is nil, so it cannot be used with '+'. Lua's word for nothing is 'nil'")]
+    // What is returned at once has a name as well, and nobody else's.
+    [InlineData("return math.flor(1.5)", "'math.flor' is nil, so it cannot be called. Did you mean 'math.floor'?")]
+    [InlineData("local ship = {} return ship:stage()", "'ship:stage' is nil, so it cannot be called")]
+    [InlineData("local function round(h) return math.floor(h) end round()", "math.floor needs a number as argument 1, but 'h' is nil")]
+    [InlineData("local function wrong() return math.floor(nil) end local speed = 5 wrong(speed)", "math.floor needs a number as argument 1, but got nil")]
+    [InlineData("local h local x = setmetatable({}, {__call = math.floor}) x(h)", "math.floor needs a number as argument 1, but got a table")]
     [InlineData("error('too low')", "too low")]
     [InlineData("error({code = 1})", "the script stopped with 'error' and gave a table instead of a text")]
     [InlineData("local function f(n) return 1 + f(n + 1) end f(1)", "too many functions inside each other (more than 2,000). Look for a function that calls itself without end")]

@@ -32,7 +32,7 @@ internal enum Op : byte
     JumpEqualK, JumpNotEqualK, JumpLessK, JumpNotLessK, JumpLessOrSameK, JumpNotLessOrSameK,  // go to C if R[A] op K[B]
     JumpMoreK, JumpNotMoreK, JumpMoreOrSameK, JumpNotMoreOrSameK,
     Call,          // R[A], ... = R[A](R[A+1], ...): B-1 arguments or, for 0, up to Top; C-1 results or, for 0, all
-    TailCall,      // return R[A](R[A+1], ...)
+    TailCall,      // return R[A](R[A+1], ...), if that is a function in Lua; otherwise a call, and the Return behind it hands on what it gave
     Return,        // return R[A], ...: B-1 values or, for 0, up to Top
     ReturnNone, ReturnOne,
     ForPrepare,    // R[A] first, R[A+1] last, R[A+2] step; goes to C if there is nothing to do

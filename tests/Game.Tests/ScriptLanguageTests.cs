@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using Game.Core.Content;
 using Game.Scripting;
 using Xunit;
 
@@ -19,6 +23,24 @@ public class ScriptLanguageTests
         finally { CultureInfo.CurrentCulture = before; }
     }
     private const string Messages = "\nprint(pcall(string.rep, 'x', 1e9)) print(pcall(string.rep, 'x', -1.5)) print(pcall(string.rep, 'x', {}, -1.5)) print(pcall(string.find, ('a'):rep(400), ('a*'):rep(20) .. 'b')) print(tostring(-1.5), -7, 1e300, -1/0, tonumber('-1.5'), ('%5.2f'):format(-3.25), 'I' == ('i'):upper())";
+
+    /// <summary>What the guide shows is what people type in first. Every example prints what stands behind its arrows, every function is in the lists, and the limits are the real ones.</summary>
+    [Fact]
+    public void TheGuideIsRight()
+    {
+        string guide = File.ReadAllText(Path.Combine(ContentDatabase.FindShippedContent(), "..", "docs", "SCRIPTING.md")); int examples = 0;
+        foreach (Match m in Regex.Matches(guide, "```lua\n(.*?)```", RegexOptions.Singleline))
+        {
+            var bench = new ScriptBench(); var task = bench.Run(m.Groups[1].Value); Assert.True(task.Status == ScriptStatus.Finished, task.Problem?.ToString()); examples++;
+            Assert.Equal(string.Join('\n', Regex.Matches(m.Groups[1].Value, "--> (.*)").Select(a => a.Groups[1].Value)), bench.Printed.ToString().TrimEnd('\n'));
+        }
+        Assert.True(examples >= 4);
+        string there = ScriptBench.Result("local names = {} for _, where in ipairs{'_G', 'string', 'table', 'math', 'utf8', 'coroutine'} do for name in pairs(_G[where]) do names[#names + 1] = name end end return table.concat(names, ' ')");
+        foreach (string name in there.Split(' ')) if (name != "_VERSION" && name != "_G") Assert.Contains($"`{name}`", guide);
+        var limits = new ScriptLimits(); static string Whole(long n) => n.ToString("N0", CultureInfo.InvariantCulture);
+        foreach (string row in new[] { $"| Memory | {limits.Memory >> 20} MB", $"| Coroutines | {limits.Coroutines} ", $"| One text | {limits.TextLength >> 10} KB", $"| Functions inside each other | {Whole(limits.Calls)} deep",
+            $"| Values on the stack | {Whole(limits.StackValues)},", $"| One search with a pattern | {Whole(limits.PatternSteps)} steps", $"| Source text | {limits.SourceLength >> 10} K " }) Assert.Contains(row, guide);
+    }
 
     internal static readonly string[] Names = ["numbers", "texts", "tables", "functions", "metatables", "coroutines", "errors"];
     public static TheoryData<string> Files => [.. Names];
@@ -39,7 +61,7 @@ public class ScriptLanguageTests
     [InlineData("return io, os, package, debug, load, loadstring, dofile, loadfile, collectgarbage, string.dump", "nil nil nil nil nil nil nil nil nil nil")]
     [InlineData("local t = {5, 4, 3, 2, 1} table.sort(t, function() return true end) return #t, t[1] + t[2] + t[3] + t[4] + t[5]", "5 15")] // a comparison that contradicts itself
     [InlineData("local t = {} for i = 1, 50 do t[i] = {i % 3, i} end table.sort(t, function(a, b) return a[1] < b[1] end) for i = 2, 50 do if t[i - 1][1] == t[i][1] then assert(t[i - 1][2] < t[i][2]) end end return 'in order'", "in order")]
-    [InlineData("return pcall(string.format, '%a', 1)", "false string.format: '%a' is not something it can write. There are %d %x %o %c %f %e %g %s %q, and %% for the sign itself")]
+    [InlineData("return pcall(string.format, '%a', 1)", "false test.lua:1: string.format: '%a' is not something it can write. There are %d %x %o %c %f %e %g %s %q, and %% for the sign itself")]
     [InlineData("return string.format('%q', 1 / 3), string.format('%q', 0.1), math.type(storage)", "0.3333333333333333 0.1 nil")]
     public void SomeThingsAreOurOwnWay(string text, string result) => Assert.Equal(result, ScriptBench.Result(text));
 

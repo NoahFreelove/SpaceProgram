@@ -149,7 +149,7 @@ public sealed partial class ScriptMachine
     internal ScriptError Bad(Native native, int argument, string wanted, in ScriptValue got, bool given)
     {
         var co = _running?.Current; string? name = null;
-        if (co is { Depth: > 0 } && co.Frames[co.Depth - 1] is { Function: { } f } frame && f.Code.Code[Math.Clamp(frame.Next - 1, 0, f.Code.Code.Length - 1)].Op is Op.Call or Op.TailCall) name = Named(co, argument);
+        if (co is { Depth: > 0 } && !_throughHandler && co.Frames[co.Depth - 1] is { Function: { } f } frame && f.Code.Code[Math.Clamp(frame.Next - 1, 0, f.Code.Code.Length - 1)].Op is Op.Call or Op.TailCall) name = Named(co, argument);
         return new($"{native.Name} needs {wanted} as argument {argument}, but {(name is not null ? $"{name} is {Shown(got)}" : given ? $"got {Shown(got)}" : "there is none")}{(got.IsNil && co is not null && name is not null ? Suggestion(co, argument, got) : "")}");
     }
 

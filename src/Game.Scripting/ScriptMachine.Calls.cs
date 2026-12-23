@@ -33,6 +33,9 @@ public sealed partial class ScriptMachine
         ref Frame f = ref co.Push(meter, most); f.Marker = marker; f.Top = end; f.Return = to; f.Wanted = wanted; f.After = after; f.Target = target; return ref f;
     }
 
+    /// <summary>The function in C# that runs was reached by '__call', so its arguments are not the ones that the script wrote down.</summary>
+    private bool _throughHandler;
+
     /// <summary>Calls whatever is in the stack at <paramref name="slot"/>. Functions in C# are done when this returns; one in Lua has a frame.</summary>
     /// <param name="to">Where the results go, and the rest: see <see cref="Frame"/>.</param>
     private void Invoke(Coroutine co, int slot, int count, int to, int wanted, After after, int target)
@@ -47,7 +50,7 @@ public sealed partial class ScriptMachine
                 var handler = Metamethod(callee, Meta.Call); if (handler.IsNil || ++handlers > MostCallHandlers) throw CannotCall(co, slot, callee);
                 co.Room(slot + count + 2 + Spare, Meter, Limits.StackValues); Array.Copy(co.Stack, slot, co.Stack, slot + 1, count + 1); co.Stack[slot] = handler; count++; continue;
             }
-            Meter.Charge(native.Cost); if (count > 16) Meter.Charge(count >> 3);
+            _throughHandler = handlers > 0; Meter.Charge(native.Cost); if (count > 16) Meter.Charge(count >> 3);
             switch (native.Special)
             {
                 case Special.Pcall:

@@ -242,7 +242,7 @@ internal sealed class Compiler
         else if (HasName(call.Function, 0) && _whole.Chunk.Text.IndexOf(call.Method.ToString(), call.Function.End, StringComparison.Ordinal) + call.Method.Length - call.Function.Start is > 0 and <= LongestName and var length)
             _operands.Add(new(Here, 0, (short)length, call.Function.Start));
         for (int i = 0; i < call.Arguments.Count; i++) Remember(i + shift, call.Arguments[i]);
-        Emit(last ? Op.TailCall : Op.Call, call.Line, first, open ? 0 : count + 1, wanted + 1); _free = first; _whole.Depth--;
+        Emit(last ? Op.TailCall : Op.Call, call.Line, first, open ? 0 : count + 1, wanted + 1); if (last) Emit(Op.Return, call.Line, first, 0); _free = first; _whole.Depth--;
     }
 
     /// <summary>Puts the values into new registers. True if the last one can be any number of values and all of them are wanted.</summary>
