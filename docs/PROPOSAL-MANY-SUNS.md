@@ -58,7 +58,7 @@ star it is says the look file.
 
 A galaxy is a cloud of light with a shape. The same function draws it in three places: baked into the sky from where the system
 stands, inside or out; as a smudge in the sky of the others; and live, when the map is pulled out beyond the last orbit. Its finer parts come in with
-their size in pixels. `sol` keeps the sky it has, and joins the galaxy only when the map is pulled out.
+their size in pixels. `sol` keeps the sky it has, with the Kitchen as one more star in it, and joins the galaxy only when the map is pulled out.
 
 A system says where it is: a galaxy and a place in it, in light years. Systems near each other are stars in each other's sky.
 
@@ -66,7 +66,7 @@ A system says where it is: a galaxy and a place in it, in light years. Systems n
 
 | System | Idea |
 | --- | --- |
-| The Cruet | Salt and Pepper, a close pair, with worlds that have two sunsets and two shadows. A red dwarf, Pilot Light, goes round both, 4e11 m out: the sun one can fly to, with a world that always turns it the same face and a cold one that is easy to stop at |
+| The Kitchen | Salt and Pepper, a close pair, with worlds that have two sunsets and two shadows. A red dwarf, Pilot Light, goes round both, 4e11 m out: the sun one can fly to, with a world that always turns it the same face and a cold one that is easy to stop at |
 | Piccadilly | Close to the middle of our galaxy, where it is never dark |
 | Land's End | Above the rim of another galaxy, the Catherine Wheel, which fills the night |
 

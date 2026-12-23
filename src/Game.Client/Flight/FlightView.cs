@@ -18,6 +18,13 @@ internal sealed class FlightView(GameServices services) : IDisposable
     private readonly WorldEventVisuals _events = new(services);
     private readonly Dictionary<string, PlanetAppearance> _appearance = new(StringComparer.Ordinal);
 
+    /// <summary>Metres from which on the map does not go away any more: its suns shrink instead, and the eye moves among the galaxies in light years. Squares of
+    /// larger lengths would not fit the numbers of a graphics card.</summary>
+    private const double Edge = 1e15;
+
+    /// <summary>How far the exposure may open on the map: little while there are lines to see, more once there is only the sky.</summary>
+    private static float Brighter(double away) { double t = Math.Clamp((Math.Log10(Math.Max(1, away)) - Math.Log10(MapView.Beyond)) / 3, 0, 1); return (float)(1.6 + 5.4 * t * t * (3 - 2 * t)); }
+
     /// <summary>A stray the craft is going by.</summary>
     internal StrayBeside? Passing { get; set; }
 
@@ -25,8 +32,10 @@ internal sealed class FlightView(GameServices services) : IDisposable
     {
         double time = TimeAt(session, alpha); var renderer = services.Renderer;
         _events.Watch(session); camera.Shake = map ? Vec3d.Zero : _events.Shake(session, camera.Position) * services.Settings.CameraShake;
-        renderer.BeginFrame(SceneSuns.View(camera.State, session.System, time, AppearanceOf, map ? 1.6f : 12) with { Clearing = map ? default : ClearingOf(session, alpha) });
-        foreach (var body in session.System.Bodies) if (!body.IsBarycentre && !WorldEventVisuals.IsDark(body)) DrawBody(session, body, time);
+        var state = camera.State; double away = map && camera.Distance > MapView.Beyond ? state.WorldPosition.Length : 0, shrunk = away > Edge ? Edge / away : 1; if (shrunk < 1) state = state with { WorldPosition = state.WorldPosition * shrunk };
+        renderer.BeginFrame(SceneSuns.View(state, session.System, time, AppearanceOf, map ? Brighter(away) : 12) with { Clearing = map ? default : ClearingOf(session, alpha), Sky = Skies.Of(services.Content, session.World), Pulled = away > 0 ? camera.State.WorldPosition / Game.Core.World.Heavens.LightYear : default });
+        foreach (var body in session.System.Bodies) if (!body.IsBarycentre && !WorldEventVisuals.IsDark(body) && (away == 0 || body.IsCentre)) DrawBody(session, body, time, shrunk);
+        if (away > 0) return;
         _events.Passing = Passing; _events.Draw(session, camera, map, alpha);
         if (!map) _visuals.Draw(session, camera, alpha);
     }
@@ -83,10 +92,10 @@ internal sealed class FlightView(GameServices services) : IDisposable
     }
 
     private readonly Dictionary<string, BodyGround?> _grounds = new(StringComparer.Ordinal);
-    private void DrawBody(FlightSession session, CelestialBody body, double time)
+    private void DrawBody(FlightSession session, CelestialBody body, double time, double shrunk = 1)
     {
         var look = AppearanceOf(body); _grounds.TryGetValue(body.Name, out var known); var ground = _grounds[body.Name] = BodyGround.Of(body, look, session.World, known);
-        services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius, look) { Ground = ground });
+        services.Renderer.DrawPlanet(new(body.Name, body.AbsolutePosition(time), body.Rotation?.OrientationAt(time) ?? QuatD.Identity, body.Radius * shrunk, look) { Ground = ground });
     }
     public void Dispose() => _visuals.Dispose();
 }

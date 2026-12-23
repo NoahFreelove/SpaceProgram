@@ -26,9 +26,7 @@ public sealed partial class SceneRenderer
     private readonly List<BodyFrame> _order = [];
     private ShaderProgram? _planetPlain;
     private ShaderProgram _planet = null!, _planetLow = null!, _giant = null!, _air = null!, _sky = null!, _star = null!, _sun = null!, _cloud = null!, _cloudFilter = null!, _cloudBlend = null!, _ring = null!, _point = null!, _weather = null!;
-    private GpuTexture _groundNoise = null!, _craterNoise = null!, _cloudNoise = null!, _patterns = null!, _galaxy = null!, _blackTable = null!, _blackCube = null!;
-    private uint _starVao, _starBuffer;
-    private int _starCount;
+    private GpuTexture _groundNoise = null!, _craterNoise = null!, _cloudNoise = null!, _patterns = null!, _blackTable = null!, _blackCube = null!;
 
     private unsafe void CreateWorldResources()
     {
@@ -36,14 +34,8 @@ public sealed partial class SceneRenderer
         _star = ShaderProgram.Graphics(_gl, "star.vert", "star.frag"); _sun = ShaderProgram.Graphics(_gl, "sun.vert", "sun.frag"); _cloud = ShaderProgram.Fullscreen(_gl, "clouds.frag"); _cloudFilter = ShaderProgram.Fullscreen(_gl, "cloudfilter.frag"); _cloudBlend = ShaderProgram.Fullscreen(_gl, "cloudblend.frag");
         _ring = ShaderProgram.Graphics(_gl, "ring.vert", "ring.frag"); _point = ShaderProgram.Graphics(_gl, "point.vert", "point.frag"); _weather = ShaderProgram.Compute(_gl, "weather.comp");
         _groundNoise = NoiseVolume(0, SizedInternalFormat.Rgba16f); _craterNoise = NoiseVolume(1, SizedInternalFormat.Rgba16f); _cloudNoise = NoiseVolume(2, SizedInternalFormat.Rgba8); _patterns = GroundPatterns();
-        const int galaxy = 1024; _galaxy = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.R11fG11fB10f, galaxy, galaxy, levels: 6);
-        using (var program = ShaderProgram.Compute(_gl, "galaxy.comp")) { _galaxy.BindImage(0); Dispatch(program, 16, galaxy, galaxy, 6, GalaxyWork); }
-        _gl.MemoryBarrier(MemoryBarrierMask.AllBarrierBits); _galaxy.GenerateMipmaps();
+        _skyNow = _usualSky = PaintUsualSky();
         _blackTable = new GpuTexture(_gl, TextureTarget.Texture2D, SizedInternalFormat.Rgb16f, 1, 1).Upload([0, 0, 0]); _blackCube = new(_gl, TextureTarget.TextureCubeMap, SizedInternalFormat.Rgba8, 1, 1); unsafe { _gl.ClearTexImage(_blackCube.Handle, 0, PixelFormat.Rgba, PixelType.UnsignedByte, null); }
-        var stars = StarCatalog.Create(20261222, 16000); _starCount = stars.Length / StarCatalog.FloatsPerStar; _gl.CreateBuffers(1, out _starBuffer); _gl.CreateVertexArrays(1, out _starVao);
-        fixed (float* p = stars) _gl.NamedBufferStorage(_starBuffer, (nuint)(stars.Length * sizeof(float)), p, BufferStorageMask.None);
-        _gl.VertexArrayVertexBuffer(_starVao, 0, _starBuffer, 0, StarCatalog.FloatsPerStar * sizeof(float));
-        for (uint a = 0; a < 2; a++) { _gl.EnableVertexArrayAttrib(_starVao, a); _gl.VertexArrayAttribFormat(_starVao, a, a == 0 ? 4 : 3, VertexAttribType.Float, false, a * 4 * sizeof(float)); _gl.VertexArrayAttribBinding(_starVao, a, 0); }
     }
 
     private GpuTexture NoiseVolume(int mode, SizedInternalFormat format)
@@ -144,8 +136,10 @@ public sealed partial class SceneRenderer
         {
             Vec3d up = (_view.Camera.WorldPosition - host.Instance.Position).Normalized(); sky = tables.ZenithLuminance(host.Altitude / 1000, Vec3d.Dot(up, host.Sun.Way)); if (host.Twin) sky += tables.ZenithLuminance(host.Altitude / 1000, Vec3d.Dot(up, host.Sun2.Way)) * host.Sun2.Strength / host.Sun.Strength;
         }
-        _skyGlare = sky; _galaxy.Bind(1); _sky.Set("uGain", (float)(GalaxyGain * Math.Exp(-sky * 900))); DrawFullscreen(_sky, _scene, 2);
-        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); var stars = For(_star, _host); stars.Set("uGain", StarGain); stars.Set("uPixelScale", _scene.Height / 1080f); stars.Use(); _gl.BindVertexArray(_starVao); _gl.DrawArrays(PrimitiveType.Points, 0, (uint)_starCount); _drawCalls++;
+        _skyGlare = sky; double pulled = _view.Sky is null ? 0 : PulledOut(_view.Pulled.Length); _skyNow.Galaxy.Bind(1); _sky.Set("uGain", (float)(GalaxyGain * Math.Exp(-sky * 900) * (1 - pulled))); DrawFullscreen(_sky, _scene, 2);
+        _gl.BlendFunc(BlendingFactor.One, BlendingFactor.One); var stars = For(_star, _host); stars.Set("uGain", (float)(StarGain * (1 - pulled))); stars.Set("uPixelScale", _scene.Height / 1080f); stars.Use(); _gl.BindVertexArray(_skyNow.Stars);
+        for (int first = 0; pulled < 1 && first < _skyNow.Count; first += StarsAtOnce) { _gl.DrawArrays(PrimitiveType.Points, first, (uint)Math.Min(StarsAtOnce, _skyNow.Count - first)); _drawCalls++; }
+        if (pulled > 0) DrawGalaxies(_view.Sky!, _view.Sky!.Place + _view.Pulled, pulled);
 
         // Bodies too small to resolve keep shining as points, brighter than physics so the player can find them.
         foreach (var body in _bodies)
@@ -160,16 +154,6 @@ public sealed partial class SceneRenderer
         foreach (var body in _bodies) if (body.IsStar) { DrawStar(body.Instance.Position, body.Instance.Radius, body.Look); drawn |= (body.Instance.Position - _view.SunPosition).Length < Math.Max(1, _view.SunRadius); }
         if (!drawn && _view.SunRadius > 0) DrawStar(_view.SunPosition, _view.SunRadius, null);
         ResetState();
-    }
-
-    private void DrawStar(in Vec3d position, double radius, PlanetAppearance? look)
-    {
-        Vec3d to = position - _view.Camera.WorldPosition; double distance = to.Length; if (distance <= radius * 1.0001) return;
-        float angle = (float)Math.Asin(radius / distance), extent = Math.Min(9, 1.35f / angle); var glow = Color(look?.Glow ?? [1, .96f, .90f]); float peak = Math.Max(glow.X, Math.Max(glow.Y, glow.Z)); if (peak > 0) glow /= peak; else glow = Vector3.One;
-        // Up close the disc fills the view, so it is shown as bright as a surface can usefully be.
-        float disc = (float)(SunDisc * Math.Clamp(Math.Pow(.05 / angle, 2), .012, 1)); float near = _frame.Forward.W;
-        _sun.Set("uStar", new Vector4(CameraRelative.ToRenderDirection(to / distance), angle)); _sun.Set("uExtent", extent); _sun.Set("uTint", glow); _sun.Set("uDisc", disc); _sun.Set("uStarDepth", (float)(near / distance)); _sun.Set("uSpin", (float)(_view.TimeSeconds * 2.6e-6 % (2 * Math.PI)));
-        _sun.Use(); _gl.BindVertexArray(_emptyVao); _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4); _drawCalls++;
     }
 
     /// <summary>Rings, air and clouds of every body, farthest body first.</summary>
@@ -223,7 +207,7 @@ public sealed partial class SceneRenderer
     {
         foreach (var r in _resources.Values) r.Dispose();
         _planetPlain?.Dispose(); foreach (var p in new[] { _planet, _planetLow, _giant, _air, _sky, _star, _sun, _cloud, _cloudFilter, _cloudBlend, _ring, _point, _weather }) p.Dispose();
-        foreach (var t in new[] { _groundNoise, _craterNoise, _cloudNoise, _patterns, _galaxy, _blackTable, _blackCube }) t.Dispose();
-        _gl.DeleteBuffer(_starBuffer); _gl.DeleteVertexArray(_starVao);
+        foreach (var t in new[] { _groundNoise, _craterNoise, _cloudNoise, _patterns, _blackTable, _blackCube }) t.Dispose();
+        Discard(_ownSky); Discard(_usualSky); _wheel?.Dispose();
     }
 }

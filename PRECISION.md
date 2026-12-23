@@ -3807,3 +3807,26 @@ the settled start (spot, height, pad), not the wish, so a later change of these 
   for four each on Terra and Rust. Rejected craft were also flown by that pilot along 36 to 48 other ways each, and none got there. Known miss: Firefly on Rust, 288 m/s to
   spare on paper, never settles in flight; below 300 m/s the screen says "only just". It takes 0.1 to 1 s, on another thread, and changes no flight.
   The formula it replaces said 4,200 m/s for Veil and 2,850 for Murk and passed nearly everything. Worlds without air keep the formula.
+
+## §89 — Suns and galaxies by distance (2026-12-23)
+
+Light only: nothing here is read by the simulation, and every length stays a double until the one conversion.
+
+- **A sun is one drawing at every distance.** `StarAt` turns its angle, the size of a pixel and its temperature into a drawn size, a brightness and a share of
+  "close". The drawn radius never falls below 1.4 pixels; below that the brightness falls instead, with the power 1.24 of the distance and not 2, or no sun
+  could be found on the map. Surface detail comes in with the size of its features in pixels. Neighbouring frames 1.26 times apart were compared from 1.2 to 30,000 radii for the
+  Sun and from 1.3 to 6,000 for Pilot Light: no step. `StarLooksTests` holds the curve to that for seven temperatures. The Sun seen from
+  Terra has the size and brightness it had before (0.0173 rad, 150).
+- **The light on worlds does not pass through this.** It comes from `luminosity` and distance as before, so exposure on the ground is unchanged.
+- **Galaxies are in light years**, relative to the system one is in. Eye and middle are subtracted in doubles and divided by the galaxy's radius before
+  they become floats, so what the shader sees is of order 1. A light year is 9.46e15 m, where doubles are 2 m apart; that is why no body is ever placed by it.
+- **The camera of a map that is pulled out stops at 1e15 m.** Squares of larger lengths approach what a float can hold (3.4e38). Beyond, the suns shrink by the same
+  factor as the distance would grow, which is the same picture, and the way that is left goes to the galaxies as light years (`SceneView.Pulled`).
+  Orbits, craft and paths are not drawn beyond 3e13 m, where the largest system there is would be a few pixels.
+- **The painted sky gives way to the galaxies themselves** between 2 and 60 light years, along a smooth curve in the logarithm of the distance. Mean brightness of frames 1.45 times apart from
+  5e16 to 4e20 m: within 12 % while one gives way to the other, up to 30 % brighter a frame on the way out of the disc, where the bright middle comes into view, and falling with the
+  area of the galaxy once all of it is in the picture. The curve has no step.
+- **`sol` keeps its sky.** Its painted galaxy and its 16,000 stars are the same numbers as before, in the same order (`TheNightOverTerraIsTheOneItAlwaysWas`); the Kitchen is one star more.
+  `SkyPlace.Usual` is chosen so that the middle of the Milky Way lies where that painting has it.
+- **Cost.** GPU per frame at the median, before and after, back to back at full speed: launch 4.03 and 4.03 ms, luna-low 1.75 and 1.74, terra-low 4.11 and 4.13. The map among the galaxies 1.1, at the
+  95th of a hundred 3.0; close to a sun 0.5.

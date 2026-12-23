@@ -26,7 +26,9 @@ internal sealed class GlobeView(GameServices services)
     internal Vector2 Middle { get; set; } = new(.5f, .5f);
     internal double Share { get; set; }
     /// <summary>How bright a star is shown.</summary>
-    internal float Starlight { get; init; } = .22f;
+    internal float Starlight { get; init; } = .8f;
+    /// <summary>Whether the night behind it is the one of its own system.</summary>
+    internal bool Heaven { get; init; } = true;
     private double _wantedShare;
     /// <summary>Sets the size it grows or shrinks to.</summary>
     internal void Come(double share) { _wantedShare = share; if (Share == 0) Share = share; }
@@ -96,7 +98,7 @@ internal sealed class GlobeView(GameServices services)
         Vec3d sun = star ? Vec3d.Zero : turned.Rotate(new Vec3d(-.62, .42, .66)).Normalized() * SunDistance; _ground = BodyGround.Of(body, look, _world!, _ground);
         // Without its air for the moment that is needed to work out how light goes through it.
         var seen = renderer.Prepare(look, radius) ? look : _bare ??= look with { Atmosphere = null, Clouds = null };
-        renderer.BeginFrame(new SceneView(new CameraState(Eye * radius, turned, FieldOfView, .05), sun, star ? radius : SunRadius, _seconds, star ? Starlight : 1, 1.6f));
+        renderer.BeginFrame(new SceneView(new CameraState(Eye * radius, turned, FieldOfView, .05), sun, star ? radius : SunRadius, _seconds, star ? Starlight : 1, 1.6f) { Sky = Heaven ? Skies.Of(services.Content, _world!) : null });
         renderer.DrawPlanet(new(body.Name, Vec3d.Zero, QuatD.Identity, radius, seen) { Ground = _ground }); renderer.EndFrame();
     }
     private const double SunDistance = 1.496e11, SunRadius = 6.96e8;
