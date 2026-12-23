@@ -53,4 +53,16 @@ public sealed class ComputerPageTests : IDisposable
         _screen.Session.Computer.Start(Talk("Nobody lit it.")); _screen.FixedTick(); _probe.Frame(_screen, 90); Assert.True(Says("Nobody lit it.")); Assert.True(Says("Tomasz Varga"));
         var before = _screen.Session; _screen.Resume(FlightSession.Load(TestWorld.Content, before.Save())); _screen.Session.Computer.Start(Talk("Still not lit.")); _screen.FixedTick(); _probe.Frame(_screen, 90); Assert.True(Says("Still not lit."));
     }
+
+    /// <summary>It can have the name of one that the player knows. The two never share a line, and pressing Start on one's own takes the other away.</summary>
+    [Fact]
+    public void AStrangersProgramHasALineOfItsOwn()
+    {
+        string save; { var there = Game.Core.Content.ContentDatabase.LoadDefault(); var s = new FlightSession(there, TestWorld.World, TestWorld.Launcher(), LaunchKind.Pad); s.Computer.Start(ScriptProgram.Own("mine.lua", _ => "while true do print('theirs') ship.throttle(0.3) wait(1) end")); for (int i = 0; i < 60; i++) s.Tick(); save = s.Save(); }
+        Put("mine.lua", "-- My own.\nwhile true do print('ours') wait(1) end"); _screen.Resume(FlightSession.Load(TestWorld.Content, save)); Fly(60); Assert.True(Says("mine came with this save. It waits")); RunningScript One() => Assert.Single(_screen.Session.Computer.Scripts);
+        Open(); Assert.True(Says("Came with this save. Do you know it?")); Assert.True(Says("My own.")); Assert.Equal(2, One().Lines.Count); Fly(100); Assert.Equal(2, One().Lines.Count);
+        // The last one on the page is theirs.
+        Assert.True(_probe.Click(_screen, "Start")); Fly(100); Assert.InRange(One().Lines.Count, 3, 5); Assert.False(Says("Came with this save")); Assert.True(Says("theirs")); Assert.NotNull(_screen.Session.Computer.Pilot);
+        _screen.Resume(FlightSession.Load(TestWorld.Content, save)); Fly(60); Assert.False(Says("came with this save.")); _screen.Hud.OpenProgram(_screen.Session, "mine.lua"); Fly(20); Assert.Equal(["ours"], One().Lines);
+    }
 }

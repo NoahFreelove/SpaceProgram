@@ -406,6 +406,11 @@ A game can be saved while a script is in the middle of something, and loading go
 functions, coroutines and all. There is nothing to do for this. The text of your own programs is in the save too, so a flight goes on the same after you have changed the file.
 That goes for every file it names after `require`, whether it has asked for it yet or not.
 
+**A save from somebody else** brings its programs along as well, and yours go along when you give a save away. A program that is not known on your computer
+stands still, with everything it was doing kept, until you press Start on the Computer page. Known are programs of the game and of mods in use, files in your
+folder with the very same text, and whatever you have started here before. For the last, the game keeps a list of fingerprints beside your saves, in
+`known-programs`. Nothing in a save says on which computer it was made.
+
 One case needs your help. When a new version of your mod has a different script, the old one cannot go on in the middle. The new one then
 starts from its beginning, and of all its variables only the global table `storage` still has what was in it. So keep there what has to
 survive an update:
