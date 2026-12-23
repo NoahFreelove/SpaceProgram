@@ -167,8 +167,8 @@ public sealed partial class FlightSession
         return new(sooner.Time + (later.Time - sooner.Time) * at, height, burn, !dry || left < 100 + .1 * height);
     }
 
-    /// <summary>Steepness of the ground under the feet of a lander, degrees; water is level.</summary>
-    private (double Degrees, bool Water) SlopeAt(in Vec3d site) => StartSpots.IsWater(Vessel.Parent, site) ? (0, true) : (StartSpots.Slope(Vessel.Parent, site), false);
+    /// <summary>Steepness of the ground under the feet of a lander, degrees; water is level. Ice is ground.</summary>
+    private (double Degrees, bool Water) SlopeAt(in Vec3d site) => IsOpenWater(Vessel.Parent, site) ? (0, true) : (StartSpots.Slope(Vessel.Parent, site), false);
 
     /// <summary>State of the parachutes aboard, or null when there are none.</summary>
     public ParachuteReadout? Parachutes

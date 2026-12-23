@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Engine.Core;
 using Engine.Sim;
 using Game.Core.Content;
 using Game.Core.Flight;
@@ -94,6 +95,21 @@ public sealed class FlightProgramTests(ITestOutputHelper output)
             Assert.InRange((flat.Direction - ahead.SiteDirection).Length * ahead.SiteRadius, flat.AwayMeters * .9, flat.AwayMeters * 1.1);
         }
         output.WriteLine($"{steep} of 12 steep, somewhere better for {shown}"); Assert.True(steep > 1 && shown > 0);
+    }
+
+    /// <summary>A sea is as level as can be. Nobody is sent into it, nor to its very edge.</summary>
+    [Theory, InlineData("sol", "Terra"), InlineData("kitchen", "Teatime")]
+    public void NobodyIsPointedIntoTheSea(string system, string name)
+    {
+        var body = Content.Get<WorldDefinition>("systems", system).Build()[name]; int coasts = 0, shown = 0; var random = new Random(7);
+        for (int n = 0; n < 400000 && coasts < 300; n++)
+        {
+            Vec3d at = Geography.Direction(-70 + 140 * random.NextDouble(), 360 * random.NextDouble()); double height = body.SurfaceRadiusAt(at) - body.Radius; if (height is < 1 or > 60) continue;
+            bool Wet(Vec3d of, double metres, int around) { Vec3d e = Vec3d.Cross(Vec3d.UnitY, of).Normalized(), u = Vec3d.Cross(of, e); return Enumerable.Range(0, around).Any(k => StartSpots.IsWater(body, (of + (e * Math.Cos(k * 2 * Math.PI / around) + u * Math.Sin(k * 2 * Math.PI / around)) * (metres / body.Radius)).Normalized())); }
+            if (!Wet(at, 100, 8)) continue; coasts++; if (FlightSession.FlatNear(body, at, body.SurfaceRadiusAt(at)) is not { } flat) continue;
+            shown++; Assert.False(StartSpots.IsWater(body, flat.Direction)); Assert.False(Wet(flat.Direction, 12, 24), $"{flat.AwayMeters} m from coast {coasts} there is water within 12 m");
+        }
+        output.WriteLine($"{coasts} coasts, a spot at {shown}"); Assert.True(coasts > 100 && shown > coasts / 3);
     }
 
     /// <summary>Longer than the tanks of one stage last: the next one is lit on the way, and not a push too much is given.</summary>
