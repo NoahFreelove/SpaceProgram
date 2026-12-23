@@ -281,12 +281,14 @@ public sealed partial class CraftAssembly
     {
         if (_envelopes is null)
         {
-            _envelopes = new (double, double)[_defs.Length];
+            // Finished before anybody sees it: the climb on paper runs on another thread.
+            var made = new (double, double)[_defs.Length];
             for (int i = 0; i < _defs.Length; i++)
             {
                 double r = PartDimensions.IsSurfacePart(_defs[i]) ? PartDimensions.Depth(_defs[i]) / 2 : PartDimensions.Radius(_defs[i]), h = PartDimensions.Height(_defs[i]);
-                _envelopes[i] = (r * r, h * h);
+                made[i] = (r * r, h * h);
             }
+            _envelopes = made;
         }
         return _envelopes[part];
     }
