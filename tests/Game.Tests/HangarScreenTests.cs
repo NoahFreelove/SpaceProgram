@@ -92,6 +92,14 @@ public sealed class HangarScreenTests(ITestOutputHelper output) : IDisposable
         Assert.True(tried > 40, tried.ToString());
     }
 
+    /// <summary>With a stage added by hand there are more of them than the automatic order has, and the way back to it ended in a failure.</summary>
+    [Fact]
+    public void TheWayBackToAutomaticStagingIsOpenAfterAStageWasAdded()
+    {
+        using var probe = new ScreenProbe(); using var hangar = Open(probe, Rocket); probe.Step(hangar, 2); string automatic = Order(hangar); Assert.True(probe.Click(hangar, "add")); Assert.True(probe.Click(hangar, "add")); Assert.Equal(6, hangar.Bench.Editor.Stages.Count);
+        Assert.True(probe.Click(hangar, "auto")); Assert.Equal(automatic, Order(hangar)); Assert.Null(hangar.Design.Stages);
+    }
+
     // ---- copies around the middle --------------------------------------------
 
     /// <summary>What hangs from a side separator is there as often as the separator. Choosing copies for it was taken without a word and did nothing.</summary>

@@ -209,7 +209,8 @@ internal sealed class CraftPanel(HangarBench bench, PartPictures pictures, IPart
         else if (!own && stages.Count > 0) canvas.Text(Fonts.Small, new(x + width - 30, y + 10), "Automatic", Theme.Color(Theme.Faint), new(1, .5f));
         if (HangarGlyphs.Button("add", Glyph.Plus, new(x + width - 24, y - 2), 24, "Add a stage at the end", enabled: stages.Count > 0))
             bench.Edit(e => e.SetStages([.. e.Stages, []]));
-        y += 26; if (bottom - y < 40) return;
+        // Either button may have changed how many there are.
+        stages = editor.Stages; y += 26; if (bottom - y < 40) return;
         ImGui.SetCursorScreenPos(new(x - 4, y)); ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
         ImGui.BeginChild("stages", new(width + 12, bottom - y)); ImGui.PopStyleVar(); Focus.Region();
         var list = Canvas.Window; var origin = ImGui.GetCursorScreenPos() + new Vector2(4, 4); float at = origin.Y; _cards.Clear();
