@@ -138,9 +138,10 @@ public sealed class RestingTests(ITestOutputHelper output)
     {
         var world = TestWorld.World with { LaunchSites = [new("sea", "At sea", "Terra", 0, 150)] };
         var s = new FlightSession(TestWorld.Content, world, Build(new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("d", "decoupler-S", "pod"), new("t", "tank-S-short", "d")), LaunchKind.Descent, "Capsule", "sea");
-        var craft = s.Active.Loadout; craft.State = craft.State with { Tanks = [.. craft.State.Tanks.Select(x => x with { MassKg = 0 })] }; s.Controller.SetMassProperties(s.Vessel, craft.Mass()); s.Deploy("chute");
+        Empty(s); s.Deploy("chute");
         for (int i = 0; i < 60000 && s.Telemetry.AltitudeTerrain > height; i++) s.Tick(); var log = new List<FlightEvent>(); s.EventRaised += log.Add; Assert.True(s.Stage()); return (s, log);
     }
+    private static void Empty(FlightSession s) { var craft = s.Active.Loadout; craft.State = craft.State with { Tanks = [.. craft.State.Tanks.Select(x => x with { MassKg = 0 })] }; s.Controller.SetMassProperties(s.Vessel, craft.Mass()); }
     /// <summary>How deep two hulls are in each other.</summary>
     private static double Overlap(FlightSession s, FlightCraft a, FlightCraft b)
     {
@@ -162,6 +163,23 @@ public sealed class RestingTests(ITestOutputHelper output)
         for (int i = 0; i < 20; i++) { s.RequestedWarp = 1000; s.Tick(); } Assert.Equal(1000, s.RequestedWarp); Assert.Equal(place, s.Vessel.LandedBodyFixedPosition); Assert.Equal(below, s.Vessel.RestsOn.Count);
     }
 
+    /// <summary>In a career it is a landing like any other, and a truck, or rather a boat, gets the capsule back once it lies still.</summary>
+    [Theory, InlineData(3), InlineData(60)]
+    public void ACareerCountsItAtSea(double height)
+    {
+        var campaign = Campaign.New(TestWorld.Content, 1); campaign.State.Funds = 1e7; foreach (string id in campaign.Content.Tech.Keys) campaign.State.Tech.Add(id); double before = campaign.State.Statistics.GetValueOrDefault("landings");
+        var ship = Build(new("pod", "command-S"), new("chute", "chute-S", "pod", DesignSocket.Top), new("d", "decoupler-S", "pod"), new("t", "tank-S-short", "d"), new("e", "starter-S", "t")); var s = campaign.BeginFlight(new(ship, "Capsule", campaign.State.Crew.Keys.Take(1).ToArray())); var body = s.Vessel.Parent; var log = new List<FlightEvent>(); s.EventRaised += log.Add;
+        void Go(Func<bool> until, int most) { int i = 0; for (; i < most && !until(); i++) { s.Tick(); campaign.Observe(s); } output.WriteLine($"{i} ticks, {s.Telemetry.AltitudeTerrain:N0} m, {s.Telemetry.Situation} {s.Active.Condition}"); Assert.True(i < most); }
+        s.Controls.Sas = SasMode.Course; s.Controls.CoursePitch = 90; s.Controls.Throttle = 1; s.Stage(); Go(() => s.Telemetry.AltitudeDatum > 1500, 20000); s.Controls.Throttle = 0; Go(() => s.Telemetry.VerticalSpeed < -5, 20000); Empty(s);
+        // Out to sea, as if it had flown there.
+        bool Sea() { Vec3d here = s.Vessel.PhysicsPosition; return Enumerable.Range(0, 9).All(k => { Vec3d at = here + (k == 8 ? Vec3d.Zero : s.Telemetry.East * (3000 * Math.Cos(k)) + s.Telemetry.North * (3000 * Math.Sin(k))); return StartSpots.IsWater(body, body.Rotation!.Value.ToBodyFixed(at, s.Clock.CurrentSeconds).Normalized()); }); }
+        for (int i = 0; i < 100 && !Sea(); i++) { s.Controller.MoveApart(s.Vessel, null, s.Telemetry.East * 5000); s.Tick(); campaign.Observe(s); } Assert.True(Sea());
+        s.Deploy("chute"); Go(() => s.Telemetry.AltitudeTerrain < height, 100000); Assert.True(s.Stage()); Go(() => s.Vessel.Mode == VesselMode.Landed && s.Active.Settled, 50 * 120); for (int i = 0; i < 10; i++) { s.Tick(); campaign.Observe(s); }
+        foreach (var e in log) output.WriteLine($"{e.Kind} {e.Subject}: {e.Message}");
+        Assert.Equal(FlightSituation.Splashed, s.Telemetry.Situation); Assert.Equal(before + 1, campaign.State.Statistics.GetValueOrDefault("landings")); Assert.Equal(FlightOutcome.Recovered, campaign.PreviewEnd(s).Outcome);
+        Assert.Equal(FlightOutcome.Recovered, campaign.EndFlight(s).Entry.Outcome); Assert.All(campaign.State.Crew.Values, c => Assert.Equal(CrewStatus.Ready, c.Status));
+    }
+
     /// <summary>A save in the middle of it goes on as the flight does.</summary>
     [Fact]
     public void ASaveWhileTheyRollChangesNothing()
@@ -173,8 +191,8 @@ public sealed class RestingTests(ITestOutputHelper output)
     [Fact]
     public void ABlastShovesIt()
     {
-        var s = Landed(); s.EventRaised += e => output.WriteLine($"{e.Kind} {e.Subject}: {e.Message}"); double time = s.Clock.CurrentSeconds; var body = s.Vessel.Parent; Vec3d here = body.Rotation!.Value.ToBodyFixed(s.Vessel.ParentRelativeState(time).Position, time).Normalized(), east = Vec3d.Cross(Vec3d.UnitY, here).Normalized(); double angle = 8600 / body.Radius;
-        s.Bodies.AddCrater(body, new Crater(here * Math.Cos(angle) + east * Math.Sin(angle), 800, 160, 40)); bool slid = false; for (int i = 0; i < 50 * 90; i++) { s.Tick(); slid |= s.Vessel.Mode == VesselMode.Physics; }
-        Assert.True(slid); Assert.Equal((VesselMode.Landed, true), (s.Vessel.Mode, s.Active.Settled)); Assert.NotEqual(HullCondition.Destroyed, s.Active.Condition);
+        var s = Landed(); var log = new List<FlightEvent>(); s.EventRaised += log.Add; double time = s.Clock.CurrentSeconds; var body = s.Vessel.Parent; Vec3d here = body.Rotation!.Value.ToBodyFixed(s.Vessel.ParentRelativeState(time).Position, time).Normalized(), east = Vec3d.Cross(Vec3d.UnitY, here).Normalized(); double angle = 8600 / body.Radius;
+        s.Bodies.AddCrater(body, new Crater(here * Math.Cos(angle) + east * Math.Sin(angle), 800, 160, 40)); for (int i = 0; i < 50 * 90 && log.Count == 0; i++) s.Tick();
+        Assert.Contains("pushing us over", Assert.Single(log).Message); Assert.Equal(VesselMode.Physics, s.Vessel.Mode); Run(s, 50 * 60); foreach (var e in log) output.WriteLine($"{e.Kind} {e.Subject}: {e.Message}"); Assert.DoesNotContain(log, e => e.Kind == FlightEventKind.TippedOver); Assert.Equal((VesselMode.Landed, true), (s.Vessel.Mode, s.Active.Settled)); Assert.NotEqual(HullCondition.Destroyed, s.Active.Condition);
     }
 }
