@@ -49,7 +49,20 @@ public sealed partial class CraftEditor
     public AscentStability? Ascent => _ascent ??= Compiled.Assembly is { } a ? AscentStability.Of(a, SurfaceGravity) : null;
 
     private void Set(CraftDesign design) { Design = design; _compiled = null; _stats = null; _ascent = null; }
-    private EditResult Commit(CraftDesign design, string? id = null) { _undo.Add(Design); _redo.Clear(); Set(design); return new(true, "", id); }
+    /// <summary>What changes nothing is no step to undo, and leaves what can be redone alone.</summary>
+    private EditResult Commit(CraftDesign design, string? id = null)
+    {
+        bool same = design.Name == Design.Name && design.Description == Design.Description && (ReferenceEquals(design.Parts, Design.Parts) || design.Parts.SequenceEqual(Design.Parts))
+            && (design.Stages is null ? Design.Stages is null : Design.Stages is not null && Alike(design.Stages, Design.Stages));
+        if (!same) { _undo.Add(Design); _redo.Clear(); Set(design); }
+        return new(true, "", id);
+    }
+    private static bool Alike(IReadOnlyList<IReadOnlyList<string>> a, IReadOnlyList<IReadOnlyList<string>> b) => a.Count == b.Count && a.Zip(b).All(s => s.First.SequenceEqual(s.Second));
+    /// <summary>Stages in a new order. If it is the order there is, automatic staging stays automatic.</summary>
+    private EditResult Restaged(IEnumerable<IReadOnlyList<string>> stages, string? id = null)
+    {
+        var next = stages.ToArray(); return Alike(next, Stages) ? new(true, "", id) : Commit(Design with { Stages = next }, id);
+    }
     private static EditResult Refuse(string why) => new(false, why);
     public bool Undo() { if (_undo.Count == 0) return false; _redo.Add(Design); Set(_undo[^1]); _undo.RemoveAt(_undo.Count - 1); return true; }
     public bool Redo() { if (_redo.Count == 0) return false; _undo.Add(Design); Set(_redo[^1]); _redo.RemoveAt(_redo.Count - 1); return true; }
@@ -214,9 +227,10 @@ public sealed partial class CraftEditor
     {
         if (Definition(id) is not { } d) return Refuse("That part is not on this craft.");
         if (!DesignCompiler.CanStage(d)) return Refuse($"{d.Name} does nothing when staged.");
+        if (index >= 0 && index < Stages.Count && Stages[index].Contains(id) && Stages.Count(s => s.Contains(id)) == 1) return new(true, "", id);
         var stages = Stages.Select(s => s.Where(x => x != id).ToList()).ToList(); index = Math.Clamp(index, 0, stages.Count);
         if (index == stages.Count) stages.Add([id]); else stages[index].Add(id);
-        return Commit(Design with { Stages = stages.Where(s => s.Count > 0).Select(s => (IReadOnlyList<string>)s).ToArray() }, id);
+        return Restaged(stages.Where(s => s.Count > 0), id);
     }
 
     /// <summary>Gives an item a stage of its own before the one at <paramref name="index"/>.</summary>
@@ -225,14 +239,14 @@ public sealed partial class CraftEditor
         if (Definition(id) is not { } d) return Refuse("That part is not on this craft.");
         if (!DesignCompiler.CanStage(d)) return Refuse($"{d.Name} does nothing when staged.");
         var stages = Stages.Select(s => s.Where(x => x != id).ToList()).ToList(); stages.Insert(Math.Clamp(index, 0, stages.Count), [id]);
-        return Commit(Design with { Stages = stages.Where(s => s.Count > 0).Select(s => (IReadOnlyList<string>)s).ToArray() }, id);
+        return Restaged(stages.Where(s => s.Count > 0), id);
     }
 
     public EditResult MoveStage(int from, int to)
     {
         var stages = Stages.ToList(); if (from < 0 || from >= stages.Count) return Refuse("There is no such stage.");
         var moved = stages[from]; stages.RemoveAt(from); stages.Insert(Math.Clamp(to, 0, stages.Count), moved);
-        return Commit(Design with { Stages = stages });
+        return Restaged(stages);
     }
 
     /// <summary>Hand-made staging keeps its order; a new item joins the stage automatic staging would give it.</summary>

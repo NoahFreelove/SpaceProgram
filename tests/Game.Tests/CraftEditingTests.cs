@@ -38,6 +38,25 @@ public sealed class CraftEditingTests(ITestOutputHelper output)
         Ok(editor.Replace(engine, "vacuum-S")); Assert.Equal(automatic, editor.Stages.Select(s => s.ToArray()));
     }
 
+    /// <summary>Picking a part up in the stage list and putting it down where it was used to end automatic staging, throw away
+    /// everything that could be redone and leave a step in the history that undid nothing.</summary>
+    [Fact]
+    public void AnEditThatChangesNothingIsNoStepInTheHistory()
+    {
+        foreach (var design in PartCatalog.StockCrafts(TestWorld.Content))
+        {
+            var editor = new CraftEditor(Catalog, design with { Stages = null }); editor.Rename("Another name"); editor.Undo(); var before = editor.Design;
+            void Same(string what, EditResult result) => Assert.True(result.Ok && ReferenceEquals(before, editor.Design) && !editor.CanUndo && editor.CanRedo, $"{design.Name}: {what}");
+            for (int i = 0; i < editor.Stages.Count; i++)
+            {
+                Same("a stage to its own place", editor.MoveStage(i, i)); foreach (string id in editor.Stages[i]) Same($"{id} to its own stage", editor.MoveToStage(id, i));
+                if (editor.Stages[i].Count == 1) { Same("a stage of its own again", editor.InsertStage(editor.Stages[i][0], i)); Same("the same from below", editor.InsertStage(editor.Stages[i][0], i + 1)); }
+            }
+            foreach (var p in design.Parts.Where(p => p.Parent is not null)) { Same($"{p.Id} stays", editor.Move(p.Id, new(p.Parent, p.At, p.Angle, p.Height, p.Symmetry))); Same($"{p.Id} for the same", editor.Replace(p.Id, p.Part)); }
+            Same("automatic already", editor.AutoStage()); editor.Rename(design.Name, design.Description); Same("the same name", new(true));
+        }
+    }
+
     /// <summary>A satellite under a fairing on two stages: the plainest launcher there is.</summary>
     [Fact]
     public void AutomaticStagingShedsAFairingOnce()
