@@ -271,7 +271,7 @@ public sealed partial class SceneRenderer
                 // Dense in the middle, single drops at the rim; far away only their mean.
                 float edge = 1.0 - r * r; if (edge <= 0.0) discard;
                 vec3 q = vec3(vUv * vec2(1.0, vLong) * vRadius * 0.62, 0.0) + fract(vec3(0.71, 1.37, 2.11) * vParams.z); vec2 far = fwidth(q.xy); float blur = clamp(max(far.x, far.y) * 60.0, 0.0, 1.0);
-                float n = texture(uNoise, q).r * 0.45 + texture(uNoise, q * 3.7 + 0.37).g * 0.55, level = mix(0.76, 0.46, sqrt(edge)), wide = 0.05 + 0.25 * blur;
+                float n = texture(uNoise, q).r * 0.30 + texture(uNoise, q * 3.7 + 0.37).g * 0.30 + texture(uNoise, q * 11.3 + 0.71).g * 0.40, level = mix(0.72, 0.45, sqrt(edge)), wide = 0.05 + 0.25 * blur;
                 a = smoothstep(level - wide * 0.5, level + wide, n) * smoothstep(0.0, 0.35, edge); rgb *= mix(0.58, 1.16, smoothstep(0.40, 0.72, n)) * (1.0 + 1.1 * pow(max(-uSun.z, 0.0), 6.0));
             }
             else if (shape == 5) { float x = vDisk.x; a = exp(-x * x * 6.0) * smoothstep(-1.0, 0.6, vDisk.y) * (1.0 - smoothstep(0.85, 1.0, vDisk.y)); }
